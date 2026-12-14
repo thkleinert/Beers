@@ -360,10 +360,10 @@ namespace beers
       // ---- user-defined heuristics (bilevel_heuristic.h) -----------------
       //
       // Everything below runs only when the caller registered a heuristic
-      // (HeuristicManager::user_heuristics_ non-empty); every dispatch site
+      // (UserHeuristicState::user_heuristics_ non-empty); every dispatch site
       // is guarded on that, which is what keeps a solve without
       // registrations byte-identical.
-      using UserHeuristic = HeuristicManager::UserHeuristic;
+      using UserHeuristic = UserHeuristicState::UserHeuristic;
       // Hard cap on the certifications one root / sepa call of a user
       // heuristic buys at its end (both modes), and on the unexamined user
       // candidates one inject_best certifies.

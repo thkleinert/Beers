@@ -369,21 +369,21 @@ namespace beers
         // then (ensure_rounding / the DVS construction); an instance built
         // EARLIER is reset or re-pointed here.  Greedy exists since setup,
         // so its LPs are updated in place.
-        if (heur_.dvs_) heur_.dvs_.reset();
-        if (heur_.rounding_ &&
-            !heur_.rounding_->set_column_bounds(&heur_.eff_lb_,
+        if (heur_.dvs.dvs_) heur_.dvs.dvs_.reset();
+        if (heur_.rounding.rounding_ &&
+            !heur_.rounding.rounding_->set_column_bounds(&heur_.eff_lb_,
                                                    &heur_.eff_ub_))
-          heur_.rounding_.reset();
-        if (heur_.greedy_ && heur_.greedy_->ok())
+          heur_.rounding.rounding_.reset();
+        if (heur_.greedy.greedy_ && heur_.greedy.greedy_->ok())
           {
             Index nl = 0, nf = 0;
-            heur_.greedy_->apply_column_bounds(heur_.eff_lb_,
+            heur_.greedy.greedy_->apply_column_bounds(heur_.eff_lb_,
                                                   heur_.eff_ub_,
                                                   v_.first_dual_var_idx,
                                                   nl, nf);
             double gate_tol = 1e-6;
             v_.model.getOptionValue("mip_feasibility_tolerance", gate_tol);
-            heur_.greedy_->set_gate_tolerance(Real(gate_tol));
+            heur_.greedy.greedy_->set_gate_tolerance(Real(gate_tol));
             if (log)
               std::cerr << "[eff-bounds] greedy: " << nl << " leader + " << nf
                         << " follower column(s) tightened\n";

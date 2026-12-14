@@ -62,7 +62,8 @@ namespace beers
       {
         P.det = det_effort();
         P.ticks_per_sec = det_ticks_per_sec();
-        P.wall_cap = double(std::max(Real(0), heur_.wall_left(data_out)));
+        P.wall_cap =
+          double(std::max(Real(0), heur_.budget.wall_left(data_out)));
         // Hard wall safety clamp relative to the cap (kHeurWallFactor): the
         // work model underestimates huge cold LP solves / presolve / IPM
         // starts (ex9_50_50: a 1 s lane took 4.9 s), so a call may not
@@ -141,7 +142,7 @@ namespace beers
                               const char* src_tag)
       {
         const auto t0 = std::chrono::steady_clock::now();
-        P.time_cap = double(heur_.heur_budget(Real(P.time_cap), Real(0),
+        P.time_cap = double(heur_.budget.heur_budget(Real(P.time_cap), Real(0),
                                                  data_out));
         if (!(P.time_cap > 0.05))
           {
@@ -160,18 +161,18 @@ namespace beers
         // int_row_viol is printed only on the log line below
         P.count_row_viol = root_primal_log();
         dvs_budget_mode(P, data_out);
-        HeuristicManager::HeurRunning live_mark(heur_, "DVS");
+        HeuristicResults::HeurRunning live_mark(heur_.results, "DVS");
         const bool seeded = z_obj < 1e300;
         bool ok = false;
         auto fut = std::async(std::launch::async, [&] {
-          if (!heur_.dvs_)
-            heur_.dvs_.reset(new DualVertexSearch(
+          if (!heur_.dvs.dvs_)
+            heur_.dvs.dvs_.reset(new DualVertexSearch(
               v_.model, int(v_.first_dual_var_idx),
               int(v_.data.num_ll_duals()),
               heur_.eff_lb_.empty() ? nullptr : &heur_.eff_lb_,
               heur_.eff_ub_.empty() ? nullptr : &heur_.eff_ub_));
-          return seeded ? heur_.dvs_->run(z, z_obj, P)
-                        : heur_.dvs_->run_relax(z, P);
+          return seeded ? heur_.dvs.dvs_->run(z, z_obj, P)
+                        : heur_.dvs.dvs_->run_relax(z, P);
         });
         try { ok = fut.get(); }
         catch (const std::exception&) { ok = false; }
@@ -180,16 +181,16 @@ namespace beers
         if (ok)
           {
             dc.found = true;
-            dc.obj = Real(heur_.dvs_->best_obj());
-            dc.full = heur_.dvs_->best_full();
+            dc.obj = Real(heur_.dvs.dvs_->best_obj());
+            dc.full = heur_.dvs.dvs_->best_full();
             split_kkt_solution(dc.full, dc.xy, dc.duals);
           }
         dc.secs = std::chrono::duration<Real>(
           std::chrono::steady_clock::now() - t0).count();
-        if (heur_.dvs_ && root_primal_log())
+        if (heur_.dvs.dvs_ && root_primal_log())
           {
             // one line per call with the heuristic's own cost
-            const auto& st = heur_.dvs_->stats();
+            const auto& st = heur_.dvs.dvs_->stats();
             char src[160] = "";
             if (src_tag)
               std::snprintf(src, sizeof(src), " src=%s src_obj=%.10g",
@@ -214,7 +215,7 @@ namespace beers
                       / double(det_ticks_per_sec()), st.max_dry,
                     st.int_fixed, st.int_row_viol);
           }
-        heur_.record_heur_result(
+        heur_.results.record_heur_result(
           {row, dc.found, dc.found ? dc.obj : Real(0), dc.secs});
         cands.push_back(std::move(dc));
         return true;
@@ -280,8 +281,8 @@ namespace beers
         // A lane cut off by its cap or a numerically moved vertex
         // (move-infeasible) is still continued.
         if (std::strncmp(src->tag, "[dvs-rootlp", 11) == 0
-            && heur_.dvs_rootlp_walked_out_
-            && double(src->obj) == heur_.dvs_rootlp_best_)
+            && heur_.dvs.dvs_rootlp_walked_out_
+            && double(src->obj) == heur_.dvs.dvs_rootlp_best_)
           {
             if (::beers::core::root_primal_log())
               std::fprintf(stderr, "%s src=%s src_obj=%.10g "
@@ -303,7 +304,7 @@ namespace beers
                                 double cap, bool presolve, bool ipm,
                                 const char* row, const RealVector* from)
       {
-        const RealVector& seed = from ? *from : heur_.heur_root_seed_;
+        const RealVector& seed = from ? *from : heur_.latches.heur_root_seed_;
         if (Dimension(seed.size()) != ::beers::util::hgs_num_vars(v_.model))
           return;
         const RootPrimalConfig& rpc = root_primal_config();
@@ -334,17 +335,17 @@ namespace beers
         // A lifted run replaces the primary run's record only when it found
         // a strictly better point: the seeded walk starts from the best
         // point, so the record has to describe the run that produced it.
-        if (rootlp && heur_.dvs_
+        if (rootlp && heur_.dvs.dvs_
             && (!lifted
                 || (cands.back().found
-                    && double(cands.back().obj) < heur_.dvs_rootlp_best_)))
+                    && double(cands.back().obj) < heur_.dvs.dvs_rootlp_best_)))
           {
             const HeurCandidate& dc = cands.back();
-            const char* res = heur_.dvs_->stats().result;
-            heur_.dvs_rootlp_walked_out_ = dc.found
+            const char* res = heur_.dvs.dvs_->stats().result;
+            heur_.dvs.dvs_rootlp_walked_out_ = dc.found
               && (std::strcmp(res, "dry") == 0 || std::strcmp(res, "stuck") == 0
                   || std::strcmp(res, "patience") == 0);
-            heur_.dvs_rootlp_best_ = dc.found ? double(dc.obj) : 1e300;
+            heur_.dvs.dvs_rootlp_best_ = dc.found ? double(dc.obj) : 1e300;
           }
       }
 
