@@ -235,6 +235,7 @@ set(highs_sources
     ../beers/mip/MipSolverDataProbe.cpp
     ../beers/mip/MipSolverDataRemap.cpp
     ../beers/mip/MipSolverDataRestart.cpp
+    ../beers/mip/PairRestartPolicy.cpp
     ../beers/mip/MipSolverDataRoot.cpp
     ../beers/mip/MipSolverDataTreeSnapshot.cpp
     ../beers/forked/mip/HighsMipWorker.cpp
@@ -447,6 +448,7 @@ set(highs_headers
     ../beers/mip/ComplementarityBranching.h
     ../beers/mip/ComplementarityCuts.h
     ../beers/mip/ComplProbeState.h
+    ../beers/mip/PairRestartPolicy.h
     ../beers/mip/LambdaCleanup.h
     ../beers/mip/LambdaCleanupTrace.h
     ../beers/mip/LambdaProbe.h
