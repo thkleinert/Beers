@@ -41,6 +41,15 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The live terminal footer, its redraw thread, its exit handler and its
+  handlers for SIGINT, SIGTERM, SIGHUP and SIGQUIT belong to the `beers`
+  executable (`beers/app/TerminalFooter.cpp`); the library keeps the progress
+  state and exposes it to a host program through `util::LiveDisplay` and
+  `util::live_frame` (part of #463). For library users: a program that calls
+  `Solver::solve` with stdout on a terminal no longer gets the footer, the
+  redraw thread or the signal handlers, and the tree view's final table (and
+  chart) is no longer fitted to the terminal size; the command-line program is
+  unchanged.
 - The heuristics read the KKT reformulation through a const view
   (`KktView`) instead of a friend declaration, and their state, hook and
   setup live on `SolverHeuristics`, which the `Solver` owns; node PADM and the
