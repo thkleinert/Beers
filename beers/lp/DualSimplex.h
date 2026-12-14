@@ -1464,6 +1464,24 @@ class DualSimplex {
   std::vector<double> pWeight_;
   std::vector<uint32_t> pwStamp_;  // pWeight_ valid iff stamp == pwRun_
   uint32_t pwRun_ = 0;
+  // A new Devex reference framework for a primal run: the stamps of every
+  // earlier run go stale (cleared when the run counter wraps).
+  void restampDevexReference() {
+    if (++pwRun_ == 0) {
+      std::fill(pwStamp_.begin(), pwStamp_.end(), 0u);
+      pwRun_ = 1;
+    }
+  }
+  // The dual loop's DSE weight update is exact (Config::weightUpdate).
+  bool exactWeightUpdate() const { return cfg_.weightUpdate == 1; }
+  // Primal iterations update the DSE weights exactly
+  // (Config::primalExactWeights; -1 follows the dual loop's update).
+  bool primalExactWeightsRule() const {
+    return cfg_.primalExactWeights > 0 || (cfg_.primalExactWeights < 0 && exactWeightUpdate() && !tauOff_);
+  }
+  // The iteration cap of a dual solve or a primal run over nm = n + m
+  // variables: 50 nm + 10000, or testIterationCap when that is set.
+  int64_t iterationCap(int nm) const { return testIterationCap >= 0 ? testIterationCap : 50 * int64_t(nm) + 10000; }
   bool pCandComplete_ = false;
   bool dualFeasibleKnown_ = false;
   bool costEditSolve_ = false;

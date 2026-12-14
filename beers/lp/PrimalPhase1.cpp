@@ -325,16 +325,10 @@ int DualSimplex::primalPhase1(const Request& req) {
   const int nm = n_ + m_;
   p1D_.assign(size_t(nm), 0.0);
   const double* const colNorm2 = lp_.colNorm2();
-  const bool exactWeights = cfg_.primalExactWeights > 0 ||
-                            (cfg_.primalExactWeights < 0 &&
-                             cfg_.weightUpdate == 1 &&
-                             !tauOff_);
+  const bool exactWeights = primalExactWeightsRule();
   clearRejected();
-  if (++pwRun_ == 0) {
-    std::fill(pwStamp_.begin(), pwStamp_.end(), 0u);
-    pwRun_ = 1;
-  }
-  const int64_t maxIter = testIterationCap >= 0 ? testIterationCap : 50 * int64_t(nm) + 10000;
+  restampDevexReference();
+  const int64_t maxIter = iterationCap(nm);
   int64_t runIt = 0;
   int zeroSteps = 0;
   bool perturbOff = !cfg_.primalPerturb;

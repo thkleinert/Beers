@@ -91,7 +91,7 @@ bool DualSimplex::finishLoad(int freeColumns) {
   // FTRAN per iteration the node, probe and face LPs pay for it every
   // iteration, while the cleanup lane's approximate weights leave its
   // compact epochs ahead.
-  const bool tauFtran = cfg_.weightUpdate == 1;
+  const bool tauFtran = exactWeightUpdate();
   factor_.setEtaMode(cfg_.compactEtas == 1                ? EtaMode::kCompact
                      : cfg_.compactEtas == 2 && !tauFtran ? EtaMode::kAuto
                                                           : EtaMode::kFull);

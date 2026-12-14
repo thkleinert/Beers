@@ -1234,19 +1234,14 @@ int DualSimplex::primalPhase2(const Request& req) {
   PrimalLoop L(req);
   L.nm = n_ + m_;
   L.colNorm2 = lp_.colNorm2();
-  L.exactWeights = cfg_.primalExactWeights > 0 ||
-                   (cfg_.primalExactWeights < 0 &&
-                    cfg_.weightUpdate == 1 && !tauOff_);
+  L.exactWeights = primalExactWeightsRule();
   if (!pCandComplete_) primalRebuild();
   pCandComplete_ = false;  // maintained only inside this run
   primalClearRejected();
   // Devex reference framework: the nonbasics at the start of this run
   // (weights 1), stamped instead of cleared.
-  if (++pwRun_ == 0) {
-    std::fill(pwStamp_.begin(), pwStamp_.end(), 0u);
-    pwRun_ = 1;
-  }
-  L.maxIter = testIterationCap >= 0 ? testIterationCap : 50 * int64_t(L.nm) + 10000;
+  restampDevexReference();
+  L.maxIter = iterationCap(L.nm);
   for (;;) {
     if (primalChecks(L) == LoopStep::kReturn) break;
     PrimalPivot P;

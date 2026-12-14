@@ -859,7 +859,7 @@ DualSimplex::LoopStep DualSimplex::passChecks(IterLoop& L) {
   // here on (Request::exactWeightsAfter).
   if (!exactWeightsSolve_ && solveIterations_ >= req.exactWeightsAfter) {
     exactWeightsSolve_ = true;
-    if (cfg_.weightUpdate != 1) {
+    if (!exactWeightUpdate()) {
       ++counters_.exactWeightSwitches;
       if (solveIterations_ > 0) computeExactWeights();
     }
@@ -1756,9 +1756,7 @@ void DualSimplex::prepareUpdate(Pivot& P) {
   // A solve under Request::exactWeightsAfter keeps the exact update to its
   // end; the dense-tau switch of a cold solve applies to the configured
   // exact update only.
-  const bool exactUpdate =
-      exactWeightsSolve_ ||
-      (cfg_.weightUpdate == 1 && !tauOff_);
+  const bool exactUpdate = exactWeightsSolve_ || (exactWeightUpdate() && !tauOff_);
   if (exactUpdate) {
     CycleScope cs_(counters_.cycles[kCycTau]);
     factor_.solveColumn(rho_, tau_, SolveClass::kTau);
@@ -2120,7 +2118,7 @@ Result DualSimplex::iterate(const Request& req, Result res) {
   DualState& s = state_;
   IterLoop L(req, res);
   L.nm = n_ + m_;
-  L.hardCap = testIterationCap >= 0 ? testIterationCap : 50 * int64_t(L.nm) + 10000;
+  L.hardCap = iterationCap(L.nm);
   L.window = std::max(cfg_.stallWindowMin, m_ / 20);
   L.windowObj = s.objective - shiftObjective_;
   cleanupRounds_ = 0;
