@@ -334,7 +334,7 @@ control: a solver option named `bilevel_<feature>`, set with
 `-o name=value` (`--option`), in an `--options-file`, by a
 `--preset`, or through the C++ API (`Options::add_highs_option`,
 `Highs::setOptionValue`). The controls are ordinary HiGHS option records
-(`beers/core/feature_controls.{h,cpp}`, a base of `HighsOptionsStruct`),
+(`beers/util/feature_controls.h` and `beers/core/feature_controls.cpp`, a base of `HighsOptionsStruct`),
 so every copy of the options carries them: sub-MIPs see the parent's
 values, and two solves in one process can differ. A `bool` control accepts
 `on` / `off` (or `true` / `false`, `1` / `0`); a `mask` control is an
