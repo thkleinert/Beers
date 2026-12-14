@@ -416,9 +416,9 @@ if(BUILD_BEERS)
 
   # A MIP solve with output_flag=false writes nothing to std::cout, also
   # under BEERS_VERBOSE: the PADM lanes solve their MIP blocks silenced on
-  # their own threads while the root pass redirects std::cout, and the
-  # [root-timing] block written from two of them at once corrupted the heap
-  # (issue #445).  Control: output_flag=true prints the block.
+  # their own threads, and two of them writing the [root-timing] block at
+  # once corrupted the heap (issue #445).  Control: output_flag=true prints
+  # the block.
   add_executable(beers-test-silent-mip-stdout TestSilentMipStdout.cpp)
   target_link_libraries(beers-test-silent-mip-stdout PRIVATE beers::beers
     Threads::Threads)
@@ -1871,6 +1871,18 @@ if(BUILD_BEERS)
     _beers_test(beers_sd_exact_rndgraph25
               "benchmark-network-interdiction/rndgraph-25_1-3-3_002" 30 ""
               --require-optimal)
+
+    # Issue #459: an incumbent found since the last root LP evaluation can
+    # leave the global domain infeasible before rootReducedCost; the
+    # heuristic must then return at once, as RENS and RINS do.  At seed 4 the
+    # CLNS ladder closes the domain (the -V log says end=global-infeasible).
+    # Without the guard rootReducedCost runs on the infeasible copy and starts
+    # a sub-MIP (Max sub-MIP depth 2); with it the solve has no sub-MIP.
+    _beers_test(beers_root_closed_by_clns_rndgraph25_015
+              "benchmark-network-interdiction/rndgraph-25_2-2-2_015" 30 ""
+              --require-optimal --solver-arg=--seed --solver-arg=4
+              --solver-arg=-V --require "end=global-infeasible"
+              --forbid "Max sub-MIP depth +[1-9]")
 
     # The capacity cut in the parallel tree (sd_capacity_bound.md, "The
     # parallel tree next to the capacity cut (#434)").  rndgraph-50_1-3-3_012
