@@ -233,6 +233,11 @@ struct HighsMipSolverData {
   // True while evaluateRootLp's clock is running (nesting counter: the root
   // LP loop re-enters through resolveLp).
   int in_root_lp_eval_ = 0;
+  // The state of the Beers primal heuristics: the guessed-cutoff sub-MIP's
+  // schedule and memory, the candidate one-opt's columns, the
+  // complementarity LNS effort meter and flag, the incumbent-acceptance
+  // meters (see RootPrimalState).
+  beers::mip::RootPrimalState root_primal_;
   // Fills user_solutions_.eff_orig_col_lower_ / _upper_: the effective
   // original-space column boxes for the heuristic hook.
   void computeEffectiveOrigBounds();
@@ -302,11 +307,6 @@ struct HighsMipSolverData {
   // the first milestone).
   void runGuessedCutoffSubMip(HighsMipWorker& worker,
                               const std::atomic<bool>* tree_stop = nullptr);
-  // The state of the Beers primal heuristics: the guessed-cutoff sub-MIP's
-  // schedule and memory, the candidate one-opt's columns, the
-  // complementarity LNS flag and effort meter, the incumbent-acceptance
-  // meters (see RootPrimalState).
-  beers::mip::RootPrimalState root_primal_;
   // Serves the guessed-cutoff restart request
   // (pair_restart_.guessed_cutoff_ub) where the incumbent trigger is
   // checked; true when it is served, which drops the request.

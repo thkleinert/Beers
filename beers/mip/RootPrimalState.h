@@ -8,8 +8,8 @@
 /**@file beers/mip/RootPrimalState.h
  * @brief The state of the Beers primal heuristics that HighsMipSolverData
  * holds across calls: the guessed-cutoff sub-MIP's schedule and memory,
- * the candidate one-opt's columns, the complementarity LNS ladder's flag
- * and effort meter, and the incumbent-acceptance meters the LNS budget
+ * the candidate one-opt's columns, the complementarity LNS ladder's effort
+ * meter and flag, and the incumbent-acceptance meters the LNS budget
  * reads.
  *
  * The heuristics themselves are members of HighsMipSolverData and
@@ -42,11 +42,12 @@ struct RootPrimalState {
   // worker 0 only, whose loop runs on the solving thread).  That call and
   // the sub-MIP it starts (HighsPrimalHeuristics::solveSubMip) write these
   // members; the solving report reads guessed_cutoff_lp_iterations_ after
-  // the tree.  They come first: worker 0 writes them in the tree, and the
-  // members after them keep them more than a cache line away from the
-  // shared incumbent cutoffs that follow in HighsMipSolverData
-  // (async_upper_limit_, async_optimality_limit_), which every worker reads
-  // at every node.
+  // the tree.  They come first and clns_active_ comes last: worker 0
+  // writes them in the tree, while every tree worker reads clns_active_ at
+  // every node when a heuristic hook is installed, and the members between
+  // keep the two more than a cache line apart.  No tree worker writes the
+  // members around root_primal_ in HighsMipSolverData (the root LP
+  // snapshot before it, the probe state after it).
   //
   // The call runs when the solve's LP work (iterations outside
   // heuristics) has reached guessed_cutoff_next_work_, which each call
@@ -91,17 +92,8 @@ struct RootPrimalState {
 
   // Complementarity LNS (bilevel_clns, HighsPrimalHeuristics::
   // complementarityLns, run by runComplementarityLnsLadder at the root
-  // before the tree, on the solving thread).  clns_active_ is set while
-  // its heuristic HighsSearch runs: that search publishes through
-  // addIncumbent, whose improved-incumbent branch would re-enter
-  // complementarityRootProbe (nested probe pass), and its nodes are not
-  // tree nodes, so they must neither fire the node-cadence user-solution
-  // query (the bilevel node heuristics and their dry-streak switch-off) nor
-  // consume its cadence counter.  Both are skipped while the flag is set;
-  // tree workers read it (possiblyQueryExternalSolutionAtNode) while it is
-  // false and unwritten.
-  bool clns_active_ = false;
-  // Cumulative budget units of complementarityLns: the ladder's budget
+  // before the tree, on the solving thread).  Cumulative budget units of
+  // complementarityLns: the ladder's budget
   // (root_primal_config().clns_time) is charged with it.
   double clns_effort_ = 0.0;
   // Simplex ticks of the original-space repair LPs
@@ -122,6 +114,15 @@ struct RootPrimalState {
   int64_t addinc_improving_ = 0;
   double addinc_time_ = 0.0;
   double transform_time_ = 0.0;
+  // Set while the heuristic HighsSearch of complementarityLns runs: that
+  // search publishes through addIncumbent, whose improved-incumbent branch
+  // would re-enter complementarityRootProbe (nested probe pass), and its
+  // nodes are not tree nodes, so they must neither fire the node-cadence
+  // user-solution query (the bilevel node heuristics and their dry-streak
+  // switch-off) nor consume its cadence counter.  Both are skipped while
+  // the flag is set.  Tree workers read it
+  // (possiblyQueryExternalSolutionAtNode) while it is false and unwritten.
+  bool clns_active_ = false;
 };
 
 }  // namespace mip
