@@ -1658,11 +1658,10 @@ if(BUILD_BEERS)
     # Neither mode depends on wall time: both end on a node limit, and
     # BEERS_TICKS_PER_SEC=1e6 makes the async run's pauses come from the
     # incumbents its workers find (issue #116; the 5 s wall heartbeat only
-    # adds pauses on a slow machine).  So the async case needs no
-    # RESOURCE_LOCK beers_user_heur_cpu: a loaded machine slows it down but
-    # cannot fail it.  PROCESSORS 2 tells ctest -j that its -j 2 run keeps two
-    # threads busy; it schedules, it does not reserve CPUs against other
-    # processes.
+    # adds pauses on a slow machine).  So the async case need not run
+    # alone: a loaded machine slows it down but cannot fail it.  PROCESSORS 2
+    # tells ctest -j that its -j 2 run keeps two threads busy; it schedules,
+    # it does not reserve CPUs against other processes.
     # The barrier loop runs a model whose PRESOLVED form has no pairs:
     # synth_barrier_mkp under -r mip-lp, a binary leader over a follower the
     # bilevel presolve resolves; since issue #104 such a leader gets the node
@@ -3221,18 +3220,17 @@ if(BUILD_BEERS)
       ENVIRONMENT "BEERS_ALLOW_MIP_LP=1")
     add_beers_user_heur(reject  "${BEERS_UH_GEN}")   # not follower-optimal -> refused
     add_beers_user_heur(invalid "${BEERS_UH_GEN}")   # sizes / NaN -> kInvalid
-    # The det case and beers_node_padm_load_independent load every core with
-    # busy threads; the cases that assert wall-clock budgets must not run
-    # beside them.
-    set_tests_properties(beers_user_heur_det beers_user_heur_cap beers_user_heur_flood
-      beers_user_heur_flooddet beers_user_heur_nodepub beers_user_heur_sepa
-      beers_user_heur_throw beers_node_padm_load_independent
-      PROPERTIES RESOURCE_LOCK beers_user_heur_cpu)
+    # The det case and beers_node_padm_load_independent load every CPU the
+    # process may use with busy threads.  RUN_SERIAL: ctest runs each of them
+    # alone, so no test that asserts a wall-clock budget runs beside the load.
+    set_tests_properties(beers_user_heur_det beers_node_padm_load_independent
+      PROPERTIES RUN_SERIAL TRUE)
     # beers_dvs_nopoint_repro expects the root to prove infeasibility inside
-    # its 12 s wall limit, which a run beside those loads does not reach.
+    # its 12 s wall limit, and its cap is sized from that limit, so it runs
+    # alone as well.
     if(TEST beers_dvs_nopoint_repro)
       set_tests_properties(beers_dvs_nopoint_repro
-        PROPERTIES RESOURCE_LOCK beers_user_heur_cpu)
+        PROPERTIES RUN_SERIAL TRUE)
     endif()
     # Default portfolio unchanged: no-op registrations leave the built-in log
     # (everything but timings and the user rows) identical to beers's.
