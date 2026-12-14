@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <iostream>
 #include <sstream>
 #include <string>
 
@@ -57,7 +58,54 @@ struct NoVerboseEnvironment {
   }
 };
 
-// Everything one solve writes to stdout (std::cout and the C stream).
+// Redirects stdout (std::cout and the C stream) to a file for its
+// lifetime; flushes, restores the descriptor, closes and removes the file
+// on every exit path.
+class StdoutToFile {
+ public:
+  explicit StdoutToFile(const std::string& path) : path_(path) {
+    std::cout.flush();
+    std::fflush(stdout);
+    file_ = std::fopen(path_.c_str(), "w");
+    if (!file_) return;
+    saved_ = dupFd(filenoOf(stdout));
+    if (saved_ < 0) return;
+    active_ = dup2Fd(filenoOf(file_), filenoOf(stdout)) >= 0;
+  }
+  ~StdoutToFile() {
+    restore();
+    std::remove(path_.c_str());
+  }
+  StdoutToFile(const StdoutToFile&) = delete;
+  StdoutToFile& operator=(const StdoutToFile&) = delete;
+  bool active() const { return active_; }
+  // Restores stdout and returns what was written.
+  std::string text() {
+    restore();
+    std::ifstream in(path_);
+    std::stringstream out;
+    out << in.rdbuf();
+    return out.str();
+  }
+
+ private:
+  void restore() {
+    std::cout.flush();
+    std::fflush(stdout);
+    if (active_) dup2Fd(saved_, filenoOf(stdout));
+    active_ = false;
+    if (saved_ >= 0) closeFd(saved_);
+    saved_ = -1;
+    if (file_) std::fclose(file_);
+    file_ = nullptr;
+  }
+  std::string path_;
+  FILE* file_ = nullptr;
+  int saved_ = -1;
+  bool active_ = false;
+};
+
+// Everything one solve writes to stdout.
 std::string solveOutput(bool verbose) {
   const std::string instance =
       std::string(BEERS_INSTANCE_ROOT) +
@@ -69,25 +117,12 @@ std::string solveOutput(bool verbose) {
   beers::core::Solver solver(problem);
   beers::core::Options options;
   options.time_limit(60).threads(1).verbose(verbose);
-  const std::string path = "verbosity-solve-output.txt";
-  std::fflush(stdout);
-  std::cout.flush();
-  FILE* file = std::fopen(path.c_str(), "w");
-  REQUIRE(file != nullptr);
-  const int saved = dupFd(filenoOf(stdout));
-  dup2Fd(filenoOf(file), filenoOf(stdout));
+  StdoutToFile capture("verbosity-solve-output.txt");
+  REQUIRE(capture.active());
   solver.solve(options);
-  std::cout.flush();
-  std::fflush(stdout);
-  dup2Fd(saved, filenoOf(stdout));
-  closeFd(saved);
-  std::fclose(file);
+  const std::string text = capture.text();
   REQUIRE(solver.status() == beers::core::StatusCode::OPTIMAL);
-  std::ifstream in(path);
-  std::stringstream text;
-  text << in.rdbuf();
-  std::remove(path.c_str());
-  return text.str();
+  return text;
 }
 
 // -V lines of a solve: the instance diagnostics (beers/core) and the root
