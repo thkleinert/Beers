@@ -262,7 +262,7 @@ void HighsMipSolverData::runGuessedCutoffSubMip(
     fflush(stdout);
   }
   const double t0 = mipsolver.timer_.read();
-  const int64_t iters0 = root_primal_.guessed_cutoff_lp_iterations_;
+  const int64_t iters0 = counters_.guessed_cutoff_lp_iterations_;
   HighsDomain& dom = worker.getGlobalDomain();
   heuristics.solveSubMip(worker, *mipsolver.model_, firstrootbasis, 0.0,
                          dom.col_lower_, dom.col_upper_, kHighsIInf,
@@ -286,7 +286,7 @@ void HighsMipSolverData::runGuessedCutoffSubMip(
            "%.10g ub_after %.10g time %.3f%s\n",
            (long long)work, (long long)num_nodes, (long long)allowance,
            (long long)setup,
-           (long long)(root_primal_.guessed_cutoff_lp_iterations_ - iters0), guess, lb, ub,
+           (long long)(counters_.guessed_cutoff_lp_iterations_ - iters0), guess, lb, ub,
            ub_after, mipsolver.timer_.read() - t0,
            root_primal_.guessed_cutoff_refuted_.load() != refuted_stored ? " infeasible"
                                                             : "");
@@ -545,7 +545,7 @@ void HighsMipSolverData::rootLambdaOverlay(const std::vector<double>& sol,
   const double clamp_factor = 0.02;
   LambdaCleanupWorker& w = root_overlay_worker_;
   const double ticks0 = w.ticks();
-  const double rticks0 = root_primal_.repair_ticks_;
+  const double rticks0 = repair_ticks_;
   if (clamp_factor > 0.0) {
     w.clamp = true;  // every cleanup solve carries stop_tick as its deadline
     w.tick_budget = std::max(2e6, clamp_factor * firstlp_ticks_);
@@ -592,7 +592,7 @@ void HighsMipSolverData::rootLambdaOverlay(const std::vector<double>& sol,
          "root_ticks=%.4g time=%.3f\n",
          origin, res, ub0, upper_bound, lower_bound,
          int(upper_bound < kHighsInf && lower_bound > optimality_limit),
-         w.ticks() - ticks0, root_primal_.repair_ticks_ - rticks0, firstlp_ticks_,
+         w.ticks() - ticks0, repair_ticks_ - rticks0, firstlp_ticks_,
          mipsolver.timer_.read() - t0);
 }
 
@@ -614,9 +614,9 @@ int HighsPrimalHeuristics::complementarityLns(
   // too measured 20/40 vs 35/52 on miss99 at 200 nodes).
   const double t0 = mipsolver.timer_.read();
   const double ub_before = md.upper_bound;
-  const double addinc_t0 = md.root_primal_.addinc_time_, transform_t0 = md.root_primal_.transform_time_;
+  const double addinc_t0 = md.counters_.addinc_time_, transform_t0 = md.counters_.transform_time_;
   const int64_t addinc_calls0 = md.root_primal_.addinc_calls_,
-                addinc_impr0 = md.root_primal_.addinc_improving_;
+                addinc_impr0 = md.counters_.addinc_improving_;
 
   HighsPseudocost pscost(worker.getPseudocost());
   HighsSearch heur(worker, pscost);
@@ -752,14 +752,14 @@ int HighsPrimalHeuristics::complementarityLns(
   LambdaCleanupWorker& lcw = heurRelaxation->cleanupWorker();
   lcw.clamp = det;
   const double ticks0 = heurlp.effort();
-  const double rticks0 = md.root_primal_.repair_ticks_;
+  const double rticks0 = md.repair_ticks_;
   auto search_ticks = [&]() {
     return heurlp.effort() - ticks0;
   };
   auto effort = [&]() {
     if (!det) return mipsolver.timer_.read() - t0;
     const double work =
-        k_tick * search_ticks() + k_rtick * (md.root_primal_.repair_ticks_ - rticks0) +
+        k_tick * search_ticks() + k_rtick * (md.repair_ticks_ - rticks0) +
         k_node * std::sqrt(lp_size) * double(heur.getLocalNodes()) +
         k_publish * lp_size * double(md.root_primal_.addinc_calls_ - addinc_calls0);
     return work / tps;
@@ -877,10 +877,10 @@ int HighsPrimalHeuristics::complementarityLns(
       improved ? "published" : death, death, unpin_frac, ub_before,
       md.upper_bound, (int)npairs, n_pinned, n_skipped, n_free,
       (long long)nodes, dives, (long long)iters,
-      (long long)(md.root_primal_.addinc_improving_ - addinc_impr0),
+      (long long)(md.counters_.addinc_improving_ - addinc_impr0),
       (long long)(md.root_primal_.addinc_calls_ - addinc_calls0),
-      md.root_primal_.addinc_time_ - addinc_t0, md.root_primal_.transform_time_ - transform_t0,
-      search_ticks(), md.root_primal_.repair_ticks_ - rticks0, lp_size, eff, dt,
+      md.counters_.addinc_time_ - addinc_t0, md.counters_.transform_time_ - transform_t0,
+      search_ticks(), md.repair_ticks_ - rticks0, lp_size, eff, dt,
       (long long)nodes_pub, eff_pub, (long long)max_dry_nodes,
       md.firstlp_ticks_ / tps);
   return (improved ? 1 : 0) | (exhausted ? 2 : 0);

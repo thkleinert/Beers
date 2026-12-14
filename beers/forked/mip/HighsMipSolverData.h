@@ -236,8 +236,8 @@ struct HighsMipSolverData {
   int in_root_lp_eval_ = 0;
   // The state of the Beers primal heuristics: the guessed-cutoff sub-MIP's
   // schedule and memory, the candidate one-opt's columns, the
-  // complementarity LNS effort meter and flag, the incumbent-acceptance
-  // meters (see RootPrimalState).
+  // complementarity LNS effort meter, offered-point count and flag (see
+  // RootPrimalState).
   beers::mip::RootPrimalState root_primal_;
   // Fills user_solutions_.eff_orig_col_lower_ / _upper_: the effective
   // original-space column boxes for the heuristic hook.
@@ -272,6 +272,13 @@ struct HighsMipSolverData {
   // point.  Gates the root lambda overlay and the root heuristic seeds.
   bool firstlp_solved_ = false;
   bool rootlp_solved_ = false;
+  // Simplex ticks of the certification repair LPs (repair_lp_ and the cold
+  // solves that rebuild it, transformNewIntegerFeasibleSolution), so a
+  // heuristic that publishes can charge its certification
+  // deterministically: complementarityLns charges the deltas to its effort
+  // meter, the root lambda overlay prints them.  Cumulative; written on the
+  // solving thread with the parallel lock off.
+  double repair_ticks_ = 0.0;
   // tick cap of the next certification repair LP (kHighsInf = none); set
   // around rootLambdaOverlay's addIncumbent only, consumed (reset) at the
   // top of the next transformNewIntegerFeasibleSolution

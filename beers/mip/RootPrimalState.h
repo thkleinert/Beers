@@ -8,9 +8,9 @@
 /**@file beers/mip/RootPrimalState.h
  * @brief The state of the Beers primal heuristics that HighsMipSolverData
  * holds across calls: the guessed-cutoff sub-MIP's schedule and memory,
- * the candidate one-opt's columns, the complementarity LNS ladder's effort
- * meter and flag, and the incumbent-acceptance meters the LNS budget
- * reads.
+ * the candidate one-opt's columns, and the complementarity LNS ladder's
+ * effort meter, its count of offered points and its flag.  The heuristics'
+ * report-only tallies are in MipCounters.
  *
  * The heuristics themselves are members of HighsMipSolverData and
  * HighsPrimalHeuristics in RootPrimal.cpp (runComplementarityLnsLadder,
@@ -41,8 +41,8 @@ struct RootPrimalState {
   // search: by the serial tree's worker, and in the asynchronous tree by
   // worker 0 only, whose loop runs on the solving thread).  That call and
   // the sub-MIP it starts (HighsPrimalHeuristics::solveSubMip) write these
-  // members; the solving report reads guessed_cutoff_lp_iterations_ after
-  // the tree.  They come first and clns_active_ comes last: worker 0
+  // members (its LP iterations are a tally in MipCounters).  They come
+  // first and clns_active_ comes last: worker 0
   // writes them in the tree, while every tree worker reads clns_active_ at
   // every node when a heuristic hook is installed, and the members between
   // keep the two more than a cache line apart.  No tree worker writes the
@@ -67,11 +67,6 @@ struct RootPrimalState {
   // (set in solveSubMip).  The next guess is formed above it while it lies
   // between the dual bound and the cutoff.
   std::atomic<double> guessed_cutoff_refuted_{-kHighsInf};
-  // LP iterations of the guessed-cutoff sub-MIPs.  Kept out of
-  // total_lp_iterations and heuristic_lp_iterations, so the stock heuristic
-  // budget (moreHeuristicsAllowed) and every other reader of those counters
-  // see the solve they would see without the calls.
-  std::atomic<int64_t> guessed_cutoff_lp_iterations_{0};
 
   // Candidate one-opt (bilevel_candidate_one_opt, RootPrimal.cpp): before a
   // candidate point is offered, every integer column with an objective cost
@@ -96,24 +91,14 @@ struct RootPrimalState {
   // complementarityLns: the ladder's budget
   // (root_primal_config().clns_time) is charged with it.
   double clns_effort_ = 0.0;
-  // Simplex ticks of the original-space repair LPs
-  // (transformNewIntegerFeasibleSolution), so a heuristic that publishes can
-  // charge its certification deterministically: the LNS effort meter and
-  // the root lambda overlay read it.
-  double repair_ticks_ = 0.0;
-  // HighsMipSolverData::addIncumbent's meters: calls (a moved one-opt offer
-  // is not counted), improving calls, wall in addIncumbent and in its
-  // original-space transform (postsolve, feasibility check, repair LP).
-  // addinc_calls_ is charged to the LNS effort meter; all four are printed
-  // on the [clns] line.  The readers take before/after deltas, so the meters
-  // stay cumulative: runSetup, which an internal restart calls in the middle
-  // of the root evaluation, does not reset them.  addIncumbent runs on the
-  // solving thread only (tree workers buffer their points while the
-  // parallel lock is on).
+  // Calls of HighsMipSolverData::addIncumbent (a moved one-opt offer is
+  // not counted): complementarityLns charges the calls its search makes to
+  // its effort meter, and the [clns] line prints them.  The reader takes
+  // before/after deltas, so the count stays cumulative: runSetup, which an
+  // internal restart calls in the middle of the root evaluation, does not
+  // reset it.  addIncumbent runs on the solving thread only (tree workers
+  // buffer their points while the parallel lock is on).
   int64_t addinc_calls_ = 0;
-  int64_t addinc_improving_ = 0;
-  double addinc_time_ = 0.0;
-  double transform_time_ = 0.0;
   // Set while the heuristic HighsSearch of complementarityLns runs: that
   // search publishes through addIncumbent, whose improved-incumbent branch
   // would re-enter complementarityRootProbe (nested probe pass), and its

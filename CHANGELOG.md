@@ -89,7 +89,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   trees identical (#482).
 - The remaining Beers state of `HighsMipSolverData` outside the asynchronous
   tree is held in four Beers structs under `beers/mip`: `RootPrimalState`
-  (guessed-cutoff sub-MIP, candidate one-opt, complementarity LNS meters),
+  (guessed-cutoff sub-MIP, candidate one-opt, complementarity LNS effort),
   `UserSolutionState` (node cadence, deferred node queries, effective boxes,
   user-solution certification), `SdRootState` (strong-duality root rows and
   the first LP's seed) and `CutGlobalizeState` (node-cut globalization and

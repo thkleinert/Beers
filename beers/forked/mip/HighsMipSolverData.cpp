@@ -921,7 +921,7 @@ void HighsMipSolverData::runMipPresolve(
         orig_sd_template.aggregate_root) {
       const double t_remap = mipsolver.timer_.read();
       remapSdTemplate();
-      sd_root_.sd_remap_secs = mipsolver.timer_.read() - t_remap;
+      counters_.sd_remap_secs = mipsolver.timer_.read() - t_remap;
     }
     // Same treatment for the capacity-bound links, so SdCapBoundCuts
     // runs with presolve and restarts ON. This single hook covers the root
@@ -1702,7 +1702,7 @@ try_again:
       }
     }
     BeersObjectLp* repair = repair_lp_.get();
-    root_primal_.repair_ticks_ += repair_ticks;
+    repair_ticks_ += repair_ticks;
     this->total_repair_lp_iterations += repair_iters;
     if (beers::util::beers_verbose())
       snprintf(repair_trace, sizeof(repair_trace),
@@ -2171,14 +2171,15 @@ bool HighsMipSolverData::addIncumbent(const std::vector<double>& sol,
   // call.
   const bool moved_offer = root_primal_.in_one_opt_;
   root_primal_.in_one_opt_ = false;
-  // profile for the [clns] cost line (cheap; no behaviour depends on it)
+  // addIncumbent's profile for the [clns] line; the call count also feeds
+  // the effort meter of complementarityLns (root_primal_.addinc_calls_)
   if (!moved_offer) ++root_primal_.addinc_calls_;
   struct AddIncTimer {
     HighsMipSolverData& md;
     double t0;
     bool on;
     ~AddIncTimer() {
-      if (on) md.root_primal_.addinc_time_ += md.mipsolver.timer_.read() - t0;
+      if (on) md.counters_.addinc_time_ += md.mipsolver.timer_.read() - t0;
     }
   } addinc_timer{*this, mipsolver.timer_.read(), !moved_offer};
   // Reject solutions that violate complementarity, column pairs and row pairs
@@ -2237,7 +2238,7 @@ bool HighsMipSolverData::addIncumbent(const std::vector<double>& sol,
                 // improving) is not a rejected candidate.
                 possibly_store_as_new_incumbent ? rejected : nullptr)
           : 0;
-  root_primal_.transform_time_ += mipsolver.timer_.read() - t_transform0;
+  counters_.transform_time_ += mipsolver.timer_.read() - t_transform0;
   if (possibly_store_as_new_incumbent) {
     solobj = transformed_solobj;
     if (solobj >= upper_bound) return false;
@@ -2262,7 +2263,7 @@ bool HighsMipSolverData::addIncumbent(const std::vector<double>& sol,
     if (!is_user_solution && !mipsolver.submip)
       saveReportMipSolution(new_upper_limit);
     if (new_upper_limit < upper_limit) {
-      ++root_primal_.addinc_improving_;
+      ++counters_.addinc_improving_;
       ++numImprovingSols;
       upper_limit = new_upper_limit;
       optimality_limit =

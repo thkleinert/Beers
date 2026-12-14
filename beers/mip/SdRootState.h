@@ -8,13 +8,14 @@
 /**@file beers/mip/SdRootState.h
  * @brief The state of the strong-duality root rows that HighsMipSolverData
  * holds between presolve and the root: whether the aggregated rows were
- * delivered, the plain LP's point, the first LP's basis and cost that seed
- * the root LP, and the template remap's seconds.
+ * delivered, the plain LP's point and the first LP's basis and cost that
+ * seed the root LP.  The template remap's seconds are a tally in
+ * MipCounters.
  *
  * The SD root block (SdRootAggregate.cpp: addSdRootAggregateModelRows and
  * the first-LP solve) writes it; seedRootLpFromFirstLp
- * (MipSolverDataRoot.cpp), evaluateRootNode, the heuristic hook's
- * publication and the block's verdict row read it.
+ * (MipSolverDataRoot.cpp), evaluateRootNode and the heuristic hook's
+ * publication read it.
  */
 #ifndef BEERS_MIP_SD_ROOT_STATE_H_
 #define BEERS_MIP_SD_ROOT_STATE_H_
@@ -69,9 +70,6 @@ struct SdRootState {
   double root_seed_ticks_ = 0.0;
   // Set by the SD root block when sd_first_lp_basis is to seed the root LP.
   bool sd_seed_root_lp = false;
-  // Wall seconds of the latest remapSdTemplate, for the SD root block's
-  // verdict row only (reporting; no decision reads it).
-  double sd_remap_secs = 0.0;
 };
 
 }  // namespace mip

@@ -951,7 +951,7 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
     v += ": " + verdict;
     char cost[160];
     int n = std::snprintf(cost, sizeof(cost), " [remap %.2fs",
-                          mipdata.sd_root_.sd_remap_secs);
+                          mipdata.counters_.sd_remap_secs);
     if (first_lp_secs >= 0.0 && n > 0 && n < (int)sizeof(cost))
       n += std::snprintf(cost + n, sizeof(cost) - n, ", first LP %.2fs",
                          first_lp_secs);
@@ -962,7 +962,7 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
       v += "]";
     }
     v += beers::util::log_paren(beers::util::log_secs(
-        mipdata.sd_root_.sd_remap_secs + mipsolver.timer_.read() - report_start));
+        mipdata.counters_.sd_remap_secs + mipsolver.timer_.read() - report_start));
     highsLogUser(log_options, HighsLogType::kInfo, "%s",
                  beers::util::log_row("SD root block", v).c_str());
   };
