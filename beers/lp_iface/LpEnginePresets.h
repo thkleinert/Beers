@@ -29,7 +29,7 @@ inline void applyStandalonePreset(beers::lp::DualSimplex& ds, double primal_tole
   cfg.standalone = true;
   cfg.entryPerturb = true;
   cfg.perturbColdSolves = true;
-  if (recover_declines) cfg.recoverDeclines = true;
+  cfg.recoverDeclines = recover_declines;
   cfg.seed = uint64_t(random_seed);
 }
 
