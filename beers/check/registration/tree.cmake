@@ -22,9 +22,9 @@ beers_test(NAME beers_unit_root_solve_limits COMMAND beers-test-root-solve-limit
 
 # A MIP solve with output_flag=false writes nothing to std::cout, also
 # under BEERS_VERBOSE: the PADM lanes solve their MIP blocks silenced on
-# their own threads while the root pass redirects std::cout, and the
-# [root-timing] block written from two of them at once corrupted the heap
-# (issue #445).  Control: output_flag=true prints the block.
+# their own threads, and two of them writing the [root-timing] block at
+# once corrupted the heap (issue #445).  Control: output_flag=true prints
+# the block.
 beers_test_executable(beers-test-silent-mip-stdout TestSilentMipStdout.cpp
   THREADS)
 beers_test(NAME beers_unit_silent_mip_stdout
