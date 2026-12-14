@@ -258,6 +258,15 @@ set(highs_sources
     ../beers/core/gated_network_structure.cpp
     ../beers/core/heuristic_manager.cpp
     ../beers/core/kkt_heuristics.cpp
+    ../beers/core/kkt_heuristics_bounds.cpp
+    ../beers/core/kkt_heuristics_candidates.cpp
+    ../beers/core/kkt_heuristics_dvs.cpp
+    ../beers/core/kkt_heuristics_greedy.cpp
+    ../beers/core/kkt_heuristics_node.cpp
+    ../beers/core/kkt_heuristics_padm.cpp
+    ../beers/core/kkt_heuristics_report.cpp
+    ../beers/core/kkt_heuristics_root_pass.cpp
+    ../beers/core/kkt_heuristics_user.cpp
     ../beers/core/sd_exact_row.cpp
     ../beers/core/kkt_reformulation.cpp
     ../beers/core/lambda_bound_derivation.cpp
