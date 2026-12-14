@@ -26,7 +26,7 @@ there is no LP interface above the object any more.
 | `BeersSimplexSolveKind` | same | what a solve is for, as the object knows it at the call site |
 | `HighsSimplex` | `beers/forked/lp_data/HighsSimplex.{h,cpp}` | the built-in simplex (`HEkk`, `solveLpSimplex`) behind the interface |
 | `BeersSimplex` | `beers/lp_iface/BeersSimplex.{h,cpp}` | the Beers LP engine (`beers/lp`) behind the interface: the translating adapter between the object's types and the engine's neutral ones |
-| conversions | `beers/lp_iface/BeersHighsConversions.{h,cpp}` | the model, basis, basis-status and sense conversions between the object's types and the neutral ones of `beers/lp/LpTypes.h`, used by `BeersSimplex`, `BeersObjectLp` and the request dump; its header states the basis-status value correspondence as `static_assert`s |
+| conversions | `beers/lp_iface/BeersHighsConversions.{h,cpp}` | the model, basis, basis-status and sense conversions between the object's types and the neutral ones of `beers/lp/LpTypes.h`, used by `BeersSimplex`, `BeersObjectLp`, the request dump and the replay tool `beers/check/BeersLpReplay.cpp` (its model conversion from the object's LP is its own); its header states the basis-status value correspondence as `static_assert`s |
 | `BeersSimplexFactory` | `beers/forked/lp_data/BeersSimplexSolver.{h,cpp}` | the registration hook through which the object builds a `BeersSimplex` without naming an engine header |
 
 The interface and its types carry the Beers name, while
