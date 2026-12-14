@@ -78,8 +78,8 @@ struct ProbeShare {
       }
   }
 };
-// Knob block for one probePass call (the former flat bool/double tail).
-// Defaults reproduce the historical parameter defaults.
+// Settings of one probe pass; the defaults are those of the serial root
+// probe.
 struct ProbePassConfig {
   // Harvest one-sided bounds into compl_probe_.force0_degradation/_target
   // (serial only -- member write, not thread-safe).
@@ -93,9 +93,9 @@ struct ProbePassConfig {
   // Row-pair indices this pass scans, in this order (nullptr = every row
   // pair in index order).  The parallel root probe hands each worker a
   // round-robin slice: on the xu / interKP / bmilplib families the row
-  // pins are the only refutation source, so slicing only the column
-  // pairs (the pre-2026-09-22 fan-out) left the whole productive loop on
-  // worker 0 and the pass structurally serial.
+  // pins are the only refutation source, so a slice of the column pairs
+  // alone would leave the whole productive loop on worker 0 and the pass
+  // structurally serial.
   const std::vector<size_t>* row_order = nullptr;
   // Effort-clock gates (tail abort, futility abort), on for every pass.  A
   // parallel worker runs them on a clock that leaves out the
@@ -109,8 +109,7 @@ struct ProbePassConfig {
   // single blocking pass cannot overrun -t.
   double deadline = kHighsInf;
 };
-// Optional by-product sinks of one probePass call (the former out-pointer
-// tail); nullptr = do not collect.
+// Optional by-product sinks of one probe pass; nullptr = do not collect.
 struct ProbePassOutputs {
   // Max-over-pairs min(zA, zB): a valid improving-solution lower bound.
   double* improving_lb = nullptr;
@@ -289,8 +288,8 @@ class ProbePass {
   const ProbePassConfig& config;
   const ProbePassOutputs& outputs;
 
-  // The knob/sink blocks unpacked (names preserved from the historical flat
-  // parameter list; per-field semantics documented on the structs above).
+  // Fields of `config` and `outputs` the pass reads, and the model's pairs
+  // (meaning documented on the structs above).
   const bool seed_pseudocost;
   const bool do_row_pairs;
   const std::vector<size_t>* const row_order;
@@ -529,7 +528,7 @@ class ProbePass {
   std::vector<LpBasisStatus> live_cstat, live_rstat;
 
   // --- Scan order.  Ascending scan with a descending fallback and a
-  // pre-sniff (the former scan mode 12).  Its one failure mode (eil33,
+  // pre-sniff.  Its one failure mode (eil33,
   // nursesched: the refuting pairs are the large-value ones and the ascending
   // scan stalls with nothing) is detected AT the stall: if the ascending
   // phase decided fewer than kFallbackFrac (0.02) of the pairs it scanned,

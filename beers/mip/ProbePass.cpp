@@ -36,21 +36,17 @@ namespace {
 // stall budgets always fire first, so this has never bound in practice.
 constexpr int kPropsweepEvals = 50000;
 // Pre-sniff length: the top (largest-value) pairs evaluated on a copy before
-// the main ascending scan.  Formerly an environment setting; only the
-// default was used.
+// the main ascending scan.
 constexpr size_t kPresniffLen = 4;
 // Per-solve iteration cap of the pre-sniff copy (see its use site).
 constexpr HighsInt kPresniffIterLimit = 1000;
-// Parameters of the probe pass that were knobs but were never varied in any
-// recorded run (2026-09-17 cleanup; each keeps its measurement in
-// docs/compl_probe.md).  Per-eval propagation is the adaptive policy (warm-up
-// of 50 evals, kept only if it refuted something) and the decision cascade
-// propagates every 8th decision -- both were environment settings, whose
-// non-default modes measured worse or never ran.  Cost perturbation
-// stays ON for probe LPs: it is load-bearing for the objective-bound bailout
-// (formerly switchable).  The per-side explore-then-commit stall is
-// unconditional (formerly switchable); the improving-solution bound and the
-// dual proofs are always harvested (formerly switchable).
+// Fixed parameters of the probe pass (their measurements are in
+// docs/compl_probe.md).  Per-eval propagation is adaptive (warm-up of 50
+// evals, kept only if it refuted something) and the decision cascade
+// propagates every 8th decision.  Cost perturbation stays ON for probe LPs:
+// it is load-bearing for the objective-bound bailout.  The per-side
+// explore-then-commit stall is unconditional; the improving-solution bound
+// and the dual proofs are always harvested.
 constexpr double kProbeFutilitySecs = 30.0;
 constexpr int kProbeDecPropBatch = 8;
 constexpr double kProbeTailFrac = 1.0;
@@ -90,8 +86,8 @@ constexpr int kProbeCapout = 3;
 // deterministic (~2-7 s of sweep at the 70-240 M units/s calibrated
 // 2026-09-14).  Its per-eval cost is propagation, which the LP-tick effort
 // meter does not see: neos-4722843-widden spent 111 s on 50k evals at 2 ms
-// each for 162 fixings.  (A first cut used wall-clock seconds; that made the
-// sweep's decision set load-dependent and was withdrawn.)  The sweep is also
+// each for 162 fixings.  Work units, not wall-clock seconds, keep the
+// sweep's decision set independent of the machine load.  The sweep is also
 // bounded by kPropsweepEvals (never binds) and the kPropsweepStall yield
 // stall.
 constexpr double kPropsweepWork = 5e8;
@@ -101,9 +97,10 @@ constexpr size_t kProbeProofCap = 256;
 // Consecutive base re-solves that hit rebase_cap after which a pass stops
 // re-solving its base (see ProbePass::rebase_capouts).
 constexpr int kRebaseCapoutStop = 2;
-// Every pass sweeps (formerly switchable) and runs reduced-cost fixing
-// from the duals of every new base optimum (the decided side's own solve),
-// not only the root's; both are part of the measured probe configuration.
+// Every pass sweeps and runs reduced-cost fixing from the duals of every new
+// base optimum (the decided side's own solve), not only the root's; both are
+// part of the measured probe configuration.
+
 // The q-quantile of v (sorts v in place); the [probe-hist] trace line.
 long long iterQuantile(std::vector<int64_t>& v, double q) {
   if (v.empty()) return 0;
@@ -166,12 +163,10 @@ bool ProbePass::run() {
   if (use_lp) warmBaseLp();
   initPassState();
   GatePassScope gate_pass_scope{share, gate_inv};
-  // Loop sequencing per scan mode (docs/compl_probe.md, "Yield curves and
-  // scan order").  Default and modes 1-6: columns then rows.  Mode 8: rows
-  // first (on the xu family the column loop is a futile stall run in both
-  // orders and every fixing is a row pin).  Mode 7: ascending columns, rows,
-  // then -- if the pass as a whole decided fewer than fallback_frac of the
-  // column pairs it evaluated -- the unscanned column remainder in
+  // Loop sequencing (docs/compl_probe.md, "Yield curves and scan order"):
+  // the propagation-only sweep, the pre-sniff of the top pairs, ascending
+  // columns, rows, then -- if the pass decided fewer than fallback_frac of
+  // the column pairs it evaluated -- the unscanned column remainder in
   // descending order with fresh stall counters.
   if (!proved) runPropagationSweep();
   if (redcost_on && !proved && use_lp) redcostFixAtPassBase();
@@ -293,8 +288,8 @@ void ProbePass::runPropagationSweep() {
             mipsolver.timer_.read() - sweep_t0);
 }
 
-  // Option 1 at the pass base: the warm solve's duals (the root caps used
-  // the root's; after the sweep the base may already be tighter).
+// Option 1 at the pass base: the warm solve's duals (the root caps used
+// the root's; after the sweep the base may already be tighter).
 void ProbePass::redcostFixAtPassBase() {
   if (sweep_decisions > 0 || !lp->solveInfoCurrent()) {
     // Re-solve the base so the duals describe the swept domain.
@@ -352,9 +347,8 @@ void ProbePass::runPreSniff() {
     sniff_lp->setObjectiveLimit(cutoff);
     // The sniff exists to measure the top pairs' two-sided value for
     // the leverage promotion, which needs BOTH sides solved to
-    // optimality: run it at the historical 1000-iteration cap rather
-    // than the pass's kProbeIterLimit (200 since 2026-09-16).  At
-    // 200 mushroom's aggregate pair capped out on the copy, lost its
+    // optimality: run it at a 1000-iteration cap rather than the pass's
+    // kProbeIterLimit (200).  At 200 mushroom's aggregate pair capped out on the copy, lost its
     // promotion and the tree went 5 -> 1257 nodes (7.2 -> 11.0 s).
     sniff_lp->setIterationLimit(kPresniffIterLimit);
     lp = sniff_lp.get();
@@ -410,11 +404,11 @@ void ProbePass::runPreSniff() {
             kPresniffLen, presniff_decisions);
 }
 
-  // Gated on THIS pass's own yield, not on peer decisions: the fallback
-  // answers an instance-level scan-order failure (the refuting pairs sit
-  // at the large end), and every slice of a parallel pass inherits it.
-  // Gated on peers, the workers of a 4-way air04 pass all skipped it and
-  // lost the 59 of 69 decisions the serial fallback finds.
+// Gated on THIS pass's own yield, not on peer decisions: the fallback
+// answers an instance-level scan-order failure (the refuting pairs sit
+// at the large end), and every slice of a parallel pass inherits it.
+// Gated on peers, the workers of a 4-way air04 pass all skip it and
+// lose the 59 of 69 decisions the serial fallback finds.
 bool ProbePass::descendingFallbackDue() const {
   return !proved && scan_phase == 1 &&
          seq_ii < order.size() &&
@@ -606,8 +600,7 @@ double ProbePass::evalSide(const HighsDomainChange& force, bool lp_allowed) {
     census_ev = dbg_scanned;
   }
   resolveBaseIfDue(lp_allowed);
-  // Per-eval propagation of the force is adaptive (the former always/never
-  // settings are gone).  Skipping is VALID: the LP solves a weaker
+  // Per-eval propagation of the force is adaptive.  Skipping is VALID: the LP solves a weaker
   // relaxation, so z can only be weaker -- fewer decisions at worst, never
   // a wrong one.  Adaptive propagates for a warm-up window and drops it if
   // it refuted nothing. (measurements: docs/compl_probe.md)
@@ -892,9 +885,9 @@ void ProbePass::backtrackForce(bool lp_allowed) {
   // when the LP is clean, i.e. holds exactly the base bounds.  With
   // un-flushed state (the last solved eval's force, a decision, a peer
   // drain) the lists are either flushed now or kept for the next flush,
-  // never dropped: the first cut cleared them unconditionally, so every
-  // retry solved a wrongly restricted LP, and a stall-aborted side
-  // (lp_allowed == false) could drop a decision's bound for good.
+  // never dropped: dropping them would make a retry solve a wrongly
+  // restricted LP, and a stall-aborted side (lp_allowed == false) could
+  // drop a decision's bound for good.
   const bool lp_paused = lp_off && dbg_scanned < capout_resume_at;
   if (use_lp && lp_allowed && (!lp_paused || lp_dirty)) {
     lp->flushDomain(dom);
@@ -1267,9 +1260,8 @@ void ProbePass::redcostFixFromLp() {
 
 // After the pair's decision was applied: dom ∩ decided-side is the new
 // base, and the decided side's own optimal solution is its optimum.  `v0`
-// is the change-stack size before the decision.  A witnessed (skipped)
-// decided side leaves the existing witness in place -- it satisfies the
-// decision already and verifyWitness re-checks the cascade.
+// is the change-stack size before the decision.  The decided side's optimum
+// raises the base objective and seeds reduced-cost fixing from its duals.
 void ProbePass::harvestPairDecision(bool rA, bool rB, size_t v0) {
   // New base objective from the decided side's genuine optimum.
   if (rA && ranB && last_lp_genuine)
@@ -1297,7 +1289,7 @@ bool ProbePass::pickNextColumnPair(size_t& i) {
       // Largest values first: warm-start locality is irrelevant without
       // an LP, and the propagation refutations sit at the large end
       // (co-100 in ascending order: 1 decision in 53k evals; in default
-      // order 17959).  `order` is ascending in the mode-7 family.
+      // order 17959).  `order` is ascending.
       i = order[order.size() - 1 - sweep_pos];
       ++sweep_pos;
       return true;
@@ -1381,7 +1373,7 @@ void ProbePass::scanColumnPairs() {
     // The s-side pin moves the column ONTO the pair's reference bound (see
     // ComplementarityPair); skip when the s side is already pinned
     // there or the dual is already zero.  bound_val == 0 with lower side
-    // reproduces the historic "col_upper <= feastol" skip exactly.
+    // is the skip "col_upper <= feastol".
     const double bv_i = pairs[i].bound_val;
     const HighsDomainChange s_pin{bv_i, s,
                                   pairs[i].at_upper ? HighsBoundType::kLower
@@ -1424,7 +1416,7 @@ void ProbePass::scanColumnPairs() {
       if (pairV > *improving_lb && pairV < cutoff) *improving_lb = pairV;
     }
     // Two-sided branching value of this pair.  Only meaningful when BOTH
-    // sides produced a finite bound (an aborted / witness-skipped side is
+    // sides produced a finite bound (an aborted or LP-less side is
     // -inf and says nothing); a refuted side (+inf) means the pair is being
     // DECIDED right below, not branched on, so it is excluded too.
     if (pair_minz && i < pair_minz->size() && zA > -kHighsInf &&
@@ -1498,7 +1490,7 @@ void ProbePass::scanRowPairs() {
     if (dom.col_upper_[lam] <= mipdata.feastol) continue;
     // The pin is the pair's stored side/reference bound; resolved when the
     // domain has already pinned the row active there (opposite-side bound at
-    // bound_val) -- the per-pair form of the old collapsed-interval test.
+    // bound_val).
     const double bv = row_pairs[i].bound_val;
     if (row_pairs[i].at_upper ? dom.row_lower_[row] >= bv - mipdata.feastol
                               : dom.row_upper_[row] <= bv + mipdata.feastol)

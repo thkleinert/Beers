@@ -345,8 +345,8 @@ each on a private domain (detached from the pools) and an LP copy in
 side-thread mode (`HighsLpRelaxation::setSideThreadMode`).
 
 **The LPs a side worker solves on.**  Its own copy of the main probe LP,
-and the pre-sniff copy probePass makes of it (`sniff_lp`).  Nothing else in
-probePass or its callees constructs a `HighsLpRelaxation`.  The copy
+and the pre-sniff copy `ProbePass::runPreSniff` makes of it (`sniff_lp`).
+Nothing else in the pass or its callees constructs a `HighsLpRelaxation`.  The copy
 constructor carries side-thread mode and the proof context (baseline domain
 and cutoff): a copy of a side-thread LP is made and solved on that thread.
 The pre-sniff copy of a side LP gets its own private profiler.  Binding a
