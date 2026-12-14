@@ -45,6 +45,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   by concern (model, basis, shifts, verification, recovery, checkpoints, bound, certificates,
   exports, `PrimalPhase2.cpp`); the dual loop and its inlined steps stay in `DualSimplex.cpp`,
   function bodies are unchanged and trees identical (#464).
+||||||| c15b2e2fb8
+- The heuristic driver `beers/core/kkt_heuristics.cpp` is split into one source
+  file per concern (dispatch, bounds, root pass, DVS, node schedule, candidates,
+  PADM, greedy, report, user heuristics) with unchanged function bodies; the
+  unused `HGSOptions`, `SolutionHandler` and the empty `public:` block of
+  `KktReformulation` are deleted; trees are unchanged (#466).
 - Eight leaf headers sit in the directory of their users: `env_flag.hpp`,
   `log_layout.hpp`, `det_effort.hpp` and `feature_controls.h` in `beers/util`,
   `root_primal.hpp` in `beers/mip`, `time_traits.hpp` in `beers/padm`,
