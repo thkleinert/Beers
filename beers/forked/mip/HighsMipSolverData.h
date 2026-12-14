@@ -29,7 +29,7 @@
 #include "beers/mip/ComplProbeState.h"
 #include "beers/mip/LambdaCleanup.h"
 #include "beers/mip/LambdaProbe.h"
-#include "beers/mip/PairRestartPolicy.h"
+#include "beers/mip/PairRestartState.h"
 #include "mip/HighsLpRelaxation.h"
 #include "mip/HighsMipWorker.h"
 #include "mip/HighsNodeQueue.h"
@@ -1085,32 +1085,26 @@ struct HighsMipSolverData {
   // new cutoff.  Checked in the serial tree and in the asynchronous tree
   // (its single-worker pre-phase and each pause).
   // (measurements: docs/restart_policy.md, issue #87)
-  bool mixedPairRestartPolicy() const;
+  bool mixedPairRestartState() const;
   // Restart a pure-pair model once the tree has improved the incumbent by a
   // large share of the gap since this tree started, so presolve and the
   // cutoff-driven root probe re-run under the new cutoff (bilevel_pair_restarts,
   // default on; serial tree only for pure-pair models).  A pair model with
-  // integer columns takes the same trigger under mixedPairRestartPolicy(), in
+  // integer columns takes the same trigger under mixedPairRestartState(), in
   // the serial and the asynchronous tree.
   // `ref_ub` / `ref_lb` = upper_bound / lower_bound when this tree started
   // (both frozen, so the yardstick does not shrink as the dual bound rises).
   bool pairIncumbentRestartDue(double ref_ub, double ref_lb) const;
   // Whether the incumbent's cutoff decides something on a pair model with
   // integer columns, checked before its incumbent or guessed-cutoff restart
-  // when cutoffCheckApplies: the pairs the model's bounds leave open that
+  // when pair_restart_.cutoffCheckApplies: the pairs the model's bounds leave open that
   // are resolved -- in the global domain, or by one complementarity probe
   // pass under the cutoff on a copy of it -- make up
-  // PairRestartPolicy::kDecidedPercent of them, or the global domain has
+  // PairRestartState::kDecidedPercent of them, or the global domain has
   // fixed that share of the integer columns (percentageInactiveIntegers).
   // Sets the check results of pair_restart_.
   // (measurements: docs/restart_policy.md, issue #271)
   bool incumbentCutoffDecides();
-  // Whether the check applies: the stall flag is set, and the global domain
-  // has tightened the bounds of fewer than PairRestartPolicy::kDecidedPercent
-  // of the columns past the model's (a rebuild with more of them is not
-  // byte-identical).  Sets pair_restart_.check_tightened_cols (those
-  // columns).
-  bool cutoffCheckApplies();
   // Cumulative admission budget of the complementarity probe passes
   // (complementarityRootProbe) and of the check passes of
   // incumbentCutoffDecides: deterministic LP and propagation work units when
@@ -1119,7 +1113,7 @@ struct HighsMipSolverData {
   static constexpr double kComplProbeBudget = 5.0;
   // The state of the restart policy of pair models (stall flag, incumbent
   // restart count, guessed-cutoff request, incumbent cutoff check results).
-  beers::mip::PairRestartPolicy pair_restart_;
+  beers::mip::PairRestartState pair_restart_;
   void performRestart();
   bool checkSolution(const std::vector<double>& solution) const;
   // One complementarity pair evaluated at a column solution (see

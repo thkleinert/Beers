@@ -879,7 +879,8 @@ bool TreeSearchDriver::run() {
         !mipdata_->pair_restart_.rebuild_stalled)
       return true;
     char buf[200];
-    if (!mipdata_->cutoffCheckApplies()) {
+    if (!mipdata_->pair_restart_.cutoffCheckApplies(
+            *mip_.model_, mipdata_->getDomain(), mipdata_->feastol)) {
       std::snprintf(buf, sizeof buf,
                     ", no check: %d of %d columns tightened since the "
                     "unchanged rebuild",
@@ -1188,7 +1189,7 @@ bool TreeSearchDriver::run() {
     const bool incumbent_trigger_here =
         (!async_tree && max_num_workers == 1) ||
         (async_tree && num_workers == 1 &&
-         (mipdata_->mixedPairRestartPolicy() ||
+         (mipdata_->mixedPairRestartState() ||
           mipdata_->guessedCutoffApplies()));
     if (incumbent_trigger_here && incumbentRestartDue()) {
       performRestart();
@@ -1715,7 +1716,7 @@ bool TreeSearchDriver::run() {
       // that was not bounded against it.
       if (!submip && !st.restart && !st.stop.load() && open > 0 &&
           !abandoned && mipdata_->upper_bound == bounded_ub &&
-          (mipdata_->mixedPairRestartPolicy() ||
+          (mipdata_->mixedPairRestartState() ||
            mipdata_->guessedCutoffApplies()) &&
           [&] {
             check_site = " at a pause";

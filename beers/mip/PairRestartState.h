@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/PairRestartPolicy.h
+/**@file beers/mip/PairRestartState.h
  * @brief The state of the restart policy of models with complementarity
  * pairs that HighsMipSolverData holds across tree searches: the stall flag
  * of an unchanged rebuild, the count of incumbent-triggered restarts, the
@@ -15,12 +15,14 @@
  * The decisions that read it need the solver's options, bounds and global
  * domain and are members of HighsMipSolverData (MipSolverDataRestart.cpp:
  * restartAllowed, pairIncumbentRestartDue, consumeGuessedCutoffRestart,
- * cutoffCheckApplies, incumbentCutoffDecides); the tree search driver logs
- * them and applies the check's decisions (TreeSearchDriver::run).  The
- * rationale and the measurements are in docs/restart_policy.md.
+ * incumbentCutoffDecides); the tree search driver logs them and applies the
+ * check's decisions (TreeSearchDriver::run).  cutoffCheckApplies is a
+ * member here: it reads only this state, the model's bounds and the global
+ * domain it is given.  The rationale and the measurements are in
+ * docs/restart_policy.md.
  */
-#ifndef BEERS_MIP_PAIR_RESTART_POLICY_H_
-#define BEERS_MIP_PAIR_RESTART_POLICY_H_
+#ifndef BEERS_MIP_PAIR_RESTART_STATE_H_
+#define BEERS_MIP_PAIR_RESTART_STATE_H_
 
 #include <atomic>
 #include <vector>
@@ -29,29 +31,38 @@
 #include "mip/HighsDomainChange.h"
 #include "util/HighsInt.h"
 
+class HighsDomain;
+class HighsLp;
+
 namespace beers {
 namespace mip {
 
 // Written and read on the thread that runs the solve (the main thread for
 // the main MIP; a sub-MIP constructs its own HighsMipSolverData and with it
-// a fresh policy at the initial values below).  performRestart sets
-// `rebuild_stalled` and drops the guessed-cutoff request while no tree task
-// runs; init() resets `incumbent_restarts`; the incumbent trigger and the
-// cutoff check run in the serial round loop of the tree search (the serial
-// tree and the asynchronous tree's single-worker pre-phase) or at a pause of
-// the asynchronous tree with the workers parked; the guessed-cutoff sub-MIP
-// that makes the request runs on the serial tree's worker and, in the
-// asynchronous tree, on worker 0, whose loop runs on the main thread;
-// complementarityRootProbe reads `check_wall` while the tree is empty.  The
-// one read from a tree worker task is restartAllowed in the stock restart
-// vote of the barrier loop at -j >= 2, which runs with several workers only
-// for pair-free models, where `rebuild_stalled` is never set.  The request
-// is an atomic with relaxed order.
-struct PairRestartPolicy {
+// a fresh state at the initial values below).  init() resets
+// `incumbent_restarts`; performRestart sets `rebuild_stalled` and drops the
+// guessed-cutoff request, and every call of it comes after the tasks of the
+// root or of the tree have finished (taskWait) and before the next tree
+// spawns its workers, so no worker task runs while they are written.  The
+// incumbent trigger and the cutoff check run in the serial round loop of the
+// tree search (the serial tree and the asynchronous tree's single-worker
+// pre-phase) or at a pause of the asynchronous tree with the workers parked;
+// complementarityRootProbe reads `check_wall` while the tree is empty.  Tree
+// worker tasks only read `rebuild_stalled`, through restartAllowed in the
+// stock restart vote of the barrier loop at -j >= 2.
+//
+// The guessed-cutoff request is a std::atomic although one thread writes and
+// reads it: the guessed-cutoff sub-MIP runs only on a main MIP with pairs,
+// whose tree at -j >= 2 is the asynchronous one, and there only worker 0
+// calls it, whose loop runs on the solving thread (at -j 1 and in the
+// pre-phase the one worker is worker 0 as well).  The atomic is a guard
+// should another worker ever make the request, not a need; it uses relaxed
+// order.
+struct PairRestartState {
   // The stock root restart's fixing rate, in percent
   // (percentageInactiveIntegers), applied to the pairs as well: the share of
   // the open pairs the cutoff check must find resolved, and the share of the
-  // columns past whose tightening the check no longer applies.
+  // columns past whose tightening the check does not apply.
   static constexpr double kDecidedPercent = 10.0;
 
   // Restart-churn guard, scoped to models WITH complementarity pairs: set by
@@ -84,19 +95,30 @@ struct PairRestartPolicy {
   HighsInt check_probe_pairs = 0;
   bool check_proved = false;
   double check_time = -1.0;
-  // Wall seconds of all check passes; charged to the probes' wall budget
-  // beside compl_probe_.total_time, and reported in the tree's time.
+  // Wall time of all check passes, in seconds: charged to the probe's time
+  // budget (HighsMipSolverData::kComplProbeBudget, when it counts wall
+  // seconds) beside compl_probe_.total_time, in the admission tests of
+  // complementarityRootProbe and of incumbentCutoffDecides.  It stays out
+  // of compl_probe_.total_time, which the report's root line shows: the
+  // passes run in the tree.
   double check_wall = 0.0;
   std::vector<HighsDomainChange> check_decisions;
 
   // Reset what the last check found, at the start of a check.
   void clearCheck();
+  // Whether the check applies: the stall flag is set, and the global domain
+  // `dom` has tightened the bounds of fewer than kDecidedPercent of the
+  // columns past those of `model` (a rebuild with more of them is not
+  // byte-identical).  Sets `check_tightened_cols` (those columns).
+  bool cutoffCheckApplies(const HighsLp& model, const HighsDomain& dom,
+                          double feastol);
 
-  // A guessed-cutoff point that closes kIncumbentRestartGapShare of the gap
-  // at its call asks for one restart: the objective it reached, kHighsInf
-  // when there is no request.  consumeGuessedCutoffRestart serves it where
-  // the incumbent trigger is checked, once the synced incumbent has reached
-  // that objective; any restart drops it (performRestart).
+  // A guessed-cutoff point that closes
+  // HighsMipSolverData::kIncumbentRestartGapShare of the gap at its call
+  // asks for one restart: the objective it reached, kHighsInf when there is
+  // no request.  consumeGuessedCutoffRestart serves it where the incumbent
+  // trigger is checked, once the synced incumbent has reached that
+  // objective; any restart drops it (performRestart).
   std::atomic<double> guessed_cutoff_ub{kHighsInf};
   void requestGuessedCutoffRestart(double ub);
   double guessedCutoffRequest() const;
@@ -106,4 +128,4 @@ struct PairRestartPolicy {
 }  // namespace mip
 }  // namespace beers
 
-#endif  // BEERS_MIP_PAIR_RESTART_POLICY_H_
+#endif  // BEERS_MIP_PAIR_RESTART_STATE_H_

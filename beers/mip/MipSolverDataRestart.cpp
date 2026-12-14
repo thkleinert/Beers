@@ -9,7 +9,7 @@
 // pair models (the incumbent trigger, the guessed-cutoff request, the stock
 // trigger gate) and the incumbent cutoff check that decides whether a
 // restart can bring anything.  Their state is pair_restart_
-// (beers/mip/PairRestartPolicy.h).  The forked
+// (beers/mip/PairRestartState.h).  The forked
 // beers/forked/mip/HighsMipSolverData.cpp keeps the upstream members.
 #include <algorithm>
 #include <atomic>
@@ -19,7 +19,7 @@
 #include "beers/util/det_effort.hpp"
 #include "mip/HighsMipSolverData.h"
 
-using beers::mip::PairRestartPolicy;
+using beers::mip::PairRestartState;
 
 bool HighsMipSolverData::isPurePairModel() const {
   return numintegercols == 0 &&
@@ -27,7 +27,7 @@ bool HighsMipSolverData::isPurePairModel() const {
           !mipsolver.model_->bilevel_.row_pairs.empty());
 }
 
-bool HighsMipSolverData::mixedPairRestartPolicy() const {
+bool HighsMipSolverData::mixedPairRestartState() const {
   return mipsolver.options_mip_->bilevel_mixed_pair_restarts &&
          !mipsolver.submip && numintegercols > 0 &&
          (!mipsolver.model_->bilevel_.pairs.empty() ||
@@ -48,11 +48,11 @@ static constexpr double kMaxTreeWeightMixedRestart = 0.1;
 // large improvement found in the TREE gives presolve and the cutoff-driven
 // root probe a new cutoff.  bilevel_pair_restarts=off turns it off.
 // Pair models with integer columns take it too under
-// mixedPairRestartPolicy (bilevel_mixed_pair_restarts).
+// mixedPairRestartState (bilevel_mixed_pair_restarts).
 // (measurements: docs/restart_policy.md)
 bool HighsMipSolverData::pairIncumbentRestartDue(double ref_ub,
                                                  double ref_lb) const {
-  const bool mixed = mixedPairRestartPolicy();
+  const bool mixed = mixedPairRestartState();
   if (mipsolver.submip) return false;
   if (!(mixed || (mipsolver.options_mip_->bilevel_pair_restarts &&
                   isPurePairModel())))
@@ -125,7 +125,7 @@ static bool pairResolvedUnder(const HighsLp& model, size_t p,
 // look, and the restart goes ahead as without the check.
 bool HighsMipSolverData::incumbentCutoffDecides() {
   pair_restart_.clearCheck();
-  if (percentageInactiveIntegers() >= PairRestartPolicy::kDecidedPercent) {
+  if (percentageInactiveIntegers() >= PairRestartState::kDecidedPercent) {
     pair_restart_.check_open_pairs = -1;
     return true;
   }
@@ -141,7 +141,7 @@ bool HighsMipSolverData::incumbentCutoffDecides() {
   pair_restart_.check_open_pairs = (HighsInt)open.size();
   if (open.empty()) return false;
   const double needed =
-      0.01 * PairRestartPolicy::kDecidedPercent * double(open.size());
+      0.01 * PairRestartState::kDecidedPercent * double(open.size());
   HighsDomain dom(getDomain());
   auto countResolved = [&]() {
     HighsInt n = 0;
@@ -203,26 +203,6 @@ bool HighsMipSolverData::incumbentCutoffDecides() {
   return pair_restart_.check_decided_pairs >= needed;
 }
 
-// The stall flag says that a rebuild came back byte-identical.  It goes
-// stale once the global domain has tightened the bounds of a tenth of the
-// columns past the model's (PairRestartPolicy::kDecidedPercent, the rate the
-// check uses for pairs): a rebuild then changes the model by itself, and its
-// root re-separates on the tighter bounds (weish11.dat-50 -r mip-lp, seed
-// 11: the declined rebuild's root lifts the bound from 406.27 to 425.46 in
-// 215 separation rounds).  The pair count of the check does not see that.
-bool HighsMipSolverData::cutoffCheckApplies() {
-  pair_restart_.check_tightened_cols = 0;
-  if (!pair_restart_.rebuild_stalled) return false;
-  const HighsLp& model = *mipsolver.model_;
-  const HighsDomain& dom = getDomain();
-  for (HighsInt j = 0; j < model.num_col_; ++j)
-    if (dom.col_lower_[j] > model.col_lower_[j] + feastol ||
-        dom.col_upper_[j] < model.col_upper_[j] - feastol)
-      ++pair_restart_.check_tightened_cols;
-  return pair_restart_.check_tightened_cols <
-         0.01 * PairRestartPolicy::kDecidedPercent * double(model.num_col_);
-}
-
 bool HighsMipSolverData::guessedCutoffApplies() const {
   return mipsolver.options_mip_->bilevel_guessed_cutoff_submip &&
          !mipsolver.submip && numintegercols > 0 &&
@@ -258,7 +238,7 @@ bool HighsMipSolverData::restartAllowed() const {
   // A previous restart's rebuild came back byte-identical (pair-carrying
   // models only): further level-triggered rebuilds from this state are dry
   // and the level-based trigger would re-fire them forever.  See
-  // PairRestartPolicy::rebuild_stalled.
+  // PairRestartState::rebuild_stalled.
   if (pair_restart_.rebuild_stalled) return false;
   // Pure complementarity model: no stock restart triggers (root fixing-rate
   // or tree huge-tree / vote).  Measured on the current code they almost

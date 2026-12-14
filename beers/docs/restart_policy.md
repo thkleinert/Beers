@@ -3,9 +3,10 @@
 Design rationale, experiment results, and decision records migrated from
 source comments (2026-08-14). Code keeps the contracts; this file keeps the why.
 
-The state of the policy is `beers::mip::PairRestartPolicy`
-(`beers/mip/PairRestartPolicy.h`, the member `pair_restart_` of
-`HighsMipSolverData`); the decisions that read it are in
+The state of the policy is `beers::mip::PairRestartState`
+(`beers/mip/PairRestartState.h`, the member `pair_restart_` of
+`HighsMipSolverData`, with the test whether the incumbent cutoff check
+applies); the decisions that read it are in
 `beers/mip/MipSolverDataRestart.cpp`, and the tree search driver
 (`TreeSearchDriver::run`) checks them, logs them and applies the decisions of
 the incumbent cutoff check.
@@ -493,7 +494,7 @@ Unconditional re-arming let a restart loop pay ~1s of dry probing per
 restart (interKP-500-100-1-2 -R: 14s of probe across 9 restarts, 5s of it
 useful); re-arm only when the restart actually changed the model.
 
-## Restart-churn guard PairRestartPolicy::rebuild_stalled (beers/mip/PairRestartPolicy.h)
+## Restart-churn guard PairRestartState::rebuild_stalled (beers/mip/PairRestartState.h)
 
 The restart triggers key on percentageInactiveIntegers(), a level (not a
 delta): an unchanged rebuild leaves that level exactly where it was, so the

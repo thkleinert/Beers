@@ -2055,7 +2055,7 @@ void HighsMipSolverData::performRestart() {
   // An unchanged rebuild also stalls the restart trigger itself: the
   // fixing-rate level that fired this restart is untouched by a no-op
   // rebuild, so the next check re-fires on the same state, forever (see
-  // PairRestartPolicy::rebuild_stalled).  Scoped to pair-carrying models:
+  // PairRestartState::rebuild_stalled).  Scoped to pair-carrying models:
   // the churn is driven by pair machinery (pair resolutions and pinned
   // members that presolve cannot bake into the rebuild), and stock MIP
   // behavior must not change on pair-free models.
