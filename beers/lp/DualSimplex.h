@@ -794,6 +794,24 @@ class DualSimplex {
   // statuses the solve started from; given: the basis a cold solve was
   // started from (null for a warm solve).
   void recover(const Request& request, Result& res, bool entry, const LpBasis* given);
+  // A recovery attempt as a standalone solve with the entry perturbation:
+  // with on, the constructor sets Config::standalone and
+  // Config::entryPerturb, and the destructor restores the caller's values
+  // on every exit.  Both drop the perturbation magnitudes, which depend on
+  // the standalone setting.  Without on it changes nothing.
+  class StandaloneAttempt {
+   public:
+    StandaloneAttempt(DualSimplex& ds, bool on);
+    ~StandaloneAttempt();
+    StandaloneAttempt(const StandaloneAttempt&) = delete;
+    StandaloneAttempt& operator=(const StandaloneAttempt&) = delete;
+
+   private:
+    DualSimplex& ds_;
+    const bool on_;
+    const bool keepStandalone_;
+    const bool keepPerturb_;
+  };
   static bool recoverable(Decline reason);
   bool primalFinish(const Request& request, Result& res, bool& done);
   // basis from a status array of n + m entries (as getBasis from the state).
