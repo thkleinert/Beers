@@ -41,6 +41,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The complementarity probe pass is the class `beers::mip::ProbePass`
+  (`beers/mip/ProbePass.{h,cpp}`): the state its lambdas shared is data
+  members, the lambdas are member functions, and `run()` is the sequence of
+  the pass's phases; `ProbeProof`, `ProbeShare`, `ProbePassConfig` and
+  `ProbePassOutputs` live in its header; trees and probe outcomes identical
+  (#484).
 - The Beers memory limits, reported tallies and log display state of
   `HighsMipSolverData` are held in three Beers structs, `MipLimits`,
   `MipCounters` and `MipDisplay` under `beers/mip` (#478).
