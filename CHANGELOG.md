@@ -46,6 +46,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The state types of the MIP data own their behaviour: the complementarity cut
+  regimes are a `CutPhase` enum with their transitions on `CutGlobalizeState`,
+  the memory-stop latches are methods of `MipLimits`, the deferred node-query
+  queue operations are methods of `UserSolutionState`, and `init()` no longer
+  assigns the Beers counters the values they start with. Behaviour unchanged.
 - `BEERS_NODE_HEUR_START` is read once per solve with the other heuristic
   options, so the warning for a non-numeric value prints once, during
   preparation, also in a solve where no node heuristic runs; the
