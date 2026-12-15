@@ -4296,7 +4296,7 @@ through four forms before the one kept. All numbers: motherbase, `-r mip-lp
   it, 96 to 127 s with it) and costs `OR5x250-0.75_8.dat-100` on all three
   seeds (2 to 9 s without it, 13 to 20 s with it).
 - **Sub-MIP rule alone on every class with exact rows** (2026-12-12,
-  1c89d04b86, one-row form, metalgearray, both arms of an instance run at the
+  1c89d04b86, one-row form, on the benchmark host, both arms of an instance run at the
   same time in one L3 group; the machine carried other load, so the per-pair
   ratios and node counts are the result, not the absolute times). 596 runs:
   the 80 declared-binary instances and the 72 gated networks in both
