@@ -544,9 +544,9 @@ beers_test(NAME beers_async_tree_memory
   TIMEOUT 600 PROCESSORS 2)
 
 # A guessed-cutoff sub-MIP call that starts with the tree's stop set ends
-# at once, without spending its allowance (issue #288: in the asynchronous
-# tree the workers test the free-memory floor at each pass of their loop,
-# and their stop ends the call through the tree's stop flag).
+# at its entry check, before any LP iteration (issue #288: in the
+# asynchronous tree the workers test the free-memory floor at each pass of
+# their loop, and their stop ends the call through the tree's stop flag).
 # floor_hold (LD_PRELOAD) raises the solver's resident set past the
 # floor's 1 GB gate at the call's start and holds the call until a worker
 # has tripped the floor, so the call starts with the stop set whatever the
@@ -560,9 +560,10 @@ beers_test(NAME beers_async_tree_memory
 # comes before that, the three scheduler threads sleep and no worker reads
 # the floor (seen in 3 of 264 runs: the hold then ends after 120 s and the
 # test fails).  A solver-side seam would close it: worker 0 waking every
-# queued worker before it starts a call.  PROCESSORS 4: the -j 4 run keeps four threads busy, so ctest runs it
-# alone on a smaller machine.  The memory probe reads /proc, and the
-# ballast interposes glibc functions: Linux only.
+# queued worker before it starts a call.  PROCESSORS 4: the -j 4 run keeps
+# four threads busy, so ctest runs it alone on a smaller machine.  The
+# memory probe reads /proc, and floor_hold interposes glibc functions:
+# Linux only.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_library(beers_rss_ballast MODULE rss_ballast.cpp)
   target_link_libraries(beers_rss_ballast PRIVATE Threads::Threads)

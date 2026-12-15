@@ -12,14 +12,18 @@ and loads a helper with LD_PRELOAD (the third argument), which raises the
 resident set to 1.2 GB.  The fourth argument says when, and what the run
 tests:
 
-  entry        A call that starts with the tree's stop set ends at once,
-               without spending its allowance.  The helper (floor_hold.cpp)
+  entry        A call that starts with the tree's stop set ends at its
+               entry check, without an LP iteration.  The helper (floor_hold.cpp)
                raises the resident set in the calling thread at the call's
                start line and holds the thread until another worker has read
                the floor, latched it and set the tree's stop flag
                (floor_hold.cpp says how it sees that).
                The sub-MIP then starts with the stop set and ends at its
-               first check of the flag, whatever the machine's speed.  The
+               entry check of the flag, after presolve and before any LP, so
+               the call reports 0 LP iterations, whatever the machine's
+               speed.  The hold lands after the caller's own check of the
+               flag before it builds the sub-MIP (runGuessedCutoffSubMip),
+               so that check is not what this case exercises.  The
                polls inside a sub-MIP that is already working are the delay
                case's subject.  The other workers test the floor only while
                they run their loops, and a restart of the tree starts it
@@ -201,6 +205,12 @@ assert iters < allowance - setup, (
 assert not any(START.match(l) for l in lines[first + 1:]), (
     "a call started after the floor tripped", out)
 if mode == "entry":
+    # The sub-MIP that starts with the stop set ends at its entry check, after
+    # its presolve and before any LP: the call spends no LP iteration (the
+    # call's tally adds the sub-MIP's LP iterations).
+    assert iters == 0, (
+        "the call spent LP iterations although it started with the stop set",
+        iters, ballast_report, out)
     print("call at work", start.group(1), "node", start.group(2),
           "stopped after", iters, "of", allowance - setup,
           "sub-MIP LP iterations in", end.group(8),
