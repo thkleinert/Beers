@@ -561,7 +561,7 @@ beers_test(NAME beers_async_tree_memory
 # loops run, and a worker task the scheduler did not hand over stays
 # queued until worker 0 wakes it at the top of its loop.  When the call
 # comes before that, the three scheduler threads sleep and no worker reads
-# the floor (seen in 2 of 204 runs: the hold then ends after 120 s and the
+# the floor (seen in 3 of 264 runs: the hold then ends after 120 s and the
 # test fails).  A solver-side seam would close it: worker 0 waking every
 # queued worker before it starts a call.  PROCESSORS 4: the -j 4 run keeps four threads busy, so ctest runs it
 # alone on a smaller machine.  The memory probe reads /proc, and the
