@@ -46,6 +46,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The instance tests compare their answer with the instance's optimum for
+  their relaxation: `beers/check/reference_optima.txt` has a relaxation
+  column, holds the mip-lp optima the registrations wrote as literals and
+  the optima of the most-used test instances, and `check_kkt_bounds.py`
+  fails an Optimal, Infeasible or Unbounded answer it cannot judge; its
+  unused `--solver-backend` is gone.
 - `BEERS_NODE_HEUR_START` is read once per solve with the other heuristic
   options, so the warning for a non-numeric value prints once, during
   preparation, also in a solve where no node heuristic runs; the
