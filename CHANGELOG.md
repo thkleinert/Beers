@@ -17,6 +17,8 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Added
 
+- On a terminal, the banner opens with a cheers emoji (🍻); piped output
+  is unchanged.
 - Unit tests of the gated network structure detector
   (`beers_unit_gated_network_structure`: one hand-built model per accepted
   structure and per refusal condition) and of the complementarity probe's
@@ -46,6 +48,25 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- A pull request opened against `main`, the stable branch, is moved to
+  `develop` by the `retarget-pr` workflow, except a `release/*` or
+  `hotfix/*` branch and the owner's own; `CONTRIBUTING.md`, `RELEASING.md`
+  and `AGENTS.md` describe `main` as the default branch.
+- No machine name or home-directory path in the tree: the docs say machine A
+  and machine B for the two measurement machines, `sd_capacity_bound.md`
+  names its run in the evaluation records, and the provenance string of 11 LP dumps in
+  `beers/check/lp_dumps/` keeps `benchmarks/...` without the home directory.
+- The instance tests compare their answer with the instance's optimum for
+  their relaxation: `beers/check/reference_optima.txt` has a relaxation
+  column, holds the mip-lp optima the registrations wrote as literals and
+  the optima of the most-used test instances, and `check_kkt_bounds.py`
+  fails an Optimal, Infeasible or Unbounded answer it cannot judge; its
+  unused `--solver-backend` is gone.
+- The banner and `beers --version` read "Beers <version>", without the
+  HiGHS version; the README and the website credit HiGHS.
+- Website: the Tap list lists the exit codes in numeric order and opens
+  with "Pour your own", three commands that set switches with `-o`, an
+  options file and a preset.
 - The public pair branching header `beers/mip/ComplementarityBranching.h`
   reaches 4 headers instead of 100: the pair value struct has its own header,
   `beers/mip/ComplementarityPairValue.h`, and the branching header no longer
@@ -431,8 +452,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   prefix (`beers/mip/ComplementarityBranching.h`, `beers/util/MemoryProbe.h`,
   `beers/data/model_ops.h`, `LambdaCleanup`, `HighsLp::SdTemplate`, ...),
   the Beers MIP features live in `namespace beers::mip`,
-  the 116 ctest names ending in `_highs_bnb` drop that suffix, the banner
-  reads "Beers <version> based on HiGHS 1.15.1", each forked file names its
+  the 116 ctest names ending in `_highs_bnb` drop that suffix, each forked file names its
   upstream file, and the record of upstream ports is
   `third_party/highs/PORTS.md`; `standalone_split.py names` applies
   `beers/tools/rename-map.tsv` to a branch with the old names (#369).
@@ -498,6 +518,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Removed
 
+- The `move` command of `beers/tools/standalone_split.py`, with its edit
+  tables and path rewrite: the split it carried out is in the tree; the
+  `manifest`, `records`, `names` and `check` commands are unchanged.
 - The probe value gate judges re-solves in groups only; the mode that judged
   every re-solve on its own, which no run selected, is gone, and so is the
   test accessor `liveLp()` of the Beers LP engine, a duplicate of `data()`.
@@ -602,6 +625,14 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- `beers --help` lists every branching rule `-b` accepts and says what
+  `-Q 0` does; the README and `solver_options.md` count 22 test-program
+  variables; the website no longer scrolls sideways on narrow screens and
+  names IPX as the root race's interior point lane.
+- `LICENSE.txt` is the plain MIT licence, so GitHub recognizes it; the
+  note on the code derived from HiGHS moved to `NOTICE`, installed beside
+  it. The citation on the website's Bar staff page carries the solver's
+  title and year in place of placeholders.
 - Root reduced-cost fixing returns at once when an incumbent found since the
   last root LP evaluation (the complementarity LNS ladder's, say) has left the
   global domain infeasible, as RENS and RINS do; it ran on a copy of that
