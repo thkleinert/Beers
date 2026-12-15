@@ -161,6 +161,10 @@ bool HighsMipSolver::runRootRestartPhase(HighsMipWorker& master_worker,
   mipdata_->root_eval_active_ = true;
   mipdata_->evaluateRootNode(master_worker);
   mipdata_->root_eval_active_ = false;
+  // W at the end of the first root evaluation (its internal restarts
+  // included; a tree restart's root counts as tree work).
+  if (mipdata_->counters_.solve_work.root_end < 0.0)
+    mipdata_->counters_.solve_work.root_end = mipdata_->solveWork().total();
   // The handover from the root phase to the tree, stated once: everything
   // above is preparation reported in blocks, everything below is the tree
   // table and the report, at column 0.  Only for a bilevel model -- a
@@ -1101,6 +1105,34 @@ void HighsMipSolver::solvingReport(const std::string& solutionstatus) const {
            " (separation)");
       cont(std::to_string((long long unsigned)mipdata_->heuristic_lp_iterations) +
            " (heuristics)");
+    }
+  }
+  // The solve's own work W (beers/mip/SolveWork.h): the LP work of the
+  // whole solve with the heuristics' work excluded, in effort seconds
+  // (BEERS_TICKS_PER_SEC work units each), at the end of the solve and of
+  // the first root evaluation; -V adds the parts.
+  if (bl && !submip) {
+    const double tps = beers::core::det_ticks_per_sec();
+    const beers::mip::SolveWorkParts w = mipdata_->solveWork();
+    const double root_end = mipdata_->counters_.solve_work.root_end;
+    char wk[160];
+    if (root_end >= 0.0)
+      std::snprintf(wk, sizeof(wk), "%.3f effort-s (root %.3f)",
+                    w.total() / tps, root_end / tps);
+    else
+      std::snprintf(wk, sizeof(wk), "%.3f effort-s", w.total() / tps);
+    row("Work", wk);
+    if (beers::util::beers_verbose()) {
+      std::snprintf(wk, sizeof(wk),
+                    "%.3f joint LP, %.3f face, %.3f clean-up, "
+                    "%.3f completion",
+                    w.joint / tps, w.face / tps, w.cleanup / tps,
+                    w.completion / tps);
+      cont(wk);
+      std::snprintf(wk, sizeof(wk),
+                    "%.3f probe, %.3f SD root, %.3f root race",
+                    w.probe / tps, w.sd_root / tps, w.root_race / tps);
+      cont(wk);
     }
   }
   // Hinted LP routes (lp_iface/LpRouteTally.h), summed over every LP of the

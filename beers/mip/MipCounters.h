@@ -11,8 +11,8 @@
  * timing, repair-LP counters, the addIncumbent profile, the guessed-cutoff
  * sub-MIPs' LP iterations, the SD template remap's seconds, the
  * asynchronous tree's frontier report, the BEERS_NODE_PROFILE node profile,
- * the leaf and node-rule counters and the complementarity separator
- * statistics.
+ * the leaf and node-rule counters, the complementarity separator
+ * statistics and the accounts of the solve's own work.
  */
 #ifndef BEERS_MIP_MIP_COUNTERS_H_
 #define BEERS_MIP_MIP_COUNTERS_H_
@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "beers/mip/SeparationDiagnostics.h"
+#include "beers/mip/SolveWork.h"
 #include "mip/HighsNodeQueue.h"
 
 namespace beers {
@@ -214,6 +215,10 @@ struct MipCounters {
   // run for a top-level solve only; a sub-MIP counts into its starting
   // solve's object and leaves this empty.
   std::unique_ptr<SeparationDiagnostics> separation_diagnostics;
+  // The accounts of the solve's own work W (SolveWork.h; read through
+  // HighsMipSolverData::solveWork).  Cumulative over the solve, restarts
+  // included; the threads are stated in SolveWork.h.
+  SolveWork solve_work;
 };
 
 }  // namespace mip

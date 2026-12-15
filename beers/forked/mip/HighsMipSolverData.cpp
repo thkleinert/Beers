@@ -109,6 +109,8 @@ HighsMipSolverData::HighsMipSolverData(HighsMipSolver& mipsolver)
   getDomain().addCutpool(getCutPool());
   getDomain().addConflictPool(getConflictPool());
   cliquetable.setAllowParallel(!mipsolver.submip);
+  // The master worker's joint LP books the solve's own work (SolveWork.h).
+  getLp().setWorkTally(&counters_.solve_work.workers.front());
 }
 
 std::string HighsMipSolverData::solutionSourceToString(
