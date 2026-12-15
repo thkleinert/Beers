@@ -450,6 +450,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   owned by `TreeSearchDriver` and passed to `AsyncTreeSearch` by reference;
   the predicate of the mixed-model restarts is `mixedPairRestartsApply`
   (#502).
+- The gate of the incumbent-triggered restart and the thresholds of the
+  incumbent cutoff check of pair models are pure functions over their
+  inputs (`beers::mip::incumbentTriggerDue`, `cutoffCheckIntegersDecide`,
+  `cutoffCheckPairsDecide`, `cutoffCheckVerdict`), covered branch by branch
+  by the unit test `beers_unit_pair_restart_decisions` (#507).
 
 ### Removed
 
