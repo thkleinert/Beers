@@ -58,7 +58,16 @@ AsyncTreeSearch::AsyncTreeSearch(TreeSearchDriver& driver,
       check_closed_tree(check_closed_tree_),
       k(driver.num_workers),
       W(mipdata_->workers),
-      tally(mipdata_->limits_.async_queue_tally_) {}
+      tally(mipdata_->limits_.async_queue_tally_),
+      // The stock vote runs only where the serial tree's does:
+      // restartAllowed() is false on a pure-pair model (and only a restart
+      // can make it false later), so on those the worker loop runs without
+      // restarts.  It reads the options, the restart state and the model,
+      // which the hand-over does not change.
+      stock_votes(!submip && mipdata_->restartAllowed()),
+      async_bb_interval(options_mip_->bilevel_best_bound_node_interval > 0
+                            ? options_mip_->bilevel_best_bound_node_interval
+                            : 10) {}
 
 // =========================================================================
 // Asynchronous tree search (pair models, bilevel_parallel_tree).
@@ -156,17 +165,9 @@ void AsyncTreeSearch::handOver() {
   }
   recountRetained();
   mipdata_->limits_.async_queue_tally_live_ = true;
-  // The stock vote runs only where the serial tree's does: restartAllowed()
-  // is false on a pure-pair model (and only a restart can make it false
-  // later), so on those the worker loop runs without restarts.
-  stock_votes = !submip && mipdata_->restartAllowed();
   if (stock_votes) st.fixing_rate = mipdata_->percentageInactiveIntegers();
   st.vote_nodes = mipdata_->num_nodes;
 
-  async_bb_interval =
-      options_mip_->bilevel_best_bound_node_interval > 0
-          ? options_mip_->bilevel_best_bound_node_interval
-          : 10;
   last_pause_time = timer_.read();
 
   setHeuristicWorkers();
@@ -585,7 +586,7 @@ void AsyncTreeSearch::pauseAndSync() {
   // since an incumbent this pause accepted can retract it.  Only with
   // open nodes left and nothing abandoned (an abandoned stack means a
   // limit fired).  The workers are parked, so after a stop here none
-  // plunges again before run() restarts.  The incumbent trigger runs
+  // plunges again before the driver restarts.  The incumbent trigger runs
   // here for models with integer columns only (below); the pure-pair one
   // stays off in this loop (no consistent benefit measured,
   // measured_negatives.md).

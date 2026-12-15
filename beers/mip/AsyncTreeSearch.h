@@ -58,8 +58,9 @@ namespace mip {
 //     during a pause parks before it touches W), and votes on W[0].
 //   * incumbentRestartDue, check_site, check_touched_domain,
 //     check_closed_tree: worker 0 only, at a pause.
-//   * prephase_peak, stock_votes, async_bb_interval: written by handOver(),
-//     read-only while the workers run (async_bb_interval by every worker
+//   * prephase_peak (written by handOver()), stock_votes and
+//     async_bb_interval (const, set by the constructor): read-only while
+//     the workers run (async_bb_interval by every worker
 //     under st.gmx, stock_votes by worker 0, prephase_peak by finish()).
 //   * last_pause_time: worker 0 only (handOver(), its loop, the pause).
 //   * st.gmx guards st.pub (the public queues' contents), st.pubcount,
@@ -87,8 +88,8 @@ namespace mip {
 //     domain is infeasible and by worker 0 at a pause; read by worker 0 and
 //     finish().  st.pauses is a relaxed atomic, written by worker 0.
 //   * st.restart_due, st.restart, st.vote_nodes, st.due_weight,
-//     st.fixing_rate: worker 0 only (its loop and the pause), read by
-//     finish().
+//     st.fixing_rate: worker 0 only (its loop and the pause; handOver()
+//     sets st.vote_nodes and st.fixing_rate); finish() reads st.restart.
 //   * tally: the shared tally of all worker queues, updated lock-free by
 //     the queues themselves (HighsNodeQueue::SharedTally).
 //   * in_worker_loop (AsyncTreeSearch.cpp): thread-local.
@@ -186,7 +187,8 @@ class AsyncTreeSearch {
     int64_t abandoned_open = 0;
     // Tree restart (main thread only: worker 0 votes, the pause decides).
     // restart_due: worker 0's stock vote said restart, the next pause
-    // confirms; restart: confirmed, the loop stops and run() restarts.
+    // confirms; restart: confirmed, the loop stops and the driver
+    // restarts.
     bool restart_due = false;
     bool restart = false;
     // Vote weight: one per 100 nodes of all workers since the last vote
@@ -206,10 +208,10 @@ class AsyncTreeSearch {
   HighsNodeQueue::SharedTally& tally;
   // Footprint of the serial tree's queue at the hand-over.
   double prephase_peak = 0.0;
-  // Whether worker 0 casts the stock restart vote (handOver).
-  bool stock_votes = false;
+  // Whether worker 0 casts the stock restart vote.
+  const bool stock_votes;
   // Best-bound cadence of the node refills (bilevel_best_bound_node_interval).
-  HighsInt async_bb_interval = 0;
+  const HighsInt async_bb_interval;
   // Solve time of the last pause; the heartbeat counts from it.
   double last_pause_time = 0.0;
 };
