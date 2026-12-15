@@ -919,7 +919,7 @@ Solver::run_native_bnb(const Options& options, Real prep_total)
 
         // The heuristics report is part of the solving report the HiGHS
         // solve emits (the hook's reportHeuristics, -V).
-        MIPSolverExitCode rc = problem_.run_mip(bnb_budget, nullptr);
+        MIPSolverExitCode rc = problem_.run_mip(bnb_budget);
 
         switch (rc)
           {
