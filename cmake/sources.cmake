@@ -200,6 +200,7 @@ set(highs_sources
     ../beers/lp_iface/BeersLpRoutesReport.cpp
     ../beers/lp_iface/BeersLpRoute.cpp
     ../beers/lp_iface/BeersLpCleanupLane.cpp
+    ../beers/lp_iface/BeersLpEditLog.cpp
     ../beers/lp_iface/BeersLpStartStore.cpp
     ../beers/lp_iface/BeersSimplex.cpp
     ../beers/lp_iface/BeersSimplexServices.cpp
@@ -264,6 +265,7 @@ set(highs_sources
     ../beers/mip/LambdaCleanup.cpp
     ../beers/mip/LambdaCleanupTrace.cpp
     ../beers/mip/LambdaProbe.cpp
+    ../beers/mip/PairRestartCheck.cpp
     ../beers/mip/PairRestartState.cpp
     ../beers/mip/SdRootAggregate.cpp
     ../beers/mip/SdCapBoundCuts.cpp
@@ -444,6 +446,7 @@ set(highs_headers
     ../beers/forked/mip/HighsMipWorker.h
     ../beers/mip/TreeSearchDriver.h
     ../beers/mip/AsyncTreeSearch.h
+    ../beers/mip/PairRestartCheck.h
     ../third_party/highs/highs/mip/HighsModkSeparator.h
     ../beers/forked/mip/HighsNodeQueue.h
     ../third_party/highs/highs/mip/HighsObjectiveFunction.h
@@ -457,6 +460,7 @@ set(highs_headers
     ../third_party/highs/highs/mip/HighsTableauSeparator.h
     ../beers/mip/ComplementarityBranching.h
     ../beers/mip/ComplementarityCuts.h
+    ../beers/mip/ComplementarityPairValue.h
     ../beers/mip/ComplProbeSettings.h
     ../beers/mip/ComplProbeState.h
     ../beers/mip/CutGlobalizeState.h
@@ -663,6 +667,7 @@ set(beers_support_headers
     ../beers/lp_iface/LpSolverTypes.h
     ../beers/mip/ComplProbeState.h
     ../beers/mip/ComplementarityPairCheck.h
+    ../beers/mip/ComplementarityPairValue.h
     ../beers/mip/CutGlobalizeState.h
     ../beers/mip/DeferredSolution.h
     ../beers/mip/Forward.h
