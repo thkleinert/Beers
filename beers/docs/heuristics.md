@@ -631,20 +631,29 @@ against. At default verbosity it adds one row, `Work`: the solve's own work W
 at the end of the solve and of the first root evaluation, in effort seconds
 ([determinism.md](determinism.md), "The solve's own work"). Under `-V` the
 parts of W follow, and at the end of the report one Heuristics table replaces
-the old fire-count summary:
+the old fire-count summary (bmilplib_460_1, `-r mip-lp -t 300 -j 1 -V`):
 
 ```
-  Heuristics         19 runs, 1.901 effort-s booked, 1.517 s wall
-                     W 0.153 effort-s at the end, 0.033 at the end of the root
+  Work               30.915 effort-s (root 1.799)
+                     15.190 joint LP, 0.000 face, 11.689 clean-up, 0.000 completion
+                     3.909 probe, 0.128 SD root, 0.000 root race
+                     tree workers: 26.879 master, 0.000 others, 0.000 retired
+...
+  Heuristics         7 runs, 57.053 effort-s booked, 25.859 s wall (stock HiGHS heuristics not counted)
+                     W 30.915 effort-s at the end, 1.799 at the end of the root
                          calls  pt0 found  acc  effort-s   wall-s  own/pool/cap/clamp/probe/deadline/skipped  charges
-    DVS (root LP)            1    0     0    0     0.002    0.005  1/0/0/0/0/0/0  none
-    PADM                     1    0     1    1     0.329    0.556  1/0/0/0/0/0/0  root pool
-    PADM (rescue)            1    0     0    0     1.241    0.925  1/0/0/0/0/0/0  root pool
-    CLNS                     5    5     0    0     0.272    0.031  5/0/0/0/0/0/0  own
-    RENS                     2    0     0    0         -    0.000  2/0/0/0/0/0/0  none (books no effort), 0 LP it.
-                     final incumbent D (not a heuristic row)
-                     incumbents by source A 1 D 2
-                     pools charged: root 1.570258294 (rows 1.570258294), node 0 (rows 0)
+    DVS (root LP)            1    0     1    0     0.067    0.055  1/0/0/0/0/0/0  none
+    PADM                     1    0     1    1    36.213   19.868  0/1/0/0/0/0/0  root pool
+    PADM (nodes)             1    0     0    0    16.044    5.810  0/0/0/1/0/0/94  node pool
+    Randomized rounding      5    -     -    -         -    0.000  5/0/0/0/0/0/0  none (calls are invocations; books no effort), 0 LP it.
+    CLNS                     4    2     0    0     4.729    0.125  2/0/2/0/0/0/0  own
+    Root reduced cost        4    -     -    -         -    0.000  4/0/0/0/0/0/0  none (calls are invocations; books no effort), 0 LP it.
+    RENS                     4    -     -    -         -    0.000  4/0/0/0/0/0/0  none (calls are invocations; books no effort), 0 LP it.
+    RINS                   574    -     -    -         -    0.000  574/0/0/0/0/0/0  none (calls are invocations; books no effort), 0 LP it.
+    Guessed cutoff           0    0     0    0         -    0.000  0/0/0/0/0/0/1  own (books no effort)
+                     final incumbent (by letter and objective) D: no heuristic row matches
+                     incumbents by source A 1 D 6
+                     pools charged: root 36.21330144 (rows 36.21330144), node 16.04404046 (rows 16.04404046)
 ```
 
 One row per engine, cumulative over the solve, in the order the rows first ran:
