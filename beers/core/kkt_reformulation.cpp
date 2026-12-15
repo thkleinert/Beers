@@ -25,6 +25,12 @@ KktReformulation::KktReformulation(std::string mps_filename, std::string aux_fil
       {
       }
 
+KktReformulation::KktReformulation(InstanceData data,
+                      RelaxationMode relaxation_mode)
+        : model_(new KktModel(std::move(data), relaxation_mode))
+      {
+      }
+
 KktReformulation::~KktReformulation() = default;
 
 bool
