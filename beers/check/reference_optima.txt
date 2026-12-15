@@ -242,8 +242,9 @@ tree-25_1-3-3_001                    mip-lp                 13
 weish11.dat-50                       mip-lp      595.905882353
 
 # The Optimal values of the beers executable from two builds, at commits
-# 646cb1ea40 and 56f58f647b (-t 3600 -j 1 --seed 0), equal in both, and equal again with
-# presolve off (-p off) and with the built-in simplex (--simplex highs).
+# 646cb1ea40 and 56f58f647b (-t 3600 -j 1 --seed 0), equal in both, and
+# equal again with presolve off (-p off) and with the built-in simplex
+# (--simplex highs).
 # These are regression anchors, not an independent solver's answer.  No
 # entry, because no run proved an optimum within 3600 s: exp-1-500-5-5_0_100
 # and interKP-400-100-4-3 under mip-lp.  Not attempted: h80x6320d_0_100 and,
