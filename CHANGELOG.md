@@ -17,6 +17,8 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Added
 
+- On a terminal, the banner opens with a cheers emoji (🍻); piped output
+  is unchanged.
 - Unit tests of the gated network structure detector
   (`beers_unit_gated_network_structure`: one hand-built model per accepted
   structure and per refusal condition) and of the complementarity probe's
