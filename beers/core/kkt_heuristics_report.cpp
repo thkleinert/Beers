@@ -392,7 +392,8 @@ namespace beers
           std::ostringstream os;
           if (mip.final_source)
             os << mip.final_source << " ("
-               << (credit >= 0 ? rows[credit].name : std::string("no row"))
+               << (credit >= 0 ? rows[credit].name
+                               : std::string("not a heuristic row"))
                << ")";
           else
             os << "none";

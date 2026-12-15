@@ -385,11 +385,13 @@ namespace beers
         // penalty stall (its own rule) and the rescue took the rest.
         if (res.rescued)
           {
+            // The run's point stays on the run's row, where the injection
+            // books its acceptance.
             heur_.results.tally_run(row, res.effort - res.rescue_effort,
-                                    res.secs - res.rescue_secs, false,
+                                    res.secs - res.rescue_secs, res.found,
                                     MipHeuristicTally::kOwn, had_point);
             heur_.results.tally_run("padm-rescue", res.rescue_effort,
-                                    res.rescue_secs, res.found, res.stop,
+                                    res.rescue_secs, false, res.stop,
                                     had_point);
           }
         else

@@ -29,6 +29,14 @@ beers_test(NAME "beers_deterministic_backend"
     "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
   # its solves run at up to four threads
   PROCESSORS 4)
+# The solve's own work W and the heuristics report (issue #461;
+# docs/determinism.md, "The solve's own work"; docs/heuristics.md,
+# "Heuristics report"): W positive, the root's part no larger, the parts
+# adding up to it; the pool-charging rows adding up to the pools' charges;
+# two -j 1 runs printing the same W and the same effort columns.
+beers_test(NAME beers_work_report
+  COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_work_report.py"
+    "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}")
 foreach(_case effort retry-budget zero deadline integer invalid-rate
               invalid-rate-inf persistent-wall)
   set(_test "beers_rounding_budget_${_case}")
