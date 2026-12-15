@@ -544,7 +544,7 @@ beers_test(NAME beers_async_tree_memory
   TIMEOUT 600 PROCESSORS 2)
 
 # A guessed-cutoff sub-MIP call that starts with the tree's stop set ends
-# at its entry check, before any LP iteration (issue #288: in the
+# at once, before it counts an LP iteration (issue #288: in the
 # asynchronous tree the workers test the free-memory floor at each pass of
 # their loop, and their stop ends the call through the tree's stop flag).
 # floor_hold (LD_PRELOAD) raises the solver's resident set past the
