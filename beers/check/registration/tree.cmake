@@ -539,15 +539,13 @@ beers_test(NAME beers_async_tree_memory
 # asynchronous tree (issue #288): the workers test the floor at each pass
 # of their loop, and their stop ends the call through the tree's stop
 # flag.  rss_ballast (LD_PRELOAD) raises the solver's resident set past
-# the floor's 1 GB gate at a point of the call and holds the call there
-# until a worker has tripped the floor, so the call goes on with the stop
-# set whatever the machine's speed: at the call's start (the sub-MIP ends
-# at its first check of the flag) and, in the _root case, at the entry of the
-# sub-MIP's complementarity root probe, which must end at its first poll
-# of the stop flag without scanning a pair (issue #325).
-# PROCESSORS 4: the -j 4 run keeps four threads busy, so ctest runs it
-# alone on a smaller machine.  The memory probe reads /proc, and the
-# ballast interposes glibc functions: Linux only.
+# the floor's 1 GB gate at the call's start and holds the call until a
+# worker has tripped the floor, so the call goes on with the stop set
+# whatever the machine's speed.  The run switches the tree's restarts off:
+# decided at the tree's wall-clock pauses, one can put the tree back on one
+# worker just before the call.  PROCESSORS 4: the -j 4 run keeps four
+# threads busy, so ctest runs it alone on a smaller machine.  The memory
+# probe reads /proc, and the ballast interposes glibc functions: Linux only.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_library(beers_rss_ballast MODULE rss_ballast.cpp)
   target_link_libraries(beers_rss_ballast PRIVATE Threads::Threads)
@@ -556,11 +554,25 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
                      "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
                      "$<TARGET_FILE:beers_rss_ballast>" call
     TIMEOUT 600 PROCESSORS 4)
+  # The same run with the ballast placed from a thread of its own once the
+  # script has read the call's start line, and a bound on the stop delay
+  # (issue #325): the stop comes while the call's sub-MIP is in its
+  # complementarity root probe, which polls the tree's stop flag, so the
+  # call ends within 1 s of the moment the floor can trip (measured 0.1 to
+  # 0.3 s on an idle machine; 1.6 to 1.7 s for a probe that runs to its
+  # end).  It races a floor reading (one per 0.25 s of solve time) against
+  # the call's work and bounds a wall-clock delay, so it runs alone
+  # (RUN_SERIAL TIMING).  Holding the call at the probe's entry, as the
+  # case above holds it at its start, kept the other threads from their
+  # loops in 4 of 53 runs; a deterministic form needs the solver to say at
+  # which sub-MIP LP iteration or probe evaluation the floor latch was set
+  # (a -V line at the call's end), or a test hook that sets the latch at a
+  # given evaluation of the call's root probe.
   beers_test(NAME beers_floor_during_submip_root
              COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_floor_during_submip.py"
                      "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
-                     "$<TARGET_FILE:beers_rss_ballast>" probe
-    TIMEOUT 600 PROCESSORS 4)
+                     "$<TARGET_FILE:beers_rss_ballast>" delay 1.0
+    TIMEOUT 600 PROCESSORS 4 RUN_SERIAL TIMING)
 endif()
 
 # The heuristic hook's node call point under the parallel tree (issue
