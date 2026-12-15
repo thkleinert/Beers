@@ -654,6 +654,7 @@ set(beers_support_headers
     ../beers/lp_iface/LpSolverTypes.h
     ../beers/mip/ComplProbeState.h
     ../beers/mip/ComplementarityPairCheck.h
+    ../beers/mip/CutGlobalizeState.h
     ../beers/mip/DeferredSolution.h
     ../beers/mip/Forward.h
     ../beers/mip/LambdaCleanup.h
@@ -664,6 +665,9 @@ set(beers_support_headers
     ../beers/mip/MipSolverDataTypes.h
     ../beers/mip/PairRestartState.h
     ../beers/mip/ProbeSideThread.h
+    ../beers/mip/RootPrimalState.h
+    ../beers/mip/SdRootState.h
+    ../beers/mip/UserSolutionState.h
     ../beers/padm/padm_block.h
     ../beers/padm/padm_reformulation.h
     ../beers/presolve/ComplementarityPresolveCounts.h
