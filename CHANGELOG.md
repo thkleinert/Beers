@@ -46,6 +46,35 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The public pair branching header `beers/mip/ComplementarityBranching.h`
+  reaches 4 headers instead of 100: the pair value struct has its own header,
+  `beers/mip/ComplementarityPairValue.h`, and the branching header no longer
+  includes the MIP solver data header; trees identical (#514).
+- The engine's bound and cost edits from an edit log are built by one
+  function, `editsFromLog` (`beers/lp_iface/BeersLpEditLog.{h,cpp}`), for
+  the engine implementation's own engine, the node route and the cleanup
+  lane; trees identical (#510).
+- The simplex solve interface `BeersSimplexSolver` carries only what every
+  implementation answers; the engine's retained states, own basis form,
+  services answered from a retained state and own paths for hinted requests
+  form the separate interface `BeersSimplexRetainedState`, reached through
+  `BeersSimplexSolver::retained()` (null for the built-in), and each call
+  site in the object states its answer without one. The own basis form is
+  the neutral `LpBasis` passed by reference (`Highs::getSimplexOwnBasis`,
+  `setSimplexOwnBasis` lose the form id and the untyped pointer), and `bind`
+  hands the LP read only; trees identical (#503).
+- The state types of the MIP data own their behaviour: the complementarity cut
+  regimes are a `CutPhase` enum with their transitions on `CutGlobalizeState`,
+  the memory-stop latches are methods of `MipLimits`, the deferred node-query
+  queue operations are methods of `UserSolutionState`, and `init()` no longer
+  assigns the Beers counters the values they start with. Behaviour unchanged.
+- The complementarity pair check is written once in
+  `beers/mip/ComplementarityPairCheck.h`: the pair residual, the plain measure,
+  the named verdicts of the presolved gate, the incumbent gate, the rejected-leaf
+  branching and the separation trigger, and one walk over the original-space
+  pairs shared by the final check and the rejected-leaf scan; the strong-duality
+  link coverage rule is one function used by the root gate and the stored-box
+  policy. Behaviour unchanged.
 - `BEERS_NODE_HEUR_START` is read once per solve with the other heuristic
   options, so the warning for a non-numeric value prints once, during
   preparation, also in a solve where no node heuristic runs; the
@@ -445,6 +474,18 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   the time limit as a hang guard, and tests judged by an output pattern also
   check the exit code (#468).
 - `BeersLpCleanupReplay.cpp` and `ab_compare.py` live in `beers/tools/` (#469).
+- The root reduced-cost snapshot of the complementarity probe is one
+  struct, `beers::mip::ComplRootSnapshot`, held as `compl_root_` (#512).
+- The incumbent restart check of the tree search of pair models is the
+  class `beers::mip::PairRestartCheck` (`beers/mip/PairRestartCheck.{h,cpp}`),
+  owned by `TreeSearchDriver` and passed to `AsyncTreeSearch` by reference;
+  the predicate of the mixed-model restarts is `mixedPairRestartsApply`
+  (#502).
+- The gate of the incumbent-triggered restart and the thresholds of the
+  incumbent cutoff check of pair models are pure functions over their
+  inputs (`beers::mip::incumbentTriggerDue`, `cutoffCheckIntegersDecide`,
+  `cutoffCheckPairsDecide`, `cutoffCheckVerdict`), covered branch by branch
+  by the unit test `beers_unit_pair_restart_decisions` (#507).
 
 ### Removed
 
