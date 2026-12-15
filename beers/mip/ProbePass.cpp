@@ -110,6 +110,32 @@ long long iterQuantile(std::vector<int64_t>& v, double q) {
 }
 }  // namespace
 
+ProbeValueVerdict probeValueVerdict(const ProbeValueVerdictInput& in) {
+  ProbeValueVerdict out;
+  const double z = in.objective;
+  const bool lp_idle =
+      in.optimal && in.iterations <= in.idle_iterations &&
+      std::fabs(z - in.base_objective) <= 1e-9 * std::max(1.0, std::fabs(z));
+  out.idle = lp_idle;
+  out.group_lp_idle = in.group_lp_idle;
+  if (in.gate & 4) {
+    out.group_lp_idle = in.group_lp_idle && lp_idle;
+    out.verdict = in.group_closed;
+    if (out.verdict) {
+      out.cascade_batch = out.group_lp_idle && in.informative;
+      out.idle = out.group_lp_idle && !in.informative;
+      // Once a batch of this pass has moved the base, the pass's decisions
+      // are not worthless as a whole: the gate stands down.
+      if (out.idle && in.moved_before) {
+        out.idle = false;
+        out.disarmed = true;
+      }
+      out.group_lp_idle = true;
+    }
+  }
+  return out;
+}
+
 ProbePass::ProbePass(HighsMipSolverData& mipdata, HighsDomain& dom,
                      HighsLpRelaxation* lp, double cutoff,
                      const std::vector<size_t>& order, size_t stall_limit,
@@ -241,7 +267,6 @@ void ProbePass::initPassState() {
   cur_base_obj = base_lb > -kHighsInf ? base_lb : mipdata.complrootlpobj;
   redcost_on =
       use_lp && (mipsolver.options_mip_->bilevel_reduced_cost_tightening & 1);
-  const bool warm_genuine = use_lp && lpGenuineOptimal(warm_status);
   tail_on = tail_min > 0.0 && use_lp && config.effort_gates;
   rebase_mode = use_lp && lp->beersLpProbeEnabled();
   capout_missrun = rebase_mode;
@@ -670,35 +695,31 @@ void ProbePass::resolveBaseIfDue(bool lp_allowed) {
     rebase_open = false;
     if (value_gate) {
       const double z = lp->getObjective();
-      const bool lp_idle =
-          st == HighsLpRelaxation::Status::kOptimal &&
-          lp->getNumLpIterations() - rebase_it0 <=
-              (int64_t)probeEnv().value_idle_it &&
-          std::fabs(z - value_base_z) <=
-              1e-9 * std::max(1.0, std::fabs(z));
-      bool idle = lp_idle, verdict = true;
+      ProbeValueVerdictInput in;
+      in.gate = value_gate;
+      in.optimal = st == HighsLpRelaxation::Status::kOptimal;
+      in.iterations = lp->getNumLpIterations() - rebase_it0;
+      in.idle_iterations = (int64_t)probeEnv().value_idle_it;
+      in.objective = z;
+      in.base_objective = value_base_z;
+      in.group_lp_idle = group_lp_idle;
+      in.group_closed = dec_since_prop == 0;
+      in.informative = batch_cascade > 0 || batch_nonlp;
+      in.moved_before = value_eff_batches > 0;
+      const ProbeValueVerdict v = probeValueVerdict(in);
       if (value_gate & 4) {
-        group_lp_idle = group_lp_idle && lp_idle;
-        verdict = dec_since_prop == 0;  // the group's cascade is known
-        if (verdict) {
-          const bool informative = batch_cascade > 0 || batch_nonlp;
-          if (group_lp_idle && informative) ++value_cascade_batches;
-          idle = group_lp_idle && !informative;
-          // Once a batch of this pass has moved the base, the pass's
-          // decisions are not worthless as a whole: the gate stands down.
-          if (idle && value_eff_batches > 0) {
-            idle = false;
-            ++value_disarmed;
-          }
-          group_lp_idle = true;
+        group_lp_idle = v.group_lp_idle;
+        if (v.verdict) {
+          if (v.cascade_batch) ++value_cascade_batches;
+          if (v.disarmed) ++value_disarmed;
           batch_cascade = 0;
           batch_nonlp = false;
         }
       }
       if (st == HighsLpRelaxation::Status::kOptimal) value_base_z = z;
-      if (verdict) {
-        rebase_verdict = std::max(rebase_verdict, idle ? 0 : 1);
-        ++(idle ? value_idle_batches : value_eff_batches);
+      if (v.verdict) {
+        rebase_verdict = std::max(rebase_verdict, v.idle ? 0 : 1);
+        ++(v.idle ? value_idle_batches : value_eff_batches);
       }
     }
     if (st == HighsLpRelaxation::Status::kOptimal) {
@@ -1259,10 +1280,10 @@ void ProbePass::redcostFixFromLp() {
 }
 
 // After the pair's decision was applied: dom ∩ decided-side is the new
-// base, and the decided side's own optimal solution is its optimum.  `v0`
-// is the change-stack size before the decision.  The decided side's optimum
-// raises the base objective and seeds reduced-cost fixing from its duals.
-void ProbePass::harvestPairDecision(bool rA, bool rB, size_t v0) {
+// base, and the decided side's own optimal solution is its optimum.  The
+// decided side's optimum raises the base objective and seeds reduced-cost
+// fixing from its duals.
+void ProbePass::harvestPairDecision(bool rA, bool rB) {
   // New base objective from the decided side's genuine optimum.
   if (rA && ranB && last_lp_genuine)
     cur_base_obj = std::max(cur_base_obj, lp->getObjective());
@@ -1432,12 +1453,11 @@ void ProbePass::scanColumnPairs() {
       proved = true;
       break;
     }
-    const size_t v0 = dom.getDomainChangeStack().size();
     if (rA)
       applyDecision(s_pin);
     else if (rB)
       applyDecision({0.0, lam, HighsBoundType::kUpper});
-    if (rA || rB) harvestPairDecision(rA, rB, v0);
+    if (rA || rB) harvestPairDecision(rA, rB);
     if (proved) break;
     // A side's miss counts whenever its LP was asked (doA / doB).
     consumeRebaseVerdict(missA_c, abortA_c, shA_c, missB_c, abortB_c, shB_c);
@@ -1526,12 +1546,11 @@ void ProbePass::scanRowPairs() {
       proved = true;
       break;
     }
-    const size_t v0 = dom.getDomainChangeStack().size();
     if (rA)
       applyDecision(pin);
     else if (rB)
       applyDecision({0.0, lam, HighsBoundType::kUpper});
-    if (rA || rB) harvestPairDecision(rA, rB, v0);
+    if (rA || rB) harvestPairDecision(rA, rB);
     if (proved) break;
     consumeRebaseVerdict(missA_r, abortA_r, shA_r, missB_r, abortB_r, shB_r);
     updateSideStall(rA, doA, missA_r, abortA_r, shA_r);
