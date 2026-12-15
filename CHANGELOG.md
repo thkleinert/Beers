@@ -42,7 +42,8 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 ### Changed
 
 - `BEERS_NODE_HEUR_START` is read once per solve with the other heuristic
-  options, so the warning for a non-numeric value prints once; the
+  options, so the warning for a non-numeric value prints once, during
+  preparation, also in a solve where no node heuristic runs; the
   complementarity probe pass loses a value it computed and never read and
   an unused parameter.
 - The asynchronous tree search of pair models at two or more threads is the

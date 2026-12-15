@@ -4,8 +4,9 @@
 ///         resolved once, when SolverHeuristics::setup_root_heuristics sets
 ///         the heuristic state up: the PADM options the solver passes in,
 ///         the run's feature controls, the KKT model's tolerances and value
-///         limit, and the warm-up of the node heuristics.  The heuristics read these settings here only.  One
-///         member of HeuristicManager (`options`).
+///         limit, and the warm-up of the node heuristics.  The heuristics
+///         read these settings here only.  One member of HeuristicManager
+///         (`options`).
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
