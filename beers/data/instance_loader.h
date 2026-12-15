@@ -98,6 +98,19 @@ namespace beers
 
 
       /**
+       *  @brief  An instance given in memory instead of an .mps/.aux pair (the C
+       *          API, beers/c_api/beers_c_api.h).  `lp` is the whole model, as
+       *          an .mps file would give it (every column and row must be
+       *          named); `ll_cols` and `ll_rows` index the follower's columns
+       *          and rows in `lp`, `ll_obj` holds the follower's objective
+       *          coefficients of `ll_cols`, in the sense `ll_obj_sense` (+1
+       *          minimize, -1 maximize), as an .aux file would give them.
+       */
+      InstanceLoader(const HighsLp& lp, const IndexVector& ll_cols,
+		     const RealVector& ll_obj, IntValue ll_obj_sense,
+		     const IndexVector& ll_rows);
+
+      /**
        *  @brief This method casts all relevant data into a struct and returns it.
        */
       InstanceData
@@ -214,6 +227,9 @@ namespace beers
       // lower level objective things
       RealVector ll_obj_coeffs_;
       IntValue ll_obj_sense_;
+
+      // The instance was given in memory: there is no file to read.
+      bool in_memory_ = false;
 
       // BEERS_LOAD_TIMING: per-step wall times of the load phase
       bool load_timing_ = false;
