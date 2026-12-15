@@ -72,7 +72,6 @@ HighsMipSolverData::HighsMipSolverData(HighsMipSolver& mipsolver)
       dispfreq(0),
       firstlpsolobj(-kHighsInf),
       rootlpsolobj(-kHighsInf),
-      complrootlpobj(-kHighsInf),
       numintegercols(0),
       maxTreeSizeLog2(0),
       pruned_treeweight(0),
@@ -826,7 +825,6 @@ void HighsMipSolverData::init() {
   maxTreeSizeLog2 = 0;
   numRestarts = 0;
   numRestartsRoot = 0;
-  pair_restart_.incumbent_restarts = 0;
   numImprovingSols = 0;
   pruned_treeweight = 0;
   avgrootlpiters = 0;
@@ -837,19 +835,6 @@ void HighsMipSolverData::init() {
   total_repair_lp = 0;
   total_repair_lp_feasible = 0;
   total_repair_lp_iterations = 0;
-  counters_.num_rejected_points_ = 0;
-  counters_.max_rejected_violation_ = 0.0;
-  counters_.rejected_leaves_retried_ = 0;
-  counters_.rejected_leaves_rescued_ = 0;
-  counters_.rejected_leaves_branched_ = 0;
-  counters_.rejected_leaves_pruned_ = 0;
-  counters_.node_lambda_completions_ = 0;
-  counters_.node_lambda_completion_failures_ = 0;
-  counters_.node_recoveries_ = 0;
-  counters_.node_pool_separations_ = 0;
-  counters_.node_refused_cut_rows_ = 0;
-  counters_.sdcap_cuts_parallel_ = 0;
-  counters_.sdcap_cuts_side_workers_ = 0;
   total_lp_iterations = 0;
   heuristic_lp_iterations = 0;
   sepa_lp_iterations = 0;
@@ -1036,11 +1021,7 @@ void HighsMipSolverData::runSetup() {
   // user-solution callback (Highs::setMipNodeQueryFrequency)
   user_solutions_.usersol_node_freq_ = mipsolver.callback_->mip_node_query_frequency;
   // A restart re-presolves: points deferred in the old column space are void.
-  {
-    std::lock_guard<std::mutex> lk(user_solutions_.deferred_node_mx_);
-    user_solutions_.deferred_node_discarded_ += user_solutions_.deferred_node_queries_.size();
-    user_solutions_.deferred_node_queries_.clear();
-  }
+  user_solutions_.discardDeferredNodeQueries();
 
   // Indicate that the first LP has not been solved
   this->getLp().setSolvedFirstLp(false);
@@ -1079,10 +1060,7 @@ void HighsMipSolverData::runSetup() {
   // Fresh regime of the complementarity node cuts for this search phase
   // (see CutGlobalizeState): reset on each restart, as a separator is.
   cut_globalize_.reset();
-  complrootredcost.clear();
-  complrootvalue.clear();
-  complrootlower.clear();
-  complrootlpobj = -kHighsInf;
+  compl_root_.clear();
   // Re-arm the probe only when the last restart actually changed the model
   // (compl_probe_.rearm, set by performRestart; true on the first setup).
   // An unchanged rebuild leaves cutoff and domain as the previous pass saw
@@ -1553,9 +1531,8 @@ try_again:
         continue;
       // compare RESIDUALS: the s side's distance from its reference bound
       // against the dual's distance from zero
-      const double s_resid =
-          pair.at_upper ? pair.bound_val - solution.col_value[pair.first]
-                        : solution.col_value[pair.first] - pair.bound_val;
+      const double s_resid = complPairResidual(pair.at_upper, pair.bound_val,
+                                               solution.col_value[pair.first]);
       HighsInt victim;
       double pin;
       if (std::fabs(s_resid) <= std::fabs(solution.col_value[pair.second])) {
@@ -1579,8 +1556,8 @@ try_again:
       // the ORIGINAL model space, where the registration snapshot is
       // authoritative) -- no bound-structure/nearest-side reconstruction.
       const double a = solution.row_value[row];
-      const double rowResid = pair.at_upper ? pair.bound_val - a
-                                            : a - pair.bound_val;
+      const double rowResid =
+          complPairResidual(pair.at_upper, pair.bound_val, a);
       if (std::fabs(rowResid) <= std::fabs(solution.col_value[col])) {
         // Force the row active at the pair's reference bound.  Unlike a
         // fixed column, there is no single value to snap after the solve --
