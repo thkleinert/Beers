@@ -6,8 +6,8 @@
 # optimum differs between the two.  Read by beers_check_lib.reference_optimum
 # (check_kkt_bounds.py and the route checkers) and by TestCutValidity.cpp: a
 # run of a listed instance must reach this value and must not report
-# Infeasible.  check_kkt_bounds.py requires an entry for the instance and
-# relaxation of every instance test.
+# Infeasible.  check_kkt_bounds.py fails a run that ends Optimal, Infeasible
+# or Unbounded on an instance without an entry for its relaxation.
 #
 # Only list instances whose optimum is known exactly.  Do NOT list instances
 # that only hit the time limit.  Each block says where its values come from.
@@ -240,3 +240,27 @@ synth_simple_probing_nan             mip-lp                 -9
 synth_simple_probing_tight           mip-lp              -24.2
 tree-25_1-3-3_001                    mip-lp                 13
 weish11.dat-50                       mip-lp      595.905882353
+
+# The Optimal values of the beers executable from two builds of the same
+# code (-t 3600 -j 1 --seed 0), equal in both, and equal again with
+# presolve off (-p off) and with the built-in simplex (--simplex highs).
+# These are regression anchors, not an independent solver's answer.  No
+# entry, because no run proved an optimum within 3600 s: exp-1-500-5-5_0_100
+# and interKP-400-100-4-3 under mip-lp.  Not attempted: h80x6320d_0_100 and,
+# under mip-lp, OR10x500-0.50_6.dat-0 (their tests end on node limits).
+hp1.dat-100                          lp-lp       1494.22463768
+interdiction55-10                    lp-lp       174.486486486
+miblp_20_15_50_0110_10_10            lp-lp      -208.526315789
+interKP-400-100-4-3                  lp-lp       5671.99000435
+K5050W12.KNP                         lp-lp        4465.1754386
+OR10x500-0.50_6.dat-0                lp-lp       107501.607277
+ns1688347_0_100                      lp-lp              34.998
+neos-1337307_50_50                   lp-lp             -201272
+
+hp1.dat-100                          mip-lp               1536
+bmilplib_110_10                      mip-lp               -191
+bmilplib_410_8                       mip-lp     -123.635496183
+general20-20-10-20-20-4              mip-lp     -189.162162162
+rndgraph-25_1-3-3_002                mip-lp                 15
+synth_sd_exact_general_int           mip-lp                -15
+interdiction55-10                    mip-lp                178

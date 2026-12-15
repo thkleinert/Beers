@@ -1,9 +1,16 @@
 #!/usr/bin/env python3
 """
-CTest helper: run kkt_solver on one instance and verify bound consistency.
+CTest helper: run the solver on one instance and judge its answer against
+the instance's known optimum under the relaxation (reference_optima.txt, or
+--reference-optimum): an Optimal run must reach it, a run that stops early
+must hold no incumbent better than it and no dual bound beyond it, and an
+Infeasible or Unbounded claim fails.  A run that ends Optimal, Infeasible
+or Unbounded fails without a known optimum to judge it; a run that stops
+early on an instance without one is judged by its bounds alone.  The
+bounds must also be consistent with each other.
 
-Exit 0  — bounds are valid (best_bound <= objective for min, or TL with finite bounds).
-Exit 1  — bounds violated or solver failed unexpectedly.
+Exit 0  — the answer agrees with the optimum and the bounds are consistent.
+Exit 1  — otherwise, or the solver failed unexpectedly.
 
 Usage:
   check_kkt_bounds.py --kkt-solver <path> --instance <path>
@@ -168,51 +175,61 @@ def check_run(args, output, returncode):
               f"here; a time limit means it regressed to not closing the gap)")
         return 1
 
-    # Correctness check against a known reference optimum, when we have one.
-    # This is the real regression net: it catches silently-wrong answers that
-    # the bound-consistency check below cannot (spurious Infeasible, and
-    # complementarity-clean but sub/super-optimal objectives).
+    # Correctness check against the known optimum: it catches the
+    # silently wrong answers that the bound-consistency check below cannot
+    # (a spurious Infeasible, a complementarity-clean but sub- or
+    # super-optimal objective, a dual bound past the optimum).
+    name = os.path.basename(args.instance)
     ref = args.reference_optimum
     if ref is None:
         ref = reference_optimum(args.instance, args.relaxation)
-    if ref is not None:
-        name = os.path.basename(args.instance)
-        if status.lower() in ("infeasible", "unbounded"):
-            print(f"FAIL: reported {status}, but {name} has known optimum {ref} "
-                  f"(spurious infeasibility)")
-            return 1
-        try:
-            robj = float(obj_str)
-        except (ValueError, TypeError):
-            print("FAIL: could not parse objective for reference check")
-            return 1
-        if math.isfinite(robj):
-            reltol = REF_TOL * max(1.0, abs(ref))
-            if status.lower() == "optimal":
-                if abs(robj - ref) > reltol:
-                    print(f"FAIL: Optimal objective {robj} != known optimum {ref} "
-                          f"(diff {robj - ref:.6g})")
-                    return 1
-                print(f"PASS: matches known optimum {ref}")
-                return 0
-            else:
-                # Non-optimal (e.g. time limit): the incumbent must not be
-                # *better* than the true optimum — that would mean a dropped
-                # constraint / super-optimal (infeasible) point.
-                sense = obj_sense(args.instance)
-                beats = ((robj < ref - reltol) if sense == "min"
-                         else (robj > ref + reltol))
-                if beats:
-                    print(f"FAIL: incumbent {robj} beats known optimum {ref} "
-                          f"(super-optimal -> dropped constraint)")
-                    return 1
-                # else: valid incumbent worse-or-equal; fall through to the
-                # bound-consistency check below.
-
-    # Infeasible / unbounded — no bounds to check, just confirm no crash
+    if ref is None and status.lower() in ("optimal", "infeasible",
+                                          "unbounded"):
+        print(f"FAIL: reported {status}, but reference_optima.txt has no "
+              f"optimum of {name} under {args.relaxation} to judge it")
+        return 1
     if status.lower() in ("infeasible", "unbounded"):
-        print("PASS: infeasible/unbounded — no bound check needed")
-        return 0
+        print(f"FAIL: reported {status}, but {name} has known optimum {ref} "
+              f"(spurious infeasibility)")
+        return 1
+    try:
+        robj = float(obj_str)
+        rbound = float(bound_str)
+    except (ValueError, TypeError):
+        print("FAIL: could not parse objective/best_bound for the reference check")
+        print(output[-800:])
+        return 1
+    sense = obj_sense(args.instance)
+    reltol = REF_TOL * max(1.0, abs(ref)) if ref is not None else 0.0
+    if status.lower() == "optimal" and not math.isfinite(robj):
+        print(f"FAIL: status=Optimal without a finite objective ({obj_str})")
+        return 1
+    if ref is not None and math.isfinite(robj):
+        if status.lower() == "optimal":
+            if abs(robj - ref) > reltol:
+                print(f"FAIL: Optimal objective {robj} != known optimum {ref} "
+                      f"(diff {robj - ref:.6g})")
+                return 1
+            print(f"PASS: matches known optimum {ref}")
+            return 0
+        # Non-optimal (e.g. time limit): the incumbent must not be
+        # *better* than the true optimum — that would mean a dropped
+        # constraint / super-optimal (infeasible) point.
+        beats = ((robj < ref - reltol) if sense == "min"
+                 else (robj > ref + reltol))
+        if beats:
+            print(f"FAIL: incumbent {robj} beats known optimum {ref} "
+                  f"(super-optimal -> dropped constraint)")
+            return 1
+    # The dual bound of a run that stops early must not pass the optimum
+    # either: that would mean a cut-off optimal point.
+    if ref is not None and math.isfinite(rbound):
+        past = ((rbound > ref + reltol) if sense == "min"
+                else (rbound < ref - reltol))
+        if past:
+            print(f"FAIL: dual bound {rbound} is past known optimum {ref} "
+                  f"(the optimum was cut off)")
+            return 1
 
     # We need finite objective and best bound
     try:
