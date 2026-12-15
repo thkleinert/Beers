@@ -72,7 +72,7 @@ evidence in [`beers/docs/solver_options.md`](beers/docs/solver_options.md).
 The solver reads 84 `BEERS_*` environment variables: 65 diagnostics and reports, 14 settings
 (the determinism controls, heuristic budgets and a few search numbers and one Beers LP size bound), 4 test
 hooks and `BEERS_VERBOSE`, the verbosity of a library solve (the executable takes `-V`); the
-test programs read 36 more. A retired
+test programs read 22 more. A retired
 variable stops the run with an error that names its replacement option or says it was removed,
 and so does any variable under an old name (`HBS_*`, `HIGHS_COMPL_*`,
 `PADM_DUAL_RESOLVE`, `PADM_SOLVER_LOG`), naming its `BEERS_` spelling; any other misspelled name is silently ignored, so check spelling against that
@@ -86,14 +86,14 @@ document when a variable appears to do nothing.
 ctest --test-dir build -R beers
 ```
 
-Every bilevel case is named `beers_*`. The suite is about sixty unit-test binaries (presolve
+Every bilevel case is named `beers_*`. The suite is about seventy unit-test binaries (presolve
 sign conventions and rules, strong-duality certificates and their refusals, cut validity and
 rounding, root aggregate delivery, complementarity branching policies, user-defined heuristics,
 Beers LP, the parallel tree) plus end-to-end solves checked against
-[`beers/check/reference_optima.txt`](beers/check/reference_optima.txt): 30 instances — 11
-from four benchmark families (interdiction, network interdiction, pure-integer, mixed-integer)
-and 19 hand-built synthetic ones whose optima are *derived* in that file's and the tests'
-comments. Plus
+[`beers/check/reference_optima.txt`](beers/check/reference_optima.txt), which lists
+an optimum per instance and relaxation: benchmark instances, whose values are regression
+anchors computed by Beers itself, and hand-built synthetic ones whose optima are *derived* in
+that file's and the tests' comments. Plus
 malformed `.aux` files that must be *refused* rather than silently reinterpreted. Most cases
 run a second arm with the reduction under test switched off, so a reduction is proven to change
 no optimum rather than merely not to crash.
@@ -103,7 +103,7 @@ no optimum rather than merely not to crash.
 |  |  |
 |---|---|
 | **How the solver works** | [`beers/docs/solver_flow.md`](beers/docs/solver_flow.md) — the flow through the solver, in the order it runs. Start here |
-| **Module map and documentation index** | [`beers/README.md`](beers/README.md) — one line per module, plus the index of the 30 design and specification documents |
+| **Module map and documentation index** | [`beers/README.md`](beers/README.md) — one line per module, plus the index of the design and specification documents |
 | **Relation to HiGHS** | [`third_party/highs/VENDORED.md`](third_party/highs/VENDORED.md) — the base and the ports, what is bilevel-gated and what is not, every patched HiGHS file |
 | **Changes below the MIP layer** | [`beers/docs/lp_groundwork.md`](beers/docs/lp_groundwork.md) — LP/simplex work that affects *every* model, bilevel or not |
 | **HiGHS itself** | [`third_party/highs/README.md`](third_party/highs/README.md) — upstream's README: what HiGHS is, where its documentation lives, how to cite it |
@@ -163,7 +163,8 @@ branches, commits and pull requests.
 
 ## Licence and attribution
 
-MIT, as upstream HiGHS — see [`LICENSE.txt`](LICENSE.txt). Beers is by Thomas Kleinert,
+MIT, as upstream HiGHS — see [`LICENSE.txt`](LICENSE.txt); [`NOTICE`](NOTICE) says which code
+derives from HiGHS and where its licence is. Beers is by Thomas Kleinert,
 Henri Lefebvre and Martin Schmidt ([`AUTHORS`](AUTHORS)). HiGHS is by Julian Hall,
 Ivet Galabova, Qi Huangfu, Leona Gottwald, Michael Feldmeier and contributors — see
 [`third_party/highs/AUTHORS`](third_party/highs/AUTHORS) and
