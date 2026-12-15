@@ -54,8 +54,8 @@ def parse_args():
     # that the code a --forbid pattern watches actually ran, so the test
     # cannot pass vacuously.
     p.add_argument("--require", action="append", default=[])
-    # Known optimum for this run, in place of the reference_optima.txt entry
-    # (which holds lp-lp optima): for a -r mip-lp run, whose optimum differs.
+    # A value in place of the reference_optima.txt entry: for a mutation
+    # control that asserts the wrong optimum of a deliberately unsound run.
     p.add_argument("--reference-optimum", type=float, default=None)
     # Required solver exit code.  Unset accepts any exit code that is not a
     # signal; a mutation control that asserts a wrong optimum sets 0 here so
@@ -173,8 +173,8 @@ def check_run(args, output, returncode):
     # the bound-consistency check below cannot (spurious Infeasible, and
     # complementarity-clean but sub/super-optimal objectives).
     ref = args.reference_optimum
-    if ref is None and args.relaxation == "lp-lp":
-        ref = reference_optimum(args.instance)
+    if ref is None:
+        ref = reference_optimum(args.instance, args.relaxation)
     if ref is not None:
         name = os.path.basename(args.instance)
         if status.lower() in ("infeasible", "unbounded"):
