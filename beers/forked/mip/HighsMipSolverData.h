@@ -616,9 +616,10 @@ struct HighsMipSolverData {
       bool* rejected = nullptr);
   // Postsolves a presolved point and returns the indices (in the
   // numComplementarityPairs() space) of the presolved pairs it violates in
-  // the ORIGINAL space: complPairViolation (the residual judged in the
-  // bound-test form, as solutionFeasible does) > feastol or lambda <
-  // -feastol, measured on the original pair's reference bound.  Used to
+  // the ORIGINAL space, by complPairBranchable: complPairViolation (the
+  // residual judged in the bound-test form, as solutionFeasible does) >
+  // feastol or lambda < -feastol, measured on the original pair's reference
+  // bound.  Used to
   // branch on a leaf whose LP point passed the presolved test but was
   // rejected after postsolve (scaleMIP amplifies the tolerance, issue #36).
   // Thread-safe postsolve; rejection is rare, so the O(nnz) cost is
@@ -649,12 +650,12 @@ struct HighsMipSolverData {
   // new cutoff.  Checked in the serial tree and in the asynchronous tree
   // (its single-worker pre-phase and each pause).
   // (measurements: docs/restart_policy.md, issue #87)
-  bool mixedPairRestartState() const;
+  bool mixedPairRestartsApply() const;
   // Restart a pure-pair model once the tree has improved the incumbent by a
   // large share of the gap since this tree started, so presolve and the
   // cutoff-driven root probe re-run under the new cutoff (bilevel_pair_restarts,
   // default on; serial tree only for pure-pair models).  A pair model with
-  // integer columns takes the same trigger under mixedPairRestartState(), in
+  // integer columns takes the same trigger under mixedPairRestartsApply(), in
   // the serial and the asynchronous tree.
   // `ref_ub` / `ref_lb` = upper_bound / lower_bound when this tree started
   // (both frozen, so the yardstick does not shrink as the dual bound rises).
