@@ -257,9 +257,11 @@ struct MipCounters {
       t.lp_iterations = std::max<int64_t>(0, t.lp_iterations) + lp_iterations;
   }
   // A call of `name` that its budget refused.
-  void bookHeuristicSkip(const char* name, char source) {
+  void bookHeuristicSkip(const char* name, char source, bool books_effort) {
     std::lock_guard<std::mutex> lk(heuristic_rows_mutex);
-    ++heuristicRow(name, source).stops[MipHeuristicTally::kSkipped];
+    MipHeuristicTally& t = heuristicRow(name, source);
+    t.books_effort = books_effort;
+    ++t.stops[MipHeuristicTally::kSkipped];
   }
 
  private:

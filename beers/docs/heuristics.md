@@ -693,7 +693,10 @@ What the engines do not book today, reported as such and not modelled here:
 - The stock HiGHS heuristics (randomized rounding, shifting, ZI round, root
   reduced cost, RENS, RINS, feasibility pump, central rounding) book no
   effort: their rows carry calls, wall and the LP iterations they add to the
-  worker's heuristic count; their points appear only by letter (`R`, `I`, `Z`,
+  worker's heuristic count. A call is every invocation, including the ones
+  HiGHS's own effort gate inside the heuristic ends at once (in the tree
+  RINS is invoked at every node with an incumbent: 958 291 calls and 21 s on
+  the 89-instance mip-lp panel); their points appear only by letter (`R`, `I`, `Z`,
   `F`, `C`; `L` for every sub-MIP, the guessed-cutoff one included; `H` for
   the heuristic dives). Their `pt0` is not recorded.
 - The guessed-cutoff sub-MIP is accounted in LP iterations (its own ledger).

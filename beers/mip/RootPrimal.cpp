@@ -244,7 +244,7 @@ void HighsMipSolverData::runGuessedCutoffSubMip(
   const int64_t setup =
       int64_t(kSetupItersPerNonzero * double(mipsolver.model_->a_matrix_.numNz()));
   if (setup >= allowance) {
-    counters_.bookHeuristicSkip("Guessed cutoff", 'L');   // report
+    counters_.bookHeuristicSkip("Guessed cutoff", 'L', false);  // report
     if (::beers::core::root_primal_log())
       printf("[guessed-cutoff] at work %lld: skipped, setup %lld >= allowance "
              "%lld\n", (long long)work, (long long)setup, (long long)allowance);
