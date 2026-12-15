@@ -608,9 +608,9 @@ set(highs_headers
 # beers_public_headers: the library's interface: the solver driver and its
 # options, status codes and relaxation mode, the problem, the user
 # heuristics and the instance they read, the file helpers of the example,
-# the heuristic hook of Highs::setMipHeuristicHook, and the extension points
-# of the tree search (pair branching policies and branching points, node
-# relaxations).
+# the heuristic hook of Highs::setMipHeuristicHook, the log layout with the
+# live display a host program installs, and the extension points of the tree
+# search (pair branching policies and branching points, node relaxations).
 set(beers_public_headers
     ../beers/core/solver.h
     ../beers/core/options.hpp
@@ -625,6 +625,7 @@ set(beers_public_headers
     ../beers/node/default_node_relaxation.h
     ../beers/mip/MipHeuristicHook.h
     ../beers/padm/relaxation_mode.h
+    ../beers/util/log_layout.hpp
   )
 
 # beers_support_headers: every other Beers header that the public headers
