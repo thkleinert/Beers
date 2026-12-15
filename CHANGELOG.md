@@ -42,17 +42,22 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 ### Changed
 
 - The public headers include what their declarations need: `beers/core/solver.h`
-  forward-declares `KktReformulation` and `BilevelHeuristic` and no longer pulls
-  in `kkt_reformulation.h`, `bilevel_heuristic.h`, `env_flag.hpp`, `pbc.hpp`,
+  includes only `options.hpp`, `status_codes.hpp` and
+  `beers/padm/relaxation_mode.h` (the `RelaxationMode` enum, now in a header of
+  its own, included by `padm_reformulation.h`) and forward-declares
+  `KktReformulation` and `BilevelHeuristic`; it no longer pulls in
+  `kkt_reformulation.h`, `bilevel_heuristic.h`, `env_flag.hpp`, `pbc.hpp`,
   `mip_solver_exit_codes.hpp` or `<unistd.h>` (a translation unit that includes
-  only `solver.h` reads 3 project headers instead of 100, 1.0 MB preprocessed
-  instead of 4.3 MB); code that constructs a `KktReformulation` or derives a
-  heuristic includes `kkt_reformulation.h` or `bilevel_heuristic.h` itself, as
-  the example does. `kkt_reformulation.h`, `instance_data.h` and `options.hpp`
-  drop the headers and standard headers their declarations do not use. The
-  install step installs the HiGHS-side headers as before and only a named list
-  of Beers headers (`beers_public_headers`, `beers_support_headers` in
-  `cmake/sources.cmake`): 60 instead of 119; these internal headers are no
+  only `solver.h` reads 4 project headers instead of 100, 1.0 MB preprocessed
+  instead of 4.3 MB). Code that includes `solver.h` and constructs or uses a
+  `KktReformulation` must include `beers/core/kkt_reformulation.h`, and code
+  that derives from or names the members of `BilevelHeuristic` and its context
+  and sink types must include `beers/core/bilevel_heuristic.h`, as the example
+  does. `kkt_reformulation.h`, `instance_data.h` and `options.hpp` drop the
+  headers and standard headers their declarations do not use. The install step
+  installs the HiGHS-side headers as before and only a named list of Beers
+  headers (`beers_public_headers`, `beers_support_headers` in
+  `cmake/sources.cmake`): 62 instead of 120; these internal headers are no
   longer installed: core/bilevel_rounding.h, core/dual_vertex_search.h,
   core/heuristic_budget.h, core/heuristic_engine_state.h,
   core/heuristic_latches.h, core/heuristic_manager.h, core/heuristic_options.h,
@@ -68,11 +73,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   lp_iface/BeersLpStartStore.h, lp_iface/BeersSimplex.h,
   lp_iface/LpEnginePresets.h, lp_iface/LpRequestDump.h,
   mip/ComplProbeSettings.h, mip/ComplementarityCuts.h, mip/LambdaCleanupTrace.h,
-  mip/MipHeuristicHook.h, mip/ProbePass.h, mip/SdRootAggregate.h,
-  mip/TreeSearchDriver.h, mip/root_primal.hpp, node/cut_handover.h,
-  padm/default_terminator.hpp, padm/options.hpp, padm/padm_heuristic.h,
-  padm/status_codes.hpp, padm/time_traits.hpp, util/CondVarWait.h,
-  util/MemoryProbe.h, util/det_effort.hpp (#490).
+  mip/ProbePass.h, mip/SdRootAggregate.h, mip/TreeSearchDriver.h,
+  mip/root_primal.hpp, node/cut_handover.h, padm/default_terminator.hpp,
+  padm/options.hpp, padm/padm_heuristic.h, padm/status_codes.hpp,
+  padm/time_traits.hpp, util/CondVarWait.h, util/MemoryProbe.h,
+  util/det_effort.hpp (#490).
 - The complementarity separator's statistics (`BEERS_CUT_DIAG`,
   `BEERS_CANDSTAT`, `BEERS_FLOORSTAT`, `BEERS_COMPL_GLOBAL_STATS` and the
   `[depthstat-cut]` lines of `BEERS_DEPTHSTAT`) belong to the MIP solve, its

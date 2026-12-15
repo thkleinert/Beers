@@ -16,15 +16,11 @@
 
 #include <beers/core/status_codes.hpp>
 #include <beers/core/options.hpp>
+#include <beers/padm/relaxation_mode.h>
 
 namespace beers
 {
   class BilevelHeuristic;  // bilevel_heuristic.h
-
-  namespace padm_heuristic
-  {
-    enum class RelaxationMode;  // beers/padm/padm_reformulation.h
-  }
 }
 
 namespace beers
