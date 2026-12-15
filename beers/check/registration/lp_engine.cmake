@@ -430,7 +430,6 @@ beers_test(NAME beers_lp_probe_capout_missrun_neos-1337307
   COMMAND ${Python3_EXECUTABLE} "${BEERS_SCRIPT}"
             --kkt-solver     "$<TARGET_FILE:beers>"
             --instance       "${_beers_neos5050}"
-            --solver-backend highs
             --time-limit     60
             --relaxation     lp-lp
             --require-optimal

@@ -7,7 +7,6 @@ Exit 1  — bounds violated or solver failed unexpectedly.
 
 Usage:
   check_kkt_bounds.py --kkt-solver <path> --instance <path>
-                      [--solver-backend <highs|cplex>]
                       [--time-limit <secs>]
                       [--relaxation <lp-lp|mip-lp>]
 
@@ -33,7 +32,6 @@ def parse_args():
     p = argparse.ArgumentParser()
     p.add_argument("--kkt-solver",      required=True)
     p.add_argument("--instance",        required=True)
-    p.add_argument("--solver-backend",  default="highs")
     p.add_argument("--time-limit",      type=int, default=60)
     p.add_argument("--relaxation",      default="lp-lp")
     p.add_argument("--branching-rule",  default=None)
@@ -90,7 +88,7 @@ def obj_sense(instance_base: str) -> str:
     return "min"
 
 
-def run_solver(kkt_solver, instance, solver_backend, time_limit, relaxation,
+def run_solver(kkt_solver, instance, time_limit, relaxation,
                branching_rule=None, threads=None, extra_args=()):
     cmd = [
         kkt_solver,
@@ -258,13 +256,11 @@ def main():
         sys.exit(1)
 
     print(f"Instance:  {os.path.basename(args.instance)}")
-    print(f"Backend:   {args.solver_backend}")
     print(f"TL:        {args.time_limit}s  relaxation: {args.relaxation}"
           + (f"  threads: {args.threads}" if args.threads is not None else ""))
 
     output, returncode = run_solver(args.kkt_solver, args.instance,
-                                    args.solver_backend, args.time_limit,
-                                    args.relaxation,
+                                    args.time_limit, args.relaxation,
                                     branching_rule=args.branching_rule,
                                     threads=args.threads,
                                     extra_args=args.solver_arg)

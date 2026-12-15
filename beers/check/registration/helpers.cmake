@@ -235,9 +235,7 @@ function(beers_instance_test NAME INSTANCE TIME_LIMIT)
     COMMAND ${Python3_EXECUTABLE} "${BEERS_SCRIPT}"
             --kkt-solver     "$<TARGET_FILE:beers>"
             --instance       "${BEERS_INSTANCE_ROOT}/${INSTANCE}"
-            --solver-backend highs
             --time-limit     ${TIME_LIMIT}
-            --relaxation     lp-lp
             ${_args}
     ${_props})
 endfunction()
