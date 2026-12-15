@@ -230,7 +230,7 @@ namespace beers
                                                : MipHeuristicTally::kDeadline;
             }
           heur_.results.tally_run(row, effort, dc.secs, dc.found, stop,
-                                  had_point);
+                                  had_point, MipHeuristicTally::kNoAccount);
         }
         cands.push_back(std::move(dc));
         return true;

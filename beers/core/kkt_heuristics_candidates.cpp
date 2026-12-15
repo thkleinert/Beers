@@ -254,6 +254,10 @@ namespace beers
           return effort >= cap ? MipHeuristicTally::kCap
                                : MipHeuristicTally::kOwn;
         };
+        // the units its cap is in: effort, or wall seconds in wall mode
+        const auto polish_units = [&] {
+          return det_effort() ? pc.effort : pc.secs;
+        };
         {
             const HeurCandidate& c = src;
             const RealVector vec = c.full.empty()
@@ -300,8 +304,9 @@ namespace beers
                   std::chrono::steady_clock::now() - t0).count();
                 heur_.results.record_heur_result(
                   {row, false, Real(0), pc.secs});
-                heur_.results.tally_run(row, pc.effort, pc.secs, false,
-                                        polish_stop(pc.effort), had_point);
+                heur_.results.tally_run(row, polish_units(), pc.secs, false,
+                                        polish_stop(pc.effort), had_point,
+                                        MipHeuristicTally::kNoAccount);
                 return pc;
               }
             const Real obj = heur_.rounding.engine->best_obj();
@@ -325,8 +330,9 @@ namespace beers
           std::chrono::steady_clock::now() - t0).count();
         heur_.results.record_heur_result(
           {row, pc.found, pc.found ? pc.obj : Real(0), pc.secs});
-        heur_.results.tally_run(row, pc.effort, pc.secs, pc.found,
-                                polish_stop(pc.effort), had_point);
+        heur_.results.tally_run(row, polish_units(), pc.secs, pc.found,
+                                polish_stop(pc.effort), had_point,
+                                MipHeuristicTally::kNoAccount);
         return pc;
       }
 

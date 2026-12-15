@@ -379,7 +379,7 @@ namespace beers
       //
       // One case cannot be judged and therefore keeps the old answer,
       // "good enough": no usable root dual bound.  `best` itself is never
-      // inf here -- the existence test comes first.  The bar kHeurSkipGap
+      // inf here -- the existence test comes first.  The bar kHeuristicPointGap
       // = 0.50 was measured and isolated on 19 instances.
 
       RootHeuristicPass::Real
@@ -398,14 +398,10 @@ namespace beers
       bool
       RootHeuristicPass::have_point() const
       {
-        const Real best = best_point_obj();
-        if (!(std::fabs(best) < Real(1e30)))
-          return false;                 // no point at all
-        if (!(std::fabs(m_.root_dual_bound_) < Real(1e30)))
-          return true;                  // no bound: quality unjudgeable
-        const Real gap = (best - m_.root_dual_bound_)
-          / std::max(Real(1), std::fabs(best));
-        return gap <= HeuristicBudget::kHeurSkipGap;
+        // no point at all: false; no bound (quality unjudgeable): true;
+        // else the gap test (MipHeuristicHook.h, heuristicPointInHand)
+        return heuristicPointInHand(double(best_point_obj()),
+                                    double(m_.root_dual_bound_));
       }
 
       // Is this candidate worth SEEDING from?  See the seed sites.
@@ -1172,7 +1168,8 @@ namespace beers
                   {lane_defs_[k].row, keep, keep ? c.obj : Real(0), c.secs});
                 // Lanes charge no pool; their effort is booked here only.
                 m_.results.tally_run(lane_defs_[k].row, c.effort, c.secs,
-                                     keep, c.stop, lanes_had_point_);
+                                     keep, c.stop, lanes_had_point_,
+                                     MipHeuristicTally::kNoAccount);
                 if (::beers::util::beers_verbose())
                   {
                     std::ostringstream os;

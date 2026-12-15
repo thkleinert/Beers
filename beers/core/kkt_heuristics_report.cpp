@@ -263,9 +263,9 @@ namespace beers
         if (!::beers::util::beers_verbose()) return;
         using Tally = MipHeuristicTally;
         // The bilevel rows first, in the order they first ran; their letter
-        // and the account they charge follow from the row tag.
+        // follows from the row tag, the account each engine charged comes
+        // with its tally.
         std::vector<Tally> rows;
-        std::vector<std::string> charges;
         {
           HeuristicResults& r = heur_.results;
           std::lock_guard<std::mutex> lk(r.heur_progress_mutex_);
@@ -288,59 +288,44 @@ namespace beers
                     default: break;
                   }
               d.source = letter;
-              const std::string& n = t.name;
-              const bool root_pool = n.rfind("greedy-", 0) == 0
-                || n == "padm-root" || n == "padm-alt" || n == "padm-lift"
-                || n == "padm-rescue";
-              charges.push_back(root_pool ? "root pool"
-                                : n == "padm-node" ? "node pool"
-                                : letter && letter != 'G' && letter != 'O'
-                                  && letter != 'A' && letter != 'W'
-                                  ? "own" : "none");
               rows.push_back(std::move(d));
             }
         }
         for (const Tally& t : mip.rows)
-          {
-            rows.push_back(t);
-            charges.push_back(t.name == "CLNS" ? "own" : "none");
-          }
+          rows.push_back(t);
         if (rows.empty()) return;
 
-        // Final-incumbent credit: the one row of the final incumbent's
-        // letter, or, where several share it, the first whose best accepted
-        // point is the final objective.
+        // Final-incumbent credit, an approximation: the first row of the
+        // final incumbent's letter whose best accepted point has the final
+        // objective (relative 1e-6).  No such row: nobody.
         int credit = -1;
         if (mip.final_source)
-          {
-            std::vector<int> same;
-            for (int k = 0; k < int(rows.size()); ++k)
-              if (rows[k].source == mip.final_source && rows[k].accepted > 0)
-                same.push_back(k);
-            if (same.size() == 1)
-              credit = same[0];
-            else
-              for (int k : same)
-                if (std::fabs(rows[k].best_accepted - mip.final_objective)
-                    <= 1e-6 * std::max(1.0, std::fabs(mip.final_objective)))
-                  {
-                    credit = k;
-                    break;
-                  }
-          }
+          for (int k = 0; k < int(rows.size()); ++k)
+            if (rows[k].source == mip.final_source && rows[k].accepted > 0
+                && std::fabs(rows[k].best_accepted - mip.final_objective)
+                     <= 1e-6 * std::max(1.0, std::fabs(mip.final_objective)))
+              {
+                credit = k;
+                break;
+              }
 
         namespace lg = ::beers::util;
-        long long calls = 0;
+        // The effort column is what each engine charges: effort seconds
+        // under BEERS_DETERMINISTIC, its budget's wall seconds otherwise.
+        const char* unit = det_effort() ? "effort-s" : "budget-s";
+        long long runs = 0;
         double effort = 0.0, wall = 0.0;
         for (const Tally& t : rows)
           {
-            calls += t.calls;
+            if (!t.points_measured) continue;   // stock: invocations
+            runs += t.calls;
             if (t.books_effort) effort += t.effort;
             wall += t.wall;
           }
         std::ostringstream head;
-        head << std::fixed << std::setprecision(3) << calls << " runs, "
-             << effort << " effort-s booked, " << wall << " s wall";
+        head << std::fixed << std::setprecision(3) << runs << " runs, "
+             << effort << " " << unit << " booked, " << wall << " s wall"
+             << " (stock HiGHS heuristics not counted)";
         std::cout << lg::log_row("Heuristics", head.str());
         {
           std::ostringstream w;
@@ -351,16 +336,18 @@ namespace beers
           std::cout << lg::log_row_cont(w.str());
         }
         // Columns: runs, runs with a point in hand at their start, runs that
-        // found a point, points the gate accepted, effort booked, wall, the
-        // stop reasons (own, pool, cap, clamp, probe, deadline, skipped),
-        // the account charged, the final-incumbent credit.
+        // found a point, runs with an accepted point, what was charged, wall,
+        // the stop reasons (own, pool, cap, clamp, probe, deadline, skipped),
+        // the account charged.  "-": not measured for that engine.
         std::ostringstream hdr;
         hdr << "    " << std::left << std::setw(20) << "" << std::right
             << std::setw(6) << "calls" << std::setw(5) << "pt0"
             << std::setw(6) << "found" << std::setw(5) << "acc"
-            << std::setw(10) << "effort-s" << std::setw(9) << "wall-s"
+            << std::setw(10) << unit << std::setw(9) << "wall-s"
             << "  own/pool/cap/clamp/probe/deadline/skipped  charges\n";
         std::cout << hdr.str();
+        static const char* const kAccount[] = {"none", "root pool",
+                                               "node pool", "own"};
         for (int k = 0; k < int(rows.size()); ++k)
           {
             const Tally& t = rows[k];
@@ -368,8 +355,13 @@ namespace beers
             std::string nm = t.name;
             if (nm.size() > 19) nm = nm.substr(0, 19);
             os << "    " << std::left << std::setw(20) << nm << std::right
-               << std::setw(6) << t.calls << std::setw(5) << t.with_point
-               << std::setw(6) << t.points << std::setw(5) << t.accepted;
+               << std::setw(6) << t.calls;
+            if (t.points_measured)
+              os << std::setw(5) << t.with_point << std::setw(6) << t.points
+                 << std::setw(5) << t.accepted;
+            else
+              os << std::setw(5) << "-" << std::setw(6) << "-"
+                 << std::setw(5) << "-";
             if (t.books_effort || t.effort > 0.0)
               os << std::setw(10) << std::fixed << std::setprecision(3)
                  << t.effort;
@@ -379,8 +371,10 @@ namespace beers
                << t.wall << "  ";
             for (int s = 0; s < Tally::kStopCount; ++s)
               os << (s ? "/" : "") << t.stops[s];
-            os << "  " << charges[k];
-            if (!t.books_effort)
+            os << "  " << kAccount[t.account];
+            if (!t.points_measured)
+              os << " (calls are invocations; books no effort)";
+            else if (!t.books_effort)
               os << (t.effort > 0.0 ? " (LP work, not booked)"
                                     : " (books no effort)");
             if (t.lp_iterations >= 0)
@@ -390,14 +384,14 @@ namespace beers
           }
         {
           std::ostringstream os;
+          os << "final incumbent (by letter and objective) ";
           if (mip.final_source)
-            os << mip.final_source << " ("
+            os << mip.final_source << ": "
                << (credit >= 0 ? rows[credit].name
-                               : std::string("not a heuristic row"))
-               << ")";
+                               : std::string("no heuristic row matches"));
           else
             os << "none";
-          std::cout << lg::log_row_cont("final incumbent " + os.str());
+          std::cout << lg::log_row_cont(os.str());
         }
         if (!mip.incumbents_by_source.empty())
           {
@@ -407,16 +401,13 @@ namespace beers
               os << " " << e.first << " " << e.second;
             std::cout << lg::log_row_cont(os.str());
           }
-        // The rows that charge a pool add up to what the pool was charged
-        // (effort under BEERS_DETERMINISTIC, wall otherwise).
+        // The rows that charge a pool add up to what the pool was charged,
+        // in the same units in both modes.
         {
           double root_rows = 0.0, node_rows = 0.0;
-          for (int k = 0; k < int(rows.size()); ++k)
-            {
-              const double v = det_effort() ? rows[k].effort : rows[k].wall;
-              if (charges[k] == "root pool") root_rows += v;
-              else if (charges[k] == "node pool") node_rows += v;
-            }
+          for (const Tally& t : rows)
+            if (t.account == Tally::kRootPool) root_rows += t.effort;
+            else if (t.account == Tally::kNodePool) node_rows += t.effort;
           std::ostringstream os;
           os << std::setprecision(10) << "pools charged: root "
              << double(heur_.budget.heur_charged_total_) << " (rows "

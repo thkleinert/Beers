@@ -233,16 +233,22 @@ struct MipCounters {
   std::vector<MipHeuristicTally> heuristic_rows;
   int64_t incumbents_by_source[64] = {};
   // One run of the engine `name` (its row is made at the first call).
-  // `effort` in effort seconds (books_effort false: the engine books none),
-  // `lp_iterations` -1 unless that is its unit.
+  // `effort` what it charged (books_effort false: the engine books none),
+  // `account` the account it charges, `lp_iterations` -1 unless that is
+  // its unit, `points_measured` false where found, accepted and had_point
+  // are not measured (they are then passed false).
   void bookHeuristicRun(const char* name, char source, bool books_effort,
                         double effort, double wall, bool found,
                         bool accepted, double accepted_obj,
                         MipHeuristicTally::Stop stop, bool had_point,
-                        int64_t lp_iterations = -1) {
+                        MipHeuristicTally::Account account,
+                        int64_t lp_iterations = -1,
+                        bool points_measured = true) {
     std::lock_guard<std::mutex> lk(heuristic_rows_mutex);
     MipHeuristicTally& t = heuristicRow(name, source);
     t.books_effort = books_effort;
+    t.points_measured = points_measured;
+    t.account = account;
     ++t.calls;
     t.effort += effort;
     t.wall += wall;
@@ -257,10 +263,12 @@ struct MipCounters {
       t.lp_iterations = std::max<int64_t>(0, t.lp_iterations) + lp_iterations;
   }
   // A call of `name` that its budget refused.
-  void bookHeuristicSkip(const char* name, char source, bool books_effort) {
+  void bookHeuristicSkip(const char* name, char source, bool books_effort,
+                         MipHeuristicTally::Account account) {
     std::lock_guard<std::mutex> lk(heuristic_rows_mutex);
     MipHeuristicTally& t = heuristicRow(name, source);
     t.books_effort = books_effort;
+    t.account = account;
     ++t.stops[MipHeuristicTally::kSkipped];
   }
 
@@ -294,7 +302,9 @@ class StockHeuristicScope {
                             .count();
     counters_.bookHeuristicRun(name_, 0, false, 0.0, wall, false, false,
                                kHighsInf, MipHeuristicTally::kOwn, false,
-                               std::max<int64_t>(0, iters_ - iters0_));
+                               MipHeuristicTally::kNoAccount,
+                               std::max<int64_t>(0, iters_ - iters0_),
+                               /*points_measured=*/false);
   }
 
  private:

@@ -267,13 +267,11 @@ namespace beers
         Real time_cap = heur_.options.padm_root.time_limit;
         // the budget of this run without the no-point override (below)
         Real point_cap = Real(-1);
-        // (The 0.1 x limit branch is unreachable: every pass sizes the pool,
-        // at least 2 s, before its first engine.)
+        // The pool: every pass sizes it (at least 2 s) before its first
+        // engine (RootHeuristicPass::note_entry_state).
         if (time_cap <= Real(0))
           {
-            time_cap = heur_.budget.heur_pool_ > Real(0)
-              ? heur_.budget.heur_pool_left()
-              : Real(0.1) * heur_.budget.bnb_time_limit;
+            time_cap = heur_.budget.heur_pool_left();
             if (min_cap > time_cap)
               point_cap = heur_.budget.heur_budget(time_cap, Real(1), data_out);
             // `min_cap` is the caller's "no point exists yet" override: the
@@ -377,7 +375,8 @@ namespace beers
           {
             heur_.results.record_heur_result({row, false, Real(0), res.secs});
             heur_.results.tally_run(row, res.effort, res.secs, false,
-                                    MipHeuristicTally::kOwn, had_point);
+                                    MipHeuristicTally::kOwn, had_point,
+                                    MipHeuristicTally::kRootPool);
             return cand;
           }
 
@@ -391,14 +390,16 @@ namespace beers
             // books its acceptance.
             heur_.results.tally_run(row, res.effort - res.rescue_effort,
                                     res.secs - res.rescue_secs, res.found,
-                                    MipHeuristicTally::kOwn, had_point);
+                                    MipHeuristicTally::kOwn, had_point,
+                                    MipHeuristicTally::kRootPool);
             heur_.results.tally_run("padm-rescue", res.rescue_effort,
                                     res.rescue_secs, false, res.stop,
-                                    had_point);
+                                    had_point, MipHeuristicTally::kRootPool);
           }
         else
           heur_.results.tally_run(row, res.effort, res.secs, res.found,
-                                  res.stop, had_point);
+                                  res.stop, had_point,
+                                  MipHeuristicTally::kRootPool);
         if (!res.found)
           return cand;
         cand.found = true;
@@ -610,11 +611,10 @@ namespace beers
         // The pass-entry soft pool -- not its leftovers, and never charged
         // back -- clamped like every engine to the effort and wall left.
         Real cap = heur_.options.padm_root.time_limit;
-        // (0.1 x limit is unreachable: the pass sized the pool before this.)
+        // The pass-entry pool (sized by note_entry_state before the lanes
+        // start).
         if (cap <= Real(0))
-          cap = heur_.budget.heur_pool_ > Real(0)
-            ? heur_.budget.heur_pool_
-            : Real(0.1) * heur_.budget.bnb_time_limit;
+          cap = heur_.budget.heur_pool_;
         L.time_cap = heur_.budget.heur_budget(cap, Real(1), data_out);
         L.effort_left = heur_.budget.bnb_time_left(data_out);
         L.wall_anchor = std::chrono::steady_clock::now();
@@ -883,7 +883,8 @@ namespace beers
                   "padm-node", failed_secs,
                   std::chrono::duration<Real>(
                     std::chrono::steady_clock::now() - padm_t0).count(),
-                  false, MipHeuristicTally::kOwn, had_point);
+                  false, MipHeuristicTally::kOwn, had_point,
+                  MipHeuristicTally::kNodePool);
                 return -1;  // aborted: no cadence bookkeeping
               }
 
@@ -950,7 +951,7 @@ namespace beers
               improved, padm_stop(padm, padm_options,
                                   heur_.padm.problem->clamp_hits()
                                     > clamp_hits0),
-              had_point);
+              had_point, MipHeuristicTally::kNodePool);
             if (injected)
               heur_.results.tally_accepted("padm-node", injected_obj);
             return injected ? 1 : 0;

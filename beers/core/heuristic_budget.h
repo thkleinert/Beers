@@ -16,7 +16,6 @@
 #include <chrono>
 
 #include "lp_data/HighsCallback.h"
-#include "beers/mip/MipHeuristicHook.h"
 
 #include <beers/util/det_effort.hpp>
 
@@ -161,10 +160,6 @@ namespace beers { namespace core {
       // neither.  0.05 recovered 1 of 5 seeds, so it stays at 2 %.
       // (sizing rationale: docs/heuristics.md)
       static constexpr Real kNodeHeurPoolFrac = Real(0.02);
-      // "A point in hand" (RootHeuristicPass::have_point): the best point's
-      // gap (best - root dual bound) / max(1, |best|) is at most this
-      // (beers/mip/MipHeuristicHook.h, which the MIP side's rows share).
-      static constexpr Real kHeurSkipGap = Real(kHeuristicPointGap);
       // --- Deterministic effort accounting (BEERS_DETERMINISTIC=1) ---------
       // In deterministic mode the wall-clock heuristic budgets are driven by
       // cumulative simplex WORK instead (synthetic_ticks, converted to

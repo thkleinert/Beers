@@ -120,14 +120,17 @@ namespace beers { namespace core {
       // incumbent against the root bound otherwise), read by the engines
       // when they start; set by the pass for its lifetime.
       std::function<bool()> pass_has_point_;
-      // One run of `row`: the effort it booked (effort seconds), its wall,
-      // whether it found a point, why it ended and whether a point was in
-      // hand when it started.
+      // One run of `row`: what it charged (effort seconds under
+      // BEERS_DETERMINISTIC, its budget's wall seconds otherwise), its wall,
+      // whether it found a point, why it ended, whether a point was in hand
+      // when it started, and the account it charges.
       void tally_run(const std::string& row, Real effort, Real wall,
-                     bool found, Stop stop, bool had_point)
+                     bool found, Stop stop, bool had_point,
+                     MipHeuristicTally::Account account)
       {
         std::lock_guard<std::mutex> lk(heur_progress_mutex_);
         Tally& t = tally_locked(row);
+        t.account = account;
         ++t.calls;
         t.effort += effort;
         t.wall += wall;

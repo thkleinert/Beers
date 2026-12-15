@@ -123,7 +123,7 @@ namespace beers { namespace core {
       // Whether a run that starts now has a point in hand, for the
       // heuristics report: during a root pass the pass's own have_point()
       // (results.pass_has_point_), otherwise the same test on the tree's
-      // incumbent `primal_bound` alone (within kHeurSkipGap of the root
+      // incumbent `primal_bound` alone (within kHeuristicPointGap of the root
       // dual bound; no bound: any incumbent).
       bool point_in_hand(Real primal_bound) const;
 

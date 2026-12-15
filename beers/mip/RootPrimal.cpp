@@ -244,7 +244,8 @@ void HighsMipSolverData::runGuessedCutoffSubMip(
   const int64_t setup =
       int64_t(kSetupItersPerNonzero * double(mipsolver.model_->a_matrix_.numNz()));
   if (setup >= allowance) {
-    counters_.bookHeuristicSkip("Guessed cutoff", 'L', false);  // report
+    counters_.bookHeuristicSkip("Guessed cutoff", 'L', false,  // report
+                                MipHeuristicTally::kOwnAccount);
     if (::beers::core::root_primal_log())
       printf("[guessed-cutoff] at work %lld: skipped, setup %lld >= allowance "
              "%lld\n", (long long)work, (long long)setup, (long long)allowance);
@@ -290,7 +291,7 @@ void HighsMipSolverData::runGuessedCutoffSubMip(
         ub_after < ub, ub_after < ub, ub_after + offset,
         used >= allowance - setup ? MipHeuristicTally::kCap
                                   : MipHeuristicTally::kOwn,
-        heuristicPointInHand(ub, lb), used);
+        heuristicPointInHand(ub, lb), MipHeuristicTally::kOwnAccount, used);
   }
   if (::beers::core::root_primal_log())
     printf("[guessed-cutoff] at work %lld node %lld: allowance %lld setup "
@@ -613,7 +614,7 @@ void HighsMipSolverData::rootLambdaOverlay(const std::vector<double>& sol,
         clamp_factor > 0.0 && w.ticks() - ticks0 >= w.tick_budget
             ? MipHeuristicTally::kClamp
             : MipHeuristicTally::kOwn,
-        heuristicPointInHand(ub0, lower_bound));
+        heuristicPointInHand(ub0, lower_bound), MipHeuristicTally::kNoAccount);
   }
   if (beers::core::root_primal_log())
     printf("[root-overlay] origin=%s result=%s ub_before=%.10g "
@@ -903,7 +904,8 @@ int HighsPrimalHeuristics::complementarityLns(
     md.counters_.bookHeuristicRun(
         "CLNS", 'N', true, eff, dt, improved, improved,
         md.upper_bound + mipsolver.model_->offset_, stop,
-        heuristicPointInHand(ub_before, md.lower_bound));
+        heuristicPointInHand(ub_before, md.lower_bound),
+        MipHeuristicTally::kOwnAccount);
   }
   // The probe runs once per incumbent improvement while no node has been
   // processed; the nested pass was suppressed above, and the improvement

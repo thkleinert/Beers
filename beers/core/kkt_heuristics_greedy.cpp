@@ -198,8 +198,11 @@ namespace beers
           for (int k = 0; k < 3; ++k)
             if (heur_.greedy.engine->tally(k).work_stops > 0)
               stop = MipHeuristicTally::kDeadline;
-          heur_.results.tally_run(row, c.effort, heur_.greedy.greedy_secs_,
-                                  found, stop, heur_.greedy.run_had_point_);
+          // what was charged above, in its unit
+          heur_.results.tally_run(row, det_effort() ? c.effort : c.secs,
+                                  heur_.greedy.greedy_secs_, found, stop,
+                                  heur_.greedy.run_had_point_,
+                                  MipHeuristicTally::kRootPool);
         }
         // The completion's own accounting, on stderr.
         if (::beers::util::beers_env_on("BEERS_PADM_DEBUG", false) ||
