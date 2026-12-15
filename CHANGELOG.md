@@ -45,7 +45,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   forward-declares `KktReformulation` and `BilevelHeuristic` and no longer pulls
   in `kkt_reformulation.h`, `bilevel_heuristic.h`, `env_flag.hpp`, `pbc.hpp`,
   `mip_solver_exit_codes.hpp` or `<unistd.h>` (a translation unit that includes
-  only `solver.h` reads 3 project headers instead of 100, 1.3 MB preprocessed
+  only `solver.h` reads 3 project headers instead of 100, 1.0 MB preprocessed
   instead of 4.3 MB); code that constructs a `KktReformulation` or derives a
   heuristic includes `kkt_reformulation.h` or `bilevel_heuristic.h` itself, as
   the example does. `kkt_reformulation.h`, `instance_data.h` and `options.hpp`
