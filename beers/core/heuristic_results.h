@@ -139,10 +139,13 @@ namespace beers { namespace core {
         ++t.stops[stop];
       }
       // A call of `row` that its budget refused (no run).
-      void tally_skip(const std::string& row)
+      void tally_skip(const std::string& row,
+                      MipHeuristicTally::Account account)
       {
         std::lock_guard<std::mutex> lk(heur_progress_mutex_);
-        ++tally_locked(row).stops[MipHeuristicTally::kSkipped];
+        Tally& t = tally_locked(row);
+        t.account = account;
+        ++t.stops[MipHeuristicTally::kSkipped];
       }
       // A point of `row` that the acceptance gate took.
       void tally_accepted(const std::string& row, Real obj)

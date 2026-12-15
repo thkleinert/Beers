@@ -330,7 +330,8 @@ namespace beers
         if (heur_.budget.heur_pool_ > Real(0)
             && heur_.budget.heur_pool_left() <= Real(0))
           {
-            heur_.results.tally_skip("greedy-sepa");   // heuristics report
+            heur_.results.tally_skip("greedy-sepa",   // heuristics report
+                                    MipHeuristicTally::kRootPool);
             return false;
           }
         ensure_rounding();

@@ -147,7 +147,8 @@ namespace beers
             if (cadence.due())
               {
                 const std::string t(tag);
-                heur_.results.tally_skip(t.substr(1, t.size() - 2));
+                heur_.results.tally_skip(t.substr(1, t.size() - 2),
+                                         MipHeuristicTally::kNodePool);
               }
             return;
           }

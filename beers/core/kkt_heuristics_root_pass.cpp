@@ -740,7 +740,7 @@ namespace beers
         if (!m_.latches.greedy_enabled_ || stopped_at_bound_ || stop_)
           {
             if (m_.latches.greedy_enabled_ && !stopped_at_bound_ && stop_)
-              m_.results.tally_skip(row);   // the chain's budget (report)
+              m_.results.tally_skip(row, MipHeuristicTally::kRootPool);  // budget (report)
             return;
           }
         HeurCandidate gc = complete_from(seed, tag, row);
@@ -823,7 +823,7 @@ namespace beers
           {
             // due, but the chain's budget stopped it (heuristics report)
             if (m_.options.padm_root.root && !stopped_at_bound_ && stop_)
-              m_.results.tally_skip(row);
+              m_.results.tally_skip(row, MipHeuristicTally::kRootPool);
             return;
           }
         // PADM runs UNCONDITIONALLY when the chain reaches it.  With no
@@ -870,7 +870,7 @@ namespace beers
         // no-point allowance the root run left empty.
         if (stop_ || wall_left_now() <= Real(0))
           {
-            m_.results.tally_skip("padm-lift");
+            m_.results.tally_skip("padm-lift", MipHeuristicTally::kRootPool);
             return;
           }
         const bool nopoint_root = padm_root_min_cap_ > Real(0);
@@ -878,7 +878,7 @@ namespace beers
           nopoint_root ? nopoint_allowance_left() : Real(0);
         if (nopoint_root && !(min_cap > Real(0)))
           {
-            m_.results.tally_skip("padm-lift");
+            m_.results.tally_skip("padm-lift", MipHeuristicTally::kRootPool);
             return;
           }
         HeurCandidate pc = h_.padm_run_root(
@@ -926,7 +926,8 @@ namespace beers
         if (!dvs_rootlp || completion_opens || stopped_at_bound_ || stop_)
           {
             if (dvs_rootlp && !completion_opens && !stopped_at_bound_ && stop_)
-              m_.results.tally_skip("dvs-rootlp");   // budget (report)
+              m_.results.tally_skip("dvs-rootlp",   // budget (report)
+                                    MipHeuristicTally::kNoAccount);
             return;
           }
         // Early exit: the tree's incumbent, or a candidate the MIP side
@@ -1086,9 +1087,9 @@ namespace beers
           {
             // due, but the chain's budget stopped it (heuristics report)
             if (m_.latches.greedy_enabled_)
-              m_.results.tally_skip("greedy-alt");
+              m_.results.tally_skip("greedy-alt", MipHeuristicTally::kRootPool);
             if (m_.options.padm_root.root)
-              m_.results.tally_skip("padm-alt");
+              m_.results.tally_skip("padm-alt", MipHeuristicTally::kRootPool);
           }
         if (have_alt_seed && !stopped_at_bound_ && !stop_
             && !(stopped_at_bound_ = heur_proves_optimal()))

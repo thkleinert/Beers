@@ -151,7 +151,8 @@ namespace beers
             if (root_primal_log())
               std::fprintf(stderr, "%s result=skip-budget cap=%.3f "
                            "time=0.000\n", tag, P.time_cap);
-            heur_.results.tally_skip(row);   // heuristics report
+            heur_.results.tally_skip(row,   // heuristics report
+                                    MipHeuristicTally::kNoAccount);
             return false;
           }
         P.stop_obj = dvs_stop_obj();
