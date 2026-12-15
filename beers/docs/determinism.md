@@ -93,10 +93,10 @@ drift):
 | Node lambda clean-up LPs | `DefaultNodeRelaxation::branchingDuals` (attach), `buildWorkerLp` (`LambdaCleanup.cpp`); the lane's report-only `stats_.ticks` (`BeersLpCleanupLane.cpp`) | ticks | yes | yes, `cleanup` |
 | Leaf lambda completions (relaxations without joint duals) | `HighsSearch::completeLeafLambda` | ticks | yes | yes, `completion` |
 | Fallback node LPs (unsolved node, recovery evaluation) | `HighsSearch::branch`'s fresh-LP fallback for an unsolved node, `HighsSearch::recoverWithJointRelaxation` | ticks | yes | yes, `joint` |
-| Recovery IPM of an iteration-limited LP | `HighsLpRelaxation::run`'s IPM recovery | ticks | yes | yes, `joint` |
+| Recovery IPM of an iteration-limited LP | `HighsLpRelaxation::run`'s IPM recovery | ticks: IPX and crossover book none, so this share of `joint` is the simplex work after them only | yes | yes, `joint` (simplex part) |
 | Complementarity probe LPs (serial, restart check, sniff copies, parallel side workers) | `compl_probe_.lp` where it is created (`MipSolverDataProbe.cpp`), the side workers' tallies added after their join (`complementarityRootProbe`), the sniff copy in `probePass`; the probe's admission meter `compl_probe_.total_effort` (`complementarityRootProbe`, the restart check in `MipSolverDataRestart.cpp`) adds propagation work, deterministic mode only | ticks | yes | yes, `probe` |
 | Strong-duality root block LPs (first LP, EF, plain optimum) | `addSdRootAggregateModelRows`; `sd_first_lp_ticks` / `root_seed_ticks_` (`MipSolverDataRoot.cpp`) feed `firstlp_ticks_` | ticks | yes | yes, `sd_root` |
-| Root LP race lanes | `HighsLpRelaxation::raceLp` (lane threads), added after the join by `runRootRace` and `addSdRootAggregateModelRows` | ticks | (raced at `-j >= 2`; the winner depends on timing) | yes, `root_race` |
+| Root LP race lanes | `HighsLpRelaxation::raceLp` (lane threads), added after the join by `runRootRace` and `addSdRootAggregateModelRows` | ticks: IPX and crossover book none, so `root_race` is the lanes' simplex work only (a simplex lane, the LP that finishes a crossover basis) | (raced at `-j >= 2`; the winner depends on timing) | yes, `root_race` (simplex part) |
 | Completion (greedy) | `BilevelGreedy::ticks_used` | auxiliary clock | yes | no (heuristic) |
 | Polish | `BilevelRounding::effort_used` | auxiliary clock | yes | no |
 | PADM blocks | the block clock (`padm_block.cpp`, `BeersLpWorkClock::kBlock`) | block measure | yes | no |
@@ -107,6 +107,13 @@ drift):
 | Stock dives (RENS/RINS dives, CLNS's search) on LP copies | the dive route's `dive_work_charged` (`BeersLpRoute.cpp`) | ticks | yes | no |
 | Guessed-cutoff and stock sub-MIPs | `MipCounters::guessed_cutoff_lp_iterations_`, `heuristic_lp_iterations` | LP iterations | yes | no |
 | Repair LPs of the acceptance gate | `repair_ticks_` (`HighsMipSolverData::transformNewIntegerFeasibleSolution`) | ticks | yes | no |
+
+**What the IPX rows leave out.** At `-j >= 2` each IPX lane of the root LP
+race runs beside the dual simplex for the whole race, so the work W omits is
+of the order of the root LP's joint work per lane (ex10_0_100 at `-j 3`: an
+IPX lane of 16 IPM and 7845 crossover iterations beside a dual simplex of
+37.5 effort-s, `root_race` 0). For a work-relative budget this matters only
+at the root at `-j >= 2`; at `-j 1` no lane runs.
 
 **Units in both modes.** W is LP work in ticks under `BEERS_DETERMINISTIC=1`
 and under `=0` alike: the report prints it divided by `BEERS_TICKS_PER_SEC`,
@@ -126,6 +133,13 @@ there). The relaxation verdict LP of `decideUnboundedOrInfeasible` runs after
 the search. A node relaxation without a joint LP (none in the tree; the
 interface's `cumulativeWork()`) is not added: such a relaxation's LPs book
 nothing unless it attaches them.
+
+**One solve per `Solver`.** W starts at zero with each MIP solve (its accounts
+live in the MIP solver's data). The heuristics report's tallies and the root
+pool's running total `heur_charged_total_` live in `SolverHeuristics`, as
+long as the `Solver`, like the rest of the heuristic budget state (the node
+pools, the latches); none of it is reset between two `Solver::solve` calls on
+one object, so a second solve would add to the first one's rows.
 
 **When the workers' work becomes visible.** The master worker's tally and the
 solving thread's accounts are current at every read. The other tree workers'
