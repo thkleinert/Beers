@@ -46,14 +46,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
-- `beers_floor_during_submip` and `beers_floor_during_submip_root` no longer
-  race the free-memory floor against the sub-MIP's iteration limit or bound a
-  wall-clock delay: the test helper trips the floor at the call's start or at
-  its root probe's entry and holds the call until a worker has latched it, and
-  the root case requires the probe to scan no pair after the stop (#473).
-  The other tests with a wall-clock bound among their checks carry the
-  `beers_timing` label, and the interrupt-latency case of the unit tests
-  accepts an Optimal solve that ends just after the flag goes up.
+- `beers_floor_during_submip` no longer races the free-memory floor against
+  the sub-MIP's iteration limit: the test helper trips the floor at the call's
+  start and holds the call until a worker has latched it (#473);
+  `beers_floor_during_submip_root` keeps its wall-clock bound and its
+  `beers_timing` label. The other tests with a wall-clock bound among their
+  checks carry `beers_timing`, and the interrupt-latency case of the unit
+  tests accepts an Optimal solve that ends just after the flag goes up.
 - `BEERS_NODE_HEUR_START` is read once per solve with the other heuristic
   options, so the warning for a non-numeric value prints once, during
   preparation, also in a solve where no node heuristic runs; the
