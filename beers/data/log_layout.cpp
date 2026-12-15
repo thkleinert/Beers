@@ -664,8 +664,22 @@ namespace beers::util
       f.starting = true;
     }
     // Outside the lock: the display reads the state (live_reserved_rows).
-    // A stop meanwhile waits for `starting` to clear.
-    const bool ok = display->start();
+    // A stop meanwhile waits for `starting` to clear, which every exit of
+    // start() does: a start() that throws leaves nothing started.
+    bool ok = false;
+    try
+      {
+        ok = display->start();
+      }
+    catch (...)
+      {
+        {
+          std::lock_guard<std::mutex> lk(f.m);
+          f.starting = false;
+        }
+        f.cv.notify_all();
+        throw;
+      }
     {
       std::lock_guard<std::mutex> lk(f.m);
       f.starting = false;

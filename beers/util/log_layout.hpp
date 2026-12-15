@@ -296,12 +296,14 @@ namespace beers { namespace util {
   /// live_reserved_rows).  The two never overlap: a stop marks the state
   /// stopping (no start begins), waits for a start() in progress to return,
   /// and then stops the display that start() reported live; a start that
-  /// returned false leaves none live.
+  /// returned false or threw leaves none live (the exception reaches the
+  /// caller of the title).
   class LiveDisplay
   {
   public:
     virtual ~LiveDisplay() = default;
     /// Starts drawing; false when it cannot (the next title asks again).
+    /// One that throws must leave the terminal as it found it.
     virtual bool start() = 0;
     /// Draws no further frame and gives the terminal back before it
     /// returns.  `rows` x `cols`: the terminal size of its last frame (0 x 0

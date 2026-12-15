@@ -98,23 +98,33 @@ namespace beers::app
         term_size(rows, cols);
         if (rows < 4) return false;   // no room for a pinned row
         std::lock_guard<std::mutex> lk(m_);
-        set_region_locked(rows, cols, lg::live_reserved_rows(rows));
-        static const bool at_exit = [] {
-          std::atexit([] { (void)lg::log_footer_stop(); });
-          return true;
-        }();
-        (void)at_exit;
-#if !defined(_WIN32)
-        for (int sig : {SIGINT, SIGTERM, SIGHUP, SIGQUIT})
+        try
           {
-            struct sigaction old;
-            if (::sigaction(sig, nullptr, &old) == 0 &&
-                old.sa_handler == SIG_DFL)
-              std::signal(sig, footer_on_signal);
-          }
+            set_region_locked(rows, cols, lg::live_reserved_rows(rows));
+            static const bool at_exit = [] {
+              std::atexit([] { (void)lg::log_footer_stop(); });
+              return true;
+            }();
+            (void)at_exit;
+#if !defined(_WIN32)
+            for (int sig : {SIGINT, SIGTERM, SIGHUP, SIGQUIT})
+              {
+                struct sigaction old;
+                if (::sigaction(sig, nullptr, &old) == 0 &&
+                    old.sa_handler == SIG_DFL)
+                  std::signal(sig, footer_on_signal);
+              }
 #endif
-        stop_ = false;
-        thread_ = std::thread([this] { loop(); });
+            stop_ = false;
+            thread_ = std::thread([this] { loop(); });
+          }
+        catch (...)
+          {
+            // Nothing draws: the terminal goes back as at a stop.
+            restore_terminal();
+            rows_ = cols_ = reserved_ = 0;
+            throw;
+          }
         return true;
       }
 

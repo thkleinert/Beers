@@ -10,13 +10,18 @@
 //                table, no BEERS_BNB_PLOT chart, every line of its natural
 //                width.
 //   display      with a display installed the chart is composed, fitted to
-//                the terminal size the display's stop() reports.
+//                the terminal size the display's stop() reports (60
+//                columns, narrower than the table's natural width).
 //   stop racing  a stop on another thread while start() runs waits for it
 //                and stops the display that started, once.
+//   start throws a start() that throws leaves nothing started: a later stop
+//                returns and a later start works.
 #include <atomic>
+#include <stdexcept>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 #include <pty.h>
 #include <string>
 #include <thread>
@@ -57,14 +62,21 @@ int widest(const std::string& text) {
 }
 
 // A tree view of a few points: the root, two incumbents, the last state.
+// Ten-digit figures make the table wider than the display's 60 columns.
 std::string treeView() {
   lg::log_plot_begin();
-  lg::log_plot_point(-300, -100, true, 66.0, 1, 'A', "PADM", 2);
-  lg::log_plot_point(-280, -150, true, 46.0, 50, 'T', "tree", 30);
-  lg::log_plot_point(-250, -189, true, 24.0, 400, 'H', "heuristic", 80);
-  lg::log_plot_point(-240, -189, true, 21.0, 900, 0, "", 60);
+  lg::log_plot_point(-3000000.123, -1000000.123, true, 66.0, 1, 'A', "PADM",
+                     2);
+  lg::log_plot_point(-2800000.123, -1500000.123, true, 46.0, 50000000, 'T',
+                     "tree", 3000000);
+  lg::log_plot_point(-2500000.123, -1890000.123, true, 24.0, 400000000, 'H',
+                     "heuristic", 8000000);
+  lg::log_plot_point(-2400000.123, -1890000.123, true, 21.0, 900000000, 0,
+                     "", 6000000);
   return lg::log_footer_stop();
 }
+
+constexpr int kDisplayCols = 60;
 
 const char* const kAxis = "\u2514";   // the chart's axis corner
 
@@ -83,9 +95,30 @@ struct Display final : lg::LiveDisplay {
     if (in_start) stopped_inside_start = true;
     ++stops;
     rows = 40;
-    cols = 120;
+    cols = kDisplayCols;
   }
 };
+
+struct ThrowingDisplay final : lg::LiveDisplay {
+  bool start() override { throw std::runtime_error("start failed"); }
+  void stop(int&, int&) override { stopped = true; }
+  bool stopped = false;
+};
+
+// log_footer_stop on its own thread, waited for at most `seconds`: false
+// when it has not returned (the thread is left behind; the test fails).
+bool stopReturns(double seconds) {
+  auto done = std::make_shared<std::atomic<bool>>(false);
+  std::thread([done] {
+    (void)lg::log_footer_stop();
+    *done = true;
+  }).detach();
+  const auto until = std::chrono::steady_clock::now() +
+                     std::chrono::duration<double>(seconds);
+  while (!*done && std::chrono::steady_clock::now() < until)
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  return *done;
+}
 
 }  // namespace
 
@@ -123,10 +156,31 @@ int main() {
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
   std::thread stopper([] { (void)lg::log_footer_stop(); });
   std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  const int stops_while_held = display.stops;   // the stopper is waiting
   display.hold = false;
   title.join();
   stopper.join();
   const int starts2 = display.starts, stops2 = display.stops;
+
+  // A start() that throws.
+  ThrowingDisplay thrower;
+  lg::set_live_display(&thrower);
+  bool threw = false;
+  try {
+    (void)lg::log_title("Root");
+  } catch (const std::runtime_error&) {
+    threw = true;
+  }
+  const bool stop_returned = stopReturns(10.0);
+  if (!stop_returned) {
+    dup2(saved, 1);
+    std::fprintf(stderr, "FAIL: a stop after a throwing start() hangs\n");
+    std::_Exit(1);
+  }
+  lg::set_live_display(&display);
+  (void)lg::log_title("Root");
+  (void)lg::log_footer_stop();
+  const int starts3 = display.starts, stops3 = display.stops;
   lg::set_live_display(nullptr);
 
   std::fflush(stdout);
@@ -139,17 +193,24 @@ int main() {
   check(!bare.empty(), "no display: the tree view's table is composed");
   check(bare.find(kAxis) == std::string::npos,
         "no display: no chart (as in a piped log)");
-  check(widest(bare) < 200,
-        "no display: table lines of their natural width (widest " +
+  check(widest(bare) > kDisplayCols - 1 && widest(bare) < 200,
+        "no display: table lines of their natural width, not cut (widest " +
             std::to_string(widest(bare)) + ")");
   check(starts1 == 1 && stops1 == 1,
         "display: started at the title and stopped once");
   check(fitted.find(kAxis) != std::string::npos,
         "display: the chart is composed");
-  check(widest(fitted) <= 119,
-        "display: every line fits the reported 120 columns (widest " +
+  check(widest(fitted) <= kDisplayCols - 1,
+        "display: every line fits the reported 60 columns (widest " +
             std::to_string(widest(fitted)) + ")");
+  check(stops_while_held == stops1,
+        "stop during start: no stop while start() runs");
   check(starts2 == 2 && stops2 == 2 && !display.stopped_inside_start,
         "stop during start: waits for start, stops the display once");
+  check(threw && !thrower.stopped,
+        "start throws: the exception reaches the caller, nothing to stop");
+  check(stop_returned, "start throws: a later stop returns");
+  check(starts3 == 3 && stops3 == 3,
+        "start throws: a later start and stop work");
   return beers_test::failures == 0 ? 0 : 1;
 }
