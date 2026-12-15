@@ -65,6 +65,8 @@ void Highs::selectSimplexSolver() {
     before[2] = cumulativeScanWork();
     simplex_->clear();
   }
+  // No reader may see the interface of a solver that is being replaced
+  simplex_retained_ = nullptr;
   switch (want) {
     case SimplexKind::kEngine:
       simplex_.reset(factory());

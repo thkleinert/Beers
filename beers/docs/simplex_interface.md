@@ -571,7 +571,7 @@ each call site answers for it:
 | `putRetainedIterate`, `retainedIterateSaved` | `putRetainedIterate`, `retainedIterateSaved` | `kWarning` (nothing saved), false |
 | `deferDualExport` | `deferSimplexDualExport` | not called |
 | `dropRetainedStates` | `dropSimplexRetainedStates`, `clearSolver` | not called |
-| `partsKeptAcrossEdits` | `addColsInterface`, `addRowsInterface`, `deleteColsInterface`, `deleteRowsInterface`, `changeCoefficientInterface` | none: every pending part is exported first |
+| `partsKeptAcrossEdits` | `addColsInterface`, `addRowsInterface`, `deleteColsInterface`, `deleteRowsInterface`, `changeCoefficientInterface` | none: every pending part, or the basis for the coefficient edit, is exported first |
 | `hasIterateToPut` | `putIterate` | `hasInvert()` of the solve interface |
 | `basisInverseRowDense`, `reducedRow`, `reducedColumn` | `getBasisInverseRow`, `getReducedRow`, `getReducedColumn` | computed by the object from `basisSolve` |
 
