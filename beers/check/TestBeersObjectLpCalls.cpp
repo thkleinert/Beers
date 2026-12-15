@@ -4106,30 +4106,35 @@ TEST_CASE("LpIfaceConformanceLimits", "[lp_iface]") {
       REQUIRE(be->solve(LpSolveRequest(), result) == LpReturn::kOk);
       REQUIRE(result.status == LpStatus::kOptimal);
     }
-    // Interrupt raised during the solve (latency is coarse: the solve must
-    // not run to its end long after the flag is up).  A solve may also end
-    // Optimal after the flag went up, before its next poll of the flag;
-    // either way it ends within the latency bound of the moment before the
-    // flag went up.
+    // Interrupt raised during the solve, at a fixed point of it: the chained
+    // callback raises the flag at the third simplex interrupt point, so the
+    // solve is still running and must see the flag at its next point and
+    // end Interrupted, within a coarse latency bound of the raise.
     {
       std::unique_ptr<BeersTestLp> be = conformanceSolver(kind);
       REQUIRE(be->loadModel(toModel(ifaceMpsLp("greenbea"))) == LpReturn::kOk);
       std::atomic<bool> flag(false);
       LpSolveRequest request = cold;
       request.interrupt = &flag;
+      int points = 0;
       std::chrono::steady_clock::time_point raised;
-      std::thread raiser([&flag, &raised] {
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        raised = std::chrono::steady_clock::now();
-        flag.store(true);
-      });
+      be->setCallbackChain(
+          [&flag, &points, &raised](int callback_type, const std::string&,
+                                    const HighsCallbackOutput*,
+                                    HighsCallbackInput*, void*) {
+            if (callback_type != kCallbackSimplexInterrupt) return;
+            if (++points == 3) {
+              raised = std::chrono::steady_clock::now();
+              flag.store(true);
+            }
+          },
+          nullptr);
       LpSolveResult result;
       be->solve(request, result);
       const std::chrono::steady_clock::time_point done =
           std::chrono::steady_clock::now();
-      raiser.join();
-      REQUIRE((result.status == LpStatus::kInterrupted ||
-               result.status == LpStatus::kOptimal));
+      REQUIRE(points > 3);
+      REQUIRE(result.status == LpStatus::kInterrupted);
       REQUIRE(std::chrono::duration<double>(done - raised).count() < 0.5);
     }
     // Iteration and time limits, each restored after its solve.

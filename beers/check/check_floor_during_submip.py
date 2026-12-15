@@ -1,46 +1,50 @@
 #!/usr/bin/env python3
 """
-CTest helper: in the asynchronous tree the workers' test of the free-memory
-floor (bilevel_min_free_memory) ends a running guessed-cutoff sub-MIP call
-(issue #288), and the call's complementarity root probe sees the stop at
-its next poll (issue #325).
+CTest helper: the free-memory floor (bilevel_min_free_memory) and the
+guessed-cutoff sub-MIP call in the asynchronous tree.  Worker 0 runs the
+pauses and calls the sub-MIP inline; the other workers keep plunging during
+a call and test the floor at each pass of their loop, and their stop ends
+the call through the tree's stop flag (issue #288).
 
-Worker 0 runs the pauses and calls the guessed-cutoff sub-MIP inline; the
-other workers keep plunging during a call and test the floor at each pass
-of their loop.  The floor stops the solve only while the process holds at
-least 1 GB, so the run sets the floor above any machine's memory (it holds
-from the start) and loads rss_ballast with LD_PRELOAD, which raises the
-resident set to 1.2 GB.  The fourth argument says when:
+The floor stops the solve only while the process holds at least 1 GB, so
+the run sets the floor above any machine's memory (it holds from the start)
+and loads rss_ballast with LD_PRELOAD, which raises the resident set to
+1.2 GB.  The fourth argument says when, and what the run tests:
 
-  call         in the calling thread, at the call's start line.  The
-               ballast then holds the thread until another worker has read
-               the floor, latched it and set the tree's stop flag
-               (rss_ballast.cpp says how it sees that), so the sub-MIP
-               starts with the stop set and ends at its first check of the
-               flag.  The outcome does not depend on which comes first, a
-               floor reading or the call's LP iteration limit, nor on the
-               machine's speed.  The other workers test the floor only while
+  entry        A call that starts with the tree's stop set ends at once,
+               without spending its allowance.  The ballast goes in, in the
+               calling thread, at the call's start line, and holds the thread
+               until another worker has read the floor, latched it and set
+               the tree's stop flag (rss_ballast.cpp says how it sees that).
+               The sub-MIP then starts with the stop set and ends at its
+               first check of the flag, whatever the machine's speed.  The
+               polls inside a sub-MIP that is already working are the delay
+               case's subject.  The other workers test the floor only while
                they run their loops, and a restart of the tree starts it
                again on one worker until 32 nodes are open; the tree's
                restarts are decided at its pauses, which come every 5 s of
                wall time, so under load one can come just before the call.
-               The run switches restarts off (mip_allow_restart=false), and
-               the script checks that no restart of the tree came before the
-               call.
-  delay <s>    from a thread of the ballast, when this script has read the
-               call's start line (a trigger file), and the call must end
-               within <s> seconds of the moment the ballast was in place.
-               On mod010 the stop comes while the sub-MIP is in its
-               complementarity root probe, which takes about 1.8 s of the
-               call and polls the tree's stop flag (issue #325): the delay
-               is 0.1 to 0.3 s on an idle machine and stayed under 0.9 s
-               with the solver's four threads and two busy loops on two
-               processors, against 1.6 to 1.7 s for a probe that runs to
-               its end.  This case races a floor reading (one per 0.25 s of
-               solve time) against the call's work and bounds a wall-clock
-               delay; its ctest entry carries the beers_timing label and
-               runs alone.  Holding the call at the probe's entry instead
-               kept the other threads from their loops in 4 of 53 runs.
+               The run switches restarts off (mip_allow_restart=false, which
+               gates the stock, the incumbent-triggered and the
+               guessed-cutoff restarts), and the script checks that no
+               restart of the tree came before the call.
+  delay <s>    A floor that trips while the call's sub-MIP works ends the
+               call promptly: its complementarity root probe polls the
+               tree's stop flag (issue #325).  A thread of the ballast raises
+               the resident set once this script has read the call's start
+               line (a trigger file), and the call must end within <s>
+               seconds of the moment the ballast was in place.  On mod010
+               the stop comes while the sub-MIP is in its root probe, which
+               takes about 1.8 s of the call: the delay is 0.1 to 0.3 s on
+               an idle machine and stayed under 0.9 s with the solver's four
+               threads and two busy loops on two processors, against 1.6 to
+               1.7 s for a probe that runs to its end.  This case races a
+               floor reading (one per 0.25 s of solve time) against the
+               call's work and bounds a wall-clock delay; its ctest entry
+               carries the beers_timing label and runs alone.  Holding the
+               call inside its sub-MIP instead (at the root probe's entry)
+               kept the other threads from their loops in about one run in
+               fifteen, with the calling thread holding no mutex.
 
 In both cases:
 
@@ -67,7 +71,7 @@ before the tree goes parallel.  The ctest entry reserves four processors,
 so on a smaller machine it runs alone.
 
 usage: check_floor_during_submip.py <beers> <instance-root> <rss_ballast.so>
-                                    call | delay <max-stop-delay-seconds>
+                                    entry | delay <max-stop-delay-seconds>
 """
 import os
 import re
@@ -79,7 +83,7 @@ from pathlib import Path
 
 solver, root, ballast, mode = (sys.argv[1], Path(sys.argv[2]), sys.argv[3],
                                sys.argv[4])
-assert mode in ("call", "delay"), mode
+assert mode in ("entry", "delay"), mode
 max_delay = float(sys.argv[5]) if mode == "delay" else None
 INSTANCE = root / "benchmark-pure-integer/mod010-0.500000"
 START = re.compile(r"^\[guessed-cutoff\] start at work ([0-9]+) node "
@@ -104,7 +108,7 @@ with tempfile.TemporaryDirectory() as tmp:
     report_path = os.path.join(tmp, "report")
     trigger = os.path.join(tmp, "trigger")
     done = os.path.join(tmp, "done")
-    if mode == "call":
+    if mode == "entry":
         env["RSS_BALLAST_AT"] = "call"
         env["RSS_BALLAST_REPORT"] = report_path
         args += ["-o", "mip_allow_restart=false"]
@@ -152,7 +156,7 @@ assert status and code == 7 and status.group(1) == "Memory limit reached", (
 floor = FLOOR.search(out)
 assert floor and int(floor.group(1)) >= 1024, ("no floor warning", out)
 
-if mode == "call":
+if mode == "entry":
     # The call ran while the four workers did: no restart of the tree came
     # before it (a restart starts the tree again on one worker).
     before = lines[:next(i for i, l in enumerate(lines) if START.match(l))]
@@ -165,6 +169,12 @@ if mode == "call":
     assert len(ballast_report) > 1 and ballast_report[1] == "latched", (
         "no worker latched the floor while the call was held",
         ballast_report, out)
+    # The reading the ballast waited for could trip the floor: after the
+    # raise the process held at least the floor's 1 GB gate.
+    rss = re.search(r"rss_after_mb ([0-9]+)", ballast_report[0])
+    assert rss and int(rss.group(1)) >= 1024, (
+        "the ballast left the resident set below the floor's 1024 MB gate",
+        ballast_report)
 
 # The trigger call's end line carries the same work as its start line.
 first = next(i for i, l in enumerate(lines) if START.match(l) is not None
@@ -183,7 +193,7 @@ assert iters < allowance - setup, (
     iters, allowance - setup, ballast_report, out)
 assert not any(START.match(l) for l in lines[first + 1:]), (
     "a call started after the floor tripped", out)
-if mode == "call":
+if mode == "entry":
     print("call at work", start.group(1), "node", start.group(2),
           "stopped after", iters, "of", allowance - setup,
           "sub-MIP LP iterations in", end.group(8),
