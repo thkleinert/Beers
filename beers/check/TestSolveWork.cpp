@@ -2,7 +2,12 @@
 // solve's own work clock W is built on (beers/mip/SolveWork.h): an attached
 // LP books exactly the growth of its effort() at the end of every solve, the
 // account is monotone, a model load books what came before it, a copy
-// starts without an account, and a detached LP books nothing.
+// starts without an account, a copyFrom keeps the target's own account, and
+// a detached LP books nothing.  At the MIP level: the master joint LP is
+// attached to the master worker's tally from the start, its solves show up
+// in HighsMipSolverData::solveWork as exactly its effort, and a
+// copy-constructed HighsLpRelaxation (the heuristics' LP copies) has no
+// tally and adds nothing to W.
 #include <cmath>
 #include <iostream>
 #include <memory>
@@ -14,6 +19,9 @@
 #include "beers/data/aux_lp.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "TestUtil.hpp"
+#include "mip/HighsLpRelaxation.h"
+#include "mip/HighsMipSolver.h"
+#include "mip/HighsMipSolverData.h"
 
 namespace util = beers::util;
 
@@ -65,9 +73,55 @@ static std::unique_ptr<BeersObjectLp> make(int rows) {
   return lp;
 }
 
+// The master joint LP of a MIP solve and a copy of it (e226, as the
+// recovery-budget test builds it).
+static void mipLevel() {
+  Highs owner;
+  owner.setOptionValue("output_flag", false);
+  owner.setOptionValue("threads", 1);
+  check(owner.initializeMultiThreading() == HighsStatus::kOk, "scheduler");
+  check(owner.readModel(BEERS_E226_MPS) == HighsStatus::kOk, "read e226");
+  HighsOptions options = owner.getOptions();
+  options.presolve = "off";
+  HighsCallback callback(nullptr);
+  HighsSolution solution;
+  HighsMipSolver mip(callback, options, owner.getLp(), solution);
+  HighsProfiling profiling;
+  profiling.multi_threaded = false;
+  profiling.initialize(mip.timer_, false);
+  mip.setProfiling(&profiling);
+  mip.mipdata_.reset(new HighsMipSolverData(mip));
+  mip.mipdata_->feastol = options.mip_feasibility_tolerance;
+  HighsMipSolverData& md = *mip.mipdata_;
+  HighsLpRelaxation& lp = md.getLp();
+  check(lp.workTally() == &md.counters_.solve_work.workers.front(),
+        "the master joint LP is not on the master worker's tally");
+  lp.setProfiling(&profiling);
+  lp.loadModel();
+  lp.setPresolve(false);
+  check(lp.run() == HighsLpRelaxation::Status::kOptimal, "e226 root LP");
+  const double w = md.solveWork().total();
+  check(w > 0.0, "W is zero after the root LP");
+  check(std::fabs(md.solveWork().joint - lp.effort()) <= 1e-9 * (1 + w),
+        "W's joint part is not the master LP's effort");
+  // A copy-constructed relaxation (the heuristics' LP copies) has no tally.
+  HighsLpRelaxation copy(lp);
+  check(copy.workTally() == nullptr, "a copied relaxation has a work tally");
+  copy.setProfiling(&profiling);
+  copy.loadModel();
+  copy.setPresolve(false);
+  check(copy.run() == HighsLpRelaxation::Status::kOptimal, "copy LP");
+  check(copy.effort() > 0.0, "the copy did no work");
+  check(md.solveWork().total() == w, "a copy's solve entered W");
+  std::cout << "mip level: W " << w << " work units, copy " << copy.effort()
+            << " not in W\n";
+  owner.resetGlobalScheduler(true);
+}
+
 int main() {
   beers::core::set_simplex_solver_process_default("highs");
   try {
+    mipLevel();
     const int rows = 3000;
     LpSolveRequest cold;
     cold.start = LpStart::kCold;
@@ -102,6 +156,22 @@ int main() {
     const double a2 = account;
     check(copy->solve(cold, r) != LpReturn::kError, "copy solve failed");
     check(account == a2, "a copy's solve booked into the source's account");
+
+    // copyFrom into an LP with an account keeps the target's account, not
+    // the source's: the target books into its own, the source's is still.
+    {
+      double target_account = 0.0;
+      auto target = make(10);
+      target->setWorkAccount(&target_account);
+      target->copyFrom(*lp);
+      check(target->workAccount() == &target_account,
+            "copyFrom replaced the target's account");
+      const double before = account;
+      check(target->solve(cold, r) != LpReturn::kError,
+            "solve after copyFrom failed");
+      check(target_account > 0.0, "the target's account booked nothing");
+      check(account == before, "the target booked into the source's account");
+    }
 
     // A reload books first and never books a decrease.
     check(util::aux_lp_load(*lp, model(rows / 2)) != LpReturn::kError,

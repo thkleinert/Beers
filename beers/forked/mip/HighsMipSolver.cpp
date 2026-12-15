@@ -1133,6 +1133,11 @@ void HighsMipSolver::solvingReport(const std::string& solutionstatus) const {
                     "%.3f probe, %.3f SD root, %.3f root race",
                     w.probe / tps, w.sd_root / tps, w.root_race / tps);
       cont(wk);
+      std::snprintf(wk, sizeof(wk),
+                    "tree workers: %.3f master, %.3f others, %.3f retired",
+                    w.master / tps, w.other_workers / tps,
+                    w.retired_workers / tps);
+      cont(wk);
     }
   }
   // Hinted LP routes (lp_iface/LpRouteTally.h), summed over every LP of the

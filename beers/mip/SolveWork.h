@@ -67,6 +67,12 @@ struct SolveWorkParts {
   double probe = 0.0;       // complementarity probe LPs
   double sd_root = 0.0;     // strong-duality root block LPs
   double root_race = 0.0;   // root LP race lanes
+  // Who did the first four parts (not added to the total): the master
+  // worker, the other tree workers as of the last sync point, and the
+  // workers already destroyed.
+  double master = 0.0;
+  double other_workers = 0.0;
+  double retired_workers = 0.0;
   double total() const {
     return joint + face + cleanup + completion + probe + sd_root + root_race;
   }

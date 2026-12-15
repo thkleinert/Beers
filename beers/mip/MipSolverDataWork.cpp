@@ -26,8 +26,13 @@ SolveWorkParts HighsMipSolverData::solveWork() const {
   SolveWorkParts w;
   // The master worker's tally (lps[0]) is written on the solving thread.
   addTally(w, sw.workers.front());
-  for (const LpWorkTally& t : sw.synced) addTally(w, t);
+  w.master = sw.workers.front().total();
+  for (const LpWorkTally& t : sw.synced) {
+    addTally(w, t);
+    w.other_workers += t.total();
+  }
   addTally(w, sw.retired);
+  w.retired_workers = sw.retired.total();
   w.probe = sw.probe.total();
   w.sd_root = sw.sd_root;
   w.root_race = sw.root_race;
