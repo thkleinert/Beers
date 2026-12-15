@@ -46,6 +46,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The engine's bound and cost edits from an edit log are built by one
+  function, `editsFromLog` (`beers/lp_iface/BeersLpEditLog.{h,cpp}`), for
+  the engine implementation's own engine, the node route and the cleanup
+  lane; trees identical (#510).
 - `BEERS_NODE_HEUR_START` is read once per solve with the other heuristic
   options, so the warning for a non-numeric value prints once, during
   preparation, also in a solve where no node heuristic runs; the
