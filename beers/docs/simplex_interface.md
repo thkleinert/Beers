@@ -523,21 +523,13 @@ stay continuous across a rebuild of the simplex solver.
 The tree keeps its node bases in the neutral `LpBasis`, the form the
 engine's retained states use. Through the object's `HighsBasis` a read cost
 an export and two conversions and a set two conversions, a consistency scan
-and a copy. The interface therefore lets an implementation name an own
-basis form (`ownBasisForm`, an id of the retained-state interface; a
-solver without one has none), which the
-object hands through as an opaque pointer and never reads:
-
-| id | form |
-|---|---|
-| `kBeersSimplexOwnBasisNone` (0) | none: every own-form call declines |
-| `kBeersSimplexOwnBasisNeutralLp` (1) | the neutral `LpBasis` of `beers/lp/LpTypes.h`, its tag in the payload fields (the engine implementation) |
-
-A caller names the id of the form its pointer points to
-(`getSimplexOwnBasis(form, basis, handed_out)`, `setSimplexOwnBasis(form,
-basis, done)`); the object hands the pointer on only when the simplex
-solver's form has that id, and otherwise the call declines and the caller
-takes the plain path. The calls of the implementation:
+and a copy. The retained-state interface therefore has an own basis
+form, the neutral `LpBasis` of `beers/lp/LpTypes.h` with its tag in the
+payload fields, which the object hands through by reference and never
+reads (`getSimplexOwnBasis(basis, handed_out)`,
+`setSimplexOwnBasis(basis, done)`). Without a retained-state interface
+both calls decline and the caller takes the plain path. The calls of the
+implementation:
 
 | call | answer |
 |---|---|
@@ -572,7 +564,7 @@ each call site answers for it:
 | `answerObjective` | `simplexAnswerObjective` | false (info's objective) |
 | `basisTag` | `getBasisTag` | false, the tag empty |
 | `beginBasisOffer`, `endBasisOffer` | `setBasis(basis, tag)`; `endBasisOffer` also `setSimplexOwnBasis` | not called |
-| `ownBasisForm`, `readOwnBasis`, `beginOwnBasisOffer` | `getSimplexOwnBasis`, `setSimplexOwnBasis` | declined (false, `done` false) |
+| `readOwnBasis`, `beginOwnBasisOffer` | `getSimplexOwnBasis`, `setSimplexOwnBasis` | declined (false, `done` false) |
 | `ownBasisStatus`, `ownBasisBasic` | `getBasisStatus`, `basisStatusIsBasic` | the status of the object's basis |
 | `keepStart`, `releaseStart`, `preferStart` | `keepSimplexStart`, `releaseSimplexStart`, `preferSimplexStart` | not called |
 | `retainedBytes` | `simplexRetainedBytes` | 0 |

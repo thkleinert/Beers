@@ -39,6 +39,9 @@ struct HighsIndexCollection;
 struct HighsRayRecord;
 struct HighsSimplexStats;
 class HighsSparseMatrix;
+// The neutral basis of beers/lp/LpTypes.h: the own basis form of the
+// retained-state interface
+struct LpBasis;
 
 // What a simplex solve is for, as the object knows it at the call
 // site. An implementation may use it to choose its start and method;
@@ -285,19 +288,6 @@ struct BeersSimplexResolveState {
   bool answered_directly;
 };
 
-// Ids of an implementation's own basis form (ownBasisForm). A caller
-// passes the id of the form its pointer points to; the object hands the
-// pointer on only when the implementation's form has that id.
-//  kBeersSimplexOwnBasisNone       no own form
-//  kBeersSimplexOwnBasisNeutralLp  the neutral LpBasis of beers/lp_iface
-//                                  (beers/lp_iface/LpSolverTypes.h), with
-//                                  the tag in its payload fields (the
-//                                  engine implementation)
-enum : int {
-  kBeersSimplexOwnBasisNone = 0,
-  kBeersSimplexOwnBasisNeutralLp = 1,
-};
-
 // The retained-state interface of a simplex solver: the retained states
 // it keeps beyond its factor for later starts and hinted requests, its
 // own basis form, the services it answers from those states, and its own
@@ -326,19 +316,18 @@ class BeersSimplexRetainedState {
   virtual void beginBasisOffer(const BeersSimplexStartTag& tag,
                                const HighsBasis& basis) = 0;
   virtual void endBasisOffer() = 0;
-  // The implementation's own basis form, for callers that keep their bases
-  // in it (Highs::getSimplexOwnBasis, setSimplexOwnBasis): the id of the
-  // form (kBeersSimplexOwnBasisNone: none, every call below declines). The
-  // object never reads a basis in that form, and passes one only to an
-  // implementation whose form id is the one the caller names.
-  virtual int ownBasisForm() const = 0;
+  // The own basis form, for callers that keep their bases in it
+  // (Highs::getSimplexOwnBasis, setSimplexOwnBasis): the neutral LpBasis,
+  // with the tag in its payload fields. The object never reads a basis in
+  // that form; without retained states the calls decline.
+  //
   // Write the current basis with its tag into `basis`, when a retained
   // state holds it and the object's basis is pending (as the object's
   // getBasis and getBasisTag would read it: valid, exact); false: nothing
   // written. handed_out: the caller keeps the basis, as after getBasisTag
   // (a retained state may remember it as handed out); otherwise it only
   // reads the statuses, as from getBasis alone.
-  virtual bool readOwnBasis(void* basis, bool handed_out) = 0;
+  virtual bool readOwnBasis(LpBasis& basis, bool handed_out) = 0;
   // The status of variable var (column, or num_col + row for a logical)
   // as the export of the pending basis would write it, read from the
   // retained state without the export; false: the object exports.
@@ -354,7 +343,8 @@ class BeersSimplexRetainedState {
   // the object installs it without copying its statuses; false: converted
   // holds it as a HighsBasis (as the caller would have passed it), which the
   // object installs. endBasisOffer follows either way.
-  virtual bool beginOwnBasisOffer(const void* basis, HighsBasis& converted,
+  virtual bool beginOwnBasisOffer(const LpBasis& basis,
+                                  HighsBasis& converted,
                                   bool& consistent) = 0;
   // A retained state kept for a later start (the tag's holder set), let
   // go, and preferred as the next start when the current one is worse

@@ -267,32 +267,31 @@ class Highs {
    */
   HighsStatus setBasis(const HighsBasis& basis, const BeersSimplexStartTag& tag);
   /**
-   * @brief The current basis, with its tag, in the simplex solver's own
-   * form of the id `form` (BeersSimplexRetainedState::ownBasisForm,
-   * kBeersSimplexOwnBasisNeutralLp), for a caller that keeps its
-   * bases in that form: written into `basis` (opaque to the object) when a
-   * retained state of the simplex solver holds the basis, without the
-   * object's HighsBasis; false: nothing written, the caller reads
-   * getBasis() and getBasisTag() (the same answer)
+   * @brief The current basis, with its tag, in the own basis form of the
+   * simplex solver's retained-state interface (the neutral LpBasis), for a
+   * caller that keeps its bases in that form: written into `basis` (not
+   * read by the object) when a retained state of the simplex solver holds
+   * the basis, without the object's HighsBasis; false (always without
+   * retained states): nothing written, the caller reads getBasis() and
+   * getBasisTag() (the same answer)
    */
-  bool getSimplexOwnBasis(const int form, void* basis,
+  bool getSimplexOwnBasis(LpBasis& basis,
                           const bool handed_out = true) const {
-    return form != kBeersSimplexOwnBasisNone && simplex_retained_ &&
-           simplex_retained_->ownBasisForm() == form &&
+    return simplex_retained_ &&
            (simplex_pending_ & kBeersSimplexPartBasis) &&
            simplex_retained_->readOwnBasis(basis, handed_out);
   }
   /**
    * @brief setBasis with the tag for a basis in the simplex solver's own
    * form (with the tag it carries). done false: the simplex solver has no
-   * own form of the id `form` and nothing was done, the caller sets a
+   * retained-state interface and nothing was done, the caller sets a
    * HighsBasis. done
    * true: the basis was offered to the retained states and installed as
    * setBasis(basis, tag) installs it; while a state that took it holds an
    * exact basis, the object keeps its statuses pending instead of copying
    * them
    */
-  HighsStatus setSimplexOwnBasis(int form, const void* basis, bool& done);
+  HighsStatus setSimplexOwnBasis(const LpBasis& basis, bool& done);
   /**
    * @brief The status of variable var (column, or num_col + row for a
    * logical) in the current basis, without exporting a basis the simplex

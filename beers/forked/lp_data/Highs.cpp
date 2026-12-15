@@ -89,11 +89,9 @@ void Highs::selectSimplexSolver() {
   if (simplex_retained_) simplex_retained_->setClass(simplex_class_);
 }
 
-HighsStatus Highs::setSimplexOwnBasis(const int form, const void* basis,
-                                      bool& done) {
+HighsStatus Highs::setSimplexOwnBasis(const LpBasis& basis, bool& done) {
   selectSimplexSolver();
-  done = form != kBeersSimplexOwnBasisNone && simplex_retained_ &&
-         simplex_retained_->ownBasisForm() == form;
+  done = simplex_retained_ != nullptr;
   if (!done) return HighsStatus::kOk;
   bool consistent = false;
   const bool taken = simplex_retained_->beginOwnBasisOffer(
