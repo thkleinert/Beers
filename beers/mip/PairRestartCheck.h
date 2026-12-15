@@ -39,10 +39,10 @@ namespace mip {
 // tree also when bilevel_mixed_pair_restarts is off.
 //
 // TreeSearchDriver owns one per tree search and calls start() when its
-// run() begins; the serial round loop and AsyncTreeSearch's pause call
-// due().  Every member is used by the thread that runs the tree search
-// (worker 0), in the serial round loop or at a pause with the other
-// workers parked.
+// run() begins; one object serves one run().  The serial round loop and
+// AsyncTreeSearch's pause call due().  Every member is used by the thread
+// that runs the tree search (worker 0), in the serial round loop or at a
+// pause with the other workers parked.
 class PairRestartCheck {
  public:
   explicit PairRestartCheck(HighsMipSolver& mipsolver);
