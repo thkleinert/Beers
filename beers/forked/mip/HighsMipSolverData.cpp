@@ -826,7 +826,6 @@ void HighsMipSolverData::init() {
   maxTreeSizeLog2 = 0;
   numRestarts = 0;
   numRestartsRoot = 0;
-  pair_restart_.incumbent_restarts = 0;
   numImprovingSols = 0;
   pruned_treeweight = 0;
   avgrootlpiters = 0;
@@ -837,19 +836,6 @@ void HighsMipSolverData::init() {
   total_repair_lp = 0;
   total_repair_lp_feasible = 0;
   total_repair_lp_iterations = 0;
-  counters_.num_rejected_points_ = 0;
-  counters_.max_rejected_violation_ = 0.0;
-  counters_.rejected_leaves_retried_ = 0;
-  counters_.rejected_leaves_rescued_ = 0;
-  counters_.rejected_leaves_branched_ = 0;
-  counters_.rejected_leaves_pruned_ = 0;
-  counters_.node_lambda_completions_ = 0;
-  counters_.node_lambda_completion_failures_ = 0;
-  counters_.node_recoveries_ = 0;
-  counters_.node_pool_separations_ = 0;
-  counters_.node_refused_cut_rows_ = 0;
-  counters_.sdcap_cuts_parallel_ = 0;
-  counters_.sdcap_cuts_side_workers_ = 0;
   total_lp_iterations = 0;
   heuristic_lp_iterations = 0;
   sepa_lp_iterations = 0;
