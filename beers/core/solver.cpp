@@ -471,8 +471,7 @@ Solver::exit_msg(StatusCode code)
 std::string
 Solver::algorithm_info()
       {
-        return "Beers " + version() + " based on " +
-          ::beers::util::hgs_version() + ".";
+        return "Beers " + version();
       }
 
 // The run's options as configure() will apply them: the thread count and
