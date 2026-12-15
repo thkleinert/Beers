@@ -1036,11 +1036,7 @@ void HighsMipSolverData::runSetup() {
   // user-solution callback (Highs::setMipNodeQueryFrequency)
   user_solutions_.usersol_node_freq_ = mipsolver.callback_->mip_node_query_frequency;
   // A restart re-presolves: points deferred in the old column space are void.
-  {
-    std::lock_guard<std::mutex> lk(user_solutions_.deferred_node_mx_);
-    user_solutions_.deferred_node_discarded_ += user_solutions_.deferred_node_queries_.size();
-    user_solutions_.deferred_node_queries_.clear();
-  }
+  user_solutions_.discardDeferredNodeQueries();
 
   // Indicate that the first LP has not been solved
   this->getLp().setSolvedFirstLp(false);
