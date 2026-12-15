@@ -8,14 +8,16 @@ the call through the tree's stop flag (issue #288).
 
 The floor stops the solve only while the process holds at least 1 GB, so
 the run sets the floor above any machine's memory (it holds from the start)
-and loads rss_ballast with LD_PRELOAD, which raises the resident set to
-1.2 GB.  The fourth argument says when, and what the run tests:
+and loads a helper with LD_PRELOAD (the third argument), which raises the
+resident set to 1.2 GB.  The fourth argument says when, and what the run
+tests:
 
   entry        A call that starts with the tree's stop set ends at once,
-               without spending its allowance.  The ballast goes in, in the
-               calling thread, at the call's start line, and holds the thread
-               until another worker has read the floor, latched it and set
-               the tree's stop flag (rss_ballast.cpp says how it sees that).
+               without spending its allowance.  The helper (floor_hold.cpp)
+               raises the resident set in the calling thread at the call's
+               start line and holds the thread until another worker has read
+               the floor, latched it and set the tree's stop flag
+               (floor_hold.cpp says how it sees that).
                The sub-MIP then starts with the stop set and ends at its
                first check of the flag, whatever the machine's speed.  The
                polls inside a sub-MIP that is already working are the delay
@@ -27,12 +29,17 @@ and loads rss_ballast with LD_PRELOAD, which raises the resident set to
                The run switches restarts off (mip_allow_restart=false, which
                gates the stock, the incumbent-triggered and the
                guessed-cutoff restarts), and the script checks that no
-               restart of the tree came before the call.
+               restart of the tree came before the call.  One race is left:
+               a worker task the scheduler did not hand over stays queued
+               until worker 0 wakes it at the top of its loop, and a call
+               that comes before that finds the other scheduler threads
+               asleep, so no worker reads the floor and the hold ends at
+               its 120 s limit.
   delay <s>    A floor that trips while the call's sub-MIP works ends the
                call promptly: its complementarity root probe polls the
-               tree's stop flag (issue #325).  A thread of the ballast raises
-               the resident set once this script has read the call's start
-               line (a trigger file), and the call must end within <s>
+               tree's stop flag (issue #325).  A thread of the helper
+               (rss_ballast.cpp) raises the resident set once this script
+               has read the call's start line (a trigger file), and the call must end within <s>
                seconds of the moment the ballast was in place.  On mod010
                the stop comes while the sub-MIP is in its root probe, which
                takes about 1.8 s of the call: the delay is 0.1 to 0.3 s on
@@ -70,8 +77,9 @@ about 330 MB resident.  The script checks that the first incumbent comes
 before the tree goes parallel.  The ctest entry reserves four processors,
 so on a smaller machine it runs alone.
 
-usage: check_floor_during_submip.py <beers> <instance-root> <rss_ballast.so>
+usage: check_floor_during_submip.py <beers> <instance-root> <helper.so>
                                     entry | delay <max-stop-delay-seconds>
+       (the helper is floor_hold for entry, rss_ballast for delay)
 """
 import os
 import re
@@ -109,8 +117,7 @@ with tempfile.TemporaryDirectory() as tmp:
     trigger = os.path.join(tmp, "trigger")
     done = os.path.join(tmp, "done")
     if mode == "entry":
-        env["RSS_BALLAST_AT"] = "call"
-        env["RSS_BALLAST_REPORT"] = report_path
+        env["FLOOR_HOLD_REPORT"] = report_path
         args += ["-o", "mip_allow_restart=false"]
     else:
         env["RSS_BALLAST_TRIGGER"] = trigger

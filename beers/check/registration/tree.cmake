@@ -550,23 +550,31 @@ beers_test(NAME beers_async_tree_memory
 # at once, without spending its allowance (issue #288: in the asynchronous
 # tree the workers test the free-memory floor at each pass of their loop,
 # and their stop ends the call through the tree's stop flag).
-# rss_ballast (LD_PRELOAD) raises the solver's resident set past the
+# floor_hold (LD_PRELOAD) raises the solver's resident set past the
 # floor's 1 GB gate at the call's start and holds the call until a worker
 # has tripped the floor, so the call starts with the stop set whatever the
 # machine's speed.  The polls inside a sub-MIP that is already working are
 # covered by beers_floor_during_submip_root, which is a timing test.  The
 # run switches the tree's restarts off: decided at the tree's wall-clock
 # pauses, one can put the tree back on one worker just before the call.
-# PROCESSORS 4: the -j 4 run keeps four threads busy, so ctest runs it
+# One race is left: the other workers test the floor only while their
+# loops run, and a worker task the scheduler did not hand over stays
+# queued until worker 0 wakes it at the top of its loop.  When the call
+# comes before that, the three scheduler threads sleep and no worker reads
+# the floor (seen in 2 of 204 runs: the hold then ends after 120 s and the
+# test fails).  A solver-side seam would close it: worker 0 waking every
+# queued worker before it starts a call.  PROCESSORS 4: the -j 4 run keeps four threads busy, so ctest runs it
 # alone on a smaller machine.  The memory probe reads /proc, and the
 # ballast interposes glibc functions: Linux only.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_library(beers_rss_ballast MODULE rss_ballast.cpp)
   target_link_libraries(beers_rss_ballast PRIVATE Threads::Threads)
+  add_library(beers_floor_hold MODULE floor_hold.cpp)
+  target_link_libraries(beers_floor_hold PRIVATE Threads::Threads)
   beers_test(NAME beers_submip_call_starting_stopped
              COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_floor_during_submip.py"
                      "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
-                     "$<TARGET_FILE:beers_rss_ballast>" entry
+                     "$<TARGET_FILE:beers_floor_hold>" entry
     TIMEOUT 600 PROCESSORS 4)
   # The free-memory floor trips while the call's sub-MIP works and ends
   # the call promptly (issues #288, #325): the ballast is placed from a
