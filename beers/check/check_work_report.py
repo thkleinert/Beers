@@ -120,5 +120,8 @@ assert master > 0.0 and total >= master, (total, master)
 restarted = re.search(r"^\[async-tree\] workers=([2-9]|\d\d+) .* restart$", out, re.M)
 assert restarted, "the -j 2 tree did not restart: " + out[-3000:]
 assert retired > 0.0, f"destroyed workers' work missing: {m.group(0)}"
+# the last tree's other workers, synced at its end (0.159 to 0.173 effort-s
+# on ten runs)
+assert others > 0.0, f"the other workers' work missing: {m.group(0)}"
 print(f"K5050W12.KNP mip-lp -j 2: W {total}; {m.group(0)}")
 print("PASS")
