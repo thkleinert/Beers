@@ -732,9 +732,14 @@ bool TreeSearchDriver::runHeuristics(HighsInt i) {
     if (mipdata_->incumbent.empty()) {
       if (!mipdata_->parallelLockActive())
         profiling_->start(kMipClockDiveRandomizedRounding);
-      mipdata_->heuristics.randomizedRounding(
-          worker,
-          worker.getLpRelaxation().colValues());
+      {
+        // heuristics report (MipCounters)
+        beers::mip::StockHeuristicScope stock(mipdata_->counters_, "Randomized rounding",
+            worker.getHeurLpIterations());
+        mipdata_->heuristics.randomizedRounding(
+            worker,
+            worker.getLpRelaxation().colValues());
+      }
       if (!mipdata_->parallelLockActive())
         profiling_->stop(kMipClockDiveRandomizedRounding);
     }
@@ -742,9 +747,14 @@ bool TreeSearchDriver::runHeuristics(HighsInt i) {
       if (options_mip_->mip_heuristic_run_rens) {
         if (!mipdata_->parallelLockActive())
           profiling_->start(kMipClockDiveRens);
-        mipdata_->heuristics.RENS(
-            worker,
-            worker.getLpRelaxation().colValues());
+        {
+          // heuristics report (MipCounters)
+          beers::mip::StockHeuristicScope stock(mipdata_->counters_, "RENS",
+              worker.getHeurLpIterations());
+          mipdata_->heuristics.RENS(
+              worker,
+              worker.getLpRelaxation().colValues());
+        }
         if (!mipdata_->parallelLockActive())
           profiling_->stop(kMipClockDiveRens);
       }
@@ -752,9 +762,14 @@ bool TreeSearchDriver::runHeuristics(HighsInt i) {
       if (options_mip_->mip_heuristic_run_rins) {
         if (!mipdata_->parallelLockActive())
           profiling_->start(kMipClockDiveRins);
-        mipdata_->heuristics.RINS(
-            worker,
-            worker.getLpRelaxation().colValues());
+        {
+          // heuristics report (MipCounters)
+          beers::mip::StockHeuristicScope stock(mipdata_->counters_, "RINS",
+              worker.getHeurLpIterations());
+          mipdata_->heuristics.RINS(
+              worker,
+              worker.getLpRelaxation().colValues());
+        }
         if (!mipdata_->parallelLockActive())
           profiling_->stop(kMipClockDiveRins);
       }

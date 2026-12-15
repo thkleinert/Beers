@@ -161,6 +161,7 @@ namespace beers
         if (tag == "padm-root")       return suffix("PADM", "");
         if (tag == "padm-alt")        return suffix("PADM", "alt");
         if (tag == "padm-node")       return suffix("PADM", "nodes");
+        if (tag == "padm-rescue")     return suffix("PADM", "rescue");
         if (tag == "padm-dual-first")  return suffix("PADM", "dual seed");
         if (tag == "padm-scale-aware") return suffix("PADM", "penalty");
         // DVS, like PADM: "Dual vertex search (fallback)" is 29 characters
@@ -256,34 +257,172 @@ namespace beers
       }
 
       void
-      KktHeuristics::print_heuristics_summary() const
+      KktHeuristics::print_heuristics_report(
+        const MipHeuristicReport& mip) const
       {
         if (!::beers::util::beers_verbose()) return;
-        std::vector<std::pair<std::string, long long>> rows;
-        for (const auto& h : heur_.results.heur_results_)
-          rows.push_back({h.name, 1});
-        if (heur_.padm.padm_node_.runs)
-          rows.push_back({"padm-node", (long long)heur_.padm.padm_node_.runs});
-        for (const UserHeuristicState::UserHeuristic& u :
-               heur_.user.heuristics)
-          if (u.node.runs)
-            rows.push_back({u.name + " (nodes)", (long long)u.node.runs});
-        if (rows.empty()) return;
-        long long total = 0;
-        for (const auto& r : rows) total += r.second;
-        namespace lg = ::beers::util;
-        std::cout << lg::log_row("Heuristics", std::to_string(total));
-        // Name first, count second.  "1 (Completion (alt))" nested the pass
-        // inside the count's own parentheses and read as one garbled label.
-        // Same names as the root table -- one vocabulary per log.
-        for (const auto& r : rows)
+        using Tally = MipHeuristicTally;
+        // The bilevel rows first, in the order they first ran; their letter
+        // and the account they charge follow from the row tag.
+        std::vector<Tally> rows;
+        std::vector<std::string> charges;
+        {
+          HeuristicResults& r = heur_.results;
+          std::lock_guard<std::mutex> lk(r.heur_progress_mutex_);
+          for (const Tally& t : r.tallies_)
+            {
+              Tally d = t;
+              d.name = display_heur_name(t.name);
+              char letter = 0;
+              for (const UserHeuristicState::UserHeuristic& u :
+                     heur_.user.heuristics)
+                if (t.name.rfind(u.name, 0) == 0)
+                  letter = u.letter;
+              if (!letter)
+                switch (source_for_tag(t.name))
+                  {
+                    case kSolutionSourceBilevelCompletion: letter = 'G'; break;
+                    case kSolutionSourceBilevelPolish:     letter = 'O'; break;
+                    case kSolutionSourceBilevelPadm:       letter = 'A'; break;
+                    case kSolutionSourceBilevelVertex:     letter = 'W'; break;
+                    default: break;
+                  }
+              d.source = letter;
+              const std::string& n = t.name;
+              const bool root_pool = n.rfind("greedy-", 0) == 0
+                || n == "padm-root" || n == "padm-alt" || n == "padm-lift"
+                || n == "padm-rescue";
+              charges.push_back(root_pool ? "root pool"
+                                : n == "padm-node" ? "node pool"
+                                : letter && letter != 'G' && letter != 'O'
+                                  && letter != 'A' && letter != 'W'
+                                  ? "own" : "none");
+              rows.push_back(std::move(d));
+            }
+        }
+        for (const Tally& t : mip.rows)
           {
-            const std::string nm = display_heur_name(r.first);
-            std::cout << "    " << std::left << std::setw(lg::kLogLabel - 2)
-                      << nm
-                      << ((int)nm.size() >= lg::kLogLabel - 2 ? " " : "")
-                      << r.second << "\n";
+            rows.push_back(t);
+            charges.push_back(t.name == "CLNS" ? "own" : "none");
           }
+        if (rows.empty()) return;
+
+        // Final-incumbent credit: the one row of the final incumbent's
+        // letter, or, where several share it, the first whose best accepted
+        // point is the final objective.
+        int credit = -1;
+        if (mip.final_source)
+          {
+            std::vector<int> same;
+            for (int k = 0; k < int(rows.size()); ++k)
+              if (rows[k].source == mip.final_source && rows[k].accepted > 0)
+                same.push_back(k);
+            if (same.size() == 1)
+              credit = same[0];
+            else
+              for (int k : same)
+                if (std::fabs(rows[k].best_accepted - mip.final_objective)
+                    <= 1e-6 * std::max(1.0, std::fabs(mip.final_objective)))
+                  {
+                    credit = k;
+                    break;
+                  }
+          }
+
+        namespace lg = ::beers::util;
+        long long calls = 0;
+        double effort = 0.0, wall = 0.0;
+        for (const Tally& t : rows)
+          {
+            calls += t.calls;
+            if (t.books_effort) effort += t.effort;
+            wall += t.wall;
+          }
+        std::ostringstream head;
+        head << std::fixed << std::setprecision(3) << calls << " runs, "
+             << effort << " effort-s booked, " << wall << " s wall";
+        std::cout << lg::log_row("Heuristics", head.str());
+        {
+          std::ostringstream w;
+          w << std::fixed << std::setprecision(3) << "W " << mip.work_end
+            << " effort-s at the end";
+          if (mip.work_root >= 0.0)
+            w << ", " << mip.work_root << " at the end of the root";
+          std::cout << lg::log_row_cont(w.str());
+        }
+        // Columns: runs, runs with a point in hand at their start, runs that
+        // found a point, points the gate accepted, effort booked, wall, the
+        // stop reasons (own, pool, cap, clamp, probe, deadline, skipped),
+        // the account charged, the final-incumbent credit.
+        std::ostringstream hdr;
+        hdr << "    " << std::left << std::setw(20) << "" << std::right
+            << std::setw(6) << "calls" << std::setw(5) << "pt0"
+            << std::setw(6) << "found" << std::setw(5) << "acc"
+            << std::setw(10) << "effort-s" << std::setw(9) << "wall-s"
+            << "  own/pool/cap/clamp/probe/deadline/skipped  charges\n";
+        std::cout << hdr.str();
+        for (int k = 0; k < int(rows.size()); ++k)
+          {
+            const Tally& t = rows[k];
+            std::ostringstream os;
+            std::string nm = t.name;
+            if (nm.size() > 19) nm = nm.substr(0, 19);
+            os << "    " << std::left << std::setw(20) << nm << std::right
+               << std::setw(6) << t.calls << std::setw(5) << t.with_point
+               << std::setw(6) << t.points << std::setw(5) << t.accepted;
+            if (t.books_effort || t.effort > 0.0)
+              os << std::setw(10) << std::fixed << std::setprecision(3)
+                 << t.effort;
+            else
+              os << std::setw(10) << "-";
+            os << std::setw(9) << std::fixed << std::setprecision(3)
+               << t.wall << "  ";
+            for (int s = 0; s < Tally::kStopCount; ++s)
+              os << (s ? "/" : "") << t.stops[s];
+            os << "  " << charges[k];
+            if (!t.books_effort)
+              os << (t.effort > 0.0 ? " (LP work, not booked)"
+                                    : " (books no effort)");
+            if (t.lp_iterations >= 0)
+              os << ", " << t.lp_iterations << " LP it.";
+            if (k == credit) os << "  final incumbent";
+            std::cout << os.str() << "\n";
+          }
+        {
+          std::ostringstream os;
+          if (mip.final_source)
+            os << mip.final_source << " ("
+               << (credit >= 0 ? rows[credit].name : std::string("no row"))
+               << ")";
+          else
+            os << "none";
+          std::cout << lg::log_row_cont("final incumbent " + os.str());
+        }
+        if (!mip.incumbents_by_source.empty())
+          {
+            std::ostringstream os;
+            os << "incumbents by source";
+            for (const auto& e : mip.incumbents_by_source)
+              os << " " << e.first << " " << e.second;
+            std::cout << lg::log_row_cont(os.str());
+          }
+        // The rows that charge a pool add up to what the pool was charged
+        // (effort under BEERS_DETERMINISTIC, wall otherwise).
+        {
+          double root_rows = 0.0, node_rows = 0.0;
+          for (int k = 0; k < int(rows.size()); ++k)
+            {
+              const double v = det_effort() ? rows[k].effort : rows[k].wall;
+              if (charges[k] == "root pool") root_rows += v;
+              else if (charges[k] == "node pool") node_rows += v;
+            }
+          std::ostringstream os;
+          os << std::setprecision(10) << "pools charged: root "
+             << double(heur_.budget.heur_charged_total_) << " (rows "
+             << root_rows << "), node " << double(heur_.padm.padm_node_.secs)
+             << " (rows " << node_rows << ")";
+          std::cout << lg::log_row_cont(os.str());
+        }
       }
 
   } // namespace core

@@ -16,6 +16,7 @@
 #include <chrono>
 
 #include "lp_data/HighsCallback.h"
+#include "beers/mip/MipHeuristicHook.h"
 
 #include <beers/util/det_effort.hpp>
 
@@ -133,7 +134,15 @@ namespace beers { namespace core {
       // at the JOIN (greedy_candidate), never on the async thread: a
       // thread-side charge raced the seed-pass rewind.
       Real heur_spent_ = Real(0);
-      void charge_heur_spent(Real s) { heur_spent_ += s; }
+      // Every charge of the solve, never reset or rewound (the passes reset
+      // heur_spent_ and the alternate seed pass rewinds it): the heuristics
+      // report checks its completion and PADM rows against it.
+      Real heur_charged_total_ = Real(0);
+      void charge_heur_spent(Real s)
+      {
+        heur_spent_ += s;
+        heur_charged_total_ += s;
+      }
 
       Real heur_pool_left() const;
 
@@ -149,6 +158,10 @@ namespace beers { namespace core {
       // secondary guard.  0.05 recovered 1 of 5 seeds, so it stays at 2 %.
       // (sizing rationale: docs/heuristics.md)
       static constexpr Real kNodeHeurPoolFrac = Real(0.02);
+      // "A point in hand" (RootHeuristicPass::have_point): the best point's
+      // gap (best - root dual bound) / max(1, |best|) is at most this
+      // (beers/mip/MipHeuristicHook.h, which the MIP side's rows share).
+      static constexpr Real kHeurSkipGap = Real(kHeuristicPointGap);
       // --- Deterministic effort accounting (BEERS_DETERMINISTIC=1) ---------
       // In deterministic mode the wall-clock heuristic budgets are driven by
       // cumulative simplex WORK instead (synthetic_ticks, converted to

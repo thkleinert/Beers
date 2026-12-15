@@ -95,6 +95,14 @@ namespace beers
         // own.
         ::beers::util::LiveRow live_row(
           "Heuristics", [this] { return m_.results.heur_progress_text(); });
+        // The engines' "point in hand at the start" for the heuristics
+        // report is this pass's have_point(), for the pass's lifetime.
+        struct PointInHand
+        {
+          HeuristicResults& r;
+          ~PointInHand() { r.pass_has_point_ = nullptr; }
+        } point_in_hand{m_.results};
+        m_.results.pass_has_point_ = [this] { return have_point(); };
         note_entry_state();
         // Options::builtin_root_heuristics(false): no built-in engine runs
         // and none is built -- the round is the user heuristics' slots.
@@ -397,8 +405,7 @@ namespace beers
           return true;                  // no bound: quality unjudgeable
         const Real gap = (best - m_.root_dual_bound_)
           / std::max(Real(1), std::fabs(best));
-        constexpr Real kHeurSkipGap = Real(0.50);
-        return gap <= kHeurSkipGap;
+        return gap <= HeuristicBudget::kHeurSkipGap;
       }
 
       // Is this candidate worth SEEDING from?  See the seed sites.
@@ -492,6 +499,7 @@ namespace beers
       RootHeuristicPass::start_padm_lanes()
       {
         const bool lanes_on = m_.options.features.bilevel_padm_lanes;
+        lanes_had_point_ = have_point();
         lanes_seq_ = lanes_on && ::beers::util::beers_env_on(
                                      "BEERS_TEST_PADM_LANES_SEQUENTIAL", false);
         const int host_threads = int(m_.options.padm_root.threads);
@@ -734,7 +742,11 @@ namespace beers
         // polish were spent on a root the tree closes without them.  The
         // other four engines have always honoured it.
         if (!m_.latches.greedy_enabled_ || stopped_at_bound_ || stop_)
-          return;
+          {
+            if (m_.latches.greedy_enabled_ && !stopped_at_bound_ && stop_)
+              m_.results.tally_skip(row);   // the chain's budget (report)
+            return;
+          }
         HeurCandidate gc = complete_from(seed, tag, row);
         // The leader-lifted second seed (docs/heuristics.md): only when the
         // completion from the root point misses the root bound, and before
@@ -812,7 +824,12 @@ namespace beers
         // two twins, and the second one had to be told about the first's
         // guard by hand.
         if (!m_.options.padm_root.root || stopped_at_bound_ || stop_)
-          return;
+          {
+            // due, but the chain's budget stopped it (heuristics report)
+            if (m_.options.padm_root.root && !stopped_at_bound_ && stop_)
+              m_.results.tally_skip(row);
+            return;
+          }
         // PADM runs UNCONDITIONALLY when the chain reaches it.  With no
         // point in hand it is also handed the whole remaining effort
         // rather than the pool leftovers -- the completions may have
@@ -851,13 +868,23 @@ namespace beers
             || !m_.options.padm_root.root)
           return;
         stopped_at_bound_ = stopped_at_bound_ || heur_proves_optimal();
-        if (stopped_at_bound_ || stop_ || wall_left_now() <= Real(0))
+        if (stopped_at_bound_)
           return;
+        // Skipped for the report: the chain's budget, the deadline, or the
+        // no-point allowance the root run left empty.
+        if (stop_ || wall_left_now() <= Real(0))
+          {
+            m_.results.tally_skip("padm-lift");
+            return;
+          }
         const bool nopoint_root = padm_root_min_cap_ > Real(0);
         const Real min_cap =
           nopoint_root ? nopoint_allowance_left() : Real(0);
         if (nopoint_root && !(min_cap > Real(0)))
-          return;
+          {
+            m_.results.tally_skip("padm-lift");
+            return;
+          }
         HeurCandidate pc = h_.padm_run_root(
           lifted_.get(), padm_pass_best_, min_cap, "[padm-lift]",
           "padm-lift", true);
@@ -901,7 +928,11 @@ namespace beers
         // fallback.
         const double rootlp_cost_max = 4.0;
         if (!dvs_rootlp || completion_opens || stopped_at_bound_ || stop_)
-          return;
+          {
+            if (dvs_rootlp && !completion_opens && !stopped_at_bound_ && stop_)
+              m_.results.tally_skip("dvs-rootlp");   // budget (report)
+            return;
+          }
         // Early exit: the tree's incumbent, or a candidate the MIP side
         // ACCEPTS (heur_proves_optimal puts it through try_candidate --
         // a point merely reporting a good objective may still be
@@ -1055,6 +1086,14 @@ namespace beers
           !data_out_->mip_solution_alt.empty()
           && data_out_->mip_solution_alt.size()
                == data_out_->mip_solution.size();
+        if (have_alt_seed && !stopped_at_bound_ && stop_)
+          {
+            // due, but the chain's budget stopped it (heuristics report)
+            if (m_.latches.greedy_enabled_)
+              m_.results.tally_skip("greedy-alt");
+            if (m_.options.padm_root.root)
+              m_.results.tally_skip("padm-alt");
+          }
         if (have_alt_seed && !stopped_at_bound_ && !stop_
             && !(stopped_at_bound_ = heur_proves_optimal()))
           {
@@ -1131,6 +1170,9 @@ namespace beers
                 const bool keep = c.found && !dropped;
                 m_.results.record_heur_result(
                   {lane_defs_[k].row, keep, keep ? c.obj : Real(0), c.secs});
+                // Lanes charge no pool; their effort is booked here only.
+                m_.results.tally_run(lane_defs_[k].row, c.effort, c.secs,
+                                     keep, c.stop, lanes_had_point_);
                 if (::beers::util::beers_verbose())
                   {
                     std::ostringstream os;

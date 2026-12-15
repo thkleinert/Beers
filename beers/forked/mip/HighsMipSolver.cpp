@@ -1346,6 +1346,34 @@ void HighsMipSolver::solvingReport(const std::string& solutionstatus) const {
                    (long long)(bpc_in - bpc_out), (long long)bpc_in,
                    (long long)bpc_out);
   }
+  // The heuristics report (-V): the bilevel layer prints the one table from
+  // its own engines' rows and the ones the MIP solver ran (MipCounters).
+  if (bl && !submip && callback_ && callback_->mip_heuristic_hook)
+    callback_->mip_heuristic_hook->reportHeuristics(heuristicReport());
+}
+
+MipHeuristicReport HighsMipSolver::heuristicReport() const {
+  MipHeuristicReport report;
+  const double tps = beers::core::det_ticks_per_sec();
+  report.work_end = mipdata_->solveWork().total() / tps;
+  const double root_end = mipdata_->counters_.solve_work.root_end;
+  report.work_root = root_end >= 0.0 ? root_end / tps : -1.0;
+  {
+    std::lock_guard<std::mutex> lk(mipdata_->counters_.heuristic_rows_mutex);
+    report.rows = mipdata_->counters_.heuristic_rows;
+  }
+  if (hasAcceptedIncumbent()) {
+    report.final_source =
+        mipdata_->solutionSourceToString(mipdata_->display_.incumbent_source_)
+            .c_str()[0];
+    report.final_objective = solution_objective_;
+  }
+  for (int k = 0; k < kSolutionSourceCount && k < 64; ++k)
+    if (mipdata_->counters_.incumbents_by_source[k] > 0)
+      report.incumbents_by_source.emplace_back(
+          mipdata_->solutionSourceToString(k).c_str()[0],
+          mipdata_->counters_.incumbents_by_source[k]);
+  return report;
 }
 
 // Only called in Highs::runPresolve
