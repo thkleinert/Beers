@@ -1,7 +1,8 @@
 // The Beers LP engine as the simplex solver of a Highs object
 // Available under the MIT License; see LICENSE.
 //
-// BeersSimplex implements BeersSimplexSolver (beers/forked/lp_data/
+// BeersSimplex implements BeersSimplexSolver and its retained-state
+// interface BeersSimplexRetainedState (beers/forked/lp_data/
 // BeersSimplexSolver.h) over the engine (beers/lp): a Highs object whose
 // bilevel_simplex_solver is beers-lp builds one (Highs::selectSimplexSolver,
 // through the factory BeersObjectLp.cpp registers), and every simplex
@@ -58,10 +59,13 @@ struct Checkpoint;
 struct Request;
 }}
 
-class BeersSimplex : public BeersSimplexSolver {
+class BeersSimplex : public BeersSimplexSolver,
+                     public BeersSimplexRetainedState {
  public:
   BeersSimplex();
   ~BeersSimplex() override;
+
+  BeersSimplexRetainedState* retained() override { return this; }
 
   HighsStatus solve(HighsLpSolverObject& solver_object,
                     BeersSimplexSolveKind kind) override;
@@ -295,7 +299,7 @@ class BeersSimplex : public BeersSimplexSolver {
                          const BeersSimplexRequest& request);
   // The object's members (bind).
   Highs* highs_ = nullptr;
-  HighsLp* lp_ = nullptr;
+  const HighsLp* lp_ = nullptr;
   const HighsOptions* options_ = nullptr;
   HighsModelStatus* model_status_ = nullptr;
   HighsSolution* solution_ = nullptr;
