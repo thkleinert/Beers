@@ -17,6 +17,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Added
 
+- Unit tests of the gated network structure detector
+  (`beers_unit_gated_network_structure`: one hand-built model per accepted
+  structure and per refusal condition) and of the complementarity probe's
+  decision-value gate (`beers_unit_probe_value_gate`), whose verdict on a
+  base re-solve is a pure function, `beers::mip::probeValueVerdict` (#494).
 - On the upstream ports branch, `beers/tools/standalone_split.py` and its
   generated manifest `beers/tools/split-manifest.tsv` say which files form
   the vendored HiGHS block and which Beers owns; `third_party/highs/VENDORED.md`
@@ -41,6 +46,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- `BEERS_NODE_HEUR_START` is read once per solve with the other heuristic
+  options, so the warning for a non-numeric value prints once, during
+  preparation, also in a solve where no node heuristic runs; the
+  complementarity probe pass loses a value it computed and never read and
+  an unused parameter.
 - The asynchronous tree search of pair models at two or more threads is the
   class `beers::mip::AsyncTreeSearch` (`beers/mip/AsyncTreeSearch.{h,cpp}`),
   out of `TreeSearchDriver::run`: its shared state is data of the class, with
