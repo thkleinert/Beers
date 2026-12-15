@@ -109,7 +109,7 @@ target_sources(libbeers PRIVATE ${sources} ${headers} ${win_version_file})
 # compiler with -std=.
 set(_bilevel_srcs "")
 foreach(_src ${sources})
-  if(_src MATCHES "^\\.\\./beers/(core|data|padm)/")
+  if(_src MATCHES "^\\.\\./beers/(core|data|padm|c_api)/")
     list(APPEND _bilevel_srcs ${_src})
   endif()
 endforeach()
