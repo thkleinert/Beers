@@ -4107,7 +4107,10 @@ TEST_CASE("LpIfaceConformanceLimits", "[lp_iface]") {
       REQUIRE(result.status == LpStatus::kOptimal);
     }
     // Interrupt raised during the solve (latency is coarse: the solve must
-    // not run to its end long after the flag is up).
+    // not run to its end long after the flag is up).  A solve may also end
+    // Optimal after the flag went up, before its next poll of the flag;
+    // either way it ends within the latency bound of the moment before the
+    // flag went up.
     {
       std::unique_ptr<BeersTestLp> be = conformanceSolver(kind);
       REQUIRE(be->loadModel(toModel(ifaceMpsLp("greenbea"))) == LpReturn::kOk);
@@ -4125,13 +4128,9 @@ TEST_CASE("LpIfaceConformanceLimits", "[lp_iface]") {
       const std::chrono::steady_clock::time_point done =
           std::chrono::steady_clock::now();
       raiser.join();
-      if (result.status != LpStatus::kInterrupted) {
-        // Only acceptable if the solve was over before the flag went up.
-        REQUIRE(result.status == LpStatus::kOptimal);
-        REQUIRE(done <= raised);
-      } else {
-        REQUIRE(std::chrono::duration<double>(done - raised).count() < 0.5);
-      }
+      REQUIRE((result.status == LpStatus::kInterrupted ||
+               result.status == LpStatus::kOptimal));
+      REQUIRE(std::chrono::duration<double>(done - raised).count() < 0.5);
     }
     // Iteration and time limits, each restored after its solve.
     {
