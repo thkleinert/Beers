@@ -1189,7 +1189,7 @@ bool TreeSearchDriver::run() {
     const bool incumbent_trigger_here =
         (!async_tree && max_num_workers == 1) ||
         (async_tree && num_workers == 1 &&
-         (mipdata_->mixedPairRestartState() ||
+         (mipdata_->mixedPairRestartsApply() ||
           mipdata_->guessedCutoffApplies()));
     if (incumbent_trigger_here && incumbentRestartDue()) {
       performRestart();

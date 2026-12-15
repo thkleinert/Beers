@@ -611,7 +611,7 @@ void AsyncTreeSearch::pauseAndSync() {
   // that was not bounded against it.
   if (!submip && !st.restart && !st.stop.load() && open > 0 &&
       !abandoned && mipdata_->upper_bound == bounded_ub &&
-      (mipdata_->mixedPairRestartState() ||
+      (mipdata_->mixedPairRestartsApply() ||
        mipdata_->guessedCutoffApplies()) &&
       incumbentRestartDueAtPause()) {
     st.restart = true;
