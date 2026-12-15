@@ -129,18 +129,6 @@ static bool pairResolvedUnder(const HighsLp& model, size_t p,
                      : row_upper[rp.first] <= rp.bound_val + feastol;
 }
 
-// Issue #271.  The incumbent trigger fires on a share of the gap; whether
-// the better incumbent's cutoff changes the model is a separate question.
-// Once a rebuild has come back byte-identical and the global domain has not
-// moved past the model's bounds since (cutoffCheckApplies), what a restart
-// can bring is what the incumbent's cutoff resolves: the root probe under
-// it, and the pairs the global domain has resolved.  The probe pass below is the one the
-// restarted root would run, on the global domain instead of the rebuilt
-// model (restart_policy.md has the measured agreement).  It is a probe pass
-// like the root's: admitted while the probes' cumulative budget
-// (kComplProbeBudget) lasts and booked to it, so a solve's check passes cost
-// at most that budget plus one pass.  Without the budget the check cannot
-// look, and the restart goes ahead as without the check.
 bool beers::mip::cutoffCheckIntegersDecide(double inactive_integer_percent) {
   return inactive_integer_percent >= PairRestartState::kDecidedPercent;
 }
@@ -164,6 +152,18 @@ CutoffCheckVerdict beers::mip::cutoffCheckVerdict(const CutoffCheckInput& in) {
   return CutoffCheckVerdict::kProbe;
 }
 
+// Issue #271.  The incumbent trigger fires on a share of the gap; whether
+// the better incumbent's cutoff changes the model is a separate question.
+// Once a rebuild has come back byte-identical and the global domain has not
+// moved past the model's bounds since (cutoffCheckApplies), what a restart
+// can bring is what the incumbent's cutoff resolves: the root probe under
+// it, and the pairs the global domain has resolved.  The probe pass below is the one the
+// restarted root would run, on the global domain instead of the rebuilt
+// model (restart_policy.md has the measured agreement).  It is a probe pass
+// like the root's: admitted while the probes' cumulative budget
+// (kComplProbeBudget) lasts and booked to it, so a solve's check passes cost
+// at most that budget plus one pass.  Without the budget the check cannot
+// look, and the restart goes ahead as without the check.
 bool HighsMipSolverData::incumbentCutoffDecides() {
   pair_restart_.clearCheck();
   if (beers::mip::cutoffCheckIntegersDecide(percentageInactiveIntegers())) {
