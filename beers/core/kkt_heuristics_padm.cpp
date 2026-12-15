@@ -267,6 +267,8 @@ namespace beers
         Real time_cap = heur_.options.padm_root.time_limit;
         // the budget of this run without the no-point override (below)
         Real point_cap = Real(-1);
+        // (The 0.1 x limit branch is unreachable: every pass sizes the pool,
+        // at least 2 s, before its first engine.)
         if (time_cap <= Real(0))
           {
             time_cap = heur_.budget.heur_pool_ > Real(0)
@@ -608,6 +610,7 @@ namespace beers
         // The pass-entry soft pool -- not its leftovers, and never charged
         // back -- clamped like every engine to the effort and wall left.
         Real cap = heur_.options.padm_root.time_limit;
+        // (0.1 x limit is unreachable: the pass sized the pool before this.)
         if (cap <= Real(0))
           cap = heur_.budget.heur_pool_ > Real(0)
             ? heur_.budget.heur_pool_

@@ -152,10 +152,13 @@ namespace beers { namespace core {
       // pool with the root-work formula, which is what let it reach 117 s).
       Real heur_pool_size() const;
 
-      // COMBINED wall-budget cap across all three node heuristics: a single
-      // shared pool (fraction of the B&B time limit) as the hard bound on
-      // node-heuristic overhead; the per-heuristic 5% pools remain as a
-      // secondary guard.  0.05 recovered 1 of 5 seeds, so it stays at 2 %.
+      // The combined node gate: no node PADM run starts once node PADM has
+      // spent this share of the B&B limit (node_heur_pool_exhausted reads
+      // node PADM's spend alone, in effort seconds under
+      // BEERS_DETERMINISTIC).  Each run gets what is left of node PADM's own
+      // 5 % pool (node_pool), so the last run can reach 5 % minus what was
+      // spent before it.  User node heuristics have their own pools and read
+      // neither.  0.05 recovered 1 of 5 seeds, so it stays at 2 %.
       // (sizing rationale: docs/heuristics.md)
       static constexpr Real kNodeHeurPoolFrac = Real(0.02);
       // "A point in hand" (RootHeuristicPass::have_point): the best point's

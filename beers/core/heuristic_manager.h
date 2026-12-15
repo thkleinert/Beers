@@ -127,8 +127,10 @@ namespace beers { namespace core {
       // dual bound; no bound: any incumbent).
       bool point_in_hand(Real primal_bound) const;
 
-      // Sum of the per-engine wall accumulators, i.e. total node-heur
-      // wall so far.  Cheap to recompute from the existing *_secs_ members.
+      // What the built-in node heuristics have charged so far: node PADM's
+      // cumulative node pool units (effort seconds under
+      // BEERS_DETERMINISTIC, wall seconds otherwise), the only built-in node
+      // heuristic.
       Real node_heur_wall() const
       { return padm.padm_node_.secs; }
 
