@@ -654,16 +654,22 @@ records its root-table row) and then the engines the MIP solver runs itself
 
 - `calls`: runs. A call its budget refused is not a run; it counts under `skipped`.
 - `pt0`: runs that started with a point in hand, by the root pass's definition
-  (`have_point`: the best point within `kHeurSkipGap` = 0.5 of the root dual
+  (`have_point`: the best point within `kHeuristicPointGap` = 0.5 (`MipHeuristicHook.h`) of the root dual
   bound, relative to max(1, |best|)); outside a root pass the same test on the
   tree's incumbent.
-- `found`: runs that produced a point; `acc`: points the acceptance gate took
-  when they were offered (the injected root candidate, a node PADM point, a CLNS
-  or overlay incumbent).
-- `effort-s`: the effort the engine books itself, in effort seconds
-  (`BEERS_TICKS_PER_SEC` work units each): the completion's and the polish's LP
-  work on the auxiliary-LP clock, PADM's block measure, DVS's and CLNS's work
-  models, the user heuristics' accounts. `-` where the engine books none.
+- `found`: runs that produced a point; `acc`: runs whose point the acceptance
+  gate took when it was offered (the injected root candidate, a node PADM point,
+  a CLNS or overlay incumbent). `acc` counts runs, while "incumbents by source"
+  below counts improvements of the incumbent: a CLNS run publishes through
+  `addIncumbent` and can improve it several times, so `N 2` there next to
+  `acc 1` on the CLNS row is consistent.
+- `effort-s` (under `BEERS_DETERMINISTIC`, the default) or `budget-s` (in wall
+  mode): what the engine charges its account, in the account's unit -- effort
+  seconds (`BEERS_TICKS_PER_SEC` work units each: the completion's and the
+  polish's LP work on the auxiliary-LP clock, PADM's block measure, DVS's and
+  CLNS's work models, the user heuristics' accounts) in deterministic mode,
+  the wall seconds its budget is charged in wall mode. An engine that charges
+  no account books what it would charge. `-` where the engine books nothing.
 - `wall-s`: wall seconds.
 - the stop reasons: `own` (the engine's own end: converged, dry, found, the
   penalty stall, an exception), `pool` (the shared allowance its cap came from:
@@ -678,27 +684,35 @@ records its root-table row) and then the engines the MIP solver runs itself
   a DVS cap below its 0.05 floor, the lifted PADM run without no-point
   allowance, the separation-round completion after the pool, node PADM after
   its pools, the guessed cutoff whose setup exceeds its allowance).
-- `charges`: the account the engine draws: `root pool`, `node pool`, `own` (CLNS's
-  ladder budget, a user heuristic's account) or `none`.
+- `charges`: the account the engine draws, passed by the engine itself with
+  each run (`tally_run`, `bookHeuristicRun`): `root pool`, `node pool`, `own`
+  (CLNS's ladder budget, a user heuristic's account, the guessed cutoff's LP
+  iterations) or `none`.
+- `-` in `pt0`, `found` and `acc`: not measured (the stock HiGHS heuristics).
 
 Below the rows: the final incumbent's tree-table letter and the row credited
-with it (the one row of that letter that had a point accepted, or among
-several the first whose best accepted objective is the final objective), the
-improving incumbents by letter, and the check that the rows charging the root
-pool and the node pool add up to what those pools were charged (effort under
-`BEERS_DETERMINISTIC`, wall otherwise; `beers_work_report` asserts it).
+with it, "by letter and objective". The rule is an approximation: the first
+row of that letter whose best accepted objective equals the final objective
+(relative 1e-6), and nobody when no row matches. It cannot tell two engines of
+one letter apart that accepted the same objective, and a point whose
+objective moves between the engine and the final report (an offset after a
+restart) is credited to nobody. Then the improving incumbents by letter, and
+the check that the rows charging the root pool and the node pool add up to
+what those pools were charged, in the pools' units in both modes. The head
+row's run total leaves out the stock HiGHS heuristics.
 
 What the engines do not book today, reported as such and not modelled here:
 
 - The stock HiGHS heuristics (randomized rounding, shifting, ZI round, root
   reduced cost, RENS, RINS, feasibility pump, central rounding) book no
   effort: their rows carry calls, wall and the LP iterations they add to the
-  worker's heuristic count. A call is every invocation, including the ones
+  worker's heuristic count. Their `calls` are invocations, including the ones
   HiGHS's own effort gate inside the heuristic ends at once (in the tree
-  RINS is invoked at every node with an incumbent: 958 291 calls and 21 s on
-  the 89-instance mip-lp panel); their points appear only by letter (`R`, `I`, `Z`,
-  `F`, `C`; `L` for every sub-MIP, the guessed-cutoff one included; `H` for
-  the heuristic dives). Their `pt0` is not recorded.
+  RINS is invoked at every node with an incumbent: 958 291 invocations and
+  21 s on the 89-instance mip-lp panel). Their points appear only by letter
+  (`R`, `I`, `Z`, `F`, `C`; `L` for every sub-MIP, the guessed-cutoff one
+  included; `H` for the heuristic dives), so their `pt0`, `found` and `acc`
+  print `-`.
 - The guessed-cutoff sub-MIP is accounted in LP iterations (its own ledger).
 - The root lambda overlay charges no account: its row shows the LP work of its
   clean-up and repair LPs, marked "not booked".
@@ -1825,7 +1839,7 @@ The root heuristics run as one consecutive chain -- greedy's completion (one fol
 
 **The stop rule is a CONJUNCTION: over budget AND holding a point.** The old check was `heur_pool_left() <= 0` with no point condition, which is the wrong half -- it quit the chain empty-handed exactly where the remaining engines were the only thing that could still produce a primal. With no point in hand the chain keeps going and padm-root is handed the whole remaining effort instead of the pool leftovers: a point is worth far more than the budget.
 
-**...and the point has to be GOOD ENOUGH, not merely present** (`kHeurSkipGap`, 0.50). Existence alone is the other wrong half. On `neos-933966_50_50` greedy's completion produced a point at a 99.93% relative gap, and on the strength of that the chain both latched its stop and denied PADM the "no point yet" cap override: `padm-alt` fell from 25.45 s finding 12320 to 3.37 s finding nothing, and the 99.93% point shipped. So a point counts only when `(best - root_dual_bound) / max(1, |best|) <= 0.50`, where `best` is the smallest objective in hand (tree incumbent and every found candidate; the KKT MIP is a minimisation). The denominator is absolute below 1 and relative above, matching the root-bound short-circuit in the same function, and it errs toward the old answer. Where the quality cannot be judged -- no finite root dual bound -- the old answer stands.
+**...and the point has to be GOOD ENOUGH, not merely present** (`kHeuristicPointGap`, 0.50, `MipHeuristicHook.h`; `kHeurSkipGap` before 2026-12-15). Existence alone is the other wrong half. On `neos-933966_50_50` greedy's completion produced a point at a 99.93% relative gap, and on the strength of that the chain both latched its stop and denied PADM the "no point yet" cap override: `padm-alt` fell from 25.45 s finding 12320 to 3.37 s finding nothing, and the 99.93% point shipped. So a point counts only when `(best - root_dual_bound) / max(1, |best|) <= 0.50`, where `best` is the smallest objective in hand (tree incumbent and every found candidate; the KKT MIP is a minimisation). The denominator is absolute below 1 and relative above, matching the root-bound short-circuit in the same function, and it errs toward the old answer. Where the quality cannot be judged -- no finite root dual bound -- the old answer stands.
 
 **Sizing is about the tree, not about the root.** `1.5 * root_work` ties the budget to how hard the root LP was, which is backwards -- the budget exists to protect the TREE. It also has two tails: 39% of a `-t 300` limit on jarama and 28% on cuanza at the top, its 2 s floor on most of the set at the bottom. A fraction of the limit has neither. The measured payoff is the one-node instances: on `neos-5104907-jarama_0_100` the chain stops after the completion, skipping a padm-root that closes zero alternations and (before it was deleted) a bound-move sweep that with a large pool spent 156.58 s re-deriving the completion's OWN objective; the tree gets ~155 s instead of 1.5 s and the solve lands at the stated limit instead of 15-60% over it.
 
