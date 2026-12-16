@@ -9,39 +9,24 @@
 
 #include <beers/core/root_heuristic_pass.h>
 
-#include <beers/data/aux_lp.h>
 #include <beers/util/log_layout.hpp>
 
-// kSolutionSource* -- the lane letters an injected candidate reports with.
-#include "mip/HighsMipSolverData.h"
-
 #include <algorithm>
-#include <chrono>
 #include <cmath>
-#include <cstdint>
-#include <cstdlib>
+#include <cstddef>
+#include <cstdio>
 #include <cstring>
-#include <atomic>
+#include <exception>
 #include <future>
 #include <iomanip>
+#include <iostream>
 #include <limits>
-#include <memory>
-#include <mutex>
-#include <set>
 #include <sstream>
 #include <string>
-#include <thread>
-#include <unordered_map>
 #include <utility>
-#include <vector>
 
 #include <beers/util/env_flag.hpp>
-#include <beers/data/instance_data.h>
 #include <beers/data/model_ops.h>
-#include <beers/core/bilevel_greedy.h>
-#include <beers/core/bilevel_rounding.h>
-#include <beers/padm/padm_reformulation.h>
-#include <beers/padm/padm_heuristic.h>
 #include "beers/util/det_effort.hpp"
 #include "beers/mip/root_primal.hpp"
 
@@ -149,10 +134,10 @@ namespace beers
             // model an arbitrary completion probably cannot satisfy the
             // upper-level rows, and a weak point taken FIRST costs PADM both
             // the opening slot and the "no point exists yet" cap override
-            // below -- so there PADM opens and greedy runs after it
-            // (see the coupling gate in
-            // kkt_reformulation.hpp for the two measured instances).  The two
-            // engines are the same in either order; only the order changes.
+            // below -- so there the gate turns the completion off and PADM
+            // opens the round (see the coupling gate in
+            // HeuristicManager::configure_root_engines for the measured
+            // instances).
             // Pool state at the start of the SEED-DEPENDENT block, so a
             // second seed pass (below) can be handed exactly the budget
             // the first one saw instead of the first one's leftovers --
@@ -160,12 +145,10 @@ namespace beers
             // long the primary happened to take.
             heur_spent_before_seed_pass_ = m_.budget.heur_spent_;
 
-            // ORDER: completion, then PADM.  There is no longer a second
-            // order to choose between -- the coupling gate disables greedy
-            // entirely above its threshold, so a greedy that RUNS is always a
-            // greedy below the threshold, and the PADM-first arm was
-            // unreachable at any default.  See the gate in
-            // kkt_reformulation.hpp.
+            // ORDER: completion, then PADM, the one order there is -- the
+            // coupling gate disables greedy entirely above its threshold, so
+            // a greedy that RUNS is always a greedy below the threshold.  See
+            // the gate in HeuristicManager::configure_root_engines.
             run_greedy(data_out_, "[greedy-root]", "greedy-root",
                        "[round-cand]", lifted_.get());
             stopped_at_bound_ = stopped_at_bound_ || heur_proves_optimal();

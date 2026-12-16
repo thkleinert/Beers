@@ -10,39 +10,21 @@
 
 #include <beers/core/dvs_driver.h>
 
-#include <beers/data/aux_lp.h>
 #include <beers/util/log_layout.hpp>
-
-// kSolutionSource* -- the lane letters an injected candidate reports with.
-#include "mip/HighsMipSolverData.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
-#include <cstdlib>
+#include <cstdio>
 #include <cstring>
-#include <atomic>
+#include <exception>
 #include <future>
-#include <iomanip>
-#include <limits>
-#include <memory>
-#include <mutex>
-#include <set>
-#include <sstream>
-#include <string>
-#include <thread>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
-#include <beers/util/env_flag.hpp>
-#include <beers/data/instance_data.h>
 #include <beers/data/model_ops.h>
-#include <beers/core/bilevel_greedy.h>
-#include <beers/core/bilevel_rounding.h>
-#include <beers/padm/padm_reformulation.h>
-#include <beers/padm/padm_heuristic.h>
 #include "beers/util/det_effort.hpp"
 #include "beers/mip/root_primal.hpp"
 

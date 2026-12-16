@@ -160,11 +160,6 @@ namespace beers
       root_done_heuristics(const HighsCallbackOutput* data_out,
                            HighsCallbackInput* data_in);
 
-      // The legacy end-of-root body, unchanged.
-      void
-      root_done_portfolio(const HighsCallbackOutput* data_out,
-                          HighsCallbackInput* data_in);
-
       // kRootSepaRound: the cheap per-round lane, mirroring the native
       // randomizedRounding/shifting that run once per separation round.
       // The MIP side fires this only while no incumbent exists (the gate is
