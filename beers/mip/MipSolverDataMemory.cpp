@@ -108,8 +108,9 @@ bool beers::mip::MipLimits::freeMemoryFloorReached(
   return true;
 }
 
-// The sub-MIP runs on the thread of the tree worker that called it, while
-// the other workers of that tree call the same floor test: it touches the
+// The sub-MIP runs on the thread of the tree worker that called it (its
+// parallel root probe on other scheduler threads as well), while the other
+// workers of that tree call the same floor test: it touches the
 // owner's lock-free latches, its options (not written during the tree) and
 // its solve timer, whose total clock runs, unwritten, for the whole tree.
 // The latch it sets is the one the owner's memoryStop and the asynchronous
