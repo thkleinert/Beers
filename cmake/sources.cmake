@@ -294,6 +294,7 @@ set(highs_sources
     ../beers/core/sd_exact_row.cpp
     ../beers/core/kkt_model.cpp
     ../beers/core/kkt_reformulation.cpp
+    ../beers/c_api/beers_c_api.cpp
     ../beers/core/lambda_bound_derivation.cpp
     ../beers/core/ll_presolve.cpp
     ../beers/core/padm_driver.cpp
@@ -492,6 +493,7 @@ set(highs_headers
     ../beers/node/node_relaxation_registry.h
     ../third_party/highs/highs/mip/HighsTransformedLp.h
     ../third_party/highs/highs/mip/MipTimer.h
+    ../beers/c_api/beers_c_api.h
     ../beers/core/bilevel_greedy.h
     ../beers/core/bilevel_heuristic.h
     ../beers/core/bilevel_rounding.h
@@ -629,6 +631,7 @@ set(highs_headers
 # live display a host program installs, and the extension points of the tree
 # search (pair branching policies and branching points, node relaxations).
 set(beers_public_headers
+    ../beers/c_api/beers_c_api.h
     ../beers/core/solver.h
     ../beers/core/options.hpp
     ../beers/core/status_codes.hpp

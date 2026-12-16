@@ -144,6 +144,12 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 > `AUTHORS` and `LICENSE.txt` name him with Thomas Kleinert and Henri Lefebvre;
 > `third_party/highs/AUTHORS` lists upstream's five authors.
 
+## `c_api/` — the C interface
+
+| Module | What it owns |
+|---|---|
+| `beers_c_api.h` | The C interface of `libbeers`: an LP-LP problem passed from memory (the model in compressed sparse column form, then the follower's columns, objective and rows), the solver settings, the solve and its results. For a program that loads the library at run time; it reaches the solver through `InstanceLoader`'s in-memory constructor. Test: `check/TestCApi.c`. |
+
 ## `util/` — leaf headers every layer includes
 
 The headers here include only the standard library, vendored HiGHS headers and each
