@@ -3,16 +3,21 @@ import Base from "../layouts/Base.astro";
 import { loadBench } from "../lib/bench.js";
 import { repoUrl } from "../data/site.js";
 import { selections } from "../data/sets.js";
-// Release notes come from the released sections of CHANGELOG.md (scripts/prepare.mjs).
+// The released tags and dates come from CHANGELOG.md (scripts/prepare.mjs); the
+// tasting notes are hand-written in src/data/notes.js.
 import releases from "../generated/releases.json";
+import { notes } from "../data/notes.js";
 const bench = loadBench();
 const first = bench.sets[0];
 // Released tags with no benchmark run (CHANGELOG.md against data/runs/), so the page
 // never implies that every release was measured.
 const measured = new Set(bench.sets.flatMap((s) => s.releases.map((r) => r.tag)));
 const unmeasured = bench.synthetic ? [] : releases.map((r) => r.tag).filter((t) => !measured.has(t));
-const groupCount = (b) =>
-  b.groups.map((g) => `${g.items.length} ${g.name ? g.name.toLowerCase() : g.items.length === 1 ? "note" : "notes"}`).join(" · ");
+const noteCount = (tag) => {
+  const n = notes[tag].length;
+  return n === 0 ? "No changes to the solver" : `${n} ${n === 1 ? "note" : "notes"}`;
+};
+const changelogUrl = `${repoUrl}/blob/main/CHANGELOG.md`;
 const fmtS = (v) => (v == null ? "–" : v < 10 ? v.toFixed(2) : v < 100 ? v.toFixed(1) : v.toFixed(0));
 const dataUrl = (set, tag, ext) => `/brewing-history/data/${set}/${tag}.${ext}`;
 const latest = (s) => s.releases.findLast((r) => !r.variant) ?? s.releases.at(-1);
@@ -27,7 +32,7 @@ const settings = (s) => [
   ["Seed", latest(s).seed == null ? null : String(latest(s).seed)],
 ].filter(([, v]) => v);
 ---
-<Base title="Brewing history" description="Beers benchmark results for the benchmarked releases: SGM(10) time, instances solved and wrong answers on fixed instance sets and one machine, with any two releases compared instance by instance.">
+<Base title="Brewing history: release benchmarks" description="Beers benchmark results for the benchmarked releases: SGM(10) time, instances solved and wrong answers on fixed instance sets and one machine, with any two releases compared instance by instance.">
   <section class="page">
     <div class="wrap stack">
       <div class="sec-head">
@@ -161,19 +166,22 @@ const settings = (s) => [
 
       <div>
         <div class="sec-head"><h2>Tasting notes</h2></div>
+        <p class="note">What each release changed in the solver: algorithms, defaults, performance, and fixes that change its answers. Everything else, from the website to the tests, is in the <a href={changelogUrl}>full changelog</a>.</p>
         {releases.length ? (
           <div class="batches">
             {releases.map((b, k) => (
               <div class="batch">
                 <div><div class="tag">Batch {b.tag}</div><div class="date">{b.date}</div></div>
-                <details open={k === 0}>
-                  <summary>{groupCount(b)}</summary>
-                  {b.groups.map((g) => (<>{g.name && <div class="group">{g.name}</div>}<ul>{g.items.map((n) => <li>{n}</li>)}</ul></>))}
-                </details>
+                {notes[b.tag].length ? (
+                  <details open={k === 0}>
+                    <summary>{noteCount(b.tag)}</summary>
+                    <ul>{notes[b.tag].map((n) => <li set:html={n} />)}</ul>
+                  </details>
+                ) : <p class="none">{noteCount(b.tag)}</p>}
               </div>
             ))}
           </div>
-        ) : <p class="empty">No release has been tagged yet. The notes of each release come from <code>CHANGELOG.md</code>.</p>}
+        ) : <p class="empty">No release has been tagged yet.</p>}
       </div>
     </div>
   </section>

@@ -54,6 +54,14 @@ beers -i inst --preset literature -C root`;
 // The documents worth pointing a reader or an agent at, in the order to read them.
 const docs = "https://github.com/thkleinert/Beers/blob/main/";
 export const repoUrl = "https://github.com/thkleinert/Beers";
+
+// Each brewer has a house beer: a pun on their own work. Also the authors in the
+// home page's structured data (Base.astro).
+export const brewers = [
+  { name: "Thomas Kleinert", url: "https://thomaskleinert.com", photo: "/staff/thomas-kleinert.webp", initials: "TK", beer: "Branch & Bock" },
+  { name: "Henri Lefebvre", url: "https://henrilefebvre.com", photo: "/staff/henri-lefebvre.webp", initials: "HL", beer: "Double Run IPA" },
+  { name: "Martin Schmidt", url: "https://martin-schmidt.science", photo: "/staff/martin-schmidt.webp", initials: "MS", beer: "PADM Pils" },
+];
 export const issueUrl = `${repoUrl}/issues/new/choose`;
 export const contactEmail = "cheers@beers-solver.com";
 export const readingList = [
