@@ -65,6 +65,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- Node PADM runs through the shared PADM run path (`padm_run_core`) as a
+  run specification, and one function chooses the opening PADM penalty;
+  trees and output identical.
 - The public problem type `KktReformulation` (`beers/core/kkt_reformulation.h`)
   declares what a library user calls: the constructor, `mip_lp_allowed`,
   `relaxation_refusal`, `instance_data` and `relaxation_mode`; the KKT model
