@@ -21,6 +21,31 @@ very file's predecessors.
 
 ## 1. Approaches measured and rejected
 
+### A no-point account growing with W; a completion capped at its account (2026-12-17, issue #461, PR #532)
+
+Two forms of the heuristic ledger ([heuristics.md](heuristics.md), "The heuristic ledger"),
+each measured as its own arm against develop 8043444b5c on motherbase (-j 1; lp-lp 96
+instances at 120 s, mip-lp 89 at 300 s; seeds 0-4 on the movers).
+
+**Growing N.** The no-point account N = min(45, 10 + W) instead of the full 45 at the root.
+Panels: lp-lp 1.012, mip-lp 0.963 (shifted geomean of wall, shift 1 s), 59 of 60 solved.
+The gain is real (xuLarge500-4 0.554 over five seeds, xuLarge500-6 first incumbent
+39.9 to 8.9 s): a small N leaves nothing for node PADM runs without a good point. The loss
+is real too, and it is the reason for rejecting it: on a root whose W is small, N = 10 + W
+cuts the root PADM run that is the only source of a first point. neos-686190_0_100 solves
+on 0 of 5 seeds (develop 5 of 5, wall 1.589x); mine-90-10_0_100 ends without an incumbent
+(the root run gets N = 10.1 and stops on its progress probe; with N = 45 it spends
+19.3 effort-s and finds the final incumbent); nw04-0.100000 17350 to 38540 at the limit
+(root run on N = 15.4, no point). max instead of min would keep the root run but also lose
+the gain. What the ledger keeps instead: the full N at the root and, in the tree, only what
+the root spent of it plus q W, the same form as the point account.
+
+**Completion capped.** The completion's cap at its account left, instead of uncapped and
+charged (may overdraw). It never differed from the uncapped form on either panel (same
+trees, same rows, lp-lp 1.009, mip-lp 1.011): the completion does not overdraw its account
+by enough to matter anywhere on the panels, so they cannot separate the two forms. The
+simpler, uncapped one stays.
+
 ### Paced root PADM runs (2026-12-14, issue #448, PR #450)
 
 **Rule tried.** Root PADM runs on a MIP 1st block may together have spent at most the work the
