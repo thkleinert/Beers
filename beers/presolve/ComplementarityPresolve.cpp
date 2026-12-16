@@ -2602,8 +2602,7 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
 }
 
 bool HPresolve::treeStopped() const {
-  return mipsolver != nullptr && mipsolver->tree_stop != nullptr &&
-         mipsolver->tree_stop->load(std::memory_order_relaxed);
+  return mipsolver != nullptr && mipsolver->stopRequested();
 }
 
 HPresolve::Result HPresolve::checkLoopTimeLimit(size_t iteration,

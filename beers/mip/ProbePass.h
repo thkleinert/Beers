@@ -192,7 +192,8 @@ ProbeValueVerdict probeValueVerdict(const ProbeValueVerdictInput& in);
 //  - read only: the solver data through `mipdata` (feastol, compl_root_.lpobj,
 //    num_nodes, num_nodes_before_run, the root snapshots read by
 //    applyRootRedcostCaps) and `mipsolver` (model_, options_mip_, timer_,
-//    tree_stop, numCol());
+//    tree_stop, numCol()), and through mipsolver.stopRequested the
+//    lock-free free-memory floor test of memory_floor_owner;
 //  - the census file and its pass counter (an atomic function static of
 //    openCensus).
 // `mipdata.compl_probe_` is written only with seed_pseudocost, which the

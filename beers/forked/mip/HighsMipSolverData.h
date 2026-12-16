@@ -305,7 +305,9 @@ struct HighsMipSolverData {
   static constexpr double kIncumbentRestartGapShare = 0.25;
   // The guessed-cutoff sub-MIP (RootPrimal.cpp), called from the tree
   // search: on the serial tree's worker, and in the asynchronous tree on
-  // worker 0 only, which passes the tree's stop flag (tree_stop).  It runs
+  // worker 0 only, which passes the tree's stop flag (tree_stop); the
+  // sub-MIP also reads this solve's free-memory floor
+  // (HighsMipSolver::stopRequested) at any thread count.  It runs
   // when the solve's LP work (iterations outside heuristics) has reached
   // root_primal_.guessed_cutoff_next_work_, which each call moves on (-1:
   // the first milestone).

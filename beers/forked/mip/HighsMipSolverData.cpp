@@ -3828,9 +3828,9 @@ bool HighsMipSolverData::checkLimits(int64_t nodeOffset) const {
   if (terminatorActive())
     if (this->terminatorTerminated()) return true;
 
-  // The asynchronous tree that runs this sub-MIP has stopped.
-  if (mipsolver.tree_stop &&
-      mipsolver.tree_stop->load(std::memory_order_relaxed)) {
+  // The tree that runs this sub-MIP has stopped, or its free-memory floor
+  // is reached.
+  if (mipsolver.stopRequested()) {
     if (mipsolver.modelstatus_ == HighsModelStatus::kNotset)
       mipsolver.modelstatus_ = HighsModelStatus::kInterrupt;
     return true;

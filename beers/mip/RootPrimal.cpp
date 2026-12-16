@@ -251,9 +251,13 @@ void HighsMipSolverData::runGuessedCutoffSubMip(
              "%lld\n", (long long)work, (long long)setup, (long long)allowance);
     return;
   }
-  // A tree that has stopped since the plunge began does not pay the
-  // sub-MIP's build, presolve and root (tree_stop is null at -j 1).
-  if (tree_stop && tree_stop->load(std::memory_order_relaxed)) return;
+  // A tree that has stopped since the plunge began, or whose free-memory
+  // floor is reached, does not pay the sub-MIP's build, presolve and root
+  // (tree_stop is null at -j 1; the sub-MIP polls both, the floor through
+  // this solve's test).
+  if ((tree_stop && tree_stop->load(std::memory_order_relaxed)) ||
+      freeMemoryFloorReached())
+    return;
   const double guess = lo + kGuessFraction * (limit - lo);
   // The line is flushed, so a reader of the log sees the call while it runs.
   if (::beers::core::root_primal_log()) {
@@ -269,7 +273,7 @@ void HighsMipSolverData::runGuessedCutoffSubMip(
   heuristics.solveSubMip(worker, *mipsolver.model_, firstrootbasis, 0.0,
                          dom.col_lower_, dom.col_upper_, kHighsIInf,
                          kHighsIInf, kHighsIInf, guess, allowance - setup,
-                         tree_stop);
+                         tree_stop, this);
 
   // The point, if any: at -j 1 it is the synced incumbent already, at
   // -j >= 2 it is in this worker's bound until the next sync.

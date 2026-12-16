@@ -233,11 +233,13 @@ void AsyncTreeSearch::workerLoop(HighsInt i) {
   if (i > 0) st.running.fetch_add(1);
   while (!st.stop.load()) {
     // The free-memory floor, after each plunge and at each idle poll.
-    // memoryStop tests it at the pauses, which worker 0 runs, but worker
-    // 0 does not pause while it runs a guessed-cutoff sub-MIP call and
-    // sub-MIPs do not test it, so the other workers do; their stop ends
-    // the call (tree_stop).  Between the readings (one per 0.25 s of
-    // solve time over all callers) a test is one clock read.
+    // memoryStop tests it at the pauses, which worker 0 runs; worker 0
+    // does not pause while it runs a guessed-cutoff sub-MIP call, whose
+    // sub-MIP tests the floor itself (HighsMipSolver::stopRequested), and
+    // a stop set here ends the call too (tree_stop).  A latch the call set
+    // stops the tree at the next pass of any worker.  Between the readings
+    // (one per 0.25 s of solve time over all callers) a test is one clock
+    // read.
     if (!submip && mipdata_->freeMemoryFloorReached()) {
       st.stop.store(true);
       break;

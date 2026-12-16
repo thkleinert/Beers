@@ -20,6 +20,7 @@
 class HighsMipSolver;
 class HighsMipWorker;
 class HighsLpRelaxation;
+struct HighsMipSolverData;
 
 class HighsPrimalHeuristics {
  private:
@@ -48,7 +49,8 @@ class HighsPrimalHeuristics {
                    HighsInt maxleaves, HighsInt maxnodes, HighsInt stallnodes,
                    double guessed_objective_bound = kHighsInf,
                    int64_t lp_iteration_limit = std::numeric_limits<int64_t>::max(),
-                   const std::atomic<bool>* tree_stop = nullptr);
+                   const std::atomic<bool>* tree_stop = nullptr,
+                   const HighsMipSolverData* memory_floor_owner = nullptr);
 
   double determineTargetFixingRate(HighsMipWorker& worker);
 

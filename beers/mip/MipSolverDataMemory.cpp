@@ -7,8 +7,10 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Members of HighsMipSolverData written for Beers: the memory stops (the
 // tree memory limit and the free-memory floor), and the latches of
-// beers::mip::MipLimits they use.  The forked
-// beers/forked/mip/HighsMipSolverData.cpp keeps the upstream members.
+// beers::mip::MipLimits they use; and HighsMipSolver::stopRequested, through
+// which a guessed-cutoff sub-MIP reads the floor of the solve that runs it.
+// The forked beers/forked/mip/HighsMipSolverData.cpp keeps the upstream
+// members.
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
@@ -104,6 +106,18 @@ bool beers::mip::MipLimits::freeMemoryFloorReached(
   floor_rss_mb_.store(r.rss_mb, std::memory_order_relaxed);
   floor_reached_.store(true, std::memory_order_release);
   return true;
+}
+
+// The sub-MIP runs on the thread of the tree worker that called it, while
+// the other workers of that tree call the same floor test: it touches the
+// owner's lock-free latches, its options (not written during the tree) and
+// its solve timer, whose total clock runs, unwritten, for the whole tree.
+// The latch it sets is the one the owner's memoryStop and the asynchronous
+// tree's workers read, so the owner stops with the floor's status and
+// warning at its next limit check or worker-loop pass.
+bool HighsMipSolver::stopRequested() const {
+  return (tree_stop && tree_stop->load(std::memory_order_relaxed)) ||
+         (memory_floor_owner && memory_floor_owner->freeMemoryFloorReached());
 }
 
 // The status and the warning of the tree memory limit are left to the main
