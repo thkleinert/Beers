@@ -341,9 +341,14 @@ namespace beers { namespace util {
   /// here leaves stdout empty.  Warnings and errors go to std::cerr or
   /// stderr, not to this stream.
   std::ostream& log_out();
-  /// Sets the stream of the run log (nullptr: std::cout, the default).  Call
-  /// before a solve, not while one runs; the stream must outlive every solve
-  /// and the process's exit handlers.  Writes from several threads of one
+  /// Sets the stream of the run log (nullptr: std::cout, the default).  The
+  /// setting is process-wide: two solves that run at once in one process
+  /// write to the same stream.  Call before a solve, not while one runs; the
+  /// stream must outlive every solve and the process's exit handlers.  With
+  /// a stream set, styling is off everywhere (log_styled): the rows written
+  /// through the HiGHS log and the live display's frame come unstyled too;
+  /// the live rows themselves still follow the terminal test
+  /// (live_rows_enabled).  Writes from several threads of one
   /// solve reach it as they reach std::cout: a stream that is not safe for
   /// concurrent writes needs a solve at one thread or a synchronising
   /// stream buffer.  The library flushes it where it flushes std::cout.
