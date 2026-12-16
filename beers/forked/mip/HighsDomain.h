@@ -858,7 +858,7 @@ class HighsDomain {
   // it over: the element destructors unregister here, and the detached domain
   // simply loses cut/conflict-row propagation (weaker bounds, never wrong
   // ones). Any stored domchg reasons referring to pool propagators must no
-  // longer be reachable (probePass never backtracks past its own branching
+  // longer be reachable (ProbePass never backtracks past its own branching
   // marks, so the copied stack prefix is never popped).
   void detachFromPools() {
     cutpoolpropagation.clear();

@@ -1,5 +1,5 @@
 // The complementarity probe's cap-out miss run, driven on a hand-built
-// model through HighsMipSolverData::probePass.
+// model through beers::mip::ProbePass.
 //
 // The path (rebase mode, i.e. the probe route on the engine): forced sides
 // that stop at the probe LP's iteration cap form a cap-out run; once the run
@@ -243,8 +243,10 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
   std::fflush(nullptr);
   const std::streamoff census_offset = censusSize();
   const bool proved =
-      data.probePass(dom, lp, cutoff, order, /*stall_limit=*/1000, cancel, out,
-                     config, beers::mip::ProbePassOutputs());
+      beers::mip::ProbePass(data, dom, lp, cutoff, order,
+                            /*stall_limit=*/1000, cancel, out, config,
+                            beers::mip::ProbePassOutputs())
+          .run();
   std::fflush(nullptr);
 
   // --- Outcome: no closure claimed (an improving point exists), the refute

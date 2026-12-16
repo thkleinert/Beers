@@ -419,18 +419,6 @@ std::vector<size_t> HighsMipSolverData::complementarityProbeOrder() const {
                    [&](size_t a, size_t b) { return prio(a) < prio(b); });
   return order;
 }
-// The probe pass is the class ProbePass (ProbePass.h); this runs one.
-bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
-                                   double cutoff,
-                                   const std::vector<size_t>& order,
-                                   size_t stall_limit, std::atomic<bool>& cancel,
-                                   std::vector<HighsDomainChange>& out,
-                                   const ProbePassConfig& config,
-                                   const ProbePassOutputs& outputs) {
-  return ProbePass(*this, dom, lp, cutoff, order, stall_limit, cancel, out,
-                   config, outputs)
-      .run();
-}
 
 // Yield-stall limit for ONE complementarity probe pass -- the number of
 // consecutive probes without a recorded decision that ends the pass. Single
