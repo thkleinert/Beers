@@ -1023,7 +1023,7 @@ namespace beers
             if (res.accepted > 0)
               {
                 u.node.improved();
-                std::cout << u.tag << " run " << u.node.runs
+                beers::util::log_out() << u.tag << " run " << u.node.runs
                           << ": improved incumbent to " << res.accepted_obj
                           << " (" << res.secs << "s, pool " << u.node.secs
                           << "/" << pool << "s)\n";

@@ -967,7 +967,7 @@ namespace beers
             padm_.padm_node_.secs += padm_secs;
             ++padm_.padm_node_.runs;
             if (::beers::util::beers_env_on("BEERS_PADM_DEBUG", false))
-              std::cout << "[padm-node-dbg] run=" << padm_.padm_node_.runs
+              beers::util::log_out() << "[padm-node-dbg] run=" << padm_.padm_node_.runs
                         << " incumbent=" << (have_ub ? 1 : 0)
                         << " clamp=" << (det_effort() ? padm_clamp_factor : 0.0)
                         << "x clamp_hits="
@@ -1069,7 +1069,7 @@ namespace beers
             latches_.node_heur_improved_this_call_ = true;
             cadence.improved();
             if (::beers::util::beers_verbose())
-              std::cout << tag << " run " << cadence.runs
+              beers::util::log_out() << tag << " run " << cadence.runs
                         << ": certified candidate " << injected_obj << " ("
                         << (cadence.secs - secs_before) << "s, pool "
                         << cadence.secs << "/" << pool << "s)\n";
