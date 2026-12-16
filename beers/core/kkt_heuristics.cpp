@@ -1,17 +1,16 @@
 // -----------------------------------------------------------------------------
 /// @file
-/// @brief  Call-point dispatch of KktHeuristics (run_heuristics and the
-///         root-LP, root-done, separation-round and DVS no-point entries).
-///         SolverHeuristics (solver_heuristics.cpp) constructs it.  The
-///         other KktHeuristics and RootHeuristicPass bodies are in the
-///         kkt_heuristics_*.cpp files; the header carries the declarations
-///         and their contract comments.
+/// @brief  KktHeuristics bodies (see kkt_heuristics.h): run_heuristics,
+///         the adoption of the effective bounds, and the root-LP,
+///         root-done, separation-round and node entries.
+///         SolverHeuristics (solver_heuristics.cpp) constructs it.
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 
 #include <beers/core/kkt_heuristics.h>
+#include <beers/core/root_heuristic_pass.h>
 
 #include <beers/data/aux_lp.h>
 #include <beers/util/log_layout.hpp>
@@ -68,7 +67,7 @@ namespace beers
         // run() (none registered: never entered).
         if (!heur_.user.heuristics.empty()
             && !heur_.user.user_solve_started_)
-          user_solve_start(data_out);
+          user_.user_solve_start(data_out);
         switch (call_point)
           {
             case MipHeuristicCallPoint::kFirstRootLp:
@@ -84,6 +83,64 @@ namespace beers
               node_heuristics(data_out, data_in);
               break;
           }
+      }
+
+      void
+      KktHeuristics::adopt_effective_bounds(const HighsCallbackOutput* data_out)
+      {
+        if (!heur_.facts.eff_lb_.empty()) return;   // once
+        if (!data_out || !data_out->effective_col_lower ||
+            !data_out->effective_col_upper)
+          return;
+        const HighsLp& lp = v_.model.getLp();
+        const std::vector<double>& pl = *data_out->effective_col_lower;
+        const std::vector<double>& pu = *data_out->effective_col_upper;
+        const Index n = Index(lp.num_col_);
+        if (Index(pl.size()) != n || Index(pu.size()) != n) return;
+        RealVector lb(lp.col_lower_), ub(lp.col_upper_);
+        const Index n_pv = v_.data.num_primal_vars;
+        const Index d0 = v_.first_dual_var_idx;
+        const Index d1 = d0 + Index(v_.data.num_ll_duals());
+        Count primal = 0, dual = 0, other = 0, pins = 0;
+        for (Index j = 0; j < n; ++j)
+          {
+            const Real nl = std::max(lb[j], Real(pl[j]));
+            const Real nu = std::min(ub[j], Real(pu[j]));
+            if (nl > nu) continue;   // never cross a box (numerical dust)
+            if (!(nl > lb[j] || nu < ub[j])) continue;
+            if (nl == nu && lb[j] < ub[j]) ++pins;
+            if (j < n_pv) ++primal;
+            else if (j >= d0 && j < d1) ++dual;
+            else ++other;
+            lb[j] = nl;
+            ub[j] = nu;
+          }
+        heur_.facts.eff_lb_ = std::move(lb);
+        heur_.facts.eff_ub_ = std::move(ub);
+        const bool log =
+          ::beers::util::beers_env_on("BEERS_PADM_DEBUG", false) ||
+          ::beers::util::beers_verbose();
+        if (log)
+          std::cerr << "[padm-dbg] effective KKT bounds: " << primal
+                    << " primal + " << dual << " dual + " << other
+                    << " other column(s) tightened vs the KKT model (" << pins
+                    << " of them pins)\n";
+        // Every other heuristic LP takes the same effective box.  PADM reads
+        // eff_lb_/eff_ub_ at build time (padm_*_bound_snapshot).  DVS and the
+        // rounding polish are built lazily on a later call and pick it up
+        // then (ensure_rounding / the DVS construction); an instance built
+        // EARLIER is reset or re-pointed here.  Greedy exists since setup,
+        // so its LPs are updated in place.
+        dvs_.adopt_effective_bounds();
+        greedy_.adopt_effective_bounds(log);
+        // NOT the follower_response service's greedy (user_greedy_): see
+        // user_follower_response.
+        if (log)
+          std::cerr << "[eff-bounds] DVS and rounding polish: "
+                    << (primal + dual + other)
+                    << " column(s) tightened (PADM: " << primal
+                    << " primal in the 1st block, " << dual
+                    << " dual in the 2nd)\n";
       }
 
       bool
@@ -159,7 +216,7 @@ namespace beers
             // after the pass, as above
             heur_.latches.heur_root_done_ = true;
             if (heur_.latches.builtin_root_)
-              dvs_nopoint(data_out, data_in, true);
+              dvs_.dvs_nopoint(data_out, data_in, true);
             return;
           }
         if (std::fabs(data_out->mip_primal_bound) < Real(1e30))
@@ -178,96 +235,7 @@ namespace beers
             after_pass = true;
           }
         if (heur_.latches.builtin_root_)
-          dvs_nopoint(data_out, data_in, after_pass);
-      }
-
-      double
-      KktHeuristics::dvs_nopoint_cap() const
-      {
-        // 30 s keeps every measured hit (5.6-26 s at -t 300) and halves the
-        // burn where the start LP alone costs 40-55 s (ex9/ex10)
-        //
-        // Sized from the NOMINAL -t (#27): bnb_time_limit used to be -t
-        // minus the wall preparation time in every mode, so 0.1 of it moved
-        // with machine load, and a fallback that runs to its cap
-        // (mine-90-10_50_50: result=time-nofeas) stopped its last LP at a
-        // load-dependent iteration under BEERS_DETERMINISTIC.  Deterministic
-        // mode now keeps bnb_time_limit nominal anyway
-        // (set_budget_after_preparation); nominal_time_limit makes this cap
-        // the same in wall mode.  heur_budget still clamps the cap to the
-        // effort and wall actually left.
-        const double t = root_primal_config().dvs_nopoint_time;
-        if (t >= 0.0)
-          return t;
-        return std::min(30.0,
-          0.1 * double(heur_.budget.nominal_time_limit));
-      }
-
-      // bilevel_dvs_no_point (default ON, feature_controls.h): the root is done (this call point is
-      // only reached when the root LP is not infeasible), the whole root
-      // portfolio ran -- both passes -- and there is still NO point: run the
-      // root-LP DVS once more, seeded at the last root point the portfolio
-      // saw, in feasibility mode with the large cap (dvs_nopoint_cap,
-      // clamped to the effort and wall left), start presolve and dual-start
-      // IPM.  Once per solve.
-      void
-      KktHeuristics::dvs_nopoint(const HighsCallbackOutput* data_out,
-                                  HighsCallbackInput* data_in,
-                                  bool after_pass)
-      {
-        if (!heur_.options.features.bilevel_dvs_no_point
-            || heur_.dvs.dvs_nopoint_done_)
-          return;
-        heur_.dvs.dvs_nopoint_done_ = true;
-        // data_out is the ENTRY snapshot: a portfolio pass run in this same
-        // callback may have injected a point it does not show yet.
-        if (std::fabs(data_out->mip_primal_bound) < Real(1e30)
-            || (after_pass && heur_.latches.last_pass_found_))
-          return;
-        // the end-of-root bound is at least as tight as the first root
-        // LP's (the fallback stops at it, to the solver's gap)
-        if (std::fabs(data_out->mip_dual_bound) < Real(1e30))
-          heur_.root_dual_bound_ = data_out->mip_dual_bound;
-        std::vector<HeurCandidate> cands;
-        heur_.results.clear_heur_results();
-        // up to 30 s: the Heuristics row is live meanwhile on a terminal,
-        // as in the root portfolio pass (stopped before the injection)
-        ::beers::util::LiveRow live_row(
-          "Heuristics", [this] { return heur_.results.heur_progress_text(); });
-        dvs_from_rootlp(cands, data_out, dvs_nopoint_cap(), true, true,
-                   "dvs-nopoint");
-        live_row.stop();
-        if (heur_.results.heur_results_.empty())
-          return;
-        inject_best(cands, data_in, data_out->mip_primal_bound);
-        print_heuristics_table();
-        data_in->user_printed_log = true;
-      }
-
-      unsigned long long
-      KktHeuristics::vec_fingerprint(const RealVector& v)
-      {
-        unsigned long long h = 1469598103934665603ULL;
-        for (const Real x : v)
-          {
-            unsigned long long bits = 0;
-            static_assert(sizeof(bits) >= sizeof(double), "fp width");
-            std::memcpy(&bits, &x, sizeof(double));
-            for (int b = 0; b < 8; ++b)
-              {
-                h ^= (bits >> (8 * b)) & 0xffULL;
-                h *= 1099511628211ULL;
-              }
-          }
-        return h;
-      }
-
-      bool
-      KktHeuristics::round2_diff_on()
-      {
-        static const bool v =
-          ::beers::util::beers_env_on("BEERS_ROUND2_DIFF", false);
-        return v;
+          dvs_.dvs_nopoint(data_out, data_in, after_pass);
       }
 
       void
@@ -287,13 +255,14 @@ namespace beers
         const size_t attr_from = heur_.results.heur_results_.size();
         bool ran = false;
         if (heur_.latches.builtin_root_)
-          ran = sepa_round_builtin(data_out, cands);
+          ran = greedy_.sepa_round_builtin(data_out, cands);
         if (!heur_.user.heuristics.empty())
-          ran = sepa_round_user(data_out, data_in, cands) || ran;
+          ran = user_.sepa_round_user(data_out, data_in, cands) || ran;
         if (!ran)
           return;
-        inject_best(cands, data_in, data_out->mip_primal_bound);
-        emit_attribution("sepa", data_out->mip_primal_bound, attr_from);
+        injector_.inject_best(cands, data_in, data_out->mip_primal_bound);
+        report_.emit_attribution("sepa", data_out->mip_primal_bound,
+                                 attr_from);
         for (const HeurCandidate& c : cands)
           if (c.cert == HeurCandidate::Cert::kAccepted)
             {
@@ -304,61 +273,77 @@ namespace beers
             }
       }
 
-      bool
-      KktHeuristics::sepa_round_builtin(const HighsCallbackOutput* data_out,
-                                        std::vector<HeurCandidate>& cands)
+      void
+      KktHeuristics::run_root_heuristic_pass(
+        const HighsCallbackOutput* data_out, HighsCallbackInput* data_in,
+        unsigned user_bits)
       {
-        // greedy is this lane's ONLY producer (round-relax, the other one,
-        // was deleted), so rounding_enabled_ cannot keep it useful.  With
-        // the second disjunct still in, the 103 coupling-gated instances
-        // -- greedy off, rounding on by default -- passed this guard on
-        // EVERY separation round and paid ensure_rounding(), an O(nnz)
-        // decode_key, a sepa_round_sigmas_ insert and a root_dual_bound_
-        // overwrite, to then inject_best over an empty vector.
-        if (!heur_.latches.greedy_enabled_)
-          return false;
-        if (Dimension(data_out->mip_solution.size())
-            != ::beers::util::hgs_num_vars(v_.model))
-          return false;   // no point published
-        // Same sizing as the portfolio pass, via the one shared formula: this
-        // lane used to re-grow the pool with the root-work multiplier of its
-        // own, so by the late separation rounds it disagreed with the pass
-        // about how big the budget was.  With the fraction-of-limit pool the
-        // re-grow is a no-op, which is the point.
-        heur_.budget.heur_pool_ =
-          std::max(heur_.budget.heur_pool_, heur_.budget.heur_pool_size());
-        if (heur_.budget.heur_pool_ > Real(0)
-            && heur_.budget.heur_pool_left() <= Real(0))
+        RootHeuristicPass pass(greedy_, padm_, dvs_, user_, injector_,
+                               report_, heur_, v_, data_out, data_in,
+                               user_bits);
+        pass.run();
+      }
+
+      void
+      KktHeuristics::node_heuristics(const HighsCallbackOutput* data_out,
+                      HighsCallbackInput* data_in)
+      {
+        if (::beers::util::beers_env_on("BEERS_PADM_DEBUG", false))
+          std::cout << "[padm-node-debug] node query, published size="
+                    << data_out->mip_solution.size() << "\n";
+        report_.stratcut_diag("node", data_out);
+        // Warm-up gate for the node heuristics (PADM re-solve, user kNode
+        // heuristics): hold off until the search has run past
+        // BEERS_NODE_HEUR_START (default 5s). Easy instances finish inside
+        // the warm-up and never pay; only genuinely hard instances, still
+        // running after it, get node-level heuristic effort.
+        if (!heur_.latches.node_heur_off_
+            && heur_.budget.heur_clock(data_out)
+                 >= heur_.options.node_heur_start)
           {
-            heur_.results.tally_skip("greedy-sepa",   // heuristics report
-                                    MipHeuristicTally::kRootPool);
-            return false;
+            heur_.latches.node_heur_ran_this_call_ = false;
+            heur_.latches.node_heur_improved_this_call_ = false;
+            padm_.padm_run_node(data_out, data_in);
+            // Hard-stop bookkeeping: only genuine RUNS (past each
+            // heuristic's budget/backoff/dedup guards) count toward the
+            // dry streak; a callback where both were skipped is not a
+            // "dry pass".  An improvement resets the streak.
+            //
+            // NO-INCUMBENT EXEMPTION.  "No improvement" presupposes an
+            // incumbent to improve: with best-sol = inf the test is
+            // vacuously true on every pass, so the streak filled up and
+            // permanently disabled the only remaining primal effort on
+            // exactly the instances that never found a point (measured:
+            // nidda_50_50 / mine-166-5_50_50, total heuristic time 0.07s of
+            // 300s -- see the unsolved census in the review backlog).
+            // Passes without an incumbent neither count nor reset; the
+            // streak only runs once there is a solution to improve on.
+            const bool have_incumbent =
+              std::fabs(data_out->mip_primal_bound) < Real(1e30);
+            if (heur_.latches.node_heur_dry_max_ > Count(0) &&
+                heur_.latches.node_heur_ran_this_call_ && have_incumbent)
+              {
+                if (heur_.latches.node_heur_improved_this_call_)
+                  heur_.latches.node_heur_dry_streak_ = Count(0);
+                else if (++heur_.latches.node_heur_dry_streak_
+                         >= heur_.latches.node_heur_dry_max_)
+                  {
+                    heur_.latches.node_heur_off_ = true;
+                    if (::beers::util::beers_verbose())
+                      std::cout << "[node-heur] no improvement in "
+                                << heur_.latches.node_heur_dry_streak_
+                                << " consecutive node passes -- disabling "
+                                   "node heuristics for the rest of the "
+                                   "solve\n";
+                  }
+              }
           }
-        ensure_rounding();
-        const std::string key =
-          heur_.rounding.engine->decode_key(data_out->mip_solution);
-        if (!heur_.latches.sepa_round_sigmas_.insert(key).second)
-          return false;   // face already tried at an earlier round
-        heur_.root_dual_bound_ = data_out->mip_dual_bound;
-        if (heur_.latches.greedy_enabled_)
-          {
-            // fresh thread: aux solves must not run on the engine thread
-            // (thread-local scheduler mismatch; see polish_candidate)
-            auto gfut = std::async(std::launch::async,
-              [this, data_out]
-              { return greedy_compute_root(data_out); });
-            bool gfound = false;
-            try { gfound = gfut.get(); }
-            catch (const std::exception&) { gfound = false; }
-            cands.push_back(
-              greedy_candidate(gfound, "[greedy-sepa]", "greedy-sepa"));
-            // NOTE: this candidate carries producer == kGreedy and is NOT
-            // polished -- see polish_candidate's header.  Anyone writing
-            // "polish every kGreedy candidate" wires this lane by accident
-            // and pays a 5 s cap PER SEPARATION ROUND; on biella1_0_100
-            // that is 35 s against a 1.75 s solve.
-          }
-        return true;   // the caller injects
+        // User heuristics: OUTSIDE the built-ins' warm-up gate, dry-streak
+        // bookkeeping and kill switch -- they have their own budget, their
+        // own warm-up (HeuristicSchedule::node_start) and keep running after
+        // the built-in node heuristics latch off.
+        if (!heur_.user.heuristics.empty())
+          user_.user_run_node(data_out, data_in);
       }
 
   } // namespace core

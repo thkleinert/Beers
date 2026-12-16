@@ -120,6 +120,20 @@ namespace beers { namespace core {
       bool padm_lazy_failed_ = false;
   };
 
+  // The point the greedy completion hands PADM: PADM's warm start and
+  // objective cut (PadmDriver::padm_run_root).  Written by the root pass
+  // (RootHeuristicPass::hand_greedy_seed), read by PADM.
+  struct GreedySeed
+  {
+      using Real       = double;
+      using RealVector = std::vector<Real>;
+
+      bool       have_greedy_seed_ = false;
+      Real       greedy_seed_obj_ = Real(1e300);
+      RealVector greedy_seed_xy_;
+      RealVector greedy_seed_duals_;
+  };
+
   // Greedy follower-response heuristic (root, peer of PADM): the engine,
   // the wall time of its last run, and the point it hands PADM.
   struct GreedyState
@@ -130,16 +144,13 @@ namespace beers { namespace core {
 
       Real greedy_secs_ = Real(0);         // wall time of the last greedy run
       // Whether the last run started with a point in hand (heuristics
-      // report; HeuristicManager::point_in_hand).
+      // report; HeuristicFacts::point_in_hand).
       bool run_had_point_ = false;
       std::unique_ptr<GreedyHeuristic> engine;
 
       // Greedy runs ahead of PADM and its point becomes PADM's warm start +
       // objective cut (see configure_root_heuristic_engines).
-      bool       have_greedy_seed_ = false;
-      Real       greedy_seed_obj_ = Real(1e300);
-      RealVector greedy_seed_xy_;
-      RealVector greedy_seed_duals_;
+      GreedySeed seed;
       /// Share of ALL rows that are upper-level rows containing lower-level
       /// variables; drives the greedy coupling gate.
       Real       coupling_frac_ = Real(0);

@@ -277,33 +277,32 @@ set(highs_sources
     ../beers/core/bilevel_greedy.cpp
     ../beers/core/bilevel_heuristic.cpp
     ../beers/core/bilevel_rounding.cpp
+    ../beers/core/candidate_injector.cpp
     ../beers/core/dual_vertex_search.cpp
     ../beers/core/dual_bound_provider.cpp
+    ../beers/core/dvs_driver.cpp
     ../beers/core/feature_controls.cpp
     ../beers/core/gated_network_structure.cpp
+    ../beers/core/greedy_driver.cpp
     ../beers/core/heuristic_budget.cpp
     ../beers/core/heuristic_engine_state.cpp
+    ../beers/core/heuristic_facts.cpp
     ../beers/core/heuristic_manager.cpp
     ../beers/core/heuristic_options.cpp
+    ../beers/core/heuristic_report.cpp
     ../beers/core/kkt_heuristics.cpp
-    ../beers/core/kkt_heuristics_bounds.cpp
-    ../beers/core/kkt_heuristics_candidates.cpp
-    ../beers/core/kkt_heuristics_dvs.cpp
-    ../beers/core/kkt_heuristics_greedy.cpp
-    ../beers/core/kkt_heuristics_node.cpp
-    ../beers/core/kkt_heuristics_padm.cpp
-    ../beers/core/kkt_heuristics_report.cpp
-    ../beers/core/kkt_heuristics_root_pass.cpp
-    ../beers/core/kkt_heuristics_user.cpp
     ../beers/core/sd_exact_row.cpp
     ../beers/core/kkt_reformulation.cpp
     ../beers/core/lambda_bound_derivation.cpp
     ../beers/core/ll_presolve.cpp
+    ../beers/core/padm_driver.cpp
+    ../beers/core/root_heuristic_pass.cpp
     ../beers/core/follower_unboundedness.cpp
     ../beers/core/solver.cpp
     ../beers/core/solver_heuristics.cpp
     ../beers/core/strategy_cuts.cpp
     ../beers/core/ul_presolve.cpp
+    ../beers/core/user_heuristic_host.cpp
     ../beers/core/version.cpp
     ../beers/data/aux_file_parser.cpp
     ../beers/data/aux_lp.cpp
@@ -495,25 +494,33 @@ set(highs_headers
     ../beers/core/bilevel_greedy.h
     ../beers/core/bilevel_heuristic.h
     ../beers/core/bilevel_rounding.h
+    ../beers/core/candidate_injector.h
     ../beers/core/dual_vertex_search.h
     ../beers/core/dual_bound_provider.h
+    ../beers/core/dvs_driver.h
     ../beers/core/gated_network_structure.h
+    ../beers/core/greedy_driver.h
     ../beers/core/heuristic_budget.h
     ../beers/core/heuristic_engine_state.h
+    ../beers/core/heuristic_facts.h
     ../beers/core/heuristic_latches.h
     ../beers/core/heuristic_manager.h
     ../beers/core/heuristic_options.h
+    ../beers/core/heuristic_report.h
     ../beers/core/heuristic_results.h
     ../beers/core/kkt_heuristics.h
     ../beers/core/sd_exact_row.h
     ../beers/core/kkt_reformulation.h
     ../beers/core/lambda_bound_derivation.h
     ../beers/core/ll_presolve.h
+    ../beers/core/padm_driver.h
+    ../beers/core/root_heuristic_pass.h
     ../beers/core/follower_unboundedness.h
     ../beers/core/solver.h
     ../beers/core/solver_heuristics.h
     ../beers/core/strategy_cuts.h
     ../beers/core/ul_presolve.h
+    ../beers/core/user_heuristic_host.h
     ../beers/core/lambda_bound_oracle.hpp
     ../beers/core/options.hpp
     ../beers/core/status_codes.hpp
