@@ -327,17 +327,19 @@ namespace beers { namespace util {
   /// process's exit handlers.
   void set_live_display(LiveDisplay* display);
 
-  /// The stream of the library's run log: every line the library writes
-  /// to stdout (the configuration banner, the instance and phase blocks,
-  /// the heuristics table, the solving report and the -V diagnostics).
+  /// The stream of the library's run log: the lines the Beers layers write
+  /// themselves (the configuration banner, the bilevel presolve and
+  /// reformulation blocks, the heuristics rows, the -V diagnostics).
   /// std::cout unless a host program set another (set_log_stream).  Safe
   /// to call from any thread; tree workers and PADM lanes write through it.
   ///
-  /// It does not cover the log of the solver object's MIP and LP layers
-  /// that comes from HiGHS (highsLogUser, highsLogDev and their printf):
-  /// that log follows the HiGHS options of the solve (output_flag,
-  /// log_to_console, log_file) and the HiGHS log callback.  Warnings and
-  /// errors go to std::cerr or stderr, not to this stream.
+  /// The blocks the MIP layer writes through the HiGHS log (highsLogUser:
+  /// the presolve rows, Root, Branch-and-bound, the solving report) and
+  /// the log of the HiGHS code itself are not on this stream: they follow
+  /// the HiGHS options of the solve (output_flag, log_to_console, log_file;
+  /// Options::add_highs_option), so log_to_console=false with a stream set
+  /// here leaves stdout empty.  Warnings and errors go to std::cerr or
+  /// stderr, not to this stream.
   std::ostream& log_out();
   /// Sets the stream of the run log (nullptr: std::cout, the default).  Call
   /// before a solve, not while one runs; the stream must outlive every solve
