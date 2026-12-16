@@ -698,6 +698,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- A pull request that changes only documentation or the website no longer
+  waits forever for the required `build-test-linux` check: CI starts and
+  skips the build, which counts as passed. Pull requests touching the website
+  or the files it reads now build the site.
 - `beers --help` lists every branching rule `-b` accepts and says what
   `-Q 0` does; the README and `solver_options.md` count 22 test-program
   variables; the website no longer scrolls sideways on narrow screens and
