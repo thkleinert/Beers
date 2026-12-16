@@ -31,7 +31,7 @@
 #include <beers/core/heuristic_facts.h>
 #include <beers/core/heuristic_options.h>
 #include <beers/core/heuristic_results.h>
-#include <beers/core/kkt_reformulation.h>
+#include <beers/core/kkt_model.h>
 
 namespace beers
 {
@@ -40,12 +40,12 @@ namespace beers
     class UserHeuristicHost
     {
     public:
-      using Real            = KktReformulation::Real;
-      using Dimension       = KktReformulation::Dimension;
-      using Count           = KktReformulation::Count;
-      using Index           = KktReformulation::Index;
-      using RealVector      = KktReformulation::RealVector;
-      using InstanceData    = KktReformulation::InstanceData;
+      using Real            = KktModel::Real;
+      using Dimension       = KktModel::Dimension;
+      using Count           = KktModel::Count;
+      using Index           = KktModel::Index;
+      using RealVector      = KktModel::RealVector;
+      using InstanceData    = KktModel::InstanceData;
       using GreedyHeuristic = greedy::BilevelGreedy;
 
       UserHeuristicHost(const KktView& v, UserHeuristicState& user,

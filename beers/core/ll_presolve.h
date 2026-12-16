@@ -152,7 +152,7 @@ namespace beers
      * @class LLPresolve
      * @brief Follower-only presolve (spec C1).
      *
-     * Usage (KktReformulation::build_model / derive_dual_facts):
+     * Usage (KktModel::build_model / derive_dual_facts):
      *   1. run(data)                -- BEFORE ModelBuilder::hpr.  Pins bounds
      *      in data.primal_vars and flips LL row senses in
      *      data.constraint_sense; remembers the rest for the steps below.
@@ -309,7 +309,7 @@ namespace beers
       // pin -- is satisfied by the shifted
       // dual too, so gating on finiteness alone refused pins for nothing.
       // (measurements + the closed form's own exposure to the same free-dual
-      //  configuration: kkt_reformulation::report_c1d_absorption,
+      //  configuration: KktModel::report_c1d_absorption,
       //  BEERS_C1D_ABSORB_STATS=1)
       //
       // THE LB SIDE DOES NOT REUSE absorption_certified(), AND MUST NOT.  That
@@ -445,7 +445,7 @@ namespace beers
       // (GLOBAL), or -1.  Detection, not commit -- pair with
       // dominated_ub_pinned() when the model's actual dual choice matters.
       // Read-only; exposed for the absorption audit
-      // (kkt_reformulation::report_c1d_absorption).
+      // (KktModel::report_c1d_absorption).
       Index dominated_ub_row(Index var_idx) const;
 
       // Same for the LOWER side.  Consumer: the greedy dual shift, which needs
@@ -540,7 +540,7 @@ namespace beers
       // holds at EVERY KKT dual holds at the shifted one, which is itself a
       // KKT dual -- no absorption argument needed.
       //
-      // The ONE classifier: KktReformulation::derive_and_apply_lambda_bounds
+      // The ONE classifier: KktModel::derive_and_apply_lambda_bounds
       // runs it on every LL row right after the closed form and stamps
       // Validity::kRepresentative into the facts table where it holds.
       // apply_dominated and the audit (report_c1d_absorption) both read that

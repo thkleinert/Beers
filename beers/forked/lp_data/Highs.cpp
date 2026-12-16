@@ -927,7 +927,7 @@ HighsStatus Highs::run() {
   if (status != HighsStatus::kOk) return status;
 
   // A bilevel model reports its own size and coefficient ranges as rows of
-  // the KKT model block (KktReformulation::print_kkt_model_block), in the
+  // the KKT model block (KktModel::print_kkt_model_block), in the
   // log's one geometry and once rather than twice; a vanilla MIP gets the
   // stock sentence here.
   if (!model_.lp_.bilevel_.from_bilevel_driver() ||

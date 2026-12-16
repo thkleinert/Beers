@@ -424,7 +424,7 @@ class HighsLp {
     FollowerFreeDuals follower_free_duals;
 
     // Did the bilevel driver produce this model?  Set once, by the driver
-    // itself (Highs::setBilevelDriverModel from KktReformulation::configure),
+    // itself (Highs::setBilevelDriverModel from KktModel::configure),
     // because the question cannot be answered from the model's contents: the
     // KKT reformulation carries complementarity pairs, the exact-SD form
     // binarizes the leader and DROPS every pair, and a lower level that
@@ -445,7 +445,7 @@ class HighsLp {
     bool from_driver = false;
 
     // Does this model carry the exact strong-duality rows of a leader whose
-    // linking columns are binary (KktReformulation::enable_sd_exact_mode)
+    // linking columns are binary (KktModel::enable_sd_exact_mode)
     // NEXT TO its complementarity pairs?  With those rows every point with
     // an integral leader that satisfies the rows is bilevel feasible, so the
     // integer program on the rows alone is a complete formulation and the

@@ -138,7 +138,6 @@ namespace beers
             // opens the round (see the coupling gate in
             // HeuristicManager::configure_root_engines for the measured
             // instances).
-            m_.greedy.seed.have_greedy_seed_ = false;
             // Pool state at the start of the SEED-DEPENDENT block, so a
             // second seed pass (below) can be handed exactly the budget
             // the first one saw instead of the first one's leftovers --
@@ -708,10 +707,7 @@ namespace beers
         // pushed yet, so it reads as "best in hand, excluding me".
         if (gc.found && seed_improves(gc.obj))
           {
-            m_.greedy.seed.have_greedy_seed_   = true;
-            m_.greedy.seed.greedy_seed_obj_    = gc.obj;
-            m_.greedy.seed.greedy_seed_xy_     = gc.xy;
-            m_.greedy.seed.greedy_seed_duals_  = gc.duals;
+            greedy_seed_ = PadmDriver::GreedySeed{gc.obj, gc.xy};
           }
       }
 
@@ -824,7 +820,8 @@ namespace beers
         // spent the pool, but a run floored at 1 s is not an attempt.
         const bool had_point = have_point();
         HeurCandidate pc = padm_.padm_run_root(
-          seed, padm_pass_best_, padm_min_cap(), tag, row, alt_seed);
+          seed, padm_pass_best_, greedy_seed_ ? &*greedy_seed_ : nullptr,
+          padm_min_cap(), tag, row, alt_seed);
         padm_charge_nopoint(pc, had_point);
         cands_.push_back(std::move(pc));
       }
@@ -852,7 +849,7 @@ namespace beers
       void
       RootHeuristicPass::run_padm_lifted()
       {
-        if (!lifted_ || m_.greedy.seed.have_greedy_seed_
+        if (!lifted_ || greedy_seed_
             || !m_.options.padm_root.root)
           return;
         stopped_at_bound_ = stopped_at_bound_ || heur_proves_optimal();
@@ -874,7 +871,7 @@ namespace beers
             return;
           }
         HeurCandidate pc = padm_.padm_run_root(
-          lifted_.get(), padm_pass_best_, min_cap, "[padm-lift]",
+          lifted_.get(), padm_pass_best_, nullptr, min_cap, "[padm-lift]",
           "padm-lift", true);
         padm_charge_nopoint(pc, !nopoint_root);
         cands_.push_back(std::move(pc));
@@ -1092,13 +1089,12 @@ namespace beers
             alt.mip_solution_alt.clear();
             const Real spent_primary = m_.budget.heur_spent_;
             m_.budget.heur_spent_ = heur_spent_before_seed_pass_;
-            // Save the primary pass's greedy seed: node PADM must keep
-            // seeing it, so the alternate pass only borrows the slot.
-            const bool  save_have = m_.greedy.seed.have_greedy_seed_;
-            const Real  save_obj  = m_.greedy.seed.greedy_seed_obj_;
-            RealVector  save_xy   = m_.greedy.seed.greedy_seed_xy_;
-            RealVector  save_du   = m_.greedy.seed.greedy_seed_duals_;
-            m_.greedy.seed.have_greedy_seed_ = false;
+            // The alternate pass starts without a greedy seed and hands
+            // PADM only its own completion; the primary pass's seed is put
+            // back after it.
+            std::optional<PadmDriver::GreedySeed> primary_seed =
+              std::move(greedy_seed_);
+            greedy_seed_.reset();
             // Same order decision as the primary pass, for the same
             // reason: the alternate pass is the primary pass on a second
             // root point, and it is where the 933966 loss was actually
@@ -1107,10 +1103,7 @@ namespace beers
             run_greedy(&alt, "[greedy-alt]", "greedy-alt",
                        "[round-cand-alt]");
             run_padm(&alt, "[padm-alt]", "padm-alt", true);
-            m_.greedy.seed.have_greedy_seed_  = save_have;
-            m_.greedy.seed.greedy_seed_obj_   = save_obj;
-            m_.greedy.seed.greedy_seed_xy_    = std::move(save_xy);
-            m_.greedy.seed.greedy_seed_duals_ = std::move(save_du);
+            greedy_seed_ = std::move(primary_seed);
             // Charge BOTH passes to the pool (the alternate pass ran
             // on a rewound counter only so that its budget matched).
             m_.budget.heur_spent_ =
