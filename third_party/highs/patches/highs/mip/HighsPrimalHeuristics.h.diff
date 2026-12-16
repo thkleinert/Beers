@@ -10,7 +10,13 @@
  #include <vector>
  
  #include "lp_data/HStruct.h"
-@@ -22,10 +25,15 @@
+@@ -17,15 +20,21 @@
+ class HighsMipSolver;
+ class HighsMipWorker;
+ class HighsLpRelaxation;
++struct HighsMipSolverData;
+ 
+ class HighsPrimalHeuristics {
   private:
    const HighsMipSolver& mipsolver;
    std::vector<HighsInt> intcols;
@@ -26,7 +32,7 @@
  
    HighsRandom randgen;
  
-@@ -34,10 +42,13 @@
+@@ -34,10 +43,14 @@
  
    void setupIntCols();
  
@@ -38,11 +44,12 @@
 +                   HighsInt maxleaves, HighsInt maxnodes, HighsInt stallnodes,
 +                   double guessed_objective_bound = kHighsInf,
 +                   int64_t lp_iteration_limit = std::numeric_limits<int64_t>::max(),
-+                   const std::atomic<bool>* tree_stop = nullptr);
++                   const std::atomic<bool>* tree_stop = nullptr,
++                   const HighsMipSolverData* memory_floor_owner = nullptr);
  
    double determineTargetFixingRate(HighsMipWorker& worker);
  
-@@ -46,6 +57,19 @@
+@@ -46,6 +59,19 @@
    void RENS(HighsMipWorker& worker, const std::vector<double>& relaxationsol);
  
    void RINS(HighsMipWorker& worker, const std::vector<double>& relaxationsol);
@@ -62,7 +69,7 @@
  
    void feasibilityPump(HighsMipWorker& worker);
  
-@@ -76,17 +100,6 @@
+@@ -76,17 +102,6 @@
    bool trySolution(const std::vector<double>& solution,
                     const int solution_source, HighsMipWorker& worker);
  
