@@ -25,7 +25,7 @@
 #include <beers/core/heuristic_budget.h>
 #include <beers/core/heuristic_engine_state.h>
 #include <beers/core/heuristic_results.h>
-#include <beers/core/kkt_reformulation.h>
+#include <beers/core/kkt_model.h>
 
 namespace beers
 {
@@ -34,8 +34,8 @@ namespace beers
     class HeuristicReport
     {
     public:
-      using Real      = KktReformulation::Real;
-      using Dimension = KktReformulation::Dimension;
+      using Real      = KktModel::Real;
+      using Dimension = KktModel::Dimension;
       using UserHeuristic = UserHeuristicState::UserHeuristic;
 
       // `padm_node`: node PADM's cadence (its cumulative node pool charge);

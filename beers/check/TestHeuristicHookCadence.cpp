@@ -10,6 +10,7 @@
 
 #include "Highs.h"
 #include "beers/core/kkt_reformulation.h"
+#include "beers/core/kkt_model.h"
 #include "beers/core/solver.h"
 #include "beers/core/solver_heuristics.h"
 #include "beers/data/file_handling.hpp"
@@ -49,7 +50,7 @@ class ReplaceHook final : public beers::BilevelHeuristic {
     return s;
   }
   void on_solve_start(const beers::BilevelHeuristicContext&) override {
-    const_cast<Highs&>(problem_.kkt_model()).setMipHeuristicHook(&hook_);
+    const_cast<Highs&>(problem_.model().kkt_model()).setMipHeuristicHook(&hook_);
   }
   void run(const beers::BilevelHeuristicContext&,
            beers::BilevelCandidateSink&) override {}
@@ -132,15 +133,15 @@ TEST_CASE("replacement-hook-node-cadence", "[heuristic_hook]") {
 // replacement hook neither knows nor sets.
 long long rerunNodeCalls(beers::core::KktReformulation& problem,
                          int node_freq) {
-  beers::core::SolverHeuristics heuristics(problem);
+  beers::core::SolverHeuristics heuristics(problem.model());
   beers::core::SolverHeuristics::PadmRootOptions opts;
   opts.root = false;
   opts.node_freq = node_freq;
   heuristics.setup_root_heuristics(opts);
   NodeCallCounter hook;
-  const_cast<Highs&>(problem.kkt_model()).setMipHeuristicHook(&hook);
-  problem.run_mip(60.0);
-  const_cast<Highs&>(problem.kkt_model()).setMipHeuristicHook(nullptr);
+  const_cast<Highs&>(problem.model().kkt_model()).setMipHeuristicHook(&hook);
+  problem.model().run_mip(60.0);
+  const_cast<Highs&>(problem.model().kkt_model()).setMipHeuristicHook(nullptr);
   return hook.node_calls;
 }
 
@@ -207,14 +208,14 @@ TEST_CASE("heuristic-state-per-solver", "[heuristic_hook]") {
   const int first_runs = first->runs;
 
   auto second = std::make_shared<CountingHeuristic>("second");
-  beers::core::SolverHeuristics heuristics(problem);
+  beers::core::SolverHeuristics heuristics(problem.model());
   REQUIRE(heuristics.num_user_heuristics() == 0);
   heuristics.add_user_heuristic(second);
   beers::core::SolverHeuristics::PadmRootOptions opts;
   opts.root = false;
   opts.node_freq = 0;
   heuristics.setup_root_heuristics(opts);
-  problem.run_mip(60.0);
+  problem.model().run_mip(60.0);
   // the second registration starts and runs; the first one is not called
   REQUIRE(second->starts == 1);
   REQUIRE(second->runs > 0);

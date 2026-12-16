@@ -60,6 +60,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The public problem type `KktReformulation` (`beers/core/kkt_reformulation.h`)
+  declares what a library user calls: the constructor, `mip_lp_allowed`,
+  `relaxation_refusal`, `instance_data` and `relaxation_mode`; the KKT model
+  and its pipeline are the internal class `KktModel` (`kkt_model.h`, not
+  installed). The header reaches 7 headers instead of 84, and twenty support
+  headers are no longer installed; trees and output identical.
 - `KktHeuristics` is the thin dispatcher of the heuristic drivers: it
   decides what runs at which call point and builds the drivers, and
   `RootHeuristicPass` has its own header and calls the drivers; trees and
