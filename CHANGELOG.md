@@ -60,6 +60,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- Node PADM runs through the shared PADM run path (`padm_run_core`) as a
+  run specification, and one function chooses the opening PADM penalty;
+  trees and output identical.
 - `KktHeuristics` is the thin dispatcher of the heuristic drivers: it
   decides what runs at which call point and builds the drivers, and
   `RootHeuristicPass` has its own header and calls the drivers; trees and
