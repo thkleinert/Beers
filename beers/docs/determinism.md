@@ -135,11 +135,19 @@ interface's `cumulativeWork()`) is not added: such a relaxation's LPs book
 nothing unless it attaches them.
 
 **One solve per `Solver`.** W starts at zero with each MIP solve (its accounts
-live in the MIP solver's data). The heuristics report's tallies and the root
-pool's running total `heur_charged_total_` live in `SolverHeuristics`, as
-long as the `Solver`, like the rest of the heuristic budget state (the node
-pools, the latches); none of it is reset between two `Solver::solve` calls on
-one object, so a second solve would add to the first one's rows.
+live in the MIP solver's data). The heuristics report's tallies and the
+heuristic ledger live in `SolverHeuristics`, as long as the `Solver`, like
+the rest of the heuristic budget state (the latches); none of it is reset
+between two `Solver::solve` calls on one object, so a second solve would add
+to the first one's rows and accounts.
+
+**The heuristic ledger reads W.** Every built-in engine's effort is admitted
+against the solve's work W ([heuristics.md](heuristics.md), "The heuristic
+ledger"): the MIP solver hands W over before every heuristic call. At `-j 1`
+under `BEERS_DETERMINISTIC` W is deterministic at every read, so the
+ledger's decisions are too; the ledger's constants do not involve `-t`, so a
+solved instance's tree does not depend on the time limit as long as no
+grant reaches the deadline clamp (`beers_heuristic_ledger_time_limits`).
 
 **When the workers' work becomes visible.** The master worker's tally and the
 solving thread's accounts are current at every read. The other tree workers'
@@ -306,9 +314,8 @@ object), so they apply to it on every simplex solver:
   the user services and the PADM lanes in deterministic mode; #31's
   max(1, 5 x cap) + 0.05 s polish net was therefore not ported);
 - `build_polish()` clears its bookkeeping before a rebuild;
-- the no-point DVS cap reads `nominal_time_limit`; deterministic mode already
-  keeps `bnb_time_limit` nominal (`set_budget_after_preparation`), so the
-  change only matters in wall mode there.
+- the no-point DVS cap read `nominal_time_limit` (since the heuristic
+  ledger it is a fixed 30 per call, under the ledger's no-point account).
 
 The subsections below are #31's record as written for the raw-`Highs`
 branch.  Where they describe a deterministic-mode wall net or a budget sized
@@ -330,7 +337,7 @@ the relative parts apply in wall mode only, see above):
 | user dual completion (`user_complete_duals`) | per solve: min(`-t` deadline left, max(1, kHeurWallFactor x budget) + 0.05 s) |
 | user follower response | per call: min(`-t` left, max(1, kHeurWallFactor x cap) + 0.05 s) |
 | PADM (`padm_run_root`) | max(1, `-t` left): the `-t` deadline only, floored at 1 s, no factor x cap; every LP block solve is tick-clamped at 1x the remaining budget since 2026-11-15 (see "Root-PADM work budget") |
-| node PADM (`padm_run_node`) | per run: min(`-t` left, max(1, kHeurWallFactor x F x budget) + 0.05 s), F = the block-solve clamp factor (1 with an incumbent or a MIP 1st block, 5 otherwise); see "Node-PADM work budget" |
+| node PADM (`padm_run_node`) | per run: the `-t` deadline only; every LP block solve is tick-clamped at 1x the run's remaining budget (the ledger's grant), with or without an incumbent; see "Node-PADM work budget" |
 | PADM lane (`padm_run_lane`; default on at `-j` >= 2, `bilevel_padm_lanes=on`) | min(max(1, `-t` left), max(1, kLaneWallFactor x time_cap) - time spent since the lane's t0); kLaneWallFactor = 2 (`padm_driver.h`) |
 | greedy follower LP (`BilevelGreedy::solve_time_limit`) | the `-t` deadline only (no factor x cap) |
 | rounding polish (`BilevelRounding::run`, #27) | per FIRE: min(`-t` left, max(1, kHeurWallFactor x cap) + 0.05 s), shared by its solves |
@@ -356,8 +363,9 @@ load in its last digits.  That is invisible until a heuristic runs to the
 cap: then the stop tick of its last LP moves with it.  mine-90-10_50_50 at
 `-j 1 -t 60` showed exactly that in the no-point DVS fallback (lp_iters
 82,068-82,084, `result=time-nofeas`); the wall safety net never bound.
-`dvs_nopoint_cap()` reads `HeuristicBudget::nominal_time_limit`, the `-t`
-as given, and `beers_dvs_nopoint_repro` repeats that run three times.
+`dvs_nopoint_cap()` read `HeuristicBudget::nominal_time_limit`, the `-t`
+as given; since the heuristic ledger it is a constant (30), and
+`beers_dvs_nopoint_repro` repeats that run three times.
 
 Still sized from `bnb_time_limit` (effort budgets that can carry load-dependent
 digits when they bind exactly; in this tree wall mode only, since
@@ -366,18 +374,13 @@ work):
 
 - `bnb_time_left()`, and so every `heur_budget()` clamp near the end of the
   effort budget;
-- PADM's root/alt tick cap, `heur_pool_left()` (`padm_run_root`): what is
-  left of the soft root pool, which the engines ahead of PADM draw down in
-  their effort under `BEERS_DETERMINISTIC` and in WALL seconds in wall mode
-  (`greedy_candidate`, `padm_run_root`), so in wall mode the cap carries
-  their wall time -- the accepted cost of the 2026-09-19 decision recorded
-  at `charge_heur_spent` in `heuristic_budget.h`;
-- the PADM lane cap, `heur_pool_` = max(2, 0.05 x `bnb_time_limit`)
-  (`BEERS_HEUR_POOL_FRAC`; the lane launch): the pass-entry pool, never drawn
-  down, whose load-dependent digits come from the wall-reduced
-  `bnb_time_limit` itself;
-- the greedy completion's uncapped budget; `user_call_cap()`'s 0.05 default;
-  the node-heuristic pools.
+- the greedy completion's uncapped budget.
+
+Since the heuristic ledger (issue #461) the root pool, the PADM lane cap,
+the user default cap and the node pools, which were sized from
+`bnb_time_limit`, are gone; the ledger's accounts are sized from W. In wall
+mode the ledger is charged the engines' wall seconds against W in effort
+seconds, so its decisions carry their wall time there.
 
 A budget is sized against one clock. When the clock changes, a cap keeps
 its meaning only if it is rescaled by what the change does to the work it
@@ -509,10 +512,11 @@ Three things together:
   `PadmBlock::solve`) adds it divided by `kBuildTicksPerPolicyTick = 64`. The
   existing HEkk tick counter and every other budget are unchanged.
 - In deterministic mode node PADM tick-clamps every LP block solve
-  (`clamp_every_solve`) at `Options::clamp_factor()` x the run's remaining
-  budget. The factor depends on whether the search holds an incumbent: the
-  MIP's primal bound at the node callback, which is deterministic in serial
-  deterministic mode.
+  (`clamp_every_solve`) at the run's remaining budget (factor 1) for every
+  block type, with or without an incumbent, since the heuristic ledger
+  (issue #461): a run without a point draws the ledger's no-point account,
+  which bounds such runs together. Until then the factor depended on
+  whether the search held an incumbent:
   - With an incumbent: factor 1. PADM's point is only an improvement
     candidate, so the budget binds inside the solve.
   - Without one: `kNodePadmSafetyClampFactor = 5`. PADM's point is worth
