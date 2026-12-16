@@ -70,7 +70,7 @@ beers_test_executable(beers-test-recovery-budget TestRecoveryBudget.cpp
     BEERS_E226_MPS="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances/e226.mps")
 beers_test(NAME beers_unit_recovery_budget COMMAND beers-test-recovery-budget)
 # The complementarity probe's cap-out miss run on a hand-built model
-# (probePass called directly): capped forced sides pause the LP, a
+# (ProbePass run directly): capped forced sides pause the LP, a
 # converged miss as a retry pauses it again.  Instance-independent cover of
 # the path beers_lp_probe_capout_missrun_neos-1337307 reaches end to end.
 beers_test_executable(beers-test-probe-capout TestProbeCapout.cpp)
