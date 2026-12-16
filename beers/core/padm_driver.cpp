@@ -223,6 +223,17 @@ namespace beers
           / std::max(Real(1), ll_scale);
       }
 
+      PadmDriver::PadmPenalty
+      PadmDriver::padm_penalty(bool scale_aware) const
+      {
+        PadmPenalty pen;
+        pen.user = options_.padm_root.initial_penalty > Real(0);
+        pen.fallback = pen.user ? Real(0) : padm_penalty_auto();
+        pen.open = pen.user ? options_.padm_root.initial_penalty
+                            : (scale_aware ? pen.fallback : Real(1));
+        return pen;
+      }
+
       PadmDriver::PadmSolver::Options
       PadmDriver::padm_root_options(Real time_cap, Real wall_cap,
                                     Real penalty0) const
@@ -324,15 +335,14 @@ namespace beers
         // user -Q value pins both.  The scale-aware value buys fast
         // feasibility at the cost of freezing the first basin.
         // (2026-08-09 measurements: docs/heuristics.md)
-        const bool user_penalty =
-          options_.padm_root.initial_penalty > Real(0);
-        const Real penalty_auto = user_penalty ? Real(0) : padm_penalty_auto();
-        const Real penalty0 =
-          user_penalty ? options_.padm_root.initial_penalty : Real(1);
+        const PadmPenalty pen = padm_penalty(false);
+        const bool user_penalty = pen.user;
+        const Real penalty_auto = pen.fallback;
+        const Real penalty0 = pen.open;
         // Node runs keep the scale-aware start: node LP re-seeds are
         // genuinely near-complementary, where the low-penalty ramp would
         // only stall.
-        padm_.padm_penalty0_ = user_penalty ? penalty0 : penalty_auto;
+        padm_.padm_penalty0_ = padm_penalty(true).open;
 
         Real time_cap = options_.padm_root.time_limit;
         // the budget of this run without the no-point override (below)
@@ -728,17 +738,14 @@ namespace beers
                   seed.assign(root.begin() + v_.first_dual_var_idx,
                               root.begin() + v_.first_dual_var_idx + n_duals);
 
-                const bool user_penalty =
-                  options_.padm_root.initial_penalty > Real(0);
                 const bool scale_aware = L.scale_aware;
+                const PadmPenalty pen = padm_penalty(scale_aware);
+                const bool user_penalty = pen.user;
                 PadmRunSpec spec;
                 spec.seed = &seed;
                 spec.seed_first = seed_first;
-                spec.penalty_auto =
-                  user_penalty ? Real(0) : padm_penalty_auto();
-                spec.penalty0 = user_penalty
-                  ? options_.padm_root.initial_penalty
-                  : (scale_aware ? spec.penalty_auto : Real(1));
+                spec.penalty_auto = pen.fallback;
+                spec.penalty0 = pen.open;
                 // A rescue shares this run's work account and global
                 // deadline, including replacement model construction.
                 spec.rescue = !user_penalty && !scale_aware;
@@ -830,11 +837,7 @@ namespace beers
                     return false;
                   }
                 // the opening penalty padm_run_root would have left behind
-                const bool user_penalty =
-                  options_.padm_root.initial_penalty > Real(0);
-                padm_.padm_penalty0_ = user_penalty
-                  ? options_.padm_root.initial_penalty
-                  : padm_penalty_auto();
+                padm_.padm_penalty0_ = padm_penalty(true).open;
               }
             return bool(padm_.problem);
           },

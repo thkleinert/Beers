@@ -191,6 +191,20 @@ namespace beers
       Real
       padm_penalty_auto() const;
 
+      // The opening penalty of a PADM run and its stall fallback.  A user
+      // -Q value pins the opening (fallback 0: no rescue); otherwise the
+      // run opens at padm_penalty_auto when `scale_aware`, else at the low
+      // value 1, and falls back to padm_penalty_auto.  Root runs open low,
+      // node runs and the scale-aware lane open scale-aware.
+      struct PadmPenalty
+      {
+        bool user = false;              // a -Q value pins the opening
+        Real open = Real(1);
+        Real fallback = Real(0);
+      };
+      PadmPenalty
+      padm_penalty(bool scale_aware) const;
+
       // Root PADM options for an effort budget `time_cap` (ticks under
       // BEERS_DETERMINISTIC), the wall stop `wall_cap` and the opening
       // penalty, plus the zero-alternation progress probe (BEERS_PADM_PROBE,
