@@ -315,7 +315,7 @@ void sdLinkBoxes(const HighsLp& base, const HighsLp::SdLink& lk,
 // not the forbidden term drop (an incomplete sum is not a valid
 // inequality): nothing is estimated away, the sum is unchanged at every
 // feasible point.  The SAME rule already ran at template construction on
-// the stored boxes alone (KktReformulation::setup_sd_aggregate_root_template,
+// the stored boxes alone (KktModel::setup_sd_aggregate_root_template,
 // original-space indices -- e.g. C1.e's and dead rows' [0, 0] lambdas never
 // become links); here it catches what presolve collapsed since: a link
 // whose live u or expr box became a point without the columns being

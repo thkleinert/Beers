@@ -23,7 +23,7 @@ namespace beers
 {
   namespace core
   {
-SolverHeuristics::SolverHeuristics(KktReformulation& problem)
+SolverHeuristics::SolverHeuristics(KktModel& problem)
       : problem_(problem)
       {}
 

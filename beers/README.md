@@ -52,7 +52,7 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
      skips pairs; never shrinks)
         │
         ▼
-  KktReformulation::build_model           core/kkt_reformulation.h
+  KktModel::build_model                   core/kkt_model.h
     (KKT rows, dual columns, λ bounds,    data/model_builder.h
      pair registration, SD block)
         │
@@ -70,8 +70,9 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 
 | Module | What it owns |
 |---|---|
-| **`kkt_reformulation.h`** | The centre of the solver. Builds the KKT LP relaxation from the instance, derives the dual-column facts the dual block is created with, registers the complementarity pairs, owns the SD template, and owns the solve: `run_mip()` is what reaches `Highs::run()`. Start here. |
-| `solver.h` | Thin driver (`Solver::solve`): sequences the phases, owns option plumbing and phase timing, and calls `kkt_reformulation`'s `run_mip()`. Holds no model state of its own; owns the heuristic state through `SolverHeuristics`. |
+| `kkt_reformulation.h` | The public problem type `KktReformulation`: the constructor from the instance files and the relaxation mode, the relaxation gate, and the instance. It holds its `KktModel` by pointer. |
+| **`kkt_model.h`** | The centre of the solver (`KktModel`, internal, not installed). Builds the KKT LP relaxation from the instance, derives the dual-column facts the dual block is created with, registers the complementarity pairs, owns the SD template, and owns the solve: `run_mip()` is what reaches `Highs::run()`. Start here. |
+| `solver.h` | Thin driver (`Solver::solve`): sequences the phases, owns option plumbing and phase timing, and calls `KktModel::run_mip()`. Holds no model state of its own; owns the heuristic state through `SolverHeuristics`. |
 | `options.hpp` | Solver options struct (CLI-facing). |
 | `status_codes.hpp` | Exit statuses. |
 | **Presolve** | |
@@ -103,7 +104,7 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 | `heuristic_budget.h` | `HeuristicBudget`: the time/effort budget of the heuristics (branch-and-bound time limit, soft root pool and its draw-down, hard wall allowance, the cap formula, node pools). |
 | `heuristic_latches.h` | `HeuristicLatches`: which engines are on, which root passes and once-per-solve lanes have run, the node kill switch. |
 | `heuristic_results.h` | `HeuristicResults`: the root heuristics table, the live row of running engines, the injected row. |
-| `heuristic_engine_state.h` | The state each engine keeps between runs: `PadmState`, `GreedyState` (with `GreedySeed`, the point it hands PADM), `RoundingState`, `DvsState`, `UserHeuristicState` (registered user heuristics and their services), plus `NodeCadence` and `ServiceThread`. |
+| `heuristic_engine_state.h` | The state each engine keeps between runs: `PadmState`, `GreedyState`, `RoundingState`, `DvsState`, `UserHeuristicState` (registered user heuristics and their services), plus `NodeCadence` and `ServiceThread`. |
 | `bilevel_heuristic.h` | **Public interface for user-defined heuristics**: derive from `BilevelHeuristic`, register with `Solver::add_heuristic` before `solve()`. A read-only call-scoped context (instance with minimize-convention helpers, KKT layout, LP seeds, search state, budget, `follower_response`) and a sink whose every submission goes through the solver's certification gate. Root slots `kFirst`/`kLast`, node dispatch, own per-call cap. `Options::builtin_root_heuristics(false)` (`--no-builtin-root-heur`) leaves only user and HiGHS heuristics at the root. Guide: [`docs/heuristics.md`](docs/heuristics.md#user-defined-heuristics-issue-3-2026-10); example: [`examples/bilevel_user_heuristic.cpp`](examples/bilevel_user_heuristic.cpp). |
 | `sd_exact_row.h` | Who says the linking leader columns are binary, for the exact strong-duality rows: the per-column binarity answer (declared types, implied-binary certificate) and the gated-network facts. |
 

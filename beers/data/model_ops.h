@@ -668,7 +668,7 @@ namespace beers
     // `fallback` for anything hgs_status does not map.
     //
     // FOR THE PADM SUB-SOLVE PATH ONLY.  hgs_status's throwing `default:` is
-    // correct at its other library call site, the KKT MIP (KktReformulation::run_mip),
+    // correct at its other library call site, the KKT MIP (KktModel::run_mip),
     // where a non-throwing default would silently convert
     // kModelError/kLoadError from a surfaced error into an ordinary "not
     // optimal" branch.  Do NOT "simplify" this by making hgs_status total.

@@ -22,8 +22,8 @@ namespace beers { namespace core {
   // ---------------------------------------------------------------------
   // PADM root heuristic
   //
-  // Registered as a HiGHS user-solution callback: at the end of root-node
-  // evaluation the fork publishes the root LP point (postsolved to the
+  // Called through the MIP solver's heuristic hook (MipHeuristicHook): at
+  // the root the MIP side publishes the root LP point (postsolved to the
   // original KKT space), PADM is warm-started from its dual block, and a
   // bilevel feasible PADM point is handed back as the first incumbent.
   // The PADM 1st model is exactly the KKT primal block (x, y) and its

@@ -20,7 +20,7 @@
 #include "beers/mip/MipHeuristicHook.h"
 
 #include <beers/core/heuristic_results.h>
-#include <beers/core/kkt_reformulation.h>
+#include <beers/core/kkt_model.h>
 
 namespace beers
 {
@@ -29,7 +29,7 @@ namespace beers
     // A root-heuristic candidate as the manager sees it: each heuristic
     // computes in isolation (no data_in access) and returns one of these;
     // the manager compares objectives and performs the single injection.
-    // Either (xy, duals) -- assembled/gated through inject_padm_point --
+    // Either (xy, duals) -- assembled/gated through inject_primal_dual --
     // or a full original-space vector `full` handed to setSolution
     // verbatim (used by heuristics whose point already satisfies every
     // model row to LP tolerance, e.g. the rounding polish LP).
@@ -81,9 +81,9 @@ namespace beers
     class CandidateInjector
     {
     public:
-      using Real       = KktReformulation::Real;
-      using Index      = KktReformulation::Index;
-      using RealVector = KktReformulation::RealVector;
+      using Real       = KktModel::Real;
+      using Index      = KktModel::Index;
+      using RealVector = KktModel::RealVector;
 
       CandidateInjector(const KktView& v, HeuristicResults& results)
         : v_(v), results_(results) {}
@@ -119,7 +119,7 @@ namespace beers
       // (a heuristic that solves the follower on its own returns a dual that
       // need not respect this model's dual-side presolve pins, and is
       // accepted after re-derivation).  The one gate that IS applied up
-      // front -- integrality, inside inject_padm_point -- is on the PRIMAL
+      // front -- integrality, inside inject_primal_dual -- is on the PRIMAL
       // side, which no repair can reach, so it cannot discard a rescuable
       // point.
       bool
@@ -144,7 +144,7 @@ namespace beers
       // point (trySolution's verdict), false when it was turned down -- in
       // which case the point is disarmed and the caller may offer another.
       bool
-      inject_padm_point(const RealVector& xy, const RealVector& duals,
+      inject_primal_dual(const RealVector& xy, const RealVector& duals,
                           HighsCallbackInput* data_in, const char* tag);
 
       // Assemble a full KKT-space point from a PADM (primal, dual) pair:

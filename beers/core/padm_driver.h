@@ -6,9 +6,9 @@
 ///         the root runs (from the root point, the lifted point and the
 ///         alternate seed), the cold root lanes, and node PADM with its
 ///         node scaffold.  It holds its own engine state (PadmState), the
-///         point the completion hands it (GreedySeed, read only), the
 ///         shared budget, latches, results, options and facts, and the
-///         candidate injector.
+///         candidate injector; the root round hands each root run the
+///         point the completion found (GreedySeed).
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -34,7 +34,7 @@
 #include <beers/core/heuristic_latches.h>
 #include <beers/core/heuristic_options.h>
 #include <beers/core/heuristic_results.h>
-#include <beers/core/kkt_reformulation.h>
+#include <beers/core/kkt_model.h>
 #include <beers/padm/padm_heuristic.h>
 #include <beers/padm/padm_reformulation.h>
 
@@ -45,28 +45,37 @@ namespace beers
     class PadmDriver
     {
     public:
-      using Real          = KktReformulation::Real;
-      using IntValue      = KktReformulation::IntValue;
-      using Dimension     = KktReformulation::Dimension;
-      using Count         = KktReformulation::Count;
-      using Index         = KktReformulation::Index;
-      using RealVector    = KktReformulation::RealVector;
+      using Real          = KktModel::Real;
+      using IntValue      = KktModel::IntValue;
+      using Dimension     = KktModel::Dimension;
+      using Count         = KktModel::Count;
+      using Index         = KktModel::Index;
+      using RealVector    = KktModel::RealVector;
       using PadmProblem   = beers::padm_heuristic::PadmReformulation;
       using PadmSolver    = beers::padm_heuristic::PadmHeuristic;
       // node runs re-fire on the tree cadence but are the same concrete
       // heuristic as the root run.
       using PadmNodeSolver = PadmSolver;
 
-      PadmDriver(const KktView& v, PadmState& padm,
-                 const GreedySeed& greedy_seed, HeuristicBudget& budget,
+      // The point a greedy completion of the root round hands PADM: its
+      // objective and its (x, y), PADM's objective cut and warm start
+      // (padm_run_root).  Owned by the round (RootHeuristicPass).
+      struct GreedySeed
+      {
+        Real       obj;
+        RealVector xy;
+      };
+
+      PadmDriver(const KktView& v, PadmState& padm, HeuristicBudget& budget,
                  HeuristicLatches& latches, HeuristicResults& results,
                  const HeuristicOptions& options,
                  const HeuristicFacts& facts, CandidateInjector& injector)
-        : v_(v), padm_(padm), greedy_seed_(greedy_seed), budget_(budget),
+        : v_(v), padm_(padm), budget_(budget),
           latches_(latches), results_(results), options_(options),
           facts_(facts), injector_(injector)
       {}
 
+    private:
       // The primal columns the B&B model carries as INTEGER after build --
       // the linking columns enable_sd_exact_mode declared binary
       // (declare_linking_binary) and MIP-LP's integer upper level,
@@ -145,8 +154,10 @@ namespace beers
       void
       ensure_padm_problem();
 
-      // Root PADM run from the published point (greedy seed + cut when one
-      // is in hand).  `pass_best` is the best objective earlier engines of
+    public:
+      // Root PADM run from the published point, or from `greedy_seed` with
+      // an objective cut below it when one is in hand (null: none).
+      // `pass_best` is the best objective earlier engines of
       // the same pass handed PADM (greedy seed, an earlier PADM run): the
       // improvement rounds cut below min(own best, pass_best), and the run
       // lowers it to its own best on return.  Runs on the persistent
@@ -157,6 +168,7 @@ namespace beers
       // record, never from the main run's end state.
       HeurCandidate
       padm_run_root(const HighsCallbackOutput* data_out, Real& pass_best,
+                    const GreedySeed* greedy_seed,
                     Real min_cap = Real(0),
                     const char* tag = "[padm-root]",
                     const char* row = "padm-root",
@@ -177,6 +189,7 @@ namespace beers
       PadmBuildInputs
       padm_build_inputs() const;
 
+    private:
       // A fresh, fully built PADM instance on `threads` HiGHS threads, output
       // off unless BEERS_PADM_SOLVER_LOG.  `in` == nullptr reads the KKT
       // model directly (apply_padm_integrality / apply_padm_dual_bounds,
@@ -273,6 +286,7 @@ namespace beers
       // (measurements: docs/determinism.md, "Node-PADM work budget")
       static constexpr double kNodePadmSafetyClampFactor = 5.0;
 
+    public:
       // A root PADM LANE: a COLD run on its own instance, from the root LP
       // point alone -- no greedy warm start, no objective cut, no warm
       // bases.  `seed_duals` seeds the root duals (warmstart_2nd, the
@@ -327,7 +341,8 @@ namespace beers
       padm_run_node(const HighsCallbackOutput* data_out,
                       HighsCallbackInput* data_in);
 
-      // Shared scaffold of the node heuristics (padm/round):
+    private:
+      // Scaffold of node PADM (padm_run_node is its one caller):
       // published-point check, cumulative wall pool (5% of the B&B limit),
       // skip cadence with exponential backoff after dry runs, and the
       // injected/dry bookkeeping plus the one-line report.  Engine-specific
@@ -348,12 +363,8 @@ namespace beers
                          const std::function<bool()>& prepare,
                          const std::function<int(Real, Real&)>& invoke);
 
-    private:
       const KktView v_;
       PadmState& padm_;
-      // The completion's point, PADM's warm start and objective cut
-      // (padm_run_root); written by the root pass.
-      const GreedySeed& greedy_seed_;
       HeuristicBudget& budget_;
       HeuristicLatches& latches_;
       HeuristicResults& results_;

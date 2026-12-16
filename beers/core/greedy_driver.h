@@ -25,7 +25,7 @@
 #include <beers/core/heuristic_latches.h>
 #include <beers/core/heuristic_options.h>
 #include <beers/core/heuristic_results.h>
-#include <beers/core/kkt_reformulation.h>
+#include <beers/core/kkt_model.h>
 
 namespace beers
 {
@@ -34,10 +34,10 @@ namespace beers
     class GreedyDriver
     {
     public:
-      using Real          = KktReformulation::Real;
-      using Index         = KktReformulation::Index;
-      using Dimension     = KktReformulation::Dimension;
-      using RealVector    = KktReformulation::RealVector;
+      using Real          = KktModel::Real;
+      using Index         = KktModel::Index;
+      using Dimension     = KktModel::Dimension;
+      using RealVector    = KktModel::RealVector;
 
       GreedyDriver(const KktView& v, GreedyState& greedy,
                    RoundingState& rounding, HeuristicBudget& budget,
