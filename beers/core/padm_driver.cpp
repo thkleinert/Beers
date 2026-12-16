@@ -996,7 +996,7 @@ namespace beers
               && Index(duals.size()) == v_.data.num_ll_duals();
             bool injected = false;
             if (improved)
-              injected = injector_.inject_padm_point(xy, duals, data_in,
+              injected = injector_.inject_primal_dual(xy, duals, data_in,
                                                      "[padm-node]");
             injected_obj = padm.best_upper_bound();
             // Heuristics report: the pool charge above is the run's effort.

@@ -88,7 +88,7 @@ namespace beers
           accepted = data_in->trySolution(HighsInt(c.full.size()),
                                           c.full.data());
         else
-          accepted = inject_padm_point(c.xy, c.duals, data_in, c.tag);
+          accepted = inject_primal_dual(c.xy, c.duals, data_in, c.tag);
         c.cert = accepted ? HeurCandidate::Cert::kAccepted
                           : HeurCandidate::Cert::kRejected;
         return accepted;
@@ -164,7 +164,7 @@ namespace beers
       }
 
       bool
-      CandidateInjector::inject_padm_point(const RealVector& xy, const RealVector& duals,
+      CandidateInjector::inject_primal_dual(const RealVector& xy, const RealVector& duals,
                           HighsCallbackInput* data_in, const char* tag)
       {
         // Integer columns: a fractional point would pass setSolution (kOk
