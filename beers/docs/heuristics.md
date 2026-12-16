@@ -754,7 +754,7 @@ Mechanism:
   and of the root point per pass, shared read-only), and destroys it when
   the run returns.  Nothing is cached across passes: PadmReformulation
   cannot remove an objective cut, and a reused instance would carry warm
-  bases, so a lane stays cold on the second (`root_done_portfolio`) pass
+  bases, so a lane stays cold on the second (`root_done_heuristics`) pass
   only by rebuilding.  `padm_run_lane` touches no manager state -- no
   `PadmState::problem`, no pool draw, no table row, no injection; the MIP thread
   records the rows at the join.  By default a lane writes nothing to

@@ -164,13 +164,6 @@ namespace beers
 
       void
       KktHeuristics::root_done_heuristics(const HighsCallbackOutput* data_out,
-                           HighsCallbackInput* data_in)
-      {
-        root_done_portfolio(data_out, data_in);
-      }
-
-      void
-      KktHeuristics::root_done_portfolio(const HighsCallbackOutput* data_out,
                           HighsCallbackInput* data_in)
       {
         if (!heur_.latches.heur_root_done_)
