@@ -95,6 +95,10 @@ namespace beers
                 heur_.facts, injector_)
       {}
 
+      // The drivers hold references to this object's injector and report.
+      KktHeuristics(const KktHeuristics&) = delete;
+      KktHeuristics& operator=(const KktHeuristics&) = delete;
+
       // the reformulation's vocabulary
       using Real          = KktReformulation::Real;
       using Index         = KktReformulation::Index;

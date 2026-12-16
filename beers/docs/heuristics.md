@@ -1176,7 +1176,7 @@ polish build from that EFFECTIVE box.
   `model_`'s bounds, which may carry the optimality-valid M_v; every
   heuristic output stays a candidate that the gate re-certifies.
 
-## PADM's 2nd block adopts the KKT model's dual column bounds (2026-08-25) (from kkt_heuristics.h, apply_padm_dual_bounds)
+## PADM's 2nd block adopts the KKT model's dual column bounds (2026-08-25) (from padm_driver.h, apply_padm_dual_bounds)
 
 PADM's 2nd block IS the lower-level dual block -- `dual_lower_level_native`,
 same `InstanceData`, offset 0 -- but it is built FREE-RANGED, while `model_`
@@ -1576,7 +1576,7 @@ Today neither arm applies to `neos-933966_50_50`: its coupling is 0.259, so the 
 
 Over the 19-instance set the pair was **+1 against the pre-merge tip (934278, `inf` -> 468435) and +6 against `origin/bilevel`, with 0 losses**; every other objective and every other node count is identical to the tip's.
 
-## The polish sits with greedy, ahead of PADM (2026-09-19) (from kkt_heuristics.cpp, RootHeuristicPass)
+## The polish sits with greedy, ahead of PADM (2026-09-19) (from root_heuristic_pass.cpp, RootHeuristicPass)
 
 `round-cand` re-optimises the leader objective over a candidate's own
 complementarity pattern. Measured over the full curated set, by producer:
@@ -1840,7 +1840,7 @@ iterations are identical with and without the second seed.
 supportcase12_0_100 finds its one twin pair, but the lift moves nothing at
 its root point; neos-787933_50_50 closes before the root heuristics run.
 
-## Root-heuristic chain budget: soft, and checked BETWEEN engines (2026-09-15) (from kkt_heuristics.cpp, RootHeuristicPass)
+## Root-heuristic chain budget: soft, and checked BETWEEN engines (2026-09-15) (from root_heuristic_pass.cpp, RootHeuristicPass)
 
 The root heuristics run as one consecutive chain -- greedy's completion (one follower LP), the candidate polish, PADM -- under ONE soft budget (`BEERS_HEUR_POOL_FRAC`, 5% of the B&B limit, floored at 2 s). Who charges it (checked against the code 2026-12-15): the completions (`greedy-root`, `-alt`, `-lift`, the separation-round `greedy-sepa`) and the serial PADM runs (`padm-root`, `-alt`, `-lift` with the stall rescue), in effort under `BEERS_DETERMINISTIC` and in wall seconds otherwise. The polish, DVS, CLNS, the PADM lanes and the root lambda overlay charge nothing. The pool is sized and `heur_spent_` reset at the start of EVERY pass (the first-root-LP pass and, without a point, the end-of-root pass), so a solve can draw two pools; the alternate seed pass rewinds the counter and then charges both passes. The Heuristics table of the solving report (`-V`) checks the charging rows against the total charged ("Heuristics report"). Three properties, in order of importance:
 
