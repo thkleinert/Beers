@@ -21,6 +21,29 @@ very file's predecessors.
 
 ## 1. Approaches measured and rejected
 
+### A node-PADM admission floor of 5 effort-s (2026-12-17, issue #461, PR #532)
+
+**Form.** Node PADM admitted only with 5 effort-s left in its ledger account (root and lane
+runs kept the floor 1), so that the tree's account accumulates between node runs instead of
+paying runs of about 1 effort-s that stop on their clamp. The value came from the panels'
+node runs that found a point: 47 of 51 (develop and the ledger) took at most 5 effort-s.
+
+**Measured** against develop 8043444b5c (-j 1, lp-lp 96 at 120 s, mip-lp 89 at 300 s, seeds
+0-4 on the movers), next to the ledger with the floor 1: lp-lp 1.006 (same as floor 1),
+mip-lp 1.002 against 0.986, 58 solved against 59, two new losses (general20-30-20-20-20-9
+and general30-20-10-20-20-9 216 s and 221 s to the limit). Over seeds: general30-20-20-20-20-3
+2.306 (floor 1: 1.531), general20-20-10-20-20-9 1.444 (0.926). It did repair what it was
+built for: nursesched-sprint02 under mip-lp has an incumbent again on seed 0 (1104), and
+neos-686190 solves on 5 of 5 seeds (0.973).
+
+**Mechanism of the loss.** Most node runs that find a point are cheap (median 0.2-0.4
+effort-s); a floor sized for the rare expensive one stops the cheap ones. On
+general30-20-20-20-20-3 the root spends 0.40 of its point offset, so the tree's account is
+0.40 + q W, which reaches 3.3 at the end of the solve and never 5: node PADM does not run at
+all (0 runs, 11212 refusals), where with the floor 1 its 8 runs made 6 of the incumbent's
+improvements. The starvation the floor targets is the floor-1 form's known cost
+([heuristics.md](heuristics.md), "The heuristic ledger").
+
 ### A no-point account growing with W; a completion capped at its account (2026-12-17, issue #461, PR #532)
 
 Two forms of the heuristic ledger ([heuristics.md](heuristics.md), "The heuristic ledger"),

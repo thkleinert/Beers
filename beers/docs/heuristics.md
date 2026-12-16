@@ -704,7 +704,14 @@ probe, `padm_node_freq`, the node dry-streak latch, and the per-block-type
 PADM parameters of issue #433 except the clamp factor.
 
 **Node PADM** is admitted at each cadence fire (`node_heur_scaffold`) and
-charged at its end. Its block solves are tick-clamped at the run's budget
+charged at its end. Known cost of the floor 1 (PR #532): where a node run
+needs more than the tree's account holds, it is admitted on a sliver and
+stops on its clamp, and the next run starts on a sliver again.
+general30-20-20-20-20-3 (1.53x over five seeds: its tree account is the
+root's 0.29 of N plus q W) and nursesched-sprint02 under mip-lp (no
+incumbent on one seed of five, one solve of two lost) pay it. A floor of 5
+for node runs repaired those two but stopped the cheap node runs everywhere
+else ([measured_negatives.md](measured_negatives.md)). Its block solves are tick-clamped at the run's budget
 (clamp factor 1) for every block type, with or without an incumbent; the
 safety factor 5 for a run without one (`kNodePadmSafetyClampFactor`) is
 gone, since the ledger's N account bounds such runs now. Node PADM has no
