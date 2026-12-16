@@ -88,9 +88,8 @@ namespace beers
                   injector_),
           dvs_(v_, heur_.dvs, heur_.budget, heur_.latches, heur_.results,
                heur_.options, heur_.facts, injector_, report_),
-          padm_(v_, heur_.padm, heur_.greedy.seed, heur_.budget,
-                heur_.latches, heur_.results, heur_.options, heur_.facts,
-                injector_),
+          padm_(v_, heur_.padm, heur_.budget, heur_.latches,
+                heur_.results, heur_.options, heur_.facts, injector_),
           user_(v_, heur_.user, heur_.budget, heur_.results, heur_.options,
                 heur_.facts, injector_)
       {}

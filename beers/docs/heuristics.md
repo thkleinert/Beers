@@ -1598,8 +1598,8 @@ sees.** Two consequences, both intended:
   polish is already good enough.
 
   **NOT the objective cut, and not the warm start.** Both are built from
-  `greedy_seed_obj_` / `greedy_seed_xy_`, which are assigned from the RAW
-  greedy candidate and never promoted from the polish. On `eil33-2_0_100`
+  the round's greedy seed (`GreedySeed::obj` / `GreedySeed::xy`), which is
+  assigned from the RAW greedy candidate and never promoted from the polish. On `eil33-2_0_100`
   the polish produces 817.26287837556 in 0.18 s and PADM is then cut at
   1105.3076 -- 35% looser than the point already in hand -- warm-started
   from the 1105 point, and spends 0.13 s re-deriving 817.2629. Promoting
