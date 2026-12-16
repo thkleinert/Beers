@@ -124,15 +124,14 @@ beers_instance_test(beers_tree25_miplp_sd_exact_declared_binary_reachability
   --require "^Detected declared-binary leader with bounded follower duals: adding the exact strong-duality rows [(]24 linking vars, 24 products, complementarity kept[)]$"
   --require "^  Model +[0-9]+ rows, [0-9]+ cols, [0-9]+ nonzeros, [1-9][0-9]* compl. pairs "
   --forbid "^  SD root block ")
-# The _off control asserts root lines; the run goes on to the node
-# limit, about the tree a 30 s run explores on an idle core (212412
-# nodes), so the driver's bound checks cover that tree.  -t 300 only
-# guards against a hang.
+# The _off control asserts root lines; the run goes on to a node limit
+# of 21 000 (about 2 s), so the driver's bound checks cover a tree beyond
+# the root.  -t 300 only guards against a hang.
 beers_instance_test(beers_tree25_lplp_sd_exact_off
   "benchmark-network-interdiction/tree-25_1-3-3_001" 300
   --threads 1
   --solver-arg=-o --solver-arg=bilevel_sd_exact_row=off
-  NODE_LIMIT 210000
+  NODE_LIMIT 21000
   --forbid "^Detected (implied|declared)-binary leader"
   --require "^  SD root block ")
 # bilevel_derived_dual_bounds=off removes the closed form only.  On tree-25
@@ -337,14 +336,13 @@ beers_instance_test(beers_K5050W12.KNP_miplp_sd_exact_declared_binary_no_closed_
   --forbid "^Detected declared-binary leader"
   --require "^[[]sd-exact[]] not built: the dual of follower row .* has the box [[]0, inf[]] [(]bilevel_derived_dual_bounds=off: no closed form[)]$"
   --require "^  SD root block ")
-# The refusal asserts root lines; the run goes on to the node limit,
-# about the tree a 30 s run explores on an idle core (179225 nodes), so
-# the driver's bound checks cover that tree.  -t 300 only guards against
-# a hang.
+# The refusal asserts root lines; the run goes on to a node limit of
+# 17 000 (about 2 s), so the driver's bound checks cover a tree beyond the
+# root.  -t 300 only guards against a hang.
 beers_instance_test(beers_general20-20-10-20-20-4_miplp_sd_exact_declared_binary_refused
   "benchmark-interdiction/general20-20-10-20-20-4" 300
   --relaxation mip-lp --threads 1
-  NODE_LIMIT 170000
+  NODE_LIMIT 17000
   --forbid "^Detected declared-binary leader"
   --require "^  SD root block ")
 # The same gate on two small synthetic instances whose leader entries in

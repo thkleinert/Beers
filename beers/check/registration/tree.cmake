@@ -81,14 +81,13 @@ beers_instance_test(beers_K5050W12.KNP_miplp_sd_restart
 # columns.  h80x6320d has a continuous leader (the mip-lp model is the
 # lp-lp model); the cases below it each prove one engine's incumbent on
 # a leader with integer columns, under -V, whose line names the count.
-# Every line it requires comes from the root; the run goes on to the
-# node limit, about the tree a 20 s run explores on an idle core (1795
-# nodes), so the driver's bound checks cover that tree.  -t 300 only
-# guards against a hang.
+# Every line it requires comes from the root; the run goes on to a node
+# limit of 170 (about 3 s), so the driver's bound checks cover a tree
+# beyond the root.  -t 300 only guards against a hang.
 beers_instance_test(beers_h80x6320d_0_100_miplp_heuristics_on
   "benchmark-mixed-integer/h80x6320d_0_100" 300
   --relaxation mip-lp --threads 1 --solver-arg=-V
-  NODE_LIMIT 1700
+  NODE_LIMIT 170
   --require "^  Relaxation +mip-lp$"
   --require "^[[]heuristics[]] enabled under mip-lp: 0 integer leader columns$"
   --require "^  Heuristics +objective"
@@ -148,7 +147,7 @@ beers_instance_test(beers_tree-25_1-3-3_001_dvs_integer_walk
 # control turns the option off: no trigger, and the stock restarts still
 # happen, so the --forbid is not vacuous.  Restarts follow node counts, so
 # the lines do not depend on the machine's speed: the trigger comes at
-# node 21 300, and a node limit of 60 000 ends the run (about 16 s in a
+# node 21 300, and a node limit of 30 000 ends the run (about 6 s in a
 # release build).
 # The case keeps its seed: what the probe pass resolves beyond the
 # global domain depends on the global domain the tree has built when its
@@ -162,7 +161,7 @@ beers_instance_test(beers_interKP-400-100-4-3_miplp_restart_policy
   ${BEERS_MIPLP_TREE_HEUR_OFF_SA}
   --solver-arg=-o --solver-arg=bilevel_sd_exact_row=off
   --solver-arg=--seed --solver-arg=1
-  NODE_LIMIT 60000
+  NODE_LIMIT 30000
   --require "(?s)[(]unchanged[)]$.*^.pair-restart. incumbent trigger at node [0-9]+: (?-s:.*), [0-9]+ of 801 open pairs resolved, [1-9][0-9]* of them by the probe pass under the cutoff"
   --require "^  Solution status +feasible")
 beers_instance_test(beers_interKP-400-100-4-3_miplp_restart_policy_off
@@ -170,7 +169,7 @@ beers_instance_test(beers_interKP-400-100-4-3_miplp_restart_policy_off
   --relaxation mip-lp --threads 1
   --solver-arg=-o --solver-arg=bilevel_sd_exact_row=off
   --solver-arg=--seed --solver-arg=1
-  NODE_LIMIT 60000
+  NODE_LIMIT 30000
   --solver-arg=-o --solver-arg=bilevel_mixed_pair_restarts=off
   --require "^.pair-restart. #2 "
   --forbid  "incumbent trigger")

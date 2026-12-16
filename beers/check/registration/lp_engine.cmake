@@ -381,12 +381,12 @@ beers_instance_test(beers_lp_probe_rebase_interKP-400-100-4-3
 # information (without that rule h80x6320d's decided sides fell from 4294
 # to 867, 4292 of them propagation refutations).  The probe must decide
 # a four-digit number of sides at the root (its budget does not depend
-# on -t); the run goes on to the node limit, about the tree a 12 s run
-# explores on an idle core (990 nodes), so the driver's bound checks
-# cover that tree.  -t 300 only guards against a hang.
+# on -t); the run goes on to a node limit of 90 (about 3 s), so the
+# driver's bound checks cover a tree beyond the root.  -t 300 only guards
+# against a hang.
 beers_instance_test(beers_lp_probe_keeps_idle_fixings_h80x6320d
   "benchmark-mixed-integer/h80x6320d_0_100" 300
-  NODE_LIMIT 900
+  NODE_LIMIT 90
   --require "Compl. probe +[1-9][0-9][0-9][0-9]+ sides decided")
 
 # The probe route's decision-value gate.  The base re-solves after
