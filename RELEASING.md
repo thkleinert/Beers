@@ -124,6 +124,12 @@ pull request.
 - [ ] Rename the `Unreleased` heading of `CHANGELOG.md` to
       `beers-v0.Y.0 - YYYY-MM-DD`, with the date you expect the tag, and
       add a new, empty `Unreleased` section above it.
+- [ ] Write the release's tasting notes in
+      [`website/src/data/notes.js`](website/src/data/notes.js): what the
+      release changed in the solver (algorithms, defaults, performance, and
+      fixes that change its answers), a few plain-language items condensed
+      from the changelog section, or an empty list. The website build fails
+      without them.
 - [ ] Set `version` and `date-released` in [`CITATION.cff`](CITATION.cff) to
       the release and the date you expect the tag.
 - [ ] Add the benchmark data for the website: one file per instance set at
@@ -212,6 +218,10 @@ A fix that cannot wait for the next release goes on a branch from `main`.
       `git worktree add -b hotfix/0.3.1 ../beers-hotfix-0.3.1 beers-v0.3.0`.
 - [ ] Make the fix with its `CHANGELOG.md` line under `Unreleased`, and set
       `beers/VERSION` to `0.Y.Z`.
+- [ ] Add the hotfix's tasting notes to
+      [`website/src/data/notes.js`](website/src/data/notes.js) (an empty
+      list if the fix does not change the solver); the website build fails
+      without them.
 - [ ] Open a pull request into `main` and run the same gates: step 2,
       including the release panel of the random bilevel check (no wrong
       answer and no crash on the release panel; undecided and drift counts

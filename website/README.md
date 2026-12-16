@@ -21,7 +21,7 @@ npm run preview    # serves dist/
 | Page | Source |
 |---|---|
 | Tap list, `llms.txt` options | `beers/docs/solver_options.md` (feature-control table), parsed at build time by `scripts/prepare.mjs`; reader-facing notes in `src/data/taps.js` |
-| Brewing history | `data/runs/<set>/<tag>.json`, one file per instance set and release ([format](data/README.md)); the tasting notes are the released sections of `CHANGELOG.md`, parsed at build time by `scripts/prepare.mjs` (`Unreleased` is not shown); how each set's instances were chosen in `src/data/sets.js` |
+| Brewing history | `data/runs/<set>/<tag>.json`, one file per instance set and release ([format](data/README.md)); the releases and their dates come from the released sections of `CHANGELOG.md`, parsed at build time by `scripts/prepare.mjs`; the tasting notes are hand-written in `src/data/notes.js`, solver changes only (the build fails if a released tag has no entry); how each set's instances were chosen in `src/data/sets.js` |
 | How it's brewed | `src/data/brewed.js`, a condensed version of `beers/docs/solver_flow.md`; change both together |
 | Spilled batches, flags, exit codes | `src/data/site.js` |
 | Bar staff (with the citation) | `src/pages/bar-staff.astro`; the brewers in `src/data/site.js` |
@@ -90,4 +90,5 @@ domain, when the repository goes public.
 1. Run the release tag on the reference machine (same instance sets, limits and thread count as before).
 2. Write one file per instance set to `data/runs/<set>/<tag>.json` in the [format](data/README.md).
 3. Rename the `Unreleased` section of `CHANGELOG.md` to the tag and date ([RELEASING.md](../RELEASING.md)).
-4. Commit them; the next build picks them up.
+4. Add the tag's tasting notes to `src/data/notes.js`: what changed in the solver, in plain words (an empty list if nothing did).
+5. Commit them; the next build picks them up.

@@ -17,6 +17,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { taps } from "../src/data/taps.js";
 import { exitCodes, flags } from "../src/data/site.js";
+import { notes } from "../src/data/notes.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const site = join(here, "..");
@@ -203,6 +204,13 @@ for (const r of releases) {
   if (seen.has(r.tag)) throw new Error(`CHANGELOG.md: ${r.tag} appears twice`);
   seen.add(r.tag);
 }
+// Brewing history shows hand-written tasting notes (src/data/notes.js), not the
+// changelog: every released tag needs an entry there, and no entry may name a
+// tag the changelog does not have.
+const noNotes = releases.filter((r) => !Array.isArray(notes[r.tag])).map((r) => r.tag);
+if (noNotes.length) throw new Error(`src/data/notes.js has no tasting notes for ${noNotes.join(", ")} (an empty list if the release did not change the solver)`);
+const stray = Object.keys(notes).filter((t) => !seen.has(t));
+if (stray.length) throw new Error(`src/data/notes.js names tags CHANGELOG.md does not release: ${stray.join(", ")}`);
 writeFileSync(join(gen, "releases.json"), JSON.stringify(releases, null, 1));
 
 /* ---------- 4. benchmark runs ---------- */
