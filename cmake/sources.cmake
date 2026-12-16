@@ -236,6 +236,7 @@ set(highs_sources
     ../beers/mip/MipSolverDataPairs.cpp
     ../beers/mip/MipSolverDataProbe.cpp
     ../beers/mip/ProbePass.cpp
+    ../beers/mip/RootProbe.cpp
     ../beers/mip/MipSolverDataRemap.cpp
     ../beers/mip/MipSolverDataRestart.cpp
     ../beers/mip/MipSolverDataRoot.cpp
@@ -484,6 +485,7 @@ set(highs_headers
     ../beers/mip/MipSolverDataTypes.h
     ../beers/mip/ProbePass.h
     ../beers/mip/ProbeSideThread.h
+    ../beers/mip/RootProbe.h
     ../beers/mip/SeparationDiagnostics.h
     ../beers/mip/SolveWork.h
     ../beers/mip/root_primal.hpp
