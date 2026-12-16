@@ -32,7 +32,10 @@ namespace beers { namespace core {
   //      min(O, P spent at the end of the root) + q W in the tree -- the
   //      unused offset lapses at the end of the root, and a root that spent
   //      more than O pays the excess back out of the tree's share;
-  //   N, no point in hand: one total N per solve over every no-point run.
+  //   N, no point in hand: the same form with the offset N and no share
+  //      during the root, min(N, N spent at the end of the root) + q W in
+  //      the tree -- the root keeps the whole N for the run that finds the
+  //      first point, a no-point node run gets the tree's share.
   // A call is admitted at its start (admit) and charged at its end
   // (charge); nothing pauses or resumes.  Design: docs/heuristics.md, "The
   // heuristic ledger".

@@ -9,7 +9,7 @@ LP iterations and ticks, and the same ledger line.
 
 Mode `nopoint`: mine-90-10_50_50 is bilevel infeasible, so every heuristic
 run starts without a point.  A low policy rate (BEERS_TICKS_PER_SEC) makes
-the runs' effort large against the no-point total N = 45: the no-point
+the runs' effort large against the root's no-point offset N = 45: the no-point
 account must be spent up to N and not beyond it by more than one run's
 overshoot, and a no-point run after that draws the point account or is
 refused (skipped), never N.

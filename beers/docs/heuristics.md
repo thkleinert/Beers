@@ -647,7 +647,9 @@ W over before every heuristic call (`MipHeuristicHook::noteSolveWork`) and
 marks the end of the first root evaluation (`noteRootEnd`). W is in effort
 seconds of ticks in both modes.
 
-**Two accounts.**
+**Two accounts, one form.** Each has an offset for the root; in the tree it
+keeps what the root spent of the offset (the rest lapses) plus the share
+q W.
 
 - P, a point in hand (`heuristicPointInHand`: the best point within
   `kHeuristicPointGap` = 0.5 of the root dual bound): O + q W during the
@@ -655,10 +657,19 @@ seconds of ticks in both modes.
   O = 5 and q = 0.05. The unused part of the offset lapses at the end of the
   root; a root that spent more than O pays the excess back out of the tree's
   share.
-- N, no point in hand: one total of 45 per solve over every run that starts
-  without a point (root PADM and its alternate, lifted and rescue runs and
-  lanes, the no-point DVS walks, node PADM before the first incumbent, a
-  completion or polish without a point).
+- N, no point in hand: N = 45 during the root, min(N, N spent at the end of
+  the root) + q W in the tree, over every run that starts without a point
+  (root PADM and its alternate, lifted and rescue runs and lanes, the
+  no-point DVS walks, node PADM before a good incumbent, a completion or
+  polish without a point). The root keeps the whole N for the run that finds
+  the first point; a node run without a point gets the tree's share, as a
+  run with one does. Measured against a constant N for the whole solve (PR
+  #532): node PADM without a good point drew what the root had left of 45
+  (xuLarge500-4 1.35x over five seeds, bmilplib_160_4 1.28x, and the early
+  dry node runs that latch node heuristics off on
+  general20-20-10-20-20-9 1.23x); with the lapse 0.73x, 0.98x and 0.93x.
+  A no-point account growing with W instead cut the root's first-point run
+  ([measured_negatives.md](measured_negatives.md)).
 
 **Admission at call boundaries.** A call starts only if its account has at
 least the engine's floor F left; its cap is min(C, left), fixed at the
@@ -697,7 +708,7 @@ charged at its end. Its block solves are tick-clamped at the run's budget
 (clamp factor 1) for every block type, with or without an incumbent; the
 safety factor 5 for a run without one (`kNodePadmSafetyClampFactor`) is
 gone, since the ledger's N account bounds such runs now. Node PADM has no
-warm-up: the tree's P account grows with W, so an easy instance finishes
+warm-up: the tree's accounts grow with W, so an easy instance finishes
 before q W buys a run.
 
 **PADM lanes** (`-j` >= 2) are admitted at their launch on the account the
