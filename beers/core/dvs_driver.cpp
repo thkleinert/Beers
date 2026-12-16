@@ -58,7 +58,7 @@ namespace beers
       // net (the same contract heur_budget's wall clamp keeps).
       void
       DvsDriver::dvs_budget_mode(DualVertexSearch::Params& P,
-                                     const HighsCallbackOutput* data_out) const
+                                 const HighsCallbackOutput* data_out) const
       {
         P.det = det_effort();
         P.ticks_per_sec = det_ticks_per_sec();
@@ -101,11 +101,11 @@ namespace beers
       // small to start.
       bool
       DvsDriver::dvs_call(std::vector<HeurCandidate>& cands,
-                              const HighsCallbackOutput* data_out,
-                              DualVertexSearch::Params& P,
-                              const RealVector& z, double z_obj,
-                              const char* tag, const char* row,
-                              const char* src_tag)
+                          const HighsCallbackOutput* data_out,
+                          DualVertexSearch::Params& P,
+                          const RealVector& z, double z_obj,
+                          const char* tag, const char* row,
+                          const char* src_tag)
       {
         const auto t0 = std::chrono::steady_clock::now();
         P.time_cap = double(budget_.heur_budget(Real(P.time_cap), Real(0),
@@ -201,7 +201,7 @@ namespace beers
                                                : MipHeuristicTally::kDeadline;
             }
           results_.tally_run(row, effort, dc.secs, dc.found, stop,
-                                  had_point, MipHeuristicTally::kNoAccount);
+                             had_point, MipHeuristicTally::kNoAccount);
         }
         cands.push_back(std::move(dc));
         return true;
@@ -209,9 +209,9 @@ namespace beers
 
       void
       DvsDriver::dvs_root(std::vector<HeurCandidate>& cands,
-                              const HighsCallbackOutput* data_out,
-                              std::size_t first, Real beat,
-                              const char* tag, const char* row)
+                          const HighsCallbackOutput* data_out,
+                          std::size_t first, Real beat,
+                          const char* tag, const char* row)
       {
         const RootPrimalConfig& rpc = root_primal_config();
         if (!options_.features.bilevel_dvs_seeded)
@@ -254,7 +254,7 @@ namespace beers
         // already within the solver's gap of the root bound.
         if (facts_.at_root_bound(double(src->obj), options_)
             || facts_.at_root_bound(double(data_out->mip_primal_bound),
-                                         options_))
+                                    options_))
           {
             if (::beers::core::root_primal_log())
               std::fprintf(stderr, "%s src=%s src_obj=%.10g "
@@ -287,9 +287,9 @@ namespace beers
 
       void
       DvsDriver::dvs_from_rootlp(std::vector<HeurCandidate>& cands,
-                                const HighsCallbackOutput* data_out,
-                                double cap, bool presolve, bool ipm,
-                                const char* row, const RealVector* from)
+                                 const HighsCallbackOutput* data_out,
+                                 double cap, bool presolve, bool ipm,
+                                 const char* row, const RealVector* from)
       {
         const RealVector& seed = from ? *from : latches_.heur_root_seed_;
         if (Dimension(seed.size()) != ::beers::util::hgs_num_vars(v_.model))
@@ -367,8 +367,8 @@ namespace beers
       // IPM.  Once per solve.
       void
       DvsDriver::dvs_nopoint(const HighsCallbackOutput* data_out,
-                                  HighsCallbackInput* data_in,
-                                  bool after_pass)
+                             HighsCallbackInput* data_in,
+                             bool after_pass)
       {
         if (!options_.features.bilevel_dvs_no_point
             || dvs_.dvs_nopoint_done_)

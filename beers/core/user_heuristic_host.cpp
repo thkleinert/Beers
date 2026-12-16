@@ -431,8 +431,8 @@ namespace beers
 
       bool
       UserHeuristicHost::user_complete_duals(const RealVector& xy, RealVector& full,
-                                         Real budget, bool tick_mode,
-                                         Real* effort_used, Real wall_limit)
+                                             Real budget, bool tick_mode,
+                                             Real* effort_used, Real wall_limit)
       {
         if (effort_used) *effort_used = tick_mode
           ? Real(kUserCertFixedTicks / det_ticks_per_sec()) : Real(0);
@@ -570,10 +570,9 @@ namespace beers
       }
 
       FollowerResponse
-      UserHeuristicHost::user_follower_response(const RealVector& x,
-                                            const HighsCallbackOutput* data_out,
-                                            Real wall_cap, bool tick_mode,
-                                            Real* effort_used)
+      UserHeuristicHost::user_follower_response(
+        const RealVector& x, const HighsCallbackOutput* data_out,
+        Real wall_cap, bool tick_mode, Real* effort_used)
       {
         if (effort_used) *effort_used = tick_mode
           ? Real(kUserCertFixedTicks / det_ticks_per_sec()) : Real(0);
@@ -724,11 +723,11 @@ namespace beers
 
       UserHeuristicHost::UserRunResult
       UserHeuristicHost::run_user_heuristic(UserHeuristic& u,
-                                        HeuristicCallPoint call_point,
-                                        const HighsCallbackOutput* data_out,
-                                        HighsCallbackInput* data_in,
-                                        std::vector<HeurCandidate>* buffer,
-                                        Real cap_limit)
+                                            HeuristicCallPoint call_point,
+                                            const HighsCallbackOutput* data_out,
+                                            HighsCallbackInput* data_in,
+                                            std::vector<HeurCandidate>* buffer,
+                                            Real cap_limit)
       {
         UserRunResult res;
         // OWN cap only: schedule time_cap, default 5 % of the B&B budget
@@ -859,7 +858,7 @@ namespace beers
                 if (!stop)
                   stop = budget_.wall_left(data_out) <= Real(0)
                          || q >= std::size_t(
-                                   CandidateInjector::kUserMaxCertifications)
+                                  CandidateInjector::kUserMaxCertifications)
                          || (q > 0
                              && (ctx.det
                                    ? ctx.effort_left <= 0.0
@@ -918,8 +917,8 @@ namespace beers
               ? u.name + " (sepa)" : u.name;
           // what its own account is charged, in its unit
           results_.tally_run(row, det_effort() ? res.effort : res.secs,
-                              res.secs, res.found || res.accepted > 0,
-                              ctx.time_left() <= 0.0
+                             res.secs, res.found || res.accepted > 0,
+                             ctx.time_left() <= 0.0
                                 ? MipHeuristicTally::kCap
                                 : MipHeuristicTally::kOwn,
                               had_point, MipHeuristicTally::kOwnAccount);
@@ -936,8 +935,8 @@ namespace beers
 
       bool
       UserHeuristicHost::sepa_round_user(const HighsCallbackOutput* data_out,
-                                     HighsCallbackInput* data_in,
-                                     std::vector<HeurCandidate>& cands)
+                                         HighsCallbackInput* data_in,
+                                         std::vector<HeurCandidate>& cands)
       {
         if (!user_.has_user(unsigned(HeuristicCallPoint::kRootSepaRound)))
           return false;
@@ -974,7 +973,7 @@ namespace beers
 
       void
       UserHeuristicHost::user_run_node(const HighsCallbackOutput* data_out,
-                                   HighsCallbackInput* data_in)
+                                       HighsCallbackInput* data_in)
       {
         // Its OWN scaffold, deliberately not node_heur_scaffold: that one
         // reads the shared node pool and feeds the dry streak, and a user

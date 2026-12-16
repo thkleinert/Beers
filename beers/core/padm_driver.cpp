@@ -101,7 +101,7 @@ namespace beers
 
       void
       PadmDriver::padm_dual_bound_snapshot(RealVector& lb,
-                                              RealVector& ub) const
+                                           RealVector& ub) const
       {
         const Index n_duals = v_.data.num_ll_duals();
         lb.assign(n_duals, Real(0));
@@ -116,7 +116,7 @@ namespace beers
 
       void
       PadmDriver::padm_primal_bound_snapshot(RealVector& lb,
-                                                RealVector& ub) const
+                                             RealVector& ub) const
       {
         lb.clear();
         ub.clear();
@@ -128,8 +128,8 @@ namespace beers
 
       void
       PadmDriver::restrict_padm_duals(PadmProblem& p, const RealVector& lb,
-                                         const RealVector& ub,
-                                         std::size_t num_pinned)
+                                      const RealVector& ub,
+                                      std::size_t num_pinned)
       {
         const Count n = p.restrict_dual_columns(lb, ub);
         // stderr: stays out of the B&B log on stdout.
@@ -161,7 +161,7 @@ namespace beers
 
       std::unique_ptr<PadmDriver::PadmProblem>
       PadmDriver::build_padm_instance(IntValue threads,
-                                         const PadmBuildInputs* in) const
+                                      const PadmBuildInputs* in) const
       {
         std::unique_ptr<PadmProblem> p(
           new PadmProblem(v_.data));
@@ -225,7 +225,7 @@ namespace beers
 
       PadmDriver::PadmSolver::Options
       PadmDriver::padm_root_options(Real time_cap, Real wall_cap,
-                                       Real penalty0) const
+                                    Real penalty0) const
       {
         // Deterministic budget denomination (BEERS_DETERMINISTIC, default on):
         // the BUDGET is time_cap converted to synthetic ticks, and the
@@ -445,8 +445,8 @@ namespace beers
           {
             results_.record_heur_result({row, false, Real(0), res.secs});
             results_.tally_run(row, res.effort, res.secs, false,
-                                    MipHeuristicTally::kOwn, had_point,
-                                    MipHeuristicTally::kRootPool);
+                               MipHeuristicTally::kOwn, had_point,
+                               MipHeuristicTally::kRootPool);
             return cand;
           }
 
@@ -459,17 +459,17 @@ namespace beers
             // The run's point stays on the run's row, where the injection
             // books its acceptance.
             results_.tally_run(row, res.effort - res.rescue_effort,
-                                    res.secs - res.rescue_secs, res.found,
-                                    MipHeuristicTally::kOwn, had_point,
-                                    MipHeuristicTally::kRootPool);
+                               res.secs - res.rescue_secs, res.found,
+                               MipHeuristicTally::kOwn, had_point,
+                               MipHeuristicTally::kRootPool);
             results_.tally_run("padm-rescue", res.rescue_effort,
-                                    res.rescue_secs, false, res.stop,
-                                    had_point, MipHeuristicTally::kRootPool);
+                               res.rescue_secs, false, res.stop,
+                               had_point, MipHeuristicTally::kRootPool);
           }
         else
           results_.tally_run(row, res.effort, res.secs, res.found,
-                                  res.stop, had_point,
-                                  MipHeuristicTally::kRootPool);
+                             res.stop, had_point,
+                             MipHeuristicTally::kRootPool);
         if (!res.found)
           return cand;
         cand.found = true;
@@ -481,8 +481,8 @@ namespace beers
 
       PadmDriver::PadmRunResult
       PadmDriver::padm_run_core(std::unique_ptr<PadmProblem>& slot,
-                                   PadmRunSpec spec, Real& pass_best,
-                                   std::chrono::steady_clock::time_point t0)
+                                PadmRunSpec spec, Real& pass_best,
+                                std::chrono::steady_clock::time_point t0)
       {
         PadmRunResult res;
         const Index n_duals = v_.data.num_ll_duals();
@@ -667,11 +667,11 @@ namespace beers
 
       PadmDriver::PadmLaneSpec
       PadmDriver::padm_lane_spec(const HighsCallbackOutput* data_out,
-                                    bool seed_duals, bool scale_aware,
-                                    const char* tag,
-                                    const std::atomic<bool>* stop,
-                                    const RealVector& root_point,
-                                    const PadmBuildInputs& build) const
+                                 bool seed_duals, bool scale_aware,
+                                 const char* tag,
+                                 const std::atomic<bool>* stop,
+                                 const RealVector& root_point,
+                                 const PadmBuildInputs& build) const
       {
         PadmLaneSpec L;
         L.seed_duals = seed_duals;
@@ -891,7 +891,7 @@ namespace beers
             // (measurement: docs/determinism.md)
             const Real padm_budget_secs =
               budget_.heur_budget(pool - padm_.padm_node_.secs,
-                                       Real(1), data_out);
+                                  Real(1), data_out);
             // Deterministic mode has no relative wall cap: the global
             // deadline is the only wall stop, so the work budget must bind
             // inside a block solve too.  Judged only between solves, one
@@ -1051,7 +1051,7 @@ namespace beers
               {
                 const std::string t(tag);
                 results_.tally_skip(t.substr(1, t.size() - 2),
-                                         MipHeuristicTally::kNodePool);
+                                    MipHeuristicTally::kNodePool);
               }
             return;
           }

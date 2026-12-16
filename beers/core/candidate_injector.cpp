@@ -182,7 +182,7 @@ namespace beers
                     results_.injected_heur_.substr(
                       1, results_.injected_heur_.size() - 2);
                 results_.tally_accepted(results_.injected_heur_,
-                                             c.obj);
+                                        c.obj);
                 return;
               }
           }

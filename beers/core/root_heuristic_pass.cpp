@@ -289,7 +289,7 @@ namespace beers
         // portfolio is pure cost (the tree closes at the root).
         stopped_at_bound_ = m_.options.features.bilevel_root_dual_overlay
           && m_.facts.at_root_bound(double(data_out_->mip_primal_bound),
-                                   m_.options);
+                                    m_.options);
         if (stopped_at_bound_ && ::beers::core::root_primal_log())
           std::fprintf(stderr, "[root-stack] skip-at-bound incumbent=%.10g "
                        "bound=%.10g: root portfolio skipped\n",
@@ -984,7 +984,7 @@ namespace beers
           {
             dvs_rootlp_ran_ = true;
             dvs_.dvs_from_rootlp(cands_, data_out_, dvs_rootlp_time, 0, 0,
-                               "dvs-rootlp");
+                                 "dvs-rootlp");
           }
         // Why the root-LP run ended, read before any further run reuses the
         // DVS instance: the no-point run below depends on it.
@@ -1008,7 +1008,7 @@ namespace beers
           {
             const std::size_t nl = cands_.size();
             dvs_.dvs_from_rootlp(cands_, data_out_, dvs_rootlp_time, 0, 0,
-                               "dvs-rootlp-lift", &lifted_->mip_solution);
+                                 "dvs-rootlp-lift", &lifted_->mip_solution);
             lifted_rootlp_ran = true;
             stopped_at_bound_ = stopped_at_bound_ || heur_proves_optimal();
             if (stopped_at_bound_)
@@ -1042,7 +1042,7 @@ namespace beers
                 // that never happened.
                 dvs_rootlp_ran_ = true;
                 dvs_.dvs_from_rootlp(cands_, data_out_, dvs_.dvs_nopoint_cap(),
-                                   true, true, "dvs-nopoint");
+                                     true, true, "dvs-nopoint");
                 nopoint_ran = true;
               }
           }
@@ -1057,11 +1057,11 @@ namespace beers
         const std::size_t n1 = cands_.size();
         if (!skip_root_cost && !lifted_rootlp_ran)
           dvs_.dvs_from_rootlp(cands_, data_out_, dvs_rootlp_time, 0, 0,
-                             "dvs-rootlp-lift", from);
+                               "dvs-rootlp-lift", from);
         if (nopoint_ran && (cands_.size() == n1 || !cands_.back().found)
             && !have_point() && wall_left_now() > Real(0))
           dvs_.dvs_from_rootlp(cands_, data_out_, dvs_.dvs_nopoint_cap(), true,
-                             true, "dvs-nopoint-lift", from);
+                               true, "dvs-nopoint-lift", from);
         stopped_at_bound_ = stopped_at_bound_ || heur_proves_optimal();
       }
 
@@ -1241,7 +1241,7 @@ namespace beers
             stopped_at_bound_ = stopped_at_bound_ || heur_proves_optimal();
             if (!stopped_at_bound_)
               dvs_.dvs_root(cands_, data_out_, first_lane, chain_src,
-                          "[dvs-lane]", "dvs-lane");
+                            "[dvs-lane]", "dvs-lane");
           }
       }
 

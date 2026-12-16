@@ -275,7 +275,7 @@ namespace beers
               d.name = display_heur_name(t.name);
               char letter = 0;
               for (const UserHeuristicState::UserHeuristic& u :
-                     user_heuristics_)
+                   user_heuristics_)
                 if (t.name.rfind(u.name, 0) == 0)
                   letter = u.letter;
               if (!letter)

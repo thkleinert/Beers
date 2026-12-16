@@ -112,7 +112,7 @@ namespace beers
           (std::fabs(facts_.root_dual_bound_) < Real(1e30))
             ? facts_.root_dual_bound_
                 + Real(std::max(options_.opt_gap_tol()
-                                  * std::fabs(double(facts_.root_dual_bound_)),
+                                * std::fabs(double(facts_.root_dual_bound_)),
                                 options_.abs_gap_tol()))
             : -std::numeric_limits<Real>::infinity();
         const auto t0 = std::chrono::steady_clock::now();
@@ -201,9 +201,9 @@ namespace beers
               stop = MipHeuristicTally::kDeadline;
           // what was charged above, in its unit
           results_.tally_run(row, det_effort() ? c.effort : c.secs,
-                                  greedy_.greedy_secs_, found, stop,
-                                  greedy_.run_had_point_,
-                                  MipHeuristicTally::kRootPool);
+                             greedy_.greedy_secs_, found, stop,
+                             greedy_.run_had_point_,
+                             MipHeuristicTally::kRootPool);
         }
         // The completion's own accounting, on stderr.
         if (::beers::util::beers_env_on("BEERS_PADM_DEBUG", false) ||
@@ -224,9 +224,9 @@ namespace beers
           return c;
 
         RealVector xy(greedy_.engine->best_primal().begin(),
-                       greedy_.engine->best_primal().end());
+                      greedy_.engine->best_primal().end());
         RealVector duals(greedy_.engine->best_duals().begin(),
-                          greedy_.engine->best_duals().end());
+                         greedy_.engine->best_duals().end());
         // NO SIGN GUESS.  This used to negate the whole dual vector and keep
         // whichever sign gave the smaller |strong-duality residual|.  That is
         // self-defeating three times over:
@@ -309,7 +309,7 @@ namespace beers
         constexpr Real kPolishScanRatio = Real(1.086);
         const Real cap =
           budget_.heur_budget(Real(5) * kPolishScanRatio, Real(1),
-                                   data_out);
+                              data_out);
 
         const auto t0 = std::chrono::steady_clock::now();
         // Heuristics report: the row, the point in hand at the start, and
@@ -371,8 +371,8 @@ namespace beers
                 results_.record_heur_result(
                   {row, false, Real(0), pc.secs});
                 results_.tally_run(row, polish_units(), pc.secs, false,
-                                        polish_stop(pc.effort), had_point,
-                                        MipHeuristicTally::kNoAccount);
+                                   polish_stop(pc.effort), had_point,
+                                   MipHeuristicTally::kNoAccount);
                 return pc;
               }
             const Real obj = rounding_.engine->best_obj();
@@ -397,8 +397,8 @@ namespace beers
         results_.record_heur_result(
           {row, pc.found, pc.found ? pc.obj : Real(0), pc.secs});
         results_.tally_run(row, polish_units(), pc.secs, pc.found,
-                                polish_stop(pc.effort), had_point,
-                                MipHeuristicTally::kNoAccount);
+                           polish_stop(pc.effort), had_point,
+                           MipHeuristicTally::kNoAccount);
         return pc;
       }
 
@@ -412,13 +412,13 @@ namespace beers
               v_.compl_at_upper, v_.compl_bound_val));
             if (!facts_.eff_lb_.empty())
               rounding_.engine->set_column_bounds(&facts_.eff_lb_,
-                                                    &facts_.eff_ub_);
+                                                  &facts_.eff_ub_);
           }
       }
 
       bool
       GreedyDriver::sepa_round_builtin(const HighsCallbackOutput* data_out,
-                                        std::vector<HeurCandidate>& cands)
+                                       std::vector<HeurCandidate>& cands)
       {
         // greedy is this lane's ONLY producer (round-relax, the other one,
         // was deleted), so rounding_enabled_ cannot keep it useful.  With
@@ -478,15 +478,15 @@ namespace beers
       {
         if (rounding_.engine &&
             !rounding_.engine->set_column_bounds(&facts_.eff_lb_,
-                                                   &facts_.eff_ub_))
+                                                 &facts_.eff_ub_))
           rounding_.engine.reset();
         if (greedy_.engine && greedy_.engine->ok())
           {
             Index nl = 0, nf = 0;
             greedy_.engine->apply_column_bounds(facts_.eff_lb_,
-                                                  facts_.eff_ub_,
-                                                  v_.first_dual_var_idx,
-                                                  nl, nf);
+                                                facts_.eff_ub_,
+                                                v_.first_dual_var_idx,
+                                                nl, nf);
             const double gate_tol = options_.feasibility_tol;
             greedy_.engine->set_gate_tolerance(Real(gate_tol));
             if (log)
