@@ -1,14 +1,8 @@
 ---
 import Base from "../layouts/Base.astro";
-import { repoUrl, issueUrl, contactEmail } from "../data/site.js";
-// Each brewer has a house beer: a pun on their own work.
-const brewers = [
-  { name: "Thomas Kleinert", url: "https://thomaskleinert.com", photo: "/staff/thomas-kleinert.webp", initials: "TK", beer: "Branch & Bock" },
-  { name: "Henri Lefebvre", url: "https://henrilefebvre.com", photo: "/staff/henri-lefebvre.webp", initials: "HL", beer: "Double Run IPA" },
-  { name: "Martin Schmidt", url: "https://martin-schmidt.science", photo: "/staff/martin-schmidt.webp", initials: "MS", beer: "PADM Pils" },
-];
+import { repoUrl, issueUrl, contactEmail, brewers } from "../data/site.js";
 ---
-<Base title="Bar staff" description="The people who build Beers and the HiGHS project it is built on. How to cite it and how to contribute.">
+<Base title="Bar staff: authors, citation and contributing" description="The people who build Beers and the HiGHS project it is built on. How to cite it and how to contribute.">
   <section class="page">
     <div class="wrap stack">
       <div class="sec-head">

@@ -8,7 +8,8 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/600.css";
 import "../styles/site.css";
 import options from "../generated/options.json";
-import { spills, repoUrl, issueUrl } from "../data/site.js";
+import { spills, repoUrl, issueUrl, brewers } from "../data/site.js";
+import releases from "../generated/releases.json";
 import { phases } from "../data/brewed.js";
 import { loadBench } from "../lib/bench.js";
 
@@ -27,7 +28,35 @@ const pages = [
   { href: "/bar-staff/", name: "Bar staff", price: "3 brewers", desc: "Who builds Beers, how to cite it and how to contribute." },
 ];
 const here = pages.find((p) => p.href === path)?.name ?? "Empty pint";
-const pageTitle = path === "/" ? "BEERS · Bilevel Exact and Extensible Research Solver" : `${title} · BEERS`;
+const pageTitle = path === "/" ? "BEERS · Bilevel Exact and Extensible Research Solver" : `${title} · BEERS bilevel solver`;
+const isPage = pages.some((p) => p.href === path);
+const canonical = isPage ? new URL(path, Astro.site).href : null;
+const ogImage = new URL("/og.png", Astro.site).href;
+// Structured data on the home page: the site's name for search results, and Beers
+// as a piece of software with its repository, licence, authors and release.
+const jsonLd = path === "/" ? JSON.stringify([
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: "BEERS",
+    alternateName: ["Beers", "Beers bilevel solver"],
+    url: new URL("/", Astro.site).href,
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareSourceCode",
+    name: "Beers",
+    alternateName: "Bilevel Exact and Extensible Research Solver",
+    description,
+    url: new URL("/", Astro.site).href,
+    codeRepository: repoUrl,
+    license: "https://opensource.org/licenses/MIT",
+    programmingLanguage: "C++",
+    version: releases[0]?.tag.replace(/^beers-v/, ""),
+    author: brewers.map((b) => ({ "@type": "Person", name: b.name, url: b.url })),
+    isBasedOn: { "@type": "SoftwareSourceCode", name: "HiGHS", codeRepository: "https://github.com/ERGO-Code/HiGHS" },
+  },
+]).replace(/</g, "\\u003c") : null;
 ---
 <!doctype html>
 <html lang="en">
@@ -36,8 +65,18 @@ const pageTitle = path === "/" ? "BEERS · Bilevel Exact and Extensible Research
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{pageTitle}</title>
   <meta name="description" content={description}>
+  {canonical && <link rel="canonical" href={canonical}>}
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="BEERS">
   <meta property="og:title" content={pageTitle}>
   <meta property="og:description" content={description}>
+  {canonical && <meta property="og:url" content={canonical}>}
+  <meta property="og:image" content={ogImage}>
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="BEERS: Bilevel Exact and Extensible Research Solver">
+  <meta name="twitter:card" content="summary_large_image">
+  {jsonLd && <script type="application/ld+json" set:html={jsonLd} />}
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
   <script is:inline>
