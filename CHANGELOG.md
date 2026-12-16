@@ -79,6 +79,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- CI on a pull request leaves out the slow tier (`ctest -LE beers_slow`:
+  ten tests that need a long run or run alone on the wall clock); pushes
+  to `develop` and `main` still run every test. Six cases end their trees
+  earlier, and the names and layers checks take 1 s and 4 s instead of
+  22 s and 16 s.
 - `bilevel_heuristic.h` says which pairs `column_pairs()` and `row_pairs()`
   return: every pair of the reformulation, including the trivially satisfied
   ones the MIP does not branch on.
