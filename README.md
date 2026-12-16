@@ -6,6 +6,8 @@
   <sub>A Bilevel Exact and Extensible Research Solver</sub>
 </h1>
 
+<p align="center"><a href="https://beers-solver.com"><b>beers-solver.com</b></a>: documentation, options, benchmarks and citation</p>
+
 Beers is a solver for **linear bilevel optimization problems** that uses
 [HiGHS](https://github.com/ERGO-Code/HiGHS); this repository is a fork of HiGHS with Beers in
 `beers/`. It solves the KKT reformulation with a
