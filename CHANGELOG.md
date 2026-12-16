@@ -708,6 +708,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- A free-memory floor (`bilevel_min_free_memory`) that trips during a
+  guessed-cutoff sub-MIP call stops the call and the solve also at one
+  thread, and at two or more threads whether or not another worker is in
+  its loop: the call's sub-MIP reads the floor of the solve that runs it at
+  the places where it polls the tree's stop flag (issue #473). The floor
+  tests raise the memory in a thread of the call and run at `-j 1` and
+  `-j 4`.
 - A pull request that changes only documentation or the website no longer
   waits forever for the required `build-test-linux` check: CI starts and
   skips the build, which counts as passed. Pull requests touching the website

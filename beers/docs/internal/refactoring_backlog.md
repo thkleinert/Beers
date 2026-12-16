@@ -16,10 +16,9 @@ Read `AGENTS.md` first. In addition:
   A pull request marked ready right after a push can show a skipped run, and
   a skipped run satisfies the branch rule: start a run with
   `gh workflow run ci.yml --ref <branch>` and wait for its conclusion.
-- Three tests fail for reasons outside a change under test:
-  `beers_floor_during_submip_root`, `beers_submip_call_starting_stopped`
-  (issue #473) and `beers_interKP-400-100-5-5_miplp_j4_incumbent_restart`
-  (issue #491). A run that fails on exactly one of them is rerun.
+- One test fails for reasons outside a change under test:
+  `beers_interKP-400-100-5-5_miplp_j4_incumbent_restart` (issue #491). A
+  run that fails on it alone is rerun.
 - `beers_layers` (`beers/check/check_layers.py`) holds the table of allowed
   include edges between the directories of `beers/`; a new edge needs a line
   there.
@@ -29,11 +28,14 @@ Read `AGENTS.md` first. In addition:
 - **Workers asleep at a sub-MIP call.** In a solve with two or more threads,
   worker 0 wakes queued worker tasks only at the top of each loop pass
   (`beers/mip/AsyncTreeSearch.cpp`), and a guessed-cutoff sub-MIP call runs
-  inside a pass. If the other workers have not entered their loops, nobody
-  reads the free-memory floor during the call: the stop comes when the call
-  has used its LP-iteration allowance. Waking every queued worker before the
-  call closes the window and makes the two floor tests deterministic; it can
-  shift trees at two or more threads. Details on issue #473.
+  inside a pass. If the other workers have not entered their loops, the
+  tree runs on worker 0 alone until the call ends. The memory and time
+  stops do not depend on them: the call's sub-MIP polls the free-memory
+  floor of the solve that runs it beside the tree's stop flag
+  (`HighsMipSolver::stopRequested`), and its time limit is what is left of
+  the solve's. Waking every queued worker
+  before the call would keep the other workers busy during it; it can shift
+  trees at two or more threads. Details on issue #473.
 - **Pairs the user interface returns.** `column_pairs()` and `row_pairs()` of
   `beers/core/bilevel_heuristic.h` return every pair of the reformulation,
   the tree branches on the registered subset. A panel of 40 instances showed
@@ -203,13 +205,17 @@ the same code and start after it is merged.
   instance**, so `check_kkt_bounds.py` fails every such answer; nine
   instance tests have no reference because their instances are not solved
   within an hour or end on node limits.
-- **The floor tests.** `beers_submip_call_starting_stopped` asserts that a
-  sub-MIP call starting under a set stop spends no LP iterations; it passes
-  with any single one of the three stop checks at the sub-MIP's entry
-  removed, so it does not say which check ended the call.
-  `beers_floor_during_submip_root` bounds a wall-clock delay. A
-  deterministic test of a floor that trips inside a running sub-MIP needs a
-  seam in the solver (see the decision above).
+- **The floor tests.** `beers_submip_call_starting_stopped` (`-j 4`) and
+  `_j1` raise the memory at a guessed-cutoff call's start and hold the
+  calling thread past one floor reading interval; the call must end at its
+  first floor test without an LP iteration, which does not depend on the
+  machine's speed. They do not say which of the sub-MIP's polls before its
+  first LP iteration (presolve, the entry check, the limit check before the
+  root) ended the call. `beers_floor_during_submip_root` (`-j 4`) and `_j1`
+  raise it inside the call's own first floor reading from its root probe,
+  so the call trips the floor while its sub-MIP works; they depend on the
+  clock only in that a reading of the call must fall inside its root probe
+  (about 1.8 s against one reading per 0.25 s).
 - **Oversized test files** (`TestBeersLpDualSimplex.cpp`,
   `TestBeersObjectLpCalls.cpp`) and Beers registrations inside the upstream
   check file.
