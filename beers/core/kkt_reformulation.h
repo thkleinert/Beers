@@ -57,6 +57,11 @@ namespace beers
       KktReformulation(std::string mps_filename, std::string aux_filename,
                       RelaxationMode relaxation_mode = RelaxationMode::LP_LP);
 
+      // The same, from an instance already loaded (an InstanceLoader on a
+      // model given in memory, as the C API does: beers/c_api/beers_c_api.h).
+      explicit KktReformulation(InstanceData data,
+                      RelaxationMode relaxation_mode = RelaxationMode::LP_LP);
+
       // The internal switch for MIP_LP, for development and tests:
       // BEERS_ALLOW_MIP_LP holding an explicit on-value (1, on, true, yes,
       // any nonzero integer; beers_env_switch).  It fails closed: unset, an

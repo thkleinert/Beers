@@ -278,3 +278,8 @@ beers_test(NAME beers_install_consumer
              "-DINSTANCE=${BEERS_UH_HP1}"
              -P "${CMAKE_CURRENT_SOURCE_DIR}/check_install_consumer.cmake"
   TIMEOUT 600)
+
+# The C interface (beers/c_api/beers_c_api.h), compiled as C, on a problem
+# passed from memory.
+beers_test_executable(beers-test-c-api TestCApi.c)
+beers_test(NAME beers_unit_c_api COMMAND beers-test-c-api)

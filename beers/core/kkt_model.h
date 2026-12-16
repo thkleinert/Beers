@@ -126,6 +126,11 @@ namespace beers
       KktModel(std::string mps_filename, std::string aux_filename,
                RelaxationMode relaxation_mode = RelaxationMode::LP_LP);
 
+      // The same, from an instance already loaded (KktReformulation's
+      // constructor from InstanceData).
+      KktModel(InstanceData data,
+               RelaxationMode relaxation_mode = RelaxationMode::LP_LP);
+
       ~KktModel() = default;
 
       // ---------------------------------------------------------------------

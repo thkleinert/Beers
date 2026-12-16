@@ -74,7 +74,7 @@ LAYERS = (
                 "beers/presolve", "beers/mip", "beers/node", "beers/data")),
     ("padm", ("beers/padm",)),
     ("core", ("beers/core",)),
-    ("executable", ("beers/app", "beers/examples")),
+    ("executable", ("beers/app", "beers/c_api", "beers/examples")),
     ("tools", ("beers/tools",)),
     ("tests", ("beers/check",)),
 )
@@ -84,11 +84,12 @@ LAYERS = (
 # closes an unwanted cycle, is not here but in KNOWN_EXCEPTIONS.
 ALLOWED = {
     "beers/app": {"beers/core", "beers/data", "beers/lp_iface", "beers/util"},
+    "beers/c_api": {"beers/core", "beers/data", "beers/forked", "beers/util"},
     "beers/check": {"beers/core", "beers/data", "beers/forked",
                     "beers/forked/lp_data", "beers/forked/mip",
                     "beers/forked/presolve", "beers/lp", "beers/lp_iface",
                     "beers/mip", "beers/node", "beers/padm", "beers/util",
-                    "beers/app", VENDORED},
+                    "beers/app", "beers/c_api", VENDORED},
     "beers/core": {"beers/data", "beers/forked", "beers/forked/lp_data",
                    "beers/forked/mip", "beers/forked/presolve",
                    "beers/lp_iface", "beers/mip", "beers/node", "beers/padm",
