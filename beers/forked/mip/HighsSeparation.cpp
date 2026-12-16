@@ -60,6 +60,7 @@ HighsSeparation::HighsSeparation(HighsMipWorker& mipworker)
   const bool compl_mode = !mipsolver.model_->bilevel_.pairs.empty() ||
                           !mipsolver.model_->bilevel_.row_pairs.empty();
   if (genericSeparation(mipsolver)) {
+    census_generic_ = true;
     separators.emplace_back(new HighsTableauSeparator(mipsolver));
     separators.emplace_back(new HighsPathSeparator(mipsolver));
     separators.emplace_back(new HighsModkSeparator(mipsolver));
@@ -240,8 +241,13 @@ HighsInt HighsSeparation::separationRound(HighsDomain& propdomain,
   }
   HighsLpAggregator lpAggregator(*lp, mipworker_.getGlobalDomain());
 
-  for (const std::unique_ptr<HighsSeparator>& separator : separators) {
+  for (std::size_t census_k = 0; census_k < separators.size(); ++census_k) {
+    const std::unique_ptr<HighsSeparator>& separator = separators[census_k];
+    const double census_t0 = lp->getMipSolver().timer_.read();
     separator->run(*lp, lpAggregator, transLp, mipworker_.getCutPool());
+    lp->getMipSolver().mipdata_->census_sep_[census_generic_ && census_k < 3
+                                               ? census_k : 3] +=
+        lp->getMipSolver().timer_.read() - census_t0;
     if (mipworker_.getGlobalDomain().infeasible()) {
       status = HighsLpRelaxation::Status::kInfeasible;
       recordCutRound(/*forceImproved=*/true);

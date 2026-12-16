@@ -20,6 +20,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <atomic>
@@ -360,6 +361,9 @@ namespace beers
                                    PadmRunSpec spec, Real& pass_best,
                                    std::chrono::steady_clock::time_point t0)
       {
+        if (std::getenv("BEERS_PADM_SUBSOLVE_TRACE"))  // CENSUS #461
+          std::fprintf(stderr, "[padm-run] start kind=%s mip_1st=%d\n",
+                       spec.dbg.c_str(), int(slot->first_block_is_mip()));
         PadmRunResult res;
         const Index n_duals = r_.data_.num_ll_duals();
         const auto since = [](std::chrono::steady_clock::time_point a) {
@@ -742,6 +746,9 @@ namespace beers
               }
             const auto padm_t0 = std::chrono::steady_clock::now();
             const long long clamp_hits0 = r_.heur_.padm_problem_->clamp_hits();
+            if (std::getenv("BEERS_PADM_SUBSOLVE_TRACE"))  // CENSUS #461
+              std::fprintf(stderr, "[padm-run] start kind=node mip_1st=%d\n",
+                           int(r_.heur_.padm_problem_->first_block_is_mip()));
             PadmNodeSolver padm(*r_.heur_.padm_problem_);
             typename PadmNodeSolver::Options padm_options;
             // The wall-clock budget this run would have got.  The time limit

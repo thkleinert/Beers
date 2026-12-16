@@ -10,6 +10,10 @@
 // -----------------------------------------------------------------------------
 
 #include <beers/padm/padm_heuristic.h>
+#include <algorithm>  // CENSUS
+#include <cmath>  // CENSUS
+#include <cstdio>  // CENSUS
+#include <cstdlib>  // CENSUS
 
 namespace beers
 {
@@ -161,7 +165,34 @@ PadmHeuristic::resume(const Options& options)
 	    eval_relative_strong_duality_error();
 	    eval_bilevel_feasible(); // needs to be placed here for logging purposes
 	    eval_best_upper_bound();
+	    // CENSUS #461: how far each block's point moved since the last pass
+	    static const bool census = std::getenv("BEERS_PADM_SUBSOLVE_TRACE") != nullptr;
+	    double census_dx = -1.0, census_dy = -1.0;
+	    if (census)
+	      {
+		const RealVector& x = problem_.solution_1st();
+		const RealVector& y = problem_.solution_2nd();
+		if (x.size() == solution_1st_prev_.size() && !x.empty())
+		  {
+		    census_dx = 0.0;
+		    for (std::size_t j = 0; j < x.size(); ++j)
+		      census_dx = std::max(census_dx, std::fabs(x[j] - solution_1st_prev_[j]));
+		  }
+		if (y.size() == solution_2nd_prev_.size() && !y.empty())
+		  {
+		    census_dy = 0.0;
+		    for (std::size_t j = 0; j < y.size(); ++j)
+		      census_dy = std::max(census_dy, std::fabs(y[j] - solution_2nd_prev_[j]));
+		  }
+	      }
 	    eval_partial_minimum();
+	    if (census)
+	      std::fprintf(stderr, "[padm-alt] it=%lld inner=%lld pen=%g dx=%.3g "
+			   "dy=%.3g feas=%d pm=%d obj=%.10g round=%lld\n",
+			   (long long)iteration_ + 1, (long long)inner_iteration_ + 1,
+			   double(penalty_parameter_), census_dx, census_dy,
+			   int(is_bilevel_feasible_), int(is_partial_minimum_),
+			   double(ul_objective_value_), (long long)improvement_rounds_);
 
 	    // increase iteration counter
 	    ++iteration_;
@@ -191,6 +222,9 @@ PadmHeuristic::resume(const Options& options)
 		++iteration_;
 		++inner_iteration_;
 		++confirmations_skipped_;
+		if (std::getenv("BEERS_PADM_SUBSOLVE_TRACE"))  // CENSUS #461
+		  std::fprintf(stderr, "[padm-alt] confirmed it=%lld\n",
+			       (long long)iteration_);
 		act_on_iterate(options);
 	      }
 	  }

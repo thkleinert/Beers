@@ -47,6 +47,7 @@ class HighsSeparation {
   HighsInt implBoundClock;
   HighsInt cliqueClock;
   std::vector<std::unique_ptr<HighsSeparator>> separators;
+  bool census_generic_ = false;  // CENSUS #461
   HighsCutSet cutset;
   HighsLpRelaxation* lp;
 };

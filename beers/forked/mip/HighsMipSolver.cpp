@@ -8,6 +8,9 @@
 // Forked from HiGHS 1.15.1 highs/mip/HighsMipSolver.cpp; modified for Beers.
 #include "mip/HighsMipSolver.h"
 
+#include <cmath>  // CENSUS
+#include <cstdio>  // CENSUS
+#include <cstdlib>  // CENSUS
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -518,6 +521,8 @@ restart:
   // The tree search itself (workers, per-node steps, sync, restarts, both
   // loops) lives in TreeSearchDriver; one instance per root evaluation.
   {
+    if (mipdata_->census_tree_t0_ < 0)
+      mipdata_->census_tree_t0_ = timer_.read();  // CENSUS #461
     TreeSearchDriver driver(*this, master_worker);
     if (driver.run()) goto restart;
   }
@@ -631,6 +636,37 @@ if (modelstatus_ == HighsModelStatus::kInfeasible && !submip &&
 }
 
 void HighsMipSolver::cleanupSolve() {
+  if (!submip && std::getenv("BEERS_PADM_SUBSOLVE_TRACE")) {  // CENSUS #461
+    const HighsMipSolverData& d = *mipdata_;
+    const double tot = timer_.read();
+    const double ub = d.upper_bound, lb = d.lower_bound;
+    // first time the incumbent reached its final value (relative 1e-9)
+    double t_final = -1.0, lb_at_final = -kHighsInf, t_first = -1.0;
+    for (const auto& e : d.census_inc_) {
+      if (t_first < 0) t_first = e[0];
+      if (std::fabs(e[1] - ub) <= 1e-9 * std::max(1.0, std::fabs(ub))) {
+        t_final = e[0];
+        lb_at_final = e[2];
+        break;
+      }
+    }
+    std::fprintf(stderr,
+                 "[mip-census] cols=%d rows=%d total=%.5f presolve=%.5f "
+                 "rootlp=%.5f rootsep=%.5f tab=%.5f path=%.5f modk=%.5f "
+                 "othersep=%.5f tree_t0=%.5f restarts=%d nodes=%lld "
+                 "lpit=%lld sepit=%lld heurit=%lld incs=%d t_first=%.5f "
+                 "t_final=%.5f lb_at_final=%.10g ub=%.10g lb=%.10g\n",
+                 int(orig_model_->num_col_), int(orig_model_->num_row_), tot,
+                 timer_.read(timer_.presolve_clock), d.root_lp_time_,
+                 d.root_sep_time_, d.census_sep_[0], d.census_sep_[1],
+                 d.census_sep_[2], d.census_sep_[3], d.census_tree_t0_,
+                 int(d.numRestarts), (long long)d.num_nodes.load(),
+                 (long long)d.total_lp_iterations.load(),
+                 (long long)d.sepa_lp_iterations,
+                 (long long)d.heuristic_lp_iterations.load(),
+                 int(d.census_inc_.size()), t_first, t_final, lb_at_final, ub,
+                 lb);
+  }
   reportSolveDiagnostics();
   for (HighsMipWorker& worker : mipdata_->workers) {
     assert(worker.solutions_.empty());

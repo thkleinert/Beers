@@ -1001,6 +1001,8 @@ void HighsMipSolverData::checkAddSolution() {
       double prev_upper_bound = upper_bound;
 
       upper_bound = solobj;
+      census_inc_.push_back(
+          {mipsolver.timer_.read(), upper_bound, lower_bound});  // CENSUS
 
       bool bound_change = upper_bound != prev_upper_bound;
       if (!mipsolver.submip && bound_change)
@@ -2252,6 +2254,8 @@ bool HighsMipSolverData::addIncumbent(const std::vector<double>& sol,
     double prev_upper_bound = upper_bound;
 
     upper_bound = solobj;
+    census_inc_.push_back(
+        {mipsolver.timer_.read(), upper_bound, lower_bound});  // CENSUS
     for (HighsMipWorker& worker : workers) {
       worker.upper_bound = upper_bound;
     }

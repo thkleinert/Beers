@@ -562,17 +562,28 @@ PadmBlock::solve_model(Real time_limit, double tick_clamp,
         double(std::max<HighsInt>(0, m.getInfo().simplex_iteration_count)),
         mip_nnz));
       mip_work_ += mip_seen;
+      // CENSUS #461: was a start given, and is the answer that start
+      double census_dist = -1.0;
+      if (tracing && !mip_start_.empty()
+          && m.getSolution().col_value.size() == mip_start_.size())
+        {
+          census_dist = 0.0;
+          for (std::size_t j = 0; j < mip_start_.size(); ++j)
+            census_dist = std::max(census_dist,
+              std::fabs(m.getSolution().col_value[j] - mip_start_[j]));
+        }
       if (tracing)
         std::fprintf(stderr,
                      "[padm-subsolve] block=%s mip status=%d wall=%.4f "
                      "iters=%d nodes=%lld nnz=%.0f lp_ticks=%.4g work=%.4g "
-                     "clamp=%.4g clamped=%d\n",
+                     "clamp=%.4g clamped=%d start=%d dist_to_start=%.3g\n",
                      tag.block, int(m.getModelStatus()),
                      std::chrono::duration<double>(
                        std::chrono::steady_clock::now() - wall0).count(),
                      int(m.getInfo().simplex_iteration_count),
                      (long long)m.getInfo().mip_node_count, mip_nnz,
-                     mip_lp_ticks, mip_seen, tick_clamp, int(mip_clamped));
+                     mip_lp_ticks, mip_seen, tick_clamp, int(mip_clamped),
+                     int(!mip_start_.empty()), census_dist);
     }
   lpRouteTallyBlockSolve(
     m.getLp().isMip(),

@@ -385,6 +385,11 @@ struct HighsMipSolverData {
   // [root-timing] block.
   double root_lp_time_ = 0.0;
   double root_sep_time_ = 0.0;
+  // CENSUS #461 (BEERS_PADM_SUBSOLVE_TRACE): separator wall time
+  // (tableau, path, mod-k, other), tree start, incumbent timeline
+  double census_sep_[4] = {0, 0, 0, 0};
+  double census_tree_t0_ = -1.0;
+  std::vector<std::array<double, 3>> census_inc_;  // time, ub, lb
   // Cumulative wall time in complementarityRootProbe. Distinct from
   // complprobetime, which is the 5s *budget* tracker reset every runSetup;
   // this one is never reset so the [root-timing] delta stays valid across the
