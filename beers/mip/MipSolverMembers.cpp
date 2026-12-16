@@ -120,9 +120,10 @@ if (!submip && options_mip_->output_flag &&
     // The run log (log_out()) does not follow what the embedder set
     // log_to_console / log_stream / the user log callback to.  This block
     // is not behind a BEERS_* gate (the [node-profile] one below is), so it
-    // is on the default path and belongs in the HiGHS log.  Assembled into one string so the line stays atomic, and
-    // emitted at kInfo, which carries no prefix -- the bytes are unchanged
-    // for the default output_flag=true runs.
+    // is on the default path and belongs in the HiGHS log.  Assembled into
+    // one string so the line stays atomic, and emitted at kInfo, which
+    // carries no prefix -- the bytes are unchanged for the default
+    // output_flag=true runs.
     std::ostringstream line;
     line << "[worker-profile] busiest=" << busiest << "s";
     for (size_t i = 0; i < mipdata_->counters_.worker_busy_time_.size(); ++i) {
