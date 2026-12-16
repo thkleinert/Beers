@@ -24,7 +24,7 @@ npm run preview    # serves dist/
 | Brewing history | `data/runs/<set>/<tag>.json`, one file per instance set and release ([format](data/README.md)); the tasting notes are the released sections of `CHANGELOG.md`, parsed at build time by `scripts/prepare.mjs` (`Unreleased` is not shown); how each set's instances were chosen in `src/data/sets.js` |
 | How it's brewed | `src/data/brewed.js`, a condensed version of `beers/docs/solver_flow.md`; change both together |
 | Spilled batches, flags, exit codes | `src/data/site.js` |
-| Bar staff (with the citation) | `src/pages/bar-staff.astro` |
+| Bar staff (with the citation) | `src/pages/bar-staff.astro`; the brewers in `src/data/site.js` |
 
 The build fails if `src/data/taps.js` has a note for an option that
 `solver_options.md` no longer lists. A new option in `solver_options.md` shows up
@@ -34,6 +34,24 @@ add a note in `taps.js` to give it a group and a plain description.
 Everything else in the table is hand-written and not checked by the build. A
 release reads it against the solver; see step 4 of
 [`RELEASING.md`](../RELEASING.md).
+
+## Search engines and link previews
+
+- `astro.config.mjs` sets `site`, the production URL. Canonical links, the
+  sitemap and `robots.txt` are built from it.
+- `/sitemap.xml` (`src/pages/sitemap.xml.js`) lists every page in `src/pages/`
+  except the 404 page; a new page is listed without touching it. It is the
+  sitemap submitted to Google Search Console. `/robots.txt`
+  (`src/pages/robots.txt.js`) allows every crawler and names the sitemap.
+- Each page's `<title>` is its `title` prop plus `· BEERS bilevel solver`; the
+  prop says what the page is about after the bar-themed name, because search
+  results show only the title. The `description` prop is the snippet under it.
+- `src/layouts/Base.astro` adds the canonical link, the Open Graph and Twitter
+  card tags, and on the home page JSON-LD structured data (the site name, and
+  Beers as software with its repository, licence, authors and latest release).
+- `public/og.png` is the preview card a shared link shows. It is not built:
+  after changing the logo or its text, run `node scripts/og-card.mjs` and commit
+  the PNG.
 
 Until `data/runs/` holds real results, the build writes synthetic ones and the
 Brewing history page says so.
