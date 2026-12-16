@@ -1176,7 +1176,7 @@ polish build from that EFFECTIVE box.
   `model_`'s bounds, which may carry the optimality-valid M_v; every
   heuristic output stays a candidate that the gate re-certifies.
 
-## PADM's 2nd block adopts the KKT model's dual column bounds (2026-08-25) (from kkt_heuristics.h, apply_padm_dual_bounds)
+## PADM's 2nd block adopts the KKT model's dual column bounds (2026-08-25) (from padm_driver.h, apply_padm_dual_bounds)
 
 PADM's 2nd block IS the lower-level dual block -- `dual_lower_level_native`,
 same `InstanceData`, offset 0 -- but it is built FREE-RANGED, while `model_`
@@ -1535,7 +1535,7 @@ The node-pattern localization that used to fix the node point's complementarity 
 
 ## Node-heuristic dry-streak latch and combined pool (from kkt_reformulation.h, node_heur_* members)
 
-What the code does (checked 2026-12-15): node PADM is the only built-in node heuristic, and it has two node budgets. Its own cumulative pool is 5 % of the B&B limit (`HeuristicBudget::node_pool`), and each run gets what is left of it (`heur_budget(node_pool - spent, 1)`). The combined gate `kNodeHeurPoolFrac` = 2 % of the limit reads node PADM's spend alone (`HeuristicManager::node_heur_wall`, effort seconds under `BEERS_DETERMINISTIC` despite the name). No run starts once 2 % is spent, so the last run can take up to 5 % minus what was spent before it. User node heuristics have their own 5 % pools and read neither.
+What the code does (checked 2026-12-15): node PADM is the only built-in node heuristic, and it has two node budgets. Its own cumulative pool is 5 % of the B&B limit (`HeuristicBudget::node_pool`), and each run gets what is left of it (`heur_budget(node_pool - spent, 1)`). The combined gate `kNodeHeurPoolFrac` = 2 % of the limit reads node PADM's spend alone (`secs` of `PadmState::padm_node_`, effort seconds under `BEERS_DETERMINISTIC`). No run starts once 2 % is spent, so the last run can take up to 5 % minus what was spent before it. User node heuristics have their own 5 % pools and read neither.
 
 On most instances the node heuristics never improve the incumbent (repo measurement: +1 solve in a 59-instance family) yet each kept burning its 5%-of-TL wall pool, adding several seconds of pure overhead (historically mis-charged to "root heuristics") -- hence the latch after a configurable number of consecutive dry Dive passes. The combined pool: on interKP the node PADM finds the optimal incumbent in its first ~1 ms run, so a small shared pool keeps that early win while capping the dry-run tax.
 
@@ -1576,7 +1576,7 @@ Today neither arm applies to `neos-933966_50_50`: its coupling is 0.259, so the 
 
 Over the 19-instance set the pair was **+1 against the pre-merge tip (934278, `inf` -> 468435) and +6 against `origin/bilevel`, with 0 losses**; every other objective and every other node count is identical to the tip's.
 
-## The polish sits with greedy, ahead of PADM (2026-09-19) (from kkt_heuristics.cpp, RootHeuristicPass)
+## The polish sits with greedy, ahead of PADM (2026-09-19) (from root_heuristic_pass.cpp, RootHeuristicPass)
 
 `round-cand` re-optimises the leader objective over a candidate's own
 complementarity pattern. Measured over the full curated set, by producer:
@@ -1686,7 +1686,7 @@ coefficients, at least one row), they have the same leader cost and the
 same integrality type, and the follower cost of y is 0. The roles come from the
 instance layout (leader columns first), never from names. In the
 satellites family each twin pair sits alone in a row `x + y - s = 0` with
-leader cost 0 on both. `KktHeuristics::leader_lift` finds the twin classes
+leader cost 0 on both. `HeuristicFacts::leader_lift` finds the twin classes
 once per solve: the cost-free follower columns are keyed by an
 order-independent hash of their entries (no allocation per column; nothing
 more happens on a model without them), the leader columns are matched
@@ -1840,7 +1840,7 @@ iterations are identical with and without the second seed.
 supportcase12_0_100 finds its one twin pair, but the lift moves nothing at
 its root point; neos-787933_50_50 closes before the root heuristics run.
 
-## Root-heuristic chain budget: soft, and checked BETWEEN engines (2026-09-15) (from kkt_heuristics.cpp, RootHeuristicPass)
+## Root-heuristic chain budget: soft, and checked BETWEEN engines (2026-09-15) (from root_heuristic_pass.cpp, RootHeuristicPass)
 
 The root heuristics run as one consecutive chain -- greedy's completion (one follower LP), the candidate polish, PADM -- under ONE soft budget (`BEERS_HEUR_POOL_FRAC`, 5% of the B&B limit, floored at 2 s). Who charges it (checked against the code 2026-12-15): the completions (`greedy-root`, `-alt`, `-lift`, the separation-round `greedy-sepa`) and the serial PADM runs (`padm-root`, `-alt`, `-lift` with the stall rescue), in effort under `BEERS_DETERMINISTIC` and in wall seconds otherwise. The polish, DVS, CLNS, the PADM lanes and the root lambda overlay charge nothing. The pool is sized and `heur_spent_` reset at the start of EVERY pass (the first-root-LP pass and, without a point, the end-of-root pass), so a solve can draw two pools; the alternate seed pass rewinds the counter and then charges both passes. The Heuristics table of the solving report (`-V`) checks the charging rows against the total charged ("Heuristics report"). Three properties, in order of importance:
 

@@ -1,14 +1,13 @@
 // -----------------------------------------------------------------------------
 /// @file
-/// @brief  RootHeuristicPass bodies -- one root heuristic round -- and
-///         KktHeuristics::run_root_heuristic_pass, which runs it (see
-///         kkt_heuristics.h).
+/// @brief  RootHeuristicPass bodies -- one root heuristic round (see
+///         root_heuristic_pass.h).
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 
-#include <beers/core/kkt_heuristics.h>
+#include <beers/core/root_heuristic_pass.h>
 
 #include <beers/data/aux_lp.h>
 #include <beers/util/log_layout.hpp>
@@ -51,7 +50,7 @@ namespace beers
   namespace core
   {
       // ---------------------------------------------------------------------
-      // RootHeuristicPass -- ONE heuristic round (see kkt_heuristics.h).
+      // RootHeuristicPass -- ONE heuristic round (see root_heuristic_pass.h).
       //
       // Nothing here is new behaviour: these are the bodies the single
       // 892-line root_portfolio_pass held as fifteen capture-all lambdas
@@ -64,13 +63,20 @@ namespace beers
         {false, true,  "[padm-scale-aware]", "padm-scale-aware"},
       };
 
-      RootHeuristicPass::RootHeuristicPass(KktHeuristics& h,
+      RootHeuristicPass::RootHeuristicPass(GreedyDriver& greedy,
+                                           PadmDriver& padm, DvsDriver& dvs,
+                                           UserHeuristicHost& user,
+                                           CandidateInjector& injector,
+                                           HeuristicReport& report,
                                            HeuristicManager& m,
-                                           const Highs& model,
+                                           const KktView& v,
                                            const HighsCallbackOutput* data_out,
                                            HighsCallbackInput* data_in,
                                            unsigned user_bits)
-        : h_(h), m_(m), model_(model), data_out_(data_out), data_in_(data_in),
+        : greedy_(greedy), padm_(padm), dvs_(dvs), user_(user),
+          injector_(injector), report_(report), m_(m), v_(v),
+          model_(v.model), data_out_(data_out),
+          data_in_(data_in),
           rpc_(root_primal_config()),
           entry_primal_bound_(data_out->mip_primal_bound),
           padm_nopoint_cap_(rpc_.padm_nopoint_cap),
@@ -85,7 +91,7 @@ namespace beers
       void
       RootHeuristicPass::run()
       {
-        h_.stratcut_diag("root", data_out_);
+        report_.stratcut_diag("root", data_out_);
         m_.results.clear_heur_results();
         // The pass runs for tens of seconds on hard roots and its table can
         // only print once every engine is back (the injected row's star is
@@ -99,21 +105,22 @@ namespace beers
         // report is this pass's have_point(), for the pass's lifetime.
         struct PointInHand
         {
-          HeuristicResults& r;
-          ~PointInHand() { r.pass_has_point_ = nullptr; }
-        } point_in_hand{m_.results};
-        m_.results.pass_has_point_ = [this] { return have_point(); };
+          HeuristicFacts& f;
+          ~PointInHand() { f.pass_has_point_ = nullptr; }
+        } point_in_hand{m_.facts};
+        m_.facts.pass_has_point_ = [this] { return have_point(); };
         note_entry_state();
         // Options::builtin_root_heuristics(false): no built-in engine runs
         // and none is built -- the round is the user heuristics' slots.
         const bool builtin = m_.latches.builtin_root_;
         // The leader-lifted root point, the second seed of the completion,
-        // the DVS root-LP runs and PADM (KktHeuristics::leader_lift).  Null
+        // the DVS root-LP runs and PADM (HeuristicFacts::leader_lift).  Null
         // on a model without twins, and whenever the lift moves nothing.
         {
           RealVector lifted;
           if (builtin && !stopped_at_bound_
-              && h_.leader_lift(data_out_->mip_solution, lifted))
+              && m_.facts.leader_lift(v_, m_.options,
+                                      data_out_->mip_solution, lifted))
             {
               lifted_.reset(new HighsCallbackOutput(*data_out_));
               lifted_->mip_solution.swap(lifted);
@@ -146,7 +153,7 @@ namespace beers
             // (see the coupling gate in
             // kkt_reformulation.hpp for the two measured instances).  The two
             // engines are the same in either order; only the order changes.
-            m_.greedy.have_greedy_seed_ = false;
+            m_.greedy.seed.have_greedy_seed_ = false;
             // Pool state at the start of the SEED-DEPENDENT block, so a
             // second seed pass (below) can be handed exactly the budget
             // the first one saw instead of the first one's leftovers --
@@ -244,8 +251,8 @@ namespace beers
                    : HeuristicCallPoint::kRootDone)
               : user_cp_;
             const std::size_t n0 = cands_.size();
-            const KktHeuristics::UserRunResult res =
-              h_.run_user_heuristic(u, cp, data_out_, data_in_, &cands_);
+            const UserHeuristicHost::UserRunResult res =
+              user_.run_user_heuristic(u, cp, data_out_, data_in_, &cands_);
             ran = ran || res.ran;
             // A user point at the root bound ends the round like any other
             // (the stop rules see user candidates; only the SEEDS do not).
@@ -275,18 +282,19 @@ namespace beers
         // work the solver was going to declare finished anyway; it never
         // decides optimality itself (the tree still proves it) and never
         // suppresses a heuristic that could still improve the incumbent.
-        m_.root_dual_bound_ = data_out_->mip_dual_bound;
+        m_.facts.root_dual_bound_ = data_out_->mip_dual_bound;
         // bilevel_root_dual_overlay (default ON): the MIP side ran the lambda
         // overlay on the root LP point before this callback, and the tree
         // may already hold an incumbent at the root bound -- then the whole
         // portfolio is pure cost (the tree closes at the root).
         stopped_at_bound_ = m_.options.features.bilevel_root_dual_overlay
-          && h_.at_root_bound(double(data_out_->mip_primal_bound));
+          && m_.facts.at_root_bound(double(data_out_->mip_primal_bound),
+                                    m_.options);
         if (stopped_at_bound_ && ::beers::core::root_primal_log())
           std::fprintf(stderr, "[root-stack] skip-at-bound incumbent=%.10g "
                        "bound=%.10g: root portfolio skipped\n",
                        double(data_out_->mip_primal_bound),
-                       double(m_.root_dual_bound_));
+                       double(m_.facts.root_dual_bound_));
 
         // The SOFT budget for the whole consecutive chain (see
         // HeuristicBudget::heur_pool_size).  A fraction of the user's time
@@ -312,7 +320,7 @@ namespace beers
       bool
       RootHeuristicPass::heur_proves_optimal()
       {
-        if (!(std::fabs(m_.root_dual_bound_) < Real(1e30)))
+        if (!(std::fabs(m_.facts.root_dual_bound_) < Real(1e30)))
           return false;   // no usable bound: never short-circuit
         // at_root_bound IS the solver's own stop (mip_rel_gap against |obj|,
         // floored by mip_abs_gap).  This used to test
@@ -324,9 +332,9 @@ namespace beers
         // own claim to "only skip work the solver was going to declare
         // finished anyway".
         for (HeurCandidate& c : cands_)
-          if (in_hand(c) && h_.candidate_integral(c)
-              && h_.at_root_bound(c.obj)
-              && h_.try_candidate(c, data_in_))
+          if (in_hand(c) && injector_.candidate_integral(c)
+              && m_.facts.at_root_bound(c.obj, m_.options)
+              && injector_.try_candidate(c, data_in_))
             return true;
         return false;
       }
@@ -401,7 +409,7 @@ namespace beers
         // no point at all: false; no bound (quality unjudgeable): true;
         // else the gap test (MipHeuristicHook.h, heuristicPointInHand)
         return heuristicPointInHand(double(best_point_obj()),
-                                    double(m_.root_dual_bound_));
+                                    double(m_.facts.root_dual_bound_));
       }
 
       // Is this candidate worth SEEDING from?  See the seed sites.
@@ -537,9 +545,9 @@ namespace beers
         if (n_lanes_ > 0)
           {
             lanes_.root_point = data_out_->mip_solution;
-            lanes_.build = h_.padm_build_inputs();
+            lanes_.build = padm_.padm_build_inputs();
             for (int k = 0; k < n_lanes_; ++k)
-              lanes_.specs.push_back(h_.padm_lane_spec(
+              lanes_.specs.push_back(padm_.padm_lane_spec(
                 data_out_, lane_defs_[k].seed_duals, lane_defs_[k].scale_aware,
                 lane_defs_[k].tag, &lanes_.stop, lanes_.root_point,
                 lanes_.build));
@@ -552,7 +560,7 @@ namespace beers
                     try
                       {
                         lanes_.fut[k] = std::async(std::launch::async,
-                          [this, sp] { return h_.padm_run_lane(*sp); });
+                          [this, sp] { return padm_.padm_run_lane(*sp); });
                       }
                     catch (const std::exception&) {}
                   }
@@ -671,7 +679,7 @@ namespace beers
         // (its candidate is feasible for the region it re-solves), so it
         // neither stops at the budget nor charges heur_spent_.
         HeurCandidate pol =
-          h_.polish_candidate(cands_.back(), cands_, data_out_, tag);
+          greedy_.polish_candidate(cands_.back(), cands_, data_out_, tag);
         if (pol.found)
           {
             cands_.push_back(std::move(pol));
@@ -681,7 +689,7 @@ namespace beers
 
       // ---- the engines -----------------------------------------------------
 
-      RootHeuristicPass::HeurCandidate
+      HeurCandidate
       RootHeuristicPass::complete_from(const HighsCallbackOutput* seed,
                                        const char* tag, const char* row)
       {
@@ -689,11 +697,11 @@ namespace beers
         // thread-local scheduler mismatch (see polish_candidate)
         auto sfut = std::async(std::launch::async,
           [this, seed]
-          { return h_.greedy_compute_root(seed); });
+          { return greedy_.greedy_compute_root(seed); });
         bool gfound = false;
         try { gfound = sfut.get(); }
         catch (const std::exception&) { gfound = false; }
-        return h_.greedy_candidate(gfound, tag, row);
+        return greedy_.greedy_candidate(gfound, tag, row);
       }
 
       void
@@ -717,10 +725,10 @@ namespace beers
         // pushed yet, so it reads as "best in hand, excluding me".
         if (gc.found && seed_improves(gc.obj))
           {
-            m_.greedy.have_greedy_seed_   = true;
-            m_.greedy.greedy_seed_obj_    = gc.obj;
-            m_.greedy.greedy_seed_xy_     = gc.xy;
-            m_.greedy.greedy_seed_duals_  = gc.duals;
+            m_.greedy.seed.have_greedy_seed_   = true;
+            m_.greedy.seed.greedy_seed_obj_    = gc.obj;
+            m_.greedy.seed.greedy_seed_xy_     = gc.xy;
+            m_.greedy.seed.greedy_seed_duals_  = gc.duals;
           }
       }
 
@@ -750,7 +758,8 @@ namespace beers
         // polish; the other is kept as it is.  Without a lifted point, or
         // with a completion at the bound, this is the plain path below.
         if (lifted
-            && !(gc.found && h_.at_root_bound(double(gc.obj)))
+            && !(gc.found
+                 && m_.facts.at_root_bound(double(gc.obj), m_.options))
             && wall_left_now() > Real(0))
           {
             HeurCandidate lc =
@@ -831,7 +840,7 @@ namespace beers
         // rather than the pool leftovers -- the completions may have
         // spent the pool, but a run floored at 1 s is not an attempt.
         const bool had_point = have_point();
-        HeurCandidate pc = h_.padm_run_root(
+        HeurCandidate pc = padm_.padm_run_root(
           seed, padm_pass_best_, padm_min_cap(), tag, row, alt_seed);
         padm_charge_nopoint(pc, had_point);
         cands_.push_back(std::move(pc));
@@ -860,7 +869,7 @@ namespace beers
       void
       RootHeuristicPass::run_padm_lifted()
       {
-        if (!lifted_ || m_.greedy.have_greedy_seed_
+        if (!lifted_ || m_.greedy.seed.have_greedy_seed_
             || !m_.options.padm_root.root)
           return;
         stopped_at_bound_ = stopped_at_bound_ || heur_proves_optimal();
@@ -881,7 +890,7 @@ namespace beers
             m_.results.tally_skip("padm-lift", MipHeuristicTally::kRootPool);
             return;
           }
-        HeurCandidate pc = h_.padm_run_root(
+        HeurCandidate pc = padm_.padm_run_root(
           lifted_.get(), padm_pass_best_, min_cap, "[padm-lift]",
           "padm-lift", true);
         padm_charge_nopoint(pc, !nopoint_root);
@@ -934,7 +943,8 @@ namespace beers
         // ACCEPTS (heur_proves_optimal puts it through try_candidate --
         // a point merely reporting a good objective may still be
         // rejected), is within the solver's gap of the root bound.
-        if (h_.at_root_bound(double(data_out_->mip_primal_bound))
+        if (m_.facts.at_root_bound(double(data_out_->mip_primal_bound),
+                                   m_.options)
             || heur_proves_optimal())
           {
             if (::beers::core::root_primal_log())
@@ -973,8 +983,8 @@ namespace beers
         else
           {
             dvs_rootlp_ran_ = true;
-            h_.dvs_from_rootlp(cands_, data_out_, dvs_rootlp_time, 0, 0,
-                               "dvs-rootlp");
+            dvs_.dvs_from_rootlp(cands_, data_out_, dvs_rootlp_time, 0, 0,
+                                 "dvs-rootlp");
           }
         // Why the root-LP run ended, read before any further run reuses the
         // DVS instance: the no-point run below depends on it.
@@ -997,8 +1007,8 @@ namespace beers
             && wall_left_now() > Real(0))
           {
             const std::size_t nl = cands_.size();
-            h_.dvs_from_rootlp(cands_, data_out_, dvs_rootlp_time, 0, 0,
-                               "dvs-rootlp-lift", &lifted_->mip_solution);
+            dvs_.dvs_from_rootlp(cands_, data_out_, dvs_rootlp_time, 0, 0,
+                                 "dvs-rootlp-lift", &lifted_->mip_solution);
             lifted_rootlp_ran = true;
             stopped_at_bound_ = stopped_at_bound_ || heur_proves_optimal();
             if (stopped_at_bound_)
@@ -1031,8 +1041,8 @@ namespace beers
                 // dvs_nopoint_done_, so an earlier set would claim a spend
                 // that never happened.
                 dvs_rootlp_ran_ = true;
-                h_.dvs_from_rootlp(cands_, data_out_, h_.dvs_nopoint_cap(),
-                                   true, true, "dvs-nopoint");
+                dvs_.dvs_from_rootlp(cands_, data_out_, dvs_.dvs_nopoint_cap(),
+                                     true, true, "dvs-nopoint");
                 nopoint_ran = true;
               }
           }
@@ -1046,12 +1056,12 @@ namespace beers
         const RealVector* from = &lifted_->mip_solution;
         const std::size_t n1 = cands_.size();
         if (!skip_root_cost && !lifted_rootlp_ran)
-          h_.dvs_from_rootlp(cands_, data_out_, dvs_rootlp_time, 0, 0,
-                             "dvs-rootlp-lift", from);
+          dvs_.dvs_from_rootlp(cands_, data_out_, dvs_rootlp_time, 0, 0,
+                               "dvs-rootlp-lift", from);
         if (nopoint_ran && (cands_.size() == n1 || !cands_.back().found)
             && !have_point() && wall_left_now() > Real(0))
-          h_.dvs_from_rootlp(cands_, data_out_, h_.dvs_nopoint_cap(), true,
-                             true, "dvs-nopoint-lift", from);
+          dvs_.dvs_from_rootlp(cands_, data_out_, dvs_.dvs_nopoint_cap(), true,
+                               true, "dvs-nopoint-lift", from);
         stopped_at_bound_ = stopped_at_bound_ || heur_proves_optimal();
       }
 
@@ -1101,11 +1111,11 @@ namespace beers
             m_.budget.heur_spent_ = heur_spent_before_seed_pass_;
             // Save the primary pass's greedy seed: node PADM must keep
             // seeing it, so the alternate pass only borrows the slot.
-            const bool  save_have = m_.greedy.have_greedy_seed_;
-            const Real  save_obj  = m_.greedy.greedy_seed_obj_;
-            RealVector  save_xy   = m_.greedy.greedy_seed_xy_;
-            RealVector  save_du   = m_.greedy.greedy_seed_duals_;
-            m_.greedy.have_greedy_seed_ = false;
+            const bool  save_have = m_.greedy.seed.have_greedy_seed_;
+            const Real  save_obj  = m_.greedy.seed.greedy_seed_obj_;
+            RealVector  save_xy   = m_.greedy.seed.greedy_seed_xy_;
+            RealVector  save_du   = m_.greedy.seed.greedy_seed_duals_;
+            m_.greedy.seed.have_greedy_seed_ = false;
             // Same order decision as the primary pass, for the same
             // reason: the alternate pass is the primary pass on a second
             // root point, and it is where the 933966 loss was actually
@@ -1114,10 +1124,10 @@ namespace beers
             run_greedy(&alt, "[greedy-alt]", "greedy-alt",
                        "[round-cand-alt]");
             run_padm(&alt, "[padm-alt]", "padm-alt", true);
-            m_.greedy.have_greedy_seed_  = save_have;
-            m_.greedy.greedy_seed_obj_   = save_obj;
-            m_.greedy.greedy_seed_xy_    = std::move(save_xy);
-            m_.greedy.greedy_seed_duals_ = std::move(save_du);
+            m_.greedy.seed.have_greedy_seed_  = save_have;
+            m_.greedy.seed.greedy_seed_obj_   = save_obj;
+            m_.greedy.seed.greedy_seed_xy_    = std::move(save_xy);
+            m_.greedy.seed.greedy_seed_duals_ = std::move(save_du);
             // Charge BOTH passes to the pool (the alternate pass ran
             // on a rewound counter only so that its budget matched).
             m_.budget.heur_spent_ =
@@ -1150,7 +1160,7 @@ namespace beers
                         // own thread, as every lane: threads = 1 there
                         const PadmLaneSpec* sp = &lanes_.specs[k];
                         auto sfut = std::async(std::launch::async,
-                          [this, sp] { return h_.padm_run_lane(*sp); });
+                          [this, sp] { return padm_.padm_run_lane(*sp); });
                         c = sfut.get();
                       }
                     else if (lanes_.fut[k].valid())
@@ -1213,10 +1223,10 @@ namespace beers
         Real chain_src = std::numeric_limits<Real>::infinity();
         for (const HeurCandidate& c : cands_)
           if (c.found && c.producer != HeurCandidate::Producer::kUser
-              && h_.candidate_integral(c) && c.obj < chain_src)
+              && injector_.candidate_integral(c) && c.obj < chain_src)
             chain_src = c.obj;
         if (!stopped_at_bound_)
-          h_.dvs_root(cands_, data_out_);
+          dvs_.dvs_root(cands_, data_out_);
         // Then the lanes: appended (they compete in inject_best), and when
         // the best of them strictly beats the chain's own DVS source, a
         // second seeded DVS from it -- same cap and parameters, its own row
@@ -1230,8 +1240,8 @@ namespace beers
               cands_.push_back(std::move(c));
             stopped_at_bound_ = stopped_at_bound_ || heur_proves_optimal();
             if (!stopped_at_bound_)
-              h_.dvs_root(cands_, data_out_, first_lane, chain_src,
-                          "[dvs-lane]", "dvs-lane");
+              dvs_.dvs_root(cands_, data_out_, first_lane, chain_src,
+                            "[dvs-lane]", "dvs-lane");
           }
       }
 
@@ -1249,16 +1259,16 @@ namespace beers
       void
       RootHeuristicPass::publish()
       {
-        h_.inject_best(cands_, data_in_, entry_primal_bound_);
-        h_.print_heuristics_table();
+        injector_.inject_best(cands_, data_in_, entry_primal_bound_);
+        report_.print_heuristics_table();
         // Per-engine attribution (BEERS_HEUR_ATTR), after the injection so
         // the two channels agree about who won.  heur_results_ was cleared
         // at the top of this pass, so the whole vector is this pass's.
-        h_.emit_attribution("root", entry_primal_bound_, 0);
+        report_.emit_attribution("root", entry_primal_bound_, 0);
         switch (stop_reason())
           {
             case StopReason::kAtBound:
-              std::cout << "  (root bound " << m_.root_dual_bound_
+              std::cout << "  (root bound " << m_.facts.root_dual_bound_
                         << " attained: remaining root heuristics skipped)\n";
               break;
             case StopReason::kBudget:
@@ -1286,15 +1296,6 @@ namespace beers
       // The one call point: one object, one round, and it dies here -- so
       // the lanes it started are joined before the ephemeral KktHeuristics
       // their futures capture goes away.
-      void
-      KktHeuristics::run_root_heuristic_pass(
-        const HighsCallbackOutput* data_out, HighsCallbackInput* data_in,
-        unsigned user_bits)
-      {
-        RootHeuristicPass pass(*this, heur_, v_.model, data_out, data_in,
-                               user_bits);
-        pass.run();
-      }
 
   } // namespace core
 } // namespace beers

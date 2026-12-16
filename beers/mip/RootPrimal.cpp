@@ -59,7 +59,7 @@ bool HighsMipSolverData::runComplementarityLnsLadder(HighsMipWorker& worker) {
     return false;
   const double effort0 = root_primal_.clns_effort_;
   // One Heuristics-table row for the whole ladder, printed below.  The ladder
-  // runs AFTER the root chain's table (KktHeuristics::print_heuristics_table)
+  // runs AFTER the root chain's table (HeuristicReport::print_heuristics_table)
   // and BEFORE the complementarity probe, so its row goes between them: the
   // log reports the order things actually ran in.
   const double clns_ub_before = upper_bound;
@@ -447,7 +447,7 @@ bool HighsMipSolverData::candidateOneOpt(const std::vector<double>& sol,
 }
 
 // The ladder's Heuristics-table row.  Geometry is
-// KktHeuristics::print_heuristics_table's row loop: two spaces, the
+// HeuristicReport::print_heuristics_table's row loop: two spaces, the
 // injection marker, the 17-wide name, the objective at ten significant
 // digits (a root incumbent that IS the reported optimum must read as equal
 // to it) and the seconds at four decimals.  CLNS publishes straight to

@@ -104,7 +104,7 @@ HeuristicManager::configure_root_engines(const InstanceData& data,
         // matters: greedy's PRIMARY pass still produces its point before
         // padm-alt is reached, so have_point() is already true there and
         // padm-alt's cap still collapses to 0.  The budget comes back from
-        // the QUALITY gate (have_point, kkt_heuristics_root_pass.cpp), which
+        // the QUALITY gate (have_point, root_heuristic_pass.cpp), which
         // stops a 99.93%-gap point from counting as a point.  The two are
         // one change in two commits.
         //
@@ -210,13 +210,5 @@ HeuristicManager::configure_root_engines(const InstanceData& data,
         // The node re-fires of the rounding polish were retired after the
         // 2026-07-30 node-heuristic sweep.
       }
-
-bool
-HeuristicManager::point_in_hand(Real primal_bound) const
-{
-  if (results.pass_has_point_)
-    return results.pass_has_point_();
-  return heuristicPointInHand(double(primal_bound), double(root_dual_bound_));
-}
 
 } // namespace beers::core
