@@ -74,9 +74,10 @@ namespace {
            "root overdraw paid back");
     o.note_work(100);
     expect(near(o.left(A::kP), 5 + 5 - 7), "tree share after overdraw");
-    // N in the tree: what the root spent of it (0 here) plus q W
-    expect(near(o.allowance(A::kN), 0 + 0.05 * 100) && near(o.left(A::kN), 5),
-           "N lapses in the tree");
+    // N in the tree: what the root spent of it, at least O (0 here, so 5),
+    // plus q W
+    expect(near(o.allowance(A::kN), 5 + 0.05 * 100) && near(o.left(A::kN), 10),
+           "N lapses in the tree, down to O");
     std::cout << "heuristic ledger: allowances, admission, N -> P, lapse\n";
   }
 }

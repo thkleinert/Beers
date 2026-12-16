@@ -32,7 +32,8 @@ HeuristicLedger::allowance(Account a) const
         // lapses) plus the share q W, and a root that spent more than its
         // offset pays the excess back out of q W.
         if (a == Account::kN)
-          return tree_ ? std::min(kNoPoint, n_root_spent_) + kShare * work_
+          return tree_ ? std::min(kNoPoint, std::max(n_root_spent_, kOffset))
+                           + kShare * work_
                        : kNoPoint;
         const Real offset = tree_ ? std::min(kOffset, p_root_spent_)
                                   : kOffset;

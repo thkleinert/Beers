@@ -21,6 +21,20 @@ very file's predecessors.
 
 ## 1. Approaches measured and rejected
 
+### The no-point offset lapsing to the root's spend alone (2026-12-17, issue #461, PR #532)
+
+**Form.** In the tree, N = min(N, N spent at the end of the root) + q W, without the floor O
+the shipped form has (min(N, max(N spent at the end of the root, O)) + q W).
+
+**Measured** against develop 8043444b5c (-j 1, lp-lp 96 at 120 s, mip-lp 89 at 300 s, seeds
+0-4): lp-lp 1.006, mip-lp 0.986, 59 of 60 solved, but general30-20-20-20-20-3 1.531 over
+seeds (with the floor O: 0.829) and a full ctest of 421/434. **Mechanism.** Where the root
+spends little of N, the tree's no-point account is that little plus q W: general30-3's root
+spends 0.29, and its node runs stopped in slivers. On the ctest instances (W 0.05-0.09
+effort-s) and with the root heuristics off, the root spends nothing, so node PADM and the
+user node heuristics (same rule on the user ledger) never reached their floor 1: twelve
+tests that need a node run failed. The floor O keeps a run's worth.
+
 ### A node-PADM admission floor of 5 effort-s (2026-12-17, issue #461, PR #532)
 
 **Form.** Node PADM admitted only with 5 effort-s left in its ledger account (root and lane
@@ -41,7 +55,7 @@ effort-s); a floor sized for the rare expensive one stops the cheap ones. On
 general30-20-20-20-20-3 the root spends 0.40 of its point offset, so the tree's account is
 0.40 + q W, which reaches 3.3 at the end of the solve and never 5: node PADM does not run at
 all (0 runs, 11212 refusals), where with the floor 1 its 8 runs made 6 of the incumbent's
-improvements. The starvation the floor targets is the floor-1 form's known cost
+improvements. The starvation the floor targets is the shipped form's known cost
 ([heuristics.md](heuristics.md), "The heuristic ledger").
 
 ### A no-point account growing with W; a completion capped at its account (2026-12-17, issue #461, PR #532)

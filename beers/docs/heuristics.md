@@ -647,9 +647,9 @@ W over before every heuristic call (`MipHeuristicHook::noteSolveWork`) and
 marks the end of the first root evaluation (`noteRootEnd`). W is in effort
 seconds of ticks in both modes.
 
-**Two accounts, one form.** Each has an offset for the root; in the tree it
-keeps what the root spent of the offset (the rest lapses) plus the share
-q W.
+**Two accounts.** Each has an offset for the root; in the tree it keeps
+what the root spent of the offset (the rest lapses), for N at least O, plus
+the share q W.
 
 - P, a point in hand (`heuristicPointInHand`: the best point within
   `kHeuristicPointGap` = 0.5 of the root dual bound): O + q W during the
@@ -657,8 +657,9 @@ q W.
   O = 5 and q = 0.05. The unused part of the offset lapses at the end of the
   root; a root that spent more than O pays the excess back out of the tree's
   share.
-- N, no point in hand: N = 45 during the root, min(N, N spent at the end of
-  the root) + q W in the tree, over every run that starts without a point
+- N, no point in hand: N = 45 during the root, min(N, max(N spent at the
+  end of the root, O)) + q W in the tree, over every run that starts
+  without a point
   (root PADM and its alternate, lifted and rescue runs and lanes, the
   no-point DVS walks, node PADM before a good incumbent, a completion or
   polish without a point). The root keeps the whole N for the run that finds
@@ -667,9 +668,13 @@ q W.
   #532): node PADM without a good point drew what the root had left of 45
   (xuLarge500-4 1.35x over five seeds, bmilplib_160_4 1.28x, and the early
   dry node runs that latch node heuristics off on
-  general20-20-10-20-20-9 1.23x); with the lapse 0.73x, 0.98x and 0.93x.
-  A no-point account growing with W instead cut the root's first-point run
-  ([measured_negatives.md](measured_negatives.md)).
+  general20-20-10-20-20-9 1.23x); with the lapse 0.75x, 1.00x and 1.08x.
+  The floor O keeps a no-point node run alive where the root spent little
+  of N: without it (N spent at the end of the root plus q W alone)
+  general30-20-20-20-20-3 measured 1.53x and node PADM and the user node
+  heuristics stopped running on short solves and with the root heuristics
+  off. A no-point account growing with W instead cut the root's first-point
+  run ([measured_negatives.md](measured_negatives.md)).
 
 **Admission at call boundaries.** A call starts only if its account has at
 least the engine's floor F left; its cap is min(C, left), fixed at the
@@ -704,13 +709,13 @@ probe, `padm_node_freq`, the node dry-streak latch, and the per-block-type
 PADM parameters of issue #433 except the clamp factor.
 
 **Node PADM** is admitted at each cadence fire (`node_heur_scaffold`) and
-charged at its end. Known cost of the floor 1 (PR #532): where a node run
-needs more than the tree's account holds, it is admitted on a sliver and
-stops on its clamp, and the next run starts on a sliver again.
-general30-20-20-20-20-3 (1.53x over five seeds: its tree account is the
-root's 0.29 of N plus q W) and nursesched-sprint02 under mip-lp (no
-incumbent on one seed of five, one solve of two lost) pay it. A floor of 5
-for node runs repaired those two but stopped the cheap node runs everywhere
+charged at its end. Known cost (PR #532): where a node run needs more than
+the tree's account holds, it is admitted on a sliver and stops on its
+clamp, and the next run starts on a sliver again. nursesched-sprint02 under
+mip-lp pays it: its root spends 11.2 of N, so its tree's no-point account is
+11.2 + q W; with node runs of about 1 effort-s it has no incumbent on one
+seed of five, and loses one solve of develop's two (1.40x over seeds). A
+node-PADM floor of 5 repaired it but stopped the cheap node runs everywhere
 else ([measured_negatives.md](measured_negatives.md)). Its block solves are tick-clamped at the run's budget
 (clamp factor 1) for every block type, with or without an incumbent; the
 safety factor 5 for a run without one (`kNodePadmSafetyClampFactor`) is

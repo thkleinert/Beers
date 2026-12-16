@@ -150,7 +150,7 @@ solved instance's tree does not depend on the time limit as long as no
 grant reaches the deadline clamp (`beers_heuristic_ledger_time_limits`).
 Both accounts change form once, at the end of the first root evaluation
 (`noteRootEnd`, where W's root mark is taken): from their root offsets to
-the root's spend of them plus q W.
+the root's spend of them (for N at least O) plus q W.
 
 **When the workers' work becomes visible.** The master worker's tally and the
 solving thread's accounts are current at every read. The other tree workers'
