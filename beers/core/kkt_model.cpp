@@ -71,6 +71,18 @@ KktModel::KktModel(std::string mps_filename, std::string aux_filename,
             std::chrono::steady_clock::now() - t0).count();
       }
 
+KktModel::KktModel(InstanceData data, RelaxationMode relaxation_mode)
+        : data_(std::move(data))
+        , first_dual_var_idx_(0)
+        , relaxation_mode_(relaxation_mode)
+      {
+        const std::string refusal =
+            KktReformulation::relaxation_refusal(relaxation_mode);
+        if (!refusal.empty())
+          throw ::beers::util::DefaultException("KktReformulation", refusal);
+        ::beers::util::hgs_init(model_);
+      }
+
 BilevelPresolveOutcome
 KktModel::run_bilevel_presolve(const LLPresolveOptions& options)
       {

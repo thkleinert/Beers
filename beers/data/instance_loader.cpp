@@ -26,7 +26,8 @@ InstanceLoader::get_instance_data()
 	load_timing_ = ::beers::util::beers_env_on("BEERS_LOAD_TIMING", false);
 
 	const auto t0 = std::chrono::steady_clock::now();
-	get_aux_data();
+	if (!in_memory_)
+	  get_aux_data();
 	stamp_load(t0, "aux parse");
 
 	get_mps_data();
@@ -48,6 +49,53 @@ InstanceLoader::get_instance_data()
 	result_.num_linking_variables = result_.linking_vars_idxs.size();
 
 	return std::move(result_);
+      }
+
+InstanceLoader::InstanceLoader(const HighsLp& lp, const IndexVector& ll_cols,
+			       const RealVector& ll_obj, IntValue ll_obj_sense,
+			       const IndexVector& ll_rows)
+	: InstanceLoader(std::string(), std::string())
+      {
+	const std::string e_where("InstanceLoader");
+	if (ll_obj.size() != ll_cols.size())
+	  throw beers::util::DefaultException(e_where, "the follower objective must have one coefficient per follower column");
+	if (ll_obj_sense != 1 && ll_obj_sense != -1)
+	  throw beers::util::DefaultException(e_where, "the follower objective sense must be 1 (minimize) or -1 (maximize)");
+	if (mps_model_.passModel(lp) != HighsStatus::kOk)
+	  throw beers::util::DefaultException(e_where, "the model given in memory is not valid");
+	in_memory_ = true;
+	ll_num_vars_ = Dimension(ll_cols.size());
+	ll_num_constrs_ = Dimension(ll_rows.size());
+	ll_obj_sense_ = ll_obj_sense;
+
+	// The follower's columns and rows, sorted and without repetition, as
+	// resolve_aux_names_to_indices() gives them.
+	std::vector<std::pair<Index, Real>> var_idx_coeff;
+	var_idx_coeff.reserve(ll_cols.size());
+	for (std::size_t pos = 0; pos < ll_cols.size(); ++pos)
+	  {
+	    if (ll_cols[pos] < 0 || ll_cols[pos] >= lp.num_col_)
+	      throw beers::util::DefaultException(e_where, "a follower column index is out of range");
+	    var_idx_coeff.emplace_back(ll_cols[pos], ll_obj[pos]);
+	  }
+	std::sort(var_idx_coeff.begin(), var_idx_coeff.end());
+	for (const auto& p : var_idx_coeff)
+	  {
+	    if (!ll_orig_vars_idxs_.empty() && ll_orig_vars_idxs_.back() == p.first)
+	      throw beers::util::DefaultException(e_where, "a follower column is given twice");
+	    ll_orig_vars_idxs_.push_back(p.first);
+	    ll_obj_coeffs_.push_back(p.second);
+	  }
+
+	ll_orig_constrs_idxs_ = ll_rows;
+	std::sort(ll_orig_constrs_idxs_.begin(), ll_orig_constrs_idxs_.end());
+	for (std::size_t pos = 0; pos < ll_orig_constrs_idxs_.size(); ++pos)
+	  {
+	    if (ll_orig_constrs_idxs_[pos] < 0 || ll_orig_constrs_idxs_[pos] >= lp.num_row_)
+	      throw beers::util::DefaultException(e_where, "a follower row index is out of range");
+	    if (pos > 0 && ll_orig_constrs_idxs_[pos] == ll_orig_constrs_idxs_[pos - 1])
+	      throw beers::util::DefaultException(e_where, "a follower row is given twice");
+	  }
       }
 
 void
@@ -117,13 +165,16 @@ InstanceLoader::get_mps_data()
       {
 	auto t = std::chrono::steady_clock::now();
 
-	// 1. read mps-file
-	::beers::util::hgs_read(mps_model_, mps_filename_);
-	t = stamp_load(t, "MPS read");
+	// 1. read mps-file, and 2. resolve aux variable/constraint names to
+	// model indices (sorted); an instance given in memory has both already.
+	if (!in_memory_)
+	  {
+	    ::beers::util::hgs_read(mps_model_, mps_filename_);
+	    t = stamp_load(t, "MPS read");
 
-	// 2. resolve aux variable/constraint names to model indices (sorted)
-	resolve_aux_names_to_indices();
-	t = stamp_load(t, "name resolution");
+	    resolve_aux_names_to_indices();
+	    t = stamp_load(t, "name resolution");
+	  }
 
 	// 3. get missing basic model sizes
 	num_vars_ = ::beers::util::hgs_num_vars(mps_model_);
