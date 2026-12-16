@@ -6,6 +6,8 @@
   <sub>A Bilevel Exact and Extensible Research Solver</sub>
 </h1>
 
+<p align="center"><a href="https://beers-solver.com"><b>beers-solver.com</b></a>: documentation, options, benchmarks and citation</p>
+
 Beers is a solver for **linear bilevel optimization problems**. It solves the KKT
 reformulation with a **complementarity branch-and-bound** — no binary indicators and no big-M
 constants — supported by bilevel-specific presolve, cutting planes, and primal heuristics.

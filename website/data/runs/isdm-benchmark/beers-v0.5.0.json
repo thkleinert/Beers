@@ -10,7 +10,7 @@
   "compiler": "gcc (GCC) 11.5.0 20240719 (Red Hat 11.5.0-14), Release, BUILD_TESTING=OFF",
   "notes": "ISDM cluster, SLURM partition cpu-dedicated: one core per run, at most 50 runs at a time, on 13 nodes"
  },
- "commit": "0250446046",
+ "commit": "785a14bc0d",
  "command": "beers -i <instance> -r lp-lp -t 3600 -j 1",
  "seed": 0,
  "time_limit": 3600,

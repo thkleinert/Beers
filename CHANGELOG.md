@@ -79,6 +79,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- Website (from `main`, #544, #548): a sitemap, `robots.txt`, canonical
+  links, a link preview card, structured data and page titles that name
+  each page's subject; Brewing history's tasting notes are hand-written
+  per release (`website/src/data/notes.js`), solver changes only, with a
+  link to this changelog, and its runs link to their commits on `main`.
 - CI on a pull request leaves out the slow tier (`ctest -LE beers_slow`:
   ten tests that need a long run or run alone on the wall clock); pushes
   to `develop` and `main` still run every test. Six cases end their trees
