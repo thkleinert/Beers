@@ -19,4 +19,5 @@ and measured worse, read [`../measured_negatives.md`](../measured_negatives.md).
 | [`block_structure_probing.md`](block_structure_probing.md) | The primal/dual block structure of the KKT LP; a rejected node-LP decomposition and a removed probe skip |
 | [`sd_row_sparsification.md`](sd_row_sparsification.md) | A screen of three ways to make the SD root row sparser; all negative |
 | [`refactoring_backlog.md`](refactoring_backlog.md) | Open structural work by area and the decisions that wait for the owner; a working list, not a record |
+| [`history_squash.md`](history_squash.md) | The 2026-12-16 squash of the HiGHS history: what changed, where old commit ids still resolve, and the old-to-new id map |
 | [`misc.md`](misc.md) | Bug histories and measurements moved out of source comments (data layer, presolve, MIP) |
