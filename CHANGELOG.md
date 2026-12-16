@@ -31,6 +31,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   structure and per refusal condition) and of the complementarity probe's
   decision-value gate (`beers_unit_probe_value_gate`), whose verdict on a
   base re-solve is a pure function, `beers::mip::probeValueVerdict` (#494).
+- Unit tests of the dual-vertex search (`beers_unit_dual_vertex_search`) and
+  of the greedy completion with the polish of its points
+  (`beers_unit_greedy_completion`), entered from a given point or leader
+  on small hand-built models with hand-derived optima, with every stop
+  rule of the walk and the budget and gate tolerances at their boundaries
+  (#535).
 - On the upstream ports branch, `beers/tools/standalone_split.py` and its
   generated manifest `beers/tools/split-manifest.tsv` say which files form
   the vendored HiGHS block and which Beers owns; `third_party/highs/VENDORED.md`

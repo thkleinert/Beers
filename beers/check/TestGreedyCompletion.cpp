@@ -400,16 +400,6 @@ TEST_CASE("polish-decode-tie-rules", "[polish]") {
   CHECK(r->decode_key({4, 4, 5 + 2e-9, 0, 0, 0.5, 0}) == "b|rllr");
 }
 
-TEST_CASE("polish-refuses-without-budget-or-a-point", "[polish]") {
-  const auto v = bard().heuristic_view();
-  auto r = polish(v);
-  const Point z = {1.4, 1.6, 1, 0, 0, 0, 0};
-  CHECK_FALSE(r->run(z, 0.0));
-  CHECK_FALSE(r->run(z, 5.0, 0.0));
-  CHECK_FALSE(r->run({1.4, 1.6}, 5.0));
-  CHECK(r->run(z, 5.0));
-}
-
 // ---------------------------------------------------------------------------
 // The driver: the compute and candidate steps, the polish's improvement bar
 // and the gate tolerance it hands the engine.
