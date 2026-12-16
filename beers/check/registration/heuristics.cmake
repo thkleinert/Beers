@@ -357,3 +357,15 @@ beers_test_executable(beers-test-dual-vertex-search TestDualVertexSearch.cpp
 beers_test(NAME beers_unit_dual_vertex_search
   COMMAND beers-test-dual-vertex-search
   ENVIRONMENT "BEERS_DETERMINISTIC=1")
+
+# The greedy completion and the polish of its points on small hand-built
+# models (beers/check/HeuristicTestModels.hpp): the follower response at a
+# given leader, the infeasible leader and its fallback seed, integer
+# rounding, the dual gate at its tolerance, the budget, the polish's
+# pattern LP and tie rules, and the steps of their driver.
+beers_test_executable(beers-test-greedy-completion TestGreedyCompletion.cpp
+  INCLUDE_DIRECTORIES
+    "${PROJECT_SOURCE_DIR}/third_party/highs/extern/catch")
+beers_test(NAME beers_unit_greedy_completion
+  COMMAND beers-test-greedy-completion
+  ENVIRONMENT "BEERS_DETERMINISTIC=1")

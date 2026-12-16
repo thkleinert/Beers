@@ -1,0 +1,570 @@
+// -----------------------------------------------------------------------------
+/// @file
+/// @brief  The greedy completion (greedy::BilevelGreedy, bilevel_greedy.h)
+///         from a given leader decision on small hand-built models, the
+///         polish that rounds and re-optimises its points
+///         (rounding::BilevelRounding, bilevel_rounding.h), and the steps
+///         of their driver (GreedyDriver, greedy_driver.h).
+///
+///         The completion is entered through BilevelGreedy::run with a
+///         leader point; it solves the follower LP at that leader and
+///         returns the follower's response with the duals of the same
+///         solve.  The polish is entered through BilevelRounding::run with
+///         a KKT point.  Budgets are in deterministic effort, so no
+///         decision reads the clock.  The models and their bilevel optima
+///         are derived in HeuristicTestModels.hpp.
+// -----------------------------------------------------------------------------
+
+#define CATCH_CONFIG_MAIN
+#include <cmath>
+#include <cstring>
+#include <deque>
+#include <limits>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <beers/core/bilevel_greedy.h>
+#include <beers/core/bilevel_rounding.h>
+#include <beers/core/candidate_injector.h>
+#include <beers/core/greedy_driver.h>
+#include <beers/core/heuristic_budget.h>
+#include <beers/core/heuristic_engine_state.h>
+#include <beers/core/heuristic_facts.h>
+#include <beers/core/heuristic_latches.h>
+#include <beers/core/heuristic_options.h>
+#include <beers/core/heuristic_results.h>
+#include <beers/core/kkt_reformulation.h>
+
+#include "HeuristicTestModels.hpp"
+#include "Highs.h"
+#include "catch.hpp"
+
+namespace {
+
+using beers::core::KktReformulation;
+using beers::core::greedy::BilevelGreedy;
+using beers::core::rounding::BilevelRounding;
+using Point = std::vector<double>;
+namespace models = heuristic_test_models;
+
+// KKT columns of Bard's example; the completion's duals are the dual block
+// alone (lambda_0..lambda_3, mu_y).
+enum BardCol { kX = 0, kY = 1, kL0 = 2, kL1 = 3, kL2 = 4, kL3 = 5, kMuY = 6 };
+
+const KktReformulation& bard() {
+  static const auto kkt =
+      models::build_kkt("bard", models::bard_mps(), models::bard_aux());
+  return *kkt;
+}
+const KktReformulation& bard_int() {
+  static const auto kkt =
+      models::build_kkt("bardint", models::bard_int_mps(), models::bard_aux(),
+                        beers::core::RelaxationMode::MIP_LP);
+  return *kkt;
+}
+const KktReformulation& tent() {
+  static const auto kkt =
+      models::build_kkt("tent", models::tent_mps("1.5"), models::tent_aux());
+  return *kkt;
+}
+const KktReformulation& fork_model() {
+  static const auto kkt =
+      models::build_kkt("fork", models::fork_mps(), models::fork_aux());
+  return *kkt;
+}
+
+std::unique_ptr<BilevelGreedy> completion(const KktReformulation& kkt) {
+  REQUIRE(models::deterministic_effort());
+  const auto v = kkt.heuristic_view();
+  auto g = std::make_unique<BilevelGreedy>(v.model, v.data,
+                                           v.greedy_dom_shift());
+  REQUIRE(g->ok());
+  return g;
+}
+
+constexpr double kNoIncumbent = 1e300;
+constexpr double kCap = 10.0;
+
+// The model's own column bounds, to adopt as effective bounds with changes.
+void model_bounds(const KktReformulation& kkt, Point& lb, Point& ub) {
+  lb = kkt.kkt_model().getLp().col_lower_;
+  ub = kkt.kkt_model().getLp().col_upper_;
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------------------
+// The completion: the follower's response at a fixed leader.
+// ---------------------------------------------------------------------------
+
+TEST_CASE("completion-is-the-follower-optimum-at-the-leader", "[greedy]") {
+  auto g = completion(bard());
+  // x = 3: y(3) = max(0, 2.5, 0) = 2.5 with R4 the only tight row, so the
+  // follower dual is unique: lambda_3 = 1/2.  F = 3 - 10 = -7.
+  REQUIRE(g->run({3.0}, kNoIncumbent, kCap));
+  REQUIRE(g->best_primal().size() == 2);
+  CHECK(g->best_primal()[kX] == 3.0);
+  CHECK(g->best_primal()[kY] == Approx(2.5).margin(1e-9));
+  CHECK(g->best_obj() == Approx(-7.0).margin(1e-9));
+  REQUIRE(g->best_duals().size() == 5);
+  const Point want = {0, 0, 0, 0.5, 0};
+  for (int k = 0; k < 5; ++k) {
+    CAPTURE(k);
+    CHECK(g->best_duals()[k] == Approx(want[k]).margin(1e-9));
+  }
+  CHECK(std::strcmp(g->completion_seed(), "root-lp") == 0);
+  // x = 1.5: y = max(1.5, 0.25, 0) = 1.5 on the R1 branch, F = 1.5 - 6.
+  REQUIRE(g->run({1.5}, kNoIncumbent, kCap));
+  CHECK(g->best_primal()[kY] == Approx(1.5).margin(1e-9));
+  CHECK(g->best_obj() == Approx(-4.5).margin(1e-9));
+  CHECK(g->best_duals()[0] == Approx(1.0).margin(1e-9));
+  // x = 4, the bilevel optimum
+  REQUIRE(g->run({4.0}, kNoIncumbent, kCap));
+  CHECK(g->best_primal()[kY] == Approx(4.0).margin(1e-9));
+  CHECK(g->best_obj() == Approx(-12.0).margin(1e-9));
+}
+
+TEST_CASE("completion-is-returned-whatever-the-incumbent", "[greedy]") {
+  // A point is returned when one was produced, also when it does not beat
+  // the incumbent (the polish may still improve a dominated point).
+  auto g = completion(bard());
+  CHECK(g->run({3.0}, -100.0, kCap));
+  CHECK(g->best_obj() == Approx(-7.0).margin(1e-9));
+}
+
+TEST_CASE("completion-takes-the-follower-lp-vertex-on-a-tie", "[greedy]") {
+  // Fork at x = 1/2: every y with y1 + y2 = 1/2 is a follower optimum and
+  // the leader prefers y1 = 1/2.  The completion keeps no tie-break: it
+  // ships the vertex its follower LP returns, judged as it is (F = -y1),
+  // with the duals of that very solve.  Any optimal vertex has y1 or y2
+  // positive, so its dual is the unique lambda = 1, mu = 0.
+  auto g = completion(fork_model());
+  REQUIRE(g->run({0.5}, kNoIncumbent, kCap));
+  const Point& xy = g->best_primal();
+  REQUIRE(xy.size() == 3);
+  CHECK(xy[1] + xy[2] == Approx(0.5).margin(1e-9));
+  CHECK(((std::fabs(xy[1]) <= 1e-9) || (std::fabs(xy[2]) <= 1e-9)));
+  CHECK(g->best_obj() == Approx(-xy[1]).margin(1e-9));
+  REQUIRE(g->best_duals().size() == 3);
+  CHECK(g->best_duals()[0] == Approx(1.0).margin(1e-9));
+  CHECK(g->best_duals()[1] == Approx(0.0).margin(1e-9));
+  CHECK(g->best_duals()[2] == Approx(0.0).margin(1e-9));
+}
+
+TEST_CASE("completion-of-an-infeasible-leader", "[greedy]") {
+  // x = 0.5 < 1: y >= 3 - x = 2.5 against y <= 2x = 1 -- no follower
+  // response.  Bard has no upper-level row with a follower column, so the
+  // fallback seed of the high-point relaxation never runs: no point.
+  auto g = completion(bard());
+  CHECK(g->fc_num_elastic() == 0);
+  CHECK_FALSE(g->run({0.5}, kNoIncumbent, kCap));
+  CHECK(std::strcmp(g->completion_seed(), "root-lp") == 0);
+  // the engine stays usable for the next leader
+  CHECK(g->run({3.0}, kNoIncumbent, kCap));
+}
+
+TEST_CASE("completion-of-a-leader-without-an-upper-level-feasible-response",
+          "[greedy]") {
+  // Tent at x = 1: y(1) = min(2, 2) = 2 breaks U1 (y <= 1.5), and x breaks
+  // U2.  U1 holds y, so the fallback seed runs: a feasibility point of the
+  // high-point relaxation has x in [1.5, 2] (U2), where the response
+  // y = 3 - x <= 1.5 is upper-level feasible and F = -2x - y = -x - 3.
+  auto g = completion(tent());
+  CHECK(g->fc_num_elastic() == 1);
+  REQUIRE(g->run({1.0}, kNoIncumbent, kCap));
+  CHECK(std::strcmp(g->completion_seed(), "hpr") == 0);
+  const double x = g->best_primal()[0], y = g->best_primal()[1];
+  CHECK(x >= 1.5 - 1e-9);
+  CHECK(x <= 2.0 + 1e-9);
+  CHECK(y == Approx(3.0 - x).margin(1e-9));
+  CHECK(g->best_obj() == Approx(-2.0 * x - y).margin(1e-9));
+  // a service that must answer exactly the leader it is handed
+  auto exact = completion(tent());
+  exact->set_hpr_fallback(false);
+  CHECK_FALSE(exact->run({1.0}, kNoIncumbent, kCap));
+  // a leader with a feasible response needs no fallback
+  REQUIRE(exact->run({1.8}, kNoIncumbent, kCap));
+  CHECK(std::strcmp(exact->completion_seed(), "root-lp") == 0);
+  CHECK(exact->best_primal()[1] == Approx(1.2).margin(1e-9));
+  CHECK(exact->best_obj() == Approx(-4.8).margin(1e-9));
+}
+
+TEST_CASE("completion-clamps-the-leader-into-its-box", "[greedy]") {
+  // Tent, x = 2.5 is clamped to 2: y = 1, F = -5 (the bilevel optimum).
+  auto g = completion(tent());
+  REQUIRE(g->run({2.5}, kNoIncumbent, kCap));
+  CHECK(g->best_primal()[0] == 2.0);
+  CHECK(g->best_primal()[1] == Approx(1.0).margin(1e-9));
+  CHECK(g->best_obj() == Approx(-5.0).margin(1e-9));
+  // the effective box replaces the model box: x <= 1.75
+  Point lb, ub;
+  model_bounds(tent(), lb, ub);
+  ub[0] = 1.75;
+  int nl = 0, nf = 0;
+  g->apply_column_bounds(lb, ub, tent().heuristic_view().first_dual_var_idx,
+                         nl, nf);
+  CHECK(nl == 1);
+  CHECK(nf == 0);
+  REQUIRE(g->run({2.5}, kNoIncumbent, kCap));
+  CHECK(g->best_primal()[0] == 1.75);
+  CHECK(g->best_obj() == Approx(-4.75).margin(1e-9));
+}
+
+TEST_CASE("completion-rounds-an-integer-leader", "[greedy]") {
+  // Integer x: the seed is rounded to the nearest integer (halves away
+  // from zero).  x = 3.6 and 3.5 complete at x = 4 (y = 4, F = -12);
+  // x = 3.4999 at x = 3 (y = 2.5, F = -7).
+  auto g = completion(bard_int());
+  REQUIRE(g->run({3.6}, kNoIncumbent, kCap));
+  CHECK(g->best_primal()[kX] == 4.0);
+  CHECK(g->best_obj() == Approx(-12.0).margin(1e-9));
+  REQUIRE(g->run({3.5}, kNoIncumbent, kCap));
+  CHECK(g->best_primal()[kX] == 4.0);
+  REQUIRE(g->run({std::nextafter(3.5, 0.0)}, kNoIncumbent, kCap));
+  CHECK(g->best_primal()[kX] == 3.0);
+  CHECK(g->best_obj() == Approx(-7.0).margin(1e-9));
+  // a continuous leader is taken as it is: x = 3.6, y = (10.8 - 4)/2 = 3.4,
+  // F = 3.6 - 13.6
+  auto c = completion(bard());
+  REQUIRE(c->run({3.6}, kNoIncumbent, kCap));
+  CHECK(c->best_primal()[kX] == 3.6);
+  CHECK(c->best_primal()[kY] == Approx(3.4).margin(1e-9));
+  CHECK(c->best_obj() == Approx(-10.0).margin(1e-9));
+}
+
+// ---------------------------------------------------------------------------
+// The dual gate: duals outside the effective dual box are re-selected.
+// ---------------------------------------------------------------------------
+
+TEST_CASE("dual-gate-tolerance", "[greedy][gate]") {
+  // At x = 3 the shipped dual is lambda_3 = 1/2.  With the box
+  // lambda_3 >= 3/4 and a gate tolerance of 1/4 it sits exactly at the
+  // gate's edge and ships unselected; one double further it violates the
+  // box, and since 1/2 is the only optimal dual at x = 3 the selection
+  // finds none and the duals ship as they are (fallback).
+  const int first_dual = bard().heuristic_view().first_dual_var_idx;
+  for (const bool violated : {false, true}) {
+    CAPTURE(violated);
+    auto g = completion(bard());
+    Point lb, ub;
+    model_bounds(bard(), lb, ub);
+    lb[kL3] = violated ? std::nextafter(0.75, 1.0) : 0.75;
+    int nl = 0, nf = 0;
+    g->apply_column_bounds(lb, ub, first_dual, nl, nf);
+    g->set_gate_tolerance(0.25);
+    REQUIRE(g->run({3.0}, kNoIncumbent, kCap));
+    CHECK(g->sel_checked() == 1);
+    CHECK(g->sel_violated() == (violated ? 1 : 0));
+    CHECK(g->sel_ok() == 0);
+    CHECK(g->sel_fallback() == (violated ? 1 : 0));
+    CHECK(g->best_duals()[kL3 - first_dual] == Approx(0.5).margin(1e-9));
+  }
+}
+
+TEST_CASE("dual-gate-selects-an-optimal-dual-inside-the-box",
+          "[greedy][gate]") {
+  // At x = 4 both R3 and R4 are tight: every lambda_3 = (1 + lambda_2)/2,
+  // lambda_2 >= 0, is an optimal dual; the follower LP's own is
+  // lambda_3 = 1/2.  With the box lambda_3 in [1, 2] the selection ships one
+  // inside it: lambda_2 = 2 lambda_3 - 1, the inactive rows' and y's
+  // multipliers at 0.
+  const int first_dual = bard().heuristic_view().first_dual_var_idx;
+  auto g = completion(bard());
+  Point lb, ub;
+  model_bounds(bard(), lb, ub);
+  lb[kL3] = 1.0;
+  ub[kL3] = 2.0;
+  int nl = 0, nf = 0;
+  g->apply_column_bounds(lb, ub, first_dual, nl, nf);
+  REQUIRE(g->run({4.0}, kNoIncumbent, kCap));
+  CHECK(g->sel_violated() == 1);
+  CHECK(g->sel_ok() == 1);
+  const Point& d = g->best_duals();
+  REQUIRE(d.size() == 5);
+  CHECK(d[kL3 - first_dual] >= 1.0 - 1e-9);
+  CHECK(d[kL3 - first_dual] <= 2.0 + 1e-9);
+  CHECK(d[kL2 - first_dual] ==
+        Approx(2.0 * d[kL3 - first_dual] - 1.0).margin(1e-9));
+  CHECK(d[kL0 - first_dual] == Approx(0.0).margin(1e-9));
+  CHECK(d[kL1 - first_dual] == Approx(0.0).margin(1e-9));
+  CHECK(d[kMuY - first_dual] == Approx(0.0).margin(1e-9));
+  CHECK(g->best_primal()[kY] == Approx(4.0).margin(1e-9));
+}
+
+// ---------------------------------------------------------------------------
+// Budget.
+// ---------------------------------------------------------------------------
+
+TEST_CASE("completion-needs-more-than-the-minimum-time", "[greedy][budget]") {
+  // Without a tick budget the run's effort is its booked ticks (none), so
+  // the follower solve is handed the whole cap and refuses at 1e-4 or less.
+  auto g = completion(bard());
+  CHECK_FALSE(g->run({3.0}, kNoIncumbent, 1e-4));
+  CHECK(g->tally(0).solves == 0);
+  CHECK(g->run({3.0}, kNoIncumbent, std::nextafter(1e-4, 1.0)));
+  CHECK(g->tally(0).solves == 1);
+  CHECK_FALSE(g->run({3.0}, kNoIncumbent, 0.0));
+}
+
+TEST_CASE("completion-under-a-tick-budget", "[greedy][budget]") {
+  // Under a tick budget every solve stops at what is left of it: at 1e-9
+  // ticks the follower solve stops on its work limit and the run ends
+  // without a point.
+  auto g = completion(bard());
+  g->set_tick_budget(1e-9);
+  CHECK_FALSE(g->run({3.0}, kNoIncumbent, kCap));
+  CHECK(g->tally(0).work_stops == 1);
+  auto h = completion(bard());
+  h->set_tick_budget(1e9);
+  REQUIRE(h->run({3.0}, kNoIncumbent, kCap));
+  CHECK(h->ticks_used() > 0.0);
+  CHECK(h->tally(0).work_stops == 0);
+}
+
+// ---------------------------------------------------------------------------
+// The polish: decode the pattern of a KKT point, re-optimise its LP.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+std::unique_ptr<BilevelRounding> polish(const beers::core::KktView& v) {
+  REQUIRE(models::deterministic_effort());
+  return std::make_unique<BilevelRounding>(v.model, v.compl_pairs,
+                                           v.compl_row_pairs, v.compl_at_upper,
+                                           v.compl_bound_val);
+}
+
+}  // namespace
+
+TEST_CASE("polish-reoptimises-the-pattern-of-a-completion", "[polish]") {
+  // The completion at x = 1.4 is y = 1.6 (R1 tight, lambda_0 = 1), F = -5.
+  // Its pattern pins R1 and zeroes the other duals; the pattern's LP is
+  // min 5x - 12 over x in [1, 2]: x = 1, y = 2, F = -7.
+  const auto v = bard().heuristic_view();
+  auto r = polish(v);
+  CHECK(r->decode_key({1.4, 1.6, 1, 0, 0, 0, 0}) == "b|rlll");
+  REQUIRE(r->run({1.4, 1.6, 1, 0, 0, 0, 0}, 5.0));
+  CHECK(r->best_obj() == Approx(-7.0).margin(1e-9));
+  REQUIRE(r->best_full().size() == 7);
+  CHECK(r->best_full()[kX] == Approx(1.0).margin(1e-9));
+  CHECK(r->best_full()[kY] == Approx(2.0).margin(1e-9));
+  CHECK(r->best_full()[kL0] == Approx(1.0).margin(1e-9));
+}
+
+TEST_CASE("polish-keeps-a-point-that-is-its-pattern-optimum", "[polish]") {
+  // The bilevel optimum (4, 4, lambda_3 = 1/2): its pattern's LP is
+  // min 8 - 5x over x <= 4 -- the same point.
+  const auto v = bard().heuristic_view();
+  auto r = polish(v);
+  const Point z = {4, 4, 0, 0, 0, 0.5, 0};
+  CHECK(r->decode_key(z) == "b|lllr");
+  REQUIRE(r->run(z, 5.0));
+  CHECK(r->best_obj() == Approx(-12.0).margin(1e-9));
+  for (int j = 0; j < 7; ++j) {
+    CAPTURE(j);
+    CHECK(r->best_full()[j] == Approx(z[j]).margin(1e-9));
+  }
+}
+
+TEST_CASE("polish-rounds-integer-columns", "[polish]") {
+  // Integer x: the point's x is rounded and fixed.  (3.6, 3.4, lambda_3)
+  // polishes at x = 4 (F = -12), (3.4, 3.1, lambda_3) at x = 3 (y = 2.5,
+  // F = -7); an integral x stays.
+  const auto v = bard_int().heuristic_view();
+  auto r = polish(v);
+  CHECK(r->decode_key({3.6, 3.4, 0, 0, 0, 0.5, 0}) == "b|lllr#4,");
+  REQUIRE(r->run({3.6, 3.4, 0, 0, 0, 0.5, 0}, 5.0));
+  CHECK(r->best_full()[kX] == 4.0);
+  CHECK(r->best_obj() == Approx(-12.0).margin(1e-9));
+  REQUIRE(r->run({3.4, 3.1, 0, 0, 0, 0.5, 0}, 5.0));
+  CHECK(r->best_full()[kX] == 3.0);
+  CHECK(r->best_full()[kY] == Approx(2.5).margin(1e-9));
+  CHECK(r->best_obj() == Approx(-7.0).margin(1e-9));
+  REQUIRE(r->run({3, 2.5, 0, 0, 0, 0.5, 0}, 5.0));
+  CHECK(r->best_full()[kX] == 3.0);
+  CHECK(r->best_obj() == Approx(-7.0).margin(1e-9));
+}
+
+TEST_CASE("polish-decode-tie-rules", "[polish]") {
+  // Column pair (y, mu_y): the primal side is pinned only when its
+  // residual is below the dual's by more than 1e-9; a tie zeroes the dual.
+  // Row pair (R1, lambda_0): the dual is zeroed while it is at most the
+  // row's slack + 1e-9 (slack 5 at (4, 4)).
+  const auto v = bard().heuristic_view();
+  auto r = polish(v);
+  CHECK(r->decode_key({4, 0, 0, 0, 0, 0.5, 0}) == "b|lllr");
+  CHECK(r->decode_key({4, 0, 0, 0, 0, 0.5, 2e-9}) == "a|lllr");
+  CHECK(r->decode_key({4, 0, 0, 0, 0, 0.5, 0.5e-9}) == "b|lllr");
+  CHECK(r->decode_key({4, 4, 5 + 0.5e-9, 0, 0, 0.5, 0}) == "b|lllr");
+  CHECK(r->decode_key({4, 4, 5 + 2e-9, 0, 0, 0.5, 0}) == "b|rllr");
+}
+
+TEST_CASE("polish-refuses-without-budget-or-a-point", "[polish]") {
+  const auto v = bard().heuristic_view();
+  auto r = polish(v);
+  const Point z = {1.4, 1.6, 1, 0, 0, 0, 0};
+  CHECK_FALSE(r->run(z, 0.0));
+  CHECK_FALSE(r->run(z, 5.0, 0.0));
+  CHECK_FALSE(r->run({1.4, 1.6}, 5.0));
+  CHECK(r->run(z, 5.0));
+}
+
+// ---------------------------------------------------------------------------
+// The driver: the compute and candidate steps, the polish's improvement bar
+// and the gate tolerance it hands the engine.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+using beers::core::HeurCandidate;
+
+struct GreedyHarness {
+  explicit GreedyHarness(const KktReformulation& kkt)
+      : v(kkt.heuristic_view()),
+        injector(v, results),
+        driver(v, greedy, rounding, budget, latches, results, options, facts,
+               injector) {
+    REQUIRE(models::deterministic_effort());
+    out.running_time = 0.0;
+    out.synthetic_ticks = 0.0;
+    out.mip_primal_bound = kHighsInf;
+    out.mip_dual_bound = -kHighsInf;
+    budget.bnb_time_limit = 100.0;
+    budget.nominal_time_limit = 100.0;
+    greedy.engine = std::make_unique<BilevelGreedy>(v.model, v.data,
+                                                    v.greedy_dom_shift());
+  }
+  beers::core::KktView v;
+  beers::core::GreedyState greedy;
+  beers::core::RoundingState rounding;
+  beers::core::HeuristicBudget budget;
+  beers::core::HeuristicLatches latches;
+  beers::core::HeuristicResults results;
+  beers::core::HeuristicOptions options;
+  beers::core::HeuristicFacts facts;
+  beers::core::CandidateInjector injector;
+  beers::core::GreedyDriver driver;
+  HighsCallbackOutput out;
+};
+
+HeurCandidate candidate(HeurCandidate::Producer who, double obj, Point xy) {
+  HeurCandidate c;
+  c.producer = who;
+  c.found = true;
+  c.obj = obj;
+  c.xy = std::move(xy);
+  return c;
+}
+
+}  // namespace
+
+TEST_CASE("driver-completes-the-published-leader", "[greedy][driver]") {
+  GreedyHarness h(bard());
+  // the leader is the first column of the published point
+  h.out.mip_solution = {3.0, 6.0, 0, 0, 0, 0, 0};
+  const bool found = h.driver.greedy_compute_root(&h.out);
+  REQUIRE(found);
+  const HeurCandidate c = h.driver.greedy_candidate(found);
+  CHECK(c.found);
+  CHECK(std::strcmp(c.tag, "[greedy-root]") == 0);
+  CHECK(c.producer == HeurCandidate::Producer::kGreedy);
+  CHECK(c.obj == Approx(-7.0).margin(1e-9));
+  REQUIRE(c.xy.size() == 2);
+  CHECK(c.xy[kY] == Approx(2.5).margin(1e-9));
+  REQUIRE(c.duals.size() == 5);
+  CHECK(c.duals[3] == Approx(0.5).margin(1e-9));
+  REQUIRE(h.results.heur_results_.size() == 1);
+  CHECK(h.results.heur_results_[0].name == "greedy-root");
+  CHECK(h.results.heur_results_[0].has_obj);
+}
+
+TEST_CASE("driver-without-a-point-or-an-engine", "[greedy][driver]") {
+  {
+    // a published point shorter than the primal columns
+    GreedyHarness h(bard());
+    h.out.mip_solution = {3.0};
+    CHECK_FALSE(h.driver.greedy_compute_root(&h.out));
+    CHECK_FALSE(h.driver.greedy_candidate(false).found);
+  }
+  {
+    GreedyHarness h(bard());
+    h.greedy.engine.reset();
+    h.out.mip_solution = {3.0, 6.0, 0, 0, 0, 0, 0};
+    CHECK_FALSE(h.driver.greedy_compute_root(&h.out));
+    const HeurCandidate c = h.driver.greedy_candidate(false);
+    CHECK_FALSE(c.found);
+    CHECK(h.results.heur_results_.empty());
+  }
+}
+
+TEST_CASE("driver-polish-improvement-bar", "[greedy][driver]") {
+  // The completion at x = 1.4 (F = -5) polishes to -7.  The polish is kept
+  // only when it beats every integral, non-user candidate in hand by more
+  // than 1e-6 * max(1, |best|) (7e-6 here).
+  using P = HeurCandidate::Producer;
+  const HeurCandidate src = candidate(P::kGreedy, -5.0, {1.4, 1.6});
+  auto polished = [&](std::vector<HeurCandidate> cands) {
+    GreedyHarness h(bard());
+    HeurCandidate s = src;
+    s.duals = {1, 0, 0, 0, 0};
+    const HeurCandidate pc = h.driver.polish_candidate(s, cands, &h.out);
+    if (pc.found) {
+      CHECK(pc.obj == Approx(-7.0).margin(1e-9));
+      CHECK(std::strcmp(pc.tag, "[round-cand]") == 0);
+      CHECK(pc.producer == P::kRound);
+      REQUIRE(pc.xy.size() == 2);
+      CHECK(pc.xy[kX] == Approx(1.0).margin(1e-9));
+    }
+    return pc.found;
+  };
+  CHECK(polished({}));
+  CHECK_FALSE(polished({candidate(P::kPadm, -8.0, {4, 4})}));
+  // user points do not count, nor do candidates without a point
+  CHECK(polished({candidate(P::kUser, -8.0, {4, 4})}));
+  HeurCandidate lost = candidate(P::kPadm, -8.0, {4, 4});
+  lost.found = false;
+  CHECK(polished({lost}));
+  // the tolerance, on either side
+  CHECK_FALSE(polished({candidate(P::kPadm, -7.0 + 6.3e-6, {1, 2})}));
+  CHECK(polished({candidate(P::kPadm, -7.0 + 7.7e-6, {1, 2})}));
+}
+
+TEST_CASE("driver-polish-bar-counts-only-integral-candidates",
+          "[greedy][driver]") {
+  // Integer x: a fractional candidate carries a relaxation-grade objective
+  // and does not count.  The source (1, 1.75), F = -6, is on the R1 pattern
+  // below its face; its polish fixes x = 1 and gives y = 2, F = -7.  A
+  // fractional -8 does not block it, an integral one does.
+  using P = HeurCandidate::Producer;
+  auto polished = [&](std::vector<HeurCandidate> cands) {
+    GreedyHarness h(bard_int());
+    HeurCandidate s = candidate(P::kGreedy, -6.0, {1.0, 1.75});
+    s.duals = {1, 0, 0, 0, 0};
+    const HeurCandidate pc = h.driver.polish_candidate(s, cands, &h.out);
+    if (pc.found) CHECK(pc.obj == Approx(-7.0).margin(1e-9));
+    return pc.found;
+  };
+  CHECK(polished({}));
+  CHECK(polished({candidate(P::kPadm, -8.0, {1.5, 2.0})}));
+  CHECK_FALSE(polished({candidate(P::kPadm, -8.0, {2.0, 2.0})}));
+}
+
+TEST_CASE("driver-hands-the-feasibility-tolerance-to-the-dual-gate",
+          "[greedy][driver][gate]") {
+  // adopt_effective_bounds: the engine takes the effective box and the
+  // MIP's feasibility tolerance as its gate tolerance (dual-gate-tolerance
+  // above, through the driver).
+  for (const bool violated : {false, true}) {
+    CAPTURE(violated);
+    GreedyHarness h(bard());
+    model_bounds(bard(), h.facts.eff_lb_, h.facts.eff_ub_);
+    h.facts.eff_lb_[kL3] = violated ? std::nextafter(0.75, 1.0) : 0.75;
+    h.options.feasibility_tol = 0.25;
+    h.driver.adopt_effective_bounds(false);
+    h.out.mip_solution = {3.0, 6.0, 0, 0, 0, 0, 0};
+    REQUIRE(h.driver.greedy_compute_root(&h.out));
+    CHECK(h.greedy.engine->sel_checked() == 1);
+    CHECK(h.greedy.engine->sel_violated() == (violated ? 1 : 0));
+  }
+}
