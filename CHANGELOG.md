@@ -199,6 +199,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   a statement of which thread uses each member, its lambdas are member
   functions, and the driver keeps the serial loop and the incumbent restart
   check; serial trees identical, parallel runs reach the same results (#489).
+- The complementarity root probe is the class `beers::mip::RootProbe`
+  (`beers/mip/RootProbe.{h,cpp}`), whose `run()` reads as its phases
+  (admission, the serial or parallel pass, booking, applying the decisions),
+  and every probe pass is run as `beers::mip::ProbePass(...).run()`; the
+  forwarding member `HighsMipSolverData::probePass` is removed.
 - The public headers include what their declarations need: `beers/core/solver.h`
   includes only `options.hpp`, `status_codes.hpp` and
   `beers/padm/relaxation_mode.h` (the `RelaxationMode` enum, now in a header of
