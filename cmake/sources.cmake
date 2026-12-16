@@ -139,7 +139,7 @@ set(ipx_headers
   ../third_party/highs/highs/ipm/ipx/utils.h)
 
 # redefinition of 'kHighsInf'
-set_source_files_properties (io/filereaderlp/reader.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+set_source_files_properties (../third_party/highs/highs/io/filereaderlp/reader.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 
 set(highs_sources
     ../third_party/highs/highs/io/Filereader.cpp
