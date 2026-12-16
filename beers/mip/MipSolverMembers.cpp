@@ -59,8 +59,8 @@ using std::fabs;
 // Raw tuning dump: -V only (beers_verbose()). The default view gets the wrapper's
 // structured banner instead.
 void HighsMipSolver::reportRunBanner() {
-  // Honor output_flag: this dump goes to raw std::cout (it predates the
-  // logging plumbing), so a silenced solve must skip it here -- the one
+  // Honor output_flag: this dump goes to the run log (log_out()), not
+  // through highsLogUser, so a silenced solve must skip it here -- the one
   // gate log_options would otherwise have applied (Appendix A residue).
   if (submip || !options_mip_->output_flag ||
       !beers::util::beers_verbose())
@@ -71,22 +71,22 @@ void HighsMipSolver::reportRunBanner() {
   const bool tree_on = getMaxNumWorkers() > 1;
   // The loop TreeSearchDriver selects.
   const bool tree_async = tree_on && has_pairs;
-  std::cout << "[parallel] threads=" << nthreads
+  beers::util::log_out() << "[parallel] threads=" << nthreads
             << "  tree-search=" << (tree_on ? "on" : "off");
-  if (tree_on) std::cout << (tree_async ? " (async)" : " (barrier)");
-  std::cout << '\n';
+  if (tree_on) beers::util::log_out() << (tree_async ? " (async)" : " (barrier)");
+  beers::util::log_out() << '\n';
 
   // Full effective configuration: the feature controls (options), then the
   // tree and cut settings.
   {
-    std::cout << "[config] features";
+    beers::util::log_out() << "[config] features";
     for (const auto& c : beers::core::feature_controls())
-      std::cout << " " << c.name << "="
+      beers::util::log_out() << " " << c.name << "="
                 << beers::core::feature_control_value(*options_mip_, c);
-    std::cout << "\n";
+    beers::util::log_out() << "\n";
   }
-  std::cout << "[config] max-workers=" << getNumTreeWorkers() << "\n";
-  std::cout << "[config] cuts compl="
+  beers::util::log_out() << "[config] max-workers=" << getNumTreeWorkers() << "\n";
+  beers::util::log_out() << "[config] cuts compl="
             << beers::core::compl_cuts_enabled(*options_mip_)
             << " root="
             << beers::core::compl_root_cuts_lane(*options_mip_)
@@ -117,11 +117,10 @@ if (!submip && options_mip_->output_flag &&
     total += b;
   }
   if (busiest > 0.0) {
-    // std::cout from inside libbeers reaches the process's stdout whatever
-    // the embedder set log_to_console / log_stream / the user log callback
-    // to.  This block is not behind a BEERS_* gate (the [node-profile] one
-    // below is), so it is on the default path and belongs in the log
-    // stream.  Assembled into one string so the line stays atomic, and
+    // The run log (log_out()) does not follow what the embedder set
+    // log_to_console / log_stream / the user log callback to.  This block
+    // is not behind a BEERS_* gate (the [node-profile] one below is), so it
+    // is on the default path and belongs in the HiGHS log.  Assembled into one string so the line stays atomic, and
     // emitted at kInfo, which carries no prefix -- the bytes are unchanged
     // for the default output_flag=true runs.
     std::ostringstream line;
@@ -163,7 +162,7 @@ if (!submip) {
   for (HighsMipWorker& worker : mipdata_->workers)
     if (worker.sepa_ptr_) worker.sepa_ptr_->flushCutStats();
 }
-// Raw std::cout as well: a silenced solve (a PADM block MIP, possibly on a
+// The run log as well: a silenced solve (a PADM block MIP, possibly on a
 // lane thread) prints nothing (see reportRootTimingBlock).
 if (!submip && options_mip_->output_flag && beers::util::beers_node_profile() &&
     mipdata_->counters_.node_eval_count_) {
@@ -175,12 +174,12 @@ if (!submip && options_mip_->output_flag && beers::util::beers_node_profile() &&
   const int64_t lpc = mipdata_->counters_.node_lp_calls_;
   const int64_t lpi = mipdata_->counters_.node_lp_iters_;
   if (lpc) {
-    std::cout << "[node-profile] LP-CALLS=" << lpc << "  " << (1e3 * l / lpc)
+    beers::util::log_out() << "[node-profile] LP-CALLS=" << lpc << "  " << (1e3 * l / lpc)
               << "ms/call  " << (double(lpi) / lpc) << " iters/call  "
               << (lpi ? 1e3 * l / lpi : 0.0) << "ms/iter  (calls/node="
               << (double(lpc) / n) << ")\n";
     const auto* h = mipdata_->counters_.node_lp_iter_hist_;
-    std::cout << "[node-profile]   iters/call hist: 0=" << (100.0 * h[0] / lpc)
+    beers::util::log_out() << "[node-profile]   iters/call hist: 0=" << (100.0 * h[0] / lpc)
               << "% 1=" << (100.0 * h[1] / lpc) << "% 2=" << (100.0 * h[2] / lpc)
               << "% 3=" << (100.0 * h[3] / lpc) << "% 4-7=" << (100.0 * h[4] / lpc)
               << "% 8-15=" << (100.0 * h[5] / lpc) << "% 16-31="
@@ -188,11 +187,11 @@ if (!submip && options_mip_->output_flag && beers::util::beers_node_profile() &&
     const double fl = mipdata_->counters_.node_lp_flush_time_;
     const double sv = mipdata_->counters_.node_lp_solve_time_;
     const double ex = l - fl - sv;
-    std::cout << "[node-profile]   resolveLp split/call: flush="
+    beers::util::log_out() << "[node-profile]   resolveLp split/call: flush="
               << (1e3 * fl / lpc) << "ms  solve(optimizeLp)=" << (1e3 * sv / lpc)
               << "ms  extract(rest)=" << (1e3 * ex / lpc) << "ms\n";
   }
-  std::cout << "[node-profile] nodes=" << n << "  entry-propagate=" << p
+  beers::util::log_out() << "[node-profile] nodes=" << n << "  entry-propagate=" << p
             << "s (" << (1e3 * p / n) << "ms/node)  node-lp=" << l << "s ("
             << (1e3 * l / n) << "ms/node)  prop/lp="
             << (l > 0 ? p / l : 0.0) << "  yield: boundchg/node="
@@ -202,30 +201,30 @@ if (!submip && options_mip_->output_flag && beers::util::beers_node_profile() &&
     const double et = mipdata_->counters_.node_eval_total_time_;
     const double bt = mipdata_->counters_.node_branch_time_;
     const double inEvalResidual = et - l - p;  // bookkeeping inside eval
-    std::cout << "[node-profile]   RESIDUAL split: eval-total=" << et << "s ("
+    beers::util::log_out() << "[node-profile]   RESIDUAL split: eval-total=" << et << "s ("
               << (1e3 * et / n) << "ms/node)  of which lp=" << l
               << "s prop=" << p << "s in-eval-bookkeeping=" << inEvalResidual
               << "s (" << (1e3 * inEvalResidual / n) << "ms/node)\n";
-    std::cout << "[node-profile]   RESIDUAL split: branch-total=" << bt
+    beers::util::log_out() << "[node-profile]   RESIDUAL split: branch-total=" << bt
               << "s (" << (1e3 * bt / n)
               << "ms/node, incl strong-branch LPs + child open)\n";
     const double fl = mipdata_->counters_.node_flush_time_;
     const double pr = mipdata_->counters_.node_prelp_other_time_;
     const double postbk = inEvalResidual - fl - pr;  // storeBasis+estimate+aging+compl-check
-    std::cout << "[node-profile]     in-eval-bookkeeping split: flushDomain+objlim="
+    beers::util::log_out() << "[node-profile]     in-eval-bookkeeping split: flushDomain+objlim="
               << fl << "s (" << (1e3 * fl / n)
               << "ms/node) symmetry+inference=" << pr << "s post-LP(store+estimate+aging+complchk)="
               << postbk << "s (" << (1e3 * postbk / n) << "ms/node)\n";
     const double cm = mipdata_->counters_.node_commit_time_;
     const double es = mipdata_->counters_.node_estimate_time_;
-    std::cout << "[node-profile]       post-LP split: commitSolve(storeBasis+"
+    beers::util::log_out() << "[node-profile]       post-LP split: commitSolve(storeBasis+"
                  "performAging)="
               << cm << "s (" << (1e3 * cm / n)
               << "ms/node) estimate+getBasis=" << es << "s ("
               << (1e3 * es / n) << "ms/node) complchk+fracint+other="
               << (postbk - cm - es) << "s\n";
     const double rc = mipdata_->counters_.node_redcost_time_;
-    std::cout << "[node-profile]       post-LP redcost-fixing block: time=" << rc
+    beers::util::log_out() << "[node-profile]       post-LP redcost-fixing block: time=" << rc
               << "s (" << (1e3 * rc / n) << "ms/node)  yield: boundchg/node="
               << (double(mipdata_->counters_.node_redcost_boundchg_) / n)
               << "  infeas-prune=" << mipdata_->counters_.node_redcost_infeas_
@@ -241,18 +240,18 @@ if (!submip && options_mip_->output_flag && beers::util::beers_node_profile() &&
     const double dp = mipdata_->counters_.drv_prune_time_;
     const double dpl = mipdata_->counters_.drv_plunge_time_;
     const double driverSum = dq + ds + dp + dpl;
-    std::cout << "[node-profile]   SEARCH-LOOP segments(s): queue-pop/push="
+    beers::util::log_out() << "[node-profile]   SEARCH-LOOP segments(s): queue-pop/push="
               << dq << " sepa+storeBasis=" << ds << " prune+backtrack=" << dp
               << " backtrackPlunge=" << dpl << "  (sum=" << driverSum << "s, "
               << (1e3 * driverSum / n) << "ms/node)\n";
-    std::cout << "[node-profile]     sepa+storeBasis breakdown: separate()="
+    beers::util::log_out() << "[node-profile]     sepa+storeBasis breakdown: separate()="
               << mipdata_->counters_.drv_sepa_separate_time_
               << "s storeBasis+consistency="
               << mipdata_->counters_.drv_sepa_basis_time_ << "s\n";
   }
   const int64_t cc = mipdata_->counters_.compl_prop_calls_;
   if (cc)
-    std::cout << "[node-profile]   of which compl-propagate: "
+    beers::util::log_out() << "[node-profile]   of which compl-propagate: "
               << mipdata_->counters_.compl_prop_time_ << "s over " << cc
               << " calls  yield: changes/call="
               << (double(mipdata_->counters_.compl_prop_changes_) / cc)
@@ -302,7 +301,7 @@ if (!submip && options_mip_->output_flag &&
   // the root of a solve that never branches (atlanta-ip closes at 0 nodes),
   // where calls_ is 0 and the line would otherwise be suppressed.
   if (lc.calls_ || lc.refused_ || lc.repair_attempts_)
-    std::cout << "[lambda-cleanup] calls=" << lc.calls_
+    beers::util::log_out() << "[lambda-cleanup] calls=" << lc.calls_
               << " lp-iters=" << lc.lp_iters_ << " time=" << lc.time_
               << "s update-time=" << lc.update_time_
               << "s solve-time=" << lc.solve_time_
@@ -589,10 +588,10 @@ void reportRootTimingBlock(const HighsMipSolver& solver,
                            const double root_timing_presolve,
                            const double root_timing_setup,
                            const RootTimingBaseline& base) {
-  // Honor output_flag, as reportRunBanner does: the block goes to raw
-  // std::cout, and a silenced solve can run off the main thread.  The PADM
-  // lanes solve their MIP blocks (output_flag=false) on their own threads,
-  // and a silenced solve must not write std::cout at all (issue #445).
+  // Honor output_flag, as reportRunBanner does: the block goes to the run
+  // log (log_out()), and a silenced solve can run off the main thread.  The
+  // PADM lanes solve their MIP blocks (output_flag=false) on their own
+  // threads, and a silenced solve must not write the run log (issue #445).
   if (solver.submip || !solver.options_mip_->output_flag ||
       !beers::util::beers_verbose())
     return;
@@ -618,7 +617,7 @@ void reportRootTimingBlock(const HighsMipSolver& solver,
   // decimals. presolve/setup are one-time (shown only on the initial root).
   // Formatted in a local stream and written whole: a PADM block MIP can run
   // this on a lane thread (BEERS_PADM_SOLVER_LOG turns its output on), so
-  // the format state of std::cout must not change here.
+  // the format state of the run log's stream must not change here.
   std::ostringstream os;
   auto row = [&os](const char* name, double v) {
     os << "  " << std::left << std::setw(14) << name << std::right
@@ -639,7 +638,7 @@ void reportRootTimingBlock(const HighsMipSolver& solver,
   row("heuristics", rt_heur);
   row("other", rt_other);
   row("root(total)", rt_total);
-  std::cout << os.str();
+  beers::util::log_out() << os.str();
   ++root_eval_index;
 }
 

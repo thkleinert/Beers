@@ -37,13 +37,13 @@ namespace {
 
 // REPORTING.  Everything tagged [sd-root-agg] that is NOT behind a BEERS_*
 // environment gate fires on the DEFAULT path -- the SD root block is
-// unconditional -- so it must go through highsLogUser, not std::printf.  A
-// printf from inside libbeers reaches stdout whatever the embedder set
-// output_flag / log_to_console / log_stream / the user log callback to, and
-// this is a library.  HighsLogType::kInfo carries no prefix, so the bytes on
-// stdout are unchanged for the default output_flag=true runs that the
-// benchmark tooling greps.  The BEERS_*-gated debug dumps deliberately stay on
-// std::printf: they are opt-in and are wanted regardless of log settings.
+// unconditional -- so it must go through highsLogUser, not the run log.  The
+// run log (log_out()) does not follow what the embedder set output_flag /
+// log_to_console / log_stream / the user log callback to.
+// HighsLogType::kInfo carries no prefix, so the bytes on stdout are unchanged
+// for the default output_flag=true runs that the benchmark tooling greps.  The
+// BEERS_*-gated debug dumps deliberately go to the run log (log_printf): they
+// are opt-in and are wanted regardless of the HiGHS log settings.
 //
 // A block row in local storage:  for the lin_sd row  coeffs >= lo
 // (up = +inf), for a facet row  coeffs <= up  (lo = -inf).  Coefficients
@@ -641,11 +641,11 @@ bool deriveSdBlockAndCorners(const HighsLp& base,
       const double dbg_level = envFrac("BEERS_SD_ROOT_AGG_DEBUG", 0.0);
       if (dbg_level != 0.0) {
         const size_t cap = dbg_level >= 2.0 ? cr.inds.size() : 12;
-        std::printf("[sd-root-agg] debug: corner fam %d rhs %.12g nnz %d:",
+        beers::util::log_printf("[sd-root-agg] debug: corner fam %d rhs %.12g nnz %d:",
                     fam, cr.rhs, (int)cr.inds.size());
         for (size_t k = 0; k < cr.inds.size() && k < cap; ++k)
-          std::printf(" %d:%.12g", (int)cr.inds[k], cr.vals[k]);
-        std::printf("\n");
+          beers::util::log_printf(" %d:%.12g", (int)cr.inds[k], cr.vals[k]);
+        beers::util::log_printf("\n");
       }
       out.corners.push_back(std::move(cr));
     }

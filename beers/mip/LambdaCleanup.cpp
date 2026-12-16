@@ -21,6 +21,7 @@
 
 #include "beers/data/aux_lp.h"
 #include "beers/util/env_flag.hpp"
+#include "beers/util/log_layout.hpp"
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "mip/HighsDomain.h"
 #include "beers/mip/LambdaCleanupTrace.h"
@@ -713,8 +714,8 @@ void LambdaCleanup::build(const HighsMipSolverData& mipdata) {
 
   built = true;
   build_status = BuildStatus::kOk;
-  // Raw std::cout: a silenced solve (output_flag=false) prints nothing
-  // (issue #445).
+  // The run log (log_out()): a silenced solve (output_flag=false) prints
+  // nothing (issue #445).
   if (mipsolver.options_mip_->output_flag &&
       std::getenv("BEERS_LAMBDA_CLEANUP_DIAG")) {
     size_t fixed_rows = 0, fixed_nnz = 0;
@@ -722,7 +723,7 @@ void LambdaCleanup::build(const HighsMipSolverData& mipdata) {
       if (!r.fixed_entries.empty()) ++fixed_rows;
       fixed_nnz += r.fixed_entries.size();
     }
-    std::cout << "[lambda-cleanup-build] cols=" << float_cols.size()
+    beers::util::log_out() << "[lambda-cleanup-build] cols=" << float_cols.size()
               << " (seeds=" << num_seed << ") rows=" << rows.size()
               << " fixed-rows=" << fixed_rows << " fixed-nnz=" << fixed_nnz
               << " unmapped-pairs=" << unmapped_pairs << " of " << numpairs

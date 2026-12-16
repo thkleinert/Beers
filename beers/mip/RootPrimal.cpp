@@ -76,7 +76,7 @@ bool HighsMipSolverData::runComplementarityLnsLadder(HighsMipWorker& worker) {
     // by the solver's own criterion (evaluateRootLp's prune test).
     if (lower_bound > optimality_limit) {
       if (::beers::core::root_primal_log())
-        printf("[clns] lane=rins result=skip-at-bound unpin=%.2f "
+        beers::util::log_printf("[clns] lane=rins result=skip-at-bound unpin=%.2f "
                "ub_before=%.10g lb=%.10g time=0.000\n",
                f, upper_bound, lower_bound);
       break;
@@ -247,7 +247,7 @@ void HighsMipSolverData::runGuessedCutoffSubMip(
     counters_.bookHeuristicSkip("Guessed cutoff", 'L', false,  // report
                                 MipHeuristicTally::kOwnAccount);
     if (::beers::core::root_primal_log())
-      printf("[guessed-cutoff] at work %lld: skipped, setup %lld >= allowance "
+      beers::util::log_printf("[guessed-cutoff] at work %lld: skipped, setup %lld >= allowance "
              "%lld\n", (long long)work, (long long)setup, (long long)allowance);
     return;
   }
@@ -257,11 +257,11 @@ void HighsMipSolverData::runGuessedCutoffSubMip(
   const double guess = lo + kGuessFraction * (limit - lo);
   // The line is flushed, so a reader of the log sees the call while it runs.
   if (::beers::core::root_primal_log()) {
-    printf("[guessed-cutoff] start at work %lld node %lld: allowance %lld "
+    beers::util::log_printf("[guessed-cutoff] start at work %lld node %lld: allowance %lld "
            "setup %lld guess %.10g\n",
            (long long)work, (long long)num_nodes, (long long)allowance,
            (long long)setup, guess);
-    fflush(stdout);
+    beers::util::log_out().flush();
   }
   const double t0 = mipsolver.timer_.read();
   const int64_t iters0 = counters_.guessed_cutoff_lp_iterations_;
@@ -294,7 +294,7 @@ void HighsMipSolverData::runGuessedCutoffSubMip(
         heuristicPointInHand(ub, lb), MipHeuristicTally::kOwnAccount, used);
   }
   if (::beers::core::root_primal_log())
-    printf("[guessed-cutoff] at work %lld node %lld: allowance %lld setup "
+    beers::util::log_printf("[guessed-cutoff] at work %lld node %lld: allowance %lld setup "
            "%lld sub-MIP LP iterations %lld guess %.10g lb %.10g ub_before "
            "%.10g ub_after %.10g time %.3f%s\n",
            (long long)work, (long long)num_nodes, (long long)allowance,
@@ -617,7 +617,7 @@ void HighsMipSolverData::rootLambdaOverlay(const std::vector<double>& sol,
         heuristicPointInHand(ub0, lower_bound), MipHeuristicTally::kNoAccount);
   }
   if (beers::core::root_primal_log())
-    printf("[root-overlay] origin=%s result=%s ub_before=%.10g "
+    beers::util::log_printf("[root-overlay] origin=%s result=%s ub_before=%.10g "
          "ub_after=%.10g lb=%.10g closed=%d ticks=%.4g rticks=%.4g "
          "root_ticks=%.4g time=%.3f\n",
          origin, res, ub0, upper_bound, lower_bound,
@@ -914,7 +914,7 @@ int HighsPrimalHeuristics::complementarityLns(
     md.compl_probe_.last_upper_limit = md.upper_limit;
   // one line per call with the heuristic's own cost
   if (::beers::core::root_primal_log())
-    printf(
+    beers::util::log_printf(
       "[clns] lane=rins result=%s end=%s unpin=%.2f ub_before=%.10g "
       "ub_after=%.10g pairs=%d pinned=%d skipped=%d free=%d nodes=%lld "
       "dives=%d iters=%lld addinc=%lld/%lld t_addinc=%.3f t_cert=%.3f "
