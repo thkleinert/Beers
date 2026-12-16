@@ -34,7 +34,7 @@
 #include <beers/core/heuristic_latches.h>
 #include <beers/core/heuristic_options.h>
 #include <beers/core/heuristic_results.h>
-#include <beers/core/kkt_reformulation.h>
+#include <beers/core/kkt_model.h>
 #include <beers/padm/padm_heuristic.h>
 #include <beers/padm/padm_reformulation.h>
 
@@ -45,12 +45,12 @@ namespace beers
     class PadmDriver
     {
     public:
-      using Real          = KktReformulation::Real;
-      using IntValue      = KktReformulation::IntValue;
-      using Dimension     = KktReformulation::Dimension;
-      using Count         = KktReformulation::Count;
-      using Index         = KktReformulation::Index;
-      using RealVector    = KktReformulation::RealVector;
+      using Real          = KktModel::Real;
+      using IntValue      = KktModel::IntValue;
+      using Dimension     = KktModel::Dimension;
+      using Count         = KktModel::Count;
+      using Index         = KktModel::Index;
+      using RealVector    = KktModel::RealVector;
       using PadmProblem   = beers::padm_heuristic::PadmReformulation;
       using PadmSolver    = beers::padm_heuristic::PadmHeuristic;
       // node runs re-fire on the tree cadence but are the same concrete

@@ -25,7 +25,7 @@ get_linking_vars_information). Without in-class initialisers those counters
 accumulate onto indeterminate stack bytes, so their value depends on memory
 layout and varies between runs of the same binary. That is not merely a
 reproducibility problem: link_num_binary_vars feeds
-KktReformulation::leader_binarization_certified(), which gates the SD-exact
+KktModel::leader_binarization_certified(), which gates the SD-exact
 reformulation, so a garbage value can silently change which model gets
 built.
 

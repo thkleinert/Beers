@@ -73,6 +73,7 @@
 
 #include <beers/core/bilevel_heuristic.h>
 #include <beers/core/kkt_reformulation.h>
+#include <beers/core/kkt_model.h>
 #include <beers/core/solver.h>
 #include <beers/data/file_handling.hpp>
 
@@ -1185,7 +1186,7 @@ namespace
     std::cout << "RESULT relax="
               << (problem.relaxation_mode() == hb::core::RelaxationMode::MIP_LP
                     ? "mip-lp" : "lp-lp")
-              << "\nRESULT kkt_mip=" << (problem.model_is_mip() ? 1 : 0) << "\n";
+              << "\nRESULT kkt_mip=" << (problem.model().model_is_mip() ? 1 : 0) << "\n";
     hog_stop.store(true);
     for (std::thread& t : hogs) t.join();
     std::cout << notes;

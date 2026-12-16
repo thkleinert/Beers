@@ -29,7 +29,7 @@
 #include <beers/core/greedy_driver.h>
 #include <beers/core/heuristic_manager.h>
 #include <beers/core/heuristic_report.h>
-#include <beers/core/kkt_reformulation.h>
+#include <beers/core/kkt_model.h>
 #include <beers/core/padm_driver.h>
 #include <beers/core/user_heuristic_host.h>
 #include <beers/mip/root_primal.hpp>
@@ -76,10 +76,10 @@ namespace beers
     {
     public:
       // the reformulation's vocabulary
-      using Real            = KktReformulation::Real;
-      using Index           = KktReformulation::Index;
-      using Dimension       = KktReformulation::Dimension;
-      using RealVector      = KktReformulation::RealVector;
+      using Real            = KktModel::Real;
+      using Index           = KktModel::Index;
+      using Dimension       = KktModel::Dimension;
+      using RealVector      = KktModel::RealVector;
       using PadmBuildInputs = PadmDriver::PadmBuildInputs;
       using PadmLaneSpec    = PadmDriver::PadmLaneSpec;
 

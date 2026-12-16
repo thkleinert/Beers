@@ -13,7 +13,7 @@
 # _sdoff arms only switch off bilevel_sd_exact_row; the -R root aggregation
 # is controlled separately by bilevel_sd_root_block.)
 # (beers/core/dual_bound_provider.hpp's DualBoundProvider
-# interface, wired into KktReformulation::enable_sd_exact_mode through
+# interface, wired into KktModel::enable_sd_exact_mode through
 # the LambdaBoundOracle). Both flags run through the
 # single beers binary -- no separate reference solver.
 # ---------------------------------------------------------------------------
@@ -300,7 +300,7 @@ beers_instance_test(beers_rndgraph50_lplp_sd_exact_implied_binary_restart
   ENVIRONMENT "BEERS_SD_CAPBOUND_DEBUG=1")
 
 # The exact formulation from declared types and the closed form alone
-# (KktReformulation::enable_sd_exact_mode), under -r mip-lp only: every
+# (KktModel::enable_sd_exact_mode), under -r mip-lp only: every
 # linking leader column of K5050W12.KNP is declared binary and the closed
 # form bounds every linked follower dual, so the exact rows are built from
 # one product column per leader entry.  The pairs stay registered.  4562 is

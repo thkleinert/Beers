@@ -57,6 +57,7 @@
 // -----------------------------------------------------------------------------
 
 #include <beers/core/kkt_reformulation.h>
+#include <beers/core/kkt_model.h>
 #include <beers/core/solver.h>
 #include <beers/data/file_handling.hpp>
 
@@ -328,7 +329,7 @@ int main(int argc, char** argv) {
   // that the build or the solve depends on changes.  The callback only reads the log lines
   // and offers the points, which the MIP core certifies like any user
   // point.
-  Highs& model = const_cast<Highs&>(problem.kkt_model());
+  Highs& model = const_cast<Highs&>(problem.model().kkt_model());
   check(model.setCallback(callback, &offer) == HighsStatus::kOk,
         "the callback is installed");
   check(model.startCallback(kCallbackLogging) == HighsStatus::kOk &&

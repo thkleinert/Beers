@@ -569,7 +569,7 @@ McCormicks lambda\*x with M as the big-M COEFFICIENT: a looser M there is
 strictly worse and has no harm channel, because add_complementarity_pairs()
 returns early on sd_exact_mode_ and leaves compl_pairs_ empty. So on those
 instances the closed form is MANDATORY and the flag must not suppress it;
-KktReformulation::sd_exact_gates_pass() implemented that override until
+KktModel::sd_exact_gates_pass() implemented that override until
 2026-12-10; with the pairs kept next to the exact rows the flag is
 discretionary everywhere.
 
@@ -588,7 +588,7 @@ inside enable_sd_exact_mode() without any ordering contract between them.
 
 The closed-form derivation lives in lambda_bound_derivation.h, together with why each guard is load-bearing: inter-fire, assignment-interdiction and generalized-interdiction each violate exactly one guard and are correctly declined.
 
-Where derived_lambda_ub() >= 0, the lambda-OBBT LP (max lambda_r over the dual-feasibility relaxation) is REDUNDANT: measured across every family where the rule fires -- multidimensional-knapsack 100/100, knapsack-interdiction kp 100/100, inter-kp 10/10, cclw 35/35, inter-fire 3/3 -- that LP comes back UNBOUNDED on the raw polytope, so it can never be tighter. Once the derived bound is committed to model_ and mirrored into sep_dual_model_, the same LP would merely rediscover the number already held, at one full solve per row. So the call sites took this value and skipped, per row, never per family: OBBT still ran wherever the rule declined. The OBBT LP is deleted, and with it (2026-12-10) the accessor, which had no caller left: the strong-duality corners and the exact rows read the dual column box and the oracle directly (`KktReformulation::sd_dual_box`).
+Where derived_lambda_ub() >= 0, the lambda-OBBT LP (max lambda_r over the dual-feasibility relaxation) is REDUNDANT: measured across every family where the rule fires -- multidimensional-knapsack 100/100, knapsack-interdiction kp 100/100, inter-kp 10/10, cclw 35/35, inter-fire 3/3 -- that LP comes back UNBOUNDED on the raw polytope, so it can never be tighter. Once the derived bound is committed to model_ and mirrored into sep_dual_model_, the same LP would merely rediscover the number already held, at one full solve per row. So the call sites took this value and skipped, per row, never per family: OBBT still ran wherever the rule declined. The OBBT LP is deleted, and with it (2026-12-10) the accessor, which had no caller left: the strong-duality corners and the exact rows read the dual column box and the oracle directly (`KktModel::sd_dual_box`).
 
 Two sources fed the accessor, and both are needed -- neither dominates; `sd_dual_box` takes the minimum of the same two:
 
