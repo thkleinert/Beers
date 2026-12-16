@@ -1161,11 +1161,17 @@ def rename_text(path, text, rows):
     for kind, old, new, flags in rows:
         if not in_scope(path, flags):
             continue
+        # A plain substring test first: most rows name nothing in most
+        # files, and it is far cheaper than the patterns below.
         if kind == "file":
             a, b = posixpath.basename(old), posixpath.basename(new)
+            if a not in text:
+                continue
             pat = re.compile(r"(?<![A-Za-z0-9_.])" + re.escape(a) +
                              r"(?![A-Za-z0-9_])")
             text = replace_outside(text, pat, b, [])
+            continue
+        if old not in text:
             continue
         # A token followed by a source suffix (or a brace list of them) is
         # a file name: file rows rename files.

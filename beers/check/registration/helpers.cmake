@@ -118,6 +118,8 @@ endfunction()
 #                   allowance, the user heuristic's deadline), and the
 #                   programs and scripts with a wall-clock bound among
 #                   their checks.
+#   beers_slow      the slow tier, listed in beers/check/CMakeLists.txt:
+#                   left out of pull-request CI, run on pushes.
 # The upstream suite in third_party/highs/check carries the label upstream.
 function(beers_test)
   cmake_parse_arguments(PARSE_ARGV 0 _bt "${_BEERS_TEST_FLAGS}"
