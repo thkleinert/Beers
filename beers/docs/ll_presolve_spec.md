@@ -63,7 +63,7 @@ all of them plus a re-expansion pass. Bound pinning delivers the same Δk
 
 ## 2. Component C1 — `LLPresolve` (new: `beers/core/ll_presolve.h`)
 
-Runs at the top of `KktReformulation::build_model()` on `data_` +
+Runs at the top of `KktModel::build_model()` on `data_` +
 `primal_vars`, before `hpr`. Env gate `bilevel_presolve_lower_level` (default **on**;
 `bilevel_presolve_lower_level=off` disables; sub-gates `bilevel_ll_duality_fixing`,
 `bilevel_ll_dead_rows`, `bilevel_ll_elastic_chain` for A/B).
@@ -192,7 +192,7 @@ Two things the rule must get right:
   none of that blast radius.
 
 Ordering: the commit rides inside `apply_dual_side`, hence **before** C1.d's
-`apply_dominated`. Both run in `KktReformulation::derive_dual_facts()`, which
+`apply_dominated`. Both run in `KktModel::derive_dual_facts()`, which
 writes them onto the dual-column facts table (`data/dual_column_facts.hpp`)
 before the dual block exists and owns this ordering (and the rule that every
 fact precedes pair registration); the closed form is the step between them.

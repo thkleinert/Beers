@@ -3,6 +3,7 @@
 #include "beers/core/ul_presolve.h"
 #include "beers/core/solver.h"
 #include "beers/core/kkt_reformulation.h"
+#include "beers/core/kkt_model.h"
 #include "Highs.h"
 #include "TestUtil.hpp"
 #include "beers/lp_iface/LpSolverTypes.h"
@@ -114,10 +115,10 @@ void unlimited_api_budget() {
                                            : beers::core::StatusCode::OPTIMAL),
               std::string(std::isfinite(limit) ? "large finite" : "unlimited") +
                   " API budget supports " + (unbounded ? "infeasibility detection" : "ordinary continuation"));
-        check(problem.ll_presolve().stats().recession_checked == enabled,
+        check(problem.model().ll_presolve().stats().recession_checked == enabled,
               "API default runs the check and explicit false disables it");
         if (unbounded && enabled)
-          check(problem.ll_presolve().stats().recession.outcome == Outcome::kImprovingDirection,
+          check(problem.model().ll_presolve().stats().recession.outcome == Outcome::kImprovingDirection,
                 "default API check proves infeasibility before KKT construction");
       }
     }

@@ -17,7 +17,7 @@
 ///         bounds, so the KKT model is never "built, then presolved" by the
 ///         front end -- presolving the reformulated model is HPresolve's job.
 ///
-///         FILL ORDER is owned by KktReformulation::derive_dual_facts, which
+///         FILL ORDER is owned by KktModel::derive_dual_facts, which
 ///         states the two ordering invariants (everything before pair
 ///         registration; C1.d last among the witness-pinning writers).  Each
 ///         writer is ONE call there, so a source can be dropped (or moved
