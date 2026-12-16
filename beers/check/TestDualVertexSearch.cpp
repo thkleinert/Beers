@@ -1,0 +1,813 @@
+// -----------------------------------------------------------------------------
+/// @file
+/// @brief  The dual-vertex search (DualVertexSearch, dual_vertex_search.h)
+///         from a given point on small hand-built models, and the gates of
+///         its driver (DvsDriver, dvs_driver.h): the seeded lane, the
+///         root-LP lane and the no-point fallback.
+///
+///         The engine is entered through its own entry points: run() for a
+///         seeded walk from a bilevel-feasible KKT point, run_relax() for a
+///         walk from an arbitrary point (the root LP point) with the
+///         feasibility phase.  Every walk runs in deterministic effort
+///         (Params::det), so its budget is simplex work and no decision
+///         reads the clock.  The models and their bilevel optima are
+///         derived in HeuristicTestModels.hpp: Bard's example (optimum -12
+///         at x = 4, y = 4; the R1 vertex of D gives -7 at x = 1, y = 2),
+///         the tent (optimum -5 at x = 2, y = 1, its other vertex of D has
+///         an infeasible pinned LP) and the tent with U1 at 0.9 (no
+///         bilevel-feasible point).
+///
+///         Each stop rule of the walk is checked on both sides of its
+///         boundary: the side that stops at the start vertex of Bard's
+///         seeded walk (-7) and the side that takes the one improving
+///         pivot to -12.
+// -----------------------------------------------------------------------------
+
+#define CATCH_CONFIG_MAIN
+#include <cmath>
+#include <cstring>
+#include <deque>
+#include <limits>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <beers/core/candidate_injector.h>
+#include <beers/core/dual_vertex_search.h>
+#include <beers/core/dvs_driver.h>
+#include <beers/core/heuristic_budget.h>
+#include <beers/core/heuristic_engine_state.h>
+#include <beers/core/heuristic_facts.h>
+#include <beers/core/heuristic_latches.h>
+#include <beers/core/heuristic_options.h>
+#include <beers/core/heuristic_report.h>
+#include <beers/core/heuristic_results.h>
+#include <beers/core/kkt_reformulation.h>
+#include <beers/util/det_effort.hpp>
+
+#include "HeuristicTestModels.hpp"
+#include "Highs.h"
+#include "catch.hpp"
+
+namespace {
+
+using beers::core::DualVertexSearch;
+using beers::core::KktReformulation;
+using Params = DualVertexSearch::Params;
+using Point = std::vector<double>;
+namespace models = heuristic_test_models;
+
+constexpr double kTol = 1e-7;
+
+// KKT columns of Bard's example and of the tent.
+enum BardCol { kX = 0, kY = 1, kL0 = 2, kL1 = 3, kL2 = 4, kL3 = 5, kMuY = 6 };
+enum TentCol { kTX = 0, kTY = 1, kT1 = 2, kT2 = 3, kTMu = 4 };
+
+const KktReformulation& bard() {
+  static const auto kkt =
+      models::build_kkt("bard", models::bard_mps(), models::bard_aux());
+  return *kkt;
+}
+const KktReformulation& bard_int() {
+  static const auto kkt =
+      models::build_kkt("bardint", models::bard_int_mps(), models::bard_aux(),
+                        beers::core::RelaxationMode::MIP_LP);
+  return *kkt;
+}
+const KktReformulation& tent() {
+  static const auto kkt =
+      models::build_kkt("tent", models::tent_mps("1.5"), models::tent_aux());
+  return *kkt;
+}
+const KktReformulation& tent_nofeas() {
+  static const auto kkt =
+      models::build_kkt("tent09", models::tent_mps("0.9"), models::tent_aux());
+  return *kkt;
+}
+
+// Bard: the R1 vertex point (x = 1, y = 2, lambda_0 = 1) and the high-point
+// relaxation optimum (x = 3, y = 6) with zero duals.
+Point bard_r1_vertex() { return {1, 2, 1, 0, 0, 0, 0}; }
+Point bard_hpr_optimum() { return {3, 6, 0, 0, 0, 0, 0}; }
+
+// A walk with every budget out of the way: deterministic effort, caps and
+// windows far above what the walks on these models spend.
+Params roomy() {
+  Params p;
+  p.det = true;
+  p.ticks_per_sec = 2.1e8;
+  p.time_cap = 1e3;
+  p.dry_secs = 1e3;
+  return p;
+}
+
+struct Walk {
+  bool improved = false;
+  DualVertexSearch::Stats stats;
+  Point best;
+  double best_obj = 0;
+};
+
+// One walk on a fresh engine (`z_obj` < inf: run(); otherwise run_relax()).
+Walk walk(const KktReformulation& kkt, const Point& z, double z_obj,
+          const Params& p, const Point* lb = nullptr,
+          const Point* ub = nullptr) {
+  const auto v = kkt.heuristic_view();
+  DualVertexSearch dvs(kkt.kkt_model(), v.first_dual_var_idx,
+                       v.data.num_ll_duals(), lb, ub);
+  REQUIRE(dvs.ok());
+  Walk w;
+  w.improved = z_obj < kHighsInf ? dvs.run(z, z_obj, p) : dvs.run_relax(z, p);
+  w.stats = dvs.stats();
+  w.best = dvs.best_full();
+  w.best_obj = dvs.best_obj();
+  return w;
+}
+
+bool result_is(const Walk& w, const char* r) {
+  return std::strcmp(w.stats.result, r) == 0;
+}
+
+// Bilevel feasible in KKT terms: every row of the KKT model (primal rows
+// and stationarity) and every column box holds, and each complementarity
+// pair has one side at zero.
+bool kkt_feasible(const KktReformulation& kkt, const Point& z) {
+  HighsLp lp = kkt.kkt_model().getLp();
+  lp.a_matrix_.ensureColwise();
+  if ((HighsInt)z.size() != lp.num_col_) return false;
+  std::vector<double> act(lp.num_row_, 0.0);
+  for (HighsInt j = 0; j < lp.num_col_; ++j) {
+    if (z[j] < lp.col_lower_[j] - kTol || z[j] > lp.col_upper_[j] + kTol)
+      return false;
+    for (HighsInt p = lp.a_matrix_.start_[j]; p < lp.a_matrix_.start_[j + 1];
+         ++p)
+      act[lp.a_matrix_.index_[p]] += lp.a_matrix_.value_[p] * z[j];
+  }
+  for (HighsInt i = 0; i < lp.num_row_; ++i)
+    if (act[i] < lp.row_lower_[i] - kTol || act[i] > lp.row_upper_[i] + kTol)
+      return false;
+  for (const auto& p : lp.bilevel_.pairs) {
+    const double r = p.at_upper ? p.bound_val - z[p.first]
+                                : z[p.first] - p.bound_val;
+    if (std::fabs(r) > kTol && std::fabs(z[p.second]) > kTol) return false;
+  }
+  for (const auto& p : lp.bilevel_.row_pairs) {
+    const double r = p.at_upper ? p.bound_val - act[p.first]
+                                : act[p.first] - p.bound_val;
+    if (std::fabs(r) > kTol && std::fabs(z[p.second]) > kTol) return false;
+  }
+  return true;
+}
+
+// The bilevel optimum of Bard's example as a KKT point: x = 4, y = 4, R4
+// tight with lambda_3 = 1/2 (R3 is tight too; its dual stays 0).
+void require_bard_optimum(const Walk& w) {
+  REQUIRE(w.best.size() == 7);
+  CHECK(w.best_obj == Approx(-12.0).margin(1e-9));
+  CHECK(w.best[kX] == Approx(4.0).margin(1e-9));
+  CHECK(w.best[kY] == Approx(4.0).margin(1e-9));
+  CHECK(kkt_feasible(bard(), w.best));
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------------------
+// The two entry points: the seeded walk and the walk from the root LP point.
+// ---------------------------------------------------------------------------
+
+TEST_CASE("root-lp-walk-starts-at-the-min-gap-vertex", "[dvs]") {
+  // From the high-point relaxation optimum (3, 6) the primal-side residuals
+  // are R1: 6, R2: 0, R3: 0, R4: 7, y >= 0: 6.  The vertices of D cost
+  // 6 * 1 (lambda_0), 7 * 1/2 = 3.5 (lambda_3) and 6 * 1 (mu_y), so the walk
+  // starts at lambda_3, whose pinned LP is the bilevel optimum.
+  const Walk w = walk(bard(), bard_hpr_optimum(), kHighsInf, roomy());
+  REQUIRE(w.improved);
+  require_bard_optimum(w);
+  CHECK(w.stats.start_obj == Approx(-12.0).margin(1e-9));
+  CHECK(w.best[kL3] == Approx(0.5).margin(1e-9));
+  // the start pattern is feasible: no feasibility phase
+  CHECK(w.stats.feas_lps == 0);
+  CHECK(w.stats.t_feas >= 0.0);
+}
+
+TEST_CASE("seeded-walk-pivots-to-the-better-vertex", "[dvs]") {
+  // From the R1 vertex point (-7) one pivot on D (lambda_3 enters,
+  // lambda_0 leaves) reaches the optimum; the third vertex (mu_y) has an
+  // infeasible pinned LP and every other move is a ray, so the walk ends
+  // stuck.
+  const Walk w = walk(bard(), bard_r1_vertex(), -7.0, roomy());
+  REQUIRE(w.improved);
+  require_bard_optimum(w);
+  CHECK(w.stats.start_obj == Approx(-7.0).margin(1e-9));
+  CHECK(w.stats.moves == 1);
+  CHECK(w.stats.improving == 1);
+  CHECK(result_is(w, "stuck"));
+  // t_feas means time to feasibility, which a seeded walk never reports
+  CHECK(w.stats.t_feas == -1.0);
+}
+
+TEST_CASE("seeded-walk-reports-no-improvement-at-the-optimum", "[dvs]") {
+  // Seeded at the optimum itself: the point comes back, run() says false.
+  const Walk w = walk(bard(), {4, 4, 0, 0, 0, 0.5, 0}, -12.0, roomy());
+  CHECK_FALSE(w.improved);
+  require_bard_optimum(w);
+}
+
+TEST_CASE("seeded-walk-refuses-an-infeasible-start", "[dvs]") {
+  // Tent, from (0.6, 1.5): residuals T1 0.1, T2 0.9, so the start vertex is
+  // lambda_0 (T1 tight), whose pinned LP needs x <= 0.5 against U2.  The
+  // seeded walk has no feasibility phase.
+  const Walk w = walk(tent(), {0.6, 1.5, 0, 0, 0}, 0.0, roomy());
+  CHECK_FALSE(w.improved);
+  CHECK(result_is(w, "start-infeasible"));
+  CHECK(w.best.empty());
+}
+
+TEST_CASE("root-lp-walk-reaches-feasibility-through-the-gap-phase", "[dvs]") {
+  // The same start through run_relax.  The elastic gap of the lambda_0
+  // pattern is the T1 residual 1 + x - y, smallest at x = 1.5, y = 1.5
+  // (U2 and U1): 1.  The phase pivots to lambda_1 (gap 0), whose pinned LP
+  // is the optimum x = 2, y = 1, F = -5.
+  const Walk w = walk(tent(), {0.6, 1.5, 0, 0, 0}, kHighsInf, roomy());
+  REQUIRE(w.improved);
+  REQUIRE(w.best.size() == 5);
+  CHECK(w.best_obj == Approx(-5.0).margin(1e-9));
+  CHECK(w.best[kTX] == Approx(2.0).margin(1e-9));
+  CHECK(w.best[kTY] == Approx(1.0).margin(1e-9));
+  CHECK(w.best[kT2] == Approx(1.0).margin(1e-9));
+  CHECK(kkt_feasible(tent(), w.best));
+  CHECK(w.stats.start_obj >= kHighsInf);
+  CHECK(w.stats.start_gap == Approx(1.0).margin(1e-9));
+  CHECK(w.stats.feas_moves == 1);
+  CHECK(w.stats.feas_lps >= 1);
+  CHECK(w.stats.t_feas >= 0.0);
+}
+
+TEST_CASE("root-lp-walk-without-a-bilevel-feasible-point", "[dvs]") {
+  // Tent with U1 at 0.9: both vertices of D have an infeasible pinned LP,
+  // the gap phase visits both and stops with nothing.
+  const Walk w = walk(tent_nofeas(), {1.5, 0, 0, 0, 0}, kHighsInf, roomy());
+  CHECK_FALSE(w.improved);
+  CHECK(w.best.empty());
+  CHECK(result_is(w, "stuck-nofeas"));
+  CHECK(w.stats.t_feas == -1.0);
+}
+
+TEST_CASE("presolved-cold-start-of-the-fallback-reaches-the-optimum",
+          "[dvs]") {
+  // The no-point fallback's settings: start presolve and the IPM dual
+  // start (the latter only where the walk's LPs are not on the engine).
+  Params p = roomy();
+  p.start_presolve = true;
+  p.dstart_ipm = true;
+  const Walk w = walk(bard(), bard_hpr_optimum(), kHighsInf, p);
+  REQUIRE(w.improved);
+  require_bard_optimum(w);
+  CHECK(w.stats.start_obj == Approx(-12.0).margin(1e-9));
+}
+
+TEST_CASE("point-of-the-wrong-size-is-unsupported", "[dvs]") {
+  const Walk w = walk(bard(), {3, 6}, kHighsInf, roomy());
+  CHECK_FALSE(w.improved);
+  CHECK(result_is(w, "unsupported"));
+  CHECK(w.best.empty());
+}
+
+TEST_CASE("effective-bounds-replace-the-model-box", "[dvs]") {
+  // x <= 3.5 in the effective box: the R4 branch ends at x = 3.5,
+  // y = 3.25, F = 8 - 17.5 = -9.5.
+  const auto& lp = bard().kkt_model().getLp();
+  Point lb = lp.col_lower_, ub = lp.col_upper_;
+  ub[kX] = 3.5;
+  const Walk w = walk(bard(), bard_hpr_optimum(), kHighsInf, roomy(), &lb, &ub);
+  REQUIRE(w.improved);
+  CHECK(w.best_obj == Approx(-9.5).margin(1e-9));
+  CHECK(w.best[kX] == Approx(3.5).margin(1e-9));
+  CHECK(w.best[kY] == Approx(3.25).margin(1e-9));
+}
+
+// ---------------------------------------------------------------------------
+// Integer columns: fixed at the start point's rounded value for the run.
+// ---------------------------------------------------------------------------
+
+TEST_CASE("integer-leader-is-fixed-at-the-rounded-start", "[dvs]") {
+  // Integer x, start x = 1.4: x is fixed at 1 for the whole run.  At x = 1
+  // the R1 pattern gives y = 2, F = -7, and the R4 pattern needs
+  // y = (3 - 4)/2 < 0: the walk cannot leave -7.
+  const Walk w = walk(bard_int(), {1.4, 1.6, 1, 0, 0, 0, 0}, kHighsInf,
+                      roomy());
+  REQUIRE(w.improved);
+  CHECK(w.stats.int_fixed == 1);
+  CHECK(w.best_obj == Approx(-7.0).margin(1e-9));
+  CHECK(w.best[kX] == 1.0);
+  CHECK(w.best[kY] == Approx(2.0).margin(1e-9));
+}
+
+TEST_CASE("integer-box-without-an-integer-stops-the-run", "[dvs]") {
+  // Effective box x in [1.2, 1.8]: ceil(1.2) > floor(1.8).
+  const auto& lp = bard_int().kkt_model().getLp();
+  Point lb = lp.col_lower_, ub = lp.col_upper_;
+  lb[kX] = 1.2;
+  ub[kX] = 1.8;
+  const Walk w = walk(bard_int(), {1.4, 1.6, 1, 0, 0, 0, 0}, kHighsInf,
+                      roomy(), &lb, &ub);
+  CHECK_FALSE(w.improved);
+  CHECK(result_is(w, "int-empty-box"));
+  // within 1e-9 of an integer the box still holds it: [0.9999999999, 1.8]
+  lb[kX] = 1.0 - 0.5e-9;
+  const Walk w2 = walk(bard_int(), {1.4, 1.6, 1, 0, 0, 0, 0}, kHighsInf,
+                       roomy(), &lb, &ub);
+  CHECK(w2.improved);
+  CHECK(w2.best[kX] == 1.0);
+}
+
+// ---------------------------------------------------------------------------
+// Stop rules, each on both sides of its boundary (Bard, seeded from -7).
+// ---------------------------------------------------------------------------
+
+TEST_CASE("iteration-limit", "[dvs][stop]") {
+  Params p = roomy();
+  p.max_iter = 0;
+  Walk w = walk(bard(), bard_r1_vertex(), -7.0, p);
+  CHECK(result_is(w, "iter-limit"));
+  CHECK(w.stats.iters == 0);
+  CHECK_FALSE(w.improved);
+  CHECK(w.best_obj == Approx(-7.0).margin(1e-9));
+  p.max_iter = 1;
+  w = walk(bard(), bard_r1_vertex(), -7.0, p);
+  CHECK(result_is(w, "iter-limit"));
+  CHECK(w.stats.iters == 1);
+  CHECK(w.improved);
+  CHECK(w.best_obj == Approx(-12.0).margin(1e-9));
+  p.max_iter = 2;
+  w = walk(bard(), bard_r1_vertex(), -7.0, p);
+  CHECK(result_is(w, "stuck"));
+}
+
+TEST_CASE("patience", "[dvs][stop]") {
+  // tabu = moves allowed without a new global best: none at 0.
+  Params p = roomy();
+  p.tabu = 0;
+  Walk w = walk(bard(), bard_r1_vertex(), -7.0, p);
+  CHECK(result_is(w, "patience"));
+  CHECK(w.stats.moves == 0);
+  CHECK_FALSE(w.improved);
+  p.tabu = 1;
+  w = walk(bard(), bard_r1_vertex(), -7.0, p);
+  CHECK(w.stats.moves == 1);
+  CHECK(w.improved);
+  CHECK(w.best_obj == Approx(-12.0).margin(1e-9));
+}
+
+TEST_CASE("constant-dry-window", "[dvs][stop]") {
+  // The dry clock starts with the walk, at the start vertex: a zero window
+  // is spent before the first iteration, the smallest positive one is not
+  // (it is spent by the first FTRAN of that iteration).
+  Params p = roomy();
+  p.dry_secs = 0.0;
+  Walk w = walk(bard(), bard_r1_vertex(), -7.0, p);
+  CHECK(result_is(w, "dry"));
+  CHECK(w.stats.iters == 0);
+  CHECK_FALSE(w.improved);
+  p.dry_secs = std::numeric_limits<double>::denorm_min();
+  w = walk(bard(), bard_r1_vertex(), -7.0, p);
+  CHECK(result_is(w, "dry"));
+  CHECK(w.stats.iters == 1);
+}
+
+TEST_CASE("relative-dry-window", "[dvs][stop]") {
+  // window = min(dry_secs, max(dry_min, dry_rel * t_best)), t_best the
+  // effort of the start solves here.  A window below one FTRAN's effort
+  // ends the first iteration dry before the improving neighbour is
+  // evaluated (-7); a window of 1e3 effort seconds lets the walk pivot to
+  // -12 and end stuck.  t_best is orders of magnitude away from both.
+  Params p = roomy();
+  p.dry_min = 0.0;
+  p.dry_rel = 1e-12;
+  Walk w = walk(bard(), bard_r1_vertex(), -7.0, p);
+  CHECK(result_is(w, "dry"));
+  CHECK(w.best_obj == Approx(-7.0).margin(1e-9));
+  // the relative window grows with t_best up to dry_secs
+  p.dry_rel = 1e12;
+  w = walk(bard(), bard_r1_vertex(), -7.0, p);
+  CHECK(result_is(w, "stuck"));
+  CHECK(w.best_obj == Approx(-12.0).margin(1e-9));
+  // floored at dry_min
+  p.dry_rel = 1e-12;
+  p.dry_min = 1e3;
+  CHECK(result_is(walk(bard(), bard_r1_vertex(), -7.0, p), "stuck"));
+  // capped at dry_secs
+  p.dry_rel = 1e12;
+  p.dry_min = 0.0;
+  p.dry_secs = 1e-18;
+  CHECK(result_is(walk(bard(), bard_r1_vertex(), -7.0, p), "dry"));
+}
+
+TEST_CASE("stop-objective-absolute-gap", "[dvs][stop]") {
+  // -7 - (-12) = 5: within an absolute gap of 5 the start vertex already
+  // counts as at the bound.
+  Params p = roomy();
+  p.stop_obj = -12.0;
+  p.stop_abs_gap = 5.0 + 1e-7;
+  Walk w = walk(bard(), bard_r1_vertex(), -7.0, p);
+  CHECK(result_is(w, "bound"));
+  CHECK(w.stats.iters == 0);
+  CHECK_FALSE(w.improved);
+  p.stop_abs_gap = 5.0 - 1e-7;
+  w = walk(bard(), bard_r1_vertex(), -7.0, p);
+  CHECK(result_is(w, "bound"));
+  CHECK(w.stats.iters == 1);
+  CHECK(w.best_obj == Approx(-12.0).margin(1e-9));
+}
+
+TEST_CASE("stop-objective-relative-gap", "[dvs][stop]") {
+  // -7 - (-10.5) = 3.5 = 0.5 * |-7|.
+  Params p = roomy();
+  p.stop_obj = -10.5;
+  p.stop_gap = 0.5 + 1e-9;
+  Walk w = walk(bard(), bard_r1_vertex(), -7.0, p);
+  CHECK(result_is(w, "bound"));
+  CHECK(w.stats.iters == 0);
+  p.stop_gap = 0.5 - 1e-9;
+  w = walk(bard(), bard_r1_vertex(), -7.0, p);
+  CHECK(result_is(w, "bound"));
+  CHECK(w.best_obj == Approx(-12.0).margin(1e-9));
+}
+
+TEST_CASE("stop-objective-without-a-gap", "[dvs][stop]") {
+  // With both gaps 0 the bound is reached within 1e-9 * max(1, |stop_obj|)
+  // (7e-9 here).
+  Params p = roomy();
+  p.stop_obj = -7.0 - 5e-9;
+  Walk w = walk(bard(), bard_r1_vertex(), -7.0, p);
+  CHECK(result_is(w, "bound"));
+  CHECK(w.stats.iters == 0);
+  p.stop_obj = -7.0 - 1e-8;
+  w = walk(bard(), bard_r1_vertex(), -7.0, p);
+  CHECK(w.stats.iters >= 1);
+  CHECK(w.best_obj == Approx(-12.0).margin(1e-9));
+  // no stop objective: the walk never stops at a bound
+  p.stop_obj = -1e300;
+  CHECK(result_is(walk(bard(), bard_r1_vertex(), -7.0, p), "stuck"));
+}
+
+TEST_CASE("effort-cap", "[dvs][stop]") {
+  // E0, the effort of the start solves, is what a walk with max_iter = 0
+  // reports.  A cap of exactly E0 is spent before the first iteration; the
+  // next double above it is not.  The start solves run under work limits
+  // from the cap, which do not bind at E0.
+  Params p = roomy();
+  p.max_iter = 0;
+  const double e0 = walk(bard(), bard_r1_vertex(), -7.0, p).stats.effort;
+  REQUIRE(e0 > 0.0);
+  p = roomy();
+  p.time_cap = e0;
+  Walk w = walk(bard(), bard_r1_vertex(), -7.0, p);
+  CHECK(result_is(w, "time"));
+  CHECK(w.stats.iters == 0);
+  CHECK(w.stats.effort == e0);
+  p.time_cap = std::nextafter(e0, 1.0);
+  w = walk(bard(), bard_r1_vertex(), -7.0, p);
+  CHECK(w.stats.iters == 1);
+}
+
+TEST_CASE("effort-cap-in-the-gap-phase", "[dvs][stop]") {
+  Params p = roomy();
+  p.max_iter = 0;
+  const Point z = {0.6, 1.5, 0, 0, 0};
+  const double e0 = walk(tent(), z, kHighsInf, p).stats.effort;
+  REQUIRE(e0 > 0.0);
+  p = roomy();
+  p.time_cap = e0;
+  Walk w = walk(tent(), z, kHighsInf, p);
+  CHECK(result_is(w, "time-nofeas"));
+  CHECK_FALSE(w.improved);
+  p.time_cap = std::nextafter(e0, 1.0);
+  w = walk(tent(), z, kHighsInf, p);
+  CHECK(w.stats.iters >= 1);
+}
+
+// ---------------------------------------------------------------------------
+// The driver: its stop objective, budget mode and lane gates.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+using beers::core::HeurCandidate;
+
+// A DvsDriver on a KKT model with every collaborator default-built, the
+// callback output of a root with no incumbent and no dual bound, and a
+// generous effort budget.
+struct DvsHarness {
+  explicit DvsHarness(const KktReformulation& kkt)
+      : v(kkt.heuristic_view()),
+        injector(v, results),
+        report(v, results, budget, padm_node, users, sc_diag_nodes),
+        driver(v, dvs, budget, latches, results, options, facts, injector,
+               report) {
+    out.running_time = 0.0;
+    out.synthetic_ticks = 0.0;
+    out.mip_primal_bound = kHighsInf;
+    out.mip_dual_bound = -kHighsInf;
+    budget.bnb_time_limit = 100.0;
+    budget.nominal_time_limit = 100.0;
+  }
+  beers::core::KktView v;
+  beers::core::DvsState dvs;
+  beers::core::HeuristicBudget budget;
+  beers::core::HeuristicLatches latches;
+  beers::core::HeuristicResults results;
+  beers::core::HeuristicOptions options;
+  beers::core::HeuristicFacts facts;
+  beers::core::CandidateInjector injector;
+  beers::core::NodeCadence padm_node;
+  std::deque<beers::core::UserHeuristicState::UserHeuristic> users;
+  int sc_diag_nodes = 0;
+  beers::core::HeuristicReport report;
+  beers::core::DvsDriver driver;
+  HighsCallbackOutput out;
+};
+
+HeurCandidate point_candidate(const char* tag, HeurCandidate::Producer who,
+                              double obj, Point full) {
+  HeurCandidate c;
+  c.tag = tag;
+  c.producer = who;
+  c.found = true;
+  c.obj = obj;
+  c.full = std::move(full);
+  return c;
+}
+
+}  // namespace
+
+TEST_CASE("driver-stop-objective-is-the-root-dual-bound", "[dvs][driver]") {
+  DvsHarness h(bard());
+  CHECK(h.driver.dvs_stop_obj() == -1e300);  // no bound yet
+  h.facts.root_dual_bound_ = -21.0;
+  CHECK(h.driver.dvs_stop_obj() == -21.0);
+  h.facts.root_dual_bound_ = -1e30;  // |bound| >= 1e30 is no bound
+  CHECK(h.driver.dvs_stop_obj() == -1e300);
+  h.facts.root_dual_bound_ = std::nextafter(-1e30, 0.0);
+  CHECK(h.driver.dvs_stop_obj() == std::nextafter(-1e30, 0.0));
+}
+
+TEST_CASE("driver-budget-mode", "[dvs][driver]") {
+  REQUIRE(models::deterministic_effort());
+  DvsHarness h(bard());
+  h.options.rel_gap = 0.25;
+  h.options.abs_gap = 0.125;
+  h.out.running_time = 30.0;
+  Params p;
+  p.time_cap = 0.5;
+  h.driver.dvs_budget_mode(p, &h.out);
+  CHECK(p.det);
+  CHECK(p.ticks_per_sec == beers::core::det_ticks_per_sec());
+  // deterministic: the wall cap is only the deadline (100 - 30), no
+  // relative clamp on the cap
+  CHECK(p.wall_cap == 70.0);
+  CHECK(p.stop_gap == 0.25);
+  CHECK(p.stop_abs_gap == 0.125);
+}
+
+TEST_CASE("driver-call-needs-more-than-the-minimum-budget", "[dvs][driver]") {
+  REQUIRE(models::deterministic_effort());
+  // The call's cap is min(cap, effort left); at 0.05 or less it is skipped
+  // without a run, a table row or an engine.
+  for (const bool runs : {false, true}) {
+    CAPTURE(runs);
+    DvsHarness h(bard());
+    h.budget.bnb_time_limit = runs ? std::nextafter(0.05, 1.0) : 0.05;
+    std::vector<HeurCandidate> cands;
+    Params p;
+    p.time_cap = 1.0;
+    const bool called = h.driver.dvs_call(cands, &h.out, p, bard_hpr_optimum(),
+                                          1e300, "[dvs-rootlp]", "dvs-rootlp");
+    CHECK(called == runs);
+    CHECK(cands.size() == (runs ? 1u : 0u));
+    CHECK(h.results.heur_results_.size() == (runs ? 1u : 0u));
+    CHECK((h.dvs.engine != nullptr) == runs);
+    if (runs) {
+      CHECK(p.time_cap == h.budget.bnb_time_limit);
+      CHECK(cands[0].found);
+      CHECK(cands[0].obj == Approx(-12.0).margin(1e-9));
+      // the candidate carries its split halves
+      REQUIRE(cands[0].xy.size() == 2);
+      CHECK(cands[0].xy[kX] == Approx(4.0).margin(1e-9));
+      CHECK(cands[0].duals.size() == 5);
+    }
+  }
+}
+
+TEST_CASE("driver-seeded-lane-picks-its-source", "[dvs][driver]") {
+  REQUIRE(models::deterministic_effort());
+  // The source is the best found, integral, non-user candidate below
+  // `beat`.  Decoys of the wrong size would come back unsupported (found
+  // false): a user point that is better, and a point that is not found.
+  using P = HeurCandidate::Producer;
+  auto cands_with_decoys = [] {
+    std::vector<HeurCandidate> c;
+    c.push_back(point_candidate("[user]", P::kUser, -20.0, {0, 0}));
+    HeurCandidate lost = point_candidate("[greedy-root]", P::kGreedy, -30.0,
+                                         {0, 0});
+    lost.found = false;
+    c.push_back(lost);
+    c.push_back(point_candidate("[padm-root]", P::kPadm, -7.0,
+                                bard_r1_vertex()));
+    return c;
+  };
+  {
+    DvsHarness h(bard());
+    auto cands = cands_with_decoys();
+    h.driver.dvs_root(cands, &h.out);
+    REQUIRE(cands.size() == 4);
+    CHECK(std::strcmp(cands.back().tag, "[dvs-seeded]") == 0);
+    CHECK(cands.back().found);
+    CHECK(cands.back().obj == Approx(-12.0).margin(1e-9));
+  }
+  {
+    // `first` skips the candidates before it
+    DvsHarness h(bard());
+    auto cands = cands_with_decoys();
+    h.driver.dvs_root(cands, &h.out, 3);
+    CHECK(cands.size() == 3);
+  }
+  {
+    // the source must be strictly below `beat`
+    DvsHarness h(bard());
+    auto cands = cands_with_decoys();
+    h.driver.dvs_root(cands, &h.out, 0, -7.0);
+    CHECK(cands.size() == 3);
+    h.driver.dvs_root(cands, &h.out, 0, std::nextafter(-7.0, 0.0), "[dvs-lane]",
+                      "dvs-lane");
+    REQUIRE(cands.size() == 4);
+    CHECK(std::strcmp(cands.back().tag, "[dvs-lane]") == 0);
+  }
+  {
+    // switched off
+    DvsHarness h(bard());
+    h.options.features.bilevel_dvs_seeded = false;
+    auto cands = cands_with_decoys();
+    h.driver.dvs_root(cands, &h.out);
+    CHECK(cands.size() == 3);
+    CHECK(h.dvs.engine == nullptr);
+  }
+}
+
+TEST_CASE("driver-seeded-lane-skips-a-source-at-the-root-bound",
+          "[dvs][driver]") {
+  REQUIRE(models::deterministic_effort());
+  using P = HeurCandidate::Producer;
+  {
+    // the source is within the gap of the root bound
+    DvsHarness h(bard());
+    h.facts.root_dual_bound_ = -7.0;
+    std::vector<HeurCandidate> cands = {
+        point_candidate("[padm-root]", P::kPadm, -7.0, bard_r1_vertex())};
+    h.driver.dvs_root(cands, &h.out);
+    CHECK(cands.size() == 1);
+  }
+  {
+    // the tree's incumbent is
+    DvsHarness h(bard());
+    h.facts.root_dual_bound_ = -12.0;
+    h.out.mip_primal_bound = -12.0;
+    std::vector<HeurCandidate> cands = {
+        point_candidate("[padm-root]", P::kPadm, -7.0, bard_r1_vertex())};
+    h.driver.dvs_root(cands, &h.out);
+    CHECK(cands.size() == 1);
+  }
+  {
+    // neither: the walk runs and stops at the bound
+    DvsHarness h(bard());
+    h.facts.root_dual_bound_ = -12.0;
+    std::vector<HeurCandidate> cands = {
+        point_candidate("[padm-root]", P::kPadm, -7.0, bard_r1_vertex())};
+    h.driver.dvs_root(cands, &h.out);
+    REQUIRE(cands.size() == 2);
+    CHECK(cands.back().obj == Approx(-12.0).margin(1e-9));
+    CHECK(std::strcmp(h.dvs.engine->stats().result, "bound") == 0);
+  }
+}
+
+TEST_CASE("driver-seeded-lane-does-not-repeat-a-walked-out-root-lp-lane",
+          "[dvs][driver]") {
+  REQUIRE(models::deterministic_effort());
+  using P = HeurCandidate::Producer;
+  for (const bool walked_out : {true, false}) {
+    CAPTURE(walked_out);
+    DvsHarness h(bard());
+    h.dvs.dvs_rootlp_walked_out_ = walked_out;
+    h.dvs.dvs_rootlp_best_ = -7.0;
+    std::vector<HeurCandidate> cands = {
+        point_candidate("[dvs-rootlp]", P::kUnknown, -7.0, bard_r1_vertex())};
+    h.driver.dvs_root(cands, &h.out);
+    CHECK(cands.size() == (walked_out ? 1u : 2u));
+  }
+  {
+    // a lane record with a different objective is not this source
+    DvsHarness h(bard());
+    h.dvs.dvs_rootlp_walked_out_ = true;
+    h.dvs.dvs_rootlp_best_ = -6.0;
+    std::vector<HeurCandidate> cands = {
+        point_candidate("[dvs-rootlp]", P::kUnknown, -7.0, bard_r1_vertex())};
+    h.driver.dvs_root(cands, &h.out);
+    CHECK(cands.size() == 2u);
+  }
+}
+
+TEST_CASE("driver-root-lp-lane-records-its-walk", "[dvs][driver]") {
+  REQUIRE(models::deterministic_effort());
+  DvsHarness h(bard());
+  std::vector<HeurCandidate> cands;
+  // a seed of the wrong size is no root point
+  const Point short_seed = {3, 6};
+  h.driver.dvs_from_rootlp(cands, &h.out, 1.0, false, false, "dvs-rootlp",
+                           &short_seed);
+  CHECK(cands.empty());
+  CHECK(h.dvs.engine == nullptr);
+  // the lane walks from the latched root seed, finds the optimum and ends
+  // stuck: walked out, with its best on record
+  h.latches.heur_root_seed_ = bard_hpr_optimum();
+  h.driver.dvs_from_rootlp(cands, &h.out, 1.0, false, false, "dvs-rootlp");
+  REQUIRE(cands.size() == 1);
+  CHECK(std::strcmp(cands[0].tag, "[dvs-rootlp]") == 0);
+  CHECK(cands[0].obj == Approx(-12.0).margin(1e-9));
+  CHECK(h.dvs.dvs_rootlp_walked_out_);
+  CHECK(h.dvs.dvs_rootlp_best_ == Approx(-12.0).margin(1e-9));
+  // a lifted run that is not strictly better leaves the record alone
+  h.dvs.dvs_rootlp_walked_out_ = false;
+  h.driver.dvs_from_rootlp(cands, &h.out, 1.0, false, false,
+                           "dvs-rootlp-lift");
+  REQUIRE(cands.size() == 2);
+  CHECK(std::strcmp(cands[1].tag, "[dvs-rootlp-lift]") == 0);
+  CHECK_FALSE(h.dvs.dvs_rootlp_walked_out_);
+  // the fallback's rows never touch it
+  h.driver.dvs_from_rootlp(cands, &h.out, 1.0, true, true, "dvs-nopoint");
+  REQUIRE(cands.size() == 3);
+  CHECK(std::strcmp(cands[2].tag, "[dvs-nopoint]") == 0);
+  CHECK(cands[2].obj == Approx(-12.0).margin(1e-9));
+  CHECK_FALSE(h.dvs.dvs_rootlp_walked_out_);
+}
+
+TEST_CASE("driver-no-point-fallback-gates", "[dvs][driver]") {
+  REQUIRE(models::deterministic_effort());
+  HighsCallbackInput in;
+  {
+    // switched off: not even latched
+    DvsHarness h(bard());
+    h.options.features.bilevel_dvs_no_point = false;
+    h.latches.heur_root_seed_ = bard_hpr_optimum();
+    h.driver.dvs_nopoint(&h.out, &in, false);
+    CHECK_FALSE(h.dvs.dvs_nopoint_done_);
+    CHECK(h.dvs.engine == nullptr);
+  }
+  {
+    // once per solve
+    DvsHarness h(bard());
+    h.dvs.dvs_nopoint_done_ = true;
+    h.latches.heur_root_seed_ = bard_hpr_optimum();
+    h.driver.dvs_nopoint(&h.out, &in, false);
+    CHECK(h.dvs.engine == nullptr);
+  }
+  {
+    // the tree has a point
+    DvsHarness h(bard());
+    h.out.mip_primal_bound = -7.0;
+    h.latches.heur_root_seed_ = bard_hpr_optimum();
+    h.driver.dvs_nopoint(&h.out, &in, false);
+    CHECK(h.dvs.dvs_nopoint_done_);
+    CHECK(h.dvs.engine == nullptr);
+  }
+  {
+    // the pass that just ran found one (after_pass only)
+    DvsHarness h(bard());
+    h.latches.last_pass_found_ = true;
+    h.latches.heur_root_seed_ = bard_hpr_optimum();
+    h.driver.dvs_nopoint(&h.out, &in, true);
+    CHECK(h.dvs.dvs_nopoint_done_);
+    CHECK(h.dvs.engine == nullptr);
+  }
+  {
+    // no root point to walk from: latched, nothing run
+    DvsHarness h(bard());
+    h.out.mip_dual_bound = -21.0;
+    h.driver.dvs_nopoint(&h.out, &in, false);
+    CHECK(h.dvs.dvs_nopoint_done_);
+    CHECK(h.dvs.engine == nullptr);
+    CHECK(h.results.heur_results_.empty());
+    // the end-of-root bound is taken over
+    CHECK(h.facts.root_dual_bound_ == -21.0);
+  }
+}
+
+TEST_CASE("driver-no-point-cap", "[dvs][driver]") {
+  // min(30, 0.1 * nominal time limit) without BEERS_DVS_NOPOINT_TIME
+  DvsHarness h(bard());
+  h.budget.nominal_time_limit = 100.0;
+  CHECK(h.driver.dvs_nopoint_cap() == 10.0);
+  h.budget.nominal_time_limit = 300.0;
+  CHECK(h.driver.dvs_nopoint_cap() == 30.0);
+  h.budget.nominal_time_limit = 3600.0;
+  CHECK(h.driver.dvs_nopoint_cap() == 30.0);
+}
