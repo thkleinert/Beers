@@ -26,6 +26,7 @@
 #include <string>
 #include <unistd.h>
 
+#include <beers/core/kkt_model.h>
 #include <beers/core/kkt_reformulation.h>
 #include <beers/util/det_effort.hpp>
 
@@ -244,17 +245,18 @@ namespace heuristic_test_models
     features.bilevel_presolve_lower_level = false;
     features.bilevel_derived_dual_bounds = false;
     features.bilevel_sd_exact_row = false;
-    kkt->set_feature_controls(features);
-    kkt->build_model();
+    kkt->model().set_feature_controls(features);
+    kkt->model().build_model();
     // The matrix as the heuristics see it during the solve: column-wise
     // (the rounding's row activities require it).
-    const_cast<Highs&>(kkt->kkt_model()).ensureColwise();
+    const_cast<Highs&>(kkt->model().kkt_model()).ensureColwise();
     return kkt;
   }
 
-  // Budgets in deterministic effort (BEERS_DETERMINISTIC; read once per
-  // process, so this runs before anything else reads it): the engines then
-  // never read the clock for a decision.
+  // Budgets in deterministic effort: the default mode, which the test
+  // registrations also set (BEERS_DETERMINISTIC=1).  This sets the variable
+  // when it is unset and reports the mode in force (det_effort() reads the
+  // variable once per process, at its first call).
   inline bool deterministic_effort()
   {
     setenv("BEERS_DETERMINISTIC", "1", 0);

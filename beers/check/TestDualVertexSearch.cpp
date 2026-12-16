@@ -42,7 +42,7 @@
 #include <beers/core/heuristic_options.h>
 #include <beers/core/heuristic_report.h>
 #include <beers/core/heuristic_results.h>
-#include <beers/core/kkt_reformulation.h>
+#include <beers/core/kkt_model.h>
 #include <beers/util/det_effort.hpp>
 
 #include "HeuristicTestModels.hpp"
@@ -52,7 +52,7 @@
 namespace {
 
 using beers::core::DualVertexSearch;
-using beers::core::KktReformulation;
+using beers::core::KktModel;
 using Params = DualVertexSearch::Params;
 using Point = std::vector<double>;
 namespace models = heuristic_test_models;
@@ -63,26 +63,26 @@ constexpr double kTol = 1e-7;
 enum BardCol { kX = 0, kY = 1, kL0 = 2, kL1 = 3, kL2 = 4, kL3 = 5, kMuY = 6 };
 enum TentCol { kTX = 0, kTY = 1, kT1 = 2, kT2 = 3, kTMu = 4 };
 
-const KktReformulation& bard() {
+const KktModel& bard() {
   static const auto kkt =
       models::build_kkt("bard", models::bard_mps(), models::bard_aux());
-  return *kkt;
+  return kkt->model();
 }
-const KktReformulation& bard_int() {
+const KktModel& bard_int() {
   static const auto kkt =
       models::build_kkt("bardint", models::bard_int_mps(), models::bard_aux(),
                         beers::core::RelaxationMode::MIP_LP);
-  return *kkt;
+  return kkt->model();
 }
-const KktReformulation& tent() {
+const KktModel& tent() {
   static const auto kkt =
       models::build_kkt("tent", models::tent_mps("1.5"), models::tent_aux());
-  return *kkt;
+  return kkt->model();
 }
-const KktReformulation& tent_nofeas() {
+const KktModel& tent_nofeas() {
   static const auto kkt =
       models::build_kkt("tent09", models::tent_mps("0.9"), models::tent_aux());
-  return *kkt;
+  return kkt->model();
 }
 
 // Bard: the R1 vertex point (x = 1, y = 2, lambda_0 = 1) and the high-point
@@ -109,7 +109,7 @@ struct Walk {
 };
 
 // One walk on a fresh engine (`z_obj` < inf: run(); otherwise run_relax()).
-Walk walk(const KktReformulation& kkt, const Point& z, double z_obj,
+Walk walk(const KktModel& kkt, const Point& z, double z_obj,
           const Params& p, const Point* lb = nullptr,
           const Point* ub = nullptr) {
   const auto v = kkt.heuristic_view();
@@ -131,7 +131,7 @@ bool result_is(const Walk& w, const char* r) {
 // Bilevel feasible in KKT terms: every row of the KKT model (primal rows
 // and stationarity) and every column box holds, and each complementarity
 // pair has one side at zero.
-bool kkt_feasible(const KktReformulation& kkt, const Point& z) {
+bool kkt_feasible(const KktModel& kkt, const Point& z) {
   HighsLp lp = kkt.kkt_model().getLp();
   lp.a_matrix_.ensureColwise();
   if ((HighsInt)z.size() != lp.num_col_) return false;
@@ -313,12 +313,17 @@ TEST_CASE("integer-box-without-an-integer-stops-the-run", "[dvs]") {
                       roomy(), &lb, &ub);
   CHECK_FALSE(w.improved);
   CHECK(result_is(w, "int-empty-box"));
-  // within 1e-9 of an integer the box still holds it: [0.9999999999, 1.8]
-  lb[kX] = 1.0 - 0.5e-9;
+  // a lower bound within 1e-9 above an integer still holds it, one beyond
+  // does not
+  lb[kX] = 1.0 + 0.9e-9;
   const Walk w2 = walk(bard_int(), {1.4, 1.6, 1, 0, 0, 0, 0}, kHighsInf,
                        roomy(), &lb, &ub);
   CHECK(w2.improved);
   CHECK(w2.best[kX] == 1.0);
+  lb[kX] = 1.0 + 1.1e-9;
+  const Walk w3 = walk(bard_int(), {1.4, 1.6, 1, 0, 0, 0, 0}, kHighsInf,
+                       roomy(), &lb, &ub);
+  CHECK(result_is(w3, "int-empty-box"));
 }
 
 // ---------------------------------------------------------------------------
@@ -499,7 +504,7 @@ using beers::core::HeurCandidate;
 // callback output of a root with no incumbent and no dual bound, and a
 // generous effort budget.
 struct DvsHarness {
-  explicit DvsHarness(const KktReformulation& kkt)
+  explicit DvsHarness(const KktModel& kkt)
       : v(kkt.heuristic_view()),
         injector(v, results),
         report(v, results, budget, padm_node, users, sc_diag_nodes),
@@ -578,6 +583,8 @@ TEST_CASE("driver-call-needs-more-than-the-minimum-budget", "[dvs][driver]") {
     CAPTURE(runs);
     DvsHarness h(bard());
     h.budget.bnb_time_limit = runs ? std::nextafter(0.05, 1.0) : 0.05;
+    // the wall left (limit - running time) far from the effort boundary
+    h.out.running_time = -100.0;
     std::vector<HeurCandidate> cands;
     Params p;
     p.time_cap = 1.0;
@@ -589,6 +596,7 @@ TEST_CASE("driver-call-needs-more-than-the-minimum-budget", "[dvs][driver]") {
     CHECK((h.dvs.engine != nullptr) == runs);
     if (runs) {
       CHECK(p.time_cap == h.budget.bnb_time_limit);
+      CHECK(p.wall_cap > 100.0);
       CHECK(cands[0].found);
       CHECK(cands[0].obj == Approx(-12.0).margin(1e-9));
       // the candidate carries its split halves
@@ -802,7 +810,7 @@ TEST_CASE("driver-no-point-fallback-gates", "[dvs][driver]") {
 }
 
 TEST_CASE("driver-no-point-cap", "[dvs][driver]") {
-  // min(30, 0.1 * nominal time limit) without BEERS_DVS_NOPOINT_TIME
+  // min(30, 0.1 * nominal time limit) at the default dvs_nopoint_time (-1)
   DvsHarness h(bard());
   h.budget.nominal_time_limit = 100.0;
   CHECK(h.driver.dvs_nopoint_cap() == 10.0);

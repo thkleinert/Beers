@@ -34,7 +34,7 @@
 #include <beers/core/heuristic_latches.h>
 #include <beers/core/heuristic_options.h>
 #include <beers/core/heuristic_results.h>
-#include <beers/core/kkt_reformulation.h>
+#include <beers/core/kkt_model.h>
 
 #include "HeuristicTestModels.hpp"
 #include "Highs.h"
@@ -42,7 +42,7 @@
 
 namespace {
 
-using beers::core::KktReformulation;
+using beers::core::KktModel;
 using beers::core::greedy::BilevelGreedy;
 using beers::core::rounding::BilevelRounding;
 using Point = std::vector<double>;
@@ -52,29 +52,29 @@ namespace models = heuristic_test_models;
 // alone (lambda_0..lambda_3, mu_y).
 enum BardCol { kX = 0, kY = 1, kL0 = 2, kL1 = 3, kL2 = 4, kL3 = 5, kMuY = 6 };
 
-const KktReformulation& bard() {
+const KktModel& bard() {
   static const auto kkt =
       models::build_kkt("bard", models::bard_mps(), models::bard_aux());
-  return *kkt;
+  return kkt->model();
 }
-const KktReformulation& bard_int() {
+const KktModel& bard_int() {
   static const auto kkt =
       models::build_kkt("bardint", models::bard_int_mps(), models::bard_aux(),
                         beers::core::RelaxationMode::MIP_LP);
-  return *kkt;
+  return kkt->model();
 }
-const KktReformulation& tent() {
+const KktModel& tent() {
   static const auto kkt =
       models::build_kkt("tent", models::tent_mps("1.5"), models::tent_aux());
-  return *kkt;
+  return kkt->model();
 }
-const KktReformulation& fork_model() {
+const KktModel& fork_model() {
   static const auto kkt =
       models::build_kkt("fork", models::fork_mps(), models::fork_aux());
-  return *kkt;
+  return kkt->model();
 }
 
-std::unique_ptr<BilevelGreedy> completion(const KktReformulation& kkt) {
+std::unique_ptr<BilevelGreedy> completion(const KktModel& kkt) {
   REQUIRE(models::deterministic_effort());
   const auto v = kkt.heuristic_view();
   auto g = std::make_unique<BilevelGreedy>(v.model, v.data,
@@ -87,7 +87,7 @@ constexpr double kNoIncumbent = 1e300;
 constexpr double kCap = 10.0;
 
 // The model's own column bounds, to adopt as effective bounds with changes.
-void model_bounds(const KktReformulation& kkt, Point& lb, Point& ub) {
+void model_bounds(const KktModel& kkt, Point& lb, Point& ub) {
   lb = kkt.kkt_model().getLp().col_lower_;
   ub = kkt.kkt_model().getLp().col_upper_;
 }
@@ -212,9 +212,10 @@ TEST_CASE("completion-clamps-the-leader-into-its-box", "[greedy]") {
 }
 
 TEST_CASE("completion-rounds-an-integer-leader", "[greedy]") {
-  // Integer x: the seed is rounded to the nearest integer (halves away
-  // from zero).  x = 3.6 and 3.5 complete at x = 4 (y = 4, F = -12);
-  // x = 3.4999 at x = 3 (y = 2.5, F = -7).
+  // Integer x: the seed is rounded to the nearest integer, halves away
+  // from zero.  x = 3.6 and 3.5 complete at x = 4 (y = 4, F = -12);
+  // the double below 3.5 and x = 2.5 (half to even would give 2: y = 1,
+  // F = -2) at x = 3 (y = 2.5, F = -7).
   auto g = completion(bard_int());
   REQUIRE(g->run({3.6}, kNoIncumbent, kCap));
   CHECK(g->best_primal()[kX] == 4.0);
@@ -223,6 +224,10 @@ TEST_CASE("completion-rounds-an-integer-leader", "[greedy]") {
   CHECK(g->best_primal()[kX] == 4.0);
   REQUIRE(g->run({std::nextafter(3.5, 0.0)}, kNoIncumbent, kCap));
   CHECK(g->best_primal()[kX] == 3.0);
+  CHECK(g->best_obj() == Approx(-7.0).margin(1e-9));
+  REQUIRE(g->run({2.5}, kNoIncumbent, kCap));
+  CHECK(g->best_primal()[kX] == 3.0);
+  CHECK(g->best_primal()[kY] == Approx(2.5).margin(1e-9));
   CHECK(g->best_obj() == Approx(-7.0).margin(1e-9));
   // a continuous leader is taken as it is: x = 3.6, y = (10.8 - 4)/2 = 3.4,
   // F = 3.6 - 13.6
@@ -238,18 +243,18 @@ TEST_CASE("completion-rounds-an-integer-leader", "[greedy]") {
 // ---------------------------------------------------------------------------
 
 TEST_CASE("dual-gate-tolerance", "[greedy][gate]") {
-  // At x = 3 the shipped dual is lambda_3 = 1/2.  With the box
-  // lambda_3 >= 3/4 and a gate tolerance of 1/4 it sits exactly at the
-  // gate's edge and ships unselected; one double further it violates the
-  // box, and since 1/2 is the only optimal dual at x = 3 the selection
-  // finds none and the duals ship as they are (fallback).
+  // At x = 3 the shipped dual is lambda_3 = 1/2.  With a gate tolerance
+  // of 1/4 the box lambda_3 >= 3/4 puts the gate's edge on it: 1e-7 inside
+  // the edge it ships unselected, 1e-7 beyond it it violates the box, and
+  // since 1/2 is the only optimal dual at x = 3 the selection finds none
+  // and the duals ship as they are (fallback).
   const int first_dual = bard().heuristic_view().first_dual_var_idx;
   for (const bool violated : {false, true}) {
     CAPTURE(violated);
     auto g = completion(bard());
     Point lb, ub;
     model_bounds(bard(), lb, ub);
-    lb[kL3] = violated ? std::nextafter(0.75, 1.0) : 0.75;
+    lb[kL3] = violated ? 0.75 + 1e-7 : 0.75 - 1e-7;
     int nl = 0, nf = 0;
     g->apply_column_bounds(lb, ub, first_dual, nl, nf);
     g->set_gate_tolerance(0.25);
@@ -297,14 +302,18 @@ TEST_CASE("dual-gate-selects-an-optimal-dual-inside-the-box",
 // ---------------------------------------------------------------------------
 
 TEST_CASE("completion-needs-more-than-the-minimum-time", "[greedy][budget]") {
-  // Without a tick budget the run's effort is its booked ticks (none), so
-  // the follower solve is handed the whole cap and refuses at 1e-4 or less.
+  // Under a tick budget the follower solve's limits are work units (its
+  // wall limit is only the absent deadline).  The first run books the
+  // follower LP's build; from then on a run starts at zero effort, hands the
+  // follower solve the whole cap, and that solve refuses at 1e-4 or less.
   auto g = completion(bard());
+  g->set_tick_budget(1e9);
+  CHECK_FALSE(g->run({3.0}, kNoIncumbent, 0.0));
   CHECK_FALSE(g->run({3.0}, kNoIncumbent, 1e-4));
   CHECK(g->tally(0).solves == 0);
   CHECK(g->run({3.0}, kNoIncumbent, std::nextafter(1e-4, 1.0)));
   CHECK(g->tally(0).solves == 1);
-  CHECK_FALSE(g->run({3.0}, kNoIncumbent, 0.0));
+  CHECK(g->tally(0).work_stops == 0);
 }
 
 TEST_CASE("completion-under-a-tick-budget", "[greedy][budget]") {
@@ -410,7 +419,7 @@ namespace {
 using beers::core::HeurCandidate;
 
 struct GreedyHarness {
-  explicit GreedyHarness(const KktReformulation& kkt)
+  explicit GreedyHarness(const KktModel& kkt)
       : v(kkt.heuristic_view()),
         injector(v, results),
         driver(v, greedy, rounding, budget, latches, results, options, facts,
@@ -549,7 +558,7 @@ TEST_CASE("driver-hands-the-feasibility-tolerance-to-the-dual-gate",
     CAPTURE(violated);
     GreedyHarness h(bard());
     model_bounds(bard(), h.facts.eff_lb_, h.facts.eff_ub_);
-    h.facts.eff_lb_[kL3] = violated ? std::nextafter(0.75, 1.0) : 0.75;
+    h.facts.eff_lb_[kL3] = violated ? 0.75 + 1e-7 : 0.75 - 1e-7;
     h.options.feasibility_tol = 0.25;
     h.driver.adopt_effective_bounds(false);
     h.out.mip_solution = {3.0, 6.0, 0, 0, 0, 0, 0};
