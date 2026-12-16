@@ -111,6 +111,53 @@ jobs:
         working-directory: website
         run: npm ci --no-audit --no-fund && npm run build
 
+  # The library as macOS builds it: beers/CMakeLists.txt makes libbeers a
+  # unity build in batches of 8 on Apple, and nothing else compiles that
+  # configuration (issue #474: a stale exclusion broke it unnoticed).  The
+  # same batches on Linux catch the collisions of file-local names between
+  # the sources of one batch.  Compiles the library only; no tests.
+  build-unity-linux:
+    needs: changes
+    if: >-
+      ${{ !cancelled() &&
+          (github.event_name != 'pull_request' || !github.event.pull_request.draft) &&
+          (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 300M
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ccache
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ccache
+
+      - name: Restore ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ github.workspace }}/.ccache
+          key: ccache-unity-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            ccache-unity-${{ runner.os }}-
+
+      - name: Configure
+        run: >
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_UNITY_BUILD=ON -DCMAKE_UNITY_BUILD_BATCH_SIZE=8
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+
+      - name: Build the library
+        run: cmake --build build --target libbeers --parallel "$(nproc)"
+
+      - name: Save ccache
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ github.workspace }}/.ccache
+          key: ccache-unity-${{ runner.os }}-${{ github.sha }}
+
   build-test-linux:
     needs: changes
     # Pushes and manual runs skip `changes` and always build; a pull request
