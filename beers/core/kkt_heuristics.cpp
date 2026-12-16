@@ -12,41 +12,14 @@
 #include <beers/core/kkt_heuristics.h>
 #include <beers/core/root_heuristic_pass.h>
 
-#include <beers/data/aux_lp.h>
-#include <beers/util/log_layout.hpp>
-
-// kSolutionSource* -- the lane letters an injected candidate reports with.
-#include "mip/HighsMipSolverData.h"
-
 #include <algorithm>
-#include <chrono>
 #include <cmath>
-#include <cstdint>
-#include <cstdlib>
-#include <cstring>
-#include <atomic>
-#include <future>
-#include <iomanip>
-#include <limits>
-#include <memory>
-#include <mutex>
-#include <set>
-#include <sstream>
-#include <string>
-#include <thread>
-#include <unordered_map>
+#include <cstddef>
+#include <iostream>
 #include <utility>
 #include <vector>
 
 #include <beers/util/env_flag.hpp>
-#include <beers/data/instance_data.h>
-#include <beers/data/model_ops.h>
-#include <beers/core/bilevel_greedy.h>
-#include <beers/core/bilevel_rounding.h>
-#include <beers/padm/padm_reformulation.h>
-#include <beers/padm/padm_heuristic.h>
-#include "beers/util/det_effort.hpp"
-#include "beers/mip/root_primal.hpp"
 
 namespace beers
 {
@@ -191,13 +164,6 @@ namespace beers
 
       void
       KktHeuristics::root_done_heuristics(const HighsCallbackOutput* data_out,
-                           HighsCallbackInput* data_in)
-      {
-        root_done_portfolio(data_out, data_in);
-      }
-
-      void
-      KktHeuristics::root_done_portfolio(const HighsCallbackOutput* data_out,
                           HighsCallbackInput* data_in)
       {
         if (!heur_.latches.heur_root_done_)
@@ -266,7 +232,7 @@ namespace beers
         for (const HeurCandidate& c : cands)
           if (c.cert == HeurCandidate::Cert::kAccepted)
             {
-              std::cout << "[heur-sepa] injected " << c.tag << " objective "
+              beers::util::log_out() << "[heur-sepa] injected " << c.tag << " objective "
                         << c.obj << " during root separation\n";
               data_in->user_printed_log = true;
               break;
@@ -289,7 +255,7 @@ namespace beers
                       HighsCallbackInput* data_in)
       {
         if (::beers::util::beers_env_on("BEERS_PADM_DEBUG", false))
-          std::cout << "[padm-node-debug] node query, published size="
+          beers::util::log_out() << "[padm-node-debug] node query, published size="
                     << data_out->mip_solution.size() << "\n";
         report_.stratcut_diag("node", data_out);
         // Warm-up gate for the node heuristics (PADM re-solve, user kNode
@@ -330,7 +296,7 @@ namespace beers
                   {
                     heur_.latches.node_heur_off_ = true;
                     if (::beers::util::beers_verbose())
-                      std::cout << "[node-heur] no improvement in "
+                      beers::util::log_out() << "[node-heur] no improvement in "
                                 << heur_.latches.node_heur_dry_streak_
                                 << " consecutive node passes -- disabling "
                                    "node heuristics for the rest of the "

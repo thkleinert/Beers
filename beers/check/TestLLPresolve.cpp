@@ -37,7 +37,7 @@
 ///         --- --emptyd arm: C1.e, LL rows with no follower variable ---
 ///
 ///         Loads synth_emptyd (derivation in beers/check/CMakeLists.txt),
-///         builds the KKT dual block exactly as KktReformulation::build_model
+///         builds the KKT dual block exactly as KktModel::build_model
 ///         does (facts table, then the block created from it), and asserts
 ///         that apply_dual_side commits lambda_p := [0, 0]
 ///         on BOTH empty-D rows.  The equality row is the point of the arm:
@@ -119,7 +119,7 @@ run_empty_d_checks(const std::string& stem)
     check(pre.row_has_empty_d(r) == view.D[r].empty(),
           "row " + std::to_string(r) + ": detection matches D_p == 0");
 
-  // Build the KKT model the way KktReformulation::build_model does, up to the
+  // Build the KKT model the way KktModel::build_model does, up to the
   // dual-side commit: apply_dual_side onto the facts table, then hpr and the
   // dual block created from it.
   //
@@ -255,7 +255,7 @@ namespace
 
   const double kInf = 1e30;  // compare against hgs_infinity() magnitudes
 
-  // Mirror KktReformulation::build_model's pipeline far enough for the
+  // Mirror KktModel::build_model's pipeline far enough for the
   // dual-column assertions: the presolve's three dual-side passes onto the
   // facts table in their build order (no closed form, so no validity
   // stamp), then HPR + the dual block created from the table.  (C3, the

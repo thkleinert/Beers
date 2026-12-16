@@ -11,6 +11,7 @@
 #include <beers/core/solver.h>
 #include <beers/core/bilevel_heuristic.h>
 #include <beers/core/kkt_reformulation.h>
+#include <beers/core/kkt_model.h>
 #include <beers/core/solver_heuristics.h>
 
 #include <beers/util/feature_controls.h>
@@ -48,7 +49,7 @@ static_assert(std::is_same<Solver::Real, KktReformulation::Real>::value &&
 
 Solver::Solver(Problem& problem)
         : problem_(problem)
-        , heuristics_(new SolverHeuristics(problem))
+        , heuristics_(new SolverHeuristics(problem.model()))
         , status_(StatusCode::INPROGRESS)
         , incumbent_(std::numeric_limits<Real>::infinity())
         , best_bound_(-std::numeric_limits<Real>::infinity())
@@ -59,7 +60,7 @@ Solver::~Solver() = default;
 
 Solver::Count
 Solver::configured_threads() const
-      { return Count(problem_.kkt_model().getOptions().threads); }
+      { return Count(problem_.model().kkt_model().getOptions().threads); }
 
 void
 Solver::add_heuristic(std::shared_ptr<BilevelHeuristic> heuristic)
@@ -114,7 +115,7 @@ Solver::prepare(const Options& options)
         // constructor, before solve() -- the problem recorded it for us.
         std::vector<std::pair<std::string, Real>> prep_phases;
         prep_phases.emplace_back("instance load",
-                                 problem_.construction_time());
+                                 problem_.model().construction_time());
         phase_start_ = std::chrono::steady_clock::now();
 
         // The configuration banner is NOT printed here: the app prints it
@@ -124,11 +125,11 @@ Solver::prepare(const Options& options)
         const auto outcome = build_reformulation(options, prep_phases);
         if (outcome != PreparationOutcome::kReady)
           {
-            const Real total = problem_.construction_time() +
+            const Real total = problem_.model().construction_time() +
                 std::chrono::duration<double>(std::chrono::steady_clock::now()
                                                - time_start_).count();
             return {outcome, total, std::move(prep_phases),
-                    problem_.presolve_outcome_reason()};
+                    problem_.model().presolve_outcome_reason()};
           }
         add_root_cuts(options, prep_phases);        // ("strategy-value root cuts")
         setup_heuristics(options, prep_phases);     // ("heuristic setup")
@@ -136,11 +137,11 @@ Solver::prepare(const Options& options)
         // The total is re-measured from time_start_ so the report figure also
         // covers whatever fell between the stamps.
         const Real prep_total =
-          problem_.construction_time() +
+          problem_.model().construction_time() +
           Real(std::chrono::duration<double>(std::chrono::steady_clock::now()
                                              - time_start_).count());
-        problem_.publish_prep_time(prep_total, std::move(prep_phases));
-        problem_.publish_follower_objective();
+        problem_.model().publish_prep_time(prep_total, std::move(prep_phases));
+        problem_.model().publish_follower_objective();
         return {PreparationOutcome::kReady, prep_total, {}, {}};
       }
 
@@ -168,7 +169,7 @@ Solver::report_preparation_exit(const PreparationResult& preparation)
         nodes_explored_ = 0;
         char total[64];
         std::snprintf(total, sizeof(total), "%.3fs total", preparation.total);
-        std::cout << "\n" << lg::log_bold("Solving report") << "\n"
+        beers::util::log_out() << "\n" << lg::log_bold("Solving report") << "\n"
                   << lg::log_row("Status", exit_msg(status_))
                   << lg::log_row("Reason", preparation.reason)
                   << lg::log_row("Primal bound", "inf")
@@ -179,9 +180,9 @@ Solver::report_preparation_exit(const PreparationResult& preparation)
           {
             char seconds[64];
             std::snprintf(seconds, sizeof(seconds), "%.3fs (", phase.second);
-            std::cout << lg::log_row_cont(std::string(seconds) + phase.first + ")");
+            beers::util::log_out() << lg::log_row_cont(std::string(seconds) + phase.first + ")");
           }
-        std::cout << lg::log_row("Nodes", "0") << peak_memory_row();
+        beers::util::log_out() << lg::log_row("Nodes", "0") << peak_memory_row();
       }
 
 void
@@ -215,7 +216,7 @@ Solver::build_reformulation(const Options& options,
         // (derive_dual_facts).  Printing the block before that reported a
         // snapshot taken too early: on 2AP05-21 it lost "Pairs removed 26"
         // outright and showed one FBBT round too few.
-        std::cout << lg::log_title("Bilevel Presolve") << std::flush;
+        beers::util::log_out() << lg::log_title("Bilevel Presolve") << std::flush;
         lg::log_phase_begin();
         LLPresolveOptions ll_options;
         // Resolve the run's last-wins HiGHS settings exactly as configure()
@@ -231,7 +232,7 @@ Solver::build_reformulation(const Options& options,
         // presolve and the model build below read them before configure()
         // applies the list to the KKT model.
         const FeatureControlFields features = option_probe.getOptions();
-        problem_.set_feature_controls(features);
+        problem_.model().set_feature_controls(features);
         ll_options.features = features;
         if (features.bilevel_follower_unboundedness_check)
           {
@@ -244,7 +245,7 @@ Solver::build_reformulation(const Options& options,
             ll_options.threads = int(effective_threads);
             const auto now = std::chrono::steady_clock::now();
             const Real remaining = options.time_limit() -
-                problem_.construction_time() -
+                problem_.model().construction_time() -
                 std::chrono::duration<double>(now - time_start_).count();
             const auto latest = std::chrono::steady_clock::time_point::max();
             const double horizon = std::chrono::duration<double>(latest - now).count();
@@ -259,15 +260,15 @@ Solver::build_reformulation(const Options& options,
                   std::chrono::duration_cast<std::chrono::steady_clock::duration>(
                     std::chrono::duration<double>(remaining));
           }
-        const auto presolve_outcome = problem_.run_bilevel_presolve(ll_options);
+        const auto presolve_outcome = problem_.model().run_bilevel_presolve(ll_options);
         if (presolve_outcome != BilevelPresolveOutcome::kReady)
           {
             stamp_phase(prep_phases, "bilevel presolve");
-            problem_.ul_presolve().print_report();
-            problem_.ll_presolve().print_report();
-            std::cout << lg::log_phase_close_measured(
-                problem_.ul_presolve().stats().secs +
-                problem_.ll_presolve().stats().secs) << "\n" << std::flush;
+            problem_.model().ul_presolve().print_report();
+            problem_.model().ll_presolve().print_report();
+            beers::util::log_out() << lg::log_phase_close_measured(
+                problem_.model().ul_presolve().stats().secs +
+                problem_.model().ll_presolve().stats().secs) << "\n" << std::flush;
             return presolve_outcome == BilevelPresolveOutcome::kInfeasible
                 ? PreparationOutcome::kInfeasible : PreparationOutcome::kTimeLimit;
           }
@@ -276,7 +277,7 @@ Solver::build_reformulation(const Options& options,
         // dual block at those bounds, runs the SD-exact gate, registers the
         // complementarity pairs and installs the SD template -- everything
         // model-shaped, in one place.
-        problem_.build_model();
+        problem_.model().build_model();
 
         // Configure HiGHS for LP solving (must happen before any optimization,
         // including VI separation solves, so the global thread scheduler is
@@ -298,7 +299,7 @@ Solver::build_reformulation(const Options& options,
           highs_options.emplace_back(
             "bilevel_max_tree_memory",
             std::to_string(options.memory_limit_gb() * 1024.0));
-        problem_.configure(options.threads(), /*main model output=*/true,
+        problem_.model().configure(options.threads(), /*main model output=*/true,
                            options.presolve(),
                            options.random_seed(), highs_options);
 
@@ -310,17 +311,17 @@ Solver::build_reformulation(const Options& options,
         // cost -- NOT wall-since-title, which would charge the presolve for
         // the KKT build that ran inside its window.
         const Real presolve_secs =
-          Real(problem_.ul_presolve().stats().secs +
-               problem_.ll_presolve().stats().secs);
-        problem_.ul_presolve().print_report();
-        problem_.ll_presolve().print_report();
-        std::cout << lg::log_phase_close_measured(double(presolve_secs))
+          Real(problem_.model().ul_presolve().stats().secs +
+               problem_.model().ll_presolve().stats().secs);
+        problem_.model().ul_presolve().print_report();
+        problem_.model().ll_presolve().print_report();
+        beers::util::log_out() << lg::log_phase_close_measured(double(presolve_secs))
                   << "\n";
 
         // ... and the build's own cost is what is left of the phase stamp.
         kkt_build_secs_ = std::max(Real(0), prep_phases.back().second -
                                               presolve_secs);
-        std::cout << lg::log_title("Single-level Reformulation") << std::flush;
+        beers::util::log_out() << lg::log_title("Single-level Reformulation") << std::flush;
         lg::log_phase_begin();
 
         // Structural diagnostics under -V: leader<->follower coupling stats +
@@ -329,17 +330,17 @@ Solver::build_reformulation(const Options& options,
         // need the BUILT model, since the certificate reads its bounds.
         {
           const bool lp_lp =
-            problem_.relaxation_mode() == RelaxationMode::LP_LP;
-          problem_.instance_data().report_structure(
+            problem_.model().relaxation_mode() == RelaxationMode::LP_LP;
+          problem_.model().instance_data().report_structure(
               /*ul_relaxed=*/lp_lp, /*ll_relaxed=*/true,
-              /*budget_polytope_integral=*/problem_.leader_binarization_certified());
+              /*budget_polytope_integral=*/problem_.model().leader_binarization_certified());
         }
 
         // The Single-level Reformulation block stays open: HiGHS appends its
         // Presolve / Compl. presolve / SD root block rows to it as those
         // phases finish (HighsMipSolver, SdRootAggregate), and the Root
         // block's title closes it.
-        problem_.print_kkt_model_rows(kkt_build_secs_);
+        problem_.model().print_kkt_model_rows(kkt_build_secs_);
         // The SD root-aggregation template: model content, but installed
         // here rather than in build_model because prepare_sd_corners
         // snapshots the dual column bounds, which must be final by then
@@ -347,12 +348,12 @@ Solver::build_reformulation(const Options& options,
         //
         // Skipped when bilevel_sd_exact_row fired: the exact rows replace
         // the root block, and only that.
-        if (problem_.sd_exact_rows_present())
+        if (problem_.model().sd_exact_rows_present())
           {
             // Detail behind the "implied-binary leader" or "declared-binary
             // leader" line the SD-exact path already printed: -V material.
             if (::beers::util::beers_verbose())
-              std::cout << "[sd-root-agg] skipped: the exact SD rows "
+              beers::util::log_out() << "[sd-root-agg] skipped: the exact SD rows "
                            "replace it.\n";
           }
         else
@@ -366,12 +367,12 @@ Solver::build_reformulation(const Options& options,
             // is a single point (SdRootAggregate,
             // deriveSdBlockAndCorners), and reported there as the
             // "SD root block" row.
-            problem_.prepare_sd_corners();
+            problem_.model().prepare_sd_corners();
             // Root-aggregation mode (the only mode): NOTHING is built here,
             // only the mapped SD template is installed as bookkeeping, and
             // the z-block is rebuilt in presolved space at the MIP root
             // (SdRootAggregate).
-            problem_.setup_sd_aggregate_root_template();
+            problem_.model().setup_sd_aggregate_root_template();
           }
 
         // The SD root-aggregation template.
@@ -392,9 +393,9 @@ Solver::add_root_cuts(const Options& options,
         // implied-binary detection and the exact strong-duality
         // row reach about the same root bound after cut separation without these
         // cuts, and the runs are faster without them (solver_options.md).
-        problem_.add_strategy_value_root_cuts(options.time_limit(),
+        problem_.model().add_strategy_value_root_cuts(options.time_limit(),
           configured_threads(), std::max(Real(0), options.time_limit() -
-            problem_.construction_time() - std::chrono::duration<Real>(
+            problem_.model().construction_time() - std::chrono::duration<Real>(
               std::chrono::steady_clock::now() - time_start_).count()));
         // Kelley closure with real LP solves, capped at
         // min(30, max(5, 0.1*TL)) seconds -- the largest single uncounted
@@ -406,14 +407,14 @@ void
 Solver::setup_heuristics(const Options& options,
                        std::vector<std::pair<std::string, Real>>& prep_phases)
       {
-        // Root heuristics (PADM, greedy, LP-point rounding): run after
-        // root-node evaluation via the HiGHS user-solution callback,
+        // Root heuristics (PADM, greedy, LP-point rounding): run at the
+        // root through the MIP solver's heuristic hook (MipHeuristicHook),
         // warm-started from the root LP point; the manager injects the best
         // candidate as a first incumbent for the B&B.
         {
           // bilevel_padm_root and bilevel_padm_node are independent: node
           // PADM builds its own instance when no root run did.
-          const FeatureControlFields& features = problem_.feature_controls();
+          const FeatureControlFields& features = problem_.model().feature_controls();
           if (options.padm_mode() < 1 || options.padm_mode() > 3)
             throw std::invalid_argument(
                 "padm_mode must be 1, 2 or 3; switch root PADM off with "
@@ -442,7 +443,7 @@ Solver::setup_heuristics(const Options& options,
             std::string names;
             for (const std::string& n : heuristics_->user_heuristic_names())
               names += (names.empty() ? "" : ", ") + n;
-            std::cout << ::beers::util::log_row("User heuristics",
+            beers::util::log_out() << ::beers::util::log_row("User heuristics",
                                                          names);
           }
         stamp_phase(prep_phases, "heuristic setup");
@@ -616,7 +617,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
                                              /*or_environment=*/true);
         // Cheers (U+1F37B, UTF-8 bytes) on a terminal only: piped logs stay
         // byte-identical.
-        std::cout << "\n" << (lg::log_styled() ? "\xF0\x9F\x8D\xBB " : "")
+        beers::util::log_out() << "\n" << (lg::log_styled() ? "\xF0\x9F\x8D\xBB " : "")
                   << lg::log_brand(algorithm_info()) << "\n"
                   << copyright() << "\n\n";
 
@@ -630,32 +631,32 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
         const HighsOptions resolved = resolved_options(options, &scheduling);
         const bool verbose = lg::beers_verbose();
         lg::log_footer_time_limit(double(options.time_limit()));
-        std::cout << lg::log_title("Configuration");
+        beers::util::log_out() << lg::log_title("Configuration");
         if (!options.preset().empty())
-          std::cout << lg::log_row("Preset", verbose ? options.preset() :
+          beers::util::log_out() << lg::log_row("Preset", verbose ? options.preset() :
               options.preset().substr(0, options.preset().find(" (overridden:")));
-        std::cout << lg::log_row("Relaxation",
+        beers::util::log_out() << lg::log_row("Relaxation",
                                  relaxation == RelaxationMode::LP_LP
                                      ? "lp-lp" : "mip-lp");
-        std::cout << lg::log_row(
+        beers::util::log_out() << lg::log_row(
           "Time limit", std::to_string((long long)options.time_limit()) + " s");
         if (!resolved.bilevel_follower_unboundedness_check)
-          std::cout << lg::log_row("Follower check", "off");
+          beers::util::log_out() << lg::log_row("Follower check", "off");
         else if (verbose || options.follower_unboundedness_time_limit() != 1.0)
           {
             std::ostringstream cap;
             cap << options.follower_unboundedness_time_limit()
                 << (det_effort() ? " nominal work s" : " s wall time");
-            std::cout << lg::log_row("Follower check", "unboundedness, budget " + cap.str());
+            beers::util::log_out() << lg::log_row("Follower check", "unboundedness, budget " + cap.str());
           }
         const Count effective_threads = run_threads(resolved);
         std::string threads = std::to_string((long long)effective_threads);
         if (scheduling.threads_automatic) threads += " (automatic)";
-        std::cout << lg::log_row("Threads", threads);
+        beers::util::log_out() << lg::log_row("Threads", threads);
         const bool deterministic = det_effort() && effective_threads == 1;
-        std::cout << lg::log_row("Deterministic", deterministic ? "yes" : "no");
+        beers::util::log_out() << lg::log_row("Deterministic", deterministic ? "yes" : "no");
         if (verbose)
-          std::cout << lg::log_row("Budget policy",
+          beers::util::log_out() << lg::log_row("Budget policy",
             std::string(det_effort() ? "LP work budgets" : "wall time budgets") +
             (effective_threads == 1 ? ", serial scheduling" : ", parallel scheduling"));
         // Tree parallelism is its own switch (bilevel_parallel_tree);
@@ -666,14 +667,14 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
         if (effective_threads > 1)
           {
             if (resolved.parallel != kHighsOnString)
-              std::cout << lg::log_row("Tree search", scheduling.raw_parallel
+              beers::util::log_out() << lg::log_row("Tree search", scheduling.raw_parallel
                   ? "serial (parallel=" + resolved.parallel + ")"
                   : std::string("serial"));
             else if (scheduling.raw_parallel && !resolved.bilevel_parallel_tree)
-              std::cout << lg::log_row("Tree search",
+              beers::util::log_out() << lg::log_row("Tree search",
                   "parallel (parallel=on overrides bilevel_parallel_tree=off)");
             else
-              std::cout << lg::log_row("Tree search", "parallel");
+              beers::util::log_out() << lg::log_row("Tree search", "parallel");
           }
         // The root LP methods that race at this thread count (one entry:
         // no race); the Relaxation row in the Root block names the winner.
@@ -682,15 +683,15 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
           for (const std::string& m :
                HighsLpRelaxation::rootLpMethods(resolved, effective_threads))
             methods += (methods.empty() ? "" : ", ") + m;
-          std::cout << lg::log_row("Root LP", methods);
+          beers::util::log_out() << lg::log_row("Root LP", methods);
         }
         if (options.random_seed() != 0)
-          std::cout << lg::log_row(
+          beers::util::log_out() << lg::log_row(
             "Random seed", std::to_string((long long)options.random_seed()));
         if (verbose)
           for (const auto& kv : options.highs_options())
             if (!find_feature_control(kv.first))
-              std::cout << lg::log_row("Options", kv.first + "=" + kv.second);
+              beers::util::log_out() << lg::log_row("Options", kv.first + "=" + kv.second);
         if (options.memory_limit_gb() > 0.0 ||
             resolved.bilevel_max_tree_memory < kHighsInf)
           {
@@ -698,16 +699,16 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
             std::snprintf(cap, sizeof(cap), "%g GB",
                 options.memory_limit_gb() > 0.0 ? double(options.memory_limit_gb())
                     : resolved.bilevel_max_tree_memory / 1024.0);
-            std::cout << lg::log_row("Tree memory limit", cap);
+            beers::util::log_out() << lg::log_row("Tree memory limit", cap);
           }
         if (verbose)
-          std::cout << lg::log_row("Memory stop",
+          beers::util::log_out() << lg::log_row("Memory stop",
               resolved.bilevel_min_free_memory == 0 ? "live check off" : "live check on");
         std::string point = complementarityBranchingPointName(resolved);
         point = point == "node" ? "node solution" :
                 point == "face" ? "face solution" :
                 point == "auto" ? "automatic point" : point;
-        std::cout << lg::log_row("Branching",
+        beers::util::log_out() << lg::log_row("Branching",
             complementarityBranchingPolicyName(resolved) + ", " + point);
         // Restarts are NOT a CLI option: pure-pair models restart only on a
         // large tree improvement of the incumbent (bilevel_pair_restarts, logged
@@ -717,7 +718,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
         {
           const bool root = compl_root_cuts_lane(resolved);
           const bool node = compl_node_cuts_lane(resolved);
-          std::cout << lg::log_row(
+          beers::util::log_out() << lg::log_row(
             "Compl. cuts",
             compl_cuts_enabled(resolved)
                 ? (std::string(root ? "root" : "") + (root && node ? " + " : "")
@@ -728,19 +729,19 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
         // bilevel_sd_exact_row outranks it where its certificate holds, but that is
         // per-instance STATE decided after this banner -- the firing path
         // prints its own line.
-        std::cout << lg::log_row("Strong duality",
+        beers::util::log_out() << lg::log_row("Strong duality",
                                  resolved.bilevel_sd_root_block
                                      ? (verbose ? "root aggregation (permanent model rows)"
                                                 : "root aggregation")
                                      : "root aggregation off");
         // Printed only when switched off, so a default banner is unchanged.
         if (!resolved.bilevel_root_heuristics)
-          std::cout << lg::log_row("Root heuristics",
+          beers::util::log_out() << lg::log_row("Root heuristics",
                                    "built-in off (user and MIP heuristics only)");
         if (!resolved.bilevel_padm_root && !resolved.bilevel_padm_node)
-          std::cout << lg::log_row("PADM", "off");
+          beers::util::log_out() << lg::log_row("PADM", "off");
         else if (!resolved.bilevel_padm_root)
-          std::cout << lg::log_row(
+          beers::util::log_out() << lg::log_row(
             "PADM", "root off, nodes every " +
                         std::to_string(options.padm_node_freq()));
         else
@@ -755,8 +756,8 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
                 p += ", " + std::to_string((long long)options.padm_max_iteration())
                      + " iters, primal seed";
               }
-            std::cout << lg::log_row("PADM", p);
-            std::cout << lg::log_row_cont(
+            beers::util::log_out() << lg::log_row("PADM", p);
+            beers::util::log_out() << lg::log_row_cont(
               !resolved.bilevel_padm_node
                   ? std::string("root only")
                   : ("nodes every " + std::to_string(options.padm_node_freq())));
@@ -778,7 +779,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
                   row.insert(row.size() - 1,
                              "; overridden by parallel=" + resolved.parallel);
             for (std::size_t i = 0; i < rows.size(); ++i)
-              std::cout << (i == 0 ? lg::log_row("Features", rows[i])
+              beers::util::log_out() << (i == 0 ? lg::log_row("Features", rows[i])
                                    : lg::log_row_cont(rows[i]));
           }
         else
@@ -807,7 +808,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
                     if (!reason.empty())
                       {
                         if (value != "off" && value != "0")
-                          std::cout << lg::log_row("Notice", name + "=" + value +
+                          beers::util::log_out() << lg::log_row("Notice", name + "=" + value +
                               " has no effect (" + reason + ")");
                         continue;
                       }
@@ -816,7 +817,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
                         const auto known = control->known_values();
                         if (std::find(known.begin(), known.end(), value) == known.end())
                           {
-                            std::cout << lg::log_row("Notice", name + "=" + value +
+                            beers::util::log_out() << lg::log_row("Notice", name + "=" + value +
                                 " not registered; uses " + feature_control_default(*control));
                             continue;
                           }
@@ -829,13 +830,13 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
                         name == "bilevel_follower_unboundedness_check" ||
                         name == "bilevel_compl_root_cuts" || name == "bilevel_compl_node_cuts")
                       continue;
-                    std::cout << lg::log_row("Overrides", name + "=" + value);
+                    beers::util::log_out() << lg::log_row("Overrides", name + "=" + value);
                   }
                 else if (!same_option_value(actual, preset, name) &&
                          name != "bilevel_complementarity_branching_policy" &&
                          name != "bilevel_complementarity_branching_point" &&
                          name != "threads" && name != "bilevel_max_tree_memory")
-                  std::cout << lg::log_row("Overrides", name + "=" + list[i].second);
+                  beers::util::log_out() << lg::log_row("Overrides", name + "=" + list[i].second);
               }
           }
 
@@ -862,16 +863,16 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
               }
             std::sort(knobs.begin(), knobs.end());
             if (knobs.empty())
-              std::cout << lg::log_row("Env knobs", "none");
+              beers::util::log_out() << lg::log_row("Env knobs", "none");
             else
               {
                 std::string joined;
                 for (std::size_t i = 0; i < knobs.size(); ++i)
                   joined += (i ? ", " : "") + knobs[i];
-                std::cout << lg::log_row("Env knobs", joined);
+                beers::util::log_out() << lg::log_row("Env knobs", joined);
               }
           }
-        std::cout << "\n";
+        beers::util::log_out() << "\n";
       }
 
 void
@@ -884,7 +885,7 @@ Solver::run_native_bnb(const Options& options, Real prep_total)
         // no bilevel "Solving report" on those paths, so no other timing
         // reaches the log.
         auto wall_now = [&] {
-          return problem_.construction_time() +
+          return problem_.model().construction_time() +
                  Real(std::chrono::duration<double>(
                           std::chrono::steady_clock::now() - time_start_)
                           .count());
@@ -897,7 +898,7 @@ Solver::run_native_bnb(const Options& options, Real prep_total)
         // run_mip's HiGHS solve emits an LP report, NOT the bilevel "Solving
         // report" -- so we synthesize one below. Captured BEFORE run_mip,
         // since HiGHS presolve clears pairs.
-        const bool solves_as_mip = problem_.model_is_mip();
+        const bool solves_as_mip = problem_.model().model_is_mip();
 
         // -t bounds TOTAL wall clock: the B&B gets whatever preparation left
         // over.  (history: docs/solver_options.md)
@@ -915,19 +916,19 @@ Solver::run_native_bnb(const Options& options, Real prep_total)
         // Reformulation block the driver opened.  Closing it here is exact:
         // everything that block reports is already done.
         if (!solves_as_mip)
-          std::cout << ::beers::util::log_phase_close() << "\n";
+          beers::util::log_out() << ::beers::util::log_phase_close() << "\n";
 
         // The heuristics report is part of the solving report the HiGHS
         // solve emits (the hook's reportHeuristics, -V).
-        MIPSolverExitCode rc = problem_.run_mip(bnb_budget);
+        MIPSolverExitCode rc = problem_.model().run_mip(bnb_budget);
 
         switch (rc)
           {
           case MIPSolverExitCode::OPTIMAL:
             status_        = StatusCode::OPTIMAL;
-            incumbent_     = problem_.mip_obj_val();
-            best_bound_    = problem_.mip_dual_bound();
-            nodes_explored_ = Count(problem_.mip_node_count());
+            incumbent_     = problem_.model().mip_obj_val();
+            best_bound_    = problem_.model().mip_dual_bound();
+            nodes_explored_ = Count(problem_.model().mip_node_count());
             break;
           // INFEASIBLE_OR_UNBOUNDED is NOT a proof of infeasibility: HiGHS
           // returns it when presolve finds a dual infeasibility or the root
@@ -956,9 +957,9 @@ Solver::run_native_bnb(const Options& options, Real prep_total)
           case MIPSolverExitCode::UNBOUNDED:
             status_     = solves_as_mip ? StatusCode::UNBOUNDED_RELAXATION
                                         : StatusCode::UNBOUNDED;
-            incumbent_  = problem_.mip_obj_val();
+            incumbent_  = problem_.model().mip_obj_val();
             best_bound_ = -inf;
-            nodes_explored_ = Count(problem_.mip_node_count());
+            nodes_explored_ = Count(problem_.model().mip_node_count());
             break;
           // objective_target reached (kObjectiveTarget): a requested stop
           // with an incumbent at least as good as the target; incumbent and
@@ -967,26 +968,26 @@ Solver::run_native_bnb(const Options& options, Real prep_total)
           // one ever arrive (a withheld candidate, a plain-LP stop), the
           // target is not reached and it is a search limit like any other.
           case MIPSolverExitCode::USER_OBJ_LIMIT:
-            incumbent_  = problem_.mip_obj_val();
+            incumbent_  = problem_.model().mip_obj_val();
             status_     = incumbent_ < inf ? StatusCode::OBJECTIVE_TARGET
                                            : StatusCode::SOLUTION_LIMIT;
-            best_bound_ = problem_.mip_dual_bound();
-            nodes_explored_ = Count(problem_.mip_node_count());
+            best_bound_ = problem_.model().mip_dual_bound();
+            nodes_explored_ = Count(problem_.model().mip_node_count());
             break;
           // hgs_status maps kInterrupt here too: the only interrupt of this
           // solve is a budget stop, so INTERRUPTED never reaches the switch.
           case MIPSolverExitCode::TIME_LIMIT:
           case MIPSolverExitCode::INTERRUPTED:
             status_     = StatusCode::TIME_LIMIT;
-            incumbent_  = problem_.mip_obj_val();
-            best_bound_ = problem_.mip_dual_bound();
-            nodes_explored_ = Count(problem_.mip_node_count());
+            incumbent_  = problem_.model().mip_obj_val();
+            best_bound_ = problem_.model().mip_dual_bound();
+            nodes_explored_ = Count(problem_.model().mip_node_count());
             break;
           case MIPSolverExitCode::MEMORY_STOP:
             status_     = StatusCode::MEMORY_LIMIT;
-            incumbent_  = problem_.mip_obj_val();
-            best_bound_ = problem_.mip_dual_bound();
-            nodes_explored_ = Count(problem_.mip_node_count());
+            incumbent_  = problem_.model().mip_obj_val();
+            best_bound_ = problem_.model().mip_dual_bound();
+            nodes_explored_ = Count(problem_.model().mip_node_count());
             break;
           // HiGHS stops on mip_max_nodes, mip_max_leaves,
           // mip_max_improving_sols and mip_max_stall_nodes with one status,
@@ -997,9 +998,9 @@ Solver::run_native_bnb(const Options& options, Real prep_total)
           case MIPSolverExitCode::NODE_LIMIT:
           case MIPSolverExitCode::SOLUTION_LIMIT:
             status_     = StatusCode::SOLUTION_LIMIT;
-            incumbent_  = problem_.mip_obj_val();
-            best_bound_ = problem_.mip_dual_bound();
-            nodes_explored_ = Count(problem_.mip_node_count());
+            incumbent_  = problem_.model().mip_obj_val();
+            best_bound_ = problem_.model().mip_dual_bound();
+            nodes_explored_ = Count(problem_.model().mip_node_count());
             break;
           // A work limit of a model that solves as a plain LP: the HiGHS
           // options simplex_iteration_limit (ITERATION_LIMIT) and
@@ -1083,13 +1084,13 @@ Solver::run_native_bnb(const Options& options, Real prep_total)
             std::snprintf(tbuf, sizeof(tbuf), "%.2f", double(wall_now()));
             std::snprintf(qbuf, sizeof(qbuf), "%.2f", double(prep_total));
             namespace lg = ::beers::util;
-            std::cout << "\nLower level fully resolved by presolve -> KKT model "
+            beers::util::log_out() << "\nLower level fully resolved by presolve -> KKT model "
                          "is a plain LP (no complementarity pairs).\n\n"
                       << lg::log_bold("Solving report") << "\n"
                       << lg::log_row("Status", exit_msg(status_));
             if (status_ == StatusCode::UNBOUNDED)
-              std::cout << lg::log_row("Reason", lg::kUnboundedReason);
-            std::cout << lg::log_row("Primal bound", pbuf)
+              beers::util::log_out() << lg::log_row("Reason", lg::kUnboundedReason);
+            beers::util::log_out() << lg::log_row("Primal bound", pbuf)
                       << lg::log_row("Dual bound", dbuf)
                       << lg::log_row("Gap", status_ == StatusCode::OPTIMAL
                                               ? "0%" : "inf")

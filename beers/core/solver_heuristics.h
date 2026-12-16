@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  SolverHeuristics: the heuristics a Solver runs on a
-///         KktReformulation.  Owns their state (the HeuristicManager) and
+///         KktModel.  Owns their state (the HeuristicManager) and
 ///         the hook the MIP core calls them through, does their setup on the
 ///         KKT model, and prints their section of the solving report.  The
 ///         heuristics read the reformulation only through its const
@@ -24,7 +24,7 @@
 
 #include <beers/core/bilevel_heuristic.h>
 #include <beers/core/heuristic_manager.h>
-#include <beers/core/kkt_reformulation.h>
+#include <beers/core/kkt_model.h>
 
 namespace beers
 {
@@ -33,13 +33,13 @@ namespace beers
     class SolverHeuristics
     {
     public:
-      using Real            = KktReformulation::Real;
-      using Index           = KktReformulation::Index;
+      using Real            = KktModel::Real;
+      using Index           = KktModel::Index;
       using PadmRootOptions = ::beers::core::PadmRootOptions;
       using HeurResult      = HeuristicResults::HeurResult;
 
       // `problem` must outlive this object.
-      explicit SolverHeuristics(KktReformulation& problem);
+      explicit SolverHeuristics(KktModel& problem);
       // Takes the hook off the KKT model when setup_root_heuristics
       // installed it, so the model never holds a pointer to a destroyed
       // hook.
@@ -108,7 +108,7 @@ namespace beers
         reportHeuristics(const MipHeuristicReport& report) override;
       };
 
-      KktReformulation& problem_;
+      KktModel& problem_;
       // ALL root/node heuristic state -- engines, flags, seeds, latches,
       // budgets, node backoff, results -- lives on the manager (see
       // core/heuristic_manager.h).  The KktHeuristics dispatcher hands each

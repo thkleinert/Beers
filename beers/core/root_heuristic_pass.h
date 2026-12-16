@@ -19,6 +19,7 @@
 #include <future>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "Highs.h"
@@ -29,7 +30,7 @@
 #include <beers/core/greedy_driver.h>
 #include <beers/core/heuristic_manager.h>
 #include <beers/core/heuristic_report.h>
-#include <beers/core/kkt_reformulation.h>
+#include <beers/core/kkt_model.h>
 #include <beers/core/padm_driver.h>
 #include <beers/core/user_heuristic_host.h>
 #include <beers/mip/root_primal.hpp>
@@ -58,10 +59,10 @@ namespace beers
     //
     // OWNERSHIP.  The object exists for exactly one round and owns only
     // what dies with it: the candidate vector, the two stop flags, the
-    // PADM cut rhs, the lane futures, the knob values read once.
-    // Everything that OUTLIVES the round stays on HeuristicManager and is
-    // written there -- the greedy seed node PADM reads, the pool counters
-    // the per-separation-round lane reads, root_dual_bound_,
+    // greedy seed and the PADM cut rhs, the lane futures, the knob values
+    // read once.  Everything that OUTLIVES the round stays on
+    // HeuristicManager and is written there -- the pool counters the
+    // per-separation-round lane reads, root_dual_bound_,
     // last_pass_found_, dvs_nopoint_done_, the results table.
     //
     // LIFETIME.  Built and destroyed inside
@@ -76,10 +77,10 @@ namespace beers
     {
     public:
       // the reformulation's vocabulary
-      using Real            = KktReformulation::Real;
-      using Index           = KktReformulation::Index;
-      using Dimension       = KktReformulation::Dimension;
-      using RealVector      = KktReformulation::RealVector;
+      using Real            = KktModel::Real;
+      using Index           = KktModel::Index;
+      using Dimension       = KktModel::Dimension;
+      using RealVector      = KktModel::RealVector;
       using PadmBuildInputs = PadmDriver::PadmBuildInputs;
       using PadmLaneSpec    = PadmDriver::PadmLaneSpec;
 
@@ -251,6 +252,11 @@ namespace beers
       // only PADM writes it.  Keeping the two apart is not tidiness --
       // padm_run_root takes this one by reference and lowers it.
       Real padm_pass_best_ = std::numeric_limits<Real>::infinity();
+      // The completion's point handed PADM (hand_greedy_seed): the warm
+      // start and objective cut of the root PADM runs.  Empty until a
+      // completion beats what is in hand.  Written and read on the
+      // round's own thread only; the PADM lanes do not read it.
+      std::optional<PadmDriver::GreedySeed> greedy_seed_;
       std::vector<HeurCandidate> cands_;
       // A candidate attained the root dual bound and the MIP side took it:
       // every remaining engine is pure wall clock.

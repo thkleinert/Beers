@@ -41,7 +41,7 @@
 
 #include "beers/mip/MipHeuristicHook.h"
 
-// KktReformulation for its public types and KktView; the manager for the
+// KktModel for its types and KktView; the manager for the
 // state the heuristics write; the drivers.
 #include <beers/core/bilevel_heuristic.h>
 #include <beers/core/candidate_injector.h>
@@ -51,7 +51,7 @@
 #include <beers/core/heuristic_report.h>
 #include <beers/core/padm_driver.h>
 #include <beers/core/user_heuristic_host.h>
-#include <beers/core/kkt_reformulation.h>
+#include <beers/core/kkt_model.h>
 #include <beers/padm/padm_heuristic.h>
 
 namespace beers
@@ -88,9 +88,8 @@ namespace beers
                   injector_),
           dvs_(v_, heur_.dvs, heur_.budget, heur_.latches, heur_.results,
                heur_.options, heur_.facts, injector_, report_),
-          padm_(v_, heur_.padm, heur_.greedy.seed, heur_.budget,
-                heur_.latches, heur_.results, heur_.options, heur_.facts,
-                injector_),
+          padm_(v_, heur_.padm, heur_.budget, heur_.latches,
+                heur_.results, heur_.options, heur_.facts, injector_),
           user_(v_, heur_.user, heur_.budget, heur_.results, heur_.options,
                 heur_.facts, injector_)
       {}
@@ -100,11 +99,11 @@ namespace beers
       KktHeuristics& operator=(const KktHeuristics&) = delete;
 
       // the reformulation's vocabulary
-      using Real          = KktReformulation::Real;
-      using Index         = KktReformulation::Index;
-      using Count         = KktReformulation::Count;
-      using Dimension     = KktReformulation::Dimension;
-      using RealVector    = KktReformulation::RealVector;
+      using Real          = KktModel::Real;
+      using Index         = KktModel::Index;
+      using Count         = KktModel::Count;
+      using Dimension     = KktModel::Dimension;
+      using RealVector    = KktModel::RealVector;
 
       // ---- Solver-driven heuristic entry (MipHeuristicHook) ----------
       //
@@ -160,11 +159,6 @@ namespace beers
       void
       root_done_heuristics(const HighsCallbackOutput* data_out,
                            HighsCallbackInput* data_in);
-
-      // The legacy end-of-root body, unchanged.
-      void
-      root_done_portfolio(const HighsCallbackOutput* data_out,
-                          HighsCallbackInput* data_in);
 
       // kRootSepaRound: the cheap per-round lane, mirroring the native
       // randomizedRounding/shifting that run once per separation round.

@@ -21,7 +21,7 @@
 ///            describes the whole lower level.
 ///
 ///         The rows themselves are built by
-///         KktReformulation::enable_sd_exact_mode.
+///         KktModel::enable_sd_exact_mode.
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -80,7 +80,7 @@ namespace beers { namespace core { namespace sd_exact {
 
       // The facts about the gated-network fingerprint that the binarity
       // source and the capacity links both read, computed once per instance
-      // (KktReformulation::network_facts).
+      // (KktModel::network_facts).
       struct NetworkFacts
       {
         // Consensus::ok: the strict fingerprint matched.

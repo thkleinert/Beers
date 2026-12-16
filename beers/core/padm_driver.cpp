@@ -11,41 +11,26 @@
 
 #include <beers/core/padm_driver.h>
 
-#include <beers/data/aux_lp.h>
-#include <beers/util/log_layout.hpp>
-
-// kSolutionSource* -- the lane letters an injected candidate reports with.
-#include "mip/HighsMipSolverData.h"
-
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <cstdint>
-#include <cstdlib>
-#include <cstring>
+#include <cstddef>
+#include <cstdio>
 #include <atomic>
-#include <future>
-#include <iomanip>
+#include <exception>
+#include <functional>
+#include <iostream>
 #include <limits>
 #include <memory>
-#include <mutex>
-#include <set>
-#include <sstream>
 #include <string>
-#include <thread>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include <beers/util/env_flag.hpp>
-#include <beers/data/instance_data.h>
 #include <beers/data/model_ops.h>
-#include <beers/core/bilevel_greedy.h>
-#include <beers/core/bilevel_rounding.h>
 #include <beers/padm/padm_reformulation.h>
 #include <beers/padm/padm_heuristic.h>
 #include "beers/util/det_effort.hpp"
-#include "beers/mip/root_primal.hpp"
 
 namespace beers
 {
@@ -313,7 +298,8 @@ namespace beers
 
       HeurCandidate
       PadmDriver::padm_run_root(const HighsCallbackOutput* data_out,
-                    Real& pass_best, Real min_cap,
+                    Real& pass_best, const GreedySeed* greedy_seed,
+                    Real min_cap,
                     const char* tag,
                     const char* row,
                     bool alt_seed)
@@ -405,15 +391,16 @@ namespace beers
         // starts in improvement mode -- seeded at that point and with the
         // 1st model cut below its value.  Folding it into the pass best
         // makes later improvement rounds cut against it too.
-        const bool seeded = greedy_seed_.have_greedy_seed_;
-        const Real greedy_cut_rhs = greedy_seed_.greedy_seed_obj_
-          - Real(1e-4)
-              * std::max(Real(1), std::fabs(greedy_seed_.greedy_seed_obj_));
+        const bool seeded = greedy_seed != nullptr;
+        const Real greedy_cut_rhs = seeded
+          ? greedy_seed->obj
+              - Real(1e-4) * std::max(Real(1), std::fabs(greedy_seed->obj))
+          : Real(0);
         if (seeded)
           {
             padm_.problem->add_or_update_objective_cut(
               greedy_cut_rhs);
-            pass_best = std::min(pass_best, greedy_seed_.greedy_seed_obj_);
+            pass_best = std::min(pass_best, greedy_seed->obj);
           }
         // PADM (alt) runs on the same persistent instance, which carries both
         // blocks' bases.  Inheriting the main run's END state coupled the
@@ -441,7 +428,7 @@ namespace beers
           }
         // Primal seed: the root (x, y), opening with the 2nd problem, as the
         // standalone PADM does.
-        spec.seed = seeded ? &greedy_seed_.greedy_seed_xy_ : &root_primals;
+        spec.seed = seeded ? &greedy_seed->xy : &root_primals;
         spec.seed_first = true;
         spec.cut = seeded;
         spec.cut_rhs = greedy_cut_rhs;
@@ -986,7 +973,7 @@ namespace beers
               }
 
             if (::beers::util::beers_env_on("BEERS_PADM_DEBUG", false))
-              std::cout << "[padm-node-dbg] run=" << padm_.padm_node_.runs
+              beers::util::log_out() << "[padm-node-dbg] run=" << padm_.padm_node_.runs
                         << " incumbent=" << (have_ub ? 1 : 0)
                         << " clamp=" << (det_effort() ? padm_clamp_factor : 0.0)
                         << "x clamp_hits="
@@ -1024,7 +1011,7 @@ namespace beers
             const bool improved = res.found && (!have_ub || res.obj < ub);
             bool injected = false;
             if (improved)
-              injected = injector_.inject_padm_point(res.xy, res.duals,
+              injected = injector_.inject_primal_dual(res.xy, res.duals,
                                                      data_in, "[padm-node]");
             injected_obj = res.best;
             // Heuristics report: the pool charge above is the run's effort.
@@ -1079,7 +1066,7 @@ namespace beers
             latches_.node_heur_improved_this_call_ = true;
             cadence.improved();
             if (::beers::util::beers_verbose())
-              std::cout << tag << " run " << cadence.runs
+              beers::util::log_out() << tag << " run " << cadence.runs
                         << ": certified candidate " << injected_obj << " ("
                         << (cadence.secs - secs_before) << "s, pool "
                         << cadence.secs << "/" << pool << "s)\n";

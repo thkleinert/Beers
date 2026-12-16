@@ -7,11 +7,11 @@
 ///         Family-specific computations (e.g. the gated-network structural
 ///         fingerprint's closed-form reachability bound) are implemented
 ///         behind this interface so the rest of the pipeline (the exact
-///         strong-duality rows, KktReformulation::enable_sd_exact_mode)
+///         strong-duality rows, KktModel::enable_sd_exact_mode)
 ///         never names a specific family -- it only asks the oracle
 ///         (lambda_bound_oracle.hpp). Adding a new source means adding a
 ///         DualBoundProvider implementation and registering it
-///         (KktReformulation::register_dual_bound_sources), not touching
+///         (KktModel::register_dual_bound_sources), not touching
 ///         the consuming code. Names describe the BOUNDING MECHANISM
 ///         (reachability), never a specific benchmark family.
 ///

@@ -17,6 +17,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Added
 
+- A program that uses the library can redirect the run log:
+  `beers::util::set_log_stream` (`beers/util/log_layout.hpp`) sets the
+  stream that every log line of the Beers layers goes to (`std::cout`
+  unless set); the blocks written through the HiGHS log keep following
+  the HiGHS log options, and warnings and errors stay on `stderr`.
 - The test `beers_layers` (`beers/check/check_layers.py`) checks the
   include edges between the directories of `beers/` against a table in
   layer order, with the back edges of today listed one by one; that
@@ -63,6 +68,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - Node PADM runs through the shared PADM run path (`padm_run_core`) as a
   run specification, and one function chooses the opening PADM penalty;
   trees and output identical.
+- The public problem type `KktReformulation` (`beers/core/kkt_reformulation.h`)
+  declares what a library user calls: the constructor, `mip_lp_allowed`,
+  `relaxation_refusal`, `instance_data` and `relaxation_mode`; the KKT model
+  and its pipeline are the internal class `KktModel` (`kkt_model.h`, not
+  installed). The header reaches 7 headers instead of 84, and twenty support
+  headers are no longer installed; trees and output identical.
 - `KktHeuristics` is the thin dispatcher of the heuristic drivers: it
   decides what runs at which call point and builds the drivers, and
   `RootHeuristicPass` has its own header and calls the drivers; trees and
@@ -72,6 +83,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - PADM in the KKT heuristics (instance build, root runs and lanes, node
   PADM) is a driver class of its own, `PadmDriver`, which reads the
   completion's point through `GreedySeed`; trees and output identical.
+- The greedy seed of the root heuristic round, the completion's point that
+  PADM's root runs start from and cut below, is state of the round
+  (`RootHeuristicPass`) handed to each root PADM run, and its unread dual
+  vector is gone; trees and output identical.
 - The dual-vertex search of the KKT heuristics, with its root-LP lane and
   no-point fallback, is a driver class of its own, `DvsDriver`; trees and
   output identical.
@@ -83,6 +98,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   point-in-hand test), `CandidateInjector` (try, inject, KKT point
   assembly) and `HeuristicReport` (table, attribution, heuristics report);
   trees and output identical.
+- The heuristic driver files include the headers they use (the forked
+  `mip/HighsMipSolverData.h` only in the two that use its solution-source
+  values), `PadmDriver`'s internal functions are private, the end-of-root
+  entry has no forwarder, the generic primal-dual injection is
+  `inject_primal_dual`, and comments describing removed orderings and
+  callbacks are corrected; trees and output identical.
 - A pull request opened against `main`, the stable branch, is moved to
   `develop` by the `retarget-pr` workflow, except a `release/*` or
   `hotfix/*` branch and the owner's own; `CONTRIBUTING.md`, `RELEASING.md`
