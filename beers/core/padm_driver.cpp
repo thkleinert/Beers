@@ -863,13 +863,13 @@ namespace beers
                 for (Index v = 0; v < Index(lp.num_col_) &&
                        v < Index(data_out->mip_solution.size()); ++v)
                   tr_obj += lp.col_cost_[v] * data_out->mip_solution[v];
-                for (size_t k = 0; k < v_.compl_pairs.size(); ++k)
+                for (size_t k = 0; k < v_.registered_compl_pairs.size(); ++k)
                   {
-                    const auto& p = v_.compl_pairs[k];
+                    const auto& p = v_.registered_compl_pairs[k];
                     const double x = data_out->mip_solution[p.first];
-                    const double s = v_.compl_at_upper[k]
-                      ? double(v_.compl_bound_val[k]) - x
-                      : x - double(v_.compl_bound_val[k]);
+                    const double s = v_.registered_compl_at_upper[k]
+                      ? double(v_.registered_compl_bound_val[k]) - x
+                      : x - double(v_.registered_compl_bound_val[k]);
                     const double l = std::fabs(data_out->mip_solution[p.second]);
                     tr_lmass += l;
                     if (l > 1e-6) ++tr_lnz;
@@ -993,7 +993,7 @@ namespace beers
                 (long long)padm_.padm_node_.runs,
                 (long long)data_out->mip_node_count,
                 (long long)data_out->mip_node_depth, double(ub), tr_obj,
-                v_.compl_pairs.size(), tr_both, tr_lnz, tr_snz, tr_lmass,
+                v_.registered_compl_pairs.size(), tr_both, tr_lnz, tr_snz, tr_lmass,
                 tr_maxprod, double(padm_budget_secs),
                 double(padm_.padm_penalty0_), (long long)padm.iteration(),
                 int(padm.status_code()),

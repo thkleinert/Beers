@@ -571,6 +571,14 @@ namespace beers
       std::vector<char> compl_at_upper_;
       std::vector<Real> compl_bound_val_;
       std::vector<ComplPair> compl_row_pairs_;  // (row_idx, dual_col) constraint pairs
+      // The subset of the four lists above that add_complementarity_pairs
+      // registers with the MIP (the trivially satisfied pairs left out),
+      // in the same lockstep form and order; filled by the registration
+      // loop itself.
+      std::vector<ComplPair> registered_compl_pairs_;
+      std::vector<char> registered_compl_at_upper_;
+      std::vector<Real> registered_compl_bound_val_;
+      std::vector<ComplPair> registered_compl_row_pairs_;
       std::vector<SparseVector> C_rows_for_primal_var_idxs_;
 
       // NB on the overestimator families (OE1/OE2/compl C1/C2): they do
@@ -629,6 +637,14 @@ namespace beers
       const std::vector<Real>& compl_bound_val;
       // (row_idx, dual_col) constraint pairs
       const std::vector<ComplPair>& compl_row_pairs;
+      // The pairs registered with the MIP, a subset of the lists above in
+      // the same lockstep form: a pair left out is trivially satisfied
+      // (dual side fixed at 0, or primal side pinned at its reference
+      // bound).
+      const std::vector<ComplPair>& registered_compl_pairs;
+      const std::vector<char>& registered_compl_at_upper;
+      const std::vector<Real>& registered_compl_bound_val;
+      const std::vector<ComplPair>& registered_compl_row_pairs;
       const LLPresolve& ll_presolve;
       const std::vector<KktModel::SdExactProduct>& sd_exact_products;
       const FeatureControlFields& features;

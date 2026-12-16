@@ -897,10 +897,17 @@ KktModel::add_complementarity_pairs()
               continue;
             ::beers::util::hgs_add_compl_pair(model_, p.first,
                                                        p.second, up);
+            registered_compl_pairs_.push_back(p);
+            registered_compl_at_upper_.push_back(compl_at_upper_[k]);
+            registered_compl_bound_val_.push_back(bv);
           }
         for (const auto& p : compl_row_pairs_)
           if (::beers::util::hgs_ub(model_, p.second) > eps_fixed)
-            ::beers::util::hgs_add_compl_row_pair(model_, p.first, p.second);
+            {
+              ::beers::util::hgs_add_compl_row_pair(model_, p.first,
+                                                    p.second);
+              registered_compl_row_pairs_.push_back(p);
+            }
 
       }
 
@@ -1036,7 +1043,11 @@ KktModel::heuristic_view() const
       {
         return KktView{data_, model_, first_dual_var_idx_,
                        compl_pairs_, compl_at_upper_, compl_bound_val_,
-                       compl_row_pairs_, ll_presolve_, sd_exact_products_,
+                       compl_row_pairs_, registered_compl_pairs_,
+                       registered_compl_at_upper_,
+                       registered_compl_bound_val_,
+                       registered_compl_row_pairs_, ll_presolve_,
+                       sd_exact_products_,
                        features_};
       }
 

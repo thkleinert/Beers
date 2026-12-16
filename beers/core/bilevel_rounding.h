@@ -62,9 +62,10 @@ namespace beers
         using Pair     = std::pair<Index, Index>;
 
         // `src` is the full KKT model (leader objective, all rows); the pair
-        // lists are the reformulation's compl_pairs_ / compl_row_pairs_ in
+        // lists are the pairs the reformulation registers with the MIP
+        // (KktView::registered_compl_pairs / registered_compl_row_pairs) in
         // the same (original-space) index space.  col_at_upper/col_bound
-        // run in lockstep with col_pairs_ (compl_at_upper_/compl_bound_val_)
+        // run in lockstep with col_pairs_
         // and say which of the primal member's own bounds the pair's
         // residual is measured from: all (0, 0.0) under the historic slack
         // encoding.  The polish model is built lazily on the first run,
