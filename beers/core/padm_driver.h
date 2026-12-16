@@ -6,9 +6,9 @@
 ///         the root runs (from the root point, the lifted point and the
 ///         alternate seed), the cold root lanes, and node PADM with its
 ///         node scaffold.  It holds its own engine state (PadmState), the
-///         point the completion hands it (GreedySeed, read only), the
 ///         shared budget, latches, results, options and facts, and the
-///         candidate injector.
+///         candidate injector; the root round hands each root run the
+///         point the completion found (GreedySeed).
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -57,12 +57,20 @@ namespace beers
       // heuristic as the root run.
       using PadmNodeSolver = PadmSolver;
 
-      PadmDriver(const KktView& v, PadmState& padm,
-                 const GreedySeed& greedy_seed, HeuristicBudget& budget,
+      // The point a greedy completion of the root round hands PADM: its
+      // objective and its (x, y), PADM's objective cut and warm start
+      // (padm_run_root).  Owned by the round (RootHeuristicPass).
+      struct GreedySeed
+      {
+        Real       obj;
+        RealVector xy;
+      };
+
+      PadmDriver(const KktView& v, PadmState& padm, HeuristicBudget& budget,
                  HeuristicLatches& latches, HeuristicResults& results,
                  const HeuristicOptions& options,
                  const HeuristicFacts& facts, CandidateInjector& injector)
-        : v_(v), padm_(padm), greedy_seed_(greedy_seed), budget_(budget),
+        : v_(v), padm_(padm), budget_(budget),
           latches_(latches), results_(results), options_(options),
           facts_(facts), injector_(injector)
       {}
@@ -145,8 +153,9 @@ namespace beers
       void
       ensure_padm_problem();
 
-      // Root PADM run from the published point (greedy seed + cut when one
-      // is in hand).  `pass_best` is the best objective earlier engines of
+      // Root PADM run from the published point, or from `greedy_seed` with
+      // an objective cut below it when one is in hand (null: none).
+      // `pass_best` is the best objective earlier engines of
       // the same pass handed PADM (greedy seed, an earlier PADM run): the
       // improvement rounds cut below min(own best, pass_best), and the run
       // lowers it to its own best on return.  Runs on the persistent
@@ -157,6 +166,7 @@ namespace beers
       // record, never from the main run's end state.
       HeurCandidate
       padm_run_root(const HighsCallbackOutput* data_out, Real& pass_best,
+                    const GreedySeed* greedy_seed,
                     Real min_cap = Real(0),
                     const char* tag = "[padm-root]",
                     const char* row = "padm-root",
@@ -351,9 +361,6 @@ namespace beers
     private:
       const KktView v_;
       PadmState& padm_;
-      // The completion's point, PADM's warm start and objective cut
-      // (padm_run_root); written by the root pass.
-      const GreedySeed& greedy_seed_;
       HeuristicBudget& budget_;
       HeuristicLatches& latches_;
       HeuristicResults& results_;

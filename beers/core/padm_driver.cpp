@@ -302,7 +302,8 @@ namespace beers
 
       HeurCandidate
       PadmDriver::padm_run_root(const HighsCallbackOutput* data_out,
-                    Real& pass_best, Real min_cap,
+                    Real& pass_best, const GreedySeed* greedy_seed,
+                    Real min_cap,
                     const char* tag,
                     const char* row,
                     bool alt_seed)
@@ -395,15 +396,16 @@ namespace beers
         // starts in improvement mode -- seeded at that point and with the
         // 1st model cut below its value.  Folding it into the pass best
         // makes later improvement rounds cut against it too.
-        const bool seeded = greedy_seed_.have_greedy_seed_;
-        const Real greedy_cut_rhs = greedy_seed_.greedy_seed_obj_
-          - Real(1e-4)
-              * std::max(Real(1), std::fabs(greedy_seed_.greedy_seed_obj_));
+        const bool seeded = greedy_seed != nullptr;
+        const Real greedy_cut_rhs = seeded
+          ? greedy_seed->obj
+              - Real(1e-4) * std::max(Real(1), std::fabs(greedy_seed->obj))
+          : Real(0);
         if (seeded)
           {
             padm_.problem->add_or_update_objective_cut(
               greedy_cut_rhs);
-            pass_best = std::min(pass_best, greedy_seed_.greedy_seed_obj_);
+            pass_best = std::min(pass_best, greedy_seed->obj);
           }
         // PADM (alt) runs on the same persistent instance, which carries both
         // blocks' bases.  Inheriting the main run's END state coupled the
@@ -431,7 +433,7 @@ namespace beers
           }
         // Primal seed: the root (x, y), opening with the 2nd problem, as the
         // standalone PADM does.
-        spec.seed = seeded ? &greedy_seed_.greedy_seed_xy_ : &root_primals;
+        spec.seed = seeded ? &greedy_seed->xy : &root_primals;
         spec.seed_first = true;
         spec.cut = seeded;
         spec.cut_rhs = greedy_cut_rhs;
