@@ -46,6 +46,7 @@ Exit 0 on success, 1 otherwise.
 """
 
 import argparse
+import functools
 import os
 import re
 import sys
@@ -188,6 +189,9 @@ UTIL_VENDORED = {VENDORED + "/highs/util/HighsInt.h",
 INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*([<"])([^">\n]+)[">]', re.M)
 
 
+# Cached: the self-test checks the tree some 30 times with a few files
+# changed, and this character loop dominated its run time.
+@functools.lru_cache(maxsize=None)
 def strip_comments(text):
     """text with comments blanked (string literals and newlines kept)."""
     out = []
