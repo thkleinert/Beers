@@ -11,7 +11,7 @@ conversation required.
 
 **STATUS: CLOSED.** Every bilevel publisher is remapped through presolve, every
 consumer refuses on a column-space mismatch, and the `presolve=off` /
-`mip_allow_restart=false` branch in `KktReformulation::run_mip()` is gone along
+`mip_allow_restart=false` branch in `KktModel::run_mip()` is gone along
 with the `presolve_forced_off_` flag. What remains below is the contract new
 publishers must meet, plus the audit record for the two that closed it.
 
@@ -227,7 +227,7 @@ Commit `1dbcac2b3` closed the immediate exposure while the branch still existed:
 
 ## Where to look
 
-* `beers/core/kkt_reformulation.h` — `run_mip()` (the branch is gone),
+* `beers/core/kkt_model.h` — `run_mip()` (the branch is gone),
   `publish_capbound_links()`, `register_product_triples()`.
 * `beers/forked/mip/HighsMipSolverData.cpp` — `remapCapBoundLinks()`,
   `remapProductTriples()`, `remapSdTemplate()`, `remapComplementarityPairs()`,

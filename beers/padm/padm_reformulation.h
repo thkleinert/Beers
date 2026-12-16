@@ -80,7 +80,7 @@ namespace beers
 
       /**
        *  @brief  Constructor.  Takes the shared, already-parsed instance data
-       *          (parsed once by the host KktReformulation) rather than a file
+       *          (parsed once by the host KktModel) rather than a file
        *          pair, so the bilevel problem is never parsed twice.
        *
        *          The 1st block is built with every primal column
@@ -482,7 +482,7 @@ namespace beers
       PadmBlock block_2nd_;
       // A working copy of the shared parsed instance.  NOT a re-parse: it is
       // copied once (in memory) from the single InstanceData the host
-      // KktReformulation parsed.  A copy (not a shared ref) is required because
+      // KktModel parsed.  A copy (not a shared ref) is required because
       // model building mutates the instance (ModelBuilder::dual_lower_level_native
       // takes a non-const InstanceData&, and SparseMatrix caches unique
       // indices lazily).
