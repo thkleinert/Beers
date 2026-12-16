@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <beers/padm/padm_reformulation.h>
+#include <beers/util/log_layout.hpp>
 
 namespace beers
 {
@@ -52,11 +53,11 @@ PadmReformulation::build_models()
 		s.insert({m.row(pos), m.col(pos)});
 	      return s.size();
 	    };
-	    std::cout << "[padm-debug] split: ul_constrs " << data_.ul_num_primal_constraints
+	    beers::util::log_out() << "[padm-debug] split: ul_constrs " << data_.ul_num_primal_constraints
 		      << ", ll_constrs " << data_.ll_num_primal_constraints
 		      << ", ul_vars " << data_.ul_num_primal_vars
 		      << ", ll_vars " << data_.ll_num_primal_vars << std::endl;
-	    std::cout << "[padm-debug] instance matrices (nnz/unique): "
+	    beers::util::log_out() << "[padm-debug] instance matrices (nnz/unique): "
 		      << "A " << data_.A.num_nonzeros() << "/" << unique_pairs(data_.A)
 		      << ", B " << data_.B.num_nonzeros() << "/" << unique_pairs(data_.B)
 		      << ", C " << data_.C.num_nonzeros() << "/" << unique_pairs(data_.C)

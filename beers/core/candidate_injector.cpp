@@ -176,7 +176,7 @@ namespace beers
         if (!point_integral(xy))
           {
             if (::beers::util::beers_verbose())
-              std::cout << tag << " point fractional on the model's integer "
+              beers::util::log_out() << tag << " point fractional on the model's integer "
                         << "columns; skipping injection\n";
             return false;
           }
@@ -213,7 +213,7 @@ namespace beers
                     max_viol = std::max(max_viol, v);
                   }
               }
-            std::cout << tag << " dual-bound check: " << n_viol
+            beers::util::log_out() << tag << " dual-bound check: " << n_viol
                       << " column(s) out of bounds (" << n_viol_pin
                       << " LL-presolve pins), max " << max_viol << "\n";
           }

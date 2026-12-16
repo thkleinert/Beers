@@ -449,21 +449,21 @@ LLPresolve::print_report() const
         // beers/util/log_layout.hpp).
         namespace lg = ::beers::util;
         auto row = [](const std::string& label, const std::string& value) {
-          std::cout << ::beers::util::log_subrow(label, value);
+          beers::util::log_out() << ::beers::util::log_subrow(label, value);
         };
         if (!presolve_on_ && !stats_.recession_checked)
           {
-            std::cout << lg::log_row(
+            beers::util::log_out() << lg::log_row(
               "Lower level",
               std::string("off (bilevel_presolve_lower_level)"));
             return;
           }
         if (!stats_.fired() && !stats_.recession_checked)
           {
-            std::cout << lg::log_row("Lower level", "no reductions");
+            beers::util::log_out() << lg::log_row("Lower level", "no reductions");
             return;
           }
-        std::cout << lg::log_row("Lower level");
+        beers::util::log_out() << lg::log_row("Lower level");
         if (stats_.recession_checked)
           {
             row("Unboundedness", stats_.recession.reason +

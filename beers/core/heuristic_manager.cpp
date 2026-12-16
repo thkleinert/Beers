@@ -14,6 +14,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include <beers/util/log_layout.hpp>
+
 namespace beers::core
 {
 // Decide which root engines run, and under what gates, from the instance's
@@ -118,7 +120,7 @@ HeuristicManager::configure_root_engines(const InstanceData& data,
           greedy.coupling_frac_ = total_rows > 0
             ? Real(coupling_rows.size()) / Real(total_rows) : Real(0);
           if (::beers::util::beers_env_on("BEERS_COUPLING_DIAG", false))
-            std::cout << "[coupling] ul_rows=" << ul_rows
+            beers::util::log_out() << "[coupling] ul_rows=" << ul_rows
                       << " ul_rows_with_ll_vars=" << coupling_rows.size()
                       << " ll_rows=" << ll_rows
                       << " total=" << total_rows
@@ -174,7 +176,7 @@ HeuristicManager::configure_root_engines(const InstanceData& data,
           if (completion_gated)
             {
               if (opts.root && ::beers::util::beers_verbose())
-                std::cout << "[greedy-root] disabled: " << greedy.coupling_frac_
+                beers::util::log_out() << "[greedy-root] disabled: " << greedy.coupling_frac_
                           << " of all rows are upper-level rows containing "
                              "lower-level variables (> " << coupling_max
                           << ")\n";

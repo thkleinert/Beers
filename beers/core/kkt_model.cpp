@@ -181,7 +181,7 @@ KktModel::print_kkt_model_rows(Real build_secs) const
         rhs.insert(rhs.end(), lp.row_lower_.begin(), lp.row_lower_.end());
         rhs.insert(rhs.end(), lp.row_upper_.begin(), lp.row_upper_.end());
 
-        std::cout << lg::log_row("Model",
+        beers::util::log_out() << lg::log_row("Model",
                                  size.str() +
                                    lg::log_paren(lg::log_secs(double(build_secs))))
                   << lg::log_row("Coefficients",
@@ -189,7 +189,7 @@ KktModel::print_kkt_model_rows(Real build_secs) const
                                    "   cost " + range(lp.col_cost_))
                   << lg::log_row_cont("bound  " + range(bounds) +
                                       "   rhs  " + range(rhs));
-        std::cout << std::flush;
+        beers::util::log_out() << std::flush;
       }
 
 void
@@ -340,7 +340,7 @@ KktModel::derive_and_apply_lambda_bounds()
         closed_form_bound_ = res.bound;
         if ((res.derived > 0 || applied > 0 || res.declined_free_dual > 0) &&
             ::beers::util::beers_verbose())
-          std::cout << "[lambda-derived] coupled rows " << res.coupled_rows
+          beers::util::log_out() << "[lambda-derived] coupled rows " << res.coupled_rows
                     << ", singleton " << res.singleton_rows
                     << ", derived " << res.derived
                     << ", declined (free dual) " << res.declined_free_dual
@@ -409,21 +409,21 @@ KktModel::report_c1d_absorption()
               if (e.first >= 0 && e.first < n_pv && in_eq_row[e.first] == 1)
                 { ++cf_freedual; break; }
           }
-        std::cout << "[c1d-absorb] closed-form rows " << cf_rows
+        beers::util::log_out() << "[c1d-absorb] closed-form rows " << cf_rows
                   << ", of those on a genuine-'=' column " << cf_freedual
                   << "\n";
 
-        std::cout << "[c1d-absorb] pins " << pins
+        beers::util::log_out() << "[c1d-absorb] pins " << pins
                   << ", witness ub finite " << wit_finite
                   << ", of those closed-form-bound (representative-valid) "
                   << wit_cf;
         if (wit_cf > 0)
-          std::cout << " [smallest M_r " << min_headroom << "]";
-        std::cout << ", proof holes: lb==ub " << hole_fixed
+          beers::util::log_out() << " [smallest M_r " << min_headroom << "]";
+        beers::util::log_out() << ", proof holes: lb==ub " << hole_fixed
                   << ", free-dual column " << hole_freedual
                   << " (flipped-only " << soft_freedual << ")\n";
         if (hole_fixed > 0 || hole_freedual > 0)
-          std::cout << "[c1d-absorb] WARNING: C1.d pin on a representative-"
+          beers::util::log_out() << "[c1d-absorb] WARNING: C1.d pin on a representative-"
                        "valid witness bound outside the proof's guards\n";
       }
 
@@ -501,7 +501,7 @@ KktModel::enable_sd_exact_mode()
               {
                 if (::beers::util::beers_verbose())
                   {
-                    std::cout << "[sd-exact] not built: the dual of "
+                    beers::util::log_out() << "[sd-exact] not built: the dual of "
                                  "follower row "
                               << named_index(
                                    model_.getLp().row_names_,
@@ -511,9 +511,9 @@ KktModel::enable_sd_exact_mode()
                                  "box ["
                               << lo << ", " << hi << "]";
                     if (!features_.bilevel_derived_dual_bounds)
-                      std::cout << " (bilevel_derived_dual_bounds=off: "
+                      beers::util::log_out() << " (bilevel_derived_dual_bounds=off: "
                                    "no closed form)";
-                    std::cout << "\n";
+                    beers::util::log_out() << "\n";
                   }
                 return;
               }
@@ -526,7 +526,7 @@ KktModel::enable_sd_exact_mode()
         if (products == 0)
           {
             if (::beers::util::beers_verbose())
-              std::cout << "[sd-exact] not built: every follower dual that "
+              beers::util::log_out() << "[sd-exact] not built: every follower dual that "
                            "multiplies a leader column has the box [0, 0]\n";
             return;
           }
@@ -659,7 +659,7 @@ KktModel::enable_sd_exact_mode()
         model_.setSdExactRows(true);
         // Default-view line, not a diagnostic: this changes the model that
         // gets solved.
-        std::cout << "Detected " << binarity.label
+        beers::util::log_out() << "Detected " << binarity.label
                   << " leader with bounded follower duals: adding the exact "
                      "strong-duality rows ("
                   << data_.num_linking_variables << " linking vars, "
@@ -675,27 +675,27 @@ KktModel::print_sd_exact_binarity_refusal(
         // source did not answer for the block (sd_exact::linking_binarity).
         std::size_t k = 0;
         while (k < binarity.is_binary.size() && binarity.is_binary[k]) ++k;
-        std::cout << "[sd-exact] not built: ";
+        beers::util::log_out() << "[sd-exact] not built: ";
         if (k == binarity.is_binary.size())
           {
-            std::cout << "no linking column\n";
+            beers::util::log_out() << "no linking column\n";
             return;
           }
-        std::cout << "linking column "
+        beers::util::log_out() << "linking column "
                   << named_index(model_.getLp().col_names_,
                                  HighsInt(data_.linking_vars_idxs[k]))
                   << " is not declared binary, and the implied source "
                      "refuses: ";
         const sd_exact::NetworkFacts& net = network_facts();
         if (!net.fingerprint)
-          std::cout << "no gated-network fingerprint";
+          beers::util::log_out() << "no gated-network fingerprint";
         else if (!net.zero_sum)
-          std::cout << "no zero-sum certificate";
+          beers::util::log_out() << "no zero-sum certificate";
         else if (!net.covers_lower_level)
-          std::cout << "the network is not the whole lower level";
+          beers::util::log_out() << "the network is not the whole lower level";
         else
-          std::cout << "the leader polytope is not certified integral";
-        std::cout << "\n";
+          beers::util::log_out() << "the leader polytope is not certified integral";
+        beers::util::log_out() << "\n";
       }
 
 void
@@ -725,7 +725,7 @@ KktModel::publish_capbound_links()
         if (data_.cu.num_nonzeros() != 0)
           {
             if (::beers::util::beers_verbose())
-              std::cout << "[sd-capbound-lazy] declined: leader objective has "
+              beers::util::log_out() << "[sd-capbound-lazy] declined: leader objective has "
                            "own (cu) terms, so the MIP objective is not a pure "
                            "multiple of phi\n";
             return;
@@ -791,7 +791,7 @@ KktModel::publish_capbound_links()
         capbound.orig_first_dual_col = HighsInt(first_dual_var_idx_);
         model_.setSdCapBound(capbound);
         if (::beers::util::beers_verbose())
-          std::cout << "[sd-capbound-lazy] published " << links.size()
+          beers::util::log_out() << "[sd-capbound-lazy] published " << links.size()
                     << " links (Lambda=" << capbound.lambda << ")\n";
       }
 
@@ -917,7 +917,7 @@ KktModel::run_mip(Real time_limit)
         if (const char* wp = std::getenv("BEERS_WRITE_MODEL"))
           {
             ::beers::util::hgs_write(model_, wp);
-            std::cout << "[write-model] KKT model written to " << wp << "\n";
+            beers::util::log_out() << "[write-model] KKT model written to " << wp << "\n";
           }
         ::beers::util::hgs_optimize(model_);
         // Diagnostic: dump the full KKT-space solution (all columns) so it
@@ -932,7 +932,7 @@ KktModel::run_mip(Real time_limit)
             out.precision(17);
             for (Index i = 0; i < ::beers::util::hgs_num_vars(model_); ++i)
               out << ::beers::util::hgs_x(model_, i) << "\n";
-            std::cout << "[write-sol] solution written to " << sp << "\n";
+            beers::util::log_out() << "[write-sol] solution written to " << sp << "\n";
           }
         return ::beers::util::hgs_status(model_);
       }
@@ -1190,7 +1190,7 @@ KktModel::setup_sd_aggregate_root_template()
         // bounds.  No rows enter the KKT model here; the aggregate and the
         // corner rows are appended post-presolve (SdRootAggregate),
         // which the SD root block row of the same block reports.
-        std::cout << ::beers::util::log_row(
+        beers::util::log_out() << ::beers::util::log_row(
           "SD template",
           std::to_string((long long)links) + " link" +
             (links == 1 ? "" : "s") +

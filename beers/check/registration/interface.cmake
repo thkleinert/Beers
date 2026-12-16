@@ -124,6 +124,17 @@ if(UNIX AND NOT APPLE)
              TIMEOUT 60)
 endif()
 
+# The run log's stream (beers/util/log_layout.hpp): a solve through the
+# library with a string stream set writes its run log there and none of it
+# to stdout.
+if(UNIX)
+  beers_test_executable(beers-test-log-stream TestLogStream.cpp)
+  beers_test(NAME beers_unit_log_stream
+             COMMAND beers-test-log-stream
+                     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/general20-20-10-20-20-4"
+             TIMEOUT 120)
+endif()
+
 # The feature controls (beers/util/feature_controls.h): option records
 # bound to their own object's fields, the retired-environment errors, the
 # documentation table checked against the registry, and the command line

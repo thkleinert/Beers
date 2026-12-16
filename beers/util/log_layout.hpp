@@ -30,6 +30,7 @@
 #include <functional>
 #include <iomanip>
 #include <memory>
+#include <ostream>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -50,7 +51,8 @@ namespace beers { namespace util {
   // the answer cannot change during a run, and isatty on every row would be
   // a syscall per line.
   // --------------------------------------------------------------------
-  inline bool log_styled()
+  /// Whether stdout is a terminal that takes styling (the test above).
+  inline bool log_terminal()
   {
     static const bool on = [] {
       const char* nc = std::getenv("NO_COLOR");
@@ -64,6 +66,16 @@ namespace beers { namespace util {
 #endif
     }();
     return on;
+  }
+
+  /// Whether the run log goes to std::cout (no stream set, set_log_stream).
+  bool log_stream_is_stdout();
+
+  /// Styling of the run log: on a terminal stdout, and only while the log
+  /// goes there; a stream a host program set gets the unstyled text.
+  inline bool log_styled()
+  {
+    return log_terminal() && log_stream_is_stdout();
   }
 
   /// Phase titles: the log's top-level structure.
@@ -314,6 +326,39 @@ namespace beers { namespace util {
   /// first block title; the display must outlive every solve and the
   /// process's exit handlers.
   void set_live_display(LiveDisplay* display);
+
+  /// The stream of the library's run log: the lines the Beers layers write
+  /// themselves (the configuration banner, the bilevel presolve and
+  /// reformulation blocks, the heuristics rows, the -V diagnostics).
+  /// std::cout unless a host program set another (set_log_stream).  Safe
+  /// to call from any thread; tree workers and PADM lanes write through it.
+  ///
+  /// The blocks the MIP layer writes through the HiGHS log (highsLogUser:
+  /// the presolve rows, Root, Branch-and-bound, the solving report) and
+  /// the log of the HiGHS code itself are not on this stream: they follow
+  /// the HiGHS options of the solve (output_flag, log_to_console, log_file;
+  /// Options::add_highs_option), so log_to_console=false with a stream set
+  /// here leaves stdout empty.  Warnings and errors go to std::cerr or
+  /// stderr, not to this stream.
+  std::ostream& log_out();
+  /// Sets the stream of the run log (nullptr: std::cout, the default).  The
+  /// setting is process-wide: two solves that run at once in one process
+  /// write to the same stream.  Call before a solve, not while one runs; the
+  /// stream must outlive every solve and the process's exit handlers.  With
+  /// a stream set, styling is off everywhere (log_styled): the rows written
+  /// through the HiGHS log and the live display's frame come unstyled too;
+  /// the live rows themselves still follow the terminal test
+  /// (live_rows_enabled).  Writes from several threads of one
+  /// solve reach it as they reach std::cout: a stream that is not safe for
+  /// concurrent writes needs a solve at one thread or a synchronising
+  /// stream buffer.  The library flushes it where it flushes std::cout.
+  void set_log_stream(std::ostream* stream);
+  /// printf into the run log: the text std::printf would write to stdout,
+  /// written to log_out().
+#if defined(__GNUC__)
+  __attribute__((format(printf, 1, 2)))
+#endif
+  void log_printf(const char* format, ...);
 
   /// One frame of the live view, for a terminal of `rows` x `cols`, read in
   /// one piece under the progress state's lock.

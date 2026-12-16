@@ -17,6 +17,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Added
 
+- A program that uses the library can redirect the run log:
+  `beers::util::set_log_stream` (`beers/util/log_layout.hpp`) sets the
+  stream that every log line of the Beers layers goes to (`std::cout`
+  unless set); the blocks written through the HiGHS log keep following
+  the HiGHS log options, and warnings and errors stay on `stderr`.
 - The test `beers_layers` (`beers/check/check_layers.py`) checks the
   include edges between the directories of `beers/` against a table in
   layer order, with the back edges of today listed one by one; that
