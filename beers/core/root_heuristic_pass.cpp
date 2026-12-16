@@ -134,10 +134,10 @@ namespace beers
             // model an arbitrary completion probably cannot satisfy the
             // upper-level rows, and a weak point taken FIRST costs PADM both
             // the opening slot and the "no point exists yet" cap override
-            // below -- so there PADM opens and greedy runs after it
-            // (see the coupling gate in
-            // kkt_reformulation.hpp for the two measured instances).  The two
-            // engines are the same in either order; only the order changes.
+            // below -- so there the gate turns the completion off and PADM
+            // opens the round (see the coupling gate in
+            // HeuristicManager::configure_root_engines for the measured
+            // instances).
             m_.greedy.seed.have_greedy_seed_ = false;
             // Pool state at the start of the SEED-DEPENDENT block, so a
             // second seed pass (below) can be handed exactly the budget
@@ -146,12 +146,10 @@ namespace beers
             // long the primary happened to take.
             heur_spent_before_seed_pass_ = m_.budget.heur_spent_;
 
-            // ORDER: completion, then PADM.  There is no longer a second
-            // order to choose between -- the coupling gate disables greedy
-            // entirely above its threshold, so a greedy that RUNS is always a
-            // greedy below the threshold, and the PADM-first arm was
-            // unreachable at any default.  See the gate in
-            // kkt_reformulation.hpp.
+            // ORDER: completion, then PADM, the one order there is -- the
+            // coupling gate disables greedy entirely above its threshold, so
+            // a greedy that RUNS is always a greedy below the threshold.  See
+            // the gate in HeuristicManager::configure_root_engines.
             run_greedy(data_out_, "[greedy-root]", "greedy-root",
                        "[round-cand]", lifted_.get());
             stopped_at_bound_ = stopped_at_bound_ || heur_proves_optimal();
