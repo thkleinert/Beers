@@ -44,18 +44,18 @@ ULPresolve::print_report() const
         namespace lg = ::beers::util;
         if (!enabled_)
           {
-            std::cout << lg::log_row("Upper level",
+            beers::util::log_out() << lg::log_row("Upper level",
                                      "off (bilevel_presolve_upper_level)");
             return;
           }
         if (!stats_.fired())
           {
-            std::cout << lg::log_row("Upper level", "no reductions");
+            beers::util::log_out() << lg::log_row("Upper level", "no reductions");
             return;
           }
-        std::cout << lg::log_row("Upper level");
+        beers::util::log_out() << lg::log_row("Upper level");
         if (stats_.fbbt_tightened)
-          std::cout << lg::log_subrow(
+          beers::util::log_out() << lg::log_subrow(
             "FBBT",
             "tightened " + std::to_string(stats_.fbbt_tightened) +
               (stats_.fbbt_tightened == 1 ? " bound in " : " bounds in ") +

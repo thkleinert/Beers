@@ -50,12 +50,12 @@ namespace beers
         if (!structured)
           {
             if (sc_diag_nodes_ == 0)
-              std::cout << "[stratcut-diag] family not present on this "
+              beers::util::log_out() << "[stratcut-diag] family not present on this "
                            "instance\n";
             sc_diag_nodes_ = 21;   // suppress further prints
             return;
           }
-        std::cout << "[stratcut-diag] " << where
+        beers::util::log_out() << "[stratcut-diag] " << where
                   << " LP obj=" << data_out->objective_function_value
                   << " family-cut violation=" << viol
                   << (viol > Real(1e-6) ? "  (UNDER-SEPARATED)"
@@ -197,8 +197,8 @@ namespace beers
       {
         if (results_.heur_results_.empty())
           return;
-        const std::ios_base::fmtflags f = std::cout.flags();
-        const std::streamsize p = std::cout.precision();
+        const std::ios_base::fmtflags f = beers::util::log_out().flags();
+        const std::streamsize p = beers::util::log_out().precision();
         // A row of the Root block whose value is a small table (shape:
         // beers/util/log_layout.hpp): the label sits in the block's label
         // column, the per-heuristic rows one level deeper, and the injection
@@ -206,7 +206,7 @@ namespace beers
         // marks, and as a trailing "used" column it was a header-width of
         // mostly-empty space.
         namespace lg = ::beers::util;
-        std::cout << lg::log_row(
+        beers::util::log_out() << lg::log_row(
           "Heuristics",
           lg::log_dim(std::string(7, ' ') + "objective   time(s)"));
         // Ten significant digits for the objective, not four decimals: the
@@ -228,7 +228,7 @@ namespace beers
         for (const auto& h : results_.heur_results_)
           {
             const bool injected = h.name == results_.injected_heur_;
-            std::cout << "  " << (injected ? lg::log_accent("*")
+            beers::util::log_out() << "  " << (injected ? lg::log_accent("*")
                                            : std::string(" "))
                       << " " << std::left << std::setw(17)
                       << display_heur_name(h.name) << std::right
@@ -236,8 +236,8 @@ namespace beers
                       << (h.has_obj ? num(h.obj, 10, false) : std::string("--"))
                       << std::setw(10) << num(h.secs, 4, true) << "\n";
           }
-        std::cout.flags(f);
-        std::cout.precision(p);
+        beers::util::log_out().flags(f);
+        beers::util::log_out().precision(p);
       }
 
       void
@@ -310,14 +310,14 @@ namespace beers
         head << std::fixed << std::setprecision(3) << runs << " runs, "
              << effort << " " << unit << " booked, " << wall << " s wall"
              << " (stock HiGHS heuristics not counted)";
-        std::cout << lg::log_row("Heuristics", head.str());
+        beers::util::log_out() << lg::log_row("Heuristics", head.str());
         {
           std::ostringstream w;
           w << std::fixed << std::setprecision(3) << "W " << mip.work_end
             << " effort-s at the end";
           if (mip.work_root >= 0.0)
             w << ", " << mip.work_root << " at the end of the root";
-          std::cout << lg::log_row_cont(w.str());
+          beers::util::log_out() << lg::log_row_cont(w.str());
         }
         // Columns: runs, runs with a point in hand at their start, runs that
         // found a point, runs with an accepted point, what was charged, wall,
@@ -329,7 +329,7 @@ namespace beers
             << std::setw(6) << "found" << std::setw(5) << "acc"
             << std::setw(10) << unit << std::setw(9) << "wall-s"
             << "  own/pool/cap/clamp/probe/deadline/skipped  charges\n";
-        std::cout << hdr.str();
+        beers::util::log_out() << hdr.str();
         static const char* const kAccount[] = {"none", "root pool",
                                                "node pool", "own"};
         for (int k = 0; k < int(rows.size()); ++k)
@@ -364,7 +364,7 @@ namespace beers
             if (t.lp_iterations >= 0)
               os << ", " << t.lp_iterations << " LP it.";
             if (k == credit) os << "  final incumbent";
-            std::cout << os.str() << "\n";
+            beers::util::log_out() << os.str() << "\n";
           }
         {
           std::ostringstream os;
@@ -375,7 +375,7 @@ namespace beers
                                : std::string("no heuristic row matches"));
           else
             os << "none";
-          std::cout << lg::log_row_cont(os.str());
+          beers::util::log_out() << lg::log_row_cont(os.str());
         }
         if (!mip.incumbents_by_source.empty())
           {
@@ -383,7 +383,7 @@ namespace beers
             os << "incumbents by source";
             for (const auto& e : mip.incumbents_by_source)
               os << " " << e.first << " " << e.second;
-            std::cout << lg::log_row_cont(os.str());
+            beers::util::log_out() << lg::log_row_cont(os.str());
           }
         // The rows that charge a pool add up to what the pool was charged,
         // in the same units in both modes.
@@ -397,7 +397,7 @@ namespace beers
              << double(budget_.heur_charged_total_) << " (rows "
              << root_rows << "), node " << double(padm_node_.secs)
              << " (rows " << node_rows << ")";
-          std::cout << lg::log_row_cont(os.str());
+          beers::util::log_out() << lg::log_row_cont(os.str());
         }
       }
 

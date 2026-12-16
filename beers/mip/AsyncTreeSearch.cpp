@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "beers/util/env_flag.hpp"
+#include "beers/util/log_layout.hpp"
 #include "mip/HighsCliqueTable.h"
 #include "mip/HighsDomain.h"
 #include "mip/HighsLpRelaxation.h"
@@ -781,7 +782,7 @@ bool AsyncTreeSearch::finish() {
 // says so.  queues-peak: the largest footprint of all worker queues
 // together; live-peak: the largest footprint of one live queue.
 void AsyncTreeSearch::reportAsyncTree(const char* tail) {
-  // A silenced solve (output_flag=false) writes nothing to std::cout
+  // A silenced solve (output_flag=false) writes nothing to the run log
   // (issue #445).
   if (!submip && options_mip_->output_flag &&
       beers::util::beers_verbose()) {
@@ -794,7 +795,7 @@ void AsyncTreeSearch::reportAsyncTree(const char* tail) {
         double(tally.peakFootprintBytes.load(std::memory_order_relaxed)) /
             1048576.0,
         live_peak / 1048576.0);
-    std::cout << "[async-tree] workers=" << k
+    beers::util::log_out() << "[async-tree] workers=" << k
               << " steals=" << st.steals.load()
               << " pauses=" << st.pauses.load() << mem
               << " capcuts-parallel="

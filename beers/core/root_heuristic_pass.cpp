@@ -1244,11 +1244,11 @@ namespace beers
         switch (stop_reason())
           {
             case StopReason::kAtBound:
-              std::cout << "  (root bound " << m_.facts.root_dual_bound_
+              beers::util::log_out() << "  (root bound " << m_.facts.root_dual_bound_
                         << " attained: remaining root heuristics skipped)\n";
               break;
             case StopReason::kBudget:
-              std::cout << "  (heuristic budget " << m_.budget.heur_pool_
+              beers::util::log_out() << "  (heuristic budget " << m_.budget.heur_pool_
                         << "s spent (" << m_.budget.heur_spent_
                         << "s), wall left "
                         << wall_left_now() << "s: chain stopped)\n";

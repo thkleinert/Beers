@@ -213,7 +213,7 @@ HighsInt HighsMipSolverData::complementarityRedcostTighten(
       sol.col_dual, sol.col_value, dom.col_lower_, lprelax.getObjective(),
       dom);
   if (num_changes && complRedcostLog())
-    printf("[compl-redcost] node: %d tightenings (gap=%g%s)\n",
+    beers::util::log_printf("[compl-redcost] node: %d tightenings (gap=%g%s)\n",
            (int)num_changes, upper_limit - lprelax.getObjective(),
            dom.infeasible() ? ", infeasible" : "");
   return num_changes;
@@ -244,7 +244,7 @@ void HighsMipSolverData::complementarityAddRootRedcost(
       upd(pair.second);
     }
     for (const auto& pair : model->bilevel_.row_pairs) upd(pair.second);
-    printf("[compl-redcost] root snapshot: obj=%g max pair redcost=%g\n",
+    beers::util::log_printf("[compl-redcost] root snapshot: obj=%g max pair redcost=%g\n",
            compl_root_.lpobj, maxd);
   }
 }
@@ -919,7 +919,7 @@ HighsInt HighsMipSolverData::complementarityRootProbe(
     // buffered candidate can improve the incumbent; they are dropped.
     getDomain().markInfeasible();
     if (complRedcostLog())
-      printf("[compl-probe] proved no improvement below cutoff\n");
+      beers::util::log_printf("[compl-probe] proved no improvement below cutoff\n");
     return (HighsInt)decisions.size();
   }
   for (const auto& d : decisions) {
@@ -950,7 +950,7 @@ HighsInt HighsMipSolverData::complementarityRootProbe(
     fprintf(stderr, "[compl-probe] improving-solution LB harvested: %.10g\n",
             improving_lb);
   if (complRedcostLog() && !decisions.empty())
-    printf("[compl-probe] %d sides decided (%s%s)\n", (int)decisions.size(),
+    beers::util::log_printf("[compl-probe] %d sides decided (%s%s)\n", (int)decisions.size(),
            use_lp ? "lp-backed" : "propagation-only",
            getDomain().infeasible() ? ", domain infeasible" : "");
   // The parallel pass's buffered candidates, on the main thread, after its
@@ -974,7 +974,7 @@ HighsInt HighsMipSolverData::complementarityPropagateRootRedcost() {
       compl_root_.redcost, compl_root_.value, compl_root_.lower,
       compl_root_.lpobj, getDomain());
   if (num_changes && complRedcostLog())
-    printf("[compl-redcost] root: %d tightenings (gap=%g%s)\n",
+    beers::util::log_printf("[compl-redcost] root: %d tightenings (gap=%g%s)\n",
            (int)num_changes, upper_limit - compl_root_.lpobj,
            getDomain().infeasible() ? ", infeasible" : "");
   if (num_changes && !getDomain().infeasible()) getDomain().propagate();

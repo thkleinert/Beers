@@ -10,6 +10,7 @@
 // -----------------------------------------------------------------------------
 
 #include <beers/data/instance_loader.h>
+#include <beers/util/log_layout.hpp>
 
 namespace beers
 {
@@ -159,15 +160,15 @@ InstanceLoader::stamp_load(std::chrono::steady_clock::time_point from, const cha
       {
 	if (!load_timing_) return from;
 	const auto now = std::chrono::steady_clock::now();
-	// Restore cout's flags/precision afterwards: left/fixed/precision are
+	// Restore the log stream's flags/precision afterwards: left/fixed/precision are
 	// sticky, and this writes to the same stream the solver reports use.
-	const std::ios_base::fmtflags flags = std::cout.flags();
-	const std::streamsize prec = std::cout.precision();
-	std::cout << "  [load] " << std::left << std::setw(24) << label
+	const std::ios_base::fmtflags flags = beers::util::log_out().flags();
+	const std::streamsize prec = beers::util::log_out().precision();
+	beers::util::log_out() << "  [load] " << std::left << std::setw(24) << label
 		  << std::fixed << std::setprecision(3)
 		  << std::chrono::duration<double>(now - from).count() << " s\n";
-	std::cout.flags(flags);
-	std::cout.precision(prec);
+	beers::util::log_out().flags(flags);
+	beers::util::log_out().precision(prec);
 	return now;
       }
 
@@ -198,7 +199,7 @@ InstanceLoader::vars()
 		// ensure that we have a reasonably scaled bound
 		if (lb < -soft_bound)
 		  {
-		    std::cout << "Warning: model is scaled poorly! "
+		    beers::util::log_out() << "Warning: model is scaled poorly! "
 			      << "Lower bound of variable " << orig_var_idx
 			      << " is " << lb << std::endl;
 		  }
@@ -210,7 +211,7 @@ InstanceLoader::vars()
 		// ensure that we have a reasonably scaled bound
 		if (ub > soft_bound)
 		  {
-		    std::cout << "Warning: model is scaled poorly! "
+		    beers::util::log_out() << "Warning: model is scaled poorly! "
 			      << "Upper bound of variable " << orig_var_idx
 			      << " is " << ub << std::endl;
 		  }
@@ -380,7 +381,7 @@ InstanceLoader::constraints(const ::beers::util::HgsAllConstrsLhs& all_constrs_l
 	    // think about deleting these constraints
 	    if (num_nz == 0)
 	      {
-		std::cout << "Warning: original constraint " << orig_constraint_idx
+		beers::util::log_out() << "Warning: original constraint " << orig_constraint_idx
 			  << " is empty."
 			  << std::endl;
 		continue;

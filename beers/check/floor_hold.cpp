@@ -26,8 +26,9 @@
  * FLOOR_HOLD_REPORT "placed call rss_before_mb <x> rss_after_mb <y>", then
  * "latched" or "timeout", then the time it held the thread and the mutex
  * locks and floor readings of the other threads meanwhile.  It sees the line
- * through the formatted-output functions the library calls (printf and
- * fprintf, and their _FORTIFY_SOURCE forms), and the reading and the lock
+ * through the output functions the library calls: fwrite, which the run log
+ * (beers::util::log_out(), std::cout) reaches stdout through, and printf and
+ * fprintf with their _FORTIFY_SOURCE forms; and the reading and the lock
  * through fopen and pthread_mutex_lock, all interposed.  Linux and glibc
  * only.
  */
@@ -52,6 +53,8 @@ extern "C" int __vfprintf_chk(FILE* stream, int flag, const char* format,
 // implementations), so that the wrappers need no symbol lookup.
 extern "C" int __pthread_mutex_lock(pthread_mutex_t* mutex);
 extern "C" FILE* fopen64(const char* path, const char* mode);
+extern "C" size_t _IO_fwrite(const void* ptr, size_t size, size_t count,
+                             FILE* stream);
 
 namespace {
 
@@ -144,11 +147,24 @@ void tripAndHold() {
   state.store(kDone);
 }
 
+const char kStartLine[] = "[guessed-cutoff] start at work ";
+constexpr size_t kStartLength = sizeof(kStartLine) - 1;
+
 // A formatted line the library is about to print.
 void seen(const char* format) {
   if (!at_call || format == nullptr || state.load() != kIdle) return;
-  if (std::strncmp(format, "[guessed-cutoff] start at work ", 31) != 0)
+  if (std::strncmp(format, kStartLine, kStartLength) != 0)
     return;
+  caller.store(pthread_self());
+  tripAndHold();
+}
+
+// Text the library has written, `length` bytes (no terminating zero).
+void seenText(const char* text, size_t length) {
+  if (!at_call || text == nullptr || length < kStartLength ||
+      state.load() != kIdle)
+    return;
+  if (std::memcmp(text, kStartLine, kStartLength) != 0) return;
   caller.store(pthread_self());
   tripAndHold();
 }
@@ -188,6 +204,12 @@ int pthread_mutex_lock(pthread_mutex_t* mutex) {
     state.compare_exchange_strong(expected, kLatched);
   }
   return __pthread_mutex_lock(mutex);
+}
+
+size_t fwrite(const void* ptr, size_t size, size_t count, FILE* stream) {
+  const size_t n = _IO_fwrite(ptr, size, count, stream);
+  seenText(static_cast<const char*>(ptr), size * count);
+  return n;
 }
 
 int printf(const char* format, ...) {

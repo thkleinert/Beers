@@ -232,7 +232,7 @@ namespace beers
         for (const HeurCandidate& c : cands)
           if (c.cert == HeurCandidate::Cert::kAccepted)
             {
-              std::cout << "[heur-sepa] injected " << c.tag << " objective "
+              beers::util::log_out() << "[heur-sepa] injected " << c.tag << " objective "
                         << c.obj << " during root separation\n";
               data_in->user_printed_log = true;
               break;
@@ -255,7 +255,7 @@ namespace beers
                       HighsCallbackInput* data_in)
       {
         if (::beers::util::beers_env_on("BEERS_PADM_DEBUG", false))
-          std::cout << "[padm-node-debug] node query, published size="
+          beers::util::log_out() << "[padm-node-debug] node query, published size="
                     << data_out->mip_solution.size() << "\n";
         report_.stratcut_diag("node", data_out);
         // Warm-up gate for the node heuristics (PADM re-solve, user kNode
@@ -296,7 +296,7 @@ namespace beers
                   {
                     heur_.latches.node_heur_off_ = true;
                     if (::beers::util::beers_verbose())
-                      std::cout << "[node-heur] no improvement in "
+                      beers::util::log_out() << "[node-heur] no improvement in "
                                 << heur_.latches.node_heur_dry_streak_
                                 << " consecutive node passes -- disabling "
                                    "node heuristics for the rest of the "

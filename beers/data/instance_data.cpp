@@ -104,7 +104,7 @@ InstanceData::report_dimensions(bool ul_relaxed, bool ll_relaxed) const
               << "), " << nrow << " rows";
           return oss.str();
         };
-        std::cout << lg::log_row("Upper level",
+        beers::util::log_out() << lg::log_row("Upper level",
                                  level(ul_num_primal_vars, ul_num_integer_vars,
                                        ul_num_binary_vars,
                                        ul_num_primal_constraints, ul_relaxed))
@@ -133,10 +133,10 @@ InstanceData::report_structure(bool ul_relaxed, bool ll_relaxed,
         for (Count p = 0; p < B.num_nonzeros(); ++p) { B_llvars.insert(B.col(p)); B_ulrows.insert(B.row(p)); }
         for (Count p = 0; p < C.num_nonzeros(); ++p) { C_ulvars.insert(C.col(p)); C_llrows.insert(C.row(p)); }
 
-        std::cout << "[structure] LL-vars in UL-constraints: nnz=" << B.num_nonzeros()
+        beers::util::log_out() << "[structure] LL-vars in UL-constraints: nnz=" << B.num_nonzeros()
                   << " distinct-LL-vars=" << (int) B_llvars.size()
                   << " UL-rows-touched=" << (int) B_ulrows.size() << "\n";
-        std::cout << "[structure] UL-vars in LL-constraints: nnz=" << C.num_nonzeros()
+        beers::util::log_out() << "[structure] UL-vars in LL-constraints: nnz=" << C.num_nonzeros()
                   << " distinct-UL-vars=" << (int) C_ulvars.size()
                   << " LL-rows-touched=" << (int) C_llrows.size() << "\n";
 
@@ -149,13 +149,13 @@ InstanceData::report_structure(bool ul_relaxed, bool ll_relaxed,
         Index pure_leader_in_rows = 0;
         for (Index v : leadvars)
           if (!C_ulvars.count(v)) ++pure_leader_in_rows;
-        std::cout << "[structure] pure-leader cols (leader vars in A but not C): "
+        beers::util::log_out() << "[structure] pure-leader cols (leader vars in A but not C): "
                   << (int) pure_leader_in_rows << " (of "
                   << (int) ul_num_primal_vars << " leader vars, "
                   << (int) C_ulvars.size() << " coupled into LL)\n";
 
         const ZeroSumCertificate cert = zero_sum_interdiction_certificate();
-        std::cout << "[structure] zero-sum interdiction: " << (cert.ok ? "YES" : "no")
+        beers::util::log_out() << "[structure] zero-sum interdiction: " << (cert.ok ? "YES" : "no")
                   << "  (UL-pure-leader=" << (int) cert.ul_pure_leader
                   << " leader->follower-coupling=" << (int) cert.has_coupling
                   << " LLobj-no-leader=" << (int) cert.ll_obj_no_leader
@@ -166,10 +166,10 @@ InstanceData::report_structure(bool ul_relaxed, bool ll_relaxed,
         // genuinely fractional leader optimum.
         // (details: docs/internal/misc.md)
         if (cert.ok && budget_polytope_integral)
-          std::cout << "[structure] -> leader optimum is at an integral vertex; "
+          beers::util::log_out() << "[structure] -> leader optimum is at an integral vertex; "
                        "solvable as binary interdiction, not general LPCC\n";
         else if (cert.ok)
-          std::cout << "[structure] -> zero-sum coupling holds but no recognized "
+          beers::util::log_out() << "[structure] -> zero-sum coupling holds but no recognized "
                        "unit-cardinality leader budget row was found; leader is "
                        "NOT guaranteed binary at the LP-LP relaxation optimum\n";
       }

@@ -12,6 +12,8 @@
 #include <atomic>
 #include <cmath>
 #include <condition_variable>
+#include <cstdarg>
+#include <iostream>
 #include <mutex>
 #include <vector>
 
@@ -620,12 +622,63 @@ namespace beers::util
 
   bool live_rows_enabled()
   {
-    return log_styled() && !beers_verbose();
+    return log_terminal() && !beers_verbose();
   }
 
   void set_live_display(LiveDisplay* display)
   {
     live_display().store(display);
+  }
+
+  namespace
+  {
+    // The stream set_log_stream installed; nullptr: std::cout.
+    std::atomic<std::ostream*>& log_stream()
+    {
+      static std::atomic<std::ostream*> stream{nullptr};
+      return stream;
+    }
+  }  // namespace
+
+  std::ostream& log_out()
+  {
+    std::ostream* stream = log_stream().load(std::memory_order_acquire);
+    return stream ? *stream : std::cout;
+  }
+
+  bool log_stream_is_stdout()
+  {
+    return log_stream().load(std::memory_order_acquire) == nullptr;
+  }
+
+  void set_log_stream(std::ostream* stream)
+  {
+    log_stream().store(stream == &std::cout ? nullptr : stream,
+                       std::memory_order_release);
+  }
+
+  void log_printf(const char* format, ...)
+  {
+    char small[512];
+    va_list args;
+    va_start(args, format);
+    va_list again;
+    va_copy(again, args);
+    const int n = std::vsnprintf(small, sizeof small, format, args);
+    va_end(args);
+    if (n < 0) {
+      va_end(again);
+      return;
+    }
+    if (size_t(n) < sizeof small) {
+      va_end(again);
+      log_out().write(small, n);
+      return;
+    }
+    std::string text(size_t(n) + 1, '\0');
+    std::vsnprintf(&text[0], text.size(), format, again);
+    va_end(again);
+    log_out().write(text.data(), n);
   }
 
   int live_reserved_rows(int rows)
