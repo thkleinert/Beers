@@ -61,10 +61,10 @@ namespace beers { namespace core {
       // that pass injected)?  Read by the bilevel_dvs_no_point lane.
       bool last_pass_found_ = false;
 
-      // Shared hard-stop for ALL node heuristics (padm/round-node): after
-      // node_heur_dry_max_ CONSECUTIVE Dive callbacks in which at least one
-      // node heuristic actually ran but NONE improved the incumbent, latch
-      // them all off for the rest of the solve.  Conservative: never fires
+      // Hard-stop for node PADM, the built-in node heuristic: after
+      // node_heur_dry_max_ CONSECUTIVE Dive callbacks in which it actually
+      // ran but did not improve the incumbent, latch it off for the rest of
+      // the solve.  Conservative: never fires
       // before a run has had its chance.  BEERS_NODE_HEUR_DRY_MAX=0 opts out.
       // (motivating measurement: docs/heuristics.md)
       bool  node_heur_off_ = false;             // latched off for the solve

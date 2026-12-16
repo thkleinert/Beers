@@ -75,6 +75,7 @@ namespace beers
           facts_(facts), injector_(injector)
       {}
 
+    private:
       // The primal columns the B&B model carries as INTEGER after build --
       // the linking columns enable_sd_exact_mode declared binary
       // (declare_linking_binary) and MIP-LP's integer upper level,
@@ -153,6 +154,7 @@ namespace beers
       void
       ensure_padm_problem();
 
+    public:
       // Root PADM run from the published point, or from `greedy_seed` with
       // an objective cut below it when one is in hand (null: none).
       // `pass_best` is the best objective earlier engines of
@@ -187,6 +189,7 @@ namespace beers
       PadmBuildInputs
       padm_build_inputs() const;
 
+    private:
       // A fresh, fully built PADM instance on `threads` HiGHS threads, output
       // off unless BEERS_PADM_SOLVER_LOG.  `in` == nullptr reads the KKT
       // model directly (apply_padm_integrality / apply_padm_dual_bounds,
@@ -283,6 +286,7 @@ namespace beers
       // (measurements: docs/determinism.md, "Node-PADM work budget")
       static constexpr double kNodePadmSafetyClampFactor = 5.0;
 
+    public:
       // A root PADM LANE: a COLD run on its own instance, from the root LP
       // point alone -- no greedy warm start, no objective cut, no warm
       // bases.  `seed_duals` seeds the root duals (warmstart_2nd, the
@@ -337,7 +341,8 @@ namespace beers
       padm_run_node(const HighsCallbackOutput* data_out,
                       HighsCallbackInput* data_in);
 
-      // Shared scaffold of the node heuristics (padm/round):
+    private:
+      // Scaffold of node PADM (padm_run_node is its one caller):
       // published-point check, cumulative wall pool (5% of the B&B limit),
       // skip cadence with exponential backoff after dry runs, and the
       // injected/dry bookkeeping plus the one-line report.  Engine-specific
@@ -358,7 +363,6 @@ namespace beers
                          const std::function<bool()>& prepare,
                          const std::function<int(Real, Real&)>& invoke);
 
-    private:
       const KktView v_;
       PadmState& padm_;
       HeuristicBudget& budget_;

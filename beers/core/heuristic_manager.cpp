@@ -78,16 +78,14 @@ HeuristicManager::configure_root_engines(const InstanceData& data,
         // behaviour changes on one knob, and a regression in that band
         // attributable to neither.)
         //
-        // Why ordering and not disabling.  A high coupling fraction is
+        // Why the completion is gated.  A high coupling fraction is
         // exactly the signal that an ARBITRARY follower completion cannot
         // satisfy the upper-level rows, so greedy's point is likely WEAK
         // there.  A weak point is not merely useless, it is expensive: it
         // takes the chain's opening slot, it draws down the soft pool, and
         // it flips the "no point exists yet" cap override that hands PADM
-        // the whole remaining effort (kkt_heuristics.hpp, padm_run_root's
-        // min_cap).  So greedy must not PRE-EMPT PADM here -- but it should
-        // still get its shot afterwards, because when PADM comes back empty
-        // greedy's point is the only one there is.
+        // the whole remaining effort (padm_run_root's min_cap,
+        // RootHeuristicPass::padm_min_cap).
         //
         // MEASURED, 19 instances, both signs present:
         //   neos-933966_50_50 (coupling 0.2594, minimisation) greedy-first
@@ -97,21 +95,15 @@ HeuristicManager::configure_root_engines(const InstanceData& data,
         //   neos-934278_50_50 (coupling 0.2986) PADM finds nothing either
         //     way and greedy's 468435 is still accepted -- the first primal
         //     ever produced on that instance.
-        // Reverting to "disable the completion above the threshold" would
-        // recover the first and throw the second away.
+        // Gating the completion recovers the first and gives the second
+        // away; the gate below prices that loss.
         //
-        // Ordering alone recovers 934278 but NOT 933966, and the reason
-        // matters: greedy's PRIMARY pass still produces its point before
+        // Running the completion AFTER PADM instead does not recover
+        // 933966: greedy's PRIMARY pass still produces its point before
         // padm-alt is reached, so have_point() is already true there and
-        // padm-alt's cap still collapses to 0.  The budget comes back from
-        // the QUALITY gate (have_point, root_heuristic_pass.cpp), which
-        // stops a 99.93%-gap point from counting as a point.  The two are
-        // one change in two commits.
-        //
-        // The SWEEP keeps the gate as a DISABLE: its evidence is a COST
-        // argument (2*|cand_| follower LPs per committed move against 0 hits
-        // in 16 gated instances) and nothing about the completion's
-        // tie-break makes a hill climb over rejected leaders cheaper.
+        // padm-alt's cap still collapses to 0.  The QUALITY gate
+        // (have_point, root_heuristic_pass.cpp), which stops a 99.93%-gap
+        // point from counting as a point, is what returns that budget.
         //
         // CAVEAT to revisit: in that sample every coupling-heavy model is a
         // _50_50 split, so predicate and split are confounded.

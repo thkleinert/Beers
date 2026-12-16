@@ -90,6 +90,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   point-in-hand test), `CandidateInjector` (try, inject, KKT point
   assembly) and `HeuristicReport` (table, attribution, heuristics report);
   trees and output identical.
+- The heuristic driver files include the headers they use (the forked
+  `mip/HighsMipSolverData.h` only in the two that use its solution-source
+  values), `PadmDriver`'s internal functions are private, the end-of-root
+  entry has no forwarder, the generic primal-dual injection is
+  `inject_primal_dual`, and comments describing removed orderings and
+  callbacks are corrected; trees and output identical.
 - A pull request opened against `main`, the stable branch, is moved to
   `develop` by the `retarget-pr` workflow, except a `release/*` or
   `hotfix/*` branch and the owner's own; `CONTRIBUTING.md`, `RELEASING.md`

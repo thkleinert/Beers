@@ -407,8 +407,8 @@ void
 Solver::setup_heuristics(const Options& options,
                        std::vector<std::pair<std::string, Real>>& prep_phases)
       {
-        // Root heuristics (PADM, greedy, LP-point rounding): run after
-        // root-node evaluation via the HiGHS user-solution callback,
+        // Root heuristics (PADM, greedy, LP-point rounding): run at the
+        // root through the MIP solver's heuristic hook (MipHeuristicHook),
         // warm-started from the root LP point; the manager injects the best
         // candidate as a first incumbent for the B&B.
         {
