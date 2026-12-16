@@ -384,7 +384,7 @@ leaf, time, memory or objective-target limit, the free-memory floor
 included), no call starts and a
 running call ends at the sub-MIP's next limit check; its presolve
 (`HPresolve::checkTimeLimit` and the probing loop) and its
-complementarity root probe (`probePass`) poll the flag as well, so a
+complementarity root probe (`ProbePass`) poll the flag as well, so a
 stop that comes during them ends the call within a few milliseconds
 (issue #325; ctest `beers_floor_during_submip_root`).  The restart
 request was checked to be set and served at `-j 4` (K5050W15.KNP and
