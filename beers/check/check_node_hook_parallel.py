@@ -10,8 +10,8 @@ kept) and the main thread replays them at the next sync
 hook saw only the node points of the serial phase before the workers
 existed.  BEERS_PADM_DEBUG prints one `[padm-node-debug] node query` line
 per node call of the hook, -V the `[node-hook]` counts of the deferral.
-BEERS_TEST_PADM_NODE_FREQ=1 publishes every evaluated open node and
-BEERS_NODE_HEUR_START=0 drops the warm-up.  Both modes run -r lp-lp.
+BEERS_TEST_PADM_NODE_FREQ=1 publishes every evaluated open node.  Both
+modes run -r lp-lp.
 
   async    -j 2: the asynchronous tree, under a node limit.  Its pauses
            come with a buffered worker solution or the 5 s WALL heartbeat
@@ -52,8 +52,8 @@ from pathlib import Path
 
 mode, solver, root = sys.argv[1], sys.argv[2], Path(sys.argv[3])
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("BEERS_")}
-ENV.update(BEERS_PADM_DEBUG="1", BEERS_NODE_HEUR_START="0",
-           BEERS_TEST_PADM_NODE_FREQ="1", BEERS_ALLOW_MIP_LP="1")
+ENV.update(BEERS_PADM_DEBUG="1", BEERS_TEST_PADM_NODE_FREQ="1",
+           BEERS_ALLOW_MIP_LP="1")
 INSTANCE = {"async": ("benchmark-pure-integer/mod010-0.500000", "lp-lp"),
             "barrier": ("synthetic/synth_barrier_mkp", "mip-lp")}
 CAP = 16  # beers::mip::UserSolutionState::kMaxDeferredNodeQueries

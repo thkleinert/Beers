@@ -81,7 +81,7 @@ namespace beers
       KktHeuristics(const KktView& v, HeuristicManager& heur)
         : v_(v), heur_(heur),
           injector_(v_, heur_.results),
-          report_(v_, heur_.results, heur_.budget, heur_.padm.padm_node_,
+          report_(v_, heur_.results, heur_.budget,
                   heur_.user.heuristics, heur_.sc_diag_nodes_),
           greedy_(v_, heur_.greedy, heur_.rounding, heur_.budget,
                   heur_.latches, heur_.results, heur_.options, heur_.facts,
@@ -169,8 +169,7 @@ namespace beers
       // whose cost is a handful of LP solves; PADM stays on the one-shot
       // portfolio passes.  A pair-side face dedup keeps a stalling
       // separation loop from paying twice for the same answer, and the
-      // shared root pool -- re-grown with the separation work done so far,
-      // same heur_pool_size sizing -- bounds the lane's total spend.
+      // heuristic ledger admits and charges every run.
       void
       sepa_round_heuristics(const HighsCallbackOutput* data_out,
                             HighsCallbackInput* data_in);

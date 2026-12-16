@@ -83,15 +83,16 @@ inline bool heuristicPointInHand(double best, double bound) {
 // Cumulative over the solve.  Nothing reads it but the report.
 struct MipHeuristicTally {
   // Why a run ended: its own rule (converged, dry, found, gave up); the
-  // shared pool or allowance its cap came from; its own per-call cap; the
+  // ledger account its cap came from; its own per-call cap; the
   // tick clamp inside a block solve; the progress probe; the wall deadline;
   // and the calls the engine was due but a budget refused (not runs).
-  enum Stop { kOwn = 0, kPool, kCap, kClamp, kProbe, kDeadline, kSkipped,
+  enum Stop { kOwn = 0, kAllowance, kCap, kClamp, kProbe, kDeadline, kSkipped,
               kStopCount };
-  // The account the engine charges: none, the shared root pool, the node
-  // pool, or an account of its own (CLNS's ladder budget, a user
-  // heuristic's, the guessed cutoff's LP iterations).  Set by the engine.
-  enum Account { kNoAccount = 0, kRootPool, kNodePool, kOwnAccount };
+  // The account the engine charges: none, the heuristic ledger of the
+  // solve (its P and N accounts, beers/core/heuristic_budget.h), an account
+  // of its own (the guessed cutoff's LP iterations), or the user
+  // heuristics' ledger.  Set by the engine.
+  enum Account { kNoAccount = 0, kLedger, kOwnAccount, kUserLedger };
   std::string name;          // the engine's row (display name)
   char source = 0;           // tree-table letter of its points (0: none)
   int64_t calls = 0;         // runs
@@ -105,8 +106,10 @@ struct MipHeuristicTally {
   bool points_measured = true;
   Account account = kNoAccount;
   // What the engine charged its account (or would charge): effort seconds
-  // under BEERS_DETERMINISTIC, its budget's wall seconds otherwise.
+  // under BEERS_DETERMINISTIC, its budget's wall seconds otherwise; of it,
+  // the part charged to the ledger's no-point account N.
   double effort = 0.0;
+  double effort_n = 0.0;
   double wall = 0.0;         // wall seconds
   int64_t stops[kStopCount] = {};
   // The engine's unit where it is LP iterations (the guessed-cutoff and
@@ -132,9 +135,36 @@ struct MipHeuristicReport {
   std::vector<std::pair<char, int64_t>> incumbents_by_source;
 };
 
+// A ledger admission of an engine the MIP solver runs itself (CLNS): whether
+// it may start, its cap (fixed now) and the account it draws (opaque to the
+// MIP solver; handed back with the charge).
+struct MipHeuristicGrant {
+  bool admitted = true;
+  double cap = 0.0;
+  int account = 0;
+};
+
 class MipHeuristicHook {
  public:
   virtual ~MipHeuristicHook() = default;
+  // The heuristic ledger's services (beers/core/heuristic_budget.h).  The
+  // solve's own work W in effort seconds (SolveWork.h), handed over on the
+  // solving thread before every runHeuristics and every admission below.
+  virtual void noteSolveWork(double solve_work) {}
+  // The end of the first root evaluation: the ledger's tree phase starts.
+  virtual void noteRootEnd() {}
+  // Admission and charge of an engine the MIP solver runs itself (its row
+  // is the MIP solver's, MipCounters): `point_in_hand`
+  // (heuristicPointInHand) picks the account, `floor` is its minimum to
+  // start, `cap` its own per-call cap.  Without a hook the engine runs on
+  // its own cap.
+  virtual MipHeuristicGrant admitHeuristic(bool point_in_hand,
+                                        double floor, double cap) {
+    MipHeuristicGrant g;
+    g.cap = cap;
+    return g;
+  }
+  virtual void chargeHeuristic(const MipHeuristicGrant& grant, double effort) {}
   // The heuristics report, called once at the end of the solving report
   // of the top-level solve (prints under -V only).
   virtual void reportHeuristics(const MipHeuristicReport& report) {}

@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """The solve's own work W and the heuristics report (issue #461).
 
-Each case solves one instance twice at -j 1 with -V, node-limited and with
-the node heuristics' warm-up at 0 so node PADM runs, and checks:
+Each case solves one instance twice at -j 1 with -V, node-limited, and
+checks:
 
   * the Work row: W > 0 and W at the end of the root <= W at the end;
   * W's joint part against an independent reading: at -j 1, without
     fallback or recovery LPs, it is the master joint LP's work, which the
     report prints as "Synthetic ticks" (HighsLpRelaxation::effort, read
     directly, not through the work accounts);
-  * the Heuristics table: the rows that charge the root pool and the node
-    pool add up to what those pools were charged (the "pools charged" line);
+  * the Heuristics table: every built-in engine's row charges the heuristic
+    ledger, the rows add up to what its two accounts were charged (the
+    "ledger" line), and node PADM ran in at least one case;
   * determinism: both runs print the same Work rows and the same table
     except for the wall column.
 
@@ -38,13 +39,16 @@ ROW = re.compile(
 SYNTH = re.compile(r"^  Synthetic ticks +([0-9]+)$", re.M)
 WORKERS = re.compile(r"tree workers: ([0-9.]+) master, ([0-9.]+) others, "
                      r"([0-9.]+) retired$", re.M)
+BUILTIN = ("Completion", "Polish", "PADM", "DVS", "CLNS")
 TPS = float(os.environ.get("BEERS_TICKS_PER_SEC", "2.1e8"))
-POOLS = re.compile(r"pools charged: root (\S+) \(rows (\S+)\), "
-                   r"node (\S+) \(rows (\S+)\)")
+LEDGER = re.compile(r"ledger (?:at the end of the root: .*; )?at the end: "
+                    r"P (\S+) / spent (\S+) / left (\S+), "
+                    r"N (\S+) / spent (\S+) / left (\S+) "
+                    r"\(rows (\S+) \+ (\S+)\)")
 
 
 def run(instance, mode, nodes):
-    env = dict(os.environ, BEERS_DETERMINISTIC="1", BEERS_NODE_HEUR_START="0")
+    env = dict(os.environ, BEERS_DETERMINISTIC="1")
     if mode == "mip-lp":
         env["BEERS_ALLOW_MIP_LP"] = "1"  # internal relaxation (solver_options.md)
     args = [solver, "-i", os.path.join(instances, instance), "-r", mode,
@@ -71,15 +75,20 @@ def run(instance, mode, nodes):
         f"Synthetic ticks {synth.group(1)}")
     rows = ROW.findall(out)
     assert rows, out
-    pools = POOLS.search(out)
-    assert pools, out
-    root_pool, root_rows, node_pool, node_rows = map(float, pools.groups())
-    assert abs(root_pool - root_rows) <= 1e-9 * max(1.0, root_pool), pools.group(0)
-    assert abs(node_pool - node_rows) <= 1e-9 * max(1.0, node_pool), pools.group(0)
+    ledger = LEDGER.search(out)
+    assert ledger, out
+    _, p_spent, _, _, n_spent, _, p_rows, n_rows = map(float, ledger.groups())
+    # printed to 1e-6 each
+    assert abs(p_spent - p_rows) <= 3e-6 + 1e-9 * p_spent, ledger.group(0)
+    assert abs(n_spent - n_rows) <= 3e-6 + 1e-9 * n_spent, ledger.group(0)
+    # every built-in engine's row charges the ledger
+    for r in rows:
+        if r[0].strip().split(" (")[0] in BUILTIN:
+            assert r[8].startswith("ledger"), r
     # what is deterministic: every column but the wall
     table = [(r[0].strip(), r[1], r[2], r[3], r[4], r[5], r[7], r[8])
              for r in rows]
-    return (w.group(0), p.group(0), tuple(table), pools.group(0)), out
+    return (w.group(0), p.group(0), tuple(table), ledger.group(0)), out
 
 
 cases = (
@@ -88,14 +97,15 @@ cases = (
     # the completion and its polish ahead of PADM, DVS
     ("benchmark-interdiction/general20-20-10-20-20-4", "lp-lp", 300),
 )
-node_pool_seen = False
+node_padm_seen = False
 for instance, mode, nodes in cases:
     a, out = run(instance, mode, nodes)
     b, _ = run(instance, mode, nodes)
     assert a == b, f"{instance} {mode}: not repeatable\n{a}\n{b}"
-    node_pool_seen = node_pool_seen or "node pool" in out
+    node_padm_seen = node_padm_seen or any(
+        r[0] == "PADM (nodes)" and int(r[1]) > 0 for r in a[2])
     print(f"{instance} {mode}: {a[0].strip()}; {len(a[2])} rows; {a[3]}")
-assert node_pool_seen, "no case ran node PADM"
+assert node_padm_seen, "no case ran node PADM"
 
 # -j 2: the other workers and the destroyed ones (TreeSearchDriver::
 # destroyOldWorkers retires their tallies at a restart).

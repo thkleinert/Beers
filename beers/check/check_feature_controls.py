@@ -121,8 +121,12 @@ for args in (["--preset", "literature", "-o", "bilevel_complementarity_branching
 
 # Exercise successful node PADM, not just the absence of a message on a run
 # where the heuristic never fired. Both runs keep the same solve options.
-padm_env = {"BEERS_NODE_HEUR_START": "0", "BEERS_TEST_PADM_NODE_FREQ": "1",
-            "BEERS_NODE_HEUR_DRY_MAX": "1"}
+# Without root heuristics the root spends nothing, so the tree's point
+# account is the share q W of the solve's work alone: a low policy rate
+# makes W large enough in effort seconds for several node runs (one dry
+# run fires the dry-streak switch).
+padm_env = {"BEERS_TEST_PADM_NODE_FREQ": "1",
+            "BEERS_NODE_HEUR_DRY_MAX": "1", "BEERS_TICKS_PER_SEC": "2e5"}
 padm_args = ["--preset", "literature", "--no-builtin-root-heur"]
 quiet = run(padm_args, env=padm_env, verbose=False)
 verbose = run(padm_args + ["-V"], env=padm_env)

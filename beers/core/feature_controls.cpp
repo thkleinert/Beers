@@ -155,6 +155,10 @@ namespace beers::core
       // The pool draw of the root completion: the completion is bounded by
       // the wall deadline and the effort left.
       "BEERS_HEUR_COMPLETION_UNCAPPED",
+      // The root pool's fraction of the time limit and the node
+      // heuristics' warm-up: the heuristic ledger (#461) sizes every
+      // engine's effort from the solve's work.
+      "BEERS_HEUR_POOL_FRAC", "BEERS_NODE_HEUR_START",
       // The node query frequency under its environment names: the solver
       // sets it on the KKT model (node PADM, the registered node
       // heuristics), and code that drives a solver object sets it through
@@ -735,18 +739,6 @@ namespace beers::core
                    " was removed and its value is fixed in the code; unset "
                    "it.\n";
         }
-    // BEERS_HEUR_POOL_FRAC is read, but a number <= 0 selected the
-    // root-work heuristic pool, which was removed.
-    if (const char* v = std::getenv("BEERS_HEUR_POOL_FRAC"))
-      {
-        char* end = nullptr;
-        const double x = std::strtod(v, &end);
-        if (end != v && *end == '\0' && x <= 0)
-          msg += std::string("Error: BEERS_HEUR_POOL_FRAC=") + v +
-                 " selected the root-work heuristic pool, which was "
-                 "removed; set a fraction > 0 of the time limit (default "
-                 "0.05) or unset it.\n";
-      }
     // Any other name under an old prefix: the solver reads it only under
     // its new spelling.
 #if defined(_WIN32)

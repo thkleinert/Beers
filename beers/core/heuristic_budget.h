@@ -1,11 +1,11 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  HeuristicBudget: the time and effort budget of the KKT heuristics.
-///         The branch-and-bound time limit they are sized from, the soft
-///         pool of the root-heuristic chain and its draw-down, the hard
-///         wall allowance after preparation with its callback-entry
-///         anchor, the cap formula every engine uses, and the node pools.
-///         One member of HeuristicManager (`budget`).
+///         The heuristic ledger of the solve (HeuristicLedger: one for the
+///         built-in engines, one for the user heuristics), the -t deadline
+///         the caps are clamped to, the hard wall allowance after
+///         preparation with its callback-entry anchor, and the cap formula
+///         every engine uses.  One member of HeuristicManager (`budget`).
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -20,6 +20,84 @@
 #include <beers/util/det_effort.hpp>
 
 namespace beers { namespace core {
+  // ---- The heuristic ledger (issue #461) ---------------------------------
+  // One per solve; nothing in it is reset per pass or at a restart.  Unit:
+  // effort seconds, what the engines charge (BEERS_TICKS_PER_SEC work units
+  // under BEERS_DETERMINISTIC, wall seconds otherwise).  Reference: W, the
+  // solve's own work so far with every heuristic excluded (beers/mip/
+  // SolveWork.h), handed over by the MIP solver before every heuristic call
+  // (MipHeuristicHook::noteSolveWork), in effort seconds of ticks in both
+  // modes.  Two accounts:
+  //   P, a point in hand (heuristicPointInHand): O + q W during the root,
+  //      min(O, P spent at the end of the root) + q W in the tree -- the
+  //      unused offset lapses at the end of the root, and a root that spent
+  //      more than O pays the excess back out of the tree's share;
+  //   N, no point in hand: one total N per solve over every no-point run.
+  // A call is admitted at its start (admit) and charged at its end
+  // (charge); nothing pauses or resumes.  Design: docs/heuristics.md, "The
+  // heuristic ledger".
+  struct HeuristicLedger
+  {
+      using Real = double;
+      enum class Account { kP = 0, kN = 1 };
+
+      // The rule's constants (one value each, no option).
+      static constexpr Real kOffset = Real(5);       // O
+      static constexpr Real kShare = Real(0.05);     // q
+      static constexpr Real kNoPoint = Real(45);     // N
+
+      // What a call is granted at its start: its account, whether it may
+      // run, its cap (min(C_h, left), fixed now), and for a run that may
+      // find a point on N, what P has left for the rest of it.
+      struct Grant
+      {
+        Account account = Account::kP;
+        bool admitted = false;
+        Real cap = Real(0);
+        Real p_left = Real(0);
+      };
+
+      // The last W handed over (effort seconds).
+      void note_work(Real w) { if (w > work_) work_ = w; }
+      Real work() const { return work_; }
+      // The end of the first root evaluation: the root's P spend is
+      // recorded and the tree's allowance takes over.  Once per solve.
+      void end_root();
+      bool in_tree() const { return tree_; }
+
+      Real allowance(Account a) const;
+      Real spent(Account a) const
+      { return a == Account::kP ? p_spent_ : n_spent_; }
+      Real left(Account a) const;
+
+      // Admission of a call with `point_in_hand`, its minimum F to start
+      // and its per-call cap C (+inf: none): with a point it draws P;
+      // without one N while N has F left, else P.  Admitted only if its
+      // account has at least F left.
+      Grant admit(bool point_in_hand, Real floor, Real per_call_cap) const;
+      // The charge of a call when it ends: `effort` in its account, or for
+      // a run that started on N and found a point, `to_n` on N and the
+      // rest on P.
+      void charge(const Grant& g, Real effort);
+      void charge_split(Real to_n, Real to_p);
+
+      // Root-end snapshot for the report: allowance, spent, left per
+      // account (-1: the root has not ended).
+      Real p_spent_at_root_end() const { return p_root_spent_; }
+      Real n_spent_at_root_end() const { return n_root_spent_; }
+      Real w_at_root_end() const { return w_root_; }
+      Real allowance_at_root_end(Account a) const;
+
+    private:
+      Real work_ = Real(0);
+      bool tree_ = false;
+      Real p_spent_ = Real(0);
+      Real n_spent_ = Real(0);
+      Real p_root_spent_ = Real(-1);
+      Real n_root_spent_ = Real(-1);
+      Real w_root_ = Real(-1);
+  };
+
   struct HeuristicBudget
   {
       using Real = double;
@@ -33,83 +111,6 @@ namespace beers { namespace core {
       Real  bnb_time_limit  = Real(3600);
       Real  nominal_time_limit = Real(3600);
 
-      // ---- Root-heuristic budget (BEERS_HEUR_POOL_FRAC) ---------------------
-      // ONE pool for the whole root-heuristic phase, drawn down in run order.
-      // Until 2026-09-15 it was sized from the work the solve had ALREADY
-      // done rather than from a fraction of the user's time limit.
-      //
-      // The old per-heuristic fractions (greedy 5%, PADM 10% of
-      // bnb_time_limit) had two defects.  They made the SEARCH a function of
-      // -t: on ex9_0_100 greedy got 15.0s / 3.0s / 2.0s at -t 300 / 60 / 40
-      // and produced three different trees, so re-running with a larger limit
-      // could return a worse answer.  And they were independent slices, so a
-      // greedy that finished in 0.008s (2AP05-1) handed PADM nothing back.
-      //
-      // heur_clock() at the root callback measures presolve + root LP +
-      // separation -- the only instance-intrinsic cost available at that
-      // moment, in the same units the heuristics will spend, and (under the
-      // default BEERS_DETERMINISTIC) denominated in synthetic ticks rather than
-      // wall clock.  So the pool is deterministic and scales with instance
-      // hardness by construction.
-      // 2026-09-15 REDESIGN.  The pool is now a SOFT budget for the whole
-      // consecutive chain (completion -> PADM -> sweep), sized as a fixed
-      // FRACTION of the user's time limit instead of from root work, and
-      // checked BETWEEN engines rather than inside them:
-      //
-      //   * completion runs UNCAPPED (the wall deadline is its only bound).
-      //     A truncated follower LP yields NOTHING -- that is the whole
-      //     mechanism behind the five no-primal instances -- so cutting an
-      //     engine off mid-run does not save work, it destroys it.
-      //   * PADM then runs unconditionally while we are under the budget.
-      //   * if an engine finishes with a POINT in hand and the accumulated
-      //     heuristic spend is over the budget, the chain stops.  With NO
-      //     point we keep going: a point is worth more than the budget.
-      //
-      // SIZING (BEERS_HEUR_POOL_FRAC, default 0.05 -> 15 s at -t 300), and the
-      // value was MEASURED, not assumed.  The old formula's two tails pull
-      // in opposite directions and only one of them is visible from the
-      // instances that motivated this:
-      //
-      //   * upper tail: `1.5 * root_work` gives ~117 s on
-      //     neos-5104907-jarama_0_100 and ~84 s on neos-5049753-cuanza_0_100
-      //     at -t 300 -- 39% and 28% of the user's limit.
-      //   * lower tail, and this is the one that decides k: root_work is
-      //     under a second on most of the curated set, so the pool is its
-      //     `max(2, ...)` FLOOR.  The shipped, measured-best budget for the
-      //     whole chain is therefore ~2 s on a typical instance, and any k
-      //     that puts the pool far above that is not "a budget" -- it is a
-      //     licence for the two engines that expand to fill one.
-      //
-      // Measured with the redesign in place, root-heuristic seconds at -t 300
-      // (`bd131ac21` in brackets), objective identical in every cell:
-      //     tbfp-network_0_100     k=0.10  33.3   k=0.05 15.2   k=0.02  8.4  [8.6]
-      //     eilA101-2_0_100        k=0.10  32.7   k=0.05 (n/a)  k=0.02  6.8  [6.9]
-      //     supportcase6_0_100     k=0.10  43.3                              [4.1]
-      // i.e. the larger pools bought 25-40 s of PADM and bound-move sweep
-      // per instance and changed NO objective.  The two pathologies are far
-      // above any of these values, so they trip the between-engine check at
-      // every k.
-      //
-      // 0.05 (2026-09-15, user decision).  Two things to be honest about.
-      //
-      // First, the sweep above was taken with ROUNDING OUTSIDE the budget:
-      // round-relax and the polish ran whatever the pool said, so a pool
-      // sized against the engines it did bound was sized against an
-      // incomplete chain.  The rounding tax is real and measured -- 9.17 s
-      // on neos-5104907-jarama_0_100 -- and raising the fraction is what
-      // leaves room for it once a rule brings it in.
-      //
-      // Second, and this is the part a later reader would otherwise get
-      // wrong: rounding is NOT in the budget.  The candidate polish
-      // (round-cand) is an IMPROVER and a blanket stop would suppress it,
-      // so it runs outside the between-engine check.  So this raise does
-      // not yet buy the slack it was asked for; it makes the room ahead of
-      // a rule, and what it costs meanwhile is bounded by the sweep above
-      // -- the two capped engines expand into a bigger pool and change no
-      // objective.
-      //
-      // 15 s at -t 300, with the cheap end of the set still bounded below
-      // by the same 2 s floor.
       // Wall-clock anchor for wall_left(); see note_callback_entry.
       // Hard wall allowance after preparation; distinct from nominal work caps.
       Real wall_budget_ = Real(-1);
@@ -122,44 +123,10 @@ namespace beers { namespace core {
       std::chrono::steady_clock::time_point heur_wall_anchor_{};
       bool heur_wall_valid_ = false;
 
-      // Soft chain budget: LP work seconds in deterministic mode,
-      // wall seconds otherwise. Every producer charges the same denomination.
-      Real heur_pool_ = Real(0);
-      // Drawn down by each heuristic in turn, by the main thread only.  The
-      // greedy completion READS it on its own thread (heur_pool_left, in the
-      // capped-completion config), but every such std::async is joined
-      // before the main thread charges again, so the future's
-      // synchronisation orders the accesses.  The greedy cost itself lands
-      // at the JOIN (greedy_candidate), never on the async thread: a
-      // thread-side charge raced the seed-pass rewind.
-      Real heur_spent_ = Real(0);
-      // Every charge of the solve, never reset or rewound (the passes reset
-      // heur_spent_ and the alternate seed pass rewinds it): the heuristics
-      // report checks its completion and PADM rows against it.
-      Real heur_charged_total_ = Real(0);
-      void charge_heur_spent(Real s)
-      {
-        heur_spent_ += s;
-        heur_charged_total_ += s;
-      }
-
-      Real heur_pool_left() const;
-
-      // Size of the soft chain budget.  ONE formula, used by the portfolio
-      // pass and by the per-separation-round lane, so the two can never
-      // disagree about how big the pool is (they did: the lane re-grew the
-      // pool with the root-work formula, which is what let it reach 117 s).
-      Real heur_pool_size() const;
-
-      // The combined node gate: no node PADM run starts once node PADM has
-      // spent this share of the B&B limit (node_heur_pool_exhausted reads
-      // node PADM's spend alone, in effort seconds under
-      // BEERS_DETERMINISTIC).  Each run gets what is left of node PADM's own
-      // 5 % pool (node_pool), so the last run can reach 5 % minus what was
-      // spent before it.  User node heuristics have their own pools and read
-      // neither.  0.05 recovered 1 of 5 seeds, so it stays at 2 %.
-      // (sizing rationale: docs/heuristics.md)
-      static constexpr Real kNodeHeurPoolFrac = Real(0.02);
+      // The ledger of the built-in engines and that of the registered user
+      // heuristics (same rule, independent accounts).
+      HeuristicLedger ledger;
+      HeuristicLedger user_ledger;
       // --- Deterministic effort accounting (BEERS_DETERMINISTIC=1) ---------
       // In deterministic mode the wall-clock heuristic budgets are driven by
       // cumulative simplex WORK instead (synthetic_ticks, converted to
@@ -225,13 +192,6 @@ namespace beers { namespace core {
       Real heur_budget(Real cap, Real floor,
                        const HighsCallbackOutput* d) const;
 
-      // The cumulative node pool of one node heuristic (node PADM and each
-      // user heuristic at kNode): 5 % of the branch-and-bound budget.
-      Real node_pool() const
-      { return Real(0.05) * bnb_time_limit; }
-      // `node_heur_wall`: the node heuristics' wall so far (node PADM's
-      // cumulative node pool units, PadmState::padm_node_.secs).
-      bool node_heur_pool_exhausted(Real node_heur_wall) const;
   };
 
 }}  // namespace beers::core

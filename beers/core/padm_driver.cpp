@@ -57,7 +57,7 @@ namespace beers
             return MipHeuristicTally::kProbe;
           if (p.stop_limit() == P::StopLimit::TICKS)
             return clamped ? MipHeuristicTally::kClamp
-                           : MipHeuristicTally::kPool;
+                           : MipHeuristicTally::kAllowance;
           if (p.stop_limit() == P::StopLimit::WALL)
             return MipHeuristicTally::kDeadline;
           return MipHeuristicTally::kOwn;
@@ -299,7 +299,6 @@ namespace beers
       HeurCandidate
       PadmDriver::padm_run_root(const HighsCallbackOutput* data_out,
                     Real& pass_best, const GreedySeed* greedy_seed,
-                    Real min_cap,
                     const char* tag,
                     const char* row,
                     bool alt_seed)
@@ -311,6 +310,16 @@ namespace beers
         if (Dimension(data_out->mip_solution.size()) != ::beers::util::hgs_num_vars(v_.model))
           return cand;  // no root point available
         const bool had_point = facts_.point_in_hand(data_out->mip_primal_bound);
+        // The ledger's admission: the account decides the cap (no per-call
+        // cap of PADM's own); a run on the no-point account continues on
+        // the point account once it holds a point.
+        const HeuristicLedger::Grant grant = budget_.ledger.admit(
+          had_point, options_.limits.padm_floor, std::numeric_limits<Real>::infinity());
+        if (!grant.admitted)
+          {
+            results_.tally_skip(row, MipHeuristicTally::kLedger);
+            return cand;
+          }
 
         RealVector root_primals(v_.data.num_primal_vars);
         for (Index v = 0; v < v_.data.num_primal_vars; ++v)
@@ -330,24 +339,13 @@ namespace beers
         // only stall.
         padm_.padm_penalty0_ = padm_penalty(true).open;
 
-        Real time_cap = options_.padm_root.time_limit;
-        // the budget of this run without the no-point override (below)
-        Real point_cap = Real(-1);
-        // The pool: every pass sizes it (at least 2 s) before its first
-        // engine (RootHeuristicPass::note_entry_state).
-        if (time_cap <= Real(0))
-          {
-            time_cap = budget_.heur_pool_left();
-            if (min_cap > time_cap)
-              point_cap = budget_.heur_budget(time_cap, Real(1), data_out);
-            // `min_cap` is the caller's "no point exists yet" override: the
-            // completions may have spent the whole soft pool without
-            // producing anything, and a PADM run floored at 1 s is not an
-            // attempt.  heur_budget still clamps it to the effort and the
-            // wall clock actually left.
-            time_cap = std::max(time_cap, min_cap);
-          }
-        time_cap = budget_.heur_budget(time_cap, Real(1), data_out);
+        // A library caller's -P time limit is the run's own cap.
+        Real time_cap = options_.padm_root.time_limit > Real(0)
+          ? std::min(grant.cap, options_.padm_root.time_limit) : grant.cap;
+        time_cap = budget_.heur_budget(time_cap, options_.limits.padm_floor, data_out);
+        const Real point_cap =
+          grant.account == HeuristicLedger::Account::kN ? grant.p_left
+                                                        : Real(-1);
 
         PadmRunSpec spec;
         spec.time_cap = time_cap;
@@ -375,10 +373,9 @@ namespace beers
         // only a solve that crosses it is cut, where the run was over
         // budget anyway.  (docs/determinism.md, "Root-PADM work budget")
         spec.clamp_every = det_effort();
-        // With MIP blocks the no-point override buys a first point, not the
-        // improvement rounds after it (docs/heuristics.md, "PADM with MIP
-        // blocks"): once the run holds a point its budget falls to what a
-        // run with a point in hand gets.
+        // The no-point account buys a first point, not the improvement
+        // rounds after it (docs/heuristics.md, "PADM with MIP blocks"): once
+        // the run holds a point it continues on the point account.
         spec.point_cap = point_cap;
 
         const auto padm_t0 = std::chrono::steady_clock::now();
@@ -435,15 +432,17 @@ namespace beers
 
         PadmRunResult res =
           padm_run_core(padm_.problem, spec, pass_best, padm_t0);
-        cand.secs = res.secs;   // also without a point: the no-point cap charges it
+        cand.secs = res.secs;
         cand.effort = res.effort;
-        budget_.charge_heur_spent(det_effort() ? res.effort : res.secs);
+        // res.effort is the run's charge in either mode (padm_run_core:
+        // ticks under BEERS_DETERMINISTIC, wall seconds otherwise).
+        const Real to_n = charge_ledger(grant, res.effort, res.effort_at_point);
         if (res.gave_up)
           {
             results_.record_heur_result({row, false, Real(0), res.secs});
             results_.tally_run(row, res.effort, res.secs, false,
                                MipHeuristicTally::kOwn, had_point,
-                               MipHeuristicTally::kRootPool);
+                               MipHeuristicTally::kLedger, to_n);
             return cand;
           }
 
@@ -455,18 +454,20 @@ namespace beers
           {
             // The run's point stays on the run's row, where the injection
             // books its acceptance.
-            results_.tally_run(row, res.effort - res.rescue_effort,
-                               res.secs - res.rescue_secs, res.found,
-                               MipHeuristicTally::kOwn, had_point,
-                               MipHeuristicTally::kRootPool);
+            const Real first = res.effort - res.rescue_effort;
+            const Real first_n = std::min(to_n, first);
+            results_.tally_run(row, first, res.secs - res.rescue_secs,
+                               res.found, MipHeuristicTally::kOwn, had_point,
+                               MipHeuristicTally::kLedger, first_n);
             results_.tally_run("padm-rescue", res.rescue_effort,
                                res.rescue_secs, false, res.stop,
-                               had_point, MipHeuristicTally::kRootPool);
+                               had_point, MipHeuristicTally::kLedger,
+                               to_n - first_n);
           }
         else
           results_.tally_run(row, res.effort, res.secs, res.found,
                              res.stop, had_point,
-                             MipHeuristicTally::kRootPool);
+                             MipHeuristicTally::kLedger, to_n);
         if (!res.found)
           return cand;
         cand.found = true;
@@ -474,6 +475,24 @@ namespace beers
         cand.xy    = std::move(res.xy);
         cand.duals = std::move(res.duals);
         return cand;
+      }
+
+      PadmDriver::Real
+      PadmDriver::charge_ledger(const HeuristicLedger::Grant& grant,
+                                Real effort, Real effort_at_point)
+      {
+        // A run on the no-point account that found a point: the effort up
+        // to that point on N, the rest on P.
+        if (grant.account == HeuristicLedger::Account::kN
+            && effort_at_point >= Real(0))
+          {
+            const Real to_n = std::min(effort, effort_at_point);
+            budget_.ledger.charge_split(to_n, effort - to_n);
+            return to_n;
+          }
+        budget_.ledger.charge(grant, effort);
+        return grant.account == HeuristicLedger::Account::kN ? effort
+                                                             : Real(0);
       }
 
       PadmDriver::PadmRunResult
@@ -517,10 +536,21 @@ namespace beers
         padm_options.clamp_every_solve(spec.clamp_every)
           .clamp_factor(spec.clamp_factor)
           .record_warm_state(spec.record_warm);
-        if (det_effort() && spec.point_cap >= Real(0)
-            && slot->first_block_is_mip())
-          padm_options.point_tick_limit(
-            std::max(1.0, double(spec.point_cap) * det_ticks_per_sec()));
+        // A run admitted on the ledger's no-point account continues on what
+        // the point account has left once it holds a point (every block
+        // type, both modes).
+        if (spec.point_cap >= Real(0))
+          {
+            if (det_effort())
+              padm_options.point_tick_limit(
+                std::max(1.0, double(spec.point_cap) * det_ticks_per_sec()));
+            else
+              padm_options.point_time_limit(
+                std::max(1e-6, double(spec.point_cap)));
+          }
+        // Effort before the current attempt (the stall rescue's starts
+        // after the first one), for the effort at the run's first point.
+        Real attempt_effort0 = Real(0);
         const auto padm_attempt = [&](PadmSolver& p) {
           p.set_external_incumbent(pass_best);
           if (spec.seed_first)
@@ -620,6 +650,7 @@ namespace beers
                     padm_up.reset(new PadmSolver(*slot));
                     const Real rescue_secs0 = since(t0);
                     const Real rescue_effort0 = padm_effort(rescue_secs0);
+                    attempt_effort0 = rescue_effort0;
                     res.rescued = true;
                     padm_attempt(*padm_up);
                     res.rescue_secs = since(t0) - rescue_secs0;
@@ -671,6 +702,11 @@ namespace beers
         res.found = padm.best_upper_bound() < Real(1e40)
           && Index(xy.size()) >= v_.data.num_primal_vars
           && Index(duals.size()) == n_duals;
+        if (padm.ticks_at_first_point() >= 0.0)
+          res.effort_at_point = attempt_effort0
+            + (det_effort()
+                 ? Real(padm.ticks_at_first_point() / det_ticks_per_sec())
+                 : Real(padm.secs_at_first_point()));
         if (!res.found)
           return res;
         res.obj   = padm.best_upper_bound();
@@ -681,6 +717,7 @@ namespace beers
 
       PadmDriver::PadmLaneSpec
       PadmDriver::padm_lane_spec(const HighsCallbackOutput* data_out,
+                                 bool point_in_hand,
                                  bool seed_duals, bool scale_aware,
                                  const char* tag,
                                  const std::atomic<bool>* stop,
@@ -692,14 +729,17 @@ namespace beers
         L.scale_aware = scale_aware;
         L.tag = tag;
         L.root_point = &root_point;
-        // The pass-entry soft pool -- not its leftovers, and never charged
-        // back -- clamped like every engine to the effort and wall left.
-        Real cap = options_.padm_root.time_limit;
-        // The pass-entry pool (sized by note_entry_state before the lanes
-        // start).
-        if (cap <= Real(0))
-          cap = budget_.heur_pool_;
-        L.time_cap = budget_.heur_budget(cap, Real(1), data_out);
+        // The ledger's admission at launch: the account left now, clamped
+        // like every engine to the effort and wall left.  The lanes run
+        // beside the serial chain and are charged at the join, so the chain
+        // does not see their charges before it (docs/heuristics.md, "The
+        // heuristic ledger").
+        L.grant = budget_.ledger.admit(
+          point_in_hand, options_.limits.padm_floor, std::numeric_limits<Real>::infinity());
+        Real cap = L.grant.cap;
+        if (options_.padm_root.time_limit > Real(0))
+          cap = std::min(cap, options_.padm_root.time_limit);
+        L.time_cap = budget_.heur_budget(cap, options_.limits.padm_floor, data_out);
         L.effort_left = budget_.bnb_time_left(data_out);
         L.wall_anchor = std::chrono::steady_clock::now();
         L.wall_left = budget_.wall_left(data_out);
@@ -778,6 +818,9 @@ namespace beers
                 spec.build = L.build;
                 spec.stop = L.stop;
                 spec.clamp_every = true;
+                spec.point_cap =
+                  L.grant.account == HeuristicLedger::Account::kN
+                    ? L.grant.p_left : Real(-1);
                 // "[padm-dual-first]" -> "padm-dual-first-dbg"
                 const std::string tag(L.tag);
                 spec.dbg = tag.substr(1, tag.size() - 2) + "-dbg";
@@ -790,6 +833,7 @@ namespace beers
                 PadmRunResult res =
                   padm_run_core(problem, spec, lane_best, t0);
                 cand.effort = res.effort;
+                cand.effort_at_point = res.effort_at_point;
                 cand.wall_cut = res.wall_cut;
                 cand.stop = res.stop;
                 if (res.found)
@@ -845,7 +889,7 @@ namespace beers
               }
             return bool(padm_.problem);
           },
-          [&](Real pool, Real& injected_obj) -> int {
+          [&](const HeuristicLedger::Grant& grant, Real& injected_obj) -> int {
             RealVector node_primals(v_.data.num_primal_vars);
             for (Index v = 0; v < v_.data.num_primal_vars; ++v)
               node_primals[v] = data_out->mip_solution[v];
@@ -892,33 +936,21 @@ namespace beers
             // must REPLACE it with an equivalent budget (same seconds
             // converted to synthetic ticks) rather than drop it.
             // (measurement: docs/determinism.md)
+            // The ledger's grant (node_heur_scaffold): the account left,
+            // clamped like every engine to the effort and wall left.
             const Real padm_budget_secs =
-              budget_.heur_budget(pool - padm_.padm_node_.secs,
-                                  Real(1), data_out);
+              budget_.heur_budget(grant.cap, options_.limits.padm_floor, data_out);
             // Deterministic mode has no relative wall cap: the global
             // deadline is the only wall stop, so the work budget must bind
             // inside a block solve too.  Judged only between solves, one
             // block solve ran to the deadline (neos-1337307_0_100: 288 s of
-            // node heuristics in 2 runs).  How hard it binds depends on
-            // whether the search already holds an incumbent (the MIP's
-            // primal bound at this callback, deterministic in serial det
-            // mode):
-            //  - with one, PADM's point is only an improvement candidate:
-            //    clamp at the remaining budget (factor 1);
-            //  - without one, the point is worth finishing, and a PADM block
-            //    LP is a penalty subproblem, not the node relaxation, so its
-            //    being hard says nothing about the tree: only the safety
-            //    clamp kNodePadmSafetyClampFactor x the remaining budget,
-            //    which normal LP block solves never reach.  A MIP 1st block
-            //    reaches any budget it is given (one solve took 37 s without
-            //    a point on neos-950242_0_100 under -r mip-lp), so it gets
-            //    factor 1 too (docs/heuristics.md, "PADM with MIP blocks").
-            // (docs/determinism.md, "Node-PADM work budget")
+            // node heuristics in 2 runs).  The clamp is the remaining
+            // budget itself (factor 1) for every block type, with or without
+            // an incumbent (#461; docs/determinism.md, "Node-PADM work
+            // budget").
             const double padm_budget_ticks = det_effort()
               ? double(padm_budget_secs) * det_ticks_per_sec() : 0.0;
-            const double padm_clamp_factor =
-              have_ub || padm_.problem->first_block_is_mip()
-                ? 1.0 : kNodePadmSafetyClampFactor;
+            const double padm_clamp_factor = 1.0;
 
             // The run: a fresh solver on the persistent instance, warm
             // started from the node point, at the node opening penalty,
@@ -939,19 +971,23 @@ namespace beers
             spec.mode_switches = false;
             spec.probe = false;
             spec.effort_from_run_ticks = true;
+            // A run on the no-point account continues on the point account
+            // once it holds a point (padm_run_core's point limit).
+            spec.point_cap = grant.account == HeuristicLedger::Account::kN
+              ? grant.p_left : Real(-1);
             spec.dbg.clear();
             // no external incumbent: +inf is the solver's own default
             Real node_best = std::numeric_limits<Real>::infinity();
             PadmRunResult res =
               padm_run_core(padm_.problem, spec, node_best, padm_t0);
 
-            // Charge the pool the work this run actually did, converted to
-            // the seconds the pool is denominated in.  ticks_used() is
+            // Charge the ledger the work this run actually did, converted
+            // to the seconds the ledger is denominated in.  ticks_used() is
             // measured, proportional to real cost, and reproducible.
             // (flat-nominal-charge dead end: docs/determinism.md)
             // A throwing run is charged too: returning without charging
             // would let a persistently-throwing node PADM burn wall time at
-            // every cadence fire while never draining the pool meant to
+            // every cadence fire while never draining the ledger meant to
             // stop it.  Capped at this run's budget: a throw before
             // resume() leaves ticks_used() covering the PERSISTENT
             // problem's whole tick history, and the cap keeps the charge
@@ -959,6 +995,8 @@ namespace beers
             const Real padm_secs = res.gave_up
               ? std::max(Real(0), std::min(res.effort, padm_budget_secs))
               : res.effort;
+            const Real padm_n = charge_ledger(
+              grant, padm_secs, res.gave_up ? Real(-1) : res.effort_at_point);
             padm_.padm_node_.secs += padm_secs;
             ++padm_.padm_node_.runs;
             if (res.gave_up)
@@ -968,7 +1006,7 @@ namespace beers
                   std::chrono::duration<Real>(
                     std::chrono::steady_clock::now() - padm_t0).count(),
                   false, MipHeuristicTally::kOwn, had_point,
-                  MipHeuristicTally::kNodePool);
+                  MipHeuristicTally::kLedger, padm_n);
                 return -1;  // aborted: no cadence bookkeeping
               }
 
@@ -1014,12 +1052,14 @@ namespace beers
               injected = injector_.inject_primal_dual(res.xy, res.duals,
                                                      data_in, "[padm-node]");
             injected_obj = res.best;
-            // Heuristics report: the pool charge above is the run's effort.
+            // Heuristics report: the ledger charge above is the run's
+            // effort.
             results_.tally_run(
               "padm-node", padm_secs,
               std::chrono::duration<Real>(
                 std::chrono::steady_clock::now() - padm_t0).count(),
-              improved, res.stop, had_point, MipHeuristicTally::kNodePool);
+              improved, res.stop, had_point, MipHeuristicTally::kLedger,
+              padm_n);
             if (injected)
               results_.tally_accepted("padm-node", injected_obj);
             return injected ? 1 : 0;
@@ -1030,37 +1070,35 @@ namespace beers
       PadmDriver::node_heur_scaffold(bool enabled, const HighsCallbackOutput* data_out,
                          const char* tag, NodeCadence& cadence,
                          const std::function<bool()>& prepare,
-                         const std::function<int(Real, Real&)>& invoke)
+                         const std::function<int(const HeuristicLedger::Grant&,
+                                                 Real&)>& invoke)
       {
         if (!enabled)
           return;
         if (Dimension(data_out->mip_solution.size())
             != ::beers::util::hgs_num_vars(v_.model))
           return;  // no point published for this dive
-        const Real pool = budget_.node_pool();
-        if (cadence.secs >= pool
-            || budget_.node_heur_pool_exhausted(padm_.padm_node_.secs))
-          {
-            // Heuristics report: a call the cadence made due that the pools
-            // refused.  Both pools are cumulative and never refill, so the
-            // cadence counter due() advances is never read again.
-            if (cadence.due())
-              {
-                const std::string t(tag);
-                results_.tally_skip(t.substr(1, t.size() - 2),
-                                    MipHeuristicTally::kNodePool);
-              }
-            return;
-          }
         if (!cadence.due())
           return;
+        // The ledger's admission (the account left, no per-run cap of its
+        // own; a refused call is a skip on the engine's row).
+        const HeuristicLedger::Grant grant = budget_.ledger.admit(
+          facts_.point_in_hand(data_out->mip_primal_bound), options_.limits.padm_floor,
+          std::numeric_limits<Real>::infinity());
+        if (!grant.admitted)
+          {
+            const std::string t(tag);
+            results_.tally_skip(t.substr(1, t.size() - 2),
+                                MipHeuristicTally::kLedger);
+            return;
+          }
         if (!prepare())
           return;
         // committed to a real run
         latches_.node_heur_ran_this_call_ = true;
         const Real secs_before = cadence.secs;
         Real injected_obj = Real(0);
-        const int outcome = invoke(pool, injected_obj);
+        const int outcome = invoke(grant, injected_obj);
         if (outcome > 0)
           {
             latches_.node_heur_improved_this_call_ = true;
@@ -1068,13 +1106,13 @@ namespace beers
             if (::beers::util::beers_verbose())
               beers::util::log_out() << tag << " run " << cadence.runs
                         << ": certified candidate " << injected_obj << " ("
-                        << (cadence.secs - secs_before) << "s, pool "
-                        << cadence.secs << "/" << pool << "s)\n";
+                        << (cadence.secs - secs_before) << "s, "
+                        << cadence.secs << "s in all)\n";
           }
         else if (outcome == 0)
           cadence.dry();  // self-throttle on repeated dry runs
-        // outcome < 0: engine aborted; pool already charged by invoke, no
-        // cadence bookkeeping.
+        // outcome < 0: engine aborted; the ledger already charged by
+        // invoke, no cadence bookkeeping.
       }
 
   } // namespace core

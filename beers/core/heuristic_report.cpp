@@ -328,10 +328,10 @@ namespace beers
             << std::setw(6) << "calls" << std::setw(5) << "pt0"
             << std::setw(6) << "found" << std::setw(5) << "acc"
             << std::setw(10) << unit << std::setw(9) << "wall-s"
-            << "  own/pool/cap/clamp/probe/deadline/skipped  charges\n";
+            << "  own/allowance/cap/clamp/probe/deadline/skipped  charges\n";
         beers::util::log_out() << hdr.str();
-        static const char* const kAccount[] = {"none", "root pool",
-                                               "node pool", "own"};
+        static const char* const kAccount[] = {"none", "ledger", "own",
+                                               "user ledger"};
         for (int k = 0; k < int(rows.size()); ++k)
           {
             const Tally& t = rows[k];
@@ -385,20 +385,40 @@ namespace beers
               os << " " << e.first << " " << e.second;
             beers::util::log_out() << lg::log_row_cont(os.str());
           }
-        // The rows that charge a pool add up to what the pool was charged,
-        // in the same units in both modes.
-        {
-          double root_rows = 0.0, node_rows = 0.0;
+        // The ledger's two accounts (allowance, spent, left) at the end of
+        // the root and of the solve; the rows that charge a ledger add up
+        // to what it was charged, in the same units in both modes.
+        const auto ledger_lines = [&](const HeuristicLedger& l,
+                                      Tally::Account acc, const char* name) {
+          double p_rows = 0.0, n_rows = 0.0;
+          bool any = false;
           for (const Tally& t : rows)
-            if (t.account == Tally::kRootPool) root_rows += t.effort;
-            else if (t.account == Tally::kNodePool) node_rows += t.effort;
+            if (t.account == acc)
+              {
+                any = true;
+                p_rows += t.effort - t.effort_n;
+                n_rows += t.effort_n;
+              }
+          if (!any) return;
+          using A = HeuristicLedger::Account;
           std::ostringstream os;
-          os << std::setprecision(10) << "pools charged: root "
-             << double(budget_.heur_charged_total_) << " (rows "
-             << root_rows << "), node " << double(padm_node_.secs)
-             << " (rows " << node_rows << ")";
+          os << std::fixed << std::setprecision(6) << name;
+          if (l.in_tree())
+            os << " at the end of the root: P "
+               << double(l.allowance_at_root_end(A::kP)) << " / spent "
+               << double(l.p_spent_at_root_end()) << ", N "
+               << double(l.allowance_at_root_end(A::kN)) << " / spent "
+               << double(l.n_spent_at_root_end()) << ";";
+          os << " at the end: P " << double(l.allowance(A::kP))
+             << " / spent " << double(l.spent(A::kP)) << " / left "
+             << double(l.left(A::kP)) << ", N " << double(l.allowance(A::kN))
+             << " / spent " << double(l.spent(A::kN)) << " / left "
+             << double(l.left(A::kN)) << " (rows " << p_rows << " + "
+             << n_rows << ")";
           beers::util::log_out() << lg::log_row_cont(os.str());
-        }
+        };
+        ledger_lines(budget_.ledger, Tally::kLedger, "ledger");
+        ledger_lines(budget_.user_ledger, Tally::kUserLedger, "user ledger");
       }
 
   } // namespace core

@@ -43,15 +43,10 @@ struct RootPrimalConfig
   // 219; clns_time 1.0 by run repairwarm-clns1-300: 352 = 352, root
   // optimum 272 -> 277 of 299, sgeo(1) 1.37 v 1.36).  There is no umbrella
   // switch: it existed only while the stack was opt-in.
-  double dvs_time = 1.0;            // BEERS_DVS_TIME: seeded and root-LP cap
   double dvs_dry = 0.3;             // root-LP / no-point dry window
   double dvs_seeded_dry = 0.03;     // seeded dry window
   double dvs_rootlp_dry_min = 0.1;  // relative-window floor
-  double dvs_nopoint_time = -1.0;   // no-point cap; < 0: min(30, 0.1 TL)
   int64_t dvs_max_nnz = 10000;      // seeded walk size gate
-  // Total cap of PADM's no-point override; a larger allowance keeps neither
-  // jarama nor supportcase12.
-  double padm_nopoint_cap = 45.0;
   int64_t clns_nodes = 2000;        // node limit per rung
   // Budget of the whole ladder; 1.0 measured (root optimum 272 -> 277 of 299).
   double clns_time = 1.0;
@@ -62,15 +57,9 @@ struct RootPrimalConfig
 inline const RootPrimalConfig&
 root_primal_config()
 {
-  static const RootPrimalConfig cfg = [] {
-    using ::beers::util::beers_env_on;
-    using ::beers::util::beers_env_double;
-    RootPrimalConfig c;
-    // Each knob reads its own default out of the struct: unset means the
-    // shipped value, "0"/"off"/"no"/"false" disables that one part.
-    c.dvs_time = beers_env_double("BEERS_DVS_TIME", c.dvs_time);
-    return c;
-  }();
+  // The shipped values; the DVS caps moved to the heuristic ledger's limits
+  // (HeuristicOptions::LedgerLimits), with their test hook BEERS_DVS_TIME.
+  static const RootPrimalConfig cfg;
   return cfg;
 }
 

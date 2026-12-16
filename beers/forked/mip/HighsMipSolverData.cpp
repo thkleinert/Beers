@@ -4293,6 +4293,9 @@ void HighsMipSolverData::queryExternalSolution(
             publish_eff ? &user_solutions_.eff_orig_col_lower_ : nullptr;
         callback->data_out.effective_col_upper =
             publish_eff ? &user_solutions_.eff_orig_col_upper_ : nullptr;
+        // The heuristic ledger's reference: W, in effort seconds.
+        callback->mip_heuristic_hook->noteSolveWork(
+            solveWork().total() / beers::core::det_ticks_per_sec());
         callback->mip_heuristic_hook->runHeuristics(
             call_point, callback->data_out, callback->data_in);
         callback->data_out.effective_col_lower = nullptr;

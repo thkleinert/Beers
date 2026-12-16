@@ -1,8 +1,8 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Out-of-line bodies of HeuristicBudget (see heuristic_budget.h):
-///         the root-heuristic wall/tick pool sizing and draw-down
-///         (heur_pool_size/heur_budget/wall_left/heur_clock, ...).
+///         the heuristic ledger's arithmetic and admission, and the
+///         deadline clamp (heur_budget/wall_left/heur_clock, ...).
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -11,25 +11,72 @@
 
 #include <algorithm>
 
-#include <beers/util/env_flag.hpp>
 
 namespace beers::core
 {
-HeuristicBudget::Real
-HeuristicBudget::heur_pool_left() const
+void
+HeuristicLedger::end_root()
       {
-        return std::max(Real(0), heur_pool_ - heur_spent_);
+        if (tree_) return;
+        tree_ = true;
+        p_root_spent_ = p_spent_;
+        n_root_spent_ = n_spent_;
+        w_root_ = work_;
       }
 
-HeuristicBudget::Real
-HeuristicBudget::heur_pool_size() const
+HeuristicLedger::Real
+HeuristicLedger::allowance(Account a) const
       {
-        // Strict parse: a word (off, ...) warns and keeps 0.05.  A number
-        // <= 0 stops the run at startup (retired_environment_error).
-        const Real frac =
-          Real(::beers::util::beers_env_number("BEERS_HEUR_POOL_FRAC",
-                                                      0.05));
-        return std::max(Real(2), frac * bnb_time_limit);
+        if (a == Account::kN)
+          return kNoPoint;
+        // In the tree the unused part of the offset lapses, and a root that
+        // spent more than O pays the excess back out of q W.
+        const Real offset = tree_ ? std::min(kOffset, p_root_spent_)
+                                  : kOffset;
+        return offset + kShare * work_;
+      }
+
+HeuristicLedger::Real
+HeuristicLedger::allowance_at_root_end(Account a) const
+      {
+        if (a == Account::kN)
+          return kNoPoint;
+        return kOffset + kShare * std::max(Real(0), w_root_);
+      }
+
+HeuristicLedger::Real
+HeuristicLedger::left(Account a) const
+      {
+        return std::max(Real(0), allowance(a) - spent(a));
+      }
+
+HeuristicLedger::Grant
+HeuristicLedger::admit(bool point_in_hand, Real floor,
+                       Real per_call_cap) const
+      {
+        Grant g;
+        g.account = point_in_hand || left(Account::kN) < floor
+          ? Account::kP : Account::kN;
+        const Real l = left(g.account);
+        g.admitted = l >= floor;
+        g.cap = std::min(per_call_cap, l);
+        g.p_left = left(Account::kP);
+        return g;
+      }
+
+void
+HeuristicLedger::charge(const Grant& g, Real effort)
+      {
+        if (!(effort > Real(0))) return;
+        if (g.account == Account::kP) p_spent_ += effort;
+        else                          n_spent_ += effort;
+      }
+
+void
+HeuristicLedger::charge_split(Real to_n, Real to_p)
+      {
+        if (to_n > Real(0)) n_spent_ += to_n;
+        if (to_p > Real(0)) p_spent_ += to_p;
       }
 
 HeuristicBudget::Real
@@ -75,13 +122,6 @@ HeuristicBudget::heur_budget(Real cap, Real floor,
             left = std::min(left, std::max(Real(0), wall_left(d)));
           }
         return std::max(floor, std::min(cap, left));
-      }
-
-bool
-HeuristicBudget::node_heur_pool_exhausted(Real node_heur_wall) const
-      {
-        return node_heur_wall >=
-               kNodeHeurPoolFrac * bnb_time_limit;
       }
 
 } // namespace beers::core

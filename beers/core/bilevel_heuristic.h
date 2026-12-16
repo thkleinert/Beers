@@ -36,13 +36,13 @@
 ///             you (incumbent, dual bound, candidate objectives) -- is the
 ///             LEADER objective, minimised.
 ///
-///         BUDGET.  A user heuristic has ONLY its own budget: the per-call
-///         cap (HeuristicSchedule::time_cap), at the separation rounds a
-///         cumulative pool of one cap over all rounds, and at nodes its own
-///         cumulative node pool (5 % of the B&B budget) and backoff.  It is
-///         never charged to, gated by or switched off with the built-ins'
-///         shared accounting (the root pool, the shared node pool, the node
-///         dry-streak latch).
+///         BUDGET.  The user heuristics share the user ledger: the built-in
+///         engines' rule on accounts of their own (docs/heuristics.md, "The
+///         heuristic ledger").  A call starts only if its account has 0.05
+///         left; its cap is HeuristicSchedule::time_cap when set, else the
+///         account left; at nodes it also has its backoff.  It is never
+///         charged to, gated by or switched off with the built-ins'
+///         accounting (their ledger, the node dry-streak latch).
 ///
 ///         CONCURRENCY WITH THE PADM LANES.  At -j >= 2 the root pass starts
 ///         its cold PADM lanes on their own threads BEFORE the kFirst slot;
@@ -92,7 +92,7 @@ namespace beers
     /// slot HeuristicSchedule::root_slot names.  Once per solve.
     kRoot = 1,
     /// After a root separation round's LP re-solve, while no incumbent
-    /// exists (opt-in; skipped once the shared root pool is spent).
+    /// exists (opt-in).
     kRootSepaRound = 2,
     /// Inside the end-of-root SECOND root pass, which runs only when root
     /// separation moved the root point and no incumbent exists.
@@ -152,8 +152,8 @@ namespace beers
     /// dry node runs in a row; an accepted point resets it.
     bool backoff = true;
     /// Seconds of search (the solver's budget clock: effort seconds under
-    /// BEERS_DETERMINISTIC) before the first node fire; < 0 => the built-in
-    /// warm-up, BEERS_NODE_HEUR_START (default 5 s).
+    /// BEERS_DETERMINISTIC) before the first node fire; <= 0 => none (the
+    /// user ledger's admission is the only gate).
     double node_start = -1.0;
   };
 

@@ -118,14 +118,17 @@ namespace beers { namespace core {
       // One run of `row`: what it charged (effort seconds under
       // BEERS_DETERMINISTIC, its budget's wall seconds otherwise), its wall,
       // whether it found a point, why it ended, whether a point was in hand
-      // when it started, and the account it charges.
+      // when it started, the account it charges, and of `effort` the part
+      // charged to the ledger's no-point account N.
       void tally_run(const std::string& row, Real effort, Real wall,
                      bool found, Stop stop, bool had_point,
-                     MipHeuristicTally::Account account)
+                     MipHeuristicTally::Account account,
+                     Real effort_n = Real(0))
       {
         std::lock_guard<std::mutex> lk(heur_progress_mutex_);
         Tally& t = tally_locked(row);
         t.account = account;
+        t.effort_n += effort_n;
         ++t.calls;
         t.effort += effort;
         t.wall += wall;

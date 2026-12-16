@@ -89,8 +89,7 @@ namespace beers
       void
       dvs_nopoint(const HighsCallbackOutput* data_out,
                    HighsCallbackInput* data_in, bool after_pass);
-      // The fallback's cap: dvs_nopoint_time, default
-      // min(30, 0.1 * time limit).
+      // The fallback's per-call cap (HeuristicOptions::LedgerLimits).
       double dvs_nopoint_cap() const;
       // `seed`: the root point to walk from (null: heur_root_seed_).
       void

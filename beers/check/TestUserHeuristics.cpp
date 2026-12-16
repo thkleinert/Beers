@@ -26,7 +26,8 @@
 ///           nodebudget node certifications draw on the effort account
 ///           flood      400 queued points on a 0.05 s cap: certification
 ///                      stays bounded, the best accepted point wins
-///           sepa       kRootSepaRound dispatch and its cumulative pool
+///           sepa       kRootSepaRound dispatch, each call on its time_cap
+///                      (the user ledger admits and charges it)
 ///           rootdone   kRootDone runs in the end-of-root second pass
 ///           nodeaccept a node kAccepted point survives a later rejection
 ///           bogus      a rejected integral point below the root bound
@@ -407,7 +408,7 @@ namespace
                << "\nRESULT tl1=" << ctx.time_left();
             note(o2.str());
           }));
-        // default cap: 5 % of the (prep-reduced) 60 s budget
+        // default cap: the user ledger's account left
         hs.push_back(std::make_shared<Lambda>(
           "uh-defcap", sched(kRootBit, RootSlot::kLast),
           [&](const BilevelHeuristicContext& ctx, BilevelCandidateSink&) {
@@ -1107,7 +1108,6 @@ namespace
         // the built-in node heuristics latch off after ONE dry pass
         // (BEERS_NODE_HEUR_DRY_MAX=1, set by ctest); the user one, on its own
         // budget, must keep running after that
-        setenv("BEERS_NODE_HEUR_START", "0", 1);
         setenv("BEERS_VERBOSE", "1", 1);  // observe the built-in latch
         options.padm_node_freq(1);
         HeuristicSchedule s = sched(kNodeBit);
@@ -1373,8 +1373,11 @@ namespace
         check(num(result(out, "effort")) > 0.0 && num(result(out, "effort")) <= 0.3 + 1e-9,
               "cap: effort budget published (" + result(out, "effort") + ")");
         const double def = num(result(out, "deftl"));
-        check(def > 0.5 && def <= 3.0 + 1e-9,
-              "cap: default cap 5 % of the 60 s budget (" + result(out, "deftl") + ")");
+        // no time_cap: the user ledger's account left, P (5 + 0.05 W, less
+        // what uh-cap drew from it) or N (45, less uh-cap's 0.3)
+        check(def > 4.5 && def <= 45.0 + 1e-9,
+              "cap: default cap the user ledger's account left ("
+              + result(out, "deftl") + ")");
       }
     else if (which == "throw")
       {
@@ -1447,10 +1450,12 @@ namespace
               "sepa: dispatched at every separation round ("
               + result(out, "node_calls") + ")");
         check(num(result(out, "root_calls")) >= 1,
-              "sepa: the pool-bound heuristic ran");
+              "sepa: the capped heuristic ran");
         check(result(out, "bad_cp") == "<missing>", "sepa: call_point kRootSepaRound");
-        check(num(result(out, "sepa_total")) <= 0.05 + 0.05,
-              "sepa: one cumulative 0.05 s pool over all rounds ("
+        // each call stops on its 0.05 s time_cap (2 ms polls)
+        check(num(result(out, "sepa_total"))
+                <= num(result(out, "root_calls")) * (0.05 + 0.02),
+              "sepa: every call within its 0.05 s cap ("
               + result(out, "sepa_total") + ")");
       }
     else if (which == "rootdone")

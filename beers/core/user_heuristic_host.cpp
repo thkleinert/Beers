@@ -703,7 +703,7 @@ namespace beers
       {
         return u.sched.time_cap > 0.0
           ? Real(u.sched.time_cap)
-          : Real(0.05) * budget_.bnb_time_limit;
+          : std::numeric_limits<Real>::infinity();
       }
 
       UserHeuristicHost::UserRunResult
@@ -711,13 +711,26 @@ namespace beers
                                             HeuristicCallPoint call_point,
                                             const HighsCallbackOutput* data_out,
                                             HighsCallbackInput* data_in,
-                                            std::vector<HeurCandidate>* buffer,
-                                            Real cap_limit)
+                                            std::vector<HeurCandidate>* buffer)
       {
         UserRunResult res;
-        // OWN cap only: schedule time_cap, default 5 % of the B&B budget
-        // (the -t limit less preparation), clamped to the wall deadline.
-        const Real cap = std::min(user_call_cap(u), cap_limit);
+        // The user ledger's admission (the same rule as the built-in
+        // engines' ledger, its own accounts): the schedule's time_cap is the
+        // per-call cap when set, the account left otherwise.
+        const std::string row =
+          call_point == HeuristicCallPoint::kNode ? u.name + " (nodes)"
+          : call_point == HeuristicCallPoint::kRootSepaRound
+            ? u.name + " (sepa)" : u.name;
+        const bool had_point = facts_.point_in_hand(
+          data_out ? Real(data_out->mip_primal_bound) : Real(1e300));
+        const HeuristicLedger::Grant grant = budget_.user_ledger.admit(
+          had_point, options_.limits.user_floor, user_call_cap(u));
+        if (!grant.admitted)
+          {
+            results_.tally_skip(row, MipHeuristicTally::kUserLedger);
+            return res;
+          }
+        const Real cap = grant.cap;
         const std::size_t n0 = buffer ? buffer->size() : 0;
         const Real wall = std::max(Real(0), budget_.wall_left(data_out));
 
@@ -759,8 +772,6 @@ namespace beers
         UserHeurSink sink(*this, injector_, u, ctx, data_in, buffer);
 
         HeuristicResults::HeurRunning live_mark(results_, u.name);
-        const bool had_point = facts_.point_in_hand(
-          data_out ? Real(data_out->mip_primal_bound) : Real(1e300));
         res.ran = true;
         try
           {
@@ -893,20 +904,20 @@ namespace beers
           // in the time)
           results_.record_heur_result(
             {u.name, res.found, res.found ? res.best_obj : Real(0), res.secs});
-        // Heuristics report: one row per heuristic and call point; a call
-        // that used up its cap stopped on it.
+        // The user ledger's charge, and the heuristics report: one row per
+        // heuristic and call point; a call that used up its cap stopped on
+        // it.
         {
-          const std::string row =
-            call_point == HeuristicCallPoint::kNode ? u.name + " (nodes)"
-            : call_point == HeuristicCallPoint::kRootSepaRound
-              ? u.name + " (sepa)" : u.name;
-          // what its own account is charged, in its unit
-          results_.tally_run(row, det_effort() ? res.effort : res.secs,
+          const Real charged = det_effort() ? res.effort : res.secs;
+          budget_.user_ledger.charge(grant, charged);
+          results_.tally_run(row, charged,
                              res.secs, res.found || res.accepted > 0,
                              ctx.time_left() <= 0.0
                                 ? MipHeuristicTally::kCap
                                 : MipHeuristicTally::kOwn,
-                              had_point, MipHeuristicTally::kOwnAccount);
+                              had_point, MipHeuristicTally::kUserLedger,
+                              grant.account == HeuristicLedger::Account::kN
+                                ? charged : Real(0));
           if (!buffer && res.accepted > 0)
             results_.tally_accepted(row, res.accepted_obj);
         }
@@ -927,11 +938,6 @@ namespace beers
           return false;
         if (Dimension(data_out->mip_solution.size()) != num_kkt_cols())
           return false;   // no point published
-        // The lane's own gate (plan 2.3): skipped once the shared root pool
-        // is spent.  Read, never charged.
-        if (budget_.heur_pool_ > Real(0)
-            && budget_.heur_pool_left() <= Real(0))
-          return false;
         bool ran = false;
         for (UserHeuristic& u : user_.heuristics)
           {
@@ -941,17 +947,11 @@ namespace beers
               continue;
             if (budget_.wall_left(data_out) <= Real(0))
               break;
-            // Its own CUMULATIVE sepa-round pool: one call's cap
-            // (time_cap, default 5 % of the B&B budget) over ALL rounds.
-            const Real pool = user_call_cap(u);
-            if (u.sepa_secs >= pool)
-              continue;
+            // The user ledger admits and charges the call.
             const UserRunResult res =
               run_user_heuristic(u, HeuristicCallPoint::kRootSepaRound,
-                                 data_out, data_in, &cands,
-                                 pool - u.sepa_secs);
-            u.sepa_secs += det_effort() ? res.effort : res.secs;
-            ran = true;
+                                 data_out, data_in, &cands);
+            ran = ran || res.ran;
           }
         return ran;
       }
@@ -961,26 +961,22 @@ namespace beers
                                        HighsCallbackInput* data_in)
       {
         // Its OWN scaffold, deliberately not node_heur_scaffold: that one
-        // reads the shared node pool and feeds the dry streak, and a user
-        // heuristic has only its own budget.  Same shape otherwise: a
-        // cumulative per-heuristic pool (5 % of the B&B budget, as padm
-        // node), skip cadence with exponential backoff, one log line per
-        // improvement.
+        // admits on the built-in ledger and feeds the dry streak, and a user
+        // heuristic is on the user ledger.  Same shape otherwise: skip
+        // cadence with exponential backoff, one log line per improvement.
         if (Dimension(data_out->mip_solution.size()) != num_kkt_cols())
           return;   // no point published
-        const Real builtin_start = options_.node_heur_start;
         const Real clock = budget_.heur_clock(data_out);
-        const Real pool = budget_.node_pool();
         for (UserHeuristic& u : user_.heuristics)
           {
             if (u.disabled
                 || (u.sched.call_points & unsigned(HeuristicCallPoint::kNode))
                      == 0)
               continue;
-            const Real start = u.sched.node_start >= 0.0
-              ? Real(u.sched.node_start) : builtin_start;
-            if (clock < start)
-              continue;   // warm-up
+            // The schedule's own warm-up, when it sets one (the user
+            // ledger's admission is the default gate).
+            if (u.sched.node_start > 0.0 && clock < Real(u.sched.node_start))
+              continue;
             // shallower nodes neither fire nor count
             if (data_out->mip_node_depth < u.sched.node_min_depth)
               continue;
@@ -996,13 +992,12 @@ namespace beers
               }
             else if (++u.node_dispatch % freq != 0)
               continue;   // built-in cadence: node_freq counts dispatches
-            if (u.node.secs >= pool)
-              continue;   // own cumulative node pool spent
             if (u.sched.backoff && !u.node.due())
               continue;
             const UserRunResult res = run_user_heuristic(
-              u, HeuristicCallPoint::kNode, data_out, data_in, nullptr,
-              std::max(Real(0.05), pool - u.node.secs));
+              u, HeuristicCallPoint::kNode, data_out, data_in, nullptr);
+            if (!res.ran)
+              continue;   // the user ledger refused it
             u.node.secs += det_effort() ? res.effort : res.secs;
             ++u.node.runs;
             if (res.accepted > 0)
@@ -1010,8 +1005,8 @@ namespace beers
                 u.node.improved();
                 beers::util::log_out() << u.tag << " run " << u.node.runs
                           << ": improved incumbent to " << res.accepted_obj
-                          << " (" << res.secs << "s, pool " << u.node.secs
-                          << "/" << pool << "s)\n";
+                          << " (" << res.secs << "s, " << u.node.secs
+                          << "s in all)\n";
               }
             else if (u.sched.backoff)
               u.node.dry();

@@ -1,12 +1,86 @@
-// Deterministic allowances must not depend on measured preparation time.
+// Deterministic allowances must not depend on measured preparation time;
+// the heuristic ledger's arithmetic and admission (heuristic_budget.h).
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 
 #include "beers/util/feature_controls.h"
 #include "Highs.h"
 #include "beers/core/heuristic_budget.h"
 using beers::core::HeuristicBudget;
+using beers::core::HeuristicLedger;
+
+namespace {
+  void expect(bool ok, const char* what) {
+    if (!ok) throw std::runtime_error(what);
+  }
+  bool near(double a, double b) { return std::abs(a - b) <= 1e-12; }
+
+  // The ledger: allowances, admission, the N -> P move, the offset's lapse
+  // at the end of the root, and no reset (a restart keeps the ledger: it
+  // has no reset at all, so the same object carries on).
+  void ledger_checks() {
+    using A = HeuristicLedger::Account;
+    const double inf = std::numeric_limits<double>::infinity();
+    HeuristicLedger l;
+    // root: P = O + q W, N = N
+    l.note_work(100);
+    expect(near(l.allowance(A::kP), 5 + 0.05 * 100), "root P allowance");
+    expect(near(l.allowance(A::kN), 45), "N allowance");
+    l.note_work(50);   // W never moves back
+    expect(near(l.work(), 100), "W moved back");
+    // with a point: P, capped at min(C, left)
+    HeuristicLedger::Grant g = l.admit(true, 1, 2);
+    expect(g.admitted && g.account == A::kP && near(g.cap, 2), "P grant");
+    l.charge(g, 3);    // an uncapped engine may overdraw its cap
+    expect(near(l.spent(A::kP), 3) && near(l.left(A::kP), 7), "P charge");
+    // without a point: N, its cap the account left, P left handed over
+    g = l.admit(false, 1, inf);
+    expect(g.admitted && g.account == A::kN && near(g.cap, 45)
+             && near(g.p_left, 7), "N grant");
+    // a run that found a point: the part before it on N, the rest on P
+    l.charge_split(42, 2);
+    expect(near(l.spent(A::kN), 42) && near(l.spent(A::kP), 5), "split");
+    // N below the floor: a no-point call draws P
+    g = l.admit(false, 4, inf);
+    expect(g.admitted && g.account == A::kP && near(g.cap, 5), "N -> P");
+    // P below the floor too: refused
+    expect(!l.admit(false, 6, inf).admitted
+             && !l.admit(true, 6, inf).admitted, "refused below F");
+    // end of the root: the tree's offset is min(O, root P spend)
+    l.end_root();
+    expect(l.in_tree(), "tree phase");
+    expect(near(l.p_spent_at_root_end(), 5)
+             && near(l.allowance_at_root_end(A::kP), 10), "root snapshot");
+    expect(near(l.allowance(A::kP), 5 + 5), "tree P allowance");
+    l.end_root();      // once per solve: a second call changes nothing
+    l.note_work(200);
+    expect(near(l.allowance(A::kP), 5 + 10) && near(l.left(A::kP), 10),
+           "tree P grows with W");
+    // a root that spent less than O: the unused offset lapses
+    HeuristicLedger m;
+    m.note_work(20);
+    m.charge(m.admit(true, 0.1, inf), 2);
+    m.end_root();
+    expect(near(m.allowance(A::kP), 2 + 1) && near(m.left(A::kP), 1),
+           "offset lapse");
+    // a root that spent more than O pays the excess back out of q W
+    HeuristicLedger o;
+    o.note_work(20);
+    o.charge(o.admit(true, 1, inf), 7);
+    o.end_root();
+    expect(near(o.allowance(A::kP), 5 + 1) && near(o.left(A::kP), 0),
+           "root overdraw paid back");
+    o.note_work(100);
+    expect(near(o.left(A::kP), 5 + 5 - 7), "tree share after overdraw");
+    // N is one total per solve, root and tree
+    expect(near(o.allowance(A::kN), 45) && near(o.left(A::kN), 45),
+           "N untouched");
+    std::cout << "heuristic ledger: allowances, admission, N -> P, lapse\n";
+  }
+}
+
 int main() {
   // The built-in simplex is this test's reference (its solver objects'
   // own answers, clocks and clean-ups): every option set of the process
@@ -27,13 +101,8 @@ int main() {
     if (std::abs(a.wall_left(&d) - .75) > 1e-12 ||
         std::abs(b.wall_left(&d) - 19.75) > 1e-12)
       throw std::runtime_error("hard wall allowance did not shrink");
-    a.heur_pool_ = 2;
-    a.charge_heur_spent(1.25);
-    if (a.heur_pool_left() != .75) throw std::runtime_error("pool not charged");
-    a.charge_heur_spent(1);
-    if (a.heur_pool_left() != 0)
-      throw std::runtime_error("pool did not exhaust");
     std::cout << "nominal work allowance and hard deadline are independent\n";
+    ledger_checks();
 
     // INVERT work is counted apart from the update ticks (PADM adds it to
     // its work measure; docs/determinism.md, node-PADM work budget).

@@ -106,6 +106,15 @@ namespace beers
                       HighsCallbackInput& data_in) override;
         void
         reportHeuristics(const MipHeuristicReport& report) override;
+        // The heuristic ledger's services to the MIP solver: W before
+        // every call, the end of the root, and the admission and charge of
+        // the engines it runs itself (CLNS).
+        void noteSolveWork(double solve_work) override;
+        void noteRootEnd() override;
+        MipHeuristicGrant admitHeuristic(bool point_in_hand,
+                                      double floor, double cap) override;
+        void chargeHeuristic(const MipHeuristicGrant& grant,
+                          double effort) override;
       };
 
       KktModel& problem_;

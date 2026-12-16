@@ -43,9 +43,47 @@ void
 SolverHeuristics::print_heuristics_report(const MipHeuristicReport& mip)
       {
         HeuristicReport(problem_.heuristic_view(), heur_.results, heur_.budget,
-                        heur_.padm.padm_node_, heur_.user.heuristics,
+                        heur_.user.heuristics,
                         heur_.sc_diag_nodes_)
           .print_heuristics_report(mip);
+      }
+
+void
+SolverHeuristics::HookAdapter::noteSolveWork(double solve_work)
+      {
+        owner->heur_.budget.ledger.note_work(Real(solve_work));
+        owner->heur_.budget.user_ledger.note_work(Real(solve_work));
+      }
+
+void
+SolverHeuristics::HookAdapter::noteRootEnd()
+      {
+        owner->heur_.budget.ledger.end_root();
+        owner->heur_.budget.user_ledger.end_root();
+      }
+
+MipHeuristicGrant
+SolverHeuristics::HookAdapter::admitHeuristic(bool point_in_hand,
+                                           double floor, double cap)
+      {
+        HeuristicManager& m = owner->heur_;
+        const HeuristicLedger::Grant g = m.budget.ledger.admit(
+          point_in_hand, Real(floor), Real(cap));
+        MipHeuristicGrant out;
+        out.admitted = g.admitted;
+        out.cap = double(g.cap);
+        out.account = int(g.account);
+        return out;
+      }
+
+void
+SolverHeuristics::HookAdapter::chargeHeuristic(const MipHeuristicGrant& grant,
+                                            double effort)
+      {
+        HeuristicLedger::Grant g;
+        g.account = HeuristicLedger::Account(grant.account);
+        g.admitted = grant.admitted;
+        owner->heur_.budget.ledger.charge(g, Real(effort));
       }
 
 void
