@@ -30,8 +30,9 @@ separation rounds, end of the root, dives) continues it up to the new mark and o
 newest point when the callback's injection is free. The final form kept one paused run (a
 second root pass or a restarted root continues it), charged every part like the first, and
 paced on ticks in both modes; while a run waited, the lifted and alternate-seed runs were not
-made and node PADM (same instance) waited. Code: branch `archive/padm-paced-root-v2`, measured
-at its tip 2d36754ad2 (the pacing code of 7fcf57eecb on the repeat removal of #460).
+made and node PADM (same instance) waited. Code: branch `archive/padm-paced-root-v2`, deleted
+2026-12-16; measured at its tip 2d36754ad2 (the pacing code of 7fcf57eecb on the repeat
+removal of #460).
 
 **Headline** (`-r mip-lp -t 300 -j 1`, seed 0, 89-instance panel of #428 and #447; one paired
 run base fd1a5f1736 against the repeat removal of #460 plus pacing, on an idle machine, the 59
