@@ -78,3 +78,29 @@ foreach(_test IN LISTS _beers_tests)
       "(registration/helpers.cmake)")
   endif()
 endforeach()
+
+# The slow tier: tests that need a long run to show what they check, and the
+# serial wall-clock tests, which hold every ctest slot while they run.  CI
+# leaves them out of pull requests (ctest -LE beers_slow) and runs them on
+# every push to develop and main.  Shorten a test before adding it here;
+# a test belongs here when its check needs the long run.  Two more carry the
+# label in third_party/highs/check/CMakeLists.txt: the untuned LP agreement
+# runs against pristine HiGHS.
+set(_beers_slow_tests
+  # A -j 4 tree to 1 000 nodes with the probe's side workers (~65 s in CI).
+  beers_bmilplib_410_8_miplp_j4_probe_side_threads
+  # A seeded order of two restart lines; the proof needs the whole tree.
+  beers_weish11.dat-50_miplp_incumbent_check_probe
+  # PADM block solves that end on their wall-clock limits.
+  beers_padm_work_wall
+  # Every node relaxation through the seam on five instances.
+  beers_node_relaxation_seam_correctness
+  beers_policy_gate_anchor
+  # Serial (RUN_SERIAL) wall-clock races.
+  beers_floor_during_submip_root
+  beers_node_padm_load_independent)
+foreach(_test IN LISTS _beers_slow_tests)
+  if(TEST ${_test})
+    set_property(TEST ${_test} APPEND PROPERTY LABELS beers_slow)
+  endif()
+endforeach()
