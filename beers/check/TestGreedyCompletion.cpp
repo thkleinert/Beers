@@ -478,6 +478,31 @@ TEST_CASE("driver-completes-the-published-leader", "[greedy][driver]") {
   CHECK(h.results.heur_results_[0].has_obj);
 }
 
+TEST_CASE("driver-completion-on-the-ledger", "[greedy][driver]") {
+  // The completion is admitted with the ledger's floor 1 and charged to
+  // the account it was admitted on (no point in hand: N); with both
+  // accounts below the floor it is refused, a skip on its row.
+  using A = beers::core::HeuristicLedger::Account;
+  {
+    GreedyHarness h(bard());
+    h.out.mip_solution = {3.0, 6.0, 0, 0, 0, 0, 0};
+    REQUIRE(h.driver.admit_completion(&h.out, "greedy-root"));
+    const bool found = h.driver.greedy_compute_root(&h.out);
+    REQUIRE(found);
+    CHECK(h.driver.greedy_candidate(found).found);
+    CHECK(h.budget.ledger.spent(A::kN) > 0.0);
+    CHECK(h.budget.ledger.spent(A::kP) == 0.0);
+  }
+  {
+    GreedyHarness h(bard());
+    h.budget.ledger.charge(h.budget.ledger.admit(false, 0.0, kHighsInf),
+                           h.budget.ledger.left(A::kN) - 0.5);
+    h.budget.ledger.charge(h.budget.ledger.admit(true, 0.0, kHighsInf),
+                           h.budget.ledger.left(A::kP) - 0.5);
+    CHECK_FALSE(h.driver.admit_completion(&h.out, "greedy-root"));
+  }
+}
+
 TEST_CASE("driver-without-a-point-or-an-engine", "[greedy][driver]") {
   {
     // a published point shorter than the primal columns
