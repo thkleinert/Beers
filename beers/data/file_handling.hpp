@@ -15,6 +15,8 @@
 #include <fstream>
 #include <iostream>
 
+#include <beers/util/log_layout.hpp>
+
 
 // ----------------------------------------------------------------------------
 // class definitions
@@ -59,7 +61,7 @@ namespace beers
 	  }
 	else
 	  {
-	    std::cout << "Instance not found." << std::endl;;
+	    beers::util::log_out() << "Instance not found." << std::endl;;
 	    exit(1); // should be safe to simply exit here
 	  }
       }
@@ -71,7 +73,7 @@ namespace beers
 	std::string aux_filename = input_path + std::string(".aux");
 	if (not fexists(aux_filename))
 	  {
-	    std::cout << "Auxfile not found." << std::endl;
+	    beers::util::log_out() << "Auxfile not found." << std::endl;
 	    exit(1); // should be safe to simply exit here
 	  }
 	return aux_filename;

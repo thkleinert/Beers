@@ -575,7 +575,8 @@ namespace beers
       // replaced PadmReformulation::pin_dual_columns with a wholesale copy of
       // the KKT model's dual column bounds (restrict_dual_columns), which
       // subsumes the pins.  The accessor stays live, but its only remaining
-      // consumers are two BEERS_PADM_DEBUG diagnostics in kkt_heuristics.hpp.
+      // consumers are the BEERS_PADM_DEBUG diagnostics of padm_driver.cpp
+      // and candidate_injector.cpp.
       // --------------------------------------------------------------------
       // Replaying the record writes column bounds only -- no statistics, no
       // C1.d re-decision -- so it is safe for any number of models in any

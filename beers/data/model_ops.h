@@ -37,6 +37,7 @@
 #include <beers/data/default_exception.hpp>
 #include <beers/data/solver_parameters.hpp>
 #include <beers/data/mip_solver_exit_codes.hpp>
+#include <beers/util/log_layout.hpp>
 
 namespace beers
 {
@@ -551,7 +552,7 @@ namespace beers
           m.setOptionValue(param, (HighsInt)val);
         }
       if (output)
-        std::cout << "Set parameter " << param << " to " << val << "." << std::endl;
+        beers::util::log_out() << "Set parameter " << param << " to " << val << "." << std::endl;
     }
 
     // The auxiliary LPs' preamble (formerly hgs_aux_lp) is aux_lp.h's
@@ -564,7 +565,7 @@ namespace beers
       if (param.empty()) return;
       m.setOptionValue(param, (double)val);
       if (output)
-        std::cout << "Set parameter " << param << " to " << val << "." << std::endl;
+        beers::util::log_out() << "Set parameter " << param << " to " << val << "." << std::endl;
     }
 
 

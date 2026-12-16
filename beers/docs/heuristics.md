@@ -754,7 +754,7 @@ Mechanism:
   and of the root point per pass, shared read-only), and destroys it when
   the run returns.  Nothing is cached across passes: PadmReformulation
   cannot remove an objective cut, and a reused instance would carry warm
-  bases, so a lane stays cold on the second (`root_done_portfolio`) pass
+  bases, so a lane stays cold on the second (`root_done_heuristics`) pass
   only by rebuilding.  `padm_run_lane` touches no manager state -- no
   `PadmState::problem`, no pool draw, no table row, no injection; the MIP thread
   records the rows at the join.  By default a lane writes nothing to
@@ -1598,8 +1598,8 @@ sees.** Two consequences, both intended:
   polish is already good enough.
 
   **NOT the objective cut, and not the warm start.** Both are built from
-  `greedy_seed_obj_` / `greedy_seed_xy_`, which are assigned from the RAW
-  greedy candidate and never promoted from the polish. On `eil33-2_0_100`
+  the round's greedy seed (`GreedySeed::obj` / `GreedySeed::xy`), which is
+  assigned from the RAW greedy candidate and never promoted from the polish. On `eil33-2_0_100`
   the polish produces 817.26287837556 in 0.18 s and PADM is then cut at
   1105.3076 -- 35% looser than the point already in hand -- warm-started
   from the 1105 point, and spends 0.13 s re-deriving 817.2629. Promoting

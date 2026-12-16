@@ -88,9 +88,8 @@ namespace beers
                   injector_),
           dvs_(v_, heur_.dvs, heur_.budget, heur_.latches, heur_.results,
                heur_.options, heur_.facts, injector_, report_),
-          padm_(v_, heur_.padm, heur_.greedy.seed, heur_.budget,
-                heur_.latches, heur_.results, heur_.options, heur_.facts,
-                injector_),
+          padm_(v_, heur_.padm, heur_.budget, heur_.latches,
+                heur_.results, heur_.options, heur_.facts, injector_),
           user_(v_, heur_.user, heur_.budget, heur_.results, heur_.options,
                 heur_.facts, injector_)
       {}
@@ -160,11 +159,6 @@ namespace beers
       void
       root_done_heuristics(const HighsCallbackOutput* data_out,
                            HighsCallbackInput* data_in);
-
-      // The legacy end-of-root body, unchanged.
-      void
-      root_done_portfolio(const HighsCallbackOutput* data_out,
-                          HighsCallbackInput* data_in);
 
       // kRootSepaRound: the cheap per-round lane, mirroring the native
       // randomizedRounding/shifting that run once per separation round.

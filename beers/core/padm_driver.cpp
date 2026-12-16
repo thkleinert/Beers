@@ -11,41 +11,26 @@
 
 #include <beers/core/padm_driver.h>
 
-#include <beers/data/aux_lp.h>
-#include <beers/util/log_layout.hpp>
-
-// kSolutionSource* -- the lane letters an injected candidate reports with.
-#include "mip/HighsMipSolverData.h"
-
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <cstdint>
-#include <cstdlib>
-#include <cstring>
+#include <cstddef>
+#include <cstdio>
 #include <atomic>
-#include <future>
-#include <iomanip>
+#include <exception>
+#include <functional>
+#include <iostream>
 #include <limits>
 #include <memory>
-#include <mutex>
-#include <set>
-#include <sstream>
 #include <string>
-#include <thread>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include <beers/util/env_flag.hpp>
-#include <beers/data/instance_data.h>
 #include <beers/data/model_ops.h>
-#include <beers/core/bilevel_greedy.h>
-#include <beers/core/bilevel_rounding.h>
 #include <beers/padm/padm_reformulation.h>
 #include <beers/padm/padm_heuristic.h>
 #include "beers/util/det_effort.hpp"
-#include "beers/mip/root_primal.hpp"
 
 namespace beers
 {
@@ -223,6 +208,17 @@ namespace beers
           / std::max(Real(1), ll_scale);
       }
 
+      PadmDriver::PadmPenalty
+      PadmDriver::padm_penalty(bool scale_aware) const
+      {
+        PadmPenalty pen;
+        pen.user = options_.padm_root.initial_penalty > Real(0);
+        pen.fallback = pen.user ? Real(0) : padm_penalty_auto();
+        pen.open = pen.user ? options_.padm_root.initial_penalty
+                            : (scale_aware ? pen.fallback : Real(1));
+        return pen;
+      }
+
       PadmDriver::PadmSolver::Options
       PadmDriver::padm_root_options(Real time_cap, Real wall_cap,
                                     Real penalty0) const
@@ -302,7 +298,8 @@ namespace beers
 
       HeurCandidate
       PadmDriver::padm_run_root(const HighsCallbackOutput* data_out,
-                    Real& pass_best, Real min_cap,
+                    Real& pass_best, const GreedySeed* greedy_seed,
+                    Real min_cap,
                     const char* tag,
                     const char* row,
                     bool alt_seed)
@@ -324,15 +321,14 @@ namespace beers
         // user -Q value pins both.  The scale-aware value buys fast
         // feasibility at the cost of freezing the first basin.
         // (2026-08-09 measurements: docs/heuristics.md)
-        const bool user_penalty =
-          options_.padm_root.initial_penalty > Real(0);
-        const Real penalty_auto = user_penalty ? Real(0) : padm_penalty_auto();
-        const Real penalty0 =
-          user_penalty ? options_.padm_root.initial_penalty : Real(1);
+        const PadmPenalty pen = padm_penalty(false);
+        const bool user_penalty = pen.user;
+        const Real penalty_auto = pen.fallback;
+        const Real penalty0 = pen.open;
         // Node runs keep the scale-aware start: node LP re-seeds are
         // genuinely near-complementary, where the low-penalty ramp would
         // only stall.
-        padm_.padm_penalty0_ = user_penalty ? penalty0 : penalty_auto;
+        padm_.padm_penalty0_ = padm_penalty(true).open;
 
         Real time_cap = options_.padm_root.time_limit;
         // the budget of this run without the no-point override (below)
@@ -395,15 +391,16 @@ namespace beers
         // starts in improvement mode -- seeded at that point and with the
         // 1st model cut below its value.  Folding it into the pass best
         // makes later improvement rounds cut against it too.
-        const bool seeded = greedy_seed_.have_greedy_seed_;
-        const Real greedy_cut_rhs = greedy_seed_.greedy_seed_obj_
-          - Real(1e-4)
-              * std::max(Real(1), std::fabs(greedy_seed_.greedy_seed_obj_));
+        const bool seeded = greedy_seed != nullptr;
+        const Real greedy_cut_rhs = seeded
+          ? greedy_seed->obj
+              - Real(1e-4) * std::max(Real(1), std::fabs(greedy_seed->obj))
+          : Real(0);
         if (seeded)
           {
             padm_.problem->add_or_update_objective_cut(
               greedy_cut_rhs);
-            pass_best = std::min(pass_best, greedy_seed_.greedy_seed_obj_);
+            pass_best = std::min(pass_best, greedy_seed->obj);
           }
         // PADM (alt) runs on the same persistent instance, which carries both
         // blocks' bases.  Inheriting the main run's END state coupled the
@@ -431,7 +428,7 @@ namespace beers
           }
         // Primal seed: the root (x, y), opening with the 2nd problem, as the
         // standalone PADM does.
-        spec.seed = seeded ? &greedy_seed_.greedy_seed_xy_ : &root_primals;
+        spec.seed = seeded ? &greedy_seed->xy : &root_primals;
         spec.seed_first = true;
         spec.cut = seeded;
         spec.cut_rhs = greedy_cut_rhs;
@@ -496,20 +493,29 @@ namespace beers
         std::unique_ptr<PadmSolver> padm_up(new PadmSolver(*slot));
         // Deterministic work of this call for the effort: the PADM
         // instance's cumulative simplex ticks, carried across the stall
-        // rescue's rebuild of the instance.
+        // rescue's rebuild of the instance, or the run's own ticks_used()
+        // (spec.effort_from_run_ticks).
         double padm_ticks = 0.0;
         double padm_ticks0 = slot->synthetic_ticks();
         // Block solves cut at the clamp, across the rescue's rebuild.
         long long clamp_hits = 0;
         long long clamp_hits0 = slot->clamp_hits();
         const auto padm_effort = [&](Real wall_secs) {
-          const double t = padm_ticks
-            + (slot->synthetic_ticks() - padm_ticks0);
+          const double t = spec.effort_from_run_ticks
+            ? padm_up->ticks_used()
+            : padm_ticks + (slot->synthetic_ticks() - padm_ticks0);
           return det_effort() ? Real(t / det_ticks_per_sec()) : wall_secs;
         };
         PadmSolver::Options padm_options =
           padm_root_options(spec.time_cap, spec.wall_cap, spec.penalty0);
+        if (spec.max_iteration >= 0)
+          padm_options.max_iteration(spec.max_iteration);
+        if (!spec.mode_switches)
+          padm_options.terminate_first_feasible(false).objective_cut(false);
+        if (!spec.probe)
+          padm_options.probe_tick_limit(0.0);
         padm_options.clamp_every_solve(spec.clamp_every)
+          .clamp_factor(spec.clamp_factor)
           .record_warm_state(spec.record_warm);
         if (det_effort() && spec.point_cap >= Real(0)
             && slot->first_block_is_mip())
@@ -534,6 +540,7 @@ namespace beers
           res.gave_up = true;
           res.secs = since(t0);
           res.effort = padm_effort(res.secs);
+          res.ticks_used = padm_up->ticks_used();
           return res;
         };
         try
@@ -631,7 +638,8 @@ namespace beers
           }
         note_pass_best();
         PadmSolver& padm = *padm_up;
-        if (::beers::util::beers_env_on("BEERS_PADM_DEBUG", false))
+        if (!spec.dbg.empty()
+            && ::beers::util::beers_env_on("BEERS_PADM_DEBUG", false))
           std::cerr << "[" << spec.dbg << "] iters=" << padm.iteration()
                     << " penalty_updates=" << padm.penalty_updates()
                     << " improvement_rounds=" << padm.improvement_rounds()
@@ -651,9 +659,15 @@ namespace beers
         RealVector duals = padm.incumbent_solution_2nd();
         res.wall_cut =
           padm.stop_limit() == PadmSolver::StopLimit::WALL;
-        res.stop = padm_stop(
-          padm, padm_options,
-          clamp_hits + (slot->clamp_hits() - clamp_hits0) > 0);
+        res.clamp_hits = clamp_hits + (slot->clamp_hits() - clamp_hits0);
+        res.stop = padm_stop(padm, padm_options, res.clamp_hits > 0);
+        res.iterations = padm.iteration();
+        res.penalty_updates = padm.penalty_updates();
+        res.confirmations_skipped = padm.confirmations_skipped();
+        res.status = padm.status_code();
+        res.limit = padm.stop_limit();
+        res.best = padm.best_upper_bound();
+        res.ticks_used = padm.ticks_used();
         res.found = padm.best_upper_bound() < Real(1e40)
           && Index(xy.size()) >= v_.data.num_primal_vars
           && Index(duals.size()) == n_duals;
@@ -728,17 +742,14 @@ namespace beers
                   seed.assign(root.begin() + v_.first_dual_var_idx,
                               root.begin() + v_.first_dual_var_idx + n_duals);
 
-                const bool user_penalty =
-                  options_.padm_root.initial_penalty > Real(0);
                 const bool scale_aware = L.scale_aware;
+                const PadmPenalty pen = padm_penalty(scale_aware);
+                const bool user_penalty = pen.user;
                 PadmRunSpec spec;
                 spec.seed = &seed;
                 spec.seed_first = seed_first;
-                spec.penalty_auto =
-                  user_penalty ? Real(0) : padm_penalty_auto();
-                spec.penalty0 = user_penalty
-                  ? options_.padm_root.initial_penalty
-                  : (scale_aware ? spec.penalty_auto : Real(1));
+                spec.penalty_auto = pen.fallback;
+                spec.penalty0 = pen.open;
                 // A rescue shares this run's work account and global
                 // deadline, including replacement model construction.
                 spec.rescue = !user_penalty && !scale_aware;
@@ -830,11 +841,7 @@ namespace beers
                     return false;
                   }
                 // the opening penalty padm_run_root would have left behind
-                const bool user_penalty =
-                  options_.padm_root.initial_penalty > Real(0);
-                padm_.padm_penalty0_ = user_penalty
-                  ? options_.padm_root.initial_penalty
-                  : padm_penalty_auto();
+                padm_.padm_penalty0_ = padm_penalty(true).open;
               }
             return bool(padm_.problem);
           },
@@ -879,15 +886,11 @@ namespace beers
                   }
               }
             const auto padm_t0 = std::chrono::steady_clock::now();
-            const long long clamp_hits0 =
-              padm_.problem->clamp_hits();
             const bool had_point = facts_.point_in_hand(ub);
-            PadmNodeSolver padm(*padm_.problem);
-            typename PadmNodeSolver::Options padm_options;
-            // The wall-clock budget this run would have got.  The time limit
-            // is frequently the binding stop, so deterministic mode must
-            // REPLACE it with an equivalent budget (same seconds converted
-            // to synthetic ticks) rather than drop it.
+            // Cap: the wall-clock budget this run would have got.  The time
+            // limit is frequently the binding stop, so deterministic mode
+            // must REPLACE it with an equivalent budget (same seconds
+            // converted to synthetic ticks) rather than drop it.
             // (measurement: docs/determinism.md)
             const Real padm_budget_secs =
               budget_.heur_budget(pool - padm_.padm_node_.secs,
@@ -916,41 +919,52 @@ namespace beers
             const double padm_clamp_factor =
               have_ub || padm_.problem->first_block_is_mip()
                 ? 1.0 : kNodePadmSafetyClampFactor;
-            padm_options
-              .time_limit(det_effort()
-                ? std::max(Real(0), budget_.wall_left(data_out))
-                : padm_budget_secs)
-              .tick_limit(padm_budget_ticks)
-              .clamp_every_solve(det_effort())
-              .clamp_factor(padm_clamp_factor)
-              .max_iteration(IntValue(20))
-              .initial_penalty_param(padm_.padm_penalty0_)
-              .terminate_first_feasible(false)
-              .objective_cut(false)
-              .compute_hpr_bound(false)
-              .strong_duality_error_tol(Real(1e-8));
-            padm.warmstart_1st(node_primals);
-            try
+
+            // The run: a fresh solver on the persistent instance, warm
+            // started from the node point, at the node opening penalty,
+            // with a tight iteration cap and no stall rescue, progress
+            // probe, mode switches or debug line of the core.
+            PadmRunSpec spec;
+            spec.seed = &node_primals;
+            spec.seed_first = true;
+            spec.penalty0 = padm_.padm_penalty0_;
+            spec.rescue = false;
+            spec.time_cap = padm_budget_secs;
+            spec.wall_cap = det_effort()
+              ? std::max(Real(0), budget_.wall_left(data_out))
+              : padm_budget_secs;
+            spec.clamp_every = det_effort();
+            spec.clamp_factor = Real(padm_clamp_factor);
+            spec.max_iteration = IntValue(20);
+            spec.mode_switches = false;
+            spec.probe = false;
+            spec.effort_from_run_ticks = true;
+            spec.dbg.clear();
+            // no external incumbent: +inf is the solver's own default
+            Real node_best = std::numeric_limits<Real>::infinity();
+            PadmRunResult res =
+              padm_run_core(padm_.problem, spec, node_best, padm_t0);
+
+            // Charge the pool the work this run actually did, converted to
+            // the seconds the pool is denominated in.  ticks_used() is
+            // measured, proportional to real cost, and reproducible.
+            // (flat-nominal-charge dead end: docs/determinism.md)
+            // A throwing run is charged too: returning without charging
+            // would let a persistently-throwing node PADM burn wall time at
+            // every cadence fire while never draining the pool meant to
+            // stop it.  Capped at this run's budget: a throw before
+            // resume() leaves ticks_used() covering the PERSISTENT
+            // problem's whole tick history, and the cap keeps the charge
+            // to this run's cost.
+            const Real padm_secs = res.gave_up
+              ? std::max(Real(0), std::min(res.effort, padm_budget_secs))
+              : res.effort;
+            padm_.padm_node_.secs += padm_secs;
+            ++padm_.padm_node_.runs;
+            if (res.gave_up)
               {
-                padm.solve(padm_options);
-              }
-            catch (const std::exception&)
-              {
-                // Charge the pool anyway: returning without charging would
-                // let a persistently-throwing node PADM burn wall time at
-                // every cadence fire while never draining the pool meant to
-                // stop it.  Capped at this run's budget: a throw before
-                // resume() leaves ticks_used() covering the PERSISTENT
-                // problem's whole tick history, and the cap keeps the charge
-                // to this run's cost.
-                const Real failed_raw =
-                  Real(effort_secs(padm.ticks_used(), padm_t0));
-                const Real failed_secs =
-                  std::max(Real(0), std::min(failed_raw, padm_budget_secs));
-                padm_.padm_node_.secs += failed_secs;
-                ++padm_.padm_node_.runs;
                 results_.tally_run(
-                  "padm-node", failed_secs,
+                  "padm-node", padm_secs,
                   std::chrono::duration<Real>(
                     std::chrono::steady_clock::now() - padm_t0).count(),
                   false, MipHeuristicTally::kOwn, had_point,
@@ -958,31 +972,22 @@ namespace beers
                 return -1;  // aborted: no cadence bookkeeping
               }
 
-            // Charge the pool the work this run actually did, converted to
-            // the seconds the pool is denominated in.  ticks_used() is
-            // measured, proportional to real cost, and reproducible.
-            // (flat-nominal-charge dead end: docs/determinism.md)
-            const Real padm_secs = Real(effort_secs(padm.ticks_used(),
-                                                    padm_t0));
-            padm_.padm_node_.secs += padm_secs;
-            ++padm_.padm_node_.runs;
             if (::beers::util::beers_env_on("BEERS_PADM_DEBUG", false))
-              std::cout << "[padm-node-dbg] run=" << padm_.padm_node_.runs
+              beers::util::log_out() << "[padm-node-dbg] run=" << padm_.padm_node_.runs
                         << " incumbent=" << (have_ub ? 1 : 0)
                         << " clamp=" << (det_effort() ? padm_clamp_factor : 0.0)
                         << "x clamp_hits="
-                        << (padm_.problem->clamp_hits()
-                            - clamp_hits0)
+                        << res.clamp_hits
                         << " budget_ticks=" << padm_budget_ticks
-                        << " ticks_used=" << padm.ticks_used()
-                        << " iters=" << padm.iteration()
+                        << " ticks_used=" << res.ticks_used
+                        << " iters=" << res.iterations
                         << " limit="
-                        << PadmNodeSolver::stop_limit_name(padm.stop_limit())
+                        << PadmSolver::stop_limit_name(res.limit)
                         << " charged=" << padm_secs << "s wall="
                         << std::chrono::duration<double>(
                              std::chrono::steady_clock::now() - padm_t0).count()
                         << "s confirmations_skipped="
-                        << padm.confirmations_skipped() << "\n";
+                        << res.confirmations_skipped << "\n";
 
             if (trace_on)
               std::fprintf(stderr,
@@ -995,34 +1000,26 @@ namespace beers
                 (long long)data_out->mip_node_depth, double(ub), tr_obj,
                 v_.compl_pairs.size(), tr_both, tr_lnz, tr_snz, tr_lmass,
                 tr_maxprod, double(padm_budget_secs),
-                double(padm_.padm_penalty0_), (long long)padm.iteration(),
-                int(padm.status_code()),
-                PadmNodeSolver::stop_limit_name(padm.stop_limit()),
-                (long long)padm.penalty_updates(),
-                double(padm.best_upper_bound()), padm.ticks_used(),
+                double(padm_.padm_penalty0_), (long long)res.iterations,
+                int(res.status),
+                PadmSolver::stop_limit_name(res.limit),
+                (long long)res.penalty_updates,
+                double(res.best), res.ticks_used,
                 double(padm_secs),
                 std::chrono::duration<double>(
                   std::chrono::steady_clock::now() - padm_t0).count());
-            const RealVector xy = padm.primal_solution();
-            const RealVector& duals = padm.incumbent_solution_2nd();
-            const bool improved = padm.best_upper_bound() < Real(1e40)
-              && (!have_ub || padm.best_upper_bound() < ub)
-              && Index(xy.size()) >= v_.data.num_primal_vars
-              && Index(duals.size()) == v_.data.num_ll_duals();
+            const bool improved = res.found && (!have_ub || res.obj < ub);
             bool injected = false;
             if (improved)
-              injected = injector_.inject_padm_point(xy, duals, data_in,
-                                                     "[padm-node]");
-            injected_obj = padm.best_upper_bound();
+              injected = injector_.inject_primal_dual(res.xy, res.duals,
+                                                     data_in, "[padm-node]");
+            injected_obj = res.best;
             // Heuristics report: the pool charge above is the run's effort.
             results_.tally_run(
               "padm-node", padm_secs,
               std::chrono::duration<Real>(
                 std::chrono::steady_clock::now() - padm_t0).count(),
-              improved, padm_stop(padm, padm_options,
-                                  padm_.problem->clamp_hits()
-                                    > clamp_hits0),
-              had_point, MipHeuristicTally::kNodePool);
+              improved, res.stop, had_point, MipHeuristicTally::kNodePool);
             if (injected)
               results_.tally_accepted("padm-node", injected_obj);
             return injected ? 1 : 0;
@@ -1069,7 +1066,7 @@ namespace beers
             latches_.node_heur_improved_this_call_ = true;
             cadence.improved();
             if (::beers::util::beers_verbose())
-              std::cout << tag << " run " << cadence.runs
+              beers::util::log_out() << tag << " run " << cadence.runs
                         << ": certified candidate " << injected_obj << " ("
                         << (cadence.secs - secs_before) << "s, pool "
                         << cadence.secs << "/" << pool << "s)\n";

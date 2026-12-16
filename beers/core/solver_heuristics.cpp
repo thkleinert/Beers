@@ -17,6 +17,7 @@
 #include <beers/core/heuristic_report.h>
 #include <beers/core/kkt_heuristics.h>
 #include <beers/util/env_flag.hpp>
+#include <beers/util/log_layout.hpp>
 
 namespace beers
 {
@@ -73,14 +74,14 @@ SolverHeuristics::install_greedy(const PadmRootOptions& opts)
             if (!heur_.greedy.engine->ok())
               {
                 if (::beers::util::beers_verbose())
-                  std::cout << "[greedy-root] no lower level detected; "
+                  beers::util::log_out() << "[greedy-root] no lower level detected; "
                                "disabled\n";
                 heur_.greedy.engine.reset();
                 heur_.latches.greedy_enabled_ = false;
               }
             else if (opts.root && heur_.greedy.engine->fc_num_elastic() > 0 &&
                      ::beers::util::beers_verbose())
-              std::cout << "[greedy-root] completion tie-break armed ("
+              beers::util::log_out() << "[greedy-root] completion tie-break armed ("
                         << heur_.greedy.engine->fc_num_elastic()
                         << " coupling upper-level rows)\n";
           }
@@ -138,7 +139,7 @@ SolverHeuristics::setup_root_heuristics(const PadmRootOptions& opts)
                    && j < Index(integrality.size()); ++j)
               if (integrality[j] != HighsVarType::kContinuous)
                 ++n_int;
-            std::cout << "[heuristics] enabled under mip-lp: " << n_int
+            beers::util::log_out() << "[heuristics] enabled under mip-lp: " << n_int
                       << " integer leader column" << (n_int == 1 ? "" : "s")
                       << "\n";
           }

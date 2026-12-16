@@ -11,41 +11,16 @@
 #include <beers/core/candidate_injector.h>
 #include <beers/core/heuristic_report.h>
 
-#include <beers/data/aux_lp.h>
-#include <beers/util/log_layout.hpp>
-
 // kSolutionSource* -- the lane letters an injected candidate reports with.
 #include "mip/HighsMipSolverData.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
-#include <cstdint>
-#include <cstdlib>
-#include <cstring>
-#include <atomic>
-#include <future>
-#include <iomanip>
-#include <limits>
-#include <memory>
-#include <mutex>
-#include <set>
-#include <sstream>
-#include <string>
-#include <thread>
-#include <unordered_map>
-#include <utility>
+#include <iostream>
 #include <vector>
 
 #include <beers/util/env_flag.hpp>
-#include <beers/data/instance_data.h>
 #include <beers/data/model_ops.h>
-#include <beers/core/bilevel_greedy.h>
-#include <beers/core/bilevel_rounding.h>
-#include <beers/padm/padm_reformulation.h>
-#include <beers/padm/padm_heuristic.h>
-#include "beers/util/det_effort.hpp"
-#include "beers/mip/root_primal.hpp"
 
 namespace beers
 {
@@ -113,7 +88,7 @@ namespace beers
           accepted = data_in->trySolution(HighsInt(c.full.size()),
                                           c.full.data());
         else
-          accepted = inject_padm_point(c.xy, c.duals, data_in, c.tag);
+          accepted = inject_primal_dual(c.xy, c.duals, data_in, c.tag);
         c.cert = accepted ? HeurCandidate::Cert::kAccepted
                           : HeurCandidate::Cert::kRejected;
         return accepted;
@@ -189,7 +164,7 @@ namespace beers
       }
 
       bool
-      CandidateInjector::inject_padm_point(const RealVector& xy, const RealVector& duals,
+      CandidateInjector::inject_primal_dual(const RealVector& xy, const RealVector& duals,
                           HighsCallbackInput* data_in, const char* tag)
       {
         // Integer columns: a fractional point would pass setSolution (kOk
@@ -201,7 +176,7 @@ namespace beers
         if (!point_integral(xy))
           {
             if (::beers::util::beers_verbose())
-              std::cout << tag << " point fractional on the model's integer "
+              beers::util::log_out() << tag << " point fractional on the model's integer "
                         << "columns; skipping injection\n";
             return false;
           }
@@ -238,7 +213,7 @@ namespace beers
                     max_viol = std::max(max_viol, v);
                   }
               }
-            std::cout << tag << " dual-bound check: " << n_viol
+            beers::util::log_out() << tag << " dual-bound check: " << n_viol
                       << " column(s) out of bounds (" << n_viol_pin
                       << " LL-presolve pins), max " << max_viol << "\n";
           }

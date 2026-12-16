@@ -274,7 +274,7 @@ add_root_cuts(Highs& target, Highs& hpr,
                       != LpReturn::kOk)
           {
             if (::beers::util::beers_verbose())
-              std::cout << "[strat-cuts] kelley LP not built; stop\n";
+              beers::util::log_out() << "[strat-cuts] kelley LP not built; stop\n";
             return Count(0);
           }
         const int n = int(S.node_col.size());
@@ -282,7 +282,7 @@ add_root_cuts(Highs& target, Highs& hpr,
         for (int c = 0; c < S.num_comps; ++c)
           if (S.comp_is_tree[c]) ++n_tree;
         if (::beers::util::beers_verbose())
-          std::cout << "[strat-cuts] consensus structure: " << n << " nodes, "
+          beers::util::log_out() << "[strat-cuts] consensus structure: " << n << " nodes, "
                   << S.edges.size() << " edges, " << S.num_comps
                   << " components (" << n_tree << " trees), gate budget "
                   << S.budget << "\n";
@@ -316,7 +316,7 @@ add_root_cuts(Highs& target, Highs& hpr,
                   != MIPSolverExitCode::OPTIMAL)
               {
                 if (::beers::util::beers_verbose())
-                  std::cout << "[strat-cuts] kelley LP not optimal; stop\n";
+                  beers::util::log_out() << "[strat-cuts] kelley LP not optimal; stop\n";
                 break;
               }
             bound = kel->objectiveValue();
@@ -381,7 +381,7 @@ add_root_cuts(Highs& target, Highs& hpr,
             if (!det && elapsed > time_cap)
               {
                 if (::beers::util::beers_verbose())
-                  std::cout << "[strat-cuts] time cap hit\n";
+                  beers::util::log_out() << "[strat-cuts] time cap hit\n";
                 break;
               }
           }
@@ -389,7 +389,7 @@ add_root_cuts(Highs& target, Highs& hpr,
         const Real elapsed = std::chrono::duration<Real>(
           std::chrono::steady_clock::now() - t0).count();
         if (::beers::util::beers_verbose())
-          std::cout << "[strat-cuts] root bound " << bound0 << " -> " << bound
+          beers::util::log_out() << "[strat-cuts] root bound " << bound0 << " -> " << bound
                   << " with " << n_cuts << " cuts (" << elapsed << "s)\n";
         return n_cuts;
       }

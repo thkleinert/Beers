@@ -6,9 +6,9 @@
 ///         the root runs (from the root point, the lifted point and the
 ///         alternate seed), the cold root lanes, and node PADM with its
 ///         node scaffold.  It holds its own engine state (PadmState), the
-///         point the completion hands it (GreedySeed, read only), the
 ///         shared budget, latches, results, options and facts, and the
-///         candidate injector.
+///         candidate injector; the root round hands each root run the
+///         point the completion found (GreedySeed).
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -53,20 +53,26 @@ namespace beers
       using RealVector    = KktModel::RealVector;
       using PadmProblem   = beers::padm_heuristic::PadmReformulation;
       using PadmSolver    = beers::padm_heuristic::PadmHeuristic;
-      // node runs re-fire on the tree cadence but are the same concrete
-      // heuristic as the root run.
-      using PadmNodeSolver = PadmSolver;
 
-      PadmDriver(const KktView& v, PadmState& padm,
-                 const GreedySeed& greedy_seed, HeuristicBudget& budget,
+      // The point a greedy completion of the root round hands PADM: its
+      // objective and its (x, y), PADM's objective cut and warm start
+      // (padm_run_root).  Owned by the round (RootHeuristicPass).
+      struct GreedySeed
+      {
+        Real       obj;
+        RealVector xy;
+      };
+
+      PadmDriver(const KktView& v, PadmState& padm, HeuristicBudget& budget,
                  HeuristicLatches& latches, HeuristicResults& results,
                  const HeuristicOptions& options,
                  const HeuristicFacts& facts, CandidateInjector& injector)
-        : v_(v), padm_(padm), greedy_seed_(greedy_seed), budget_(budget),
+        : v_(v), padm_(padm), budget_(budget),
           latches_(latches), results_(results), options_(options),
           facts_(facts), injector_(injector)
       {}
 
+    private:
       // The primal columns the B&B model carries as INTEGER after build --
       // the linking columns enable_sd_exact_mode declared binary
       // (declare_linking_binary) and MIP-LP's integer upper level,
@@ -145,8 +151,10 @@ namespace beers
       void
       ensure_padm_problem();
 
-      // Root PADM run from the published point (greedy seed + cut when one
-      // is in hand).  `pass_best` is the best objective earlier engines of
+    public:
+      // Root PADM run from the published point, or from `greedy_seed` with
+      // an objective cut below it when one is in hand (null: none).
+      // `pass_best` is the best objective earlier engines of
       // the same pass handed PADM (greedy seed, an earlier PADM run): the
       // improvement rounds cut below min(own best, pass_best), and the run
       // lowers it to its own best on return.  Runs on the persistent
@@ -157,6 +165,7 @@ namespace beers
       // record, never from the main run's end state.
       HeurCandidate
       padm_run_root(const HighsCallbackOutput* data_out, Real& pass_best,
+                    const GreedySeed* greedy_seed,
                     Real min_cap = Real(0),
                     const char* tag = "[padm-root]",
                     const char* row = "padm-root",
@@ -177,6 +186,7 @@ namespace beers
       PadmBuildInputs
       padm_build_inputs() const;
 
+    private:
       // A fresh, fully built PADM instance on `threads` HiGHS threads, output
       // off unless BEERS_PADM_SOLVER_LOG.  `in` == nullptr reads the KKT
       // model directly (apply_padm_integrality / apply_padm_dual_bounds,
@@ -191,6 +201,20 @@ namespace beers
       Real
       padm_penalty_auto() const;
 
+      // The opening penalty of a PADM run and its stall fallback.  A user
+      // -Q value pins the opening (fallback 0: no rescue); otherwise the
+      // run opens at padm_penalty_auto when `scale_aware`, else at the low
+      // value 1, and falls back to padm_penalty_auto.  Root runs open low,
+      // node runs and the scale-aware lane open scale-aware.
+      struct PadmPenalty
+      {
+        bool user = false;              // a -Q value pins the opening
+        Real open = Real(1);
+        Real fallback = Real(0);
+      };
+      PadmPenalty
+      padm_penalty(bool scale_aware) const;
+
       // Root PADM options for an effort budget `time_cap` (ticks under
       // BEERS_DETERMINISTIC), the wall stop `wall_cap` and the opening
       // penalty, plus the zero-alternation progress probe (BEERS_PADM_PROBE,
@@ -198,12 +222,15 @@ namespace beers
       PadmSolver::Options
       padm_root_options(Real time_cap, Real wall_cap, Real penalty0) const;
 
-      // One root PADM run on the instance in `slot`, shared by the serial
-      // run and the lanes.  The low-open stall rescue (rerun at
+      // One PADM run on the instance in `slot`, shared by the serial root
+      // run, the lanes and node runs: it builds the solver, sets the
+      // options, converts ticks to effort, catches a throwing run and
+      // extracts the point.  The low-open stall rescue (rerun at
       // penalty_auto on a rebuilt instance when the run gave up in the
       // MAX_PENALTY_PARAM_REACHED stall without a point) replaces `slot`.
       // No manager state is touched: the caller records, charges and
-      // packages the result.
+      // packages the result.  The defaults are the root run's; a node run
+      // sets the fields marked "node".
       struct PadmRunSpec
       {
         const RealVector* seed = nullptr;   // warm start
@@ -231,7 +258,21 @@ namespace beers
         // BEERS_DETERMINISTIC; < 0: none
         Real point_cap = Real(-1);
         bool record_warm = false;           // Options::record_warm_state
-        std::string dbg = "padm-root-dbg";  // BEERS_PADM_DEBUG line prefix
+        // Options::clamp_factor (node: kNodePadmSafetyClampFactor without
+        // an incumbent on an LP 1st block)
+        Real clamp_factor = Real(1);
+        // Options::max_iteration; < 0: options' padm_root.max_iteration
+        // (node: 20)
+        IntValue max_iteration = -1;
+        // terminate_first_feasible / objective_cut from the PADM mode
+        // (options' padm_root.mode), else both off (node)
+        bool mode_switches = true;
+        bool probe = true;                  // progress probe (node: off)
+        // effort from the run's own ticks_used() (node), else from the
+        // instance's tick count across the rescue
+        bool effort_from_run_ticks = false;
+        // BEERS_PADM_DEBUG line prefix; empty: no line (node)
+        std::string dbg = "padm-root-dbg";
       };
       struct PadmRunResult
       {
@@ -250,6 +291,17 @@ namespace beers
         bool rescued = false;
         Real rescue_effort = Real(0);
         Real rescue_secs = Real(0);
+        // The solver's end state, for the call point's own log lines
+        // (a run that threw sets `ticks_used` and leaves the others).
+        PadmSolver::Count iterations = 0;
+        PadmSolver::Count penalty_updates = 0;
+        PadmSolver::Count confirmations_skipped = 0;
+        ::beers::padm_heuristic::StatusCode status =
+          ::beers::padm_heuristic::StatusCode{};
+        PadmSolver::StopLimit limit = PadmSolver::StopLimit::NONE;
+        Real best = Real(1e300);    // best_upper_bound(), also without a point
+        double ticks_used = 0.0;
+        long long clamp_hits = 0;   // block solves cut at the clamp
       };
       PadmRunResult
       padm_run_core(std::unique_ptr<PadmProblem>& slot, PadmRunSpec spec,
@@ -273,6 +325,7 @@ namespace beers
       // (measurements: docs/determinism.md, "Node-PADM work budget")
       static constexpr double kNodePadmSafetyClampFactor = 5.0;
 
+    public:
       // A root PADM LANE: a COLD run on its own instance, from the root LP
       // point alone -- no greedy warm start, no objective cut, no warm
       // bases.  `seed_duals` seeds the root duals (warmstart_2nd, the
@@ -317,7 +370,9 @@ namespace beers
       // Node-level PADM: re-invoked on the persistent instance from the LP
       // point the fork publishes every node_freq-th open node (Dive origin).
       // Budgeted: cumulative wall pool (5% of the B&B limit), tight
-      // iteration cap, exponential backoff after non-improving runs.
+      // iteration cap, exponential backoff after non-improving runs.  The
+      // run itself is a PadmRunSpec handed to padm_run_core; admission
+      // (the scaffold's gates), the cap and the pool charge stay here.
       // INVARIANT: the incumbent-pinned objective cut is the ONLY
       // restriction a node run applies -- nothing here may leave the shared
       // persistent instance restricted; anything added that CAN restrict it
@@ -327,7 +382,8 @@ namespace beers
       padm_run_node(const HighsCallbackOutput* data_out,
                       HighsCallbackInput* data_in);
 
-      // Shared scaffold of the node heuristics (padm/round):
+    private:
+      // Scaffold of node PADM (padm_run_node is its one caller):
       // published-point check, cumulative wall pool (5% of the B&B limit),
       // skip cadence with exponential backoff after dry runs, and the
       // injected/dry bookkeeping plus the one-line report.  Engine-specific
@@ -348,12 +404,8 @@ namespace beers
                          const std::function<bool()>& prepare,
                          const std::function<int(Real, Real&)>& invoke);
 
-    private:
       const KktView v_;
       PadmState& padm_;
-      // The completion's point, PADM's warm start and objective cut
-      // (padm_run_root); written by the root pass.
-      const GreedySeed& greedy_seed_;
       HeuristicBudget& budget_;
       HeuristicLatches& latches_;
       HeuristicResults& results_;

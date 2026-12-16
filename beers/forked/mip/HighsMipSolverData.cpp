@@ -1184,14 +1184,14 @@ void HighsMipSolverData::runSetup() {
   getDomain().propagate();
   if (getDomain().infeasible()) {
     if (beers::util::beers_env_on("BEERS_SD_ROOT_AGG_DEBUG", false)) {
-      std::printf("[sd-root-agg] debug: runSetup DOMAIN PROPAGATION proved "
+      beers::util::log_printf("[sd-root-agg] debug: runSetup DOMAIN PROPAGATION proved "
                   "infeasibility (reason type %d index %d, stack pos %d)\n",
                   (int)getDomain().infeasibleReason().type,
                   (int)getDomain().infeasibleReason().index,
                   (int)getDomain().infeasiblePos());
       const auto& stk = getDomain().getDomainChangeStack();
       for (size_t k = 0; k < stk.size() && k < 8; ++k)
-        std::printf("[sd-root-agg] debug: domchg[%zu] col %d %s %.12g "
+        beers::util::log_printf("[sd-root-agg] debug: domchg[%zu] col %d %s %.12g "
                     "(reason type %d index %d)\n",
                     k, (int)stk[k].column,
                     stk[k].boundtype == HighsBoundType::kLower ? "lb" : "ub",
@@ -1204,14 +1204,14 @@ void HighsMipSolverData::runSetup() {
         const auto rsn = getDomain().domchgReason(0);
         if (rsn.type == -3 || rsn.type == -4) {
           const HighsInt row = rsn.index;
-          std::printf("[sd-root-agg] debug: row %d domain minact %.12g "
+          beers::util::log_printf("[sd-root-agg] debug: row %d domain minact %.12g "
                       "maxact %.12g, model lo %.12g up %.12g\n",
                       (int)row, getDomain().getMinActivity(row),
                       getDomain().getMaxActivity(row),
                       mipsolver.model_->row_lower_[row],
                       mipsolver.model_->row_upper_[row]);
           const HighsInt col = stk[0].column;
-          std::printf("[sd-root-agg] debug: col %d model bounds [%.12g, "
+          beers::util::log_printf("[sd-root-agg] debug: col %d model bounds [%.12g, "
                       "%.12g] domain [%.12g, %.12g]\n",
                       (int)col, mipsolver.model_->col_lower_[col],
                       mipsolver.model_->col_upper_[col],
@@ -1273,7 +1273,7 @@ void HighsMipSolverData::runSetup() {
           if (fractionality(getDomain().col_lower_[i]) > feastol) {
             // integer variable is fixed to a fractional value -> infeasible
             if (beers::util::beers_env_on("BEERS_SD_ROOT_AGG_DEBUG", false))
-              std::printf("[sd-root-agg] debug: runSetup FRACTIONAL-FIXED "
+              beers::util::log_printf("[sd-root-agg] debug: runSetup FRACTIONAL-FIXED "
                           "integer col %d at %.12g\n",
                           (int)i, getDomain().col_lower_[i]);
             mipsolver.modelstatus_ = HighsModelStatus::kInfeasible;
@@ -1339,7 +1339,7 @@ void HighsMipSolverData::runSetup() {
                      mipsolver.model_->bilevel_.row_pairs.empty() &&
                      !capacityGuard;
   if (capacityGuard && numRestarts == 0 && beers::util::beers_verbose())
-    std::printf("[sd-capbound-guard] on: presolve without existence-based "
+    beers::util::log_printf("[sd-capbound-guard] on: presolve without existence-based "
                 "reductions (C5 pair release off), symmetry detection "
                 "off\n");
   numCliqueEntriesAfterPresolve = cliquetable.getNumEntries();
@@ -1732,7 +1732,7 @@ try_again:
                               mipsolver_quad_objective_value -
                           mipsolver.model_->offset_);
   if (repair_trace[0])
-    printf("%s certified=%d objective=%.17g\n", repair_trace, int(feasible),
+    beers::util::log_printf("%s certified=%d objective=%.17g\n", repair_trace, int(feasible),
            transformed_solobj);
 
   // Possible MIP solution callback
@@ -2184,13 +2184,13 @@ bool HighsMipSolverData::addIncumbent(const std::vector<double>& sol,
     const bool log = ::beers::core::root_primal_log();
     if (taken) {
       if (log)
-        printf("[one-opt] objective %.10g -> %.10g at node %lld\n", solobj,
+        beers::util::log_printf("[one-opt] objective %.10g -> %.10g at node %lld\n", solobj,
                moved_obj, (long long)num_nodes);
       return true;
     }
     repair_tick_cap_ = cap;
     if (moved_rejected && log)
-      printf("[one-opt] objective %.10g rejected by the acceptance, the "
+      beers::util::log_printf("[one-opt] objective %.10g rejected by the acceptance, the "
              "point as given (%.10g) follows\n",
              moved_obj, solobj);
   }
