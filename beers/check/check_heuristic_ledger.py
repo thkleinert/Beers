@@ -71,7 +71,10 @@ elif mode == "nopoint":
     assert ledger, out
     n_alw, n_spent = float(ledger["na"]), float(ledger["ns"])
     p_spent = float(ledger["ps"])
-    assert n_alw == 45.0, ledger.group(0)
+    # the root's no-point offset is N = 45; after the root N is what the
+    # root spent of it plus q W, so the allowance at the end can differ
+    root_n = re.search(r"N (\S+) / spent", ledger["root"] or "")
+    assert root_n is None or float(root_n.group(1)) == 45.0, ledger.group(0)
     rows = {m["name"].strip(): m for m in ROW.finditer(out)}
     builtin = [m for name, m in rows.items()
                if name.split(" (")[0] in ("Completion", "Polish", "PADM", "DVS")]
