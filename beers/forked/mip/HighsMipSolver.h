@@ -92,7 +92,7 @@ class HighsMipSolver {
   // tree's stop flag, handed to a sub-MIP that runs inline in its plunge
   // (solveSubMip) and inherited by that sub-MIP's own sub-MIPs.  Polled at
   // its limit checks, in its presolve (HPresolve::checkTimeLimit) and in its
-  // complementarity probe passes (probePass).
+  // complementarity probe passes (ProbePass).
   const std::atomic<bool>* tree_stop = nullptr;
   // Where the separators of this solve count their statistics: the object
   // run() creates in this solve's MIP data for a top-level solve, and the

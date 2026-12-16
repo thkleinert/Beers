@@ -497,9 +497,9 @@ while the solver branched on `error_j` pairs of residual 1, one per node, for
 815 consecutive depths. Forcing the two aggregate pairs collapses the tree from
 **2231 nodes to 5**.
 
-**The fix.** `probePass` already evaluates BOTH sides of every pair (that is
+**The fix.** `ProbePass` already evaluates BOTH sides of every pair (that is
 how `improving_lb` is built), so the two-sided value `min(zA, zB)` is free.
-`complementarityRootProbe` keeps the pairs whose `min(zA, zB)` reaches
+`RootProbe::promoteLeveragePairs` keeps the pairs whose `min(zA, zB)` reaches
 `compl_root_.lpobj + BEERS_BRANCH_LEVERAGE_FRAC * root_gap` (default 0.3), best
 first, capped at `bilevel_leverage_branching` (default 8), in
 `compl_probe_.leverage_pairs`. `selectBranchingCandidate` branches on the first one

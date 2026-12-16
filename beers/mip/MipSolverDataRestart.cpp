@@ -215,10 +215,11 @@ bool HighsMipSolverData::incumbentCutoffDecides() {
   cfg.count_only = true;
   cfg.deadline = mipsolver.options_mip_->time_limit;
   const bool proved =
-      probePass(dom, compl_probe_.lp.get(), upper_limit, order,
-                complProbeStallLimit(num_pairs), no_cancel,
-                pair_restart_.check_decisions, cfg,
-                beers::mip::ProbePassOutputs());
+      beers::mip::ProbePass(*this, dom, compl_probe_.lp.get(), upper_limit,
+                            order, complProbeStallLimit(num_pairs), no_cancel,
+                            pair_restart_.check_decisions, cfg,
+                            beers::mip::ProbePassOutputs())
+          .run();
   if (det_budget)
     compl_probe_.total_effort +=
         ((compl_probe_.lp ? compl_probe_.lp->effort() - lp_work0 : 0.0) +
