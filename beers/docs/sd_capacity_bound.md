@@ -190,7 +190,7 @@ m_new is always recomputed from the current link, so no wrong row is emitted
 
 ## Why the sd-exact gates are what they are (from kkt_reformulation.h, enable_sd_exact_mode)
 
-The exact rows have one builder (`KktReformulation::enable_sd_exact_mode`). It needs two facts and does not care where they come from: the linking leader columns are binary, and every follower row dual that multiplies one has a finite box.
+The exact rows have one builder (`KktModel::enable_sd_exact_mode`). It needs two facts and does not care where they come from: the linking leader columns are binary, and every follower row dual that multiplies one has a finite box.
 
 Binarity is a per-column answer (`sd_exact::linking_binarity`), and the builder reads the answer, not its source.
 

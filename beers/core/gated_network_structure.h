@@ -104,7 +104,7 @@ namespace beers
       // node weight.  A plain |R(v)| UNDER-estimates M_v on any instance
       // carrying a weight above 1, and an under-estimated M_v silently cuts
       // off bilevel-feasible points through the McCormick rows of
-      // KktReformulation::enable_sd_exact_mode().
+      // KktModel::enable_sd_exact_mode().
       //
       // M_v = W(R(v)) is a valid upper bound on h_v at SOME optimal dual
       // solution, for every y in the tree -- for ALL v AT ONCE (the
@@ -133,7 +133,7 @@ namespace beers
 
       // Convenience overload for gated_network::Consensus: builds `want`
       // from the cap-row-carrying nodes' leader partners (S.node_y) and
-      // delegates. Used by KktReformulation::leader_binarization_certified()
+      // delegates. Used by KktModel::leader_binarization_certified()
       // for the "Phi <= n" guard (Consensus::budget is NOT Phi -- that is
       // the FOLLOWER's own budget row, an unrelated quantity) and by
       // beers/check/TestSdBound.cpp's brute-force-adjacent sampling.

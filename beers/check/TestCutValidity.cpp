@@ -62,6 +62,7 @@
 #include <vector>
 
 #include <beers/core/kkt_reformulation.h>
+#include <beers/core/kkt_model.h>
 #include <beers/data/file_handling.hpp>
 #include <beers/data/model_ops.h>
 #include <beers/data/model_builder.h>
@@ -210,12 +211,12 @@ main(int argc, char** argv)
   // included; HiGHS presolve stays off in both this build and the solver
   // runs below, so the column spaces match).
   Problem problem(mps, aux);
-  problem.build_model();   // registers the complementarity pairs too
-  problem.configure(/*threads=*/1, /*output=*/false, /*presolve=*/"off");
+  problem.model().build_model();   // registers the complementarity pairs too
+  problem.model().configure(/*threads=*/1, /*output=*/false, /*presolve=*/"off");
 
   // Local copy with a guaranteed COLUMN-WISE matrix: activities() below
   // walks a_matrix_ column by column, and the built model may be row-wise.
-  HighsLp lp = problem.kkt_model().getLp();
+  HighsLp lp = problem.model().kkt_model().getLp();
   lp.a_matrix_.ensureColwise();
   const InstanceData& data = problem.instance_data();
   const HighsInt npv = data.num_primal_vars;

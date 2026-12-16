@@ -292,6 +292,7 @@ set(highs_sources
     ../beers/core/heuristic_report.cpp
     ../beers/core/kkt_heuristics.cpp
     ../beers/core/sd_exact_row.cpp
+    ../beers/core/kkt_model.cpp
     ../beers/core/kkt_reformulation.cpp
     ../beers/core/lambda_bound_derivation.cpp
     ../beers/core/ll_presolve.cpp
@@ -510,6 +511,7 @@ set(highs_headers
     ../beers/core/heuristic_results.h
     ../beers/core/kkt_heuristics.h
     ../beers/core/sd_exact_row.h
+    ../beers/core/kkt_model.h
     ../beers/core/kkt_reformulation.h
     ../beers/core/lambda_bound_derivation.h
     ../beers/core/ll_presolve.h

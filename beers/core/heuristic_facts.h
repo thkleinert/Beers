@@ -20,7 +20,7 @@
 #include "Highs.h"
 
 #include <beers/core/heuristic_options.h>
-#include <beers/core/kkt_reformulation.h>
+#include <beers/core/kkt_model.h>
 
 namespace beers { namespace core {
   struct HeuristicFacts

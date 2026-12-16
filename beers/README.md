@@ -52,7 +52,7 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
      skips pairs; never shrinks)
         │
         ▼
-  KktReformulation::build_model           core/kkt_reformulation.h
+  KktModel::build_model                   core/kkt_model.h
     (KKT rows, dual columns, λ bounds,    data/model_builder.h
      pair registration, SD block)
         │
@@ -70,8 +70,9 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 
 | Module | What it owns |
 |---|---|
-| **`kkt_reformulation.h`** | The centre of the solver. Builds the KKT LP relaxation from the instance, derives the dual-column facts the dual block is created with, registers the complementarity pairs, owns the SD template, and owns the solve: `run_mip()` is what reaches `Highs::run()`. Start here. |
-| `solver.h` | Thin driver (`Solver::solve`): sequences the phases, owns option plumbing and phase timing, and calls `kkt_reformulation`'s `run_mip()`. Holds no model state of its own; owns the heuristic state through `SolverHeuristics`. |
+| `kkt_reformulation.h` | The public problem type `KktReformulation`: the constructor from the instance files and the relaxation mode, the relaxation gate, and the instance. It holds its `KktModel` by pointer. |
+| **`kkt_model.h`** | The centre of the solver (`KktModel`, internal, not installed). Builds the KKT LP relaxation from the instance, derives the dual-column facts the dual block is created with, registers the complementarity pairs, owns the SD template, and owns the solve: `run_mip()` is what reaches `Highs::run()`. Start here. |
+| `solver.h` | Thin driver (`Solver::solve`): sequences the phases, owns option plumbing and phase timing, and calls `KktModel::run_mip()`. Holds no model state of its own; owns the heuristic state through `SolverHeuristics`. |
 | `options.hpp` | Solver options struct (CLI-facing). |
 | `status_codes.hpp` | Exit statuses. |
 | **Presolve** | |

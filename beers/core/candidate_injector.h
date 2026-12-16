@@ -20,7 +20,7 @@
 #include "beers/mip/MipHeuristicHook.h"
 
 #include <beers/core/heuristic_results.h>
-#include <beers/core/kkt_reformulation.h>
+#include <beers/core/kkt_model.h>
 
 namespace beers
 {
@@ -81,9 +81,9 @@ namespace beers
     class CandidateInjector
     {
     public:
-      using Real       = KktReformulation::Real;
-      using Index      = KktReformulation::Index;
-      using RealVector = KktReformulation::RealVector;
+      using Real       = KktModel::Real;
+      using Index      = KktModel::Index;
+      using RealVector = KktModel::RealVector;
 
       CandidateInjector(const KktView& v, HeuristicResults& results)
         : v_(v), results_(results) {}
