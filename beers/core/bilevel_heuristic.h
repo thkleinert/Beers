@@ -235,6 +235,8 @@ namespace beers
     virtual int first_dual_col() const = 0;
     int num_duals() const { return instance().num_ll_duals(); }
     /// Complementarity pairs on columns: (primal column, dual column).
+    /// These lists hold every pair the reformulation builds, including the
+    /// trivially satisfied ones the MIP does not branch on.
     virtual const std::vector<Pair>& column_pairs() const = 0;
     /// Complementarity pairs on rows: (KKT row, dual column).
     virtual const std::vector<Pair>& row_pairs() const = 0;
