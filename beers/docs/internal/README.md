@@ -18,4 +18,5 @@ and measured worse, read [`../measured_negatives.md`](../measured_negatives.md).
 | [`presolve_vs_cplex.md`](presolve_vs_cplex.md) | Measured presolve standing against CPLEX and the levers already rejected |
 | [`block_structure_probing.md`](block_structure_probing.md) | The primal/dual block structure of the KKT LP; a rejected node-LP decomposition and a removed probe skip |
 | [`sd_row_sparsification.md`](sd_row_sparsification.md) | A screen of three ways to make the SD root row sparser; all negative |
+| [`refactoring_backlog.md`](refactoring_backlog.md) | Open structural work by area and the decisions that wait for the owner; a working list, not a record |
 | [`misc.md`](misc.md) | Bug histories and measurements moved out of source comments (data layer, presolve, MIP) |
