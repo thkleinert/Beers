@@ -645,7 +645,9 @@ heuristic excluded ("Heuristics report", [determinism.md](determinism.md),
 "The solve's own work"), summed over the tree workers. The MIP solver hands
 W over before every heuristic call (`MipHeuristicHook::noteSolveWork`) and
 marks the end of the first root evaluation (`noteRootEnd`). W is in effort
-seconds of ticks in both modes.
+seconds of ticks in both modes. IPX and crossover book no work, so at `-j` >= 2,
+where the root LP race runs IPX lanes, W and with it the shares q W are too
+small by their work (open: issue #560).
 
 **Two accounts.** Each has an offset for the root; in the tree it keeps
 what the root spent of the offset (the rest lapses), for N at least O, plus
@@ -703,7 +705,8 @@ The root pass's own stop between engines is the `-t` wall deadline only.
 
 **What stays outside.** The guessed-cutoff sub-MIP (its LP-iteration
 schedule), the stock HiGHS heuristics and the root lambda overlay keep their
-own budgets. Kept as before: the polish's cap, DVS's dry windows and its
+own budgets (the stock heuristics and the guessed-cutoff sub-MIP joining the
+ledger: issue #559). Kept as before: the polish's cap, DVS's dry windows and its
 root-LP-cost skip, CLNS's 100 dry nodes and node limit, PADM's progress
 probe, `padm_node_freq`, the node dry-streak latch, and the per-block-type
 PADM parameters of issue #433 except the clamp factor.
@@ -727,7 +730,10 @@ holds only q W beyond that spend, given out in slivers (refused below the
 floor 1, or clamped before the first alternation). Holding one such run in
 the tree needs either a constant sized for it (9-15 effort-s) or the root's
 unused N carried into the tree (the constant N, measured with its own
-losses above). Its block solves are tick-clamped at the run's budget
+losses above). Open in issue #558: whether node PADM adds value under
+`mip-lp` at all, a node admission by the measured cost of the instance's
+first block solve, and a warm start of the block's root LP; the second
+block-solve census behind it is in [measured_negatives.md](measured_negatives.md). Its block solves are tick-clamped at the run's budget
 (clamp factor 1) for every block type, with or without an incumbent; the
 safety factor 5 for a run without one (`kNodePadmSafetyClampFactor`) is
 gone, since the ledger's N account bounds such runs now. Node PADM has no
@@ -864,7 +870,9 @@ part), in its units in both modes, and the root's N spend above N that the
 tree forgives (left = max(0, allowance - spent + forgiven)). The head row's
 run total leaves out the stock HiGHS heuristics.
 
-What the engines do not book today, reported as such and not modelled here:
+What the engines do not book today, reported as such and not modelled here
+(the stock heuristics and the guessed-cutoff sub-MIP joining the ledger is
+issue #559):
 
 - The stock HiGHS heuristics (randomized rounding, shifting, ZI round, root
   reduced cost, RENS, RINS, feasibility pump, central rounding) book no
