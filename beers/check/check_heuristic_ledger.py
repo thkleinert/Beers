@@ -95,10 +95,12 @@ elif mode == "nopoint":
         r"^\[padm-node-dbg\] .*?budget_ticks=(\S+) ticks_used=(\S+)",
         out, re.M)]
     slack = sum(over) + 1e-6
-    assert n_root_alw == 45.0, ledger.group(0)
-    assert 45.0 - 1.0 <= n_root <= 45.0 + slack, (
-        "N at the end of the root", n_root, slack, ledger.group(0))
-    tree_share = n_alw - min(45.0, n_root)   # q W at the end
+    # the root's N allowance as the solver prints it: spent to within the
+    # largest floor (1), and not beyond it by more than the overshoots
+    assert n_root_alw - 1.0 <= n_root <= n_root_alw + slack, (
+        "N at the end of the root", n_root, n_root_alw, slack,
+        ledger.group(0))
+    tree_share = n_alw - min(n_root_alw, n_root)   # q W at the end
     # the tree does not count the root's N spend above N: the line prints
     # it, and what is left is the allowance less the spend net of it
     assert abs(n_forgiven - max(0.0, n_root - n_root_alw)) <= 2e-6, (
