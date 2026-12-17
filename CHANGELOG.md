@@ -716,6 +716,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- The floor tests of the guessed-cutoff sub-MIP no longer assert that the
+  call's sub-MIP spent LP iterations before its root probe, which depends
+  on where the call lands in the tree; the placing in the probe and the
+  probe LP census show the stop inside a working sub-MIP.
 - The node profile (`BEERS_NODE_PROFILE`) is gathered only when the tree
   runs at one thread: at two or more threads the tree workers wrote its plain
   counters without protection. Such a solve prints one line saying the

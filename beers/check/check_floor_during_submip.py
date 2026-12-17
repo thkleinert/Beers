@@ -42,32 +42,36 @@ argument says when, and what the run tests; the fifth is the thread count
          the probe pass in progress solved no further LP after the placing
          and ended: the probe stopped at its own poll, not only the
          sub-MIP at its next limit check.  On mod010 the root probe takes
-         about 1.8 s of the call.
+         about 1.8 s of the call.  Since the reading that trips the floor
+         is the call's own, the stop does not depend on any other worker.
+         The probe runs after the sub-MIP's presolve and root LP, so the
+         stop comes inside a working sub-MIP; how many LP iterations the
+         root LP took depends on where the call lands in the tree and is
+         not asserted.  What stays on the clock: a reading of the call must
+         fall inside its probe, that is the probe must last longer than one
+         reading interval and, at four threads, the call must win a reading
+         slot against the other workers (one reading per 0.25 s over all
+         threads); a slower machine lengthens the probe and makes this
+         likelier.  When no reading of the call falls in its probe the
+         helper places nothing, the call runs to its LP iteration limit, and
+         the test fails with "no floor reading of the call's root probe".
   sweep  As probe at one thread, with the calling thread paused 0.5 s at
          the probe pass's first LP census line (its warm base solve), so
          the poll that trips the floor is one of the propagation-only
          sweep that comes next; the pass's base re-solve and pre-sniff
          solve between the sweep and the scans must not run.  This
-         schedule needs no reading to fall inside the probe by chance.  Since the reading that trips the floor is
-         the call's own, the stop does not depend on any other worker.  The
-         call has spent LP iterations (its root LP) before the probe.  What
-         stays on the clock: a reading of the call must fall inside its
-         probe, that is the probe must last longer than one reading
-         interval and, at four threads, the call must win a reading slot
-         against the other workers (one reading per 0.25 s over all
-         threads); a slower machine lengthens the probe and makes this
-         likelier.  When no reading of the call falls in its probe the
-         helper places nothing, the call runs to its LP iteration limit, and
-         the test fails with "no floor reading of the call's root probe".
+         schedule needs no reading to fall inside the probe by chance.
 
-In both cases:
+In all cases:
 
   * the run stops with "Memory limit reached", exit code 7 and one floor
     warning;
   * the call ends through its own stop test: it reports fewer sub-MIP LP
     iterations than its limit (allowance minus setup), and neither a better
     point nor a refuted guess (on mod010-0.500000 at seed 9 the first call
-    runs to its limit, about 4 100 iterations, and finds nothing);
+    runs to its limit, about 4 100 iterations, and finds nothing; a call
+    that finds a point or refutes its guess before the stop makes the run
+    inconclusive and fails it as such);
   * no further call starts.
 
 The solver must not reach 1 GB on its own before the call.  Its resident
@@ -77,12 +81,18 @@ before that.  A call needs an incumbent, and on this instance only the tree
 finds one: once the tree runs on four workers the node of the first
 incumbent depends on their interleaving (at seed 0, from 1 200 to past
 10 500 nodes).  So the run uses seed 9, whose tree finds its first
-incumbent at node 72 while it still runs serially (at four threads the tree
-goes parallel once 32 nodes are open, at node 104): that incumbent does not
-depend on the workers, and the call then starts at worker 0's first plunge
-after 50 000 LP iterations, near node 780, with about 330 MB resident.  At
-four threads the script checks that the first incumbent comes before the
-tree goes parallel.  The ctest entries reserve as many processors as the
+incumbent early, while it still runs serially (at four threads the tree
+goes parallel once 32 nodes are open): that incumbent does not depend on
+the workers, and the call then starts at worker 0's first plunge after
+50 000 LP iterations, some 700 to 900 nodes in, with about 330 MB
+resident.  These node numbers move with the tree's work schedule (the
+heuristics' budgets, for one), and no assertion reads them: the script
+needs one guessed-cutoff call that reaches its root probe and fails with
+"no guessed-cutoff call on mod010-0.500000 at seed 9" when none comes.  At
+four threads it checks that the first incumbent comes before the tree goes
+parallel, the precondition of the call coming early.  The script checks
+these preconditions first, each with a message that names it, and the
+outcome after them.  The ctest entries reserve as many processors as the
 run has threads.
 
 usage: check_floor_during_submip.py <beers> <instance-root> <floor_hold.so>
@@ -144,27 +154,48 @@ if threads > 1:
                       re.M)
     assert first_inc and armed and \
         0 <= int(first_inc.group(1)) < int(armed.group(1)), (
-            "the first incumbent did not come before the tree went parallel",
+            "the first incumbent did not come before the tree went parallel "
+            "(a precondition of this instance and seed: the call must come "
+            "before the solver itself holds 1 GB)",
             first_inc and first_inc.group(1), armed and armed.group(1), out)
     assert re.search(r"^  Tree search +parallel, asynchronous, %d workers$"
                      % threads, out, re.M), out
-start = next((m for m in map(START.match, lines) if m), None)
-assert start, ("no guessed-cutoff call started", out)
 report = out.rsplit("Solving report", 1)[-1]
 status = re.search(r"^  Status +(.*)$", report, re.M)
-assert status and code == 7 and status.group(1) == "Memory limit reached", (
-    code, status and status.group(1), helper_report, out)
-floors = FLOOR.findall(out)
-assert len(floors) == 1 and int(floors[0]) >= 1024, (
-    "not exactly one floor warning", floors, out)
+run_status = status.group(1) if status else None
 
+# Preconditions of this instance and seed, checked before the outcome so a
+# schedule that does not meet them fails with a message that says so.
+start = next((m for m in map(START.match, lines) if m), None)
+assert start, (
+    "no guessed-cutoff call on mod010-0.500000 at seed 9 before the solve "
+    "ended (a precondition of this instance and seed: the test needs one, "
+    "and whether it comes depends on the tree's work schedule)",
+    "status", run_status, "exit code", code, out)
+# The first call's end line carries the same work as its start line.
+first = next(i for i, l in enumerate(lines) if START.match(l))
+end = next((m for m in map(END.match, lines[first + 1:])
+            if m and m.group(1) == start.group(1)), None)
+assert end, ("the call logged no end (a precondition of this instance and "
+             "seed)", "status", run_status, out)
+allowance, setup = int(end.group(3)), int(end.group(4))
+iters = int(end.group(5))
+assert not end.group(9), (
+    "the call refuted its guess before the stop: inconclusive (a "
+    "precondition of this instance and seed)", out)
+assert float(end.group(7)) == float(end.group(6)), (
+    "the call found a better point before the stop: inconclusive (a "
+    "precondition of this instance and seed)", out)
 # The helper raised the resident set past the floor's 1 GB gate.
 placed = next((l.split() for l in helper_report if l.startswith("placed ")),
               [])
 where = "start" if mode == "entry" else "probe"
 assert placed[:2] == ["placed", where], (
-    "no floor reading of the call's root probe" if mode != "entry"
-    else "the helper did not see the call's start", helper_report, out)
+    "no floor reading of the call's root probe: the call did not reach its "
+    "probe while a reading was due (a precondition of this instance and "
+    "seed), or its sub-MIP does not read the floor" if mode != "entry"
+    else "the helper did not see the call's start",
+    "status", run_status, helper_report, out)
 assert int(placed[-1]) >= 1024, (
     "the helper left the resident set below the floor's 1024 MB gate",
     helper_report)
@@ -174,17 +205,12 @@ if mode == "entry":
                              for l in helper_report) if m), None)
     assert held and float(held.group(1)) > 0.25, ("hold", helper_report)
 
-# The first call's end line carries the same work as its start line.
-first = next(i for i, l in enumerate(lines) if START.match(l))
-end = next((m for m in map(END.match, lines[first + 1:])
-            if m and m.group(1) == start.group(1)), None)
-assert end, ("the call logged no end", out)
-allowance, setup = int(end.group(3)), int(end.group(4))
-iters = int(end.group(5))
-assert not end.group(9), ("the call refuted its guess before the stop: "
-                          "inconclusive", out)
-assert float(end.group(7)) == float(end.group(6)), (
-    "the call found a better point before the stop: inconclusive", out)
+# The outcome.
+assert code == 7 and run_status == "Memory limit reached", (
+    code, run_status, helper_report, out)
+floors = FLOOR.findall(out)
+assert len(floors) == 1 and int(floors[0]) >= 1024, (
+    "not exactly one floor warning", floors, out)
 assert iters < allowance - setup, (
     "the call ran to its LP iteration limit: the floor did not stop it",
     iters, allowance - setup, helper_report, out)
@@ -230,11 +256,13 @@ if mode == "entry":
     assert iters == 0, (
         "the call spent LP iterations although its first floor test was "
         "due", iters, helper_report, out)
-else:
-    # The stop came inside a sub-MIP that was working: its root LP ran
-    # before the probe.
-    assert iters > 0, ("the call spent no LP iterations before its probe",
-                       iters, helper_report, out)
+# In the probe and sweep cases the stop comes inside a sub-MIP that is
+# working: the placing reading has the root probe on its stack, and the
+# probe runs after the sub-MIP's presolve and root LP (at one thread the
+# census shows probe LP solves before the placing as well).  How many LP
+# iterations the sub-MIP spent before its probe depends on where the call
+# lands in the tree (its warm-started root LP can take none), so the count
+# is not asserted beyond the limit above.
 readings = [l for l in helper_report if l.startswith("reading ")]
 print("threads", threads, "call at work", start.group(1), "node",
       start.group(2), "stopped after", iters, "of", allowance - setup,
