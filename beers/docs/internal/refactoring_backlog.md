@@ -82,8 +82,23 @@ drivers and the state it reads, not the whole `HeuristicManager`.
   Keeping the two headers from the includers takes the workers out of
   those two headers as well.
 - **Pair model view.** `LambdaCleanup` and `LambdaProbe` take the whole
-  `HighsMipSolverData`; a narrow view of the pair model would let both be
-  tested on their own.
+  `HighsMipSolverData` and only read it, apart from their own state and
+  the solver's profiling clocks. `LambdaCleanup` reads the
+  presolved model (pair lists, costs, column and row bounds, integrality),
+  the row-wise matrix (`ARstart_`, `ARindex_`, `ARvalue_`, `getRow`),
+  `feastol`, the pair valuation (`numComplementarityPairs`,
+  `complementarityPairValue`), `presolvedRowScale` (row scales and the
+  postsolve stack) and the solver's timer, options and profiling.
+  `LambdaProbe` reads the presolved model, `feastol` and the pair valuation;
+  its node routine changes the node's `HighsDomain` (`changeBound`,
+  `propagate`, `backtrack`), and that domain's propagation reaches the whole
+  MIP data through its solver pointer, so a view does not let the probe run
+  without a MIP solver. `LambdaCleanup` already runs on a
+  `HighsMipSolverData` built from an LP without a solve
+  (`TestLambdaCleanupSparse`). A view that does not call back into the MIP
+  data needs the pair valuation and the row-wise matrix in a type of their
+  own that `HighsMipSolverData` holds; the pair valuation is also read by
+  branching, cuts, restarts and the root heuristics.
 - **Complementarity presolve** (`beers/presolve/ComplementarityPresolve.cpp`,
   about 2,800 lines, state on `HPresolve`) and the complementarity
   propagation queue as loose members of `HighsDomain`.
