@@ -83,6 +83,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   `HighsLp::BilevelAnnotations::hasComplementarityPairs`, at every place
   that tested both pair lists of one model; the barrier tree loop closes its
   tree in `TreeSearchDriver::closeTree`. No change in behaviour (#569).
+- The structural backlog's pair model view item states what the lambda
+  clean-up and the lambda probe read from the MIP data and what a narrow
+  view of it needs first (#573).
 - The root heuristic pass hands its lanes to the drivers: the root-LP
   dual-vertex lane with its early no-point fallback is
   `DvsDriver::dvs_rootlp_lane`, the user heuristics' root slots are
