@@ -535,7 +535,9 @@ struct DvsHarness {
 };
 
 // The end-of-root no-point fallback as KktHeuristics runs it: when due,
-// the end-of-root bound becomes the root dual bound, then the walk.
+// the end-of-root bound becomes the root dual bound, then the walk.  The
+// helper repeats the order of KktHeuristics::dvs_nopoint; it does not test
+// that function's own order.
 void end_of_root_fallback(DvsHarness& h, HighsCallbackInput& in,
                           bool after_pass) {
   if (!h.driver.end_of_root_nopoint_due(&h.out, after_pass)) return;

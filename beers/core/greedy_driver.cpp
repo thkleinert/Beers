@@ -449,8 +449,8 @@ namespace beers
         // the second disjunct still in, the 103 coupling-gated instances
         // -- greedy off, rounding on by default -- passed this guard on
         // EVERY separation round and paid ensure_rounding(), an O(nnz)
-        // decode_key, a sepa_round_sigmas_ insert and a root_dual_bound_
-        // overwrite, to then inject_best over an empty vector.
+        // decode_key, a sepa_round_sigmas_ insert and the caller's record
+        // of the root dual bound, to then inject_best over an empty vector.
         if (!latches_.greedy_enabled_)
           return false;
         if (Dimension(data_out->mip_solution.size())

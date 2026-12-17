@@ -58,7 +58,8 @@ drivers and the state it reads, not the whole `HeuristicManager`.
   in hand against whichever of these came last, not against a bound of
   their own round. Giving every round its own bound (a node call: the
   tree's dual bound it publishes) changes the heuristics report and the
-  runs: the `PADM (nodes)` row's `pt0` and, through the ledger account the
+  runs: the `pt0` of the `PADM (nodes)` row and of the user heuristics'
+  node and separation-round rows and, through the ledger account the
   point-in-hand test picks, its calls, effort and skips and the ledger
   line (#574 measures it on the generalized-interdiction family).
 - **Smaller.** `BilevelGreedy::run` returns true for any point produced
