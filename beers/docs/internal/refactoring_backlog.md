@@ -44,20 +44,11 @@ Read `AGENTS.md` first. In addition:
 
 ## Heuristics (`beers/core`)
 
-A pull request in work (#532, issue #461) replaces the budget logic of the
-heuristics with one ledger per solve: `heuristic_budget.*`, admission and
-caps at the call sites in `root_heuristic_pass`, the drivers and the node
-cadence, and rows of `heuristic_report`. The first two items below touch
-the same code and start after it is merged.
+The heuristics' budget is one ledger per solve (`heuristic_budget.*`,
+#532): the drivers admit and charge each run at its call site, and
+`heuristic_report` prints its rows. The root heuristic pass holds the
+drivers and the state it reads, not the whole `HeuristicManager`.
 
-- **The root pass does three drivers' work.** `RootHeuristicPass` holds the
-  whole `HeuristicManager`. `root_heuristic_pass.cpp` contains the
-  dual-vertex lane (it decides the no-point fallback by comparing a string
-  from the engine and writes the search's state; the same rule also lives in
-  `DvsDriver::dvs_nopoint`), the loop over the user heuristics' root slots,
-  and a copy of the greedy driver's completion for the separation-round
-  lane; it writes fields of the budget directly. Move each part to its
-  driver and hand the pass the drivers only.
 - **`HeuristicFacts` is shared mutable state.** `root_dual_bound_` is written
   in three units, and `pass_has_point_` is a function the pass installs so
   that every driver's `point_in_hand` calls back into the pass. Give each
