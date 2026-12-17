@@ -500,6 +500,14 @@ beers_instance_test(beers_node_profile_j4
   --require "^Node profile: not reported, it is gathered at one thread only$"
   --forbid  "[[]node-profile[]]"
   ENVIRONMENT "BEERS_NODE_PROFILE=1")
+# At -j 4 with the serial tree the profile is gathered and reported.
+beers_instance_test(beers_node_profile_j4_serial_tree
+  "benchmark-interdiction/general20-20-10-20-20-4" 60
+  --threads 4
+  --solver-arg=--serial-tree
+  --require "^[[]node-profile[]] nodes=[1-9]"
+  --forbid  "^Node profile: not reported"
+  ENVIRONMENT "BEERS_NODE_PROFILE=1")
 
 # Auxiliary solves at -j >= 2 (beers/lp_iface/AuxiliarySolve.h).  Every case
 # above runs at -j 1, where a private Highs with threads=1 matches the
