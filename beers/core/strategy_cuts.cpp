@@ -1,8 +1,8 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Out-of-line bodies for the strategy-value cut family (see
-///         strategy_cuts.h): separate(), family_cut_violation(),
-///         build_cyclic_candidates() and add_root_cuts().
+///         strategy_cuts.h): separate(), family_cut_violation() and its
+///         diagnostic, build_cyclic_candidates() and add_root_cuts().
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -10,7 +10,10 @@
 #include <beers/core/strategy_cuts.h>
 #include <beers/util/det_effort.hpp>
 
+#include <string>
+
 #include <beers/data/aux_lp.h>
+#include <beers/util/env_flag.hpp>
 #include <beers/util/log_layout.hpp>
 
 namespace beers
@@ -172,6 +175,38 @@ family_cut_violation(const Highs& model,
           }
         const auto sep = separate(S, yhat);
         return sep.first - cur;
+      }
+
+void
+FamilyCutDiagnostic::report(const char* where, const Highs& model,
+                            const InstanceData& data,
+                            const HighsCallbackOutput* data_out)
+      {
+        using Real = double;
+        using Dimension = int;
+        if (!::beers::util::beers_env_on("BEERS_STRATCUT_DIAG", false))
+          return;
+        if (Dimension(data_out->mip_solution.size()) < data.num_primal_vars)
+          return;
+        if (std::string(where) == "node" && nodes_ >= 20)
+          return;
+        bool structured = false;
+        const Real viol = family_cut_violation(
+          model, data, data_out->mip_solution, structured);
+        if (!structured)
+          {
+            if (nodes_ == 0)
+              beers::util::log_out() << "[stratcut-diag] family not present on this "
+                           "instance\n";
+            nodes_ = 21;   // suppress further prints
+            return;
+          }
+        beers::util::log_out() << "[stratcut-diag] " << where
+                  << " LP obj=" << data_out->objective_function_value
+                  << " family-cut violation=" << viol
+                  << (viol > Real(1e-6) ? "  (UNDER-SEPARATED)"
+                                        : "  (at closure)") << "\n";
+        if (std::string(where) == "node") ++nodes_;
       }
 
 std::vector<std::vector<int>>

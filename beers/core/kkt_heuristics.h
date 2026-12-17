@@ -83,8 +83,7 @@ namespace beers
       KktHeuristics(const KktView& v, HeuristicManager& heur)
         : v_(v), heur_(heur),
           injector_(v_, heur_.results),
-          report_(v_, heur_.results, heur_.budget,
-                  heur_.user.heuristics, heur_.sc_diag_nodes_),
+          report_(v_, heur_.results, heur_.budget, heur_.user.heuristics),
           ctx_{heur_.budget, heur_.latches, heur_.results, heur_.options,
                heur_.facts, injector_},
           greedy_(v_, heur_.greedy, heur_.rounding, ctx_),

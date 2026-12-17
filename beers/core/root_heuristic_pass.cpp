@@ -75,7 +75,6 @@ namespace beers
       void
       RootHeuristicPass::run()
       {
-        report_.stratcut_diag("root", data_out_);
         results_.clear_heur_results();
         // The pass runs for tens of seconds on hard roots and its table can
         // only print once every engine is back (the injected row's star is

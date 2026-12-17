@@ -508,7 +508,7 @@ struct DvsHarness {
   explicit DvsHarness(const KktModel& kkt)
       : v(kkt.heuristic_view()),
         injector(v, results),
-        report(v, results, budget, users, sc_diag_nodes),
+        report(v, results, budget, users),
         ctx{budget, latches, results, options, facts, injector},
         driver(v, dvs, ctx, report) {
     out.running_time = 0.0;
@@ -526,7 +526,6 @@ struct DvsHarness {
   beers::core::HeuristicFacts facts;
   beers::core::CandidateInjector injector;
   std::deque<beers::core::UserHeuristicState::UserHeuristic> users;
-  int sc_diag_nodes = 0;
   beers::core::HeuristicReport report;
   beers::core::HeuristicDriverContext ctx;
   beers::core::DvsDriver driver;

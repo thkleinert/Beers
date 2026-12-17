@@ -244,6 +244,7 @@ namespace beers
         const HighsCallbackOutput* data_out, HighsCallbackInput* data_in,
         unsigned user_bits)
       {
+        heur_.stratcut_diag.report("root", v_.model, v_.data, data_out);
         RootHeuristicPass pass(greedy_, padm_, dvs_, user_, report_, ctx_,
                                v_, data_out, data_in, user_bits);
         pass.run();
@@ -256,7 +257,7 @@ namespace beers
         if (::beers::util::beers_env_on("BEERS_PADM_DEBUG", false))
           beers::util::log_out() << "[padm-node-debug] node query, published size="
                     << data_out->mip_solution.size() << "\n";
-        report_.stratcut_diag("node", data_out);
+        heur_.stratcut_diag.report("node", v_.model, v_.data, data_out);
         // No warm-up gate: node PADM is admitted by the heuristic ledger,
         // whose tree allowance grows with the solve's work (an easy instance
         // finishes before q W buys a run).
