@@ -49,11 +49,18 @@ The heuristics' budget is one ledger per solve (`heuristic_budget.*`,
 `heuristic_report` prints its rows. The root heuristic pass holds the
 drivers and the state it reads, not the whole `HeuristicManager`.
 
-- **`HeuristicFacts` is shared mutable state.** `root_dual_bound_` is written
-  in three units, and `pass_has_point_` is a function the pass installs so
-  that every driver's `point_in_hand` calls back into the pass. Give each
-  value one writer and pass the round's state explicitly. One step can
-  change the heuristics report.
+- **The root dual bound outlives its round.** `HeuristicFacts::root_dual_bound_`
+  has one writer, `KktHeuristics`, which records the callback's bound before
+  every root heuristic pass and before a separation round's completion
+  lane, and the end-of-root bound before the end-of-root no-point fallback.
+  The runs of other rounds -- the user entries of a separation round whose
+  lane does not run, node PADM, the user node entries -- measure their point
+  in hand against whichever of these came last, not against a bound of
+  their own round. Giving every round its own bound (a node call: the
+  tree's dual bound it publishes) changes the heuristics report and the
+  runs: the `PADM (nodes)` row's `pt0` and, through the ledger account the
+  point-in-hand test picks, its calls, effort and skips and the ledger
+  line (#574 measures it on the generalized-interdiction family).
 - **Smaller.** `KktView` exposes the whole lower-level presolve object;
   `kkt_model.h` includes the PADM header for one enum; `BilevelGreedy::run`
   returns true for any point produced when the completion's own duals are

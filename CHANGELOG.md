@@ -79,6 +79,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- `HeuristicFacts` has one writer per value: `KktHeuristics` records the
+  root dual bound before a root heuristic pass, a separation round's
+  completion lane and the end-of-root no-point fallback, and every
+  heuristic run takes the points of its round (`RoundPoints`) as an
+  argument for its point-in-hand test, so the facts hold no function of
+  the root pass. No change in behaviour.
 - The heuristic drivers and the root heuristic pass take one
   `HeuristicDriverContext` (budget, latches, results, options, facts,
   candidate injector) built once by `KktHeuristics`; the strategy-cut
