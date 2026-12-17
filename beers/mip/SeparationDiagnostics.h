@@ -39,19 +39,17 @@
 namespace beers {
 namespace mip {
 
-// The switches of the statistics below.  Each variable counts when it is
-// set, whatever its value, and is read on the first call and kept for the
-// rest of the process, so every solve and sub-MIP sees the same answer.
+// The switches of the statistics below that are kept for the process.
+// Each variable counts when it is set, whatever its value, and is read on
+// the first call and kept for the rest of the process, so every solve and
+// sub-MIP sees the same answer.  BEERS_DEPTHSTAT and BEERS_COUPLING_STATS
+// are read by their statistics when the solve starts.
 inline bool cutDiagOn() {
   static const bool on = std::getenv("BEERS_CUT_DIAG") != nullptr;
   return on;
 }
 inline bool candStatOn() {
   static const bool on = std::getenv("BEERS_CANDSTAT") != nullptr;
-  return on;
-}
-inline bool depthStatOn() {
-  static const bool on = std::getenv("BEERS_DEPTHSTAT") != nullptr;
   return on;
 }
 inline bool floorStatOn() {
@@ -112,9 +110,9 @@ struct CandStat {
 //
 // BEERS_DEPTHSTAT=1 prints, per log2 depth bucket (depthBucket in
 // SeparationHelpers.h), how many node separation calls happened and how
-// many cuts they accepted.
+// many cuts they accepted.  The variable is read when the solve starts.
 struct CutDepthStat {
-  const bool enabled = depthStatOn();
+  const bool enabled = std::getenv("BEERS_DEPTHSTAT") != nullptr;
   std::atomic<long> calls[13];
   std::atomic<long> cuts[13];
   CutDepthStat() {
