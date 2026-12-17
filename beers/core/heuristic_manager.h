@@ -12,7 +12,8 @@
 ///                     (heuristic_engine_state.h)
 ///         and next to them the run's heuristic options, resolved once
 ///         (heuristic_options.h), and the facts every engine reads
-///         (effective bounds, leader twins, root dual bound; heuristic_facts.h).
+///         (effective bounds, leader twins; heuristic_facts.h, which also
+///         holds RoundPoints, the round of a run).
 ///
 ///         The heuristics remain KKT-SPECIFIC by nature, not by accident:
 ///         every candidate is a KKT-space vector [x, y | lambda, mu] in the
@@ -95,8 +96,9 @@ namespace beers { namespace core {
       configure_root_engines(const InstanceData& data,
                              const PadmRootOptions& opts,
                              const FeatureControlFields& features);
-      // The effective bounds, the leader twins, the root dual bound and
-      // the point-in-hand test every engine reads (heuristic_facts.h).
+      // The effective bounds and the leader twins every engine reads
+      // (heuristic_facts.h); a run's point-in-hand test is on its round,
+      // RoundPoints.
       HeuristicFacts facts;
 
       HeuristicBudget  budget;

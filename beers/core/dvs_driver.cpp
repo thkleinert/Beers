@@ -64,14 +64,15 @@ namespace beers
         P.stop_abs_gap = options_.abs_gap_tol();
       }
 
-      // DVS stops once its best point reaches the root dual bound (to 1e-9
-      // relative): nothing better exists, the rest of the walk is pure cost.
+      // DVS stops once its best point reaches the round's dual bound (to
+      // 1e-9 relative): nothing better exists, the rest of the walk is pure
+      // cost.
       double
-      DvsDriver::dvs_stop_obj() const
+      DvsDriver::dvs_stop_obj(const RoundPoints& round) const
       {
-        if (!(std::fabs(facts_.root_dual_bound_) < Real(1e30)))
+        if (!(std::fabs(round.dual_bound) < Real(1e30)))
           return -1e300;
-        return double(facts_.root_dual_bound_);
+        return round.dual_bound;
       }
 
       // One DVS call: clamp the cap to the effort and live wall left
@@ -95,7 +96,7 @@ namespace beers
         const auto t0 = std::chrono::steady_clock::now();
         // The ledger's admission: F 0.05, the walk's own cap (P.time_cap)
         // as its per-call cap, and then the deadline clamp.
-        const bool had_point = facts_.point_in_hand(round);
+        const bool had_point = round.point_in_hand();
         const HeuristicLedger::Grant grant = budget_.ledger.admit(
           had_point, options_.limits.dvs_floor, Real(P.time_cap));
         P.time_cap = grant.admitted
@@ -116,7 +117,7 @@ namespace beers
                                     MipHeuristicTally::kLedger);
             return false;
           }
-        P.stop_obj = dvs_stop_obj();
+        P.stop_obj = dvs_stop_obj(round);
         // int_row_viol is printed only on the log line below
         P.count_row_viol = root_primal_log();
         dvs_budget_mode(P, data_out);
@@ -245,9 +246,8 @@ namespace beers
           return;
         // Universal early exit: the source (or the tree's incumbent) is
         // already within the solver's gap of the root bound.
-        if (facts_.at_root_bound(double(src->obj), options_)
-            || facts_.at_root_bound(double(data_out->mip_primal_bound),
-                                    options_))
+        if (round.at_bound(double(src->obj), options_)
+            || round.at_bound(double(data_out->mip_primal_bound), options_))
           {
             if (::beers::core::root_primal_log())
               std::fprintf(stderr, "%s src=%s src_obj=%.10g "
@@ -355,35 +355,28 @@ namespace beers
         return true;
       }
 
-      DvsDriver::Real
-      DvsDriver::end_of_root_bound(const HighsCallbackOutput* data_out) const
-      {
-        // the end-of-root bound is at least as tight as the first root
-        // LP's (the fallback stops at it, to the solver's gap)
-        if (std::fabs(data_out->mip_dual_bound) < Real(1e30))
-          return data_out->mip_dual_bound;
-        return facts_.root_dual_bound_;
-      }
-
       // bilevel_dvs_no_point (default ON, feature_controls.h): the root is done (this call point is
       // only reached when the root LP is not infeasible), the whole root
       // portfolio ran -- both passes -- and there is still NO point: run the
       // root-LP DVS once more, seeded at the last root point the portfolio
       // saw, in feasibility mode with the large cap (dvs_nopoint_cap,
       // clamped to the effort and wall left), start presolve and dual-start
-      // IPM.  Once per solve.
+      // IPM.  Once per solve.  Its round is the end-of-root call: the walk
+      // stops at the end-of-root bound, to the solver's gap.
       void
       DvsDriver::dvs_nopoint(const HighsCallbackOutput* data_out,
-                             HighsCallbackInput* data_in)
+                             HighsCallbackInput* data_in,
+                             bool after_pass)
       {
+        if (!end_of_root_nopoint_due(data_out, after_pass))
+          return;
         std::vector<HeurCandidate> cands;
         results_.clear_heur_results();
         // up to 30 s: the Heuristics row is live meanwhile on a terminal,
         // as in the root portfolio pass (stopped before the injection)
         ::beers::util::LiveRow live_row(
           "Heuristics", [this] { return results_.heur_progress_text(); });
-        dvs_from_rootlp(cands, data_out,
-                        RoundPoints{data_out->mip_primal_bound},
+        dvs_from_rootlp(cands, data_out, RoundPoints::of(*data_out),
                         dvs_nopoint_cap(), true, true, "dvs-nopoint");
         live_row.stop();
         if (results_.heur_results_.empty())
@@ -440,8 +433,7 @@ namespace beers
         // ACCEPTS (proves_optimal puts it through try_candidate -- a point
         // merely reporting a good objective may still be rejected), is
         // within the solver's gap of the root bound.
-        if (facts_.at_root_bound(double(data_out->mip_primal_bound),
-                                 options_)
+        if (r.points.at_bound(double(data_out->mip_primal_bound), options_)
             || r.proves_optimal())
           {
             if (::beers::core::root_primal_log())
@@ -543,7 +535,7 @@ namespace beers
           dvs_from_rootlp(cands, data_out, r.points, dvs_rootlp_time, 0, 0,
                           "dvs-rootlp-lift", from);
         if (nopoint_ran && (cands.size() == n1 || !cands.back().found)
-            && !facts_.point_in_hand(r.points)
+            && !r.points.point_in_hand()
             && budget_.wall_left(data_out) > Real(0))
           dvs_from_rootlp(cands, data_out, r.points, dvs_nopoint_cap(), true,
                           true, "dvs-nopoint-lift", from);
@@ -558,7 +550,7 @@ namespace beers
         const
       {
         if (!(options_.features.bilevel_dvs_no_point && lane_left_no_point
-              && !facts_.point_in_hand(points) && !dvs_.dvs_nopoint_done_
+              && !points.point_in_hand() && !dvs_.dvs_nopoint_done_
               && (skip_root_cost || dvs_.engine)))
           return false;
         const char* res = rootlp_result.c_str();

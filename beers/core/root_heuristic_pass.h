@@ -67,10 +67,10 @@ namespace beers
     // lane futures, the knob values read once.  Everything that OUTLIVES
     // the round stays on HeuristicManager: the pass writes
     // last_pass_found_ and the results table through the references it
-    // is given, reads the root dual bound KktHeuristics recorded for the
-    // round in the facts, hands its points (round_) to every driver it
-    // calls, and the drivers write the rest (the ledger through their
-    // admissions and charges, dvs_nopoint_done_ in DvsDriver).
+    // is given, hands its round (round_: its points and the dual bound of
+    // its call) to every driver it calls, and the drivers write the rest
+    // (the ledger through their admissions and charges, dvs_nopoint_done_
+    // in DvsDriver).
     //
     // LIFETIME.  Built and destroyed inside
     // KktHeuristics::run_root_heuristic_pass, so it never outlives the
@@ -256,8 +256,9 @@ namespace beers
       // round's own thread only; the PADM lanes do not read it.
       std::optional<PadmDriver::GreedySeed> greedy_seed_;
       std::vector<HeurCandidate> cands_;
-      // The round's points for the point-in-hand test: the incumbent at
-      // entry and cands_ (HeuristicFacts::point_in_hand).
+      // The round (RoundPoints::of this call over cands_): the incumbent
+      // and the dual bound at entry and the candidates, for the
+      // point-in-hand test and the root-bound stop.
       const RoundPoints round_;
       // A candidate attained the root dual bound and the MIP side took it:
       // every remaining engine is pure wall clock.

@@ -103,7 +103,7 @@ namespace beers
           call_point == HeuristicCallPoint::kNode ? u.name + " (nodes)"
           : call_point == HeuristicCallPoint::kRootSepaRound
             ? u.name + " (sepa)" : u.name;
-        const bool had_point = facts_.point_in_hand(round);
+        const bool had_point = round.point_in_hand();
         const HeuristicLedger::Grant grant = budget_.user_ledger.admit(
           had_point, options_.limits.user_floor, user_call_cap(u));
         if (!grant.admitted)
@@ -378,7 +378,7 @@ namespace beers
             const UserRunResult res =
               run_user_heuristic(u, HeuristicCallPoint::kRootSepaRound,
                                  data_out, data_in, &cands,
-                                 RoundPoints{data_out->mip_primal_bound});
+                                 RoundPoints::of(*data_out));
             ran = ran || res.ran;
           }
         return ran;
@@ -424,7 +424,7 @@ namespace beers
               continue;
             const UserRunResult res = run_user_heuristic(
               u, HeuristicCallPoint::kNode, data_out, data_in, nullptr,
-              RoundPoints{data_out->mip_primal_bound});
+              RoundPoints::of(*data_out));
             if (!res.ran)
               continue;   // the user ledger refused it
             u.node.secs += det_effort() ? res.effort : res.secs;
