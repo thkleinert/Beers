@@ -19,7 +19,8 @@ table) and the option `bilevel_complementarity_branching_point=node`.
 
 **Environment variables.** The solver reads 82 `BEERS_*` variables and the
 test programs 22 more; each has a row in this file, and the table of their
-kinds below gives the values each one accepts.
+kinds below gives the values each one accepts.  Two more names, the CMake
+package hints `BEERS_ROOT` and `BEERS_DIR`, are accepted and not read.
 
 | kind | count | names |
 |---|---|---|
@@ -50,7 +51,10 @@ variable (`environment_error`, `beers/core/env_settings.cpp`):
   its first and last 18 around `...`.
 
 Other names (`HIGHS_*` outside the old prefixes, `NO_COLOR`, `TERM`, ...) are
-not checked.
+not checked.  So a `BEERS_*` variable that is not in the table stops the
+solver wherever it is set, a shell that launches a benchmark harness
+included; the two CMake package hints `BEERS_ROOT` and `BEERS_DIR` are the
+names accepted without being settings.
 
 ### Kinds of the environment variables
 
@@ -60,10 +64,13 @@ The table `beers/core/env_settings.cpp`, printed (ctest
 the code is in it, read with its kind and default, and has a row in this
 file).  A switch accepts `on`, `true`, `yes`, `off`, `false`, `no` in any
 case, or an integer (`0` is off, any other on), and nothing else: not the
-empty string, not surrounding spaces.  An integer is a base-10 integer, a
-number what `strtod` reads in full; both must lie in the range shown.  A
-test program's variable is read by a unit test or a replay program, never by
-the solver; the solver accepts any value of it.
+empty string, not surrounding spaces.  An integer is a base-10 integer with
+an optional sign, a number a decimal number with an optional sign and
+exponent (`inf` and `nan` parse but no range admits them); neither may have
+whitespace before or after it, and a number has no hexadecimal form.  Both
+must lie in the range shown.  A test program's variable is read by a unit
+test or a replay program, never by the solver; the solver accepts any value
+of it.  The two CMake package hints are described below.
 
 <!-- env-settings-table:begin -->
 | variable | kind | accepts | default |
@@ -91,6 +98,7 @@ the solver; the solver accepts any value of it.
 | `BEERS_DEBUG_PRESCAN` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
 | `BEERS_DEPTHSTAT` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
 | `BEERS_DETERMINISTIC` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | on |
+| `BEERS_DIR` | CMake hint | any value (a package hint of find_package(beers); not read) | unset |
 | `BEERS_DVS_TIME` | number | a finite number >= 0 | 1 |
 | `BEERS_FACE_CANON_ITERS` | integer | an integer >= 0 | 20000 |
 | `BEERS_FACE_CANON_STATS` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
@@ -135,6 +143,7 @@ the solver; the solver accepts any value of it.
 | `BEERS_PROP_FUSED_CAPACITY_SHADOW` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
 | `BEERS_PROP_ROW_ANCHOR_SHADOW` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
 | `BEERS_PROP_ROW_SKIP_SHADOW` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
+| `BEERS_ROOT` | CMake hint | any value (a package hint of find_package(beers); not read) | unset |
 | `BEERS_ROOT_PRIMAL_LOG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
 | `BEERS_ROUND2_DIFF` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
 | `BEERS_ROUND_DEBUG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
@@ -173,6 +182,13 @@ the solver; the solver accepts any value of it.
 | `BEERS_WRITE_MODEL` | text | a file name (not empty) | unset |
 | `BEERS_WRITE_SOL` | text | a file name (not empty) | unset |
 <!-- env-settings-table:end -->
+
+### Names that are not settings
+
+| Variable | Meaning |
+|---|---|
+| `BEERS_ROOT` | A package root hint that CMake's `find_package(beers)` reads from the environment of a program built against the library. Beers does not read it; the environment check accepts it with any value, so building a consumer with it set does not stop the solver. |
+| `BEERS_DIR` | The same for the package configuration directory hint of `find_package(beers)`. |
 
 ## How to read this file (2026-09-10 rewrite)
 

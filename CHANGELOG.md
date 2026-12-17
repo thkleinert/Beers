@@ -92,15 +92,15 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   `BEERS_COMPL_REDCOST_LOG=on` is on, and `BEERS_CUT_DIAG` and
   `BEERS_SD_ROOT_AGG_DEBUG` are levels 0 to 2. Integer and number settings
   take no words (`BEERS_NODE_HEUR_DRY_MAX=off`, `BEERS_DVS_TIME=off` are
-  errors), a negative value is refused where it was clamped, and a
-  malformed `BEERS_LP_DUMP` in a library fails the solve instead of ending
-  the process. The full list is in the pull request.
+  errors), no value may carry whitespace and a number has no hexadecimal
+  form, a negative value is refused where it was clamped, and a malformed
+  `BEERS_LP_DUMP` in a library fails the solve instead of ending the
+  process. The CMake package hints `BEERS_ROOT` and `BEERS_DIR` are accepted
+  and not read. The full list is in the pull request.
 - Environment settings read through `beers/util/env_flag.hpp`: one read
-  (`beers_env_value`), one presence switch (`beers_env_set`) and one
-  warning form, `[env] warning: NAME='VALUE' <predicate>; <consequence>`,
-  for every helper and the engine's own reader; the messages about a
-  malformed value name it as `NAME='VALUE'` everywhere. Parses, defaults and
-  read frequencies are unchanged.
+  (`beers_env_value`) and one parser per kind of value, with the engine's
+  own copy of the same syntax; the messages about a value name it as
+  `NAME='VALUE'` everywhere. Read frequencies are unchanged.
 - `HeuristicFacts` has one writer per value: `KktHeuristics` records the
   root dual bound before a root heuristic pass, a separation round's
   completion lane and the end-of-root no-point fallback, and every
