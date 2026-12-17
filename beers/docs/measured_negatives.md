@@ -41,8 +41,9 @@ numbers: issue #461, second census comment.
   no effort, so a reuse changes nothing the ledger sees.
 - **A gap stop for block solves at 1e-2.** It saves at most about 1.0 % of the mip-lp wall
   (98.8 s on solves that end optimal, 17.9 s on solves stopped at their effort limit). It
-  changes the path: 289 of 1007 solves would return a point with another objective, and only
-  39 s of the 99 s saved on optimal-ending solves return the same objective. It would also
+  changes the path: of the 1010 solves that end optimal, 1007 reach the gap 1e-2 before their
+  end, and 289 of those would return a point with another objective; only 39 s of the 99 s
+  saved on them return the same objective. It would also
   break the partial-minimum argument ([heuristics.md](heuristics.md), "Partial minimum
   without the confirming alternation").
 - **A larger penalty step after the first repeat.** It removes at most the later repeats of a
