@@ -1425,7 +1425,7 @@ the GREEDY side. Greedy's dual shift aggregates the C1.d dominated
 multipliers onto their witness lambdas but nothing tells greedy about the
 finite bounds. Open.
 
-## C1.d in greedy: ONE dual aggregation, both sides (2026-08-27) (from bilevel_greedy.h, extract_duals)
+## C1.d in greedy: ONE dual aggregation, both sides (2026-08-27) (from bilevel_greedy.h, package_duals)
 
 LL presolve rule C1.d is **dual-variable AGGREGATION**. A dominated follower
 bound and its witness row both constrain `y_j` from the same side, and because
@@ -1449,7 +1449,7 @@ Each consumer meets that aggregation wherever its own structure allows:
   adopted on `neos-934278_0_100`).
 * **greedy** -- solves a PRIMAL follower LP and reads duals off reduced costs,
   so it solves the DISAGGREGATED dual and must be aggregated afterwards. That
-  is what greedy's dual shift does, in `extract_duals`, in ONE loop
+  is what greedy's dual shift does, in `package_duals`, in ONE loop
   over both sides.
 
 ### The single form is derived, not assumed

@@ -33,6 +33,7 @@
 #include "beers/lp_iface/BeersLpCleanupLane.h"
 #include "beers/lp_iface/BeersLpRoute.h"
 #include "beers/lp_iface/BeersObjectLp.h"
+#include "beers/util/env_flag.hpp"
 
 static_assert(sizeof(double) == 8, "IEEE double required");
 
@@ -92,7 +93,7 @@ static Config parse(const char* raw) {
   if (raw == nullptr) return c;
   c.set = true;
   c.value = raw;
-  const std::string where = "BEERS_LP_DUMP='" + c.value + "': ";
+  const std::string where = beers::util::beers_env_quoted("BEERS_LP_DUMP", raw) + " is not a dump selection: ";
   std::vector<std::string> items;
   size_t start = 0;
   for (;;) {
@@ -177,7 +178,7 @@ static Config parse(const char* raw) {
 }
 
 static const Config& config() {
-  static const Config c = parse(std::getenv("BEERS_LP_DUMP"));
+  static const Config c = parse(beers::util::beers_env_value("BEERS_LP_DUMP"));
   return c;
 }
 
@@ -765,7 +766,7 @@ struct SlowLogConfig {
   double seconds = -1.0;
   bool backtrace = false;
   SlowLogConfig() {
-    if (const char* e = std::getenv("BEERS_LP_SLOW_LOG")) {
+    if (const char* e = beers::util::beers_env_value("BEERS_LP_SLOW_LOG")) {
       seconds = std::atof(e);
       backtrace = std::strstr(e, ",bt") != nullptr;
     }

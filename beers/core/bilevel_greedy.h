@@ -72,7 +72,7 @@ namespace beers
         //   `col`   GLOBAL follower column the dominated bound belongs to.
         //   `row`   LOCAL witness LL row that keeps the representative.
         //
-        // extract_duals() aggregates every entry the same way,
+        // package_duals() aggregates every entry the same way,
         // lambda_row += mu_dual/|a| and mu_dual := 0, leaving the LP itself
         // alone.  The derivation, per side, is there.
         struct DomShift { Index dual; Index col; Index row; };
@@ -139,21 +139,11 @@ namespace beers
         // relaxation/node point, or all zero at the root): complete it to the
         // follower's response (and, when that yields nothing, from the HPR
         // fallback seed, try_hpr_fallback).  False when no bilevel feasible
-        // point was produced.  Otherwise finish() packages the point into
-        // best_primal()/best_duals()/best_obj() on one of two paths:
-        //   * an optimal dual at the completion's own follower solve is in
-        //     hand (finish_duals):
-        //     true for ANY point produced, whether or not it beats
-        //     `incumbent` (a dominated point is still the polish's input);
-        //   * they are not: one more follower solve at the point's leader
-        //     supplies the duals and the follower part of the point, and
-        //     the result is true only when that point's objective is
-        //     strictly below `incumbent` - 1e-6 * max(1, |incumbent|);
-        //     false when it is not (best_primal() and best_obj() then hold
-        //     that point all the same) or when the solve fails.  Every seed
-        //     that produces a point carries the duals of its own solve, so
-        //     no seed reaches this path.
-        // `incumbent` is read by that strict test only (and a debug line).
+        // point was produced.  Otherwise true for ANY point produced, whatever
+        // its objective (a dominated point is still the polish's input), and
+        // finish() packages it into best_primal()/best_duals()/best_obj():
+        // the follower part and the duals both come from the completion's
+        // own follower solve (finish_duals), no further follower LP.
         // `target`: an objective value at or below which the point is already
         // as good as the root bound can certify, so there is nothing left to
         // search for.  Without it greedy expands to fill whatever budget it
@@ -166,13 +156,11 @@ namespace beers
         // large pure-continuous models, where it often lands on the root
         // bound outright (ex9_0_100, sing44_0_100, atlanta-ip_0_100).
         //
-        // It used to have a second half -- a bound-move hill climb over the
-        // finitely-bounded leader columns (the 2*|cand_| per-round cost note
-        // here belonged to the deleted bound-move sweep), follower LPs per
-        // committed move.  Measured over the full curated set it cost 248.9 s
-        // for 33 fires, 95% of it on fires that improved nothing, and its
-        // four improvements did not survive a re-run with it disabled.  It is
-        // gone; only the completion remains.
+        // A bound-move hill climb over the finitely-bounded leader columns
+        // (follower LPs per committed move) is not part of it: measured over
+        // the full curated set it cost 248.9 s for 33 fires, 95% of it on
+        // fires that improved nothing, and its four improvements did not
+        // survive a re-run without it.
 
         /// Hard WALL deadline for every LP this object solves, as a steady_clock
         /// point.  Set once per run() from the solver's own remaining time.
@@ -211,7 +199,7 @@ namespace beers
         Index fc_num_elastic() const { return Index(fc_coupling_.size()); }
 
         bool
-        run(const std::vector<Real>& leader0, Real incumbent, Real time_cap,
+        run(const std::vector<Real>& leader0, Real time_cap,
             Real target = -std::numeric_limits<Real>::infinity());
 
       private:
@@ -253,11 +241,11 @@ namespace beers
         leader_seed(const std::vector<Real>& point) const;
 
         void
-        try_hpr_fallback(Real incumbent, Real time_cap, TimePoint t0, bool dbg,
+        try_hpr_fallback(Real time_cap, TimePoint t0, bool dbg,
                      const std::vector<Real>& seed_relax, Attempt& a);
 
         bool
-        finish(Attempt& a, Real incumbent, Real time_cap, TimePoint t0, bool dbg);
+        finish(Attempt& a);
 
         // Usable whenever there is a lower level to respond to.  Records the
         // finitely-bounded leader columns -- keyed off bounds, not declared
@@ -358,16 +346,9 @@ namespace beers
         evaluate_point(const std::vector<Real>& leader,
                        const std::vector<Real>& foll, Real& F_out) const;
 
-        // follower LP duals for the best leader, in KKT injection order:
-        // [ ll-row duals | ll-lb-bound duals | ll-ub-bound duals ]
-        // Returns false when the re-solve does not come back feasible.
-        bool
-        extract_duals(const std::vector<Real>& leader, Real time_limit,
-                      std::vector<Real>& foll_out, Real& F_out);
-
         // Read the follower duals off foll_'s CURRENT solution into `out`, in
         // KKT injection order [ ll-row lambda | ll-lb mu | ll-ub mu ], with
-        // the C1.d dual aggregation applied.  Split out of extract_duals so
+        // the C1.d dual aggregation applied.  A function of its own so
         // the optimal-follower completion can pair THESE duals (from its
         // LP1) with a follower primal that came from a DIFFERENT LP; see the
         // soundness note on run_follower_completion.  The caller owns the
@@ -433,7 +414,7 @@ namespace beers
         Count foll_solves_ = Count(0);
         /// what the option is actually set to right now on foll_
         bool foll_presolve_on_ = false;
-        /// C1.d commits, as handed over (see DomShift).  extract_duals
+        /// C1.d commits, as handed over (see DomShift).  package_duals
         /// aggregates the duals; the LP itself is left alone.
         std::vector<DomShift> dom_shift_;
         // The KKT model the heuristic was built from: its options decide
@@ -456,8 +437,8 @@ namespace beers
         Real best_obj_ = Real(0);
 
         /// Duals of the LP1 that produced the winning COMPLETION seed, and
-        /// whether best_duals_ already holds them.  Set here, the closing
-        /// dual re-solve in run() is not needed at all -- one follower LP.
+        /// whether best_duals_ holds them (finish asserts it for every
+        /// point produced) -- one follower LP per completion.
         std::vector<Real> pending_duals_;
         bool have_pending_duals_ = false;
         bool have_best_duals_ = false;

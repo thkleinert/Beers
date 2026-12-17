@@ -58,15 +58,7 @@ Read `AGENTS.md` first. In addition:
 The heuristics' budget is one ledger per solve (`heuristic_budget.*`,
 #532): the drivers admit and charge each run at its call site, and
 `heuristic_report` prints its rows. The root heuristic pass holds the
-drivers and the state it reads, not the whole `HeuristicManager`.
-
-- **Smaller.** `BilevelGreedy::run` returns true for any point produced
-  when the completion's own duals are in hand, while its fallback path
-  without them applies a strict improvement test against the incumbent
-  (the header comment states both). No seed reaches the fallback: a point
-  is produced only after a follower solve that leaves its duals. The
-  choices: delete the fallback and assert the duals in `finish`, or keep
-  it and drop its strict test.
+drivers and the state it reads, not the whole `HeuristicManager`. No structural item is open.
 
 ## MIP layer (`beers/mip`, `beers/forked/mip`)
 
@@ -221,8 +213,19 @@ drivers and the state it reads, not the whole `HeuristicManager`.
 
 - **Environment settings** that change behaviour are read where they are
   used, some on every call, some once per process, and validated in four
-  places that check different things; a malformed `BEERS_LP_DUMP` stops
-  only the executable. One snapshot and one error function.
+  places that check different things. The helpers of
+  `beers/util/env_flag.hpp` warn on a malformed value and keep the default
+  (`beers_env_on` warns and turns the switch on; `beers_env_switch` is
+  silent and leaves the refusal to its caller). The retired-name check stops
+  the executable, `Solver::solve` and, for a model with complementarity
+  pairs, `Highs::callSolveMip`. The executable's `main` stops on a malformed
+  `BEERS_LP_DUMP` or `BEERS_TEST_PADM_NODE_FREQ`, and `Solver::solve` throws
+  on a bad `BEERS_TICKS_PER_SEC`. A malformed `BEERS_LP_DUMP` ends a library
+  caller's process with `_Exit(1)` at its first LP solve. Every read goes
+  through the one reader and the one warning form. Open: one snapshot per
+  solve, and the owner's rule that a malformed value is an error (a startup
+  error in the executable, an error return of the solve call for a library
+  caller, `BEERS_LP_DUMP` included).
 - **`beers/util` is a leaf only at header level.** The bodies of its headers
   live in `beers/data/log_layout.cpp` and `beers/core/feature_controls.cpp`;
   the latter is the option table, the banner text and the environment check

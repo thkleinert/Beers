@@ -22,6 +22,7 @@
 #include "beers/lp_iface/BeersLpColdRoute.h"
 #include "beers/lp_iface/LpEnginePresets.h"
 #include "beers/lp_iface/LpRouteTally.h"
+#include "beers/util/env_flag.hpp"
 
 BeersLpRoutes::BeersLpRoute::BeersLpRoute(BeersLpRoutes& routes)
     : b(routes),
@@ -33,7 +34,7 @@ BeersLpRoutes::BeersLpRoute::~BeersLpRoute() = default;
 const BeersLpAdapterConfig& BeersLpAdapterConfig::get() {
   static const BeersLpAdapterConfig config = [] {
     BeersLpAdapterConfig c;
-    c.report = std::getenv("BEERS_LP_NODE_LP_REPORT") != nullptr;
+    c.report = beers::util::beers_env_set("BEERS_LP_NODE_LP_REPORT");
     return c;
   }();
   return config;

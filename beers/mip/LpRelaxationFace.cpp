@@ -158,7 +158,7 @@ bool HighsLpRelaxation::faceCanonicalPoint(const std::vector<double>& cost,
 const HighsLpRelaxation::FaceLaneEnv& HighsLpRelaxation::faceLaneEnv() {
   static const FaceLaneEnv env = [] {
     FaceLaneEnv f;
-    f.stats = std::getenv("BEERS_FACE_CANON_STATS") != nullptr;
+    f.stats = ::beers::util::beers_env_set("BEERS_FACE_CANON_STATS");
     f.iteration_limit = (LpCount)std::max(
         0, ::beers::util::beers_env_integer(
                "BEERS_FACE_CANON_ITERS", (int)f.iteration_limit));

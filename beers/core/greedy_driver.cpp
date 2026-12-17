@@ -49,10 +49,6 @@ namespace beers
         if (Index(data_out->mip_solution.size()) < v_.data.num_primal_vars)
           return false;
 
-        const Real ub = data_out->mip_primal_bound;
-        const Real incumbent =
-          (std::fabs(ub) < Real(1e30)) ? ub : Real(1e300);
-
         std::vector<Real> leader(v_.data.ul_num_primal_vars, Real(0));
         for (Index v = 0; v < v_.data.ul_num_primal_vars; ++v)
           leader[v] = data_out->mip_solution[v];
@@ -115,7 +111,7 @@ namespace beers
         bool found = false;
         try
           {
-            found = greedy_.engine->run(leader, incumbent, cap, target);
+            found = greedy_.engine->run(leader, cap, target);
           }
         catch (const std::exception& e)
           {
@@ -234,13 +230,13 @@ namespace beers
         //
         //  - it can only fire when the duals are NOT SD-consistent, i.e. on
         //    exactly the candidate the repair LP exists to rescue;
-        //  - BilevelGreedy::extract_duals builds lambda >= 0 by construction
+        //  - BilevelGreedy::package_duals builds lambda >= 0 by construction
         //    (bound duals through max(0, +-rc), row duals as -y_H for the
         //    <=-normalised follower rows), so negating a vector with any
         //    strictly positive entry produces one that violates the KKT
         //    model's lambda >= 0 columns and is rejected at the
         //    user-solution gate;
-        //  - the negation also undoes the C1.d aggregation extract_duals
+        //  - the negation also undoes the C1.d aggregation package_duals
         //    deliberately applied.
         //
         // Measured over 62 curated instances at TL 60 (50 greedy candidates):

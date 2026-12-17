@@ -97,6 +97,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   the points of its round (`RoundPoints`) as an argument for its
   point-in-hand test, so the facts hold no function of the root pass. No
   change in behaviour.
+- Environment settings read through `beers/util/env_flag.hpp`: one read
+  (`beers_env_value`), one presence switch (`beers_env_set`) and one
+  warning form, `[env] warning: NAME='VALUE' <predicate>; <consequence>`,
+  for every helper and the engine's own reader; the messages about a
+  malformed value name it as `NAME='VALUE'` everywhere. Parses, defaults and
+  read frequencies are unchanged.
 - The structural backlog's pair model view item states what the lambda
   clean-up and the lambda probe read from the MIP data and what a narrow
   view of it needs first (#573).
@@ -740,6 +746,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Removed
 
+- The dual fallback of the greedy completion, which no input reaches:
+  `BilevelGreedy::finish` asserts that the completion's own duals are in
+  hand, and `BilevelGreedy::run` takes no incumbent. No change in behaviour.
 - The `move` command of `beers/tools/standalone_split.py`, with its edit
   tables and path rewrite: the split it carried out is in the tree; the
   `manifest`, `records`, `names` and `check` commands are unchanged.
