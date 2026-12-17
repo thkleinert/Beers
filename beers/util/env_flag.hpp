@@ -80,8 +80,8 @@ namespace beers { namespace util {
 
   // True when the variable is set to a recognized OFF word/number.
   // Recognized (case-insensitive): off/false/no/0.  ON words: on/true/yes,
-  // or any nonzero integer.  Unrecognized values warn once and count as ON
-  // (matching the historic "anything else enables" convention).
+  // or any nonzero integer.  An unrecognized value warns at each read and
+  // counts as ON: any value but an off word enables.
   inline bool beers_env_value_off(const char* name, const char* v)
   {
     std::string s(v);
@@ -209,9 +209,9 @@ namespace beers { namespace util {
     return x;
   }
 
-  /// Integer knob (modes etc.).  Off-words (off/false/no) mean 0 -- scripts
-  /// that used "BEERS_X=off" under the old atoi parsing keep disabling the
-  /// feature.  On-words mean the default (mode) value.  Any other
+  /// Integer knob (modes etc.).  Off-words (off/false/no) mean 0, so
+  /// "BEERS_X=off" disables the feature.  On-words mean the default (mode)
+  /// value.  Any other
   /// non-numeric value warns and keeps the default rather than silently
   /// becoming 0, which for a default-on mode knob would DISABLE the feature
   /// on "BEERS_X=on".
@@ -278,15 +278,6 @@ namespace beers { namespace util {
   {
     const char* v = beers_env_value(name);
     return v ? std::atoi(v) : default_value;
-  }
-
-  /// A lenient number, read as C's atof reads it: unset means the default;
-  /// otherwise the leading number, anything after it ignored, and 0 when
-  /// there is none.  Never warns.
-  inline double beers_env_atof(const char* name, double default_value)
-  {
-    const char* v = beers_env_value(name);
-    return v ? std::atof(v) : default_value;
   }
 
 }}  // namespace beers::util

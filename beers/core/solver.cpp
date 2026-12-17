@@ -90,9 +90,9 @@ Solver::solve(const Options& options)
         if (det_effort() && (!(det_ticks_per_sec() > 0) ||
                              !std::isfinite(det_ticks_per_sec())))
           {
-            const char* v = ::beers::util::beers_env_value("BEERS_TICKS_PER_SEC");
             throw std::invalid_argument(
-              ::beers::util::beers_env_quoted("BEERS_TICKS_PER_SEC", v ? v : "") +
+              ::beers::util::beers_env_quoted(
+                "BEERS_TICKS_PER_SEC", det_ticks_setting().text.c_str()) +
               " is not a finite positive number");
           }
         const auto preparation = prepare(options);
