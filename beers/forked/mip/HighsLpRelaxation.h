@@ -99,7 +99,7 @@ class HighsLpRelaxation {
   std::vector<HighsInt> dualproofinds;
   // Work buffers and the objective-sum cache of the members below
   // (beers/mip/LpRelaxationScratch.h).
-  mutable beers::mip::LpRelaxationScratch scratch_;
+  beers::mip::LpRelaxationScratch scratch_;
   HighsCDouble lpObjectiveSum(const std::vector<double>& col_value);
   std::vector<double> dualproofbuffer;
   std::vector<double> colLbBuffer;

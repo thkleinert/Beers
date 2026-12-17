@@ -29,10 +29,11 @@ struct LpRelaxationScratch {
   // the costs they were taken from (rebuilt when the costs change).
   std::vector<HighsInt> obj_nonzero_cols;
   std::vector<double> obj_cost_copy;
+  // The buffers the const members fill are mutable.
   // getMatrixView's column-wise copy of a row-wise matrix.
-  HighsSparseMatrix matrix;
+  mutable HighsSparseMatrix matrix;
   // computeLPDegneracy's basis statuses.
-  std::vector<LpBasisStatus> degeneracy_cstat, degeneracy_rstat;
+  mutable std::vector<LpBasisStatus> degeneracy_cstat, degeneracy_rstat;
 
   // What a copy of the relaxation keeps: nothing.
   static LpRelaxationScratch keptByCopy(const LpRelaxationScratch&) {

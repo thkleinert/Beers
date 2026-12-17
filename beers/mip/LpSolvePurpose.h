@@ -50,7 +50,8 @@ struct LpSolvePurpose {
   // re-solves.  Under it solveLpWith sets kLpHintDive with the hint the
   // model's tree nodes carry; the request keeps its work deadline
   // (setWorkDeadline).  Set by the heuristic search around a node
-  // evaluation and a conflict.
+  // evaluation and a conflict, and by RENS and RINS around the re-solve
+  // after their row aging.
   bool dive = false;
   // The root route: the warm solves of a root LP that holds a basis
   // (separation rounds, cut aging, re-solves after propagated or
