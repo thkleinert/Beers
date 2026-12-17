@@ -187,6 +187,10 @@ SolverHeuristics::setup_root_heuristics(const PadmRootOptions& opts)
         heur_.options = HeuristicOptions::resolve(
           opts, problem_.feature_controls(), problem_.kkt_model());
         heur_.budget.bnb_time_limit     = opts.bnb_time_limit;
+        // One ledger per solve: a second Solver::solve starts fresh (a
+        // no-op on the first, whose ledgers are new).
+        heur_.budget.ledger = HeuristicLedger();
+        heur_.budget.user_ledger = HeuristicLedger();
 
         install_greedy(opts);
 

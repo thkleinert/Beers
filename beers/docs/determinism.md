@@ -137,9 +137,10 @@ nothing unless it attaches them.
 **One solve per `Solver`.** W starts at zero with each MIP solve (its accounts
 live in the MIP solver's data). The heuristics report's tallies and the
 heuristic ledger live in `SolverHeuristics`, as long as the `Solver`, like
-the rest of the heuristic budget state (the latches); none of it is reset
-between two `Solver::solve` calls on one object, so a second solve would add
-to the first one's rows and accounts.
+the rest of the heuristic budget state (the latches). The ledgers start
+fresh at every `Solver::solve` (`setup_root_heuristics`); the rest is not
+reset between two solves on one object, so a second solve adds to the
+first one's report rows.
 
 **The heuristic ledger reads W.** Every built-in engine's effort is admitted
 against the solve's work W ([heuristics.md](heuristics.md), "The heuristic
