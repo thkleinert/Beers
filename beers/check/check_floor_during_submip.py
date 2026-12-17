@@ -16,7 +16,7 @@ the run sets the floor above any machine's memory (it holds from the start)
 and loads floor_hold.cpp with LD_PRELOAD (the third argument), which raises
 the resident set to 1.2 GB in a thread of the call.  The fourth
 argument says when, and what the run tests; the fifth is the thread count
-(1 or 4):
+(1 or 4; sweep only at 1):
 
   entry  At the first call's start line; the helper then holds the calling
          thread 0.5 s, more than the interval between two floor readings
@@ -42,7 +42,13 @@ argument says when, and what the run tests; the fifth is the thread count
          the probe pass in progress solved no further LP after the placing
          and ended: the probe stopped at its own poll, not only the
          sub-MIP at its next limit check.  On mod010 the root probe takes
-         about 1.8 s of the call.  Since the reading that trips the floor is
+         about 1.8 s of the call.
+  sweep  As probe at one thread, with the calling thread paused 0.5 s at
+         the probe pass's first LP census line (its warm base solve), so
+         the poll that trips the floor is one of the propagation-only
+         sweep that comes next; the pass's base re-solve and pre-sniff
+         solve between the sweep and the scans must not run.  This
+         schedule needs no reading to fall inside the probe by chance.  Since the reading that trips the floor is
          the call's own, the stop does not depend on any other worker.  The
          call has spent LP iterations (its root LP) before the probe.  What
          stays on the clock: a reading of the call must fall inside its
@@ -80,7 +86,7 @@ tree goes parallel.  The ctest entries reserve as many processors as the
 run has threads.
 
 usage: check_floor_during_submip.py <beers> <instance-root> <floor_hold.so>
-                                    entry | probe  <threads: 1 | 4>
+                                    entry | probe | sweep  <threads: 1 | 4>
 """
 import os
 import re
@@ -92,7 +98,8 @@ from pathlib import Path
 solver, root, helper, mode, threads = (sys.argv[1], Path(sys.argv[2]),
                                        sys.argv[3], sys.argv[4],
                                        int(sys.argv[5]))
-assert mode in ("entry", "probe"), mode
+assert mode in ("entry", "probe", "sweep"), mode
+assert mode != "sweep" or threads == 1, (mode, threads)
 assert threads in (1, 4), threads
 INSTANCE = root / "benchmark-pure-integer/mod010-0.500000"
 START = re.compile(r"^\[guessed-cutoff\] start at work ([0-9]+) node "
@@ -111,9 +118,9 @@ with tempfile.TemporaryDirectory() as tmp:
         p for p in (env.get("LD_PRELOAD", ""), helper) if p)
     report_path = os.path.join(tmp, "report")
     env["FLOOR_HOLD_REPORT"] = report_path
-    env["FLOOR_HOLD_AT"] = "start" if mode == "entry" else "probe"
+    env["FLOOR_HOLD_AT"] = "start" if mode == "entry" else mode
     census_path = os.path.join(tmp, "census")
-    if mode == "probe" and threads == 1:
+    if mode != "entry" and threads == 1:
         env["BEERS_LP_PROBE_LOG"] = census_path
     args = [solver, "-i", str(INSTANCE), "-r", "mip-lp", "-j", str(threads),
             "-t", "300", "-V", "--seed", "9",
@@ -156,7 +163,7 @@ placed = next((l.split() for l in helper_report if l.startswith("placed ")),
               [])
 where = "start" if mode == "entry" else "probe"
 assert placed[:2] == ["placed", where], (
-    "no floor reading of the call's root probe" if mode == "probe"
+    "no floor reading of the call's root probe" if mode != "entry"
     else "the helper did not see the call's start", helper_report, out)
 assert int(placed[-1]) >= 1024, (
     "the helper left the resident set below the floor's 1024 MB gate",
@@ -188,7 +195,7 @@ if mode == "entry" and threads == 1:
     readings = [l for l in helper_report if l.startswith("reading ")]
     assert readings == ["reading caller"], (
         "floor readings after the hold", helper_report, out)
-if mode == "probe" and threads == 1:
+if mode != "entry" and threads == 1:
     assert placed[2] == "caller", ("the probe's reading", helper_report)
     # The probe stopped at the poll that tripped the floor: the probe LP
     # census (one PROBELP line per LP solve of a pass, a PROBEPASS line at
@@ -210,6 +217,13 @@ if mode == "probe" and threads == 1:
                       "floor", len(more), more[:3])
     assert any(l.startswith("PROBEPASS pass=%s " % current) for l in after), (
         "the probe pass did not end after the placing", after[:5])
+    if mode == "sweep":
+        # The placing fell between the pass's warm base solve and its next
+        # LP solve, in the propagation-only sweep.
+        assert "paused at census" in helper_report, helper_report
+        lps = [l for l in before if l.startswith("PROBELP pass=%s " % current)]
+        assert " kind=warm " in lps[-1], (
+            "the placing did not fall in the sweep", lps[-3:])
 if mode == "entry":
     # The call's first floor test ends it before its sub-MIP counts an LP
     # iteration (the call's tally adds the sub-MIP's LP iterations).

@@ -567,8 +567,11 @@ beers_test(NAME beers_async_tree_memory
 # to its LP iteration limit and the case fails with "no floor reading of
 # the call's root probe".  At -j 1 the case also reads the probe LP census
 # (BEERS_LP_PROBE_LOG) and asserts that the probe solved no LP of its pass
-# after the poll that tripped the floor.  No assertion bounds a wall-clock
-# delay.
+# after the poll that tripped the floor.  The sweep case pauses the calling
+# thread past one reading interval at the pass's warm base solve, so the
+# poll that trips the floor is one of the propagation-only sweep, which
+# the pass's base re-solve and pre-sniff solve follow.  No assertion bounds
+# a wall-clock delay.
 #
 # The memory probe reads /proc, and floor_hold interposes glibc functions:
 # Linux only.
@@ -599,6 +602,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
                COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_floor_during_submip.py"
                        "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
                        "$<TARGET_FILE:beers_floor_hold>" probe 1
+      TIMEOUT 600 PROCESSORS 1)
+    beers_test(NAME beers_floor_during_submip_sweep_j1
+               COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_floor_during_submip.py"
+                       "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
+                       "$<TARGET_FILE:beers_floor_hold>" sweep 1
       TIMEOUT 600 PROCESSORS 1)
   endif()
 endif()

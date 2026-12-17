@@ -23,6 +23,11 @@
  *          FLOOR_HOLD_SECONDS (default 0.5) of wall time, more than the
  *          reading interval, so the call's first floor test finds a reading
  *          due or the floor latched.
+ *   sweep  As probe, after the calling thread has paused 0.5 s, more than
+ *          the reading interval, at the first probe LP census line it
+ *          writes (BEERS_LP_PROBE_LOG; the pass's warm base solve), so
+ *          the reading falls at the pass's next poll, in its
+ *          propagation-only sweep.
  *   probe  Inside the first floor reading, after that start line, that a
  *          sub-MIP's complementarity root probe makes (an open of
  *          /proc/self/statm with a beers::mip::ProbePass frame on its stack;
@@ -79,6 +84,10 @@ namespace {
 enum State { kIdle, kArmed, kPlacing, kPlaced };
 
 bool at_probe = false;
+// FLOOR_HOLD_AT=sweep: the probe placing, after the calling thread has
+// paused at its first probe LP census line.
+bool pause_at_census = false;
+std::atomic<bool> census_paused{false};
 std::atomic<int> state{kIdle};
 std::atomic<pthread_t> caller{};
 void* volatile ballast = nullptr;
@@ -197,7 +206,15 @@ void atStart() {
 
 // A formatted line the library is about to print.
 void seen(const char* format) {
-  if (format == nullptr || state.load() != kIdle) return;
+  if (format == nullptr) return;
+  if (pause_at_census && state.load() == kArmed && isCaller() &&
+      std::strncmp(format, "PROBELP pass=", 13) == 0 &&
+      !census_paused.exchange(true)) {
+    note("paused at census\n");
+    sleepSeconds(0.5);
+    return;
+  }
+  if (state.load() != kIdle) return;
   if (std::strncmp(format, kStartLine, kStartLength) == 0) atStart();
 }
 
@@ -210,7 +227,8 @@ void seenText(const char* text, size_t length) {
 
 __attribute__((constructor)) void start() {
   const char* at = std::getenv("FLOOR_HOLD_AT");
-  at_probe = at && std::strcmp(at, "probe") == 0;
+  pause_at_census = at && std::strcmp(at, "sweep") == 0;
+  at_probe = pause_at_census || (at && std::strcmp(at, "probe") == 0);
   const char* path = std::getenv("FLOOR_HOLD_REPORT");
   if (path && *path) report = fopen64(path, "w");
   // The first backtrace loads the unwinder; do it before any solver thread

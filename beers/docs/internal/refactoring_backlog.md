@@ -210,7 +210,9 @@ the same code and start after it is merged.
   raise it inside the call's own first floor reading from its root probe,
   so the call trips the floor while its sub-MIP works; they depend on the
   clock only in that a reading of the call must fall inside its root probe
-  (about 1.8 s against one reading per 0.25 s).
+  (about 1.8 s against one reading per 0.25 s). `beers_floor_during_submip_sweep_j1`
+  places that reading in the probe's propagation-only sweep by pausing the
+  calling thread at the pass's warm base solve.
 - **Oversized test files** (`TestBeersLpDualSimplex.cpp`,
   `TestBeersObjectLpCalls.cpp`) and Beers registrations inside the upstream
   check file.
