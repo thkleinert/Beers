@@ -41,11 +41,6 @@ Read `AGENTS.md` first. In addition:
   the tree branches on the registered subset. A panel of 40 instances showed
   no difference when the built-in rounding polish read the subset, so the
   built-in side stays on the full lists.
-- **Reduced-LP engine of the cold route.** The reduced-LP engine runs without
-  the recovery restarts before a decline, the simplex interface's engine with
-  them (`beers/lp_iface/BeersLpRoute.cpp` against
-  `beers/lp_iface/BeersSimplex.cpp`). Open: whether they should be on there
-  (a decline falls to the route's next cold stage).
 
 ## Heuristics (`beers/core`)
 

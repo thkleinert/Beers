@@ -79,6 +79,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The refactoring backlog no longer lists the reduced-LP engine of the cold
+  route: it stays without the recovery restarts before a decline, and the
+  solve of the original LP takes a reduced LP it gives up on.
 - Website (from `main`, #544, #548): a sitemap, `robots.txt`, canonical
   links, a link preview card, structured data and page titles that name
   each page's subject; Brewing history's tasting notes are hand-written
