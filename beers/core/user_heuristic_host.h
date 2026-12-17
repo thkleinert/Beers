@@ -2,9 +2,10 @@
 /// @file
 /// @brief  UserHeuristicHost: the host of the user-defined heuristics
 ///         (bilevel_heuristic.h) -- their calls at the root slots, the
-///         separation rounds and the nodes, each on its own budget, the
-///         context and sink of a call, and the services a context offers
-///         (follower_response, submit_primal's dual completion).
+///         separation rounds and the nodes, each on its own budget, and the
+///         services a context offers (follower_response, submit_primal's
+///         dual completion; user_heuristic_services.cpp).  The context and
+///         sink of a call are in user_heuristic_call.h.
 ///
 ///         Everything here runs only when the caller registered a heuristic
 ///         (UserHeuristicState::heuristics non-empty); every dispatch site
