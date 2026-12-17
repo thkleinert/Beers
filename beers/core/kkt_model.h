@@ -40,7 +40,7 @@
 #include <beers/core/lambda_bound_oracle.hpp>
 #include <beers/core/bilevel_greedy.h>
 #include <beers/core/kkt_pair.h>
-#include <beers/padm/padm_reformulation.h>
+#include <beers/padm/relaxation_mode.h>
 
 namespace beers
 {
