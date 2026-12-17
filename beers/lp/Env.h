@@ -7,21 +7,32 @@
 #ifndef BEERS_LP_ENV_H_
 #define BEERS_LP_ENV_H_
 
+#include <vector>
+
 namespace beers { namespace lp {
 
 // The value of one of the engine's BEERS_LP_* variables, nullptr when unset.
 // Only the names listed in Env.cpp are captured.
 const char* envValue(const char* name);
 
-// Switch semantics shared by every engine switch (the rule of the bilevel
-// env helper): unset -> dflt; "0", "off", "false", "no" (any case) -> off;
-// anything else -> on.
+// The engine reads its variables with the syntax of the bilevel env helper
+// (beers/util/env_flag.hpp), from its own copy: the engine includes nothing
+// outside beers/lp.  The entry points of the library refuse a value that
+// does not parse before any solve (environment_error); a value the engine
+// cannot parse is therefore never met in a solve, and a reader that meets
+// one (a process that drives the engine directly) takes the default and
+// says nothing.
+
+// A switch: unset -> dflt; on/true/yes or off/false/no (any case), or an
+// integer (0 is off); strict, no surrounding whitespace.
 bool envOn(const char* name, bool dflt);
 
-// An integer setting, parsed strictly (the rule of the bilevel env helper):
-// unset -> dflt; a base-10 integer -> its value; anything else warns on
-// stderr, in the bilevel env helper's words, and keeps dflt.
+// An integer: unset -> dflt; a base-10 integer in the range of int.
 int envInt(const char* name, int dflt);
+
+// A comma-separated list of integers >= 0: false when unset or malformed
+// (`out` unchanged), else true with the list in `out`.
+bool envIntList(const char* name, std::vector<int>& out);
 
 }}  // namespace beers::lp
 

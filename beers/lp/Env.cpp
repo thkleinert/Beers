@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cassert>
 #include <cctype>
+#include <climits>
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -39,20 +41,15 @@ const Snapshot& snapshot() {
   return s;
 }
 
-// The bilevel env helper's warning (beers/util/env_flag.hpp,
-// beers_env_warning), in the same words: the engine includes nothing
-// outside beers/lp.  "[env] warning: NAME='VALUE' <predicate>; <consequence>",
-// the value with control characters as '?' and cut after 32 characters.
-void warnMalformed(const char* name, const char* value, const char* predicate, const std::string& consequence) {
-  const std::string raw(value);
-  const std::size_t kShown = 32;
-  std::string shown;
-  for (std::size_t i = 0; i < raw.size() && i < kShown; ++i) {
-    const unsigned char c = static_cast<unsigned char>(raw[i]);
-    shown += (c < 0x20 || c == 0x7f) ? '?' : raw[i];
-  }
-  if (raw.size() > kShown) shown += "...";
-  std::fprintf(stderr, "[env] warning: %s='%s' %s; %s\n", name, shown.c_str(), predicate, consequence.c_str());
+// The integer syntax of the bilevel env helper (beers_env_parse_integer):
+// strtol over the whole value, in the range of int.
+bool parseInt(const char* v, long& out) {
+  char* end = nullptr;
+  errno = 0;
+  const long n = std::strtol(v, &end, 10);
+  if (end == v || *end != '\0' || errno == ERANGE || n < INT_MIN || n > INT_MAX) return false;
+  out = n;
+  return true;
 }
 
 }  // namespace
@@ -65,24 +62,59 @@ const char* envValue(const char* name) {
   return nullptr;
 }
 
+bool parseSwitch(const char* v, bool& on) {
+  std::string s(v);
+  if (s.empty() || std::isspace(static_cast<unsigned char>(s.front())) ||
+      std::isspace(static_cast<unsigned char>(s.back())))
+    return false;
+  std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+  if (s == "off" || s == "false" || s == "no") {
+    on = false;
+    return true;
+  }
+  if (s == "on" || s == "true" || s == "yes") {
+    on = true;
+    return true;
+  }
+  char* end = nullptr;
+  errno = 0;
+  const long n = std::strtol(s.c_str(), &end, 10);
+  if (end != s.c_str() + s.size() || errno == ERANGE) return false;
+  on = n != 0;
+  return true;
+}
+
 bool envOn(const char* name, bool dflt) {
   const char* v = envValue(name);
   if (!v) return dflt;
-  std::string s(v);
-  std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-  return !(s == "0" || s == "off" || s == "false" || s == "no");
+  bool on = dflt;
+  return parseSwitch(v, on) ? on : dflt;
 }
 
 int envInt(const char* name, int dflt) {
   const char* v = envValue(name);
   if (!v) return dflt;
-  char* end = nullptr;
-  const long n = std::strtol(v, &end, 10);
-  if (end == v || *end != '\0') {
-    warnMalformed(name, v, "is not an integer", "keeping default " + std::to_string(dflt));
-    return dflt;
+  long n = dflt;
+  return parseInt(v, n) ? int(n) : dflt;
+}
+
+bool envIntList(const char* name, std::vector<int>& out) {
+  const char* v = envValue(name);
+  if (!v) return false;
+  std::vector<int> items;
+  const std::string s(v);
+  std::size_t start = 0;
+  for (;;) {
+    const std::size_t comma = s.find(',', start);
+    const std::string item = s.substr(start, comma - start);
+    long n = 0;
+    if (!parseInt(item.c_str(), n) || n < 0) return false;
+    items.push_back(int(n));
+    if (comma == std::string::npos) break;
+    start = comma + 1;
   }
-  return int(n);
+  out = items;
+  return true;
 }
 
 }}  // namespace beers::lp

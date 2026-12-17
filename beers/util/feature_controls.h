@@ -234,6 +234,16 @@ namespace beers { namespace core {
   /// one would otherwise measure the defaults without noticing.
   std::string retired_environment_error();
 
+  /// The whole environment checked against the table of the BEERS_*
+  /// variables (env_settings.h), after retired_environment_error()'s lines:
+  /// one line per variable whose value its kind does not accept, a number
+  /// out of its range included, and per BEERS_* name the table does not
+  /// know.  Empty when the environment is valid.  Each entry point calls it
+  /// before any solve and stops on a non-empty result: the executable's
+  /// main (exit status 1), Solver::solve (std::invalid_argument) and
+  /// Highs::callSolveMip for a model with complementarity pairs (kError).
+  std::string environment_error();
+
   /// The environment variables removed without a replacement option (their
   /// value is fixed in the code), which retired_environment_error() refuses
   /// besides the ones in the controls' `replaces` lists.

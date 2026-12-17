@@ -79,9 +79,9 @@ Solver::solve(const Options& options)
           options.verbose(), /*or_environment=*/true);
         // The app checks this before parsing its arguments; a library caller
         // reaches it here.
-        const std::string retired = retired_environment_error();
-        if (!retired.empty())
-          throw std::invalid_argument(retired);
+        const std::string env_error = environment_error();
+        if (!env_error.empty())
+          throw std::invalid_argument(env_error);
         const std::string usage = usage_error(options);
         if (!usage.empty())
           throw std::invalid_argument(usage);

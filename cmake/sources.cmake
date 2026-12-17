@@ -285,6 +285,7 @@ set(highs_sources
     ../beers/core/dual_vertex_search.cpp
     ../beers/core/dual_bound_provider.cpp
     ../beers/core/dvs_driver.cpp
+    ../beers/core/env_settings.cpp
     ../beers/core/feature_controls.cpp
     ../beers/core/gated_network_structure.cpp
     ../beers/core/greedy_driver.cpp
@@ -640,6 +641,7 @@ set(highs_headers
     ../beers/util/MemoryProbe.h
     ../beers/util/det_effort.hpp
     ../beers/util/env_flag.hpp
+    ../beers/util/env_settings.h
     ../beers/util/feature_controls.h
     ../third_party/highs/highs/util/HighsTimer.h
     ../third_party/highs/highs/util/HighsUtils.h

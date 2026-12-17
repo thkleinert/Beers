@@ -3772,14 +3772,14 @@ HighsStatus Highs::callSolveLp(HighsLp& lp, const std::string& message,
 }
 
 HighsStatus Highs::callSolveMip() {
-  // A model with complementarity pairs is a bilevel KKT model: an
-  // environment variable that the bilevel solver no longer reads (its
-  // feature is a solver option now) stops the solve here as it stops the
-  // beers driver, instead of being ignored.  Sub-MIPs do not come
-  // through here, and a model without pairs is not checked.
+  // A model with complementarity pairs is a bilevel KKT model: the
+  // environment is checked here as the beers driver checks it (a retired
+  // variable, a malformed value, an unknown BEERS_* name stop the solve).
+  // Sub-MIPs do not come through here, and a model without pairs is not
+  // checked: the solver's internal plain LP and MIP solves and a plain MIP
+  // solved with the library run as before.
   if (model_.lp_.bilevel_.hasComplementarityPairs()) {
-    const std::string retired =
-        beers::core::retired_environment_error();
+    const std::string retired = beers::core::environment_error();
     if (!retired.empty()) {
       std::istringstream lines(retired);
       std::string line;

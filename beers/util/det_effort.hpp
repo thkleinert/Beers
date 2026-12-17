@@ -47,7 +47,12 @@ det_ticks_setting()
 {
   static const DetTicksSetting s = [] {
     const char* v = ::beers::util::beers_env_value("BEERS_TICKS_PER_SEC");
-    return DetTicksSetting{v ? std::atof(v) : 2.1e8, v ? v : ""};
+    // A number; the validation's range (finite, > 0) is checked again by
+    // the budgets that use the rate (BilevelRounding refuses a nan or
+    // infinite rate) and by Solver::solve.
+    return DetTicksSetting{
+      ::beers::util::beers_env_number("BEERS_TICKS_PER_SEC", 2.1e8),
+      v ? v : ""};
   }();
   return s;
 }
