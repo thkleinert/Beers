@@ -79,6 +79,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The heuristic drivers and the root heuristic pass take one
+  `HeuristicDriverContext` (budget, latches, results, options, facts,
+  candidate injector) built once by `KktHeuristics`; the strategy-cut
+  diagnostic and its node counter are `strategy_cuts::FamilyCutDiagnostic`
+  instead of a part of `HeuristicReport` and a counter on the manager; the
+  header comment of `BilevelGreedy::run` states what each of its two paths
+  returns. No change in behaviour.
 - The root heuristic pass hands its lanes to the drivers: the root-LP
   dual-vertex lane with its early no-point fallback is
   `DvsDriver::dvs_rootlp_lane`, the user heuristics' root slots are
