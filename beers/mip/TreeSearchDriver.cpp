@@ -106,7 +106,7 @@ bool TreeSearchDriver::diveWorker(HighsInt i, HighsInt nodeLim) {
   return nodeLim != kHighsIInf && worker.search_ptr_->nnodes >= diveNodeLim;
 }
 
-// BEERS_NODE_PROFILE driver-segment timing (serial): RAII accumulator.
+// BEERS_NODE_PROFILE driver-segment timing: RAII accumulator.
 struct DrvTimer {
   bool on;
   HighsTimer& t;
@@ -560,7 +560,7 @@ void TreeSearchDriver::getSearchIndicesWithNoNodes(std::vector<HighsInt>& indice
 }
 void TreeSearchDriver::installNodes(std::vector<HighsInt>& indices,
                           bool& limit_reached) {
-    DrvTimer _dt(beers::util::beers_node_profile(), timer_, mipdata_->counters_.drv_queue_time_);
+    DrvTimer _dt(mipdata_->counters_.nodeProfile(), timer_, mipdata_->counters_.drv_queue_time_);
     const HighsInt bb_interval =
         options_mip_->bilevel_best_bound_node_interval > 0
             ? options_mip_->bilevel_best_bound_node_interval
@@ -616,7 +616,7 @@ bool TreeSearchDriver::evaluateNode(HighsInt i) {
     return false;
 }
 bool TreeSearchDriver::pruneNode(HighsInt i) {
-    DrvTimer _dt(beers::util::beers_node_profile(), timer_, mipdata_->counters_.drv_prune_time_);
+    DrvTimer _dt(mipdata_->counters_.nodeProfile(), timer_, mipdata_->counters_.drv_prune_time_);
     if (!mipdata_->parallelLockActive())
       profiling_->start(kMipClockNodePrunedLoop);
     bool pruned = false;
@@ -640,10 +640,10 @@ static bool solvesWorkerLp(HighsMipWorker& worker) {
          &worker.getLpRelaxation();
 }
 bool TreeSearchDriver::separateAndStoreBasis(HighsInt i) {
-    DrvTimer _dt(beers::util::beers_node_profile(), timer_, mipdata_->counters_.drv_sepa_time_);
+    DrvTimer _dt(mipdata_->counters_.nodeProfile(), timer_, mipdata_->counters_.drv_sepa_time_);
     HighsMipWorker& worker = mipdata_->workers[i];
     if (options_mip_->mip_allow_cut_separation_at_nodes) {
-      DrvTimer _dts(beers::util::beers_node_profile(), timer_, mipdata_->counters_.drv_sepa_separate_time_);
+      DrvTimer _dts(mipdata_->counters_.nodeProfile(), timer_, mipdata_->counters_.drv_sepa_separate_time_);
       if (!mipdata_->parallelLockActive())
         profiling_->start(kMipClockNodeSearchSeparation);
       // Without a joint LP the worker's LP is not the node's relaxation:
@@ -666,7 +666,7 @@ bool TreeSearchDriver::separateAndStoreBasis(HighsInt i) {
     } else {
       worker.getCutPool().performAging();
     }
-    const double _basis_t0 = beers::util::beers_node_profile() ? timer_.read() : 0.0;
+    const double _basis_t0 = mipdata_->counters_.nodeProfile() ? timer_.read() : 0.0;
 
     if (worker.getGlobalDomain().infeasible()) {
       worker.search_ptr_->cutoffNode();
@@ -679,12 +679,12 @@ bool TreeSearchDriver::separateAndStoreBasis(HighsInt i) {
 
     worker.search_ptr_->relaxation().refreshStartAfterSeparation();
 
-    if (beers::util::beers_node_profile())
+    if (mipdata_->counters_.nodeProfile())
       mipdata_->counters_.drv_sepa_basis_time_ += timer_.read() - _basis_t0;
     return false;
 }
 bool TreeSearchDriver::backtrackPlunge(HighsInt i) {
-    DrvTimer _dt(beers::util::beers_node_profile(), timer_, mipdata_->counters_.drv_plunge_time_);
+    DrvTimer _dt(mipdata_->counters_.nodeProfile(), timer_, mipdata_->counters_.drv_plunge_time_);
     if (!mipdata_->parallelLockActive())
       profiling_->start(kMipClockBacktrackPlunge);
     const bool backtrack_plunge =

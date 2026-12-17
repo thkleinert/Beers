@@ -29,6 +29,7 @@
 #include <vector>
 
 #include "beers/mip/MipHeuristicHook.h"
+#include "beers/mip/ProbeSideThread.h"
 #include "beers/mip/SeparationDiagnostics.h"
 #include "beers/mip/SolveWork.h"
 #include "mip/HighsNodeQueue.h"
@@ -119,12 +120,20 @@ struct MipCounters {
   // stop, which hold no storage), and the largest footprint of its queues.
   HighsNodeQueue::Footprint async_frontier_;
   double async_peak_footprint_bytes_ = 0.0;
+  // Whether this solve gathers the node profile (the fields below, down to
+  // compl_prop_calls_): BEERS_NODE_PROFILE is set and the tree runs at one
+  // thread (a sub-MIP always does).  Decided once, by HighsMipSolverData's
+  // constructor; nodeProfile() is the gate of every write and of the
+  // [node-profile] report.  The fields are plain, so they are written only
+  // where one thread does it: a tree at two or more threads gathers
+  // nothing, and neither does a side worker of the parallel root probe,
+  // which runs beside the solving thread even when the tree is serial.
+  bool node_profile_ = false;
+  bool nodeProfile() const { return node_profile_ && !tl_probe_side_thread; }
   // BEERS_NODE_PROFILE diagnostic: cumulative wall time in the per-node entry
   // FBBT propagation (localdom.propagate() at evaluateNode entry -- the dense
   // KKT-row propagation) vs the node LP resolve, and the node count. Reported
-  // once at cleanup.  These node-profile fields (down to compl_prop_calls_)
-  // are written by the tree workers without protection when the tree runs
-  // in parallel.
+  // once at cleanup.
   double node_prop_time_ = 0.0;
   double node_lp_time_ = 0.0;
   int64_t node_eval_count_ = 0;
