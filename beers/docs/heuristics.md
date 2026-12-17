@@ -755,7 +755,9 @@ with no built-in default.
 **What a call charges when it fails.** An engine that throws is charged
 the effort its counters hold: the completion and the polish catch the throw
 on their lane and charge the follower LP's and the polish LP's ticks, a
-DVS walk charges its effort model, and a PADM run that throws inside a
+DVS walk charges its effort model (except after a throw that does not come
+from an LP solve, such as `std::bad_alloc`: the walk sets `stats_.effort`
+only in `finish()`, so such a walk charges 0), and a PADM run that throws inside a
 block solve charges its run ticks up to its budget (`padm_run_core`'s
 give-up path). Two costs are not charged, stated as limitations: a PADM
 lane that throws while building its own instance (the lane's outer catch:
