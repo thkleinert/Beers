@@ -700,9 +700,9 @@ resolved once per solve (`BEERS_DVS_TIME` is the DVS cap's test hook); the
 walk parameters of the dual-vertex search are `HeuristicOptions::DvsWalk`, and
 the settings the heuristics read from the environment (`BEERS_DVS_TIME`,
 `BEERS_NODE_HEUR_DRY_MAX`, `BEERS_PADM_PROBE`,
-`BEERS_TEST_PADM_LANES_SEQUENTIAL`) are read in `HeuristicOptions::resolve`
-only; the
-rule's own constants O, q and N are `HeuristicLedger`'s. Every grant is then
+`BEERS_TEST_PADM_LANES_SEQUENTIAL`) reach the heuristics through
+`HeuristicOptions::resolve` only (the option check before the solve also
+looks at `BEERS_TEST_PADM_LANES_SEQUENTIAL`); the rule's own constants O, q and N are `HeuristicLedger`'s. Every grant is then
 clamped like before to the effort and the `-t` wall left (`heur_budget`).
 The root pass's own stop between engines is the `-t` wall deadline only.
 
