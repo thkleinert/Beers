@@ -4,9 +4,11 @@
 ///         LP-point polish of its points -- the root runs, the
 ///         per-separation-round completion lane, the polish and the
 ///         rounding instance the polish and the lane's face dedup share.
-///         It holds its own engine state (GreedyState, RoundingState), the
-///         shared budget, latches, results, options and facts, and the
-///         candidate injector for the KKT point assembly.
+///         It holds its own engine state (GreedyState, RoundingState) and
+///         the shared parts of the driver context
+///         (heuristic_driver_context.h): the budget, latches, results,
+///         options and facts, and the candidate injector for the KKT point
+///         assembly.
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -21,6 +23,7 @@
 
 #include <beers/core/candidate_injector.h>
 #include <beers/core/heuristic_budget.h>
+#include <beers/core/heuristic_driver_context.h>
 #include <beers/core/heuristic_engine_state.h>
 #include <beers/core/heuristic_facts.h>
 #include <beers/core/heuristic_latches.h>
@@ -41,13 +44,11 @@ namespace beers
       using RealVector    = KktModel::RealVector;
 
       GreedyDriver(const KktView& v, GreedyState& greedy,
-                   RoundingState& rounding, HeuristicBudget& budget,
-                   HeuristicLatches& latches, HeuristicResults& results,
-                   const HeuristicOptions& options, HeuristicFacts& facts,
-                   CandidateInjector& injector)
-        : v_(v), greedy_(greedy), rounding_(rounding), budget_(budget),
-          latches_(latches), results_(results), options_(options),
-          facts_(facts), injector_(injector)
+                   RoundingState& rounding,
+                   const HeuristicDriverContext& ctx)
+        : v_(v), greedy_(greedy), rounding_(rounding), budget_(ctx.budget),
+          latches_(ctx.latches), results_(ctx.results),
+          options_(ctx.options), facts_(ctx.facts), injector_(ctx.injector)
       {}
 
       // Greedy compute step (thread-safe: reads data_out and data_, solves
@@ -59,12 +60,13 @@ namespace beers
       greedy_compute_root(const HighsCallbackOutput* data_out);
 
       // The ledger's admission of a completion run (main thread, before
-      // its lane starts): F 1, and its cap is the deadline (the completion
-      // is all-or-nothing: a truncated follower LP yields no point), its
-      // charge lands on the account it was admitted on and may overdraw
-      // it.  False (a skip on `row`): not admitted.
+      // its lane starts) on the points of its round: F 1, and its cap is
+      // the deadline (the completion is all-or-nothing: a truncated
+      // follower LP yields no point), its charge lands on the account it
+      // was admitted on and may overdraw it.  False (a skip on `row`): not
+      // admitted.
       bool
-      admit_completion(const HighsCallbackOutput* data_out, const char* row);
+      admit_completion(const RoundPoints& round, const char* row);
 
 
       // Greedy candidate step (main thread, after the compute future):
@@ -78,22 +80,22 @@ namespace beers
                         const char* row = "greedy-root");
 
       // One completion from `seed`: the ledger's admission here on the
-      // main thread (admit_completion), the compute step on its own thread
-      // (an aux solve on the engine thread hits the thread-local scheduler
-      // mismatch; see polish_candidate), then the candidate step.  Empty
-      // when the ledger refused the run (a skip on `row`, nothing
-      // computed).  The one completion of the root runs and of the
-      // separation-round lane.
+      // main thread (admit_completion on `round`), the compute step on its
+      // own thread (an aux solve on the engine thread hits the
+      // thread-local scheduler mismatch; see polish_candidate), then the
+      // candidate step.  Empty when the ledger refused the run (a skip on
+      // `row`, nothing computed).  The one completion of the root runs and
+      // of the separation-round lane.
       std::optional<HeurCandidate>
       run_completion(const HighsCallbackOutput* seed, const char* tag,
-                     const char* row);
+                     const char* row, const RoundPoints& round);
       // The root pass's completion: run_completion, and a refused run as
       // an empty kGreedy candidate with `tag` (no table row), which the
       // pass keeps like any other.  The separation-round lane keeps
       // nothing for a refused run.
       HeurCandidate
       complete_from(const HighsCallbackOutput* seed, const char* tag,
-                    const char* row);
+                    const char* row, const RoundPoints& round);
 
 
       // Polish every found candidate: assemble its full KKT vector, decode
@@ -128,11 +130,13 @@ namespace beers
       // `cands` is read ONLY for the improvement bar: keep the polish when it
       // strictly beats the best INTEGRAL candidate in hand (a fractional one
       // carries a relaxation-grade objective that would block recording the
-      // feasible point the polish produces).
+      // feasible point the polish produces).  `round`: the points of the
+      // round, for the ledger's admission.
       HeurCandidate
       polish_candidate(const HeurCandidate& src,
                        const std::vector<HeurCandidate>& cands,
                        const HighsCallbackOutput* data_out,
+                       const RoundPoints& round,
                        const char* tag = "[round-cand]");
       // The polish's cap for its ledger grant: min(C, account left), then
       // the effort and wall left; never lifted above the grant.
@@ -142,12 +146,19 @@ namespace beers
 
 
       // The completion lane of kRootSepaRound (KktHeuristics::
-      // sepa_round_heuristics; Options::builtin_root_heuristics): its
-      // candidate is appended to `cands`; true when the lane ran, and the
-      // caller then runs the round's ONE inject_best.
+      // sepa_round_heuristics; Options::builtin_root_heuristics), in two
+      // steps so that the caller records the round's dual bound between
+      // them.  sepa_round_due: the lane runs on this round -- the
+      // completion is on, a point is published and its face (the pair
+      // sides it decodes to) is new; it claims the face.
+      // sepa_round_completion: the completion from the published point,
+      // admitted on the tree's incumbent alone; its candidate is appended
+      // to `cands`, and the caller then runs the round's ONE inject_best.
       bool
-      sepa_round_builtin(const HighsCallbackOutput* data_out,
-                         std::vector<HeurCandidate>& cands);
+      sepa_round_due(const HighsCallbackOutput* data_out);
+      void
+      sepa_round_completion(const HighsCallbackOutput* data_out,
+                            std::vector<HeurCandidate>& cands);
 
 
       // Lazy construction of the shared rounding instance.

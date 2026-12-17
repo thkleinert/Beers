@@ -29,6 +29,7 @@
 #include <beers/core/dvs_driver.h>
 #include <beers/core/greedy_driver.h>
 #include <beers/core/heuristic_budget.h>
+#include <beers/core/heuristic_driver_context.h>
 #include <beers/core/heuristic_facts.h>
 #include <beers/core/heuristic_latches.h>
 #include <beers/core/heuristic_options.h>
@@ -61,12 +62,14 @@ namespace beers
     // because that text is an interface.
     //
     // OWNERSHIP.  The object exists for exactly one round and owns only
-    // what dies with it: the candidate vector, the two stop flags, the
-    // greedy seed and the PADM cut rhs, the lane futures, the knob values
-    // read once.  Everything that OUTLIVES the round stays on
-    // HeuristicManager: the pass writes root_dual_bound_ and
-    // last_pass_found_, installs pass_has_point_ and writes the results
-    // table through the references it is given, and the drivers write the rest (the ledger through their
+    // what dies with it: the candidate vector and the round's points over
+    // it, the two stop flags, the greedy seed and the PADM cut rhs, the
+    // lane futures, the knob values read once.  Everything that OUTLIVES
+    // the round stays on HeuristicManager: the pass writes
+    // last_pass_found_ and the results table through the references it
+    // is given, reads the root dual bound KktHeuristics recorded for the
+    // round in the facts, hands its points (round_) to every driver it
+    // calls, and the drivers write the rest (the ledger through their
     // admissions and charges, dvs_nopoint_done_ in DvsDriver).
     //
     // LIFETIME.  Built and destroyed inside
@@ -88,17 +91,15 @@ namespace beers
       using PadmBuildInputs = PadmDriver::PadmBuildInputs;
       using PadmLaneSpec    = PadmDriver::PadmLaneSpec;
 
-      // The drivers the round calls, the candidate injector and the report
-      // it publishes through, the round-outliving state it reads and
-      // writes (the results table, the facts, the latches), the options,
-      // the budget's wall clock, and the reformulation view.
+      // The drivers the round calls, the report it publishes through, the
+      // drivers' context (heuristic_driver_context.h: the candidate
+      // injector, the round-outliving state it reads and writes -- the
+      // results table, the facts, the latches --, the options and the
+      // budget's wall clock), and the reformulation view.
       RootHeuristicPass(GreedyDriver& greedy, PadmDriver& padm,
                         DvsDriver& dvs, UserHeuristicHost& user,
-                        CandidateInjector& injector, HeuristicReport& report,
-                        HeuristicResults& results, HeuristicFacts& facts,
-                        HeuristicLatches& latches,
-                        const HeuristicOptions& options,
-                        const HeuristicBudget& budget, const KktView& v,
+                        HeuristicReport& report,
+                        const HeuristicDriverContext& ctx, const KktView& v,
                         const HighsCallbackOutput* data_out,
                         HighsCallbackInput* data_in,
                         unsigned user_bits =
@@ -146,18 +147,18 @@ namespace beers
       // wall deadline.  True once the round is latched.
       void budget_check();  // sets stop_; callers read that, not a return
       Real wall_left_now() const;
-      // The smallest objective in hand: the tree's incumbent and every
-      // found candidate -- user candidates only when `with_user` (the seed
-      // bar excludes them: user points never seed a built-in engine).
+      // The smallest objective in hand (round_.best_obj): the tree's
+      // incumbent and every candidate in hand -- user candidates only when
+      // `with_user` (the seed bar excludes them: user points never seed a
+      // built-in engine).
       Real best_point_obj(bool with_user = true) const;
-      // Holding a point good enough to stop on -- NOT merely holding one.
+      // Holding a point good enough to stop on -- NOT merely holding one
+      // (HeuristicFacts::point_in_hand on round_).
       bool have_point() const;
       // Is this candidate worth SEEDING from?  See the seed sites.
       bool seed_improves(Real obj) const;
       // A candidate attains the root dual bound AND the MIP side takes it.
       bool heur_proves_optimal();
-      // A point the round may decide on (user candidates: accepted only).
-      static bool in_hand(const HeurCandidate& c);
       // Which stop ended the round, for the closing log line.  DERIVED
       // from the two flags rather than recorded beside them: the flags
       // stay the only state, so the name cannot drift from the predicates.
@@ -255,6 +256,9 @@ namespace beers
       // round's own thread only; the PADM lanes do not read it.
       std::optional<PadmDriver::GreedySeed> greedy_seed_;
       std::vector<HeurCandidate> cands_;
+      // The round's points for the point-in-hand test: the incumbent at
+      // entry and cands_ (HeuristicFacts::point_in_hand).
+      const RoundPoints round_;
       // A candidate attained the root dual bound and the MIP side took it:
       // every remaining engine is pure wall clock.
       bool stopped_at_bound_ = false;

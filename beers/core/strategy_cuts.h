@@ -70,6 +70,30 @@ namespace beers
                            bool& structured);
 
       // -----------------------------------------------------------------
+      // Diagnostic (BEERS_STRATCUT_DIAG): family_cut_violation at the LP
+      // points the MIP side publishes to the heuristics hook -- the KKT
+      // root LP ("root"), then up to 20 node LPs ("node"), one
+      // [stratcut-diag] line each.  violation > 0 at a point means a
+      // family cut is violated there, i.e. re-separating the family at
+      // that point (dynamically / at nodes) would tighten the bound; ~0
+      // everywhere means the family is at its closure and a richer family
+      // is needed.  On an instance without the family: one "family not
+      // present" line, then nothing.  One per solve, held by the
+      // heuristics' state (HeuristicManager), which outlives the hook
+      // calls; it owns its count of node lines.
+      // -----------------------------------------------------------------
+      class FamilyCutDiagnostic
+      {
+      public:
+        void report(const char* where, const Highs& model,
+                    const InstanceData& data,
+                    const HighsCallbackOutput* data_out);
+
+      private:
+        int nodes_ = 0;   // node lines printed; 21: silenced
+      };
+
+      // -----------------------------------------------------------------
       // Graph-general separation for CYCLIC components.  The tree DP only
       // yields the whole-component region on a cyclic component (a sub-
       // region's boundary is a multi-edge cut, not a single edge, so the
