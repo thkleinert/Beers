@@ -128,31 +128,81 @@ std::string solveOutput(bool verbose) {
   return text;
 }
 
-// The [coupling-stats] lines one lp-lp solve of `name` (an interdiction or
-// mixed-integer instance of the bundled set) writes to stderr while it runs.
-std::string couplingStats(const std::string& name) {
+// One solve with BEERS_COUPLING_STATS set, stopped after `max_nodes` nodes
+// (0: run to the end, which must be optimal): the [coupling-stats] lines it
+// writes to stderr while it runs, the two row counts of its "coupling cut
+// rows" line, and whether it restarted with fewer columns (a [pair-restart]
+// line on stdout).
+struct CouplingRun {
+  std::string lines;
+  long long pool = -1;     // coupling cut rows
+  long long scanned = -1;  // cut rows scanned
+  bool restarted = false;
+};
+
+CouplingRun couplingStats(const std::string& name,
+                          beers::core::RelaxationMode mode, int max_nodes) {
   const std::string instance = std::string(BEERS_INSTANCE_ROOT) + "/" + name;
   beers::core::KktReformulation problem(
       beers::util::FileHandling::get_mps_filename(instance),
-      beers::util::FileHandling::get_aux_filename(instance),
-      beers::core::RelaxationMode::LP_LP);
+      beers::util::FileHandling::get_aux_filename(instance), mode);
   beers::core::Solver solver(problem);
   beers::core::Options options;
   options.time_limit(60).threads(1);
-  std::string text;
+  if (max_nodes > 0)
+    options.add_highs_option("mip_max_nodes", std::to_string(max_nodes));
+  std::string err, out;
   {
-    StdoutToFile capture("coupling-stats-stderr.txt", stderr);
-    REQUIRE(capture.active());
+    StdoutToFile capture_out("coupling-stats-stdout.txt");
+    StdoutToFile capture_err("coupling-stats-stderr.txt", stderr);
+    REQUIRE(capture_out.active());
+    REQUIRE(capture_err.active());
     solver.solve(options);
-    text = capture.text();
+    err = capture_err.text();
+    out = capture_out.text();
   }
-  REQUIRE(solver.status() == beers::core::StatusCode::OPTIMAL);
-  std::istringstream in(text);
-  std::string lines, line;
-  while (std::getline(in, line))
-    if (line.rfind("[coupling-stats]", 0) == 0) lines += line + "\n";
-  return lines;
+  if (max_nodes == 0)
+    REQUIRE(solver.status() == beers::core::StatusCode::OPTIMAL);
+  CouplingRun run;
+  std::istringstream log(out);
+  std::string line;
+  while (std::getline(log, line)) {
+    int before = 0, after = 0;
+    if (std::sscanf(line.c_str(), "[pair-restart] #%*d at node %*d: cols %d->%d",
+                    &before, &after) == 2 &&
+        after < before)
+      run.restarted = true;
+  }
+  std::istringstream in(err);
+  while (std::getline(in, line)) {
+    if (line.rfind("[coupling-stats]", 0) != 0) continue;
+    run.lines += line + "\n";
+    std::sscanf(line.c_str(),
+                "[coupling-stats]   coupling cut rows: pool=%lld; total cut "
+                "rows scanned=%lld",
+                &run.pool, &run.scanned);
+  }
+  return run;
 }
+
+// The variable `name` set to `value` for the scope, and restored.
+struct ScopedEnvironment {
+  const char* name;
+  std::string saved;
+  bool had = false;
+  ScopedEnvironment(const char* n, const char* value) : name(n) {
+    const char* v = std::getenv(name);
+    had = v != nullptr;
+    if (v) saved = v;
+    setEnv(name, value);
+  }
+  ~ScopedEnvironment() {
+    if (had)
+      setEnv(name, saved.c_str());
+    else
+      unsetEnv(name);
+  }
+};
 
 // -V lines of a solve: the instance diagnostics (beers/core) and the root
 // race's reason line (beers/mip, read through a per-process cache before).
@@ -235,29 +285,34 @@ TEST_CASE("verbose-repeated-solves", "[verbosity]") {
   REQUIRE(hasVerboseLines(solveOutput(true)));
 }
 
-// The coupling diagnostic of a solve counts that solve's node LPs, on that
-// solve's lambda columns, and the solve prints it: a model solved again
-// after a model of another shape prints what its first solve printed.
+// The coupling diagnostic of a solve counts that solve's node LPs, on the
+// lambda columns of the model each LP solves, and the solve prints it.
+//   columns  every cut row of these solves is a complementarity cut, which
+//            has a lambda and a primal column, so every scanned cut row
+//            couples.  The mip-lp solve of bmilplib_110_10 restarts with
+//            fewer columns: a lambda column map kept from before the
+//            restart, or from the first LP of the process, misses coupling
+//            rows.  It runs first so that its first LP is the process's
+//            first under ctest beers_unit_coupling_stats.
+//   repeat   general20 solved twice after it prints the same block twice.
 TEST_CASE("coupling-stats-per-solve", "[verbosity]") {
-  const char* const name = "BEERS_COUPLING_STATS";
-  const char* const was = std::getenv(name);
-  const std::string saved = was ? was : "";
-  setEnv(name, "1");
-  const std::string first =
-      couplingStats("benchmark-interdiction/general20-20-10-20-20-4");
-  const std::string other =
-      couplingStats("benchmark-mixed-integer/bmilplib_110_10");
-  const std::string again =
-      couplingStats("benchmark-interdiction/general20-20-10-20-20-4");
-  if (was)
-    setEnv(name, saved.c_str());
-  else
-    unsetEnv(name);
-  INFO("first solve:\n" << first << "after another model:\n" << again);
-  REQUIRE(first.find("[coupling-stats] node LP solves counted: ") !=
+  using beers::core::RelaxationMode;
+  const ScopedEnvironment env("BEERS_COUPLING_STATS", "1");
+  const ScopedEnvironment mip_lp("BEERS_ALLOW_MIP_LP", "1");
+  const CouplingRun restarting = couplingStats(
+      "benchmark-mixed-integer/bmilplib_110_10", RelaxationMode::MIP_LP, 1000);
+  const std::string name = "benchmark-interdiction/general20-20-10-20-20-4";
+  const CouplingRun first = couplingStats(name, RelaxationMode::LP_LP, 0);
+  const CouplingRun again = couplingStats(name, RelaxationMode::LP_LP, 0);
+  INFO("mip-lp solve:\n" << restarting.lines << "lp-lp solve:\n"
+                          << first.lines << "lp-lp solve again:\n"
+                          << again.lines);
+  REQUIRE(restarting.restarted);
+  REQUIRE(restarting.scanned > 0);
+  REQUIRE(restarting.pool == restarting.scanned);
+  REQUIRE(first.lines.find("[coupling-stats] node LP solves counted: ") !=
           std::string::npos);
-  REQUIRE(other.find("[coupling-stats] node LP solves counted: ") !=
-          std::string::npos);
-  REQUIRE(first != other);
-  REQUIRE(again == first);
+  REQUIRE(first.scanned > 0);
+  REQUIRE(first.pool == first.scanned);
+  REQUIRE(again.lines == first.lines);
 }
