@@ -113,9 +113,6 @@ namespace beers
       void run_greedy(const HighsCallbackOutput* seed, const char* tag,
                       const char* row, const char* polish_tag,
                       const HighsCallbackOutput* lifted = nullptr);
-      // One completion from `seed`, as a candidate (not yet pushed).
-      HeurCandidate complete_from(const HighsCallbackOutput* seed,
-                                  const char* tag, const char* row);
       // Hand a completion to PADM as its seed when it beats what is in hand.
       void hand_greedy_seed(const HeurCandidate& gc);
       // The root-LP DVS lane (bilevel_dvs_root_lp), between the first budget

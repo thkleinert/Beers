@@ -14,6 +14,7 @@
 #ifndef BEERS_GREEDY_DRIVER_H
 #define BEERS_GREEDY_DRIVER_H 1
 
+#include <optional>
 #include <vector>
 
 #include "Highs.h"
@@ -75,6 +76,24 @@ namespace beers
       HeurCandidate
       greedy_candidate(bool found, const char* tag = "[greedy-root]",
                         const char* row = "greedy-root");
+
+      // One completion from `seed`: the ledger's admission here on the
+      // main thread (admit_completion), the compute step on its own thread
+      // (an aux solve on the engine thread hits the thread-local scheduler
+      // mismatch; see polish_candidate), then the candidate step.  Empty
+      // when the ledger refused the run (a skip on `row`, nothing
+      // computed).  The one completion of the root runs and of the
+      // separation-round lane.
+      std::optional<HeurCandidate>
+      run_completion(const HighsCallbackOutput* seed, const char* tag,
+                     const char* row);
+      // The root pass's completion: run_completion, and a refused run as
+      // an empty kGreedy candidate with `tag` (no table row), which the
+      // pass keeps like any other.  The separation-round lane keeps
+      // nothing for a refused run.
+      HeurCandidate
+      complete_from(const HighsCallbackOutput* seed, const char* tag,
+                    const char* row);
 
 
       // Polish every found candidate: assemble its full KKT vector, decode

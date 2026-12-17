@@ -631,30 +631,6 @@ namespace beers
 
       // ---- the engines -----------------------------------------------------
 
-      HeurCandidate
-      RootHeuristicPass::complete_from(const HighsCallbackOutput* seed,
-                                       const char* tag, const char* row)
-      {
-        // The ledger's admission, here on the main thread; a run it refuses
-        // leaves an empty candidate and no table row.
-        if (!greedy_.admit_completion(seed, row))
-          {
-            HeurCandidate none;
-            none.tag = tag;
-            none.producer = HeurCandidate::Producer::kGreedy;
-            return none;
-          }
-        // own thread: an aux solve on the engine thread hits the
-        // thread-local scheduler mismatch (see polish_candidate)
-        auto sfut = std::async(std::launch::async,
-          [this, seed]
-          { return greedy_.greedy_compute_root(seed); });
-        bool gfound = false;
-        try { gfound = sfut.get(); }
-        catch (const std::exception&) { gfound = false; }
-        return greedy_.greedy_candidate(gfound, tag, row);
-      }
-
       void
       RootHeuristicPass::hand_greedy_seed(const HeurCandidate& gc)
       {
@@ -695,7 +671,7 @@ namespace beers
         // other four engines have always honoured it.
         if (!m_.latches.greedy_enabled_ || stopped_at_bound_ || stop_)
           return;
-        HeurCandidate gc = complete_from(seed, tag, row);
+        HeurCandidate gc = greedy_.complete_from(seed, tag, row);
         // The leader-lifted second seed (docs/heuristics.md): only when the
         // completion from the root point misses the root bound, and before
         // its polish.  The better of the two completions gets the one
@@ -707,7 +683,7 @@ namespace beers
             && wall_left_now() > Real(0))
           {
             HeurCandidate lc =
-              complete_from(lifted, "[greedy-lift]", "greedy-lift");
+              greedy_.complete_from(lifted, "[greedy-lift]", "greedy-lift");
             const bool lift_better =
               lc.found && (!gc.found || lc.obj < gc.obj);
             HeurCandidate& kept = lift_better ? gc : lc;
