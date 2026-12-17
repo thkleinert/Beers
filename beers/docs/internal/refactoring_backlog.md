@@ -67,12 +67,13 @@ drivers and the state it reads, not the whole `HeuristicManager`.
 
 ## MIP layer (`beers/mip`, `beers/forked/mip`)
 
-- **Certification repair LP.** Four loose fields on `HighsMipSolverData` and
-  a block of about 230 lines inside the upstream function
-  `transformNewIntegerFeasibleSolution`.
-- **Loose clusters on `HighsMipSolverData`.** The asynchronous incumbent
-  limits and the root-LP flags; `LambdaCleanup.h` and `LambdaProbe.h` are
-  members by value.
+- **`LambdaCleanup.h` and `LambdaProbe.h` in `HighsMipSolverData.h`.**
+  `lambda_cleanup_`, `lambda_probe_` and `root_overlay_worker_` are members
+  by value.  Owned pointers alone would not keep the two headers from the
+  includers: `HighsSearch.h` (a `LambdaProbeWorker` by value) and
+  `UserSolutionState.h` (a `LambdaCleanupWorker` by value) include them too.
+  Keeping the two headers from the includers takes the workers out of
+  those two headers as well.
 - **Pair model view.** `LambdaCleanup` and `LambdaProbe` take the whole
   `HighsMipSolverData`; a narrow view of the pair model would let both be
   tested on their own.

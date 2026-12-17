@@ -88,7 +88,7 @@ AsyncTreeSearch::AsyncTreeSearch(TreeSearchDriver& driver,
 //    makes termination exact: all workers idle and all public queues empty.
 //  * Hot path: the incumbent OBJECTIVE only.  A worker that accepts a
 //    solution publishes the tightened limits lock-free
-//    (async_upper_limit_) and every worker prunes against them at its next
+//    (async_limits_.upper_) and every worker prunes against them at its next
 //    node.  Nothing else is shared between pauses.
 //  * Everything else moves at a PAUSE: the solutions themselves (the serial
 //    addIncumbent, which also drives root reduced-cost tightenings), cut /

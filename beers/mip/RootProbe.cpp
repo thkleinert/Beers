@@ -528,7 +528,7 @@ void RootProbe::bookEffortAndTime() {
   }
   mipdata.compl_probe_.setup_time += _probe_dt;  // timing tracker (reset per setup)
   mipdata.compl_probe_.total_time += _probe_dt;  // cumulative timing (never reset)
-  if (mipdata.in_root_lp_eval_ > 0)
+  if (mipdata.root_lp_.in_eval_ > 0)
     mipdata.compl_probe_.total_time_in_root_lp += _probe_dt;
   mipdata.compl_probe_.root_decisions += (int64_t)decisions.size();
   if (probeEnv().trace)

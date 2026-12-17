@@ -144,7 +144,7 @@ TreeSearchDriver::TreeSearchDriver(HighsMipSolver& mipsolver,
   async_tree =
       !submip && max_num_workers > 1 &&
       model_->bilevel_.hasComplementarityPairs();
-  mipdata_->async_limits_live_ = async_tree;
+  mipdata_->async_limits_.live_ = async_tree;
   async_started = false;
   // Per-worker busy-time accounting (idleness diagnostic). resize preserves any
   // accumulation across restarts (max_num_workers is stable).
@@ -176,8 +176,8 @@ TreeSearchDriver::TreeSearchDriver(HighsMipSolver& mipsolver,
   // upper_limit/optimality_limit by the presolve offset (runSetup /
   // performRestart), and a stale atomic below the true limit would prune
   // nodes holding the optimum.  Re-based again after every sync below.
-  mipdata_->async_upper_limit_.store(mipdata_->upper_limit);
-  mipdata_->async_optimality_limit_.store(mipdata_->optimality_limit);
+  mipdata_->async_limits_.upper_.store(mipdata_->upper_limit);
+  mipdata_->async_limits_.optimality_.store(mipdata_->optimality_limit);
 }
 
 // After the serial acceptance ran: every worker copy and the lock-free
@@ -191,8 +191,8 @@ void TreeSearchDriver::rebaseWorkerLimits() {
     w.upper_limit = mipdata_->upper_limit;
     w.optimality_limit = mipdata_->optimality_limit;
   }
-  mipdata_->async_upper_limit_.store(mipdata_->upper_limit);
-  mipdata_->async_optimality_limit_.store(mipdata_->optimality_limit);
+  mipdata_->async_limits_.upper_.store(mipdata_->upper_limit);
+  mipdata_->async_limits_.optimality_.store(mipdata_->optimality_limit);
 }
 
 void TreeSearchDriver::destroyOldWorkers() {
@@ -492,9 +492,9 @@ void TreeSearchDriver::performRestart() {
     // The lock-free incumbent limits are in the old presolved space: a
     // search of the restarted root must not read them before the next
     // driver re-bases them (its constructor sets both again).
-    mipdata_->async_limits_live_ = false;
-    mipdata_->async_upper_limit_.store(kHighsInf);
-    mipdata_->async_optimality_limit_.store(kHighsInf);
+    mipdata_->async_limits_.live_ = false;
+    mipdata_->async_limits_.upper_.store(kHighsInf);
+    mipdata_->async_limits_.optimality_.store(kHighsInf);
     mipdata_->performRestart();
     profiling_->stop(kMipClockSearch);
 }
