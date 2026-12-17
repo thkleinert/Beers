@@ -51,6 +51,7 @@
 
 class BeersLpCleanupLane;
 struct BeersLpCleanupStats;
+struct BeersLpColdStats;
 struct BeersLpNodeStats;
 namespace beers { namespace lp {
 class DualSimplex;
@@ -334,6 +335,8 @@ class BeersLpRoutes {
 
   // ---- Diagnostics ----
   const BeersLpNodeStats& nodeStats() const;
+  // The node route's cold route (BeersLpColdRoute.h).
+  const BeersLpColdStats& coldStats() const;
   // The node route's resident engine, null before its first workspace
   // (tests arm its fault hooks and read its counters).
   beers::lp::DualSimplex* nodeEngine();
@@ -358,6 +361,8 @@ class BeersLpRoutes {
  private:
   class BeersLpRoute;
   friend class BeersLpRoute;
+  // The node route's cold route (BeersLpColdRoute.h).
+  friend class BeersLpColdRoute;
   // The payload kind the routes stamp on engine bases (kBeersLp).
   BeersLpSource payloadKind() const { return BeersLpSource::kBeersLp; }
   // Payload kinds whose tags they read as their own: kBeersLp, and the

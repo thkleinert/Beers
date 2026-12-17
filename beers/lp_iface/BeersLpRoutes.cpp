@@ -16,6 +16,7 @@
 #include <chrono>
 
 #include "beers/lp_iface/BeersLpCleanupLane.h"
+#include "beers/lp_iface/BeersLpColdRoute.h"
 #include "beers/lp_iface/BeersLpRoute.h"
 #include "beers/lp_iface/LpRouteTally.h"
 
@@ -1000,6 +1001,9 @@ size_t BeersLpRoutes::retainedBytes() const {
 // ---- Diagnostics ----------------------------------------------------------------
 
 const BeersLpNodeStats& BeersLpRoutes::nodeStats() const { return route_->stats; }
+const BeersLpColdStats& BeersLpRoutes::coldStats() const {
+  return route_->cold().stats();
+}
 
 beers::lp::DualSimplex* BeersLpRoutes::nodeEngine() {
   return route_->ws ? &route_->ws->ds : nullptr;
@@ -1019,7 +1023,7 @@ const beers::lp::DualSimplex* BeersLpRoutes::cleanupEngine() const {
 }
 
 void BeersLpRoutes::failColdStagesForTesting(int stages) {
-  route_->test_cold_fail = stages;
+  route_->cold().failStagesForTesting(stages);
 }
 
 void BeersLpRoutes::beforeRoutesForTesting(void (*hook)()) {

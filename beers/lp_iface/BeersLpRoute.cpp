@@ -19,8 +19,16 @@
 #include <cstring>
 #include <limits>
 
+#include "beers/lp_iface/BeersLpColdRoute.h"
 #include "beers/lp_iface/LpEnginePresets.h"
 #include "beers/lp_iface/LpRouteTally.h"
+
+BeersLpRoutes::BeersLpRoute::BeersLpRoute(BeersLpRoutes& routes)
+    : b(routes),
+      store(live, saved, ws),
+      cold_route_(new BeersLpColdRoute(*this)) {}
+
+BeersLpRoutes::BeersLpRoute::~BeersLpRoute() = default;
 
 const BeersLpAdapterConfig& BeersLpAdapterConfig::get() {
   static const BeersLpAdapterConfig config = [] {
@@ -1094,46 +1102,10 @@ bool BeersLpRoutes::BeersLpRoute::trySolve(
     const auto engine_start = std::chrono::steady_clock::now();
     bool ok = solve(request, mode, iteration_limit, whole_start, result,
                     attempt.attempted);
-    if (!ok && attempt.aux && ws &&
-        (iteration_limit == kLpCountInf ||
-         attempt.attempted < iteration_limit)) {
-      // The engine's own second attempt on a heuristic's LP, as on the
-      // cold route: the primal simplex from the basis the declined solve
-      // reached (from the standard basis or the slack basis when it left
-      // none), which answers what the dual path gave up on after a cost
-      // edit of every column.
-      LpBasis reached;
-      if (live) live->getBasis(reached, b.payloadKind());
-      live.reset();
-      current = false;
-      if (reached.valid &&
-          reached.col_status.size() == size_t(b.modelCols()) &&
-          reached.row_status.size() == size_t(b.modelRows())) {
-        reached.exact = false;
-        live = std::make_shared<BeersLpNodeState>(
-            std::unique_ptr<beers::lp::Engine>(
-                new beers::lp::Engine(ws, reached)));
-      }
-      std::copy(stats.unreliable, stats.unreliable + beers::lp::kDeclineCount,
-                unreliable_before);
-      const LpCount first = attempt.attempted;
-      const LpCount left =
-          iteration_limit < kLpCountInf ? iteration_limit - first : kLpCountInf;
-      SolveMode retry;
-      retry.cold_solve = retry.cold_primal = true;
-      retry.aux_solve = attempt.aux;
-      retry.work_left = work_limited ? work_stop - host().effort() : kLpInf;
-      LpCount second = 0;
-      ok = solve(request, retry, left, whole_start, result, second);
-      lpRouteTallyHeuristicRetry(route_class, ok);
-      if (ok) {
-        if (result.simplex_iterations >= 0) result.simplex_iterations += first;
-        last_result = result;
-        attempt.attempted = 0;
-      } else {
-        attempt.attempted = first + second;
-      }
-    }
+    if (!ok)
+      ok = auxPrimalRetryFromReached(request, iteration_limit, work_stop,
+                                     work_limited, whole_start, route_class,
+                                     result, attempt, unreliable_before);
     const double engine_seconds = std::chrono::duration<double>(
                                       std::chrono::steady_clock::now() -
                                       engine_start)
@@ -1251,414 +1223,57 @@ bool BeersLpRoutes::BeersLpRoute::trySolve(
   return false;
 }
 
+bool BeersLpRoutes::BeersLpRoute::auxPrimalRetryFromReached(
+    const LpSolveRequest& request, LpCount iteration_limit, double work_stop,
+    bool work_limited, std::chrono::steady_clock::time_point whole_start,
+    LpRouteClass route_class, LpSolveResult& result, Attempt& attempt,
+    int64_t* unreliable_before) {
+  if (!(attempt.aux && ws &&
+        (iteration_limit == kLpCountInf ||
+         attempt.attempted < iteration_limit)))
+    return false;
+  // The engine's own second attempt on a heuristic's LP: the primal
+  // simplex from the basis the declined solve reached, which answers what
+  // the dual path gave up on after a cost edit of every column.
+  LpBasis reached;
+  if (live) live->getBasis(reached, b.payloadKind());
+  live.reset();
+  current = false;
+  if (reached.valid &&
+      reached.col_status.size() == size_t(b.modelCols()) &&
+      reached.row_status.size() == size_t(b.modelRows())) {
+    reached.exact = false;
+    live = std::make_shared<BeersLpNodeState>(
+        std::unique_ptr<beers::lp::Engine>(new beers::lp::Engine(ws, reached)));
+  }
+  std::copy(stats.unreliable, stats.unreliable + beers::lp::kDeclineCount,
+            unreliable_before);
+  const LpCount first = attempt.attempted;
+  const LpCount left =
+      iteration_limit < kLpCountInf ? iteration_limit - first : kLpCountInf;
+  SolveMode retry;
+  retry.cold_solve = retry.cold_primal = true;
+  retry.aux_solve = attempt.aux;
+  retry.work_left = work_limited ? work_stop - host().effort() : kLpInf;
+  LpCount second = 0;
+  const bool ok = solve(request, retry, left, whole_start, result, second);
+  lpRouteTallyHeuristicRetry(route_class, ok);
+  if (ok) {
+    if (result.simplex_iterations >= 0) result.simplex_iterations += first;
+    last_result = result;
+    attempt.attempted = 0;
+  } else {
+    attempt.attempted = first + second;
+  }
+  return ok;
+}
+
 bool BeersLpRoutes::BeersLpRoute::coldSolve(
     const LpSolveRequest& request, LpCount iteration_limit, double work_stop,
     std::chrono::steady_clock::time_point whole_start, LpSolveResult& result,
     Attempt& attempt) {
-  // The first solve of a heuristic's auxiliary LP counts under its owner.
-  const bool aux = (request.hints & kLpHintAuxiliary) != 0;
-  const LpRouteClass cls = aux ? aux_class : LpRouteClass::kCold;
-  attempt.cold = true;
-  attempt.aux = aux;
-  attempt.aux_class = aux_class;
-  ++stats.cold_solves;
-  lpRouteTallyEvent(cls, LpRouteEvent::kOffered);
-  const LpMethod method = host().resolvedMethod(request.method);
-  const LpSolveDefaults defaults = host().solveDefaults();
-  // ---- Shape ----
-  // No basis anywhere (a request with one is a warm solve, whatever its
-  // start field says), a simplex method, limits left, nothing that needs
-  // the object's own solve.
-  bool refused = true;
-  LpRouteRefusal rule = LpRouteRefusal::kObjectSolve;
-  if (host().nativeSolveRequired() ||
-      defaults.primal_feasibility_tolerance < 0 ||
-      defaults.dual_feasibility_tolerance < 0)
-    rule = LpRouteRefusal::kObjectSolve;
-  else if (method != LpMethod::kDualSimplex &&
-           method != LpMethod::kPrimalSimplex)
-    rule = LpRouteRefusal::kMethod;
-  else if (b.basisValid())
-    rule = LpRouteRefusal::kStart;
-  else if (iteration_limit <= 0)
-    rule = LpRouteRefusal::kIterationLimit;
-  else if (request.interrupt &&
-           request.interrupt->load(std::memory_order_relaxed))
-    rule = LpRouteRefusal::kInterrupt;
-  else if (request.time_limit == kLpInf && defaults.time_limit < kLpInf)
-    rule = LpRouteRefusal::kTimeLimit;
-  else
-    refused = false;
-  if (refused) {
-    lpRouteTallyEvent(cls, LpRouteEvent::kUnshaped);
-    lpRouteTallyRefused(cls, rule);
-    return false;
-  }
-  const bool work_limited =
-      request.work_limit < kLpInf || request.work_deadline < kLpInf;
-  if (work_limited && !aux) {
-    lpRouteTallyEvent(cls, LpRouteEvent::kClamped);
-    return false;
-  }
-  // What a work-limited request may still be charged (native effort
-  // units; the reduction's work and every engine solve are charged as they
-  // end).
-  const auto work_remaining = [&]() {
-    return work_limited ? work_stop - host().effort() : kLpInf;
-  };
-  attempt.shape = true;
-  ++stats.cold_shaped;
-  ++stats.attempts;
-  // The workspace settings of the LP's later solves: a model outside the
-  // pair-tree route runs without the zero-cost entry perturbation.
-  // (A heuristic's auxiliary LP is such a model: see trySolve.)
-  const bool pair = (request.hints & kLpHintBilevelPairTree) != 0;
-  if (!pair && !mip_lp) {
-    mip_lp = true;
-    if (ws) drop();
-  }
-  const auto seconds_since = [](std::chrono::steady_clock::time_point t) {
-    return std::chrono::duration<double>(std::chrono::steady_clock::now() - t)
-        .count();
-  };
-  const auto time_left = [&]() {
-    return request.time_limit < kLpInf
-               ? std::max(0.0, request.time_limit - seconds_since(whole_start))
-               : kLpInf;
-  };
-  // An answer without a basis: a limit or the interrupt ended the
-  // reduction or the reduced LP's solve, as it ends the solver object's
-  // presolved solve.
-  LpCount pivots = 0;
-  const auto answer_without_basis = [&](LpStatus status) {
-    result = LpSolveResult();
-    result.status = status;
-    result.call_status = LpReturn::kOk;
-    // A work stop carries the solver object's code of an interrupt, as
-    // every work-limit answer does.
-    result.native_status = host().nativeStatusCode(
-        status == LpStatus::kWorkLimit ? LpStatus::kInterrupted : status);
-    result.objective =
-        host().objectiveSense() == LpSense::kMaximize ? kLpInf : -kLpInf;
-    if (status == LpStatus::kInfeasible) result.objective = -result.objective;
-    result.simplex_iterations = pivots;
-    result.ipm_iterations = 0;
-    result.crossover_iterations = 0;
-    result.route = LpSolveRoute::kSpecialised;
-    result.seconds = seconds_since(whole_start);
-    last_result = result;
-    cold_current = true;
-    ++stats.cold_accepted;
-    ++stats.cold_no_basis;
-    lpRouteTallyEvent(cls, LpRouteEvent::kAnswered);
-    lpRouteTallyIterations(cls, pivots, 0, 0);
-    lpRouteTallySeconds(cls, result.seconds, 0);
-    return true;
-  };
-  // Every stage that gave up, by engine reason; the last one is the reason
-  // of a decline.
-  LpColdStage failed_stage = LpColdStage::kDirect;
-  beers::lp::Decline failed_reason = beers::lp::Decline::kNone;
-  const auto note_failure = [&](LpColdStage stage, beers::lp::Decline reason) {
-    ++stats.cold_unreliable[int(stage)][int(reason)];
-    failed_stage = stage;
-    failed_reason = reason;
-  };
-
-  // A work-limited request that arrives with nothing left, and a request
-  // whose time is used up (the solver object's answer to both).
-  if (work_limited && work_remaining() <= 0)
-    return answer_without_basis(LpStatus::kWorkLimit);
-  if (request.time_limit <= 0) return answer_without_basis(LpStatus::kTimeLimit);
-
-  // ---- Reduction, reduced LP, postsolved basis ----
-  const bool presolve =
-      request.presolve == LpToggle::kOn ||
-      (request.presolve == LpToggle::kDefault &&
-       defaults.presolve == LpToggle::kOn);
-  bool basis_installed = false;
-  if (presolve && host().reducesModels()) {
-    ++stats.cold_reductions;
-    const auto reduce_start = std::chrono::steady_clock::now();
-    LpReduction reduction;
-    const LpReturn reduced_status =
-        host().reduceModel(time_left(), reduction);
-    stats.cold_reduce_seconds += seconds_since(reduce_start);
-    if (reduction.work > 0) {
-      if (!reduction.booked) host().chargeEngine(reduction.work);
-      stats.ticks += reduction.work;
-    }
-    if (reduced_status == LpReturn::kOk &&
-        reduction.decided == LpStatus::kTimeLimit) {
-      host().releaseReduction();
-      return answer_without_basis(LpStatus::kTimeLimit);
-    }
-    const LpModel& model = reduction.model;
-    const bool empty = model.num_col == 0 && model.num_row == 0;
-    const bool solvable = model.num_col > 0 && model.num_row > 0;
-    bool optimal = false;
-    LpBasis reduced_basis;
-    std::vector<double> x, d, y;
-    if (reduced_status != LpReturn::kOk ||
-        reduction.decided != LpStatus::kNotSolved || !reduction.changed ||
-        !(empty || solvable)) {
-      // Nothing removed, the LP decided by the reduction (the certificate
-      // comes from the solve of the original LP), or a reduced LP with
-      // columns and no rows (or the reverse).
-      ++stats.cold_reduction_skips;
-    } else if (empty) {
-      reduced_basis.valid = true;
-      reduced_basis.exact = true;
-      optimal = true;
-    } else {
-      // An engine of its own for the reduced LP, in the configuration of
-      // an engine that answers alone (certified infeasibility, the
-      // standalone recoveries of the dual loop, entry perturbation on every
-      // solve) but without the engine's own restarts before a decline
-      // (Config::recoverDeclines stays off): a reduced LP it gives up on
-      // is rare, and the solve of the original LP below takes it.
-      const auto solve_start = std::chrono::steady_clock::now();
-      std::unique_ptr<beers::lp::DualSimplex> ds(new beers::lp::DualSimplex);
-      lp_iface_engine_presets::applyStandalonePreset(*ds, defaults.primal_feasibility_tolerance,
-                                                     defaults.dual_feasibility_tolerance,
-                                                     uint32_t(defaults.random_seed), false);
-      if (!ds->load(model)) {
-        note_failure(LpColdStage::kReduced, beers::lp::Decline::kNoModel);
-      } else {
-        beers::lp::Request engine_request;
-        engine_request.iterationLimit = iteration_limit;
-        engine_request.timeLimit = time_left();
-        engine_request.interrupt = request.interrupt;
-        // The rate chargeWork books the solve's work at.
-        if (work_limited)
-          engine_request.workLimit =
-              std::max(0.0, work_remaining()) / kBeersLpTickScale;
-        // The reduced LP is solved from the slack basis by the engine's
-        // dual simplex whatever the requested method: a request asks for
-        // the primal simplex for a start it holds primal feasible (the
-        // alternation of PADM, which only changes costs) or because the
-        // standard dual simplex has no descent measure on a cold zero-cost
-        // root, and neither holds here: the slack basis is no primal
-        // feasible start, and the standalone engine perturbs every
-        // structural at entry.  The answer is the same LP optimum.  From
-        // the slack basis the engine's primal simplex (phase 1, then phase
-        // 2) took a multiple of the dual's iterations on every measured
-        // LP: neos-873061's zero-cost reduced root (4846 rows) 75.7k
-        // against 10.4k, mushroom-best's PADM 1st block (8577 reduced
-        // rows) 10734 against 5617 and 12819 against 218 (2026-11-24).
-        beers::lp::Edits bounds;
-        bounds.full = true;
-        bounds.colLower = model.col_lower.data();
-        bounds.colUpper = model.col_upper.data();
-        bounds.rowLower = model.row_lower.data();
-        bounds.rowUpper = model.row_upper.data();
-        const beers::lp::Result res = ds->solveFromBasis(
-            LpBasis(), engine_request, beers::lp::WeightMode::kExactIfSmall,
-            &bounds);
-        chargeWork(ds->factor().iterationWork());
-        step_max = std::max(step_max, ds->maxStepWork());
-        pivots += res.iterations;
-        stats.cold_reduced_iterations += res.iterations;
-        stats.cold_reduced_seconds += seconds_since(solve_start);
-        if (res.recovery != beers::lp::Recovery::kNone)
-          lpRouteTallyRecovered(int(res.recovery));
-        lpRouteTallySmallPivotRestart(res.smallPivotRestart);
-        beers::lp::Status reduced_status = res.status;
-        beers::lp::Decline reduced_reason = res.reason;
-        if (test_cold_fail & (1 << int(LpColdStage::kReduced))) {
-          reduced_status = beers::lp::Status::kUnreliable;
-          reduced_reason = beers::lp::Decline::kPivotRejected;
-        }
-        switch (reduced_status) {
-          case beers::lp::Status::kOptimal:
-            ds->getColValues(x);
-            ds->getColDuals(d);
-            ds->getRowDuals(y);
-            ds->getBasis(reduced_basis);
-            optimal = reduced_basis.valid;
-            break;
-          case beers::lp::Status::kTimeLimit:
-            host().releaseReduction();
-            return answer_without_basis(LpStatus::kTimeLimit);
-          case beers::lp::Status::kInterrupted:
-            host().releaseReduction();
-            return answer_without_basis(LpStatus::kInterrupted);
-          case beers::lp::Status::kIterationLimit:
-            if (res.workStop) {
-              host().releaseReduction();
-              return answer_without_basis(LpStatus::kWorkLimit);
-            }
-            if (!res.internalCap) {
-              host().releaseReduction();
-              return answer_without_basis(LpStatus::kIterationLimit);
-            }
-            note_failure(LpColdStage::kReduced, beers::lp::Decline::kStall);
-            break;
-          case beers::lp::Status::kUnreliable:
-            note_failure(LpColdStage::kReduced, reduced_reason);
-            break;
-          case beers::lp::Status::kInfeasible:
-            // Proven by the standalone engine's certified rule, and a
-            // reduction keeps infeasibility: answered without a basis, as
-            // the solver object's presolved solve answers an infeasible
-            // reduced LP (no basis, no ray; the caller's dual proof needs
-            // a basis).  Solving the original LP from the slack basis for
-            // its Farkas ray cost supportcase19_50_50's root (2.1M
-            // columns) 230k pivots and the time limit after the reduced
-            // LP was proven infeasible in 15k.
-            ++stats.cold_reduced_infeasible;
-            host().releaseReduction();
-            return answer_without_basis(LpStatus::kInfeasible);
-          default:
-            // Unbounded: the original LP's solve below gives the status
-            // with its certificate.
-            break;
-        }
-      }
-    }
-    if (optimal) {
-      ++stats.cold_reduced_optimal;
-      const auto expand_start = std::chrono::steady_clock::now();
-      LpBasis basis;
-      std::vector<double> col_value;
-      basis_installed =
-          host().expandReduced(reduced_basis, x, d, y, basis, col_value) ==
-              LpReturn::kOk &&
-          basis.col_status.size() == size_t(b.modelCols()) &&
-          basis.row_status.size() == size_t(b.modelRows()) &&
-          host().setBasis(b.engineBasisForHost(basis)) != LpReturn::kError &&
-          host().basisValid();
-      stats.cold_expand_seconds += seconds_since(expand_start);
-      if (!basis_installed)
-        note_failure(LpColdStage::kReduced, beers::lp::Decline::kNoFactor);
-    }
-    host().releaseReduction();
-  }
-
-  // ---- The original LP on the workspace ----
-  // From the postsolved basis (the clean-up: primal phase 2 when that
-  // basis is primal feasible, as a carried basis) or from the slack basis.
-  // A pure-pair model's root continues with the root route's requests.
-  if (iteration_limit < kLpCountInf && pivots >= iteration_limit)
-    return answer_without_basis(LpStatus::kIterationLimit);
-  if (work_limited && work_remaining() <= 0)
-    return answer_without_basis(LpStatus::kWorkLimit);
-  LpSolveRequest original = request;
-  original.start = LpStart::kWarm;
-  original.presolve = LpToggle::kOff;
-  original.hints = request.hints & ~uint32_t(kLpHintColdStart);
-  if (pair) original.hints |= kLpHintBilevelRoot;
-  const LpCount original_limit =
-      iteration_limit < kLpCountInf ? iteration_limit - pivots : kLpCountInf;
-  const LpColdStage stage =
-      basis_installed ? LpColdStage::kCleanup : LpColdStage::kDirect;
-  const auto original_start = std::chrono::steady_clock::now();
-  int64_t unreliable_before[beers::lp::kDeclineCount];
-  std::copy(stats.unreliable, stats.unreliable + beers::lp::kDeclineCount,
-            unreliable_before);
-  // A failed solve of the original LP: the engine's reason, or no
-  // workspace (the engine does not load the model).
-  const auto note_original = [&]() {
-    bool any = false;
-    for (int k = 0; k < beers::lp::kDeclineCount; ++k)
-      for (int64_t n = stats.unreliable[k] - unreliable_before[k]; n > 0;
-           --n) {
-        note_failure(stage, beers::lp::Decline(k));
-        any = true;
-      }
-    if (!any) note_failure(stage, beers::lp::Decline::kNoModel);
-    std::copy(stats.unreliable, stats.unreliable + beers::lp::kDeclineCount,
-              unreliable_before);
-  };
-  LpCount attempted = 0;
-  const int64_t loads_before = stats.loads;
-  // From the slack basis the dual simplex first, whatever the method (see
-  // the reduced LP above); the primal simplex answers what it gives up on.
-  SolveMode mode;
-  mode.cold_solve = true;
-  mode.aux_solve = aux;
-  // The postsolved basis the solver object holds is the solve's carried
-  // start; without it, no basis is carried.  A solve clears carried as it
-  // starts; one that declines before (its workspace refused) leaves the
-  // clear to afterDecline, which the facade calls after every decline.
-  carried = basis_installed;
-  // (test hook: an answered solve of a failing stage is discarded as a
-  // rejected-pivot decline)
-  const bool test_fail = (test_cold_fail & (1 << int(stage))) != 0;
-  const auto discard = [&]() {
-    live.reset();
-    current = false;
-    ++stats.unreliable[int(beers::lp::Decline::kPivotRejected)];
-    attempted = std::max<LpCount>(0, result.simplex_iterations);
-    return false;
-  };
-  mode.work_left = work_remaining();
-  bool ok =
-      solve(original, mode, original_limit, whole_start, result, attempted);
-  if (ok && test_fail) ok = discard();
-  if (!ok) {
-    note_original();
-    pivots += attempted;
-    if (!basis_installed && !mode.cold_primal &&
-        (original_limit == kLpCountInf || attempted < original_limit)) {
-      // The dual simplex gave up from the slack basis: the primal simplex
-      // from the slack basis answers what a dual path cannot (an unbounded
-      // LP ends with a verified ray).
-      live.reset();
-      current = false;
-      mode.cold_primal = true;
-      const LpCount primal_limit = original_limit < kLpCountInf
-                                       ? original_limit - attempted
-                                       : kLpCountInf;
-      attempted = 0;
-      mode.work_left = work_remaining();
-      ok = solve(original, mode, primal_limit, whole_start, result, attempted);
-      if (ok && test_fail) ok = discard();
-      if (!ok) {
-        note_original();
-        pivots += attempted;
-      }
-    }
-  }
-  // The workspace of a pure-pair root is the root route's: its load counts
-  // with that route's loads.
-  if (pair) stats.root_loads += stats.loads - loads_before;
-  stats.cold_original_seconds += seconds_since(original_start);
-  const double engine_seconds = seconds_since(whole_start);
-  if (ok) {
-    const LpCount own = std::max<LpCount>(0, result.simplex_iterations);
-    if (basis_installed)
-      stats.cold_cleanup_iterations += own;
-    else
-      stats.cold_direct_iterations += own;
-    result.simplex_iterations = own + pivots;
-    result.route = LpSolveRoute::kSpecialised;
-    result.seconds = engine_seconds;
-    last_result = result;
-    if (pair) root_state = true;
-    ++stats.cold_accepted;
-    lpRouteTallyEvent(cls, LpRouteEvent::kAnswered);
-    lpRouteTallyIterations(cls, result.simplex_iterations, 0, 0);
-    lpRouteTallySeconds(cls, engine_seconds, 0);
-    return true;
-  }
-  // Declined.  The solver object keeps the postsolved basis (the
-  // clean-up declined) or none; the engine's unfinished basis is not
-  // handed over.
-  retired = std::move(live);
-  current = false;
-  ++stats.cold_declined;
-  ++stats.declined;
-  attempt.declined = true;
-  attempt.attempted = pivots;
-  if (aux)
-    lpRouteTallyHeuristicDecline(cls, int(failed_reason));
-  else
-    lpRouteTallyColdDecline(failed_stage, int(failed_reason));
-  lpRouteTallyEvent(cls, LpRouteEvent::kDeclined);
-  lpRouteTallyIterations(cls, 0, pivots, 0);
-  lpRouteTallySeconds(cls, engine_seconds, 0);
-  return false;
+  return cold_route_->solve(request, iteration_limit, work_stop, whole_start,
+                            result, attempt);
 }
 
 bool BeersLpRoutes::BeersLpRoute::crossedBoundAnswer(
