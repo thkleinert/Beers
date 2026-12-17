@@ -96,7 +96,7 @@ drivers and the state it reads, not the whole `HeuristicManager`.
   cut would need shared mutable locals, reordered statements or a function
   per line:
   - `solvingReport`: the report's line shapes with the bilevel label width
-    (`bl`, `lw`, `row`, `cont`, `num`, about 25 lines) through which every
+    (`bl`, `lw`, `row`, `cont`, `num`, about 15 lines) through which every
     upstream row prints; the preparation time folded into the -V Timing
     tree (about 10 lines); the LP-iteration breakdown and synthetic ticks
     split into a -V branch and a plain-MIP branch (about 35 lines); the
