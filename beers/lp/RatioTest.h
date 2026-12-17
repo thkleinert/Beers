@@ -57,7 +57,6 @@ class RatioTest {
     double pivotAbs = 1e-7;
     double pivotRel = 1e-9;
     uint64_t seed = 0;  // tie-break seed
-    bool tieBreak = true;
     int maxPasses = 64;
     // When set (the large-LP tie-break mode 2), the seeded tie-break among the
     // members within 10% of the largest |ahat| prefers the fewest entries

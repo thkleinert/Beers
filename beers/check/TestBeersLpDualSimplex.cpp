@@ -1164,6 +1164,8 @@ void testPerturbFreeAbort() {
 // not the ones with r_j > t.  Three AtLower candidates, all in the Harris
 // group; the largest |ahat| (j=1, r=2e-8) enters with t = 2e-8, j=0
 // (r=1e-8) turns wrong-signed, j=2 (r=3e-8) keeps its sign.
+// j=1 is the only candidate within 10% of the largest |ahat|, so the
+// seeded tie-break picks it for every seed.
 void testRatioGroup() {
   const int dim = 3;
   IndexedVector row;
@@ -1187,7 +1189,6 @@ void testRatioGroup() {
   in.slope = 1e-3;  // below every group capacity: no bound flip
   in.primalTol = 1e-7;
   in.harrisFactor = 0.5;
-  in.tieBreak = false;
   const RatioTest::Result res = rt.run(in);
   check(res == RatioTest::kEntering && rt.entering() == 1,
         "ratio-group: entering " + std::to_string(rt.entering()));
@@ -1231,7 +1232,6 @@ void testRatioPassSmall() {
   in.slope = 1.0;
   in.primalTol = 1e-7;
   in.harrisFactor = 0.5;
-  in.tieBreak = false;
   check(rt.run(in) == RatioTest::kRejected, "ratio-pass-small: rejected without passSmall");
   check(rt.passed().empty(), "ratio-pass-small: passed listed without passSmall");
   in.passSmall = true;
