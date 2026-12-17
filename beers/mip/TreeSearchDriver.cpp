@@ -401,6 +401,14 @@ void TreeSearchDriver::resetWorkerPseudoCosts(std::vector<HighsInt>& indices) {
     };
     runTask(doResetWorkerPseudoCost, tg, false, false, indices);
 }
+
+void TreeSearchDriver::closeTree() {
+  mipdata_->nodequeue.clear();
+  for (HighsMipWorker& w : mipdata_->workers) w.nodequeue.clear();
+  mipdata_->pruned_treeweight = 1.0;
+  mipdata_->updateLowerBound(std::min(kHighsInf, mipdata_->upper_bound));
+}
+
 bool TreeSearchDriver::nodesInstalled() {
     for (const HighsMipWorker& worker : mipdata_->workers) {
       if (worker.search_ptr_->hasNode()) return true;
@@ -992,10 +1000,7 @@ bool TreeSearchDriver::run() {
     }
 
     if (infeasible) {
-      mipdata_->nodequeue.clear();
-      for (HighsMipWorker& w : mipdata_->workers) w.nodequeue.clear();
-      mipdata_->pruned_treeweight = 1.0;
-      mipdata_->updateLowerBound(std::min(kHighsInf, mipdata_->upper_bound));
+      closeTree();
       break;
     }
 
@@ -1033,10 +1038,7 @@ bool TreeSearchDriver::run() {
     profiling_->stop(kMipClockPruneInfeasibleNodes);
 
     if (mipdata_->getDomain().infeasible()) {
-      mipdata_->nodequeue.clear();
-      for (HighsMipWorker& w : mipdata_->workers) w.nodequeue.clear();
-      mipdata_->pruned_treeweight = 1.0;
-      mipdata_->updateLowerBound(std::min(kHighsInf, mipdata_->upper_bound));
+      closeTree();
       mipdata_->printDisplayLine();
       break;
     }
@@ -1079,10 +1081,7 @@ bool TreeSearchDriver::run() {
     // A check whose probe pass proved that no better solution exists closes
     // the tree.
     if (restart_check_.closedTree()) {
-      mipdata_->nodequeue.clear();
-      for (HighsMipWorker& w : mipdata_->workers) w.nodequeue.clear();
-      mipdata_->pruned_treeweight = 1.0;
-      mipdata_->updateLowerBound(std::min(kHighsInf, mipdata_->upper_bound));
+      closeTree();
       mipdata_->printDisplayLine();
       break;
     }
