@@ -49,7 +49,9 @@ Read `AGENTS.md` first. In addition:
   pair with a NaN side. A comment at each loop says so. The values come from
   the node LP's solution, which nothing checks for finite values, and the
   pairs' reference bounds, which are finite. Moving the loops to the shared
-  verdict changes what they report on a NaN point.
+  verdict changes what they report on a NaN point. The choices: keep the
+  three loops (a NaN counts as violated), move them to the shared verdict,
+  or check the node LP's solution for finite values where it is read.
 
 ## Heuristics (`beers/core`)
 

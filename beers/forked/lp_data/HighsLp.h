@@ -465,8 +465,9 @@ class HighsLp {
     bool sd_exact_rows = false;
 
     // The model carries complementarity pairs: column pairs, row pairs or
-    // both.  Asked of the model whose pairs the caller means (the presolved
-    // model_ or the original orig_model_ of a MIP solve).
+    // both.  Asked of the model whose pairs the caller means: the presolved
+    // model_ or the original orig_model_ of a MIP solve, the solver
+    // object's LP, the presolve's model, the driver's LP.
     bool hasComplementarityPairs() const {
       return !pairs.empty() || !row_pairs.empty();
     }
