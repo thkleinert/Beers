@@ -79,6 +79,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The complementarity propagation queue of `HighsDomain` (the pair
+  adjacency, the dirty sets of column and row pairs, the stack position of
+  live marks) is one type, `beers::mip::ComplPropagationQueue`
+  (`beers/mip/ComplPropagationQueue.h`), with its copy rule and its stack
+  rules written once; no change in behaviour.
 - LP engine housekeeping: the ratio test keeps only its seeded tie-break;
   the object's status conversions sit with the other conversions in
   `BeersHighsConversions`, whose model and basis conversions the callers
