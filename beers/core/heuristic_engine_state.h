@@ -145,7 +145,7 @@ namespace beers { namespace core {
 
   // LP-point rounding heuristic (side-fix + polish), peer of PADM and
   // greedy; built lazily at the first root callback (model_ is final
-  // there).  Reuses compl_pairs_/compl_row_pairs_ directly.
+  // there).  Reuses compl_col_pairs_/compl_row_pairs_ directly.
   struct RoundingState
   {
       std::unique_ptr<rounding::BilevelRounding> engine;

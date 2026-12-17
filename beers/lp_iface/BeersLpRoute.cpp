@@ -863,7 +863,6 @@ bool BeersLpRoutes::BeersLpRoute::carryBasis(LpBasis& basis) {
     return false;
   // Plain statuses: the carried basis names no engine state.
   basis.payload_source = BeersLpSource::kNone;
-  basis.payload_values.clear();
   basis.payload_tags[0] = basis.payload_tags[1] = -1;
   return basis.valid;
 }

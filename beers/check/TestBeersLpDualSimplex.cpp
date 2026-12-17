@@ -1164,6 +1164,8 @@ void testPerturbFreeAbort() {
 // not the ones with r_j > t.  Three AtLower candidates, all in the Harris
 // group; the largest |ahat| (j=1, r=2e-8) enters with t = 2e-8, j=0
 // (r=1e-8) turns wrong-signed, j=2 (r=3e-8) keeps its sign.
+// j=1 is the only candidate within 10% of the largest |ahat|, so the
+// seeded tie-break picks it for every seed.
 void testRatioGroup() {
   const int dim = 3;
   IndexedVector row;
@@ -1187,7 +1189,6 @@ void testRatioGroup() {
   in.slope = 1e-3;  // below every group capacity: no bound flip
   in.primalTol = 1e-7;
   in.harrisFactor = 0.5;
-  in.tieBreak = false;
   const RatioTest::Result res = rt.run(in);
   check(res == RatioTest::kEntering && rt.entering() == 1,
         "ratio-group: entering " + std::to_string(rt.entering()));
@@ -1231,7 +1232,6 @@ void testRatioPassSmall() {
   in.slope = 1.0;
   in.primalTol = 1e-7;
   in.harrisFactor = 0.5;
-  in.tieBreak = false;
   check(rt.run(in) == RatioTest::kRejected, "ratio-pass-small: rejected without passSmall");
   check(rt.passed().empty(), "ratio-pass-small: passed listed without passSmall");
   in.passSmall = true;
@@ -1248,6 +1248,42 @@ void testRatioPassSmall() {
   in.alphaRow = &small;
   check(rt.run(in) == RatioTest::kRejected, "ratio-pass-small: all-small row not rejected");
   check(rt.passed().empty(), "ratio-pass-small: passed listed on a rejected row");
+}
+
+// The Lagrangian bound and the full verification pass, called directly
+// (test hooks) on min -x0 - 2 x1 + 5, x0 + x1 <= 1, x in [0, 4].
+//  - Stopped by the iteration cap before the first iteration, the basis is
+//    the slack basis: y = 0, d~ = c, so L(0) = 5 - 4 - 8 = -7 (each column
+//    at the bound its negative cost selects).  The point is not optimal
+//    (at those bounds the row is at 8 > 1; elsewhere the reduced costs are
+//    wrong-signed), so the verification fails.
+//  - At the optimum (x = (0, 1), y = -2, d~ = (1, 0)) L(y) = 5 - 2 = 3, the
+//    objective, and the verification passes and leaves objective() at 3.
+// The bound is that of the LP with every bound relaxed by tolP, minus its
+// rounding: at most the exact value, within 1e-6 of it here.
+void testBoundAndVerifyKernels() {
+  Dense A{1, 2, {1, 1}};
+  const LpModel md = toModel(A, {-1, -2}, {0, 0}, {4, 4}, {-inf}, {1}, 5);
+  DualSimplex ds;
+  ds.load(md);
+  ds.testHooks().iterationCap = 0;
+  const Result r0 = ds.solveFromBasis(LpBasis(), Request());
+  check(r0.status == Status::kIterationLimit && r0.iterations == 0 && ds.hasState(),
+        "kernels: capped at the slack basis (" + std::string(statusName(r0.status)) + ", " +
+            std::to_string((long long)r0.iterations) + " iterations)");
+  double b0 = -inf;
+  check(ds.testHooks().lagrangianBound(b0), "kernels: no slack-basis bound");
+  check(b0 <= -7 && b0 >= -7 - 1e-6, "kernels: slack-basis bound " + fmt(b0) + ", expected -7");
+  check(!ds.testHooks().verifyFullPass(), "kernels: the slack basis verified as optimal");
+  ds.testHooks().iterationCap = -1;
+  const Result r1 = ds.solve(Edits(), Request());
+  check(r1.status == Status::kOptimal && std::fabs(r1.objective - 3) <= 1e-9,
+        "kernels: optimum " + std::string(statusName(r1.status)) + " " + fmt(r1.objective));
+  double b1 = -inf;
+  check(ds.testHooks().lagrangianBound(b1), "kernels: no bound at the optimum");
+  check(b1 <= 3 && b1 >= 3 - 1e-6, "kernels: bound at the optimum " + fmt(b1) + ", expected 3");
+  check(ds.testHooks().verifyFullPass(), "kernels: the optimum failed its verification");
+  check(std::fabs(ds.objective() - 3) <= 1e-12, "kernels: verified objective " + fmt(ds.objective()));
 }
 
 // Proposed test 2 (tolerance edges): min x1 + x2, a x1 + a x2 >= 2 a cu +
@@ -5788,6 +5824,7 @@ int main(int argc, char** argv) {
     testPhase1Release();
     testRatioGroup();
     testRatioPassSmall();
+    testBoundAndVerifyKernels();
     testStandaloneRecovery();
     testStandaloneSingletons();
     testColdSlackPhase1();

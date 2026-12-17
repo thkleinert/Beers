@@ -43,6 +43,7 @@
 #include <beers/data/mip_solver_exit_codes.hpp>
 #include <beers/data/pbc.hpp>
 #include <beers/data/model_ops.h>
+#include <beers/core/kkt_pair.h>
 #include "beers/util/det_effort.hpp"
 #include "beers/lp_iface/BeersObjectLp.h"
 
@@ -62,20 +63,15 @@ namespace beers
         using Pair     = std::pair<Index, Index>;
 
         // `src` is the full KKT model (leader objective, all rows); the pair
-        // lists are the reformulation's compl_pairs_ / compl_row_pairs_ in
-        // the same (original-space) index space.  col_at_upper/col_bound
-        // run in lockstep with col_pairs_ (compl_at_upper_/compl_bound_val_)
-        // and say which of the primal member's own bounds the pair's
-        // residual is measured from: all (0, 0.0) under the historic slack
-        // encoding.  The polish model is built lazily on the first run,
-        // after src is final.
+        // lists are the reformulation's compl_col_pairs_ / compl_row_pairs_
+        // in the same (original-space) index space.  Each column pair's
+        // record says which of the primal member's own bounds the pair's
+        // residual is measured from (at_upper(), bound_val).  The polish
+        // model is built lazily on the first run, after src is final.
         BilevelRounding(const Highs& src,
-                         const std::vector<Pair>& col_pairs,
-                         const std::vector<Pair>& row_pairs,
-                         const std::vector<char>& col_at_upper,
-                         const std::vector<Real>& col_bound)
-          : src_(src), col_pairs_(col_pairs), row_pairs_(row_pairs),
-            col_at_upper_(col_at_upper), col_bound_(col_bound)
+                         const std::vector<ComplColPair>& col_pairs,
+                         const std::vector<Pair>& row_pairs)
+          : src_(src), col_pairs_(col_pairs), row_pairs_(row_pairs)
         {}
 
         // Round-and-polish from `point` (original-space KKT LP point).
@@ -188,11 +184,8 @@ namespace beers
         struct IntCol    { Index idx; Real lo, hi; };
 
         const Highs& src_;
-        const std::vector<Pair>& col_pairs_;
+        const std::vector<ComplColPair>& col_pairs_;
         const std::vector<Pair>& row_pairs_;
-        // lockstep with col_pairs_: pair side + reference bound (see ctor)
-        const std::vector<char>& col_at_upper_;
-        const std::vector<Real>& col_bound_;
         std::unique_ptr<BeersObjectLp> polish_;
         // Seconds polish_ has solved for.  Each polish solve's time_cap was
         // written as an absolute HiGHS time_limit on this persistent

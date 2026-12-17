@@ -54,24 +54,20 @@ drivers and the state it reads, not the whole `HeuristicManager`.
   that every driver's `point_in_hand` calls back into the pass. Give each
   value one writer and pass the round's state explicitly. One step can
   change the heuristics report.
-- **Smaller.** `KktView` exposes the whole lower-level presolve object;
-  `kkt_model.h` includes the PADM header for one enum; `BilevelGreedy::run`
-  returns true for any point produced when the completion's own duals are
-  in hand, while its fallback path without them applies a strict
-  improvement test against the incumbent (the header comment states both;
-  no seed reaches the fallback).
-- **Pair storage.** `KktModel` keeps the pairs as four lockstep vectors
-  beside the per-pair record the MIP side has; one record type with a flag
-  for "registered" removes the lockstep rule.
+- **Smaller.** `BilevelGreedy::run` returns true for any point produced
+  when the completion's own duals are in hand, while its fallback path
+  without them applies a strict improvement test against the incumbent
+  (the header comment states both; no seed reaches the fallback).
 
 ## MIP layer (`beers/mip`, `beers/forked/mip`)
 
-- **Certification repair LP.** Four loose fields on `HighsMipSolverData` and
-  a block of about 230 lines inside the upstream function
-  `transformNewIntegerFeasibleSolution`.
-- **Loose clusters on `HighsMipSolverData`.** The asynchronous incumbent
-  limits and the root-LP flags; `LambdaCleanup.h` and `LambdaProbe.h` are
-  members by value.
+- **`LambdaCleanup.h` and `LambdaProbe.h` in `HighsMipSolverData.h`.**
+  `lambda_cleanup_`, `lambda_probe_` and `root_overlay_worker_` are members
+  by value.  Owned pointers alone would not keep the two headers from the
+  includers: `HighsSearch.h` (a `LambdaProbeWorker` by value) and
+  `UserSolutionState.h` (a `LambdaCleanupWorker` by value) include them too.
+  Keeping the two headers from the includers takes the workers out of
+  those two headers as well.
 - **Pair model view.** `LambdaCleanup` and `LambdaProbe` take the whole
   `HighsMipSolverData`; a narrow view of the pair model would let both be
   tested on their own.
@@ -101,22 +97,24 @@ drivers and the state it reads, not the whole `HeuristicManager`.
   from the basis the declined solve reached, after a first solve outside
   the cold route; the cold route's retry starts from the slack basis and
   only when no postsolved basis was installed.
-- **The ratio test's largest-pivot tie-break** (`RatioTest::Input::tieBreak`
-  false: largest |ahat|, lowest index) is reached only by the ratio test's
-  own unit tests; the engine always sets the seeded tie-break. Deleting it
-  touches the ratio test (about 5 lines and two unit-test inputs).
 - **The routes' host interface** (26 functions) has one implementation and no
   test double; three facade functions have no caller.
-- **Smaller.** Status conversions outside `BeersHighsConversions`;
-  `BeersObjectLp` keeps six forwarding functions and a file banner that calls
-  it neutral; `LpBasis` carries a payload field nobody writes; three
-  `BEERS_LP_*` variables are read by `getenv` outside the engine's snapshot,
-  and `BEERS_LP_PERTURB_MAX_ROWS` is an environment variable that changes
-  the search.
-- **Kernels of `DualSimplex`.** The Lagrangian bound, the Farkas test and the
-  full verification pass use shared scratch, other member functions and
-  side effects on the proof state; none is a pure extraction, so they have
-  no direct unit tests.
+- **Smaller.** `BeersSimplexRoutesHost` converts `LpReturn` to the
+  object's call status inline in four places, with two different mappings
+  (a warning is an error in three, a warning in one), and maps the
+  presolve status inside its reduction; `LpRequestDump.cpp` keeps a file
+  banner that calls it neutral; `BEERS_LP_NODE_LP_REPORT`,
+  `BEERS_LP_DUMP`, `BEERS_LP_SLOW_LOG` (and, in `beers/mip`,
+  `BEERS_LP_PROBE_LOG`) are read by `getenv` outside the engine's
+  snapshot, and `BEERS_LP_PERTURB_MAX_ROWS` is an environment variable
+  that changes the search.
+- **The Farkas test of `DualSimplex` has no direct unit test.**
+  `farkasTest` reads the BTRAN row of the leaving row that the loop's
+  `prepareRow` leaves in the engine's scratch, and `farkasCheck` the
+  multiplier vector its caller fills; neither can be called on a prepared
+  state through the test hooks, so the test covers them only through
+  whole solves (the `testFarkas*` cases). The Lagrangian bound and the full
+  verification pass have direct tests through the hooks.
 
 ## Architecture and library
 

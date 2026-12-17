@@ -43,7 +43,6 @@ void LpBasis::clear() {
   col_status.clear();
   row_status.clear();
   payload_source = BeersLpSource::kNone;
-  payload_values.clear();
   payload_tags[0] = -1;
   payload_tags[1] = -1;
 }

@@ -66,7 +66,7 @@ struct SdRootState {
   double sd_first_lp_ticks = 0.0;
   // Ticks of a cold root solve done elsewhere for the seeded first root LP
   // (the SD root block's first LP), added to
-  // HighsMipSolverData::firstlp_ticks_ (issue #46).
+  // HighsMipSolverData::root_lp_.firstlp_ticks_ (issue #46).
   double root_seed_ticks_ = 0.0;
   // Set by the SD root block when sd_first_lp_basis is to seed the root LP.
   bool sd_seed_root_lp = false;
