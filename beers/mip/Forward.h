@@ -22,6 +22,7 @@ struct SeparationDiagnostics;
 struct ProbePassConfig;
 struct ProbePassOutputs;
 struct ProbeProof;
+struct ReportRows;
 }  // namespace mip
 }  // namespace beers
 

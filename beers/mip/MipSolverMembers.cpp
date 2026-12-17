@@ -7,8 +7,9 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Members of HighsMipSolver written for Beers: the run banner, the solve
 // diagnostics, the complementarity check of the final solution in the
-// original space, and the unbounded-or-infeasible decision; and the free
-// helpers of beers/mip/MipSolverHelpers.h.  The forked
+// original space, the unbounded-or-infeasible decision, and the Beers
+// sections of the solving report; and the free helpers of
+// beers/mip/MipSolverHelpers.h.  The forked
 // beers/forked/mip/HighsMipSolver.cpp keeps the upstream members.
 #include <atomic>
 #include <chrono>
@@ -649,5 +650,458 @@ void reportRootTimingBlock(const HighsMipSolver& solver,
   ++root_eval_index;
 }
 
+void ReportRows::row(const std::string& label,
+                     const std::string& value) const {
+  std::ostringstream o;
+  o << "  " << std::left << std::setw(lw) << label
+    << ((int)label.size() >= lw ? " " : "") << value << "\n";
+  highsLogUser(log_options, HighsLogType::kInfo, "%s", o.str().c_str());
+}
+
+void ReportRows::cont(const std::string& value) const {
+  highsLogUser(log_options, HighsLogType::kInfo, "%s%s\n",
+               std::string(2 + lw, ' ').c_str(), value.c_str());
+}
+
 }  // namespace mip
 }  // namespace beers
+
+// The solving report's opening on a bilevel run: the terminal footer stops
+// and the Branch-and-bound block closes.
+// Logged like every other line (log file, console switch, callbacks),
+// one line at a time: a chart row with its escapes can outgrow a
+// callback's message buffer as one block.
+void HighsMipSolver::reportLogFooter() const {
+  const std::string table = beers::util::log_footer_stop();
+  size_t a = 0;
+  while (a < table.size()) {
+    const size_t b = table.find('\n', a);
+    const size_t e = b == std::string::npos ? table.size() : b;
+    highsLogUser(options_mip_->log_options, HighsLogType::kInfo, "%s\n",
+                 table.substr(a, e - a).c_str());
+    a = e + 1;
+  }
+  highsLogUser(options_mip_->log_options, HighsLogType::kInfo, "%s",
+               beers::util::log_phase_close().c_str());
+}
+
+// The solving report's Timing rows of a bilevel run without -V: total is the
+// solve timer's reading, to which the preparation time before run() is
+// added.
+// FLAT, and in the phases the log already reported live.  The stock
+// tree is four levels deep (Timing -> phase -> sub-phase -> MIP/subMIP
+// call counts) and splits the solve across two of them, so reading off
+// "what did the root cost" meant adding five lines in your head.  The
+// whole breakdown is one -V away.
+void HighsMipSolver::reportFlatTiming(const ReportRows& report,
+                                      const double total) const {
+  const auto& prep = orig_model_->bilevel_.prep_time;
+  const double solve_total = profiling_->read(kSolveTime, kMipRecord) +
+                             profiling_->read(kSolveTime, kSubMipRecord);
+  const double t_heur_node = mipdata_->counters_.user_solution_cb_node_time_;
+  const double t_heur_root =
+      std::max(0.0, mipdata_->counters_.user_solution_cb_time_ - t_heur_node);
+  const double t_sep = mipdata_->counters_.root_sep_time_;
+  const double t_rc = mipdata_->counters_.compl_redcost_time_;
+  const double t_pr = mipdata_->compl_probe_.total_time;
+  // Only the probe / redcost passes that ran INSIDE evaluateRootLp are
+  // part of root_lp_time_; subtracting the totals (which include the
+  // pass complementarityRootProbe makes from addIncumbent) zeroed this
+  // row on probe-heavy instances.
+  const double t_lp =
+      std::max(0.0, mipdata_->counters_.root_lp_time_ -
+                        mipdata_->counters_.compl_redcost_time_in_lp_ -
+                        mipdata_->compl_probe_.total_time_in_root_lp);
+  const double t_root = t_lp + t_sep + t_heur_root + t_rc + t_pr;
+  const double t_bnb = std::max(0.0, solve_total - t_root - t_heur_node);
+  const double t_pre = profiling_->read(kPresolveTime, kMipRecord) +
+                       profiling_->read(kPresolveTime, kSubMipRecord);
+  const double t_post = profiling_->read(kPostsolveTime, kMipRecord) +
+                        profiling_->read(kPostsolveTime, kSubMipRecord);
+  auto secs = [](double v) { return beers::util::log_secs(v); };
+  report.row("Timing", secs(total + prep.total) + " total");
+  auto sub = [&](const char* label, double v) {
+    std::ostringstream o;
+    o << "    " << std::left << std::setw(report.lw - 2) << label
+      << ((int)std::string(label).size() >= report.lw - 2 ? " " : "") << secs(v)
+      << "\n";
+    highsLogUser(options_mip_->log_options, HighsLogType::kInfo, "%s",
+                 o.str().c_str());
+  };
+  if (prep.total > 0.0) sub("Preparation", prep.total);
+  sub("Presolve", t_pre);
+  sub("Root", t_root);
+  sub("Branch & bound", t_bnb + t_heur_node);
+  sub("Postsolve", t_post);
+}
+
+// Bilevel: break the solve phase into root sub-phases + branch-and-bound.
+// root_lp_time_ includes the compl redcost/probe calls made within root LP
+// evaluation, so subtract THOSE (the *_in_lp_ counters, not the totals)
+// for the pure root-LP figure; B&B is the residual after all root work.
+void HighsMipSolver::reportRootPhaseTiming() const {
+  const double solve_total = profiling_->read(kSolveTime, kMipRecord) +
+                             profiling_->read(kSolveTime, kSubMipRecord);
+  const double t_heur = mipdata_->counters_.user_solution_cb_time_;
+  // Split the user-solution-callback time: the Dive-origin part is
+  // node-level heuristic work (fired every K-th open node), NOT root
+  // heuristics.  Charge it to its own "node heuristics" line so the "root
+  // heuristics" figure reflects only the true end-of-root work.
+  const double t_heur_node = mipdata_->counters_.user_solution_cb_node_time_;
+  const double t_heur_root = std::max(0.0, t_heur - t_heur_node);
+  const double t_sep = mipdata_->counters_.root_sep_time_;
+  const double t_rc = mipdata_->counters_.compl_redcost_time_;
+  const double t_pr = mipdata_->compl_probe_.total_time;
+  // Only the probe / redcost passes that ran INSIDE evaluateRootLp are
+  // part of root_lp_time_; subtracting the totals (which include the
+  // pass complementarityRootProbe makes from addIncumbent) zeroed this
+  // row on probe-heavy instances.
+  const double t_lp =
+      std::max(0.0, mipdata_->counters_.root_lp_time_ -
+                        mipdata_->counters_.compl_redcost_time_in_lp_ -
+                        mipdata_->compl_probe_.total_time_in_root_lp);
+  const double t_bnb =
+      std::max(0.0, solve_total - t_heur - t_sep - t_lp - t_rc - t_pr);
+  highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
+               "                        %.2f (root LP)\n"
+               "                        %.2f (root separation)\n"
+               "                        %.2f (root heuristics)\n"
+               "                        %.2f (compl. probe)\n"
+               "                        %.2f (compl. redcost)\n"
+               "                        %.2f (node heuristics)\n"
+               "                        %.2f (branch & bound)\n",
+               t_lp, t_sep, t_heur_root, t_pr, t_rc, t_heur_node, t_bnb);
+}
+
+// The open nodes at the stop (the main queue plus what the asynchronous
+// tree left in its worker queues) and the process's peak resident set.
+// Campaign parsers key on "Open nodes" and "Peak memory"; keep both
+// labels and the leading numbers stable.
+void HighsMipSolver::reportOpenNodes(const ReportRows& report,
+                                     const bool timeless_log) const {
+  HighsNodeQueue::Footprint fp = mipdata_->nodequeue.footprint();
+  const HighsNodeQueue::Footprint& afp = mipdata_->counters_.async_frontier_;
+  fp.nodes += afp.nodes;
+  fp.domchgs += afp.domchgs;
+  fp.branchings += afp.branchings;
+  fp.keys += afp.keys;
+  fp.bytes += afp.bytes;
+  const double peak_fp = std::max(mipdata_->nodequeue.peakFootprintBytes(),
+                                  mipdata_->counters_.async_peak_footprint_bytes_);
+  char ob[200];
+  std::snprintf(ob, sizeof(ob),
+                "%lld (%lld stored changes, %.1f per node; %lld keys; "
+                "%.1f MB, peak %.1f MB)",
+                (long long)fp.nodes, (long long)fp.domchgs,
+                fp.nodes ? double(fp.domchgs) / double(fp.nodes) : 0.0,
+                (long long)fp.keys, fp.bytes / 1048576.0,
+                peak_fp / 1048576.0);
+  report.row("Open nodes", ob);
+  const double peak_mb = beers::memory_probe::peakRssMb();
+  if (!timeless_log && peak_mb >= 0.0) {
+    char pb[64];
+    std::snprintf(pb, sizeof(pb), "%.0f MB", peak_mb);
+    report.row("Peak memory", pb);
+  }
+}
+
+// Candidate points the original-space check rejected (issue #36): without
+// this row a run that rejected every point it found looks as if it found
+// none.  Printed only on pair models and only when something was
+// rejected, so ordinary logs keep their shape.
+void HighsMipSolver::reportRejectedPoints(const ReportRows& report) const {
+  const int64_t leaves_retried = mipdata_->counters_.rejected_leaves_retried_;
+  const int64_t leaves_rescued = mipdata_->counters_.rejected_leaves_rescued_;
+  const int64_t leaves_branched = mipdata_->counters_.rejected_leaves_branched_;
+  const int64_t leaves_pruned = mipdata_->counters_.rejected_leaves_pruned_;
+  const bool pair_model = orig_model_->bilevel_.hasComplementarityPairs();
+  if (pair_model &&
+      (mipdata_->counters_.num_rejected_points_ || leaves_retried)) {
+    char rj[200];
+    std::snprintf(rj, sizeof(rj),
+                  "%lld (max violation %.3g; leaves %lld re-solved tight, "
+                  "%lld accepted, %lld re-branched, %lld pruned)",
+                  (long long)mipdata_->counters_.num_rejected_points_,
+                  mipdata_->counters_.max_rejected_violation_,
+                  (long long)leaves_retried, (long long)leaves_rescued,
+                  (long long)leaves_branched, (long long)leaves_pruned);
+    report.row("Rejected points", rj);
+    if (!hasAcceptedIncumbent() && mipdata_->counters_.num_rejected_points_)
+      highsLogUser(options_mip_->log_options, HighsLogType::kWarning,
+                   "No feasible solution accepted, but %lld candidate "
+                   "solution(s) were rejected for violating the original "
+                   "model by up to %.3g (numerical trouble; see "
+                   "'untransformed violations' above)\n",
+                   (long long)mipdata_->counters_.num_rejected_points_,
+                   mipdata_->counters_.max_rejected_violation_);
+  }
+}
+
+// The search rules of a node relaxation other than the default; never
+// reached by the default, so ordinary logs keep their shape.
+void HighsMipSolver::reportNodeRelaxationRules(
+    const ReportRows& report) const {
+  const int64_t completions = mipdata_->counters_.node_lambda_completions_;
+  const int64_t completion_failures = mipdata_->counters_.node_lambda_completion_failures_;
+  const int64_t recoveries = mipdata_->counters_.node_recoveries_;
+  const int64_t pool_separations = mipdata_->counters_.node_pool_separations_;
+  if (completions || completion_failures || recoveries || pool_separations) {
+    char nr[200];
+    std::snprintf(nr, sizeof(nr),
+                  "%lld lambda completions (%lld failed), %lld recoveries, "
+                  "%lld pool separations (%lld rows refused)",
+                  (long long)completions, (long long)completion_failures,
+                  (long long)recoveries, (long long)pool_separations,
+                  (long long)mipdata_->counters_.node_refused_cut_rows_.load());
+    report.row("Node relaxation", nr);
+  }
+}
+
+// The solve's own work W (beers/mip/SolveWork.h): the LP work of the
+// whole solve with the heuristics' work excluded, in effort seconds
+// (BEERS_TICKS_PER_SEC work units each), at the end of the solve and of
+// the first root evaluation; -V adds the parts.
+void HighsMipSolver::reportSolveWork(const ReportRows& report) const {
+  const double tps = beers::core::det_ticks_per_sec();
+  const beers::mip::SolveWorkParts w = mipdata_->solveWork();
+  const double root_end = mipdata_->counters_.solve_work.root_end;
+  char wk[160];
+  if (root_end >= 0.0)
+    std::snprintf(wk, sizeof(wk), "%.3f effort-s (root %.3f)",
+                  w.total() / tps, root_end / tps);
+  else
+    std::snprintf(wk, sizeof(wk), "%.3f effort-s", w.total() / tps);
+  report.row("Work", wk);
+  if (beers::util::beers_verbose()) {
+    std::snprintf(wk, sizeof(wk),
+                  "%.3f joint LP, %.3f face, %.3f clean-up, "
+                  "%.3f completion",
+                  w.joint / tps, w.face / tps, w.cleanup / tps,
+                  w.completion / tps);
+    report.cont(wk);
+    std::snprintf(wk, sizeof(wk),
+                  "%.3f probe, %.3f SD root, %.3f root race",
+                  w.probe / tps, w.sd_root / tps, w.root_race / tps);
+    report.cont(wk);
+    std::snprintf(wk, sizeof(wk),
+                  "tree workers: %.3f master, %.3f others, %.3f retired",
+                  w.master / tps, w.other_workers / tps,
+                  w.retired_workers / tps);
+    report.cont(wk);
+  }
+}
+
+// Hinted LP routes (lp_iface/LpRouteTally.h), summed over every LP of the
+// run (worker, probe and cleanup clones, sub-MIPs).  Printed on bilevel
+// runs whose LPs carry a route only.
+void HighsMipSolver::reportLpRoutes(const ReportRows& report) const {
+  LpRouteCounts rc;
+  lpRouteTallyRead(rc);
+  if (rc.any()) {
+    int64_t offered = 0, answered = 0, declined = 0;
+    for (const LpRouteClassCounts& c : rc.cls) {
+      offered += c.offered;
+      answered += c.answered;
+      declined += c.declined;
+    }
+    char line[320];
+    std::snprintf(line, sizeof(line),
+                  "%lld of %lld hinted solves answered by the engine, "
+                  "%lld unanswered",
+                  (long long)answered, (long long)offered,
+                  (long long)declined);
+    report.row("LP routes", line);
+    for (int k = 0; k < kLpRouteClassCount; ++k) {
+      const LpRouteClassCounts& c = rc.cls[k];
+      if (!c.offered) continue;
+      std::snprintf(
+          line, sizeof(line),
+          "%s: %lld offered, %lld answered, %lld unanswered, %lld unshaped, "
+          "%lld clamped; it %lld engine, %lld unanswered, %lld standard; "
+          "%.2fs engine, %.2fs standard",
+          lpRouteClassName(LpRouteClass(k)), (long long)c.offered,
+          (long long)c.answered, (long long)c.declined,
+          (long long)c.unshaped, (long long)c.clamped,
+          (long long)c.engine_iterations, (long long)c.declined_iterations,
+          (long long)c.standard_iterations, c.engine_us * 1e-6,
+          c.standard_us * 1e-6);
+      report.cont(line);
+    }
+    // The shape rules that kept requests from the engine, where any did.
+    {
+      std::string rules;
+      for (int k = 0; k < kLpRouteClassCount; ++k)
+        for (int r = 0; r < kLpRouteRefusalCount; ++r) {
+          if (!rc.refused[k][r]) continue;
+          if (!rules.empty()) rules += ", ";
+          rules += std::string(lpRouteClassName(LpRouteClass(k))) + " " +
+                   lpRouteRefusalName(LpRouteRefusal(r)) + " " +
+                   std::to_string((long long)rc.refused[k][r]);
+        }
+      if (!rules.empty()) report.cont("not taken by rule: " + rules);
+    }
+    // The cold route's declines, by stage and engine reason.
+    {
+      std::string declines;
+      for (int k = 0; k < kLpColdStageCount; ++k)
+        for (int r = 0; r < kLpColdReasonCount; ++r) {
+          if (!rc.cold_declines[k][r]) continue;
+          if (!declines.empty()) declines += ", ";
+          declines += std::string(lpRouteColdStageName(LpColdStage(k))) +
+                      " " + lpRouteColdReasonName(r) + " " +
+                      std::to_string((long long)rc.cold_declines[k][r]);
+        }
+      if (!declines.empty()) report.cont("cold declines: " + declines);
+    }
+    // The heuristic classes' declines, by class and engine reason.
+    {
+      std::string declines;
+      for (int k = 0; k < kLpRouteHeuristicCount; ++k)
+        for (int r = 0; r < kLpColdReasonCount; ++r) {
+          if (!rc.heuristic_declines[k][r]) continue;
+          if (!declines.empty()) declines += ", ";
+          declines +=
+              std::string(lpRouteClassName(
+                  LpRouteClass(kLpRouteHeuristicFirst + k))) +
+              " " + lpRouteColdReasonName(r) + " " +
+              std::to_string((long long)rc.heuristic_declines[k][r]);
+        }
+      if (!declines.empty()) report.cont("heuristic declines: " + declines);
+      std::string retries;
+      for (int k = 0; k < kLpRouteHeuristicCount; ++k) {
+        if (!rc.heuristic_retries[k][0]) continue;
+        if (!retries.empty()) retries += ", ";
+        retries += std::string(lpRouteClassName(
+                       LpRouteClass(kLpRouteHeuristicFirst + k))) +
+                   " " + std::to_string((long long)rc.heuristic_retries[k][1]) +
+                   " of " +
+                   std::to_string((long long)rc.heuristic_retries[k][0]);
+      }
+      if (!retries.empty())
+        report.cont("heuristic solves answered by a primal second attempt: " +
+                    retries);
+    }
+    // The blocks of the alternating-direction heuristic: its continuous
+    // block solves (the linear ones are LP-interface solves, in the
+    // `padm block` row above when they are routed; a quadratic block is
+    // a solver object and passes no route); the LPs inside its MIP block
+    // solves are part of the class rows above and repeated here.
+    if (rc.block.lp_solves || rc.block.mip_solves) {
+      std::snprintf(line, sizeof(line),
+                    "padm blocks: %lld continuous solves "
+                    "(%lld it, %.2fs), %lld MIP solves (%.2fs)",
+                    (long long)rc.block.lp_solves,
+                    (long long)rc.block.lp_iterations,
+                    rc.block.lp_us * 1e-6, (long long)rc.block.mip_solves,
+                    rc.block.mip_us * 1e-6);
+      report.cont(line);
+      if (rc.block.mip_solves) {
+        std::string rows;
+        for (int k = 0; k < kLpRouteClassCount; ++k) {
+          const int64_t* c = rc.block.cls[k];
+          if (!c[0]) continue;
+          std::snprintf(line, sizeof(line),
+                        "%s %lld offered, %lld answered, %lld unanswered, "
+                        "%lld unshaped, %lld clamped; ",
+                        lpRouteClassName(LpRouteClass(k)), (long long)c[0],
+                        (long long)c[1], (long long)c[2], (long long)c[3],
+                        (long long)c[4]);
+          rows += line;
+        }
+        std::snprintf(line, sizeof(line), "standard %lld solves, %lld it",
+                      (long long)rc.block.standard_solves,
+                      (long long)rc.block.standard_iterations);
+        if (!rows.empty() || rc.block.standard_solves)
+          report.cont("padm block LPs: " + rows + line);
+      }
+    }
+    std::snprintf(line, sizeof(line),
+                  "bootstrap: %lld loads, %lld cold starts (%lld from "
+                  "slack), %lld cold restores, %lld drops",
+                  (long long)rc.workspace_loads, (long long)rc.cold_starts,
+                  (long long)rc.slack_starts, (long long)rc.cold_restores,
+                  (long long)rc.drops);
+    report.cont(line);
+    std::snprintf(line, sizeof(line),
+                  "recovery: %lld solves restarted from the reached basis, "
+                  "%lld from the entry basis, %lld as a standalone solve; "
+                  "%lld through a pivot small only in the scaled LP "
+                  "(%lld answered)",
+                  (long long)rc.recovered_fresh,
+                  (long long)rc.recovered_entry,
+                  (long long)rc.recovered_standalone,
+                  (long long)rc.small_pivot_restarts,
+                  (long long)rc.small_pivot_answered);
+    report.cont(line);
+    std::snprintf(line, sizeof(line),
+                  "standard: %lld solves, %lld it, %.2fs",
+                  (long long)rc.standard_solves,
+                  (long long)rc.standard_iterations, rc.standard_us * 1e-6);
+    report.cont(line);
+    // Every built-in simplex solve of the run, on any solver object.
+    std::snprintf(line, sizeof(line), "built-in simplex: %lld solves, %lld it",
+                  (long long)rc.builtin_simplex_solves,
+                  (long long)rc.builtin_simplex_iterations);
+    report.cont(line);
+    // Every solve of the engine as a solver object's own simplex solver
+    // (bilevel_simplex_solver = beers-lp), on any solver object.
+    if (rc.seam_simplex_solves || rc.seam_basis_installs) {
+      std::snprintf(line, sizeof(line),
+                    "engine simplex in solver objects: %lld solves "
+                    "(%lld unanswered), %lld it, %lld basis installs",
+                    (long long)rc.seam_simplex_solves,
+                    (long long)rc.seam_simplex_unanswered,
+                    (long long)rc.seam_simplex_iterations,
+                    (long long)rc.seam_basis_installs);
+      report.cont(line);
+    }
+  }
+}
+
+// Cuts added, per separator family (flushed from the workers in
+// cleanupSolve). Names carry a "Separation: " prefix that we strip here.
+void HighsMipSolver::reportCuts(const ReportRows& report) const {
+  if (!mipdata_->counters_.sepa_cut_totals.empty()) {
+    int64_t total_cuts = 0;
+    for (const auto& e : mipdata_->counters_.sepa_cut_totals) total_cuts += e.second.first;
+    report.row("Cuts", std::to_string((long long)total_cuts));
+    for (const auto& e : mipdata_->counters_.sepa_cut_totals) {
+      std::string name = e.first;
+      const std::string pfx = "Separation: ";
+      if (name.rfind(pfx, 0) == 0) name = name.substr(pfx.size());
+      report.cont(std::to_string((long long)e.second.first) + " " + name + " (" +
+           std::to_string((long long)e.second.second) + " calls)");
+      // Sub-family split for separators that mix cut families (see
+      // HighsSeparator::cutBreakdown).  The family total above is a
+      // pool+local-row delta over the whole separator, so on its own it
+      // conflates families with different validity scope, delivery and
+      // controls -- the complementarity separator's Balas intersection cuts
+      // and its bound-product cuts.  Sub-lines are delivery stages and do
+      // NOT sum to the total; all-zero rows are skipped.
+      auto sub = mipdata_->counters_.sepa_cut_breakdown.find(e.first);
+      if (sub != mipdata_->counters_.sepa_cut_breakdown.end())
+        for (const auto& s : sub->second) {
+          if (s.second == 0) continue;
+          // One level under the family line, which sits at the value column.
+          highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
+                       "%s%lld %s\n", std::string(2 + report.lw + 2, ' ').c_str(),
+                       (long long)s.second, s.first.c_str());
+        }
+    }
+    // Pool-side fate of the bound-product cuts: unlike the node-local
+    // intersection cuts they go to the pool from globally valid bounds, so
+    // they are subject to the pool's efficacy selection and aging.  Summed
+    // over every pool (worker-local pools included).
+    int64_t bpc_in = 0, bpc_out = 0;
+    for (const HighsCutPool& p : mipdata_->cutpools) {
+      bpc_in += p.getBpcPoolAdded();
+      bpc_out += p.getBpcPoolDeleted();
+    }
+    if (bpc_in)
+      highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
+                   "                      %lld bound-product still in pool "
+                   "(%lld accepted, %lld aged out)\n",
+                   (long long)(bpc_in - bpc_out), (long long)bpc_in,
+                   (long long)bpc_out);
+  }
+}
