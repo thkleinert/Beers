@@ -612,3 +612,10 @@ beers_test(NAME beers_unit_tests_beers_lp
   COMMAND beers-unit-tests --simplex-solver beers-lp "~[highs_simplex_resolve]"
   WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/beers-unit-tests-beers-lp"
   TIMEOUT 3000 LABELS beers_lp_conformance TIMING)
+# The coupling diagnostic of a solve alone in a process, so that its first
+# LP is the process's first (TestVerbosity.cpp, coupling-stats-per-solve).
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/beers-unit-coupling-stats")
+beers_test(NAME beers_unit_coupling_stats
+  COMMAND beers-unit-tests coupling-stats-per-solve
+  WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/beers-unit-coupling-stats"
+  TIMEOUT 300)

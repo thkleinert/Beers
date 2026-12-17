@@ -1,6 +1,7 @@
 // The verbosity of a run: VerboseScope sets what beers_verbose() returns,
 // Solver::solve sets it from Options::verbose, and the readers that gate a
-// log on it give each solve of a process its own value.
+// log on it give each solve of a process its own value.  The coupling
+// diagnostic (BEERS_COUPLING_STATS) is one solve's as well.
 // Available under the MIT License; see LICENSE.
 #include <cstdio>
 #include <cstdlib>
@@ -58,19 +59,20 @@ struct NoVerboseEnvironment {
   }
 };
 
-// Redirects stdout (std::cout and the C stream) to a file for its
-// lifetime; flushes, restores the descriptor, closes and removes the file
-// on every exit path.
+// Redirects stdout (std::cout and the C stream), or stderr, to a file for
+// its lifetime; flushes, restores the descriptor, closes and removes the
+// file on every exit path.
 class StdoutToFile {
  public:
-  explicit StdoutToFile(const std::string& path) : path_(path) {
+  explicit StdoutToFile(const std::string& path, FILE* stream = stdout)
+      : path_(path), stream_(stream) {
     std::cout.flush();
-    std::fflush(stdout);
+    std::fflush(stream_);
     file_ = std::fopen(path_.c_str(), "w");
     if (!file_) return;
-    saved_ = dupFd(filenoOf(stdout));
+    saved_ = dupFd(filenoOf(stream_));
     if (saved_ < 0) return;
-    active_ = dup2Fd(filenoOf(file_), filenoOf(stdout)) >= 0;
+    active_ = dup2Fd(filenoOf(file_), filenoOf(stream_)) >= 0;
   }
   ~StdoutToFile() {
     restore();
@@ -91,8 +93,8 @@ class StdoutToFile {
  private:
   void restore() {
     std::cout.flush();
-    std::fflush(stdout);
-    if (active_) dup2Fd(saved_, filenoOf(stdout));
+    std::fflush(stream_);
+    if (active_) dup2Fd(saved_, filenoOf(stream_));
     active_ = false;
     if (saved_ >= 0) closeFd(saved_);
     saved_ = -1;
@@ -100,6 +102,7 @@ class StdoutToFile {
     file_ = nullptr;
   }
   std::string path_;
+  FILE* stream_;
   FILE* file_ = nullptr;
   int saved_ = -1;
   bool active_ = false;
@@ -124,6 +127,82 @@ std::string solveOutput(bool verbose) {
   REQUIRE(solver.status() == beers::core::StatusCode::OPTIMAL);
   return text;
 }
+
+// One solve with BEERS_COUPLING_STATS set, stopped after `max_nodes` nodes
+// (0: run to the end, which must be optimal): the [coupling-stats] lines it
+// writes to stderr while it runs, the two row counts of its "coupling cut
+// rows" line, and whether it restarted with fewer columns (a [pair-restart]
+// line on stdout).
+struct CouplingRun {
+  std::string lines;
+  long long pool = -1;     // coupling cut rows
+  long long scanned = -1;  // cut rows scanned
+  bool restarted = false;
+};
+
+CouplingRun couplingStats(const std::string& name,
+                          beers::core::RelaxationMode mode, int max_nodes) {
+  const std::string instance = std::string(BEERS_INSTANCE_ROOT) + "/" + name;
+  beers::core::KktReformulation problem(
+      beers::util::FileHandling::get_mps_filename(instance),
+      beers::util::FileHandling::get_aux_filename(instance), mode);
+  beers::core::Solver solver(problem);
+  beers::core::Options options;
+  options.time_limit(60).threads(1);
+  if (max_nodes > 0)
+    options.add_highs_option("mip_max_nodes", std::to_string(max_nodes));
+  std::string err, out;
+  {
+    StdoutToFile capture_out("coupling-stats-stdout.txt");
+    StdoutToFile capture_err("coupling-stats-stderr.txt", stderr);
+    REQUIRE(capture_out.active());
+    REQUIRE(capture_err.active());
+    solver.solve(options);
+    err = capture_err.text();
+    out = capture_out.text();
+  }
+  if (max_nodes == 0)
+    REQUIRE(solver.status() == beers::core::StatusCode::OPTIMAL);
+  CouplingRun run;
+  std::istringstream log(out);
+  std::string line;
+  while (std::getline(log, line)) {
+    int before = 0, after = 0;
+    if (std::sscanf(line.c_str(), "[pair-restart] #%*d at node %*d: cols %d->%d",
+                    &before, &after) == 2 &&
+        after < before)
+      run.restarted = true;
+  }
+  std::istringstream in(err);
+  while (std::getline(in, line)) {
+    if (line.rfind("[coupling-stats]", 0) != 0) continue;
+    run.lines += line + "\n";
+    std::sscanf(line.c_str(),
+                "[coupling-stats]   coupling cut rows: pool=%lld; total cut "
+                "rows scanned=%lld",
+                &run.pool, &run.scanned);
+  }
+  return run;
+}
+
+// The variable `name` set to `value` for the scope, and restored.
+struct ScopedEnvironment {
+  const char* name;
+  std::string saved;
+  bool had = false;
+  ScopedEnvironment(const char* n, const char* value) : name(n) {
+    const char* v = std::getenv(name);
+    had = v != nullptr;
+    if (v) saved = v;
+    setEnv(name, value);
+  }
+  ~ScopedEnvironment() {
+    if (had)
+      setEnv(name, saved.c_str());
+    else
+      unsetEnv(name);
+  }
+};
 
 // -V lines of a solve: the instance diagnostics (beers/core) and the root
 // race's reason line (beers/mip, read through a per-process cache before).
@@ -204,4 +283,42 @@ TEST_CASE("verbose-repeated-solves", "[verbosity]") {
   REQUIRE(hasVerboseLines(solveOutput(true)));
   REQUIRE(hasNoVerboseLines(solveOutput(false)));
   REQUIRE(hasVerboseLines(solveOutput(true)));
+}
+
+// The coupling diagnostic of a solve counts that solve's node LPs, on the
+// lambda columns of the model each LP solves, and the solve prints it.
+//   columns  almost every cut row of these solves is a complementarity
+//            cut, which has a lambda and a primal column, so at least 90 %
+//            of the scanned cut rows couple (a stale map gives about 6 %).  The mip-lp solve of bmilplib_110_10 restarts with
+//            fewer columns: a lambda column map kept from before the
+//            restart, or from the first LP of the process, misses coupling
+//            rows.  It runs first so that its first LP is the process's
+//            first under ctest beers_unit_coupling_stats.
+//   repeat   general20 solved twice after it prints the same block twice.
+TEST_CASE("coupling-stats-per-solve", "[verbosity]") {
+  using beers::core::RelaxationMode;
+  const ScopedEnvironment env("BEERS_COUPLING_STATS", "1");
+  const ScopedEnvironment mip_lp("BEERS_ALLOW_MIP_LP", "1");
+  const CouplingRun restarting = couplingStats(
+      "benchmark-mixed-integer/bmilplib_110_10", RelaxationMode::MIP_LP, 1000);
+  const std::string name = "benchmark-interdiction/general20-20-10-20-20-4";
+  const CouplingRun first = couplingStats(name, RelaxationMode::LP_LP, 0);
+  const CouplingRun again = couplingStats(name, RelaxationMode::LP_LP, 0);
+  INFO("mip-lp solve:\n" << restarting.lines << "lp-lp solve:\n"
+                          << first.lines << "lp-lp solve again:\n"
+                          << again.lines);
+  {
+    INFO("precondition: bmilplib_110_10 under mip-lp must restart with "
+         "fewer columns within the node limit; if it no longer does, the "
+         "case needs another restarting instance (not a defect of the "
+         "diagnostic)");
+    REQUIRE(restarting.restarted);
+  }
+  REQUIRE(restarting.scanned > 0);
+  REQUIRE(10 * restarting.pool >= 9 * restarting.scanned);
+  REQUIRE(first.lines.find("[coupling-stats] node LP solves counted: ") !=
+          std::string::npos);
+  REQUIRE(first.scanned > 0);
+  REQUIRE(10 * first.pool >= 9 * first.scanned);
+  REQUIRE(again.lines == first.lines);
 }

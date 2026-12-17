@@ -172,4 +172,4 @@ skip, its switch and the block-split statistic have since been deleted, and
 
 | flag | effect |
 |---|---|
-| `BEERS_COUPLING_STATS` | per node-LP count of coupling cut rows (present + binding), histogram at exit |
+| `BEERS_COUPLING_STATS` | per node-LP count of coupling cut rows (present + binding), histogram at the end of each top-level solve |
