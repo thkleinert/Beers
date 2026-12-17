@@ -3,10 +3,11 @@
 /// @brief  HeuristicFacts: what every KKT heuristic engine knows about the
 ///         solve beside its own state -- the effective KKT bounds the MIP
 ///         core published, the leader/follower twin classes of the KKT
-///         model, the root dual bound as of the root-heuristic callback,
-///         and whether a run that starts now has a point in hand.  One
-///         member of HeuristicManager (`facts`); the drivers get it by
-///         reference.
+///         model, the root dual bound of the latest root heuristic round,
+///         and the point-in-hand test of a run on the points of its round
+///         (RoundPoints).  One member of HeuristicManager (`facts`); the
+///         drivers get it by reference.  Each value has one writer, named
+///         at the value.
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -14,15 +15,37 @@
 #ifndef BEERS_HEURISTIC_FACTS_H
 #define BEERS_HEURISTIC_FACTS_H 1
 
-#include <functional>
 #include <vector>
 
 #include "Highs.h"
 
+#include <beers/core/candidate_injector.h>
 #include <beers/core/heuristic_options.h>
 #include <beers/core/kkt_model.h>
 
 namespace beers { namespace core {
+  // The points a heuristic run starts with, for the point-in-hand test of
+  // the heuristics ledger and report (HeuristicFacts::point_in_hand): the
+  // tree's incumbent as the run's round sees it (`primal_bound`; no
+  // incumbent: |value| >= 1e30) and, in a root heuristic pass, the round's
+  // candidates (`cands`; null outside a pass).  The pass builds one over
+  // its candidate vector and hands it to every driver it calls; a
+  // separation round, the end-of-root fallback and a node call pass the
+  // tree's incumbent alone.
+  struct RoundPoints
+  {
+      double primal_bound = 1e300;
+      const std::vector<HeurCandidate>* cands = nullptr;
+
+      // A point the round may decide on: every built-in candidate that was
+      // produced, a user candidate only once the gate accepted it.
+      static bool in_hand(const HeurCandidate& c);
+      // The smallest objective in hand: the incumbent and every candidate
+      // in hand -- user candidates only when `with_user` (they never seed
+      // a built-in engine).  1e300 when there is none.
+      double best_obj(bool with_user = true) const;
+  };
+
   struct HeuristicFacts
   {
       using Real       = double;
@@ -55,18 +78,11 @@ namespace beers { namespace core {
       // sees the latest of these.
       Real root_dual_bound_ = Real(1e300);
 
-      // Whether the current run started with a point in hand
-      // (RootHeuristicPass::have_point during a root pass; the tree's
-      // incumbent against the root bound otherwise), read by the engines
-      // when they start; set by the pass for its lifetime.
-      std::function<bool()> pass_has_point_;
-
-      // Whether a run that starts now has a point in hand, for the
-      // heuristics report: during a root pass the pass's own have_point()
-      // (pass_has_point_), otherwise the same test on the tree's
-      // incumbent `primal_bound` alone (within kHeuristicPointGap of the root
-      // dual bound; no bound: any incumbent).
-      bool point_in_hand(Real primal_bound) const;
+      // Whether a run that starts now has a point in hand (the heuristics
+      // ledger's account and the report's column): the smallest objective
+      // in `round` within kHeuristicPointGap of the root dual bound (no
+      // bound: any point; heuristicPointInHand).
+      bool point_in_hand(const RoundPoints& round) const;
 
       // Effective bound of KKT column `col` (the model's when none adopted).
       Real eff_lb(const Highs& model, Index col) const;

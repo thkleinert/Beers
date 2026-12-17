@@ -151,12 +151,11 @@ namespace beers
       }
 
       bool
-      GreedyDriver::admit_completion(const HighsCallbackOutput* data_out,
+      GreedyDriver::admit_completion(const RoundPoints& round,
                                      const char* row)
       {
         greedy_.greedy_secs_ = Real(0);
-        greedy_.run_had_point_ =
-          facts_.point_in_hand(data_out->mip_primal_bound);
+        greedy_.run_had_point_ = facts_.point_in_hand(round);
         greedy_.grant_ = budget_.ledger.admit(
           greedy_.run_had_point_, options_.limits.completion_floor,
           std::numeric_limits<Real>::infinity());
@@ -269,6 +268,7 @@ namespace beers
       GreedyDriver::polish_candidate(const HeurCandidate& src,
                        const std::vector<HeurCandidate>& cands,
                        const HighsCallbackOutput* data_out,
+                       const RoundPoints& round,
                        const char* tag)
       {
         HeuristicResults::HeurRunning live_mark(results_, "Polish");
@@ -319,7 +319,7 @@ namespace beers
         // effort budgets from deterministic quantities only").
         // (The cap and the floor: HeuristicOptions::LedgerLimits.)
         const HeuristicLedger::Grant grant = budget_.ledger.admit(
-          facts_.point_in_hand(data_out->mip_primal_bound),
+          facts_.point_in_hand(round),
           options_.limits.polish_floor, options_.limits.polish_cap);
         if (!grant.admitted)
           {
@@ -339,7 +339,7 @@ namespace beers
         // Heuristics report: the row, the point in hand at the start, and
         // the stop (its per-call cap, else its own end).
         const std::string row = std::string(tag).substr(1, std::strlen(tag) - 2);
-        const bool had_point = facts_.point_in_hand(data_out->mip_primal_bound);
+        const bool had_point = facts_.point_in_hand(round);
         const auto polish_stop = [&](Real effort) {
           return effort >= cap ? MipHeuristicTally::kCap
                                : MipHeuristicTally::kOwn;
@@ -470,11 +470,12 @@ namespace beers
                                           std::vector<HeurCandidate>& cands)
       {
         // The ledger's admission (after the face test: a face already
-        // tried is not a call).
+        // tried is not a call), on the tree's incumbent alone.
         if (latches_.greedy_enabled_)
           {
             std::optional<HeurCandidate> gc =
-              run_completion(data_out, "[greedy-sepa]", "greedy-sepa");
+              run_completion(data_out, "[greedy-sepa]", "greedy-sepa",
+                             RoundPoints{data_out->mip_primal_bound});
             // NOTE: this candidate carries producer == kGreedy and is NOT
             // polished -- see polish_candidate's header.  Anyone writing
             // "polish every kGreedy candidate" wires this lane by accident
@@ -487,9 +488,10 @@ namespace beers
 
       std::optional<HeurCandidate>
       GreedyDriver::run_completion(const HighsCallbackOutput* seed,
-                                   const char* tag, const char* row)
+                                   const char* tag, const char* row,
+                                   const RoundPoints& round)
       {
-        if (!admit_completion(seed, row))
+        if (!admit_completion(round, row))
           return std::nullopt;
         // fresh thread: aux solves must not run on the engine thread
         // (thread-local scheduler mismatch; see polish_candidate)
@@ -504,9 +506,11 @@ namespace beers
 
       HeurCandidate
       GreedyDriver::complete_from(const HighsCallbackOutput* seed,
-                                  const char* tag, const char* row)
+                                  const char* tag, const char* row,
+                                  const RoundPoints& round)
       {
-        std::optional<HeurCandidate> gc = run_completion(seed, tag, row);
+        std::optional<HeurCandidate> gc =
+          run_completion(seed, tag, row, round);
         if (gc)
           return std::move(*gc);
         // refused by the ledger: an empty candidate and no table row

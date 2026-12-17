@@ -92,7 +92,8 @@ namespace beers
                                             HeuristicCallPoint call_point,
                                             const HighsCallbackOutput* data_out,
                                             HighsCallbackInput* data_in,
-                                            std::vector<HeurCandidate>* buffer)
+                                            std::vector<HeurCandidate>* buffer,
+                                            const RoundPoints& round)
       {
         UserRunResult res;
         // The user ledger's admission (the same rule as the built-in
@@ -102,8 +103,7 @@ namespace beers
           call_point == HeuristicCallPoint::kNode ? u.name + " (nodes)"
           : call_point == HeuristicCallPoint::kRootSepaRound
             ? u.name + " (sepa)" : u.name;
-        const bool had_point = facts_.point_in_hand(
-          data_out ? Real(data_out->mip_primal_bound) : Real(1e300));
+        const bool had_point = facts_.point_in_hand(round);
         const HeuristicLedger::Grant grant = budget_.user_ledger.admit(
           had_point, options_.limits.user_floor, user_call_cap(u));
         if (!grant.admitted)
@@ -314,7 +314,8 @@ namespace beers
       UserHeuristicHost::root_slot_user(
         RootSlot slot, unsigned user_bits, HeuristicCallPoint user_cp,
         const HighsCallbackOutput* data_out, HighsCallbackInput* data_in,
-        std::vector<HeurCandidate>& cands, bool& stopped_at_bound,
+        std::vector<HeurCandidate>& cands, const RoundPoints& round,
+        bool& stopped_at_bound,
         const std::function<bool()>& proves_optimal)
       {
         if (user_.heuristics.empty())
@@ -345,7 +346,7 @@ namespace beers
               : user_cp;
             const std::size_t n0 = cands.size();
             const UserRunResult res =
-              run_user_heuristic(u, cp, data_out, data_in, &cands);
+              run_user_heuristic(u, cp, data_out, data_in, &cands, round);
             ran = ran || res.ran;
             // A user point at the root bound ends the round like any other
             // (the stop rules see user candidates; only the SEEDS do not).
@@ -376,7 +377,8 @@ namespace beers
             // The user ledger admits and charges the call.
             const UserRunResult res =
               run_user_heuristic(u, HeuristicCallPoint::kRootSepaRound,
-                                 data_out, data_in, &cands);
+                                 data_out, data_in, &cands,
+                                 RoundPoints{data_out->mip_primal_bound});
             ran = ran || res.ran;
           }
         return ran;
@@ -421,7 +423,8 @@ namespace beers
             if (u.sched.backoff && !u.node.due())
               continue;
             const UserRunResult res = run_user_heuristic(
-              u, HeuristicCallPoint::kNode, data_out, data_in, nullptr);
+              u, HeuristicCallPoint::kNode, data_out, data_in, nullptr,
+              RoundPoints{data_out->mip_primal_bound});
             if (!res.ran)
               continue;   // the user ledger refused it
             u.node.secs += det_effort() ? res.effort : res.secs;
