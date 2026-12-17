@@ -10,7 +10,7 @@ instance load (environment_error, beers/util/feature_controls.h).
     variable and its value (or, for an unknown name, the name), and no
     instance load;
   * the same command with a well-formed value of each kind runs to Optimal,
-    and so does one with the CMake package hints BEERS_ROOT and BEERS_DIR;
+    and so does one with the CMake package hint BEERS_ROOT;
   * the switch words of every case (on/off/true/false/yes/no, any case, or
     an integer) are accepted, and a report switch set to 0 is off.
 
@@ -77,7 +77,7 @@ accepted = [
     {"BEERS_LP_SLOW_LOG": "100,bt"},
     {"BEERS_CUT_DIAG": "0"},
     {"BEERS_LP_DUMP": scratch + ",root:1"},
-    {"BEERS_ROOT": "/opt/beers", "BEERS_DIR": "/opt/beers/lib/cmake/beers"},
+    {"BEERS_ROOT": "/opt/beers"},
 ]
 for settings in accepted:
     code, out = run(settings)

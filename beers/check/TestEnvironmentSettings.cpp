@@ -9,7 +9,7 @@
 ///                   an integer list, the slow-log and dump-selection
 ///                   grammars);
 ///         names     every table name is BEERS_*, unique and in name order;
-///                   the two CMake package hints are accepted with any value;
+///                   the CMake package hint is accepted with any value;
 ///         validate  environment_error() is empty for a valid environment
 ///                   and has one line naming the variable, its value and
 ///                   what is accepted for a malformed value, a value out of
@@ -101,8 +101,10 @@ void testKinds() {
             !accepts("BEERS_LP_DUMP", "/tmp,bogus:1") &&
             !accepts("BEERS_LP_DUMP", "/nonexistent-beers-dir,root:1"),
         "dump selection grammar");
-  check(accepts("BEERS_ROOT", "/opt/beers") && accepts("BEERS_DIR", ""),
-        "the CMake package hints take any value");
+  check(accepts("BEERS_ROOT", "/opt/beers") && accepts("BEERS_ROOT", ""),
+        "the CMake package hint takes any value");
+  check(core::find_env_setting("BEERS_DIR") == nullptr,
+        "BEERS_DIR is not a setting");
   check(core::find_env_setting("BEERS_HOME") == nullptr,
         "BEERS_HOME is not a known name");
   check(accepts("BEERS_TEST_LP_PARTS", "anything"),

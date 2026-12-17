@@ -113,8 +113,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   errors), no value may carry whitespace and a number has no hexadecimal
   form, a negative value is refused where it was clamped, and a malformed
   `BEERS_LP_DUMP` in a library fails the solve instead of ending the
-  process. The CMake package hints `BEERS_ROOT` and `BEERS_DIR` are accepted
-  and not read. The full list is in the pull request.
+  process. The CMake package hint `BEERS_ROOT` is accepted and not read. The full list is in the pull request.
 - Environment settings read through `beers/util/env_flag.hpp`: one read
   (`beers_env_value`) and one parser per kind of value, with the engine's
   own copy of the same syntax; the messages about a value name it as

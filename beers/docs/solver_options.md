@@ -19,8 +19,8 @@ table) and the option `bilevel_complementarity_branching_point=node`.
 
 **Environment variables.** The solver reads 82 `BEERS_*` variables and the
 test programs 22 more; each has a row in this file, and the table of their
-kinds below gives the values each one accepts.  Two more names, the CMake
-package hints `BEERS_ROOT` and `BEERS_DIR`, are accepted and not read.
+kinds below gives the values each one accepts.  One more name, the CMake
+package hint `BEERS_ROOT`, is accepted and not read.
 
 | kind | count | names |
 |---|---|---|
@@ -37,7 +37,8 @@ the C interface's `beers_solve` returns `BEERS_ERROR` with the message), and
 in a `Highs` MIP solve of a model with complementarity pairs (a solve
 error).  A library caller's environment is checked only there: a `Highs`
 object solving a model without pairs, a sub-MIP and anything outside a
-solve are not checked.  Each of these stops the run with one line per
+solve are not checked, and a setting read there with a malformed value
+takes its default.  Each of these stops the run with one line per
 variable (`environment_error`, `beers/core/env_settings.cpp`):
 
 * a retired name.  188 names: the 42 in the Replaces column of the
@@ -53,8 +54,8 @@ variable (`environment_error`, `beers/core/env_settings.cpp`):
 Other names (`HIGHS_*` outside the old prefixes, `NO_COLOR`, `TERM`, ...) are
 not checked.  So a `BEERS_*` variable that is not in the table stops the
 solver wherever it is set, a shell that launches a benchmark harness
-included; the two CMake package hints `BEERS_ROOT` and `BEERS_DIR` are the
-names accepted without being settings.
+included; the CMake package hint `BEERS_ROOT` is the one name accepted
+without being a setting.
 
 ### Kinds of the environment variables
 
@@ -70,7 +71,7 @@ exponent (`inf` and `nan` parse but no range admits them); neither may have
 whitespace before or after it, and a number has no hexadecimal form.  Both
 must lie in the range shown.  A test program's variable is read by a unit
 test or a replay program, never by the solver; the solver accepts any value
-of it.  The two CMake package hints are described below.
+of it.  The CMake package hint is described below.
 
 <!-- env-settings-table:begin -->
 | variable | kind | accepts | default |
@@ -98,7 +99,6 @@ of it.  The two CMake package hints are described below.
 | `BEERS_DEBUG_PRESCAN` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
 | `BEERS_DEPTHSTAT` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
 | `BEERS_DETERMINISTIC` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | on |
-| `BEERS_DIR` | CMake hint | any value (a package hint of find_package(beers); not read) | unset |
 | `BEERS_DVS_TIME` | number | a finite number >= 0 | 1 |
 | `BEERS_FACE_CANON_ITERS` | integer | an integer >= 0 | 20000 |
 | `BEERS_FACE_CANON_STATS` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
@@ -187,8 +187,7 @@ of it.  The two CMake package hints are described below.
 
 | Variable | Meaning |
 |---|---|
-| `BEERS_ROOT` | A package root hint that CMake's `find_package(beers)` reads from the environment of a program built against the library. Beers does not read it; the environment check accepts it with any value, so building a consumer with it set does not stop the solver. |
-| `BEERS_DIR` | The same for the package configuration directory hint of `find_package(beers)`. |
+| `BEERS_ROOT` | A package root hint that CMake's `find_package(beers)` (CMake 3.27 and later) reads from the environment of a program built against the library. Beers does not read it; the environment check accepts it with any value, so building a consumer with it set does not stop the solver. |
 
 ## How to read this file (2026-09-10 rewrite)
 

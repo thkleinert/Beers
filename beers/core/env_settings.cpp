@@ -72,7 +72,6 @@ namespace core {
       {"BEERS_DEBUG_PRESCAN", K::kSwitch, "off", 0, 0, false},
       {"BEERS_DEPTHSTAT", K::kSwitch, "off", 0, 0, false},
       {"BEERS_DETERMINISTIC", K::kSwitch, "on", 0, 0, false},
-      {"BEERS_DIR", K::kCMakeHint, "unset", 0, 0, false},
       {"BEERS_DVS_TIME", K::kNumber, "1", 0, kInf, false},
       {"BEERS_FACE_CANON_ITERS", K::kInteger, "20000", 0, kIntMax, false},
       {"BEERS_FACE_CANON_STATS", K::kSwitch, "off", 0, 0, false},
