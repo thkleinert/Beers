@@ -9,6 +9,7 @@
 #ifndef HIGHS_SEARCH_H_
 #define HIGHS_SEARCH_H_
 
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <queue>
@@ -220,6 +221,15 @@ class HighsSearch {
   // Recovery with a temporary default relaxation: evaluates (and, if it
   // stays open, branches) the node with a fresh joint LP.
   NodeResult recoverWithJointRelaxation();
+  // The Beers steps of evaluateNode and branch, each called at its place
+  // there (see their definitions).
+  enum class PinRoundExit { kContinue, kPruned, kReevaluate };
+  void tallyLambdaProbeLpWork(
+      const beers::NodeSolveOutcome& outcome, bool lprobe_reeval,
+      bool _lpp_stats, std::chrono::steady_clock::time_point _lpp_c0);
+  PinRoundExit lambdaProbePinRound(const std::vector<double>& point,
+                                   NodeData& currnode);
+  void offerPairsOfUnansweredNode(const NodeData& currnode);
   // Lambda completion of leaf points (completeLeafLambda), created at its
   // first use: the elastic clean-up LP of this search.
   std::unique_ptr<beers::mip::LambdaCleanupWorker> completionWorker_;

@@ -7,9 +7,12 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Members of HighsSearch written for Beers: the node relaxation it solves
 // through, the node LP load and the leaf completion, the conflict context,
-// and the local queue of open nodes.  The forked
+// the local queue of open nodes, and the Beers steps of evaluateNode (the
+// lambda probe's tally of the node solve and its pin round) and of branch
+// (the pairs of a node LP the engine left unanswered).  The forked
 // beers/forked/mip/HighsSearch.cpp keeps the upstream members.
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <numeric>
 
@@ -187,4 +190,85 @@ HighsSearch::NodeResult HighsSearch::recoverWithJointRelaxation() {
   for (size_t i = stack_size - 1; i < nodestack.size(); ++i)
     nodestack[i].nodeStart = beers::NodeStartHandle();
   return result;
+}
+
+// bilevel_lambda_probing: the node solves' work is the probe gates'
+// yardstick; the first solve of each evaluation is kept apart from the
+// re-solves after a pin round.  The node solve's outcome is booked to
+// lambdaProbeWorker_: its work in every evaluation, and in the first
+// evaluation of the node only (not in a re-evaluation after pins,
+// lprobe_reeval) its work and a call; with the probe statistics on
+// (_lpp_stats) also the solve's route and its time since _lpp_c0.
+void HighsSearch::tallyLambdaProbeLpWork(
+    const beers::NodeSolveOutcome& outcome, const bool lprobe_reeval,
+    const bool _lpp_stats,
+    const std::chrono::steady_clock::time_point _lpp_c0) {
+  lambdaProbeWorker_.lp_ticks_all += outcome.work;
+  if (_lpp_stats) {
+    const LpSolveRoute r =
+        lp ? lp->lastSolveRoute() : LpSolveRoute::kObject;
+    lambdaProbeStatsLp(
+        r == LpSolveRoute::kSpecialised            ? 1
+        : r == LpSolveRoute::kUnanswered ? 2
+                                                   : 0,
+        !lprobe_reeval, outcome.work,
+        std::chrono::duration<double>(std::chrono::steady_clock::now() -
+                                      _lpp_c0)
+            .count());
+  }
+  if (!lprobe_reeval) {
+    lambdaProbeWorker_.lp_ticks += outcome.work;
+    ++lambdaProbeWorker_.lp_calls;
+  }
+}
+
+// evaluateNode's lambda-probe pin round on the node solve's point (see
+// the comment at the call).  kPruned: the pins left the domain infeasible
+// and the node is closed (debug-solution check, tree weight, no open
+// subtree), the caller returns kBoundExceeding; kReevaluate: pins were
+// applied and the caller evaluates the node again; kContinue: no pin.
+HighsSearch::PinRoundExit HighsSearch::lambdaProbePinRound(
+    const std::vector<double>& point, NodeData& currnode) {
+  const bool clean_before = localdom.getChangedCols().empty();
+  const HighsInt npin = lambdaProbeNode(
+      *mipsolver.mipdata_, lambdaProbeWorker_, localdom, point,
+      currnode.domgchgStackPos);
+  // The probes' bound changes are undone, but their columns stay on the
+  // changed list, which evaluateNode's redcost section reads as
+  // "re-evaluate" -- an endless loop.  Nothing is pending unless a pin was
+  // applied.
+  if (npin == 0 && clean_before && !localdom.infeasible())
+    localdom.clearChangedCols();
+  if (localdom.infeasible()) {
+    mipsolver.mipdata_->debugSolution.nodePruned(localdom);
+    localdom.clearChangedCols();
+    treeweight += std::ldexp(1.0, 1 - getCurrentDepth());
+    currnode.opensubtrees = 0;
+    return PinRoundExit::kPruned;
+  }
+  if (npin > 0) {
+    lambdaProbeWorker_.reeval_pending = true;
+    return PinRoundExit::kReevaluate;
+  }
+  return PinRoundExit::kContinue;
+}
+
+// A node LP left without an answer (kNotSolved under
+// bilevel_simplex_solver=beers-lp: the engine declined it, or a time
+// limit, a work limit or an interrupt ended the solve) has no point to
+// select a pair from: every branchable pair is offered
+// as a rejected-leaf pair, so the node is branched on one of them, which
+// loses no solution, instead of being closed.
+void HighsSearch::offerPairsOfUnansweredNode(const NodeData& currnode) {
+  const bool engine_lp =
+      ::beers::core::beers_lp_selected(*mipsolver.options_mip_);
+  if (engine_lp && currnode.branchingdecision.column == -1 &&
+      relaxation_->lastOutcome().status == beers::NodeSolveStatus::kNotSolved &&
+      relaxation_->lastOutcome().point) {
+    const HighsInt numpairs =
+        mipsolver.mipdata_->numComplementarityPairs();
+    rejectedLeafPairs_.resize(size_t(numpairs));
+    std::iota(rejectedLeafPairs_.begin(), rejectedLeafPairs_.end(), 0);
+    filterBranchableRejectedPairs(*relaxation_->lastOutcome().point);
+  }
 }
