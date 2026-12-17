@@ -79,6 +79,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The engine implementation of the simplex solver (`BeersSimplex`) is split
+  into an own-engine part (`BeersSimplexOwnEngine`) and a routes-host part
+  (`BeersSimplexRoutesHost`), and delegates each service to one of them;
+  the engine-to-interface conventions of both (basis status of a fixed
+  variable, sign of the logical column, basis condition) are in
+  `beers/lp_iface/LpEngineConventions.h`, the three status maps side by
+  side in `BeersHighsConversions.h`; no change in behaviour.
 - The node route's engine solve takes its mode (cold route, primal
   simplex, auxiliary LP, work left) as a `SolveMode` parameter instead of
   member flags set before the call and reset after it; no change in
