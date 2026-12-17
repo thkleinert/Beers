@@ -1578,7 +1578,9 @@ bool BeersLpRoutes::BeersLpRoute::coldSolve(
   mode.cold_solve = true;
   mode.aux_solve = aux;
   // The postsolved basis the solver object holds is the solve's carried
-  // start; without it, no basis is carried.
+  // start; without it, no basis is carried.  A solve clears carried as it
+  // starts; one that declines before (its workspace refused) leaves the
+  // clear to afterDecline, which the facade calls after every decline.
   carried = basis_installed;
   // (test hook: an answered solve of a failing stage is discarded as a
   // rejected-pivot decline)

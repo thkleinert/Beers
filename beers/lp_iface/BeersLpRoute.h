@@ -378,14 +378,16 @@ class BeersLpRoutes::BeersLpRoute {
   // How one engine solve runs, beyond its request.  A default value is a
   // plain request of the pair tree, a probe or the integer tree.
   struct SolveMode {
-    // The cold route's solve: a verified unbounded answer is taken, and a
-    // start from the slack basis takes the entry perturbation of the solve
-    // (see solveOnce).  With cold_primal: the primal simplex from a cold
-    // start.
+    // The cold route's solve: a verified unbounded answer is taken, and on
+    // a workspace with the MIP settings (mip_lp) a start from the slack
+    // basis takes the entry perturbation of the solve (see solveOnce).
+    // With cold_primal: the primal simplex from a cold start.
     bool cold_solve = false;
     bool cold_primal = false;
     // A heuristic's auxiliary LP: a verified unbounded answer of the primal
-    // simplex after cost edits is its answer.
+    // simplex after cost edits is its answer, an optimum gets one step of
+    // primal refinement, and with cold_solve a start from the slack basis
+    // perturbs the costed columns as well (see solveOnce).
     bool aux_solve = false;
     // An auxiliary LP's warm request for the primal simplex: the engine's
     // primal simplex runs it.
