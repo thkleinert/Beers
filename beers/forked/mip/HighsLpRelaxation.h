@@ -412,8 +412,9 @@ class HighsLpRelaxation {
   // Bilevel diagnostic (BEERS_COUPLING_STATS): after each solved node LP, count
   // the cut rows whose support spans BOTH a dual-block column (lambda) and a
   // non-lambda column -- i.e. rows that break the primal/dual block-diagonal
-  // structure of the KKT relaxation.  Aggregated into a per-process histogram
-  // dumped at exit.  No-op unless the env var is set.
+  // structure of the KKT relaxation.  Aggregated into the solve's
+  // SeparationDiagnostics::coupling, which the solve reports at its end.
+  // No-op unless the env var is set.
   void recordCouplingStats() const;
 
   void getRow(HighsInt row, HighsInt& len, const HighsInt*& inds,

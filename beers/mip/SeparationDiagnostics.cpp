@@ -120,12 +120,90 @@ void GlobalizeStats::report() const {
                  bpc_dynamism.load(), bpc_unpayable.load(), bpc.load());
 }
 
+void CouplingStats::report() const {
+  if (!enabled || total == 0) return;
+  const double p0 = 100.0 * (double)(total - with_coupling) / (double)total;
+  const double p1 = 100.0 * (double)with_coupling / (double)total;
+  const double pa0 =
+      100.0 * (double)(total - with_coupling_active) / (double)total;
+  const double pa1 = 100.0 * (double)with_coupling_active / (double)total;
+  std::fprintf(stderr, "\n[coupling-stats] node LP solves counted: %lld\n",
+               (long long)total);
+  std::fprintf(stderr, "[coupling-stats] --- PRESENT (cut in LP) ---\n");
+  std::fprintf(stderr,
+               "[coupling-stats]   k==0 (decoupled): %lld (%.2f%%)\n",
+               (long long)(total - with_coupling), p0);
+  std::fprintf(stderr,
+               "[coupling-stats]   k>=1: %lld (%.2f%%)\n",
+               (long long)with_coupling, p1);
+  std::fprintf(stderr,
+               "[coupling-stats]   coupling cut rows: pool=%lld;"
+               " total cut rows scanned=%lld\n",
+               (long long)coupling_pool, (long long)total_cut_rows);
+  std::fprintf(stderr, "[coupling-stats]   k_present histogram (k:count):");
+  for (const auto& kv : khist)
+    std::fprintf(stderr, " %d:%lld", kv.first, (long long)kv.second);
+  std::fprintf(stderr, "  (max k=%d)\n", max_k);
+  std::fprintf(stderr,
+               "[coupling-stats] --- ACTIVE (binding, nonbasic slack ="
+               " true Schur border) ---\n");
+  std::fprintf(stderr,
+               "[coupling-stats]   k_active==0 (basis decoupled): %lld"
+               " (%.2f%%)\n",
+               (long long)(total - with_coupling_active), pa0);
+  std::fprintf(stderr,
+               "[coupling-stats]   k_active>=1: %lld (%.2f%%)\n",
+               (long long)with_coupling_active, pa1);
+  std::fprintf(stderr,
+               "[coupling-stats]   active coupling rows: pool=%lld\n",
+               (long long)coupling_active_pool);
+  std::fprintf(stderr, "[coupling-stats]   k_active histogram (k:count):");
+  for (const auto& kv : khist_active)
+    std::fprintf(stderr, " %d:%lld", kv.first, (long long)kv.second);
+  std::fprintf(stderr, "  (max k_active=%d)\n", max_k_active);
+  if (no_basis)
+    std::fprintf(stderr,
+                 "[coupling-stats]   (%lld solves had no valid basis;"
+                 " k_active skipped there)\n",
+                 (long long)no_basis);
+}
+
+void RoundDepthStat::report() const {
+  if (!enabled) return;
+  long tr = 0, ti = 0;
+  for (int i = 0; i < 13; ++i) {
+    tr += rounds[i].load();
+    ti += improving[i].load();
+  }
+  std::fprintf(stderr,
+               "[depthstat-round] node sepa rounds %ld, bound-improving %ld "
+               "(%.1f%%), maxdepth %ld\n",
+               tr, ti, tr ? 100.0 * ti / tr : 0.0, maxdepth.load());
+  const long c = calls.load();
+  std::fprintf(stderr,
+               "[depthstat-loop] separate() calls %ld, loop rounds %ld "
+               "(%.3f/call), multi-round calls %ld (%.1f%%)\n",
+               c, looprounds.load(), c ? double(looprounds.load()) / c : 0.0,
+               multi.load(), c ? 100.0 * multi.load() / c : 0.0);
+  for (int i = 0; i < 13; ++i) {
+    const long r = rounds[i].load();
+    if (!r) continue;
+    std::fprintf(stderr,
+                 "[depthstat-round]   d=%-8s rounds %8ld (%5.1f%%) improving "
+                 "%8ld (%5.1f%%)\n",
+                 kCutDepthName[i], r, 100.0 * r / std::max(1L, tr),
+                 improving[i].load(), 100.0 * improving[i].load() / r);
+  }
+}
+
 void SeparationDiagnostics::report() const {
   globalize.report();
   floor.report();
   cut_depth.report();
   candidates.report();
   cut.report();
+  coupling.report();
+  round_depth.report();
 }
 
 }  // namespace mip

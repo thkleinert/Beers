@@ -7,7 +7,7 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/mip/SeparationHelpers.h
  * @brief Free helpers of the forked separation: whether the generic MIP
- * separators run, and the node-depth statistics of the separation rounds.
+ * separators run, and the depth bucket of the depth statistics.
  */
 #ifndef BEERS_MIP_SEPARATION_HELPERS_H_
 #define BEERS_MIP_SEPARATION_HELPERS_H_
@@ -38,34 +38,14 @@ inline bool genericSeparation(const HighsMipSolver& mipsolver) {
 }
 
 // The log2(depth) bucket of the depth statistics (BEERS_DEPTHSTAT=1): of the
-// separation rounds (DepthStat below) and of the node cuts
-// (ComplementarityCuts.cpp).
+// separation rounds (RoundDepthStat) and of the node cuts (CutDepthStat),
+// both in beers/mip/SeparationDiagnostics.h.
 inline int depthBucket(HighsInt d) {
   if (d <= 0) return 0;
   int b = 1;
   while ((HighsInt{1} << b) <= d && b < 12) ++b;
   return b;  // 1 -> depth 1, 2 -> 2..3, 3 -> 4..7, ...
 }
-// TEMPORARY INSTRUMENTATION (BEERS_DEPTHSTAT=1): where in the tree do node
-// separation rounds happen, and where do they actually lift the node LP
-// bound?  Bucketed by log2(depth).  Counts main-solve node rounds only.
-struct DepthStat {
-  const bool enabled = std::getenv("BEERS_DEPTHSTAT") != nullptr;
-  std::atomic<long> rounds[13];
-  std::atomic<long> improving[13];
-  std::atomic<long> maxdepth{0};
-  // Round-loop shape: how many separate() calls and how many of them ran
-  // more than one separationRound.
-  std::atomic<long> calls{0}, multi{0}, looprounds{0};
-  DepthStat() {
-    for (int i = 0; i < 13; ++i) {
-      rounds[i].store(0);
-      improving[i].store(0);
-    }
-  }
-  ~DepthStat();
-};
-extern DepthStat dstat;
 
 }  // namespace mip
 }  // namespace beers

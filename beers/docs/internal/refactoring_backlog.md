@@ -104,9 +104,6 @@ the same code and start after it is merged.
   shared verdict on NaN** (`hasViolatedComplementarityPair` row loop and
   both loops of `collectViolatedPairs`); they are left open-coded for that
   reason.
-- **Diagnostics.** The global `dstat` and `g_coupling_stats`
-  (`beers/mip/LpRelaxationMembers.cpp`); the latter builds its column map
-  once per process, so its numbers are wrong in a second solve of a process.
 - **Complementarity presolve** (`beers/presolve/ComplementarityPresolve.cpp`,
   about 2,800 lines, state on `HPresolve`) and the complementarity
   propagation queue as loose members of `HighsDomain`.

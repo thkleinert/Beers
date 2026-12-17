@@ -348,8 +348,9 @@ if (!submip && options_mip_->output_flag &&
 }
 // The complementarity separator statistics of this solve and its
 // sub-MIPs (BEERS_CUT_DIAG, BEERS_CANDSTAT, BEERS_DEPTHSTAT,
-// BEERS_FLOORSTAT, BEERS_COMPL_GLOBAL_STATS), to stderr whatever
-// output_flag says, by every top-level solve of a model with pairs.
+// BEERS_FLOORSTAT, BEERS_COMPL_GLOBAL_STATS, BEERS_COUPLING_STATS), to
+// stderr whatever output_flag says, by every top-level solve of a model
+// with pairs.
 if (!submip && mipdata_->counters_.separation_diagnostics &&
     (!orig_model_->bilevel_.pairs.empty() ||
      !orig_model_->bilevel_.row_pairs.empty()))

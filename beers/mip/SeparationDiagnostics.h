@@ -7,25 +7,30 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/mip/SeparationDiagnostics.h
  * @brief The env-gated statistics of the complementarity cut separator,
+ * of the separation rounds and of the coupling cut rows in the node LPs,
  * held once per MIP solve.
  *
- * The separator increments the members; the solve's report
- * (HighsMipSolver::reportSolveDiagnostics) prints them to stderr.  No
- * decision reads them.  A solve's sub-MIPs count into the object of the
- * solve that started them (HighsMipSolver::separation_diagnostics_), so one
- * solve prints one block.
+ * The separator, the separation loop and the LP relaxation increment the
+ * members; the solve's report (HighsMipSolver::reportSolveDiagnostics)
+ * prints them to stderr.  No decision reads them.  A solve's sub-MIPs count
+ * into the object of the solve that started them (HighsMipSolver::
+ * separation_diagnostics_), so one solve prints one block.
  *
- * Threads: the tree workers and their sub-MIPs separate concurrently.  The
- * atomic members are written without further protection; CutDiag's plain
- * fields are written under the separator's diagnostic mutex, which
- * serialises separation while CutDiag or GlobalizeStats is enabled (see
- * ComplementarityCuts::separateLpSolution).
+ * Threads: the tree workers and their sub-MIPs separate and solve LPs
+ * concurrently.  The atomic members are written without further
+ * protection; CutDiag's plain fields are written under the separator's
+ * diagnostic mutex, which serialises separation while CutDiag or
+ * GlobalizeStats is enabled (see ComplementarityCuts::separateLpSolution);
+ * CouplingStats' plain fields are written under its own mutex.
  */
 #ifndef BEERS_MIP_SEPARATION_DIAGNOSTICS_H_
 #define BEERS_MIP_SEPARATION_DIAGNOSTICS_H_
 
 #include <atomic>
+#include <cstdint>
 #include <cstdlib>
+#include <map>
+#include <mutex>
 
 namespace beers {
 namespace mip {
@@ -147,14 +152,60 @@ struct GlobalizeStats {
   void report() const;
 };
 
+// BEERS_DEPTHSTAT=1: where in the tree the node separation rounds of the
+// main solve (its sub-MIPs apart) happen, and where they lift the node LP
+// bound, per log2 depth bucket; and the shape of the round loop: how many
+// separate() calls, and how many of them ran more than one round.
+struct RoundDepthStat {
+  const bool enabled = depthStatOn();
+  std::atomic<long> rounds[13];
+  std::atomic<long> improving[13];
+  std::atomic<long> maxdepth{0};
+  std::atomic<long> calls{0}, multi{0}, looprounds{0};
+  RoundDepthStat() {
+    for (int i = 0; i < 13; ++i) {
+      rounds[i].store(0);
+      improving[i].store(0);
+    }
+  }
+  void report() const;
+};
+
+// BEERS_COUPLING_STATS=1: per solved node LP (HighsLpRelaxation::
+// recordCouplingStats), the cut rows whose support spans both a dual
+// (lambda) column and another column, which break the primal/dual block
+// structure of the KKT relaxation.  A coupling row is active (binding) when
+// its slack is nonbasic at the vertex: it then puts a structural into the
+// border of the basis.  A present but slack row keeps the basis block
+// triangular.  The variable is read when the solve starts, so each solve
+// of a process follows the environment it starts with.
+struct CouplingStats {
+  const bool enabled = std::getenv("BEERS_COUPLING_STATS") != nullptr;
+  std::mutex mu;
+  int64_t total = 0;            // node LP solves counted
+  int64_t with_coupling = 0;    // solves with a coupling cut row (k >= 1)
+  int64_t total_cut_rows = 0;   // cut rows scanned
+  int64_t coupling_pool = 0;    // coupling cut rows
+  std::map<int, int64_t> khist; // k present -> solves
+  int max_k = 0;
+  int64_t with_coupling_active = 0;
+  std::map<int, int64_t> khist_active;  // k active -> solves
+  int max_k_active = 0;
+  int64_t coupling_active_pool = 0;
+  int64_t no_basis = 0;  // solves without a basis (k active not counted)
+  void report() const;
+};
+
 struct SeparationDiagnostics {
   CutDiag cut;              // ComplementarityCuts
   CandStat candidates;      // ComplementarityCuts
   CutDepthStat cut_depth;   // ComplementarityCuts
   FloorStat floor;          // ComplementarityCuts
   GlobalizeStats globalize; // ComplementarityCuts
+  CouplingStats coupling;   // HighsLpRelaxation
+  RoundDepthStat round_depth;  // HighsSeparation
   // Prints every enabled member to stderr: globalization, floor, cut depth,
-  // candidates and the cut diagnostics.
+  // candidates, the cut diagnostics, the coupling rows and the round depths.
   void report() const;
 };
 
