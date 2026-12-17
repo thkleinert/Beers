@@ -802,7 +802,9 @@ class DualSimplex {
     bool inverseScalesExact() const { return ds_.invScaleExact_; }
     // The Lagrangian bound L(y) of the current basis (lagrangianBound) and
     // the full Optimal verification (verifyFullPass), called on the
-    // engine's state as it is.
+    // engine's state as it is.  Both write what they write inside a solve:
+    // the bound and verification state, the reduced costs and the
+    // counters.
     bool lagrangianBound(double& bound) { return ds_.lagrangianBound(bound); }
     bool verifyFullPass() { return ds_.verifyFullPass(); }
 

@@ -3,11 +3,11 @@
 // HighsBasis, HighsBasisStatus, ObjSense) and the engine's neutral ones
 // (beers/lp/LpTypes.h: LpModel, LpBasis, LpBasisStatus, LpSense), the
 // engine's and the routes' statuses as the object's model status, and the
-// object's statuses as the neutral ones, used by
-// the lp_iface units that translate between the two sides (BeersSimplex,
-// BeersObjectLp, the request dump) and by the replay tool.  The engine and
-// the neutral lp_iface units name neither them nor the object's types; the
-// test programs build their models by hand.
+// object's statuses as the neutral ones, used by the units that hold a
+// solver object (lp_iface, data, padm, mip, core), the replay tool and the
+// lp_iface tests.  The engine and the neutral lp_iface units name neither
+// them nor the object's types; the engine's test programs build their
+// models by hand.
 //
 // The two basis-status enums have the same values, so a status converts
 // by a cast; the static_asserts below state the correspondence.
