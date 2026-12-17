@@ -35,7 +35,6 @@
 #include "beers/mip/HeuristicCandidate.h"
 #include "mip/CutSafety.h"
 #include "beers/mip/MipHeuristicHook.h"
-#include "beers/mip/RepairLp.h"
 #include "mip/HighsPseudocost.h"
 #include "mip/HighsRedcostFixing.h"
 #include "beers/mip/SdRootAggregate.h"
