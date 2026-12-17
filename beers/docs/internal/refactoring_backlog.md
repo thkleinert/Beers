@@ -123,10 +123,13 @@ the same code and start after it is merged.
   differ on purpose (default branch, dual status, when Infeasible is
   answered, the trivial objective bound); a shared mapping of the seven
   statuses is possible, a shared switch is not.
-- **The node route passes its solve mode through six member flags** set
-  before `solve()` and reset after it; the primal retry after a decline is
-  written twice; the routes facade reaches into the route's state in about
-  125 places. A `SolveMode` parameter, then the cold route as its own unit.
+- **The node route and its cold route are one class**, and the routes
+  facade reaches into the route's state in about 125 places. The cold
+  route as its own unit. The engine's primal retry after a decline is
+  written twice, as two rules: the heuristic-LP retry in `trySolve` starts
+  from the basis the declined solve reached, after a first solve outside
+  the cold route; the cold route's retry starts from the slack basis and
+  only when no postsolved basis was installed.
 - **The ratio test's largest-pivot tie-break** (`RatioTest::Input::tieBreak`
   false: largest |ahat|, lowest index) is reached only by the ratio test's
   own unit tests; the engine always sets the seeded tie-break. Deleting it
