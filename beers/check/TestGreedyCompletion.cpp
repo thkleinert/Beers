@@ -85,7 +85,6 @@ std::unique_ptr<BilevelGreedy> completion(const KktModel& kkt) {
   return g;
 }
 
-constexpr double kNoIncumbent = 1e300;
 constexpr double kCap = 10.0;
 
 // The model's own column bounds, to adopt as effective bounds with changes.
@@ -104,7 +103,7 @@ TEST_CASE("completion-is-the-follower-optimum-at-the-leader", "[greedy]") {
   auto g = completion(bard());
   // x = 3: y(3) = max(0, 2.5, 0) = 2.5 with R4 the only tight row, so the
   // follower dual is unique: lambda_3 = 1/2.  F = 3 - 10 = -7.
-  REQUIRE(g->run({3.0}, kNoIncumbent, kCap));
+  REQUIRE(g->run({3.0}, kCap));
   REQUIRE(g->best_primal().size() == 2);
   CHECK(g->best_primal()[kX] == 3.0);
   CHECK(g->best_primal()[kY] == Approx(2.5).margin(1e-9));
@@ -117,21 +116,22 @@ TEST_CASE("completion-is-the-follower-optimum-at-the-leader", "[greedy]") {
   }
   CHECK(std::strcmp(g->completion_seed(), "root-lp") == 0);
   // x = 1.5: y = max(1.5, 0.25, 0) = 1.5 on the R1 branch, F = 1.5 - 6.
-  REQUIRE(g->run({1.5}, kNoIncumbent, kCap));
+  REQUIRE(g->run({1.5}, kCap));
   CHECK(g->best_primal()[kY] == Approx(1.5).margin(1e-9));
   CHECK(g->best_obj() == Approx(-4.5).margin(1e-9));
   CHECK(g->best_duals()[0] == Approx(1.0).margin(1e-9));
   // x = 4, the bilevel optimum
-  REQUIRE(g->run({4.0}, kNoIncumbent, kCap));
+  REQUIRE(g->run({4.0}, kCap));
   CHECK(g->best_primal()[kY] == Approx(4.0).margin(1e-9));
   CHECK(g->best_obj() == Approx(-12.0).margin(1e-9));
 }
 
 TEST_CASE("completion-is-returned-whatever-the-incumbent", "[greedy]") {
-  // A point is returned when one was produced, also when it does not beat
-  // the incumbent (the polish may still improve a dominated point).
+  // A point is returned when one was produced: the completion takes no
+  // incumbent, so a point that does not beat the solver's incumbent is
+  // returned too (the polish may still improve a dominated point).
   auto g = completion(bard());
-  CHECK(g->run({3.0}, -100.0, kCap));
+  CHECK(g->run({3.0}, kCap));
   CHECK(g->best_obj() == Approx(-7.0).margin(1e-9));
 }
 
@@ -142,7 +142,7 @@ TEST_CASE("completion-takes-the-follower-lp-vertex-on-a-tie", "[greedy]") {
   // with the duals of that very solve.  Any optimal vertex has y1 or y2
   // positive, so its dual is the unique lambda = 1, mu = 0.
   auto g = completion(fork_model());
-  REQUIRE(g->run({0.5}, kNoIncumbent, kCap));
+  REQUIRE(g->run({0.5}, kCap));
   const Point& xy = g->best_primal();
   REQUIRE(xy.size() == 3);
   CHECK(xy[1] + xy[2] == Approx(0.5).margin(1e-9));
@@ -160,10 +160,10 @@ TEST_CASE("completion-of-an-infeasible-leader", "[greedy]") {
   // fallback seed of the high-point relaxation never runs: no point.
   auto g = completion(bard());
   CHECK(g->fc_num_elastic() == 0);
-  CHECK_FALSE(g->run({0.5}, kNoIncumbent, kCap));
+  CHECK_FALSE(g->run({0.5}, kCap));
   CHECK(std::strcmp(g->completion_seed(), "root-lp") == 0);
   // the engine stays usable for the next leader
-  CHECK(g->run({3.0}, kNoIncumbent, kCap));
+  CHECK(g->run({3.0}, kCap));
 }
 
 TEST_CASE("completion-of-a-leader-without-an-upper-level-feasible-response",
@@ -174,7 +174,7 @@ TEST_CASE("completion-of-a-leader-without-an-upper-level-feasible-response",
   // y = 3 - x <= 1.5 is upper-level feasible and F = -2x - y = -x - 3.
   auto g = completion(tent());
   CHECK(g->fc_num_elastic() == 1);
-  REQUIRE(g->run({1.0}, kNoIncumbent, kCap));
+  REQUIRE(g->run({1.0}, kCap));
   CHECK(std::strcmp(g->completion_seed(), "hpr") == 0);
   const double x = g->best_primal()[0], y = g->best_primal()[1];
   CHECK(x >= 1.5 - 1e-9);
@@ -184,9 +184,9 @@ TEST_CASE("completion-of-a-leader-without-an-upper-level-feasible-response",
   // a service that must answer exactly the leader it is handed
   auto exact = completion(tent());
   exact->set_hpr_fallback(false);
-  CHECK_FALSE(exact->run({1.0}, kNoIncumbent, kCap));
+  CHECK_FALSE(exact->run({1.0}, kCap));
   // a leader with a feasible response needs no fallback
-  REQUIRE(exact->run({1.8}, kNoIncumbent, kCap));
+  REQUIRE(exact->run({1.8}, kCap));
   CHECK(std::strcmp(exact->completion_seed(), "root-lp") == 0);
   CHECK(exact->best_primal()[1] == Approx(1.2).margin(1e-9));
   CHECK(exact->best_obj() == Approx(-4.8).margin(1e-9));
@@ -195,7 +195,7 @@ TEST_CASE("completion-of-a-leader-without-an-upper-level-feasible-response",
 TEST_CASE("completion-clamps-the-leader-into-its-box", "[greedy]") {
   // Tent, x = 2.5 is clamped to 2: y = 1, F = -5 (the bilevel optimum).
   auto g = completion(tent());
-  REQUIRE(g->run({2.5}, kNoIncumbent, kCap));
+  REQUIRE(g->run({2.5}, kCap));
   CHECK(g->best_primal()[0] == 2.0);
   CHECK(g->best_primal()[1] == Approx(1.0).margin(1e-9));
   CHECK(g->best_obj() == Approx(-5.0).margin(1e-9));
@@ -208,7 +208,7 @@ TEST_CASE("completion-clamps-the-leader-into-its-box", "[greedy]") {
                          nl, nf);
   CHECK(nl == 1);
   CHECK(nf == 0);
-  REQUIRE(g->run({2.5}, kNoIncumbent, kCap));
+  REQUIRE(g->run({2.5}, kCap));
   CHECK(g->best_primal()[0] == 1.75);
   CHECK(g->best_obj() == Approx(-4.75).margin(1e-9));
 }
@@ -219,22 +219,22 @@ TEST_CASE("completion-rounds-an-integer-leader", "[greedy]") {
   // the double below 3.5 and x = 2.5 (half to even would give 2: y = 1,
   // F = -2) at x = 3 (y = 2.5, F = -7).
   auto g = completion(bard_int());
-  REQUIRE(g->run({3.6}, kNoIncumbent, kCap));
+  REQUIRE(g->run({3.6}, kCap));
   CHECK(g->best_primal()[kX] == 4.0);
   CHECK(g->best_obj() == Approx(-12.0).margin(1e-9));
-  REQUIRE(g->run({3.5}, kNoIncumbent, kCap));
+  REQUIRE(g->run({3.5}, kCap));
   CHECK(g->best_primal()[kX] == 4.0);
-  REQUIRE(g->run({std::nextafter(3.5, 0.0)}, kNoIncumbent, kCap));
+  REQUIRE(g->run({std::nextafter(3.5, 0.0)}, kCap));
   CHECK(g->best_primal()[kX] == 3.0);
   CHECK(g->best_obj() == Approx(-7.0).margin(1e-9));
-  REQUIRE(g->run({2.5}, kNoIncumbent, kCap));
+  REQUIRE(g->run({2.5}, kCap));
   CHECK(g->best_primal()[kX] == 3.0);
   CHECK(g->best_primal()[kY] == Approx(2.5).margin(1e-9));
   CHECK(g->best_obj() == Approx(-7.0).margin(1e-9));
   // a continuous leader is taken as it is: x = 3.6, y = (10.8 - 4)/2 = 3.4,
   // F = 3.6 - 13.6
   auto c = completion(bard());
-  REQUIRE(c->run({3.6}, kNoIncumbent, kCap));
+  REQUIRE(c->run({3.6}, kCap));
   CHECK(c->best_primal()[kX] == 3.6);
   CHECK(c->best_primal()[kY] == Approx(3.4).margin(1e-9));
   CHECK(c->best_obj() == Approx(-10.0).margin(1e-9));
@@ -260,7 +260,7 @@ TEST_CASE("dual-gate-tolerance", "[greedy][gate]") {
     int nl = 0, nf = 0;
     g->apply_column_bounds(lb, ub, first_dual, nl, nf);
     g->set_gate_tolerance(0.25);
-    REQUIRE(g->run({3.0}, kNoIncumbent, kCap));
+    REQUIRE(g->run({3.0}, kCap));
     CHECK(g->sel_checked() == 1);
     CHECK(g->sel_violated() == (violated ? 1 : 0));
     CHECK(g->sel_ok() == 0);
@@ -284,7 +284,7 @@ TEST_CASE("dual-gate-selects-an-optimal-dual-inside-the-box",
   ub[kL3] = 2.0;
   int nl = 0, nf = 0;
   g->apply_column_bounds(lb, ub, first_dual, nl, nf);
-  REQUIRE(g->run({4.0}, kNoIncumbent, kCap));
+  REQUIRE(g->run({4.0}, kCap));
   CHECK(g->sel_violated() == 1);
   CHECK(g->sel_ok() == 1);
   const Point& d = g->best_duals();
@@ -310,10 +310,10 @@ TEST_CASE("completion-needs-more-than-the-minimum-time", "[greedy][budget]") {
   // follower solve the whole cap, and that solve refuses at 1e-4 or less.
   auto g = completion(bard());
   g->set_tick_budget(1e9);
-  CHECK_FALSE(g->run({3.0}, kNoIncumbent, 0.0));
-  CHECK_FALSE(g->run({3.0}, kNoIncumbent, 1e-4));
+  CHECK_FALSE(g->run({3.0}, 0.0));
+  CHECK_FALSE(g->run({3.0}, 1e-4));
   CHECK(g->tally(0).solves == 0);
-  CHECK(g->run({3.0}, kNoIncumbent, std::nextafter(1e-4, 1.0)));
+  CHECK(g->run({3.0}, std::nextafter(1e-4, 1.0)));
   CHECK(g->tally(0).solves == 1);
   CHECK(g->tally(0).work_stops == 0);
 }
@@ -324,11 +324,11 @@ TEST_CASE("completion-under-a-tick-budget", "[greedy][budget]") {
   // without a point.
   auto g = completion(bard());
   g->set_tick_budget(1e-9);
-  CHECK_FALSE(g->run({3.0}, kNoIncumbent, kCap));
+  CHECK_FALSE(g->run({3.0}, kCap));
   CHECK(g->tally(0).work_stops == 1);
   auto h = completion(bard());
   h->set_tick_budget(1e9);
-  REQUIRE(h->run({3.0}, kNoIncumbent, kCap));
+  REQUIRE(h->run({3.0}, kCap));
   CHECK(h->ticks_used() > 0.0);
   CHECK(h->tally(0).work_stops == 0);
 }
