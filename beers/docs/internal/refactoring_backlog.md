@@ -47,7 +47,7 @@ Read `AGENTS.md` first. In addition:
 A pull request in work (#532, issue #461) replaces the budget logic of the
 heuristics with one ledger per solve: `heuristic_budget.*`, admission and
 caps at the call sites in `root_heuristic_pass`, the drivers and the node
-cadence, and rows of `heuristic_report`. The first three items below touch
+cadence, and rows of `heuristic_report`. The first two items below touch
 the same code and start after it is merged.
 
 - **The root pass does three drivers' work.** `RootHeuristicPass` holds the
@@ -63,10 +63,6 @@ the same code and start after it is merged.
   that every driver's `point_in_hand` calls back into the pass. Give each
   value one writer and pass the round's state explicitly. One step can
   change the heuristics report.
-- **Heuristic options are not resolved in one place.** Five environment
-  reads sit outside `HeuristicOptions::resolve`, one of them on every call,
-  and the caps of the dual-vertex search and the no-point cap come from a
-  configuration struct in `beers/mip/root_primal.hpp`.
 - **Smaller.** Every driver constructor takes the same six shared
   references; the strategy-cut diagnostic lives in `HeuristicReport` and
   keeps a counter on the manager; `KktView` exposes the whole lower-level

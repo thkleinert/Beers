@@ -20,8 +20,6 @@
 #include <unordered_set>
 #include <vector>
 
-#include <beers/util/env_flag.hpp>
-
 namespace beers { namespace core {
   struct HeuristicLatches
   {
@@ -62,17 +60,16 @@ namespace beers { namespace core {
       bool last_pass_found_ = false;
 
       // Hard-stop for node PADM, the built-in node heuristic: after
-      // node_heur_dry_max_ CONSECUTIVE Dive callbacks in which it actually
+      // node_heur_dry_max CONSECUTIVE Dive callbacks in which it actually
       // ran but did not improve the incumbent, latch it off for the rest of
       // the solve.  Conservative: never fires
-      // before a run has had its chance.  BEERS_NODE_HEUR_DRY_MAX=0 opts out.
-      // (motivating measurement: docs/heuristics.md)
+      // before a run has had its chance.  The limit is the resolved
+      // HeuristicOptions::node_heur_dry_max (BEERS_NODE_HEUR_DRY_MAX; 0 opts
+      // out).  (motivating measurement: docs/heuristics.md)
       bool  node_heur_off_ = false;             // latched off for the solve
       Count node_heur_dry_streak_ = Count(0);   // consecutive dry Dive passes
       bool  node_heur_ran_this_call_ = false;   // any heuristic ran this call
       bool  node_heur_improved_this_call_ = false;  // any injected this call
-      Count node_heur_dry_max_ = Count(std::max(
-          0, ::beers::util::beers_env_int("BEERS_NODE_HEUR_DRY_MAX", 8)));
   };
 
 }}  // namespace beers::core

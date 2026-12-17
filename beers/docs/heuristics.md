@@ -649,7 +649,9 @@ heuristic excluded ("Heuristics report", [determinism.md](determinism.md),
 "The solve's own work"), summed over the tree workers. The MIP solver hands
 W over before every heuristic call (`MipHeuristicHook::noteSolveWork`) and
 marks the end of the first root evaluation (`noteRootEnd`). W is in effort
-seconds of ticks in both modes.
+seconds of ticks in both modes. IPX and crossover book no work, so at `-j` >= 2,
+where the root LP race runs IPX lanes, W and with it the shares q W are too
+small by their work (open: issue #560).
 
 **Two accounts.** Each has an offset for the root; in the tree it keeps
 what the root spent of the offset (the rest lapses), for N at least O, plus
@@ -701,13 +703,19 @@ first point (`PadmDriver::charge_ledger`).
 
 The floors and caps have one home, `HeuristicOptions::LedgerLimits`,
 resolved once per solve (`BEERS_DVS_TIME` is the DVS cap's test hook); the
-rule's own constants O, q and N are `HeuristicLedger`'s. Every grant is then
+walk parameters of the dual-vertex search are `HeuristicOptions::DvsWalk`, and
+the settings the heuristics read from the environment (`BEERS_DVS_TIME`,
+`BEERS_NODE_HEUR_DRY_MAX`, `BEERS_PADM_PROBE`,
+`BEERS_TEST_PADM_LANES_SEQUENTIAL`) reach the heuristics through
+`HeuristicOptions::resolve` only (the option check before the solve also
+looks at `BEERS_TEST_PADM_LANES_SEQUENTIAL`); the rule's own constants O, q and N are `HeuristicLedger`'s. Every grant is then
 clamped like before to the effort and the `-t` wall left (`heur_budget`).
 The root pass's own stop between engines is the `-t` wall deadline only.
 
 **What stays outside.** The guessed-cutoff sub-MIP (its LP-iteration
 schedule), the stock HiGHS heuristics and the root lambda overlay keep their
-own budgets. Kept as before: the polish's cap, DVS's dry windows and its
+own budgets (the stock heuristics and the guessed-cutoff sub-MIP joining the
+ledger: issue #559). Kept as before: the polish's cap, DVS's dry windows and its
 root-LP-cost skip, CLNS's 100 dry nodes and node limit, PADM's progress
 probe, `padm_node_freq`, the node dry-streak latch, and the per-block-type
 PADM parameters of issue #433 except the clamp factor.
@@ -738,6 +746,11 @@ gone, since the ledger's N account bounds such runs now. Node PADM has no
 warm-up: the tree's accounts grow with W, so an easy instance finishes
 before q W buys a run.
 
+Open in issue #558: whether node PADM adds value under `mip-lp` at all, a
+node admission by the measured cost of the instance's first block solve,
+and a warm start of the block's root LP; the second block-solve census
+behind it is in [measured_negatives.md](measured_negatives.md).
+
 **PADM lanes** (`-j` >= 2) are admitted at their launch on the account the
 pass is on then, and charged at the join in their fixed order; at `-j` >= 2
 the root can overdraw by the lanes' running caps, the accepted price of not
@@ -759,7 +772,9 @@ with no built-in default.
 **What a call charges when it fails.** An engine that throws is charged
 the effort its counters hold: the completion and the polish catch the throw
 on their lane and charge the follower LP's and the polish LP's ticks, a
-DVS walk charges its effort model, and a PADM run that throws inside a
+DVS walk charges its effort model (except after a throw that does not come
+from an LP solve, such as `std::bad_alloc`: the walk sets `stats_.effort`
+only in `finish()`, so such a walk charges 0), and a PADM run that throws inside a
 block solve charges its run ticks up to its budget (`padm_run_core`'s
 give-up path). Two costs are not charged, stated as limitations: a PADM
 lane that throws while building its own instance (the lane's outer catch:
@@ -774,9 +789,12 @@ after the first-root-LP pass, and a restarted root after the root before.
 
 **Report.** Under `-V` the Heuristics table ("Heuristics report") ends with
 one line per ledger: the allowance and spend of P and N at the end of the
-root and the allowance, spend and what is left at the end of the solve, and
-the sum of the charging rows (P part + N part), which equals the spend. A
-call its account refused counts under `skipped` on its row.
+root and the allowance, spend and what is left at the end of the solve, the
+sum of the charging rows (P part + N part), which equals the spend, and the
+root's N spend above N that the tree does not count (`N forgiven`, 0 below
+N), so that left = max(0, allowance - spent + forgiven) holds on the line
+for both accounts (P has nothing forgiven). A call its account refused
+counts under `skipped` on its row.
 
 # Heuristics report (issue #461, 2026-12-15)
 
@@ -793,21 +811,21 @@ the old fire-count summary (bmilplib_460_1, `-r mip-lp -t 300 -j 1 -V`):
                      3.909 probe, 0.128 SD root, 0.000 root race
                      tree workers: 26.879 master, 0.000 others, 0.000 retired
 ...
-  Heuristics         4 runs, 52.759 effort-s booked, 25.655 s wall (stock HiGHS heuristics not counted)
+  Heuristics         5 runs, 47.901 effort-s booked, 25.452 s wall (stock HiGHS heuristics not counted)
                      W 30.915 effort-s at the end, 1.799 at the end of the root
                          calls  pt0 found  acc  effort-s   wall-s  own/allowance/cap/clamp/probe/deadline/skipped  charges
     DVS (root LP)            1    0     1    0     0.067    0.053  1/0/0/0/0/0/0  ledger
-    PADM                     1    0     1    1    43.128   23.336  0/0/0/1/0/0/0  ledger
-    PADM (nodes)             1    0     0    0     6.482    2.247  0/0/0/1/0/0/121  ledger
+    PADM                     1    0     1    1    43.128   23.393  0/0/0/1/0/0/0  ledger
+    PADM (nodes)             1    0     0    0     1.313    1.971  0/0/0/1/0/0/121  ledger
     Randomized rounding      5    -     -    -         -    0.000  5/0/0/0/0/0/0  none (calls are invocations; books no effort), 0 LP it.
-    CLNS                     1    0     0    0     3.082    0.020  0/0/1/0/0/0/3  ledger
+    CLNS                     2    0     0    0     3.392    0.035  0/0/2/0/0/0/2  ledger
     Root reduced cost        4    -     -    -         -    0.000  4/0/0/0/0/0/0  none (calls are invocations; books no effort), 0 LP it.
     RENS                     4    -     -    -         -    0.000  4/0/0/0/0/0/0  none (calls are invocations; books no effort), 0 LP it.
     RINS                   576    -     -    -         -    0.000  576/0/0/0/0/0/0  none (calls are invocations; books no effort), 0 LP it.
     Guessed cutoff           0    0     0    0         -    0.000  0/0/0/0/0/0/1  own (books no effort)
                      final incumbent (by letter and objective) D: no heuristic row matches
                      incumbents by source A 1 D 6
-                     ledger at the end of the root: P 5.089928 / spent 6.914957, N 45.000000 / spent 39.362335; at the end: P 6.536198 / spent 6.914957 / left 0.000000, N 45.000000 / spent 45.844139 / left 0.000000 (rows 6.914957 + 45.844139)
+                     ledger at the end of the root: P 5.089928 / spent 6.914957, N 45.000000 / spent 39.362335; at the end: P 6.536198 / spent 6.914957 / left 0.000000, N 40.898532 / spent 40.985802 / left 0.000000 (rows 6.914957 + 40.985802); N forgiven 0.000000
 ```
 
 One row per engine, cumulative over the solve, in the order the rows first ran:
@@ -825,7 +843,7 @@ records its root-table row) and then the engines the MIP solver runs itself
   a CLNS or overlay incumbent). `acc` counts runs, while "incumbents by source"
   below counts improvements of the incumbent: a CLNS run publishes through
   `addIncumbent` and can improve it several times, so `N 2` there next to
-  `acc 1` on the CLNS row is consistent.
+  `acc 1` on a CLNS row is consistent.
 - `effort-s` (under `BEERS_DETERMINISTIC`, the default) or `budget-s` (in wall
   mode): what the engine charges its account, in the account's unit -- effort
   seconds (`BEERS_TICKS_PER_SEC` work units each: the completion's and the
@@ -857,12 +875,15 @@ row of that letter whose best accepted objective equals the final objective
 one letter apart that accepted the same objective, and a point whose
 objective moves between the engine and the final report (an offset after a
 restart) is credited to nobody. Then the improving incumbents by letter, and
-one line per ledger: P and N at the end of the root and of the solve, and the
+one line per ledger: P and N at the end of the root and of the solve, the
 check that the rows charging it add up to what it was charged (P part + N
-part), in its units in both modes. The head row's run total leaves out the
-stock HiGHS heuristics.
+part), in its units in both modes, and the root's N spend above N that the
+tree forgives (left = max(0, allowance - spent + forgiven)). The head row's
+run total leaves out the stock HiGHS heuristics.
 
-What the engines do not book today, reported as such and not modelled here:
+What the engines do not book today, reported as such and not modelled here
+(the stock heuristics and the guessed-cutoff sub-MIP joining the ledger is
+issue #559):
 
 - The stock HiGHS heuristics (randomized rounding, shifting, ZI round, root
   reduced cost, RENS, RINS, feasibility pump, central rounding) book no
@@ -2036,7 +2057,7 @@ node LP with degenerate duals.  Two ways around the 1-opt wall:
   coupling-heavy models (`bilevel_dvs_root_lp`), and as the end-of-root no-point
   fallback (`bilevel_dvs_no_point`, with start presolve and dual-start IPM).
   The seeded walk is skipped above 10 000 presolved nonzeros
-  (`RootPrimalConfig::dvs_max_nnz`, fixed): there it did 0 pivots and 1 LP in 97 of 97 calls
+  (`HeuristicOptions::DvsWalk::max_nnz`, fixed): there it did 0 pivots and 1 LP in 97 of 97 calls
   over rpb-lean-434 / rpb-mid-434 (74.9 s, 91% of the seeded lane's cost).
 * **Complementarity RINS (CLNS, `HighsPrimalHeuristics::complementarityLns`).**
   The optimum differs from the root incumbent in 1-15 pairs and from the
