@@ -205,7 +205,7 @@ namespace beers
       {
         if (!options_.features.bilevel_dvs_seeded)
           return;
-        // options_.dvs.max_nnz: the seeded walk is DEAD on big models, so do not
+        // dvs.max_nnz: the seeded walk is DEAD on big models, so do not
         // pay its start LP there.  Measured over rpb-lean-434 and
         // rpb-mid-434 (434 instances each, 2026-09-27): above 10 000
         // presolved nonzeros the walk does 0 pivots and 1 LP in 97 of 97

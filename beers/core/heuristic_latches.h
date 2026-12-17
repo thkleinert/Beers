@@ -20,7 +20,6 @@
 #include <unordered_set>
 #include <vector>
 
-
 namespace beers { namespace core {
   struct HeuristicLatches
   {
@@ -61,7 +60,7 @@ namespace beers { namespace core {
       bool last_pass_found_ = false;
 
       // Hard-stop for node PADM, the built-in node heuristic: after
-      // node_heur_dry_max_ CONSECUTIVE Dive callbacks in which it actually
+      // node_heur_dry_max CONSECUTIVE Dive callbacks in which it actually
       // ran but did not improve the incumbent, latch it off for the rest of
       // the solve.  Conservative: never fires
       // before a run has had its chance.  The limit is the resolved
