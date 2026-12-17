@@ -57,19 +57,10 @@ KktReformulation::relaxation_refusal(RelaxationMode mode)
         std::string why;
         if (sw == u::EnvSwitch::kInvalid)
           {
-            // The message stays one short line: control characters become
-            // '?', and a value longer than 32 characters is cut, marked
-            // by "...".
-            const std::string raw(std::getenv("BEERS_ALLOW_MIP_LP"));
-            const std::size_t kShown = 32;
-            std::string shown;
-            for (std::size_t i = 0; i < raw.size() && i < kShown; ++i)
-              {
-                const unsigned char c = (unsigned char)raw[i];
-                shown += (c < 0x20 || c == 0x7f) ? '?' : raw[i];
-              }
-            if (raw.size() > kShown) shown += "...";
-            why = "BEERS_ALLOW_MIP_LP='" + shown + "' is not understood; ";
+            // The message stays one short line (beers_env_quoted).
+            why = u::beers_env_quoted("BEERS_ALLOW_MIP_LP",
+                                      u::beers_env_value("BEERS_ALLOW_MIP_LP")) +
+                  " is not understood; ";
           }
         return why +
                "the mip-lp relaxation is internal and experimental; "

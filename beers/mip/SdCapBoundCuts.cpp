@@ -31,7 +31,7 @@ namespace {
 void reportCapBoundRefusal(HighsInt model_num_col, HighsInt published_num_col) {
   // Env check FIRST: consuming the once-flag before knowing whether we are
   // allowed to print would burn the single report on a run that stays silent.
-  if (!std::getenv("BEERS_SD_CAPBOUND_DEBUG")) return;
+  if (!beers::util::beers_env_set("BEERS_SD_CAPBOUND_DEBUG")) return;
   static std::atomic<bool> reported{false};
   if (reported.exchange(true)) return;
   std::fprintf(stderr,
@@ -124,7 +124,8 @@ void SdCapBoundCuts::separateLpSolution(HighsLpRelaxation& lpRelaxation,
     last_Z_ = kHighsInf;
   }
 
-  static const bool dbg = std::getenv("BEERS_SD_CAPBOUND_DEBUG") != nullptr;
+  static const bool dbg =
+      beers::util::beers_env_set("BEERS_SD_CAPBOUND_DEBUG");
 
   HighsInt added = 0;
   for (size_t i = 0; i < data.links.size(); ++i) {

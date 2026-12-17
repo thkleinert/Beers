@@ -20,7 +20,7 @@ bool envOn(const char* name, bool dflt);
 
 // An integer setting, parsed strictly (the rule of the bilevel env helper):
 // unset -> dflt; a base-10 integer -> its value; anything else warns on
-// stderr and keeps dflt.
+// stderr, in the bilevel env helper's words, and keeps dflt.
 int envInt(const char* name, int dflt);
 
 }}  // namespace beers::lp

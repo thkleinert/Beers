@@ -145,7 +145,8 @@ KktModel::derive_dual_facts()
         // Audit only, off by default and OUTSIDE apply_dominated's loop:
         // BEERS_C1D_ABSORB_STATS=1 reports whether any C1.d pin sits on a
         // witness lambda whose committed ub is only REPRESENTATIVE-valid.
-        if (std::getenv("BEERS_C1D_ABSORB_STATS")) report_c1d_absorption();
+        if (::beers::util::beers_env_set("BEERS_C1D_ABSORB_STATS"))
+          report_c1d_absorption();
       }
 
 // The size and the coefficient ranges are printed HERE, in block shape,
@@ -927,7 +928,8 @@ KktModel::run_mip(Real time_limit)
         // presolve round; consumers refuse on a published_num_col mismatch.
         // CONTRACT: any NEW publisher must arrive with its own remap and
         // stamp -- see beers/docs/presolve_raw_index_contract.md.
-        if (const char* wp = std::getenv("BEERS_WRITE_MODEL"))
+        if (const char* wp =
+              ::beers::util::beers_env_value("BEERS_WRITE_MODEL"))
           {
             ::beers::util::hgs_write(model_, wp);
             beers::util::log_out() << "[write-model] KKT model written to " << wp << "\n";
@@ -936,7 +938,8 @@ KktModel::run_mip(Real time_limit)
         // Diagnostic: dump the full KKT-space solution (all columns) so it
         // can serve as a reference point for cut-validity checks
         // (BEERS_COMPL_CUT_CHECK_SOL in ComplementarityCuts).
-        if (const char* sp = std::getenv("BEERS_WRITE_SOL"))
+        if (const char* sp =
+              ::beers::util::beers_env_value("BEERS_WRITE_SOL"))
           {
             std::ofstream out(sp);
             // Full precision: default 6 digits leaves ~1e-5 residuals

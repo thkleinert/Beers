@@ -7,6 +7,7 @@
 // -----------------------------------------------------------------------------
 
 #include <beers/util/feature_controls.h>
+#include <beers/util/env_flag.hpp>
 
 #include <algorithm>
 #include <cstdlib>
@@ -717,7 +718,8 @@ namespace beers::core
             const std::string name = list.substr(start, end - start);
             start = end + 1;
             if (name.empty() || name[0] == '-') continue;
-            if (std::getenv(name.c_str()) && reported.insert(name).second)
+            if (::beers::util::beers_env_set(name.c_str()) &&
+                reported.insert(name).second)
               msg += "Error: the environment variable " + name +
                      " is no longer read; use the solver option " + c.name +
                      " instead (-o " + c.name + "=<value>)" +
@@ -725,7 +727,8 @@ namespace beers::core
           }
       }
     for (const std::string& name : removed_environment_names())
-      if (std::getenv(name.c_str()) && reported.insert(name).second)
+      if (::beers::util::beers_env_set(name.c_str()) &&
+          reported.insert(name).second)
         {
           if (name == "BEERS_USERSOL_NODE_FREQ" ||
               name == "HIGHS_USERSOL_NODE_FREQ")
