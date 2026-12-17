@@ -483,7 +483,7 @@ TEST_CASE("driver-returns-a-completion-that-does-not-beat-the-incumbent",
   GreedyHarness h(bard());
   h.out.mip_primal_bound = -100.0;
   h.out.mip_solution = {3.0, 6.0, 0, 0, 0, 0, 0};
-  const bool found = h.driver.greedy_compute_root(&h.out);
+  const bool found = h.driver.greedy_compute_root(&h.out, h.points());
   REQUIRE(found);
   const HeurCandidate c = h.driver.greedy_candidate(found);
   CHECK(c.found);
