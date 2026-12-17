@@ -519,7 +519,7 @@ void HighsMipSolverData::rootLambdaOverlayAtHook(
   // root-LP DVS lane can run (no completion, bilevel_dvs_root_lp on), skips
   // that lane and, with no point in hand, runs the no-point fallback (up
   // to 30 s) early:
-  // RootHeuristicPass::run_dvs_lane, 4 x the lane's default 1 s cap.  The
+  // DvsDriver::dvs_rootlp_lane, 4 x the lane's default 1 s cap.  The
   // two numbers are separate literals and agree at the default only, and
   // at the first root LP the lane reads the root LP's effort without the
   // seed solve's ticks that firstlp_ticks_ includes.  The overlay is

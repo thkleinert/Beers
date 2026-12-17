@@ -3,8 +3,9 @@
 /// @brief  DvsDriver: the dual-vertex search (dual_vertex_search.h) as a
 ///         KKT heuristic -- the seeded walk from the round's best point
 ///         and from a PADM lane point, the walks from the root LP point
-///         (the root-LP lane and the no-point fallback), their budget, and
-///         the fallback's own call at the end of the root.  It holds its
+///         (the root-LP lane of the root heuristic pass, its early no-point
+///         fallback and their runs from the leader-lifted root point), their
+///         budget, and the fallback's own call at the end of the root.  It holds its
 ///         own engine state (DvsState), the shared budget, latches,
 ///         results, options and facts, the candidate injector and the
 ///         report (the fallback injects and prints its table itself).
@@ -16,7 +17,9 @@
 #define BEERS_DVS_DRIVER_H 1
 
 #include <cstddef>
+#include <functional>
 #include <limits>
+#include <string>
 #include <vector>
 
 #include "Highs.h"
@@ -91,6 +94,50 @@ namespace beers
                    HighsCallbackInput* data_in, bool after_pass);
       // The fallback's per-call cap (HeuristicOptions::LedgerLimits).
       double dvs_nopoint_cap() const;
+
+      // The round state of the root heuristic pass (root_heuristic_pass.h)
+      // that the root-LP lane reads and writes.  The pass owns all of it;
+      // the three predicates are the pass's own (the at-bound test that
+      // puts a candidate through the MIP side's gate, the quality-aware
+      // point in hand, the best objective in hand).
+      struct RootLpLaneRound
+      {
+        std::vector<HeurCandidate>& cands;
+        bool& stopped_at_bound;      // read, and latched by the lane
+        const bool& stop;            // the pass's deadline latch
+        bool& lane_ran;              // a lane run spent the wall clock
+        const RealVector* lifted;    // the leader-lifted root point, or null
+        std::function<bool()> proves_optimal;
+        std::function<bool()> have_point;
+        std::function<Real()> best_point_obj;
+      };
+      // The root-LP lane (bilevel_dvs_root_lp) of the root heuristic pass,
+      // between its first budget check and PADM: the root-LP walk, its
+      // re-run from the leader-lifted root point, the early no-point
+      // fallback (early_nopoint_due) and its lifted re-run.
+      void
+      dvs_rootlp_lane(const HighsCallbackOutput* data_out,
+                      RootLpLaneRound& r);
+      // The early no-point fallback inside the root-LP lane is due: the
+      // fallback is on, the lane left no point (`lane_left_no_point`), the
+      // pass holds no point good enough to stop on, the once-per-solve
+      // fallback has not run, and the cold start ran out -- the lane was
+      // skipped for the root LP's cost, or the walk ended on
+      // `rootlp_result` "gap-lp-fail" or "dual-start-fail" (the engine
+      // reports its end as this string only).  The latch is the caller's
+      // to set, when the run starts.
+      bool
+      early_nopoint_due(bool skip_root_cost,
+                        const std::string& rootlp_result,
+                        bool lane_left_no_point,
+                        const std::function<bool()>& have_point) const;
+      // The end-of-root no-point fallback (dvs_nopoint) is due: the
+      // fallback is on and has not run; it CLAIMS the once-per-solve latch
+      // before the point test, then is due only when the tree holds no
+      // incumbent and (after_pass) the root pass found no point.
+      bool
+      end_of_root_nopoint_due(const HighsCallbackOutput* data_out,
+                              bool after_pass);
       // `seed`: the root point to walk from (null: heur_root_seed_).
       void
       dvs_from_rootlp(std::vector<HeurCandidate>& cands,

@@ -79,6 +79,14 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The root heuristic pass hands its lanes to the drivers: the root-LP
+  dual-vertex lane with its early no-point fallback is
+  `DvsDriver::dvs_rootlp_lane`, the user heuristics' root slots are
+  `UserHeuristicHost::root_slot_user`, the root runs and the
+  separation-round lane share one completion
+  (`GreedyDriver::run_completion`), and the pass takes the drivers and the
+  state it reads instead of the whole `HeuristicManager`; no change in
+  behaviour. Closes the backlog item (#567).
 - Heuristic ledger wrap-up (#461): the ledger line of the heuristics report
   ends with the root's no-point spend above N that the tree does not count
   (`N forgiven`), so that left = max(0, allowance - spent + forgiven) holds
