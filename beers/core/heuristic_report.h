@@ -5,9 +5,9 @@
 ///         names and tree-table source letters of the engine rows, the
 ///         heuristics report of the solving report (-V), and the
 ///         strategy-cut diagnostic.  It reads the results table and the
-///         tallies (heuristic_results.h) and, for the report's pool
-///         check and letters, the root pool's charge, node PADM's cadence
-///         and the registered user heuristics.
+///         tallies (heuristic_results.h) and, for the report's ledger
+///         lines and letters, the heuristic ledgers and the registered
+///         user heuristics.
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -38,15 +38,13 @@ namespace beers
       using Dimension = KktModel::Dimension;
       using UserHeuristic = UserHeuristicState::UserHeuristic;
 
-      // `padm_node`: node PADM's cadence (its cumulative node pool charge);
-      // `user_heuristics`: the registered user heuristics (their table
+      // `budget`: the ledgers' accounts; `user_heuristics`: the registered user heuristics (their table
       // letters); `sc_diag_nodes`: the strategy-cut diagnostic's node count.
       HeuristicReport(const KktView& v, HeuristicResults& results,
                       const HeuristicBudget& budget,
-                      const NodeCadence& padm_node,
                       const std::deque<UserHeuristic>& user_heuristics,
                       int& sc_diag_nodes)
-        : v_(v), results_(results), budget_(budget), padm_node_(padm_node),
+        : v_(v), results_(results), budget_(budget),
           user_heuristics_(user_heuristics), sc_diag_nodes_(sc_diag_nodes)
       {}
 
@@ -121,8 +119,9 @@ namespace beers
       // solver's own engines (`mip`), with calls, effort booked, wall,
       // points, accepted points, the stop reasons and the runs that started
       // with a point in hand; then the solve's own work W, the final
-      // incumbent's engine, the incumbents by source and the check that the
-      // rows add up to what the root and node pools were charged.  Quiet
+      // incumbent's engine, the incumbents by source and one line per
+      // heuristic ledger: its accounts and the check that the rows add up
+      // to what it was charged.  Quiet
       // when nothing ran.  (docs/heuristics.md, "Heuristics report")
       void
       print_heuristics_report(const MipHeuristicReport& mip) const;
@@ -131,7 +130,6 @@ namespace beers
       const KktView v_;
       HeuristicResults& results_;
       const HeuristicBudget& budget_;
-      const NodeCadence& padm_node_;
       const std::deque<UserHeuristic>& user_heuristics_;
       int& sc_diag_nodes_;
     }; // class HeuristicReport

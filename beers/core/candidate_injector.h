@@ -59,9 +59,12 @@ namespace beers
       Real secs = Real(0);
       /// Budget units the engine spent: under BEERS_DETERMINISTIC its
       /// deterministic work (simplex ticks at det_ticks_per_sec), wall
-      /// seconds otherwise.  Set by padm_run_root only (the
-      /// padm_nopoint_cap charge); 0 elsewhere.
+      /// seconds otherwise.  Set by the PADM runs and the completion (their
+      /// ledger charge); 0 elsewhere.
       Real effort = Real(0);
+      /// PADM: the effort up to the run's first point of its own (< 0: none),
+      /// where a no-point run's ledger charge moves to the point account.
+      Real effort_at_point = Real(-1);
       /// A root PADM lane that a wall limit (its safety net or the -t
       /// deadline) cut before its tick budget: its point depends on
       /// timing and is not offered (padm_run_lane, the lane join).

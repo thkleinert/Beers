@@ -430,7 +430,6 @@ Solver::setup_heuristics(const Options& options,
           padm_opts.time_limit      = options.padm_time_limit();
           padm_opts.max_iteration   = options.padm_max_iteration();
           padm_opts.bnb_time_limit  = options.time_limit();
-          padm_opts.nominal_time_limit = options.time_limit();
           padm_opts.threads         = configured_threads();
           padm_opts.node_freq =
               features.bilevel_padm_node ? options.padm_node_freq() : 0;

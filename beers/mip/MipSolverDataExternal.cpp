@@ -74,8 +74,8 @@ void HighsMipSolverData::runDeferredNodeQueries() {
   // many, whatever the worker count and the pause interval.  The points may
   // be stale (their nodes branched or pruned since): they are warm starts
   // only, and every candidate is certified at the serial acceptance.  The
-  // hook's own gates (warm-up, cadence over published points, pool,
-  // backoff) decide what runs, as at -j 1.
+  // hook's own gates (cadence over published points, the heuristic
+  // ledger's admission, backoff) decide what runs, as at -j 1.
   size_t done = 0;
   for (auto it = pending.rbegin(); it != pending.rend(); ++it, ++done) {
     if (checkLimits()) break;

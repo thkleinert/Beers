@@ -20,8 +20,7 @@ def execute(instance, mode, threads, active_budget=False, sequential_lanes=False
     if sequential_lanes:
         env['BEERS_TEST_PADM_LANES_SEQUENTIAL'] = '1'
     if active_budget:
-        env.update(BEERS_TICKS_PER_SEC='1', BEERS_PADM_DEBUG='1',
-                   BEERS_HEUR_POOL_FRAC='0.0001')
+        env.update(BEERS_TICKS_PER_SEC='1', BEERS_PADM_DEBUG='1')
     args = [solver, '-i', str(root / instance), '-r', mode, '-t', '60',
             '-j', str(threads),
             '-o', f'threads={threads}',
@@ -113,7 +112,7 @@ def answer(instance, mode, threads, active_budget=False, sequential_lanes=False)
     if sequential_lanes:
         env['BEERS_TEST_PADM_LANES_SEQUENTIAL'] = '1'
     if active_budget:
-        env.update(BEERS_TICKS_PER_SEC='1', BEERS_HEUR_POOL_FRAC='0.0001')
+        env.update(BEERS_TICKS_PER_SEC='1')
     run = subprocess.run([solver, '-i', str(root / instance), '-r', mode,
                           '-t', '120', '-j', str(threads), '-V',
                           # as in execute(): the pair tree under mip-lp

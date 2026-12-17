@@ -33,6 +33,7 @@
 #include <beers/core/bilevel_heuristic.h>
 #include <beers/core/bilevel_rounding.h>
 #include <beers/core/dual_vertex_search.h>
+#include <beers/core/heuristic_budget.h>
 #include <beers/padm/padm_reformulation.h>
 
 namespace beers { namespace core {
@@ -132,6 +133,9 @@ namespace beers { namespace core {
       // Whether the last run started with a point in hand (heuristics
       // report; HeuristicFacts::point_in_hand).
       bool run_had_point_ = false;
+      // The ledger's grant of the current run (GreedyDriver::
+      // admit_completion, on the main thread before the lane starts).
+      HeuristicLedger::Grant grant_;
       std::unique_ptr<GreedyHeuristic> engine;
 
       /// Share of ALL rows that are upper-level rows containing lower-level
@@ -174,13 +178,13 @@ namespace beers { namespace core {
       // run by KktHeuristics at the call points each schedule names.  EMPTY
       // unless the caller registered one, and every code path that reads it
       // is guarded on that, so a solve without registrations is
-      // byte-identical to one built without this block.  Budget: each entry
-      // has ONLY its own budget -- a per-call wall cap, and at nodes its own
-      // cumulative node pool and backoff.  Nothing here is charged to
-      // heur_spent_ or to the shared node pool, user runs never count toward
-      // the node dry streak, and neither the root pool latch nor
-      // node_heur_off_ suppresses one (design record:
-      // docs/internal/user_heuristics_plan.md).
+      // byte-identical to one built without this block.  Budget: the user
+      // ledger (HeuristicBudget::user_ledger, the built-in engines' rule on
+      // accounts of its own), the schedule's time_cap as the per-call cap,
+      // and at nodes a backoff.  Nothing here is charged to the built-in
+      // ledger, user runs never count toward the node dry streak, and
+      // neither the root pass's stop nor node_heur_off_ suppresses one
+      // (design record: docs/internal/user_heuristics_plan.md).
       struct UserHeuristic
       {
         std::shared_ptr<BilevelHeuristic> h;
@@ -193,7 +197,6 @@ namespace beers { namespace core {
         long long node_dispatch = 0;   // kNode dispatches seen (node_freq)
         long long node_nodes = 0;      // open nodes since the last fire
         Count root_runs = Count(0);    // root / sepa / root-done calls
-        Real  sepa_secs = Real(0);     // cumulative kRootSepaRound time
         // failure handling: disabled after kUserMaxThrows CONSECUTIVE throws
         Count throws_in_row = Count(0);
         bool  disabled = false;

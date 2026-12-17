@@ -507,6 +507,12 @@ PadmHeuristic::eval_best_upper_bound()
 	if (is_bilevel_feasible_ && (ul_objective_value_ < best_upper_bound_))
 	  {
 	    best_upper_bound_ = ul_objective_value_;
+	    if (ticks_at_point_ < 0.0)
+	      {
+		ticks_at_point_ = ticks_used();
+		secs_at_point_ = std::chrono::duration<double>(
+		  std::chrono::steady_clock::now() - time_resume_).count();
+	      }
 	    // keep the (primal, dual) pair of the best feasible iterate: the
 	    // improvement phase moves past it, and an embedding caller needs
 	    // the matching duals to assemble a KKT-space point

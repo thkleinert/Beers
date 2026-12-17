@@ -39,7 +39,7 @@ namespace beers { namespace core {
     bool  root            = true;     //< root PADM runs (bilevel_padm_root)
     int   mode            = 1;        //< stopping mode: 1=first feasible, 2=partial minimum, 3=objective-cut rounds
     Real  initial_penalty = Real(0);  //< 0 => scale-aware default
-    Real  time_limit      = Real(0);  //< seconds; 0: the root pool decides (Options::padm_time_limit; no command-line flag sets it)
+    Real  time_limit      = Real(0);  //< seconds; 0: the heuristic ledger decides (Options::padm_time_limit; no command-line flag sets it)
     Count max_iteration   = Count(200);
     Count threads         = Count(1);
     int   node_freq       = 0;        //< re-run PADM every K-th open node (0 = no node PADM)
@@ -47,13 +47,12 @@ namespace beers { namespace core {
 
   // What the solver passes to SolverHeuristics::setup_root_heuristics: the
   // PADM options and the time limit the heuristic budget is sized from.
-  // The two time limits are inputs of the setup only: it copies them into
-  // HeuristicBudget, which holds and re-bases them; the options keep the
+  // The time limit is an input of the setup only: it copies it into
+  // HeuristicBudget, which holds and re-bases it; the options keep the
   // PadmOptions part.
   struct PadmRootOptions : PadmOptions
   {
     Real  bnb_time_limit     = Real(3600);   //< -t as given
-    Real  nominal_time_limit = Real(3600);   //< -t as given
   };
 
   struct HeuristicOptions
@@ -70,9 +69,32 @@ namespace beers { namespace core {
     // infinite_bound, or kHighsInf when it is not readable or not positive:
     // the magnitude from which a user-submitted value counts as infinite.
     Real value_limit = kHighsInf;
-    // Warm-up of the node heuristics in seconds on the heuristic clock: no
-    // node heuristic runs before it (BEERS_NODE_HEUR_START, default 5).
-    Real node_heur_start = Real(5);
+    // The per-engine parameters of the heuristic ledger (HeuristicLedger,
+    // heuristic_budget.h), one home, resolved once: each engine's minimum
+    // to start (F) and its own per-call cap (C; +inf: the account
+    // decides).  The ledger's own constants (O, q, N) are HeuristicLedger's.
+    struct LedgerLimits
+    {
+      Real completion_floor = Real(1);   // the completion is uncapped
+      Real polish_floor = Real(0.1);
+      // 5 effort-s at the polish clock's measured scan ratio 1.086
+      // (docs/determinism.md, "Size effort budgets from deterministic
+      // quantities only")
+      Real polish_cap = Real(5) * Real(1.086);
+      Real padm_floor = Real(1);         // root, lanes and node: uncapped
+      Real dvs_floor = Real(0.05);
+      // seeded, root-LP, lifted and lane walks (BEERS_DVS_TIME, a test
+      // hook; root_heuristic_pass also skips the root-LP lane when the root
+      // LP cost more than 4 of these)
+      Real dvs_cap = Real(1);
+      Real dvs_nopoint_cap = Real(30);   // the no-point walk
+      Real user_floor = Real(0.05);      // the user ledger's calls
+      Real clns_floor = Real(0.1);       // the CLNS ladder, one admission
+      // the ladder's budget (measured: root optimum 272 -> 277 of 299,
+      // run repairwarm-clns1-300)
+      Real clns_cap = Real(1);
+    };
+    LedgerLimits limits;
 
     // The solver's two gap options -- mip_rel_gap and mip_abs_gap -- read
     // in ONE place each.  HeuristicFacts::at_root_bound is the predicate

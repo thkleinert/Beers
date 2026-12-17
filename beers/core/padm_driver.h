@@ -158,7 +158,7 @@ namespace beers
       // the same pass handed PADM (greedy seed, an earlier PADM run): the
       // improvement rounds cut below min(own best, pass_best), and the run
       // lowers it to its own best on return.  Runs on the persistent
-      // instance and owns the manager side effects (heur_spent_ charge,
+      // instance and owns the manager side effects (the ledger charge,
       // heuristics-table row, the node-run penalty padm_penalty0_).
       // The main run records the instance's warm state after its first ADM
       // iteration; the alternate-seed run (`alt_seed`) starts from that
@@ -166,7 +166,6 @@ namespace beers
       HeurCandidate
       padm_run_root(const HighsCallbackOutput* data_out, Real& pass_best,
                     const GreedySeed* greedy_seed,
-                    Real min_cap = Real(0),
                     const char* tag = "[padm-root]",
                     const char* row = "padm-root",
                     bool alt_seed = false);
@@ -253,13 +252,13 @@ namespace beers
         const PadmBuildInputs* build = nullptr;   // rescue rebuild inputs
         const std::atomic<bool>* stop = nullptr;  // rescue rebuild stop flag
         bool clamp_every = false;           // Options::clamp_every_solve
-        // >= 0: the effort budget, seconds, once the run holds a point of
-        // its own (Options::point_tick_limit), on a MIP 1st block under
-        // BEERS_DETERMINISTIC; < 0: none
+        // >= 0: the effort the run may spend after its first point of its
+        // own (Options::point_tick_limit / point_time_limit): what the
+        // ledger's point account has left for a run admitted without a
+        // point; < 0: none
         Real point_cap = Real(-1);
         bool record_warm = false;           // Options::record_warm_state
-        // Options::clamp_factor (node: kNodePadmSafetyClampFactor without
-        // an incumbent on an LP 1st block)
+        // Options::clamp_factor (1 for every run since the heuristic ledger)
         Real clamp_factor = Real(1);
         // Options::max_iteration; < 0: options' padm_root.max_iteration
         // (node: 20)
@@ -302,6 +301,9 @@ namespace beers
         Real best = Real(1e300);    // best_upper_bound(), also without a point
         double ticks_used = 0.0;
         long long clamp_hits = 0;   // block solves cut at the clamp
+        // The effort spent up to the run's first point of its own (< 0:
+        // none), where a no-point run's charge moves to the point account.
+        Real effort_at_point = Real(-1);
       };
       PadmRunResult
       padm_run_core(std::unique_ptr<PadmProblem>& slot, PadmRunSpec spec,
@@ -314,18 +316,14 @@ namespace beers
       // ~5x), or on a MIP 1st block or IPM init, which count no ticks.
       static constexpr double kLaneWallFactor = 2.0;
 
-      // Node PADM without an incumbent, deterministic mode: the per-block-
-      // solve tick clamp is only a SAFETY clamp at this multiple of the
-      // run's remaining work budget (Options::clamp_factor).  Normal block
-      // solves finish far below it, so they finish exactly as without a
-      // clamp; a runaway solve (neos-1337307_0_100: a
-      // primal 1st block refactorizing every ~3.4 iterations) is still
-      // stopped.  With an incumbent the clamp is the budget itself (1x), and
-      // so it is for a MIP 1st block, which reaches any budget it is given.
-      // (measurements: docs/determinism.md, "Node-PADM work budget")
-      static constexpr double kNodePadmSafetyClampFactor = 5.0;
-
     public:
+      // The ledger's charge of a run (HeuristicBudget::ledger), split
+      // between the no-point and the point account where it started
+      // without a point and found one; returns the part on the no-point
+      // account.  Public: the root pass charges its lanes at the join.
+      Real charge_ledger(const HeuristicLedger::Grant& grant, Real effort,
+                         Real effort_at_point);
+
       // A root PADM LANE: a COLD run on its own instance, from the root LP
       // point alone -- no greedy warm start, no objective cut, no warm
       // bases.  `seed_duals` seeds the root duals (warmstart_2nd, the
@@ -345,23 +343,27 @@ namespace beers
         Real wall_left = Real(0);
         const PadmBuildInputs* build = nullptr;
         const std::atomic<bool>* stop = nullptr;
+        // The ledger's grant at launch (the cap, and P's left for a lane
+        // launched without a point); the lane is charged at the join.
+        HeuristicLedger::Grant grant;
       };
       // Thread-safe by construction: reads data_ and the options (both fixed
       // during the pass) and the spec, builds and destroys its own
       // instance on the calling thread (threads = 1: run it on a fresh
       // thread, whose HiGHS scheduler is its own), prints nothing to
       // std::cout, and touches no manager state -- no PadmState::problem, no
-      // heur_spent_, no heuristics-table row, no injection.  Every failure,
+      // ledger, no heuristics-table row, no injection.  Every failure,
       // bad_alloc included, returns an empty candidate.
       HeurCandidate
       padm_run_lane(const PadmLaneSpec& spec);
 
       // A lane's spec, on the calling (MIP) thread: the published root
-      // point, the budget (the pass-entry soft pool heur_pool_, or the -P
+      // point, the ledger's grant at launch (capped by the -P
       // time limit when one is set, through heur_budget), the -t wall
       // anchor, the build inputs and the stop flag.
       PadmLaneSpec
-      padm_lane_spec(const HighsCallbackOutput* data_out, bool seed_duals,
+      padm_lane_spec(const HighsCallbackOutput* data_out, bool point_in_hand,
+                     bool seed_duals,
                      bool scale_aware, const char* tag,
                      const std::atomic<bool>* stop,
                      const RealVector& root_point,
@@ -369,10 +371,10 @@ namespace beers
 
       // Node-level PADM: re-invoked on the persistent instance from the LP
       // point the fork publishes every node_freq-th open node (Dive origin).
-      // Budgeted: cumulative wall pool (5% of the B&B limit), tight
+      // Budgeted: the heuristic ledger's admission per run, tight
       // iteration cap, exponential backoff after non-improving runs.  The
       // run itself is a PadmRunSpec handed to padm_run_core; admission
-      // (the scaffold's gates), the cap and the pool charge stay here.
+      // (the scaffold's gates), the cap and the ledger charge stay here.
       // INVARIANT: the incumbent-pinned objective cut is the ONLY
       // restriction a node run applies -- nothing here may leave the shared
       // persistent instance restricted; anything added that CAN restrict it
@@ -384,25 +386,26 @@ namespace beers
 
     private:
       // Scaffold of node PADM (padm_run_node is its one caller):
-      // published-point check, cumulative wall pool (5% of the B&B limit),
+      // published-point check, the heuristic ledger's admission,
       // skip cadence with exponential backoff after dry runs, and the
       // injected/dry bookkeeping plus the one-line report.  Engine-specific
       // work lives in two callables:
       //   prepare()             engine setup + dedup, run after the
-      //                         pool/cadence gates; false = skip silently
+      //                         cadence and ledger gates; false = skip silently
       //                         (nothing charged, no cadence bookkeeping).
-      //   invoke(pool, obj)     run the engine within its budget, charge
+      //   invoke(grant, obj)    run the engine within its grant, charge
       //                         cadence.secs, bump cadence.runs, attempt
       //                         the injection.
       //                         Returns >0 injected (obj = injected
       //                         objective, for the log), 0 dry, <0 aborted
-      //                         (pool charged, but NO backoff bookkeeping --
+      //                         (ledger charged, but NO backoff bookkeeping --
       //                         the padm throw path's semantics).
       void
       node_heur_scaffold(bool enabled, const HighsCallbackOutput* data_out,
                          const char* tag, NodeCadence& cadence,
                          const std::function<bool()>& prepare,
-                         const std::function<int(Real, Real&)>& invoke);
+                         const std::function<int(const HeuristicLedger::Grant&,
+                                                 Real&)>& invoke);
 
       const KktView v_;
       PadmState& padm_;

@@ -64,7 +64,6 @@ namespace beers
           data_in_(data_in),
           rpc_(root_primal_config()),
           entry_primal_bound_(data_out->mip_primal_bound),
-          padm_nopoint_cap_(rpc_.padm_nopoint_cap),
           user_bits_(user_bits),
           user_cp_(user_bits == unsigned(HeuristicCallPoint::kRootDone)
                      ? HeuristicCallPoint::kRootDone
@@ -116,10 +115,10 @@ namespace beers
           start_padm_lanes();
 
         // USER HEURISTICS, kFirst slot: ahead of every built-in engine.
-        // Their own caps, never the pool -- so the check after them can
-        // only latch on the wall deadline (or on a pool the round entered
-        // with already spent), exactly the stop the next engine would
-        // have taken anyway.  No registered kFirst entry: not reached.
+        // The user ledger, never the built-in one -- the check after them
+        // latches on the wall deadline only, exactly the stop the next
+        // engine would have taken anyway.  No registered kFirst entry: not
+        // reached.
         if (run_user_slot(RootSlot::kFirst) && builtin)
           budget_check();
 
@@ -138,12 +137,6 @@ namespace beers
             // opens the round (see the coupling gate in
             // HeuristicManager::configure_root_engines for the measured
             // instances).
-            // Pool state at the start of the SEED-DEPENDENT block, so a
-            // second seed pass (below) can be handed exactly the budget
-            // the first one saw instead of the first one's leftovers --
-            // otherwise the alternate pass's budget would depend on how
-            // long the primary happened to take.
-            heur_spent_before_seed_pass_ = m_.budget.heur_spent_;
 
             // ORDER: completion, then PADM, the one order there is -- the
             // coupling gate disables greedy entirely above its threshold, so
@@ -153,24 +146,18 @@ namespace beers
                        "[round-cand]", lifted_.get());
             stopped_at_bound_ = stopped_at_bound_ || heur_proves_optimal();
             stop_lanes_at_bound();
-            // FIRST between-engine check: the completion (and its polish) are
-            // through.  Over budget with a point -> the chain is done and the
-            // tree gets the rest.  Over budget with nothing -> PADM still runs.
+            // The deadline between engines (the budget is each engine's
+            // admission).
             budget_check();
             run_dvs_lane();
             stop_lanes_at_bound();
-            // The lane sits between the check above and PADM, so re-take the
-            // WALL half of it (only): PADM must not start once the lane has
-            // spent the -t deadline.  The pool half is deliberately not
-            // re-evaluated here -- a lane point must not newly stop PADM.
+            // The lane sits between the check above and PADM, so re-take
+            // the deadline: PADM must not start once the lane has spent the
+            // -t deadline.
             if (dvs_rootlp_ran_ && !stop_ && wall_left_now() <= Real(0))
               stop_ = true;
-            // whether the run from the root point starts on the no-point
-            // allowance, which the run from the lifted point then shares
-            padm_root_min_cap_ = padm_min_cap();
             run_padm(data_out_, "[padm-root]", "padm-root");
             run_padm_lifted();
-            // SECOND between-engine check: PADM is through.
             budget_check();
 
             run_alt_seed_pass();
@@ -179,8 +166,8 @@ namespace beers
           }
 
         // USER HEURISTICS, kLast slot: after the alternate-seed pass and
-        // its check, before the lanes join.  The pool latch above does not
-        // suppress them -- only the bound and the wall deadline do.
+        // its check, before the lanes join.  Only the bound and the wall
+        // deadline suppress them.
         run_user_slot(RootSlot::kLast);
 
         if (builtin)
@@ -199,10 +186,10 @@ namespace beers
       }
 
       // User heuristics of one root slot.  Registration order; each one on
-      // its own per-call cap -- nothing is charged to heur_spent_, and
-      // stop_ (the pool latch) is deliberately NOT consulted: the user
-      // heuristics are skipped only once the round is at the root bound or
-      // the -t wall deadline has passed.
+      // the user ledger -- nothing is charged to the built-in ledger, and
+      // stop_ is deliberately NOT consulted: the user heuristics are
+      // skipped only once the round is at the root bound or the -t wall
+      // deadline has passed.
       bool
       RootHeuristicPass::run_user_slot(RootSlot slot)
       {
@@ -277,14 +264,6 @@ namespace beers
                        "bound=%.10g: root portfolio skipped\n",
                        double(data_out_->mip_primal_bound),
                        double(m_.facts.root_dual_bound_));
-
-        // The SOFT budget for the whole consecutive chain (see
-        // HeuristicBudget::heur_pool_size).  A fraction of the user's time
-        // limit, not a multiple of the root work: the budget exists to
-        // protect the TREE, and how hard the root LP was says nothing about
-        // how much of the limit the tree needs.
-        m_.budget.heur_spent_ = Real(0);
-        m_.budget.heur_pool_ = m_.budget.heur_pool_size();
       }
 
       //
@@ -331,20 +310,15 @@ namespace beers
                            || c.cert == HeurCandidate::Cert::kAccepted);
       }
 
-      // --- the between-engine stop --------------------------------------
-      // Checked BETWEEN engines, never inside one.  Truncating an engine
-      // mid-run is what makes a budget waste work (a half-finished follower
-      // LP yields nothing at all), so the chain either lets an engine
-      // finish or does not start it.
+      // --- the point in hand ----------------------------------------------
+      // The heuristic ledger admits each engine at its start (never inside
+      // one: truncating an engine mid-run is what makes a budget waste
+      // work), from its point account when the pass holds a point and from
+      // its no-point account otherwise.  The pass's own stop between
+      // engines is the wall deadline only (budget_check).
       //
-      // The old check was `heur_pool_left() <= 0` with NO point condition,
-      // which is the wrong half: it quit the chain empty-handed exactly
-      // where the remaining engines were the only thing that could still
-      // produce a primal.  The condition is a CONJUNCTION -- over budget
-      // AND holding a point.
-      //
-      // ...but "holding a point" was EXISTENCE-aware and not QUALITY-aware,
-      // and that is the other wrong half.  MEASURED on neos-933966_50_50:
+      // "Holding a point" is QUALITY-aware, not only EXISTENCE-aware.
+      // MEASURED on neos-933966_50_50 (under the earlier root pool):
       // greedy's completion produced a point whose relative gap to the root
       // dual bound was 99.93%, and on the strength of that the chain both
       // latched its stop and denied PADM the "no point yet" cap override --
@@ -417,8 +391,7 @@ namespace beers
       // starts on a 1 s wall cap and takes 17.89 s inside one block LP,
       // and the solve reports 318.65 s.  Not starting an engine whose whole
       // allowance is already spent is not truncation -- it is the same
-      // between-engine decision, made against the deadline instead of
-      // against the soft pool.
+      // between-engine decision, made against the deadline.
       // Forwards to the ONE definition (HeuristicBudget::wall_left,
       // anchored at note_callback_entry).  This used to be the only live
       // wall read in the chain; the other three sites read the stale
@@ -434,19 +407,10 @@ namespace beers
       {
         if (stop_)
           return;
+        // The time is up; a point cannot buy more.  The budget itself is
+        // the ledger's, decided per engine at its admission.
         if (wall_left_now() <= Real(0))
-          {
-            stop_ = true;   // the time is up; a point cannot buy more
-            return;
-          }
-        if (!(m_.budget.heur_pool_ > Real(0)))
-          return;                      // no pool: no stop
-        if (m_.budget.heur_spent_ < m_.budget.heur_pool_)
-          return;                      // still inside the budget
-        if (!have_point())
-          return;                      // a point outranks the budget
-        stop_ = true;
-        return;
+          stop_ = true;
       }
 
       RootHeuristicPass::StopReason
@@ -455,7 +419,7 @@ namespace beers
         if (stopped_at_bound_)
           return StopReason::kAtBound;
         if (stop_)
-          return StopReason::kBudget;
+          return StopReason::kDeadline;
         return StopReason::kNone;
       }
 
@@ -471,9 +435,9 @@ namespace beers
       // The lanes join after the chain's seeded DVS and are appended
       // to `cands` after the chain's candidates, in this fixed order, so
       // inject_best's stable sort hands an objective tie to the chain,
-      // then to the first lane.  Budget: the pass-entry soft pool (plus
-      // the wall clamp), and NEVER charged to heur_spent_ -- the sepa
-      // lane's `heur_pool_left() <= 0` gate reads it.
+      // then to the first lane.  Budget: each lane is admitted by the
+      // heuristic ledger at its launch (its account left as its cap, plus
+      // the wall clamp) and charged at the join, in this fixed order.
       //
       // bilevel_padm_lanes (default on) runs them on spare threads only.
       // The test hook BEERS_TEST_PADM_LANES_SEQUENTIAL=1 runs the same two
@@ -530,7 +494,8 @@ namespace beers
             lanes_.build = padm_.padm_build_inputs();
             for (int k = 0; k < n_lanes_; ++k)
               lanes_.specs.push_back(padm_.padm_lane_spec(
-                data_out_, lane_defs_[k].seed_duals, lane_defs_[k].scale_aware,
+                data_out_, lanes_had_point_, lane_defs_[k].seed_duals,
+                lane_defs_[k].scale_aware,
                 lane_defs_[k].tag, &lanes_.stop, lanes_.root_point,
                 lanes_.build));
             if (!lanes_seq_)
@@ -538,6 +503,13 @@ namespace beers
                 for (int k = 0; k < n_lanes_; ++k)
                   {
                     const PadmLaneSpec* sp = &lanes_.specs[k];
+                    // the ledger refused it: a skip, no lane
+                    if (!sp->grant.admitted)
+                      {
+                        m_.results.tally_skip(lane_defs_[k].row,
+                                              MipHeuristicTally::kLedger);
+                        continue;
+                      }
                     // a thread that cannot start is a lane that did not run
                     try
                       {
@@ -582,21 +554,12 @@ namespace beers
       //     incumbent is a tighter cut.  On 33 of 130 instances the
       //     polished greedy point already beats padm-root outright.
       //   * a polished point has a SMALLER gap to the root dual bound,
-      //     so have_point() is likelier to hold, and min_cap then hands
-      //     PADM the pool LEFTOVERS instead of the whole remaining
-      //     budget.  Intended: if greedy + polish is already good enough,
-      //     PADM gets less effort.  Greedy only runs at coupling <= 0.10,
-      //     so this cannot fire on the coupling-heavy models where PADM is
-      //     the only producer.
-      //
-      //     PRECISELY, because the loose phrasing is misleading: PADM is
-      //     never SKIPPED by have_point().  run_padm returns early
-      //     only on stopped_at_bound_ || stop_, and stop_ needs
-      //     heur_spent_ >= heur_pool_ AND have_point() -- while the polish
-      //     does not charge heur_spent_.  So the polish can flip have_point() without ever
-      //     contributing to the over-budget half: its only reachable
-      //     effect is to SHRINK PADM's cap via min_cap, never to stop the
-      //     chain.
+      //     so have_point() is likelier to hold, and PADM then draws the
+      //     ledger's point account instead of its no-point account.
+      //     Intended: if greedy + polish is already good enough, PADM
+      //     gets the point account's effort.  Greedy only runs at
+      //     coupling <= 0.10, so this cannot fire on the coupling-heavy
+      //     models where PADM is the only producer.
       // Polish the greedy candidate we just produced, before PADM sees
       // it.  One call per candidate, at the point of production.
       // GUARD BLOCK.  This wrapper replaced `run_polish`, and the first
@@ -657,9 +620,8 @@ namespace beers
         stopped_at_bound_ = stopped_at_bound_ || heur_proves_optimal();
         if (stopped_at_bound_)
           return;
-        // Outside the between-engine budget: the polish is an improver
-        // (its candidate is feasible for the region it re-solves), so it
-        // neither stops at the budget nor charges heur_spent_.
+        // The polish is admitted and charged by the ledger itself
+        // (polish_candidate).
         HeurCandidate pol =
           greedy_.polish_candidate(cands_.back(), cands_, data_out_, tag);
         if (pol.found)
@@ -675,6 +637,15 @@ namespace beers
       RootHeuristicPass::complete_from(const HighsCallbackOutput* seed,
                                        const char* tag, const char* row)
       {
+        // The ledger's admission, here on the main thread; a run it refuses
+        // leaves an empty candidate and no table row.
+        if (!greedy_.admit_completion(seed, row))
+          {
+            HeurCandidate none;
+            none.tag = tag;
+            none.producer = HeurCandidate::Producer::kGreedy;
+            return none;
+          }
         // own thread: an aux solve on the engine thread hits the
         // thread-local scheduler mismatch (see polish_candidate)
         auto sfut = std::async(std::launch::async,
@@ -725,11 +696,7 @@ namespace beers
         // polish were spent on a root the tree closes without them.  The
         // other four engines have always honoured it.
         if (!m_.latches.greedy_enabled_ || stopped_at_bound_ || stop_)
-          {
-            if (m_.latches.greedy_enabled_ && !stopped_at_bound_ && stop_)
-              m_.results.tally_skip(row, MipHeuristicTally::kRootPool);  // budget (report)
-            return;
-          }
+          return;
         HeurCandidate gc = complete_from(seed, tag, row);
         // The leader-lifted second seed (docs/heuristics.md): only when the
         // completion from the root point misses the root bound, and before
@@ -763,40 +730,6 @@ namespace beers
         polish_and_push(std::move(gc), polish_tag);
       }
 
-      // padm_nopoint_cap (45 seconds): caps the "no point
-      // exists yet" override below IN TOTAL over padm-root, the lifted run
-      // (run_padm_lifted) and padm-alt, so
-      // a PADM that finds nothing leaves budget for the DVS fallback at
-      // the end of root instead of taking all of the remaining effort.
-      RootHeuristicPass::Real
-      RootHeuristicPass::padm_min_cap() const
-      {
-        if (have_point())
-          return Real(0);
-        return nopoint_allowance_left();
-      }
-
-      // What is left of the no-point allowance, in the units it is charged
-      // in (padm_charge_nopoint), clamped to the branch-and-bound effort
-      // left.
-      RootHeuristicPass::Real
-      RootHeuristicPass::nopoint_allowance_left() const
-      {
-        const Real m = m_.budget.bnb_time_left(data_out_);
-        return std::min(m, std::max(Real(0), Real(padm_nopoint_cap_)
-                                               - padm_nopoint_spent_));
-      }
-
-      void
-      RootHeuristicPass::padm_charge_nopoint(const HeurCandidate& pc,
-                                             bool had_point)
-      {
-        // budget units: deterministic PADM work under
-        // BEERS_DETERMINISTIC, so the cap does not depend on load
-        if (!had_point)
-          padm_nopoint_spent_ += pc.effort;
-      }
-
       void
       RootHeuristicPass::run_padm(const HighsCallbackOutput* seed,
                                   const char* tag, const char* row,
@@ -808,21 +741,13 @@ namespace beers
         // two twins, and the second one had to be told about the first's
         // guard by hand.
         if (!m_.options.padm_root.root || stopped_at_bound_ || stop_)
-          {
-            // due, but the chain's budget stopped it (heuristics report)
-            if (m_.options.padm_root.root && !stopped_at_bound_ && stop_)
-              m_.results.tally_skip(row, MipHeuristicTally::kRootPool);
-            return;
-          }
-        // PADM runs UNCONDITIONALLY when the chain reaches it.  With no
-        // point in hand it is also handed the whole remaining effort
-        // rather than the pool leftovers -- the completions may have
-        // spent the pool, but a run floored at 1 s is not an attempt.
-        const bool had_point = have_point();
+          return;
+        // The ledger admits the run on its account (padm_run_root): with
+        // no point in hand on the no-point account, whatever the
+        // completions spent of the other.
         HeurCandidate pc = padm_.padm_run_root(
           seed, padm_pass_best_, greedy_seed_ ? &*greedy_seed_ : nullptr,
-          padm_min_cap(), tag, row, alt_seed);
-        padm_charge_nopoint(pc, had_point);
+          tag, row, alt_seed);
         cands_.push_back(std::move(pc));
       }
 
@@ -835,17 +760,11 @@ namespace beers
       // heuristic, so this is the one place the lifted point is used there.
       // The run starts from the root run's recorded warm state, as the
       // alternate seed does, and leaves that record in place for it.
-      // Budget: the lifted run is a second attempt at the root run's job and
-      // shares the root run's allowance.  When the root run started with no
-      // point in hand (the no-point override), the lifted run gets what is
-      // left of the no-point allowance and is charged to the no-point total
-      // like it, so padm_nopoint_cap stays a total over the root, lifted and
-      // alternate runs; when nothing is left, the lifted run does not start.
-      // Otherwise it gets the pool left, as any run.  The allowance matters
-      // when the root run found a point short of the bound: on
+      // Budget: the ledger's, as any run (padm_run_root): without a point it
+      // draws on what the no-point account has left after the root run.
+      // It matters when the root run found a point short of the bound: on
       // satellites1-25_0_100 under the literature preset, root PADM finds
-      // -18 against -20, and the lifted run needs seconds, not the pool's
-      // leftovers, to reach -20.
+      // -18 against -20, and the lifted run needs seconds to reach -20.
       void
       RootHeuristicPass::run_padm_lifted()
       {
@@ -855,25 +774,11 @@ namespace beers
         stopped_at_bound_ = stopped_at_bound_ || heur_proves_optimal();
         if (stopped_at_bound_)
           return;
-        // Skipped for the report: the chain's budget, the deadline, or the
-        // no-point allowance the root run left empty.
         if (stop_ || wall_left_now() <= Real(0))
-          {
-            m_.results.tally_skip("padm-lift", MipHeuristicTally::kRootPool);
-            return;
-          }
-        const bool nopoint_root = padm_root_min_cap_ > Real(0);
-        const Real min_cap =
-          nopoint_root ? nopoint_allowance_left() : Real(0);
-        if (nopoint_root && !(min_cap > Real(0)))
-          {
-            m_.results.tally_skip("padm-lift", MipHeuristicTally::kRootPool);
-            return;
-          }
+          return;
         HeurCandidate pc = padm_.padm_run_root(
-          lifted_.get(), padm_pass_best_, nullptr, min_cap, "[padm-lift]",
+          lifted_.get(), padm_pass_best_, nullptr, "[padm-lift]",
           "padm-lift", true);
-        padm_charge_nopoint(pc, !nopoint_root);
         cands_.push_back(std::move(pc));
         stopped_at_bound_ = stopped_at_bound_ || heur_proves_optimal();
         stop_lanes_at_bound();
@@ -902,7 +807,7 @@ namespace beers
       RootHeuristicPass::run_dvs_lane()
       {
         const bool dvs_rootlp = m_.options.features.bilevel_dvs_root_lp;
-        const double dvs_rootlp_time = rpc_.dvs_time;
+        const double dvs_rootlp_time = m_.options.limits.dvs_cap;
         const bool completion_opens = m_.latches.greedy_enabled_;
         // Skip the lane when the root LP itself was expensive: the lane's
         // cold start LP costs about as much as the root LP, so a root LP
@@ -1063,9 +968,9 @@ namespace beers
       // Everything here is additive: with no alternate point the
       // block does not execute and behaviour is bit-identical.
       // Determinism: both passes are tick-budgeted, the alternate
-      // pass is handed the primary's starting pool state, and the
-      // winner is decided by objective, not by which finished
-      // first.
+      // pass draws the ledger after the primary pass (nothing is
+      // rewound), and the winner is decided by objective, not by which
+      // finished first.
       void
       RootHeuristicPass::run_alt_seed_pass()
       {
@@ -1073,22 +978,12 @@ namespace beers
           !data_out_->mip_solution_alt.empty()
           && data_out_->mip_solution_alt.size()
                == data_out_->mip_solution.size();
-        if (have_alt_seed && !stopped_at_bound_ && stop_)
-          {
-            // due, but the chain's budget stopped it (heuristics report)
-            if (m_.latches.greedy_enabled_)
-              m_.results.tally_skip("greedy-alt", MipHeuristicTally::kRootPool);
-            if (m_.options.padm_root.root)
-              m_.results.tally_skip("padm-alt", MipHeuristicTally::kRootPool);
-          }
         if (have_alt_seed && !stopped_at_bound_ && !stop_
             && !(stopped_at_bound_ = heur_proves_optimal()))
           {
             HighsCallbackOutput alt = *data_out_;
             alt.mip_solution = data_out_->mip_solution_alt;
             alt.mip_solution_alt.clear();
-            const Real spent_primary = m_.budget.heur_spent_;
-            m_.budget.heur_spent_ = heur_spent_before_seed_pass_;
             // The alternate pass starts without a greedy seed and hands
             // PADM only its own completion; the primary pass's seed is put
             // back after it.
@@ -1099,16 +994,11 @@ namespace beers
             // reason: the alternate pass is the primary pass on a second
             // root point, and it is where the 933966 loss was actually
             // measured (padm-alt 25.45 s -> 3.37 s once greedy had gone
-            // first and drawn the pool down).
+            // first and drawn the earlier root pool down).
             run_greedy(&alt, "[greedy-alt]", "greedy-alt",
                        "[round-cand-alt]");
             run_padm(&alt, "[padm-alt]", "padm-alt", true);
             greedy_seed_ = std::move(primary_seed);
-            // Charge BOTH passes to the pool (the alternate pass ran
-            // on a rewound counter only so that its budget matched).
-            m_.budget.heur_spent_ =
-              spent_primary
-              + (m_.budget.heur_spent_ - heur_spent_before_seed_pass_);
           }
       }
 
@@ -1135,6 +1025,12 @@ namespace beers
                           continue;
                         // own thread, as every lane: threads = 1 there
                         const PadmLaneSpec* sp = &lanes_.specs[k];
+                        if (!sp->grant.admitted)
+                          {
+                            m_.results.tally_skip(lane_defs_[k].row,
+                                                  MipHeuristicTally::kLedger);
+                            continue;
+                          }
                         auto sfut = std::async(std::launch::async,
                           [this, sp] { return padm_.padm_run_lane(*sp); });
                         c = sfut.get();
@@ -1153,10 +1049,13 @@ namespace beers
                 const bool keep = c.found && !dropped;
                 m_.results.record_heur_result(
                   {lane_defs_[k].row, keep, keep ? c.obj : Real(0), c.secs});
-                // Lanes charge no pool; their effort is booked here only.
+                // The lane's ledger charge, here at the join in fixed lane
+                // order on this thread.
+                const Real to_n = padm_.charge_ledger(
+                  lanes_.specs[k].grant, c.effort, c.effort_at_point);
                 m_.results.tally_run(lane_defs_[k].row, c.effort, c.secs,
                                      keep, c.stop, lanes_had_point_,
-                                     MipHeuristicTally::kNoAccount);
+                                     MipHeuristicTally::kLedger, to_n);
                 if (::beers::util::beers_verbose())
                   {
                     std::ostringstream os;
@@ -1247,11 +1146,9 @@ namespace beers
               beers::util::log_out() << "  (root bound " << m_.facts.root_dual_bound_
                         << " attained: remaining root heuristics skipped)\n";
               break;
-            case StopReason::kBudget:
-              beers::util::log_out() << "  (heuristic budget " << m_.budget.heur_pool_
-                        << "s spent (" << m_.budget.heur_spent_
-                        << "s), wall left "
-                        << wall_left_now() << "s: chain stopped)\n";
+            case StopReason::kDeadline:
+              beers::util::log_out() << "  (wall left " << wall_left_now()
+                        << "s: chain stopped at the deadline)\n";
               break;
             case StopReason::kNone:
               break;

@@ -59,14 +59,13 @@ point does not count toward `node_freq`
 ([parallel_tree_search.md](parallel_tree_search.md), "The node-heuristic hook"). The cadence belongs to the
 solve: `setup_root_heuristics` sets it on the KKT model, whichever hook is installed there.
 
-**Node budget.** A user heuristic's node runs have their own cumulative pool (5 % of the B&B
-budget, as node PADM) and their own backoff. They are **not** charged to or gated by the
-built-ins' shared node pool (`kNodeHeurPoolFrac`, 2 %), do **not** count toward the dry-streak
-kill switch (`BEERS_NODE_HEUR_DRY_MAX`), and keep running after that switch has latched the
-built-in node heuristics off. Warm-up: `schedule().node_start` seconds of the solver's budget
-clock (effort seconds under `BEERS_DETERMINISTIC`) before the first node fire; the default `-1`
-uses the built-in warm-up `BEERS_NODE_HEUR_START` (5 s). The built-in node path is exactly as
-without registrations.
+**Node budget.** A user heuristic's node runs are admitted by the user ledger ("Budget" below)
+and have their own backoff. They are **not** charged to or gated by the built-ins' ledger, do
+**not** count toward the dry-streak kill switch (`BEERS_NODE_HEUR_DRY_MAX`), and keep running
+after that switch has latched the built-in node heuristics off. Warm-up: `schedule().node_start`
+seconds of the solver's budget clock (effort seconds under `BEERS_DETERMINISTIC`) before the
+first node fire when it is positive; the default `-1` sets none. The built-in node path is
+exactly as without registrations.
 
 `run()` is always called **serially on the MIP main thread** (also under the parallel tree,
 where node hooks fire at the serial sync on the points the workers deferred). A heuristic may start threads but must join them
@@ -76,12 +75,14 @@ solver's log at every call point, so a heuristic's own output lands in it: log t
 
 ## Budget
 
-Each heuristic has **only its own budget**: at every call its per-call cap, `schedule().time_cap` wall seconds,
-default 5 % of the B&B budget (`-t` less preparation), always clamped to the `-t` wall
-deadline; at the separation rounds a cumulative pool of one cap; at nodes its own node pool. It is **never charged to the built-ins' shared pool** (`heur_spent_`), and the
-pool latch never suppresses it -- a `kFirst` heuristic cannot starve the built-ins, and a
-spent pool cannot silence a user heuristic. A root user heuristic is skipped only when the
-round is already at the root bound or the wall deadline has passed.
+The user heuristics share **the user ledger**: the built-in engines' rule ("The heuristic
+ledger") on accounts of their own, against the same W. A call starts only if its account has
+0.05 left; its cap is `schedule().time_cap` when set, else the account left, always clamped to
+the `-t` wall deadline; it is charged what it used when it returns. A user heuristic is
+**never charged to the built-ins' ledger**, and the built-ins' spend never suppresses it -- a
+`kFirst` heuristic cannot starve the built-ins, and a spent built-in account cannot silence a
+user heuristic. A root user heuristic is also skipped when the round is already at the root
+bound or the wall deadline has passed.
 
 The cap is cooperative: the solver cannot preempt user code, so poll
 `ctx.should_stop()`. In deterministic mode, `ctx.time_left()` returns remaining
@@ -90,8 +91,7 @@ auxiliary LP's work includes its scans, presolve and postsolve since 2026-11-16
 and its model loads since the auxiliary-LP clock follow-up (also
 2026-11-16);
 docs/determinism.md, "Auxiliary-LP clock"). Solver LP/certification services
-debit this allowance, with a fixed admission charge for zero-pivot calls; the
-remaining separation/node pool is respected. `should_stop()` also checks the
+debit this allowance, with a fixed admission charge for zero-pivot calls. `should_stop()` also checks the
 global hard wall deadline. Callbacks must use deterministic own iteration limits
 for computation outside those services. Single-thread, fixed-backend reproducibility assumes
 the callback itself is deterministic and the global deadline does not bind.
@@ -626,6 +626,154 @@ the whole log up to timing figures -- is identical to the pre-feature build on a
 instances, with and without `-V`; ctest `beers_user_heur_portfolio_*` re-checks that two no-op
 registrations leave the built-in log unchanged.
 
+# The heuristic ledger (issue #461, 2026-12)
+
+Every built-in heuristic engine draws its effort from ONE ledger per solve
+(`HeuristicLedger`, `beers/core/heuristic_budget.h`). It replaced the root
+pool (5 % of `-t`, re-sized per pass), the two node pools (2 % gate, 5 % per
+run), the node warm-up and the separate no-point caps of PADM and DVS. The
+same rule holds for `lp-lp` and `mip-lp`, for the exact strong-duality rows
+and for every block type. Nothing in it depends on the time limit (only the
+final clamp of a grant to the effort and wall left does), so under
+`BEERS_DETERMINISTIC` a solved instance's tree is the same at two `-t`
+whose deadline no heuristic reaches.
+
+**Unit and reference.** The ledger counts effort seconds, what the engines
+charge (work units / `BEERS_TICKS_PER_SEC` under `BEERS_DETERMINISTIC`, wall
+seconds in wall mode). Its reference is W, the solve's own work with every
+heuristic excluded ("Heuristics report", [determinism.md](determinism.md),
+"The solve's own work"), summed over the tree workers. The MIP solver hands
+W over before every heuristic call (`MipHeuristicHook::noteSolveWork`) and
+marks the end of the first root evaluation (`noteRootEnd`). W is in effort
+seconds of ticks in both modes.
+
+**Two accounts.** Each has an offset for the root; in the tree it keeps
+what the root spent of the offset (the rest lapses), for N at least O, plus
+the share q W.
+
+- P, a point in hand (`heuristicPointInHand`: the best point within
+  `kHeuristicPointGap` = 0.5 of the root dual bound): O + q W during the
+  root, min(O, P spent at the end of the root) + q W in the tree, with
+  O = 5 and q = 0.05. The unused part of the offset lapses at the end of the
+  root; a root that spent more than O pays the excess back out of the tree's
+  share.
+- N, no point in hand: N = 45 during the root, min(N, max(N spent at the
+  end of the root, O)) + q W in the tree, over every run that starts
+  without a point
+  (root PADM and its alternate, lifted and rescue runs and lanes, the
+  no-point DVS walks, node PADM before a good incumbent, a completion or
+  polish without a point). The root keeps the whole N for the run that finds
+  the first point; a node run without a point gets the tree's share, as a
+  run with one does. Measured against a constant N for the whole solve (PR
+  #532): node PADM without a good point drew what the root had left of 45
+  (xuLarge500-4 1.35x over five seeds, bmilplib_160_4 1.28x, and the early
+  dry node runs that latch node heuristics off on
+  general20-20-10-20-20-9 1.23x); with the lapse 0.75x, 1.00x and 1.08x.
+  The floor O keeps a no-point node run alive where the root spent little
+  of N: without it (N spent at the end of the root plus q W alone)
+  general30-20-20-20-20-3 measured 1.53x and node PADM and the user node
+  heuristics stopped running on short solves and with the root heuristics
+  off. A no-point account growing with W instead cut the root's first-point
+  run ([measured_negatives.md](measured_negatives.md)).
+
+**Admission at call boundaries.** A call starts only if its account has at
+least the engine's floor F left; its cap is min(C, left), fixed at the
+start, and the effort it used is charged when it ends. Nothing pauses or
+resumes. A call without a point draws N while N has F left, and P otherwise.
+A run that starts without a point and finds one moves to P for the rest of
+it: PADM's `point_tick_limit` (deterministic) and `point_time_limit` (wall
+mode) count from the run's first point and are set to what P had left at the
+start, for every block type and in both modes; the charge splits at the
+first point (`PadmDriver::charge_ledger`).
+
+| engine | F | C |
+|---|---|---|
+| completion (root, alternate, lifted, separation round) | 1 | none (may overdraw its account) |
+| polish | 0.1 | 5.43 (5 x the scan ratio 1.086, "The polish cap on the honest clock") |
+| PADM (root, alternate, lifted with the stall rescue, lanes, node) | 1 | none |
+| DVS (seeded, root LP, lifted, lane) | 0.05 | 1 |
+| DVS without a point | 0.05 | 30 |
+| CLNS (one admission per ladder) | 0.1 | 1 |
+
+The floors and caps have one home, `HeuristicOptions::LedgerLimits`,
+resolved once per solve (`BEERS_DVS_TIME` is the DVS cap's test hook); the
+rule's own constants O, q and N are `HeuristicLedger`'s. Every grant is then
+clamped like before to the effort and the `-t` wall left (`heur_budget`).
+The root pass's own stop between engines is the `-t` wall deadline only.
+
+**What stays outside.** The guessed-cutoff sub-MIP (its LP-iteration
+schedule), the stock HiGHS heuristics and the root lambda overlay keep their
+own budgets. Kept as before: the polish's cap, DVS's dry windows and its
+root-LP-cost skip, CLNS's 100 dry nodes and node limit, PADM's progress
+probe, `padm_node_freq`, the node dry-streak latch, and the per-block-type
+PADM parameters of issue #433 except the clamp factor.
+
+**Node PADM** is admitted at each cadence fire (`node_heur_scaffold`) and
+charged at its end. Known cost (PR #532): where a node run needs more than
+the tree's account holds, it is admitted on a sliver and stops on its
+clamp, and the next run starts on a sliver again. nursesched-sprint02 under
+mip-lp pays it: its root spends 11.2 of N, so its tree's no-point account is
+11.2 + q W; with node runs of about 1 effort-s it has no incumbent on one
+seed of five, and loses one solve of develop's two (1.40x over seeds). A
+node-PADM floor of 5 repaired it but stopped the cheap node runs everywhere
+else ([measured_negatives.md](measured_negatives.md)). The 434 campaign
+(mip-lp, -t 300) shows the same mechanism on four instances whose only
+first point comes from the first no-point node run (6-15 effort-s on
+develop, out of its node pool): nursesched-sprint02_0_100,
+neos-4722843-widden_0_100, neos-4722843-widden_50_50 and
+satellites2-40_50_50 end without an incumbent. Their roots spend 11-24 of N
+on no-point PADM runs that find nothing, so the tree's no-point account
+holds only q W beyond that spend, given out in slivers (refused below the
+floor 1, or clamped before the first alternation). Holding one such run in
+the tree needs either a constant sized for it (9-15 effort-s) or the root's
+unused N carried into the tree (the constant N, measured with its own
+losses above). Its block solves are tick-clamped at the run's budget
+(clamp factor 1) for every block type, with or without an incumbent; the
+safety factor 5 for a run without one (`kNodePadmSafetyClampFactor`) is
+gone, since the ledger's N account bounds such runs now. Node PADM has no
+warm-up: the tree's accounts grow with W, so an easy instance finishes
+before q W buys a run.
+
+**PADM lanes** (`-j` >= 2) are admitted at their launch on the account the
+pass is on then, and charged at the join in their fixed order; at `-j` >= 2
+the root can overdraw by the lanes' running caps, the accepted price of not
+pausing a run: on the no-point account up to about 3 N (the serial run and
+two lanes, each admitted with what N had left at its launch). The root's
+no-point spend counts at most N when the tree's account is sized, so that
+overdraw does not carry into the tree as a debt. At `-j 1` the root runs
+one at a time, each capped at what N has left, so the spend exceeds N only
+by one run's overshoot past its clamp (a block solve between two clamp
+checks; mine-90-10_50_50: 45.007), and only that overshoot is forgiven.
+
+**User heuristics** have a ledger of their own (`HeuristicBudget::
+user_ledger`) with the same rule and the same W. A call's cap is its
+schedule's `time_cap` when set, else the account left; the floor is 0.05.
+The user ledger replaced the default `time_cap` share of the limit and the
+user separation-round and node pools. `node_start` stays a schedule setting
+with no built-in default.
+
+**What a call charges when it fails.** An engine that throws is charged
+the effort its counters hold: the completion and the polish catch the throw
+on their lane and charge the follower LP's and the polish LP's ticks, a
+DVS walk charges its effort model, and a PADM run that throws inside a
+block solve charges its run ticks up to its budget (`padm_run_core`'s
+give-up path). Two costs are not charged, stated as limitations: a PADM
+lane that throws while building its own instance (the lane's outer catch:
+no instance, no ticks to read), and node PADM's lazy build of the
+persistent instance when no root PADM run built it (`prepare()` after
+admission; its LP work is the instance build, booked nowhere, as before the
+ledger).
+
+**No reset.** Nothing in the ledger is reset per pass or at a restart: the
+alternate-seed pass draws it after the primary one, the end-of-root pass
+after the first-root-LP pass, and a restarted root after the root before.
+
+**Report.** Under `-V` the Heuristics table ("Heuristics report") ends with
+one line per ledger: the allowance and spend of P and N at the end of the
+root and the allowance, spend and what is left at the end of the solve, and
+the sum of the charging rows (P part + N part), which equals the spend. A
+call its account refused counts under `skipped` on its row.
+
 # Heuristics report (issue #461, 2026-12-15)
 
 The solving report carries what a heuristic budget per solve has to be judged
@@ -641,21 +789,21 @@ the old fire-count summary (bmilplib_460_1, `-r mip-lp -t 300 -j 1 -V`):
                      3.909 probe, 0.128 SD root, 0.000 root race
                      tree workers: 26.879 master, 0.000 others, 0.000 retired
 ...
-  Heuristics         7 runs, 57.053 effort-s booked, 25.859 s wall (stock HiGHS heuristics not counted)
+  Heuristics         4 runs, 52.759 effort-s booked, 25.655 s wall (stock HiGHS heuristics not counted)
                      W 30.915 effort-s at the end, 1.799 at the end of the root
-                         calls  pt0 found  acc  effort-s   wall-s  own/pool/cap/clamp/probe/deadline/skipped  charges
-    DVS (root LP)            1    0     1    0     0.067    0.055  1/0/0/0/0/0/0  none
-    PADM                     1    0     1    1    36.213   19.868  0/1/0/0/0/0/0  root pool
-    PADM (nodes)             1    0     0    0    16.044    5.810  0/0/0/1/0/0/94  node pool
+                         calls  pt0 found  acc  effort-s   wall-s  own/allowance/cap/clamp/probe/deadline/skipped  charges
+    DVS (root LP)            1    0     1    0     0.067    0.053  1/0/0/0/0/0/0  ledger
+    PADM                     1    0     1    1    43.128   23.336  0/0/0/1/0/0/0  ledger
+    PADM (nodes)             1    0     0    0     6.482    2.247  0/0/0/1/0/0/121  ledger
     Randomized rounding      5    -     -    -         -    0.000  5/0/0/0/0/0/0  none (calls are invocations; books no effort), 0 LP it.
-    CLNS                     4    2     0    0     4.729    0.125  2/0/2/0/0/0/0  own
+    CLNS                     1    0     0    0     3.082    0.020  0/0/1/0/0/0/3  ledger
     Root reduced cost        4    -     -    -         -    0.000  4/0/0/0/0/0/0  none (calls are invocations; books no effort), 0 LP it.
     RENS                     4    -     -    -         -    0.000  4/0/0/0/0/0/0  none (calls are invocations; books no effort), 0 LP it.
-    RINS                   574    -     -    -         -    0.000  574/0/0/0/0/0/0  none (calls are invocations; books no effort), 0 LP it.
+    RINS                   576    -     -    -         -    0.000  576/0/0/0/0/0/0  none (calls are invocations; books no effort), 0 LP it.
     Guessed cutoff           0    0     0    0         -    0.000  0/0/0/0/0/0/1  own (books no effort)
                      final incumbent (by letter and objective) D: no heuristic row matches
                      incumbents by source A 1 D 6
-                     pools charged: root 36.21330144 (rows 36.21330144), node 16.04404046 (rows 16.04404046)
+                     ledger at the end of the root: P 5.089928 / spent 6.914957, N 45.000000 / spent 39.362335; at the end: P 6.536198 / spent 6.914957 / left 0.000000, N 45.000000 / spent 45.844139 / left 0.000000 (rows 6.914957 + 45.844139)
 ```
 
 One row per engine, cumulative over the solve, in the order the rows first ran:
@@ -683,22 +831,19 @@ records its root-table row) and then the engines the MIP solver runs itself
   no account books what it would charge. `-` where the engine books nothing.
 - `wall-s`: wall seconds.
 - the stop reasons: `own` (the engine's own end: converged, dry, found, the
-  penalty stall, an exception), `pool` (the shared allowance its cap came from:
-  the root pool or the no-point allowance for serial PADM, the pass-entry pool
-  for a lane, the node pool for node PADM), `cap` (its own per-call cap: the
+  penalty stall, an exception), `allowance` (the ledger account its cap came
+  from), `cap` (its own per-call cap: the
   polish's 5.43, DVS's per-call cap, CLNS's ladder budget or node limit, a user
   heuristic's `time_cap`, the guessed-cutoff sub-MIP's iteration allowance),
   `clamp` (a PADM block solve or the overlay's clean-up LP cut at its tick
   clamp), `probe` (PADM's progress probe), `deadline` (the `-t` wall, or for the
   uncapped completion a work stop at the effort the whole limit had left),
-  `skipped` (the engine was due and a budget refused it: the root chain's stop,
-  a DVS cap below its 0.05 floor, the lifted PADM run without no-point
-  allowance, the separation-round completion after the pool, node PADM after
-  its pools, the guessed cutoff whose setup exceeds its allowance).
+  `skipped` (the engine was due and a budget refused it: the ledger's
+  admission below the engine's floor, the root chain's deadline stop, the
+  guessed cutoff whose setup exceeds its allowance).
 - `charges`: the account the engine draws, passed by the engine itself with
-  each run (`tally_run`, `bookHeuristicRun`): `root pool`, `node pool`, `own`
-  (CLNS's ladder budget, a user heuristic's account, the guessed cutoff's LP
-  iterations) or `none`.
+  each run (`tally_run`, `bookHeuristicRun`): `ledger`, `user ledger`, `own`
+  (the guessed cutoff's LP iterations) or `none`.
 - `-` in `pt0`, `found` and `acc`: not measured (the stock HiGHS heuristics).
 
 Below the rows: the final incumbent's tree-table letter and the row credited
@@ -708,9 +853,10 @@ row of that letter whose best accepted objective equals the final objective
 one letter apart that accepted the same objective, and a point whose
 objective moves between the engine and the final report (an offset after a
 restart) is credited to nobody. Then the improving incumbents by letter, and
-the check that the rows charging the root pool and the node pool add up to
-what those pools were charged, in the pools' units in both modes. The head
-row's run total leaves out the stock HiGHS heuristics.
+one line per ledger: P and N at the end of the root and of the solve, and the
+check that the rows charging it add up to what it was charged (P part + N
+part), in its units in both modes. The head row's run total leaves out the
+stock HiGHS heuristics.
 
 What the engines do not book today, reported as such and not modelled here:
 
@@ -727,8 +873,8 @@ What the engines do not book today, reported as such and not modelled here:
 - The guessed-cutoff sub-MIP is accounted in LP iterations (its own ledger).
 - The root lambda overlay charges no account: its row shows the LP work of its
   clean-up and repair LPs, marked "not booked".
-- PADM lanes charge no pool; their rows show their effort, and a lane's stall
-  rescue is inside its lane row (the serial runs' rescue has its own row).
+- A lane's stall rescue is inside its lane row (the serial runs' rescue has
+  its own row).
 
 # Staged: root/node heuristics (from source comments)
 
@@ -780,9 +926,8 @@ Mechanism:
   padm-root and padm-alt do the same in deterministic mode since 2026-11-15,
   after a stalled 1st-block re-solve ran 298 s on a 15 s pool, see
   determinism.md, "Root-PADM work budget"; node PADM in
-  deterministic mode clamps at 1x with an incumbent and only at the safety
-  factor `kNodePadmSafetyClampFactor` = 5x without one, see
-  `Options::clamp_factor` and determinism.md, "Node-PADM work budget"),
+  deterministic mode clamps at 1x too, since the heuristic ledger for every
+  block type, see determinism.md, "Node-PADM work budget"),
   so the tick budget ends the run.  In wall mode (`BEERS_DETERMINISTIC=0`)
   the wall cap, `kLaneWallFactor` = 2 x the budget from lane
   start (build and stall rescue included; the rescue gets what is left of
@@ -1537,7 +1682,7 @@ The node-pattern localization that used to fix the node point's complementarity 
 
 ## Node-heuristic dry-streak latch and combined pool (from kkt_reformulation.h, node_heur_* members)
 
-What the code does (checked 2026-12-15): node PADM is the only built-in node heuristic, and it has two node budgets. Its own cumulative pool is 5 % of the B&B limit (`HeuristicBudget::node_pool`), and each run gets what is left of it (`heur_budget(node_pool - spent, 1)`). The combined gate `kNodeHeurPoolFrac` = 2 % of the limit reads node PADM's spend alone (`secs` of `PadmState::padm_node_`, effort seconds under `BEERS_DETERMINISTIC`). No run starts once 2 % is spent, so the last run can take up to 5 % minus what was spent before it. User node heuristics have their own 5 % pools and read neither.
+The two node pools are gone since the heuristic ledger (issue #461): node PADM is admitted by the ledger ("The heuristic ledger"). Until then (checked 2026-12-15) node PADM, the only built-in node heuristic, had two node budgets: its own cumulative pool of 5 % of the B&B limit, of which each run got what was left, and the combined gate `kNodeHeurPoolFrac` = 2 % of the limit on node PADM's spend, after which no run started. The dry-streak latch below stays.
 
 On most instances the node heuristics never improve the incumbent (repo measurement: +1 solve in a 59-instance family) yet each kept burning its 5%-of-TL wall pool, adding several seconds of pure overhead (historically mis-charged to "root heuristics") -- hence the latch after a configurable number of consecutive dry Dive passes. The combined pool: on interKP the node PADM finds the optimal incumbent in its first ~1 ms run, so a small shared pool keeps that early win while capping the dry-run tax.
 
@@ -1843,6 +1988,8 @@ supportcase12_0_100 finds its one twin pair, but the lift moves nothing at
 its root point; neos-787933_50_50 closes before the root heuristics run.
 
 ## Root-heuristic chain budget: soft, and checked BETWEEN engines (2026-09-15) (from root_heuristic_pass.cpp, RootHeuristicPass)
+
+Superseded by the heuristic ledger (issue #461, "The heuristic ledger"): the ledger admits each engine at its start, so an engine is still never truncated mid-run, and the point-quality test below now picks the account. The pass stops between engines on the wall deadline only. The record as it stood:
 
 The root heuristics run as one consecutive chain -- greedy's completion (one follower LP), the candidate polish, PADM -- under ONE soft budget (`BEERS_HEUR_POOL_FRAC`, 5% of the B&B limit, floored at 2 s). Who charges it (checked against the code 2026-12-15): the completions (`greedy-root`, `-alt`, `-lift`, the separation-round `greedy-sepa`) and the serial PADM runs (`padm-root`, `-alt`, `-lift` with the stall rescue), in effort under `BEERS_DETERMINISTIC` and in wall seconds otherwise. The polish, DVS, CLNS, the PADM lanes and the root lambda overlay charge nothing. The pool is sized and `heur_spent_` reset at the start of EVERY pass (the first-root-LP pass and, without a point, the end-of-root pass), so a solve can draw two pools; the alternate seed pass rewinds the counter and then charges both passes. The Heuristics table of the solving report (`-V`) checks the charging rows against the total charged ("Heuristics report"). Three properties, in order of importance:
 

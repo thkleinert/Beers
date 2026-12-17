@@ -258,14 +258,10 @@ namespace beers
           beers::util::log_out() << "[padm-node-debug] node query, published size="
                     << data_out->mip_solution.size() << "\n";
         report_.stratcut_diag("node", data_out);
-        // Warm-up gate for the node heuristics (PADM re-solve, user kNode
-        // heuristics): hold off until the search has run past
-        // BEERS_NODE_HEUR_START (default 5s). Easy instances finish inside
-        // the warm-up and never pay; only genuinely hard instances, still
-        // running after it, get node-level heuristic effort.
-        if (!heur_.latches.node_heur_off_
-            && heur_.budget.heur_clock(data_out)
-                 >= heur_.options.node_heur_start)
+        // No warm-up gate: node PADM is admitted by the heuristic ledger,
+        // whose tree allowance grows with the solve's work (an easy instance
+        // finishes before q W buys a run).
+        if (!heur_.latches.node_heur_off_)
           {
             heur_.latches.node_heur_ran_this_call_ = false;
             heur_.latches.node_heur_improved_this_call_ = false;

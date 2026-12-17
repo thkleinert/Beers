@@ -163,8 +163,16 @@ bool HighsMipSolver::runRootRestartPhase(HighsMipWorker& master_worker,
   mipdata_->root_eval_active_ = false;
   // W at the end of the first root evaluation (its internal restarts
   // included; a tree restart's root counts as tree work).
-  if (mipdata_->counters_.solve_work.root_end < 0.0)
+  if (mipdata_->counters_.solve_work.root_end < 0.0) {
     mipdata_->counters_.solve_work.root_end = mipdata_->solveWork().total();
+    // The heuristic ledger's phase change: the tree allowance from here.
+    if (!submip && callback_ && callback_->mip_heuristic_hook) {
+      callback_->mip_heuristic_hook->noteSolveWork(
+          mipdata_->counters_.solve_work.root_end /
+          beers::core::det_ticks_per_sec());
+      callback_->mip_heuristic_hook->noteRootEnd();
+    }
+  }
   // The handover from the root phase to the tree, stated once: everything
   // above is preparation reported in blocks, everything below is the tree
   // table and the report, at column 0.  Only for a bilevel model -- a

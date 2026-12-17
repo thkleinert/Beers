@@ -26,7 +26,8 @@
 ///           nodebudget node certifications draw on the effort account
 ///           flood      400 queued points on a 0.05 s cap: certification
 ///                      stays bounded, the best accepted point wins
-///           sepa       kRootSepaRound dispatch and its cumulative pool
+///           sepa       kRootSepaRound dispatch, each call on its time_cap
+///                      (the user ledger admits and charges it)
 ///           rootdone   kRootDone runs in the end-of-root second pass
 ///           nodeaccept a node kAccepted point survives a later rejection
 ///           bogus      a rejected integral point below the root bound
@@ -297,6 +298,8 @@ namespace
     // service/pool exhaustion has separate work-based controls.
     if (which == "cap" || which == "sepa")
       setenv("BEERS_DETERMINISTIC", "0", 1);
+    if (which == "cap")
+      setenv("BEERS_VERBOSE", "1", 1);   // the report's user ledger line
     using Problem = hb::core::KktReformulation;
     using Solver = hb::core::Solver;
     Solver::Options options;
@@ -407,7 +410,7 @@ namespace
                << "\nRESULT tl1=" << ctx.time_left();
             note(o2.str());
           }));
-        // default cap: 5 % of the (prep-reduced) 60 s budget
+        // default cap: the user ledger's account left
         hs.push_back(std::make_shared<Lambda>(
           "uh-defcap", sched(kRootBit, RootSlot::kLast),
           [&](const BilevelHeuristicContext& ctx, BilevelCandidateSink&) {
@@ -1107,7 +1110,6 @@ namespace
         // the built-in node heuristics latch off after ONE dry pass
         // (BEERS_NODE_HEUR_DRY_MAX=1, set by ctest); the user one, on its own
         // budget, must keep running after that
-        setenv("BEERS_NODE_HEUR_START", "0", 1);
         setenv("BEERS_VERBOSE", "1", 1);  // observe the built-in latch
         options.padm_node_freq(1);
         HeuristicSchedule s = sched(kNodeBit);
@@ -1373,8 +1375,41 @@ namespace
         check(num(result(out, "effort")) > 0.0 && num(result(out, "effort")) <= 0.3 + 1e-9,
               "cap: effort budget published (" + result(out, "effort") + ")");
         const double def = num(result(out, "deftl"));
-        check(def > 0.5 && def <= 3.0 + 1e-9,
-              "cap: default cap 5 % of the 60 s budget (" + result(out, "deftl") + ")");
+        // no time_cap: the user ledger's account left.  The report's user
+        // ledger line says which account the two calls drew: uh-defcap's
+        // cap is that account's root allowance less what uh-cap spent of
+        // it (uh-defcap itself spends next to nothing).
+        std::smatch m;
+        const std::regex led(R"(user ledger at the end of the root: P (\S+) / spent (\S+), N (\S+) / spent (\S+);)");
+        check(std::regex_search(out, m, led), "cap: the report's user ledger line");
+        if (m.size() == 5)
+          {
+            const double p_alw = std::stod(m[1]), p_sp = std::stod(m[2]);
+            const double n_alw = std::stod(m[3]), n_sp = std::stod(m[4]);
+            // the two accounts' lefts are about 40 apart: the cap names one
+            const bool on_n = std::fabs(def - (n_alw - n_sp)) <= 0.1;
+            const bool on_p = std::fabs(def - (p_alw - p_sp)) <= 0.1;
+            check(on_n != on_p,
+                  "cap: default cap one user ledger account's left ("
+                  + result(out, "deftl") + "; P " + std::to_string(p_alw - p_sp)
+                  + ", N " + std::to_string(n_alw - n_sp) + ")");
+          }
+        // The user ledger is the user rows' alone: its spend at the end is
+        // what the user rows charged (the report's own check), and at least
+        // uh-cap's run; the built-in rows are on the other ledger.
+        const std::regex end(R"(user ledger .*at the end: P \S+ / spent (\S+) / left \S+, N \S+ / spent (\S+) / left \S+ \(rows (\S+) \+ (\S+)\))");
+        std::smatch e;
+        check(std::regex_search(out, e, end), "cap: the user ledger's end line");
+        if (e.size() == 5)
+          {
+            const double sp = std::stod(e[1]) + std::stod(e[2]);
+            check(std::fabs(std::stod(e[1]) - std::stod(e[3])) <= 3e-6
+                    && std::fabs(std::stod(e[2]) - std::stod(e[4])) <= 3e-6,
+                  "cap: the user rows add up to the user ledger's spend");
+            check(sp >= el - 0.05,
+                  "cap: uh-cap's run is on the user ledger ("
+                  + std::to_string(sp) + ")");
+          }
       }
     else if (which == "throw")
       {
@@ -1447,10 +1482,12 @@ namespace
               "sepa: dispatched at every separation round ("
               + result(out, "node_calls") + ")");
         check(num(result(out, "root_calls")) >= 1,
-              "sepa: the pool-bound heuristic ran");
+              "sepa: the capped heuristic ran");
         check(result(out, "bad_cp") == "<missing>", "sepa: call_point kRootSepaRound");
-        check(num(result(out, "sepa_total")) <= 0.05 + 0.05,
-              "sepa: one cumulative 0.05 s pool over all rounds ("
+        // each call stops on its 0.05 s time_cap (2 ms polls)
+        check(num(result(out, "sepa_total"))
+                <= num(result(out, "root_calls")) * (0.05 + 0.02),
+              "sepa: every call within its 0.05 s cap ("
               + result(out, "sepa_total") + ")");
       }
     else if (which == "rootdone")

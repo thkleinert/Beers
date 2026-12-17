@@ -246,14 +246,15 @@ struct MipCounters {
   // `effort` what it charged (books_effort false: the engine books none),
   // `account` the account it charges, `lp_iterations` -1 unless that is
   // its unit, `points_measured` false where found, accepted and had_point
-  // are not measured (they are then passed false).
+  // are not measured (they are then passed false), `effort_n` the part of
+  // `effort` charged to the heuristic ledger's no-point account.
   void bookHeuristicRun(const char* name, char source, bool books_effort,
                         double effort, double wall, bool found,
                         bool accepted, double accepted_obj,
                         MipHeuristicTally::Stop stop, bool had_point,
                         MipHeuristicTally::Account account,
                         int64_t lp_iterations = -1,
-                        bool points_measured = true) {
+                        bool points_measured = true, double effort_n = 0.0) {
     std::lock_guard<std::mutex> lk(heuristic_rows_mutex);
     MipHeuristicTally& t = heuristicRow(name, source);
     t.books_effort = books_effort;
@@ -261,6 +262,7 @@ struct MipCounters {
     t.account = account;
     ++t.calls;
     t.effort += effort;
+    t.effort_n += effort_n;
     t.wall += wall;
     if (found) ++t.points;
     if (accepted) {
