@@ -270,9 +270,9 @@ namespace beers
         //
         // The ceiling only ever binds where the fraction was going to exceed
         // it, so on every instance whose old probe was under 10 s this is
-        // bit-identical.  BEERS_PADM_PROBE=0 disarms the probe.
-        const Real probe_frac =
-          Real(::beers::util::beers_env_number("BEERS_PADM_PROBE", 0.4));
+        // bit-identical.  BEERS_PADM_PROBE=0 disarms the probe
+        // (HeuristicOptions::padm_probe).
+        const Real probe_frac = options_.padm_probe;
         constexpr Real probe_max = Real(10);
         const Real probe_secs = std::min(probe_frac * time_cap, probe_max);
         const double probe_ticks = probe_frac > Real(0)

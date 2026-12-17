@@ -33,7 +33,6 @@
 #include <beers/core/kkt_model.h>
 #include <beers/core/padm_driver.h>
 #include <beers/core/user_heuristic_host.h>
-#include <beers/mip/root_primal.hpp>
 
 namespace beers
 {
@@ -221,7 +220,6 @@ namespace beers
       const Highs&               model_;
       const HighsCallbackOutput* data_out_;
       HighsCallbackInput*        data_in_;
-      const RootPrimalConfig&    rpc_;
 
       // ---- the state the engines share -----------------------------------
       // The incumbent as this round STARTS -- what a winning candidate is

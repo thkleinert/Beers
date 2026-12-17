@@ -91,7 +91,8 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 | `greedy_driver.h` | `GreedyDriver`: the greedy completion at the root and on separation rounds, the polish of its points, the rounding instance both use. |
 | `padm_driver.h` | `PadmDriver`: PADM instance build on the KKT model's facts, the root runs and lanes, node PADM and its node scaffold. |
 | `dvs_driver.h` | `DvsDriver`: the seeded dual-vertex search, the walks from the root LP point, the no-point fallback. |
-| `user_heuristic_host.h` | `UserHeuristicHost`: the calls of the registered user heuristics, their context, sink and services. |
+| `user_heuristic_host.h` | `UserHeuristicHost`: the calls of the registered user heuristics at the root slots, the separation rounds and the nodes, and the services a call uses (`user_heuristic_services.cpp`). |
+| `user_heuristic_call.h` | `UserHeurContext` and `UserHeurSink`: the context and the sink of one user heuristic call. |
 | `candidate_injector.h` | `HeurCandidate` and `CandidateInjector`: integrality pre-gate, acceptance gate (`try_candidate`, `inject_best`), KKT point assembly. |
 | `heuristic_report.h` | `HeuristicReport`: the root heuristics table, the attribution lines, the heuristics report (-V), display names and source letters. |
 | `bilevel_greedy.h` | Follower-response heuristic. For a fixed leader `x`, solve the true follower LP; `(x, y(x))` is bilevel feasible *by construction*. |
