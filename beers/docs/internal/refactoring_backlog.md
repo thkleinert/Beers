@@ -56,14 +56,10 @@ drivers and the state it reads, not the whole `HeuristicManager`.
   change the heuristics report.
 - **Smaller.** Every driver constructor takes the same six shared
   references; the strategy-cut diagnostic lives in `HeuristicReport` and
-  keeps a counter on the manager; `KktView` exposes the whole lower-level
-  presolve object; `kkt_model.h` includes the PADM header for one enum; the
-  header comment of `BilevelGreedy::run` says it returns true only for a
-  strictly better point while the code returns true for any point produced,
-  and its fallback path without duals still applies the strict test.
-- **Pair storage.** `KktModel` keeps the pairs as four lockstep vectors
-  beside the per-pair record the MIP side has; one record type with a flag
-  for "registered" removes the lockstep rule.
+  keeps a counter on the manager; the header comment of
+  `BilevelGreedy::run` says it returns true only for a strictly better point
+  while the code returns true for any point produced, and its fallback path
+  without duals still applies the strict test.
 
 ## MIP layer (`beers/mip`, `beers/forked/mip`)
 
