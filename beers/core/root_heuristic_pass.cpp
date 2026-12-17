@@ -782,170 +782,19 @@ namespace beers
         stop_lanes_at_bound();
       }
 
-      // VOCABULARY.  The three DVS runs are named for WHAT THEY WALK
-      // FROM -- dvs-seeded / dvs-rootlp / dvs-nopoint, "DVS (seeded)" /
-      // "DVS (root LP)" / "DVS (no point)" in the table.  "the lane"
-      // below is this one, the root-LP lane; "the fallback" is the
-      // no-point run.  Neither word is the NAME of a run: the names say
-      // what the walk starts from.
-      //
-      // bilevel_dvs_root_lp (default ON, feature_controls.h): root-LP DVS as a regular lane AHEAD
-      // of PADM, with the short cap (BEERS_DVS_TIME, default 1 s, no start
-      // presolve), only where the completion
-      // does not open the chain (coupling-heavy models, coupling > 0.10,
-      // or bilevel_greedy=off) -- there PADM is otherwise the only
-      // producer.  The lane is INDEPENDENT: its point neither cuts nor
-      // seeds PADM, it competes in inject_best (and, as a point in hand,
-      // shrinks PADM's no-point cap via have_point()).  Measured and
-      // dropped (branch pa-stack): the lane point as PADM's objective cut
-      // lost xuLarge600-7 (the cut moves padm-alt out of its -139.00
-      // basin); the lane on every model (after the completion) added
-      // 2AP05-15/-22 for +15 s lane time over rest60.
+      // The root-LP DVS lane (DvsDriver::dvs_rootlp_lane) on this round's
+      // state: the candidates, the two stop flags, the lane's wall flag,
+      // the leader-lifted root point and the round's own predicates.
       void
       RootHeuristicPass::run_dvs_lane()
       {
-        const bool dvs_rootlp = m_.options.features.bilevel_dvs_root_lp;
-        const double dvs_rootlp_time = m_.options.limits.dvs_cap;
-        const bool completion_opens = m_.latches.greedy_enabled_;
-        // Skip the lane when the root LP itself was expensive: the lane's
-        // cold start LP costs about as much as the root LP, so a root LP
-        // of more than rootlp_cost_max x the lane cap (in effort seconds:
-        // its simplex ticks at the calibrated rate) cannot fit the lane's
-        // cap -- the lane only burns its cap (and overruns it: ex9_50_50,
-        // root LP 14.8 s, lane 4.9 s against 1 s) and arms the early
-        // fallback.
-        const double rootlp_cost_max = 4.0;
-        if (!dvs_rootlp || completion_opens || stopped_at_bound_ || stop_)
-          {
-            if (dvs_rootlp && !completion_opens && !stopped_at_bound_ && stop_)
-              m_.results.tally_skip("dvs-rootlp",   // budget (report)
-                                    MipHeuristicTally::kNoAccount);
-            return;
-          }
-        // Early exit: the tree's incumbent, or a candidate the MIP side
-        // ACCEPTS (heur_proves_optimal puts it through try_candidate --
-        // a point merely reporting a good objective may still be
-        // rejected), is within the solver's gap of the root bound.
-        if (m_.facts.at_root_bound(double(data_out_->mip_primal_bound),
-                                   m_.options)
-            || heur_proves_optimal())
-          {
-            if (::beers::core::root_primal_log())
-              std::fprintf(stderr, "[dvs-rootlp] result=skip-at-bound "
-                           "best=%.10g time=0.000\n",
-                           double(best_point_obj()));
-            stopped_at_bound_ = true;
-            return;
-          }
-        // The early no-point call (on whenever bilevel_dvs_no_point is): the
-        // lane found nothing because its cold start ran out of its short
-        // cap (no presolve: satellites2-40 spends the whole 1 s in the
-        // start LPs) and no point is in hand -> run the fallback
-        // configuration NOW, ahead of PADM's no-point override, instead
-        // of at the end of root.
-        // The early no-point fallback is the no-point search, run early.
-        const bool early_fb = m_.options.features.bilevel_dvs_no_point;
-        const double root_eff =
-          double(data_out_->synthetic_ticks) / double(det_ticks_per_sec());
-        const bool skip_root_cost = root_eff > rootlp_cost_max * dvs_rootlp_time;
-        const std::size_t n0 = cands_.size();
-        bool nopoint_ran = false;
-        if (skip_root_cost)
-          {
-            // the cold start cannot fit the lane's cap: with no point in
-            // hand go straight to the early fallback (satellites2-40:
-            // root LP 7.8 s, the lane burnt 1.1 s in its start LPs
-            // before the fallback found the optimum)
-            if (::beers::core::root_primal_log())
-              std::fprintf(stderr, "[dvs-rootlp] result=skip-root-cost "
-                           "root_eff=%.3f cap=%.1f time=0.000\n",
-                           root_eff, dvs_rootlp_time);
-            if (!early_fb)
-              return;
-          }
-        else
-          {
-            dvs_rootlp_ran_ = true;
-            dvs_.dvs_from_rootlp(cands_, data_out_, dvs_rootlp_time, 0, 0,
-                                 "dvs-rootlp");
-          }
-        // Why the root-LP run ended, read before any further run reuses the
-        // DVS instance: the no-point run below depends on it.
-        const std::string rootlp_result =
-          skip_root_cost ? std::string("skip-root-cost")
-          : m_.dvs.engine ? std::string(m_.dvs.engine->stats().result)
-                        : std::string();
-        // The root-LP run again from the leader-lifted root point, when the
-        // run from the root point missed the root bound, and before the run
-        // without a point.  The lifted run costs about as much as the
-        // root-LP run (same short cap, a warm start from a point), while the
-        // run without a point starts cold and has a cap of up to 30 s.  When
-        // the lifted point leads to a point, the run without a point is not
-        // needed.  Run first, it can spend its whole cap where the lifted
-        // run finds the optimum at once (satellites: 15-42 s against
-        // 0.1-0.4 s).
-        bool lifted_rootlp_ran = false;
-        stopped_at_bound_ = stopped_at_bound_ || heur_proves_optimal();
-        if (lifted_ && !skip_root_cost && !stopped_at_bound_ && !stop_
-            && wall_left_now() > Real(0))
-          {
-            const std::size_t nl = cands_.size();
-            dvs_.dvs_from_rootlp(cands_, data_out_, dvs_rootlp_time, 0, 0,
-                                 "dvs-rootlp-lift", &lifted_->mip_solution);
-            lifted_rootlp_ran = true;
-            stopped_at_bound_ = stopped_at_bound_ || heur_proves_optimal();
-            if (stopped_at_bound_)
-              return;
-            if (cands_.size() > nl && cands_.back().found)
-              return;
-          }
-        if (early_fb && (cands_.size() == n0 || !cands_.back().found)
-            && !have_point() && !m_.dvs.dvs_nopoint_done_
-            && (skip_root_cost || m_.dvs.engine))
-          {
-            const char* res = rootlp_result.c_str();
-            // the COLD START ran out (a start or gap LP hit the cap);
-            // not a feasibility walk that spent the cap on a gap
-            // plateau (time-nofeas: mine-90-10_50_50 is bilevel
-            // infeasible and would burn the whole fallback cap)
-            if (skip_root_cost || std::strcmp(res, "gap-lp-fail") == 0
-                || std::strcmp(res, "dual-start-fail") == 0)
-              {
-                m_.dvs.dvs_nopoint_done_ = true;
-                // This fallback is the lane's biggest single spend
-                // (dvs_nopoint_cap, up to 30 s), so the lane counts as
-                // having run and run()'s wall re-take charges it.  The flag
-                // used to be set only where dvs-rootlp itself ran, so on the
-                // skip-root-cost path the re-take never fired and PADM could
-                // start on a deadline this call had already spent -- the
-                // failure mode the wall stop in budget_check exists for.
-                // Set HERE, next to the spend, rather than on entry to the
-                // branch: the fallback is also gated on have_point() and
-                // dvs_nopoint_done_, so an earlier set would claim a spend
-                // that never happened.
-                dvs_rootlp_ran_ = true;
-                dvs_.dvs_from_rootlp(cands_, data_out_, dvs_.dvs_nopoint_cap(),
-                                     true, true, "dvs-nopoint");
-                nopoint_ran = true;
-              }
-          }
-        stopped_at_bound_ = stopped_at_bound_ || heur_proves_optimal();
-        // The run without a point again from the lifted root point (its
-        // starting dual vertex is taken at that point), only when it ran
-        // above, missed the root bound and left no point.
-        if (!lifted_ || stopped_at_bound_ || stop_
-            || wall_left_now() <= Real(0))
-          return;
-        const RealVector* from = &lifted_->mip_solution;
-        const std::size_t n1 = cands_.size();
-        if (!skip_root_cost && !lifted_rootlp_ran)
-          dvs_.dvs_from_rootlp(cands_, data_out_, dvs_rootlp_time, 0, 0,
-                               "dvs-rootlp-lift", from);
-        if (nopoint_ran && (cands_.size() == n1 || !cands_.back().found)
-            && !have_point() && wall_left_now() > Real(0))
-          dvs_.dvs_from_rootlp(cands_, data_out_, dvs_.dvs_nopoint_cap(), true,
-                               true, "dvs-nopoint-lift", from);
-        stopped_at_bound_ = stopped_at_bound_ || heur_proves_optimal();
+        DvsDriver::RootLpLaneRound r{
+          cands_, stopped_at_bound_, stop_, dvs_rootlp_ran_,
+          lifted_ ? &lifted_->mip_solution : nullptr,
+          [this] { return heur_proves_optimal(); },
+          [this] { return have_point(); },
+          [this] { return best_point_obj(); }};
+        dvs_.dvs_rootlp_lane(data_out_, r);
       }
 
       // ---- Alternate root seed, keep-best ----

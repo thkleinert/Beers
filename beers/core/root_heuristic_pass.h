@@ -119,7 +119,7 @@ namespace beers
       // Hand a completion to PADM as its seed when it beats what is in hand.
       void hand_greedy_seed(const HeurCandidate& gc);
       // The root-LP DVS lane (bilevel_dvs_root_lp), between the first budget
-      // check and PADM.
+      // check and PADM (DvsDriver::dvs_rootlp_lane on this round's state).
       void run_dvs_lane();
       // One root PADM run from `seed`.  Two seeds, one method, as
       // run_greedy; `alt_seed` marks the alternate-seed run (padm_run_root).
