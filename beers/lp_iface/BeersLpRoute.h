@@ -375,10 +375,35 @@ class BeersLpRoutes::BeersLpRoute {
   // After a declined attempt, returned unanswered: the edit log restarts
   // and the next engine solve is counted as the one after a decline.
   void afterDecline();
+  // How one engine solve runs, beyond its request.  A default value is a
+  // plain request of the pair tree, a probe or the integer tree.
+  struct SolveMode {
+    // The cold route's solve: a verified unbounded answer is taken, and on
+    // a workspace with the MIP settings (mip_lp) a start from the slack
+    // basis takes the entry perturbation of the solve (see solveOnce).
+    // With cold_primal: the primal simplex from a cold start.
+    bool cold_solve = false;
+    bool cold_primal = false;
+    // A heuristic's auxiliary LP: a verified unbounded answer of the primal
+    // simplex after cost edits is its answer, an optimum gets one step of
+    // primal refinement, and with cold_solve a start from the slack basis
+    // perturbs the costed columns as well (see solveOnce).
+    bool aux_solve = false;
+    // An auxiliary LP's warm request for the primal simplex: the engine's
+    // primal simplex runs it.
+    bool primal_request = false;
+    // The work the request may still be charged (native effort units;
+    // kLpInf: no work limit).  The engine gets it as a limit on its
+    // iteration work, at the rate chargeEffort books that work
+    // (kBeersLpTickScale effort units per work unit), so the charge of the
+    // solve exceeds it by at most the last iteration's work.
+    double work_left = kLpInf;
+  };
   // Engine solve of a shaped request: true if the engine answered `result`;
   // false with `attempted` = the declined pivots (the native solver
   // continues from the engine's basis).
-  bool solve(const LpSolveRequest& request, LpCount iteration_limit,
+  bool solve(const LpSolveRequest& request, const SolveMode& mode,
+             LpCount iteration_limit,
              std::chrono::steady_clock::time_point whole_start,
              LpSolveResult& result, LpCount& attempted);
   // See BeersLpRoutes::saveIterateForHints: true when the live engine
@@ -476,15 +501,6 @@ class BeersLpRoutes::BeersLpRoute {
   // The last solve was a cold-route answer without a basis (a limit ended
   // the reduced LP's solve): last_result holds it, no engine state does.
   bool cold_current = false;
-  // The cold route's solve in progress asks for the primal simplex from
-  // the slack basis, and takes a verified unbounded answer.
-  bool cold_primal = false, cold_solve = false;
-  // The solve in progress is a heuristic's auxiliary LP: a verified
-  // unbounded answer of the primal simplex after cost edits is its answer.
-  bool aux_solve = false;
-  // The solve in progress is an auxiliary LP's warm request for the primal
-  // simplex: the engine's primal simplex runs it.
-  bool primal_request = false;
   // The tally class of this LP's auxiliary requests (the heuristic
   // that owns the LP; BeersLpRoutes::setAuxiliaryClass).
   LpRouteClass aux_class = LpRouteClass::kDvs;
@@ -537,24 +553,18 @@ class BeersLpRoutes::BeersLpRoute {
   // costEpoch differs is solved with the current costs (Edits::colCost).
   uint64_t cost_epoch = 0;
   // The solver object holds a basis carried across a column or
-  // coefficient event and no solve ran since: a further event carries it
-  // on (carryBasis), and the next engine solve starts from it with
-  // Method::kPrimalIfFeasible.
+  // coefficient event, or the cold route's postsolved basis, and no solve
+  // ran since: a further event carries it on (carryBasis), and the next
+  // engine solve starts from it with Method::kPrimalIfFeasible.
   bool carried = false;
-  // The work the request being solved may still be charged (native effort
-  // units; kLpInf: no work limit), set by trySolve for a work-limited dive
-  // request.  The engine gets it as a limit on its iteration work, at the
-  // rate chargeEffort books that work (kBeersLpTickScale effort units per
-  // work unit), so the charge of the
-  // solve exceeds it by at most the last iteration's work.
-  double work_left = kLpInf;
   bool post_decline = false;  // the last pair-tree solve was a decline
 
  private:
   // The common part of drop and handOverFromRoot; `model_kept`: the
   // standard model is unchanged (the table slot stays).
   void release(bool model_kept = false);
-  bool solveOnce(const LpSolveRequest& request, LpCount iteration_limit,
+  bool solveOnce(const LpSolveRequest& request, const SolveMode& mode,
+                 LpCount iteration_limit,
                  std::chrono::steady_clock::time_point whole_start,
                  LpSolveResult& result, LpCount& attempted);
   void fillResult(const beers::lp::Result& res, LpSolveResult& result) const;
