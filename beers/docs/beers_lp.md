@@ -80,6 +80,7 @@ BeersSimplex             the engine implementation of the object's simplex solve
    |                       the basis store, the LP presolve service, the clock
    `-- BeersLpRoutes       routing, edit forwarding, the answer
          |-- BeersLpRoute          node route (pair tree, separation, probe)
+         |     |-- BeersLpColdRoute    cold route (first solves without a basis)
          |     |-- BeersLpStartStore   checkpoint cache, kept starts, memory tally
          |     `-- BeersLpNodeState    one engine state as the routes hold it
          `-- BeersLpCleanupLane    cleanup lane (λ-cleanup and face LPs)
@@ -153,7 +154,8 @@ Route units (`beers/lp_iface/`; all but `BeersLpRoutes.h` private to
 | `BeersSimplexOwnEngine.{h,cpp}` | its own-engine part: the engine's solves of the object's LP outside the routes, the direct path, basis installs and the services of its own factor |
 | `LpEngineConventions.h` | the engine-to-interface conventions of both parts in neutral types (basis status, sign of the logical column, basis condition) |
 | `BeersLpRoutes.{h,cpp}` | `BeersLpRoutes` and `BeersLpRouteHost`: the engine-state side of every query and edit, the three-lane `solve` (cleanup lane, node route, not taken), the answer and its views |
-| `BeersLpRoute.{h,cpp}` | `BeersLpRoutes::BeersLpRoute`: live and saved states, the workspace, edit log and edit history, `trySolve` / `afterNative` / `restore`, the engine's own starts, the parent start, the effort charge, row events; `BeersLpNodeStats` (report counters); `BeersLpAdapterConfig` (the routes' knobs, parsed once per process) |
+| `BeersLpRoute.{h,cpp}` | `BeersLpRoutes::BeersLpRoute`: live and saved states, the workspace, edit log and edit history, `trySolve` (with the auxiliary LP's primal retry from the reached basis) / `afterNative` / `restore`, the engine's own starts, the parent start, the effort charge, row events; `BeersLpNodeStats` (report counters); `BeersLpAdapterConfig` (the routes' knobs, parsed once per process) |
+| `BeersLpColdRoute.{h,cpp}` | `BeersLpColdRoute`: the cold route the node route calls for a first solve without a basis (`BeersLpRoute::coldSolve`): its shape, the reduced LP, the clean-up or direct solve of the original LP on the node route's workspace, the primal retry from the slack basis, the decline; `BeersLpColdStats` (the `BEERS_LP_NODE_COLD` counters) and the stage fault hook |
 | `BeersLpRoutesReport.cpp` | `BeersLpRoutes::reportRoutes()`: the `BEERS_LP_NODE_*` lines (section 6), table-driven, once per solver object |
 | `LpRouteTally.{h,cpp}` | the process-wide route tally of the solving report (section 6) |
 | `BeersLpNodeState.h` | `BeersLpNodeState`: one engine state (status mapping, basis tags, exports, the cached status hash and the edit-log epoch; accessor `engine()`); `LpStatusHash`, `lpBasisStatusHash` (the one status hash) |
@@ -954,8 +956,8 @@ without a valid basis; pure-pair models and models with integer columns
 alike, with the hint of the model's tree nodes, which selects the
 workspace settings). A root that starts from a stored basis (the first root
 basis of a restart, the basis of the strong-duality probe LP) is a warm
-solve and does not carry it. `BeersLpRoute::coldSolve` answers it in
-stages:
+solve and does not carry it. The cold route (`BeersLpColdRoute::solve`,
+called by the node route's `coldSolve`) answers it in stages:
 
 1. **Reduction.** When the solve runs with LP presolve (the request's
    toggle, else the configured one, `LpSolveDefaults::presolve`) and the
@@ -1233,11 +1235,14 @@ carry the hint.
   are handled as on the dive route.
 - **Second attempt.** A warm solve that would decline is tried once more
   by the engine with the primal simplex, from the basis the declined solve
-  reached (as the cold route tries dual, then primal). The dual path can
+  reached (`BeersLpRoute::auxPrimalRetryFromReached`). The dual path can
   end with dual infeasibilities left after its shift removal when every
   cost changed since the last solve; primal phase 2 from the reached basis
   finishes those. Only a solve that fails both attempts is a decline.
-  `LP routes` reports the second attempts and how many answered.
+  `LP routes` reports the second attempts and how many answered. The cold
+  route's primal retry is a rule of its own
+  (`BeersLpColdRoute::primalRetryFromSlack`): it starts from the slack
+  basis, and only when no postsolved basis was installed.
 - **Crossed bounds.** The pinned LPs cross a bound when a pattern
   contradicts a column's box. A request on such an LP is answered
   `kInfeasible` by the composite without a solve when the crossing exceeds

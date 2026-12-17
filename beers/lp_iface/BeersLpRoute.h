@@ -214,27 +214,7 @@ struct BeersLpNodeStats {
   // Auxiliary LP answers whose basic primal values were refined
   // (DualSimplex::refinePrimal).
   int64_t aux_refines = 0;
-  // The cold route: solves marked kLpHintColdStart (first solves without a
-  // basis): all, engine-shaped, accepted, declined, answered without a
-  // basis (a limit or the interrupt ended the reduced LP's solve or the
-  // reduction).  Reductions run, the ones whose reduced LP the engine
-  // solved to an optimal basis, and the ones skipped (nothing removed, the
-  // LP decided by the reduction, a reduced LP the engine does not load).
-  // Engine pivots on reduced LPs, of the clean-up solves from the
-  // postsolved basis and of the solves of the original LP from the slack
-  // basis; the walls of the reduction, the reduced solves, the postsolve
-  // and the original-space solves.  Declines and failed stages by stage
-  // (LpColdStage) and engine reason.
-  int64_t cold_solves = 0, cold_shaped = 0, cold_accepted = 0,
-          cold_declined = 0, cold_no_basis = 0;
-  int64_t cold_reductions = 0, cold_reduced_optimal = 0,
-          cold_reduction_skips = 0;
-  int64_t cold_reduced_infeasible = 0;  // answered kInfeasible from the reduced LP
-  int64_t cold_reduced_iterations = 0, cold_cleanup_iterations = 0,
-          cold_direct_iterations = 0;
-  double cold_reduce_seconds = 0, cold_reduced_seconds = 0,
-         cold_expand_seconds = 0, cold_original_seconds = 0;
-  int64_t cold_unreliable[kLpColdStageCount][beers::lp::kDeclineCount] = {};
+  // The cold route's own counters: BeersLpColdStats (BeersLpColdRoute.h).
 };
 
 // The engine's LP table of one model, offered to every LP that holds
@@ -261,10 +241,12 @@ struct BeersLpAdapterConfig {
   static const BeersLpAdapterConfig& get();
 };
 
+class BeersLpColdRoute;
+
 class BeersLpRoutes::BeersLpRoute {
  public:
-  explicit BeersLpRoute(BeersLpRoutes& routes)
-      : b(routes), store(live, saved, ws) {}
+  explicit BeersLpRoute(BeersLpRoutes& routes);
+  ~BeersLpRoute();
   BeersLpRoute(const BeersLpRoute&) = delete;
   BeersLpRoute& operator=(const BeersLpRoute&) = delete;
 
@@ -334,25 +316,9 @@ class BeersLpRoutes::BeersLpRoute {
                 std::chrono::steady_clock::time_point whole_start,
                 LpSolveResult& result, Attempt& attempt);
   // The cold route: a first solve of the LP without a basis
-  // (kLpHintColdStart).  With LP presolve on and a solver object that
-  // reduces models: the reduction, an engine of its own on the reduced LP
-  // from the slack basis (the standalone configuration), the postsolved
-  // basis installed in the solver object, and the clean-up solve of the
-  // original LP from that basis on the workspace.  Without a reduction (or
-  // when the reduced LP gives no optimal basis): the original LP from the
-  // slack basis on the workspace, and once more with the primal simplex
-  // when the dual one declines.  true: the engine answered `result` (the
-  // live state holds the answer; a limit that ended the reduced solve is
-  // answered without a basis, see cold_current).  false: not the route's
-  // shape (the object's own solve then answers the request as it stands),
-  // or declined (`attempt.declined`: the request comes back unanswered,
-  // and the object keeps the postsolved basis when the clean-up declined).
-  // The first solve of a heuristic's auxiliary LP (kLpHintAuxiliary on an
-  // LP without a basis) takes the same path under its owner's tally class,
-  // also with a work limit or deadline (`work_stop`, as for trySolve): the
-  // reduced LP's solve and the original LP's solve then stop at what the
-  // request may still be charged, and a stop inside the reduced LP is
-  // answered kWorkLimit without a basis.
+  // (kLpHintColdStart), or the first solve of a heuristic's auxiliary LP
+  // without a basis; BeersLpColdRoute::solve answers it (true) or not
+  // (false; `attempt.declined` when it declined).
   bool coldSolve(const LpSolveRequest& request, LpCount iteration_limit,
                  double work_stop,
                  std::chrono::steady_clock::time_point whole_start,
@@ -504,10 +470,6 @@ class BeersLpRoutes::BeersLpRoute {
   // The tally class of this LP's auxiliary requests (the heuristic
   // that owns the LP; BeersLpRoutes::setAuxiliaryClass).
   LpRouteClass aux_class = LpRouteClass::kDvs;
-  // Test hook (fault injection): the cold-route stages (bit 1 <<
-  // LpColdStage) whose solve is discarded as a rejected-pivot decline,
-  // whatever it answered.
-  int test_cold_fail = 0;
   // The resident workspace; refused for this model (shape, infinite_bound
   // or the engine's load).
   std::shared_ptr<beers::lp::Workspace> ws;
@@ -559,7 +521,15 @@ class BeersLpRoutes::BeersLpRoute {
   bool carried = false;
   bool post_decline = false;  // the last pair-tree solve was a decline
 
+  // The cold route (its counters, BeersLpColdRoute::stats).
+  BeersLpColdRoute& cold() { return *cold_route_; }
+  const BeersLpColdRoute& cold() const { return *cold_route_; }
+
  private:
+  // The cold route reads and writes the states above, solves on the
+  // workspace (solve) and charges its work (chargeWork).
+  friend class BeersLpColdRoute;
+  std::unique_ptr<BeersLpColdRoute> cold_route_;
   // The common part of drop and handOverFromRoot; `model_kept`: the
   // standard model is unchanged (the table slot stays).
   void release(bool model_kept = false);
@@ -585,6 +555,20 @@ class BeersLpRoutes::BeersLpRoute {
   void integerTreeStart(uint64_t parent,
                         const std::shared_ptr<BeersLpNodeState>& parentState);
   void switchStart(const std::shared_ptr<BeersLpNodeState>& state);
+  // trySolve's primal retry of a heuristic's auxiliary LP.  Start basis:
+  // the basis the declined solve reached (the live state's statuses);
+  // when it left none of the model's size, the route's start without a
+  // live state (the host's basis, else the slack basis).  Condition: an
+  // auxiliary request whose engine solve declined on a loaded workspace,
+  // with iterations left (`attempt.attempted` below the iteration limit).
+  // Runs the primal simplex from a cold start; true: it answered `result`
+  // (its iterations include the declined solve's).  `unreliable_before` is
+  // reset to the counters before the retry.
+  bool auxPrimalRetryFromReached(
+      const LpSolveRequest& request, LpCount iteration_limit, double work_stop,
+      bool work_limited, std::chrono::steady_clock::time_point whole_start,
+      LpRouteClass route_class, LpSolveResult& result, Attempt& attempt,
+      int64_t* unreliable_before);
 
   DirtySet dirty{2};  // 0 columns, 1 rows
   uint64_t log_epoch = 1;

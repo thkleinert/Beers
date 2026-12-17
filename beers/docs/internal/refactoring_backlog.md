@@ -94,18 +94,41 @@ drivers and the state it reads, not the whole `HeuristicManager`.
 ## LP engine and its interface (`beers/lp`, `beers/lp_iface`)
 
 - **The three engine-status-to-result switches** of the engine's owners
-  differ on purpose (default branch, dual status, when Infeasible is
-  answered, the trivial objective bound); a shared mapping of the seven
-  statuses is possible, a shared switch is not.
-- **The node route and its cold route are one class**, and the routes
-  facade reaches into the route's state in about 125 places. The cold
-  route as its own unit. The engine's primal retry after a decline is
-  written twice, as two rules: the heuristic-LP retry in `trySolve` starts
-  from the basis the declined solve reached, after a first solve outside
-  the cold route; the cold route's retry starts from the slack basis and
-  only when no postsolved basis was installed.
-- **The routes' host interface** (26 functions) has one implementation and no
-  test double; three facade functions have no caller.
+  differ on purpose, and each switch's cases carry the owner's own
+  solution statuses, so a shared mapping of the seven statuses removes no
+  switch. The simplex interface's own engine (`answeredStatus` in
+  `BeersSimplexOwnEngine.cpp`, then `modelStatusOfEngine` in
+  `BeersHighsConversions`) maps to the object's model status, not to
+  `LpStatus`; it answers Infeasible only with a ray and an iteration limit
+  only when it is not the engine's internal cap. The node route
+  (`BeersLpRoute::fillResult`, with the Unbounded and work-stop rules in
+  `solveOnce`) answers Infeasible without a ray test, Unbounded only for
+  cold and auxiliary solves, maps its default branch to kError with native
+  code -1, reports the dual status Feasible except for Unbounded (none),
+  and takes the trivial bound whenever the engine's objective is no bound.
+  The cleanup lane (`BeersLpCleanupLane::solve`) answers Infeasible only
+  with a ray, maps a work stop to kWorkLimit with the native code of an
+  interrupt, leaves its default branch unanswered, reports the dual status
+  Feasible for Optimal and Cutoff and Infeasible for Unbounded, and keeps
+  the engine's objective for Optimal and Unbounded.
+- **The routes facade reads and writes the node route's state directly**
+  in 127 places (`BeersLpRoutes.cpp` 113, `BeersLpRoutesReport.cpp` 14):
+  the live state and its answer for the answer views and the basis
+  services (`live` 48, `current` 6, `last_result` 1, `cold_current` 3,
+  `saved` 6), the start store (8), the workspace (6), the node counters
+  (13: the column, coefficient and row event counts, the probe walls, the
+  parent requests, `nodeStats` and the report), the configuration
+  (`enabled` 14, `aux_class` 4, `report` 3, `report_level` 10) and the
+  per-request scratch (`step_max` 2, `row_del` 2, `primal_tolerance_moved`
+  1). The node route owns every group; none has an accessor.
+- **The routes' host interface** (25 functions and the destructor) has one
+  implementation and no test double. The cold route (`BeersLpColdRoute`)
+  calls 13 of them itself (`basisValid`, `chargeEngine`, `effort`,
+  `expandReduced`, `nativeSolveRequired`, `nativeStatusCode`,
+  `objectiveSense`, `reduceModel`, `reducesModels`, `releaseReduction`,
+  `resolvedMethod`, `setBasis`, `solveDefaults`) and reaches all others
+  but `clearSolverState` through the node route's engine solve, so a test
+  double for the cold route alone is one of nearly the whole interface.
 - **Smaller.** `BeersSimplexRoutesHost` converts `LpReturn` to the
   object's call status inline in four places, with two different mappings
   (a warning is an error in three, a warning in one), and maps the

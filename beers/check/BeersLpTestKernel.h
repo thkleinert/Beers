@@ -8,6 +8,7 @@
 
 #include "beers/check/BeersTestLp.h"
 #include "beers/lp_iface/BeersLpCleanupLane.h"
+#include "beers/lp_iface/BeersLpColdRoute.h"
 #include "beers/lp_iface/BeersLpRoute.h"
 #include "beers/lp_iface/BeersLpRoutes.h"
 #include "beers/lp_iface/BeersObjectLp.h"
@@ -63,6 +64,7 @@ class BeersLpKernel : public BeersTestLp {
   BeersTestLp& native() { return *this; }
   const BeersTestLp& native() const { return *this; }
   const BeersLpNodeStats& nodeStats() const { return nodeStatsOf(*this); }
+  const BeersLpColdStats& coldStats() const { return routes().coldStats(); }
   beers::lp::DualSimplex* nodeEngine() { return routes().nodeEngine(); }
   int64_t sharedSnapshots() const { return routes().sharedSnapshots(); }
   const BeersLpCleanupStats& cleanupStats() const {
