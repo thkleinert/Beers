@@ -111,6 +111,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   variable, sign of the logical column, basis condition) are in
   `beers/lp_iface/LpEngineConventions.h`, the three status maps side by
   side in `BeersHighsConversions.h`; no change in behaviour.
+- The certification repair LP of a new integer-feasible point runs in its
+  own member of the MIP solver data with one owned state, and the
+  asynchronous incumbent limits and the root-LP flags are one owned type
+  each; no change in behaviour.
 - The node route's engine solve takes its mode (cold route, primal
   simplex, auxiliary LP, work left) as a `SolveMode` parameter instead of
   member flags set before the call and reset after it; no change in
