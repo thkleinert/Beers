@@ -330,7 +330,11 @@ set(highs_sources
     ../beers/presolve/PostsolveAffineMap.cpp
     ../third_party/highs/highs/presolve/HighsSymmetry.cpp
     ../beers/forked/presolve/HPresolve.cpp
-    ../beers/presolve/ComplementarityPresolve.cpp
+    ../beers/presolve/PresolveMembers.cpp
+    ../beers/presolve/PresolveComplTighten.cpp
+    ../beers/presolve/PresolveComplRelease.cpp
+    ../beers/presolve/PresolveComplProbing.cpp
+    ../beers/presolve/PresolveSdTemplateVeto.cpp
     ../third_party/highs/highs/presolve/HPresolveAnalysis.cpp
     ../third_party/highs/highs/presolve/HPresolveTest.cpp
     ../third_party/highs/highs/presolve/PresolveComponent.cpp
@@ -593,6 +597,7 @@ set(highs_headers
     ../beers/forked/presolve/HPresolve.h
     ../beers/presolve/ComplementarityPresolveCounts.h
     ../beers/presolve/ComplPresolveState.h
+    ../beers/presolve/PresolveMembers.h
     ../third_party/highs/highs/presolve/HPresolveAnalysis.h
     ../third_party/highs/highs/presolve/PresolveComponent.h
     ../third_party/highs/highs/simplex/HApp.h
