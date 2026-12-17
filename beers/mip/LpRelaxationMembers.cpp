@@ -52,7 +52,7 @@ void HighsLpRelaxation::setSingleThreadedProfiling(HighsProfiling* profiling) {
 }
 
 void HighsLpRelaxation::sharedProfilingSolveCall(const char* model) {
-  if (side_thread_mode_) return;
+  if (shared_writes_.side_thread) return;
   probeSideThreadNote("shared profiler (solveCall)");
   mipsolver.profiling_->solveCall(model, mipsolver.submip);
 }
@@ -72,11 +72,11 @@ HighsLpRelaxation::MatrixView HighsLpRelaxation::getMatrixView() const {
   if (a.isColwise())
     return MatrixView{a.start_.data(), a.index_.data(), a.value_.data()};
   // Should it not be, serve a column-wise copy rather than fail.
-  matrix_scratch_ = a;
-  matrix_scratch_.ensureColwise();
-  return MatrixView{matrix_scratch_.start_.data(),
-                    matrix_scratch_.index_.data(),
-                    matrix_scratch_.value_.data()};
+  scratch_.matrix = a;
+  scratch_.matrix.ensureColwise();
+  return MatrixView{scratch_.matrix.start_.data(),
+                    scratch_.matrix.index_.data(),
+                    scratch_.matrix.value_.data()};
 }
 
 void HighsLpRelaxation::exportLp(HighsLp& lp) const {
@@ -125,28 +125,28 @@ bool HighsLpRelaxation::basisConsistent(const LpBasis& basis) const {
   return num_basic == num_row;
 }
 
-void HighsLpRelaxation::applySettings() { lp_object_.configure(lp_settings_); }
+void HighsLpRelaxation::applySettings() { lp_object_.configure(solve_settings_.lp); }
 
 void HighsLpRelaxation::setOutput(bool on) {
-  lp_settings_.output = on ? LpToggle::kOn : LpToggle::kOff;
+  solve_settings_.lp.output = on ? LpToggle::kOn : LpToggle::kOff;
   applySettings();
 }
 
 void HighsLpRelaxation::setPrimalFeasibilityTolerance(double tol) {
-  lp_settings_.primal_feasibility_tolerance = tol;
+  solve_settings_.lp.primal_feasibility_tolerance = tol;
   applySettings();
 }
 
 void HighsLpRelaxation::setSimplexMethod(LpMethod method) {
   assert(method == LpMethod::kDualSimplex ||
          method == LpMethod::kPrimalSimplex);
-  simplex_method_ = method;
-  lp_settings_.method = method;
+  solve_settings_.simplex_method = method;
+  solve_settings_.lp.method = method;
   applySettings();
 }
 
 void HighsLpRelaxation::setDefaultMethod(LpMethod method) {
-  lp_settings_.method = method;
+  solve_settings_.lp.method = method;
   applySettings();
 }
 
@@ -157,7 +157,7 @@ void HighsLpRelaxation::disablePrimalBoundPerturbation() {
 }
 
 void HighsLpRelaxation::setSerialNodeLps() {
-  lp_settings_.parallel = LpToggle::kOff;
+  solve_settings_.lp.parallel = LpToggle::kOff;
   applySettings();
 }
 
@@ -194,58 +194,58 @@ bool HighsLpRelaxation::beersLpProbeEnabled() const {
 constexpr int kProbeChainCappedRows = 10000;
 
 bool HighsLpRelaxation::beersLpProbeCheckpoint() {
-  probe_ckpt_ = false;
-  if (!beers_lp_probe_context_ || !beersLpProbeEnabled()) return false;
+  probe_chain_.checkpoint = false;
+  if (!purpose_.probe || !beersLpProbeEnabled()) return false;
   // A checkpoint held by the solver that answers the probe's hinted
   // re-solves (Highs::putRetainedIterate); a simplex solver without such a
   // route saves nothing and the probe chains warm as natively.
   const bool pair_model = mipsolver.mipdata_->integral_cols.empty() &&
                           mipsolver.mipdata_->numComplementarityPairs() > 0;
-  probe_ckpt_ =
+  probe_chain_.checkpoint =
       lpsolver.putRetainedIterate(
           kLpHintComplProbe | (pair_model ? kLpHintBilevelPairTree : 0)) ==
       HighsStatus::kOk;
-  if (!probe_ckpt_) return false;
+  if (!probe_chain_.checkpoint) return false;
   const bool base_optimal = currentLpStatus() == LpStatus::kOptimal &&
                             lpsolver.primalValuesValid();
-  probe_last_capped_ = false;
-  probe_base_x_ = false;
-  if (probe_ckpt_ && base_optimal &&
+  probe_chain_.last_capped = false;
+  probe_chain_.base_x = false;
+  if (probe_chain_.checkpoint && base_optimal &&
       lpsolver.getNumRow() >= kProbeChainCappedRows) {
     LpBasis basis;
     getBasis(basis);
     if (basis.valid &&
         basis.col_status.size() == size_t(lpsolver.getNumCol())) {
-      probe_base_col_ = colValues();
-      probe_base_row_ = rowValues();
-      probe_base_basic_.resize(basis.col_status.size());
+      probe_chain_.base_col = colValues();
+      probe_chain_.base_row = rowValues();
+      probe_chain_.base_basic.resize(basis.col_status.size());
       for (size_t j = 0; j < basis.col_status.size(); ++j)
-        probe_base_basic_[j] = basis.col_status[j] == LpBasisStatus::kBasic;
-      probe_base_x_ = true;
+        probe_chain_.base_basic[j] = basis.col_status[j] == LpBasisStatus::kBasic;
+      probe_chain_.base_x = true;
     }
   }
-  return probe_ckpt_;
+  return probe_chain_.checkpoint;
 }
 
 void HighsLpRelaxation::beersLpProbeAfterSolve(Status /*st*/) {
-  if (!beers_lp_probe_context_) return;
-  probe_last_capped_ = probe_base_x_ && last_probe_engine_ == 1 &&
+  if (!purpose_.probe) return;
+  probe_chain_.last_capped = probe_chain_.base_x && probe_chain_.engine_outcome == 1 &&
                        currentLpStatus() == LpStatus::kIterationLimit;
 }
 
 void HighsLpRelaxation::beersLpProbeRestore(const HighsDomain* dom) {
-  probe_last_chained_ = false;
-  if (!probe_ckpt_) return;
-  if (dom && probe_last_capped_ && probe_base_x_ &&
-      probe_base_col_.size() == size_t(lpsolver.getNumCol()) &&
-      probe_base_row_.size() == size_t(lpsolver.getNumRow())) {
+  probe_chain_.last_chained = false;
+  if (!probe_chain_.checkpoint) return;
+  if (dom && probe_chain_.last_capped && probe_chain_.base_x &&
+      probe_chain_.base_col.size() == size_t(lpsolver.getNumCol()) &&
+      probe_chain_.base_row.size() == size_t(lpsolver.getNumRow())) {
     const double tol = mipsolver.mipdata_->feastol;
     bool chain = false;
     for (HighsInt c : dom->getChangedCols()) {
-      if (c < 0 || size_t(c) >= probe_base_col_.size() ||
-          probe_base_basic_[size_t(c)])
+      if (c < 0 || size_t(c) >= probe_chain_.base_col.size() ||
+          probe_chain_.base_basic[size_t(c)])
         continue;
-      const double x = probe_base_col_[size_t(c)];
+      const double x = probe_chain_.base_col[size_t(c)];
       if (x < dom->col_lower_[c] - tol || x > dom->col_upper_[c] + tol) {
         chain = true;
         break;
@@ -253,20 +253,20 @@ void HighsLpRelaxation::beersLpProbeRestore(const HighsDomain* dom) {
     }
     if (!chain)
       for (HighsInt r : dom->getChangedRows()) {
-        if (r < 0 || size_t(r) >= probe_base_row_.size()) continue;
-        const double x = probe_base_row_[size_t(r)];
+        if (r < 0 || size_t(r) >= probe_chain_.base_row.size()) continue;
+        const double x = probe_chain_.base_row[size_t(r)];
         if (x < dom->row_lower_[r] - tol || x > dom->row_upper_[r] + tol) {
           chain = true;
           break;
         }
       }
     if (chain) {
-      probe_last_chained_ = true;
+      probe_chain_.last_chained = true;
       return;
     }
   }
   if (!lpsolver.retainedIterateSaved()) {
-    probe_ckpt_ = false;
+    probe_chain_.checkpoint = false;
     return;
   }
   lpsolver.getIterate();
@@ -280,7 +280,7 @@ LpSolveRequest HighsLpRelaxation::makeRequest(LpMethod method) const {
   // Clamped at 0 (stop at once), as the absolute limit it replaced was.
   request.time_limit = std::max(
       mipsolver.options_mip_->time_limit - mipsolver.timer_.read(), 0.0);
-  request.objective_cutoff = objective_cutoff_;
+  request.objective_cutoff = solve_settings_.objective_cutoff;
   // A budgeted MIP (submip_lp_iteration_limit: a sub-MIP, or a PADM MIP
   // block) caps each simplex solve at the iterations it has left, so its
   // root LP and separation rounds stop at the budget too, not only at its
@@ -291,12 +291,12 @@ LpSolveRequest HighsLpRelaxation::makeRequest(LpMethod method) const {
         int64_t{0}, mipsolver.submip_lp_iteration_limit -
                         int64_t(mipsolver.mipdata_->total_lp_iterations));
     request.iteration_limit =
-        std::min<LpCount>(lp_settings_.iteration_limit, LpCount(left));
+        std::min<LpCount>(solve_settings_.lp.iteration_limit, LpCount(left));
   }
   // The work deadline bounds simplex work only (an interior point solve
   // counts none).
   if (method == LpMethod::kDualSimplex || method == LpMethod::kPrimalSimplex)
-    request.work_deadline = work_deadline_;
+    request.work_deadline = solve_settings_.work_deadline;
   return request;
 }
 
@@ -315,12 +315,12 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(
   // the model's tree nodes for the engine's settings.
   // A primal heuristic's own LP (setBeersLpHeuristicLp): the auxiliary
   // routes, cold or warm by whether the LP holds a basis.
-  const bool heuristic_lp = beers_lp_heuristic_lp_ && !side_thread_mode_ &&
+  const bool heuristic_lp = purpose_.heuristic_lp && !shared_writes_.side_thread &&
                             lpsolver.simplexTakesHints(kLpHintAuxiliary);
   const bool cold_solve =
       !heuristic_lp && (hints & kLpHintColdStart) != 0 &&
       mipsolver.options_mip_->bilevel_node_lp_cold_solves &&
-      !side_thread_mode_ && !mipsolver.submip && !lpsolver.basisValid() &&
+      !shared_writes_.side_thread && !mipsolver.submip && !lpsolver.basisValid() &&
       lpsolver.simplexTakesHints(kLpHintColdStart);
   request.hints &= ~uint32_t(kLpHintColdStart);
   if (cold_solve)
@@ -331,9 +331,9 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(
   // their separation, aging and conflict re-solves, and their
   // strong-branching trials: the integer-tree route.
   const bool mip_tree_solve =
-      !side_thread_mode_ && !(pair_model && !mipsolver.submip) &&
-      (tree_lp_trace_context_ || beers_lp_mip_tree_context_ ||
-       beers_lp_sepa_context_ || beers_lp_trial_context_);
+      !shared_writes_.side_thread && !(pair_model && !mipsolver.submip) &&
+      (purpose_.tree_trace || purpose_.mip_tree ||
+       purpose_.separation || purpose_.trial);
   // The node LPs of a heuristic search on its LP copy (the dive route):
   // the hint of the model's tree nodes with the dive marker.  The request keeps the search's work deadline; the
   // LP answers it within that budget.
@@ -341,19 +341,19 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(
     request.hints |= kLpHintAuxiliary;
   } else if (cold_solve) {
     // (no other route hint)
-  } else if (beers_lp_dive_context_ && !side_thread_mode_ &&
+  } else if (purpose_.dive && !shared_writes_.side_thread &&
              lpsolver.simplexTakesHints(kLpHintDive)) {
     request.hints |= kLpHintDive | (pair_model && !mipsolver.submip
                                         ? kLpHintBilevelPairTree
                                         : kLpHintMipTree);
   } else if (mip_tree_solve && lpsolver.simplexTakesHints(kLpHintMipTree)) {
     request.hints |= kLpHintMipTree;
-    if (beers_lp_trial_context_) request.hints |= kLpHintTrial;
-  } else if (tree_lp_trace_context_ && !side_thread_mode_ && pair_model)
+    if (purpose_.trial) request.hints |= kLpHintTrial;
+  } else if (purpose_.tree_trace && !shared_writes_.side_thread && pair_model)
     request.hints |= kLpHintBilevelPairTree;
   // Node separation and aging re-solves of the tree search (the node's LP
   // with cut rows appended / deleted) run under the tree route.
-  else if (beers_lp_sepa_context_ && !side_thread_mode_) {
+  else if (purpose_.separation && !shared_writes_.side_thread) {
     if (pair_model && !mipsolver.submip)
       request.hints |= kLpHintBilevelPairTree;
   }
@@ -366,7 +366,7 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(
   // root hint; the root of a model with integer columns or without pairs
   // and every sub-MIP's root carry the integer-tree hint with it (the
   // workspace settings of those trees).
-  else if (beers_lp_root_context_ && !side_thread_mode_ &&
+  else if (purpose_.root && !shared_writes_.side_thread &&
            (pair_model && !mipsolver.submip
                 ? true
                 : lpsolver.simplexTakesHints(kLpHintMipTree)) &&
@@ -383,7 +383,7 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(
   // cap.  Also the pre-sniff copy and the parallel pass's side workers
   // (setSideThreadMode copies, own LP and engine per thread), which
   // get the probe context too.
-  else if (beers_lp_probe_context_ && beersLpProbeEnabled() &&
+  else if (purpose_.probe && beersLpProbeEnabled() &&
            lpsolver.basisValid()) {
     request.hints |= kLpHintComplProbe;
     if (pair_model) request.hints |= kLpHintBilevelPairTree;
@@ -394,12 +394,12 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(
     solveTraced(request, result);
   else
     lp_object_.solve(request, result);
-  last_probe_engine_ = 0;
+  probe_chain_.engine_outcome = 0;
   if (probe_hinted) {
     switch (lp_object_.lastResult().route) {
-      case LpSolveRoute::kSpecialised: last_probe_engine_ = 1; break;
-      case LpSolveRoute::kUnanswered: last_probe_engine_ = -1; break;
-      default: last_probe_engine_ = 2;  // routed, not engine-shaped (native)
+      case LpSolveRoute::kSpecialised: probe_chain_.engine_outcome = 1; break;
+      case LpSolveRoute::kUnanswered: probe_chain_.engine_outcome = -1; break;
+      default: probe_chain_.engine_outcome = 2;  // routed, not engine-shaped (native)
     }
   }
   return lp_object_.lastResult();
@@ -456,7 +456,7 @@ void HighsLpRelaxation::setUpSolver() {
 }
 
 void HighsLpRelaxation::setBeersLpHeuristicLp() {
-  beers_lp_heuristic_lp_ = true;
+  purpose_.heuristic_lp = true;
   if (lpsolver.simplexClass().lanes != kBeersSimplexLaneNone) {
     BeersSimplexClass cls = lpsolver.simplexClass();
     cls.class_id = int32_t(LpRouteClass::kRounding);
@@ -467,42 +467,44 @@ void HighsLpRelaxation::setBeersLpHeuristicLp() {
 void HighsLpRelaxation::keepModelFreeSides(HighsInt num, const HighsInt* cols,
                                            HighsInt from, double* lower,
                                            double* upper) {
+  using FreeSides = beers::mip::FreeSideState;
   const HighsLp& model = *mipsolver.model_;
   const auto& pairs = model.bilevel_.pairs;
   const auto& row_pairs = model.bilevel_.row_pairs;
-  if (domainBoundsExact_ || (pairs.empty() && row_pairs.empty())) return;
+  if (free_sides_.domain_bounds_exact || (pairs.empty() && row_pairs.empty()))
+    return;
   // The rule holds until the first restart.  A restart's presolve starts
   // from the global domain's bounds, so its model has the derived bounds as
   // model bounds, and it may rely on any of them (remove a row as redundant
   // given a bound, tighten a neighbour).  From the first restart on, the LP
   // therefore uses the domain's bounds as they are.
   if (mipsolver.mipdata_->numRestarts > 0) return;
-  if (pairRoleNumCol_ != model.num_col_ ||
-      pairRoleNumPairs_ != pairs.size() ||
-      pairRoleNumRowPairs_ != row_pairs.size()) {
-    pairRoleNumCol_ = model.num_col_;
-    pairRoleNumPairs_ = pairs.size();
-    pairRoleNumRowPairs_ = row_pairs.size();
-    pairRole_.assign(model.num_col_, kNotInPair);
+  if (free_sides_.pair_role_num_col != model.num_col_ ||
+      free_sides_.pair_role_num_pairs != pairs.size() ||
+      free_sides_.pair_role_num_row_pairs != row_pairs.size()) {
+    free_sides_.pair_role_num_col = model.num_col_;
+    free_sides_.pair_role_num_pairs = pairs.size();
+    free_sides_.pair_role_num_row_pairs = row_pairs.size();
+    free_sides_.pair_role.assign(model.num_col_, FreeSides::kNotInPair);
     for (const auto& p : pairs)
       if (p.first >= 0 && p.first < model.num_col_)
-        pairRole_[p.first] = kPairPrimal;
+        free_sides_.pair_role[p.first] = FreeSides::kPairPrimal;
     // a dual role wins over a primal one
     for (const auto& p : pairs)
       if (p.second >= 0 && p.second < model.num_col_)
-        pairRole_[p.second] = kPairDual;
+        free_sides_.pair_role[p.second] = FreeSides::kPairDual;
     for (const auto& p : row_pairs)
       if (p.second >= 0 && p.second < model.num_col_)
-        pairRole_[p.second] = kPairDual;
+        free_sides_.pair_role[p.second] = FreeSides::kPairDual;
   }
   for (HighsInt k = 0; k < num; ++k) {
     const HighsInt col = cols ? cols[k] : from + k;
     if (col < 0 || col >= model.num_col_) continue;
-    if (pairRole_[col] == kPairPrimal) continue;
+    if (free_sides_.pair_role[col] == FreeSides::kPairPrimal) continue;
     if (!(lower[k] < upper[k]) || !mipsolver.isColContinuous(col)) continue;
     const bool infU = model.col_upper_[col] >= kHighsInf;
     const bool infL = model.col_lower_[col] <= -kHighsInf;
-    if (pairRole_[col] == kPairDual) {
+    if (free_sides_.pair_role[col] == FreeSides::kPairDual) {
       // every model-infinite side stays infinite
       if (infU) upper[k] = kHighsInf;
       if (infL) lower[k] = -kHighsInf;
@@ -525,7 +527,7 @@ bool HighsLpRelaxation::passDomainBoundsExactly(const HighsDomain& domain) {
   for (HighsInt j = 0; j < n && !looser; ++j)
     looser = lp.col_lower[j] < domain.col_lower_[j] ||
              lp.col_upper[j] > domain.col_upper_[j];
-  domainBoundsExact_ = true;
+  free_sides_.domain_bounds_exact = true;
   if (looser)
     lpsolver.changeColsBounds(0, n - 1, domain.col_lower_.data(),
                               domain.col_upper_.data());
@@ -535,12 +537,12 @@ bool HighsLpRelaxation::passDomainBoundsExactly(const HighsDomain& domain) {
 void HighsLpRelaxation::changeColBounds(HighsInt num, const HighsInt* cols,
                                         const double* lower,
                                         const double* upper) {
-  boundEditLower_.assign(lower, lower + num);
-  boundEditUpper_.assign(upper, upper + num);
-  keepModelFreeSides(num, cols, 0, boundEditLower_.data(),
-                        boundEditUpper_.data());
-  lpsolver.changeColsBounds(num, cols, boundEditLower_.data(),
-                            boundEditUpper_.data());
+  free_sides_.bound_edit_lower.assign(lower, lower + num);
+  free_sides_.bound_edit_upper.assign(upper, upper + num);
+  keepModelFreeSides(num, cols, 0, free_sides_.bound_edit_lower.data(),
+                        free_sides_.bound_edit_upper.data());
+  lpsolver.changeColsBounds(num, cols, free_sides_.bound_edit_lower.data(),
+                            free_sides_.bound_edit_upper.data());
 }
 
 void HighsLpRelaxation::changeColBoundsRange(HighsInt from, HighsInt to,
@@ -548,12 +550,12 @@ void HighsLpRelaxation::changeColBoundsRange(HighsInt from, HighsInt to,
                                              const double* upper) {
   if (to < from) return;
   const HighsInt num = to - from + 1;
-  boundEditLower_.assign(lower, lower + num);
-  boundEditUpper_.assign(upper, upper + num);
-  keepModelFreeSides(num, nullptr, from, boundEditLower_.data(),
-                        boundEditUpper_.data());
-  lpsolver.changeColsBounds(from, to, boundEditLower_.data(),
-                            boundEditUpper_.data());
+  free_sides_.bound_edit_lower.assign(lower, lower + num);
+  free_sides_.bound_edit_upper.assign(upper, upper + num);
+  keepModelFreeSides(num, nullptr, from, free_sides_.bound_edit_lower.data(),
+                        free_sides_.bound_edit_upper.data());
+  lpsolver.changeColsBounds(from, to, free_sides_.bound_edit_lower.data(),
+                            free_sides_.bound_edit_upper.data());
 }
 
 bool HighsLpRelaxation::rowBoundsLocallyModified() const {
@@ -592,7 +594,7 @@ void HighsLpRelaxation::recordCouplingStats() const {
   beers::mip::SeparationDiagnostics* diag = mipsolver.separation_diagnostics_;
   if (diag == nullptr || !diag->coupling.enabled) return;
   // Side-thread copies solve probe LPs, not real node bounds.
-  if (side_thread_mode_) return;
+  if (shared_writes_.side_thread) return;
 
   // The lambda columns of this LP's model.  .second is the lambda (dual)
   // column for BOTH pair kinds; row pairs' .first is a row, not a column, so
@@ -679,20 +681,20 @@ HighsCDouble HighsLpRelaxation::lpObjectiveSum(
     const std::vector<double>& col_value) {
   const HighsInt num_col = mipsolver.numCol();
   const double* cost = mipsolver.colCost();
-  if (objCostCopy_.size() != size_t(num_col) ||
-      (num_col > 0 && std::memcmp(objCostCopy_.data(), cost,
+  if (scratch_.obj_cost_copy.size() != size_t(num_col) ||
+      (num_col > 0 && std::memcmp(scratch_.obj_cost_copy.data(), cost,
                                   sizeof(double) * size_t(num_col)) != 0)) {
-    objCostCopy_.assign(cost, cost + num_col);
-    objNonzeroCols_.clear();
+    scratch_.obj_cost_copy.assign(cost, cost + num_col);
+    scratch_.obj_nonzero_cols.clear();
     for (HighsInt i = 0; i != num_col; ++i)
-      if (!(cost[i] == 0.0)) objNonzeroCols_.push_back(i);
+      if (!(cost[i] == 0.0)) scratch_.obj_nonzero_cols.push_back(i);
   }
   const double* x = col_value.data();
   bool finite = true;
   for (HighsInt i = 0; i != num_col; ++i) finite &= (x[i] - x[i] == 0.0);
   HighsCDouble sum = 0;
   if (finite) {
-    for (HighsInt i : objNonzeroCols_) sum += static_cast<HighsCDouble>(x[i]) * cost[i];
+    for (HighsInt i : scratch_.obj_nonzero_cols) sum += static_cast<HighsCDouble>(x[i]) * cost[i];
     if (std::isfinite(double(sum))) return sum;
     sum = 0;
   }
@@ -701,6 +703,6 @@ HighsCDouble HighsLpRelaxation::lpObjectiveSum(
 }
 
 void HighsLpRelaxation::setPresolve(bool on) {
-  lp_settings_.presolve = on ? LpToggle::kOn : LpToggle::kOff;
+  solve_settings_.lp.presolve = on ? LpToggle::kOn : LpToggle::kOff;
   applySettings();
 }
