@@ -173,12 +173,7 @@ struct Config {
   // the tau FTRAN (the chosen row's weight is recomputed exactly as
   // ||rho||^2 either way).  1 exact, 2 approximate.
   int weightUpdate = 1;
-  // Ratio-test tie-break below TestOverrides::tiePinnedMinRows rows: the
-  // seeded hash within 10 % of the largest |ahat|; false (a test setter):
-  // the largest |ahat|, lowest index on equal values.
-  bool tieBreak = true;
-  bool driftLog = false;        // BEERS_LP_DRIFT_LOG: one stderr line per refactor
-  bool debugObjective = false;  // tests: compare incremental vs exact objective
+  bool driftLog = false;  // BEERS_LP_DRIFT_LOG: one stderr line per refactor
   // Degeneracy (design section 7): after PRICE, each ratio-test
   // candidate whose reduced cost is tied at zero (|d_j| <= tolD_j) and not
   // yet shifted gets a seeded cost shift xi_j = (1 + u) * kPerturbScale *
@@ -228,20 +223,12 @@ struct Config {
   // the cold route's solve of an auxiliary LP from the slack basis on the
   // workspace (BeersLpRoute::solveOnce).
   bool perturbCosted = false;
-  // Free-column rule (perturbFreeAbort 5; 4 and 0 stay as the programmatic
-  // settings the cleanup lane and the tests use).
-  // 4 = no entry perturbation and no tie ladder in a solve where the
-  // perturbation would turn a nonbasic free column dual infeasible (the
-  // reference solver's outcome: found-free -> phase 1 unbounded ->
-  // perturbation removed), after the first such solve the LP runs without
-  // entry perturbation and tie ladder (sticky until the next load), and
-  // an LP whose free structurals are at least
-  // TestOverrides::perturbFreeShare of its columns and at least
-  // TestOverrides::perturbFreeMin is unperturbed from the load on (the
-  // reference solver runs such LPs unperturbed: found-free -> phase 1
-  // unbounded -> cleanup);
-  // 5 (default) = only the structural rule of 4 (the per-solve check moved
-  // whole-solver trees above the reference range).
+  // Free-column rule: 5 (default) = an LP whose free structurals are at
+  // least TestOverrides::perturbFreeShare of its columns and at least
+  // TestOverrides::perturbFreeMin runs without entry perturbation and tie
+  // ladder from the load on (the reference solver runs such LPs
+  // unperturbed: found-free -> phase 1 unbounded -> cleanup); 0 = no
+  // free-column rule (the cleanup lane's large LPs).
   int perturbFreeAbort = 5;
   // The phase-1 side of the adaptive dual phase 1 (TestOverrides::dualPhase1
   // 3) below TestOverrides::phase1LargeRows: the artificial box (mode 1)
@@ -293,10 +280,6 @@ struct Config {
   // its solves at the lane's own primal tolerance and sets it for the
   // re-solve at the standard one.
   bool toleranceClaim = true;
-  // Primal phase 2 pricing: 1 Devex reference weights (the engine's), 0
-  // Dantzig (|d_j| / tolD_j; a test setter: the fuzz and the captured
-  // cost-edit regressions); both over the maintained candidate set.
-  int primalPricing = 1;
 
   FILE* itLog = nullptr;  // BEERS_LP_ITLOG (diagnostic)
 
@@ -356,8 +339,6 @@ struct TestOverrides {
   int compactEtas = 2;
   FtMode ftMode = FtMode::kAuto;
   int stallWindowMin = 50;
-  // Multiplier of the entry perturbation's magnitudes.
-  double entryPerturbMultiplier = 1.0;
   // The structural rule of Config::perturbFreeAbort: free structurals at
   // least perturbFreeShare of the columns and at least perturbFreeMin.
   double perturbFreeShare = 0.025;

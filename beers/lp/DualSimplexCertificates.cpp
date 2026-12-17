@@ -324,11 +324,6 @@ DualSimplex::Farkas DualSimplex::farkasCheck(int p, double sign, const int8_t* k
   // the proof against their own tolerances.
   const bool finite = claim;
   const double lhs = M.value() + errM + tol_.primal * absSum.value();
-  if (cfg_.debugObjective && finite && !(lhs < 0) && p >= 0)
-    std::fprintf(stderr, "uncertified: M=%.6g err=%.3g abs=%.6g delta=%.6g tolP_p=%.3g cands=%d flips=%zu\n",
-                 M.value(), errM, absSum.value(),
-                 s.x[size_t(p)] - (sign < 0 ? s.lower[size_t(p)] : s.upper[size_t(p)]), tolP_[size_t(p)],
-                 ratio_.candidates(), ratio_.flips().size());
   // The label of a proof on this vector: read by the certified test
   // (lhs < 0), the absolute rule (chooseColumn, without the certified
   // rule) and the tolerance claim with no unbounded mass (tolClaim_).

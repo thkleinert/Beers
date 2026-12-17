@@ -557,7 +557,7 @@ void testNoiseColumn() {
   for (double eps : {5e-10, 1e-12}) {
     for (double colScale : {1.0, 1048576.0}) {
       for (int costCase = 0; costCase < 2; ++costCase) {
-        for (int seed = 0; seed < 4; ++seed) {
+        for (int start = 0; start < 2; ++start) {
           LpModel md;
           md.num_col = 3;
           md.num_row = 2;
@@ -572,9 +572,8 @@ void testNoiseColumn() {
           DualSimplex ds;
           std::string why;
           check(ds.load(md, &why), "noise-column load " + why);
-          ds.config().tieBreak = seed & 1;
           LpBasis bs;
-          if (seed >= 2) {
+          if (start == 1) {
             bs.valid = true;
             bs.col_status = {LpBasisStatus::kBasic, LpBasisStatus::kLower, LpBasisStatus::kBasic};
             bs.row_status = {LpBasisStatus::kLower, LpBasisStatus::kLower};
@@ -585,7 +584,7 @@ void testNoiseColumn() {
           if (r.status == Status::kInfeasible) ++infeasibleClaims;
           check(r.status != Status::kInfeasible,
                 "noise-column eps=" + fmt(eps) + " scale=" + fmt(colScale) + " cost=" +
-                    std::to_string(costCase) + " seed=" + std::to_string(seed) +
+                    std::to_string(costCase) + " start=" + std::to_string(start) +
                     ": feasible LP claimed Infeasible");
         }
       }
@@ -1114,11 +1113,11 @@ void testRefinePrimal() {
   std::printf("refine-primal: residual %.3g -> %.3g (moved %d)\n", before, after, int(moved));
 }
 
-// Free-column rule (perturbFreeAbort 0, 4, 5): the entry perturbation of the basic zero-cost
-// column x1 moves y_0 and turns the nonbasic free column x0 dual
-// infeasible; with the knob the perturbation is dropped for the solve (the
-// reference solver's found-free -> phase-1-unbounded -> cleanup outcome),
-// without it the solve is perturbed and repaired.  Both reach the optimum.
+// Free-column rule (perturbFreeAbort 0, 5): with the rule (one free column
+// of three counts here) the LP runs without entry perturbation from the
+// load on (the reference solver's found-free -> phase-1-unbounded ->
+// cleanup outcome); without it the solve is perturbed and repaired.  Both
+// reach the optimum.
 //   min x2; r0: x0 + x1 = 1; r1: x0 + x2 >= 2; x0 free, x1, x2 in [0, 10].
 void testPerturbFreeAbort() {
   Dense A{2, 3, std::vector<double>(6, 0.0)};
@@ -1127,20 +1126,13 @@ void testPerturbFreeAbort() {
   A.at(1, 0) = 1;
   A.at(1, 2) = 1;
   LpModel md = toModel(A, {0, 0, 1}, {-inf, 0, 0}, {inf, 10, 10}, {1, 2}, {1, inf});
-  for (int mode : {0, 4, 5}) {
+  for (int mode : {0, 5}) {
     DualSimplex ds;
     ds.config().perturbFreeAbort = mode;
-    // mode 5: one free column of three is enough; mode 4 is left to its
-    // per-solve gate (default threshold of 100 free columns).
-    if (mode != 4) ds.testHooks().overrides.perturbFreeMin = 1;
+    ds.testHooks().overrides.perturbFreeMin = 1;
     ds.testHooks().overrides.perturbFreeShare = 0.1;
     ds.config().perturbColdSolves = true;  // perturb this (cold) entry
     ds.config().entryPerturb = true;
-    // Column 1 (the perturbed basic one) has a single entry, which gets
-    // Koberstein's smallest density weight 1e-2 (xi ~ 5e-8..1e-7 <= tolD):
-    // scale it so the shift it moves into the free column's d is clearly
-    // beyond tolD.
-    ds.testHooks().overrides.entryPerturbMultiplier = 10;
     check(ds.load(md), "perturb-free load");
     LpBasis bs;
     bs.valid = true;
@@ -1153,19 +1145,14 @@ void testPerturbFreeAbort() {
           tag + ": " + statusName(r.status) + " " + fmt(r.objective));
     const Counters& c = ds.counters();
     if (mode == 0)
-      check(c.perturbFreeAborts == 0 && c.entryPerturbations == 1,
-            tag + ": control not perturbed (aborts " + std::to_string(c.perturbFreeAborts) + ")");
-    else if (mode == 5)
-      check(c.perturbFreeSkips == 1 && c.perturbFreeAborts == 0 && c.entryPerturbations == 0,
-            tag + ": structural rule did not fire (skips " + std::to_string(c.perturbFreeSkips) + ")");
+      check(c.perturbFreeSkips == 0 && c.entryPerturbations == 1,
+            tag + ": control not perturbed (skips " + std::to_string(c.perturbFreeSkips) + ")");
     else
-      check(c.perturbFreeAborts == 1 && c.entryPerturbations == 0,
-            tag + ": gate did not fire (aborts " + std::to_string(c.perturbFreeAborts) + ", perturbations " +
-                std::to_string(c.entryPerturbations) + ")");
+      check(c.perturbFreeSkips == 1 && c.entryPerturbations == 0,
+            tag + ": structural rule did not fire (skips " + std::to_string(c.perturbFreeSkips) + ")");
     const Kkt kk = kktCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds);
     check(kk.ok(1e-7), tag + ": kkt " + kk.str());
-    std::cout << tag << ": aborts=" << c.perturbFreeAborts << " skips=" << c.perturbFreeSkips
-              << " perturbations=" << c.entryPerturbations
+    std::cout << tag << ": skips=" << c.perturbFreeSkips << " perturbations=" << c.entryPerturbations
               << " iterations=" << r.iterations << '\n';
   }
 }
@@ -4081,9 +4068,11 @@ void testCostEditSeed(uint32_t seed, int trials, RandomStats& st, CostStats& cs)
       check(false, "costedit load");
       continue;
     }
-    // Knob coverage: pricing, weight update, bound perturbation, entry
-    // perturbation of the dual path (the cleanup instance runs it off).
-    ds.config().primalPricing = U(rng) < 0.8 ? 1 : 0;
+    // Knob coverage: weight update, bound perturbation, entry perturbation
+    // of the dual path (the cleanup instance runs it off).  The first draw
+    // is unused; it keeps each seed's trials, which the captured cases
+    // below are named after.
+    (void)U(rng);
     ds.testHooks().overrides.primalExactWeights = U(rng) < 0.8;
     if (lane) ds.testHooks().overrides.primalExactWeights = -1;
     ds.testHooks().overrides.primalPerturb = U(rng) < 0.8;
@@ -4155,7 +4144,7 @@ void testCostEditSeed(uint32_t seed, int trials, RandomStats& st, CostStats& cs)
             for (size_t k = 0; k < v.size(); ++k) std::fprintf(f, "%s%d", k ? ", " : "", int(v[k]));
             std::fprintf(f, "},\n");
           };
-          std::fprintf(f, "{\"%s\", %d, %d, %d, %d, %d, %d, %d, %.17g,\n", rtag.c_str(), ds.config().primalPricing,
+          std::fprintf(f, "{\"%s\", %d, %d, %d, %d, %d, %d, %.17g,\n", rtag.c_str(),
                        int(ds.testHooks().overrides.primalExactWeights), int(ds.testHooks().overrides.primalPerturb), ds.testHooks().overrides.primalPerturbAfter, int(ds.config().entryPerturb),
                        int(q.method), capMd.num_row, capMd.offset);
           vec("cost", capMd.col_cost);
@@ -4379,7 +4368,7 @@ void testZeroCostRay() {
 // information).
 struct CostRegression {
   const char* name;
-  int primalPricing, primalExactWeights, primalPerturb, primalPerturbAfter, entryPerturb, method, m;
+  int primalExactWeights, primalPerturb, primalPerturbAfter, entryPerturb, method, m;
   double offset;
   std::vector<double> cost, colLower, colUpper, rowLower, rowUpper;
   std::vector<int> aStart, aIndex;
@@ -4391,7 +4380,7 @@ struct CostRegression {
 
 const std::vector<CostRegression>& costRegressions() {
   static const std::vector<CostRegression> cases = {
-{"costedit seed 1 trial 1745 m=40 n=34 round 5", 1, 1, 1, 3, 1, 2, 40, 6.8985314569907707,
+{"costedit seed 1 trial 1745 m=40 n=34 round 5", 1, 1, 3, 1, 2, 40, 6.8985314569907707,
   /*cost*/ {-0, 0, -100, -20, -0.002, -0.70000000000000007, 0, 0, 1000, -1.1000000000000001, -100, 3.6000000000000001, 0.0030000000000000001, 5000, 0.059999999999999998, 0.040000000000000001, 6, 0, 700, -8000, 0.060000000000000005, 0, -5000, 600, -3000, 0.40000000000000002, 0.40000000000000002, -5, 0, -0, 0, 0.10000000000000001, -300, 0},
   /*col_lower*/ {0, 0, -inf, 0.20000000000000001, -inf, 0, 0, -inf, 0, -inf, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -inf, 0, 0, 0, 0, 0, 1, 0, 1, -inf, 0, 0.02, -inf},
   /*col_upper*/ {2000, 0.002, 0.5, 0.20000000000000001, 5000, 20, 100, inf, inf, 50, 0.01, 1, 2000, 0.002, 500, 500, inf, 0.30000000000000004, 0.040000000000000001, 0.002, inf, inf, 0.0050000000000000001, 0.01, 0.0030000000000000001, 20, 10, 1, 0.01, 1, 0.0050000000000000001, 30, 0.02, inf},
@@ -4405,7 +4394,7 @@ const std::vector<CostRegression>& costRegressions() {
   /*cost edits*/ {{30, 0}, {23, 600}, {18, 490}, {10, -20}},
   /*col edits*/ {},
   /*row edits*/ {}},
-{"costedit seed 4 trial 1082 m=15 n=42 round 7", 1, 1, 1, 0, 0, 0, 15, 9.2235690204034135,
+{"costedit seed 4 trial 1082 m=15 n=42 round 7", 1, 1, 0, 0, 0, 15, 9.2235690204034135,
   /*cost*/ {0, -0.0018000000000000004, -0.10000000000000001, 0.30000000000000004, 0.10000000000000001, -6, 0, 10, 0, 90, 9000, 0, 0, -0.80000000000000004, 50, -4, -0.0070000000000000001, 0, 6, 3000, 0, 0, 90, -0.050000000000000003, -0, 0, 0.60000000000000009, 0, -0.0060000000000000001, 0, 0, 0, 50, -700, -0.10000000000000001, 0, 0.050000000000000003, 7, 0.0090000000000000011, 0, -0.10000000000000001, 0},
   /*col_lower*/ {0, 922, 0, 0, 0, 0, 0, 0, 0, 0.30000000000000004, 0, 0, 0, 0, 0, 2, 0, -inf, 0, 0, -inf, 0, 0, 100, 0, -inf, 0, -inf, 0, -inf, -inf, -inf, 0, -inf, 0, -inf, 0, 0, 1711, 0, 0, 0},
   /*col_upper*/ {0.002, 4000, 0, 30, 200, 5, 4, 0.40000000000000002, 0.10000000000000001, 0.30000000000000004, inf, 50, 500, 0, 0, 2, 1000, 0.5, inf, 0, inf, 2, inf, 100, 0, 5000, 20, inf, 3000, inf, inf, inf, inf, 0.050000000000000003, 40, inf, 0, 4, 2000, 3000, 10, 0.30000000000000004},
@@ -4432,7 +4421,7 @@ const std::vector<CostRegression>& costRegressions() {
 // is declined.  Either way: Unbounded only with an exact certificate.
 const std::vector<CostRegression>& unboundedRegressions() {
   static const std::vector<CostRegression> cases = {
-{"costedit seed 11 trial 1521 m=27 n=42 round 0", 0, 1, 1, 3, 1, 0, 27, 2.9314138536780505,
+{"costedit seed 11 trial 1521 m=27 n=42 round 0", 1, 1, 3, 1, 0, 27, 2.9314138536780505,
   /*cost*/ {3, -6, -4, -2, 0, 6, -8, 1, 5, 0, 7, -7, -3, 0, 7, 2, -4, 2, 1, 6, -2, 0, 9, 6, 8, 0, 1, 1, 9, 3, 1, 7, -10, -4, 4, 9, 7, -9, 5, 1, 0, 3},
   /*col_lower*/ {3, 0, 2, 0, -inf, 0, 0, 0, 1, -inf, 0, 0, 0, -inf, 0, 0, 0, 0, 0, 0, 0, -inf, 0, 0, 0, -inf, 0, 0, 0, 0, 0, 0, 0, -inf, 0, 1, 0, 0, 0, 0, -inf, 0},
   /*col_upper*/ {3, 4, 2, 5, inf, 3, 2, 2, 1, inf, inf, 2, 4, inf, 5, 1, 1, 5, 2, 4, 5, inf, 4, inf, 3, inf, inf, 5, inf, inf, 3, 1, 0, 5, 2, 1, 3, 3, 3, 5, inf, 1},
@@ -4446,7 +4435,7 @@ const std::vector<CostRegression>& unboundedRegressions() {
   /*cost edits*/ {{23, -6}, {10, -7}, {28, -1.8}, {24, -0.80000000000000004}, {35, 9}},
   /*col edits*/ {},
   /*row edits*/ {}},
-{"costedit seed 15 trial 1403 m=9 n=44 round 2", 1, 1, 1, 3, 0, 0, 9, 6.068130438075265,
+{"costedit seed 15 trial 1403 m=9 n=44 round 2", 1, 1, 3, 0, 0, 9, 6.068130438075265,
   /*cost*/ {240, 5000, 0, 0, 8000, -0.0070000000000000001, 0.080000000000000002, 0.0060000000000000001, 0.20000000000000001, -0.10000000000000001, -0.20000000000000001, 0.0060000000000000001, 0, -0.70000000000000007, 0, 0.001, 900, 0, 100, -0.30000000000000004, 0, 0.02, 70, 0.070000000000000007, -10, 0.050000000000000003, -0.099999999999999992, 0.001, 0, 0.5, 4000, 0.029999999999999999, 50, -7000, 110, -3000, 0, 0, 0, -2, -500, -0.0060000000000000001, 0.029999999999999999, -0.0070000000000000001},
   /*col_lower*/ {0, 0, -inf, -inf, 0, 0, 0, 0, 20, 0, -inf, 0, -inf, 10, 0, 0, 0, -inf, 0, 0, -inf, 0, 0, 0, -inf, 0, -inf, 0, -inf, 0, 0, 0, 0, 0, 0, -inf, 0, 0, -inf, 0, 0, 0, 0, 0},
   /*col_upper*/ {0.01, 0.0040000000000000001, inf, inf, 0.002, 1000, inf, inf, 20, 500, 50, inf, inf, 10, 0.10000000000000001, 1000, 0.029999999999999999, inf, 0.10000000000000001, 10, inf, inf, 0.20000000000000001, 100, 0.5, inf, 500, inf, inf, 40, 0.001, 100, 0.40000000000000002, 0.002, inf, 0.0050000000000000001, 5, 0, inf, 0, 0.040000000000000001, 3000, 200, 1000},
@@ -4480,7 +4469,6 @@ void testUnboundedRegressions() {
     md.a_index.assign(c.aIndex.begin(), c.aIndex.end());
     md.a_value = c.aValue;
     DualSimplex ds;
-    ds.config().primalPricing = c.primalPricing;
     ds.testHooks().overrides.primalExactWeights = c.primalExactWeights != 0;
     ds.testHooks().overrides.primalPerturb = c.primalPerturb != 0;
     ds.testHooks().overrides.primalPerturbAfter = c.primalPerturbAfter;
@@ -4542,7 +4530,6 @@ void testCostEditRegressions() {
       md.a_index.assign(c.aIndex.begin(), c.aIndex.end());
       md.a_value = c.aValue;
       DualSimplex ds;
-      ds.config().primalPricing = c.primalPricing;
       ds.testHooks().overrides.primalExactWeights = c.primalExactWeights != 0;
       ds.testHooks().overrides.primalPerturb = c.primalPerturb != 0;
       ds.testHooks().overrides.primalPerturbAfter = c.primalPerturbAfter;

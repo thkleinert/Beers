@@ -76,7 +76,6 @@ bool DualSimplex::finishLoad(int freeColumns) {
     numFreeColumns_ = freeColumns;
     perturbFreeStructural_ =
         numFreeColumns_ >= overrides_.perturbFreeMin && double(numFreeColumns_) >= overrides_.perturbFreeShare * double(n_);
-    perturbFreeSticky_ = false;
     if (cfg_.perturbLog)
       std::fprintf(stderr, "Beers LP perturbation xi in [%.6g, %.6g] (mean |c| %.6g) m=%d n=%d\n", perturb_.xiMin,
                    perturb_.xiMax, meanAbs, m_, n_);
