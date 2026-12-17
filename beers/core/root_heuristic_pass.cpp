@@ -53,13 +53,19 @@ namespace beers
                                            UserHeuristicHost& user,
                                            CandidateInjector& injector,
                                            HeuristicReport& report,
-                                           HeuristicManager& m,
+                                           HeuristicResults& results,
+                                           HeuristicFacts& facts,
+                                           HeuristicLatches& latches,
+                                           const HeuristicOptions& options,
+                                           const HeuristicBudget& budget,
                                            const KktView& v,
                                            const HighsCallbackOutput* data_out,
                                            HighsCallbackInput* data_in,
                                            unsigned user_bits)
         : greedy_(greedy), padm_(padm), dvs_(dvs), user_(user),
-          injector_(injector), report_(report), m_(m), v_(v),
+          injector_(injector), report_(report), results_(results),
+          facts_(facts), latches_(latches), options_(options),
+          budget_(budget), v_(v),
           model_(v.model), data_out_(data_out),
           data_in_(data_in),
           entry_primal_bound_(data_out->mip_primal_bound),
@@ -75,7 +81,7 @@ namespace beers
       RootHeuristicPass::run()
       {
         report_.stratcut_diag("root", data_out_);
-        m_.results.clear_heur_results();
+        results_.clear_heur_results();
         // The pass runs for tens of seconds on hard roots and its table can
         // only print once every engine is back (the injected row's star is
         // decided last).  On a terminal the Heuristics row is live meanwhile:
@@ -83,26 +89,26 @@ namespace beers
         // the injection, whose incumbent can start a probe with a row of its
         // own.
         ::beers::util::LiveRow live_row(
-          "Heuristics", [this] { return m_.results.heur_progress_text(); });
+          "Heuristics", [this] { return results_.heur_progress_text(); });
         // The engines' "point in hand at the start" for the heuristics
         // report is this pass's have_point(), for the pass's lifetime.
         struct PointInHand
         {
           HeuristicFacts& f;
           ~PointInHand() { f.pass_has_point_ = nullptr; }
-        } point_in_hand{m_.facts};
-        m_.facts.pass_has_point_ = [this] { return have_point(); };
+        } point_in_hand{facts_};
+        facts_.pass_has_point_ = [this] { return have_point(); };
         note_entry_state();
         // Options::builtin_root_heuristics(false): no built-in engine runs
         // and none is built -- the round is the user heuristics' slots.
-        const bool builtin = m_.latches.builtin_root_;
+        const bool builtin = latches_.builtin_root_;
         // The leader-lifted root point, the second seed of the completion,
         // the DVS root-LP runs and PADM (HeuristicFacts::leader_lift).  Null
         // on a model without twins, and whenever the lift moves nothing.
         {
           RealVector lifted;
           if (builtin && !stopped_at_bound_
-              && m_.facts.leader_lift(v_, m_.options,
+              && facts_.leader_lift(v_, options_,
                                       data_out_->mip_solution, lifted))
             {
               lifted_.reset(new HighsCallbackOutput(*data_out_));
@@ -218,19 +224,19 @@ namespace beers
         // work the solver was going to declare finished anyway; it never
         // decides optimality itself (the tree still proves it) and never
         // suppresses a heuristic that could still improve the incumbent.
-        m_.facts.root_dual_bound_ = data_out_->mip_dual_bound;
+        facts_.root_dual_bound_ = data_out_->mip_dual_bound;
         // bilevel_root_dual_overlay (default ON): the MIP side ran the lambda
         // overlay on the root LP point before this callback, and the tree
         // may already hold an incumbent at the root bound -- then the whole
         // portfolio is pure cost (the tree closes at the root).
-        stopped_at_bound_ = m_.options.features.bilevel_root_dual_overlay
-          && m_.facts.at_root_bound(double(data_out_->mip_primal_bound),
-                                    m_.options);
+        stopped_at_bound_ = options_.features.bilevel_root_dual_overlay
+          && facts_.at_root_bound(double(data_out_->mip_primal_bound),
+                                    options_);
         if (stopped_at_bound_ && ::beers::core::root_primal_log())
           std::fprintf(stderr, "[root-stack] skip-at-bound incumbent=%.10g "
                        "bound=%.10g: root portfolio skipped\n",
                        double(data_out_->mip_primal_bound),
-                       double(m_.facts.root_dual_bound_));
+                       double(facts_.root_dual_bound_));
       }
 
       //
@@ -248,7 +254,7 @@ namespace beers
       bool
       RootHeuristicPass::heur_proves_optimal()
       {
-        if (!(std::fabs(m_.facts.root_dual_bound_) < Real(1e30)))
+        if (!(std::fabs(facts_.root_dual_bound_) < Real(1e30)))
           return false;   // no usable bound: never short-circuit
         // at_root_bound IS the solver's own stop (mip_rel_gap against |obj|,
         // floored by mip_abs_gap).  This used to test
@@ -261,7 +267,7 @@ namespace beers
         // finished anyway".
         for (HeurCandidate& c : cands_)
           if (in_hand(c) && injector_.candidate_integral(c)
-              && m_.facts.at_root_bound(c.obj, m_.options)
+              && facts_.at_root_bound(c.obj, options_)
               && injector_.try_candidate(c, data_in_))
             return true;
         return false;
@@ -332,7 +338,7 @@ namespace beers
         // no point at all: false; no bound (quality unjudgeable): true;
         // else the gap test (MipHeuristicHook.h, heuristicPointInHand)
         return heuristicPointInHand(double(best_point_obj()),
-                                    double(m_.facts.root_dual_bound_));
+                                    double(facts_.root_dual_bound_));
       }
 
       // Is this candidate worth SEEDING from?  See the seed sites.
@@ -366,7 +372,7 @@ namespace beers
       RootHeuristicPass::Real
       RootHeuristicPass::wall_left_now() const
       {
-        return m_.budget.wall_left(data_out_);
+        return budget_.wall_left(data_out_);
       }
 
       void
@@ -415,10 +421,10 @@ namespace beers
       void
       RootHeuristicPass::start_padm_lanes()
       {
-        const bool lanes_on = m_.options.features.bilevel_padm_lanes;
+        const bool lanes_on = options_.features.bilevel_padm_lanes;
         lanes_had_point_ = have_point();
-        lanes_seq_ = lanes_on && m_.options.padm_lanes_sequential;
-        const int host_threads = int(m_.options.padm_root.threads);
+        lanes_seq_ = lanes_on && options_.padm_lanes_sequential;
+        const int host_threads = int(options_.padm_root.threads);
         n_lanes_ = 0;
         if (lanes_seq_)
           n_lanes_ = 2;
@@ -431,7 +437,7 @@ namespace beers
             constexpr double max_nnz = 5e6;
             const double nnz = double(model_.getLp().a_matrix_.numNz());
             std::string skip;
-            if (!m_.options.padm_root.root)
+            if (!options_.padm_root.root)
               skip = "PADM off";
             else if (stopped_at_bound_)
               skip = "incumbent at the root bound";
@@ -472,7 +478,7 @@ namespace beers
                     // the ledger refused it: a skip, no lane
                     if (!sp->grant.admitted)
                       {
-                        m_.results.tally_skip(lane_defs_[k].row,
+                        results_.tally_skip(lane_defs_[k].row,
                                               MipHeuristicTally::kLedger);
                         continue;
                       }
@@ -578,7 +584,7 @@ namespace beers
         const bool is_greedy =
           c.found && c.producer == HeurCandidate::Producer::kGreedy;
         cands_.push_back(std::move(c));
-        if (!m_.latches.rounding_enabled_ || !is_greedy)
+        if (!latches_.rounding_enabled_ || !is_greedy)
           return;
         // Now that the candidate is in `cands`, both predicates mean
         // something.  Nothing to free once it already sits on the root
@@ -637,7 +643,7 @@ namespace beers
         // was skipped by exactly this engine, and the completion plus its
         // polish were spent on a root the tree closes without them.  The
         // other four engines have always honoured it.
-        if (!m_.latches.greedy_enabled_ || stopped_at_bound_ || stop_)
+        if (!latches_.greedy_enabled_ || stopped_at_bound_ || stop_)
           return;
         HeurCandidate gc = greedy_.complete_from(seed, tag, row);
         // The leader-lifted second seed (docs/heuristics.md): only when the
@@ -647,7 +653,7 @@ namespace beers
         // with a completion at the bound, this is the plain path below.
         if (lifted
             && !(gc.found
-                 && m_.facts.at_root_bound(double(gc.obj), m_.options))
+                 && facts_.at_root_bound(double(gc.obj), options_))
             && wall_left_now() > Real(0))
           {
             HeurCandidate lc =
@@ -682,7 +688,7 @@ namespace beers
         // guard is re-taken on BOTH seeds.  It used to be duplicated into
         // two twins, and the second one had to be told about the first's
         // guard by hand.
-        if (!m_.options.padm_root.root || stopped_at_bound_ || stop_)
+        if (!options_.padm_root.root || stopped_at_bound_ || stop_)
           return;
         // The ledger admits the run on its account (padm_run_root): with
         // no point in hand on the no-point account, whatever the
@@ -711,7 +717,7 @@ namespace beers
       RootHeuristicPass::run_padm_lifted()
       {
         if (!lifted_ || greedy_seed_
-            || !m_.options.padm_root.root)
+            || !options_.padm_root.root)
           return;
         stopped_at_bound_ = stopped_at_bound_ || heur_proves_optimal();
         if (stopped_at_bound_)
@@ -818,7 +824,7 @@ namespace beers
                         const PadmLaneSpec* sp = &lanes_.specs[k];
                         if (!sp->grant.admitted)
                           {
-                            m_.results.tally_skip(lane_defs_[k].row,
+                            results_.tally_skip(lane_defs_[k].row,
                                                   MipHeuristicTally::kLedger);
                             continue;
                           }
@@ -838,13 +844,13 @@ namespace beers
                 // still carries the value it held.
                 const bool dropped = stop_raised || c.wall_cut;
                 const bool keep = c.found && !dropped;
-                m_.results.record_heur_result(
+                results_.record_heur_result(
                   {lane_defs_[k].row, keep, keep ? c.obj : Real(0), c.secs});
                 // The lane's ledger charge, here at the join in fixed lane
                 // order on this thread.
                 const Real to_n = padm_.charge_ledger(
                   lanes_.specs[k].grant, c.effort, c.effort_at_point);
-                m_.results.tally_run(lane_defs_[k].row, c.effort, c.secs,
+                results_.tally_run(lane_defs_[k].row, c.effort, c.secs,
                                      keep, c.stop, lanes_had_point_,
                                      MipHeuristicTally::kLedger, to_n);
                 if (::beers::util::beers_verbose())
@@ -916,10 +922,10 @@ namespace beers
       void
       RootHeuristicPass::note_pass_found()
       {
-        m_.latches.last_pass_found_ = false;
+        latches_.last_pass_found_ = false;
         for (const HeurCandidate& c : cands_)
-          m_.latches.last_pass_found_ =
-            m_.latches.last_pass_found_ || in_hand(c);
+          latches_.last_pass_found_ =
+            latches_.last_pass_found_ || in_hand(c);
       }
 
       void
@@ -934,7 +940,7 @@ namespace beers
         switch (stop_reason())
           {
             case StopReason::kAtBound:
-              beers::util::log_out() << "  (root bound " << m_.facts.root_dual_bound_
+              beers::util::log_out() << "  (root bound " << facts_.root_dual_bound_
                         << " attained: remaining root heuristics skipped)\n";
               break;
             case StopReason::kDeadline:
@@ -953,7 +959,7 @@ namespace beers
         // results, but a line on the log all the same.  Keying this on the
         // table alone left that line stranded mid-table.
         data_in_->user_printed_log =
-          !m_.results.heur_results_.empty()
+          !results_.heur_results_.empty()
           || stop_reason() != StopReason::kNone;
       }
 

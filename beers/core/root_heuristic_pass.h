@@ -28,8 +28,12 @@
 #include <beers/core/candidate_injector.h>
 #include <beers/core/dvs_driver.h>
 #include <beers/core/greedy_driver.h>
-#include <beers/core/heuristic_manager.h>
+#include <beers/core/heuristic_budget.h>
+#include <beers/core/heuristic_facts.h>
+#include <beers/core/heuristic_latches.h>
+#include <beers/core/heuristic_options.h>
 #include <beers/core/heuristic_report.h>
+#include <beers/core/heuristic_results.h>
 #include <beers/core/kkt_model.h>
 #include <beers/core/padm_driver.h>
 #include <beers/core/user_heuristic_host.h>
@@ -60,9 +64,10 @@ namespace beers
     // what dies with it: the candidate vector, the two stop flags, the
     // greedy seed and the PADM cut rhs, the lane futures, the knob values
     // read once.  Everything that OUTLIVES the round stays on
-    // HeuristicManager and is written there -- the ledger
-    // (HeuristicBudget), root_dual_bound_,
-    // last_pass_found_, dvs_nopoint_done_, the results table.
+    // HeuristicManager: the pass writes root_dual_bound_ and
+    // last_pass_found_ and the results table through the references it is
+    // given, and the drivers write the rest (the ledger through their
+    // admissions and charges, dvs_nopoint_done_ in DvsDriver).
     //
     // LIFETIME.  Built and destroyed inside
     // KktHeuristics::run_root_heuristic_pass, so it never outlives the
@@ -84,12 +89,16 @@ namespace beers
       using PadmLaneSpec    = PadmDriver::PadmLaneSpec;
 
       // The drivers the round calls, the candidate injector and the report
-      // it publishes through, the manager it keeps its round-outliving
-      // state on, and the reformulation view.
+      // it publishes through, the round-outliving state it reads and
+      // writes (the results table, the facts, the latches), the options,
+      // the budget's wall clock, and the reformulation view.
       RootHeuristicPass(GreedyDriver& greedy, PadmDriver& padm,
                         DvsDriver& dvs, UserHeuristicHost& user,
                         CandidateInjector& injector, HeuristicReport& report,
-                        HeuristicManager& m, const KktView& v,
+                        HeuristicResults& results, HeuristicFacts& facts,
+                        HeuristicLatches& latches,
+                        const HeuristicOptions& options,
+                        const HeuristicBudget& budget, const KktView& v,
                         const HighsCallbackOutput* data_out,
                         HighsCallbackInput* data_in,
                         unsigned user_bits =
@@ -212,7 +221,11 @@ namespace beers
       UserHeuristicHost&         user_;
       CandidateInjector&         injector_;
       HeuristicReport&           report_;
-      HeuristicManager&          m_;
+      HeuristicResults&          results_;
+      HeuristicFacts&            facts_;
+      HeuristicLatches&          latches_;
+      const HeuristicOptions&    options_;
+      const HeuristicBudget&     budget_;
       const KktView              v_;
       const Highs&               model_;
       const HighsCallbackOutput* data_out_;
