@@ -243,12 +243,15 @@ BilevelGreedy::finish(Attempt& a)
           // refuses anything worse than the incumbent.
           //
           // The duals: a COMPLETION solves the follower ONCE, at the leader
-          // it ships, and best_duals_ holds the duals of that very solve
-          // (search_from packages them off foll_ before anything else
-          // touches the model) while a.best_foll is that same solve's y, so
-          // primal and dual come from one solve.  A re-solve would be a
-          // second optimisation of a degenerate LP and could land on a
-          // DIFFERENT optimal vertex.
+          // it ships, and a.best_foll is that solve's y.  best_duals_ holds
+          // an optimal dual of the follower LP at that same leader:
+          // search_from packages the solve's own duals off foll_ before
+          // anything else touches the model, and finish_duals replaces them
+          // by one select_duals picks inside the effective dual box when
+          // they leave it.  Any follower-optimal y and any optimal dual at
+          // one leader are complementary, so the pair is consistent without
+          // a re-solve, which would be a second optimisation of a
+          // degenerate LP and could land on a DIFFERENT optimal vertex.
 
           best_obj_ = a.best_F;
           best_primal_.assign(data_.num_primal_vars, Real(0));
