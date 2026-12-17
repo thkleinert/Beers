@@ -32,6 +32,7 @@
 #include "beers/mip/LambdaProbe.h"
 #include "beers/mip/Forward.h"
 #include "beers/mip/PairRestartState.h"
+#include "beers/mip/RepairLp.h"
 #include "beers/mip/RootPrimalState.h"
 #include "beers/mip/SdRootState.h"
 #include "beers/mip/UserSolutionState.h"
@@ -268,30 +269,13 @@ struct HighsMipSolverData {
   // point.  Gates the root lambda overlay and the root heuristic seeds.
   bool firstlp_solved_ = false;
   bool rootlp_solved_ = false;
-  // Simplex ticks of the certification repair LPs (repair_lp_ and the cold
-  // solves that rebuild it, transformNewIntegerFeasibleSolution), so a
-  // heuristic that publishes can charge its certification
-  // deterministically: complementarityLns charges the deltas to its effort
-  // meter, the root lambda overlay prints them.  Cumulative; written on the
-  // solving thread with the parallel lock off.
-  double repair_ticks_ = 0.0;
-  // tick cap of the next certification repair LP (kHighsInf = none); set
-  // around rootLambdaOverlay's addIncumbent only, consumed (reset) at the
-  // top of the next transformNewIntegerFeasibleSolution
-  double repair_tick_cap_ = kHighsInf;
-  // The certification repair LP of transformNewIntegerFeasibleSolution, kept
-  // across repairs: orig_model_ with
-  // integrality and bilevel_.pairs / row_pairs cleared, created on the first
-  // repair and rebuilt when it holds no basis, a warm solve is lost, or a
-  // bound change fails.  orig_model_ is fixed over this object's lifetime
-  // (set once in init(), restarts re-presolve model_ only), so the LP never
-  // goes stale; each repair sets its bounds and re-solves warm from the
-  // held basis.
-  // An LP on its own solver object (beers/lp_iface/BeersObjectLp.h).
-  std::unique_ptr<BeersObjectLp> repair_lp_;
-  // ticks of repair_lp_'s last optimal cold solve, the yardstick of its warm
-  // solves
-  double repair_cold_ticks_ = 0.0;
+  // The certification repair LP of transformNewIntegerFeasibleSolution with
+  // its tick tallies and the caller's tick cap (see RepairLpState).
+  beers::mip::RepairLpState repair_;
+  // The repair LP solve of transformNewIntegerFeasibleSolution
+  // (MipSolverDataCertify.cpp).
+  bool runCertificationRepair(HighsSolution& solution, double repair_tick_cap,
+                              char* trace, size_t trace_size);
   void rootLambdaOverlay(const std::vector<double>& sol, const char* origin);
   // the overlay's dispatch at the heuristic hook call points
   void rootLambdaOverlayAtHook(ExternalMipSolutionQueryOrigin origin);

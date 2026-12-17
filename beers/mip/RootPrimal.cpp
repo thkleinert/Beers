@@ -585,7 +585,7 @@ void HighsMipSolverData::rootLambdaOverlay(const std::vector<double>& sol,
   const double clamp_factor = 0.02;
   LambdaCleanupWorker& w = root_overlay_worker_;
   const double ticks0 = w.ticks();
-  const double rticks0 = repair_ticks_;
+  const double rticks0 = repair_.ticks_;
   if (clamp_factor > 0.0) {
     w.clamp = true;  // every cleanup solve carries stop_tick as its deadline
     w.tick_budget = std::max(2e6, clamp_factor * firstlp_ticks_);
@@ -619,9 +619,9 @@ void HighsMipSolverData::rootLambdaOverlay(const std::vector<double>& sol,
     // feastol, so it always needs one) is clamped too: its first cold
     // solve cost 7 s on neos-2746589-doon_0_100 (root LP 1.1 s)
     if (clamp_factor > 0.0)
-      repair_tick_cap_ = std::max(2e6, 5.0 * clamp_factor * firstlp_ticks_);
+      repair_.tick_cap_ = std::max(2e6, 5.0 * clamp_factor * firstlp_ticks_);
     addIncumbent(overlay, obj, kSolutionSourceBilevelLambdaOverlay);
-    repair_tick_cap_ = kHighsInf;
+    repair_.tick_cap_ = kHighsInf;
     if (upper_bound >= ub0) res = std::strcmp(res, "overlay") == 0
                                       ? "overlay-rejected"
                                       : "lp-point-rejected";
@@ -629,7 +629,7 @@ void HighsMipSolverData::rootLambdaOverlay(const std::vector<double>& sol,
   // Heuristics report: the overlay books its LP work nowhere; the row
   // shows it (clean-up and repair ticks) with the clamp as its stop.
   {
-    const double ticks = w.ticks() - ticks0 + repair_ticks_ - rticks0;
+    const double ticks = w.ticks() - ticks0 + repair_.ticks_ - rticks0;
     const bool found = std::strncmp(res, "overlay", 7) == 0 ||
                        std::strncmp(res, "lp-point", 8) == 0;
     const bool accepted = upper_bound < ub0;
@@ -649,7 +649,7 @@ void HighsMipSolverData::rootLambdaOverlay(const std::vector<double>& sol,
          "root_ticks=%.4g time=%.3f\n",
          origin, res, ub0, upper_bound, lower_bound,
          int(upper_bound < kHighsInf && lower_bound > optimality_limit),
-         w.ticks() - ticks0, repair_ticks_ - rticks0, firstlp_ticks_,
+         w.ticks() - ticks0, repair_.ticks_ - rticks0, firstlp_ticks_,
          mipsolver.timer_.read() - t0);
 }
 
@@ -809,14 +809,14 @@ int HighsPrimalHeuristics::complementarityLns(
   LambdaCleanupWorker& lcw = heurRelaxation->cleanupWorker();
   lcw.clamp = det;
   const double ticks0 = heurlp.effort();
-  const double rticks0 = md.repair_ticks_;
+  const double rticks0 = md.repair_.ticks_;
   auto search_ticks = [&]() {
     return heurlp.effort() - ticks0;
   };
   auto effort = [&]() {
     if (!det) return mipsolver.timer_.read() - t0;
     const double work =
-        k_tick * search_ticks() + k_rtick * (md.repair_ticks_ - rticks0) +
+        k_tick * search_ticks() + k_rtick * (md.repair_.ticks_ - rticks0) +
         k_node * std::sqrt(lp_size) * double(heur.getLocalNodes()) +
         k_publish * lp_size * double(md.root_primal_.addinc_calls_ - addinc_calls0);
     return work / tps;
@@ -954,7 +954,7 @@ int HighsPrimalHeuristics::complementarityLns(
       (long long)(md.counters_.addinc_improving_ - addinc_impr0),
       (long long)(md.root_primal_.addinc_calls_ - addinc_calls0),
       md.counters_.addinc_time_ - addinc_t0, md.counters_.transform_time_ - transform_t0,
-      search_ticks(), md.repair_ticks_ - rticks0, lp_size, eff, dt,
+      search_ticks(), md.repair_.ticks_ - rticks0, lp_size, eff, dt,
       (long long)nodes_pub, eff_pub, (long long)max_dry_nodes,
       md.firstlp_ticks_ / tps);
   return (improved ? 1 : 0) | (exhausted ? 2 : 0);

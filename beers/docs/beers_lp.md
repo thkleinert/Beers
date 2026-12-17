@@ -1051,7 +1051,7 @@ LP when no aggregated row is added, and the extended
 formulation LP, whose row duals give the aggregated row.
 
 So does the repair LP of a new integer-feasible point
-(`HighsMipSolverData::transformNewIntegerFeasibleSolution`): the first
+(`HighsMipSolverData::runCertificationRepair`): the first
 solve of a new repair LP carries the cold hint when it has no work cap.
 Its other solves are the repair route's: the warm re-solve from the held basis after the bound edits
 that fix the next candidate's integer columns and pair sides, and the cold

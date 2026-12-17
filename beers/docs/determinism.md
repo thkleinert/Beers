@@ -106,7 +106,7 @@ drift):
 | Root lambda overlay | its clean-up worker's ticks and the repair LP's (`HighsMipSolverData::rootLambdaOverlay`) | ticks, booked nowhere | yes | no |
 | Stock dives (RENS/RINS dives, CLNS's search) on LP copies | the dive route's `dive_work_charged` (`BeersLpRoute.cpp`) | ticks | yes | no |
 | Guessed-cutoff and stock sub-MIPs | `MipCounters::guessed_cutoff_lp_iterations_`, `heuristic_lp_iterations` | LP iterations | yes | no |
-| Repair LPs of the acceptance gate | `repair_ticks_` (`HighsMipSolverData::transformNewIntegerFeasibleSolution`) | ticks | yes | no |
+| Repair LPs of the acceptance gate | `repair_.ticks_` (`HighsMipSolverData::runCertificationRepair`) | ticks | yes | no |
 
 **What the IPX rows leave out.** At `-j >= 2` each IPX lane of the root LP
 race runs beside the dual simplex for the whole race, so the work W omits is

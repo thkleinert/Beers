@@ -2059,7 +2059,7 @@ node LP with degenerate duals.  Two ways around the 1-opt wall:
 feastol, so nearly every heuristic publish) gets a repair LP: `orig_model_`
 as a pure LP, one side of every complementarity pair pinned, integers fixed
 to their rounded values.  Each `HighsMipSolverData` keeps ONE such `Highs`
-object (`repair_lp_`), built on the first repair; each later repair sets
+object (`repair_.lp_`), built on the first repair; each later repair sets
 all column and row bounds (`changeColsBounds` / `changeRowsBounds` over the
 full range, O(n) like the pin loops themselves) and re-solves warm from the
 held basis.  Safe to keep for the object's lifetime: `orig_model_` is set
@@ -2090,10 +2090,10 @@ incumbents are far apart and its warm repairs ran 40-84x the cold ticks
 lost warm solve (clamped, or an outcome other than optimal / infeasible /
 time limit) costs at most that clamp and is redone cold on a rebuilt LP,
 which becomes the next warm start; when the caller's tick cap
-(`repair_tick_cap_`, the root overlay) has no room left for the redo, the
+(`repair_.tick_cap_`, the root overlay) has no room left for the redo, the
 warm result stands and goes through the same check as any repair result.
 The caller's cap
-covers both solves, and `repair_ticks_` charges both.  Deterministic: the
+covers both solves, and `repair_.ticks_` charges both.  Deterministic: the
 warm path and the fallback depend on ticks and the publish sequence only.
 A warm solve can end on another optimal vertex, so the repaired objective
 may differ in the last bits (2AP05-1: -37.999999999999993 vs -38), which

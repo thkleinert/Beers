@@ -89,9 +89,6 @@ the same code and start after it is merged.
   keeps, and seven solve-purpose flags are set and cleared in pairs at about
   20 call sites. Group the fields into owned types that keep the copy rule,
   and replace the flag pairs by a scoped context.
-- **Certification repair LP.** Four loose fields on `HighsMipSolverData` and
-  a block of about 230 lines inside the upstream function
-  `transformNewIntegerFeasibleSolution`.
 - **Loose clusters on `HighsMipSolverData`.** The asynchronous incumbent
   limits and the root-LP flags; `LambdaCleanup.h` and `LambdaProbe.h` are
   members by value.

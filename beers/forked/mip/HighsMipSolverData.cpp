@@ -1476,8 +1476,7 @@ double HighsMipSolverData::transformNewIntegerFeasibleSolution(
   // whose own publishes come back through here -- they must get the
   // ordinary (uncapped) repair, not the
   // overlay's small clamp.
-  const double repair_tick_cap = repair_tick_cap_;
-  repair_tick_cap_ = kHighsInf;
+  const double repair_tick_cap = repair_.takeTickCap();
   HighsSolution solution;
   solution.col_value = sol;
   solution.value_valid = true;
@@ -1506,230 +1505,8 @@ try_again:
   double mipsolver_objective_value = double(mipsolver_quad_objective_value);
   if (!feasible && allow_try_again && rejected) *rejected = true;
   if (!feasible && allow_try_again) {
-    const HighsLp& orig_lp = *mipsolver.orig_model_;
-    // The repair LP is orig_model_ as a pure LP (see newRepairLp) with
-    // these bounds: orig_model_'s, tightened below.
-    std::vector<double> col_lower = orig_lp.col_lower_;
-    std::vector<double> col_upper = orig_lp.col_upper_;
-    std::vector<double> row_lower = orig_lp.row_lower_;
-    std::vector<double> row_upper = orig_lp.row_upper_;
-    // Fix one side of each complementarity pair to zero in the repair LP,
-    // rather than just clearing the pairs and letting the LP land wherever
-    // it likes: clearing them (below) means nothing thereafter enforces
-    // complementarity, so the repair could easily "succeed" with a point
-    // that solutionFeasible then rejects anyway. Which side to pin is a
-    // choice -- fixing either one to zero is sufficient for min(|a|,|b|)=0
-    // -- so pick the side already closer to zero in the raw candidate, as
-    // that is the side a consistent B&B branching decision would have
-    // pinned. If that choice is incompatible with the integer fixing
-    // below, the repair LP simply comes back infeasible and the original
-    // (still-violating) solution falls through to be rejected as before.
-    // A column fixed to [0,0] below is enforced only up to the LP's own
-    // primal feasibility tolerance, so the repair LP can come back with e.g.
-    // 3.8e-6 instead of exactly 0 -- close enough for the LP, but potentially
-    // outside mip_feasibility_tolerance and so still rejected by
-    // solutionFeasible. Since we deliberately fixed the column's bounds, its
-    // true intended value is exactly 0; snap it after the solve (below)
-    // instead of leaving that residual in.
-    // (col, pin value) so the post-solve snap restores the intended value:
-    // 0 for a dual victim or a lower-side primal at its zero bound, the
-    // pair's reference bound for a bound-aware primal victim.
-    std::vector<std::pair<HighsInt, double>> complementarity_zero_cols;
-    for (const auto& pair : mipsolver.orig_model_->bilevel_.pairs) {
-      if (pair.first < 0 || pair.first >= orig_lp.num_col_ ||
-          pair.second < 0 || pair.second >= orig_lp.num_col_)
-        continue;
-      // compare RESIDUALS: the s side's distance from its reference bound
-      // against the dual's distance from zero
-      const double s_resid = complPairResidual(pair.at_upper, pair.bound_val,
-                                               solution.col_value[pair.first]);
-      HighsInt victim;
-      double pin;
-      if (std::fabs(s_resid) <= std::fabs(solution.col_value[pair.second])) {
-        victim = pair.first;
-        pin = pair.bound_val;
-      } else {
-        victim = pair.second;
-        pin = 0.0;
-      }
-      col_lower[victim] = std::max(col_lower[victim], pin);
-      col_upper[victim] = std::min(col_upper[victim], pin);
-      complementarity_zero_cols.push_back({victim, pin});
-    }
-    for (const auto& pair : mipsolver.orig_model_->bilevel_.row_pairs) {
-      const HighsInt row = pair.first;
-      const HighsInt col = pair.second;
-      if (row < 0 || row >= orig_lp.num_row_ || col < 0 ||
-          col >= orig_lp.num_col_)
-        continue;
-      // Residual from the pair's stored reference bound (this loop runs in
-      // the ORIGINAL model space, where the registration snapshot is
-      // authoritative) -- no bound-structure/nearest-side reconstruction.
-      const double a = solution.row_value[row];
-      const double rowResid =
-          complPairResidual(pair.at_upper, pair.bound_val, a);
-      if (std::fabs(rowResid) <= std::fabs(solution.col_value[col])) {
-        // Force the row active at the pair's reference bound.  Unlike a
-        // fixed column, there is no single value to snap after the solve --
-        // the row bound only constrains a combination of columns -- so this
-        // side's residual is whatever the LP's own tolerance leaves it at;
-        // if that's still too much, solutionFeasible correctly rejects the
-        // repair rather than accepting a fabricated pass.
-        if (pair.at_upper)
-          row_lower[row] = pair.bound_val;
-        else
-          row_upper[row] = pair.bound_val;
-      } else {
-        col_lower[col] = std::max(col_lower[col], 0.0);
-        col_upper[col] = std::min(col_upper[col], 0.0);
-        complementarity_zero_cols.push_back({col, 0.0});
-      }
-    }
-    for (HighsInt i = 0; i != mipsolver.orig_model_->num_col_; ++i) {
-      if (!mipsolver.orig_model_->integrality_.empty() &&
-          mipsolver.orig_model_->integrality_[i] == HighsVarType::kInteger) {
-        double solval = std::round(solution.col_value[i]);
-        col_lower[i] = std::max(col_lower[i], solval);
-        col_upper[i] = std::min(col_upper[i], solval);
-      }
-    }
-    this->total_repair_lp++;
-    const double repair_t0 = mipsolver.timer_.read();
-    double repair_ticks = 0.0;
-    HighsInt repair_iters = 0;
-    // One solve of `lp` under a work cap (kHighsInf = none) and the MIP's
-    // remaining wall time (at least 0.1 s); returns its result.
-    auto solve_repair = [&](BeersObjectLp& lp, const double tick_cap) {
-      LpSolveRequest request;
-      request.time_limit = std::max(
-          mipsolver.options_mip_->time_limit - mipsolver.timer_.read(), 0.1);
-      request.work_limit = tick_cap;
-      // The first solve of a new repair LP without a work cap: the cold
-      // route.  Every other solve (a warm re-solve from the held basis
-      // after the bound edits, a cold redo under the remaining tick cap):
-      // the repair route, the engine's auxiliary route under the cap as
-      // its work limit.
-      if (!lp.highs().basisValid() && tick_cap == kHighsInf) {
-        if (mipsolver.options_mip_->bilevel_node_lp_cold_solves &&
-            lp.routesHints(kLpHintColdStart))
-          request.hints = kLpHintColdStart;
-      } else if (lp.routesHints(kLpHintAuxiliary)) {
-        request.hints = kLpHintAuxiliary;
-      }
-      LpSolveResult result;
-      lp.solve(request, result);
-      repair_ticks += result.work;
-      // a failed solve reports -1 iterations
-      repair_iters += (HighsInt)std::max<LpCount>(0, result.simplex_iterations);
-      return result;
-    };
-    bool warm_lost = false;
-    double cold_tick_cap = repair_tick_cap;
-    // A held LP without a basis (a presolved solve that ends infeasible,
-    // interrupted or at the time limit clears it) would only presolve
-    // again under the warm cap: rebuild it for a cold solve.
-    if (repair_lp_ && !repair_lp_->highs().basisValid()) {
-      repair_lp_.reset();
-      ++counters_.repair_no_basis_;
-    }
-    if (repair_lp_) {
-      assert(repair_lp_->highs().getNumCol() == orig_lp.num_col_ &&
-             repair_lp_->highs().getNumRow() == orig_lp.num_row_);
-      const bool bounds_ok =
-          repair_lp_->highs().changeColsBounds(0, orig_lp.num_col_ - 1,
-                                               col_lower.data(),
-                                               col_upper.data()) ==
-              HighsStatus::kOk &&
-          (orig_lp.num_row_ == 0 ||
-           repair_lp_->highs().changeRowsBounds(0, orig_lp.num_row_ - 1,
-                                                row_lower.data(),
-                                                row_upper.data()) ==
-               HighsStatus::kOk);
-      if (!bounds_ok) repair_lp_.reset();
-    }
-    if (repair_lp_) {
-      // The warm solve may spend kRepairWarmTickFactor x the last optimal
-      // cold solve's ticks (floor kRepairWarmTickFloor).  Beyond that the
-      // new point is far from the held basis and the unpresolved warm
-      // solve loses to a presolved cold one: neos-4722843-widden_0_100's
-      // warm repairs ran 40-84x the cold solve's ticks (3.1 s against
-      // 1.4 s cold), while every other warm repair over xu6 / real28 /
-      // hitdvs stayed within 0.64x of its cold solve or under 1.1e5
-      // ticks.  A lost warm solve (capped, or an outcome other than
-      // optimal / infeasible / time limit) is redone cold on a rebuilt
-      // LP, which becomes the next warm start -- unless the caller's tick
-      // cap is used up, in which case the warm result stands and goes
-      // through the same check as any repair result.
-      const double warm_tick_cap =
-          std::min(repair_tick_cap,
-                   std::max(kRepairWarmTickFloor,
-                            kRepairWarmTickFactor * repair_cold_ticks_));
-      const LpSolveResult result = solve_repair(*repair_lp_, warm_tick_cap);
-      const LpStatus st = result.status;
-      // Stopped by the work cap (nothing else can interrupt this LP):
-      // lost only when the warm cap, not the caller's, was the binding one.
-      warm_lost = st == LpStatus::kWorkLimit || st == LpStatus::kInterrupted
-                      ? warm_tick_cap < repair_tick_cap
-                      : st != LpStatus::kOptimal &&
-                            st != LpStatus::kInfeasible &&
-                            st != LpStatus::kTimeLimit;
-      if (warm_lost && repair_tick_cap - result.work > 0.0) {
-        repair_lp_.reset();
-        ++counters_.repair_cold_redo_;
-        cold_tick_cap = repair_tick_cap - result.work;
-      }
-    }
-    if (!repair_lp_) {
-      repair_lp_ = newRepairLp(mipsolver, col_lower, col_upper, row_lower,
-                               row_upper);
-      if (repair_lp_) {
-        const LpSolveResult result = solve_repair(*repair_lp_, cold_tick_cap);
-        if (result.status == LpStatus::kOptimal)
-          repair_cold_ticks_ = result.work;
-      }
-    }
-    BeersObjectLp* repair = repair_lp_.get();
-    repair_ticks_ += repair_ticks;
-    this->total_repair_lp_iterations += repair_iters;
-    if (beers::util::beers_verbose())
-      snprintf(repair_trace, sizeof(repair_trace),
-               "[repair] n=%d warm_lost=%d no_basis=%lld "
-               "cold_redo=%lld status=%s iters=%d ticks=%.4g time=%.3f",
-               int(total_repair_lp), int(warm_lost),
-               (long long)counters_.repair_no_basis_, (long long)counters_.repair_cold_redo_,
-               repair ? lpStatusToString(repair->lastResult().status)
-                      : "no-lp",
-               int(repair_iters), repair_ticks,
-               mipsolver.timer_.read() - repair_t0);
-    if (repair && repair->lastResult().primal_status ==
-                      LpSolutionStatus::kFeasible) {
-      this->total_repair_lp_feasible++;
-      solution.value_valid = repair->highs().primalValuesValid();
-      solution.dual_valid = repair->highs().dualValuesValid();
-      solution.col_value = repair->colValues();
-      solution.col_dual = repair->colDuals();
-      solution.row_value = repair->rowValues();
-      solution.row_dual = repair->rowDuals();
-      // Snapping a forced-zero column is exact: we hard-fixed its bounds to
-      // [0,0], so its true value is 0 and any nonzero the LP reports is pure
-      // solve-tolerance noise. A forced-active row is different -- the row
-      // bound only constrains a *combination* of columns, not any one of
-      // them, so there is no single value to snap; the row's residual is
-      // whatever it is once its (unsnapped) columns are fixed. Recompute row
-      // values from the snapped columns instead of trusting the LP's own
-      // row_value, since that's what solutionFeasible and the final
-      // complementarity check both use.
-      // Recomputed for every pair model, not only after a snap: the LP's
-      // row_value differs from calculateRowValuesQuad by ulps on long rows,
-      // and verifyComplementarityInOriginalSpace re-judges the stored point
-      // on calculateRowValuesQuad activities (issue #38).  Plain MIP keeps
-      // the LP's row values.
-      for (const auto& cp : complementarity_zero_cols)
-        if (cp.first >= 0 && cp.first < (HighsInt)solution.col_value.size())
-          solution.col_value[cp.first] = cp.second;
-      if (!mipsolver.orig_model_->bilevel_.pairs.empty() ||
-          !mipsolver.orig_model_->bilevel_.row_pairs.empty())
-        calculateRowValuesQuad(*mipsolver.orig_model_, solution);
+    if (runCertificationRepair(solution, repair_tick_cap, repair_trace,
+                               sizeof(repair_trace))) {
       allow_try_again = false;
       goto try_again;
     }
@@ -2182,7 +1959,7 @@ bool HighsMipSolverData::addIncumbent(const std::vector<double>& sol,
       candidateOneOpt(sol, solobj, upper_bound, moved, moved_obj)) {
     // The repair tick cap a caller set (rootLambdaOverlay) holds for the
     // point as given as well.
-    const double cap = repair_tick_cap_;
+    const double cap = repair_.tick_cap_;
     bool moved_rejected = false;
     root_primal_.in_one_opt_ = true;
     const bool taken =
@@ -2196,7 +1973,7 @@ bool HighsMipSolverData::addIncumbent(const std::vector<double>& sol,
                moved_obj, (long long)num_nodes);
       return true;
     }
-    repair_tick_cap_ = cap;
+    repair_.tick_cap_ = cap;
     if (moved_rejected && log)
       beers::util::log_printf("[one-opt] objective %.10g rejected by the acceptance, the "
              "point as given (%.10g) follows\n",
