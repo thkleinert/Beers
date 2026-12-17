@@ -1,6 +1,6 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /*                                                                       */
-/*    Solver-neutral LP interface of the bilevel solver                  */
+/*    LP interface adapter on the built-in solver object                 */
 /*                                                                       */
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
@@ -152,33 +152,13 @@ const uint32_t BeersObjectLp::kCapabilities =
     kLpCapabilityPrimalSimplex | kLpCapabilityBarrier | kLpCapabilityCrossover |
     kLpCapabilityPrimalStart;
 
-// ---- Model and basis conversions --------------------------------------------------
-
-void BeersObjectLp::toHighsBasis(const LpBasis& from, HighsBasis& to) {
-  lp_iface_conversions::basisToObject(from, to);
-}
-void BeersObjectLp::fromHighsBasis(const HighsBasis& from, LpBasis& to) {
-  lp_iface_conversions::basisFromObject(from, to);
-}
-
-const HighsSparseMatrix& BeersObjectLp::colwiseMatrix(
-    const HighsLp& lp, HighsSparseMatrix& scratch) {
-  return lp_iface_conversions::colwiseMatrix(lp, scratch);
-}
+// ---- Model conversion --------------------------------------------------
 
 LpReturn BeersObjectLp::fromHighsLp(const HighsLp& from, LpModel& to) {
   for (size_t j = 0; j < from.integrality_.size(); j++)
     if (from.integrality_[j] != HighsVarType::kContinuous) return LpReturn::kError;
   lp_iface_conversions::lpModelOf(from, to);
   return LpReturn::kOk;
-}
-
-void BeersObjectLp::toHighsLp(const LpModel& from, HighsLp& to) {
-  lp_iface_conversions::highsLpOf(from, to);
-}
-
-void BeersObjectLp::toHighsLp(LpModel&& from, HighsLp& to) {
-  lp_iface_conversions::highsLpOf(std::move(from), to);
 }
 
 BeersObjectLp::BeersObjectLp(Highs& lp) : lp_(lp) {
@@ -231,7 +211,7 @@ void BeersObjectLp::copyFrom(BeersObjectLp& source) {
   BeersSimplexStartTag tag;
   bool held = false;
   from.getBasisTag(tag, held);
-  toHighsBasis(cloned, basis_scratch_);
+  lp_iface_conversions::basisToObject(cloned, basis_scratch_);
   lp_.setBasis(basis_scratch_, held ? tag : BeersSimplexStartTag());
   settings_ = source.settings_;
   barrier_solver_ = source.barrier_solver_;
@@ -346,7 +326,7 @@ LpReturn BeersObjectLp::loadModel(const LpModel& model) {
                      model.row_upper.data()))
     return LpReturn::kError;
   HighsLp lp;
-  toHighsLp(model, lp);
+  lp_iface_conversions::highsLpOf(model, lp);
   bookWork();
   const LpReturn status = lpReturnOf(lp_.passModel(std::move(lp)));
   noteLoad();
@@ -361,7 +341,7 @@ LpReturn BeersObjectLp::loadModel(LpModel&& model) {
                      model.row_upper.data()))
     return LpReturn::kError;
   HighsLp lp;
-  toHighsLp(std::move(model), lp);
+  lp_iface_conversions::highsLpOf(std::move(model), lp);
   bookWork();
   const LpReturn status = lpReturnOf(lp_.passModel(std::move(lp)));
   noteLoad();
@@ -992,7 +972,7 @@ void BeersObjectLp::getBasis(LpBasis& basis) const {
   // While the simplex solver's retained state holds the basis in this
   // form: no HighsBasis
   if (lp_.getSimplexOwnBasis(basis)) return;
-  fromHighsBasis(lp_.getBasis(), basis);
+  lp_iface_conversions::basisFromObject(lp_.getBasis(), basis);
   // The tag the simplex solver knows the basis by (its retained state):
   // the payload a later setBasis hands back
   BeersSimplexStartTag tag;
@@ -1028,7 +1008,7 @@ LpReturn BeersObjectLp::setBasis(const LpBasis& basis) {
   if (done) return lpReturnOf(own);
   // A member scratch keeps its capacity, so installing a stored basis (once
   // per backtrack) allocates nothing; Highs::setBasis copies it in.
-  toHighsBasis(basis, basis_scratch_);
+  lp_iface_conversions::basisToObject(basis, basis_scratch_);
   return lpReturnOf(lp_.setBasis(basis_scratch_, payloadTag(basis)));
 }
 

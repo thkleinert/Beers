@@ -1,6 +1,6 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /*                                                                       */
-/*    Solver-neutral LP interface of the bilevel solver                  */
+/*    LP interface adapter on the built-in solver object                 */
 /*                                                                       */
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
@@ -322,14 +322,10 @@ class BeersObjectLp {
   // The Farkas multipliers of an infeasible LP (the negated dual ray).
   LpReturn farkasRay(bool& has_ray, LpSparseVector& multipliers);
 
-  // The neutral model of a continuous HighsLp (kError for any other) and
-  // back; the rvalue form moves the vectors (BeersHighsConversions.h).
+  // The neutral model of a continuous HighsLp, kError for any other
+  // (lpModelOf of BeersHighsConversions.h, which converts any LP; the way
+  // back is its highsLpOf).
   static LpReturn fromHighsLp(const HighsLp& from, LpModel& to);
-  // The LP's matrix column-wise (BeersHighsConversions.h).
-  static const HighsSparseMatrix& colwiseMatrix(const HighsLp& lp,
-                                                HighsSparseMatrix& scratch);
-  static void toHighsLp(const LpModel& from, HighsLp& to);
-  static void toHighsLp(LpModel&& from, HighsLp& to);
   // The method a solve with these options and the request's method runs:
   // the analytic centre overrides any method.
   static LpMethod effectiveMethodOf(const HighsOptions& options,
@@ -338,10 +334,6 @@ class BeersObjectLp {
   static LpSolveDefaults solveDefaultsOf(const HighsOptions& options);
   // What an LP on a solver object offers, as the request dump records it.
   static const uint32_t kCapabilities;
-  // A HighsBasis as the tree's basis (no payload) and back (any payload
-  // dropped): basisFromObject and basisToObject of BeersHighsConversions.h.
-  static void fromHighsBasis(const HighsBasis& from, LpBasis& to);
-  static void toHighsBasis(const LpBasis& from, HighsBasis& to);
 
  private:
   // The request's per-solve option overrides with the values they

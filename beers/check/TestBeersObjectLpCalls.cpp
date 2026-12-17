@@ -1637,7 +1637,7 @@ TEST_CASE("LpIfaceBasisRoundTrip", "[lp_iface]") {
     LpBasis foreign = first;
     foreign.payload_source = BeersLpSource::kBeersLp;
     HighsBasis hb;
-    BeersObjectLp::toHighsBasis(foreign, hb);
+    lp_iface_conversions::basisToObject(foreign, hb);
     REQUIRE(hb.col_status.size() == foreign.col_status.size());
   }
   be->solve(LpSolveRequest(), result);
@@ -1656,7 +1656,7 @@ TEST_CASE("LpIfaceBasisRoundTrip", "[lp_iface]") {
   partial.col_status[0] = LpBasisStatus::kBasic;
   partial.col_status[1] = LpBasisStatus::kBasic;  // ...and two columns extra
   HighsBasis alien;
-  BeersObjectLp::toHighsBasis(partial, alien);
+  lp_iface_conversions::basisToObject(partial, alien);
   REQUIRE(alien.alien);
 
   RawHighs raw(BeersTestEntry::kOptimizeLp);
