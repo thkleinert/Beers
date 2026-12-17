@@ -110,15 +110,15 @@ drivers and the state it reads, not the whole `HeuristicManager`.
   Feasible for Optimal and Cutoff and Infeasible for Unbounded, and keeps
   the engine's objective for Optimal and Unbounded.
 - **The routes facade reads and writes the node route's state directly**
-  in 137 places (`BeersLpRoutes.cpp` 123, `BeersLpRoutesReport.cpp` 14):
+  in 127 places (`BeersLpRoutes.cpp` 113, `BeersLpRoutesReport.cpp` 14):
   the live state and its answer for the answer views and the basis
-  services (`live` 52, `current` 9, `last_result` 3, `cold_current` 4,
+  services (`live` 48, `current` 6, `last_result` 1, `cold_current` 3,
   `saved` 6), the start store (8), the workspace (6), the node counters
   (13: the column, coefficient and row event counts, the probe walls, the
-  parent requests, `nodeStats` and the report), the configuration (`enabled` 14, `aux_class` 4,
-  `report` 3, `report_level` 10) and the per-request scratch (`step_max`
-  2, `row_del` 2, `primal_tolerance_moved` 1). The node route owns every
-  group; none has an accessor.
+  parent requests, `nodeStats` and the report), the configuration
+  (`enabled` 14, `aux_class` 4, `report` 3, `report_level` 10) and the
+  per-request scratch (`step_max` 2, `row_del` 2, `primal_tolerance_moved`
+  1). The node route owns every group; none has an accessor.
 - **The ratio test's largest-pivot tie-break** (`RatioTest::Input::tieBreak`
   false: largest |ahat|, lowest index) is reached only by the ratio test's
   own unit tests; the engine always sets the seeded tie-break. Deleting it
@@ -131,9 +131,6 @@ drivers and the state it reads, not the whole `HeuristicManager`.
   `resolvedMethod`, `setBasis`, `solveDefaults`) and reaches all others
   but `clearSolverState` through the node route's engine solve, so a test
   double for the cold route alone is one of nearly the whole interface.
-  Four further facade functions have no caller in the library, the
-  executable or the tests: `currentSolveState`, `primalValuesValid`,
-  `dualValuesValid` and the sparse `tableauRow`.
 - **Smaller.** Status conversions outside `BeersHighsConversions`;
   `BeersObjectLp` keeps six forwarding functions and a file banner that calls
   it neutral; `LpBasis` carries a payload field nobody writes; three

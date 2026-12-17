@@ -267,22 +267,16 @@ class BeersLpRoutes {
   // The routes answer the reads of the last solve when they hold it (the
   // lane's or the node route's answer, a declined request, a cold-route
   // answer without a basis); otherwise the host's own answer is the
-  // answer.  currentSolveState of the routes' answer (kWarning: the node
-  // route's state is no longer its last answer, after an edit, a basis
-  // change or a restored iterate).
-  LpReturn currentSolveState(LpSolveResult& state) const;
-  // Value validity and the vectors: true when the routes answer them
-  // (`valid` / `v` set), false when the host's own ones are the answer.
-  bool primalValuesValid(bool& valid) const;
-  bool dualValuesValid(bool& valid) const;
+  // answer.
   // Which vector: 0 column values, 1 column duals, 2 row values, 3 row
-  // duals.
+  // duals; nullptr when the host's own vector is the answer.
   const std::vector<double>* vector(int which) const;
   // In one read (the solver object's bookkeeping after every answer and
   // edit): whether each vector(which) has an answer, without exporting it
   // (the engine forms its duals and row values only when they are read);
-  // primalValuesValid and dualValuesValid; whether the routes' answer is
-  // no longer current (its solve state reads kWarning).
+  // whether the routes answer the primal and the dual values and whether
+  // those are valid; whether the routes' answer is stale (the node route's
+  // live state after an edit, a basis change or a restored iterate).
   struct AnswerFlags {
     bool holds_vector[4] = {false, false, false, false};
     bool primal_answered = false, primal_valid = false;
@@ -306,8 +300,6 @@ class BeersLpRoutes {
   const LpIndex* basicHeader() const;  // nullptr: not the routes'
   bool basisInverseRow(LpIndex position, LpSparseVector& row, LpReturn& status);
   bool basisInverseRowDense(LpIndex position, double* row, LpReturn& status);
-  bool tableauRow(LpIndex position, LpSparseVector& row,
-                  const LpSparseVector* binv_row, LpReturn& status);
   bool tableauRowDense(LpIndex position, double* row, const double* binv_row,
                        LpReturn& status);
   // The dense column (num_row entries, every one written).

@@ -714,48 +714,7 @@ const std::vector<double>& BeersLpRoutes::unansweredVector(bool cols) const {
   return v;
 }
 
-LpReturn BeersLpRoutes::currentSolveState(LpSolveResult& state) const {
-  state = LpSolveResult();
-  if (unanswered_) {
-    state = unanswered_result_;
-  } else if (clean_->current()) {
-    state = clean_->result();
-  } else if (route_->cold_current) {
-    // A cold-route answer without a basis (a limit ended the reduced LP).
-    state = route_->last_result;
-  } else {
-    if (!route_->current) return LpReturn::kWarning;
-    state = route_->last_result;
-  }
-  state.work = state.seconds = 0;
-  return LpReturn::kOk;
-}
-
 // ---- Results --------------------------------------------------------------------
-
-bool BeersLpRoutes::primalValuesValid(bool& valid) const {
-  if (unanswered_) {
-    valid = false;
-    return true;
-  }
-  if (clean_->current()) {
-    valid = true;
-    return true;
-  }
-  if (!route_->live) return false;
-  valid = route_->current;
-  return true;
-}
-
-bool BeersLpRoutes::dualValuesValid(bool& valid) const {
-  if (unanswered_) {
-    valid = false;
-    return true;
-  }
-  if (!route_->live) return false;
-  valid = route_->current;
-  return true;
-}
 
 const std::vector<double>* BeersLpRoutes::vector(int which) const {
   if (unanswered_) return &unansweredVector(which == 0 || which == 1);
@@ -874,29 +833,6 @@ bool BeersLpRoutes::basisInverseRowDense(LpIndex position, double* row,
   if (!route_->live) return false;
   status = route_->live->inverseRow(position, row) ? LpReturn::kOk
                                                    : LpReturn::kError;
-  return true;
-}
-
-bool BeersLpRoutes::tableauRow(LpIndex position, LpSparseVector& row,
-                               const LpSparseVector* binv_row,
-                               LpReturn& status) {
-  if (!route_->live) return false;
-  const LpIndex num_col = host_.numCols();
-  lp_iface_beers_routes::prepareDense(num_col, row);
-  if (binv_row && (binv_row->dim != host_.numRows() ||
-                   binv_row->array.size() != size_t(host_.numRows()))) {
-    status = LpReturn::kError;
-    return true;
-  }
-  if (!route_->live->tableauRow(position, row.array.data(),
-                                binv_row ? binv_row->array.data() : nullptr)) {
-    std::fill(row.array.begin(), row.array.end(), 0);
-    status = LpReturn::kError;
-    return true;
-  }
-  for (int j = 0; j < num_col; ++j)
-    if (row.array[j] != 0) row.index[row.count++] = j;
-  status = LpReturn::kOk;
   return true;
 }
 
