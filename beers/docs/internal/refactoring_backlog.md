@@ -73,13 +73,6 @@ drivers and the state it reads, not the whole `HeuristicManager`.
   node and separation-round rows and, through the ledger account the
   point-in-hand test picks, its calls, effort and skips and the ledger
   line (#574 measures it on the generalized-interdiction family).
-- **Smaller.** `BilevelGreedy::run` returns true for any point produced
-  when the completion's own duals are in hand, while its fallback path
-  without them applies a strict improvement test against the incumbent
-  (the header comment states both). No seed reaches the fallback: a point
-  is produced only after a follower solve that leaves its duals. The
-  choices: delete the fallback and assert the duals in `finish`, or keep
-  it and drop its strict test.
 
 ## MIP layer (`beers/mip`, `beers/forked/mip`)
 

@@ -428,7 +428,7 @@ namespace beers
       // which replays this same aggregation on the duals greedy read off its
       // PRIVATE follower LP, so HiGHS cannot hand back a discarded
       // representative.  Both sides need it for the same reason: greedy assembles mu_lb and mu_ub from the same
-      // reduced costs (BilevelGreedy::extract_duals, max(0, +-rc)), and a
+      // reduced costs (BilevelGreedy::package_duals, max(0, +-rc)), and a
       // multiplier is nonzero exactly when its bound is tight.  The lb side
       // needs it MORE, because a follower variable sitting at its LOWER bound
       // is the common case.  Measured: with the lb pins in and no lb

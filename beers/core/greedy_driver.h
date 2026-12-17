@@ -71,7 +71,7 @@ namespace beers
 
       // Greedy candidate step (main thread, after the compute future):
       // record its result and package the point for the manager.  The duals
-      // arrive in the KKT sign convention already -- extract_duals builds
+      // arrive in the KKT sign convention already -- package_duals builds
       // them that way -- so nothing is resolved here.  (A strong-duality
       // sign-flip used to live here; deleted under backlog 4.3, where it is
       // shown it could only ever have produced an inadmissible lambda.)

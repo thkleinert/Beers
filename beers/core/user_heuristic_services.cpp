@@ -256,7 +256,7 @@ namespace beers
         const Real nominal_cap = tick_mode ? wall_cap : cap;
         bool ok = false;
         try { user_.user_service_thread_.run([g, &x, nominal_cap, &ok] {
-                ok = g->run(x, Real(1e300), nominal_cap); }); }
+                ok = g->run(x, nominal_cap); }); }
         catch (const std::exception&) { ok = false; }
         if (tick_mode && effort_used)
           // A policy admission charge also bounds repeated zero-pivot services.
