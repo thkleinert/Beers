@@ -79,6 +79,23 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- Heuristic ledger wrap-up (#461): the ledger line of the heuristics report
+  ends with the root's no-point spend above N that the tree does not count
+  (`N forgiven`), so that left = max(0, allowance - spent + forgiven) holds
+  on it; `measured_negatives.md` records presolve reuse, a gap stop and a
+  larger penalty step for PADM block solves as measured and not built;
+  trees identical.
+- The heuristics read every setting from `HeuristicOptions`, resolved once
+  per solve: `BEERS_NODE_HEUR_DRY_MAX`, `BEERS_PADM_PROBE` and
+  `BEERS_TEST_PADM_LANES_SEQUENTIAL` are read in `HeuristicOptions::resolve`,
+  and the dual-vertex search's walk parameters are `HeuristicOptions::DvsWalk`
+  instead of fields of `RootPrimalConfig`; no change in behaviour.
+- The user heuristic host is split into its units: the context and sink of a
+  call (`beers/core/user_heuristic_call.{h,cpp}`), the services
+  (`user_heuristic_services.cpp`) and the scheduling
+  (`user_heuristic_host.cpp`), with unchanged function bodies; the root and
+  node certification stay separate, their stop and charge rules differ.
+  Closes the backlog item (#562).
 - The certification repair LP of a new integer-feasible point runs in its
   own member of the MIP solver data with one owned state, and the
   asynchronous incumbent limits and the root-LP flags are one owned type

@@ -6,7 +6,7 @@
 ///         computed from the instance AS STORED (dl in maximize convention,
 ///         follower rows `<=`), so a user heuristic never has to know either
 ///         convention.  Everything else in the context is answered by the
-///         solver-side implementation (user_heuristic_host.cpp).
+///         solver-side implementation (user_heuristic_call.h).
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------

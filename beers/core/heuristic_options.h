@@ -4,7 +4,8 @@
 ///         resolved once, when SolverHeuristics::setup_root_heuristics sets
 ///         the heuristic state up: the PADM options the solver passes in,
 ///         the run's feature controls, the KKT model's tolerances and value
-///         limit, and the warm-up of the node heuristics.  The heuristics
+///         limit, the warm-up of the node heuristics, and the settings the
+///         heuristics read from the environment.  The heuristics
 ///         read these settings here only.  One member of HeuristicManager
 ///         (`options`).
 ///
@@ -17,6 +18,8 @@
 #include "Highs.h"
 
 #include <beers/util/feature_controls.h>
+
+#include <cstdint>
 
 namespace beers { namespace core {
   // ---------------------------------------------------------------------
@@ -95,6 +98,34 @@ namespace beers { namespace core {
       Real clns_cap = Real(1);
     };
     LedgerLimits limits;
+
+    // The dual-vertex search's walk parameters (the per-call caps are the
+    // ledger's: LedgerLimits::dvs_cap and dvs_nopoint_cap).  Fixed at the
+    // shipped values, certified with the root primal stack (RootPrimalConfig,
+    // beers/mip/root_primal.hpp).  Budget seconds: effort seconds under
+    // BEERS_DETERMINISTIC (the default), wall seconds otherwise.
+    struct DvsWalk
+    {
+      Real dry = Real(0.3);              // root-LP / no-point dry window
+      Real seeded_dry = Real(0.03);      // seeded dry window
+      Real rootlp_dry_min = Real(0.1);   // relative-window floor
+      std::int64_t max_nnz = 10000;      // seeded walk size gate
+    };
+    DvsWalk dvs;
+
+    // The settings read from the environment (docs/solver_options.md),
+    // each with the parser and default of its variable.
+    // BEERS_NODE_HEUR_DRY_MAX: consecutive dry Dive callbacks after which
+    // the built-in node heuristics latch off (HeuristicLatches); at least 0,
+    // and 0 never latches.
+    int node_heur_dry_max = 8;
+    // BEERS_PADM_PROBE: the fraction of padm-root's budget after which a
+    // run that has closed zero ADM alternations is aborted; 0 disarms it.
+    Real padm_probe = Real(0.4);
+    // BEERS_TEST_PADM_LANES_SEQUENTIAL (a test hook, no feature control):
+    // the PADM twin lanes run one after the other on the root pass's
+    // timeline.  Read only when bilevel_padm_lanes is on; false otherwise.
+    bool padm_lanes_sequential = false;
 
     // The solver's two gap options -- mip_rel_gap and mip_abs_gap -- read
     // in ONE place each.  HeuristicFacts::at_root_bound is the predicate

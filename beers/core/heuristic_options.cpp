@@ -9,6 +9,8 @@
 
 #include <beers/util/env_flag.hpp>
 
+#include <algorithm>
+
 namespace beers::core
 {
 HeuristicOptions
@@ -29,6 +31,14 @@ HeuristicOptions::resolve(const PadmRootOptions& padm,
         o.value_limit = inf;
         o.limits.dvs_cap = Real(::beers::util::beers_env_double(
           "BEERS_DVS_TIME", double(o.limits.dvs_cap)));
+        o.node_heur_dry_max = std::max(
+          0, ::beers::util::beers_env_int("BEERS_NODE_HEUR_DRY_MAX",
+                                          o.node_heur_dry_max));
+        o.padm_probe = Real(::beers::util::beers_env_number(
+          "BEERS_PADM_PROBE", double(o.padm_probe)));
+        o.padm_lanes_sequential = features.bilevel_padm_lanes
+          && ::beers::util::beers_env_on("BEERS_TEST_PADM_LANES_SEQUENTIAL",
+                                         false);
         return o;
       }
 

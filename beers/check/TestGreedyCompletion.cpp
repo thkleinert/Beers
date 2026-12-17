@@ -22,6 +22,7 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <beers/core/bilevel_greedy.h>
@@ -515,6 +516,40 @@ TEST_CASE("driver-polish-cap-is-the-grant", "[greedy][driver]") {
   CHECK(g.cap <= 0.5);
   CHECK(h.driver.polish_cap(g, &h.out) == g.cap);
   CHECK(h.driver.polish_cap(g, &h.out) < 1.0);
+}
+
+TEST_CASE("driver-polish-runs-on-its-grant", "[greedy][driver]") {
+  // The same through polish_candidate: with the polish's floor at 0 and N
+  // spent, the call is admitted on a grant of 0 and the engine gets a cap
+  // of 0, so it does not polish (a run, stopped at its cap).  A cap lifted
+  // to a floor of 1 would polish the completion at x = 1.4 to -7, as it
+  // does with 0.5 left.
+  using A = beers::core::HeuristicLedger::Account;
+  using P = HeurCandidate::Producer;
+  using T = beers::core::HeuristicResults::Tally;
+  HeurCandidate src = candidate(P::kGreedy, -5.0, {1.4, 1.6});
+  src.duals = {1, 0, 0, 0, 0};
+  const auto polish_with_left = [&](double left) {
+    GreedyHarness h(bard());
+    h.options.limits.polish_floor = 0.0;
+    h.budget.ledger.charge(h.budget.ledger.admit(false, 0.0, kHighsInf),
+                           h.budget.ledger.left(A::kN) - left);
+    REQUIRE(h.budget.ledger.left(A::kN) == Approx(left).margin(1e-12));
+    const HeurCandidate pc = h.driver.polish_candidate(src, {}, &h.out);
+    REQUIRE(h.results.tallies_.size() == 1);
+    const T& t = h.results.tallies_[0];
+    CHECK(t.calls == 1);
+    CHECK(t.stops[T::kSkipped] == 0);
+    return std::make_pair(pc, t.stops[T::kCap]);
+  };
+  const auto none = polish_with_left(0.0);
+  CHECK_FALSE(none.first.found);
+  CHECK(none.first.effort == 0.0);
+  CHECK(none.second == 1);
+  const auto some = polish_with_left(0.5);
+  REQUIRE(some.first.found);
+  CHECK(some.first.obj == Approx(-7.0).margin(1e-9));
+  CHECK(some.second == 0);
 }
 
 TEST_CASE("driver-without-a-point-or-an-engine", "[greedy][driver]") {
