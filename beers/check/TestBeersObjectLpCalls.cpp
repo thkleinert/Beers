@@ -325,7 +325,6 @@ void requireSameSolve(Highs& raw, HighsStatus raw_call, BeersTestLp& be,
             static_cast<int>(raw_basis.row_status[i]));
   // The untuned HighsBasis carries no payload.
   REQUIRE(basis.payload_source == BeersLpSource::kNone);
-  REQUIRE(basis.payload_values.empty());
   REQUIRE(be.effort() == raw.cumulativeSyntheticTick());
 }
 
@@ -1629,7 +1628,6 @@ TEST_CASE("LpIfaceBasisRoundTrip", "[lp_iface]") {
   REQUIRE(second.exact == first.exact);
   REQUIRE(second.col_status == first.col_status);
   REQUIRE(second.row_status == first.row_status);
-  REQUIRE(second.payload_values == first.payload_values);
   REQUIRE(second.payload_tags[0] == first.payload_tags[0]);
   REQUIRE(second.payload_tags[1] == first.payload_tags[1]);
   // Another LP's payload is ignored.

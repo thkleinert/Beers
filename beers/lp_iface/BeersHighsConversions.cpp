@@ -171,7 +171,6 @@ void basisFromObject(const HighsBasis& from, LpBasis& to) {
   for (size_t i = 0; i < from.row_status.size(); i++)
     to.row_status[i] = lpBasisStatus(from.row_status[i]);
   to.payload_source = BeersLpSource::kNone;
-  to.payload_values.clear();
   to.payload_tags[0] = to.payload_tags[1] = -1;
 }
 
