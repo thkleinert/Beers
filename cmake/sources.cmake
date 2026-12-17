@@ -518,6 +518,7 @@ set(highs_headers
     ../beers/core/kkt_heuristics.h
     ../beers/core/sd_exact_row.h
     ../beers/core/kkt_model.h
+    ../beers/core/kkt_pair.h
     ../beers/core/kkt_reformulation.h
     ../beers/core/lambda_bound_derivation.h
     ../beers/core/ll_presolve.h

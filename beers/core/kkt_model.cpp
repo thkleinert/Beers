@@ -854,10 +854,8 @@ KktModel::add_complementarity_pairs()
               + pos;
             Real lb = ::beers::util::hgs_lb(model_, var_idx);
 
-            compl_pairs_.push_back({var_idx, dual_var_idx});
-            compl_kind_.push_back(ComplKind::VAR_LB);
-            compl_at_upper_.push_back(0);
-            compl_bound_val_.push_back(lb);
+            compl_col_pairs_.push_back(
+                {var_idx, dual_var_idx, ComplKind::VAR_LB, lb, false});
             ++pos;
           }
 
@@ -871,13 +869,17 @@ KktModel::add_complementarity_pairs()
               + data_.ll_num_primal_constraints
               + data_.ll_num_var_with_lb
               + pos;
-            compl_pairs_.push_back({var_idx, dual_var_idx});
-            compl_kind_.push_back(ComplKind::VAR_UB);
-            compl_at_upper_.push_back(1);
-            compl_bound_val_.push_back(
-                ::beers::util::hgs_ub(model_, var_idx));
+            compl_col_pairs_.push_back(
+                {var_idx, dual_var_idx, ComplKind::VAR_UB,
+                 ::beers::util::hgs_ub(model_, var_idx), false});
             ++pos;
           }
+
+        // The (primal, dual) columns of the records, in their order, for
+        // the readers that take a vector of pairs.
+        compl_pairs_.reserve(compl_col_pairs_.size());
+        for (const ComplColPair& c : compl_col_pairs_)
+          compl_pairs_.push_back({c.primal_col, c.dual_col});
 
         ::beers::util::hgs_update(model_);
 
@@ -890,25 +892,25 @@ KktModel::add_complementarity_pairs()
         // whose bound pinning lands in the model via hpr).  Belt and
         // braces: also consult fixed_at_lb/fixed_at_ub directly.
         const Real eps_fixed = 1e-8;
-        for (Count k = 0; k < (Count)compl_pairs_.size(); ++k)
+        for (ComplColPair& c : compl_col_pairs_)
           {
-            const auto& p = compl_pairs_[k];
-            if (::beers::util::hgs_ub(model_, p.second) <= eps_fixed)
+            if (::beers::util::hgs_ub(model_, c.dual_col) <= eps_fixed)
               continue;  // dual side fixed at 0
-            const bool up = compl_at_upper_[k] != 0;
-            const Real bv = compl_bound_val_[k];
+            const bool up = c.at_upper();
+            const Real bv = c.bound_val;
             const Real resid_range =
-                up ? bv - ::beers::util::hgs_lb(model_, p.first)
-                   : ::beers::util::hgs_ub(model_, p.first) - bv;
+                up ? bv - ::beers::util::hgs_lb(model_, c.primal_col)
+                   : ::beers::util::hgs_ub(model_, c.primal_col) - bv;
             if (resid_range <= eps_fixed) continue;  // primal side pinned
-            if (compl_kind_[k] == ComplKind::VAR_UB &&
-                ll_presolve_.fixed_at_ub(p.first))
+            if (c.kind == ComplKind::VAR_UB &&
+                ll_presolve_.fixed_at_ub(c.primal_col))
               continue;
-            if (compl_kind_[k] == ComplKind::VAR_LB &&
-                ll_presolve_.fixed_at_lb(p.first))
+            if (c.kind == ComplKind::VAR_LB &&
+                ll_presolve_.fixed_at_lb(c.primal_col))
               continue;
-            ::beers::util::hgs_add_compl_pair(model_, p.first,
-                                                       p.second, up);
+            ::beers::util::hgs_add_compl_pair(model_, c.primal_col,
+                                                       c.dual_col, up);
+            c.registered = true;
           }
         for (const auto& p : compl_row_pairs_)
           if (::beers::util::hgs_ub(model_, p.second) > eps_fixed)
@@ -1047,7 +1049,7 @@ KktView
 KktModel::heuristic_view() const
       {
         return KktView{data_, model_, first_dual_var_idx_,
-                       compl_pairs_, compl_at_upper_, compl_bound_val_,
+                       compl_col_pairs_, compl_pairs_,
                        compl_row_pairs_, ll_presolve_, sd_exact_products_,
                        features_};
       }

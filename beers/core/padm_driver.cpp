@@ -918,9 +918,9 @@ namespace beers
                   {
                     const auto& p = v_.compl_pairs[k];
                     const double x = data_out->mip_solution[p.first];
-                    const double s = v_.compl_at_upper[k]
-                      ? double(v_.compl_bound_val[k]) - x
-                      : x - double(v_.compl_bound_val[k]);
+                    const double s = v_.compl_col_pairs[k].at_upper()
+                      ? double(v_.compl_col_pairs[k].bound_val) - x
+                      : x - double(v_.compl_col_pairs[k].bound_val);
                     const double l = std::fabs(data_out->mip_solution[p.second]);
                     tr_lmass += l;
                     if (l > 1e-6) ++tr_lnz;
