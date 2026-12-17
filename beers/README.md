@@ -179,7 +179,8 @@ solver, MIP solver data, domain and LP relaxation are defined in Beers files und
 `MipSolverDataCertify.cpp`, `MipSolverDataTreeSnapshot.cpp`, `MipSolverDataProbe.cpp`,
 `MipSolverDataRemap.cpp`, `RootPrimal.cpp`, `DomainMembers.cpp`, `LpRelaxationMembers.cpp`,
 `LpRelaxationFace.cpp`, `LpRelaxationRootRace.cpp`), and those of the forked presolve and
-postsolve stack under `presolve/` (`ComplementarityPresolve.cpp`, `PostsolveAffineMap.cpp`), and
+postsolve stack under `presolve/` (`PresolveMembers.cpp`, `PresolveComplTighten.cpp`, `PresolveComplRelease.cpp`,
+`PresolveComplProbing.cpp`, `PresolveSdTemplateVeto.cpp`, `PostsolveAffineMap.cpp`), and
 those of the forked solver object under `lp_data/` (`SolverSimplexMembers.cpp`,
 `SolverBilevelMembers.cpp`); those forked files keep the
 upstream members and the calls. The free Beers helpers that the forked MIP files call are declared in `mip/SeparationHelpers.h`,
@@ -193,14 +194,14 @@ complementarity separator statistics, which `MipCounters.h` includes), `mip/MipD
 pair models), `mip/CutGlobalizeState.h` (the shared regime of the complementarity node cuts),
 `mip/RootPrimalState.h` (the state of the Beers primal heuristics), `mip/UserSolutionState.h` (the
 state of the user-solution path), `mip/SdRootState.h` (the state of the strong-duality root rows) and
-`presolve/ComplementarityPresolveCounts.h`, which those headers include. The smaller changes to
+`presolve/ComplementarityPresolveCounts.h` and `presolve/ComplPresolveState.h` (the state of the complementarity presolve), which those headers include. The smaller changes to
 upstream files are patches recorded in `../third_party/highs/VENDORED.md`. If you are looking
 for it, it is here:
 
 | Concern | Files |
 |---|---|
 | **The annotations** that carry bilevel structure into the solver | `beers/forked/lp_data/HighsLp.h` — `BilevelAnnotations`; set on the solver object in `beers/lp_data/SolverBilevelMembers.cpp` |
-| **Complementarity presolve** | `beers/presolve/ComplementarityPresolve.cpp` — the `HPresolve::compl*` routines, called from `beers/forked/presolve/HPresolve.cpp`; the shared presolve timing in `beers/presolve/PresolveTiming.h` |
+| **Complementarity presolve** | `beers/presolve/PresolveComplTighten.cpp` (bound tightening), `PresolveComplRelease.cpp` (pair releases), `PresolveComplProbing.cpp` (probing) — the `HPresolve::compl*` routines, called from `beers/forked/presolve/HPresolve.cpp`; their state in `beers/presolve/ComplPresolveState.h`, their counters in `PresolveMembers.cpp`; the shared presolve timing in `beers/presolve/PresolveTiming.h` |
 | **Propagation and row-active branching** | `beers/forked/mip/HighsDomain.{h,cpp}`, `HighsDomainChange.h`; complementarity propagation and row-bound changes in `beers/mip/DomainMembers.cpp` |
 | **Pair branching** | `beers/mip/ComplementarityBranching.{h,cpp}` — the engine step, the `ComplementarityBranchingPolicy` registry and the `ComplementarityBranchingPointStrategy` registry (`node` / `face` / `auto`, option `bilevel_complementarity_branching_point`; how to add either: [`docs/branching_policies.md`](docs/branching_policies.md)); `HighsSearch.cpp` only calls it; the face LP is `HighsLpRelaxation::faceCanonicalPoint` |
 | **Cuts** | `beers/mip/ComplementarityCuts`, `SdCapBoundCuts`, `SdRootAggregate`; the cut helpers `beers/forked/mip/CutSafety.{h,cpp}` and `CutSense.h` |
