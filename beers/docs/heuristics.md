@@ -800,21 +800,21 @@ the old fire-count summary (bmilplib_460_1, `-r mip-lp -t 300 -j 1 -V`):
                      3.909 probe, 0.128 SD root, 0.000 root race
                      tree workers: 26.879 master, 0.000 others, 0.000 retired
 ...
-  Heuristics         4 runs, 52.759 effort-s booked, 25.655 s wall (stock HiGHS heuristics not counted)
+  Heuristics         5 runs, 47.901 effort-s booked, 25.452 s wall (stock HiGHS heuristics not counted)
                      W 30.915 effort-s at the end, 1.799 at the end of the root
                          calls  pt0 found  acc  effort-s   wall-s  own/allowance/cap/clamp/probe/deadline/skipped  charges
     DVS (root LP)            1    0     1    0     0.067    0.053  1/0/0/0/0/0/0  ledger
-    PADM                     1    0     1    1    43.128   23.336  0/0/0/1/0/0/0  ledger
-    PADM (nodes)             1    0     0    0     6.482    2.247  0/0/0/1/0/0/121  ledger
+    PADM                     1    0     1    1    43.128   23.393  0/0/0/1/0/0/0  ledger
+    PADM (nodes)             1    0     0    0     1.313    1.971  0/0/0/1/0/0/121  ledger
     Randomized rounding      5    -     -    -         -    0.000  5/0/0/0/0/0/0  none (calls are invocations; books no effort), 0 LP it.
-    CLNS                     1    0     0    0     3.082    0.020  0/0/1/0/0/0/3  ledger
+    CLNS                     2    0     0    0     3.392    0.035  0/0/2/0/0/0/2  ledger
     Root reduced cost        4    -     -    -         -    0.000  4/0/0/0/0/0/0  none (calls are invocations; books no effort), 0 LP it.
     RENS                     4    -     -    -         -    0.000  4/0/0/0/0/0/0  none (calls are invocations; books no effort), 0 LP it.
     RINS                   576    -     -    -         -    0.000  576/0/0/0/0/0/0  none (calls are invocations; books no effort), 0 LP it.
     Guessed cutoff           0    0     0    0         -    0.000  0/0/0/0/0/0/1  own (books no effort)
                      final incumbent (by letter and objective) D: no heuristic row matches
                      incumbents by source A 1 D 6
-                     ledger at the end of the root: P 5.089928 / spent 6.914957, N 45.000000 / spent 39.362335; at the end: P 6.536198 / spent 6.914957 / left 0.000000, N 45.000000 / spent 45.844139 / left 0.000000 (rows 6.914957 + 45.844139); N forgiven 0.000000
+                     ledger at the end of the root: P 5.089928 / spent 6.914957, N 45.000000 / spent 39.362335; at the end: P 6.536198 / spent 6.914957 / left 0.000000, N 40.898532 / spent 40.985802 / left 0.000000 (rows 6.914957 + 40.985802); N forgiven 0.000000
 ```
 
 One row per engine, cumulative over the solve, in the order the rows first ran:
@@ -832,7 +832,7 @@ records its root-table row) and then the engines the MIP solver runs itself
   a CLNS or overlay incumbent). `acc` counts runs, while "incumbents by source"
   below counts improvements of the incumbent: a CLNS run publishes through
   `addIncumbent` and can improve it several times, so `N 2` there next to
-  `acc 1` on the CLNS row is consistent.
+  `acc 1` on a CLNS row is consistent.
 - `effort-s` (under `BEERS_DETERMINISTIC`, the default) or `budget-s` (in wall
   mode): what the engine charges its account, in the account's unit -- effort
   seconds (`BEERS_TICKS_PER_SEC` work units each: the completion's and the
