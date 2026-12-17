@@ -825,8 +825,8 @@ namespace beers
             // point is always certified, unless the deadline is gone); the
             // points not reached are DROPPED (kRejected) -- one repair LP
             // each is exactly the cost a flood of submissions must not
-            // impose.  The time is the heuristic's own (row time, sepa
-            // pool), never the shared pool.
+            // impose.  The time is the heuristic's own (row time, charged
+            // to the user ledger), never the built-in engines' ledger.
             std::vector<std::size_t> idx;
             for (std::size_t k = n0; k < buffer->size(); ++k)
               idx.push_back(k);

@@ -63,12 +63,11 @@
 ///         default) the solver's own work for your heuristic --
 ///         follower_response and the certification of your submissions --
 ///         is tick-budgeted, against an account of the call's cap in effort
-///         seconds -- always the full call cap, also at the separation rounds
-///         and nodes, whose wall pools only decide whether the heuristic
-///         fires.  Your run() is measured in wall time: a run is
-///         reproducible as long as no wall cap (per-call cap, node / sepa
-///         pool, -t) binds.  For reproducible runs, bound your own work by
-///         iteration counts and treat the cap as a safety net.
+///         seconds (the cap the user ledger granted at the call's start).
+///         Your run() is measured in wall time: a run is reproducible as
+///         long as no wall cap (the per-call cap, -t) binds.  For
+///         reproducible runs, bound your own work by iteration counts and
+///         treat the cap as a safety net.
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -125,10 +124,11 @@ namespace beers
   {
     unsigned call_points = unsigned(HeuristicCallPoint::kRoot);  ///< bitmask
     RootSlot root_slot = RootSlot::kLast;
-    /// Wall seconds per call; 0 => 5 % of the B&B budget (the -t limit less
-    /// the preparation time).  Always clamped to the -t wall deadline.  NOT
-    /// charged to the built-ins' shared pool.  At kRootSepaRound the same
-    /// value is also the heuristic's cumulative budget over all rounds.
+    /// Seconds per call (effort seconds under BEERS_DETERMINISTIC); 0 =>
+    /// no cap of its own, the user ledger's account left decides (the user
+    /// heuristics' ledger: docs/heuristics.md, "The heuristic ledger").
+    /// Always clamped to what that account has left and to the -t wall
+    /// deadline.  Never charged to the built-in engines' ledger.
     double time_cap = 0.0;
     /// Tree-table "Src" letter of the incumbents this heuristic produces
     /// (default 'E', external).  Must be an ASCII letter or digit that no

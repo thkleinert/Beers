@@ -321,7 +321,8 @@ namespace beers
         }
         // Columns: runs, runs with a point in hand at their start, runs that
         // found a point, runs with an accepted point, what was charged, wall,
-        // the stop reasons (own, pool, cap, clamp, probe, deadline, skipped),
+        // the stop reasons (own, allowance, cap, clamp, probe, deadline,
+        // skipped),
         // the account charged.  "-": not measured for that engine.
         std::ostringstream hdr;
         hdr << "    " << std::left << std::setw(20) << "" << std::right
