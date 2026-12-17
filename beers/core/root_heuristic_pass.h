@@ -65,8 +65,8 @@ namespace beers
     // greedy seed and the PADM cut rhs, the lane futures, the knob values
     // read once.  Everything that OUTLIVES the round stays on
     // HeuristicManager: the pass writes root_dual_bound_ and
-    // last_pass_found_ and the results table through the references it is
-    // given, and the drivers write the rest (the ledger through their
+    // last_pass_found_, installs pass_has_point_ and writes the results
+    // table through the references it is given, and the drivers write the rest (the ledger through their
     // admissions and charges, dvs_nopoint_done_ in DvsDriver).
     //
     // LIFETIME.  Built and destroyed inside

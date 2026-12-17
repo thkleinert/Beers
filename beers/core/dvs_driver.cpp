@@ -401,10 +401,10 @@ namespace beers
       // producer.  The lane is INDEPENDENT: its point neither cuts nor
       // seeds PADM, it competes in inject_best (and, as a point in hand,
       // shrinks PADM's no-point cap via have_point()).  Measured and
-      // dropped (branch pa-stack): the lane point as PADM's objective cut
-      // lost xuLarge600-7 (the cut moves padm-alt out of its -139.00
-      // basin); the lane on every model (after the completion) added
-      // 2AP05-15/-22 for +15 s lane time over rest60.
+      // dropped: the lane point as PADM's objective cut lost xuLarge600-7
+      // (the cut moves padm-alt out of its -139.00 basin); the lane on
+      // every model (after the completion) added 2AP05-15/-22 for +15 s
+      // lane time.
       void
       DvsDriver::dvs_rootlp_lane(const HighsCallbackOutput* data_out,
                                  RootLpLaneRound& r)
