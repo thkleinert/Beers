@@ -664,7 +664,6 @@ set(beers_support_headers
     ../beers/data/sparse_matrix.hpp
     ../beers/data/sparse_vector.hpp
     ../beers/data/variable_vector.hpp
-    ../beers/lp/Decline.h
     ../beers/lp/LpTypes.h
     ../beers/lp_iface/BeersHighsConversions.h
     ../beers/lp_iface/BeersObjectLp.h

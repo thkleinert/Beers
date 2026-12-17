@@ -15,13 +15,19 @@
 
 #include <type_traits>
 
-#include "beers/lp/Decline.h"
 #include "beers/lp/LpTypes.h"
 #include "beers/lp_iface/LpSolverTypes.h"
 #include "lp_data/HConst.h"
 #include "lp_data/HStruct.h"
 #include "lp_data/HighsLp.h"
 #include "lp_data/HighsStatus.h"
+
+namespace beers {
+namespace lp {
+// The engine's status (beers/lp/Decline.h).
+enum class Status : int;
+}  // namespace lp
+}  // namespace beers
 
 namespace lp_iface_conversions {
 
@@ -109,26 +115,7 @@ void basisStatusesToObject(const LpBasis& from, HighsBasis& to);
 //    status that gives kUnknown there.
 // The other entries are the same: Optimal, Cutoff (kObjectiveBound),
 // Infeasible, Unbounded, IterationLimit, TimeLimit, Interrupted (kInterrupt).
-inline HighsModelStatus modelStatusOfEngine(const beers::lp::Status status) {
-  switch (status) {
-    case beers::lp::Status::kOptimal:
-      return HighsModelStatus::kOptimal;
-    case beers::lp::Status::kCutoff:
-      return HighsModelStatus::kObjectiveBound;
-    case beers::lp::Status::kInfeasible:
-      return HighsModelStatus::kInfeasible;
-    case beers::lp::Status::kUnbounded:
-      return HighsModelStatus::kUnbounded;
-    case beers::lp::Status::kIterationLimit:
-      return HighsModelStatus::kIterationLimit;
-    case beers::lp::Status::kTimeLimit:
-      return HighsModelStatus::kTimeLimit;
-    case beers::lp::Status::kInterrupted:
-      return HighsModelStatus::kInterrupt;
-    default:
-      return HighsModelStatus::kUnknown;
-  }
-}
+HighsModelStatus modelStatusOfEngine(beers::lp::Status status);
 
 inline HighsModelStatus modelStatusOfRoute(const LpStatus status) {
   switch (status) {

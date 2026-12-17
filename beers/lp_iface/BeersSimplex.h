@@ -216,7 +216,6 @@ class BeersSimplex : public BeersSimplexSolver,
   HighsBasis* basis_ = nullptr;
   uint8_t* pending_ = nullptr;
   double* presolve_work_ = nullptr;
-  BeersSimplexClass class_;
   BeersSimplexAnswerNote note_;
   Counts counts_;
   HighsRayRecord dual_ray_, primal_ray_;

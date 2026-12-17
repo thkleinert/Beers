@@ -239,7 +239,6 @@ void BeersSimplex::bind(const BeersSimplexObject& object) {
 }
 
 void BeersSimplex::setClass(const BeersSimplexClass& cls) {
-  class_ = cls;
   if (!highs_) return;
   routes_host_.setClass(cls);
 }

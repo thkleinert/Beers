@@ -6,7 +6,30 @@
 #include <algorithm>
 #include <cstddef>
 
+#include "beers/lp/Decline.h"
+
 namespace lp_iface_conversions {
+
+HighsModelStatus modelStatusOfEngine(const beers::lp::Status status) {
+  switch (status) {
+    case beers::lp::Status::kOptimal:
+      return HighsModelStatus::kOptimal;
+    case beers::lp::Status::kCutoff:
+      return HighsModelStatus::kObjectiveBound;
+    case beers::lp::Status::kInfeasible:
+      return HighsModelStatus::kInfeasible;
+    case beers::lp::Status::kUnbounded:
+      return HighsModelStatus::kUnbounded;
+    case beers::lp::Status::kIterationLimit:
+      return HighsModelStatus::kIterationLimit;
+    case beers::lp::Status::kTimeLimit:
+      return HighsModelStatus::kTimeLimit;
+    case beers::lp::Status::kInterrupted:
+      return HighsModelStatus::kInterrupt;
+    default:
+      return HighsModelStatus::kUnknown;
+  }
+}
 
 const HighsSparseMatrix& colwiseMatrix(const HighsLp& lp,
                                        HighsSparseMatrix& scratch) {
