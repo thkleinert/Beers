@@ -716,7 +716,18 @@ mip-lp pays it: its root spends 11.2 of N, so its tree's no-point account is
 11.2 + q W; with node runs of about 1 effort-s it has no incumbent on one
 seed of five, and loses one solve of develop's two (1.40x over seeds). A
 node-PADM floor of 5 repaired it but stopped the cheap node runs everywhere
-else ([measured_negatives.md](measured_negatives.md)). Its block solves are tick-clamped at the run's budget
+else ([measured_negatives.md](measured_negatives.md)). The 434 campaign
+(mip-lp, -t 300) shows the same mechanism on four instances whose only
+first point comes from the first no-point node run (6-15 effort-s on
+develop, out of its node pool): nursesched-sprint02_0_100,
+neos-4722843-widden_0_100, neos-4722843-widden_50_50 and
+satellites2-40_50_50 end without an incumbent. Their roots spend 11-24 of N
+on no-point PADM runs that find nothing, so the tree's no-point account
+holds only q W beyond that spend, given out in slivers (refused below the
+floor 1, or clamped before the first alternation). Holding one such run in
+the tree needs either a constant sized for it (9-15 effort-s) or the root's
+unused N carried into the tree (the constant N, measured with its own
+losses above). Its block solves are tick-clamped at the run's budget
 (clamp factor 1) for every block type, with or without an incumbent; the
 safety factor 5 for a run without one (`kNodePadmSafetyClampFactor`) is
 gone, since the ledger's N account bounds such runs now. Node PADM has no
