@@ -1181,7 +1181,7 @@ void HighsMipSolverData::runSetup() {
     // never calls it has to record its own reason.
     lambda_cleanup_.build_status = LambdaCleanup::BuildStatus::kDisabled;
   if (mipsolver.options_mip_->bilevel_lambda_probing &&
-      numComplementarityPairs() > 0)
+      mipsolver.model_->bilevel_.hasComplementarityPairs())
     lambda_probe_.build(*this);
 
   // compute row activities and propagate all rows once
@@ -1342,8 +1342,7 @@ void HighsMipSolverData::runSetup() {
       !mipsolver.submip &&
       !mipsolver.orig_model_->bilevel_.sd_capbound.links.empty();
   detectSymmetries = detectSymmetries && num_binary > 0 &&
-                     mipsolver.model_->bilevel_.pairs.empty() &&
-                     mipsolver.model_->bilevel_.row_pairs.empty() &&
+                     !mipsolver.model_->bilevel_.hasComplementarityPairs() &&
                      !capacityGuard;
   if (capacityGuard && numRestarts == 0 && beers::util::beers_verbose())
     beers::util::log_printf("[sd-capbound-guard] on: presolve without existence-based "
@@ -1355,8 +1354,8 @@ void HighsMipSolverData::runSetup() {
   // depth-first like a solve that never had pairs (see
   // HighsSearch::backtrackPlunge).  Solves that never reach such a restart
   // keep the plunge postponement.
-  if (numRestarts > 0 && mipsolver.model_->bilevel_.pairs.empty() &&
-      mipsolver.model_->bilevel_.row_pairs.empty())
+  if (numRestarts > 0 &&
+      !mipsolver.model_->bilevel_.hasComplementarityPairs())
     mipsolver.pair_lineage = false;
   HighsInt num_col = mipsolver.numCol();
   HighsInt num_general_integer = numintegercols - num_binary;
@@ -1629,8 +1628,7 @@ void HighsMipSolverData::performRestart() {
   // of a pair-carrying model (whichever trigger fired); pair-free models skip
   // the bookkeeping entirely.
   const bool pair_diag = !mipsolver.submip &&
-                         (!mipsolver.model_->bilevel_.pairs.empty() ||
-                          !mipsolver.model_->bilevel_.row_pairs.empty());
+                         mipsolver.model_->bilevel_.hasComplementarityPairs();
   HighsInt diag_cols0 = 0, diag_rows0 = 0, diag_nnz0 = 0;
   size_t diag_pairs0 = 0, diag_rpairs0 = 0;
   const int64_t diag_nodes = num_nodes;
@@ -1670,8 +1668,8 @@ void HighsMipSolverData::performRestart() {
   // Both signature consumers (compl_probe_.rearm,
   // pair_restart_.rebuild_stalled) are pair-model machinery; skip the O(nnz)
   // bound/value deep copies on pair-free models entirely.
-  const bool signature_needed = !presolvedModel.bilevel_.pairs.empty() ||
-                                !presolvedModel.bilevel_.row_pairs.empty();
+  const bool signature_needed =
+      presolvedModel.bilevel_.hasComplementarityPairs();
   const auto prev_signature =
       signature_needed ? model_signature(presolvedModel)
                        : decltype(model_signature(presolvedModel))();
@@ -1816,8 +1814,8 @@ void HighsMipSolverData::performRestart() {
   // the churn is driven by pair machinery (pair resolutions and pinned
   // members that presolve cannot bake into the rebuild), and stock MIP
   // behavior must not change on pair-free models.
-  if (rebuild_unchanged && (!mipsolver.model_->bilevel_.pairs.empty() ||
-                            !mipsolver.model_->bilevel_.row_pairs.empty()))
+  if (rebuild_unchanged &&
+      mipsolver.model_->bilevel_.hasComplementarityPairs())
     pair_restart_.rebuild_stalled = true;
   if (pair_diag)
     highsLogUser(
@@ -2252,8 +2250,7 @@ void HighsMipSolverData::printDisplayLine(const int solution_source) {
   // current relaxation point (only when the model carries complementarity
   // pairs, so plain MIP output is unchanged).
   const bool has_compl =
-      !mipsolver.model_->bilevel_.pairs.empty() ||
-      !mipsolver.model_->bilevel_.row_pairs.empty();
+      mipsolver.model_->bilevel_.hasComplementarityPairs();
   const std::string compl_hdr0 = has_compl ? "  Complementarity |" : "";
   // The tree view's table replaces this one while it records (every log
   // but -V's, from the Branch-and-bound handover on): pinned and live on a
@@ -3024,8 +3021,7 @@ void HighsMipSolverData::evaluateRootNode(HighsMipWorker& worker) {
   // produce complementarity-feasible points) and bound fixing; skip the IPM
   // solve entirely when complementarity pairs are present.
   const bool compute_analytic_centre =
-      mipsolver.model_->bilevel_.pairs.empty() &&
-      mipsolver.model_->bilevel_.row_pairs.empty();
+      !mipsolver.model_->bilevel_.hasComplementarityPairs();
   HighsInt maxSepaRounds = mipsolver.submip ? 5 : kHighsIInf;
   if (numRestarts == 0) {
     // For LP-LP bilevel (no integer vars, only complementarity pairs),
@@ -3083,8 +3079,8 @@ restart:
   // columns had them and how many have them now (none).
   if (numRestarts == 0) {
     display_.lpFreeSideColsFirstRound_ = getLp().numFreeSideCols();
-  } else if (!mipsolver.submip && (!mipsolver.model_->bilevel_.pairs.empty() ||
-                                   !mipsolver.model_->bilevel_.row_pairs.empty())) {
+  } else if (!mipsolver.submip &&
+             mipsolver.model_->bilevel_.hasComplementarityPairs()) {
     highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
                  "[lp-free-sides] restart #%d: LP columns with a free side "
                  "kept: %d (first round: %d)\n",
@@ -4054,8 +4050,8 @@ void HighsMipSolverData::queryExternalSolution(
           else
             user_solutions_.eff_orig_bounds_computed_ = true;  // too late: publish nothing
         }
-        const bool pairs_alive = !mipsolver.model_->bilevel_.pairs.empty() ||
-                                 !mipsolver.model_->bilevel_.row_pairs.empty();
+        const bool pairs_alive =
+            mipsolver.model_->bilevel_.hasComplementarityPairs();
         const bool publish_eff =
             pairs_alive && !user_solutions_.eff_orig_col_lower_.empty() &&
             user_solutions_.eff_orig_col_lower_.size() ==

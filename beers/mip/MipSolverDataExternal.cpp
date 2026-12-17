@@ -146,7 +146,7 @@ void HighsMipSolverData::computeEffectiveOrigBounds() {
   user_solutions_.eff_orig_col_upper_.clear();
   const HighsLp& orig = *mipsolver.orig_model_;
   const HighsLp& pres = *mipsolver.model_;
-  if (pres.bilevel_.pairs.empty() && pres.bilevel_.row_pairs.empty()) return;
+  if (!pres.bilevel_.hasComplementarityPairs()) return;
   const HighsInt n = orig.num_col_;
   const double t_start = mipsolver.timer_.read();
   std::vector<double> lo = orig.col_lower_, hi = orig.col_upper_;

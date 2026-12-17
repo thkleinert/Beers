@@ -27,15 +27,13 @@ using beers::mip::PairRestartState;
 
 bool HighsMipSolverData::isPurePairModel() const {
   return numintegercols == 0 &&
-         (!mipsolver.model_->bilevel_.pairs.empty() ||
-          !mipsolver.model_->bilevel_.row_pairs.empty());
+         mipsolver.model_->bilevel_.hasComplementarityPairs();
 }
 
 bool HighsMipSolverData::mixedPairRestartsApply() const {
   return mipsolver.options_mip_->bilevel_mixed_pair_restarts &&
          !mipsolver.submip && numintegercols > 0 &&
-         (!mipsolver.model_->bilevel_.pairs.empty() ||
-          !mipsolver.model_->bilevel_.row_pairs.empty());
+         mipsolver.model_->bilevel_.hasComplementarityPairs();
 }
 
 // A tree of a model with integer columns holds more than a pair tree does
@@ -249,8 +247,7 @@ bool HighsMipSolverData::incumbentCutoffDecides() {
 bool HighsMipSolverData::guessedCutoffApplies() const {
   return mipsolver.options_mip_->bilevel_guessed_cutoff_submip &&
          !mipsolver.submip && numintegercols > 0 &&
-         (!mipsolver.model_->bilevel_.pairs.empty() ||
-          !mipsolver.model_->bilevel_.row_pairs.empty());
+         mipsolver.model_->bilevel_.hasComplementarityPairs();
 }
 
 // The guessed-cutoff sub-MIP's point asks for one restart of its own

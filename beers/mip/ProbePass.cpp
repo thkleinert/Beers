@@ -176,7 +176,8 @@ ProbePass::ProbePass(HighsMipSolverData& mipdata, HighsDomain& dom,
 
 bool ProbePass::run() {
   traceEntry();
-  if ((pairs.empty() && row_pairs.empty()) || cutoff == kHighsInf) return false;
+  if (!model->bilevel_.hasComplementarityPairs() || cutoff == kHighsInf)
+    return false;
   dom.propagate();
   if (dom.infeasible()) return true;
   mipdata.applyRootRedcostCaps(dom, cutoff);

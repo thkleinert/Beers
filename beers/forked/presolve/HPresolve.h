@@ -732,8 +732,7 @@ class HPresolve {
   // are unsound: they may fix variables off the value the true optimum needs.
   // Only primal reductions (bound tightening, redundant rows) remain valid.
   bool hasComplementarity() const {
-    return model != nullptr && (!model->bilevel_.pairs.empty() ||
-                                !model->bilevel_.row_pairs.empty());
+    return model != nullptr && model->bilevel_.hasComplementarityPairs();
   }
 
   // Capacity-cut guard (issue #182): true on the main MIP of a model whose

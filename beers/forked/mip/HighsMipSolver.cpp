@@ -62,8 +62,7 @@ HighsMipSolver::HighsMipSolver(HighsCallback& callback,
       solution_objective_(kHighsInf),
       submip(submip),
       submip_level(submip_level),
-      pair_lineage(!lp.bilevel_.pairs.empty() ||
-                   !lp.bilevel_.row_pairs.empty()),
+      pair_lineage(lp.bilevel_.hasComplementarityPairs()),
       rootbasis(nullptr),
       pscostinit(nullptr),
       clqtableinit(nullptr),
@@ -90,8 +89,7 @@ HighsMipSolver::HighsMipSolver(HighsCallback& callback,
     // (nullptr makes solutionFeasible compute them), the ones
     // verifyComplementarityInOriginalSpace re-judges it on at the end if no
     // better point replaces it; plain MIP keeps the passed row values.
-    const bool has_pairs = !orig_model_->bilevel_.pairs.empty() ||
-                           !orig_model_->bilevel_.row_pairs.empty();
+    const bool has_pairs = orig_model_->bilevel_.hasComplementarityPairs();
     solutionFeasible(orig_model_, solution.col_value,
                      has_pairs ? nullptr : &solution.row_value,
                      bound_violation_, row_violation_, integrality_violation_,
@@ -218,8 +216,7 @@ bool HighsMipSolver::runRootRestartPhase(HighsMipWorker& master_worker,
       if (!tree_search_reported_ && highs::parallel::num_threads() > 1) {
         tree_search_reported_ = true;
         const HighsInt workers = getNumTreeWorkers();
-        const bool has_pairs = !model_->bilevel_.pairs.empty() ||
-                               !model_->bilevel_.row_pairs.empty();
+        const bool has_pairs = model_->bilevel_.hasComplementarityPairs();
         std::string tree;
         if (workers > 1)
           tree = std::string("parallel, ") +
@@ -331,8 +328,7 @@ void HighsMipSolver::run() {
     // pairs; a model whose pairs the bilevel presolve all resolved gets the
     // total alone rather than a "complementarity 0.00s" that is true by
     // construction.
-    const bool has_pairs = !model_->bilevel_.pairs.empty() ||
-                           !model_->bilevel_.row_pairs.empty();
+    const bool has_pairs = model_->bilevel_.hasComplementarityPairs();
     const long long pairs =
         (long long)(model_->bilevel_.pairs.size() +
                     model_->bilevel_.row_pairs.size());
@@ -495,8 +491,7 @@ void HighsMipSolver::run() {
   // Resolve the complementarity branching policy once per solve, so a
   // misspelt bilevel_complementarity_branching_policy is reported even when the
   // solve never branches on a pair.
-  if (!submip && (!model_->bilevel_.pairs.empty() ||
-                  !model_->bilevel_.row_pairs.empty()))
+  if (!submip && model_->bilevel_.hasComplementarityPairs())
     complementarityBranchingCheckOptions(*options_mip_);
 
   // Index of the current root evaluation: 0 for the initial root, then
@@ -579,8 +574,7 @@ if (orig_model_->sense_ == ObjSense::kMaximize) {
 // accepted (restart presolve, objective_bound cutoff) and that fails the
 // original-space check claims a solution there is none of; decide it as if
 // no status had been set (kInfeasible, or kSolveError on a failed pair).
-const bool pair_model = !orig_model_->bilevel_.pairs.empty() ||
-                        !orig_model_->bilevel_.row_pairs.empty();
+const bool pair_model = orig_model_->bilevel_.hasComplementarityPairs();
 if (pair_model && modelstatus_ == HighsModelStatus::kOptimal &&
     !search_incumbent && !feasible)
   modelstatus_ = HighsModelStatus::kNotset;
@@ -762,8 +756,7 @@ void HighsMipSolver::cleanupSolve() {
   // Bilevel (pair) models only, and never in a sub-MIP: stock HiGHS keeps
   // and exports its best infeasible point (an infeasible start included),
   // and a parent heuristic reads a sub-MIP's stored point.
-  const bool pair_model = !orig_model_->bilevel_.pairs.empty() ||
-                          !orig_model_->bilevel_.row_pairs.empty();
+  const bool pair_model = orig_model_->bilevel_.hasComplementarityPairs();
   // A FEASIBLE stored point is kept: a start presolve stopped before runSetup
   // could accept it is not a rejected candidate.
   if (pair_model && !submip && havesolution && !search_incumbent &&
@@ -853,8 +846,7 @@ void HighsMipSolver::solvingReport(const std::string& solutionstatus) const {
     // complementarity pairs -- i.e. this bilevel solver's KKT
     // reformulation -- so ordinary MIP solves don't get an irrelevant
     // "0 (compl. viol.)" line.
-    if (!orig_model_->bilevel_.pairs.empty() ||
-        !orig_model_->bilevel_.row_pairs.empty())
+    if (orig_model_->bilevel_.hasComplementarityPairs())
       cont(std::to_string((int)complementarity_num_violated_) +
            " (compl. viol., max " + num(complementarity_violation_) + ")");
   }
@@ -1034,8 +1026,7 @@ void HighsMipSolver::solvingReport(const std::string& solutionstatus) const {
   const int64_t leaves_rescued = mipdata_->counters_.rejected_leaves_rescued_;
   const int64_t leaves_branched = mipdata_->counters_.rejected_leaves_branched_;
   const int64_t leaves_pruned = mipdata_->counters_.rejected_leaves_pruned_;
-  const bool pair_model = !orig_model_->bilevel_.pairs.empty() ||
-                          !orig_model_->bilevel_.row_pairs.empty();
+  const bool pair_model = orig_model_->bilevel_.hasComplementarityPairs();
   if (pair_model &&
       (mipdata_->counters_.num_rejected_points_ || leaves_retried)) {
     char rj[200];

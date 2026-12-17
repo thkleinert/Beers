@@ -201,7 +201,7 @@ bool HighsLpRelaxation::beersLpProbeCheckpoint() {
   // re-solves (Highs::putRetainedIterate); a simplex solver without such a
   // route saves nothing and the probe chains warm as natively.
   const bool pair_model = mipsolver.mipdata_->integral_cols.empty() &&
-                          mipsolver.mipdata_->numComplementarityPairs() > 0;
+                          mipsolver.model_->bilevel_.hasComplementarityPairs();
   probe_chain_.checkpoint =
       lpsolver.putRetainedIterate(
           kLpHintComplProbe | (pair_model ? kLpHintBilevelPairTree : 0)) ==
@@ -310,7 +310,7 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(
   // Only solves of the actual pure-pair tree carry the engine's tree
   // hint; roots, probes and auxiliary solves do not.
   const bool pair_model = mipsolver.mipdata_->integral_cols.empty() &&
-                          mipsolver.mipdata_->numComplementarityPairs() > 0;
+                          mipsolver.model_->bilevel_.hasComplementarityPairs();
   // The main MIP's root LP without a basis (its first solve after a model
   // load): the cold route (bilevel_node_lp_cold_solves), with the hint of
   // the model's tree nodes for the engine's settings.
@@ -472,7 +472,8 @@ void HighsLpRelaxation::keepModelFreeSides(HighsInt num, const HighsInt* cols,
   const HighsLp& model = *mipsolver.model_;
   const auto& pairs = model.bilevel_.pairs;
   const auto& row_pairs = model.bilevel_.row_pairs;
-  if (free_sides_.domain_bounds_exact || (pairs.empty() && row_pairs.empty()))
+  if (free_sides_.domain_bounds_exact ||
+      !model.bilevel_.hasComplementarityPairs())
     return;
   // The rule holds until the first restart.  A restart's presolve starts
   // from the global domain's bounds, so its model has the derived bounds as

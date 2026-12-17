@@ -84,6 +84,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   `BeersHighsConversions`, whose model and basis conversions the callers
   use directly; `LpBasis` loses its unused payload values; the Lagrangian
   bound and the full verification pass get direct unit tests.
+- "The model has complementarity pairs" is one predicate,
+  `HighsLp::BilevelAnnotations::hasComplementarityPairs`, at every place
+  that tested both pair lists of one model; the barrier tree loop closes its
+  tree in `TreeSearchDriver::closeTree`. No change in behaviour (#569).
 - The node route's cold route is its own unit, `BeersLpColdRoute`
   (`beers/lp_iface/BeersLpColdRoute.{h,cpp}`), with its counters and its
   stage fault hook; the engine's two primal retries after a decline are

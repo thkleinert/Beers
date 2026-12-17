@@ -221,7 +221,7 @@ main(int argc, char** argv)
   const InstanceData& data = problem.instance_data();
   const HighsInt npv = data.num_primal_vars;
 
-  check(!lp.bilevel_.pairs.empty() || !lp.bilevel_.row_pairs.empty(),
+  check(lp.bilevel_.hasComplementarityPairs(),
         "KKT model carries complementarity pairs");
 
   // The bare KKT LP (no pair annotations): the sampler, the dual-completion

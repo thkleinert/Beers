@@ -949,7 +949,7 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
   const bool lprobe = mipsolver.options_mip_->bilevel_lambda_probing &&
                       !inheuristic &&
                       !mipsolver.submip &&
-                      mipsolver.mipdata_->numComplementarityPairs() > 0;
+                      mipsolver.model_->bilevel_.hasComplementarityPairs();
   const bool lprobe_reeval = lprobe && lambdaProbeWorker_.reeval_pending;
   lambdaProbeWorker_.reeval_pending = false;
   lambdaProbeWorker_.in_reeval = lprobe_reeval;
@@ -1175,7 +1175,7 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
             // on, and the node is closed as before.
             // Pair models only: without pairs a rejected leaf is closed as in
             // stock HiGHS, with no retry and no extra work.
-            if (mipsolver.mipdata_->numComplementarityPairs() == 0)
+            if (!mipsolver.model_->bilevel_.hasComplementarityPairs())
               rejected = false;
             if (tight_retry && !rejected)
               ++mipsolver.mipdata_->counters_.rejected_leaves_rescued_;
@@ -2152,9 +2152,9 @@ bool HighsSearch::backtrackPlunge(HighsNodeQueue& nodequeue) {
     // each new plunge runs the heuristics again; inside sub-MIPs that means
     // more nested sub-MIPs.  A solve that started with pairs keeps the check
     // until a restart removes every pair.
-    const bool pair_model = mipsolver.pair_lineage ||
-                            !mipsolver.model_->bilevel_.pairs.empty() ||
-                            !mipsolver.model_->bilevel_.row_pairs.empty();
+    const bool pair_model =
+        mipsolver.pair_lineage ||
+        mipsolver.model_->bilevel_.hasComplementarityPairs();
     if (!nodeToQueue && pair_model) {
       for (HighsInt i = nodestack.size() - 2; i >= 0; --i) {
         if (nodestack[i].opensubtrees == 0) continue;

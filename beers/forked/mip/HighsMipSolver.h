@@ -242,8 +242,7 @@ class HighsMipSolver {
   HighsInt getNumTreeWorkers() const {
     const HighsInt max_workers = getMaxNumWorkers();
     const bool has_pairs =
-        model_ && (!model_->bilevel_.pairs.empty() ||
-                   !model_->bilevel_.row_pairs.empty());
+        model_ && model_->bilevel_.hasComplementarityPairs();
     if (max_workers > 1 && has_pairs)
       return std::min(max_workers,
                       static_cast<HighsInt>(highs::parallel::num_threads()));
