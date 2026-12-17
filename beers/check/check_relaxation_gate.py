@@ -47,7 +47,7 @@ for allow in (None, "0"):
     assert REFUSAL.search(out), (allow, out)
     assert "Instance" not in out and "Status" not in out, (allow, out)
     assert "is not understood" not in out, (allow, out)
-    assert "[env] warning" not in out, (allow, out)
+    assert "Error: BEERS_ALLOW_MIP_LP" not in out, (allow, out)
 
 for allow in ("", "garbage"):
     for relaxation in ("mip-lp", "lp-lp"):
@@ -56,7 +56,7 @@ for allow in ("", "garbage"):
         assert ("Error: BEERS_ALLOW_MIP_LP='%s' is not a switch" % allow
                 ) in out, (allow, relaxation, out)
         assert "Instance" not in out and "Status" not in out, (allow, out)
-        assert "[env] warning" not in out, (allow, out)
+        assert len(re.findall(r"^Error:", out, re.M)) == 1, (allow, out)
 
 for value in ("lp-lpp", ""):
     for allow in (None, "1"):

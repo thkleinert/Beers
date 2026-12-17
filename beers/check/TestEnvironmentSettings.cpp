@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The table of the BEERS_* environment variables and the
-///         validation at the entry points (beers/util/env_settings.h,
+///         validation at the entry points (beers/core/env_settings.h,
 ///         environment_error in beers/util/feature_controls.h):
 ///
 ///         kinds     each kind accepts its values and refuses the others
@@ -9,6 +9,7 @@
 ///                   an integer list, the slow-log and dump-selection
 ///                   grammars);
 ///         names     every table name is BEERS_*, unique and in name order;
+///                   the two CMake package hints are accepted with any value;
 ///         validate  environment_error() is empty for a valid environment
 ///                   and has one line naming the variable, its value and
 ///                   what is accepted for a malformed value, a value out of
@@ -32,7 +33,7 @@
 #include <beers/core/options.hpp>
 #include <beers/core/solver.h>
 #include <beers/data/file_handling.hpp>
-#include <beers/util/env_settings.h>
+#include <beers/core/env_settings.h>
 #include <beers/util/feature_controls.h>
 
 namespace {
@@ -66,7 +67,8 @@ void testKinds() {
     check(!accepts("BEERS_PADM_DEBUG", v), std::string("not a switch '") + v + "'");
   for (const char* v : {"0", "2", "8", "2147483647"})
     check(accepts("BEERS_NODE_HEUR_DRY_MAX", v), std::string("integer '") + v + "'");
-  for (const char* v : {"-1", "off", "", "1.5", "3x", "2147483648"})
+  for (const char* v : {"-1", "off", "", "1.5", "3x", "2147483648", " 1", "1 ",
+                        "0x10"})
     check(!accepts("BEERS_NODE_HEUR_DRY_MAX", v),
           std::string("not an integer >= 0 '") + v + "'");
   check(accepts("BEERS_CUT_DIAG", "2") && !accepts("BEERS_CUT_DIAG", "3"),
@@ -76,7 +78,8 @@ void testKinds() {
         "BEERS_TEST_PADM_NODE_FREQ is >= 1");
   for (const char* v : {"0", "0.3", "1", "1e-3"})
     check(accepts("BEERS_BRANCH_LEVERAGE_FRAC", v), std::string("number '") + v + "'");
-  for (const char* v : {"-0.1", "1.5", "nan", "inf", "abc", "", "0.3x"})
+  for (const char* v : {"-0.1", "1.5", "nan", "inf", "abc", "", "0.3x", " 0.3",
+                        "0.3 ", "0x0.1p0"})
     check(!accepts("BEERS_BRANCH_LEVERAGE_FRAC", v),
           std::string("not a number from 0 to 1 '") + v + "'");
   for (const char* v : {"1", "2.1e8", "1e6"})
@@ -98,6 +101,10 @@ void testKinds() {
             !accepts("BEERS_LP_DUMP", "/tmp,bogus:1") &&
             !accepts("BEERS_LP_DUMP", "/nonexistent-beers-dir,root:1"),
         "dump selection grammar");
+  check(accepts("BEERS_ROOT", "/opt/beers") && accepts("BEERS_DIR", ""),
+        "the CMake package hints take any value");
+  check(core::find_env_setting("BEERS_HOME") == nullptr,
+        "BEERS_HOME is not a known name");
   check(accepts("BEERS_TEST_LP_PARTS", "anything"),
         "a test program's variable is not checked by the solver");
   std::cout << "kinds: OK\n";
@@ -184,7 +191,12 @@ void testSolve(const std::string& path) {
     const char* name;
     const char* value;
   };
-  for (const Case c : {Case{"BEERS_NO_SUCH_SETTING", "1"},
+  // After a valid solve: the environment counts as validated only during an
+  // entry call, so a malformed BEERS_VERBOSE that the next solve's verbosity
+  // scope and the model construction read before the check is the solve's
+  // exception, not an internal error (an assert in an assert build).
+  for (const Case c : {Case{"BEERS_VERBOSE", "garbage"},
+                       Case{"BEERS_NO_SUCH_SETTING", "1"},
                        Case{"BEERS_PADM_DEBUG", "garbage"},
                        Case{"BEERS_FACE_CANON_ITERS", "-5"},
                        Case{"BEERS_LP_DUMP", "/nonexistent-beers-dir,root:1"}}) {

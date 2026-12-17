@@ -5,12 +5,14 @@ instance load (environment_error, beers/util/feature_controls.h).
 
   * a malformed switch, a malformed number, a number out of its range, an
     empty file name, a malformed dump selection and an unknown BEERS_* name
+    (BEERS_HOME among them)
     each stop the run with exit status 1, one `Error:` line naming the
     variable and its value (or, for an unknown name, the name), and no
     instance load;
-  * the same command with a well-formed value of each kind runs to Optimal;
+  * the same command with a well-formed value of each kind runs to Optimal,
+    and so does one with the CMake package hints BEERS_ROOT and BEERS_DIR;
   * the switch words of every case (on/off/true/false/yes/no, any case, or
-    an integer) are accepted, and a former presence switch set to 0 is off.
+    an integer) are accepted, and a report switch set to 0 is off.
 
 usage: check_env_settings_cli.py <beers> <instance> <scratch-dir>
 """
@@ -53,6 +55,8 @@ refused = [
     ({"BEERS_NO_SUCH_SETTING": "1"},
      "Error: the environment variable BEERS_NO_SUCH_SETTING is not a setting "
      "of Beers"),
+    ({"BEERS_HOME": "/opt/beers"},
+     "Error: the environment variable BEERS_HOME is not a setting of Beers"),
 ]
 for settings, line in refused:
     code, out = run(settings)
@@ -73,15 +77,16 @@ accepted = [
     {"BEERS_LP_SLOW_LOG": "100,bt"},
     {"BEERS_CUT_DIAG": "0"},
     {"BEERS_LP_DUMP": scratch + ",root:1"},
+    {"BEERS_ROOT": "/opt/beers", "BEERS_DIR": "/opt/beers/lib/cmake/beers"},
 ]
 for settings in accepted:
     code, out = run(settings)
     assert code == 0, (settings, code, out)
     assert re.search(r"^  Status +Optimal$", out, re.M), (settings, out)
-    assert "Error" not in out and "[env]" not in out, (settings, out)
+    assert "Error" not in out, (settings, out)
 assert os.path.isfile(model), "BEERS_WRITE_MODEL wrote no file"
 
-# A former presence switch set to 0 is off: BEERS_LP_NODE_LP_REPORT prints
+# A report switch set to 0 is off: BEERS_LP_NODE_LP_REPORT prints
 # the engine's BEERS_LP_NODE_* report lines when on.
 code, on = run({"BEERS_LP_NODE_LP_REPORT": "1"})
 code0, off = run({"BEERS_LP_NODE_LP_REPORT": "0"})
