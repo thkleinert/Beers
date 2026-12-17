@@ -772,18 +772,23 @@ class DualSimplex {
     Decline declineReason = Decline::kPivotRejected;
     LpCount declineAfter = 0;
   };
-  // What only the tests use: the fault injection settings (by reference)
-  // and the reads without a production caller.  A view of the engine; it
-  // holds no state of its own.
+  // What only the tests use: the fault injection settings and the settings
+  // only the tests change (TestOverrides, Config.h), by reference, and the
+  // reads without a production caller.  A view of the engine; it holds no
+  // state of its own.
   class TestHooks {
    public:
     explicit TestHooks(DualSimplex& ds)
-        : faultPrimalCleanupAfter(ds.faults_.primalCleanupAfter),
+        : overrides(ds.overrides_),
+          faultPrimalCleanupAfter(ds.faults_.primalCleanupAfter),
           iterationCap(ds.faults_.iterationCap),
           declineAttempts(ds.faults_.declineAttempts),
           declineReason(ds.faults_.declineReason),
           declineAfter(ds.faults_.declineAfter),
           ds_(ds) {}
+    // Applied as the corresponding Config setting would be (before load()
+    // for the ones load() reads).
+    TestOverrides& overrides;
     int& faultPrimalCleanupAfter;
     int64_t& iterationCap;
     int& declineAttempts;
@@ -804,6 +809,7 @@ class DualSimplex {
 
  private:
   Config cfg_;
+  TestOverrides overrides_;
   TestFaults faults_;
   // The eligible partition is consistent and matches the statuses.
   bool checkEligible() const;
@@ -1527,9 +1533,9 @@ class DualSimplex {
   // The dual loop's DSE weight update is exact (Config::weightUpdate).
   bool exactWeightUpdate() const { return cfg_.weightUpdate == 1; }
   // Primal iterations update the DSE weights exactly
-  // (Config::primalExactWeights; -1 follows the dual loop's update).
+  // (TestOverrides::primalExactWeights; -1 follows the dual loop's update).
   bool primalExactWeightsRule() const {
-    return cfg_.primalExactWeights > 0 || (cfg_.primalExactWeights < 0 && exactWeightUpdate() && !tauOff_);
+    return overrides_.primalExactWeights > 0 || (overrides_.primalExactWeights < 0 && exactWeightUpdate() && !tauOff_);
   }
   // The iteration cap of a dual solve or a primal run over nm = n + m
   // variables: 50 nm + 10000, or TestFaults::iterationCap when that is set.
@@ -1676,7 +1682,7 @@ class DualSimplex {
   bool basisRepaired_ = false;
   // Effective kUnboxedCleanupTol of the loaded LP.
   double unboxedTol() const {
-    return cfg_.phase1LargeRows > 0 && m_ >= cfg_.phase1LargeRows
+    return overrides_.phase1LargeRows > 0 && m_ >= overrides_.phase1LargeRows
                ? kUnboxedCleanupTolLarge
                : kUnboxedCleanupTol;
   }

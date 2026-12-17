@@ -24,7 +24,7 @@ namespace beers { namespace lp {
 
 void DualSimplex::repairUnboxed(int v, double dj, int64_t* shiftSource, IndexedVector& g) {
   // dualPhase1 0 (shifts only) is a test setter; the engine runs 3.
-  if (cfg_.dualPhase1 == 0 || phase1Active_ || std::fabs(dj) <= kPhase1ShiftLimit * tolD_[size_t(v)]) {
+  if (overrides_.dualPhase1 == 0 || phase1Active_ || std::fabs(dj) <= kPhase1ShiftLimit * tolD_[size_t(v)]) {
     addShift(v, -dj, shiftSource);
     return;
   }
@@ -42,8 +42,8 @@ void DualSimplex::repairUnboxed(int v, double dj, int64_t* shiftSource, IndexedV
     addShift(v, -dj, shiftSource);
     return;
   }
-  int mode = cfg_.dualPhase1;
-  if (mode == 3 && cfg_.phase1LargeRows > 0 && m_ >= cfg_.phase1LargeRows) mode = 2;
+  int mode = overrides_.dualPhase1;
+  if (mode == 3 && overrides_.phase1LargeRows > 0 && m_ >= overrides_.phase1LargeRows) mode = 2;
   if (mode == 3) {
     if (solvePhase1Choice_ < 0) {
       bool p1 = shiftSamples_ >= 8 && shiftCleanupEwma_ > kPhase1SwitchIters;
@@ -85,7 +85,7 @@ void DualSimplex::startPhase1() {
   needPhase1_ = false;
   phase1Active_ = true;
   const bool boxFree =
-      cfg_.phase1FreeBox == 1 || (cfg_.phase1FreeBox == 2 && cfg_.phase1LargeRows > 0 && m_ >= cfg_.phase1LargeRows);
+      overrides_.phase1FreeBox == 1 || (overrides_.phase1FreeBox == 2 && overrides_.phase1LargeRows > 0 && m_ >= overrides_.phase1LargeRows);
   if (boxFree) ++counters_.phase1FreeBoxRuns;
   dropDiffLists();
   p1Lower_.assign(s.lower.data(), s.lower.data() + nm);

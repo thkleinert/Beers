@@ -822,7 +822,7 @@ void testPrimalCleanupFault() {
       std::vector<double> rl(size_t(k), -inf), ru(size_t(k), 10.0);
       LpModel md = toModel(A, c, cl, cu, rl, ru);
       DualSimplex ds;
-      ds.config().dualPhase1 = 0;  // the shift + primal cleanup path under test
+      ds.testHooks().overrides.dualPhase1 = 0;  // the shift + primal cleanup path under test
       check(ds.load(md), "cleanup-fault load");
       Request req;
       LpBasis none;
@@ -862,7 +862,7 @@ void testPhase1Release() {
       std::vector<double> rl(size_t(k), -inf), ru(size_t(k), 10.0);
       LpModel md = toModel(A, c, cl, cu, rl, ru);
       DualSimplex ds;
-      ds.config().dualPhase1 = mode;
+      ds.testHooks().overrides.dualPhase1 = mode;
       check(ds.load(md), "phase1-release load");
       Request req;
       LpBasis none;
@@ -924,7 +924,7 @@ void testBasisRepairShifts() {
     const std::vector<double> c = order == 0 ? std::vector<double>{-1, -2, 0} : std::vector<double>{-2, -1, 0};
     LpModel md = toModel(A, c, {0, 0, 0}, {inf, inf, 10}, {-inf, -inf}, {4, 5});
     DualSimplex ds;
-    ds.config().phase1LargeRows = 1;  // every LP takes the large-LP phase-1 rule
+    ds.testHooks().overrides.phase1LargeRows = 1;  // every LP takes the large-LP phase-1 rule
     check(ds.load(md), "basis-repair load");
     LpBasis bs;
     bs.valid = true;
@@ -961,7 +961,7 @@ void testBasisRepairFlagPerSolve() {
   A.at(1, 2) = 1;
   LpModel md = toModel(A, {-1, -2, 0}, {0, 0, 0}, {inf, inf, 10}, {-inf, -inf}, {4, 5});
   DualSimplex ds;
-  ds.config().phase1LargeRows = 1;
+  ds.testHooks().overrides.phase1LargeRows = 1;
   check(ds.load(md), "repair-per-solve load");
   LpBasis bs;
   bs.valid = true;
@@ -1132,15 +1132,15 @@ void testPerturbFreeAbort() {
     ds.config().perturbFreeAbort = mode;
     // mode 5: one free column of three is enough; mode 4 is left to its
     // per-solve gate (default threshold of 100 free columns).
-    if (mode != 4) ds.config().perturbFreeMin = 1;
-    ds.config().perturbFreeShare = 0.1;
+    if (mode != 4) ds.testHooks().overrides.perturbFreeMin = 1;
+    ds.testHooks().overrides.perturbFreeShare = 0.1;
     ds.config().perturbColdSolves = true;  // perturb this (cold) entry
     ds.config().entryPerturb = true;
     // Column 1 (the perturbed basic one) has a single entry, which gets
     // Koberstein's smallest density weight 1e-2 (xi ~ 5e-8..1e-7 <= tolD):
     // scale it so the shift it moves into the free column's d is clearly
     // beyond tolD.
-    ds.config().entryPerturbMultiplier = 10;
+    ds.testHooks().overrides.entryPerturbMultiplier = 10;
     check(ds.load(md), "perturb-free load");
     LpBasis bs;
     bs.valid = true;
@@ -2021,7 +2021,7 @@ void testTightCutoff() {
                            std::vector<double>(size_t(k), 5.0), std::vector<double>(size_t(k), -inf),
                            std::vector<double>(size_t(k), 10.0));
       DualSimplex ds;
-      ds.config().dualPhase1 = 0;  // forces the C3 shift path this case tests
+      ds.testHooks().overrides.dualPhase1 = 0;  // forces the C3 shift path this case tests
       check(ds.load(md), "tight-cutoff-B load");
       Request req;
       LpBasis none;
@@ -2168,8 +2168,8 @@ void testStandaloneRecovery() {
       ds->config().certifiedInfeasible = true;
       ds->config().entryPerturb = false;
     }
-    a.config().stallWindowMin = 1;
-    b.config().stallWindowMin = 1;
+    a.testHooks().overrides.stallWindowMin = 1;
+    b.testHooks().overrides.stallWindowMin = 1;
     b.config().standalone = true;
     if (!a.load(md) || !b.load(md) || !c.load(md)) continue;
     Request req;
@@ -2821,11 +2821,11 @@ void testPhase1Restores() {
         md = toModel(R.A, c, cl, cu, md.row_lower, md.row_upper, md.offset);
       }
       DualSimplex ds;
-      ds.config().dualPhase1 = mode == 4 ? 2 : mode == 5 ? 3 : mode;
-      if (mode == 4) ds.config().phase1FreeBox = 1;
+      ds.testHooks().overrides.dualPhase1 = mode == 4 ? 2 : mode == 5 ? 3 : mode;
+      if (mode == 4) ds.testHooks().overrides.phase1FreeBox = 1;
       if (mode == 5) {
-        ds.config().phase1LargeRows = 1;
-        ds.config().phase1FreeBox = 2;
+        ds.testHooks().overrides.phase1LargeRows = 1;
+        ds.testHooks().overrides.phase1FreeBox = 2;
       }
       if (!ds.load(md)) continue;
       // Node A: about a third of the columns pinned at their lower bound
@@ -2914,17 +2914,17 @@ void testSeedAndExchange() {
     const std::string tag = "seed/exchange trial " + std::to_string(trial);
     LpBasis b1;
     ds.getBasis(b1);
-    ds.config().seedMode = 1;
+    ds.testHooks().overrides.seedMode = 1;
     check(ds.installBasis(b1, WeightMode::kExact), tag + " install block");
     std::vector<double> w1(ds.state().w.data(), ds.state().w.data() + ds.numRow());
-    ds.config().seedMode = 2;
+    ds.testHooks().overrides.seedMode = 2;
     check(ds.installBasis(b1, WeightMode::kExact), tag + " install unit");
     double diff = 0;
     for (int i = 0; i < ds.numRow(); ++i)
       diff = std::max(diff, std::fabs(w1[size_t(i)] - ds.state().w[size_t(i)]) /
                                 std::max(1.0, std::fabs(ds.state().w[size_t(i)])));
     check(diff <= 1e-9, tag + " block vs unit weights " + std::to_string(diff));
-    ds.config().seedMode = 0;
+    ds.testHooks().overrides.seedMode = 0;
     // Move to another basis by warm edits, then cold-restore b1 (with the
     // original bounds) from that live state: exchange path vs a fresh
     // engine's refactor path.
@@ -2947,7 +2947,7 @@ void testSeedAndExchange() {
     const Result ra = ds.solveFromBasis(b1, req, WeightMode::kExactIfSmall, &full);
     exchanged += int(ds.counters().coldExchanges - before);
     DualSimplex fresh;
-    fresh.config().exchangeRestore = false;
+    fresh.testHooks().overrides.exchangeRestore = false;
     fresh.load(md);
     const Result rb = fresh.solveFromBasis(b1, req, WeightMode::kExactIfSmall, &full);
     if (ra.status == Status::kUnreliable || rb.status == Status::kUnreliable) continue;
@@ -2980,9 +2980,9 @@ void testPriceRowsBitwise() {
     RandomLp R = makeRandom(rng, m, n, 0.1 + U(rng) * 0.4, trial % 3 == 2);
     LpModel md = R.md;
     DualSimplex a, b;
-    a.config().priceAscendingRows = true;
-    a.config().priceRowsShare = 1e30;  // every column-regime PRICE row-wise
-    b.config().priceAscendingRows = false;
+    a.testHooks().overrides.priceAscendingRows = true;
+    a.testHooks().overrides.priceRowsShare = 1e30;  // every column-regime PRICE row-wise
+    b.testHooks().overrides.priceAscendingRows = false;
     if (!a.load(md) || !b.load(md)) continue;
     if (!a.data().rowSortedColumns()) continue;
     Request req;
@@ -3038,8 +3038,8 @@ void testExportRowwiseBitwise() {
     for (int j = 0; j < n; ++j)
       if (U(rng) < 0.15) md.col_cost[size_t(j)] = -0.0;
     DualSimplex a;
-    a.config().fixedRowwiseShare = 0;
-    a.config().fixedRowwiseTry = 0;
+    a.testHooks().overrides.fixedRowwiseShare = 0;
+    a.testHooks().overrides.fixedRowwiseTry = 0;
     if (!a.load(md)) continue;
     ++lps;
     exactScales += a.testHooks().inverseScalesExact();
@@ -3121,8 +3121,8 @@ void testTieLadderGate() {
     for (int j = 0; j < n; ++j)
       if (U(rng) < 0.7) md.col_cost[size_t(j)] = 0;
     DualSimplex a, b;
-    a.config().tiePerturbedMinInfeas = 1;
-    b.config().tiePerturbedMinInfeas = 0;
+    a.testHooks().overrides.tiePerturbedMinInfeas = 1;
+    b.testHooks().overrides.tiePerturbedMinInfeas = 0;
     if (!a.load(md) || !b.load(md)) continue;
     Request req;
     LpBasis none;
@@ -3181,16 +3181,16 @@ void testTiePinnedGate() {
       }
     }
     DualSimplex a, b, c;
-    a.config().tiePinnedGate = true;
-    a.config().tiePinnedMinRows = 0;
-    b.config().tiePinnedGate = false;
-    a.config().perturbAfterDegenerate = 0;
-    b.config().perturbAfterDegenerate = 0;
+    a.testHooks().overrides.tiePinnedGate = true;
+    a.testHooks().overrides.tiePinnedMinRows = 0;
+    b.testHooks().overrides.tiePinnedGate = false;
+    a.testHooks().overrides.perturbAfterDegenerate = 0;
+    b.testHooks().overrides.perturbAfterDegenerate = 0;
     // c: the gate with the many-free refinement.
-    c.config().tiePinnedGate = true;
-    c.config().tiePinnedMinRows = 0;
-    c.config().perturbAfterDegenerate = 0;
-    c.config().tiePinnedMaxFree = 1;
+    c.testHooks().overrides.tiePinnedGate = true;
+    c.testHooks().overrides.tiePinnedMinRows = 0;
+    c.testHooks().overrides.perturbAfterDegenerate = 0;
+    c.testHooks().overrides.tiePinnedMaxFree = 1;
     if (!a.load(md) || !b.load(md) || !c.load(md)) continue;
     Request req;
     LpBasis none;
@@ -4084,10 +4084,10 @@ void testCostEditSeed(uint32_t seed, int trials, RandomStats& st, CostStats& cs)
     // Knob coverage: pricing, weight update, bound perturbation, entry
     // perturbation of the dual path (the cleanup instance runs it off).
     ds.config().primalPricing = U(rng) < 0.8 ? 1 : 0;
-    ds.config().primalExactWeights = U(rng) < 0.8;
-    if (lane) ds.config().primalExactWeights = -1;
-    ds.config().primalPerturb = U(rng) < 0.8;
-    if (U(rng) < 0.3) ds.config().primalPerturbAfter = 0;
+    ds.testHooks().overrides.primalExactWeights = U(rng) < 0.8;
+    if (lane) ds.testHooks().overrides.primalExactWeights = -1;
+    ds.testHooks().overrides.primalPerturb = U(rng) < 0.8;
+    if (U(rng) < 0.3) ds.testHooks().overrides.primalPerturbAfter = 0;
     ds.config().entryPerturb = U(rng) < 0.5;
     // Lane perturbation (the cleanup lane form on LPs with >= 1000
     // rows): the perturbation also on cold solves and with free structurals.
@@ -4095,7 +4095,7 @@ void testCostEditSeed(uint32_t seed, int trials, RandomStats& st, CostStats& cs)
       ds.config().perturbColdSolves = true;
       ds.config().perturbFreeAbort = 0;
     }
-    if (std::getenv("BEERS_TEST_LP_FULL_VERIFY")) ds.config().incrementalVerify = false;
+    if (std::getenv("BEERS_TEST_LP_FULL_VERIFY")) ds.testHooks().overrides.incrementalVerify = false;
     Request req;
     LpBasis none;
     const Result r0 = ds.solveFromBasis(none, req);
@@ -4156,7 +4156,7 @@ void testCostEditSeed(uint32_t seed, int trials, RandomStats& st, CostStats& cs)
             std::fprintf(f, "},\n");
           };
           std::fprintf(f, "{\"%s\", %d, %d, %d, %d, %d, %d, %d, %.17g,\n", rtag.c_str(), ds.config().primalPricing,
-                       int(ds.config().primalExactWeights), int(ds.config().primalPerturb), ds.config().primalPerturbAfter, int(ds.config().entryPerturb),
+                       int(ds.testHooks().overrides.primalExactWeights), int(ds.testHooks().overrides.primalPerturb), ds.testHooks().overrides.primalPerturbAfter, int(ds.config().entryPerturb),
                        int(q.method), capMd.num_row, capMd.offset);
           vec("cost", capMd.col_cost);
           vec("col_lower", capMd.col_lower);
@@ -4327,7 +4327,7 @@ void testZeroCostRay() {
     for (int method : {0, 2}) {
       DualSimplex ds;
       ds.config().entryPerturb = false;
-      ds.config().rayExemptOn = on != 0;
+      ds.testHooks().overrides.rayExemptOn = on != 0;
       const std::string tag = std::string("zero-cost ray exempt=") + std::to_string(on) + " method=" +
                               std::to_string(method);
       check(ds.load(md), tag + " load");
@@ -4351,7 +4351,7 @@ void testZeroCostRay() {
       // A real improvement along the same ray stays Unbounded.
       DualSimplex ub;
       ub.config().entryPerturb = false;
-      ub.config().rayExemptOn = on != 0;
+      ub.testHooks().overrides.rayExemptOn = on != 0;
       check(ub.load(md), tag + " load 2");
       req.method = Method::kAuto;
       r = ub.solveFromBasis(none, req);
@@ -4481,9 +4481,9 @@ void testUnboundedRegressions() {
     md.a_value = c.aValue;
     DualSimplex ds;
     ds.config().primalPricing = c.primalPricing;
-    ds.config().primalExactWeights = c.primalExactWeights != 0;
-    ds.config().primalPerturb = c.primalPerturb != 0;
-    ds.config().primalPerturbAfter = c.primalPerturbAfter;
+    ds.testHooks().overrides.primalExactWeights = c.primalExactWeights != 0;
+    ds.testHooks().overrides.primalPerturb = c.primalPerturb != 0;
+    ds.testHooks().overrides.primalPerturbAfter = c.primalPerturbAfter;
     ds.config().entryPerturb = c.entryPerturb != 0;
     const std::string tag = std::string("unbounded regression ") + c.name;
     check(ds.load(md), tag + " load");
@@ -4543,9 +4543,9 @@ void testCostEditRegressions() {
       md.a_value = c.aValue;
       DualSimplex ds;
       ds.config().primalPricing = c.primalPricing;
-      ds.config().primalExactWeights = c.primalExactWeights != 0;
-      ds.config().primalPerturb = c.primalPerturb != 0;
-      ds.config().primalPerturbAfter = c.primalPerturbAfter;
+      ds.testHooks().overrides.primalExactWeights = c.primalExactWeights != 0;
+      ds.testHooks().overrides.primalPerturb = c.primalPerturb != 0;
+      ds.testHooks().overrides.primalPerturbAfter = c.primalPerturbAfter;
       ds.config().entryPerturb = c.entryPerturb != 0;
       const std::string tag = std::string("costreg ") + c.name;
       check(ds.load(md), tag + " load");
@@ -4746,8 +4746,8 @@ struct RowModel {
 // Eta-mode configurations of the row-event tests.
 struct EtaConfig {
   const char* name;
-  int compact;     // DualSimplex::compactEtas
-  FtMode ft;       // DualSimplex::ftMode
+  int compact;     // TestOverrides::compactEtas
+  FtMode ft;       // TestOverrides::ftMode
 };
 const EtaConfig kEtaConfigs[3] = {{"full", 0, FtMode::kOff}, {"compact", 1, FtMode::kOff}, {"ft", 1, FtMode::kOn}};
 
@@ -4758,8 +4758,8 @@ void loadWithConfig(DualSimplex& ds, const LpModel& md, const EtaConfig& cfg) {
   if (const char* pfiFt = std::getenv("BEERS_TEST_LP_PFI_FT"))
     if (ft == FtMode::kOff)
       ft = std::string(pfiFt) == "on" ? FtMode::kOn : std::string(pfiFt) == "auto" ? FtMode::kAuto : FtMode::kOff;
-  ds.config().ftMode = ft;
-  ds.config().compactEtas = cfg.compact;
+  ds.testHooks().overrides.ftMode = ft;
+  ds.testHooks().overrides.compactEtas = cfg.compact;
   ds.load(md);
 }
 
@@ -5215,7 +5215,7 @@ void rowEventFuzzTrial(std::mt19937& rng, const EtaConfig& cfg, const std::strin
   // (BEERS_TEST_LP_ROW_NO_GHOST_DRAW: none, and the random sequence of the runs
   // before the trigger existed).
   static const bool noDraw = std::getenv("BEERS_TEST_LP_ROW_NO_GHOST_DRAW") != nullptr;
-  if (!noDraw && U(rng) < 0.3) ds.config().ghostRefactorMin = 0;
+  if (!noDraw && U(rng) < 0.3) ds.testHooks().overrides.ghostRefactorMin = 0;
   Request req;
   LpBasis none;
   Result r = ds.solveFromBasis(none, req);

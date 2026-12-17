@@ -792,7 +792,7 @@ int DualSimplex::noiseRay(int q, double dir) {
   // (2); beyond tolD the refinements continue up to 4 x kMaxNoiseRefines.
   // 0: not a zero-cost ray, or out of refinements (the caller's
   // unboundedness / decline path).
-  if (!cfg_.rayExemptOn || rayCertificate(q, dir) != 2) return 0;
+  if (!overrides_.rayExemptOn || rayCertificate(q, dir) != 2) return 0;
   const bool within = std::fabs(state_.d[size_t(q)]) <= tolD_[size_t(q)];
   if (noiseRefines_ >= kMaxNoiseRefines && within) return exemptRay(q, dir) ? 2 : 0;
   if (noiseRefines_ >= 4 * kMaxNoiseRefines) return 0;
@@ -812,7 +812,7 @@ bool DualSimplex::exemptSmallPivot(int q) {
   // stops at the same point (objective equal to 1e-12 on 60 of 60 dumped
   // declines).  Within tolD the point is optimal by the solver's own
   // criterion, so the tighter unboxed rule stops asking for q.
-  if (!cfg_.rayExemptOn || !(std::fabs(state_.d[size_t(q)]) <= tolD_[size_t(q)])) return false;
+  if (!overrides_.rayExemptOn || !(std::fabs(state_.d[size_t(q)]) <= tolD_[size_t(q)])) return false;
   exemptRay(q, 0);
   return true;
 }

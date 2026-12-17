@@ -140,7 +140,7 @@ void DualSimplex::crossCheckVerify(bool incrementalOk) {
 bool DualSimplex::verifyOptimal() {
   const bool polished = polishCheckClean_;
   polishCheckClean_ = false;
-  if (cfg_.incrementalVerify && verify_.baseValid && verify_.sinceFull < kVerifyFullPeriod) {
+  if (overrides_.incrementalVerify && verify_.baseValid && verify_.sinceFull < kVerifyFullPeriod) {
     const int r = verifyIncremental();
     if (r >= 0 && g_verifyCrossCheck.load(std::memory_order_relaxed)) crossCheckVerify(r == 1);
     if (r >= 0) {
@@ -482,7 +482,7 @@ bool DualSimplex::verifyFullPass() {
     s.objective = obj.value();
     // Base of the incremental verification (logical costs are 0 here: no
     // shifts at an Optimal).
-    if (cfg_.incrementalVerify && s.shifted.empty()) {
+    if (overrides_.incrementalVerify && s.shifted.empty()) {
       verify_.act.swap(actScratch_);
       verify_.actAbs.swap(actAbsScratch_);
       std::copy(yScratch_.begin(), yScratch_.begin() + m_, verify_.y.begin());

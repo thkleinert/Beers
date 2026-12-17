@@ -92,7 +92,7 @@ enum class EtaMode : int { kFull = 0, kCompact, kAuto };
 // Forrest-Tomlin update of the minor, per epoch: kOff never,
 // kOn every epoch (that has no deferred rows), kAuto chosen at each
 // refactor from the ending epoch's counters.  The engine runs kAuto;
-// kOn / kOff are test setters (DualSimplex::ftMode, setFtMode).
+// kOn / kOff are test setters (TestOverrides::ftMode, setFtMode).
 enum class FtMode : int { kOff = 0, kOn, kAuto };
 
 enum RowTag : int8_t { kRowMinor = 0, kRowSlack = 1, kRowDeferred = 2 };

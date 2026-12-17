@@ -748,7 +748,7 @@ void DualSimplex::primalRatio(PrimalLoop& L, PrimalPivot& P) {
   double& theta = P.theta;
   {
     CycleScope rs_(counters_.primalCycles[kPrimRatio]);
-    const bool perturbNow = cfg_.primalPerturb && zeroSteps >= cfg_.primalPerturbAfter;
+    const bool perturbNow = overrides_.primalPerturb && zeroSteps >= overrides_.primalPerturbAfter;
     double thetaMax = s.upper[size_t(q)] - s.lower[size_t(q)];  // bound flip
     // Pass 1 keeps the blocking candidates (position, exact ratio) so
     // pass 2 scans only them (same expressions, same results).
