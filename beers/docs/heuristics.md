@@ -135,7 +135,11 @@ table row shows the best accepted objective. User points **never seed a built-in
 seed bar (`seed_improves`), the polish bar and the DVS source all skip them, so PADM is seeded
 exactly as without registrations. At a **node** each submission is certified at once
 (`kAccepted` = certified and better than the incumbent, `kRejected` otherwise); the best
-accepted point stays armed for the MIP.
+accepted point stays armed for the MIP. The node's certification has its own rules: a point
+that does not beat the incumbent and the armed point by 1e-9 relative is rejected before it
+is certified; the per-call count is the root's; the budget is the call's own time or, under
+`BEERS_DETERMINISTIC`, effort account (no first-point exemption, no separate allowance); and a
+rejection that re-arms the earlier point is charged a second certification floor.
 
 `ctx.follower_response(x)` is the greedy completion's follower LP on a private
 `BilevelGreedy` (built on the first request; its HPR fallback seed, which would answer with a

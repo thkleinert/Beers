@@ -195,11 +195,16 @@ namespace beers
         if (std::isfinite(bar)
             && !(c.obj < bar - 1e-9 * std::max(1.0, std::fabs(bar))))
           return reject("does not improve the incumbent");
-        // The same limits as the root's slot-end certification: the
-        // per-call count, and the call's budget -- under
-        // BEERS_DETERMINISTIC its effort account, charged below with the
-        // certification's work (repair LP ticks + the per-certification
-        // floor, re-arming included).
+        // The node's limits: the per-call count is the root's
+        // (kUserMaxCertifications); the budget is the call's own --
+        // under BEERS_DETERMINISTIC its effort account, charged below
+        // with the certification's work (repair LP ticks + the
+        // per-certification floor, re-arming included), else the call's
+        // time_left(). Unlike the root's slot-end certification
+        // (run_user_heuristic) there is no exemption for the first point
+        // and no separate allowance for certifying, and the
+        // deterministic gate does not look at the -t deadline (the
+        // effort account bounds it).
         if (certified_ >= CandidateInjector::kUserMaxCertifications)
           return reject("certification limit reached ("
                         + std::to_string(
