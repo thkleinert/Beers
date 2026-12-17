@@ -87,14 +87,12 @@ drivers and the state it reads, not the whole `HeuristicManager`.
 - **Complementarity presolve** (`beers/presolve/ComplementarityPresolve.cpp`,
   about 2,800 lines, state on `HPresolve`) and the complementarity
   propagation queue as loose members of `HighsDomain`.
-- **Upstream functions grown by Beers blocks**: `HighsSearch::evaluateNode`
-  and `branch`, and `performRestart` (issue #453).
-- **Beers code left inside the report and setup functions.** The Beers
-  blocks of `solvingReport`, `printDisplayLine`, `runSetup` and
-  `queryExternalSolution` that stand on their own are member functions;
-  what is left is woven into upstream statements or is a few lines, and a
-  cut would need shared mutable locals, reordered statements or a function
-  per line:
+- **Beers code left inside upstream functions** (issue #453). The Beers
+  blocks of `solvingReport`, `printDisplayLine`, `runSetup`,
+  `queryExternalSolution`, `HighsSearch::evaluateNode` and `branch` that
+  stand on their own are member functions; what is left is woven into
+  upstream statements or is a few lines, and a cut would need shared
+  mutable locals, reordered statements or a function per line:
   - `solvingReport`: the report's line shapes with the bilevel label width
     (`bl`, `lw`, `row`, `cont`, `num`, about 25 lines) through which every
     upstream row prints; the preparation time folded into the -V Timing
@@ -125,6 +123,35 @@ drivers and the state it reads, not the whole `HeuristicManager`.
     `callbackAction` call; the certification and the solution source and
     letter that make the arguments of upstream's `addIncumbent` call
     (about 25 lines).
+  - `evaluateNode`: the evaluation's upper limits read once and given back
+    by a scope object on every return (about 30 lines), and the node
+    profile's whole-call timer, both alive until the function returns; the
+    profile's timers around upstream's propagation, LP solve, commit and
+    reduced-cost steps; the lambda-probe flags that later steps read
+    (`lprobe`, `lprobe_reeval`); the node solve through the relaxation
+    (request, purpose scopes, outcome), which takes the place of
+    upstream's LP calls; the leaf acceptance (about 75 lines), whose
+    rejected-leaf retry, branchable pairs and closure rule rewrite
+    upstream's leaf statements and change the local `rejected` that later
+    statements read; the rejected-leaf state reset and the upper-limit
+    assertion (a few lines each).
+  - `branch`: the node profile's timer, alive until the function returns;
+    the closure of a node whose heuristic LP was interrupted and the
+    recovery return (a few lines of code each, under long comments); the
+    open-pair branching that replaces upstream's closure of a node whose
+    LP no method solves, inside upstream's nested re-solves; the worker
+    and work tally of the fresh LP and the kept basis of the child (a few
+    lines each).
+  - `performRestart`: the bilevel annotations (pairs, row pairs, strong-
+    duality template, driver marker) moved out of the presolved model and
+    back around the rebuild from the LP relaxation, which takes the place
+    of upstream's copy of the LP; the rebuild signature and the
+    pair-restart size taken before upstream's re-presolve and compared and
+    logged after it, which carry locals across upstream statements; the
+    cut removal, which sits after the re-presolve and before the root
+    finalization rather than after `runSetup`; the guessed-cutoff request,
+    the display flag, the probe's improving bound and the plain-LP point
+    (a few lines each).
 
 ## LP engine and its interface (`beers/lp`, `beers/lp_iface`)
 
