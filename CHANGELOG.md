@@ -79,6 +79,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The refactoring backlog no longer lists the reduced-LP engine of the cold
+  route: it stays without the recovery restarts before a decline, and the
+  solve of the original LP takes a reduced LP it gives up on.
 - Website (from `main`, #544, #548): a sitemap, `robots.txt`, canonical
   links, a link preview card, structured data and page titles that name
   each page's subject; Brewing history's tasting notes are hand-written
@@ -717,6 +720,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   call's sub-MIP spent LP iterations before its root probe, which depends
   on where the call lands in the tree; the placing in the probe and the
   probe LP census show the stop inside a working sub-MIP.
+- The node profile (`BEERS_NODE_PROFILE`) is gathered only when the tree
+  runs at one thread: at two or more threads the tree workers wrote its plain
+  counters without protection. Such a solve prints one line saying the
+  profile is gathered at one thread only instead of the `[node-profile]`
+  lines (#552).
 - A free-memory floor (`bilevel_min_free_memory`) that trips during a
   guessed-cutoff sub-MIP call stops the call and the solve also at one
   thread, and at two or more threads whether or not another worker is in

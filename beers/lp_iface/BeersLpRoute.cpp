@@ -1412,7 +1412,8 @@ bool BeersLpRoutes::BeersLpRoute::coldSolve(
       // an engine that answers alone (certified infeasibility, the
       // standalone recoveries of the dual loop, entry perturbation on every
       // solve) but without the engine's own restarts before a decline
-      // (Config::recoverDeclines stays off).
+      // (Config::recoverDeclines stays off): a reduced LP it gives up on
+      // is rare, and the solve of the original LP below takes it.
       const auto solve_start = std::chrono::steady_clock::now();
       std::unique_ptr<beers::lp::DualSimplex> ds(new beers::lp::DualSimplex);
       lp_iface_engine_presets::applyStandalonePreset(*ds, defaults.primal_feasibility_tolerance,

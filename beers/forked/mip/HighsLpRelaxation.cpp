@@ -1449,7 +1449,7 @@ HighsLpRelaxation::Status HighsLpRelaxation::run(bool resolve_on_error) {
       mipsolver.profiling_->setSubMip(profiling_submip);
       sharedProfilingSolveCall("LP2");
     }
-    const bool _slvprof = beers::util::beers_node_profile();
+    const bool _slvprof = mipsolver.mipdata_->counters_.nodeProfile();
     const double _ts = (_slvprof && node_resolve_active_) ? mipsolver.timer_.read() : 0.0;
     if (rootRaceEligible(valid_basis, use_simplex))
       callstatus =
@@ -1686,7 +1686,7 @@ HighsLpRelaxation::Status HighsLpRelaxation::run(bool resolve_on_error) {
 HighsLpRelaxation::Status HighsLpRelaxation::resolveLp(HighsDomain* domain) {
   fractionalints.clear();
 
-  const bool _lpsubprof = beers::util::beers_node_profile();
+  const bool _lpsubprof = mipsolver.mipdata_->counters_.nodeProfile();
   bool solveagain;
   do {
     solveagain = false;

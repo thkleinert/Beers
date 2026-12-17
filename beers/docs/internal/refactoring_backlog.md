@@ -41,11 +41,6 @@ Read `AGENTS.md` first. In addition:
   the tree branches on the registered subset. A panel of 40 instances showed
   no difference when the built-in rounding polish read the subset, so the
   built-in side stays on the full lists.
-- **Reduced-LP engine of the cold route.** It does not switch on the recovery
-  restarts although its comment says so and the other standalone engine does
-  (`beers/lp_iface/BeersLpRoute.cpp` against `beers/lp_iface/BeersSimplex.cpp`).
-- **Profiling counters.** Tree workers write them without protection, so a
-  profiled run at two or more threads races.
 
 ## Heuristics (`beers/core`)
 
