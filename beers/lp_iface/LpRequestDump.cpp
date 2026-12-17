@@ -17,7 +17,6 @@
 #include <sys/stat.h>
 
 #include <atomic>
-#include <cassert>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -188,12 +187,11 @@ std::mutex g_stop_mutex;
 thread_local LpRequestClass t_scope = LpRequestClass::kNone;
 
 // A malformed value never reaches a solve through an entry point
-// (environment_error refuses it); a solver object driven past them dumps
-// nothing.
+// (EnvironmentCheck refuses it); a solver object driven past them dumps
+// nothing.  The selection is parsed once per process, possibly before any
+// entry call, so a malformed one here is not an internal error.
 static bool activeNow() {
-  const Config& c = config();
-  assert(!(c.set && !c.valid) || !beers::util::beers_env_validated());
-  return c.valid;
+  return config().valid;
 }
 
 static LpRequestClass classOf(const LpSolveRequest& request) {

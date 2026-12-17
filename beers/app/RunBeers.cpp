@@ -116,14 +116,12 @@ main(int argc, char** argv)
   // The environment is checked before anything else: a retired variable,
   // a value its kind does not accept and an unknown BEERS_* name stop the
   // run (environment_error, feature_controls.h).
-  {
-    const std::string env_error = beers::core::environment_error();
-    if (!env_error.empty())
-      {
-        std::cerr << env_error;
-        return kExitError;
-      }
-  }
+  const beers::core::EnvironmentCheck env_check;
+  if (!env_check.error().empty())
+    {
+      std::cerr << env_check.error();
+      return kExitError;
+    }
 
   using Real            = double;
   using Problem         = beers::core::KktReformulation;

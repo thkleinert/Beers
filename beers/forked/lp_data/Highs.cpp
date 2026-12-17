@@ -3778,10 +3778,13 @@ HighsStatus Highs::callSolveMip() {
   // Sub-MIPs do not come through here, and a model without pairs is not
   // checked: the solver's internal plain LP and MIP solves and a plain MIP
   // solved with the library run as before.
+  // The check holds for the rest of this call (EnvironmentCheck).
+  std::unique_ptr<beers::core::EnvironmentCheck> env_check;
   if (model_.lp_.bilevel_.hasComplementarityPairs()) {
-    const std::string retired = beers::core::environment_error();
-    if (!retired.empty()) {
-      std::istringstream lines(retired);
+    env_check.reset(new beers::core::EnvironmentCheck());
+    const std::string& env_error = env_check->error();
+    if (!env_error.empty()) {
+      std::istringstream lines(env_error);
       std::string line;
       const std::string prefix = "Error: ";
       while (std::getline(lines, line)) {

@@ -6,9 +6,10 @@
 ///         (beers_env_integer), a number (beers_env_number) -- with the
 ///         syntax that beers/core/env_settings.cpp validates.  The entry
 ///         points refuse a malformed value before any solve
-///         (environment_error, feature_controls.h), so a reader does not
-///         report one: a reader that meets one after validation is an
-///         internal error (assert) and returns the default.  A reader
+///         (EnvironmentCheck, feature_controls.h), so a reader does not
+///         report one: a reader that meets one inside a validated entry
+///         call is an internal error (assert); outside one it cannot know
+///         and returns the default.  A reader
 ///         checks syntax only; the range of a value is the validation's.
 // -----------------------------------------------------------------------------
 
@@ -33,8 +34,8 @@ namespace beers { namespace util {
     return std::getenv(name);
   }
 
-  /// True once an entry point has validated the environment
-  /// (environment_error found nothing); defined in the library
+  /// True while an entry call whose check of the environment found nothing
+  /// is alive (EnvironmentCheck, feature_controls.h); defined in the library
   /// (beers/core/env_settings.cpp).
   bool beers_env_validated();
 
@@ -76,10 +77,11 @@ namespace beers { namespace util {
     return true;
   }
 
-  /// The integer syntax: a base-10 integer (strtol over the whole value,
-  /// leading whitespace allowed as strtol allows it) in the range of int.
+  /// The integer syntax: a base-10 integer with an optional sign, nothing
+  /// before or after it (no whitespace), in the range of int.
   inline bool beers_env_parse_integer(const char* v, long& out)
   {
+    if (std::isspace((unsigned char)*v)) return false;
     char* end = nullptr;
     errno = 0;
     const long n = std::strtol(v, &end, 10);
@@ -90,11 +92,16 @@ namespace beers { namespace util {
     return true;
   }
 
-  /// The number syntax: strtod over the whole value ("inf" and "nan"
-  /// parse; the validation's range refuses them where they are not
-  /// accepted).
+  /// The number syntax: a decimal number with an optional sign and
+  /// exponent, nothing before or after it (no whitespace, no hexadecimal
+  /// form); "inf" and "nan" parse, and the validation's range refuses them
+  /// where they are not accepted.
   inline bool beers_env_parse_number(const char* v, double& out)
   {
+    const char* digits = (*v == '+' || *v == '-') ? v + 1 : v;
+    if (std::isspace((unsigned char)*v) ||
+        (digits[0] == '0' && (digits[1] == 'x' || digits[1] == 'X')))
+      return false;
     char* end = nullptr;
     const double x = std::strtod(v, &end);
     if (end == v || *end != '\0') return false;

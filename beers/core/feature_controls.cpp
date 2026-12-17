@@ -703,8 +703,14 @@ namespace beers::core
   std::string
   retired_environment_error()
   {
-    std::string msg;
     std::set<std::string> reported;
+    return retired_environment_error(reported);
+  }
+
+  std::string
+  retired_environment_error(std::set<std::string>& reported)
+  {
+    std::string msg;
     for (const FeatureControl& c : feature_controls())
       {
         // `replaces` lists environment names and flags; only the former
@@ -759,6 +765,7 @@ namespace beers::core
         const std::string now = renamed_environment_name(name);
         if (!now.empty() && !reported.count(name)) renamed.insert(name);
       }
+    reported.insert(renamed.begin(), renamed.end());
     for (const std::string& name : renamed)
       msg += "Error: the environment variable " + name +
              " is no longer read: environment variables now use the prefix "
