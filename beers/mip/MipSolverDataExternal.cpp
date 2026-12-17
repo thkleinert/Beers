@@ -6,19 +6,29 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Members of HighsMipSolverData written for Beers: external solutions at
-// tree nodes (the node query and its deferred replay) and the effective
-// original bounds published to the external heuristics.  The forked
+// tree nodes (the node query and its deferred replay), the effective
+// original bounds published to the external heuristics, and the Beers
+// steps of queryExternalSolution (the hook's call point, the published
+// relaxation points, the hook invocation and the report on a repaired
+// point).  The forked
 // beers/forked/mip/HighsMipSolverData.cpp keeps the upstream members.
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstdint>
 #include <deque>
 #include <mutex>
 #include <vector>
 
+#include "beers/util/det_effort.hpp"
 #include "beers/util/env_flag.hpp"
+#include "beers/mip/HeuristicCandidate.h"
+#include "beers/mip/MipHeuristicHook.h"
 #include "mip/HighsMipSolverData.h"
 #include "presolve/HighsPostsolveStack.h"
+
+using beers::mip::internalHeuristicCandidate;
+using beers::mip::reportCandidate;
 
 void HighsMipSolverData::possiblyQueryExternalSolutionAtNode(
     const HighsInt depth, const std::vector<double>* node_point,
@@ -209,4 +219,197 @@ void HighsMipSolverData::computeEffectiveOrigBounds() {
                  (int)n_const_upper, (int)n_const_zero,
                  (int)n_const_comp_forced, (int)n_const_comp_chosen,
                  (int)n_chosen);
+}
+
+// The heuristic hook's call point for a query origin: the four
+// seed-publishing origins map onto the hook's call points (true); at every
+// other origin the hook is not invoked (false, call_point unused).
+bool HighsMipSolverData::heuristicHookCallPoint(
+    const ExternalMipSolutionQueryOrigin external_solution_query_origin,
+    MipHeuristicCallPoint& call_point) {
+  bool is_hook_point = true;
+  switch (external_solution_query_origin) {
+    case kExternalMipSolutionQueryOriginRootFirstLp:
+      call_point = MipHeuristicCallPoint::kFirstRootLp;
+      break;
+    case kExternalMipSolutionQueryOriginRootSepaRound:
+      call_point = MipHeuristicCallPoint::kRootSepaRound;
+      break;
+    case kExternalMipSolutionQueryOriginEvaluateRootNode4:
+      call_point = MipHeuristicCallPoint::kRootDone;
+      break;
+    case kExternalMipSolutionQueryOriginDive:
+      call_point = MipHeuristicCallPoint::kNode;
+      break;
+    default:
+      is_hook_point = false;
+      call_point = MipHeuristicCallPoint::kRootDone;  // unused
+      break;
+  }
+  return is_hook_point;
+}
+
+// queryExternalSolution's publication of the query's node depth and of the
+// LP relaxation points for the origin in the callback's output data.
+void HighsMipSolverData::publishRelaxationPoints(
+    const ExternalMipSolutionQueryOrigin external_solution_query_origin) {
+  HighsCallback* callback = mipsolver.callback_;
+  callback->data_out.mip_node_depth =
+      external_solution_query_origin == kExternalMipSolutionQueryOriginDive
+          ? user_solutions_.usersol_query_depth_
+          : 0;
+  // Publish an LP relaxation point, postsolved to the original model
+  // space, so an external heuristic can warm-start from it: the PLAIN
+  // root LP optimum at the first-root-LP call point, the current LP
+  // point at each incumbent-less root separation round, the
+  // cut-strengthened root point at the end-of-root origin, and -- with
+  // the node query frequency K > 0 -- the node LP point at every K-th
+  // evaluated open node (the Dive origin, fired from HighsSearch::dive).
+  // undoPrimal replays the whole reduction stack, so the per-node
+  // publishing stays off unless requested.
+  callback->data_out.mip_solution.clear();
+  callback->data_out.mip_solution_alt.clear();
+  const std::vector<double>* publish_src = nullptr;
+  const std::vector<double>* publish_alt_src = nullptr;
+  const bool publish_alt_seed =
+      external_solution_query_origin ==
+          kExternalMipSolutionQueryOriginEvaluateRootNode4 ||
+      external_solution_query_origin ==
+          kExternalMipSolutionQueryOriginRootFirstLp;
+  if (external_solution_query_origin ==
+          kExternalMipSolutionQueryOriginRootFirstLp &&
+      firstlpsol.size() == static_cast<size_t>(mipsolver.numCol())) {
+    // A seed from an LP that did not finish is an interrupted simplex
+    // iterate, not a relaxation point (see root_lp_.firstlp_solved_): run the
+    // heuristics without a seed instead.
+    if (root_lp_.firstlp_solved_) publish_src = &firstlpsol;
+  } else if (external_solution_query_origin ==
+                 kExternalMipSolutionQueryOriginEvaluateRootNode4 &&
+             rootlpsol.size() == static_cast<size_t>(mipsolver.numCol())) {
+    if (root_lp_.rootlp_solved_) publish_src = &rootlpsol;
+  } else if (external_solution_query_origin ==
+                 kExternalMipSolutionQueryOriginDive ||
+             external_solution_query_origin ==
+                 kExternalMipSolutionQueryOriginRootSepaRound) {
+    // node cadence already applied by possiblyQueryExternalSolutionAtNode;
+    // the root separation round publishes the round's re-solved LP point
+    const std::vector<double>& lpsol =
+        user_solutions_.usersol_node_point_ ? *user_solutions_.usersol_node_point_ : getLp().colValues();
+    if (lpsol.size() == static_cast<size_t>(mipsolver.numCol()))
+      publish_src = &lpsol;
+  }
+  if (publish_alt_seed && publish_src) {
+    // Second root point: the optimum of the plain LP (the presolved model
+    // without the SD rows), in the same column space.  A weaker bound, but
+    // a point that does not depend on which optimal vertex the root LP
+    // returned, and the point (not the bound) is what the root heuristics
+    // warm-start from.  Published alongside, never instead of, the
+    // primary root point; the bilevel side runs its seed-dependent
+    // producers from both and keeps the better OBJECTIVE.
+    publish_alt_src =
+        sd_root_.sd_plain_lp_sol.size() == static_cast<size_t>(mipsolver.numCol())
+            ? &sd_root_.sd_plain_lp_sol
+            : nullptr;
+  }
+  if (publish_src) {
+    HighsSolution publish_solution;
+    publish_solution.col_value = *publish_src;
+    publish_solution.value_valid = true;
+    postSolveStack.undoPrimal(*mipsolver.options_mip_, publish_solution);
+    callback->data_out.mip_solution = std::move(publish_solution.col_value);
+  }
+  if (publish_alt_src && !callback->data_out.mip_solution.empty()) {
+    HighsSolution alt_solution;
+    alt_solution.col_value = *publish_alt_src;
+    alt_solution.value_valid = true;
+    postSolveStack.undoPrimal(*mipsolver.options_mip_, alt_solution);
+    // Only publish a point that actually DIFFERS: an identical vector
+    // would buy a duplicate heuristic pass and nothing else.  Compared
+    // in the published (original) space at the MIP feasibility
+    // tolerance, against the primary point only, so the test is
+    // deterministic.
+    const double tol = mipsolver.options_mip_->mip_feasibility_tolerance;
+    bool differs = alt_solution.col_value.size() !=
+                   callback->data_out.mip_solution.size();
+    for (size_t i = 0; !differs && i < alt_solution.col_value.size(); ++i)
+      differs = std::fabs(alt_solution.col_value[i] -
+                          callback->data_out.mip_solution[i]) > tol;
+    if (differs)
+      callback->data_out.mip_solution_alt = std::move(alt_solution.col_value);
+  }
+}
+
+// queryExternalSolution's invocation of the heuristic hook at call_point,
+// with the effective original-column boxes and the solve's work W
+// published to it.
+void HighsMipSolverData::runHeuristicHook(
+    const MipHeuristicCallPoint call_point) {
+  HighsCallback* callback = mipsolver.callback_;
+  // Effective original-column boxes (computeEffectiveOrigBounds):
+  // computed once, at the first hook call of the solve (normally
+  // kFirstRootLp) and only from the FIRST presolve -- never after a
+  // restart, whose presolve has seen cutoff-driven fixings.  Published
+  // only while the solving model still carries complementarity pairs:
+  // once the last pair is gone, dual reductions are open again and the
+  // boxes are no longer feasibility-valid for what follows.
+  if (!user_solutions_.eff_orig_bounds_computed_) {
+    if (numRestarts == 0)
+      computeEffectiveOrigBounds();
+    else
+      user_solutions_.eff_orig_bounds_computed_ = true;  // too late: publish nothing
+  }
+  const bool pairs_alive =
+      mipsolver.model_->bilevel_.hasComplementarityPairs();
+  const bool publish_eff =
+      pairs_alive && !user_solutions_.eff_orig_col_lower_.empty() &&
+      user_solutions_.eff_orig_col_lower_.size() ==
+          static_cast<size_t>(mipsolver.orig_model_->num_col_);
+  callback->data_out.effective_col_lower =
+      publish_eff ? &user_solutions_.eff_orig_col_lower_ : nullptr;
+  callback->data_out.effective_col_upper =
+      publish_eff ? &user_solutions_.eff_orig_col_upper_ : nullptr;
+  // The heuristic ledger's reference: W, in effort seconds.
+  callback->mip_heuristic_hook->noteSolveWork(
+      solveWork().total() / beers::core::det_ticks_per_sec());
+  callback->mip_heuristic_hook->runHeuristics(
+      call_point, callback->data_out, callback->data_in);
+  callback->data_out.effective_col_lower = nullptr;
+  callback->data_out.effective_col_upper = nullptr;
+}
+
+// queryExternalSolution's report on a certified point whose duals the
+// certification re-derived: added is the incumbent gate's verdict,
+// repair_residual the stationarity residual of the re-derived duals.
+// A user-submitted repair reports whether the incumbent gate took it,
+// with the objective in the original space, as the rejection in
+// certifyUserSolution prints it.  For built-in heuristic candidates
+// that detail is verbose-only; the tree table already shows the
+// source of accepted incumbents.
+void HighsMipSolverData::reportUserSolutionRepair(const bool added,
+                                                  const double repair_residual) {
+  if (user_solutions_.user_solution_cert_.repaired) {
+    if (added) {
+      ++lambda_cleanup_.repair_accepted_;
+      if (reportCandidate(mipsolver)) {
+        highsLogUser(mipsolver.options_mip_->log_options,
+                     HighsLogType::kInfo,
+                     "%s with objective %g accepted "
+                     "after re-deriving its duals at the fixed primal point "
+                     "(stationarity residual %.4g)\n",
+                     internalHeuristicCandidate(mipsolver)
+                         ? "Heuristic candidate" : "User-supplied solution",
+                     user_solutions_.user_solution_cert_.objective, repair_residual);
+      }
+    } else if (reportCandidate(mipsolver)) {
+      highsLogUser(mipsolver.options_mip_->log_options,
+                   HighsLogType::kWarning,
+                   "%s with objective %g had its duals "
+                   "re-derived (stationarity residual %.4g) but was not "
+                   "taken by the incumbent gate (not improving, or its "
+                   "complementarity re-check failed)\n",
+                   internalHeuristicCandidate(mipsolver)
+                       ? "Heuristic candidate" : "User-supplied solution",
+                   user_solutions_.user_solution_cert_.objective, repair_residual);
+    }
+  }
 }

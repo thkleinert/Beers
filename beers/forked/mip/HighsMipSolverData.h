@@ -814,6 +814,16 @@ struct HighsMipSolverData {
   void queryExternalSolution(
       const double mipsolver_objective_value,
       const ExternalMipSolutionQueryOrigin external_solution_query_origin);
+  // The Beers steps of queryExternalSolution, each called at its place there
+  // (see their definitions).
+  static bool heuristicHookCallPoint(
+      const ExternalMipSolutionQueryOrigin external_solution_query_origin,
+      MipHeuristicCallPoint& call_point);
+  void publishRelaxationPoints(
+      const ExternalMipSolutionQueryOrigin external_solution_query_origin);
+  void runHeuristicHook(const MipHeuristicCallPoint call_point);
+  void reportUserSolutionRepair(const bool added,
+                                const double repair_residual);
   // per-node cadence wrapper around queryExternalSolution, called from the
   // dive loop on every evaluated open node with the node's point (nullptr:
   // the LP point of getLp())
