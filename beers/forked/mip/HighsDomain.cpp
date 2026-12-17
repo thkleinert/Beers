@@ -2368,8 +2368,8 @@ double HighsDomain::doChangeBound(const HighsDomainChange& boundchg,
   // pair rule, e.g. col_upper_[lam] popping back above 0 while the s side
   // stays tight).  Unconditional on infeasible_: bounds changed either way.
   if (complmarks && oldbound != boundchg.boundval) {
-    complMarkColDirty(boundchg.column);
-    complMarkRowPairsForCol(boundchg.column);
+    complQueue_.markCol(boundchg.column);
+    complQueue_.markRowPairsForCol(boundchg.column);
   }
 
   return oldbound;
@@ -2568,7 +2568,7 @@ void HighsDomain::setDomainChangeStack(
   domchgstack_.clear();
   stackFloor_ = 0;
   stackWatchPos_ = -1;
-  complMarksLivePos_ = 0;
+  complQueue_.stackCleared();
   anchoredRowsInvalidate();
   domchgreason_.clear();
   domchgflags_.clear();
@@ -2601,7 +2601,7 @@ void HighsDomain::setDomainChangeStack(
   domchgstack_.clear();
   stackFloor_ = 0;
   stackWatchPos_ = -1;
-  complMarksLivePos_ = 0;
+  complQueue_.stackCleared();
   anchoredRowsInvalidate();
   domchgreason_.clear();
   domchgflags_.clear();
@@ -2733,7 +2733,7 @@ void HighsDomain::backtrackToGlobal() {
 
   stackFloor_ = 0;
   stackWatchPos_ = -1;
-  complMarksLivePos_ = 0;
+  complQueue_.stackCleared();
   anchoredRowsInvalidate();
   prevboundval_.clear();
   domchgreason_.clear();
@@ -2771,7 +2771,7 @@ HighsDomainChange HighsDomain::backtrack() {
     // clearing still has its complementarity marks set
     doChangeBound({prevbound, domchgstack_[k].column,
                    domchgstack_[k].boundtype, domchgstack_[k].isRow},
-                  k < complMarksLivePos_);
+                  complQueue_.marksLive(k));
 
     if (infeasible_ && infeasible_pos == k) {
       assert(old_infeasible);
@@ -2803,7 +2803,7 @@ HighsDomainChange HighsDomain::backtrack() {
     anchoredRowsBacktracked(0);
     domchgstack_.clear();
     stackFloor_ = 0;
-    complMarksLivePos_ = 0;
+    complQueue_.stackCleared();
     prevboundval_.clear();
     domchgreason_.clear();
     domchgflags_.clear();
@@ -2815,7 +2815,7 @@ HighsDomainChange HighsDomain::backtrack() {
   domchgstack_.erase(domchgstack_.begin() + k, domchgstack_.end());
   if (stackFloor_ > k) stackFloor_ = k;
   if (stackWatchPos_ > k) stackWatchPos_ = -1;
-  if (complMarksLivePos_ > k) complMarksLivePos_ = k;
+  complQueue_.stackShrunk(k);
   anchoredRowsBacktracked(k);
   domchgreason_.resize(k);
   prevboundval_.resize(k);

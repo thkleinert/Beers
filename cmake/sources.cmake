@@ -490,6 +490,7 @@ set(highs_headers
     ../beers/mip/DeferredSolution.h
     ../beers/mip/FaceLaneState.h
     ../beers/mip/FreeSideState.h
+    ../beers/mip/ComplPropagationQueue.h
     ../beers/mip/LpRelaxationScratch.h
     ../beers/mip/LpSolvePurpose.h
     ../beers/mip/ProbeChainState.h
@@ -524,6 +525,7 @@ set(highs_headers
     ../beers/core/gated_network_structure.h
     ../beers/core/greedy_driver.h
     ../beers/core/heuristic_budget.h
+    ../beers/core/heuristic_driver_context.h
     ../beers/core/heuristic_engine_state.h
     ../beers/core/heuristic_facts.h
     ../beers/core/heuristic_latches.h
@@ -691,6 +693,7 @@ set(beers_support_headers
     ../beers/mip/DeferredSolution.h
     ../beers/mip/FaceLaneState.h
     ../beers/mip/FreeSideState.h
+    ../beers/mip/ComplPropagationQueue.h
     ../beers/mip/LpRelaxationScratch.h
     ../beers/mip/LpSolvePurpose.h
     ../beers/mip/ProbeChainState.h

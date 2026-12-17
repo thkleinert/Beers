@@ -86,6 +86,7 @@ namespace beers
       bool
       DvsDriver::dvs_call(std::vector<HeurCandidate>& cands,
                           const HighsCallbackOutput* data_out,
+                          const RoundPoints& round,
                           DualVertexSearch::Params& P,
                           const RealVector& z, double z_obj,
                           const char* tag, const char* row,
@@ -94,7 +95,7 @@ namespace beers
         const auto t0 = std::chrono::steady_clock::now();
         // The ledger's admission: F 0.05, the walk's own cap (P.time_cap)
         // as its per-call cap, and then the deadline clamp.
-        const bool had_point = facts_.point_in_hand(data_out->mip_primal_bound);
+        const bool had_point = facts_.point_in_hand(round);
         const HeuristicLedger::Grant grant = budget_.ledger.admit(
           had_point, options_.limits.dvs_floor, Real(P.time_cap));
         P.time_cap = grant.admitted
@@ -202,6 +203,7 @@ namespace beers
       void
       DvsDriver::dvs_root(std::vector<HeurCandidate>& cands,
                           const HighsCallbackOutput* data_out,
+                          const RoundPoints& round,
                           std::size_t first, Real beat,
                           const char* tag, const char* row)
       {
@@ -273,13 +275,14 @@ namespace beers
         DualVertexSearch::Params P;
         P.time_cap = options_.limits.dvs_cap;
         P.dry_secs = options_.dvs.seeded_dry;
-        dvs_call(cands, data_out, P, z, double(src->obj), tag, row, src->tag);
+        dvs_call(cands, data_out, round, P, z, double(src->obj), tag, row,
+                 src->tag);
       }
 
       void
       DvsDriver::dvs_from_rootlp(std::vector<HeurCandidate>& cands,
                                  const HighsCallbackOutput* data_out,
-                                 double cap, bool presolve, bool ipm,
+                                 const RoundPoints& round, double cap, bool presolve, bool ipm,
                                  const char* row, const RealVector* from)
       {
         const RealVector& seed = from ? *from : latches_.heur_root_seed_;
@@ -307,7 +310,7 @@ namespace beers
         const char* tag = rootlp
           ? (lifted ? "[dvs-rootlp-lift]" : "[dvs-rootlp]")
           : (lifted ? "[dvs-nopoint-lift]" : "[dvs-nopoint]");
-        if (!dvs_call(cands, data_out, P, seed, 1e300, tag, row))
+        if (!dvs_call(cands, data_out, round, P, seed, 1e300, tag, row))
           return;
         // A lifted run replaces the primary run's record only when it found
         // a strictly better point: the seeded walk starts from the best
@@ -352,6 +355,16 @@ namespace beers
         return true;
       }
 
+      DvsDriver::Real
+      DvsDriver::end_of_root_bound(const HighsCallbackOutput* data_out) const
+      {
+        // the end-of-root bound is at least as tight as the first root
+        // LP's (the fallback stops at it, to the solver's gap)
+        if (std::fabs(data_out->mip_dual_bound) < Real(1e30))
+          return data_out->mip_dual_bound;
+        return facts_.root_dual_bound_;
+      }
+
       // bilevel_dvs_no_point (default ON, feature_controls.h): the root is done (this call point is
       // only reached when the root LP is not infeasible), the whole root
       // portfolio ran -- both passes -- and there is still NO point: run the
@@ -361,23 +374,17 @@ namespace beers
       // IPM.  Once per solve.
       void
       DvsDriver::dvs_nopoint(const HighsCallbackOutput* data_out,
-                             HighsCallbackInput* data_in,
-                             bool after_pass)
+                             HighsCallbackInput* data_in)
       {
-        if (!end_of_root_nopoint_due(data_out, after_pass))
-          return;
-        // the end-of-root bound is at least as tight as the first root
-        // LP's (the fallback stops at it, to the solver's gap)
-        if (std::fabs(data_out->mip_dual_bound) < Real(1e30))
-          facts_.root_dual_bound_ = data_out->mip_dual_bound;
         std::vector<HeurCandidate> cands;
         results_.clear_heur_results();
         // up to 30 s: the Heuristics row is live meanwhile on a terminal,
         // as in the root portfolio pass (stopped before the injection)
         ::beers::util::LiveRow live_row(
           "Heuristics", [this] { return results_.heur_progress_text(); });
-        dvs_from_rootlp(cands, data_out, dvs_nopoint_cap(), true, true,
-                   "dvs-nopoint");
+        dvs_from_rootlp(cands, data_out,
+                        RoundPoints{data_out->mip_primal_bound},
+                        dvs_nopoint_cap(), true, true, "dvs-nopoint");
         live_row.stop();
         if (results_.heur_results_.empty())
           return;
@@ -440,7 +447,7 @@ namespace beers
             if (::beers::core::root_primal_log())
               std::fprintf(stderr, "[dvs-rootlp] result=skip-at-bound "
                            "best=%.10g time=0.000\n",
-                           double(r.best_point_obj()));
+                           double(r.points.best_obj()));
             r.stopped_at_bound = true;
             return;
           }
@@ -473,7 +480,7 @@ namespace beers
         else
           {
             r.lane_ran = true;
-            dvs_from_rootlp(cands, data_out, dvs_rootlp_time, 0, 0,
+            dvs_from_rootlp(cands, data_out, r.points, dvs_rootlp_time, 0, 0,
                             "dvs-rootlp");
           }
         // Why the root-LP run ended, read before any further run reuses the
@@ -497,7 +504,7 @@ namespace beers
             && budget_.wall_left(data_out) > Real(0))
           {
             const std::size_t nl = cands.size();
-            dvs_from_rootlp(cands, data_out, dvs_rootlp_time, 0, 0,
+            dvs_from_rootlp(cands, data_out, r.points, dvs_rootlp_time, 0, 0,
                             "dvs-rootlp-lift", r.lifted);
             lifted_rootlp_ran = true;
             r.stopped_at_bound = r.stopped_at_bound || r.proves_optimal();
@@ -508,7 +515,7 @@ namespace beers
           }
         if (early_nopoint_due(skip_root_cost, rootlp_result,
                               cands.size() == n0 || !cands.back().found,
-                              r.have_point))
+                              r.points))
           {
             dvs_.dvs_nopoint_done_ = true;
             // This fallback is the lane's biggest single spend
@@ -519,7 +526,7 @@ namespace beers
             // dvs_nopoint_done_, so an earlier set would claim a spend
             // that never happened.
             r.lane_ran = true;
-            dvs_from_rootlp(cands, data_out, dvs_nopoint_cap(),
+            dvs_from_rootlp(cands, data_out, r.points, dvs_nopoint_cap(),
                             true, true, "dvs-nopoint");
             nopoint_ran = true;
           }
@@ -533,11 +540,12 @@ namespace beers
         const RealVector* from = r.lifted;
         const std::size_t n1 = cands.size();
         if (!skip_root_cost && !lifted_rootlp_ran)
-          dvs_from_rootlp(cands, data_out, dvs_rootlp_time, 0, 0,
+          dvs_from_rootlp(cands, data_out, r.points, dvs_rootlp_time, 0, 0,
                           "dvs-rootlp-lift", from);
         if (nopoint_ran && (cands.size() == n1 || !cands.back().found)
-            && !r.have_point() && budget_.wall_left(data_out) > Real(0))
-          dvs_from_rootlp(cands, data_out, dvs_nopoint_cap(), true,
+            && !facts_.point_in_hand(r.points)
+            && budget_.wall_left(data_out) > Real(0))
+          dvs_from_rootlp(cands, data_out, r.points, dvs_nopoint_cap(), true,
                           true, "dvs-nopoint-lift", from);
         r.stopped_at_bound = r.stopped_at_bound || r.proves_optimal();
       }
@@ -546,11 +554,11 @@ namespace beers
       DvsDriver::early_nopoint_due(bool skip_root_cost,
                                    const std::string& rootlp_result,
                                    bool lane_left_no_point,
-                                   const std::function<bool()>& have_point)
+                                   const RoundPoints& points)
         const
       {
         if (!(options_.features.bilevel_dvs_no_point && lane_left_no_point
-              && !have_point() && !dvs_.dvs_nopoint_done_
+              && !facts_.point_in_hand(points) && !dvs_.dvs_nopoint_done_
               && (skip_root_cost || dvs_.engine)))
           return false;
         const char* res = rootlp_result.c_str();

@@ -30,6 +30,7 @@
 #include <beers/core/candidate_injector.h>
 #include <beers/core/greedy_driver.h>
 #include <beers/core/heuristic_budget.h>
+#include <beers/core/heuristic_driver_context.h>
 #include <beers/core/heuristic_engine_state.h>
 #include <beers/core/heuristic_facts.h>
 #include <beers/core/heuristic_latches.h>
@@ -422,8 +423,8 @@ struct GreedyHarness {
   explicit GreedyHarness(const KktModel& kkt)
       : v(kkt.heuristic_view()),
         injector(v, results),
-        driver(v, greedy, rounding, budget, latches, results, options, facts,
-               injector) {
+        ctx{budget, latches, results, options, facts, injector},
+        driver(v, greedy, rounding, ctx) {
     REQUIRE(models::deterministic_effort());
     out.running_time = 0.0;
     out.synthetic_ticks = 0.0;
@@ -442,8 +443,11 @@ struct GreedyHarness {
   beers::core::HeuristicOptions options;
   beers::core::HeuristicFacts facts;
   beers::core::CandidateInjector injector;
+  beers::core::HeuristicDriverContext ctx;
   beers::core::GreedyDriver driver;
   HighsCallbackOutput out;
+  // The points of a run outside a root heuristic pass: the incumbent.
+  beers::core::RoundPoints points() const { return {out.mip_primal_bound}; }
 };
 
 HeurCandidate candidate(HeurCandidate::Producer who, double obj, Point xy) {
@@ -485,7 +489,7 @@ TEST_CASE("driver-completion-on-the-ledger", "[greedy][driver]") {
   {
     GreedyHarness h(bard());
     h.out.mip_solution = {3.0, 6.0, 0, 0, 0, 0, 0};
-    REQUIRE(h.driver.admit_completion(&h.out, "greedy-root"));
+    REQUIRE(h.driver.admit_completion(h.points(), "greedy-root"));
     const bool found = h.driver.greedy_compute_root(&h.out);
     REQUIRE(found);
     CHECK(h.driver.greedy_candidate(found).found);
@@ -498,7 +502,7 @@ TEST_CASE("driver-completion-on-the-ledger", "[greedy][driver]") {
                            h.budget.ledger.left(A::kN) - 0.5);
     h.budget.ledger.charge(h.budget.ledger.admit(true, 0.0, kHighsInf),
                            h.budget.ledger.left(A::kP) - 0.5);
-    CHECK_FALSE(h.driver.admit_completion(&h.out, "greedy-root"));
+    CHECK_FALSE(h.driver.admit_completion(h.points(), "greedy-root"));
   }
 }
 
@@ -534,7 +538,8 @@ TEST_CASE("driver-polish-runs-on-its-grant", "[greedy][driver]") {
     h.budget.ledger.charge(h.budget.ledger.admit(false, 0.0, kHighsInf),
                            h.budget.ledger.left(A::kN) - left);
     REQUIRE(h.budget.ledger.left(A::kN) == Approx(left).margin(1e-12));
-    const HeurCandidate pc = h.driver.polish_candidate(src, {}, &h.out);
+    const HeurCandidate pc =
+        h.driver.polish_candidate(src, {}, &h.out, h.points());
     REQUIRE(h.results.tallies_.size() == 1);
     const T& t = h.results.tallies_[0];
     CHECK(t.calls == 1);
@@ -580,7 +585,8 @@ TEST_CASE("driver-polish-improvement-bar", "[greedy][driver]") {
     GreedyHarness h(bard());
     HeurCandidate s = src;
     s.duals = {1, 0, 0, 0, 0};
-    const HeurCandidate pc = h.driver.polish_candidate(s, cands, &h.out);
+    const HeurCandidate pc =
+        h.driver.polish_candidate(s, cands, &h.out, h.points());
     if (pc.found) {
       CHECK(pc.obj == Approx(-7.0).margin(1e-9));
       CHECK(std::strcmp(pc.tag, "[round-cand]") == 0);
@@ -613,7 +619,8 @@ TEST_CASE("driver-polish-bar-counts-only-integral-candidates",
     GreedyHarness h(bard_int());
     HeurCandidate s = candidate(P::kGreedy, -6.0, {1.0, 1.75});
     s.duals = {1, 0, 0, 0, 0};
-    const HeurCandidate pc = h.driver.polish_candidate(s, cands, &h.out);
+    const HeurCandidate pc =
+        h.driver.polish_candidate(s, cands, &h.out, h.points());
     if (pc.found) CHECK(pc.obj == Approx(-7.0).margin(1e-9));
     return pc.found;
   };
