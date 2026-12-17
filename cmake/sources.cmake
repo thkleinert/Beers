@@ -478,6 +478,7 @@ set(highs_headers
     ../beers/mip/LambdaCleanupTrace.h
     ../beers/mip/LambdaProbe.h
     ../beers/mip/PairRestartState.h
+    ../beers/mip/RepairLp.h
     ../beers/mip/RootPrimalState.h
     ../beers/mip/SdRootState.h
     ../beers/mip/UserSolutionState.h
@@ -531,6 +532,7 @@ set(highs_headers
     ../beers/core/kkt_heuristics.h
     ../beers/core/sd_exact_row.h
     ../beers/core/kkt_model.h
+    ../beers/core/kkt_pair.h
     ../beers/core/kkt_reformulation.h
     ../beers/core/lambda_bound_derivation.h
     ../beers/core/ll_presolve.h
@@ -702,6 +704,7 @@ set(beers_support_headers
     ../beers/mip/MipSolverDataTypes.h
     ../beers/mip/PairRestartState.h
     ../beers/mip/ProbeSideThread.h
+    ../beers/mip/RepairLp.h
     ../beers/mip/RootPrimalState.h
     ../beers/mip/SdRootState.h
     ../beers/mip/SeparationDiagnostics.h

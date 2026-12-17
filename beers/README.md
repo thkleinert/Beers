@@ -183,7 +183,7 @@ postsolve stack under `presolve/` (`ComplementarityPresolve.cpp`, `PostsolveAffi
 those of the forked solver object under `lp_data/` (`SolverSimplexMembers.cpp`,
 `SolverBilevelMembers.cpp`); those forked files keep the
 upstream members and the calls. The free Beers helpers that the forked MIP files call are declared in `mip/SeparationHelpers.h`,
-`mip/MipSolverHelpers.h`, `mip/RepairLp.h` and `mip/PropagationPreTests.h`. The Beers types and
+`mip/MipSolverHelpers.h`, `mip/RepairLp.h` (also the state of the certification repair LP) and `mip/PropagationPreTests.h`. The Beers types and
 declarations that the forked headers need outside their classes are in `mip/ComplementarityPairCheck.h`,
 `mip/DeferredSolution.h`, `mip/MipSolverDataTypes.h`, `mip/ProbeSideThread.h`, `mip/Forward.h`,
 `mip/ComplProbeState.h` (the state of the complementarity probe), `mip/MipLimits.h` (the

@@ -1315,7 +1315,7 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
         mipdata.sd_root_.sd_first_lp_iters =
             (HighsInt)first_result.simplex_iterations;
         // The first LP's work in LP work units: the same unit as the main
-        // LP's effort(), which firstlp_ticks_ reads.
+        // LP's effort(), which root_lp_.firstlp_ticks_ reads.
         mipdata.sd_root_.sd_first_lp_ticks = first_result.work;
         first_lp_basis_kept = mipdata.sd_root_.sd_first_lp_basis.valid;
       }

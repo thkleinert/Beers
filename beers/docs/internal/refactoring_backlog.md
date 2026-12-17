@@ -56,23 +56,20 @@ drivers and the state it reads, not the whole `HeuristicManager`.
   change the heuristics report.
 - **Smaller.** Every driver constructor takes the same six shared
   references; the strategy-cut diagnostic lives in `HeuristicReport` and
-  keeps a counter on the manager; `KktView` exposes the whole lower-level
-  presolve object; `kkt_model.h` includes the PADM header for one enum; the
-  header comment of `BilevelGreedy::run` says it returns true only for a
-  strictly better point while the code returns true for any point produced,
-  and its fallback path without duals still applies the strict test.
-- **Pair storage.** `KktModel` keeps the pairs as four lockstep vectors
-  beside the per-pair record the MIP side has; one record type with a flag
-  for "registered" removes the lockstep rule.
+  keeps a counter on the manager; the header comment of
+  `BilevelGreedy::run` says it returns true only for a strictly better point
+  while the code returns true for any point produced, and its fallback path
+  without duals still applies the strict test.
 
 ## MIP layer (`beers/mip`, `beers/forked/mip`)
 
-- **Certification repair LP.** Four loose fields on `HighsMipSolverData` and
-  a block of about 230 lines inside the upstream function
-  `transformNewIntegerFeasibleSolution`.
-- **Loose clusters on `HighsMipSolverData`.** The asynchronous incumbent
-  limits and the root-LP flags; `LambdaCleanup.h` and `LambdaProbe.h` are
-  members by value.
+- **`LambdaCleanup.h` and `LambdaProbe.h` in `HighsMipSolverData.h`.**
+  `lambda_cleanup_`, `lambda_probe_` and `root_overlay_worker_` are members
+  by value.  Owned pointers alone would not keep the two headers from the
+  includers: `HighsSearch.h` (a `LambdaProbeWorker` by value) and
+  `UserSolutionState.h` (a `LambdaCleanupWorker` by value) include them too.
+  Keeping the two headers from the includers takes the workers out of
+  those two headers as well.
 - **Pair model view.** `LambdaCleanup` and `LambdaProbe` take the whole
   `HighsMipSolverData`; a narrow view of the pair model would let both be
   tested on their own.

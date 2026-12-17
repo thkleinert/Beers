@@ -92,6 +92,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   (`GreedyDriver::run_completion`), and the pass takes the drivers and the
   state it reads instead of the whole `HeuristicManager`; no change in
   behaviour. Closes the backlog item (#567).
+- `KktModel` keeps each column-based complementarity pair as one record
+  (`beers/core/kkt_pair.h`: columns, kind, reference bound) instead of four parallel vectors, and `BilevelRounding` reads the
+  records; `KktView` exposes the five accessors of the lower-level presolve
+  the heuristics read instead of the object, and `kkt_model.h` includes
+  `beers/padm/relaxation_mode.h` instead of the PADM reformulation header;
+  no change in behaviour (#568).
 - Heuristic ledger wrap-up (#461): the ledger line of the heuristics report
   ends with the root's no-point spend above N that the tree does not count
   (`N forgiven`), so that left = max(0, allowance - spent + forgiven) holds
@@ -116,6 +122,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   variable, sign of the logical column, basis condition) are in
   `beers/lp_iface/LpEngineConventions.h`, the three status maps side by
   side in `BeersHighsConversions.h`; no change in behaviour.
+- The certification repair LP of a new integer-feasible point runs in its
+  own member of the MIP solver data with one owned state, and the
+  asynchronous incumbent limits and the root-LP flags are one owned type
+  each; no change in behaviour.
 - The node route's engine solve takes its mode (cold route, primal
   simplex, auxiliary LP, work left) as a `SolveMode` parameter instead of
   member flags set before the call and reset after it; no change in

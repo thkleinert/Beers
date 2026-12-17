@@ -90,7 +90,7 @@ struct MipCounters {
   // time.  Keeps the solving report from mislabelling node work as "root
   // heuristics".
   double user_solution_cb_node_time_ = 0.0;
-  // -V counters: repairs that found repair_lp_ without a basis (solved cold
+  // -V counters: repairs that found repair_.lp_ without a basis (solved cold
   // on a rebuilt LP), and warm solves redone cold
   int64_t repair_no_basis_ = 0;
   int64_t repair_cold_redo_ = 0;
