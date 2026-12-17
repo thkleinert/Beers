@@ -3,8 +3,9 @@
 /// @brief  HeuristicReport: what the KKT heuristics print -- the root
 ///         heuristics table, the per-engine attribution lines, the display
 ///         names and tree-table source letters of the engine rows, the
-///         heuristics report of the solving report (-V).  It reads the results table and the
-///         tallies (heuristic_results.h) and, for the report's ledger
+///         heuristics report of the solving report (-V).  It reads the
+///         results table and the tallies (heuristic_results.h) and, for
+///         the report's ledger
 ///         lines and letters, the heuristic ledgers and the registered
 ///         user heuristics.
 ///
