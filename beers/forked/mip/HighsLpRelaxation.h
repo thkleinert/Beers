@@ -29,6 +29,14 @@ class HighsPseudocost;
 class HighsMipWorker;
 
 #include "beers/mip/DeferredSolution.h"
+#include "beers/mip/FaceLaneState.h"
+#include "beers/mip/FreeSideState.h"
+#include "beers/mip/LpRelaxationScratch.h"
+#include "beers/mip/LpSolvePurpose.h"
+#include "beers/mip/ProbeChainState.h"
+#include "beers/mip/RelaxationSolveSettings.h"
+#include "beers/mip/RootLpState.h"
+#include "beers/mip/SharedWriteState.h"
 #include "beers/mip/SolveWork.h"
 
 class HighsLpRelaxation {
@@ -79,54 +87,25 @@ class HighsLpRelaxation {
   // Its per-solve recipe (request set-up and restore, status mapping, the
   // copy recipe, the basis in the tree's form).
   BeersObjectLp lp_object_;
-  // Sticky LP configuration the relaxation owns, written into the solver
-  // object's options (applySettings); the members below are the per-solve
-  // request fields run() passes to every solve (see makeRequest()).
-  LpSettings lp_settings_;
-  // The simplex variant of every simplex solve (setSimplexMethod).
-  LpMethod simplex_method_ = LpMethod::kDualSimplex;
-  // Objective cutoff of every solve (setObjectiveLimit), in the LP's
-  // (minimisation) sense.
-  double objective_cutoff_ = kHighsInf;
-  // Absolute stop on effort() for simplex solves (setWorkDeadline).  Not
-  // copied: a copy starts without one, as a copied Highs started without
-  // the owner's interrupt callback.
-  double work_deadline_ = kHighsInf;
+  // The sticky solve configuration: LP settings, the per-solve request
+  // fields run() passes to every solve (see makeRequest()) and the recovery
+  // switch (beers/mip/RelaxationSolveSettings.h).
+  beers::mip::RelaxationSolveSettings solve_settings_;
 
   std::vector<LpRow> lprows;
 
   std::vector<std::pair<HighsInt, double>> fractionalints;
   std::vector<double> dualproofvals;
   std::vector<HighsInt> dualproofinds;
-  // computeBasicDegenerateDuals: candidate columns (~col for the upper side)
-  std::vector<HighsInt> degenerateCands_;
-  // resolveLp's objective sum: the columns with a nonzero cost and
-  // the costs they were taken from (rebuilt when the costs change).
-  std::vector<HighsInt> objNonzeroCols_;
-  std::vector<double> objCostCopy_;
+  // Work buffers and the objective-sum cache of the members below
+  // (beers/mip/LpRelaxationScratch.h).
+  mutable beers::mip::LpRelaxationScratch scratch_;
   HighsCDouble lpObjectiveSum(const std::vector<double>& col_value);
   std::vector<double> dualproofbuffer;
   std::vector<double> colLbBuffer;
   std::vector<double> colUbBuffer;
-  // Role of each model column in the complementarity pairs, for
-  // keepModelFreeSides: a pair dual (the second member of a column or row
-  // pair), a pair primal (the first member of a column pair) or neither.
-  // Rebuilt whenever the model's column or pair counts differ from the ones
-  // it was built for.
-  enum PairRole : uint8_t { kNotInPair = 0, kPairPrimal = 1, kPairDual = 2 };
-  std::vector<uint8_t> pairRole_;
-  // keepModelFreeSides is off on this relaxation (passDomainBoundsExactly)
-  // until the next model load.
-  bool domainBoundsExact_ = false;
-  // Columns whose LP bounds keepModelFreeSides left looser than the
-  // domain's at the last model load.
-  HighsInt numFreeSideCols_ = 0;
-  HighsInt pairRoleNumCol_ = -1;
-  size_t pairRoleNumPairs_ = 0;
-  size_t pairRoleNumRowPairs_ = 0;
-  // The bounds changeColBounds / changeColBoundsRange pass to the LP.
-  std::vector<double> boundEditLower_;
-  std::vector<double> boundEditUpper_;
+  // The free-side rule's state (beers/mip/FreeSideState.h).
+  beers::mip::FreeSideState free_sides_;
   // B^{-1} row / Farkas ray scratch.
   LpSparseVector row_ep;
   HighsSparseVectorSum row_ap;
@@ -144,109 +123,35 @@ class HighsLpRelaxation {
   Status status;
   bool adjustSymBranchingCol;
   bool solved_first_lp;
-  HighsInt root_seed_later_rows_ = -1;
   HighsMipWorker* worker_;
   // The solve-work tally this relaxation's LPs book into (setWorkTally;
   // nullptr: none, as on every copy).
   beers::mip::LpWorkTally* work_tally_ = nullptr;
-  // Side-thread copy (a parallel root-probe worker): run/resolveLp must never touch
-  // shared MIP state -- no addIncumbent/trySolution, no clique extraction,
-  // no live global-domain reads, no shared-profiling calls.  Set
-  // explicitly on the worker's copy of the main probe LP, and carried by the
-  // copy constructor together with the proof context below: a copy of a
-  // side-thread LP is made and solved on that same thread (the pre-sniff
-  // copy in ProbePass), so it must keep the same rules.  The copy of a
-  // main-thread LP stays a main-thread LP.  (issue #125)
-  bool side_thread_mode_ = false;
-  // Non-null while shared writes are deferred (the parallel root probe, on
-  // every LP its workers solve, worker 0 included): incumbent candidates go
-  // here instead of addIncumbent/trySolution, and proofs skip the clique
-  // extraction.  Never copied; the owner sets it per LP.
-  std::vector<DeferredSolution>* deferred_solutions_ = nullptr;
-  std::string root_lp_method_ = "dual simplex";
-  HighsInt root_lp_method_iters_ = -1;
-  double root_lp_ipm_time_ = 0.0;
-  double root_lp_crossover_time_ = 0.0;
-  HighsInt root_lp_crossover_iters_ = -1;
-  // Simplex work spent on the next solve outside lpsolver's own run: the race
-  // dual's discarded iterations and the winner's crossover pivots, or the SD
-  // probe's cold solve behind a vacuous-gate seed.  run() adds it to that
-  // solve's iteration count once, so numlpiters / avgSolveIters -- and the
-  // root-derived limits built on them (firstrootlpiters, avgrootlpiters:
-  // node LP, RENS/RINS, feasibility pump, root re-solve caps) -- see the
-  // cold solve's cost rather than a ~0-iteration warm finish.
-  HighsInt root_work_credit_iters_ = 0;
-  std::function<void()> root_lp_done_hook_;
-  // Race-free dual-proof context for side-thread copies: a PRISTINE baseline
-  // domain (the worker's pass-start snapshot -- thread-private, without
-  // pass-local decisions or the forced side, so computeDualProof folds those
-  // into the rhs and the proof globalizes) and the cutoff the LP solves
-  // under. When unset, side-thread copies build no proofs at all (the
-  // default storeDual*Proof baseline is the LIVE global domain -- a race).
-  const HighsDomain* side_thread_proof_domain_ = nullptr;
-  double side_thread_proof_cutoff_ = -kHighsInf;
-  // Dual proofs this LP built whose clique extraction was skipped because
-  // shared writes are deferred (issue #125).  Mutable: computeDualProof is
-  // const.  Read by the parallel probe's trace.
-  mutable int64_t deferred_proofs_ = 0;
-  // When false, iteration-limit/error exits in run() return kError instead
-  // of the IPM / from-scratch-presolve recovery re-solves. Probe LPs set
-  // this: a recovery solve costs orders of magnitude more than the probe LP
-  // itself and replaces the warm basis wholesale; "no valid bound" is the
-  // correct probe semantics for a limit-out.
-  bool allow_recovery_resolve_ = true;
-  bool tree_lp_trace_context_ = false;
-  bool beers_lp_sepa_context_ = false;  // follow-up: node separation / aging re-solves
-  // A tree node's solve at any MIP level (main and sub-MIP trees), and
-  // a strong-branching trial session on the node's LP (the integer-tree
-  // route).
-  bool beers_lp_mip_tree_context_ = false;
-  bool beers_lp_trial_context_ = false;
-  // A node's solve of a heuristic search on this LP copy (the dive route).
-  bool beers_lp_dive_context_ = false;
-  // This LP is a primal heuristic's own LP (setBeersLpHeuristicLp): every
-  // solve is an auxiliary request.  Not copied by the copy constructor.
-  bool beers_lp_heuristic_lp_ = false;
-  // This is the complementarity probe's private LP copy (compl_probe_.lp;
-  // not copied by the copy constructor: the pre-sniff copy and the parallel
-  // pass's worker copies get it explicitly).
-  bool beers_lp_probe_context_ = false;
-  // This is the main MIP's root LP during the root evaluation (not copied
-  // by the copy constructor).
-  bool beers_lp_root_context_ = false;
-  // The last solve's engine outcome under kLpHintComplProbe: 0 not
-  // routed, 1 engine accepted, -1 declined to native, 2 routed but not
-  // engine-shaped (native).
-  int last_probe_engine_ = 0;
-  bool probe_ckpt_ = false;  // beersLpProbeCheckpoint holds an engine checkpoint
-  // kProbeChainCappedRows: the last probe side was an engine solve
-  // stopped by its iteration cap; the point and the basic columns of the
-  // checkpoint (taken after an Optimal solve on a large enough LP).
-  bool probe_last_capped_ = false;
-  bool probe_base_x_ = false;
-  std::vector<double> probe_base_col_, probe_base_row_;
-  std::vector<uint8_t> probe_base_basic_;
-  bool probe_last_chained_ = false;
+  // The side-thread rule, its proof context and the deferral of shared
+  // writes (beers/mip/SharedWriteState.h).
+  beers::mip::SharedWriteState shared_writes_;
+  // The root LP's method report, work credit and done hook
+  // (beers/mip/RootLpState.h).
+  beers::mip::RootLpState root_lp_;
+  // What the coming solves are for (scoped purposes and roles); see
+  // beers/mip/LpSolvePurpose.h.
+  beers::mip::LpSolvePurpose purpose_;
+  // The probe route's checkpoint chain (beers/mip/ProbeChainState.h).
+  beers::mip::ProbeChainState probe_chain_;
   // solveRequest.  Nothing records the solve here: the node-LP trace
   // that did was removed with the fork's simplex tuning.
   LpReturn solveTraced(const LpSolveRequest& request, LpSolveResult& result);
   // The solver object's set-up of the main constructor.
   void setUpSolver();
-  // getMatrixView's column-wise copy of a row-wise matrix.
-  mutable HighsSparseMatrix matrix_scratch_;
-  // computeLPDegneracy's basis statuses.
-  mutable std::vector<LpBasisStatus> degeneracy_cstat_, degeneracy_rstat_;
   // HighsProfiling::solveCall on the MIP's shared profiler; a no-op on a
   // side-thread LP (the profiler's per-thread slots are indexed by the
   // scheduler's thread number, 0 on every side thread).
   void sharedProfilingSolveCall(const char* model);
 
-  bool node_resolve_active_ = false;  // true only inside resolveLp's run() call
-
   // The per-solve request of every solve of this LP: time limit, cutoff and,
   // for a simplex method, the work deadline.
   LpSolveRequest makeRequest(LpMethod method) const;
-  // configure(lp_settings_).
+  // configure(solve_settings_.lp).
   void applySettings();
   // One solve of the LP with makeRequest(method) and `hints`; `trace`
   // routes it through solveTraced; `interrupt`, when given, is the
@@ -274,50 +179,35 @@ class HighsLpRelaxation {
   HighsLpRelaxation(const HighsLpRelaxation& other);
   ~HighsLpRelaxation();
 
-  // Called only around HighsSearch::evaluateNode's main solve. Root, probing,
-  // and heuristic calls cannot become tree records through resolveLp alone.
-  void setTreeLpTraceContext(bool tree) { tree_lp_trace_context_ = tree; }
-  // The separation route: the re-solves of a tree node's separation
-  // rounds (resolveLp after addCuts, the re-solve inside
-  // performAging / removeCuts) under the tree route of the model, so the
-  // engine absorbs the row events instead of being evicted by a
-  // native solve.  Set by the tree search around node separation and the
-  // conflict-path aging; roots, probes and heuristics stay native.
-  void setBeersLpSepaContext(bool on) { beers_lp_sepa_context_ = on; }
-  // The integer-tree route: the node LPs of
-  // trees the pair-tree route does not cover (a model with integer
-  // columns or without complementarity pairs, any sub-MIP's tree), their
-  // separation, aging and conflict re-solves and, inside a trial context,
-  // their strong-branching trials and the re-solve that restores the node
-  // (kLpHintMipTree, kLpHintTrial).  Set by the tree search around a
-  // node's evaluation and around its strong branching; roots, probes and
-  // heuristic searches stay off the route.
-  void setBeersLpMipTreeContext(bool on) { beers_lp_mip_tree_context_ = on; }
-  void setBeersLpTrialContext(bool on) { beers_lp_trial_context_ = on; }
-  // The dive route: the node LPs of a heuristic
-  // search on this LP, a private copy of a relaxation's LP (the dives of
-  // the root and node heuristics, the complementarity neighbourhood
-  // search), and those nodes' conflict re-solves.  Under this context
-  // solveLpWith sets kLpHintDive with the hint the model's tree nodes
-  // carry; the request keeps its work deadline (setWorkDeadline).  Set by
-  // the heuristic search around a node evaluation.
-  void setBeersLpDiveContext(bool on) { beers_lp_dive_context_ = on; }
+  // Sets one solve purpose (beers::mip::LpSolvePurpose) of `lp` to `on`
+  // for the guard's lifetime and restores the value it had when the guard
+  // ends.  With lp == nullptr the guard does nothing.  The callers: the tree
+  // search (separation, mip_tree, trial, dive), the default node relaxation
+  // (tree_trace), evaluateRootNode (root) and resolveLp (node_resolve).
+  class PurposeScope {
+   public:
+    using Flag = bool beers::mip::LpSolvePurpose::*;
+    PurposeScope(HighsLpRelaxation* lp, Flag flag, bool on = true)
+        : flag_(lp ? &(lp->purpose_.*flag) : nullptr),
+          saved_(flag_ ? *flag_ : false) {
+      if (flag_) *flag_ = on;
+    }
+    ~PurposeScope() {
+      if (flag_) *flag_ = saved_;
+    }
+    PurposeScope(const PurposeScope&) = delete;
+    PurposeScope& operator=(const PurposeScope&) = delete;
+
+   private:
+    bool* flag_;
+    bool saved_;
+  };
   // The LP of a stock rounding heuristic (randomized rounding, the
   // line-search rounding's rounded point): an LP of its own over the
   // continuous columns once the integer columns are fixed.  Its solves
   // carry kLpHintAuxiliary (tally row `rounding`): the first one the cold route, behind the LP presolve when
   // the LP runs with it, or a warm solve from the root basis it was given.
   void setBeersLpHeuristicLp();
-  // The root route: the warm solves of a root LP that holds a basis
-  // (separation rounds, cut aging, re-solves after propagated or
-  // reduced-cost-fixed bounds, and a first solve after loadModel from a
-  // basis), so the engine absorbs the cut rows in place.  The main MIP's root
-  // of a pure-pair model runs under the pair-tree route's settings
-  // (kLpHintBilevelRoot with kLpHintBilevelPairTree); the root of a model with
-  // integer columns or without pairs and every sub-MIP's root under the
-  // integer-tree route's (kLpHintBilevelRoot with kLpHintMipTree).  Set by
-  // evaluateRootNode on the root LP.
-  void setBeersLpRootContext(bool on) { beers_lp_root_context_ = on; }
   // The probe route: the complementarity probe's warm re-solves
   // (compl_probe_.lp past its first solve, main thread) on the engine,
   // kLpHintComplProbe.
@@ -326,7 +216,7 @@ class HighsLpRelaxation {
   // (bilevel_simplex_solver=highs) keeps the route and its mechanics (pre-sniff warm
   // solve, cap-out miss run) off.
   bool beersLpProbeEnabled() const;
-  void setBeersLpProbeContext(bool on) { beers_lp_probe_context_ = on; }
+  void setBeersLpProbeContext(bool on) { purpose_.probe = on; }
   // Every forced side starts from the engine checkpoint of the pass base
   // (taken by beersLpProbeCheckpoint after the warm solve, seeding the engine
   // from that native optimum if none is loaded); beersLpProbeRestore reinstalls
@@ -337,18 +227,14 @@ class HighsLpRelaxation {
   // kProbeChainCappedRows.  The base re-solve passes none and always
   // restores.
   void beersLpProbeRestore(const HighsDomain* dom = nullptr);
-  bool lastProbeChained() const { return probe_last_chained_; }
+  bool lastProbeChained() const { return probe_chain_.last_chained; }
   // After a probe solve: records whether an engine side stopped at its
   // iteration cap (kProbeChainCappedRows).
   void beersLpProbeAfterSolve(Status st);
-  bool beersLpProbeHasCheckpoint() const { return probe_ckpt_; }
+  bool beersLpProbeHasCheckpoint() const { return probe_chain_.checkpoint; }
   // A new pass: forget the previous pass's checkpoint.
-  void beersLpProbeResetCheckpoint() {
-    probe_ckpt_ = false;
-    probe_last_capped_ = false;
-    probe_base_x_ = false;
-  }
-  int lastProbeEngineOutcome() const { return last_probe_engine_; }
+  void beersLpProbeResetCheckpoint() { probe_chain_.resetCheckpoint(); }
+  int lastProbeEngineOutcome() const { return probe_chain_.engine_outcome; }
 
   void setProfiling(HighsProfiling* profiling);
   // A private profiling target for a copy solved off the MIP's solve thread
@@ -546,36 +432,8 @@ class HighsLpRelaxation {
                          FaceCanonStats& stats,
                          std::chrono::steady_clock::time_point t0,
                          HighsInt depth);
-  // faceCanonicalPoint's own LP (a copy of the node LP with face bounds) and
-  // its warm-start state: an LP on its own solver object (with the MIP's
-  // node-LP engine options, BeersObjectLp::setUpRouted), created on first
-  // use and kept across nodes.  Solved under kLpHintBilevelCleanup, so the
-  // solver object's resident Beers LP cleanup lane answers it
-  // (bilevel_simplex_solver=beers-lp); the built-in simplex solves it
-  // otherwise.  No raw solver is involved.
-  std::unique_ptr<BeersObjectLp> face_lp_;
-  std::vector<LpIndex> face_edit_index_, face_redit_index_;
-  std::vector<double> face_edit_lower_, face_edit_upper_;
-  std::vector<double> face_redit_lower_, face_redit_upper_;
-  // Rebuild signature of the face LP: each row's origin and cut-pool slot,
-  // the slot's occupancy generation (a recycled slot holds another cut), the
-  // restart count (model rows change) and the total nonzero count.
-  std::vector<std::pair<HighsInt, HighsInt>> face_sig_rows_;
-  std::vector<uint32_t> face_sig_gen_;
-  HighsInt face_sig_restarts_ = -1;
-  int64_t face_sig_nnz_ = -1;
-  std::vector<double> face_col_lower_, face_col_upper_, face_row_lower_,
-      face_row_upper_;
-  // Anatomy only (BEERS_FACE_CANON_STATS): the previous call's node
-  // bounds and fix marks.
-  std::vector<double> face_prev_lo_, face_prev_up_;
-  std::vector<uint8_t> face_prev_fix_, face_prev_rfix_;
-  // Depth of the previous face solve (-1 none) and the node-basis scratch
-  // of the start rule.
-  HighsInt face_prev_depth_ = -1;
-  bool face_start_off_ = false;  // a node start failed: rule off (sticky)
-  LpBasis face_node_basis_;
-  LpBasis face_prev_basis_;  // the face optimum before a node start
+  // The face lane's LP and state (beers/mip/FaceLaneState.h).
+  beers::mip::FaceLaneState face_;
 
  public:
   // Zero-copy view of A, column-wise (model rows, then cut rows, in each
@@ -677,9 +535,9 @@ class HighsLpRelaxation {
   Status getStatus() const { return status; }
 
   int64_t getNumLpIterations() const { return numlpiters; }
-  // See root_work_credit_iters_.
+  // See root_lp_.work_credit_iters.
   void creditRootWork(HighsInt iters) {
-    if (iters > 0) root_work_credit_iters_ += iters;
+    if (iters > 0) root_lp_.work_credit_iters += iters;
   }
 
   bool integerFeasible() const {
@@ -702,8 +560,8 @@ class HighsLpRelaxation {
 
   // Mark this relaxation as a detached side-thread copy (parallel root-probe
   // worker).
-  void setSideThreadMode() { side_thread_mode_ = true; }
-  bool sideThreadMode() const { return side_thread_mode_; }
+  void setSideThreadMode() { shared_writes_.side_thread = true; }
+  bool sideThreadMode() const { return shared_writes_.side_thread; }
 
   // Defer shared writes (parallel root probe): incumbent candidates are
   // appended to `sink` (nullptr ends the deferral) and dual proofs skip the
@@ -711,28 +569,28 @@ class HighsLpRelaxation {
   // rule (no fractionality scan, so no candidates); with one, and with a
   // proof context, it scans against the pristine baseline domain.
   void setDeferredSharedWrites(std::vector<DeferredSolution>* sink) {
-    deferred_solutions_ = sink;
+    shared_writes_.deferred_solutions = sink;
   }
   bool sharedWritesDeferred() const {
-    return side_thread_mode_ || deferred_solutions_ != nullptr;
+    return shared_writes_.side_thread || shared_writes_.deferred_solutions != nullptr;
   }
-  int64_t deferredProofs() const { return deferred_proofs_; }
+  int64_t deferredProofs() const { return shared_writes_.deferred_proofs; }
   // Fold a short-lived copy's count into this LP's (the pre-sniff copy).
   void absorbDeferredProofs(const HighsLpRelaxation& copy) {
-    deferred_proofs_ += copy.deferred_proofs_;
+    shared_writes_.deferred_proofs += copy.shared_writes_.deferred_proofs;
   }
 
   // Enable dual-proof harvest on a side-thread copy: `baseline` must be a
-  // thread-private pristine domain (see side_thread_proof_domain_) that
+  // thread-private pristine domain (see shared_writes_.proof_domain) that
   // outlives the copy; `cutoff` the objective limit of the coming solves.
   void setSideThreadProofContext(const HighsDomain* baseline, double cutoff) {
-    side_thread_proof_domain_ = baseline;
-    side_thread_proof_cutoff_ = cutoff;
+    shared_writes_.proof_domain = baseline;
+    shared_writes_.proof_cutoff = cutoff;
   }
 
   // Disable the IPM / presolve recovery re-solves on limit/error exits
   // (probe LPs: treat a limit-out as "no valid bound").
-  void setNoRecoveryResolve() { allow_recovery_resolve_ = false; }
+  void setNoRecoveryResolve() { solve_settings_.recovery_resolve = false; }
 
   double computeBestEstimate(const HighsPseudocost& ps) const;
 
@@ -901,7 +759,7 @@ class HighsLpRelaxation {
                           double* lower, double* upper);
   // Columns whose LP bounds keepModelFreeSides left looser than the
   // domain's at the last model load.
-  HighsInt numFreeSideCols() const { return numFreeSideCols_; }
+  HighsInt numFreeSideCols() const { return free_sides_.num_free_side_cols; }
   // Pass the domain's column bounds to the LP as they are, and stop
   // applying keepModelFreeSides on this relaxation until the next model
   // load.  Returns true iff some
@@ -935,7 +793,7 @@ class HighsLpRelaxation {
   // configured value (relaxationSettings: mip_feasibility_tolerance).
   void setPrimalFeasibilityTolerance(double tol);
   double primalFeasibilityTolerance() const {
-    return lp_settings_.primal_feasibility_tolerance;
+    return solve_settings_.lp.primal_feasibility_tolerance;
   }
   // The simplex variant of the following simplex solves (sticky):
   // kDualSimplex or kPrimalSimplex.
@@ -953,7 +811,7 @@ class HighsLpRelaxation {
   // Absolute stop on effort() for the following simplex solves (sticky);
   // kHighsInf = none.  A stopped solve has status kWorkLimit (run() returns
   // kError).
-  void setWorkDeadline(double deadline) { work_deadline_ = deadline; }
+  void setWorkDeadline(double deadline) { solve_settings_.work_deadline = deadline; }
 
   const HighsMipSolver& getMipSolver() const { return mipsolver; }
 
@@ -1080,7 +938,7 @@ class HighsLpRelaxation {
                                     double num_nz);
   // Rows appended to the model after the strong-duality block's first LP
   // when its basis seeds the root (-1: the root was not seeded from it).
-  void setRootSeedLaterRows(HighsInt n) { root_seed_later_rows_ = n; }
+  void setRootSeedLaterRows(HighsInt n) { root_lp_.seed_later_rows = n; }
   // The gate of the strong-duality block's own LPs (the first LP, the
   // extended formulation), named `what` in the -V trace: raceGateReason.
   static bool blockLpRaceEligible(const HighsMipSolver& mipsolver,
@@ -1097,17 +955,17 @@ class HighsLpRelaxation {
   // rootLpMethodIters() < 0 means the caller's own LP-iteration count is
   // the right figure (the method ran on lpsolver itself).
   void resetRootLpMethod();
-  const std::string& rootLpMethod() const { return root_lp_method_; }
-  HighsInt rootLpMethodIters() const { return root_lp_method_iters_; }
+  const std::string& rootLpMethod() const { return root_lp_.method; }
+  HighsInt rootLpMethodIters() const { return root_lp_.method_iters; }
   // For an IPM winner: its IPM and crossover wall time, and crossover
   // iterations; rootLpCrossoverIters() < 0 when the winner was a simplex.
-  double rootLpIpmTime() const { return root_lp_ipm_time_; }
-  double rootLpCrossoverTime() const { return root_lp_crossover_time_; }
-  HighsInt rootLpCrossoverIters() const { return root_lp_crossover_iters_; }
+  double rootLpIpmTime() const { return root_lp_.ipm_time; }
+  double rootLpCrossoverTime() const { return root_lp_.crossover_time; }
+  HighsInt rootLpCrossoverIters() const { return root_lp_.crossover_iters; }
   // Called once, right after the next simplex solve returns (before run()
   // logs anything about its status); the live Root row stops here.
   void setRootLpDoneHook(std::function<void()> f) {
-    root_lp_done_hook_ = std::move(f);
+    root_lp_.done_hook = std::move(f);
   }
 
   const std::vector<std::pair<HighsInt, double>>& getFractionalIntegers()
@@ -1122,12 +980,12 @@ class HighsLpRelaxation {
   double getObjective() const { return objective; }
 
   HighsInt iterationLimit() const {
-    return lp_settings_.iteration_limit >= kLpCountInf
+    return solve_settings_.lp.iteration_limit >= kLpCountInf
                ? kHighsIInf
-               : static_cast<HighsInt>(lp_settings_.iteration_limit);
+               : static_cast<HighsInt>(solve_settings_.lp.iteration_limit);
   }
   void setIterationLimit(HighsInt limit = kHighsIInf) {
-    lp_settings_.iteration_limit =
+    solve_settings_.lp.iteration_limit =
         limit >= kHighsIInf ? kLpCountInf : static_cast<LpCount>(limit);
     applySettings();
   }
