@@ -281,7 +281,7 @@ void DualSimplex::computeExactWeights() {
   // Method (deterministic): blocked BTRANs when the iterations' unit
   // BTRANs run both triangle passes as dense loops (rows of B^{-1} are
   // dense); unit hyper-sparse BTRANs otherwise.
-  int method = cfg_.seedMode == 1 ? 0 : cfg_.seedMode == 2 ? 1 : -1;
+  int method = overrides_.seedMode == 1 ? 0 : overrides_.seedMode == 2 ? 1 : -1;
   if (method < 0)
     method = !factor_.pathState(SolveClass::kRow, 2).hyper && !factor_.pathState(SolveClass::kRow, 3).hyper ? 0 : 1;
   if (method == 0 && factor_.rowNormsSquared(s.w.data())) {
@@ -412,8 +412,8 @@ void DualSimplex::applyColumnDelta(IndexedVector& g) {
 // warm solve after new costs for every column, where the wrong signs are
 // the LP's own costs, as from the slack basis).
 void DualSimplex::choosePhase1ByCount(const std::vector<int32_t>* cand) {
-  if (cfg_.dualPhase1 != 3 || phase1Active_ || solvePhase1Choice_ >= 0) return;
-  if (cfg_.phase1LargeRows > 0 && m_ >= cfg_.phase1LargeRows) return;  // phase 1 on every large wrong sign
+  if (overrides_.dualPhase1 != 3 || phase1Active_ || solvePhase1Choice_ >= 0) return;
+  if (overrides_.phase1LargeRows > 0 && m_ >= overrides_.phase1LargeRows) return;  // phase 1 on every large wrong sign
   const DualState& s = state_;
   const double limit = kPhase1SwitchIters;
   int64_t count = 0;

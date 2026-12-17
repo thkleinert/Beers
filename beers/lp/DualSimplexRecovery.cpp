@@ -532,7 +532,7 @@ Result DualSimplex::solveFromBasisMin(const LpBasis& basis, const Request& reque
     }
     return (counters_.extraCycles[kXColdEntry] += cycles() - entry0_, coldEntry_ = true, iterate(request, res));
   }
-  if (cfg_.exchangeRestore && exchangeToBasis(basis)) {
+  if (overrides_.exchangeRestore && exchangeToBasis(basis)) {
     ++counters_.coldExchanges;
     exportBoundDuals_ = false;
     finishExchangeInstall(basis);

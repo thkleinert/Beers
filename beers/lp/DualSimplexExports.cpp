@@ -164,8 +164,8 @@ bool DualSimplex::exportFixedRowwise(const DualState& s) const {
   const uint8_t* const st = s.status.data();
   // The count also runs up to the try threshold, so a row-wise export
   // leaves lastFixedNnz_ at or above it when the fixed part is that large.
-  const int64_t need = int64_t(std::ceil(cfg_.fixedRowwiseShare * double(work)));
-  const int64_t stop = std::max(need, int64_t(std::ceil(cfg_.fixedRowwiseTry * double(m_))));
+  const int64_t need = int64_t(std::ceil(overrides_.fixedRowwiseShare * double(work)));
+  const int64_t stop = std::max(need, int64_t(std::ceil(overrides_.fixedRowwiseTry * double(m_))));
   int64_t fixedNnz = 0;
   for (int j = 0; j < n_ && fixedNnz < stop; ++j)
     if (st[j] == kVarFixed) fixedNnz += cs[j + 1] - cs[j];
@@ -193,7 +193,7 @@ void DualSimplex::exportColDuals(const DualState& s, std::vector<double>& out, c
   // The row-wise sums are tried only when the last export's fixed columns
   // held at least fixedRowwiseTry m nonzeros (its y pass is O(m); on small
   // fixed parts it would only add to the column-wise pass).
-  if (sameRows && double(lastFixedNnz_) >= cfg_.fixedRowwiseTry * double(m_) && exportFixedRowwise(s)) {
+  if (sameRows && double(lastFixedNnz_) >= overrides_.fixedRowwiseTry * double(m_) && exportFixedRowwise(s)) {
     // exportColDual with the fixed columns' sums from fixedRc_ (a column
     // with c_j = -0 is summed column-wise, see exportFixedRowwise).
     const uint8_t* const st = s.status.data();

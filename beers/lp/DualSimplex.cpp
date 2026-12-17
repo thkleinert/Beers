@@ -283,7 +283,7 @@ void DualSimplex::price(const IndexedVector& rho) {
         for (int32_t k = rs[i], end = re[i]; k < end; ++k) av[col[k]] += r * val[k];
       }
     }
-  } else if (cfg_.priceAscendingRows && lp_.rowSortedColumns() && priceRowsCheaper(rho)) {
+  } else if (overrides_.priceAscendingRows && lp_.rowSortedColumns() && priceRowsCheaper(rho)) {
     // The column-wise PRICE below, computed row-wise over the eligible
     // row lists with the rows of rho visited in ascending order: each
     // alphaRow_j is the same sum in the same order (rows ascending, zero
@@ -370,7 +370,7 @@ bool DualSimplex::priceRowsCheaper(const IndexedVector& rho) const {
     for (int i = 0; i < m_ && rowWork < colWork; ++i)
       if (rv[i] != 0) rowWork += re[i] - rs[i];
   }
-  return double(rowWork) < cfg_.priceRowsShare * double(colWork);
+  return double(rowWork) < overrides_.priceRowsShare * double(colWork);
 }
 
 void DualSimplex::refineRowSolution(double* y, const double* target, int steps) {
@@ -426,7 +426,7 @@ void DualSimplex::finish(Result& res, Status status, Decline reason) {
     if (artCount_ != 0) releaseAllArtificial(move);
     // a limit exit inside phase 1 on a large LP: the next warm solve
     // removes the shifts and runs phase 1 again (phase1Resume_).
-    phase1Resume_ = move && cfg_.phase1LargeRows > 0 && m_ >= cfg_.phase1LargeRows && (phase1Active_ || needPhase1_) &&
+    phase1Resume_ = move && overrides_.phase1LargeRows > 0 && m_ >= overrides_.phase1LargeRows && (phase1Active_ || needPhase1_) &&
                     (status == Status::kIterationLimit || status == Status::kTimeLimit ||
                      status == Status::kInterrupted);
     if (phase1Active_) endPhase1(move);
@@ -494,13 +494,6 @@ void DualSimplex::finish(Result& res, Status status, Decline reason) {
     }
     default:
       break;
-  }
-  if (cfg_.debugObjective && state_.valid) {
-    double ex = 0;
-    for (int v = 0; v < n_ + m_; ++v) ex += state_.cost[size_t(v)] * state_.x[size_t(v)];
-    if (std::fabs(ex - state_.objective) > 1e-9 * (1 + std::fabs(ex)))
-      std::fprintf(stderr, "objective drift: inc=%.12g exact=%.12g status=%d iters=%lld\n", state_.objective, ex,
-                   int(status), (long long)solveIterations_);
   }
   lastObjective_ = res.objective;
   // The next solve's cost edits move the only reduced costs that can turn
@@ -586,14 +579,13 @@ void DualSimplex::perturbMagEntry(int j) {
   double xi = (100 * tol_.dual + kPerturbPsi * c) * 0.5 * (1 + mu);
   for (int k = 0; k < 64 && xi > perturb_.xiMax; ++k) xi *= 0.1;
   for (int k = 0; k < 64 && xi < perturb_.xiMin; ++k) xi *= 10;
-  perturb_.mag[size_t(j)] = xi * cfg_.entryPerturbMultiplier;
+  perturb_.mag[size_t(j)] = xi;
 }
 
 void DualSimplex::perturbMagRefresh() {
   const bool every = cfg_.standalone || cfg_.perturbCosted;
-  if (perturb_.valid && perturb_.mag.size() == size_t(n_) && perturb_.key[0] == perturb_.xiMax &&
-      perturb_.key[1] == cfg_.entryPerturbMultiplier && perturb_.every == every &&
-      perturb_.nnz == lp_.numNz() && perturb_.seed == cfg_.seed) {
+  if (perturb_.valid && perturb_.mag.size() == size_t(n_) && perturb_.key == perturb_.xiMax &&
+      perturb_.every == every && perturb_.nnz == lp_.numNz() && perturb_.seed == cfg_.seed) {
     if (!perturb_.candValid) {
       perturb_.cand.clear();
       for (int j = 0; j < n_; ++j)
@@ -604,8 +596,7 @@ void DualSimplex::perturbMagRefresh() {
   }
   perturb_.mag.resize(size_t(n_));
   for (int j = 0; j < n_; ++j) perturbMagEntry(j);
-  perturb_.key[0] = perturb_.xiMax;
-  perturb_.key[1] = cfg_.entryPerturbMultiplier;
+  perturb_.key = perturb_.xiMax;
   perturb_.every = every;
   perturb_.nnz = lp_.numNz();
   perturb_.seed = cfg_.seed;
@@ -639,7 +630,6 @@ void DualSimplex::perturbAtEntry(bool repair) {
   // Removed at optimality with every other shift; certificates use the
   // original costs.
   DualState& s = state_;
-  perturbFreeAborted_ = false;
   perturbMagRefresh();
   const double* const pmag = perturb_.mag.data();
   auto shiftOf = [&](int j) -> double {
@@ -656,42 +646,6 @@ void DualSimplex::perturbAtEntry(bool repair) {
     return lf ? mag : -mag;
   };
   rowRhs_.clear();
-  bool deltaReady = false;  // alphaRow_ holds the d change of the basic shifts
-  if (cfg_.perturbFreeAbort == 4) {
-    // The reference solver never perturbs free columns, and when its
-    // perturbation turns a nonbasic free column dual infeasible it goes to
-    // dual phase 1, which ends "unbounded" and removes the perturbation:
-    // the solve runs unperturbed.
-    // Same decision here, from the d change of the basic shifts.
-    bool anyFree = false;
-    for (int j = 0; j < n_ && !anyFree; ++j) anyFree = s.status[size_t(j)] == kVarFree;
-    if (anyFree) {
-      for (int j = 0; j < n_; ++j)
-        if (s.status[size_t(j)] == kVarBasic) {
-          const double xi = shiftOf(j);
-          if (xi != 0) rowRhs_.add(s.pos[size_t(j)], xi);
-        }
-      if (rowRhs_.count() > 0 || !rowRhs_.indexed()) {
-        PassScope p_(counters_, kPassEntryPerturbPrice);
-        factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
-        if (!priceRows(rho_)) price(rho_);
-      }
-      deltaReady = true;
-      const double* const av = alphaRow_.values();
-      bool abort = false;
-      for (int j = 0; j < n_ && !abort; ++j)
-        if (s.status[size_t(j)] == kVarFree) abort = std::fabs(s.d[size_t(j)] - av[j]) > tolD_[size_t(j)];
-      if (abort) {
-        alphaRow_.clear();
-        rho_.clear();
-        rowRhs_.clear();
-        perturbFreeAborted_ = true;
-        perturbFreeSticky_ = true;
-        ++counters_.perturbFreeAborts;
-        return;
-      }
-    }
-  }
   ++counters_.entryPerturbations;
   for (const int32_t j : perturb_.cand) {
     const double xi = shiftOf(j);
@@ -705,13 +659,13 @@ void DualSimplex::perturbAtEntry(bool repair) {
       shiftObjective_ += xi * s.x[size_t(j)];
       ++counters_.costShifts;
       ++counters_.entryShifts;
-      if (!deltaReady) rowRhs_.add(s.pos[size_t(j)], xi);
+      rowRhs_.add(s.pos[size_t(j)], xi);
     } else {
       addShift(j, xi, &counters_.entryShifts);
     }
   }
-  if (deltaReady || rowRhs_.count() > 0 || !rowRhs_.indexed()) {
-    if (!deltaReady) {
+  if (rowRhs_.count() > 0 || !rowRhs_.indexed()) {
+    {
       PassScope p_(counters_, kPassEntryPerturbPrice);
       factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
       if (!priceRows(rho_)) price(rho_);
@@ -764,8 +718,7 @@ void DualSimplex::iterateEntry(const Request& req) {
   logEntryCold_ = coldEntry_;
   perturbFreeAborted_ = false;
   perturbAfterPhase1_ = false;
-  const bool freeSticky =
-      (cfg_.perturbFreeAbort >= 4 && perturbFreeStructural_) || (cfg_.perturbFreeAbort == 4 && perturbFreeSticky_);
+  const bool freeSticky = cfg_.perturbFreeAbort == 5 && perturbFreeStructural_;
   if (freeSticky && cfg_.entryPerturb && s.valid && !s.infeasList.empty()) {
     perturbFreeAborted_ = true;  // as dropped: no tie ladder either
     ++counters_.perturbFreeSkips;
@@ -781,8 +734,8 @@ void DualSimplex::iterateEntry(const Request& req) {
     else
       perturbAtEntry();
   }
-  tieLadderOff_ = cfg_.tiePerturbedMinInfeas > 0 && counters_.entryShifts > logEntryShifts_ && !perturbFreeAborted_ &&
-                  logEntryInfeas_ >= cfg_.tiePerturbedMinInfeas;
+  tieLadderOff_ = overrides_.tiePerturbedMinInfeas > 0 && counters_.entryShifts > logEntryShifts_ && !perturbFreeAborted_ &&
+                  logEntryInfeas_ >= overrides_.tiePerturbedMinInfeas;
   counters_.tieLadderGated += tieLadderOff_;
   if (cfg_.itLog)
     std::fprintf(cfg_.itLog, "OS cold=%d entryInfeas=%d pertShifts=%lld m=%d ladderOff=%d\n", int(coldEntry_),
@@ -1039,8 +992,8 @@ DualSimplex::LoopStep DualSimplex::optimalityExit(IterLoop& L) {
       if (!s.infeasList.empty()) {
         perturbAtEntry();
         // The tie-ladder gate of iterateEntry, for the perturbation taken.
-        if (!tieLadderOff_ && cfg_.tiePerturbedMinInfeas > 0 && counters_.entryShifts > logEntryShifts_ &&
-            !perturbFreeAborted_ && logEntryInfeas_ >= cfg_.tiePerturbedMinInfeas) {
+        if (!tieLadderOff_ && overrides_.tiePerturbedMinInfeas > 0 && counters_.entryShifts > logEntryShifts_ &&
+            !perturbFreeAborted_ && logEntryInfeas_ >= overrides_.tiePerturbedMinInfeas) {
           tieLadderOff_ = true;
           ++counters_.tieLadderGated;
         }
@@ -1328,10 +1281,10 @@ void DualSimplex::tieLadder(Pivot& P) {
   // steps on a measured root LP with many free columns).
   // No ladder after a primal finish (primalFinish): its shifts are the
   // wrong signs the next removal would leave.
-  bool ties = degenerateSteps_ >= cfg_.perturbAfterDegenerate &&
-              (cfg_.standalone || !(cfg_.perturbFreeAbort >= 4 && perturbFreeAborted_)) && !tieLadderOff_ &&
+  bool ties = degenerateSteps_ >= overrides_.perturbAfterDegenerate &&
+              (cfg_.standalone || !perturbFreeAborted_) && !tieLadderOff_ &&
               primalFinishesThisSolve_ == 0;
-  const bool pinGate = ties && cfg_.tiePinnedGate && (cfg_.tiePinnedMinRows <= 0 || m_ >= cfg_.tiePinnedMinRows);
+  const bool pinGate = ties && overrides_.tiePinnedGate && (overrides_.tiePinnedMinRows <= 0 || m_ >= overrides_.tiePinnedMinRows);
   bool ladderDone = false;
   if (pinGate) {
     // One pass collects the ladder's shifts and looks for a
@@ -1348,10 +1301,10 @@ void DualSimplex::tieLadder(Pivot& P) {
     bool pinned = false;
     // With tiePinnedMaxFree >= 0 the scan goes on after a pin to
     // count the pinning free columns.
-    const bool scanOn = cfg_.tiePinnedMaxFree >= 0;
+    const bool scanOn = overrides_.tiePinnedMaxFree >= 0;
     int pinFree = 0;
     for (int a = 0, c = alphaRow_.count();
-         a < c && (!pinned || (scanOn && (cfg_.tiePinnedMaxFree < 0 || pinFree <= cfg_.tiePinnedMaxFree))); ++a) {
+         a < c && (!pinned || (scanOn && (overrides_.tiePinnedMaxFree < 0 || pinFree <= overrides_.tiePinnedMaxFree))); ++a) {
       const int j = ai[a];
       const uint8_t st = s.status[size_t(j)];
       const double ahat = sign * av[j];
@@ -1385,7 +1338,7 @@ void DualSimplex::tieLadder(Pivot& P) {
       if (s.upper[size_t(j)] - s.lower[size_t(j)] < kLpInf) continue;  // BFRT may pass it
       if (!pinned) pinned = (dj + sgn * harrisF * tolDj) / ahat <= 0;
     }
-    if (pinned && cfg_.tiePinnedMaxFree >= 0 && pinFree > cfg_.tiePinnedMaxFree) {
+    if (pinned && overrides_.tiePinnedMaxFree >= 0 && pinFree > overrides_.tiePinnedMaxFree) {
       // A large tie: the ladder runs (and must see every shift).
       pinned = false;
       ++counters_.tiePinnedLargeTies;
@@ -1478,9 +1431,8 @@ DualSimplex::LoopStep DualSimplex::chooseColumn(IterLoop& L, Pivot& P) {
   // On LPs with at least tiePinnedMinRows rows (0 = every LP) the fewest
   // column entries within 10% of the largest |ahat|, hash on equal counts
   // (a column with few entries tends to give a sparse alpha column);
-  // elsewhere the seeded hash, or the largest |ahat| without tieBreak.
-  const bool largeLp = cfg_.tiePinnedMinRows <= 0 || m_ >= cfg_.tiePinnedMinRows;
-  in.tieBreak = largeLp || cfg_.tieBreak;
+  // elsewhere the seeded hash.
+  const bool largeLp = overrides_.tiePinnedMinRows <= 0 || m_ >= overrides_.tiePinnedMinRows;
   if (largeLp) {
     if (colNnz_.size() != size_t(nm) || colNnzEntries_ != lp_.numNz()) {
       colNnz_.assign(size_t(nm), 1);
@@ -2119,7 +2071,7 @@ Result DualSimplex::iterate(const Request& req, Result res) {
   IterLoop L(req, res);
   L.nm = n_ + m_;
   L.hardCap = iterationCap(L.nm);
-  L.window = std::max(cfg_.stallWindowMin, m_ / 20);
+  L.window = std::max(overrides_.stallWindowMin, m_ / 20);
   L.windowObj = s.objective - shiftObjective_;
   cleanupRounds_ = 0;
   polishRounds_ = 0;

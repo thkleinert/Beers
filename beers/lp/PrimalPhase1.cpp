@@ -331,7 +331,7 @@ int DualSimplex::primalPhase1(const Request& req) {
   const int64_t maxIter = iterationCap(nm);
   int64_t runIt = 0;
   int zeroSteps = 0;
-  bool perturbOff = !cfg_.primalPerturb;
+  bool perturbOff = !overrides_.primalPerturb;
   bool freshRetried = false;
   int infeas = phase1Signs();
   if (infeas > 0) phase1Duals();
@@ -421,7 +421,7 @@ int DualSimplex::primalPhase1(const Request& req) {
     }
     const double dir = p1D_[size_t(q)] < 0 ? 1.0 : -1.0;
     factor_.solveVariable(q, alphaCol_, SolveClass::kColumn);
-    const bool perturb = !perturbOff && zeroSteps >= cfg_.primalPerturbAfter;
+    const bool perturb = !perturbOff && zeroSteps >= overrides_.primalPerturbAfter;
     int r = -1;
     double theta = 0;
     bool leaveUpper = false;

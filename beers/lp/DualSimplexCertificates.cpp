@@ -324,11 +324,6 @@ DualSimplex::Farkas DualSimplex::farkasCheck(int p, double sign, const int8_t* k
   // the proof against their own tolerances.
   const bool finite = claim;
   const double lhs = M.value() + errM + tol_.primal * absSum.value();
-  if (cfg_.debugObjective && finite && !(lhs < 0) && p >= 0)
-    std::fprintf(stderr, "uncertified: M=%.6g err=%.3g abs=%.6g delta=%.6g tolP_p=%.3g cands=%d flips=%zu\n",
-                 M.value(), errM, absSum.value(),
-                 s.x[size_t(p)] - (sign < 0 ? s.lower[size_t(p)] : s.upper[size_t(p)]), tolP_[size_t(p)],
-                 ratio_.candidates(), ratio_.flips().size());
   // The label of a proof on this vector: read by the certified test
   // (lhs < 0), the absolute rule (chooseColumn, without the certified
   // rule) and the tolerance claim with no unbounded mass (tolClaim_).
@@ -792,7 +787,7 @@ int DualSimplex::noiseRay(int q, double dir) {
   // (2); beyond tolD the refinements continue up to 4 x kMaxNoiseRefines.
   // 0: not a zero-cost ray, or out of refinements (the caller's
   // unboundedness / decline path).
-  if (!cfg_.rayExemptOn || rayCertificate(q, dir) != 2) return 0;
+  if (!overrides_.rayExemptOn || rayCertificate(q, dir) != 2) return 0;
   const bool within = std::fabs(state_.d[size_t(q)]) <= tolD_[size_t(q)];
   if (noiseRefines_ >= kMaxNoiseRefines && within) return exemptRay(q, dir) ? 2 : 0;
   if (noiseRefines_ >= 4 * kMaxNoiseRefines) return 0;
@@ -812,7 +807,7 @@ bool DualSimplex::exemptSmallPivot(int q) {
   // stops at the same point (objective equal to 1e-12 on 60 of 60 dumped
   // declines).  Within tolD the point is optimal by the solver's own
   // criterion, so the tighter unboxed rule stops asking for q.
-  if (!cfg_.rayExemptOn || !(std::fabs(state_.d[size_t(q)]) <= tolD_[size_t(q)])) return false;
+  if (!overrides_.rayExemptOn || !(std::fabs(state_.d[size_t(q)]) <= tolD_[size_t(q)])) return false;
   exemptRay(q, 0);
   return true;
 }

@@ -75,8 +75,7 @@ bool DualSimplex::finishLoad(int freeColumns) {
     perturb_.xiMax = std::max(1e3 * tol_.dual, 10 * kPerturbPsi * meanAbs);
     numFreeColumns_ = freeColumns;
     perturbFreeStructural_ =
-        numFreeColumns_ >= cfg_.perturbFreeMin && double(numFreeColumns_) >= cfg_.perturbFreeShare * double(n_);
-    perturbFreeSticky_ = false;
+        numFreeColumns_ >= overrides_.perturbFreeMin && double(numFreeColumns_) >= overrides_.perturbFreeShare * double(n_);
     if (cfg_.perturbLog)
       std::fprintf(stderr, "Beers LP perturbation xi in [%.6g, %.6g] (mean |c| %.6g) m=%d n=%d\n", perturb_.xiMin,
                    perturb_.xiMax, meanAbs, m_, n_);
@@ -92,12 +91,12 @@ bool DualSimplex::finishLoad(int freeColumns) {
   // iteration, while the cleanup lane's approximate weights leave its
   // compact epochs ahead.
   const bool tauFtran = exactWeightUpdate();
-  factor_.setEtaMode(cfg_.compactEtas == 1                ? EtaMode::kCompact
-                     : cfg_.compactEtas == 2 && !tauFtran ? EtaMode::kAuto
+  factor_.setEtaMode(overrides_.compactEtas == 1                ? EtaMode::kCompact
+                     : overrides_.compactEtas == 2 && !tauFtran ? EtaMode::kAuto
                                                           : EtaMode::kFull);
   // Forrest-Tomlin epochs: per-epoch selection (ftMode, forced only by
   // tests).
-  factor_.setFtMode(cfg_.ftMode);
+  factor_.setFtMode(overrides_.ftMode);
   state_.resize(n_, m_);
   baseCost_.assign(size_t(nm), 0.0);
   perturb_.valid = false;
@@ -446,7 +445,7 @@ void DualSimplex::relayout(const LpData& next, const std::vector<int32_t>& newOf
   // above ghostRefactorMin) force a compaction refactor: the epoch's factor
   // still carries them in every solve.
   const bool compact = factor_.hasFactor() && factor_.layoutOk() &&
-                       factor_.ghostRows() > std::max(double(cfg_.ghostRefactorMin), kGhostRefactorShare * m_);
+                       factor_.ghostRows() > std::max(double(overrides_.ghostRefactorMin), kGhostRefactorShare * m_);
   if (!factor_.hasFactor() || !factor_.layoutOk() || compact) {
     if (compact) ++counters_.compactionRefactors;
     if (!refactorAndRecompute(true)) {

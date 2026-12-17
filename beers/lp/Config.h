@@ -5,7 +5,8 @@
 // process into Config::defaults(), which every engine copies at
 // construction (DualSimplex::config()).  The adapter's lanes and the tests
 // edit their engine's copy; no engine reads the environment after
-// construction.
+// construction.  TestOverrides: the settings only the tests change
+// (DualSimplex::testHooks()).
 #ifndef BEERS_LP_CONFIG_H_
 #define BEERS_LP_CONFIG_H_
 
@@ -19,10 +20,10 @@ namespace beers { namespace lp {
 
 // The engine's constants.
 
-// Config::exchangeRestore: the most exchanges an eta restore carries.
+// TestOverrides::exchangeRestore: the most exchanges an eta restore carries.
 constexpr int kExchangeMax = 16;
 
-// Config::ghostRefactorMin: the ghost-row share of m that triggers the
+// TestOverrides::ghostRefactorMin: the ghost-row share of m that triggers the
 // compaction refactor.
 constexpr double kGhostRefactorShare = 0.1;
 
@@ -34,19 +35,19 @@ constexpr double kGhostRefactorShare = 0.1;
 // decision can see.
 constexpr double kDriftRelative = 1e-9;
 
-// Config::dualPhase1: mode 3's switch to phase 1 (primal-cleanup EWMA).
+// TestOverrides::dualPhase1: mode 3's switch to phase 1 (primal-cleanup EWMA).
 constexpr double kPhase1SwitchIters = 16.0;
 
-// Config::dualPhase1: the largest wrong sign, in tolD_j, that is cost-shifted.
+// TestOverrides::dualPhase1: the largest wrong sign, in tolD_j, that is cost-shifted.
 constexpr double kPhase1ShiftLimit = 100.0;
 
-// Config::dualPhase1: the artificial box distance, times max(1, max_v |x_v|).
+// TestOverrides::dualPhase1: the artificial box distance, times max(1, max_v |x_v|).
 constexpr double kPhase1Box = 1000.0;
 
 // F of the auxiliary phase 1 free box.
 constexpr double kPhase1FreeBound = 1e4;
 
-// On LPs with at least Config::phase1LargeRows rows, when an iteration /
+// On LPs with at least TestOverrides::phase1LargeRows rows, when an iteration /
 // time limit cuts a solve's phase 1 (its leftover wrong signs are
 // cost-shifted at the exit), the next warm solve on that state removes
 // every shift and repairs afresh, so phase 1 runs again, as the reference
@@ -92,7 +93,7 @@ constexpr double kCleanupImpact = 1e-9;
 constexpr double kUnboxedCleanupTol = 0.01;
 
 // kUnboxedCleanupTolLarge: the same fraction on LPs with at least
-// Config::phase1LargeRows rows.  The phase-1 paths
+// TestOverrides::phase1LargeRows rows.  The phase-1 paths
 // there (auxiliary phase 1 with the free box) can reach a vertex whose only
 // defect is an unboxed row logical wrong-signed inside 0.01 tolD, yet
 // above the optimum; 0.001 sends it to the primal cleanup.
@@ -159,64 +160,20 @@ constexpr double kDenseRatio = 32.0;
 // update drift exceeds kDeltaDriftFraction * tolD_j is recomputed fresh.
 constexpr double kDeltaDriftFraction = 0.01;
 
-// Config::primalPerturb: the bound shift scale, in tolP_v.
+// TestOverrides::primalPerturb: the bound shift scale, in tolP_v.
 constexpr double kPrimalPerturbScale = 100.0;
 
-// Config::rayExemptOn: the ray exemption's zero-cost fraction.
+// TestOverrides::rayExemptOn: the ray exemption's zero-cost fraction.
 constexpr double kRayZeroFraction = 0.1;
 constexpr int kMaxNoiseRefines = 2;  // refined dual recomputes per solve before exempting
 
 struct Config {
-  // Cold restores (solveFromBasis on a live state) whose basic set differs
-  // from the live one by at most kExchangeMax exchanges replace the basics
-  // through eta updates on the current factor, carrying the DSE weights
-  // through the exchanges, instead of refactor + seeding.
-  bool exchangeRestore = true;
   // Dual edge weights: exact DSE update (tau FTRAN per iteration) or the
   // Devex-style max rule w_i = max(w_i, (alpha_i / alpha_r)^2 w_r) without
   // the tau FTRAN (the chosen row's weight is recomputed exactly as
   // ||rho||^2 either way).  1 exact, 2 approximate.
   int weightUpdate = 1;
-  // PRICE: at rho density >= 10% (the column-wise regime) take the
-  // ascending row-wise pass when its work (eligible lengths of the rho rows
-  // plus O(n + m)) is below priceRowsShare times the column pass's.  Bitwise
-  // the same alphaRow as the column pass (both are test setters).
-  bool priceAscendingRows = true;
-  double priceRowsShare = 0.7;
-  // Column-dual export: the fixed columns are summed row-wise over the
-  // rows with y_i != 0 when the fixed columns hold at least
-  // fixedRowwiseShare times those rows' nonzeros (exportFixedRowwise; tests
-  // set 0 to take it always).  Bitwise the column-wise sums.
-  double fixedRowwiseShare = 2.0;
-  // ... tried only when the last export's fixed columns held at least
-  // fixedRowwiseTry m nonzeros (tests set 0).
-  double fixedRowwiseTry = 4.0;
-  // Cold restores without exact seeding: a variable basic before and after
-  // keeps its current DSE weight (by variable), new basics start at 1,
-  // instead of all-unit weights.
-  // Exact DSE seeding: 0 automatic (blocked BTRANs when the unit BTRANs
-  // run dense, else unit BTRANs; deterministic), 1 blocked, 2 unit.
-  int seedMode = 0;
-  // Compaction refactor after a row deletion once the factor's
-  // ghost rows exceed max(ghostRefactorMin, kGhostRefactorShare * m).
-  int ghostRefactorMin = 8;
-  // Eta representation: 0 full (position-indexed PFI etas),
-  // 1 compact (structural-only etas keyed by variable), 2 auto (compact
-  // for epochs whose A21 block holds >= 60% of the basic columns' entries,
-  // see EtaMode::kAuto, and only on engines without the exact-DSE tau
-  // FTRAN: the lambda-cleanup lane).  Applies from the next load().
-  // The engine always runs auto; 0 / 1 are test setters (the row-event
-  // tests' eta configurations), as is ftMode (Forrest-Tomlin per epoch:
-  // auto in the engine, kOn / kOff forced by the tests).
-  int compactEtas = 2;
-  FtMode ftMode = FtMode::kAuto;
-  // Ratio-test tie-break below tiePinnedMinRows rows: the seeded hash
-  // within 10 % of the largest |ahat|; false (a test setter): the largest
-  // |ahat|, lowest index on equal values.
-  bool tieBreak = true;
-  bool driftLog = false;        // BEERS_LP_DRIFT_LOG: one stderr line per refactor
-  bool debugObjective = false;  // tests: compare incremental vs exact objective
-  int stallWindowMin = 50;
+  bool driftLog = false;  // BEERS_LP_DRIFT_LOG: one stderr line per refactor
   // Degeneracy (design section 7): after PRICE, each ratio-test
   // candidate whose reduced cost is tied at zero (|d_j| <= tolD_j) and not
   // yet shifted gets a seeded cost shift xi_j = (1 + u) * kPerturbScale *
@@ -239,10 +196,8 @@ struct Config {
   // measured-negative variants are in solver_options.md, Removed options.
   // entryPerturb is set programmatically only: off on the cleanup lane's
   // LPs below its row gate (BeersLpCleanupLane) and on workspaces of models
-  // outside the pair-tree route (BeersLpRoute), off or on in the tests;
-  // entryPerturbMultiplier is a test setter.
+  // outside the pair-tree route (BeersLpRoute), off or on in the tests.
   bool entryPerturb = true;
-  double entryPerturbMultiplier = 1.0;
   // The caller's random seed.  0 keeps the engine's fixed sequences; any
   // other value salts every random choice of the engine with a hash of it:
   // the entry perturbation's magnitudes (mu_j of perturbMagEntry), the
@@ -268,20 +223,124 @@ struct Config {
   // the cold route's solve of an auxiliary LP from the slack basis on the
   // workspace (BeersLpRoute::solveOnce).
   bool perturbCosted = false;
-  // Free-column rule (perturbFreeAbort 5; 4 and 0 stay as the programmatic
-  // settings the cleanup lane and the tests use).
-  // 4 = no entry perturbation and no tie ladder in a solve where the
-  // perturbation would turn a nonbasic free column dual infeasible (the
-  // reference solver's outcome: found-free -> phase 1 unbounded ->
-  // perturbation removed), after the first such solve the LP runs without
-  // entry perturbation and tie ladder (sticky until the next load), and
-  // an LP whose free structurals are at least perturbFreeShare of its
-  // columns and at least perturbFreeMin is unperturbed from the load on
-  // (the reference solver runs such LPs unperturbed: found-free -> phase 1
-  // unbounded -> cleanup);
-  // 5 (default) = only the structural rule of 4 (the per-solve check moved
-  // whole-solver trees above the reference range).
+  // Free-column rule: 5 (default) = an LP whose free structurals are at
+  // least TestOverrides::perturbFreeShare of its columns and at least
+  // TestOverrides::perturbFreeMin runs without entry perturbation and tie
+  // ladder from the load on (the reference solver runs such LPs
+  // unperturbed: found-free -> phase 1 unbounded -> cleanup); 0 = no
+  // free-column rule (the cleanup lane's large LPs).
   int perturbFreeAbort = 5;
+  // The phase-1 side of the adaptive dual phase 1 (TestOverrides::dualPhase1
+  // 3) below TestOverrides::phase1LargeRows: the artificial box (mode 1)
+  // instead of the auxiliary problem (mode 2).  Set by the
+  // adapter's pair-tree node workspace: there the wrong signs that reach a
+  // phase 1 are a few unfixed columns, which the box finishes in fewer
+  // iterations than the auxiliary problem, the cost shifts and the primal
+  // cleanup.  The cleanup lane keeps the auxiliary problem.
+  bool phase1ArtificialBox = false;
+  // Infeasibility rule (no environment knob; set by the consumer).  false
+  // (node LPs): the native solver's absolute rule -- after the artificial
+  // bounds are released and a fresh factor retried, a leaving row with no
+  // ratio-test candidate whose violation of its true bounds and whose
+  // ray's gap both exceed tolP (absolute, not scaled by the ray's norm;
+  // in the leaving variable's original and scaled units)
+  // proves the LP infeasible; its ray is exported whether or not it passes
+  // the tolP-relaxed Farkas test, and the ray's consumers check it
+  // themselves (DualSimplex::chooseColumn).  true (the lambda-cleanup
+  // lane): only a ray passing the tolP-relaxed test proves; a failing row
+  // is rejected and, with no other row resolving, the solve ends
+  // Unreliable(kUnprovenInfeasible).  The lane's Infeasible answers are
+  // subtree prunes rather than node-LP statuses, and its unproven declines
+  // are rare, so it keeps the certified rule at no measurable cost.  With
+  // recoverDeclines and toleranceClaim, what either rule leaves unproven
+  // may still be answered by the recovery chain's tolerance claim.
+  bool certifiedInfeasible = false;
+  // The engine answers the LP on its own: no fallback solver re-solves a
+  // declined solve (a cold LP solved to the end, as the replay driver's
+  // cold configuration does).  The node route and the cleanup lane leave it
+  // off: there a decline costs one native re-solve, so the engine gives up
+  // early.  With it on, the dual loop recovers where it would otherwise
+  // decline (beers_lp_design.md, sections 6 and 7).
+  bool standalone = false;
+  // A solve that would end Unreliable restarts by itself first (no
+  // environment knob; set by the consumer, the node route).  For a
+  // rejected pivot, for dual infeasibility left after the shift removal
+  // and for a stall: from the basis it reached, then from the basis it
+  // started from, each installed afresh.  Then, for every reason, from
+  // its start basis once more as a standalone solve with the entry
+  // perturbation (DualSimplex::recover; beers_lp_design.md, section 7.2).
+  // Off, such a solve ends Unreliable at once.
+  bool recoverDeclines = false;
+  // With recoverDeclines: a solve the chain leaves Unreliable is answered
+  // Infeasible by the tolerance claim when its standalone step met a
+  // leaving row that passes the tolerance test (DualSimplex::recover;
+  // beers_lp.md, section 4.7), or Unbounded when one of its attempts ended
+  // at a ray whose row residues are within the rounding bound of their
+  // rows (beers_lp.md, section 2.7).  The lambda-cleanup lane clears it for
+  // its solves at the lane's own primal tolerance and sets it for the
+  // re-solve at the standard one.
+  bool toleranceClaim = true;
+
+  FILE* itLog = nullptr;  // BEERS_LP_ITLOG (diagnostic)
+
+  // Diagnostics (BEERS_LP_ITLOG, _ITLOG_VARS, _SOLVE_LOG, _PERTURB_LOG):
+  // the shared iteration log and its watched variables, the per-solve log,
+  // the entry-perturbation bounds line at load.
+  std::vector<int> itLogVars;
+  FILE* solveLog = nullptr;
+  bool perturbLog = false;
+
+  // The defaults with the environment's settings (first call parses).
+  static const Config& defaults();
+};
+
+// The engine's settings that only the tests change, through
+// DualSimplex::testHooks(): thresholds lowered to reach paths the engine
+// takes on large LPs, and switches that force one of the paths the engine
+// chooses between (or turn one off to compare against).  The engine runs
+// these defaults.
+struct TestOverrides {
+  // Cold restores (solveFromBasis on a live state) whose basic set differs
+  // from the live one by at most kExchangeMax exchanges replace the basics
+  // through eta updates on the current factor, carrying the DSE weights
+  // through the exchanges, instead of refactor + seeding.
+  bool exchangeRestore = true;
+  // PRICE: at rho density >= 10% (the column-wise regime) take the
+  // ascending row-wise pass when its work (eligible lengths of the rho rows
+  // plus O(n + m)) is below priceRowsShare times the column pass's.  Bitwise
+  // the same alphaRow as the column pass.
+  bool priceAscendingRows = true;
+  double priceRowsShare = 0.7;
+  // Column-dual export: the fixed columns are summed row-wise over the
+  // rows with y_i != 0 when the fixed columns hold at least
+  // fixedRowwiseShare times those rows' nonzeros (exportFixedRowwise; tests
+  // set 0 to take it always).  Bitwise the column-wise sums.
+  double fixedRowwiseShare = 2.0;
+  // ... tried only when the last export's fixed columns held at least
+  // fixedRowwiseTry m nonzeros (tests set 0).
+  double fixedRowwiseTry = 4.0;
+  // Cold restores without exact seeding: a variable basic before and after
+  // keeps its current DSE weight (by variable), new basics start at 1,
+  // instead of all-unit weights.
+  // Exact DSE seeding: 0 automatic (blocked BTRANs when the unit BTRANs
+  // run dense, else unit BTRANs; deterministic), 1 blocked, 2 unit.
+  int seedMode = 0;
+  // Compaction refactor after a row deletion once the factor's
+  // ghost rows exceed max(ghostRefactorMin, kGhostRefactorShare * m).
+  int ghostRefactorMin = 8;
+  // Eta representation: 0 full (position-indexed PFI etas),
+  // 1 compact (structural-only etas keyed by variable), 2 auto (compact
+  // for epochs whose A21 block holds >= 60% of the basic columns' entries,
+  // see EtaMode::kAuto, and only on engines without the exact-DSE tau
+  // FTRAN: the lambda-cleanup lane).  Applies from the next load().
+  // The engine always runs auto; 0 / 1 are the row-event tests' eta
+  // configurations, as is ftMode (Forrest-Tomlin per epoch: auto in the
+  // engine, kOn / kOff forced by the tests).
+  int compactEtas = 2;
+  FtMode ftMode = FtMode::kAuto;
+  int stallWindowMin = 50;
+  // The structural rule of Config::perturbFreeAbort: free structurals at
+  // least perturbFreeShare of the columns and at least perturbFreeMin.
   double perturbFreeShare = 0.025;
   int perturbFreeMin = 100;
   // Dual phase 1 for nonbasic variables whose reduced cost
@@ -327,15 +386,8 @@ struct Config {
   // except every 16th, which keeps measuring the shift path.  A start
   // from the slack basis takes phase 1 (its wrong signs are the LP's own
   // costs, not the edits the adaptive choice measures).
-  // The engine always runs 3; 0 and 2 are test setters.
+  // The engine runs 3; 0, 1 and 2 force one path.
   int dualPhase1 = 3;
-  // The phase-1 side of mode 3 below phase1LargeRows: the artificial
-  // box (mode 1) instead of the auxiliary problem (mode 2).  Set by the
-  // adapter's pair-tree node workspace: there the wrong signs that reach a
-  // phase 1 are a few unfixed columns, which the box finishes in fewer
-  // iterations than the auxiliary problem, the cost shifts and the primal
-  // cleanup.  The cleanup lane keeps the auxiliary problem.
-  bool phase1ArtificialBox = false;
   // phase1LargeRows: on LPs with at least this many rows
   // the adaptive mode 3 runs the auxiliary phase 1 (mode 2) on every large
   // wrong sign (0 = off).  The adaptive choice learns from the primal
@@ -384,88 +436,29 @@ struct Config {
   // Perturb only after this many zero dual steps (degenerate pivots) in the
   // solve: short solves then never pay the perturbation and its removal.
   int perturbAfterDegenerate = 3;
-  // Infeasibility rule (no environment knob; set by the consumer).  false
-  // (node LPs): the native solver's absolute rule -- after the artificial
-  // bounds are released and a fresh factor retried, a leaving row with no
-  // ratio-test candidate whose violation of its true bounds and whose
-  // ray's gap both exceed tolP (absolute, not scaled by the ray's norm;
-  // in the leaving variable's original and scaled units)
-  // proves the LP infeasible; its ray is exported whether or not it passes
-  // the tolP-relaxed Farkas test, and the ray's consumers check it
-  // themselves (DualSimplex::chooseColumn).  true (the lambda-cleanup
-  // lane): only a ray passing the tolP-relaxed test proves; a failing row
-  // is rejected and, with no other row resolving, the solve ends
-  // Unreliable(kUnprovenInfeasible).  The lane's Infeasible answers are
-  // subtree prunes rather than node-LP statuses, and its unproven declines
-  // are rare, so it keeps the certified rule at no measurable cost.  With
-  // recoverDeclines and toleranceClaim, what either rule leaves unproven
-  // may still be answered by the recovery chain's tolerance claim.
-  bool certifiedInfeasible = false;
-  // The engine answers the LP on its own: no fallback solver re-solves a
-  // declined solve (a cold LP solved to the end, as the replay driver's
-  // cold configuration does).  The node route and the cleanup lane leave it
-  // off: there a decline costs one native re-solve, so the engine gives up
-  // early.  With it on, the dual loop recovers where it would otherwise
-  // decline (beers_lp_design.md, sections 6 and 7).
-  bool standalone = false;
-  // A solve that would end Unreliable restarts by itself first (no
-  // environment knob; set by the consumer, the node route).  For a
-  // rejected pivot, for dual infeasibility left after the shift removal
-  // and for a stall: from the basis it reached, then from the basis it
-  // started from, each installed afresh.  Then, for every reason, from
-  // its start basis once more as a standalone solve with the entry
-  // perturbation (DualSimplex::recover; beers_lp_design.md, section 7.2).
-  // Off, such a solve ends Unreliable at once.
-  bool recoverDeclines = false;
-  // With recoverDeclines: a solve the chain leaves Unreliable is answered
-  // Infeasible by the tolerance claim when its standalone step met a
-  // leaving row that passes the tolerance test (DualSimplex::recover;
-  // beers_lp.md, section 4.7), or Unbounded when one of its attempts ended
-  // at a ray whose row residues are within the rounding bound of their
-  // rows (beers_lp.md, section 2.7).  The lambda-cleanup lane clears it for
-  // its solves at the lane's own primal tolerance and sets it for the
-  // re-solve at the standard one.
-  bool toleranceClaim = true;
   // Optimal verification: incremental after a fully verified Optimal;
   // the full pass runs after any refactor / recompute / restore, when the
   // dirty work exceeds kVerifyFullFraction * (2 nnz(A) + n + m) (the full
   // pass's work), and on every
   // kVerifyFullPeriod-th verification.
-  bool incrementalVerify = true;
   // Activations (restore by tag) keep the incremental verification base,
   // marking what differs between the live state and the checkpoint dirty.
-  // Primal phase 2.  Pricing: 1 Devex reference weights (the
-  // engine's), 0 Dantzig (|d_j| / tolD_j; a test setter: the fuzz and the
-  // captured cost-edit regressions); both over the maintained candidate set.
-  int primalPricing = 1;
+  bool incrementalVerify = true;
   // DSE weight update in primal iterations: exact (one tau FTRAN each, so
   // a following dual solve starts from exact weights) or the max rule (no
-  // tau FTRAN, as weightUpdate = 2).  -1 (default) follows the dual
+  // tau FTRAN, as Config::weightUpdate = 2).  -1 (default) follows the dual
   // loop's update (exact iff weightUpdate == 1): the lambda-cleanup lane
   // runs approximate weights, so its primal iterations skip the tau FTRAN
-  // too; 1 exact, 0 approximate
-  // (forced: test setters, as primalPricing).
+  // too; 1 exact, 0 approximate (forced).
   int primalExactWeights = -1;
   // Lazy bound perturbation against primal degeneracy: after
   // primalPerturbAfter zero steps in a run, degenerate blockers get their
   // blocking bound moved outward by (1 + u) kPrimalPerturbScale tolP_v;
-  // removed before every exit of the run (false: a test setter).
+  // removed before every exit of the run.
   bool primalPerturb = true;
   int primalPerturbAfter = 3;
-  // Certify zero-cost unblocked rays as noise (false: a test setter).
+  // Certify zero-cost unblocked rays as noise.
   bool rayExemptOn = true;
-
-  FILE* itLog = nullptr;  // BEERS_LP_ITLOG (diagnostic)
-
-  // Diagnostics (BEERS_LP_ITLOG, _ITLOG_VARS, _SOLVE_LOG, _PERTURB_LOG):
-  // the shared iteration log and its watched variables, the per-solve log,
-  // the entry-perturbation bounds line at load.
-  std::vector<int> itLogVars;
-  FILE* solveLog = nullptr;
-  bool perturbLog = false;
-
-  // The defaults with the environment's settings (first call parses).
-  static const Config& defaults();
 };
 
 }}  // namespace beers::lp

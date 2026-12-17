@@ -456,7 +456,6 @@ struct Counters {
   int64_t tieLadderIterations = 0;  // dual iterations with the tie ladder active
   int64_t tieLadderSolves = 0;      // solves in which the tie ladder engaged
   int64_t tieLadderGated = 0;       // solves run without it (tiePerturbedMinInfeas)
-  int64_t perturbFreeAborts = 0;    // entry perturbations dropped (free column turned infeasible)
   int64_t perturbFreeSkips = 0;     // solves left unperturbed by the sticky free-column rule
   int64_t entryPerturbations = 0;   // solves perturbed at entry
   int64_t entryShifts = 0;          // ... columns shifted
@@ -772,18 +771,23 @@ class DualSimplex {
     Decline declineReason = Decline::kPivotRejected;
     LpCount declineAfter = 0;
   };
-  // What only the tests use: the fault injection settings (by reference)
-  // and the reads without a production caller.  A view of the engine; it
-  // holds no state of its own.
+  // What only the tests use: the fault injection settings and the settings
+  // only the tests change (TestOverrides, Config.h), by reference, and the
+  // reads without a production caller.  A view of the engine; it holds no
+  // state of its own.
   class TestHooks {
    public:
     explicit TestHooks(DualSimplex& ds)
-        : faultPrimalCleanupAfter(ds.faults_.primalCleanupAfter),
+        : overrides(ds.overrides_),
+          faultPrimalCleanupAfter(ds.faults_.primalCleanupAfter),
           iterationCap(ds.faults_.iterationCap),
           declineAttempts(ds.faults_.declineAttempts),
           declineReason(ds.faults_.declineReason),
           declineAfter(ds.faults_.declineAfter),
           ds_(ds) {}
+    // Applied as the corresponding Config setting would be (before load()
+    // for the ones load() reads).
+    TestOverrides& overrides;
     int& faultPrimalCleanupAfter;
     int64_t& iterationCap;
     int& declineAttempts;
@@ -804,6 +808,7 @@ class DualSimplex {
 
  private:
   Config cfg_;
+  TestOverrides overrides_;
   TestFaults faults_;
   // The eligible partition is consistent and matches the statuses.
   bool checkEligible() const;
@@ -1527,9 +1532,9 @@ class DualSimplex {
   // The dual loop's DSE weight update is exact (Config::weightUpdate).
   bool exactWeightUpdate() const { return cfg_.weightUpdate == 1; }
   // Primal iterations update the DSE weights exactly
-  // (Config::primalExactWeights; -1 follows the dual loop's update).
+  // (TestOverrides::primalExactWeights; -1 follows the dual loop's update).
   bool primalExactWeightsRule() const {
-    return cfg_.primalExactWeights > 0 || (cfg_.primalExactWeights < 0 && exactWeightUpdate() && !tauOff_);
+    return overrides_.primalExactWeights > 0 || (overrides_.primalExactWeights < 0 && exactWeightUpdate() && !tauOff_);
   }
   // The iteration cap of a dual solve or a primal run over nm = n + m
   // variables: 50 nm + 10000, or TestFaults::iterationCap when that is set.
@@ -1676,7 +1681,7 @@ class DualSimplex {
   bool basisRepaired_ = false;
   // Effective kUnboxedCleanupTol of the loaded LP.
   double unboxedTol() const {
-    return cfg_.phase1LargeRows > 0 && m_ >= cfg_.phase1LargeRows
+    return overrides_.phase1LargeRows > 0 && m_ >= overrides_.phase1LargeRows
                ? kUnboxedCleanupTolLarge
                : kUnboxedCleanupTol;
   }
@@ -1782,7 +1787,7 @@ class DualSimplex {
     // its base cost changes.
     std::vector<double> mag;
     bool valid = false;
-    double key[2] = {0, 0};  // xi_max, multiplier of the cache
+    double key = 0;          // xi_max of the cache
     bool every = false;      // the cache holds every structural (standalone / perturbCosted)
     uint64_t seed = 0;       // Config::seed of the cache
     int64_t nnz = -1;
@@ -1821,8 +1826,7 @@ class DualSimplex {
   void noteTauDensity();
   void resetTauSwitch();
   bool perturbFreeAborted_ = false;     // this solve's entry perturbation was dropped
-  bool perturbFreeSticky_ = false;      // a per-solve drop happened in this LP (mode 4)
-  bool perturbFreeStructural_ = false;  // free-column density rule holds (modes 4, 5)
+  bool perturbFreeStructural_ = false;  // free-column density rule holds
   int numFreeColumns_ = 0;
   int64_t solveIterations_ = 0;
   // Request::workLimit as a stop on the factor's cumulative iteration work

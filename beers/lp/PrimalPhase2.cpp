@@ -701,7 +701,7 @@ DualSimplex::LoopStep DualSimplex::primalPrice(PrimalLoop& L, PrimalPivot& P) {
       }
       primal_.cand[k++] = v;
       if (primal_.rej[size_t(v)]) continue;
-      const double score = cfg_.primalPricing == 1 ? dj * dj / primalWeight(v) : std::fabs(dj) / tolD_[size_t(v)];
+      const double score = dj * dj / primalWeight(v);
       if (score > best || (score == best && v < q)) {
         best = score;
         q = v;
@@ -748,7 +748,7 @@ void DualSimplex::primalRatio(PrimalLoop& L, PrimalPivot& P) {
   double& theta = P.theta;
   {
     CycleScope rs_(counters_.primalCycles[kPrimRatio]);
-    const bool perturbNow = cfg_.primalPerturb && zeroSteps >= cfg_.primalPerturbAfter;
+    const bool perturbNow = overrides_.primalPerturb && zeroSteps >= overrides_.primalPerturbAfter;
     double thetaMax = s.upper[size_t(q)] - s.lower[size_t(q)];  // bound flip
     // Pass 1 keeps the blocking candidates (position, exact ratio) so
     // pass 2 scans only them (same expressions, same results).
@@ -1126,7 +1126,6 @@ void DualSimplex::primalUpdate(PrimalLoop& L, const PrimalPivot& P) {
       uint32_t* const pws = primal_.weightStamp.data();
       const uint8_t* const inCand = primal_.inCand.data();
       const uint32_t run = primal_.weightRun;
-      const bool devex = cfg_.primalPricing == 1;
       const bool exempt = !rayExemptList_.empty();
       const Phase2Test violated{s.status.data(), s.lower.data(), s.upper.data(), tolD_.data(), unboxedTol()};
       for (int a = 0, c = alphaRow_.count(); a < c; ++a) {
@@ -1134,18 +1133,16 @@ void DualSimplex::primalUpdate(PrimalLoop& L, const PrimalPivot& P) {
         const double dj = d[j] - thetaD * rv[j];
         d[j] = dj;
         if (j == q) continue;
-        if (devex) {
-          const double wj = rv[j] * rv[j] * inv2 * wq;
-          const double cur = selectDouble(pws[j] == run, pw[j], 1.0);
-          pw[j] = selectDouble(wj > cur, wj, cur);
-          pws[j] = run;
-        }
+        const double wj = rv[j] * rv[j] * inv2 * wq;
+        const double cur = selectDouble(pws[j] == run, pw[j], 1.0);
+        pw[j] = selectDouble(wj > cur, wj, cur);
+        pws[j] = run;
         if (!inCand[j] && (exempt ? phase2Violated(j) : violated(j, dj))) primalAddCand(j);
       }
     }
     s.d[size_t(q)] = 0;
     s.d[size_t(p)] = -thetaD;
-    if (cfg_.primalPricing == 1) primalSetWeight(p, std::max(wq / (acr * acr), 1.0));
+    primalSetWeight(p, std::max(wq / (acr * acr), 1.0));
     s.head[size_t(r)] = q;
     s.pos[size_t(q)] = r;
     s.pos[size_t(p)] = -1;
