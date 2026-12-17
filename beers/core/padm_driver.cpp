@@ -915,14 +915,13 @@ namespace beers
                 for (Index v = 0; v < Index(lp.num_col_) &&
                        v < Index(data_out->mip_solution.size()); ++v)
                   tr_obj += lp.col_cost_[v] * data_out->mip_solution[v];
-                for (size_t k = 0; k < v_.compl_pairs.size(); ++k)
+                for (const auto& c : v_.compl_col_pairs)
                   {
-                    const auto& p = v_.compl_pairs[k];
-                    const double x = data_out->mip_solution[p.first];
-                    const double s = v_.compl_at_upper[k]
-                      ? double(v_.compl_bound_val[k]) - x
-                      : x - double(v_.compl_bound_val[k]);
-                    const double l = std::fabs(data_out->mip_solution[p.second]);
+                    const double x = data_out->mip_solution[c.primal_col];
+                    const double s = c.at_upper()
+                      ? double(c.bound_val) - x
+                      : x - double(c.bound_val);
+                    const double l = std::fabs(data_out->mip_solution[c.dual_col]);
                     tr_lmass += l;
                     if (l > 1e-6) ++tr_lnz;
                     if (std::fabs(s) > 1e-6) ++tr_snz;

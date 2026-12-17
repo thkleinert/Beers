@@ -434,8 +434,7 @@ namespace beers
         if (!rounding_.engine)
           {
             rounding_.engine.reset(new rounding::BilevelRounding(
-              v_.model, v_.compl_pairs, v_.compl_row_pairs,
-              v_.compl_at_upper, v_.compl_bound_val));
+              v_.model, v_.compl_col_pairs, v_.compl_row_pairs));
             if (!facts_.eff_lb_.empty())
               rounding_.engine->set_column_bounds(&facts_.eff_lb_,
                                                   &facts_.eff_ub_);

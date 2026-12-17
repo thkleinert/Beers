@@ -179,7 +179,7 @@ static void continuousBlock(unsigned seed) {
   }
   const HighsBasis ref_recorded = [&]() {
     HighsBasis b;
-    BeersObjectLp::toHighsBasis(recorded, b);
+    lp_iface_conversions::basisToObject(recorded, b);
     return b;
   }();
 

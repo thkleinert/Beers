@@ -31,6 +31,62 @@ HighsModelStatus modelStatusOfEngine(const beers::lp::Status status) {
   }
 }
 
+LpStatus lpStatusOfModelStatus(const HighsModelStatus status) {
+  switch (status) {
+    case HighsModelStatus::kNotset:
+      return LpStatus::kNotSolved;
+    case HighsModelStatus::kOptimal:
+      return LpStatus::kOptimal;
+    // An LP without columns: optimal or infeasible depending on its row
+    // bounds, which this mapping does not see (the caller decides).
+    case HighsModelStatus::kModelEmpty:
+      return LpStatus::kUnknown;
+    case HighsModelStatus::kInfeasible:
+      return LpStatus::kInfeasible;
+    case HighsModelStatus::kUnbounded:
+      return LpStatus::kUnbounded;
+    case HighsModelStatus::kUnboundedOrInfeasible:
+      return LpStatus::kUnboundedOrInfeasible;
+    case HighsModelStatus::kObjectiveBound:
+      return LpStatus::kObjectiveCutoff;
+    case HighsModelStatus::kIterationLimit:
+      return LpStatus::kIterationLimit;
+    case HighsModelStatus::kTimeLimit:
+      return LpStatus::kTimeLimit;
+    // kWorkLimit is told apart by the object LP, which knows whether its
+    // own work stop fired.
+    case HighsModelStatus::kInterrupt:
+    case HighsModelStatus::kHighsInterrupt:
+      return LpStatus::kInterrupted;
+    case HighsModelStatus::kUnknown:
+    case HighsModelStatus::kObjectiveTarget:
+      return LpStatus::kUnknown;
+    case HighsModelStatus::kLoadError:
+    case HighsModelStatus::kModelError:
+    case HighsModelStatus::kPresolveError:
+    case HighsModelStatus::kSolveError:
+    case HighsModelStatus::kPostsolveError:
+    case HighsModelStatus::kMemoryLimit:
+    case HighsModelStatus::kSolutionLimit:
+    // A MIP-only stop (the open-node memory check); no LP solve reports it.
+    case HighsModelStatus::kMemoryStop:
+      return LpStatus::kError;
+  }
+  return LpStatus::kError;
+}
+
+LpSolutionStatus lpSolutionStatusOf(const HighsInt status) {
+  if (status == kSolutionStatusFeasible) return LpSolutionStatus::kFeasible;
+  if (status == kSolutionStatusInfeasible) return LpSolutionStatus::kInfeasible;
+  return LpSolutionStatus::kNone;
+}
+
+LpReturn lpReturnOf(const HighsStatus status) {
+  if (status == HighsStatus::kOk) return LpReturn::kOk;
+  if (status == HighsStatus::kWarning) return LpReturn::kWarning;
+  return LpReturn::kError;
+}
+
 const HighsSparseMatrix& colwiseMatrix(const HighsLp& lp,
                                        HighsSparseMatrix& scratch) {
   if (lp.a_matrix_.isColwise()) return lp.a_matrix_;
@@ -115,7 +171,6 @@ void basisFromObject(const HighsBasis& from, LpBasis& to) {
   for (size_t i = 0; i < from.row_status.size(); i++)
     to.row_status[i] = lpBasisStatus(from.row_status[i]);
   to.payload_source = BeersLpSource::kNone;
-  to.payload_values.clear();
   to.payload_tags[0] = to.payload_tags[1] = -1;
 }
 
