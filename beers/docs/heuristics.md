@@ -752,6 +752,18 @@ The user ledger replaced the default `time_cap` share of the limit and the
 user separation-round and node pools. `node_start` stays a schedule setting
 with no built-in default.
 
+**What a call charges when it fails.** An engine that throws is charged
+the effort its counters hold: the completion and the polish catch the throw
+on their lane and charge the follower LP's and the polish LP's ticks, a
+DVS walk charges its effort model, and a PADM run that throws inside a
+block solve charges its run ticks up to its budget (`padm_run_core`'s
+give-up path). Two costs are not charged, stated as limitations: a PADM
+lane that throws while building its own instance (the lane's outer catch:
+no instance, no ticks to read), and node PADM's lazy build of the
+persistent instance when no root PADM run built it (`prepare()` after
+admission; its LP work is the instance build, booked nowhere, as before the
+ledger).
+
 **No reset.** Nothing in the ledger is reset per pass or at a restart: the
 alternate-seed pass draws it after the primary one, the end-of-root pass
 after the first-root-LP pass, and a restarted root after the root before.
