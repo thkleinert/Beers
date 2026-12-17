@@ -616,7 +616,6 @@ HighsLpRelaxation::RaceOutcome HighsLpRelaxation::raceLp(
     // Statuses only: a payload of the lane's own engine instance means
     // nothing to the LP the basis is installed on.
     out.lane_basis.payload_source = BeersLpSource::kNone;
-    out.lane_basis.payload_values.clear();
     out.lane_basis.payload_tags[0] = out.lane_basis.payload_tags[1] = -1;
   }
   return out;

@@ -1142,7 +1142,6 @@ bool BeersSimplexRoutesHost::readOwnBasis(LpBasis& basis, const bool handed_out)
   basis.valid = true;
   basis.exact = true;
   if (basis.payload_source == BeersLpSource::kNone) {
-    basis.payload_values.clear();
     basis.payload_tags[0] = basis.payload_tags[1] = -1;
   }
   return true;

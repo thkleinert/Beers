@@ -41,8 +41,8 @@ option the two tests are not registered.
 
 - `BeersObjectLp` uses `optimizeLp()` for an LP with that entry and
   `setOptionValue` for options; `HighsBasis` carries no payload, so
-  `fromHighsBasis` returns none and `toHighsBasis` drops any (both forward to
-  `beers/lp_iface/BeersHighsConversions.h`).
+  `basisFromObject` returns none and `basisToObject` drops any
+  (`beers/lp_iface/BeersHighsConversions.h`).
 - There are no simplex tuning options or environment knobs: `simplex/`, `lp_data/` and `util/` of
   `third_party/highs/highs/`, `beers/forked/lp_data/` and `beers/lp_iface` read no environment
   variable, and the node LP's HiGHS-only set-up writes only pristine HiGHS

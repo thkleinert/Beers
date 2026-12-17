@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <limits>
 
+#include "beers/lp_iface/BeersHighsConversions.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "beers/lp_iface/LpRouteTally.h"
 #include "lp_data/HighsLpUtils.h"
@@ -735,7 +736,7 @@ void
 PadmBlock::get_basis(LpBasis& basis) const
 {
   if (lp_) lp_->getBasis(basis);
-  else BeersObjectLp::fromHighsBasis(model_.getBasis(), basis);
+  else lp_iface_conversions::basisFromObject(model_.getBasis(), basis);
 }
 
 bool
@@ -748,7 +749,7 @@ PadmBlock::set_basis(LpBasis basis)
   basis.row_status.resize(nrow, LpBasisStatus::kBasic);
   if (lp_) return lp_->setBasis(basis) == LpReturn::kOk;
   HighsBasis native;
-  BeersObjectLp::toHighsBasis(basis, native);
+  lp_iface_conversions::basisToObject(basis, native);
   return model_.setBasis(native) == HighsStatus::kOk;
 }
 

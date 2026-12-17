@@ -32,6 +32,7 @@
 #include "beers/util/det_effort.hpp"
 #include "beers/util/feature_controls.h"
 #include "beers/util/env_flag.hpp"
+#include "beers/lp_iface/BeersHighsConversions.h"
 #include "beers/lp_iface/LpRequestDump.h"
 #include "lp_data/HighsSolve.h"
 #include "mip/HighsCutPool.h"
@@ -82,7 +83,7 @@ HighsLpRelaxation::MatrixView HighsLpRelaxation::getMatrixView() const {
 void HighsLpRelaxation::exportLp(HighsLp& lp) const {
   LpModel model;
   BeersObjectLp::fromHighsLp(lpsolver.getLp(), model);
-  BeersObjectLp::toHighsLp(std::move(model), lp);
+  lp_iface_conversions::highsLpOf(std::move(model), lp);
   // What loadModel passed besides the structure: the source model's names
   // (cut rows got blank names from addRows), its model and objective names,
   // and the bilevel_ annotations after loadModel's clear().
@@ -108,7 +109,7 @@ LpReturn HighsLpRelaxation::setBasis(const HighsBasis& basis) {
 }
 
 void HighsLpRelaxation::toLpBasis(const HighsBasis& from, LpBasis& to) {
-  BeersObjectLp::fromHighsBasis(from, to);
+  lp_iface_conversions::basisFromObject(from, to);
 }
 
 bool HighsLpRelaxation::basisConsistent(const LpBasis& basis) const {

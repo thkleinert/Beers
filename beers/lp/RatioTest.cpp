@@ -151,22 +151,17 @@ RatioTest::Result RatioTest::run(const Input& in) {
       continue;
     }
     size_t pick = gn;
-    if (in.tieBreak) {
-      uint64_t bestKey = 0;
-      int32_t bestNnz = 0;
-      for (size_t a = 0; a < gn; ++a) {
-        if (std::fabs(qAhat_[a]) < 0.9 * best || std::fabs(qAhat_[a]) < pivotMin) continue;
-        const uint64_t key = mixHash(in.seed ^ (uint64_t(qIdx_[a]) * 0x9e3779b97f4a7c15ull));
-        const int32_t nz = in.colNnz ? in.colNnz[qIdx_[a]] : 0;
-        if (pick == gn || nz < bestNnz || (nz == bestNnz && key < bestKey)) {
-          pick = a;
-          bestKey = key;
-          bestNnz = nz;
-        }
+    uint64_t bestKey = 0;
+    int32_t bestNnz = 0;
+    for (size_t a = 0; a < gn; ++a) {
+      if (std::fabs(qAhat_[a]) < 0.9 * best || std::fabs(qAhat_[a]) < pivotMin) continue;
+      const uint64_t key = mixHash(in.seed ^ (uint64_t(qIdx_[a]) * 0x9e3779b97f4a7c15ull));
+      const int32_t nz = in.colNnz ? in.colNnz[qIdx_[a]] : 0;
+      if (pick == gn || nz < bestNnz || (nz == bestNnz && key < bestKey)) {
+        pick = a;
+        bestKey = key;
+        bestNnz = nz;
       }
-    } else {
-      for (size_t a = 0; a < gn; ++a)
-        if (std::fabs(qAhat_[a]) == best && (pick == gn || qIdx_[a] < qIdx_[pick])) pick = a;
     }
     entering_ = qIdx_[pick];
     pivot_ = qAhat_[pick];
