@@ -1017,7 +1017,7 @@ KktView::greedy_dom_shift() const
         // Hand greedy the C1.d commits so the duals it reads off its
         // private follower LP can be moved onto the KKT model's dual
         // representative instead of an equivalent one the model has no
-        // column for (see BilevelGreedy::extract_duals).  Keyed off the
+        // column for (see BilevelGreedy::package_duals).  Keyed off the
         // actual COMMIT, not off the detection: a variable
         // apply_dominated() skipped still owns its mu here.
         //
