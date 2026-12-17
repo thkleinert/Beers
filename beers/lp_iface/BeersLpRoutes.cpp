@@ -74,7 +74,6 @@ void BeersLpRoutes::restampHanded(LpBasis& basis) const {
       basis.row_status != handed_.row_status)
     return;
   basis.payload_source = host_.kind();
-  basis.payload_values.clear();
   basis.payload_tags[0] = handed_.payload_tags[0];
   basis.payload_tags[1] = handed_.payload_tags[1];
 }

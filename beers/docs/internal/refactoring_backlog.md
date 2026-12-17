@@ -99,22 +99,24 @@ drivers and the state it reads, not the whole `HeuristicManager`.
   from the basis the declined solve reached, after a first solve outside
   the cold route; the cold route's retry starts from the slack basis and
   only when no postsolved basis was installed.
-- **The ratio test's largest-pivot tie-break** (`RatioTest::Input::tieBreak`
-  false: largest |ahat|, lowest index) is reached only by the ratio test's
-  own unit tests; the engine always sets the seeded tie-break. Deleting it
-  touches the ratio test (about 5 lines and two unit-test inputs).
 - **The routes' host interface** (26 functions) has one implementation and no
   test double; three facade functions have no caller.
-- **Smaller.** Status conversions outside `BeersHighsConversions`;
-  `BeersObjectLp` keeps six forwarding functions and a file banner that calls
-  it neutral; `LpBasis` carries a payload field nobody writes; three
-  `BEERS_LP_*` variables are read by `getenv` outside the engine's snapshot,
-  and `BEERS_LP_PERTURB_MAX_ROWS` is an environment variable that changes
-  the search.
-- **Kernels of `DualSimplex`.** The Lagrangian bound, the Farkas test and the
-  full verification pass use shared scratch, other member functions and
-  side effects on the proof state; none is a pure extraction, so they have
-  no direct unit tests.
+- **Smaller.** `BeersSimplexRoutesHost` converts `LpReturn` to the
+  object's call status inline in four places, with two different mappings
+  (a warning is an error in three, a warning in one), and maps the
+  presolve status inside its reduction; `LpRequestDump.cpp` keeps a file
+  banner that calls it neutral; `BEERS_LP_NODE_LP_REPORT`,
+  `BEERS_LP_DUMP`, `BEERS_LP_SLOW_LOG` (and, in `beers/mip`,
+  `BEERS_LP_PROBE_LOG`) are read by `getenv` outside the engine's
+  snapshot, and `BEERS_LP_PERTURB_MAX_ROWS` is an environment variable
+  that changes the search.
+- **The Farkas test of `DualSimplex` has no direct unit test.**
+  `farkasTest` reads the BTRAN row of the leaving row that the loop's
+  `prepareRow` leaves in the engine's scratch, and `farkasCheck` the
+  multiplier vector its caller fills; neither can be called on a prepared
+  state through the test hooks, so the test covers them only through
+  whole solves (the `testFarkas*` cases). The Lagrangian bound and the full
+  verification pass have direct tests through the hooks.
 
 ## Architecture and library
 

@@ -79,6 +79,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- LP engine housekeeping: the ratio test keeps only its seeded tie-break;
+  the object's status conversions sit with the other conversions in
+  `BeersHighsConversions`, whose model and basis conversions the callers
+  use directly; `LpBasis` loses its unused payload values; the Lagrangian
+  bound and the full verification pass get direct unit tests.
 - The root heuristic pass hands its lanes to the drivers: the root-LP
   dual-vertex lane with its early no-point fallback is
   `DvsDriver::dvs_rootlp_lane`, the user heuristics' root slots are
