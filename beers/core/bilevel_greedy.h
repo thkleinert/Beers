@@ -141,7 +141,8 @@ namespace beers
         // fallback seed, try_hpr_fallback).  False when no bilevel feasible
         // point was produced.  Otherwise finish() packages the point into
         // best_primal()/best_duals()/best_obj() on one of two paths:
-        //   * the duals of the completion's own follower solve are in hand:
+        //   * an optimal dual at the completion's own follower solve is in
+        //     hand (finish_duals):
         //     true for ANY point produced, whether or not it beats
         //     `incumbent` (a dominated point is still the polish's input);
         //   * they are not: one more follower solve at the point's leader

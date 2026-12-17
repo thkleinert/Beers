@@ -90,7 +90,7 @@ void firstSolves() {
       check(engine.basisValid() && engine.primalValuesValid() &&
                 engine.dualValuesValid(),
             label + ": state");
-      check(engine.nodeStats().cold_reductions == (presolve ? 1 : 0),
+      check(engine.coldStats().reductions == (presolve ? 1 : 0),
             label + ": reduction");
       // Warm, with the presolve field on.
       LpSolveRequest again;

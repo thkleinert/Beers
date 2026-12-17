@@ -1485,6 +1485,7 @@ void ComplementarityCuts::collectViolatedPairs(SepCtx& ctx) {
     const double s_val = complPairResidual(pair.at_upper, pair.bound_val,
                                            sol.col_value[col_s]);
     const double l_val = sol.col_value[col_l];
+    // A NaN side counts as positive here; complBothSidesPositive does not.
     if (s_val <= feastol || l_val <= feastol) continue;
     HighsInt p_s = col_to_basis_row_[col_s];
     HighsInt p_l = col_to_basis_row_[col_l];
@@ -1525,6 +1526,7 @@ void ComplementarityCuts::collectViolatedPairs(SepCtx& ctx) {
       const double res =
           complPairResidual(rpair.at_upper, rpair.bound_val, act);
       const double l_val = sol.col_value[col_l];
+      // A NaN side counts as positive here; complBothSidesPositive does not.
       if (res <= feastol || l_val <= feastol) continue;
       HighsInt p_s = row_to_basis_row_[row];
       HighsInt p_l = col_to_basis_row_[col_l];
@@ -2091,7 +2093,7 @@ void ComplementarityCuts::separateLpSolution(
   const HighsMipSolver& mip = lpRelaxation.getMipSolver();
   const auto& pairs = mip.model_->bilevel_.pairs;
   const auto& row_pairs = mip.model_->bilevel_.row_pairs;
-  if (pairs.empty() && row_pairs.empty()) return;
+  if (!mip.model_->bilevel_.hasComplementarityPairs()) return;
 
   SeparationDiagnostics& diag = *mip.separation_diagnostics_;
   CutDiag& cdiag = diag.cut;

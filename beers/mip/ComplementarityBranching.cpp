@@ -1009,8 +1009,7 @@ void HighsSearch::filterBranchableRejectedPairs(
 
 bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
                                         NodeResult& result) {
-  if (mipsolver.model_->bilevel_.pairs.empty() &&
-      mipsolver.model_->bilevel_.row_pairs.empty())
+  if (!mipsolver.model_->bilevel_.hasComplementarityPairs())
     return false;
   const beers::NodeSolveOutcome& outcome = relaxation_->lastOutcome();
   if (outcome.point == nullptr) return false;
@@ -1346,8 +1345,7 @@ void HighsSearch::applyPairBranching(NodeData& currnode,
 }
 
 bool HighsSearch::branchOnOpenPair(NodeData& currnode, double childLb) {
-  if (mipsolver.model_->bilevel_.pairs.empty() &&
-      mipsolver.model_->bilevel_.row_pairs.empty())
+  if (!mipsolver.model_->bilevel_.hasComplementarityPairs())
     return false;
   const HighsMipSolverData& mipdata = *mipsolver.mipdata_;
   const HighsInt numpairs = mipdata.numComplementarityPairs();

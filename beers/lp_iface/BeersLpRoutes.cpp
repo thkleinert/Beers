@@ -16,6 +16,7 @@
 #include <chrono>
 
 #include "beers/lp_iface/BeersLpCleanupLane.h"
+#include "beers/lp_iface/BeersLpColdRoute.h"
 #include "beers/lp_iface/BeersLpRoute.h"
 #include "beers/lp_iface/LpRouteTally.h"
 
@@ -712,58 +713,7 @@ const std::vector<double>& BeersLpRoutes::unansweredVector(bool cols) const {
   return v;
 }
 
-bool BeersLpRoutes::answersSolveState() const {
-  return unanswered_ || clean_->current() || route_->cold_current ||
-         route_->live;
-}
-
-bool BeersLpRoutes::solveStateStale() const {
-  return !unanswered_ && !clean_->current() && !route_->cold_current &&
-         route_->live && !route_->current;
-}
-
-LpReturn BeersLpRoutes::currentSolveState(LpSolveResult& state) const {
-  state = LpSolveResult();
-  if (unanswered_) {
-    state = unanswered_result_;
-  } else if (clean_->current()) {
-    state = clean_->result();
-  } else if (route_->cold_current) {
-    // A cold-route answer without a basis (a limit ended the reduced LP).
-    state = route_->last_result;
-  } else {
-    if (!route_->current) return LpReturn::kWarning;
-    state = route_->last_result;
-  }
-  state.work = state.seconds = 0;
-  return LpReturn::kOk;
-}
-
 // ---- Results --------------------------------------------------------------------
-
-bool BeersLpRoutes::primalValuesValid(bool& valid) const {
-  if (unanswered_) {
-    valid = false;
-    return true;
-  }
-  if (clean_->current()) {
-    valid = true;
-    return true;
-  }
-  if (!route_->live) return false;
-  valid = route_->current;
-  return true;
-}
-
-bool BeersLpRoutes::dualValuesValid(bool& valid) const {
-  if (unanswered_) {
-    valid = false;
-    return true;
-  }
-  if (!route_->live) return false;
-  valid = route_->current;
-  return true;
-}
 
 const std::vector<double>* BeersLpRoutes::vector(int which) const {
   if (unanswered_) return &unansweredVector(which == 0 || which == 1);
@@ -779,11 +729,6 @@ const std::vector<double>* BeersLpRoutes::vector(int which) const {
     default:
       return &route_->live->rowDuals();
   }
-}
-
-bool BeersLpRoutes::holdsVector(int which) const {
-  return unanswered_ || (which == 0 && clean_->current()) ||
-         bool(route_->live);
 }
 
 void BeersLpRoutes::answerFlags(AnswerFlags& flags) const {
@@ -890,29 +835,6 @@ bool BeersLpRoutes::basisInverseRowDense(LpIndex position, double* row,
   return true;
 }
 
-bool BeersLpRoutes::tableauRow(LpIndex position, LpSparseVector& row,
-                               const LpSparseVector* binv_row,
-                               LpReturn& status) {
-  if (!route_->live) return false;
-  const LpIndex num_col = host_.numCols();
-  lp_iface_beers_routes::prepareDense(num_col, row);
-  if (binv_row && (binv_row->dim != host_.numRows() ||
-                   binv_row->array.size() != size_t(host_.numRows()))) {
-    status = LpReturn::kError;
-    return true;
-  }
-  if (!route_->live->tableauRow(position, row.array.data(),
-                                binv_row ? binv_row->array.data() : nullptr)) {
-    std::fill(row.array.begin(), row.array.end(), 0);
-    status = LpReturn::kError;
-    return true;
-  }
-  for (int j = 0; j < num_col; ++j)
-    if (row.array[j] != 0) row.index[row.count++] = j;
-  status = LpReturn::kOk;
-  return true;
-}
-
 bool BeersLpRoutes::tableauRowDense(LpIndex position, double* row,
                                     const double* binv_row, LpReturn& status) {
   if (!route_->live) return false;
@@ -1014,6 +936,9 @@ size_t BeersLpRoutes::retainedBytes() const {
 // ---- Diagnostics ----------------------------------------------------------------
 
 const BeersLpNodeStats& BeersLpRoutes::nodeStats() const { return route_->stats; }
+const BeersLpColdStats& BeersLpRoutes::coldStats() const {
+  return route_->cold().stats();
+}
 
 beers::lp::DualSimplex* BeersLpRoutes::nodeEngine() {
   return route_->ws ? &route_->ws->ds : nullptr;
@@ -1033,7 +958,7 @@ const beers::lp::DualSimplex* BeersLpRoutes::cleanupEngine() const {
 }
 
 void BeersLpRoutes::failColdStagesForTesting(int stages) {
-  route_->test_cold_fail = stages;
+  route_->cold().failStagesForTesting(stages);
 }
 
 void BeersLpRoutes::beforeRoutesForTesting(void (*hook)()) {

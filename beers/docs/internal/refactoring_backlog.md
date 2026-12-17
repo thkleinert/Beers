@@ -41,6 +41,17 @@ Read `AGENTS.md` first. In addition:
   the tree branches on the registered subset. A panel of 40 instances showed
   no difference when the built-in rounding polish read the subset, so the
   built-in side stays on the full lists.
+- **A NaN in three "both sides positive" loops.** The row loop of
+  `hasViolatedComplementarityPair` (`beers/mip/MipSolverDataPairs.cpp`)
+  counts a pair with a NaN dual and a positive residual as violated, and
+  both loops of `ComplementarityCuts::collectViolatedPairs` collect a pair
+  with a NaN side; the shared verdict `complBothSidesPositive` counts no
+  pair with a NaN side. A comment at each loop says so. The values come from
+  the node LP's solution, which nothing checks for finite values, and the
+  pairs' reference bounds, which are finite. Moving the loops to the shared
+  verdict changes what they report on a NaN point. The choices: keep the
+  three loops (a NaN counts as violated), move them to the shared verdict,
+  or check the node LP's solution for finite values where it is read.
 
 ## Heuristics (`beers/core`)
 
@@ -65,7 +76,10 @@ drivers and the state it reads, not the whole `HeuristicManager`.
 - **Smaller.** `BilevelGreedy::run` returns true for any point produced
   when the completion's own duals are in hand, while its fallback path
   without them applies a strict improvement test against the incumbent
-  (the header comment states both; no seed reaches the fallback).
+  (the header comment states both). No seed reaches the fallback: a point
+  is produced only after a follower solve that leaves its duals. The
+  choices: delete the fallback and assert the duals in `finish`, or keep
+  it and drop its strict test.
 
 ## MIP layer (`beers/mip`, `beers/forked/mip`)
 
@@ -77,14 +91,23 @@ drivers and the state it reads, not the whole `HeuristicManager`.
   Keeping the two headers from the includers takes the workers out of
   those two headers as well.
 - **Pair model view.** `LambdaCleanup` and `LambdaProbe` take the whole
-  `HighsMipSolverData`; a narrow view of the pair model would let both be
-  tested on their own.
-- **Small rules written many times.** "The model has complementarity pairs"
-  (about 58 places) and closing the tree (6 places).
-- **Three loops test "both sides positive" in a form that differs from the
-  shared verdict on NaN** (`hasViolatedComplementarityPair` row loop and
-  both loops of `collectViolatedPairs`); they are left open-coded for that
-  reason.
+  `HighsMipSolverData` and only read it, apart from their own state and
+  the solver's profiling clocks. `LambdaCleanup` reads the
+  presolved model (pair lists, costs, column and row bounds, integrality),
+  the row-wise matrix (`ARstart_`, `ARindex_`, `ARvalue_`, `getRow`),
+  `feastol`, the pair valuation (`numComplementarityPairs`,
+  `complementarityPairValue`), `presolvedRowScale` (row scales and the
+  postsolve stack) and the solver's timer, options and profiling.
+  `LambdaProbe` reads the presolved model, `feastol` and the pair valuation;
+  its node routine changes the node's `HighsDomain` (`changeBound`,
+  `propagate`, `backtrack`), and that domain's propagation reaches the whole
+  MIP data through its solver pointer, so a view does not let the probe run
+  without a MIP solver. `LambdaCleanup` already runs on a
+  `HighsMipSolverData` built from an LP without a solve
+  (`TestLambdaCleanupSparse`). A view that does not call back into the MIP
+  data needs the pair valuation and the row-wise matrix in a type of their
+  own that `HighsMipSolverData` holds; the pair valuation is also read by
+  branching, cuts, restarts and the root heuristics.
 - **Complementarity presolve** (`beers/presolve/ComplementarityPresolve.cpp`,
   about 2,800 lines, state on `HPresolve`) and the complementarity
   propagation queue as loose members of `HighsDomain`.
@@ -95,18 +118,41 @@ drivers and the state it reads, not the whole `HeuristicManager`.
 ## LP engine and its interface (`beers/lp`, `beers/lp_iface`)
 
 - **The three engine-status-to-result switches** of the engine's owners
-  differ on purpose (default branch, dual status, when Infeasible is
-  answered, the trivial objective bound); a shared mapping of the seven
-  statuses is possible, a shared switch is not.
-- **The node route and its cold route are one class**, and the routes
-  facade reaches into the route's state in about 125 places. The cold
-  route as its own unit. The engine's primal retry after a decline is
-  written twice, as two rules: the heuristic-LP retry in `trySolve` starts
-  from the basis the declined solve reached, after a first solve outside
-  the cold route; the cold route's retry starts from the slack basis and
-  only when no postsolved basis was installed.
-- **The routes' host interface** (26 functions) has one implementation and no
-  test double; three facade functions have no caller.
+  differ on purpose, and each switch's cases carry the owner's own
+  solution statuses, so a shared mapping of the seven statuses removes no
+  switch. The simplex interface's own engine (`answeredStatus` in
+  `BeersSimplexOwnEngine.cpp`, then `modelStatusOfEngine` in
+  `BeersHighsConversions`) maps to the object's model status, not to
+  `LpStatus`; it answers Infeasible only with a ray and an iteration limit
+  only when it is not the engine's internal cap. The node route
+  (`BeersLpRoute::fillResult`, with the Unbounded and work-stop rules in
+  `solveOnce`) answers Infeasible without a ray test, Unbounded only for
+  cold and auxiliary solves, maps its default branch to kError with native
+  code -1, reports the dual status Feasible except for Unbounded (none),
+  and takes the trivial bound whenever the engine's objective is no bound.
+  The cleanup lane (`BeersLpCleanupLane::solve`) answers Infeasible only
+  with a ray, maps a work stop to kWorkLimit with the native code of an
+  interrupt, leaves its default branch unanswered, reports the dual status
+  Feasible for Optimal and Cutoff and Infeasible for Unbounded, and keeps
+  the engine's objective for Optimal and Unbounded.
+- **The routes facade reads and writes the node route's state directly**
+  in 127 places (`BeersLpRoutes.cpp` 113, `BeersLpRoutesReport.cpp` 14):
+  the live state and its answer for the answer views and the basis
+  services (`live` 48, `current` 6, `last_result` 1, `cold_current` 3,
+  `saved` 6), the start store (8), the workspace (6), the node counters
+  (13: the column, coefficient and row event counts, the probe walls, the
+  parent requests, `nodeStats` and the report), the configuration
+  (`enabled` 14, `aux_class` 4, `report` 3, `report_level` 10) and the
+  per-request scratch (`step_max` 2, `row_del` 2, `primal_tolerance_moved`
+  1). The node route owns every group; none has an accessor.
+- **The routes' host interface** (25 functions and the destructor) has one
+  implementation and no test double. The cold route (`BeersLpColdRoute`)
+  calls 13 of them itself (`basisValid`, `chargeEngine`, `effort`,
+  `expandReduced`, `nativeSolveRequired`, `nativeStatusCode`,
+  `objectiveSense`, `reduceModel`, `reducesModels`, `releaseReduction`,
+  `resolvedMethod`, `setBasis`, `solveDefaults`) and reaches all others
+  but `clearSolverState` through the node route's engine solve, so a test
+  double for the cold route alone is one of nearly the whole interface.
 - **Smaller.** `BeersSimplexRoutesHost` converts `LpReturn` to the
   object's call status inline in four places, with two different mappings
   (a warning is an error in three, a warning in one), and maps the
