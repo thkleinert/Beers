@@ -79,6 +79,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- `KktModel` keeps each column-based complementarity pair as one record
+  (`beers/core/kkt_pair.h`: columns, kind, reference bound, registered with
+  the MIP) instead of four parallel vectors, and `BilevelRounding` reads the
+  records; `KktView` exposes the five accessors of the lower-level presolve
+  the heuristics read instead of the object, and `kkt_model.h` includes
+  `beers/padm/relaxation_mode.h` instead of the PADM reformulation header;
+  no change in behaviour (#568).
 - Heuristic ledger wrap-up (#461): the ledger line of the heuristics report
   ends with the root's no-point spend above N that the tree does not count
   (`N forgiven`), so that left = max(0, allowance - spent + forgiven) holds
