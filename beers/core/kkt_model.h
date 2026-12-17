@@ -39,7 +39,8 @@
 #include <beers/core/sd_exact_row.h>
 #include <beers/core/lambda_bound_oracle.hpp>
 #include <beers/core/bilevel_greedy.h>
-#include <beers/padm/padm_reformulation.h>
+#include <beers/core/kkt_pair.h>
+#include <beers/padm/relaxation_mode.h>
 
 namespace beers
 {
@@ -116,8 +117,10 @@ namespace beers
       // for the Tier-1 lb==0 case it is the lower-level variable itself.
       using ComplPair = std::pair<Index, Index>;
 
-      // Kind of a complementarity pair, in lockstep with compl_pairs_.
-      enum class ComplKind { CONSTRAINT, VAR_LB, VAR_UB };
+      // Kind of a complementarity pair and the record of a column-based
+      // pair (kkt_pair.h).
+      using ComplKind    = core::ComplKind;
+      using ComplColPair = core::ComplColPair;
 
       // The model of the KktReformulation built from the instance files.
       // It admits the relaxation modes KktReformulation::relaxation_refusal
@@ -566,15 +569,15 @@ namespace beers
 
       Index first_dual_var_idx_;
 
-      std::vector<ComplPair> compl_pairs_;      // column-based (var-bound) pairs
-      std::vector<ComplKind> compl_kind_;       // kind of each col pair (lockstep)
-      // Lockstep with compl_pairs_: which of the primal member's own bounds
-      // the pair's residual is measured from (true = upper), and that
-      // reference bound's value.  VAR_UB pairs sit directly on y with
-      // at_upper=true; VAR_LB pairs on y with bound=lb (0 for the common
-      // zero-lb case).
-      std::vector<char> compl_at_upper_;
-      std::vector<Real> compl_bound_val_;
+      // Column-based (var-bound) pairs, one record each: the VAR_LB pairs
+      // in the order of data_.ll_var_with_lb_idxs, then the VAR_UB pairs in
+      // the order of data_.ll_var_with_ub_idxs.  A VAR_LB pair's residual is
+      // measured from y's lower bound (0 for the common zero-lb case), a
+      // VAR_UB pair's from its upper bound.
+      std::vector<ComplColPair> compl_col_pairs_;
+      // (primal_col, dual_col) of compl_col_pairs_, index for index, built
+      // from the records once they are complete.
+      std::vector<ComplPair> compl_pairs_;
       std::vector<ComplPair> compl_row_pairs_;  // (row_idx, dual_col) constraint pairs
       std::vector<SparseVector> C_rows_for_primal_var_idxs_;
 
@@ -615,6 +618,32 @@ namespace beers
 
     }; // class KktModel
 
+    // What the heuristics read of the lower-level presolve: the dual ids it
+    // pinned and the C1.d commits with their witness rows (LLPresolve has
+    // the contracts).
+    class LlPresolveView
+    {
+    public:
+      using Index = LLPresolve::Index;
+
+      explicit LlPresolveView(const LLPresolve& presolve)
+        : presolve_(&presolve) {}
+
+      const std::vector<Index>& pinned_dual_ids() const
+      { return presolve_->pinned_dual_ids(); }
+      bool dominated_lb_pinned(Index var_idx) const
+      { return presolve_->dominated_lb_pinned(var_idx); }
+      bool dominated_ub_pinned(Index var_idx) const
+      { return presolve_->dominated_ub_pinned(var_idx); }
+      Index dominated_lb_row(Index var_idx) const
+      { return presolve_->dominated_lb_row(var_idx); }
+      Index dominated_ub_row(Index var_idx) const
+      { return presolve_->dominated_ub_row(var_idx); }
+
+    private:
+      const LLPresolve* presolve_;
+    };
+
     // What the heuristics read from a KktModel, and nothing they
     // can write: built by KktModel::heuristic_view().
     struct KktView
@@ -627,14 +656,13 @@ namespace beers
       const KktModel::InstanceData& data;
       const Highs& model;
       Index first_dual_var_idx;
-      // column-based (var-bound) pairs, with the reference bound of each
-      // pair's residual in lockstep (true = upper, and its value)
+      // column-based (var-bound) pairs, one record each, and their
+      // (primal_col, dual_col) index for index
+      const std::vector<KktModel::ComplColPair>& compl_col_pairs;
       const std::vector<ComplPair>& compl_pairs;
-      const std::vector<char>& compl_at_upper;
-      const std::vector<Real>& compl_bound_val;
       // (row_idx, dual_col) constraint pairs
       const std::vector<ComplPair>& compl_row_pairs;
-      const LLPresolve& ll_presolve;
+      const LlPresolveView ll_presolve;
       const std::vector<KktModel::SdExactProduct>& sd_exact_products;
       const FeatureControlFields& features;
 

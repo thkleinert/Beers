@@ -340,9 +340,8 @@ namespace {
 
 std::unique_ptr<BilevelRounding> polish(const beers::core::KktView& v) {
   REQUIRE(models::deterministic_effort());
-  return std::make_unique<BilevelRounding>(v.model, v.compl_pairs,
-                                           v.compl_row_pairs, v.compl_at_upper,
-                                           v.compl_bound_val);
+  return std::make_unique<BilevelRounding>(v.model, v.compl_col_pairs,
+                                           v.compl_row_pairs);
 }
 
 }  // namespace
