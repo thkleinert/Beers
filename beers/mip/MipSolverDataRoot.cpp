@@ -59,8 +59,8 @@ bool HighsMipSolverData::seedRootLpFromFirstLp() {
   // The first LP did this root's cold solve; count it for the root LP.
   getLp().creditRootWork(sd_root_.sd_first_lp_iters);
   sd_root_.sd_first_lp_iters = 0;
-  // ... and its ticks to firstlp_ticks_, the root primal stack's yardstick
-  // for the root LP's cost (issue #46).
+  // ... and its ticks to root_lp_.firstlp_ticks_, the root primal stack's
+  // yardstick for the root LP's cost (issue #46).
   sd_root_.root_seed_ticks_ += sd_root_.sd_first_lp_ticks;
   sd_root_.sd_first_lp_ticks = 0.0;
   if (beers::util::beers_verbose())

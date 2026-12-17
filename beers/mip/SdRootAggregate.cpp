@@ -7,6 +7,7 @@
 
 #include "beers/util/env_flag.hpp"
 #include "beers/util/log_layout.hpp"
+#include "beers/lp_iface/BeersHighsConversions.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 
 #include <algorithm>
@@ -1306,14 +1307,15 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
       if (first->highs().basisValid()) {
         LpBasis basis;
         first->getBasis(basis);
-        BeersObjectLp::toHighsBasis(basis, mipdata.sd_root_.sd_first_lp_basis);
+        lp_iface_conversions::basisToObject(
+            basis, mipdata.sd_root_.sd_first_lp_basis);
         // A valid HiGHS basis is always "useful"; the neutral basis has no
         // such flag (as HighsLpRelaxation::getBasis).
         mipdata.sd_root_.sd_first_lp_basis.useful = mipdata.sd_root_.sd_first_lp_basis.valid;
         mipdata.sd_root_.sd_first_lp_iters =
             (HighsInt)first_result.simplex_iterations;
         // The first LP's work in LP work units: the same unit as the main
-        // LP's effort(), which firstlp_ticks_ reads.
+        // LP's effort(), which root_lp_.firstlp_ticks_ reads.
         mipdata.sd_root_.sd_first_lp_ticks = first_result.work;
         first_lp_basis_kept = mipdata.sd_root_.sd_first_lp_basis.valid;
       }

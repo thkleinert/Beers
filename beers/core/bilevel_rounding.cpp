@@ -175,12 +175,12 @@ BilevelRounding::build_polish()
           const double* col_hi = polish_lp.col_upper_.data();
           const double* row_lo = polish_lp.row_lower_.data();
           const double* row_hi = polish_lp.row_upper_.data();
-          for (const auto& p : col_pairs_)
+          for (const ComplColPair& c : col_pairs_)
             {
-              col_orig_.push_back({p.first,  col_lo[p.first],
-                                              col_hi[p.first]});
-              col_orig_.push_back({p.second, col_lo[p.second],
-                                              col_hi[p.second]});
+              col_orig_.push_back({c.primal_col, col_lo[c.primal_col],
+                                                 col_hi[c.primal_col]});
+              col_orig_.push_back({c.dual_col,   col_lo[c.dual_col],
+                                                 col_hi[c.dual_col]});
             }
           for (const auto& p : row_pairs_)
             {
@@ -223,11 +223,10 @@ BilevelRounding::decode(const std::vector<Real>& point, bool apply)
 
           for (Count k = 0; k < (Count)col_pairs_.size(); ++k)
             {
-              const auto& p = col_pairs_[k];
-              const bool up = k < (Count)col_at_upper_.size() &&
-                              col_at_upper_[k] != 0;
-              const Real bv =
-                  k < (Count)col_bound_.size() ? col_bound_[k] : Real(0);
+              const ComplColPair& c = col_pairs_[k];
+              const Pair p(c.primal_col, c.dual_col);
+              const bool up = c.at_upper();
+              const Real bv = c.bound_val;
               // a = |primal RESIDUAL from the pair's reference bound|
               // (== |value| for the historic slack encoding, bv 0 lower)
               const Real a = std::fabs(up ? bv - point[p.first]

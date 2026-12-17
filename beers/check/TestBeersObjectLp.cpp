@@ -16,6 +16,7 @@
 
 #include "Highs.h"
 #include "beers/check/BeersLpTestKernel.h"
+#include "beers/lp_iface/BeersHighsConversions.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "catch.hpp"
 
@@ -386,7 +387,7 @@ TEST_CASE("BeersObjectLp-colwise-matrix", "[beers_object_lp]") {
   lp.a_matrix_.value_ = {1, 2, 3, 4, 5, 6};
   REQUIRE(lp.a_matrix_.num_col_ == 0);
   HighsSparseMatrix scratch;
-  const HighsSparseMatrix& a = BeersObjectLp::colwiseMatrix(lp, scratch);
+  const HighsSparseMatrix& a = lp_iface_conversions::colwiseMatrix(lp, scratch);
   REQUIRE(&a == &scratch);
   REQUIRE(a.isColwise());
   REQUIRE(a.num_col_ == 3);
@@ -397,7 +398,7 @@ TEST_CASE("BeersObjectLp-colwise-matrix", "[beers_object_lp]") {
   HighsLp colwise = lp;
   colwise.a_matrix_ = scratch;
   HighsSparseMatrix unused;
-  REQUIRE(&BeersObjectLp::colwiseMatrix(colwise, unused) ==
+  REQUIRE(&lp_iface_conversions::colwiseMatrix(colwise, unused) ==
           &colwise.a_matrix_);
 }
 
