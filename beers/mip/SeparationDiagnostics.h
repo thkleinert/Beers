@@ -12,9 +12,13 @@
  *
  * The separator, the separation loop and the LP relaxation increment the
  * members; the solve's report (HighsMipSolver::reportSolveDiagnostics)
- * prints them to stderr.  No decision reads them.  A solve's sub-MIPs count
- * into the object of the solve that started them (HighsMipSolver::
- * separation_diagnostics_), so one solve prints one block.
+ * prints them to stderr.  No decision reads them.  A sub-MIP started by
+ * HighsPrimalHeuristics::solveSubMip, at any depth, records into the object
+ * of the top-level solve above it (HighsMipSolver::separation_diagnostics_),
+ * except in the members that count the main solve only (CandStat,
+ * RoundDepthStat).  A MIP solved through its own Highs object, such as a
+ * PADM block, is a top-level solve with an object of its own and reports
+ * only if its model has pairs.
  *
  * Threads: the tree workers and their sub-MIPs separate and solve LPs
  * concurrently.  The atomic members are written without further
@@ -155,9 +159,10 @@ struct GlobalizeStats {
 // BEERS_DEPTHSTAT=1: where in the tree the node separation rounds of the
 // main solve (its sub-MIPs apart) happen, and where they lift the node LP
 // bound, per log2 depth bucket; and the shape of the round loop: how many
-// separate() calls, and how many of them ran more than one round.
+// separate() calls, and how many of them ran more than one round.  The
+// variable is read when the solve starts.
 struct RoundDepthStat {
-  const bool enabled = depthStatOn();
+  const bool enabled = std::getenv("BEERS_DEPTHSTAT") != nullptr;
   std::atomic<long> rounds[13];
   std::atomic<long> improving[13];
   std::atomic<long> maxdepth{0};
@@ -177,8 +182,7 @@ struct RoundDepthStat {
 // structure of the KKT relaxation.  A coupling row is active (binding) when
 // its slack is nonbasic at the vertex: it then puts a structural into the
 // border of the basis.  A present but slack row keeps the basis block
-// triangular.  The variable is read when the solve starts, so each solve
-// of a process follows the environment it starts with.
+// triangular.  The variable is read when the solve starts.
 struct CouplingStats {
   const bool enabled = std::getenv("BEERS_COUPLING_STATS") != nullptr;
   std::mutex mu;
