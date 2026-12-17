@@ -274,8 +274,8 @@ void HPresolve::complScratchFbbt(ComplScratchBounds& scratch) {
   // like a freshly constructed instance.
   scratch.valid = false;
   const HighsInt fbbtRounds = complFbbtRounds();
-  if (fbbtRounds > 0 && complFbbtDried) ++complTiming.fbbtDriedSkips;
-  if (fbbtRounds > 0 && !complFbbtDried) {
+  if (fbbtRounds > 0 && complState_.fbbtDried) ++complTiming.fbbtDriedSkips;
+  if (fbbtRounds > 0 && !complState_.fbbtDried) {
     // Per-call work limit: the pass visits each nonzero once per activity
     // pass (K + 1 of them) and once per tighten round (K), so huge models
     // skip it and keep the cheap one-level certificates.
@@ -657,13 +657,14 @@ HPresolve::Result HPresolve::complFreeDualUbPass(
     HighsPostsolveStack& postsolve_stack) {
   // Part of the complementarity tightening (bilevel_presolve_compl_tightening).
   if (!options->bilevel_presolve_compl_tightening) return Result::kOk;
-  if (complFreeDualOrig_.empty()) return Result::kOk;
+  if (complState_.freeDualOrig.empty()) return Result::kOk;
   if (!model->bilevel_.hasComplementarityPairs())
     return Result::kOk;
   const HighsInt rounds = complFbbtRounds();
   if (rounds <= 0) return Result::kOk;
   const double t0 = complTiming.now();
-  const HighsInt numOrig = static_cast<HighsInt>(complFreeDualOrig_.size());
+  const HighsInt numOrig =
+      static_cast<HighsInt>(complState_.freeDualOrig.size());
 
   // Live annotated columns, mapped through the cumulative postsolve stack
   // (valid in every presolve round, restarts included).
@@ -671,7 +672,8 @@ HPresolve::Result HPresolve::complFreeDualUbPass(
   for (HighsInt col = 0; col < model->num_col_; ++col) {
     if (colDeleted[col] || isComplMember(col)) continue;
     const HighsInt oc = postsolve_stack.getOrigColIndex(col);
-    if (oc >= 0 && oc < numOrig && complFreeDualOrig_[oc]) cols.push_back(col);
+    if (oc >= 0 && oc < numOrig && complState_.freeDualOrig[oc])
+      cols.push_back(col);
   }
   if (cols.empty()) return Result::kOk;
 
@@ -831,7 +833,7 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
   // --- C2 scratch fixpoint FBBT (see complScratchFbbt) ---------------------
   // Member scratch, reused across calls to avoid the per-call allocations
   // (complScratchFbbt rebuilds/invalidates it; same semantics as a local).
-  ComplScratchBounds& scratch = complScratch_;
+  ComplScratchBounds& scratch = complState_.scratch;
   complScratchFbbt(scratch);
 
   // --- Finite member upper bounds, committed (C3 in presolved space) ------
@@ -927,7 +929,7 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
       HPRESOLVE_CHECKED_CALL(commitMemberUb(rpair.second));
     }
     complTiming.memberUbCommits += memberUbCommitted;
-    if (memberUbProgress) ++complTightenProgress;
+    if (memberUbProgress) ++complState_.tightenProgress;
   }
 
   // Scratch activity bounds of a row (whole-row versions for the row-pair
@@ -952,15 +954,17 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
   // Whether the current tighten call fired at least one rule off a
   // certificate only the scratch pass supplied (the same rule evaluated on
   // the hard-bound certificate would not have fired).  Feeds the
-  // complFbbtDried dry-out latch: a scratch pass that changed no decision
-  // is not re-run on the remaining tighten calls of this presolve run.
+  // complState_.fbbtDried dry-out latch: a scratch pass that changed no
+  // decision is not re-run on the remaining tighten calls of this presolve
+  // run.
   bool scratchPaid = false;
 
   // Per-call cache for the scale-aware certificate margin (complCertMargin);
   // see its definition for the live-row-scale rationale and why per-call
   // caching is safe.  Member storage, cleared here so each call still starts
   // from an empty cache (the per-call safety argument is unchanged).
-  std::unordered_map<HighsInt, double>& rowScaleCache = complRowScaleCache_;
+  std::unordered_map<HighsInt, double>& rowScaleCache =
+      complState_.rowScaleCache;
   rowScaleCache.clear();
 
   // Fresh implied bounds of a column (complFreshImpliedBounds carries the
@@ -1177,7 +1181,7 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
         ++numFixed;
       }
     }
-    complTightenProgress += (HighsInt)numFixed;
+    complState_.tightenProgress += (HighsInt)numFixed;
   } while (numFixed > 0);
 
   // Dry-out: a scratch pass whose certificates fired nothing the one-level
@@ -1186,7 +1190,7 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
   // seconds across 6 calls for zero decisions).  Paying passes keep the
   // latch open, so the general*-class cascades are unaffected.
   if (scratch.valid && !scratchPaid && memberUbCommitted == 0)
-    complFbbtDried = true;
+    complState_.fbbtDried = true;
 
   if (complTimingEnabled) complTiming.tighten += complTiming.now() - timeStart;
 
@@ -1199,14 +1203,14 @@ HPresolve::Result HPresolve::complementarityReleaseTail(
   // Runs after the resolution fixpoint (its certificates only get stronger
   // as bounds commit) and before the release sweep, which then drops the
   // pairs whose lambdas it fixed.  Progress is folded into
-  // complTightenProgress so fastPresolveLoop lets the generic reductions
+  // complState_.tightenProgress so fastPresolveLoop lets the generic reductions
   // cascade on the released columns/rows.
   {
     ComplTimeScope redundancyScope(complTiming.redundancy);
     size_t redundancyFixed = 0;
     HPRESOLVE_CHECKED_CALL(
         complRedundancyRelease(postsolve_stack, redundancyFixed));
-    complTightenProgress += (HighsInt)redundancyFixed;
+    complState_.tightenProgress += (HighsInt)redundancyFixed;
     complTiming.redundancyReleases += (int64_t)redundancyFixed;
   }
 
@@ -1216,7 +1220,7 @@ HPresolve::Result HPresolve::complementarityReleaseTail(
   const size_t pairsBefore = model->bilevel_.pairs.size() +
                              model->bilevel_.row_pairs.size();
   HPRESOLVE_CHECKED_CALL(releaseResolvedComplementarityPairs());
-  complTightenProgress +=
+  complState_.tightenProgress +=
       (HighsInt)(pairsBefore - model->bilevel_.pairs.size() -
                  model->bilevel_.row_pairs.size());
   if (complTimingEnabled)
@@ -1321,12 +1325,14 @@ HPresolve::Result HPresolve::complRedundancyRelease(
   const HighsInt kMaxRowLen = 64;   // absorbed / twin / helper-scan row length
   const int kMaxHelpers = 4;        // helper candidates tried per lambda
 
+  ComplRedundancyMemo& memo = complState_.redundancy;
+
   // lambda must be the dual (second) side of exactly one pair and never a
   // primal (first) side.  Dense per-column counts: the hash containers this
   // replaces were rebuilt from scratch on every pass, i.e. O(#pairs) hash
   // inserts per fastPresolveLoop iteration.
-  std::vector<HighsInt>& secondCount = complC5SecondCount_;
-  std::vector<uint8_t>& firstCols = complC5IsFirst_;
+  std::vector<HighsInt>& secondCount = memo.secondCount;
+  std::vector<uint8_t>& firstCols = memo.isFirst;
   secondCount.assign(model->num_col_, 0);
   firstCols.assign(model->num_col_, 0);
   // Range-guarded exactly like okSetInput's member-flag loops: these are
@@ -1343,29 +1349,29 @@ HPresolve::Result HPresolve::complRedundancyRelease(
   for (const auto& pair : model->bilevel_.row_pairs)
     if (validCol(pair.second)) ++secondCount[pair.second];
 
-  // --- dirty-set bookkeeping (see the memo contract in HPresolve.h) -------
+  // --- dirty-set bookkeeping (see the memo contract in ComplPresolveState.h)
   // Propagate the column channel first, stamped at the pass we are leaving,
   // then open the new pass: a memo taken at pass P is valid at pass P+1
   // exactly while every row of its lambda carries a touch stamp < P.
-  if (complC5Hash_.size() != static_cast<size_t>(model->num_col_) ||
-      complC5RowTouch_.size() != static_cast<size_t>(model->num_row_)) {
-    complC5Hash_.assign(model->num_col_, 0);
-    complC5Pass_.assign(model->num_col_, -1);
-    complC5ColDirty_.assign(model->num_col_, 0);
-    complC5DirtyCols_.clear();
-    complC5RowTouch_.assign(model->num_row_, complC5PassCounter_);
+  if (memo.hash.size() != static_cast<size_t>(model->num_col_) ||
+      memo.rowTouch.size() != static_cast<size_t>(model->num_row_)) {
+    memo.hash.assign(model->num_col_, 0);
+    memo.pass.assign(model->num_col_, -1);
+    memo.colDirty.assign(model->num_col_, 0);
+    memo.dirtyCols.clear();
+    memo.rowTouch.assign(model->num_row_, memo.passCounter);
   }
-  for (const HighsInt c : complC5DirtyCols_) {
-    complC5ColDirty_[c] = 0;
+  for (const HighsInt c : memo.dirtyCols) {
+    memo.colDirty[c] = 0;
     for (HighsInt pos = colhead[c]; pos != -1; pos = Anext[pos])
-      complC5RowTouch_[Arow[pos]] = complC5PassCounter_;
+      memo.rowTouch[Arow[pos]] = memo.passCounter;
   }
-  complC5DirtyCols_.clear();
-  ++complC5PassCounter_;
+  memo.dirtyCols.clear();
+  ++memo.passCounter;
 
   // Hash of the certificate's level-1 inputs (lambda's own column state, its
   // pair role, and the identity/coefficient/bounds/size/member flag of every
-  // row it sits in).  Level-2 inputs are covered by complC5RowTouch_.
+  // row it sits in).  Level-2 inputs are covered by memo.rowTouch.
   auto hashMix = [](uint64_t h, uint64_t v) {
     return h ^ (v + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2));
   };
@@ -1399,7 +1405,8 @@ HPresolve::Result HPresolve::complRedundancyRelease(
     return h;
   };
 
-  std::unordered_map<HighsInt, double>& rowScaleCache = complRowScaleCache_;
+  std::unordered_map<HighsInt, double>& rowScaleCache =
+      complState_.rowScaleCache;
 
   auto isContinuous = [&](HighsInt col) {
     return model->integrality_.empty() ||
@@ -1633,10 +1640,10 @@ HPresolve::Result HPresolve::complRedundancyRelease(
     // Dirty-set skip: a memoized DECLINE stands while none of lambda's rows
     // has been touched since it was taken and its level-1 hash is unchanged.
     const uint64_t hash = levelOneHash(lam);
-    if (complC5Pass_[lam] >= 0 && complC5Hash_[lam] == hash) {
+    if (memo.pass[lam] >= 0 && memo.hash[lam] == hash) {
       bool clean = true;
       for (HighsInt pos = colhead[lam]; pos != -1 && clean; pos = Anext[pos])
-        if (complC5RowTouch_[Arow[pos]] >= complC5Pass_[lam]) clean = false;
+        if (memo.rowTouch[Arow[pos]] >= memo.pass[lam]) clean = false;
       if (clean) {
         ++complTiming.redundancySkips;
         return Result::kOk;
@@ -1648,11 +1655,11 @@ HPresolve::Result HPresolve::complRedundancyRelease(
     if (!certified) {
       // certify() commits nothing, so the hash taken above still describes
       // the state the decline was derived from.
-      complC5Hash_[lam] = hash;
-      complC5Pass_[lam] = memoizable ? complC5PassCounter_ : int64_t{-1};
+      memo.hash[lam] = hash;
+      memo.pass[lam] = memoizable ? memo.passCounter : int64_t{-1};
       return Result::kOk;
     }
-    complC5Pass_[lam] = -1;
+    memo.pass[lam] = -1;
     if (complFbbtLog())
       fprintf(stderr, "[compl-redundancy] release origCol=%d origRow=%d\n",
               (int)postsolve_stack.getOrigColIndex(lam),
@@ -1892,7 +1899,7 @@ void HPresolve::dropResolvedComplementarityPairs() {
   // Rebuild the member flags from the surviving pairs and queue every
   // released column/row (and the rows it appears in) for another pass of the
   // generic reductions, which may now act on it.
-  complC5InvalidateMemo();
+  complState_.redundancy.invalidate();
   std::vector<uint8_t> oldColMember = colComplMember;
   std::vector<uint8_t> oldRowMember = rowComplMember;
 
