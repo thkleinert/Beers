@@ -28,8 +28,12 @@
 #include <beers/core/candidate_injector.h>
 #include <beers/core/dvs_driver.h>
 #include <beers/core/greedy_driver.h>
-#include <beers/core/heuristic_manager.h>
+#include <beers/core/heuristic_budget.h>
+#include <beers/core/heuristic_facts.h>
+#include <beers/core/heuristic_latches.h>
+#include <beers/core/heuristic_options.h>
 #include <beers/core/heuristic_report.h>
+#include <beers/core/heuristic_results.h>
 #include <beers/core/kkt_model.h>
 #include <beers/core/padm_driver.h>
 #include <beers/core/user_heuristic_host.h>
@@ -60,9 +64,10 @@ namespace beers
     // what dies with it: the candidate vector, the two stop flags, the
     // greedy seed and the PADM cut rhs, the lane futures, the knob values
     // read once.  Everything that OUTLIVES the round stays on
-    // HeuristicManager and is written there -- the ledger
-    // (HeuristicBudget), root_dual_bound_,
-    // last_pass_found_, dvs_nopoint_done_, the results table.
+    // HeuristicManager: the pass writes root_dual_bound_ and
+    // last_pass_found_, installs pass_has_point_ and writes the results
+    // table through the references it is given, and the drivers write the rest (the ledger through their
+    // admissions and charges, dvs_nopoint_done_ in DvsDriver).
     //
     // LIFETIME.  Built and destroyed inside
     // KktHeuristics::run_root_heuristic_pass, so it never outlives the
@@ -84,12 +89,16 @@ namespace beers
       using PadmLaneSpec    = PadmDriver::PadmLaneSpec;
 
       // The drivers the round calls, the candidate injector and the report
-      // it publishes through, the manager it keeps its round-outliving
-      // state on, and the reformulation view.
+      // it publishes through, the round-outliving state it reads and
+      // writes (the results table, the facts, the latches), the options,
+      // the budget's wall clock, and the reformulation view.
       RootHeuristicPass(GreedyDriver& greedy, PadmDriver& padm,
                         DvsDriver& dvs, UserHeuristicHost& user,
                         CandidateInjector& injector, HeuristicReport& report,
-                        HeuristicManager& m, const KktView& v,
+                        HeuristicResults& results, HeuristicFacts& facts,
+                        HeuristicLatches& latches,
+                        const HeuristicOptions& options,
+                        const HeuristicBudget& budget, const KktView& v,
                         const HighsCallbackOutput* data_out,
                         HighsCallbackInput* data_in,
                         unsigned user_bits =
@@ -113,13 +122,10 @@ namespace beers
       void run_greedy(const HighsCallbackOutput* seed, const char* tag,
                       const char* row, const char* polish_tag,
                       const HighsCallbackOutput* lifted = nullptr);
-      // One completion from `seed`, as a candidate (not yet pushed).
-      HeurCandidate complete_from(const HighsCallbackOutput* seed,
-                                  const char* tag, const char* row);
       // Hand a completion to PADM as its seed when it beats what is in hand.
       void hand_greedy_seed(const HeurCandidate& gc);
       // The root-LP DVS lane (bilevel_dvs_root_lp), between the first budget
-      // check and PADM.
+      // check and PADM (DvsDriver::dvs_rootlp_lane on this round's state).
       void run_dvs_lane();
       // One root PADM run from `seed`.  Two seeds, one method, as
       // run_greedy; `alt_seed` marks the alternate-seed run (padm_run_root).
@@ -160,9 +166,9 @@ namespace beers
 
       // ---- user heuristics, at their slots ------------------------------
       // Every registered entry of `slot` whose schedule has a bit of
-      // user_bits_, in registration order, each on the user ledger;
-      // skipped only at the bound or on the wall deadline.  Their
-      // candidates join cands_.  True when at least one ran.
+      // user_bits_ (UserHeuristicHost::root_slot_user); skipped only at
+      // the bound or on the wall deadline.  Their candidates join cands_.
+      // True when at least one ran.
       bool run_user_slot(RootSlot slot);
 
       // ---- the polish, at its producer -----------------------------------
@@ -215,7 +221,11 @@ namespace beers
       UserHeuristicHost&         user_;
       CandidateInjector&         injector_;
       HeuristicReport&           report_;
-      HeuristicManager&          m_;
+      HeuristicResults&          results_;
+      HeuristicFacts&            facts_;
+      HeuristicLatches&          latches_;
+      const HeuristicOptions&    options_;
+      const HeuristicBudget&     budget_;
       const KktView              v_;
       const Highs&               model_;
       const HighsCallbackOutput* data_out_;

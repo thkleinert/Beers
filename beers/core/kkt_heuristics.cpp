@@ -245,8 +245,9 @@ namespace beers
         unsigned user_bits)
       {
         RootHeuristicPass pass(greedy_, padm_, dvs_, user_, injector_,
-                               report_, heur_, v_, data_out, data_in,
-                               user_bits);
+                               report_, heur_.results, heur_.facts,
+                               heur_.latches, heur_.options, heur_.budget,
+                               v_, data_out, data_in, user_bits);
         pass.run();
       }
 

@@ -20,6 +20,7 @@
 #ifndef BEERS_USER_HEURISTIC_HOST_H
 #define BEERS_USER_HEURISTIC_HOST_H 1
 
+#include <functional>
 #include <limits>
 #include <vector>
 
@@ -109,6 +110,26 @@ namespace beers
       sepa_round_user(const HighsCallbackOutput* data_out,
                       HighsCallbackInput* data_in,
                       std::vector<HeurCandidate>& cands);
+      // A root slot of the root heuristic pass (root_heuristic_pass.h):
+      // every registered entry of `slot` whose schedule has a bit of
+      // `user_bits`, in registration order, each on the user ledger (the
+      // pass's own deadline latch is deliberately not consulted); skipped
+      // only once `stopped_at_bound` is set or the -t wall deadline has
+      // passed.  `user_cp` is the call point the contexts report, except
+      // in the defensive late first pass (`user_bits` holds kRoot and
+      // kRootDone), where each entry reports the one it registered for
+      // (kRoot when it has both).  The candidates join `cands`; after an
+      // entry added one, `stopped_at_bound` latches on the pass's
+      // `proves_optimal` (a user point at the root bound ends the round
+      // like any other).  True when at least one ran.
+      bool
+      root_slot_user(RootSlot slot, unsigned user_bits,
+                     HeuristicCallPoint user_cp,
+                     const HighsCallbackOutput* data_out,
+                     HighsCallbackInput* data_in,
+                     std::vector<HeurCandidate>& cands,
+                     bool& stopped_at_bound,
+                     const std::function<bool()>& proves_optimal);
       // One call's own cap: time_cap, or none (+inf: the user ledger
       // decides) when 0.
       Real
