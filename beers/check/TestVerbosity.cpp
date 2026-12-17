@@ -1,6 +1,7 @@
 // The verbosity of a run: VerboseScope sets what beers_verbose() returns,
 // Solver::solve sets it from Options::verbose, and the readers that gate a
-// log on it give each solve of a process its own value.
+// log on it give each solve of a process its own value.  The coupling
+// diagnostic (BEERS_COUPLING_STATS) is one solve's as well.
 // Available under the MIT License; see LICENSE.
 #include <cstdio>
 #include <cstdlib>
@@ -58,19 +59,20 @@ struct NoVerboseEnvironment {
   }
 };
 
-// Redirects stdout (std::cout and the C stream) to a file for its
-// lifetime; flushes, restores the descriptor, closes and removes the file
-// on every exit path.
+// Redirects stdout (std::cout and the C stream), or stderr, to a file for
+// its lifetime; flushes, restores the descriptor, closes and removes the
+// file on every exit path.
 class StdoutToFile {
  public:
-  explicit StdoutToFile(const std::string& path) : path_(path) {
+  explicit StdoutToFile(const std::string& path, FILE* stream = stdout)
+      : path_(path), stream_(stream) {
     std::cout.flush();
-    std::fflush(stdout);
+    std::fflush(stream_);
     file_ = std::fopen(path_.c_str(), "w");
     if (!file_) return;
-    saved_ = dupFd(filenoOf(stdout));
+    saved_ = dupFd(filenoOf(stream_));
     if (saved_ < 0) return;
-    active_ = dup2Fd(filenoOf(file_), filenoOf(stdout)) >= 0;
+    active_ = dup2Fd(filenoOf(file_), filenoOf(stream_)) >= 0;
   }
   ~StdoutToFile() {
     restore();
@@ -91,8 +93,8 @@ class StdoutToFile {
  private:
   void restore() {
     std::cout.flush();
-    std::fflush(stdout);
-    if (active_) dup2Fd(saved_, filenoOf(stdout));
+    std::fflush(stream_);
+    if (active_) dup2Fd(saved_, filenoOf(stream_));
     active_ = false;
     if (saved_ >= 0) closeFd(saved_);
     saved_ = -1;
@@ -100,6 +102,7 @@ class StdoutToFile {
     file_ = nullptr;
   }
   std::string path_;
+  FILE* stream_;
   FILE* file_ = nullptr;
   int saved_ = -1;
   bool active_ = false;
@@ -123,6 +126,32 @@ std::string solveOutput(bool verbose) {
   const std::string text = capture.text();
   REQUIRE(solver.status() == beers::core::StatusCode::OPTIMAL);
   return text;
+}
+
+// The [coupling-stats] lines one lp-lp solve of `name` (an interdiction or
+// mixed-integer instance of the bundled set) writes to stderr while it runs.
+std::string couplingStats(const std::string& name) {
+  const std::string instance = std::string(BEERS_INSTANCE_ROOT) + "/" + name;
+  beers::core::KktReformulation problem(
+      beers::util::FileHandling::get_mps_filename(instance),
+      beers::util::FileHandling::get_aux_filename(instance),
+      beers::core::RelaxationMode::LP_LP);
+  beers::core::Solver solver(problem);
+  beers::core::Options options;
+  options.time_limit(60).threads(1);
+  std::string text;
+  {
+    StdoutToFile capture("coupling-stats-stderr.txt", stderr);
+    REQUIRE(capture.active());
+    solver.solve(options);
+    text = capture.text();
+  }
+  REQUIRE(solver.status() == beers::core::StatusCode::OPTIMAL);
+  std::istringstream in(text);
+  std::string lines, line;
+  while (std::getline(in, line))
+    if (line.rfind("[coupling-stats]", 0) == 0) lines += line + "\n";
+  return lines;
 }
 
 // -V lines of a solve: the instance diagnostics (beers/core) and the root
@@ -204,4 +233,31 @@ TEST_CASE("verbose-repeated-solves", "[verbosity]") {
   REQUIRE(hasVerboseLines(solveOutput(true)));
   REQUIRE(hasNoVerboseLines(solveOutput(false)));
   REQUIRE(hasVerboseLines(solveOutput(true)));
+}
+
+// The coupling diagnostic of a solve counts that solve's node LPs, on that
+// solve's lambda columns, and the solve prints it: a model solved again
+// after a model of another shape prints what its first solve printed.
+TEST_CASE("coupling-stats-per-solve", "[verbosity]") {
+  const char* const name = "BEERS_COUPLING_STATS";
+  const char* const was = std::getenv(name);
+  const std::string saved = was ? was : "";
+  setEnv(name, "1");
+  const std::string first =
+      couplingStats("benchmark-interdiction/general20-20-10-20-20-4");
+  const std::string other =
+      couplingStats("benchmark-mixed-integer/bmilplib_110_10");
+  const std::string again =
+      couplingStats("benchmark-interdiction/general20-20-10-20-20-4");
+  if (was)
+    setEnv(name, saved.c_str());
+  else
+    unsetEnv(name);
+  INFO("first solve:\n" << first << "after another model:\n" << again);
+  REQUIRE(first.find("[coupling-stats] node LP solves counted: ") !=
+          std::string::npos);
+  REQUIRE(other.find("[coupling-stats] node LP solves counted: ") !=
+          std::string::npos);
+  REQUIRE(first != other);
+  REQUIRE(again == first);
 }
