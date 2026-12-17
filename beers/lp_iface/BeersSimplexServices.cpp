@@ -1,95 +1,105 @@
 // The services of BeersSimplex beyond its solves (see BeersSimplex.h):
-// what the object reads of an optimal basis after a solve.
+// what the object reads of an optimal basis after a solve. Each is the
+// routes-host part's while the routes hold the live factor, else the
+// own-engine part's.
 // Available under the MIT License; see LICENSE.
-#include <algorithm>
-#include <cmath>
 #include <cstdint>
 #include <vector>
 
 #include "Highs.h"
-#include "beers/lp/DualSimplex.h"
-#include "beers/lp_iface/BeersLpRoutes.h"
 #include "beers/lp_iface/BeersSimplex.h"
-#include "lp_data/HighsLpSolverObject.h"
 
-double BeersSimplex::routesBasisCondition(const HighsLp& lp) const {
-  const HighsInt num_col = lp.num_col_, num_row = lp.num_row_;
-  if (num_row == 0) return 1;
-  const LpIndex* head = routes_->basicHeader();
-  if (!head) return kHighsInf;
-  // ||B||_1 of the object's basis matrix (logical columns +e_i)
-  double norm_b = 0;
-  for (HighsInt r = 0; r < num_row; ++r) {
-    const HighsInt v = HighsInt(head[r]);
-    double c_norm = 1;
-    if (v < num_col) {
-      c_norm = 0;
-      for (HighsInt e = lp.a_matrix_.start_[v]; e < lp.a_matrix_.start_[v + 1];
-           ++e)
-        c_norm += std::fabs(lp.a_matrix_.value_[size_t(e)]);
-    }
-    norm_b = std::max(norm_b, c_norm);
-  }
-  // ||B^-1||_1: the largest column sum, accumulated over the rows
-  const size_t m = size_t(num_row);
-  std::vector<double> row(m), column_sum(m, 0.0);
-  for (HighsInt r = 0; r < num_row; ++r) {
-    LpReturn status = LpReturn::kOk;
-    if (!routes_->basisInverseRowDense(LpIndex(r), row.data(), status) ||
-        status != LpReturn::kOk)
-      return kHighsInf;
-    for (size_t i = 0; i < m; ++i) column_sum[i] += std::fabs(row[i]);
-  }
-  return norm_b * *std::max_element(column_sum.begin(), column_sum.end());
+bool BeersSimplex::hasInvert() const {
+  // The routes' live state, while they hold one
+  bool has = false;
+  if (routes_host_.hasFactorization(has)) return has;
+  return engine_.ownInvert();
 }
 
-// The statistics record of the last solve, as the built-in keeps it of
-// each simplex solve: valid, its iterations, its factor builds, the fill
-// of the last build (entries of L and U and the pivots) and the entries of
-// the basis matrix at the last build. The engine measures no densities of
-// its solves; those stay 0 (as initialised). Called at every work charge,
-// which is at the end of every engine solve of this implementation (and
-// at its polls): the
-// first charge of a solve takes as its base the totals of the solve
-// before, which no engine work separates from it but basis installs,
-// whose builds count to the next solve. The routes' answers are solves of
-// the routes' own engines and are not in the record.
-void BeersSimplex::noteSolveStats() {
-  StatsTotals now;
-  // Dual and primal iterations (primal phase 1 counts with the primal)
-  now.iterations = int64_t(ds_->counters().iterations) +
-                   int64_t(ds_->counters().primalIterations);
-  now.builds = int64_t(ds_->factor().refactorBuilds());
-  if (stats_engine_ != ds_->serial()) {
-    // A new engine (the old one was dropped): its totals start at 0
-    stats_engine_ = ds_->serial();
-    stats_seen_ = StatsTotals();
-    stats_key_ = -1;
+const HighsInt* BeersSimplex::basicIndex() const {
+  if (routes_host_.hasLive()) return routes_host_.basicIndex();
+  return engine_.basicIndex();
+}
+
+bool BeersSimplex::isNonbasic(const HighsInt var) const {
+  if (routes_host_.hasLive()) return routes_host_.isNonbasic(var);
+  return engine_.isNonbasic(var);
+}
+
+void BeersSimplex::basisSolve(const HighsLp& lp, HVector& vector,
+                              const bool transpose) {
+  engine_.basisSolve(lp, vector, transpose);
+}
+
+void BeersSimplex::basisInverseRow(const HighsLp& lp, const HighsInt row,
+                                   const double value, HVector& row_ep) {
+  row_ep.clear();
+  if (routes_host_.hasLive()) {
+    routes_host_.basisInverseRow(row, value, row_ep);
+    return;
   }
-  const int64_t key = counts_.solves + counts_.direct;
-  if (key != stats_key_) {
-    stats_key_ = key;
-    stats_base_ = stats_seen_;
+  engine_.basisInverseRow(lp, row, value, row_ep);
+}
+
+HighsRayRecord& BeersSimplex::dualRayRecord() {
+  routes_host_.readRouteRay(dual_ray_);
+  return dual_ray_;
+}
+
+void BeersSimplex::dualRaySparse(const HighsLp& lp, HVector& row_ep) {
+  const HighsInt m = lp.num_row_;
+  row_ep.clear();
+  if (routes_host_.routeRayHeld()) {
+    routes_host_.dualRaySparse(row_ep);
+    return;
   }
-  // The basis matrix entries are those of the last build: counted again
-  // only when there was one (a poll charges once per iteration)
-  const bool built = now.builds != stats_seen_.builds || !stats_.valid;
-  stats_seen_ = now;
-  stats_.valid = true;
-  stats_.iteration_count = HighsInt(now.iterations - stats_base_.iterations);
-  stats_.num_invert = HighsInt(now.builds - stats_base_.builds);
-  stats_.last_invert_num_el = HighsInt(ds_->factor().lastRefactorFill());
-  if (!built) return;
-  double entries = 0;
-  if (loaded_lp_ && loaded_lp_->a_matrix_.isColwise()) {
-    const HighsLp& lp = *loaded_lp_;
-    for (const int32_t v : ds_->basicHeader())
-      entries += v < int32_t(lp.num_col_)
-                     ? double(lp.a_matrix_.start_[size_t(v) + 1] -
-                              lp.a_matrix_.start_[size_t(v)])
-                     : 1.0;
-  }
-  stats_.last_factored_basis_num_el = HighsInt(entries);
+  if (dual_ray_.value.size() != size_t(m)) return;
+  for (HighsInt i = 0; i < m; ++i)
+    if (dual_ray_.value[size_t(i)] != 0) {
+      row_ep.array[size_t(i)] = dual_ray_.value[size_t(i)];
+      row_ep.index[size_t(row_ep.count++)] = i;
+    }
+}
+
+double BeersSimplex::basisCondition(const HighsLp& lp, const bool exact,
+                                    const bool /*report*/) const {
+  // The routes' live factor, while they hold one (as hasInvert); the two
+  // forms of the condition differ (LpEngineConventions.h)
+  bool routes_factor = false;
+  if (routes_host_.hasFactorization(routes_factor))
+    return routes_factor ? routes_host_.basisCondition(lp) : kHighsInf;
+  return engine_.basisCondition(lp, exact);
+}
+
+void BeersSimplex::clearRayRecords() {
+  dual_ray_.clear();
+  primal_ray_.clear();
+}
+
+bool BeersSimplex::hasIterateToGet() const {
+  return routes_host_.hintedIterateSaved() || engine_.hasSaved();
+}
+
+void BeersSimplex::putIterate() {
+  // The routes keep their live state as the saved one
+  if (routes_host_.saveIterate()) return;
+  engine_.putIterate();
+}
+
+HighsStatus BeersSimplex::getIterate(HighsLp& lp, HighsBasis& basis) {
+  // The saved state is live again: the object's basis is its (pending)
+  if (routes_host_.restoreIterate()) return HighsStatus::kOk;
+  return engine_.getIterate(lp, basis);
+}
+
+void BeersSimplex::reportStats(FILE* file) const {
+  if (file) engine_.stats().report(file, "Beers LP engine");
+}
+
+bool BeersSimplex::retainedDataOk(const HighsLp& /*lp*/) const { return true; }
+
+bool BeersSimplex::factorRowCompatible(const HighsInt num_row) const {
+  return engine_.factorRowCompatible(num_row);
 }
 
 // The dual steepest-edge weights of the factor the other services serve
@@ -101,10 +111,31 @@ void BeersSimplex::noteSolveStats() {
 // ones.
 const double* BeersSimplex::dualEdgeWeights() const {
   const double* weights = nullptr;
-  if (routes_ && routes_->dualEdgeWeights(weights)) return weights;
-  if (!ownInvert()) return nullptr;
-  const beers::lp::DualState& state = ds_->state();
-  return state.valid && state.w.size() == ds_->basicHeader().size()
-             ? state.w.data()
-             : nullptr;
+  if (routes_host_.dualEdgeWeights(weights)) return weights;
+  return engine_.dualEdgeWeights();
+}
+
+bool BeersSimplex::hasIterateToPut() const {
+  return routes_host_.hasLive() || hasInvert();
+}
+
+bool BeersSimplex::basisInverseRowDense(const HighsLp& lp, const HighsInt row,
+                                        double* row_vector,
+                                        HighsStatus& status) {
+  return routes_host_.basisInverseRowDense(lp, row, row_vector, status);
+}
+
+bool BeersSimplex::reducedRow(const HighsLp& lp, const HighsInt row,
+                              const double* basis_inverse_row,
+                              double* row_vector, HighsInt* num_nz,
+                              HighsInt* indices, HighsStatus& status) {
+  return routes_host_.reducedRow(lp, row, basis_inverse_row, row_vector,
+                                 num_nz, indices, status);
+}
+
+bool BeersSimplex::reducedColumn(const HighsLp& lp, const HighsInt col,
+                                 double* col_vector, HighsInt* num_nz,
+                                 HighsInt* indices, HighsStatus& status) {
+  return routes_host_.reducedColumn(lp, col, col_vector, num_nz, indices,
+                                    status);
 }
