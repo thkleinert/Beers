@@ -198,9 +198,10 @@ namespace beers
       void
       RootHeuristicPass::note_entry_state()
       {
-        // The root DUAL bound published with this call (round_.dual_bound) is valid whenever
-        // it fires -- at kFirstRootLp it is the plain root LP bound (cuts
-        // may still lift it, but can never invalidate it).  So a heuristic
+        // The root DUAL bound published with this call (round_.dual_bound)
+        // is valid whenever it fires -- at kFirstRootLp it is the plain
+        // root LP bound (cuts may still lift it, but can never invalidate
+        // it).  So a heuristic
         // point that attains it is already optimal: the tree closes at
         // node 0 and every further root heuristic is pure wall clock.
         // Measured on ex9_0_100:
@@ -241,11 +242,11 @@ namespace beers
       {
         if (!(std::fabs(round_.dual_bound) < Real(1e30)))
           return false;   // no usable bound: never short-circuit
-        // RoundPoints::at_bound IS the solver's own stop (mip_rel_gap against |obj|,
-        // floored by mip_abs_gap).  This used to test
+        // RoundPoints::at_bound IS the solver's own stop (mip_rel_gap
+        // against |obj|, floored by mip_abs_gap).  This used to test
         // `opt_gap_tol_ * max(1, |obj|)` instead -- the very form
-        // RoundPoints::at_bound's comment argues against, because below |obj| = 1 it
-        // is an absolute 1e-4 the solver does not grant.  On such a root it
+        // RoundPoints::at_bound's comment argues against, because below
+        // |obj| = 1 it is an absolute 1e-4 the solver does not grant.  On such a root it
         // latched stopped_at_bound_ and skipped the remaining engines on a
         // bound the tree still had to close, contradicting this function's
         // own claim to "only skip work the solver was going to declare

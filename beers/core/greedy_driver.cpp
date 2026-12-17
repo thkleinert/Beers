@@ -72,12 +72,13 @@ namespace beers
         // the pass applies between heuristics, applied inside the one
         // heuristic that would otherwise keep sweeping to fill its budget.
         //
-        // RoundPoints::at_bound is a predicate on a candidate's objective and greedy
-        // wants a THRESHOLD, which is why this is a separate expression --
-        // but it is built from the same two constants, and deliberately NOT
-        // from `rel * max(1, |lb|)`: that form grants an absolute 1e-4 below
-        // |lb| = 1 which the solver does not, and it is the mistake
-        // RoundPoints::at_bound's own comment exists to warn about.
+        // RoundPoints::at_bound is a predicate on a candidate's objective
+        // and greedy wants a THRESHOLD, which is why this is a separate
+        // expression -- but it is built from the same two constants, and
+        // deliberately NOT from `rel * max(1, |lb|)`: that form grants an
+        // absolute 1e-4 below |lb| = 1 which the solver does not, and it is
+        // the mistake RoundPoints::at_bound's own comment exists to warn
+        // about.
         //
         // NOT monotone in the old form's direction, despite an earlier claim
         // here that it "can only make greedy sweep longer".  At the defaults
@@ -465,19 +466,16 @@ namespace beers
           return false;   // face already tried at an earlier round
         // The ledger's admission (after the face test: a face already
         // tried is not a call), on this round's incumbent and bound.
-        if (latches_.greedy_enabled_)
-          {
-            std::optional<HeurCandidate> gc =
-              run_completion(data_out, "[greedy-sepa]", "greedy-sepa",
-                             RoundPoints::of(*data_out));
-            // NOTE: this candidate carries producer == kGreedy and is NOT
-            // polished -- see polish_candidate's header.  Anyone writing
-            // "polish every kGreedy candidate" wires this lane by accident
-            // and pays a 5 s cap PER SEPARATION ROUND; on biella1_0_100
-            // that is 35 s against a 1.75 s solve.
-            if (gc)
-              cands.push_back(std::move(*gc));
-          }
+        std::optional<HeurCandidate> gc =
+          run_completion(data_out, "[greedy-sepa]", "greedy-sepa",
+                         RoundPoints::of(*data_out));
+        // NOTE: this candidate carries producer == kGreedy and is NOT
+        // polished -- see polish_candidate's header.  Anyone writing
+        // "polish every kGreedy candidate" wires this lane by accident
+        // and pays a 5 s cap PER SEPARATION ROUND; on biella1_0_100
+        // that is 35 s against a 1.75 s solve.
+        if (gc)
+          cands.push_back(std::move(*gc));
         return true;   // the caller injects
       }
 

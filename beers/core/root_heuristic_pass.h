@@ -68,8 +68,9 @@ namespace beers
     // the round stays on HeuristicManager: the pass writes
     // last_pass_found_ and the results table through the references it
     // is given, hands its round (round_: its points and the dual bound of
-    // its call) to every driver it calls, and the drivers write the rest (the ledger through their
-    // admissions and charges, dvs_nopoint_done_ in DvsDriver).
+    // its call) to every driver it calls, and the drivers write the rest
+    // (the ledger through their admissions and charges, dvs_nopoint_done_
+    // in DvsDriver).
     //
     // LIFETIME.  Built and destroyed inside
     // KktHeuristics::run_root_heuristic_pass, so it never outlives the

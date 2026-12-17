@@ -850,6 +850,25 @@ TEST_CASE("driver-no-point-fallback-gates", "[dvs][driver]") {
     CHECK(h.dvs.engine == nullptr);
     CHECK(h.results.heur_results_.empty());
   }
+  // The walk runs on the end-of-root call's round: it stops at that call's
+  // dual bound (the optimum -12 here), and walks on without one.  The
+  // callback input records the injected point (no certifier).
+  for (const bool bound : {true, false}) {
+    CAPTURE(bound);
+    DvsHarness h(bard());
+    h.out.mip_dual_bound = bound ? -12.0 : -kHighsInf;
+    h.latches.heur_root_seed_ = bard_hpr_optimum();
+    HighsCallbackInput sink;
+    sink.highs = const_cast<Highs*>(&h.v.model);
+    sink.user_solution.assign(size_t(h.v.model.getNumCol()), 0.0);
+    h.driver.dvs_nopoint(&h.out, &sink, false);
+    CHECK(h.dvs.dvs_nopoint_done_);
+    REQUIRE(h.dvs.engine != nullptr);
+    REQUIRE(h.results.heur_results_.size() == 1);
+    CHECK(h.results.heur_results_[0].has_obj);
+    CHECK((std::strcmp(h.dvs.engine->stats().result, "bound") == 0) == bound);
+    CHECK(h.driver.dvs_stop_obj(h.points()) == (bound ? -12.0 : -1e300));
+  }
 }
 
 TEST_CASE("round-measures-against-its-own-call", "[dvs][driver]") {
