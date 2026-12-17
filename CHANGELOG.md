@@ -713,6 +713,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- The floor tests of the guessed-cutoff sub-MIP no longer assert that the
+  call's sub-MIP spent LP iterations before its root probe, which depends
+  on where the call lands in the tree; the placing in the probe and the
+  probe LP census show the stop inside a working sub-MIP.
 - A free-memory floor (`bilevel_min_free_memory`) that trips during a
   guessed-cutoff sub-MIP call stops the call and the solve also at one
   thread, and at two or more threads whether or not another worker is in

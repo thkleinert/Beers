@@ -571,7 +571,10 @@ beers_test(NAME beers_async_tree_memory
 # thread past one reading interval at the pass's warm base solve, so the
 # poll that trips the floor is one of the propagation-only sweep, which
 # the pass's base re-solve and pre-sniff solve follow.  No assertion bounds
-# a wall-clock delay.
+# a wall-clock delay, and none reads a node number or an iteration count of
+# the tree: the cases need one guessed-cutoff call on mod010-0.500000 at
+# seed 9 that reaches its root probe, which the tree's work schedule moves
+# but has not removed.
 #
 # The memory probe reads /proc, and floor_hold interposes glibc functions:
 # Linux only.
