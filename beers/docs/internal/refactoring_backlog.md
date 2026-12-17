@@ -67,10 +67,6 @@ the same code and start after it is merged.
   reads sit outside `HeuristicOptions::resolve`, one of them on every call,
   and the caps of the dual-vertex search and the no-point cap come from a
   configuration struct in `beers/mip/root_primal.hpp`.
-- **`user_heuristic_host.cpp` is three units.** The context and sink classes,
-  the two services (`follower_response` and the completion), and the
-  scheduling. Certification of a candidate under a budget is written once
-  for the root path and once for the node path.
 - **Smaller.** Every driver constructor takes the same six shared
   references; the strategy-cut diagnostic lives in `HeuristicReport` and
   keeps a counter on the manager; `KktView` exposes the whole lower-level
