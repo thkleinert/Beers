@@ -133,8 +133,9 @@ drivers and the state it reads, not the whole `HeuristicManager`.
     upstream's LP calls; the leaf acceptance (about 75 lines), whose
     rejected-leaf retry, branchable pairs and closure rule rewrite
     upstream's leaf statements and change the local `rejected` that later
-    statements read; the rejected-leaf state reset and the upper-limit
-    assertion (a few lines each).
+    statements read; the rejected-leaf state reset, the upper-limit
+    assertion, the parent observation flag and the tight-retry read and
+    condition on upstream's pseudocost observation (a few lines each).
   - `branch`: the node profile's timer, alive until the function returns;
     the closure of a node whose heuristic LP was interrupted and the
     recovery return (a few lines of code each, under long comments); the

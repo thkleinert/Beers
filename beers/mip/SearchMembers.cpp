@@ -12,6 +12,7 @@
 // (the pairs of a node LP the engine left unanswered).  The forked
 // beers/forked/mip/HighsSearch.cpp keeps the upstream members.
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <numeric>
 
@@ -252,8 +253,10 @@ HighsSearch::PinRoundExit HighsSearch::lambdaProbePinRound(
   return PinRoundExit::kContinue;
 }
 
-// A node LP the engine left unanswered (bilevel_simplex_solver=beers-lp)
-// has no point to select a pair from: every branchable pair is offered
+// A node LP left without an answer (kNotSolved under
+// bilevel_simplex_solver=beers-lp: the engine declined it, or a time
+// limit, a work limit or an interrupt ended the solve) has no point to
+// select a pair from: every branchable pair is offered
 // as a rejected-leaf pair, so the node is branched on one of them, which
 // loses no solution, instead of being closed.
 void HighsSearch::offerPairsOfUnansweredNode(const NodeData& currnode) {
