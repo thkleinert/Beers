@@ -153,8 +153,8 @@ namespace beers
 
     public:
       // Root PADM run from the published point, or from `greedy_seed` with
-      // an objective cut below it when one is in hand (null: none).
-      // `pass_best` is the best objective earlier engines of
+      // an objective cut below it when one is in hand (null: none),
+      // admitted by the ledger on the points of `round`.  `pass_best` is the best objective earlier engines of
       // the same pass handed PADM (greedy seed, an earlier PADM run): the
       // improvement rounds cut below min(own best, pass_best), and the run
       // lowers it to its own best on return.  Runs on the persistent
@@ -164,7 +164,8 @@ namespace beers
       // iteration; the alternate-seed run (`alt_seed`) starts from that
       // record, never from the main run's end state.
       HeurCandidate
-      padm_run_root(const HighsCallbackOutput* data_out, Real& pass_best,
+      padm_run_root(const HighsCallbackOutput* data_out,
+                    const RoundPoints& round, Real& pass_best,
                     const GreedySeed* greedy_seed,
                     const char* tag = "[padm-root]",
                     const char* row = "padm-root",
