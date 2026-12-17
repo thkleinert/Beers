@@ -108,8 +108,6 @@ drivers and the state it reads, not the whole `HeuristicManager`.
   data needs the pair valuation and the row-wise matrix in a type of their
   own that `HighsMipSolverData` holds; the pair valuation is also read by
   branching, cuts, restarts and the root heuristics.
-- **Complementarity presolve** (`beers/presolve/ComplementarityPresolve.cpp`,
-  about 2,800 lines, state on `HPresolve`).
 - **Beers code left inside upstream functions** (issue #453). The Beers
   blocks of `solvingReport`, `printDisplayLine`, `runSetup`,
   `queryExternalSolution`, `HighsSearch::evaluateNode` and `branch` that

@@ -244,7 +244,7 @@ bool HPresolve::okSetInput(HighsLp& model_, const HighsOptions& options_,
   // Mark columns participating in complementarity pairs so that presolve does
   // not substitute them out or fix them (which would destroy the pair).
   complColFixValue.clear();
-  complFbbtDried = false;
+  complState_.fbbtDried = false;
   colPairIndexValid = false;
   if (!model->bilevel_.pairs.empty()) {
     if (!okResize(colComplMember, model->num_col_)) return false;
@@ -318,14 +318,14 @@ bool HPresolve::okSetInput(HighsMipSolver& mipsolver,
   // on a width mismatch.  A sub-MIP never sees the list (loadModel clears
   // bilevel_, runMipPresolve clears it off presolvedModel), so the mask
   // stays empty there, as for any plain MIP.
-  complFreeDualOrig_.clear();
+  complState_.freeDualOrig.clear();
   {
     const HighsLp& om = *mipsolver.orig_model_;
     const auto& fd = om.bilevel_.follower_free_duals;
     if (!fd.empty() && fd.published_num_col == om.num_col_) {
-      complFreeDualOrig_.assign(om.num_col_, 0);
+      complState_.freeDualOrig.assign(om.num_col_, 0);
       for (const HighsInt c : fd.cols)
-        if (c >= 0 && c < om.num_col_) complFreeDualOrig_[c] = 1;
+        if (c >= 0 && c < om.num_col_) complState_.freeDualOrig[c] = 1;
     }
   }
 
@@ -654,7 +654,7 @@ HPresolve::StatusResult HPresolve::convertImpliedInteger(HighsInt col,
 
   // convert to implied integer
   model->integrality_[col] = HighsVarType::kImplicitInteger;
-  complC5TouchCol(col);
+  complState_.redundancy.touchCol(col);
 
   if (row != -1) {
     // use row index supplied by caller (e.g. singleton)
@@ -683,8 +683,8 @@ HPresolve::StatusResult HPresolve::convertImpliedInteger(HighsInt col,
 void HPresolve::link(HighsInt pos) {
   ++matrix_edits_;
   if (complTimingEnabled) ++complTiming.nLink;
-  complC5TouchRow(Arow[pos]);
-  complC5TouchCol(Acol[pos]);
+  complState_.redundancy.touchRow(Arow[pos]);
+  complState_.redundancy.touchCol(Acol[pos]);
   Anext[pos] = colhead[Acol[pos]];
   Aprev[pos] = -1;
   colhead[Acol[pos]] = pos;
@@ -712,8 +712,8 @@ void HPresolve::link(HighsInt pos) {
 void HPresolve::unlink(HighsInt pos) {
   ++matrix_edits_;
   if (complTimingEnabled) ++complTiming.nUnlink;
-  complC5TouchRow(Arow[pos]);
-  complC5TouchCol(Acol[pos]);
+  complState_.redundancy.touchRow(Arow[pos]);
+  complState_.redundancy.touchCol(Acol[pos]);
   HighsInt next = Anext[pos];
   HighsInt prev = Aprev[pos];
 
@@ -770,7 +770,7 @@ void HPresolve::unlink(HighsInt pos) {
 }
 
 void HPresolve::markChangedRow(HighsInt row) {
-  complC5TouchRow(row);
+  complState_.redundancy.touchRow(row);
   if (!changedRowFlag[row]) {
     changedRowIndices.push_back(row);
     changedRowFlag[row] = true;
@@ -779,7 +779,7 @@ void HPresolve::markChangedRow(HighsInt row) {
 }
 
 void HPresolve::markChangedCol(HighsInt col) {
-  complC5TouchCol(col);
+  complState_.redundancy.touchCol(col);
   if (!changedColFlag[col]) {
     changedColIndices.push_back(col);
     changedColFlag[col] = true;
@@ -1124,7 +1124,7 @@ HPresolve::Result HPresolve::shrinkProblem(
     HPRESOLVE_CHECKED_CALL(releaseResolvedComplementarityPairs());
   complColFixValue.clear();
 
-  complC5InvalidateMemo();
+  complState_.redundancy.invalidate();
   HighsInt oldNumCol = model->num_col_;
   model->num_col_ = 0;
   std::vector<HighsInt> newColIndex(oldNumCol);
@@ -2612,7 +2612,7 @@ void HPresolve::markRowDeleted(HighsInt row) {
   }
 
   // prevents row from being added to change vector
-  complC5TouchRow(row);
+  complState_.redundancy.touchRow(row);
   changedRowFlag[row] = true;
   rowDeleted[row] = true;
   ++numDeletedRows;
@@ -2622,7 +2622,7 @@ void HPresolve::markColDeleted(HighsInt col) {
   assert(!colDeleted[col]);
 
   // prevents col from being added to change vector
-  complC5TouchCol(col);
+  complState_.redundancy.touchCol(col);
   changedColFlag[col] = true;
   colDeleted[col] = true;
   ++numDeletedCols;
@@ -3357,7 +3357,7 @@ void HPresolve::scaleStoredRow(HighsInt row, double scale, bool integral) {
       model->bilevel_.hasComplementarityPairs())
     mipsolver->mipdata_->notePresolveRowScale(
         runPostsolveStack->getOrigRowIndex(row), scale);
-  complC5TouchRow(row);
+  complState_.redundancy.touchRow(row);
   model->row_upper_[row] *= scale;
   model->row_lower_[row] *= scale;
   implRowDualLower[row] /= scale;
@@ -6611,7 +6611,7 @@ HPresolve::Result HPresolve::fastPresolveLoop(
       HPRESOLVE_CHECKED_CALL(presolveChangedCols(postsolve_stack));
     }
 
-    complTightenProgress = 0;
+    complState_.tightenProgress = 0;
     if (model->bilevel_.hasComplementarityPairs())
       HPRESOLVE_CHECKED_CALL(complementarityBoundTighten(postsolve_stack));
 
@@ -6620,7 +6620,7 @@ HPresolve::Result HPresolve::fastPresolveLoop(
     // the size-based condition alone would stop before the generic passes
     // (which run first in the next round) get to exploit them -- and vice
     // versa their propagation feeds the next tightening round.
-  } while (problemSizeReduction() > 0.01 || complTightenProgress > 0);
+  } while (problemSizeReduction() > 0.01 || complState_.tightenProgress > 0);
 
   return Result::kOk;
 }
@@ -7883,7 +7883,7 @@ void HPresolve::substitute(HighsInt substcol, HighsInt staycol, double offset,
     assert(std::isfinite(model->offset_));
 
     model->col_cost_[staycol] += scale * model->col_cost_[substcol];
-    complC5TouchCol(staycol);
+    complState_.redundancy.touchCol(staycol);
 
     if (std::abs(model->col_cost_[staycol]) <= options->small_matrix_value)
       model->col_cost_[staycol] = 0.0;
@@ -8955,7 +8955,8 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
             model->integrality_[col] = HighsVarType::kContinuous;
 
           // markChangedCol stamps the C5 column channel itself, so the
-          // integrality change above needs no separate complC5TouchCol.
+          // integrality change above needs no separate touchCol of the
+          // redundancy memo.
           markChangedCol(col);
           if (colsize[duplicateCol] == 1) {
             HighsInt row = Arow[colhead[duplicateCol]];

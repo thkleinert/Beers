@@ -183,7 +183,7 @@ Arguments for, which are stronger than they first appear:
 * It is a per-row algebraic rule -- exactly the shape of what that loop already
   runs.
 * Precedent exists: `complementarityBoundTighten` is bilevel-aware, lives in
-  the loop, and has a dedicated `complTightenProgress` flag with a written
+  the loop, and has a dedicated progress counter (`ComplPresolveState::tightenProgress`) with a written
   rationale for alternating with the generic passes.
 * **Two of its five guards are bound-dependent** -- `rhs_eff_r >= 0` over the
   leader box, and `lb_j == 0`. Presolve tightening the leader box or fixing

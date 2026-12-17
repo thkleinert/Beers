@@ -34,6 +34,7 @@
 #include "util/HighsMatrixSlice.h"
 
 #include "beers/presolve/ComplementarityPresolveCounts.h"
+#include "beers/presolve/ComplPresolveState.h"
 
 namespace presolve {
 
@@ -254,20 +255,9 @@ class HPresolve {
   int64_t probingContingent;
   HighsInt probingNumDelCol;
 
-  // progress made by the last complementarityBoundTighten call (bound
-  // commits + released pairs); keeps fastPresolveLoop iterating so the
-  // generic reductions and the complementarity reductions feed each other
-  // even when the per-round deletion percentage is small
-  HighsInt complTightenProgress = 0;
-
-  // Dry-out latch for the scratch FBBT pass of complementarityBoundTighten
-  // (spec component C2): set once a scratch-equipped call fires no rule that
-  // needed a scratch certificate, so the remaining tighten calls of this
-  // presolve run skip the (potentially expensive, e.g. dense xu KKT) pass.
-  // The certificates it would produce are monotone in the committed bounds,
-  // so a pass that contributed nothing rarely pays on a re-run; a fresh
-  // HPresolve run (e.g. after a MIP restart) starts re-armed.
-  bool complFbbtDried = false;
+  // The state only the complementarity presolve reads and writes
+  // (beers/presolve/ComplPresolveState.h).
+  ComplPresolveState complState_;
   HighsInt numProbed;
 
   // counters for number of deleted rows and columns
@@ -517,22 +507,6 @@ class HPresolve {
   // bit-identical to a run without it.  See the definition for the proof.
   Result complInfeasiblePrescan();
 
-  // Scratch (never committed) bound state of complementarityBoundTighten's
-  // C2 scratch fixpoint FBBT pass: filled by complScratchFbbt, read only by
-  // the certificate tests of the same tighten call.  `valid` stays false
-  // when the pass did not run (K == 0, dry-out latch set, or over budget).
-  struct ComplScratchBounds {
-    bool valid = false;
-    // scratch column bounds over ALL non-deleted columns, members included
-    std::vector<double> lb, ub;
-    // Finite-part activity sums per row and the number of infinite
-    // contributors per side (standard n_inf trick, so a column whose own
-    // contribution is the only infinite one still gets a finite residual
-    // and a single infinite bound does not poison the whole row).
-    std::vector<double> actLo, actHi;
-    std::vector<HighsInt> nInfLo, nInfHi;
-  };
-
   // The C2 scratch fixpoint FBBT pass of complementarityBoundTighten (see
   // the soundness contract at the definition).
   void complScratchFbbt(ComplScratchBounds& scratch);
@@ -545,64 +519,6 @@ class HPresolve {
   // the definition): commits finite scratch ubs on the follower's free
   // duals so complInfeasiblePrescan can read them.
   Result complFreeDualUbPass(HighsPostsolveStack& postsolve_stack);
-  // ORIGINAL-space mask of BilevelAnnotations::follower_free_duals,
-  // built in okSetInput(mipsolver) from orig_model_; empty = pass off.
-  std::vector<uint8_t> complFreeDualOrig_;
-
-  // Reused per-call scratch of complementarityBoundTighten (rebuilt/cleared
-  // at every call -- identical semantics to the former function-local
-  // instances, promoted to members to avoid the per-call allocations).
-  ComplScratchBounds complScratch_;
-  std::unordered_map<HighsInt, double> complRowScaleCache_;
-
-  // --- C5 (complRedundancyRelease) dirty-set memo -------------------------
-  // The redundancy certificate of a pair reads ONLY: lambda's own column
-  // state and pair role ("level 1"), plus, for each row lambda appears in,
-  // that row's bounds/size/member flag and the state of the other columns in
-  // it ("level 2").  Nothing else can change a DECLINE into a release.  The
-  // memo below records a decline together with a hash of its level-1 inputs
-  // and the pass it was taken at; on the next pass the certificate is
-  // re-derived only when that hash moved or one of lambda's rows was touched
-  // since.  Only DECLINES are memoized, so a (2^-64) hash collision can at
-  // worst cost a release, never invent one.
-  //
-  // Level-2 dirt is carried by complC5RowTouch_ (stamped from markChangedRow
-  // and the raw matrix edits) plus a deferred column channel: a column whose
-  // own state changed marks every row it appears in at the next pass start
-  // (a colsize/cost/integrality change is not otherwise announced to the
-  // rows that read it).  Declines that reached the HELPER arm read rows
-  // outside this neighbourhood and are deliberately not memoized.
-  std::vector<uint64_t> complC5Hash_;
-  std::vector<int64_t> complC5Pass_;
-  std::vector<int64_t> complC5RowTouch_;
-  std::vector<uint8_t> complC5ColDirty_;
-  std::vector<HighsInt> complC5DirtyCols_;
-  int64_t complC5PassCounter_ = 0;
-  // dense per-column pair-role counts (replace the per-call hash containers)
-  std::vector<HighsInt> complC5SecondCount_;
-  std::vector<uint8_t> complC5IsFirst_;
-
-  void complC5TouchRow(HighsInt row) {
-    if (static_cast<size_t>(row) < complC5RowTouch_.size())
-      complC5RowTouch_[row] = complC5PassCounter_;
-  }
-  void complC5TouchCol(HighsInt col) {
-    if (static_cast<size_t>(col) < complC5ColDirty_.size() &&
-        !complC5ColDirty_[col]) {
-      complC5ColDirty_[col] = 1;
-      complC5DirtyCols_.push_back(col);
-    }
-  }
-  // Drop every memo: index remaps (shrinkProblem) and membership rebuilds
-  // invalidate the per-index state wholesale.  The arrays are re-sized and
-  // re-seeded by the next complRedundancyRelease pass.
-  void complC5InvalidateMemo() {
-    complC5Hash_.clear();
-    complC5Pass_.clear();
-    complC5RowTouch_.clear();
-    complC5ColDirty_.clear();
-    complC5DirtyCols_.clear();
-  }
 
   // Pin `row` active at a complementarity pair's reference side (bound_val on
   // the at_upper side), making it an equality: drop the inequality's dual
