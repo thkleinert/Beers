@@ -525,6 +525,7 @@ set(highs_headers
     ../beers/core/bilevel_rounding.h
     ../beers/core/candidate_injector.h
     ../beers/core/dual_vertex_search.h
+    ../beers/core/env_settings.h
     ../beers/core/dual_bound_provider.h
     ../beers/core/dvs_driver.h
     ../beers/core/gated_network_structure.h
@@ -641,7 +642,6 @@ set(highs_headers
     ../beers/util/MemoryProbe.h
     ../beers/util/det_effort.hpp
     ../beers/util/env_flag.hpp
-    ../beers/util/env_settings.h
     ../beers/util/feature_controls.h
     ../third_party/highs/highs/util/HighsTimer.h
     ../third_party/highs/highs/util/HighsUtils.h

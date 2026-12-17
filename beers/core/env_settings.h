@@ -14,8 +14,8 @@
 ///         (the same check compares them).
 // -----------------------------------------------------------------------------
 
-#ifndef BEERS_UTIL_ENV_SETTINGS_H
-#define BEERS_UTIL_ENV_SETTINGS_H 1
+#ifndef BEERS_CORE_ENV_SETTINGS_H
+#define BEERS_CORE_ENV_SETTINGS_H 1
 
 #include <string>
 #include <vector>
@@ -32,6 +32,9 @@ namespace beers { namespace core {
     kSlowLog,       ///< seconds >= 0, optionally followed by ",bt"
     kDumpSelection, ///< the BEERS_LP_DUMP grammar (lp_request_dump.md)
     kTestProgram,   ///< read by a test program only; the solver ignores it
+    kCMakeHint,     ///< a CMake package hint (find_package(beers) reads
+                    ///< BEERS_ROOT and BEERS_DIR from the environment);
+                    ///< accepted with any value, read by nothing here
   };
 
   struct EnvSetting
@@ -63,4 +66,4 @@ namespace beers { namespace core {
   std::string env_setting_problem(const EnvSetting& s, const char* value);
 }}  // namespace beers::core
 
-#endif  // BEERS_UTIL_ENV_SETTINGS_H
+#endif  // BEERS_CORE_ENV_SETTINGS_H

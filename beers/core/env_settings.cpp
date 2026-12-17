@@ -1,11 +1,11 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The table of the BEERS_* environment variables
-///         (beers/util/env_settings.h) and the validation of the
+///         (beers/core/env_settings.h) and the validation of the
 ///         environment at the entry points (environment_error).
 // -----------------------------------------------------------------------------
 
-#include <beers/util/env_settings.h>
+#include <beers/core/env_settings.h>
 #include <beers/util/env_flag.hpp>
 #include <beers/util/feature_controls.h>
 
@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <set>
 #include <sstream>
 
 #if defined(_WIN32)
@@ -28,14 +29,15 @@
 
 namespace beers {
 namespace {
-  // Whether the last validation at an entry point found nothing.
-  std::atomic<bool> g_env_validated{false};
+  // The entry calls alive whose check of the environment found nothing
+  // (EnvironmentCheck).
+  std::atomic<int> g_env_validated_entries{0};
 }  // namespace
 
 namespace util {
   bool beers_env_validated()
   {
-    return g_env_validated.load(std::memory_order_acquire);
+    return g_env_validated_entries.load(std::memory_order_acquire) > 0;
   }
 }  // namespace util
 
@@ -70,6 +72,7 @@ namespace core {
       {"BEERS_DEBUG_PRESCAN", K::kSwitch, "off", 0, 0, false},
       {"BEERS_DEPTHSTAT", K::kSwitch, "off", 0, 0, false},
       {"BEERS_DETERMINISTIC", K::kSwitch, "on", 0, 0, false},
+      {"BEERS_DIR", K::kCMakeHint, "unset", 0, 0, false},
       {"BEERS_DVS_TIME", K::kNumber, "1", 0, kInf, false},
       {"BEERS_FACE_CANON_ITERS", K::kInteger, "20000", 0, kIntMax, false},
       {"BEERS_FACE_CANON_STATS", K::kSwitch, "off", 0, 0, false},
@@ -114,6 +117,7 @@ namespace core {
       {"BEERS_PROP_FUSED_CAPACITY_SHADOW", K::kSwitch, "off", 0, 0, false},
       {"BEERS_PROP_ROW_ANCHOR_SHADOW", K::kSwitch, "off", 0, 0, false},
       {"BEERS_PROP_ROW_SKIP_SHADOW", K::kSwitch, "off", 0, 0, false},
+      {"BEERS_ROOT", K::kCMakeHint, "unset", 0, 0, false},
       {"BEERS_ROOT_PRIMAL_LOG", K::kSwitch, "off", 0, 0, false},
       {"BEERS_ROUND2_DIFF", K::kSwitch, "off", 0, 0, false},
       {"BEERS_ROUND_DEBUG", K::kSwitch, "off", 0, 0, false},
@@ -199,6 +203,7 @@ namespace core {
       case K::kSlowLog: return "seconds[,bt]";
       case K::kDumpSelection: return "dump selection";
       case K::kTestProgram: return "test program";
+      case K::kCMakeHint: return "CMake hint";
       }
     return "";
   }
@@ -221,6 +226,8 @@ namespace core {
         return "a dump selection DIR,CLASS:OCCURRENCES[,...] "
                "(lp_request_dump.md)";
       case K::kTestProgram: return "any value (read by a test program)";
+      case K::kCMakeHint:
+        return "any value (a package hint of find_package(beers); not read)";
       }
     return "";
   }
@@ -285,7 +292,8 @@ namespace core {
           const std::string why = lpRequestDumpSelectionError(value);
           return why.empty() ? "" : "is not a dump selection: " + why;
         }
-      case K::kTestProgram: return "";
+      case K::kTestProgram:
+      case K::kCMakeHint: return "";
       }
     return "";
   }
@@ -293,7 +301,8 @@ namespace core {
   std::string
   environment_error()
   {
-    std::string msg = retired_environment_error();
+    std::set<std::string> retired;
+    std::string msg = retired_environment_error(retired);
 #if defined(_WIN32)
     char** env = _environ;
 #elif defined(__APPLE__)
@@ -315,7 +324,7 @@ namespace core {
       {
         const std::string& name = kv.first;
         // A retired name has its own line above.
-        if (msg.find("variable " + name + " ") != std::string::npos) continue;
+        if (retired.count(name)) continue;
         const EnvSetting* s = find_env_setting(name);
         if (!s)
           {
@@ -330,8 +339,22 @@ namespace core {
                                                     kv.second.c_str()) +
                  " " + why + ".\n";
       }
-    g_env_validated.store(msg.empty(), std::memory_order_release);
     return msg;
+  }
+
+  EnvironmentCheck::EnvironmentCheck() : error_(environment_error())
+  {
+    if (error_.empty())
+      {
+        g_env_validated_entries.fetch_add(1, std::memory_order_acq_rel);
+        counted_ = true;
+      }
+  }
+
+  EnvironmentCheck::~EnvironmentCheck()
+  {
+    if (counted_)
+      g_env_validated_entries.fetch_sub(1, std::memory_order_acq_rel);
   }
 }  // namespace core
 }  // namespace beers
