@@ -183,14 +183,15 @@ void presolvedColdSolves() {
     check(!engine.basisValid(), std::string(name) + ": no basis");
     const LpSolveResult a = coldSolve(engine), b = coldSolve(reference);
     const BeersLpNodeStats& s = engine.nodeStats();
+    const BeersLpColdStats& cs = engine.coldStats();
     check(b.route == LpSolveRoute::kObject, std::string(name) + ": ref");
-    check(s.cold_solves == 1 && s.cold_shaped == 1,
+    check(cs.solves == 1 && cs.shaped == 1,
           std::string(name) + ": offered and shaped");
     if (a.route == LpSolveRoute::kUnanswered) {
       // No other simplex stands behind the engine: the request comes back
       // unanswered.
       check(a.status == LpStatus::kUnknown &&
-                a.call_status == LpReturn::kError && s.cold_declined == 1 &&
+                a.call_status == LpReturn::kError && cs.declined == 1 &&
                 !engine.primalValuesValid(),
             std::string(name) + ": a decline is returned unanswered");
       std::cout << "  " << name << ": declined" << std::endl;
@@ -216,15 +217,15 @@ void presolvedColdSolves() {
     check(a.route == LpSolveRoute::kSpecialised,
           std::string(name) + ": answered by the engine");
     ++answered;
-    check(s.cold_accepted == 1 && s.cold_reductions == 1,
+    check(cs.accepted == 1 && cs.reductions == 1,
           std::string(name) + ": one reduction");
-    if (s.cold_reduced_optimal == 1) {
+    if (cs.reduced_optimal == 1) {
       ++reduced;
       check(s.native_starts == 1 && s.slack_starts == 0,
             std::string(name) + ": clean-up from the postsolved basis");
-      if (s.cold_cleanup_iterations == 0) ++cleanup_free;
+      if (cs.cleanup_iterations == 0) ++cleanup_free;
       check(a.simplex_iterations ==
-                s.cold_reduced_iterations + s.cold_cleanup_iterations,
+                cs.reduced_iterations + cs.cleanup_iterations,
             std::string(name) + ": iterations");
     }
     checkVertex(engine, a, name);
@@ -280,7 +281,7 @@ void maximisation() {
           std::string(name) + ": max objective");
     check(a.route == LpSolveRoute::kSpecialised,
           std::string(name) + ": max answered by the engine");
-    check(engine.nodeStats().cold_reduced_optimal == 1,
+    check(engine.coldStats().reduced_optimal == 1,
           std::string(name) + ": max through the reduced LP");
     checkVertex(engine, a, std::string(name) + " max");
     // Duals in the model's sense, as the native solver reports them.
@@ -425,7 +426,7 @@ void limitsAndShape() {
     check(engine.currentSolveState(state) == LpReturn::kOk &&
               state.status == LpStatus::kIterationLimit,
           "solve state of an answer without a basis");
-    check(engine.nodeStats().cold_no_basis == 1, "counted");
+    check(engine.coldStats().no_basis == 1, "counted");
     // The next cold request solves the LP.
     const LpSolveResult c = coldSolve(engine);
     check(c.status == LpStatus::kOptimal &&
@@ -447,9 +448,9 @@ void limitsAndShape() {
     check(a.status == LpStatus::kOptimal && near_relative(a.objective, b.objective, 1e-9),
           "primal request");
     check(a.route == LpSolveRoute::kSpecialised, "primal request answered");
-    check(engine.nodeStats().cold_reduced_iterations > 0 &&
-              engine.nodeStats().cold_reduced_iterations ==
-                  dual.nodeStats().cold_reduced_iterations &&
+    check(engine.coldStats().reduced_iterations > 0 &&
+              engine.coldStats().reduced_iterations ==
+                  dual.coldStats().reduced_iterations &&
               a.simplex_iterations == d.simplex_iterations,
           "primal request: the dual simplex's solve");
     // A second request with the hint: the LP holds a basis now.
@@ -477,12 +478,12 @@ void limitsAndShape() {
     const LpSolveResult a = coldSolve(primal, kLpHintColdStart | kLpHintMipTree,
                                       LpMethod::kPrimalSimplex),
                         b = coldSolve(dual);
-    const BeersLpNodeStats &sa = primal.nodeStats(), &sb = dual.nodeStats();
+    const BeersLpColdStats &sa = primal.coldStats(), &sb = dual.coldStats();
     check(a.status == LpStatus::kOptimal && a.objective == 0 &&
-              a.route == LpSolveRoute::kSpecialised && sa.cold_reductions == 1,
+              a.route == LpSolveRoute::kSpecialised && sa.reductions == 1,
           "zero-cost primal request answered behind presolve");
-    check(sa.cold_reduced_iterations > 0 &&
-              sa.cold_reduced_iterations == sb.cold_reduced_iterations,
+    check(sa.reduced_iterations > 0 &&
+              sa.reduced_iterations == sb.reduced_iterations,
           "zero-cost primal request: the dual simplex's reduced solve");
     checkVertex(primal, a, "zero-cost primal request");
   }
@@ -496,7 +497,8 @@ void limitsAndShape() {
     check(a.status == LpStatus::kOptimal && near_relative(a.objective, b.objective, 1e-9),
           "no presolve");
     const BeersLpNodeStats& s = engine.nodeStats();
-    check(a.route == LpSolveRoute::kSpecialised && s.cold_reductions == 0 &&
+    const BeersLpColdStats& cs = engine.coldStats();
+    check(a.route == LpSolveRoute::kSpecialised && cs.reductions == 0 &&
               s.slack_starts == 1,
           "no presolve: slack start");
   }
@@ -532,7 +534,7 @@ void limitsAndShape() {
     LpSolveResult result;
     engine.solve(r, result);
     check(result.route != LpSolveRoute::kSpecialised, "interrupt refused");
-    check(engine.nodeStats().cold_shaped == 0, "not shaped");
+    check(engine.coldStats().shaped == 0, "not shaped");
   }
 }
 // Declines, by fault injection: a failed reduced solve is answered from
@@ -561,11 +563,12 @@ void declines() {
     const LpSolveResult a = coldSolve(engine);
     lpRouteTallyRead(t1);
     const BeersLpNodeStats& s = engine.nodeStats();
+    const BeersLpColdStats& cs = engine.coldStats();
     check(a.status == LpStatus::kOptimal && near_relative(a.objective, b.objective, 1e-9),
           "reduced fails: answer");
-    check(a.route == LpSolveRoute::kSpecialised && s.cold_accepted == 1 &&
-              s.cold_reduced_optimal == 0 && s.slack_starts == 1 &&
-              s.cold_unreliable[int(LpColdStage::kReduced)][reason] == 1,
+    check(a.route == LpSolveRoute::kSpecialised && cs.accepted == 1 &&
+              cs.reduced_optimal == 0 && s.slack_starts == 1 &&
+              cs.unreliable[int(LpColdStage::kReduced)][reason] == 1,
           "reduced fails: answered from the slack basis");
     check(t1.cls[k].answered == t0.cls[k].answered + 1 &&
               t1.cls[k].declined == t0.cls[k].declined,
@@ -581,12 +584,12 @@ void declines() {
     const int64_t builtin0 = builtinSimplexSolves();
     const LpSolveResult a = coldSolve(engine);
     lpRouteTallyRead(t1);
-    const BeersLpNodeStats& s = engine.nodeStats();
+    const BeersLpColdStats& cs = engine.coldStats();
     check(a.status == LpStatus::kUnknown && a.call_status == LpReturn::kError &&
               !engine.primalValuesValid() && !engine.dualValuesValid(),
           "clean-up fails: unanswered");
     check(a.route == LpSolveRoute::kUnanswered &&
-              s.cold_declined == 1 && s.cold_reduced_optimal == 1 &&
+              cs.declined == 1 && cs.reduced_optimal == 1 &&
               builtinSimplexSolves() == builtin0,
           "clean-up fails: no built-in simplex after a decline");
     check(t1.cls[k].declined == t0.cls[k].declined + 1 &&
@@ -615,13 +618,13 @@ void declines() {
     const int64_t builtin0 = builtinSimplexSolves();
     const LpSolveResult a = coldSolve(engine);
     lpRouteTallyRead(t1);
-    const BeersLpNodeStats& s = engine.nodeStats();
+    const BeersLpColdStats& cs = engine.coldStats();
     check(a.status == LpStatus::kUnknown && a.call_status == LpReturn::kError &&
               builtinSimplexSolves() == builtin0,
           "all fail: unanswered, no built-in simplex");
     check(a.route == LpSolveRoute::kUnanswered &&
-              s.cold_declined == 1 &&
-              s.cold_unreliable[int(LpColdStage::kDirect)][reason] == 2,
+              cs.declined == 1 &&
+              cs.unreliable[int(LpColdStage::kDirect)][reason] == 2,
           "all fail: dual and primal solve from slack tried");
     check(t1.cold_declines[int(LpColdStage::kDirect)][reason] ==
               t0.cold_declines[int(LpColdStage::kDirect)][reason] + 1 &&
