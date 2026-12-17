@@ -74,8 +74,8 @@ struct ComplPairAdjacency {
   // col -> the row pairs markRowPairsForCol marks, in its order: the
   // pairs where col is lam, then the pairs of each row of col's column
   // (matrix order).  Built from the same matrix as colTouchesRowPair; a
-  // row pair has one row, so the list has no repeats (the walk over
-  // the column's rows was up to 16 % of the probe's apply + undo).
+  // row pair has one row, so the list has no repeats and replaces a walk
+  // over the column's rows (up to 16 % of the probe's apply + undo).
   std::vector<HighsInt> markStart, markEntry;
 };
 

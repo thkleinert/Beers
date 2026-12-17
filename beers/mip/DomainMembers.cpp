@@ -257,7 +257,7 @@ bool HighsDomain::propagateComplementarity() {
       // means the local domain keeps the column strictly away from that
       // bound; pinning the s side means moving the column's far bound ONTO
       // the reference bound.  bound_val == 0 with lower side reproduces the
-      // historic at-zero rules exactly.
+      // unfiltered pass's at-zero rules exactly.
       const double bv = pair.bound_val;
       const bool residual_pos = pair.at_upper
                                     ? col_upper_[s] < bv - feastol
@@ -292,11 +292,11 @@ bool HighsDomain::propagateComplementarity() {
     };
 
     if (colq.fullScan) {
-      // Full pass, identical to the historic loop.  Pre-existing marks are
+      // Full pass, identical to the unfiltered loop.  Pre-existing marks are
       // subsumed by the pass; marks generated DURING it (cursor stays -1, so
       // they land on colq.list) are consumed as the pass reaches them
       // -- a mark behind the pass position survives for the next call, just
-      // as the historic code caught it on its next pass.
+      // as the unfiltered loop catches it on its next pass.
       for (HighsInt p : colq.list) colq.flag[p] = 0;
       colq.list.clear();
       const HighsInt numPairs = (HighsInt)pairs.size();
@@ -336,9 +336,9 @@ bool HighsDomain::propagateComplementarity() {
           colq.list.end());
     } else {
       // Incremental sweep in ascending pair index.  Marks made during the
-      // sweep with index > cursor join it via the min-heap (the historic
+      // sweep with index > cursor join it via the min-heap (the unfiltered
       // pass would still reach them); marks at or behind the cursor wait on
-      // colq.list for the next call (the historic pass had already
+      // colq.list for the next call (the unfiltered pass has already
       // passed them, catching them one propagate round later).
       std::vector<HighsInt>& work = colq.inpassHeap;  // empty between calls
       assert(work.empty());
@@ -371,7 +371,7 @@ bool HighsDomain::propagateComplementarity() {
   // own bounds; doChangeBound marks the pairs of every row a changed column
   // appears in plus the pairs where the column is lam, doChangeRowBound marks
   // the row's pairs, so a clean pair's trigger cannot have become true.
-  // Visitation order matches the historic ascending loop (same cursor /
+  // Visitation order matches the unfiltered ascending loop (same cursor /
   // heap scheme as above).  BEERS_COMPL_ROWDIRTY_CHECK=1 re-runs the full scan
   // after the filtered pass and reports any firing the filter missed.
   if ((prop_mask & 6) && !row_pairs.empty()) {
