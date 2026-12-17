@@ -191,7 +191,7 @@ class BeersProfiledTestLp : private ProfilingHolder, public BeersTestLp {
   }
 };
 
-LpReturn R(HighsStatus status) { return BeersObjectLp::lpReturn(status); }
+LpReturn R(HighsStatus status) { return lp_iface_conversions::lpReturnOf(status); }
 
 // HighsLp -> LpModel through the LP's conversion.
 LpModel toModel(const HighsLp& lp) {
@@ -291,7 +291,7 @@ void requireSameSolve(Highs& raw, HighsStatus raw_call, BeersTestLp& be,
     REQUIRE(raw_status == HighsModelStatus::kInterrupt);
     REQUIRE(result.status == LpStatus::kWorkLimit);
   } else {
-    REQUIRE(result.status == BeersObjectLp::statusFromHighs(raw_status));
+    REQUIRE(result.status == lp_iface_conversions::lpStatusOfModelStatus(raw_status));
   }
   const HighsInfo& info = raw.getInfo();
   REQUIRE(result.objective == info.objective_function_value);
@@ -552,7 +552,7 @@ TEST_CASE("LpIfaceStatusMap", "[lp_iface]") {
         expected = LpStatus::kError;
         break;
     }
-    REQUIRE(BeersObjectLp::statusFromHighs(ms) == expected);
+    REQUIRE(lp_iface_conversions::lpStatusOfModelStatus(ms) == expected);
   }
   std::set<std::string> names;
   for (int s = static_cast<int>(LpStatus::kNotSolved);

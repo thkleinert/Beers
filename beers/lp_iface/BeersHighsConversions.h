@@ -1,8 +1,9 @@
 // Available under the MIT License; see LICENSE.
 // The conversions between the solver object's LP types (HighsLp,
 // HighsBasis, HighsBasisStatus, ObjSense) and the engine's neutral ones
-// (beers/lp/LpTypes.h: LpModel, LpBasis, LpBasisStatus, LpSense), and the
-// engine's and the routes' statuses as the object's model status, used by
+// (beers/lp/LpTypes.h: LpModel, LpBasis, LpBasisStatus, LpSense), the
+// engine's and the routes' statuses as the object's model status, and the
+// object's statuses as the neutral ones, used by
 // the lp_iface units that translate between the two sides (BeersSimplex,
 // BeersObjectLp, the request dump) and by the replay tool.  The engine and
 // the neutral lp_iface units name neither them nor the object's types; the
@@ -179,6 +180,23 @@ inline HighsStatus callStatusOfRoute(const LpStatus status) {
       return HighsStatus::kWarning;
   }
 }
+
+// The object's statuses as the neutral ones (the other direction of the
+// maps above).
+//  - lpStatusOfModelStatus: the object's model status as the neutral
+//    status.  Not the inverse of modelStatusOfRoute: kNotset gives
+//    kNotSolved, kModelEmpty kUnknown (the caller decides it by the row
+//    bounds), kInterrupt and kHighsInterrupt kInterrupted (the caller tells
+//    a work limit apart by its own work stop), kObjectiveTarget kUnknown,
+//    every error and the memory and solution limits kError.
+//  - lpSolutionStatusOf: a solution status of the object's info
+//    (kSolutionStatus*): feasible, infeasible, anything else none.
+//  - lpReturnOf: the status of an object call: kOk, kWarning, anything
+//    else kError (callStatusOfRoute maps the routes' answer the other way,
+//    from a different set of statuses).
+LpStatus lpStatusOfModelStatus(HighsModelStatus status);
+LpSolutionStatus lpSolutionStatusOf(HighsInt status);
+LpReturn lpReturnOf(HighsStatus status);
 
 }  // namespace lp_iface_conversions
 

@@ -16,6 +16,7 @@
 #include <utility>
 
 #include "beers/util/feature_controls.h"
+#include "beers/lp_iface/BeersHighsConversions.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 
 #include <beers/data/default_exception.hpp>
@@ -261,7 +262,7 @@ void
 aux_lp_set_lb(BeersObjectLp& lp, int col, double value)
     {
       const double upper = lp.highs().getLp().col_upper_[col];
-      aux_lp_check(BeersObjectLp::lpReturn(
+      aux_lp_check(lp_iface_conversions::lpReturnOf(
                        lp.highs().changeColsBounds(1, &col, &value, &upper)),
                    "LB set");
     }
@@ -270,7 +271,7 @@ void
 aux_lp_set_ub(BeersObjectLp& lp, int col, double value)
     {
       const double lower = lp.highs().getLp().col_lower_[col];
-      aux_lp_check(BeersObjectLp::lpReturn(
+      aux_lp_check(lp_iface_conversions::lpReturnOf(
                        lp.highs().changeColsBounds(1, &col, &lower, &value)),
                    "UB set");
     }
@@ -299,7 +300,7 @@ aux_lp_set_rhs(BeersObjectLp& lp, int row, double rhs)
       const char sense = aux_lp_constr_sense(lp, row);
       double lb, ub;
       aux_lp_sense_to_bounds(sense, rhs, lb, ub);
-      aux_lp_check(BeersObjectLp::lpReturn(
+      aux_lp_check(lp_iface_conversions::lpReturnOf(
                        lp.highs().changeRowsBounds(1, &row, &lb, &ub)),
                    "RHS set");
     }
@@ -310,7 +311,7 @@ aux_lp_set_costs(BeersObjectLp& lp, const std::vector<double>& cost)
       HighsInt num_col = lp.highs().getNumCol();
       if (HighsInt(cost.size()) < num_col) num_col = HighsInt(cost.size());
       if (num_col == 0) return;
-      aux_lp_check(BeersObjectLp::lpReturn(
+      aux_lp_check(lp_iface_conversions::lpReturnOf(
                        lp.highs().changeColsCost(0, num_col - 1, cost.data())),
                    "ObjCoeffs set");
     }

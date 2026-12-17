@@ -322,7 +322,6 @@ class BeersObjectLp {
   // The Farkas multipliers of an infeasible LP (the negated dual ray).
   LpReturn farkasRay(bool& has_ray, LpSparseVector& multipliers);
 
-  static LpReturn lpReturn(HighsStatus status);
   // The neutral model of a continuous HighsLp (kError for any other) and
   // back; the rvalue form moves the vectors (BeersHighsConversions.h).
   static LpReturn fromHighsLp(const HighsLp& from, LpModel& to);
@@ -331,9 +330,6 @@ class BeersObjectLp {
                                                 HighsSparseMatrix& scratch);
   static void toHighsLp(const LpModel& from, HighsLp& to);
   static void toHighsLp(LpModel&& from, HighsLp& to);
-  // The neutral status of a model status (kModelEmpty is decided by the
-  // row bounds and kWorkLimit by the work stop: mapResult).
-  static LpStatus statusFromHighs(HighsModelStatus status);
   // The method a solve with these options and the request's method runs:
   // the analytic centre overrides any method.
   static LpMethod effectiveMethodOf(const HighsOptions& options,
