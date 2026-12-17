@@ -57,8 +57,7 @@ std::unique_ptr<NodeRelaxation> createNodeRelaxation(
     const NodeRelaxationSetup& setup) {
   const HighsMipSolver& mipsolver = setup.worker.getMipSolver();
   const std::string& name = mipsolver.options_mip_->bilevel_node_relaxation;
-  const bool pairs = !mipsolver.model_->bilevel_.pairs.empty() ||
-                     !mipsolver.model_->bilevel_.row_pairs.empty();
+  const bool pairs = mipsolver.model_->bilevel_.hasComplementarityPairs();
   if (name != kDefaultName && !mipsolver.submip && pairs) {
     NodeRelaxationFactory factory = nullptr;
     {

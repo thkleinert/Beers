@@ -41,6 +41,17 @@ Read `AGENTS.md` first. In addition:
   the tree branches on the registered subset. A panel of 40 instances showed
   no difference when the built-in rounding polish read the subset, so the
   built-in side stays on the full lists.
+- **A NaN in three "both sides positive" loops.** The row loop of
+  `hasViolatedComplementarityPair` (`beers/mip/MipSolverDataPairs.cpp`)
+  counts a pair with a NaN dual and a positive residual as violated, and
+  both loops of `ComplementarityCuts::collectViolatedPairs` collect a pair
+  with a NaN side; the shared verdict `complBothSidesPositive` counts no
+  pair with a NaN side. A comment at each loop says so. The values come from
+  the node LP's solution, which nothing checks for finite values, and the
+  pairs' reference bounds, which are finite. Moving the loops to the shared
+  verdict changes what they report on a NaN point. The choices: keep the
+  three loops (a NaN counts as violated), move them to the shared verdict,
+  or check the node LP's solution for finite values where it is read.
 
 ## Heuristics (`beers/core`)
 
@@ -73,12 +84,6 @@ drivers and the state it reads, not the whole `HeuristicManager`.
 - **Pair model view.** `LambdaCleanup` and `LambdaProbe` take the whole
   `HighsMipSolverData`; a narrow view of the pair model would let both be
   tested on their own.
-- **Small rules written many times.** "The model has complementarity pairs"
-  (about 58 places) and closing the tree (6 places).
-- **Three loops test "both sides positive" in a form that differs from the
-  shared verdict on NaN** (`hasViolatedComplementarityPair` row loop and
-  both loops of `collectViolatedPairs`); they are left open-coded for that
-  reason.
 - **Complementarity presolve** (`beers/presolve/ComplementarityPresolve.cpp`,
   about 2,800 lines, state on `HPresolve`) and the complementarity
   propagation queue as loose members of `HighsDomain`.

@@ -196,7 +196,8 @@ void HighsMipSolverData::originalSpaceViolatedPairs(
   violated.clear();
   const auto& pairs = mipsolver.model_->bilevel_.pairs;
   const auto& row_pairs = mipsolver.model_->bilevel_.row_pairs;
-  if (sol.empty() || (pairs.empty() && row_pairs.empty())) return;
+  if (sol.empty() || !mipsolver.model_->bilevel_.hasComplementarityPairs())
+    return;
   const HighsLp& orig = *mipsolver.orig_model_;
   HighsSolution solution;
   solution.col_value = sol;
@@ -278,7 +279,7 @@ bool HighsMipSolverData::hasViolatedComplementarityPair(
     const HighsLpRelaxation& lp) const {
   const auto& pairs = mipsolver.model_->bilevel_.pairs;
   const auto& row_pairs = mipsolver.model_->bilevel_.row_pairs;
-  if (pairs.empty() && row_pairs.empty()) return false;
+  if (!mipsolver.model_->bilevel_.hasComplementarityPairs()) return false;
   const HighsLpRelaxation::Solution sol = lp.getSolution();
   // The column loop indexes col_value unguarded while the row loop below
   // checks row_value's length, and that asymmetry looks like an oversight.
@@ -308,6 +309,7 @@ bool HighsMipSolverData::hasViolatedComplementarityPair(
   if ((HighsInt)sol.row_value.size() == lp_num_row) {
     for (const auto& pair : row_pairs) {
       if (pair.first < 0 || pair.first >= lp_num_row) continue;
+      // A NaN dual counts as positive here; complBothSidesPositive does not.
       if (sol.col_value[pair.second] <= feastol) continue;
       // row residual from the pair's stored reference bound (a row pinned
       // active by branching has its activity forced there, so res ~ 0 --

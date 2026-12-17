@@ -57,8 +57,7 @@ HighsSeparation::HighsSeparation(HighsMipWorker& mipworker)
   // (HighsLpRelaxation::slackLower/slackUpper read the global domain's row
   // bounds), so it holds at every point of the row model and with that at
   // every point of the pair model.
-  const bool compl_mode = !mipsolver.model_->bilevel_.pairs.empty() ||
-                          !mipsolver.model_->bilevel_.row_pairs.empty();
+  const bool compl_mode = mipsolver.model_->bilevel_.hasComplementarityPairs();
   if (genericSeparation(mipsolver)) {
     separators.emplace_back(new HighsTableauSeparator(mipsolver));
     separators.emplace_back(new HighsPathSeparator(mipsolver));
@@ -142,8 +141,7 @@ HighsInt HighsSeparation::separationRound(HighsDomain& propdomain,
   // Under the exact strong-duality rows both run again (see the
   // constructor).
   const bool compl_mode =
-      !lp->getMipSolver().model_->bilevel_.pairs.empty() ||
-      !lp->getMipSolver().model_->bilevel_.row_pairs.empty();
+      lp->getMipSolver().model_->bilevel_.hasComplementarityPairs();
   const bool generic_sepa = genericSeparation(lp->getMipSolver());
   if (generic_sepa) {
     if (!mipdata.parallelLockActive())

@@ -219,7 +219,7 @@ void HighsDomain::complMarkRowPairsForRow(HighsInt row) {
 bool HighsDomain::propagateComplementarity() {
   const auto& pairs = mipsolver->model_->bilevel_.pairs;
   const auto& row_pairs = mipsolver->model_->bilevel_.row_pairs;
-  if (pairs.empty() && row_pairs.empty()) return false;
+  if (!mipsolver->model_->bilevel_.hasComplementarityPairs()) return false;
   if (infeasible_) return false;
   // This call may clear dirty flags (and marks the changes it makes during
   // its sweep, which it may consume again): from here on only entries pushed
