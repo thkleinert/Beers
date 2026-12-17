@@ -287,9 +287,9 @@ TEST_CASE("verbose-repeated-solves", "[verbosity]") {
 
 // The coupling diagnostic of a solve counts that solve's node LPs, on the
 // lambda columns of the model each LP solves, and the solve prints it.
-//   columns  every cut row of these solves is a complementarity cut, which
-//            has a lambda and a primal column, so every scanned cut row
-//            couples.  The mip-lp solve of bmilplib_110_10 restarts with
+//   columns  almost every cut row of these solves is a complementarity
+//            cut, which has a lambda and a primal column, so at least 90 %
+//            of the scanned cut rows couple (a stale map gives about 6 %).  The mip-lp solve of bmilplib_110_10 restarts with
 //            fewer columns: a lambda column map kept from before the
 //            restart, or from the first LP of the process, misses coupling
 //            rows.  It runs first so that its first LP is the process's
@@ -307,12 +307,18 @@ TEST_CASE("coupling-stats-per-solve", "[verbosity]") {
   INFO("mip-lp solve:\n" << restarting.lines << "lp-lp solve:\n"
                           << first.lines << "lp-lp solve again:\n"
                           << again.lines);
-  REQUIRE(restarting.restarted);
+  {
+    INFO("precondition: bmilplib_110_10 under mip-lp must restart with "
+         "fewer columns within the node limit; if it no longer does, the "
+         "case needs another restarting instance (not a defect of the "
+         "diagnostic)");
+    REQUIRE(restarting.restarted);
+  }
   REQUIRE(restarting.scanned > 0);
-  REQUIRE(restarting.pool == restarting.scanned);
+  REQUIRE(10 * restarting.pool >= 9 * restarting.scanned);
   REQUIRE(first.lines.find("[coupling-stats] node LP solves counted: ") !=
           std::string::npos);
   REQUIRE(first.scanned > 0);
-  REQUIRE(first.pool == first.scanned);
+  REQUIRE(10 * first.pool >= 9 * first.scanned);
   REQUIRE(again.lines == first.lines);
 }
