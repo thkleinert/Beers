@@ -490,6 +490,7 @@ set(highs_headers
     ../beers/mip/DeferredSolution.h
     ../beers/mip/FaceLaneState.h
     ../beers/mip/FreeSideState.h
+    ../beers/mip/ComplPropagationQueue.h
     ../beers/mip/LpRelaxationScratch.h
     ../beers/mip/LpSolvePurpose.h
     ../beers/mip/ProbeChainState.h
@@ -691,6 +692,7 @@ set(beers_support_headers
     ../beers/mip/DeferredSolution.h
     ../beers/mip/FaceLaneState.h
     ../beers/mip/FreeSideState.h
+    ../beers/mip/ComplPropagationQueue.h
     ../beers/mip/LpRelaxationScratch.h
     ../beers/mip/LpSolvePurpose.h
     ../beers/mip/ProbeChainState.h

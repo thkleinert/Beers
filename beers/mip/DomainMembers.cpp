@@ -73,7 +73,7 @@ double HighsDomain::doChangeRowBound(const HighsDomainChange& boundchg,
       propagateflags_[row] = 1;
       propagateinds_.push_back(row);
     }
-    if (complmarks) complMarkRowPairsForRow(row);
+    if (complmarks) complQueue_.markRowPairsForRow(row);
   }
   return oldbound;
 }
@@ -83,11 +83,11 @@ void HighsDomain::complEnsureAdjacency() {
   const auto& row_pairs = mipsolver->model_->bilevel_.row_pairs;
   const HighsInt numCol = mipsolver->numCol();
   const HighsInt numRow = mipsolver->numRow();
-  if (complAdj_ && complAdj_->pairs_data == (const void*)pairs.data() &&
-      complAdj_->num_pairs == pairs.size() && complAdj_->num_col == numCol &&
-      complAdj_->rp_data == (const void*)row_pairs.data() &&
-      complAdj_->num_row_pairs == row_pairs.size() &&
-      complAdj_->num_row == numRow)
+  const ComplPairAdjacency* built = complQueue_.adj.get();
+  if (built && built->pairs_data == (const void*)pairs.data() &&
+      built->num_pairs == pairs.size() && built->num_col == numCol &&
+      built->rp_data == (const void*)row_pairs.data() &&
+      built->num_row_pairs == row_pairs.size() && built->num_row == numRow)
     return;
 
   // (Re)build: pair data or column space changed under this domain (fresh
@@ -114,7 +114,7 @@ void HighsDomain::complEnsureAdjacency() {
       adj->colEntry[fill[pairs[k].second]++] = (HighsInt)k;
   }
   // Row pairs: row -> pairs, lam -> pairs, and which columns touch a row
-  // that has a pair (so complMarkRowPairsForCol can skip the column walk for
+  // that has a pair (so markRowPairsForCol can skip the column walk for
   // the vast majority of columns).
   adj->rp_data = (const void*)row_pairs.data();
   adj->num_row_pairs = row_pairs.size();
@@ -185,35 +185,7 @@ void HighsDomain::complEnsureAdjacency() {
       }
     }
   }
-  complAdj_ = std::move(adj);
-  complPairDirty_.assign(pairs.size(), 0);
-  complDirtyPairs_.clear();
-  complInpassHeap_.clear();
-  complCursor_ = -1;
-  complFullScan_ = true;
-  complRowPairDirty_.assign(row_pairs.size(), 0);
-  complDirtyRowPairs_.clear();
-  complRowInpassHeap_.clear();
-  complRowCursor_ = -1;
-  complRowFullScan_ = true;
-  complMarksLivePos_ = (HighsInt)domchgstack_.size();
-}
-
-void HighsDomain::complMarkRowPairsForCol(HighsInt col) {
-  if (!complAdj_ || complAdj_->num_row_pairs == 0) return;
-  const ComplPairAdjacency& adj = *complAdj_;
-  if (col < 0 || col >= adj.num_col) return;
-  // the lam pairs of col, then the pairs of every row of col (markEntry)
-  for (HighsInt i = adj.markStart[col]; i < adj.markStart[col + 1]; ++i)
-    complMarkRowPair(adj.markEntry[i]);
-}
-
-void HighsDomain::complMarkRowPairsForRow(HighsInt row) {
-  if (!complAdj_ || complAdj_->num_row_pairs == 0) return;
-  const ComplPairAdjacency& adj = *complAdj_;
-  if (row < 0 || row >= adj.num_row) return;
-  for (HighsInt i = adj.rowStart[row]; i < adj.rowStart[row + 1]; ++i)
-    complMarkRowPair(adj.rowEntry[i]);
+  complQueue_.rebuilt(std::move(adj), (HighsInt)domchgstack_.size());
 }
 
 bool HighsDomain::propagateComplementarity() {
@@ -227,7 +199,7 @@ bool HighsDomain::propagateComplementarity() {
   struct MarksLiveOnExit {
     HighsDomain& d;
     ~MarksLiveOnExit() {
-      d.complMarksLivePos_ = (HighsInt)d.domchgstack_.size();
+      d.complQueue_.marksLiveFrom((HighsInt)d.domchgstack_.size());
     }
   } marks_live_on_exit{*this};
 
@@ -270,9 +242,10 @@ bool HighsDomain::propagateComplementarity() {
     // every incident pair on any member-bound mutation, and a visited pair's
     // trigger is false afterwards (or re-firing is a changeBound no-op), so
     // skipping clean pairs cannot skip a firing.  Visitation order matches
-    // the unfiltered ascending pass exactly (see complMarkColDirty and the
-    // sweep below), keeping domchgstack_ bit-identical.
+    // the unfiltered ascending pass exactly (see ComplPropagationQueue.h and
+    // the sweep below), keeping domchgstack_ bit-identical.
     complEnsureAdjacency();
+    ComplDirtyPairs& colq = complQueue_.cols;
 
     auto processPair = [&](HighsInt pairIdx) {
       const auto& pair = pairs[pairIdx];
@@ -318,30 +291,30 @@ bool HighsDomain::propagateComplementarity() {
       }
     };
 
-    if (complFullScan_) {
+    if (colq.fullScan) {
       // Full pass, identical to the historic loop.  Pre-existing marks are
       // subsumed by the pass; marks generated DURING it (cursor stays -1, so
-      // they land on complDirtyPairs_) are consumed as the pass reaches them
+      // they land on colq.list) are consumed as the pass reaches them
       // -- a mark behind the pass position survives for the next call, just
       // as the historic code caught it on its next pass.
-      for (HighsInt p : complDirtyPairs_) complPairDirty_[p] = 0;
-      complDirtyPairs_.clear();
+      for (HighsInt p : colq.list) colq.flag[p] = 0;
+      colq.list.clear();
       const HighsInt numPairs = (HighsInt)pairs.size();
       prop_work_ += numPairs;  // full scan: every pair examined
       prop_pair_work_ += numPairs;
       for (HighsInt k = 0; k < numPairs; ++k) {
-        if (infeasible_) return changed;  // keep complFullScan_: rescan later
-        complPairDirty_[k] = 0;
+        if (infeasible_) return changed;  // keep colq.fullScan: rescan later
+        colq.flag[k] = 0;
         processPair(k);
       }
-      complFullScan_ = false;
-    } else if (complDirtyPairs_.size() >= pairs.size() / 8) {
+      colq.fullScan = false;
+    } else if (colq.list.size() >= pairs.size() / 8) {
       // Dense flag sweep for high dirty fractions (mass-propagation rounds):
       // the heap sweep below costs O(D log D) with cache-hostile sifts and
       // loses to a plain O(#pairs) flag walk once D is a sizable fraction of
       // the pairs (measured 3x slower on eilA101-2's root rounds).  Same
       // visitation semantics: ascending index over flagged pairs; cursor
-      // stays -1, so in-sweep marks land on complDirtyPairs_ -- one at an
+      // stays -1, so in-sweep marks land on colq.list -- one at an
       // index still ahead keeps its flag until this sweep reaches it (its
       // list entry goes stale), one at or behind the position stays flagged
       // for the next call, exactly like the full scan handles its marks.
@@ -349,47 +322,46 @@ bool HighsDomain::propagateComplementarity() {
       prop_work_ += numPairs;  // flag sweep: every pair's flag examined
       prop_pair_work_ += numPairs;
       for (HighsInt k = 0; k < numPairs; ++k) {
-        if (!complPairDirty_[k]) continue;
+        if (!colq.flag[k]) continue;
         // On infeasibility everything still flagged is already on the list
         // (pre-sweep entries and in-sweep marks alike), so just stop.
         if (infeasible_) return changed;
-        complPairDirty_[k] = 0;
+        colq.flag[k] = 0;
         processPair(k);
       }
       // Compact: drop entries whose flag was consumed by this sweep.
-      complDirtyPairs_.erase(
-          std::remove_if(complDirtyPairs_.begin(), complDirtyPairs_.end(),
-                         [&](HighsInt p) { return !complPairDirty_[p]; }),
-          complDirtyPairs_.end());
+      colq.list.erase(
+          std::remove_if(colq.list.begin(), colq.list.end(),
+                         [&](HighsInt p) { return !colq.flag[p]; }),
+          colq.list.end());
     } else {
       // Incremental sweep in ascending pair index.  Marks made during the
       // sweep with index > cursor join it via the min-heap (the historic
       // pass would still reach them); marks at or behind the cursor wait on
-      // complDirtyPairs_ for the next call (the historic pass had already
+      // colq.list for the next call (the historic pass had already
       // passed them, catching them one propagate round later).
-      std::vector<HighsInt>& work = complInpassHeap_;  // empty between calls
+      std::vector<HighsInt>& work = colq.inpassHeap;  // empty between calls
       assert(work.empty());
-      work.swap(complDirtyPairs_);
+      work.swap(colq.list);
       prop_work_ += (int64_t)work.size();  // dirty pass: listed pairs only
       prop_pair_work_ += (int64_t)work.size();
       std::make_heap(work.begin(), work.end(), std::greater<HighsInt>());
       while (!work.empty()) {
         if (infeasible_) {
           // Salvage: everything still flagged stays queued for later calls.
-          complDirtyPairs_.insert(complDirtyPairs_.end(), work.begin(),
-                                  work.end());
+          colq.list.insert(colq.list.end(), work.begin(), work.end());
           work.clear();
-          complCursor_ = -1;
+          colq.cursor = -1;
           return changed;
         }
         std::pop_heap(work.begin(), work.end(), std::greater<HighsInt>());
         const HighsInt k = work.back();
         work.pop_back();
-        if (!complPairDirty_[k]) continue;  // duplicate entry
-        complPairDirty_[k] = 0;
-        complCursor_ = k;
+        if (!colq.flag[k]) continue;  // duplicate entry
+        colq.flag[k] = 0;
+        colq.cursor = k;
         processPair(k);
-        complCursor_ = -1;
+        colq.cursor = -1;
       }
     }
   }
@@ -406,6 +378,7 @@ bool HighsDomain::propagateComplementarity() {
     static const bool rowdirty_check =
         std::getenv("BEERS_COMPL_ROWDIRTY_CHECK") != nullptr;
     complEnsureAdjacency();
+    ComplDirtyPairs& rowq = complQueue_.rows;
     size_t row_fires = 0;
     auto processRowPair = [&](HighsInt k) {
       const auto& pair = row_pairs[k];
@@ -500,53 +473,52 @@ bool HighsDomain::propagateComplementarity() {
     }
       };
     const HighsInt numRowPairs = (HighsInt)row_pairs.size();
-    if (complRowFullScan_) {
-      for (HighsInt p : complDirtyRowPairs_) complRowPairDirty_[p] = 0;
-      complDirtyRowPairs_.clear();
+    if (rowq.fullScan) {
+      for (HighsInt p : rowq.list) rowq.flag[p] = 0;
+      rowq.list.clear();
       prop_work_ += numRowPairs;
       prop_pair_work_ += numRowPairs;
       for (HighsInt k = 0; k < numRowPairs; ++k) {
-        if (infeasible_) return changed;  // keep complRowFullScan_
-        complRowPairDirty_[k] = 0;
+        if (infeasible_) return changed;  // keep rowq.fullScan
+        rowq.flag[k] = 0;
         processRowPair(k);
       }
-      complRowFullScan_ = false;
-    } else if (complDirtyRowPairs_.size() >= (size_t)numRowPairs / 8) {
+      rowq.fullScan = false;
+    } else if (rowq.list.size() >= (size_t)numRowPairs / 8) {
       prop_work_ += numRowPairs;
       prop_pair_work_ += numRowPairs;
       for (HighsInt k = 0; k < numRowPairs; ++k) {
-        if (!complRowPairDirty_[k]) continue;
+        if (!rowq.flag[k]) continue;
         if (infeasible_) return changed;
-        complRowPairDirty_[k] = 0;
+        rowq.flag[k] = 0;
         processRowPair(k);
       }
-      complDirtyRowPairs_.erase(
-          std::remove_if(complDirtyRowPairs_.begin(), complDirtyRowPairs_.end(),
-                         [&](HighsInt p) { return !complRowPairDirty_[p]; }),
-          complDirtyRowPairs_.end());
+      rowq.list.erase(
+          std::remove_if(rowq.list.begin(), rowq.list.end(),
+                         [&](HighsInt p) { return !rowq.flag[p]; }),
+          rowq.list.end());
     } else {
-      std::vector<HighsInt>& work = complRowInpassHeap_;
+      std::vector<HighsInt>& work = rowq.inpassHeap;
       assert(work.empty());
-      work.swap(complDirtyRowPairs_);
+      work.swap(rowq.list);
       prop_work_ += (int64_t)work.size();
       prop_pair_work_ += (int64_t)work.size();
       std::make_heap(work.begin(), work.end(), std::greater<HighsInt>());
       while (!work.empty()) {
         if (infeasible_) {
-          complDirtyRowPairs_.insert(complDirtyRowPairs_.end(), work.begin(),
-                                     work.end());
+          rowq.list.insert(rowq.list.end(), work.begin(), work.end());
           work.clear();
-          complRowCursor_ = -1;
+          rowq.cursor = -1;
           return changed;
         }
         std::pop_heap(work.begin(), work.end(), std::greater<HighsInt>());
         const HighsInt k = work.back();
         work.pop_back();
-        if (!complRowPairDirty_[k]) continue;
-        complRowPairDirty_[k] = 0;
-        complRowCursor_ = k;
+        if (!rowq.flag[k]) continue;
+        rowq.flag[k] = 0;
+        rowq.cursor = k;
         processRowPair(k);
-        complRowCursor_ = -1;
+        rowq.cursor = -1;
       }
     }
     if (rowdirty_check && !infeasible_) {
