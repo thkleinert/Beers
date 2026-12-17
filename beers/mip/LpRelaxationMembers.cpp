@@ -200,7 +200,7 @@ bool HighsLpRelaxation::beersLpProbeCheckpoint() {
   // re-solves (Highs::putRetainedIterate); a simplex solver without such a
   // route saves nothing and the probe chains warm as natively.
   const bool pair_model = mipsolver.mipdata_->integral_cols.empty() &&
-                          mipsolver.mipdata_->numComplementarityPairs() > 0;
+                          mipsolver.model_->bilevel_.hasComplementarityPairs();
   probe_chain_.checkpoint =
       lpsolver.putRetainedIterate(
           kLpHintComplProbe | (pair_model ? kLpHintBilevelPairTree : 0)) ==
@@ -309,7 +309,7 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(
   // Only solves of the actual pure-pair tree carry the engine's tree
   // hint; roots, probes and auxiliary solves do not.
   const bool pair_model = mipsolver.mipdata_->integral_cols.empty() &&
-                          mipsolver.mipdata_->numComplementarityPairs() > 0;
+                          mipsolver.model_->bilevel_.hasComplementarityPairs();
   // The main MIP's root LP without a basis (its first solve after a model
   // load): the cold route (bilevel_node_lp_cold_solves), with the hint of
   // the model's tree nodes for the engine's settings.

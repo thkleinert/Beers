@@ -3354,7 +3354,7 @@ void HPresolve::scaleStoredRow(HighsInt row, double scale, bool integral) {
   // the MIP keeps the product per original row (issue #36: tolerances the
   // MIP applies in presolved units mean |1/scale| times more originally).
   if (mipsolver != nullptr && runPostsolveStack != nullptr &&
-      (!model->bilevel_.pairs.empty() || !model->bilevel_.row_pairs.empty()))
+      model->bilevel_.hasComplementarityPairs())
     mipsolver->mipdata_->notePresolveRowScale(
         runPostsolveStack->getOrigRowIndex(row), scale);
   complC5TouchRow(row);
@@ -6612,8 +6612,7 @@ HPresolve::Result HPresolve::fastPresolveLoop(
     }
 
     complTightenProgress = 0;
-    if (!model->bilevel_.pairs.empty() ||
-        !model->bilevel_.row_pairs.empty())
+    if (model->bilevel_.hasComplementarityPairs())
       HPRESOLVE_CHECKED_CALL(complementarityBoundTighten(postsolve_stack));
 
     // keep looping while the complementarity pass makes progress: its bound

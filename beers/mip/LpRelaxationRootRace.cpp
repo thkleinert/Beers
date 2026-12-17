@@ -136,7 +136,7 @@ const char* HighsLpRelaxation::raceGateReason(const HighsMipSolver& mipsolver,
   if (useIpm(mo.mip_lp_solver)) return "IPM requested via mip_lp_solver";
   if (mipsolver.submip) return "sub-MIP";
   if (mipsolver.mipdata_->numRestarts > 0) return "root after a restart";
-  if (bl.pairs.empty() && bl.row_pairs.empty()) return "no pairs (plain MIP)";
+  if (!bl.hasComplementarityPairs()) return "no pairs (plain MIP)";
   if (nthreads < 2) return "threads < 2";
   if (num_nz > kRootRaceMaxNnz) return "LP above the race size limit";
   return nullptr;
@@ -213,7 +213,7 @@ void HighsLpRelaxation::resetRootLpMethod() {
 uint32_t HighsLpRelaxation::rootRaceFinishHints(
     const HighsMipSolver& mipsolver) {
   const bool pair_model = mipsolver.mipdata_->integral_cols.empty() &&
-                          mipsolver.mipdata_->numComplementarityPairs() > 0;
+                          mipsolver.model_->bilevel_.hasComplementarityPairs();
   return kLpHintBilevelRoot |
          (pair_model ? kLpHintBilevelPairTree : kLpHintMipTree);
 }

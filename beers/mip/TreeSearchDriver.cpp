@@ -143,7 +143,7 @@ TreeSearchDriver::TreeSearchDriver(HighsMipSolver& mipsolver,
   // thread; the option has no effect on pair models.
   async_tree =
       !submip && max_num_workers > 1 &&
-      (!model_->bilevel_.pairs.empty() || !model_->bilevel_.row_pairs.empty());
+      model_->bilevel_.hasComplementarityPairs();
   mipdata_->async_limits_live_ = async_tree;
   async_started = false;
   // Per-worker busy-time accounting (idleness diagnostic). resize preserves any
@@ -959,8 +959,7 @@ bool TreeSearchDriver::run() {
     // worker's node stack is abandoned (HighsSearch::abandonOpenNodes) and
     // only its bound kept -- and the loop then stops below.  Plain MIPs keep
     // upstream's flush.
-    const bool pair_model = !model_->bilevel_.pairs.empty() ||
-                            !model_->bilevel_.row_pairs.empty();
+    const bool pair_model = model_->bilevel_.hasComplementarityPairs();
     double abandoned_lb = kHighsInf;
     int64_t abandoned_open = 0;
     bool infeasible = false;

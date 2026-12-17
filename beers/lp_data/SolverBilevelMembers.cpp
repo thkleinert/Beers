@@ -196,8 +196,7 @@ HighsStatus Highs::addComplementarityRowPair(HighsInt row, HighsInt lam_col,
     return HighsStatus::kError;
   }
   // MIP solver code assumes integrality_ is populated when isMip() is true.
-  if (model_.lp_.bilevel_.pairs.empty() &&
-      model_.lp_.bilevel_.row_pairs.empty() &&
+  if (!model_.lp_.bilevel_.hasComplementarityPairs() &&
       model_.lp_.integrality_.empty()) {
     model_.lp_.integrality_.assign(model_.lp_.num_col_,
                                    HighsVarType::kContinuous);

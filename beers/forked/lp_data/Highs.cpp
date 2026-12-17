@@ -3591,8 +3591,7 @@ HighsStatus Highs::completeSolutionFromDiscreteAssignment() {
   // A model with complementarity pairs (the bilevel reformulation builds it
   // row-wise) is assessed on its column-wise matrix, from which the
   // assessment computes the row activities.
-  const bool has_pairs =
-      !lp.bilevel_.pairs.empty() || !lp.bilevel_.row_pairs.empty();
+  const bool has_pairs = lp.bilevel_.hasComplementarityPairs();
   if (has_pairs) lp.ensureColwise();
   // Determine whether the solution contains undefined values, in
   // order to decide whether to check its feasibility
@@ -3778,8 +3777,7 @@ HighsStatus Highs::callSolveMip() {
   // feature is a solver option now) stops the solve here as it stops the
   // beers driver, instead of being ignored.  Sub-MIPs do not come
   // through here, and a model without pairs is not checked.
-  if (!model_.lp_.bilevel_.pairs.empty() ||
-      !model_.lp_.bilevel_.row_pairs.empty()) {
+  if (model_.lp_.bilevel_.hasComplementarityPairs()) {
     const std::string retired =
         beers::core::retired_environment_error();
     if (!retired.empty()) {

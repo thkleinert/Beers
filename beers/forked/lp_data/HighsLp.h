@@ -464,8 +464,15 @@ class HighsLp {
     // which inherits the mark (HighsPrimalHeuristics::solveSubMip).
     bool sd_exact_rows = false;
 
+    // The model carries complementarity pairs: column pairs, row pairs or
+    // both.  Asked of the model whose pairs the caller means (the presolved
+    // model_ or the original orig_model_ of a MIP solve).
+    bool hasComplementarityPairs() const {
+      return !pairs.empty() || !row_pairs.empty();
+    }
+
     bool from_bilevel_driver() const {
-      return from_driver || !pairs.empty() || !row_pairs.empty();
+      return from_driver || hasComplementarityPairs();
     }
 
     bool empty() const {

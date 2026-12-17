@@ -3139,8 +3139,7 @@ void HighsDomain::conflictAnalysis(HighsConflictPool& conflictPool,
   // (ub(s)=0 OR ub(lambda)=0); the conflict machinery assumes the negation of
   // a branching bound is the complementary bound of the SAME variable, which
   // does not hold here -- derived conflicts can cut off feasible regions.
-  if (!mipsolver->model_->bilevel_.pairs.empty() ||
-      !mipsolver->model_->bilevel_.row_pairs.empty())
+  if (mipsolver->model_->bilevel_.hasComplementarityPairs())
     return;
 
   if (&globaldom == this) return;
@@ -3166,8 +3165,7 @@ void HighsDomain::conflictAnalysis(const HighsInt* proofinds,
   // (ub(s)=0 OR ub(lambda)=0); the conflict machinery assumes the negation of
   // a branching bound is the complementary bound of the SAME variable, which
   // does not hold here -- derived conflicts can cut off feasible regions.
-  if (!mipsolver->model_->bilevel_.pairs.empty() ||
-      !mipsolver->model_->bilevel_.row_pairs.empty())
+  if (mipsolver->model_->bilevel_.hasComplementarityPairs())
     return;
 
   if (&globaldom == this) return;
@@ -3192,8 +3190,7 @@ void HighsDomain::conflictAnalyzeReconvergence(
   // (ub(s)=0 OR ub(lambda)=0); the conflict machinery assumes the negation of
   // a branching bound is the complementary bound of the SAME variable, which
   // does not hold here -- derived conflicts can cut off feasible regions.
-  if (!mipsolver->model_->bilevel_.pairs.empty() ||
-      !mipsolver->model_->bilevel_.row_pairs.empty())
+  if (mipsolver->model_->bilevel_.hasComplementarityPairs())
     return;
 
   if (&globaldom == this) return;

@@ -169,7 +169,7 @@ namespace beers
           lp.col_lower_ = *col_lb;
           lp.col_upper_ = *col_ub;
         }
-      if (lp.bilevel_.pairs.empty() && lp.bilevel_.row_pairs.empty())
+      if (!lp.bilevel_.hasComplementarityPairs())
         return false;
       n_col_ = (int)lp.num_col_;
       n_row_ = (int)lp.num_row_;

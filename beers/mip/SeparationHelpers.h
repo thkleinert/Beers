@@ -32,8 +32,7 @@ namespace mip {
 inline bool genericSeparation(const HighsMipSolver& mipsolver) {
   const bool exact_rows = mipsolver.orig_model_->bilevel_.sd_exact_rows;
   if (exact_rows && mipsolver.submip) return false;
-  const bool compl_mode = !mipsolver.model_->bilevel_.pairs.empty() ||
-                          !mipsolver.model_->bilevel_.row_pairs.empty();
+  const bool compl_mode = mipsolver.model_->bilevel_.hasComplementarityPairs();
   return !compl_mode || exact_rows;
 }
 

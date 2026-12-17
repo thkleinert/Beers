@@ -658,7 +658,7 @@ HPresolve::Result HPresolve::complFreeDualUbPass(
   // Part of the complementarity tightening (bilevel_presolve_compl_tightening).
   if (!options->bilevel_presolve_compl_tightening) return Result::kOk;
   if (complFreeDualOrig_.empty()) return Result::kOk;
-  if (model->bilevel_.pairs.empty() && model->bilevel_.row_pairs.empty())
+  if (!model->bilevel_.hasComplementarityPairs())
     return Result::kOk;
   const HighsInt rounds = complFbbtRounds();
   if (rounds <= 0) return Result::kOk;
@@ -712,7 +712,7 @@ HPresolve::Result HPresolve::complFreeDualUbPass(
 
 HPresolve::Result HPresolve::complInfeasiblePrescan() {
   if (!options->bilevel_presolve_compl_prescan) return Result::kOk;
-  if (model->bilevel_.pairs.empty() && model->bilevel_.row_pairs.empty())
+  if (!model->bilevel_.hasComplementarityPairs())
     return Result::kOk;
   const double eps = primal_feastol;
   // Deliberately INVALID scratch: the prescan uses only the one-hop
