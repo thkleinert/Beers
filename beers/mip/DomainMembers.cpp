@@ -220,7 +220,7 @@ bool HighsDomain::propagateComplementarity() {
   if (prop_mask == 0) return false;
 
   static const bool prop_verbose =
-      std::getenv("BEERS_COMPL_PROP_VERBOSE") != nullptr;
+      beers::util::beers_env_set("BEERS_COMPL_PROP_VERBOSE");
   // Atomics: this runs concurrently on the private domain copies of the
   // parallel root probe's workers and the tree workers (TSAN-confirmed race
   // as plain statics).
@@ -376,7 +376,7 @@ bool HighsDomain::propagateComplementarity() {
   // after the filtered pass and reports any firing the filter missed.
   if ((prop_mask & 6) && !row_pairs.empty()) {
     static const bool rowdirty_check =
-        std::getenv("BEERS_COMPL_ROWDIRTY_CHECK") != nullptr;
+        beers::util::beers_env_set("BEERS_COMPL_ROWDIRTY_CHECK");
     complEnsureAdjacency();
     ComplDirtyPairs& rowq = complQueue_.rows;
     size_t row_fires = 0;

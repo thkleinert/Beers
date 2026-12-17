@@ -38,6 +38,8 @@
 #include <unistd.h>
 #endif
 
+#include <beers/util/env_flag.hpp>
+
 namespace beers { namespace util {
   // --------------------------------------------------------------------
   // Styling.  ONLY when stdout is a terminal.  Every benchmark log in this
@@ -55,9 +57,9 @@ namespace beers { namespace util {
   inline bool log_terminal()
   {
     static const bool on = [] {
-      const char* nc = std::getenv("NO_COLOR");
+      const char* nc = beers_env_value("NO_COLOR");
       if (nc && *nc) return false;
-      const char* term = std::getenv("TERM");
+      const char* term = beers_env_value("TERM");
       if (term && std::string(term) == "dumb") return false;
 #if defined(_WIN32)
       return false;

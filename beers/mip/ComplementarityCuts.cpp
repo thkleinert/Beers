@@ -244,7 +244,8 @@ static std::atomic<long> debugCheckCount{0};
 static const std::vector<double>& debugCheckSolution() {
   static std::vector<double> sol = [] {
     std::vector<double> s;
-    if (const char* p = std::getenv("BEERS_COMPL_CUT_CHECK_SOL")) {
+    if (const char* p =
+            beers::util::beers_env_value("BEERS_COMPL_CUT_CHECK_SOL")) {
       std::ifstream in(p);
       double v;
       while (in >> v) s.push_back(v);
@@ -1402,7 +1403,8 @@ bool debugNodeContainsReference(const HighsMipSolver& mip,
 // node cuts fire first).
 void ComplementarityCuts::reportComplAnalytics(const SepCtx& ctx) const {
   static bool analytics_done = false;
-  if (analytics_done || !std::getenv("BEERS_COMPL_ANALYTICS")) return;
+  if (analytics_done || !beers::util::beers_env_set("BEERS_COMPL_ANALYTICS"))
+    return;
   analytics_done = true;
   const auto& pairs = ctx.mip.model_->bilevel_.pairs;
   const auto& row_pairs = ctx.mip.model_->bilevel_.row_pairs;
@@ -2001,10 +2003,10 @@ void ComplementarityCuts::buildCutCandidates(
       if (win.kind >= 0 && win.kind <= 1 && win.idx >= 0 &&
           win.idx < (HighsInt)is_lambda_col.size() && is_lambda_col[win.idx])
         ++cdiag.argmin_is_lambda;
-      // Latched once: the per-built-cut getenv would rescan the environment
+      // Latched once: the per-built-cut read would rescan the environment
       // on every winning cut.
       static const bool cutrow_diag = [] {
-        const char* p = std::getenv("BEERS_CUT_DIAG");
+        const char* p = beers::util::beers_env_value("BEERS_CUT_DIAG");
         return p && p[0] == '2';
       }();
       if (cutrow_diag)
@@ -2109,7 +2111,7 @@ void ComplementarityCuts::separateLpSolution(
   static std::mutex diag_mu;
   std::unique_lock<std::mutex> diag_lock;
   static const bool analytics_on =
-      std::getenv("BEERS_COMPL_ANALYTICS") != nullptr;
+      beers::util::beers_env_set("BEERS_COMPL_ANALYTICS");
   if (cdiag.enabled || gstats.enabled || analytics_on)
     diag_lock = std::unique_lock<std::mutex>(diag_mu);
 

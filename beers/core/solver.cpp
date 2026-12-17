@@ -30,6 +30,7 @@
 #include <unistd.h>   // environ, for the env-knob report in solve()
 #endif
 
+#include <beers/util/env_flag.hpp>
 #include <beers/util/log_layout.hpp>
 #include "beers/lp_iface/LpRouteTally.h"
 #include "mip/HighsLpRelaxation.h"
@@ -88,7 +89,12 @@ Solver::solve(const Options& options)
         lpRouteTallyReset();
         if (det_effort() && (!(det_ticks_per_sec() > 0) ||
                              !std::isfinite(det_ticks_per_sec())))
-          throw std::invalid_argument("BEERS_TICKS_PER_SEC must be finite and positive");
+          {
+            const char* v = ::beers::util::beers_env_value("BEERS_TICKS_PER_SEC");
+            throw std::invalid_argument(
+              ::beers::util::beers_env_quoted("BEERS_TICKS_PER_SEC", v ? v : "") +
+              " is not a finite positive number");
+          }
         const auto preparation = prepare(options);
         if (preparation.outcome == PreparationOutcome::kReady)
           run_native_bnb(options, preparation.total);

@@ -592,14 +592,16 @@ main(int argc, char** argv)
   // Test hook (ctest beers_padm_work_*): node PADM every K-th evaluated
   // open node instead of every 50th.  Node PADM itself is the option
   // bilevel_padm_node.
-  if (const char* k = std::getenv("BEERS_TEST_PADM_NODE_FREQ"))
+  if (const char* k =
+        beers::util::beers_env_value("BEERS_TEST_PADM_NODE_FREQ"))
     {
       padm_node_freq =
         beers::util::beers_env_int("BEERS_TEST_PADM_NODE_FREQ", 0);
       if (padm_node_freq < 1)
         {
-          std::cerr << "BEERS_TEST_PADM_NODE_FREQ='" << k
-                    << "' is not a positive integer\n";
+          std::cerr << beers::util::beers_env_quoted(
+                           "BEERS_TEST_PADM_NODE_FREQ", k)
+                    << " is not a positive integer\n";
           return kExitError;
         }
     }

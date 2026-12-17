@@ -2886,7 +2886,8 @@ HighsMipSolverData::RootSepaStep HighsMipSolverData::rootSeparationLoopStep(
     ++bound_stall;
 
   // BEERS_SEP_TRACE: one line per root separation round (diagnostic only).
-  static const bool sep_trace = std::getenv("BEERS_SEP_TRACE") != nullptr;
+  static const bool sep_trace =
+      beers::util::beers_env_set("BEERS_SEP_TRACE");
   if (sep_trace)
     fprintf(stderr,
             "[sep] round=%d obj=%.9g prev=%.9g ncuts=%d stall=%d bound_stall=%d "

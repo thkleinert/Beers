@@ -24,6 +24,7 @@
 #include <beers/data/instance_data.h>
 #include <beers/data/pbc.hpp>
 #include <beers/data/solver_parameters.hpp>
+#include <beers/util/env_flag.hpp>
 
 namespace beers
 {
@@ -36,7 +37,8 @@ namespace padm_block_detail
 inline bool
 subsolve_trace()
 {
-  static const bool on = std::getenv("BEERS_PADM_SUBSOLVE_TRACE") != nullptr;
+  static const bool on =
+    ::beers::util::beers_env_set("BEERS_PADM_SUBSOLVE_TRACE");
   return on;
 }
 

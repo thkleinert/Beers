@@ -37,10 +37,8 @@ det_effort()
 inline double
 det_ticks_per_sec()
 {
-  static const double v = []() {
-    const char* e = std::getenv("BEERS_TICKS_PER_SEC");
-    return e ? std::atof(e) : 2.1e8;
-  }();
+  static const double v =
+    ::beers::util::beers_env_atof("BEERS_TICKS_PER_SEC", 2.1e8);
   return v;
 }
 

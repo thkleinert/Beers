@@ -1292,7 +1292,8 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
   // DIAGNOSTIC ONLY (BEERS_BRANCH_TRACE): one line per complementarity
   // branching decision -- which dual column was picked and at what depth.
   {
-    static const bool btrace = std::getenv("BEERS_BRANCH_TRACE") != nullptr;
+    static const bool btrace =
+        beers::util::beers_env_set("BEERS_BRANCH_TRACE");
     if (btrace)
       fprintf(
           stderr, "[btrace] depth=%d lam=%d s=%d row=%d score=%g\n",
