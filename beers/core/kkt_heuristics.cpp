@@ -182,7 +182,7 @@ namespace beers
             // after the pass, as above
             heur_.latches.heur_root_done_ = true;
             if (heur_.latches.builtin_root_)
-              dvs_nopoint(data_out, data_in, true);
+              dvs_.dvs_nopoint(data_out, data_in, true);
             return;
           }
         if (std::fabs(data_out->mip_primal_bound) < Real(1e30))
@@ -201,17 +201,7 @@ namespace beers
             after_pass = true;
           }
         if (heur_.latches.builtin_root_)
-          dvs_nopoint(data_out, data_in, after_pass);
-      }
-
-      void
-      KktHeuristics::dvs_nopoint(const HighsCallbackOutput* data_out,
-                                 HighsCallbackInput* data_in, bool after_pass)
-      {
-        if (!dvs_.end_of_root_nopoint_due(data_out, after_pass))
-          return;
-        heur_.facts.root_dual_bound_ = dvs_.end_of_root_bound(data_out);
-        dvs_.dvs_nopoint(data_out, data_in);
+          dvs_.dvs_nopoint(data_out, data_in, after_pass);
       }
 
       void
@@ -230,14 +220,8 @@ namespace beers
         // it), so attribution has to start where the lane did.
         const size_t attr_from = heur_.results.heur_results_.size();
         bool ran = false;
-        if (heur_.latches.builtin_root_ && greedy_.sepa_round_due(data_out))
-          {
-            // the round's bound, for the completion lane and every later
-            // reader (the user entries below, the node runs)
-            heur_.facts.root_dual_bound_ = data_out->mip_dual_bound;
-            greedy_.sepa_round_completion(data_out, cands);
-            ran = true;
-          }
+        if (heur_.latches.builtin_root_)
+          ran = greedy_.sepa_round_builtin(data_out, cands);
         if (!heur_.user.heuristics.empty())
           ran = user_.sepa_round_user(data_out, data_in, cands) || ran;
         if (!ran)
@@ -261,20 +245,6 @@ namespace beers
         unsigned user_bits)
       {
         heur_.stratcut_diag.report("root", v_.model, v_.data, data_out);
-        // The root DUAL bound published with this call is valid whenever
-        // it fires -- at kFirstRootLp it is the plain root LP bound (cuts
-        // may still lift it, but can never invalidate it).  So a heuristic
-        // point that attains it is already optimal: the tree closes at
-        // node 0 and every further root heuristic is pure wall clock.
-        // Measured on ex9_0_100:
-        // greedy-root hits the root bound 81 at 15s, after which PADM
-        // spends 58s and rounding 5s producing nothing.
-        //
-        // The bar is the solver's OWN gap tolerance, so this only skips
-        // work the solver was going to declare finished anyway; it never
-        // decides optimality itself (the tree still proves it) and never
-        // suppresses a heuristic that could still improve the incumbent.
-        heur_.facts.root_dual_bound_ = data_out->mip_dual_bound;
         RootHeuristicPass pass(greedy_, padm_, dvs_, user_, report_, ctx_,
                                v_, data_out, data_in, user_bits);
         pass.run();

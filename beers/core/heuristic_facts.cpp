@@ -1,9 +1,8 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  HeuristicFacts bodies (see heuristic_facts.h): the effective
-///         bounds, the root-bound test, the point-in-hand test on a
-///         round's points, and the leader twins with the leader-lifted
-///         root point.
+///         bounds, the round of a run with its point-in-hand and root-bound
+///         tests, and the leader twins with the leader-lifted root point.
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -29,6 +28,13 @@ namespace beers
 {
   namespace core
   {
+      RoundPoints
+      RoundPoints::of(const HighsCallbackOutput& d,
+                      const std::vector<HeurCandidate>* cands)
+      {
+        return RoundPoints{d.mip_primal_bound, d.mip_dual_bound, cands};
+      }
+
       bool
       RoundPoints::in_hand(const HeurCandidate& c)
       {
@@ -51,11 +57,29 @@ namespace beers
       }
 
       bool
-      HeuristicFacts::point_in_hand(const RoundPoints& round) const
+      RoundPoints::point_in_hand() const
       {
-        return heuristicPointInHand(round.best_obj(),
-                                    double(root_dual_bound_));
+        return heuristicPointInHand(best_obj(), dual_bound);
       }
+
+      bool
+      RoundPoints::at_bound(double obj, const HeuristicOptions& options) const
+      {
+        const double lb = dual_bound;
+        if (!(std::fabs(lb) < 1e30) || !(std::fabs(obj) < 1e30))
+          return false;
+        // The solver's own stop (HighsMipSolverData::computeNewUpperLimit
+        // for a continuous objective): lb >= ub - max(rel * |ub|, abs), with
+        // |ub| the original-space objective.  NOT rel * max(1, |ub|): below
+        // |ub| = 1 that is an absolute 1e-4 the solver does not grant, so
+        // the root stack would skip its engines (PADM, DVS, the whole
+        // portfolio under bilevel_root_dual_overlay) on a root the tree still has to
+        // close.  The integral-objective rounding only makes the solver
+        // stop earlier, so this test stays on the safe side of it.
+        return obj - lb <= std::max(options.opt_gap_tol() * std::fabs(obj),
+                                    options.abs_gap_tol());
+      }
+
 
       HeuristicFacts::Real
       HeuristicFacts::eff_lb(const Highs& model, Index col) const
@@ -281,25 +305,6 @@ namespace beers
           std::fprintf(stderr, "[leader-lift] moves=%d\n", moved);
         lifted.swap(out);
         return true;
-      }
-
-      bool
-      HeuristicFacts::at_root_bound(double obj,
-                                    const HeuristicOptions& options) const
-      {
-        const double lb = double(root_dual_bound_);
-        if (!(std::fabs(lb) < 1e30) || !(std::fabs(obj) < 1e30))
-          return false;
-        // The solver's own stop (HighsMipSolverData::computeNewUpperLimit
-        // for a continuous objective): lb >= ub - max(rel * |ub|, abs), with
-        // |ub| the original-space objective.  NOT rel * max(1, |ub|): below
-        // |ub| = 1 that is an absolute 1e-4 the solver does not grant, so
-        // the root stack would skip its engines (PADM, DVS, the whole
-        // portfolio under bilevel_root_dual_overlay) on a root the tree still has to
-        // close.  The integral-objective rounding only makes the solver
-        // stop earlier, so this test stays on the safe side of it.
-        return obj - lb <= std::max(options.opt_gap_tol() * std::fabs(obj),
-                                    options.abs_gap_tol());
       }
 
   } // namespace core

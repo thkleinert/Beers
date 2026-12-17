@@ -157,12 +157,6 @@ namespace beers
       void
       root_done_heuristics(const HighsCallbackOutput* data_out,
                            HighsCallbackInput* data_in);
-      // The end-of-root no-point fallback (DvsDriver::dvs_nopoint) when it
-      // is due, with the end-of-root bound recorded as the root dual bound
-      // first.
-      void
-      dvs_nopoint(const HighsCallbackOutput* data_out,
-                  HighsCallbackInput* data_in, bool after_pass);
 
       // kRootSepaRound: the cheap per-round lane, mirroring the native
       // randomizedRounding/shifting that run once per separation round.

@@ -128,7 +128,7 @@ namespace beers { namespace core {
     bool padm_lanes_sequential = false;
 
     // The solver's two gap options -- mip_rel_gap and mip_abs_gap -- read
-    // in ONE place each.  HeuristicFacts::at_root_bound is the predicate
+    // in ONE place each.  RoundPoints::at_bound is the predicate
     // built from them; DVS gets a copy through its Params because it must
     // not reach into the model.  Five scattered readings, one pair of them
     // with a different formula, is how the max(1, |obj|) bug survived in
