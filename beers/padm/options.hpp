@@ -63,11 +63,14 @@ namespace beers
       /// (cumulative synthetic ticks across both ADM solvers).
       double       tick_limit()                   const { return tick_limit_; }
       /// > 0: once the run holds a point of its own, its tick budget falls
-      /// to min(tick_limit(), this) (PadmHeuristic::tick_budget).  The root
-      /// run of a MIP 1st block started without a point sets it to the
-      /// budget a run with a point gets: the no-point allowance buys a first
-      /// point, not the improvement rounds after it.
+      /// to min(tick_limit(), the ticks spent up to that point + this)
+      /// (PadmHeuristic::tick_budget).  A run the heuristic ledger admitted
+      /// on its no-point account sets it to what the point account has
+      /// left: the no-point account buys a first point, the improvement
+      /// rounds after it are the point account's.
       double       point_tick_limit()             const { return point_tick_limit_; }
+      /// The same in wall seconds, for wall mode (> 0: armed).
+      double       point_time_limit()             const { return point_time_limit_; }
       /// > 0 arms a PROGRESS probe: if the run has not completed a single ADM
       /// alternation once this many ticks are spent, it never will within any
       /// budget we would grant, so abort instead of spending the rest.
@@ -141,6 +144,7 @@ namespace beers
 
       Options& tick_limit(double v) { tick_limit_ = v; return *this; }
       Options& point_tick_limit(double v) { point_tick_limit_ = v; return *this; }
+      Options& point_time_limit(double v) { point_time_limit_ = v; return *this; }
 
       /// > 0 aborts the run if NO ADM alternation has completed by the time
       /// this many ticks are spent.  See probe_tick_limit().
@@ -219,6 +223,7 @@ namespace beers
 	time_limit_		       = std::chrono::seconds(300);
 	tick_limit_		       = 0.0;
 	point_tick_limit_	       = 0.0;
+	point_time_limit_	       = 0.0;
 	probe_tick_limit_	       = 0.0;
 	penalty_param_		       = Real(1);
 	penalty_param_update_factor_  = Real(2);
@@ -247,6 +252,7 @@ namespace beers
       TimeDuration time_limit_;
       double       tick_limit_ = 0.0;
       double       point_tick_limit_ = 0.0;
+      double       point_time_limit_ = 0.0;
       double       probe_tick_limit_ = 0.0;
 
       /// Tolerance for the error in the strong duality equation.

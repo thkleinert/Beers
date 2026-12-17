@@ -42,10 +42,6 @@ namespace beers
         // .get()); reset it here so an early bail-out cannot leave a STALE
         // time from a previous run for the join-side charge to re-bill.
         greedy_.greedy_secs_ = Real(0);
-        // For the heuristics report.  The main thread waits on this lane,
-        // so the pass state the test reads stands still.
-        greedy_.run_had_point_ =
-          facts_.point_in_hand(data_out->mip_primal_bound);
         if (!greedy_.engine)
           return false;
         if (Index(data_out->mip_solution.size()) < v_.data.num_primal_vars)
@@ -64,10 +60,10 @@ namespace beers
         // LP cut off mid-solve yields NOTHING, which is the entire mechanism
         // behind the no-primal instances (`follower status 8`, then
         // `greedy-root --`).  Truncating it does not save work, it destroys
-        // the work already done.  Its cost still ACCRUES to heur_spent_ --
-        // on the MAIN thread at the join (greedy_candidate), not here: this
-        // function runs on the async lane, and heur_spent_ is main-writer
-        // only (see the field's note in heuristic_budget.h).
+        // the work already done.  Its cost is still charged to the ledger
+        // account it was admitted on (admit_completion) -- on the MAIN
+        // thread at the join (greedy_candidate), not here: this function
+        // runs on the async lane.
         const Real cap = budget_.heur_budget(
           budget_.bnb_time_limit, Real(1), data_out);
         // Stop greedy the moment its point attains the root bound: the rule
@@ -132,7 +128,8 @@ namespace beers
             // booked, and where the work went (follower / HPR / dual LP).
             const auto& g = *greedy_.engine;
             std::cerr << "[greedy-budget] cap=" << cap
-                      << "s pool_left=" << budget_.heur_pool_left()
+                      << "s ledger_left=" << budget_.ledger.left(
+                           greedy_.grant_.account)
                       << "s tick_limit=" << (det_effort()
                            ? double(cap) * det_ticks_per_sec() : 0.0)
                       << " ticks_used=" << g.ticks_used()
@@ -152,6 +149,22 @@ namespace beers
         return found;
       }
 
+      bool
+      GreedyDriver::admit_completion(const HighsCallbackOutput* data_out,
+                                     const char* row)
+      {
+        greedy_.greedy_secs_ = Real(0);
+        greedy_.run_had_point_ =
+          facts_.point_in_hand(data_out->mip_primal_bound);
+        greedy_.grant_ = budget_.ledger.admit(
+          greedy_.run_had_point_, options_.limits.completion_floor,
+          std::numeric_limits<Real>::infinity());
+        if (greedy_.grant_.admitted)
+          return true;
+        results_.tally_skip(row, MipHeuristicTally::kLedger);
+        return false;
+      }
+
       HeurCandidate
       GreedyDriver::greedy_candidate(bool found, const char* tag,
                         const char* row)
@@ -160,15 +173,16 @@ namespace beers
         c.tag = tag;
         c.producer = HeurCandidate::Producer::kGreedy;
         c.secs = greedy_.greedy_secs_;
-        // The lane's pool charge lands HERE: every lane join is followed by
-        // exactly one greedy_candidate call on the main thread, so this is
-        // once per run, after the future's synchronization, and it cannot
-        // race the seed-pass rewind (greedy_compute_root resets greedy_secs_
-        // on entry, so a bailed-out lane charges 0).
+        // The lane's ledger charge lands HERE: every lane join is followed
+        // by exactly one greedy_candidate call on the main thread, so this
+        // is once per run, after the future's synchronization
+        // (greedy_compute_root resets greedy_secs_ on entry, so a
+        // bailed-out lane charges 0).
         c.effort = greedy_.engine && greedy_.greedy_secs_ > Real(0)
           ? Real(greedy_.engine->ticks_used() / det_ticks_per_sec())
           : Real(0);
-        budget_.charge_heur_spent(det_effort() ? c.effort : c.secs);
+        const Real charged = det_effort() ? c.effort : c.secs;
+        budget_.ledger.charge(greedy_.grant_, charged);
         if (!greedy_.engine)
           return c;
         const Real obj = found ? greedy_.engine->best_obj() : Real(0);
@@ -183,10 +197,12 @@ namespace beers
             if (greedy_.engine->tally(k).work_stops > 0)
               stop = MipHeuristicTally::kDeadline;
           // what was charged above, in its unit
-          results_.tally_run(row, det_effort() ? c.effort : c.secs,
-                             greedy_.greedy_secs_, found, stop,
+          results_.tally_run(row, charged, greedy_.greedy_secs_, found, stop,
                              greedy_.run_had_point_,
-                             MipHeuristicTally::kRootPool);
+                             MipHeuristicTally::kLedger,
+                             greedy_.grant_.account
+                                 == HeuristicLedger::Account::kN
+                               ? charged : Real(0));
         }
         // The completion's own accounting, on stderr.
         if (::beers::util::beers_env_on("BEERS_PADM_DEBUG", false) ||
@@ -235,6 +251,17 @@ namespace beers
         c.xy    = std::move(xy);
         c.duals = std::move(duals);
         return c;
+      }
+
+      GreedyDriver::Real
+      GreedyDriver::polish_cap(const HeuristicLedger::Grant& grant,
+                               const HighsCallbackOutput* data_out) const
+      {
+        // min(C, left) from the grant, clamped to the effort and wall left;
+        // the floor is the polish's own admission floor, so a grant below
+        // 1 is not lifted to 1 (it was: an overdraw of up to 0.9).
+        return budget_.heur_budget(grant.cap, options_.limits.polish_floor,
+                                   data_out);
       }
 
       HeurCandidate
@@ -289,10 +316,23 @@ namespace beers
         // scan term cut air04_0_100's polish 5 of 5 seeds (old work 4.66-4.98
         // of 5.0) and its root incumbent with it (docs/determinism.md, "Size
         // effort budgets from deterministic quantities only").
-        constexpr Real kPolishScanRatio = Real(1.086);
-        const Real cap =
-          budget_.heur_budget(Real(5) * kPolishScanRatio, Real(1),
-                              data_out);
+        // (The cap and the floor: HeuristicOptions::LedgerLimits.)
+        const HeuristicLedger::Grant grant = budget_.ledger.admit(
+          facts_.point_in_hand(data_out->mip_primal_bound),
+          options_.limits.polish_floor, options_.limits.polish_cap);
+        if (!grant.admitted)
+          {
+            const std::string skip_row =
+              std::string(tag).substr(1, std::strlen(tag) - 2);
+            results_.tally_skip(skip_row, MipHeuristicTally::kLedger);
+            return pc;
+          }
+        const Real cap = polish_cap(grant, data_out);
+        const auto charge_polish = [&](Real units) {
+          budget_.ledger.charge(grant, units);
+          return grant.account == HeuristicLedger::Account::kN ? units
+                                                               : Real(0);
+        };
 
         const auto t0 = std::chrono::steady_clock::now();
         // Heuristics report: the row, the point in hand at the start, and
@@ -355,7 +395,8 @@ namespace beers
                   {row, false, Real(0), pc.secs});
                 results_.tally_run(row, polish_units(), pc.secs, false,
                                    polish_stop(pc.effort), had_point,
-                                   MipHeuristicTally::kNoAccount);
+                                   MipHeuristicTally::kLedger,
+                                   charge_polish(polish_units()));
                 return pc;
               }
             const Real obj = rounding_.engine->best_obj();
@@ -381,7 +422,8 @@ namespace beers
           {row, pc.found, pc.found ? pc.obj : Real(0), pc.secs});
         results_.tally_run(row, polish_units(), pc.secs, pc.found,
                            polish_stop(pc.effort), had_point,
-                           MipHeuristicTally::kNoAccount);
+                           MipHeuristicTally::kLedger,
+                           charge_polish(polish_units()));
         return pc;
       }
 
@@ -415,27 +457,16 @@ namespace beers
         if (Dimension(data_out->mip_solution.size())
             != ::beers::util::hgs_num_vars(v_.model))
           return false;   // no point published
-        // Same sizing as the portfolio pass, via the one shared formula: this
-        // lane used to re-grow the pool with the root-work multiplier of its
-        // own, so by the late separation rounds it disagreed with the pass
-        // about how big the budget was.  With the fraction-of-limit pool the
-        // re-grow is a no-op, which is the point.
-        budget_.heur_pool_ =
-          std::max(budget_.heur_pool_, budget_.heur_pool_size());
-        if (budget_.heur_pool_ > Real(0)
-            && budget_.heur_pool_left() <= Real(0))
-          {
-            results_.tally_skip("greedy-sepa",   // heuristics report
-                                    MipHeuristicTally::kRootPool);
-            return false;
-          }
         ensure_rounding();
         const std::string key =
           rounding_.engine->decode_key(data_out->mip_solution);
         if (!latches_.sepa_round_sigmas_.insert(key).second)
           return false;   // face already tried at an earlier round
         facts_.root_dual_bound_ = data_out->mip_dual_bound;
-        if (latches_.greedy_enabled_)
+        // The ledger's admission (after the face test: a face already
+        // tried is not a call).
+        if (latches_.greedy_enabled_
+            && admit_completion(data_out, "greedy-sepa"))
           {
             // fresh thread: aux solves must not run on the engine thread
             // (thread-local scheduler mismatch; see polish_candidate)

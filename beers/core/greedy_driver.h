@@ -57,6 +57,15 @@ namespace beers
       bool
       greedy_compute_root(const HighsCallbackOutput* data_out);
 
+      // The ledger's admission of a completion run (main thread, before
+      // its lane starts): F 1, and its cap is the deadline (the completion
+      // is all-or-nothing: a truncated follower LP yields no point), its
+      // charge lands on the account it was admitted on and may overdraw
+      // it.  False (a skip on `row`): not admitted.
+      bool
+      admit_completion(const HighsCallbackOutput* data_out, const char* row);
+
+
       // Greedy candidate step (main thread, after the compute future):
       // record its result and package the point for the manager.  The duals
       // arrive in the KKT sign convention already -- extract_duals builds
@@ -106,6 +115,11 @@ namespace beers
                        const std::vector<HeurCandidate>& cands,
                        const HighsCallbackOutput* data_out,
                        const char* tag = "[round-cand]");
+      // The polish's cap for its ledger grant: min(C, account left), then
+      // the effort and wall left; never lifted above the grant.
+      Real
+      polish_cap(const HeuristicLedger::Grant& grant,
+                 const HighsCallbackOutput* data_out) const;
 
 
       // The completion lane of kRootSepaRound (KktHeuristics::

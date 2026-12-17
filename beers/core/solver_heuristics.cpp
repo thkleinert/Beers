@@ -43,9 +43,50 @@ void
 SolverHeuristics::print_heuristics_report(const MipHeuristicReport& mip)
       {
         HeuristicReport(problem_.heuristic_view(), heur_.results, heur_.budget,
-                        heur_.padm.padm_node_, heur_.user.heuristics,
+                        heur_.user.heuristics,
                         heur_.sc_diag_nodes_)
           .print_heuristics_report(mip);
+      }
+
+void
+SolverHeuristics::HookAdapter::noteSolveWork(double solve_work)
+      {
+        owner->heur_.budget.ledger.note_work(Real(solve_work));
+        owner->heur_.budget.user_ledger.note_work(Real(solve_work));
+      }
+
+void
+SolverHeuristics::HookAdapter::noteRootEnd()
+      {
+        owner->heur_.budget.ledger.end_root();
+        owner->heur_.budget.user_ledger.end_root();
+      }
+
+MipHeuristicGrant
+SolverHeuristics::HookAdapter::admitClnsLadder(bool point_in_hand)
+      {
+        static_assert(int(HeuristicLedger::Account::kN)
+                        == MipHeuristicGrant::kNoPointAccount,
+                      "the MIP side names the no-point account");
+        HeuristicManager& m = owner->heur_;
+        const HeuristicLedger::Grant g = m.budget.ledger.admit(
+          point_in_hand, m.options.limits.clns_floor,
+          m.options.limits.clns_cap);
+        MipHeuristicGrant out;
+        out.admitted = g.admitted;
+        out.cap = double(g.cap);
+        out.account = int(g.account);
+        return out;
+      }
+
+void
+SolverHeuristics::HookAdapter::chargeHeuristic(const MipHeuristicGrant& grant,
+                                            double effort)
+      {
+        HeuristicLedger::Grant g;
+        g.account = HeuristicLedger::Account(grant.account);
+        g.admitted = grant.admitted;
+        owner->heur_.budget.ledger.charge(g, Real(effort));
       }
 
 void
@@ -146,7 +187,10 @@ SolverHeuristics::setup_root_heuristics(const PadmRootOptions& opts)
         heur_.options = HeuristicOptions::resolve(
           opts, problem_.feature_controls(), problem_.kkt_model());
         heur_.budget.bnb_time_limit     = opts.bnb_time_limit;
-        heur_.budget.nominal_time_limit = opts.nominal_time_limit;
+        // One ledger per solve: a second Solver::solve starts fresh (a
+        // no-op on the first, whose ledgers are new).
+        heur_.budget.ledger = HeuristicLedger();
+        heur_.budget.user_ledger = HeuristicLedger();
 
         install_greedy(opts);
 

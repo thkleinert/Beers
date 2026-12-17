@@ -27,8 +27,8 @@ HeuristicOptions::resolve(const PadmRootOptions& padm,
             != HighsStatus::kOk || !(inf > 0.0))
           inf = kHighsInf;
         o.value_limit = inf;
-        o.node_heur_start =
-          Real(::beers::util::beers_env_number("BEERS_NODE_HEUR_START", 5));
+        o.limits.dvs_cap = Real(::beers::util::beers_env_double(
+          "BEERS_DVS_TIME", double(o.limits.dvs_cap)));
         return o;
       }
 

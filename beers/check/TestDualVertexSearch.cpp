@@ -507,7 +507,7 @@ struct DvsHarness {
   explicit DvsHarness(const KktModel& kkt)
       : v(kkt.heuristic_view()),
         injector(v, results),
-        report(v, results, budget, padm_node, users, sc_diag_nodes),
+        report(v, results, budget, users, sc_diag_nodes),
         driver(v, dvs, budget, latches, results, options, facts, injector,
                report) {
     out.running_time = 0.0;
@@ -515,7 +515,6 @@ struct DvsHarness {
     out.mip_primal_bound = kHighsInf;
     out.mip_dual_bound = -kHighsInf;
     budget.bnb_time_limit = 100.0;
-    budget.nominal_time_limit = 100.0;
   }
   beers::core::KktView v;
   beers::core::DvsState dvs;
@@ -525,7 +524,6 @@ struct DvsHarness {
   beers::core::HeuristicOptions options;
   beers::core::HeuristicFacts facts;
   beers::core::CandidateInjector injector;
-  beers::core::NodeCadence padm_node;
   std::deque<beers::core::UserHeuristicState::UserHeuristic> users;
   int sc_diag_nodes = 0;
   beers::core::HeuristicReport report;
@@ -577,8 +575,9 @@ TEST_CASE("driver-budget-mode", "[dvs][driver]") {
 
 TEST_CASE("driver-call-needs-more-than-the-minimum-budget", "[dvs][driver]") {
   REQUIRE(models::deterministic_effort());
-  // The call's cap is min(cap, effort left); at 0.05 or less it is skipped
-  // without a run, a table row or an engine.
+  // The call's cap is min(cap, ledger account left, effort left); at 0.05
+  // or less it is skipped without a run, a table row or an engine.  (The
+  // effort left binds here; driver-call-on-the-ledger: the account.)
   for (const bool runs : {false, true}) {
     CAPTURE(runs);
     DvsHarness h(bard());
@@ -604,6 +603,42 @@ TEST_CASE("driver-call-needs-more-than-the-minimum-budget", "[dvs][driver]") {
       CHECK(cands[0].xy[kX] == Approx(4.0).margin(1e-9));
       CHECK(cands[0].duals.size() == 5);
     }
+  }
+}
+
+TEST_CASE("driver-call-on-the-ledger", "[dvs][driver]") {
+  REQUIRE(models::deterministic_effort());
+  // Without a point in hand the call draws the ledger's no-point account N
+  // and is charged its effort there; with both accounts below the floor
+  // 0.05 it is refused (a skip on its row, no run, no engine).
+  using A = beers::core::HeuristicLedger::Account;
+  {
+    DvsHarness h(bard());
+    std::vector<HeurCandidate> cands;
+    Params p;
+    p.time_cap = 1.0;
+    REQUIRE(h.driver.dvs_call(cands, &h.out, p, bard_hpr_optimum(), 1e300,
+                              "[dvs-rootlp]", "dvs-rootlp"));
+    CHECK(h.budget.ledger.spent(A::kN) > 0.0);
+    CHECK(h.budget.ledger.spent(A::kP) == 0.0);
+  }
+  {
+    DvsHarness h(bard());
+    // both accounts spent exactly (W = 0: P = O = 5, N = 45)
+    h.budget.ledger.charge(h.budget.ledger.admit(false, 0.0, kHighsInf),
+                           h.budget.ledger.left(A::kN));
+    h.budget.ledger.charge(h.budget.ledger.admit(true, 0.0, kHighsInf),
+                           h.budget.ledger.left(A::kP));
+    REQUIRE(h.budget.ledger.left(A::kN) == 0.0);
+    REQUIRE(h.budget.ledger.left(A::kP) == 0.0);
+    std::vector<HeurCandidate> cands;
+    Params p;
+    p.time_cap = 1.0;
+    CHECK_FALSE(h.driver.dvs_call(cands, &h.out, p, bard_hpr_optimum(),
+                                  1e300, "[dvs-rootlp]", "dvs-rootlp"));
+    CHECK(cands.empty());
+    CHECK(h.dvs.engine == nullptr);
+    CHECK(h.results.heur_results_.empty());
   }
 }
 
@@ -810,12 +845,14 @@ TEST_CASE("driver-no-point-fallback-gates", "[dvs][driver]") {
 }
 
 TEST_CASE("driver-no-point-cap", "[dvs][driver]") {
-  // min(30, 0.1 * nominal time limit) at the default dvs_nopoint_time (-1)
+  // The per-call cap of the no-point walk is its LedgerLimits value, at
+  // every time limit (the ledger's no-point account bounds the no-point
+  // runs together).
   DvsHarness h(bard());
-  h.budget.nominal_time_limit = 100.0;
-  CHECK(h.driver.dvs_nopoint_cap() == 10.0);
-  h.budget.nominal_time_limit = 300.0;
-  CHECK(h.driver.dvs_nopoint_cap() == 30.0);
-  h.budget.nominal_time_limit = 3600.0;
-  CHECK(h.driver.dvs_nopoint_cap() == 30.0);
+  for (const double t : {100.0, 300.0, 3600.0}) {
+    h.budget.bnb_time_limit = t;
+    CHECK(h.driver.dvs_nopoint_cap() == 30.0);
+  }
+  h.options.limits.dvs_nopoint_cap = 12.5;
+  CHECK(h.driver.dvs_nopoint_cap() == 12.5);
 }

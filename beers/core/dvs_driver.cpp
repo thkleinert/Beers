@@ -90,9 +90,15 @@ namespace beers
                           const char* src_tag)
       {
         const auto t0 = std::chrono::steady_clock::now();
-        P.time_cap = double(budget_.heur_budget(Real(P.time_cap), Real(0),
-                                                 data_out));
-        if (!(P.time_cap > 0.05))
+        // The ledger's admission: F 0.05, the walk's own cap (P.time_cap)
+        // as its per-call cap, and then the deadline clamp.
+        const bool had_point = facts_.point_in_hand(data_out->mip_primal_bound);
+        const HeuristicLedger::Grant grant = budget_.ledger.admit(
+          had_point, options_.limits.dvs_floor, Real(P.time_cap));
+        P.time_cap = grant.admitted
+          ? double(budget_.heur_budget(grant.cap, Real(0), data_out))
+          : 0.0;
+        if (!(P.time_cap > double(options_.limits.dvs_floor)))
           {
             // The only skip that used to be SILENT even at -V: every gate in
             // dvs_root/dvs_nopoint announces itself, but a call starved of
@@ -104,7 +110,7 @@ namespace beers
               std::fprintf(stderr, "%s result=skip-budget cap=%.3f "
                            "time=0.000\n", tag, P.time_cap);
             results_.tally_skip(row,   // heuristics report
-                                    MipHeuristicTally::kNoAccount);
+                                    MipHeuristicTally::kLedger);
             return false;
           }
         P.stop_obj = dvs_stop_obj();
@@ -112,7 +118,6 @@ namespace beers
         P.count_row_viol = root_primal_log();
         dvs_budget_mode(P, data_out);
         HeuristicResults::HeurRunning live_mark(results_, "DVS");
-        const bool had_point = facts_.point_in_hand(data_out->mip_primal_bound);
         const bool seeded = z_obj < 1e300;
         bool ok = false;
         auto fut = std::async(std::launch::async, [&] {
@@ -182,8 +187,11 @@ namespace beers
                 stop = st.effort >= P.time_cap ? MipHeuristicTally::kCap
                                                : MipHeuristicTally::kDeadline;
             }
+          budget_.ledger.charge(grant, effort);
           results_.tally_run(row, effort, dc.secs, dc.found, stop,
-                             had_point, MipHeuristicTally::kNoAccount);
+                             had_point, MipHeuristicTally::kLedger,
+                             grant.account == HeuristicLedger::Account::kN
+                               ? effort : Real(0));
         }
         cands.push_back(std::move(dc));
         return true;
@@ -262,7 +270,7 @@ namespace beers
         const RealVector z = src->full.empty()
           ? injector_.assemble_kkt_solution(src->xy, src->duals) : src->full;
         DualVertexSearch::Params P;
-        P.time_cap = rpc.dvs_time;
+        P.time_cap = options_.limits.dvs_cap;
         P.dry_secs = rpc.dvs_seeded_dry;
         dvs_call(cands, data_out, P, z, double(src->obj), tag, row, src->tag);
       }
@@ -321,23 +329,11 @@ namespace beers
       double
       DvsDriver::dvs_nopoint_cap() const
       {
-        // 30 s keeps every measured hit (5.6-26 s at -t 300) and halves the
-        // burn where the start LP alone costs 40-55 s (ex9/ex10)
-        //
-        // Sized from the NOMINAL -t (#27): bnb_time_limit used to be -t
-        // minus the wall preparation time in every mode, so 0.1 of it moved
-        // with machine load, and a fallback that runs to its cap
-        // (mine-90-10_50_50: result=time-nofeas) stopped its last LP at a
-        // load-dependent iteration under BEERS_DETERMINISTIC.  Deterministic
-        // mode now keeps bnb_time_limit nominal anyway
-        // (set_budget_after_preparation); nominal_time_limit makes this cap
-        // the same in wall mode.  heur_budget still clamps the cap to the
-        // effort and wall actually left.
-        const double t = root_primal_config().dvs_nopoint_time;
-        if (t >= 0.0)
-          return t;
-        return std::min(30.0,
-          0.1 * double(budget_.nominal_time_limit));
+        // The per-call cap: 30 s keeps every measured hit (5.6-26 s at
+        // -t 300) and halves the burn where the start LP alone costs
+        // 40-55 s (ex9/ex10).  The ledger's no-point account bounds all
+        // no-point runs together (#461); the 0.1 x -t share it had is gone.
+        return options_.limits.dvs_nopoint_cap;
       }
 
       // bilevel_dvs_no_point (default ON, feature_controls.h): the root is done (this call point is

@@ -32,14 +32,29 @@ beers_test(NAME "beers_deterministic_backend"
 # The solve's own work W and the heuristics report (issue #461;
 # docs/determinism.md, "The solve's own work"; docs/heuristics.md,
 # "Heuristics report"): W positive, the root's part no larger, its joint
-# part equal to the master LP's own counter; the pool-charging rows adding up
-# to the pools' charges; two -j 1 runs printing the same W and the same
+# part equal to the master LP's own counter; the ledger-charging rows adding up
+# to the ledger's charges; two -j 1 runs printing the same W and the same
 # effort columns; at -j 2 the destroyed workers' work in W.
 beers_test(NAME beers_work_report
   COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_work_report.py"
     "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
   # its -j 2 case runs two threads
   PROCESSORS 2)
+# The heuristic ledger (issue #461; docs/heuristics.md, "The heuristic
+# ledger"): a solved instance has the same tree at two time limits in
+# deterministic mode, and on a bilevel-infeasible instance the no-point
+# runs stop at the no-point total N.
+foreach(_mode limits nopoint)
+  if(_mode STREQUAL "limits")
+    set(_test beers_heuristic_ledger_time_limits)
+  else()
+    set(_test beers_heuristic_ledger_no_point)
+  endif()
+  beers_test(NAME ${_test}
+    COMMAND ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/check_heuristic_ledger.py" ${_mode}
+      "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}")
+endforeach()
 foreach(_case effort retry-budget zero deadline integer invalid-rate
               invalid-rate-inf persistent-wall)
   set(_test "beers_rounding_budget_${_case}")
@@ -319,15 +334,15 @@ add_beers_test_nobuiltin(beers_user_heur_T1-6-2            "benchmark-pure-integ
 add_beers_test_nobuiltin(beers_user_heur_hp1.dat-100       "benchmark-interdiction/hp1.dat-100"       60)
 add_beers_test_nobuiltin(beers_user_heur_interdiction55-10 "benchmark-interdiction/interdiction55-10" 60)
 # here also: node PADM is NOT a root heuristic and must still run (it
-# builds its instance lazily); warm-up 0 so it fires on this short solve
+# builds its instance lazily; without a root point the ledger's no-point
+# account admits it)
 beers_instance_test(beers_user_heur_general20-20-10-20-20-4_nobuiltin
   "benchmark-interdiction/general20-20-10-20-20-4" 60
   --solver-arg=--no-builtin-root-heur
   --require "^  Root heuristics +built-in off"
   --solver-arg=-V
   --require "^ +PADM [(]nodes[)] +[1-9]"
-  --forbid  "^  [ *] (Completion|Polish|PADM|DVS|CLNS)(?! [(]nodes[)])"
-  ENVIRONMENT "BEERS_NODE_HEUR_START=0")
+  --forbid  "^  [ *] (Completion|Polish|PADM|DVS|CLNS)(?! [(]nodes[)])")
 add_beers_test_nobuiltin(beers_user_heur_bmilplib_110_10   "benchmark-mixed-integer/bmilplib_110_10"  30)
 add_beers_test_nobuiltin(beers_user_heur_miblp_20_20_50_0110_15_5
                        "benchmark-pure-integer/miblp_20_20_50_0110_15_5" 60)

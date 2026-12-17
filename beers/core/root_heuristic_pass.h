@@ -61,8 +61,8 @@ namespace beers
     // what dies with it: the candidate vector, the two stop flags, the
     // greedy seed and the PADM cut rhs, the lane futures, the knob values
     // read once.  Everything that OUTLIVES the round stays on
-    // HeuristicManager and is written there -- the pool counters the
-    // per-separation-round lane reads, root_dual_bound_,
+    // HeuristicManager and is written there -- the ledger
+    // (HeuristicBudget), root_dual_bound_,
     // last_pass_found_, dvs_nopoint_done_, the results table.
     //
     // LIFETIME.  Built and destroyed inside
@@ -129,8 +129,8 @@ namespace beers
       // PADM again from the leader-lifted root point when the run from the
       // root point missed the root bound (root_heuristic_pass.cpp).
       void run_padm_lifted();
-      // The alternate-seed re-run of the two SEED-DEPENDENT producers,
-      // on the primary pass's starting pool state.
+      // The alternate-seed re-run of the two SEED-DEPENDENT producers, on
+      // the ledger as the primary pass left it.
       void run_alt_seed_pass();
       // The last engine: the seeded DVS on the round's own best point, and
       // the second walk from a lane point that beat it.
@@ -156,26 +156,18 @@ namespace beers
       // Which stop ended the round, for the closing log line.  DERIVED
       // from the two flags rather than recorded beside them: the flags
       // stay the only state, so the name cannot drift from the predicates.
-      enum class StopReason { kNone, kAtBound, kBudget };
+      enum class StopReason { kNone, kAtBound, kDeadline };
       StopReason stop_reason() const;
 
       // ---- user heuristics, at their slots ------------------------------
       // Every registered entry of `slot` whose schedule has a bit of
-      // user_bits_, in registration order, each on its own cap (never the
-      // pool); skipped only at the bound or on the wall deadline.  Their
+      // user_bits_, in registration order, each on the user ledger;
+      // skipped only at the bound or on the wall deadline.  Their
       // candidates join cands_.  True when at least one ran.
       bool run_user_slot(RootSlot slot);
 
       // ---- the polish, at its producer -----------------------------------
       void polish_and_push(HeurCandidate&& c, const char* tag);
-
-      // ---- PADM's "no point exists yet" cap override ---------------------
-      Real padm_min_cap() const;
-      // The no-point allowance left (padm_nopoint_cap minus what the root
-      // PADM runs were charged), clamped to the branch-and-bound effort
-      // left; padm_min_cap without its have_point() test.
-      Real nopoint_allowance_left() const;
-      void padm_charge_nopoint(const HeurCandidate& pc, bool had_point);
 
       // ---- the PADM twin lanes -------------------------------------------
       struct LaneDef
@@ -210,8 +202,7 @@ namespace beers
       void join_padm_lanes();
 
       // ---- the round's opening and closing -------------------------------
-      // The entry facts every engine is measured against, and a freshly
-      // sized pool.
+      // The entry facts every engine is measured against.
       void note_entry_state();
       void note_pass_found();
       // Injection, the report table, the attribution lines and the
@@ -236,8 +227,6 @@ namespace beers
       // The incumbent as this round STARTS -- what a winning candidate is
       // measured against (see inject_best).
       const Real entry_primal_bound_;
-      // padm_nopoint_cap, in TOTAL over padm-root + padm-alt.
-      const double padm_nopoint_cap_;
       // User-heuristic call-point bits taking part in this round, and the
       // call point their contexts report.
       const unsigned user_bits_;
@@ -267,16 +256,6 @@ namespace beers
       bool dvs_rootlp_ran_ = false;   // bilevel_dvs_root_lp ran this round
       // The leader-lifted root point as a callback snapshot (null: none).
       std::unique_ptr<HighsCallbackOutput> lifted_;
-      Real padm_nopoint_spent_ = Real(0);
-      // Pool state at the start of the SEED-DEPENDENT block, so the
-      // alternate seed pass can be handed exactly the budget the primary
-      // one saw instead of the primary one's leftovers -- otherwise the
-      // alternate pass's budget would depend on how long the primary
-      // happened to take.
-      Real heur_spent_before_seed_pass_ = Real(0);
-      // The minimum cap of the PADM run from the root point (> 0: it started
-      // on the no-point allowance, which the lifted run then shares).
-      Real padm_root_min_cap_ = Real(0);
       int  n_lanes_ = 0;
       bool lanes_seq_ = false;
       // Whether a point was in hand when the lanes started (report).

@@ -84,10 +84,9 @@ HeuristicManager::configure_root_engines(const InstanceData& data,
         // exactly the signal that an ARBITRARY follower completion cannot
         // satisfy the upper-level rows, so greedy's point is likely WEAK
         // there.  A weak point is not merely useless, it is expensive: it
-        // takes the chain's opening slot, it draws down the soft pool, and
-        // it flips the "no point exists yet" cap override that hands PADM
-        // the whole remaining effort (padm_run_root's min_cap,
-        // RootHeuristicPass::padm_min_cap).
+        // takes the chain's opening slot, it draws down the ledger's point
+        // account, and it moves PADM from the no-point account (the whole
+        // N) to the point account (what P has left).
         //
         // MEASURED, 19 instances, both signs present:
         //   neos-933966_50_50 (coupling 0.2594, minimisation) greedy-first

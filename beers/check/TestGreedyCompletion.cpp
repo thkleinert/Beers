@@ -430,7 +430,6 @@ struct GreedyHarness {
     out.mip_primal_bound = kHighsInf;
     out.mip_dual_bound = -kHighsInf;
     budget.bnb_time_limit = 100.0;
-    budget.nominal_time_limit = 100.0;
     greedy.engine = std::make_unique<BilevelGreedy>(v.model, v.data,
                                                     v.greedy_dom_shift());
   }
@@ -476,6 +475,46 @@ TEST_CASE("driver-completes-the-published-leader", "[greedy][driver]") {
   REQUIRE(h.results.heur_results_.size() == 1);
   CHECK(h.results.heur_results_[0].name == "greedy-root");
   CHECK(h.results.heur_results_[0].has_obj);
+}
+
+TEST_CASE("driver-completion-on-the-ledger", "[greedy][driver]") {
+  // The completion is admitted with the ledger's floor 1 and charged to
+  // the account it was admitted on (no point in hand: N); with both
+  // accounts below the floor it is refused, a skip on its row.
+  using A = beers::core::HeuristicLedger::Account;
+  {
+    GreedyHarness h(bard());
+    h.out.mip_solution = {3.0, 6.0, 0, 0, 0, 0, 0};
+    REQUIRE(h.driver.admit_completion(&h.out, "greedy-root"));
+    const bool found = h.driver.greedy_compute_root(&h.out);
+    REQUIRE(found);
+    CHECK(h.driver.greedy_candidate(found).found);
+    CHECK(h.budget.ledger.spent(A::kN) > 0.0);
+    CHECK(h.budget.ledger.spent(A::kP) == 0.0);
+  }
+  {
+    GreedyHarness h(bard());
+    h.budget.ledger.charge(h.budget.ledger.admit(false, 0.0, kHighsInf),
+                           h.budget.ledger.left(A::kN) - 0.5);
+    h.budget.ledger.charge(h.budget.ledger.admit(true, 0.0, kHighsInf),
+                           h.budget.ledger.left(A::kP) - 0.5);
+    CHECK_FALSE(h.driver.admit_completion(&h.out, "greedy-root"));
+  }
+}
+
+TEST_CASE("driver-polish-cap-is-the-grant", "[greedy][driver]") {
+  // The polish's cap is min(C, account left): a grant below 1 stays below 1
+  // (the engine floor 1 used to lift 0.3 left to a cap of 1).
+  using A = beers::core::HeuristicLedger::Account;
+  GreedyHarness h(bard());
+  h.budget.ledger.charge(h.budget.ledger.admit(false, 0.0, kHighsInf),
+                         h.budget.ledger.left(A::kN) - 0.5);
+  const auto g = h.budget.ledger.admit(false, h.options.limits.polish_floor,
+                                       h.options.limits.polish_cap);
+  REQUIRE(g.admitted);
+  CHECK(g.cap <= 0.5);
+  CHECK(h.driver.polish_cap(g, &h.out) == g.cap);
+  CHECK(h.driver.polish_cap(g, &h.out) < 1.0);
 }
 
 TEST_CASE("driver-without-a-point-or-an-engine", "[greedy][driver]") {

@@ -89,8 +89,12 @@ struct RootPrimalState {
   // complementarityLns, run by runComplementarityLnsLadder at the root
   // before the tree, on the solving thread).  Cumulative budget units of
   // complementarityLns: the ladder's budget
-  // (root_primal_config().clns_time) is charged with it.
+  // (root_primal_config().clns_time, through the heuristic ledger's
+  // admission) is charged with it.
   double clns_effort_ = 0.0;
+  // The ladder's ledger grant draws the no-point account (its rows' effort
+  // is then the no-point part, MipHeuristicTally::effort_n).
+  bool clns_on_n_ = false;
   // Calls of HighsMipSolverData::addIncumbent (a moved one-opt offer is
   // not counted): complementarityLns charges the calls its search makes to
   // its effort meter, and the [clns] line prints them.  The reader takes

@@ -130,15 +130,22 @@ namespace beers
       /// of (now - time_resume()).
       double       ticks_used()                 const
       { return problem_.synthetic_ticks() - ticks_resume_; }
-      /// The run's tick budget: Options::tick_limit(), lowered to
-      /// Options::point_tick_limit() once the run holds a point of its own.
+      /// The run's tick budget: Options::tick_limit(), lowered once the run
+      /// holds a point of its own to the ticks spent up to that point plus
+      /// Options::point_tick_limit() (the heuristic ledger's move from its
+      /// no-point account to the point account).
       double       tick_budget(const Options& options) const
       {
 	return options.tick_limit() > 0.0 && options.point_tick_limit() > 0.0
-	    && !incumbent_solution_.empty()
-	  ? std::min(options.tick_limit(), options.point_tick_limit())
+	    && ticks_at_point_ >= 0.0
+	  ? std::min(options.tick_limit(),
+		     ticks_at_point_ + options.point_tick_limit())
 	  : options.tick_limit();
       }
+      /// Ticks and wall seconds since resume() when the run first held a
+      /// point of its own (< 0: it holds none).
+      double       ticks_at_first_point()       const { return ticks_at_point_; }
+      double       secs_at_first_point()        const { return secs_at_point_; }
       Count         improvement_rounds()        const { return improvement_rounds_; }
       /// Confirming alternations counted as made without solving them: the
       /// 1st block's next model was its last one, so the partial minimum
@@ -424,6 +431,10 @@ namespace beers
       //@{
       TimePoint time_start_;
       TimePoint time_resume_;
+      // The run's first point of its own: ticks and wall seconds since
+      // resume() (< 0: none yet).
+      double ticks_at_point_ = -1.0;
+      double secs_at_point_ = -1.0;
       double       ticks_resume_ = 0.0;
       TimePoint time_end_;
       TimeDuration initial_solution_time_;
@@ -532,6 +543,18 @@ namespace beers
 	// (bug history + failure cases: docs/determinism.md)
 	if (std::chrono::steady_clock::now() - heuristic.time_resume()
 	    > options.time_limit())
+	  {
+	    status_code = StatusCode::TIME_LIMIT_REACHED;
+	    return true;
+	  }
+	// The wall-mode twin of point_tick_limit: once the run holds a point,
+	// what is left of its budget is the point account's.
+	if (options.point_time_limit() > 0.0
+	    && heuristic.secs_at_first_point() >= 0.0
+	    && std::chrono::duration<double>(
+		 std::chrono::steady_clock::now() - heuristic.time_resume())
+		   .count()
+		 > heuristic.secs_at_first_point() + options.point_time_limit())
 	  {
 	    status_code = StatusCode::TIME_LIMIT_REACHED;
 	    return true;

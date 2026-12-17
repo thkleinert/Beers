@@ -2,9 +2,9 @@
 """Node PADM stops on its WORK budget under BEERS_DETERMINISTIC.
 
 Mode `budget`: the work budget binds inside an LP block solve, not only
-between solves: at 1x the remaining budget once the search holds an
-incumbent, and only as a safety clamp at kNodePadmSafetyClampFactor (5) x
-before that.  A tiny policy rate (BEERS_TICKS_PER_SEC) makes every node-PADM
+between solves: at 1x the remaining budget, with or without an incumbent
+(the heuristic ledger's grant; the safety factor 5 for a run without one is
+gone since issue #461).  A tiny policy rate (BEERS_TICKS_PER_SEC) makes every node-PADM
 budget far smaller than the first block solve on neos-1337307_0_100:
 unclamped, that solve overshoots it 17-40x; the clamp stops it within one
 simplex iteration or refactorization of the cap.
@@ -14,8 +14,7 @@ neos-1337307_0_100 refactorizes every few iterations, so its update ticks
 alone stay far below its budget and the per-call wall cap used to end it:
 how much work it did depended on machine speed and load.  Counting the
 INVERT work makes the tick budget end it.  Two runs, one with every core
-busy, must agree on every node-PADM run's work (budget digits excepted:
-the node pools are sized from -t minus the wall preparation time,
+busy, must agree on every node-PADM run's work (budget digits excepted,
 docs/determinism.md) and on the final tree.
 
 Mode `measure`: every PADM LP block solve (root and node, BEERS_PADM_SUBSOLVE_TRACE)
@@ -46,8 +45,8 @@ x86-64) the 1st block re-solve after that jump stalled in a possibly-singular-ba
 refactorization loop; unclamped it ran to the -t deadline (12x its 15 s
 pool in work), clamped it spent the whole budget for no point.  At the
 default rate every root run must end within one block-solve step of its
-tick limit, the attempt without a point must stop on the stall far below
-it (neos-1337307_0_100 seed 1, standard backend), and the alternate-seed
+tick limit, the stalled attempt must stop on the stall well below it
+(neos-1337307_0_100 seed 1, standard backend), and the alternate-seed
 run must start from the main run's warm-state record ([padm-alt-warm]
 installed=1) and find its point.  The alternate seed is the plain LP's
 optimum, and it exists only where an aggregated strong-duality row is
@@ -76,7 +75,6 @@ import re
 import subprocess
 import sys
 
-SAFETY_FACTOR = 5.0
 SLACK = 1.05
 # policy ticks per scan entry (kPolicyTicksPerScanEntry, BeersObjectLp.h)
 SCAN_WEIGHT = 0.25
@@ -91,7 +89,7 @@ solver = instance = None
 # lambda overlay off, and node PADM at every published node from the start
 # (no warm-up), so it runs before the tree's first feasible leaf (Linux CI
 # found an incumbent first at the default cadence).
-NO_INC_ENV = {'BEERS_TEST_PADM_NODE_FREQ': '1', 'BEERS_NODE_HEUR_START': '0'}
+NO_INC_ENV = {'BEERS_TEST_PADM_NODE_FREQ': '1'}
 NO_INC_ARGS = ['--no-builtin-root-heur', '-o', 'bilevel_dual_cleanup=off',
                '-o', 'mip_heuristic_effort=0',
                '-o', 'mip_heuristic_run_feasibility_jump=false']
@@ -231,7 +229,7 @@ def check_measure(subs, label, per_solve_iterations=False, standard_clock=False)
 
 # Node PADM at every published node from the start, so that 300 nodes see
 # enough node runs (the default cadence first fires after ~400 nodes here).
-EVERY_NODE_ENV = {'BEERS_TEST_PADM_NODE_FREQ': '1', 'BEERS_NODE_HEUR_START': '0',
+EVERY_NODE_ENV = {'BEERS_TEST_PADM_NODE_FREQ': '1',
                   'BEERS_PADM_SUBSOLVE_TRACE': '1'}
 
 
@@ -240,7 +238,11 @@ def measure_mode():
     # INVERT-dominated block solves (on neos-1337307_0_100 the only one was
     # in the alternate-seed pass, which needs an appended aggregated row).
     inst = instance.parent.parent / 'benchmark-interdiction' / 'OR10x500-0.50_6.dat-0'
-    _, log = solve(EVERY_NODE_ENV, STANDARD_CLOCK, 300, 60, inst=inst)
+    # a policy rate 10x below the default: the ledger's tree account (q W
+    # plus the root's spend up to O, in effort seconds) then admits node
+    # runs within the 300 nodes; the measure itself is in ticks
+    _, log = solve(dict(EVERY_NODE_ENV, BEERS_TICKS_PER_SEC='2.1e7'),
+                   STANDARD_CLOCK, 300, 60, inst=inst)
     subs = subsolves(log)
     check_measure(subs, 'default', per_solve_iterations=True, standard_clock=True)
     inv = [s for s in subs if s['build'] > s['update']]
@@ -259,7 +261,8 @@ def scan_mode():
     wide = instance.parent / 'mod010-0.500000'
     rate = 1e8
     trace = dict(EVERY_NODE_ENV, BEERS_TICKS_PER_SEC=str(int(rate)))
-    _, log = solve(trace, STANDARD_CLOCK, 300, 60, inst=wide)
+    # the root PADM's solves are the case; node runs are not needed
+    _, log = solve(trace, STANDARD_CLOCK, 300, 60, inst=wide, need_runs=False)
     subs = subsolves(log)
     check_measure(subs, 'scan', standard_clock=True)
     priced = [s for s in subs if s['it'] > 0 and SCAN_WEIGHT * s['scan'] > factor(s)]
@@ -270,11 +273,25 @@ def scan_mode():
     assert r2['block'] == '2nd' and r1['block'] == '1st', subs[:2]
     assert r2['status'] != K_INTERRUPT and r1['status'] != K_INTERRUPT, subs[:2]
     assert r1['clamp'] > 0 and r1['scan'] > 0, r1
-    probe = r1['clamp'] + r2['work']  # proportional to the rate
+    probe = r1['clamp'] + r2['work']
+    # The probe is linear in the rate, not proportional to it: PADM's cap
+    # is what the heuristic ledger's account has left, O + q W less the
+    # engines' spend before it, in effort seconds, so its tick count is
+    # O x rate plus a rate-independent part (the work before it is
+    # rate-independent in ticks).  Fit the line on a second rate.
+    rate2 = rate / 2
+    _, log = solve(dict(trace, BEERS_TICKS_PER_SEC=str(int(rate2))),
+                   STANDARD_CLOCK, 1, 60, inst=wide, need_runs=False)
+    cal = subsolves(log)
+    assert len(cal) >= 2 and close(cal[0]['work'], r2['work']) \
+        and cal[0]['status'] != K_INTERRUPT, (cal[:2], r2)
+    probe2 = cal[1]['clamp'] + cal[0]['work']
+    slope = (probe - probe2) / (rate - rate2)
+    assert slope > 0, (probe, probe2)
     # Control: put the 1st block's clamp midway between its factor work and
-    # its full work.  Everything before that solve is rate-independent.
+    # its full work.
     target = r2['work'] + 0.5 * (factor(r1) + r1['work'])
-    ctl_rate = rate * target / probe
+    ctl_rate = rate2 + (target - probe2) / slope
     _, log = solve(dict(trace, BEERS_TICKS_PER_SEC=str(int(ctl_rate))),
                    STANDARD_CLOCK, 1, 60, inst=wide, need_runs=False)
     ctl = subsolves(log)
@@ -377,8 +394,11 @@ def root_mode():
     runs, log = root_runs(trace, STANDARD_CLOCK)
     stalled = [r for r in runs if r['exit'] == 'Max penalty param reached']
     assert stalled, ('no stalled root PADM run', runs)
+    # the stall ends it, not its budget (the ledger's point account left,
+    # 3.7 effort-s here: 22 % of it used)
     for r in stalled:
-        assert r['used'] < 0.2 * r['budget'], ('stall did not stop the run early', r)
+        assert r['limit'] == 'none' and r['used'] < 0.5 * r['budget'], \
+            ('stall did not stop the run early', r)
     # The alternate seed needs an appended aggregated row (see the module
     # docstring): an instance where one is derived.
     alt = instance.parent.parent / 'benchmark-interdiction' / 'OR10x100-0.50_10.dat-50'
@@ -425,7 +445,7 @@ def budget_mode():
         assert r['inc'] and r['budget'] > 0, with_inc
         assert r['used'] <= SLACK * r['budget'] + pre, ('incumbent run over budget', r, pre)
         assert r['factor'] == 1.0, with_inc
-    # Without one: only the 5x safety clamp.
+    # Without one: 1x too (the ledger's no-point account).
     no_inc, log = solve(dict(NO_INC_ENV, BEERS_TICKS_PER_SEC='1000000', **trace),
                         NO_INC_ARGS, 200)
     subs = subsolves(log)
@@ -435,9 +455,9 @@ def budget_mode():
     assert first, ('no node-PADM run without an incumbent', no_inc)
     for r in first:
         assert r['budget'] > 0, no_inc
-        assert r['used'] <= SLACK * SAFETY_FACTOR * r['budget'] + pre, \
-            ('no-incumbent run over the safety clamp', r, pre)
-        assert r['factor'] == SAFETY_FACTOR, no_inc
+        assert r['used'] <= SLACK * r['budget'] + pre, \
+            ('no-incumbent run over budget', r, pre)
+        assert r['factor'] == 1.0, no_inc
     print('node PADM within budget: incumbent', with_inc, 'no incumbent', first)
 
 

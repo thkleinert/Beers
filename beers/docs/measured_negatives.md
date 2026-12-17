@@ -21,6 +21,68 @@ very file's predecessors.
 
 ## 1. Approaches measured and rejected
 
+### The no-point offset lapsing to the root's spend alone (2026-12-17, issue #461, PR #532)
+
+**Form.** In the tree, N = min(N, N spent at the end of the root) + q W, without the floor O
+the shipped form has (min(N, max(N spent at the end of the root, O)) + q W).
+
+**Measured** against develop 8043444b5c (-j 1, lp-lp 96 at 120 s, mip-lp 89 at 300 s, seeds
+0-4): lp-lp 1.006, mip-lp 0.986, 59 of 60 solved, but general30-20-20-20-20-3 1.531 over
+seeds (with the floor O: 0.829) and a full ctest of 421/434. **Mechanism.** Where the root
+spends little of N, the tree's no-point account is that little plus q W: general30-3's root
+spends 0.29, and its node runs stopped in slivers. On the ctest instances (W 0.05-0.09
+effort-s) and with the root heuristics off, the root spends nothing, so node PADM and the
+user node heuristics (same rule on the user ledger) never reached their floor 1: twelve
+tests that need a node run failed. The floor O keeps a run's worth.
+
+### A node-PADM admission floor of 5 effort-s (2026-12-17, issue #461, PR #532)
+
+**Form.** Node PADM admitted only with 5 effort-s left in its ledger account (root and lane
+runs kept the floor 1), so that the tree's account accumulates between node runs instead of
+paying runs of about 1 effort-s that stop on their clamp. The value came from the panels'
+node runs that found a point: 47 of 51 (develop and the ledger) took at most 5 effort-s.
+
+**Measured** against develop 8043444b5c (-j 1, lp-lp 96 at 120 s, mip-lp 89 at 300 s, seeds
+0-4 on the movers), next to the ledger with the floor 1: lp-lp 1.006 (same as floor 1),
+mip-lp 1.002 against 0.986, 58 solved against 59, two new losses (general20-30-20-20-20-9
+and general30-20-10-20-20-9 216 s and 221 s to the limit). Over seeds: general30-20-20-20-20-3
+2.306 (floor 1: 1.531), general20-20-10-20-20-9 1.444 (0.926). It did repair what it was
+built for: nursesched-sprint02 under mip-lp has an incumbent again on seed 0 (1104), and
+neos-686190 solves on 5 of 5 seeds (0.973).
+
+**Mechanism of the loss.** Most node runs that find a point are cheap (median 0.2-0.4
+effort-s); a floor sized for the rare expensive one stops the cheap ones. On
+general30-20-20-20-20-3 the root spends 0.40 of its point offset, so the tree's account is
+0.40 + q W, which reaches 3.3 at the end of the solve and never 5: node PADM does not run at
+all (0 runs, 11212 refusals), where with the floor 1 its 8 runs made 6 of the incumbent's
+improvements. The starvation the floor targets is the shipped form's known cost
+([heuristics.md](heuristics.md), "The heuristic ledger").
+
+### A no-point account growing with W; a completion capped at its account (2026-12-17, issue #461, PR #532)
+
+Two forms of the heuristic ledger ([heuristics.md](heuristics.md), "The heuristic ledger"),
+each measured as its own arm against develop 8043444b5c on motherbase (-j 1; lp-lp 96
+instances at 120 s, mip-lp 89 at 300 s; seeds 0-4 on the movers).
+
+**Growing N.** The no-point account N = min(45, 10 + W) instead of the full 45 at the root.
+Panels: lp-lp 1.012, mip-lp 0.963 (shifted geomean of wall, shift 1 s), 59 of 60 solved.
+The gain is real (xuLarge500-4 0.554 over five seeds, xuLarge500-6 first incumbent
+39.9 to 8.9 s): a small N leaves nothing for node PADM runs without a good point. The loss
+is real too, and it is the reason for rejecting it: on a root whose W is small, N = 10 + W
+cuts the root PADM run that is the only source of a first point. neos-686190_0_100 solves
+on 0 of 5 seeds (develop 5 of 5, wall 1.589x); mine-90-10_0_100 ends without an incumbent
+(the root run gets N = 10.1 and stops on its progress probe; with N = 45 it spends
+19.3 effort-s and finds the final incumbent); nw04-0.100000 17350 to 38540 at the limit
+(root run on N = 15.4, no point). max instead of min would keep the root run but also lose
+the gain. What the ledger keeps instead: the full N at the root and, in the tree, only what
+the root spent of it plus q W, the same form as the point account.
+
+**Completion capped.** The completion's cap at its account left, instead of uncapped and
+charged (may overdraw). It never differed from the uncapped form on either panel (same
+trees, same rows, lp-lp 1.009, mip-lp 1.011): the completion does not overdraw its account
+by enough to matter anywhere on the panels, so they cannot separate the two forms. The
+simpler, uncapped one stays.
+
 ### Paced root PADM runs (2026-12-14, issue #448, PR #450)
 
 **Rule tried.** Root PADM runs on a MIP 1st block may together have spent at most the work the

@@ -66,11 +66,32 @@ bool HighsMipSolverData::runComplementarityLnsLadder(HighsMipWorker& worker) {
   const double clns_t0 = mipsolver.timer_.read();
   bool clns_ran = false;
   bool clns_limit = false;
+  // The heuristic ledger admits the ladder once (its floor and cap are the
+  // ledger's) and is charged what it spent; without a hook the ladder runs
+  // on clns_time.
+  MipHeuristicHook* hook =
+      mipsolver.callback_ ? mipsolver.callback_->mip_heuristic_hook : nullptr;
+  MipHeuristicGrant grant;
+  grant.cap = rpc.clns_time;
+  if (hook && upper_limit != kHighsInf &&
+      (HighsInt)incumbent.size() == mipsolver.numCol()) {
+    hook->noteSolveWork(solveWork().total() /
+                        beers::core::det_ticks_per_sec());
+    grant = hook->admitClnsLadder(
+        heuristicPointInHand(upper_bound, lower_bound));
+    if (grant.cap < 0.0) grant.cap = rpc.clns_time;  // a hook without a ledger
+    if (!grant.admitted) {
+      counters_.bookHeuristicSkip("CLNS", 'N', true,
+                                  MipHeuristicTally::kLedger);
+      return false;
+    }
+  }
+  root_primal_.clns_on_n_ = grant.noPoint();
   for (double f : rpc.clns_ladder) {
     if (upper_limit == kHighsInf ||
         (HighsInt)incumbent.size() != mipsolver.numCol())
       break;
-    const double left = rpc.clns_time - (root_primal_.clns_effort_ - effort0);
+    const double left = grant.cap - (root_primal_.clns_effort_ - effort0);
     if (left <= 0) break;
     // Universal early exit: the incumbent already closes the root gap
     // by the solver's own criterion (evaluateRootLp's prune test).
@@ -92,6 +113,8 @@ bool HighsMipSolverData::runComplementarityLnsLadder(HighsMipWorker& worker) {
     }
     if (!(res & 2)) break;
   }
+  if (hook && clns_ran)
+    hook->chargeHeuristic(grant, root_primal_.clns_effort_ - effort0);
   if (clns_ran)
     printComplementarityLnsRow(clns_ub_before,
                                mipsolver.timer_.read() - clns_t0);
@@ -909,7 +932,8 @@ int HighsPrimalHeuristics::complementarityLns(
         "CLNS", 'N', true, eff, dt, improved, improved,
         md.upper_bound + mipsolver.model_->offset_, stop,
         heuristicPointInHand(ub_before, md.lower_bound),
-        MipHeuristicTally::kOwnAccount);
+        MipHeuristicTally::kLedger, -1, true,
+        md.root_primal_.clns_on_n_ ? eff : 0.0);
   }
   // The probe runs once per incumbent improvement while no node has been
   // processed; the nested pass was suppressed above, and the improvement

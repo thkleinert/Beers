@@ -75,26 +75,28 @@ namespace beers
       // on_solve_start for every entry, once per solve (first hook call).
       void
       user_solve_start(const HighsCallbackOutput* data_out);
-      // ONE call of ONE user heuristic: a context and a sink valid for the
-      // call, its own wall cap (schedule time_cap, default 5 % of the B&B
-      // budget, clamped to the -t deadline and to `cap_limit`), exception
-      // isolation (disabled after kUserMaxThrows consecutive throws).
+      // ONE call of ONE user heuristic: the user ledger's admission
+      // (HeuristicBudget::user_ledger: its account left, the schedule's
+      // time_cap as the per-call cap when set, clamped to the -t deadline;
+      // a refused call does not run), a context and a sink valid for the
+      // call, the ledger's charge when it ends, exception isolation
+      // (disabled after kUserMaxThrows consecutive throws).
       // `buffer` != nullptr: ROOT mode -- submissions are queued into it as
       // kUser candidates and CERTIFIED when the call ends (verdict in
       // c.cert; only accepted ones count in the round's decisions), then
       // compete in the round's inject_best; the call leaves a
       // heuristics-table row with its best accepted point.  nullptr: NODE mode -- every submission is
-      // certified at once through data_in.  Never touches heur_spent_.
+      // certified at once through data_in.  Never touches the built-in
+      // engines' ledger.
       UserRunResult
       run_user_heuristic(UserHeuristic& u, HeuristicCallPoint call_point,
                          const HighsCallbackOutput* data_out,
                          HighsCallbackInput* data_in,
-                         std::vector<HeurCandidate>* buffer,
-                         Real cap_limit = std::numeric_limits<Real>::infinity());
-      // kNode: every kNode entry on its OWN budget -- own warm-up
-      // (node_start), node_freq / node_min_depth, own cumulative node pool
-      // (5 % of the B&B budget) and backoff.  Never the shared node pool,
-      // never the dry streak, not switched off by node_heur_off_.
+                         std::vector<HeurCandidate>* buffer);
+      // kNode: every kNode entry on the user ledger -- own warm-up
+      // (node_start), node_freq / node_min_depth and backoff.  Never the
+      // built-in ledger, never the dry streak, not switched off by
+      // node_heur_off_.
       void
       user_run_node(const HighsCallbackOutput* data_out,
                     HighsCallbackInput* data_in);
@@ -106,10 +108,11 @@ namespace beers
       sepa_round_user(const HighsCallbackOutput* data_out,
                       HighsCallbackInput* data_in,
                       std::vector<HeurCandidate>& cands);
-      // One call's cap: time_cap, or 5 % of the B&B budget (-t less
-      // preparation) when 0.
+      // One call's own cap: time_cap, or none (+inf: the user ledger
+      // decides) when 0.
       Real
       user_call_cap(const UserHeuristic& u) const;
+
       // The context's follower_response service: the follower's response
       // at leader `x` through a private BilevelGreedy (HPR fallback off),
       // within `wall_cap` wall seconds -- or, with `tick_mode`
