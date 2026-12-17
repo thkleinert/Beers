@@ -10,6 +10,9 @@
 
 #include <atomic>
 #include <chrono>
+#include <cmath>    // CENSUS #461
+#include <cstdio>   // CENSUS #461
+#include <cstdlib>  // CENSUS #461
 #include <condition_variable>
 #include <iomanip>
 #include <iostream>
@@ -419,6 +422,8 @@ void HighsMipSolver::run() {
   if (profiling_->mip_ && !submip)
     highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
                  "MIP-Timing: %11.2g - completed presolve\n", timer_.read());
+  if (mipdata_->census_presolve0_ < 0.0)  // CENSUS #461
+    mipdata_->census_presolve0_ = timer_.read(timer_.presolve_clock);
   // Identify whether time limit has been reached (in presolve)
   if (modelstatus_ == HighsModelStatus::kNotset &&
       timer_.read() >= options_mip_->time_limit)
@@ -535,7 +540,10 @@ restart:
   // loops) lives in TreeSearchDriver; one instance per root evaluation.
   {
     TreeSearchDriver driver(*this, master_worker);
-    if (driver.run()) goto restart;
+    const double census_t0 = timer_.read();  // CENSUS #461
+    const bool census_restart = driver.run();
+    mipdata_->census_tree_time_ += timer_.read() - census_t0;
+    if (census_restart) goto restart;
   }
 
   cleanupSolve();
@@ -647,6 +655,28 @@ if (modelstatus_ == HighsModelStatus::kInfeasible && !submip &&
 }
 
 void HighsMipSolver::cleanupSolve() {
+  if (!submip && mipdata_ && std::getenv("BEERS_PADM_SUBSOLVE_TRACE")) {
+    // CENSUS #461: one line per MIP solve (the PADM block's own solve is
+    // the line right before its [padm-subsolve] line)
+    const HighsMipSolverData& d = *mipdata_;
+    std::fprintf(stderr,
+                 "[mip-census] cols=%d rows=%d total=%.5f presolve=%.5f "
+                 "presolve0=%.5f rootlp=%.5f rootsep=%.5f tree=%.5f "
+                 "restarts=%d nodes=%lld lpit=%lld incs=%d t_first=%.5f "
+                 "t_last=%.5f lb_at_last=%.10g ub=%.10g lb=%.10g "
+                 "g1=%.5f g2=%.5f g3=%.5f ub1=%.10g ub2=%.10g ub3=%.10g\n",
+                 int(orig_model_->num_col_), int(orig_model_->num_row_),
+                 timer_.read(), timer_.read(timer_.presolve_clock),
+                 d.census_presolve0_, d.counters_.root_lp_time_,
+                 d.counters_.root_sep_time_, d.census_tree_time_,
+                 int(d.numRestarts), (long long)d.num_nodes.load(),
+                 (long long)d.total_lp_iterations.load(), d.census_incs_,
+                 d.census_first_inc_t_, d.census_last_inc_t_,
+                 d.census_lb_at_last_inc_, d.upper_bound, d.lower_bound,
+                 d.census_gap_t_[0], d.census_gap_t_[1], d.census_gap_t_[2],
+                 d.census_gap_ub_[0], d.census_gap_ub_[1],
+                 d.census_gap_ub_[2]);
+  }
   reportSolveDiagnostics();
   for (HighsMipWorker& worker : mipdata_->workers) {
     assert(worker.solutions_.empty());

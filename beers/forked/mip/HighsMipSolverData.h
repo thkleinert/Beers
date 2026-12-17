@@ -437,6 +437,19 @@ struct HighsMipSolverData {
   HighsInt numImprovingSols;
   double lower_bound;
   double upper_bound;
+  // CENSUS #461 (archive branch, BEERS_PADM_SUBSOLVE_TRACE, print-only):
+  // presolve clock after the first presolve, tree wall time, the first time
+  // the gap reached 1e-1 / 1e-2 / 1e-3 and the incumbent then, and the
+  // incumbent timeline (first, last, count, lower bound at the last).
+  double census_presolve0_ = -1.0;
+  double census_tree_time_ = 0.0;
+  double census_gap_t_[3] = {-1.0, -1.0, -1.0};
+  double census_gap_ub_[3] = {0.0, 0.0, 0.0};
+  double census_first_inc_t_ = -1.0;
+  double census_last_inc_t_ = -1.0;
+  double census_lb_at_last_inc_ = 0.0;
+  int census_incs_ = 0;
+  void censusNote(bool incumbent);
   double upper_limit;
   double optimality_limit;
   std::vector<double> incumbent;

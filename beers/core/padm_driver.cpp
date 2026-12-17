@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
+#include <cstdlib>
 #include <atomic>
 #include <exception>
 #include <functional>
@@ -38,6 +39,36 @@ namespace beers
   {
       namespace
       {
+        // CENSUS #461 (archive branch): BEERS_PADM_SUBSOLVE_TRACE adds
+        // print-only lines on PADM admission and runs.
+        bool
+        census461_on()
+        {
+          static const bool on =
+            std::getenv("BEERS_PADM_SUBSOLVE_TRACE") != nullptr;
+          return on;
+        }
+
+        void
+        census461_admit(const char* site, const char* row, bool point,
+                        const HeuristicLedger& l,
+                        const HeuristicLedger::Grant& g)
+        {
+          if (!census461_on())
+            return;
+          std::fprintf(stderr,
+                       "[padm-admit] site=%s row=%s point=%d acct=%c "
+                       "admitted=%d cap=%.6g pleft=%.6g nleft=%.6g "
+                       "pspent=%.6g nspent=%.6g W=%.6g tree=%d\n",
+                       site, row, int(point),
+                       g.account == HeuristicLedger::Account::kN ? 'N' : 'P',
+                       int(g.admitted), double(g.cap),
+                       double(l.left(HeuristicLedger::Account::kP)),
+                       double(l.left(HeuristicLedger::Account::kN)),
+                       double(l.spent(HeuristicLedger::Account::kP)),
+                       double(l.spent(HeuristicLedger::Account::kN)),
+                       double(l.work()), int(l.in_tree()));
+        }
         // Why a PADM run ended, for the heuristics report: the progress
         // probe (no alternation closed within its ticks), the run's tick
         // budget -- inside a block solve (`clamped`: the solve was cut at
@@ -315,6 +346,7 @@ namespace beers
         // the point account once it holds a point.
         const HeuristicLedger::Grant grant = budget_.ledger.admit(
           had_point, options_.limits.padm_floor, std::numeric_limits<Real>::infinity());
+        census461_admit("root", row, had_point, budget_.ledger, grant);
         if (!grant.admitted)
           {
             results_.tally_skip(row, MipHeuristicTally::kLedger);
@@ -510,6 +542,13 @@ namespace beers
         // only in the constructor -- a second solve() on the same object
         // would inherit the stall counters that caused the give-up)
         std::unique_ptr<PadmSolver> padm_up(new PadmSolver(*slot));
+        if (census461_on())
+          std::fprintf(stderr,
+                       "[padm-run] start dbg=%s mip_1st=%d time_cap=%.6g "
+                       "point_cap=%.6g clamp_every=%d\n",
+                       spec.dbg.empty() ? "node" : spec.dbg.c_str(),
+                       int(slot->first_block_is_mip()), double(spec.time_cap),
+                       double(spec.point_cap), int(spec.clamp_every));
         // Deterministic work of this call for the effort: the PADM
         // instance's cumulative simplex ticks, carried across the stall
         // rescue's rebuild of the instance, or the run's own ticks_used()
@@ -571,6 +610,10 @@ namespace beers
           res.secs = since(t0);
           res.effort = padm_effort(res.secs);
           res.ticks_used = padm_up->ticks_used();
+          if (census461_on())
+            std::fprintf(stderr,
+                         "[padm-run] end gave_up=1 effort=%.6g secs=%.6g\n",
+                         double(res.effort), double(res.secs));
           return res;
         };
         try
@@ -652,6 +695,8 @@ namespace beers
                     const Real rescue_effort0 = padm_effort(rescue_secs0);
                     attempt_effort0 = rescue_effort0;
                     res.rescued = true;
+                    if (census461_on())
+                      std::fprintf(stderr, "[padm-run] rescue\n");
                     padm_attempt(*padm_up);
                     res.rescue_secs = since(t0) - rescue_secs0;
                     res.rescue_effort =
@@ -707,6 +752,24 @@ namespace beers
             + (det_effort()
                  ? Real(padm.ticks_at_first_point() / det_ticks_per_sec())
                  : Real(padm.secs_at_first_point()));
+        if (census461_on())
+          std::fprintf(stderr,
+                       "[padm-run] end gave_up=0 iters=%lld pupd=%lld "
+                       "rounds=%lld status=%d pre=%d stalled=%d pen=%.6g limit=%s stop=%d found=%d "
+                       "effort=%.6g effort_at_point=%.6g secs=%.6g "
+                       "clamp_hits=%lld rescued=%d best=%.10g skipped=%lld\n",
+                       (long long)padm.iteration(),
+                       (long long)padm.penalty_updates(),
+                       (long long)padm.improvement_rounds(),
+                       int(padm.status_code()),
+                       int(padm.status_pre_tail()), int(padm.stalled_out()),
+                       double(padm.penalty_parameter()),
+                       PadmSolver::stop_limit_name(padm.stop_limit()),
+                       int(res.stop), int(res.found), double(res.effort),
+                       double(res.effort_at_point), double(res.secs),
+                       (long long)res.clamp_hits, int(res.rescued),
+                       double(res.best),
+                       (long long)padm.confirmations_skipped());
         if (!res.found)
           return res;
         res.obj   = padm.best_upper_bound();
@@ -1085,6 +1148,10 @@ namespace beers
         const HeuristicLedger::Grant grant = budget_.ledger.admit(
           facts_.point_in_hand(data_out->mip_primal_bound), options_.limits.padm_floor,
           std::numeric_limits<Real>::infinity());
+        if (std::string(tag) == "[padm-node]")
+          census461_admit("node", "padm-node",
+                          facts_.point_in_hand(data_out->mip_primal_bound),
+                          budget_.ledger, grant);
         if (!grant.admitted)
           {
             const std::string t(tag);

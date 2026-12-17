@@ -217,6 +217,7 @@ PadmHeuristic::resume(const Options& options)
 	      stop_limit_ = StopLimit::TICKS;
 	  }
 
+	status_pre_tail_ = status_code_;  // CENSUS #461
 	// improvement phase: once the cut is active, the loop can only exit via
 	// infeasibility (no bilevel feasible point below the cut in the HPR),
 	// max penalty, max iterations, or the time limit -- with an incumbent at

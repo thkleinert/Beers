@@ -994,6 +994,7 @@ void HighsMipSolverData::checkAddSolution() {
       double prev_upper_bound = upper_bound;
 
       upper_bound = solobj;
+    censusNote(true);  // CENSUS #461
 
       bool bound_change = upper_bound != prev_upper_bound;
       if (!mipsolver.submip && bound_change)
@@ -2233,6 +2234,7 @@ bool HighsMipSolverData::addIncumbent(const std::vector<double>& sol,
     double prev_upper_bound = upper_bound;
 
     upper_bound = solobj;
+    censusNote(true);  // CENSUS #461
     for (HighsMipWorker& worker : workers) {
       worker.upper_bound = upper_bound;
     }
@@ -4045,6 +4047,27 @@ void HighsMipSolverData::limitsToBounds(double& dual_bound,
   }
 }
 
+void HighsMipSolverData::censusNote(bool incumbent) {
+  static const bool on = std::getenv("BEERS_PADM_SUBSOLVE_TRACE") != nullptr;
+  if (!on || mipsolver.submip) return;
+  if (incumbent) {
+    const double t = mipsolver.timer_.read();
+    if (census_incs_ == 0) census_first_inc_t_ = t;
+    census_last_inc_t_ = t;
+    census_lb_at_last_inc_ = lower_bound;
+    ++census_incs_;
+  }
+  if (upper_bound >= kHighsInf) return;
+  const double gap =
+      (upper_bound - lower_bound) / std::max(1.0, std::fabs(upper_bound));
+  static const double thr[3] = {1e-1, 1e-2, 1e-3};
+  for (int k = 0; k < 3; ++k)
+    if (census_gap_t_[k] < 0.0 && gap <= thr[k]) {
+      census_gap_t_[k] = mipsolver.timer_.read();
+      census_gap_ub_[k] = upper_bound;
+    }
+}
+
 void HighsMipSolverData::updateLowerBound(double new_lower_bound,
                                           const bool check_bound_change,
                                           const bool check_prev_data) {
@@ -4061,6 +4084,7 @@ void HighsMipSolverData::updateLowerBound(double new_lower_bound,
   // Update lower bound
   double prev_lower_bound = lower_bound;
   lower_bound = new_lower_bound;
+  censusNote(false);  // CENSUS #461
   if (!mipsolver.submip && lower_bound != prev_lower_bound)
     updatePrimalDualIntegral(prev_lower_bound, lower_bound, upper_bound,
                              upper_bound, check_bound_change, check_prev_data);

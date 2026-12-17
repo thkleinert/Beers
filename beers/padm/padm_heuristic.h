@@ -125,6 +125,8 @@ namespace beers
       /// penalty updates; the terminator ends the run as
       /// MAX_PENALTY_PARAM_REACHED.
       bool          stalled_out()               const { return stalled_out_; }
+      /// CENSUS #461: the status before the improvement tail rewrites it
+      StatusCode    status_pre_tail()           const { return status_pre_tail_; }
       TimePoint    time_resume()               const { return time_resume_; }
       /// Deterministic work consumed since resume() -- the tick analogue
       /// of (now - time_resume()).
@@ -408,6 +410,7 @@ namespace beers
       Real        last_cut_rhs_;        //< Rhs of the most recent objective cut
       Count       stalled_penalty_updates_; //< Consecutive penalty updates without movement
       bool        stalled_out_ = false;     //< See stalled_out()
+      StatusCode  status_pre_tail_ = StatusCode::INPROGRESS;  // CENSUS #461
       bool        compute_hpr_bound_enabled_; //< Solve the HPR for a lower bound before the loop
       //@}
 

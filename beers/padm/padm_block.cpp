@@ -39,6 +39,23 @@ subsolve_trace()
   return on;
 }
 
+// CENSUS #461: FNV-1a over the bytes of a vector, to tell which parts of a
+// block's model changed between solves (matrix, bounds, row sides, costs).
+template <typename T>
+inline unsigned long long
+census_hash(const std::vector<T>& v,
+            unsigned long long h = 1469598103934665603ULL)
+{
+  const unsigned char* p = reinterpret_cast<const unsigned char*>(v.data());
+  const std::size_t n = v.size() * sizeof(T);
+  for (std::size_t i = 0; i < n; ++i)
+    {
+      h ^= p[i];
+      h *= 1099511628211ULL;
+    }
+  return h;
+}
+
 // The thread policy of a block LP whose solver object was given `threads`:
 // a serial block runs serially on whatever thread solves it (the swap
 // hgs_optimize makes for a solver object), any other count is the solver's
@@ -536,6 +553,27 @@ PadmBlock::solve_model(Real time_limit, double tick_clamp,
           ::beers::util::hgs_param(m, util::SolverRealParam::TIME_LIMIT,
                                    std::max(Real(0), Real(time_limit) - spent),
                                    false);
+          if (tracing)  // CENSUS #461: what changed since the last solve
+            {
+              const HighsLp& lp = m.getLp();
+              unsigned long long ha = padm_block_detail::census_hash(lp.a_matrix_.start_);
+              ha = padm_block_detail::census_hash(lp.a_matrix_.index_, ha);
+              ha = padm_block_detail::census_hash(lp.a_matrix_.value_, ha);
+              ha = padm_block_detail::census_hash(lp.integrality_, ha);
+              unsigned long long hb = padm_block_detail::census_hash(lp.col_lower_);
+              hb = padm_block_detail::census_hash(lp.col_upper_, hb);
+              unsigned long long hr = padm_block_detail::census_hash(lp.row_lower_);
+              hr = padm_block_detail::census_hash(lp.row_upper_, hr);
+              const unsigned long long hc =
+                padm_block_detail::census_hash(lp.col_cost_);
+              std::fprintf(stderr,
+                           "[padm-mipmodel] block=%s m=%d n=%d hA=%016llx "
+                           "hB=%016llx hR=%016llx hC=%016llx start=%d "
+                           "complete_s=%.5f\n",
+                           tag.block, int(lp.num_row_), int(lp.num_col_), ha,
+                           hb, hr, hc, int(!mip_start.empty()),
+                           double(spent));
+            }
         }
       ::beers::util::hgs_optimize(m, mip_start);
     }
@@ -562,6 +600,21 @@ PadmBlock::solve_model(Real time_limit, double tick_clamp,
         double(std::max<HighsInt>(0, m.getInfo().simplex_iteration_count)),
         mip_nnz));
       mip_work_ += mip_seen;
+      // CENSUS #461: the distance of the answer to the start it was given
+      double census_dist = -1.0;
+      if (tracing && !mip_start_.empty()
+          && m.getSolution().col_value.size() == mip_start_.size())
+        {
+          census_dist = 0.0;
+          for (std::size_t j = 0; j < mip_start_.size(); ++j)
+            census_dist = std::max(census_dist,
+              std::fabs(m.getSolution().col_value[j] - mip_start_[j]));
+        }
+      if (tracing)
+        std::fprintf(stderr, "[padm-subsolve-x] dist_to_start=%.3g "
+                     "full_wall=%.5f\n", census_dist,
+                     std::chrono::duration<double>(
+                       std::chrono::steady_clock::now() - wall_entry).count());
       if (tracing)
         std::fprintf(stderr,
                      "[padm-subsolve] block=%s mip status=%d wall=%.4f "
