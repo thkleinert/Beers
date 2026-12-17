@@ -94,6 +94,18 @@ class HighsMipSolver {
   // its limit checks, in its presolve (HPresolve::checkTimeLimit) and in its
   // complementarity probe passes (ProbePass).
   const std::atomic<bool>* tree_stop = nullptr;
+  // The solve whose free-memory floor a sub-MIP stops on: the solve that
+  // runs a guessed-cutoff call (solveSubMip), inherited by that sub-MIP's
+  // own sub-MIPs; null otherwise.  It exists at one thread too, where
+  // tree_stop is null.
+  const HighsMipSolverData* memory_floor_owner = nullptr;
+  // The sub-MIP's stop from the solve that runs it: tree_stop is set, or the
+  // free-memory floor of memory_floor_owner is reached (its
+  // freeMemoryFloorReached, which latches the floor; between its readings a
+  // test is one clock read).  The poll of the entry check after presolve,
+  // the limit checks, presolve and the complementarity probe passes; false
+  // without either channel.
+  bool stopRequested() const;
   // Where the separators of this solve count their statistics: the object
   // run() creates in this solve's MIP data for a top-level solve, and the
   // starting solve's object for a sub-MIP (solveSubMip), so a sub-MIP's

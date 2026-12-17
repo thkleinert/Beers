@@ -97,7 +97,6 @@ set(_beers_slow_tests
   beers_node_relaxation_seam_correctness
   beers_policy_gate_anchor
   # Serial (RUN_SERIAL) wall-clock races.
-  beers_floor_during_submip_root
   beers_node_padm_load_independent)
 foreach(_test IN LISTS _beers_slow_tests)
   if(TEST ${_test})

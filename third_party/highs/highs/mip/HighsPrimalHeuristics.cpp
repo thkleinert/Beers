@@ -97,7 +97,8 @@ bool HighsPrimalHeuristics::solveSubMip(
     double fixingRate, std::vector<double> colLower,
     std::vector<double> colUpper, HighsInt maxleaves, HighsInt maxnodes,
     HighsInt stallnodes, double guessed_objective_bound,
-    int64_t lp_iteration_limit, const std::atomic<bool>* tree_stop) {
+    int64_t lp_iteration_limit, const std::atomic<bool>* tree_stop,
+    const HighsMipSolverData* memory_floor_owner) {
   // A finite guessed_objective_bound searches below a guess instead of below
   // the incumbent (runGuessedCutoffSubMip).  The guess is not a valid
   // cutoff of the model, so nothing the sub-MIP concludes leaves it: its
@@ -192,6 +193,10 @@ bool HighsPrimalHeuristics::solveSubMip(
   submipsolver.submip_lp_iteration_limit = lp_iteration_limit;
   // A stop flag handed in, or the one this MIP watches itself.
   submipsolver.tree_stop = tree_stop ? tree_stop : mipsolver.tree_stop;
+  // The same for the free-memory floor the sub-MIP stops on.
+  submipsolver.memory_floor_owner = memory_floor_owner
+                                        ? memory_floor_owner
+                                        : mipsolver.memory_floor_owner;
   submipsolver.separation_diagnostics_ = mipsolver.separation_diagnostics_;
   HighsPseudocostInitialization pscostinit(worker.getPseudocost(), 1);
   submipsolver.pscostinit = &pscostinit;

@@ -191,8 +191,11 @@ bool ProbePass::run() {
   // the column pairs it evaluated -- the unscanned column remainder in
   // descending order with fresh stall counters.
   if (!proved) runPropagationSweep();
-  if (redcost_on && !proved && use_lp) redcostFixAtPassBase();
-  if (use_lp && !proved) runPreSniff();
+  // A stop of the solve that runs this sub-MIP, seen by a scan of the
+  // sweep, also skips the two LP solves between the scans.
+  if (redcost_on && !proved && use_lp && !stop_requested)
+    redcostFixAtPassBase();
+  if (use_lp && !proved && !stop_requested) runPreSniff();
   scanColumnPairs();
   scanRowPairs();
   if (descendingFallbackDue()) runDescendingFallback();
@@ -548,14 +551,17 @@ void ProbePass::logCensusPass() {
 
 // Wall-clock stop for the pass (see the header comment): checked at the
 // same granularity as `cancel`, i.e. between forced-LP evaluations.  In a
-// sub-MIP that the asynchronous tree runs inline (a guessed-cutoff call),
-// the tree's stop flag ends the pass as well: the pass is where such a
-// call spends its root (on mod010 about 1.8 s of a call), and no limit
-// check of the sub-MIP runs inside it.  The main MIP has no stop flag.
+// sub-MIP that the tree runs inline (a guessed-cutoff call), the tree's
+// stop flag and the free-memory floor of the solve that runs it
+// (stopRequested) end the pass as well: the pass is where such a call
+// spends its root (on mod010 about 1.8 s of a call), and no limit check of
+// the sub-MIP runs inside it.  The main MIP has neither.  Such a stop is
+// remembered (stop_requested), so the pass starts no LP solve after it.
 bool ProbePass::pastDeadline() {
-  return (deadline < kHighsInf && mipsolver.timer_.read() >= deadline) ||
-         (mipsolver.tree_stop &&
-          mipsolver.tree_stop->load(std::memory_order_relaxed));
+  if (deadline < kHighsInf && mipsolver.timer_.read() >= deadline)
+    return true;
+  if (mipsolver.stopRequested()) stop_requested = true;
+  return stop_requested;
 }
 
 // One PROBELP line: kind, HighsLpRelaxation status, LP status, iterations,

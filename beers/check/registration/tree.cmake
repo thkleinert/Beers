@@ -542,57 +542,73 @@ beers_test(NAME beers_async_tree_memory
                    "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
   TIMEOUT 600 PROCESSORS 2)
 
-# A guessed-cutoff sub-MIP call that starts with the tree's stop set ends
-# at once, before it counts an LP iteration (issue #288: in the
-# asynchronous tree the workers test the free-memory floor at each pass of
-# their loop, and their stop ends the call through the tree's stop flag).
-# floor_hold (LD_PRELOAD) raises the solver's resident set past the
-# floor's 1 GB gate at the call's start and holds the call until a worker
-# has tripped the floor, so the call starts with the stop set whatever the
-# machine's speed.  The polls inside a sub-MIP that is already working are
-# covered by beers_floor_during_submip_root, which is a timing test.  The
-# run switches the tree's restarts off: decided at the tree's wall-clock
-# pauses, one can put the tree back on one worker just before the call.
-# One race is left: the other workers test the floor only while their
-# loops run, and a worker task the scheduler did not hand over stays
-# queued until worker 0 wakes it at the top of its loop.  When the call
-# comes before that, the three scheduler threads sleep and no worker reads
-# the floor (seen in 3 of 264 runs: the hold then ends after 120 s and the
-# test fails).  A solver-side seam would close it: worker 0 waking every
-# queued worker before it starts a call.  PROCESSORS 4: the -j 4 run keeps
-# four threads busy, so ctest runs it alone on a smaller machine.  The
-# memory probe reads /proc, and floor_hold interposes glibc functions:
+# A guessed-cutoff sub-MIP reads the free-memory floor of the solve that
+# runs it at its own polls (HighsMipSolver::stopRequested; issues #288,
+# #325, #473), so a floor that trips during a call ends the call and the
+# solve stops with the memory status, whether or not another worker of the
+# asynchronous tree reads the floor meanwhile.  floor_hold (LD_PRELOAD)
+# raises the solver's resident set past the floor's 1 GB gate in a thread
+# of the call (check_floor_during_submip.py says when and what each case
+# asserts).
+#
+# The entry cases raise it at the call's start and hold the calling thread
+# 0.5 s, more than the 0.25 s between two floor readings, so the call's
+# first floor test trips the floor and the call spends no LP iteration.
+# This does not depend on the machine's speed: a hold under load only
+# lasts longer.  At -j 1 nothing but the call reads the floor, and it has
+# no tree stop flag.
+#
+# The probe cases raise it inside the first floor reading the call's
+# sub-MIP makes from its complementarity root probe, so the call's own
+# reading trips the floor while its sub-MIP works.  What stays on the
+# clock: a reading of the call must fall inside its root probe (about 1.8 s
+# of the call on mod010, against one reading per 0.25 s; at -j 4 the call
+# shares the readings with the other workers); without one the call runs
+# to its LP iteration limit and the case fails with "no floor reading of
+# the call's root probe".  At -j 1 the case also reads the probe LP census
+# (BEERS_LP_PROBE_LOG) and asserts that the probe solved no LP of its pass
+# after the poll that tripped the floor.  The sweep case pauses the calling
+# thread past one reading interval at the pass's warm base solve, so the
+# poll that trips the floor is one of the propagation-only sweep, which
+# the pass's base re-solve and pre-sniff solve follow.  No assertion bounds
+# a wall-clock delay.
+#
+# The memory probe reads /proc, and floor_hold interposes glibc functions:
 # Linux only.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  add_library(beers_rss_ballast MODULE rss_ballast.cpp)
-  target_link_libraries(beers_rss_ballast PRIVATE Threads::Threads)
   add_library(beers_floor_hold MODULE floor_hold.cpp)
-  target_link_libraries(beers_floor_hold PRIVATE Threads::Threads)
+  target_link_libraries(beers_floor_hold PRIVATE Threads::Threads
+                        ${CMAKE_DL_LIBS})
   beers_test(NAME beers_submip_call_starting_stopped
              COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_floor_during_submip.py"
                      "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
-                     "$<TARGET_FILE:beers_floor_hold>" entry
+                     "$<TARGET_FILE:beers_floor_hold>" entry 4
     TIMEOUT 600 PROCESSORS 4)
-  # The free-memory floor trips while the call's sub-MIP works and ends
-  # the call promptly (issues #288, #325): the ballast is placed from a
-  # thread of its own once the script has read the call's start line, and
-  # the stop delay is bounded: the stop comes while the call's sub-MIP is
-  # in its complementarity root probe, which polls the tree's stop flag,
-  # so the call ends within 1 s of the moment the floor can trip (measured
-  # 0.1 to 0.3 s on an idle machine; 1.6 to 1.7 s for a probe that runs to
-  # its end).  It races a floor reading (one per 0.25 s of solve time)
-  # against the call's work and bounds a wall-clock delay, so it runs
-  # alone (RUN_SERIAL TIMING).  Holding the call at the probe's entry, as
-  # the case above holds it at its start, kept the other threads from
-  # their loops in about one run in fifteen; a deterministic form needs
-  # the solver to say at which sub-MIP LP iteration or probe evaluation
-  # the floor latch was set (a -V line at the call's end), or a test hook
-  # that sets the latch at a given evaluation of the call's root probe.
-  beers_test(NAME beers_floor_during_submip_root
+  beers_test(NAME beers_submip_call_starting_stopped_j1
              COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_floor_during_submip.py"
                      "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
-                     "$<TARGET_FILE:beers_rss_ballast>" delay 1.0
-    TIMEOUT 600 PROCESSORS 4 RUN_SERIAL TIMING)
+                     "$<TARGET_FILE:beers_floor_hold>" entry 1
+    TIMEOUT 600 PROCESSORS 1)
+  # The probe cases find the root probe on the stack by the library's
+  # dynamic symbols (beers::mip::ProbePass), which a static build does not
+  # export.
+  if(BUILD_SHARED_LIBS)
+    beers_test(NAME beers_floor_during_submip_root
+               COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_floor_during_submip.py"
+                       "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
+                       "$<TARGET_FILE:beers_floor_hold>" probe 4
+      TIMEOUT 600 PROCESSORS 4)
+    beers_test(NAME beers_floor_during_submip_root_j1
+               COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_floor_during_submip.py"
+                       "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
+                       "$<TARGET_FILE:beers_floor_hold>" probe 1
+      TIMEOUT 600 PROCESSORS 1)
+    beers_test(NAME beers_floor_during_submip_sweep_j1
+               COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_floor_during_submip.py"
+                       "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
+                       "$<TARGET_FILE:beers_floor_hold>" sweep 1
+      TIMEOUT 600 PROCESSORS 1)
+  endif()
 endif()
 
 # The heuristic hook's node call point under the parallel tree (issue
