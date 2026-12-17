@@ -90,6 +90,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   `BEERS_TEST_PADM_LANES_SEQUENTIAL` are read in `HeuristicOptions::resolve`,
   and the dual-vertex search's walk parameters are `HeuristicOptions::DvsWalk`
   instead of fields of `RootPrimalConfig`; no change in behaviour.
+- The user heuristic host is split into its units: the context and sink of a
+  call (`beers/core/user_heuristic_call.{h,cpp}`), the services
+  (`user_heuristic_services.cpp`) and the scheduling
+  (`user_heuristic_host.cpp`), with unchanged function bodies; the root and
+  node certification stay separate, their stop and charge rules differ.
+  Closes the backlog item (#562).
 - The node route's engine solve takes its mode (cold route, primal
   simplex, auxiliary LP, work left) as a `SolveMode` parameter instead of
   member flags set before the call and reset after it; no change in

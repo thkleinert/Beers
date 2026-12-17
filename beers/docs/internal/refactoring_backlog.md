@@ -63,10 +63,6 @@ the same code and start after it is merged.
   that every driver's `point_in_hand` calls back into the pass. Give each
   value one writer and pass the round's state explicitly. One step can
   change the heuristics report.
-- **`user_heuristic_host.cpp` is three units.** The context and sink classes,
-  the two services (`follower_response` and the completion), and the
-  scheduling. Certification of a candidate under a budget is written once
-  for the root path and once for the node path.
 - **Smaller.** Every driver constructor takes the same six shared
   references; the strategy-cut diagnostic lives in `HeuristicReport` and
   keeps a counter on the manager; `KktView` exposes the whole lower-level
