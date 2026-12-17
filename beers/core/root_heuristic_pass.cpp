@@ -62,7 +62,6 @@ namespace beers
           injector_(injector), report_(report), m_(m), v_(v),
           model_(v.model), data_out_(data_out),
           data_in_(data_in),
-          rpc_(root_primal_config()),
           entry_primal_bound_(data_out->mip_primal_bound),
           user_bits_(user_bits),
           user_cp_(user_bits == unsigned(HeuristicCallPoint::kRootDone)
