@@ -89,11 +89,6 @@ the same code and start after it is merged.
 
 ## MIP layer (`beers/mip`, `beers/forked/mip`)
 
-- **Root probe.** `HighsMipSolverData::complementarityRootProbe`
-  (`beers/mip/MipSolverDataProbe.cpp`) is one function of about 470 lines,
-  and `probePass` is a one-line forwarder. The admission of the root probe
-  and that of the cutoff check are two different rules (per-pass budget with
-  a floor after a restart against a total), so they stay two functions.
 - **`HighsLpRelaxation` holds about 60 Beers fields**, among them the face
   lane's cluster; its copy constructor decides field by field what a copy
   keeps, and seven solve-purpose flags are set and cleared in pairs at about

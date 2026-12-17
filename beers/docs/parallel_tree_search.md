@@ -388,7 +388,7 @@ tree (an infeasible global domain, or a node, leaf, time, memory or
 objective-target limit) or the floor is reached, no call starts and a
 running call ends at the sub-MIP's next limit check; its presolve
 (`HPresolve::checkTimeLimit` and the probing loop) and its
-complementarity root probe (`probePass`) poll them as well, so a
+complementarity root probe (`ProbePass`) poll them as well, so a
 stop that comes during them ends the call within a few milliseconds.
 A floor the call latched stops the tree at the next pass of any worker's
 loop, which sets the stop flag, and at `-j 1` at the serial tree's next

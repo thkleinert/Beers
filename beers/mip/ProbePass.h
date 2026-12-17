@@ -179,7 +179,7 @@ ProbeValueVerdict probeValueVerdict(const ProbeValueVerdictInput& in);
 // run() once, which returns true iff root closure was proved.  run() is the
 // sequence of the phases; the data members are the state the phases share.
 //
-// Threads.  The parallel root pass (complementarityRootProbe) runs one
+// Threads.  The parallel root pass (RootProbe::runParallelPass) runs one
 // ProbePass per worker, worker 0 on the main thread and the others on side
 // threads, each object with its own domain, LP copy, decision list and sinks;
 // every data member below is private to its object's thread.  What the

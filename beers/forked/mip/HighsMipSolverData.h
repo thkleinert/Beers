@@ -523,16 +523,6 @@ struct HighsMipSolverData {
   // snapshots -> safe off-thread. Shared by the serial root probe and the
   // parallel pass's workers (so they are not weaker copies).
   void applyRootRedcostCaps(HighsDomain& dom, double cutoff);
-  // THE one complementarity probe pass -- shared by the serial root probe and
-  // the parallel pass's workers (caps + LP warm-up + column/row probing +
-  // yield-stall): constructs a beers::mip::ProbePass and runs it.  Knobs and
-  // by-product sinks in the structs of ProbePass.h. Returns true iff root
-  // closure was proved.
-  bool probePass(HighsDomain& dom, HighsLpRelaxation* lp, double cutoff,
-                 const std::vector<size_t>& order, size_t stall_limit,
-                 std::atomic<bool>& cancel, std::vector<HighsDomainChange>& out,
-                 const beers::mip::ProbePassConfig& config,
-                 const beers::mip::ProbePassOutputs& outputs);
   // One-shot FBBT of a harvested probe proof against the global domain
   // (main thread only): derives bound tightenings from sum vals*x <= rhs
   // over the current global bounds. Returns the number of changes.

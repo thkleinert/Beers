@@ -15,7 +15,7 @@
 #include <cstdint>
 
 // Guard for the parallel root probe's side workers (issue #125).  A side
-// worker runs probePass on its own std::thread beside the main thread; it
+// worker runs a ProbePass on its own std::thread beside the main thread; it
 // must not touch shared MIP state (clique table, live global domain,
 // incumbent, shared profiler).  ProbeSideThreadScope marks the thread for
 // the worker's lifetime; probeSideThreadNote() at the shared-state entry

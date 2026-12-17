@@ -155,7 +155,7 @@ class HighsLpRelaxation {
   // explicitly on the worker's copy of the main probe LP, and carried by the
   // copy constructor together with the proof context below: a copy of a
   // side-thread LP is made and solved on that same thread (the pre-sniff
-  // copy in probePass), so it must keep the same rules.  The copy of a
+  // copy in ProbePass), so it must keep the same rules.  The copy of a
   // main-thread LP stays a main-thread LP.  (issue #125)
   bool side_thread_mode_ = false;
   // Non-null while shared writes are deferred (the parallel root probe, on

@@ -6,9 +6,10 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/mip/ComplProbeSettings.h
- * @brief The settings the complementarity root probe (MipSolverDataProbe.cpp)
- * and its probe pass (ProbePass.cpp) share: the per-solve iteration cap of a
- * probe LP, the latched environment snapshot and the probe LP census file.
+ * @brief The settings the complementarity root probe (RootProbe.cpp,
+ * MipSolverDataProbe.cpp) and its probe pass (ProbePass.cpp) share: the
+ * per-solve iteration cap of a probe LP, the latched environment snapshot,
+ * the probe LP census file and the probe's log switch.
  */
 #ifndef BEERS_MIP_COMPL_PROBE_SETTINGS_H_
 #define BEERS_MIP_COMPL_PROBE_SETTINGS_H_
@@ -42,6 +43,9 @@ const ProbeEnvConfig& probeEnv();
 // base re-solve, pre-sniff copy), one PROBEPASS line per pass and one
 // PROBEDEC line with the pass's decided sides.  nullptr when off.
 FILE* probeCensusFile();
+// diagnostic (BEERS_COMPL_REDCOST_LOG=1): the reduced-cost tightening and
+// root probe log lines ([compl-redcost], [compl-probe]).
+bool complRedcostLog();
 
 }  // namespace mip
 }  // namespace beers
