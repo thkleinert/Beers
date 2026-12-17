@@ -441,9 +441,9 @@ struct TestOverrides {
   // dirty work exceeds kVerifyFullFraction * (2 nnz(A) + n + m) (the full
   // pass's work), and on every
   // kVerifyFullPeriod-th verification.
-  bool incrementalVerify = true;
   // Activations (restore by tag) keep the incremental verification base,
   // marking what differs between the live state and the checkpoint dirty.
+  bool incrementalVerify = true;
   // DSE weight update in primal iterations: exact (one tau FTRAN each, so
   // a following dual solve starts from exact weights) or the max rule (no
   // tau FTRAN, as Config::weightUpdate = 2).  -1 (default) follows the dual

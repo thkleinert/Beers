@@ -1116,8 +1116,9 @@ void testRefinePrimal() {
 // Free-column rule (perturbFreeAbort 0, 5): with the rule (one free column
 // of three counts here) the LP runs without entry perturbation from the
 // load on (the reference solver's found-free -> phase-1-unbounded ->
-// cleanup outcome); without it the solve is perturbed and repaired.  Both
-// reach the optimum.
+// cleanup outcome); without it the solve is perturbed and the wrong sign
+// the perturbation of the basic column x1 creates is repaired by a cost
+// shift.  Both reach the optimum.
 //   min x2; r0: x0 + x1 = 1; r1: x0 + x2 >= 2; x0 free, x1, x2 in [0, 10].
 void testPerturbFreeAbort() {
   Dense A{2, 3, std::vector<double>(6, 0.0)};
@@ -1145,15 +1146,16 @@ void testPerturbFreeAbort() {
           tag + ": " + statusName(r.status) + " " + fmt(r.objective));
     const Counters& c = ds.counters();
     if (mode == 0)
-      check(c.perturbFreeSkips == 0 && c.entryPerturbations == 1,
-            tag + ": control not perturbed (skips " + std::to_string(c.perturbFreeSkips) + ")");
+      check(c.perturbFreeSkips == 0 && c.entryPerturbations == 1 && c.perturbRepairShifts >= 1,
+            tag + ": control not perturbed and repaired (skips " + std::to_string(c.perturbFreeSkips) +
+                ", repair shifts " + std::to_string(c.perturbRepairShifts) + ")");
     else
       check(c.perturbFreeSkips == 1 && c.entryPerturbations == 0,
             tag + ": structural rule did not fire (skips " + std::to_string(c.perturbFreeSkips) + ")");
     const Kkt kk = kktCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds);
     check(kk.ok(1e-7), tag + ": kkt " + kk.str());
     std::cout << tag << ": skips=" << c.perturbFreeSkips << " perturbations=" << c.entryPerturbations
-              << " iterations=" << r.iterations << '\n';
+              << " repair_shifts=" << c.perturbRepairShifts << " iterations=" << r.iterations << '\n';
   }
 }
 

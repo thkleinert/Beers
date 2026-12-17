@@ -1282,7 +1282,7 @@ void DualSimplex::tieLadder(Pivot& P) {
   // No ladder after a primal finish (primalFinish): its shifts are the
   // wrong signs the next removal would leave.
   bool ties = degenerateSteps_ >= overrides_.perturbAfterDegenerate &&
-              (cfg_.standalone || !(cfg_.perturbFreeAbort == 5 && perturbFreeAborted_)) && !tieLadderOff_ &&
+              (cfg_.standalone || !perturbFreeAborted_) && !tieLadderOff_ &&
               primalFinishesThisSolve_ == 0;
   const bool pinGate = ties && overrides_.tiePinnedGate && (overrides_.tiePinnedMinRows <= 0 || m_ >= overrides_.tiePinnedMinRows);
   bool ladderDone = false;
