@@ -126,15 +126,6 @@ TEST_CASE("completion-is-the-follower-optimum-at-the-leader", "[greedy]") {
   CHECK(g->best_obj() == Approx(-12.0).margin(1e-9));
 }
 
-TEST_CASE("completion-is-returned-whatever-the-incumbent", "[greedy]") {
-  // A point is returned when one was produced: the completion takes no
-  // incumbent, so a point that does not beat the solver's incumbent is
-  // returned too (the polish may still improve a dominated point).
-  auto g = completion(bard());
-  CHECK(g->run({3.0}, kCap));
-  CHECK(g->best_obj() == Approx(-7.0).margin(1e-9));
-}
-
 TEST_CASE("completion-takes-the-follower-lp-vertex-on-a-tie", "[greedy]") {
   // Fork at x = 1/2: every y with y1 + y2 = 1/2 is a follower optimum and
   // the leader prefers y1 = 1/2.  The completion keeps no tie-break: it
@@ -479,6 +470,22 @@ TEST_CASE("driver-completes-the-published-leader", "[greedy][driver]") {
   REQUIRE(h.results.heur_results_.size() == 1);
   CHECK(h.results.heur_results_[0].name == "greedy-root");
   CHECK(h.results.heur_results_[0].has_obj);
+}
+
+TEST_CASE("driver-returns-a-completion-that-does-not-beat-the-incumbent",
+          "[greedy][driver]") {
+  // A completion worse than the incumbent is still the driver's candidate:
+  // it is the polish's input, and the MIP's acceptance gate refuses it on
+  // its own.
+  GreedyHarness h(bard());
+  h.out.mip_primal_bound = -100.0;
+  h.out.mip_solution = {3.0, 6.0, 0, 0, 0, 0, 0};
+  const bool found = h.driver.greedy_compute_root(&h.out);
+  REQUIRE(found);
+  const HeurCandidate c = h.driver.greedy_candidate(found);
+  CHECK(c.found);
+  CHECK(c.obj == Approx(-7.0).margin(1e-9));
+  CHECK(c.obj > h.out.mip_primal_bound);
 }
 
 TEST_CASE("driver-completion-on-the-ledger", "[greedy][driver]") {
