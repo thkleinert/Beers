@@ -224,8 +224,9 @@ struct MipCounters {
   // The env-gated complementarity separator statistics of this solve and
   // of its sub-MIPs (HighsMipSolver::separation_diagnostics_), printed
   // by HighsMipSolver::reportSolveDiagnostics.  Created by HighsMipSolver::
-  // run for a top-level solve only; a sub-MIP counts into its starting
-  // solve's object and leaves this empty.
+  // run unless the solver is a sub-MIP that was handed the object of the
+  // solve above it (HighsPrimalHeuristics::solveSubMip), which leaves this
+  // empty.
   std::unique_ptr<SeparationDiagnostics> separation_diagnostics;
   // The accounts of the solve's own work W (SolveWork.h; read through
   // HighsMipSolverData::solveWork).  Cumulative over the solve, restarts

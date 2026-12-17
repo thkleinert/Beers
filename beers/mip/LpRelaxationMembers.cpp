@@ -588,112 +588,32 @@ bool HighsLpRelaxation::rowBoundsLocallyModified(
   return false;
 }
 
-namespace {
-// Per-process aggregation for BEERS_COUPLING_STATS.  Dumped by the destructor
-// (one solver process == one instance), so we get a single summary line block
-// per run without flooding stderr over millions of node LPs.
-struct CouplingStatsAgg {
-  std::mutex mu;
-  std::vector<char> is_lambda;  // over LP structural columns
-  bool lambda_built = false;
-  bool active = false;
-  int64_t total = 0;         // node LP solves counted
-  int64_t with_coupling = 0; // solves with >=1 coupling cut row (k>=1)
-  int64_t total_cut_rows = 0;
-  int64_t coupling_pool = 0;   // coupling rows that are global pool cuts
-  std::map<int, int64_t> khist;  // k_present -> #solves
-  int max_k = 0;
-  // ACTIVE (binding) coupling = the cut's slack is NONBASIC at the vertex, so
-  // it puts a structural in the border pivot row (real Schur border).  A
-  // present-but-slack coupling cut keeps the basis block-triangular (trivial
-  // unit pivot) and does NOT count.  k_active is the true border width.
-  int64_t with_coupling_active = 0;
-  std::map<int, int64_t> khist_active;  // k_active -> #solves
-  int max_k_active = 0;
-  int64_t coupling_active_pool = 0;
-  int64_t no_basis = 0;  // solves where basis was unavailable (k_active skipped)
-  ~CouplingStatsAgg() {
-    if (!active || total == 0) return;
-    const double p0 = 100.0 * (double)(total - with_coupling) / (double)total;
-    const double p1 = 100.0 * (double)with_coupling / (double)total;
-    const double pa0 =
-        100.0 * (double)(total - with_coupling_active) / (double)total;
-    const double pa1 = 100.0 * (double)with_coupling_active / (double)total;
-    std::fprintf(stderr, "\n[coupling-stats] node LP solves counted: %lld\n",
-                 (long long)total);
-    std::fprintf(stderr, "[coupling-stats] --- PRESENT (cut in LP) ---\n");
-    std::fprintf(stderr,
-                 "[coupling-stats]   k==0 (decoupled): %lld (%.2f%%)\n",
-                 (long long)(total - with_coupling), p0);
-    std::fprintf(stderr,
-                 "[coupling-stats]   k>=1: %lld (%.2f%%)\n",
-                 (long long)with_coupling, p1);
-    std::fprintf(stderr,
-                 "[coupling-stats]   coupling cut rows: pool=%lld;"
-                 " total cut rows scanned=%lld\n",
-                 (long long)coupling_pool, (long long)total_cut_rows);
-    std::fprintf(stderr, "[coupling-stats]   k_present histogram (k:count):");
-    for (const auto& kv : khist)
-      std::fprintf(stderr, " %d:%lld", kv.first, (long long)kv.second);
-    std::fprintf(stderr, "  (max k=%d)\n", max_k);
-    std::fprintf(stderr,
-                 "[coupling-stats] --- ACTIVE (binding, nonbasic slack ="
-                 " true Schur border) ---\n");
-    std::fprintf(stderr,
-                 "[coupling-stats]   k_active==0 (basis decoupled): %lld"
-                 " (%.2f%%)\n",
-                 (long long)(total - with_coupling_active), pa0);
-    std::fprintf(stderr,
-                 "[coupling-stats]   k_active>=1: %lld (%.2f%%)\n",
-                 (long long)with_coupling_active, pa1);
-    std::fprintf(stderr,
-                 "[coupling-stats]   active coupling rows: pool=%lld\n",
-                 (long long)coupling_active_pool);
-    std::fprintf(stderr, "[coupling-stats]   k_active histogram (k:count):");
-    for (const auto& kv : khist_active)
-      std::fprintf(stderr, " %d:%lld", kv.first, (long long)kv.second);
-    std::fprintf(stderr, "  (max k_active=%d)\n", max_k_active);
-    if (no_basis)
-      std::fprintf(stderr,
-                   "[coupling-stats]   (%lld solves had no valid basis;"
-                   " k_active skipped there)\n",
-                   (long long)no_basis);
-  }
-};
-CouplingStatsAgg g_coupling_stats;
-}  // namespace
-
 void HighsLpRelaxation::recordCouplingStats() const {
-  static const bool enabled = std::getenv("BEERS_COUPLING_STATS") != nullptr;
-  if (!enabled) return;
+  beers::mip::SeparationDiagnostics* diag = mipsolver.separation_diagnostics_;
+  if (diag == nullptr || !diag->coupling.enabled) return;
   // Side-thread copies solve probe LPs, not real node bounds.
   if (side_thread_mode_) return;
 
-  CouplingStatsAgg& S = g_coupling_stats;
-  std::lock_guard<std::mutex> guard(S.mu);
-  S.active = true;
+  // The lambda columns of this LP's model.  .second is the lambda (dual)
+  // column for BOTH pair kinds; row pairs' .first is a row, not a column, so
+  // only .second is taken.  These indices live in the LP-relaxation column
+  // space (see rowBoundsLocallyModified).
   const HighsInt ncol = lpsolver.getNumCol();
-  if (!S.lambda_built) {
-    S.lambda_built = true;
-    S.is_lambda.assign((size_t)ncol, 0);
-    // .second is the lambda (dual) column for BOTH pair kinds; row pairs'
-    // .first is a row, not a column, so only .second is taken.  These indices
-    // live in the LP-relaxation column space (see rowBoundsLocallyModified).
-    for (const auto& p : mipsolver.model_->bilevel_.pairs)
-      if (p.second >= 0 && p.second < ncol) S.is_lambda[p.second] = 1;
-    for (const auto& p : mipsolver.model_->bilevel_.row_pairs)
-      if (p.second >= 0 && p.second < ncol) S.is_lambda[p.second] = 1;
-  }
+  std::vector<char> is_lambda((size_t)ncol, 0);
+  for (const auto& p : mipsolver.model_->bilevel_.pairs)
+    if (p.second >= 0 && p.second < ncol) is_lambda[p.second] = 1;
+  for (const auto& p : mipsolver.model_->bilevel_.row_pairs)
+    if (p.second >= 0 && p.second < ncol) is_lambda[p.second] = 1;
 
   // Basis row status distinguishes a binding cut (nonbasic slack -> real Schur
   // border) from a present-but-slack one (basic slack -> basis stays
   // block-triangular).  row_status[r] aligns 1:1 with lprows[r].
   const bool have_basis =
       lpsolver.basisValid() && lpsolver.getNumRow() == (HighsInt)lprows.size();
-  if (!have_basis) ++S.no_basis;
 
   int k = 0;         // present coupling cut rows
   int k_active = 0;  // binding coupling cut rows (nonbasic slack)
+  int64_t cut_rows = 0;
   const HighsInt nrows = (HighsInt)lprows.size();
   for (HighsInt r = 0; r < nrows; ++r) {
     const LpRow::Origin origin = lprows[r].origin;
@@ -701,7 +621,7 @@ void HighsLpRelaxation::recordCouplingStats() const {
     // only x/y/slacks, stationarity rows only lambda); default lazy-SD (mapped
     // template) adds no carrier model rows.  Only cut rows can couple.
     if (origin == LpRow::Origin::kModel) continue;
-    ++S.total_cut_rows;
+    ++cut_rows;
     HighsInt len;
     const HighsInt* inds;
     const double* vals;
@@ -709,7 +629,7 @@ void HighsLpRelaxation::recordCouplingStats() const {
     bool hasL = false, hasP = false;
     for (HighsInt t = 0; t < len; ++t) {
       const HighsInt c = inds[t];
-      if (c >= 0 && c < ncol && S.is_lambda[c])
+      if (c >= 0 && c < ncol && is_lambda[c])
         hasL = true;
       else
         hasP = true;
@@ -717,16 +637,19 @@ void HighsLpRelaxation::recordCouplingStats() const {
     }
     if (hasL && hasP) {
       ++k;
-      ++S.coupling_pool;
       // Binding iff the row's slack is nonbasic at the vertex.
-      const bool binding =
-          have_basis && rowBasisStatus(r) != LpBasisStatus::kBasic;
-      if (binding) {
+      if (have_basis && rowBasisStatus(r) != LpBasisStatus::kBasic)
         ++k_active;
-        ++S.coupling_active_pool;
-      }
     }
   }
+
+  // Tree workers and sub-MIPs record into the one object of the solve.
+  beers::mip::CouplingStats& S = diag->coupling;
+  std::lock_guard<std::mutex> guard(S.mu);
+  if (!have_basis) ++S.no_basis;
+  S.total_cut_rows += cut_rows;
+  S.coupling_pool += k;
+  S.coupling_active_pool += k_active;
   ++S.total;
   if (k > 0) ++S.with_coupling;
   ++S.khist[k];
