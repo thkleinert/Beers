@@ -97,6 +97,26 @@ namespace {
     t.note_work(100);
     expect(near(t.allowance(A::kN), 20 + 5) && near(t.left(A::kN), 5),
            "tree N is the root spend between O and N plus q W");
+    // a grant's cap is fixed at its admission: the account changing while
+    // the call runs does not move it, and the call's whole effort is
+    // charged at its end, also above the cap (an uncapped engine)
+    HeuristicLedger u;
+    const auto gu = u.admit(true, 1.0, inf);
+    expect(near(gu.cap, 5), "cap at admission");
+    u.charge(u.admit(true, 0.1, 2.0), 2.0);   // another call meanwhile
+    expect(near(gu.cap, 5) && near(u.left(A::kP), 3), "cap fixed at start");
+    u.charge(gu, 7.0);
+    expect(near(u.spent(A::kP), 9) && near(u.left(A::kP), 0),
+           "the whole effort charged, overdraw included");
+    // lanes: admitted together at launch (each with the account left then),
+    // charged at the join -- the root can overdraw by their caps
+    HeuristicLedger v;
+    const auto l1 = v.admit(false, 1.0, inf), l2 = v.admit(false, 1.0, inf);
+    expect(near(l1.cap, 45) && near(l2.cap, 45), "lanes admitted at launch");
+    v.charge(l1, 40);
+    v.charge(l2, 40);
+    expect(near(v.spent(A::kN), 80) && near(v.left(A::kN), 0),
+           "lanes charged at the join");
     std::cout << "heuristic ledger: allowances, admission, N -> P, lapse\n";
   }
 }

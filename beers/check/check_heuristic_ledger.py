@@ -9,10 +9,14 @@ LP iterations and ticks, and the same ledger line.
 
 Mode `nopoint`: mine-90-10_50_50 is bilevel infeasible, so every heuristic
 run starts without a point.  A low policy rate (BEERS_TICKS_PER_SEC) makes
-the runs' effort large against the root's no-point offset N = 45: the no-point
-account must be spent up to N and not beyond it by more than one run's
-overshoot, and a no-point run after that draws the point account or is
-refused (skipped), never N.
+the runs' effort large against the root's no-point offset N = 45.  At the
+end of the root N must be spent to within the largest floor (1) and not
+beyond it by more than the runs' measured overshoots past their caps (a
+DVS walk's effort past its cap, a PADM run's ticks past its tick limit,
+from their -V and BEERS_PADM_DEBUG lines).  After the root a no-point run
+may draw N only from the tree's share: the tree's N spend is at most
+q W (the allowance at the end less the root's spend, counted at most N)
+plus overshoot; the point account is never overdrawn beyond overshoot.
 """
 import os
 import re
@@ -64,30 +68,38 @@ if mode == "limits":
         print(f"{instance} {relaxation}: the same tree at -t {limits}: "
               f"{seen[0]}")
 elif mode == "nopoint":
+    tps = 2e6
     rc, out = solve("benchmark-pure-integer/mine-90-10_50_50", "lp-lp", 120,
-                    {"BEERS_TICKS_PER_SEC": "2e6"})
+                    {"BEERS_TICKS_PER_SEC": "2e6", "BEERS_PADM_DEBUG": "1"})
     assert rc == 2, out   # bilevel infeasible
     ledger = LEDGER.search(out)
     assert ledger, out
+    root = re.search(r"P (\S+) / spent (\S+), N (\S+) / spent (\S+)$",
+                     ledger["root"] or "")
+    assert root, ("the run must reach the tree", ledger.group(0))
+    n_root_alw, n_root = float(root.group(3)), float(root.group(4))
     n_alw, n_spent = float(ledger["na"]), float(ledger["ns"])
-    p_spent = float(ledger["ps"])
-    # the root's no-point offset is N = 45; after the root N is what the
-    # root spent of it plus q W, so the allowance at the end can differ
-    root_n = re.search(r"N (\S+) / spent", ledger["root"] or "")
-    assert root_n is None or float(root_n.group(1)) == 45.0, ledger.group(0)
-    rows = {m["name"].strip(): m for m in ROW.finditer(out)}
-    builtin = [m for name, m in rows.items()
-               if name.split(" (")[0] in ("Completion", "Polish", "PADM", "DVS")]
-    assert builtin, out
-    # one run's overshoot at most: a block solve between clamp checks, or
-    # the uncapped completion's run
-    overshoot = max(float(m["effort"]) for m in builtin if m["effort"] != "-")
-    assert n_spent <= n_alw + overshoot, (ledger.group(0), overshoot)
-    # N spent to its floor: nothing below the smallest floor (0.05) left
-    # unless every no-point consumer stopped on its own
-    assert n_spent >= 0.5 * n_alw, ("N not drawn", ledger.group(0))
-    print(f"mine-90-10_50_50: N {n_spent} of {n_alw}, P {p_spent}; "
-          f"rows {[(n, m['effort'], m['stops']) for n, m in rows.items()]}")
+    p_alw, p_spent = float(ledger["pa"]), float(ledger["ps"])
+    # the runs' overshoots past their caps, as measured
+    over = [max(0.0, float(e) - float(c)) for c, e in re.findall(
+        r"^\[dvs[^\]]*\] .* cap=(\S+) .* eff=(\S+) ", out, re.M)]
+    over += [max(0.0, float(u) - float(l)) / tps for u, l in re.findall(
+        r"^\[padm-(?:root|alt|lift|node)-dbg\] .*?ticks_used=(\S+) "
+        r"tick_limit=(\S+)", out, re.M)]
+    over += [max(0.0, float(u) - float(b)) / tps for b, u in re.findall(
+        r"^\[padm-node-dbg\] .*?budget_ticks=(\S+) ticks_used=(\S+)",
+        out, re.M)]
+    slack = sum(over) + 1e-6
+    assert n_root_alw == 45.0, ledger.group(0)
+    assert 45.0 - 1.0 <= n_root <= 45.0 + slack, (
+        "N at the end of the root", n_root, slack, ledger.group(0))
+    tree_share = n_alw - min(45.0, n_root)   # q W at the end
+    assert n_spent - n_root <= tree_share + slack, (
+        "the tree drew N beyond its share", ledger.group(0), slack)
+    assert p_spent <= p_alw + slack, ("P overdrawn", ledger.group(0), slack)
+    print(f"mine-90-10_50_50: root N {n_root} of 45 (overshoots {sum(over):.6f}),"
+          f" tree N {n_spent - n_root:.6f} of share {tree_share:.6f},"
+          f" P {p_spent} of {p_alw}")
 else:
     sys.exit(f"unknown mode {mode}")
 print("PASS")

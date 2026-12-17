@@ -298,6 +298,8 @@ namespace
     // service/pool exhaustion has separate work-based controls.
     if (which == "cap" || which == "sepa")
       setenv("BEERS_DETERMINISTIC", "0", 1);
+    if (which == "cap")
+      setenv("BEERS_VERBOSE", "1", 1);   // the report's user ledger line
     using Problem = hb::core::KktReformulation;
     using Solver = hb::core::Solver;
     Solver::Options options;
@@ -1373,11 +1375,41 @@ namespace
         check(num(result(out, "effort")) > 0.0 && num(result(out, "effort")) <= 0.3 + 1e-9,
               "cap: effort budget published (" + result(out, "effort") + ")");
         const double def = num(result(out, "deftl"));
-        // no time_cap: the user ledger's account left, P (5 + 0.05 W, less
-        // what uh-cap drew from it) or N (45, less uh-cap's 0.3)
-        check(def > 4.5 && def <= 45.0 + 1e-9,
-              "cap: default cap the user ledger's account left ("
-              + result(out, "deftl") + ")");
+        // no time_cap: the user ledger's account left.  The report's user
+        // ledger line says which account the two calls drew: uh-defcap's
+        // cap is that account's root allowance less what uh-cap spent of
+        // it (uh-defcap itself spends next to nothing).
+        std::smatch m;
+        const std::regex led(R"(user ledger at the end of the root: P (\S+) / spent (\S+), N (\S+) / spent (\S+);)");
+        check(std::regex_search(out, m, led), "cap: the report's user ledger line");
+        if (m.size() == 5)
+          {
+            const double p_alw = std::stod(m[1]), p_sp = std::stod(m[2]);
+            const double n_alw = std::stod(m[3]), n_sp = std::stod(m[4]);
+            // the two accounts' lefts are about 40 apart: the cap names one
+            const bool on_n = std::fabs(def - (n_alw - n_sp)) <= 0.1;
+            const bool on_p = std::fabs(def - (p_alw - p_sp)) <= 0.1;
+            check(on_n != on_p,
+                  "cap: default cap one user ledger account's left ("
+                  + result(out, "deftl") + "; P " + std::to_string(p_alw - p_sp)
+                  + ", N " + std::to_string(n_alw - n_sp) + ")");
+          }
+        // The user ledger is the user rows' alone: its spend at the end is
+        // what the user rows charged (the report's own check), and at least
+        // uh-cap's run; the built-in rows are on the other ledger.
+        const std::regex end(R"(user ledger .*at the end: P \S+ / spent (\S+) / left \S+, N \S+ / spent (\S+) / left \S+ \(rows (\S+) \+ (\S+)\))");
+        std::smatch e;
+        check(std::regex_search(out, e, end), "cap: the user ledger's end line");
+        if (e.size() == 5)
+          {
+            const double sp = std::stod(e[1]) + std::stod(e[2]);
+            check(std::fabs(std::stod(e[1]) - std::stod(e[3])) <= 3e-6
+                    && std::fabs(std::stod(e[2]) - std::stod(e[4])) <= 3e-6,
+                  "cap: the user rows add up to the user ledger's spend");
+            check(sp >= el - 0.05,
+                  "cap: uh-cap's run is on the user ledger ("
+                  + std::to_string(sp) + ")");
+          }
       }
     else if (which == "throw")
       {

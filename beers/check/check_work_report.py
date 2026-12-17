@@ -85,6 +85,20 @@ def run(instance, mode, nodes):
     for r in rows:
         if r[0].strip().split(" (")[0] in BUILTIN:
             assert r[8].startswith("ledger"), r
+    # A PADM run that started without a point and found one is charged to
+    # N up to its first point and to P for the rest: then P was charged
+    # more than every run that started with a point (rows whose calls all
+    # had one) -- on bmilplib_110_10 under mip-lp the root PADM run does.
+    split = [r for r in rows if r[0].strip() == "PADM" and int(r[2]) == 0
+             and int(r[3]) > 0]
+    if split:
+        with_point = sum(float(r[5]) for r in rows
+                         if r[5] != "-" and int(r[1]) > 0 and r[2] == r[1]
+                         and r[8].startswith("ledger"))
+        assert p_spent > with_point + 1e-6, (
+            "no N-to-P split of a no-point run that found a point",
+            p_spent, with_point, ledger.group(0))
+    split_seen.append(bool(split))
     # what is deterministic: every column but the wall
     table = [(r[0].strip(), r[1], r[2], r[3], r[4], r[5], r[7], r[8])
              for r in rows]
@@ -98,6 +112,7 @@ cases = (
     ("benchmark-interdiction/general20-20-10-20-20-4", "lp-lp", 300),
 )
 node_padm_seen = False
+split_seen = []
 for instance, mode, nodes in cases:
     a, out = run(instance, mode, nodes)
     b, _ = run(instance, mode, nodes)
@@ -106,6 +121,7 @@ for instance, mode, nodes in cases:
         r[0] == "PADM (nodes)" and int(r[1]) > 0 for r in a[2])
     print(f"{instance} {mode}: {a[0].strip()}; {len(a[2])} rows; {a[3]}")
 assert node_padm_seen, "no case ran node PADM"
+assert any(split_seen), "no case had a PADM run that found a point without one"
 
 # -j 2: the other workers and the destroyed ones (TreeSearchDriver::
 # destroyOldWorkers retires their tallies at a restart).
