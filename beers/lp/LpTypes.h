@@ -94,12 +94,10 @@ struct LpBasis {
   std::vector<LpBasisStatus> col_status;
   std::vector<LpBasisStatus> row_status;
 
-  // Opaque payload.  kNone = none.
+  // Opaque payload: the kind of state the tags name.  kNone = none.
   BeersLpSource payload_source = BeersLpSource::kNone;
-  std::vector<double> payload_values;
   // Fixed size on purpose: bases are copied per search node, and a vector
-  // here would add a heap allocation to every copy.  An implementation that
-  // needs more integers stores them in payload_values.
+  // here would add a heap allocation to every copy.
   int64_t payload_tags[2] = {-1, -1};
 
   void clear();

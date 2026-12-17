@@ -11,6 +11,7 @@
 #include <beers/data/aux_lp.h>
 #include <beers/data/model_ops.h>
 
+#include "beers/lp_iface/BeersHighsConversions.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 
 namespace beers
@@ -396,7 +397,8 @@ namespace beers
       // dual side the walk owns), on plp_'s matrix.
       HighsSparseMatrix colwise;
       const HighsLp& lp = plp_->highs().getLp();
-      const HighsSparseMatrix* a = &BeersObjectLp::colwiseMatrix(lp, colwise);
+      const HighsSparseMatrix* a =
+          &lp_iface_conversions::colwiseMatrix(lp, colwise);
       std::vector<double> act(n_row_, 0.0);
       std::vector<char> has_dual(n_row_, 0);
       for (int j = 0; j < n_col_; ++j)
@@ -457,7 +459,7 @@ namespace beers
       // it row-wise).
       HighsSparseMatrix colwise;
       const HighsSparseMatrix* a =
-        &BeersObjectLp::colwiseMatrix(plp_->highs().getLp(), colwise);
+        &lp_iface_conversions::colwiseMatrix(plp_->highs().getLp(), colwise);
       const HighsInt* st = a->start_.data();
       const HighsInt* ix = a->index_.data();
       const double* vl = a->value_.data();

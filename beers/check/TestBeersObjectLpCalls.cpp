@@ -191,7 +191,7 @@ class BeersProfiledTestLp : private ProfilingHolder, public BeersTestLp {
   }
 };
 
-LpReturn R(HighsStatus status) { return BeersObjectLp::lpReturn(status); }
+LpReturn R(HighsStatus status) { return lp_iface_conversions::lpReturnOf(status); }
 
 // HighsLp -> LpModel through the LP's conversion.
 LpModel toModel(const HighsLp& lp) {
@@ -291,7 +291,7 @@ void requireSameSolve(Highs& raw, HighsStatus raw_call, BeersTestLp& be,
     REQUIRE(raw_status == HighsModelStatus::kInterrupt);
     REQUIRE(result.status == LpStatus::kWorkLimit);
   } else {
-    REQUIRE(result.status == BeersObjectLp::statusFromHighs(raw_status));
+    REQUIRE(result.status == lp_iface_conversions::lpStatusOfModelStatus(raw_status));
   }
   const HighsInfo& info = raw.getInfo();
   REQUIRE(result.objective == info.objective_function_value);
@@ -325,7 +325,6 @@ void requireSameSolve(Highs& raw, HighsStatus raw_call, BeersTestLp& be,
             static_cast<int>(raw_basis.row_status[i]));
   // The untuned HighsBasis carries no payload.
   REQUIRE(basis.payload_source == BeersLpSource::kNone);
-  REQUIRE(basis.payload_values.empty());
   REQUIRE(be.effort() == raw.cumulativeSyntheticTick());
 }
 
@@ -552,7 +551,7 @@ TEST_CASE("LpIfaceStatusMap", "[lp_iface]") {
         expected = LpStatus::kError;
         break;
     }
-    REQUIRE(BeersObjectLp::statusFromHighs(ms) == expected);
+    REQUIRE(lp_iface_conversions::lpStatusOfModelStatus(ms) == expected);
   }
   std::set<std::string> names;
   for (int s = static_cast<int>(LpStatus::kNotSolved);
@@ -1629,7 +1628,6 @@ TEST_CASE("LpIfaceBasisRoundTrip", "[lp_iface]") {
   REQUIRE(second.exact == first.exact);
   REQUIRE(second.col_status == first.col_status);
   REQUIRE(second.row_status == first.row_status);
-  REQUIRE(second.payload_values == first.payload_values);
   REQUIRE(second.payload_tags[0] == first.payload_tags[0]);
   REQUIRE(second.payload_tags[1] == first.payload_tags[1]);
   // Another LP's payload is ignored.
@@ -1637,7 +1635,7 @@ TEST_CASE("LpIfaceBasisRoundTrip", "[lp_iface]") {
     LpBasis foreign = first;
     foreign.payload_source = BeersLpSource::kBeersLp;
     HighsBasis hb;
-    BeersObjectLp::toHighsBasis(foreign, hb);
+    lp_iface_conversions::basisToObject(foreign, hb);
     REQUIRE(hb.col_status.size() == foreign.col_status.size());
   }
   be->solve(LpSolveRequest(), result);
@@ -1656,7 +1654,7 @@ TEST_CASE("LpIfaceBasisRoundTrip", "[lp_iface]") {
   partial.col_status[0] = LpBasisStatus::kBasic;
   partial.col_status[1] = LpBasisStatus::kBasic;  // ...and two columns extra
   HighsBasis alien;
-  BeersObjectLp::toHighsBasis(partial, alien);
+  lp_iface_conversions::basisToObject(partial, alien);
   REQUIRE(alien.alien);
 
   RawHighs raw(BeersTestEntry::kOptimizeLp);
