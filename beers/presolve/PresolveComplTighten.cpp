@@ -415,7 +415,7 @@ void HPresolve::complFreshImpliedBounds(
 
 // BEERS_DEBUG_PRESCAN: print the certificate whenever the prescan fires.
 static bool complPrescanLog() {
-  static const bool v = getenv("BEERS_DEBUG_PRESCAN") != nullptr;
+  static const bool v = beers::util::beers_env_set("BEERS_DEBUG_PRESCAN");
   return v;
 }
 
