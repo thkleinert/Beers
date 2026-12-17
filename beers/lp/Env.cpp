@@ -41,9 +41,10 @@ const Snapshot& snapshot() {
   return s;
 }
 
-// The integer syntax of the bilevel env helper (beers_env_parse_integer):
-// strtol over the whole value, in the range of int.
+// The integer syntax of the bilevel env helper (beers_env_parse_integer): a
+// base-10 integer with an optional sign, no whitespace, in the range of int.
 bool parseInt(const char* v, long& out) {
+  if (std::isspace(static_cast<unsigned char>(*v))) return false;
   char* end = nullptr;
   errno = 0;
   const long n = std::strtol(v, &end, 10);
@@ -52,16 +53,7 @@ bool parseInt(const char* v, long& out) {
   return true;
 }
 
-}  // namespace
-
-const char* envValue(const char* name) {
-  assert(std::find_if(std::begin(kNames), std::end(kNames), [&](const char* k) { return std::strcmp(k, name) == 0; }) !=
-         std::end(kNames));
-  for (const auto& kv : snapshot().set)
-    if (std::strcmp(kv.first, name) == 0) return kv.second.c_str();
-  return nullptr;
-}
-
+// The switch syntax of the bilevel env helper (beers_env_parse_switch).
 bool parseSwitch(const char* v, bool& on) {
   std::string s(v);
   if (s.empty() || std::isspace(static_cast<unsigned char>(s.front())) ||
@@ -82,6 +74,16 @@ bool parseSwitch(const char* v, bool& on) {
   if (end != s.c_str() + s.size() || errno == ERANGE) return false;
   on = n != 0;
   return true;
+}
+
+}  // namespace
+
+const char* envValue(const char* name) {
+  assert(std::find_if(std::begin(kNames), std::end(kNames), [&](const char* k) { return std::strcmp(k, name) == 0; }) !=
+         std::end(kNames));
+  for (const auto& kv : snapshot().set)
+    if (std::strcmp(kv.first, name) == 0) return kv.second.c_str();
+  return nullptr;
 }
 
 bool envOn(const char* name, bool dflt) {
