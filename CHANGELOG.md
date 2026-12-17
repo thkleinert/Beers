@@ -170,6 +170,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   `printDisplayLine`, `runSetup` and `queryExternalSolution` are member
   functions in the Beers member files, each called once at the block's
   place; no change in behaviour.
+- The lambda probe's tally of the node solve and its pin round in
+  `HighsSearch::evaluateNode`, and the pairs offered at a node LP the
+  engine left unanswered in `HighsSearch::branch`, are member functions
+  of `HighsSearch`, each called once at the block's place; no change in
+  behaviour.
 - The node route's engine solve takes its mode (cold route, primal
   simplex, auxiliary LP, work left) as a `SolveMode` parameter instead of
   member flags set before the call and reset after it; no change in
