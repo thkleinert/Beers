@@ -850,15 +850,41 @@ TEST_CASE("driver-no-point-fallback-gates", "[dvs][driver]") {
     CHECK(h.dvs.engine == nullptr);
     CHECK(h.results.heur_results_.empty());
   }
-  {
-    // the walk stops at the dual bound of its own (end-of-root) call
-    DvsHarness h(bard());
-    h.out.mip_dual_bound = -12.0;
-    h.latches.heur_root_seed_ = bard_hpr_optimum();
-    h.driver.dvs_nopoint(&h.out, &in, false);
-    REQUIRE(h.dvs.engine != nullptr);
-    CHECK(std::strcmp(h.dvs.engine->stats().result, "bound") == 0);
-  }
+}
+
+TEST_CASE("round-measures-against-its-own-call", "[dvs][driver]") {
+  // A run's round is the hook call it runs in: its incumbent and dual
+  // bound, and in a root pass the pass's candidates.
+  using beers::core::RoundPoints;
+  using P = HeurCandidate::Producer;
+  HighsCallbackOutput out;
+  out.mip_primal_bound = -10.0;
+  out.mip_dual_bound = -12.0;
+  const RoundPoints r = RoundPoints::of(out);
+  CHECK(r.primal_bound == -10.0);
+  CHECK(r.dual_bound == -12.0);
+  CHECK(r.cands == nullptr);
+  // gap (best - bound) / max(1, |best|) = 0.2: in hand
+  CHECK(r.point_in_hand());
+  // the same incumbent against a bound of its own call far below it
+  out.mip_dual_bound = -30.0;  // gap 2
+  CHECK_FALSE(RoundPoints::of(out).point_in_hand());
+  out.mip_dual_bound = -kHighsInf;  // no bound: any point
+  CHECK(RoundPoints::of(out).point_in_hand());
+  out.mip_primal_bound = kHighsInf;  // no point
+  CHECK_FALSE(RoundPoints::of(out).point_in_hand());
+  // a candidate in hand counts, an unaccepted user candidate does not
+  out.mip_dual_bound = -12.0;
+  std::vector<HeurCandidate> cands = {
+      point_candidate("[user]", P::kUser, -11.5, {}),
+      point_candidate("[padm-root]", P::kPadm, -11.0, {})};
+  const RoundPoints rc = RoundPoints::of(out, &cands);
+  CHECK(rc.best_obj() == -11.0);
+  CHECK(rc.point_in_hand());
+  // the root-bound stop reads the same bound
+  beers::core::HeuristicOptions options;
+  CHECK(rc.at_bound(-12.0, options));
+  CHECK_FALSE(rc.at_bound(-11.0, options));
 }
 
 TEST_CASE("driver-no-point-cap", "[dvs][driver]") {

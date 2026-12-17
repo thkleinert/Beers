@@ -205,10 +205,12 @@ beers_instance_test(beers_interKP-400-100-4-3_miplp_restart_free_sides
 # (199 941; the candidate one-opt is off, or it would offer that point
 # one row lower).  Its cutoff resolves none of the 76 open pairs and
 # fixes no column, so the tree is kept: no incumbent trigger, and the
-# run ends Optimal at 99 941, the -r mip-lp optimum.  The root and stock
-# heuristics are off: the tree's own incumbents then relax three leader
-# rows or more (299 925 and above) when the point arrives, so the point
-# reaches the check at every seed (seeds 0 to 39).
+# run ends Optimal at 99 941, the -r mip-lp optimum.  The root, stock and
+# node PADM heuristics are off: the tree's own incumbents then relax three
+# leader rows or more (299 925 and above) when the point arrives, so the
+# point reaches the check at every seed (seeds 0 to 39).  Node PADM, whose
+# no-point runs measure the incumbent against the tree's dual bound, finds
+# 199 907 and the optimum before that moment.
 beers_test_executable(beers-test-injected-incumbent TestInjectedIncumbent.cpp
   "${PROJECT_SOURCE_DIR}/beers/app/presets.cpp"
   INCLUDE_DIRECTORIES
@@ -220,6 +222,7 @@ beers_test(NAME beers_general20-20-20-20-20-2_miplp_incumbent_check
     unchanged 0 100000 99941 --require-optimal
     -o bilevel_candidate_one_opt=off
     -o bilevel_root_heuristics=off -o mip_heuristic_effort=0
+    -o bilevel_padm_node=off
     "[(]unchanged[)]$"
     "^\\[test\\] point 1 offered"
     "^\\[pair-restart\\] incumbent check at node [0-9]+: incumbent 199941, .*, 0 of 76 open pairs resolved, 0 of them by the probe pass under the cutoff.* no restart$"
