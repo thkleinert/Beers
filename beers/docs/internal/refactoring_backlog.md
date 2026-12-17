@@ -110,9 +110,44 @@ drivers and the state it reads, not the whole `HeuristicManager`.
   branching, cuts, restarts and the root heuristics.
 - **Complementarity presolve** (`beers/presolve/ComplementarityPresolve.cpp`,
   about 2,800 lines, state on `HPresolve`).
-- **Upstream functions grown by Beers blocks**: `queryExternalSolution`,
-  `HighsSearch::evaluateNode` and `branch`, `solvingReport`, `runSetup`,
-  `performRestart`, `printDisplayLine` (issue #453).
+- **Upstream functions grown by Beers blocks**: `HighsSearch::evaluateNode`
+  and `branch`, and `performRestart` (issue #453).
+- **Beers code left inside the report and setup functions.** The Beers
+  blocks of `solvingReport`, `printDisplayLine`, `runSetup` and
+  `queryExternalSolution` that stand on their own are member functions;
+  what is left is woven into upstream statements or is a few lines, and a
+  cut would need shared mutable locals, reordered statements or a function
+  per line:
+  - `solvingReport`: the report's line shapes with the bilevel label width
+    (`bl`, `lw`, `row`, `cont`, `num`, about 15 lines) through which every
+    upstream row prints; the preparation time folded into the -V Timing
+    tree (about 10 lines); the LP-iteration breakdown and synthetic ticks
+    split into a -V branch and a plain-MIP branch (about 35 lines); the
+    bilevel status text, the unbounded reason, the complementarity
+    violation, the guessed-cutoff iterations and the heuristics report
+    call (3 to 6 lines each).
+  - `printDisplayLine`: the header's terminal styling (about 35 lines) and
+    the bold source and best-solution fields with the dimmed diagnostic
+    field (about 35 lines), both wrapped around upstream's format strings;
+    the tree-view branch around upstream's row print; the root-phase
+    suppression with its callback (8 lines, a return); the
+    complementarity header strings and the tree snapshot call.
+  - `runSetup`: the symmetry gate with the capacity-cut guard (about 25
+    lines, mostly comment), which rewrites upstream's `detectSymmetries`
+    statement and reads its local `num_binary`; the model sentence with
+    its pair count and its bilevel suppression, which rewrite upstream's
+    log statement; single statements between upstream statements (the
+    user-solution node cadence, the deferred node queries, the leverage
+    pairs, the candidate one-opt setup, the probe's improving bound, the
+    pair lineage, the fractional-fixing trace, the debug solution's
+    domain registration).
+  - `queryExternalSolution`: the hook-or-callback dispatch with the root
+    lambda overlay, which rewrites upstream's `use_callback` condition;
+    the certifier installation and the scope that charges the callback
+    time (about 40 lines, mostly comment), wrapped around upstream's
+    `callbackAction` call; the certification and the solution source and
+    letter that make the arguments of upstream's `addIncumbent` call
+    (about 25 lines).
 
 ## LP engine and its interface (`beers/lp`, `beers/lp_iface`)
 

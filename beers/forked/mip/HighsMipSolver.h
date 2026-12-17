@@ -192,6 +192,19 @@ class HighsMipSolver {
                            bool complementarity_failed,
                            bool search_incumbent);
   void solvingReport(const std::string& solutionstatus) const;
+  // The Beers sections of the solving report, each printed at its place in
+  // solvingReport (see their definitions).
+  void reportLogFooter() const;
+  void reportFlatTiming(const beers::mip::ReportRows& report,
+                        double total) const;
+  void reportRootPhaseTiming() const;
+  void reportOpenNodes(const beers::mip::ReportRows& report,
+                       bool timeless_log) const;
+  void reportRejectedPoints(const beers::mip::ReportRows& report) const;
+  void reportNodeRelaxationRules(const beers::mip::ReportRows& report) const;
+  void reportSolveWork(const beers::mip::ReportRows& report) const;
+  void reportLpRoutes(const beers::mip::ReportRows& report) const;
+  void reportCuts(const beers::mip::ReportRows& report) const;
   // Bilevel models: turns a kUnboundedOrInfeasible verdict into kInfeasible
   // or kUnbounded by solving the relaxation once more without presolve
   // (complementarity and integrality relaxed).  See the definition.

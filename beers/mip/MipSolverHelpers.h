@@ -6,8 +6,9 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/mip/MipSolverHelpers.h
- * @brief Free helpers of the forked MIP solver: the bilevel status names
- * and the [root-timing] block of a root evaluation.
+ * @brief Free helpers of the forked MIP solver: the bilevel status names,
+ * the [root-timing] block of a root evaluation and the solving report's two
+ * line shapes.
  */
 #ifndef BEERS_MIP_MIP_SOLVER_HELPERS_H_
 #define BEERS_MIP_MIP_SOLVER_HELPERS_H_
@@ -25,6 +26,17 @@ namespace mip {
 // relaxation, which does not decide the bilevel problem (the report's
 // Reason row says so).  Every other status keeps HiGHS's name.
 std::string bilevelStatusText(HighsModelStatus status);
+
+// The solving report's two line shapes: a row, its label padded to lw
+// columns after a two-space indent, and a continuation aligned under the
+// row's value.  A label at least as long as the column ("Max sub-MIP depth"
+// is exactly 17) would otherwise run into its own value.
+struct ReportRows {
+  const HighsLogOptions& log_options;
+  int lw;
+  void row(const std::string& label, const std::string& value) const;
+  void cont(const std::string& value) const;
+};
 
 // Baseline snapshot for the [root-timing] block: taken at the start of a
 // root phase, deltas printed at its end (see reportRootTimingBlock).
