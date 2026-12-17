@@ -145,7 +145,8 @@ KktModel::derive_dual_facts()
         // Audit only, off by default and OUTSIDE apply_dominated's loop:
         // BEERS_C1D_ABSORB_STATS=1 reports whether any C1.d pin sits on a
         // witness lambda whose committed ub is only REPRESENTATIVE-valid.
-        if (::beers::util::beers_env_set("BEERS_C1D_ABSORB_STATS")) report_c1d_absorption();
+        if (::beers::util::beers_env_set("BEERS_C1D_ABSORB_STATS"))
+          report_c1d_absorption();
       }
 
 // The size and the coefficient ranges are printed HERE, in block shape,
