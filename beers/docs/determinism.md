@@ -89,7 +89,7 @@ drift):
 |---|---|---|---|---|
 | Joint LP of the master worker: root LP, separation re-solves, strong branching, node LPs, lambda-probe re-solves | `lps[0]`, attached in the `HighsMipSolverData` constructor; its effort is also `synthetic_ticks` (`HighsMipSolverData::setCallbackDataOut`) and the `-V` row `Synthetic ticks` | ticks | yes | yes, `joint` |
 | Joint LPs of the other tree workers | `TreeSearchDriver::createNewWorkers` | ticks | (`-j >= 2` only) | yes, `joint` |
-| Face LPs | `HighsLpRelaxation` face lane (`LpRelaxationFace.cpp`, where `face_lp_` is created); report-only `stats.ticks` there | ticks | yes | yes, `face` |
+| Face LPs | `HighsLpRelaxation` face lane (`LpRelaxationFace.cpp`, where `face_.lp` is created); report-only `stats.ticks` there | ticks | yes | yes, `face` |
 | Node lambda clean-up LPs | `DefaultNodeRelaxation::branchingDuals` (attach), `buildWorkerLp` (`LambdaCleanup.cpp`); the lane's report-only `stats_.ticks` (`BeersLpCleanupLane.cpp`) | ticks | yes | yes, `cleanup` |
 | Leaf lambda completions (relaxations without joint duals) | `HighsSearch::completeLeafLambda` | ticks | yes | yes, `completion` |
 | Fallback node LPs (unsolved node, recovery evaluation) | `HighsSearch::branch`'s fresh-LP fallback for an unsolved node, `HighsSearch::recoverWithJointRelaxation` | ticks | yes | yes, `joint` |

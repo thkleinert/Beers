@@ -203,6 +203,8 @@ set(highs_sources
     ../beers/lp_iface/BeersLpEditLog.cpp
     ../beers/lp_iface/BeersLpStartStore.cpp
     ../beers/lp_iface/BeersSimplex.cpp
+    ../beers/lp_iface/BeersSimplexOwnEngine.cpp
+    ../beers/lp_iface/BeersSimplexRoutesHost.cpp
     ../beers/lp_iface/BeersSimplexServices.cpp
     ../beers/lp_iface/BeersHighsConversions.cpp
     ../beers/lp_iface/BeersObjectLp.cpp
@@ -402,6 +404,9 @@ set(highs_headers
     ../beers/lp_iface/BeersLpNodeState.h
     ../beers/lp_iface/BeersLpStartStore.h
     ../beers/lp_iface/BeersSimplex.h
+    ../beers/lp_iface/BeersSimplexOwnEngine.h
+    ../beers/lp_iface/BeersSimplexRoutesHost.h
+    ../beers/lp_iface/LpEngineConventions.h
     ../beers/lp_iface/BeersObjectLp.h
     ../beers/lp/BasisFactor.h
     ../beers/lp/BasisFactorImpl.h
@@ -481,6 +486,14 @@ set(highs_headers
     ../beers/mip/MipHeuristicHook.h
     ../beers/mip/ComplementarityPairCheck.h
     ../beers/mip/DeferredSolution.h
+    ../beers/mip/FaceLaneState.h
+    ../beers/mip/FreeSideState.h
+    ../beers/mip/LpRelaxationScratch.h
+    ../beers/mip/LpSolvePurpose.h
+    ../beers/mip/ProbeChainState.h
+    ../beers/mip/RelaxationSolveSettings.h
+    ../beers/mip/RootLpState.h
+    ../beers/mip/SharedWriteState.h
     ../beers/mip/Forward.h
     ../beers/mip/MipCounters.h
     ../beers/mip/MipDisplay.h
@@ -673,6 +686,14 @@ set(beers_support_headers
     ../beers/mip/ComplementarityPairValue.h
     ../beers/mip/CutGlobalizeState.h
     ../beers/mip/DeferredSolution.h
+    ../beers/mip/FaceLaneState.h
+    ../beers/mip/FreeSideState.h
+    ../beers/mip/LpRelaxationScratch.h
+    ../beers/mip/LpSolvePurpose.h
+    ../beers/mip/ProbeChainState.h
+    ../beers/mip/RelaxationSolveSettings.h
+    ../beers/mip/RootLpState.h
+    ../beers/mip/SharedWriteState.h
     ../beers/mip/Forward.h
     ../beers/mip/LambdaCleanup.h
     ../beers/mip/LambdaProbe.h

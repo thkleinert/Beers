@@ -76,11 +76,6 @@ the same code and start after it is merged.
 
 ## MIP layer (`beers/mip`, `beers/forked/mip`)
 
-- **`HighsLpRelaxation` holds about 60 Beers fields**, among them the face
-  lane's cluster; its copy constructor decides field by field what a copy
-  keeps, and seven solve-purpose flags are set and cleared in pairs at about
-  20 call sites. Group the fields into owned types that keep the copy rule,
-  and replace the flag pairs by a scoped context.
 - **`LambdaCleanup.h` and `LambdaProbe.h` in `HighsMipSolverData.h`.**
   `lambda_cleanup_`, `lambda_probe_` and `root_overlay_worker_` are members
   by value.  Owned pointers alone would not keep the two headers from the
@@ -106,12 +101,6 @@ the same code and start after it is merged.
 
 ## LP engine and its interface (`beers/lp`, `beers/lp_iface`)
 
-- **`BeersSimplex` runs two engine paths**, its own `DualSimplex` and the
-  routes host, and every service branches between them; four translations
-  from engine to object conventions (status map, fixed-variable status,
-  sign of the logical column, condition estimate) are written once per
-  path. Split into an own-engine part, a routes-host part and one
-  conventions header; the condition estimate differs between the paths.
 - **The three engine-status-to-result switches** of the engine's owners
   differ on purpose (default branch, dual status, when Infeasible is
   answered, the trivial objective bound); a shared mapping of the seven

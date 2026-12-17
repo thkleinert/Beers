@@ -96,6 +96,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   (`user_heuristic_host.cpp`), with unchanged function bodies; the root and
   node certification stay separate, their stop and charge rules differ.
   Closes the backlog item (#562).
+- The engine implementation of the simplex solver (`BeersSimplex`) is split
+  into an own-engine part (`BeersSimplexOwnEngine`) and a routes-host part
+  (`BeersSimplexRoutesHost`), and delegates each service to one of them;
+  the engine-to-interface conventions of both (basis status of a fixed
+  variable, sign of the logical column, basis condition) are in
+  `beers/lp_iface/LpEngineConventions.h`, the three status maps side by
+  side in `BeersHighsConversions.h`; no change in behaviour.
 - The certification repair LP of a new integer-feasible point runs in its
   own member of the MIP solver data with one owned state, and the
   asynchronous incumbent limits and the root-LP flags are one owned type
@@ -104,6 +111,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   simplex, auxiliary LP, work left) as a `SolveMode` parameter instead of
   member flags set before the call and reset after it; no change in
   behaviour.
+- `HighsLpRelaxation` keeps its Beers state in owned types of `beers/mip`
+  (solve settings, scratch, free-side rule, shared-write rules, root LP
+  report, solve purposes, probe chain, face lane), each with the rule of
+  what a copy keeps, and the solve-purpose flags are set by a scoped guard
+  (`HighsLpRelaxation::PurposeScope`) instead of set/clear pairs; no change
+  in behaviour.
 - The refactoring backlog no longer lists the reduced-LP engine of the cold
   route: it stays without the recovery restarts before a decline, and the
   solve of the original LP takes a reduced LP it gives up on.

@@ -233,15 +233,18 @@
    HighsInt targetdepth = 1;
    HighsInt nbacktracks = -1;
    HeuristicNeighbourhood neighbourhood(mipsolver, localdom);
-@@ -617,15 +706,24 @@
+@@ -617,15 +706,26 @@
      return;
    }
  
+-  heurlp.removeObsoleteRows(false);
 +  // The aging re-solve on the search's LP copy takes the dive route of the
 +  // search's node LPs.
-+  heurlp.setBeersLpDiveContext(true);
-   heurlp.removeObsoleteRows(false);
-+  heurlp.setBeersLpDiveContext(false);
++  {
++    HighsLpRelaxation::PurposeScope dive_scope(
++        &heurlp, &beers::mip::LpSolvePurpose::dive);
++    heurlp.removeObsoleteRows(false);
++  }
    HighsInt node_reduction_factor =
        mipsolver.mipdata_->parallelLockActive()
            ? std::max(
@@ -259,7 +262,7 @@
        localdom.col_lower_, localdom.col_upper_,
        500,  // std::max(50, int(0.05 *
        // (mipsolver.mipdata_->num_leaves))),
-@@ -660,6 +758,7 @@
+@@ -660,6 +760,7 @@
  
  void HighsPrimalHeuristics::RINS(HighsMipWorker& worker,
                                   const std::vector<double>& relaxationsol) {
@@ -267,7 +270,7 @@
    // return if domain is infeasible
    if (worker.getGlobalDomain().infeasible()) return;
  
-@@ -692,9 +791,9 @@
+@@ -692,9 +793,9 @@
    heurlp.setAdjustSymmetricBranchingCol(false);
    heur.setLpRelaxation(&heurlp);
  
@@ -280,15 +283,18 @@
    localdom.clearChangedCols();
    heur.createNewNode();
  
-@@ -928,15 +1027,24 @@
+@@ -928,15 +1029,26 @@
      return;
    }
  
+-  heurlp.removeObsoleteRows(false);
 +  // The aging re-solve on the search's LP copy takes the dive route of the
 +  // search's node LPs.
-+  heurlp.setBeersLpDiveContext(true);
-   heurlp.removeObsoleteRows(false);
-+  heurlp.setBeersLpDiveContext(false);
++  {
++    HighsLpRelaxation::PurposeScope dive_scope(
++        &heurlp, &beers::mip::LpSolvePurpose::dive);
++    heurlp.removeObsoleteRows(false);
++  }
    HighsInt node_reduction_factor =
        mipsolver.mipdata_->parallelLockActive()
            ? std::max(
@@ -306,7 +312,7 @@
        localdom.col_lower_, localdom.col_upper_,
        500,  // std::max(50, int(0.05 *
        // (mipsolver.mipdata_->num_leaves))),
-@@ -1011,22 +1119,22 @@
+@@ -1011,22 +1123,22 @@
      HighsLpRelaxation lprelax(mipsolver);
      lprelax.setMipWorker(worker);
      lprelax.setProfiling(mipsolver.profiling_);
@@ -336,7 +342,7 @@
  
      HighsLpRelaxation::Status st = lprelax.resolveLp();
  
-@@ -1042,7 +1150,7 @@
+@@ -1042,7 +1154,7 @@
        }
        return false;
      } else if (lprelax.unscaledPrimalFeasible(st)) {
@@ -345,7 +351,7 @@
        if (!integerFeasible) {
          // there may be fractional integer variables -> try ziRound heuristic
          ziRound(worker, lpsol);
-@@ -1116,6 +1224,7 @@
+@@ -1116,6 +1228,7 @@
  
  void HighsPrimalHeuristics::randomizedRounding(
      HighsMipWorker& worker, const std::vector<double>& relaxationsol) {
@@ -353,7 +359,7 @@
    if (relaxationsol.size() != static_cast<size_t>(mipsolver.numCol())) return;
  
    HighsDomain localdom = worker.getGlobalDomain();
-@@ -1156,26 +1265,25 @@
+@@ -1156,26 +1269,25 @@
      HighsLpRelaxation lprelax(mipsolver);
      lprelax.setMipWorker(worker);
      lprelax.setProfiling(mipsolver.profiling_);
@@ -387,7 +393,7 @@
      }
  
      HighsLpRelaxation::Status st = lprelax.resolveLp();
-@@ -1192,7 +1300,7 @@
+@@ -1192,7 +1304,7 @@
        }
  
      } else if (HighsLpRelaxation::unscaledPrimalFeasible(st)) {
@@ -396,7 +402,7 @@
                     lprelax.getObjective(), kSolutionSourceRandomizedRounding,
                     worker);
      }
-@@ -1203,6 +1311,7 @@
+@@ -1203,6 +1315,7 @@
  
  void HighsPrimalHeuristics::shifting(HighsMipWorker& worker,
                                       const std::vector<double>& relaxationsol) {
@@ -404,7 +410,7 @@
    if (relaxationsol.size() != static_cast<size_t>(mipsolver.numCol())) return;
  
    std::vector<double> current_relax_solution = relaxationsol;
-@@ -1464,6 +1573,7 @@
+@@ -1464,6 +1577,7 @@
  
  void HighsPrimalHeuristics::ziRound(HighsMipWorker& worker,
                                      const std::vector<double>& relaxationsol) {
@@ -412,7 +418,7 @@
    // if (mipsolver.submip) return;
    if (relaxationsol.size() != static_cast<size_t>(mipsolver.numCol())) return;
  
-@@ -1576,6 +1686,7 @@
+@@ -1576,6 +1690,7 @@
  }
  
  void HighsPrimalHeuristics::feasibilityPump(HighsMipWorker& worker) {
@@ -420,7 +426,7 @@
    // LP relaxation instantiation
    HighsLpRelaxation lprelax(worker.getLpRelaxation());
    lprelax.setMipWorker(worker);
-@@ -1592,20 +1703,17 @@
+@@ -1592,20 +1707,17 @@
    std::vector<double> fracintcost;
    std::vector<HighsInt> fracintset;
  
@@ -445,7 +451,7 @@
  
      std::vector<HighsInt> referencepoint;
      referencepoint.reserve(mipsolver.mipdata_->integer_cols.size());
-@@ -1678,7 +1786,8 @@
+@@ -1678,7 +1790,8 @@
          cost[i] = 1.0 + randgen.real(-1e-4, 1e-4);
      }
  
@@ -455,7 +461,7 @@
      int64_t niters = -lprelax.getNumLpIterations();
      status = lprelax.resolveLp();
      niters += lprelax.getNumLpIterations();
-@@ -1688,13 +1797,14 @@
+@@ -1688,13 +1801,14 @@
  
    if (lprelax.getFractionalIntegers().empty() &&
        HighsLpRelaxation::unscaledPrimalFeasible(status)) {
@@ -471,7 +477,7 @@
    if (mipsolver.mipdata_->analyticCenter.size() !=
        static_cast<size_t>(mipsolver.numCol()))
      return;
-@@ -1802,26 +1912,6 @@
+@@ -1802,26 +1916,6 @@
    } else {
      return mipsolver.mipdata_->trySolution(solution, solution_source);
    }
@@ -498,7 +504,7 @@
  }
  
  void HighsPrimalHeuristics::flushStatistics(HighsMipSolver& mipsolver,
-@@ -1853,9 +1943,12 @@
+@@ -1853,9 +1947,12 @@
        mipsolver.termination_status_ == HighsModelStatus::kNotset) {
      mipsolver.termination_status_ = termination_status;
    }

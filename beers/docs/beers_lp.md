@@ -100,7 +100,7 @@ Rules of the layering:
   charge on the caller's clock through the host (`chargeEngine`: the
   object LP's `effort()` is the object's work counters, the engine's answers
   included). Between the routes and the object only the host
-  (`BeersSimplex::Host`) translates; the type conversions it and the
+  (`BeersSimplexRoutesHost::Host`) translates; the type conversions it and the
   other non-neutral `lp_iface` units use are those of
   `lp_iface/BeersHighsConversions.h`. The object LP's set-up sets their class where the option
   `bilevel_simplex_solver` is `beers-lp` (the default; `--simplex highs`
@@ -148,7 +148,10 @@ Route units (`beers/lp_iface/`; all but `BeersLpRoutes.h` private to
 
 | file | contents |
 |---|---|
-| `BeersSimplex.{h,cpp}` | the engine implementation of the simplex solver: the routes' host over the solver object, the hooks that feed the routes' edits, the basis store, the answer views and the object methods ([simplex_interface.md](simplex_interface.md#routes-at-the-seam)) |
+| `BeersSimplex.{h,cpp}`, `BeersSimplexServices.cpp` | the engine implementation of the simplex solver: the object methods, each delegated to one of its two parts ([simplex_interface.md](simplex_interface.md#routes-at-the-seam)) |
+| `BeersSimplexRoutesHost.{h,cpp}` | its routes-host part: the routes' host over the solver object, the hooks that feed the routes' edits, the basis store, the answer views and the services of the routes' live state |
+| `BeersSimplexOwnEngine.{h,cpp}` | its own-engine part: the engine's solves of the object's LP outside the routes, the direct path, basis installs and the services of its own factor |
+| `LpEngineConventions.h` | the engine-to-interface conventions of both parts in neutral types (basis status, sign of the logical column, basis condition) |
 | `BeersLpRoutes.{h,cpp}` | `BeersLpRoutes` and `BeersLpRouteHost`: the engine-state side of every query and edit, the three-lane `solve` (cleanup lane, node route, not taken), the answer and its views |
 | `BeersLpRoute.{h,cpp}` | `BeersLpRoutes::BeersLpRoute`: live and saved states, the workspace, edit log and edit history, `trySolve` / `afterNative` / `restore`, the engine's own starts, the parent start, the effort charge, row events; `BeersLpNodeStats` (report counters); `BeersLpAdapterConfig` (the routes' knobs, parsed once per process) |
 | `BeersLpRoutesReport.cpp` | `BeersLpRoutes::reportRoutes()`: the `BEERS_LP_NODE_*` lines (section 6), table-driven, once per solver object |
@@ -863,7 +866,7 @@ hint, `kLpHintBilevelRoot` with the pair-tree hint, on every solve from a
 basis: its re-solves, and the first solve after a model load when the root
 starts from a basis (a restart's root that keeps the basis of the model it
 replaces)
-(`HighsLpRelaxation::setBeersLpRootContext`, set by `evaluateRootNode` for the
+(`beers::mip::LpSolvePurpose::root`, set by `evaluateRootNode` for the
 whole root evaluation, in-root restarts included):
 
 - the separation rounds' re-solves (`HighsSeparation::separationRound`: after
@@ -1070,8 +1073,8 @@ pair-tree route does not serve: the main tree of a model with integer columns
 MIPs, models whose presolve resolves every pair), and the tree of every
 sub-MIP (RINS, RENS and the other heuristics' sub-MIPs, at any level). The
 tree search sets a tree context on the node's LP around each node evaluation
-(`HighsLpRelaxation::setBeersLpMipTreeContext`, any MIP level) and a trial
-context around strong branching (`setBeersLpTrialContext`); the separation,
+(`beers::mip::LpSolvePurpose::mip_tree`, any MIP level) and a trial
+context around strong branching (`LpSolvePurpose::trial`); the separation,
 aging and conflict contexts of section 4.2 cover the node's other re-solves.
 Under these contexts `solveLpWith` gives the request `kLpHintMipTree`, and
 `kLpHintTrial` inside a trial context, when the option is on and the LP's
@@ -1128,7 +1131,7 @@ dives of the stock neighbourhood heuristics on models without pairs or
 with the exact strong-duality rows. The
 search sets a dive context on its LP around each node evaluation and around
 the conflict re-solve of an infeasible node
-(`HighsLpRelaxation::setBeersLpDiveContext`, set by `HighsSearch` when the
+(`beers::mip::LpSolvePurpose::dive`, set by `HighsSearch` when the
 search is a heuristic one, also during the root evaluation), and RENS and
 RINS set it around the aging re-solve (`removeObsoleteRows`) on the
 search's copy before they build their sub-MIP from it. Under it
