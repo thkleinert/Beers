@@ -485,6 +485,21 @@ beers_instance_test(beers_node_queue_self_check_async
   --require "Status +Solution limit reached"
   --forbid  "BEERS_NODE_STACK_CHECK:"
   ENVIRONMENT "BEERS_NODE_STACK_CHECK=1")
+# The node profile (BEERS_NODE_PROFILE) is gathered when the tree runs at
+# one thread (MipCounters::node_profile_): -j 1 prints the [node-profile]
+# report; -j 4 runs the asynchronous tree and prints one line instead.
+beers_instance_test(beers_node_profile_j1
+  "benchmark-interdiction/general20-20-10-20-20-4" 60
+  --threads 1
+  --require "^[[]node-profile[]] nodes=[1-9]"
+  --forbid  "^Node profile: not reported"
+  ENVIRONMENT "BEERS_NODE_PROFILE=1")
+beers_instance_test(beers_node_profile_j4
+  "benchmark-interdiction/general20-20-10-20-20-4" 60
+  --threads 4
+  --require "^Node profile: not reported, it is gathered at one thread only$"
+  --forbid  "[[]node-profile[]]"
+  ENVIRONMENT "BEERS_NODE_PROFILE=1")
 
 # Auxiliary solves at -j >= 2 (beers/lp_iface/AuxiliarySolve.h).  Every case
 # above runs at -j 1, where a private Highs with threads=1 matches the
