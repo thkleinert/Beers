@@ -100,6 +100,14 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   live marks) is one type, `beers::mip::ComplPropagationQueue`
   (`beers/mip/ComplPropagationQueue.h`), with its copy rule and its stack
   rules written once; no change in behaviour.
+- The complementarity presolve's own state on `HPresolve` is one type,
+  `presolve::ComplPresolveState` (`beers/presolve/ComplPresolveState.h`),
+  and `ComplementarityPresolve.cpp` is split into its member files: the
+  bound tightening (`PresolveComplTighten.cpp`), the pair releases
+  (`PresolveComplRelease.cpp`), probing (`PresolveComplProbing.cpp`), the
+  strong-duality template veto (`PresolveSdTemplateVeto.cpp`) and the
+  remaining members with the counters (`PresolveMembers.cpp`); no change in
+  behaviour.
 - LP engine housekeeping: the ratio test keeps only its seeded tie-break;
   the object's status conversions sit with the other conversions in
   `BeersHighsConversions`, whose model and basis conversions the callers
