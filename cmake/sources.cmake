@@ -203,6 +203,8 @@ set(highs_sources
     ../beers/lp_iface/BeersLpEditLog.cpp
     ../beers/lp_iface/BeersLpStartStore.cpp
     ../beers/lp_iface/BeersSimplex.cpp
+    ../beers/lp_iface/BeersSimplexOwnEngine.cpp
+    ../beers/lp_iface/BeersSimplexRoutesHost.cpp
     ../beers/lp_iface/BeersSimplexServices.cpp
     ../beers/lp_iface/BeersHighsConversions.cpp
     ../beers/lp_iface/BeersObjectLp.cpp
@@ -400,6 +402,8 @@ set(highs_headers
     ../beers/lp_iface/BeersLpNodeState.h
     ../beers/lp_iface/BeersLpStartStore.h
     ../beers/lp_iface/BeersSimplex.h
+    ../beers/lp_iface/BeersSimplexOwnEngine.h
+    ../beers/lp_iface/BeersSimplexRoutesHost.h
     ../beers/lp_iface/LpEngineConventions.h
     ../beers/lp_iface/BeersObjectLp.h
     ../beers/lp/BasisFactor.h
