@@ -239,7 +239,7 @@ HighsLpRelaxation::HighsLpRelaxation(const HighsMipSolver& mipsolver)
   setUpSolver();
   // Log output off, the MIP's seed, and the feasibility tolerances the MIP
   // derives from mip_feasibility_tolerance.
-  lp_settings_ = relaxationSettings(*mipsolver.options_mip_);
+  solve_settings_.lp = relaxationSettings(*mipsolver.options_mip_);
   applySettings();
   status = Status::kNotSet;
   numlpiters = 0;
@@ -260,27 +260,35 @@ HighsLpRelaxation::HighsLpRelaxation(const HighsMipSolver& mipsolver)
 HighsLpRelaxation::HighsLpRelaxation(const HighsLpRelaxation& other)
     : mipsolver(other.mipsolver),
       lp_object_(lpsolver),
+      // Each group of Beers state keeps what its keptByCopy rule says
+      // (beers/mip): the solve settings keep the LP settings, the simplex
+      // variant and the cutoff; the shared-write rules keep the side-thread
+      // rule and its proof context (a copy of a side-thread LP lives on that
+      // thread too); the free-side rule keeps whether it is off; the scratch,
+      // the root LP report, the solve purposes, the probe chain and the face
+      // lane keep nothing.
+      solve_settings_(beers::mip::RelaxationSolveSettings::keptByCopy(
+          other.solve_settings_)),
       lprows(other.lprows),
       fractionalints(other.fractionalints),
+      scratch_(beers::mip::LpRelaxationScratch::keptByCopy(other.scratch_)),
+      free_sides_(beers::mip::FreeSideState::keptByCopy(other.free_sides_)),
       objective(other.objective),
       basischeckpoint(other.basischeckpoint),
       currentbasisstored(other.currentbasisstored),
       adjustSymBranchingCol(other.adjustSymBranchingCol),
-      worker_(nullptr) {
+      worker_(nullptr),
+      // A copy starts detached from the solve-work tally.
+      work_tally_(nullptr),
+      shared_writes_(
+          beers::mip::SharedWriteState::keptByCopy(other.shared_writes_)),
+      root_lp_(beers::mip::RootLpState::keptByCopy(other.root_lp_)),
+      purpose_(beers::mip::LpSolvePurpose::keptByCopy(other.purpose_)),
+      probe_chain_(beers::mip::ProbeChainState::keptByCopy(other.probe_chain_)),
+      face_(beers::mip::FaceLaneState::keptByCopy(other.face_)) {
   // The copy recipe: same options (output_flag off, passOptions), model
   // and basis; no callback, no profiling target.
   lp_object_.copyFrom(const_cast<BeersObjectLp&>(other.lp_object_));
-  // The sticky state run() turns into requests: the options a copied Highs
-  // inherited.
-  lp_settings_ = other.lp_settings_;
-  simplex_method_ = other.simplex_method_;
-  objective_cutoff_ = other.objective_cutoff_;
-  // A copy of a side-thread LP lives on that thread too (see
-  // side_thread_mode_ in the header): keep its rules and proof context.
-  side_thread_mode_ = other.side_thread_mode_;
-  side_thread_proof_domain_ = other.side_thread_proof_domain_;
-  side_thread_proof_cutoff_ = other.side_thread_proof_cutoff_;
-  domainBoundsExact_ = other.domainBoundsExact_;
   colLbBuffer.resize(mipsolver.numCol());
   colUbBuffer.resize(mipsolver.numCol());
   status = Status::kNotSet;
@@ -295,11 +303,8 @@ HighsLpRelaxation::HighsLpRelaxation(const HighsLpRelaxation& other)
 }
 
 void HighsLpRelaxation::loadModel() {
-  // A reload (a restart's presolved model) starts the face lane afresh: its
-  // first face solve is cold again and its sticky start / lane decisions
-  // are re-learned on the new model.
-  face_prev_depth_ = -1;
-  face_start_off_ = false;
+  // A reload (a restart's presolved model) starts the face lane afresh.
+  face_.restartStarts();
   HighsLp lpmodel = *mipsolver.model_;
   lpmodel.col_lower_ = worker_ ? worker_->getGlobalDomain().col_lower_
                                : mipsolver.mipdata_->getDomain().col_lower_;
@@ -307,17 +312,17 @@ void HighsLpRelaxation::loadModel() {
                                : mipsolver.mipdata_->getDomain().col_upper_;
   // A new model (a restart's) starts without the exact-bounds state of an
   // unbounded root LP (passDomainBoundsExactly).
-  domainBoundsExact_ = false;
+  free_sides_.domain_bounds_exact = false;
   {
     const std::vector<double> dom_lower = lpmodel.col_lower_;
     const std::vector<double> dom_upper = lpmodel.col_upper_;
     keepModelFreeSides(lpmodel.num_col_, nullptr, 0,
                        lpmodel.col_lower_.data(), lpmodel.col_upper_.data());
-    numFreeSideCols_ = 0;
+    free_sides_.num_free_side_cols = 0;
     for (HighsInt j = 0; j < lpmodel.num_col_; ++j)
       if (lpmodel.col_lower_[j] < dom_lower[j] ||
           lpmodel.col_upper_[j] > dom_upper[j])
-        ++numFreeSideCols_;
+        ++free_sides_.num_free_side_cols;
   }
   lpmodel.offset_ = 0;
   lprows.clear();
@@ -375,7 +380,7 @@ void HighsLpRelaxation::computeBasicDegenerateDuals(
   // mutable access to a shared engine's solution copies the engine, which
   // most calls (no degenerate basic integral column) do not need.
   const std::vector<double>& col_value = colValues();
-  degenerateCands_.clear();
+  scratch_.degenerate_cands.clear();
   // Only whether each integral column is basic: read one at a time, it
   // needs neither the rest of the basis nor a nonbasic column's side
   for (HighsInt col : mipsolver.mipdata_->integral_cols) {
@@ -387,12 +392,12 @@ void HighsLpRelaxation::computeBasicDegenerateDuals(
     if (col_value[col] - lb < ub - col_value[col]) {
       if (col_value[col] > lb + mipsolver.mipdata_->feastol) continue;
 
-      degenerateCands_.push_back(col);
+      scratch_.degenerate_cands.push_back(col);
       ++k;
     } else {
       if (col_value[col] < ub - mipsolver.mipdata_->feastol) continue;
 
-      degenerateCands_.push_back(~col);
+      scratch_.degenerate_cands.push_back(~col);
       ++k;
     }
   }
@@ -402,7 +407,7 @@ void HighsLpRelaxation::computeBasicDegenerateDuals(
   std::vector<double>& col_dual = mutableColDuals();
   const std::vector<double>& row_value = rowValues();
   const std::vector<double>& row_dual = rowDuals();
-  for (HighsInt c : degenerateCands_) col_dual[c >= 0 ? c : ~c] = c >= 0 ? 1.0 : -1.0;
+  for (HighsInt c : scratch_.degenerate_cands) col_dual[c >= 0 ? c : ~c] = c >= 0 ? 1.0 : -1.0;
 
   const HighsInt num_row = lp.num_row;
   const HighsInt num_col = lp.num_col;
@@ -586,8 +591,8 @@ double HighsLpRelaxation::computeLPDegneracy(
   HighsInt numInequalities = 0;
   HighsInt numBasicEqualities = 0;
   // Every status is read: once, in bulk
-  std::vector<LpBasisStatus>& cstat = degeneracy_cstat_;
-  std::vector<LpBasisStatus>& rstat = degeneracy_rstat_;
+  std::vector<LpBasisStatus>& cstat = scratch_.degeneracy_cstat;
+  std::vector<LpBasisStatus>& rstat = scratch_.degeneracy_rstat;
   getBasisStatuses(cstat, rstat);
 
   for (HighsInt i = 0; i < numRows(); ++i) {
@@ -750,7 +755,7 @@ void HighsLpRelaxation::removeCuts(HighsInt ndelcuts,
     assert(lpsolver.getNumRow() == (HighsInt)lprows.size());
     if (allDeletedBasic) setBasis(basis);
     sharedProfilingSolveCall("LP0");
-    solveLpWith(simplex_method_);
+    solveLpWith(solve_settings_.simplex_method);
   }
 }
 
@@ -1075,7 +1080,7 @@ bool HighsLpRelaxation::computeDualProof(const HighsDomain& globaldomain,
   // side workers run beside the main thread, and worker 0 must not write
   // what they read; issue #125).  The pass hands its harvested proofs to the
   // extraction after the join.
-  if (extractCliques && sharedWritesDeferred()) ++deferred_proofs_;
+  if (extractCliques && sharedWritesDeferred()) ++shared_writes_.deferred_proofs;
   if (extractCliques && !sharedWritesDeferred() &&
       !mipsolver.mipdata_->parallelLockActive())
     mipsolver.mipdata_->cliquetable.extractCliquesFromCut(
@@ -1090,10 +1095,10 @@ void HighsLpRelaxation::storeDualInfProof() {
   hasdualproof = false;
   // Side-thread copies build proofs only against their pristine private
   // baseline (race-free); without a context, no proofs at all.
-  if (side_thread_mode_ && !side_thread_proof_domain_) return;
+  if (shared_writes_.side_thread && !shared_writes_.proof_domain) return;
   const HighsDomain& proof_baseline =
-      side_thread_proof_domain_
-          ? *side_thread_proof_domain_
+      shared_writes_.proof_domain
+          ? *shared_writes_.proof_domain
           : ((worker_ && mipsolver.mipdata_->parallelLockActive())
                  ? worker_->getGlobalDomain()
                  : mipsolver.mipdata_->getDomain());
@@ -1211,7 +1216,7 @@ void HighsLpRelaxation::storeDualInfProof() {
       dualproofrhs);
 
   // Shared state, never while deferred (see computeDualProof).
-  if (sharedWritesDeferred()) ++deferred_proofs_;
+  if (sharedWritesDeferred()) ++shared_writes_.deferred_proofs;
   if (!sharedWritesDeferred() && !mipsolver.mipdata_->parallelLockActive()) {
     mipsolver.mipdata_->cliquetable.extractCliquesFromCut(
         mipsolver, dualproofinds.data(), dualproofvals.data(),
@@ -1228,16 +1233,16 @@ void HighsLpRelaxation::storeDualUBProof() {
   // Side-thread copies: proofs only against the pristine private baseline
   // and the cutoff the solve actually used (race-free); no context, no
   // proofs.
-  if (side_thread_mode_ && !side_thread_proof_domain_) {
+  if (shared_writes_.side_thread && !shared_writes_.proof_domain) {
     hasdualproof = false;
     dualproofrhs = kHighsInf;
     return;
   }
   if (lpsolver.dualValuesValid()) {
-    if (side_thread_proof_domain_) {
+    if (shared_writes_.proof_domain) {
       hasdualproof =
-          computeDualProof(*side_thread_proof_domain_,
-                           side_thread_proof_cutoff_, dualproofinds,
+          computeDualProof(*shared_writes_.proof_domain,
+                           shared_writes_.proof_cutoff, dualproofinds,
                            dualproofvals, dualproofrhs);
     } else {
       bool use_worker_info =
@@ -1312,7 +1317,7 @@ void HighsLpRelaxation::setObjectiveLimit(double objlim) {
 
   // Sticky: every solve carries it as its cutoff (makeRequest; the HiGHS
   // LP writes it to objective_bound for that solve).
-  objective_cutoff_ = objlim + offset;
+  solve_settings_.objective_cutoff = objlim + offset;
 }
 
 HighsLpRelaxation::~HighsLpRelaxation() = default;
@@ -1320,7 +1325,7 @@ HighsLpRelaxation::~HighsLpRelaxation() = default;
 void HighsLpRelaxation::setWorkTally(beers::mip::LpWorkTally* tally) {
   work_tally_ = tally;
   lp_object_.setWorkAccount(tally ? &tally->lp : nullptr);
-  if (face_lp_) face_lp_->setWorkAccount(tally ? &tally->face : nullptr);
+  if (face_.lp) face_.lp->setWorkAccount(tally ? &tally->face : nullptr);
 }
 
 
@@ -1333,13 +1338,13 @@ HighsLpRelaxation::Status HighsLpRelaxation::run(bool resolve_on_error) {
   // Diagnostic (BEERS_LP_DUMP): the first solve of the main MIP's root LP
   // is the request class "root".
   LpRequestDumpScope dump_scope(
-      !this->solved_first_lp && !mipsolver.submip && !side_thread_mode_ &&
+      !this->solved_first_lp && !mipsolver.submip && !shared_writes_.side_thread &&
               !mipsolver.mipdata_->lps.empty() &&
               this == &mipsolver.mipdata_->lps[0]
           ? LpRequestClass::kRoot
           : LpRequestClass::kNone);
 
-  if (!side_thread_mode_ && mipsolver.profiling_->mip_ && !mipsolver.submip &&
+  if (!shared_writes_.side_thread && mipsolver.profiling_->mip_ && !mipsolver.submip &&
       !this->solved_first_lp) {
     highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
                  "MIP-Timing: %11.2g - start first LP solve (with%s basis)\n",
@@ -1371,13 +1376,13 @@ HighsLpRelaxation::Status HighsLpRelaxation::run(bool resolve_on_error) {
           lpStatusToString(currentLpStatus()));
       use_simplex = true;
       // The simplex fallback (possibly a race) solves this root, not the IPM.
-      if (!this->solved_first_lp) root_lp_method_ = "dual simplex";
+      if (!this->solved_first_lp) root_lp_.method = "dual simplex";
     } else if (!this->solved_first_lp) {
       // The Relaxation row's count for an IPM root: its own iterations (the
       // simplex count below stays -1 on this path).
       LpSolveResult state;
       lp_object_.solveState(state);
-      root_lp_method_iters_ = (HighsInt)state.ipm_iterations;
+      root_lp_.method_iters = (HighsInt)state.ipm_iterations;
     }
   }
   // Solve a COLD main-MIP LP that has NO OBJECTIVE with the PRIMAL simplex.
@@ -1417,9 +1422,9 @@ HighsLpRelaxation::Status HighsLpRelaxation::run(bool resolve_on_error) {
   // c == 0 is the only signal causally tied to the pathology.
   // The simplex variant of this solve: the configured one, or primal for a
   // cold zero-cost root (per solve; the configured variant is untouched).
-  LpMethod simplex_method = simplex_method_;
+  LpMethod simplex_method = solve_settings_.simplex_method;
   if (use_simplex && !valid_basis && !mipsolver.submip &&
-      !side_thread_mode_) {
+      !shared_writes_.side_thread) {
     const ModelView l = getModelView();
     bool fire = true;
     for (HighsInt c = 0; c < l.num_col; c++)
@@ -1427,15 +1432,15 @@ HighsLpRelaxation::Status HighsLpRelaxation::run(bool resolve_on_error) {
         fire = false;
         break;
       }
-    if (fire && simplex_method_ != LpMethod::kPrimalSimplex) {
+    if (fire && solve_settings_.simplex_method != LpMethod::kPrimalSimplex) {
       simplex_method = LpMethod::kPrimalSimplex;
-      if (!this->solved_first_lp) root_lp_method_ = "primal simplex";
+      if (!this->solved_first_lp) root_lp_.method = "primal simplex";
     }
   }
   if (use_simplex) {
     // Side-thread copies (parallel root-probe workers) must not mutate the
     // shared profiling object (setSubMip flips shared state).
-    if (!side_thread_mode_) {
+    if (!shared_writes_.side_thread) {
       probeSideThreadNote("shared profiler (run)");
       const bool profiling_submip = mipsolver.profiling_->isSubMip();
       mipsolver.profiling_->setSubMip(mipsolver.submip);
@@ -1450,7 +1455,7 @@ HighsLpRelaxation::Status HighsLpRelaxation::run(bool resolve_on_error) {
       sharedProfilingSolveCall("LP2");
     }
     const bool _slvprof = mipsolver.mipdata_->counters_.nodeProfile();
-    const double _ts = (_slvprof && node_resolve_active_) ? mipsolver.timer_.read() : 0.0;
+    const double _ts = (_slvprof && purpose_.node_resolve) ? mipsolver.timer_.read() : 0.0;
     if (rootRaceEligible(valid_basis, use_simplex))
       callstatus =
           runRootRace(makeRequest(simplex_method), valid_basis).call_status;
@@ -1460,14 +1465,14 @@ HighsLpRelaxation::Status HighsLpRelaxation::run(bool resolve_on_error) {
                                /*trace=*/true)
                        .call_status;
     // Before any status warning below can print into a live Root row.
-    if (root_lp_done_hook_) {
-      root_lp_done_hook_();
-      root_lp_done_hook_ = nullptr;
+    if (root_lp_.done_hook) {
+      root_lp_.done_hook();
+      root_lp_.done_hook = nullptr;
     }
-    if (_slvprof && node_resolve_active_)
+    if (_slvprof && purpose_.node_resolve)
       mipsolver.mipdata_->counters_.node_lp_solve_time_ += mipsolver.timer_.read() - _ts;
   }
-  if (!side_thread_mode_ && mipsolver.profiling_->mip_ && !mipsolver.submip &&
+  if (!shared_writes_.side_thread && mipsolver.profiling_->mip_ && !mipsolver.submip &&
       !this->solved_first_lp) {
     highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
                  "MIP-Timing: %11.2g - finish first LP solve\n",
@@ -1486,8 +1491,8 @@ HighsLpRelaxation::Status HighsLpRelaxation::run(bool resolve_on_error) {
   HighsInt itercount = -1;
   if (use_simplex) {
     itercount = std::max(HighsInt{0}, (HighsInt)info.simplex_iterations) +
-                root_work_credit_iters_;
-    root_work_credit_iters_ = 0;
+                root_lp_.work_credit_iters;
+    root_lp_.work_credit_iters = 0;
     numlpiters += itercount;
 
   }
@@ -1495,7 +1500,7 @@ HighsLpRelaxation::Status HighsLpRelaxation::run(bool resolve_on_error) {
   if (callstatus == LpReturn::kError) {
     lpsolver.clearSolver();
 
-    if (resolve_on_error && allow_recovery_resolve_) {
+    if (resolve_on_error && solve_settings_.recovery_resolve) {
       // still an error: now try to solve with presolve from scratch
       setSimplexMethod(LpMethod::kDualSimplex);
       setPresolve(true);
@@ -1552,11 +1557,11 @@ HighsLpRelaxation::Status HighsLpRelaxation::run(bool resolve_on_error) {
                      "HighsLpRelaxation::run LP is unbounded with no basis, "
                      "but not returning Status::kError\n");
       if (info.primal_status == LpSolutionStatus::kFeasible &&
-          deferred_solutions_) {
-        deferred_solutions_->push_back({colValues(), 0.0,
+          shared_writes_.deferred_solutions) {
+        shared_writes_.deferred_solutions->push_back({colValues(), 0.0,
                                         kSolutionSourceUnbounded, false});
       } else if (info.primal_status == LpSolutionStatus::kFeasible &&
-                 !side_thread_mode_) {
+                 !shared_writes_.side_thread) {
         if (!mipsolver.mipdata_->parallelLockActive() || !worker_) {
           mipsolver.mipdata_->trySolution(colValues(),
                                           kSolutionSourceUnbounded);
@@ -1598,7 +1603,7 @@ HighsLpRelaxation::Status HighsLpRelaxation::run(bool resolve_on_error) {
       const bool budgeted = mipsolver.submip_lp_iteration_limit !=
                             std::numeric_limits<int64_t>::max();
       if (!mipsolver.submip && !budgeted && resolve_on_error &&
-          allow_recovery_resolve_) {
+          solve_settings_.recovery_resolve) {
         // M7: recover from the iteration limit with an interior point solve
         // of the same LP on a second instance of the same kind, then
         // re-solve from its basis.
@@ -1697,14 +1702,11 @@ HighsLpRelaxation::Status HighsLpRelaxation::resolveLp(HighsDomain* domain) {
         mipsolver.mipdata_->counters_.node_lp_flush_time_ += mipsolver.timer_.read() - _tf;
     }
     // Mark this as a genuine node re-solve for the duration of run() (only
-    // the BEERS_NODE_PROFILE timers read it).  RAII-scoped so a throw out of
+    // the BEERS_NODE_PROFILE timers read it).  Scoped so a throw out of
     // run() cannot leave the flag set and poison the next resolveLp() call.
     {
-      struct NodeResolveScope {
-        bool& flag;
-        explicit NodeResolveScope(bool& f) : flag(f) { flag = true; }
-        ~NodeResolveScope() { flag = false; }
-      } _node_resolve_scope(node_resolve_active_);
+      PurposeScope node_resolve_scope(this,
+                                      &beers::mip::LpSolvePurpose::node_resolve);
       status = run();
     }
 
@@ -1742,17 +1744,17 @@ HighsLpRelaxation::Status HighsLpRelaxation::resolveLp(HighsDomain* domain) {
         // Without them it skips the scan entirely, as always (the worker's
         // own probe LP: the probe consumes only objective/status, and an
         // empty fractionalints keeps the incumbent branch below dead).
-        const bool side_scan = side_thread_mode_ && deferred_solutions_ &&
-                               side_thread_proof_domain_;
+        const bool side_scan = shared_writes_.side_thread && shared_writes_.deferred_solutions &&
+                               shared_writes_.proof_domain;
         const HighsDomain& globaldom =
-            side_scan ? *side_thread_proof_domain_
+            side_scan ? *shared_writes_.proof_domain
             : (worker_ && mipsolver.mipdata_->parallelLockActive())
                 ? worker_->getGlobalDomain()
                 : mipsolver.mipdata_->getDomain();
 
         static const std::vector<HighsInt> kNoScanCols;
         const std::vector<HighsInt>& scan_cols =
-            (side_thread_mode_ && !side_scan)
+            (shared_writes_.side_thread && !side_scan)
                 ? kNoScanCols
                 : mipsolver.mipdata_->integral_cols;
         const bool lp_has_cuts = lp.num_row > mipsolver.numRow();
@@ -1883,7 +1885,7 @@ HighsLpRelaxation::Status HighsLpRelaxation::resolveLp(HighsDomain* domain) {
         const HighsCDouble objsum = lpObjectiveSum(sol_col_value);
 
         if (roundable && !fractionalints.empty() &&
-            (!side_thread_mode_ || deferred_solutions_)) {
+            (!shared_writes_.side_thread || shared_writes_.deferred_solutions)) {
           std::vector<double> roundsol = sol_col_value;
 
           for (const std::pair<HighsInt, double>& fracint : fractionalints) {
@@ -1927,8 +1929,8 @@ HighsLpRelaxation::Status HighsLpRelaxation::resolveLp(HighsDomain* domain) {
             roundobj +=
                 static_cast<HighsCDouble>(roundsol[i]) * mipsolver.colCost(i);
 
-          if (deferred_solutions_) {
-            deferred_solutions_->push_back({roundsol, static_cast<double>(roundobj),
+          if (shared_writes_.deferred_solutions) {
+            shared_writes_.deferred_solutions->push_back({roundsol, static_cast<double>(roundobj),
                                             kSolutionSourceSolveLp, true});
           } else if (!mipsolver.mipdata_->parallelLockActive() || !worker_) {
             mipsolver.mipdata_->addIncumbent(

@@ -170,13 +170,8 @@ const NodeSolveOutcome& DefaultNodeRelaxation::evaluate(
   }
   HighsLpRelaxation::Status status;
   {
-    struct TreeTraceScope {
-      HighsLpRelaxation& lp;
-      TreeTraceScope(HighsLpRelaxation& l, bool tree) : lp(l) {
-        lp.setTreeLpTraceContext(tree);
-      }
-      ~TreeTraceScope() { lp.setTreeLpTraceContext(false); }
-    } trace_scope(*lp_, request.tree_trace);
+    HighsLpRelaxation::PurposeScope trace_scope(
+        lp_, &beers::mip::LpSolvePurpose::tree_trace, request.tree_trace);
     status = lp_->resolveLp(&localdom);
   }
   if (request.primal_tolerance > 0.0)

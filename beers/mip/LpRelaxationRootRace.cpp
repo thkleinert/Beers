@@ -149,20 +149,20 @@ bool HighsLpRelaxation::rootRaceEligible(bool valid_basis, bool use_simplex,
                                 ? mipsolver.options_mip_->threads
                                 : (HighsInt)highs::parallel::num_threads();
   const char* why = nullptr;
-  if (side_thread_mode_) why = "side thread";
+  if (shared_writes_.side_thread) why = "side thread";
   else if (this->solved_first_lp) why = "not the first root solve";
   else why = raceGateReason(mipsolver, (double)lpsolver.getNumNz());
   // A first root solve with a basis is the root seeded from the
   // strong-duality block's first LP.  Without rows after it the root LP is
   // that LP (0 iterations): the first LP's own race already covered it.
   if (!why && valid_basis) {
-    if (root_seed_later_rows_ == 0)
+    if (root_lp_.seed_later_rows == 0)
       why = "root is the first LP (no row after it)";
-    else if (root_seed_later_rows_ < 0)
+    else if (root_lp_.seed_later_rows < 0)
       why = "warm solve (basis not from the first LP)";
   }
   if (rootRaceLog() && log_reason && !mipsolver.submip &&
-      !side_thread_mode_ && !this->solved_first_lp) {
+      !shared_writes_.side_thread && !this->solved_first_lp) {
     if (why)
       highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
                    "[root-race] not racing: %s (solved_first_lp=%d "
@@ -202,12 +202,12 @@ std::vector<std::string> HighsLpRelaxation::rootLpMethods(
 
 void HighsLpRelaxation::resetRootLpMethod() {
   const std::string& s = mipsolver.options_mip_->mip_lp_solver;
-  root_lp_method_ = !lpsolver.basisValid() && useIpm(s)
+  root_lp_.method = !lpsolver.basisValid() && useIpm(s)
                         ? "IPX"
                         : "dual simplex";
-  root_lp_method_iters_ = -1;
-  root_lp_ipm_time_ = root_lp_crossover_time_ = 0.0;
-  root_lp_crossover_iters_ = -1;
+  root_lp_.method_iters = -1;
+  root_lp_.ipm_time = root_lp_.crossover_time = 0.0;
+  root_lp_.crossover_iters = -1;
 }
 
 uint32_t HighsLpRelaxation::rootRaceFinishHints(
@@ -633,11 +633,11 @@ const LpSolveResult& HighsLpRelaxation::runRootRace(
   const uint32_t dual_hints = warm_start ? kLpHintNone : kLpHintColdStart;
   const RaceOutcome race = raceLp(
       mo, mipsolver.timer_, rootRaceFinishHints(mipsolver), lpsolver.getLp(),
-      lp_settings_, request.objective_cutoff,
+      solve_settings_.lp, request.objective_cutoff,
       [&](const std::atomic<bool>* stop) {
         return solveLpWith(request.method, dual_hints, /*trace=*/true, stop);
       },
-      std::string(), root_lp_method_);
+      std::string(), root_lp_.method);
   // The lanes' work is the solve's own where this relaxation's is.
   if (work_tally_)
     mipsolver.mipdata_->counters_.solve_work.root_race += race.lane_work;
@@ -647,15 +647,15 @@ const LpSolveResult& HighsLpRelaxation::runRootRace(
     // same).
     // The Relaxation row reports the winner's own work: the warm re-solve
     // below is 0 iterations and dual's interrupted run is not the answer.
-    root_lp_method_ = rootLpMethodLabel(race.lane_name);
+    root_lp_.method = rootLpMethodLabel(race.lane_name);
     if (race.lane_method == LpMethod::kBarrier) {
-      root_lp_method_iters_ = (HighsInt)race.lane_result.ipm_iterations;
-      root_lp_ipm_time_ = race.lane_ipm_wall;
-      root_lp_crossover_time_ = race.lane_crossover_wall;
-      root_lp_crossover_iters_ =
+      root_lp_.method_iters = (HighsInt)race.lane_result.ipm_iterations;
+      root_lp_.ipm_time = race.lane_ipm_wall;
+      root_lp_.crossover_time = race.lane_crossover_wall;
+      root_lp_.crossover_iters =
           (HighsInt)race.lane_result.crossover_iterations;
     } else {
-      root_lp_method_iters_ = (HighsInt)race.lane_result.simplex_iterations;
+      root_lp_.method_iters = (HighsInt)race.lane_result.simplex_iterations;
     }
     // The dual's discarded iterations and the winner's own pivots are the
     // simplex work behind this root; the warm re-solve below is ~0.

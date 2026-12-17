@@ -180,11 +180,11 @@ void HighsSearch::addInfeasibleConflict() {
       lp && !inheuristic && !mipsolver.mipdata_->root_eval_active_;
   // ... and under the dive route on a heuristic search's LP copy.
   const bool dive = lp && inheuristic;
-  if (route) lp->setBeersLpSepaContext(true);
-  if (dive) lp->setBeersLpDiveContext(true);
+  HighsLpRelaxation::PurposeScope sepa_scope(
+      route ? lp : nullptr, &beers::mip::LpSolvePurpose::separation);
+  HighsLpRelaxation::PurposeScope dive_scope(
+      dive ? lp : nullptr, &beers::mip::LpSolvePurpose::dive);
   relaxation_->infeasibilityConflict(conflictContext());
-  if (dive) lp->setBeersLpDiveContext(false);
-  if (route) lp->setBeersLpSepaContext(false);
 }
 
 HighsInt HighsSearch::selectBranchingCandidate(int64_t maxSbIters,
@@ -333,17 +333,10 @@ HighsInt HighsSearch::selectBranchingCandidate(int64_t maxSbIters,
   // The trials and the session's closing re-solve of a tree node (any MIP
   // level) may take the integer-tree route; the scope ends after the
   // session (declared first, destroyed last).
-  struct TrialScope {
-    HighsLpRelaxation* lp;
-    explicit TrialScope(HighsLpRelaxation* l) : lp(l) {
-      if (lp) lp->setBeersLpTrialContext(true);
-    }
-    ~TrialScope() {
-      if (lp) lp->setBeersLpTrialContext(false);
-    }
-  } trial_scope(lp && !inheuristic && !mipsolver.mipdata_->root_eval_active_
-                    ? lp
-                    : nullptr);
+  HighsLpRelaxation::PurposeScope trial_scope(
+      lp && !inheuristic && !mipsolver.mipdata_->root_eval_active_ ? lp
+                                                                    : nullptr,
+      &beers::mip::LpSolvePurpose::trial);
   std::unique_ptr<beers::TrialSession> trials = relaxation_->openTrials();
 
   while (true) {
@@ -1023,11 +1016,15 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
     // A node of a heuristic search (a dive on the search's own LP copy,
     // also during the root evaluation): the LP may take the dive route.
     const bool dive_node = lp && inheuristic;
-    if (tree_node) lp->setBeersLpMipTreeContext(true);
-    if (dive_node) lp->setBeersLpDiveContext(true);
-    const beers::NodeSolveOutcome& outcome = relaxation_->evaluate(request);
-    if (dive_node) lp->setBeersLpDiveContext(false);
-    if (tree_node) lp->setBeersLpMipTreeContext(false);
+    const beers::NodeSolveOutcome* evaluated;
+    {
+      HighsLpRelaxation::PurposeScope mip_tree_scope(
+          tree_node ? lp : nullptr, &beers::mip::LpSolvePurpose::mip_tree);
+      HighsLpRelaxation::PurposeScope dive_scope(
+          dive_node ? lp : nullptr, &beers::mip::LpSolvePurpose::dive);
+      evaluated = &relaxation_->evaluate(request);
+    }
+    const beers::NodeSolveOutcome& outcome = *evaluated;
     // The relaxation has seen every bound on the changed lists; from here
     // on a non-empty list means "changed since the solve, evaluate again".
     localdom.clearChangedCols();

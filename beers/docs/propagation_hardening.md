@@ -718,7 +718,7 @@ worked on their own merits.
    (b) add an outer time/iteration circuit breaker around a stalled node
    LP-resolve so a hang degrades to a slow solve or a clean error instead of
    never returning -- note `HighsLpRelaxation::run`'s existing
-   `resolve_on_error && allow_recovery_resolve_` recovery path (present for
+   `resolve_on_error && solve_settings_.recovery_resolve` recovery path (present for
    `HighsStatus::kError` returns) never gets a chance to fire here, because
    the hang never returns at all. Item 2/3 stay OPEN; do not re-attempt a
    margin/rounding variant without first deciding which of (a)/(b) to pursue,
