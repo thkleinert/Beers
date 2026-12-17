@@ -79,18 +79,30 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- Every heuristic run measures its point in hand against the dual bound of
+  its own hook call (`RoundPoints::of`), not against the bound of the
+  latest root heuristic round: node PADM and the user node entries against
+  the tree's global dual bound the node call publishes, the user entries of
+  a separation round against that round's bound. With the point-in-hand
+  test move the ledger account those runs are charged to (P or N), their
+  calls, effort and skips in the heuristics report (`pt0` of `PADM
+  (nodes)`), and the trees of the instances where the test flips. Node
+  runs whose incumbent is within the gap of the tree's bound gain a point
+  and draw P instead of N (mip-lp generalized interdiction). With
+  `bilevel_root_heuristics=off` and no user heuristic on the root call
+  points, node PADM and the user node runs counted as having a point and
+  drew P; they measure against the tree's bound, mostly draw N and run
+  more often.
+- `HeuristicFacts` has one writer per value, and every heuristic run takes
+  the points of its round (`RoundPoints`) as an argument for its
+  point-in-hand test, so the facts hold no function of the root pass. No
+  change in behaviour.
 - Environment settings read through `beers/util/env_flag.hpp`: one read
   (`beers_env_value`), one presence switch (`beers_env_set`) and one
   warning form, `[env] warning: NAME='VALUE' <predicate>; <consequence>`,
   for every helper and the engine's own reader; the messages about a
   malformed value name it as `NAME='VALUE'` everywhere. Parses, defaults and
   read frequencies are unchanged.
-- `HeuristicFacts` has one writer per value: `KktHeuristics` records the
-  root dual bound before a root heuristic pass, a separation round's
-  completion lane and the end-of-root no-point fallback, and every
-  heuristic run takes the points of its round (`RoundPoints`) as an
-  argument for its point-in-hand test, so the facts hold no function of
-  the root pass. No change in behaviour.
 - The structural backlog's pair model view item states what the lambda
   clean-up and the lambda probe read from the MIP data and what a narrow
   view of it needs first (#573).

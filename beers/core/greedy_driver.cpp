@@ -35,7 +35,8 @@ namespace beers
   namespace core
   {
       bool
-      GreedyDriver::greedy_compute_root(const HighsCallbackOutput* data_out)
+      GreedyDriver::greedy_compute_root(const HighsCallbackOutput* data_out,
+                                        const RoundPoints& round)
       {
         HeuristicResults::HeurRunning live_mark(results_, "Completion");
         // Runs on the async lane.  greedy_secs_ is lane-local until the
@@ -67,12 +68,13 @@ namespace beers
         // the pass applies between heuristics, applied inside the one
         // heuristic that would otherwise keep sweeping to fill its budget.
         //
-        // at_root_bound is a predicate on a candidate's objective and greedy
-        // wants a THRESHOLD, which is why this is a separate expression --
-        // but it is built from the same two constants, and deliberately NOT
-        // from `rel * max(1, |lb|)`: that form grants an absolute 1e-4 below
-        // |lb| = 1 which the solver does not, and it is the mistake
-        // at_root_bound's own comment exists to warn about.
+        // RoundPoints::at_bound is a predicate on a candidate's objective
+        // and greedy wants a THRESHOLD, which is why this is a separate
+        // expression -- but it is built from the same two constants, and
+        // deliberately NOT from `rel * max(1, |lb|)`: that form grants an
+        // absolute 1e-4 below |lb| = 1 which the solver does not, and it is
+        // the mistake RoundPoints::at_bound's own comment exists to warn
+        // about.
         //
         // NOT monotone in the old form's direction, despite an earlier claim
         // here that it "can only make greedy sweep longer".  At the defaults
@@ -85,10 +87,10 @@ namespace beers
         // computeNewUpperLimit would accept, so the sweep that stops is work
         // the solver was going to call finished.
         const Real target =
-          (std::fabs(facts_.root_dual_bound_) < Real(1e30))
-            ? facts_.root_dual_bound_
+          (std::fabs(round.dual_bound) < Real(1e30))
+            ? round.dual_bound
                 + Real(std::max(options_.opt_gap_tol()
-                                * std::fabs(double(facts_.root_dual_bound_)),
+                                * std::fabs(double(round.dual_bound)),
                                 options_.abs_gap_tol()))
             : -std::numeric_limits<Real>::infinity();
         const auto t0 = std::chrono::steady_clock::now();
@@ -151,7 +153,7 @@ namespace beers
                                      const char* row)
       {
         greedy_.greedy_secs_ = Real(0);
-        greedy_.run_had_point_ = facts_.point_in_hand(round);
+        greedy_.run_had_point_ = round.point_in_hand();
         greedy_.grant_ = budget_.ledger.admit(
           greedy_.run_had_point_, options_.limits.completion_floor,
           std::numeric_limits<Real>::infinity());
@@ -315,7 +317,7 @@ namespace beers
         // effort budgets from deterministic quantities only").
         // (The cap and the floor: HeuristicOptions::LedgerLimits.)
         const HeuristicLedger::Grant grant = budget_.ledger.admit(
-          facts_.point_in_hand(round),
+          round.point_in_hand(),
           options_.limits.polish_floor, options_.limits.polish_cap);
         if (!grant.admitted)
           {
@@ -335,7 +337,7 @@ namespace beers
         // Heuristics report: the row, the point in hand at the start, and
         // the stop (its per-call cap, else its own end).
         const std::string row = std::string(tag).substr(1, std::strlen(tag) - 2);
-        const bool had_point = facts_.point_in_hand(round);
+        const bool had_point = round.point_in_hand();
         const auto polish_stop = [&](Real effort) {
           return effort >= cap ? MipHeuristicTally::kCap
                                : MipHeuristicTally::kOwn;
@@ -438,15 +440,16 @@ namespace beers
       }
 
       bool
-      GreedyDriver::sepa_round_due(const HighsCallbackOutput* data_out)
+      GreedyDriver::sepa_round_builtin(const HighsCallbackOutput* data_out,
+                                       std::vector<HeurCandidate>& cands)
       {
         // greedy is this lane's ONLY producer (round-relax, the other one,
         // was deleted), so rounding_enabled_ cannot keep it useful.  With
         // the second disjunct still in, the 103 coupling-gated instances
         // -- greedy off, rounding on by default -- passed this guard on
         // EVERY separation round and paid ensure_rounding(), an O(nnz)
-        // decode_key, a sepa_round_sigmas_ insert and the caller's record
-        // of the root dual bound, to then inject_best over an empty vector.
+        // decode_key and a sepa_round_sigmas_ insert, to then inject_best
+        // over an empty vector.
         if (!latches_.greedy_enabled_)
           return false;
         if (Dimension(data_out->mip_solution.size())
@@ -457,28 +460,19 @@ namespace beers
           rounding_.engine->decode_key(data_out->mip_solution);
         if (!latches_.sepa_round_sigmas_.insert(key).second)
           return false;   // face already tried at an earlier round
-        return true;
-      }
-
-      void
-      GreedyDriver::sepa_round_completion(const HighsCallbackOutput* data_out,
-                                          std::vector<HeurCandidate>& cands)
-      {
         // The ledger's admission (after the face test: a face already
-        // tried is not a call), on the tree's incumbent alone.
-        if (latches_.greedy_enabled_)
-          {
-            std::optional<HeurCandidate> gc =
-              run_completion(data_out, "[greedy-sepa]", "greedy-sepa",
-                             RoundPoints{data_out->mip_primal_bound});
-            // NOTE: this candidate carries producer == kGreedy and is NOT
-            // polished -- see polish_candidate's header.  Anyone writing
-            // "polish every kGreedy candidate" wires this lane by accident
-            // and pays a 5 s cap PER SEPARATION ROUND; on biella1_0_100
-            // that is 35 s against a 1.75 s solve.
-            if (gc)
-              cands.push_back(std::move(*gc));
-          }
+        // tried is not a call), on this round's incumbent and bound.
+        std::optional<HeurCandidate> gc =
+          run_completion(data_out, "[greedy-sepa]", "greedy-sepa",
+                         RoundPoints::of(*data_out));
+        // NOTE: this candidate carries producer == kGreedy and is NOT
+        // polished -- see polish_candidate's header.  Anyone writing
+        // "polish every kGreedy candidate" wires this lane by accident
+        // and pays a 5 s cap PER SEPARATION ROUND; on biella1_0_100
+        // that is 35 s against a 1.75 s solve.
+        if (gc)
+          cands.push_back(std::move(*gc));
+        return true;   // the caller injects
       }
 
       std::optional<HeurCandidate>
@@ -491,8 +485,8 @@ namespace beers
         // fresh thread: aux solves must not run on the engine thread
         // (thread-local scheduler mismatch; see polish_candidate)
         auto gfut = std::async(std::launch::async,
-          [this, seed]
-          { return greedy_compute_root(seed); });
+          [this, seed, &round]
+          { return greedy_compute_root(seed, round); });
         bool gfound = false;
         try { gfound = gfut.get(); }
         catch (const std::exception&) { gfound = false; }

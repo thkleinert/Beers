@@ -437,8 +437,11 @@ struct GreedyHarness {
   beers::core::HeuristicDriverContext ctx;
   beers::core::GreedyDriver driver;
   HighsCallbackOutput out;
-  // The points of a run outside a root heuristic pass: the incumbent.
-  beers::core::RoundPoints points() const { return {out.mip_primal_bound}; }
+  // The round of a run outside a root heuristic pass: the call's
+  // incumbent and dual bound.
+  beers::core::RoundPoints points() const {
+    return beers::core::RoundPoints::of(out);
+  }
 };
 
 HeurCandidate candidate(HeurCandidate::Producer who, double obj, Point xy) {
@@ -456,7 +459,7 @@ TEST_CASE("driver-completes-the-published-leader", "[greedy][driver]") {
   GreedyHarness h(bard());
   // the leader is the first column of the published point
   h.out.mip_solution = {3.0, 6.0, 0, 0, 0, 0, 0};
-  const bool found = h.driver.greedy_compute_root(&h.out);
+  const bool found = h.driver.greedy_compute_root(&h.out, h.points());
   REQUIRE(found);
   const HeurCandidate c = h.driver.greedy_candidate(found);
   CHECK(c.found);
@@ -480,7 +483,7 @@ TEST_CASE("driver-returns-a-completion-that-does-not-beat-the-incumbent",
   GreedyHarness h(bard());
   h.out.mip_primal_bound = -100.0;
   h.out.mip_solution = {3.0, 6.0, 0, 0, 0, 0, 0};
-  const bool found = h.driver.greedy_compute_root(&h.out);
+  const bool found = h.driver.greedy_compute_root(&h.out, h.points());
   REQUIRE(found);
   const HeurCandidate c = h.driver.greedy_candidate(found);
   CHECK(c.found);
@@ -497,7 +500,7 @@ TEST_CASE("driver-completion-on-the-ledger", "[greedy][driver]") {
     GreedyHarness h(bard());
     h.out.mip_solution = {3.0, 6.0, 0, 0, 0, 0, 0};
     REQUIRE(h.driver.admit_completion(h.points(), "greedy-root"));
-    const bool found = h.driver.greedy_compute_root(&h.out);
+    const bool found = h.driver.greedy_compute_root(&h.out, h.points());
     REQUIRE(found);
     CHECK(h.driver.greedy_candidate(found).found);
     CHECK(h.budget.ledger.spent(A::kN) > 0.0);
@@ -568,14 +571,14 @@ TEST_CASE("driver-without-a-point-or-an-engine", "[greedy][driver]") {
     // a published point shorter than the primal columns
     GreedyHarness h(bard());
     h.out.mip_solution = {3.0};
-    CHECK_FALSE(h.driver.greedy_compute_root(&h.out));
+    CHECK_FALSE(h.driver.greedy_compute_root(&h.out, h.points()));
     CHECK_FALSE(h.driver.greedy_candidate(false).found);
   }
   {
     GreedyHarness h(bard());
     h.greedy.engine.reset();
     h.out.mip_solution = {3.0, 6.0, 0, 0, 0, 0, 0};
-    CHECK_FALSE(h.driver.greedy_compute_root(&h.out));
+    CHECK_FALSE(h.driver.greedy_compute_root(&h.out, h.points()));
     const HeurCandidate c = h.driver.greedy_candidate(false);
     CHECK_FALSE(c.found);
     CHECK(h.results.heur_results_.empty());
@@ -649,7 +652,7 @@ TEST_CASE("driver-hands-the-feasibility-tolerance-to-the-dual-gate",
     h.options.feasibility_tol = 0.25;
     h.driver.adopt_effective_bounds(false);
     h.out.mip_solution = {3.0, 6.0, 0, 0, 0, 0, 0};
-    REQUIRE(h.driver.greedy_compute_root(&h.out));
+    REQUIRE(h.driver.greedy_compute_root(&h.out, h.points()));
     CHECK(h.greedy.engine->sel_checked() == 1);
     CHECK(h.greedy.engine->sel_violated() == (violated ? 1 : 0));
   }

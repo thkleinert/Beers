@@ -658,7 +658,11 @@ what the root spent of the offset (the rest lapses), for N at least O, plus
 the share q W.
 
 - P, a point in hand (`heuristicPointInHand`: the best point within
-  `kHeuristicPointGap` = 0.5 of the root dual bound): O + q W during the
+  `kHeuristicPointGap` = 0.5 of the dual bound of the run's own call --
+  `RoundPoints`, which every caller builds from its call: the root pass's
+  call at the root, the separation round's call, the end-of-root call for
+  the no-point DVS fallback, and at a node the node call, whose bound is
+  the tree's global dual bound): O + q W during the
   root, min(O, P spent at the end of the root) + q W in the tree, with
   O = 5 and q = 0.05. The unused part of the offset lapses at the end of the
   root; a root that spent more than O pays the excess back out of the tree's
@@ -721,7 +725,11 @@ probe, `padm_node_freq`, the node dry-streak latch, and the per-block-type
 PADM parameters of issue #433 except the clamp factor.
 
 **Node PADM** is admitted at each cadence fire (`node_heur_scaffold`) and
-charged at its end. Known cost (PR #532): where a node run needs more than
+charged at its end. Its point-in-hand test measures the incumbent against
+the dual bound of the node call, the tree's global dual bound, which rises
+during the search: a run is charged to P once the incumbent is within
+`kHeuristicPointGap` of it, and to N before (the user node entries the
+same, on the user ledger). Known cost (PR #532): where a node run needs more than
 the tree's account holds, it is admitted on a sliver and stops on its
 clamp, and the next run starts on a sliver again. nursesched-sprint02 under
 mip-lp pays it: its root spends 11.2 of N, so its tree's no-point account is
@@ -834,10 +842,12 @@ records its root-table row) and then the engines the MIP solver runs itself
 (`MipCounters::bookHeuristicRun`). The columns:
 
 - `calls`: runs. A call its budget refused is not a run; it counts under `skipped`.
-- `pt0`: runs that started with a point in hand, by the root pass's definition
-  (`have_point`: the best point within `kHeuristicPointGap` = 0.5 (`MipHeuristicHook.h`) of the root dual
-  bound, relative to max(1, |best|)); outside a root pass the same test on the
-  tree's incumbent.
+- `pt0`: runs that started with a point in hand (`RoundPoints::point_in_hand`:
+  the best point within `kHeuristicPointGap` = 0.5 (`MipHeuristicHook.h`) of the
+  dual bound of the run's own call, relative to max(1, |best|)). In a root pass
+  the best point is over the tree's incumbent and the pass's candidates
+  (`have_point`); outside a pass it is the tree's incumbent, and at a node the
+  bound is the tree's global dual bound the node call publishes.
 - `found`: runs that produced a point; `acc`: runs whose point the acceptance
   gate took when it was offered (the injected root candidate, a node PADM point,
   a CLNS or overlay incumbent). `acc` counts runs, while "incumbents by source"

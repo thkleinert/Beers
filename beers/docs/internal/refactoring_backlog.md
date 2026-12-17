@@ -58,21 +58,7 @@ Read `AGENTS.md` first. In addition:
 The heuristics' budget is one ledger per solve (`heuristic_budget.*`,
 #532): the drivers admit and charge each run at its call site, and
 `heuristic_report` prints its rows. The root heuristic pass holds the
-drivers and the state it reads, not the whole `HeuristicManager`.
-
-- **The root dual bound outlives its round.** `HeuristicFacts::root_dual_bound_`
-  has one writer, `KktHeuristics`, which records the callback's bound before
-  every root heuristic pass and before a separation round's completion
-  lane, and the end-of-root bound before the end-of-root no-point fallback.
-  The runs of other rounds -- the user entries of a separation round whose
-  lane does not run, node PADM, the user node entries -- measure their point
-  in hand against whichever of these came last, not against a bound of
-  their own round. Giving every round its own bound (a node call: the
-  tree's dual bound it publishes) changes the heuristics report and the
-  runs: the `pt0` of the `PADM (nodes)` row and of the user heuristics'
-  node and separation-round rows and, through the ledger account the
-  point-in-hand test picks, its calls, effort and skips and the ledger
-  line (#574 measures it on the generalized-interdiction family).
+drivers and the state it reads, not the whole `HeuristicManager`. No structural item is open.
 
 ## MIP layer (`beers/mip`, `beers/forked/mip`)
 

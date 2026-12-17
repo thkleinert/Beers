@@ -310,7 +310,7 @@ namespace beers
         cand.producer = HeurCandidate::Producer::kPadm;
         if (Dimension(data_out->mip_solution.size()) != ::beers::util::hgs_num_vars(v_.model))
           return cand;  // no root point available
-        const bool had_point = facts_.point_in_hand(round);
+        const bool had_point = round.point_in_hand();
         // The ledger's admission: the account decides the cap (no per-call
         // cap of PADM's own); a run on the no-point account continues on
         // the point account once it holds a point.
@@ -930,7 +930,7 @@ namespace beers
                   }
               }
             const auto padm_t0 = std::chrono::steady_clock::now();
-            const bool had_point = facts_.point_in_hand(RoundPoints{ub});
+            const bool had_point = RoundPoints::of(*data_out).point_in_hand();
             // Cap: the wall-clock budget this run would have got.  The time
             // limit is frequently the binding stop, so deterministic mode
             // must REPLACE it with an equivalent budget (same seconds
@@ -1083,7 +1083,7 @@ namespace beers
         // The ledger's admission (the account left, no per-run cap of its
         // own; a refused call is a skip on the engine's row).
         const HeuristicLedger::Grant grant = budget_.ledger.admit(
-          facts_.point_in_hand(RoundPoints{data_out->mip_primal_bound}),
+          RoundPoints::of(*data_out).point_in_hand(),
           options_.limits.padm_floor,
           std::numeric_limits<Real>::infinity());
         if (!grant.admitted)

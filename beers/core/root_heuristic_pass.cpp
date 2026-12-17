@@ -68,7 +68,7 @@ namespace beers
           user_cp_(user_bits == unsigned(HeuristicCallPoint::kRootDone)
                      ? HeuristicCallPoint::kRootDone
                      : HeuristicCallPoint::kRoot),
-          round_{data_out->mip_primal_bound, &cands_}
+          round_(RoundPoints::of(*data_out, &cands_))
       {}
 
       // ---- the round -------------------------------------------------------
@@ -198,21 +198,31 @@ namespace beers
       void
       RootHeuristicPass::note_entry_state()
       {
-        // The root dual bound of this round is the one published with this
-        // call (KktHeuristics::run_root_heuristic_pass records it in the
-        // facts before the round starts).
+        // The root DUAL bound published with this call (round_.dual_bound)
+        // is valid whenever it fires -- at kFirstRootLp it is the plain
+        // root LP bound (cuts may still lift it, but can never invalidate
+        // it).  So a heuristic
+        // point that attains it is already optimal: the tree closes at
+        // node 0 and every further root heuristic is pure wall clock.
+        // Measured on ex9_0_100:
+        // greedy-root hits the root bound 81 at 15s, after which PADM
+        // spends 58s and rounding 5s producing nothing.
+        //
+        // The bar is the solver's OWN gap tolerance, so this only skips
+        // work the solver was going to declare finished anyway; it never
+        // decides optimality itself (the tree still proves it) and never
+        // suppresses a heuristic that could still improve the incumbent.
         // bilevel_root_dual_overlay (default ON): the MIP side ran the lambda
         // overlay on the root LP point before this callback, and the tree
         // may already hold an incumbent at the root bound -- then the whole
         // portfolio is pure cost (the tree closes at the root).
         stopped_at_bound_ = options_.features.bilevel_root_dual_overlay
-          && facts_.at_root_bound(double(data_out_->mip_primal_bound),
-                                    options_);
+          && round_.at_bound(double(data_out_->mip_primal_bound), options_);
         if (stopped_at_bound_ && ::beers::core::root_primal_log())
           std::fprintf(stderr, "[root-stack] skip-at-bound incumbent=%.10g "
                        "bound=%.10g: root portfolio skipped\n",
                        double(data_out_->mip_primal_bound),
-                       double(facts_.root_dual_bound_));
+                       round_.dual_bound);
       }
 
       //
@@ -230,20 +240,20 @@ namespace beers
       bool
       RootHeuristicPass::heur_proves_optimal()
       {
-        if (!(std::fabs(facts_.root_dual_bound_) < Real(1e30)))
+        if (!(std::fabs(round_.dual_bound) < Real(1e30)))
           return false;   // no usable bound: never short-circuit
-        // at_root_bound IS the solver's own stop (mip_rel_gap against |obj|,
-        // floored by mip_abs_gap).  This used to test
+        // RoundPoints::at_bound IS the solver's own stop (mip_rel_gap
+        // against |obj|, floored by mip_abs_gap).  This used to test
         // `opt_gap_tol_ * max(1, |obj|)` instead -- the very form
-        // at_root_bound's comment argues against, because below |obj| = 1 it
-        // is an absolute 1e-4 the solver does not grant.  On such a root it
+        // RoundPoints::at_bound's comment argues against, because below
+        // |obj| = 1 it is an absolute 1e-4 the solver does not grant.  On such a root it
         // latched stopped_at_bound_ and skipped the remaining engines on a
         // bound the tree still had to close, contradicting this function's
         // own claim to "only skip work the solver was going to declare
         // finished anyway".
         for (HeurCandidate& c : cands_)
           if (RoundPoints::in_hand(c) && injector_.candidate_integral(c)
-              && facts_.at_root_bound(c.obj, options_)
+              && round_.at_bound(c.obj, options_)
               && injector_.try_candidate(c, data_in_))
             return true;
         return false;
@@ -277,7 +287,7 @@ namespace beers
       // toward the OLD answer (a smaller gap is more likely to count as
       // good enough).  Deliberately NOT the solver's gap: this is a
       // "is the point in hand worth stopping the pass for" bar, not a
-      // claim about optimality, so at_root_bound (which rejects the
+      // claim about optimality, so RoundPoints::at_bound (which rejects the
       // max(1, ...) form for that purpose) is the wrong tool here.
       //
       // One case cannot be judged and therefore keeps the old answer,
@@ -296,7 +306,7 @@ namespace beers
       {
         // no point at all: false; no bound (quality unjudgeable): true;
         // else the gap test (MipHeuristicHook.h, heuristicPointInHand)
-        return facts_.point_in_hand(round_);
+        return round_.point_in_hand();
       }
 
       // Is this candidate worth SEEDING from?  See the seed sites.
@@ -612,7 +622,7 @@ namespace beers
         // with a completion at the bound, this is the plain path below.
         if (lifted
             && !(gc.found
-                 && facts_.at_root_bound(double(gc.obj), options_))
+                 && round_.at_bound(double(gc.obj), options_))
             && wall_left_now() > Real(0))
           {
             HeurCandidate lc =
@@ -899,7 +909,7 @@ namespace beers
         switch (stop_reason())
           {
             case StopReason::kAtBound:
-              beers::util::log_out() << "  (root bound " << facts_.root_dual_bound_
+              beers::util::log_out() << "  (root bound " << round_.dual_bound
                         << " attained: remaining root heuristics skipped)\n";
               break;
             case StopReason::kDeadline:

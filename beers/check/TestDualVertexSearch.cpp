@@ -530,20 +530,12 @@ struct DvsHarness {
   beers::core::HeuristicDriverContext ctx;
   beers::core::DvsDriver driver;
   HighsCallbackOutput out;
-  // The points of a run outside a root heuristic pass: the incumbent.
-  beers::core::RoundPoints points() const { return {out.mip_primal_bound}; }
+  // The round of a run outside a root heuristic pass: the call's
+  // incumbent and dual bound.
+  beers::core::RoundPoints points() const {
+    return beers::core::RoundPoints::of(out);
+  }
 };
-
-// The end-of-root no-point fallback as KktHeuristics runs it: when due,
-// the end-of-root bound becomes the root dual bound, then the walk.  The
-// helper repeats the order of KktHeuristics::dvs_nopoint; it does not test
-// that function's own order.
-void end_of_root_fallback(DvsHarness& h, HighsCallbackInput& in,
-                          bool after_pass) {
-  if (!h.driver.end_of_root_nopoint_due(&h.out, after_pass)) return;
-  h.facts.root_dual_bound_ = h.driver.end_of_root_bound(&h.out);
-  h.driver.dvs_nopoint(&h.out, &in);
-}
 
 HeurCandidate point_candidate(const char* tag, HeurCandidate::Producer who,
                               double obj, Point full) {
@@ -560,13 +552,13 @@ HeurCandidate point_candidate(const char* tag, HeurCandidate::Producer who,
 
 TEST_CASE("driver-stop-objective-is-the-root-dual-bound", "[dvs][driver]") {
   DvsHarness h(bard());
-  CHECK(h.driver.dvs_stop_obj() == -1e300);  // no bound yet
-  h.facts.root_dual_bound_ = -21.0;
-  CHECK(h.driver.dvs_stop_obj() == -21.0);
-  h.facts.root_dual_bound_ = -1e30;  // |bound| >= 1e30 is no bound
-  CHECK(h.driver.dvs_stop_obj() == -1e300);
-  h.facts.root_dual_bound_ = std::nextafter(-1e30, 0.0);
-  CHECK(h.driver.dvs_stop_obj() == std::nextafter(-1e30, 0.0));
+  CHECK(h.driver.dvs_stop_obj(h.points()) == -1e300);  // no bound yet
+  h.out.mip_dual_bound = -21.0;
+  CHECK(h.driver.dvs_stop_obj(h.points()) == -21.0);
+  h.out.mip_dual_bound = -1e30;  // |bound| >= 1e30 is no bound
+  CHECK(h.driver.dvs_stop_obj(h.points()) == -1e300);
+  h.out.mip_dual_bound = std::nextafter(-1e30, 0.0);
+  CHECK(h.driver.dvs_stop_obj(h.points()) == std::nextafter(-1e30, 0.0));
 }
 
 TEST_CASE("driver-budget-mode", "[dvs][driver]") {
@@ -720,7 +712,7 @@ TEST_CASE("driver-seeded-lane-skips-a-source-at-the-root-bound",
   {
     // the source is within the gap of the root bound
     DvsHarness h(bard());
-    h.facts.root_dual_bound_ = -7.0;
+    h.out.mip_dual_bound = -7.0;
     std::vector<HeurCandidate> cands = {
         point_candidate("[padm-root]", P::kPadm, -7.0, bard_r1_vertex())};
     h.driver.dvs_root(cands, &h.out, h.points());
@@ -729,7 +721,7 @@ TEST_CASE("driver-seeded-lane-skips-a-source-at-the-root-bound",
   {
     // the tree's incumbent is
     DvsHarness h(bard());
-    h.facts.root_dual_bound_ = -12.0;
+    h.out.mip_dual_bound = -12.0;
     h.out.mip_primal_bound = -12.0;
     std::vector<HeurCandidate> cands = {
         point_candidate("[padm-root]", P::kPadm, -7.0, bard_r1_vertex())};
@@ -739,7 +731,7 @@ TEST_CASE("driver-seeded-lane-skips-a-source-at-the-root-bound",
   {
     // neither: the walk runs and stops at the bound
     DvsHarness h(bard());
-    h.facts.root_dual_bound_ = -12.0;
+    h.out.mip_dual_bound = -12.0;
     std::vector<HeurCandidate> cands = {
         point_candidate("[padm-root]", P::kPadm, -7.0, bard_r1_vertex())};
     h.driver.dvs_root(cands, &h.out, h.points());
@@ -819,7 +811,7 @@ TEST_CASE("driver-no-point-fallback-gates", "[dvs][driver]") {
     DvsHarness h(bard());
     h.options.features.bilevel_dvs_no_point = false;
     h.latches.heur_root_seed_ = bard_hpr_optimum();
-    end_of_root_fallback(h, in, false);
+    h.driver.dvs_nopoint(&h.out, &in, false);
     CHECK_FALSE(h.dvs.dvs_nopoint_done_);
     CHECK(h.dvs.engine == nullptr);
   }
@@ -828,7 +820,7 @@ TEST_CASE("driver-no-point-fallback-gates", "[dvs][driver]") {
     DvsHarness h(bard());
     h.dvs.dvs_nopoint_done_ = true;
     h.latches.heur_root_seed_ = bard_hpr_optimum();
-    end_of_root_fallback(h, in, false);
+    h.driver.dvs_nopoint(&h.out, &in, false);
     CHECK(h.dvs.engine == nullptr);
   }
   {
@@ -836,7 +828,7 @@ TEST_CASE("driver-no-point-fallback-gates", "[dvs][driver]") {
     DvsHarness h(bard());
     h.out.mip_primal_bound = -7.0;
     h.latches.heur_root_seed_ = bard_hpr_optimum();
-    end_of_root_fallback(h, in, false);
+    h.driver.dvs_nopoint(&h.out, &in, false);
     CHECK(h.dvs.dvs_nopoint_done_);
     CHECK(h.dvs.engine == nullptr);
   }
@@ -845,7 +837,7 @@ TEST_CASE("driver-no-point-fallback-gates", "[dvs][driver]") {
     DvsHarness h(bard());
     h.latches.last_pass_found_ = true;
     h.latches.heur_root_seed_ = bard_hpr_optimum();
-    end_of_root_fallback(h, in, true);
+    h.driver.dvs_nopoint(&h.out, &in, true);
     CHECK(h.dvs.dvs_nopoint_done_);
     CHECK(h.dvs.engine == nullptr);
   }
@@ -853,13 +845,65 @@ TEST_CASE("driver-no-point-fallback-gates", "[dvs][driver]") {
     // no root point to walk from: latched, nothing run
     DvsHarness h(bard());
     h.out.mip_dual_bound = -21.0;
-    end_of_root_fallback(h, in, false);
+    h.driver.dvs_nopoint(&h.out, &in, false);
     CHECK(h.dvs.dvs_nopoint_done_);
     CHECK(h.dvs.engine == nullptr);
     CHECK(h.results.heur_results_.empty());
-    // the end-of-root bound is taken over
-    CHECK(h.facts.root_dual_bound_ == -21.0);
   }
+  // The walk runs on the end-of-root call's round: it stops at that call's
+  // dual bound (the optimum -12 here), and walks on without one.  The
+  // callback input records the injected point (no certifier).
+  for (const bool bound : {true, false}) {
+    CAPTURE(bound);
+    DvsHarness h(bard());
+    h.out.mip_dual_bound = bound ? -12.0 : -kHighsInf;
+    h.latches.heur_root_seed_ = bard_hpr_optimum();
+    HighsCallbackInput sink;
+    sink.highs = const_cast<Highs*>(&h.v.model);
+    sink.user_solution.assign(size_t(h.v.model.getNumCol()), 0.0);
+    h.driver.dvs_nopoint(&h.out, &sink, false);
+    CHECK(h.dvs.dvs_nopoint_done_);
+    REQUIRE(h.dvs.engine != nullptr);
+    REQUIRE(h.results.heur_results_.size() == 1);
+    CHECK(h.results.heur_results_[0].has_obj);
+    CHECK((std::strcmp(h.dvs.engine->stats().result, "bound") == 0) == bound);
+    CHECK(h.driver.dvs_stop_obj(h.points()) == (bound ? -12.0 : -1e300));
+  }
+}
+
+TEST_CASE("round-measures-against-its-own-call", "[dvs][driver]") {
+  // A run's round is the hook call it runs in: its incumbent and dual
+  // bound, and in a root pass the pass's candidates.
+  using beers::core::RoundPoints;
+  using P = HeurCandidate::Producer;
+  HighsCallbackOutput out;
+  out.mip_primal_bound = -10.0;
+  out.mip_dual_bound = -12.0;
+  const RoundPoints r = RoundPoints::of(out);
+  CHECK(r.primal_bound == -10.0);
+  CHECK(r.dual_bound == -12.0);
+  CHECK(r.cands == nullptr);
+  // gap (best - bound) / max(1, |best|) = 0.2: in hand
+  CHECK(r.point_in_hand());
+  // the same incumbent against a bound of its own call far below it
+  out.mip_dual_bound = -30.0;  // gap 2
+  CHECK_FALSE(RoundPoints::of(out).point_in_hand());
+  out.mip_dual_bound = -kHighsInf;  // no bound: any point
+  CHECK(RoundPoints::of(out).point_in_hand());
+  out.mip_primal_bound = kHighsInf;  // no point
+  CHECK_FALSE(RoundPoints::of(out).point_in_hand());
+  // a candidate in hand counts, an unaccepted user candidate does not
+  out.mip_dual_bound = -12.0;
+  std::vector<HeurCandidate> cands = {
+      point_candidate("[user]", P::kUser, -11.5, {}),
+      point_candidate("[padm-root]", P::kPadm, -11.0, {})};
+  const RoundPoints rc = RoundPoints::of(out, &cands);
+  CHECK(rc.best_obj() == -11.0);
+  CHECK(rc.point_in_hand());
+  // the root-bound stop reads the same bound
+  beers::core::HeuristicOptions options;
+  CHECK(rc.at_bound(-12.0, options));
+  CHECK_FALSE(rc.at_bound(-11.0, options));
 }
 
 TEST_CASE("driver-no-point-cap", "[dvs][driver]") {
