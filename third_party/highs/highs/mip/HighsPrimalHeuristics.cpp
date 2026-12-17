@@ -708,9 +708,11 @@ retry:
 
   // The aging re-solve on the search's LP copy takes the dive route of the
   // search's node LPs.
-  heurlp.setBeersLpDiveContext(true);
-  heurlp.removeObsoleteRows(false);
-  heurlp.setBeersLpDiveContext(false);
+  {
+    HighsLpRelaxation::PurposeScope dive_scope(
+        &heurlp, &beers::mip::LpSolvePurpose::dive);
+    heurlp.removeObsoleteRows(false);
+  }
   HighsInt node_reduction_factor =
       mipsolver.mipdata_->parallelLockActive()
           ? std::max(
@@ -1029,9 +1031,11 @@ retry:
 
   // The aging re-solve on the search's LP copy takes the dive route of the
   // search's node LPs.
-  heurlp.setBeersLpDiveContext(true);
-  heurlp.removeObsoleteRows(false);
-  heurlp.setBeersLpDiveContext(false);
+  {
+    HighsLpRelaxation::PurposeScope dive_scope(
+        &heurlp, &beers::mip::LpSolvePurpose::dive);
+    heurlp.removeObsoleteRows(false);
+  }
   HighsInt node_reduction_factor =
       mipsolver.mipdata_->parallelLockActive()
           ? std::max(

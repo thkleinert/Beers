@@ -76,11 +76,6 @@ the same code and start after it is merged.
 
 ## MIP layer (`beers/mip`, `beers/forked/mip`)
 
-- **`HighsLpRelaxation` holds about 60 Beers fields**, among them the face
-  lane's cluster; its copy constructor decides field by field what a copy
-  keeps, and seven solve-purpose flags are set and cleared in pairs at about
-  20 call sites. Group the fields into owned types that keep the copy rule,
-  and replace the flag pairs by a scoped context.
 - **Certification repair LP.** Four loose fields on `HighsMipSolverData` and
   a block of about 230 lines inside the upstream function
   `transformNewIntegerFeasibleSolution`.

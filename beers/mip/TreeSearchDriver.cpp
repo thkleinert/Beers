@@ -651,11 +651,9 @@ bool TreeSearchDriver::separateAndStoreBasis(HighsInt i) {
       beers::NodeRelaxation& relaxation = worker.search_ptr_->relaxation();
       if (solvesWorkerLp(worker)) {
         // The node's separation re-solves on the engine.
-        struct SepaScope {
-          HighsLpRelaxation& lp;
-          explicit SepaScope(HighsLpRelaxation& l) : lp(l) { lp.setBeersLpSepaContext(true); }
-          ~SepaScope() { lp.setBeersLpSepaContext(false); }
-        } sepa_scope(worker.getLpRelaxation());
+        HighsLpRelaxation::PurposeScope sepa_scope(
+            &worker.getLpRelaxation(),
+            &beers::mip::LpSolvePurpose::separation);
         worker.sepa_ptr_->separate(worker.search_ptr_->getLocalDomain());
       } else {
         beers::separateCutsForRelaxation(
