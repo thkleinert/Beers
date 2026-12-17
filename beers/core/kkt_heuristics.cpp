@@ -282,13 +282,13 @@ namespace beers
             // streak only runs once there is a solution to improve on.
             const bool have_incumbent =
               std::fabs(data_out->mip_primal_bound) < Real(1e30);
-            if (heur_.latches.node_heur_dry_max_ > Count(0) &&
+            if (heur_.options.node_heur_dry_max > Count(0) &&
                 heur_.latches.node_heur_ran_this_call_ && have_incumbent)
               {
                 if (heur_.latches.node_heur_improved_this_call_)
                   heur_.latches.node_heur_dry_streak_ = Count(0);
                 else if (++heur_.latches.node_heur_dry_streak_
-                         >= heur_.latches.node_heur_dry_max_)
+                         >= heur_.options.node_heur_dry_max)
                   {
                     heur_.latches.node_heur_off_ = true;
                     if (::beers::util::beers_verbose())

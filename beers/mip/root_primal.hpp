@@ -1,8 +1,9 @@
 /**
  *  @file   root_primal.hpp
- *  @brief  Configuration of the root primal stack: dual-vertex search (DVS),
- *          complementarity RINS (CLNS), root lambda overlay
- *          and the PADM no-point cap.
+ *  @brief  Configuration of the root primal stack's MIP side:
+ *          complementarity RINS (CLNS), plus the DVS wall factor and the
+ *          root-primal log gate.  The dual-vertex search's caps and walk
+ *          parameters are heuristic options (beers/core/heuristic_options.h).
  *
  *  DEFAULT ON.  Each part has its own feature control (feature_controls.h:
  *  bilevel_dvs_seeded, bilevel_dvs_root_lp, bilevel_dvs_no_point,
@@ -10,7 +11,7 @@
  *  budgets and gates without a control are fixed at the shipped values.  Mechanisms and measurements:
  *  docs/heuristics.md ("Root primal stack").
  *
- *  Budgets (`*_time`, `*_dry*`, the PADM cap) are budget seconds: EFFORT
+ *  Budgets (`*_time`) are budget seconds: EFFORT
  *  seconds under BEERS_DETERMINISTIC (the default), wall seconds otherwise.
  */
 #ifndef BEERS_MIP_ROOT_PRIMAL_HPP_
@@ -35,18 +36,16 @@ constexpr double kHeurWallFactor = 5.0;
 
 struct RootPrimalConfig
 {
-  // DEFAULT ON.  BEERS_DVS_TIME is a test hook; the other fields are fixed
-  // (the switches are feature controls).  The values here are
+  // DEFAULT ON.  The fields are fixed (the switches are feature controls);
+  // the dual-vertex search's caps and walk parameters are the heuristic
+  // options' (HeuristicOptions::LedgerLimits and HeuristicOptions::DvsWalk,
+  // beers/core/heuristic_options.h).  The values here and there are
   // the shipped configuration, certified on the 434-instance curated set
   // (run rpv2-300: 352 = 352 solved, 0 objective disagreements, -1.28% wall,
   // node-0 incumbent equal to the best known on 294 of 359 scored against
   // 219; clns_time 1.0 by run repairwarm-clns1-300: 352 = 352, root
   // optimum 272 -> 277 of 299, sgeo(1) 1.37 v 1.36).  There is no umbrella
   // switch: it existed only while the stack was opt-in.
-  double dvs_dry = 0.3;             // root-LP / no-point dry window
-  double dvs_seeded_dry = 0.03;     // seeded dry window
-  double dvs_rootlp_dry_min = 0.1;  // relative-window floor
-  int64_t dvs_max_nnz = 10000;      // seeded walk size gate
   int64_t clns_nodes = 2000;        // node limit per rung
   // Budget of the whole ladder without a heuristic ledger (a hook that has
   // none); with one, the ledger's HeuristicOptions::LedgerLimits::clns_cap
@@ -59,8 +58,7 @@ struct RootPrimalConfig
 inline const RootPrimalConfig&
 root_primal_config()
 {
-  // The shipped values; the DVS caps moved to the heuristic ledger's limits
-  // (HeuristicOptions::LedgerLimits), with their test hook BEERS_DVS_TIME.
+  // The shipped values.
   static const RootPrimalConfig cfg;
   return cfg;
 }

@@ -388,7 +388,10 @@ namespace beers
           }
         // The ledger's two accounts (allowance, spent, left) at the end of
         // the root and of the solve; the rows that charge a ledger add up
-        // to what it was charged, in the same units in both modes.
+        // to what it was charged, in the same units in both modes.  The
+        // root's N spend above N that the tree does not count is printed
+        // last, so that left = max(0, allowance - spent + forgiven) holds
+        // on the line for both accounts (0 forgiven for P).
         const auto ledger_lines = [&](const HeuristicLedger& l,
                                       Tally::Account acc, const char* name) {
           double p_rows = 0.0, n_rows = 0.0;
@@ -415,7 +418,7 @@ namespace beers
              << double(l.left(A::kP)) << ", N " << double(l.allowance(A::kN))
              << " / spent " << double(l.spent(A::kN)) << " / left "
              << double(l.left(A::kN)) << " (rows " << p_rows << " + "
-             << n_rows << ")";
+             << n_rows << "); N forgiven " << double(l.n_forgiven());
           beers::util::log_out() << lg::log_row_cont(os.str());
         };
         ledger_lines(budget_.ledger, Tally::kLedger, "ledger");
