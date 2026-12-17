@@ -91,12 +91,6 @@ drivers and the state it reads, not the whole `HeuristicManager`.
 
 ## LP engine and its interface (`beers/lp`, `beers/lp_iface`)
 
-- **`BeersSimplex` runs two engine paths**, its own `DualSimplex` and the
-  routes host, and every service branches between them; four translations
-  from engine to object conventions (status map, fixed-variable status,
-  sign of the logical column, condition estimate) are written once per
-  path. Split into an own-engine part, a routes-host part and one
-  conventions header; the condition estimate differs between the paths.
 - **The three engine-status-to-result switches** of the engine's owners
   differ on purpose (default branch, dual status, when Infeasible is
   answered, the trivial objective bound); a shared mapping of the seven

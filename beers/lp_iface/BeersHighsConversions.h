@@ -1,7 +1,8 @@
 // Available under the MIT License; see LICENSE.
 // The conversions between the solver object's LP types (HighsLp,
 // HighsBasis, HighsBasisStatus, ObjSense) and the engine's neutral ones
-// (beers/lp/LpTypes.h: LpModel, LpBasis, LpBasisStatus, LpSense), used by
+// (beers/lp/LpTypes.h: LpModel, LpBasis, LpBasisStatus, LpSense), and the
+// engine's and the routes' statuses as the object's model status, used by
 // the lp_iface units that translate between the two sides (BeersSimplex,
 // BeersObjectLp, the request dump) and by the replay tool.  The engine and
 // the neutral lp_iface units name neither them nor the object's types; the
@@ -15,9 +16,18 @@
 #include <type_traits>
 
 #include "beers/lp/LpTypes.h"
+#include "beers/lp_iface/LpSolverTypes.h"
 #include "lp_data/HConst.h"
 #include "lp_data/HStruct.h"
 #include "lp_data/HighsLp.h"
+#include "lp_data/HighsStatus.h"
+
+namespace beers {
+namespace lp {
+// The engine's status (beers/lp/Decline.h).
+enum class Status : int;
+}  // namespace lp
+}  // namespace beers
 
 namespace lp_iface_conversions {
 
@@ -89,6 +99,86 @@ void basisFromCaller(const HighsBasis& from, LpBasis& to);
 void basisToObject(const LpBasis& from, HighsBasis& to);
 // The statuses alone (the flags of `to` are left as they are).
 void basisStatusesToObject(const LpBasis& from, HighsBasis& to);
+
+// The engine's and the routes' statuses as the object's model status:
+// three maps, one per source, that differ and stay apart.
+//  - modelStatusOfEngine: the engine's own status (beers::lp::Status), as
+//    the engine implementation's own engine reports it; read only for an
+//    answer the object may report. The engine has no work limit and no
+//    error status; kNotSolved and kUnreliable give kUnknown.
+//  - modelStatusOfRoute: the routes' answer (LpStatus): a work limit is an
+//    interrupt, an error a solve error; kNotSolved, kUnboundedOrInfeasible
+//    and kUnknown give kUnknown.
+//  - nativeStatusCodeOfRoute: the routes' host's code of a status
+//    (BeersLpRouteHost::nativeStatusCode): the model status of
+//    modelStatusOfRoute as an int, except -1 for a work limit and for every
+//    status that gives kUnknown there.
+// The other entries are the same: Optimal, Cutoff (kObjectiveBound),
+// Infeasible, Unbounded, IterationLimit, TimeLimit, Interrupted (kInterrupt).
+HighsModelStatus modelStatusOfEngine(beers::lp::Status status);
+
+inline HighsModelStatus modelStatusOfRoute(const LpStatus status) {
+  switch (status) {
+    case LpStatus::kOptimal:
+      return HighsModelStatus::kOptimal;
+    case LpStatus::kObjectiveCutoff:
+      return HighsModelStatus::kObjectiveBound;
+    case LpStatus::kInfeasible:
+      return HighsModelStatus::kInfeasible;
+    case LpStatus::kUnbounded:
+      return HighsModelStatus::kUnbounded;
+    case LpStatus::kIterationLimit:
+      return HighsModelStatus::kIterationLimit;
+    case LpStatus::kTimeLimit:
+      return HighsModelStatus::kTimeLimit;
+    case LpStatus::kInterrupted:
+    case LpStatus::kWorkLimit:
+      return HighsModelStatus::kInterrupt;
+    case LpStatus::kError:
+      return HighsModelStatus::kSolveError;
+    default:
+      return HighsModelStatus::kUnknown;
+  }
+}
+
+inline int nativeStatusCodeOfRoute(const LpStatus status) {
+  switch (status) {
+    case LpStatus::kOptimal:
+      return static_cast<int>(HighsModelStatus::kOptimal);
+    case LpStatus::kInfeasible:
+      return static_cast<int>(HighsModelStatus::kInfeasible);
+    case LpStatus::kUnbounded:
+      return static_cast<int>(HighsModelStatus::kUnbounded);
+    case LpStatus::kObjectiveCutoff:
+      return static_cast<int>(HighsModelStatus::kObjectiveBound);
+    case LpStatus::kIterationLimit:
+      return static_cast<int>(HighsModelStatus::kIterationLimit);
+    case LpStatus::kTimeLimit:
+      return static_cast<int>(HighsModelStatus::kTimeLimit);
+    case LpStatus::kInterrupted:
+      return static_cast<int>(HighsModelStatus::kInterrupt);
+    case LpStatus::kError:
+      return static_cast<int>(HighsModelStatus::kSolveError);
+    default:
+      return -1;
+  }
+}
+
+// highsStatusFromHighsModelStatus(modelStatusOfRoute(status)) without the
+// call (once per routes answer)
+inline HighsStatus callStatusOfRoute(const LpStatus status) {
+  switch (status) {
+    case LpStatus::kOptimal:
+    case LpStatus::kObjectiveCutoff:
+    case LpStatus::kInfeasible:
+    case LpStatus::kUnbounded:
+      return HighsStatus::kOk;
+    case LpStatus::kError:
+      return HighsStatus::kError;
+    default:
+      return HighsStatus::kWarning;
+  }
+}
 
 }  // namespace lp_iface_conversions
 
