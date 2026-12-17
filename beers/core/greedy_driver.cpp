@@ -253,6 +253,17 @@ namespace beers
         return c;
       }
 
+      GreedyDriver::Real
+      GreedyDriver::polish_cap(const HeuristicLedger::Grant& grant,
+                               const HighsCallbackOutput* data_out) const
+      {
+        // min(C, left) from the grant, clamped to the effort and wall left;
+        // the floor is the polish's own admission floor, so a grant below
+        // 1 is not lifted to 1 (it was: an overdraw of up to 0.9).
+        return budget_.heur_budget(grant.cap, options_.limits.polish_floor,
+                                   data_out);
+      }
+
       HeurCandidate
       GreedyDriver::polish_candidate(const HeurCandidate& src,
                        const std::vector<HeurCandidate>& cands,
@@ -316,7 +327,7 @@ namespace beers
             results_.tally_skip(skip_row, MipHeuristicTally::kLedger);
             return pc;
           }
-        const Real cap = budget_.heur_budget(grant.cap, Real(1), data_out);
+        const Real cap = polish_cap(grant, data_out);
         const auto charge_polish = [&](Real units) {
           budget_.ledger.charge(grant, units);
           return grant.account == HeuristicLedger::Account::kN ? units

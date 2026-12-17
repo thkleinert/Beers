@@ -503,6 +503,21 @@ TEST_CASE("driver-completion-on-the-ledger", "[greedy][driver]") {
   }
 }
 
+TEST_CASE("driver-polish-cap-is-the-grant", "[greedy][driver]") {
+  // The polish's cap is min(C, account left): a grant below 1 stays below 1
+  // (the engine floor 1 used to lift 0.3 left to a cap of 1).
+  using A = beers::core::HeuristicLedger::Account;
+  GreedyHarness h(bard());
+  h.budget.ledger.charge(h.budget.ledger.admit(false, 0.0, kHighsInf),
+                         h.budget.ledger.left(A::kN) - 0.5);
+  const auto g = h.budget.ledger.admit(false, h.options.limits.polish_floor,
+                                       h.options.limits.polish_cap);
+  REQUIRE(g.admitted);
+  CHECK(g.cap <= 0.5);
+  CHECK(h.driver.polish_cap(g, &h.out) == g.cap);
+  CHECK(h.driver.polish_cap(g, &h.out) < 1.0);
+}
+
 TEST_CASE("driver-without-a-point-or-an-engine", "[greedy][driver]") {
   {
     // a published point shorter than the primal columns

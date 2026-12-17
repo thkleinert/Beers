@@ -115,6 +115,11 @@ namespace beers
                        const std::vector<HeurCandidate>& cands,
                        const HighsCallbackOutput* data_out,
                        const char* tag = "[round-cand]");
+      // The polish's cap for its ledger grant: min(C, account left), then
+      // the effort and wall left; never lifted above the grant.
+      Real
+      polish_cap(const HeuristicLedger::Grant& grant,
+                 const HighsCallbackOutput* data_out) const;
 
 
       // The completion lane of kRootSepaRound (KktHeuristics::
