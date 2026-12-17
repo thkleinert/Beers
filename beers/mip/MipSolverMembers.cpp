@@ -164,8 +164,15 @@ if (!submip) {
     if (worker.sepa_ptr_) worker.sepa_ptr_->flushCutStats();
 }
 // The run log as well: a silenced solve (a PADM block MIP, possibly on a
-// lane thread) prints nothing (see reportRootTimingBlock).
+// lane thread) prints nothing (see reportRootTimingBlock).  A solve whose
+// tree runs at two or more threads gathers no node profile
+// (MipCounters::node_profile_) and says so in one line instead.
 if (!submip && options_mip_->output_flag && beers::util::beers_node_profile() &&
+    !mipdata_->counters_.nodeProfile())
+  beers::util::log_out()
+      << "Node profile: not reported, it is gathered at one thread only\n";
+if (!submip && options_mip_->output_flag &&
+    mipdata_->counters_.nodeProfile() &&
     mipdata_->counters_.node_eval_count_) {
   const double p = mipdata_->counters_.node_prop_time_;
   const double l = mipdata_->counters_.node_lp_time_;
@@ -231,7 +238,7 @@ if (!submip && options_mip_->output_flag && beers::util::beers_node_profile() &&
               << "  infeas-prune=" << mipdata_->counters_.node_redcost_infeas_
               << " nodes (" << (100.0 * mipdata_->counters_.node_redcost_infeas_ / n)
               << "%)\n";
-    // Search-loop driver clocks (serial only): where the wall outside the
+    // Search-loop driver clocks: where the wall outside the
     // node LP goes. eval1 = the per-queue-node evaluateNode BEFORE the dive
     // (redundant re-solve of the freshly installed node); theDive = the
     // dive() loop (evaluateNode+branch chain); sepa = node cut separation +
