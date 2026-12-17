@@ -1050,7 +1050,8 @@ KktModel::heuristic_view() const
       {
         return KktView{data_, model_, first_dual_var_idx_,
                        compl_col_pairs_, compl_pairs_,
-                       compl_row_pairs_, ll_presolve_, sd_exact_products_,
+                       compl_row_pairs_, LlPresolveView(ll_presolve_),
+                       sd_exact_products_,
                        features_};
       }
 

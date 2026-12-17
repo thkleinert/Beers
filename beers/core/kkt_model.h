@@ -618,6 +618,32 @@ namespace beers
 
     }; // class KktModel
 
+    // What the heuristics read of the lower-level presolve: the dual ids it
+    // pinned and the C1.d commits with their witness rows (LLPresolve has
+    // the contracts).
+    class LlPresolveView
+    {
+    public:
+      using Index = LLPresolve::Index;
+
+      explicit LlPresolveView(const LLPresolve& presolve)
+        : presolve_(&presolve) {}
+
+      const std::vector<Index>& pinned_dual_ids() const
+      { return presolve_->pinned_dual_ids(); }
+      bool dominated_lb_pinned(Index var_idx) const
+      { return presolve_->dominated_lb_pinned(var_idx); }
+      bool dominated_ub_pinned(Index var_idx) const
+      { return presolve_->dominated_ub_pinned(var_idx); }
+      Index dominated_lb_row(Index var_idx) const
+      { return presolve_->dominated_lb_row(var_idx); }
+      Index dominated_ub_row(Index var_idx) const
+      { return presolve_->dominated_ub_row(var_idx); }
+
+    private:
+      const LLPresolve* presolve_;
+    };
+
     // What the heuristics read from a KktModel, and nothing they
     // can write: built by KktModel::heuristic_view().
     struct KktView
@@ -636,7 +662,7 @@ namespace beers
       const std::vector<ComplPair>& compl_pairs;
       // (row_idx, dual_col) constraint pairs
       const std::vector<ComplPair>& compl_row_pairs;
-      const LLPresolve& ll_presolve;
+      const LlPresolveView ll_presolve;
       const std::vector<KktModel::SdExactProduct>& sd_exact_products;
       const FeatureControlFields& features;
 
