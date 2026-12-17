@@ -47,6 +47,7 @@
 #include <beers/core/candidate_injector.h>
 #include <beers/core/dvs_driver.h>
 #include <beers/core/greedy_driver.h>
+#include <beers/core/heuristic_driver_context.h>
 #include <beers/core/heuristic_manager.h>
 #include <beers/core/heuristic_report.h>
 #include <beers/core/padm_driver.h>
@@ -65,7 +66,8 @@ namespace beers
     // table, the node cadences, the cached PADM problem, greedy/rounding
     // engines) on the HeuristicManager (heur_) that SolverHeuristics owns.
     // Each driver it builds gets references to its own slice of that state
-    // and to the shared parts (budget, latches, results, options, facts).
+    // and the driver context ctx_ (heuristic_driver_context.h): the shared
+    // budget, latches, results, options, facts and candidate injector.
     //
     // LIFETIME RULE: instances are EPHEMERAL temporaries built by
     // SolverHeuristics.  Any lambda in these bodies that captures [this] captures
@@ -83,15 +85,12 @@ namespace beers
           injector_(v_, heur_.results),
           report_(v_, heur_.results, heur_.budget,
                   heur_.user.heuristics, heur_.sc_diag_nodes_),
-          greedy_(v_, heur_.greedy, heur_.rounding, heur_.budget,
-                  heur_.latches, heur_.results, heur_.options, heur_.facts,
-                  injector_),
-          dvs_(v_, heur_.dvs, heur_.budget, heur_.latches, heur_.results,
-               heur_.options, heur_.facts, injector_, report_),
-          padm_(v_, heur_.padm, heur_.budget, heur_.latches,
-                heur_.results, heur_.options, heur_.facts, injector_),
-          user_(v_, heur_.user, heur_.budget, heur_.results, heur_.options,
-                heur_.facts, injector_)
+          ctx_{heur_.budget, heur_.latches, heur_.results, heur_.options,
+               heur_.facts, injector_},
+          greedy_(v_, heur_.greedy, heur_.rounding, ctx_),
+          dvs_(v_, heur_.dvs, ctx_, report_),
+          padm_(v_, heur_.padm, ctx_),
+          user_(v_, heur_.user, ctx_)
       {}
 
       // The drivers hold references to this object's injector and report.
@@ -207,6 +206,8 @@ namespace beers
       CandidateInjector injector_;
       // What the heuristics print (heuristic_report.h).
       HeuristicReport report_;
+      // The parts every driver shares (heuristic_driver_context.h).
+      HeuristicDriverContext ctx_;
       // The greedy completion and its polish (greedy_driver.h).
       GreedyDriver greedy_;
       // The dual-vertex search (dvs_driver.h).

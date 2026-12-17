@@ -244,9 +244,7 @@ namespace beers
         const HighsCallbackOutput* data_out, HighsCallbackInput* data_in,
         unsigned user_bits)
       {
-        RootHeuristicPass pass(greedy_, padm_, dvs_, user_, injector_,
-                               report_, heur_.results, heur_.facts,
-                               heur_.latches, heur_.options, heur_.budget,
+        RootHeuristicPass pass(greedy_, padm_, dvs_, user_, report_, ctx_,
                                v_, data_out, data_in, user_bits);
         pass.run();
       }

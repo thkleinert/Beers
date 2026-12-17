@@ -5,9 +5,10 @@
 ///         columns, dual and effective bounds), the persistent instance,
 ///         the root runs (from the root point, the lifted point and the
 ///         alternate seed), the cold root lanes, and node PADM with its
-///         node scaffold.  It holds its own engine state (PadmState), the
-///         shared budget, latches, results, options and facts, and the
-///         candidate injector; the root round hands each root run the
+///         node scaffold.  It holds its own engine state (PadmState) and the
+///         shared parts of the driver context (heuristic_driver_context.h:
+///         budget, latches, results, options, facts, candidate injector);
+///         the root round hands each root run the
 ///         point the completion found (GreedySeed).
 ///
 /// @author  Thomas Kleinert
@@ -29,6 +30,7 @@
 
 #include <beers/core/candidate_injector.h>
 #include <beers/core/heuristic_budget.h>
+#include <beers/core/heuristic_driver_context.h>
 #include <beers/core/heuristic_engine_state.h>
 #include <beers/core/heuristic_facts.h>
 #include <beers/core/heuristic_latches.h>
@@ -63,13 +65,11 @@ namespace beers
         RealVector xy;
       };
 
-      PadmDriver(const KktView& v, PadmState& padm, HeuristicBudget& budget,
-                 HeuristicLatches& latches, HeuristicResults& results,
-                 const HeuristicOptions& options,
-                 const HeuristicFacts& facts, CandidateInjector& injector)
-        : v_(v), padm_(padm), budget_(budget),
-          latches_(latches), results_(results), options_(options),
-          facts_(facts), injector_(injector)
+      PadmDriver(const KktView& v, PadmState& padm,
+                 const HeuristicDriverContext& ctx)
+        : v_(v), padm_(padm), budget_(ctx.budget),
+          latches_(ctx.latches), results_(ctx.results),
+          options_(ctx.options), facts_(ctx.facts), injector_(ctx.injector)
       {}
 
     private:

@@ -6,9 +6,10 @@
 ///         (the root-LP lane of the root heuristic pass, its early no-point
 ///         fallback and their runs from the leader-lifted root point), their
 ///         budget, and the fallback's own call at the end of the root.  It holds its
-///         own engine state (DvsState), the shared budget, latches,
-///         results, options and facts, the candidate injector and the
-///         report (the fallback injects and prints its table itself).
+///         own engine state (DvsState), the shared parts of the driver
+///         context (heuristic_driver_context.h: budget, latches, results,
+///         options, facts, candidate injector) and the report (the
+///         fallback injects and prints its table itself).
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -27,6 +28,7 @@
 #include <beers/core/candidate_injector.h>
 #include <beers/core/dual_vertex_search.h>
 #include <beers/core/heuristic_budget.h>
+#include <beers/core/heuristic_driver_context.h>
 #include <beers/core/heuristic_engine_state.h>
 #include <beers/core/heuristic_facts.h>
 #include <beers/core/heuristic_latches.h>
@@ -46,13 +48,11 @@ namespace beers
       using Dimension  = KktModel::Dimension;
       using RealVector = KktModel::RealVector;
 
-      DvsDriver(const KktView& v, DvsState& dvs, HeuristicBudget& budget,
-                HeuristicLatches& latches, HeuristicResults& results,
-                const HeuristicOptions& options, HeuristicFacts& facts,
-                CandidateInjector& injector, HeuristicReport& report)
-        : v_(v), dvs_(dvs), budget_(budget), latches_(latches),
-          results_(results), options_(options), facts_(facts),
-          injector_(injector), report_(report)
+      DvsDriver(const KktView& v, DvsState& dvs,
+                const HeuristicDriverContext& ctx, HeuristicReport& report)
+        : v_(v), dvs_(dvs), budget_(ctx.budget), latches_(ctx.latches),
+          results_(ctx.results), options_(ctx.options), facts_(ctx.facts),
+          injector_(ctx.injector), report_(report)
       {}
 
       // Dual-vertex search (bilevel_dvs_seeded, default on): pivot walk on the

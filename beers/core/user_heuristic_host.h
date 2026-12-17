@@ -11,8 +11,9 @@
 ///         (UserHeuristicState::heuristics non-empty); every dispatch site
 ///         is guarded on that, which is what keeps a solve without
 ///         registrations byte-identical.  It holds the user heuristics'
-///         state (UserHeuristicState), the shared budget, results, options
-///         and facts, and the candidate injector.
+///         state (UserHeuristicState) and, of the driver context
+///         (heuristic_driver_context.h), the budget, results, options,
+///         facts and candidate injector.
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -29,6 +30,7 @@
 #include <beers/core/bilevel_heuristic.h>
 #include <beers/core/candidate_injector.h>
 #include <beers/core/heuristic_budget.h>
+#include <beers/core/heuristic_driver_context.h>
 #include <beers/core/heuristic_engine_state.h>
 #include <beers/core/heuristic_facts.h>
 #include <beers/core/heuristic_options.h>
@@ -51,12 +53,9 @@ namespace beers
       using GreedyHeuristic = greedy::BilevelGreedy;
 
       UserHeuristicHost(const KktView& v, UserHeuristicState& user,
-                        HeuristicBudget& budget, HeuristicResults& results,
-                        const HeuristicOptions& options,
-                        const HeuristicFacts& facts,
-                        CandidateInjector& injector)
-        : v_(v), user_(user), budget_(budget), results_(results),
-          options_(options), facts_(facts), injector_(injector)
+                        const HeuristicDriverContext& ctx)
+        : v_(v), user_(user), budget_(ctx.budget), results_(ctx.results),
+          options_(ctx.options), facts_(ctx.facts), injector_(ctx.injector)
       {}
 
       using UserHeuristic = UserHeuristicState::UserHeuristic;
