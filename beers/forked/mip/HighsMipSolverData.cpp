@@ -1066,27 +1066,7 @@ void HighsMipSolverData::runSetup() {
     addIncumbent(std::vector<double>(), 0, kSolutionSourceEmptyMip);
 
   redcostfixing = HighsRedcostFixing();
-  // Fresh regime of the complementarity node cuts for this search phase
-  // (see CutGlobalizeState): reset on each restart, as a separator is.
-  cut_globalize_.reset();
-  compl_root_.clear();
-  // Re-arm the probe only when the last restart actually changed the model
-  // (compl_probe_.rearm, set by performRestart; true on the first setup).
-  // An unchanged rebuild leaves cutoff and domain as the previous pass saw
-  // them, so re-probing is provably dry. (measurements: docs/restart_policy.md)
-  if (compl_probe_.rearm) compl_probe_.last_upper_limit = kHighsInf;
-  // Probe budget trackers; reset per setup by design.
-  compl_probe_.setup_time = 0.0;
-  compl_probe_.setup_effort = 0.0;
-  // CONTRACT: do NOT make this budget cumulative (never-reset).  The
-  // post-restart probe pass is load-bearing -- it drives the root
-  // complementarity separation to a fixpoint; skipping it leaves the LP at a
-  // degenerate vertex where root separation grinds all maxSepaRounds without
-  // lifting the bound. (eil33 history: docs/compl_probe.md)
-  // The *_time_ timing accumulators are NOT reset here -- they are read via
-  // deltas in the [root-timing] block and a mid-eval reset would clobber a
-  // live delta.
-  compl_probe_.lp.reset();
+  resetComplementaritySetupState();
   getPseudoCost() = HighsPseudocost(mipsolver);
   nodequeue.setNumCol(mipsolver.numCol());
   nodequeue.setOptimalityLimit(optimality_limit);
@@ -1171,18 +1151,7 @@ void HighsMipSolverData::runSetup() {
   // Built whenever one of its three consumers is on: the clean-up at
   // branching, the root lambda overlay and the user-solution dual repair
   // each use it as a tool, and none needs the others.
-  const HighsOptions& lc_options = *mipsolver.options_mip_;
-  if (lc_options.bilevel_dual_cleanup ||
-      lc_options.bilevel_root_dual_overlay ||
-      lc_options.bilevel_user_solution_dual_repair)
-    lambda_cleanup_.build(*this);
-  else
-    // build() is what records why it did not build, so the one path that
-    // never calls it has to record its own reason.
-    lambda_cleanup_.build_status = LambdaCleanup::BuildStatus::kDisabled;
-  if (mipsolver.options_mip_->bilevel_lambda_probing &&
-      mipsolver.model_->bilevel_.hasComplementarityPairs())
-    lambda_probe_.build(*this);
+  buildLambdaStructures();
 
   // compute row activities and propagate all rows once
   objectiveFunction.setupCliquePartition(getDomain(), cliquetable);
@@ -1190,43 +1159,7 @@ void HighsMipSolverData::runSetup() {
   getDomain().computeRowActivities();
   getDomain().propagate();
   if (getDomain().infeasible()) {
-    if (beers::util::beers_env_on("BEERS_SD_ROOT_AGG_DEBUG", false)) {
-      beers::util::log_printf("[sd-root-agg] debug: runSetup DOMAIN PROPAGATION proved "
-                  "infeasibility (reason type %d index %d, stack pos %d)\n",
-                  (int)getDomain().infeasibleReason().type,
-                  (int)getDomain().infeasibleReason().index,
-                  (int)getDomain().infeasiblePos());
-      const auto& stk = getDomain().getDomainChangeStack();
-      for (size_t k = 0; k < stk.size() && k < 8; ++k)
-        beers::util::log_printf("[sd-root-agg] debug: domchg[%zu] col %d %s %.12g "
-                    "(reason type %d index %d)\n",
-                    k, (int)stk[k].column,
-                    stk[k].boundtype == HighsBoundType::kLower ? "lb" : "ub",
-                    stk[k].boundval,
-                    (int)getDomain().domchgReason((HighsInt)k).type,
-                    (int)getDomain().domchgReason((HighsInt)k).index);
-      if (getDomain().infeasibleReason().type >= -4 &&
-          getDomain().infeasibleReason().type <= -3) {
-      } else if (!stk.empty()) {
-        const auto rsn = getDomain().domchgReason(0);
-        if (rsn.type == -3 || rsn.type == -4) {
-          const HighsInt row = rsn.index;
-          beers::util::log_printf("[sd-root-agg] debug: row %d domain minact %.12g "
-                      "maxact %.12g, model lo %.12g up %.12g\n",
-                      (int)row, getDomain().getMinActivity(row),
-                      getDomain().getMaxActivity(row),
-                      mipsolver.model_->row_lower_[row],
-                      mipsolver.model_->row_upper_[row]);
-          const HighsInt col = stk[0].column;
-          beers::util::log_printf("[sd-root-agg] debug: col %d model bounds [%.12g, "
-                      "%.12g] domain [%.12g, %.12g]\n",
-                      (int)col, mipsolver.model_->col_lower_[col],
-                      mipsolver.model_->col_upper_[col],
-                      getDomain().col_lower_[col],
-                      getDomain().col_upper_[col]);
-        }
-      }
-    }
+    traceSetupInfeasibility();
     mipsolver.modelstatus_ = HighsModelStatus::kInfeasible;
 
     updateLowerBound(kHighsInf);

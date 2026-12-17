@@ -554,6 +554,11 @@ struct HighsMipSolverData {
   void saveReportMipSolution(const double new_upper_limit = -kHighsInf);
   void checkAddSolution();
   void runSetup();
+  // The Beers steps of runSetup, each called at its place there (see their
+  // definitions).
+  void resetComplementaritySetupState();
+  void buildLambdaStructures();
+  void traceSetupInfeasibility();
   // `rejected`, when given, is set to true iff the point was transformed and
   // failed the original-space check AS IS (before any repair LP).
   double transformNewIntegerFeasibleSolution(
