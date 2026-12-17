@@ -166,6 +166,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   own member of the MIP solver data with one owned state, and the
   asynchronous incumbent limits and the root-LP flags are one owned type
   each; no change in behaviour.
+- The Beers blocks of the upstream functions `solvingReport`,
+  `printDisplayLine`, `runSetup` and `queryExternalSolution` are member
+  functions in the Beers member files, each called once at the block's
+  place; no change in behaviour.
 - The node route's engine solve takes its mode (cold route, primal
   simplex, auxiliary LP, work left) as a `SolveMode` parameter instead of
   member flags set before the call and reset after it; no change in

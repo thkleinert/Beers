@@ -554,6 +554,11 @@ struct HighsMipSolverData {
   void saveReportMipSolution(const double new_upper_limit = -kHighsInf);
   void checkAddSolution();
   void runSetup();
+  // The Beers steps of runSetup, each called at its place there (see their
+  // definitions).
+  void resetComplementaritySetupState();
+  void buildLambdaStructures();
+  void traceSetupInfeasibility();
   // `rejected`, when given, is set to true iff the point was transformed and
   // failed the original-space check AS IS (before any repair LP).
   double transformNewIntegerFeasibleSolution(
@@ -681,6 +686,8 @@ struct HighsMipSolverData {
   // the same pair tests, with a row pair's activity sum skipped when its
   // dual alone already rules out a violation.
   bool complementarityVerdict(const std::vector<double>& colvalue) const;
+  // printDisplayLine's #Viol / MaxViol field for the current LP point.
+  std::string displayComplementarityField() const;
   // Separation-gate variant of the violated-pair test, canonical for the
   // "should we cut on this LP solution" question (HighsSeparation::separate
   // and the root-separation loop): a pair is violated when BOTH members
@@ -807,6 +814,16 @@ struct HighsMipSolverData {
   void queryExternalSolution(
       const double mipsolver_objective_value,
       const ExternalMipSolutionQueryOrigin external_solution_query_origin);
+  // The Beers steps of queryExternalSolution, each called at its place there
+  // (see their definitions).
+  static bool heuristicHookCallPoint(
+      const ExternalMipSolutionQueryOrigin external_solution_query_origin,
+      MipHeuristicCallPoint& call_point);
+  void publishRelaxationPoints(
+      const ExternalMipSolutionQueryOrigin external_solution_query_origin);
+  void runHeuristicHook(const MipHeuristicCallPoint call_point);
+  void reportUserSolutionRepair(const bool added,
+                                const double repair_residual);
   // per-node cadence wrapper around queryExternalSolution, called from the
   // dive loop on every evaluated open node with the node's point (nullptr:
   // the LP point of getLp())
