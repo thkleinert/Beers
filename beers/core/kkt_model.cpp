@@ -1386,8 +1386,7 @@ bool
 KktModel::model_has_pairs() const
       {
         const HighsLp& lp = model_.getLp();
-        return !lp.bilevel_.pairs.empty() ||
-               !lp.bilevel_.row_pairs.empty();
+        return lp.bilevel_.hasComplementarityPairs();
       }
 
 bool
