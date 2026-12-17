@@ -81,11 +81,12 @@ for settings in accepted:
     assert "Error" not in out and "[env]" not in out, (settings, out)
 assert os.path.isfile(model), "BEERS_WRITE_MODEL wrote no file"
 
-# A former presence switch set to 0 is off: BEERS_SEP_TRACE prints one
-# [sep] line per root separation round when on.
-code, on = run({"BEERS_SEP_TRACE": "1"})
-code0, off = run({"BEERS_SEP_TRACE": "0"})
+# A former presence switch set to 0 is off: BEERS_LP_NODE_LP_REPORT prints
+# the engine's BEERS_LP_NODE_* report lines when on.
+code, on = run({"BEERS_LP_NODE_LP_REPORT": "1"})
+code0, off = run({"BEERS_LP_NODE_LP_REPORT": "0"})
 assert code == 0 and code0 == 0, (code, code0)
-assert "[sep] round=" in on and "[sep] round=" not in off, (on, off)
+assert re.search(r"^BEERS_LP_NODE_", on, re.M), on
+assert not re.search(r"^BEERS_LP_NODE_", off, re.M), off
 print("environment at the command line: %d refused with one error line each, "
       "%d well-formed settings run, =0 is off" % (len(refused), len(accepted)))
