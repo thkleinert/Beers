@@ -187,7 +187,6 @@ SolverHeuristics::setup_root_heuristics(const PadmRootOptions& opts)
         heur_.options = HeuristicOptions::resolve(
           opts, problem_.feature_controls(), problem_.kkt_model());
         heur_.budget.bnb_time_limit     = opts.bnb_time_limit;
-        heur_.budget.nominal_time_limit = opts.nominal_time_limit;
 
         install_greedy(opts);
 

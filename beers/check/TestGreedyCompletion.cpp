@@ -430,7 +430,6 @@ struct GreedyHarness {
     out.mip_primal_bound = kHighsInf;
     out.mip_dual_bound = -kHighsInf;
     budget.bnb_time_limit = 100.0;
-    budget.nominal_time_limit = 100.0;
     greedy.engine = std::make_unique<BilevelGreedy>(v.model, v.data,
                                                     v.greedy_dom_shift());
   }

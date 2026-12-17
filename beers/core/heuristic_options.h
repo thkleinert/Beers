@@ -47,13 +47,12 @@ namespace beers { namespace core {
 
   // What the solver passes to SolverHeuristics::setup_root_heuristics: the
   // PADM options and the time limit the heuristic budget is sized from.
-  // The two time limits are inputs of the setup only: it copies them into
-  // HeuristicBudget, which holds and re-bases them; the options keep the
+  // The time limit is an input of the setup only: it copies it into
+  // HeuristicBudget, which holds and re-bases it; the options keep the
   // PadmOptions part.
   struct PadmRootOptions : PadmOptions
   {
     Real  bnb_time_limit     = Real(3600);   //< -t as given
-    Real  nominal_time_limit = Real(3600);   //< -t as given
   };
 
   struct HeuristicOptions

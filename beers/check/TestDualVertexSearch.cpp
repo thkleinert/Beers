@@ -515,7 +515,6 @@ struct DvsHarness {
     out.mip_primal_bound = kHighsInf;
     out.mip_dual_bound = -kHighsInf;
     budget.bnb_time_limit = 100.0;
-    budget.nominal_time_limit = 100.0;
   }
   beers::core::KktView v;
   beers::core::DvsState dvs;
@@ -846,12 +845,14 @@ TEST_CASE("driver-no-point-fallback-gates", "[dvs][driver]") {
 }
 
 TEST_CASE("driver-no-point-cap", "[dvs][driver]") {
-  // 30 at every time limit: the per-call cap of the no-point walk
-  // (HeuristicOptions::LedgerLimits); the ledger's no-point account bounds
-  // the no-point runs together
+  // The per-call cap of the no-point walk is its LedgerLimits value, at
+  // every time limit (the ledger's no-point account bounds the no-point
+  // runs together).
   DvsHarness h(bard());
   for (const double t : {100.0, 300.0, 3600.0}) {
-    h.budget.nominal_time_limit = t;
+    h.budget.bnb_time_limit = t;
     CHECK(h.driver.dvs_nopoint_cap() == 30.0);
   }
+  h.options.limits.dvs_nopoint_cap = 12.5;
+  CHECK(h.driver.dvs_nopoint_cap() == 12.5);
 }

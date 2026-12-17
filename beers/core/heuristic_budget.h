@@ -111,10 +111,9 @@ namespace beers { namespace core {
       // mode.  In wall mode (BEERS_DETERMINISTIC=0) bnb_time_limit is
       // re-based to -t minus the WALL preparation time
       // (set_budget_after_preparation), so a budget sized from it varies
-      // with machine load; in deterministic mode the two are equal.
-      // SolverHeuristics::setup_root_heuristics sets both from its options.
+      // with machine load; in deterministic mode it stays -t.
+      // SolverHeuristics::setup_root_heuristics sets it from its options.
       Real  bnb_time_limit  = Real(3600);
-      Real  nominal_time_limit = Real(3600);
 
       // Wall-clock anchor for wall_left(); see note_callback_entry.
       // Hard wall allowance after preparation; distinct from nominal work caps.
