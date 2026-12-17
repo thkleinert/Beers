@@ -48,7 +48,9 @@ struct RootPrimalConfig
   double dvs_rootlp_dry_min = 0.1;  // relative-window floor
   int64_t dvs_max_nnz = 10000;      // seeded walk size gate
   int64_t clns_nodes = 2000;        // node limit per rung
-  // Budget of the whole ladder; 1.0 measured (root optimum 272 -> 277 of 299).
+  // Budget of the whole ladder without a heuristic ledger (a hook that has
+  // none); with one, the ledger's HeuristicOptions::LedgerLimits::clns_cap
+  // (the same 1.0, measured: root optimum 272 -> 277 of 299).
   double clns_time = 1.0;
   // Unpin fractions of the ladder.
   std::vector<double> clns_ladder{0.0, 0.1, 0.25, 0.5};

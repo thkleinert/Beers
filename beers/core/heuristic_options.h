@@ -90,6 +90,10 @@ namespace beers { namespace core {
       Real dvs_cap = Real(1);
       Real dvs_nopoint_cap = Real(30);   // the no-point walk
       Real user_floor = Real(0.05);      // the user ledger's calls
+      Real clns_floor = Real(0.1);       // the CLNS ladder, one admission
+      // the ladder's budget (measured: root optimum 272 -> 277 of 299,
+      // run repairwarm-clns1-300)
+      Real clns_cap = Real(1);
     };
     LedgerLimits limits;
 

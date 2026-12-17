@@ -139,9 +139,12 @@ struct MipHeuristicReport {
 // it may start, its cap (fixed now) and the account it draws (opaque to the
 // MIP solver; handed back with the charge).
 struct MipHeuristicGrant {
+  // the ledger's no-point account (HeuristicLedger::Account::kN)
+  static constexpr int kNoPointAccount = 1;
   bool admitted = true;
   double cap = 0.0;
   int account = 0;
+  bool noPoint() const { return account == kNoPointAccount; }
 };
 
 class MipHeuristicHook {
@@ -153,15 +156,15 @@ class MipHeuristicHook {
   virtual void noteSolveWork(double solve_work) {}
   // The end of the first root evaluation: the ledger's tree phase starts.
   virtual void noteRootEnd() {}
-  // Admission and charge of an engine the MIP solver runs itself (its row
-  // is the MIP solver's, MipCounters): `point_in_hand`
-  // (heuristicPointInHand) picks the account, `floor` is its minimum to
-  // start, `cap` its own per-call cap.  Without a hook the engine runs on
-  // its own cap.
-  virtual MipHeuristicGrant admitHeuristic(bool point_in_hand,
-                                        double floor, double cap) {
+  // Admission and charge of the engine the MIP solver runs itself, the
+  // CLNS ladder (its row is the MIP solver's, MipCounters):
+  // `point_in_hand` (heuristicPointInHand) picks the account; its floor
+  // and cap are the ledger's (HeuristicOptions::LedgerLimits).  A hook
+  // without a ledger (this default: cap < 0), or no hook, lets the ladder
+  // run on root_primal_config().clns_time.
+  virtual MipHeuristicGrant admitClnsLadder(bool point_in_hand) {
     MipHeuristicGrant g;
-    g.cap = cap;
+    g.cap = -1.0;
     return g;
   }
   virtual void chargeHeuristic(const MipHeuristicGrant& grant, double effort) {}

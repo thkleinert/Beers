@@ -66,8 +66,9 @@ bool HighsMipSolverData::runComplementarityLnsLadder(HighsMipWorker& worker) {
   const double clns_t0 = mipsolver.timer_.read();
   bool clns_ran = false;
   bool clns_limit = false;
-  // The heuristic ledger admits the ladder once (floor 0.1, its budget
-  // clns_time as the cap) and is charged what it spent.
+  // The heuristic ledger admits the ladder once (its floor and cap are the
+  // ledger's) and is charged what it spent; without a hook the ladder runs
+  // on clns_time.
   MipHeuristicHook* hook =
       mipsolver.callback_ ? mipsolver.callback_->mip_heuristic_hook : nullptr;
   MipHeuristicGrant grant;
@@ -76,15 +77,16 @@ bool HighsMipSolverData::runComplementarityLnsLadder(HighsMipWorker& worker) {
       (HighsInt)incumbent.size() == mipsolver.numCol()) {
     hook->noteSolveWork(solveWork().total() /
                         beers::core::det_ticks_per_sec());
-    grant = hook->admitHeuristic(heuristicPointInHand(upper_bound, lower_bound),
-                              0.1, rpc.clns_time);
+    grant = hook->admitClnsLadder(
+        heuristicPointInHand(upper_bound, lower_bound));
+    if (grant.cap < 0.0) grant.cap = rpc.clns_time;  // a hook without a ledger
     if (!grant.admitted) {
       counters_.bookHeuristicSkip("CLNS", 'N', true,
                                   MipHeuristicTally::kLedger);
       return false;
     }
   }
-  root_primal_.clns_on_n_ = grant.account == 1;
+  root_primal_.clns_on_n_ = grant.noPoint();
   for (double f : rpc.clns_ladder) {
     if (upper_limit == kHighsInf ||
         (HighsInt)incumbent.size() != mipsolver.numCol())

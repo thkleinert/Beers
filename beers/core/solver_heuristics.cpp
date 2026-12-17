@@ -63,12 +63,15 @@ SolverHeuristics::HookAdapter::noteRootEnd()
       }
 
 MipHeuristicGrant
-SolverHeuristics::HookAdapter::admitHeuristic(bool point_in_hand,
-                                           double floor, double cap)
+SolverHeuristics::HookAdapter::admitClnsLadder(bool point_in_hand)
       {
+        static_assert(int(HeuristicLedger::Account::kN)
+                        == MipHeuristicGrant::kNoPointAccount,
+                      "the MIP side names the no-point account");
         HeuristicManager& m = owner->heur_;
         const HeuristicLedger::Grant g = m.budget.ledger.admit(
-          point_in_hand, Real(floor), Real(cap));
+          point_in_hand, m.options.limits.clns_floor,
+          m.options.limits.clns_cap);
         MipHeuristicGrant out;
         out.admitted = g.admitted;
         out.cap = double(g.cap);

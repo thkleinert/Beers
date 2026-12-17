@@ -111,8 +111,7 @@ namespace beers
         // the engines it runs itself (CLNS).
         void noteSolveWork(double solve_work) override;
         void noteRootEnd() override;
-        MipHeuristicGrant admitHeuristic(bool point_in_hand,
-                                      double floor, double cap) override;
+        MipHeuristicGrant admitClnsLadder(bool point_in_hand) override;
         void chargeHeuristic(const MipHeuristicGrant& grant,
                           double effort) override;
       };
