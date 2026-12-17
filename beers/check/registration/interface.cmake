@@ -101,6 +101,29 @@ beers_test(NAME beers_unit_relaxation_gate
   COMMAND beers-test-relaxation-gate
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/hp1.dat-100")
 
+# The table of the BEERS_* environment variables and the validation of the
+# environment: each kind's values, Solver::solve refusing a malformed value,
+# a value out of range and an unknown name (TestEnvironmentSettings.cpp), the
+# beers executable refusing them before the instance load
+# (check_env_settings_cli.py), and every variable read in the code being in
+# the table with its kind and default and in solver_options.md
+# (check_env_settings.py).
+beers_test_executable(beers-test-environment-settings TestEnvironmentSettings.cpp)
+beers_test(NAME beers_unit_environment_settings
+  COMMAND beers-test-environment-settings
+    "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/hp1.dat-100"
+    "${PROJECT_SOURCE_DIR}/beers/docs/solver_options.md")
+beers_test(NAME beers_environment_settings_cli
+  COMMAND ${Python3_EXECUTABLE}
+    "${CMAKE_CURRENT_SOURCE_DIR}/check_env_settings_cli.py"
+    "$<TARGET_FILE:beers>"
+    "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/hp1.dat-100"
+    "${CMAKE_CURRENT_BINARY_DIR}/env_settings_cli")
+beers_test(NAME beers_environment_settings_documented
+  COMMAND ${Python3_EXECUTABLE}
+    "${CMAKE_CURRENT_SOURCE_DIR}/check_env_settings.py"
+    --root "${PROJECT_SOURCE_DIR}")
+
 # --memory-limit: a (near-)zero cap on the open-node storage estimate stops
 # the solve at the first node with the dedicated status, reporting bounds
 # instead of being killed.  The live available-memory check is not exercised

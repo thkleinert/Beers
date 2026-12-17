@@ -5,7 +5,8 @@ CTest helper: the relaxation gate of the beers command line (issue #105).
   * `-r mip-lp` without BEERS_ALLOW_MIP_LP (unset, and set to 0) is a usage
     error: exit 1, the refusal message, and no instance load;
   * the switch fails closed: the empty string and an unrecognised value
-    refuse the same way, and the message says the value was not understood;
+    are not a switch, and the environment check stops the run with exit 1
+    and the line naming the value, whatever -r says;
   * the matched control: the same command with BEERS_ALLOW_MIP_LP=1 runs
     the mip-lp relaxation to Optimal;
   * an explicit `-r lp-lp` (the evaluation harness passes it) still runs;
@@ -40,15 +41,22 @@ def run(relaxation, allow=None):
     return p.returncode, p.stdout
 
 
-for allow in (None, "0", "", "garbage"):
+for allow in (None, "0"):
     code, out = run("mip-lp", allow)
     assert code == 1, (allow, code, out)
     assert REFUSAL.search(out), (allow, out)
     assert "Instance" not in out and "Status" not in out, (allow, out)
-    understood = allow in (None, "0")
-    assert (("BEERS_ALLOW_MIP_LP='%s' is not understood" % allow) in out
-            ) != understood, (allow, out)
+    assert "is not understood" not in out, (allow, out)
     assert "[env] warning" not in out, (allow, out)
+
+for allow in ("", "garbage"):
+    for relaxation in ("mip-lp", "lp-lp"):
+        code, out = run(relaxation, allow)
+        assert code == 1, (allow, relaxation, code, out)
+        assert ("Error: BEERS_ALLOW_MIP_LP='%s' is not a switch" % allow
+                ) in out, (allow, relaxation, out)
+        assert "Instance" not in out and "Status" not in out, (allow, out)
+        assert "[env] warning" not in out, (allow, out)
 
 for value in ("lp-lpp", ""):
     for allow in (None, "1"):
@@ -76,6 +84,6 @@ for relaxation in ("mip-lp", "lp-lpp"):
                        stderr=subprocess.STDOUT, timeout=30)
     assert p.returncode == 0 and "-i, --instance" in p.stdout, (relaxation,
                                                                  p.stdout)
-print("relaxation gate: refused without the switch (unset, =0, ='', "
-      "=garbage), unknown value refused, mip-lp runs with it, -r lp-lp runs, "
-      "help silent and wins over -r")
+print("relaxation gate: refused without the switch (unset, =0), ='' and "
+      "=garbage stop the run, unknown value refused, mip-lp runs with it, "
+      "-r lp-lp runs, help silent and wins over -r")
