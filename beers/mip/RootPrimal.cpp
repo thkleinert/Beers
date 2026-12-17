@@ -43,7 +43,8 @@ bool HighsMipSolverData::runComplementarityLnsLadder(HighsMipWorker& worker) {
   // The umbrella bilevel_root_heuristics=off switches it off too.
   if (!mipsolver.options_mip_->bilevel_clns ||
       !mipsolver.options_mip_->bilevel_root_heuristics ||
-      mipsolver.submip || numComplementarityPairs() == 0 ||
+      mipsolver.submip ||
+      !mipsolver.model_->bilevel_.hasComplementarityPairs() ||
       num_nodes != num_nodes_before_run)
     return false;
   // The LP point is the root LP optimum before any cut (firstlpsol), not the
@@ -363,7 +364,7 @@ void HighsMipSolverData::setupCandidateOneOpt() {
   const HighsLp& model = *mipsolver.model_;
   const auto& bl = model.bilevel_;
   if (!mipsolver.options_mip_->bilevel_candidate_one_opt || mipsolver.submip ||
-      (bl.pairs.empty() && bl.row_pairs.empty()))
+      !bl.hasComplementarityPairs())
     return;
   const HighsInt ncol = model.num_col_;
   const HighsInt nrow = model.num_row_;
@@ -560,7 +561,9 @@ void HighsMipSolverData::rootLambdaOverlay(const std::vector<double>& sol,
                                            const char* origin) {
   if (mipsolver.submip || !lambda_cleanup_.built)
     return;
-  if (numComplementarityPairs() == 0 || getDomain().infeasible()) return;
+  if (!mipsolver.model_->bilevel_.hasComplementarityPairs() ||
+      getDomain().infeasible())
+    return;
   // Universal early exit: the incumbent already closes the root gap.
   if (upper_bound < kHighsInf && lower_bound > optimality_limit) return;
   const double t0 = mipsolver.timer_.read();

@@ -464,8 +464,16 @@ class HighsLp {
     // which inherits the mark (HighsPrimalHeuristics::solveSubMip).
     bool sd_exact_rows = false;
 
+    // The model carries complementarity pairs: column pairs, row pairs or
+    // both.  Asked of the model whose pairs the caller means: the presolved
+    // model_ or the original orig_model_ of a MIP solve, the solver
+    // object's LP, the presolve's model, the driver's LP.
+    bool hasComplementarityPairs() const {
+      return !pairs.empty() || !row_pairs.empty();
+    }
+
     bool from_bilevel_driver() const {
-      return from_driver || !pairs.empty() || !row_pairs.empty();
+      return from_driver || hasComplementarityPairs();
     }
 
     bool empty() const {
@@ -473,8 +481,8 @@ class HighsLp {
       // is legitimate (see runMipPresolve's LIVENESS, NOT LINK COUNT note),
       // so testing links alone would report "empty" for a template whose
       // column indices a consumer still reads.
-      return sd_capbound.empty() && pairs.empty() &&
-             row_pairs.empty() && sd_template.links.empty() &&
+      return sd_capbound.empty() && !hasComplementarityPairs() &&
+             sd_template.links.empty() &&
              sd_template.base_index.empty() && follower_free_duals.empty();
     }
     void clear() {

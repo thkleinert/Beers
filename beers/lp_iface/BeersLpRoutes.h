@@ -51,6 +51,7 @@
 
 class BeersLpCleanupLane;
 struct BeersLpCleanupStats;
+struct BeersLpColdStats;
 struct BeersLpNodeStats;
 namespace beers { namespace lp {
 class DualSimplex;
@@ -263,30 +264,19 @@ class BeersLpRoutes {
   void rememberHanded(const LpBasis& basis);
 
   // ---- The answer ----
-  // Whether the routes answer the reads of the last solve (the lane's or
-  // the node route's answer, a declined request, a cold-route answer
-  // without a basis): otherwise the host's own answer is the answer.
-  bool answersSolveState() const;
-  // The routes' answer is no longer current (the node route's live state
-  // after an edit, a basis change or a restored iterate): its solve state
-  // reads kWarning.
-  bool solveStateStale() const;
-  // currentSolveState of that answer (kWarning: the node route's state is
-  // no longer its last answer); only when answersSolveState().
-  LpReturn currentSolveState(LpSolveResult& state) const;
-  // Value validity and the vectors: true when the routes answer them
-  // (`valid` / `v` set), false when the host's own ones are the answer.
-  bool primalValuesValid(bool& valid) const;
-  bool dualValuesValid(bool& valid) const;
+  // The routes answer the reads of the last solve when they hold it (the
+  // lane's or the node route's answer, a declined request, a cold-route
+  // answer without a basis); otherwise the host's own answer is the
+  // answer.
   // Which vector: 0 column values, 1 column duals, 2 row values, 3 row
-  // duals.
+  // duals; nullptr when the host's own vector is the answer.
   const std::vector<double>* vector(int which) const;
-  // Whether vector(which) has an answer, without exporting it (the engine
-  // forms its duals and row values only when they are read).
-  bool holdsVector(int which) const;
-  // holdsVector of each vector, primalValuesValid, dualValuesValid and
-  // solveStateStale in one read (the solver object's bookkeeping after
-  // every answer and edit)
+  // In one read (the solver object's bookkeeping after every answer and
+  // edit): whether each vector(which) has an answer, without exporting it
+  // (the engine forms its duals and row values only when they are read);
+  // whether the routes answer the primal and the dual values and whether
+  // those are valid; whether the routes' answer is stale (the node route's
+  // live state after an edit, a basis change or a restored iterate).
   struct AnswerFlags {
     bool holds_vector[4] = {false, false, false, false};
     bool primal_answered = false, primal_valid = false;
@@ -310,8 +300,6 @@ class BeersLpRoutes {
   const LpIndex* basicHeader() const;  // nullptr: not the routes'
   bool basisInverseRow(LpIndex position, LpSparseVector& row, LpReturn& status);
   bool basisInverseRowDense(LpIndex position, double* row, LpReturn& status);
-  bool tableauRow(LpIndex position, LpSparseVector& row,
-                  const LpSparseVector* binv_row, LpReturn& status);
   bool tableauRowDense(LpIndex position, double* row, const double* binv_row,
                        LpReturn& status);
   // The dense column (num_row entries, every one written).
@@ -339,6 +327,8 @@ class BeersLpRoutes {
 
   // ---- Diagnostics ----
   const BeersLpNodeStats& nodeStats() const;
+  // The node route's cold route (BeersLpColdRoute.h).
+  const BeersLpColdStats& coldStats() const;
   // The node route's resident engine, null before its first workspace
   // (tests arm its fault hooks and read its counters).
   beers::lp::DualSimplex* nodeEngine();
@@ -363,6 +353,8 @@ class BeersLpRoutes {
  private:
   class BeersLpRoute;
   friend class BeersLpRoute;
+  // The node route's cold route (BeersLpColdRoute.h).
+  friend class BeersLpColdRoute;
   // The payload kind the routes stamp on engine bases (kBeersLp).
   BeersLpSource payloadKind() const { return BeersLpSource::kBeersLp; }
   // Payload kinds whose tags they read as their own: kBeersLp, and the

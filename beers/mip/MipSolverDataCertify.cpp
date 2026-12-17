@@ -465,8 +465,7 @@ bool HighsMipSolverData::runCertificationRepair(HighsSolution& solution,
     for (const auto& cp : complementarity_zero_cols)
       if (cp.first >= 0 && cp.first < (HighsInt)solution.col_value.size())
         solution.col_value[cp.first] = cp.second;
-    if (!mipsolver.orig_model_->bilevel_.pairs.empty() ||
-        !mipsolver.orig_model_->bilevel_.row_pairs.empty())
+    if (mipsolver.orig_model_->bilevel_.hasComplementarityPairs())
       calculateRowValuesQuad(*mipsolver.orig_model_, solution);
     return true;
   }

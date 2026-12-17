@@ -143,7 +143,7 @@ TreeSearchDriver::TreeSearchDriver(HighsMipSolver& mipsolver,
   // thread; the option has no effect on pair models.
   async_tree =
       !submip && max_num_workers > 1 &&
-      (!model_->bilevel_.pairs.empty() || !model_->bilevel_.row_pairs.empty());
+      model_->bilevel_.hasComplementarityPairs();
   mipdata_->async_limits_.live_ = async_tree;
   async_started = false;
   // Per-worker busy-time accounting (idleness diagnostic). resize preserves any
@@ -401,6 +401,14 @@ void TreeSearchDriver::resetWorkerPseudoCosts(std::vector<HighsInt>& indices) {
     };
     runTask(doResetWorkerPseudoCost, tg, false, false, indices);
 }
+
+void TreeSearchDriver::closeTree() {
+  mipdata_->nodequeue.clear();
+  for (HighsMipWorker& w : mipdata_->workers) w.nodequeue.clear();
+  mipdata_->pruned_treeweight = 1.0;
+  mipdata_->updateLowerBound(std::min(kHighsInf, mipdata_->upper_bound));
+}
+
 bool TreeSearchDriver::nodesInstalled() {
     for (const HighsMipWorker& worker : mipdata_->workers) {
       if (worker.search_ptr_->hasNode()) return true;
@@ -959,8 +967,7 @@ bool TreeSearchDriver::run() {
     // worker's node stack is abandoned (HighsSearch::abandonOpenNodes) and
     // only its bound kept -- and the loop then stops below.  Plain MIPs keep
     // upstream's flush.
-    const bool pair_model = !model_->bilevel_.pairs.empty() ||
-                            !model_->bilevel_.row_pairs.empty();
+    const bool pair_model = model_->bilevel_.hasComplementarityPairs();
     double abandoned_lb = kHighsInf;
     int64_t abandoned_open = 0;
     bool infeasible = false;
@@ -993,10 +1000,7 @@ bool TreeSearchDriver::run() {
     }
 
     if (infeasible) {
-      mipdata_->nodequeue.clear();
-      for (HighsMipWorker& w : mipdata_->workers) w.nodequeue.clear();
-      mipdata_->pruned_treeweight = 1.0;
-      mipdata_->updateLowerBound(std::min(kHighsInf, mipdata_->upper_bound));
+      closeTree();
       break;
     }
 
@@ -1034,10 +1038,7 @@ bool TreeSearchDriver::run() {
     profiling_->stop(kMipClockPruneInfeasibleNodes);
 
     if (mipdata_->getDomain().infeasible()) {
-      mipdata_->nodequeue.clear();
-      for (HighsMipWorker& w : mipdata_->workers) w.nodequeue.clear();
-      mipdata_->pruned_treeweight = 1.0;
-      mipdata_->updateLowerBound(std::min(kHighsInf, mipdata_->upper_bound));
+      closeTree();
       mipdata_->printDisplayLine();
       break;
     }
@@ -1080,10 +1081,7 @@ bool TreeSearchDriver::run() {
     // A check whose probe pass proved that no better solution exists closes
     // the tree.
     if (restart_check_.closedTree()) {
-      mipdata_->nodequeue.clear();
-      for (HighsMipWorker& w : mipdata_->workers) w.nodequeue.clear();
-      mipdata_->pruned_treeweight = 1.0;
-      mipdata_->updateLowerBound(std::min(kHighsInf, mipdata_->upper_bound));
+      closeTree();
       mipdata_->printDisplayLine();
       break;
     }

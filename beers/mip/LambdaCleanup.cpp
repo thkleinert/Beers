@@ -549,7 +549,7 @@ void LambdaCleanup::build(const HighsMipSolverData& mipdata) {
   const HighsLp& model = *mipsolver.model_;
   const auto& pairs = model.bilevel_.pairs;
   const auto& row_pairs = model.bilevel_.row_pairs;
-  if (pairs.empty() && row_pairs.empty()) {
+  if (!model.bilevel_.hasComplementarityPairs()) {
     // Not a refusal: a model without pairs (any plain MIP) legitimately
     // lands here.  Recorded so the user-solution report does not blame the
     // closure guard, which never ran.

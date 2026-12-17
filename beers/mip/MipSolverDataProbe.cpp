@@ -125,8 +125,7 @@ HighsInt HighsMipSolverData::complementarityRedcostTighten(
   if (dom.infeasible()) return 0;
   if (upper_limit == kHighsInf) return 0;
   const HighsLp* model = mipsolver.model_;
-  if (model->bilevel_.pairs.empty() &&
-      model->bilevel_.row_pairs.empty())
+  if (!model->bilevel_.hasComplementarityPairs())
     return 0;
   const double gap = upper_limit - lpobj;
   if (!(gap > 0) || gap >= kHighsInf) return 0;
@@ -201,8 +200,7 @@ HighsInt HighsMipSolverData::complementarityRedcostTighten(
 void HighsMipSolverData::complementarityAddRootRedcost(
     HighsLpRelaxation& lprelax) {
   const HighsLp* model = mipsolver.model_;
-  if (model->bilevel_.pairs.empty() &&
-      model->bilevel_.row_pairs.empty())
+  if (!model->bilevel_.hasComplementarityPairs())
     return;
   const HighsLpRelaxation::Solution sol = lprelax.getSolution();
   if (!sol.dual_valid || !sol.value_valid) return;
@@ -240,8 +238,7 @@ void HighsMipSolverData::complementarityProbeSeedLp(
     HighsLpRelaxation& lprelax) {
   if (!mipsolver.options_mip_->bilevel_root_probing) return;
   const HighsLp* model = mipsolver.model_;
-  if (model->bilevel_.pairs.empty() &&
-      model->bilevel_.row_pairs.empty())
+  if (!model->bilevel_.hasComplementarityPairs())
     return;
   // Refresh the seed on every root LP until the first probe consumed it,
   // so the probe LP carries the latest root cuts; keep it stable after.

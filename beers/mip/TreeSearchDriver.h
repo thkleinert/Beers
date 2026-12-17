@@ -109,6 +109,10 @@ class TreeSearchDriver {
   void syncGlobalPseudoCost();
   void resetWorkerPseudoCosts(std::vector<HighsInt>& indices);
   bool nodesInstalled();
+  // The tree is done: the main queue and every worker queue are emptied,
+  // the whole tree weight counts as pruned, and the lower bound rises to the
+  // incumbent value.
+  void closeTree();
   RestartVote checkRestart(const HighsMipWorker& worker,
                           HighsInt numWorkerVotes,
                           double cachedFixingRate = -1.0);

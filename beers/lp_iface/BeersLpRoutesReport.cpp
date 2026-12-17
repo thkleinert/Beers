@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <string>
 
+#include "beers/lp_iface/BeersLpColdRoute.h"
 #include "beers/lp_iface/BeersLpRoute.h"
 #include "beers/lp_iface/BeersLpCleanupLane.h"
 
@@ -282,7 +283,8 @@ void BeersLpRoutes::reportRoutes() {
         .named("unshaped", kUnshaped, unshaped, 5)
         .emit();
   }
-  if (s.cold_solves > 0) {
+  const BeersLpColdStats& cs = route_->cold().stats();
+  if (cs.solves > 0) {
     // The cold route: the stages of its solves and the stages that gave up
     // by engine reason.
     const char* reasons[beers::lp::kDeclineCount];
@@ -292,25 +294,25 @@ void BeersLpRoutes::reportRoutes() {
     long long failed[kLpColdStageCount][beers::lp::kDeclineCount];
     for (int a = 0; a < kLpColdStageCount; ++a)
       for (int k = 1; k <= nreasons; ++k)
-        failed[a][k - 1] = s.cold_unreliable[a][k];
+        failed[a][k - 1] = cs.unreliable[a][k];
     Line("BEERS_LP_NODE_COLD")
         .i("level", route_->report_level)
-        .i("solves", s.cold_solves)
-        .i("shaped", s.cold_shaped)
-        .i("accepted", s.cold_accepted)
-        .i("declined", s.cold_declined)
-        .i("no_basis", s.cold_no_basis)
-        .i("reductions", s.cold_reductions)
-        .i("reduced_optimal", s.cold_reduced_optimal)
-        .i("reduced_infeasible", s.cold_reduced_infeasible)
-        .i("reduction_skips", s.cold_reduction_skips)
-        .i("reduced_iters", s.cold_reduced_iterations)
-        .i("cleanup_iters", s.cold_cleanup_iterations)
-        .i("direct_iters", s.cold_direct_iterations)
-        .seconds("reduce_s", s.cold_reduce_seconds)
-        .seconds("reduced_s", s.cold_reduced_seconds)
-        .seconds("expand_s", s.cold_expand_seconds)
-        .seconds("original_s", s.cold_original_seconds)
+        .i("solves", cs.solves)
+        .i("shaped", cs.shaped)
+        .i("accepted", cs.accepted)
+        .i("declined", cs.declined)
+        .i("no_basis", cs.no_basis)
+        .i("reductions", cs.reductions)
+        .i("reduced_optimal", cs.reduced_optimal)
+        .i("reduced_infeasible", cs.reduced_infeasible)
+        .i("reduction_skips", cs.reduction_skips)
+        .i("reduced_iters", cs.reduced_iterations)
+        .i("cleanup_iters", cs.cleanup_iterations)
+        .i("direct_iters", cs.direct_iterations)
+        .seconds("reduce_s", cs.reduce_seconds)
+        .seconds("reduced_s", cs.reduced_seconds)
+        .seconds("expand_s", cs.expand_seconds)
+        .seconds("original_s", cs.original_seconds)
         .named("failed_reduced", reasons, failed[0], nreasons)
         .named("failed_cleanup", reasons, failed[1], nreasons)
         .named("failed_direct", reasons, failed[2], nreasons)

@@ -93,7 +93,7 @@ void HighsMipSolverData::remapComplementarityPairs() {
   const auto& orig_pairs = mipsolver.orig_model_->bilevel_.pairs;
   const auto& orig_row_pairs =
       mipsolver.orig_model_->bilevel_.row_pairs;
-  if (orig_pairs.empty() && orig_row_pairs.empty()) return;
+  if (!mipsolver.orig_model_->bilevel_.hasComplementarityPairs()) return;
 
   // origColIndex[presolved_col] = original_col.  Build the inverse (shared
   // helper; carries the bounds guard).
@@ -299,7 +299,8 @@ void HighsMipSolverData::remapComplementarityPairs() {
   display_.compl_col_kept_ = (int)col_kept;
   display_.compl_row_total_ = (int)orig_row_pairs.size();
   display_.compl_row_kept_ = (int)row_kept;
-  if (!mipsolver.submip && (!orig_pairs.empty() || !orig_row_pairs.empty()) &&
+  if (!mipsolver.submip &&
+      mipsolver.orig_model_->bilevel_.hasComplementarityPairs() &&
       beers::util::beers_verbose())
     highsLogUser(
         mipsolver.options_mip_->log_options, HighsLogType::kInfo,

@@ -66,8 +66,7 @@ void HighsMipSolver::reportRunBanner() {
       !beers::util::beers_verbose())
     return;
   const int nthreads = highs::parallel::num_threads();
-  const bool has_pairs = !model_->bilevel_.pairs.empty() ||
-                         !model_->bilevel_.row_pairs.empty();
+  const bool has_pairs = model_->bilevel_.hasComplementarityPairs();
   const bool tree_on = getMaxNumWorkers() > 1;
   // The loop TreeSearchDriver selects.
   const bool tree_async = tree_on && has_pairs;
@@ -352,8 +351,7 @@ if (!submip && options_mip_->output_flag &&
 // stderr whatever output_flag says, by every top-level solve of a model
 // with pairs.
 if (!submip && mipdata_->counters_.separation_diagnostics &&
-    (!orig_model_->bilevel_.pairs.empty() ||
-     !orig_model_->bilevel_.row_pairs.empty()))
+    orig_model_->bilevel_.hasComplementarityPairs())
   mipdata_->counters_.separation_diagnostics->report();
 }
 
@@ -377,8 +375,7 @@ complementarity_violation_ = 0.0;
 // columns has not been verified at all.  Leaving complementarity_violation_
 // at 0 in that case reports "no violation" for a check that never ran, so
 // record it and fail closed below.
-const bool have_orig_pairs = !orig_model_->bilevel_.pairs.empty() ||
-                             !orig_model_->bilevel_.row_pairs.empty();
+const bool have_orig_pairs = orig_model_->bilevel_.hasComplementarityPairs();
 bool complementarity_unverified =
     havesolution && have_orig_pairs &&
     (HighsInt)solution_.size() != orig_model_->num_col_;
