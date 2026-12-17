@@ -770,9 +770,12 @@ after the first-root-LP pass, and a restarted root after the root before.
 
 **Report.** Under `-V` the Heuristics table ("Heuristics report") ends with
 one line per ledger: the allowance and spend of P and N at the end of the
-root and the allowance, spend and what is left at the end of the solve, and
-the sum of the charging rows (P part + N part), which equals the spend. A
-call its account refused counts under `skipped` on its row.
+root and the allowance, spend and what is left at the end of the solve, the
+sum of the charging rows (P part + N part), which equals the spend, and the
+root's N spend above N that the tree does not count (`N forgiven`, 0 below
+N), so that left = max(0, allowance - spent + forgiven) holds on the line
+for both accounts (P has nothing forgiven). A call its account refused
+counts under `skipped` on its row.
 
 # Heuristics report (issue #461, 2026-12-15)
 
@@ -803,7 +806,7 @@ the old fire-count summary (bmilplib_460_1, `-r mip-lp -t 300 -j 1 -V`):
     Guessed cutoff           0    0     0    0         -    0.000  0/0/0/0/0/0/1  own (books no effort)
                      final incumbent (by letter and objective) D: no heuristic row matches
                      incumbents by source A 1 D 6
-                     ledger at the end of the root: P 5.089928 / spent 6.914957, N 45.000000 / spent 39.362335; at the end: P 6.536198 / spent 6.914957 / left 0.000000, N 45.000000 / spent 45.844139 / left 0.000000 (rows 6.914957 + 45.844139)
+                     ledger at the end of the root: P 5.089928 / spent 6.914957, N 45.000000 / spent 39.362335; at the end: P 6.536198 / spent 6.914957 / left 0.000000, N 45.000000 / spent 45.844139 / left 0.000000 (rows 6.914957 + 45.844139); N forgiven 0.000000
 ```
 
 One row per engine, cumulative over the solve, in the order the rows first ran:
@@ -853,10 +856,11 @@ row of that letter whose best accepted objective equals the final objective
 one letter apart that accepted the same objective, and a point whose
 objective moves between the engine and the final report (an offset after a
 restart) is credited to nobody. Then the improving incumbents by letter, and
-one line per ledger: P and N at the end of the root and of the solve, and the
+one line per ledger: P and N at the end of the root and of the solve, the
 check that the rows charging it add up to what it was charged (P part + N
-part), in its units in both modes. The head row's run total leaves out the
-stock HiGHS heuristics.
+part), in its units in both modes, and the root's N spend above N that the
+tree forgives (left = max(0, allowance - spent + forgiven)). The head row's
+run total leaves out the stock HiGHS heuristics.
 
 What the engines do not book today, reported as such and not modelled here:
 

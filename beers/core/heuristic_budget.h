@@ -91,6 +91,9 @@ namespace beers { namespace core {
       Real n_spent_at_root_end() const { return n_root_spent_; }
       Real w_at_root_end() const { return w_root_; }
       Real allowance_at_root_end(Account a) const;
+      // The root's N spend above N that the tree does not count (left(kN)
+      // is max(0, allowance - spent + this)); 0 until the root ends.
+      Real n_forgiven() const { return n_root_excess_; }
 
     private:
       Real work_ = Real(0);

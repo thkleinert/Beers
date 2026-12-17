@@ -11,7 +11,9 @@ checks:
     directly, not through the work accounts);
   * the Heuristics table: every built-in engine's row charges the heuristic
     ledger, the rows add up to what its two accounts were charged (the
-    "ledger" line), and node PADM ran in at least one case;
+    "ledger" line), what the line prints as left is the allowance less the
+    spend plus the forgiven root N excess (at least 0), and node PADM ran
+    in at least one case;
   * determinism: both runs print the same Work rows and the same table
     except for the wall column.
 
@@ -44,7 +46,7 @@ TPS = float(os.environ.get("BEERS_TICKS_PER_SEC", "2.1e8"))
 LEDGER = re.compile(r"ledger (?:at the end of the root: .*; )?at the end: "
                     r"P (\S+) / spent (\S+) / left (\S+), "
                     r"N (\S+) / spent (\S+) / left (\S+) "
-                    r"\(rows (\S+) \+ (\S+)\)")
+                    r"\(rows (\S+) \+ (\S+)\); N forgiven (\S+)")
 
 
 def run(instance, mode, nodes):
@@ -77,10 +79,17 @@ def run(instance, mode, nodes):
     assert rows, out
     ledger = LEDGER.search(out)
     assert ledger, out
-    _, p_spent, _, _, n_spent, _, p_rows, n_rows = map(float, ledger.groups())
+    (p_alw, p_spent, p_left, n_alw, n_spent, n_left, p_rows, n_rows,
+     n_forgiven) = map(float, ledger.groups())
     # printed to 1e-6 each
     assert abs(p_spent - p_rows) <= 3e-6 + 1e-9 * p_spent, ledger.group(0)
     assert abs(n_spent - n_rows) <= 3e-6 + 1e-9 * n_spent, ledger.group(0)
+    # what is left is the allowance less the spend, the root's N spend above
+    # N that the tree does not count added back, and never below 0
+    assert n_forgiven >= 0.0, ledger.group(0)
+    assert abs(p_left - max(0.0, p_alw - p_spent)) <= 3e-6, ledger.group(0)
+    assert abs(n_left - max(0.0, n_alw - n_spent + n_forgiven)) <= 4e-6, (
+        ledger.group(0))
     # every built-in engine's row charges the ledger
     for r in rows:
         if r[0].strip().split(" (")[0] in BUILTIN:

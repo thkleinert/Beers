@@ -17,6 +17,8 @@ from their -V and BEERS_PADM_DEBUG lines).  After the root a no-point run
 may draw N only from the tree's share: the tree's N spend is at most
 q W (the allowance at the end less the root's spend, counted at most N)
 plus overshoot; the point account is never overdrawn beyond overshoot.
+The line's forgiven root N excess is the root's N spend above its printed
+allowance, and each account's left is max(0, allowance - spent + forgiven).
 """
 import os
 import re
@@ -30,7 +32,8 @@ mode, solver, instances = sys.argv[1:4]
 LEDGER = re.compile(r"^ +ledger (?:at the end of the root: (?P<root>.*); )?"
                     r"at the end: P (?P<pa>\S+) / spent (?P<ps>\S+) / left "
                     r"(?P<pl>\S+), N (?P<na>\S+) / spent (?P<ns>\S+) / left "
-                    r"(?P<nl>\S+) \(rows (?P<pr>\S+) \+ (?P<nr>\S+)\)$", re.M)
+                    r"(?P<nl>\S+) \(rows (?P<pr>\S+) \+ (?P<nr>\S+)\); "
+                    r"N forgiven (?P<nf>\S+)$", re.M)
 ROW = re.compile(
     r"^    (?P<name>\S.{0,19}?) +(?P<calls>\d+) +(?P<pt0>\d+) +(?P<found>\d+)"
     r" +(?P<acc>\d+) +(?P<effort>[0-9.]+|-) +(?P<wall>[0-9.]+)  "
@@ -80,6 +83,8 @@ elif mode == "nopoint":
     n_root_alw, n_root = float(root.group(3)), float(root.group(4))
     n_alw, n_spent = float(ledger["na"]), float(ledger["ns"])
     p_alw, p_spent = float(ledger["pa"]), float(ledger["ps"])
+    n_left, p_left = float(ledger["nl"]), float(ledger["pl"])
+    n_forgiven = float(ledger["nf"])
     # the runs' overshoots past their caps, as measured
     over = [max(0.0, float(e) - float(c)) for c, e in re.findall(
         r"^\[dvs[^\]]*\] .* cap=(\S+) .* eff=(\S+) ", out, re.M)]
@@ -94,6 +99,14 @@ elif mode == "nopoint":
     assert 45.0 - 1.0 <= n_root <= 45.0 + slack, (
         "N at the end of the root", n_root, slack, ledger.group(0))
     tree_share = n_alw - min(45.0, n_root)   # q W at the end
+    # the tree does not count the root's N spend above N: the line prints
+    # it, and what is left is the allowance less the spend net of it
+    assert abs(n_forgiven - max(0.0, n_root - n_root_alw)) <= 2e-6, (
+        "N forgiven", ledger.group(0))
+    assert abs(n_left - max(0.0, n_alw - n_spent + n_forgiven)) <= 4e-6, (
+        "N left", ledger.group(0))
+    assert abs(p_left - max(0.0, p_alw - p_spent)) <= 3e-6, (
+        "P left", ledger.group(0))
     assert n_spent - n_root <= tree_share + slack, (
         "the tree drew N beyond its share", ledger.group(0), slack)
     assert p_spent <= p_alw + slack, ("P overdrawn", ledger.group(0), slack)
