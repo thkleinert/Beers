@@ -513,8 +513,8 @@ void BeersLpRoutes::BeersLpRoute::fillResult(const beers::lp::Result& res,
           host().nativeStatusCode(LpStatus::kInterrupted);
       break;
     case beers::lp::Status::kUnbounded:
-      // The cold route only: a verified primal feasible point with a
-      // verified improving ray.
+      // Cold and auxiliary solves: a verified primal feasible point with
+      // a verified improving ray.
       result.status = LpStatus::kUnbounded;
       result.native_status = host().nativeStatusCode(LpStatus::kUnbounded);
       result.primal_status = LpSolutionStatus::kFeasible;
