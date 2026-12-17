@@ -450,8 +450,7 @@ namespace beers
       {
         const bool lanes_on = m_.options.features.bilevel_padm_lanes;
         lanes_had_point_ = have_point();
-        lanes_seq_ = lanes_on && ::beers::util::beers_env_on(
-                                     "BEERS_TEST_PADM_LANES_SEQUENTIAL", false);
+        lanes_seq_ = lanes_on && m_.options.padm_lanes_sequential;
         const int host_threads = int(m_.options.padm_root.threads);
         n_lanes_ = 0;
         if (lanes_seq_)

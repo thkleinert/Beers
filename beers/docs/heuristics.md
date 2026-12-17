@@ -697,6 +697,11 @@ first point (`PadmDriver::charge_ledger`).
 
 The floors and caps have one home, `HeuristicOptions::LedgerLimits`,
 resolved once per solve (`BEERS_DVS_TIME` is the DVS cap's test hook); the
+walk parameters of the dual-vertex search are `HeuristicOptions::DvsWalk`, and
+the settings the heuristics read from the environment (`BEERS_DVS_TIME`,
+`BEERS_NODE_HEUR_DRY_MAX`, `BEERS_PADM_PROBE`,
+`BEERS_TEST_PADM_LANES_SEQUENTIAL`) are read in `HeuristicOptions::resolve`
+only; the
 rule's own constants O, q and N are `HeuristicLedger`'s. Every grant is then
 clamped like before to the effort and the `-t` wall left (`heur_budget`).
 The root pass's own stop between engines is the `-t` wall deadline only.
@@ -2032,7 +2037,7 @@ node LP with degenerate duals.  Two ways around the 1-opt wall:
   coupling-heavy models (`bilevel_dvs_root_lp`), and as the end-of-root no-point
   fallback (`bilevel_dvs_no_point`, with start presolve and dual-start IPM).
   The seeded walk is skipped above 10 000 presolved nonzeros
-  (`RootPrimalConfig::dvs_max_nnz`, fixed): there it did 0 pivots and 1 LP in 97 of 97 calls
+  (`HeuristicOptions::DvsWalk::max_nnz`, fixed): there it did 0 pivots and 1 LP in 97 of 97 calls
   over rpb-lean-434 / rpb-mid-434 (74.9 s, 91% of the seeded lane's cost).
 * **Complementarity RINS (CLNS, `HighsPrimalHeuristics::complementarityLns`).**
   The optimum differs from the root incumbent in 1-15 pairs and from the

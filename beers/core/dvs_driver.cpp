@@ -203,10 +203,9 @@ namespace beers
                           std::size_t first, Real beat,
                           const char* tag, const char* row)
       {
-        const RootPrimalConfig& rpc = root_primal_config();
         if (!options_.features.bilevel_dvs_seeded)
           return;
-        // dvs_max_nnz: the seeded walk is DEAD on big models, so do not
+        // options_.dvs.max_nnz: the seeded walk is DEAD on big models, so do not
         // pay its start LP there.  Measured over rpb-lean-434 and
         // rpb-mid-434 (434 instances each, 2026-09-27): above 10 000
         // presolved nonzeros the walk does 0 pivots and 1 LP in 97 of 97
@@ -218,12 +217,12 @@ namespace beers
         // seeded lane's analogue of the lane's expensive-root-LP skip.
         {
           const HighsInt nnz = v_.model.getLp().a_matrix_.value_.size();
-          if (int64_t(nnz) > rpc.dvs_max_nnz)
+          if (int64_t(nnz) > options_.dvs.max_nnz)
             {
               if (::beers::core::root_primal_log())
                 std::fprintf(stderr, "%s result=skip-max-nnz nnz=%d "
                              "limit=%lld time=0.000\n", tag, int(nnz),
-                             (long long)rpc.dvs_max_nnz);
+                             (long long)options_.dvs.max_nnz);
               return;
             }
         }
@@ -271,7 +270,7 @@ namespace beers
           ? injector_.assemble_kkt_solution(src->xy, src->duals) : src->full;
         DualVertexSearch::Params P;
         P.time_cap = options_.limits.dvs_cap;
-        P.dry_secs = rpc.dvs_seeded_dry;
+        P.dry_secs = options_.dvs.seeded_dry;
         dvs_call(cands, data_out, P, z, double(src->obj), tag, row, src->tag);
       }
 
@@ -284,7 +283,6 @@ namespace beers
         const RealVector& seed = from ? *from : latches_.heur_root_seed_;
         if (Dimension(seed.size()) != ::beers::util::hgs_num_vars(v_.model))
           return;
-        const RootPrimalConfig& rpc = root_primal_config();
         // rows "dvs-rootlp" / "dvs-nopoint", and the same two runs from the
         // leader-lifted root point, "dvs-rootlp-lift" / "dvs-nopoint-lift"
         const bool rootlp = std::strncmp(row, "dvs-rootlp", 10) == 0;
@@ -293,16 +291,16 @@ namespace beers
         P.time_cap = cap;
         P.start_presolve = presolve;
         P.dstart_ipm = ipm;
-        P.dry_secs = rpc.dvs_dry;
+        P.dry_secs = options_.dvs.dry;
         // The lane's dry window is relative: the time the walk took to its
-        // last new best, floored at dvs_rootlp_dry_min and capped at
-        // dvs_dry.  Measured on easy.txt: 71 lane calls spent 16.8 of
+        // last new best, floored at dvs.rootlp_dry_min and capped at
+        // dvs.dry.  Measured on easy.txt: 71 lane calls spent 16.8 of
         // 23.1 effort seconds in the dry tail after their last improvement;
         // the general* wins improve last at ~0.01.
         if (rootlp)
           {
             P.dry_rel = 1.0;
-            P.dry_min = rpc.dvs_rootlp_dry_min;
+            P.dry_min = options_.dvs.rootlp_dry_min;
           }
         const char* tag = rootlp
           ? (lifted ? "[dvs-rootlp-lift]" : "[dvs-rootlp]")
