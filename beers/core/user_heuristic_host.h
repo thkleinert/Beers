@@ -88,12 +88,14 @@ namespace beers
       // compete in the round's inject_best; the call leaves a
       // heuristics-table row with its best accepted point.  nullptr: NODE mode -- every submission is
       // certified at once through data_in.  Never touches the built-in
-      // engines' ledger.
+      // engines' ledger.  `round`: the points of the call's round, for the
+      // user ledger's admission.
       UserRunResult
       run_user_heuristic(UserHeuristic& u, HeuristicCallPoint call_point,
                          const HighsCallbackOutput* data_out,
                          HighsCallbackInput* data_in,
-                         std::vector<HeurCandidate>* buffer);
+                         std::vector<HeurCandidate>* buffer,
+                         const RoundPoints& round);
       // kNode: every kNode entry on the user ledger -- own warm-up
       // (node_start), node_freq / node_min_depth and backoff.  Never the
       // built-in ledger, never the dry streak, not switched off by
@@ -117,7 +119,8 @@ namespace beers
       // passed.  `user_cp` is the call point the contexts report, except
       // in the defensive late first pass (`user_bits` holds kRoot and
       // kRootDone), where each entry reports the one it registered for
-      // (kRoot when it has both).  The candidates join `cands`; after an
+      // (kRoot when it has both).  The candidates join `cands`; `round` is
+      // the pass's points over them (each call's admission); after an
       // entry added one, `stopped_at_bound` latches on the pass's
       // `proves_optimal` (a user point at the root bound ends the round
       // like any other).  True when at least one ran.
@@ -127,6 +130,7 @@ namespace beers
                      const HighsCallbackOutput* data_out,
                      HighsCallbackInput* data_in,
                      std::vector<HeurCandidate>& cands,
+                     const RoundPoints& round,
                      bool& stopped_at_bound,
                      const std::function<bool()>& proves_optimal);
       // One call's own cap: time_cap, or none (+inf: the user ledger

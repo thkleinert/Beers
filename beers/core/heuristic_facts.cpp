@@ -1,8 +1,9 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  HeuristicFacts bodies (see heuristic_facts.h): the effective
-///         bounds, the root-bound test, the point-in-hand test, and the
-///         leader twins with the leader-lifted root point.
+///         bounds, the root-bound test, the point-in-hand test on a
+///         round's points, and the leader twins with the leader-lifted
+///         root point.
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -29,11 +30,30 @@ namespace beers
   namespace core
   {
       bool
-      HeuristicFacts::point_in_hand(Real primal_bound) const
+      RoundPoints::in_hand(const HeurCandidate& c)
       {
-        if (pass_has_point_)
-          return pass_has_point_();
-        return heuristicPointInHand(double(primal_bound),
+        return c.found && (c.producer != HeurCandidate::Producer::kUser
+                           || c.cert == HeurCandidate::Cert::kAccepted);
+      }
+
+      double
+      RoundPoints::best_obj(bool with_user) const
+      {
+        double best = 1e300;
+        if (std::fabs(primal_bound) < 1e30)
+          best = primal_bound;  // the tree's incumbent
+        if (cands)
+          for (const HeurCandidate& c : *cands)
+            if (in_hand(c) && c.obj < best
+                && (with_user || c.producer != HeurCandidate::Producer::kUser))
+              best = c.obj;
+        return best;
+      }
+
+      bool
+      HeuristicFacts::point_in_hand(const RoundPoints& round) const
+      {
+        return heuristicPointInHand(round.best_obj(),
                                     double(root_dual_bound_));
       }
 

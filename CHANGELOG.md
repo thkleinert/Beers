@@ -79,6 +79,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- `HeuristicFacts` has one writer per value: `KktHeuristics` records the
+  root dual bound before a root heuristic pass, a separation round's
+  completion lane and the end-of-root no-point fallback, and every
+  heuristic run takes the points of its round (`RoundPoints`) as an
+  argument for its point-in-hand test, so the facts hold no function of
+  the root pass. No change in behaviour.
 - The structural backlog's pair model view item states what the lambda
   clean-up and the lambda probe read from the MIP data and what a narrow
   view of it needs first (#573).
@@ -89,6 +95,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   instead of a part of `HeuristicReport` and a counter on the manager; the
   header comment of `BilevelGreedy::run` states what each of its two paths
   returns. No change in behaviour.
+- The complementarity propagation queue of `HighsDomain` (the pair
+  adjacency, the dirty sets of column and row pairs, the stack position of
+  live marks) is one type, `beers::mip::ComplPropagationQueue`
+  (`beers/mip/ComplPropagationQueue.h`), with its copy rule and its stack
+  rules written once; no change in behaviour.
 - LP engine housekeeping: the ratio test keeps only its seeded tie-break;
   the object's status conversions sit with the other conversions in
   `BeersHighsConversions`, whose model and basis conversions the callers

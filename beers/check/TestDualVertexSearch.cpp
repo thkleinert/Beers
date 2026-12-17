@@ -530,7 +530,20 @@ struct DvsHarness {
   beers::core::HeuristicDriverContext ctx;
   beers::core::DvsDriver driver;
   HighsCallbackOutput out;
+  // The points of a run outside a root heuristic pass: the incumbent.
+  beers::core::RoundPoints points() const { return {out.mip_primal_bound}; }
 };
+
+// The end-of-root no-point fallback as KktHeuristics runs it: when due,
+// the end-of-root bound becomes the root dual bound, then the walk.  The
+// helper repeats the order of KktHeuristics::dvs_nopoint; it does not test
+// that function's own order.
+void end_of_root_fallback(DvsHarness& h, HighsCallbackInput& in,
+                          bool after_pass) {
+  if (!h.driver.end_of_root_nopoint_due(&h.out, after_pass)) return;
+  h.facts.root_dual_bound_ = h.driver.end_of_root_bound(&h.out);
+  h.driver.dvs_nopoint(&h.out, &in);
+}
 
 HeurCandidate point_candidate(const char* tag, HeurCandidate::Producer who,
                               double obj, Point full) {
@@ -588,8 +601,9 @@ TEST_CASE("driver-call-needs-more-than-the-minimum-budget", "[dvs][driver]") {
     std::vector<HeurCandidate> cands;
     Params p;
     p.time_cap = 1.0;
-    const bool called = h.driver.dvs_call(cands, &h.out, p, bard_hpr_optimum(),
-                                          1e300, "[dvs-rootlp]", "dvs-rootlp");
+    const bool called =
+        h.driver.dvs_call(cands, &h.out, h.points(), p, bard_hpr_optimum(),
+                          1e300, "[dvs-rootlp]", "dvs-rootlp");
     CHECK(called == runs);
     CHECK(cands.size() == (runs ? 1u : 0u));
     CHECK(h.results.heur_results_.size() == (runs ? 1u : 0u));
@@ -618,8 +632,8 @@ TEST_CASE("driver-call-on-the-ledger", "[dvs][driver]") {
     std::vector<HeurCandidate> cands;
     Params p;
     p.time_cap = 1.0;
-    REQUIRE(h.driver.dvs_call(cands, &h.out, p, bard_hpr_optimum(), 1e300,
-                              "[dvs-rootlp]", "dvs-rootlp"));
+    REQUIRE(h.driver.dvs_call(cands, &h.out, h.points(), p, bard_hpr_optimum(),
+                              1e300, "[dvs-rootlp]", "dvs-rootlp"));
     CHECK(h.budget.ledger.spent(A::kN) > 0.0);
     CHECK(h.budget.ledger.spent(A::kP) == 0.0);
   }
@@ -635,8 +649,9 @@ TEST_CASE("driver-call-on-the-ledger", "[dvs][driver]") {
     std::vector<HeurCandidate> cands;
     Params p;
     p.time_cap = 1.0;
-    CHECK_FALSE(h.driver.dvs_call(cands, &h.out, p, bard_hpr_optimum(),
-                                  1e300, "[dvs-rootlp]", "dvs-rootlp"));
+    CHECK_FALSE(h.driver.dvs_call(cands, &h.out, h.points(), p,
+                                  bard_hpr_optimum(), 1e300, "[dvs-rootlp]",
+                                  "dvs-rootlp"));
     CHECK(cands.empty());
     CHECK(h.dvs.engine == nullptr);
     CHECK(h.results.heur_results_.empty());
@@ -663,7 +678,7 @@ TEST_CASE("driver-seeded-lane-picks-its-source", "[dvs][driver]") {
   {
     DvsHarness h(bard());
     auto cands = cands_with_decoys();
-    h.driver.dvs_root(cands, &h.out);
+    h.driver.dvs_root(cands, &h.out, h.points());
     REQUIRE(cands.size() == 4);
     CHECK(std::strcmp(cands.back().tag, "[dvs-seeded]") == 0);
     CHECK(cands.back().found);
@@ -673,17 +688,17 @@ TEST_CASE("driver-seeded-lane-picks-its-source", "[dvs][driver]") {
     // `first` skips the candidates before it
     DvsHarness h(bard());
     auto cands = cands_with_decoys();
-    h.driver.dvs_root(cands, &h.out, 3);
+    h.driver.dvs_root(cands, &h.out, h.points(), 3);
     CHECK(cands.size() == 3);
   }
   {
     // the source must be strictly below `beat`
     DvsHarness h(bard());
     auto cands = cands_with_decoys();
-    h.driver.dvs_root(cands, &h.out, 0, -7.0);
+    h.driver.dvs_root(cands, &h.out, h.points(), 0, -7.0);
     CHECK(cands.size() == 3);
-    h.driver.dvs_root(cands, &h.out, 0, std::nextafter(-7.0, 0.0), "[dvs-lane]",
-                      "dvs-lane");
+    h.driver.dvs_root(cands, &h.out, h.points(), 0, std::nextafter(-7.0, 0.0),
+                      "[dvs-lane]", "dvs-lane");
     REQUIRE(cands.size() == 4);
     CHECK(std::strcmp(cands.back().tag, "[dvs-lane]") == 0);
   }
@@ -692,7 +707,7 @@ TEST_CASE("driver-seeded-lane-picks-its-source", "[dvs][driver]") {
     DvsHarness h(bard());
     h.options.features.bilevel_dvs_seeded = false;
     auto cands = cands_with_decoys();
-    h.driver.dvs_root(cands, &h.out);
+    h.driver.dvs_root(cands, &h.out, h.points());
     CHECK(cands.size() == 3);
     CHECK(h.dvs.engine == nullptr);
   }
@@ -708,7 +723,7 @@ TEST_CASE("driver-seeded-lane-skips-a-source-at-the-root-bound",
     h.facts.root_dual_bound_ = -7.0;
     std::vector<HeurCandidate> cands = {
         point_candidate("[padm-root]", P::kPadm, -7.0, bard_r1_vertex())};
-    h.driver.dvs_root(cands, &h.out);
+    h.driver.dvs_root(cands, &h.out, h.points());
     CHECK(cands.size() == 1);
   }
   {
@@ -718,7 +733,7 @@ TEST_CASE("driver-seeded-lane-skips-a-source-at-the-root-bound",
     h.out.mip_primal_bound = -12.0;
     std::vector<HeurCandidate> cands = {
         point_candidate("[padm-root]", P::kPadm, -7.0, bard_r1_vertex())};
-    h.driver.dvs_root(cands, &h.out);
+    h.driver.dvs_root(cands, &h.out, h.points());
     CHECK(cands.size() == 1);
   }
   {
@@ -727,7 +742,7 @@ TEST_CASE("driver-seeded-lane-skips-a-source-at-the-root-bound",
     h.facts.root_dual_bound_ = -12.0;
     std::vector<HeurCandidate> cands = {
         point_candidate("[padm-root]", P::kPadm, -7.0, bard_r1_vertex())};
-    h.driver.dvs_root(cands, &h.out);
+    h.driver.dvs_root(cands, &h.out, h.points());
     REQUIRE(cands.size() == 2);
     CHECK(cands.back().obj == Approx(-12.0).margin(1e-9));
     CHECK(std::strcmp(h.dvs.engine->stats().result, "bound") == 0);
@@ -745,7 +760,7 @@ TEST_CASE("driver-seeded-lane-does-not-repeat-a-walked-out-root-lp-lane",
     h.dvs.dvs_rootlp_best_ = -7.0;
     std::vector<HeurCandidate> cands = {
         point_candidate("[dvs-rootlp]", P::kUnknown, -7.0, bard_r1_vertex())};
-    h.driver.dvs_root(cands, &h.out);
+    h.driver.dvs_root(cands, &h.out, h.points());
     CHECK(cands.size() == (walked_out ? 1u : 2u));
   }
   {
@@ -755,7 +770,7 @@ TEST_CASE("driver-seeded-lane-does-not-repeat-a-walked-out-root-lp-lane",
     h.dvs.dvs_rootlp_best_ = -6.0;
     std::vector<HeurCandidate> cands = {
         point_candidate("[dvs-rootlp]", P::kUnknown, -7.0, bard_r1_vertex())};
-    h.driver.dvs_root(cands, &h.out);
+    h.driver.dvs_root(cands, &h.out, h.points());
     CHECK(cands.size() == 2u);
   }
 }
@@ -766,14 +781,15 @@ TEST_CASE("driver-root-lp-lane-records-its-walk", "[dvs][driver]") {
   std::vector<HeurCandidate> cands;
   // a seed of the wrong size is no root point
   const Point short_seed = {3, 6};
-  h.driver.dvs_from_rootlp(cands, &h.out, 1.0, false, false, "dvs-rootlp",
-                           &short_seed);
+  h.driver.dvs_from_rootlp(cands, &h.out, h.points(), 1.0, false, false,
+                           "dvs-rootlp", &short_seed);
   CHECK(cands.empty());
   CHECK(h.dvs.engine == nullptr);
   // the lane walks from the latched root seed, finds the optimum and ends
   // stuck: walked out, with its best on record
   h.latches.heur_root_seed_ = bard_hpr_optimum();
-  h.driver.dvs_from_rootlp(cands, &h.out, 1.0, false, false, "dvs-rootlp");
+  h.driver.dvs_from_rootlp(cands, &h.out, h.points(), 1.0, false, false,
+                           "dvs-rootlp");
   REQUIRE(cands.size() == 1);
   CHECK(std::strcmp(cands[0].tag, "[dvs-rootlp]") == 0);
   CHECK(cands[0].obj == Approx(-12.0).margin(1e-9));
@@ -781,13 +797,14 @@ TEST_CASE("driver-root-lp-lane-records-its-walk", "[dvs][driver]") {
   CHECK(h.dvs.dvs_rootlp_best_ == Approx(-12.0).margin(1e-9));
   // a lifted run that is not strictly better leaves the record alone
   h.dvs.dvs_rootlp_walked_out_ = false;
-  h.driver.dvs_from_rootlp(cands, &h.out, 1.0, false, false,
+  h.driver.dvs_from_rootlp(cands, &h.out, h.points(), 1.0, false, false,
                            "dvs-rootlp-lift");
   REQUIRE(cands.size() == 2);
   CHECK(std::strcmp(cands[1].tag, "[dvs-rootlp-lift]") == 0);
   CHECK_FALSE(h.dvs.dvs_rootlp_walked_out_);
   // the fallback's rows never touch it
-  h.driver.dvs_from_rootlp(cands, &h.out, 1.0, true, true, "dvs-nopoint");
+  h.driver.dvs_from_rootlp(cands, &h.out, h.points(), 1.0, true, true,
+                           "dvs-nopoint");
   REQUIRE(cands.size() == 3);
   CHECK(std::strcmp(cands[2].tag, "[dvs-nopoint]") == 0);
   CHECK(cands[2].obj == Approx(-12.0).margin(1e-9));
@@ -802,7 +819,7 @@ TEST_CASE("driver-no-point-fallback-gates", "[dvs][driver]") {
     DvsHarness h(bard());
     h.options.features.bilevel_dvs_no_point = false;
     h.latches.heur_root_seed_ = bard_hpr_optimum();
-    h.driver.dvs_nopoint(&h.out, &in, false);
+    end_of_root_fallback(h, in, false);
     CHECK_FALSE(h.dvs.dvs_nopoint_done_);
     CHECK(h.dvs.engine == nullptr);
   }
@@ -811,7 +828,7 @@ TEST_CASE("driver-no-point-fallback-gates", "[dvs][driver]") {
     DvsHarness h(bard());
     h.dvs.dvs_nopoint_done_ = true;
     h.latches.heur_root_seed_ = bard_hpr_optimum();
-    h.driver.dvs_nopoint(&h.out, &in, false);
+    end_of_root_fallback(h, in, false);
     CHECK(h.dvs.engine == nullptr);
   }
   {
@@ -819,7 +836,7 @@ TEST_CASE("driver-no-point-fallback-gates", "[dvs][driver]") {
     DvsHarness h(bard());
     h.out.mip_primal_bound = -7.0;
     h.latches.heur_root_seed_ = bard_hpr_optimum();
-    h.driver.dvs_nopoint(&h.out, &in, false);
+    end_of_root_fallback(h, in, false);
     CHECK(h.dvs.dvs_nopoint_done_);
     CHECK(h.dvs.engine == nullptr);
   }
@@ -828,7 +845,7 @@ TEST_CASE("driver-no-point-fallback-gates", "[dvs][driver]") {
     DvsHarness h(bard());
     h.latches.last_pass_found_ = true;
     h.latches.heur_root_seed_ = bard_hpr_optimum();
-    h.driver.dvs_nopoint(&h.out, &in, true);
+    end_of_root_fallback(h, in, true);
     CHECK(h.dvs.dvs_nopoint_done_);
     CHECK(h.dvs.engine == nullptr);
   }
@@ -836,7 +853,7 @@ TEST_CASE("driver-no-point-fallback-gates", "[dvs][driver]") {
     // no root point to walk from: latched, nothing run
     DvsHarness h(bard());
     h.out.mip_dual_bound = -21.0;
-    h.driver.dvs_nopoint(&h.out, &in, false);
+    end_of_root_fallback(h, in, false);
     CHECK(h.dvs.dvs_nopoint_done_);
     CHECK(h.dvs.engine == nullptr);
     CHECK(h.results.heur_results_.empty());
