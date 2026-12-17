@@ -16,9 +16,9 @@ namespace beers
 {
   namespace core
   {
-    // Kind of a complementarity pair.  Column-based pairs are VAR_LB or
-    // VAR_UB; the constraint pairs are KktModel's row pairs.
-    enum class ComplKind { CONSTRAINT, VAR_LB, VAR_UB };
+    // Kind of a column-based complementarity pair: on the lower bound of
+    // its primal column (VAR_LB) or on the upper bound (VAR_UB).
+    enum class ComplKind { VAR_LB, VAR_UB };
 
     // A column-based complementarity pair: y_j at its lower bound (VAR_LB)
     // or at its upper bound (VAR_UB), complementary to that bound's dual
@@ -30,10 +30,6 @@ namespace beers
       int dual_col;      // lambda_lb_j or lambda_ub_j
       ComplKind kind;    // VAR_LB or VAR_UB
       double bound_val;  // reference bound of the primal residual
-      // The pair is registered with the MIP (Highs::addComplementarityPair).
-      // False for a trivially satisfied pair: dual side fixed at 0, or the
-      // primal side pinned to its reference bound.
-      bool registered;
 
       // The residual is measured from the upper bound (VAR_UB).
       bool at_upper() const { return kind == ComplKind::VAR_UB; }

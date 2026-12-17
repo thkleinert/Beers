@@ -61,7 +61,7 @@ int main(int argc, char** argv) {
     if (wall) {
       std::vector<ComplColPair> pairs;
       for (int j = 0; j < 100; ++j)
-        pairs.push_back({2 * j, 2 * j + 1, ComplKind::VAR_LB, 0.0, false});
+        pairs.push_back({2 * j, 2 * j + 1, ComplKind::VAR_LB, 0.0});
       Rounding rounding(source, pairs, empty_pairs);
       // Alternating faces require genuine warm reoptimization. The old
       // absolute time_limit eventually refuses a solve at iteration zero.

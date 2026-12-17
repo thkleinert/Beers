@@ -855,7 +855,7 @@ KktModel::add_complementarity_pairs()
             Real lb = ::beers::util::hgs_lb(model_, var_idx);
 
             compl_col_pairs_.push_back(
-                {var_idx, dual_var_idx, ComplKind::VAR_LB, lb, false});
+                {var_idx, dual_var_idx, ComplKind::VAR_LB, lb});
             ++pos;
           }
 
@@ -871,7 +871,7 @@ KktModel::add_complementarity_pairs()
               + pos;
             compl_col_pairs_.push_back(
                 {var_idx, dual_var_idx, ComplKind::VAR_UB,
-                 ::beers::util::hgs_ub(model_, var_idx), false});
+                 ::beers::util::hgs_ub(model_, var_idx)});
             ++pos;
           }
 
@@ -910,7 +910,6 @@ KktModel::add_complementarity_pairs()
               continue;
             ::beers::util::hgs_add_compl_pair(model_, c.primal_col,
                                                        c.dual_col, up);
-            c.registered = true;
           }
         for (const auto& p : compl_row_pairs_)
           if (::beers::util::hgs_ub(model_, p.second) > eps_fixed)
