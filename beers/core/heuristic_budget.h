@@ -99,6 +99,7 @@ namespace beers { namespace core {
       Real n_spent_ = Real(0);
       Real p_root_spent_ = Real(-1);
       Real n_root_spent_ = Real(-1);
+      Real n_root_excess_ = Real(0);   // root N spend above N (not carried)
       Real w_root_ = Real(-1);
   };
 

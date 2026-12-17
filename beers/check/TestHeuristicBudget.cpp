@@ -78,6 +78,25 @@ namespace {
     // plus q W
     expect(near(o.allowance(A::kN), 5 + 0.05 * 100) && near(o.left(A::kN), 10),
            "N lapses in the tree, down to O");
+    // the root's N spend counts at most N in the tree (PADM lanes at
+    // -j >= 2 overdraw the root): a root spend of 135 leaves the tree as a
+    // spend of 45 does
+    HeuristicLedger r, s;
+    for (HeuristicLedger* x : {&r, &s}) x->note_work(0);
+    r.charge(r.admit(false, 0.0, inf), 135);
+    s.charge(s.admit(false, 0.0, inf), 45);
+    r.end_root(); s.end_root();
+    r.note_work(100); s.note_work(100);
+    expect(near(r.left(A::kN), s.left(A::kN)) && near(r.left(A::kN), 5),
+           "root N debt not carried into the tree");
+    expect(near(r.spent(A::kN), 135), "the spend itself is reported");
+    // tree N between O and N: a root spend of 20 gives 20 + q W
+    HeuristicLedger t;
+    t.charge(t.admit(false, 0.0, inf), 20);
+    t.end_root();
+    t.note_work(100);
+    expect(near(t.allowance(A::kN), 20 + 5) && near(t.left(A::kN), 5),
+           "tree N is the root spend between O and N plus q W");
     std::cout << "heuristic ledger: allowances, admission, N -> P, lapse\n";
   }
 }

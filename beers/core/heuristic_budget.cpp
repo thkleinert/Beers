@@ -21,6 +21,12 @@ HeuristicLedger::end_root()
         tree_ = true;
         p_root_spent_ = p_spent_;
         n_root_spent_ = n_spent_;
+        // The root's no-point spend counts at most N in the tree: at -j >= 2
+        // the PADM lanes are each admitted with what N has left at their
+        // launch and charged at the join, so the root can spend up to about
+        // 3 N, and that debt would leave no-point node runs nothing for the
+        // rest of the solve.
+        n_root_excess_ = std::max(Real(0), n_spent_ - kNoPoint);
         w_root_ = work_;
       }
 
@@ -51,7 +57,9 @@ HeuristicLedger::allowance_at_root_end(Account a) const
 HeuristicLedger::Real
 HeuristicLedger::left(Account a) const
       {
-        return std::max(Real(0), allowance(a) - spent(a));
+        const Real spent_here = a == Account::kN && tree_
+          ? spent(a) - n_root_excess_ : spent(a);
+        return std::max(Real(0), allowance(a) - spent_here);
       }
 
 HeuristicLedger::Grant

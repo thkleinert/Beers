@@ -737,7 +737,13 @@ before q W buys a run.
 **PADM lanes** (`-j` >= 2) are admitted at their launch on the account the
 pass is on then, and charged at the join in their fixed order; at `-j` >= 2
 the root can overdraw by the lanes' running caps, the accepted price of not
-pausing a run.
+pausing a run: on the no-point account up to about 3 N (the serial run and
+two lanes, each admitted with what N had left at its launch). The root's
+no-point spend counts at most N when the tree's account is sized, so that
+overdraw does not carry into the tree as a debt. At `-j 1` the root runs
+one at a time, each capped at what N has left, so the spend exceeds N only
+by one run's overshoot past its clamp (a block solve between two clamp
+checks; mine-90-10_50_50: 45.007), and only that overshoot is forgiven.
 
 **User heuristics** have a ledger of their own (`HeuristicBudget::
 user_ledger`) with the same rule and the same W. A call's cap is its
