@@ -34,7 +34,9 @@
  *
  * It writes to FLOOR_HOLD_REPORT one line "placed <start|probe> <caller|
  * other> rss_before_mb <x> rss_after_mb <y>" (caller: the placing thread is
- * the one that printed the start line), for start a line "held <s> s", and
+ * the one that printed the start line), for start a line "held <s> s", for
+ * probe with the probe LP census on (BEERS_LP_PROBE_LOG) a line
+ * "census_bytes <n>" (the census file's length at the placing), and
  * for every open of /proc/self/statm after the placing until the process
  * exits a line
  * "reading caller" or "reading other" (a floor reading by the calling
@@ -51,6 +53,7 @@
 #include <execinfo.h>
 #include <pthread.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <atomic>
@@ -151,6 +154,22 @@ bool inProbePass() {
   return false;
 }
 
+// With the probe LP census on (BEERS_LP_PROBE_LOG=<path>), the census
+// file's length at the placing, after every output stream is flushed: the
+// census lines before it were written before the probe's poll tripped the
+// floor.
+void censusMark() {
+  const char* path = std::getenv("BEERS_LP_PROBE_LOG");
+  if (!path || !*path) return;
+  std::fflush(nullptr);
+  struct stat st;
+  if (stat(path, &st) != 0) return;
+  char line[64];
+  std::snprintf(line, sizeof(line), "census_bytes %lld\n",
+                (long long)st.st_size);
+  note(line);
+}
+
 const char kStartLine[] = "[guessed-cutoff] start at work ";
 constexpr size_t kStartLength = sizeof(kStartLine) - 1;
 
@@ -211,6 +230,7 @@ FILE* fopen(const char* path, const char* mode) {
       int expected = kArmed;
       if (state.compare_exchange_strong(expected, kPlacing)) {
         placeBallast("probe");
+        censusMark();
         state.store(kPlaced);
       }
     } else if (s == kPlaced) {

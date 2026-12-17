@@ -36,7 +36,12 @@ argument says when, and what the run tests; the fifth is the thread count
          file: that reading
          is the first to see the raised resident set, so the probe's poll
          that made it trips the floor and ends the probe, and the sub-MIP
-         ends at its next poll on the latch.  On mod010 the root probe takes
+         ends at its next poll on the latch.  At one thread the run turns
+         the probe LP census on (BEERS_LP_PROBE_LOG; floor_hold notes the
+         census file's length at the placing), and the script asserts that
+         the probe pass in progress solved no further LP after the placing
+         and ended: the probe stopped at its own poll, not only the
+         sub-MIP at its next limit check.  On mod010 the root probe takes
          about 1.8 s of the call.  Since the reading that trips the floor is
          the call's own, the stop does not depend on any other worker.  The
          call has spent LP iterations (its root LP) before the probe.  What
@@ -107,6 +112,9 @@ with tempfile.TemporaryDirectory() as tmp:
     report_path = os.path.join(tmp, "report")
     env["FLOOR_HOLD_REPORT"] = report_path
     env["FLOOR_HOLD_AT"] = "start" if mode == "entry" else "probe"
+    census_path = os.path.join(tmp, "census")
+    if mode == "probe" and threads == 1:
+        env["BEERS_LP_PROBE_LOG"] = census_path
     args = [solver, "-i", str(INSTANCE), "-r", "mip-lp", "-j", str(threads),
             "-t", "300", "-V", "--seed", "9",
             "-o", "bilevel_min_free_memory=1e12"]
@@ -116,6 +124,8 @@ with tempfile.TemporaryDirectory() as tmp:
     lines = p.stdout.splitlines()
     helper_report = Path(report_path).read_text().splitlines() \
         if os.path.exists(report_path) else []
+    census = Path(census_path).read_bytes() \
+        if os.path.exists(census_path) else b""
 
 out = "\n".join(lines)
 if threads > 1:
@@ -180,6 +190,26 @@ if mode == "entry" and threads == 1:
         "floor readings after the hold", helper_report, out)
 if mode == "probe" and threads == 1:
     assert placed[2] == "caller", ("the probe's reading", helper_report)
+    # The probe stopped at the poll that tripped the floor: the probe LP
+    # census (one PROBELP line per LP solve of a pass, a PROBEPASS line at
+    # the pass's end) has no LP solve of the pass in progress after the
+    # placing, and that pass's end line follows.  A probe that read the
+    # floor but kept on solving would add PROBELP lines of the pass before
+    # the sub-MIP's next limit check ended the call.
+    mark = next((int(l.split()[1]) for l in helper_report
+                 if l.startswith("census_bytes ")), None)
+    assert mark is not None, ("no census mark", helper_report)
+    before = census[:mark].decode().splitlines()
+    after = census[mark:].decode().splitlines()
+    passes = [re.match(r"PROBELP pass=([0-9]+) ", l) for l in before]
+    passes = [m.group(1) for m in passes if m]
+    assert passes, ("no probe LP solve before the placing", before[-5:])
+    current = passes[-1]
+    more = [l for l in after if l.startswith("PROBELP pass=%s " % current)]
+    assert not more, ("the probe solved LPs after its poll tripped the "
+                      "floor", len(more), more[:3])
+    assert any(l.startswith("PROBEPASS pass=%s " % current) for l in after), (
+        "the probe pass did not end after the placing", after[:5])
 if mode == "entry":
     # The call's first floor test ends it before its sub-MIP counts an LP
     # iteration (the call's tally adds the sub-MIP's LP iterations).

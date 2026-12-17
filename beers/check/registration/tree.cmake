@@ -565,7 +565,10 @@ beers_test(NAME beers_async_tree_memory
 # of the call on mod010, against one reading per 0.25 s; at -j 4 the call
 # shares the readings with the other workers); without one the call runs
 # to its LP iteration limit and the case fails with "no floor reading of
-# the call's root probe".  No assertion bounds a wall-clock delay.
+# the call's root probe".  At -j 1 the case also reads the probe LP census
+# (BEERS_LP_PROBE_LOG) and asserts that the probe solved no LP of its pass
+# after the poll that tripped the floor.  No assertion bounds a wall-clock
+# delay.
 #
 # The memory probe reads /proc, and floor_hold interposes glibc functions:
 # Linux only.
@@ -583,16 +586,21 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
                      "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
                      "$<TARGET_FILE:beers_floor_hold>" entry 1
     TIMEOUT 600 PROCESSORS 1)
-  beers_test(NAME beers_floor_during_submip_root
-             COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_floor_during_submip.py"
-                     "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
-                     "$<TARGET_FILE:beers_floor_hold>" probe 4
-    TIMEOUT 600 PROCESSORS 4)
-  beers_test(NAME beers_floor_during_submip_root_j1
-             COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_floor_during_submip.py"
-                     "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
-                     "$<TARGET_FILE:beers_floor_hold>" probe 1
-    TIMEOUT 600 PROCESSORS 1)
+  # The probe cases find the root probe on the stack by the library's
+  # dynamic symbols (beers::mip::ProbePass), which a static build does not
+  # export.
+  if(BUILD_SHARED_LIBS)
+    beers_test(NAME beers_floor_during_submip_root
+               COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_floor_during_submip.py"
+                       "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
+                       "$<TARGET_FILE:beers_floor_hold>" probe 4
+      TIMEOUT 600 PROCESSORS 4)
+    beers_test(NAME beers_floor_during_submip_root_j1
+               COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_floor_during_submip.py"
+                       "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
+                       "$<TARGET_FILE:beers_floor_hold>" probe 1
+      TIMEOUT 600 PROCESSORS 1)
+  endif()
 endif()
 
 # The heuristic hook's node call point under the parallel tree (issue
