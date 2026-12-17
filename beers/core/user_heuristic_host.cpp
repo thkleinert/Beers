@@ -17,6 +17,7 @@
 #include <chrono>
 #include <cstddef>
 #include <exception>
+#include <functional>
 #include <iostream>
 #include <limits>
 #include <string>
@@ -307,6 +308,51 @@ namespace beers
                     << res.secs << "s against " << ctx.cap
                     << "s): poll should_stop()\n";
         return res;
+      }
+
+      bool
+      UserHeuristicHost::root_slot_user(
+        RootSlot slot, unsigned user_bits, HeuristicCallPoint user_cp,
+        const HighsCallbackOutput* data_out, HighsCallbackInput* data_in,
+        std::vector<HeurCandidate>& cands, bool& stopped_at_bound,
+        const std::function<bool()>& proves_optimal)
+      {
+        if (user_.heuristics.empty())
+          return false;
+        bool ran = false;
+        for (UserHeuristic& u : user_.heuristics)
+          {
+            if (u.disabled || (u.sched.call_points & user_bits) == 0
+                || u.sched.root_slot != slot)
+              continue;
+            if (stopped_at_bound || budget_.wall_left(data_out) <= Real(0))
+              {
+                if (::beers::util::beers_verbose())
+                  std::cerr << "[user-heur] " << u.name << " skipped: "
+                            << (stopped_at_bound ? "root bound attained"
+                                                 : "no wall time left")
+                            << "\n";
+                continue;
+              }
+            // The defensive late first pass takes both bits: report the one
+            // this entry registered for (kRoot when it has both).
+            const HeuristicCallPoint cp =
+              (user_bits & unsigned(HeuristicCallPoint::kRoot))
+                && (user_bits & unsigned(HeuristicCallPoint::kRootDone))
+              ? ((u.sched.call_points & unsigned(HeuristicCallPoint::kRoot))
+                   ? HeuristicCallPoint::kRoot
+                   : HeuristicCallPoint::kRootDone)
+              : user_cp;
+            const std::size_t n0 = cands.size();
+            const UserRunResult res =
+              run_user_heuristic(u, cp, data_out, data_in, &cands);
+            ran = ran || res.ran;
+            // A user point at the root bound ends the round like any other
+            // (the stop rules see user candidates; only the SEEDS do not).
+            if (cands.size() > n0)
+              stopped_at_bound = stopped_at_bound || proves_optimal();
+          }
+        return ran;
       }
 
       bool

@@ -184,49 +184,17 @@ namespace beers
         publish();
       }
 
-      // User heuristics of one root slot.  Registration order; each one on
-      // the user ledger -- nothing is charged to the built-in ledger, and
-      // stop_ is deliberately NOT consulted: the user heuristics are
+      // User heuristics of one root slot (UserHeuristicHost::
+      // root_slot_user): on the user ledger, nothing charged to the
+      // built-in ledger, and stop_ deliberately NOT consulted -- they are
       // skipped only once the round is at the root bound or the -t wall
       // deadline has passed.
       bool
       RootHeuristicPass::run_user_slot(RootSlot slot)
       {
-        if (m_.user.heuristics.empty())
-          return false;
-        bool ran = false;
-        for (UserHeuristicState::UserHeuristic& u : m_.user.heuristics)
-          {
-            if (u.disabled || (u.sched.call_points & user_bits_) == 0
-                || u.sched.root_slot != slot)
-              continue;
-            if (stopped_at_bound_ || wall_left_now() <= Real(0))
-              {
-                if (::beers::util::beers_verbose())
-                  std::cerr << "[user-heur] " << u.name << " skipped: "
-                            << (stopped_at_bound_ ? "root bound attained"
-                                                  : "no wall time left")
-                            << "\n";
-                continue;
-              }
-            // The defensive late first pass takes both bits: report the one
-            // this entry registered for (kRoot when it has both).
-            const HeuristicCallPoint cp =
-              (user_bits_ & unsigned(HeuristicCallPoint::kRoot))
-                && (user_bits_ & unsigned(HeuristicCallPoint::kRootDone))
-              ? ((u.sched.call_points & unsigned(HeuristicCallPoint::kRoot))
-                   ? HeuristicCallPoint::kRoot
-                   : HeuristicCallPoint::kRootDone)
-              : user_cp_;
-            const std::size_t n0 = cands_.size();
-            const UserHeuristicHost::UserRunResult res =
-              user_.run_user_heuristic(u, cp, data_out_, data_in_, &cands_);
-            ran = ran || res.ran;
-            // A user point at the root bound ends the round like any other
-            // (the stop rules see user candidates; only the SEEDS do not).
-            if (cands_.size() > n0)
-              stopped_at_bound_ = stopped_at_bound_ || heur_proves_optimal();
-          }
+        const bool ran = user_.root_slot_user(
+          slot, user_bits_, user_cp_, data_out_, data_in_, cands_,
+          stopped_at_bound_, [this] { return heur_proves_optimal(); });
         if (ran)
           stop_lanes_at_bound();
         return ran;

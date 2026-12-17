@@ -157,9 +157,9 @@ namespace beers
 
       // ---- user heuristics, at their slots ------------------------------
       // Every registered entry of `slot` whose schedule has a bit of
-      // user_bits_, in registration order, each on the user ledger;
-      // skipped only at the bound or on the wall deadline.  Their
-      // candidates join cands_.  True when at least one ran.
+      // user_bits_ (UserHeuristicHost::root_slot_user); skipped only at
+      // the bound or on the wall deadline.  Their candidates join cands_.
+      // True when at least one ran.
       bool run_user_slot(RootSlot slot);
 
       // ---- the polish, at its producer -----------------------------------
