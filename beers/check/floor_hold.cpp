@@ -35,8 +35,8 @@
  * It writes to FLOOR_HOLD_REPORT one line "placed <start|probe> <caller|
  * other> rss_before_mb <x> rss_after_mb <y>" (caller: the placing thread is
  * the one that printed the start line), for start a line "held <s> s", and
- * for every open of /proc/self/statm from the placing on until the process
- * exits (other than the helper's own and the one it placed in) a line
+ * for every open of /proc/self/statm after the placing until the process
+ * exits a line
  * "reading caller" or "reading other" (a floor reading by the calling
  * thread or by another thread).  It sees the start line through the output
  * functions the library calls: fwrite, which the run log
@@ -213,7 +213,7 @@ FILE* fopen(const char* path, const char* mode) {
         placeBallast("probe");
         state.store(kPlaced);
       }
-    } else if (s == kPlacing || s == kPlaced) {
+    } else if (s == kPlaced) {
       note(isCaller() ? "reading caller\n" : "reading other\n");
     }
   }

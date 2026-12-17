@@ -142,7 +142,8 @@ assert len(floors) == 1 and int(floors[0]) >= 1024, (
     "not exactly one floor warning", floors, out)
 
 # The helper raised the resident set past the floor's 1 GB gate.
-placed = helper_report[0].split() if helper_report else []
+placed = next((l.split() for l in helper_report if l.startswith("placed ")),
+              [])
 where = "start" if mode == "entry" else "probe"
 assert placed[:2] == ["placed", where], (
     "no floor reading of the call's root probe" if mode == "probe"
