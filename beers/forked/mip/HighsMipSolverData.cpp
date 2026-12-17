@@ -1212,7 +1212,8 @@ void HighsMipSolverData::runSetup() {
           num_domain_fixed++;
           if (fractionality(getDomain().col_lower_[i]) > feastol) {
             // integer variable is fixed to a fractional value -> infeasible
-            if (beers::util::beers_env_on("BEERS_SD_ROOT_AGG_DEBUG", false))
+            if (beers::util::beers_env_integer("BEERS_SD_ROOT_AGG_DEBUG", 0) !=
+                0)
               beers::util::log_printf("[sd-root-agg] debug: runSetup FRACTIONAL-FIXED "
                           "integer col %d at %.12g\n",
                           (int)i, getDomain().col_lower_[i]);
@@ -2887,7 +2888,7 @@ HighsMipSolverData::RootSepaStep HighsMipSolverData::rootSeparationLoopStep(
 
   // BEERS_SEP_TRACE: one line per root separation round (diagnostic only).
   static const bool sep_trace =
-      beers::util::beers_env_set("BEERS_SEP_TRACE");
+      beers::util::beers_env_on("BEERS_SEP_TRACE", false);
   if (sep_trace)
     fprintf(stderr,
             "[sep] round=%d obj=%.9g prev=%.9g ncuts=%d stall=%d bound_stall=%d "

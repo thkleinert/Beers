@@ -113,13 +113,6 @@ void intersectBox(double live_lo, double live_hi, double stored_lo,
 // the only part with a wall-clock price and a model consequence.
 bool sdVerbose() { return beers::util::beers_verbose(); }
 
-double envFrac(const char* name, double dflt) {
-  // Shared parser: off-words mean 0.0 (the raw strtod fallback used to make
-  // "BEERS_X=off" return the default, which for default-ON gates meant ON),
-  // and a non-numeric typo warns and keeps the default.
-  return beers::util::beers_env_double(name, dflt);
-}
-
 // The closed-form test at a point x of the base space: the block admits x
 // iff  base(x) + sum_p min_k OE_pk(x) >= lin_sd's lower bound.  At the
 // optimum x of an LP whose rows the block implies (the first root LP: the
@@ -639,9 +632,10 @@ bool deriveSdBlockAndCorners(const HighsLp& base,
                                            max_drop_shift);
       cr.rhs = roundCutRhs(crhs, CutSense::kGe);
       if (cr.inds.empty()) continue;
-      const double dbg_level = envFrac("BEERS_SD_ROOT_AGG_DEBUG", 0.0);
-      if (dbg_level != 0.0) {
-        const size_t cap = dbg_level >= 2.0 ? cr.inds.size() : 12;
+      const int dbg_level =
+          beers::util::beers_env_integer("BEERS_SD_ROOT_AGG_DEBUG", 0);
+      if (dbg_level != 0) {
+        const size_t cap = dbg_level >= 2 ? cr.inds.size() : 12;
         beers::util::log_printf("[sd-root-agg] debug: corner fam %d rhs %.12g nnz %d:",
                     fam, cr.rhs, (int)cr.inds.size());
         for (size_t k = 0; k < cr.inds.size() && k < cap; ++k)

@@ -1403,7 +1403,7 @@ bool debugNodeContainsReference(const HighsMipSolver& mip,
 // node cuts fire first).
 void ComplementarityCuts::reportComplAnalytics(const SepCtx& ctx) const {
   static bool analytics_done = false;
-  if (analytics_done || !beers::util::beers_env_set("BEERS_COMPL_ANALYTICS"))
+  if (analytics_done || !beers::util::beers_env_on("BEERS_COMPL_ANALYTICS", false))
     return;
   analytics_done = true;
   const auto& pairs = ctx.mip.model_->bilevel_.pairs;
@@ -2005,10 +2005,8 @@ void ComplementarityCuts::buildCutCandidates(
         ++cdiag.argmin_is_lambda;
       // Latched once: the per-built-cut read would rescan the environment
       // on every winning cut.
-      static const bool cutrow_diag = [] {
-        const char* p = beers::util::beers_env_value("BEERS_CUT_DIAG");
-        return p && p[0] == '2';
-      }();
+      static const bool cutrow_diag =
+          beers::util::beers_env_integer("BEERS_CUT_DIAG", 0) >= 2;
       if (cutrow_diag)
         std::fprintf(stderr,
                      "[cutrow] s=%.6g l=%.6g s_ub=%.6g l_ub=%.6g mint=%.6g "
@@ -2111,7 +2109,7 @@ void ComplementarityCuts::separateLpSolution(
   static std::mutex diag_mu;
   std::unique_lock<std::mutex> diag_lock;
   static const bool analytics_on =
-      beers::util::beers_env_set("BEERS_COMPL_ANALYTICS");
+      beers::util::beers_env_on("BEERS_COMPL_ANALYTICS", false);
   if (cdiag.enabled || gstats.enabled || analytics_on)
     diag_lock = std::unique_lock<std::mutex>(diag_mu);
 

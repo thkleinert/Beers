@@ -145,7 +145,7 @@ KktModel::derive_dual_facts()
         // Audit only, off by default and OUTSIDE apply_dominated's loop:
         // BEERS_C1D_ABSORB_STATS=1 reports whether any C1.d pin sits on a
         // witness lambda whose committed ub is only REPRESENTATIVE-valid.
-        if (::beers::util::beers_env_set("BEERS_C1D_ABSORB_STATS"))
+        if (::beers::util::beers_env_on("BEERS_C1D_ABSORB_STATS", false))
           report_c1d_absorption();
       }
 

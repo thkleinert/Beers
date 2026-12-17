@@ -34,7 +34,7 @@ BeersLpRoutes::BeersLpRoute::~BeersLpRoute() = default;
 const BeersLpAdapterConfig& BeersLpAdapterConfig::get() {
   static const BeersLpAdapterConfig config = [] {
     BeersLpAdapterConfig c;
-    c.report = beers::util::beers_env_set("BEERS_LP_NODE_LP_REPORT");
+    c.report = beers::util::beers_env_on("BEERS_LP_NODE_LP_REPORT", false);
     return c;
   }();
   return config;

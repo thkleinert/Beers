@@ -123,7 +123,7 @@ void HighsMipSolverData::buildLambdaStructures() {
 // when it proves the model infeasible (the reason, the first domain
 // changes and, for a row reason, the row and the first changed column).
 void HighsMipSolverData::traceSetupInfeasibility() {
-  if (beers::util::beers_env_on("BEERS_SD_ROOT_AGG_DEBUG", false)) {
+  if (beers::util::beers_env_integer("BEERS_SD_ROOT_AGG_DEBUG", 0) != 0) {
     beers::util::log_printf("[sd-root-agg] debug: runSetup DOMAIN PROPAGATION proved "
                 "infeasibility (reason type %d index %d, stack pos %d)\n",
                 (int)getDomain().infeasibleReason().type,

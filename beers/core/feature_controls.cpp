@@ -718,7 +718,7 @@ namespace beers::core
             const std::string name = list.substr(start, end - start);
             start = end + 1;
             if (name.empty() || name[0] == '-') continue;
-            if (::beers::util::beers_env_set(name.c_str()) &&
+            if (::beers::util::beers_env_value(name.c_str()) &&
                 reported.insert(name).second)
               msg += "Error: the environment variable " + name +
                      " is no longer read; use the solver option " + c.name +
@@ -727,7 +727,7 @@ namespace beers::core
           }
       }
     for (const std::string& name : removed_environment_names())
-      if (::beers::util::beers_env_set(name.c_str()) &&
+      if (::beers::util::beers_env_value(name.c_str()) &&
           reported.insert(name).second)
         {
           if (name == "BEERS_USERSOL_NODE_FREQ" ||

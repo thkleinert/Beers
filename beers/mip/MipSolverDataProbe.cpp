@@ -57,7 +57,7 @@ static std::atomic<int64_t> g_probe_side_thread_hits{0};
 void probeSideThreadHit(const char* what) {
   g_probe_side_thread_hits.fetch_add(1, std::memory_order_relaxed);
   static std::atomic<int> printed{0};
-  if (beers::util::beers_env_set("BEERS_PROBE_TRACE") &&
+  if (beers::util::beers_env_on("BEERS_PROBE_TRACE", false) &&
       printed.fetch_add(1, std::memory_order_relaxed) < 8)
     fprintf(stderr, "[probe-par] shared state touched on a side thread: %s\n",
             what);
@@ -80,7 +80,7 @@ FILE* probeCensusFile() {
 const ProbeEnvConfig& probeEnv() {
   static const ProbeEnvConfig cfg = [] {
     ProbeEnvConfig c;
-    c.trace = beers::util::beers_env_set("BEERS_PROBE_TRACE");
+    c.trace = beers::util::beers_env_on("BEERS_PROBE_TRACE", false);
     c.rebase_cap = std::max(10 * kProbeIterLimit, 1000);
     return c;
   }();
@@ -92,7 +92,7 @@ const ProbeEnvConfig& probeEnv() {
 // feature off.
 bool complRedcostLog() {
   static const bool v =
-      beers::util::beers_env_atoi("BEERS_COMPL_REDCOST_LOG", 0) != 0;
+      beers::util::beers_env_on("BEERS_COMPL_REDCOST_LOG", false);
   return v;
 }
 }  // namespace mip
