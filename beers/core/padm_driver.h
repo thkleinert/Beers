@@ -5,9 +5,10 @@
 ///         columns, dual and effective bounds), the persistent instance,
 ///         the root runs (from the root point, the lifted point and the
 ///         alternate seed), the cold root lanes, and node PADM with its
-///         node scaffold.  It holds its own engine state (PadmState), the
-///         shared budget, latches, results, options and facts, and the
-///         candidate injector; the root round hands each root run the
+///         node scaffold.  It holds its own engine state (PadmState) and the
+///         shared parts of the driver context (heuristic_driver_context.h:
+///         budget, latches, results, options, facts, candidate injector);
+///         the root round hands each root run the
 ///         point the completion found (GreedySeed).
 ///
 /// @author  Thomas Kleinert
@@ -29,6 +30,7 @@
 
 #include <beers/core/candidate_injector.h>
 #include <beers/core/heuristic_budget.h>
+#include <beers/core/heuristic_driver_context.h>
 #include <beers/core/heuristic_engine_state.h>
 #include <beers/core/heuristic_facts.h>
 #include <beers/core/heuristic_latches.h>
@@ -63,13 +65,11 @@ namespace beers
         RealVector xy;
       };
 
-      PadmDriver(const KktView& v, PadmState& padm, HeuristicBudget& budget,
-                 HeuristicLatches& latches, HeuristicResults& results,
-                 const HeuristicOptions& options,
-                 const HeuristicFacts& facts, CandidateInjector& injector)
-        : v_(v), padm_(padm), budget_(budget),
-          latches_(latches), results_(results), options_(options),
-          facts_(facts), injector_(injector)
+      PadmDriver(const KktView& v, PadmState& padm,
+                 const HeuristicDriverContext& ctx)
+        : v_(v), padm_(padm), budget_(ctx.budget),
+          latches_(ctx.latches), results_(ctx.results),
+          options_(ctx.options), facts_(ctx.facts), injector_(ctx.injector)
       {}
 
     private:
@@ -153,8 +153,8 @@ namespace beers
 
     public:
       // Root PADM run from the published point, or from `greedy_seed` with
-      // an objective cut below it when one is in hand (null: none).
-      // `pass_best` is the best objective earlier engines of
+      // an objective cut below it when one is in hand (null: none),
+      // admitted by the ledger on the points of `round`.  `pass_best` is the best objective earlier engines of
       // the same pass handed PADM (greedy seed, an earlier PADM run): the
       // improvement rounds cut below min(own best, pass_best), and the run
       // lowers it to its own best on return.  Runs on the persistent
@@ -164,7 +164,8 @@ namespace beers
       // iteration; the alternate-seed run (`alt_seed`) starts from that
       // record, never from the main run's end state.
       HeurCandidate
-      padm_run_root(const HighsCallbackOutput* data_out, Real& pass_best,
+      padm_run_root(const HighsCallbackOutput* data_out,
+                    const RoundPoints& round, Real& pass_best,
                     const GreedySeed* greedy_seed,
                     const char* tag = "[padm-root]",
                     const char* row = "padm-root",

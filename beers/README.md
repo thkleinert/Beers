@@ -84,7 +84,7 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 | **Strong duality (SD)** | |
 | `dual_bound_provider.h` | Generic interface the SD machinery queries for dual bounds. |
 | `gated_network_structure.h` | Structural fingerprint detecting the "gated network" shape (network interdiction), which unlocks the capacity-bound cuts. |
-| `strategy_cuts.h` | Strategy-value root cuts for that gated-network structure (`bilevel_strategy_value_cuts`, off by default). |
+| `strategy_cuts.h` | Strategy-value root cuts for that gated-network structure (`bilevel_strategy_value_cuts`, off by default), and the family-cut diagnostic `BEERS_STRATCUT_DIAG`. |
 | **Heuristics** | |
 | `kkt_heuristics.h` | `KktHeuristics`, the dispatcher behind the solver-driven heuristic hook: which engines run at which call point (first root LP, separation rounds, end of root, nodes), the adoption of the effective bounds, the node warm-up and dry streak. See [`docs/heuristics.md`](docs/heuristics.md). |
 | `root_heuristic_pass.h` | `RootHeuristicPass`, one root heuristic round: the engines in their fixed order with the between-engine budget checks, the PADM lanes, the user heuristics' root slots, the injection and the round's table. |
@@ -100,7 +100,8 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 | `dual_vertex_search.h` | Dual-vertex search (`bilevel_dvs_seeded`): walks the vertices of the follower's dual polyhedron, each giving a pinned KKT LP whose optimum is bilevel feasible, so a simplex pivot there is the coordinated two-pair move single flips cannot make. |
 | `solver_heuristics.h` | `SolverHeuristics`, owned by `Solver`: holds the heuristic state (`HeuristicManager`) and the hook the MIP core calls, sets the heuristics up on the KKT model, re-bases their budget and prints their summary. The heuristics read the reformulation only through its const `KktView`. |
 | `heuristic_manager.h` | Every piece of root/node heuristic state; one per `SolverHeuristics`, so one per `Solver`. The reformulation keeps none. Holds the parts below as members; each driver gets references to its own engine state and the shared parts only. |
-| `heuristic_facts.h` | `HeuristicFacts`: the effective KKT bounds, the leader twins and the leader lift, the root dual bound and the root-bound test, the point-in-hand test. |
+| `heuristic_driver_context.h` | `HeuristicDriverContext`: the references every driver and the root heuristic pass share (budget, latches, results, options, facts, candidate injector), built once by `KktHeuristics`. |
+| `heuristic_facts.h` | `HeuristicFacts`: the effective KKT bounds, the leader twins and the leader lift, the root dual bound and the root-bound test, each with one writer; `RoundPoints`, the points of a heuristic run's round, and the point-in-hand test on them. |
 | `heuristic_options.h` | `HeuristicOptions`: the options the heuristics run with, resolved once at their setup: the PADM options, the run's feature controls, the KKT model's tolerances and value limit. |
 | `heuristic_budget.h` | `HeuristicBudget`: the time/effort budget of the heuristics (branch-and-bound time limit, soft root pool and its draw-down, hard wall allowance, the cap formula, node pools). |
 | `heuristic_latches.h` | `HeuristicLatches`: which engines are on, which root passes and once-per-solve lanes have run, the node kill switch. |
@@ -202,7 +203,7 @@ for it, it is here:
 |---|---|
 | **The annotations** that carry bilevel structure into the solver | `beers/forked/lp_data/HighsLp.h` — `BilevelAnnotations`; set on the solver object in `beers/lp_data/SolverBilevelMembers.cpp` |
 | **Complementarity presolve** | `beers/presolve/PresolveComplTighten.cpp` (bound tightening), `PresolveComplRelease.cpp` (pair releases), `PresolveComplProbing.cpp` (probing) — the `HPresolve::compl*` routines, called from `beers/forked/presolve/HPresolve.cpp`; their state in `beers/presolve/ComplPresolveState.h`, their counters in `PresolveMembers.cpp`; the shared presolve timing in `beers/presolve/PresolveTiming.h` |
-| **Propagation and row-active branching** | `beers/forked/mip/HighsDomain.{h,cpp}`, `HighsDomainChange.h`; complementarity propagation and row-bound changes in `beers/mip/DomainMembers.cpp` |
+| **Propagation and row-active branching** | `beers/forked/mip/HighsDomain.{h,cpp}`, `HighsDomainChange.h`; complementarity propagation and row-bound changes in `beers/mip/DomainMembers.cpp`, its queue of pairs to examine in `beers/mip/ComplPropagationQueue.h` |
 | **Pair branching** | `beers/mip/ComplementarityBranching.{h,cpp}` — the engine step, the `ComplementarityBranchingPolicy` registry and the `ComplementarityBranchingPointStrategy` registry (`node` / `face` / `auto`, option `bilevel_complementarity_branching_point`; how to add either: [`docs/branching_policies.md`](docs/branching_policies.md)); `HighsSearch.cpp` only calls it; the face LP is `HighsLpRelaxation::faceCanonicalPoint` |
 | **Cuts** | `beers/mip/ComplementarityCuts`, `SdCapBoundCuts`, `SdRootAggregate`; the cut helpers `beers/forked/mip/CutSafety.{h,cpp}` and `CutSense.h` |
 | **Tree search** after the root | `beers/mip/TreeSearchDriver.{h,cpp}` — `TreeSearchDriver`: the workers, the per-node steps, the synchronisation steps, the restart vote and the serial (barrier) loop; `beers/mip/AsyncTreeSearch.{h,cpp}` — `AsyncTreeSearch`, the asynchronous tree of a model with complementarity pairs at two or more threads, with the threads statement of its members — see [`docs/parallel_tree_search.md`](docs/parallel_tree_search.md) |

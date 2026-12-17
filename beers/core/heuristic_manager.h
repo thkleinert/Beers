@@ -61,6 +61,7 @@
 #include <beers/core/heuristic_latches.h>
 #include <beers/core/heuristic_options.h>
 #include <beers/core/heuristic_results.h>
+#include <beers/core/strategy_cuts.h>
 #include <beers/util/det_effort.hpp>
 #include <beers/util/env_flag.hpp>
 #include <beers/data/instance_data.h>
@@ -109,7 +110,8 @@ namespace beers { namespace core {
       DvsState           dvs;
       UserHeuristicState user;
 
-      int  sc_diag_nodes_ = 0;             // strat-cut diagnostic node counter
+      // The strategy-cut diagnostic (BEERS_STRATCUT_DIAG; strategy_cuts.h).
+      strategy_cuts::FamilyCutDiagnostic stratcut_diag;
   };
 
 }}  // namespace beers::core

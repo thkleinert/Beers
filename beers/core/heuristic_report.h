@@ -3,9 +3,9 @@
 /// @brief  HeuristicReport: what the KKT heuristics print -- the root
 ///         heuristics table, the per-engine attribution lines, the display
 ///         names and tree-table source letters of the engine rows, the
-///         heuristics report of the solving report (-V), and the
-///         strategy-cut diagnostic.  It reads the results table and the
-///         tallies (heuristic_results.h) and, for the report's ledger
+///         heuristics report of the solving report (-V).  It reads the
+///         results table and the tallies (heuristic_results.h) and, for
+///         the report's ledger
 ///         lines and letters, the heuristic ledgers and the registered
 ///         user heuristics.
 ///
@@ -39,23 +39,13 @@ namespace beers
       using UserHeuristic = UserHeuristicState::UserHeuristic;
 
       // `budget`: the ledgers' accounts; `user_heuristics`: the registered user heuristics (their table
-      // letters); `sc_diag_nodes`: the strategy-cut diagnostic's node count.
+      // letters).
       HeuristicReport(const KktView& v, HeuristicResults& results,
                       const HeuristicBudget& budget,
-                      const std::deque<UserHeuristic>& user_heuristics,
-                      int& sc_diag_nodes)
+                      const std::deque<UserHeuristic>& user_heuristics)
         : v_(v), results_(results), budget_(budget),
-          user_heuristics_(user_heuristics), sc_diag_nodes_(sc_diag_nodes)
+          user_heuristics_(user_heuristics)
       {}
-
-      // Diagnostic (BEERS_STRATCUT_DIAG): report the strategy-value family cut
-      // violation at the LP solution the fork publishes (KKT root LP, then a
-      // capped number of node LPs).  violation > 0 at a point means a family
-      // cut is violated there -- i.e. re-separating the family at that point
-      // (dynamically / at nodes) would tighten the bound; ~0 everywhere means
-      // the family is at its closure and a richer family is needed.
-      void
-      stratcut_diag(const char* where, const HighsCallbackOutput* data_out);
 
       // ---- per-engine attribution (BEERS_HEUR_ATTR) -------------------------
       //
@@ -131,7 +121,6 @@ namespace beers
       HeuristicResults& results_;
       const HeuristicBudget& budget_;
       const std::deque<UserHeuristic>& user_heuristics_;
-      int& sc_diag_nodes_;
     }; // class HeuristicReport
   } // namespace core
 } // namespace beers

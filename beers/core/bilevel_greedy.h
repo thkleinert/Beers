@@ -137,10 +137,23 @@ namespace beers
 
         // From a leader point `leader0` (values over the UL columns -- e.g. the
         // relaxation/node point, or all zero at the root): complete it to the
-        // follower's response, then, if the leader has binary variables, refine
-        // by greedy flips.  Returns true and fills best_primal()/best_duals()/
-        // best_obj() if a bilevel feasible point strictly better than
-        // `incumbent` was found.
+        // follower's response (and, when that yields nothing, from the HPR
+        // fallback seed, try_hpr_fallback).  False when no bilevel feasible
+        // point was produced.  Otherwise finish() packages the point into
+        // best_primal()/best_duals()/best_obj() on one of two paths:
+        //   * an optimal dual at the completion's own follower solve is in
+        //     hand (finish_duals):
+        //     true for ANY point produced, whether or not it beats
+        //     `incumbent` (a dominated point is still the polish's input);
+        //   * they are not: one more follower solve at the point's leader
+        //     supplies the duals and the follower part of the point, and
+        //     the result is true only when that point's objective is
+        //     strictly below `incumbent` - 1e-6 * max(1, |incumbent|);
+        //     false when it is not (best_primal() and best_obj() then hold
+        //     that point all the same) or when the solve fails.  Every seed
+        //     that produces a point carries the duals of its own solve, so
+        //     no seed reaches this path.
+        // `incumbent` is read by that strict test only (and a debug line).
         // `target`: an objective value at or below which the point is already
         // as good as the root bound can certify, so there is nothing left to
         // search for.  Without it greedy expands to fill whatever budget it

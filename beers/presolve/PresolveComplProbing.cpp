@@ -151,7 +151,7 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
   // single-pass semantics that a pair whose column is overlaid by an
   // EARLIER pair of the same sweep is only re-examined if its index is
   // still ahead (the heap only accepts indices > the current position).
-  // Same idea as HighsDomain::complAdj_ at node level.
+  // Same idea as the domain's pair adjacency (beers::mip::ComplPairAdjacency) at node level.
   const std::vector<HighsLp::ComplementarityPair>& cpairs =
       model->bilevel_.pairs;
   std::vector<HighsInt> pairAdjStart(model->num_col_ + 1, 0);

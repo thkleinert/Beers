@@ -51,28 +51,24 @@ namespace beers
       RootHeuristicPass::RootHeuristicPass(GreedyDriver& greedy,
                                            PadmDriver& padm, DvsDriver& dvs,
                                            UserHeuristicHost& user,
-                                           CandidateInjector& injector,
                                            HeuristicReport& report,
-                                           HeuristicResults& results,
-                                           HeuristicFacts& facts,
-                                           HeuristicLatches& latches,
-                                           const HeuristicOptions& options,
-                                           const HeuristicBudget& budget,
+                                           const HeuristicDriverContext& ctx,
                                            const KktView& v,
                                            const HighsCallbackOutput* data_out,
                                            HighsCallbackInput* data_in,
                                            unsigned user_bits)
         : greedy_(greedy), padm_(padm), dvs_(dvs), user_(user),
-          injector_(injector), report_(report), results_(results),
-          facts_(facts), latches_(latches), options_(options),
-          budget_(budget), v_(v),
+          injector_(ctx.injector), report_(report), results_(ctx.results),
+          facts_(ctx.facts), latches_(ctx.latches), options_(ctx.options),
+          budget_(ctx.budget), v_(v),
           model_(v.model), data_out_(data_out),
           data_in_(data_in),
           entry_primal_bound_(data_out->mip_primal_bound),
           user_bits_(user_bits),
           user_cp_(user_bits == unsigned(HeuristicCallPoint::kRootDone)
                      ? HeuristicCallPoint::kRootDone
-                     : HeuristicCallPoint::kRoot)
+                     : HeuristicCallPoint::kRoot),
+          round_{data_out->mip_primal_bound, &cands_}
       {}
 
       // ---- the round -------------------------------------------------------
@@ -80,7 +76,6 @@ namespace beers
       void
       RootHeuristicPass::run()
       {
-        report_.stratcut_diag("root", data_out_);
         results_.clear_heur_results();
         // The pass runs for tens of seconds on hard roots and its table can
         // only print once every engine is back (the injected row's star is
@@ -90,14 +85,6 @@ namespace beers
         // own.
         ::beers::util::LiveRow live_row(
           "Heuristics", [this] { return results_.heur_progress_text(); });
-        // The engines' "point in hand at the start" for the heuristics
-        // report is this pass's have_point(), for the pass's lifetime.
-        struct PointInHand
-        {
-          HeuristicFacts& f;
-          ~PointInHand() { f.pass_has_point_ = nullptr; }
-        } point_in_hand{facts_};
-        facts_.pass_has_point_ = [this] { return have_point(); };
         note_entry_state();
         // Options::builtin_root_heuristics(false): no built-in engine runs
         // and none is built -- the round is the user heuristics' slots.
@@ -200,7 +187,7 @@ namespace beers
       {
         const bool ran = user_.root_slot_user(
           slot, user_bits_, user_cp_, data_out_, data_in_, cands_,
-          stopped_at_bound_, [this] { return heur_proves_optimal(); });
+          round_, stopped_at_bound_, [this] { return heur_proves_optimal(); });
         if (ran)
           stop_lanes_at_bound();
         return ran;
@@ -211,20 +198,9 @@ namespace beers
       void
       RootHeuristicPass::note_entry_state()
       {
-        // The root DUAL bound published with this call is valid whenever
-        // it fires -- at kFirstRootLp it is the plain root LP bound (cuts
-        // may still lift it, but can never invalidate it).  So a heuristic
-        // point that attains it is already optimal: the tree closes at
-        // node 0 and every further root heuristic is pure wall clock.
-        // Measured on ex9_0_100:
-        // greedy-root hits the root bound 81 at 15s, after which PADM
-        // spends 58s and rounding 5s producing nothing.
-        //
-        // The bar is the solver's OWN gap tolerance, so this only skips
-        // work the solver was going to declare finished anyway; it never
-        // decides optimality itself (the tree still proves it) and never
-        // suppresses a heuristic that could still improve the incumbent.
-        facts_.root_dual_bound_ = data_out_->mip_dual_bound;
+        // The root dual bound of this round is the one published with this
+        // call (KktHeuristics::run_root_heuristic_pass records it in the
+        // facts before the round starts).
         // bilevel_root_dual_overlay (default ON): the MIP side ran the lambda
         // overlay on the root LP point before this callback, and the tree
         // may already hold an incumbent at the root bound -- then the whole
@@ -266,21 +242,11 @@ namespace beers
         // own claim to "only skip work the solver was going to declare
         // finished anyway".
         for (HeurCandidate& c : cands_)
-          if (in_hand(c) && injector_.candidate_integral(c)
+          if (RoundPoints::in_hand(c) && injector_.candidate_integral(c)
               && facts_.at_root_bound(c.obj, options_)
               && injector_.try_candidate(c, data_in_))
             return true;
         return false;
-      }
-
-      // A point the round may DECIDE on: every built-in candidate that was
-      // produced, but a user candidate only once the gate accepted it
-      // (run_user_heuristic certifies them when the call ends).
-      bool
-      RootHeuristicPass::in_hand(const HeurCandidate& c)
-      {
-        return c.found && (c.producer != HeurCandidate::Producer::kUser
-                           || c.cert == HeurCandidate::Cert::kAccepted);
       }
 
       // --- the point in hand ----------------------------------------------
@@ -322,14 +288,7 @@ namespace beers
       RootHeuristicPass::Real
       RootHeuristicPass::best_point_obj(bool with_user) const
       {
-        Real best = Real(1e300);
-        if (std::fabs(data_out_->mip_primal_bound) < Real(1e30))
-          best = Real(data_out_->mip_primal_bound);  // the tree's incumbent
-        for (const HeurCandidate& c : cands_)
-          if (in_hand(c) && c.obj < best
-              && (with_user || c.producer != HeurCandidate::Producer::kUser))
-            best = c.obj;
-        return best;
+        return round_.best_obj(with_user);
       }
 
       bool
@@ -337,8 +296,7 @@ namespace beers
       {
         // no point at all: false; no bound (quality unjudgeable): true;
         // else the gap test (MipHeuristicHook.h, heuristicPointInHand)
-        return heuristicPointInHand(double(best_point_obj()),
-                                    double(facts_.root_dual_bound_));
+        return facts_.point_in_hand(round_);
       }
 
       // Is this candidate worth SEEDING from?  See the seed sites.
@@ -595,7 +553,8 @@ namespace beers
         // The polish is admitted and charged by the ledger itself
         // (polish_candidate).
         HeurCandidate pol =
-          greedy_.polish_candidate(cands_.back(), cands_, data_out_, tag);
+          greedy_.polish_candidate(cands_.back(), cands_, data_out_, round_,
+                                   tag);
         if (pol.found)
           {
             cands_.push_back(std::move(pol));
@@ -645,7 +604,7 @@ namespace beers
         // other four engines have always honoured it.
         if (!latches_.greedy_enabled_ || stopped_at_bound_ || stop_)
           return;
-        HeurCandidate gc = greedy_.complete_from(seed, tag, row);
+        HeurCandidate gc = greedy_.complete_from(seed, tag, row, round_);
         // The leader-lifted second seed (docs/heuristics.md): only when the
         // completion from the root point misses the root bound, and before
         // its polish.  The better of the two completions gets the one
@@ -657,7 +616,8 @@ namespace beers
             && wall_left_now() > Real(0))
           {
             HeurCandidate lc =
-              greedy_.complete_from(lifted, "[greedy-lift]", "greedy-lift");
+              greedy_.complete_from(lifted, "[greedy-lift]", "greedy-lift",
+                                    round_);
             const bool lift_better =
               lc.found && (!gc.found || lc.obj < gc.obj);
             HeurCandidate& kept = lift_better ? gc : lc;
@@ -694,8 +654,8 @@ namespace beers
         // no point in hand on the no-point account, whatever the
         // completions spent of the other.
         HeurCandidate pc = padm_.padm_run_root(
-          seed, padm_pass_best_, greedy_seed_ ? &*greedy_seed_ : nullptr,
-          tag, row, alt_seed);
+          seed, round_, padm_pass_best_,
+          greedy_seed_ ? &*greedy_seed_ : nullptr, tag, row, alt_seed);
         cands_.push_back(std::move(pc));
       }
 
@@ -725,7 +685,7 @@ namespace beers
         if (stop_ || wall_left_now() <= Real(0))
           return;
         HeurCandidate pc = padm_.padm_run_root(
-          lifted_.get(), padm_pass_best_, nullptr, "[padm-lift]",
+          lifted_.get(), round_, padm_pass_best_, nullptr, "[padm-lift]",
           "padm-lift", true);
         cands_.push_back(std::move(pc));
         stopped_at_bound_ = stopped_at_bound_ || heur_proves_optimal();
@@ -733,17 +693,16 @@ namespace beers
       }
 
       // The root-LP DVS lane (DvsDriver::dvs_rootlp_lane) on this round's
-      // state: the candidates, the two stop flags, the lane's wall flag,
-      // the leader-lifted root point and the round's own predicates.
+      // state: the candidates and the round's points, the two stop flags,
+      // the lane's wall flag, the leader-lifted root point and the
+      // at-bound test that puts a candidate through the MIP side's gate.
       void
       RootHeuristicPass::run_dvs_lane()
       {
         DvsDriver::RootLpLaneRound r{
-          cands_, stopped_at_bound_, stop_, dvs_rootlp_ran_,
+          cands_, round_, stopped_at_bound_, stop_, dvs_rootlp_ran_,
           lifted_ ? &lifted_->mip_solution : nullptr,
-          [this] { return heur_proves_optimal(); },
-          [this] { return have_point(); },
-          [this] { return best_point_obj(); }};
+          [this] { return heur_proves_optimal(); }};
         dvs_.dvs_rootlp_lane(data_out_, r);
       }
 
@@ -898,7 +857,7 @@ namespace beers
               && injector_.candidate_integral(c) && c.obj < chain_src)
             chain_src = c.obj;
         if (!stopped_at_bound_)
-          dvs_.dvs_root(cands_, data_out_);
+          dvs_.dvs_root(cands_, data_out_, round_);
         // Then the lanes: appended (they compete in inject_best), and when
         // the best of them strictly beats the chain's own DVS source, a
         // second seeded DVS from it -- same cap and parameters, its own row
@@ -912,8 +871,8 @@ namespace beers
               cands_.push_back(std::move(c));
             stopped_at_bound_ = stopped_at_bound_ || heur_proves_optimal();
             if (!stopped_at_bound_)
-              dvs_.dvs_root(cands_, data_out_, first_lane, chain_src,
-                            "[dvs-lane]", "dvs-lane");
+              dvs_.dvs_root(cands_, data_out_, round_, first_lane,
+                            chain_src, "[dvs-lane]", "dvs-lane");
           }
       }
 
@@ -925,7 +884,7 @@ namespace beers
         latches_.last_pass_found_ = false;
         for (const HeurCandidate& c : cands_)
           latches_.last_pass_found_ =
-            latches_.last_pass_found_ || in_hand(c);
+            latches_.last_pass_found_ || RoundPoints::in_hand(c);
       }
 
       void

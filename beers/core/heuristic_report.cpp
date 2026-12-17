@@ -1,8 +1,7 @@
 // -----------------------------------------------------------------------------
 /// @file
-/// @brief  HeuristicReport bodies (see heuristic_report.h): the
-///         strategy-cut diagnostic, improvement attribution, display names,
-///         and the heuristics table and report.
+/// @brief  HeuristicReport bodies (see heuristic_report.h): improvement
+///         attribution, display names, and the heuristics table and report.
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -28,41 +27,12 @@
 #include <vector>
 
 #include <beers/util/env_flag.hpp>
-#include <beers/core/strategy_cuts.h>
 #include "beers/util/det_effort.hpp"
 
 namespace beers
 {
   namespace core
   {
-      void
-      HeuristicReport::stratcut_diag(const char* where, const HighsCallbackOutput* data_out)
-      {
-        if (!::beers::util::beers_env_on("BEERS_STRATCUT_DIAG", false))
-          return;
-        if (Dimension(data_out->mip_solution.size()) < v_.data.num_primal_vars)
-          return;
-        if (std::string(where) == "node" && sc_diag_nodes_ >= 20)
-          return;
-        bool structured = false;
-        const Real viol = strategy_cuts::family_cut_violation(
-          v_.model, v_.data, data_out->mip_solution, structured);
-        if (!structured)
-          {
-            if (sc_diag_nodes_ == 0)
-              beers::util::log_out() << "[stratcut-diag] family not present on this "
-                           "instance\n";
-            sc_diag_nodes_ = 21;   // suppress further prints
-            return;
-          }
-        beers::util::log_out() << "[stratcut-diag] " << where
-                  << " LP obj=" << data_out->objective_function_value
-                  << " family-cut violation=" << viol
-                  << (viol > Real(1e-6) ? "  (UNDER-SEPARATED)"
-                                        : "  (at closure)") << "\n";
-        if (std::string(where) == "node") ++sc_diag_nodes_;
-      }
-
       bool
       HeuristicReport::attr_on()
       {
