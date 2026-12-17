@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "HighsPseudocost.h"
+#include "beers/mip/ComplPropagationQueue.h"
 #include "mip/HighsDomainChange.h"
 #include "mip/HighsMipSolver.h"
 #include "util/HighsCDouble.h"
@@ -391,7 +392,8 @@ class HighsDomain {
   void updateRedundantRows(HighsInt row);
 
   // complmarks = false skips the complementarity dirty marks (backtrack()
-  // for an entry whose marks are known to be set, see complMarksLivePos_)
+  // for an entry whose marks are known to be set, see
+  // beers::mip::ComplPropagationQueue::marksLivePos)
   double doChangeBound(const HighsDomainChange& boundchg,
                        bool complmarks = true);
   // Row-active branching helpers (mirror the column path for row bounds).
@@ -452,87 +454,9 @@ class HighsDomain {
   HighsHashTable<HighsInt> redundantRows_;
   bool recordRedundantRows_ = false;
 
-  // --- Dirty-set filtering for propagateComplementarity (column pairs) ---
-  //
-  // A column pair's rules read ONLY the four member bounds (plus per-pair
-  // constants), and both rules are idempotent: after a pair is visited its
-  // trigger condition is false, or re-firing it is a changeBound no-op.
-  // Hence a pair whose members' bounds did not change since its last visit
-  // cannot fire, and the per-round scan over ALL pairs (Theta(#pairs), 1.4M
-  // on supportcase19_0_100) can be filtered to the pairs incident to bound
-  // changes with bit-identical propagation behaviour.  doChangeBound is the
-  // single writer of col_lower_/col_upper_ after construction (applies,
-  // implications, backtracks, setDomainChangeStack all funnel through it),
-  // so marking there covers tightenings AND backtrack restorations.
-  //
-  // Visitation-order equivalence with the unfiltered pass (required: the
-  // domchgstack_ must come out bit-identical, or trees change): the dirty
-  // pairs are processed in ascending pair index; a pair marked while the
-  // sweep is at cursor k joins the SAME sweep if its index is > k (the full
-  // pass would still reach it) and waits for the next call otherwise (the
-  // full pass had already passed it).  Row pairs are NOT filtered: their
-  // rules read incrementally-maintained row activities (any member column
-  // of the row can re-arm them), and their count is orders of magnitude
-  // smaller (132 vs 1.43M on supportcase19), so the full loop stays.
-  //
-  // All state is per-instance (worker-local domains propagate concurrently);
-  // the immutable adjacency is shared across copies via shared_ptr.
-  struct ComplPairAdjacency {
-    // Signature of the pair data this adjacency was built from; checked on
-    // every propagateComplementarity entry, rebuilt (+ full rescan) on any
-    // mismatch (pairs remap / restart / presolve round).
-    const void* pairs_data = nullptr;
-    size_t num_pairs = 0;
-    HighsInt num_col = 0;
-    // col -> incident column-pair indices, CSR (a col is `first` of a few
-    // pairs and `second` of at most one).
-    std::vector<HighsInt> colStart;
-    std::vector<HighsInt> colEntry;
-    // Row pairs (2026-09-15): same scheme.  A row pair (row, lam) reads the
-    // row's activity bounds (any member column of the row can move them),
-    // lam's bounds and the row's own bounds, so it is marked from every
-    // bound change of a member column, of lam, and of the row.
-    const void* rp_data = nullptr;
-    size_t num_row_pairs = 0;
-    HighsInt num_row = 0;
-    std::vector<HighsInt> rowStart, rowEntry;  // model row -> row-pair indices
-    std::vector<HighsInt> lamStart, lamEntry;  // col -> row pairs where it is lam
-    std::vector<uint8_t> colTouchesRowPair;    // col appears in a row with a pair
-    // col -> the row pairs complMarkRowPairsForCol marks, in its order: the
-    // pairs where col is lam, then the pairs of each row of col's column
-    // (matrix order).  Built from the same matrix as colTouchesRowPair; a
-    // row pair has one row, so the list has no repeats (the walk over
-    // the column's rows was up to 16 % of the probe's apply + undo).
-    std::vector<HighsInt> markStart, markEntry;
-  };
-  std::shared_ptr<const ComplPairAdjacency> complAdj_;
-  std::vector<uint8_t> complPairDirty_;
-  // Pairs to (re)examine on the next propagateComplementarity call.  May
-  // contain entries whose flag was already consumed (harmless duplicates).
-  std::vector<HighsInt> complDirtyPairs_;
-  // Min-heap of pairs marked during the current sweep with index > cursor;
-  // empty outside propagateComplementarity.
-  std::vector<HighsInt> complInpassHeap_;
-  // Sweep cursor: -1 outside the incremental sweep (all marks defer to the
-  // next call), otherwise the pair index currently being processed.
-  HighsInt complCursor_ = -1;
-  // Examine every pair on the next call (construction, adjacency rebuild,
-  // or an infeasibility-aborted full scan).
-  bool complFullScan_ = true;
-  // Row-pair mirror of the state above.
-  std::vector<uint8_t> complRowPairDirty_;
-  std::vector<HighsInt> complDirtyRowPairs_;
-  std::vector<HighsInt> complRowInpassHeap_;
-  HighsInt complRowCursor_ = -1;
-  bool complRowFullScan_ = true;
+  // The complementarity propagation queue (beers/mip/ComplPropagationQueue.h).
+  beers::mip::ComplPropagationQueue complQueue_;
   HighsInt stackWatchPos_ = -1;
-  // Every stack entry at a position >= this was pushed after the last call
-  // that could clear dirty flags (propagateComplementarity, an adjacency
-  // rebuild): the marks its bound change made are all still set, so undoing
-  // it would mark nothing new and backtrack() skips its marks.  Set to
-  // the stack size when such a call returns; lowered with the stack when it
-  // shrinks (whatever is pushed above the new top comes after that call).
-  HighsInt complMarksLivePos_ = 0;
 
   // Anchored scans of long model rows.  A model row of at least
   // kAnchoredRowMinLen entries whose scanned sides each have exactly one
@@ -609,47 +533,9 @@ class HighsDomain {
                          double& uval, HighsInt& lcol, double& lval) const;
   void anchoredRowRebuild(HighsInt row, AnchoredRow& a);
 
-  void complMarkRowPair(HighsInt p) {
-    if (complRowPairDirty_[p]) return;
-    complRowPairDirty_[p] = 1;
-    if (complRowCursor_ >= 0 && p > complRowCursor_) {
-      complRowInpassHeap_.push_back(p);
-      std::push_heap(complRowInpassHeap_.begin(), complRowInpassHeap_.end(),
-                     std::greater<HighsInt>());
-    } else {
-      complDirtyRowPairs_.push_back(p);
-    }
-  }
-  // Mark the row pairs a column-bound change can re-arm (lam pairs of the
-  // column + pairs of every row the column appears in) / a row-bound change
-  // can re-arm (pairs of that row).  Defined in the .cpp (need the matrix).
-  void complMarkRowPairsForCol(HighsInt col);
-  void complMarkRowPairsForRow(HighsInt row);
-
-  // Mark all column pairs incident to col; called from doChangeBound on any
-  // actual column-bound mutation.
-  void complMarkColDirty(HighsInt col) {
-    if (!complAdj_) return;
-    const ComplPairAdjacency& adj = *complAdj_;
-    if (col < 0 || col >= adj.num_col) return;
-    const HighsInt start = adj.colStart[col];
-    const HighsInt end = adj.colStart[col + 1];
-    for (HighsInt i = start; i < end; ++i) {
-      const HighsInt p = adj.colEntry[i];
-      if (complPairDirty_[p]) continue;
-      complPairDirty_[p] = 1;
-      if (complCursor_ >= 0 && p > complCursor_) {
-        complInpassHeap_.push_back(p);
-        std::push_heap(complInpassHeap_.begin(), complInpassHeap_.end(),
-                       std::greater<HighsInt>());
-      } else {
-        complDirtyPairs_.push_back(p);
-      }
-    }
-  }
-
   // Validate/rebuild the adjacency + dirty state against the model's current
-  // pair vector.  Returns with complFullScan_ = true after any rebuild.
+  // pair vector.  Returns with every pair queued for a full scan after any
+  // rebuild.
   void complEnsureAdjacency();
 
  public:
@@ -691,18 +577,8 @@ class HighsDomain {
         rowLowerPos_(other.rowLowerPos_),
         rowUpperPos_(other.rowUpperPos_),
         branchPos_(other.branchPos_),
-        complAdj_(other.complAdj_),
-        complPairDirty_(other.complPairDirty_),
-        complDirtyPairs_(other.complDirtyPairs_),
-        complInpassHeap_(other.complInpassHeap_),
-        complCursor_(other.complCursor_),
-        complFullScan_(other.complFullScan_),
-        complRowPairDirty_(other.complRowPairDirty_),
-        complDirtyRowPairs_(other.complDirtyRowPairs_),
-        complRowInpassHeap_(other.complRowInpassHeap_),
-        complRowCursor_(other.complRowCursor_),
-        complRowFullScan_(other.complRowFullScan_),
-        complMarksLivePos_(other.complMarksLivePos_),
+        complQueue_(beers::mip::ComplPropagationQueue::keptByCopy(
+            other.complQueue_)),
         col_lower_(other.col_lower_),
         col_upper_(other.col_upper_),
         row_lower_(other.row_lower_),
@@ -743,19 +619,9 @@ class HighsDomain {
     rowLowerPos_ = other.rowLowerPos_;
     rowUpperPos_ = other.rowUpperPos_;
     branchPos_ = other.branchPos_;
-    complAdj_ = other.complAdj_;
-    complPairDirty_ = other.complPairDirty_;
-    complDirtyPairs_ = other.complDirtyPairs_;
-    complInpassHeap_ = other.complInpassHeap_;
-    complCursor_ = other.complCursor_;
-    complFullScan_ = other.complFullScan_;
-    complRowPairDirty_ = other.complRowPairDirty_;
-    complDirtyRowPairs_ = other.complDirtyRowPairs_;
-    complRowInpassHeap_ = other.complRowInpassHeap_;
-    complRowCursor_ = other.complRowCursor_;
-    complRowFullScan_ = other.complRowFullScan_;
+    complQueue_ =
+        beers::mip::ComplPropagationQueue::keptByCopy(other.complQueue_);
     stackWatchPos_ = -1;
-    complMarksLivePos_ = other.complMarksLivePos_;
     anchoredRowsClear();
     col_lower_ = other.col_lower_;
     col_upper_ = other.col_upper_;
@@ -882,7 +748,7 @@ class HighsDomain {
     // supportcase19); complEnsureAdjacency rebuilds it on any pair remap.
     if (!mipsolver->model_->bilevel_.pairs.empty()) {
       complEnsureAdjacency();
-      const ComplPairAdjacency& adj = *complAdj_;
+      const beers::mip::ComplPairAdjacency& adj = *complQueue_.adj;
       for (HighsInt i : changedcols_)
         if (changedcolsflags_[i] == 2 && i < adj.num_col &&
             adj.colStart[i + 1] > adj.colStart[i])

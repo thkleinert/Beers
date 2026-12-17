@@ -375,12 +375,12 @@ fingerprints and engine counters identical):
   is evaluated on the first entry that moves a capacity threshold (a
   tightening moves none); the cut-pool loop skips `deque::size()` when the
   deque is empty.
-- `complMarkRowPairsForCol` reads a per-column list built with the
+- `ComplPropagationQueue::markRowPairsForCol` reads a per-column list built with the
   adjacency (lam pairs, then each of the column's rows' pairs in matrix
   order: the walk's own sequence) instead of walking the column's rows
   (OR30x500: 14.6M rows per direction).
 - `backtrack()` skips the complementarity marks of entries pushed after the
-  last call that could clear dirty flags (`complMarksLivePos_`: the stack
+  last call that could clear dirty flags (`ComplPropagationQueue::marksLivePos`: the stack
   size when `propagateComplementarity` returns or the adjacency is rebuilt,
   lowered with the stack).  A shadow build checked every skipped undo
   (156M over 30 runs, 15 instances x 2 seeds): all of its pairs were

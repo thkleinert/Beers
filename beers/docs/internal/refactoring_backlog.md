@@ -109,8 +109,7 @@ drivers and the state it reads, not the whole `HeuristicManager`.
   own that `HighsMipSolverData` holds; the pair valuation is also read by
   branching, cuts, restarts and the root heuristics.
 - **Complementarity presolve** (`beers/presolve/ComplementarityPresolve.cpp`,
-  about 2,800 lines, state on `HPresolve`) and the complementarity
-  propagation queue as loose members of `HighsDomain`.
+  about 2,800 lines, state on `HPresolve`).
 - **Upstream functions grown by Beers blocks**: `queryExternalSolution`,
   `HighsSearch::evaluateNode` and `branch`, `solvingReport`, `runSetup`,
   `performRestart`, `printDisplayLine` (issue #453).
