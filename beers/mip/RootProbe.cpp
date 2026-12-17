@@ -137,7 +137,8 @@ bool RootProbe::admitted() {
   // Probe passes run only while the tree is empty (initial root
   // processing, post-restart).
   if (mipdata.num_nodes != mipdata.num_nodes_before_run) return false;
-  if (pairs.empty() && row_pairs.empty()) return false;
+  if (!mipdata.mipsolver.model_->bilevel_.hasComplementarityPairs())
+    return false;
   // With LP-backed probing requested but no root LP seen yet (incumbent
   // loaded before root processing), wait: evaluateRootLp probes moments
   // later with the LP available.

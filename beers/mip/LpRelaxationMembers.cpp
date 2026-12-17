@@ -471,7 +471,8 @@ void HighsLpRelaxation::keepModelFreeSides(HighsInt num, const HighsInt* cols,
   const HighsLp& model = *mipsolver.model_;
   const auto& pairs = model.bilevel_.pairs;
   const auto& row_pairs = model.bilevel_.row_pairs;
-  if (free_sides_.domain_bounds_exact || (pairs.empty() && row_pairs.empty()))
+  if (free_sides_.domain_bounds_exact ||
+      !model.bilevel_.hasComplementarityPairs())
     return;
   // The rule holds until the first restart.  A restart's presolve starts
   // from the global domain's bounds, so its model has the derived bounds as

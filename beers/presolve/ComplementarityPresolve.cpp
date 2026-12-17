@@ -1941,7 +1941,7 @@ void HPresolve::dropResolvedComplementarityPairs() {
   // its lower bound 0 empties the row.  Drop every implied row-dual bound;
   // resetting marks the row's columns changed, so the column presolve derives
   // them again from the current bounds.
-  if (pairs.empty() && rowPairs.empty()) {
+  if (!model->bilevel_.hasComplementarityPairs()) {
     for (HighsInt row = 0; row < model->num_row_; ++row)
       if (!rowDeleted[row]) resetRowDualImpliedBounds(row, -1);
   }

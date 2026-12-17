@@ -2093,7 +2093,7 @@ void ComplementarityCuts::separateLpSolution(
   const HighsMipSolver& mip = lpRelaxation.getMipSolver();
   const auto& pairs = mip.model_->bilevel_.pairs;
   const auto& row_pairs = mip.model_->bilevel_.row_pairs;
-  if (pairs.empty() && row_pairs.empty()) return;
+  if (!mip.model_->bilevel_.hasComplementarityPairs()) return;
 
   SeparationDiagnostics& diag = *mip.separation_diagnostics_;
   CutDiag& cdiag = diag.cut;

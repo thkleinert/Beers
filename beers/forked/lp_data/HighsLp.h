@@ -480,8 +480,8 @@ class HighsLp {
       // is legitimate (see runMipPresolve's LIVENESS, NOT LINK COUNT note),
       // so testing links alone would report "empty" for a template whose
       // column indices a consumer still reads.
-      return sd_capbound.empty() && pairs.empty() &&
-             row_pairs.empty() && sd_template.links.empty() &&
+      return sd_capbound.empty() && !hasComplementarityPairs() &&
+             sd_template.links.empty() &&
              sd_template.base_index.empty() && follower_free_duals.empty();
     }
     void clear() {
