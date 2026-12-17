@@ -79,6 +79,14 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The root heuristic pass hands its lanes to the drivers: the root-LP
+  dual-vertex lane with its early no-point fallback is
+  `DvsDriver::dvs_rootlp_lane`, the user heuristics' root slots are
+  `UserHeuristicHost::root_slot_user`, the root runs and the
+  separation-round lane share one completion
+  (`GreedyDriver::run_completion`), and the pass takes the drivers and the
+  state it reads instead of the whole `HeuristicManager`; no change in
+  behaviour. Closes the backlog item (#567).
 - `KktModel` keeps each column-based complementarity pair as one record
   (`beers/core/kkt_pair.h`: columns, kind, reference bound) instead of four parallel vectors, and `BilevelRounding` reads the
   records; `KktView` exposes the five accessors of the lower-level presolve
@@ -102,6 +110,17 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   (`user_heuristic_host.cpp`), with unchanged function bodies; the root and
   node certification stay separate, their stop and charge rules differ.
   Closes the backlog item (#562).
+- The engine implementation of the simplex solver (`BeersSimplex`) is split
+  into an own-engine part (`BeersSimplexOwnEngine`) and a routes-host part
+  (`BeersSimplexRoutesHost`), and delegates each service to one of them;
+  the engine-to-interface conventions of both (basis status of a fixed
+  variable, sign of the logical column, basis condition) are in
+  `beers/lp_iface/LpEngineConventions.h`, the three status maps side by
+  side in `BeersHighsConversions.h`; no change in behaviour.
+- The certification repair LP of a new integer-feasible point runs in its
+  own member of the MIP solver data with one owned state, and the
+  asynchronous incumbent limits and the root-LP flags are one owned type
+  each; no change in behaviour.
 - The node route's engine solve takes its mode (cold route, primal
   simplex, auxiliary LP, work left) as a `SolveMode` parameter instead of
   member flags set before the call and reset after it; no change in

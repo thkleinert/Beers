@@ -203,6 +203,8 @@ set(highs_sources
     ../beers/lp_iface/BeersLpEditLog.cpp
     ../beers/lp_iface/BeersLpStartStore.cpp
     ../beers/lp_iface/BeersSimplex.cpp
+    ../beers/lp_iface/BeersSimplexOwnEngine.cpp
+    ../beers/lp_iface/BeersSimplexRoutesHost.cpp
     ../beers/lp_iface/BeersSimplexServices.cpp
     ../beers/lp_iface/BeersHighsConversions.cpp
     ../beers/lp_iface/BeersObjectLp.cpp
@@ -402,6 +404,9 @@ set(highs_headers
     ../beers/lp_iface/BeersLpNodeState.h
     ../beers/lp_iface/BeersLpStartStore.h
     ../beers/lp_iface/BeersSimplex.h
+    ../beers/lp_iface/BeersSimplexOwnEngine.h
+    ../beers/lp_iface/BeersSimplexRoutesHost.h
+    ../beers/lp_iface/LpEngineConventions.h
     ../beers/lp_iface/BeersObjectLp.h
     ../beers/lp/BasisFactor.h
     ../beers/lp/BasisFactorImpl.h
@@ -473,6 +478,7 @@ set(highs_headers
     ../beers/mip/LambdaCleanupTrace.h
     ../beers/mip/LambdaProbe.h
     ../beers/mip/PairRestartState.h
+    ../beers/mip/RepairLp.h
     ../beers/mip/RootPrimalState.h
     ../beers/mip/SdRootState.h
     ../beers/mip/UserSolutionState.h
@@ -698,6 +704,7 @@ set(beers_support_headers
     ../beers/mip/MipSolverDataTypes.h
     ../beers/mip/PairRestartState.h
     ../beers/mip/ProbeSideThread.h
+    ../beers/mip/RepairLp.h
     ../beers/mip/RootPrimalState.h
     ../beers/mip/SdRootState.h
     ../beers/mip/SeparationDiagnostics.h

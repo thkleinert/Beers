@@ -19,6 +19,7 @@
 #include <iomanip>
 #include <iostream>
 #include <limits>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -464,26 +465,50 @@ namespace beers
         facts_.root_dual_bound_ = data_out->mip_dual_bound;
         // The ledger's admission (after the face test: a face already
         // tried is not a call).
-        if (latches_.greedy_enabled_
-            && admit_completion(data_out, "greedy-sepa"))
+        if (latches_.greedy_enabled_)
           {
-            // fresh thread: aux solves must not run on the engine thread
-            // (thread-local scheduler mismatch; see polish_candidate)
-            auto gfut = std::async(std::launch::async,
-              [this, data_out]
-              { return greedy_compute_root(data_out); });
-            bool gfound = false;
-            try { gfound = gfut.get(); }
-            catch (const std::exception&) { gfound = false; }
-            cands.push_back(
-              greedy_candidate(gfound, "[greedy-sepa]", "greedy-sepa"));
+            std::optional<HeurCandidate> gc =
+              run_completion(data_out, "[greedy-sepa]", "greedy-sepa");
             // NOTE: this candidate carries producer == kGreedy and is NOT
             // polished -- see polish_candidate's header.  Anyone writing
             // "polish every kGreedy candidate" wires this lane by accident
             // and pays a 5 s cap PER SEPARATION ROUND; on biella1_0_100
             // that is 35 s against a 1.75 s solve.
+            if (gc)
+              cands.push_back(std::move(*gc));
           }
         return true;   // the caller injects
+      }
+
+      std::optional<HeurCandidate>
+      GreedyDriver::run_completion(const HighsCallbackOutput* seed,
+                                   const char* tag, const char* row)
+      {
+        if (!admit_completion(seed, row))
+          return std::nullopt;
+        // fresh thread: aux solves must not run on the engine thread
+        // (thread-local scheduler mismatch; see polish_candidate)
+        auto gfut = std::async(std::launch::async,
+          [this, seed]
+          { return greedy_compute_root(seed); });
+        bool gfound = false;
+        try { gfound = gfut.get(); }
+        catch (const std::exception&) { gfound = false; }
+        return greedy_candidate(gfound, tag, row);
+      }
+
+      HeurCandidate
+      GreedyDriver::complete_from(const HighsCallbackOutput* seed,
+                                  const char* tag, const char* row)
+      {
+        std::optional<HeurCandidate> gc = run_completion(seed, tag, row);
+        if (gc)
+          return std::move(*gc);
+        // refused by the ledger: an empty candidate and no table row
+        HeurCandidate none;
+        none.tag = tag;
+        none.producer = HeurCandidate::Producer::kGreedy;
+        return none;
       }
 
       void

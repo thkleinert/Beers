@@ -510,8 +510,9 @@ bool HighsMipSolver::hasAcceptedIncumbent() const {
 // once more, without presolve and with the run's simplex, tells the two
 // apart.  The request asks for the primal simplex from the slack basis; the
 // Beers LP engine answers a cold primal request on its own path (kAuto, see
-// methodFor in BeersSimplex.cpp), which may be the dual path.  Either way
-// the answer is Infeasible only with the simplex's infeasibility proof, and
+// methodFor in BeersSimplexOwnEngine.cpp), which may be the dual path.
+// Either way the answer is Infeasible only with the simplex's
+// infeasibility proof, and
 // then the bilevel problem is infeasible too, and Unbounded only with an
 // unbounded direction from a feasible point: the relaxation is unbounded,
 // which the solver reports as such without a verdict on the bilevel

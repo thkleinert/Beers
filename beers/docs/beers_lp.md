@@ -100,7 +100,7 @@ Rules of the layering:
   charge on the caller's clock through the host (`chargeEngine`: the
   object LP's `effort()` is the object's work counters, the engine's answers
   included). Between the routes and the object only the host
-  (`BeersSimplex::Host`) translates; the type conversions it and the
+  (`BeersSimplexRoutesHost::Host`) translates; the type conversions it and the
   other non-neutral `lp_iface` units use are those of
   `lp_iface/BeersHighsConversions.h`. The object LP's set-up sets their class where the option
   `bilevel_simplex_solver` is `beers-lp` (the default; `--simplex highs`
@@ -148,7 +148,10 @@ Route units (`beers/lp_iface/`; all but `BeersLpRoutes.h` private to
 
 | file | contents |
 |---|---|
-| `BeersSimplex.{h,cpp}` | the engine implementation of the simplex solver: the routes' host over the solver object, the hooks that feed the routes' edits, the basis store, the answer views and the object methods ([simplex_interface.md](simplex_interface.md#routes-at-the-seam)) |
+| `BeersSimplex.{h,cpp}`, `BeersSimplexServices.cpp` | the engine implementation of the simplex solver: the object methods, each delegated to one of its two parts ([simplex_interface.md](simplex_interface.md#routes-at-the-seam)) |
+| `BeersSimplexRoutesHost.{h,cpp}` | its routes-host part: the routes' host over the solver object, the hooks that feed the routes' edits, the basis store, the answer views and the services of the routes' live state |
+| `BeersSimplexOwnEngine.{h,cpp}` | its own-engine part: the engine's solves of the object's LP outside the routes, the direct path, basis installs and the services of its own factor |
+| `LpEngineConventions.h` | the engine-to-interface conventions of both parts in neutral types (basis status, sign of the logical column, basis condition) |
 | `BeersLpRoutes.{h,cpp}` | `BeersLpRoutes` and `BeersLpRouteHost`: the engine-state side of every query and edit, the three-lane `solve` (cleanup lane, node route, not taken), the answer and its views |
 | `BeersLpRoute.{h,cpp}` | `BeersLpRoutes::BeersLpRoute`: live and saved states, the workspace, edit log and edit history, `trySolve` / `afterNative` / `restore`, the engine's own starts, the parent start, the effort charge, row events; `BeersLpNodeStats` (report counters); `BeersLpAdapterConfig` (the routes' knobs, parsed once per process) |
 | `BeersLpRoutesReport.cpp` | `BeersLpRoutes::reportRoutes()`: the `BEERS_LP_NODE_*` lines (section 6), table-driven, once per solver object |
@@ -1051,7 +1054,7 @@ LP when no aggregated row is added, and the extended
 formulation LP, whose row duals give the aggregated row.
 
 So does the repair LP of a new integer-feasible point
-(`HighsMipSolverData::transformNewIntegerFeasibleSolution`): the first
+(`HighsMipSolverData::runCertificationRepair`): the first
 solve of a new repair LP carries the cold hint when it has no work cap.
 Its other solves are the repair route's: the warm re-solve from the held basis after the bound edits
 that fix the next candidate's integer columns and pair sides, and the cold

@@ -44,20 +44,11 @@ Read `AGENTS.md` first. In addition:
 
 ## Heuristics (`beers/core`)
 
-A pull request in work (#532, issue #461) replaces the budget logic of the
-heuristics with one ledger per solve: `heuristic_budget.*`, admission and
-caps at the call sites in `root_heuristic_pass`, the drivers and the node
-cadence, and rows of `heuristic_report`. The first two items below touch
-the same code and start after it is merged.
+The heuristics' budget is one ledger per solve (`heuristic_budget.*`,
+#532): the drivers admit and charge each run at its call site, and
+`heuristic_report` prints its rows. The root heuristic pass holds the
+drivers and the state it reads, not the whole `HeuristicManager`.
 
-- **The root pass does three drivers' work.** `RootHeuristicPass` holds the
-  whole `HeuristicManager`. `root_heuristic_pass.cpp` contains the
-  dual-vertex lane (it decides the no-point fallback by comparing a string
-  from the engine and writes the search's state; the same rule also lives in
-  `DvsDriver::dvs_nopoint`), the loop over the user heuristics' root slots,
-  and a copy of the greedy driver's completion for the separation-round
-  lane; it writes fields of the budget directly. Move each part to its
-  driver and hand the pass the drivers only.
 - **`HeuristicFacts` is shared mutable state.** `root_dual_bound_` is written
   in three units, and `pass_has_point_` is a function the pass installs so
   that every driver's `point_in_hand` calls back into the pass. Give each
@@ -72,12 +63,13 @@ the same code and start after it is merged.
 
 ## MIP layer (`beers/mip`, `beers/forked/mip`)
 
-- **Certification repair LP.** Four loose fields on `HighsMipSolverData` and
-  a block of about 230 lines inside the upstream function
-  `transformNewIntegerFeasibleSolution`.
-- **Loose clusters on `HighsMipSolverData`.** The asynchronous incumbent
-  limits and the root-LP flags; `LambdaCleanup.h` and `LambdaProbe.h` are
-  members by value.
+- **`LambdaCleanup.h` and `LambdaProbe.h` in `HighsMipSolverData.h`.**
+  `lambda_cleanup_`, `lambda_probe_` and `root_overlay_worker_` are members
+  by value.  Owned pointers alone would not keep the two headers from the
+  includers: `HighsSearch.h` (a `LambdaProbeWorker` by value) and
+  `UserSolutionState.h` (a `LambdaCleanupWorker` by value) include them too.
+  Keeping the two headers from the includers takes the workers out of
+  those two headers as well.
 - **Pair model view.** `LambdaCleanup` and `LambdaProbe` take the whole
   `HighsMipSolverData`; a narrow view of the pair model would let both be
   tested on their own.
@@ -96,12 +88,6 @@ the same code and start after it is merged.
 
 ## LP engine and its interface (`beers/lp`, `beers/lp_iface`)
 
-- **`BeersSimplex` runs two engine paths**, its own `DualSimplex` and the
-  routes host, and every service branches between them; four translations
-  from engine to object conventions (status map, fixed-variable status,
-  sign of the logical column, condition estimate) are written once per
-  path. Split into an own-engine part, a routes-host part and one
-  conventions header; the condition estimate differs between the paths.
 - **The three engine-status-to-result switches** of the engine's owners
   differ on purpose (default branch, dual status, when Infeasible is
   answered, the trivial objective bound); a shared mapping of the seven

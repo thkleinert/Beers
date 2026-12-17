@@ -122,9 +122,9 @@ void HighsMipWorker::lowerLimits(const std::vector<double>& sol, double solobj,
           upper_bound, mipsolver_.options_mip_->mip_abs_gap,
           mipsolver_.options_mip_->mip_rel_gap);
       // Asynchronous tree search: let every other worker prune against
-      // this cutoff at its very next node (see async_upper_limit_).  The
+      // this cutoff at its very next node (see async_limits_.upper_).  The
       // atomics are re-based from mipdata at every sync as well.
-      mipdata_.publishAsyncLimits(upper_limit, optimality_limit);
+      mipdata_.async_limits_.publish(upper_limit, optimality_limit);
     }
   }
 }

@@ -1286,7 +1286,7 @@ inventory of #417 lists none besides C5, which is off here).
 ### (P3): the limits of the workers
 
 A worker prunes against the minimum of its own limit copy and the lock-free
-limits `async_upper_limit_` / `async_optimality_limit_` (asynchronous loop;
+limits `async_limits_.upper_` / `async_limits_.optimality_` (asynchronous loop;
 `HighsSearch::getUpperLimit`, read once per node evaluation), or against its
 own copy alone (barrier loop). A few steps read mipdata's limit instead
 (objective propagation in `HighsDomain`, the complementarity reduced-cost
@@ -1363,7 +1363,7 @@ node relaxation (`beers/node`). Line numbers are those of
 | capacity cuts in a worker | `SdCapBoundCuts::separateLpSolution` (`SdCapBoundCuts.cpp:100`) | rows `u - h + m y >= 0` over the remapped link columns, `m` from `Z` = the worker's `upper_bound` | yes | **proven**: the worker's `upper_bound` is set only by (P3) item 1 (a point of `M`) or by a rebase from mipdata (an accepted point), so `Z >= phi*` and (C3) holds; the per-worker caches (`last_Z_`, `emitted_M_`) only suppress emissions; links are remapped only at a restart, on the main thread |
 | conflict pools | `syncPools`, `HighsConflictPool::syncConflictPool` | conflicts | yes | **proven**: conflict analysis returns early on pair models (`HighsDomain.cpp:3740`, `3768`, `3793`), so in the asynchronous loop the pools stay empty; in the barrier loop the model has no pairs, hence no row pins, and a conflict is valid for every point of the system read, or cutoff-based |
 | clique table, implications | shared `mipdata_->cliquetable`, `mipdata_->implications` | read only under the parallel lock: clique merging, probing, `cleanupVarbounds` and clique extraction are skipped while the lock is on; the worker's clique-neighbourhood query count is deferred to the pause | no (in workers) | **proven**: written only on the main thread (root, pauses, restarts), from valid rows and cuts or under the cutoff (`extractObjCliques` in the serial acceptance), as at `-j 1` |
-| incumbents, limits | `HighsMipWorker::addIncumbent`, `lowerLimits`, `publishAsyncLimits`, `syncSolutions`, `rebaseWorkerLimits` | solutions in presolved space, objective values | prunes (cutoff) | **proven**: (P3) |
+| incumbents, limits | `HighsMipWorker::addIncumbent`, `lowerLimits`, `async_limits_.publish`, `syncSolutions`, `rebaseWorkerLimits` | solutions in presolved space, objective values | prunes (cutoff) | **proven**: (P3) |
 | node queues | live queue, public queues (`drainLiveToPublic`, `takeNode`, steals), `performBounding` at a pause | open nodes: bound changes and branchings over the presolved columns, relative to the donor's `G_i`, with the donor's lower bound | bounding prunes (cutoff) | **proven**: see "Nodes moved between workers" below |
 | global bounds from the open nodes | `HighsNodeQueue::pruneInfeasibleNodes` / `deduceGlobalBounds` (`TreeSearchDriver.cpp:1155`) | a bound every open node shares | yes | **proven**: called only in the barrier loop, after every worker's nodes are flushed into the global queue, so the frontier is complete; the asynchronous loop never calls it (its frontier is spread over the public queues), as `parallel_tree_search.md` requires |
 | reduced-cost fixing | node: local domain (`HighsRedcostFixing`); root: `propagateRootRedcost` | local bounds; master bounds | yes | **proven**: the node step writes the worker's local domain only; the root step runs only in the serial acceptance and root separation on the main thread |
