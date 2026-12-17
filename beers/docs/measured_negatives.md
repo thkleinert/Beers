@@ -2104,7 +2104,7 @@ reference's phase-1 path leaves on sparse rows, ours does not follow it).
 
 (pin-node-lp report on interKP-500-100-1-4 and ns1688347.)
 The shipped rule turns the tie ladder off only in entry-perturbed solves
-with at least 10 entry infeasibilities (`beers::lp::Config::tiePerturbedMinInfeas`).
+with at least 10 entry infeasibilities (`beers::lp::TestOverrides::tiePerturbedMinInfeas`).
 **Off in every entry-perturbed solve** fixes interKP-500-100-1-4 too but
 costs ns1688347's near-feasible tree warm solves 1.5x iterations (replay
 10.7k -> 16.3k) and interKP-400-100-4-3's probe 45 capped sides. **A late

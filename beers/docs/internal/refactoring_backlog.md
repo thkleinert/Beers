@@ -127,10 +127,10 @@ the same code and start after it is merged.
   before `solve()` and reset after it; the primal retry after a decline is
   written twice; the routes facade reaches into the route's state in about
   125 places. A `SolveMode` parameter, then the cold route as its own unit.
-- **26 fields of the engine's `Config` are written only by tests**, some
-  selecting behaviour production never runs (free-column mode 4, Dantzig
-  pricing); one field is written by nobody. A test-overrides struct behind
-  `testHooks()`, and deletions that need the owner's word.
+- **The ratio test's largest-pivot tie-break** (`RatioTest::Input::tieBreak`
+  false: largest |ahat|, lowest index) is reached only by the ratio test's
+  own unit tests; the engine always sets the seeded tie-break. Deleting it
+  touches the ratio test (about 5 lines and two unit-test inputs).
 - **The routes' host interface** (26 functions) has one implementation and no
   test double; three facade functions have no caller.
 - **Smaller.** Status conversions outside `BeersHighsConversions`;

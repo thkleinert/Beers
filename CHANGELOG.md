@@ -606,6 +606,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   inputs (`beers::mip::incumbentTriggerDue`, `cutoffCheckIntegersDecide`,
   `cutoffCheckPairsDecide`, `cutoffCheckVerdict`), covered branch by branch
   by the unit test `beers_unit_pair_restart_decisions` (#507).
+- The LP engine's settings that only the tests change (thresholds lowered
+  to reach large-LP paths, switches that force or turn off one path) leave
+  `beers::lp::Config` for `beers::lp::TestOverrides`, reached through
+  `DualSimplex::testHooks().overrides`; `Config` holds what the adapter
+  sets. Defaults, trees and logs are unchanged (#557).
 
 ### Removed
 
@@ -713,6 +718,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   now also applies to the root PADM lanes and prints the `[padm-debug]` dump
   of the root-built instance, which the redirect used to swallow. A user
   heuristic's own `std::cout` output now reaches the log (#476).
+- The LP engine's behaviour only tests selected: Dantzig pricing in primal
+  phase 2, the per-solve form of the free-column rule
+  (`perturbFreeAbort` 4), the largest-pivot ratio-test tie-break
+  (`Config::tieBreak` off), the entry-perturbation multiplier and the
+  never-set objective debug output (`debugObjective`), with the tests of
+  those modes (#557).
 
 ### Fixed
 

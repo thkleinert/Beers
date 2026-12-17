@@ -278,9 +278,8 @@ this section gives the choice behind each and the number that decided it.
 
 - Harris two-pass with bound flipping (BFRT); the Harris tolerance ramps
   0.5 -> 0.99 tolD over the first 100 updates after a refactor; within the
-  last group the largest |alpha| wins with a seeded tie-break
-  (`Config::tieBreak`).
-- On LPs with at least 20000 rows (`Config::tiePinnedMinRows`) the tie-break
+  last group the largest |alpha| wins with a seeded tie-break.
+- On LPs with at least 20000 rows (`TestOverrides::tiePinnedMinRows`) the tie-break
   takes the fewest column entries within 10 % of the largest |alpha|
   (`DualSimplex::chooseColumn`), and the tie ladder is skipped in an
   iteration whose step is pinned at zero by at most 32 free columns
