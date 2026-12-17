@@ -730,15 +730,17 @@ holds only q W beyond that spend, given out in slivers (refused below the
 floor 1, or clamped before the first alternation). Holding one such run in
 the tree needs either a constant sized for it (9-15 effort-s) or the root's
 unused N carried into the tree (the constant N, measured with its own
-losses above). Open in issue #558: whether node PADM adds value under
-`mip-lp` at all, a node admission by the measured cost of the instance's
-first block solve, and a warm start of the block's root LP; the second
-block-solve census behind it is in [measured_negatives.md](measured_negatives.md). Its block solves are tick-clamped at the run's budget
+losses above). Its block solves are tick-clamped at the run's budget
 (clamp factor 1) for every block type, with or without an incumbent; the
 safety factor 5 for a run without one (`kNodePadmSafetyClampFactor`) is
 gone, since the ledger's N account bounds such runs now. Node PADM has no
 warm-up: the tree's accounts grow with W, so an easy instance finishes
 before q W buys a run.
+
+Open in issue #558: whether node PADM adds value under `mip-lp` at all, a
+node admission by the measured cost of the instance's first block solve,
+and a warm start of the block's root LP; the second block-solve census
+behind it is in [measured_negatives.md](measured_negatives.md).
 
 **PADM lanes** (`-j` >= 2) are admitted at their launch on the account the
 pass is on then, and charged at the join in their fixed order; at `-j` >= 2
