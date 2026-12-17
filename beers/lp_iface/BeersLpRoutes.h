@@ -263,16 +263,12 @@ class BeersLpRoutes {
   void rememberHanded(const LpBasis& basis);
 
   // ---- The answer ----
-  // Whether the routes answer the reads of the last solve (the lane's or
-  // the node route's answer, a declined request, a cold-route answer
-  // without a basis): otherwise the host's own answer is the answer.
-  bool answersSolveState() const;
-  // The routes' answer is no longer current (the node route's live state
-  // after an edit, a basis change or a restored iterate): its solve state
-  // reads kWarning.
-  bool solveStateStale() const;
-  // currentSolveState of that answer (kWarning: the node route's state is
-  // no longer its last answer); only when answersSolveState().
+  // The routes answer the reads of the last solve when they hold it (the
+  // lane's or the node route's answer, a declined request, a cold-route
+  // answer without a basis); otherwise the host's own answer is the
+  // answer.  currentSolveState of the routes' answer (kWarning: the node
+  // route's state is no longer its last answer, after an edit, a basis
+  // change or a restored iterate).
   LpReturn currentSolveState(LpSolveResult& state) const;
   // Value validity and the vectors: true when the routes answer them
   // (`valid` / `v` set), false when the host's own ones are the answer.
@@ -281,12 +277,11 @@ class BeersLpRoutes {
   // Which vector: 0 column values, 1 column duals, 2 row values, 3 row
   // duals.
   const std::vector<double>* vector(int which) const;
-  // Whether vector(which) has an answer, without exporting it (the engine
-  // forms its duals and row values only when they are read).
-  bool holdsVector(int which) const;
-  // holdsVector of each vector, primalValuesValid, dualValuesValid and
-  // solveStateStale in one read (the solver object's bookkeeping after
-  // every answer and edit)
+  // In one read (the solver object's bookkeeping after every answer and
+  // edit): whether each vector(which) has an answer, without exporting it
+  // (the engine forms its duals and row values only when they are read);
+  // primalValuesValid and dualValuesValid; whether the routes' answer is
+  // no longer current (its solve state reads kWarning).
   struct AnswerFlags {
     bool holds_vector[4] = {false, false, false, false};
     bool primal_answered = false, primal_valid = false;

@@ -713,16 +713,6 @@ const std::vector<double>& BeersLpRoutes::unansweredVector(bool cols) const {
   return v;
 }
 
-bool BeersLpRoutes::answersSolveState() const {
-  return unanswered_ || clean_->current() || route_->cold_current ||
-         route_->live;
-}
-
-bool BeersLpRoutes::solveStateStale() const {
-  return !unanswered_ && !clean_->current() && !route_->cold_current &&
-         route_->live && !route_->current;
-}
-
 LpReturn BeersLpRoutes::currentSolveState(LpSolveResult& state) const {
   state = LpSolveResult();
   if (unanswered_) {
@@ -780,11 +770,6 @@ const std::vector<double>* BeersLpRoutes::vector(int which) const {
     default:
       return &route_->live->rowDuals();
   }
-}
-
-bool BeersLpRoutes::holdsVector(int which) const {
-  return unanswered_ || (which == 0 && clean_->current()) ||
-         bool(route_->live);
 }
 
 void BeersLpRoutes::answerFlags(AnswerFlags& flags) const {
