@@ -528,19 +528,20 @@ void BeersLpRoutes::BeersLpRoute::fillResult(const beers::lp::Result& res,
 }
 
 bool BeersLpRoutes::BeersLpRoute::solve(
-    const LpSolveRequest& request, LpCount iteration_limit,
-    std::chrono::steady_clock::time_point whole_start, LpSolveResult& result,
-    LpCount& attempted) {
+    const LpSolveRequest& request, const SolveMode& mode,
+    LpCount iteration_limit, std::chrono::steady_clock::time_point whole_start,
+    LpSolveResult& result, LpCount& attempted) {
   if (!post_decline)
-    return solveOnce(request, iteration_limit, whole_start, result, attempted);
+    return solveOnce(request, mode, iteration_limit, whole_start, result,
+                     attempted);
   // The first engine solve after a decline: what it costs to get going again.
   post_decline = false;
   const bool cold =
       !live || live->engine()->kind() == beers::lp::Engine::kPending;
   const int64_t refactors = ws ? ws->ds.counters().activationRefactors : 0;
   const auto start = std::chrono::steady_clock::now();
-  const bool ok =
-      solveOnce(request, iteration_limit, whole_start, result, attempted);
+  const bool ok = solveOnce(request, mode, iteration_limit, whole_start,
+                            result, attempted);
   ++stats.post_decline;
   if (cold) ++stats.post_decline_cold;
   if (ws)
@@ -553,9 +554,9 @@ bool BeersLpRoutes::BeersLpRoute::solve(
 }
 
 bool BeersLpRoutes::BeersLpRoute::solveOnce(
-    const LpSolveRequest& request, LpCount iteration_limit,
-    std::chrono::steady_clock::time_point whole_start, LpSolveResult& result,
-    LpCount& attempted) {
+    const LpSolveRequest& request, const SolveMode& mode,
+    LpCount iteration_limit, std::chrono::steady_clock::time_point whole_start,
+    LpSolveResult& result, LpCount& attempted) {
   // The engine starts from the slack basis (see perturbColdEntry below).
   bool perturb_start = false;
   if (!live) {
@@ -623,8 +624,9 @@ bool BeersLpRoutes::BeersLpRoute::solveOnce(
   // A work-limited request: the engine stops at the first iteration that
   // starts with the remaining work spent, at the rate chargeEffort books
   // its work.
-  if (work_left < kLpInf)
-    engine_request.workLimit = std::max(0.0, work_left) / kBeersLpTickScale;
+  if (mode.work_left < kLpInf)
+    engine_request.workLimit =
+        std::max(0.0, mode.work_left) / kBeersLpTickScale;
   // Root requests, a start from the slack basis and the first start after
   // a decline whose native solve ended Optimal take the entry perturbation
   // of the warm solves also on their cold entry.  Unperturbed, the dual
@@ -654,7 +656,8 @@ bool BeersLpRoutes::BeersLpRoute::solveOnce(
     engine_request.method = beers::lp::Method::kPrimalIfFeasible;
   carried = false;
   // The cold route's primal solve from the slack basis.
-  if (cold && cold_primal) engine_request.method = beers::lp::Method::kPrimal;
+  if (cold && mode.cold_primal)
+    engine_request.method = beers::lp::Method::kPrimal;
   // Two solves on a workspace with the integer-tree settings take the
   // entry perturbation all the same, for that solve only; the tree's
   // solves stay unperturbed.
@@ -670,7 +673,7 @@ bool BeersLpRoutes::BeersLpRoute::solveOnce(
   //   perturbColdEntry above).
   const bool solve_perturb =
       mip_lp && ((request.hints & kLpHintBilevelRoot) != 0 ||
-                 (cold_solve && cold && perturb_start));
+                 (mode.cold_solve && cold && perturb_start));
   if (solve_perturb) ws->ds.config().entryPerturb = true;
   // The cold route's solve of an auxiliary LP from the slack basis (its
   // first solve without LP presolve, or with a reduction that removed
@@ -682,11 +685,12 @@ bool BeersLpRoutes::BeersLpRoute::solveOnce(
   // 40962 rows) ran unperturbed: 20.5k iterations, 8.6k of them
   // degenerate, 22 s, against 6.4k iterations, 3.3 s with every
   // structural perturbed (the object's own solve: 5.9k, 8.9 s).
-  const bool aux_slack = aux_solve && cold_solve && cold && perturb_start;
+  const bool aux_slack =
+      mode.aux_solve && mode.cold_solve && cold && perturb_start;
   if (aux_slack) ws->ds.config().perturbCosted = true;
   // An auxiliary LP's primal request: primal phase 2 from a primal
   // feasible state (after cost edits), primal phase 1 first from any other.
-  if (primal_request) engine_request.method = beers::lp::Method::kPrimal;
+  if (mode.primal_request) engine_request.method = beers::lp::Method::kPrimal;
   const auto start = std::chrono::steady_clock::now();
   beers::lp::Result res = engine.solve(edits, engine_request);
   if (solve_perturb) ws->ds.config().entryPerturb = false;
@@ -718,8 +722,8 @@ bool BeersLpRoutes::BeersLpRoute::solveOnce(
   // Unbounded (primal phase 2 after cost edits or from a carried basis)
   // and any other status the node route does not map go to the native
   // solver, not to kError.
-  if ((res.status == beers::lp::Status::kUnbounded && !cold_solve &&
-       !aux_solve) ||
+  if ((res.status == beers::lp::Status::kUnbounded && !mode.cold_solve &&
+       !mode.aux_solve) ||
       res.status == beers::lp::Status::kNotSolved) {
     res.status = beers::lp::Status::kUnreliable;
     res.reason = beers::lp::Decline::kUnprovenUnbounded;
@@ -742,7 +746,7 @@ bool BeersLpRoutes::BeersLpRoute::solveOnce(
   // row of magnitude 1e10 (trento1, biella1: terms up to 9e9) the solve's
   // own residual, 1e-10 in the engine's units, was 2e-5 there, and the
   // root completion's point was refused at 1e-6; refined, it is accepted.
-  if (aux_solve && res.status == beers::lp::Status::kOptimal && ws &&
+  if (mode.aux_solve && res.status == beers::lp::Status::kOptimal && ws &&
       ws->ds.refinePrimal())
     ++stats.aux_refines;
   ++stats.accepted;
@@ -1083,13 +1087,13 @@ bool BeersLpRoutes::BeersLpRoute::trySolve(
     // A work-limited request: what the solve may still be charged.
     const bool dive_limited = attempt.dive && work_limited;
     const double effort_before = work_limited ? host().effort() : 0.0;
-    work_left = work_limited ? work_stop - effort_before : kLpInf;
+    SolveMode mode;
+    mode.aux_solve = attempt.aux;
+    mode.primal_request = aux_primal;
+    mode.work_left = work_limited ? work_stop - effort_before : kLpInf;
     const auto engine_start = std::chrono::steady_clock::now();
-    aux_solve = attempt.aux;
-    primal_request = aux_primal;
-    bool ok =
-        solve(request, iteration_limit, whole_start, result, attempt.attempted);
-    primal_request = false;
+    bool ok = solve(request, mode, iteration_limit, whole_start, result,
+                    attempt.attempted);
     if (!ok && attempt.aux && ws &&
         (iteration_limit == kLpCountInf ||
          attempt.attempted < iteration_limit)) {
@@ -1115,11 +1119,12 @@ bool BeersLpRoutes::BeersLpRoute::trySolve(
       const LpCount first = attempt.attempted;
       const LpCount left =
           iteration_limit < kLpCountInf ? iteration_limit - first : kLpCountInf;
-      if (work_limited) work_left = work_stop - host().effort();
-      cold_primal = cold_solve = true;
+      SolveMode retry;
+      retry.cold_solve = retry.cold_primal = true;
+      retry.aux_solve = attempt.aux;
+      retry.work_left = work_limited ? work_stop - host().effort() : kLpInf;
       LpCount second = 0;
-      ok = solve(request, left, whole_start, result, second);
-      cold_primal = cold_solve = false;
+      ok = solve(request, retry, left, whole_start, result, second);
       lpRouteTallyHeuristicRetry(route_class, ok);
       if (ok) {
         if (result.simplex_iterations >= 0) result.simplex_iterations += first;
@@ -1129,8 +1134,6 @@ bool BeersLpRoutes::BeersLpRoute::trySolve(
         attempt.attempted = first + second;
       }
     }
-    aux_solve = false;
-    work_left = kLpInf;
     const double engine_seconds = std::chrono::duration<double>(
                                       std::chrono::steady_clock::now() -
                                       engine_start)
@@ -1569,10 +1572,13 @@ bool BeersLpRoutes::BeersLpRoute::coldSolve(
   };
   LpCount attempted = 0;
   const int64_t loads_before = stats.loads;
-  cold_solve = true;
   // From the slack basis the dual simplex first, whatever the method (see
   // the reduced LP above); the primal simplex answers what it gives up on.
-  cold_primal = false;
+  SolveMode mode;
+  mode.cold_solve = true;
+  mode.aux_solve = aux;
+  // The postsolved basis the solver object holds is the solve's carried
+  // start; without it, no basis is carried.
   carried = basis_installed;
   // (test hook: an answered solve of a failing stage is discarded as a
   // rejected-pivot decline)
@@ -1584,27 +1590,27 @@ bool BeersLpRoutes::BeersLpRoute::coldSolve(
     attempted = std::max<LpCount>(0, result.simplex_iterations);
     return false;
   };
-  aux_solve = aux;
-  work_left = work_remaining();
-  bool ok = solve(original, original_limit, whole_start, result, attempted);
+  mode.work_left = work_remaining();
+  bool ok =
+      solve(original, mode, original_limit, whole_start, result, attempted);
   if (ok && test_fail) ok = discard();
   if (!ok) {
     note_original();
     pivots += attempted;
-    if (!basis_installed && !cold_primal &&
+    if (!basis_installed && !mode.cold_primal &&
         (original_limit == kLpCountInf || attempted < original_limit)) {
       // The dual simplex gave up from the slack basis: the primal simplex
       // from the slack basis answers what a dual path cannot (an unbounded
       // LP ends with a verified ray).
       live.reset();
       current = false;
-      cold_primal = true;
+      mode.cold_primal = true;
       const LpCount primal_limit = original_limit < kLpCountInf
                                        ? original_limit - attempted
                                        : kLpCountInf;
       attempted = 0;
-      work_left = work_remaining();
-      ok = solve(original, primal_limit, whole_start, result, attempted);
+      mode.work_left = work_remaining();
+      ok = solve(original, mode, primal_limit, whole_start, result, attempted);
       if (ok && test_fail) ok = discard();
       if (!ok) {
         note_original();
@@ -1612,10 +1618,6 @@ bool BeersLpRoutes::BeersLpRoute::coldSolve(
       }
     }
   }
-  cold_solve = cold_primal = false;
-  aux_solve = false;
-  work_left = kLpInf;
-  carried = false;
   // The workspace of a pure-pair root is the root route's: its load counts
   // with that route's loads.
   if (pair) stats.root_loads += stats.loads - loads_before;
