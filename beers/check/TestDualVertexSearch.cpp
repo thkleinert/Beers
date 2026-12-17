@@ -532,6 +532,15 @@ struct DvsHarness {
   HighsCallbackOutput out;
 };
 
+// The end-of-root no-point fallback as KktHeuristics runs it: when due,
+// the end-of-root bound becomes the root dual bound, then the walk.
+void end_of_root_fallback(DvsHarness& h, HighsCallbackInput& in,
+                          bool after_pass) {
+  if (!h.driver.end_of_root_nopoint_due(&h.out, after_pass)) return;
+  h.facts.root_dual_bound_ = h.driver.end_of_root_bound(&h.out);
+  h.driver.dvs_nopoint(&h.out, &in);
+}
+
 HeurCandidate point_candidate(const char* tag, HeurCandidate::Producer who,
                               double obj, Point full) {
   HeurCandidate c;
@@ -802,7 +811,7 @@ TEST_CASE("driver-no-point-fallback-gates", "[dvs][driver]") {
     DvsHarness h(bard());
     h.options.features.bilevel_dvs_no_point = false;
     h.latches.heur_root_seed_ = bard_hpr_optimum();
-    h.driver.dvs_nopoint(&h.out, &in, false);
+    end_of_root_fallback(h, in, false);
     CHECK_FALSE(h.dvs.dvs_nopoint_done_);
     CHECK(h.dvs.engine == nullptr);
   }
@@ -811,7 +820,7 @@ TEST_CASE("driver-no-point-fallback-gates", "[dvs][driver]") {
     DvsHarness h(bard());
     h.dvs.dvs_nopoint_done_ = true;
     h.latches.heur_root_seed_ = bard_hpr_optimum();
-    h.driver.dvs_nopoint(&h.out, &in, false);
+    end_of_root_fallback(h, in, false);
     CHECK(h.dvs.engine == nullptr);
   }
   {
@@ -819,7 +828,7 @@ TEST_CASE("driver-no-point-fallback-gates", "[dvs][driver]") {
     DvsHarness h(bard());
     h.out.mip_primal_bound = -7.0;
     h.latches.heur_root_seed_ = bard_hpr_optimum();
-    h.driver.dvs_nopoint(&h.out, &in, false);
+    end_of_root_fallback(h, in, false);
     CHECK(h.dvs.dvs_nopoint_done_);
     CHECK(h.dvs.engine == nullptr);
   }
@@ -828,7 +837,7 @@ TEST_CASE("driver-no-point-fallback-gates", "[dvs][driver]") {
     DvsHarness h(bard());
     h.latches.last_pass_found_ = true;
     h.latches.heur_root_seed_ = bard_hpr_optimum();
-    h.driver.dvs_nopoint(&h.out, &in, true);
+    end_of_root_fallback(h, in, true);
     CHECK(h.dvs.dvs_nopoint_done_);
     CHECK(h.dvs.engine == nullptr);
   }
@@ -836,7 +845,7 @@ TEST_CASE("driver-no-point-fallback-gates", "[dvs][driver]") {
     // no root point to walk from: latched, nothing run
     DvsHarness h(bard());
     h.out.mip_dual_bound = -21.0;
-    h.driver.dvs_nopoint(&h.out, &in, false);
+    end_of_root_fallback(h, in, false);
     CHECK(h.dvs.dvs_nopoint_done_);
     CHECK(h.dvs.engine == nullptr);
     CHECK(h.results.heur_results_.empty());

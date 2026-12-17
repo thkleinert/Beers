@@ -443,8 +443,7 @@ namespace beers
       }
 
       bool
-      GreedyDriver::sepa_round_builtin(const HighsCallbackOutput* data_out,
-                                       std::vector<HeurCandidate>& cands)
+      GreedyDriver::sepa_round_due(const HighsCallbackOutput* data_out)
       {
         // greedy is this lane's ONLY producer (round-relax, the other one,
         // was deleted), so rounding_enabled_ cannot keep it useful.  With
@@ -463,7 +462,13 @@ namespace beers
           rounding_.engine->decode_key(data_out->mip_solution);
         if (!latches_.sepa_round_sigmas_.insert(key).second)
           return false;   // face already tried at an earlier round
-        facts_.root_dual_bound_ = data_out->mip_dual_bound;
+        return true;
+      }
+
+      void
+      GreedyDriver::sepa_round_completion(const HighsCallbackOutput* data_out,
+                                          std::vector<HeurCandidate>& cands)
+      {
         // The ledger's admission (after the face test: a face already
         // tried is not a call).
         if (latches_.greedy_enabled_)
@@ -478,7 +483,6 @@ namespace beers
             if (gc)
               cands.push_back(std::move(*gc));
           }
-        return true;   // the caller injects
       }
 
       std::optional<HeurCandidate>

@@ -352,6 +352,16 @@ namespace beers
         return true;
       }
 
+      DvsDriver::Real
+      DvsDriver::end_of_root_bound(const HighsCallbackOutput* data_out) const
+      {
+        // the end-of-root bound is at least as tight as the first root
+        // LP's (the fallback stops at it, to the solver's gap)
+        if (std::fabs(data_out->mip_dual_bound) < Real(1e30))
+          return data_out->mip_dual_bound;
+        return facts_.root_dual_bound_;
+      }
+
       // bilevel_dvs_no_point (default ON, feature_controls.h): the root is done (this call point is
       // only reached when the root LP is not infeasible), the whole root
       // portfolio ran -- both passes -- and there is still NO point: run the
@@ -361,15 +371,8 @@ namespace beers
       // IPM.  Once per solve.
       void
       DvsDriver::dvs_nopoint(const HighsCallbackOutput* data_out,
-                             HighsCallbackInput* data_in,
-                             bool after_pass)
+                             HighsCallbackInput* data_in)
       {
-        if (!end_of_root_nopoint_due(data_out, after_pass))
-          return;
-        // the end-of-root bound is at least as tight as the first root
-        // LP's (the fallback stops at it, to the solver's gap)
-        if (std::fabs(data_out->mip_dual_bound) < Real(1e30))
-          facts_.root_dual_bound_ = data_out->mip_dual_bound;
         std::vector<HeurCandidate> cands;
         results_.clear_heur_results();
         // up to 30 s: the Heuristics row is live meanwhile on a terminal,

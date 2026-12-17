@@ -205,20 +205,9 @@ namespace beers
       void
       RootHeuristicPass::note_entry_state()
       {
-        // The root DUAL bound published with this call is valid whenever
-        // it fires -- at kFirstRootLp it is the plain root LP bound (cuts
-        // may still lift it, but can never invalidate it).  So a heuristic
-        // point that attains it is already optimal: the tree closes at
-        // node 0 and every further root heuristic is pure wall clock.
-        // Measured on ex9_0_100:
-        // greedy-root hits the root bound 81 at 15s, after which PADM
-        // spends 58s and rounding 5s producing nothing.
-        //
-        // The bar is the solver's OWN gap tolerance, so this only skips
-        // work the solver was going to declare finished anyway; it never
-        // decides optimality itself (the tree still proves it) and never
-        // suppresses a heuristic that could still improve the incumbent.
-        facts_.root_dual_bound_ = data_out_->mip_dual_bound;
+        // The root dual bound of this round is the one published with this
+        // call (KktHeuristics::run_root_heuristic_pass records it in the
+        // facts before the round starts).
         // bilevel_root_dual_overlay (default ON): the MIP side ran the lambda
         // overlay on the root LP point before this callback, and the tree
         // may already hold an incumbent at the root bound -- then the whole

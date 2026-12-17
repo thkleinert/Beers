@@ -88,10 +88,17 @@ namespace beers
       // bilevel_dvs_root_lp, a portfolio lane AHEAD of PADM; row "dvs-nopoint":
       // bilevel_dvs_no_point (end of root, or early after a lane whose cold
       // start ran out) with a large cap, start presolve and dual-start IPM,
-      // when the root portfolio found nothing.  Once per solve.
+      // when the root portfolio found nothing.  Once per solve: its caller
+      // runs it when end_of_root_nopoint_due, after recording
+      // end_of_root_bound as the root dual bound.
       void
       dvs_nopoint(const HighsCallbackOutput* data_out,
-                   HighsCallbackInput* data_in, bool after_pass);
+                  HighsCallbackInput* data_in);
+      // The root dual bound of the end-of-root fallback: the end-of-root
+      // bound when it is finite (at least as tight as the first root LP's;
+      // the fallback stops at it, to the solver's gap), else the root dual
+      // bound in the facts.
+      Real end_of_root_bound(const HighsCallbackOutput* data_out) const;
       // The fallback's per-call cap (HeuristicOptions::LedgerLimits).
       double dvs_nopoint_cap() const;
 

@@ -143,12 +143,19 @@ namespace beers
 
 
       // The completion lane of kRootSepaRound (KktHeuristics::
-      // sepa_round_heuristics; Options::builtin_root_heuristics): its
-      // candidate is appended to `cands`; true when the lane ran, and the
-      // caller then runs the round's ONE inject_best.
+      // sepa_round_heuristics; Options::builtin_root_heuristics), in two
+      // steps so that the caller records the round's dual bound between
+      // them.  sepa_round_due: the lane runs on this round -- the
+      // completion is on, a point is published and its face (the pair
+      // sides it decodes to) is new; it claims the face.
+      // sepa_round_completion: the completion from the published point;
+      // its candidate is appended
+      // to `cands`, and the caller then runs the round's ONE inject_best.
       bool
-      sepa_round_builtin(const HighsCallbackOutput* data_out,
-                         std::vector<HeurCandidate>& cands);
+      sepa_round_due(const HighsCallbackOutput* data_out);
+      void
+      sepa_round_completion(const HighsCallbackOutput* data_out,
+                            std::vector<HeurCandidate>& cands);
 
 
       // Lazy construction of the shared rounding instance.

@@ -34,17 +34,25 @@ namespace beers { namespace core {
       // EFFECTIVE KKT bounds: model_'s column bounds intersected with the
       // presolved boxes the MIP core publishes through the hook
       // (HighsCallbackOutput::effective_col_lower/upper), adopted once, at
-      // the first call that carries them (KktHeuristics::adopt_effective_bounds).
-      // Empty until then; every reader falls back to model_.
+      // the first call that carries them (KktHeuristics::adopt_effective_bounds,
+      // their writer).  Empty until then; every reader falls back to model_.
       RealVector eff_lb_, eff_ub_;
       // Leader/follower twin classes of the KKT model, found once by
-      // leader_lift: per class the leader and the follower columns of one
-      // identical KKT column.  Empty on a model without twins.
+      // leader_lift (their writer): per class the leader and the follower
+      // columns of one identical KKT column.  Empty on a model without
+      // twins.
       bool leader_twins_found_ = false;
       std::vector<std::vector<int>> twin_leaders_, twin_followers_;
 
-      // Root dual bound as of the root-heuristic callback: a candidate that
-      // attains it is optimal, so the remaining root heuristics are skipped.
+      // Root dual bound of the latest root heuristic round: a candidate
+      // that attains it is optimal, so the remaining root heuristics are
+      // skipped.  One writer, KktHeuristics, at the start of each round
+      // that measures against it: the callback's dual bound before every
+      // root heuristic pass and before a separation round's completion
+      // lane runs; the end-of-root bound (DvsDriver::end_of_root_bound)
+      // before the end-of-root no-point fallback runs.  Every later reader
+      // -- the user heuristics of a separation round, the node runs --
+      // sees the latest of these.
       Real root_dual_bound_ = Real(1e300);
 
       // Whether the current run started with a point in hand
