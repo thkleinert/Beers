@@ -308,6 +308,7 @@ bool HighsMipSolverData::hasViolatedComplementarityPair(
   if ((HighsInt)sol.row_value.size() == lp_num_row) {
     for (const auto& pair : row_pairs) {
       if (pair.first < 0 || pair.first >= lp_num_row) continue;
+      // A NaN dual counts as positive here; complBothSidesPositive does not.
       if (sol.col_value[pair.second] <= feastol) continue;
       // row residual from the pair's stored reference bound (a row pinned
       // active by branching has its activity forced there, so res ~ 0 --
