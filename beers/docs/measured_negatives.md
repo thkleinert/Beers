@@ -21,6 +21,37 @@ very file's predecessors.
 
 ## 1. Approaches measured and rejected
 
+### Presolve reuse, a gap stop and a larger penalty step for PADM block solves (2026-12-17, issue #461)
+
+A second census of the PADM block solves, on the ledger code (develop c0c9683e6a; `-r mip-lp`,
+89 instances, `-j 1`, 300 s, seed 0), measured three ideas against the block-solve wall
+without building them. Block solves now take 1009.3 s, 8.6 % of the mip-lp run wall (lp-lp:
+12.7 s, 2.3 %). Instrumentation and scripts: branch `archive/padm-block-census-461-ledger`;
+numbers: issue #461, second census comment.
+
+- **Presolve reuse inside a block solve.** Within a PADM run 736 of the 1325 MIP block solves
+  repeat an earlier solve's matrix, column bounds and row sides and differ only in the costs;
+  their first presolves take 70.6 s, 0.60 % of the mip-lp wall (across the runs of an
+  instance 1120 solves, 129.2 s, 1.10 %). That is an upper bound that cannot be reached: only
+  primal reductions stay valid under a cost change, so the cost-dependent HPresolve reductions
+  (dual fixing, dominated columns, singleton-column stuffing, dual-implied free-column
+  substitutions, empty-column fixing by cost sign, parallel-column merging) would have to be
+  banned, and every kept substitution folds a removed column's cost into kept ones, so new
+  costs need a forward map through the postsolve stack, which does not exist. Presolve books
+  no effort, so a reuse changes nothing the ledger sees.
+- **A gap stop for block solves at 1e-2.** It saves at most about 1.0 % of the mip-lp wall
+  (98.8 s on solves that end optimal, 17.9 s on solves stopped at their effort limit). It
+  changes the path: 289 of 1007 solves would return a point with another objective, and only
+  39 s of the 99 s saved on optimal-ending solves return the same objective. It would also
+  break the partial-minimum argument ([heuristics.md](heuristics.md), "Partial minimum
+  without the confirming alternation").
+- **A larger penalty step after the first repeat.** It removes at most the later repeats of a
+  streak, 67.8 s, 0.58 % of the mip-lp wall. Node runs complete a median of 0 iterations, so
+  most of them never reach a second penalty.
+
+The two ideas the census left open, node-PADM admission by the measured cost of the first
+block solve and a warm start of the block's root LP, are issue #558.
+
 ### The no-point offset lapsing to the root's spend alone (2026-12-17, issue #461, PR #532)
 
 **Form.** In the tree, N = min(N, N spent at the end of the root) + q W, without the floor O
