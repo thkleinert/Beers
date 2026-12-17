@@ -15,6 +15,7 @@
 
 #include <chrono>
 #include <cstdlib>
+#include <string>
 
 #include <beers/util/env_flag.hpp>
 
@@ -33,15 +34,29 @@ det_effort()
   return v;
 }
 
+/// BEERS_TICKS_PER_SEC as read once per process: the rate and the text it
+/// was parsed from (empty when the variable is unset).
+struct DetTicksSetting
+{
+  double value;
+  std::string text;
+};
+
+inline const DetTicksSetting&
+det_ticks_setting()
+{
+  static const DetTicksSetting s = [] {
+    const char* v = ::beers::util::beers_env_value("BEERS_TICKS_PER_SEC");
+    return DetTicksSetting{v ? std::atof(v) : 2.1e8, v ? v : ""};
+  }();
+  return s;
+}
+
 /// Policy work units per nominal budget second; historical HEkk calibration.
 inline double
 det_ticks_per_sec()
 {
-  static const double v = []() {
-    const char* e = std::getenv("BEERS_TICKS_PER_SEC");
-    return e ? std::atof(e) : 2.1e8;
-  }();
-  return v;
+  return det_ticks_setting().value;
 }
 
 /// Effort a run has spent since it began, in the seconds every budget here is

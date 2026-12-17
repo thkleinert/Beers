@@ -57,7 +57,8 @@ namespace presolve {
 // Read once at load time, never written after: safe to read from any thread,
 // and the hot paths (findNonzero, link/unlink) test it without touching the
 // thread-local counters below.
-const bool complTimingEnabled = std::getenv("BEERS_PRESOLVE_TIMING") != nullptr;
+const bool complTimingEnabled =
+    beers::util::beers_env_set("BEERS_PRESOLVE_TIMING");
 
 // One set of counters per thread: presolve runs concurrently on several
 // threads (the PADM lanes' LP solves, sub-MIPs of the parallel tree), and a
@@ -70,7 +71,7 @@ thread_local ComplPresolveTiming complTiming;
 // stack) for the complementarity tighten rules; acceptance tooling for the
 // scratch-FBBT certificates.
 bool complFbbtLog() {
-  static bool v = std::getenv("BEERS_COMPL_FBBT_LOG") != nullptr;
+  static bool v = beers::util::beers_env_set("BEERS_COMPL_FBBT_LOG");
   return v;
 }
 

@@ -57,7 +57,7 @@ static std::atomic<int64_t> g_probe_side_thread_hits{0};
 void probeSideThreadHit(const char* what) {
   g_probe_side_thread_hits.fetch_add(1, std::memory_order_relaxed);
   static std::atomic<int> printed{0};
-  if (std::getenv("BEERS_PROBE_TRACE") != nullptr &&
+  if (beers::util::beers_env_set("BEERS_PROBE_TRACE") &&
       printed.fetch_add(1, std::memory_order_relaxed) < 8)
     fprintf(stderr, "[probe-par] shared state touched on a side thread: %s\n",
             what);
@@ -72,7 +72,7 @@ namespace beers {
 namespace mip {
 FILE* probeCensusFile() {
   static FILE* f = [] {
-    const char* path = std::getenv("BEERS_LP_PROBE_LOG");
+    const char* path = beers::util::beers_env_value("BEERS_LP_PROBE_LOG");
     return path ? std::fopen(path, "w") : nullptr;
   }();
   return f;
@@ -80,7 +80,7 @@ FILE* probeCensusFile() {
 const ProbeEnvConfig& probeEnv() {
   static const ProbeEnvConfig cfg = [] {
     ProbeEnvConfig c;
-    c.trace = std::getenv("BEERS_PROBE_TRACE") != nullptr;
+    c.trace = beers::util::beers_env_set("BEERS_PROBE_TRACE");
     c.rebase_cap = std::max(10 * kProbeIterLimit, 1000);
     return c;
   }();
@@ -91,10 +91,8 @@ const ProbeEnvConfig& probeEnv() {
 // fixing), 2 = node-level tightening (local domain).  Default 3; 0 turns the
 // feature off.
 bool complRedcostLog() {
-  static const bool v = [] {
-    const char* p = std::getenv("BEERS_COMPL_REDCOST_LOG");
-    return p && std::atoi(p) != 0;
-  }();
+  static const bool v =
+      beers::util::beers_env_atoi("BEERS_COMPL_REDCOST_LOG", 0) != 0;
   return v;
 }
 }  // namespace mip

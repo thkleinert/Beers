@@ -20,6 +20,7 @@
 #include "mip/HighsLpRelaxation.h"
 #include "mip/HighsMipSolver.h"
 #include "mip/HighsMipSolverData.h"
+#include "beers/util/env_flag.hpp"
 
 HighsDebugSol::HighsDebugSol(HighsMipSolver& mipsolver)
     : debugSolActive(false) {
@@ -37,7 +38,8 @@ void HighsDebugSol::activate() {
   // explicitly set option.
   std::string solution_file = mipsolver->options_mip_->mip_debug_solution_file;
   if (solution_file.empty()) {
-    if (const char* env = std::getenv("BEERS_DEBUGSOL_FILE"))
+    if (const char* env =
+            beers::util::beers_env_value("BEERS_DEBUGSOL_FILE"))
       solution_file = env;
   }
   if (!mipsolver->submip &&

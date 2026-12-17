@@ -39,6 +39,22 @@ const Snapshot& snapshot() {
   return s;
 }
 
+// The bilevel env helper's warning (beers/util/env_flag.hpp,
+// beers_env_warning), in the same words: the engine includes nothing
+// outside beers/lp.  "[env] warning: NAME='VALUE' <predicate>; <consequence>",
+// the value with control characters as '?' and cut after 32 characters.
+void warnMalformed(const char* name, const char* value, const char* predicate, const std::string& consequence) {
+  const std::string raw(value);
+  const std::size_t kShown = 32;
+  std::string shown;
+  for (std::size_t i = 0; i < raw.size() && i < kShown; ++i) {
+    const unsigned char c = static_cast<unsigned char>(raw[i]);
+    shown += (c < 0x20 || c == 0x7f) ? '?' : raw[i];
+  }
+  if (raw.size() > kShown) shown += "...";
+  std::fprintf(stderr, "[env] warning: %s='%s' %s; %s\n", name, shown.c_str(), predicate, consequence.c_str());
+}
+
 }  // namespace
 
 const char* envValue(const char* name) {
@@ -63,10 +79,7 @@ int envInt(const char* name, int dflt) {
   char* end = nullptr;
   const long n = std::strtol(v, &end, 10);
   if (end == v || *end != '\0') {
-    std::fprintf(stderr,
-                 "[env] warning: non-integer value '%s' for %s, keeping "
-                 "default %d\n",
-                 v, name, dflt);
+    warnMalformed(name, v, "is not an integer", "keeping default " + std::to_string(dflt));
     return dflt;
   }
   return int(n);

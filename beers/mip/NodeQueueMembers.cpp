@@ -1194,7 +1194,8 @@ double HighsNodeQueue::heapBytes() const {
 }
 
 HighsNodeQueue::~HighsNodeQueue() {
-  static const bool stats = std::getenv("BEERS_NODE_STACK_STATS") != nullptr;
+  static const bool stats =
+      beers::util::beers_env_set("BEERS_NODE_STACK_STATS");
   if (!stats || numNodes() == 0) return;
   const double bytes = heapBytes();
   std::fprintf(stderr,

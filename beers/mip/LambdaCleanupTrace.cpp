@@ -18,6 +18,7 @@
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "beers/mip/ComplementarityPairValue.h"
 #include "beers/mip/LambdaCleanup.h"
+#include "beers/util/env_flag.hpp"
 
 namespace beers {
 namespace mip {
@@ -33,7 +34,8 @@ struct File {
 static File& file() {
   static File* t = [] {
     File* x = new File;
-    if (const char* e = std::getenv("BEERS_LAMBDA_CLEANUP_TRACE"))
+    if (const char* e =
+            beers::util::beers_env_value("BEERS_LAMBDA_CLEANUP_TRACE"))
       x->f = std::fopen(e, "w");
     return x;
   }();

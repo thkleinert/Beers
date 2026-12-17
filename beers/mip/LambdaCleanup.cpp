@@ -717,7 +717,7 @@ void LambdaCleanup::build(const HighsMipSolverData& mipdata) {
   // The run log (log_out()): a silenced solve (output_flag=false) prints
   // nothing (issue #445).
   if (mipsolver.options_mip_->output_flag &&
-      std::getenv("BEERS_LAMBDA_CLEANUP_DIAG")) {
+      beers::util::beers_env_set("BEERS_LAMBDA_CLEANUP_DIAG")) {
     size_t fixed_rows = 0, fixed_nnz = 0;
     for (const auto& r : rows) {
       if (!r.fixed_entries.empty()) ++fixed_rows;
@@ -931,7 +931,8 @@ LambdaCleanup::Result LambdaCleanup::run(
   const double feastol = mipdata.feastol;
   const HighsInt numpairs = mipdata.numComplementarityPairs();
   const double t0 = mipdata.mipsolver.timer_.read();
-  static const bool stats_on = std::getenv("BEERS_LAMBDA_CLEANUP_STATS") != nullptr;
+  static const bool stats_on =
+      beers::util::beers_env_set("BEERS_LAMBDA_CLEANUP_STATS");
 
   // Pair values with the same local-domain clamp the branching loop uses, so
   // the weights describe what is still open in THIS node.

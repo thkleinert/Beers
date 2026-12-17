@@ -723,5 +723,6 @@ set(beers_support_headers
     ../beers/mip/UserSolutionState.h
     ../beers/presolve/ComplementarityPresolveCounts.h
     ../beers/presolve/ComplPresolveState.h
+    ../beers/util/env_flag.hpp
     ../beers/util/feature_controls.h
   )
