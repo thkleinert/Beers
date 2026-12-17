@@ -102,10 +102,13 @@ HighsMipSolverData::HighsMipSolverData(HighsMipSolver& mipsolver)
       optimality_limit(kHighsInf),
       debugSolution(mipsolver) {
   // The node-profile rule (MipCounters::node_profile_): the diagnostic is on
-  // and the tree runs at one thread.
+  // and the tree runs at one thread.  A thread without a scheduler (a
+  // HighsMipSolverData built outside a solve) is one thread; the worker
+  // count is asked only on a thread that has one.
   counters_.node_profile_ =
       beers::util::beers_node_profile() &&
-      (mipsolver.submip || mipsolver.getMaxNumWorkers() == 1);
+      (mipsolver.submip || highs::parallel::attached_num_threads() == 0 ||
+       mipsolver.getMaxNumWorkers() == 1);
   conflictpools.emplace_back(5 * mipsolver.options_mip_->mip_pool_age_limit,
                              mipsolver.options_mip_->mip_pool_soft_limit);
   cutpools.emplace_back(mipsolver.numCol(),
