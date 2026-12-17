@@ -51,21 +51,16 @@ namespace beers
       RootHeuristicPass::RootHeuristicPass(GreedyDriver& greedy,
                                            PadmDriver& padm, DvsDriver& dvs,
                                            UserHeuristicHost& user,
-                                           CandidateInjector& injector,
                                            HeuristicReport& report,
-                                           HeuristicResults& results,
-                                           HeuristicFacts& facts,
-                                           HeuristicLatches& latches,
-                                           const HeuristicOptions& options,
-                                           const HeuristicBudget& budget,
+                                           const HeuristicDriverContext& ctx,
                                            const KktView& v,
                                            const HighsCallbackOutput* data_out,
                                            HighsCallbackInput* data_in,
                                            unsigned user_bits)
         : greedy_(greedy), padm_(padm), dvs_(dvs), user_(user),
-          injector_(injector), report_(report), results_(results),
-          facts_(facts), latches_(latches), options_(options),
-          budget_(budget), v_(v),
+          injector_(ctx.injector), report_(report), results_(ctx.results),
+          facts_(ctx.facts), latches_(ctx.latches), options_(ctx.options),
+          budget_(ctx.budget), v_(v),
           model_(v.model), data_out_(data_out),
           data_in_(data_in),
           entry_primal_bound_(data_out->mip_primal_bound),
@@ -80,7 +75,6 @@ namespace beers
       void
       RootHeuristicPass::run()
       {
-        report_.stratcut_diag("root", data_out_);
         results_.clear_heur_results();
         // The pass runs for tens of seconds on hard roots and its table can
         // only print once every engine is back (the injected row's star is

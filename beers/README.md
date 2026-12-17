@@ -84,7 +84,7 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 | **Strong duality (SD)** | |
 | `dual_bound_provider.h` | Generic interface the SD machinery queries for dual bounds. |
 | `gated_network_structure.h` | Structural fingerprint detecting the "gated network" shape (network interdiction), which unlocks the capacity-bound cuts. |
-| `strategy_cuts.h` | Strategy-value root cuts for that gated-network structure (`bilevel_strategy_value_cuts`, off by default). |
+| `strategy_cuts.h` | Strategy-value root cuts for that gated-network structure (`bilevel_strategy_value_cuts`, off by default), and the family-cut diagnostic `BEERS_STRATCUT_DIAG`. |
 | **Heuristics** | |
 | `kkt_heuristics.h` | `KktHeuristics`, the dispatcher behind the solver-driven heuristic hook: which engines run at which call point (first root LP, separation rounds, end of root, nodes), the adoption of the effective bounds, the node warm-up and dry streak. See [`docs/heuristics.md`](docs/heuristics.md). |
 | `root_heuristic_pass.h` | `RootHeuristicPass`, one root heuristic round: the engines in their fixed order with the between-engine budget checks, the PADM lanes, the user heuristics' root slots, the injection and the round's table. |
@@ -100,6 +100,7 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 | `dual_vertex_search.h` | Dual-vertex search (`bilevel_dvs_seeded`): walks the vertices of the follower's dual polyhedron, each giving a pinned KKT LP whose optimum is bilevel feasible, so a simplex pivot there is the coordinated two-pair move single flips cannot make. |
 | `solver_heuristics.h` | `SolverHeuristics`, owned by `Solver`: holds the heuristic state (`HeuristicManager`) and the hook the MIP core calls, sets the heuristics up on the KKT model, re-bases their budget and prints their summary. The heuristics read the reformulation only through its const `KktView`. |
 | `heuristic_manager.h` | Every piece of root/node heuristic state; one per `SolverHeuristics`, so one per `Solver`. The reformulation keeps none. Holds the parts below as members; each driver gets references to its own engine state and the shared parts only. |
+| `heuristic_driver_context.h` | `HeuristicDriverContext`: the references every driver and the root heuristic pass share (budget, latches, results, options, facts, candidate injector), built once by `KktHeuristics`. |
 | `heuristic_facts.h` | `HeuristicFacts`: the effective KKT bounds, the leader twins and the leader lift, the root dual bound and the root-bound test, the point-in-hand test. |
 | `heuristic_options.h` | `HeuristicOptions`: the options the heuristics run with, resolved once at their setup: the PADM options, the run's feature controls, the KKT model's tolerances and value limit. |
 | `heuristic_budget.h` | `HeuristicBudget`: the time/effort budget of the heuristics (branch-and-bound time limit, soft root pool and its draw-down, hard wall allowance, the cap formula, node pools). |

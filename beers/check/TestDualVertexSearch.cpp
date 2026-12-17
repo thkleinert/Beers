@@ -36,6 +36,7 @@
 #include <beers/core/dual_vertex_search.h>
 #include <beers/core/dvs_driver.h>
 #include <beers/core/heuristic_budget.h>
+#include <beers/core/heuristic_driver_context.h>
 #include <beers/core/heuristic_engine_state.h>
 #include <beers/core/heuristic_facts.h>
 #include <beers/core/heuristic_latches.h>
@@ -507,9 +508,9 @@ struct DvsHarness {
   explicit DvsHarness(const KktModel& kkt)
       : v(kkt.heuristic_view()),
         injector(v, results),
-        report(v, results, budget, users, sc_diag_nodes),
-        driver(v, dvs, budget, latches, results, options, facts, injector,
-               report) {
+        report(v, results, budget, users),
+        ctx{budget, latches, results, options, facts, injector},
+        driver(v, dvs, ctx, report) {
     out.running_time = 0.0;
     out.synthetic_ticks = 0.0;
     out.mip_primal_bound = kHighsInf;
@@ -525,8 +526,8 @@ struct DvsHarness {
   beers::core::HeuristicFacts facts;
   beers::core::CandidateInjector injector;
   std::deque<beers::core::UserHeuristicState::UserHeuristic> users;
-  int sc_diag_nodes = 0;
   beers::core::HeuristicReport report;
+  beers::core::HeuristicDriverContext ctx;
   beers::core::DvsDriver driver;
   HighsCallbackOutput out;
 };

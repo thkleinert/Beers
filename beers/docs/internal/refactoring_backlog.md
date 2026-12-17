@@ -65,12 +65,13 @@ drivers and the state it reads, not the whole `HeuristicManager`.
   that every driver's `point_in_hand` calls back into the pass. Give each
   value one writer and pass the round's state explicitly. One step can
   change the heuristics report.
-- **Smaller.** Every driver constructor takes the same six shared
-  references; the strategy-cut diagnostic lives in `HeuristicReport` and
-  keeps a counter on the manager; the header comment of
-  `BilevelGreedy::run` says it returns true only for a strictly better point
-  while the code returns true for any point produced, and its fallback path
-  without duals still applies the strict test.
+- **Smaller.** `BilevelGreedy::run` returns true for any point produced
+  when the completion's own duals are in hand, while its fallback path
+  without them applies a strict improvement test against the incumbent
+  (the header comment states both). No seed reaches the fallback: a point
+  is produced only after a follower solve that leaves its duals. The
+  choices: delete the fallback and assert the duals in `finish`, or keep
+  it and drop its strict test.
 
 ## MIP layer (`beers/mip`, `beers/forked/mip`)
 

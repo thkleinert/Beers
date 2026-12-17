@@ -29,6 +29,7 @@
 #include <beers/core/dvs_driver.h>
 #include <beers/core/greedy_driver.h>
 #include <beers/core/heuristic_budget.h>
+#include <beers/core/heuristic_driver_context.h>
 #include <beers/core/heuristic_facts.h>
 #include <beers/core/heuristic_latches.h>
 #include <beers/core/heuristic_options.h>
@@ -88,17 +89,15 @@ namespace beers
       using PadmBuildInputs = PadmDriver::PadmBuildInputs;
       using PadmLaneSpec    = PadmDriver::PadmLaneSpec;
 
-      // The drivers the round calls, the candidate injector and the report
-      // it publishes through, the round-outliving state it reads and
-      // writes (the results table, the facts, the latches), the options,
-      // the budget's wall clock, and the reformulation view.
+      // The drivers the round calls, the report it publishes through, the
+      // drivers' context (heuristic_driver_context.h: the candidate
+      // injector, the round-outliving state it reads and writes -- the
+      // results table, the facts, the latches --, the options and the
+      // budget's wall clock), and the reformulation view.
       RootHeuristicPass(GreedyDriver& greedy, PadmDriver& padm,
                         DvsDriver& dvs, UserHeuristicHost& user,
-                        CandidateInjector& injector, HeuristicReport& report,
-                        HeuristicResults& results, HeuristicFacts& facts,
-                        HeuristicLatches& latches,
-                        const HeuristicOptions& options,
-                        const HeuristicBudget& budget, const KktView& v,
+                        HeuristicReport& report,
+                        const HeuristicDriverContext& ctx, const KktView& v,
                         const HighsCallbackOutput* data_out,
                         HighsCallbackInput* data_in,
                         unsigned user_bits =

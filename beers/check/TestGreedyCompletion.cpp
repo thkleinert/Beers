@@ -30,6 +30,7 @@
 #include <beers/core/candidate_injector.h>
 #include <beers/core/greedy_driver.h>
 #include <beers/core/heuristic_budget.h>
+#include <beers/core/heuristic_driver_context.h>
 #include <beers/core/heuristic_engine_state.h>
 #include <beers/core/heuristic_facts.h>
 #include <beers/core/heuristic_latches.h>
@@ -422,8 +423,8 @@ struct GreedyHarness {
   explicit GreedyHarness(const KktModel& kkt)
       : v(kkt.heuristic_view()),
         injector(v, results),
-        driver(v, greedy, rounding, budget, latches, results, options, facts,
-               injector) {
+        ctx{budget, latches, results, options, facts, injector},
+        driver(v, greedy, rounding, ctx) {
     REQUIRE(models::deterministic_effort());
     out.running_time = 0.0;
     out.synthetic_ticks = 0.0;
@@ -442,6 +443,7 @@ struct GreedyHarness {
   beers::core::HeuristicOptions options;
   beers::core::HeuristicFacts facts;
   beers::core::CandidateInjector injector;
+  beers::core::HeuristicDriverContext ctx;
   beers::core::GreedyDriver driver;
   HighsCallbackOutput out;
 };
