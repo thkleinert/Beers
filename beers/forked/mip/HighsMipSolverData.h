@@ -228,9 +228,6 @@ struct HighsMipSolverData {
   // Root LP snapshot for complementarityPropagateRootRedcost and the
   // probe (see ComplRootSnapshot).
   beers::mip::ComplRootSnapshot compl_root_;
-  // True while evaluateRootLp's clock is running (nesting counter: the root
-  // LP loop re-enters through resolveLp).
-  int in_root_lp_eval_ = 0;
   // The state of the Beers primal heuristics: the guessed-cutoff sub-MIP's
   // schedule and memory, the candidate one-opt's columns, the
   // complementarity LNS effort meter, offered-point count and flag (see
@@ -259,16 +256,9 @@ struct HighsMipSolverData {
   // root portfolio / fallback spend anything.  Own cleanup worker
   // (persistent LP, warm across the two calls).
   beers::mip::LambdaCleanupWorker root_overlay_worker_;
-  // cost of the instance's root LP: the main LP's cumulative simplex ticks
-  // at the end of the first round's root LP plus sd_root_.root_seed_ticks_
-  // (a cold solve done elsewhere for a seeded root); kept across restarts
-  double firstlp_ticks_ = 0.0;
-  // The LP that produced firstlpsol / rootlpsol finished (scaledOptimal):
-  // false when it stopped early (time limit, iteration limit, error) and
-  // its column values are an interrupted simplex iterate, not a relaxation
-  // point.  Gates the root lambda overlay and the root heuristic seeds.
-  bool firstlp_solved_ = false;
-  bool rootlp_solved_ = false;
+  // The root LP's cost, its outcome flags and the evaluateRootLp scope
+  // counter (see RootLpFlags).
+  beers::mip::RootLpFlags root_lp_;
   // The certification repair LP of transformNewIntegerFeasibleSolution with
   // its tick tallies and the caller's tick cap (see RepairLpState).
   beers::mip::RepairLpState repair_;
@@ -347,28 +337,8 @@ struct HighsMipSolverData {
   bool memoryStop() const;
   bool freeMemoryFloorReached() const;
   bool asyncTreeMemoryReached() const;
-  mutable std::atomic<double> async_upper_limit_{kHighsInf};
-  mutable std::atomic<double> async_optimality_limit_{kHighsInf};
-  // Whether the atomics above are in use: only the ASYNCHRONOUS tree search
-  // shares incumbent limits between workers mid-round.  The barrier loop
-  // (models without pairs) keeps
-  // upstream's semantics -- each worker prunes against its own copy until
-  // the round's sync -- which is what makes its per-seed node counts
-  // reproducible and equal to the simulated replay.  Set by the tree driver
-  // before any worker runs.
-  bool async_limits_live_ = false;
-  void publishAsyncLimits(double upper_limit, double optimality_limit) const {
-    if (!async_limits_live_) return;
-    double cur = async_upper_limit_.load(std::memory_order_relaxed);
-    while (upper_limit < cur &&
-           !async_upper_limit_.compare_exchange_weak(cur, upper_limit)) {
-    }
-    cur = async_optimality_limit_.load(std::memory_order_relaxed);
-    while (optimality_limit < cur &&
-           !async_optimality_limit_.compare_exchange_weak(cur,
-                                                          optimality_limit)) {
-    }
-  }
+  // The shared incumbent limits (see AsyncIncumbentLimits).
+  beers::mip::AsyncIncumbentLimits async_limits_;
   // The smallest lower bound of a node the tree closed without an LP answer
   // (a fully fixed node that no LP solve answered, bilevel_simplex_solver
   // =beers-lp: HighsSearch::branch); the global lower bound never exceeds

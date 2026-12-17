@@ -895,11 +895,11 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
   } eval_limit_pin{*this, evalLimitsPinned_, evalSharedUpperLimit_,
                    evalSharedOptimalityLimit_};
   if (mipsolver.mipdata_->parallelLockActive() &&
-      mipsolver.mipdata_->async_limits_live_) {
+      mipsolver.mipdata_->async_limits_.live_) {
     evalSharedOptimalityLimit_ =
-        mipsolver.mipdata_->async_optimality_limit_.load(
+        mipsolver.mipdata_->async_limits_.optimality_.load(
             std::memory_order_relaxed);
-    evalSharedUpperLimit_ = mipsolver.mipdata_->async_upper_limit_.load(
+    evalSharedUpperLimit_ = mipsolver.mipdata_->async_limits_.upper_.load(
         std::memory_order_relaxed);
     evalLimitsPinned_ = true;
   }
@@ -2356,14 +2356,14 @@ double HighsSearch::getUpperLimit() const {
   } else {
     // The worker's own copy, tightened by whatever another worker has
     // published since the last pause -- asynchronous tree search only; the
-    // barrier loop prunes against its own copy (async_limits_live_).
-    if (!mipsolver.mipdata_->async_limits_live_) return mipworker.upper_limit;
+    // barrier loop prunes against its own copy (async_limits_.live_).
+    if (!mipsolver.mipdata_->async_limits_.live_) return mipworker.upper_limit;
     // Inside evaluateNode: the shared limit as read at its start (see
     // evalLimitsPinned_); the worker's own copy stays live.
     return std::min(mipworker.upper_limit,
                     evalLimitsPinned_
                         ? evalSharedUpperLimit_
-                        : mipsolver.mipdata_->async_upper_limit_.load(
+                        : mipsolver.mipdata_->async_limits_.upper_.load(
                               std::memory_order_relaxed));
   }
 }
@@ -2374,12 +2374,12 @@ double HighsSearch::getOptimalityLimit() const {
   if (!mipsolver.mipdata_->parallelLockActive()) {
     return mipsolver.mipdata_->optimality_limit;
   } else {
-    if (!mipsolver.mipdata_->async_limits_live_)
+    if (!mipsolver.mipdata_->async_limits_.live_)
       return mipworker.optimality_limit;
     return std::min(mipworker.optimality_limit,
                     evalLimitsPinned_
                         ? evalSharedOptimalityLimit_
-                        : mipsolver.mipdata_->async_optimality_limit_.load(
+                        : mipsolver.mipdata_->async_limits_.optimality_.load(
                               std::memory_order_relaxed));
   }
 }

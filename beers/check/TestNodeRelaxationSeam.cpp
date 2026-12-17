@@ -413,7 +413,7 @@ class HandicappedNodeRelaxation : public NodeRelaxation {
     solve_own_limit_ = worker_->upper_limit;
     solve_global_limit_ = mipdata.upper_limit;
     solve_shared_limit_ =
-        mipdata.async_upper_limit_.load(std::memory_order_relaxed);
+        mipdata.async_limits_.upper_.load(std::memory_order_relaxed);
   }
   // A dual reduction of the node evaluated last.  After an incumbent of
   // this worker's own the limit tightens by design (the search must use
@@ -423,8 +423,8 @@ class HandicappedNodeRelaxation : public NodeRelaxation {
     if (worker_->upper_limit != solve_own_limit_ ||
         mipdata.upper_limit != solve_global_limit_)
       return;
-    if (mipdata.async_limits_live_ &&
-        mipdata.async_upper_limit_.load(std::memory_order_relaxed) <
+    if (mipdata.async_limits_.live_ &&
+        mipdata.async_limits_.upper_.load(std::memory_order_relaxed) <
             solve_shared_limit_)
       ++g_counters.reductions_after_publication;
     if (limit != solve_cutoff_) ++g_counters.reductions_limit_changed;

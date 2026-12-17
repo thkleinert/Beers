@@ -89,9 +89,11 @@ the same code and start after it is merged.
   keeps, and seven solve-purpose flags are set and cleared in pairs at about
   20 call sites. Group the fields into owned types that keep the copy rule,
   and replace the flag pairs by a scoped context.
-- **Loose clusters on `HighsMipSolverData`.** The asynchronous incumbent
-  limits and the root-LP flags; `LambdaCleanup.h` and `LambdaProbe.h` are
-  members by value.
+- **`LambdaCleanup.h` and `LambdaProbe.h` in `HighsMipSolverData.h`.**
+  `lambda_cleanup_`, `lambda_probe_` and `root_overlay_worker_` are members
+  by value.  Owned pointers alone would not keep the two headers from the
+  includers: `HighsSearch.h` (a `LambdaProbeWorker` by value) and
+  `UserSolutionState.h` (a `LambdaCleanupWorker` by value) include them too.
 - **Pair model view.** `LambdaCleanup` and `LambdaProbe` take the whole
   `HighsMipSolverData`; a narrow view of the pair model would let both be
   tested on their own.

@@ -1253,8 +1253,8 @@ void HighsMipSolverData::runSetup() {
   checkObjIntegrality();
   rootlpsol.clear();
   firstlpsol.clear();
-  firstlp_solved_ = false;
-  rootlp_solved_ = false;
+  root_lp_.firstlp_solved_ = false;
+  root_lp_.rootlp_solved_ = false;
   HighsInt num_binary = 0;
   HighsInt num_domain_fixed = 0;
   maxTreeSizeLog2 = 0;
@@ -2049,7 +2049,7 @@ bool HighsMipSolverData::addIncumbent(const std::vector<double>& sol,
         const double _rc_t0 = mipsolver.timer_.read();
         complementarityPropagateRootRedcost();
         counters_.compl_redcost_time_ += mipsolver.timer_.read() - _rc_t0;
-        if (in_root_lp_eval_ > 0)
+        if (root_lp_.in_eval_ > 0)
           counters_.compl_redcost_time_in_lp_ += mipsolver.timer_.read() - _rc_t0;
       }
       // The probe's only product is complementarity pair fixings, which serve
@@ -2517,7 +2517,7 @@ HighsLpRelaxation::Status HighsMipSolverData::evaluateRootLp(
     int& depth;
     explicit RootLpEvalScope(int& d) : depth(d) { ++depth; }
     ~RootLpEvalScope() { --depth; }
-  } _root_lp_scope{in_root_lp_eval_};
+  } _root_lp_scope{root_lp_.in_eval_};
   do {
     getDomain().propagate();
 
@@ -2625,7 +2625,7 @@ HighsLpRelaxation::Status HighsMipSolverData::evaluateRootLp(
           const double _rc_t0 = mipsolver.timer_.read();
           complementarityAddRootRedcost(getLp());
           counters_.compl_redcost_time_ += mipsolver.timer_.read() - _rc_t0;
-          if (in_root_lp_eval_ > 0)
+          if (root_lp_.in_eval_ > 0)
             counters_.compl_redcost_time_in_lp_ += mipsolver.timer_.read() - _rc_t0;
         }
         complementarityProbeSeedLp(getLp());
@@ -2635,7 +2635,7 @@ HighsLpRelaxation::Status HighsMipSolverData::evaluateRootLp(
             const double _rc_t0 = mipsolver.timer_.read();
             complementarityPropagateRootRedcost();
             counters_.compl_redcost_time_ += mipsolver.timer_.read() - _rc_t0;
-            if (in_root_lp_eval_ > 0)
+            if (root_lp_.in_eval_ > 0)
               counters_.compl_redcost_time_in_lp_ += mipsolver.timer_.read() - _rc_t0;
           }
           // Same root-closed guard as in addIncumbent: the `lower_bound >
@@ -3182,7 +3182,7 @@ restart:
     return clockOff(profiling);
 
   firstlpsol = getLp().getSolution().col_value;
-  firstlp_solved_ =
+  root_lp_.firstlp_solved_ =
       HighsLpRelaxation::scaledOptimal(status);
   // simplex ticks of the root LP up to its first optimum (root-primal-stack
   // budgets are scaled by it: bilevel_root_dual_overlay's clamp, the [clns] line).
@@ -3191,7 +3191,7 @@ restart:
   // the restarted root LP starts from firstrootbasis (no cold solve), so
   // its own ticks would not measure the instance's root LP cost either.
   if (numRestarts == 0)
-    firstlp_ticks_ = getLp().effort() + sd_root_.root_seed_ticks_;
+    root_lp_.firstlp_ticks_ = getLp().effort() + sd_root_.root_seed_ticks_;
   firstlpsolobj = getLp().getObjective();
   rootlpsolobj = firstlpsolobj;
 
@@ -3423,7 +3423,7 @@ restart:
     return clockOff(profiling);
 
   rootlpsol = getLp().colValues();
-  rootlp_solved_ =
+  root_lp_.rootlp_solved_ =
       HighsLpRelaxation::scaledOptimal(status);
   rootlpsolobj = getLp().getObjective();
   getLp().setIterationLimit(std::max(10000, int(10 * avgrootlpiters)));
@@ -3943,13 +3943,13 @@ void HighsMipSolverData::queryExternalSolution(
             kExternalMipSolutionQueryOriginRootFirstLp &&
         firstlpsol.size() == static_cast<size_t>(mipsolver.numCol())) {
       // A seed from an LP that did not finish is an interrupted simplex
-      // iterate, not a relaxation point (see firstlp_solved_): run the
+      // iterate, not a relaxation point (see root_lp_.firstlp_solved_): run the
       // heuristics without a seed instead.
-      if (firstlp_solved_) publish_src = &firstlpsol;
+      if (root_lp_.firstlp_solved_) publish_src = &firstlpsol;
     } else if (external_solution_query_origin ==
                    kExternalMipSolutionQueryOriginEvaluateRootNode4 &&
                rootlpsol.size() == static_cast<size_t>(mipsolver.numCol())) {
-      if (rootlp_solved_) publish_src = &rootlpsol;
+      if (root_lp_.rootlp_solved_) publish_src = &rootlpsol;
     } else if (external_solution_query_origin ==
                    kExternalMipSolutionQueryOriginDive ||
                external_solution_query_origin ==

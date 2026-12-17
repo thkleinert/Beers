@@ -36,7 +36,7 @@ struct MipLimits {
   // The queue tally comes first: the workers write it at every queue change,
   // and the members after it keep it 80 bytes (more than a cache line) away
   // from the shared incumbent cutoffs that follow limits_ in
-  // HighsMipSolverData (async_upper_limit_, async_optimality_limit_), which
+  // HighsMipSolverData (async_limits_.upper_, async_limits_.optimality_), which
   // the workers read at every node.
   //
   // The asynchronous tree's worker queues (live and public), which hold its

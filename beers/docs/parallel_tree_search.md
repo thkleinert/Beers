@@ -22,7 +22,7 @@ workers, per-node steps, sync primitives, restart vote and the barrier loop;
 the driver hands a pair model's tree to the async loop, the class
 `AsyncTreeSearch` in `beers/mip/AsyncTreeSearch.cpp`, whose header states
 which thread uses each of its members; `HighsMipSolver::run` only
-constructs the driver), plus `async_upper_limit_` / `publishAsyncLimits` in
+constructs the driver), plus `async_limits_.upper_` / `async_limits_.publish` in
 `HighsMipSolverData`, the publish in `HighsMipWorker::addIncumbent`, and the
 `min` in `HighsSearch::getUpperLimit` / `getOptimalityLimit`.
 
