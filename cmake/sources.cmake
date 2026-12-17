@@ -524,6 +524,7 @@ set(highs_headers
     ../beers/core/gated_network_structure.h
     ../beers/core/greedy_driver.h
     ../beers/core/heuristic_budget.h
+    ../beers/core/heuristic_driver_context.h
     ../beers/core/heuristic_engine_state.h
     ../beers/core/heuristic_facts.h
     ../beers/core/heuristic_latches.h

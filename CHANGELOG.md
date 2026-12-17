@@ -79,6 +79,16 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The structural backlog's pair model view item states what the lambda
+  clean-up and the lambda probe read from the MIP data and what a narrow
+  view of it needs first (#573).
+- The heuristic drivers and the root heuristic pass take one
+  `HeuristicDriverContext` (budget, latches, results, options, facts,
+  candidate injector) built once by `KktHeuristics`; the strategy-cut
+  diagnostic and its node counter are `strategy_cuts::FamilyCutDiagnostic`
+  instead of a part of `HeuristicReport` and a counter on the manager; the
+  header comment of `BilevelGreedy::run` states what each of its two paths
+  returns. No change in behaviour.
 - LP engine housekeeping: the ratio test keeps only its seeded tie-break;
   the object's status conversions sit with the other conversions in
   `BeersHighsConversions`, whose model and basis conversions the callers

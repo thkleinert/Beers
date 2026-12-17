@@ -43,8 +43,7 @@ void
 SolverHeuristics::print_heuristics_report(const MipHeuristicReport& mip)
       {
         HeuristicReport(problem_.heuristic_view(), heur_.results, heur_.budget,
-                        heur_.user.heuristics,
-                        heur_.sc_diag_nodes_)
+                        heur_.user.heuristics)
           .print_heuristics_report(mip);
       }
 

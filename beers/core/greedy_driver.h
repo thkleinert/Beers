@@ -4,9 +4,11 @@
 ///         LP-point polish of its points -- the root runs, the
 ///         per-separation-round completion lane, the polish and the
 ///         rounding instance the polish and the lane's face dedup share.
-///         It holds its own engine state (GreedyState, RoundingState), the
-///         shared budget, latches, results, options and facts, and the
-///         candidate injector for the KKT point assembly.
+///         It holds its own engine state (GreedyState, RoundingState) and
+///         the shared parts of the driver context
+///         (heuristic_driver_context.h): the budget, latches, results,
+///         options and facts, and the candidate injector for the KKT point
+///         assembly.
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -21,6 +23,7 @@
 
 #include <beers/core/candidate_injector.h>
 #include <beers/core/heuristic_budget.h>
+#include <beers/core/heuristic_driver_context.h>
 #include <beers/core/heuristic_engine_state.h>
 #include <beers/core/heuristic_facts.h>
 #include <beers/core/heuristic_latches.h>
@@ -41,13 +44,11 @@ namespace beers
       using RealVector    = KktModel::RealVector;
 
       GreedyDriver(const KktView& v, GreedyState& greedy,
-                   RoundingState& rounding, HeuristicBudget& budget,
-                   HeuristicLatches& latches, HeuristicResults& results,
-                   const HeuristicOptions& options, HeuristicFacts& facts,
-                   CandidateInjector& injector)
-        : v_(v), greedy_(greedy), rounding_(rounding), budget_(budget),
-          latches_(latches), results_(results), options_(options),
-          facts_(facts), injector_(injector)
+                   RoundingState& rounding,
+                   const HeuristicDriverContext& ctx)
+        : v_(v), greedy_(greedy), rounding_(rounding), budget_(ctx.budget),
+          latches_(ctx.latches), results_(ctx.results),
+          options_(ctx.options), facts_(ctx.facts), injector_(ctx.injector)
       {}
 
       // Greedy compute step (thread-safe: reads data_out and data_, solves
