@@ -471,6 +471,7 @@ set(highs_headers
     ../beers/mip/LambdaCleanupTrace.h
     ../beers/mip/LambdaProbe.h
     ../beers/mip/PairRestartState.h
+    ../beers/mip/RepairLp.h
     ../beers/mip/RootPrimalState.h
     ../beers/mip/SdRootState.h
     ../beers/mip/UserSolutionState.h
@@ -678,6 +679,7 @@ set(beers_support_headers
     ../beers/mip/MipSolverDataTypes.h
     ../beers/mip/PairRestartState.h
     ../beers/mip/ProbeSideThread.h
+    ../beers/mip/RepairLp.h
     ../beers/mip/RootPrimalState.h
     ../beers/mip/SdRootState.h
     ../beers/mip/SeparationDiagnostics.h
