@@ -182,8 +182,9 @@ class HighsLpRelaxation {
   // Sets one solve purpose (beers::mip::LpSolvePurpose) of `lp` to `on`
   // for the guard's lifetime and restores the value it had when the guard
   // ends.  With lp == nullptr the guard does nothing.  The callers: the tree
-  // search (separation, mip_tree, trial, dive), the default node relaxation
-  // (tree_trace), evaluateRootNode (root) and resolveLp (node_resolve).
+  // search (separation, mip_tree, trial, dive), RENS and RINS (dive), the
+  // default node relaxation (tree_trace), evaluateRootNode (root) and
+  // resolveLp (node_resolve).
   class PurposeScope {
    public:
     using Flag = bool beers::mip::LpSolvePurpose::*;
