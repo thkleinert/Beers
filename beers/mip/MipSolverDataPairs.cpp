@@ -7,10 +7,13 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Members of HighsMipSolverData written for Beers: complementarity pair
 // values and verdicts (the addIncumbent acceptance gate, the original-space
-// pair check, the LP-solution scans that trigger root separation).  The
-// forked beers/forked/mip/HighsMipSolverData.cpp keeps the upstream members.
+// pair check, the LP-solution scans that trigger root separation, the
+// display line's violation field).  The forked
+// beers/forked/mip/HighsMipSolverData.cpp keeps the upstream members.
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -152,6 +155,28 @@ bool HighsMipSolverData::complementarityFeasible(
     }
   }
   return feasible;
+}
+
+// The display line's Complementarity field: the violation of the current
+// relaxation point, where for each pair the residual is min(|a|, |b|) --
+// column pairs use the two column values, row pairs use (row slack to the
+// active bound, dual value) -- matching the leaf-feasibility / branching
+// test.  #Viol counts pairs above feastol; both columns are "-" while the
+// LP has no solution.
+std::string HighsMipSolverData::displayComplementarityField() const {
+  const std::vector<double>& sol =
+      getLp().colValues();
+  char buf[64];
+  if (sol.empty()) {
+    std::snprintf(buf, sizeof(buf), " %6s %9s", "-", "-");
+  } else {
+    HighsInt num_viol = 0;
+    double max_viol = 0.0;
+    complementarityFeasible(sol, &num_viol, &max_viol);
+    std::snprintf(buf, sizeof(buf), " %6" HIGHSINT_FORMAT " %9.2e", num_viol,
+                  max_viol);
+  }
+  return buf;
 }
 
 // The verdict of complementarityFeasible without the counts: a pair

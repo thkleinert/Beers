@@ -2307,26 +2307,8 @@ void HighsMipSolverData::printDisplayLine(const int solution_source) {
 
   ++num_disp_lines;
 
-  // Complementarity violation of the current relaxation point: for each pair
-  // the residual is min(|a|, |b|) -- column pairs use the two column values,
-  // row pairs use (row slack to the active bound, dual value) -- matching the
-  // leaf-feasibility / branching test. #Viol counts pairs above feastol.
   std::string compl_val;
-  if (has_compl) {
-    const std::vector<double>& sol =
-        getLp().colValues();
-    char buf[64];
-    if (sol.empty()) {
-      std::snprintf(buf, sizeof(buf), " %6s %9s", "-", "-");
-    } else {
-      HighsInt num_viol = 0;
-      double max_viol = 0.0;
-      complementarityFeasible(sol, &num_viol, &max_viol);
-      std::snprintf(buf, sizeof(buf), " %6" HIGHSINT_FORMAT " %9.2e", num_viol,
-                    max_viol);
-    }
-    compl_val = buf;
-  }
+  if (has_compl) compl_val = displayComplementarityField();
 
   auto print_nodes = convertToPrintString(num_nodes);
   auto queue_nodes = convertToPrintString(
