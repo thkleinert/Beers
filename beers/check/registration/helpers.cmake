@@ -106,14 +106,15 @@ endfunction()
 #
 # Every test gets the label of its kind after its own LABELS (ctest -L and
 # -LE select by them):
-#   beers_instance  the test solves an instance file: its command runs the
-#                   beers executable (directly, through a checker script, or
-#                   as an argument of a test program), which labels it here,
-#                   or a test program solves one through the library, whose
-#                   registration names the label in LABELS
-#   beers_unit      every other test: no instance solve (a test program on
-#                   models it builds or on one component, a checker's
-#                   self-test, a repository check)
+#   beers_instance  the test is for the solve of a bilevel instance of
+#                   BEERS_INSTANCE_ROOT: its verdict is about that solve.
+#                   A command that runs the beers executable gets it here;
+#                   a test program that solves such an instance through
+#                   the library names it in LABELS
+#   beers_unit      every other test: a test program on models it builds,
+#                   on LP or MPS files or on one component (also one that
+#                   solves an instance on the way to a unit check), a
+#                   checker's self-test, a repository check
 #   beers_lp_conformance  among its own LABELS: the runs of a test suite
 #                   under the Beers LP engine (bilevel_simplex_solver=beers-lp)
 #   beers_timing    with TIMING: the tests that run alone (RUN_SERIAL),

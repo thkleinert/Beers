@@ -110,7 +110,6 @@ beers_test(NAME beers_unit_relaxation_gate
 # (check_env_settings.py).
 beers_test_executable(beers-test-environment-settings TestEnvironmentSettings.cpp)
 beers_test(NAME beers_unit_environment_settings
-  LABELS beers_instance
   COMMAND beers-test-environment-settings
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/hp1.dat-100"
     "${PROJECT_SOURCE_DIR}/beers/docs/solver_options.md")
@@ -127,7 +126,6 @@ beers_test(NAME beers_environment_settings_cli
 # (TestEnvSnapshot.cpp).
 beers_test_executable(beers-test-env-snapshot TestEnvSnapshot.cpp THREADS)
 beers_test(NAME beers_unit_env_snapshot
-  LABELS beers_instance
   COMMAND beers-test-env-snapshot
     "${BEERS_INSTANCE_ROOT}/synthetic/synth_sdjoint"
   TIMEOUT 120)
@@ -305,7 +303,6 @@ endforeach()
 # and build and run the example against it through find_package(beers)
 # (check_install_consumer.cmake).
 beers_test(NAME beers_install_consumer
-           LABELS beers_instance
            COMMAND ${CMAKE_COMMAND}
              "-DBUILD_DIR=${PROJECT_BINARY_DIR}"
              "-DSOURCE_DIR=${PROJECT_SOURCE_DIR}"

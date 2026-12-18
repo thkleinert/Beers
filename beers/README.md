@@ -330,9 +330,10 @@ before it.
 
 Tests live in [`check`](check), every case named `beers_*`. They are registered in
 [`check/registration`](check/registration), one file per subject, through the helpers in
-`helpers.cmake`. Each case carries the label of its kind: `beers_instance` (it solves an
-instance file, through the `beers` executable or through the library in a test program) or
-`beers_unit` (no instance solve: a test program on models it builds or on one component, a
+`helpers.cmake`. Each case carries the label of what it is for: `beers_instance` (its verdict is about the solve
+of a bilevel instance from `check/instances`, through the `beers` executable or through the
+library in a test program) or `beers_unit` (a test program on models it builds, on LP or MPS
+files or on one component, also one that solves an instance on the way to a unit check, a
 checker's self-test, a repository check). `beers_timing` marks the
 cases that run alone, the user-heuristic cases under the wall-clock lock, the named checks
 of a wall-clock limit, and the programs and scripts with a wall-clock bound among their
