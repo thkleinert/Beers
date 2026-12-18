@@ -13,9 +13,14 @@ name: ci
 #   1. push builds only on `develop` and `main`.  Feature branches are
 #      covered when they open a PR or land on develop.  TRADE-OFF, accepted deliberately: a
 #      broken feature branch is no longer caught at push time.
-#   2. paths-ignore for documentation.  A text edit no longer triggers a C++
-#      build.  GitHub skips the run only when EVERY changed path matches, so a
-#      commit touching docs AND code still builds.
+#   2. no C++ build for documentation.  A push to develop or main that
+#      touches only documentation does not start the workflow (paths-ignore;
+#      GitHub skips the run only when EVERY changed path matches).  A pull
+#      request always starts it, because build-test-linux is a required check
+#      and a workflow that never starts never reports it: the `changes` job
+#      lists the changed files, and build-test-linux is skipped, which counts
+#      as passed, when all of them are documentation.  The website, whose
+#      build reads some of the solver's files, is built by its own job.
 #   3. ccache.  Unchanged TUs are not recompiled, so a warm run is dominated by
 #      link and test time rather than compilation.  The cache is saved after
 #      the build whatever the tests say: a red test must not cost every later
@@ -44,11 +49,6 @@ on:
   pull_request:
     branches: [develop, main]
     types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - 'beers/docs/**'
-      - 'website/**'
   workflow_dispatch:
 
 concurrency:
@@ -56,8 +56,67 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Which kinds of file a pull request changes (rule 2 above).  `code`: any
+  # file outside the paths-ignore list of `push`.  `website`: the site or a
+  # file its build reads (website/scripts/prepare.mjs).  If the file list
+  # cannot be read, both are true, so a failure here never skips a build.
+  changes:
+    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+      website: ${{ steps.files.outputs.website }}
+    steps:
+      - name: Changed files
+        id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if ! gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename' > files.txt; then
+            echo "could not list the changed files; building everything"
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "website=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "$(wc -l < files.txt) changed files"
+          code=false; website=false
+          grep -qvE '\.md$|^docs/|^beers/docs/|^website/' files.txt && code=true
+          grep -qE '^website/|^beers/docs/solver_options\.md$|^beers/app/presets\.cpp$|^beers/app/RunBeers\.cpp$|^CHANGELOG\.md$' files.txt && website=true
+          echo "code=$code website=$website"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "website=$website" >> "$GITHUB_OUTPUT"
+
+  # The site builds, which also runs its checks against the solver's options,
+  # presets and exit codes (website/scripts/prepare.mjs).  Not a required check.
+  build-website:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.website == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: website/.node-version
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - name: Build
+        working-directory: website
+        run: npm ci --no-audit --no-fund && npm run build
+
   build-test-linux:
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    needs: changes
+    # Pushes and manual runs skip `changes` and always build; a pull request
+    # builds unless `changes` succeeded and found documentation only.
+    if: >-
+      ${{ !cancelled() &&
+          (github.event_name != 'pull_request' || !github.event.pull_request.draft) &&
+          (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-latest
     # A hung job must not bill until GitHub's default limit of six hours.  A
     # cold build is ~25 min and the tests ~6 min.
