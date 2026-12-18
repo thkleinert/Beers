@@ -89,9 +89,8 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - Test support: nine more Python checkers take their environment from
   `beers_check_lib.environ_without`; the C++ test programs with a private
   check and failure counter use `beers_test::quiet::check` (`TestUtil.hpp`);
-  `TestBeersObjectLpCalls.cpp` is split into four source files and
-  `TestBeersLpDualSimplex.cpp` into two, with the same tests in the same
-  order; the Beers LP conformance run, the LP agreement tests and the
+  `TestBeersObjectLpCalls.cpp` is split into four source files with the
+  same tests in the same order; the Beers LP conformance run, the LP agreement tests and the
   `beers/check` directory are registered outside the vendored
   `third_party/highs/check/CMakeLists.txt`.
 - `beers_unit_probe_capout` reads the probe pass's cap-out counters from
