@@ -33,8 +33,11 @@ struct Fixture {
   BeersObjectLp lp;
   explicit Fixture(const std::string& selector, const std::string& model = "adlittle")
       : lp(highs) {
-    // run() as the entry, one thread (as the other unit cases: the task
-    // scheduler of the process is one thread wide)
+    // run() as the entry, one thread: run() refuses threads = 1 on a task
+    // scheduler of another width (Highs::initializeMultiThreading), and the
+    // scheduler is the process's, so one a case before left behind is shut
+    // down first
+    Highs::resetGlobalScheduler(true);
     highs.setOptionValue("output_flag", false);
     highs.setOptionValue("threads", 1);
     highs.setOptionValue("bilevel_simplex_solver", selector);
