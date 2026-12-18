@@ -10,7 +10,6 @@ namespace beers { namespace lp {
 const Config& Config::defaults() {
   static const Config config = [] {
     Config c;
-    c.perturbMaxRows = envInt("BEERS_LP_PERTURB_MAX_ROWS", c.perturbMaxRows);
     c.driftLog = envOn("BEERS_LP_DRIFT_LOG", c.driftLog);
     // Diagnostics: one line per ordinary dual iteration (densities of
     // rho / alphaRow / alphaCol, leaving weight and violation, ratio-test

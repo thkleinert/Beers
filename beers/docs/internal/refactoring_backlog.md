@@ -199,8 +199,7 @@ drivers and the state it reads, not the whole `HeuristicManager`. No structural 
   banner that calls it neutral; `BEERS_LP_NODE_LP_REPORT`,
   `BEERS_LP_DUMP`, `BEERS_LP_SLOW_LOG` (and, in `beers/mip`,
   `BEERS_LP_PROBE_LOG`) are read by `getenv` outside the engine's
-  snapshot, and `BEERS_LP_PERTURB_MAX_ROWS` is an environment variable
-  that changes the search.
+  snapshot.
 - **The Farkas test of `DualSimplex` has no direct unit test.**
   `farkasTest` reads the BTRAN row of the leaving row that the loop's
   `prepareRow` leaves in the engine's scratch, and `farkasCheck` the

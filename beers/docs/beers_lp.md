@@ -327,7 +327,7 @@ this section gives the choice behind each and the number that decided it.
   panel samples the engine's vertex choice as it samples the native
   solver's.
 - **Size gate**: no entry perturbation on LPs with at least 5000 rows
-  (`BEERS_LP_PERTURB_MAX_ROWS`): node solves 33-45 % faster on sp97ar /
+  (`Config::perturbMaxRows`): node solves 33-45 % faster on sp97ar /
   sp98ic / h80x6320d, panels B&B 0.945-0.969, neos-686190 0.626 on 5 / 5
   seeds; the loss is cmflsp50 (nodes 0.673, gap 0.314 -> 0.308 %) (2026-10-25).
 - **Free-column rule**: an LP whose free structurals are at least 2.5 % of
@@ -2444,7 +2444,7 @@ Three solver options select the engine and switch two of its routes:
 `bilevel_node_lp_padm_blocks` (the feature-control table of
 [solver_options.md](solver_options.md#feature-controls)); every other
 route is on with the engine.
-12 environment names act on it besides: 10 engine and adapter names
+10 environment names act on it besides: 8 engine and adapter names
 (`BEERS_LP_*`), the LP request dump `BEERS_LP_DUMP` (every backend) and the
 native backend's `BEERS_LP_SLOW_LOG`.
 [solver_options.md](solver_options.md#node-lp-engine-beers_lp_) has a row
@@ -2456,7 +2456,6 @@ Removed options with their numbers. By kind:
 | kind | names | contract |
 |---|---|---|
 | route controls (options) | `bilevel_simplex_solver` (every route: `beers-lp` / `highs`), `bilevel_node_lp_cold_solves` (the cold route), `bilevel_node_lp_padm_blocks` (the PADM block route) | select the native path (section 1.3); default `beers-lp` and on |
-| size bound | `BEERS_LP_PERTURB_MAX_ROWS` 5000 (a ctest sets it) | section 2.3 |
 | diagnostics | `BEERS_LP_NODE_LP_REPORT`, `_TIMERS`, `_SOLVE_LOG`, `_ITLOG`, `_ITLOG_VARS`, `_DRIFT_LOG`, `_PERTURB_LOG`, `_PROBE_LOG`, `BEERS_LP_DUMP`, `BEERS_LP_SLOW_LOG` | print or capture only; never change a result |
 
 The trace variables of the other subsystems that the engine's reports sit

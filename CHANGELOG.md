@@ -761,6 +761,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Removed
 
+- The environment variable `BEERS_LP_PERTURB_MAX_ROWS`: the row bound of
+  the Beers LP entry perturbation is fixed at 5000 (`Config::perturbMaxRows`),
+  and setting the name stops the run. Its ctest
+  `beers_lp_probe_capout_missrun_neos-1337307`, which raised the bound, and
+  that test's fixture are gone. No change in behaviour at the default.
 - The dual fallback of the greedy completion, which no input reaches:
   `BilevelGreedy::finish` asserts that the completion's own duals are in
   hand, and `BilevelGreedy::run` takes no incumbent. No change in behaviour.
