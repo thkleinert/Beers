@@ -15,6 +15,7 @@
 #include <cstdarg>
 #include <iostream>
 #include <mutex>
+#include <streambuf>
 #include <vector>
 
 #include "beers/util/env_flag.hpp"
@@ -632,10 +633,60 @@ namespace beers::util
 
   namespace
   {
-    // The stream set_log_stream installed; nullptr: std::cout.
+    // The stream set_log_stream installed; nullptr: none.
     std::atomic<std::ostream*>& log_stream()
     {
       static std::atomic<std::ostream*> stream{nullptr};
+      return stream;
+    }
+
+    // The sink a solve installed (RunLogSinkScope); nullptr: none.  Writes
+    // and the change of the sink are under the mutex, so a sink is not
+    // removed under a write and its write() is called one at a time.
+    struct SinkState
+    {
+      std::mutex m;
+      RunLogSink* sink = nullptr;
+      std::atomic<bool> installed{false};
+    };
+    SinkState& sink_state()
+    {
+      static SinkState* const state = new SinkState;  // outlives exit handlers
+      return *state;
+    }
+
+    // The stream buffer of a thread's view of the sink: unbuffered, each
+    // piece goes to the sink installed at the time of the write (to
+    // std::cout when the sink went away meanwhile).
+    class SinkBuffer : public std::streambuf
+    {
+    protected:
+      std::streamsize xsputn(const char* s, std::streamsize n) override
+      {
+        SinkState& st = sink_state();
+        std::lock_guard<std::mutex> lk(st.m);
+        if (st.sink)
+          st.sink->write(s, std::size_t(n));
+        else
+          std::cout.write(s, n);
+        return n;
+      }
+      int_type overflow(int_type c) override
+      {
+        if (traits_type::eq_int_type(c, traits_type::eof()))
+          return traits_type::not_eof(c);
+        const char ch = traits_type::to_char_type(c);
+        xsputn(&ch, 1);
+        return c;
+      }
+    };
+
+    // One stream per thread over the sink: an ostream keeps state of its
+    // own (width, flags), which threads must not share.
+    std::ostream& sink_stream()
+    {
+      static thread_local SinkBuffer buffer;
+      static thread_local std::ostream stream(&buffer);
       return stream;
     }
   }  // namespace
@@ -643,18 +694,45 @@ namespace beers::util
   std::ostream& log_out()
   {
     std::ostream* stream = log_stream().load(std::memory_order_acquire);
-    return stream ? *stream : std::cout;
+    if (stream) return *stream;
+    if (sink_state().installed.load(std::memory_order_acquire))
+      return sink_stream();
+    return std::cout;
   }
 
   bool log_stream_is_stdout()
   {
-    return log_stream().load(std::memory_order_acquire) == nullptr;
+    std::ostream* stream = log_stream().load(std::memory_order_acquire);
+    return stream == nullptr || stream == &std::cout;
   }
 
   void set_log_stream(std::ostream* stream)
   {
-    log_stream().store(stream == &std::cout ? nullptr : stream,
-                       std::memory_order_release);
+    log_stream().store(stream, std::memory_order_release);
+  }
+
+  std::ostream* log_stream_set()
+  {
+    return log_stream().load(std::memory_order_acquire);
+  }
+
+  RunLogSinkScope::RunLogSinkScope(RunLogSink& sink)
+  {
+    SinkState& st = sink_state();
+    std::lock_guard<std::mutex> lk(st.m);
+    if (st.sink) return;
+    st.sink = &sink;
+    st.installed.store(true, std::memory_order_release);
+    installed_ = true;
+  }
+
+  RunLogSinkScope::~RunLogSinkScope()
+  {
+    if (!installed_) return;
+    SinkState& st = sink_state();
+    std::lock_guard<std::mutex> lk(st.m);
+    st.installed.store(false, std::memory_order_release);
+    st.sink = nullptr;
   }
 
   void log_printf(const char* format, ...)

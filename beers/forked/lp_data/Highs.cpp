@@ -22,6 +22,7 @@
 #include "io/Filereader.h"
 #include "ipm/IpxWrapper.h"
 #include "beers/core/env_settings.h"
+#include "beers/lp_data/SolverLogSink.h"
 #include "beers/util/env_flag.hpp"
 #include "lp_data/HighsCallbackStruct.h"
 #include "lp_data/HighsInfoDebug.h"
@@ -842,6 +843,8 @@ HighsStatus Highs::presolve() {
   std::unique_ptr<beers::core::EnvironmentCheck> env_check;
   if (checkEnvironmentAtEntry(env_check) == HighsStatus::kError)
     return HighsStatus::kError;
+  // The run log of the Beers layers follows this object's log options.
+  const beers::SolverLogScope run_log(options_.log_options);
   materialiseSimplexAnswer(kBeersSimplexPartAll);
   const HighsLogOptions& log_options = options_.log_options;
   if (model_.needsMods(options_.infinite_cost)) {
@@ -956,6 +959,8 @@ HighsStatus Highs::run() {
     model_status_ = HighsModelStatus::kSolveError;
     return HighsStatus::kError;
   }
+  // The run log of the Beers layers follows this object's log options.
+  const beers::SolverLogScope run_log(options_.log_options);
   materialiseSimplexAnswer(kBeersSimplexPartAll);
   // Level 0 of Highs::run()
   // Action the file operations associated with running HiGHS, and

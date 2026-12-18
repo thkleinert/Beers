@@ -154,6 +154,7 @@ set(highs_sources
     ../beers/forked/lp_data/Highs.cpp
     ../beers/lp_data/FeatureControlTable.cpp
     ../beers/lp_data/SolverBilevelMembers.cpp
+    ../beers/lp_data/SolverLogSink.cpp
     ../beers/lp_data/SolverSimplexMembers.cpp
     ../third_party/highs/highs/lp_data/HighsCallback.cpp
     ../third_party/highs/highs/lp_data/HighsDebug.cpp
@@ -399,6 +400,7 @@ set(highs_headers
     ../third_party/highs/highs/lp_data/HighsInfoDebug.h
     ../beers/forked/lp_data/HighsLp.h
     ../beers/lp_data/FeatureControlTable.h
+    ../beers/lp_data/SolverLogSink.h
     ../beers/lp_data/BilevelAnnotations.h
     ../third_party/highs/highs/lp_data/HighsLpSolverObject.h
     ../third_party/highs/highs/lp_data/HighsLpUtils.h

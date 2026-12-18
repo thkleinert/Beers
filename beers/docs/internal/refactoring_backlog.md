@@ -159,9 +159,6 @@ No structural item is open.
   a call site.
 - **`main` of the executable** is one function of about 580 lines
   (`beers/app/RunBeers.cpp`).
-- **The run log.** The Beers-written log goes through
-  `beers::util::log_out()`; the blocks written through the HiGHS log follow
-  the HiGHS log options. A caller that wants one stream sets both.
 
 ## Tests (`beers/check`)
 

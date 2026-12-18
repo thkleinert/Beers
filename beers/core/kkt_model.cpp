@@ -1380,6 +1380,17 @@ KktModel::configure(Count threads, bool output,
         assert(feature_controls_equal(features_, model_.getOptions()));
       }
 
+void
+KktModel::open_log_file(const std::vector<std::pair<std::string,
+                                                    std::string>>&
+                          highs_options)
+      {
+        const std::string* file = nullptr;
+        for (const auto& kv : highs_options)
+          if (kv.first == "log_file") file = &kv.second;
+        if (file) ::beers::util::hgs_set_string_option(model_, "log_file", *file);
+      }
+
 bool
 KktModel::leader_binarization_certified()
       {

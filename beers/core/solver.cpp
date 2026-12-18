@@ -17,6 +17,7 @@
 #include <beers/core/env_settings.h>
 #include <beers/core/feature_control_banner.h>
 #include <beers/lp_data/FeatureControlTable.h>
+#include <beers/lp_data/SolverLogSink.h>
 
 #include <algorithm>
 #include <iomanip>
@@ -46,6 +47,45 @@ namespace beers
 {
   namespace core
   {
+    namespace
+    {
+      // The run log of a solve on the log of its KKT model: the run's
+      // output_flag and log_to_console as its option list sets them (the
+      // model's own are off until KktModel::configure turns its output
+      // on), the model's log file (KktModel::open_log_file opens it at the
+      // start of the solve) and its log callbacks.
+      class SolveRunLog : public ::beers::util::RunLogSink
+      {
+      public:
+        SolveRunLog(const Highs& model,
+                    const std::vector<std::pair<std::string, std::string>>&
+                      highs_options)
+          : model_(model.getOptions().log_options)
+        {
+          // The flags as HiGHS reads them (Solver::solve validated the
+          // list before).
+          Highs probe;
+          for (const auto& kv : highs_options)
+            if (kv.first == "output_flag" || kv.first == "log_to_console")
+              probe.setOptionValue(kv.first, kv.second);
+          output_ = probe.getOptions().output_flag;
+          console_ = probe.getOptions().log_to_console;
+        }
+        void write(const char* text, std::size_t n) override
+        {
+          HighsLogOptions log = model_;
+          log.output_flag = &output_;
+          log.log_to_console = &console_;
+          ::beers::writeRunLog(log, text, n);
+        }
+
+      private:
+        const HighsLogOptions& model_;
+        bool output_ = true;
+        bool console_ = true;
+      };
+    }  // namespace
+
 static_assert(std::is_same<Solver::Real, KktReformulation::Real>::value &&
                 std::is_same<Solver::Index, KktReformulation::Index>::value &&
                 std::is_same<Solver::Count, KktReformulation::Count>::value,
@@ -90,6 +130,12 @@ Solver::solve(const Options& options)
         const std::string usage = usage_error(options);
         if (!usage.empty())
           throw std::invalid_argument(usage);
+        // The run log of the Beers layers follows the run's log options
+        // (beers::util::log_out) unless a host program set a stream.
+        problem_.model().open_log_file(options.highs_options());
+        SolveRunLog run_log(problem_.model().kkt_model(),
+                            options.highs_options());
+        const ::beers::util::RunLogSinkScope run_log_scope(run_log);
         // The solving report's LP-route block counts this solve only.
         lpRouteTallyReset();
         const auto preparation = prepare(options);
