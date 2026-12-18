@@ -50,9 +50,14 @@ namespace util {
     return g_snapshot.load(std::memory_order_acquire) != nullptr;
   }
 
+  const EnvSnapshot* env_snapshot_of_solve()
+  {
+    return g_snapshot.load(std::memory_order_acquire);
+  }
+
   EnvSnapshot env_snapshot()
   {
-    const EnvSnapshot* s = g_snapshot.load(std::memory_order_acquire);
+    const EnvSnapshot* s = env_snapshot_of_solve();
     return s ? *s : core::read_env_snapshot();
   }
 }  // namespace util
@@ -454,11 +459,14 @@ namespace core {
   {
     if (!error_.empty()) return;
     const std::lock_guard<std::mutex> lock(g_entries_mutex);
-    if (g_validated_entries++ == 0)
+    // The snapshot first, then the count: a snapshot that cannot be built
+    // leaves the state as it was.
+    if (g_validated_entries == 0)
       {
         g_snapshot_owner.reset(new util::EnvSnapshot(read_env_snapshot()));
         g_snapshot.store(g_snapshot_owner.get(), std::memory_order_release);
       }
+    ++g_validated_entries;
     counted_ = true;
   }
 

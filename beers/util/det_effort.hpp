@@ -28,7 +28,8 @@ namespace beers { namespace core {
 inline bool
 det_effort()
 {
-  return ::beers::util::env_snapshot().deterministic;
+  const ::beers::util::EnvSnapshot* s = ::beers::util::env_snapshot_of_solve();
+  return s ? s->deterministic : ::beers::util::env_snapshot().deterministic;
 }
 
 /// Policy work units per nominal budget second; historical HEkk calibration.
@@ -36,7 +37,8 @@ det_effort()
 inline double
 det_ticks_per_sec()
 {
-  return ::beers::util::env_snapshot().ticks_per_sec;
+  const ::beers::util::EnvSnapshot* s = ::beers::util::env_snapshot_of_solve();
+  return s ? s->ticks_per_sec : ::beers::util::env_snapshot().ticks_per_sec;
 }
 
 /// Effort a run has spent since it began, in the seconds every budget here is

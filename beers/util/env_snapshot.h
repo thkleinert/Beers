@@ -55,6 +55,11 @@ namespace beers { namespace util {
   /// (beers/core/env_settings.cpp).
   EnvSnapshot env_snapshot();
 
+  /// The snapshot of the running solve itself, nullptr outside every entry
+  /// call: the path of the readers called at every budget check
+  /// (det_effort.hpp), which read one field without copying the struct.
+  const EnvSnapshot* env_snapshot_of_solve();
+
 }}  // namespace beers::util
 
 #endif  // BEERS_UTIL_ENV_SNAPSHOT_H

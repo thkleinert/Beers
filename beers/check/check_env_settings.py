@@ -63,10 +63,14 @@ pyread = re.compile(r'(?:environ\.get|environ\[|getenv)\(?\s*["\'](BEERS_[A-Z0-9
 read = re.compile(r'\b(%s)\s*\(\s*"(BEERS_[A-Z0-9_]+)"\s*(?:,\s*((?:[^()]|\([^()]*\))*?))?\)'
                   % "|".join(KIND))
 # A static initialised from the snapshot: `static ... v = ...env_snapshot()`,
-# `static ... v{det_effort()}`, a lambda initialiser included.
+# `static ... v{det_effort()}`, a lambda initialiser included.  Limits of
+# this text match: it also flags a static lambda object whose body reads the
+# snapshot at each call (not a latch); it misses a static whose type has a
+# comma or a space (`std::pair<int, int>`, `unsigned long`) and a latch
+# through a wrapper function that reads the snapshot.
 latch = re.compile(r'\bstatic\s+(?:(?:const|constexpr|thread_local|inline)\s+)*'
                    r'[\w:<>]+(?:\s*[&*])?\s+\w+\s*(?:=|\{)[^;]*?'
-                   r'\b(env_snapshot|det_effort|det_ticks_per_sec)\s*\(')
+                   r'\b(env_snapshot(?:_of_solve)?|det_effort|det_ticks_per_sec)\s*\(')
 errors = []
 solver_reads, test_reads = {}, set()
 for d, _, files in os.walk(os.path.join(root, "beers")):
