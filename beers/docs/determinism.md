@@ -173,8 +173,12 @@ the target's account, that the master joint LP books exactly its effort into W
 and that a copied relaxation books nothing. `beers_work_report` checks W > 0,
 the root's W no larger than the end's, W's joint part against the master LP's
 own counter (`Synthetic ticks`) at `-j 1`, two `-j 1` runs printing the same W,
-and at `-j 2` on a restarting asynchronous tree that the destroyed workers'
-work is in W.
+and at `-j 2` on a restarting asynchronous tree that master, others and
+retired add up to W's four tree parts and that the second worker's work is
+in W for each tree in which it took a node (retired for a tree a later one
+replaced). Whether it takes one is up to the scheduler: under load a tree
+can restart or close before its worker task enters, and then that work is
+0 (issue #575).
 
 # Staged: determinism / effort accounting (from source comments)
 
