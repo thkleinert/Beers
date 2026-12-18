@@ -100,10 +100,6 @@ No structural item is open.
 
 ## Architecture and library
 
-- **The search decodes the node relaxation's start handle**, which the
-  interface calls opaque (`DefaultNodeRelaxation::startBasis` in the forked
-  search), and the branching code reaches the cleanup worker with a
-  `dynamic_cast`; `beers/node` and `beers/mip` include each other.
 - **The run log.** The Beers-written log goes through
   `beers::util::log_out()`; the blocks written through the HiGHS log follow
   the HiGHS log options. A caller that wants one stream sets both.
@@ -151,6 +147,14 @@ The engine core and its factor family, the ratio test, the PADM library,
 branching registries, the forked/pristine split, the user-heuristic API,
 `ProbePass`, `AsyncTreeSearch`, `PairRestartCheck`, the member-file split of
 the MIP data, the display seam, `solver.h`, the test registration helpers.
+
+The tree search keeps a queued node's warm start only under the default
+node relaxation: `HighsSearch::queuedStart` and the kept start of a
+child (`beers/mip/SearchMembers.cpp`) ask
+`DefaultNodeRelaxation::startTag` for the tag of a start handle, and a
+handle of another relaxation gives none, so a foreign relaxation's queued
+nodes start without a kept basis. Giving every relaxation a say needs a
+call in the node-relaxation interface, an interface change.
 
 The three engine-status-to-result switches (the simplex solver's own engine,
 the node route's `fillResult`, the cleanup lane's `answerOf`) differ on

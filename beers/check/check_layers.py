@@ -154,10 +154,6 @@ ALLOWED = {
 # close a cycle the layering should not have; tools -> check points
 # against the layer order.
 KNOWN_EXCEPTIONS = (
-    ("beers/node/default_node_relaxation.h", "beers/mip/LambdaCleanup.h",
-     "the default node relaxation's header names the lambda cleanup while "
-     "beers/forked/mip/HighsSearch.h includes the node-relaxation "
-     "interface: a header-level cycle between beers/node and the MIP layer"),
     ("beers/forked/lp_data/HighsSimplex.cpp", "beers/lp_iface/LpRouteTally.h",
      "the solver object's built-in simplex counts its routes in the engine "
      "adapter, which itself wraps the solver object (BeersObjectLp.h "
@@ -662,6 +658,8 @@ def self_test(files, roots):
          add(kernel, '#include "beers/data/aux_lp.h"')),
         ("an angle include of a repository header against an edge", "edge",
          add(kernel, "#include <beers/core/solver.h>")),
+        ("beers/node including the MIP layer", "edge",
+         add(node, '#include "beers/mip/LambdaCleanup.h"')),
         ("a kernel-internal edge not in the table", "edge",
          add(node, '#include "beers/presolve/PresolveTiming.h"')),
         ("a known exception gone from the tree", "stale",

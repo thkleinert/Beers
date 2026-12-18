@@ -401,10 +401,11 @@ class HighsSearch {
 
   void installNode(HighsNodeQueue::OpenNode&& node);
 
-  // The start tag of a node set aside with this basis (its parent's): the
+  // The start tag of a node set aside with this start (its parent's): the
   // parent's kept tag when the node is the parent's second child, else a
-  // new keep of the basis.
-  LpStartTag queuedStart(const LpBasis* basis, NodeData* parent);
+  // new keep of the start's basis (none for a start without one).
+  LpStartTag queuedStart(const beers::NodeStartHandle& start,
+                         NodeData* parent);
   void releaseKept(NodeData& node);
 
   void addInfeasibleConflict();
