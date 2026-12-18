@@ -175,10 +175,19 @@ the root's W no larger than the end's, W's joint part against the master LP's
 own counter (`Synthetic ticks`) at `-j 1`, two `-j 1` runs printing the same W,
 and at `-j 2` on a restarting asynchronous tree that master, others and
 retired add up to W's four tree parts and that the second worker's work is
-in W for each tree in which it took a node (retired for a tree a later one
-replaced). Whether it takes one is up to the scheduler: under load a tree
-can restart or close before its worker task enters, and then that work is
-0 (issue #575).
+in W once it took a node. The sum is a readout consistency check: both
+sides come from the same tallies in one `solveWork()`, so it does not prove
+that no worker work is lost or counted twice. The worker checks are per
+solve, since retired is cumulative: a tree before the last one in which
+worker 1 took a node makes retired positive, and the last tree's makes
+others plus retired positive. Whether others or retired is positive
+depends on the schedule (issue #575), for two reasons: worker 1 is a
+scheduler task, and a tree can restart or close before it enters, so it
+did no work in that tree; and a later serial driver (a tree that restarts
+again before it goes parallel) retires the last parallel tree's workers,
+so others is 0 although worker 1 worked. A run in which worker 1 took no
+node in any tree passes without the worker checks, and the test prints a
+line saying so.
 
 # Staged: determinism / effort accounting (from source comments)
 

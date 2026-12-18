@@ -19,9 +19,10 @@ checks:
 
 The -j 2 case solves K5050W12.KNP under -r mip-lp, whose asynchronous tree
 restarts (check_async_tree_restart.py), and checks that the tree workers'
-split (master, others, retired) is W's four tree parts and that the second
-worker's work reaches W once that worker took a node (not repeatable at
--j 2: no two-run comparison).  Whether and in which tree it takes one is
+split (master, others, retired) reads back as W's four tree parts (a
+consistency check of the readout) and that the second worker's work
+reaches W once that worker took a node (not repeatable at -j 2: no
+two-run comparison).  Whether and in which tree it takes one is
 up to the scheduler (issue #575).
 """
 import os
@@ -146,9 +147,16 @@ assert any(split_seen), "no case had a PADM run that found a point without one"
 # took a node prints 0 for both (measured with worker 1 held back for 4 s:
 # steals=0 in every tree, the master holds all of W).  So the checks are
 # the split adding up to the parts, which holds for every schedule, and
-# worker 1's work in W for each tree in which it took a node: in retired
-# for a tree a later one replaced, in others + retired for the last one (a
-# serial tree after it retires it too).  With two workers a tree's steal
+# worker 1's work in W once it took a node.  The split check is a readout
+# consistency check: both sides come from the same tallies in one
+# HighsMipSolverData::solveWork(), so it does not prove that no worker
+# work is lost or counted twice.  The worker checks are per solve, since
+# retired is cumulative: a tree before the last one with steals > 0 makes
+# retired > 0 (a later tree destroyed its workers); the last tree's
+# steals > 0 makes others + retired > 0 (a serial tree after it retires
+# its workers too), which the first check already implies once an earlier
+# tree had steals > 0.  A run in which every tree shows steals=0 passes
+# without checking worker 1 and says so.  With two workers a tree's steal
 # count says whether worker 1 took a node in it: worker 0 owns the queue
 # the tree starts from, so its steals come from worker 1's queue, which
 # holds nodes only after worker 1 solved one, and every other steal is
@@ -175,13 +183,14 @@ tree_parts = sum(float(x) for x in p.groups()[:4])
 master, others, retired = map(float, m.groups())
 assert master > 0.0 and total >= master, (total, master)
 # master + others + retired is joint + face + clean-up + completion (seven
-# numbers printed to 0.0005 each)
+# numbers printed to 0.0005 each): readout consistency, see above
 assert abs(master + others + retired - tree_parts) <= 0.0035 + 1e-9, (
     p.group(0), m.group(0))
 trees = [(int(k), int(s), bool(r)) for k, s, r in TREES.findall(out)]
 assert any(k > 1 and r for k, _, r in trees), (
     "the -j 2 tree did not restart: " + out[-3000:])
-# a tree before the last was destroyed when the next one was built
+# per solve (retired is cumulative): a tree before the last one was
+# destroyed when the next one was built
 if any(s > 0 for _, s, _ in trees[:-1]):
     assert retired > 0.0, (
         f"destroyed workers' work missing: {trees}, {m.group(0)}")
@@ -190,6 +199,8 @@ if trees[-1][1] > 0:
         f"the last tree's other workers' work missing: {trees}, "
         f"{m.group(0)}")
 steals = [s for _, s, _ in trees]
+if not any(steals):
+    print("worker 1 took no node: retire path not checked")
 print(f"K5050W12.KNP mip-lp -j 2: W {total}; {m.group(0)}; "
       f"steals per tree {steals}")
 print("PASS")
