@@ -212,7 +212,7 @@ woven into upstream statements (issue #453); each is one statement or a
 condition on one, so a function would hold a single line or would have to
 take upstream's statement with it:
 
-- `HighsMipSolver::solvingReport`: the bilevel flag `bl` that ten rows
+- `HighsMipSolver::solvingReport`: the bilevel flag `bl` that the rows
   read; the bilevel status text, the unbounded reason row, the
   complementarity-violation continuation, the guessed-cutoff iterations and
   the heuristics report call, each one statement at the upstream row it
