@@ -156,39 +156,7 @@ drivers and the state it reads, not the whole `HeuristicManager`. No structural 
 
 ## LP engine and its interface (`beers/lp`, `beers/lp_iface`)
 
-- **The three engine-status-to-result switches** of the engine's owners
-  differ on purpose, and each switch's cases carry the owner's own
-  solution statuses, so a shared mapping of the seven statuses removes no
-  switch. The simplex interface's own engine (`answeredStatus` in
-  `BeersSimplexOwnEngine.cpp`, then `modelStatusOfEngine` in
-  `BeersHighsConversions`) maps to the object's model status, not to
-  `LpStatus`; it answers Infeasible only with a ray and an iteration limit
-  only when it is not the engine's internal cap. The node route
-  (`BeersLpRoute::fillResult`, with the Unbounded and work-stop rules in
-  `solveOnce`) answers Infeasible without a ray test, Unbounded only for
-  cold and auxiliary solves, maps its default branch to kError with native
-  code -1, reports the dual status Feasible except for Unbounded (none),
-  and takes the trivial bound whenever the engine's objective is no bound.
-  The cleanup lane (`BeersLpCleanupLane::solve`) answers Infeasible only
-  with a ray, maps a work stop to kWorkLimit with the native code of an
-  interrupt, leaves its default branch unanswered, reports the dual status
-  Feasible for Optimal and Cutoff and Infeasible for Unbounded, and keeps
-  the engine's objective for Optimal and Unbounded.
-- **The routes' host interface** (25 functions and the destructor) has one
-  implementation and no test double. The cold route (`BeersLpColdRoute`)
-  calls 13 of them itself (`basisValid`, `chargeEngine`, `effort`,
-  `expandReduced`, `nativeSolveRequired`, `nativeStatusCode`,
-  `objectiveSense`, `reduceModel`, `reducesModels`, `releaseReduction`,
-  `resolvedMethod`, `setBasis`, `solveDefaults`) and reaches all others
-  but `clearSolverState` through the node route's engine solve, so a test
-  double for the cold route alone is one of nearly the whole interface.
-- **The Farkas test of `DualSimplex` has no direct unit test.**
-  `farkasTest` reads the BTRAN row of the leaving row that the loop's
-  `prepareRow` leaves in the engine's scratch, and `farkasCheck` the
-  multiplier vector its caller fills; neither can be called on a prepared
-  state through the test hooks, so the test covers them only through
-  whole solves (the `testFarkas*` cases). The Lagrangian bound and the full
-  verification pass have direct tests through the hooks.
+No structural item is open.
 
 ## Architecture and library
 
@@ -267,3 +235,7 @@ The engine core and its factor family, the ratio test, the PADM library,
 branching registries, the forked/pristine split, the user-heuristic API,
 `ProbePass`, `AsyncTreeSearch`, `PairRestartCheck`, the member-file split of
 the MIP data, the display seam, `solver.h`, the test registration helpers.
+The three engine-status-to-result switches (the simplex solver's own engine,
+the node route's `fillResult`, the cleanup lane's `answerOf`) differ on
+purpose, each by its owner's rules (named at each switch and pinned by
+`TestBeersLpRouteHost`), so a shared mapping would remove none of them.
