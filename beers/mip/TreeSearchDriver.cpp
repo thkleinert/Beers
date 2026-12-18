@@ -740,7 +740,7 @@ bool TreeSearchDriver::runHeuristics(HighsInt i) {
         profiling_->start(kMipClockDiveRandomizedRounding);
       {
         // heuristics report (MipCounters)
-        beers::mip::StockHeuristicScope stock(mipdata_->counters_, "Randomized rounding",
+        beers::mip::StockHeuristicScope stock(*mipdata_, "Randomized rounding",
             worker.getHeurLpIterations());
         mipdata_->heuristics.randomizedRounding(
             worker,
@@ -755,7 +755,7 @@ bool TreeSearchDriver::runHeuristics(HighsInt i) {
           profiling_->start(kMipClockDiveRens);
         {
           // heuristics report (MipCounters)
-          beers::mip::StockHeuristicScope stock(mipdata_->counters_, "RENS",
+          beers::mip::StockHeuristicScope stock(*mipdata_, "RENS",
               worker.getHeurLpIterations());
           mipdata_->heuristics.RENS(
               worker,
@@ -770,7 +770,7 @@ bool TreeSearchDriver::runHeuristics(HighsInt i) {
           profiling_->start(kMipClockDiveRins);
         {
           // heuristics report (MipCounters)
-          beers::mip::StockHeuristicScope stock(mipdata_->counters_, "RINS",
+          beers::mip::StockHeuristicScope stock(*mipdata_, "RINS",
               worker.getHeurLpIterations());
           mipdata_->heuristics.RINS(
               worker,

@@ -88,6 +88,18 @@ SolverHeuristics::HookAdapter::chargeHeuristic(const MipHeuristicGrant& grant,
         owner->heur_.budget.ledger.charge(g, Real(effort));
       }
 
+bool
+SolverHeuristics::HookAdapter::censusLedger(double solve_work, double& p_left,
+                                            double& n_left, bool& in_tree)
+      {
+        HeuristicLedger l = owner->heur_.budget.ledger;
+        l.note_work(Real(solve_work));
+        p_left = double(l.left(HeuristicLedger::Account::kP));
+        n_left = double(l.left(HeuristicLedger::Account::kN));
+        in_tree = l.in_tree();
+        return true;
+      }
+
 void
 SolverHeuristics::HookAdapter::reportHeuristics(
           const MipHeuristicReport& report)

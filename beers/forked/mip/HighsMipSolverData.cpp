@@ -2393,14 +2393,14 @@ bool HighsMipSolverData::rootSeparationRound(
   if (mipsolver.submip || incumbent.empty()) {
     {
       // heuristics report (MipCounters)
-      beers::mip::StockHeuristicScope stock(counters_, "Randomized rounding",
+      beers::mip::StockHeuristicScope stock(*this, "Randomized rounding",
           worker.getHeurLpIterations());
       heuristics.randomizedRounding(worker, solvals);
     }
     if (mipsolver.options_mip_->mip_heuristic_run_shifting)
       {
         // heuristics report (MipCounters)
-        beers::mip::StockHeuristicScope stock(counters_, "Shifting",
+        beers::mip::StockHeuristicScope stock(*this, "Shifting",
             worker.getHeurLpIterations());
         heuristics.shifting(worker, solvals);
       }
@@ -2516,7 +2516,7 @@ HighsLpRelaxation::Status HighsMipSolverData::evaluateRootLp(
           mipsolver.options_mip_->mip_heuristic_run_zi_round)
         {
           // heuristics report (MipCounters)
-          beers::mip::StockHeuristicScope stock(counters_, "ZI round",
+          beers::mip::StockHeuristicScope stock(*this, "ZI round",
               worker.getHeurLpIterations());
           heuristics.ziRound(worker,
                              getLp().colValues());
@@ -2617,7 +2617,7 @@ bool HighsMipSolverData::runRootHeuristicsPass(
     profiling->start(kMipClockRootHeuristicsReducedCost);
     {
       // heuristics report (MipCounters)
-      beers::mip::StockHeuristicScope stock(counters_, "Root reduced cost",
+      beers::mip::StockHeuristicScope stock(*this, "Root reduced cost",
           worker.getHeurLpIterations());
       heuristics.rootReducedCost(worker);
     }
@@ -2653,7 +2653,7 @@ bool HighsMipSolverData::runRootHeuristicsPass(
     profiling->start(kMipClockRootHeuristicsRens);
     {
       // heuristics report (MipCounters)
-      beers::mip::StockHeuristicScope stock(counters_, "RENS",
+      beers::mip::StockHeuristicScope stock(*this, "RENS",
           worker.getHeurLpIterations());
       heuristics.RENS(worker, rootlpsol);
     }
@@ -2693,7 +2693,7 @@ bool HighsMipSolverData::runRootHeuristicsPass(
   profiling->start(kMipClockRootFeasibilityPump);
   {
     // heuristics report (MipCounters)
-    beers::mip::StockHeuristicScope stock(counters_, "Feasibility pump",
+    beers::mip::StockHeuristicScope stock(*this, "Feasibility pump",
         worker.getHeurLpIterations());
     heuristics.feasibilityPump(worker);
   }
@@ -2789,7 +2789,7 @@ HighsMipSolverData::RootSepaStep HighsMipSolverData::rootSeparationLoopStep(
     profiling->start(kMipClockRootSeparationCentralRounding);
     {
       // heuristics report (MipCounters)
-      beers::mip::StockHeuristicScope stock(counters_, "Central rounding",
+      beers::mip::StockHeuristicScope stock(*this, "Central rounding",
           worker.getHeurLpIterations());
       heuristics.centralRounding(worker);
     }
@@ -3181,14 +3181,14 @@ restart:
   if (mipsolver.options_mip_->mip_heuristic_run_zi_round)
     {
       // heuristics report (MipCounters)
-      beers::mip::StockHeuristicScope stock(counters_, "ZI round",
+      beers::mip::StockHeuristicScope stock(*this, "ZI round",
           worker.getHeurLpIterations());
       heuristics.ziRound(worker, firstlpsol);
     }
   profiling->start(kMipClockRandomizedRounding);
   {
     // heuristics report (MipCounters)
-    beers::mip::StockHeuristicScope stock(counters_, "Randomized rounding",
+    beers::mip::StockHeuristicScope stock(*this, "Randomized rounding",
         worker.getHeurLpIterations());
     heuristics.randomizedRounding(worker, firstlpsol);
   }
@@ -3196,7 +3196,7 @@ restart:
   if (mipsolver.options_mip_->mip_heuristic_run_shifting)
     {
       // heuristics report (MipCounters)
-      beers::mip::StockHeuristicScope stock(counters_, "Shifting",
+      beers::mip::StockHeuristicScope stock(*this, "Shifting",
           worker.getHeurLpIterations());
       heuristics.shifting(worker, firstlpsol);
     }
@@ -3345,7 +3345,7 @@ restart:
   if (mipsolver.options_mip_->mip_heuristic_run_zi_round) {
     {
       // heuristics report (MipCounters)
-      beers::mip::StockHeuristicScope stock(counters_, "ZI round",
+      beers::mip::StockHeuristicScope stock(*this, "ZI round",
           worker.getHeurLpIterations());
       heuristics.ziRound(worker, firstlpsol);
     }
@@ -3354,7 +3354,7 @@ restart:
   if (mipsolver.options_mip_->mip_heuristic_run_shifting) {
     {
       // heuristics report (MipCounters)
-      beers::mip::StockHeuristicScope stock(counters_, "Shifting",
+      beers::mip::StockHeuristicScope stock(*this, "Shifting",
           worker.getHeurLpIterations());
       heuristics.shifting(worker, rootlpsol);
     }
@@ -3371,7 +3371,7 @@ restart:
     profiling->start(kMipClockRootCentralRounding);
     {
       // heuristics report (MipCounters)
-      beers::mip::StockHeuristicScope stock(counters_, "Central rounding",
+      beers::mip::StockHeuristicScope stock(*this, "Central rounding",
           worker.getHeurLpIterations());
       heuristics.centralRounding(worker);
     }

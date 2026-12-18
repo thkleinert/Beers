@@ -34,6 +34,8 @@
 #include "beers/mip/SolveWork.h"
 #include "mip/HighsNodeQueue.h"
 
+class HighsMipSolverData;
+
 namespace beers {
 namespace mip {
 
@@ -111,6 +113,13 @@ struct MipCounters {
   // those counters see the solve they would see without the calls; the
   // [guessed-cutoff] line and the solving report print it.
   std::atomic<int64_t> guessed_cutoff_lp_iterations_{0};
+  // CENSUS #559 (temporary): every sub-MIP heuristic's work as the PADM
+  // block charge measures it (max(joint LP ticks, LP iterations x
+  // max(42000, 1.26 nnz))), its LP iterations and calls.
+  double census_submip_work_ = 0.0;
+  int64_t census_submip_iters_ = 0;
+  int64_t census_submip_calls_ = 0;
+  int64_t census_submip_adjusted_ = 0;
   // Wall seconds of the latest remapSdTemplate (runMipPresolve, solving
   // thread), for the SD root block's verdict row.
   double sd_remap_secs = 0.0;
@@ -299,32 +308,31 @@ struct MipCounters {
 // and the LP iterations it added to the worker's heuristic count, booked
 // into `name`'s row when the scope ends.  The stock heuristics book no
 // effort; their points are counted by solution source.
+// CENSUS #559 (temporary): the scope also logs one [stock-census] line per
+// call that did work (out of line, MipSolverDataWork.cpp).
+void censusStockLine(HighsMipSolverData& md, const char* name, double wall,
+                     int64_t dive_iters, int64_t sub_calls, int64_t sub_iters,
+                     double sub_work_ticks, double ub0, double lb0,
+                     int64_t own_iters);
+
 class StockHeuristicScope {
  public:
-  StockHeuristicScope(MipCounters& counters, const char* name,
-                      const int64_t& heur_lp_iterations)
-      : counters_(counters),
-        name_(name),
-        iters_(heur_lp_iterations),
-        iters0_(heur_lp_iterations),
-        t0_(std::chrono::steady_clock::now()) {}
-  ~StockHeuristicScope() {
-    const double wall = std::chrono::duration<double>(
-                            std::chrono::steady_clock::now() - t0_)
-                            .count();
-    counters_.bookHeuristicRun(name_, 0, false, 0.0, wall, false, false,
-                               kHighsInf, MipHeuristicTally::kOwn, false,
-                               MipHeuristicTally::kNoAccount,
-                               std::max<int64_t>(0, iters_ - iters0_),
-                               /*points_measured=*/false);
-  }
+  StockHeuristicScope(HighsMipSolverData& md, const char* name,
+                      const int64_t& heur_lp_iterations);
+  ~StockHeuristicScope();
 
  private:
-  MipCounters& counters_;
+  HighsMipSolverData& md_;
   const char* name_;
   const int64_t& iters_;
   const int64_t iters0_;
   const std::chrono::steady_clock::time_point t0_;
+  double ub0_;
+  double lb0_;
+  double sub_work0_;
+  int64_t sub_iters0_;
+  int64_t sub_calls0_;
+  int64_t sub_adj0_;
 };
 
 }  // namespace mip

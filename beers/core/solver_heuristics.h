@@ -114,6 +114,8 @@ namespace beers
         MipHeuristicGrant admitClnsLadder(bool point_in_hand) override;
         void chargeHeuristic(const MipHeuristicGrant& grant,
                           double effort) override;
+        bool censusLedger(double solve_work, double& p_left,
+                          double& n_left, bool& in_tree) override;
       };
 
       KktModel& problem_;

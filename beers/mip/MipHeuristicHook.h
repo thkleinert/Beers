@@ -168,6 +168,12 @@ class MipHeuristicHook {
     return g;
   }
   virtual void chargeHeuristic(const MipHeuristicGrant& grant, double effort) {}
+  // CENSUS #559 (temporary): what the ledger's accounts have left at W
+  // `solve_work` (no state change); false without a ledger.
+  virtual bool censusLedger(double solve_work, double& p_left,
+                            double& n_left, bool& in_tree) {
+    return false;
+  }
   // The heuristics report, called once at the end of the solving report
   // of the top-level solve (prints under -V only).
   virtual void reportHeuristics(const MipHeuristicReport& report) {}

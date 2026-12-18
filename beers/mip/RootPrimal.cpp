@@ -294,6 +294,9 @@ void HighsMipSolverData::runGuessedCutoffSubMip(
   }
   const double t0 = mipsolver.timer_.read();
   const int64_t iters0 = counters_.guessed_cutoff_lp_iterations_;
+  const double census_w0 = counters_.census_submip_work_;
+  const int64_t census_i0 = counters_.census_submip_iters_;
+  const int64_t census_c0 = counters_.census_submip_calls_;
   HighsDomain& dom = worker.getGlobalDomain();
   heuristics.solveSubMip(worker, *mipsolver.model_, firstrootbasis, 0.0,
                          dom.col_lower_, dom.col_upper_, kHighsIInf,
@@ -311,6 +314,12 @@ void HighsMipSolverData::runGuessedCutoffSubMip(
   root_primal_.guessed_cutoff_last_lb_ = lb + offset;
   if (ub - ub_after >= kIncumbentRestartGapShare * (ub - lb))
     pair_restart_.requestGuessedCutoffRestart(ub_after);
+  // CENSUS #559 (temporary)
+  censusStockLine(*this, "Guessed cutoff", mipsolver.timer_.read() - t0, 0,
+                  counters_.census_submip_calls_ - census_c0,
+                  counters_.census_submip_iters_ - census_i0,
+                  counters_.census_submip_work_ - census_w0, ub, lb,
+                  counters_.guessed_cutoff_lp_iterations_ - iters0);
   // Heuristics report: its unit is LP iterations; a sub-MIP that used its
   // whole allowance stopped on that cap.
   {

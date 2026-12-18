@@ -270,6 +270,19 @@ bool HighsPrimalHeuristics::solveSubMip(
     // (double)mipsolver.orig_model_->a_matrix_.value_.size();
     int64_t adjusted_lp_iterations =
         (size_t)(adjustmentfactor * submipsolver.mipdata_->total_lp_iterations);
+    // CENSUS #559 (temporary): the sub-MIP's work as a PADM block charge.
+    {
+      beers::mip::MipCounters& cc = mipsolver.mipdata_->counters_;
+      const double per_it = std::max(
+          42000.0, 1.26 * double(submipsolver.model_->a_matrix_.numNz()));
+      cc.census_submip_work_ += std::max(
+          submipsolver.mipdata_->getLp().effort(),
+          double(submipsolver.mipdata_->total_lp_iterations) * per_it);
+      cc.census_submip_iters_ +=
+          int64_t(submipsolver.mipdata_->total_lp_iterations);
+      ++cc.census_submip_calls_;
+      if (!guessed) cc.census_submip_adjusted_ += adjusted_lp_iterations;
+    }
     // The guessed sub-MIP's iterations go to their own counter, outside the
     // solve's LP and heuristic counts (guessed_cutoff_lp_iterations_).
     if (guessed) {
