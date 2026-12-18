@@ -64,26 +64,9 @@ drivers and the state it reads, not the whole `HeuristicManager`. No structural 
 
 - **Beers code left inside upstream functions** (issue #453). The Beers
   blocks of `solvingReport`, `printDisplayLine`, `runSetup`,
-  `queryExternalSolution`, `HighsSearch::evaluateNode` and `branch` that
-  stand on their own are member functions, and the Beers lines that stay
-  in `solvingReport` and `printDisplayLine` are listed under "Leave
-  alone". Open:
-  - `runSetup`: the symmetry gate with the capacity-cut guard (about 25
-    lines, mostly comment), which rewrites upstream's `detectSymmetries`
-    statement and reads its local `num_binary`; the model sentence with
-    its pair count and its bilevel suppression, which rewrite upstream's
-    log statement; single statements between upstream statements (the
-    user-solution node cadence, the deferred node queries, the leverage
-    pairs, the candidate one-opt setup, the probe's improving bound, the
-    pair lineage, the fractional-fixing trace, the debug solution's
-    domain registration).
-  - `queryExternalSolution`: the hook-or-callback dispatch with the root
-    lambda overlay, which rewrites upstream's `use_callback` condition;
-    the certifier installation and the scope that charges the callback
-    time (about 40 lines, mostly comment), wrapped around upstream's
-    `callbackAction` call; the certification and the solution source and
-    letter that make the arguments of upstream's `addIncumbent` call
-    (about 25 lines).
+  `queryExternalSolution`, `performRestart`, `HighsSearch::evaluateNode`
+  and `branch` that stand on their own are member functions, and the Beers
+  lines that stay in the first five are listed under "Leave alone". Open:
   - `evaluateNode`: the evaluation's upper limits read once and given back
     by a scope object on every return (about 30 lines), and the node
     profile's whole-call timer, both alive until the function returns; the
@@ -104,16 +87,6 @@ drivers and the state it reads, not the whole `HeuristicManager`. No structural 
     LP no method solves, inside upstream's nested re-solves; the worker
     and work tally of the fresh LP and the kept basis of the child (a few
     lines each).
-  - `performRestart`: the bilevel annotations (pairs, row pairs, strong-
-    duality template, driver marker) moved out of the presolved model and
-    back around the rebuild from the LP relaxation, which takes the place
-    of upstream's copy of the LP; the rebuild signature and the
-    pair-restart size taken before upstream's re-presolve and compared and
-    logged after it, which carry locals across upstream statements; the
-    cut removal, which sits after the re-presolve and before the root
-    finalization rather than after `runSetup`; the guessed-cutoff request,
-    the display flag, the probe's improving bound and the plain-LP point
-    (a few lines each).
 
 ## LP engine and its interface (`beers/lp`, `beers/lp_iface`)
 
@@ -228,3 +201,17 @@ take upstream's statement with it:
   body is upstream's logging callback followed by a return, so only the
   condition is Beers; the complementarity header strings, arguments of
   upstream's header format; the tree snapshot call, one statement.
+- `HighsMipSolverData::runSetup`: single statements between upstream
+  statements (the user-solution node cadence, the deferred node queries,
+  the leverage pairs, the candidate one-opt setup, the probe's improving
+  bound, the pair lineage, the fractional-fixing trace, the debug
+  solution's domain registration); the bilevel term of upstream's
+  `detectSymmetries` statement.
+- `HighsMipSolverData::queryExternalSolution`: the hook-or-callback
+  dispatch with the root lambda overlay, which is upstream's
+  `use_callback` condition rewritten into three flags that the rest of the
+  function reads.
+- `HighsMipSolverData::performRestart`: the cut removal, which is
+  upstream's statement placed after the re-presolve and before the root
+  finalization; the guessed-cutoff request, the display flag, the probe's
+  improving bound and the plain-LP point, one statement each.
