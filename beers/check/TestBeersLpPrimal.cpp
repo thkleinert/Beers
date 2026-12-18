@@ -34,20 +34,13 @@
 #include "Highs.h"
 #include "beers/lp/DualSimplex.h"
 
+#include "TestUtil.hpp"
+
 using namespace beers::lp;
 
 namespace {
 
-int g_failures = 0;
-int g_checks = 0;
-
-void check(bool ok, const std::string& what) {
-  ++g_checks;
-  if (!ok) {
-    ++g_failures;
-    std::cout << "FAIL: " << what << '\n';
-  }
-}
+using beers_test::quiet::check;
 
 std::string fmt(double v) {
   char b[64];
@@ -1098,6 +1091,7 @@ int main() {
   testLimits();
   testRandom(t);
   testLarge();
-  std::cout << "checks=" << g_checks << " failures=" << g_failures << '\n';
-  return g_failures ? 1 : 0;
+  std::cout << "checks=" << beers_test::checks
+            << " failures=" << beers_test::failures << '\n';
+  return beers_test::failures ? 1 : 0;
 }
