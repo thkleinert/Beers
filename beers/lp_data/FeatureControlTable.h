@@ -1,17 +1,14 @@
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/*                                                                       */
-/*    This file is part of the HiGHS linear optimization suite           */
-/*                                                                       */
-/*    Available as open-source under the MIT License                     */
-/*                                                                       */
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/lp_data/FeatureControlTable.h
- * @brief The table of the feature controls (beers/util/feature_controls.h),
- * one row per control, and the functions derived from it: the option records
- * of the solver options (HighsOptions::initRecords), the values and defaults
- * as option strings and the check of a closed control's values (defined in
- * beers/lp_data/FeatureControlTable.cpp).
- */
+// -----------------------------------------------------------------------------
+/// @file
+/// @brief  The table of the feature controls (beers/util/feature_controls.h),
+///         one row per control, and the functions derived from it: the
+///         option records of the solver options (HighsOptions::initRecords),
+///         the values and defaults as option strings and the check of a
+///         closed control's values (defined in FeatureControlTable.cpp).
+///
+/// @author  Thomas Kleinert
+// -----------------------------------------------------------------------------
+
 #ifndef BEERS_LP_DATA_FEATURE_CONTROL_TABLE_H_
 #define BEERS_LP_DATA_FEATURE_CONTROL_TABLE_H_
 

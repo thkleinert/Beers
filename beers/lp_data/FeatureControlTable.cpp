@@ -1,14 +1,11 @@
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/*                                                                       */
-/*    This file is part of the HiGHS linear optimization suite           */
-/*                                                                       */
-/*    Available as open-source under the MIT License                     */
-/*                                                                       */
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/lp_data/FeatureControlTable.cpp
- * @brief The feature-control table (FeatureControlTable.h) and the functions
- * derived from it.
- */
+// -----------------------------------------------------------------------------
+/// @file
+/// @brief  The feature-control table (see FeatureControlTable.h) and the
+///         functions derived from it.
+///
+/// @author  Thomas Kleinert
+// -----------------------------------------------------------------------------
+
 #include "beers/lp_data/FeatureControlTable.h"
 
 #include <algorithm>
