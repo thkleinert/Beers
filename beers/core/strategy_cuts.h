@@ -126,7 +126,7 @@ namespace beers
       int
       add_root_cuts(Highs& target, Highs& hpr,
                     const InstanceData& data,
-                    const FeatureControlFields& controls,
+                    const util::FeatureControlFields& controls,
                     double time_cap, int threads, double wall_cap = kHighsInf);
 
     } // namespace strategy_cuts

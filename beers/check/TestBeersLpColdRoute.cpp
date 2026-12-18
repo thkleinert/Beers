@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-#include "beers/util/feature_controls.h"
+#include "beers/lp_data/FeatureControlTable.h"
 #include "Highs.h"
 #include "beers/check/BeersLpTestKernel.h"
 #include "beers/check/LpRouteTestSupport.hpp"
@@ -716,7 +716,7 @@ int main() {
   // The built-in simplex is this test's reference (its solver objects'
   // own answers, clocks and clean-ups): every option set of the process
   // selects it, the routes above it are those of beers-lp as configured.
-  beers::core::set_simplex_solver_process_default("highs");
+  beers::set_simplex_solver_process_default("highs");
   try {
     reductionService();
     presolvedColdSolves();

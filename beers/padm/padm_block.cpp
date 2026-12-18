@@ -119,7 +119,7 @@ complete_mip_start(const Highs& m, const std::vector<double>& start,
 {
   const HighsOptions& options = m.getOptions();
   const HighsLp& lp = m.getLp();
-  if (!::beers::core::beers_lp_selected(options)
+  if (!::beers::util::beers_lp_selected(options)
       || !options.bilevel_node_lp_padm_blocks
       || start.empty() || HighsInt(start.size()) != lp.num_col_
       || HighsInt(lp.integrality_.size()) != lp.num_col_)

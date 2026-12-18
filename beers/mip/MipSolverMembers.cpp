@@ -81,18 +81,18 @@ void HighsMipSolver::reportRunBanner() {
   // tree and cut settings.
   {
     beers::util::log_out() << "[config] features";
-    for (const auto& c : beers::core::feature_controls())
+    for (const auto& c : beers::feature_controls())
       beers::util::log_out() << " " << c.name << "="
-                << beers::core::feature_control_value(*options_mip_, c);
+                << beers::feature_control_value(*options_mip_, c);
     beers::util::log_out() << "\n";
   }
   beers::util::log_out() << "[config] max-workers=" << getNumTreeWorkers() << "\n";
   beers::util::log_out() << "[config] cuts compl="
-            << beers::core::compl_cuts_enabled(*options_mip_)
+            << beers::util::compl_cuts_enabled(*options_mip_)
             << " root="
-            << beers::core::compl_root_cuts_lane(*options_mip_)
+            << beers::util::compl_root_cuts_lane(*options_mip_)
             << " node="
-            << beers::core::compl_node_cuts_lane(*options_mip_)
+            << beers::util::compl_node_cuts_lane(*options_mip_)
             << " policy=" << complementarityBranchingPolicyName(*options_mip_)
             << " point=" << complementarityBranchingPointName(*options_mip_)
             << " freq=" << options_mip_->bilevel_complementarity_cut_frequency
@@ -798,7 +798,7 @@ void HighsMipSolver::reportOpenNodes(const ReportRows& report,
                 (long long)fp.keys, fp.bytes / 1048576.0,
                 peak_fp / 1048576.0);
   report.row("Open nodes", ob);
-  const double peak_mb = beers::memory_probe::peakRssMb();
+  const double peak_mb = beers::util::memory_probe::peakRssMb();
   if (!timeless_log && peak_mb >= 0.0) {
     char pb[64];
     std::snprintf(pb, sizeof(pb), "%.0f MB", peak_mb);
@@ -863,7 +863,7 @@ void HighsMipSolver::reportNodeRelaxationRules(
 // (BEERS_TICKS_PER_SEC work units each), at the end of the solve and of
 // the first root evaluation; -V adds the parts.
 void HighsMipSolver::reportSolveWork(const ReportRows& report) const {
-  const double tps = beers::core::det_ticks_per_sec();
+  const double tps = beers::util::det_ticks_per_sec();
   const beers::mip::SolveWorkParts w = mipdata_->solveWork();
   const double root_end = mipdata_->counters_.solve_work.root_end;
   char wk[160];

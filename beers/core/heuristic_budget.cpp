@@ -94,8 +94,8 @@ HeuristicLedger::charge_split(Real to_n, Real to_p)
 HeuristicBudget::Real
 HeuristicBudget::heur_clock(const HighsCallbackOutput* d)
       {
-        return det_effort()
-          ? Real(d->synthetic_ticks) / det_ticks_per_sec()
+        return util::det_effort()
+          ? Real(d->synthetic_ticks) / util::det_ticks_per_sec()
           : Real(d->running_time);
       }
 
@@ -129,7 +129,7 @@ HeuristicBudget::heur_budget(Real cap, Real floor,
         // Wall mode retains its optional phase-cap clamp.
         const Real tick_left = bnb_time_left(d);
         Real left = tick_left;
-        if (!det_effort())
+        if (!util::det_effort())
           {
             left = std::min(left, std::max(Real(0), wall_left(d)));
           }

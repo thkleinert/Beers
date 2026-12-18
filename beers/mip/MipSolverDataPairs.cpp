@@ -265,9 +265,9 @@ bool HighsMipSolverData::hasViolatedComplementarityPair(
 // Root separation only fires with the root cut lane on (bilevel_compl_root_cuts;
 // the lane flag also raises the stall limit to 25, see compl_root_cuts_lane).
 bool HighsMipSolverData::hasViolatedComplementarityPairs() {
-  if (!beers::core::compl_root_cuts_lane(*mipsolver.options_mip_))
+  if (!beers::util::compl_root_cuts_lane(*mipsolver.options_mip_))
     return false;
-  if (!beers::core::compl_cuts_enabled(*mipsolver.options_mip_))
+  if (!beers::util::compl_cuts_enabled(*mipsolver.options_mip_))
     return false;
   // The scan itself (signed residual-vs-dual test on the LP solution) is
   // the canonical member; see its header comment for the semantics.

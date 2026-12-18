@@ -50,7 +50,7 @@ namespace beers
                                              Real* effort_used, Real wall_limit)
       {
         if (effort_used) *effort_used = tick_mode
-          ? Real(kUserCertFixedTicks / det_ticks_per_sec()) : Real(0);
+          ? Real(kUserCertFixedTicks / util::det_ticks_per_sec()) : Real(0);
         // never start at or past the -t deadline
         if (!(wall_limit > Real(0)))
           return false;
@@ -147,7 +147,7 @@ namespace beers
         if (tick_mode)
           {
             request.work_limit =
-              std::max(1.0, double(budget) * det_ticks_per_sec());
+              std::max(1.0, double(budget) * util::det_ticks_per_sec());
             wall = double(wall_limit);
           }
         request.time_limit = std::min(wall, double(wall_limit));
@@ -160,7 +160,7 @@ namespace beers
         catch (const std::exception&) { result.status = LpStatus::kError; }
         if (tick_mode && effort_used)
           *effort_used = Real((lp.effort() - t0 + kUserCertFixedTicks)
-                             / det_ticks_per_sec());
+                             / util::det_ticks_per_sec());
         if (result.status != LpStatus::kOptimal)
           return false;
         full = lp.colValues();
@@ -190,7 +190,7 @@ namespace beers
         Real wall_cap, bool tick_mode, Real* effort_used)
       {
         if (effort_used) *effort_used = tick_mode
-          ? Real(kUserCertFixedTicks / det_ticks_per_sec()) : Real(0);
+          ? Real(kUserCertFixedTicks / util::det_ticks_per_sec()) : Real(0);
         FollowerResponse fr;
         if (Index(x.size()) != v_.data.ul_num_primal_vars)
           return fr;
@@ -233,7 +233,7 @@ namespace beers
         double tick_budget = 0.0;
         if (tick_mode)
           {
-            tick_budget = double(wall_cap) * det_ticks_per_sec();
+            tick_budget = double(wall_cap) * util::det_ticks_per_sec();
             if (!(tick_budget >= 1.0))
               {
                 fr.status = FollowerResponse::Status::kFailed;
@@ -262,7 +262,7 @@ namespace beers
           // A policy admission charge also bounds repeated zero-pivot services.
           // It is not a calibration of wall time or a cross-solver unit.
           *effort_used = Real((g->ticks_used() + kUserCertFixedTicks)
-                             / det_ticks_per_sec());
+                             / util::det_ticks_per_sec());
         user_.user_greedy_->set_tick_budget(0.0);
         fr.status = FollowerResponse::Status::kFailed;
         if (!ok)

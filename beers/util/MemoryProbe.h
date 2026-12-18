@@ -31,6 +31,7 @@
 #endif
 
 namespace beers {
+namespace util {
 namespace memory_probe {
 
 constexpr double kBytesPerMb = 1048576.0;
@@ -190,6 +191,7 @@ inline double peakRssMb() {
 }
 
 }  // namespace memory_probe
+}  // namespace util
 }  // namespace beers
 
 #endif  // BEERS_UTIL_MEMORY_PROBE_H_
