@@ -24,8 +24,6 @@ class HighsDomain;
 namespace beers {
 namespace mip {
 
-struct ComplementarityPairValue;
-
 // A statistics counter the parallel tree's workers bump concurrently (they
 // share one LambdaCleanup through mipdata): relaxed atomic adds, read
 // by value.  Copyable, unlike std::atomic, so the owning struct keeps its
@@ -163,9 +161,8 @@ struct LambdaCleanupWorker {
   std::vector<double> applied_lb, applied_ub, applied_cost;
   std::vector<double> applied_rl, applied_ru;
   // Per-call scratch buffers of LambdaCleanup::run, persisted here so
-  // their heap capacity is reused across nodes.  Opaque: the pair-value
-  // element type lives in MipSolverDataTypes.h, which this header does not
-  // include.
+  // their heap capacity is reused across nodes.  Opaque: defined in
+  // LambdaCleanup.cpp, its only user.
   struct Scratch;
   std::unique_ptr<Scratch> scratch;
   // BEERS_LAMBDA_CLEANUP_TRACE capture (see LambdaCleanup.cpp): this

@@ -422,7 +422,7 @@ which is scale-sensitive and "falsely trips… wrongly rejecting the optimum"
 (site A's own comment).
 
 All four now call `HighsMipSolverData::complementarityFeasible()` /
-`PairValuation::value()`, next to `checkSolution()`. The pair value carries
+`HighsMipSolverData::pairValuation()`, next to `checkSolution()`. The pair value carries
 the row-pair branching data (activity, bound type, bound value), so `branch()`
 scores column and row pairs in ONE flat sweep over
 `PairValuation::numPairs()` instead of two near-duplicate loops. Ordering is

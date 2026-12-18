@@ -187,14 +187,15 @@ those of the forked solver object under `lp_data/` (`SolverSimplexMembers.cpp`,
 upstream members and the calls. The free Beers helpers that the forked MIP files call are declared in `mip/SeparationHelpers.h`,
 `mip/MipSolverHelpers.h`, `mip/RepairLp.h` (also the state of the certification repair LP) and `mip/PropagationPreTests.h`. The Beers types and
 declarations that the forked headers need outside their classes are in `mip/ComplementarityPairCheck.h`,
-`mip/DeferredSolution.h`, `mip/MipSolverDataTypes.h`, `mip/ProbeSideThread.h`, `mip/Forward.h`,
+`mip/DeferredSolution.h`, `mip/MipSolverDataTypes.h`, `mip/PairValuation.h` (the pair valuation
+over the row-wise matrix, a view), `mip/ProbeSideThread.h`, `mip/Forward.h`,
 `mip/ComplProbeState.h` (the state of the complementarity probe), `mip/MipLimits.h` (the
 memory limits and their latches), `mip/MipCounters.h` (the reported tallies), `mip/SeparationDiagnostics.h` (the
 complementarity separator statistics, which `MipCounters.h` includes), `mip/MipDisplay.h`
 (the state of the log display), `mip/PairRestartState.h` (the state of the restart policy of
 pair models), `mip/CutGlobalizeState.h` (the shared regime of the complementarity node cuts),
 `mip/RootPrimalState.h` (the state of the Beers primal heuristics), `mip/UserSolutionState.h` (the
-state of the user-solution path), `mip/PairValuation.h` (the pair valuation over the row-wise matrix), `mip/SdRootState.h` (the state of the strong-duality root rows) and
+state of the user-solution path), `mip/SdRootState.h` (the state of the strong-duality root rows) and
 `presolve/ComplementarityPresolveCounts.h` and `presolve/ComplPresolveState.h` (the state of the complementarity presolve), which those headers include. The smaller changes to
 upstream files are patches recorded in `../third_party/highs/VENDORED.md`. If you are looking
 for it, it is here:
