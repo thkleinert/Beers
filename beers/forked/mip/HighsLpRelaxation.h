@@ -417,13 +417,11 @@ class HighsLpRelaxation {
                           HighsInt depth);
 
  private:
-  // The face lane's environment knobs, read once per process:
-  // BEERS_FACE_CANON_STATS (lane anatomy counters), BEERS_FACE_CANON_ITERS
-  // (iteration cap, default 20000; a test hook that makes every face LP
-  // fail).
+  // The face lane's diagnostic switch, read once per process:
+  // BEERS_FACE_CANON_STATS (lane anatomy counters).  Its iteration cap
+  // BEERS_FACE_CANON_ITERS is a setting of the solve (env_snapshot.h).
   struct FaceLaneEnv {
     bool stats = false;
-    LpCount iteration_limit = 20000;
   };
   static const FaceLaneEnv& faceLaneEnv();
   bool faceJump(HighsInt depth) const;

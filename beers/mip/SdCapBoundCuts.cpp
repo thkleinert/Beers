@@ -15,6 +15,7 @@
 #include <atomic>
 
 #include "beers/util/env_flag.hpp"
+#include "beers/util/env_snapshot.h"
 #include "mip/HighsCutPool.h"
 #include "mip/HighsLpRelaxation.h"
 #include "mip/HighsMipSolverData.h"
@@ -138,17 +139,14 @@ void SdCapBoundCuts::separateLpSolution(HighsLpRelaxation& lpRelaxation,
     // A deliberately-too-tight bound (e.g. 0.9) MUST produce a wrong
     // optimum; if the corpus still agrees, the presolve remap is not
     // actually exercised and a passing run proves nothing.
-    static const double mut = [] {
-      const double v =
-          beers::util::beers_env_number("BEERS_SD_CAPBOUND_MUT", 1.0);
-      if (v != 1.0)
-        std::fprintf(stderr,
-                     "[sd-capbound] WARNING: BEERS_SD_CAPBOUND_MUT=%g scales the "
-                     "dual bound; values below 1 are DELIBERATELY UNSOUND and "
-                     "will report wrong optima. Testing only.\n",
-                     v);
-      return v;
-    }();
+    const double mut = beers::util::env_snapshot().sd_capbound_mut;
+    static std::atomic<bool> mut_warned{false};
+    if (mut != 1.0 && !mut_warned.exchange(true))
+      std::fprintf(stderr,
+                   "[sd-capbound] WARNING: BEERS_SD_CAPBOUND_MUT=%g scales the "
+                   "dual bound; values below 1 are DELIBERATELY UNSOUND and "
+                   "will report wrong optima. Testing only.\n",
+                   mut);
     // Constant term is the node's follower objective weight w_v, not 1:
     // a_v's stationarity row reads h_v + in - out + mu_ub = w_v.
     const double cap =
