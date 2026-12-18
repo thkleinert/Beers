@@ -86,6 +86,14 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The owners of the auxiliary LPs (`AuxLpOwner`), their set-up
+  (`set_up_owned_lp`) and the hints of their solves (`aux_lp_hints`) are
+  `beers/lp_iface/AuxLpOwner.{h,cpp}`; the lambda clean-up includes it
+  instead of `beers/data/aux_lp.h`, so no kernel directory includes
+  `beers/data`, and `check_layers.py` places `beers/data` in a layer of its
+  own above the kernel. Both model facades reconstruct a row's sense with
+  one function (`lp_row_sense`, `model_ops.h`) and its bounds with
+  `hgs_sense_to_bounds`.
 - Test support: ten more Python checkers take their environment from
   `beers_check_lib.environ_without`; the C++ test programs with a private
   check use the checks of `TestUtil.hpp` (`beers_test::quiet::check` for the
@@ -105,11 +113,6 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   `beers_synth_unbrel_plainlp`, `_miplp`) and the checker's self-test
   (`beers_check_kkt_bounds_selftest`) pin them, and the table names the
   nine instance tests without a reference answer and why.
-- The ctest kind labels say what a test does: `beers_instance` marks every
-  test that solves an instance file, also through the library in a test
-  program (28 tests that carried `beers_unit`), and the run of upstream's
-  suite under the Beers LP engine carries `beers_lp_conformance` without
-  `upstream`; `beers_unit_log_stream` and `beers_unit_coupling_stats` are
 - The ctest kind labels say what a test is for: `beers_instance` marks every
   test whose verdict is about the solve of a bilevel instance of
   `beers/check/instances`, also through the library in a test program (23
