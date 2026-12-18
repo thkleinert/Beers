@@ -177,19 +177,11 @@ drivers and the state it reads, not the whole `HeuristicManager`. No structural 
 
 ## Architecture and library
 
-- **Environment settings** that change behaviour are read where they are
-  used, some on every call, some once per process; the environment is
-  validated once at each entry point against the table of
-  `beers/core/env_settings.cpp`. One snapshot per solve of the settings
-  that change the search is open: `BEERS_BRANCH_LEVERAGE_FRAC`,
-  `BEERS_COMPL_FBBT_ROUNDS`, `BEERS_FACE_CANON_ITERS`,
-  `BEERS_LAMBDA_CLEANUP_NONCAND_W`, `BEERS_DETERMINISTIC` and
-  `BEERS_TICKS_PER_SEC` are latched per process, `BEERS_SD_GATE_MIX` is read
-  on every call.
 - **`beers/util` is a leaf only at header level.** The bodies of its headers
-  live in `beers/data/log_layout.cpp` and `beers/core/feature_controls.cpp`;
-  the latter is the option table, the banner text and the environment check
-  in one file. Three headers that live in `beers/util` declare their
+  live in `beers/data/log_layout.cpp`, `beers/core/feature_controls.cpp`
+  and `beers/core/env_settings.cpp` (the validated state and the snapshot
+  of `env_flag.hpp` and `env_snapshot.h`); `feature_controls.cpp` is the
+  option table, the banner text and the environment check in one file. Three headers that live in `beers/util` declare their
   contents in `namespace beers::core`.
 - **The search decodes the node relaxation's start handle**, which the
   interface calls opaque (`DefaultNodeRelaxation::startBasis` in the forked

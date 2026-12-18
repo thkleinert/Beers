@@ -19,7 +19,8 @@
 ///                   variable is unset, and a malformed BEERS_LP_DUMP is
 ///                   the solve's exception, not the end of the process;
 ///         docs      solver_options.md's table of the kinds is the table,
-///                   row for row.
+///                   row for row, with when each variable is read (once
+///                   per solve or where it is used).
 // -----------------------------------------------------------------------------
 
 #include <cstdlib>
@@ -233,7 +234,8 @@ void testDocs(const std::string& path) {
     const std::string want = std::string("| `") + e.name + "` | " +
                              core::env_kind_name(e.kind) + " | " +
                              core::env_setting_accepts(e) + " | " +
-                             e.default_value + " |";
+                             e.default_value + " | " +
+                             core::env_setting_read(e) + " |";
     check(rows[i] == want, "solver_options.md row '" + rows[i] +
                                "', the table gives '" + want + "'");
   }
