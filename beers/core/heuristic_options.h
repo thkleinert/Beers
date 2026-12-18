@@ -63,7 +63,7 @@ namespace beers { namespace core {
     using Real = double;
 
     PadmOptions          padm_root; // as SolverHeuristics was given them
-    FeatureControlFields features;  // the run's feature controls
+    util::FeatureControlFields features;  // the run's feature controls
     // The KKT model's options (fixed by configure() before the setup; the
     // MIP run changes only the time limit).
     Real feasibility_tol = Real(1e-6);  // mip_feasibility_tolerance
@@ -138,7 +138,7 @@ namespace beers { namespace core {
 
     static HeuristicOptions
     resolve(const PadmRootOptions& padm,
-            const FeatureControlFields& features, const Highs& model);
+            const util::FeatureControlFields& features, const Highs& model);
   };
 
 }}  // namespace beers::core

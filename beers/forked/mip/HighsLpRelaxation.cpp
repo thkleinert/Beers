@@ -1640,7 +1640,7 @@ HighsLpRelaxation::Status HighsLpRelaxation::run(bool resolve_on_error) {
         // With the node-LP engine the re-solve below (run(false)) is the
         // engine's, so it finishes the solve from the crossover basis: the
         // interior point instance runs no simplex clean-up of its own.
-        if (::beers::core::beers_lp_selected(*mipsolver.options_mip_))
+        if (::beers::util::beers_lp_selected(*mipsolver.options_mip_))
           ipm_request.crossover_cleanup = LpToggle::kOff;
         // Each recovery solve gets the time the MIP has left, as every other
         // solve of the relaxation (makeRequest); false when none is left.

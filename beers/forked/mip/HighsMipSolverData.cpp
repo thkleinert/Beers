@@ -2917,7 +2917,7 @@ HighsMipSolverData::RootSepaStep HighsMipSolverData::rootSeparationLoopStep(
   // The root cut lane is a bilevel setting: a plain MIP keeps the stock
   // exit (its default is the driver's, root cuts on).
   if (mipsolver.model_->bilevel_.from_bilevel_driver() &&
-      beers::core::compl_root_cuts_lane(*mipsolver.options_mip_) &&
+      beers::util::compl_root_cuts_lane(*mipsolver.options_mip_) &&
       bound_stall >= bound_stall_k)
     return RootSepaStep::kBreak;
 
@@ -3278,7 +3278,7 @@ restart:
   // default is the driver's (root cuts on).
   const HighsInt rootStallLimit =
       mipsolver.model_->bilevel_.from_bilevel_driver() &&
-              beers::core::compl_root_cuts_lane(
+              beers::util::compl_root_cuts_lane(
                   *mipsolver.options_mip_)
           ? 25
           : 3;

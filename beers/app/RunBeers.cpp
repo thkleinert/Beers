@@ -14,7 +14,7 @@
 #include <iostream>
 
 #include <beers/util/env_flag.hpp>
-#include <beers/util/feature_controls.h>
+#include <beers/core/env_settings.h>
 
 #include "run_steps.h"
 
@@ -24,7 +24,7 @@ main(int argc, char** argv)
   using namespace beers::app;
 
   // The check is held for the whole run: the environment counts as
-  // validated while it is alive (feature_controls.h).
+  // validated while it is alive (beers/core/env_settings.h).
   const beers::core::EnvironmentCheck env_check;
   if (!environment_valid(env_check))
     return kExitError;

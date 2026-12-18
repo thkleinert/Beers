@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-#include "beers/util/feature_controls.h"
+#include "beers/lp_data/FeatureControlTable.h"
 #include "catch.hpp"
 
 int main(int argc, char* argv[]) {
@@ -26,6 +26,6 @@ int main(int argc, char* argv[]) {
     }
     args.push_back(argv[i]);
   }
-  beers::core::set_simplex_solver_process_default(solver);
+  beers::set_simplex_solver_process_default(solver);
   return Catch::Session().run(int(args.size()), args.data());
 }

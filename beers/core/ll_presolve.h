@@ -82,7 +82,7 @@ namespace beers
           std::chrono::steady_clock::time_point::max();
       /// The run's feature controls: bilevel_presolve_lower_level and the
       /// rule switches bilevel_ll_*.
-      FeatureControlFields features;
+      util::FeatureControlFields features;
     };
 
     /// C1.d counters, PER BOUND SIDE.  Kept apart on purpose: the two sides

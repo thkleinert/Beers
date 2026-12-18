@@ -88,9 +88,22 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 - The solve's work clock W books the work of IPX and crossover (#560): IPX
   counts its tableau-row entries and LU operations, and with its linear
-  solver iterations they price each IPX solve in simplex ticks, so the IPX
-  lanes of the root LP race at `-j >= 2`, the recovery IPM and the analytic
-  centre are part of W and of the heuristic ledger's allowance q W.
+  solver iterations they price each IPX solve in simplex ticks, so the
+  recovery IPM, the analytic centre and an IPX lane that wins the root LP
+  race at `-j >= 2` are part of W and of the heuristic ledger's allowance
+  q W. In the root LP race only the winner's work is booked: the stopped
+  lanes, and the dual simplex when a lane wins, book nothing into W.
+- `beers/util` is a leaf: the bodies of its headers are in `beers/util`
+  (`log_layout.cpp`), and its headers declare their contents in
+  `beers::util` (`FeatureControlFields` and the cut-lane helpers,
+  `det_effort`, `beers::util::memory_probe`). The feature-control table is
+  `beers/lp_data/FeatureControlTable.{h,cpp}` in namespace `beers`, the
+  banner rows `beers/core/feature_control_banner.{h,cpp}`, the
+  retired-environment check `beers/core/retired_environment.{h,cpp}`, and
+  `environment_error` and `EnvironmentCheck` are declared in
+  `beers/core/env_settings.h`. `check_layers.py` checks every file of
+  `beers/util` and that no file outside it defines a function a
+  `beers/util` header declares.
 - The `main` of the executable runs named steps (`beers/app/run_steps.h`:
   the command line in `command_line.cpp`, the solve in `solve_run.cpp`);
   its output, exit statuses and error order are unchanged.

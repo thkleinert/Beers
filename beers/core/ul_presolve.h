@@ -71,7 +71,7 @@ namespace beers
       // the integer leader columns (mip-lp), so their tightened bounds are
       // rounded; under lp-lp they are continuous and are not.
       void
-      run(InstanceData& data, const FeatureControlFields& features = {},
+      run(InstanceData& data, const util::FeatureControlFields& features = {},
           bool integer_leaders = false);
 
       const UL_Presolve_Stats& stats() const { return stats_; }

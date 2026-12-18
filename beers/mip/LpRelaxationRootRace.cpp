@@ -247,7 +247,7 @@ HighsLpRelaxation::RaceOutcome HighsLpRelaxation::raceLp(
   // is finished on the lane's thread by an engine instance under the
   // hints of the root LP's re-solves (those of the winner's re-solve
   // below), so a lane still wins only with an optimal basis.
-  const bool lane_basis_only = ::beers::core::beers_lp_selected(mo);
+  const bool lane_basis_only = ::beers::util::beers_lp_selected(mo);
   const uint32_t finish_hints =
       lane_basis_only ? lane_finish_hints : (uint32_t)kLpHintNone;
   const LpSettings finish_settings = lane_settings;
@@ -644,7 +644,7 @@ HighsLpRelaxation::RaceOutcome HighsLpRelaxation::raceLp(
     }
     highsLogUser(mo.log_options, HighsLogType::kInfo,
                  "[root-race] %slosers' work %.3f effort-s, not in W\n",
-                 tag.c_str(), out.discarded_work / beers::core::det_ticks_per_sec());
+                 tag.c_str(), out.discarded_work / beers::util::det_ticks_per_sec());
   }
   out.winner = winner;
   if (winner > 0) {

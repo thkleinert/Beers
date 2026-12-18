@@ -600,17 +600,17 @@ TEST_CASE("LpIfaceSimplexSolverOption", "[lp_iface]") {
   // The documented default is the Beers LP engine. This test process pins
   // the option sets it creates to "highs" (BeersTestMain.cpp), unless it
   // runs against the engine, so the engine is selected explicitly here.
-  const beers::core::FeatureControl* solver_control =
-      beers::core::find_feature_control("bilevel_simplex_solver");
+  const beers::FeatureControl* solver_control =
+      beers::find_feature_control("bilevel_simplex_solver");
   REQUIRE(solver_control != nullptr);
-  REQUIRE(beers::core::feature_control_default(*solver_control) == "beers-lp");
+  REQUIRE(beers::feature_control_default(*solver_control) == "beers-lp");
   REQUIRE(highs.setOptionValue("bilevel_simplex_solver", "beers-lp") ==
           HighsStatus::kOk);
   REQUIRE(highs.getOptions().bilevel_simplex_solver == "beers-lp");
   // The object's own simplex solver follows the option
   REQUIRE(dynamic_cast<const BeersSimplex*>(&highs.simplexSolver()) !=
           nullptr);
-  REQUIRE(beers::core::beers_lp_selected(highs.getOptions()));
+  REQUIRE(beers::util::beers_lp_selected(highs.getOptions()));
   {
     std::unique_ptr<BeersTestLp> lp =
         makeRoutedTestLp(highs.getOptions());
@@ -620,7 +620,7 @@ TEST_CASE("LpIfaceSimplexSolverOption", "[lp_iface]") {
           HighsStatus::kOk);
   REQUIRE(dynamic_cast<const HighsSimplex*>(&highs.simplexSolver()) !=
           nullptr);
-  REQUIRE(!beers::core::beers_lp_selected(highs.getOptions()));
+  REQUIRE(!beers::util::beers_lp_selected(highs.getOptions()));
   REQUIRE(makeRoutedTestLp(highs.getOptions())->routeClass().lanes ==
           kBeersSimplexLaneNone);
 }

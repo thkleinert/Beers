@@ -182,14 +182,14 @@ void BeersObjectLp::setUpRouted(const HighsOptions& host) {
   lp_.setOptionValue("output_flag", false);
   if (lp_.getOptions().infinite_bound != kLpInfiniteBound)
     lp_.setOptionValue("infinite_bound", kLpInfiniteBound);
-  if (beers::core::beers_lp_selected(host)) {
+  if (beers::util::beers_lp_selected(host)) {
     takeEngineRoutes();
   }
   selectSimplexSolver(host);
 }
 
 void BeersObjectLp::selectSimplexSolver(
-    const beers::core::FeatureControlFields& host) {
+    const beers::util::FeatureControlFields& host) {
   if (lp_.getOptions().bilevel_simplex_solver != host.bilevel_simplex_solver)
     setOption("bilevel_simplex_solver", host.bilevel_simplex_solver);
 }
