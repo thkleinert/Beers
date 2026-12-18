@@ -22,9 +22,9 @@ struct HighsLogOptions;
 
 namespace beers {
 
-  /// Writes a piece of the run log as info text of `log_options`
-  /// (highsLogUser): nothing without output_flag, else to the log file, the
-  /// console and the log callbacks the options name.
+  /// Writes a piece of the run log as `log_options` say: nothing without
+  /// output_flag, else to std::cout with log_to_console, and to the log
+  /// file and the log callbacks through highsLogUser (info text).
   void writeRunLog(const HighsLogOptions& log_options, const char* text,
                    std::size_t n);
 
