@@ -12,6 +12,11 @@
 ///         every read in the code uses its entry's kind and default), and
 ///         solver_options.md's table of the variables is the table printed
 ///         (the same check compares them).
+///
+///         Language standard: the library builds beers/core/ as C++17 and
+///         beers/forked/lp_data/ as C++11, and Highs.cpp and
+///         HighsInterface.cpp include this header for the entry check, so it
+///         must stay valid C++11.
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_CORE_ENV_SETTINGS_H

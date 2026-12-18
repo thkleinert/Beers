@@ -30,7 +30,15 @@ Each failure names its rule in brackets.
   [util-body]  A function a beers/util header declares without a body is
                defined in beers/util: no file outside it defines one, but
                the ones of UTIL_BODY_EXCEPTIONS, listed one by one (a member
-               function counts when it is defined as Class::name).
+               function counts when it is defined as Class::name).  The
+               rule reads the text, not the program: a definition is a name,
+               its parameter list and then a body, a constructor's
+               initializer list or a trailing return type and a body; a
+               namespace-scope declaration matches any function of that name
+               outside a class body qualified by nothing, beers:: or util::,
+               so a function of the same name in an anonymous or another
+               unqualified namespace counts as a definition; a declaration
+               the header writes through a macro is not seen.
   [unresolved] An include that looks like a repository path resolves to a
                file of the tree.
   [roots]      cmake/sources.cmake names include roots.
@@ -481,6 +489,7 @@ def util_body_definitions(code, names):
     for m in pat.finditer(code):
         j = closing_paren(code, m.end() - 1)
         if j < 0 or not re.match(r"\s*(?:const\s*|noexcept\s*|override\s*)*"
+                                 r"(?:->\s*[\w:<>,&*\s]+)?"
                                  r"(?:\{|:(?!:))", code[j + 1:j + 400]):
             continue
         quals = [q.strip() for q in m.group(1).split("::") if q.strip()]
@@ -581,6 +590,9 @@ def self_test(files, roots):
          add(util_body, '#include "beers/data/model_ops.h"')),
         ("a body of a beers/util function outside beers/util", "util-body",
          add(kernel, "std::ostream& log_out() { return std::cout; }")),
+        ("a body of a beers/util function with a trailing return type "
+         "outside beers/util", "util-body",
+         add(kernel, "auto beers::util::log_now() -> double { return 0; }")),
         ("a body of a beers/util member function outside beers/util",
          "util-body", add(kernel, "beers::util::VerboseScope::~VerboseScope()"
                                   " {}")),
