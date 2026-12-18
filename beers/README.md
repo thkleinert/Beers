@@ -8,7 +8,7 @@ changed most.
 This directory is Beers, the LP-LP bilevel solver. Its bodies compile into `libbeers`
 together with the HiGHS code in `../third_party/highs/` (so a change here can break the build
 of every program that links the library, upstream's unit tests included), and the driver is
-`beers/app/RunBeers.cpp`. The complementarity machinery it depends on lives in Beers' own MIP
+`beers/app/RunBeers.cpp`, whose `main` runs the steps of `beers/app/run_steps.h`. The complementarity machinery it depends on lives in Beers' own MIP
 layer — see
 [Where the rest of the solver lives](#where-the-rest-of-the-solver-lives).
 

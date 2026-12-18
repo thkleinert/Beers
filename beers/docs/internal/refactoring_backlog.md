@@ -235,8 +235,6 @@ drivers and the state it reads, not the whole `HeuristicManager`. No structural 
 - **The bilevel types nested in the forked `HighsLp.h`** reach about 150
   translation units; they can move to their own header without a change at
   a call site.
-- **`main` of the executable** is one function of about 580 lines
-  (`beers/app/RunBeers.cpp`).
 - **The run log.** The Beers-written log goes through
   `beers::util::log_out()`; the blocks written through the HiGHS log follow
   the HiGHS log options. A caller that wants one stream sets both.
@@ -246,7 +244,7 @@ drivers and the state it reads, not the whole `HeuristicManager`. No structural 
 - **Tests that read verdicts from logs.** `TestProbeCapout` calls the probe
   pass directly but reads its counters from a trace file; three environment
   switches that exist for tests sit in production code (`solver.cpp`,
-  `RunBeers.cpp`, `SdCapBoundCuts.cpp`); about ten parameter variables stay
+  `beers/app/command_line.cpp`, `SdCapBoundCuts.cpp`); about ten parameter variables stay
   alive because tests use them.
 - **Shared test support is adopted by a third of the checkers.**
   `beers_check_lib.py` serves 11 of 32 Python checkers; four assertion

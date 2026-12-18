@@ -465,7 +465,8 @@ Until 2026-09-09 every non-throwing path returned 0, so a harness could not
 tell a proven optimum from a wall-clock timeout, an infeasible model or a
 numerical failure — it had to parse the report, and a run that produced no
 report at all looked the same as one that solved. `main` now maps the solver's
-`StatusCode` (`beers/app/RunBeers.cpp`, `exit_code_of`):
+`StatusCode` (`beers/app/solve_run.cpp`, `exit_code_of`; the codes in
+`beers/app/run_steps.h`):
 
 | Code | Meaning |
 |---|---|
