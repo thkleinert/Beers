@@ -17,6 +17,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Added
 
+- The test `beers_unit_lp_route_host` drives the cold route and the node
+  route through a test double of the routes' host (a small LP in memory)
+  and pins, status by status, the engine-status switches of the simplex
+  solver's own engine, the node route and the cleanup lane;
+  `beers_unit_lp_dual_simplex` calls the dual simplex's Farkas test and
+  check directly through the engine's test hooks.
 - The website links to the Beers preprint and provides its BibTeX citation.
 - `beers/docs/internal/history_squash.md` records the 2026-12-16 squash of
   the HiGHS history, with a map from old to new commit ids.
@@ -85,6 +91,17 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   `BilevelAnnotations`) are defined in their own installed header,
   `beers/lp_data/BilevelAnnotations.h`, in namespace `beers`; `HighsLp`
   includes it and keeps every name as a member type.
+- The node LP route (`BeersLpRoute`) keeps its state private and serves
+  the routes facade (`BeersLpRoutes`) through member functions per concern
+  (answer views, basis services, iterates, kept starts, structural events,
+  per-request scratch, configuration and its report lines).
+- The LP side's diagnostics `BEERS_LP_NODE_LP_REPORT`, `BEERS_LP_DUMP`,
+  `BEERS_LP_SLOW_LOG` and `BEERS_LP_PROBE_LOG` are read from the engine's
+  snapshot of the environment (`beers/lp/Env.cpp`), taken when the first
+  engine or adapter LP is built; a program that sets one of them must do
+  so before then. The simplex solver's routes host converts its call
+  statuses and the reduction's presolve status through named conversions
+  (`BeersHighsConversions`).
 - The environment settings that change the search (the table's `per
   solve` column in `solver_options.md`: `BEERS_DETERMINISTIC`,
   `BEERS_TICKS_PER_SEC`, `BEERS_SD_GATE_MIX`, `BEERS_COMPL_FBBT_ROUNDS` and
@@ -916,6 +933,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- CI on `main`: documentation- and website-only pull requests report the required check, and the unit tests no longer depend on the order of the cases (the fixes of #545 and #323 on `develop`).
 - The two-thread case of `beers_work_report` no longer fails under machine
   load: whether the second tree worker takes a node before a tree restarts
   depends on the schedule, so the test checks that the workers' split adds

@@ -6,7 +6,8 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file lp_iface/BeersLpRoutesReport.cpp
- * @brief BeersLpRoutes::reportRoutes: the engine lanes' report lines
+ * @brief BeersLpRoutes::reportRoutes and the node route's part of it
+ * (BeersLpRoute::reportNodeLines): the engine lanes' report lines
  * (BEERS_LP_NODE_LP_REPORT), one field list per line.
  *
  * Every line is "NAME key=value ...".  The keys are the ones the evaluation
@@ -104,12 +105,16 @@ class Line {
 }  // namespace lp_iface_beers_lp_report
 
 void BeersLpRoutes::reportRoutes() {
-  using lp_iface_beers_lp_report::Line;
   if (reported_) return;
   reported_ = true;
-  if (clean_->stats().solves > 0 && route_->report) clean_->report();
-  const BeersLpNodeStats& s = route_->stats;
-  if (!route_->enabled || !route_->report ||
+  if (clean_->stats().solves > 0 && route_->reporting()) clean_->report();
+  route_->reportNodeLines();
+}
+
+void BeersLpRoutes::BeersLpRoute::reportNodeLines() {
+  using lp_iface_beers_lp_report::Line;
+  const BeersLpNodeStats& s = stats;
+  if (!enabled || !report ||
       !(s.attempts > 0 || s.native_starts + s.slack_starts > 0))
     return;
   // One-line summary; the BEERS_LP_NODE_* lines below carry the detail.
@@ -127,8 +132,8 @@ void BeersLpRoutes::reportRoutes() {
       .i("no_state_declines", s.declined_no_state)
       .i("finite_iter", s.finite_iteration_attempts)
       .emit();
-  if (route_->ws) {
-    const beers::lp::Counters& c = route_->ws->ds.counters();
+  if (ws) {
+    const beers::lp::Counters& c = ws->ds.counters();
     if (s.probe_solves == 0) {
       // The node route's cutoff checks (checks skipped by the failure
       // estimate, unrefined bounds that needed the refined y).
@@ -147,7 +152,7 @@ void BeersLpRoutes::reportRoutes() {
       // The probe LP's workspace serves only probe solves: its cutoff
       // trigger counters (checks, claims, screens, screens that skipped).
       Line("BEERS_LP_NODE_PROBE_CUTOFF")
-          .i("level", route_->report_level)
+          .i("level", report_level)
           .i("checks", c.cutoffChecks)
           .i("below", c.cutoffBelow)
           .i("noclaim", c.cutoffNoClaim)
@@ -159,7 +164,7 @@ void BeersLpRoutes::reportRoutes() {
   }
   if (s.probe_solves > 0)
     Line("BEERS_LP_NODE_PROBE")
-        .i("level", route_->report_level)
+        .i("level", report_level)
         .i("solves", s.probe_solves)
         .i("shaped", s.probe_shaped)
         .i("accepted", s.probe_accepted)
@@ -189,7 +194,7 @@ void BeersLpRoutes::reportRoutes() {
     long long unshaped[5];
     for (int k = 0; k < 5; ++k) unshaped[k] = s.root_unshaped[k];
     Line("BEERS_LP_NODE_ROOT")
-        .i("level", route_->report_level)
+        .i("level", report_level)
         .i("solves", s.root_solves)
         .i("shaped", s.root_shaped)
         .i("accepted", s.root_accepted)
@@ -218,7 +223,7 @@ void BeersLpRoutes::reportRoutes() {
     long long unshaped[5];
     for (int k = 0; k < 5; ++k) unshaped[k] = s.mip_unshaped[k];
     Line("BEERS_LP_NODE_MIP_TREE")
-        .i("level", route_->report_level)
+        .i("level", report_level)
         .i("solves", s.mip_solves)
         .i("shaped", s.mip_shaped)
         .i("accepted", s.mip_accepted)
@@ -259,7 +264,7 @@ void BeersLpRoutes::reportRoutes() {
     long long unshaped[5];
     for (int k = 0; k < 5; ++k) unshaped[k] = s.dive_unshaped[k];
     Line("BEERS_LP_NODE_DIVE")
-        .i("level", route_->report_level)
+        .i("level", report_level)
         .i("solves", s.dive_solves)
         .i("shaped", s.dive_shaped)
         .i("accepted", s.dive_accepted)
@@ -283,7 +288,7 @@ void BeersLpRoutes::reportRoutes() {
         .named("unshaped", kUnshaped, unshaped, 5)
         .emit();
   }
-  const BeersLpColdStats& cs = route_->cold().stats();
+  const BeersLpColdStats& cs = cold().stats();
   if (cs.solves > 0) {
     // The cold route: the stages of its solves and the stages that gave up
     // by engine reason.
@@ -296,7 +301,7 @@ void BeersLpRoutes::reportRoutes() {
       for (int k = 1; k <= nreasons; ++k)
         failed[a][k - 1] = cs.unreliable[a][k];
     Line("BEERS_LP_NODE_COLD")
-        .i("level", route_->report_level)
+        .i("level", report_level)
         .i("solves", cs.solves)
         .i("shaped", cs.shaped)
         .i("accepted", cs.accepted)
@@ -319,15 +324,15 @@ void BeersLpRoutes::reportRoutes() {
         .emit();
   }
   Line("BEERS_LP_NODE_MIP")
-      .i("level", route_->report_level)
+      .i("level", report_level)
       .i("drops", s.drops_all)
       .i("row_add", s.drops_row_add)
       .i("row_delete", s.drops_row_delete)
       .emit();
 
   // The live workspace's counters join the totals of the dropped ones.
-  route_->accumulateWorkspace();
-  const BeersLpStartStore::Stats& st = route_->store.stats();
+  accumulateWorkspace();
+  const BeersLpStartStore::Stats& st = store.stats();
   Line("BEERS_LP_NODE_ROWS")
       .i("append_batches", s.row_append_batches)
       .i("rows_appended", s.rows_appended)

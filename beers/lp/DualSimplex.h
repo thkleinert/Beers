@@ -752,6 +752,12 @@ class DualSimplex {
   Config& config() { return cfg_; }
   const Config& config() const { return cfg_; }
 
+ private:
+  // The verdict of the Farkas test (defined with farkasTest below; named
+  // here for the test hooks).
+  enum class Farkas;
+
+ public:
   // ---- Tests ----
   // Fault injection settings, read by the engine; the tests set them
   // through testHooks().
@@ -807,6 +813,20 @@ class DualSimplex {
     // counters.
     bool lagrangianBound(double& bound) { return ds_.lagrangianBound(bound); }
     bool verifyFullPass() { return ds_.verifyFullPass(); }
+    // The Farkas test and its check, called on the engine's state as it is
+    // (a state with a factor: hasState()).  farkasTest: the test of the
+    // basic variable at position r, leaving with direction sign (+1 above
+    // its upper bound, -1 below its lower one), on the BTRAN row e_r^T
+    // B^{-1} that the loop's prepareRow leaves in the row scratch (computed
+    // here the same way).  farkasCheck: the check of the multiplier vector
+    // ybar (original row units, one entry per row; scaled as the callers
+    // fill the ray scratch, the row scratch cleared, no refinement) with
+    // the basic variable at position r as the leaving one.  Both write
+    // what they write inside a solve: the ray (farkasRay), the check's
+    // scratch and the counters.
+    using Farkas = DualSimplex::Farkas;
+    Farkas farkasTest(int r, double sign);
+    Farkas farkasCheck(int r, double sign, const std::vector<double>& ybar);
 
    private:
     DualSimplex& ds_;

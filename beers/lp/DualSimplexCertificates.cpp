@@ -46,6 +46,21 @@ DualSimplex::Farkas DualSimplex::farkasTest(int r, double sign) {
   return farkasCheck(p, sign, nullptr);
 }
 
+DualSimplex::Farkas DualSimplex::TestHooks::farkasTest(int r, double sign) {
+  ds_.rowRhs_.clear();
+  ds_.rowRhs_.set(r, 1.0);
+  ds_.factor_.solveRow(ds_.rowRhs_, ds_.rho_, SolveClass::kRow);
+  return ds_.farkasTest(r, sign);
+}
+
+DualSimplex::Farkas DualSimplex::TestHooks::farkasCheck(
+    int r, double sign, const std::vector<double>& ybar) {
+  for (int i = 0; i < ds_.m_; ++i)
+    ds_.rayDense_[size_t(i)] = ybar[size_t(i)] * ds_.scale_[size_t(ds_.n_ + i)];
+  ds_.rho_.clear();
+  return ds_.farkasCheck(ds_.state_.head[size_t(r)], sign, nullptr);
+}
+
 // A structural j with an infinite side whose z_j = ybar^T a_j is beyond
 // the rounding bound voids the ray (farkasCheck).  When z_j is the
 // residue of a cancellation between rows (BTRAN error of ybar on a

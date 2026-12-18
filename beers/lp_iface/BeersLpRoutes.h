@@ -55,6 +55,7 @@ struct BeersLpColdStats;
 struct BeersLpNodeStats;
 namespace beers { namespace lp {
 class DualSimplex;
+struct Result;
 }}
 
 // What the routes read from and write to the LP's owner.  The views are
@@ -339,6 +340,14 @@ class BeersLpRoutes {
   // Test hook (fault injection): the cold route discards the solves of
   // these stages (bit 1 << LpColdStage) as declines.
   void failColdStagesForTesting(int stages);
+  // Test hooks: the answer the node route (false: no live state or no
+  // workspace) and the cleanup lane (false: no lane engine; else whether
+  // the lane answers) give an engine result `res` of a request.
+  bool nodeAnswerForTesting(const beers::lp::Result& res,
+                            LpSolveResult& result) const;
+  bool cleanupAnswerForTesting(const LpSolveRequest& request,
+                               const beers::lp::Result& res,
+                               LpSolveResult& result);
   // Test hook: `hook` is called by solve after it has taken its start
   // time, before any route sees the request, so a test can make the
   // routes spend wall time before they leave or answer it (nullptr, the
