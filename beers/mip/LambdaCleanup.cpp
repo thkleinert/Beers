@@ -21,6 +21,7 @@
 
 #include "beers/data/aux_lp.h"
 #include "beers/util/env_flag.hpp"
+#include "beers/util/env_snapshot.h"
 #include "beers/util/log_layout.hpp"
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "mip/HighsDomain.h"
@@ -1120,10 +1121,8 @@ LambdaCleanup::Result LambdaCleanup::run(
     // air04 / air05 / ic97 and costs pg5 a ~1.1x gap on every seed (owner
     // decision 2026-11-10: 1.1 kept, pg5 the recorded cost;
     // docs/lambda_cleanup.md).
-    static const double noncand_w = [] {
-      return beers::util::beers_env_number(
-          "BEERS_LAMBDA_CLEANUP_NONCAND_W", 1.1);
-    }();
+    const double noncand_w =
+        beers::util::env_snapshot().lambda_cleanup_noncand_w;
     // Incremental weight pass (bitwise): with the incremental pair values,
     // w and applied_cost hold the previous pass's weights, and only the
     // columns of pairs re-evaluated since then can change.  Each such column is re-summed over its own pairs in

@@ -24,6 +24,7 @@
 #include "../extern/pdqsort/pdqsort.h"
 #include "Highs.h"
 #include "beers/util/env_flag.hpp"
+#include "beers/util/env_snapshot.h"
 #include "beers/mip/SdRootAggregate.h"
 #include "io/HighsIO.h"
 #include "lp_data/HConst.h"
@@ -64,13 +65,9 @@ namespace {
 // of scratch interval-tightening (FBBT) rounds run over local copies of the
 // hard bounds before the pair rules of each tighten call.  0 restores the
 // pre-C2 one-level residual certificates exactly (and skips the scratch pass
-// entirely).  Read-once env override.
+// entirely).  BEERS_COMPL_FBBT_ROUNDS, default 2, read once per solve.
 HighsInt complFbbtRounds() {
-  static HighsInt v = [] {
-    return (HighsInt)beers::util::beers_env_integer(
-        "BEERS_COMPL_FBBT_ROUNDS", 2);
-  }();
-  return v;
+  return (HighsInt)beers::util::env_snapshot().compl_fbbt_rounds;
 }
 
 // Work budget for the scratch FBBT pass, in matrix-nonzero visits per
