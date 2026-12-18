@@ -65,23 +65,9 @@ drivers and the state it reads, not the whole `HeuristicManager`. No structural 
 - **Beers code left inside upstream functions** (issue #453). The Beers
   blocks of `solvingReport`, `printDisplayLine`, `runSetup`,
   `queryExternalSolution`, `HighsSearch::evaluateNode` and `branch` that
-  stand on their own are member functions; what is left is woven into
-  upstream statements or is a few lines, and a cut would need shared
-  mutable locals, reordered statements or a function per line:
-  - `solvingReport`: the report's line shapes with the bilevel label width
-    (`bl`, `lw`, `row`, `cont`, `num`, about 15 lines) through which every
-    upstream row prints; the preparation time folded into the -V Timing
-    tree (about 10 lines); the LP-iteration breakdown and synthetic ticks
-    split into a -V branch and a plain-MIP branch (about 35 lines); the
-    bilevel status text, the unbounded reason, the complementarity
-    violation, the guessed-cutoff iterations and the heuristics report
-    call (3 to 6 lines each).
-  - `printDisplayLine`: the header's terminal styling (about 35 lines) and
-    the bold source and best-solution fields with the dimmed diagnostic
-    field (about 35 lines), both wrapped around upstream's format strings;
-    the tree-view branch around upstream's row print; the root-phase
-    suppression with its callback (8 lines, a return); the
-    complementarity header strings and the tree snapshot call.
+  stand on their own are member functions, and the Beers lines that stay
+  in `solvingReport` and `printDisplayLine` are listed under "Leave
+  alone". Open:
   - `runSetup`: the symmetry gate with the capacity-cut guard (about 25
     lines, mostly comment), which rewrites upstream's `detectSymmetries`
     statement and reads its local `num_binary`; the model sentence with
@@ -220,3 +206,20 @@ views them. The lambda probe's node routine (`lambdaProbeNode`) reads the solver
 through `PairModelView` but changes the node's `HighsDomain`, whose
 propagation reaches the MIP data through the domain's solver pointer, so the
 probe runs only inside a MIP solve.
+
+Inside the upstream functions of the MIP layer, these Beers lines stay
+woven into upstream statements (issue #453); each is one statement or a
+condition on one, so a function would hold a single line or would have to
+take upstream's statement with it:
+
+- `HighsMipSolver::solvingReport`: the bilevel flag `bl` that ten rows
+  read; the bilevel status text, the unbounded reason row, the
+  complementarity-violation continuation, the guessed-cutoff iterations and
+  the heuristics report call, each one statement at the upstream row it
+  changes or follows; the preparation time added to upstream's -V Timing
+  line, one term of that line.
+- `HighsMipSolverData::printDisplayLine`: the tree-view branch, which
+  encloses upstream's two row prints; the root-phase suppression, whose
+  body is upstream's logging callback followed by a return, so only the
+  condition is Beers; the complementarity header strings, arguments of
+  upstream's header format; the tree snapshot call, one statement.
