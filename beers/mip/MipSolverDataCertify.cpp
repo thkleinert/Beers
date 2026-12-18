@@ -14,11 +14,16 @@
 
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "beers/mip/HeuristicCandidate.h"
+#include "beers/mip/LambdaCleanup.h"
 #include "beers/mip/RepairLp.h"
 #include "lp_data/HighsLpUtils.h"
 #include "mip/HighsMipSolverData.h"
 
 using namespace beers::mip;
+
+UserSolutionState::UserSolutionState()
+    : user_solution_cleanup_worker_(new LambdaCleanupWorker()) {}
+UserSolutionState::~UserSolutionState() = default;
 
 bool HighsMipSolverData::userSolutionCertifierCallback(
     void* mipdata, const std::vector<double>& sol) {
@@ -27,11 +32,11 @@ bool HighsMipSolverData::userSolutionCertifierCallback(
   // ticks -- reported back to the caller (HighsCallbackInput::
   // user_solution_cert_ticks), so it can budget certifications in work
   // rather than wall time.
-  const double ticks0 = md.user_solutions_.user_solution_cleanup_worker_.ticks();
+  const double ticks0 = md.user_solutions_.user_solution_cleanup_worker_->ticks();
   const bool ok = md.certifyUserSolution(sol);
   if (md.mipsolver.callback_)
     md.mipsolver.callback_->data_in.user_solution_cert_ticks +=
-        md.user_solutions_.user_solution_cleanup_worker_.ticks() - ticks0;
+        md.user_solutions_.user_solution_cleanup_worker_->ticks() - ticks0;
   return ok;
 }
 
@@ -134,27 +139,27 @@ bool HighsMipSolverData::certifyUserSolution(
     const bool repair_on =
         mipsolver.options_mip_->bilevel_user_solution_dual_repair;
     repair_note = !repair_on ? "disabled"
-                  : !lambda_cleanup_.built
-                      ? lambda_cleanup_.notBuiltReason()
+                  : !lambda_cleanup_->built
+                      ? lambda_cleanup_->notBuiltReason()
                   : integrality_violation_ > certtol
                       ? "integrality violation is out of its reach"
                       : "not attempted";
-    if (repair_on && lambda_cleanup_.built &&
+    if (repair_on && lambda_cleanup_->built &&
         integrality_violation_ <= certtol) {
       // A separate vector: repairAtFixedPrimal reads `sol` while it
       // builds the LP and writes the result at the end, so the two must
       // not alias, and a failed repair must leave the candidate's own
       // values intact for the report below.
       std::vector<double> repaired_reduced = reduced_user_solution;
-      const bool lp_ok = lambda_cleanup_.repairAtFixedPrimal(
-          *this, reduced_user_solution, user_solutions_.user_solution_cleanup_worker_,
+      const bool lp_ok = lambda_cleanup_->repairAtFixedPrimal(
+          *this, reduced_user_solution, *user_solutions_.user_solution_cleanup_worker_,
           repaired_reduced, repair_residual);
       // Report what the LP ACTUALLY said.  An infinite residual covers
       // three different outcomes -- the iteration limit (no verdict), a
       // proven-infeasible column system (this point has no KKT completion at
       // all) and a setup failure -- and calling all three "no verdict" both
       // hides a real proof and lets an iteration-limit-out read as one.
-      repair_note = lambda_cleanup_.repairNote();
+      repair_note = lambda_cleanup_->repairNote();
       if (lp_ok) {
         // Re-certify in the ORIGINAL space, with the same function and
         // the same tolerance that rejected the candidate a few lines up.

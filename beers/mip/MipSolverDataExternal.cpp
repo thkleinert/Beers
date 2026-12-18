@@ -23,6 +23,7 @@
 #include "beers/util/det_effort.hpp"
 #include "beers/util/env_flag.hpp"
 #include "beers/mip/HeuristicCandidate.h"
+#include "beers/mip/LambdaCleanup.h"
 #include "beers/mip/MipHeuristicHook.h"
 #include "mip/HighsMipSolverData.h"
 #include "presolve/HighsPostsolveStack.h"
@@ -389,7 +390,7 @@ void HighsMipSolverData::reportUserSolutionRepair(const bool added,
                                                   const double repair_residual) {
   if (user_solutions_.user_solution_cert_.repaired) {
     if (added) {
-      ++lambda_cleanup_.repair_accepted_;
+      ++lambda_cleanup_->repair_accepted_;
       if (reportCandidate(mipsolver)) {
         highsLogUser(mipsolver.options_mip_->log_options,
                      HighsLogType::kInfo,

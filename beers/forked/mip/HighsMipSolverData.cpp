@@ -33,6 +33,8 @@
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "beers/mip/ComplementarityBranching.h"
 #include "beers/mip/HeuristicCandidate.h"
+#include "beers/mip/LambdaCleanup.h"
+#include "beers/mip/LambdaProbe.h"
 #include "mip/CutSafety.h"
 #include "beers/mip/MipHeuristicHook.h"
 #include "mip/HighsPseudocost.h"
@@ -100,6 +102,9 @@ HighsMipSolverData::HighsMipSolverData(HighsMipSolver& mipsolver)
       upper_limit(kHighsInf),
       optimality_limit(kHighsInf),
       debugSolution(mipsolver) {
+  lambda_cleanup_.reset(new LambdaCleanup());
+  lambda_probe_.reset(new LambdaProbe());
+  root_overlay_worker_.reset(new LambdaCleanupWorker());
   // The node-profile rule (MipCounters::node_profile_): the diagnostic is on
   // and the tree runs at one thread.  A thread without a scheduler (a
   // HighsMipSolverData built outside a solve) is one thread; the worker
@@ -119,6 +124,8 @@ HighsMipSolverData::HighsMipSolverData(HighsMipSolver& mipsolver)
   // The master worker's joint LP books the solve's own work (SolveWork.h).
   getLp().setWorkTally(&counters_.solve_work.workers.front());
 }
+
+HighsMipSolverData::~HighsMipSolverData() = default;
 
 std::string HighsMipSolverData::solutionSourceToString(
     const int solution_source, const bool code) const {

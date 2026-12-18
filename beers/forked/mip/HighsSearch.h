@@ -18,8 +18,6 @@
 #include "mip/HighsConflictPool.h"
 #include "mip/HighsDebugSol.h"
 #include "mip/HighsDomain.h"
-#include "beers/mip/LambdaCleanup.h"
-#include "beers/mip/LambdaProbe.h"
 #include "beers/node/node_relaxation.h"
 #include "mip/HighsLpRelaxation.h"
 #include "mip/HighsMipSolver.h"
@@ -149,8 +147,9 @@ class HighsSearch {
   // Node LP iteration count at the start of the current node's evaluation
   // (not reset by a lambda-probe re-evaluation); -1 before the first.
   int64_t nodeEvalIters0_ = -1;
-  // lambda-side node probing (bilevel_lambda_probing): this search's skip state.
-  beers::mip::LambdaProbeWorker lambdaProbeWorker_;
+  // lambda-side node probing (bilevel_lambda_probing): this search's skip
+  // state, created by the constructor.
+  std::unique_ptr<beers::mip::LambdaProbeWorker> lambdaProbeWorker_;
   // Complementarity pair branching (beers/mip/ComplementarityBranching.h):
   // this search's policy instance and candidate buffers, created on the
   // first pair branch.  shared_ptr only because the type is incomplete here.
@@ -257,6 +256,7 @@ class HighsSearch {
 
  public:
   HighsSearch(HighsMipWorker& mipworker, HighsPseudocost& pseudocost);
+  ~HighsSearch();
 
   double getCutoffBound() const;
 

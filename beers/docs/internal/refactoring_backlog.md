@@ -62,13 +62,6 @@ drivers and the state it reads, not the whole `HeuristicManager`. No structural 
 
 ## MIP layer (`beers/mip`, `beers/forked/mip`)
 
-- **`LambdaCleanup.h` and `LambdaProbe.h` in `HighsMipSolverData.h`.**
-  `lambda_cleanup_`, `lambda_probe_` and `root_overlay_worker_` are members
-  by value.  Owned pointers alone would not keep the two headers from the
-  includers: `HighsSearch.h` (a `LambdaProbeWorker` by value) and
-  `UserSolutionState.h` (a `LambdaCleanupWorker` by value) include them too.
-  Keeping the two headers from the includers takes the workers out of
-  those two headers as well.
 - **Pair model view.** `LambdaCleanup` and `LambdaProbe` take the whole
   `HighsMipSolverData` and only read it, apart from their own state and
   the solver's profiling clocks. `LambdaCleanup` reads the

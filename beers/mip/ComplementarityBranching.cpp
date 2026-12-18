@@ -1136,7 +1136,7 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
     // original-space feasibility, so a rejected overlay just falls through
     // to raw branching.
     std::vector<double> overlay(sol);
-    LambdaCleanup& lc = mipdata.lambda_cleanup_;
+    LambdaCleanup& lc = *mipdata.lambda_cleanup_;
     if (relaxation_->overlayBranchingDuals(overlay) &&
         mipdata.complementarityFeasible(overlay)) {
       lc_pv = nullptr;
