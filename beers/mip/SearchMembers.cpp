@@ -358,7 +358,7 @@ HighsSearch::LeafExit HighsSearch::evaluateLeaf(
     // the pairs the point violates in the original space; a branch
     // pins a member exactly, which no tolerance can undo.  With no
     // such pair (the violation is elsewhere) nothing can be branched
-    // on, and the node is closed as before.
+    // on, and the node is closed like an accepted leaf.
     // Pair models only: without pairs a rejected leaf is closed as in
     // stock HiGHS, with no retry and no extra work.
     if (!mipsolver.model_->bilevel_.hasComplementarityPairs())
@@ -378,7 +378,7 @@ HighsSearch::LeafExit HighsSearch::evaluateLeaf(
       mipsolver.mipdata_->originalSpaceViolatedPairs(sol, rejectedLeafPairs_);
       // Decide branchability HERE, so that a leaf with nothing to
       // branch on is closed by evaluateNode's own prune (treeweight
-      // credit, debug-solution check) as before, not by branch().
+      // credit, debug-solution check), not by branch().
       filterBranchableRejectedPairs(sol);
     }
     // No closure without attainment: the leaf closes its node only
