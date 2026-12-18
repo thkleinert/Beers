@@ -174,16 +174,6 @@ drivers and the state it reads, not the whole `HeuristicManager`. No structural 
   interrupt, leaves its default branch unanswered, reports the dual status
   Feasible for Optimal and Cutoff and Infeasible for Unbounded, and keeps
   the engine's objective for Optimal and Unbounded.
-- **The routes facade reads and writes the node route's state directly**
-  in 127 places (`BeersLpRoutes.cpp` 113, `BeersLpRoutesReport.cpp` 14):
-  the live state and its answer for the answer views and the basis
-  services (`live` 48, `current` 6, `last_result` 1, `cold_current` 3,
-  `saved` 6), the start store (8), the workspace (6), the node counters
-  (13: the column, coefficient and row event counts, the probe walls, the
-  parent requests, `nodeStats` and the report), the configuration
-  (`enabled` 14, `aux_class` 4, `report` 3, `report_level` 10) and the
-  per-request scratch (`step_max` 2, `row_del` 2, `primal_tolerance_moved`
-  1). The node route owns every group; none has an accessor.
 - **The routes' host interface** (25 functions and the destructor) has one
   implementation and no test double. The cold route (`BeersLpColdRoute`)
   calls 13 of them itself (`basisValid`, `chargeEngine`, `effort`,
