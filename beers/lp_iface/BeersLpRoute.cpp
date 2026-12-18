@@ -30,7 +30,6 @@ BeersLpRoutes::BeersLpRoute::BeersLpRoute(BeersLpRoutes& routes)
     : b(routes),
       store(live, saved, ws),
       cold_route_(new BeersLpColdRoute(*this)) {
-  enabled = true;
   report = BeersLpAdapterConfig::get().report;
 }
 
