@@ -28,6 +28,7 @@
 #include "beers/util/det_effort.hpp"
 #include "beers/util/feature_controls.h"
 #include "beers/util/env_flag.hpp"
+#include "beers/util/env_snapshot.h"
 #include "beers/lp_iface/LpRequestDump.h"
 #include "lp_data/HighsSolve.h"
 #include "mip/HighsCutPool.h"
@@ -159,9 +160,6 @@ const HighsLpRelaxation::FaceLaneEnv& HighsLpRelaxation::faceLaneEnv() {
   static const FaceLaneEnv env = [] {
     FaceLaneEnv f;
     f.stats = ::beers::util::beers_env_on("BEERS_FACE_CANON_STATS", false);
-    f.iteration_limit = (LpCount)std::max(
-        0, ::beers::util::beers_env_integer(
-               "BEERS_FACE_CANON_ITERS", (int)f.iteration_limit));
     return f;
   }();
   return env;
@@ -325,7 +323,10 @@ bool HighsLpRelaxation::faceCanonicalLane(
     stats.setup_seconds += std::chrono::duration<double>(
                                std::chrono::steady_clock::now() - t0)
                                .count();
-    const LpCount iteration_limit = faceLaneEnv().iteration_limit;
+    // BEERS_FACE_CANON_ITERS, default 20000: a test hook that makes every
+    // face LP fail.
+    const LpCount iteration_limit = (LpCount)std::max(
+        0, ::beers::util::env_snapshot().face_canon_iters);
     LpSolveRequest request;
     request.start = LpStart::kWarm;
     request.method = LpMethod::kDualSimplex;

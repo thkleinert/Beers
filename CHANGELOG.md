@@ -91,6 +91,14 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   so before then. The simplex solver's routes host converts its call
   statuses and the reduction's presolve status through named conversions
   (`BeersHighsConversions`).
+- The environment settings that change the search (the table's `per
+  solve` column in `solver_options.md`: `BEERS_DETERMINISTIC`,
+  `BEERS_TICKS_PER_SEC`, `BEERS_SD_GATE_MIX`, `BEERS_COMPL_FBBT_ROUNDS` and
+  eight more) are read once per solve, at its entry, into one snapshot
+  (`beers/util/env_snapshot.h`) that the solve, its sub-MIPs and its
+  threads read; two solves in one process with different values give the
+  results of two fresh processes, where some of them were latched for the
+  process and `BEERS_SD_GATE_MIX` was read at every call.
 - `HighsMipSolverData`, `HighsSearch` and `UserSolutionState` own the
   lambda clean-up structure, the lambda probe structure and their workers
   through pointers, so their headers do not include `LambdaCleanup.h` and

@@ -6,6 +6,7 @@
 #include "beers/mip/SdRootAggregate.h"
 
 #include "beers/util/env_flag.hpp"
+#include "beers/util/env_snapshot.h"
 #include "beers/util/log_layout.hpp"
 #include "beers/lp_iface/BeersHighsConversions.h"
 #include "beers/lp_iface/BeersObjectLp.h"
@@ -429,8 +430,7 @@ bool deriveSdBlockAndCorners(const HighsLp& base,
   // deleted: it saw strictly less than this one.  BEERS_SD_GATE_MIX=0 reverts
   // to the classic-only coverage rule (an ablation; C1/C2 facets are still
   // emitted for the links the classic rule covers).
-  const bool gate_mix =
-      beers::util::beers_env_on("BEERS_SD_GATE_MIX", true);
+  const bool gate_mix = beers::util::env_snapshot().sd_gate_mix;
   for (HighsInt p = 0; p < nl; ++p) {
     if (!sdLinkCovered(u_lo[p], u_hi[p], e_lo[p], e_hi[p], v_lo[p], v_hi[p],
                        tmpl.links[p].has_compl_form, gate_mix)) {
@@ -699,8 +699,7 @@ bool sdRootAggIndicesDeliverable(const HighsLogOptions& log_options,
 }  // namespace
 
 bool sdTemplateCoveredOnStoredBoxes(const HighsLp::SdTemplate& tmpl) {
-  const bool gate_mix =
-      beers::util::beers_env_on("BEERS_SD_GATE_MIX", true);
+  const bool gate_mix = beers::util::env_snapshot().sd_gate_mix;
   for (const HighsLp::SdLink& lk : tmpl.links) {
     const double ul = lk.u_lb, uh = lk.u_ub;
     const double el = lk.expr_lb, eh = lk.expr_ub;
