@@ -31,6 +31,7 @@
 #include "beers/util/env_flag.hpp"
 #include "beers/util/log_layout.hpp"
 #include "beers/lp_iface/BeersObjectLp.h"
+#include "beers/lp_iface/LpRequestDump.h"
 #include "beers/mip/ComplProbeSettings.h"
 #include "beers/mip/ComplementarityBranching.h"
 #include "beers/mip/HeuristicCandidate.h"
@@ -72,7 +73,7 @@ namespace beers {
 namespace mip {
 FILE* probeCensusFile() {
   static FILE* f = [] {
-    const char* path = beers::util::beers_env_value("BEERS_LP_PROBE_LOG");
+    const char* path = lpProbeLogPath();
     return path ? std::fopen(path, "w") : nullptr;
   }();
   return f;

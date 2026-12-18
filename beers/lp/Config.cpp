@@ -4,12 +4,17 @@
 #include <cstdlib>
 
 #include "beers/lp/Env.h"
+#include "beers/lp/Timers.h"
 
 namespace beers { namespace lp {
 
 const Config& Config::defaults() {
   static const Config config = [] {
     Config c;
+    // The cycle counters' switch, process-wide, set here once when the
+    // variable is set (a tool that called setTimers before reads the same
+    // variable by the same rule).
+    if (envValue("BEERS_LP_TIMERS")) setTimers(envOn("BEERS_LP_TIMERS", false));
     c.driftLog = envOn("BEERS_LP_DRIFT_LOG", c.driftLog);
     // Diagnostics: one line per ordinary dual iteration (densities of
     // rho / alphaRow / alphaCol, leaving weight and violation, ratio-test

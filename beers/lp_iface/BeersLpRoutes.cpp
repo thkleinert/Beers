@@ -35,12 +35,9 @@ void prepareDense(LpIndex dim, LpSparseVector& v) {
 // ---- Lifecycle ------------------------------------------------------------------
 
 BeersLpRoutes::BeersLpRoutes(BeersLpRouteHost& host) : host_(host) {
-  const BeersLpAdapterConfig& env = BeersLpAdapterConfig::get();
   route_.reset(new BeersLpRoute(*this));
-  route_->enabled = true;
   clean_.reset(new BeersLpCleanupLane(host_, host_));
-  clean_->setEnabled(route_->enabled);
-  route_->report = env.report;
+  clean_->setEnabled(route_->nodeLpEnabled());
 }
 
 BeersLpRoutes::~BeersLpRoutes() {
@@ -121,11 +118,11 @@ const LpBasis& BeersLpRoutes::engineBasisForHost(const LpBasis& basis) {
 
 void BeersLpRoutes::enableNodeLp(bool on) {
   dropEngineState();
-  route_->enabled = on;
+  route_->enableNodeLp(on);
   if (!on) clean_->setEnabled(false);
 }
 
-bool BeersLpRoutes::nodeLpEnabled() const { return route_->enabled; }
+bool BeersLpRoutes::nodeLpEnabled() const { return route_->nodeLpEnabled(); }
 
 void BeersLpRoutes::enableCleanup(bool on) {
   applyPendingDrop();
@@ -136,10 +133,12 @@ void BeersLpRoutes::enableCleanup(bool on) {
 bool BeersLpRoutes::cleanupEnabled() const { return clean_->enabled(); }
 
 void BeersLpRoutes::setAuxiliaryClass(LpRouteClass cls) {
-  if (lpRouteHeuristicClass(cls)) route_->aux_class = cls;
+  route_->setAuxiliaryClass(cls);
 }
 
-void BeersLpRoutes::setReportLevel(int level) { route_->report_level = level; }
+void BeersLpRoutes::setReportLevel(int level) {
+  route_->setReportLevel(level);
+}
 
 bool BeersLpRoutes::routesHints(uint32_t hints) const {
   // The engine takes pair-tree, integer-tree, root, probe and
@@ -147,7 +146,7 @@ bool BeersLpRoutes::routesHints(uint32_t hints) const {
   const uint32_t node = kLpHintBilevelPairTree | kLpHintComplProbe |
                         kLpHintBilevelRoot | kLpHintMipTree | kLpHintDive |
                         kLpHintColdStart | kLpHintAuxiliary;
-  if ((hints & node) && !route_->enabled) return false;
+  if ((hints & node) && !route_->nodeLpEnabled()) return false;
   if ((hints & kLpHintBilevelCleanup) && !clean_->enabled()) return false;
   return (hints & (node | kLpHintBilevelCleanup)) != 0;
 }
@@ -155,11 +154,8 @@ bool BeersLpRoutes::routesHints(uint32_t hints) const {
 void BeersLpRoutes::copySwitchesTo(BeersLpRoutes& copy) {
   // The copy takes these switches, never the engine state; it joins the
   // engine's table slot of this LP.
-  copy.route_->enabled = route_->enabled;
   copy.clean_->setEnabled(clean_->enabled());
-  copy.route_->report_level = route_->report_level;
-  copy.route_->aux_class = route_->aux_class;
-  route_->shareTableWith(*copy.route_);
+  route_->copySwitchesTo(*copy.route_);
 }
 
 // ---- Settings and drops ---------------------------------------------------------
@@ -184,7 +180,7 @@ void BeersLpRoutes::noteTolerances(double primal_old, double primal_new,
   } else if (primal_changed) {
     if (pending_drop_ == PendingDrop::kNone)
       pending_drop_ = PendingDrop::kCleanupLane;
-    route_->primal_tolerance_moved = true;
+    route_->notePrimalToleranceMoved();
   }
 }
 
@@ -256,8 +252,7 @@ bool BeersLpRoutes::beforeCoefficient(bool in_range, LpIndex num_row,
 }
 
 void BeersLpRoutes::afterCoefficient(bool engine, bool ok, LpBasis& carried) {
-  if (engine && ok && route_->installCarried(carried))
-    ++route_->stats.coef_events;
+  if (engine && ok) route_->takeCoefficientEvent(carried);
 }
 
 bool BeersLpRoutes::beforeRowAdd(bool valid, LpIndex num_row,
@@ -280,12 +275,8 @@ void BeersLpRoutes::afterRowAdd(bool engine, bool ok, LpIndex num,
                                 LpIndex num_nz, const LpIndex* start,
                                 const LpIndex* index, const double* value) {
   if (engine &&
-      (!ok ||
-       !route_->appendRows(num, lower, upper, num_nz, start, index, value))) {
-    ++route_->stats.row_event_drops;
-    route_->noteStructuralDrop(&BeersLpNodeStats::drops_row_add);
+      !route_->takeRowAdd(ok, num, lower, upper, num_nz, start, index, value))
     dropEngineState();
-  }
 }
 
 bool BeersLpRoutes::beforeRowDelete(LpIndex num_row, LpIndex num_col,
@@ -296,8 +287,7 @@ bool BeersLpRoutes::beforeRowDelete(LpIndex num_row, LpIndex num_col,
   const bool engine = route_->rowEventReady(num_row, num_col) &&
                       del.size() == size_t(num_row);
   if (engine) {
-    route_->prepareRowEvent();
-    route_->row_del = del;
+    route_->prepareRowDelete(del);
   } else {
     route_->noteStructuralDrop(&BeersLpNodeStats::drops_row_delete);
     dropEngineState();
@@ -306,11 +296,7 @@ bool BeersLpRoutes::beforeRowDelete(LpIndex num_row, LpIndex num_col,
 }
 
 void BeersLpRoutes::afterRowDelete(bool engine, bool ok) {
-  if (engine && (!ok || !route_->deleteRows(route_->row_del))) {
-    ++route_->stats.row_event_drops;
-    route_->noteStructuralDrop(&BeersLpNodeStats::drops_row_delete);
-    dropEngineState();
-  }
+  if (engine && !route_->takeRowDelete(ok)) dropEngineState();
 }
 
 bool BeersLpRoutes::beforeColAdd(bool valid, LpIndex num_row,
@@ -331,18 +317,7 @@ void BeersLpRoutes::afterColAdd(bool engine, bool ok, LpBasis& carried,
                                 LpIndex num, const double* lower,
                                 const double* upper) {
   if (!engine || !ok) return;
-  // At the finite lower bound, else at the finite upper bound, else a free
-  // column at zero.
-  for (LpIndex a = 0; a < num; ++a)
-    carried.col_status.push_back(lower[a] > -kLpInfiniteBound
-                                     ? LpBasisStatus::kLower
-                                 : upper[a] < kLpInfiniteBound
-                                     ? LpBasisStatus::kUpper
-                                     : LpBasisStatus::kZero);
-  if (route_->installCarried(carried)) {
-    ++route_->stats.col_add_events;
-    route_->stats.cols_appended += num;
-  }
+  route_->takeColumnAdd(carried, num, lower, upper);
 }
 
 bool BeersLpRoutes::beforeColDelete(LpIndex num_row,
@@ -364,16 +339,13 @@ bool BeersLpRoutes::beforeColDelete(LpIndex num_row,
 
 void BeersLpRoutes::afterColDelete(bool engine, bool ok, LpBasis& carried,
                                    LpIndex deleted) {
-  if (engine && ok && route_->installCarried(carried)) {
-    ++route_->stats.col_delete_events;
-    route_->stats.cols_deleted += deleted;
-  }
+  if (engine && ok) route_->takeColumnDelete(carried, deleted);
 }
 
 // ---- Basis --------------------------------------------------------------------
 
 bool BeersLpRoutes::holdsBasis() const {
-  return (clean_->current() && clean_->hasState()) || route_->live != nullptr;
+  return (clean_->current() && clean_->hasState()) || route_->hasLive();
 }
 
 void BeersLpRoutes::getBasis(LpBasis& basis) const {
@@ -381,8 +353,7 @@ void BeersLpRoutes::getBasis(LpBasis& basis) const {
     clean_->getBasis(basis);
     return;
   }
-  route_->live->getBasis(basis, payloadKind());
-  route_->store.remember();
+  route_->getBasis(basis, payloadKind());
 }
 
 void BeersLpRoutes::exportBasis(LpBasis& basis) const {
@@ -390,7 +361,7 @@ void BeersLpRoutes::exportBasis(LpBasis& basis) const {
     clean_->getBasis(basis);
     return;
   }
-  route_->live->getBasis(basis, payloadKind());
+  route_->exportBasis(basis, payloadKind());
 }
 
 bool BeersLpRoutes::heldBasisTag(BeersLpSource& kind, int64_t tags[2]) const {
@@ -402,12 +373,9 @@ bool BeersLpRoutes::heldBasisTag(BeersLpSource& kind, int64_t tags[2]) const {
     tags[1] = basis.payload_tags[1];
     return true;
   }
-  if (!route_->live) return false;
-  const beers::lp::Engine* engine = route_->live->engine();
+  if (!route_->hasLive()) return false;
   kind = payloadKind();
-  tags[0] = -2 - static_cast<int64_t>(engine->serial());
-  tags[1] = static_cast<int64_t>(engine->generation());
-  route_->store.remember();
+  route_->basisTag(tags);
   return true;
 }
 
@@ -415,25 +383,16 @@ bool BeersLpRoutes::setBasis(const LpBasis& basis) {
   applyPendingDrop();
   clean_->markCold();
   clean_->setCurrent(false);
-  route_->cold_current = false;
-  if (route_->restore(basis)) return true;
-  if (route_->live && route_->live->sameBasis(basis)) {
-    route_->invalidateResult();
-    return true;
-  }
-  // Outside the node route (no workspace, or another LP shape): the live
-  // engine keeps its checkpoint before the host's basis replaces it.
-  if (route_->enabled && basis.valid) route_->store.remember();
-  route_->abandon();
+  if (route_->setBasis(basis)) return true;
   rememberHanded(basis);
   return false;
 }
 
 bool BeersLpRoutes::basisValid() const {
-  return route_->live || host_.basisValid();
+  return route_->hasLive() || host_.basisValid();
 }
 
-bool BeersLpRoutes::hasLive() const { return route_->live != nullptr; }
+bool BeersLpRoutes::hasLive() const { return route_->hasLive(); }
 
 void BeersLpRoutes::abandonLive() {
   applyPendingDrop();
@@ -443,23 +402,23 @@ void BeersLpRoutes::abandonLive() {
 
 
 bool BeersLpRoutes::liveHoldsBasis() const {
-  return !(clean_->current() && clean_->hasState()) && route_->live != nullptr;
+  return !(clean_->current() && clean_->hasState()) && route_->hasLive();
 }
 
 LpBasisStatus BeersLpRoutes::colBasisStatus(LpIndex col) const {
-  return route_->live->colStatus(col);
+  return route_->liveState()->colStatus(col);
 }
 
 LpBasisStatus BeersLpRoutes::rowBasisStatus(LpIndex row) const {
-  return route_->live->rowStatus(row);
+  return route_->liveState()->rowStatus(row);
 }
 
 bool BeersLpRoutes::colIsBasic(LpIndex col) const {
-  return route_->live->colIsBasic(col);
+  return route_->liveState()->colIsBasic(col);
 }
 
 bool BeersLpRoutes::rowIsBasic(LpIndex row) const {
-  return route_->live->rowIsBasic(row);
+  return route_->liveState()->rowIsBasic(row);
 }
 
 // ---- Solve ----------------------------------------------------------------------
@@ -485,7 +444,7 @@ BeersLpRoutes::Outcome BeersLpRoutes::solve(const LpSolveRequest& request,
   // from an earlier solve, whichever route takes the request, and an
   // earlier unanswered outcome.
   clean_->setCurrent(false);
-  route_->cold_current = false;
+  route_->clearColdAnswer();
   unanswered_ = false;
   const auto whole_start = std::chrono::steady_clock::now();
   host_solve = HostSolve();
@@ -502,7 +461,7 @@ BeersLpRoutes::Outcome BeersLpRoutes::solve(const LpSolveRequest& request,
                                        ? LpRouteClass::kFace
                                        : LpRouteClass::kCleanup;
   if ((clean_->enabled() && (request.hints & kLpHintBilevelCleanup)) ||
-      (route_->enabled &&
+      (route_->nodeLpEnabled() &&
        (request.hints & (kLpHintBilevelPairTree | kLpHintComplProbe |
                          kLpHintMipTree | kLpHintColdStart |
                          kLpHintAuxiliary))))
@@ -560,33 +519,30 @@ BeersLpRoutes::Outcome BeersLpRoutes::solve(const LpSolveRequest& request,
   // host's own solve.
   const bool probe_solve = (request.hints & kLpHintComplProbe) != 0;
   struct ProbeScope {
-    BeersLpNodeStats* s;
+    BeersLpRoute* route;
     bool on;
     bool accepted;
     std::chrono::steady_clock::time_point t0;
     ~ProbeScope() {
       if (!on) return;
-      const double w = std::chrono::duration<double>(
-                           std::chrono::steady_clock::now() - t0)
-                           .count();
-      if (accepted)
-        s->probe_engine_seconds += w;
-      else
-        s->probe_native_seconds += w;
+      route->noteProbeWall(accepted,
+                           std::chrono::duration<double>(
+                               std::chrono::steady_clock::now() - t0)
+                               .count());
     }
-  } probe_scope{&route_->stats, probe_solve, false, whole_start};
+  } probe_scope{route_.get(), probe_solve, false, whole_start};
   BeersLpRoute::Attempt attempt;
   bool engine_answered = false;
-  route_->step_max = 0;
+  route_->beginNodeRequest();
   // A heuristic's auxiliary LP whose edits crossed a bound, or a first
   // solve without a basis of an LP with a crossed bound: infeasible by the
   // bound contract, answered without a solve.
-  if (route_->enabled &&
+  if (route_->nodeLpEnabled() &&
       (request.hints & (kLpHintAuxiliary | kLpHintColdStart)) &&
       host_.nativeSolveRequired() &&
       route_->crossedBoundAnswer(
           whole_start,
-          (request.hints & kLpHintAuxiliary) ? route_->aux_class
+          (request.hints & kLpHintAuxiliary) ? route_->auxiliaryClass()
                                              : LpRouteClass::kCold,
           result))
     return Outcome::kAnswered;
@@ -594,12 +550,12 @@ BeersLpRoutes::Outcome BeersLpRoutes::solve(const LpSolveRequest& request,
   // re-solve after a warm solve without an optimum): the basis and the
   // factorization go, as the host's solver drops them for such a request,
   // and the cold route answers it from the slack basis.
-  if (route_->enabled && (request.hints & kLpHintAuxiliary) &&
+  if (route_->nodeLpEnabled() && (request.hints & kLpHintAuxiliary) &&
       request.start == LpStart::kCold && basisValid()) {
     dropEngineState();
     host_.clearSolverState();
   }
-  if (route_->enabled &&
+  if (route_->nodeLpEnabled() &&
       ((request.hints & kLpHintColdStart) ||
        ((request.hints & kLpHintAuxiliary) && !basisValid()))) {
     // ---- Cold route ----
@@ -619,8 +575,7 @@ BeersLpRoutes::Outcome BeersLpRoutes::solve(const LpSolveRequest& request,
   }
   probe_scope.accepted = attempt.probe_accepted;
   if (engine_answered) {
-    // In the effort units the engine's work is charged at (chargeWork).
-    result.max_step_work = route_->step_max * kBeersLpTickScale;
+    result.max_step_work = route_->maxStepWork();
     return Outcome::kAnswered;
   }
   if (attempt.declined) {
@@ -653,10 +608,11 @@ void BeersLpRoutes::afterHostSolve(const HostSolve& host_solve,
                                    double seconds) {
   lpRouteTallyBlockStandard(result.simplex_iterations);
   if (host_solve.probe)
-    route_->stats.probe_native_seconds +=
-        std::chrono::duration<double>(std::chrono::steady_clock::now() -
-                                      host_solve.whole_start)
-            .count();
+    route_->noteProbeWall(false,
+                          std::chrono::duration<double>(
+                              std::chrono::steady_clock::now() -
+                              host_solve.whole_start)
+                              .count());
   if (host_solve.clean_unshaped) {
     lpRouteTallyIterations(host_solve.clean_class, 0, 0,
                            std::max<LpCount>(0, result.simplex_iterations));
@@ -664,7 +620,7 @@ void BeersLpRoutes::afterHostSolve(const HostSolve& host_solve,
     // The lane restarts from this basis with full bounds and costs.
     clean_->markCold();
     clean_->clearEditLog();
-  } else if (route_->enabled && !host_solve.aux) {
+  } else if (route_->nodeLpEnabled() && !host_solve.aux) {
     // (a heuristic class books its own host solves, afterNative)
     route_standard_.standardSolve(result.simplex_iterations, seconds);
   }
@@ -718,32 +674,34 @@ const std::vector<double>& BeersLpRoutes::unansweredVector(bool cols) const {
 const std::vector<double>* BeersLpRoutes::vector(int which) const {
   if (unanswered_) return &unansweredVector(which == 0 || which == 1);
   if (which == 0 && clean_->current()) return &clean_->colValues();
-  if (!route_->live) return nullptr;
+  const BeersLpNodeState* live = route_->liveState();
+  if (!live) return nullptr;
   switch (which) {
     case 0:
-      return &route_->live->colValues();
+      return &live->colValues();
     case 1:
-      return &route_->live->colDuals();
+      return &live->colDuals();
     case 2:
-      return &route_->live->rowValues();
+      return &live->rowValues();
     default:
-      return &route_->live->rowDuals();
+      return &live->rowDuals();
   }
 }
 
 void BeersLpRoutes::answerFlags(AnswerFlags& flags) const {
-  const bool live = route_->live != nullptr;
+  const bool live = route_->hasLive();
+  const bool current = route_->resultCurrent();
   const bool clean_current = clean_->current();
   for (int which = 0; which < 4; ++which)
     flags.holds_vector[which] =
         unanswered_ || (which == 0 && clean_current) || live;
   flags.primal_answered = unanswered_ || clean_current || live;
   flags.primal_valid =
-      unanswered_ ? false : clean_current ? true : live && route_->current;
+      unanswered_ ? false : clean_current ? true : live && current;
   flags.dual_answered = unanswered_ || live;
-  flags.dual_valid = unanswered_ ? false : live && route_->current;
-  flags.stale = !unanswered_ && !clean_current && !route_->cold_current &&
-                live && !route_->current;
+  flags.dual_valid = unanswered_ ? false : live && current;
+  flags.stale = !unanswered_ && !clean_current &&
+                !route_->coldAnswerHeld() && live && !current;
 }
 
 bool BeersLpRoutes::objectiveValue(double& value) const {
@@ -755,21 +713,17 @@ bool BeersLpRoutes::objectiveValue(double& value) const {
     value = clean_->result().objective;
     return true;
   }
-  if (!route_->live) return false;
-  value = route_->current ? route_->live->objective() : kLpInf;
-  return true;
+  return route_->objectiveValue(value);
 }
 
 std::vector<double>* BeersLpRoutes::mutableVector(int which) {
-  if (!route_->live) return nullptr;
-  route_->makeUnique();
-  return which == 0 ? &route_->live->mutableColValues()
-                    : &route_->live->mutableColDuals();
+  return route_->mutableAnswerVector(which);
 }
 
 bool BeersLpRoutes::deferDualExport() {
-  if (!route_->live) return false;
-  route_->live->engine()->deferDualExport();
+  const BeersLpNodeState* live = route_->liveState();
+  if (!live) return false;
+  live->engine()->deferDualExport();
   return true;
 }
 
@@ -789,34 +743,37 @@ bool BeersLpRoutes::getFarkasRay(bool& has_ray, LpSparseVector& multipliers) {
       has_ray = clean_->farkasRay(multipliers);
     return true;
   }
-  if (route_->live) {
+  if (const BeersLpNodeState* live = route_->liveState()) {
     has_ray = false;
     lp_iface_beers_routes::prepareDense(num_row, multipliers);
     // The engine's verified Farkas multipliers w = -ybar, the interface's
     // convention (the host's negated dual ray).
-    if (route_->current && route_->last_result.status == LpStatus::kInfeasible)
-      has_ray = route_->live->engine()->farkasRay(multipliers);
+    if (route_->answeredInfeasible())
+      has_ray = live->engine()->farkasRay(multipliers);
     return true;
   }
   return false;
 }
 
 bool BeersLpRoutes::hasFactorization(bool& has) const {
-  if (!route_->live) return false;
-  has = route_->live->factorsUsable();
+  const BeersLpNodeState* live = route_->liveState();
+  if (!live) return false;
+  has = live->factorsUsable();
   return true;
 }
 
 const LpIndex* BeersLpRoutes::basicHeader() const {
-  return route_->live ? route_->live->header() : nullptr;
+  const BeersLpNodeState* live = route_->liveState();
+  return live ? live->header() : nullptr;
 }
 
 bool BeersLpRoutes::basisInverseRow(LpIndex position, LpSparseVector& row,
                                     LpReturn& status) {
-  if (!route_->live) return false;
+  const BeersLpNodeState* live = route_->liveState();
+  if (!live) return false;
   const LpIndex num_row = host_.numRows();
   lp_iface_beers_routes::prepareDense(num_row, row);
-  if (!route_->live->inverseRow(position, row.array.data())) {
+  if (!live->inverseRow(position, row.array.data())) {
     std::fill(row.array.begin(), row.array.end(), 0);
     status = LpReturn::kError;
     return true;
@@ -829,27 +786,28 @@ bool BeersLpRoutes::basisInverseRow(LpIndex position, LpSparseVector& row,
 
 bool BeersLpRoutes::basisInverseRowDense(LpIndex position, double* row,
                                          LpReturn& status) {
-  if (!route_->live) return false;
-  status = route_->live->inverseRow(position, row) ? LpReturn::kOk
-                                                   : LpReturn::kError;
+  const BeersLpNodeState* live = route_->liveState();
+  if (!live) return false;
+  status = live->inverseRow(position, row) ? LpReturn::kOk : LpReturn::kError;
   return true;
 }
 
 bool BeersLpRoutes::tableauRowDense(LpIndex position, double* row,
                                     const double* binv_row, LpReturn& status) {
-  if (!route_->live) return false;
-  status = route_->live->tableauRow(position, row, binv_row)
-               ? LpReturn::kOk
-               : LpReturn::kError;
+  const BeersLpNodeState* live = route_->liveState();
+  if (!live) return false;
+  status = live->tableauRow(position, row, binv_row) ? LpReturn::kOk
+                                                     : LpReturn::kError;
   return true;
 }
 
 bool BeersLpRoutes::tableauColumnDense(LpIndex col, double* column,
                                        LpReturn& status) {
-  if (!route_->live) return false;
+  const BeersLpNodeState* live = route_->liveState();
+  if (!live) return false;
   const LpIndex num_row = host_.numRows();
   std::fill(column, column + num_row, 0.0);
-  if (!route_->live->tableauColumn(col, column)) {
+  if (!live->tableauColumn(col, column)) {
     std::fill(column, column + num_row, 0.0);
     status = LpReturn::kError;
     return true;
@@ -859,10 +817,10 @@ bool BeersLpRoutes::tableauColumnDense(LpIndex col, double* column,
 }
 
 bool BeersLpRoutes::dualEdgeWeights(const double*& weights) const {
-  if (!route_->live) return false;
-  const beers::lp::DualState* state = route_->live->engine()->state();
-  weights = state && state->valid &&
-                    state->w.size() == size_t(route_->live->numRows())
+  const BeersLpNodeState* live = route_->liveState();
+  if (!live) return false;
+  const beers::lp::DualState* state = live->engine()->state();
+  weights = state && state->valid && state->w.size() == size_t(live->numRows())
                 ? state->w.data()
                 : nullptr;
   return true;
@@ -872,12 +830,7 @@ bool BeersLpRoutes::dualEdgeWeights(const double*& weights) const {
 
 bool BeersLpRoutes::saveIterate() {
   applyPendingDrop();
-  if (route_->live) {
-    route_->saved = route_->live;
-    return true;
-  }
-  route_->saved.reset();
-  return false;
+  return route_->saveIterate();
 }
 
 LpReturn BeersLpRoutes::saveIterateForHints(uint32_t hints) {
@@ -885,37 +838,27 @@ LpReturn BeersLpRoutes::saveIterateForHints(uint32_t hints) {
     return LpReturn::kWarning;
   applyPendingDrop();
   if (!route_->probeStateHeld()) return LpReturn::kWarning;
-  if (!saveIterate() || !route_->saved) return LpReturn::kWarning;
+  if (!saveIterate() || !route_->savedIterateHeld()) return LpReturn::kWarning;
   return LpReturn::kOk;
 }
 
 bool BeersLpRoutes::hintedIterateSaved() const {
-  return route_->saved != nullptr;
+  return route_->savedIterateHeld();
 }
 
 bool BeersLpRoutes::restoreIterate() {
   applyPendingDrop();
-  if (route_->saved) {
-    route_->live = route_->saved;
-    route_->current = false;
-    route_->live->engine()->invalidateExports();
-    return true;
-  }
-  route_->abandon();
-  return false;
+  return route_->restoreIterate();
 }
 
 void BeersLpRoutes::keepStart(LpStartTag& tag) {
   applyPendingDrop();
-  uint64_t serial;
-  if (route_->startSerial(tag, serial)) route_->store.keep(serial, tag);
+  route_->keepStart(tag);
 }
 
 void BeersLpRoutes::releaseStart(const LpStartTag& tag) {
   applyPendingDrop();
-  uint64_t serial;
-  if (route_->startSerial(tag, serial))
-    route_->store.release(serial, tag.holder.get());
+  route_->releaseStart(tag);
 }
 
 void BeersLpRoutes::preferStart(const LpStartTag& tag) {
@@ -923,30 +866,28 @@ void BeersLpRoutes::preferStart(const LpStartTag& tag) {
   // start the tree reinstalled would leave a dual phase 1
   // (BeersLpRoute::parentStart).
   applyPendingDrop();
-  uint64_t serial;
-  if (!route_->startSerial(tag, serial)) return;
-  ++route_->stats.parent_requests;
-  route_->store.prefer(serial);
+  route_->preferStart(tag);
 }
 
 size_t BeersLpRoutes::retainedBytes() const {
-  return route_->store.retainedBytes();
+  return route_->retainedBytes();
 }
 
 // ---- Diagnostics ----------------------------------------------------------------
 
-const BeersLpNodeStats& BeersLpRoutes::nodeStats() const { return route_->stats; }
+const BeersLpNodeStats& BeersLpRoutes::nodeStats() const {
+  return route_->nodeStats();
+}
 const BeersLpColdStats& BeersLpRoutes::coldStats() const {
   return route_->cold().stats();
 }
 
 beers::lp::DualSimplex* BeersLpRoutes::nodeEngine() {
-  return route_->ws ? &route_->ws->ds : nullptr;
+  return route_->nodeEngine();
 }
 
 int64_t BeersLpRoutes::sharedSnapshots() const {
-  return route_->stats.shared_snapshots +
-         (route_->ws ? route_->ws->sharedSnapshots : 0);
+  return route_->sharedSnapshots();
 }
 
 const BeersLpCleanupStats& BeersLpRoutes::cleanupStats() const {
@@ -959,6 +900,20 @@ const beers::lp::DualSimplex* BeersLpRoutes::cleanupEngine() const {
 
 void BeersLpRoutes::failColdStagesForTesting(int stages) {
   route_->cold().failStagesForTesting(stages);
+}
+
+bool BeersLpRoutes::nodeAnswerForTesting(const beers::lp::Result& res,
+                                         LpSolveResult& result) const {
+  if (!route_->hasLive() || !route_->nodeEngine()) return false;
+  route_->answerForTesting(res, result);
+  return true;
+}
+
+bool BeersLpRoutes::cleanupAnswerForTesting(const LpSolveRequest& request,
+                                            const beers::lp::Result& res,
+                                            LpSolveResult& result) {
+  if (!clean_->engine()) return false;
+  return clean_->answerForTesting(request, res, result);
 }
 
 void BeersLpRoutes::beforeRoutesForTesting(void (*hook)()) {
