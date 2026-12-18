@@ -181,6 +181,31 @@ inline HighsStatus callStatusOfRoute(const LpStatus status) {
   }
 }
 
+// The status of an object call that a routes call answers (the simplex
+// solver's putRetainedIterate and its tableau queries): kOk, kWarning and
+// kError keep their meaning, as lpReturnOf maps them the other way.  The
+// routes answer each call from a part of the three: the iterate save kOk or
+// kWarning (nothing held, nothing saved: the call's documented answer, not
+// a failure), the tableau queries kOk or kError (the live state's factor
+// gave no row or column).
+inline HighsStatus callStatusOf(const LpReturn status) {
+  switch (status) {
+    case LpReturn::kOk:
+      return HighsStatus::kOk;
+    case LpReturn::kWarning:
+      return HighsStatus::kWarning;
+    default:
+      return HighsStatus::kError;
+  }
+}
+
+// What a presolve run of the cold route's reduction decides
+// (LpReduction::decided): Infeasible, UnboundedOrInfeasible and a time
+// limit decide the LP; a reduced LP, one reduced to empty and one presolve
+// did not reduce leave it to the solve of the reduced LP (kNotSolved);
+// every other status is an error of the reduction.
+LpStatus reductionStatusOf(HighsPresolveStatus status);
+
 // The object's statuses as the neutral ones (the other direction of the
 // maps above).
 //  - lpStatusOfModelStatus: the object's model status as the neutral
