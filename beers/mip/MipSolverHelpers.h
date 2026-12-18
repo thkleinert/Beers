@@ -36,6 +36,8 @@ struct ReportRows {
   int lw;
   void row(const std::string& label, const std::string& value) const;
   void cont(const std::string& value) const;
+  // A value as the report prints it ("%.12g").
+  static std::string num(double v);
 };
 
 // Baseline snapshot for the [root-timing] block: taken at the start of a
