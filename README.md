@@ -94,7 +94,7 @@ sign conventions and rules, strong-duality certificates and their refusals, cut 
 rounding, root aggregate delivery, complementarity branching policies, user-defined heuristics,
 Beers LP, the parallel tree) plus end-to-end solves checked against
 [`beers/check/reference_optima.txt`](beers/check/reference_optima.txt), which lists
-an optimum per instance and relaxation: benchmark instances, whose values are regression
+an answer per instance and relaxation (an optimum, or `infeasible` or `unbounded`): benchmark instances, whose values are regression
 anchors computed by Beers itself, and hand-built synthetic ones whose optima are *derived* in
 that file's and the tests' comments. Plus
 malformed `.aux` files that must be *refused* rather than silently reinterpreted. Most cases

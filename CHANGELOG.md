@@ -86,6 +86,18 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- `reference_optima.txt` holds infeasible and unbounded answers next to
+  optima, and `check_kkt_bounds.py` accepts a run that reports the known
+  status, or a limit stop whose report does not contradict it; three
+  instance tests (`beers_synth_unbrel_infeasible`,
+  `beers_synth_unbrel_plainlp`, `_miplp`) and the checker's self-test
+  (`beers_check_kkt_bounds_selftest`) pin them, and the table names the
+  nine instance tests without a reference answer and why.
+- The ctest kind labels say what a test does: `beers_instance` marks every
+  test that solves an instance file, also through the library in a test
+  program (28 tests that carried `beers_unit`), and the run of upstream's
+  suite under the Beers LP engine carries `beers_lp_conformance` without
+  `upstream`; `beers_unit_log_stream` and `beers_unit_coupling_stats` are
 - The ctest kind labels say what a test is for: `beers_instance` marks every
   test whose verdict is about the solve of a bilevel instance of
   `beers/check/instances`, also through the library in a test program (23
