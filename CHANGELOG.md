@@ -99,6 +99,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   incumbent, the bilevel annotations carried across a restart's rebuild
   (`RestartAnnotations`) and the comparison of the rebuild with the model
   it replaces (`RestartRebuildCheck`); behaviour and log are unchanged.
+- The Beers steps of `HighsSearch::evaluateNode` and `branch` are members
+  of the search: the pinned upper limits (`EvalLimitPin`), the node
+  profile's whole-call timer (`NodeProfileTimer`), the node solve through
+  the relaxation, the leaf, the closure or recovery of a node left without
+  a branching, the node whose LP no method solves and the start kept for
+  the child; behaviour is unchanged.
 - The factory hook of the solver object's simplex solver holds the
   engine's factory `createBeersSimplex` from the start of the program
   (constant-initialised, declared with the interface in
