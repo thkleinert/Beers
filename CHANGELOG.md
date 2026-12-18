@@ -91,7 +91,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   `beers/lp_iface/AuxLpOwner.{h,cpp}`; the lambda clean-up includes it
   instead of `beers/data/aux_lp.h`, so no kernel directory includes
   `beers/data`, and `check_layers.py` places `beers/data` in a layer of its
-  own above the kernel.
+  own above the kernel. Both model facades reconstruct a row's sense with
+  one function (`lp_row_sense`, `model_ops.h`) and its bounds with
+  `hgs_sense_to_bounds`.
 - `beers/util` is a leaf: the bodies of its headers are in `beers/util`
   (`log_layout.cpp`), and its headers declare their contents in
   `beers::util` (`FeatureControlFields` and the cut-lane helpers,
