@@ -94,6 +94,20 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   q W. In the root LP race only the work of the participant whose answer is
   used is booked: the other lanes, and the dual simplex when a lane's basis
   is used, book nothing into W.
+- The run log of the Beers layers (`beers::util::log_out`) follows the log
+  options of the solve's solver object (`output_flag`, `log_to_console`,
+  `log_file`, the log callbacks) when no stream is set with
+  `set_log_stream`, so a library caller directs the whole run log with the
+  HiGHS log options; before, it went to `std::cout` unless a stream was set.
+  A stream set still wins; `set_log_stream(nullptr)` returns to following
+  the solver object, and `log_stream_set()` reads the stream set. A log
+  file and a log callback get the lines without the terminal's styling, a
+  callback one whole line per call, possibly from several threads at once.
+  Lines written outside every solve still go to `std::cout`. Two solves
+  that overlap in time in one process share the log routing of the one that
+  started first: the second writes its run log to the first's log, and once
+  the first returns, to `std::cout`, not to its own log. The `beers`
+  executable sets `std::cout`, so its output is unchanged.
 - The tree search keeps a queued node's warm start through
   `DefaultNodeRelaxation::startTag`, which gives the tag of a start
   handle's basis, so the search no longer reads the handle's content; the

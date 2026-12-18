@@ -30,6 +30,7 @@
 #include <functional>
 #include <iomanip>
 #include <memory>
+#include <cstddef>
 #include <ostream>
 #include <sstream>
 #include <string>
@@ -70,7 +71,8 @@ namespace beers { namespace util {
     return on;
   }
 
-  /// Whether the run log goes to std::cout (no stream set, set_log_stream).
+  /// Whether the run log is not on a stream a host program set
+  /// (set_log_stream): none set, or std::cout.
   bool log_stream_is_stdout();
 
   /// Styling of the run log: on a terminal stdout, and only while the log
@@ -331,23 +333,33 @@ namespace beers { namespace util {
 
   /// The stream of the library's run log: the lines the Beers layers write
   /// themselves (the configuration banner, the bilevel presolve and
-  /// reformulation blocks, the heuristics rows, the -V diagnostics).
-  /// std::cout unless a host program set another (set_log_stream).  Safe
+  /// reformulation blocks, the heuristics rows, the -V diagnostics).  Safe
   /// to call from any thread; tree workers and PADM lanes write through it.
   ///
-  /// The blocks the MIP layer writes through the HiGHS log (highsLogUser:
-  /// the presolve rows, Root, Branch-and-bound, the solving report) and
-  /// the log of the HiGHS code itself are not on this stream: they follow
-  /// the HiGHS options of the solve (output_flag, log_to_console, log_file;
-  /// Options::add_highs_option), so log_to_console=false with a stream set
-  /// here leaves stdout empty.  Warnings and errors go to std::cerr or
-  /// stderr, not to this stream.
+  /// Where it goes: to the stream a host program set (set_log_stream);
+  /// otherwise, while a solve runs, to the log of the solve's solver object
+  /// (RunLogSink, installed by the solve: its output_flag, log_to_console,
+  /// log_file and log callback, the options the blocks the MIP layer writes
+  /// through the HiGHS log follow), so the solver object's log options
+  /// direct the whole run log; otherwise (a line written outside every
+  /// solve) to std::cout.  The sink hands on whole lines: a thread's line
+  /// waits for its newline or a flush.  Two solves that overlap in time in
+  /// one process share the sink of the one that started first, as they
+  /// share the stream and the environment snapshot: the second writes to
+  /// the first's log (silenced with it), and after the first returns, to
+  /// std::cout.  Warnings and errors go to std::cerr or stderr, not to this
+  /// stream.
   std::ostream& log_out();
-  /// Sets the stream of the run log (nullptr: std::cout, the default).  The
+  /// Sets the stream of the run log (nullptr: none, the default: the run
+  /// log follows the solver object's log, see log_out).  A stream set wins
+  /// over the solver object's log; std::cout is a stream like any other
+  /// (the beers executable sets it, so its run log stays on stdout whatever
+  /// HiGHS log options a run passes).  The
   /// setting is process-wide: two solves that run at once in one process
   /// write to the same stream.  Call before a solve, not while one runs; the
   /// stream must outlive every solve and the process's exit handlers.  With
-  /// a stream set, styling is off everywhere (log_styled): the rows written
+  /// a stream other than std::cout set, styling is off everywhere
+  /// (log_styled): the rows written
   /// through the HiGHS log and the live display's frame come unstyled too;
   /// the live rows themselves still follow the terminal test
   /// (live_rows_enabled).  Writes from several threads of one
@@ -355,6 +367,36 @@ namespace beers { namespace util {
   /// concurrent writes needs a solve at one thread or a synchronising
   /// stream buffer.  The library flushes it where it flushes std::cout.
   void set_log_stream(std::ostream* stream);
+  /// The stream set_log_stream set, nullptr when none is set.
+  std::ostream* log_stream_set();
+
+  /// The writer of a solve's run log while no stream is set: the log of the
+  /// solve's solver object.  write() takes one whole line of one thread
+  /// (or the rest of a line a flush hands on); calls may come from several
+  /// threads of the solve at once, and no lock is held during one, so a
+  /// log callback may write through log_out() (that write goes to
+  /// std::cout).
+  class RunLogSink
+  {
+  public:
+    virtual ~RunLogSink() = default;
+    virtual void write(const char* text, std::size_t n) = 0;
+  };
+  /// Installs `sink` as the writer of the run log while it lives, when no
+  /// other is installed; a solve entry holds one for its call, so a nested
+  /// solve (a sub-MIP, the solver object's run inside Solver::solve) writes
+  /// to the sink of the solve it runs in.  Process-wide like the stream.
+  class RunLogSinkScope
+  {
+  public:
+    explicit RunLogSinkScope(RunLogSink& sink);
+    ~RunLogSinkScope();
+    RunLogSinkScope(const RunLogSinkScope&) = delete;
+    RunLogSinkScope& operator=(const RunLogSinkScope&) = delete;
+
+  private:
+    bool installed_ = false;
+  };
   /// printf into the run log: the text std::printf would write to stdout,
   /// written to log_out().
 #if defined(__GNUC__)
