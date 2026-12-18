@@ -91,17 +91,19 @@ double HighsSearch::abandonOpenNodes(int64_t& num_open) {
   return lb;
 }
 
-LpStartTag HighsSearch::queuedStart(const LpBasis* basis, NodeData* parent) {
+LpStartTag HighsSearch::queuedStart(const beers::NodeStartHandle& start,
+                                    NodeData* parent) {
   if (parent && parent->opensubtrees == 0 &&
       parent->kept.source != BeersLpSource::kNone) {
-    LpStartTag start = parent->kept;
+    LpStartTag tag = parent->kept;
     parent->kept = LpStartTag();
-    return start;
+    return tag;
   }
-  if (!basis || !lp) return LpStartTag();
-  LpStartTag start(*basis);
-  lp->keepStart(start);
-  return start;
+  LpStartTag tag;
+  if (!lp || !beers::DefaultNodeRelaxation::startTag(start, tag))
+    return LpStartTag();
+  lp->keepStart(tag);
+  return tag;
 }
 
 void HighsSearch::releaseKept(NodeData& node) {
@@ -475,12 +477,14 @@ HighsSearch::NodeResult HighsSearch::closeUnsolvedFixedNode(
 }
 
 // branch's child: the node's start basis is kept for it (tree search only).
+// The tag of the start's basis (DefaultNodeRelaxation::startTag; none for
+// a start without one), releasing what the node kept before.
 void HighsSearch::keepStartForChild(NodeData& currnode) {
-  const LpBasis* node_basis =
-      beers::DefaultNodeRelaxation::startBasis(currnode.nodeStart);
-  if (!inheuristic && node_basis && lp) {
-    releaseKept(currnode);
-    currnode.kept = LpStartTag(*node_basis);
-    lp->keepStart(currnode.kept);
-  }
+  LpStartTag tag;
+  if (inheuristic || !lp ||
+      !beers::DefaultNodeRelaxation::startTag(currnode.nodeStart, tag))
+    return;
+  releaseKept(currnode);
+  currnode.kept = tag;
+  lp->keepStart(currnode.kept);
 }

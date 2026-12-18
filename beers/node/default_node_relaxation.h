@@ -15,19 +15,29 @@
  *
  * Owns the search's lambda clean-up worker (bilevel_dual_cleanup): the
  * persistent clean-up LP whose canonical duals rank the pair branching
- * candidates.  One per instance, created with it.
+ * candidates.  One per instance, created with it.  The implementation is
+ * beers/mip/default_node_relaxation.cpp: it runs the MIP layer's clean-up.
  */
 #ifndef BEERS_NODE_DEFAULT_NODE_RELAXATION_H_
 #define BEERS_NODE_DEFAULT_NODE_RELAXATION_H_
 
-#include "beers/mip/LambdaCleanup.h"
+#include <memory>
+#include <vector>
+
 #include "beers/node/node_relaxation.h"
 
+struct LpStartTag;
+
 namespace beers {
+
+namespace mip {
+struct LambdaCleanupWorker;
+}  // namespace mip
 
 class DefaultNodeRelaxation : public NodeRelaxation {
  public:
   explicit DefaultNodeRelaxation(HighsLpRelaxation& lp);
+  ~DefaultNodeRelaxation() override;
 
   const char* name() const override;
 
@@ -67,10 +77,11 @@ class DefaultNodeRelaxation : public NodeRelaxation {
   HighsLpRelaxation* jointLp() override { return lp_; }
 
   HighsLpRelaxation& lp() { return *lp_; }
-  // The basis behind a start handle of this class, or nullptr for an empty
+  // The tag of the basis behind a start handle of this class
+  // (LpStartTag(basis)) in `tag`; false, and `tag` untouched, for an empty
   // handle or one of another implementation.
-  static const LpBasis* startBasis(const NodeStartHandle& start);
-  mip::LambdaCleanupWorker& cleanupWorker() { return cleanup_; }
+  static bool startTag(const NodeStartHandle& start, LpStartTag& tag);
+  mip::LambdaCleanupWorker& cleanupWorker() { return *cleanup_; }
 
  private:
   friend class DefaultTrialSession;
@@ -85,7 +96,9 @@ class DefaultNodeRelaxation : public NodeRelaxation {
   // Proof buffers of the conflicts.
   std::vector<HighsInt> inds_;
   std::vector<double> vals_;
-  mip::LambdaCleanupWorker cleanup_;
+  // Held by pointer: its type is the MIP layer's (beers/mip/LambdaCleanup.h),
+  // which this header does not include.
+  std::unique_ptr<mip::LambdaCleanupWorker> cleanup_;
   // The clean-up's canonical duals by flat pair index, from the last
   // branchingDuals call (its float columns' values stay in the worker:
   // LambdaCleanup::cleanedFloat).

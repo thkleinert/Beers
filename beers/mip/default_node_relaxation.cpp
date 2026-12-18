@@ -7,6 +7,8 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 #include "beers/node/default_node_relaxation.h"
 
+#include "beers/mip/LambdaCleanup.h"
+
 #include <cassert>
 #include <memory>
 
@@ -120,7 +122,9 @@ class DefaultTrialSession : public TrialSession {
 
 
 DefaultNodeRelaxation::DefaultNodeRelaxation(HighsLpRelaxation& lp)
-    : lp_(&lp) {}
+    : lp_(&lp), cleanup_(new LambdaCleanupWorker()) {}
+
+DefaultNodeRelaxation::~DefaultNodeRelaxation() = default;
 
 const char* DefaultNodeRelaxation::name() const { return "default"; }
 
@@ -215,10 +219,11 @@ void DefaultNodeRelaxation::setStart(const NodeStartHandle& start,
   lp_->setStoredBasis(std::move(basis));
 }
 
-const LpBasis* DefaultNodeRelaxation::startBasis(
-    const NodeStartHandle& start) {
-  if (start.kind != &kStartKind || !start.state) return nullptr;
-  return static_cast<const LpBasis*>(start.state.get());
+bool DefaultNodeRelaxation::startTag(const NodeStartHandle& start,
+                                     LpStartTag& tag) {
+  if (start.kind != &kStartKind || !start.state) return false;
+  tag = LpStartTag(*static_cast<const LpBasis*>(start.state.get()));
+  return true;
 }
 
 void DefaultNodeRelaxation::restoreStart() { lp_->recoverBasis(); }
@@ -351,16 +356,25 @@ std::unique_ptr<TrialSession> DefaultNodeRelaxation::openTrials() {
 BranchingDuals DefaultNodeRelaxation::branchingDuals(
     const BranchingDualRequest& request) {
   BranchingDuals duals;
+  // The clean-up trace's node, set by the search for this call.
+  if (LambdaCleanup::traceOn()) {
+    // Read once: a later call that nothing set for gets -1 (unknown).
+    LambdaCleanup::TraceNode& trace = LambdaCleanup::traceNode();
+    cleanup_->trace_depth = trace.depth;
+    cleanup_->node_iters = trace.node_iters;
+    trace.depth = -1;
+    trace.node_iters = -1;
+  }
   HighsMipSolverData& mipdata = *lp_->getMipSolver().mipdata_;
   LambdaCleanup& lc = *mipdata.lambda_cleanup_;
   if (!mipdata.mipsolver.options_mip_->bilevel_dual_cleanup || !lc.built)
     return duals;
   // Its LPs are the solve's own work when the joint LP's are.
   beers::mip::LpWorkTally* tally = lp_->workTally();
-  cleanup_.attachWork(tally ? &tally->cleanup : nullptr);
+  cleanup_->attachWork(tally ? &tally->cleanup : nullptr);
   const LambdaCleanup::Result result =
       lc.run(mipdata.pairModelView(), request.localdom, request.point,
-             cleanup_, cleaned_dual_, nullptr);
+             *cleanup_, cleaned_dual_, nullptr);
   if (result == LambdaCleanup::Result::kInfeasiblePrune) {
     // The subtree's dual-completion system is empty under the current
     // local bounds (see LambdaCleanup::run).  Those bounds include
@@ -375,10 +389,10 @@ BranchingDuals DefaultNodeRelaxation::branchingDuals(
   }
   // The pair values run() computed at the same point and domain (bitwise
   // the same values the candidate loop would compute).
-  duals.pair_values = lambdaCleanupPairValues(cleanup_, request.point);
+  duals.pair_values = lambdaCleanupPairValues(*cleanup_, request.point);
   if (duals.pair_values)
     duals.candidate_flags =
-        lambdaCleanupCandidateFlags(cleanup_, request.point);
+        lambdaCleanupCandidateFlags(*cleanup_, request.point);
   return duals;
 }
 
@@ -387,7 +401,7 @@ bool DefaultNodeRelaxation::overlayBranchingDuals(std::vector<double>& point) {
   // The cleaned float values of the last branchingDuals call, read in place
   // from the clean-up worker's LP (no LP call in between).
   const std::vector<double>* cleaned_float =
-      LambdaCleanup::cleanedFloat(cleanup_);
+      LambdaCleanup::cleanedFloat(*cleanup_);
   if (!cleaned_float) return true;
   for (size_t c = 0; c < lc.float_cols.size(); ++c) {
     const HighsInt mc = lc.float_cols[c];
@@ -400,6 +414,10 @@ bool DefaultNodeRelaxation::overlayBranchingDuals(std::vector<double>& point) {
 void DefaultNodeRelaxation::noteBranchingSelection(bool ranking_changed_pick) {
   if (ranking_changed_pick)
     ++lp_->getMipSolver().mipdata_->lambda_cleanup_->picks_changed_;
+  // The 'Q' record of the clean-up that served this selection.
+  if (LambdaCleanup::traceOn())
+    LambdaCleanup::traceOutcome(*cleanup_, ranking_changed_pick,
+                                LambdaCleanup::traceNode().num_candidates);
 }
 
 double DefaultNodeRelaxation::cumulativeWork() const { return lp_->effort(); }
