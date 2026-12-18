@@ -14,6 +14,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstdio>
 #include <iomanip>
 #include <iostream>
 #include <memory>
@@ -664,8 +665,65 @@ void ReportRows::cont(const std::string& value) const {
                std::string(2 + lw, ' ').c_str(), value.c_str());
 }
 
+std::string ReportRows::num(double v) {
+  char b[64];
+  std::snprintf(b, sizeof(b), "%.12g", v);
+  return std::string(b);
+}
+
 }  // namespace mip
 }  // namespace beers
+
+// The solving report's line shapes.  On a bilevel run the report is the
+// log's last block and takes the same geometry as the blocks before it:
+// label column 17, values at column 19, continuations aligned under the
+// value.  Upstream's own width is 18, and a vanilla MIP keeps it -- this is
+// the wrapper's log, not HiGHS's.
+ReportRows HighsMipSolver::reportRows() const {
+  const bool bl = orig_model_->bilevel_.from_bilevel_driver();
+  const int lw = bl ? beers::util::kLogLabel : 18;
+  return ReportRows{options_mip_->log_options, lw};
+}
+
+// The -V Timing tree's preparation lines: the wall time the bilevel wrapper
+// spent before run() started the solve timer, and its phases.  Nothing on a
+// solve without preparation time.
+void HighsMipSolver::reportPreparationTiming() const {
+  const auto& prep = orig_model_->bilevel_.prep_time;
+  if (prep.total > 0.0) {
+    highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
+                 "                    %.2f (preparation)\n", prep.total);
+    for (const auto& phase : prep.phases)
+      highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
+                   "                        %.2f (%s)\n", phase.second,
+                   phase.first.c_str());
+  }
+}
+
+// The LP iterations' breakdown of a bilevel run under -V: the nonzero parts
+// only, then the synthetic ticks.
+void HighsMipSolver::reportVerboseLpIterations(const ReportRows& report) const {
+  if (mipdata_->sb_lp_iterations)
+    report.cont(std::to_string((long long unsigned)mipdata_->sb_lp_iterations) +
+                " (strong br.)");
+  if (mipdata_->sepa_lp_iterations)
+    report.cont(
+        std::to_string((long long unsigned)mipdata_->sepa_lp_iterations) +
+        " (separation)");
+  if (mipdata_->heuristic_lp_iterations)
+    report.cont(std::to_string(
+                    (long long unsigned)mipdata_->heuristic_lp_iterations) +
+                " (heuristics)");
+  reportSyntheticTicks(report);
+}
+
+// Deterministic work measure (see HEkk::cumulative_synthetic_tick_), printed
+// so the tick/second rate can be calibrated against wall clock.
+void HighsMipSolver::reportSyntheticTicks(const ReportRows& report) const {
+  char tk[64];
+  std::snprintf(tk, sizeof(tk), "%.0f", mipdata_->getLp().effort());
+  report.row("Synthetic ticks", tk);
+}
 
 // The solving report's opening on a bilevel run: the terminal footer stops
 // and the Branch-and-bound block closes.

@@ -210,6 +210,7 @@ set(highs_sources
     ../beers/lp_iface/BeersSimplexOwnEngine.cpp
     ../beers/lp_iface/BeersSimplexRoutesHost.cpp
     ../beers/lp_iface/BeersSimplexServices.cpp
+    ../beers/lp_iface/AuxLpOwner.cpp
     ../beers/lp_iface/BeersHighsConversions.cpp
     ../beers/lp_iface/BeersObjectLp.cpp
     ../beers/lp_iface/LpRequestDump.cpp
@@ -452,6 +453,7 @@ set(highs_headers
     ../beers/lp_iface/LpEnginePresets.h
     ../beers/lp_iface/BeersHighsConversions.h
     ../beers/lp_iface/LpRouteTally.h
+    ../beers/lp_iface/AuxLpOwner.h
     ../beers/lp_iface/AuxiliarySolve.h
     ../third_party/highs/highs/mip/feasibilityjump.hh
     ../third_party/highs/highs/mip/HighsCliqueTable.h

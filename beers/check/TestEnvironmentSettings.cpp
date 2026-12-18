@@ -37,18 +37,13 @@
 #include <beers/lp_data/EnvironmentCheck.h>
 #include <beers/util/env_settings.h>
 
+#include "TestUtil.hpp"
+
 namespace {
 
 namespace core = beers::core;
 
-int failures = 0;
-
-void check(bool ok, const std::string& what) {
-  if (!ok) {
-    std::cerr << "FAIL: " << what << "\n";
-    ++failures;
-  }
-}
+using beers_test::quiet::check;
 
 bool contains(const std::string& s, const std::string& part) {
   return s.find(part) != std::string::npos;
@@ -254,5 +249,5 @@ int main(int argc, char** argv) {
   testValidate();
   testDocs(argv[2]);
   testSolve(argv[1]);
-  return failures ? 1 : 0;
+  return beers_test::failures ? 1 : 0;
 }

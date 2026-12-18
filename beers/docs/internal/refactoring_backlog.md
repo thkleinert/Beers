@@ -62,72 +62,37 @@ drivers and the state it reads, not the whole `HeuristicManager`. No structural 
 
 ## MIP layer (`beers/mip`, `beers/forked/mip`)
 
-- **Beers code left inside upstream functions** (issue #453). The Beers
-  blocks of `solvingReport`, `printDisplayLine`, `runSetup`,
-  `queryExternalSolution`, `HighsSearch::evaluateNode` and `branch` that
-  stand on their own are member functions; what is left is woven into
-  upstream statements or is a few lines, and a cut would need shared
-  mutable locals, reordered statements or a function per line:
-  - `solvingReport`: the report's line shapes with the bilevel label width
-    (`bl`, `lw`, `row`, `cont`, `num`, about 15 lines) through which every
-    upstream row prints; the preparation time folded into the -V Timing
-    tree (about 10 lines); the LP-iteration breakdown and synthetic ticks
-    split into a -V branch and a plain-MIP branch (about 35 lines); the
-    bilevel status text, the unbounded reason, the complementarity
-    violation, the guessed-cutoff iterations and the heuristics report
-    call (3 to 6 lines each).
-  - `printDisplayLine`: the header's terminal styling (about 35 lines) and
-    the bold source and best-solution fields with the dimmed diagnostic
-    field (about 35 lines), both wrapped around upstream's format strings;
-    the tree-view branch around upstream's row print; the root-phase
-    suppression with its callback (8 lines, a return); the
-    complementarity header strings and the tree snapshot call.
-  - `runSetup`: the symmetry gate with the capacity-cut guard (about 25
-    lines, mostly comment), which rewrites upstream's `detectSymmetries`
-    statement and reads its local `num_binary`; the model sentence with
-    its pair count and its bilevel suppression, which rewrite upstream's
-    log statement; single statements between upstream statements (the
-    user-solution node cadence, the deferred node queries, the leverage
-    pairs, the candidate one-opt setup, the probe's improving bound, the
-    pair lineage, the fractional-fixing trace, the debug solution's
-    domain registration).
-  - `queryExternalSolution`: the hook-or-callback dispatch with the root
-    lambda overlay, which rewrites upstream's `use_callback` condition;
-    the certifier installation and the scope that charges the callback
-    time (about 40 lines, mostly comment), wrapped around upstream's
-    `callbackAction` call; the certification and the solution source and
-    letter that make the arguments of upstream's `addIncumbent` call
-    (about 25 lines).
-  - `evaluateNode`: the evaluation's upper limits read once and given back
-    by a scope object on every return (about 30 lines), and the node
-    profile's whole-call timer, both alive until the function returns; the
-    profile's timers around upstream's propagation, LP solve, commit and
-    reduced-cost steps; the lambda-probe flags that later steps read
-    (`lprobe`, `lprobe_reeval`); the node solve through the relaxation
-    (request, purpose scopes, outcome), which takes the place of
-    upstream's LP calls; the leaf acceptance (about 75 lines), whose
-    rejected-leaf retry, branchable pairs and closure rule rewrite
-    upstream's leaf statements and change the local `rejected` that later
-    statements read; the rejected-leaf state reset, the upper-limit
-    assertion, the parent observation flag and the tight-retry read and
-    condition on upstream's pseudocost observation (a few lines each).
-  - `branch`: the node profile's timer, alive until the function returns;
-    the closure of a node whose heuristic LP was interrupted and the
-    recovery return (a few lines of code each, under long comments); the
-    open-pair branching that replaces upstream's closure of a node whose
-    LP no method solves, inside upstream's nested re-solves; the worker
-    and work tally of the fresh LP and the kept basis of the child (a few
-    lines each).
-  - `performRestart`: the bilevel annotations (pairs, row pairs, strong-
-    duality template, driver marker) moved out of the presolved model and
-    back around the rebuild from the LP relaxation, which takes the place
-    of upstream's copy of the LP; the rebuild signature and the
-    pair-restart size taken before upstream's re-presolve and compared and
-    logged after it, which carry locals across upstream statements; the
-    cut removal, which sits after the re-presolve and before the root
-    finalization rather than after `runSetup`; the guessed-cutoff request,
-    the display flag, the probe's improving bound and the plain-LP point
-    (a few lines each).
+- **Beers code inside upstream root and status functions** (issue #453).
+  `HighsMipSolver::runRootRestartPhase`,
+  `HighsMipSolverData::runRootHeuristicsPass` and
+  `HighsMipSolverData::rootSeparationLoopStep` carry Beers steps between
+  upstream statements of the root loop (the root timing snapshot and the
+  root's work marks; the complementarity LNS ladder, the heuristics-report
+  scopes around upstream's heuristics and the external-solution queries;
+  the complementarity cut exits, the tailing-off rule of the root cut lane
+  and the separation trace), and
+  `HighsMipSolver::finalizeModelStatus` carries the bilevel status rules
+  (the dual bound of an unbounded bilevel relaxation, the reset of an
+  unaccepted pair-model optimum, the incomplete-search rule of a node closed
+  without an LP answer) after upstream's bound statements. Each would be cut
+  into an upstream part and Beers member functions it calls; state shared
+  across the cut decides each cut. `Highs::callSolveLp` selects the simplex
+  solver and passes the solve kind and the IPM basis cleanup inside
+  upstream's solve. The other functions the issue names hold no Beers code
+  (`boundRange`, the `ConflictSet` constructor, `bestEstimate`,
+  `performRootRestart`) or are listed under "Leave alone"
+  (`markPropagateUnqueued`, `placeNode`, `HighsMipWorker::lowerLimits`).
+- **Beers members of the forked classes** (issue #453). About 5,000 lines
+  of Beers member declarations and data members sit in the forked headers
+  (`HighsMipSolverData.h`, `HighsSearch.h`, `HighsDomain.h`,
+  `HighsLpRelaxation.h`, `Highs.h` and others), and some members are
+  wholly Beers functions in forked source files (`HighsDomain::
+  changeRowBound`, `Highs::setSimplexOwnBasis`). They leave only through a
+  restructuring, for example one Beers-owned state object per forked class,
+  which touches every access site.
+- **`Highs::selectSimplexSolver`** (issue #453) is a member of the forked
+  solver object because the test `beers_simplex_interface_access` reaches it
+  there.
 
 ## LP engine and its interface (`beers/lp`, `beers/lp_iface`)
 
@@ -139,15 +104,6 @@ No structural item is open.
   interface calls opaque (`DefaultNodeRelaxation::startBasis` in the forked
   search), and the branching code reaches the cleanup worker with a
   `dynamic_cast`; `beers/node` and `beers/mip` include each other.
-- **`beers/data`** stays in the include cycle of the kernel through logic
-  shared by `model_ops` and `aux_lp`.
-- **`beers/lp_iface`** holds two layers, and the engine registers through a
-  link side effect.
-- **The bilevel types nested in the forked `HighsLp.h`** reach about 150
-  translation units; they can move to their own header without a change at
-  a call site.
-- **`main` of the executable** is one function of about 580 lines
-  (`beers/app/RunBeers.cpp`).
 - **The run log.** The Beers-written log goes through
   `beers::util::log_out()`; the blocks written through the HiGHS log follow
   the HiGHS log options. A caller that wants one stream sets both.
@@ -161,9 +117,6 @@ No structural item is open.
   (`ComplementarityBranching.cpp` to `HighsLpRelaxation::faceCanonicalPoint`)
   or a process-wide test hook, and the name joins the retired names
   (`feature_controls.cpp`).
-- **Shared test support is adopted by a third of the checkers.**
-  `beers_check_lib.py` serves 11 of 32 Python checkers; four assertion
-  styles and six private copies remain in the C++ programs.
 - **`BEERS_TEST_PADM_NODE_FREQ` exists for three checkers.** It is read
   only in `beers/app/command_line.cpp`, which hands it to the solve as
   `Options::padm_node_freq`, the programmatic seam. Retiring the name means
@@ -183,9 +136,13 @@ No structural item is open.
   (about 1.8 s against one reading per 0.25 s). `beers_floor_during_submip_sweep_j1`
   places that reading in the probe's propagation-only sweep by pausing the
   calling thread at the pass's warm base solve.
-- **Oversized test files** (`TestBeersLpDualSimplex.cpp`,
-  `TestBeersObjectLpCalls.cpp`) and Beers registrations inside the upstream
-  check file.
+- **`TestBeersLpDualSimplex.cpp` is one file of about 6,000 lines.** Its
+  parts (hand, soundness, random, cost edits, limits, row events, column
+  edits) share helpers defined inside the parts (the random part's
+  `RandomLp`, `RandomStats`, `randomEdits`, `checkResult`, `statesEqual`
+  serve the row and column parts), and `main` calls about 50 test
+  functions from one anonymous namespace; a split moves those helpers into
+  a support header and the test functions out of the anonymous namespace.
 
 ## Leave alone
 
@@ -222,3 +179,50 @@ budget rules, and `BEERS_BRANCH_LEVERAGE_FRAC` is also the lever of
 from `ProbePass::testHooks()`; the sequence of solves behind them exists
 only as census lines (`BEERS_LP_PROBE_LOG`), which the test reads, since an
 in-memory record would be pass state kept for a test.
+
+Inside the upstream functions of the MIP layer, these Beers lines stay
+woven into upstream statements (issue #453); each is one statement or a
+condition on one, so a function would hold a single line or would have to
+take upstream's statement with it:
+
+- `HighsMipSolver::solvingReport`: the bilevel flag `bl` that the rows
+  read; the bilevel status text, the unbounded reason row, the
+  complementarity-violation continuation, the guessed-cutoff iterations and
+  the heuristics report call, each one statement at the upstream row it
+  changes or follows; the preparation time added to upstream's -V Timing
+  line, one term of that line.
+- `HighsMipSolverData::printDisplayLine`: the tree-view branch, which
+  encloses upstream's two row prints; the root-phase suppression, whose
+  body is upstream's logging callback followed by a return, so only the
+  condition is Beers; the complementarity header strings, arguments of
+  upstream's header format; the tree snapshot call, one statement.
+- `HighsMipSolverData::runSetup`: single statements between upstream
+  statements (the user-solution node cadence, the deferred node queries,
+  the leverage pairs, the candidate one-opt setup, the probe's improving
+  bound, the pair lineage, the fractional-fixing trace, the debug
+  solution's domain registration); the bilevel term of upstream's
+  `detectSymmetries` statement.
+- `HighsMipSolverData::queryExternalSolution`: the hook-or-callback
+  dispatch with the root lambda overlay, which is upstream's
+  `use_callback` condition rewritten into three flags that the rest of the
+  function reads.
+- `HighsMipSolverData::performRestart`: the cut removal, which is
+  upstream's statement placed after the re-presolve and before the root
+  finalization; the guessed-cutoff request, the display flag, the probe's
+  improving bound and the plain-LP point, one statement each.
+- `HighsSearch::evaluateNode`: the node profile's flag and its timers
+  around upstream's propagation, pre-LP, flush, LP solve, commit and
+  reduced-cost steps, each wrapped around one upstream statement; the
+  lambda-probe flags (`lprobe`, `lprobe_reeval`) and the rejected-leaf
+  state reset with its tight-retry read, locals that later steps read; the
+  upper-limit assertion, the parent observation flag and the tight-retry
+  condition on upstream's pseudocost observation, conditions on upstream
+  statements.
+- `HighsSearch::branch`: the worker and the work tally of the fresh LP,
+  two statements on upstream's LP copy.
+- `HighsDomain::markPropagateUnqueued`: the node-local row bounds read in
+  place of the model's, two operands of upstream's statements.
+- `HighsNodeQueue::placeNode`: the node's start and the node-path size,
+  two statements.
+- `HighsMipWorker::lowerLimits`: the publication of the limits to the
+  asynchronous tree, one statement.

@@ -565,6 +565,8 @@ endforeach()
 # The cases include upstream's test helpers as check/<file>.
 beers_test_executable(beers-unit-tests BeersTestMain.cpp
   TestAuxiliarySolve.cpp TestBeersObjectLp.cpp TestBeersObjectLpCalls.cpp
+  TestBeersObjectLpNodeQueries.cpp TestBeersObjectLpViews.cpp
+  TestBeersObjectLpConformance.cpp
   TestBeersSimplex.cpp TestBeersSimplexNeutral.cpp
   TestBeersSimplexServices.cpp TestComplementarityPresolve.cpp
   TestHeuristicHookCadence.cpp TestSimplexResolve.cpp TestSquareHessian.cpp

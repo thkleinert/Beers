@@ -21,9 +21,11 @@ import re
 import subprocess
 import sys
 
+from beers_check_lib import environ_without
+
 solver, instance, scratch = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(scratch, exist_ok=True)
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("BEERS_")}
+ENV = environ_without("BEERS_")
 
 
 def run(settings, args=()):

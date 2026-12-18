@@ -30,6 +30,8 @@ import re
 import subprocess
 import sys
 
+from beers_check_lib import environ_without
+
 solver, instances = sys.argv[1:3]
 
 WORK = re.compile(r"^  Work +([0-9.]+) effort-s(?: \(root ([0-9.]+)\))?$", re.M)
@@ -162,7 +164,7 @@ assert any(split_seen), "no case had a PADM run that found a point without one"
 # holds nodes only after worker 1 solved one, and every other steal is
 # worker 1's (a node it takes goes without an LP only if it is pruned on
 # entry, which would have to happen to every node it took in that tree).
-env = {k: v for k, v in os.environ.items() if not k.startswith("BEERS_")}
+env = environ_without("BEERS_")
 env["BEERS_ALLOW_MIP_LP"] = "1"
 off = ("bilevel_sd_exact_row=off", "bilevel_greedy=off",
        "bilevel_padm_root=off", "bilevel_padm_node=off",
