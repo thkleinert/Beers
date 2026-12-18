@@ -1,13 +1,16 @@
 # Reference optimal objectives of the check instances, per relaxation.
 #
-# Format:  <instance-basename>  <relaxation>  <optimal-objective>
+# Format:  <instance-basename>  <relaxation>  <answer>
 #
 # <relaxation> is the -r argument of the run, lp-lp or mip-lp; an instance's
-# optimum differs between the two.  Read by beers_check_lib.reference_optimum
-# (check_kkt_bounds.py and the route checkers) and by TestCutValidity.cpp: a
-# run of a listed instance must reach this value and must not report
-# Infeasible.  check_kkt_bounds.py fails a run that ends Optimal, Infeasible
-# or Unbounded on an instance without an entry for its relaxation.
+# optimum differs between the two.  <answer> is the optimal objective, or
+# the word infeasible or unbounded for an instance without an optimum.  Read
+# by beers_check_lib.reference_answer (check_kkt_bounds.py and the route
+# checkers) and by TestCutValidity.cpp: a run of an instance with an optimum
+# must reach this value and must not report Infeasible; a run of an
+# infeasible or unbounded one must report that status or stop early.
+# check_kkt_bounds.py fails a run that ends Optimal, Infeasible or Unbounded
+# on an instance without an entry for its relaxation.
 #
 # Only list instances whose optimum is known exactly.  Do NOT list instances
 # that only hit the time limit.  Each block says where its values come from.
@@ -98,6 +101,15 @@ synth_ulfix                  lp-lp          -4.0
 # [0,5], cost 1.  XF can always absorb U1/U2, XP = 0; follower tie as in
 # synth_ulfix -> -4.
 synth_dualfix_inf            lp-lp          -4.0
+
+# Infeasible and unbounded (TestUnboundedRelaxation.cpp has the models).
+# synth_unbrel_infeasible: follower min y s.t. y >= x gives y = x, against
+# the leader row y >= x + 1.  synth_unbrel_plainlp: no follower row, the
+# follower min y over [0, 5] fixes y = 0, and the leader min -x over x >= 0
+# is unbounded, under either relaxation.
+synth_unbrel_infeasible      lp-lp    infeasible
+synth_unbrel_plainlp         lp-lp     unbounded
+synth_unbrel_plainlp         mip-lp    unbounded
 
 # Zero-link SD-template carrier (root SD aggregation delivery contract; see
 # TestSdRootAggDelivery.cpp and the CMake comment).  Derivation by hand:

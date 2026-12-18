@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """
 CTest helper: run the solver on one instance and judge its answer against
-the instance's known optimum under the relaxation (reference_optima.txt, or
---reference-optimum): an Optimal run must reach it, a run that stops early
-must hold no incumbent better than it and no dual bound beyond it, and an
-Infeasible or Unbounded claim fails.  A run that ends Optimal, Infeasible
-or Unbounded fails without a known optimum to judge it; a run that stops
-early on an instance without one is judged by its bounds alone.  The
-bounds must also be consistent with each other.
+the instance's known answer under the relaxation (reference_optima.txt, or
+--reference-optimum).  Against a known optimum an Optimal run must reach
+it, a run that stops early must hold no incumbent better than it and no
+dual bound beyond it, and an Infeasible or Unbounded claim fails.  Against
+a known "infeasible" or "unbounded" the run must end with that status, or
+stop early without contradicting it (no incumbent of an infeasible
+instance).  A run that ends Optimal, Infeasible or Unbounded fails without
+a known answer to judge it; a run that stops early on an instance without
+one is judged by its bounds alone.  The bounds must also be consistent with
+each other.
 
 Exit 0  — the answer agrees with the optimum and the bounds are consistent.
 Exit 1  — otherwise, or the solver failed unexpectedly.
@@ -28,7 +31,7 @@ import re
 import subprocess
 import sys
 
-from beers_check_lib import reference_optimum
+from beers_check_lib import reference_answer
 
 TOL = 1e-6
 # Relative tolerance for matching a returned objective to a known reference optimum.
@@ -135,6 +138,27 @@ def parse_output(output: str) -> dict:
     return result
 
 
+def check_status_answer(status, obj_str, name, ref):
+    """A run against a known "infeasible" or "unbounded" answer: 0 pass,
+    1 fail."""
+    if status.lower() == ref:
+        print(f"PASS: matches the known answer {ref}")
+        return 0
+    if status.lower() in ("optimal", "infeasible", "unbounded"):
+        print(f"FAIL: reported {status}, but {name} is known {ref}")
+        return 1
+    try:
+        has_incumbent = math.isfinite(float(obj_str))
+    except (ValueError, TypeError):
+        has_incumbent = False
+    if ref == "infeasible" and has_incumbent:
+        print(f"FAIL: incumbent {obj_str}, but {name} is known infeasible")
+        return 1
+    print(f"PASS: stopped early ({status}) without contradicting the known "
+          f"answer {ref}")
+    return 0
+
+
 def check_run(args, output, returncode):
     """Check one solver run on everything but --require: 0 pass, 1 fail."""
     if output is None:
@@ -182,12 +206,14 @@ def check_run(args, output, returncode):
     name = os.path.basename(args.instance)
     ref = args.reference_optimum
     if ref is None:
-        ref = reference_optimum(args.instance, args.relaxation)
+        ref = reference_answer(args.instance, args.relaxation)
     if ref is None and status.lower() in ("optimal", "infeasible",
                                           "unbounded"):
         print(f"FAIL: reported {status}, but reference_optima.txt has no "
-              f"optimum of {name} under {args.relaxation} to judge it")
+              f"answer of {name} under {args.relaxation} to judge it")
         return 1
+    if isinstance(ref, str):
+        return check_status_answer(status, obj_str, name, ref)
     if status.lower() in ("infeasible", "unbounded"):
         print(f"FAIL: reported {status}, but {name} has known optimum {ref} "
               f"(spurious infeasibility)")
