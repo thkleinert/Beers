@@ -17,7 +17,6 @@
 
 #include "beers/util/feature_controls.h"
 #include "beers/lp_iface/BeersHighsConversions.h"
-#include "beers/lp_iface/BeersSimplex.h"
 #include "beers/lp_iface/LpRequestDump.h"
 #include "beers/lp_iface/LpRouteTally.h"
 #include "beers/lp_iface/AuxiliarySolve.h"
@@ -98,17 +97,6 @@ bool loadableLp(const HighsLp& lp) {
          lpBoundsValid(n, lp.col_lower_.data(), lp.col_upper_.data()) &&
          lpBoundsValid(m, lp.row_lower_.data(), lp.row_upper_.data());
 }
-}  // namespace
-
-namespace {
-// The engine's simplex solver for the solver objects that select it
-// (bilevel_simplex_solver = beers-lp), registered with the object's hook
-// when the library is loaded.  This translation unit is linked whenever an
-// LP of the MIP or the bilevel layer is (each is a BeersObjectLp), so a
-// static build keeps the registration.
-struct BeersSimplexRegistration {
-  BeersSimplexRegistration() { setBeersSimplexFactory(&createBeersSimplex); }
-} beers_simplex_registration;
 }  // namespace
 
 // ---- Mappings ----------------------------------------------------------------------

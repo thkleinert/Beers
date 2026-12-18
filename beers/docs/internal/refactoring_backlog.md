@@ -152,8 +152,6 @@ No structural item is open.
   `dynamic_cast`; `beers/node` and `beers/mip` include each other.
 - **`beers/data`** stays in the include cycle of the kernel through logic
   shared by `model_ops` and `aux_lp`.
-- **`beers/lp_iface`** holds two layers, and the engine registers through a
-  link side effect.
 - **The bilevel types nested in the forked `HighsLp.h`** reach about 150
   translation units; they can move to their own header without a change at
   a call site.

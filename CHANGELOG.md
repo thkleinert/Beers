@@ -86,6 +86,15 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The factory hook of the solver object's simplex solver holds the
+  engine's factory `createBeersSimplex` from the start of the program
+  (constant-initialised, declared with the interface in
+  `BeersSimplexSolver.h`) in place of a registration by a static object in
+  `BeersObjectLp.cpp`. `check_layers.py` tells the two layers of
+  `beers/lp_iface` apart: the engine adapter (`ENGINE_UNITS`) is included
+  outside the directory only by tests and tools, it includes of the client
+  side only the shared types, tally and conversions, and a client unit
+  includes it only where listed (the request dump).
 - `beers/util` is a leaf: the bodies of its headers are in `beers/util`
   (`log_layout.cpp`), and its headers declare their contents in
   `beers::util` (`FeatureControlFields` and the cut-lane helpers,
