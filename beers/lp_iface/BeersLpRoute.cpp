@@ -481,6 +481,14 @@ bool BeersLpRoutes::BeersLpRoute::workspace() {
   return true;
 }
 
+// The node route's rules (the own engine and the cleanup lane have their
+// own; TestBeersLpRouteHost pins all three): Infeasible without a ray test
+// (the engine's own certificate rules decide it), Unbounded only for cold
+// and auxiliary solves (solveOnce declines the others), the dual status
+// Feasible except for Unbounded (none), the default branch kError with
+// native code -1, and the trivial bound whenever the engine's objective is
+// no bound.  solveOnce adds the work stop (kWorkLimit) and declines the
+// engine's internal iteration cap.
 void BeersLpRoutes::BeersLpRoute::fillResult(const beers::lp::Result& res,
                                           LpSolveResult& result) const {
   const beers::lp::Engine& engine = *live->engine();

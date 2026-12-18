@@ -376,6 +376,12 @@ class BeersLpRoutes::BeersLpRoute {
   // See BeersLpRoutes::saveIterateForHints: true when the live engine
   // holds the current state (the probe pass base the engine solved).
   bool probeStateHeld() const;
+  // Test hook: the answer fillResult gives the engine result `res` on the
+  // live state and the loaded workspace (both required).
+  void answerForTesting(const beers::lp::Result& res,
+                        LpSolveResult& result) const {
+    fillResult(res, result);
+  }
 
   // setBasis on the node route (a workspace is loaded and the basis fits
   // it): the live state when the tag names it, a cached checkpoint by tag,

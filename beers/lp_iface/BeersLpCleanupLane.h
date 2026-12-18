@@ -134,8 +134,17 @@ class BeersLpCleanupLane {
              double& effort);
   // BEERS_LP_CLEANUP and BEERS_LP_CLEANUP_KERNEL report lines.
   void report() const;
+  // Test hook: answerOf on the lane's engine (required).
+  bool answerForTesting(const LpSolveRequest& request,
+                        const beers::lp::Result& res, LpSolveResult& result) {
+    return answerOf(request, res, result);
+  }
 
  private:
+  // The answer of the engine's result `res` to `request` (false: the lane
+  // leaves the request unanswered).
+  bool answerOf(const LpSolveRequest& request, const beers::lp::Result& res,
+                LpSolveResult& result);
   void accumulateKernel();
 
   BeersLpRouteHost& lp_;
