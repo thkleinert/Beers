@@ -1,4 +1,5 @@
-// The feature controls as HiGHS options (beers/util/feature_controls.h):
+// The feature controls as HiGHS options (beers/util/feature_controls.h,
+// beers/lp_data/FeatureControlTable.h):
 //
 //   options  every control is an option record bound to its own object's
 //            field: setOptionValue reaches the field, a copy (the form the
@@ -34,7 +35,10 @@
 #include <vector>
 
 #include "Highs.h"
-#include "beers/util/feature_controls.h"
+#include "beers/core/env_settings.h"
+#include "beers/core/retired_environment.h"
+#include "beers/core/feature_control_banner.h"
+#include "beers/lp_data/FeatureControlTable.h"
 #include "TestUtil.hpp"
 
 namespace core = beers::core;
@@ -42,10 +46,10 @@ namespace core = beers::core;
 using beers_test::throwing::check;
 
 // A value of `c` other than its default, as an option string.
-static std::string other_value(const core::FeatureControl& c) {
-  const std::string d = core::feature_control_default(c);
-  if (c.type == core::FeatureControlType::kBool) return d == "on" ? "off" : "on";
-  if (c.type == core::FeatureControlType::kString) {
+static std::string other_value(const beers::FeatureControl& c) {
+  const std::string d = beers::feature_control_default(c);
+  if (c.type == beers::FeatureControlType::kBool) return d == "on" ? "off" : "on";
+  if (c.type == beers::FeatureControlType::kString) {
     if (!c.closed) return d + "-other";
     for (const std::string& v : c.known_values())
       if (v != d) return v;
@@ -54,32 +58,32 @@ static std::string other_value(const core::FeatureControl& c) {
 }
 
 static void test_options() {
-  check(!core::feature_controls().empty(), "no feature control registered");
+  check(!beers::feature_controls().empty(), "no feature control registered");
   const HighsOptions defaults;
-  for (const core::FeatureControl& c : core::feature_controls()) {
+  for (const beers::FeatureControl& c : beers::feature_controls()) {
     const std::string name = c.name;
-    check(core::find_feature_control(name) == &c, name + ": not found by name");
+    check(beers::find_feature_control(name) == &c, name + ": not found by name");
     check(name.rfind("bilevel_", 0) == 0, name + ": not in the bilevel_ scheme");
     {
       std::istringstream reqs(c.requires);
       std::string req;
       while (reqs >> req) {
         const std::size_t eq = req.find('=');
-        const core::FeatureControl* dep =
-            core::find_feature_control(req.substr(0, eq));
+        const beers::FeatureControl* dep =
+            beers::find_feature_control(req.substr(0, eq));
         check(dep != nullptr && dep != &c,
               name + ": requires '" + req + "', which is no other control");
         if (eq != std::string::npos)
-          check(dep->type == core::FeatureControlType::kString &&
+          check(dep->type == beers::FeatureControlType::kString &&
                     dep->closed &&
-                    core::feature_control_value_allowed(*dep,
+                    beers::feature_control_value_allowed(*dep,
                                                         req.substr(eq + 1)),
                 name + ": requires '" + req + "', which is no value of " +
                     dep->name);
       }
     }
-    check(core::feature_control_value(defaults, c) ==
-              core::feature_control_default(c),
+    check(beers::feature_control_value(defaults, c) ==
+              beers::feature_control_default(c),
           name + ": a fresh HighsOptions is not at the default");
 
     Highs highs;
@@ -87,42 +91,42 @@ static void test_options() {
     const std::string value = other_value(c);
     check(highs.setOptionValue(name, value) == HighsStatus::kOk,
           name + ": setOptionValue refused " + value);
-    check(core::feature_control_value(highs.getOptions(), c) == value,
+    check(beers::feature_control_value(highs.getOptions(), c) == value,
           name + ": setOptionValue did not reach the field");
-    check(!core::feature_controls_equal(highs.getOptions(), defaults),
+    check(!beers::feature_controls_equal(highs.getOptions(), defaults),
           name + ": feature_controls_equal missed the change");
 
     // Copy construction is the sub-MIP's form
     // (HighsPrimalHeuristics: HighsOptions submipoptions = *options_mip_).
     HighsOptions copy = highs.getOptions();
-    check(core::feature_control_value(copy, c) == value,
+    check(beers::feature_control_value(copy, c) == value,
           name + ": the copy lost the value");
     // The copy's record writes the copy, not the original.
     check(setLocalOptionValue(copy.log_options, name, copy.log_options,
                               copy.records,
-                              core::feature_control_default(c)) ==
+                              beers::feature_control_default(c)) ==
               OptionStatus::kOk,
           name + ": the copy's record refused the default");
-    check(core::feature_control_value(copy, c) ==
-              core::feature_control_default(c),
+    check(beers::feature_control_value(copy, c) ==
+              beers::feature_control_default(c),
           name + ": the copy's record did not write the copy");
-    check(core::feature_control_value(highs.getOptions(), c) == value,
+    check(beers::feature_control_value(highs.getOptions(), c) == value,
           name + ": the copy's record wrote the original");
 
     HighsOptions assigned;
     assigned = highs.getOptions();
-    check(core::feature_control_value(assigned, c) == value,
+    check(beers::feature_control_value(assigned, c) == value,
           name + ": copy assignment lost the value");
 
     // Through the Highs option API, as a library user reads it.
-    if (c.type == core::FeatureControlType::kBool) {
+    if (c.type == beers::FeatureControlType::kBool) {
       bool read = !(value == "on");
       check(highs.getOptionValue(name, read) == HighsStatus::kOk &&
                 read == (value == "on"),
             name + ": getOptionValue disagrees");
       check(highs.setOptionValue(name, "maybe") != HighsStatus::kOk,
             name + ": accepted the value 'maybe'");
-    } else if (c.type == core::FeatureControlType::kString) {
+    } else if (c.type == beers::FeatureControlType::kString) {
       // Any name is accepted by an open control; an unregistered one falls
       // back to the built-in at the solve.  A closed one refuses a value
       // outside its list.
@@ -139,7 +143,7 @@ static void test_options() {
       check(highs.setOptionValue(name, c.mask_max + 1) != HighsStatus::kOk,
             name + ": accepted a value above its largest bit");
     }
-    check(core::feature_control_value(highs.getOptions(), c) == value,
+    check(beers::feature_control_value(highs.getOptions(), c) == value,
           name + ": a refused value changed the field");
 
     // Listed by the options API like every other user option.
@@ -151,7 +155,7 @@ static void test_options() {
     }
     check(listed, name + ": not listed by getOptionName");
   }
-  std::cout << "options: " << core::feature_controls().size()
+  std::cout << "options: " << beers::feature_controls().size()
             << " controls OK\n";
 }
 
@@ -159,7 +163,7 @@ static void test_retired() {
   check(core::retired_environment_error().empty(),
         "a retired variable is set in the test environment: " +
             core::retired_environment_error());
-  for (const core::FeatureControl& c : core::feature_controls()) {
+  for (const beers::FeatureControl& c : beers::feature_controls()) {
     std::istringstream names(c.replaces);
     std::string env;
     while (names >> env) {
@@ -495,18 +499,18 @@ static void test_docs(const std::string& path) {
     std::smatch m;
     if (!in_section || !std::regex_search(line, m, row)) continue;
     const std::string name = m[1];
-    const core::FeatureControl* c = core::find_feature_control(name);
+    const beers::FeatureControl* c = beers::find_feature_control(name);
     check(c != nullptr, path + ": row for " + name + ", which is no option");
     check(seen.insert(name).second, path + ": two rows for " + name);
     const std::string type =
-        c->type == core::FeatureControlType::kBool     ? "bool"
-        : c->type == core::FeatureControlType::kString ? "string"
+        c->type == beers::FeatureControlType::kBool     ? "bool"
+        : c->type == beers::FeatureControlType::kString ? "string"
         : "mask 0-" + std::to_string((long long)c->mask_max);
     check(m[2] == type, path + ": " + name + " has type '" + m[2].str() +
                             "', the option is '" + type + "'");
-    check(m[3] == core::feature_control_default(*c),
+    check(m[3] == beers::feature_control_default(*c),
           path + ": " + name + " has default '" + m[3].str() +
-              "', the option has '" + core::feature_control_default(*c) + "'");
+              "', the option has '" + beers::feature_control_default(*c) + "'");
     std::set<std::string> registry;
     {
       std::istringstream names(c->replaces);
@@ -535,7 +539,7 @@ static void test_docs(const std::string& path) {
     check(registry.size() == core::removed_environment_names().size(),
           "the registry lists a removed variable twice");
   }
-  for (const core::FeatureControl& c : core::feature_controls())
+  for (const beers::FeatureControl& c : beers::feature_controls())
     check(seen.count(c.name) == 1,
           path + ": no row for the option " + std::string(c.name));
   std::cout << "docs: " << seen.size()

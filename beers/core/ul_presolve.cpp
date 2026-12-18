@@ -17,7 +17,7 @@ namespace beers
   namespace core
   {
 void
-ULPresolve::run(InstanceData& data, const FeatureControlFields& features,
+ULPresolve::run(InstanceData& data, const util::FeatureControlFields& features,
                 bool integer_leaders)
       {
         stats_ = UL_Presolve_Stats{};

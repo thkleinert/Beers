@@ -53,8 +53,8 @@ BilevelRounding::run(const std::vector<Real>& point, Real time_cap,
               polish_stale_ = false;
             }
           polish_ticks0_ = polish_ ? polish_->effort() : 0.0;
-          const double rate = det_ticks_per_sec();
-          if (det_effort() && (!(rate > 0) || !std::isfinite(rate) ||
+          const double rate = util::det_ticks_per_sec();
+          if (util::det_effort() && (!(rate > 0) || !std::isfinite(rate) ||
                               !std::isfinite(time_cap * rate)))
             return false;
           if (!polish_ && !polish_failed_)
@@ -102,7 +102,7 @@ BilevelRounding::Real
 BilevelRounding::remaining(const std::chrono::steady_clock::time_point& t0,
                   Real cap) const
         {
-          const Real used = Real(effort_secs(polish_ticks_used(), t0));
+          const Real used = Real(util::effort_secs(polish_ticks_used(), t0));
           return std::max(Real(0), cap - used);
         }
 
@@ -365,9 +365,9 @@ BilevelRounding::polish_solve(Real effort_left, Real wall_left)
               return false;
             }
           LpSolveRequest request;
-          request.time_limit = det_effort() ? double(wall_left)
+          request.time_limit = util::det_effort() ? double(wall_left)
                                            : double(std::min(wall_left, effort_left));
-          if (det_effort()) request.work_deadline = polish_stop_tick_;
+          if (util::det_effort()) request.work_deadline = polish_stop_tick_;
           // the engine answers the LP where the instance routes it
           request.hints = ::beers::util::aux_lp_hints(*polish_);
           LpSolveResult result;

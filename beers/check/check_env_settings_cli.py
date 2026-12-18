@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 CTest helper: the beers executable checks its environment before the
-instance load (environment_error, beers/util/feature_controls.h).
+instance load (environment_error, beers/core/env_settings.h).
 
   * a malformed switch, a malformed number, a number out of its range, an
     empty file name, a malformed dump selection and an unknown BEERS_* name

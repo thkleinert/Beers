@@ -78,7 +78,7 @@ bool HighsMipSolverData::runComplementarityLnsLadder(HighsMipWorker& worker) {
   if (hook && upper_limit != kHighsInf &&
       (HighsInt)incumbent.size() == mipsolver.numCol()) {
     hook->noteSolveWork(solveWork().total() /
-                        beers::core::det_ticks_per_sec());
+                        beers::util::det_ticks_per_sec());
     grant = hook->admitClnsLadder(
         heuristicPointInHand(upper_bound, lower_bound));
     if (grant.cap < 0.0) grant.cap = rpc.clns_time;  // a hook without a ledger
@@ -549,7 +549,7 @@ void HighsMipSolverData::rootLambdaOverlayAtHook(
   // after postsolve).
   if (origin == kExternalMipSolutionQueryOriginRootFirstLp &&
       firstlpsol.size() == n && root_lp_.firstlp_solved_ &&
-      root_lp_.firstlp_ticks_ >= min_root * beers::core::det_ticks_per_sec())
+      root_lp_.firstlp_ticks_ >= min_root * beers::util::det_ticks_per_sec())
     rootLambdaOverlay(firstlpsol, "first");
   else if (origin == kExternalMipSolutionQueryOriginEvaluateRootNode4 &&
            upper_bound == kHighsInf && rootlpsol.size() == n &&
@@ -641,7 +641,7 @@ void HighsMipSolverData::rootLambdaOverlay(const std::vector<double>& sol,
     const bool accepted = upper_bound < ub0;
     counters_.bookHeuristicRun(
         "Root lambda overlay", 'D', false,
-        ticks / beers::core::det_ticks_per_sec(),
+        ticks / beers::util::det_ticks_per_sec(),
         mipsolver.timer_.read() - t0, found, accepted,
         upper_bound + mipsolver.model_->offset_,
         clamp_factor > 0.0 && w.ticks() - ticks0 >= w.tick_budget
@@ -802,8 +802,8 @@ int HighsPrimalHeuristics::complementarityLns(
   // mode, where only the between-dive check exists, one 9-node dive on
   // sing326_50_50 spent 86-90 s (almost all in lambda-cleanup LPs) against
   // a 0.5 s budget.
-  const bool det = ::beers::core::det_effort();
-  const double tps = ::beers::core::det_ticks_per_sec();
+  const bool det = ::beers::util::det_effort();
+  const double tps = ::beers::util::det_ticks_per_sec();
   const double k_tick = 0.77, k_rtick = 0.38, k_node = 825.0, k_publish = 38.0;
   const double lp_size = double(heurlp.numNonzeros() + heurlp.numRows() +
                                 heurlp.numCols());

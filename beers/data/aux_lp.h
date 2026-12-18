@@ -82,7 +82,7 @@ namespace beers
     // make_aux_lp(settings).
     std::unique_ptr<BeersObjectLp> make_aux_lp(
         const LpSettings& settings,
-        const ::beers::core::FeatureControlFields& controls,
+        const ::beers::util::FeatureControlFields& controls,
         AuxLpOwner owner);
     // An unconfigured LP of `owner` that is not built with the auxiliary
     // preset (the site configures it): with the engine's routes (no cleanup
@@ -90,11 +90,11 @@ namespace beers
     // `controls`, the plain LP otherwise.  Solves
     // carry aux_lp_hints.
     std::unique_ptr<BeersObjectLp> make_owned_lp(
-        const ::beers::core::FeatureControlFields& controls,
+        const ::beers::util::FeatureControlFields& controls,
         AuxLpOwner owner);
     // The set-up of make_owned_lp on an LP the owner holds.
     void set_up_owned_lp(BeersObjectLp& lp,
-                         const ::beers::core::FeatureControlFields& controls,
+                         const ::beers::util::FeatureControlFields& controls,
                          AuxLpOwner owner);
     // The same with the feature controls of `host`'s options.
     std::unique_ptr<BeersObjectLp> make_aux_lp(const LpSettings& settings,

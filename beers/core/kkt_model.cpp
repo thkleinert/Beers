@@ -1348,7 +1348,7 @@ apply_run_options(Highs& highs,
         // Work budgets do not constrain the requested thread count.  Only a
         // single-thread run can promise deterministic scheduling; keep that
         // path serial even if a raw parallel option was supplied.
-        if (det_effort() && options.threads == 1)
+        if (util::det_effort() && options.threads == 1)
           highs.setOptionValue("parallel", "off");
         return tree;
       }
