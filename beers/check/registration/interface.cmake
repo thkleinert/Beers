@@ -161,7 +161,7 @@ endif()
 # library with a string stream set writes its run log there and none of it
 # to stdout.
 if(UNIX)
-  beers_test_executable(beers-test-log-stream TestLogStream.cpp)
+  beers_test_executable(beers-test-log-stream TestLogStream.cpp THREADS)
   beers_test(NAME beers_log_stream
              LABELS beers_instance
              COMMAND beers-test-log-stream

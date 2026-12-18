@@ -25,6 +25,7 @@
 //             partial line, the file and the callback get them without
 //             escape sequences, and a callback that writes through
 //             log_out() returns (its write goes to std::cout).
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <mutex>
@@ -287,7 +288,20 @@ int main(int argc, char** argv) {
   check(whole, "sink: two threads' lines reach the callback whole");
   check(!lines.lines.empty() && lines.lines.back() == "partial",
         "sink: a flush hands on a partial line");
-  check(lines.file == joined, "sink: the log file gets the same lines");
+  // Two threads deliver at once, so the file and the callback may order
+  // their lines differently: compare the lines as sets.
+  std::vector<std::string> in_file, at_callback(lines.lines);
+  {
+    std::istringstream text(lines.file);
+    std::string line;
+    while (std::getline(text, line)) in_file.push_back(line);
+    for (std::string& l : at_callback)
+      if (!l.empty() && l.back() == '\n') l.pop_back();
+    std::sort(in_file.begin(), in_file.end());
+    std::sort(at_callback.begin(), at_callback.end());
+  }
+  check(lines.file.size() == joined.size() && in_file == at_callback,
+        "sink: the log file gets the same lines");
   check(lines.file.find('\033') == std::string::npos,
         "sink: the log file gets no escape sequence");
   const SinkRun reentrant = runSink(reentrantLine, false);
