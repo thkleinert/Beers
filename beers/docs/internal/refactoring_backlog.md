@@ -204,15 +204,13 @@ branching registries, the forked/pristine split, the user-heuristic API,
 `ProbePass`, `AsyncTreeSearch`, `PairRestartCheck`, the member-file split of
 the MIP data, the display seam, `solver.h`, the test registration helpers.
 
-`beers/node` and `beers/mip` include each other: the default node
-relaxation (`beers/node/default_node_relaxation.{h,cpp}`) owns the lambda
-clean-up worker of `beers/mip` (the known exception
-`default_node_relaxation.h -> beers/mip/LambdaCleanup.h` of
-`check_layers.py`), and the MIP layer builds it and includes the
-node-relaxation interface. Cutting the edge moves the default relaxation
-into `beers/mip`, which changes the path of a public header that
-node-relaxation implementers include to wrap the default
-(`docs/node_relaxation.md`), an interface change.
+The tree search keeps a queued node's warm start only under the default
+node relaxation: `HighsSearch::queuedStart` and the kept start of a
+child (`beers/mip/SearchMembers.cpp`) ask
+`DefaultNodeRelaxation::startTag` for the tag of a start handle, and a
+handle of another relaxation gives none, so a foreign relaxation's queued
+nodes start without a kept basis. Giving every relaxation a say needs a
+call in the node-relaxation interface, an interface change.
 
 The three engine-status-to-result switches (the simplex solver's own engine,
 the node route's `fillResult`, the cleanup lane's `answerOf`) differ on

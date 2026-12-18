@@ -91,7 +91,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   handle's basis, so the search no longer reads the handle's content; the
   branching code hands the lambda clean-up trace its node through
   `LambdaCleanup::traceNode` instead of reaching the default relaxation's
-  clean-up worker with a `dynamic_cast`.
+  clean-up worker with a `dynamic_cast`. The body of the default node
+  relaxation is `beers/mip/default_node_relaxation.cpp` and its header
+  holds the clean-up worker by pointer, so `beers/node` includes nothing
+  of `beers/mip`.
 - `beers/util` is a leaf: the bodies of its headers are in `beers/util`
   (`log_layout.cpp`), and its headers declare their contents in
   `beers::util` (`FeatureControlFields` and the cut-lane helpers,
