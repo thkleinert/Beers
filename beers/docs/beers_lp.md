@@ -176,8 +176,9 @@ settings with their defaults; `Config::defaults()` parses the `BEERS_LP_*`
 overrides once per process (`Env` snapshot) and every `DualSimplex`
 copies it at construction (`DualSimplex::config()`), so no engine reads the
 environment afterwards and the lanes and tests edit their engine's copy.
-`BeersLpAdapterConfig::get()` does the same for the adapter's knobs. The
-environment must be set before the first backend is built.
+`BeersLpAdapterConfig::get()` does the same for the adapter's knobs. Both
+read the one `Env` snapshot, taken at its first read (the first engine or
+adapter LP built), so the environment must be set before then.
 
 ### 1.3 Routes and selection
 
@@ -2449,8 +2450,8 @@ route is on with the engine.
 native backend's `BEERS_LP_SLOW_LOG`.
 [solver_options.md](solver_options.md#node-lp-engine-beers_lp_) has a row
 for each. The engine and its adapter read all ten from one snapshot of the
-environment (`beers/lp/Env.cpp`), taken once per process when the library
-loads. Every other engine setting is a constant (a `Config`,
+environment (`beers/lp/Env.cpp`), taken once per process when the first
+engine or adapter LP is built. Every other engine setting is a constant (a `Config`,
 `Tolerances` or `BasisFactor` default, or a named constant of the adapter
 or the probe route), and the knobs it replaced are in solver_options'
 Removed options with their numbers. By kind:

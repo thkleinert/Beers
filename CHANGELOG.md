@@ -82,8 +82,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 - The LP side's diagnostics `BEERS_LP_NODE_LP_REPORT`, `BEERS_LP_DUMP`,
   `BEERS_LP_SLOW_LOG` and `BEERS_LP_PROBE_LOG` are read from the engine's
-  snapshot of the environment (`beers/lp/Env.cpp`), taken when the library
-  loads; a program that sets one of them must do so before it starts. The
+  snapshot of the environment (`beers/lp/Env.cpp`), taken when the first
+  engine or adapter LP is built; a program that sets one of them must do
+  so before then. The
   simplex solver's routes host converts its call statuses and the
   reduction's presolve status through named conversions
   (`BeersHighsConversions`).
