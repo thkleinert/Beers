@@ -327,9 +327,9 @@ void RestartAnnotations::restore(HighsLp& model) {
 }
 
 // Bounds and matrix values are part of the signature (by copy) because a
-// rebuild can tighten a bound without touching any dimension or pair count
-// -- dims alone classified such a rebuild as "unchanged" and wrongly
-// suppressed a probe pass that had new material to chew on.  A spurious
+// rebuild can tighten a bound without touching any dimension or pair count,
+// and the probe pass after such a rebuild has new material: dims alone would
+// call it "unchanged" and suppress that pass.  A spurious
 // "changed" (e.g. from a permuted but equal matrix) merely re-arms the
 // probe, which is the safe direction.
 RestartRebuildCheck::Signature RestartRebuildCheck::signature(
