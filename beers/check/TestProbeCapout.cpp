@@ -40,9 +40,10 @@
 // The effort floor of the run (kProbeCapoutSecs) is met by setting the
 // existing work-rate setting BEERS_TICKS_PER_SEC to one tick per effort
 // second; the effort gates (futility, tail) are off through
-// ProbePassConfig::effort_gates.  The probe LP census (BEERS_LP_PROBE_LOG)
-// is the observation point: one PROBELP line per solve and the PROBEPASS
-// line with the pass's capout_pauses and miss_repauses.
+// ProbePassConfig::effort_gates.  The pass's counters capout_pauses and
+// miss_repauses come from the pass (ProbePass::testHooks()); the probe LP
+// census (BEERS_LP_PROBE_LOG) gives the sequence behind them, one PROBELP
+// line per solve, and its PROBEPASS line must state the same counters.
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -242,12 +243,14 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
   config.effort_gates = false;
   std::fflush(nullptr);
   const std::streamoff census_offset = censusSize();
-  const bool proved =
-      beers::mip::ProbePass(data, dom, lp, cutoff, order,
-                            /*stall_limit=*/1000, cancel, out, config,
-                            beers::mip::ProbePassOutputs())
-          .run();
+  beers::mip::ProbePass pass(data, dom, lp, cutoff, order,
+                             /*stall_limit=*/1000, cancel, out, config,
+                             beers::mip::ProbePassOutputs());
+  const bool proved = pass.run();
   std::fflush(nullptr);
+  const long long capout_pauses = (long long)pass.testHooks().capoutPauses();
+  const long long miss_repauses =
+      (long long)pass.testHooks().capoutMissRepauses();
 
   // --- Outcome: no closure claimed (an improving point exists), the refute
   // gadget decided, every decision satisfied by that improving point.
@@ -276,18 +279,19 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
   check(all_valid, "every decision holds at the improving point");
   check(out.size() == refute_pairs.size(), "nothing else is decided");
 
-  // --- The path: read the pass's census.
+  // --- The path: the pass's counters, and the sequence of its solves in
+  // the census, whose pass line must state the same counters.
   std::ifstream in(kCensusPath);
   check(in.good(), "census readable");
   in.seekg(census_offset);
   std::vector<Solve> sides;
-  long long capout_pauses = -1, miss_repauses = -1;
+  long long census_pauses = -1, census_repauses = -1;
   std::string line;
   while (std::getline(in, line)) {
     auto kv = parseLine(line);
     if (kv["tag"] == "PROBEPASS") {
-      capout_pauses = std::atoll(kv["capout_pauses"].c_str());
-      miss_repauses = std::atoll(kv["miss_repauses"].c_str());
+      census_pauses = std::atoll(kv["capout_pauses"].c_str());
+      census_repauses = std::atoll(kv["miss_repauses"].c_str());
     } else if (kv["tag"] == "PROBELP" && kv["kind"].rfind("col", 0) == 0 &&
                kv["ph"] == "1") {
       Solve s;
@@ -306,6 +310,8 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
   for (const Solve& s : sides)
     std::printf("  ev=%zu kind=%s st=%d lpst=%d it=%lld ref=%d\n", s.ev,
                 s.kind.c_str(), s.st, s.lpst, s.it, s.ref);
+  check(census_pauses == capout_pauses && census_repauses == miss_repauses,
+        "the census pass line states the pass's counters");
   check(capout_pauses >= 1, "the cap-out run paused the LP");
   check(miss_repauses >= 1, "a converged miss paused the LP again");
 
