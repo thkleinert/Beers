@@ -191,11 +191,22 @@ heuristic ledger's allowance q W with work that produced no answer.
   run solved by both arms has the same nodes and LP iterations, shifted
   geometric mean of wall (shift 1 s) 0.999 (mip-lp) and 1.004 (lp-lp), every
   family within 0.990-1.009. W moved on one solved run (sorrell3_0_100,
-  +0.004 effort-s: an analytic centre after its pairs were removed). `-j 2`
-  (the five race runs of the census, `-t 120`): `root_race` 0 -> 40.2
-  (bab2_0_100), 33.7 (ex10_0_100), 30.4 (n3seq24_50_50), 7.2
-  (neos-934278_50_50) and 1.6 effort-s (tbfp-network_0_100); W at the end of
-  the root 14.8 -> 55.0, 47.9 -> 81.7, 22.6 -> 52.7, 14.7 -> 21.7, 0.7 -> 2.3.
+  +0.004 effort-s: an analytic centre after its pairs were removed). After
+  the winner-only rule, 20 instances per mode (develop 8621f8c8b9): same
+  nodes, LP iterations and W on all 40. `-j 2` (develop 8621f8c8b9 vs the
+  winner-only form, `-t 300`, two runs per arm, 10 race-firing
+  configurations and 10 others): an IPX lane won 15 of the 20 races of
+  the branch runs (ex10_0_100 lp-lp, n3seq24_50_50, neos-934278_50_50 first
+  LP and EF, tbfp-network_0_100; ex10_0_100 mip-lp once of two), the dual
+  simplex 5 (bab2_0_100, ex10_0_100 mip-lp once). W at the end of the root:
+  where the dual wins, unchanged (bab2_0_100 lp-lp 14.754 in all four runs);
+  where IPX wins, the winner's booked work replaces the stopped dual's
+  (ex10_0_100 lp-lp 46.954 / 44.673 -> 33.748 / 33.748, n3seq24_50_50 lp-lp
+  22.56 / 22.52 -> 30.433 / 30.433, neos-934278_50_50 mip-lp 14.65 / 14.10
+  -> 7.632 / 7.632, tbfp-network_0_100 mip-lp 0.68 / 0.63 -> 1.638 / 1.638),
+  so for a given winner it no longer depends on where the dual was stopped.
+  Solved, incumbents and heuristic calls stay within the run-to-run spread
+  of `-j 2` (table in PR #585).
   Determinism: two runs of ex10_0_100 with `mip_lp_solver=ipm` book 33.748
   effort-s each, with the same tree; the ctest case `LpIfaceIpxWorkBooked`
   checks that a barrier solve books non-zero work, the same in two runs.
