@@ -47,7 +47,7 @@ namespace util {
     return s ? *s : read_env_snapshot();
   }
 
-  bool env_entry_join()
+  bool EnvEntries::join()
   {
     const std::lock_guard<std::mutex> lock(g_entries_mutex);
     if (g_validated_entries == 0) return false;
@@ -55,7 +55,7 @@ namespace util {
     return true;
   }
 
-  void env_entry_open()
+  void EnvEntries::open()
   {
     const std::lock_guard<std::mutex> lock(g_entries_mutex);
     // The snapshot first, then the count: a snapshot that cannot be built
@@ -68,7 +68,7 @@ namespace util {
     ++g_validated_entries;
   }
 
-  void env_entry_close()
+  void EnvEntries::close()
   {
     const std::lock_guard<std::mutex> lock(g_entries_mutex);
     if (--g_validated_entries == 0)

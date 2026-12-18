@@ -86,25 +86,24 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
-- The table of the `BEERS_*` environment variables, the snapshot of the
-  settings that change the search and the count of the entry calls that
-  share it are `beers/util/env_settings.{h,cpp}` (namespace `beers::util`);
-  `environment_error`, `env_setting_problem` and `EnvironmentCheck` are
-  `beers/lp_data/EnvironmentCheck.{h,cpp}` and the retired-environment check
-  `beers/lp_data/RetiredEnvironment.{h,cpp}` (namespace `beers`). Every
-  function a `beers/util` header declares is defined in `beers/util`, and
-  the solver object's entries include the check without a layer exception.
 - `beers/util` is a leaf: the bodies of its headers are in `beers/util`
   (`log_layout.cpp`), and its headers declare their contents in
   `beers::util` (`FeatureControlFields` and the cut-lane helpers,
   `det_effort`, `beers::util::memory_probe`). The feature-control table is
   `beers/lp_data/FeatureControlTable.{h,cpp}` in namespace `beers`, the
-  banner rows `beers/core/feature_control_banner.{h,cpp}`, the
-  retired-environment check `beers/core/retired_environment.{h,cpp}`, and
-  `environment_error` and `EnvironmentCheck` are declared in
-  `beers/core/env_settings.h`. `check_layers.py` checks every file of
-  `beers/util` and that no file outside it defines a function a
-  `beers/util` header declares.
+  banner rows `beers/core/feature_control_banner.{h,cpp}`. The table of
+  the `BEERS_*` environment variables, the snapshot of the settings that
+  change the search and the count of the entry calls that share it are
+  `beers/util/env_settings.{h,cpp}` (namespace `beers::util`), the grammar
+  of a `BEERS_LP_DUMP` selection `beers/util/lp_dump_selection.{h,cpp}`,
+  and `environment_error`, `env_setting_problem` and `EnvironmentCheck`
+  `beers/lp_data/EnvironmentCheck.{h,cpp}` with the retired-environment
+  check `beers/lp_data/RetiredEnvironment.{h,cpp}` (namespace `beers`):
+  `EnvironmentCheck` is declared in `beers/lp_data/EnvironmentCheck.h` in
+  namespace `beers`, no longer in `beers/core/env_settings.h` in
+  `beers::core`. `check_layers.py` checks every file of `beers/util` and
+  that no file outside it defines a function a `beers/util` header
+  declares, without exceptions.
 - The `main` of the executable runs named steps (`beers/app/run_steps.h`:
   the command line in `command_line.cpp`, the solve in `solve_run.cpp`);
   its output, exit statuses and error order are unchanged.
@@ -172,7 +171,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   solver settings act on bilevel solves.
 - **Behaviour change:** a malformed or unknown environment setting is an
   error. Every `BEERS_*` variable has a kind in one table
-  (`beers/core/env_settings.cpp`, printed in `solver_options.md`), and the
+  (`beers/util/env_settings.cpp`, printed in `solver_options.md`), and the
   executable (exit 1 before the instance load), `Solver::solve` (an
   exception; `BEERS_ERROR` from the C interface) and a `Highs` solve of a
   pair model (`kError`) refuse a value its kind does not accept, a number

@@ -28,6 +28,8 @@
 #include <string>
 #include <vector>
 
+namespace beers { class EnvironmentCheck; }
+
 namespace beers { namespace util {
 
   enum class EnvKind
@@ -93,17 +95,21 @@ namespace beers { namespace util {
 
   /// The count of the entry calls alive whose check of the environment
   /// found nothing, and the snapshot they share (beers_env_validated(),
-  /// env_snapshot()).  EnvironmentCheck (beers/lp_data/EnvironmentCheck.h)
-  /// is their one caller.
-  ///
-  /// env_entry_join: when such an entry call is alive, counts one more and
-  /// returns true; otherwise changes nothing and returns false.
-  bool env_entry_join();
-  /// Counts a passed check; the first one alive takes the snapshot
-  /// (read_env_snapshot()), which the others share.
-  void env_entry_open();
-  /// Ends a counted entry; the last one alive releases the snapshot.
-  void env_entry_close();
+  /// env_snapshot()).  Only EnvironmentCheck
+  /// (beers/lp_data/EnvironmentCheck.h), which opens and closes them in
+  /// pairs, can change it.
+  class EnvEntries
+  {
+    friend class ::beers::EnvironmentCheck;
+    /// When such an entry call is alive, counts one more and returns
+    /// true; otherwise changes nothing and returns false.
+    static bool join();
+    /// Counts a passed check; the first one alive takes the snapshot
+    /// (read_env_snapshot()), which the others share.
+    static void open();
+    /// Ends a counted entry; the last one alive releases the snapshot.
+    static void close();
+  };
 }}  // namespace beers::util
 
 #endif  // BEERS_UTIL_ENV_SETTINGS_H

@@ -324,6 +324,7 @@ set(highs_sources
     ../beers/data/instance_loader.cpp
     ../beers/util/env_settings.cpp
     ../beers/util/log_layout.cpp
+    ../beers/util/lp_dump_selection.cpp
     ../beers/data/model_builder.cpp
     ../beers/padm/padm_heuristic.cpp
     ../beers/padm/padm_block.cpp
@@ -655,6 +656,7 @@ set(highs_headers
     ../beers/util/env_flag.hpp
     ../beers/util/env_settings.h
     ../beers/util/env_snapshot.h
+    ../beers/util/lp_dump_selection.h
     ../beers/util/feature_controls.h
     ../third_party/highs/highs/util/HighsTimer.h
     ../third_party/highs/highs/util/HighsUtils.h

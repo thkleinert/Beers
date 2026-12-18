@@ -23,9 +23,9 @@
 #endif
 
 #include "beers/lp_data/RetiredEnvironment.h"
-#include "beers/lp_iface/LpRequestDump.h"
 #include "beers/util/env_flag.hpp"
 #include "beers/util/env_settings.h"
+#include "beers/util/lp_dump_selection.h"
 
 namespace beers {
   std::string env_setting_problem(const util::EnvSetting& s,
@@ -87,8 +87,9 @@ namespace beers {
         }
       case util::EnvKind::kDumpSelection:
         {
-          const std::string why = lpRequestDumpSelectionError(value);
-          return why.empty() ? "" : "is not a dump selection: " + why;
+          const util::LpDumpSelection d = util::parse_lp_dump_selection(value);
+          return d.set && !d.valid ? "is not a dump selection: " + d.error
+                                   : "";
         }
       case util::EnvKind::kTestProgram:
       case util::EnvKind::kCMakeHint: return "";
@@ -147,7 +148,7 @@ namespace beers {
 
   EnvironmentCheck::EnvironmentCheck(Join)
   {
-    if (util::env_entry_join())
+    if (util::EnvEntries::join())
       {
         counted_ = true;
         return;
@@ -159,12 +160,12 @@ namespace beers {
   void EnvironmentCheck::count_if_valid()
   {
     if (!error_.empty()) return;
-    util::env_entry_open();
+    util::EnvEntries::open();
     counted_ = true;
   }
 
   EnvironmentCheck::~EnvironmentCheck()
   {
-    if (counted_) util::env_entry_close();
+    if (counted_) util::EnvEntries::close();
   }
 }  // namespace beers

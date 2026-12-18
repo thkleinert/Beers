@@ -41,7 +41,7 @@ namespace beers {
   /// until the object is destroyed.  A passed check that opens while no
   /// other is alive takes the snapshot of the settings that change the
   /// search (env_snapshot.h), which every passed check alive then shares
-  /// (env_entry_open, env_settings.h).
+  /// (util::EnvEntries, env_settings.h).
   /// The executable's main and Solver::solve each hold one; the Highs
   /// entries hold a joining one (kJoin), so a nested solve does not check
   /// again and holds the snapshot of the entry call it runs in.  The state

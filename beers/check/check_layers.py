@@ -24,7 +24,8 @@ Each failure names its rule in brackets.
                comments included (BUILTIN_NAME).
   [neutral]    Every file of NOT_NEUTRAL exists.
   [util]       The files of beers/util include only the standard library,
-               the two POSIX headers of the memory probe, other beers/util
+               the POSIX headers of the memory probe and of the dump
+               selection's directory test, other beers/util
                files and the two vendored leaf headers util/HighsInt.h and
                lp_data/HConst.h.
   [util-body]  A function a beers/util header declares without a body is
@@ -119,11 +120,8 @@ ALLOWED = {
     "beers/forked/presolve": {"beers/forked", "beers/forked/lp_data",
                               "beers/forked/mip", "beers/mip",
                               "beers/presolve", "beers/util", VENDORED},
-    # lp_data -> lp_iface: the entry check of the environment
-    # (EnvironmentCheck.cpp) validates BEERS_LP_DUMP with the dump
-    # selection's grammar (LpRequestDump.h).
-    "beers/lp_data": {"beers/forked", "beers/forked/lp_data",
-                      "beers/lp_iface", "beers/node", "beers/util", VENDORED},
+    "beers/lp_data": {"beers/forked", "beers/forked/lp_data", "beers/node",
+                      "beers/util", VENDORED},
     "beers/lp_iface": {"beers/forked", "beers/forked/lp_data", "beers/lp",
                        "beers/util", VENDORED},
     "beers/mip": {"beers/forked", "beers/forked/lp_data", "beers/forked/mip",
@@ -203,7 +201,7 @@ time.h uchar.h wchar.h wctype.h
 """.split())
 # System headers beyond the standard library, per rule.
 LP_SYSTEM = {"emmintrin.h"}
-UTIL_SYSTEM = {"sys/resource.h", "unistd.h"}
+UTIL_SYSTEM = {"sys/resource.h", "sys/stat.h", "unistd.h"}
 UTIL_VENDORED = {VENDORED + "/highs/util/HighsInt.h",
                  VENDORED + "/highs/lp_data/HConst.h"}
 

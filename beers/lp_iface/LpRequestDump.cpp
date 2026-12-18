@@ -38,6 +38,7 @@
 #include "beers/lp_iface/BeersLpRoute.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "beers/util/env_flag.hpp"
+#include "beers/util/lp_dump_selection.h"
 
 static_assert(sizeof(double) == 8, "IEEE double required");
 
@@ -46,141 +47,15 @@ namespace lp_iface_request_dump {
 
 // ---- Selection -----------------------------------------------------------------
 
-// One selection item: occurrences [first, last] of a class, or every
-// `every`-th one (every > 0), or all (last < 0, every == 0).
-struct Selection {
-  int cls = 0;  // LpRequestClass, or kAny
-  int64_t first = 1, last = -1, every = 0;
-  bool finite() const { return every == 0 && last >= 0; }
-  bool matches(int64_t occurrence) const {
-    if (every > 0) return occurrence % every == 0;
-    if (last < 0) return true;
-    return occurrence >= first && occurrence <= last;
-  }
-};
-constexpr int kAny = kLpRequestClassCount;  // the class-less counter
-
-struct Config {
-  bool set = false;
-  bool valid = false;
-  std::string value, error, dir;
-  std::vector<Selection> selections;
-  int stop = 0;  // 0 none, 1 before the last selected solve, 2 after it
-};
-
-static bool parseCount(const std::string& s, int64_t& out) {
-  if (s.empty() || s.size() > 18) return false;
-  int64_t v = 0;
-  for (char c : s) {
-    if (c < '0' || c > '9') return false;
-    v = v * 10 + (c - '0');
-  }
-  if (v < 1) return false;
-  out = v;
-  return true;
-}
-
-static int classFromName(const std::string& name) {
-  for (int c = 1; c < kLpRequestClassCount; ++c)
-    if (name == lpRequestClassName(LpRequestClass(c))) return c;
-  if (name == "any") return kAny;
-  return -1;
-}
-
-static bool isDirectory(const std::string& path) {
-  struct stat st;
-  return stat(path.c_str(), &st) == 0 && (st.st_mode & S_IFMT) == S_IFDIR;
-}
-
-static Config parse(const char* raw) {
-  Config c;
-  if (raw == nullptr) return c;
-  c.set = true;
-  c.value = raw;
-  std::vector<std::string> items;
-  size_t start = 0;
-  for (;;) {
-    const size_t comma = c.value.find(',', start);
-    items.push_back(c.value.substr(start, comma - start));
-    if (comma == std::string::npos) break;
-    start = comma + 1;
-  }
-  if (items.size() < 2 || items[0].empty()) {
-    c.error = "expected <directory>,<class>:<occurrences>[,...] "
-              "(beers/docs/lp_request_dump.md)";
-    return c;
-  }
-  c.dir = items[0];
-  if (!isDirectory(c.dir)) {
-    c.error = "'" + c.dir + "' is not an existing directory";
-    return c;
-  }
-  for (size_t k = 1; k < items.size(); ++k) {
-    const std::string& item = items[k];
-    const size_t colon = item.find(':');
-    if (colon == std::string::npos) {
-      c.error = "item '" + item + "' is not <class>:<occurrences>";
-      return c;
-    }
-    const std::string name = item.substr(0, colon);
-    const std::string sel = item.substr(colon + 1);
-    if (name == "stop") {
-      if (sel != "before" && sel != "after") {
-        c.error = "stop takes 'before' or 'after', not '" + sel + "'";
-        return c;
-      }
-      if (c.stop != 0) {
-        c.error = "stop is given twice";
-        return c;
-      }
-      c.stop = sel == "before" ? 1 : 2;
-      continue;
-    }
-    Selection s;
-    s.cls = classFromName(name);
-    if (s.cls < 0) {
-      c.error = "unknown class '" + name +
-                "' (root, tree, probe, cleanup, face, other, any)";
-      return c;
-    }
-    bool ok = true;
-    if (sel == "all") {
-      s.last = -1;
-    } else if (!sel.empty() && sel[0] == '%') {
-      ok = parseCount(sel.substr(1), s.every);
-    } else {
-      const size_t dash = sel.find('-');
-      if (dash == std::string::npos) {
-        ok = parseCount(sel, s.first);
-        s.last = s.first;
-      } else {
-        ok = parseCount(sel.substr(0, dash), s.first) &&
-             parseCount(sel.substr(dash + 1), s.last) && s.last >= s.first;
-      }
-    }
-    if (!ok) {
-      c.error = "bad occurrences '" + sel +
-                "' in '" + item + "' (N, N-M with N <= M, %K, all; counts from 1)";
-      return c;
-    }
-    c.selections.push_back(s);
-  }
-  if (c.selections.empty()) {
-    c.error = "no class selected";
-    return c;
-  }
-  if (c.stop != 0)
-    for (const Selection& s : c.selections)
-      if (!s.finite()) {
-        c.error = "stop needs finite selections (N or N-M only)";
-        return c;
-      }
-  c.valid = true;
-  return c;
-}
+using Selection = beers::util::LpDumpItem;
+using Config = beers::util::LpDumpSelection;
+constexpr int kAny = beers::util::kLpDumpAnyClass;  // the class-less counter
+static_assert(kLpRequestClassCount == beers::util::kLpDumpClassCount,
+              "the request classes are the dump selection's classes");
 
 static const Config& config() {
-  static const Config c = parse(beers::lp::envValue("BEERS_LP_DUMP"));
+  static const Config c =
+      beers::util::parse_lp_dump_selection(beers::lp::envValue("BEERS_LP_DUMP"));
   return c;
 }
 
@@ -544,7 +419,7 @@ static void stopProcess(const char* when) {
 
 // Every finite selection has passed its last occurrence.
 static bool selectionDone() {
-  for (const Selection& s : config().selections)
+  for (const Selection& s : config().items)
     if (g_count[s.cls].load(std::memory_order_relaxed) < s.last) return false;
   return true;
 }
@@ -554,16 +429,7 @@ static bool selectionDone() {
 using namespace lp_iface_request_dump;
 
 const char* lpRequestClassName(LpRequestClass cls) {
-  switch (cls) {
-    case LpRequestClass::kNone: return "none";
-    case LpRequestClass::kRoot: return "root";
-    case LpRequestClass::kTree: return "tree";
-    case LpRequestClass::kProbe: return "probe";
-    case LpRequestClass::kCleanup: return "cleanup";
-    case LpRequestClass::kFace: return "face";
-    case LpRequestClass::kOther: return "other";
-  }
-  return "unknown";
+  return beers::util::lp_dump_class_name(int(cls));
 }
 
 LpRequestDumpScope::LpRequestDumpScope(LpRequestClass cls)
@@ -580,11 +446,6 @@ LpRequestDumpScope::~LpRequestDumpScope() {
 bool lpRequestDumpActive() {
   static const bool active = activeNow();
   return active;
-}
-
-std::string lpRequestDumpSelectionError(const char* value) {
-  const Config c = parse(value);
-  return c.set && !c.valid ? c.error : std::string();
 }
 
 // What the hook reads of the LP: its solver object, its entry and its
@@ -605,7 +466,7 @@ static void dumpBefore(const BeersDumpSource& src, const LpSolveRequest& request
       g_count[int(cls)].fetch_add(1, std::memory_order_relaxed) + 1;
   const int64_t serial = g_count[kAny].fetch_add(1, std::memory_order_relaxed) + 1;
   bool by_class = false, by_any = false;
-  for (const Selection& s : config().selections) {
+  for (const Selection& s : config().items) {
     if (s.cls == int(cls) && s.matches(occurrence)) by_class = true;
     if (s.cls == kAny && s.matches(serial)) by_any = true;
   }
