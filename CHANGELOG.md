@@ -102,10 +102,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   `BEERS_*` name as a pair model does (error log lines, `kError`, model
   status a solve error, solution invalid), where it ignored the
   environment; `Highs::presolve`, `Highs::postsolve` and the solve of a
-  ray request return `kError` with the same lines. A solve inside a checked entry call (the executable,
-  `Solver::solve`, an outer `Highs::run`) does not check again. No
-  environment setting was removed: all 82 solver settings act on bilevel
-  solves.
+  ray request return `kError` with the same lines. A solve inside a
+  checked entry call (the executable, `Solver::solve`, an outer `Highs`
+  entry) does not check again. No environment setting was removed: all 81
+  solver settings act on bilevel solves.
 - **Behaviour change:** a malformed or unknown environment setting is an
   error. Every `BEERS_*` variable has a kind in one table
   (`beers/core/env_settings.cpp`, printed in `solver_options.md`), and the
