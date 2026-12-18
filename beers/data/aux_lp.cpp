@@ -97,10 +97,10 @@ aux_lp_owner_class(AuxLpOwner owner)
 
 std::unique_ptr<BeersObjectLp>
 make_aux_lp(const LpSettings& settings,
-            const ::beers::core::FeatureControlFields& controls,
+            const ::beers::util::FeatureControlFields& controls,
             AuxLpOwner owner)
     {
-      if (!::beers::core::beers_lp_selected(controls))
+      if (!::beers::util::beers_lp_selected(controls))
         {
           std::unique_ptr<BeersObjectLp> lp = make_aux_lp(settings);
           if (lp) lp->selectSimplexSolver(controls);
@@ -116,7 +116,7 @@ make_aux_lp(const LpSettings& settings,
     }
 
 std::unique_ptr<BeersObjectLp>
-make_owned_lp(const ::beers::core::FeatureControlFields& controls,
+make_owned_lp(const ::beers::util::FeatureControlFields& controls,
               AuxLpOwner owner)
     {
       std::unique_ptr<BeersObjectLp> lp(new BeersObjectLp());
@@ -126,10 +126,10 @@ make_owned_lp(const ::beers::core::FeatureControlFields& controls,
 
 void
 set_up_owned_lp(BeersObjectLp& lp,
-                const ::beers::core::FeatureControlFields& controls,
+                const ::beers::util::FeatureControlFields& controls,
                 AuxLpOwner owner)
     {
-      if (::beers::core::beers_lp_selected(controls))
+      if (::beers::util::beers_lp_selected(controls))
         lp.takeEngineRoutes();
       lp.setAuxiliaryRoutes(aux_lp_detail::aux_lp_owner_class(owner));
       lp.selectSimplexSolver(controls);
@@ -164,7 +164,7 @@ make_lp_from(const Highs& source, const HighsLp& model, BeersLpWorkClock work)
       // aux_lp_hints.
       const HighsOptions& options = source.getOptions();
       const bool routed = work == BeersLpWorkClock::kBlock &&
-                          ::beers::core::beers_lp_selected(options) &&
+                          ::beers::util::beers_lp_selected(options) &&
                           options.bilevel_node_lp_padm_blocks;
       std::unique_ptr<BeersObjectLp> lp(new BeersObjectLp());
       if (routed) lp->takeEngineRoutes();

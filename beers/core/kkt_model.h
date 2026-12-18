@@ -157,9 +157,9 @@ namespace beers
       // build run before configure() applies the same list to the KKT
       // model.  Without a call every control is at its default.
       void
-      set_feature_controls(const FeatureControlFields& features)
+      set_feature_controls(const util::FeatureControlFields& features)
       { features_ = features; }
-      const FeatureControlFields& feature_controls() const
+      const util::FeatureControlFields& feature_controls() const
       { return features_; }
 
       const std::string& presolve_outcome_reason() const
@@ -565,7 +565,7 @@ namespace beers
       // solver's report and by add_complementarity_pairs' fixed-var query.
       LLPresolve     ll_presolve_;
       ULPresolve     ul_presolve_;
-      FeatureControlFields features_;  //< see set_feature_controls
+      util::FeatureControlFields features_;  //< see set_feature_controls
 
       Index first_dual_var_idx_;
 
@@ -664,7 +664,7 @@ namespace beers
       const std::vector<ComplPair>& compl_row_pairs;
       const LlPresolveView ll_presolve;
       const std::vector<KktModel::SdExactProduct>& sd_exact_products;
-      const FeatureControlFields& features;
+      const util::FeatureControlFields& features;
 
       // The C1.d commits greedy must move its duals onto (see
       // SolverHeuristics::install_greedy); shared with the user heuristics'

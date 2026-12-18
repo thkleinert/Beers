@@ -167,7 +167,7 @@ bool HighsMipSolver::runRootRestartPhase(HighsMipWorker& master_worker,
     if (!submip && callback_ && callback_->mip_heuristic_hook) {
       callback_->mip_heuristic_hook->noteSolveWork(
           mipdata_->counters_.solve_work.root_end /
-          beers::core::det_ticks_per_sec());
+          beers::util::det_ticks_per_sec());
       callback_->mip_heuristic_hook->noteRootEnd();
     }
   }
@@ -944,7 +944,7 @@ void HighsMipSolver::solvingReport(const std::string& solutionstatus) const {
 
 MipHeuristicReport HighsMipSolver::heuristicReport() const {
   MipHeuristicReport report;
-  const double tps = beers::core::det_ticks_per_sec();
+  const double tps = beers::util::det_ticks_per_sec();
   report.work_end = mipdata_->solveWork().total() / tps;
   const double root_end = mipdata_->counters_.solve_work.root_end;
   report.work_root = root_end >= 0.0 ? root_end / tps : -1.0;

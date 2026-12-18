@@ -64,7 +64,7 @@ HighsSeparation::HighsSeparation(HighsMipWorker& mipworker)
     separators.emplace_back(new HighsModkSeparator(mipsolver));
   }
   if (compl_mode &&
-      beers::core::compl_cuts_enabled(*mipsolver.options_mip_) &&
+      beers::util::compl_cuts_enabled(*mipsolver.options_mip_) &&
       mipsolver.options_mip_->bilevel_complementarity_cut_frequency > 0) {
     separators.emplace_back(new ComplementarityCuts(mipsolver));
   }

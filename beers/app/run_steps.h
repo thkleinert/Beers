@@ -23,7 +23,7 @@
 #include <beers/core/kkt_reformulation.h>
 #include <beers/core/solver.h>
 #include <beers/core/status_codes.hpp>
-#include <beers/util/feature_controls.h>
+#include <beers/core/env_settings.h>
 
 namespace beers { namespace app {
 

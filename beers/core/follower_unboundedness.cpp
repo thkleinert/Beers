@@ -164,7 +164,7 @@ bool rational_direction(const std::vector<double>& direction,
 
 FollowerUnboundednessResult check_follower_unboundedness(
     const util::InstanceData& data, int threads, Clock::time_point deadline,
-    double work_limit, const FeatureControlFields& controls) {
+    double work_limit, const util::FeatureControlFields& controls) {
   FollowerUnboundednessResult result;
 #if defined(__FAST_MATH__) || \
     (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__ > 0)

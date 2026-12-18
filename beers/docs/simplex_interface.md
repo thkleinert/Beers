@@ -739,7 +739,7 @@ block shows no engine solve in a solver object (ctests
 **The HiGHS `third_party/highs/check/` suite** tests the built-in simplex (iteration counts,
 edge weights): its unit-test main (`third_party/highs/check/TestMain.cpp`) pins every
 option set of its process to `highs` through
-`beers::core::set_simplex_solver_process_default`. The same unit
+`beers::set_simplex_solver_process_default`. The same unit
 tests run against the engine with `unit_tests --simplex-solver beers-lp`
 (ctest `beers_lp_conformance_highs_suite`, label `beers_lp_conformance`):
 of the 259 cases of `unit_tests`, 251 conform (the 15 ray cases: 12). The

@@ -57,7 +57,7 @@ namespace beers
             ctx.d = data_out;
             ctx.cp = HeuristicCallPoint::kRoot;
             ctx.t0 = std::chrono::steady_clock::now();
-            ctx.det = det_effort();
+            ctx.det = util::det_effort();
             try
               {
                 u.h->on_solve_start(ctx);
@@ -133,7 +133,7 @@ namespace beers
           ? int(data_out->mip_node_depth) : 0;
         ctx.cap = double(std::max(Real(0), cap));
         ctx.wall_left = double(wall);
-        ctx.det = det_effort();
+        ctx.det = util::det_effort();
         // The remaining per-heuristic pool is already in the active
         // denomination; do not renew it or clamp work by measured wall time.
         ctx.effort = data_out
@@ -262,7 +262,7 @@ namespace beers
                 if (ctx.det)
                   ctx.effort_left -=
                     (data_in->user_solution_cert_ticks - cert0 + cert_floor)
-                    / det_ticks_per_sec();
+                    / util::det_ticks_per_sec();
                 if (accepted)
                   {
                     res.found = true;
@@ -278,7 +278,7 @@ namespace beers
           }
         res.effort = Real(std::max(0.0, ctx.effort - ctx.effort_left));
         // Account for a callback admission even if it invokes no LP service.
-        if (ctx.det) res.effort += Real(kUserCertFixedTicks / det_ticks_per_sec());
+        if (ctx.det) res.effort += Real(kUserCertFixedTicks / util::det_ticks_per_sec());
         res.secs = Real(ctx.elapsed());
         if (buffer)
           // the row reports the best ACCEPTED point (certification included
@@ -289,7 +289,7 @@ namespace beers
         // heuristic and call point; a call that used up its cap stopped on
         // it.
         {
-          const Real charged = det_effort() ? res.effort : res.secs;
+          const Real charged = util::det_effort() ? res.effort : res.secs;
           budget_.user_ledger.charge(grant, charged);
           results_.tally_run(row, charged,
                              res.secs, res.found || res.accepted > 0,
@@ -427,7 +427,7 @@ namespace beers
               RoundPoints::of(*data_out));
             if (!res.ran)
               continue;   // the user ledger refused it
-            u.node.secs += det_effort() ? res.effort : res.secs;
+            u.node.secs += util::det_effort() ? res.effort : res.secs;
             ++u.node.runs;
             if (res.accepted > 0)
               {

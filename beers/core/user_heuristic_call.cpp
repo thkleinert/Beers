@@ -227,7 +227,7 @@ namespace beers
         if (ctx_.det)
           ctx_.effort_left -=
             (in_->user_solution_cert_ticks - cert0
-             + tries * h_.user_cert_floor()) / det_ticks_per_sec();
+             + tries * h_.user_cert_floor()) / util::det_ticks_per_sec();
         if (accepted_now)
           {
             armed_ = c.full;

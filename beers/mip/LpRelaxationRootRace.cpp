@@ -246,7 +246,7 @@ HighsLpRelaxation::RaceOutcome HighsLpRelaxation::raceLp(
   // is finished on the lane's thread by an engine instance under the
   // hints of the root LP's re-solves (those of the winner's re-solve
   // below), so a lane still wins only with an optimal basis.
-  const bool lane_basis_only = ::beers::core::beers_lp_selected(mo);
+  const bool lane_basis_only = ::beers::util::beers_lp_selected(mo);
   const uint32_t finish_hints =
       lane_basis_only ? lane_finish_hints : (uint32_t)kLpHintNone;
   const LpSettings finish_settings = lane_settings;

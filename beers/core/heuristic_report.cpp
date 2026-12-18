@@ -266,7 +266,7 @@ namespace beers
         namespace lg = ::beers::util;
         // The effort column is what each engine charges: effort seconds
         // under BEERS_DETERMINISTIC, its budget's wall seconds otherwise.
-        const char* unit = det_effort() ? "effort-s" : "budget-s";
+        const char* unit = util::det_effort() ? "effort-s" : "budget-s";
         long long runs = 0;
         double effort = 0.0, wall = 0.0;
         for (const Tally& t : rows)

@@ -190,7 +190,7 @@ bool HighsMipSolverData::incumbentCutoffDecides() {
   };
   const HighsInt resolved_globally = countResolved();
   pair_restart_.check_decided_pairs = resolved_globally;
-  const bool det_budget = ::beers::core::det_effort() &&
+  const bool det_budget = ::beers::util::det_effort() &&
                           mipsolver.model_->bilevel_.from_bilevel_driver();
   CutoffCheckInput in;
   in.open_pairs = pair_restart_.check_open_pairs;
@@ -222,7 +222,7 @@ bool HighsMipSolverData::incumbentCutoffDecides() {
     compl_probe_.total_effort +=
         ((compl_probe_.lp ? compl_probe_.lp->effort() - lp_work0 : 0.0) +
          double(dom.getPropWork() - prop_work0)) /
-        ::beers::core::det_ticks_per_sec();
+        ::beers::util::det_ticks_per_sec();
   // The wall time stays out of compl_probe_.total_time (the report's root
   // line): the pass runs in the tree.  It counts against the wall budget through
   // pair_restart_.check_wall.

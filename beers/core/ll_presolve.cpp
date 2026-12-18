@@ -27,7 +27,7 @@ LLPresolve::run(InstanceData& data, const LLPresolveOptions& options)
         stats_.recession_checked = false;
         stats_.recession_secs = 0;
         stats_.recession = FollowerUnboundednessResult{};
-        const FeatureControlFields& features = options.features;
+        const util::FeatureControlFields& features = options.features;
         presolve_on_ = features.bilevel_presolve_lower_level;
         enabled_ = presolve_on_;
         // The recession check reads only the original follower data and
@@ -61,7 +61,7 @@ LLPresolve::run(InstanceData& data, const LLPresolveOptions& options)
                 stats_.recession = check_follower_unboundedness(
                     data, options.threads, check_deadline,
                     options.deterministic_recession
-                      ? options.follower_unboundedness_time_limit * det_ticks_per_sec()
+                      ? options.follower_unboundedness_time_limit * util::det_ticks_per_sec()
                       : kLpInf,
                     features);
               }

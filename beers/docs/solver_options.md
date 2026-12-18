@@ -8,7 +8,7 @@ introduces it.
 ## What the code reads
 
 **Solver options.** 55 feature controls named `bilevel_*`, registered in
-`beers/core/feature_controls.cpp` and listed in
+`beers/lp_data/FeatureControlTable.cpp` and listed in
 [Feature controls](#feature-controls): 51 `bool`, 2 `mask`
 (`bilevel_compl_propagation`, default 5; `bilevel_reduced_cost_tightening`,
 default 3) and 2 `string` (`bilevel_simplex_solver`, default `beers-lp`;
@@ -512,7 +512,7 @@ control: a solver option named `bilevel_<feature>`, set with
 `-o name=value` (`--option`), in an `--options-file`, by a
 `--preset`, or through the C++ API (`Options::add_highs_option`,
 `Highs::setOptionValue`). The controls are ordinary HiGHS option records
-(`beers/util/feature_controls.h` and `beers/core/feature_controls.cpp`, a base of `HighsOptionsStruct`),
+(`beers/util/feature_controls.h`, a base of `HighsOptionsStruct`, and the table of `beers/lp_data/FeatureControlTable.cpp`),
 so every copy of the options carries them: sub-MIPs see the parent's
 values, and two solves in one process can differ. A `bool` control accepts
 `on` / `off` (or `true` / `false`, `1` / `0`); a `mask` control is an
@@ -530,7 +530,7 @@ an explicitly enabled feature that cannot act gets a concise `Notice` with
 the reason. `-V` retains the expanded `Features` block: nondefault values
 with `(preset)` / `(explicit)` sources, `all defaults` when appropriate,
 and grouped `no effect (needs X)` / `no effect (one thread)` explanations.
-The dependencies are declared in `feature_controls.cpp`; every
+The dependencies are declared in `FeatureControlTable.cpp`; every
 `bilevel_node_lp_cold_solves` and `bilevel_node_lp_padm_blocks` need
 `bilevel_simplex_solver=beers-lp`.
 
@@ -584,7 +584,8 @@ of the table below is no longer read: setting one stops the run at startup
 the table were removed without a replacement, when an earlier clean-up
 fixed their value in the code or deleted their code; setting one stops the
 run (exit 1) with "removed and its value is fixed in the code; unset it".
-Both lists are the ones in `feature_controls.cpp`, so an old script cannot
+Both lists are the ones in `FeatureControlTable.cpp` and
+`retired_environment.cpp`, so an old script cannot
 measure the defaults by accident. The same check guards a model with
 complementarity pairs that a program solves directly through `Highs::run`
 (pairs added with `Highs::addComplementarityPair` /
@@ -751,7 +752,7 @@ one of three messages: a name in the table's replaces column, "no longer
 read; use the solver option ..."; a name in this list, "was removed"; any
 other, "no longer read: environment variables now use the prefix BEERS_;
 X would be BEERS_Y" (`retired_environment_error`,
-`renamed_environment_name` in `beers/core/feature_controls.cpp`).
+`renamed_environment_name` in `beers/core/retired_environment.cpp`).
 
 ## `BEERS_*` environment variables (solver wrapper, `beers/`)
 
