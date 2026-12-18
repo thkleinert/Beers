@@ -172,9 +172,6 @@ No structural item is open.
   (`ComplementarityBranching.cpp` to `HighsLpRelaxation::faceCanonicalPoint`)
   or a process-wide test hook, and the name joins the retired names
   (`feature_controls.cpp`).
-- **Shared test support is adopted by a third of the checkers.**
-  `beers_check_lib.py` serves 11 of 32 Python checkers; four assertion
-  styles and six private copies remain in the C++ programs.
 - **`BEERS_TEST_PADM_NODE_FREQ` exists for three checkers.** It is read
   only in `beers/app/command_line.cpp`, which hands it to the solve as
   `Options::padm_node_freq`, the programmatic seam. Retiring the name means
@@ -194,9 +191,13 @@ No structural item is open.
   (about 1.8 s against one reading per 0.25 s). `beers_floor_during_submip_sweep_j1`
   places that reading in the probe's propagation-only sweep by pausing the
   calling thread at the pass's warm base solve.
-- **Oversized test files** (`TestBeersLpDualSimplex.cpp`,
-  `TestBeersObjectLpCalls.cpp`) and Beers registrations inside the upstream
-  check file.
+- **`TestBeersLpDualSimplex.cpp` is one file of about 6,000 lines.** Its
+  parts (hand, soundness, random, cost edits, limits, row events, column
+  edits) share helpers defined inside the parts (the random part's
+  `RandomLp`, `RandomStats`, `randomEdits`, `checkResult`, `statesEqual`
+  serve the row and column parts), and `main` calls about 50 test
+  functions from one anonymous namespace; a split moves those helpers into
+  a support header and the test functions out of the anonymous namespace.
 
 ## Leave alone
 

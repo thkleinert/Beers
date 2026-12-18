@@ -35,12 +35,12 @@
 #include "beers/padm/padm_reformulation.h"
 #include "parallel/HighsParallel.h"
 
+#include "TestUtil.hpp"
+
 namespace util = beers::util;
 using beers::padm_heuristic::PadmBlock;
 
-static void check(bool ok, const std::string& message) {
-  if (!ok) throw std::runtime_error(message);
-}
+using beers_test::throwing::check;
 
 // A packing LP: min -c x, A x <= b, 0 <= x <= 10, A >= 0 sparse.
 struct Model {
