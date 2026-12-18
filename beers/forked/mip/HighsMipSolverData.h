@@ -182,7 +182,8 @@ struct HighsMipSolverData {
   // The IPX work of the analytic centre's solve, booked on the solve's work
   // clock (the master worker's joint account) when the root waits for it
   // (finishAnalyticCenterComputation) or, on an earlier return of the root
-  // evaluation, after its task group's destructor waited (bookAnalyticCenterWork)
+  // evaluation, after its task group's destructor waited
+  // (bookAnalyticCenterWork).
   double analyticCenterWork = 0.0;
   bool detectSymmetries;
   HighsInt numRestarts;

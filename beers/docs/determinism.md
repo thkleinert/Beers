@@ -137,15 +137,21 @@ heuristic ledger's allowance q W with work that produced no answer.
 - *Determinism.* The counts are deterministic: two IPX solves of the same
   LP book the same work. At `-j 1` the IPX solves inside W (the analytic
   centre of a MIP without pairs, the recovery IPM, a root solved with
-  `mip_lp_solver=ipm`) run to their own end, so W stays deterministic;
-  without lanes (`-j 1`, or a dual that ends inside the grace) the race
-  books exactly as without it. At `-j >= 2` the winner runs to its end, so
+  `mip_lp_solver=ipm`) run to their own end, so W stays deterministic; at
+  `-j 1` no race runs, so the booking is exactly as before. At `-j >= 2` a
+  dual that ends inside the grace (no lane started) books the same amount
+  as without a race, added in a different order. At `-j >= 2` the winner runs to its end, so
   the amount booked for a given winner does not depend on the schedule, but
   which approach wins does: W at `-j >= 2` stays schedule-dependent, as
   before this change. Before it, the stopped dual's race work was booked
   whoever won; now it is not when a lane wins, and a lane that wins books
   its whole solve (of the order of the root LP). The losers' work is
   printed under `-V` on the `[root-race] losers' work ... not in W` line.
+  In the late case of the strong-duality block's first LP and EF a lane is
+  declared winner but the dual reaches its optimum before it polls the stop
+  flag; `sdBlockLpRaceAnswer` then keeps the dual's answer while W holds the
+  lane's work, not the dual's. Both amounts are deterministic for the solve
+  each belongs to.
   The analytic centre's work is booked when the
   root waits for it and, on an earlier return of the root evaluation, when
   that evaluation's task group has waited for the task
