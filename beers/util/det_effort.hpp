@@ -14,54 +14,29 @@
 #define BEERS_UTIL_DET_EFFORT_HPP_
 
 #include <chrono>
-#include <cstdlib>
-#include <string>
 
-#include <beers/util/env_flag.hpp>
+#include <beers/util/env_snapshot.h>
 
 namespace beers { namespace core {
 
 /// DEFAULT ON.  Every heuristic budget is denominated in work rather than wall
 /// clock, at every thread count. This does not serialize parallel scheduling.
-/// BEERS_DETERMINISTIC=0 restores the old wall-clock behaviour.
+/// BEERS_DETERMINISTIC=0 restores the old wall-clock behaviour.  Read once
+/// per solve (env_snapshot.h).
 /// (default-flip measurement + known calibration limitation:
 /// docs/determinism.md)
 inline bool
 det_effort()
 {
-  static const bool v =
-    ::beers::util::beers_env_on("BEERS_DETERMINISTIC", true);
-  return v;
-}
-
-/// BEERS_TICKS_PER_SEC as read once per process: the rate and the text it
-/// was parsed from (empty when the variable is unset).
-struct DetTicksSetting
-{
-  double value;
-  std::string text;
-};
-
-inline const DetTicksSetting&
-det_ticks_setting()
-{
-  static const DetTicksSetting s = [] {
-    const char* v = ::beers::util::beers_env_value("BEERS_TICKS_PER_SEC");
-    // A number; the validation's range (finite, > 0) is checked again by
-    // the budgets that use the rate (BilevelRounding refuses a nan or
-    // infinite rate) and by Solver::solve.
-    return DetTicksSetting{
-      ::beers::util::beers_env_number("BEERS_TICKS_PER_SEC", 2.1e8),
-      v ? v : ""};
-  }();
-  return s;
+  return ::beers::util::env_snapshot().deterministic;
 }
 
 /// Policy work units per nominal budget second; historical HEkk calibration.
+/// BEERS_TICKS_PER_SEC, read once per solve (env_snapshot.h).
 inline double
 det_ticks_per_sec()
 {
-  return det_ticks_setting().value;
+  return ::beers::util::env_snapshot().ticks_per_sec;
 }
 
 /// Effort a run has spent since it began, in the seconds every budget here is

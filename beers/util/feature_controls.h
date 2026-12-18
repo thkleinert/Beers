@@ -252,10 +252,13 @@ namespace beers { namespace core {
   /// One entry point's check of the environment, held for the entry call:
   /// the constructor runs environment_error(); when it finds nothing, the
   /// environment counts as validated (beers_env_validated(), env_flag.hpp)
-  /// until the object is destroyed.  The executable's main and
-  /// Solver::solve each hold one; the Highs entries hold one only when no
-  /// entry call holds a passed check, so a nested solve does not check
-  /// again.  The state holds while any of them is alive.  Outside every
+  /// until the object is destroyed.  A passed check that opens while no
+  /// other is alive takes the snapshot of the settings that change the
+  /// search (env_snapshot.h), which every passed check alive then shares.
+  /// The executable's main and Solver::solve each hold one; the Highs
+  /// entries hold one only when no entry call holds a passed check, so a
+  /// nested solve does not check again and reads the snapshot of the entry
+  /// call it runs in.  The state holds while any of them is alive.  Outside every
   /// entry call nothing is validated, and a reader that meets a malformed
   /// value returns its default (a library caller may change the
   /// environment between calls).

@@ -11,11 +11,16 @@
 ///         entry's kind (env_flag.hpp; check_env_settings.py checks that
 ///         every read in the code uses its entry's kind and default), and
 ///         solver_options.md's table of the variables is the table printed
-///         (the same check compares them).
+///         (the same check compares them).  The settings that change the
+///         search are read once per solve into the snapshot of
+///         beers/util/env_snapshot.h, which read_env_snapshot builds from
+///         the table.
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_CORE_ENV_SETTINGS_H
 #define BEERS_CORE_ENV_SETTINGS_H 1
+
+#include <beers/util/env_snapshot.h>
 
 #include <string>
 #include <vector>
@@ -37,6 +42,13 @@ namespace beers { namespace core {
                     ///< accepted with any value, read by nothing here
   };
 
+  /// When the solver reads a variable.
+  enum class EnvRead
+  {
+    kAtUse,     ///< where it is used (the diagnostics and test hooks)
+    kPerSolve,  ///< once per solve, into the snapshot (env_snapshot.h)
+  };
+
   struct EnvSetting
   {
     const char* name;
@@ -45,6 +57,7 @@ namespace beers { namespace core {
     double min;
     double max;
     bool min_open;              ///< kNumber: the value must exceed min
+    EnvRead read = EnvRead::kAtUse;
   };
 
   /// Every BEERS_* variable the code reads, in name order.
@@ -64,6 +77,17 @@ namespace beers { namespace core {
   /// "" when `value` is a valid value of `s`; otherwise the reason, which
   /// follows `NAME='VALUE'` in the error ("is not an integer >= 0").
   std::string env_setting_problem(const EnvSetting& s, const char* value);
+
+  /// When the solver reads the setting, as the documentation's table shows
+  /// it: "per solve", "at use", or "-" for a variable the solver does not
+  /// read (a test program's, the CMake package hint).
+  const char* env_setting_read(const EnvSetting& s);
+
+  /// The kPerSolve settings of the environment as it is now: each read by
+  /// its kind's reader (env_flag.hpp), the table's default where it is
+  /// unset.  The entry call of a solve takes the solve's snapshot with it
+  /// (EnvironmentCheck); env_snapshot() returns that one.
+  util::EnvSnapshot read_env_snapshot();
 }}  // namespace beers::core
 
 #endif  // BEERS_CORE_ENV_SETTINGS_H

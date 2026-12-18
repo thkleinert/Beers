@@ -11,6 +11,10 @@ solver_options.md.
     integer list with envIntList; beers_env_value reads text and serves any
     kind as a presence test), and with the table's default where the call
     gives a literal one;
+  * a setting the table marks kPerSolve is read by the snapshot's reader of
+    its kind (snapshot_switch, snapshot_integer, snapshot_number in
+    env_settings.cpp) and by no other reader of the library, and the
+    snapshot's readers read only kPerSolve settings;
   * every BEERS_* variable a test program, a tool or a Python checker of
     beers/check reads is in the table too (setting a name outside the table
     stops the solver);
@@ -35,16 +39,22 @@ root = ap.parse_args().root
 
 TABLE = os.path.join(root, "beers/core/env_settings.cpp")
 DOC = os.path.join(root, "beers/docs/solver_options.md")
-entry = re.compile(r'\{"(BEERS_[A-Z0-9_]+)", K::k(\w+), "([^"]*)", ')
-table = {m.group(1): (m.group(2), m.group(3))
-         for m in entry.finditer(open(TABLE).read())}
+entry = re.compile(r'\{"(BEERS_[A-Z0-9_]+)", K::k(\w+), "([^"]*)", ([^}]*)\}')
+table, per_solve = {}, set()
+for m in entry.finditer(open(TABLE).read()):
+    table[m.group(1)] = (m.group(2), m.group(3))
+    if "kPerSolve" in m.group(4):
+        per_solve.add(m.group(1))
 assert len(table) > 50, "table not found in " + TABLE
 
 KIND = {"beers_env_on": "Switch", "beers_env_switch": "Switch",
         "envOn": "Switch", "beers_env_integer": "Integer",
         "beers_env_number": "Number",
         "envIntList": "IntegerList", "beers_env_value": None,
-        "envValue": None, "getenv": None}
+        "envValue": None, "getenv": None,
+        "snapshot_switch": "Switch", "snapshot_integer": "Integer",
+        "snapshot_number": "Number"}
+SNAPSHOT = ("snapshot_switch", "snapshot_integer", "snapshot_number")
 # A Python checker's read: os.environ.get("X"), os.environ["X"],
 # os.getenv("X").
 pyread = re.compile(r'(?:environ\.get|environ\[|getenv)\(?\s*["\'](BEERS_[A-Z0-9_]+)["\']')
@@ -85,6 +95,14 @@ for d, _, files in os.walk(os.path.join(root, "beers")):
                 errors.append("%s: %s is read but not in the table" % (where, name))
                 continue
             solver_reads.setdefault(name, []).append(where)
+            if (fn in SNAPSHOT) != (name in per_solve):
+                errors.append(
+                    "%s: %s is read by %s, %s" % (
+                        where, name, fn,
+                        "but the table does not mark it kPerSolve"
+                        if fn in SNAPSHOT else
+                        "but the table marks it kPerSolve: the solve reads "
+                        "it from its snapshot (env_snapshot.h)"))
             kind, tdefault = table[name]
             want = KIND[fn]
             if want is not None and want != kind:
@@ -111,6 +129,10 @@ for name, (kind, _) in sorted(table.items()):
             errors.append("%s: a test program's variable no test reads" % name)
     elif name not in solver_reads:
         errors.append("%s: in the table but read nowhere" % name)
+for name in sorted(per_solve):
+    if table[name][0] not in ("Switch", "Integer", "Number"):
+        errors.append("%s: kPerSolve, but the snapshot reads no %s"
+                      % (name, table[name][0]))
 
 section = ""
 documented = set()
@@ -138,6 +160,6 @@ for e in errors:
     print(e)
 if errors:
     sys.exit(1)
-print("environment table: %d variables, %d read by the library, every read "
-      "of its kind and default, every one documented"
-      % (len(table), len(solver_reads)))
+print("environment table: %d variables, %d read by the library (%d once per "
+      "solve, into the snapshot), every read of its kind and default, every "
+      "one documented" % (len(table), len(solver_reads), len(per_solve)))
