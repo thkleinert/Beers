@@ -244,16 +244,17 @@ namespace beers { namespace core {
   /// out of its range included, and per BEERS_* name the table does not
   /// know.  Empty when the environment is valid.  Each entry point calls it
   /// before any solve and stops on a non-empty result: the executable's
-  /// main (exit status 1), Solver::solve (std::invalid_argument) and
-  /// Highs::callSolveMip for a model with complementarity pairs (kError).
+  /// main (exit status 1), Solver::solve (std::invalid_argument), and
+  /// Highs::run and Highs::presolve outside every other entry call (kError).
   std::string environment_error();
 
   /// One entry point's check of the environment, held for the entry call:
   /// the constructor runs environment_error(); when it finds nothing, the
   /// environment counts as validated (beers_env_validated(), env_flag.hpp)
-  /// until the object is destroyed.  Nested entries (the executable's main,
-  /// Solver::solve, Highs::callSolveMip) each hold one; the state holds
-  /// while any of them is alive.  Outside every entry call nothing is
+  /// until the object is destroyed.  The executable's main and
+  /// Solver::solve each hold one; Highs::run and Highs::presolve hold one
+  /// only when no entry call holds a passed check, so a nested solve does
+  /// not check again.  The state holds while any of them is alive.  Outside every entry call nothing is
   /// validated, and a reader that meets a malformed value returns its
   /// default (a library caller may change the environment between calls).
   class EnvironmentCheck

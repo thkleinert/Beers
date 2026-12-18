@@ -34,12 +34,15 @@ package hint `BEERS_ROOT`, is accepted and not read.
 three places: at the start of the `beers` executable (before the instance
 is read; exit 1), in `Solver::solve` (which throws `std::invalid_argument`;
 the C interface's `beers_solve` returns `BEERS_ERROR` with the message), and
-in a `Highs` MIP solve of a model with complementarity pairs (a solve
-error).  A library caller's environment is checked only there: a `Highs`
-object solving a model without pairs, a sub-MIP and anything outside a
-solve are not checked, and a setting read there with a malformed value
-takes its default.  Each of these stops the run with one line per
-variable (`environment_error`, `beers/core/env_settings.cpp`):
+in a `Highs` solve or presolve (`Highs::run`, `Highs::presolve`) of any
+model, an LP, a MIP or a model with complementarity pairs, that no other
+entry call encloses (error log lines, `kError`, the model status a solve
+error).  A solve inside an entry call that has passed its check (the
+solver's internal LP and MIP solves, a sub-MIP, a nested `Highs` solve) is
+not checked again.  Outside every entry call nothing is checked, and a
+setting read there with a malformed value takes its default.  Each of
+these stops the run with one line per variable (`environment_error`,
+`beers/core/env_settings.cpp`):
 
 * a retired name.  188 names: the 42 in the Replaces column of the
   feature-control table and the 146 listed after it, 10 of them `BEERS_*`;

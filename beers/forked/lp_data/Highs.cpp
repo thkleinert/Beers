@@ -45,6 +45,32 @@ HighsInt highsVersionMinor() { return HIGHS_VERSION_MINOR; }
 HighsInt highsVersionPatch() { return HIGHS_VERSION_PATCH; }
 const char* highsGithash() { return HIGHS_GITHASH; }
 
+namespace {
+// The check of the environment at a library entry (Highs::run,
+// Highs::presolve), held by the caller for the rest of its call
+// (EnvironmentCheck).  None when an entry call already holds a passed check
+// (the beers executable, Solver::solve, an outer run): the solver's internal
+// LP and MIP solves and a nested run do not check again.
+std::unique_ptr<beers::core::EnvironmentCheck> entryEnvironmentCheck() {
+  if (beers::util::beers_env_validated()) return nullptr;
+  return std::unique_ptr<beers::core::EnvironmentCheck>(
+      new beers::core::EnvironmentCheck());
+}
+
+// environment_error()'s lines as error log lines, without their "Error: "
+// prefix.
+void logEnvironmentError(const HighsLogOptions& log_options,
+                         const std::string& env_error) {
+  std::istringstream lines(env_error);
+  std::string line;
+  const std::string prefix = "Error: ";
+  while (std::getline(lines, line)) {
+    if (line.rfind(prefix, 0) == 0) line = line.substr(prefix.size());
+    highsLogUser(log_options, HighsLogType::kError, "%s\n", line.c_str());
+  }
+}
+}  // namespace
+
 Highs::Highs() : callback_(this) { selectSimplexSolver(); }
 
 void Highs::selectSimplexSolver() {
@@ -812,6 +838,13 @@ HighsStatus Highs::writeLocalModel(HighsModel& model,
 }
 
 HighsStatus Highs::presolve() {
+  // A retired variable, a malformed value or an unknown BEERS_* name stops
+  // the presolve, as it stops a solve (run).
+  const auto env_check = entryEnvironmentCheck();
+  if (env_check && !env_check->error().empty()) {
+    logEnvironmentError(options_.log_options, env_check->error());
+    return HighsStatus::kError;
+  }
   materialiseSimplexAnswer(kBeersSimplexPartAll);
   const HighsLogOptions& log_options = options_.log_options;
   if (model_.needsMods(options_.infinite_cost)) {
@@ -914,6 +947,17 @@ HighsStatus Highs::presolve() {
 }
 
 HighsStatus Highs::run() {
+  // The environment is checked as the beers executable and Solver::solve
+  // check it, for an LP, a MIP and a model with complementarity pairs
+  // alike: a retired variable, a malformed value or an unknown BEERS_* name
+  // stops the solve with a solve error.  Sub-MIPs do not come through here.
+  const auto env_check = entryEnvironmentCheck();
+  if (env_check && !env_check->error().empty()) {
+    logEnvironmentError(options_.log_options, env_check->error());
+    invalidateInfo();
+    model_status_ = HighsModelStatus::kSolveError;
+    return HighsStatus::kError;
+  }
   materialiseSimplexAnswer(kBeersSimplexPartAll);
   // Level 0 of Highs::run()
   // Action the file operations associated with running HiGHS, and
@@ -3772,30 +3816,6 @@ HighsStatus Highs::callSolveLp(HighsLp& lp, const std::string& message,
 }
 
 HighsStatus Highs::callSolveMip() {
-  // A model with complementarity pairs is a bilevel KKT model: the
-  // environment is checked here as the beers driver checks it (a retired
-  // variable, a malformed value, an unknown BEERS_* name stop the solve).
-  // Sub-MIPs do not come through here, and a model without pairs is not
-  // checked: the solver's internal plain LP and MIP solves and a plain MIP
-  // solved with the library run as before.
-  // The check holds for the rest of this call (EnvironmentCheck).
-  std::unique_ptr<beers::core::EnvironmentCheck> env_check;
-  if (model_.lp_.bilevel_.hasComplementarityPairs()) {
-    env_check.reset(new beers::core::EnvironmentCheck());
-    const std::string& env_error = env_check->error();
-    if (!env_error.empty()) {
-      std::istringstream lines(env_error);
-      std::string line;
-      const std::string prefix = "Error: ";
-      while (std::getline(lines, line)) {
-        if (line.rfind(prefix, 0) == 0) line = line.substr(prefix.size());
-        highsLogUser(options_.log_options, HighsLogType::kError, "%s\n",
-                     line.c_str());
-      }
-      model_status_ = HighsModelStatus::kSolveError;
-      return HighsStatus::kError;
-    }
-  }
   // Record whether there is a valid primal solution on entry
   const bool user_solution = solution_.value_valid;
   std::vector<double> user_solution_col_value;

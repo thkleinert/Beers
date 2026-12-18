@@ -9,10 +9,13 @@
 //            `name=value` dependency one of its values.
 //   retired  a retired environment variable produces the error that names
 //            its replacement option; a removed one says it was removed.
-//   highs    a model with complementarity pairs solved directly through
-//            Highs::run refuses a retired variable, an unknown BEERS_* name,
-//            a malformed value and a value out of range with an error
-//            status; a plain LP and a plain MIP solve as before.
+//   highs    a model with complementarity pairs, a plain LP and a plain MIP
+//            solved directly through Highs::run, and Highs::presolve of
+//            the plain MIP, refuse a retired variable, an unknown BEERS_*
+//            name, a malformed value and a value out of range with an error
+//            status (a solve error for the model); a well-formed value
+//            solves; inside an entry call that has passed its check, a
+//            solve does not check again.
 //   docs     every control has one row, with its type, default and the
 //            names it replaces, in the feature-control table of
 //            solver_options.md, and that table names no other option; the
@@ -241,7 +244,9 @@ static void test_retired() {
 // min -x - y over the box [0, 1]^2 with x + y <= 1.5: a pair (x, y) gives
 // -1, integrality on x gives -1.5, neither gives -1.5.
 enum class SmallModel { kLp, kMip, kPair };
-static HighsStatus solve_small(SmallModel kind, double& objective) {
+static HighsStatus solve_small(SmallModel kind, double& objective,
+                               HighsModelStatus* model_status = nullptr,
+                               bool presolve_only = false) {
   Highs highs;
   highs.setOptionValue("output_flag", false);
   HighsLp lp;
@@ -262,8 +267,10 @@ static HighsStatus solve_small(SmallModel kind, double& objective) {
   if (kind == SmallModel::kPair)
     check(highs.addComplementarityPair(0, 1) == HighsStatus::kOk,
           "addComplementarityPair failed");
+  if (presolve_only) return highs.presolve();
   const HighsStatus status = highs.run();
   objective = highs.getInfo().objective_function_value;
+  if (model_status) *model_status = highs.getModelStatus();
   return status;
 }
 
@@ -275,8 +282,8 @@ static void test_highs() {
             objective == -1,
         "the pair model does not solve to -1 without a retired variable");
   // A retired variable, an unknown BEERS_* name, a malformed switch and a
-  // number out of its range stop the pair model's solve
-  // (environment_error); the plain LP and MIP are not checked.
+  // number out of its range stop every solve and the presolve
+  // (environment_error).
   struct Setting {
     const char* env;
     const char* value;
@@ -286,22 +293,56 @@ static void test_highs() {
         Setting{"BEERS_NO_SUCH_SETTING", "1"},
         Setting{"BEERS_PADM_DEBUG", "garbage"},
         Setting{"BEERS_DVS_TIME", "-1"}}) {
-    const char* env = setting.env;
-    setenv(env, setting.value, 1);
-    const HighsStatus pair = solve_small(SmallModel::kPair, objective);
-    const HighsStatus lp = solve_small(SmallModel::kLp, objective);
-    const double lp_objective = objective;
-    const HighsStatus mip = solve_small(SmallModel::kMip, objective);
-    unsetenv(env);
-    check(pair == HighsStatus::kError,
-          std::string(env) + ": the pair model was solved");
-    check(lp == HighsStatus::kOk && lp_objective == -1.5,
-          std::string(env) + ": the plain LP did not solve");
-    check(mip == HighsStatus::kOk && objective == -1.5,
-          std::string(env) + ": the plain MIP did not solve");
+    const std::string env = setting.env;
+    setenv(setting.env, setting.value, 1);
+    for (const SmallModel kind :
+         {SmallModel::kPair, SmallModel::kLp, SmallModel::kMip}) {
+      HighsModelStatus model_status = HighsModelStatus::kNotset;
+      const HighsStatus status = solve_small(kind, objective, &model_status);
+      const std::string what = kind == SmallModel::kPair ? "the pair model"
+                               : kind == SmallModel::kLp ? "the plain LP"
+                                                         : "the plain MIP";
+      check(status == HighsStatus::kError &&
+                model_status == HighsModelStatus::kSolveError,
+            env + ": " + what + " was solved");
+    }
+    check(solve_small(SmallModel::kMip, objective, nullptr,
+                      /*presolve_only=*/true) == HighsStatus::kError,
+          env + ": the plain MIP was presolved");
+    unsetenv(setting.env);
+  }
+  // A well-formed value solves every model.
+  setenv("BEERS_PADM_DEBUG", "0", 1);
+  check(solve_small(SmallModel::kPair, objective) == HighsStatus::kOk &&
+            objective == -1,
+        "BEERS_PADM_DEBUG=0: the pair model does not solve to -1");
+  check(solve_small(SmallModel::kLp, objective) == HighsStatus::kOk &&
+            objective == -1.5,
+        "BEERS_PADM_DEBUG=0: the plain LP does not solve to -1.5");
+  check(solve_small(SmallModel::kMip, objective) == HighsStatus::kOk &&
+            objective == -1.5,
+        "BEERS_PADM_DEBUG=0: the plain MIP does not solve to -1.5");
+  unsetenv("BEERS_PADM_DEBUG");
+  // Inside an entry call whose check has passed (the solver's own LP and
+  // MIP solves), a solve does not check again: a variable set after the
+  // entry's check does not stop it.
+  {
+    const core::EnvironmentCheck entry;
+    check(entry.error().empty(), "the test environment is not valid");
+    setenv("BEERS_NO_SUCH_SETTING", "1", 1);
+    check(solve_small(SmallModel::kLp, objective) == HighsStatus::kOk &&
+              objective == -1.5,
+          "a plain LP inside a checked entry call checked again");
+    check(solve_small(SmallModel::kMip, objective) == HighsStatus::kOk &&
+              objective == -1.5,
+          "a plain MIP inside a checked entry call checked again");
+    unsetenv("BEERS_NO_SUCH_SETTING");
   }
   check(solve_small(SmallModel::kPair, objective) == HighsStatus::kOk,
         "the pair model fails after the variable was unset");
+  check(solve_small(SmallModel::kLp, objective) == HighsStatus::kOk &&
+            solve_small(SmallModel::kMip, objective) == HighsStatus::kOk,
+        "a plain model fails after the variable was unset");
   std::cout << "highs: OK\n";
 }
 

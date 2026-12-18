@@ -97,6 +97,14 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   the points of its round (`RoundPoints`) as an argument for its
   point-in-hand test, so the facts hold no function of the root pass. No
   change in behaviour.
+- **Behaviour change:** a plain LP or MIP solved with the library
+  (`Highs::run`) and `Highs::presolve` refuse a malformed or out-of-range
+  value and an unknown `BEERS_*` name as a pair model does (error log
+  lines, `kError`, model status a solve error), where they ignored the
+  environment. A solve inside a checked entry call (the executable,
+  `Solver::solve`, an outer `Highs::run`) does not check again. No
+  environment setting was removed: all 82 solver settings act on bilevel
+  solves.
 - **Behaviour change:** a malformed or unknown environment setting is an
   error. Every `BEERS_*` variable has a kind in one table
   (`beers/core/env_settings.cpp`, printed in `solver_options.md`), and the
