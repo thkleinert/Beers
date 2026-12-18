@@ -1,20 +1,21 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The environment settings that change the search, read once per
-///         solve (beers/core/env_settings.cpp builds and holds it).
+///         solve (beers/util/env_settings.cpp builds and holds it).
 ///
 ///         The entry call of a solve -- the beers executable's main,
 ///         Solver::solve, or the solver object's run for a caller that
 ///         drives it directly -- checks the environment (EnvironmentCheck,
-///         beers/core/env_settings.h) and, when the check passes and no other
-///         entry call is alive, reads these settings into one snapshot.
+///         beers/lp_data/EnvironmentCheck.h) and, when the check passes and
+///         no other entry call is alive, reads these settings into one
+///         snapshot.
 ///         Everything the solve runs reads them from env_snapshot(): its
 ///         sub-MIPs and nested solves, which pass no entry check of their
 ///         own, and its worker threads, without a lock (the snapshot does
 ///         not change while it is alive).  A setting changed during a solve
 ///         does not change it; the next solve reads the environment again.
 ///
-///         The table of beers/core/env_settings.cpp marks these settings
+///         The table of beers/util/env_settings.cpp marks these settings
 ///         `kPerSolve` and gives their kinds and defaults; the diagnostic
 ///         settings are read where they are used.
 // -----------------------------------------------------------------------------
@@ -52,7 +53,7 @@ namespace beers { namespace util {
   /// env_flag.hpp).  Outside every entry call -- a model built before
   /// Solver::solve, a component driven directly by a test -- it is the
   /// environment read at this call.  Defined in the library
-  /// (beers/core/env_settings.cpp).
+  /// (beers/util/env_settings.cpp).
   EnvSnapshot env_snapshot();
 
   /// The snapshot of the running solve itself, nullptr outside every entry

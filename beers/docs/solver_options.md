@@ -44,7 +44,7 @@ solver's internal LP and MIP solves, a sub-MIP, a nested `Highs` solve) is
 not checked again.  Outside every entry call nothing is checked, and a
 setting read there with a malformed value takes its default.  Each of
 these stops the run with one line per variable (`environment_error`,
-`beers/core/env_settings.cpp`):
+`beers/lp_data/EnvironmentCheck.cpp`):
 
 * a retired name.  191 names: the 42 in the Replaces column of the
   feature-control table and the 149 listed after it, 13 of them `BEERS_*`;
@@ -82,7 +82,7 @@ process, and `BEERS_TEST_PADM_NODE_FREQ` once by the executable.
 
 ### Kinds of the environment variables
 
-The table `beers/core/env_settings.cpp`, printed (ctest
+The table `beers/util/env_settings.cpp`, printed (ctest
 `beers_unit_environment_settings` compares this table with it, and
 `beers_environment_settings_documented` checks that every variable read in
 the code is in it, read with its kind and default, a `per solve` variable
@@ -585,7 +585,7 @@ the table were removed without a replacement, when an earlier clean-up
 fixed their value in the code or deleted their code; setting one stops the
 run (exit 1) with "removed and its value is fixed in the code; unset it".
 Both lists are the ones in `FeatureControlTable.cpp` and
-`retired_environment.cpp`, so an old script cannot
+`RetiredEnvironment.cpp`, so an old script cannot
 measure the defaults by accident. The same check guards a model with
 complementarity pairs that a program solves directly through `Highs::run`
 (pairs added with `Highs::addComplementarityPair` /
@@ -752,7 +752,7 @@ one of three messages: a name in the table's replaces column, "no longer
 read; use the solver option ..."; a name in this list, "was removed"; any
 other, "no longer read: environment variables now use the prefix BEERS_;
 X would be BEERS_Y" (`retired_environment_error`,
-`renamed_environment_name` in `beers/core/retired_environment.cpp`).
+`renamed_environment_name` in `beers/lp_data/RetiredEnvironment.cpp`).
 
 ## `BEERS_*` environment variables (solver wrapper, `beers/`)
 

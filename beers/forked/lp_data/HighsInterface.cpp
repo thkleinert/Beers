@@ -22,7 +22,7 @@
 #include "simplex/HSimplex.h"
 #include "util/HighsMatrixUtils.h"
 #include "util/HighsSort.h"
-#include "beers/core/env_settings.h"
+#include "beers/lp_data/EnvironmentCheck.h"
 #include "beers/lp_data/BilevelAnnotationDeletion.h"
 
 using beers::buildDeleteIndexMap;
@@ -1327,7 +1327,7 @@ HighsStatus Highs::getDualRayInterface(bool& has_dual_ray,
   std::string presolve;
   bool solve_feasibility_problem = false;
   const bool is_qp = model_.isQp();
-  std::unique_ptr<beers::core::EnvironmentCheck> env_check;
+  std::unique_ptr<beers::EnvironmentCheck> env_check;
 
   if (dual_ray_value != NULL) {
     // User wants a dual ray whatever
@@ -1469,7 +1469,7 @@ HighsStatus Highs::getPrimalRayInterface(bool& has_primal_ray,
   bool solve_relaxation;
   bool allow_unbounded_or_infeasible;
   bool solve_unboundedness_problem = false;
-  std::unique_ptr<beers::core::EnvironmentCheck> env_check;
+  std::unique_ptr<beers::EnvironmentCheck> env_check;
 
   if (primal_ray_value != NULL) {
     // User wants a primal ray whatever

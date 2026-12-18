@@ -23,7 +23,7 @@
 #include <beers/core/kkt_reformulation.h>
 #include <beers/core/solver.h>
 #include <beers/core/status_codes.hpp>
-#include <beers/core/env_settings.h>
+#include <beers/lp_data/EnvironmentCheck.h>
 
 namespace beers { namespace app {
 
@@ -110,7 +110,7 @@ struct RunSettings
 // --- The command line (command_line.cpp).
 
 // Prints the environment check's error lines; false when there are any.
-bool environment_valid(const core::EnvironmentCheck& check);
+bool environment_valid(const EnvironmentCheck& check);
 
 // Starts the phase clock and the live terminal footer.
 void start_run_log();
