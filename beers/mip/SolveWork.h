@@ -7,13 +7,15 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/mip/SolveWork.h
  * @brief The solve's own work W: the LP work of the whole solve with every
- * heuristic's work excluded, in the LP work units of BeersObjectLp::effort()
- * (the simplex ticks; BEERS_TICKS_PER_SEC of them make one effort second).
+ * heuristic's work excluded, in the LP work units of
+ * BeersObjectLp::accountWork() (the simplex ticks plus the IPX and crossover
+ * work; BEERS_TICKS_PER_SEC of them make one effort second).
  *
  * Each LP that counts as the solve's own work books into one account here
  * (BeersObjectLp::setWorkAccount) at the end of each of its solves and
  * before each model load; reading W adds up the accounts and costs nothing
- * per simplex iteration.  An LP copy starts without an account, so the LP
+ * per simplex iteration.  The analytic centre's IPX solve books into the
+ * master worker's tally (HighsMipSolverData::finishAnalyticCenterComputation).  An LP copy starts without an account, so the LP
  * copies of the heuristics (the stock dives, CLNS, the feasibility pump),
  * their sub-MIPs and every LP of the bilevel heuristics stay out of W by
  * construction.  The accounts, by owner (beers/docs/determinism.md, "The

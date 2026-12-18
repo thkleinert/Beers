@@ -121,12 +121,17 @@ class BeersObjectLp {
   // of effort(): the solve's own work clock attaches the LPs that count as
   // the solve's work (beers/mip/SolveWork.h).  The work since the last
   // booking is added at the end of every solve and before every model load,
-  // so the account trails effort() at most by the work done outside a
+  // so the account trails accountWork() at most by the work done outside a
   // solve since the last one.  A new LP and a copy (copyFrom) start without
   // an account.  Only the thread that solves this LP may own the account.
   void setWorkAccount(double* account);
   double* workAccount() const { return work_account_; }
   void bookWork();
+  // What an account books: effort() plus the IPX work of the object's
+  // barrier solves (Highs::cumulativeIpxWork).  effort() leaves IPX out: it
+  // is the clock work limits stop on, which IPX does not poll, and the
+  // heuristics that run IPX price it in their own work models.
+  double accountWork() const { return effort() + lp_.cumulativeIpxWork(); }
 
   // ---- Set-up ------------------------------------------------------------
   // Silent, bounds of magnitude kLpInfiniteBound and above infinite; with
@@ -399,7 +404,7 @@ class BeersObjectLp {
   Highs& lp_;
   BeersLpWorkClock work_clock_ = BeersLpWorkClock::kTicks;
   double load_work_ = 0;
-  // The work account (setWorkAccount) and effort() at its last booking.
+  // The work account (setWorkAccount) and accountWork() at its last booking.
   double* work_account_ = nullptr;
   double work_booked_ = 0;
   bool timed_solves_ = false;

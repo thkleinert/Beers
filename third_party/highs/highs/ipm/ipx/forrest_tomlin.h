@@ -49,6 +49,7 @@ private:
     void _pivottol(double new_pivottol) override;
     void _timeStart(double new_time_start) override;
     void _timeLimit(double new_time_limit) override;
+    double _work() const override;
 
     // Maximum # updates before refactorization is required.
     static constexpr Int kMaxUpdates = 5000;

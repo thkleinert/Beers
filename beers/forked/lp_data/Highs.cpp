@@ -3766,6 +3766,7 @@ HighsStatus Highs::callSolveLp(HighsLp& lp, const std::string& message,
     SimplexBusy busy(*this);
     return_status = solveLp(solver_object, message);
   }
+  cumulative_ipx_work_ += solver_object.ipx_work_;
   // Extract the model status
   model_status_ = solver_object.model_status_;
   return return_status;

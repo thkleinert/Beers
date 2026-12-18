@@ -67,4 +67,8 @@ Int LuUpdate::updates() const {
     return updates_;
 }
 
+double LuUpdate::work() const {
+    return _work();
+}
+
 }  // namespace ipx

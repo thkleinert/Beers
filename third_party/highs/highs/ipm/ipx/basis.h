@@ -212,6 +212,8 @@ public:
     double time_update() const;       // time LU update
     double mean_fill() const;         // geom. mean of LU fill factors
     double max_fill() const;          // max LU fill factor
+    double work_tableau_row() const;  // # entries visited by TableauRow()
+    double work_lu() const;           // LU work (LuUpdate::work())
     
     void reportBasisData() const;
   
@@ -298,6 +300,7 @@ private:
     double time_btran_{0.0};       // time for BTRAN ops, including partial
     double time_update_{0.0};      // time for LU updates
     double time_factorize_{0.0};   // time for LU factorizations
+    double work_tableau_row_{0.0}; // # entries visited by TableauRow()
     std::vector<double> fill_factors_; // fill factors from LU factorizations
     double sum_ftran_density_{0.0};
     double sum_btran_density_{0.0};

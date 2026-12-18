@@ -250,6 +250,7 @@ void Basis::TableauRow(Int jb, IndexedVector& btran, IndexedVector& row,
             double temp = btran[i];
             Int begin = AIt.begin(i);
             Int end = AIt.end(i);
+            work_tableau_row_ += 1 + (end - begin);
             for (Int p = begin; p < end; p++) {
                 Int j = Ati[p];
                 if (map2basis_[j] == -1 || (map2basis_[j] == -2 && !ignore_fixed))
@@ -269,11 +270,13 @@ void Basis::TableauRow(Int jb, IndexedVector& btran, IndexedVector& row,
         const SparseMatrix& AI = model_.AI();
         const Int* Ai = AI.rowidx();
         const double* Ax = AI.values();
+        work_tableau_row_ += n + m;
         for (Int j = 0; j < n+m; j++) {
             double result = 0.0;
             if (map2basis_[j] == -1 || (map2basis_[j] == -2 && !ignore_fixed)) {
                 Int begin = AI.begin(j);
                 Int end = AI.end(j);
+                work_tableau_row_ += end - begin;
                 for (Int p = begin; p < end; p++)
                     result += Ax[p] * btran[Ai[p]];
             }
@@ -451,6 +454,14 @@ double Basis::time_btran() const {
 
 double Basis::time_update() const {
     return time_update_;
+}
+
+double Basis::work_tableau_row() const {
+    return work_tableau_row_;
+}
+
+double Basis::work_lu() const {
+    return lu_->work();
 }
 
 double Basis::mean_fill() const {

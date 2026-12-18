@@ -29,9 +29,13 @@ private:
     void _pivottol(double new_pivottol) override;
     void _timeStart(double new_time_start) override;
     void _timeLimit(double new_time_limit) override;
+    double _work() const override;
 
     // Reallocates (Li,Lx), (Ui,Ux) and/or (Wi,Wx) as requested by BASICLU.
     void Reallocate();
+
+    // Adds the flops BASICLU counted in solves since the last call.
+    void CountSolveFlops();
 
     void logFactorization(const Int status, bool& has_logged, double& last_log);
 
@@ -44,6 +48,11 @@ private:
     std::vector<Int> Li_, Ui_, Wi_;
     std::vector<double> Lx_, Ux_, Wx_;
     double fill_factor_;
+    // work(): BASICLU's flops of each factorization plus the matrix entries,
+    // its L, U and update flops of the sparse solves, and nnz(L) + nnz(U) +
+    // nnz(R) + dim per dense solve (BASICLU counts no flops there).
+    double work_{0.0};
+    double solve_flops_counted_{0.0}; // solve flops since the factorization
 };
 
 extern "C" double basiclu_wallclock();

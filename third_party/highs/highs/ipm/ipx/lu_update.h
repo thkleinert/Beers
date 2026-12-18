@@ -106,6 +106,10 @@ public:
     // Returns the number of updates since the last factorization.
     Int updates() const;
 
+    // Returns the operations counted in all factorizations and solves so far
+    // (a deterministic work measure).
+    double work() const;
+
 private:
     virtual Int _Factorize(const Int* Bbegin, const Int* Bend, const Int* Bi,
                            const double* Bx, bool strict_abs_pivottol) = 0;
@@ -124,6 +128,7 @@ private:
     virtual void _pivottol(double new_pivottol) = 0;
     virtual void _timeStart(double new_time_start) = 0;
     virtual void _timeLimit(double new_time_limit) = 0;
+    virtual double _work() const = 0;
 
     Int updates_{0};            // counts updates since factorization
 };

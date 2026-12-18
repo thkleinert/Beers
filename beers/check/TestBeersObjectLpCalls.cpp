@@ -2084,6 +2084,45 @@ TEST_CASE("LpIfaceMethodLimits", "[lp_iface]") {
   }
 }
 
+TEST_CASE("LpIfaceIpxWorkBooked", "[lp_iface]") {
+  // IPX and crossover book their work (ipxWork) on a work account, beside
+  // effort(), which stays the simplex clock; two runs book the same.
+  const HighsLp lp = ifaceAdlittle();
+  struct Booked {
+    double account = 0.0;
+    double ipx = 0.0;
+    double effort = 0.0;
+  };
+  auto run = [&](LpToggle crossover) {
+    Booked booked;
+    BeersTestLp be;
+    REQUIRE(be.loadModel(toModel(lp)) == LpReturn::kOk);
+    be.setWorkAccount(&booked.account);
+    const double effort0 = be.effort();
+    LpSolveRequest request;
+    request.method = LpMethod::kBarrier;
+    request.presolve = LpToggle::kOff;
+    request.crossover = crossover;
+    LpSolveResult result;
+    be.solve(request, result);
+    REQUIRE(result.ipm_iterations > 0);
+    if (crossover == LpToggle::kOn) REQUIRE(result.crossover_iterations > 0);
+    booked.ipx = be.highs().cumulativeIpxWork();
+    booked.effort = be.effort() - effort0;
+    return booked;
+  };
+  const Booked ipm = run(LpToggle::kOff);
+  REQUIRE(ipm.ipx > 0.0);
+  REQUIRE(ipm.effort == 0.0);
+  REQUIRE(ipm.account == Approx(ipm.ipx));
+  const Booked both = run(LpToggle::kOn);
+  REQUIRE(both.ipx > 0.0);
+  REQUIRE(both.account == Approx(both.ipx + both.effort));
+  const Booked again = run(LpToggle::kOn);
+  REQUIRE(again.ipx == both.ipx);
+  REQUIRE(again.account == both.account);
+}
+
 TEST_CASE("LpIfaceInfiniteBound", "[lp_iface]") {
   // |v| >= kLpInfiniteBound is infinite on input; reported as +-kLpInf.
   BeersTestLp be;

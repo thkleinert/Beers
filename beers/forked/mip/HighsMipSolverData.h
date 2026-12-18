@@ -180,6 +180,10 @@ struct HighsMipSolverData {
   bool rowMatrixSet;
   bool analyticCenterComputed;
   HighsModelStatus analyticCenterStatus;
+  // The IPX work of the analytic centre's solve, booked on the solve's work
+  // clock (the master worker's joint account) when the root waits for it
+  // (finishAnalyticCenterComputation)
+  double analyticCenterWork = 0.0;
   bool detectSymmetries;
   HighsInt numRestarts;
   HighsInt numRestartsRoot;

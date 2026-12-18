@@ -19,13 +19,23 @@
 #include "ipm/ipx/lp_solver.h"
 #include "lp_data/HighsSolution.h"
 
+// The deterministic work of an IPX solve (interior point and crossover), in
+// simplex ticks: per linear solver iteration and entry, row and column of
+// the model IPX solves, per entry visited computing a tableau row, and per
+// LU operation (beers/docs/determinism.md, "IPX and crossover work").
+constexpr double kIpxTicksPerKktEntry = 0.37;
+constexpr double kIpxTicksPerTableauRowEntry = 0.30;
+constexpr double kIpxTicksPerLuOperation = 1.2;
+double ipxWork(const ipx::Info& info);
+
 HighsStatus solveLpIpx(HighsLpSolverObject& solver_object);
 
+// Adds the solve's work (ipxWork) to `ipx_work`.
 HighsStatus solveLpIpx(const HighsOptions& options, HighsTimer& timer,
                        const HighsLp& lp, HighsBasis& highs_basis,
                        HighsSolution& highs_solution,
                        HighsModelStatus& model_status, HighsInfo& highs_info,
-                       HighsCallback& callback);
+                       HighsCallback& callback, double& ipx_work);
 
 void fillInIpxData(const HighsLp& lp, ipx::Int& num_col, ipx::Int& num_row,
                    double& offset, std::vector<double>& obj,

@@ -497,6 +497,7 @@ void HighsMipSolverData::startAnalyticCenterComputation(
     if (mipsolver.profiling_) mipsolver.profiling_->start(profiling_clock);
     ipm.optimizeLp();
     if (mipsolver.profiling_) mipsolver.profiling_->stop(profiling_clock);
+    analyticCenterWork = ipm.cumulativeIpxWork();
     if (ipm.getModelStatus() == HighsModelStatus::kTimeLimit) {
       analyticCenterStatus = HighsModelStatus::kTimeLimit;
       return;
@@ -528,6 +529,9 @@ void HighsMipSolverData::finishAnalyticCenterComputation(
                  mipsolver.timer_.read());
     fflush(stdout);
   }
+  // On the solving thread, which writes the master worker's tally
+  counters_.solve_work.workers.front().lp += analyticCenterWork;
+  analyticCenterWork = 0.0;
   analyticCenterComputed = true;
   // Disable fixings if presolve=off as it possible to produce valid analytic
   // centers close to a bound when adding sets of equalities and redundant
