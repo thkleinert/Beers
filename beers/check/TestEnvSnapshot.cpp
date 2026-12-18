@@ -1,0 +1,239 @@
+// -----------------------------------------------------------------------------
+/// @file
+/// @brief  The snapshot of the settings that change the search
+///         (beers/util/env_snapshot.h): built from the table of
+///         beers/core/env_settings.cpp, held by the solve's entry call, and
+///         read again by the next solve.
+///
+///         beers-test-env-snapshot <instance>
+///
+///         construction  with every kPerSolve variable unset the snapshot
+///                       holds the table's defaults, a variable set to its
+///                       default gives the same snapshot, and a set value
+///                       is read with its kind;
+///         lifetime      inside an entry call the snapshot is the one the
+///                       entry took, a nested entry call shares it, and
+///                       outside every entry call the environment is read
+///                       at the call;
+///         two solves    two Solver::solve calls in one process, the second
+///                       with another BEERS_SD_CAPBOUND_MUT, give the
+///                       results of two fresh processes (child runs of this
+///                       program).  <instance> must be one whose optimum the
+///                       factor 0.1 moves (synthetic/synth_sdjoint: 0.5,
+///                       and 1 under the factor).
+// -----------------------------------------------------------------------------
+
+#include <beers/core/env_settings.h>
+#include <beers/core/kkt_reformulation.h>
+#include <beers/core/solver.h>
+#include <beers/data/file_handling.hpp>
+#include <beers/util/env_snapshot.h>
+#include <beers/util/feature_controls.h>
+
+#include "TestUtil.hpp"
+
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+
+namespace {
+using beers_test::check;
+using beers::core::EnvRead;
+using beers::util::EnvSnapshot;
+
+void unset_per_solve()
+{
+  for (const beers::core::EnvSetting& s : beers::core::env_settings())
+    if (s.read == EnvRead::kPerSolve) unsetenv(s.name);
+}
+
+bool same(const EnvSnapshot& a, const EnvSnapshot& b)
+{
+  return a.branch_leverage_frac == b.branch_leverage_frac &&
+         a.compl_fbbt_rounds == b.compl_fbbt_rounds &&
+         a.deterministic == b.deterministic && a.dvs_time == b.dvs_time &&
+         a.face_canon_iters == b.face_canon_iters &&
+         a.lambda_cleanup_noncand_w == b.lambda_cleanup_noncand_w &&
+         a.node_heur_dry_max == b.node_heur_dry_max &&
+         a.padm_probe == b.padm_probe &&
+         a.sd_capbound_mut == b.sd_capbound_mut &&
+         a.sd_gate_mix == b.sd_gate_mix &&
+         a.test_padm_lanes_sequential == b.test_padm_lanes_sequential &&
+         a.ticks_per_sec == b.ticks_per_sec;
+}
+
+void construction()
+{
+  int per_solve = 0;
+  for (const beers::core::EnvSetting& s : beers::core::env_settings())
+    per_solve += s.read == EnvRead::kPerSolve;
+  check(per_solve == 12, "12 kPerSolve settings in the table, one per field "
+                         "of EnvSnapshot (got " + std::to_string(per_solve) +
+                         ")");
+
+  unset_per_solve();
+  const EnvSnapshot d = beers::core::read_env_snapshot();
+  check(d.branch_leverage_frac == 0.3 && d.compl_fbbt_rounds == 2 &&
+            d.deterministic && d.dvs_time == 1.0 &&
+            d.face_canon_iters == 20000 &&
+            d.lambda_cleanup_noncand_w == 1.1 && d.node_heur_dry_max == 8 &&
+            d.padm_probe == 0.4 && d.sd_capbound_mut == 1.0 &&
+            d.sd_gate_mix && !d.test_padm_lanes_sequential &&
+            d.ticks_per_sec == 2.1e8,
+        "unset: the table's defaults");
+
+  // Each variable set to the table's default text reads as unset.
+  for (const beers::core::EnvSetting& s : beers::core::env_settings())
+    if (s.read == EnvRead::kPerSolve)
+      {
+        setenv(s.name, s.default_value, 1);
+        check(same(beers::core::read_env_snapshot(), d),
+              std::string(s.name) + " set to its table default '" +
+                  s.default_value + "' reads as unset");
+        unsetenv(s.name);
+      }
+
+  setenv("BEERS_BRANCH_LEVERAGE_FRAC", "0.5", 1);
+  setenv("BEERS_COMPL_FBBT_ROUNDS", "0", 1);
+  setenv("BEERS_DETERMINISTIC", "off", 1);
+  setenv("BEERS_DVS_TIME", "2.5", 1);
+  setenv("BEERS_FACE_CANON_ITERS", "0", 1);
+  setenv("BEERS_LAMBDA_CLEANUP_NONCAND_W", "1", 1);
+  setenv("BEERS_NODE_HEUR_DRY_MAX", "3", 1);
+  setenv("BEERS_PADM_PROBE", "0", 1);
+  setenv("BEERS_SD_CAPBOUND_MUT", "0.1", 1);
+  setenv("BEERS_SD_GATE_MIX", "0", 1);
+  setenv("BEERS_TEST_PADM_LANES_SEQUENTIAL", "yes", 1);
+  setenv("BEERS_TICKS_PER_SEC", "1e6", 1);
+  const EnvSnapshot v = beers::core::read_env_snapshot();
+  check(v.branch_leverage_frac == 0.5 && v.compl_fbbt_rounds == 0 &&
+            !v.deterministic && v.dvs_time == 2.5 &&
+            v.face_canon_iters == 0 && v.lambda_cleanup_noncand_w == 1.0 &&
+            v.node_heur_dry_max == 3 && v.padm_probe == 0.0 &&
+            v.sd_capbound_mut == 0.1 && !v.sd_gate_mix &&
+            v.test_padm_lanes_sequential && v.ticks_per_sec == 1e6,
+        "set: each value read with its kind");
+  unset_per_solve();
+}
+
+void lifetime()
+{
+  unset_per_solve();
+  setenv("BEERS_COMPL_FBBT_ROUNDS", "5", 1);
+  check(beers::util::env_snapshot().compl_fbbt_rounds == 5,
+        "outside every entry call: the environment at the call");
+  {
+    const beers::core::EnvironmentCheck entry;
+    check(entry.error().empty(), "the test environment is valid");
+    setenv("BEERS_COMPL_FBBT_ROUNDS", "7", 1);
+    check(beers::util::env_snapshot().compl_fbbt_rounds == 5,
+          "inside an entry call: the value at its entry");
+    {
+      const beers::core::EnvironmentCheck nested;
+      check(beers::util::env_snapshot().compl_fbbt_rounds == 5,
+            "a nested entry call: the enclosing call's snapshot");
+    }
+    check(beers::util::env_snapshot().compl_fbbt_rounds == 5,
+          "after the nested call closed: still the entry's snapshot");
+  }
+  check(beers::util::env_snapshot().compl_fbbt_rounds == 7,
+        "after the entry call: the environment at the call again");
+  unset_per_solve();
+}
+
+struct Result
+{
+  int status = -1;
+  double incumbent = 0;
+  double bound = 0;
+  long nodes = -1;
+};
+
+Result solve_once(const std::string& instance)
+{
+  beers::core::KktReformulation problem(
+    beers::util::FileHandling::get_mps_filename(instance),
+    beers::util::FileHandling::get_aux_filename(instance),
+    beers::core::RelaxationMode::LP_LP);
+  beers::core::Solver solver(problem);
+  beers::core::Options options;
+  options.time_limit(60);
+  options.threads(1);
+  solver.solve(options);
+  Result r;
+  r.status = (int)solver.status();
+  r.incumbent = solver.incumbent();
+  r.bound = solver.best_bound();
+  r.nodes = (long)solver.nodes_explored();
+  return r;
+}
+
+std::string text(const Result& r)
+{
+  char buf[160];
+  std::snprintf(buf, sizeof(buf), "status=%d incumbent=%.17g bound=%.17g "
+                "nodes=%ld", r.status, r.incumbent, r.bound, r.nodes);
+  return buf;
+}
+
+// A fresh process: this program's child mode, one solve.
+Result fresh(const std::string& self, const std::string& instance,
+             const char* mut)
+{
+  std::string cmd = "env -u BEERS_SD_CAPBOUND_MUT ";
+  if (mut) cmd += std::string("BEERS_SD_CAPBOUND_MUT=") + mut + " ";
+  cmd += "\"" + self + "\" child \"" + instance + "\" 2>/dev/null";
+  const std::string out = beers_test::run_capture(cmd);
+  Result r;
+  const size_t at = out.rfind("RESULT ");
+  if (at != std::string::npos)
+    std::sscanf(out.c_str() + at, "RESULT status=%d incumbent=%lg bound=%lg "
+                "nodes=%ld", &r.status, &r.incumbent, &r.bound, &r.nodes);
+  return r;
+}
+
+void two_solves(const std::string& self, const std::string& instance)
+{
+  unset_per_solve();
+  const Result in_default = solve_once(instance);
+  setenv("BEERS_SD_CAPBOUND_MUT", "0.1", 1);
+  const Result in_mut = solve_once(instance);
+  unsetenv("BEERS_SD_CAPBOUND_MUT");
+  const Result in_again = solve_once(instance);
+
+  const Result fresh_default = fresh(self, instance, nullptr);
+  const Result fresh_mut = fresh(self, instance, "0.1");
+  check(fresh_default.status >= 0 && fresh_mut.status >= 0,
+        "the child runs report a result");
+  check(fresh_default.incumbent != fresh_mut.incumbent,
+        "the factor 0.1 moves the optimum of the instance (" +
+            text(fresh_default) + " against " + text(fresh_mut) + ")");
+  check(text(in_default) == text(fresh_default),
+        "first solve, unset: " + text(in_default) + ", fresh process " +
+            text(fresh_default));
+  check(text(in_mut) == text(fresh_mut),
+        "second solve, factor 0.1: " + text(in_mut) + ", fresh process " +
+            text(fresh_mut));
+  check(text(in_again) == text(fresh_default),
+        "third solve, unset again: " + text(in_again) + ", fresh process " +
+            text(fresh_default));
+}
+}  // namespace
+
+int main(int argc, char** argv)
+{
+  if (argc == 3 && std::string(argv[1]) == "child")
+    {
+      std::printf("RESULT %s\n", text(solve_once(argv[2])).c_str());
+      return 0;
+    }
+  if (argc != 2)
+    {
+      std::fprintf(stderr, "usage: %s <instance>\n", argv[0]);
+      return 2;
+    }
+  construction();
+  lifetime();
+  two_solves(argv[0], argv[1]);
+  return beers_test::failures == 0 ? 0 : 1;
+}

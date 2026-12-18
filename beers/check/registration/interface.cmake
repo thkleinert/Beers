@@ -119,6 +119,16 @@ beers_test(NAME beers_environment_settings_cli
     "$<TARGET_FILE:beers>"
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/hp1.dat-100"
     "${CMAKE_CURRENT_BINARY_DIR}/env_settings_cli")
+# The settings that change the search are read once per solve, at its entry
+# (beers/util/env_snapshot.h): the snapshot's construction from the table,
+# its lifetime across entry calls, and two solves in one process with
+# another BEERS_SD_CAPBOUND_MUT giving the results of two fresh processes
+# (TestEnvSnapshot.cpp).
+beers_test_executable(beers-test-env-snapshot TestEnvSnapshot.cpp)
+beers_test(NAME beers_unit_env_snapshot
+  COMMAND beers-test-env-snapshot
+    "${BEERS_INSTANCE_ROOT}/synthetic/synth_sdjoint"
+  TIMEOUT 120)
 beers_test(NAME beers_environment_settings_documented
   COMMAND ${Python3_EXECUTABLE}
     "${CMAKE_CURRENT_SOURCE_DIR}/check_env_settings.py"
