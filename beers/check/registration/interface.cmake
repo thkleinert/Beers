@@ -162,7 +162,8 @@ endif()
 # to stdout.
 if(UNIX)
   beers_test_executable(beers-test-log-stream TestLogStream.cpp)
-  beers_test(NAME beers_unit_log_stream
+  beers_test(NAME beers_log_stream
+             LABELS beers_instance
              COMMAND beers-test-log-stream
                      "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/general20-20-10-20-20-4"
              TIMEOUT 120)

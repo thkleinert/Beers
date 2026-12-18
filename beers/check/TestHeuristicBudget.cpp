@@ -8,13 +8,13 @@
 #include "beers/lp_data/FeatureControlTable.h"
 #include "Highs.h"
 #include "beers/core/heuristic_budget.h"
+
+#include "TestUtil.hpp"
 using beers::core::HeuristicBudget;
 using beers::core::HeuristicLedger;
 
 namespace {
-  void expect(bool ok, const char* what) {
-    if (!ok) throw std::runtime_error(what);
-  }
+  constexpr auto& expect = beers_test::throwing::check;
   bool near(double a, double b) { return std::abs(a - b) <= 1e-12; }
 
   // The ledger: allowances, admission, the N -> P move, the offset's lapse

@@ -1,12 +1,12 @@
-// The registration hook of the engine's simplex solver implementation
+// The factory hook of the engine's simplex solver implementation
 // (see BeersSimplexSolver.h)
 // Available under the MIT License; see LICENSE.
 #include "lp_data/BeersSimplexSolver.h"
 
 namespace {
-// Constant-initialised, so a registration made during the dynamic
-// initialisation of another translation unit is never overwritten.
-BeersSimplexFactory registered_factory = nullptr;
+// Constant-initialised with the engine's factory: it holds before any
+// dynamic initialisation, so no solve can run without it.
+BeersSimplexFactory registered_factory = &createBeersSimplex;
 }  // namespace
 
 void setBeersSimplexFactory(BeersSimplexFactory factory) {

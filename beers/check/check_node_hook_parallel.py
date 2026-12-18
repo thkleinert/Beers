@@ -44,14 +44,15 @@ Each mode has a -j 1 control: node calls, and nothing deferred.
 
 usage: check_node_hook_parallel.py <async|barrier> <beers> <instance-root>
 """
-import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
+from beers_check_lib import environ_without
+
 mode, solver, root = sys.argv[1], sys.argv[2], Path(sys.argv[3])
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("BEERS_")}
+ENV = environ_without("BEERS_")
 ENV.update(BEERS_PADM_DEBUG="1", BEERS_TEST_PADM_NODE_FREQ="1",
            BEERS_ALLOW_MIP_LP="1")
 INSTANCE = {"async": ("benchmark-pure-integer/mod010-0.500000", "lp-lp"),

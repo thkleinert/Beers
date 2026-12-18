@@ -105,6 +105,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from beers_check_lib import environ_without
+
 solver, root, helper, mode, threads = (sys.argv[1], Path(sys.argv[2]),
                                        sys.argv[3], sys.argv[4],
                                        int(sys.argv[5]))
@@ -122,7 +124,7 @@ FLOOR = re.compile(r"Available memory [0-9]+ MB is below the floor of "
                    r"[0-9]+ MB \(this process holds ([0-9]+) MB\): stopping")
 
 with tempfile.TemporaryDirectory() as tmp:
-    env = {k: v for k, v in os.environ.items() if not k.startswith("BEERS_")}
+    env = environ_without("BEERS_")
     env["BEERS_ALLOW_MIP_LP"] = "1"
     env["LD_PRELOAD"] = ":".join(
         p for p in (env.get("LD_PRELOAD", ""), helper) if p)

@@ -119,10 +119,9 @@ if (NOT FAST_BUILD OR ALL_TESTS)
                         PROPERTIES
                         RESOURCE_LOCK unittestbin)
     # The build relinks the shared library that every test program loads:
-    # the tests require this fixture, so none starts while it runs.
-    set_tests_properties(unit-test-build
-                        PROPERTIES
-                        FIXTURES_SETUP unit_test_build)
+    # every test depends on it, so none starts while it runs in the same
+    # ctest run.  A run that does not select it (ctest -R <name>) does not
+    # build; it tests the tree as last built.
 
     # create a binary running all the tests in the executable
     add_test(NAME unit_tests_all COMMAND unit_tests --success)
@@ -134,37 +133,12 @@ if (NOT FAST_BUILD OR ALL_TESTS)
     add_test(NAME unit_tests_all COMMAND unit_tests --success)
     set_tests_properties(unit_tests_all PROPERTIES TIMEOUT 10000) 
   endif()
-  # unit_tests_all and beers_lp_conformance_highs_suite run the same cases,
-  # and many cases write and delete fixed file names in the working
-  # directory, so each entry runs in its own directory for ctest -j.
+  # unit_tests_all and beers_lp_conformance_highs_suite (beers/check) run
+  # the same cases, and many cases write and delete fixed file names in the
+  # working directory, so each entry runs in its own directory for ctest -j.
   file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/unit_tests_all")
   set_tests_properties(unit_tests_all PROPERTIES
                        WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/unit_tests_all")
-
-  # The same unit tests against the Beers LP engine (the solver objects'
-  # simplex solver under bilevel_simplex_solver=beers-lp, TestMain.cpp),
-  # without the cases that check what only the built-in simplex does
-  # (beers/docs/simplex_interface.md, "The HiGHS third_party/highs/check/ suite"): the
-  # densities of the simplex statistics, which the engine does not
-  # measure, the built-in's own iteration counts and vertex, and its ray
-  # construction. Their implementation-neutral forms run under both
-  # simplex solvers (beers/check/TestBeersSimplexNeutral.cpp).
-  set(_beers_lp_spec "")
-  foreach(_case
-      user-small-cost-scale Rays Rays-galenet Rays-464a get-fixed-lp
-      simplex-stats
-      filereader-edge-cases check-set-lp-solution)
-    string(APPEND _beers_lp_spec " ~\"${_case}\"")
-  endforeach()
-  string(STRIP "${_beers_lp_spec}" _beers_lp_spec)
-  file(MAKE_DIRECTORY
-       "${CMAKE_CURRENT_BINARY_DIR}/beers_lp_conformance_highs_suite")
-  add_test(NAME beers_lp_conformance_highs_suite
-           COMMAND unit_tests --simplex-solver beers-lp "${_beers_lp_spec}")
-  set_tests_properties(beers_lp_conformance_highs_suite PROPERTIES
-                       TIMEOUT 10000 LABELS beers_lp_conformance
-                       WORKING_DIRECTORY
-                       "${CMAKE_CURRENT_BINARY_DIR}/beers_lp_conformance_highs_suite")
 
   # An individual test can be added with the command below but the approach
   # above with a single add_test for all the unit tests automatically detects all
@@ -179,54 +153,22 @@ if (NOT FAST_BUILD OR ALL_TESTS)
 
 endif()
 
-# Standalone bilevel solver CTest cases (guarded by BUILD_BEERS internally).
-add_subdirectory(${PROJECT_SOURCE_DIR}/beers/check ${PROJECT_BINARY_DIR}/beers/check)
-
-if(BEERS_PRISTINE_LP_REFERENCE)
- # One LP solve sequence on a raw Highs, compiled against the in-tree HiGHS
- # here and against pristine 1.15.1 in the reference sub-build
- # (beers/cmake/pristine-lp-reference.cmake): the outputs must be identical.
- add_executable(beers-lp-sequence-driver ../../../beers/check/LpSequenceDriver.cpp)
- target_link_libraries(beers-lp-sequence-driver PRIVATE highs)
- # Selects the built-in simplex, the solver the reference checks.
- target_compile_definitions(beers-lp-sequence-driver PRIVATE
-  BEERS_LP_SEQUENCE_IN_TREE)
- # pthread_create after LTO before glibc 2.34 (see unit_tests above).
- find_package(Threads REQUIRED)
- target_link_libraries(beers-lp-sequence-driver PRIVATE Threads::Threads)
- set_target_properties(beers-lp-sequence-driver PROPERTIES UNITY_BUILD OFF)
- find_package(Python3 COMPONENTS Interpreter)
- if(Python3_Interpreter_FOUND)
-  foreach(_mode run optimizelp)
-   add_test(NAME beers_untuned_lp_agreement_${_mode}
-    COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/beers/check/check_untuned_agreement.py"
-     "$<TARGET_FILE:beers-lp-sequence-driver>" "${BEERS_PRISTINE_SEQUENCE_DRIVER}"
-     ${_mode} "${CMAKE_CURRENT_SOURCE_DIR}/instances")
-   set_tests_properties(beers_untuned_lp_agreement_${_mode} PROPERTIES TIMEOUT 900)
-  endforeach()
- endif()
-endif()
-
-# Upstream's suite and its runs carry the label upstream (ctest -LE upstream
-# leaves them out); the LP agreement tests are Beers unit tests in the slow
-# tier (beers/check/registration/helpers.cmake names the labels).
-foreach(_test unit-test-build unit_tests_all beers_lp_conformance_highs_suite)
+# Upstream's suite and its build carry the label upstream (ctest -LE
+# upstream leaves them out); beers/check registers the suite's run under
+# the Beers LP engine (beers/check/registration/helpers.cmake names the
+# labels).
+foreach(_test unit-test-build unit_tests_all)
   if(TEST ${_test})
     set_property(TEST ${_test} APPEND PROPERTY LABELS upstream)
   endif()
 endforeach()
-foreach(_mode run optimizelp)
-  if(TEST beers_untuned_lp_agreement_${_mode})
-    set_property(TEST beers_untuned_lp_agreement_${_mode} APPEND PROPERTY
-                 LABELS beers_unit beers_slow)
-  endif()
-endforeach()
 
 # Every test in this directory runs a program linked against the library,
-# which unit-test-build may relink.
+# which unit-test-build may relink: none starts before that build has
+# finished when both are in the run.
 get_property(_check_tests DIRECTORY PROPERTY TESTS)
 list(REMOVE_ITEM _check_tests unit-test-build)
 if(_check_tests)
   set_property(TEST ${_check_tests} APPEND PROPERTY
-               FIXTURES_REQUIRED unit_test_build)
+               DEPENDS unit-test-build)
 endif()
