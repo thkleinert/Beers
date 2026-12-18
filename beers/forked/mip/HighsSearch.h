@@ -229,6 +229,57 @@ class HighsSearch {
   PinRoundExit lambdaProbePinRound(const std::vector<double>& point,
                                    NodeData& currnode);
   void offerPairsOfUnansweredNode(const NodeData& currnode);
+  // evaluateNode's upper limits (evalLimitsPinned_ and the shared copies):
+  // the constructor keeps the caller's copies and, in the asynchronous tree,
+  // reads the limits other workers publish once (pinSharedLimits); the
+  // destructor gives the caller's copies back on every return.  A limit
+  // another worker publishes meanwhile is looser than the live one at worst,
+  // which only prunes less; this worker's own incumbents still tighten at
+  // once (its copy stays live in getUpperLimit).  A re-evaluation (the
+  // recursive calls of evaluateNode) reads the limits again.  -j 1 and the
+  // barrier loop never read the copies (getUpperLimit returns before).
+  struct EvalLimitPin {
+    HighsSearch& search;
+    const bool pinned;
+    const double upper, optimality;
+    explicit EvalLimitPin(HighsSearch& s)
+        : search(s),
+          pinned(s.evalLimitsPinned_),
+          upper(s.evalSharedUpperLimit_),
+          optimality(s.evalSharedOptimalityLimit_) {
+      s.pinSharedLimits();
+    }
+    ~EvalLimitPin() {
+      search.evalLimitsPinned_ = pinned;
+      search.evalSharedUpperLimit_ = upper;
+      search.evalSharedOptimalityLimit_ = optimality;
+    }
+  };
+  void pinSharedLimits();
+  // BEERS_NODE_PROFILE's whole-call wall of evaluateNode and branch: adds
+  // the time from construction to destruction to `acc` when `on`, through
+  // every return path.
+  struct NodeProfileTimer {
+    const bool on;
+    const double t0;
+    HighsTimer* const tmr;
+    double* const acc;
+    NodeProfileTimer(bool on_, HighsTimer& timer, double& acc_)
+        : on(on_), t0(on_ ? timer.read() : 0.0), tmr(&timer), acc(&acc_) {}
+    ~NodeProfileTimer() {
+      if (on) *acc += tmr->read() - t0;
+    }
+  };
+  const beers::NodeSolveOutcome& solveNodeRelaxation(bool tight_retry);
+  // How evaluateNode goes on after a leaf (evaluateLeaf): the node stays
+  // open, is closed as bound-exceeding, or is evaluated again at a tighter
+  // tolerance.
+  enum class LeafExit { kOpen, kClosed, kRetry };
+  LeafExit evaluateLeaf(const beers::NodeSolveOutcome& outcome,
+                        bool tight_retry);
+  bool closeOrRecoverUnbranched(NodeData& currnode, NodeResult& result);
+  NodeResult closeUnsolvedFixedNode(NodeData& currnode, double childLb);
+  void keepStartForChild(NodeData& currnode);
   // Lambda completion of leaf points (completeLeafLambda), created at its
   // first use: the elastic clean-up LP of this search.
   std::unique_ptr<beers::mip::LambdaCleanupWorker> completionWorker_;

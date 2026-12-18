@@ -872,35 +872,10 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
   const bool tight_retry = tightLeafRetry_;
   tightLeafRetry_ = false;
   // One upper limit per node evaluation (issue #155): in the asynchronous
-  // tree, read the limits other workers publish once, here, and use that
-  // value until this call returns -- for the solve's cutoff, the prunes,
-  // the reduced-cost step and the conflicts.  A limit another worker
-  // publishes meanwhile is looser than the live one at worst, which only
-  // prunes less; this worker's own incumbents still tighten at once (its
-  // copy stays live in getUpperLimit).  A re-evaluation (the recursive
-  // calls below) reads the limits again; the guard gives the caller's
-  // copies back on return.  -j 1 and the barrier loop never read the
-  // copies (getUpperLimit returns before).
-  struct EvalLimitPin {
-    HighsSearch& search;
-    const bool pinned;
-    const double upper, optimality;
-    ~EvalLimitPin() {
-      search.evalLimitsPinned_ = pinned;
-      search.evalSharedUpperLimit_ = upper;
-      search.evalSharedOptimalityLimit_ = optimality;
-    }
-  } eval_limit_pin{*this, evalLimitsPinned_, evalSharedUpperLimit_,
-                   evalSharedOptimalityLimit_};
-  if (mipsolver.mipdata_->parallelLockActive() &&
-      mipsolver.mipdata_->async_limits_.live_) {
-    evalSharedOptimalityLimit_ =
-        mipsolver.mipdata_->async_limits_.optimality_.load(
-            std::memory_order_relaxed);
-    evalSharedUpperLimit_ = mipsolver.mipdata_->async_limits_.upper_.load(
-        std::memory_order_relaxed);
-    evalLimitsPinned_ = true;
-  }
+  // tree, the limits other workers publish are read once, here, and used
+  // until this call returns -- for the solve's cutoff, the prunes, the
+  // reduced-cost step and the conflicts.
+  const EvalLimitPin eval_limit_pin(*this);
   if (!inheuristic && currnode.lower_bound > getOptimalityLimit())
     return NodeResult::kSubOptimal;
 
@@ -909,17 +884,9 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
   // Whole-evaluateNode() wall (residual decomposition): covers the full call
   // from here (matching node_eval_count_ gating) through every return path.
   const bool _prof_eval = node_profile && !inheuristic;
-  const double _eval_t0 = _prof_eval ? mipsolver.timer_.read() : 0.0;
-  struct EvalTotalTimer {
-    bool on;
-    double t0;
-    HighsTimer* tmr;
-    double* acc;
-    ~EvalTotalTimer() {
-      if (on) *acc += tmr->read() - t0;
-    }
-  } _eval_total_timer{_prof_eval, _eval_t0, &mipsolver.timer_,
-                      &mipsolver.mipdata_->counters_.node_eval_total_time_};
+  const NodeProfileTimer _eval_total_timer(
+      _prof_eval, mipsolver.timer_,
+      mipsolver.mipdata_->counters_.node_eval_total_time_);
   if (node_profile && !inheuristic) {
     ++mipsolver.mipdata_->counters_.node_eval_count_;
     const size_t _nchg0 = domchgstack.size();
@@ -1002,34 +969,7 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
     const bool _lpp_stats = lprobe && lambdaProbeStatsOn();
     const auto _lpp_c0 = _lpp_stats ? std::chrono::steady_clock::now()
                                     : std::chrono::steady_clock::time_point();
-    // Rejected-leaf retry: the node LP's primal feasibility tolerance is the
-    // absolute mip_feasibility_tolerance in presolved (scaleMIP) units,
-    // which can be far looser in original units (issue #36).  Re-solve once
-    // at a 1000x tighter tolerance.
-    const beers::NodeSolveRequest request{
-        localdom, getUpperLimit(),
-        tight_retry ? std::max(
-                          1e-10,
-                          1e-3 * mipsolver.options_mip_->mip_feasibility_tolerance)
-                    : 0.0,
-        !inheuristic && !mipsolver.submip &&
-            !mipsolver.mipdata_->root_eval_active_};
-    // A tree node of any MIP level (main or sub-MIP tree): the LP may take
-    // the integer-tree route (HighsLpRelaxation::solveLpWith).
-    const bool tree_node =
-        lp && !inheuristic && !mipsolver.mipdata_->root_eval_active_;
-    // A node of a heuristic search (a dive on the search's own LP copy,
-    // also during the root evaluation): the LP may take the dive route.
-    const bool dive_node = lp && inheuristic;
-    const beers::NodeSolveOutcome* evaluated;
-    {
-      HighsLpRelaxation::PurposeScope mip_tree_scope(
-          tree_node ? lp : nullptr, &beers::mip::LpSolvePurpose::mip_tree);
-      HighsLpRelaxation::PurposeScope dive_scope(
-          dive_node ? lp : nullptr, &beers::mip::LpSolvePurpose::dive);
-      evaluated = &relaxation_->evaluate(request);
-    }
-    const beers::NodeSolveOutcome& outcome = *evaluated;
+    const beers::NodeSolveOutcome& outcome = solveNodeRelaxation(tight_retry);
     // The relaxation has seen every bound on the changed lists; from here
     // on a non-empty list means "changed since the solve, evaluate again".
     localdom.clearChangedCols();
@@ -1117,82 +1057,15 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
 
       if (beers::primalFeasible(status)) {
         if (outcome.fractional->empty()) {
-          // For complementarity branching: verify all pairs (column and
-          // row-based) before accepting the point as an incumbent.  Same test
-          // as the branching candidate selection in branch() below.
-          // A leaf claim needs a joint-feasible lambda (completeLeafLambda).
-          double leafobj;
-          const std::vector<double>* leaf = completeLeafLambda(outcome, leafobj);
-          const bool compl_feasible =
-              leaf != nullptr &&
-              mipsolver.mipdata_->complementarityFeasible(*leaf);
-          if (compl_feasible) {
-            const auto& sol = *leaf;
-            double cutoffbnd = getCutoffBound();
-            bool rejected = false;
-            addIncumbent(sol, leafobj,
-                         inheuristic ? heuristic_source
-                                     : kSolutionSourceEvaluateNode,
-                         true, &rejected);
-            if (getUpperLimit() < cutoffbnd)
-              relaxation_->setCutoff(getUpperLimit());
-
-            // A point rejected by the original-space check does not bound
-            // this subtree: closing the node would discard it together with
-            // every feasible point below it.  The presolved test passed only
-            // because presolve scaling amplifies the tolerance (issue #36),
-            // so keep the node open and let complementarityBranch branch on
-            // the pairs the point violates in the original space; a branch
-            // pins a member exactly, which no tolerance can undo.  With no
-            // such pair (the violation is elsewhere) nothing can be branched
-            // on, and the node is closed as before.
-            // Pair models only: without pairs a rejected leaf is closed as in
-            // stock HiGHS, with no retry and no extra work.
-            if (!mipsolver.model_->bilevel_.hasComplementarityPairs())
-              rejected = false;
-            if (tight_retry && !rejected)
-              ++mipsolver.mipdata_->counters_.rejected_leaves_rescued_;
-            if (rejected && !tight_retry) {
-              // First rejection at this node: re-solve its LP once at a
-              // tighter tolerance.  It either yields a point the
-              // original-space check accepts, proves the node infeasible, or
-              // is rejected again and branched on below.
-              ++mipsolver.mipdata_->counters_.rejected_leaves_retried_;
-              tightLeafRetry_ = true;
+          switch (evaluateLeaf(outcome, tight_retry)) {
+            case LeafExit::kRetry:
               return evaluateNode();
-            }
-            if (rejected) {
-              mipsolver.mipdata_->originalSpaceViolatedPairs(sol,
-                                                             rejectedLeafPairs_);
-              // Decide branchability HERE, so that a leaf with nothing to
-              // branch on is closed by this function's own prune (treeweight
-              // credit, debug-solution check) as before, not by branch().
-              filterBranchableRejectedPairs(sol);
-            }
-            // No closure without attainment: the leaf closes its node only
-            // if no point of the relaxation is better than the one just
-            // offered as incumbent.  Otherwise the subtree may still hold a
-            // better one: with a valid bound that the point does not
-            // attain, branch() recovers the node with the joint LP
-            // (recoverWithJointRelaxation) instead of branching on its
-            // integer columns.
-            const bool closable =
-                rejectedLeafPairs_.empty() && outcome.bound_valid &&
-                outcome.point_attains_bound &&
-                (leaf == outcome.point ||
-                 leafobj <= outcome.objective +
-                                getFeasTol() *
-                                    std::max(1.0, std::fabs(outcome.objective)));
-            if (rejected && closable)
-              ++mipsolver.mipdata_->counters_.rejected_leaves_pruned_;
-            if (closable) {
-              addBoundExceedingConflict();
+            case LeafExit::kClosed:
               result = NodeResult::kBoundExceeding;
-            } else if (rejectedLeafPairs_.empty() && outcome.bound_valid) {
-              leafNeedsRecovery_ = true;
-            }
+              break;
+            case LeafExit::kOpen:
+              break;
           }
-          // If !compl_feasible: result stays kOpen so branch() handles it.
         }
       }
 
@@ -1323,17 +1196,9 @@ HighsSearch::NodeResult HighsSearch::branch() {
   // covers the rare all-integer-fixed fresh-LP re-eval path.
   const bool _branch_prof = mipsolver.mipdata_->counters_.nodeProfile();
   const bool _prof_branch = _branch_prof && !inheuristic;
-  const double _branch_t0 = _prof_branch ? mipsolver.timer_.read() : 0.0;
-  struct BranchTimer {
-    bool on;
-    double t0;
-    HighsTimer* tmr;
-    double* acc;
-    ~BranchTimer() {
-      if (on) *acc += tmr->read() - t0;
-    }
-  } _branch_timer{_prof_branch, _branch_t0, &mipsolver.timer_,
-                  &mipsolver.mipdata_->counters_.node_branch_time_};
+  const NodeProfileTimer _branch_timer(
+      _prof_branch, mipsolver.timer_,
+      mipsolver.mipdata_->counters_.node_branch_time_);
 
   assert(nodestack.back().opensubtrees == 2);
   nodestack.back().branchingdecision.column = -1;
@@ -1672,31 +1537,8 @@ HighsSearch::NodeResult HighsSearch::branch() {
     return result;
 
   if (currnode.branchingdecision.column == -1) {
-    // Gated on inheuristic: only CLNS's effort clamp is meant to produce
-    // this, but nothing STRUCTURALLY stops a kInterrupt reaching the tree's
-    // own lpsolver -- root-LP racing installs a kCallbackSimplexInterrupt on
-    // it (HighsLpRelaxation.cpp:2349) and a lane win leaves that status
-    // behind.  Closing a node as infeasible on a stale interrupt would
-    // discard a subtree, so the tree search must never take this path.
-    if (inheuristic && relaxation_->lastOutcome().interrupted) {
-      // The node LP was stopped on purpose by a heuristic search's effort
-      // clamp (complementarityLns): its budget is spent, so close this node
-      // cheaply instead of re-solving it from scratch below (fresh LP with
-      // presolve, then primal simplex, then IPM -- 100 s on sing326_50_50).
-      // Only an interrupt callback produces this status; the tree search
-      // installs none.
-      currnode.opensubtrees = 0;
-      result = NodeResult::kLpInfeasible;
-      return result;
-    }
-    // Recovery with a temporary default relaxation: a point whose lambda is
-    // not joint feasible, or that does not attain the node's bound, does not
-    // show that nothing is left to branch on in the node, so the node is
-    // evaluated and branched with the joint LP instead of being closed.
+    if (closeOrRecoverUnbranched(currnode, result)) return result;
     const beers::NodeSolveOutcome& outcome = relaxation_->lastOutcome();
-    if (outcome.duals != beers::DualMeaning::kJointFeasible ||
-        !outcome.point_attains_bound)
-      return recoverWithJointRelaxation();
     if (outcome.status == beers::NodeSolveStatus::kOptimal) {
       // if the LP was solved to optimality and all columns are fixed, then this
       // particular assignment is not feasible or has a worse objective in the
@@ -1758,35 +1600,7 @@ HighsSearch::NodeResult HighsSearch::branch() {
         result = evaluateNode();
 
         if (result == NodeResult::kOpen) {
-          // LP still not solved.  In the tree search the node is not closed
-          // while a complementarity pair is open: it is branched on an open
-          // pair below, and both children keep its bound.  Each such
-          // branching moves a bound of the pair to its reference value, or
-          // the dual column's upper bound to 0, so a path branches on each
-          // pair a bounded number of times and the tree stays finite.  An
-          // unfixed integer column was taken above, so a node without an
-          // open pair has every pair and integer column fixed: it is closed
-          // without a proof, and its bound stays in the global lower bound
-          // (noteUnsolvedNode), so the tree cannot end Optimal or
-          // Infeasible above it.  A heuristic search closes the node
-          // without keeping its bound.
-          if (inheuristic) {
-            highsLogUser(mipsolver.options_mip_->log_options,
-                         HighsLogType::kWarning,
-                         "Failed to solve node with all integer columns "
-                         "fixed. Declaring node infeasible.\n");
-            currnode.opensubtrees = 0;
-            result = NodeResult::kLpInfeasible;
-          } else if (!branchOnOpenPair(currnode, childLb)) {
-            highsLogUser(mipsolver.options_mip_->log_options,
-                         HighsLogType::kWarning,
-                         "Failed to solve node with all integer columns "
-                         "fixed. Closing it with its bound %g kept.\n",
-                         currnode.lower_bound);
-            mipsolver.mipdata_->noteUnsolvedNode(currnode.lower_bound);
-            currnode.opensubtrees = 0;
-            result = NodeResult::kLpInfeasible;
-          }
+          result = closeUnsolvedFixedNode(currnode, childLb);
         }
       }
     }
@@ -1815,13 +1629,7 @@ HighsSearch::NodeResult HighsSearch::branch() {
       orbitsValidInChildNode(currnode.branchingdecision);
   localdom.changeBound(currnode.branchingdecision);
   currnode.opensubtrees = 1;
-  const LpBasis* node_basis =
-      beers::DefaultNodeRelaxation::startBasis(currnode.nodeStart);
-  if (!inheuristic && node_basis && lp) {
-    releaseKept(currnode);
-    currnode.kept = LpStartTag(*node_basis);
-    lp->keepStart(currnode.kept);
-  }
+  keepStartForChild(currnode);
   nodestack.emplace_back(
       std::max(childLb, currnode.lower_bound), currnode.estimate,
       currnode.nodeStart,
