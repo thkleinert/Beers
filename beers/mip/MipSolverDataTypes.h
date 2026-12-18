@@ -9,18 +9,26 @@
  * @brief Beers types of the forked MIP solver data: the per-solve state and
  * statistics of the complementarity branching-point strategies, the shared
  * incumbent limits of the asynchronous tree, the outcome flags of the root
- * LP, and (from ComplementarityPairValue.h) one complementarity pair
- * evaluated at a solution.
+ * LP, the values that runSetup, performRestart and queryExternalSolution
+ * hand to their Beers steps, and (from ComplementarityPairValue.h) one
+ * complementarity pair evaluated at a solution.
  */
 #ifndef BEERS_MIP_MIP_SOLVER_DATA_TYPES_H_
 #define BEERS_MIP_MIP_SOLVER_DATA_TYPES_H_
 
 #include <atomic>
+#include <cstddef>
+#include <cstdint>
 #include <mutex>
+#include <tuple>
+#include <vector>
 
 #include "beers/mip/ComplementarityPairValue.h"
 #include "lp_data/HConst.h"
 #include "mip/HighsLpRelaxation.h"
+
+struct HighsCallback;
+struct HighsMipSolverData;
 
 namespace beers {
 namespace mip {
@@ -103,6 +111,83 @@ struct RootLpFlags {
   // point.  Gates the root lambda overlay and the root heuristic seeds.
   bool firstlp_solved_ = false;
   bool rootlp_solved_ = false;
+};
+
+// The column counts of runSetup's model sentence
+// (HighsMipSolverData::logSetupModel).
+struct SetupColumnCounts {
+  HighsInt num_col;
+  HighsInt num_binary;
+  HighsInt num_general_integer;
+  HighsInt num_implied_integer;
+  HighsInt num_continuous;
+  HighsInt num_domain_fixed;
+};
+
+// The bilevel annotations that performRestart carries across its rebuild of
+// the presolved model from the LP relaxation: the rebuild takes the LP
+// relaxation, which carries no bilevel annotations, so anything not
+// restored is lost for the rest of the solve.  The constructor moves them
+// out of the model, restore moves them back.
+struct RestartAnnotations {
+  std::vector<ComplementarityPair> pairs;
+  std::vector<ComplementarityRowPair> row_pairs;
+  SdTemplate sd_template;
+  bool from_driver;
+  explicit RestartAnnotations(HighsLp& model);
+  void restore(HighsLp& model);
+};
+
+// performRestart's comparison of the model a restart replaces with its
+// rebuild (HighsMipSolverData::restartRebuildCheck before the re-presolve,
+// concludeRestartRebuild after it): the [pair-restart] rebuild line's sizes
+// and the signature that decides whether the rebuild changed anything.
+struct RestartRebuildCheck {
+  // Dimensions, pair counts, bounds and matrix values of a model.
+  typedef std::tuple<HighsInt, HighsInt, HighsInt, size_t, size_t,
+                     std::vector<double>, std::vector<double>,
+                     std::vector<double>, std::vector<double>,
+                     std::vector<double>>
+      Signature;
+  static Signature signature(const HighsLp& lp);
+  // The rebuild line is printed for a pair-carrying model of the main solve.
+  bool pair_diag = false;
+  HighsInt cols0 = 0, rows0 = 0, nnz0 = 0;
+  size_t pairs0 = 0, rpairs0 = 0;
+  int64_t nodes = 0;
+  // Only a pair-carrying model takes the signature.
+  bool signature_needed = false;
+  Signature prev_signature;
+};
+
+// The incumbent queryExternalSolution makes of a certified callback point
+// (HighsMipSolverData::certifyCallbackSolution): the arguments of its
+// addIncumbent call besides the point, and the residual its report reads.
+struct CallbackIncumbent {
+  double objective = 0.0;
+  double repair_residual = 0.0;
+  int source = 0;
+};
+
+// The call of the heuristic hook or the user-solution callback in
+// queryExternalSolution.  The constructor installs the user-solution
+// certifier and starts the clock; the destructor takes the certifier down
+// again and charges the elapsed time, even if the invocation leaves by
+// exception.
+class UserSolutionCallbackScope {
+ public:
+  UserSolutionCallbackScope(HighsMipSolverData& data, HighsCallback* callback,
+                            int origin);
+  ~UserSolutionCallbackScope();
+  UserSolutionCallbackScope(const UserSolutionCallbackScope&) = delete;
+  UserSolutionCallbackScope& operator=(const UserSolutionCallbackScope&) =
+      delete;
+
+ private:
+  HighsMipSolverData& data_;
+  HighsCallback* callback_;
+  int origin_;
+  double t0_;
 };
 
 }  // namespace mip

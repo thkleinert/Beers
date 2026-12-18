@@ -6,8 +6,8 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Members of HighsMipSolverData written for Beers: the terminal footer's
-// tree snapshot.  The forked beers/forked/mip/HighsMipSolverData.cpp keeps
-// the upstream members.
+// tree snapshot and the terminal styling of the log table.  The forked
+// beers/forked/mip/HighsMipSolverData.cpp keeps the upstream members.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -93,3 +93,59 @@ void HighsMipSolverData::publishTreeSnapshot(const int solution_source,
                         : nodequeue.numActiveNodes()));
   }
 }
+
+// printDisplayLine's header.  On a terminal: the group line dimmed and the
+// '|' borders as dim thin rules, so the column names are what the eye reads.
+// Same columns, same widths ("│" is one column); piped output keeps the
+// ASCII form.
+beers::mip::DisplayHeader HighsMipSolverData::displayHeader(
+    const std::string& hdr0, const std::string& hdr1) const {
+  // The first header of a bilevel run sits right under the
+  // Branch-and-bound title, as every block's rows do under theirs.
+  const bool under_title =
+      num_disp_lines == 0 && mipsolver.model_->bilevel_.from_bilevel_driver();
+  const bool styled_hdr = beers::util::log_styled() &&
+                          mipsolver.model_->bilevel_.from_bilevel_driver();
+  auto rules = [](const std::string& h, bool dim_rule) {
+    std::string out;
+    for (char c : h)
+      out += c != '|'  ? std::string(1, c)
+             : dim_rule ? beers::util::log_dim("\u2502")
+                        : std::string("\u2502");
+    return out;
+  };
+  const std::string h0 =
+      styled_hdr ? beers::util::log_dim(rules(hdr0, false)) : hdr0;
+  const std::string h1 = styled_hdr ? rules(hdr1, true) : hdr1;
+  return beers::mip::DisplayHeader{under_title ? "" : "\n", h0, h1};
+}
+
+beers::mip::DisplayRowStyle HighsMipSolverData::displayRowStyle(
+    const int solution_source) const {
+  const bool styled = beers::util::log_styled() &&
+                      mipsolver.model_->bilevel_.from_bilevel_driver();
+  const std::string src_letter = solutionSourceToString(solution_source);
+  const bool new_incumbent =
+      src_letter.find_first_not_of(' ') != std::string::npos;
+  return beers::mip::DisplayRowStyle{styled, new_incumbent, src_letter};
+}
+
+namespace beers {
+namespace mip {
+
+std::string DisplayRowStyle::src() const {
+  return styled && new_incumbent ? beers::util::log_bold(src_letter)
+                                 : src_letter;
+}
+
+std::string DisplayRowStyle::bestSol(const char* v) const {
+  const std::string f = highsFormatToString("%-*s", 15, v);
+  return styled && new_incumbent ? beers::util::log_bold(f) : f;
+}
+
+std::string DisplayRowStyle::diag(const std::string& d) const {
+  return styled ? beers::util::log_dim(d) : d;
+}
+
+}  // namespace mip
+}  // namespace beers

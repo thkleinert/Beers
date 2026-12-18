@@ -98,6 +98,25 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   go to `std::cout`, and two solves that overlap in time in one process
   share the log routing of the one that started first. The `beers`
   executable sets `std::cout`, so its output is unchanged.
+- The Beers parts of the solving report and of the log table's lines are
+  helpers next to the forked MIP solver: the report's line shapes
+  (`ReportRows::num`, `HighsMipSolver::reportRows`), the -V preparation
+  times, LP-iteration breakdown and synthetic ticks, and the table's
+  terminal styling (`displayHeader`, `displayRowStyle`); the log is
+  unchanged.
+- The Beers steps of `runSetup`, `queryExternalSolution` and
+  `performRestart` are members of the MIP data: the bilevel rules of the
+  symmetry gate and the model sentence, the scope of the hook or callback
+  invocation (`UserSolutionCallbackScope`) and the certified callback
+  incumbent, the bilevel annotations carried across a restart's rebuild
+  (`RestartAnnotations`) and the comparison of the rebuild with the model
+  it replaces (`RestartRebuildCheck`); behaviour and log are unchanged.
+- The Beers steps of `HighsSearch::evaluateNode` and `branch` are members
+  of the search: the pinned upper limits (`EvalLimitPin`), the node
+  profile's whole-call timer (`NodeProfileTimer`), the node solve through
+  the relaxation, the leaf, the closure or recovery of a node left without
+  a branching, the node whose LP no method solves and the start kept for
+  the child; behaviour is unchanged.
 - The factory hook of the solver object's simplex solver holds the
   engine's factory `createBeersSimplex` from the start of the program
   (constant-initialised, declared with the interface in

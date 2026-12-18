@@ -9,11 +9,14 @@
 // pair models (the incumbent trigger, the guessed-cutoff request, the stock
 // trigger gate) and the incumbent cutoff check that decides whether a
 // restart can bring anything.  Their state is pair_restart_
-// (beers/mip/PairRestartState.h).  The forked
+// (beers/mip/PairRestartState.h).  Also the Beers steps of performRestart:
+// the bilevel annotations carried across the rebuild and the comparison of
+// the rebuild with the model it replaces.  The forked
 // beers/forked/mip/HighsMipSolverData.cpp keeps the upstream members.
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <tuple>
 #include <vector>
 
 #include "beers/mip/ProbePass.h"
@@ -293,4 +296,117 @@ bool HighsMipSolverData::restartAllowed() const {
   // bounds, now filtered in computeImplications), not the restart machinery.
   // (incident history: docs/restart_policy.md)
   return true;
+}
+
+namespace beers {
+namespace mip {
+
+// The driver marker rides along for the same reason as the pairs: losing
+// it would flip the log back to stock HiGHS shape mid-run on exactly the
+// models that restart most -- the binarized exact-SD ones.
+RestartAnnotations::RestartAnnotations(HighsLp& model)
+    : pairs(std::move(model.bilevel_.pairs)),
+      row_pairs(std::move(model.bilevel_.row_pairs)),
+      sd_template(std::move(model.bilevel_.sd_template)),
+      from_driver(model.bilevel_.from_driver) {}
+
+// The B&B LP relaxation clears bilevel_.pairs and bilevel_.row_pairs (it
+// only stores LP structure).  Restoring both keeps runMipPresolve() skipping
+// presolve, preventing it from treating this as a plain LP, and keeps the
+// restarted presolve round protecting pair members (without the row pairs
+// it would drop LL rows as redundant and silently lose their
+// complementarity).  Cut rows are appended after the model rows, so the row
+// indices stay valid.  The SD template is restored for the same reason; it
+// is re-derived from the original model by remapSdTemplate either way, so
+// restoring it is harmless.
+void RestartAnnotations::restore(HighsLp& model) {
+  model.bilevel_.pairs = std::move(pairs);
+  model.bilevel_.row_pairs = std::move(row_pairs);
+  model.bilevel_.sd_template = std::move(sd_template);
+  model.bilevel_.from_driver = from_driver;
+}
+
+// Bounds and matrix values are part of the signature (by copy) because a
+// rebuild can tighten a bound without touching any dimension or pair count,
+// and the probe pass after such a rebuild has new material: dims alone would
+// call it "unchanged" and suppress that pass.  A spurious
+// "changed" (e.g. from a permuted but equal matrix) merely re-arms the
+// probe, which is the safe direction.
+RestartRebuildCheck::Signature RestartRebuildCheck::signature(
+    const HighsLp& lp) {
+  return std::make_tuple(lp.num_row_, lp.num_col_, lp.a_matrix_.numNz(),
+                         lp.bilevel_.pairs.size(),
+                         lp.bilevel_.row_pairs.size(), lp.col_lower_,
+                         lp.col_upper_, lp.row_lower_, lp.row_upper_,
+                         lp.a_matrix_.value_);
+}
+
+}  // namespace mip
+}  // namespace beers
+
+// Taken before performRestart's re-presolve.  The [pair-restart] rebuild
+// line reports the model size before and after every rebuild of a
+// pair-carrying model (whichever trigger fired); pair-free models skip the
+// bookkeeping entirely.  The signature of the model the restart replaces
+// decides whether the follow-up probe pass may re-arm (compl_probe_.rearm):
+// an unchanged rebuild means an unchanged domain and cutoff, so the pass
+// would be provably dry.  Both signature consumers (compl_probe_.rearm,
+// pair_restart_.rebuild_stalled) are pair-model machinery; pair-free
+// models skip the O(nnz) bound/value deep copies entirely.
+beers::mip::RestartRebuildCheck HighsMipSolverData::restartRebuildCheck()
+    const {
+  beers::mip::RestartRebuildCheck check;
+  check.pair_diag = !mipsolver.submip &&
+                    mipsolver.model_->bilevel_.hasComplementarityPairs();
+  check.nodes = num_nodes;
+  if (check.pair_diag) {
+    check.cols0 = presolvedModel.num_col_;
+    check.rows0 = presolvedModel.num_row_;
+    check.nnz0 = presolvedModel.a_matrix_.numNz();
+    check.pairs0 = mipsolver.model_->bilevel_.pairs.size();
+    check.rpairs0 = mipsolver.model_->bilevel_.row_pairs.size();
+  }
+  check.signature_needed = presolvedModel.bilevel_.hasComplementarityPairs();
+  if (check.signature_needed)
+    check.prev_signature =
+        beers::mip::RestartRebuildCheck::signature(presolvedModel);
+  return check;
+}
+
+// After performRestart's re-presolve and root finalization: the probe
+// pass's re-arm, the stall of the restart trigger and the rebuild line.
+void HighsMipSolverData::concludeRestartRebuild(
+    const beers::mip::RestartRebuildCheck& check) {
+  // Unchanged rebuild -> the post-restart probe pass would re-probe the
+  // same pairs at the same cutoff and find nothing; tell runSetup not to
+  // re-arm it. Any change (dims, nonzeros, pair counts) keeps the re-arm.
+  const bool rebuild_unchanged =
+      check.signature_needed &&
+      beers::mip::RestartRebuildCheck::signature(presolvedModel) ==
+          check.prev_signature;
+  compl_probe_.rearm = !rebuild_unchanged;
+  // An unchanged rebuild also stalls the restart trigger itself: the
+  // fixing-rate level that fired this restart is untouched by a no-op
+  // rebuild, so the next check re-fires on the same state, forever (see
+  // PairRestartState::rebuild_stalled).  Scoped to pair-carrying models:
+  // the churn is driven by pair machinery (pair resolutions and pinned
+  // members that presolve cannot bake into the rebuild), and stock MIP
+  // behavior must not change on pair-free models.
+  if (rebuild_unchanged &&
+      mipsolver.model_->bilevel_.hasComplementarityPairs())
+    pair_restart_.rebuild_stalled = true;
+  if (check.pair_diag)
+    highsLogUser(
+        mipsolver.options_mip_->log_options, HighsLogType::kInfo,
+        "[pair-restart] #%d at node %lld: cols %d->%d "
+        "rows %d->%d nnz %d->%d pairs %zu->%zu row-pairs %zu->%zu%s\n",
+        (int)numRestarts, (long long)check.nodes, (int)check.cols0,
+        (int)presolvedModel.num_col_, (int)check.rows0,
+        (int)presolvedModel.num_row_, (int)check.nnz0,
+        (int)presolvedModel.a_matrix_.numNz(), check.pairs0,
+        mipsolver.model_->bilevel_.pairs.size(), check.rpairs0,
+        mipsolver.model_->bilevel_.row_pairs.size(),
+        mipsolver.modelstatus_ != HighsModelStatus::kNotset
+            ? " (solved by the restart presolve)"
+            : (rebuild_unchanged ? " (unchanged)" : ""));
 }
