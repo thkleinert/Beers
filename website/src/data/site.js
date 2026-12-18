@@ -54,6 +54,8 @@ beers -i inst --preset literature -C root`;
 // The documents worth pointing a reader or an agent at, in the order to read them.
 const docs = "https://github.com/thkleinert/Beers/blob/main/";
 export const repoUrl = "https://github.com/thkleinert/Beers";
+export const preprintId = "2612.26486";
+export const preprintUrl = `https://arxiv.org/abs/${preprintId}`;
 
 // Each brewer has a house beer: a pun on their own work. Also the authors in the
 // home page's structured data (Base.astro).
