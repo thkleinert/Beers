@@ -175,6 +175,12 @@ No structural item is open.
 - **Shared test support is adopted by a third of the checkers.**
   `beers_check_lib.py` serves 11 of 32 Python checkers; four assertion
   styles and six private copies remain in the C++ programs.
+- **`BEERS_TEST_PADM_NODE_FREQ` exists for three checkers.** It is read
+  only in `beers/app/command_line.cpp`, which hands it to the solve as
+  `Options::padm_node_freq`, the programmatic seam. Retiring the name means
+  rewriting `check_node_padm_budget.py`, `check_feature_controls.py` and
+  `check_node_hook_parallel.py`, which set it on runs of the executable, as
+  library test programs that set the option.
 - **The floor tests.** `beers_submip_call_starting_stopped` (`-j 4`) and
   `_j1` raise the memory at a guessed-cutoff call's start and hold the
   calling thread past one floor reading interval; the call must end at its
@@ -215,9 +221,7 @@ probe runs only inside a MIP solve.
 
 The environment switches that tests set reach the `beers` executable in
 the tests that use them, so a programmatic seam cannot replace them:
-`BEERS_TEST_PADM_LANES_SEQUENTIAL` (`check_deterministic_backend.py`),
-`BEERS_TEST_PADM_NODE_FREQ` (`check_node_padm_budget.py`,
-`check_feature_controls.py`, `check_node_hook_parallel.py`) and
+`BEERS_TEST_PADM_LANES_SEQUENTIAL` (`check_deterministic_backend.py`) and
 `BEERS_SD_CAPBOUND_MUT` (`beers_synth_sdjoint_capmut0.1`, a mutation test).
 Of the per-solve settings (`env_snapshot.h`), the determinism pair
 (`BEERS_DETERMINISTIC`, `BEERS_TICKS_PER_SEC`) is the run's work clock, and
