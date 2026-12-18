@@ -7,7 +7,7 @@ solver_options.md.
   * every BEERS_* variable a reader of the library, the executable or the
     engine names is in the table, read with the reader of its kind (a switch
     with beers_env_on, beers_env_switch or the engine's envOn, an integer
-    with beers_env_integer or envInt, a number with beers_env_number, an
+    with beers_env_integer, a number with beers_env_number, an
     integer list with envIntList; beers_env_value reads text and serves any
     kind as a presence test), and with the table's default where the call
     gives a literal one;
@@ -42,7 +42,7 @@ assert len(table) > 50, "table not found in " + TABLE
 
 KIND = {"beers_env_on": "Switch", "beers_env_switch": "Switch",
         "envOn": "Switch", "beers_env_integer": "Integer",
-        "envInt": "Integer", "beers_env_number": "Number",
+        "beers_env_number": "Number",
         "envIntList": "IntegerList", "beers_env_value": None,
         "envValue": None, "getenv": None}
 # A Python checker's read: os.environ.get("X"), os.environ["X"],

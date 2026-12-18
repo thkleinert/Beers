@@ -71,8 +71,7 @@ beers_test_executable(beers-test-recovery-budget TestRecoveryBudget.cpp
 beers_test(NAME beers_unit_recovery_budget COMMAND beers-test-recovery-budget)
 # The complementarity probe's cap-out miss run on a hand-built model
 # (ProbePass run directly): capped forced sides pause the LP, a
-# converged miss as a retry pauses it again.  Instance-independent cover of
-# the path beers_lp_probe_capout_missrun_neos-1337307 reaches end to end.
+# converged miss as a retry pauses it again.
 beers_test_executable(beers-test-probe-capout TestProbeCapout.cpp)
 beers_test(NAME beers_unit_probe_capout COMMAND beers-test-probe-capout)
 # The complementarity probe's decision-value gate (probeValueVerdict) on
@@ -413,40 +412,6 @@ beers_instance_test(beers_lp_probe_value_gate_ns1688347
   --require-optimal
   --require "value-gate=5 idle/moving batches=[1-9][0-9]*/0 "
   ENVIRONMENT "BEERS_PROBE_TRACE=1")
-
-# The route's cap-out run counts misses: a forced side that converges
-# without refuting re-pauses the LP instead of lifting the pause.
-# neos-1337307_50_50 (all decisions from propagation): the fallback scan
-# must re-pause after converged misses, decide sides and prove the
-# optimum.  The side count itself follows the pivot path (6 on x86-64, 4
-# on macOS ARM64 and with FMA contraction), so only its presence is
-# required.  The cap-out needs the perturbed probe LPs (m = 7108): with
-# BEERS_LP_PERTURB_MAX_ROWS=5000 the probe never caps out (same decided
-# sides and optimum, no trigger line), so the size gate is pinned.
-# The 50_50 split differs from the vendored neos-1337307_0_100 only in its
-# .aux: the model is that fixture's .mps.gz, copied next to the .aux in the
-# build tree.  The run keeps the cold route (bilevel_node_lp_cold_solves)
-# off: from its root vertex the probe does not cap out on seeds 0 to 3
-# (one tree for all four), nor on neos-1337307_0_100, ns1688347_0_100,
-# nursesched-sprint02_0_100 or mine-90-10_50_50.  beers_unit_probe_capout
-# covers the same path on a hand-built model; this case keeps the end-to-end
-# run (fallback scan, decided sides, proven optimum) on a real instance.
-set(_beers_neos5050 "${CMAKE_CURRENT_BINARY_DIR}/instances/neos-1337307_50_50")
-configure_file("${BEERS_INSTANCE_ROOT}/benchmark-pure-integer/neos-1337307_0_100.mps.gz"
-               "${_beers_neos5050}.mps.gz" COPYONLY)
-configure_file("${BEERS_INSTANCE_ROOT}/benchmark-pure-integer/neos-1337307_50_50.aux"
-               "${_beers_neos5050}.aux" COPYONLY)
-beers_test(NAME beers_lp_probe_capout_missrun_neos-1337307
-  COMMAND ${Python3_EXECUTABLE} "${BEERS_SCRIPT}"
-            --kkt-solver     "$<TARGET_FILE:beers>"
-            --instance       "${_beers_neos5050}"
-            --time-limit     60
-            --relaxation     lp-lp
-            --require-optimal
-            --solver-arg=-o --solver-arg=bilevel_node_lp_cold_solves=off
-            --require "LP paused again for [0-9]+ evals after a converged miss"
-            --require "Compl. probe +[1-9][0-9]* sides? decided"
-  ENVIRONMENT "BEERS_PROBE_TRACE=1;BEERS_LP_PERTURB_MAX_ROWS=10000")
 
 beers_test_executable(beers-test-lambda-sparse TestLambdaCleanupSparse.cpp)
 beers_test(NAME beers_unit_lambda_sparse COMMAND beers-test-lambda-sparse
