@@ -444,11 +444,113 @@ class BeersLpRoutes::BeersLpRoute {
     if (ws) ++(stats.*counter);
   }
 
+  // ---- The routes facade's side (BeersLpRoutes) ----
+  // Configuration: the node route's switch (on at construction;
+  // BeersLpRoutes::enableNodeLp), BEERS_LP_NODE_LP_REPORT, the owning
+  // MIP's sub-MIP level of the report lines and the tally class of the
+  // auxiliary requests.  copySwitchesTo hands the switch, the level and the
+  // class to a copy of the LP and lets it join this route's table slot.
+  bool nodeLpEnabled() const { return enabled; }
+  void enableNodeLp(bool on) { enabled = on; }
+  bool reporting() const { return report; }
+  void setReportLevel(int level) { report_level = level; }
+  void setAuxiliaryClass(LpRouteClass cls);
+  LpRouteClass auxiliaryClass() const { return aux_class; }
+  void copySwitchesTo(BeersLpRoute& copy);
+  // The solver object's primal feasibility tolerance changed: the next
+  // engine solve sets it on the workspace in place.
+  void notePrimalToleranceMoved() { primal_tolerance_moved = true; }
+
+  // Answer views: the live state the answer and the basis services read
+  // (null: none), whether the last engine solve's answer holds, whether
+  // the last solve was a cold-route answer without a basis.
+  const BeersLpNodeState* liveState() const { return live.get(); }
+  bool hasLive() const { return live != nullptr; }
+  bool resultCurrent() const { return current; }
+  bool coldAnswerHeld() const { return cold_current; }
+  void clearColdAnswer() { cold_current = false; }
+  // The answer's objective: false without a live state; +inf while the
+  // live state's answer does not hold.
+  bool objectiveValue(double& value) const;
+  // The live state's column values (0) or column duals (1) to be edited in
+  // place (copy before mutate); null without a live state.
+  std::vector<double>* mutableAnswerVector(int which);
+  // The last engine solve answered Infeasible and its answer holds (the
+  // live engine has its verified Farkas multipliers).
+  bool answeredInfeasible() const {
+    return current && last_result.status == LpStatus::kInfeasible;
+  }
+
+  // Basis services: the live state's basis (getBasis remembers its
+  // checkpoint in the start store, exportBasis does not), its tag, and a
+  // basis set on the LP: true when the route holds it (a restored state,
+  // or the live state already has it); false when the host's basis store
+  // takes it (the live state's basis goes to the host first).
+  void getBasis(LpBasis& basis, BeersLpSource payload_kind);
+  void exportBasis(LpBasis& basis, BeersLpSource payload_kind) const;
+  void basisTag(int64_t tags[2]);
+  bool setBasis(const LpBasis& basis);
+
+  // Iterates: the live state saved for restoreIterate (false: none held,
+  // nothing saved), whether one is saved, and its restore (false: none
+  // saved; the live state is abandoned).
+  bool saveIterate();
+  bool savedIterateHeld() const { return saved != nullptr; }
+  bool restoreIterate();
+
+  // The start store: the host's kept starts (keep, release, prefer) and
+  // the bytes the retained states hold.
+  void keepStart(LpStartTag& tag);
+  void releaseStart(const LpStartTag& tag);
+  void preferStart(const LpStartTag& tag);
+  size_t retainedBytes() const { return store.retainedBytes(); }
+
+  // The workspace's engine (null: none loaded) and the snapshots shared
+  // across the LP's states (dropped workspaces and the loaded one).
+  beers::lp::DualSimplex* nodeEngine();
+  int64_t sharedSnapshots() const;
+
+  // Structural events the facade hands on after the solver object applied
+  // them: true when the loaded workspace followed (the rows appended or
+  // deleted in place); false when it did not, counted as an event drop
+  // (the facade then drops the engine state).  The column and coefficient
+  // events install the carried basis and count the event.
+  void prepareRowDelete(const std::vector<uint8_t>& del);
+  bool takeRowAdd(bool ok, LpIndex num, const double* lower,
+                  const double* upper, LpIndex num_nz, const LpIndex* start,
+                  const LpIndex* index, const double* value);
+  bool takeRowDelete(bool ok);
+  void takeCoefficientEvent(LpBasis& carried);
+  // The appended columns join the carried basis nonbasic at the finite
+  // lower bound, else at the finite upper bound, else (free) at zero.
+  void takeColumnAdd(LpBasis& carried, LpIndex num, const double* lower,
+                     const double* upper);
+  void takeColumnDelete(LpBasis& carried, LpIndex deleted);
+
+  // Per request: the largest iteration work of the request's engine solves
+  // restarts at zero, and maxStepWork gives it in the effort units the
+  // engine's work is charged at (chargeWork).  A probe request's wall goes
+  // to the engine's or the native column of the probe counters.
+  void beginNodeRequest() { step_max = 0; }
+  double maxStepWork() const;
+  void noteProbeWall(bool accepted, double seconds);
+
+  // The node counters and the node route's report lines
+  // (BEERS_LP_NODE_*; BeersLpRoutesReport.cpp): written when the route is
+  // on, BEERS_LP_NODE_LP_REPORT is set and the route was used.
+  const BeersLpNodeStats& nodeStats() const { return stats; }
+  void reportNodeLines();
+
+  // The cold route (its counters, BeersLpColdRoute::stats).
+  BeersLpColdRoute& cold() { return *cold_route_; }
+  const BeersLpColdRoute& cold() const { return *cold_route_; }
+
+ private:
   BeersLpRoutes& b;
-  // The node route (on by the LP's class; enableNodeLp overrides);
-  // BEERS_LP_NODE_LP_REPORT; the owning MIP's sub-MIP level of the report
-  // lines (-1: not set).
-  bool enabled = false;
+  // The node route (on from construction; enableNodeLp overrides);
+  // BEERS_LP_NODE_LP_REPORT (set by the constructor); the owning MIP's
+  // sub-MIP level of the report lines (-1: not set).
+  bool enabled = true;
   // The largest iteration work of the engine solves of the current request
   // (BasisFactor::iterationWork units; reset by the LP per request).
   double step_max = 0;
@@ -522,11 +624,6 @@ class BeersLpRoutes::BeersLpRoute {
   bool carried = false;
   bool post_decline = false;  // the last pair-tree solve was a decline
 
-  // The cold route (its counters, BeersLpColdRoute::stats).
-  BeersLpColdRoute& cold() { return *cold_route_; }
-  const BeersLpColdRoute& cold() const { return *cold_route_; }
-
- private:
   // The cold route reads and writes the states above, solves on the
   // workspace (solve) and charges its work (chargeWork).
   friend class BeersLpColdRoute;
