@@ -914,6 +914,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- The two-thread case of `beers_work_report` no longer fails under machine
+  load: whether the second tree worker takes a node before a tree restarts
+  depends on the schedule, so the test checks that the workers' split adds
+  up to W's tree parts and that the second worker's work is in W once it
+  took a node, instead of requiring that work in every run (#575).
 - The coupling diagnostic (`BEERS_COUPLING_STATS`) and the round depth
   statistics of `BEERS_DEPTHSTAT` belong to one solve: each top-level solve
   of a model with pairs prints its own block at its end, on the lambda
