@@ -600,7 +600,8 @@ void HighsMipSolverData::rootLambdaOverlay(const std::vector<double>& sol,
   } else {
     std::vector<double> lc_dual, lc_float;
     const LambdaCleanup::Result r = lambda_cleanup_->run(
-        *this, getDomain(), sol, *root_overlay_worker_, lc_dual, &lc_float);
+        pairModelView(), getDomain(), sol, *root_overlay_worker_, lc_dual,
+        &lc_float);
     if (r == LambdaCleanup::Result::kCleaned) {
       const LambdaCleanup& lc = *lambda_cleanup_;
       for (size_t c = 0; c < lc.float_cols.size(); ++c) {
@@ -667,7 +668,7 @@ int HighsPrimalHeuristics::complementarityLns(
   const HighsInt num_col = mipsolver.numCol();
   if ((HighsInt)inc.size() != num_col || (HighsInt)rootlp.size() != num_col)
     return 0;
-  const HighsInt npairs = md.numComplementarityPairs();
+  const HighsInt npairs = md.pairValuation().numPairs();
   if (npairs == 0) return 0;
   const double tol = 1e-6;
   // Pin only when BOTH points decide the pair the same way (exactly one
@@ -689,7 +690,7 @@ int HighsPrimalHeuristics::complementarityLns(
   heur.setHeuristicSource(kSolutionSourceBilevelComplRins);
 
   // zero-side mask of a pair value: bit 0 = dual side zero, bit 1 = primal
-  auto zmask = [&](const HighsMipSolverData::ComplementarityPairValue& v) {
+  auto zmask = [&](const ComplementarityPairValue& v) {
     int m = 0;
     if (std::fabs(v.dual) <= tol) m |= 1;
     if (std::fabs(v.primal) <= tol) m |= 2;
@@ -714,8 +715,8 @@ int HighsPrimalHeuristics::complementarityLns(
   std::vector<Pin> cand;
   int n_free = 0;
   for (HighsInt i = 0; i < npairs; ++i) {
-    const auto va = md.complementarityPairValue(i, inc);
-    const auto vb = md.complementarityPairValue(i, rootlp);
+    const auto va = md.pairValuation().value(i, inc);
+    const auto vb = md.pairValuation().value(i, rootlp);
     if (!va.valid || !vb.valid) continue;
     int m = zmask(va);
     const int mb = zmask(vb);

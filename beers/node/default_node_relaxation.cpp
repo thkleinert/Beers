@@ -359,8 +359,8 @@ BranchingDuals DefaultNodeRelaxation::branchingDuals(
   beers::mip::LpWorkTally* tally = lp_->workTally();
   cleanup_.attachWork(tally ? &tally->cleanup : nullptr);
   const LambdaCleanup::Result result =
-      lc.run(mipdata, request.localdom, request.point, cleanup_, cleaned_dual_,
-             nullptr);
+      lc.run(mipdata.pairModelView(), request.localdom, request.point,
+             cleanup_, cleaned_dual_, nullptr);
   if (result == LambdaCleanup::Result::kInfeasiblePrune) {
     // The subtree's dual-completion system is empty under the current
     // local bounds (see LambdaCleanup::run).  Those bounds include

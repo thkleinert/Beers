@@ -144,7 +144,7 @@ already-resolved case to look violated. Hence the hang. It has one now:
 
 `branch()` now scores pairs against a point CLAMPED into the local domain,
 which is line 2043's medicine applied to the disjunction:
-`complementarityPairValue(i, sol, &localdom)`.
+`PairValuation::value(i, sol, &localdom)`.
 
   * column values are clamped into `localdom.col_lower_/col_upper_`;
   * the row activity is accumulated from clamped column values AND THEN clamped
@@ -422,10 +422,10 @@ which is scale-sensitive and "falsely trips… wrongly rejecting the optimum"
 (site A's own comment).
 
 All four now call `HighsMipSolverData::complementarityFeasible()` /
-`complementarityPairValue()`, next to `checkSolution()`. The pair value carries
+`PairValuation::value()`, next to `checkSolution()`. The pair value carries
 the row-pair branching data (activity, bound type, bound value), so `branch()`
 scores column and row pairs in ONE flat sweep over
-`numComplementarityPairs()` instead of two near-duplicate loops. Ordering is
+`PairValuation::numPairs()` instead of two near-duplicate loops. Ordering is
 preserved (column pairs first, ties keep the earlier candidate, pseudocost
 scoring applies to column pairs only). Having one place to reason about is what
 made the hang above findable.

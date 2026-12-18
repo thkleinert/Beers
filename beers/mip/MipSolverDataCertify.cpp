@@ -152,8 +152,9 @@ bool HighsMipSolverData::certifyUserSolution(
       // values intact for the report below.
       std::vector<double> repaired_reduced = reduced_user_solution;
       const bool lp_ok = lambda_cleanup_->repairAtFixedPrimal(
-          *this, reduced_user_solution, *user_solutions_.user_solution_cleanup_worker_,
-          repaired_reduced, repair_residual);
+          pairModelView(), reduced_user_solution,
+          *user_solutions_.user_solution_cleanup_worker_, repaired_reduced,
+          repair_residual);
       // Report what the LP ACTUALLY said.  An infinite residual covers
       // three different outcomes -- the iteration limit (no verdict), a
       // proven-infeasible column system (this point has no KKT completion at

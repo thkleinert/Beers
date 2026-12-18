@@ -194,7 +194,7 @@ complementarity separator statistics, which `MipCounters.h` includes), `mip/MipD
 (the state of the log display), `mip/PairRestartState.h` (the state of the restart policy of
 pair models), `mip/CutGlobalizeState.h` (the shared regime of the complementarity node cuts),
 `mip/RootPrimalState.h` (the state of the Beers primal heuristics), `mip/UserSolutionState.h` (the
-state of the user-solution path), `mip/SdRootState.h` (the state of the strong-duality root rows) and
+state of the user-solution path), `mip/PairValuation.h` (the pair valuation over the row-wise matrix), `mip/SdRootState.h` (the state of the strong-duality root rows) and
 `presolve/ComplementarityPresolveCounts.h` and `presolve/ComplPresolveState.h` (the state of the complementarity presolve), which those headers include. The smaller changes to
 upstream files are patches recorded in `../third_party/highs/VENDORED.md`. If you are looking
 for it, it is here:
@@ -209,7 +209,7 @@ for it, it is here:
 | **Tree search** after the root | `beers/mip/TreeSearchDriver.{h,cpp}` — `TreeSearchDriver`: the workers, the per-node steps, the synchronisation steps, the restart vote and the serial (barrier) loop; `beers/mip/AsyncTreeSearch.{h,cpp}` — `AsyncTreeSearch`, the asynchronous tree of a model with complementarity pairs at two or more threads, with the threads statement of its members — see [`docs/parallel_tree_search.md`](docs/parallel_tree_search.md) |
 | **Node relaxation** of the tree search (what solves a node; how to plug in your own) | `beers/node/` — see [`docs/node_relaxation.md`](docs/node_relaxation.md) |
 | **Complementarity root probe** | `beers/mip/RootProbe.{h,cpp}` — `RootProbe` (budgets, order, the parallel pass and what it leaves for the bound and branching); `beers/mip/ProbePass.{h,cpp}` — `ProbePass`, one probe pass, with its settings, sinks, dual proofs and the decision bus of the parallel pass; `beers/mip/ComplProbeSettings.h` — the iteration cap, environment snapshot and census file the two share; `beers/mip/ComplProbeState.h` — the probe state kept across passes — see [`docs/compl_probe.md`](docs/compl_probe.md) |
-| **Dual degeneracy** | `beers/mip/LambdaCleanup.{h,cpp}` |
+| **Dual degeneracy** | `beers/mip/LambdaCleanup.{h,cpp}`; it and the lambda probe (`beers/mip/LambdaProbe.{h,cpp}`) read the solver through `beers/mip/PairModelView.h` |
 | **MIP-layer primal heuristics** (complementarity RINS, the guessed-cutoff sub-MIP, the candidate one-opt) | `beers/mip/RootPrimal.cpp`, configured in `beers/mip/root_primal.hpp` — see [`docs/heuristics.md`](docs/heuristics.md) |
 | **Pair remapping across presolve** | `beers/mip/MipSolverDataRemap.cpp` — `HighsMipSolverData::remap*` |
 | **LP / simplex groundwork** | see [`docs/lp_groundwork.md`](docs/lp_groundwork.md) |

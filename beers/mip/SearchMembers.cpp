@@ -146,8 +146,8 @@ const std::vector<double>* HighsSearch::completeLeafLambda(
     completionWorker_->attachWork(tally ? &tally->completion : nullptr);
     completedLeaf_ = *outcome.point;
     double residual;
-    if (lc.repairAtFixedPrimal(mipdata, *outcome.point, *completionWorker_,
-                               completedLeaf_, residual)) {
+    if (lc.repairAtFixedPrimal(mipdata.pairModelView(), *outcome.point,
+                               *completionWorker_, completedLeaf_, residual)) {
       ++mipdata.counters_.node_lambda_completions_;
       bool integerfeasible;
       objective = checkSol(completedLeaf_, integerfeasible);
@@ -232,9 +232,10 @@ void HighsSearch::tallyLambdaProbeLpWork(
 HighsSearch::PinRoundExit HighsSearch::lambdaProbePinRound(
     const std::vector<double>& point, NodeData& currnode) {
   const bool clean_before = localdom.getChangedCols().empty();
+  const HighsMipSolverData& mipdata = *mipsolver.mipdata_;
   const HighsInt npin = lambdaProbeNode(
-      *mipsolver.mipdata_, *lambdaProbeWorker_, localdom, point,
-      currnode.domgchgStackPos);
+      *mipdata.lambda_probe_, mipdata.pairModelView(), *lambdaProbeWorker_,
+      localdom, point, currnode.domgchgStackPos);
   // The probes' bound changes are undone, but their columns stay on the
   // changed list, which evaluateNode's redcost section reads as
   // "re-evaluate" -- an endless loop.  Nothing is pending unless a pin was
@@ -268,7 +269,7 @@ void HighsSearch::offerPairsOfUnansweredNode(const NodeData& currnode) {
       relaxation_->lastOutcome().status == beers::NodeSolveStatus::kNotSolved &&
       relaxation_->lastOutcome().point) {
     const HighsInt numpairs =
-        mipsolver.mipdata_->numComplementarityPairs();
+        mipsolver.mipdata_->pairValuation().numPairs();
     rejectedLeafPairs_.resize(size_t(numpairs));
     std::iota(rejectedLeafPairs_.begin(), rejectedLeafPairs_.end(), 0);
     filterBranchableRejectedPairs(*relaxation_->lastOutcome().point);

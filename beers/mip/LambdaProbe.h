@@ -11,11 +11,11 @@
 #include <cstdint>
 #include <vector>
 
+#include "beers/mip/PairModelView.h"
 #include "mip/HighsDomainChange.h"
 #include "util/HighsInt.h"
 
 class HighsDomain;
-struct HighsMipSolverData;
 
 namespace beers {
 namespace mip {
@@ -74,7 +74,7 @@ struct LambdaProbe {
   // model column -> 1 if it is the dual member of some complementarity pair
   std::vector<uint8_t> is_dual;
   int64_t generation = 0;
-  void build(const HighsMipSolverData& mipdata);
+  void build(const HighsLp& model);
 };
 
 // Per-HighsSearch state: the incremental skip, the yield gate and the deep
@@ -279,7 +279,11 @@ struct LambdaProbeWorker {
 // `node_pos` on the domain-change stack).  Returns the number of pins
 // applied; the probes' own bound changes are undone.  The caller re-evaluates
 // the node on a pin and prunes it when a pin left the domain infeasible.
-HighsInt lambdaProbeNode(HighsMipSolverData& mipdata,
+// The probe reads the model, the pair valuation and feastol through `view`
+// (HighsMipSolverData::pairModelView) and the dual-column map through
+// `probe`; its bound changes go through `localdom`, whose propagation reads
+// the MIP solver the domain belongs to.
+HighsInt lambdaProbeNode(const LambdaProbe& probe, const PairModelView& view,
                          LambdaProbeWorker& worker, HighsDomain& localdom,
                          const std::vector<double>& sol, HighsInt node_pos);
 
