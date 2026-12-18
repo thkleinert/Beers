@@ -24,15 +24,11 @@
 #include "beers/lp_iface/BeersSimplexOwnEngine.h"
 #include "beers/lp_iface/LpSolverTypes.h"
 
+#include "TestUtil.hpp"
+
 namespace {
 
-int g_failures = 0;
-void check(bool ok, const std::string& what) {
-  if (!ok) {
-    ++g_failures;
-    std::cout << "FAIL: " << what << '\n';
-  }
-}
+using beers_test::quiet::check;
 
 // The host: the LP (a minimisation, column-wise), the basis store, the
 // reduction service (the reduced LP is the LP itself) and the work clock,
@@ -715,6 +711,6 @@ int main() {
   testOwnEngineStatuses();
   testNodeRouteStatuses();
   testCleanupLaneStatuses();
-  std::cout << "failures=" << g_failures << '\n';
-  return g_failures ? 1 : 0;
+  std::cout << "failures=" << beers_test::failures << '\n';
+  return beers_test::failures ? 1 : 0;
 }

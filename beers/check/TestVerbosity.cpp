@@ -293,7 +293,7 @@ TEST_CASE("verbose-repeated-solves", "[verbosity]") {
 //            fewer columns: a lambda column map kept from before the
 //            restart, or from the first LP of the process, misses coupling
 //            rows.  It runs first so that its first LP is the process's
-//            first under ctest beers_unit_coupling_stats.
+//            first under ctest beers_coupling_stats_per_solve.
 //   repeat   general20 solved twice after it prints the same block twice.
 TEST_CASE("coupling-stats-per-solve", "[verbosity]") {
   using beers::core::RelaxationMode;
