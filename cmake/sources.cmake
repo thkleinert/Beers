@@ -282,7 +282,7 @@ set(highs_sources
     ../beers/mip/SdRootAggregate.cpp
     ../beers/mip/SdCapBoundCuts.cpp
     ../beers/node/cut_handover.cpp
-    ../beers/node/default_node_relaxation.cpp
+    ../beers/mip/default_node_relaxation.cpp
     ../beers/node/node_relaxation_registry.cpp
     ../third_party/highs/highs/mip/HighsTransformedLp.cpp
     ../beers/core/bilevel_greedy.cpp

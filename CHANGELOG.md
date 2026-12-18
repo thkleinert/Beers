@@ -100,6 +100,15 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   started first: the second writes its run log to the first's log, and once
   the first returns, to `std::cout`, not to its own log. The `beers`
   executable sets `std::cout`, so its output is unchanged.
+- The tree search keeps a queued node's warm start through
+  `DefaultNodeRelaxation::startTag`, which gives the tag of a start
+  handle's basis, so the search no longer reads the handle's content; the
+  branching code hands the lambda clean-up trace its node through
+  `LambdaCleanup::traceNode` instead of reaching the default relaxation's
+  clean-up worker with a `dynamic_cast`. The body of the default node
+  relaxation is `beers/mip/default_node_relaxation.cpp` and its header
+  holds the clean-up worker by pointer, so `beers/node` includes nothing
+  of `beers/mip`.
 - The Beers parts of the solving report and of the log table's lines are
   helpers next to the forked MIP solver: the report's line shapes
   (`ReportRows::num`, `HighsMipSolver::reportRows`), the -V preparation

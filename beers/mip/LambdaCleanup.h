@@ -363,6 +363,21 @@ struct LambdaCleanup {
   // wrote no record.
   static void traceOutcome(LambdaCleanupWorker& worker, bool changed,
                            int64_t num_candidates);
+  // BEERS_LAMBDA_CLEANUP_TRACE: the tree node the calling thread's search
+  // branches on, for the records of the clean-up that serves its branching
+  // (the worker's trace_depth and node_iters, the 'Q' record's number of
+  // candidates).  The search sets it before it asks its node relaxation
+  // for branching duals and before it reports its selection, and only
+  // while the trace is on (traceOn()); the default node relaxation hands
+  // it to its worker.  One per thread: a search and its relaxation run on
+  // one thread.
+  struct TraceNode {
+    int depth = -1;
+    int64_t node_iters = -1;
+    int64_t num_candidates = 0;
+  };
+  static bool traceOn();
+  static TraceNode& traceNode();
 
   // cleaned_float may be nullptr: the values then stay readable through
   // cleanedFloat(worker) until the worker's next run().

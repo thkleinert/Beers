@@ -16,7 +16,6 @@
 #include "beers/util/feature_controls.h"
 #include "beers/mip/LambdaCleanup.h"
 #include "beers/mip/LambdaProbe.h"
-#include "beers/node/default_node_relaxation.h"
 #include "lp_data/HConst.h"
 #include "mip/HighsCutGeneration.h"
 #include "mip/HighsDomainChange.h"
@@ -695,7 +694,7 @@ void HighsSearch::currentNodeToQueue(HighsNodeQueue& nodequeue) {
   }
   if (!prune) {
     const LpStartTag start = queuedStart(
-        beers::DefaultNodeRelaxation::startBasis(nodestack.back().nodeStart),
+        nodestack.back().nodeStart,
         nodestack.size() >= 2 ? &nodestack[nodestack.size() - 2] : nullptr);
     double tmpTreeWeight = queueLocalNode(
         nodequeue,
@@ -748,8 +747,7 @@ double HighsSearch::openNodesToQueue(HighsNodeQueue& nodequeue,
       // The node's basis is its parent's (the stack bottom's was taken
       // above: it is the start the loop below reinstalls).
       const LpStartTag tag = queuedStart(
-          beers::DefaultNodeRelaxation::startBasis(
-              nodestack.back().nodeStart ? nodestack.back().nodeStart : start),
+          nodestack.back().nodeStart ? nodestack.back().nodeStart : start,
           nodestack.size() >= 2 ? &nodestack[nodestack.size() - 2] : nullptr);
       double tmpTreeWeight = queueLocalNode(
           nodequeue,
@@ -1962,9 +1960,7 @@ bool HighsSearch::backtrackPlunge(HighsNodeQueue& nodequeue) {
 
     if (nodeToQueue) {
       // if (!mipsolver.submip) printf("node goes to queue\n");
-      const LpStartTag start = queuedStart(
-          beers::DefaultNodeRelaxation::startBasis(currnode.nodeStart),
-          &currnode);
+      const LpStartTag start = queuedStart(currnode.nodeStart, &currnode);
       double tmpTreeWeight =
           queueLocalNode(nodequeue, nodelb, nodestack.back().estimate,
                          getCurrentDepth() + 1, start);
