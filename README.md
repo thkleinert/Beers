@@ -133,7 +133,7 @@ and `beers/app/CMakeLists.txt`.
 | `beers/examples/`, `beers/cmake/`, `beers/tools/` | The user-heuristic example; build helpers (version, pristine-LP reference); maintenance scripts |
 | `beers/forked/mip/` | HiGHS MIP files Beers owns: complementarity propagation and branching hooks, pair remapping; the cut helpers `CutSafety` and `CutSense` |
 | `beers/forked/presolve/HPresolve.cpp` | The complementarity-aware presolve routines |
-| `beers/forked/lp_data/HighsLp.h` | `BilevelAnnotations` — how bilevel structure reaches the solver |
+| `beers/lp_data/BilevelAnnotations.h` | `BilevelAnnotations` — how bilevel structure reaches the solver (held by `HighsLp` in `beers/forked/lp_data/HighsLp.h`) |
 | `third_party/highs/` | Upstream HiGHS 1.15.1, verbatim or with the patches recorded in `VENDORED.md` |
 
 ## Conventions that will bite you

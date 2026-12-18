@@ -1,15 +1,11 @@
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/*                                                                       */
-/*    This file is part of the HiGHS linear optimization suite           */
-/*                                                                       */
-/*    Available as open-source under the MIT License                     */
-/*                                                                       */
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/lp_data/BilevelAnnotations.h
- * @brief The bilevel annotations of a model (HighsLp::bilevel_) and the
- * types they hold.  HighsLp names each type as a member type as well
- * (HighsLp::ComplementarityPair and so on).
- */
+// -----------------------------------------------------------------------------
+/// @file
+/// @brief  The bilevel annotations of a model (HighsLp::bilevel_) and the
+///         types they hold.  HighsLp names each type as a member type as well
+///         (HighsLp::ComplementarityPair and so on).
+///
+/// @author  Thomas Kleinert
+// -----------------------------------------------------------------------------
 #ifndef BEERS_LP_DATA_BILEVEL_ANNOTATIONS_H_
 #define BEERS_LP_DATA_BILEVEL_ANNOTATIONS_H_
 
@@ -27,8 +23,9 @@ namespace beers {
 // `sd_capbound` and `sd_template`.  This struct is the home for ALL bilevel
 // side-data the MIP core consumes; a new annotation goes HERE, never as a
 // loose HighsLp field.  One struct means one clear(), one copy, one place
-// to audit.  (migration history + the silent bugs the old loose fields
-// caused: docs/presolve_raw_index_contract.md)
+// to audit: a loose field escapes the copy, the clear() and the presolve
+// remap, and a consumer then reads an index of the wrong column space
+// without noticing (docs/presolve_raw_index_contract.md).
 //
 // INDEX-SPACE CONTRACT.  Everything in here is expressed in THIS model's
 // column/row space, not the original instance space (that is InstanceData's
