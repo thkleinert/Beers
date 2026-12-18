@@ -154,7 +154,7 @@ class HighsSearch {
   // this search's policy instance and candidate buffers, created on the
   // first pair branch.  shared_ptr only because the type is incomplete here.
   std::shared_ptr<beers::mip::ComplBranchingState> complBranching_;
-  // Pairs (numComplementarityPairs() indices) violated in the ORIGINAL space
+  // Pairs (PairValuation::numPairs() indices) violated in the ORIGINAL space
   // by the current node's LP point, filled by evaluateNode when a leaf that
   // passed the presolved complementarity test was rejected after postsolve.
   // complementarityBranch branches on them when the presolved test finds no

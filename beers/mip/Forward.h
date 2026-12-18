@@ -22,6 +22,7 @@ struct LambdaCleanup;
 struct LambdaCleanupWorker;
 struct LambdaProbe;
 struct LambdaProbeWorker;
+struct PairModelView;
 struct SeparationDiagnostics;
 struct ProbePassConfig;
 struct ProbePassOutputs;

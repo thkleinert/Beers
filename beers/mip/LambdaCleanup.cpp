@@ -26,8 +26,9 @@
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "mip/HighsDomain.h"
 #include "beers/mip/LambdaCleanupTrace.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/mip/PairModelView.h"
+#include "lp_data/HighsOptions.h"
+#include "util/HighsTimer.h"
 
 namespace beers {
 namespace mip {
@@ -68,14 +69,14 @@ static int64_t lastRunIters(const LpSolveResult& result) {
 // pair models).  Once the wall is spent the solve returns at once with
 // kTimeLimit, which every caller treats as a sound fallback -- never a prune
 // or a repair.  An infinite outer limit leaves the limit alone.
-static LpSolveRequest cleanupRequest(const HighsMipSolverData& mipdata,
+static LpSolveRequest cleanupRequest(const PairModelView& view,
                                      const LambdaCleanupWorker& worker,
                                      LpStart start) {
   LpSolveRequest request;
   request.start = start;
   request.time_limit =
-      std::max(0.0, mipdata.mipsolver.options_mip_->time_limit -
-                        mipdata.mipsolver.timer_.read());
+      std::max(0.0, view.options->time_limit -
+                        view.timer->read());
   if (worker.clamp) request.work_deadline = worker.stop_tick;
   return request;
 }
@@ -102,7 +103,7 @@ static inline bool sameCleanupValue(const double a, const double b) {
 // Every buffer is assigned/resized at the start of the code that uses it;
 // no state is carried between calls, only capacity.
 struct LambdaCleanupWorker::Scratch {
-  std::vector<HighsMipSolverData::ComplementarityPairValue> pv;
+  std::vector<ComplementarityPairValue> pv;
   std::vector<double> lb, ub;
   std::vector<double> w, vals;
   std::vector<LpIndex> idx;
@@ -116,7 +117,7 @@ struct LambdaCleanupWorker::Scratch {
   // value are the clamped values of its columns (and of its row's support
   // for a row pair) and, for a row pair, its row's local bounds; a pair
   // whose inputs are all bitwise unchanged keeps its value, the others are
-  // re-evaluated by complementarityPairValue (a row pair's activity sum only
+  // re-evaluated by PairValuation::value (a row pair's activity sum only
   // when a support value changed), so pv is bitwise that of a full pass.
   int64_t inc_gen = -1;
   size_t inc_ncol = 0;
@@ -214,10 +215,11 @@ static bool sameBits(double a, double b) {
 
 // Fill sc.pv for every pair at (sol, localdom), incrementally (see Scratch).
 static void pairValuesIncremental(
-    const HighsMipSolverData& mipdata, const LambdaCleanup& lc,
+    const PairModelView& view, const LambdaCleanup& lc,
     const HighsDomain& localdom, const std::vector<double>& sol,
     const double feastol, LambdaCleanupWorker::Scratch& sc) {
-  const HighsLp& model = *mipdata.mipsolver.model_;
+  const HighsLp& model = *view.model;
+  const RowwiseMatrixView& ar = view.pairs.rows();
   const auto& pairs = model.bilevel_.pairs;
   const auto& row_pairs = model.bilevel_.row_pairs;
   const HighsInt ncp = (HighsInt)pairs.size();
@@ -237,7 +239,7 @@ static void pairValuesIncremental(
     sc.inc_gen = lc.generation;
     sc.inc_ncol = sol.size();
     sc.inc_valid = false;
-    sc.pv.assign(numpairs, HighsMipSolverData::ComplementarityPairValue());
+    sc.pv.assign(numpairs, ComplementarityPairValue());
     sc.inc_summed.assign(num_rp, 0);
     sc.uncached.clear();
     std::vector<HighsInt> pos(numcol, -1);
@@ -269,15 +271,15 @@ static void pairValuesIncremental(
       const auto& pr = row_pairs[r];
       const HighsInt row = pr.first, i = ncp + r;
       if (row < 0 || pr.second < 0 || pr.second >= numcol ||
-          row + 1 >= (HighsInt)mipdata.ARstart_.size()) {
+          row + 1 >= (HighsInt)ar.start.size()) {
         sc.uncached.push_back(i);
         continue;
       }
       sc.inc_summed[r] = 1;
       ref(pr.second, 2 * i);
-      const HighsInt k0 = mipdata.ARstart_[row];
-      for (HighsInt k = k0; k < mipdata.ARstart_[row + 1]; ++k)
-        ref(mipdata.ARindex_[k], 2 * i + 1, k - k0);
+      const HighsInt k0 = ar.start[row];
+      for (HighsInt k = k0; k < ar.start[row + 1]; ++k)
+        ref(ar.index[k], 2 * i + 1, k - k0);
     }
     sc.inc_runs.clear();
     for (HighsInt c = 0; c < numcol; ++c) {
@@ -294,10 +296,9 @@ static void pairValuesIncremental(
       HighsInt len = 0;
       if (sc.inc_summed[r]) {
         const HighsInt row = row_pairs[r].first;
-        len = mipdata.ARstart_[row + 1] - mipdata.ARstart_[row];
-        for (HighsInt k = mipdata.ARstart_[row]; k < mipdata.ARstart_[row + 1];
-             ++k)
-          sc.rp_slot.push_back(pos[mipdata.ARindex_[k]]);
+        len = ar.start[row + 1] - ar.start[row];
+        for (HighsInt k = ar.start[row]; k < ar.start[row + 1]; ++k)
+          sc.rp_slot.push_back(pos[ar.index[k]]);
       }
       sc.rp_start[r + 1] = sc.rp_start[r] + len;
       sc.rp_wstart[r + 1] = sc.rp_wstart[r] + (len + 63) / 64;
@@ -344,20 +345,20 @@ static void pairValuesIncremental(
   };
   auto evalPair = [&](HighsInt i) {
     if (i < ncp) {
-      sc.pv[i] = mipdata.complementarityPairValue(i, sol, &localdom);
+      sc.pv[i] = view.pairs.value(i, sol, &localdom);
       return;
     }
     const HighsInt r = i - ncp;
     if (!sc.inc_summed[r]) {
-      sc.pv[i] = mipdata.complementarityPairValue(i, sol, &localdom);
+      sc.pv[i] = view.pairs.value(i, sol, &localdom);
       return;
     }
-    sc.pv[i] = mipdata.complementarityPairValue(i, sol, &localdom, &sc.act[r]);
+    sc.pv[i] = view.pairs.value(i, sol, &localdom, &sc.act[r]);
   };
   // Row pair r's activity from its first changed block on (see Scratch).
   auto anchoredActivity = [&](HighsInt r) {
     const HighsInt row = row_pairs[r].first;
-    const double* const a = mipdata.ARvalue_.data() + mipdata.ARstart_[row];
+    const double* const a = ar.value.data() + ar.start[row];
     const HighsInt* const slot = sc.rp_slot.data() + sc.rp_start[r];
     const double* const val = sc.inc_colval.data();
     uint64_t* const mask = sc.rp_mask.data() + sc.rp_wstart[r];
@@ -378,7 +379,7 @@ static void pairValuesIncremental(
     return s;
   };
   for (HighsInt i : sc.uncached) {
-    sc.pv[i] = mipdata.complementarityPairValue(i, sol, &localdom);
+    sc.pv[i] = view.pairs.value(i, sol, &localdom);
     noteEval(i);
   }
   if (!sc.inc_valid) {
@@ -500,7 +501,7 @@ static void pairValuesIncremental(
   if (check == 2 && numpairs > 0)
     sc.pv[0].violation = std::nextafter(sc.pv[0].violation, kHighsInf);
   for (HighsInt i = 0; i < numpairs; ++i) {
-    const auto ref = mipdata.complementarityPairValue(i, sol, &localdom);
+    const auto ref = view.pairs.value(i, sol, &localdom);
     const auto& v = sc.pv[i];
     if (ref.valid != v.valid || ref.is_row != v.is_row ||
         ref.primal_col != v.primal_col || ref.row != v.row ||
@@ -518,7 +519,7 @@ static void pairValuesIncremental(
   }
 }
 
-const std::vector<HighsMipSolverData::ComplementarityPairValue>*
+const std::vector<ComplementarityPairValue>*
 lambdaCleanupPairValues(const LambdaCleanupWorker& worker,
                         const std::vector<double>& sol) {
   const LambdaCleanupWorker::Scratch* sc = worker.scratch.get();
@@ -537,7 +538,7 @@ const uint8_t* lambdaCleanupCandidateFlags(
 LambdaCleanupWorker::LambdaCleanupWorker() : scratch(new Scratch()) {}
 LambdaCleanupWorker::~LambdaCleanupWorker() = default;
 
-void LambdaCleanup::build(const HighsMipSolverData& mipdata) {
+void LambdaCleanup::build(const PairModelView& view) {
   built = false;
   build_status = BuildStatus::kNeverBuilt;
   ++generation;
@@ -546,8 +547,7 @@ void LambdaCleanup::build(const HighsMipSolverData& mipdata) {
   pair_dual_col.clear();
   rows.clear();
 
-  const HighsMipSolver& mipsolver = mipdata.mipsolver;
-  const HighsLp& model = *mipsolver.model_;
+  const HighsLp& model = *view.model;
   const auto& pairs = model.bilevel_.pairs;
   const auto& row_pairs = model.bilevel_.row_pairs;
   if (!model.bilevel_.hasComplementarityPairs()) {
@@ -579,13 +579,13 @@ void LambdaCleanup::build(const HighsMipSolverData& mipdata) {
     HighsInt len;
     const HighsInt* inds;
     const double* vals;
-    mipdata.getRow(rp.first, len, inds, vals);
+    view.pairs.rows().getRow(rp.first, len, inds, vals);
     for (HighsInt k = 0; k < len; ++k) excluded[inds[k]] = 1;
   }
 
   auto eligible = [&](HighsInt col) {
     return !excluded[col] && model.col_cost_[col] == 0.0 &&
-           mipsolver.variableType(col) == HighsVarType::kContinuous;
+           view.variableType(col) == HighsVarType::kContinuous;
   };
 
   cleanup_col_of.assign(num_col, -1);
@@ -604,7 +604,7 @@ void LambdaCleanup::build(const HighsMipSolverData& mipdata) {
     worklist.push_back(col);
   };
 
-  const HighsInt numpairs = mipdata.numComplementarityPairs();
+  const HighsInt numpairs = view.pairs.numPairs();
   for (HighsInt i = 0; i < numpairs; ++i) {
     const HighsInt dual = i < (HighsInt)pairs.size()
                               ? pairs[i].second
@@ -642,7 +642,7 @@ void LambdaCleanup::build(const HighsMipSolverData& mipdata) {
       HighsInt len;
       const HighsInt* inds;
       const double* vals;
-      mipdata.getRow(row, len, inds, vals);
+      view.pairs.rows().getRow(row, len, inds, vals);
       for (HighsInt j = 0; j < len; ++j)
         if (cleanup_col_of[inds[j]] < 0 && eligible(inds[j]))
           addFloat(inds[j]);
@@ -666,7 +666,7 @@ void LambdaCleanup::build(const HighsMipSolverData& mipdata) {
     r.lower = model.row_lower_[row];
     r.upper = model.row_upper_[row];
     r.is_row_pair = is_rowpair_row[row] != 0;
-    r.widen = std::min(1.0, mipdata.presolvedRowScale(row));
+    r.widen = std::min(1.0, view.presolvedRowScale(row));
     if (r.widen < 1.0) has_narrowed_rows = true;
     // Unreachable today: every column in a row_pairs row's support is
     // excluded from the float set, so no float column has a nonzero in such
@@ -678,7 +678,7 @@ void LambdaCleanup::build(const HighsMipSolverData& mipdata) {
     HighsInt len;
     const HighsInt* inds;
     const double* vals;
-    mipdata.getRow(row, len, inds, vals);
+    view.pairs.rows().getRow(row, len, inds, vals);
     for (HighsInt k = 0; k < len; ++k) {
       const HighsInt c = cleanup_col_of[inds[k]];
       if (c >= 0)
@@ -717,7 +717,7 @@ void LambdaCleanup::build(const HighsMipSolverData& mipdata) {
   build_status = BuildStatus::kOk;
   // The run log (log_out()): a silenced solve (output_flag=false) prints
   // nothing (issue #445).
-  if (mipsolver.options_mip_->output_flag &&
+  if (view.options->output_flag &&
       beers::util::beers_env_on("BEERS_LAMBDA_CLEANUP_DIAG", false)) {
     size_t fixed_rows = 0, fixed_nnz = 0;
     for (const auto& r : rows) {
@@ -758,7 +758,7 @@ double LambdaCleanupWorker::ticks() const {
 // violation instead of being handed feastol of it for free.  run() passes
 // false and gets the feastol-widened pure-feasibility LP it has always had.
 static bool buildWorkerLp(const LambdaCleanup& lc,
-                          const HighsMipSolverData& mipdata,
+                          const PairModelView& view,
                           LambdaCleanupWorker& worker, bool elastic,
                           LpCount iteration_limit) {
   if (worker.lp) {
@@ -771,10 +771,10 @@ static bool buildWorkerLp(const LambdaCleanup& lc,
   worker.lp.reset(new BeersObjectLp());
   worker.lp->setWorkAccount(worker.work_account);
   if (elastic)
-    ::beers::util::set_up_owned_lp(*worker.lp, *mipdata.mipsolver.options_mip_,
+    ::beers::util::set_up_owned_lp(*worker.lp, *view.options,
                                    ::beers::util::AuxLpOwner::kUserDuals);
   else
-    worker.lp->setUpRouted(*mipdata.mipsolver.options_mip_);
+    worker.lp->setUpRouted(*view.options);
   worker.generation = -1;
   // the fresh LP's counter starts at 0, so the clamp's stop is the budget
   if (worker.clamp && worker.tick_budget > 0.0)
@@ -802,9 +802,9 @@ static bool buildWorkerLp(const LambdaCleanup& lc,
   }
   // Fresh Highs instances need the profiling pointer re-attached (solveLp
   // dereferences it unconditionally; see complementarityProbeSeedLp).
-  lp.highs().setProfiling(mipdata.mipsolver.profiling_);
+  lp.highs().setProfiling(view.profiling);
 
-  const HighsLp& full = *mipdata.mipsolver.model_;
+  const HighsLp& full = *view.model;
   LpModel model;
   const HighsInt n = (HighsInt)lc.float_cols.size();
   const HighsInt m = (HighsInt)lc.rows.size();
@@ -820,7 +820,7 @@ static bool buildWorkerLp(const LambdaCleanup& lc,
   // The elastic build must NOT do that: there the same slack would be handed
   // straight to the certification gate as a row violation, which is exactly
   // the defect the elastic columns exist to measure instead.
-  const double feastol = elastic ? 0.0 : mipdata.feastol;
+  const double feastol = elastic ? 0.0 : view.feastol;
   model.row_lower.resize(m);
   model.row_upper.resize(m);
   // The closure is row-wise; it is assembled row-wise here and transposed
@@ -898,7 +898,7 @@ static bool buildWorkerLp(const LambdaCleanup& lc,
     for (HighsInt r = 0; r < m; ++r)
       if (lc.rows[r].is_row_pair || !lc.rows[r].fixed_entries.empty()) mixed.push_back(r);
     lambda_cleanup_trace::model(worker, (int64_t)lc.generation, model, iteration_limit, lc.rows_self_contained,
-                                mipdata.feastol, mixed);
+                                view.feastol, mixed);
   }
   // applied_cost restarts from the model's zeros: next weight pass in full;
   // the applied row sides are the model's: next row update in full
@@ -922,34 +922,34 @@ static bool buildWorkerLp(const LambdaCleanup& lc,
 }
 
 LambdaCleanup::Result LambdaCleanup::run(
-    const HighsMipSolverData& mipdata, const HighsDomain& localdom,
+    const PairModelView& view, const HighsDomain& localdom,
     const std::vector<double>& sol, LambdaCleanupWorker& worker,
     std::vector<double>& cleaned_dual, std::vector<double>* cleaned_float) {
   worker.scratch->pv_filled = false;
   worker.scratch->cand_ok = false;
   worker.trace_last_call = -1;
   if (!built) return Result::kFallback;
-  const double feastol = mipdata.feastol;
-  const HighsInt numpairs = mipdata.numComplementarityPairs();
-  const double t0 = mipdata.mipsolver.timer_.read();
+  const double feastol = view.feastol;
+  const HighsInt numpairs = view.pairs.numPairs();
+  const double t0 = view.timer->read();
   static const bool stats_on =
       beers::util::beers_env_on("BEERS_LAMBDA_CLEANUP_STATS", false);
 
   // Pair values with the same local-domain clamp the branching loop uses, so
   // the weights describe what is still open in THIS node.
-  std::vector<HighsMipSolverData::ComplementarityPairValue>& pv =
+  std::vector<ComplementarityPairValue>& pv =
       worker.scratch->pv;
   HighsInt num_violated = 0;
   if (!lambdaCleanupPvIncr())
-    pv.assign(numpairs, HighsMipSolverData::ComplementarityPairValue());
+    pv.assign(numpairs, ComplementarityPairValue());
   if (lambdaCleanupPvIncr()) {
-    pairValuesIncremental(mipdata, *this, localdom, sol, feastol,
+    pairValuesIncremental(view, *this, localdom, sol, feastol,
                           *worker.scratch);
     num_violated = (HighsInt)worker.scratch->num_viol;
     worker.scratch->cand_ok = true;
   } else {
     for (HighsInt i = 0; i < numpairs; ++i) {
-      pv[i] = mipdata.complementarityPairValue(i, sol, &localdom);
+      pv[i] = view.pairs.value(i, sol, &localdom);
       if (pv[i].valid && pv[i].violation > feastol) ++num_violated;
     }
     worker.scratch->w_full = true;
@@ -972,7 +972,7 @@ LambdaCleanup::Result LambdaCleanup::run(
     ++backoff_skips_;
     return Result::kFallback;
   }
-  if (stats_on) pass_time_ += mipdata.mipsolver.timer_.read() - t0;
+  if (stats_on) pass_time_ += view.timer->read() - t0;
 
   ++calls_;
   pairs_violated_ += num_violated;
@@ -982,10 +982,10 @@ LambdaCleanup::Result LambdaCleanup::run(
   // Every solve below is bounded by the remaining wall time
   // (cleanupRequest).  The 10000-iteration limit is the LP's configured one.
   if (!worker.lp || worker.generation != generation || worker.elastic) {
-    if (!buildWorkerLp(*this, mipdata, worker, /*elastic=*/false, 10000)) {
+    if (!buildWorkerLp(*this, view, worker, /*elastic=*/false, 10000)) {
       ++fallbacks_;
       ++fallback_error_;
-      time_ += mipdata.mipsolver.timer_.read() - t0;
+      time_ += view.timer->read() - t0;
       return Result::kFallback;
     }
   }
@@ -1007,14 +1007,14 @@ LambdaCleanup::Result LambdaCleanup::run(
   // (Highs::run() on the solver object); only the edits before it differ.
   auto solve = [&](LpStart start, LpSolveResult& out,
                    char kind) -> LpReturn {
-    const double start_time = profile ? mipdata.mipsolver.timer_.read() : 0.0;
+    const double start_time = profile ? view.timer->read() : 0.0;
     if (profile) ++solve_calls_;
     const auto wall0 = std::chrono::steady_clock::now();
-    LpSolveRequest request = cleanupRequest(mipdata, worker, start);
+    LpSolveRequest request = cleanupRequest(view, worker, start);
     // run() reads statuses, objectives and column values only.
     request.hints |= kLpHintBilevelCleanup | kLpHintNoQualityMeasures;
     const LpReturn status = lp.solve(request, out);
-    if (profile) solve_time_ += mipdata.mipsolver.timer_.read() - start_time;
+    if (profile) solve_time_ += view.timer->read() - start_time;
     if (trace.on)
       trace.solve(kind, status, out,
                   (long long)std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -1022,7 +1022,7 @@ LambdaCleanup::Result LambdaCleanup::run(
                       .count());
     return status;
   };
-  const double t_update = profile ? mipdata.mipsolver.timer_.read() : 0.0;
+  const double t_update = profile ? view.timer->read() : 0.0;
 
   // Float column bounds = the node's local domain (branching fixings + FBBT
   // tightenings); anything else would score a different subproblem.
@@ -1237,7 +1237,7 @@ LambdaCleanup::Result LambdaCleanup::run(
   auto rowSides = [&](size_t r, bool full_widen, double& rl, double& ru) {
     const Row& row = rows[r];
     double shift = 0.0;
-    // Guarded for the same reason complementarityPairValue guards: the
+    // Guarded for the same reason PairValuation::value guards: the
     // codebase treats a short node solution as reachable, and this indexes
     // it by MODEL column.  Practically unreachable (the relaxation carries
     // numCol columns), but it is a read off the end if it ever is.
@@ -1391,12 +1391,12 @@ LambdaCleanup::Result LambdaCleanup::run(
     return desc_ok;
   };
   lp_desc_ok &= setRowBounds(false, false);
-  if (profile) update_time_ += mipdata.mipsolver.timer_.read() - t_update;
+  if (profile) update_time_ += view.timer->read() - t_update;
   if (!lp_desc_ok) {
     // The LP no longer matches the node; rebuild next call and fall back.
     worker.generation = -1;
     ++fallbacks_;
-    time_ += mipdata.mipsolver.timer_.read() - t0;
+    time_ += view.timer->read() - t0;
     return Result::kFallback;
   }
 
@@ -1416,7 +1416,7 @@ LambdaCleanup::Result LambdaCleanup::run(
       ++fallback_timelimit_;
     else
       ++fallback_iterlimit_;
-    time_ += mipdata.mipsolver.timer_.read() - t0;
+    time_ += view.timer->read() - t0;
     return Result::kFallback;
   }
   if (result.status == LpStatus::kOptimal) worker.futile_streak = 0;
@@ -1434,7 +1434,7 @@ LambdaCleanup::Result LambdaCleanup::run(
   if (run_status == LpReturn::kError) {
     ++fallbacks_;
     ++fallback_error_;
-    time_ += mipdata.mipsolver.timer_.read() - t0;
+    time_ += view.timer->read() - t0;
     return Result::kFallback;
   }
   const bool ok = result.status == LpStatus::kOptimal;
@@ -1482,7 +1482,7 @@ LambdaCleanup::Result LambdaCleanup::run(
         infeasibleAtFullWidening()) {
       trace.result = 2;
       ++infeas_prunes_;
-      time_ += mipdata.mipsolver.timer_.read() - t0;
+      time_ += view.timer->read() - t0;
       return Result::kInfeasiblePrune;
     }
     if (!rows_self_contained && st_real == LpStatus::kInfeasible) {
@@ -1497,7 +1497,7 @@ LambdaCleanup::Result LambdaCleanup::run(
       bool has_pure_dual_row = false;
       bool probe_desc_ok = true;
       const double t_probe_update =
-          profile ? mipdata.mipsolver.timer_.read() : 0.0;
+          profile ? view.timer->read() : 0.0;
       for (size_t r = 0; r < rows.size(); ++r) {
         const Row& row = rows[r];
         if (row.is_row_pair || !row.fixed_entries.empty()) {
@@ -1514,7 +1514,7 @@ LambdaCleanup::Result LambdaCleanup::run(
         }
       }
       if (profile)
-        update_time_ += mipdata.mipsolver.timer_.read() - t_probe_update;
+        update_time_ += view.timer->read() - t_probe_update;
       if (!probe_desc_ok) {
         worker.generation = -1;
         probe_errored = true;
@@ -1554,12 +1554,12 @@ LambdaCleanup::Result LambdaCleanup::run(
           if (!recheck_infeasible) {
             ++fallbacks_;
             ++fallback_infeasible_;
-            time_ += mipdata.mipsolver.timer_.read() - t0;
+            time_ += view.timer->read() - t0;
             return Result::kFallback;
           }
           trace.result = 2;
           ++infeas_prunes_;
-          time_ += mipdata.mipsolver.timer_.read() - t0;
+          time_ += view.timer->read() - t0;
           return Result::kInfeasiblePrune;
         }
       }
@@ -1576,11 +1576,11 @@ LambdaCleanup::Result LambdaCleanup::run(
       ++fallback_iterlimit_;
     else if (st_real == LpStatus::kTimeLimit)
       ++fallback_timelimit_;
-    time_ += mipdata.mipsolver.timer_.read() - t0;
+    time_ += view.timer->read() - t0;
     return Result::kFallback;
   }
 
-  const double t_extract = stats_on ? mipdata.mipsolver.timer_.read() : 0.0;
+  const double t_extract = stats_on ? view.timer->read() : 0.0;
   // The column values are read in place (no copy unless asked for),
   // the pair records only for pairs without a dual column, and the
   // violated flags from the incremental pass when it ran.
@@ -1615,7 +1615,7 @@ LambdaCleanup::Result LambdaCleanup::run(
     pairs_zeroed_ += zeroed;
   }
   {
-    const double t_end = mipdata.mipsolver.timer_.read();
+    const double t_end = view.timer->read();
     if (stats_on) extract_time_ += t_end - t_extract;
     time_ += t_end - t0;
   }
@@ -1628,15 +1628,16 @@ const std::vector<double>* LambdaCleanup::cleanedFloat(
 }
 
 bool LambdaCleanup::repairAtFixedPrimal(
-    const HighsMipSolverData& mipdata, const std::vector<double>& sol,
+    const PairModelView& view, const std::vector<double>& sol,
     LambdaCleanupWorker& worker, std::vector<double>& repaired,
     double& residual) {
   residual = kHighsInf;
   last_repair_verdict = RepairVerdict::kNotAttempted;
   if (!built) return false;
   // ONE tolerance, read from the gate that will judge the repaired candidate
-  // (HighsMipSolver::solutionFeasible).  mipdata.feastol is assigned from the
-  // same option and never re-scaled, so the two agree today; the assert keeps
+  // (HighsMipSolver::solutionFeasible).  The view's feastol
+  // (HighsMipSolverData::feastol) is assigned from the same option and never
+  // re-scaled, so the two agree today; the assert keeps
   // that an invariant rather than a coincidence, because BOTH uses below
   // depend on it:
   //   * the complementarity fixings: pinning the dual to 0 whenever
@@ -1651,11 +1652,10 @@ bool LambdaCleanup::repairAtFixedPrimal(
   //   * the residual acceptance test, which is the same absolute row
   //     infeasibility the gate computes.
   // Nothing here may be loosened to make a candidate pass.
-  const double certtol =
-      mipdata.mipsolver.options_mip_->mip_feasibility_tolerance;
-  assert(certtol == mipdata.feastol);
-  const HighsInt numpairs = mipdata.numComplementarityPairs();
-  const double t0 = mipdata.mipsolver.timer_.read();
+  const double certtol = view.options->mip_feasibility_tolerance;
+  assert(certtol == view.feastol);
+  const HighsInt numpairs = view.pairs.numPairs();
+  const double t0 = view.timer->read();
 
   const HighsInt n = (HighsInt)float_cols.size();
   if (n == 0) return false;
@@ -1679,10 +1679,10 @@ bool LambdaCleanup::repairAtFixedPrimal(
   ++repair_attempts_;
   if (!worker.lp || worker.generation != generation || !worker.elastic) {
     const HighsInt cap = std::max((HighsInt)10000, (HighsInt)(20 * n));
-    if (!buildWorkerLp(*this, mipdata, worker, /*elastic=*/true,
+    if (!buildWorkerLp(*this, view, worker, /*elastic=*/true,
                        LpCount(cap))) {
       ++repair_lp_failed_;
-      repair_time_ += mipdata.mipsolver.timer_.read() - t0;
+      repair_time_ += view.timer->read() - t0;
       return false;
     }
   }
@@ -1698,7 +1698,7 @@ bool LambdaCleanup::repairAtFixedPrimal(
   // a HighsDomain: worker domains carry node-local and cutoff-conditional
   // redcost tightenings, and certifying a candidate against those could
   // exclude a valid optimum.
-  const HighsLp& full = *mipdata.mipsolver.model_;
+  const HighsLp& full = *view.model;
   std::vector<double>& lb = worker.scratch->lb;
   std::vector<double>& ub = worker.scratch->ub;
   lb.resize(n);
@@ -1716,8 +1716,8 @@ bool LambdaCleanup::repairAtFixedPrimal(
   // dual did not make the float set keep the candidate's own value and are
   // re-certified downstream.
   for (HighsInt i = 0; i < numpairs; ++i) {
-    const HighsMipSolverData::ComplementarityPairValue pv =
-        mipdata.complementarityPairValue(i, sol, nullptr);
+    const ComplementarityPairValue pv =
+        view.pairs.value(i, sol, nullptr);
     if (!pv.valid || pv.dual_col < 0 ||
         pv.dual_col >= (HighsInt)cleanup_col_of.size())
       continue;
@@ -1770,13 +1770,13 @@ bool LambdaCleanup::repairAtFixedPrimal(
     worker.generation = -1;  // LP no longer describes the system; rebuild
     last_repair_verdict = RepairVerdict::kNotAttempted;
     ++repair_lp_failed_;
-    repair_time_ += mipdata.mipsolver.timer_.read() - t0;
+    repair_time_ += view.timer->read() - t0;
     return false;
   }
 
   LpSolveResult result;
   const uint32_t repair_hints = ::beers::util::aux_lp_hints(lp);
-  LpSolveRequest warm = cleanupRequest(mipdata, worker, LpStart::kWarm);
+  LpSolveRequest warm = cleanupRequest(view, worker, LpStart::kWarm);
   warm.hints |= repair_hints;
   lp.solve(warm, result);
   repair_lp_iters_ += lastRunIters(result);
@@ -1784,12 +1784,12 @@ bool LambdaCleanup::repairAtFixedPrimal(
     // Same warm-basis degradation run() documents under streams of exact
     // ub=0 fixings; these LPs are tiny, so a cold re-solve is cheap.
     ++repair_retries_cold_;
-    LpSolveRequest cold = cleanupRequest(mipdata, worker, LpStart::kCold);
+    LpSolveRequest cold = cleanupRequest(view, worker, LpStart::kCold);
     cold.hints |= repair_hints;
     if (lp.solve(cold, result) == LpReturn::kError) {
       last_repair_verdict = RepairVerdict::kNoVerdict;
       ++repair_lp_failed_;
-      repair_time_ += mipdata.mipsolver.timer_.read() - t0;
+      repair_time_ += view.timer->read() - t0;
       return false;
     }
     repair_lp_iters_ += lastRunIters(result);
@@ -1809,7 +1809,7 @@ bool LambdaCleanup::repairAtFixedPrimal(
                               ? RepairVerdict::kNoCompletion
                               : RepairVerdict::kNoVerdict;
     ++repair_lp_failed_;
-    repair_time_ += mipdata.mipsolver.timer_.read() - t0;
+    repair_time_ += view.timer->read() - t0;
     return false;
   }
 
@@ -1817,7 +1817,7 @@ bool LambdaCleanup::repairAtFixedPrimal(
   if ((HighsInt)v.size() < lp.highs().getNumCol()) {
     last_repair_verdict = RepairVerdict::kNoVerdict;
     ++repair_lp_failed_;
-    repair_time_ += mipdata.mipsolver.timer_.read() - t0;
+    repair_time_ += view.timer->read() - t0;
     return false;
   }
 
@@ -1842,7 +1842,7 @@ bool LambdaCleanup::repairAtFixedPrimal(
     // not a case to widen the tolerance for.
     last_repair_verdict = RepairVerdict::kOverTolerance;
     ++repair_over_tol_;
-    repair_time_ += mipdata.mipsolver.timer_.read() - t0;
+    repair_time_ += view.timer->read() - t0;
     return false;
   }
 
@@ -1853,7 +1853,7 @@ bool LambdaCleanup::repairAtFixedPrimal(
     if (col < 0 || col >= (HighsInt)repaired.size()) continue;
     repaired[col] = v[c];
   }
-  repair_time_ += mipdata.mipsolver.timer_.read() - t0;
+  repair_time_ += view.timer->read() - t0;
   return true;
 }
 

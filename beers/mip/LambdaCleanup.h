@@ -15,16 +15,14 @@
 #include <vector>
 
 #include "beers/lp_iface/LpSolverTypes.h"
+#include "beers/mip/PairModelView.h"
 #include "util/HighsInt.h"
 
 class BeersObjectLp;
 class HighsDomain;
-struct HighsMipSolverData;
 
 namespace beers {
 namespace mip {
-
-struct ComplementarityPairValue;
 
 // A statistics counter the parallel tree's workers bump concurrently (they
 // share one LambdaCleanup through mipdata): relaxed atomic adds, read
@@ -163,9 +161,8 @@ struct LambdaCleanupWorker {
   std::vector<double> applied_lb, applied_ub, applied_cost;
   std::vector<double> applied_rl, applied_ru;
   // Per-call scratch buffers of LambdaCleanup::run, persisted here so
-  // their heap capacity is reused across nodes.  Opaque: the pair-value
-  // element type lives in MipSolverDataTypes.h, which this header does not
-  // include.
+  // their heap capacity is reused across nodes.  Opaque: defined in
+  // LambdaCleanup.cpp, its only user.
   struct Scratch;
   std::unique_ptr<Scratch> scratch;
   // BEERS_LAMBDA_CLEANUP_TRACE capture (see LambdaCleanup.cpp): this
@@ -342,7 +339,9 @@ struct LambdaCleanup {
   // Precompute the float set F and row closure R for the current (presolved)
   // model.  Called from runSetup after the row-wise matrix and the integral
   // row-bound rounding exist; a restart lands there again and rebuilds.
-  void build(const HighsMipSolverData& mipdata);
+  // Every LambdaCleanup function reads the solver through `view`
+  // (beers/mip/PairModelView.h; HighsMipSolverData::pairModelView).
+  void build(const PairModelView& view);
 
   enum class Result {
     // Structure not built, no raw-violated pair, or the LP failed to reach a
@@ -367,7 +366,7 @@ struct LambdaCleanup {
 
   // cleaned_float may be nullptr: the values then stay readable through
   // cleanedFloat(worker) until the worker's next run().
-  Result run(const HighsMipSolverData& mipdata, const HighsDomain& localdom,
+  Result run(const PairModelView& view, const HighsDomain& localdom,
              const std::vector<double>& sol, LambdaCleanupWorker& worker,
              std::vector<double>& cleaned_dual,
              std::vector<double>* cleaned_float);
@@ -441,7 +440,7 @@ struct LambdaCleanup {
   // left exactly as passed in, and `residual` is the measured miss when the
   // LP produced one and kHighsInf when it did not.
   // ---------------------------------------------------------------------
-  bool repairAtFixedPrimal(const HighsMipSolverData& mipdata,
+  bool repairAtFixedPrimal(const PairModelView& view,
                            const std::vector<double>& sol,
                            LambdaCleanupWorker& worker,
                            std::vector<double>& repaired, double& residual);
@@ -487,7 +486,7 @@ const std::vector<ComplementarityPairValue>* lambdaCleanupPairValues(
     const LambdaCleanupWorker& worker, const std::vector<double>& sol);
 // For the pair values lambdaCleanupPairValues returns, one byte per pair,
 // nonzero exactly when the pair passes the branching loop's candidate test
-// (valid and !(violation <= feastol), feastol = mipdata.feastol), or nullptr
+// (valid and !(violation <= feastol), feastol = the view's feastol), or nullptr
 // when the last run() did not maintain the flags.
 const uint8_t* lambdaCleanupCandidateFlags(
     const LambdaCleanupWorker& worker, const std::vector<double>& sol);

@@ -8,8 +8,9 @@
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "mip/HighsDomain.h"
 #include "beers/mip/LambdaCleanup.h"
+#include "beers/mip/PairModelView.h"
 #include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "presolve/HighsPostsolveStack.h"
 
 using namespace beers::mip;
 
@@ -54,15 +55,26 @@ int main() {
   HighsSolution solution;
   HighsMipSolver solver(callback, options, lp, solution);
   solver.setProfiling(&profiling);
-  HighsMipSolverData data(solver);
-  data.feastol = options.mip_feasibility_tolerance;
-  // build() reads the MIP's original row matrix; no presolve/tree needed.
-  data.ARstart_ = {0, 2, 4};
-  data.ARindex_ = {1, 2, 0, 1};
-  data.ARvalue_ = {1, 1, 1, 1};
+  // The cleanup reads the model through a view built here directly: the
+  // row-wise copy of the model's matrix, no presolve, no MIP solver data.
+  const std::vector<HighsInt> ar_start = {0, 2, 4};
+  const std::vector<HighsInt> ar_index = {1, 2, 0, 1};
+  const std::vector<double> ar_value = {1, 1, 1, 1};
+  const std::vector<double> no_row_scale;
+  presolve::HighsPostsolveStack postsolve;
+  const PairModelView view{
+      &lp,
+      PairValuation(lp, RowwiseMatrixView{ar_start, ar_index, ar_value}),
+      options.mip_feasibility_tolerance,
+      &no_row_scale,
+      &postsolve,
+      &options,
+      &solver.timer_,
+      &profiling};
+  // The node domain the cleanup reads its local bounds from.
   HighsDomain domain(solver);
   LambdaCleanup cleanup;
-  cleanup.build(data);
+  cleanup.build(view);
   check(cleanup.built && !cleanup.rows_self_contained,
         "fixture has a mixed cleanup row and a pure dual row");
   if (!cleanup.built || cleanup.float_cols.size() != 2) return 1;
@@ -77,7 +89,7 @@ int main() {
   LambdaCleanupWorker worker;
   std::vector<double> cleaned, floating;
   auto run = [&](double p) {
-    return cleanup.run(data, domain, {p, 0.5, 0.5}, worker, cleaned, &floating);
+    return cleanup.run(view, domain, {p, 0.5, 0.5}, worker, cleaned, &floating);
   };
   auto expectPoint = [&](double p, double expected_d0) {
     const Result result = run(p);
@@ -89,8 +101,8 @@ int main() {
           "the LP's full solve validates the final LP status");
     check(worker.lp->runEntry(),
           "the cleanup LP is solved through Highs::run");
-    check(std::fabs(floating[d0] - expected_d0) <= 4 * data.feastol &&
-              std::fabs(floating[d1] - (1 - expected_d0)) <= 4 * data.feastol,
+    check(std::fabs(floating[d0] - expected_d0) <= 4 * view.feastol &&
+              std::fabs(floating[d1] - (1 - expected_d0)) <= 4 * view.feastol,
           "cleanup point satisfies the expected mixed and pure system");
   };
   expectPoint(0.5, 0.5);
