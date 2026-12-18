@@ -14,7 +14,7 @@ Each failure names its rule in brackets.
                directories include each other both ways, the table itself
                is the rule: an edge not in it fails.
   [stale]      A known exception that is no longer in the tree fails, so the
-               list only shrinks; so does a util-body exception.
+               list only shrinks.
   [order]      ALLOWED leads from no directory to one of a higher layer.
   [lp]         beers/lp includes nothing outside beers/lp but the standard
                library (and the SSE2 intrinsics header the dual simplex
@@ -35,13 +35,13 @@ Each failure names its rule in brackets.
                by one.  Every file of ENGINE_UNITS exists, and every reader
                includes an engine unit.
   [util]       The files of beers/util include only the standard library,
-               the two POSIX headers of the memory probe, other beers/util
+               the POSIX headers of the memory probe and of the dump
+               selection's directory test, other beers/util
                files and the two vendored leaf headers util/HighsInt.h and
                lp_data/HConst.h.
   [util-body]  A function a beers/util header declares without a body is
-               defined in beers/util: no file outside it defines one, but
-               the ones of UTIL_BODY_EXCEPTIONS, listed one by one (a member
-               function counts when it is defined as Class::name).  The
+               defined in beers/util: no file outside it defines one (a
+               member function counts when it is defined as Class::name).  The
                rule reads the text, not the program: a definition is a name,
                its parameter list and then a body, a constructor's
                initializer list or a trailing return type and a body; a
@@ -164,29 +164,6 @@ KNOWN_EXCEPTIONS = (
      "a tool built on test helpers"),
     ("beers/tools/BeersLpCleanupReplay.cpp", "beers/check/lp_bench_platform.h",
      "a tool built on test helpers"),
-    ("beers/forked/lp_data/Highs.cpp", "beers/core/env_settings.h",
-     "the library entries of the solver object (run, presolve, postsolve) "
-     "check the environment against the table of the BEERS_* variables, "
-     "which beers/core owns"),
-    ("beers/forked/lp_data/HighsInterface.cpp", "beers/core/env_settings.h",
-     "the solve of a ray request, a library entry of the solver object, "
-     "checks the environment against the table of the BEERS_* variables"),
-)
-
-# Functions a beers/util header declares whose body is defined outside
-# beers/util, listed one by one: (defining file, function, why).
-UTIL_BODY_EXCEPTIONS = (
-    ("beers/core/env_settings.cpp", "beers_env_validated",
-     "the count of the passed entry checks of the environment it reads is "
-     "kept by EnvironmentCheck, which the core defines next to the table "
-     "it checks against"),
-    ("beers/core/env_settings.cpp", "env_snapshot",
-     "outside every entry call the snapshot is read from the environment "
-     "through the table of the BEERS_* variables (read_env_snapshot), "
-     "which beers/core owns"),
-    ("beers/core/env_settings.cpp", "env_snapshot_of_solve",
-     "the snapshot of the running solve is taken and released by "
-     "EnvironmentCheck, next to the table it is read with"),
 )
 
 # The units of beers/lp_iface that adapt the built-in solver object and may
@@ -273,7 +250,7 @@ time.h uchar.h wchar.h wctype.h
 """.split())
 # System headers beyond the standard library, per rule.
 LP_SYSTEM = {"emmintrin.h"}
-UTIL_SYSTEM = {"sys/resource.h", "unistd.h"}
+UTIL_SYSTEM = {"sys/resource.h", "sys/stat.h", "unistd.h"}
 UTIL_VENDORED = {VENDORED + "/highs/util/HighsInt.h",
                  VENDORED + "/highs/lp_data/HConst.h"}
 
@@ -580,29 +557,21 @@ def util_body_definitions(code, names):
 
 
 def util_body_errors(files):
-    """[util-body] and its [stale] exceptions."""
+    """[util-body]."""
     errors = []
     declared = set()
     for rel, text in files.items():
         if directory(rel) == "beers/util" and rel.endswith((".h", ".hpp")):
             declared |= util_declarations(strip_comments(text))
     names = tuple(sorted(declared))
-    allowed = {(f, n) for f, n, _ in UTIL_BODY_EXCEPTIONS}
-    seen = set()
     for rel, text in sorted(files.items()):
         if not rel.startswith("beers/") or directory(rel) == "beers/util":
             continue
         for ln, cls, name in util_body_definitions(strip_comments(text),
                                                    names):
-            if (rel, name) in allowed:
-                seen.add((rel, name))
-                continue
             errors.append(f"[util-body] {rel}:{ln}: defines "
                           f"{(cls + '::') if cls else ''}{name}, which a "
                           "beers/util header declares")
-    for f, n in sorted(allowed - seen):
-        errors.append(f"[stale] UTIL_BODY_EXCEPTIONS: {f} defines no {n}; "
-                      "remove it from the list")
     return errors
 
 
@@ -683,10 +652,6 @@ def self_test(files, roots):
         ("a body of a beers/util member function outside beers/util",
          "util-body", add(kernel, "beers::util::VerboseScope::~VerboseScope()"
                                   " {}")),
-        ("a util-body exception gone from the tree", "stale",
-         dict(files, **{UTIL_BODY_EXCEPTIONS[0][0]: files[
-             UTIL_BODY_EXCEPTIONS[0][0]].replace(
-                 UTIL_BODY_EXCEPTIONS[0][1] + "()", "renamed()")})),
         ("the kernel including beers/core", "edge",
          add(kernel, '#include "beers/core/solver.h"')),
         ("the kernel including beers/data", "edge",

@@ -100,17 +100,6 @@ No structural item is open.
 
 ## Architecture and library
 
-- **The environment check and the snapshot sit in `beers/core`, their
-  callers below it.** `beers_env_validated` (`beers/util/env_flag.hpp`),
-  `env_snapshot` and `env_snapshot_of_solve` (`beers/util/env_snapshot.h`)
-  are defined in `beers/core/env_settings.cpp`, next to the entry checks'
-  count and the snapshot that `EnvironmentCheck` keeps and the table of the
-  `BEERS_*` variables that `read_env_snapshot` reads (the exceptions of the
-  util-body rule of `check_layers.py`), and the solver object's library
-  entries (`beers/forked/lp_data/Highs.cpp`, `HighsInterface.cpp`) include
-  `beers/core/env_settings.h` for the check (two known exceptions). Moving
-  the snapshot and the check below the kernel moves the table with them;
-  its check of a dump selection reads `beers/lp_iface`.
 - **The run log.** The Beers-written log goes through
   `beers::util::log_out()`; the blocks written through the HiGHS log follow
   the HiGHS log options. A caller that wants one stream sets both.

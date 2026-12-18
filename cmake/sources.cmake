@@ -152,7 +152,9 @@ set(highs_sources
     ../third_party/highs/highs/ipm/IpxWrapper.cpp
     ../beers/forked/lp_data/BeersSimplexSolver.cpp
     ../beers/forked/lp_data/Highs.cpp
+    ../beers/lp_data/EnvironmentCheck.cpp
     ../beers/lp_data/FeatureControlTable.cpp
+    ../beers/lp_data/RetiredEnvironment.cpp
     ../beers/lp_data/SolverBilevelMembers.cpp
     ../beers/lp_data/SolverSimplexMembers.cpp
     ../third_party/highs/highs/lp_data/HighsCallback.cpp
@@ -289,9 +291,7 @@ set(highs_sources
     ../beers/core/dual_vertex_search.cpp
     ../beers/core/dual_bound_provider.cpp
     ../beers/core/dvs_driver.cpp
-    ../beers/core/env_settings.cpp
     ../beers/core/feature_control_banner.cpp
-    ../beers/core/retired_environment.cpp
     ../beers/core/gated_network_structure.cpp
     ../beers/core/greedy_driver.cpp
     ../beers/core/heuristic_budget.cpp
@@ -323,7 +323,9 @@ set(highs_sources
     ../beers/data/model_ops.cpp
     ../beers/data/instance_data.cpp
     ../beers/data/instance_loader.cpp
+    ../beers/util/env_settings.cpp
     ../beers/util/log_layout.cpp
+    ../beers/util/lp_dump_selection.cpp
     ../beers/data/model_builder.cpp
     ../beers/padm/padm_heuristic.cpp
     ../beers/padm/padm_block.cpp
@@ -399,7 +401,9 @@ set(highs_headers
     ../third_party/highs/highs/lp_data/HighsInfo.h
     ../third_party/highs/highs/lp_data/HighsInfoDebug.h
     ../beers/forked/lp_data/HighsLp.h
+    ../beers/lp_data/EnvironmentCheck.h
     ../beers/lp_data/FeatureControlTable.h
+    ../beers/lp_data/RetiredEnvironment.h
     ../beers/lp_data/BilevelAnnotations.h
     ../third_party/highs/highs/lp_data/HighsLpSolverObject.h
     ../third_party/highs/highs/lp_data/HighsLpUtils.h
@@ -535,9 +539,7 @@ set(highs_headers
     ../beers/core/bilevel_rounding.h
     ../beers/core/candidate_injector.h
     ../beers/core/dual_vertex_search.h
-    ../beers/core/env_settings.h
     ../beers/core/feature_control_banner.h
-    ../beers/core/retired_environment.h
     ../beers/core/dual_bound_provider.h
     ../beers/core/dvs_driver.h
     ../beers/core/gated_network_structure.h
@@ -654,7 +656,9 @@ set(highs_headers
     ../beers/util/MemoryProbe.h
     ../beers/util/det_effort.hpp
     ../beers/util/env_flag.hpp
+    ../beers/util/env_settings.h
     ../beers/util/env_snapshot.h
+    ../beers/util/lp_dump_selection.h
     ../beers/util/feature_controls.h
     ../third_party/highs/highs/util/HighsTimer.h
     ../third_party/highs/highs/util/HighsUtils.h

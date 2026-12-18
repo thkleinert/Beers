@@ -21,7 +21,7 @@
 
 #include "io/Filereader.h"
 #include "ipm/IpxWrapper.h"
-#include "beers/core/env_settings.h"
+#include "beers/lp_data/EnvironmentCheck.h"
 #include "beers/util/env_flag.hpp"
 #include "lp_data/HighsCallbackStruct.h"
 #include "lp_data/HighsInfoDebug.h"
@@ -62,9 +62,9 @@ void logEnvironmentError(const HighsLogOptions& log_options,
 }  // namespace
 
 HighsStatus Highs::checkEnvironmentAtEntry(
-    std::unique_ptr<beers::core::EnvironmentCheck>& check) {
+    std::unique_ptr<beers::EnvironmentCheck>& check) {
   check.reset(
-      new beers::core::EnvironmentCheck(beers::core::EnvironmentCheck::kJoin));
+      new beers::EnvironmentCheck(beers::EnvironmentCheck::kJoin));
   if (check->error().empty()) return HighsStatus::kOk;
   logEnvironmentError(options_.log_options, check->error());
   return HighsStatus::kError;
@@ -839,7 +839,7 @@ HighsStatus Highs::writeLocalModel(HighsModel& model,
 HighsStatus Highs::presolve() {
   // A retired variable, a malformed value or an unknown BEERS_* name stops
   // the presolve, as it stops a solve (run).
-  std::unique_ptr<beers::core::EnvironmentCheck> env_check;
+  std::unique_ptr<beers::EnvironmentCheck> env_check;
   if (checkEnvironmentAtEntry(env_check) == HighsStatus::kError)
     return HighsStatus::kError;
   materialiseSimplexAnswer(kBeersSimplexPartAll);
@@ -949,7 +949,7 @@ HighsStatus Highs::run() {
   // alike: a retired variable, a malformed value or an unknown BEERS_* name
   // stops the solve with a solve error.  Sub-MIPs do not come through here.
   // The basis stays: it does not depend on the environment.
-  std::unique_ptr<beers::core::EnvironmentCheck> env_check;
+  std::unique_ptr<beers::EnvironmentCheck> env_check;
   if (checkEnvironmentAtEntry(env_check) == HighsStatus::kError) {
     invalidateInfo();
     invalidateSolution();
@@ -3276,7 +3276,7 @@ HighsStatus Highs::postsolve(const HighsSolution& solution,
                              const HighsBasis& basis) {
   // The postsolve solves an LP without run(): the environment is checked
   // here as there.
-  std::unique_ptr<beers::core::EnvironmentCheck> env_check;
+  std::unique_ptr<beers::EnvironmentCheck> env_check;
   if (checkEnvironmentAtEntry(env_check) == HighsStatus::kError)
     return HighsStatus::kError;
   materialiseSimplexAnswer(kBeersSimplexPartAll);

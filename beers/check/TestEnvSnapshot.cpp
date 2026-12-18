@@ -2,7 +2,7 @@
 /// @file
 /// @brief  The snapshot of the settings that change the search
 ///         (beers/util/env_snapshot.h): built from the table of
-///         beers/core/env_settings.cpp, held by the solve's entry call, and
+///         beers/util/env_settings.cpp, held by the solve's entry call, and
 ///         read again by the next solve.
 ///
 ///         beers-test-env-snapshot <instance>
@@ -25,7 +25,7 @@
 ///                       and 1 under the factor).
 // -----------------------------------------------------------------------------
 
-#include <beers/core/env_settings.h>
+#include <beers/lp_data/EnvironmentCheck.h>
 #include <beers/core/heuristic_options.h>
 #include <beers/core/kkt_reformulation.h>
 #include <beers/core/solver.h>
@@ -45,12 +45,12 @@
 
 namespace {
 using beers_test::check;
-using beers::core::EnvRead;
+using beers::util::EnvRead;
 using beers::util::EnvSnapshot;
 
 void unset_per_solve()
 {
-  for (const beers::core::EnvSetting& s : beers::core::env_settings())
+  for (const beers::util::EnvSetting& s : beers::util::env_settings())
     if (s.read == EnvRead::kPerSolve) unsetenv(s.name);
 }
 
@@ -72,14 +72,14 @@ bool same(const EnvSnapshot& a, const EnvSnapshot& b)
 void construction()
 {
   int per_solve = 0;
-  for (const beers::core::EnvSetting& s : beers::core::env_settings())
+  for (const beers::util::EnvSetting& s : beers::util::env_settings())
     per_solve += s.read == EnvRead::kPerSolve;
   check(per_solve == 12, "12 kPerSolve settings in the table, one per field "
                          "of EnvSnapshot (got " + std::to_string(per_solve) +
                          ")");
 
   unset_per_solve();
-  const EnvSnapshot d = beers::core::read_env_snapshot();
+  const EnvSnapshot d = beers::util::read_env_snapshot();
   check(d.branch_leverage_frac == 0.3 && d.compl_fbbt_rounds == 2 &&
             d.deterministic && d.dvs_time == 1.0 &&
             d.face_canon_iters == 20000 &&
@@ -90,11 +90,11 @@ void construction()
         "unset: the table's defaults");
 
   // Each variable set to the table's default text reads as unset.
-  for (const beers::core::EnvSetting& s : beers::core::env_settings())
+  for (const beers::util::EnvSetting& s : beers::util::env_settings())
     if (s.read == EnvRead::kPerSolve)
       {
         setenv(s.name, s.default_value, 1);
-        check(same(beers::core::read_env_snapshot(), d),
+        check(same(beers::util::read_env_snapshot(), d),
               std::string(s.name) + " set to its table default '" +
                   s.default_value + "' reads as unset");
         unsetenv(s.name);
@@ -112,7 +112,7 @@ void construction()
   setenv("BEERS_SD_GATE_MIX", "0", 1);
   setenv("BEERS_TEST_PADM_LANES_SEQUENTIAL", "yes", 1);
   setenv("BEERS_TICKS_PER_SEC", "1e6", 1);
-  const EnvSnapshot v = beers::core::read_env_snapshot();
+  const EnvSnapshot v = beers::util::read_env_snapshot();
   check(v.branch_leverage_frac == 0.5 && v.compl_fbbt_rounds == 0 &&
             !v.deterministic && v.dvs_time == 2.5 &&
             v.face_canon_iters == 0 && v.lambda_cleanup_noncand_w == 1.0 &&
@@ -138,13 +138,13 @@ void lifetime()
   check(beers::util::env_snapshot().compl_fbbt_rounds == 5,
         "outside every entry call: the environment at the call");
   {
-    const beers::core::EnvironmentCheck entry;
+    const beers::EnvironmentCheck entry;
     check(entry.error().empty(), "the test environment is valid");
     setenv("BEERS_COMPL_FBBT_ROUNDS", "7", 1);
     check(beers::util::env_snapshot().compl_fbbt_rounds == 5,
           "inside an entry call: the value at its entry");
     {
-      const beers::core::EnvironmentCheck nested;
+      const beers::EnvironmentCheck nested;
       check(beers::util::env_snapshot().compl_fbbt_rounds == 5,
             "a nested entry call: the enclosing call's snapshot");
     }
@@ -207,7 +207,7 @@ void joined_solve_outlives_its_host()
   s.h = &h;
   std::thread a([&] {
     {
-      const beers::core::EnvironmentCheck entry;
+      const beers::EnvironmentCheck entry;
       h.reach(1);
       h.await(2);
       setenv("BEERS_COMPL_FBBT_ROUNDS", "7", 1);
