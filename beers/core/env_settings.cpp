@@ -50,13 +50,10 @@ namespace util {
     return g_snapshot.load(std::memory_order_acquire) != nullptr;
   }
 
-  const EnvSnapshot& env_snapshot()
+  EnvSnapshot env_snapshot()
   {
     const EnvSnapshot* s = g_snapshot.load(std::memory_order_acquire);
-    if (s) return *s;
-    thread_local EnvSnapshot now;
-    now = core::read_env_snapshot();
-    return now;
+    return s ? *s : core::read_env_snapshot();
   }
 }  // namespace util
 
@@ -434,6 +431,26 @@ namespace core {
   }
 
   EnvironmentCheck::EnvironmentCheck() : error_(environment_error())
+  {
+    count_if_valid();
+  }
+
+  EnvironmentCheck::EnvironmentCheck(Join)
+  {
+    {
+      const std::lock_guard<std::mutex> lock(g_entries_mutex);
+      if (g_validated_entries > 0)
+        {
+          ++g_validated_entries;
+          counted_ = true;
+          return;
+        }
+    }
+    error_ = environment_error();
+    count_if_valid();
+  }
+
+  void EnvironmentCheck::count_if_valid()
   {
     if (!error_.empty()) return;
     const std::lock_guard<std::mutex> lock(g_entries_mutex);

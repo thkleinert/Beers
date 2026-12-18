@@ -42,15 +42,18 @@ namespace beers { namespace util {
     double ticks_per_sec;            ///< BEERS_TICKS_PER_SEC
   };
 
-  /// The snapshot of the solve that is running: the one its entry call
-  /// took, or, when the entry call opened inside another one, the one the
-  /// enclosing entry call took.  Two solves that overlap in time in one
-  /// process share the snapshot of the one that started first, as they
-  /// share the verbosity (VerboseScope, env_flag.hpp).  Outside every entry
-  /// call -- a model built before Solver::solve, a component driven
-  /// directly by a test -- it is the environment read at this call.
-  /// Defined in the library (beers/core/env_settings.cpp).
-  const EnvSnapshot& env_snapshot();
+  /// A copy of the snapshot of the solve that is running: the one its
+  /// entry call took, or, when the entry call opened inside another one,
+  /// the one the enclosing entry call took.  Every entry call alive holds
+  /// the snapshot, one that joins another's included
+  /// (EnvironmentCheck::kJoin), so it stays alive while any of them runs.
+  /// Two solves that overlap in time in one process share the snapshot of
+  /// the one that started first, as they share the verbosity (VerboseScope,
+  /// env_flag.hpp).  Outside every entry call -- a model built before
+  /// Solver::solve, a component driven directly by a test -- it is the
+  /// environment read at this call.  Defined in the library
+  /// (beers/core/env_settings.cpp).
+  EnvSnapshot env_snapshot();
 
 }}  // namespace beers::util
 

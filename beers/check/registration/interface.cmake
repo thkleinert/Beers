@@ -124,7 +124,7 @@ beers_test(NAME beers_environment_settings_cli
 # its lifetime across entry calls, and two solves in one process with
 # another BEERS_SD_CAPBOUND_MUT giving the results of two fresh processes
 # (TestEnvSnapshot.cpp).
-beers_test_executable(beers-test-env-snapshot TestEnvSnapshot.cpp)
+beers_test_executable(beers-test-env-snapshot TestEnvSnapshot.cpp THREADS)
 beers_test(NAME beers_unit_env_snapshot
   COMMAND beers-test-env-snapshot
     "${BEERS_INSTANCE_ROOT}/synthetic/synth_sdjoint"

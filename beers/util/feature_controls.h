@@ -256,9 +256,8 @@ namespace beers { namespace core {
   /// other is alive takes the snapshot of the settings that change the
   /// search (env_snapshot.h), which every passed check alive then shares.
   /// The executable's main and Solver::solve each hold one; the Highs
-  /// entries hold one only when no entry call holds a passed check, so a
-  /// nested solve does not check again and reads the snapshot of the entry
-  /// call it runs in.  The state holds while any of them is alive.  Outside every
+  /// entries hold a joining one (kJoin), so a nested solve does not check
+  /// again and holds the snapshot of the entry call it runs in.  The state holds while any of them is alive.  Outside every
   /// entry call nothing is validated, and a reader that meets a malformed
   /// value returns its default (a library caller may change the
   /// environment between calls).
@@ -266,6 +265,14 @@ namespace beers { namespace core {
   {
   public:
     EnvironmentCheck();
+    /// The check of an entry that may run inside another entry call (the
+    /// Highs entries): while a passed check is alive, it joins that call
+    /// without checking again and holds the shared snapshot until it is
+    /// destroyed; otherwise it is the full check.  The two are decided in
+    /// one step, so a check that closes meanwhile cannot release the
+    /// snapshot under it.
+    enum Join { kJoin };
+    explicit EnvironmentCheck(Join);
     ~EnvironmentCheck();
     EnvironmentCheck(const EnvironmentCheck&) = delete;
     EnvironmentCheck& operator=(const EnvironmentCheck&) = delete;
@@ -273,6 +280,7 @@ namespace beers { namespace core {
     const std::string& error() const { return error_; }
 
   private:
+    void count_if_valid();
     std::string error_;
     bool counted_ = false;
   };

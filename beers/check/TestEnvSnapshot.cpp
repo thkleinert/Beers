@@ -14,7 +14,9 @@
 ///         lifetime      inside an entry call the snapshot is the one the
 ///                       entry took, a nested entry call shares it, and
 ///                       outside every entry call the environment is read
-///                       at the call;
+///                       at the call; a Highs::run on a second thread that
+///                       starts inside another thread's entry call keeps
+///                       that snapshot after the other call has closed;
 ///         two solves    two Solver::solve calls in one process, the second
 ///                       with another BEERS_SD_CAPBOUND_MUT, give the
 ///                       results of two fresh processes (child runs of this
@@ -24,6 +26,7 @@
 // -----------------------------------------------------------------------------
 
 #include <beers/core/env_settings.h>
+#include <beers/core/heuristic_options.h>
 #include <beers/core/kkt_reformulation.h>
 #include <beers/core/solver.h>
 #include <beers/data/file_handling.hpp>
@@ -32,9 +35,14 @@
 
 #include "TestUtil.hpp"
 
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
+#include <mutex>
 #include <string>
+#include <thread>
+
+#include "Highs.h"
 
 namespace {
 using beers_test::check;
@@ -114,6 +122,14 @@ void construction()
             v.test_padm_lanes_sequential && v.ticks_per_sec == 1e6,
         "set: each value read with its kind");
   unset_per_solve();
+
+  // HeuristicOptions keeps the three defaults for an object built without
+  // resolve (a unit test's options); they are the table's.
+  const beers::core::HeuristicOptions o;
+  check(double(o.limits.dvs_cap) == d.dvs_time &&
+            o.node_heur_dry_max == d.node_heur_dry_max &&
+            double(o.padm_probe) == d.padm_probe,
+        "HeuristicOptions' defaults are the table's");
 }
 
 void lifetime()
@@ -138,6 +154,98 @@ void lifetime()
   }
   check(beers::util::env_snapshot().compl_fbbt_rounds == 7,
         "after the entry call: the environment at the call again");
+  unset_per_solve();
+}
+
+// Thread A holds an entry call; thread B runs a Highs solve that starts
+// inside it (the Highs entry joins, it does not check again); A's call
+// closes while B's solve runs.  B's solve keeps A's snapshot to its end.
+// The steps are handshakes: B's log callback waits inside the solve.
+struct Handshake
+{
+  std::mutex m;
+  std::condition_variable cv;
+  int stage = 0;
+  void reach(int s)
+  {
+    { const std::lock_guard<std::mutex> l(m); if (stage < s) stage = s; }
+    cv.notify_all();
+  }
+  void await(int s)
+  {
+    std::unique_lock<std::mutex> l(m);
+    cv.wait(l, [&] { return stage >= s; });
+  }
+};
+
+struct InSolve
+{
+  Handshake* h = nullptr;
+  bool armed = false;  // set once run() is called
+  bool reached = false;
+  bool validated = false;
+  int rounds = -1;
+};
+
+void log_inside(int type, const std::string&, const HighsCallbackOutput*,
+                HighsCallbackInput*, void* data)
+{
+  InSolve& s = *static_cast<InSolve*>(data);
+  if (type != kCallbackLogging || !s.armed || s.reached) return;
+  s.reached = true;
+  s.h->reach(2);  // B is inside its solve
+  s.h->await(3);  // A's entry call has closed
+  s.validated = beers::util::beers_env_validated();
+  s.rounds = beers::util::env_snapshot().compl_fbbt_rounds;
+}
+
+void joined_solve_outlives_its_host()
+{
+  unset_per_solve();
+  setenv("BEERS_COMPL_FBBT_ROUNDS", "5", 1);
+  Handshake h;
+  InSolve s;
+  s.h = &h;
+  std::thread a([&] {
+    {
+      const beers::core::EnvironmentCheck entry;
+      h.reach(1);
+      h.await(2);
+      setenv("BEERS_COMPL_FBBT_ROUNDS", "7", 1);
+    }
+    h.reach(3);
+  });
+  std::thread b([&] {
+    h.await(1);
+    // min x + y  s.t.  x + y >= 1
+    HighsLp lp;
+    lp.num_col_ = 2;
+    lp.num_row_ = 1;
+    lp.col_cost_ = {1.0, 1.0};
+    lp.col_lower_ = {0.0, 0.0};
+    lp.col_upper_ = {10.0, 10.0};
+    lp.row_lower_ = {1.0};
+    lp.row_upper_ = {kHighsInf};
+    lp.a_matrix_.format_ = MatrixFormat::kColwise;
+    lp.a_matrix_.start_ = {0, 1, 2};
+    lp.a_matrix_.index_ = {0, 0};
+    lp.a_matrix_.value_ = {1.0, 1.0};
+    Highs highs;
+    highs.setOptionValue("log_to_console", false);
+    highs.setCallback(log_inside, &s);
+    highs.startCallback(kCallbackLogging);
+    highs.passModel(lp);
+    s.armed = true;
+    highs.run();
+    h.reach(3);  // a solve that never logged releases A all the same
+  });
+  a.join();
+  b.join();
+  check(s.reached, "the second thread's solve logged a line");
+  check(s.validated && s.rounds == 5,
+        "a solve that joined another thread's entry call keeps its snapshot "
+        "after that call closed (validated " + std::to_string(s.validated) +
+            ", BEERS_COMPL_FBBT_ROUNDS " + std::to_string(s.rounds) + ")");
   unset_per_solve();
 }
 
@@ -234,6 +342,7 @@ int main(int argc, char** argv)
     }
   construction();
   lifetime();
+  joined_solve_outlives_its_host();
   two_solves(argv[0], argv[1]);
   return beers_test::failures == 0 ? 0 : 1;
 }

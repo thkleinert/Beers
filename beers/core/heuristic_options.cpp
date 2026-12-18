@@ -30,7 +30,7 @@ HeuristicOptions::resolve(const PadmRootOptions& padm,
           inf = kHighsInf;
         o.value_limit = inf;
         // The settings that change the search, as the solve read them.
-        const ::beers::util::EnvSnapshot& env = ::beers::util::env_snapshot();
+        const ::beers::util::EnvSnapshot env = ::beers::util::env_snapshot();
         o.limits.dvs_cap = Real(env.dvs_time);
         o.node_heur_dry_max = std::max(0, env.node_heur_dry_max);
         o.padm_probe = Real(env.padm_probe);
