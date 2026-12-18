@@ -257,10 +257,22 @@ weish11.dat-50                       mip-lp      595.905882353
 # 646cb1ea40 and 56f58f647b (-t 3600 -j 1 --seed 0), equal in both, and
 # equal again with presolve off (-p off) and with the built-in simplex
 # (--simplex highs).
-# These are regression anchors, not an independent solver's answer.  No
-# entry, because no run proved an optimum within 3600 s: exp-1-500-5-5_0_100
-# and interKP-400-100-4-3 under mip-lp.  Not attempted: h80x6320d_0_100 and,
-# under mip-lp, OR10x500-0.50_6.dat-0 (their tests end on node limits).
+# These are regression anchors, not an independent solver's answer.
+#
+# No entry, because no run proved an optimum: exp-1-500-5-5_0_100 and
+# interKP-400-100-4-3 under mip-lp (3600 s), h80x6320d_0_100 under both
+# relaxations (600 s: primal 37418.38, dual 37214.41 lp-lp and 37214.59
+# mip-lp) and OR10x500-0.50_6.dat-0 under mip-lp (600 s: primal 107515,
+# dual 97806.67), all -j 1 --seed 0 at 2026-12-18 develop d6e0ef35c5.  The
+# nine instance tests on them stop early and are judged by their bounds
+# and patterns alone:
+#   beers_exp-1-500-5-5_0_100_miplp_restart_pools_s0, _s2   (time limit 10 s)
+#   beers_interKP-400-100-4-3_miplp_restart_policy, _policy_off,
+#     _restart_free_sides                                   (node limits)
+#   beers_lp_probe_keeps_idle_fixings_h80x6320d (lp-lp),
+#   beers_h80x6320d_0_100_miplp_heuristics_on               (node limits)
+#   beers_branching_point_auto_no_incumbent,
+#   beers_node_queue_self_check_async (OR10x500, mip-lp)    (node limits)
 hp1.dat-100                          lp-lp       1494.22463768
 interdiction55-10                    lp-lp       174.486486486
 miblp_20_15_50_0110_10_10            lp-lp      -208.526315789
