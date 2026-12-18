@@ -176,9 +176,6 @@ No structural item is open.
 - **Labels follow the command line, not what a test does.** 26 tests labelled
   `beers_unit` solve benchmark instances; the engine's broadest conformance
   run carries the label `upstream`.
-- **Every Beers test depends on a fixture that builds.** `ctest -R` of one
-  test runs `cmake --build` first, and test binaries started by hand while
-  a parallel `ctest` runs can meet a library that is being relinked.
 - **The reference table has no entry for an infeasible or unbounded
   instance**, so `check_kkt_bounds.py` fails every such answer; nine
   instance tests have no reference because their instances are not solved

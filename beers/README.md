@@ -317,8 +317,16 @@ The instance path is given **without** file extension; the solver reads
 CMake is the only build system; there is no Bazel or Meson build.
 
 ```bash
+cmake --build build -j                 # ctest runs the programs as last built
 ctest --test-dir build -R beers        # the bilevel test cases
+ctest --test-dir build -R '^beers_unit_lp_factor$'   # one test
 ```
+
+The test `unit-test-build` builds the test programs; every other test
+depends on it, so a run that selects it (a plain `ctest`) builds first and
+starts no test while the build relinks the library. A run that leaves it
+out (`-R`, `-L`) builds nothing and tests the tree as last built, so build
+before it.
 
 Tests live in [`check`](check), every case named `beers_*`. They are registered in
 [`check/registration`](check/registration), one file per subject, through the helpers in

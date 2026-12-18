@@ -85,6 +85,7 @@ document when a variable appears to do nothing.
 ## Tests
 
 ```shell
+cmake --build build -j                 # ctest runs the programs as last built
 ctest --test-dir build -R beers
 ```
 

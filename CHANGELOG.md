@@ -86,6 +86,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- `ctest -R <name>` of one test no longer runs `unit-test-build` first: the
+  tests depend on that build (`DEPENDS`) instead of requiring it as a fixture,
+  so a full `ctest` still builds before any test starts, and a selection
+  without it tests the tree as last built.
 - `beers/util` is a leaf: the bodies of its headers are in `beers/util`
   (`log_layout.cpp`), and its headers declare their contents in
   `beers::util` (`FeatureControlFields` and the cut-lane helpers,
