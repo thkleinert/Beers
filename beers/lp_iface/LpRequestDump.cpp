@@ -10,7 +10,10 @@
  *
  * The hook reads the LP's solver object (model, basis, options), the
  * object LP's entry and clock, and the engine routes' counters, all through
- * side-effect-free const accessors.
+ * side-effect-free const accessors.  It names the solver object's types
+ * (check_layers.py lists this file among the adapter units that may); its
+ * header is neutral.  The LP side's diagnostics read the environment from
+ * the engine's snapshot (beers/lp/Env.h).
  */
 #include "beers/lp_iface/LpRequestDump.h"
 
@@ -27,6 +30,7 @@
 #define BEERS_HAVE_BACKTRACE 1
 #endif
 
+#include "beers/lp/Env.h"
 #include "beers/lp_iface/BeersHighsConversions.h"
 #include "beers/lp_iface/BeersLpRoutes.h"
 #include "beers/lp_iface/BeersSimplex.h"
@@ -176,7 +180,7 @@ static Config parse(const char* raw) {
 }
 
 static const Config& config() {
-  static const Config c = parse(beers::util::beers_env_value("BEERS_LP_DUMP"));
+  static const Config c = parse(beers::lp::envValue("BEERS_LP_DUMP"));
   return c;
 }
 
@@ -763,7 +767,7 @@ struct SlowLogConfig {
   bool backtrace = false;
   SlowLogConfig() {
     // "<seconds>[,bt]", seconds >= 0 (env_settings.cpp validates it).
-    if (const char* e = beers::util::beers_env_value("BEERS_LP_SLOW_LOG")) {
+    if (const char* e = beers::lp::envValue("BEERS_LP_SLOW_LOG")) {
       std::string v(e);
       const std::string bt = ",bt";
       if (v.size() >= bt.size() && v.compare(v.size() - bt.size(), bt.size(), bt) == 0) {
@@ -807,6 +811,10 @@ void lpSlowLogNote(const LpSolveRequest& q, const LpSolveResult& r,
     backtrace_symbols_fd(bt, nb, 2);
   }
 #endif
+}
+
+const char* lpProbeLogPath() {
+  return beers::lp::envValue("BEERS_LP_PROBE_LOG");
 }
 
 bool lpRequestDumpWrite(const std::string& path, const LpRequestDumpFile& d,

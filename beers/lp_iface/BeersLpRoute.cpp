@@ -19,10 +19,10 @@
 #include <cstring>
 #include <limits>
 
+#include "beers/lp/Env.h"
 #include "beers/lp_iface/BeersLpColdRoute.h"
 #include "beers/lp_iface/LpEnginePresets.h"
 #include "beers/lp_iface/LpRouteTally.h"
-#include "beers/util/env_flag.hpp"
 
 BeersLpRoutes::BeersLpRoute::BeersLpRoute(BeersLpRoutes& routes)
     : b(routes),
@@ -34,7 +34,7 @@ BeersLpRoutes::BeersLpRoute::~BeersLpRoute() = default;
 const BeersLpAdapterConfig& BeersLpAdapterConfig::get() {
   static const BeersLpAdapterConfig config = [] {
     BeersLpAdapterConfig c;
-    c.report = beers::util::beers_env_on("BEERS_LP_NODE_LP_REPORT", false);
+    c.report = beers::lp::envOn("BEERS_LP_NODE_LP_REPORT", false);
     return c;
   }();
   return config;

@@ -105,6 +105,11 @@ bool lpSlowLogActive();
 void lpSlowLogNote(const LpSolveRequest& request, const LpSolveResult& result,
                    double seconds);
 
+// BEERS_LP_PROBE_LOG (diagnostic): the path of the probe LP census that the
+// MIP layer writes, from the engine's snapshot of the environment (the MIP
+// layer does not include the engine); nullptr when unset.
+const char* lpProbeLogPath();
+
 // ---- File format (version 1) ------------------------------------------------
 
 constexpr uint32_t kLpRequestDumpVersion = 1;

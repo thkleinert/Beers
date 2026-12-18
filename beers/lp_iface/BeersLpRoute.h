@@ -233,7 +233,8 @@ struct BeersLpSharedTable {
 };
 
 // The routes' environment setting (BEERS_LP_NODE_LP_REPORT), read once
-// per process (thread-safe static initialisation) and copied into each LP
+// per process from the engine's snapshot of the environment (beers/lp/Env.h;
+// thread-safe static initialisation) and copied into each LP
 // at construction: a later setenv reaches no LP.  The routes' switch is
 // the simplex solver selection, applied by the creator.
 struct BeersLpAdapterConfig {

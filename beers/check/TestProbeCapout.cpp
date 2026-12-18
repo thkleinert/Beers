@@ -357,12 +357,13 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
 }  // namespace
 
 int main() {
-  // Before anything reads them (each is latched on first use).
+  // Before anything reads them (each is latched on first use).  The census
+  // path (BEERS_LP_PROBE_LOG = kCensusPath) comes from the test's
+  // registration (lp_engine.cmake).
   setenv("BEERS_TICKS_PER_SEC", "1", 1);
   // The census writer truncates the file at its first line, so a file left
   // by an earlier run of this test would give a wrong start offset.
   std::remove(kCensusPath);
-  setenv("BEERS_LP_PROBE_LOG", kCensusPath, 1);
   setenv("BEERS_PROBE_TRACE", "1", 1);
   capoutMissRun("two-pivot refutation", {2, 0.6});
   capoutMissRun("one-pivot refutation", {1, 1.0});

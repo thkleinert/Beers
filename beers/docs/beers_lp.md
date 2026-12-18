@@ -2448,7 +2448,9 @@ route is on with the engine.
 (`BEERS_LP_*`), the LP request dump `BEERS_LP_DUMP` (every backend) and the
 native backend's `BEERS_LP_SLOW_LOG`.
 [solver_options.md](solver_options.md#node-lp-engine-beers_lp_) has a row
-for each. Every other engine setting is a constant (a `Config`,
+for each. The engine and its adapter read all ten from one snapshot of the
+environment (`beers/lp/Env.cpp`), taken once per process when the library
+loads. Every other engine setting is a constant (a `Config`,
 `Tolerances` or `BasisFactor` default, or a named constant of the adapter
 or the probe route), and the knobs it replaced are in solver_options'
 Removed options with their numbers. By kind:

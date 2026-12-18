@@ -71,9 +71,12 @@ beers_test_executable(beers-test-recovery-budget TestRecoveryBudget.cpp
 beers_test(NAME beers_unit_recovery_budget COMMAND beers-test-recovery-budget)
 # The complementarity probe's cap-out miss run on a hand-built model
 # (ProbePass run directly): capped forced sides pause the LP, a
-# converged miss as a retry pauses it again.
+# converged miss as a retry pauses it again.  The probe LP census path is
+# set here: the engine's snapshot of the environment, which holds it, is
+# taken when the library loads, before the test's main runs.
 beers_test_executable(beers-test-probe-capout TestProbeCapout.cpp)
-beers_test(NAME beers_unit_probe_capout COMMAND beers-test-probe-capout)
+beers_test(NAME beers_unit_probe_capout COMMAND beers-test-probe-capout
+  ENVIRONMENT "BEERS_LP_PROBE_LOG=probe_capout_census.log")
 # The complementarity probe's decision-value gate (probeValueVerdict) on
 # hand-made re-solve outcomes: the LP-idle test of a base re-solve and the
 # grouping of the informative-batch bit.
