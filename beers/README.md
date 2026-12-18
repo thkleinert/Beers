@@ -161,6 +161,7 @@ everything outside `core/`, `data/` and `padm/`.
 | Module | What it owns |
 |---|---|
 | `env_flag.hpp` | The one parser for boolean `BEERS_*` environment gates. |
+| `env_snapshot.h` | The settings that change the search, read once per solve at its entry (`env_snapshot()`; built and held in `core/env_settings.cpp`). |
 | `log_layout.hpp` | The report block/row layout shared by every phase's output; also used by the MIP layer's reports. The run's progress state for a host program's live display (`LiveDisplay`, `live_frame`); the library draws nothing itself. The stream of the library's run log (`log_out`, `log_printf`), `std::cout` unless a host program sets another (`set_log_stream`), process-wide (two solves running at once in one process share it); with a stream set, styling is off, also for the rows written through the HiGHS log and the live display's frame; the blocks the MIP layer writes through the HiGHS log follow the HiGHS log options (`log_to_console`, `log_file`, `output_flag`) instead, and warnings and errors go to `stderr`. |
 | `det_effort.hpp` | Deterministic effort accounting (`BEERS_DETERMINISTIC`, default on): budgets denominated in simplex ticks rather than wall clock. |
 | `feature_controls.h` | The feature controls: one `bilevel_*` option per feature, a base of the solver options (the table and its checks are in `core/feature_controls.cpp`). |
