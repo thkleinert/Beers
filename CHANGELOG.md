@@ -86,6 +86,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- `ctest -R <name>` of one test no longer runs `unit-test-build` first: the
+  tests depend on that build (`DEPENDS`) instead of requiring it as a fixture,
+  so a full `ctest` still builds before any test starts, and a selection
+  without it tests the tree as last built.
 - The `main` of the executable runs named steps (`beers/app/run_steps.h`:
   the command line in `command_line.cpp`, the solve in `solve_run.cpp`);
   its output, exit statuses and error order are unchanged.

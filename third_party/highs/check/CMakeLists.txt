@@ -119,10 +119,9 @@ if (NOT FAST_BUILD OR ALL_TESTS)
                         PROPERTIES
                         RESOURCE_LOCK unittestbin)
     # The build relinks the shared library that every test program loads:
-    # the tests require this fixture, so none starts while it runs.
-    set_tests_properties(unit-test-build
-                        PROPERTIES
-                        FIXTURES_SETUP unit_test_build)
+    # every test depends on it, so none starts while it runs in the same
+    # ctest run.  A run that does not select it (ctest -R <name>) does not
+    # build; it tests the tree as last built.
 
     # create a binary running all the tests in the executable
     add_test(NAME unit_tests_all COMMAND unit_tests --success)
@@ -223,10 +222,11 @@ foreach(_mode run optimizelp)
 endforeach()
 
 # Every test in this directory runs a program linked against the library,
-# which unit-test-build may relink.
+# which unit-test-build may relink: none starts before that build has
+# finished when both are in the run.
 get_property(_check_tests DIRECTORY PROPERTY TESTS)
 list(REMOVE_ITEM _check_tests unit-test-build)
 if(_check_tests)
   set_property(TEST ${_check_tests} APPEND PROPERTY
-               FIXTURES_REQUIRED unit_test_build)
+               DEPENDS unit-test-build)
 endif()
