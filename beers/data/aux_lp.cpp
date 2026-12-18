@@ -75,26 +75,6 @@ make_aux_lp(const LpSettings& settings)
           std::unique_ptr<BeersObjectLp>(new BeersObjectLp()), settings);
     }
 
-// Named, not anonymous: the library is a unity build.
-namespace aux_lp_detail
-{
-// The tally class of an LP of `owner`.
-inline LpRouteClass
-aux_lp_owner_class(AuxLpOwner owner)
-    {
-      switch (owner)
-        {
-        case AuxLpOwner::kDvs: return LpRouteClass::kDvs;
-        case AuxLpOwner::kCompletion: return LpRouteClass::kCompletion;
-        case AuxLpOwner::kPolish: return LpRouteClass::kPolish;
-        case AuxLpOwner::kStrategyCuts: return LpRouteClass::kStrategyCuts;
-        case AuxLpOwner::kFollowerCheck: return LpRouteClass::kFollowerCheck;
-        case AuxLpOwner::kUserDuals: return LpRouteClass::kUserDuals;
-        }
-      return LpRouteClass::kDvs;
-    }
-} // namespace aux_lp_detail
-
 std::unique_ptr<BeersObjectLp>
 make_aux_lp(const LpSettings& settings,
             const ::beers::util::FeatureControlFields& controls,
@@ -111,7 +91,7 @@ make_aux_lp(const LpSettings& settings,
       lp = aux_lp_detail::aux_lp_configure(std::move(lp), settings);
       if (!lp) return lp;
       lp->selectSimplexSolver(controls);
-      lp->setAuxiliaryRoutes(aux_lp_detail::aux_lp_owner_class(owner));
+      lp->setAuxiliaryRoutes(aux_lp_owner_class(owner));
       return lp;
     }
 
@@ -124,28 +104,10 @@ make_owned_lp(const ::beers::util::FeatureControlFields& controls,
       return lp;
     }
 
-void
-set_up_owned_lp(BeersObjectLp& lp,
-                const ::beers::util::FeatureControlFields& controls,
-                AuxLpOwner owner)
-    {
-      if (::beers::util::beers_lp_selected(controls))
-        lp.takeEngineRoutes();
-      lp.setAuxiliaryRoutes(aux_lp_detail::aux_lp_owner_class(owner));
-      lp.selectSimplexSolver(controls);
-    }
-
 std::unique_ptr<BeersObjectLp>
 make_aux_lp(const LpSettings& settings, const Highs& host, AuxLpOwner owner)
     {
       return make_aux_lp(settings, host.getOptions(), owner);
-    }
-
-uint32_t
-aux_lp_hints(const BeersObjectLp& lp)
-    {
-      return lp.routesHints(kLpHintAuxiliary) ? uint32_t(kLpHintAuxiliary)
-                                              : uint32_t(kLpHintNone);
     }
 
 std::unique_ptr<BeersObjectLp>

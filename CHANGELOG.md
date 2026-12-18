@@ -86,6 +86,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The owners of the auxiliary LPs (`AuxLpOwner`), their set-up
+  (`set_up_owned_lp`) and the hints of their solves (`aux_lp_hints`) are
+  `beers/lp_iface/AuxLpOwner.{h,cpp}`; the lambda clean-up includes it
+  instead of `beers/data/aux_lp.h`, so no kernel directory includes
+  `beers/data`, and `check_layers.py` places `beers/data` in a layer of its
+  own above the kernel.
 - `beers/util` is a leaf: the bodies of its headers are in `beers/util`
   (`log_layout.cpp`), and its headers declare their contents in
   `beers::util` (`FeatureControlFields` and the cut-lane helpers,
