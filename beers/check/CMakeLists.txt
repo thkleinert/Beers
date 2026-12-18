@@ -84,8 +84,8 @@ endforeach()
 # leaves them out of pull requests (ctest -LE beers_slow) and runs them on
 # every push to develop and main.  Shorten a test before adding it here;
 # a test belongs here when its check needs the long run.  Two more carry the
-# label in third_party/highs/check/CMakeLists.txt: the untuned LP agreement
-# runs against pristine HiGHS.
+# label in registration/lp_engine.cmake: the untuned LP agreement runs
+# against pristine HiGHS.
 set(_beers_slow_tests
   # A -j 4 tree to 1 000 nodes with the probe's side workers (~65 s in CI).
   beers_bmilplib_410_8_miplp_j4_probe_side_threads
