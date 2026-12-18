@@ -86,6 +86,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The Beers parts of the solving report and of the log table's lines are
+  helpers next to the forked MIP solver: the report's line shapes
+  (`ReportRows::num`, `HighsMipSolver::reportRows`), the -V preparation
+  times, LP-iteration breakdown and synthetic ticks, and the table's
+  terminal styling (`displayHeader`, `displayRowStyle`); the log is
+  unchanged.
 - The factory hook of the solver object's simplex solver holds the
   engine's factory `createBeersSimplex` from the start of the program
   (constant-initialised, declared with the interface in
