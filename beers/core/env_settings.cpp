@@ -8,12 +8,16 @@
 #include <beers/core/env_settings.h>
 #include <beers/util/env_flag.hpp>
 #include <beers/core/retired_environment.h>
+#include <beers/util/env_snapshot.h>
 
 #include <algorithm>
 #include <atomic>
+#include <cassert>
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <memory>
+#include <mutex>
 #include <set>
 #include <sstream>
 
@@ -30,14 +34,31 @@
 namespace beers {
 namespace {
   // The entry calls alive whose check of the environment found nothing
-  // (EnvironmentCheck).
-  std::atomic<int> g_env_validated_entries{0};
+  // (EnvironmentCheck), and the snapshot they share: taken by the one that
+  // opened while no other was alive, released when the last one closes.
+  // The count and the owner change under the mutex; a reader loads the
+  // pointer, which is null exactly while no such entry call is alive.
+  std::mutex g_entries_mutex;
+  int g_validated_entries = 0;
+  std::unique_ptr<const util::EnvSnapshot> g_snapshot_owner;
+  std::atomic<const util::EnvSnapshot*> g_snapshot{nullptr};
 }  // namespace
 
 namespace util {
   bool beers_env_validated()
   {
-    return g_env_validated_entries.load(std::memory_order_acquire) > 0;
+    return g_snapshot.load(std::memory_order_acquire) != nullptr;
+  }
+
+  const EnvSnapshot* env_snapshot_of_solve()
+  {
+    return g_snapshot.load(std::memory_order_acquire);
+  }
+
+  EnvSnapshot env_snapshot()
+  {
+    const EnvSnapshot* s = env_snapshot_of_solve();
+    return s ? *s : core::read_env_snapshot();
   }
 }  // namespace util
 
@@ -46,20 +67,23 @@ namespace core {
     constexpr double kInf = std::numeric_limits<double>::infinity();
     constexpr double kIntMax = 2147483647.0;
     using K = EnvKind;
+    constexpr EnvRead kPerSolve = EnvRead::kPerSolve;
 
-    // name, kind, default, min, max, min_open.  Name order.
+    // name, kind, default, min, max, min_open[, kPerSolve].  Name order.
     const std::vector<EnvSetting> kSettings = {
       {"BEERS_ALLOW_MIP_LP", K::kSwitch, "off", 0, 0, false},
       {"BEERS_BNB_PLOT", K::kSwitch, "off", 0, 0, false},
       {"BEERS_BNB_TRACE", K::kSwitch, "off", 0, 0, false},
-      {"BEERS_BRANCH_LEVERAGE_FRAC", K::kNumber, "0.3", 0, 1, false},
+      {"BEERS_BRANCH_LEVERAGE_FRAC", K::kNumber, "0.3", 0, 1, false,
+       kPerSolve},
       {"BEERS_BRANCH_TRACE", K::kSwitch, "off", 0, 0, false},
       {"BEERS_C1D_ABSORB_STATS", K::kSwitch, "off", 0, 0, false},
       {"BEERS_CANDSTAT", K::kSwitch, "off", 0, 0, false},
       {"BEERS_COMPL_ANALYTICS", K::kSwitch, "off", 0, 0, false},
       {"BEERS_COMPL_CUT_CHECK_SOL", K::kText, "unset", 0, 0, false},
       {"BEERS_COMPL_FBBT_LOG", K::kSwitch, "off", 0, 0, false},
-      {"BEERS_COMPL_FBBT_ROUNDS", K::kInteger, "2", 0, kIntMax, false},
+      {"BEERS_COMPL_FBBT_ROUNDS", K::kInteger, "2", 0, kIntMax, false,
+       kPerSolve},
       {"BEERS_COMPL_GLOBAL_STATS", K::kSwitch, "off", 0, 0, false},
       {"BEERS_COMPL_PROP_VERBOSE", K::kSwitch, "off", 0, 0, false},
       {"BEERS_COMPL_REDCOST_LOG", K::kSwitch, "off", 0, 0, false},
@@ -71,9 +95,12 @@ namespace core {
       {"BEERS_DEBUGSOL_FILE", K::kText, "unset", 0, 0, false},
       {"BEERS_DEBUG_PRESCAN", K::kSwitch, "off", 0, 0, false},
       {"BEERS_DEPTHSTAT", K::kSwitch, "off", 0, 0, false},
-      {"BEERS_DETERMINISTIC", K::kSwitch, "on", 0, 0, false},
-      {"BEERS_DVS_TIME", K::kNumber, "1", 0, kInf, false},
-      {"BEERS_FACE_CANON_ITERS", K::kInteger, "20000", 0, kIntMax, false},
+      {"BEERS_DETERMINISTIC", K::kSwitch, "on", 0, 0, false,
+       kPerSolve},
+      {"BEERS_DVS_TIME", K::kNumber, "1", 0, kInf, false,
+       kPerSolve},
+      {"BEERS_FACE_CANON_ITERS", K::kInteger, "20000", 0, kIntMax, false,
+       kPerSolve},
       {"BEERS_FACE_CANON_STATS", K::kSwitch, "off", 0, 0, false},
       {"BEERS_FC_DEBUG", K::kSwitch, "off", 0, 0, false},
       {"BEERS_FLOORSTAT", K::kSwitch, "off", 0, 0, false},
@@ -81,7 +108,8 @@ namespace core {
       {"BEERS_HEUR_ATTR", K::kSwitch, "off", 0, 0, false},
       {"BEERS_HEUR_INJECT_DEBUG", K::kSwitch, "off", 0, 0, false},
       {"BEERS_LAMBDA_CLEANUP_DIAG", K::kSwitch, "off", 0, 0, false},
-      {"BEERS_LAMBDA_CLEANUP_NONCAND_W", K::kNumber, "1.1", 0, kInf, false},
+      {"BEERS_LAMBDA_CLEANUP_NONCAND_W", K::kNumber, "1.1", 0, kInf, false,
+       kPerSolve},
       {"BEERS_LAMBDA_CLEANUP_PV_CHECK", K::kInteger, "0", 0, 2, false},
       {"BEERS_LAMBDA_CLEANUP_PV_INCR", K::kSwitch, "on", 0, 0, false},
       {"BEERS_LAMBDA_CLEANUP_STATS", K::kSwitch, "off", 0, 0, false},
@@ -99,13 +127,15 @@ namespace core {
       {"BEERS_LP_SLOW_LOG", K::kSlowLog, "unset", 0, 0, false},
       {"BEERS_LP_SOLVE_LOG", K::kText, "unset", 0, 0, false},
       {"BEERS_LP_TIMERS", K::kSwitch, "off", 0, 0, false},
-      {"BEERS_NODE_HEUR_DRY_MAX", K::kInteger, "8", 0, kIntMax, false},
+      {"BEERS_NODE_HEUR_DRY_MAX", K::kInteger, "8", 0, kIntMax, false,
+       kPerSolve},
       {"BEERS_NODE_PROFILE", K::kSwitch, "off", 0, 0, false},
       {"BEERS_NODE_STACK_CHECK", K::kSwitch, "off", 0, 0, false},
       {"BEERS_NODE_STACK_STATS", K::kSwitch, "off", 0, 0, false},
       {"BEERS_PADM_DEBUG", K::kSwitch, "off", 0, 0, false},
       {"BEERS_PADM_NODE_TRACE", K::kSwitch, "off", 0, 0, false},
-      {"BEERS_PADM_PROBE", K::kNumber, "0.4", 0, kInf, false},
+      {"BEERS_PADM_PROBE", K::kNumber, "0.4", 0, kInf, false,
+       kPerSolve},
       {"BEERS_PADM_SOLVER_LOG", K::kSwitch, "off", 0, 0, false},
       {"BEERS_PADM_SUBSOLVE_TRACE", K::kSwitch, "off", 0, 0, false},
       {"BEERS_PRC_STATS", K::kSwitch, "off", 0, 0, false},
@@ -125,8 +155,10 @@ namespace core {
       {"BEERS_SDTEST_MCAP", K::kTestProgram, "unset", 0, 0, false},
       {"BEERS_SDTEST_ZPAYOFF", K::kTestProgram, "unset", 0, 0, false},
       {"BEERS_SD_CAPBOUND_DEBUG", K::kSwitch, "off", 0, 0, false},
-      {"BEERS_SD_CAPBOUND_MUT", K::kNumber, "1", 0, kInf, true},
-      {"BEERS_SD_GATE_MIX", K::kSwitch, "on", 0, 0, false},
+      {"BEERS_SD_CAPBOUND_MUT", K::kNumber, "1", 0, kInf, true,
+       kPerSolve},
+      {"BEERS_SD_GATE_MIX", K::kSwitch, "on", 0, 0, false,
+       kPerSolve},
       {"BEERS_SD_ROOT_AGG_DEBUG", K::kInteger, "0", 0, 2, false},
       {"BEERS_SEP_TRACE", K::kSwitch, "off", 0, 0, false},
       {"BEERS_STRATCUT_DIAG", K::kSwitch, "off", 0, 0, false},
@@ -147,9 +179,11 @@ namespace core {
       {"BEERS_TEST_LP_ROW_LOG", K::kTestProgram, "unset", 0, 0, false},
       {"BEERS_TEST_LP_ROW_NO_GHOST_DRAW", K::kTestProgram, "unset", 0, 0, false},
       {"BEERS_TEST_LP_VERIFY_CROSSCHECK", K::kTestProgram, "unset", 0, 0, false},
-      {"BEERS_TEST_PADM_LANES_SEQUENTIAL", K::kSwitch, "off", 0, 0, false},
+      {"BEERS_TEST_PADM_LANES_SEQUENTIAL", K::kSwitch, "off", 0, 0, false,
+       kPerSolve},
       {"BEERS_TEST_PADM_NODE_FREQ", K::kInteger, "50", 1, kIntMax, false},
-      {"BEERS_TICKS_PER_SEC", K::kNumber, "2.1e8", 0, kInf, true},
+      {"BEERS_TICKS_PER_SEC", K::kNumber, "2.1e8", 0, kInf, true,
+       kPerSolve},
       {"BEERS_VERBOSE", K::kSwitch, "off", 0, 0, false},
       {"BEERS_WRITE_MODEL", K::kText, "unset", 0, 0, false},
       {"BEERS_WRITE_SOL", K::kText, "unset", 0, 0, false},
@@ -296,6 +330,67 @@ namespace core {
     return "";
   }
 
+  const char* env_setting_read(const EnvSetting& s)
+  {
+    if (s.kind == K::kTestProgram || s.kind == K::kCMakeHint) return "-";
+    return s.read == EnvRead::kPerSolve ? "per solve" : "at use";
+  }
+
+  namespace {
+    // The table entry of a kPerSolve setting of kind `kind`.
+    const EnvSetting& per_solve_setting(const char* name, EnvKind kind)
+    {
+      const EnvSetting* s = find_env_setting(name);
+      assert(s && s->kind == kind && s->read == EnvRead::kPerSolve);
+      (void)kind;
+      return *s;
+    }
+
+    double snapshot_number(const char* name)
+    {
+      double d = 0;
+      util::beers_env_parse_number(
+        per_solve_setting(name, K::kNumber).default_value, d);
+      return util::beers_env_number(name, d);
+    }
+
+    int snapshot_integer(const char* name)
+    {
+      long d = 0;
+      util::beers_env_parse_integer(
+        per_solve_setting(name, K::kInteger).default_value, d);
+      return util::beers_env_integer(name, (int)d);
+    }
+
+    bool snapshot_switch(const char* name)
+    {
+      bool d = false;
+      util::beers_env_parse_switch(
+        per_solve_setting(name, K::kSwitch).default_value, d);
+      return util::beers_env_on(name, d);
+    }
+  }  // namespace
+
+  util::EnvSnapshot read_env_snapshot()
+  {
+    util::EnvSnapshot s;
+    s.branch_leverage_frac = snapshot_number("BEERS_BRANCH_LEVERAGE_FRAC");
+    s.compl_fbbt_rounds = snapshot_integer("BEERS_COMPL_FBBT_ROUNDS");
+    s.deterministic = snapshot_switch("BEERS_DETERMINISTIC");
+    s.dvs_time = snapshot_number("BEERS_DVS_TIME");
+    s.face_canon_iters = snapshot_integer("BEERS_FACE_CANON_ITERS");
+    s.lambda_cleanup_noncand_w =
+      snapshot_number("BEERS_LAMBDA_CLEANUP_NONCAND_W");
+    s.node_heur_dry_max = snapshot_integer("BEERS_NODE_HEUR_DRY_MAX");
+    s.padm_probe = snapshot_number("BEERS_PADM_PROBE");
+    s.sd_capbound_mut = snapshot_number("BEERS_SD_CAPBOUND_MUT");
+    s.sd_gate_mix = snapshot_switch("BEERS_SD_GATE_MIX");
+    s.test_padm_lanes_sequential =
+      snapshot_switch("BEERS_TEST_PADM_LANES_SEQUENTIAL");
+    s.ticks_per_sec = snapshot_number("BEERS_TICKS_PER_SEC");
+    return s;
+  }
+
   std::string
   environment_error()
   {
@@ -342,17 +437,48 @@ namespace core {
 
   EnvironmentCheck::EnvironmentCheck() : error_(environment_error())
   {
-    if (error_.empty())
+    count_if_valid();
+  }
+
+  EnvironmentCheck::EnvironmentCheck(Join)
+  {
+    {
+      const std::lock_guard<std::mutex> lock(g_entries_mutex);
+      if (g_validated_entries > 0)
+        {
+          ++g_validated_entries;
+          counted_ = true;
+          return;
+        }
+    }
+    error_ = environment_error();
+    count_if_valid();
+  }
+
+  void EnvironmentCheck::count_if_valid()
+  {
+    if (!error_.empty()) return;
+    const std::lock_guard<std::mutex> lock(g_entries_mutex);
+    // The snapshot first, then the count: a snapshot that cannot be built
+    // leaves the state as it was.
+    if (g_validated_entries == 0)
       {
-        g_env_validated_entries.fetch_add(1, std::memory_order_acq_rel);
-        counted_ = true;
+        g_snapshot_owner.reset(new util::EnvSnapshot(read_env_snapshot()));
+        g_snapshot.store(g_snapshot_owner.get(), std::memory_order_release);
       }
+    ++g_validated_entries;
+    counted_ = true;
   }
 
   EnvironmentCheck::~EnvironmentCheck()
   {
-    if (counted_)
-      g_env_validated_entries.fetch_sub(1, std::memory_order_acq_rel);
+    if (!counted_) return;
+    const std::lock_guard<std::mutex> lock(g_entries_mutex);
+    if (--g_validated_entries == 0)
+      {
+        g_snapshot.store(nullptr, std::memory_order_release);
+        g_snapshot_owner.reset();
+      }
   }
 }  // namespace core
 }  // namespace beers

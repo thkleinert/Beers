@@ -62,31 +62,6 @@ drivers and the state it reads, not the whole `HeuristicManager`. No structural 
 
 ## MIP layer (`beers/mip`, `beers/forked/mip`)
 
-- **`LambdaCleanup.h` and `LambdaProbe.h` in `HighsMipSolverData.h`.**
-  `lambda_cleanup_`, `lambda_probe_` and `root_overlay_worker_` are members
-  by value.  Owned pointers alone would not keep the two headers from the
-  includers: `HighsSearch.h` (a `LambdaProbeWorker` by value) and
-  `UserSolutionState.h` (a `LambdaCleanupWorker` by value) include them too.
-  Keeping the two headers from the includers takes the workers out of
-  those two headers as well.
-- **Pair model view.** `LambdaCleanup` and `LambdaProbe` take the whole
-  `HighsMipSolverData` and only read it, apart from their own state and
-  the solver's profiling clocks. `LambdaCleanup` reads the
-  presolved model (pair lists, costs, column and row bounds, integrality),
-  the row-wise matrix (`ARstart_`, `ARindex_`, `ARvalue_`, `getRow`),
-  `feastol`, the pair valuation (`numComplementarityPairs`,
-  `complementarityPairValue`), `presolvedRowScale` (row scales and the
-  postsolve stack) and the solver's timer, options and profiling.
-  `LambdaProbe` reads the presolved model, `feastol` and the pair valuation;
-  its node routine changes the node's `HighsDomain` (`changeBound`,
-  `propagate`, `backtrack`), and that domain's propagation reaches the whole
-  MIP data through its solver pointer, so a view does not let the probe run
-  without a MIP solver. `LambdaCleanup` already runs on a
-  `HighsMipSolverData` built from an LP without a solve
-  (`TestLambdaCleanupSparse`). A view that does not call back into the MIP
-  data needs the pair valuation and the row-wise matrix in a type of their
-  own that `HighsMipSolverData` holds; the pair valuation is also read by
-  branching, cuts, restarts and the root heuristics.
 - **Beers code left inside upstream functions** (issue #453). The Beers
   blocks of `solvingReport`, `printDisplayLine`, `runSetup`,
   `queryExternalSolution`, `HighsSearch::evaluateNode` and `branch` that
@@ -210,24 +185,17 @@ drivers and the state it reads, not the whole `HeuristicManager`. No structural 
 
 ## Architecture and library
 
-- **Environment settings** that change behaviour are read where they are
-  used, some on every call, some once per process; the environment is
-  validated once at each entry point against the table of
-  `beers/core/env_settings.cpp`. One snapshot per solve of the settings
-  that change the search is open: `BEERS_BRANCH_LEVERAGE_FRAC`,
-  `BEERS_COMPL_FBBT_ROUNDS`, `BEERS_FACE_CANON_ITERS`,
-  `BEERS_LAMBDA_CLEANUP_NONCAND_W`, `BEERS_DETERMINISTIC` and
-  `BEERS_TICKS_PER_SEC` are latched per process, `BEERS_SD_GATE_MIX` is read
-  on every call.
-- **The environment check sits in `beers/core`, its callers below it.**
-  `beers_env_validated` (`beers/util/env_flag.hpp`) is defined in
-  `beers/core/env_settings.cpp`, next to the count of passed entry checks
-  that `EnvironmentCheck` keeps (the one exception of the util-body rule of
-  `check_layers.py`), and the solver object's library entries
-  (`beers/forked/lp_data/Highs.cpp`, `HighsInterface.cpp`) include
+- **The environment check and the snapshot sit in `beers/core`, their
+  callers below it.** `beers_env_validated` (`beers/util/env_flag.hpp`),
+  `env_snapshot` and `env_snapshot_of_solve` (`beers/util/env_snapshot.h`)
+  are defined in `beers/core/env_settings.cpp`, next to the entry checks'
+  count and the snapshot that `EnvironmentCheck` keeps and the table of the
+  `BEERS_*` variables that `read_env_snapshot` reads (the exceptions of the
+  util-body rule of `check_layers.py`), and the solver object's library
+  entries (`beers/forked/lp_data/Highs.cpp`, `HighsInterface.cpp`) include
   `beers/core/env_settings.h` for the check (two known exceptions). Moving
-  the check below the kernel moves the table of the `BEERS_*` variables
-  with it; its check of a dump selection reads `beers/lp_iface`.
+  the snapshot and the check below the kernel moves the table with them;
+  its check of a dump selection reads `beers/lp_iface`.
 - **The search decodes the node relaxation's start handle**, which the
   interface calls opaque (`DefaultNodeRelaxation::startBasis` in the forked
   search), and the branching code reaches the cleanup worker with a
@@ -289,3 +257,11 @@ The engine core and its factor family, the ratio test, the PADM library,
 branching registries, the forked/pristine split, the user-heuristic API,
 `ProbePass`, `AsyncTreeSearch`, `PairRestartCheck`, the member-file split of
 the MIP data, the display seam, `solver.h`, the test registration helpers.
+
+The row-wise matrix (`ARstart_`, `ARindex_`, `ARvalue_`, `getRow`) stays a
+set of upstream members of `HighsMipSolverData`: upstream and Beers code in
+about 15 files reads them, and `PairValuation` (`beers/mip/PairValuation.h`)
+views them. The lambda probe's node routine (`lambdaProbeNode`) reads the solver
+through `PairModelView` but changes the node's `HighsDomain`, whose
+propagation reaches the MIP data through the domain's solver pointer, so the
+probe runs only inside a MIP solve.

@@ -33,6 +33,7 @@
 #endif
 
 #include <beers/util/env_flag.hpp>
+#include <beers/util/env_snapshot.h>
 #include <beers/util/log_layout.hpp>
 #include "beers/lp_iface/LpRouteTally.h"
 #include "mip/HighsLpRelaxation.h"
@@ -91,14 +92,6 @@ Solver::solve(const Options& options)
           throw std::invalid_argument(usage);
         // The solving report's LP-route block counts this solve only.
         lpRouteTallyReset();
-        if (util::det_effort() && (!(util::det_ticks_per_sec() > 0) ||
-                             !std::isfinite(util::det_ticks_per_sec())))
-          {
-            throw std::invalid_argument(
-              ::beers::util::beers_env_quoted(
-                "BEERS_TICKS_PER_SEC", util::det_ticks_setting().text.c_str()) +
-              " is not a finite positive number");
-          }
         const auto preparation = prepare(options);
         if (preparation.outcome == PreparationOutcome::kReady)
           run_native_bnb(options, preparation.total);
@@ -557,8 +550,7 @@ set_explicitly(const std::string& name, const void* ctx)
       {
         const Options& options = *static_cast<const Options*>(ctx);
         if (name == "bilevel_padm_lanes" &&
-            ::beers::util::beers_env_on("BEERS_TEST_PADM_LANES_SEQUENTIAL",
-                                               false))
+            ::beers::util::env_snapshot().test_padm_lanes_sequential)
           return false;
         bool set = false;
         for (const auto& kv : options.highs_options())

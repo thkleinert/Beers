@@ -238,6 +238,8 @@ set(highs_sources
     ../beers/mip/MipSolverDataExternal.cpp
     ../beers/mip/MipSolverDataMemory.cpp
     ../beers/mip/MipSolverDataPairs.cpp
+    ../beers/mip/PairModelView.cpp
+    ../beers/mip/PairValuation.cpp
     ../beers/mip/MipSolverDataProbe.cpp
     ../beers/mip/ProbePass.cpp
     ../beers/mip/RootProbe.cpp
@@ -487,6 +489,8 @@ set(highs_headers
     ../beers/mip/LambdaCleanup.h
     ../beers/mip/LambdaCleanupTrace.h
     ../beers/mip/LambdaProbe.h
+    ../beers/mip/PairModelView.h
+    ../beers/mip/PairValuation.h
     ../beers/mip/PairRestartState.h
     ../beers/mip/RepairLp.h
     ../beers/mip/RootPrimalState.h
@@ -647,6 +651,7 @@ set(highs_headers
     ../beers/util/MemoryProbe.h
     ../beers/util/det_effort.hpp
     ../beers/util/env_flag.hpp
+    ../beers/util/env_snapshot.h
     ../beers/util/feature_controls.h
     ../third_party/highs/highs/util/HighsTimer.h
     ../third_party/highs/highs/util/HighsUtils.h
@@ -717,6 +722,8 @@ set(beers_support_headers
     ../beers/mip/Forward.h
     ../beers/mip/LambdaCleanup.h
     ../beers/mip/LambdaProbe.h
+    ../beers/mip/PairModelView.h
+    ../beers/mip/PairValuation.h
     ../beers/mip/MipCounters.h
     ../beers/mip/MipDisplay.h
     ../beers/mip/MipLimits.h

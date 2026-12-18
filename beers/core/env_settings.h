@@ -11,7 +11,10 @@
 ///         entry's kind (env_flag.hpp; check_env_settings.py checks that
 ///         every read in the code uses its entry's kind and default), and
 ///         solver_options.md's table of the variables is the table printed
-///         (the same check compares them).
+///         (the same check compares them).  The settings that change the
+///         search are read once per solve into the snapshot of
+///         beers/util/env_snapshot.h, which read_env_snapshot builds from
+///         the table.
 ///
 ///         Language standard: the library builds beers/core/ as C++17 and
 ///         beers/forked/lp_data/ as C++11, and Highs.cpp and
@@ -21,6 +24,8 @@
 
 #ifndef BEERS_CORE_ENV_SETTINGS_H
 #define BEERS_CORE_ENV_SETTINGS_H 1
+
+#include <beers/util/env_snapshot.h>
 
 #include <string>
 #include <vector>
@@ -42,6 +47,13 @@ namespace beers { namespace core {
                     ///< accepted with any value, read by nothing here
   };
 
+  /// When the solver reads a variable.
+  enum class EnvRead
+  {
+    kAtUse,     ///< where it is used (the diagnostics and test hooks)
+    kPerSolve,  ///< once per solve, into the snapshot (env_snapshot.h)
+  };
+
   struct EnvSetting
   {
     const char* name;
@@ -50,6 +62,7 @@ namespace beers { namespace core {
     double min;
     double max;
     bool min_open;              ///< kNumber: the value must exceed min
+    EnvRead read = EnvRead::kAtUse;
   };
 
   /// Every BEERS_* variable the code reads, in name order.
@@ -70,6 +83,17 @@ namespace beers { namespace core {
   /// follows `NAME='VALUE'` in the error ("is not an integer >= 0").
   std::string env_setting_problem(const EnvSetting& s, const char* value);
 
+  /// When the solver reads the setting, as the documentation's table shows
+  /// it: "per solve", "at use", or "-" for a variable the solver does not
+  /// read (a test program's, the CMake package hint).
+  const char* env_setting_read(const EnvSetting& s);
+
+  /// The kPerSolve settings of the environment as it is now: each read by
+  /// its kind's reader (env_flag.hpp), the table's default where it is
+  /// unset.  The entry call of a solve takes the solve's snapshot with it
+  /// (EnvironmentCheck); env_snapshot() returns that one.
+  util::EnvSnapshot read_env_snapshot();
+
   /// The whole environment checked against the table of the BEERS_*
   /// variables (env_settings.h), after retired_environment_error()'s lines:
   /// one line per variable whose value its kind does not accept, a number
@@ -84,10 +108,13 @@ namespace beers { namespace core {
   /// One entry point's check of the environment, held for the entry call:
   /// the constructor runs environment_error(); when it finds nothing, the
   /// environment counts as validated (beers_env_validated(), env_flag.hpp)
-  /// until the object is destroyed.  The executable's main and
-  /// Solver::solve each hold one; the Highs entries hold one only when no
-  /// entry call holds a passed check, so a nested solve does not check
-  /// again.  The state holds while any of them is alive.  Outside every
+  /// until the object is destroyed.  A passed check that opens while no
+  /// other is alive takes the snapshot of the settings that change the
+  /// search (env_snapshot.h), which every passed check alive then shares.
+  /// The executable's main and Solver::solve each hold one; the Highs
+  /// entries hold a joining one (kJoin), so a nested solve does not check
+  /// again and holds the snapshot of the entry call it runs in.  The state
+  /// holds while any of them is alive.  Outside every
   /// entry call nothing is validated, and a reader that meets a malformed
   /// value returns its default (a library caller may change the
   /// environment between calls).
@@ -95,6 +122,14 @@ namespace beers { namespace core {
   {
   public:
     EnvironmentCheck();
+    /// The check of an entry that may run inside another entry call (the
+    /// Highs entries): while a passed check is alive, it joins that call
+    /// without checking again and holds the shared snapshot until it is
+    /// destroyed; otherwise it is the full check.  The two are decided in
+    /// one step, so a check that closes meanwhile cannot release the
+    /// snapshot under it.
+    enum Join { kJoin };
+    explicit EnvironmentCheck(Join);
     ~EnvironmentCheck();
     EnvironmentCheck(const EnvironmentCheck&) = delete;
     EnvironmentCheck& operator=(const EnvironmentCheck&) = delete;
@@ -102,6 +137,7 @@ namespace beers { namespace core {
     const std::string& error() const { return error_; }
 
   private:
+    void count_if_valid();
     std::string error_;
     bool counted_ = false;
   };

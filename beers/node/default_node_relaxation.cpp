@@ -352,15 +352,15 @@ BranchingDuals DefaultNodeRelaxation::branchingDuals(
     const BranchingDualRequest& request) {
   BranchingDuals duals;
   HighsMipSolverData& mipdata = *lp_->getMipSolver().mipdata_;
-  LambdaCleanup& lc = mipdata.lambda_cleanup_;
+  LambdaCleanup& lc = *mipdata.lambda_cleanup_;
   if (!mipdata.mipsolver.options_mip_->bilevel_dual_cleanup || !lc.built)
     return duals;
   // Its LPs are the solve's own work when the joint LP's are.
   beers::mip::LpWorkTally* tally = lp_->workTally();
   cleanup_.attachWork(tally ? &tally->cleanup : nullptr);
   const LambdaCleanup::Result result =
-      lc.run(mipdata, request.localdom, request.point, cleanup_, cleaned_dual_,
-             nullptr);
+      lc.run(mipdata.pairModelView(), request.localdom, request.point,
+             cleanup_, cleaned_dual_, nullptr);
   if (result == LambdaCleanup::Result::kInfeasiblePrune) {
     // The subtree's dual-completion system is empty under the current
     // local bounds (see LambdaCleanup::run).  Those bounds include
@@ -383,7 +383,7 @@ BranchingDuals DefaultNodeRelaxation::branchingDuals(
 }
 
 bool DefaultNodeRelaxation::overlayBranchingDuals(std::vector<double>& point) {
-  const LambdaCleanup& lc = lp_->getMipSolver().mipdata_->lambda_cleanup_;
+  const LambdaCleanup& lc = *lp_->getMipSolver().mipdata_->lambda_cleanup_;
   // The cleaned float values of the last branchingDuals call, read in place
   // from the clean-up worker's LP (no LP call in between).
   const std::vector<double>* cleaned_float =
@@ -399,7 +399,7 @@ bool DefaultNodeRelaxation::overlayBranchingDuals(std::vector<double>& point) {
 
 void DefaultNodeRelaxation::noteBranchingSelection(bool ranking_changed_pick) {
   if (ranking_changed_pick)
-    ++lp_->getMipSolver().mipdata_->lambda_cleanup_.picks_changed_;
+    ++lp_->getMipSolver().mipdata_->lambda_cleanup_->picks_changed_;
 }
 
 double DefaultNodeRelaxation::cumulativeWork() const { return lp_->effort(); }

@@ -696,9 +696,9 @@ TEST_CASE("compl-branching-doc-example-smallest-index", "[compl_branching]") {
 // ---------------------------------------------------------------------------
 // Engine-side leverage promotion.  Hidden ([.]): compl_probe_.leverage_pairs is
 // only published when the root probe's two-sided value clears
-// BEERS_BRANCH_LEVERAGE_FRAC of the root gap, and that knob is latched per
-// process, so ctest runs this case in its own process with the gate at 0
-// (beers_unit_compl_branching_promotion in CMakeLists.txt).
+// BEERS_BRANCH_LEVERAGE_FRAC of the root gap, a setting of the environment
+// (read once per solve), so ctest runs this case in its own process with the
+// gate at 0 (beers_unit_compl_branching_promotion in CMakeLists.txt).
 // ---------------------------------------------------------------------------
 namespace {
 struct PromoteStats {

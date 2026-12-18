@@ -174,6 +174,13 @@ UTIL_BODY_EXCEPTIONS = (
      "the count of the passed entry checks of the environment it reads is "
      "kept by EnvironmentCheck, which the core defines next to the table "
      "it checks against"),
+    ("beers/core/env_settings.cpp", "env_snapshot",
+     "outside every entry call the snapshot is read from the environment "
+     "through the table of the BEERS_* variables (read_env_snapshot), "
+     "which beers/core owns"),
+    ("beers/core/env_settings.cpp", "env_snapshot_of_solve",
+     "the snapshot of the running solve is taken and released by "
+     "EnvironmentCheck, next to the table it is read with"),
 )
 
 # The units of beers/lp_iface that adapt the built-in solver object and may
