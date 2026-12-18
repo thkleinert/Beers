@@ -928,6 +928,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- CI on `main`: documentation- and website-only pull requests report the required check, and the unit tests no longer depend on the order of the cases (the fixes of #545 and #323 on `develop`).
 - The two-thread case of `beers_work_report` no longer fails under machine
   load: whether the second tree worker takes a node before a tree restarts
   depends on the schedule, so the test checks that the workers' split adds
