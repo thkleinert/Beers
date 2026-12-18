@@ -438,10 +438,9 @@ namespace mip {
 //
 // The callback wall time is split by origin so the solving report can
 // charge the root heuristics (root call points) separately from the
-// node-level heuristics (Dive origin, fired every K-th open node).  Lumping
-// both into one "root heuristics" counter mis-attributed several seconds of
-// NODE heuristic work to the root -- see the solving-report accounting in
-// HighsMipSolver::cleanupSolve.
+// node-level heuristics (Dive origin, fired every K-th open node): one
+// counter for both would book node heuristic work as root work -- see the
+// solving-report accounting in HighsMipSolver::cleanupSolve.
 UserSolutionCallbackScope::UserSolutionCallbackScope(HighsMipSolverData& data,
                                                      HighsCallback* callback,
                                                      int origin)
