@@ -86,6 +86,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- `reference_optima.txt` holds infeasible and unbounded answers next to
+  optima, and `check_kkt_bounds.py` accepts a run that reports the known
+  status; three instance tests (`beers_synth_unbrel_infeasible`,
+  `beers_synth_unbrel_plainlp`, `_miplp`) pin them, and the table names the
+  nine instance tests without a reference answer and why.
 - The ctest kind labels say what a test does: `beers_instance` marks every
   test that solves an instance file, also through the library in a test
   program (28 tests that carried `beers_unit`), and the run of upstream's

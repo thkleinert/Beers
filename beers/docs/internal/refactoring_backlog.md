@@ -168,10 +168,6 @@ No structural item is open.
 - **Shared test support is adopted by a third of the checkers.**
   `beers_check_lib.py` serves 11 of 32 Python checkers; four assertion
   styles and six private copies remain in the C++ programs.
-- **The reference table has no entry for an infeasible or unbounded
-  instance**, so `check_kkt_bounds.py` fails every such answer; nine
-  instance tests have no reference because their instances are not solved
-  within an hour or end on node limits.
 - **The floor tests.** `beers_submip_call_starting_stopped` (`-j 4`) and
   `_j1` raise the memory at a guessed-cutoff call's start and hold the
   calling thread past one floor reading interval; the call must end at its
