@@ -342,5 +342,6 @@ void BeersSimplex::shareFrom(BeersSimplexRetainedState& source) {
 void BeersSimplex::dropRetainedStates() { routes_host_.dropRetainedStates(); }
 
 // The factory the object builds its simplex solver with under
-// bilevel_simplex_solver = beers-lp (registered by BeersObjectLp.cpp).
+// bilevel_simplex_solver = beers-lp (BeersSimplexSolver.h: the hook holds
+// it from the start of the program).
 BeersSimplexSolver* createBeersSimplex() { return new BeersSimplex(); }

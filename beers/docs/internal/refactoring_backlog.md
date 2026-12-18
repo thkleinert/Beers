@@ -150,6 +150,8 @@ No structural item is open.
   interface calls opaque (`DefaultNodeRelaxation::startBasis` in the forked
   search), and the branching code reaches the cleanup worker with a
   `dynamic_cast`; `beers/node` and `beers/mip` include each other.
+- **`beers/data`** stays in the include cycle of the kernel through logic
+  shared by `model_ops` and `aux_lp`.
 - **`beers/lp_iface`** holds two layers, and the engine registers through a
   link side effect.
 - **The bilevel types nested in the forked `HighsLp.h`** reach about 150
