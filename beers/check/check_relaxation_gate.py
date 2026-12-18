@@ -16,13 +16,14 @@ CTest helper: the relaxation gate of the beers command line (issue #105).
 
 usage: check_relaxation_gate.py <beers> <instance>
 """
-import os
 import re
 import subprocess
 import sys
 
+from beers_check_lib import environ_without
+
 solver, instance = sys.argv[1], sys.argv[2]
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("BEERS_")}
+ENV = environ_without("BEERS_")
 # The refusal is "Error: -r mip-lp: " + [what was not understood; ] +
 # the reason, on one line.
 REFUSAL = re.compile(r"^Error: -r mip-lp: (BEERS_ALLOW_MIP_LP='[^']*' is not "
