@@ -407,6 +407,15 @@ namespace beers
                 const std::vector<std::pair<std::string, std::string>>&
                   highs_options = {});
 
+      // Opens the run's log file (the last log_file of `highs_options`) on
+      // the model's solver object at the start of a solve, so the run log
+      // of the Beers layers reaches it from there on (Solver::solve); the
+      // model writes nothing to it before configure() turns its output on,
+      // and configure() sets the same file again, which keeps it open.
+      void open_log_file(const std::vector<std::pair<std::string,
+                                                     std::string>>&
+                           highs_options);
+
       // Accessors
       const InstanceData& instance_data()  const { return data_; }
       // Structural leader-integrality certificate; the logic lives in

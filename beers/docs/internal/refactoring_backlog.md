@@ -100,9 +100,7 @@ No structural item is open.
 
 ## Architecture and library
 
-- **The run log.** The Beers-written log goes through
-  `beers::util::log_out()`; the blocks written through the HiGHS log follow
-  the HiGHS log options. A caller that wants one stream sets both.
+No structural item is open.
 
 ## Tests (`beers/check`)
 

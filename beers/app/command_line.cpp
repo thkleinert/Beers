@@ -149,6 +149,10 @@ start_run_log()
   // Anchors the phase clock (log_layout.hpp): every block's close line
   // reports elapsed since here.
   beers::util::log_clock_start();
+  // The executable's run log is stdout, whatever HiGHS log options a run
+  // passes (-o log_file, log_to_console, output_flag direct the HiGHS log
+  // only), so the run log does not follow the solver object's log.
+  beers::util::set_log_stream(&std::cout);
   // The live terminal footer draws the run's progress from the first block
   // title on (an interactive terminal only, never under -V).
   beers::app::install_terminal_footer();

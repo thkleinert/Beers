@@ -64,13 +64,13 @@ namespace
   class SilencedLog
   {
   public:
-    SilencedLog() : previous_(&::beers::util::log_out())
+    SilencedLog() : previous_(::beers::util::log_stream_set())
     {
       ::beers::util::set_log_stream(&null_stream());
     }
     ~SilencedLog()
     {
-      ::beers::util::set_log_stream(previous_ == &std::cout ? nullptr : previous_);
+      ::beers::util::set_log_stream(previous_);
     }
     SilencedLog(const SilencedLog&) = delete;
     SilencedLog& operator=(const SilencedLog&) = delete;
