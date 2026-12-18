@@ -1,6 +1,6 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /*                                                                       */
-/*    Solver-neutral LP interface of the bilevel solver                  */
+/*    LP interface adapter on the built-in solver object                 */
 /*                                                                       */
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
