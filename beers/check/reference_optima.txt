@@ -1,4 +1,5 @@
-# Reference optimal objectives of the check instances, per relaxation.
+# Reference answers of the check instances, per relaxation: the optimal
+# objective, or the word infeasible or unbounded.
 #
 # Format:  <instance-basename>  <relaxation>  <answer>
 #

@@ -254,7 +254,7 @@ void ProbePass::warmBaseLp() {
 }
 
 void ProbePass::initPassState() {
-  futility_det = ::beers::core::det_effort();
+  futility_det = ::beers::util::det_effort();
   futility_effort0 =
       !use_lp ? 0.0
       : futility_det ? lp->effort()
@@ -591,7 +591,7 @@ double ProbePass::futilityElapsed() {
   if (!use_lp) return 0.0;
   return futility_det ? (lp->effort() -
                          futility_effort0) /
-                            ::beers::core::det_ticks_per_sec()
+                            ::beers::util::det_ticks_per_sec()
                       : mipsolver.timer_.read() - futility_effort0;
 }
 

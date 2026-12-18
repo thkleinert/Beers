@@ -135,12 +135,17 @@ No structural item is open.
 
 ## Architecture and library
 
-- **`beers/util` is a leaf only at header level.** The bodies of its headers
-  live in `beers/data/log_layout.cpp`, `beers/core/feature_controls.cpp`
-  and `beers/core/env_settings.cpp` (the validated state and the snapshot
-  of `env_flag.hpp` and `env_snapshot.h`); `feature_controls.cpp` is the
-  option table, the banner text and the environment check in one file. Three headers that live in `beers/util` declare their
-  contents in `namespace beers::core`.
+- **The environment check and the snapshot sit in `beers/core`, their
+  callers below it.** `beers_env_validated` (`beers/util/env_flag.hpp`),
+  `env_snapshot` and `env_snapshot_of_solve` (`beers/util/env_snapshot.h`)
+  are defined in `beers/core/env_settings.cpp`, next to the entry checks'
+  count and the snapshot that `EnvironmentCheck` keeps and the table of the
+  `BEERS_*` variables that `read_env_snapshot` reads (the exceptions of the
+  util-body rule of `check_layers.py`), and the solver object's library
+  entries (`beers/forked/lp_data/Highs.cpp`, `HighsInterface.cpp`) include
+  `beers/core/env_settings.h` for the check (two known exceptions). Moving
+  the snapshot and the check below the kernel moves the table with them;
+  its check of a dump selection reads `beers/lp_iface`.
 - **The search decodes the node relaxation's start handle**, which the
   interface calls opaque (`DefaultNodeRelaxation::startBasis` in the forked
   search), and the branching code reaches the cleanup worker with a
@@ -167,6 +172,12 @@ No structural item is open.
   (`ComplementarityBranching.cpp` to `HighsLpRelaxation::faceCanonicalPoint`)
   or a process-wide test hook, and the name joins the retired names
   (`feature_controls.cpp`).
+- **`BEERS_TEST_PADM_NODE_FREQ` exists for three checkers.** It is read
+  only in `beers/app/command_line.cpp`, which hands it to the solve as
+  `Options::padm_node_freq`, the programmatic seam. Retiring the name means
+  rewriting `check_node_padm_budget.py`, `check_feature_controls.py` and
+  `check_node_hook_parallel.py`, which set it on runs of the executable, as
+  library test programs that set the option.
 - **The floor tests.** `beers_submip_call_starting_stopped` (`-j 4`) and
   `_j1` raise the memory at a guessed-cutoff call's start and hold the
   calling thread past one floor reading interval; the call must end at its
@@ -211,9 +222,7 @@ probe runs only inside a MIP solve.
 
 The environment switches that tests set reach the `beers` executable in
 the tests that use them, so a programmatic seam cannot replace them:
-`BEERS_TEST_PADM_LANES_SEQUENTIAL` (`check_deterministic_backend.py`),
-`BEERS_TEST_PADM_NODE_FREQ` (`check_node_padm_budget.py`,
-`check_feature_controls.py`, `check_node_hook_parallel.py`) and
+`BEERS_TEST_PADM_LANES_SEQUENTIAL` (`check_deterministic_backend.py`) and
 `BEERS_SD_CAPBOUND_MUT` (`beers_synth_sdjoint_capmut0.1`, a mutation test).
 Of the per-solve settings (`env_snapshot.h`), the determinism pair
 (`BEERS_DETERMINISTIC`, `BEERS_TICKS_PER_SEC`) is the run's work clock, and

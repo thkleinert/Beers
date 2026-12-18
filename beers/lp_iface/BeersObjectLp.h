@@ -137,7 +137,7 @@ class BeersObjectLp {
   // The host's simplex solver (bilevel_simplex_solver), written only when
   // it differs: under "highs" no object of the run builds the engine,
   // under "beers-lp" none the built-in.
-  void selectSimplexSolver(const beers::core::FeatureControlFields& host);
+  void selectSimplexSolver(const beers::util::FeatureControlFields& host);
   // The copy recipe of a clone: silent, the source's options and model,
   // its class and the simplex solver's immutable LP data, its current
   // basis (with its tag while it is the source's retained state), its

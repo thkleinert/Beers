@@ -571,7 +571,7 @@ TEST_CASE("driver-budget-mode", "[dvs][driver]") {
   p.time_cap = 0.5;
   h.driver.dvs_budget_mode(p, &h.out);
   CHECK(p.det);
-  CHECK(p.ticks_per_sec == beers::core::det_ticks_per_sec());
+  CHECK(p.ticks_per_sec == beers::util::det_ticks_per_sec());
   // deterministic: the wall cap is only the deadline (100 - 30), no
   // relative clamp on the cap
   CHECK(p.wall_cap == 70.0);

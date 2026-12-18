@@ -6,7 +6,7 @@
 ///         The entry call of a solve -- the beers executable's main,
 ///         Solver::solve, or the solver object's run for a caller that
 ///         drives it directly -- checks the environment (EnvironmentCheck,
-///         feature_controls.h) and, when the check passes and no other
+///         beers/core/env_settings.h) and, when the check passes and no other
 ///         entry call is alive, reads these settings into one snapshot.
 ///         Everything the solve runs reads them from env_snapshot(): its
 ///         sub-MIPs and nested solves, which pass no entry check of their

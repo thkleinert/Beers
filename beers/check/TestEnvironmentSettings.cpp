@@ -2,7 +2,7 @@
 /// @file
 /// @brief  The table of the BEERS_* environment variables and the
 ///         validation at the entry points (beers/core/env_settings.h,
-///         environment_error in beers/util/feature_controls.h):
+///         environment_error):
 ///
 ///         kinds     each kind accepts its values and refuses the others
 ///                   (a switch, an integer and a number in range, text,
@@ -35,7 +35,7 @@
 #include <beers/core/solver.h>
 #include <beers/data/file_handling.hpp>
 #include <beers/core/env_settings.h>
-#include <beers/util/feature_controls.h>
+#include <beers/core/retired_environment.h>
 
 #include "TestUtil.hpp"
 

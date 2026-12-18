@@ -233,6 +233,7 @@ jobs:
       # missing from the cache that starts every compiler at once, and a
       # runner has lost its connection in this step that way.
       - name: Build
+        id: build
         run: cmake --build build --parallel "$(nproc)"
 
       # Saved here, not in a post step: a post step is skipped when a test
@@ -257,9 +258,13 @@ jobs:
 
       # A pull request leaves out the slow tier (label beers_slow, listed in
       # beers/check/CMakeLists.txt); pushes to develop and main run it, so
-      # every merge still runs every test.
+      # every merge still runs every test.  The step runs after a failed
+      # Unit tests (or Vendored split, Names) step, so one red step does not
+      # hide the others, but not after a failed build: ctest does not build
+      # first (the tests only order themselves after unit-test-build), so
+      # it would test stale or missing programs.
       - name: Test
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 20
         run: >
           ctest --test-dir build --parallel --timeout 300 --output-on-failure

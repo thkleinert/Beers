@@ -37,7 +37,7 @@ FollowerUnboundednessResult check_follower_unboundedness(
     const util::InstanceData& data, int threads,
     std::chrono::steady_clock::time_point deadline,
     double work_limit = kLpInf,
-    const FeatureControlFields& controls = FeatureControlFields());
+    const util::FeatureControlFields& controls = util::FeatureControlFields());
 
 }}  // namespace beers::core
 #endif

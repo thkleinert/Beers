@@ -7,8 +7,8 @@
 
 #include <beers/core/env_settings.h>
 #include <beers/util/env_flag.hpp>
+#include <beers/core/retired_environment.h>
 #include <beers/util/env_snapshot.h>
-#include <beers/util/feature_controls.h>
 
 #include <algorithm>
 #include <atomic>
