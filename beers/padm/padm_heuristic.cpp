@@ -768,12 +768,12 @@ PadmHeuristic::remaining_time(const Options& options)
 	// point a race against machine speed, and on xuLarge1000-1 that race
 	// alone flipped the whole B&B tree between 119 and 557 nodes
 	// depending on binary layout / machine load.
-	if (!beers::core::det_effort()
+	if (!beers::util::det_effort()
 	    && options.probe_tick_limit() > 0.0 && iteration_ == Count(0))
 	  {
 	    const Real probe_left =
 	      (options.probe_tick_limit() - ticks_used())
-	      / beers::core::det_ticks_per_sec();
+	      / beers::util::det_ticks_per_sec();
 	    secs = std::min(secs, std::max(Real(0), probe_left));
 	  }
 	return secs;
@@ -782,7 +782,7 @@ PadmHeuristic::remaining_time(const Options& options)
 double
 PadmHeuristic::solve_tick_clamp(const Options& options) const
       {
-	if (!beers::core::det_effort()) return 0.0;
+	if (!beers::util::det_effort()) return 0.0;
 	double clamp = 0.0;
 	if (options.probe_tick_limit() > 0.0 && iteration_ == Count(0))
 	  clamp = std::max(1.0, options.probe_tick_limit() - ticks_used());

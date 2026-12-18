@@ -373,13 +373,13 @@ OptionStatus checkOptionValue(const HighsLogOptions& report_log_options,
   } else if (option.name == kRunCrossoverString) {
     if (!optionOffChooseOnOk(report_log_options, option.name, value))
       return OptionStatus::kIllegalValue;
-  } else if (const beers::core::FeatureControl* control =
-                 beers::core::find_feature_control(option.name)) {
-    if (!beers::core::feature_control_value_allowed(*control, value)) {
+  } else if (const beers::FeatureControl* control =
+                 beers::find_feature_control(option.name)) {
+    if (!beers::feature_control_value_allowed(*control, value)) {
       highsLogUser(report_log_options, HighsLogType::kError,
                    "Value \"%s\" for option \"%s\" is not one of %s\n",
                    value.c_str(), option.name.c_str(),
-                   beers::core::feature_control_values_text(*control).c_str());
+                   beers::feature_control_values_text(*control).c_str());
       return OptionStatus::kIllegalValue;
     }
   }

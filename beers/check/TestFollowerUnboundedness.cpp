@@ -57,7 +57,7 @@ void entry(Data& d, int row, int col, double value) {
 // engine answers the direction LP) and with the built-in simplex
 // (bilevel_simplex_solver=highs); both must reach the same verdict.
 Result run(const Data& d) {
-  beers::core::FeatureControlFields standard;
+  beers::util::FeatureControlFields standard;
   standard.bilevel_simplex_solver = "highs";
   const Result plain = beers::core::check_follower_unboundedness(
       d, 1, Clock::now() + std::chrono::seconds(5), kLpInf, standard);

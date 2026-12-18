@@ -106,8 +106,8 @@ namespace beers
         // remaining time (see BilevelGreedy::set_wall_deadline).
         greedy_.engine->set_wall_deadline(
           budget_.wall_left(data_out));
-        greedy_.engine->set_tick_budget(det_effort()
-          ? double(cap) * det_ticks_per_sec() : 0.0);
+        greedy_.engine->set_tick_budget(util::det_effort()
+          ? double(cap) * util::det_ticks_per_sec() : 0.0);
         bool found = false;
         try
           {
@@ -129,10 +129,10 @@ namespace beers
             std::cerr << "[greedy-budget] cap=" << cap
                       << "s ledger_left=" << budget_.ledger.left(
                            greedy_.grant_.account)
-                      << "s tick_limit=" << (det_effort()
-                           ? double(cap) * det_ticks_per_sec() : 0.0)
+                      << "s tick_limit=" << (util::det_effort()
+                           ? double(cap) * util::det_ticks_per_sec() : 0.0)
                       << " ticks_used=" << g.ticks_used()
-                      << " work=" << g.ticks_used() / det_ticks_per_sec()
+                      << " work=" << g.ticks_used() / util::det_ticks_per_sec()
                       << "s wall=" << greedy_.greedy_secs_ << "s found="
                       << (found ? 1 : 0);
             static const char* const kName[3] = {"foll", "hpr", "dual"};
@@ -177,9 +177,9 @@ namespace beers
         // (greedy_compute_root resets greedy_secs_ on entry, so a
         // bailed-out lane charges 0).
         c.effort = greedy_.engine && greedy_.greedy_secs_ > Real(0)
-          ? Real(greedy_.engine->ticks_used() / det_ticks_per_sec())
+          ? Real(greedy_.engine->ticks_used() / util::det_ticks_per_sec())
           : Real(0);
-        const Real charged = det_effort() ? c.effort : c.secs;
+        const Real charged = util::det_effort() ? c.effort : c.secs;
         budget_.ledger.charge(greedy_.grant_, charged);
         if (!greedy_.engine)
           return c;
@@ -344,7 +344,7 @@ namespace beers
         };
         // the units its cap is in: effort, or wall seconds in wall mode
         const auto polish_units = [&] {
-          return det_effort() ? pc.effort : pc.secs;
+          return util::det_effort() ? pc.effort : pc.secs;
         };
         {
             const HeurCandidate& c = src;
@@ -387,7 +387,7 @@ namespace beers
                 // greedy candidate produced, the polish run, and no
                 // round-cand line in the table or the attribution.
                 pc.effort = Real(rounding_.engine->effort_used()
-                                 / det_ticks_per_sec());
+                                 / util::det_ticks_per_sec());
                 pc.secs = std::chrono::duration<Real>(
                   std::chrono::steady_clock::now() - t0).count();
                 results_.record_heur_result(
@@ -414,7 +414,7 @@ namespace beers
               }
           }
         pc.effort = Real(rounding_.engine->effort_used()
-                         / det_ticks_per_sec());
+                         / util::det_ticks_per_sec());
         pc.secs = std::chrono::duration<Real>(
           std::chrono::steady_clock::now() - t0).count();
         results_.record_heur_result(

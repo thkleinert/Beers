@@ -25,7 +25,7 @@ namespace beers::core
 void
 HeuristicManager::configure_root_engines(const InstanceData& data,
                                          const PadmRootOptions& opts,
-                                         const FeatureControlFields& features)
+                                         const util::FeatureControlFields& features)
       {
         // Greedy follower-response heuristic, peer of PADM, at every thread
         // count.  It runs FIRST, ahead of PADM: it targets large

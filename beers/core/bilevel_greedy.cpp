@@ -124,7 +124,7 @@ BilevelGreedy::try_ready_seed(const std::vector<Real>& seed, TimePoint t0,
         {
           std::vector<Real> l, f;
           Real F;
-          const Real left = time_cap - Real(effort_secs(ticks_run_, t0));
+          const Real left = time_cap - Real(util::effort_secs(ticks_run_, t0));
           if (left <= Real(0)) return;
           if (dbg)
             std::cerr << "[greedy-dbg] time_cap=" << time_cap
@@ -177,7 +177,7 @@ BilevelGreedy::try_hpr_fallback(Real time_cap, TimePoint t0,
               && hpr_fallback_
               && !fc_coupling_.empty())
             {
-              const Real left = time_cap - Real(effort_secs(ticks_run_, t0));
+              const Real left = time_cap - Real(util::effort_secs(ticks_run_, t0));
               std::vector<Real> hpr;
               // The HPR LP keeps the leader continuous: its point goes
               // through the same rounding and clamp as the supplied seed.
@@ -192,7 +192,7 @@ BilevelGreedy::try_hpr_fallback(Real time_cap, TimePoint t0,
                 {
                   std::vector<Real> l, f;
                   Real F;
-                  const Real hleft = time_cap - Real(effort_secs(ticks_run_, t0));
+                  const Real hleft = time_cap - Real(util::effort_secs(ticks_run_, t0));
                   if (search_from(hpr, l, f, F, hleft, dbg)
                       && F < a.best_F)
                     {
@@ -333,7 +333,7 @@ BilevelGreedy::search_from(const std::vector<Real>& seed, std::vector<Real>& out
           have_pending_duals_ = false;
           std::vector<Real> leader = seed;
           const auto budget_left = [&] {
-            return time_cap - Real(effort_secs(ticks_run_ - ticks0, t0));
+            return time_cap - Real(util::effort_secs(ticks_run_ - ticks0, t0));
           };
 
           std::vector<Real> foll;
@@ -654,7 +654,7 @@ BilevelGreedy::optimize(BeersObjectLp& m, double time_limit,
           const bool clamped = tick_budget_ > 0.0;
           if (clamped)
             request.work_limit = std::max(0.0, std::min(tick_budget_ - ticks_run_,
-              double(effort_cap) * det_ticks_per_sec()));
+              double(effort_cap) * util::det_ticks_per_sec()));
           const double t0 = m.effort();
           LpSolveResult result;
           m.solve(request, result);

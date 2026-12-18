@@ -2114,7 +2114,7 @@ void ComplementarityCuts::separateLpSolution(
     diag_lock = std::unique_lock<std::mutex>(diag_mu);
 
   // Respect the enable/disable flag and frequency setting.
-  if (!beers::core::compl_cuts_enabled(*mip.options_mip_)) return;
+  if (!beers::util::compl_cuts_enabled(*mip.options_mip_)) return;
 
   // Root-vs-node via the explicit root-eval window, NOT num_nodes == 0:
   // num_nodes is only flushed after a plunge completes, so it reads 0 for
@@ -2126,10 +2126,10 @@ void ComplementarityCuts::separateLpSolution(
   // applied to the SD projected-cut separator before it was deleted.)
   const bool atRoot = mip.mipdata_->root_eval_active_;
   if (atRoot &&
-      !beers::core::compl_root_cuts_lane(*mip.options_mip_))
+      !beers::util::compl_root_cuts_lane(*mip.options_mip_))
     return;
   if (!atRoot &&
-      !beers::core::compl_node_cuts_lane(*mip.options_mip_))
+      !beers::util::compl_node_cuts_lane(*mip.options_mip_))
     return;
   // Cut-usefulness kill-switch (node cuts only): if the detector found these cuts
   // are bound-neutral churn on this instance (general* family), stop generating
@@ -2263,7 +2263,7 @@ void ComplementarityCuts::separateLpSolution(
   // DEFAULT was certified with (boundstall2-rootcap30-300).
   constexpr HighsInt kRootCutLimit = 30;
   const HighsInt effective_limit =
-      (atRoot && beers::core::compl_root_cuts_lane(*mip.options_mip_))
+      (atRoot && beers::util::compl_root_cuts_lane(*mip.options_mip_))
           ? kRootCutLimit
           : cut_limit;
   const HighsInt candidate_limit =

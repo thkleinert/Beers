@@ -86,6 +86,17 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- `beers/util` is a leaf: the bodies of its headers are in `beers/util`
+  (`log_layout.cpp`), and its headers declare their contents in
+  `beers::util` (`FeatureControlFields` and the cut-lane helpers,
+  `det_effort`, `beers::util::memory_probe`). The feature-control table is
+  `beers/lp_data/FeatureControlTable.{h,cpp}` in namespace `beers`, the
+  banner rows `beers/core/feature_control_banner.{h,cpp}`, the
+  retired-environment check `beers/core/retired_environment.{h,cpp}`, and
+  `environment_error` and `EnvironmentCheck` are declared in
+  `beers/core/env_settings.h`. `check_layers.py` checks every file of
+  `beers/util` and that no file outside it defines a function a
+  `beers/util` header declares.
 - The `main` of the executable runs named steps (`beers/app/run_steps.h`:
   the command line in `command_line.cpp`, the solve in `solve_run.cpp`);
   its output, exit statuses and error order are unchanged.

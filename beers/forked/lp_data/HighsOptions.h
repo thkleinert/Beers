@@ -15,7 +15,7 @@
 #include <cstring>  // For strlen
 #include <vector>
 
-#include "beers/util/feature_controls.h"
+#include "beers/lp_data/FeatureControlTable.h"
 #include "io/HighsIO.h"
 #include "lp_data/HConst.h"
 #include "lp_data/HighsStatus.h"
@@ -269,7 +269,7 @@ const string kMipImprovingSolutionFileString = "mip_improving_solution_file";
 // Strings for MIP LP/IPM options
 const string kMipLpSolverString = "mip_lp_solver";
 
-struct HighsOptionsStruct : public beers::core::FeatureControlFields {
+struct HighsOptionsStruct : public beers::util::FeatureControlFields {
   // Run-time options read from the command line
   std::string presolve;
   std::string solver;
@@ -1137,7 +1137,7 @@ class HighsOptions : public HighsOptionsStruct {
         &ipm_iteration_limit, 0, kHighsIInf, kHighsIInf);
     records.push_back(record_int);
 
-    beers::core::register_feature_control_records(records, *this);
+    beers::register_feature_control_records(records, *this);
 
     // Fix the number of user settable options
     num_user_settable_options_ = static_cast<HighsInt>(records.size());

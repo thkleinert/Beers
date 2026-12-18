@@ -31,7 +31,6 @@
 #include <beers/core/solver.h>
 #include <beers/data/file_handling.hpp>
 #include <beers/util/env_snapshot.h>
-#include <beers/util/feature_controls.h>
 
 #include "TestUtil.hpp"
 

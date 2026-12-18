@@ -38,6 +38,14 @@ HighsInt highsVersionMinor();
 HighsInt highsVersionPatch();
 const char* highsGithash();
 
+namespace beers {
+namespace core {
+// The check of the environment at a library entry
+// (beers/core/env_settings.h).
+class EnvironmentCheck;
+}  // namespace core
+}  // namespace beers
+
 /**
  * @brief Class to set parameters and run HiGHS
  */

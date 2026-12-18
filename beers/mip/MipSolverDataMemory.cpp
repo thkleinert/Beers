@@ -95,7 +95,7 @@ bool beers::mip::MipLimits::freeMemoryFloorReached(
       !memory_next_check_.compare_exchange_strong(
           next, now + kCheckIntervalSeconds, std::memory_order_relaxed))
     return false;
-  const beers::memory_probe::Reading r = beers::memory_probe::read();
+  const beers::util::memory_probe::Reading r = beers::util::memory_probe::read();
   if (!r.valid) return false;
   const double floor_mb = min_free_mb >= 0.0
                               ? min_free_mb
