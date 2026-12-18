@@ -19,6 +19,11 @@ beers_test_executable(beers-test-lp-cold-route TestBeersLpColdRoute.cpp
   DEFINITIONS
     BEERS_CHECK_LP_DIR="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances")
 beers_test(NAME beers_unit_lp_cold_route COMMAND beers-test-lp-cold-route)
+# The routes over a test double of their host (a small LP in memory): the
+# cold route and the node route on their main paths, and the engine-status
+# switches of the own engine, the node route and the cleanup lane.
+beers_test_executable(beers-test-lp-route-host TestBeersLpRouteHost.cpp)
+beers_test(NAME beers_unit_lp_route_host COMMAND beers-test-lp-route-host)
 # The auxiliary LPs of the primal heuristics on the engine composite.
 beers_test_executable(beers-test-lp-heuristic-lps TestBeersLpHeuristicLps.cpp
   THREADS
