@@ -192,14 +192,6 @@ drivers and the state it reads, not the whole `HeuristicManager`. No structural 
   `resolvedMethod`, `setBasis`, `solveDefaults`) and reaches all others
   but `clearSolverState` through the node route's engine solve, so a test
   double for the cold route alone is one of nearly the whole interface.
-- **Smaller.** `BeersSimplexRoutesHost` converts `LpReturn` to the
-  object's call status inline in four places, with two different mappings
-  (a warning is an error in three, a warning in one), and maps the
-  presolve status inside its reduction; `LpRequestDump.cpp` keeps a file
-  banner that calls it neutral; `BEERS_LP_NODE_LP_REPORT`,
-  `BEERS_LP_DUMP`, `BEERS_LP_SLOW_LOG` (and, in `beers/mip`,
-  `BEERS_LP_PROBE_LOG`) are read by `getenv` outside the engine's
-  snapshot.
 - **The Farkas test of `DualSimplex` has no direct unit test.**
   `farkasTest` reads the BTRAN row of the leaving row that the loop's
   `prepareRow` leaves in the engine's scratch, and `farkasCheck` the
