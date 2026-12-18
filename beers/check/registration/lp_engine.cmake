@@ -564,9 +564,12 @@ endforeach()
 # std::thread themselves (see beers-test-lp-node-lp for the link rule).
 # The cases include upstream's test helpers as check/<file>.
 beers_test_executable(beers-unit-tests BeersTestMain.cpp
-  TestAuxiliarySolve.cpp TestBeersObjectLp.cpp TestBeersObjectLpCalls.cpp
-  TestBeersObjectLpNodeQueries.cpp TestBeersObjectLpViews.cpp
-  TestBeersObjectLpConformance.cpp
+  TestAuxiliarySolve.cpp TestBeersObjectLp.cpp
+  # The object LP call tests: the linker runs the test case registrations
+  # of these sources last to first, so the cases run in the order
+  # calls, node-LP queries, views, conformance.
+  TestBeersObjectLpConformance.cpp TestBeersObjectLpViews.cpp
+  TestBeersObjectLpNodeQueries.cpp TestBeersObjectLpCalls.cpp
   TestBeersSimplex.cpp TestBeersSimplexNeutral.cpp
   TestBeersSimplexServices.cpp TestComplementarityPresolve.cpp
   TestHeuristicHookCadence.cpp TestSimplexResolve.cpp TestSquareHessian.cpp
