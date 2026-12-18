@@ -644,7 +644,8 @@ HighsLpRelaxation::RaceOutcome HighsLpRelaxation::raceLp(
     }
     highsLogUser(mo.log_options, HighsLogType::kInfo,
                  "[root-race] %slosers' work %.3f effort-s, not in W\n",
-                 tag.c_str(), out.discarded_work / beers::util::det_ticks_per_sec());
+                 tag.c_str(),
+                 out.discarded_work / beers::util::det_ticks_per_sec());
   }
   out.winner = winner;
   if (winner > 0) {

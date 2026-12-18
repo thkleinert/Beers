@@ -100,7 +100,7 @@ drift):
 | Analytic centre (a MIP whose model has no complementarity pairs; in the driver's MIP only when presolve or a restart removed them all) | `HighsMipSolverData::finishAnalyticCenterComputation` adds the solve's IPX work to the master worker's tally | IPX work | yes | yes, `joint` |
 | Complementarity probe LPs (serial, restart check, sniff copies, parallel side workers) | `compl_probe_.lp` where it is created (`MipSolverDataProbe.cpp`), the side workers' tallies added after their join (`RootProbe::runParallelPass`), the sniff copy in `ProbePass`; the probe's admission meter `compl_probe_.total_effort` (`RootProbe::bookEffortAndTime`, the restart check in `MipSolverDataRestart.cpp`) adds propagation work, deterministic mode only | ticks | yes | yes, `probe` |
 | Strong-duality root block LPs (first LP, EF, plain optimum) | `addSdRootAggregateModelRows`; `sd_first_lp_ticks` / `root_seed_ticks_` (`MipSolverDataRoot.cpp`) feed `root_lp_.firstlp_ticks_` | ticks | yes | yes, `sd_root` |
-| Root LP race lanes | `HighsLpRelaxation::raceLp` (lane threads), added after the join by `runRootRace` and `addSdRootAggregateModelRows` | ticks and IPX work (a simplex lane; an IPX lane, stopped or not, with its crossover and the LP that finishes its basis) | (raced at `-j >= 2`; the winner depends on timing) | yes, `root_race` |
+| Root LP race | `HighsLpRelaxation::raceLp`: in the root LP race only the winner's work is booked. The dual simplex books its race work into a race-local tally, each lane into its own; after the join the dual's tally goes to its account (`joint` for the root LP, `sd_root` for the first LP and the EF) when the dual won or nobody did, and the winning lane's (its IPX, crossover and the LP that finishes its basis) to `root_race` when a lane won (`runRootRace`, `addSdRootAggregateModelRows`); the losers' tallies are booked nowhere | ticks and IPX work | (raced at `-j >= 2`; the winner depends on timing) | the winner's only: `root_race` holds the work of winning lanes |
 | Completion (greedy) | `BilevelGreedy::ticks_used` | auxiliary clock | yes | no (heuristic) |
 | Polish | `BilevelRounding::effort_used` | auxiliary clock | yes | no |
 | PADM blocks | the block clock (`padm_block.cpp`, `BeersLpWorkClock::kBlock`) | block measure | yes | no |
@@ -114,9 +114,11 @@ drift):
 
 **IPX and crossover work (issue #560, 2026-12-18).** Until #560 the IPX
 rows above booked nothing: at `-j >= 2` each IPX lane of the root LP race
-runs beside the dual simplex for the whole race, so W missed up to the root
-LP's joint work per lane. IPX now counts its work, and every IPX solve on an
-LP with a work account books it.
+runs beside the dual simplex for the whole race, so W missed the work of an
+IPX lane that won. IPX now counts its work, and every IPX solve on an LP
+with a work account books it. In the root LP race only the winner's work is
+booked (owner's rule, 2026-12-18): the losers' work would otherwise grow the
+heuristic ledger's allowance q W with work that produced no answer.
 
 - *Measure* (`ipxWork`, `third_party/highs/highs/ipm/IpxWrapper.cpp`), in
   simplex ticks: 0.37 per linear solver iteration (`kktiter1 + kktiter2`)
@@ -135,13 +137,16 @@ LP with a work account books it.
 - *Determinism.* The counts are deterministic: two IPX solves of the same
   LP book the same work. At `-j 1` the IPX solves inside W (the analytic
   centre of a MIP without pairs, the recovery IPM, a root solved with
-  `mip_lp_solver=ipm`) run to their own end, so W stays deterministic. At
-  `-j >= 2` a race lane that the winner stops books the work it did until
-  the stop, and where the stop falls depends on the schedule; the
-  `root_race` part of W was already schedule-dependent (which lane wins,
-  and the losing simplex lane's ticks), but a stopped IPX lane now adds an
-  amount of the order of the whole root LP, so W at `-j >= 2` depends on the
-  schedule more than before. The analytic centre's work is booked when the
+  `mip_lp_solver=ipm`) run to their own end, so W stays deterministic;
+  without lanes (`-j 1`, or a dual that ends inside the grace) the race
+  books exactly as without it. At `-j >= 2` the winner runs to its end, so
+  the amount booked for a given winner does not depend on the schedule, but
+  which approach wins does: W at `-j >= 2` stays schedule-dependent, as
+  before this change. Before it, the stopped dual's race work was booked
+  whoever won; now it is not when a lane wins, and a lane that wins books
+  its whole solve (of the order of the root LP). The losers' work is
+  printed under `-V` on the `[root-race] losers' work ... not in W` line.
+  The analytic centre's work is booked when the
   root waits for it and, on an earlier return of the root evaluation, when
   that evaluation's task group has waited for the task
   (`bookAnalyticCenterWork`).
