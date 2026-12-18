@@ -240,7 +240,7 @@ namespace heuristic_test_models
         throw;
       }
     std::filesystem::remove_all(dir);
-    beers::core::FeatureControlFields features;
+    beers::util::FeatureControlFields features;
     features.bilevel_presolve_upper_level = false;
     features.bilevel_presolve_lower_level = false;
     features.bilevel_derived_dual_bounds = false;
@@ -260,7 +260,7 @@ namespace heuristic_test_models
   inline bool deterministic_effort()
   {
     setenv("BEERS_DETERMINISTIC", "1", 0);
-    return beers::core::det_effort();
+    return beers::util::det_effort();
   }
 }  // namespace heuristic_test_models
 

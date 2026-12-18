@@ -64,7 +64,7 @@ class DefaultTrialSession : public TrialSession {
         lp_(*owner.lp_),
         playground_(new HighsLpRelaxation::Playground(lp_.playground())) {
     engine_lp_ =
-        ::beers::core::beers_lp_selected(*lp_.getMipSolver().options_mip_);
+        ::beers::util::beers_lp_selected(*lp_.getMipSolver().options_mip_);
     point_ = owner_.outcome_.point;
     // The LP's vector is current only as of its getter call (a solver
     // object may hold its answer back until it is read): the copy is taken

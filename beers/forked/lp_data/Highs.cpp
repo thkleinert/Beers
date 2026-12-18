@@ -21,6 +21,7 @@
 
 #include "io/Filereader.h"
 #include "ipm/IpxWrapper.h"
+#include "beers/core/env_settings.h"
 #include "beers/util/env_flag.hpp"
 #include "lp_data/HighsCallbackStruct.h"
 #include "lp_data/HighsInfoDebug.h"
@@ -73,7 +74,7 @@ Highs::Highs() : callback_(this) { selectSimplexSolver(); }
 
 void Highs::selectSimplexSolver() {
   const BeersSimplexFactory factory = beersSimplexFactory();
-  const SimplexKind want = !beers::core::beers_lp_selected(options_)
+  const SimplexKind want = !beers::util::beers_lp_selected(options_)
                                ? SimplexKind::kBuiltin
                            : factory ? SimplexKind::kEngine
                                      : SimplexKind::kUnregistered;

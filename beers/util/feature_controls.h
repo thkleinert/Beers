@@ -8,11 +8,13 @@
 ///         FeatureControlFields is a base of HighsOptionsStruct, so every
 ///         HighsOptions copy (sub-MIPs, saved options) carries the fields,
 ///         and a read site uses the stock form `options_mip_->bilevel_x`.
-///         The table in feature_controls.cpp lists every control once: its
-///         option record, the banner rows, the retired-environment check and
-///         the documentation check (ctest beers_unit_feature_controls_docs)
-///         are all derived from it.  The default of a control is the member
-///         initializer below and nothing else.
+///         The table in beers/lp_data/FeatureControlTable.cpp lists every
+///         control once: its option record, the banner rows
+///         (beers/core/feature_control_banner.cpp), the retired-environment
+///         check (beers/core/retired_environment.cpp) and the documentation
+///         check (ctest beers_unit_feature_controls_docs) are all derived
+///         from it.  The default of a control is the member initializer below
+///         and nothing else.
 ///
 ///         Adding a control: one field here, one row in the table, one row
 ///         in the feature-control table of
@@ -24,16 +26,11 @@
 #ifndef BEERS_UTIL_FEATURE_CONTROLS_H
 #define BEERS_UTIL_FEATURE_CONTROLS_H 1
 
-#include <set>
 #include <string>
-#include <utility>
-#include <vector>
 
 #include "util/HighsInt.h"
 
-class OptionRecord;
-
-namespace beers { namespace core {
+namespace beers { namespace util {
   /// One field per control, named as its option.  Defaults are the member
   /// initializers.
   struct FeatureControlFields
@@ -119,170 +116,6 @@ namespace beers { namespace core {
   /// (bilevel_simplex_solver=beers-lp).
   inline bool beers_lp_selected(const FeatureControlFields& f)
   { return f.bilevel_simplex_solver == "beers-lp"; }
-
-  /// The default of bilevel_simplex_solver for the option sets created
-  /// from now on in this process: the built-in default ("beers-lp")
-  /// unless a test harness pins its whole process to another value before
-  /// it creates any (the HiGHS check/ suite pins "highs" in
-  /// check/TestMain.cpp, so that it tests the built-in simplex).  Not an
-  /// option: no solver entry or environment sets it, and the documented
-  /// default (feature_control_default) stays the built-in one.
-  void set_simplex_solver_process_default(const std::string& value);
-
-  enum class FeatureControlType
-  {
-    kBool,
-    kMask,   //< HighsInt bit mask, 0 = off
-    kString  //< a registered name; the default value is the built-in one
-  };
-
-  struct FeatureControl
-  {
-    const char* name;
-    FeatureControlType type;
-    bool FeatureControlFields::*bool_field;
-    HighsInt FeatureControlFields::*mask_field;
-    std::string FeatureControlFields::*string_field;
-    HighsInt mask_max;        //< kMask only: the largest valid value
-    const char* description;  //< option record text
-    /// The environment variable(s) or flag(s) this control replaces,
-    /// space-separated.  An environment name listed here is retired: setting
-    /// it is an error that names this control (retired_environment_error).
-    const char* replaces;
-    /// Controls this one needs on (nonzero), space-separated: with one of
-    /// them off it has no effect, and the banner says so.  A string control
-    /// is named with the value it needs (`name=value`).
-    const char* requires;
-    /// A parallel control: it acts only when the run has more than one
-    /// thread.  An explicit `on` in a single-threaded run is a usage error.
-    bool parallel;
-    /// kString only: the names the run can use (nullptr: any).  A value not
-    /// among them falls back to the default, and the banner says so; for a
-    /// `closed` control it is an options error instead.
-    std::vector<std::string> (*known_values)();
-    /// kString only: known_values is the complete list of values.
-    bool closed;
-  };
-
-  /// Every control, in the order the options list them.
-  const std::vector<FeatureControl>& feature_controls();
-
-  /// The control called `name`, or nullptr.
-  const FeatureControl* find_feature_control(const std::string& name);
-
-  /// Pushes one option record per control onto `records`, bound to the
-  /// fields of `fields` (HighsOptions::initRecords).
-  void register_feature_control_records(std::vector<OptionRecord*>& records,
-                                        FeatureControlFields& fields);
-
-  /// The value of `control` in `fields`, as an option string ("on", "off",
-  /// or the mask in decimal).
-  std::string feature_control_value(const FeatureControlFields& fields,
-                                    const FeatureControl& control);
-
-  /// The default value of `control`, in the same form.
-  std::string feature_control_default(const FeatureControl& control);
-
-  /// The simplex solver controls of `fields` by option name, with their
-  /// values as option strings: bilevel_simplex_solver and every on/off
-  /// control that needs it.  A solver object the solve builds for a
-  /// sub-problem takes them from its host, so the LPs inside it are routed
-  /// as the host's.
-  std::vector<std::pair<std::string, std::string>>
-  simplex_solver_controls(const FeatureControlFields& fields);
-
-  /// False iff `value` is not one of the values of the closed string
-  /// control `control` (an options error); true for any other control.
-  bool feature_control_value_allowed(const FeatureControl& control,
-                                     const std::string& value);
-
-  /// The values of a closed string control, for an error message:
-  /// `"a" or "b"`.
-  std::string feature_control_values_text(const FeatureControl& control);
-
-  /// True iff every control has the same value in `a` and `b`.
-  bool feature_controls_equal(const FeatureControlFields& a,
-                              const FeatureControlFields& b);
-
-  /// Why a control cannot act in this run (empty when applicable).
-  std::string feature_control_inactive_reason(
-      const FeatureControlFields& fields, const FeatureControl& control,
-      int threads);
-
-  /// The verbose banner's Features rows: every control that differs from its
-  /// default with its source ((preset) when `from_preset(name)` says so,
-  /// else (explicit)), "all defaults" when none does, then the controls
-  /// that have no effect in this run, grouped by the reason.  `threads` is
-  /// the run's effective thread count.
-  std::vector<std::string> feature_control_banner_rows(
-      const FeatureControlFields& fields, int threads,
-      bool (*from_preset)(const std::string& name, const void* ctx),
-      const void* ctx);
-
-  /// A usage error for an explicit `on` of a parallel control in a run
-  /// with one thread ("" if there is none).  `explicitly_on(name)` says
-  /// whether the command line (not a preset) set the control on.
-  std::string feature_control_usage_error(
-      const FeatureControlFields& fields, int threads,
-      bool (*explicitly_on)(const std::string& name, const void* ctx),
-      const void* ctx);
-
-  /// Environment variables that the solver no longer reads.  Empty when none
-  /// is set; otherwise one line per variable that is set, naming its
-  /// replacement option, or saying that it was removed and its value fixed,
-  /// or, for any other name with an old prefix (renamed_environment_name),
-  /// giving its BEERS_ spelling.  The run must stop: an old script that sets
-  /// one would otherwise measure the defaults without noticing.
-  std::string retired_environment_error();
-
-  /// The same, adding every name it reports to `reported`.
-  std::string retired_environment_error(std::set<std::string>& reported);
-
-  /// The whole environment checked against the table of the BEERS_*
-  /// variables (env_settings.h), after retired_environment_error()'s lines:
-  /// one line per variable whose value its kind does not accept, a number
-  /// out of its range included, and per BEERS_* name the table does not
-  /// know.  Empty when the environment is valid.  Each entry point calls it
-  /// before any solve and stops on a non-empty result: the executable's
-  /// main (exit status 1), Solver::solve (std::invalid_argument), and,
-  /// outside every other entry call, Highs::run, Highs::presolve,
-  /// Highs::postsolve and the solve of a ray request (kError).
-  std::string environment_error();
-
-  /// One entry point's check of the environment, held for the entry call:
-  /// the constructor runs environment_error(); when it finds nothing, the
-  /// environment counts as validated (beers_env_validated(), env_flag.hpp)
-  /// until the object is destroyed.  The executable's main and
-  /// Solver::solve each hold one; the Highs entries hold one only when no
-  /// entry call holds a passed check, so a nested solve does not check
-  /// again.  The state holds while any of them is alive.  Outside every
-  /// entry call nothing is validated, and a reader that meets a malformed
-  /// value returns its default (a library caller may change the
-  /// environment between calls).
-  class EnvironmentCheck
-  {
-  public:
-    EnvironmentCheck();
-    ~EnvironmentCheck();
-    EnvironmentCheck(const EnvironmentCheck&) = delete;
-    EnvironmentCheck& operator=(const EnvironmentCheck&) = delete;
-    /// environment_error()'s lines; empty when the environment is valid.
-    const std::string& error() const { return error_; }
-
-  private:
-    std::string error_;
-    bool counted_ = false;
-  };
-
-  /// The environment variables removed without a replacement option (their
-  /// value is fixed in the code), which retired_environment_error() refuses
-  /// besides the ones in the controls' `replaces` lists.
-  const std::vector<std::string>& removed_environment_names();
-
-  /// The BEERS_ spelling of an old name of the solver's environment
-  /// variables (one with an old prefix, or one of PADM's two old names),
-  /// "" for any other name.
-  std::string renamed_environment_name(const std::string& name);
-}} // namespace beers::core
+}} // namespace beers::util
 
 #endif // BEERS_UTIL_FEATURE_CONTROLS_H

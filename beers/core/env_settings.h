@@ -6,8 +6,8 @@
 ///         (beers/core/env_settings.cpp).
 ///
 ///         The table is the one description of the variables: the entry
-///         points validate the environment with it (environment_error in
-///         feature_controls.h), the readers parse with the function of the
+///         points validate the environment with it (environment_error,
+///         below), the readers parse with the function of the
 ///         entry's kind (env_flag.hpp; check_env_settings.py checks that
 ///         every read in the code uses its entry's kind and default), and
 ///         solver_options.md's table of the variables is the table printed
@@ -64,6 +64,42 @@ namespace beers { namespace core {
   /// "" when `value` is a valid value of `s`; otherwise the reason, which
   /// follows `NAME='VALUE'` in the error ("is not an integer >= 0").
   std::string env_setting_problem(const EnvSetting& s, const char* value);
+
+  /// The whole environment checked against the table of the BEERS_*
+  /// variables (env_settings.h), after retired_environment_error()'s lines:
+  /// one line per variable whose value its kind does not accept, a number
+  /// out of its range included, and per BEERS_* name the table does not
+  /// know.  Empty when the environment is valid.  Each entry point calls it
+  /// before any solve and stops on a non-empty result: the executable's
+  /// main (exit status 1), Solver::solve (std::invalid_argument), and,
+  /// outside every other entry call, Highs::run, Highs::presolve,
+  /// Highs::postsolve and the solve of a ray request (kError).
+  std::string environment_error();
+
+  /// One entry point's check of the environment, held for the entry call:
+  /// the constructor runs environment_error(); when it finds nothing, the
+  /// environment counts as validated (beers_env_validated(), env_flag.hpp)
+  /// until the object is destroyed.  The executable's main and
+  /// Solver::solve each hold one; the Highs entries hold one only when no
+  /// entry call holds a passed check, so a nested solve does not check
+  /// again.  The state holds while any of them is alive.  Outside every
+  /// entry call nothing is validated, and a reader that meets a malformed
+  /// value returns its default (a library caller may change the
+  /// environment between calls).
+  class EnvironmentCheck
+  {
+  public:
+    EnvironmentCheck();
+    ~EnvironmentCheck();
+    EnvironmentCheck(const EnvironmentCheck&) = delete;
+    EnvironmentCheck& operator=(const EnvironmentCheck&) = delete;
+    /// environment_error()'s lines; empty when the environment is valid.
+    const std::string& error() const { return error_; }
+
+  private:
+    std::string error_;
+    bool counted_ = false;
+  };
 }}  // namespace beers::core
 
 #endif  // BEERS_CORE_ENV_SETTINGS_H

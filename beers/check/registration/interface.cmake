@@ -158,7 +158,8 @@ if(UNIX)
              TIMEOUT 120)
 endif()
 
-# The feature controls (beers/util/feature_controls.h): option records
+# The feature controls (beers/util/feature_controls.h,
+# beers/lp_data/FeatureControlTable.h): option records
 # bound to their own object's fields, the retired-environment errors, the
 # documentation table checked against the registry, and the command line
 # (sources in the banner, preset order, options files, usage errors).

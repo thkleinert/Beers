@@ -19,7 +19,7 @@
 
 #include <beers/util/env_flag.hpp>
 
-namespace beers { namespace core {
+namespace beers { namespace util {
 
 /// DEFAULT ON.  Every heuristic budget is denominated in work rather than wall
 /// clock, at every thread count. This does not serialize parallel scheduling.
@@ -80,6 +80,6 @@ effort_secs(double ticks_since_start,
         std::chrono::steady_clock::now() - wall_start).count();
 }
 
-}}  // namespace beers::core
+}}  // namespace beers::util
 
 #endif

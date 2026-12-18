@@ -14,7 +14,7 @@ Each failure names its rule in brackets.
                directories include each other both ways, the table itself
                is the rule: an edge not in it fails.
   [stale]      A known exception that is no longer in the tree fails, so the
-               list only shrinks.
+               list only shrinks; so does a util-body exception.
   [order]      ALLOWED leads from no directory to one of a higher layer.
   [lp]         beers/lp includes nothing outside beers/lp but the standard
                library (and the SSE2 intrinsics header the dual simplex
@@ -23,10 +23,14 @@ Each failure names its rule in brackets.
                there but NOT_NEUTRAL) contain no name of the built-in solver,
                comments included (BUILTIN_NAME).
   [neutral]    Every file of NOT_NEUTRAL exists.
-  [util]       The headers of beers/util include only the standard library,
+  [util]       The files of beers/util include only the standard library,
                the two POSIX headers of the memory probe, other beers/util
-               headers and the two vendored leaf headers util/HighsInt.h and
+               files and the two vendored leaf headers util/HighsInt.h and
                lp_data/HConst.h.
+  [util-body]  A function a beers/util header declares without a body is
+               defined in beers/util: no file outside it defines one, but
+               the ones of UTIL_BODY_EXCEPTIONS, listed one by one (a member
+               function counts when it is defined as Class::name).
   [unresolved] An include that looks like a repository path resolves to a
                file of the tree.
   [roots]      cmake/sources.cmake names include roots.
@@ -84,16 +88,18 @@ LAYERS = (
 # reviewed: an edge against the layer order, or one inside the kernel that
 # closes an unwanted cycle, is not here but in KNOWN_EXCEPTIONS.
 ALLOWED = {
-    "beers/app": {"beers/core", "beers/data", "beers/lp_iface", "beers/util"},
+    "beers/app": {"beers/core", "beers/data", "beers/lp_data",
+                  "beers/lp_iface", "beers/util"},
     "beers/c_api": {"beers/core", "beers/data", "beers/forked", "beers/util"},
     "beers/check": {"beers/core", "beers/data", "beers/forked",
                     "beers/forked/lp_data", "beers/forked/mip",
-                    "beers/forked/presolve", "beers/lp", "beers/lp_iface",
+                    "beers/forked/presolve", "beers/lp", "beers/lp_data",
+                    "beers/lp_iface",
                     "beers/mip", "beers/node", "beers/padm", "beers/util",
                     "beers/app", "beers/c_api", VENDORED},
     "beers/core": {"beers/data", "beers/forked", "beers/forked/lp_data",
                    "beers/forked/mip", "beers/forked/presolve",
-                   "beers/lp_iface", "beers/mip", "beers/node", "beers/padm",
+                   "beers/lp_data", "beers/lp_iface", "beers/mip", "beers/node", "beers/padm",
                    "beers/util", VENDORED},
     "beers/data": {"beers/forked", "beers/lp_iface", "beers/util"},
     "beers/examples": {"beers/core", "beers/data"},
@@ -106,7 +112,8 @@ ALLOWED = {
     "beers/forked/presolve": {"beers/forked", "beers/forked/lp_data",
                               "beers/forked/mip", "beers/mip",
                               "beers/presolve", "beers/util", VENDORED},
-    "beers/lp_data": {"beers/forked", "beers/forked/lp_data", VENDORED},
+    "beers/lp_data": {"beers/forked", "beers/forked/lp_data", "beers/node",
+                      "beers/util", VENDORED},
     "beers/lp_iface": {"beers/forked", "beers/forked/lp_data", "beers/lp",
                        "beers/util", VENDORED},
     "beers/mip": {"beers/forked", "beers/forked/lp_data", "beers/forked/mip",
@@ -143,6 +150,22 @@ KNOWN_EXCEPTIONS = (
      "a tool built on test helpers"),
     ("beers/tools/BeersLpCleanupReplay.cpp", "beers/check/lp_bench_platform.h",
      "a tool built on test helpers"),
+    ("beers/forked/lp_data/Highs.cpp", "beers/core/env_settings.h",
+     "the library entries of the solver object (run, presolve, postsolve) "
+     "check the environment against the table of the BEERS_* variables, "
+     "which beers/core owns"),
+    ("beers/forked/lp_data/HighsInterface.cpp", "beers/core/env_settings.h",
+     "the solve of a ray request, a library entry of the solver object, "
+     "checks the environment against the table of the BEERS_* variables"),
+)
+
+# Functions a beers/util header declares whose body is defined outside
+# beers/util, listed one by one: (defining file, function, why).
+UTIL_BODY_EXCEPTIONS = (
+    ("beers/core/env_settings.cpp", "beers_env_validated",
+     "the count of the passed entry checks of the environment it reads is "
+     "kept by EnvironmentCheck, which the core defines next to the table "
+     "it checks against"),
 )
 
 # The units of beers/lp_iface that adapt the built-in solver object and may
@@ -305,8 +328,7 @@ def check(files, roots):
             continue
         src = directory(rel)
         in_lp = src == "beers/lp"
-        util_header = src == "beers/util" and not rel.endswith(
-            (".c", ".cc", ".cpp", ".cxx"))
+        in_util = src == "beers/util"
         code = strip_comments(text)
         for m in INCLUDE.finditer(code):
             quote, inc = m.group(1), m.group(2).strip()
@@ -325,8 +347,8 @@ def check(files, roots):
                 elif in_lp and inc not in LP_SYSTEM:
                     errors.append(f"[lp] {where}: beers/lp includes a header "
                                   "outside the standard library")
-                elif util_header and inc not in UTIL_SYSTEM:
-                    errors.append(f"[util] {where}: a beers/util header "
+                elif in_util and inc not in UTIL_SYSTEM:
+                    errors.append(f"[util] {where}: a beers/util file "
                                   "includes a header outside the standard "
                                   "library")
                 continue
@@ -337,9 +359,9 @@ def check(files, roots):
             if in_lp and dst != "beers/lp":
                 errors.append(f"[lp] {where}: beers/lp includes {target}")
                 continue
-            if util_header and dst != "beers/util" and \
+            if in_util and dst != "beers/util" and \
                     target not in UTIL_VENDORED:
-                errors.append(f"[util] {where}: a beers/util header includes "
+                errors.append(f"[util] {where}: a beers/util file includes "
                               f"{target}")
                 continue
             if src is None or dst is None or dst == src:
@@ -355,6 +377,147 @@ def check(files, roots):
     for a, b in sorted(known - seen_known):
         errors.append(f"[stale] KNOWN_EXCEPTIONS: {a} -> {b} is not in the "
                       "tree; remove it from the list")
+    errors += util_body_errors(files)
+    return errors
+
+
+PREPROCESSOR = re.compile(r"^[ \t]*#.*$", re.M)
+ATTRIBUTE = re.compile(r"__attribute__\s*\(\((?:[^()]|\([^()]*\))*\)\)")
+LITERAL = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'')
+DECL_HEAD = re.compile(r"^\s*((?:[\w:<>,&*~]+\s+)+?)(~?[A-Za-z_]\w*)\s*\(", re.S)
+DECL_TAIL = re.compile(r"\)\s*(?:const\s*)?(?:noexcept\s*)?(?:override\s*)?$")
+NOT_A_TYPE = {"return", "inline", "static", "using", "typedef", "friend",
+              "delete", "new", "else", "if", "while", "for", "switch",
+              "throw", "case", "goto", "do", "constexpr", "template"}
+
+
+def util_declarations(code):
+    """(class, function) of every function `code` (a header, comments
+    stripped) declares without a body at namespace or class scope; class
+    is "" at namespace scope."""
+    code = ATTRIBUTE.sub("", PREPROCESSOR.sub("", LITERAL.sub('""', code)))
+    out = set()
+    stack = []  # (kind, class name) per open brace
+    start = paren = 0
+    for i, c in enumerate(code):
+        if c == "(":
+            paren += 1
+        elif c == ")":
+            paren -= 1
+        if paren or c not in "{;}":
+            continue
+        stmt = code[start:i]
+        start = i + 1
+        if c == "{":
+            m = re.search(r"\b(?:class|struct|union)\s+(\w+)", stmt)
+            if re.search(r"\bnamespace\b", stmt):
+                stack.append(("ns", ""))
+            elif m and "(" not in stmt:
+                stack.append(("class", m.group(1)))
+            else:
+                stack.append(("other", ""))
+            continue
+        if c == "}":
+            if stack:
+                stack.pop()
+            continue
+        if any(k == "other" for k, _ in stack):
+            continue
+        cls = stack[-1][1] if stack and stack[-1][0] == "class" else ""
+        text = stmt.strip()
+        if not DECL_TAIL.search(text):
+            continue  # a pure, defaulted or deleted function, or no function
+        m = DECL_HEAD.match(text)
+        if m and not set(m.group(1).split()) & NOT_A_TYPE:
+            out.add((cls, m.group(2)))
+        elif cls:
+            m = re.match(r"^(?:explicit\s+)?(~?[A-Za-z_]\w*)\s*\(", text)
+            if m:
+                out.add((cls, m.group(1)))
+    return out
+
+
+def closing_paren(code, i):
+    depth = 0
+    for j in range(i, len(code)):
+        if code[j] == "(":
+            depth += 1
+        elif code[j] == ")":
+            depth -= 1
+            if depth == 0:
+                return j
+    return -1
+
+
+@functools.lru_cache(maxsize=None)
+def util_body_definitions(code, names):
+    """(line, class, name) of every definition in `code` (comments
+    stripped) of a function named in `names` (sorted (class, name) pairs):
+    the name, Class::name for a member, then its parameter list, then a
+    body or a constructor's initializer list."""
+    bare = sorted({n for _, n in names})
+    members = {}
+    for cls, n in names:
+        members.setdefault(n, set()).add(cls)
+    pat = re.compile(r"(?<![\w.>])((?:\w+\s*::\s*)*)(" +
+                     "|".join(re.escape(n) for n in bare) + r")\s*\(")
+    # The class bodies of `code`: a namespace-scope function is not
+    # defined inside one.
+    blanked = LITERAL.sub(lambda m: " " * len(m.group(0)), code)
+    bodies, stack, start = [], [], 0
+    for i, c in enumerate(blanked):
+        if c not in "{;}":
+            continue
+        if c == "{":
+            stmt = blanked[start:i]
+            stack.append((i, bool(re.search(r"\b(?:class|struct|union)\s+\w+",
+                                            stmt)) and "(" not in stmt))
+        elif c == "}" and stack:
+            at, is_class = stack.pop()
+            if is_class:
+                bodies.append((at, i))
+        start = i + 1
+    out = []
+    for m in pat.finditer(code):
+        j = closing_paren(code, m.end() - 1)
+        if j < 0 or not re.match(r"\s*(?:const\s*|noexcept\s*|override\s*)*"
+                                 r"(?:\{|:(?!:))", code[j + 1:j + 400]):
+            continue
+        quals = [q.strip() for q in m.group(1).split("::") if q.strip()]
+        owner = quals[-1] if quals else ""
+        in_class = any(a < m.start() < b for a, b in bodies)
+        for cls in members[m.group(2)]:
+            if (cls == "" and not in_class and owner in ("", "beers", "util")) \
+                    or (cls and cls == owner):
+                out.append((code.count("\n", 0, m.start()) + 1, cls,
+                            m.group(2)))
+    return tuple(out)
+
+
+def util_body_errors(files):
+    """[util-body] and its [stale] exceptions."""
+    errors = []
+    declared = set()
+    for rel, text in files.items():
+        if directory(rel) == "beers/util" and rel.endswith((".h", ".hpp")):
+            declared |= util_declarations(strip_comments(text))
+    names = tuple(sorted(declared))
+    allowed = {(f, n) for f, n, _ in UTIL_BODY_EXCEPTIONS}
+    seen = set()
+    for rel, text in sorted(files.items()):
+        if not rel.startswith("beers/") or directory(rel) == "beers/util":
+            continue
+        for ln, cls, name in util_body_definitions(strip_comments(text),
+                                                   names):
+            if (rel, name) in allowed:
+                seen.add((rel, name))
+                continue
+            errors.append(f"[util-body] {rel}:{ln}: defines "
+                          f"{(cls + '::') if cls else ''}{name}, which a "
+                          "beers/util header declares")
+    for f, n in sorted(allowed - seen):
+        errors.append(f"[stale] UTIL_BODY_EXCEPTIONS: {f} defines no {n}; "
+                      "remove it from the list")
     return errors
 
 
@@ -376,6 +539,7 @@ def self_test(files, roots):
     lp = "beers/lp/Engine.h"
     neutral = "beers/lp_iface/LpRouteTally.h"
     util = "beers/util/log_layout.hpp"
+    util_body = "beers/util/log_layout.cpp"
     kernel = "beers/mip/RootPrimal.cpp"
     node = "beers/node/node_relaxation.h"
     exception = KNOWN_EXCEPTIONS[0][0]
@@ -413,6 +577,17 @@ def self_test(files, roots):
          "util", add(util, "#include <omp.h>")),
         ("a beers/util header including another beers/ directory", "util",
          add(util, '#include "beers/data/model_ops.h"')),
+        ("a beers/util body including another beers/ directory", "util",
+         add(util_body, '#include "beers/data/model_ops.h"')),
+        ("a body of a beers/util function outside beers/util", "util-body",
+         add(kernel, "std::ostream& log_out() { return std::cout; }")),
+        ("a body of a beers/util member function outside beers/util",
+         "util-body", add(kernel, "beers::util::VerboseScope::~VerboseScope()"
+                                  " {}")),
+        ("a util-body exception gone from the tree", "stale",
+         dict(files, **{UTIL_BODY_EXCEPTIONS[0][0]: files[
+             UTIL_BODY_EXCEPTIONS[0][0]].replace(
+                 UTIL_BODY_EXCEPTIONS[0][1] + "()", "renamed()")})),
         ("the kernel including beers/core", "edge",
          add(kernel, '#include "beers/core/solver.h"')),
         ("an angle include of a repository header against an edge", "edge",
@@ -452,6 +627,8 @@ def self_test(files, roots):
          add("beers/lp_iface/BeersObjectLp.h", "// HighsInt kHighsInf")),
         ("a POSIX system header outside beers/lp and beers/util",
          add(kernel, "#include <sys/time.h>")),
+        ("a call of a beers/util function outside beers/util",
+         add(kernel, "static void f() { if (beers::util::beers_verbose()) {} }")),
     ]
     for what, mutated in controls:
         errors = check(mutated, roots)

@@ -285,7 +285,7 @@ build_cyclic_candidates(const Consensus& S)
 int
 add_root_cuts(Highs& target, Highs& hpr,
                     const InstanceData& data,
-                    const FeatureControlFields& controls,
+                    const util::FeatureControlFields& controls,
                     double time_cap, int threads, double wall_cap)
       {
         using Real  = double;
@@ -329,8 +329,8 @@ add_root_cuts(Highs& target, Highs& hpr,
 
         Count n_cuts = 0;
         Real bound0 = Real(0), bound = Real(0);
-        const bool det = det_effort();
-        const double stop_work = kel->effort() + time_cap * det_ticks_per_sec();
+        const bool det = util::det_effort();
+        const double stop_work = kel->effort() + time_cap * util::det_ticks_per_sec();
         const int max_iter = 400;
         for (int it = 0; it < max_iter; ++it)
           {

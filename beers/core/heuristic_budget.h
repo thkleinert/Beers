@@ -124,7 +124,7 @@ namespace beers { namespace core {
       void set_budget_after_preparation(Real remaining_wall)
       {
         wall_budget_ = remaining_wall;
-        if (!det_effort()) bnb_time_limit = remaining_wall;
+        if (!util::det_effort()) bnb_time_limit = remaining_wall;
       }
       Real heur_wall_at_entry_ = Real(0);
       std::chrono::steady_clock::time_point heur_wall_anchor_{};

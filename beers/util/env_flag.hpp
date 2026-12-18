@@ -6,7 +6,7 @@
 ///         (beers_env_integer), a number (beers_env_number) -- with the
 ///         syntax that beers/core/env_settings.cpp validates.  The entry
 ///         points refuse a malformed value before any solve
-///         (EnvironmentCheck, feature_controls.h), so a reader does not
+///         (EnvironmentCheck, beers/core/env_settings.h), so a reader does not
 ///         report one: a reader that meets one inside a validated entry
 ///         call is an internal error (assert); outside one it cannot know
 ///         and returns the default.  A reader
@@ -35,7 +35,7 @@ namespace beers { namespace util {
   }
 
   /// True while an entry call whose check of the environment found nothing
-  /// is alive (EnvironmentCheck, feature_controls.h); defined in the library
+  /// is alive (EnvironmentCheck, beers/core/env_settings.h); defined in the library
   /// (beers/core/env_settings.cpp).
   bool beers_env_validated();
 

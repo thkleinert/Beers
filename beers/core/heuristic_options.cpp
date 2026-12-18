@@ -15,7 +15,7 @@ namespace beers::core
 {
 HeuristicOptions
 HeuristicOptions::resolve(const PadmRootOptions& padm,
-                          const FeatureControlFields& features,
+                          const util::FeatureControlFields& features,
                           const Highs& model)
       {
         HeuristicOptions o;

@@ -181,7 +181,7 @@ BEERS_IN_VENDOR = {}
 # line is gone).  None = no end yet.
 INCLUDE_ALLOWLIST = (
     # The switch that runs the upstream suite against the Beers LP engine.
-    ("check/TestMain.cpp", "beers/util/feature_controls.h", None),
+    ("check/TestMain.cpp", "beers/lp_data/FeatureControlTable.h", None),
     # The cut helpers, until they join the forked files.
     ("highs/mip/HighsCutGeneration.cpp", "beers/mip/CutSafety.h",
      "beers"),

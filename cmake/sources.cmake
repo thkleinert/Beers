@@ -152,6 +152,7 @@ set(highs_sources
     ../third_party/highs/highs/ipm/IpxWrapper.cpp
     ../beers/forked/lp_data/BeersSimplexSolver.cpp
     ../beers/forked/lp_data/Highs.cpp
+    ../beers/lp_data/FeatureControlTable.cpp
     ../beers/lp_data/SolverBilevelMembers.cpp
     ../beers/lp_data/SolverSimplexMembers.cpp
     ../third_party/highs/highs/lp_data/HighsCallback.cpp
@@ -286,7 +287,8 @@ set(highs_sources
     ../beers/core/dual_bound_provider.cpp
     ../beers/core/dvs_driver.cpp
     ../beers/core/env_settings.cpp
-    ../beers/core/feature_controls.cpp
+    ../beers/core/feature_control_banner.cpp
+    ../beers/core/retired_environment.cpp
     ../beers/core/gated_network_structure.cpp
     ../beers/core/greedy_driver.cpp
     ../beers/core/heuristic_budget.cpp
@@ -318,7 +320,7 @@ set(highs_sources
     ../beers/data/model_ops.cpp
     ../beers/data/instance_data.cpp
     ../beers/data/instance_loader.cpp
-    ../beers/data/log_layout.cpp
+    ../beers/util/log_layout.cpp
     ../beers/data/model_builder.cpp
     ../beers/padm/padm_heuristic.cpp
     ../beers/padm/padm_block.cpp
@@ -394,6 +396,7 @@ set(highs_headers
     ../third_party/highs/highs/lp_data/HighsInfo.h
     ../third_party/highs/highs/lp_data/HighsInfoDebug.h
     ../beers/forked/lp_data/HighsLp.h
+    ../beers/lp_data/FeatureControlTable.h
     ../third_party/highs/highs/lp_data/HighsLpSolverObject.h
     ../third_party/highs/highs/lp_data/HighsLpUtils.h
     ../third_party/highs/highs/lp_data/HighsModelUtils.h
@@ -526,6 +529,8 @@ set(highs_headers
     ../beers/core/candidate_injector.h
     ../beers/core/dual_vertex_search.h
     ../beers/core/env_settings.h
+    ../beers/core/feature_control_banner.h
+    ../beers/core/retired_environment.h
     ../beers/core/dual_bound_provider.h
     ../beers/core/dvs_driver.h
     ../beers/core/gated_network_structure.h
@@ -690,6 +695,7 @@ set(beers_support_headers
     ../beers/data/sparse_vector.hpp
     ../beers/data/variable_vector.hpp
     ../beers/lp/LpTypes.h
+    ../beers/lp_data/FeatureControlTable.h
     ../beers/lp_iface/BeersHighsConversions.h
     ../beers/lp_iface/BeersObjectLp.h
     ../beers/lp_iface/LpRouteTally.h

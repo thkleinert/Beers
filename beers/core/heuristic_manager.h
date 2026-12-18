@@ -95,7 +95,7 @@ namespace beers { namespace core {
       void
       configure_root_engines(const InstanceData& data,
                              const PadmRootOptions& opts,
-                             const FeatureControlFields& features);
+                             const util::FeatureControlFields& features);
       // The effective bounds and the leader twins every engine reads
       // (heuristic_facts.h); a run's point-in-hand test is on its round,
       // RoundPoints.

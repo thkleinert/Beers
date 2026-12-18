@@ -44,8 +44,8 @@ namespace beers
       DvsDriver::dvs_budget_mode(DualVertexSearch::Params& P,
                                  const HighsCallbackOutput* data_out) const
       {
-        P.det = det_effort();
-        P.ticks_per_sec = det_ticks_per_sec();
+        P.det = util::det_effort();
+        P.ticks_per_sec = util::det_ticks_per_sec();
         P.wall_cap =
           double(std::max(Real(0), budget_.wall_left(data_out)));
         // Hard wall safety clamp relative to the cap (kHeurWallFactor): the
@@ -172,7 +172,7 @@ namespace beers
                     int(P.start_presolve), st.t_lp, st.t_move, st.t_ftran,
                     st.cache_hits, st.ticks, st.effort, double(dc.secs),
                     double(data_out->synthetic_ticks)
-                      / double(det_ticks_per_sec()), st.max_dry,
+                      / double(util::det_ticks_per_sec()), st.max_dry,
                     st.int_fixed, st.int_row_viol);
           }
         results_.record_heur_result(
@@ -452,7 +452,7 @@ namespace beers
         // The early no-point fallback is the no-point search, run early.
         const bool early_fb = options_.features.bilevel_dvs_no_point;
         const double root_eff =
-          double(data_out->synthetic_ticks) / double(det_ticks_per_sec());
+          double(data_out->synthetic_ticks) / double(util::det_ticks_per_sec());
         const bool skip_root_cost = root_eff > rootlp_cost_max * dvs_rootlp_time;
         const std::size_t n0 = cands.size();
         bool nopoint_ran = false;

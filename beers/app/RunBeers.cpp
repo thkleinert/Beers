@@ -22,7 +22,8 @@
 #include <utility>
 #include <vector>
 
-#include <beers/util/feature_controls.h>
+#include <beers/core/env_settings.h>
+#include <beers/lp_data/FeatureControlTable.h>
 #include <beers/core/kkt_reformulation.h>
 #include <beers/core/solver.h>
 #include <beers/core/status_codes.hpp>
@@ -115,7 +116,7 @@ main(int argc, char** argv)
 {
   // The environment is checked before anything else: a retired variable,
   // a value its kind does not accept and an unknown BEERS_* name stop the
-  // run (environment_error, feature_controls.h).
+  // run (environment_error, beers/core/env_settings.h).
   const beers::core::EnvironmentCheck env_check;
   if (!env_check.error().empty())
     {
@@ -371,9 +372,9 @@ main(int argc, char** argv)
           {
             // Shorthand for the option bilevel_simplex_solver, appended to
             // the option list in place.
-            const beers::core::FeatureControl* control =
-                beers::core::find_feature_control("bilevel_simplex_solver");
-            if (!beers::core::feature_control_value_allowed(*control, optarg))
+            const beers::FeatureControl* control =
+                beers::find_feature_control("bilevel_simplex_solver");
+            if (!beers::feature_control_value_allowed(*control, optarg))
               {
                 std::cerr << "Invalid --simplex '" << optarg
                           << "': expected beers-lp or highs\n" << usage_string

@@ -1,34 +1,26 @@
-// -----------------------------------------------------------------------------
-/// @file
-/// @brief  The feature-control table (see feature_controls.h) and the
-///         functions derived from it.
-///
-/// @author  Thomas Kleinert
-// -----------------------------------------------------------------------------
-
-#include <beers/util/feature_controls.h>
-#include <beers/util/env_flag.hpp>
+/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+/*                                                                       */
+/*    This file is part of the HiGHS linear optimization suite           */
+/*                                                                       */
+/*    Available as open-source under the MIT License                     */
+/*                                                                       */
+/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+/**@file beers/lp_data/FeatureControlTable.cpp
+ * @brief The feature-control table (FeatureControlTable.h) and the functions
+ * derived from it.
+ */
+#include "beers/lp_data/FeatureControlTable.h"
 
 #include <algorithm>
-#include <cstdlib>
-#include <iterator>
-#include <set>
-#if defined(_WIN32)
-#include <stdlib.h>       // _environ
-#elif defined(__APPLE__)
-#include <crt_externs.h>  // _NSGetEnviron(); macOS headers never declare environ
-#else
-#include <unistd.h>       // environ
-#endif
 
 #include "beers/node/node_relaxation_registry.h"
 #include "lp_data/HighsOptions.h"
 
-namespace beers::core
+namespace beers
 {
   namespace
   {
-    using F = FeatureControlFields;
+    using F = util::FeatureControlFields;
 
     FeatureControl
     on_off(const char* name, bool F::*field, const char* description,
@@ -75,114 +67,6 @@ namespace beers::core
     // What a node-LP control needs: the Beers LP engine as the simplex
     // solver.
     const char* const kNeedsBeersLp = "bilevel_simplex_solver=beers-lp";
-
-    // Environment variables removed earlier without a replacement option:
-    // their value is fixed in the code now.  They stay here so that a
-    // script that still sets one stops instead of measuring the defaults.
-    const char* const kRemovedEnvironment[] = {
-      "HBS_EQ_DEFER", "HBS_COMPL_ROWDIRTY", "HBS_FBBT_INFMARK",
-      "HBS_LAMBDA_CLEANUP_RANK", "HBS_FACE_CANON", "HBS_CUT_ANCHOR_MINSHIFT",
-      "HBS_CUT_MINSCORE_LOW", "HBS_SD_ONEFACET_SHORTCUT",
-      "HBS_SD_ROOT_AGG_ONLY_FAM", "HBS_GREEDY_COUPLING_GATES_COMPLETION",
-      "HBS_GREEDY_CUMULATIVE_CLOCK", "HBS_GREEDY_DOMBOUND_SHIFT",
-      "HBS_PADM_DUAL_BOUNDS", "HBS_HEUR_POOL_K", "HBS_HEUR_WALL_STOP",
-      "HBS_ROOT_PRIMAL", "HBS_TREE_ASYNC", "HBS_PARALLEL_START_SECS",
-      "HBS_PARALLEL_START_NODES", "HIGHS_COMPL_FBBT_BUDGET",
-      "HBS_COMPL_PROBE_PAIRSAFE", "HBS_COMPL_PROBE_MAXFRUITLESS",
-      "HIGHS_COMPL_PROBE_TIME", "HIGHS_COMPL_PROBE_MIN_FOLLOWUP",
-      "HIGHS_COMPL_PROBE_STALL_FRAC", "HIGHS_COMPL_PROBE_STALL_MIN",
-      "HIGHS_COMPL_PROBE_STALL_MAX", "HBS_PROBE_TAIL_MIN", "HBS_PROBE_CAPOUT",
-      "HBS_PROBE_ITERLIMIT", "HBS_PROBE_PROPSWEEP", "HBS_PROBE_PROPSWEEP_WORK",
-      "HIGHS_COMPL_PROP_DYN",
-      "HBS_USERSOL_REPAIR_ITERS", "HBS_CUT_ROOT_LIMIT",
-      "HBS_SEP_BOUND_STALL_K", "HIGHS_COMPL_DYN", "HIGHS_COMPL_TILT",
-      "HIGHS_COMPL_TILT_L", "HBS_CUT_TILT_BESTOF", "HBS_CUT_MINSCORE",
-      "HBS_CUT_MINSCORE_DEPTH", "HBS_CUT_MINSCORE_F0", "HIGHS_COMPL_CAND_MULT",
-      "HIGHS_COMPL_PAR", "HIGHS_COMPL_GLOBALIZE_MINREL",
-      "HIGHS_COMPL_GLOBALIZE_MAXDEAD", "HBS_SD_ONEFACET_MIN_NNZ",
-      "HBS_R_COMPL_OES", "HBS_SD_VACUOUS_SEED",
-      "HBS_GREEDY_COUPLING_MAX", "HBS_GREEDY_FOLL_PRESOLVE", "HBS_FC_HPR_SEED",
-      "HBS_ROUND_SECS", "HBS_ROUND_TRIES", "HBS_PADM_SEED",
-      "HBS_PADM_LANES_MAX_NNZ", "HBS_PADM_PROBE_MAX", "HBS_PADM_NOPOINT_CAP",
-      "HBS_DVS_EARLY_NOPOINT", "HBS_DVS_DRY", "HBS_DVS_SEEDED_DRY",
-      "HBS_DVS_ROOTLP_DRY_MIN", "HBS_DVS_NOPOINT_TIME", "HBS_DVS_MAX_NNZ",
-      "HBS_CLNS_NODES", "HBS_CLNS_TIME", "HBS_CLNS_LADDER",
-      "HBS_REPAIR_PERSIST", "HBS_HEUR_SKIP_GAP", "HBS_HEUR_WALL_CLAMP",
-      "HBS_NODE_HEUR_POOL_FRAC", "HBS_PAIR_RESTART_GAPFRAC",
-      "HBS_PAIR_RESTART_MAX", "HBS_PAIR_RESTART_TREEWT",
-      "HBS_ROOT_RACE_LANES", "HBS_ROOT_RACE_GRACE", "HBS_ROOT_RACE_MAX_NNZ",
-      "HBS_TREE_ASYNC_MIN_OPEN", "HBS_TREE_ASYNC_HEARTBEAT", "HBS_PLUNGE",
-      "HBS_TREE_WORKERS",
-      // The node-LP engine's kernel, lane and probe-route settings.
-      "HBS_PIN_CACHE_ENTRIES", "HBS_PIN_CLEANUP_CAP",
-      "HBS_PIN_CLEANUP_CAP_MIN", "HBS_PIN_CLEANUP_PERTURB_ROWS",
-      "HBS_PIN_CUTOFF_BACKOFF", "HBS_PIN_CUTOFF_MARGIN",
-      "HBS_PIN_CUTOFF_SCREEN_EVERY", "HBS_PIN_DENSE_RATIO",
-      "HBS_PIN_ELIG_DIFF", "HBS_PIN_ETA_SHARE", "HBS_PIN_FRESH_OBJ_ERROR",
-      "HBS_PIN_FT_LARGE", "HBS_PIN_FT_MULT", "HBS_PIN_MAX_UPDATES",
-      "HBS_PIN_NOISE_REFINES", "HBS_PIN_PERTURB", "HBS_PIN_PERTURB_FREE_MIN",
-      "HBS_PIN_PERTURB_FREE_SHARE", "HBS_PIN_PHASE1_FREE_BOUND",
-      "HBS_PIN_PHASE1_FREE_BOX", "HBS_PIN_PHASE1_LARGE_ROWS",
-      "HBS_PIN_POLISH", "HBS_PIN_PRIMAL_PERTURB",
-      "HBS_PIN_PROBE_CHAIN_CAPPED_ROWS", "HBS_PIN_PROBE_COPIES",
-      "HBS_PIN_PROBE_NATIVE_NNZ", "HBS_PIN_PROBE_NATIVE_ROWS",
-      "HBS_PIN_PROBE_REBASE_CAP", "HBS_PIN_PROBE_ROUTE", "HBS_PIN_RAY_EXEMPT",
-      "HBS_PIN_REFACTOR_EXTEND_MAX", "HBS_PIN_REFACTOR_EXTEND_MIN",
-      "HBS_PIN_ROWWISE_DUALS", "HBS_PIN_SCALE_DENSE",
-      "HBS_PIN_SCALE_DENSE_MAXSHARE", "HBS_PIN_SCALE_DENSE_MIN",
-      "HBS_PIN_SCALE_DENSE_MINNZ", "HBS_PIN_SCALE_DENSE_ROWMAX",
-      "HBS_PIN_SEPA_ROUTE", "HBS_PIN_SHIFT_MARGIN_SCALE", "HBS_PIN_TIE_AFTER",
-      "HBS_PIN_TIE_BREAK", "HBS_PIN_TIE_BREAK_LARGE",
-      "HBS_PIN_TIE_PERTURBED_MININF", "HBS_PIN_TIE_PINNED",
-      "HBS_PIN_TIE_PINNED_MAX_FREE", "HBS_PIN_TIE_PINNED_ROWS",
-      "HBS_PIN_TIE_SCALE", "HBS_PIN_TIE_SCALE_LARGE", "HBS_PIN_UNBOXED_TOL",
-      "HBS_PIN_UNBOXED_TOL_LARGE", "HBS_PROBE_CAPOUT_MISSRUN",
-      "HBS_PROBE_VALUE_GATE",
-      // The sample parameters of the probe route's removed wall-rate
-      // guard: the engine answers every probe LP.
-      "BEERS_LP_PROBE_GUARD_RATIO", "BEERS_LP_PROBE_GUARD_ITERS",
-      "BEERS_LP_PROBE_GUARD_FLOOR_US",
-      // The budgeted arm of the root candidate polish: the polish runs
-      // outside the root-heuristic budget.
-      "BEERS_HEUR_ROUND_BUDGETED",
-      // The window and the threshold of the cut-usefulness detector.
-      "BEERS_CUTUSE_WINDOW", "BEERS_CUTUSE_MINFRAC",
-      // The simplex choice of PADM's warm re-solves: they run the primal
-      // simplex.
-      "BEERS_PADM_DUAL_RESOLVE",
-      // A fixed byte bound of the node route's checkpoint cache: the bound
-      // scales with the largest entry.
-      "BEERS_LP_CACHE_MB",
-      // The row bound of the engine's entry perturbation: a constant of the
-      // engine (Config::perturbMaxRows).
-      "BEERS_LP_PERTURB_MAX_ROWS",
-      // The pool draw of the root completion: the completion is bounded by
-      // the wall deadline and the effort left.
-      "BEERS_HEUR_COMPLETION_UNCAPPED",
-      // The root pool's fraction of the time limit and the node
-      // heuristics' warm-up: the heuristic ledger (#461) sizes every
-      // engine's effort from the solve's work.
-      "BEERS_HEUR_POOL_FRAC", "BEERS_NODE_HEUR_START",
-      // The node query frequency under its environment names: the solver
-      // sets it on the KKT model (node PADM, the registered node
-      // heuristics), and code that drives a solver object sets it through
-      // Highs::setMipNodeQueryFrequency; it is not an environment setting.
-      "BEERS_USERSOL_NODE_FREQ", "HIGHS_USERSOL_NODE_FREQ",
-    };
-
-    // What the retired-variable error adds for a variable whose value meant
-    // more than on/off: where that part of the value is set now.
-    const char*
-    retired_hint(const std::string& name)
-    {
-      if (name == "HBS_PADM")
-        return "; its stopping mode is the flag -P first | stationary | "
-               "improve, and -P off switches root and node PADM off";
-      if (name == "HBS_PADM_NODE")
-        return "; on runs node PADM at every 50th evaluated open node, and "
-               "another frequency is the C++ API's Options::padm_node_freq";
-      return "";
-    }
   } // namespace
 
   const std::vector<FeatureControl>&
@@ -476,9 +360,9 @@ namespace beers::core
 
   void
   register_feature_control_records(std::vector<OptionRecord*>& records,
-                                   FeatureControlFields& fields)
+                                   util::FeatureControlFields& fields)
   {
-    static const FeatureControlFields kDefaults;
+    static const util::FeatureControlFields kDefaults;
     const bool advanced = false;
     for (const FeatureControl& c : feature_controls())
       {
@@ -490,7 +374,7 @@ namespace beers::core
           {
             const std::string& pinned = simplex_solver_process_default();
             const bool solver =
-                c.string_field == &FeatureControlFields::bilevel_simplex_solver;
+                c.string_field == &util::FeatureControlFields::bilevel_simplex_solver;
             records.push_back(new OptionRecordString(
                 c.name, c.description, advanced, &(fields.*c.string_field),
                 solver && !pinned.empty() ? pinned
@@ -504,7 +388,7 @@ namespace beers::core
   }
 
   std::string
-  feature_control_value(const FeatureControlFields& fields,
+  feature_control_value(const util::FeatureControlFields& fields,
                         const FeatureControl& control)
   {
     if (control.type == FeatureControlType::kBool)
@@ -517,12 +401,12 @@ namespace beers::core
   std::string
   feature_control_default(const FeatureControl& control)
   {
-    static const FeatureControlFields kDefaults;
+    static const util::FeatureControlFields kDefaults;
     return feature_control_value(kDefaults, control);
   }
 
   std::vector<std::pair<std::string, std::string>>
-  simplex_solver_controls(const FeatureControlFields& fields)
+  simplex_solver_controls(const util::FeatureControlFields& fields)
   {
     static const std::string kSolver = "bilevel_simplex_solver";
     std::vector<std::pair<std::string, std::string>> out;
@@ -568,220 +452,12 @@ namespace beers::core
   }
 
   bool
-  feature_controls_equal(const FeatureControlFields& a,
-                         const FeatureControlFields& b)
+  feature_controls_equal(const util::FeatureControlFields& a,
+                         const util::FeatureControlFields& b)
   {
     for (const FeatureControl& c : feature_controls())
       if (feature_control_value(a, c) != feature_control_value(b, c))
         return false;
     return true;
   }
-
-  namespace
-  {
-    std::vector<std::string>
-    split_names(const char* list)
-    {
-      std::vector<std::string> out;
-      const std::string l(list);
-      std::size_t start = 0;
-      while (start < l.size())
-        {
-          std::size_t end = l.find(' ', start);
-          if (end == std::string::npos) end = l.size();
-          if (end > start) out.push_back(l.substr(start, end - start));
-          start = end + 1;
-        }
-      return out;
-    }
-
-    bool
-    control_on(const FeatureControlFields& fields, const FeatureControl& c)
-    {
-      if (c.type == FeatureControlType::kString)
-        return fields.*c.string_field != feature_control_default(c);
-      return c.type == FeatureControlType::kBool ? fields.*c.bool_field
-                                                 : fields.*c.mask_field != 0;
-    }
-  } // namespace
-
-  std::string
-  feature_control_inactive_reason(const FeatureControlFields& fields,
-                                  const FeatureControl& c, int threads)
-  {
-    if (c.parallel && threads == 1) return "one thread";
-    if (!control_on(fields, c)) return "";
-    for (const std::string& r : split_names(c.requires))
-      {
-        // `name=value`: a string control that must have that value.
-        const std::size_t eq = r.find('=');
-        const FeatureControl* dep = find_feature_control(r.substr(0, eq));
-        if (!dep) continue;
-        if (eq != std::string::npos
-                ? feature_control_value(fields, *dep) != r.substr(eq + 1)
-                : !control_on(fields, *dep))
-          return "needs " + r;
-      }
-    return "";
-  }
-
-  std::vector<std::string>
-  feature_control_banner_rows(
-      const FeatureControlFields& fields, int threads,
-      bool (*from_preset)(const std::string& name, const void* ctx),
-      const void* ctx)
-  {
-    std::vector<std::string> rows;
-    for (const FeatureControl& c : feature_controls())
-      {
-        const std::string value = feature_control_value(fields, c);
-        if (value == feature_control_default(c)) continue;
-        std::string origin = from_preset(c.name, ctx) ? "preset" : "explicit";
-        if (c.type == FeatureControlType::kString && c.known_values)
-          {
-            const std::vector<std::string> known = c.known_values();
-            if (std::find(known.begin(), known.end(), value) == known.end())
-              origin += "; not registered, uses " + feature_control_default(c);
-          }
-        rows.push_back(std::string(c.name) + "=" + value + " (" + origin + ")");
-      }
-    if (rows.empty()) rows.push_back("all defaults");
-    // No-effect rows, one per reason, in table order.  A (non-parallel)
-    // control that is off itself is not listed: its setting is what the
-    // run does.
-    std::vector<std::pair<std::string, std::string>> groups;  // reason, names
-    auto add = [&groups](const std::string& reason, const char* name) {
-      for (auto& g : groups)
-        if (g.first == reason)
-          {
-            g.second += std::string(", ") + name;
-            return;
-          }
-      groups.emplace_back(reason, name);
-    };
-    for (const FeatureControl& c : feature_controls())
-      {
-        const std::string reason = feature_control_inactive_reason(fields, c, threads);
-        if (!reason.empty()) add(reason, c.name);
-      }
-    for (const auto& g : groups)
-      rows.push_back("no effect (" + g.first + "): " + g.second);
-    return rows;
-  }
-
-  std::string
-  feature_control_usage_error(
-      const FeatureControlFields& fields, int threads,
-      bool (*explicitly_on)(const std::string& name, const void* ctx),
-      const void* ctx)
-  {
-    if (threads != 1) return "";
-    std::string msg;
-    for (const FeatureControl& c : feature_controls())
-      if (c.parallel && control_on(fields, c) && explicitly_on(c.name, ctx))
-        msg += std::string("Error: ") + c.name +
-               "=on has no effect in a run with one thread; use -j >= 2 "
-               "(or leave the control at its default).\n";
-    return msg;
-  }
-
-  std::string
-  renamed_environment_name(const std::string& name)
-  {
-    // The solver's environment variables were HBS_*, the MIP layer's own
-    // ones HIGHS_COMPL_* (HIGHS_USERSOL_NODE_FREQ is a removed name, see
-    // removed_environment_names), and PADM's two
-    // PADM_DUAL_RESOLVE and PADM_SOLVER_LOG, until Beers; they are BEERS_*
-    // now (PADM's keep their PADM_ after the new prefix).  The node-LP
-    // engine's HBS_PIN_* ones are BEERS_LP_*.
-    if (name.rfind("HBS_PIN_", 0) == 0) return "BEERS_LP_" + name.substr(8);
-    if (name.rfind("HBS_", 0) == 0) return "BEERS_" + name.substr(4);
-    if (name.rfind("HIGHS_COMPL_", 0) == 0)
-      return "BEERS_" + name.substr(6);
-    if (name == "PADM_DUAL_RESOLVE" || name == "PADM_SOLVER_LOG")
-      return "BEERS_" + name;
-    return "";
-  }
-
-  std::string
-  retired_environment_error()
-  {
-    std::set<std::string> reported;
-    return retired_environment_error(reported);
-  }
-
-  std::string
-  retired_environment_error(std::set<std::string>& reported)
-  {
-    std::string msg;
-    for (const FeatureControl& c : feature_controls())
-      {
-        // `replaces` lists environment names and flags; only the former
-        // can be set in the environment.
-        const std::string list(c.replaces);
-        std::size_t start = 0;
-        while (start < list.size())
-          {
-            std::size_t end = list.find(' ', start);
-            if (end == std::string::npos) end = list.size();
-            const std::string name = list.substr(start, end - start);
-            start = end + 1;
-            if (name.empty() || name[0] == '-') continue;
-            if (::beers::util::beers_env_value(name.c_str()) &&
-                reported.insert(name).second)
-              msg += "Error: the environment variable " + name +
-                     " is no longer read; use the solver option " + c.name +
-                     " instead (-o " + c.name + "=<value>)" +
-                     retired_hint(name) + ".\n";
-          }
-      }
-    for (const std::string& name : removed_environment_names())
-      if (::beers::util::beers_env_value(name.c_str()) &&
-          reported.insert(name).second)
-        {
-          if (name == "BEERS_USERSOL_NODE_FREQ" ||
-              name == "HIGHS_USERSOL_NODE_FREQ")
-            msg += "Error: the environment variable " + name +
-                   " is not a setting: the solver sets the node cadence of "
-                   "its heuristics itself (node PADM, the registered node "
-                   "heuristics), and code that drives a solver object sets "
-                   "it with Highs::setMipNodeQueryFrequency; unset it.\n";
-          else
-            msg += "Error: the environment variable " + name +
-                   " was removed and its value is fixed in the code; unset "
-                   "it.\n";
-        }
-    // Any other name under an old prefix: the solver reads it only under
-    // its new spelling.
-#if defined(_WIN32)
-    char** env = _environ;
-#elif defined(__APPLE__)
-    char** env = *_NSGetEnviron();
-#else
-    char** env = environ;
-#endif
-    std::set<std::string> renamed;
-    for (; env && *env; ++env)
-      {
-        const std::string kv(*env);
-        const std::string name = kv.substr(0, kv.find('='));
-        const std::string now = renamed_environment_name(name);
-        if (!now.empty() && !reported.count(name)) renamed.insert(name);
-      }
-    reported.insert(renamed.begin(), renamed.end());
-    for (const std::string& name : renamed)
-      msg += "Error: the environment variable " + name +
-             " is no longer read: environment variables now use the prefix "
-             "BEERS_; " + name + " would be " +
-             renamed_environment_name(name) + ".\n";
-    return msg;
-  }
-
-  const std::vector<std::string>&
-  removed_environment_names()
-  {
-    static const std::vector<std::string> kNames(
-        std::begin(kRemovedEnvironment), std::end(kRemovedEnvironment));
-    return kNames;
-  }
-} // namespace beers::core
+} // namespace beers

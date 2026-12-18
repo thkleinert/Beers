@@ -219,11 +219,15 @@ drivers and the state it reads, not the whole `HeuristicManager`. No structural 
   `BEERS_LAMBDA_CLEANUP_NONCAND_W`, `BEERS_DETERMINISTIC` and
   `BEERS_TICKS_PER_SEC` are latched per process, `BEERS_SD_GATE_MIX` is read
   on every call.
-- **`beers/util` is a leaf only at header level.** The bodies of its headers
-  live in `beers/data/log_layout.cpp` and `beers/core/feature_controls.cpp`;
-  the latter is the option table, the banner text and the environment check
-  in one file. Three headers that live in `beers/util` declare their
-  contents in `namespace beers::core`.
+- **The environment check sits in `beers/core`, its callers below it.**
+  `beers_env_validated` (`beers/util/env_flag.hpp`) is defined in
+  `beers/core/env_settings.cpp`, next to the count of passed entry checks
+  that `EnvironmentCheck` keeps (the one exception of the util-body rule of
+  `check_layers.py`), and the solver object's library entries
+  (`beers/forked/lp_data/Highs.cpp`, `HighsInterface.cpp`) include
+  `beers/core/env_settings.h` for the check (two known exceptions). Moving
+  the check below the kernel moves the table of the `BEERS_*` variables
+  with it; its check of a dump selection reads `beers/lp_iface`.
 - **The search decodes the node relaxation's start handle**, which the
   interface calls opaque (`DefaultNodeRelaxation::startBasis` in the forked
   search), and the branching code reaches the cleanup worker with a

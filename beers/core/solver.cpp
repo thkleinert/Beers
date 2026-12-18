@@ -14,7 +14,9 @@
 #include <beers/core/kkt_model.h>
 #include <beers/core/solver_heuristics.h>
 
-#include <beers/util/feature_controls.h>
+#include <beers/core/env_settings.h>
+#include <beers/core/feature_control_banner.h>
+#include <beers/lp_data/FeatureControlTable.h>
 
 #include <algorithm>
 #include <iomanip>
@@ -89,12 +91,12 @@ Solver::solve(const Options& options)
           throw std::invalid_argument(usage);
         // The solving report's LP-route block counts this solve only.
         lpRouteTallyReset();
-        if (det_effort() && (!(det_ticks_per_sec() > 0) ||
-                             !std::isfinite(det_ticks_per_sec())))
+        if (util::det_effort() && (!(util::det_ticks_per_sec() > 0) ||
+                             !std::isfinite(util::det_ticks_per_sec())))
           {
             throw std::invalid_argument(
               ::beers::util::beers_env_quoted(
-                "BEERS_TICKS_PER_SEC", det_ticks_setting().text.c_str()) +
+                "BEERS_TICKS_PER_SEC", util::det_ticks_setting().text.c_str()) +
               " is not a finite positive number");
           }
         const auto preparation = prepare(options);
@@ -158,7 +160,7 @@ Solver::prepare(const Options& options)
 static std::string
 peak_memory_row()
       {
-        const double mb = beers::memory_probe::peakRssMb();
+        const double mb = beers::util::memory_probe::peakRssMb();
         if (mb < 0.0) return std::string();
         char buf[64];
         std::snprintf(buf, sizeof(buf), "%.0f MB", mb);
@@ -239,7 +241,7 @@ Solver::build_reformulation(const Options& options,
         // The feature controls of this run, from the same list: the
         // presolve and the model build below read them before configure()
         // applies the list to the KKT model.
-        const FeatureControlFields features = option_probe.getOptions();
+        const util::FeatureControlFields features = option_probe.getOptions();
         problem_.model().set_feature_controls(features);
         ll_options.features = features;
         if (features.bilevel_follower_unboundedness_check)
@@ -247,7 +249,7 @@ Solver::build_reformulation(const Options& options,
             HighsInt effective_threads = 0;
             option_probe.getOptionValue("threads", effective_threads);
             ll_options.check_follower_unboundedness = true;
-            ll_options.deterministic_recession = det_effort();
+            ll_options.deterministic_recession = util::det_effort();
             ll_options.follower_unboundedness_time_limit =
                 options.follower_unboundedness_time_limit();
             ll_options.threads = int(effective_threads);
@@ -422,7 +424,7 @@ Solver::setup_heuristics(const Options& options,
         {
           // bilevel_padm_root and bilevel_padm_node are independent: node
           // PADM builds its own instance when no root run did.
-          const FeatureControlFields& features = problem_.model().feature_controls();
+          const util::FeatureControlFields& features = problem_.model().feature_controls();
           if (options.padm_mode() < 1 || options.padm_mode() > 3)
             throw std::invalid_argument(
                 "padm_mode must be 1, 2 or 3; switch root PADM off with "
@@ -653,18 +655,18 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
           {
             std::ostringstream cap;
             cap << options.follower_unboundedness_time_limit()
-                << (det_effort() ? " nominal work s" : " s wall time");
+                << (util::det_effort() ? " nominal work s" : " s wall time");
             beers::util::log_out() << lg::log_row("Follower check", "unboundedness, budget " + cap.str());
           }
         const Count effective_threads = run_threads(resolved);
         std::string threads = std::to_string((long long)effective_threads);
         if (scheduling.threads_automatic) threads += " (automatic)";
         beers::util::log_out() << lg::log_row("Threads", threads);
-        const bool deterministic = det_effort() && effective_threads == 1;
+        const bool deterministic = util::det_effort() && effective_threads == 1;
         beers::util::log_out() << lg::log_row("Deterministic", deterministic ? "yes" : "no");
         if (verbose)
           beers::util::log_out() << lg::log_row("Budget policy",
-            std::string(det_effort() ? "LP work budgets" : "wall time budgets") +
+            std::string(util::det_effort() ? "LP work budgets" : "wall time budgets") +
             (effective_threads == 1 ? ", serial scheduling" : ", parallel scheduling"));
         // Tree parallelism is its own switch (bilevel_parallel_tree);
         // say so whenever there is more than one thread, so a -j run

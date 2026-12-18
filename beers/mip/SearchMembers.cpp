@@ -261,7 +261,7 @@ HighsSearch::PinRoundExit HighsSearch::lambdaProbePinRound(
 // loses no solution, instead of being closed.
 void HighsSearch::offerPairsOfUnansweredNode(const NodeData& currnode) {
   const bool engine_lp =
-      ::beers::core::beers_lp_selected(*mipsolver.options_mip_);
+      ::beers::util::beers_lp_selected(*mipsolver.options_mip_);
   if (engine_lp && currnode.branchingdecision.column == -1 &&
       relaxation_->lastOutcome().status == beers::NodeSolveStatus::kNotSolved &&
       relaxation_->lastOutcome().point) {
