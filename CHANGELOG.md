@@ -92,6 +92,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   times, LP-iteration breakdown and synthetic ticks, and the table's
   terminal styling (`displayHeader`, `displayRowStyle`); the log is
   unchanged.
+- The Beers steps of `runSetup`, `queryExternalSolution` and
+  `performRestart` are members of the MIP data: the bilevel rules of the
+  symmetry gate and the model sentence, the scope of the hook or callback
+  invocation (`UserSolutionCallbackScope`) and the certified callback
+  incumbent, the bilevel annotations carried across a restart's rebuild
+  (`RestartAnnotations`) and the comparison of the rebuild with the model
+  it replaces (`RestartRebuildCheck`); behaviour and log are unchanged.
 - `beers/util` is a leaf: the bodies of its headers are in `beers/util`
   (`log_layout.cpp`), and its headers declare their contents in
   `beers::util` (`FeatureControlFields` and the cut-lane helpers,
