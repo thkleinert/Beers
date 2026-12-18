@@ -902,6 +902,20 @@ void BeersLpRoutes::failColdStagesForTesting(int stages) {
   route_->cold().failStagesForTesting(stages);
 }
 
+bool BeersLpRoutes::nodeAnswerForTesting(const beers::lp::Result& res,
+                                         LpSolveResult& result) const {
+  if (!route_->hasLive() || !route_->nodeEngine()) return false;
+  route_->answerForTesting(res, result);
+  return true;
+}
+
+bool BeersLpRoutes::cleanupAnswerForTesting(const LpSolveRequest& request,
+                                            const beers::lp::Result& res,
+                                            LpSolveResult& result) {
+  if (!clean_->engine()) return false;
+  return clean_->answerForTesting(request, res, result);
+}
+
 void BeersLpRoutes::beforeRoutesForTesting(void (*hook)()) {
   test_before_routes_ = hook;
 }

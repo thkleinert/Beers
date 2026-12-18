@@ -32,6 +32,7 @@ namespace beers { namespace lp {
 class DualSimplex;
 struct Checkpoint;
 struct Request;
+struct Result;
 }}
 
 // What the engine implementation did so far (BeersSimplex::counts(), for
@@ -62,6 +63,11 @@ class BeersSimplexOwnEngine {
   ~BeersSimplexOwnEngine();
   BeersSimplexOwnEngine(const BeersSimplexOwnEngine&) = delete;
   BeersSimplexOwnEngine& operator=(const BeersSimplexOwnEngine&) = delete;
+
+  // An engine answer the object may report (its model status:
+  // lp_iface_conversions::modelStatusOfEngine); anything else is left
+  // unanswered.
+  static bool answered(const beers::lp::Result& res);
 
   // solve(kind) once the routes handed their live state over and the call
   // is counted: the engine's solve of the object's LP of that kind, its
