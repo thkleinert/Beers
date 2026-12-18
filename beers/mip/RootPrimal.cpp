@@ -559,7 +559,7 @@ void HighsMipSolverData::rootLambdaOverlayAtHook(
 
 void HighsMipSolverData::rootLambdaOverlay(const std::vector<double>& sol,
                                            const char* origin) {
-  if (mipsolver.submip || !lambda_cleanup_.built)
+  if (mipsolver.submip || !lambda_cleanup_->built)
     return;
   if (!mipsolver.model_->bilevel_.hasComplementarityPairs() ||
       getDomain().infeasible())
@@ -587,7 +587,7 @@ void HighsMipSolverData::rootLambdaOverlay(const std::vector<double>& sol,
   // (neos-848589_0_100, neos-5114902-kasavu_50_50: 25-27 s each) summed to
   // 95 s for nothing.
   const double clamp_factor = 0.02;
-  LambdaCleanupWorker& w = root_overlay_worker_;
+  LambdaCleanupWorker& w = *root_overlay_worker_;
   const double ticks0 = w.ticks();
   const double rticks0 = repair_.ticks_;
   if (clamp_factor > 0.0) {
@@ -599,10 +599,10 @@ void HighsMipSolverData::rootLambdaOverlay(const std::vector<double>& sol,
     res = "lp-point";
   } else {
     std::vector<double> lc_dual, lc_float;
-    const LambdaCleanup::Result r = lambda_cleanup_.run(
-        *this, getDomain(), sol, root_overlay_worker_, lc_dual, &lc_float);
+    const LambdaCleanup::Result r = lambda_cleanup_->run(
+        *this, getDomain(), sol, *root_overlay_worker_, lc_dual, &lc_float);
     if (r == LambdaCleanup::Result::kCleaned) {
-      const LambdaCleanup& lc = lambda_cleanup_;
+      const LambdaCleanup& lc = *lambda_cleanup_;
       for (size_t c = 0; c < lc.float_cols.size(); ++c) {
         const HighsInt mc = lc.float_cols[c];
         if (mc >= 0 && mc < (HighsInt)overlay.size() && c < lc_float.size())

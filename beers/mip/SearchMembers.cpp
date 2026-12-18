@@ -17,6 +17,8 @@
 #include <numeric>
 
 #include "beers/util/feature_controls.h"
+#include "beers/mip/LambdaCleanup.h"
+#include "beers/mip/LambdaProbe.h"
 #include "beers/node/default_node_relaxation.h"
 #include "lp_data/HConst.h"
 #include "mip/HighsCutGeneration.h"
@@ -134,7 +136,7 @@ const std::vector<double>* HighsSearch::completeLeafLambda(
   // primal part (model bounds, minimal violation) before the point may be
   // claimed as a leaf.
   HighsMipSolverData& mipdata = *mipsolver.mipdata_;
-  LambdaCleanup& lc = mipdata.lambda_cleanup_;
+  LambdaCleanup& lc = *mipdata.lambda_cleanup_;
   if (lc.built) {
     if (!completionWorker_)
       completionWorker_.reset(new LambdaCleanupWorker());
@@ -203,7 +205,7 @@ void HighsSearch::tallyLambdaProbeLpWork(
     const beers::NodeSolveOutcome& outcome, const bool lprobe_reeval,
     const bool _lpp_stats,
     const std::chrono::steady_clock::time_point _lpp_c0) {
-  lambdaProbeWorker_.lp_ticks_all += outcome.work;
+  lambdaProbeWorker_->lp_ticks_all += outcome.work;
   if (_lpp_stats) {
     const LpSolveRoute r =
         lp ? lp->lastSolveRoute() : LpSolveRoute::kObject;
@@ -217,8 +219,8 @@ void HighsSearch::tallyLambdaProbeLpWork(
             .count());
   }
   if (!lprobe_reeval) {
-    lambdaProbeWorker_.lp_ticks += outcome.work;
-    ++lambdaProbeWorker_.lp_calls;
+    lambdaProbeWorker_->lp_ticks += outcome.work;
+    ++lambdaProbeWorker_->lp_calls;
   }
 }
 
@@ -231,7 +233,7 @@ HighsSearch::PinRoundExit HighsSearch::lambdaProbePinRound(
     const std::vector<double>& point, NodeData& currnode) {
   const bool clean_before = localdom.getChangedCols().empty();
   const HighsInt npin = lambdaProbeNode(
-      *mipsolver.mipdata_, lambdaProbeWorker_, localdom, point,
+      *mipsolver.mipdata_, *lambdaProbeWorker_, localdom, point,
       currnode.domgchgStackPos);
   // The probes' bound changes are undone, but their columns stay on the
   // changed list, which evaluateNode's redcost section reads as
@@ -247,7 +249,7 @@ HighsSearch::PinRoundExit HighsSearch::lambdaProbePinRound(
     return PinRoundExit::kPruned;
   }
   if (npin > 0) {
-    lambdaProbeWorker_.reeval_pending = true;
+    lambdaProbeWorker_->reeval_pending = true;
     return PinRoundExit::kReevaluate;
   }
   return PinRoundExit::kContinue;

@@ -29,6 +29,7 @@
 #include "beers/lp_iface/LpRouteTally.h"
 #include "beers/mip/ComplementarityBranching.h"
 #include "beers/mip/ComplementarityPairCheck.h"
+#include "beers/mip/LambdaCleanup.h"
 #include "beers/mip/MipSolverHelpers.h"
 #include "beers/mip/TreeSearchDriver.h"
 #include "beers/util/MemoryProbe.h"
@@ -304,7 +305,7 @@ if (!submip && beers::util::beers_env_on("BEERS_FACE_CANON_STATS", false)) {
 if (!submip && options_mip_->output_flag &&
     options_mip_->bilevel_dual_cleanup &&
     beers::util::beers_env_on("BEERS_LAMBDA_CLEANUP_STATS", false)) {
-  const auto& lc = mipdata_->lambda_cleanup_;
+  const auto& lc = *mipdata_->lambda_cleanup_;
   // repair_attempts_ in the gate too: the user-solution repair can fire at
   // the root of a solve that never branches (atlanta-ip closes at 0 nodes),
   // where calls_ is 0 and the line would otherwise be suppressed.

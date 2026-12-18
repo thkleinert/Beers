@@ -28,8 +28,6 @@
 #include "mip/HighsImplications.h"
 #include "beers/mip/ComplProbeState.h"
 #include "beers/mip/CutGlobalizeState.h"
-#include "beers/mip/LambdaCleanup.h"
-#include "beers/mip/LambdaProbe.h"
 #include "beers/mip/Forward.h"
 #include "beers/mip/PairRestartState.h"
 #include "beers/mip/RepairLp.h"
@@ -245,17 +243,20 @@ struct HighsMipSolverData {
   // structure plus cumulative stats. Rebuilt by runSetup after every
   // (re)presolve; each search's node relaxation owns its persistent cleanup
   // LP (see LambdaCleanupWorker), keyed to this structure's generation.
-  beers::mip::LambdaCleanup lambda_cleanup_;
+  // This and the next two members are created by the constructor and live
+  // as long as the solver data; held by pointer so that this header does not
+  // include beers/mip/LambdaCleanup.h and beers/mip/LambdaProbe.h.
+  std::unique_ptr<beers::mip::LambdaCleanup> lambda_cleanup_;
   // lambda-side node probing (bilevel_lambda_probing): the pair dual-column map,
   // rebuilt by runSetup after every (re)presolve.
-  beers::mip::LambdaProbe lambda_probe_;
+  std::unique_ptr<beers::mip::LambdaProbe> lambda_probe_;
   // bilevel_root_dual_overlay (default on, root primal stack): the lambda overlay of
   // HighsSearch's node evaluation, run on the ROOT LP point (global domain)
   // right before the first-root-LP and end-of-root heuristic call points, so
   // an overlay incumbent -- the tree's node-0 "D" -- is in hand before the
   // root portfolio / fallback spend anything.  Own cleanup worker
   // (persistent LP, warm across the two calls).
-  beers::mip::LambdaCleanupWorker root_overlay_worker_;
+  std::unique_ptr<beers::mip::LambdaCleanupWorker> root_overlay_worker_;
   // The root LP's cost, its outcome flags and the evaluateRootLp scope
   // counter (see RootLpFlags).
   beers::mip::RootLpFlags root_lp_;
@@ -402,6 +403,7 @@ struct HighsMipSolverData {
   HighsDebugSol debugSolution;
 
   HighsMipSolverData(HighsMipSolver& mipsolver);
+  ~HighsMipSolverData();
 
   bool solutionRowFeasible(const std::vector<double>& solution) const;
   HighsModelStatus feasibilityJump();

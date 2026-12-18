@@ -164,8 +164,8 @@ struct LambdaCleanupWorker {
   std::vector<double> applied_rl, applied_ru;
   // Per-call scratch buffers of LambdaCleanup::run, persisted here so
   // their heap capacity is reused across nodes.  Opaque: the pair-value
-  // element type lives in MipSolverDataTypes.h, which the forked
-  // HighsMipSolverData.h includes after this header.
+  // element type lives in MipSolverDataTypes.h, which this header does not
+  // include.
   struct Scratch;
   std::unique_ptr<Scratch> scratch;
   // BEERS_LAMBDA_CLEANUP_TRACE capture (see LambdaCleanup.cpp): this
