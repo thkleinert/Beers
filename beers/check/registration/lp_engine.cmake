@@ -142,6 +142,7 @@ endforeach()
 # off, so the tree holds the first point when the second arrives at every
 # seed (seeds 0 to 39).
 beers_test(NAME beers_lp_root_resolves_restart_OR10x100-0.50_10.dat-50
+  LABELS beers_instance
   COMMAND beers-test-injected-incumbent
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/OR10x100-0.50_10.dat-50"
     "${BEERS_CHECK_POINTS}/OR10x100-0.50_10.dat-50_29301.sol,${BEERS_CHECK_POINTS}/OR10x100-0.50_10.dat-50_optimum.sol"
@@ -588,8 +589,9 @@ beers_test(NAME beers_unit_tests_beers_lp
   TIMEOUT 3000 LABELS beers_lp_conformance TIMING)
 # The coupling diagnostic of a solve alone in a process, so that its first
 # LP is the process's first (TestVerbosity.cpp, coupling-stats-per-solve).
-file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/beers-unit-coupling-stats")
-beers_test(NAME beers_unit_coupling_stats
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/beers-coupling-stats-per-solve")
+beers_test(NAME beers_coupling_stats_per_solve
+  LABELS beers_instance
   COMMAND beers-unit-tests coupling-stats-per-solve
-  WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/beers-unit-coupling-stats"
+  WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/beers-coupling-stats-per-solve"
   TIMEOUT 300)

@@ -330,13 +330,17 @@ before it.
 
 Tests live in [`check`](check), every case named `beers_*`. They are registered in
 [`check/registration`](check/registration), one file per subject, through the helpers in
-`helpers.cmake`. Each case carries the label of its kind: `beers_instance` (its command runs the `beers`
-executable) or `beers_unit` (it does not: a test program, some of which solve whole instances
-through the library, a checker's self-test, a repository check). `beers_timing` marks the
+`helpers.cmake`. Each case carries the label of what it is for: `beers_instance` (its verdict is about the solve
+of a bilevel instance from `check/instances`, through the `beers` executable or through the
+library in a test program) or `beers_unit` (a test program on models it builds, on LP or MPS
+files or on one component, also one that solves an instance on the way to a unit check, a
+checker's self-test, a repository check). `beers_timing` marks the
 cases that run alone, the user-heuristic cases under the wall-clock lock, the named checks
 of a wall-clock limit, and the programs and scripts with a wall-clock bound among their
-checks. Upstream's suite
-carries `upstream`. `ctest -L beers_unit`, `ctest -LE upstream`
+checks. `beers_lp_conformance` marks the runs of a test suite under the Beers LP engine:
+upstream's suite (`beers_lp_conformance_highs_suite`) and the Beers Catch suite
+(`beers_unit_tests_beers_lp`). Upstream's suite under its own simplex and its build carry
+`upstream`. `ctest -L beers_unit`, `ctest -LE upstream`, `ctest -L beers_lp_conformance`
 and `ctest -L beers_timing` select by them.
 
 - **Unit-test binaries** (`beers_test_executable` in `check/registration/`), among them `TestUserHeuristics`

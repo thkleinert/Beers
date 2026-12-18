@@ -353,10 +353,12 @@ if(TARGET bilevel_user_heuristic)
   # only on a proof of optimality, which hp1 reaches at the root at one
   # thread; the time limit of 300 s only guards against a hang.
   beers_test(NAME beers_user_heur_example
+             LABELS beers_instance
              COMMAND ${Python3_EXECUTABLE} "${BEERS_CHECK_COMMAND}"
                      --require "leader-bound-walk: [1-9][0-9]* call" --
                      $<TARGET_FILE:bilevel_user_heuristic> "${BEERS_UH_HP1}" 300)
   beers_test(NAME beers_user_heur_example_nobuiltin
+             LABELS beers_instance
              COMMAND ${Python3_EXECUTABLE} "${BEERS_CHECK_COMMAND}"
                      --require "status Optimal, objective -201[.]51" --
                      $<TARGET_FILE:bilevel_user_heuristic> "${BEERS_UH_GEN}" 60

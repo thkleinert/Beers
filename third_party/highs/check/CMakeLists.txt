@@ -206,10 +206,12 @@ if(BEERS_PRISTINE_LP_REFERENCE)
  endif()
 endif()
 
-# Upstream's suite and its runs carry the label upstream (ctest -LE upstream
-# leaves them out); the LP agreement tests are Beers unit tests in the slow
-# tier (beers/check/registration/helpers.cmake names the labels).
-foreach(_test unit-test-build unit_tests_all beers_lp_conformance_highs_suite)
+# Upstream's suite and its build carry the label upstream (ctest -LE
+# upstream leaves them out); its run under the Beers LP engine is the
+# engine's conformance run (beers_lp_conformance), and the LP agreement
+# tests are Beers unit tests in the slow tier
+# (beers/check/registration/helpers.cmake names the labels).
+foreach(_test unit-test-build unit_tests_all)
   if(TEST ${_test})
     set_property(TEST ${_test} APPEND PROPERTY LABELS upstream)
   endif()
