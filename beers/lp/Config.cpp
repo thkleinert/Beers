@@ -19,17 +19,11 @@ const Config& Config::defaults() {
       c.itLog = std::fopen(e, "a");
       if (c.itLog) std::setvbuf(c.itLog, nullptr, _IOFBF, 1 << 20);
     }
-    if (const char* e = envValue("BEERS_LP_ITLOG_VARS")) {
-      for (const char* p = e; *p;) {
-        c.itLogVars.push_back(std::atoi(p));
-        while (*p && *p != ',') ++p;
-        if (*p == ',') ++p;
-      }
-    }
+    envIntList("BEERS_LP_ITLOG_VARS", c.itLogVars);
     // One line per solve: cold entry, primal infeasibilities at entry,
     // columns perturbed at entry, iterations, status.
     if (const char* path = envValue("BEERS_LP_SOLVE_LOG")) c.solveLog = std::fopen(path, "w");
-    c.perturbLog = envValue("BEERS_LP_PERTURB_LOG") != nullptr;
+    c.perturbLog = envOn("BEERS_LP_PERTURB_LOG", c.perturbLog);
     return c;
   }();
   return config;

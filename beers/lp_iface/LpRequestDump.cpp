@@ -93,7 +93,6 @@ static Config parse(const char* raw) {
   if (raw == nullptr) return c;
   c.set = true;
   c.value = raw;
-  const std::string where = beers::util::beers_env_quoted("BEERS_LP_DUMP", raw) + " is not a dump selection: ";
   std::vector<std::string> items;
   size_t start = 0;
   for (;;) {
@@ -103,32 +102,31 @@ static Config parse(const char* raw) {
     start = comma + 1;
   }
   if (items.size() < 2 || items[0].empty()) {
-    c.error = where +
-              "expected <directory>,<class>:<occurrences>[,...] "
+    c.error = "expected <directory>,<class>:<occurrences>[,...] "
               "(beers/docs/lp_request_dump.md)";
     return c;
   }
   c.dir = items[0];
   if (!isDirectory(c.dir)) {
-    c.error = where + "'" + c.dir + "' is not an existing directory";
+    c.error = "'" + c.dir + "' is not an existing directory";
     return c;
   }
   for (size_t k = 1; k < items.size(); ++k) {
     const std::string& item = items[k];
     const size_t colon = item.find(':');
     if (colon == std::string::npos) {
-      c.error = where + "item '" + item + "' is not <class>:<occurrences>";
+      c.error = "item '" + item + "' is not <class>:<occurrences>";
       return c;
     }
     const std::string name = item.substr(0, colon);
     const std::string sel = item.substr(colon + 1);
     if (name == "stop") {
       if (sel != "before" && sel != "after") {
-        c.error = where + "stop takes 'before' or 'after', not '" + sel + "'";
+        c.error = "stop takes 'before' or 'after', not '" + sel + "'";
         return c;
       }
       if (c.stop != 0) {
-        c.error = where + "stop is given twice";
+        c.error = "stop is given twice";
         return c;
       }
       c.stop = sel == "before" ? 1 : 2;
@@ -137,7 +135,7 @@ static Config parse(const char* raw) {
     Selection s;
     s.cls = classFromName(name);
     if (s.cls < 0) {
-      c.error = where + "unknown class '" + name +
+      c.error = "unknown class '" + name +
                 "' (root, tree, probe, cleanup, face, other, any)";
       return c;
     }
@@ -157,20 +155,20 @@ static Config parse(const char* raw) {
       }
     }
     if (!ok) {
-      c.error = where + "bad occurrences '" + sel +
+      c.error = "bad occurrences '" + sel +
                 "' in '" + item + "' (N, N-M with N <= M, %K, all; counts from 1)";
       return c;
     }
     c.selections.push_back(s);
   }
   if (c.selections.empty()) {
-    c.error = where + "no class selected";
+    c.error = "no class selected";
     return c;
   }
   if (c.stop != 0)
     for (const Selection& s : c.selections)
       if (!s.finite()) {
-        c.error = where + "stop needs finite selections (N or N-M only)";
+        c.error = "stop needs finite selections (N or N-M only)";
         return c;
       }
   c.valid = true;
@@ -188,14 +186,12 @@ std::mutex g_stop_mutex;
 
 thread_local LpRequestClass t_scope = LpRequestClass::kNone;
 
+// A malformed value never reaches a solve through an entry point
+// (EnvironmentCheck refuses it); a solver object driven past them dumps
+// nothing.  The selection is parsed once per process, possibly before any
+// entry call, so a malformed one here is not an internal error.
 static bool activeNow() {
-  const Config& c = config();
-  if (c.set && !c.valid) {
-    std::fprintf(stderr, "Error: %s\n", c.error.c_str());
-    std::fflush(nullptr);
-    std::_Exit(1);
-  }
-  return c.valid;
+  return config().valid;
 }
 
 static LpRequestClass classOf(const LpSolveRequest& request) {
@@ -582,8 +578,8 @@ bool lpRequestDumpActive() {
   return active;
 }
 
-std::string lpRequestDumpConfigError() {
-  const Config& c = config();
+std::string lpRequestDumpSelectionError(const char* value) {
+  const Config c = parse(value);
   return c.set && !c.valid ? c.error : std::string();
 }
 
@@ -760,15 +756,25 @@ void lpRequestDumpAfter(const BeersObjectLp& lp, const LpSolveResult& result,
 // ---- BEERS_LP_SLOW_LOG ----------------------------------------------------------
 
 namespace {
-// BEERS_LP_SLOW_LOG=S[,bt]: S (-1: off), and whether ",bt" was given; parsed
-// once per process.
+// BEERS_LP_SLOW_LOG=S[,bt]: S seconds (-1 when unset: off), and whether ",bt"
+// ends the value; parsed once per process.
 struct SlowLogConfig {
   double seconds = -1.0;
   bool backtrace = false;
   SlowLogConfig() {
+    // "<seconds>[,bt]", seconds >= 0 (env_settings.cpp validates it).
     if (const char* e = beers::util::beers_env_value("BEERS_LP_SLOW_LOG")) {
-      seconds = std::atof(e);
-      backtrace = std::strstr(e, ",bt") != nullptr;
+      std::string v(e);
+      const std::string bt = ",bt";
+      if (v.size() >= bt.size() && v.compare(v.size() - bt.size(), bt.size(), bt) == 0) {
+        v.resize(v.size() - bt.size());
+        backtrace = true;
+      }
+      double x = -1.0;
+      if (beers::util::beers_env_parse_number(v.c_str(), x) && x >= 0)
+        seconds = x;
+      else
+        backtrace = false;
     }
   }
 };

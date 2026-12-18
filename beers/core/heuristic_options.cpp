@@ -29,10 +29,10 @@ HeuristicOptions::resolve(const PadmRootOptions& padm,
             != HighsStatus::kOk || !(inf > 0.0))
           inf = kHighsInf;
         o.value_limit = inf;
-        o.limits.dvs_cap = Real(::beers::util::beers_env_double(
+        o.limits.dvs_cap = Real(::beers::util::beers_env_number(
           "BEERS_DVS_TIME", double(o.limits.dvs_cap)));
         o.node_heur_dry_max = std::max(
-          0, ::beers::util::beers_env_int("BEERS_NODE_HEUR_DRY_MAX",
+          0, ::beers::util::beers_env_integer("BEERS_NODE_HEUR_DRY_MAX",
                                           o.node_heur_dry_max));
         o.padm_probe = Real(::beers::util::beers_env_number(
           "BEERS_PADM_PROBE", double(o.padm_probe)));

@@ -69,11 +69,10 @@ class LpRequestDumpScope {
 
 // The diagnostic is set and valid (parsed once per process).
 bool lpRequestDumpActive();
-// The message for a malformed BEERS_LP_DUMP value; empty when it is unset
-// or valid.  The solver binary checks it at startup (usage error); any
-// other process that solves with a malformed value stops at its first
-// solve with this message (exit status 1).
-std::string lpRequestDumpConfigError();
+// What is wrong with `value` as a BEERS_LP_DUMP selection; empty when it is
+// one (or nullptr).  The entry points refuse a malformed value with it
+// (environment_error) before any solve.
+std::string lpRequestDumpSelectionError(const char* value);
 
 // Hook state carried across one solve (plain data, no allocation).
 struct LpRequestDumpTicket {

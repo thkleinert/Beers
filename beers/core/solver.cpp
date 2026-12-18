@@ -73,15 +73,17 @@ void
 Solver::solve(const Options& options)
       {
         time_start_ = std::chrono::steady_clock::now();
+        // The app checks the environment before parsing its arguments; a
+        // library caller reaches the check here, before anything reads a
+        // variable (BEERS_VERBOSE below), and the environment counts as
+        // validated for the rest of this call.
+        const EnvironmentCheck env_check;
+        if (!env_check.error().empty())
+          throw std::invalid_argument(env_check.error());
         // The solve's verbosity: Options::verbose, or BEERS_VERBOSE for a
         // library caller that sets it in the environment.
         const ::beers::util::VerboseScope verbose_scope(
           options.verbose(), /*or_environment=*/true);
-        // The app checks this before parsing its arguments; a library caller
-        // reaches it here.
-        const std::string retired = retired_environment_error();
-        if (!retired.empty())
-          throw std::invalid_argument(retired);
         const std::string usage = usage_error(options);
         if (!usage.empty())
           throw std::invalid_argument(usage);

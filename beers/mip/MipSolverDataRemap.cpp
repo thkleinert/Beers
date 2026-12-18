@@ -380,7 +380,7 @@ void HighsMipSolverData::remapCapBoundLinks() {
 
   dst.mapped_generation = numRestarts + 1;
   dst.published_num_col = n_pres;
-  if (beers::util::beers_env_set("BEERS_SD_CAPBOUND_DEBUG"))
+  if (beers::util::beers_env_on("BEERS_SD_CAPBOUND_DEBUG", false))
     std::fprintf(stderr,
                  "[sd-capbound-remap] %d/%d links survive presolve "
                  "(%d dropped as transformed/removed), gen %d, "

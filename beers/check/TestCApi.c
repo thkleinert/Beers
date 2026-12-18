@@ -1,6 +1,7 @@
 /*
  * The C interface (beers/c_api/beers_c_api.h), compiled as C: a problem
- * passed from memory, solved, solved again after a change, and the errors.
+ * passed from memory, solved, solved again after a change, and the errors
+ * (a malformed environment setting among them).
  *
  * The problem is Bard's example (Bard, Practical Bilevel Optimization, 1998):
  *
@@ -13,7 +14,12 @@
  * objective constant 1, it is 1 + 3.5 - 4 * 3.25 = -8.5, at (3.5, 3.25).
  */
 
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200112L
+#endif
+
 #include <math.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -99,6 +105,18 @@ int main(void)
   check(beers_get_status(problem) == BEERS_STATUS_INFEASIBLE, "status of the infeasible model");
   check(beers_has_solution(problem) == 0, "no solution of the infeasible model");
   check(beers_get_solution(problem, x) == BEERS_ERROR, "no point of the infeasible model");
+
+#if !defined(_WIN32)
+  /* A malformed environment setting is the solve's error, and the process
+     goes on: an LP request dump into a directory that does not exist. */
+  setenv("BEERS_LP_DUMP", "/nonexistent-beers-dump-dir,root:1", 1);
+  check(beers_solve(problem) == BEERS_ERROR, "a malformed BEERS_LP_DUMP");
+  check(strstr(beers_get_last_error(problem), "BEERS_LP_DUMP") != NULL,
+        "the error names BEERS_LP_DUMP");
+  unsetenv("BEERS_LP_DUMP");
+  check(beers_solve(problem) == BEERS_OK, beers_get_last_error(problem));
+  check(beers_get_status(problem) == BEERS_STATUS_INFEASIBLE, "solve after the variable was unset");
+#endif
 
   /* Errors are reported, not thrown. */
   {

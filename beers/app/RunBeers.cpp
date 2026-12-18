@@ -31,7 +31,6 @@
 #include <beers/data/file_handling.hpp>
 #include <beers/data/default_exception.hpp>
 
-#include "beers/lp_iface/LpRequestDump.h"
 #include "presets.h"
 #include "TerminalFooter.h"
 
@@ -114,27 +113,15 @@ exit_code_of(beers::core::StatusCode status)
 int
 main(int argc, char** argv)
 {
-  // An environment variable the solver no longer reads stops the run before
-  // anything else: a script that still exports one would otherwise measure
-  // the defaults (feature_controls.h).
-  {
-    const std::string retired =
-        beers::core::retired_environment_error();
-    if (!retired.empty())
-      {
-        std::cerr << retired;
-        return kExitError;
-      }
-  }
-  // A malformed LP request dump selection (BEERS_LP_DUMP) is a usage error.
-  {
-    const std::string dump_error = lpRequestDumpConfigError();
-    if (!dump_error.empty())
-      {
-        std::cerr << "Error: " << dump_error << "\n";
-        return kExitError;
-      }
-  }
+  // The environment is checked before anything else: a retired variable,
+  // a value its kind does not accept and an unknown BEERS_* name stop the
+  // run (environment_error, feature_controls.h).
+  const beers::core::EnvironmentCheck env_check;
+  if (!env_check.error().empty())
+    {
+      std::cerr << env_check.error();
+      return kExitError;
+    }
 
   using Real            = double;
   using Problem         = beers::core::KktReformulation;
@@ -592,19 +579,9 @@ main(int argc, char** argv)
   // Test hook (ctest beers_padm_work_*): node PADM every K-th evaluated
   // open node instead of every 50th.  Node PADM itself is the option
   // bilevel_padm_node.
-  if (const char* k =
-        beers::util::beers_env_value("BEERS_TEST_PADM_NODE_FREQ"))
-    {
-      padm_node_freq =
-        beers::util::beers_env_int("BEERS_TEST_PADM_NODE_FREQ", 0);
-      if (padm_node_freq < 1)
-        {
-          std::cerr << beers::util::beers_env_quoted(
-                           "BEERS_TEST_PADM_NODE_FREQ", k)
-                    << " is not a positive integer\n";
-          return kExitError;
-        }
-    }
+  if (beers::util::beers_env_value("BEERS_TEST_PADM_NODE_FREQ"))
+    padm_node_freq =
+      beers::util::beers_env_integer("BEERS_TEST_PADM_NODE_FREQ", 50);
 
   // -V decides the run's verbosity, from the configuration banner before the
   // instance load to the end of the solve; BEERS_VERBOSE in the environment

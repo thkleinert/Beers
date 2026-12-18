@@ -1,22 +1,27 @@
 // -----------------------------------------------------------------------------
 /// @file
-/// @brief  The reader of the BEERS_* environment variables: the one read
-///         (beers_env_value), the parsers of a switch and of a number, and
-///         the one warning about a value that cannot be used
-///         (beers_env_warning, naming the variable as beers_env_quoted
-///         does).  Every boolean env gate goes through beers_env_on, a
-///         presence switch through beers_env_set.
+/// @brief  The readers of the BEERS_* environment variables: the one read
+///         (beers_env_value) and one parse per kind of value -- a switch
+///         (beers_env_on, beers_env_switch), an integer
+///         (beers_env_integer), a number (beers_env_number) -- with the
+///         syntax that beers/core/env_settings.cpp validates.  The entry
+///         points refuse a malformed value before any solve
+///         (EnvironmentCheck, feature_controls.h), so a reader does not
+///         report one: a reader that meets one inside a validated entry
+///         call is an internal error (assert); outside one it cannot know
+///         and returns the default.  A reader
+///         checks syntax only; the range of a value is the validation's.
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_UTIL_ENV_FLAG_HPP
 #define BEERS_UTIL_ENV_FLAG_HPP 1
 
 #include <algorithm>
+#include <cassert>
 #include <cctype>
 #include <cerrno>
+#include <climits>
 #include <cstdlib>
-#include <iostream>
-#include <sstream>
 #include <string>
 
 namespace beers { namespace util {
@@ -29,107 +34,107 @@ namespace beers { namespace util {
     return std::getenv(name);
   }
 
-  /// A presence switch: on when the variable is set, whatever its value
-  /// (the empty string and "0" included).
-  inline bool beers_env_set(const char* name)
-  {
-    return beers_env_value(name) != nullptr;
-  }
+  /// True while an entry call whose check of the environment found nothing
+  /// is alive (EnvironmentCheck, feature_controls.h); defined in the library
+  /// (beers/core/env_settings.cpp).
+  bool beers_env_validated();
 
   /// `NAME='VALUE'`, the one way a message names a variable and its value:
-  /// control characters are shown as '?', and a value longer than 32
-  /// characters is cut there, marked by "...", so the message stays one
-  /// short line.
+  /// control characters are shown as '?', and a value longer than 40
+  /// characters keeps its first and its last 18 characters around "...",
+  /// so the message stays one short line and a path keeps its end.
   inline std::string beers_env_quoted(const char* name, const char* value)
   {
-    const std::string raw(value);
-    const std::size_t kShown = 32;
-    std::string shown;
-    for (std::size_t i = 0; i < raw.size() && i < kShown; ++i)
-      {
-        const unsigned char c = (unsigned char)raw[i];
-        shown += (c < 0x20 || c == 0x7f) ? '?' : raw[i];
-      }
-    if (raw.size() > kShown) shown += "...";
-    return std::string(name) + "='" + shown + "'";
+    std::string raw(value);
+    const std::size_t kKeep = 18;
+    if (raw.size() > 40)
+      raw = raw.substr(0, kKeep) + "..." + raw.substr(raw.size() - kKeep);
+    for (char& c : raw)
+      if ((unsigned char)c < 0x20 || (unsigned char)c == 0x7f) c = '?';
+    return std::string(name) + "='" + raw + "'";
   }
 
-  /// The one warning about a value that cannot be used, on stderr:
-  ///   [env] warning: NAME='VALUE' <predicate>; <consequence>
-  /// for example "is not a number" and "keeping default 0.3".
-  inline void beers_env_warning(const char* name, const char* value,
-                                const char* predicate,
-                                const std::string& consequence)
-  {
-    std::cerr << "[env] warning: " << beers_env_quoted(name, value) << " "
-              << predicate << "; " << consequence << "\n";
-  }
-
-  /// The consequence of a warning that keeps the default, the default
-  /// printed as std::ostream prints an int and a double.
-  inline std::string beers_env_keeping_default(int value)
-  {
-    return "keeping default " + std::to_string(value);
-  }
-  inline std::string beers_env_keeping_default(double value)
-  {
-    std::ostringstream text;
-    text << "keeping default " << value;
-    return text.str();
-  }
-
-  // True when the variable is set to a recognized OFF word/number.
-  // Recognized (case-insensitive): off/false/no/0.  ON words: on/true/yes,
-  // or any nonzero integer.  An unrecognized value warns at each read and
-  // counts as ON: any value but an off word enables.
-  inline bool beers_env_value_off(const char* name, const char* v)
+  /// The switch syntax: case-insensitive on/true/yes or off/false/no, or a
+  /// base-10 integer in the range of long (0 is off, any other is on).
+  /// Strict: the empty string, whitespace before or after the value and
+  /// trailing characters after a number are not a switch.  Returns false
+  /// for a value that is not a switch.
+  inline bool beers_env_parse_switch(const char* v, bool& on)
   {
     std::string s(v);
+    if (s.empty() || std::isspace((unsigned char)s.front()) ||
+        std::isspace((unsigned char)s.back()))
+      return false;
     std::transform(s.begin(), s.end(), s.begin(),
                    [](unsigned char c) { return (char)std::tolower(c); });
-    if (s == "off" || s == "false" || s == "no" || s == "0") return true;
-    if (s == "on" || s == "true" || s == "yes") return false;
+    if (s == "off" || s == "false" || s == "no") { on = false; return true; }
+    if (s == "on" || s == "true" || s == "yes") { on = true; return true; }
     char* end = nullptr;
+    errno = 0;
     const long n = std::strtol(s.c_str(), &end, 10);
-    if (end != s.c_str() && *end == '\0') return n == 0;
-    beers_env_warning(name, v, "is not a switch value", "treating as ON");
-    return false;
+    if (end != s.c_str() + s.size() || errno == ERANGE) return false;
+    on = n != 0;
+    return true;
   }
 
-  /// Boolean gate with a default for the unset case.
+  /// The integer syntax: a base-10 integer with an optional sign, nothing
+  /// before or after it (no whitespace), in the range of int.
+  inline bool beers_env_parse_integer(const char* v, long& out)
+  {
+    if (std::isspace((unsigned char)*v)) return false;
+    char* end = nullptr;
+    errno = 0;
+    const long n = std::strtol(v, &end, 10);
+    if (end == v || *end != '\0' || errno == ERANGE || n < INT_MIN ||
+        n > INT_MAX)
+      return false;
+    out = n;
+    return true;
+  }
+
+  /// The number syntax: a decimal number with an optional sign and
+  /// exponent, nothing before or after it (no whitespace, no hexadecimal
+  /// form); "inf" and "nan" parse, and the validation's range refuses them
+  /// where they are not accepted.
+  inline bool beers_env_parse_number(const char* v, double& out)
+  {
+    const char* digits = (*v == '+' || *v == '-') ? v + 1 : v;
+    if (std::isspace((unsigned char)*v) ||
+        (digits[0] == '0' && (digits[1] == 'x' || digits[1] == 'X')))
+      return false;
+    char* end = nullptr;
+    const double x = std::strtod(v, &end);
+    if (end == v || *end != '\0') return false;
+    out = x;
+    return true;
+  }
+
+  /// A switch: unset means `default_on`.
   inline bool beers_env_on(const char* name, bool default_on)
   {
     const char* v = beers_env_value(name);
     if (!v) return default_on;
-    return !beers_env_value_off(name, v);
+    bool on = default_on;
+    if (!beers_env_parse_switch(v, on))
+      {
+        assert(!beers_env_validated() && "a malformed switch passed validation");
+        return default_on;
+      }
+    return on;
   }
 
   /// A fail-closed switch: how a gate that must not open by accident reads
-  /// its variable.  Same vocabulary as beers_env_value_off (case-insensitive
-  /// on/true/yes or a nonzero integer; off/false/no or 0), but an
-  /// unrecognised value is kInvalid instead of ON, and nothing is printed:
-  /// the caller refuses and says why.  Strict: the empty string, any
-  /// leading or trailing whitespace, trailing characters after a number and
-  /// an integer outside the range of long are all kInvalid.
+  /// its variable.  The syntax of beers_env_parse_switch; a value that is
+  /// not a switch is kInvalid, and nothing is printed: the caller refuses
+  /// and says why.
   enum class EnvSwitch { kUnset, kOff, kOn, kInvalid };
   inline EnvSwitch beers_env_switch(const char* name)
   {
     const char* v = beers_env_value(name);
     if (!v) return EnvSwitch::kUnset;
-    std::string s(v);
-    if (s.empty() || std::isspace((unsigned char)s.front()) ||
-        std::isspace((unsigned char)s.back()))
-      return EnvSwitch::kInvalid;
-    std::transform(s.begin(), s.end(), s.begin(),
-                   [](unsigned char c) { return (char)std::tolower(c); });
-    if (s == "off" || s == "false" || s == "no") return EnvSwitch::kOff;
-    if (s == "on" || s == "true" || s == "yes") return EnvSwitch::kOn;
-    char* end = nullptr;
-    errno = 0;
-    const long n = std::strtol(s.c_str(), &end, 10);
-    if (end == s.c_str() + s.size() && errno != ERANGE)
-      return n == 0 ? EnvSwitch::kOff : EnvSwitch::kOn;
-    return EnvSwitch::kInvalid;
+    bool on = false;
+    if (!beers_env_parse_switch(v, on)) return EnvSwitch::kInvalid;
+    return on ? EnvSwitch::kOn : EnvSwitch::kOff;
   }
 
   /// The -V gate.  ONE predicate for every bracket-tagged `[tag] ...`
@@ -174,110 +179,42 @@ namespace beers { namespace util {
     bool owner_ = false;
   };
 
-  /// The BEERS_NODE_PROFILE gate of the node-profile timers and of the
-  /// [node-profile] lines in the solving report.  The variable counts when
-  /// it is set, whatever its value.  Read on the first call and kept for
-  /// the rest of the process, so every site sees the same answer.
+  /// The BEERS_NODE_PROFILE switch of the node-profile timers and of the
+  /// [node-profile] lines in the solving report.  Read on the first call
+  /// and kept for the rest of the process, so every site sees the same
+  /// answer.
   inline bool beers_node_profile()
   {
-    static const bool on = beers_env_set("BEERS_NODE_PROFILE");
+    static const bool on = beers_env_on("BEERS_NODE_PROFILE", false);
     return on;
   }
 
-  /// Double knob (fractions, seconds, penalties).  Same word handling as
-  /// beers_env_int: off-words mean 0.0, on-words mean the default, and a
-  /// non-numeric value warns and keeps the default rather than silently
-  /// parsing to 0.0 (which for a gate-like fraction would disable the
-  /// feature on a typo).
-  inline double beers_env_double(const char* name, double default_value)
-  {
-    const char* v = beers_env_value(name);
-    if (!v || !*v) return default_value;
-    std::string s(v);
-    std::transform(s.begin(), s.end(), s.begin(),
-                   [](unsigned char c) { return (char)std::tolower(c); });
-    if (s == "off" || s == "false" || s == "no") return 0.0;
-    if (s == "on" || s == "true" || s == "yes") return default_value;
-    char* end = nullptr;
-    const double x = std::strtod(v, &end);
-    if (end == v || *end != '\0')
-      {
-        beers_env_warning(name, v, "is not a number",
-                          beers_env_keeping_default(default_value));
-        return default_value;
-      }
-    return x;
-  }
-
-  /// Integer knob (modes etc.).  Off-words (off/false/no) mean 0, so
-  /// "BEERS_X=off" disables the feature.  On-words mean the default (mode)
-  /// value.  Any other
-  /// non-numeric value warns and keeps the default rather than silently
-  /// becoming 0, which for a default-on mode knob would DISABLE the feature
-  /// on "BEERS_X=on".
-  inline int beers_env_int(const char* name, int default_value)
-  {
-    const char* v = beers_env_value(name);
-    if (!v) return default_value;
-    std::string s(v);
-    std::transform(s.begin(), s.end(), s.begin(),
-                   [](unsigned char c) { return (char)std::tolower(c); });
-    if (s == "off" || s == "false" || s == "no") return 0;
-    if (s == "on" || s == "true" || s == "yes") return default_value;
-    char* end = nullptr;
-    const long n = std::strtol(v, &end, 10);
-    if (end == v || *end != '\0')
-      {
-        beers_env_warning(name, v, "is not a number",
-                          beers_env_keeping_default(default_value));
-        return default_value;
-      }
-    return (int)n;
-  }
-
-  /// Numeric diagnostic or test parameter, parsed strictly: unset means the
-  /// default, a number (strtod, so "inf" and "nan" too) is taken as given,
-  /// and anything else -- an off/on word included -- warns and keeps the
-  /// default.  Unlike beers_env_double no word has a meaning of its own, so
-  /// "off" cannot stand for a parameter's 0.
+  /// A number: unset means the default.
   inline double beers_env_number(const char* name, double default_value)
   {
     const char* v = beers_env_value(name);
     if (!v) return default_value;
-    char* end = nullptr;
-    const double x = std::strtod(v, &end);
-    if (end == v || *end != '\0')
+    double x = default_value;
+    if (!beers_env_parse_number(v, x))
       {
-        beers_env_warning(name, v, "is not a number",
-                          beers_env_keeping_default(default_value));
+        assert(!beers_env_validated() && "a malformed number passed validation");
         return default_value;
       }
     return x;
   }
 
-  /// The same for an integer parameter (strtol, base 10).
+  /// An integer: unset means the default.
   inline int beers_env_integer(const char* name, int default_value)
   {
     const char* v = beers_env_value(name);
     if (!v) return default_value;
-    char* end = nullptr;
-    const long n = std::strtol(v, &end, 10);
-    if (end == v || *end != '\0')
+    long n = default_value;
+    if (!beers_env_parse_integer(v, n))
       {
-        beers_env_warning(name, v, "is not an integer",
-                          beers_env_keeping_default(default_value));
+        assert(!beers_env_validated() && "a malformed integer passed validation");
         return default_value;
       }
     return (int)n;
-  }
-
-  /// A lenient integer, read as C's atoi reads it: unset means the
-  /// default; otherwise the leading integer, anything after it ignored,
-  /// and 0 when there is none ("on" and "yes" are 0).  Never warns.
-  inline int beers_env_atoi(const char* name, int default_value)
-  {
-    const char* v = beers_env_value(name);
-    return v ? std::atoi(v) : default_value;
   }
 
 }}  // namespace beers::util

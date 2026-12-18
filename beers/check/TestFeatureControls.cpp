@@ -10,8 +10,9 @@
 //   retired  a retired environment variable produces the error that names
 //            its replacement option; a removed one says it was removed.
 //   highs    a model with complementarity pairs solved directly through
-//            Highs::run refuses a retired variable with an error status; a
-//            plain LP and a plain MIP solve as before.
+//            Highs::run refuses a retired variable, an unknown BEERS_* name,
+//            a malformed value and a value out of range with an error
+//            status; a plain LP and a plain MIP solve as before.
 //   docs     every control has one row, with its type, default and the
 //            names it replaces, in the feature-control table of
 //            solver_options.md, and that table names no other option; the
@@ -273,8 +274,20 @@ static void test_highs() {
   check(solve_small(SmallModel::kPair, objective) == HighsStatus::kOk &&
             objective == -1,
         "the pair model does not solve to -1 without a retired variable");
-  for (const char* env : {"HIGHS_COMPL_PROP", "HBS_PLUNGE"}) {
-    setenv(env, "0", 1);
+  // A retired variable, an unknown BEERS_* name, a malformed switch and a
+  // number out of its range stop the pair model's solve
+  // (environment_error); the plain LP and MIP are not checked.
+  struct Setting {
+    const char* env;
+    const char* value;
+  };
+  for (const Setting setting :
+       {Setting{"HIGHS_COMPL_PROP", "0"}, Setting{"HBS_PLUNGE", "0"},
+        Setting{"BEERS_NO_SUCH_SETTING", "1"},
+        Setting{"BEERS_PADM_DEBUG", "garbage"},
+        Setting{"BEERS_DVS_TIME", "-1"}}) {
+    const char* env = setting.env;
+    setenv(env, setting.value, 1);
     const HighsStatus pair = solve_small(SmallModel::kPair, objective);
     const HighsStatus lp = solve_small(SmallModel::kLp, objective);
     const double lp_objective = objective;

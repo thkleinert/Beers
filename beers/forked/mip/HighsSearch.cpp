@@ -23,7 +23,7 @@
 using namespace beers::mip;
 
 static bool beersBnbTrace() {
-  static const bool on = beers::util::beers_env_set("BEERS_BNB_TRACE");
+  static const bool on = beers::util::beers_env_on("BEERS_BNB_TRACE", false);
   return on;
 }
 

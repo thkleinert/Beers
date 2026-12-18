@@ -106,12 +106,14 @@ int main(int argc, char** argv) {
           label + ": LP_LP constructs");
     checkNonKkt(path, label);
   }
-  // The echoed value: control characters replaced, a long value cut.
+  // The echoed value: control characters replaced, a long value cut in the
+  // middle.
   {
     const std::string value = "a\nb\x7f" + std::string(100000, 'x');
     setenv("BEERS_ALLOW_MIP_LP", value.c_str(), 1);
     const std::string msg = construct(path, RelaxationMode::MIP_LP);
-    const std::string shown = "a?b?" + std::string(28, 'x') + "...";
+    const std::string shown =
+        "a?b?" + std::string(14, 'x') + "..." + std::string(18, 'x');
     check(contains(msg, "BEERS_ALLOW_MIP_LP='" + shown + "' is not understood"),
           "long value with control characters: got '" + msg.substr(0, 200) +
               "'");

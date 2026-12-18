@@ -38,7 +38,7 @@ inline bool
 subsolve_trace()
 {
   static const bool on =
-    ::beers::util::beers_env_set("BEERS_PADM_SUBSOLVE_TRACE");
+    ::beers::util::beers_env_on("BEERS_PADM_SUBSOLVE_TRACE", false);
   return on;
 }
 

@@ -268,7 +268,7 @@ if (!submip && options_mip_->output_flag &&
 }
 // BEERS_FACE_CANON_STATS: the branching-point strategies' face LPs and what
 // the engine did with their points, summed over the searches of this solve.
-if (!submip && beers::util::beers_env_set("BEERS_FACE_CANON_STATS")) {
+if (!submip && beers::util::beers_env_on("BEERS_FACE_CANON_STATS", false)) {
   ComplBranchPointStats& fs = mipdata_->compl_branch_point_stats_;
   std::lock_guard<std::mutex> lock(fs.mutex);
   if (fs.lp.calls > 0)
@@ -303,7 +303,7 @@ if (!submip && beers::util::beers_env_set("BEERS_FACE_CANON_STATS")) {
 // change for library consumers and for anything parsing solver output.
 if (!submip && options_mip_->output_flag &&
     options_mip_->bilevel_dual_cleanup &&
-    beers::util::beers_env_set("BEERS_LAMBDA_CLEANUP_STATS")) {
+    beers::util::beers_env_on("BEERS_LAMBDA_CLEANUP_STATS", false)) {
   const auto& lc = mipdata_->lambda_cleanup_;
   // repair_attempts_ in the gate too: the user-solution repair can fire at
   // the root of a solve that never branches (atlanta-ip closes at 0 nodes),

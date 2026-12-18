@@ -285,6 +285,7 @@ set(highs_sources
     ../beers/core/dual_vertex_search.cpp
     ../beers/core/dual_bound_provider.cpp
     ../beers/core/dvs_driver.cpp
+    ../beers/core/env_settings.cpp
     ../beers/core/feature_controls.cpp
     ../beers/core/gated_network_structure.cpp
     ../beers/core/greedy_driver.cpp
@@ -524,6 +525,7 @@ set(highs_headers
     ../beers/core/bilevel_rounding.h
     ../beers/core/candidate_injector.h
     ../beers/core/dual_vertex_search.h
+    ../beers/core/env_settings.h
     ../beers/core/dual_bound_provider.h
     ../beers/core/dvs_driver.h
     ../beers/core/gated_network_structure.h

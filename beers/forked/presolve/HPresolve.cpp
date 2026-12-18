@@ -85,7 +85,7 @@ namespace {
 // many of those comparisons are refused up front by a guard rather than by a
 // genuine parallelism failure.
 struct ParallelRCStats {
-  bool enabled = beers::util::beers_env_set("BEERS_PRC_STATS");
+  bool enabled = beers::util::beers_env_on("BEERS_PRC_STATS", false);
   int calls = 0;
   // per-call fields, reset in start()
   double t0 = 0.0, tHash = 0.0, tCol = 0.0, tRow = 0.0;
@@ -6963,7 +6963,7 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
           BEERS_PHASE_SCOPE(kPhComplProbe);
           HPRESOLVE_CHECKED_CALL(complementarityProbing(numComplCommits));
         }
-        if (beers::util::beers_env_set("BEERS_PROBING_TRACE"))
+        if (beers::util::beers_env_on("BEERS_PROBING_TRACE", false))
           fprintf(stderr, "[compl-probing] commits: %d\n",
                   (int)numComplCommits);
         if (numComplCommits > 0) {

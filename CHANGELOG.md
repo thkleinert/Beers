@@ -97,12 +97,27 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   the points of its round (`RoundPoints`) as an argument for its
   point-in-hand test, so the facts hold no function of the root pass. No
   change in behaviour.
+- **Behaviour change:** a malformed or unknown environment setting is an
+  error. Every `BEERS_*` variable has a kind in one table
+  (`beers/core/env_settings.cpp`, printed in `solver_options.md`), and the
+  executable (exit 1 before the instance load), `Solver::solve` (an
+  exception; `BEERS_ERROR` from the C interface) and a `Highs` solve of a
+  pair model (`kError`) refuse a value its kind does not accept, a number
+  out of its range and an unknown `BEERS_*` name, where the solver used to
+  warn and go on or ignore it. A switch accepts on/off/true/false/yes/no
+  (any case) or an integer and nothing else, so `BEERS_X=0` and
+  `BEERS_X=off` are off for the 27 diagnostics that were on whenever set,
+  `BEERS_COMPL_REDCOST_LOG=on` is on, and `BEERS_CUT_DIAG` and
+  `BEERS_SD_ROOT_AGG_DEBUG` are levels 0 to 2. Integer and number settings
+  take no words (`BEERS_NODE_HEUR_DRY_MAX=off`, `BEERS_DVS_TIME=off` are
+  errors), no value may carry whitespace and a number has no hexadecimal
+  form, a negative value is refused where it was clamped, and a malformed
+  `BEERS_LP_DUMP` in a library fails the solve instead of ending the
+  process. The CMake package hint `BEERS_ROOT` is accepted and not read. The full list is in the pull request.
 - Environment settings read through `beers/util/env_flag.hpp`: one read
-  (`beers_env_value`), one presence switch (`beers_env_set`) and one
-  warning form, `[env] warning: NAME='VALUE' <predicate>; <consequence>`,
-  for every helper and the engine's own reader; the messages about a
-  malformed value name it as `NAME='VALUE'` everywhere. Parses, defaults and
-  read frequencies are unchanged.
+  (`beers_env_value`) and one parser per kind of value, with the engine's
+  own copy of the same syntax; the messages about a value name it as
+  `NAME='VALUE'` everywhere. Read frequencies are unchanged.
 - The structural backlog's pair model view item states what the lambda
   clean-up and the lambda probe read from the MIP data and what a narrow
   view of it needs first (#573).

@@ -50,9 +50,12 @@ solve); `BEERS_LP_DUMP=/tmp/d,tree:1000-1010,cleanup:%500`.
 
 The value is parsed strictly: an empty value, a missing directory, an unknown
 class, a malformed or zero count, `N-M` with `M < N`, or `stop` with an
-infinite selection is a usage error. The solver binary checks it at startup
-(exit status 1, before the banner); any other process stops at its first LP
-solve with the same message and exit status 1.
+infinite selection is refused with the other malformed environment values
+([solver_options.md](solver_options.md#kinds-of-the-environment-variables)):
+the solver binary stops at startup (exit status 1, before the banner), and
+`Solver::solve` and a `Highs` solve of a model with complementarity pairs
+fail with the message (an exception, a solve error) before any LP. A
+solver object driven past those checks dumps nothing.
 
 Each dump prints one stderr line `BEERS_LP_DUMP: wrote <path> class=
 occurrence= serial= cols= rows= nnz= basis=`.

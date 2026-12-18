@@ -42,25 +42,26 @@ namespace beers {
 namespace mip {
 
 // The switches of the statistics below that are kept for the process.
-// Each variable counts when it is set, whatever its value, and is read on
-// the first call and kept for the rest of the process, so every solve and
-// sub-MIP sees the same answer.  BEERS_DEPTHSTAT and BEERS_COUPLING_STATS
+// Each is read on the first call and kept for the rest of the process, so
+// every solve and sub-MIP sees the same answer; BEERS_CUT_DIAG is a level
+// (1: the statistics, 2: also the cut-row lines).  BEERS_DEPTHSTAT and BEERS_COUPLING_STATS
 // are read by their statistics when the solve starts.
 inline bool cutDiagOn() {
-  static const bool on = beers::util::beers_env_set("BEERS_CUT_DIAG");
+  static const bool on =
+      beers::util::beers_env_integer("BEERS_CUT_DIAG", 0) >= 1;
   return on;
 }
 inline bool candStatOn() {
-  static const bool on = beers::util::beers_env_set("BEERS_CANDSTAT");
+  static const bool on = beers::util::beers_env_on("BEERS_CANDSTAT", false);
   return on;
 }
 inline bool floorStatOn() {
-  static const bool on = beers::util::beers_env_set("BEERS_FLOORSTAT");
+  static const bool on = beers::util::beers_env_on("BEERS_FLOORSTAT", false);
   return on;
 }
 inline bool globalizeStatsOn() {
   static const bool on =
-      beers::util::beers_env_set("BEERS_COMPL_GLOBAL_STATS");
+      beers::util::beers_env_on("BEERS_COMPL_GLOBAL_STATS", false);
   return on;
 }
 
@@ -115,7 +116,7 @@ struct CandStat {
 // SeparationHelpers.h), how many node separation calls happened and how
 // many cuts they accepted.  The variable is read when the solve starts.
 struct CutDepthStat {
-  const bool enabled = beers::util::beers_env_set("BEERS_DEPTHSTAT");
+  const bool enabled = beers::util::beers_env_on("BEERS_DEPTHSTAT", false);
   std::atomic<long> calls[13];
   std::atomic<long> cuts[13];
   CutDepthStat() {
@@ -163,7 +164,7 @@ struct GlobalizeStats {
 // separate() calls, and how many of them ran more than one round.  The
 // variable is read when the solve starts.
 struct RoundDepthStat {
-  const bool enabled = beers::util::beers_env_set("BEERS_DEPTHSTAT");
+  const bool enabled = beers::util::beers_env_on("BEERS_DEPTHSTAT", false);
   std::atomic<long> rounds[13];
   std::atomic<long> improving[13];
   std::atomic<long> maxdepth{0};
@@ -185,7 +186,7 @@ struct RoundDepthStat {
 // border of the basis.  A present but slack row keeps the basis block
 // triangular.  The variable is read when the solve starts.
 struct CouplingStats {
-  const bool enabled = beers::util::beers_env_set("BEERS_COUPLING_STATS");
+  const bool enabled = beers::util::beers_env_on("BEERS_COUPLING_STATS", false);
   std::mutex mu;
   int64_t total = 0;            // node LP solves counted
   int64_t with_coupling = 0;    // solves with a coupling cut row (k >= 1)
