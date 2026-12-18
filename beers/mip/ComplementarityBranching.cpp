@@ -388,7 +388,7 @@ std::unique_ptr<ComplementarityBranchingPolicy> createConfiguredPolicy(
 // Does the primal-tight child of `pv` strictly tighten the local domain?
 bool primalChildTightens(
     const HighsDomain& localdom,
-    const HighsMipSolverData::ComplementarityPairValue& pv) {
+    const ComplementarityPairValue& pv) {
   if (pv.is_row)
     return !(pv.row_boundtype == HighsBoundType::kLower
                  ? pv.row_boundval <= localdom.row_lower_[pv.row]
@@ -400,7 +400,7 @@ bool primalChildTightens(
 
 ComplBranchCandidate makeCandidate(
     const HighsDomain& localdom, HighsInt pair_index,
-    const HighsMipSolverData::ComplementarityPairValue& pv, bool pin_flipped) {
+    const ComplementarityPairValue& pv, bool pin_flipped) {
   ComplBranchCandidate c;
   c.pair_index = pair_index;
   c.value = pv;
@@ -421,7 +421,7 @@ ComplBranchCandidate makeCandidate(
 // complementarityBranch): appends pair i's candidate to `out` when it fails
 // the leaf test and its children strictly tighten the local domain.
 void tryAddCandidate(const HighsDomain& localdom, HighsInt i,
-                     HighsMipSolverData::ComplementarityPairValue pairval,
+                     ComplementarityPairValue pairval,
                      double feastol,
                      std::vector<ComplBranchCandidate>& out) {
   // A pair is a branching candidate only if it fails the same per-part
@@ -564,8 +564,8 @@ HighsInt countViolatedPairs(const HighsMipSolverData& mipdata,
                             const std::vector<double>& x,
                             const HighsDomain& localdom) {
   HighsInt n = 0;
-  for (HighsInt i = 0; i < mipdata.numComplementarityPairs(); ++i) {
-    const auto pv = mipdata.complementarityPairValue(i, x, &localdom);
+  for (HighsInt i = 0; i < mipdata.pairValuation().numPairs(); ++i) {
+    const auto pv = mipdata.pairValuation().value(i, x, &localdom);
     n += pv.valid && pv.violation > mipdata.feastol;
   }
   return n;
@@ -749,8 +749,8 @@ ComplBranchPoint FaceCanonicalStrategy::prepare(
   // Early exit: only "is any pair violated" decides.  This repeats part of
   // the engine's candidate scan, one extra O(pairs) pass per node.
   bool any_violated = false;
-  for (HighsInt i = 0; i < mipdata.numComplementarityPairs(); ++i) {
-    const auto pv = mipdata.complementarityPairValue(i, point_, &ctx.localdom);
+  for (HighsInt i = 0; i < mipdata.pairValuation().numPairs(); ++i) {
+    const auto pv = mipdata.pairValuation().value(i, point_, &ctx.localdom);
     if (pv.valid && pv.violation > mipdata.feastol) {
       any_violated = true;
       break;
@@ -973,7 +973,7 @@ namespace {
 // at the reference is not branchable).
 bool rejectedPairBranchable(
     const HighsDomain& localdom,
-    const HighsMipSolverData::ComplementarityPairValue& pv) {
+    const ComplementarityPairValue& pv) {
   if (!pv.valid || pv.dual_col < 0) return false;
   if (!(localdom.col_upper_[pv.dual_col] > 0.0)) return false;
   return primalChildTightens(localdom, pv);
@@ -996,12 +996,12 @@ using namespace beers::mip;
 void HighsSearch::filterBranchableRejectedPairs(
     const std::vector<double>& sol) {
   const HighsMipSolverData& mipdata = *mipsolver.mipdata_;
-  const HighsInt numpairs = mipdata.numComplementarityPairs();
+  const HighsInt numpairs = mipdata.pairValuation().numPairs();
   size_t keep = 0;
   for (HighsInt i : rejectedLeafPairs_) {
     if (i < 0 || i >= numpairs) continue;
     if (rejectedPairBranchable(
-            localdom, mipdata.complementarityPairValue(i, sol, &localdom)))
+            localdom, mipdata.pairValuation().value(i, sol, &localdom)))
       rejectedLeafPairs_[keep++] = i;
   }
   rejectedLeafPairs_.resize(keep);
@@ -1125,7 +1125,7 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
   bool lc_ok = duals.verdict == beers::BranchingDuals::Verdict::kRanked;
   // The candidate loop reads the pair values the relaxation computed at the
   // same point and domain instead of evaluating every pair again.
-  const std::vector<HighsMipSolverData::ComplementarityPairValue>* lc_pv =
+  const std::vector<ComplementarityPairValue>* lc_pv =
       duals.pair_values;
   const uint8_t* lc_cand = duals.candidate_flags;
   if (lc_ok && outcome.fractional && outcome.fractional->empty() &&
@@ -1136,7 +1136,7 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
     // original-space feasibility, so a rejected overlay just falls through
     // to raw branching.
     std::vector<double> overlay(sol);
-    LambdaCleanup& lc = mipdata.lambda_cleanup_;
+    LambdaCleanup& lc = *mipdata.lambda_cleanup_;
     if (relaxation_->overlayBranchingDuals(overlay) &&
         mipdata.complementarityFeasible(overlay)) {
       lc_pv = nullptr;
@@ -1182,7 +1182,7 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
   // the node falls through to the all-columns-fixed pruning path in
   // branch() and a feasible subtree is lost.
   const double feastol = mipdata.feastol;
-  const HighsInt numpairs = mipdata.numComplementarityPairs();
+  const HighsInt numpairs = mipdata.pairValuation().numPairs();
   // With the cleanup's pair values, its per-pair flags of the test below
   // skip the pairs that cannot become candidates without reading them.
   for (HighsInt i = 0; i < numpairs; ++i) {
@@ -1193,7 +1193,7 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
     // has already resolved -- see the no-op guard in tryAddCandidate.
     tryAddCandidate(localdom, i,
                     lc_pv ? (*lc_pv)[i]
-                          : mipdata.complementarityPairValue(i, sol, &localdom),
+                          : mipdata.pairValuation().value(i, sol, &localdom),
                     feastol, candidates);
   }
 
@@ -1206,7 +1206,7 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
     solp = &rawsol;
     for (HighsInt i = 0; i < numpairs; ++i)
       tryAddCandidate(localdom, i,
-                      mipdata.complementarityPairValue(i, rawsol, &localdom),
+                      mipdata.pairValuation().value(i, rawsol, &localdom),
                       feastol, candidates);
   }
   if (solp != &rawsol)
@@ -1221,7 +1221,7 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
   if (candidates.empty() && !rejectedLeafPairs_.empty()) {
     for (HighsInt i : rejectedLeafPairs_) {
       if (i < 0 || i >= numpairs) continue;
-      const auto pairval = mipdata.complementarityPairValue(i, rawsol, &localdom);
+      const auto pairval = mipdata.pairValuation().value(i, rawsol, &localdom);
       if (!rejectedPairBranchable(localdom, pairval)) continue;
       candidates.push_back(makeCandidate(localdom, i, pairval, false));
       candidates.back().no_pseudocost = true;
@@ -1239,7 +1239,7 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
   if (!candidates.empty()) {
     for (HighsInt pi : mipdata.compl_probe_.leverage_pairs) {
       if (pi < 0 || pi >= numpairs) continue;
-      const auto pv = mipdata.complementarityPairValue(pi, *solp, &localdom);
+      const auto pv = mipdata.pairValuation().value(pi, *solp, &localdom);
       if (!pv.valid) continue;
       // Already resolved in this node: nothing left to branch on.
       if (pv.dual_col < 0 || localdom.col_upper_[pv.dual_col] <= feastol)
@@ -1349,7 +1349,7 @@ bool HighsSearch::branchOnOpenPair(NodeData& currnode, double childLb) {
   if (!mipsolver.model_->bilevel_.hasComplementarityPairs())
     return false;
   const HighsMipSolverData& mipdata = *mipsolver.mipdata_;
-  const HighsInt numpairs = mipdata.numComplementarityPairs();
+  const HighsInt numpairs = mipdata.pairValuation().numPairs();
   // Whether a pair is open depends on the local domain alone.  The pair
   // values are read at the origin clamped into the domain, so they are
   // finite whatever the node's iterate holds, and the pair is offered to the
@@ -1359,7 +1359,7 @@ bool HighsSearch::branchOnOpenPair(NodeData& currnode, double childLb) {
   const std::vector<double> origin(size_t(mipsolver.numCol()), 0.0);
   std::vector<ComplBranchCandidate> open;
   for (HighsInt i = 0; i < numpairs; ++i) {
-    auto pv = mipdata.complementarityPairValue(i, origin, &localdom);
+    auto pv = mipdata.pairValuation().value(i, origin, &localdom);
     if (!pv.valid || pv.dual_col < 0 ||
         !(localdom.col_upper_[pv.dual_col] > 0.0))
       continue;

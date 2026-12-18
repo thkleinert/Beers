@@ -19,107 +19,17 @@
 
 #include "beers/util/feature_controls.h"
 #include "beers/mip/ComplementarityPairCheck.h"
+#include "beers/mip/PairModelView.h"
 #include "lp_data/HighsLpUtils.h"
 #include "mip/HighsMipSolverData.h"
 
 using namespace beers::mip;
 
-// The pair-value arithmetic shared by complementarityRowActivity,
-// complementarityPairValue and complementarityVerdict (the addIncumbent
-// acceptance gate), so the copies cannot drift apart.
-//
-// Column value pushed back inside the clamp domain (none: unchanged).
-static inline double clampToDomain(const HighsDomain* clampdom, HighsInt col,
-                                   double v) {
-  if (!clampdom || col >= (HighsInt)clampdom->col_lower_.size()) return v;
-  return std::max(clampdom->col_lower_[col],
-                  std::min(v, clampdom->col_upper_[col]));
-}
-
-double HighsMipSolverData::complementarityRowActivity(
-    HighsInt row, const std::vector<double>& colvalue,
-    const HighsDomain* clampdom) const {
-  double activity = 0.0;
-  for (HighsInt k = ARstart_[row]; k < ARstart_[row + 1]; ++k) {
-    const HighsInt col = ARindex_[k];
-    activity += ARvalue_[k] * clampToDomain(clampdom, col, colvalue[col]);
-  }
-  return activity;
-}
-
-HighsMipSolverData::ComplementarityPairValue
-HighsMipSolverData::complementarityPairValue(
-    HighsInt index, const std::vector<double>& colvalue,
-    const HighsDomain* clampdom, const double* row_activity) const {
-  ComplementarityPairValue value;
-  const auto& pairs = mipsolver.model_->bilevel_.pairs;
-  const auto& row_pairs = mipsolver.model_->bilevel_.row_pairs;
-  const HighsInt numcol = static_cast<HighsInt>(colvalue.size());
-  // See the header: with a clamp domain the point is first pushed back inside
-  // that domain, so a value the node has already fixed cannot report a
-  // violation.
-  auto colVal = [&](HighsInt col) {
-    return clampToDomain(clampdom, col, colvalue[col]);
-  };
-
-  if (index < (HighsInt)pairs.size()) {
-    const auto& pair = pairs[index];
-    value.primal_col = pair.first;
-    value.dual_col = pair.second;
-    if (pair.first < 0 || pair.second < 0 || pair.first >= numcol ||
-        pair.second >= numcol)
-      return value;
-    // The primal side is the column's residual from the pair's reference
-    // bound (see ComplementarityPair); bound_val == 0 with lower side
-    // reproduces the historic "residual = value" exactly.  The pin the
-    // primal-tight child imposes is recorded alongside, mirroring the
-    // row-pair fields below.
-    value.col_value = colVal(pair.first);
-    value.primal =
-        complPairResidual(pair.at_upper, pair.bound_val, value.col_value);
-    value.col_boundval = pair.bound_val;
-    value.col_boundtype =
-        pair.at_upper ? HighsBoundType::kLower : HighsBoundType::kUpper;
-    value.dual = colVal(pair.second);
-  } else {
-    const auto& pair = row_pairs[index - (HighsInt)pairs.size()];
-    const HighsInt row = pair.first;
-    value.is_row = true;
-    value.row = row;
-    value.dual_col = pair.second;
-    if (row < 0 || pair.second < 0 || pair.second >= numcol ||
-        row + 1 >= (HighsInt)ARstart_.size())
-      return value;
-    // Row activity is computed from the column solution and the row-wise
-    // matrix: getSolution().row_value is NOT reliably populated in the node-LP
-    // context, so reading it would silently test garbage.
-    double activity = row_activity
-                          ? *row_activity
-                          : complementarityRowActivity(row, colvalue, clampdom);
-    // Clamping the columns does NOT make an activity respect a ROW pin, so the
-    // activity is clamped in its own right -- that is the step that makes a
-    // row an ancestor pinned to equality report residual 0 instead of the
-    // distance from a point outside the node.
-    if (clampdom && row < (HighsInt)clampdom->row_lower_.size())
-      activity = std::max(clampdom->row_lower_[row],
-                          std::min(activity, clampdom->row_upper_[row]));
-    // The residual and the branch bound stay measured against the pair's
-    // stored reference bound -- the MODEL row bound on its at_upper side
-    // (model_ is at rest here, so they coincide; see
-    // ComplementarityRowPair): the primal-tight child must make the
-    // ORIGINAL row active AT THAT BOUND.  An upper-side pair's child raises
-    // row_lower to it, a lower-side pair's child lowers row_upper.
-    value.row_activity = activity;
-    value.primal = complPairResidual(pair.at_upper, pair.bound_val, activity);
-    value.row_boundtype =
-        pair.at_upper ? HighsBoundType::kLower : HighsBoundType::kUpper;
-    value.row_boundval = pair.bound_val;
-    value.dual = colVal(pair.second);
-  }
-
-  value.valid = true;
-  value.violation = complMinViolation(value.primal, value.dual);
-  return value;
+PairModelView HighsMipSolverData::pairModelView() const {
+  return PairModelView{mipsolver.model_,       pairValuation(),
+                       feastol,                &orig_row_scale_,
+                       &postSolveStack,        mipsolver.options_mip_,
+                       &mipsolver.timer_,      mipsolver.profiling_};
 }
 
 bool HighsMipSolverData::complementarityFeasible(
@@ -132,9 +42,10 @@ bool HighsMipSolverData::complementarityFeasible(
   if (!full_sweep) return complementarityVerdict(colvalue);
 
   bool feasible = true;
-  const HighsInt numpairs = numComplementarityPairs();
+  const PairValuation pair_values = pairValuation();
+  const HighsInt numpairs = pair_values.numPairs();
   for (HighsInt i = 0; i < numpairs; ++i) {
-    const ComplementarityPairValue value = complementarityPairValue(i, colvalue);
+    const ComplementarityPairValue value = pair_values.value(i, colvalue);
     if (!value.valid) {
       // FAIL CLOSED.  This is an acceptance gate (addIncumbent), so skipping a
       // pair we cannot evaluate certifies it vacuously: a row pair is
@@ -183,7 +94,7 @@ std::string HighsMipSolverData::displayComplementarityField() const {
 // makes the point infeasible when it cannot be evaluated or when
 // min(|primal|, |dual|) > feastol, and the verdict is the OR over the pairs,
 // so neither the order nor which pair is found first can change it.  Every
-// value is computed by the helpers of complementarityPairValue without a
+// value is computed by the helpers of PairValuation::value without a
 // clamp domain; the only difference is that a row pair whose |dual| is at
 // most feastol is not violated whatever its activity (the minimum is at most
 // |dual|, and a NaN primal compares false), so its activity sum is skipped.
@@ -193,6 +104,7 @@ bool HighsMipSolverData::complementarityVerdict(
   const auto& row_pairs = mipsolver.model_->bilevel_.row_pairs;
   const HighsInt numcol = static_cast<HighsInt>(colvalue.size());
   const double* const x = colvalue.data();
+  const PairValuation pair_values = pairValuation();
   for (const auto& pair : pairs) {
     if (pair.first < 0 || pair.second < 0 || pair.first >= numcol ||
         pair.second >= numcol)
@@ -208,7 +120,7 @@ bool HighsMipSolverData::complementarityVerdict(
       return false;
     const double dual = x[pair.second];
     if (std::fabs(dual) <= feastol) continue;
-    const double activity = complementarityRowActivity(row, colvalue, nullptr);
+    const double activity = pair_values.rowActivity(row, colvalue, nullptr);
     const double primal =
         complPairResidual(pair.at_upper, pair.bound_val, activity);
     if (complMinViolated(primal, dual, feastol)) return false;

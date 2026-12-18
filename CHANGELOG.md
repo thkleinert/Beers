@@ -84,10 +84,20 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   `BEERS_LP_SLOW_LOG` and `BEERS_LP_PROBE_LOG` are read from the engine's
   snapshot of the environment (`beers/lp/Env.cpp`), taken when the first
   engine or adapter LP is built; a program that sets one of them must do
-  so before then. The
-  simplex solver's routes host converts its call statuses and the
-  reduction's presolve status through named conversions
+  so before then. The simplex solver's routes host converts its call
+  statuses and the reduction's presolve status through named conversions
   (`BeersHighsConversions`).
+- `HighsMipSolverData`, `HighsSearch` and `UserSolutionState` own the
+  lambda clean-up structure, the lambda probe structure and their workers
+  through pointers, so their headers do not include `LambdaCleanup.h` and
+  `LambdaProbe.h` (seen by 17 and 5 translation units instead of 79 and
+  77). No change in behaviour.
+- The complementarity pair valuation is a type of its own,
+  `beers::mip::PairValuation` (`HighsMipSolverData::pairValuation`), and the
+  lambda clean-up and the lambda probe read the solver through a view,
+  `beers::mip::PairModelView`, instead of the whole `HighsMipSolverData`;
+  `TestLambdaCleanupSparse` builds the clean-up without MIP solver data. No
+  change in behaviour.
 - Every heuristic run measures its point in hand against the dual bound of
   its own hook call (`RoundPoints::of`), not against the bound of the
   latest root heuristic round: node PADM and the user node entries against

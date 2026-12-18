@@ -27,10 +27,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <memory>
 #include <mutex>
 #include <vector>
 
-#include "beers/mip/LambdaCleanup.h"
+#include "beers/mip/Forward.h"
 
 namespace beers {
 namespace mip {
@@ -43,6 +44,8 @@ namespace mip {
 // are only reported, but they stay here, beside the mutex that guards them
 // and the queue whose changes they count, rather than in MipCounters.
 struct UserSolutionState {
+  UserSolutionState();
+  ~UserSolutionState();
   // Node cadence for publishing LP points to the heuristic hook
   // (HighsCallback::mip_node_query_frequency, read in runSetup; 0 = off).
   // Tree workers read it at every evaluated node.
@@ -143,7 +146,8 @@ struct UserSolutionState {
   // and this path runs from the callback, off the search threads.  It also
   // carries a structurally different LP -- the elastic min-violation build,
   // exact row bounds plus slack columns -- which run() must never inherit.
-  LambdaCleanupWorker user_solution_cleanup_worker_;
+  // Created by the constructor (MipSolverDataCertify.cpp).
+  std::unique_ptr<LambdaCleanupWorker> user_solution_cleanup_worker_;
   // Outcome of the last user-solution CERTIFICATION (feasibility gate plus,
   // where it applies, the dual re-derivation).  A callback that holds several
   // candidates certifies them one by one through
