@@ -15,14 +15,15 @@ line and the tree memory limit (bilevel_max_tree_memory) must see them:
 
 usage: check_async_tree_memory.py <beers> <instance-root>
 """
-import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
+from beers_check_lib import environ_without
+
 solver, root = sys.argv[1], Path(sys.argv[2])
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("BEERS_")}
+ENV = environ_without("BEERS_")
 # The model runs the internal mip-lp relaxation (solver_options.md).
 ENV["BEERS_ALLOW_MIP_LP"] = "1"
 INSTANCE = root / "benchmark-interdiction/OR10x500-0.50_6.dat-0"

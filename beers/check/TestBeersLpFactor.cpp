@@ -32,20 +32,13 @@
 #include "beers/lp/LpData.h"
 #include "beers/lp/Engine.h"
 
+#include "TestUtil.hpp"
+
 using namespace beers::lp;
 
 namespace {
 
-int g_failures = 0;
-int g_checks = 0;
-
-void check(bool ok, const std::string& what) {
-  ++g_checks;
-  if (!ok) {
-    ++g_failures;
-    if (g_failures <= 40) std::cerr << "FAIL: " << what << '\n';
-  }
-}
+using beers_test::quiet::check;
 
 // ---- dense reference --------------------------------------------------------
 
@@ -2407,6 +2400,7 @@ void testFt() {
 }  // namespace
 
 int main(int argc, char** argv) {
+  beers_test::fail_print_limit = 40;
   // Kernel cycle counters on by default here, for the reports (off by
   // default in the solver); BEERS_LP_TIMERS follows the solver's switch
   // rule, so 0 / off / false / no measure without them.
@@ -2425,6 +2419,7 @@ int main(int argc, char** argv) {
   if (only.empty() || only == "ft") testFt();
   if (only.empty() || only == "pool") testEpochPool();
   if (only.empty() || only == "sleep") testEpochSleep();
-  std::printf("%d checks, %d failures\n", g_checks, g_failures);
-  return g_failures ? 1 : 0;
+  std::printf("%d checks, %d failures\n", beers_test::checks,
+              beers_test::failures);
+  return beers_test::failures ? 1 : 0;
 }
