@@ -553,10 +553,10 @@ class BeersLpRoutes::BeersLpRoute {
 
  private:
   BeersLpRoutes& b;
-  // The node route (on by the LP's class; enableNodeLp overrides);
-  // BEERS_LP_NODE_LP_REPORT; the owning MIP's sub-MIP level of the report
-  // lines (-1: not set).
-  bool enabled = false;
+  // The node route (on from construction; enableNodeLp overrides);
+  // BEERS_LP_NODE_LP_REPORT (set by the constructor); the owning MIP's
+  // sub-MIP level of the report lines (-1: not set).
+  bool enabled = true;
   // The largest iteration work of the engine solves of the current request
   // (BasisFactor::iterationWork units; reset by the LP per request).
   double step_max = 0;

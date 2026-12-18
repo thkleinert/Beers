@@ -244,7 +244,7 @@ the sites that hard-require a dual *column* are enumerated per consumer.
 ### 3.1 HighsDomain pair branching
 
 Mechanism today: branching picks the best violated pair
-(`HighsSearch.cpp:1640-1849`) via `complementarityPairValue` clamped to the
+(`HighsSearch.cpp:1640-1849`) via `PairValuation::value` clamped to the
 local domain; the first child is the **primal-tight** pin — a column bound
 change `{col_boundval, best_s, col_boundtype}` for column pairs
 (`:1838-1848`), or a **row-active** change `{row_boundval, best_row,
@@ -329,7 +329,7 @@ from the activity-update walk (the natural hook: `updateActivityLbChange`
 already visits exactly the incident rows) — the same idempotence argument as
 `ComplPairAdjacency` applies since the row rules also fire off monotone
 certificates. Same issue in the branching candidate loop:
-`complementarityPairValue` is evaluated for **all** pairs per branching call
+`PairValuation::value` is evaluated for **all** pairs per branching call
 (`HighsSearch.cpp:1680-1687`); it must read the domain's incremental
 activities rather than rescanning `ARstart_/ARvalue_` per pair.
 

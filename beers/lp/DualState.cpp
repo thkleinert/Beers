@@ -9,8 +9,10 @@
 
 namespace beers { namespace lp {
 
-// Cycle counters off unless BEERS_LP_TIMERS is on (Timers.h).
-std::atomic<bool> g_timers{envOn("BEERS_LP_TIMERS", false)};
+// Cycle counters off unless BEERS_LP_TIMERS is on (Timers.h; applied by
+// Config::defaults(), when the first engine is built) or a tool turns
+// them on (setTimers).
+std::atomic<bool> g_timers{false};
 
 void DualState::resize(int numCol, int numRow) {
   n = numCol;

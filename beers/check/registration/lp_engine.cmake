@@ -24,6 +24,10 @@ beers_test(NAME beers_unit_lp_cold_route COMMAND beers-test-lp-cold-route)
 # switches of the own engine, the node route and the cleanup lane.
 beers_test_executable(beers-test-lp-route-host TestBeersLpRouteHost.cpp)
 beers_test(NAME beers_unit_lp_route_host COMMAND beers-test-lp-route-host)
+# The engine's snapshot of the environment: taken when the first engine is
+# built (values set by setenv before then are seen, later ones are not).
+beers_test_executable(beers-test-lp-env-snapshot TestBeersLpEnvSnapshot.cpp)
+beers_test(NAME beers_unit_lp_env_snapshot COMMAND beers-test-lp-env-snapshot)
 # The auxiliary LPs of the primal heuristics on the engine composite.
 beers_test_executable(beers-test-lp-heuristic-lps TestBeersLpHeuristicLps.cpp
   THREADS
@@ -76,12 +80,9 @@ beers_test_executable(beers-test-recovery-budget TestRecoveryBudget.cpp
 beers_test(NAME beers_unit_recovery_budget COMMAND beers-test-recovery-budget)
 # The complementarity probe's cap-out miss run on a hand-built model
 # (ProbePass run directly): capped forced sides pause the LP, a
-# converged miss as a retry pauses it again.  The probe LP census path is
-# set here: the engine's snapshot of the environment, which holds it, is
-# taken when the library loads, before the test's main runs.
+# converged miss as a retry pauses it again.
 beers_test_executable(beers-test-probe-capout TestProbeCapout.cpp)
-beers_test(NAME beers_unit_probe_capout COMMAND beers-test-probe-capout
-  ENVIRONMENT "BEERS_LP_PROBE_LOG=probe_capout_census.log")
+beers_test(NAME beers_unit_probe_capout COMMAND beers-test-probe-capout)
 # The complementarity probe's decision-value gate (probeValueVerdict) on
 # hand-made re-solve outcomes: the LP-idle test of a base re-solve and the
 # grouping of the informative-batch bit.
