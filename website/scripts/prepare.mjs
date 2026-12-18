@@ -4,8 +4,9 @@
 //      src/generated/options.json and checks that every curated note in
 //      src/data/taps.js still names an existing option.
 //   2. Checks the hand-written exit codes and flags of src/data/site.js against
-//      beers/app/RunBeers.cpp: the live exit codes of its BeersExitCode enum, and
-//      each flag and its default in the --help text.
+//      the executable's sources: the live exit codes of the BeersExitCode enum
+//      (beers/app/run_steps.h), and each flag and its default in the --help text
+//      (beers/app/command_line.cpp).
 //   3. Parses the released sections of CHANGELOG.md into src/generated/releases.json,
 //      the release notes of Brewing history. The Unreleased section is skipped.
 //   4. If data/runs/ holds no benchmark results yet, writes clearly flagged
@@ -106,31 +107,35 @@ if (drift.length) throw new Error(`literature preset and solver_options.md disag
 writeFileSync(join(gen, "options.json"), JSON.stringify(options, null, 1));
 
 /* ---------- 2. exit codes and flags ---------- */
-// The Tap list's flag and exit-code tables are hand-written; the solver's source is the truth.
-const runBeers = readFileSync(join(repo, "beers", "app", "RunBeers.cpp"), "utf8");
+// The Tap list's flag and exit-code tables are hand-written; the solver's source is the truth:
+// the exit codes are the BeersExitCode enum of beers/app/run_steps.h, the --help text is the
+// usage_string initializer of RunSettings's constructor in beers/app/command_line.cpp.
+const runSteps = readFileSync(join(repo, "beers", "app", "run_steps.h"), "utf8");
+const commandLine = readFileSync(join(repo, "beers", "app", "command_line.cpp"), "utf8");
 {
   const problems = [];
   // Live exit codes: every BeersExitCode value whose comment does not say it is never produced.
   // Each entry runs from its name to the next one, so a wrapped comment stays with it;
   // commented-out lines are dropped first.
-  const enumBody = runBeers.match(/enum BeersExitCode[^{]*\{([\s\S]*?)\};/)?.[1];
-  if (!enumBody) throw new Error("RunBeers.cpp: no BeersExitCode enum");
+  const enumBody = runSteps.match(/enum BeersExitCode[^{]*\{([\s\S]*?)\};/)?.[1];
+  if (!enumBody) throw new Error("run_steps.h: no BeersExitCode enum");
   const code = enumBody.replace(/^\s*\/\/.*$/gm, "");
   const entries = [...enumBody.matchAll(/(kExit\w+)\s*=\s*(\d+)[\s\S]*?(?=\bkExit\w+\s*=|$)/g)];
   const live = entries
     .filter((m) => new RegExp(`\\b${m[1]}\\s*=`).test(code))
     .filter((m) => !/not\s+(?:\/\/\s*)?currently\s+(?:\/\/\s*)?produced/.test(m[0]))
     .map((m) => Number(m[2]));
-  if (!live.includes(0) || live.length < 5) throw new Error(`RunBeers.cpp: parsed only ${live.length} live exit codes`);
+  if (!live.includes(0) || live.length < 5) throw new Error(`run_steps.h: parsed only ${live.length} live exit codes`);
   const listed = exitCodes.map(([c]) => c);
   const missing = live.filter((c) => !listed.includes(c));
   const extra = listed.filter((c) => !live.includes(c));
   if (missing.length) problems.push(`exit codes the solver returns but the site omits: ${missing.join(", ")}`);
   if (extra.length) problems.push(`exit codes the site lists but the solver never returns: ${extra.join(", ")}`);
 
-  // Flags: the --help text is the usage_string initializer, up to its terminating ';'.
-  const init = runBeers.match(/\busage_string\s*=([\s\S]*?);\s*$/m)?.[1];
-  if (!init) throw new Error("RunBeers.cpp: no usage_string initializer");
+  // Flags: the --help text is the usage_string member initializer of the RunSettings
+  // constructor, up to the ')' that closes it before the constructor's body.
+  const init = commandLine.match(/^RunSettings::RunSettings\([^)]*\)\s*:\s*usage_string\(([\s\S]*?)\)\s*\{/m)?.[1];
+  if (!init) throw new Error("command_line.cpp: no usage_string initializer in the RunSettings constructor");
   const unescape = (t) => t.replace(/\\(.)/g, (_, c) => ({ n: "\n", t: "    " })[c] ?? c);
   const usage = [...init.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => unescape(m[1])).join("").replace(/\t/g, "    ").split("\n");
   // A flag line is "  -x, --long <arg>  text" or "      --long  text" (indent under 8);
@@ -147,7 +152,7 @@ const runBeers = readFileSync(join(repo, "beers", "app", "RunBeers.cpp"), "utf8"
     else cur = null;
   }
   if (!help.has("--help") || !help.has("--instance") || new Set(help.values()).size < 10) {
-    throw new Error(`RunBeers.cpp: parsed only ${new Set(help.values()).size} flags from the --help text`);
+    throw new Error(`command_line.cpp: parsed only ${new Set(help.values()).size} flags from the --help text`);
   }
   const esc = (v) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   for (const [flag, dflt] of flags) {
@@ -165,7 +170,7 @@ const runBeers = readFileSync(join(repo, "beers", "app", "RunBeers.cpp"), "utf8"
       problems.push(`flag ${name}: the site says default ${dflt}, beers --help says: ${entry.text.trim()}`);
     }
   }
-  if (problems.length) throw new Error(`src/data/site.js disagrees with beers/app/RunBeers.cpp:\n  ${problems.join("\n  ")}`);
+  if (problems.length) throw new Error(`src/data/site.js disagrees with beers/app/run_steps.h and command_line.cpp:\n  ${problems.join("\n  ")}`);
 }
 
 /* ---------- 3. release notes ---------- */
