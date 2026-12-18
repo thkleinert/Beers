@@ -766,7 +766,7 @@ struct SlowLogConfig {
   double seconds = -1.0;
   bool backtrace = false;
   SlowLogConfig() {
-    // "<seconds>[,bt]", seconds >= 0 (env_settings.cpp validates it).
+    // "<seconds>[,bt]", seconds >= 0 (EnvironmentCheck.cpp validates it).
     if (const char* e = beers::lp::envValue("BEERS_LP_SLOW_LOG")) {
       std::string v(e);
       const std::string bt = ",bt";

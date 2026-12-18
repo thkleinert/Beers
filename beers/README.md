@@ -156,17 +156,17 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 
 The files here include only the standard library, two vendored HiGHS leaf headers and each
 other, so the forked, MIP, bilevel and PADM code can all include them, and the bodies of their
-headers are here as well (`log_layout.cpp`), except `beers_env_validated` (`env_flag.hpp`), which the
-entry check of the environment defines in `core/env_settings.cpp`. The headers are C++11, as everything a C++11 unit
+headers are here as well (`log_layout.cpp`, `env_settings.cpp`). The headers are C++11, as everything a C++11 unit
 includes; the library builds the `.cpp` files here as C++17, like `core/`, `data/` and `padm/`.
 
 | Module | What it owns |
 |---|---|
 | `env_flag.hpp` | The one parser for boolean `BEERS_*` environment gates. |
-| `env_snapshot.h` | The settings that change the search, read once per solve at its entry (`env_snapshot()`; built and held in `core/env_settings.cpp`). |
+| `env_settings.h` | The table of the `BEERS_*` environment variables (kind, accepted values, default, when the solver reads each), and the count of the entry calls whose check of the environment passed, with the snapshot they share; the check itself is `lp_data/EnvironmentCheck.{h,cpp}`, which also reads the feature-control table's retired names (`lp_data/RetiredEnvironment.{h,cpp}`) and the LP dump selection's grammar. |
+| `env_snapshot.h` | The settings that change the search, read once per solve at its entry (`env_snapshot()`; built and held in `env_settings.cpp`). |
 | `log_layout.hpp` | The report block/row layout shared by every phase's output; also used by the MIP layer's reports. The run's progress state for a host program's live display (`LiveDisplay`, `live_frame`); the library draws nothing itself. The stream of the library's run log (`log_out`, `log_printf`), `std::cout` unless a host program sets another (`set_log_stream`), process-wide (two solves running at once in one process share it); with a stream set, styling is off, also for the rows written through the HiGHS log and the live display's frame; the blocks the MIP layer writes through the HiGHS log follow the HiGHS log options (`log_to_console`, `log_file`, `output_flag`) instead, and warnings and errors go to `stderr`. |
 | `det_effort.hpp` | Deterministic effort accounting (`BEERS_DETERMINISTIC`, default on): budgets denominated in simplex ticks rather than wall clock. |
-| `feature_controls.h` | The feature controls: one `bilevel_*` option per feature, a base of the solver options (the table and its option records are in `lp_data/FeatureControlTable.cpp`, the banner rows in `core/feature_control_banner.cpp`, the retired-environment check in `core/retired_environment.cpp`). |
+| `feature_controls.h` | The feature controls: one `bilevel_*` option per feature, a base of the solver options (the table and its option records are in `lp_data/FeatureControlTable.cpp`, the banner rows in `core/feature_control_banner.cpp`, the retired-environment check in `lp_data/RetiredEnvironment.cpp`). |
 | `CondVarWait.h` · `MemoryProbe.h` | A `condition_variable::wait_for` that ThreadSanitizer can follow, and the memory readings of the MIP memory stop. |
 
 ---
@@ -188,7 +188,7 @@ postsolve stack under `presolve/` (`PresolveMembers.cpp`, `PresolveComplTighten.
 those of the forked solver object under `lp_data/` (`SolverSimplexMembers.cpp`,
 `SolverBilevelMembers.cpp`); those forked files keep the
 upstream members and the calls. The table of the feature controls, from which the solver options register
-the `bilevel_*` option records, is `lp_data/FeatureControlTable.{h,cpp}`. The free Beers helpers that the forked MIP files call are declared in `mip/SeparationHelpers.h`,
+the `bilevel_*` option records, is `lp_data/FeatureControlTable.{h,cpp}`; the check of the environment at the solver object's entries and the other entry points is `lp_data/EnvironmentCheck.{h,cpp}`. The free Beers helpers that the forked MIP files call are declared in `mip/SeparationHelpers.h`,
 `mip/MipSolverHelpers.h`, `mip/RepairLp.h` (also the state of the certification repair LP) and `mip/PropagationPreTests.h`. The Beers types and
 declarations that the forked headers need outside their classes are in `mip/ComplementarityPairCheck.h`,
 `mip/DeferredSolution.h`, `mip/MipSolverDataTypes.h`, `mip/PairValuation.h` (the pair valuation

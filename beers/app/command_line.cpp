@@ -130,11 +130,11 @@ RunSettings::RunSettings(const char* program)
 }
 
 bool
-environment_valid(const core::EnvironmentCheck& check)
+environment_valid(const EnvironmentCheck& check)
 {
   // The environment is checked before anything else: a retired variable,
   // a value its kind does not accept and an unknown BEERS_* name stop the
-  // run (environment_error, beers/core/env_settings.h).
+  // run (environment_error, beers/lp_data/EnvironmentCheck.h).
   if (!check.error().empty())
     {
       std::cerr << check.error();

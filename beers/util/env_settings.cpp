@@ -1,35 +1,21 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The table of the BEERS_* environment variables
-///         (beers/core/env_settings.h) and the validation of the
-///         environment at the entry points (environment_error).
+///         (beers/util/env_settings.h), the snapshot of the settings that
+///         change the search and the count of the entry calls that share it.
 // -----------------------------------------------------------------------------
 
-#include <beers/core/env_settings.h>
+#include <beers/util/env_settings.h>
 #include <beers/util/env_flag.hpp>
-#include <beers/core/retired_environment.h>
 #include <beers/util/env_snapshot.h>
 
-#include <algorithm>
 #include <atomic>
 #include <cassert>
 #include <cmath>
-#include <cstring>
 #include <limits>
 #include <memory>
 #include <mutex>
-#include <set>
 #include <sstream>
-
-#if defined(_WIN32)
-#include <stdlib.h>       // _environ
-#elif defined(__APPLE__)
-#include <crt_externs.h>  // _NSGetEnviron(); macOS headers never declare environ
-#else
-#include <unistd.h>       // environ
-#endif
-
-#include "beers/lp_iface/LpRequestDump.h"
 
 namespace beers {
 namespace {
@@ -58,11 +44,42 @@ namespace util {
   EnvSnapshot env_snapshot()
   {
     const EnvSnapshot* s = env_snapshot_of_solve();
-    return s ? *s : core::read_env_snapshot();
+    return s ? *s : read_env_snapshot();
+  }
+
+  bool env_entry_join()
+  {
+    const std::lock_guard<std::mutex> lock(g_entries_mutex);
+    if (g_validated_entries == 0) return false;
+    ++g_validated_entries;
+    return true;
+  }
+
+  void env_entry_open()
+  {
+    const std::lock_guard<std::mutex> lock(g_entries_mutex);
+    // The snapshot first, then the count: a snapshot that cannot be built
+    // leaves the state as it was.
+    if (g_validated_entries == 0)
+      {
+        g_snapshot_owner.reset(new EnvSnapshot(read_env_snapshot()));
+        g_snapshot.store(g_snapshot_owner.get(), std::memory_order_release);
+      }
+    ++g_validated_entries;
+  }
+
+  void env_entry_close()
+  {
+    const std::lock_guard<std::mutex> lock(g_entries_mutex);
+    if (--g_validated_entries == 0)
+      {
+        g_snapshot.store(nullptr, std::memory_order_release);
+        g_snapshot_owner.reset();
+      }
   }
 }  // namespace util
 
-namespace core {
+namespace util {
   namespace {
     constexpr double kInf = std::numeric_limits<double>::infinity();
     constexpr double kIntMax = 2147483647.0;
@@ -205,14 +222,14 @@ namespace core {
         return "from " + bound(s.min) + " to " + bound(s.max);
       return std::string(s.min_open ? "> " : ">= ") + bound(s.min);
     }
-
-    bool in_range(const EnvSetting& s, double x)
-    {
-      if (!std::isfinite(x)) return false;
-      if (s.min_open ? !(x > s.min) : !(x >= s.min)) return false;
-      return x <= s.max;
-    }
   }  // namespace
+
+  bool env_setting_in_range(const EnvSetting& s, double x)
+  {
+    if (!std::isfinite(x)) return false;
+    if (s.min_open ? !(x > s.min) : !(x >= s.min)) return false;
+    return x <= s.max;
+  }
 
   const std::vector<EnvSetting>& env_settings() { return kSettings; }
 
@@ -264,72 +281,6 @@ namespace core {
     return "";
   }
 
-  std::string env_setting_problem(const EnvSetting& s, const char* value)
-  {
-    const std::string not_ = "is not " + env_setting_accepts(s);
-    switch (s.kind)
-      {
-      case K::kSwitch:
-        {
-          bool on = false;
-          return util::beers_env_parse_switch(value, on) ? "" : not_;
-        }
-      case K::kInteger:
-        {
-          long n = 0;
-          return util::beers_env_parse_integer(value, n) &&
-                         in_range(s, double(n))
-                     ? ""
-                     : not_;
-        }
-      case K::kNumber:
-        {
-          double x = 0;
-          return util::beers_env_parse_number(value, x) && in_range(s, x)
-                     ? ""
-                     : not_;
-        }
-      case K::kText: return *value ? "" : not_;
-      case K::kIntegerList:
-        {
-          const std::string v(value);
-          std::size_t start = 0;
-          for (;;)
-            {
-              const std::size_t comma = v.find(',', start);
-              const std::string item = v.substr(start, comma - start);
-              long n = 0;
-              if (!util::beers_env_parse_integer(item.c_str(), n) ||
-                  !in_range(s, double(n)))
-                return not_;
-              if (comma == std::string::npos) return "";
-              start = comma + 1;
-            }
-        }
-      case K::kSlowLog:
-        {
-          std::string v(value);
-          const std::string bt = ",bt";
-          if (v.size() >= bt.size() &&
-              v.compare(v.size() - bt.size(), bt.size(), bt) == 0)
-            v.resize(v.size() - bt.size());
-          double x = 0;
-          return util::beers_env_parse_number(v.c_str(), x) &&
-                         std::isfinite(x) && x >= 0
-                     ? ""
-                     : not_;
-        }
-      case K::kDumpSelection:
-        {
-          const std::string why = lpRequestDumpSelectionError(value);
-          return why.empty() ? "" : "is not a dump selection: " + why;
-        }
-      case K::kTestProgram:
-      case K::kCMakeHint: return "";
-      }
-    return "";
-  }
-
   const char* env_setting_read(const EnvSetting& s)
   {
     if (s.kind == K::kTestProgram || s.kind == K::kCMakeHint) return "-";
@@ -349,31 +300,31 @@ namespace core {
     double snapshot_number(const char* name)
     {
       double d = 0;
-      util::beers_env_parse_number(
+      beers_env_parse_number(
         per_solve_setting(name, K::kNumber).default_value, d);
-      return util::beers_env_number(name, d);
+      return beers_env_number(name, d);
     }
 
     int snapshot_integer(const char* name)
     {
       long d = 0;
-      util::beers_env_parse_integer(
+      beers_env_parse_integer(
         per_solve_setting(name, K::kInteger).default_value, d);
-      return util::beers_env_integer(name, (int)d);
+      return beers_env_integer(name, (int)d);
     }
 
     bool snapshot_switch(const char* name)
     {
       bool d = false;
-      util::beers_env_parse_switch(
+      beers_env_parse_switch(
         per_solve_setting(name, K::kSwitch).default_value, d);
-      return util::beers_env_on(name, d);
+      return beers_env_on(name, d);
     }
   }  // namespace
 
-  util::EnvSnapshot read_env_snapshot()
+  EnvSnapshot read_env_snapshot()
   {
-    util::EnvSnapshot s;
+    EnvSnapshot s;
     s.branch_leverage_frac = snapshot_number("BEERS_BRANCH_LEVERAGE_FRAC");
     s.compl_fbbt_rounds = snapshot_integer("BEERS_COMPL_FBBT_ROUNDS");
     s.deterministic = snapshot_switch("BEERS_DETERMINISTIC");
@@ -391,94 +342,5 @@ namespace core {
     return s;
   }
 
-  std::string
-  environment_error()
-  {
-    std::set<std::string> retired;
-    std::string msg = retired_environment_error(retired);
-#if defined(_WIN32)
-    char** env = _environ;
-#elif defined(__APPLE__)
-    char** env = *_NSGetEnviron();
-#else
-    char** env = environ;
-#endif
-    std::vector<std::pair<std::string, std::string>> set;
-    for (; env && *env; ++env)
-      {
-        const std::string kv(*env);
-        const std::size_t eq = kv.find('=');
-        const std::string name = kv.substr(0, eq);
-        if (name.rfind("BEERS_", 0) != 0) continue;
-        set.emplace_back(name, eq == std::string::npos ? "" : kv.substr(eq + 1));
-      }
-    std::sort(set.begin(), set.end());
-    for (const auto& kv : set)
-      {
-        const std::string& name = kv.first;
-        // A retired name has its own line above.
-        if (retired.count(name)) continue;
-        const EnvSetting* s = find_env_setting(name);
-        if (!s)
-          {
-            msg += "Error: the environment variable " + name +
-                   " is not a setting of Beers; unset it (solver_options.md "
-                   "lists the settings).\n";
-            continue;
-          }
-        const std::string why = env_setting_problem(*s, kv.second.c_str());
-        if (!why.empty())
-          msg += "Error: " + util::beers_env_quoted(name.c_str(),
-                                                    kv.second.c_str()) +
-                 " " + why + ".\n";
-      }
-    return msg;
-  }
-
-  EnvironmentCheck::EnvironmentCheck() : error_(environment_error())
-  {
-    count_if_valid();
-  }
-
-  EnvironmentCheck::EnvironmentCheck(Join)
-  {
-    {
-      const std::lock_guard<std::mutex> lock(g_entries_mutex);
-      if (g_validated_entries > 0)
-        {
-          ++g_validated_entries;
-          counted_ = true;
-          return;
-        }
-    }
-    error_ = environment_error();
-    count_if_valid();
-  }
-
-  void EnvironmentCheck::count_if_valid()
-  {
-    if (!error_.empty()) return;
-    const std::lock_guard<std::mutex> lock(g_entries_mutex);
-    // The snapshot first, then the count: a snapshot that cannot be built
-    // leaves the state as it was.
-    if (g_validated_entries == 0)
-      {
-        g_snapshot_owner.reset(new util::EnvSnapshot(read_env_snapshot()));
-        g_snapshot.store(g_snapshot_owner.get(), std::memory_order_release);
-      }
-    ++g_validated_entries;
-    counted_ = true;
-  }
-
-  EnvironmentCheck::~EnvironmentCheck()
-  {
-    if (!counted_) return;
-    const std::lock_guard<std::mutex> lock(g_entries_mutex);
-    if (--g_validated_entries == 0)
-      {
-        g_snapshot.store(nullptr, std::memory_order_release);
-        g_snapshot_owner.reset();
-      }
-  }
-}  // namespace core
+}  // namespace util
 }  // namespace beers

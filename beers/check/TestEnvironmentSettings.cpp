@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The table of the BEERS_* environment variables and the
-///         validation at the entry points (beers/core/env_settings.h,
+///         validation at the entry points (beers/lp_data/EnvironmentCheck.h,
 ///         environment_error):
 ///
 ///         kinds     each kind accepts its values and refuses the others
@@ -34,8 +34,8 @@
 #include <beers/core/options.hpp>
 #include <beers/core/solver.h>
 #include <beers/data/file_handling.hpp>
-#include <beers/core/env_settings.h>
-#include <beers/core/retired_environment.h>
+#include <beers/lp_data/EnvironmentCheck.h>
+#include <beers/util/env_settings.h>
 
 namespace {
 
@@ -55,9 +55,9 @@ bool contains(const std::string& s, const std::string& part) {
 }
 
 bool accepts(const char* name, const char* value) {
-  const core::EnvSetting* s = core::find_env_setting(name);
+  const beers::util::EnvSetting* s = beers::util::find_env_setting(name);
   check(s != nullptr, std::string(name) + " is in the table");
-  return s && core::env_setting_problem(*s, value).empty();
+  return s && beers::env_setting_problem(*s, value).empty();
 }
 
 void testKinds() {
@@ -104,9 +104,9 @@ void testKinds() {
         "dump selection grammar");
   check(accepts("BEERS_ROOT", "/opt/beers") && accepts("BEERS_ROOT", ""),
         "the CMake package hint takes any value");
-  check(core::find_env_setting("BEERS_DIR") == nullptr,
+  check(beers::util::find_env_setting("BEERS_DIR") == nullptr,
         "BEERS_DIR is not a setting");
-  check(core::find_env_setting("BEERS_HOME") == nullptr,
+  check(beers::util::find_env_setting("BEERS_HOME") == nullptr,
         "BEERS_HOME is not a known name");
   check(accepts("BEERS_TEST_LP_PARTS", "anything"),
         "a test program's variable is not checked by the solver");
@@ -114,7 +114,7 @@ void testKinds() {
 }
 
 void testNames() {
-  const auto& table = core::env_settings();
+  const auto& table = beers::util::env_settings();
   for (std::size_t i = 0; i < table.size(); ++i) {
     const std::string name = table[i].name;
     check(name.rfind("BEERS_", 0) == 0, name + " is a BEERS_* name");
@@ -125,8 +125,8 @@ void testNames() {
 }
 
 void testValidate() {
-  check(core::environment_error().empty(),
-        "the test environment is valid: " + core::environment_error());
+  check(beers::environment_error().empty(),
+        "the test environment is valid: " + beers::environment_error());
   struct Case {
     const char* name;
     const char* value;
@@ -146,7 +146,7 @@ void testValidate() {
              "is not a dump selection: '/nonexistent-beers-dir' is not an "
              "existing directory."}}) {
     setenv(c.name, c.value, 1);
-    const std::string msg = core::environment_error();
+    const std::string msg = beers::environment_error();
     unsetenv(c.name);
     check(contains(msg, c.line),
           std::string(c.name) + "='" + c.value + "': got '" + msg + "'");
@@ -159,14 +159,14 @@ void testValidate() {
     const std::string value = std::string("/a\tb/") + std::string(100, 'x') + "/end.mps";
     setenv("BEERS_WRITE_MODEL", value.c_str(), 1);
     setenv("BEERS_PADM_DEBUG", value.c_str(), 1);
-    const std::string msg = core::environment_error();
+    const std::string msg = beers::environment_error();
     unsetenv("BEERS_WRITE_MODEL");
     unsetenv("BEERS_PADM_DEBUG");
     check(contains(msg, "BEERS_PADM_DEBUG='/a?b/" + std::string(13, 'x') + "..." +
                             std::string(10, 'x') + "/end.mps'"),
           "long value cut in the middle, got '" + msg + "'");
   }
-  check(core::environment_error().empty(), "valid again once unset");
+  check(beers::environment_error().empty(), "valid again once unset");
   std::cout << "validate: OK\n";
 }
 
@@ -225,17 +225,17 @@ void testDocs(const std::string& path) {
     else if (line == "<!-- env-settings-table:end -->") inside = false;
     else if (inside && line.rfind("| `", 0) == 0) rows.push_back(line);
   }
-  const auto& table = core::env_settings();
+  const auto& table = beers::util::env_settings();
   check(rows.size() == table.size(),
         "solver_options.md prints " + std::to_string(rows.size()) +
             " rows, the table has " + std::to_string(table.size()));
   for (std::size_t i = 0; i < table.size() && i < rows.size(); ++i) {
-    const core::EnvSetting& e = table[i];
+    const beers::util::EnvSetting& e = table[i];
     const std::string want = std::string("| `") + e.name + "` | " +
-                             core::env_kind_name(e.kind) + " | " +
-                             core::env_setting_accepts(e) + " | " +
+                             beers::util::env_kind_name(e.kind) + " | " +
+                             beers::util::env_setting_accepts(e) + " | " +
                              e.default_value + " | " +
-                             core::env_setting_read(e) + " |";
+                             beers::util::env_setting_read(e) + " |";
     check(rows[i] == want, "solver_options.md row '" + rows[i] +
                                "', the table gives '" + want + "'");
   }
