@@ -13,28 +13,40 @@
 #include "beers/lp_iface/BeersLpRoute.h"
 
 #include <algorithm>
+#include <cassert>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
 
+#include "beers/lp/Env.h"
+#include "beers/util/env_flag.hpp"
 #include "beers/lp_iface/BeersLpColdRoute.h"
 #include "beers/lp_iface/LpEnginePresets.h"
 #include "beers/lp_iface/LpRouteTally.h"
-#include "beers/util/env_flag.hpp"
 
 BeersLpRoutes::BeersLpRoute::BeersLpRoute(BeersLpRoutes& routes)
     : b(routes),
       store(live, saved, ws),
-      cold_route_(new BeersLpColdRoute(*this)) {}
+      cold_route_(new BeersLpColdRoute(*this)) {
+  report = BeersLpAdapterConfig::get().report;
+}
 
 BeersLpRoutes::BeersLpRoute::~BeersLpRoute() = default;
 
 const BeersLpAdapterConfig& BeersLpAdapterConfig::get() {
   static const BeersLpAdapterConfig config = [] {
     BeersLpAdapterConfig c;
-    c.report = beers::util::beers_env_on("BEERS_LP_NODE_LP_REPORT", false);
+    // (a malformed value inside a validated entry call is an internal
+    // error, as for every switch reader: beers_env_on)
+    bool on = false;
+    const char* v = beers::lp::envValue("BEERS_LP_NODE_LP_REPORT");
+    assert(!v || beers::util::beers_env_parse_switch(v, on) ||
+           !beers::util::beers_env_validated());
+    (void)v;
+    (void)on;
+    c.report = beers::lp::envOn("BEERS_LP_NODE_LP_REPORT", false);
     return c;
   }();
   return config;
@@ -469,6 +481,14 @@ bool BeersLpRoutes::BeersLpRoute::workspace() {
   return true;
 }
 
+// The node route's rules (the own engine and the cleanup lane have their
+// own; TestBeersLpRouteHost pins all three): Infeasible without a ray test
+// (the engine's own certificate rules decide it), Unbounded only for cold
+// and auxiliary solves (solveOnce declines the others), the dual status
+// Feasible except for Unbounded (none), the default branch kError with
+// native code -1, and the trivial bound whenever the engine's objective is
+// no bound.  solveOnce adds the work stop (kWorkLimit) and declines the
+// engine's internal iteration cap.
 void BeersLpRoutes::BeersLpRoute::fillResult(const beers::lp::Result& res,
                                           LpSolveResult& result) const {
   const beers::lp::Engine& engine = *live->engine();
@@ -1398,4 +1418,170 @@ bool BeersLpRoutes::BeersLpRoute::restore(const LpBasis& basis) {
   lpRouteTallyState(LpRouteStateEvent::kColdRestore);
   ++stats.cache_misses;
   return true;
+}
+
+// ---- The routes facade's side ---------------------------------------------------
+
+void BeersLpRoutes::BeersLpRoute::setAuxiliaryClass(LpRouteClass cls) {
+  if (lpRouteHeuristicClass(cls)) aux_class = cls;
+}
+
+void BeersLpRoutes::BeersLpRoute::copySwitchesTo(BeersLpRoute& copy) {
+  copy.enabled = enabled;
+  copy.report_level = report_level;
+  copy.aux_class = aux_class;
+  shareTableWith(copy);
+}
+
+bool BeersLpRoutes::BeersLpRoute::objectiveValue(double& value) const {
+  if (!live) return false;
+  value = current ? live->objective() : kLpInf;
+  return true;
+}
+
+std::vector<double>* BeersLpRoutes::BeersLpRoute::mutableAnswerVector(
+    int which) {
+  if (!live) return nullptr;
+  makeUnique();
+  return which == 0 ? &live->mutableColValues() : &live->mutableColDuals();
+}
+
+void BeersLpRoutes::BeersLpRoute::getBasis(LpBasis& basis,
+                                           BeersLpSource payload_kind) {
+  live->getBasis(basis, payload_kind);
+  store.remember();
+}
+
+void BeersLpRoutes::BeersLpRoute::exportBasis(
+    LpBasis& basis, BeersLpSource payload_kind) const {
+  live->getBasis(basis, payload_kind);
+}
+
+void BeersLpRoutes::BeersLpRoute::basisTag(int64_t tags[2]) {
+  const beers::lp::Engine* engine = live->engine();
+  tags[0] = -2 - static_cast<int64_t>(engine->serial());
+  tags[1] = static_cast<int64_t>(engine->generation());
+  store.remember();
+}
+
+bool BeersLpRoutes::BeersLpRoute::setBasis(const LpBasis& basis) {
+  cold_current = false;
+  if (restore(basis)) return true;
+  if (live && live->sameBasis(basis)) {
+    invalidateResult();
+    return true;
+  }
+  // Outside the node route (no workspace, or another LP shape): the live
+  // engine keeps its checkpoint before the host's basis replaces it.
+  if (enabled && basis.valid) store.remember();
+  abandon();
+  return false;
+}
+
+bool BeersLpRoutes::BeersLpRoute::saveIterate() {
+  if (live) {
+    saved = live;
+    return true;
+  }
+  saved.reset();
+  return false;
+}
+
+bool BeersLpRoutes::BeersLpRoute::restoreIterate() {
+  if (saved) {
+    live = saved;
+    current = false;
+    live->engine()->invalidateExports();
+    return true;
+  }
+  abandon();
+  return false;
+}
+
+void BeersLpRoutes::BeersLpRoute::keepStart(LpStartTag& tag) {
+  uint64_t serial;
+  if (startSerial(tag, serial)) store.keep(serial, tag);
+}
+
+void BeersLpRoutes::BeersLpRoute::releaseStart(const LpStartTag& tag) {
+  uint64_t serial;
+  if (startSerial(tag, serial)) store.release(serial, tag.holder.get());
+}
+
+void BeersLpRoutes::BeersLpRoute::preferStart(const LpStartTag& tag) {
+  uint64_t serial;
+  if (!startSerial(tag, serial)) return;
+  ++stats.parent_requests;
+  store.prefer(serial);
+}
+
+beers::lp::DualSimplex* BeersLpRoutes::BeersLpRoute::nodeEngine() {
+  return ws ? &ws->ds : nullptr;
+}
+
+int64_t BeersLpRoutes::BeersLpRoute::sharedSnapshots() const {
+  return stats.shared_snapshots + (ws ? ws->sharedSnapshots : 0);
+}
+
+void BeersLpRoutes::BeersLpRoute::prepareRowDelete(
+    const std::vector<uint8_t>& del) {
+  prepareRowEvent();
+  row_del = del;
+}
+
+bool BeersLpRoutes::BeersLpRoute::takeRowAdd(
+    bool ok, LpIndex num, const double* lower, const double* upper,
+    LpIndex num_nz, const LpIndex* start, const LpIndex* index,
+    const double* value) {
+  if (ok && appendRows(num, lower, upper, num_nz, start, index, value))
+    return true;
+  ++stats.row_event_drops;
+  noteStructuralDrop(&BeersLpNodeStats::drops_row_add);
+  return false;
+}
+
+bool BeersLpRoutes::BeersLpRoute::takeRowDelete(bool ok) {
+  if (ok && deleteRows(row_del)) return true;
+  ++stats.row_event_drops;
+  noteStructuralDrop(&BeersLpNodeStats::drops_row_delete);
+  return false;
+}
+
+void BeersLpRoutes::BeersLpRoute::takeCoefficientEvent(LpBasis& carried) {
+  if (installCarried(carried)) ++stats.coef_events;
+}
+
+void BeersLpRoutes::BeersLpRoute::takeColumnAdd(LpBasis& carried, LpIndex num,
+                                                const double* lower,
+                                                const double* upper) {
+  for (LpIndex a = 0; a < num; ++a)
+    carried.col_status.push_back(lower[a] > -kLpInfiniteBound
+                                     ? LpBasisStatus::kLower
+                                 : upper[a] < kLpInfiniteBound
+                                     ? LpBasisStatus::kUpper
+                                     : LpBasisStatus::kZero);
+  if (installCarried(carried)) {
+    ++stats.col_add_events;
+    stats.cols_appended += num;
+  }
+}
+
+void BeersLpRoutes::BeersLpRoute::takeColumnDelete(LpBasis& carried,
+                                                   LpIndex deleted) {
+  if (installCarried(carried)) {
+    ++stats.col_delete_events;
+    stats.cols_deleted += deleted;
+  }
+}
+
+double BeersLpRoutes::BeersLpRoute::maxStepWork() const {
+  return step_max * kBeersLpTickScale;
+}
+
+void BeersLpRoutes::BeersLpRoute::noteProbeWall(bool accepted,
+                                                double seconds) {
+  if (accepted)
+    stats.probe_engine_seconds += seconds;
+  else
+    stats.probe_native_seconds += seconds;
 }

@@ -399,6 +399,7 @@ set(highs_headers
     ../third_party/highs/highs/lp_data/HighsInfoDebug.h
     ../beers/forked/lp_data/HighsLp.h
     ../beers/lp_data/FeatureControlTable.h
+    ../beers/lp_data/BilevelAnnotations.h
     ../third_party/highs/highs/lp_data/HighsLpSolverObject.h
     ../third_party/highs/highs/lp_data/HighsLpUtils.h
     ../third_party/highs/highs/lp_data/HighsModelUtils.h
@@ -701,6 +702,7 @@ set(beers_support_headers
     ../beers/data/variable_vector.hpp
     ../beers/lp/LpTypes.h
     ../beers/lp_data/FeatureControlTable.h
+    ../beers/lp_data/BilevelAnnotations.h
     ../beers/lp_iface/BeersHighsConversions.h
     ../beers/lp_iface/BeersObjectLp.h
     ../beers/lp_iface/LpRouteTally.h

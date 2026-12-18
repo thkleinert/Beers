@@ -88,7 +88,7 @@ jobs:
           echo "$(wc -l < files.txt) changed files"
           code=false; website=false
           grep -qvE '\.md$|^beers/docs/|^website/' files.txt && code=true
-          grep -qE '^website/|^beers/docs/solver_options\.md$|^beers/app/presets\.cpp$|^beers/app/RunBeers\.cpp$|^CHANGELOG\.md$' files.txt && website=true
+          grep -qE '^website/|^beers/docs/solver_options\.md$|^beers/app/presets\.cpp$|^beers/app/run_steps\.h$|^beers/app/command_line\.cpp$|^CHANGELOG\.md$' files.txt && website=true
           echo "code=$code website=$website"
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "website=$website" >> "$GITHUB_OUTPUT"

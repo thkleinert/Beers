@@ -16,13 +16,19 @@
 namespace beers { namespace lp {
 namespace {
 
-// Every BEERS_LP_* variable an engine file reads (solver_options.md has a
-// row for each).
+// Every BEERS_LP_* variable an engine file reads, and the diagnostics of
+// the engine's adapter (beers/lp_iface: the node LP report, the request
+// dumps, the slow-solve log and the probe LP census path it hands to the
+// MIP layer); solver_options.md has a row for each.
 const char* const kNames[] = {
     "BEERS_LP_DRIFT_LOG",
+    "BEERS_LP_DUMP",
     "BEERS_LP_ITLOG",
     "BEERS_LP_ITLOG_VARS",
+    "BEERS_LP_NODE_LP_REPORT",
     "BEERS_LP_PERTURB_LOG",
+    "BEERS_LP_PROBE_LOG",
+    "BEERS_LP_SLOW_LOG",
     "BEERS_LP_SOLVE_LOG",
     "BEERS_LP_TIMERS",
 };

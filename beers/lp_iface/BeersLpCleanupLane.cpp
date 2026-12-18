@@ -85,6 +85,91 @@ bool BeersLpCleanupLane::shaped(const LpSolveRequest& request,
   return num_col > 0 && num_row > 0 && num_col + num_row < (1 << 30);
 }
 
+// The lane's rules (the own engine and the node route have their own;
+// TestBeersLpRouteHost pins all three): Infeasible only with a ray, a work
+// stop kWorkLimit with the native code of an interrupt, the default branch
+// unanswered, the dual status Feasible for Optimal and Cutoff and
+// Infeasible for Unbounded, and the engine's objective kept for Optimal and
+// Unbounded (else the trivial bound unless it is a bound).  solve declines
+// the engine's internal iteration cap before.
+bool BeersLpCleanupLane::answerOf(const LpSolveRequest& request,
+                                  const beers::lp::Result& res,
+                                  LpSolveResult& result) {
+  const beers::lp::DualSimplex& ds = *ds_;
+  result = LpSolveResult();
+  result.call_status = LpReturn::kOk;
+  result.objective = res.objective;
+  result.basis_valid = ds.hasState();
+  result.simplex_iterations = res.iterations;
+  result.ipm_iterations = 0;
+  result.crossover_iterations = 0;
+  result.primal_status = LpSolutionStatus::kNone;
+  result.dual_status = LpSolutionStatus::kNone;
+  result.max_primal_infeasibility = kLpInf;
+  result.max_dual_infeasibility = kLpInf;
+  bool answered = true;
+  switch (res.status) {
+    case beers::lp::Status::kOptimal: {
+      result.status = LpStatus::kOptimal;
+      result.native_status = lp_.nativeStatusCode(LpStatus::kOptimal);
+      result.primal_status = LpSolutionStatus::kFeasible;
+      result.dual_status = LpSolutionStatus::kFeasible;
+      if (!(request.hints & kLpHintNoQualityMeasures))
+        ds.infeasibilitiesAfter(res, result.max_primal_infeasibility,
+                                result.max_dual_infeasibility);
+      break;
+    }
+    case beers::lp::Status::kInfeasible:
+      // Only with a ray: the certified test at the lane's tolerance or, in
+      // the re-solve at the standard tolerance, the recovery chain's
+      // tolerance claim (res.proof); anything else is a decline.
+      answered = res.hasRay;
+      result.status = LpStatus::kInfeasible;
+      result.native_status = lp_.nativeStatusCode(LpStatus::kInfeasible);
+      result.primal_status = LpSolutionStatus::kInfeasible;
+      break;
+    case beers::lp::Status::kUnbounded:
+      result.status = LpStatus::kUnbounded;
+      result.native_status = lp_.nativeStatusCode(LpStatus::kUnbounded);
+      result.primal_status = LpSolutionStatus::kFeasible;
+      result.dual_status = LpSolutionStatus::kInfeasible;
+      break;
+    case beers::lp::Status::kCutoff:
+      result.status = LpStatus::kObjectiveCutoff;
+      result.native_status = lp_.nativeStatusCode(LpStatus::kObjectiveCutoff);
+      result.dual_status = LpSolutionStatus::kFeasible;
+      break;
+    case beers::lp::Status::kIterationLimit:
+      if (res.workStop) {
+        // The request's work limit ended the solve: the interface's
+        // work-limit status, as the solver object reports it.
+        ++stats_.work_stops;
+        result.status = LpStatus::kWorkLimit;
+        result.native_status = lp_.nativeStatusCode(LpStatus::kInterrupted);
+        break;
+      }
+      result.status = LpStatus::kIterationLimit;
+      result.native_status = lp_.nativeStatusCode(LpStatus::kIterationLimit);
+      break;
+    case beers::lp::Status::kTimeLimit:
+      result.status = LpStatus::kTimeLimit;
+      result.native_status = lp_.nativeStatusCode(LpStatus::kTimeLimit);
+      break;
+    case beers::lp::Status::kInterrupted:
+      result.status = LpStatus::kInterrupted;
+      result.native_status = lp_.nativeStatusCode(LpStatus::kInterrupted);
+      break;
+    default:
+      answered = false;
+      break;
+  }
+  // No bound: the trivial one of the model's sense.
+  if (!res.objectiveIsBound && res.status != beers::lp::Status::kOptimal &&
+      res.status != beers::lp::Status::kUnbounded)
+    result.objective = ds.maximize() ? kLpInf : -kLpInf;
+  return answered;
+}
+
 bool BeersLpCleanupLane::solve(const LpSolveRequest& request,
                            double native_work_stop, LpCount iteration_limit,
                            LpMethod method, LpSolveResult& result,
@@ -306,77 +391,7 @@ bool BeersLpCleanupLane::solve(const LpSolveRequest& request,
       std::chrono::duration<double>(std::chrono::steady_clock::now() - start)
           .count();
 
-  result = LpSolveResult();
-  result.call_status = LpReturn::kOk;
-  result.objective = res.objective;
-  result.basis_valid = ds.hasState();
-  result.simplex_iterations = res.iterations;
-  result.ipm_iterations = 0;
-  result.crossover_iterations = 0;
-  result.primal_status = LpSolutionStatus::kNone;
-  result.dual_status = LpSolutionStatus::kNone;
-  result.max_primal_infeasibility = kLpInf;
-  result.max_dual_infeasibility = kLpInf;
-  bool answered = true;
-  switch (res.status) {
-    case beers::lp::Status::kOptimal: {
-      result.status = LpStatus::kOptimal;
-      result.native_status = lp_.nativeStatusCode(LpStatus::kOptimal);
-      result.primal_status = LpSolutionStatus::kFeasible;
-      result.dual_status = LpSolutionStatus::kFeasible;
-      if (!(request.hints & kLpHintNoQualityMeasures))
-        ds.infeasibilitiesAfter(res, result.max_primal_infeasibility,
-                                result.max_dual_infeasibility);
-      break;
-    }
-    case beers::lp::Status::kInfeasible:
-      // Only with a ray: the certified test at the lane's tolerance or, in
-      // the re-solve at the standard tolerance, the recovery chain's
-      // tolerance claim (res.proof); anything else is a decline.
-      answered = res.hasRay;
-      result.status = LpStatus::kInfeasible;
-      result.native_status = lp_.nativeStatusCode(LpStatus::kInfeasible);
-      result.primal_status = LpSolutionStatus::kInfeasible;
-      break;
-    case beers::lp::Status::kUnbounded:
-      result.status = LpStatus::kUnbounded;
-      result.native_status = lp_.nativeStatusCode(LpStatus::kUnbounded);
-      result.primal_status = LpSolutionStatus::kFeasible;
-      result.dual_status = LpSolutionStatus::kInfeasible;
-      break;
-    case beers::lp::Status::kCutoff:
-      result.status = LpStatus::kObjectiveCutoff;
-      result.native_status = lp_.nativeStatusCode(LpStatus::kObjectiveCutoff);
-      result.dual_status = LpSolutionStatus::kFeasible;
-      break;
-    case beers::lp::Status::kIterationLimit:
-      if (res.workStop) {
-        // The request's work limit ended the solve: the interface's
-        // work-limit status, as the solver object reports it.
-        ++stats_.work_stops;
-        result.status = LpStatus::kWorkLimit;
-        result.native_status = lp_.nativeStatusCode(LpStatus::kInterrupted);
-        break;
-      }
-      result.status = LpStatus::kIterationLimit;
-      result.native_status = lp_.nativeStatusCode(LpStatus::kIterationLimit);
-      break;
-    case beers::lp::Status::kTimeLimit:
-      result.status = LpStatus::kTimeLimit;
-      result.native_status = lp_.nativeStatusCode(LpStatus::kTimeLimit);
-      break;
-    case beers::lp::Status::kInterrupted:
-      result.status = LpStatus::kInterrupted;
-      result.native_status = lp_.nativeStatusCode(LpStatus::kInterrupted);
-      break;
-    default:
-      answered = false;
-      break;
-  }
-  // No bound: the trivial one of the model's sense.
-  if (!res.objectiveIsBound && res.status != beers::lp::Status::kOptimal &&
-      res.status != beers::lp::Status::kUnbounded)
-    result.objective = ds.maximize() ? kLpInf : -kLpInf;
+  const bool answered = answerOf(request, res, result);
   const bool long_solve = res.iterations >= long_at;
   if (long_solve) {
     ++stats_.long_solves;

@@ -27,8 +27,10 @@
 namespace beers { namespace util {
   /// The value of the environment variable `name`, nullptr when it is
   /// unset.  Every read of a BEERS_* variable by the library and the
-  /// executable goes through this function (the node-LP engine, which
-  /// includes nothing outside beers/lp, reads its own in beers/lp/Env.cpp).
+  /// executable goes through this function, except the BEERS_LP_* names:
+  /// the node-LP engine (which includes nothing outside beers/lp) and its
+  /// adapter read those from the engine's snapshot (beers/lp/Env.cpp),
+  /// taken when the first engine or adapter LP is built.
   inline const char* beers_env_value(const char* name)
   {
     return std::getenv(name);

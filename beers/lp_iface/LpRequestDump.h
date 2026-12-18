@@ -6,7 +6,10 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/lp_iface/LpRequestDump.h
- * @brief LP request dumps: the BEERS_LP_DUMP diagnostic and its file format.
+ * @brief LP request dumps: the BEERS_LP_DUMP diagnostic and its file format,
+ * and the LP side's other diagnostics of the environment: the slow-solve
+ * log (BEERS_LP_SLOW_LOG) and the probe LP census path the MIP layer
+ * writes to (BEERS_LP_PROBE_LOG, lpProbeLogPath).
  *
  * With BEERS_LP_DUMP set, BeersObjectLp::solve() writes selected solve
  * requests to self-contained files: the model as the LP's solver object
@@ -104,6 +107,11 @@ void lpRequestDumpAfter(const BeersObjectLp& lp, const LpSolveResult& result,
 bool lpSlowLogActive();
 void lpSlowLogNote(const LpSolveRequest& request, const LpSolveResult& result,
                    double seconds);
+
+// BEERS_LP_PROBE_LOG (diagnostic): the path of the probe LP census that the
+// MIP layer writes, from the engine's snapshot of the environment (the MIP
+// layer does not include the engine); nullptr when unset.
+const char* lpProbeLogPath();
 
 // ---- File format (version 1) ------------------------------------------------
 

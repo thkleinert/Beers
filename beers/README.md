@@ -8,7 +8,7 @@ changed most.
 This directory is Beers, the LP-LP bilevel solver. Its bodies compile into `libbeers`
 together with the HiGHS code in `../third_party/highs/` (so a change here can break the build
 of every program that links the library, upstream's unit tests included), and the driver is
-`beers/app/RunBeers.cpp`. The complementarity machinery it depends on lives in Beers' own MIP
+`beers/app/RunBeers.cpp`, whose `main` runs the steps of `beers/app/run_steps.h`. The complementarity machinery it depends on lives in Beers' own MIP
 layer — see
 [Where the rest of the solver lives](#where-the-rest-of-the-solver-lives).
 
@@ -206,7 +206,7 @@ for it, it is here:
 
 | Concern | Files |
 |---|---|
-| **The annotations** that carry bilevel structure into the solver | `beers/forked/lp_data/HighsLp.h` — `BilevelAnnotations`; set on the solver object in `beers/lp_data/SolverBilevelMembers.cpp` |
+| **The annotations** that carry bilevel structure into the solver | `beers/lp_data/BilevelAnnotations.h` — `BilevelAnnotations`, held by `HighsLp` (`beers/forked/lp_data/HighsLp.h`) as `bilevel_`; set on the solver object in `beers/lp_data/SolverBilevelMembers.cpp` |
 | **Complementarity presolve** | `beers/presolve/PresolveComplTighten.cpp` (bound tightening), `PresolveComplRelease.cpp` (pair releases), `PresolveComplProbing.cpp` (probing) — the `HPresolve::compl*` routines, called from `beers/forked/presolve/HPresolve.cpp`; their state in `beers/presolve/ComplPresolveState.h`, their counters in `PresolveMembers.cpp`; the shared presolve timing in `beers/presolve/PresolveTiming.h` |
 | **Propagation and row-active branching** | `beers/forked/mip/HighsDomain.{h,cpp}`, `HighsDomainChange.h`; complementarity propagation and row-bound changes in `beers/mip/DomainMembers.cpp`, its queue of pairs to examine in `beers/mip/ComplPropagationQueue.h` |
 | **Pair branching** | `beers/mip/ComplementarityBranching.{h,cpp}` — the engine step, the `ComplementarityBranchingPolicy` registry and the `ComplementarityBranchingPointStrategy` registry (`node` / `face` / `auto`, option `bilevel_complementarity_branching_point`; how to add either: [`docs/branching_policies.md`](docs/branching_policies.md)); `HighsSearch.cpp` only calls it; the face LP is `HighsLpRelaxation::faceCanonicalPoint` |
