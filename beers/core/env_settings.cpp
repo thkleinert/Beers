@@ -95,7 +95,6 @@ namespace core {
       {"BEERS_LP_ITLOG_VARS", K::kIntegerList, "unset", 0, kIntMax, false},
       {"BEERS_LP_NODE_LP_REPORT", K::kSwitch, "off", 0, 0, false},
       {"BEERS_LP_PERTURB_LOG", K::kSwitch, "off", 0, 0, false},
-      {"BEERS_LP_PERTURB_MAX_ROWS", K::kInteger, "5000", 0, kIntMax, false},
       {"BEERS_LP_PROBE_LOG", K::kText, "unset", 0, 0, false},
       {"BEERS_LP_SLOW_LOG", K::kSlowLog, "unset", 0, 0, false},
       {"BEERS_LP_SOLVE_LOG", K::kText, "unset", 0, 0, false},

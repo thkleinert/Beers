@@ -1,8 +1,7 @@
 // Available under the MIT License; see LICENSE.
 // The engine's constants, and the settings of one DualSimplex: the
-// defaults of Config, with the few BEERS_LP_* variables of the environment
-// (Env: BEERS_LP_PERTURB_MAX_ROWS and the diagnostics), parsed once per
-// process into Config::defaults(), which every engine copies at
+// defaults of Config, with the BEERS_LP_* diagnostics of the environment
+// (Env), parsed once per process into Config::defaults(), which every engine copies at
 // construction (DualSimplex::config()).  The adapter's lanes and the tests
 // edit their engine's copy; no engine reads the environment after
 // construction.  TestOverrides: the settings only the tests change
@@ -211,10 +210,9 @@ struct Config {
   // The cleanup lane sets it on its LPs with at least kLanePerturbRows
   // (1000) rows.
   bool perturbColdSolves = false;
-  // No entry perturbation on LPs with at least perturbMaxRows rows
-  // (BEERS_LP_PERTURB_MAX_ROWS; 0 = no limit): on large LPs it multiplies
-  // the warm iterations without a node-count gain, which is found on small
-  // LPs only.
+  // No entry perturbation on LPs with at least perturbMaxRows rows (> 0;
+  // only the tests change it): on large LPs it multiplies the warm
+  // iterations without a node-count gain, which is found on small LPs only.
   int perturbMaxRows = 5000;
   // The entry perturbation of a standalone engine (every structural, also
   // the costed ones, with its single-entry exemption on LPs of at least

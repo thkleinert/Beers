@@ -153,6 +153,9 @@ namespace beers::core
       // A fixed byte bound of the node route's checkpoint cache: the bound
       // scales with the largest entry.
       "BEERS_LP_CACHE_MB",
+      // The row bound of the engine's entry perturbation: a constant of the
+      // engine (Config::perturbMaxRows).
+      "BEERS_LP_PERTURB_MAX_ROWS",
       // The pool draw of the root completion: the completion is bounded by
       // the wall deadline and the effort left.
       "BEERS_HEUR_COMPLETION_UNCAPPED",

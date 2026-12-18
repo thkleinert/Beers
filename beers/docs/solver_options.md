@@ -17,14 +17,14 @@ default except `bilevel_strategy_value_cuts` and `bilevel_compl_node_cuts`.
 The `literature` preset sets 25 of them (the `literature` column of the
 table) and the option `bilevel_complementarity_branching_point=node`.
 
-**Environment variables.** The solver reads 82 `BEERS_*` variables and the
+**Environment variables.** The solver reads 81 `BEERS_*` variables and the
 test programs 22 more; each has a row in this file, and the table of their
 kinds below gives the values each one accepts.  One more name, the CMake
 package hint `BEERS_ROOT`, is accepted and not read.
 
 | kind | count | names |
 |---|---|---|
-| settings | 12 | determinism: `BEERS_DETERMINISTIC`, `BEERS_TICKS_PER_SEC`; the gate of the internal `-r mip-lp`: `BEERS_ALLOW_MIP_LP`; heuristics: `BEERS_NODE_HEUR_DRY_MAX`, `BEERS_PADM_PROBE`, `BEERS_DVS_TIME`; search: `BEERS_BRANCH_LEVERAGE_FRAC`, `BEERS_LAMBDA_CLEANUP_NONCAND_W`, `BEERS_FACE_CANON_ITERS`, `BEERS_COMPL_FBBT_ROUNDS`, `BEERS_SD_GATE_MIX`; Beers LP: `BEERS_LP_PERTURB_MAX_ROWS` |
+| settings | 11 | determinism: `BEERS_DETERMINISTIC`, `BEERS_TICKS_PER_SEC`; the gate of the internal `-r mip-lp`: `BEERS_ALLOW_MIP_LP`; heuristics: `BEERS_NODE_HEUR_DRY_MAX`, `BEERS_PADM_PROBE`, `BEERS_DVS_TIME`; search: `BEERS_BRANCH_LEVERAGE_FRAC`, `BEERS_LAMBDA_CLEANUP_NONCAND_W`, `BEERS_FACE_CANON_ITERS`, `BEERS_COMPL_FBBT_ROUNDS`, `BEERS_SD_GATE_MIX` |
 | diagnostics and reports | 65 | the solver's other names: print, trace, dump and self-check switches that do not change a result |
 | test hooks read by the solver | 4 | `BEERS_TEST_PADM_LANES_SEQUENTIAL`, `BEERS_TEST_PADM_NODE_FREQ`, `BEERS_SD_CAPBOUND_MUT`, `BEERS_LAMBDA_CLEANUP_PV_INCR` |
 | verbosity of a library solve | 1 | `BEERS_VERBOSE` (the executable takes `-V` instead) |
@@ -46,8 +46,8 @@ setting read there with a malformed value takes its default.  Each of
 these stops the run with one line per variable (`environment_error`,
 `beers/core/env_settings.cpp`):
 
-* a retired name.  188 names: the 42 in the Replaces column of the
-  feature-control table and the 146 listed after it, 10 of them `BEERS_*`;
+* a retired name.  191 names: the 42 in the Replaces column of the
+  feature-control table and the 149 listed after it, 13 of them `BEERS_*`;
   any other name under an old prefix too
   ([Feature controls](#feature-controls));
 * a `BEERS_*` name that is not in the table below;
@@ -127,7 +127,6 @@ of it.  The CMake package hint is described below.
 | `BEERS_LP_ITLOG_VARS` | integer list | a comma-separated list of integers >= 0 | unset |
 | `BEERS_LP_NODE_LP_REPORT` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
 | `BEERS_LP_PERTURB_LOG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_LP_PERTURB_MAX_ROWS` | integer | an integer >= 0 | 5000 |
 | `BEERS_LP_PROBE_LOG` | text | a file name (not empty) | unset |
 | `BEERS_LP_SLOW_LOG` | seconds[,bt] | a number of seconds >= 0, optionally followed by ,bt | unset |
 | `BEERS_LP_SOLVE_LOG` | text | a file name (not empty) | unset |
@@ -643,7 +642,7 @@ the presets' settings against it; `beers_unit_feature_controls_options`,
 | `bilevel_parallel_root_probe` | bool | on | – | -- | `-j >= 2` in wall mode; LP-backed pass with >= 64 column pairs, not under `-b probe` | new 2026-11-19 | -- | The root probe's pass fanned out round-robin over all threads (private domains and LP copies, coupled through the decision bus); off runs the pass serially at any `-j`. ctest `beers_bmilplib_410_8_j2_parallel_probe` (200 column pairs: the side worker's slice must appear in the `BEERS_PROBE_TRACE` output) and `..._off` (no slice, the reference optimum); `beers_bmilplib_410_8_{lplp,miplp}_j4_probe_side_threads` (no side-worker access to shared MIP state while the side workers' proofs and pre-sniff candidates run; issue #125, [compl_probe.md](compl_probe.md), "Side workers never touch shared MIP state") |
 | `bilevel_cut_use_detector` | bool | on | – | -- | pair models with node separation rounds (`mip_allow_cut_separation_at_nodes`, on by default; the rounds run with node cuts off too, on the global pool's root cuts); it acts with node cuts on (`bilevel_compl_node_cuts`) | new 2026-11-19 | the detector has no cost term: with its signal corrected the latch fires on 5 instances against 16 (`localcut-300`), so node cuts that cost more than they save stay on | The cut-usefulness latch (`HighsSeparation::separationRound`): after 50 node separation rounds it decides once whether at least 15 % of them lifted the bound. "No" (phase 2) stops the node cuts; "yes" (phase 1) changes nothing since 2026-11-30 (it shortened the plunges of the barrier loop on pair models from 100 to 15 nodes, a loop only `mip_search_simulate_concurrency` reached; the asynchronous tree plunges 100 nodes). Off never decides (phase 0): node cuts run to the end. With node cuts off it has no effect; the banner does not say so, because it declares no dependency. ctest `beers_general20-20-10-20-20-4_cut_use_detector_off` (`-C both`) |
 
-**Removed, no replacement.** These 148 variables stop the run (exit 1);
+**Removed, no replacement.** These 149 variables stop the run (exit 1);
 their value is fixed in the code or their code is deleted (the two
 `*_USERSOL_NODE_FREQ` names are not a setting: the solver sets the node
 cadence on the KKT model itself, code that drives a solver object sets it
@@ -652,7 +651,7 @@ with `Highs::setMipNodeQueryFrequency`, and their error says so), and
 `BEERS_CUTUSE_MINFRAC`, `BEERS_CUTUSE_WINDOW`,
 `BEERS_HEUR_COMPLETION_UNCAPPED`, `BEERS_HEUR_POOL_FRAC`,
 `BEERS_HEUR_ROUND_BUDGETED`,
-`BEERS_LP_CACHE_MB`, `BEERS_LP_PROBE_GUARD_FLOOR_US`,
+`BEERS_LP_CACHE_MB`, `BEERS_LP_PERTURB_MAX_ROWS`, `BEERS_LP_PROBE_GUARD_FLOOR_US`,
 `BEERS_LP_PROBE_GUARD_ITERS`, `BEERS_LP_PROBE_GUARD_RATIO`,
 `BEERS_NODE_HEUR_START`, `BEERS_PADM_DUAL_RESOLVE`, `BEERS_USERSOL_NODE_FREQ`, `HBS_CLNS_LADDER`, `HBS_CLNS_NODES`, `HBS_CLNS_TIME`,
 `HBS_COMPL_PROBE_MAXFRUITLESS`, `HBS_COMPL_PROBE_PAIRSAFE`,
@@ -1013,7 +1012,7 @@ lines are in [beers_lp.md](beers_lp.md); its contract in
 [beers_lp_design.md](beers_lp_design.md). The engine and its routes are
 feature controls (`bilevel_simplex_solver`, `bilevel_node_lp_cold_solves`,
 `bilevel_node_lp_padm_blocks`; see [Feature controls](#feature-controls)); the variables below are its
-diagnostics and the numbers that ctests set. Every name below is read once
+diagnostics. Every name below is read once
 per process (`beers::lp::Config::defaults()` for the engine, `BeersLpAdapterConfig::get()`
 for the adapter, the probe and face configs of the relaxation), so it must
 be set before the solver starts. Each is read with its kind from the
@@ -1027,8 +1026,7 @@ probe pass) and `BEERS_LP_DUMP` (LP request dumps) act on every backend.
 A malformed `BEERS_LP_DUMP` is refused like any malformed value (exit 1 at
 startup, the solve's error in a library). The engine has one control per route
 and no tuning knobs: its numbers are constants at their measured or
-documented defaults (the former knobs are in *Removed options*); the
-number left here is the perturbation size gate, which ctests set.
+documented defaults (the former knobs are in *Removed options*).
 The engine has no build option: its two call-path settings, the
 `-Bsymbolic-functions` link of the shared `highs` target (Linux, GNU /
 Clang) and the forced-inline `iterate()` steps (`BEERS_LP_LOOP_STEP`), are
@@ -1038,7 +1036,6 @@ against the out-of-line form;
 
 | Variable | Gate | Exercised? | Verdict | Values | Meaning |
 |---|---|---|---|---|---|
-| `BEERS_LP_PERTURB_MAX_ROWS` | entry perturbation and the large-LP tie ladder | The perturbation-gate study (2026-10-25): B&B 0.945-0.969 on three panels, neos-686190 0.626; loss cmflsp50 nodes 0.673 | **default `5000`** | rows; `0` no limit | No entry perturbation on LPs with at least this many rows. |
 | `BEERS_LP_NODE_LP_REPORT` | every backend that used a route | diagnostic | print-only | switch | Each backend prints its `BEERS_LP_*` lines once. [Report lines](beers_lp.md#6-report-lines) |
 | `BEERS_LP_TIMERS` | engine kernels | diagnostic | print-only | switch; default off in the solver, on in the engine unit tests (`TestBeersLpNodeLp`, `TestBeersLpDualSimplex`, `TestBeersLpFactor`) and `beers-lp-cleanup-replay`, which report the counters; the same parse everywhere | Kernel cycle counters (x86-64 builds); the `*gcycles` report fields. |
 | `BEERS_LP_SOLVE_LOG` | engine solves | diagnostic | print-only | `<path>` | One line per solve: cold entry, entry infeasibilities, perturbed columns, iterations, status. |
@@ -1098,13 +1095,14 @@ heuristics retain their individual `node_min_depth` schedule.
 
 | Removed | When | Why |
 |---|---|---|
+| The row bound of the entry perturbation and the large-LP tie ladder, `BEERS_LP_PERTURB_MAX_ROWS` (`0`: no limit) | 2026-12-18 | **Fixed at its default**, the field default `beers::lp::Config::perturbMaxRows` 5000 (only the engine unit tests change it): The perturbation-gate study (2026-10-25): B&B 0.945-0.969 on three panels, neos-686190 0.626; loss cmflsp50 nodes 0.673. A search of the 434 set for an instance on which a larger bound reproduces the probe's cap-out miss run end to end found none (2026-12-17), so its ctest `beers_lp_probe_capout_missrun_neos-1337307` and that test's fixture `neos-1337307_50_50.aux` went with it; `beers_unit_probe_capout` covers the miss run on a hand-built model. No entry perturbation on LPs with at least this many rows; at that size the tie ladder takes the scale `kPerturbScaleLarge`. |
 | The heuristic budgets the ledger replaced (issue #461): the root pool `BEERS_HEUR_POOL_FRAC` (5 % of `-t`, re-sized per pass), the node pools (2 % gate `kNodeHeurPoolFrac`, 5 % per run), the node warm-up `BEERS_NODE_HEUR_START` (5 s), the no-point caps of PADM (`padm_nopoint_cap` 45) and DVS (min(30, 0.1 `-t`)), the user heuristics' default `time_cap` (5 % of the B&B budget) and their separation-round and node pools, and node PADM's safety clamp factor `kNodePadmSafetyClampFactor` (5) | 2026-12 | **One rule for every engine**: the heuristic ledger ([heuristics.md](heuristics.md#the-heuristic-ledger-issue-461-2026-12)) sizes every engine's effort from the solve's work W, with one no-point total per solve; nothing in it depends on `-t`. The two environment names are a startup error. |
 | The dense inverse cache of the node route (dense inverse cache on the node route: B0^-1 per epoch, rebuilt after every restore; a prototype patch, never committed) | 2026-10-25 (the engine iteration-cost round on small LPs) | **Measured negative / mixed**: lseu warm us per solve +19 % (the rebuilds cost more than the saved solves), enigma-0.9 B&B 0.93 on a different tree. See [measured negatives](measured_negatives.md#engine-iteration-cost-on-small-lps-2026-10-25). |
 | The shadow duals of the entry perturbation (a copy of d carried through the dual pivots replaces the shift removal's BTRAN + PRICE), the reuse of its response (`k`: the perturbation's response d(xi) carried and re-applied at the next entry), and their row-count and route gates | 2026-10-25 (removed after the perturbation-gate study) | **Nothing on top of the size gate**: ungated B&B 0.991 against off, a smaller gain than the perturbation size gate `BEERS_LP_PERTURB_MAX_ROWS=5000`; on top of that gate with a 2000-row gate B&B 1.006, W/L 0 / 7; the shadow alone was only the reuse's prerequisite. See [measured negatives](measured_negatives.md#shadow-duals-response-reuse-and-their-gates-2026-10-25-code-removed). |
 | `beers-lp-cleanup-replay`'s `PCR_PARENT_BASIS` (`1`: a replayed cleanup call whose parent is not the previous call warm starts from the parent's optimal basis, what a per-node basis store would give; `2` also after the previous call) | 2026-11-19 | **Measured negative twice** ([measured negatives](measured_negatives.md)): the λ-cleanup lane round, time 1.01-1.60x; later, eilB101 iterations -15 %, time -7 % (about 3 % of B&B), not worth a per-node basis store. |
 | The iteration cap of the probe's base re-solve on the engine route (`0`: the pass cap) | 2026-11-19 | **Fixed at its default rule**, max(10 x `kProbeIterLimit`, 1000) (`ProbeEnvConfig::rebase_cap`): no measurement of the value on record; `beers_lp_probe_rebase_*` guards the behaviour at the rule. Iteration cap of the base re-solve; a capped re-solve keeps its end state as the checkpoint and continues at the next LP-backed eval. |
 | The switch of the decision-value gate on the engine route's probe pass (off: no gate) | 2026-11-19 | **Default settled, now the constant `kProbeValueGate` 5** (stall rule and informative-batch rule): The probe decision-value gate study (2026-10-21) and the probe and root loss study of the engine route (2026-10-22): ns1688347 pass 3.4 -> 1.1 s, decided sets identical on 37 probe-heavy instances otherwise. Its only remaining use was the off arm of the ns1688347 matched-control ctest, which now checks the gate's idle verdicts and the proven optimum alone. A decided batch whose base re-solve ends Optimal at the checkpoint objective without a pivot, with no propagation refutation and no cascade bound change, is idle: its refutations count as misses. The gate stands down for a pass once a verdict was moving. Native passes unchanged. |
-| The switch of the cap-out miss run on the engine route (off: the cap-out run counts consecutive cap-outs) | 2026-11-19 | **Default settled, now always on in rebase mode**: The probe and root loss study of the engine route (2026-10-22): nursesched-medium-hint03 probe 15.1 -> 8.9 s, decided sets identical on the 37-instance census. Its only remaining use was the off arm of the neos-1337307 matched-control ctest, which now checks the re-pause line, decided sides and the proven optimum alone. The cap-out run counts misses, not consecutive cap-outs: a converged miss re-pauses at the same length, only an LP refutation resets. |
+| The switch of the cap-out miss run on the engine route (off: the cap-out run counts consecutive cap-outs) | 2026-11-19 | **Default settled, now always on in rebase mode**: The probe and root loss study of the engine route (2026-10-22): nursesched-medium-hint03 probe 15.1 -> 8.9 s, decided sets identical on the 37-instance census. Its only remaining use was the off arm of the neos-1337307 matched-control ctest; `beers_unit_probe_capout` covers the miss run on a hand-built model. The cap-out run counts misses, not consecutive cap-outs: a converged miss re-pauses at the same length, only an LP refutation resets. |
 | The row threshold of chained capped engine probe sides (engine probe sides on LPs with at least this many rows; `0` off) | 2026-11-19 | **Fixed at its default, now the constant** `kProbeChainCappedRows` 10000 (`mip/HighsLpRelaxation.cpp`): The supportcase6 overrun and large-LP probe study (2026-10-22): square47 pass 29.3 -> 25.1 s, decided sets identical. After a capped engine side, the next side continues from the capped state when the base point violates one of its new bounds. |
 | The size gate of native probe passes (probe passes on LPs with at least that many nonzeros and rows; `0` off) | 2026-11-19 | **Fixed at their defaults, now the constants** `kProbeNativeNonzeros` 500000 and `kProbeNativeRows` 10000 (`mip/HighsLpRelaxation.cpp`): The large-LP probe-route study (2026-10-24): gated pass = native pass at 25 / 25 instance-seeds; probe 0.69-1.10 of the engine's. Such passes run natively with the pre-feature mechanics (no checkpoint, rebase, sniff engine, miss run or value gate). |
 | The size gate of native probe passes, now as constants (`kProbeNativeNonzeros` 500000, `kProbeNativeRows` 10000: a root probe pass on an LP of at least that size ran natively with the pre-feature mechanics) | 2026-11-24 | **Hand-over to the built-in simplex removed** (the engine answers every simplex LP): it protected against the engine's probe cost on very large LPs, not against a wrong answer (the large-LP probe-route study (2026-10-24): probe 0.69-1.10 of the engine's on square47, co-100, s250r10, supportcase6, nursesched-medium-hint03, all time-limited either way). Those instances are to be measured again on the current engine. |
@@ -1114,7 +1112,7 @@ heuristics retain their individual `node_min_depth` schedule.
 | The size of the checkpoint cache's recent tier (node-route checkpoint cache) | 2026-11-19 | **Fixed at its default, now the constant** `BeersLpStartStore::kRecent` 128: M4d access census. Size of the recent (LRU) tier; the byte bound stays the hard limit. [Cache](beers_lp.md#51-checkpoint-cache) |
 | The free-column rule's count and share | 2026-11-19 | **Fixed at their defaults**, the field defaults `beers::lp::TestOverrides::perturbFreeMin` 100, `perturbFreeShare` 0.025: The second node-LP iteration comparison (air04/air05, neos-933966, ns1688347, 2026-10-19): selects air04 / air05 of 21 replay traces, tree ours / native 1.92 -> 1.20 and 1.61 -> 0.73. An LP with at least that many free structurals, and that share of its columns, runs without entry perturbation and tie ladder from the load on. |
 | The margin of the repair shifts (repair of perturbation wrong signs) | 2026-11-19 | **Fixed at its default**, the constant `beers::lp::kShiftMarginScale` 0.1: The first node-LP iteration comparison against the tuned dual simplex (2026-10-19): same-basis replay iterations ours / native OR30 3.05 -> 0.88, ic97 6.48 -> 0.35. Repair shifts land at d = (1 + u) x 0.1 tolD on the feasible side; wrong signs are never repaired by flipping a boxed column. |
-| The tie ladder's shift size and its large-LP value | 2026-11-19 | **Fixed at their defaults**, the constants `beers::lp::kPerturbScale` 100, `kPerturbScaleLarge` 30: The second node-LP iteration comparison (air04/air05, neos-933966, ns1688347, 2026-10-19): on LPs past the size gate, replay tree vs scale 100 neos-933966 0.39. Shift size of the ladder; the large-LP value on LPs at m >= `BEERS_LP_PERTURB_MAX_ROWS`. |
+| The tie ladder's shift size and its large-LP value | 2026-11-19 | **Fixed at their defaults**, the constants `beers::lp::kPerturbScale` 100, `kPerturbScaleLarge` 30: The second node-LP iteration comparison (air04/air05, neos-933966, ns1688347, 2026-10-19): on LPs past the size gate, replay tree vs scale 100 neos-933966 0.39. Shift size of the ladder; the large-LP value on LPs at m >= `beers::lp::Config::perturbMaxRows` (5000). |
 | The tie ladder's start (tie ladder) | 2026-11-19 | **Fixed at its default**, the field default `beers::lp::TestOverrides::perturbAfterDegenerate` 3: no measurement of the value on record. The ladder starts after this many degenerate pivots in a solve. |
 | The tie ladder's infeasibility gate in perturbed solves | 2026-11-19 | **Fixed at its default**, the field default `beers::lp::TestOverrides::tiePerturbedMinInfeas` 10: The interKP-500-100-1-4 / ns1688347 loser study (2026-10-21): interKP-500 siblings B&B 0.81-0.92. No ladder in a solve that took the entry perturbation with at least this many primal infeasibilities at entry. |
 | The large-LP row threshold of the tie ladder and the tie-break | 2026-11-19 | **Fixed at its default**, the field default `beers::lp::TestOverrides::tiePinnedMinRows` 20000: The dense pivot path round (2026-10-21): alpha nonzeros per iteration ptr-supportcase6 27.6k -> 13.9k. No ladder in an iteration whose dual step is pinned at zero by a candidate the ladder does not shift (the pinned gate, always on); on every LP it cost ns1688347's replay 1.6x iterations. Below this many rows the ratio test breaks ties by a seeded hash within 10 % of the largest pivot. |

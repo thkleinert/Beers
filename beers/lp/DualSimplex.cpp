@@ -564,7 +564,7 @@ void DualSimplex::perturbMagEntry(int j) {
   // the entry perturbation of the warm solves: the vertex decides trees on
   // small LPs only).
   const bool singleEntry = lp_.colStart()[j + 1] - lp_.colStart()[j] <= 1;
-  const bool largeLp = cfg_.perturbMaxRows > 0 && m_ >= cfg_.perturbMaxRows;
+  const bool largeLp = m_ >= cfg_.perturbMaxRows;
   const bool every = cfg_.standalone || cfg_.perturbCosted;
   if ((baseCost_[size_t(j)] != 0 && !every) || (every && singleEntry && largeLp)) {
     perturb_.mag[size_t(j)] = 0;
@@ -724,7 +724,7 @@ void DualSimplex::iterateEntry(const Request& req) {
     ++counters_.perturbFreeSkips;
   } else if (cfg_.entryPerturb && s.valid && !s.infeasList.empty() &&
              (cfg_.perturbColdSolves || req.perturbColdEntry || !coldEntry_ || cfg_.standalone) &&
-             (cfg_.perturbMaxRows <= 0 || m_ < cfg_.perturbMaxRows || cfg_.standalone || cfg_.perturbCosted)) {
+             (m_ < cfg_.perturbMaxRows || cfg_.standalone || cfg_.perturbCosted)) {
     // With a dual phase 1 pending, the perturbation waits for its end:
     // its repair turns every wrong sign into a cost shift, the pending
     // phase 1's as well, and the dual loop then runs on distorted costs
@@ -1291,9 +1291,7 @@ void DualSimplex::tieLadder(Pivot& P) {
     // candidate the ladder does not shift that pins the dual step at zero
     // (tieStepPinned); the shifts are applied only when nothing pins it.
     CycleScope ts_(counters_.extraCycles[kXTiePerturb]);
-    const double tieScale = cfg_.perturbMaxRows > 0 && m_ >= cfg_.perturbMaxRows
-                                ? kPerturbScaleLarge
-                                : kPerturbScale;
+    const double tieScale = m_ >= cfg_.perturbMaxRows ? kPerturbScaleLarge : kPerturbScale;
     const double* const av = alphaRow_.values();
     const int32_t* const ai = alphaRow_.index();
     const double cand = tol_.candidate;
@@ -1377,9 +1375,7 @@ void DualSimplex::tieLadder(Pivot& P) {
   }
   if (ties && !ladderDone) {
     CycleScope ts_(counters_.extraCycles[kXTiePerturb]);
-    const double tieScale = cfg_.perturbMaxRows > 0 && m_ >= cfg_.perturbMaxRows
-                                ? kPerturbScaleLarge
-                                : kPerturbScale;
+    const double tieScale = m_ >= cfg_.perturbMaxRows ? kPerturbScaleLarge : kPerturbScale;
     const double* const av = alphaRow_.values();
     const int32_t* const ai = alphaRow_.index();
     const double cand = tol_.candidate;
