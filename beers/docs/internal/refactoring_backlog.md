@@ -136,39 +136,25 @@ No structural item is open.
   interface calls opaque (`DefaultNodeRelaxation::startBasis` in the forked
   search), and the branching code reaches the cleanup worker with a
   `dynamic_cast`; `beers/node` and `beers/mip` include each other.
-- **`beers/data`** stays in the include cycle of the kernel through logic
-  shared by `model_ops` and `aux_lp`.
-- **`beers/lp_iface`** holds two layers, and the engine registers through a
-  link side effect.
-- **The bilevel types nested in the forked `HighsLp.h`** reach about 150
-  translation units; they can move to their own header without a change at
-  a call site.
-- **`main` of the executable** is one function of about 580 lines
-  (`beers/app/RunBeers.cpp`).
 - **The run log.** The Beers-written log goes through
   `beers::util::log_out()`; the blocks written through the HiGHS log follow
   the HiGHS log options. A caller that wants one stream sets both.
 
 ## Tests (`beers/check`)
 
-- **Tests that read verdicts from logs.** `TestProbeCapout` calls the probe
-  pass directly but reads its counters from a trace file; three environment
-  switches that exist for tests sit in production code (`solver.cpp`,
-  `beers/app/command_line.cpp`, `SdCapBoundCuts.cpp`); about ten parameter variables stay
-  alive because tests use them.
-- **Shared test support is adopted by a third of the checkers.**
-  `beers_check_lib.py` serves 11 of 32 Python checkers; four assertion
-  styles and six private copies remain in the C++ programs.
-- **Labels follow the command line, not what a test does.** 26 tests labelled
-  `beers_unit` solve benchmark instances; the engine's broadest conformance
-  run carries the label `upstream`.
-- **Every Beers test depends on a fixture that builds.** `ctest -R` of one
-  test runs `cmake --build` first, and test binaries started by hand while
-  a parallel `ctest` runs can meet a library that is being relinked.
-- **The reference table has no entry for an infeasible or unbounded
-  instance**, so `check_kkt_bounds.py` fails every such answer; nine
-  instance tests have no reference because their instances are not solved
-  within an hour or end on node limits.
+- **`BEERS_FACE_CANON_ITERS` exists for one test.** The face LP's iteration
+  cap (default 20000, `LpRelaxationFace.cpp`) is set to 0 only by
+  `beers_face_iteration_fallback`, a library test program in its own
+  process. A fixed constant needs a cap through the face-point call
+  (`ComplementarityBranching.cpp` to `HighsLpRelaxation::faceCanonicalPoint`)
+  or a process-wide test hook, and the name joins the retired names
+  (`feature_controls.cpp`).
+- **`BEERS_TEST_PADM_NODE_FREQ` exists for three checkers.** It is read
+  only in `beers/app/command_line.cpp`, which hands it to the solve as
+  `Options::padm_node_freq`, the programmatic seam. Retiring the name means
+  rewriting `check_node_padm_budget.py`, `check_feature_controls.py` and
+  `check_node_hook_parallel.py`, which set it on runs of the executable, as
+  library test programs that set the option.
 - **The floor tests.** `beers_submip_call_starting_stopped` (`-j 4`) and
   `_j1` raise the memory at a guessed-cutoff call's start and hold the
   calling thread past one floor reading interval; the call must end at its
@@ -182,9 +168,13 @@ No structural item is open.
   (about 1.8 s against one reading per 0.25 s). `beers_floor_during_submip_sweep_j1`
   places that reading in the probe's propagation-only sweep by pausing the
   calling thread at the pass's warm base solve.
-- **Oversized test files** (`TestBeersLpDualSimplex.cpp`,
-  `TestBeersObjectLpCalls.cpp`) and Beers registrations inside the upstream
-  check file.
+- **`TestBeersLpDualSimplex.cpp` is one file of about 6,000 lines.** Its
+  parts (hand, soundness, random, cost edits, limits, row events, column
+  edits) share helpers defined inside the parts (the random part's
+  `RandomLp`, `RandomStats`, `randomEdits`, `checkResult`, `statesEqual`
+  serve the row and column parts), and `main` calls about 50 test
+  functions from one anonymous namespace; a split moves those helpers into
+  a support header and the test functions out of the anonymous namespace.
 
 ## Leave alone
 
@@ -206,6 +196,21 @@ views them. The lambda probe's node routine (`lambdaProbeNode`) reads the solver
 through `PairModelView` but changes the node's `HighsDomain`, whose
 propagation reaches the MIP data through the domain's solver pointer, so the
 probe runs only inside a MIP solve.
+
+The environment switches that tests set reach the `beers` executable in
+the tests that use them, so a programmatic seam cannot replace them:
+`BEERS_TEST_PADM_LANES_SEQUENTIAL` (`check_deterministic_backend.py`) and
+`BEERS_SD_CAPBOUND_MUT` (`beers_synth_sdjoint_capmut0.1`, a mutation test).
+Of the per-solve settings (`env_snapshot.h`), the determinism pair
+(`BEERS_DETERMINISTIC`, `BEERS_TICKS_PER_SEC`) is the run's work clock, and
+`BEERS_COMPL_FBBT_ROUNDS`, `BEERS_DVS_TIME`, `BEERS_LAMBDA_CLEANUP_NONCAND_W`,
+`BEERS_PADM_PROBE` and `BEERS_SD_GATE_MIX` are set by tests that run the
+executable; `BEERS_NODE_HEUR_DRY_MAX` belongs to the heuristic drivers'
+budget rules, and `BEERS_BRANCH_LEVERAGE_FRAC` is also the lever of
+`compl_branching_ab.sh`. `TestProbeCapout` reads the probe pass's counters
+from `ProbePass::testHooks()`; the sequence of solves behind them exists
+only as census lines (`BEERS_LP_PROBE_LOG`), which the test reads, since an
+in-memory record would be pass state kept for a test.
 
 Inside the upstream functions of the MIP layer, these Beers lines stay
 woven into upstream statements (issue #453); each is one statement or a

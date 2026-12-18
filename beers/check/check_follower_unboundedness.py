@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """End-to-end recession preprocessing, status, options and scheduler checks."""
-import os
 from pathlib import Path
 import re
 import subprocess
 import sys
 import tempfile
+
+from beers_check_lib import environ_without
 
 
 def lp_threads(out, threads):
@@ -20,8 +21,7 @@ def lp_threads(out, threads):
 
 def main():
     solver = sys.argv[1]
-    env = {k: v for k, v in os.environ.items()
-           if not k.startswith(('BEERS_', 'BEERS_COMPL_'))}
+    env = environ_without(('BEERS_', 'BEERS_COMPL_'))
     # These controls assert phase-wall caps and raw scheduler overrides.
     # Deterministic admission/certificates have separate focused controls.
     env['BEERS_DETERMINISTIC'] = '0'

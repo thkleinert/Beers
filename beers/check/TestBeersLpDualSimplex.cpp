@@ -63,20 +63,13 @@
 #include "beers/lp/DualSimplex.h"
 #include "beers/lp_iface/LpRequestDump.h"
 
+#include "TestUtil.hpp"
+
 using namespace beers::lp;
 
 namespace {
 
-int g_failures = 0;
-int g_checks = 0;
-
-void check(bool ok, const std::string& what) {
-  ++g_checks;
-  if (!ok) {
-    ++g_failures;
-    if (g_failures <= 60) std::cerr << "FAIL: " << what << '\n';
-  }
-}
+using beers_test::quiet::check;
 
 std::string fmt(double v) {
   char b[64];
@@ -2933,7 +2926,7 @@ void testPhase1Restores() {
   for (int mode : {0, 1, 2, 3, 4, 5}) {
     std::mt19937 rng(9000u + uint32_t(mode));
     RandomStats st;
-    const int before = g_failures;
+    const int before = beers_test::failures;
     int phase1 = 0;
     int64_t freeBoxRuns = 0, resumes = 0, iterations = 0;
     const int trials = std::getenv("BEERS_TEST_LP_FUZZ") ? 1500 : 150;
@@ -3027,7 +3020,7 @@ void testPhase1Restores() {
               << " cutoff=" << st.cutoffs << " unreliable=" << st.unreliable << " limits=" << st.limits
               << " (bounded " << st.limitBounds << ") freeBoxRuns=" << freeBoxRuns << " resumes=" << resumes
               << " iterations=" << iterations
-              << " failures=" << g_failures - before << '\n';
+              << " failures=" << beers_test::failures - before << '\n';
   }
 }
 
@@ -3390,7 +3383,7 @@ void testRandom() {
   }
   for (uint32_t seed : seeds) {
     RandomStats st;
-    const int before = g_failures;
+    const int before = beers_test::failures;
     testRandomSeed(seed, trials, st);
     std::cout << "random seed " << seed << " trials=" << trials << ": solves=" << st.solves
               << " optimal=" << st.optimal << " infeasible=" << st.infeasible << " cutoff=" << st.cutoffs
@@ -3398,7 +3391,7 @@ void testRandom() {
               << " native_contradicted=" << st.nativeContradicted << " limits=" << st.limits
               << " (bounded " << st.limitBounds << ") tight_cutoffs=" << st.tightCutoffs
               << " shift_cutoff_restores=" << st.shiftCutoffRestores << " restores=" << st.restores
-              << " failures=" << g_failures - before << '\n';
+              << " failures=" << beers_test::failures - before << '\n';
   }
 }
 
@@ -4745,7 +4738,7 @@ void testCostEdits() {
   for (uint32_t seed : seeds) {
     RandomStats st;
     CostStats cs;
-    const int before = g_failures;
+    const int before = beers_test::failures;
     testCostEditSeed(seed, trials, st, cs);
     std::cout << "costedit seed " << seed << " trials=" << trials << ": solves=" << st.solves
               << " optimal=" << st.optimal << " infeasible=" << st.infeasible << " unbounded=" << st.unbounded
@@ -4755,7 +4748,7 @@ void testCostEdits() {
               << " dual_it=" << cs.dualIterations << " cleanup_runs=" << cs.cleanupRuns
               << " bound_perturbations=" << cs.boundPerturbations << " flips=" << cs.primalFlips
               << " rebuilds=" << cs.rebuilds << " mid_restores=" << cs.midRestores
-              << " end_restores=" << cs.endRestores << " failures=" << g_failures - before << '\n';
+              << " end_restores=" << cs.endRestores << " failures=" << beers_test::failures - before << '\n';
     check(cs.primalEntries > 0, "costedit: primal phase 2 never entered");
   }
 }
@@ -5555,7 +5548,7 @@ void testRowEvents() {
     RandomStats st;
     FreshCompare fc;
     RowEventStats rs;
-    const int before = g_failures;
+    const int before = beers_test::failures;
     for (uint32_t seed : seeds) {
       std::mt19937 rng(31000u + seed * 7u + uint32_t(cfg.compact) * 101u + uint32_t(cfg.ft == FtMode::kOn ? 'n' : 'f'));
       const int nTests = fuzz ? trials / 4 : trials / 2;
@@ -5576,7 +5569,7 @@ void testRowEvents() {
               << fc.freshOnly
               << ") solves=" << st.solves
               << " optimal=" << st.optimal << " infeasible=" << st.infeasible << " cutoff=" << st.cutoffs
-              << " unreliable=" << st.unreliable << " failures=" << g_failures - before << '\n';
+              << " unreliable=" << st.unreliable << " failures=" << beers_test::failures - before << '\n';
   }
 }
 
@@ -5855,7 +5848,7 @@ void testColumnEdits() {
   std::mt19937 rng(20261121);
   const int trials = std::getenv("BEERS_TEST_LP_FUZZ") ? 2000 : 200;
   ColumnEditStats st;
-  const int before = g_failures;
+  const int before = beers_test::failures;
   for (int t = 0; t < trials; ++t) columnEditTrial(rng, "cols trial " + std::to_string(t), st);
   check(st.appends > 0 && st.basicDeletes > 0 && st.repairs > 0 && st.coefficients > 0 && st.singleRepairs > 0 &&
             st.primalEntries > 0,
@@ -5864,7 +5857,7 @@ void testColumnEdits() {
             << " (basic " << st.basicDeletes << ", repairs " << st.repairs << ", fills " << st.fills
             << ", single repairs installed " << st.singleRepairs << ") coefficients=" << st.coefficients
             << " optimal=" << st.optimal << " infeasible=" << st.infeasible << " primal_entries=" << st.primalEntries
-            << " unreliable=" << st.unreliable << " failures=" << g_failures - before << '\n';
+            << " unreliable=" << st.unreliable << " failures=" << beers_test::failures - before << '\n';
 }
 
 
@@ -5915,6 +5908,7 @@ void testEngineSeed() {
 }
 
 int main(int argc, char** argv) {
+  beers_test::fail_print_limit = 60;
   // Kernel cycle counters on by default here, for the reports (off by
   // default in the solver); BEERS_LP_TIMERS follows the solver's switch
   // rule, so 0 / off / false / no measure without them.
@@ -5999,6 +5993,7 @@ int main(int argc, char** argv) {
     check(t.checks > 0, "verify cross-check: no incremental verification answered");
     check(t.unsound == 0, "verify cross-check: incremental accepted what the full pass rejects");
   }
-  std::cout << "checks=" << g_checks << " failures=" << g_failures << '\n';
-  return g_failures ? 1 : 0;
+  std::cout << "checks=" << beers_test::checks
+            << " failures=" << beers_test::failures << '\n';
+  return beers_test::failures ? 1 : 0;
 }

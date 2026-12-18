@@ -10,13 +10,11 @@
 ///         model_ops.h one to one (they reach the very same Highs
 ///         calls), which keeps a migrated site bitwise neutral.
 ///
+///         The owners of the auxiliary LPs, their set-up and the hints
+///         of their solves are beers/lp_iface/AuxLpOwner.h.
+///
 ///         Design: beers/docs/simplex_interface.md, "LPs on their solver
 ///         objects".
-///
-///         Language standard: the library builds beers/data/ as C++17 and
-///         beers/mip/ as C++11, and beers/mip/LambdaCleanup.cpp includes
-///         this header, so it (and every header it includes) must stay
-///         valid C++11.
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_DATA_AUX_LP_H
@@ -25,6 +23,7 @@
 #include <memory>
 #include <vector>
 
+#include "beers/lp_iface/AuxLpOwner.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 
 #include <beers/data/mip_solver_exit_codes.hpp>
@@ -60,21 +59,6 @@ namespace beers
     // scans, presolve, postsolve and loads).
     std::unique_ptr<BeersObjectLp> make_aux_lp(const LpSettings& settings);
 
-    // The auxiliary LPs the node-LP engine answers, by owner: the owner of
-    // an LP selects its row in the LP-route tally (the three primal
-    // heuristics, the Kelley LP of the strategy-value root cuts, the
-    // direction LP of the follower unboundedness check, the dual completion
-    // LP of the user-heuristic services).  (PADM's block LPs have a control
-    // and a factory of their own: make_lp_from.)
-    enum class AuxLpOwner
-    {
-      kDvs,
-      kCompletion,
-      kPolish,
-      kStrategyCuts,
-      kFollowerCheck,
-      kUserDuals
-    };
     // make_aux_lp for an LP of `owner` in a solve whose feature controls
     // are `controls`: with the node-LP engine selected,
     // the instance takes the engine's routes (same preset, same work
@@ -84,26 +68,15 @@ namespace beers
         const LpSettings& settings,
         const ::beers::util::FeatureControlFields& controls,
         AuxLpOwner owner);
-    // An unconfigured LP of `owner` that is not built with the auxiliary
-    // preset (the site configures it): with the engine's routes (no cleanup
-    // lane, the owner's tally class) when the node-LP engine is selected in
-    // `controls`, the plain LP otherwise.  Solves
-    // carry aux_lp_hints.
+    // An unconfigured LP of `owner`, set up by set_up_owned_lp
+    // (AuxLpOwner.h).
     std::unique_ptr<BeersObjectLp> make_owned_lp(
         const ::beers::util::FeatureControlFields& controls,
         AuxLpOwner owner);
-    // The set-up of make_owned_lp on an LP the owner holds.
-    void set_up_owned_lp(BeersObjectLp& lp,
-                         const ::beers::util::FeatureControlFields& controls,
-                         AuxLpOwner owner);
     // The same with the feature controls of `host`'s options.
     std::unique_ptr<BeersObjectLp> make_aux_lp(const LpSettings& settings,
                                                const Highs& host,
                                                AuxLpOwner owner);
-    // The hints of a solve on `lp`: kLpHintAuxiliary on an instance that
-    // routes it, none on any other.
-    uint32_t aux_lp_hints(const BeersObjectLp& lp);
-
     // A model built in a solver object, as an LP on its own solver
     // object: the options and the LP of `source` (continuous; its solver
     // state is not carried), whose effort() and request work limits count

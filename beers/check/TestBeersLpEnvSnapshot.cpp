@@ -14,14 +14,10 @@
 #include "beers/lp/Timers.h"
 #include "beers/lp_iface/LpRequestDump.h"
 
+#include "TestUtil.hpp"
+
 namespace {
-int g_failures = 0;
-void check(bool ok, const std::string& what) {
-  if (!ok) {
-    ++g_failures;
-    std::cout << "FAIL: " << what << '\n';
-  }
-}
+using beers_test::quiet::check;
 bool same(const char* a, const char* b) {
   return a && b && std::strcmp(a, b) == 0;
 }
@@ -42,6 +38,6 @@ int main() {
   setenv("BEERS_LP_PROBE_LOG", "census-after.log", 1);
   check(same(lpProbeLogPath(), "census-before.log"),
         "a change after the first engine is not seen");
-  std::cout << "failures=" << g_failures << '\n';
-  return g_failures ? 1 : 0;
+  std::cout << "failures=" << beers_test::failures << '\n';
+  return beers_test::failures ? 1 : 0;
 }

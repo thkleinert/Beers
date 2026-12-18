@@ -92,6 +92,53 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   times, LP-iteration breakdown and synthetic ticks, and the table's
   terminal styling (`displayHeader`, `displayRowStyle`); the log is
   unchanged.
+- The factory hook of the solver object's simplex solver holds the
+  engine's factory `createBeersSimplex` from the start of the program
+  (constant-initialised, declared with the interface in
+  `BeersSimplexSolver.h`) in place of a registration by a static object in
+  `BeersObjectLp.cpp`. `check_layers.py` tells the two layers of
+  `beers/lp_iface` apart: the engine adapter (`ENGINE_UNITS`) is included
+  outside the directory only by tests and tools, it includes of the client
+  side only the shared types, tally and conversions, and a client unit
+  includes it only where listed (the request dump).
+- The owners of the auxiliary LPs (`AuxLpOwner`), their set-up
+  (`set_up_owned_lp`) and the hints of their solves (`aux_lp_hints`) are
+  `beers/lp_iface/AuxLpOwner.{h,cpp}`; the lambda clean-up includes it
+  instead of `beers/data/aux_lp.h`, so no kernel directory includes
+  `beers/data`, and `check_layers.py` places `beers/data` in a layer of its
+  own above the kernel. Both model facades reconstruct a row's sense with
+  one function (`lp_row_sense`, `model_ops.h`) and its bounds with
+  `hgs_sense_to_bounds`.
+- Test support: ten more Python checkers take their environment from
+  `beers_check_lib.environ_without`; the C++ test programs with a private
+  check use the checks of `TestUtil.hpp` (`beers_test::quiet::check` for the
+  counting ones, `beers_test::throwing::check`); `TestBeersObjectLpCalls.cpp`
+  is split into four source files with the same tests; the Beers LP
+  conformance run (label `beers_lp_conformance` with `beers_unit`, working
+  directory under `build/beers/check`), the LP agreement tests and the
+  `beers/check` directory are registered outside the vendored
+  `third_party/highs/check/CMakeLists.txt`, under the same conditions.
+- `beers_unit_probe_capout` reads the probe pass's cap-out counters from
+  the pass (`ProbePass::testHooks()`) and checks that the census line
+  states the same counters.
+- `reference_optima.txt` holds infeasible and unbounded answers next to
+  optima, and `check_kkt_bounds.py` accepts a run that reports the known
+  status, or a limit stop whose report does not contradict it; three
+  instance tests (`beers_synth_unbrel_infeasible`,
+  `beers_synth_unbrel_plainlp`, `_miplp`) and the checker's self-test
+  (`beers_check_kkt_bounds_selftest`) pin them, and the table names the
+  nine instance tests without a reference answer and why.
+- The ctest kind labels say what a test is for: `beers_instance` marks every
+  test whose verdict is about the solve of a bilevel instance of
+  `beers/check/instances`, also through the library in a test program (23
+  tests that carried `beers_unit`), and the run of upstream's suite under the
+  Beers LP engine carries `beers_lp_conformance` without `upstream`;
+  `beers_unit_log_stream` and `beers_unit_coupling_stats` are
+  `beers_log_stream` and `beers_coupling_stats_per_solve`.
+- `ctest -R <name>` of one test no longer runs `unit-test-build` first: the
+  tests depend on that build (`DEPENDS`) instead of requiring it as a fixture,
+  so a full `ctest` still builds before any test starts, and a selection
+  without it tests the tree as last built.
 - `beers/util` is a leaf: the bodies of its headers are in `beers/util`
   (`log_layout.cpp`), and its headers declare their contents in
   `beers::util` (`FeatureControlFields` and the cut-lane helpers,
@@ -953,6 +1000,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- The structural backlog (`beers/docs/internal/refactoring_backlog.md`)
+  lists four closed items no more: `beers/data` in the kernel's include
+  cycle, the two layers of `beers/lp_iface`, the bilevel types nested in
+  `HighsLp.h` and the one-function `main`.
 - CI on `main`: documentation- and website-only pull requests report the required check, and the unit tests no longer depend on the order of the cases (the fixes of #545 and #323 on `develop`).
 - The two-thread case of `beers_work_report` no longer fails under machine
   load: whether the second tree worker takes a node before a tree restarts

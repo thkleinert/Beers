@@ -20,19 +20,14 @@
 #include <beers/data/default_exception.hpp>
 #include <beers/data/file_handling.hpp>
 
+#include "TestUtil.hpp"
+
 namespace {
 
 using Problem = beers::core::KktReformulation;
 using beers::core::RelaxationMode;
 
-int failures = 0;
-
-void check(bool ok, const std::string& what) {
-  if (!ok) {
-    std::cerr << "FAIL: " << what << "\n";
-    ++failures;
-  }
-}
+using beers_test::quiet::check;
 
 // "" when the construction succeeds, else the exception's message.
 std::string construct(const std::string& path, RelaxationMode mode) {
@@ -129,7 +124,7 @@ int main(int argc, char** argv) {
           label + ": MIP_LP constructs");
     checkNonKkt(path, label);
   }
-  if (failures) return 1;
+  if (beers_test::failures) return 1;
   std::cout << "relaxation gate: MIP_LP refused unset, =0, =off; refused as "
                "not understood for '', garbage, surrounding whitespace, "
                "trailing characters and an out-of-range integer; a long value "

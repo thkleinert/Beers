@@ -3,9 +3,13 @@
 The checkers import it by name: Python puts the directory of the script it
 runs first on the module path.
 
-  reference_optimum(instance, relaxation)
+  reference_answer(instance, relaxation)
                                     the instance's entry of reference_optima.txt
-                                    for the relaxation (lp-lp or mip-lp)
+                                    for the relaxation (lp-lp or mip-lp): its
+                                    optimum, "infeasible" or "unbounded"
+  reference_optimum(instance, relaxation)
+                                    the entry's optimum, None for an entry of
+                                    another kind
   environ_without(prefixes)         the caller's environment without the
                                     variables whose names start with a prefix
   solver_parser()                   argparse with --solver, --instance and
@@ -35,20 +39,41 @@ SOLVE_FIELDS = ("Status", "Primal bound", "Dual bound", "Nodes",
                 "LP iterations", "Synthetic ticks")
 
 
-def reference_optimum(instance, relaxation):
-    """The known optimum of `instance` (by its basename) under
-    `relaxation`, or None."""
+# The answers of an entry that is not an optimum.
+REFERENCE_STATUSES = ("infeasible", "unbounded")
+
+
+def reference_answer(instance, relaxation):
+    """The known answer of `instance` (by its basename) under `relaxation`:
+    its optimum (a float), "infeasible" or "unbounded"; None without an
+    entry."""
     name = os.path.basename(instance)
     with open(REFERENCE_OPTIMA) as f:
         for line in f:
             parts = line.split("#", 1)[0].split()
-            if parts and (len(parts) != 3 or
-                          parts[1] not in ("lp-lp", "mip-lp")):
+            if not parts:
+                continue
+            if len(parts) != 3 or parts[1] not in ("lp-lp", "mip-lp"):
                 raise ValueError("%s: malformed line %r"
                                  % (REFERENCE_OPTIMA, line))
+            if parts[2] in REFERENCE_STATUSES:
+                answer = parts[2]
+            else:
+                try:
+                    answer = float(parts[2])
+                except ValueError:
+                    raise ValueError("%s: malformed line %r"
+                                     % (REFERENCE_OPTIMA, line))
             if parts[:2] == [name, relaxation]:
-                return float(parts[2])
+                return answer
     return None
+
+
+def reference_optimum(instance, relaxation):
+    """The known optimum of `instance` (by its basename) under
+    `relaxation`, or None (no entry, or an infeasible or unbounded one)."""
+    answer = reference_answer(instance, relaxation)
+    return answer if isinstance(answer, float) else None
 
 
 def environ_without(prefixes):

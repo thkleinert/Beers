@@ -761,16 +761,21 @@ class BeersSimplexSolver {
   virtual void bind(const BeersSimplexObject& object) = 0;
 };
 
-// The factory of the engine implementation (BeersSimplex), which the
-// Beers LP layer registers when the library is loaded
-// (beers/lp_iface/BeersObjectLp.cpp), so that the solver object names no
-// engine header: it depends on this hook only, and the engine layer on the
-// interface. A Highs object builds its simplex solver from its
-// bilevel_simplex_solver option (Highs::selectSimplexSolver): the built-in
-// HighsSimplex for "highs", the registered factory for "beers-lp". Without
-// a registered factory "beers-lp" builds no simplex at all: every solve
-// fails with an error (never a silent built-in solve), and an object built
-// before the registration takes the engine at its next solve.
+// The factory of the engine implementation (BeersSimplex): a new one, for
+// the object to own. Defined by the engine layer
+// (beers/lp_iface/BeersSimplex.cpp), which depends on this interface; the
+// solver object names no engine header.
+BeersSimplexSolver* createBeersSimplex();
+
+// The factory a Highs object builds its simplex solver with under
+// bilevel_simplex_solver = "beers-lp" (Highs::selectSimplexSolver; the
+// built-in HighsSimplex for "highs"). It is createBeersSimplex from the
+// start of the program: the hook is constant-initialised with it
+// (BeersSimplexSolver.cpp), so it holds before any code runs, and every
+// link that has the solver object has the engine. A test may set another
+// factory, or none: without a factory "beers-lp" builds no simplex at all,
+// every solve fails with an error (never a silent built-in solve), and an
+// object built meanwhile takes the factory set again at its next solve.
 using BeersSimplexFactory = BeersSimplexSolver* (*)();
 void setBeersSimplexFactory(BeersSimplexFactory factory);
 BeersSimplexFactory beersSimplexFactory();

@@ -224,9 +224,4 @@ class BeersSimplex : public BeersSimplexSolver,
   BeersSimplexOwnEngine engine_;
 };
 
-// A new BeersSimplex: the factory the object builds its simplex solver
-// with under bilevel_simplex_solver = beers-lp (registered with the object
-// by BeersObjectLp.cpp, see setBeersSimplexFactory).
-BeersSimplexSolver* createBeersSimplex();
-
 #endif  // LP_IFACE_BEERS_SIMPLEX_H_
