@@ -2135,12 +2135,17 @@ TEST_CASE("LpIfaceIpxWorkBooked", "[lp_iface]") {
   ipx::Parameters parameters;
   parameters.display = 0;
   parameters.run_crossover = 1;
+  // IPX's default -1 stops at once on its own clock; solveLpIpx passes the
+  // HiGHS time limit
+  parameters.time_limit = kHighsInf;
   lps.SetParameters(parameters);
   REQUIRE(lps.LoadModel(num_col, offset, obj.data(), col_lb.data(),
                         col_ub.data(), num_row, ap.data(), ai.data(),
                         ax.data(), rhs.data(), constraint_type.data()) == 0);
   lps.Solve();
   const ipx::Info info = lps.GetInfo();
+  INFO("status_ipm " << info.status_ipm << " status_crossover "
+       << info.status_crossover);
   REQUIRE(info.updates_crossover > 0);
   REQUIRE(info.work_tableau_row > 0.0);
   REQUIRE(info.work_lu > 0.0);
