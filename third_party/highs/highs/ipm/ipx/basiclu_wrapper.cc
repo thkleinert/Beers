@@ -62,6 +62,10 @@ Int BasicLu::_Factorize(const Int* Bbegin, const Int* Bend, const Int* Bi,
     if (status != BASICLU_OK && status != BASICLU_WARNING_singular_matrix)
         throw std::logic_error("basiclu_factorize failed");
 
+    // BASICLU restarts its solve flop counts with the factorization
+    work_ += xstore_[BASICLU_FACTOR_FLOPS] + xstore_[BASICLU_MATRIX_NZ];
+    solve_flops_counted_ = 0.0;
+
     Int matrix_nz = xstore_[BASICLU_MATRIX_NZ];
     Int lnz = xstore_[BASICLU_LNZ];
     Int unz = xstore_[BASICLU_UNZ];
@@ -137,6 +141,8 @@ void BasicLu::_SolveDense(const Vector& rhs, Vector& lhs, char trans) {
                                      &rhs[0], &lhs[0], trans);
     if (status != BASICLU_OK)
         throw std::logic_error("basiclu_solve_dense failed");
+    work_ += xstore_[BASICLU_LNZ] + xstore_[BASICLU_UNZ] +
+        xstore_[BASICLU_RNZ] + xstore_[BASICLU_DIM];
 }
 
 void BasicLu::_FtranForUpdate(Int nzrhs, const Int* bi, const double* bx) {
@@ -152,6 +158,7 @@ void BasicLu::_FtranForUpdate(Int nzrhs, const Int* bi, const double* bx) {
             break;
         Reallocate();
     }
+    CountSolveFlops();
     if (status != BASICLU_OK)
         throw std::logic_error(
             "basiclu_solve_for_update (ftran without lhs) failed");
@@ -174,6 +181,7 @@ void BasicLu::_FtranForUpdate(Int nzrhs, const Int* bi, const double* bx,
             break;
         Reallocate();
     }
+    CountSolveFlops();
     if (status != BASICLU_OK)
         throw std::logic_error(
             "basiclu_solve_for_update (ftran with lhs) failed");
@@ -193,6 +201,7 @@ void BasicLu::_BtranForUpdate(Int j) {
             break;
         Reallocate();
     }
+    CountSolveFlops();
     if (status != BASICLU_OK)
         throw std::logic_error(
             "basiclu_solve_for_update (btran without lhs) failed");
@@ -214,6 +223,7 @@ void BasicLu::_BtranForUpdate(Int j, IndexedVector& lhs) {
             break;
         Reallocate();
     }
+    CountSolveFlops();
     if (status != BASICLU_OK)
         throw std::logic_error(
             "basiclu_solve_for_update (btran with lhs) failed");
@@ -263,6 +273,18 @@ bool BasicLu::_NeedFreshFactorization() {
 
 double BasicLu::_fill_factor() const {
     return fill_factor_;
+}
+
+double BasicLu::_work() const {
+    return work_;
+}
+
+void BasicLu::CountSolveFlops() {
+    const double flops = xstore_[BASICLU_LFLOPS] + xstore_[BASICLU_UFLOPS] +
+        xstore_[BASICLU_RFLOPS];
+    if (flops > solve_flops_counted_)
+        work_ += flops - solve_flops_counted_;
+    solve_flops_counted_ = flops;
 }
 
 double BasicLu::_pivottol() const {

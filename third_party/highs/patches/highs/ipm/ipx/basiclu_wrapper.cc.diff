@@ -6,7 +6,7 @@
  #include <cmath>
  #include <stdexcept>
  
-@@ -41,16 +42,23 @@
+@@ -41,18 +42,29 @@
          xstore_[BASICLU_REMOVE_COLUMNS] = 0;
          xstore_[BASICLU_ABS_PIVOT_TOLERANCE] = 1e-14; // BASICLU default
      }
@@ -33,23 +33,88 @@
 +
      if (status != BASICLU_OK && status != BASICLU_WARNING_singular_matrix)
          throw std::logic_error("basiclu_factorize failed");
++
++    // BASICLU restarts its solve flop counts with the factorization
++    work_ += xstore_[BASICLU_FACTOR_FLOPS] + xstore_[BASICLU_MATRIX_NZ];
++    solve_flops_counted_ = 0.0;
  
-@@ -265,6 +273,14 @@
-     xstore_[BASICLU_REL_PIVOT_TOLERANCE] = new_pivottol;
+     Int matrix_nz = xstore_[BASICLU_MATRIX_NZ];
+     Int lnz = xstore_[BASICLU_LNZ];
+@@ -129,6 +141,8 @@
+                                      &rhs[0], &lhs[0], trans);
+     if (status != BASICLU_OK)
+         throw std::logic_error("basiclu_solve_dense failed");
++    work_ += xstore_[BASICLU_LNZ] + xstore_[BASICLU_UNZ] +
++        xstore_[BASICLU_RNZ] + xstore_[BASICLU_DIM];
  }
  
+ void BasicLu::_FtranForUpdate(Int nzrhs, const Int* bi, const double* bx) {
+@@ -144,6 +158,7 @@
+             break;
+         Reallocate();
+     }
++    CountSolveFlops();
+     if (status != BASICLU_OK)
+         throw std::logic_error(
+             "basiclu_solve_for_update (ftran without lhs) failed");
+@@ -166,6 +181,7 @@
+             break;
+         Reallocate();
+     }
++    CountSolveFlops();
+     if (status != BASICLU_OK)
+         throw std::logic_error(
+             "basiclu_solve_for_update (ftran with lhs) failed");
+@@ -185,6 +201,7 @@
+             break;
+         Reallocate();
+     }
++    CountSolveFlops();
+     if (status != BASICLU_OK)
+         throw std::logic_error(
+             "basiclu_solve_for_update (btran without lhs) failed");
+@@ -206,6 +223,7 @@
+             break;
+         Reallocate();
+     }
++    CountSolveFlops();
+     if (status != BASICLU_OK)
+         throw std::logic_error(
+             "basiclu_solve_for_update (btran with lhs) failed");
+@@ -257,12 +275,32 @@
+     return fill_factor_;
+ }
+ 
++double BasicLu::_work() const {
++    return work_;
++}
++
++void BasicLu::CountSolveFlops() {
++    const double flops = xstore_[BASICLU_LFLOPS] + xstore_[BASICLU_UFLOPS] +
++        xstore_[BASICLU_RFLOPS];
++    if (flops > solve_flops_counted_)
++        work_ += flops - solve_flops_counted_;
++    solve_flops_counted_ = flops;
++}
++
+ double BasicLu::_pivottol() const {
+     return xstore_[BASICLU_REL_PIVOT_TOLERANCE];
+ }
+ 
+ void BasicLu::_pivottol(double new_pivottol) {
+     xstore_[BASICLU_REL_PIVOT_TOLERANCE] = new_pivottol;
++}
++
 +void BasicLu::_timeStart(double new_time_start) {
 +    xstore_[BASICLU_TIME_START] = new_time_start;
 +}
 +
 +void BasicLu::_timeLimit(double new_time_limit) {
 +    xstore_[BASICLU_TIME_LIMIT] = new_time_limit;
-+}
-+
+ }
+ 
  void BasicLu::Reallocate() {
-     assert(Li_.size() == static_cast<size_t>(xstore_[BASICLU_MEMORYL]));
-     assert(Lx_.size() == static_cast<size_t>(xstore_[BASICLU_MEMORYL]));
-@@ -296,4 +312,64 @@
+@@ -296,4 +334,64 @@
      }
  }
  

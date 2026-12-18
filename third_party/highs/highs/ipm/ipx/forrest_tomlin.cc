@@ -239,6 +239,12 @@ double ForrestTomlin::_fill_factor() const {
     return fill_factor_;
 }
 
+// Not counted: IPX uses ForrestTomlin only with lu_kernel > 0, which HiGHS
+// never sets.
+double ForrestTomlin::_work() const {
+    return 0.0;
+}
+
 double ForrestTomlin::_pivottol() const {
     return pivottol_;
 }

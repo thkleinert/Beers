@@ -912,9 +912,14 @@ class HighsLpRelaxation {
     double lane_ipm_wall = 0.0;
     double lane_crossover_wall = 0.0;
     LpBasis lane_basis;  // the winning lane's basis, statuses only
-    // The LP work of every lane (BeersObjectLp::effort units), booked by
-    // the lanes on their threads and added up after the join.
+    // The race's work, booked nowhere yet (BeersObjectLp::accountWork
+    // units): the winning lane's (0: no lane won), every lane's, and the
+    // dual's race work with the account it belongs to.  bookRaceWork books
+    // the one whose answer is used.
     double lane_work = 0.0;
+    double lanes_work = 0.0;
+    double dual_work = 0.0;
+    double* dual_account = nullptr;
   };
   // Grace period: the dual runs alone this long before the lanes start
   // (wall clock).  `lane_finish_hints`: the hints under which the node-LP
@@ -928,7 +933,15 @@ class HighsLpRelaxation {
       const LpSettings& lane_settings, double objective_cutoff,
       const std::function<LpSolveResult(const std::atomic<bool>*)>& dual_solve,
       const std::string& what, const std::string& dual_label,
-      double grace = kRootRaceGraceSecs);
+      double grace = kRootRaceGraceSecs, BeersObjectLp* dual_lp = nullptr);
+  // In the root LP race only the work of the participant whose answer is
+  // used is booked: with `lane_answer_used` the winning lane's into
+  // `lane_account` (root_race), else the dual's into its own account.  The
+  // caller that chose the answer calls it once per race; the others' work
+  // is reported under -V and booked nowhere.
+  static void bookRaceWork(const HighsOptions& options, const RaceOutcome& race,
+                           bool lane_answer_used, double* lane_account,
+                           const std::string& what);
   static uint32_t rootRaceFinishHints(const HighsMipSolver& mipsolver);
   // The reason shared by both races to stay out (nullptr: none): the
   // switch, an IPM request (mip_lp_solver), a sub-MIP, a restart, a model

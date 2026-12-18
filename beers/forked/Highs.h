@@ -1517,6 +1517,9 @@ class Highs {
   // cumulative_presolve_work_); not part of any value above.
   double cumulativePresolveWork() const { return cumulative_presolve_work_; }
   double cumulativePostsolveWork() const { return cumulative_postsolve_work_; }
+  // Cumulative IPX work (interior point and crossover) of this instance, in
+  // simplex ticks (ipxWork); not part of any value above.
+  double cumulativeIpxWork() const { return cumulative_ipx_work_; }
   // Stop the next LP presolves once their work (cumulativePresolveWork
   // units, per presolve run) passes `limit`; kHighsInf (the default)
   // removes the limit.  A stopped presolve hands on its partial reduction.
@@ -1757,6 +1760,7 @@ class Highs {
   static constexpr double kPresolveWorkPerRowCol = 4.0;
   double cumulative_presolve_work_ = 0.0;
   double cumulative_postsolve_work_ = 0.0;
+  double cumulative_ipx_work_ = 0.0;
   double presolve_work_limit_ = kHighsInf;
   int64_t mip_lp_iteration_limit_ = std::numeric_limits<int64_t>::max();
   // setIpmBasisCleanup

@@ -66,16 +66,19 @@ no performance claim.
 ## The solve's own work (issue #461, 2026-12-15)
 
 W is the solve's own work so far with every heuristic's work excluded, in LP
-work units (`BeersObjectLp::effort()`, the simplex ticks; `BEERS_TICKS_PER_SEC`
-of them make one effort second). It is the reference of the heuristic ledger
-that follows #461; today it is only computed and reported (the solving
-report's `Work` row, its parts under `-V`), and no decision reads it. The
+work units (`BeersObjectLp::effort()`, the simplex ticks, plus the IPX and
+crossover work, "IPX and crossover work" below; `BEERS_TICKS_PER_SEC`
+of them make one effort second). It is the reference of the heuristic ledger:
+since #532 the ledger's allowances contain the share q W ([heuristics.md](heuristics.md),
+"The heuristic ledger"), and the solving report prints it (its `Work` row, its
+parts under `-V`). The
 budgets' clock `heur_clock()` still reads `HighsCallbackOutput::synthetic_ticks`,
 the master joint LP alone (`HighsMipSolverData::setCallbackDataOut`).
 
 **How it is booked.** An LP that counts as the solve's own work has a work
 account (`BeersObjectLp::setWorkAccount`); at the end of each solve and before
-each model load it adds the growth of its `effort()` since its last booking
+each model load it adds the growth of its `accountWork()` (`effort()` plus
+the object's IPX work, `Highs::cumulativeIpxWork`) since its last booking
 (`BeersObjectLp.cpp`, `bookWork`). Nothing is added per simplex iteration, and
 a read of W sums a handful of doubles (`HighsMipSolverData::solveWork`,
 `beers/mip/MipSolverDataWork.cpp`). A new LP and an LP copy start without an
@@ -93,10 +96,11 @@ drift):
 | Node lambda clean-up LPs | `DefaultNodeRelaxation::branchingDuals` (attach), `buildWorkerLp` (`LambdaCleanup.cpp`); the lane's report-only `stats_.ticks` (`BeersLpCleanupLane.cpp`) | ticks | yes | yes, `cleanup` |
 | Leaf lambda completions (relaxations without joint duals) | `HighsSearch::completeLeafLambda` | ticks | yes | yes, `completion` |
 | Fallback node LPs (unsolved node, recovery evaluation) | `HighsSearch::branch`'s fresh-LP fallback for an unsolved node, `HighsSearch::recoverWithJointRelaxation` | ticks | yes | yes, `joint` |
-| Recovery IPM of an iteration-limited LP | `HighsLpRelaxation::run`'s IPM recovery | ticks: IPX and crossover book none, so this share of `joint` is the simplex work after them only | yes | yes, `joint` (simplex part) |
+| Recovery IPM of an iteration-limited LP | `HighsLpRelaxation::run`'s IPM recovery | ticks and IPX work | yes | yes, `joint` |
+| Analytic centre (a MIP whose model has no complementarity pairs; in the driver's MIP only when presolve or a restart removed them all) | `HighsMipSolverData::finishAnalyticCenterComputation` adds the solve's IPX work to the master worker's tally | IPX work | yes | yes, `joint` |
 | Complementarity probe LPs (serial, restart check, sniff copies, parallel side workers) | `compl_probe_.lp` where it is created (`MipSolverDataProbe.cpp`), the side workers' tallies added after their join (`RootProbe::runParallelPass`), the sniff copy in `ProbePass`; the probe's admission meter `compl_probe_.total_effort` (`RootProbe::bookEffortAndTime`, the restart check in `MipSolverDataRestart.cpp`) adds propagation work, deterministic mode only | ticks | yes | yes, `probe` |
 | Strong-duality root block LPs (first LP, EF, plain optimum) | `addSdRootAggregateModelRows`; `sd_first_lp_ticks` / `root_seed_ticks_` (`MipSolverDataRoot.cpp`) feed `root_lp_.firstlp_ticks_` | ticks | yes | yes, `sd_root` |
-| Root LP race lanes | `HighsLpRelaxation::raceLp` (lane threads), added after the join by `runRootRace` and `addSdRootAggregateModelRows` | ticks: IPX and crossover book none, so `root_race` is the lanes' simplex work only (a simplex lane, the LP that finishes a crossover basis) | (raced at `-j >= 2`; the winner depends on timing) | yes, `root_race` (simplex part) |
+| Root LP race | `HighsLpRelaxation::raceLp`: in the root LP race only the work of the participant whose answer is used is booked. The dual simplex books its race work into a race-local tally, each lane into its own; the caller that chooses the answer books one of them (`bookRaceWork`, called by `runRootRace` and `addSdRootAggregateModelRows`): the winning lane's (its IPX, crossover and the LP that finishes its basis) to `root_race` when its basis is the answer, else the dual's to its account (`joint` for the root LP, `sd_root` for the first LP and the EF); the other tallies are booked nowhere | ticks and IPX work | (raced at `-j >= 2`; the winner depends on timing) | the used answer's only: `root_race` holds the work of lanes whose basis was used |
 | Completion (greedy) | `BilevelGreedy::ticks_used` | auxiliary clock | yes | no (heuristic) |
 | Polish | `BilevelRounding::effort_used` | auxiliary clock | yes | no |
 | PADM blocks | the block clock (`padm_block.cpp`, `BeersLpWorkClock::kBlock`) | block measure | yes | no |
@@ -108,12 +112,112 @@ drift):
 | Guessed-cutoff and stock sub-MIPs | `MipCounters::guessed_cutoff_lp_iterations_`, `heuristic_lp_iterations` | LP iterations | yes | no |
 | Repair LPs of the acceptance gate | `repair_.ticks_` (`HighsMipSolverData::runCertificationRepair`) | ticks | yes | no |
 
-**What the IPX rows leave out.** At `-j >= 2` each IPX lane of the root LP
-race runs beside the dual simplex for the whole race, so the work W omits is
-of the order of the root LP's joint work per lane (ex10_0_100 at `-j 3`: an
-IPX lane of 16 IPM and 7845 crossover iterations beside a dual simplex of
-37.5 effort-s, `root_race` 0). For a work-relative budget this matters only
-at the root at `-j >= 2`; at `-j 1` no lane runs.
+**IPX and crossover work (issue #560, 2026-12-18).** Until #560 the IPX
+rows above booked nothing: at `-j >= 2` each IPX lane of the root LP race
+runs beside the dual simplex for the whole race, so W missed the work of an
+IPX lane that won. IPX now counts its work, and every IPX solve on an LP
+with a work account books it. In the root LP race only the work of the
+participant whose answer is used is booked (owner's rule, 2026-12-18): the
+others' work would otherwise grow the heuristic ledger's allowance q W with
+work that produced no answer.
+
+- *Measure* (`ipxWork`, `third_party/highs/highs/ipm/IpxWrapper.cpp`), in
+  simplex ticks: 0.37 per linear solver iteration (`kktiter1 + kktiter2`)
+  and per entry, row and column of the model IPX solves, 0.30 per entry
+  visited computing a tableau row (`ipx::Basis::TableauRow`: crossover's
+  pushes, the maxvolume basis updates and the basis preconditioner), 1.2 per
+  LU operation (`ipx::BasicLu`: BASICLU's flops of each factorization plus
+  the matrix entries, its flops in sparse solves, and nnz(L) + nnz(U) +
+  nnz(R) + dim per dense solve, where BASICLU counts none). The last two are
+  counters added to IPX (`ipx::Info::work_tableau_row`, `work_lu`), filled
+  at the end of every solve, stopped or not. `Highs::cumulativeIpxWork`
+  sums the solves of an instance; `BeersObjectLp::accountWork` adds it to
+  `effort()` for the work account. `effort()` itself stays the simplex
+  clock: work limits stop on it, IPX does not poll it, and the heuristics
+  that run IPX price it in their own work models (DVS's `kIpm`).
+- *Determinism.* The counts are deterministic: two IPX solves of the same
+  LP book the same work. At `-j 1` the IPX solves inside W (the analytic
+  centre of a MIP without pairs, the recovery IPM, a root solved with
+  `mip_lp_solver=ipm`) run to their own end, so W stays deterministic; at
+  `-j 1` no race runs, so the booking is exactly as before. At `-j >= 2` a
+  dual that ends inside the grace (no lane started) books the same amount
+  as without a race, added in a different order. At `-j >= 2` the winner runs to its end, so
+  the amount booked for a given winner does not depend on the schedule, but
+  which approach wins does: W at `-j >= 2` stays schedule-dependent, as
+  before this change. Before it, the stopped dual's race work was booked
+  whoever won; now it is not when a lane wins, and a lane that wins books
+  its whole solve (of the order of the root LP). The others' work is
+  printed under `-V` on the `[root-race] ... answer used; others' work ...
+  not in W` line. In the late case of the strong-duality block's first LP
+  and EF a lane is declared winner but the dual reaches its optimum before
+  it polls the stop flag; `sdBlockLpRaceAnswer` keeps the dual's answer, so
+  W holds the dual's race work and not the lane's. In the main root LP
+  (`runRootRace`) a winning lane's basis is always installed, so there the
+  lane's work is booked and the dual's is not.
+  The analytic centre's work is booked when the
+  root waits for it and, on an earlier return of the root evaluation, when
+  that evaluation's task group has waited for the task
+  (`bookAnalyticCenterWork`).
+- *Why these counts.* IPX's iteration counts alone do not track its time.
+  On the calibration panel below, (linear solver iterations x size) alone
+  ranges 0.5-5.4x of wall on the solves over 0.1 s, and crossover's pushes
+  and pivots (x rows, x nonzeros or x size) leave a log-sd of 1.4-2.3:
+  ex10_0_100's crossover takes 20.5 s for 29k pushes and pivots on a
+  15.9k-row basis, where those counts predict 1.4 s. Its time goes into
+  tableau rows that are dense (`TableauRow` computes them column-wise over
+  1.06e6 nonzeros, 1.38e10 entries visited) while the same counts on
+  n3seq24_50_50 are hypersparse rows (1.3e8 entries, 0.15 s); and
+  satellites2-40_0_100's 2.3 s crossover is LU solves (3.4e8 flops) that
+  the counts put at 0.09 s.
+- *Calibration.* The method of the auxiliary-LP clock: price each term so
+  that one effort second is one wall second of the IPX solve, here at the
+  policy rate (2.1e8 ticks per second) on the benchmark machine, where the
+  simplex books 1.1-2.8e8 ticks per second of root LP (four census runs with
+  a root LP over 1 s). Panel: every IPX solve of 70 census runs with
+  `mip_lp_solver=ipm` and `-t 60` (58 root LPs solved by IPX with
+  crossover, a recovery IPM, and the analytic centres), the counters and
+  the wall of `lps.Solve()`
+  logged by a temporary instrument; least squares on the relative error of
+  the 73 solves over 50 ms. Effort / wall on them: median 0.99, p10-p90
+  0.79-1.27, range 0.56-1.64; on all 406 solves over 5 ms median 0.78,
+  p10-p90 0.62-1.05; the crossover part alone (21 solves) 0.37-1.27,
+  ex10_0_100 21.9 effort-s for 20.5 s. bab2_0_100's root IPX (40.2 s) books
+  61.4 effort-s, the largest overcharge (1.53).
+- *Census* (`-j 1` and `-j 2`, develop cce9a1b150, 36 lp-lp and 43 mip-lp
+  instances, `-t 120`; issue #560). At `-j 1` every IPX solve was an
+  analytic centre and none ran crossover: 0.76 % (lp-lp) and 0.44 % (mip-lp)
+  of the solve wall, 13 s in all, of it 0.0008 s in the driver's MIP
+  (seymour1_0_100, whose model has no pairs); the rest belongs to
+  heuristic sub-MIPs and other pair-free MIP solves, whose LPs book on no
+  account. At `-j 2` the race lanes ran IPX on 5 of 34 runs: bab2_0_100 24.6
+  s, ex10_0_100 29.7 s (20.2 s crossover), n3seq24_50_50 26.9 s,
+  neos-934278_50_50 6.5 s, tbfp-network_0_100 1.1 s, 0.6-1.7x the W those
+  lp-lp runs reported.
+- *Effect* (develop 64a773b45b vs the change, motherbase, seed 0, `-t 300`,
+  two jobs at a time). `-j 1`: the 89 mip-lp and 96 lp-lp panel lists solve
+  58 / 58 and 96 / 96, no solve gained or lost, no objective differs, every
+  run solved by both arms has the same nodes and LP iterations, shifted
+  geometric mean of wall (shift 1 s) 0.999 (mip-lp) and 1.004 (lp-lp), every
+  family within 0.990-1.009. W moved on one solved run (sorrell3_0_100,
+  +0.004 effort-s: an analytic centre after its pairs were removed). After
+  the winner-only rule, 20 instances per mode (develop 8621f8c8b9): same
+  nodes, LP iterations and W on all 40. `-j 2` (develop 8621f8c8b9 vs the
+  winner-only form, `-t 300`, two runs per arm, 10 race-firing
+  configurations and 10 others): an IPX lane won 15 of the 20 races of
+  the branch runs (ex10_0_100 lp-lp, n3seq24_50_50, neos-934278_50_50 first
+  LP and EF, tbfp-network_0_100; ex10_0_100 mip-lp once of two), the dual
+  simplex 5 (bab2_0_100, ex10_0_100 mip-lp once). W at the end of the root:
+  where the dual wins, unchanged (bab2_0_100 lp-lp 14.754 in all four runs);
+  where IPX wins, the winner's booked work replaces the stopped dual's
+  (ex10_0_100 lp-lp 46.954 / 44.673 -> 33.748 / 33.748, n3seq24_50_50 lp-lp
+  22.56 / 22.52 -> 30.433 / 30.433, neos-934278_50_50 mip-lp 14.65 / 14.10
+  -> 7.632 / 7.632, tbfp-network_0_100 mip-lp 0.68 / 0.63 -> 1.638 / 1.638),
+  so for a given winner it no longer depends on where the dual was stopped.
+  Solved, incumbents and heuristic calls stay within the run-to-run spread
+  of `-j 2` (table in PR #585).
+  Determinism: two runs of ex10_0_100 with `mip_lp_solver=ipm` book 33.748
+  effort-s each, with the same tree; the ctest case `LpIfaceIpxWorkBooked`
+  checks that a barrier solve books non-zero work, the same in two runs.
 
 **Units in both modes.** W is LP work in ticks under `BEERS_DETERMINISTIC=1`
 and under `=0` alike: the report prints it divided by `BEERS_TICKS_PER_SEC`,

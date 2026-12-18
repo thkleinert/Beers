@@ -212,7 +212,7 @@ void BeersObjectLp::copyFrom(BeersObjectLp& source) {
   noteLoad();
   // Not the source's work account: a copy books only where its owner
   // attaches it (setWorkAccount).
-  work_booked_ = effort();
+  work_booked_ = accountWork();
 }
 
 HighsStatus BeersObjectLp::setOption(const std::string& name, const bool value) {
@@ -295,13 +295,13 @@ void BeersObjectLp::setReportLevel(const int level) {
 void BeersObjectLp::setWorkAccount(double* account) {
   bookWork();
   work_account_ = account;
-  work_booked_ = effort();
+  work_booked_ = accountWork();
 }
 
 void BeersObjectLp::bookWork() {
   // A load may restart the solver object's counters: book before it, and
   // never book a decrease.
-  const double now = effort();
+  const double now = accountWork();
   if (work_account_ && now > work_booked_) *work_account_ += now - work_booked_;
   work_booked_ = now;
 }

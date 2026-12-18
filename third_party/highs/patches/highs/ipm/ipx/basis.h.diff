@@ -26,7 +26,16 @@
  
      // Returns true if the LU factorization has not been updated.
      bool FactorizationIsFresh() const;
-@@ -246,21 +236,21 @@
+@@ -222,6 +212,8 @@
+     double time_update() const;       // time LU update
+     double mean_fill() const;         // geom. mean of LU fill factors
+     double max_fill() const;          // max LU fill factor
++    double work_tableau_row() const;  // # entries visited by TableauRow()
++    double work_lu() const;           // LU work (LuUpdate::work())
+     
+     void reportBasisData() const;
+   
+@@ -246,21 +238,21 @@
      // On return the object has been initialized to a basis that is nonsingular
      // in exact arithmetic. The condition number of the basis matrix can be
      // unacceptably high, however.
@@ -51,7 +60,7 @@
  
      // Similar to ExchangeIfStable() but is guaranteed to exchange jb and jn.
      // If refactorization is required (either for speed or because the LU
-@@ -268,7 +258,7 @@
+@@ -268,7 +260,7 @@
      // @num_dropped: is passed to CrashFactorize() if called; otherwise is set
      //               to 0 if not NULL.
      void CrashExchange(Int jb, Int jn, double tableau_entry, int sys,
@@ -60,7 +69,15 @@
  
      // Pivots free variables into the basis if they can replace a nonfree
      // basic variable. A variable is "free" if its weight is infinite. If a free
-@@ -342,6 +332,8 @@
+@@ -308,6 +300,7 @@
+     double time_btran_{0.0};       // time for BTRAN ops, including partial
+     double time_update_{0.0};      // time for LU updates
+     double time_factorize_{0.0};   // time for LU factorizations
++    double work_tableau_row_{0.0}; // # entries visited by TableauRow()
+     std::vector<double> fill_factors_; // fill factors from LU factorizations
+     double sum_ftran_density_{0.0};
+     double sum_btran_density_{0.0};
+@@ -342,6 +335,8 @@
      return StatusOf(j) == NONBASIC || StatusOf(j) == NONBASIC_FIXED;
  }
  

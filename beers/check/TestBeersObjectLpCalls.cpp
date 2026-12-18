@@ -4,6 +4,7 @@
 // limits must act as specified, and requests it cannot honour are refused.
 // Design: beers/docs/simplex_interface.md.
 #include "BeersObjectLpTestSupport.hpp"
+#include "ipm/IpxWrapper.h"
 
 TEST_CASE("LpIfaceStatusMap", "[lp_iface]") {
   for (int s = static_cast<int>(HighsModelStatus::kMin);
@@ -1581,6 +1582,80 @@ TEST_CASE("LpIfaceMethodLimits", "[lp_iface]") {
     REQUIRE(result.crossover_iterations == 0);  // did not run
     REQUIRE(result.work == 0.0);
   }
+}
+
+TEST_CASE("LpIfaceIpxWorkBooked", "[lp_iface]") {
+  // IPX and crossover book their work (ipxWork) on a work account, beside
+  // effort(), which stays the simplex clock; two runs book the same.
+  const HighsLp lp = ifaceAdlittle();
+  struct Booked {
+    double account = 0.0;
+    double ipx = 0.0;
+    double effort = 0.0;
+  };
+  auto run = [&](LpToggle crossover) {
+    Booked booked;
+    BeersTestLp be;
+    REQUIRE(be.loadModel(toModel(lp)) == LpReturn::kOk);
+    be.setWorkAccount(&booked.account);
+    const double effort0 = be.effort();
+    LpSolveRequest request;
+    request.method = LpMethod::kBarrier;
+    request.presolve = LpToggle::kOff;
+    request.crossover = crossover;
+    LpSolveResult result;
+    be.solve(request, result);
+    REQUIRE(result.ipm_iterations > 0);
+    if (crossover == LpToggle::kOn) REQUIRE(result.crossover_iterations > 0);
+    booked.ipx = be.highs().cumulativeIpxWork();
+    booked.effort = be.effort() - effort0;
+    return booked;
+  };
+  const Booked ipm = run(LpToggle::kOff);
+  REQUIRE(ipm.ipx > 0.0);
+  REQUIRE(ipm.effort == 0.0);
+  REQUIRE(ipm.account == Approx(ipm.ipx));
+  const Booked both = run(LpToggle::kOn);
+  REQUIRE(both.ipx > 0.0);
+  REQUIRE(both.account == Approx(both.ipx + both.effort));
+  const Booked again = run(LpToggle::kOn);
+  REQUIRE(again.ipx == both.ipx);
+  REQUIRE(again.account == both.account);
+  // The two counters IPX keeps besides its iterations both count on a solve
+  // with crossover, and the work prices them beyond the iteration term.
+  ipx::Int num_col, num_row;
+  double offset;
+  std::vector<double> obj, col_lb, col_ub, ax, rhs;
+  std::vector<ipx::Int> ap, ai;
+  std::vector<char> constraint_type;
+  fillInIpxData(lp, num_col, num_row, offset, obj, col_lb, col_ub, ap, ai,
+                ax, rhs, constraint_type);
+  ipx::LpSolver lps;
+  ipx::Parameters parameters;
+  parameters.display = 0;
+  parameters.run_crossover = 1;
+  // IPX's default -1 stops at once on its own clock; solveLpIpx passes the
+  // HiGHS time limit
+  parameters.time_limit = kHighsInf;
+  lps.SetParameters(parameters);
+  REQUIRE(lps.LoadModel(num_col, offset, obj.data(), col_lb.data(),
+                        col_ub.data(), num_row, ap.data(), ai.data(),
+                        ax.data(), rhs.data(), constraint_type.data()) == 0);
+  lps.Solve();
+  const ipx::Info info = lps.GetInfo();
+  INFO("status_ipm " << info.status_ipm << " status_crossover "
+       << info.status_crossover);
+  REQUIRE(info.updates_crossover > 0);
+  REQUIRE(info.work_tableau_row > 0.0);
+  REQUIRE(info.work_lu > 0.0);
+  const double size = double(info.num_entries_solver) +
+                      double(info.num_rows_solver) +
+                      double(info.num_cols_solver);
+  REQUIRE(ipxWork(info) ==
+          Approx(kIpxTicksPerKktEntry * double(info.kktiter1 + info.kktiter2) *
+                     size +
+                 kIpxTicksPerTableauRowEntry * info.work_tableau_row +
+                 kIpxTicksPerLuOperation * info.work_lu));
 }
 
 TEST_CASE("LpIfaceInfiniteBound", "[lp_iface]") {

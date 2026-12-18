@@ -649,9 +649,10 @@ heuristic excluded ("Heuristics report", [determinism.md](determinism.md),
 "The solve's own work"), summed over the tree workers. The MIP solver hands
 W over before every heuristic call (`MipHeuristicHook::noteSolveWork`) and
 marks the end of the first root evaluation (`noteRootEnd`). W is in effort
-seconds of ticks in both modes. IPX and crossover book no work, so at `-j` >= 2,
-where the root LP race runs IPX lanes, W and with it the shares q W are too
-small by their work (open: issue #560).
+seconds of ticks in both modes. It includes IPX and crossover work; in the
+root LP race at `-j` >= 2 only the work of the participant whose answer is
+used is booked
+([determinism.md](determinism.md), "IPX and crossover work").
 
 **Two accounts.** Each has an offset for the root; in the tree it keeps
 what the root spent of the offset (the rest lapses), for N at least O, plus

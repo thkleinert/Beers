@@ -179,6 +179,12 @@ struct HighsMipSolverData {
   bool rowMatrixSet;
   bool analyticCenterComputed;
   HighsModelStatus analyticCenterStatus;
+  // The IPX work of the analytic centre's solve, booked on the solve's work
+  // clock (the master worker's joint account) when the root waits for it
+  // (finishAnalyticCenterComputation) or, on an earlier return of the root
+  // evaluation, after its task group's destructor waited
+  // (bookAnalyticCenterWork).
+  double analyticCenterWork = 0.0;
   bool detectSymmetries;
   HighsInt numRestarts;
   HighsInt numRestartsRoot;
@@ -414,6 +420,9 @@ struct HighsMipSolverData {
       const highs::parallel::TaskGroup& taskGroup);
   void finishAnalyticCenterComputation(
       const highs::parallel::TaskGroup& taskGroup);
+  // Books analyticCenterWork on the master worker's tally (solving thread,
+  // after the task's sync) and clears it.
+  void bookAnalyticCenterWork();
 
   struct SymmetryDetectionData {
     HighsSymmetryDetection symDetection;

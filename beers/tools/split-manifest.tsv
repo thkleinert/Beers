@@ -261,12 +261,12 @@ highs/ipm/ipx/guess_basis.cc	third_party/highs/highs/ipm/ipx/guess_basis.cc	vend
 highs/ipm/ipx/guess_basis.h	third_party/highs/highs/ipm/ipx/guess_basis.h	vendored	P	highs/ipm/ipx/guess_basis.h	mv
 highs/ipm/ipx/indexed_vector.cc	third_party/highs/highs/ipm/ipx/indexed_vector.cc	vendored	V	highs/ipm/ipx/indexed_vector.cc	mv
 highs/ipm/ipx/indexed_vector.h	third_party/highs/highs/ipm/ipx/indexed_vector.h	vendored	V	highs/ipm/ipx/indexed_vector.h	mv
-highs/ipm/ipx/info.cc	third_party/highs/highs/ipm/ipx/info.cc	vendored	V	highs/ipm/ipx/info.cc	mv
+highs/ipm/ipx/info.cc	third_party/highs/highs/ipm/ipx/info.cc	vendored	P	highs/ipm/ipx/info.cc	mv
 highs/ipm/ipx/info.h	third_party/highs/highs/ipm/ipx/info.h	vendored	V	highs/ipm/ipx/info.h	mv
 highs/ipm/ipx/ipm.cc	third_party/highs/highs/ipm/ipx/ipm.cc	vendored	P	highs/ipm/ipx/ipm.cc	mv
 highs/ipm/ipx/ipm.h	third_party/highs/highs/ipm/ipx/ipm.h	vendored	V	highs/ipm/ipx/ipm.h	mv
 highs/ipm/ipx/ipx_config.h	third_party/highs/highs/ipm/ipx/ipx_config.h	vendored	V	highs/ipm/ipx/ipx_config.h	mv
-highs/ipm/ipx/ipx_info.h	third_party/highs/highs/ipm/ipx/ipx_info.h	vendored	V	highs/ipm/ipx/ipx_info.h	mv
+highs/ipm/ipx/ipx_info.h	third_party/highs/highs/ipm/ipx/ipx_info.h	vendored	P	highs/ipm/ipx/ipx_info.h	mv
 highs/ipm/ipx/ipx_internal.h	third_party/highs/highs/ipm/ipx/ipx_internal.h	vendored	V	highs/ipm/ipx/ipx_internal.h	mv
 highs/ipm/ipx/ipx_parameters.h	third_party/highs/highs/ipm/ipx/ipx_parameters.h	vendored	V	highs/ipm/ipx/ipx_parameters.h	mv
 highs/ipm/ipx/ipx_status.h	third_party/highs/highs/ipm/ipx/ipx_status.h	vendored	V	highs/ipm/ipx/ipx_status.h	mv

@@ -7,14 +7,17 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/mip/SolveWork.h
  * @brief The solve's own work W: the LP work of the whole solve with every
- * heuristic's work excluded, in the LP work units of BeersObjectLp::effort()
- * (the simplex ticks; BEERS_TICKS_PER_SEC of them make one effort second).
+ * heuristic's work excluded, in the LP work units of
+ * BeersObjectLp::accountWork() (the simplex ticks plus the IPX and crossover
+ * work; BEERS_TICKS_PER_SEC of them make one effort second).
  *
  * Each LP that counts as the solve's own work books into one account here
  * (BeersObjectLp::setWorkAccount) at the end of each of its solves and
  * before each model load; reading W adds up the accounts and costs nothing
- * per simplex iteration.  An LP copy starts without an account, so the LP
- * copies of the heuristics (the stock dives, CLNS, the feasibility pump),
+ * per simplex iteration.  The analytic centre's IPX solve books into the
+ * master worker's tally (HighsMipSolverData::bookAnalyticCenterWork).  An LP
+ * copy starts without an account, so the LP copies of the heuristics (the
+ * stock dives, CLNS, the feasibility pump),
  * their sub-MIPs and every LP of the bilevel heuristics stay out of W by
  * construction.  The accounts, by owner (beers/docs/determinism.md, "The
  * solve's own work"):
@@ -25,7 +28,10 @@
  *   - the complementarity probe LPs (serial, side workers, the sniff LP):
  *     `probe`;
  *   - the strong-duality root block's LPs: `sd_root`;
- *   - the losing and winning lanes of the root LP race: `root_race`.
+ *   - the root LP race: only the work of the participant whose answer is
+ *     used is booked; a lane whose basis is used into `root_race`, a dual
+ *     whose answer is used into its own account, the others nowhere
+ *     (HighsLpRelaxation::bookRaceWork).
  * Not in W: MIP presolve and the separators' own work (neither books any
  * work), domain propagation (counted in its own units), the repair LPs of
  * the acceptance gate, the root lambda overlay, the user-solution dual
@@ -66,7 +72,7 @@ struct SolveWorkParts {
   double completion = 0.0;  // leaf lambda completions
   double probe = 0.0;       // complementarity probe LPs
   double sd_root = 0.0;     // strong-duality root block LPs
-  double root_race = 0.0;   // root LP race lanes
+  double root_race = 0.0;   // root LP race lanes whose basis was used
   // Who did the first four parts (not added to the total): the master
   // worker, the other tree workers as of the last sync point, and the
   // workers already destroyed.

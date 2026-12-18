@@ -188,8 +188,8 @@ path.  The exceptions, kept by the check:
 | `highs/io/HMpsFF.h` | 3 | 5 | speedup of the free-format MPS reader: clock-read counter member; removed allZeroed (no caller) and the declaration of parseFile, which has no definition; removed mps_comment_chars, read only by that stripping |
 | `highs/io/HighsIO.cpp` | 3 | 54 | removed external-API and BLAS banner; plain third-party notice line; removed highsReportLogOptions (no caller); removed highsInsertMdEscapes and highsInsertMdId, used only by the removed Markdown writers of options, info and run data |
 | `highs/io/HighsIO.h` | 0 | 4 | removed highsReportLogOptions (no caller); removed highsInsertMdEscapes and highsInsertMdId |
-| `highs/ipm/IpxWrapper.cpp` | 10 | 406 | removed the HiPO wrapper; records the IPX centring status; 1.16 port: free-row index bound check and slack columns on the reduced row indices |
-| `highs/ipm/IpxWrapper.h` | 0 | 26 | removed the HiPO wrapper declarations |
+| `highs/ipm/IpxWrapper.cpp` | 23 | 408 | removed the HiPO wrapper; records the IPX centring status; 1.16 port: free-row index bound check and slack columns on the reduced row indices; prices each IPX solve in simplex ticks (ipxWork) and hands it to the solver object (#560) |
+| `highs/ipm/IpxWrapper.h` | 11 | 27 | removed the HiPO wrapper declarations; declares ipxWork and its constants and the work out-parameter (#560) |
 | `highs/ipm/basiclu/basiclu.h` | 10 | 5 | equal to v1.16.0 (port); removed the includes of basiclu_solve_sparse and of the object solve and update functions (no caller) |
 | `highs/ipm/basiclu/basiclu_factorize.h` | 9 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/basiclu/basiclu_object.c` | 0 | 101 | removed basiclu_obj_solve_dense, basiclu_obj_solve_sparse, basiclu_obj_solve_for_update and basiclu_obj_update (no caller) |
@@ -200,24 +200,26 @@ path.  The exceptions, kept by the check:
 | `highs/ipm/basiclu/lu_internal.h` | 4 | 4 | equal to v1.16.0 (port); removed lu_solve_sparse (its only caller basiclu_solve_sparse is removed) |
 | `highs/ipm/basiclu/lu_setup_bump.c` | 1 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/basiclu/lu_singletons.c` | 1 | 0 | equal to v1.16.0 (port) |
-| `highs/ipm/ipx/basiclu_wrapper.cc` | 80 | 4 | equal to v1.16.0 (port) |
-| `highs/ipm/ipx/basiclu_wrapper.h` | 6 | 0 | equal to v1.16.0 (port) |
-| `highs/ipm/ipx/basis.cc` | 61 | 49 | equal to v1.16.0 (port) |
-| `highs/ipm/ipx/basis.h` | 7 | 15 | equal to v1.16.0 (port) |
+| `highs/ipm/ipx/basiclu_wrapper.cc` | 102 | 4 | v1.16.0 (port); counts the LU operations of factorizations and solves (#560) |
+| `highs/ipm/ipx/basiclu_wrapper.h` | 15 | 0 | v1.16.0 (port); counts the LU operations of factorizations and solves (#560) |
+| `highs/ipm/ipx/basis.cc` | 72 | 49 | v1.16.0 (port); counts the entries TableauRow visits and reports the LU work (#560) |
+| `highs/ipm/ipx/basis.h` | 10 | 15 | v1.16.0 (port); counts the entries TableauRow visits and reports the LU work (#560) |
 | `highs/ipm/ipx/control.cc` | 0 | 4 | removed the parameters getter (no caller) |
 | `highs/ipm/ipx/control.h` | 1 | 1 | time limit accessor for IPX; removed the parameters getter (no caller) |
 | `highs/ipm/ipx/crossover.cc` | 4 | 0 | equal to v1.16.0 (port) |
-| `highs/ipm/ipx/forrest_tomlin.cc` | 8 | 0 | equal to v1.16.0 (port) |
-| `highs/ipm/ipx/forrest_tomlin.h` | 4 | 0 | equal to v1.16.0 (port) |
+| `highs/ipm/ipx/forrest_tomlin.cc` | 14 | 0 | v1.16.0 (port); the LU work accessor, zero here (unused with lu_kernel 0) (#560) |
+| `highs/ipm/ipx/forrest_tomlin.h` | 5 | 0 | v1.16.0 (port); the LU work accessor, zero here (unused with lu_kernel 0) (#560) |
 | `highs/ipm/ipx/guess_basis.cc` | 16 | 7 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/guess_basis.h` | 1 | 1 | equal to v1.16.0 (port) |
+| `highs/ipm/ipx/info.cc` | 2 | 0 | prints the two work counters (#560) |
 | `highs/ipm/ipx/ipm.cc` | 4 | 2 | 1.16 port: IPX claims infeasible or unbounded only with a large primal or dual residual |
+| `highs/ipm/ipx/ipx_info.h` | 2 | 0 | two work counters, tableau-row entries and LU operations (#560) |
 | `highs/ipm/ipx/iterate.cc` | 1 | 1 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/kkt_solver_basis.cc` | 10 | 0 | equal to v1.16.0 (port) |
-| `highs/ipm/ipx/lp_solver.cc` | 0 | 244 | removed LoadIPMStartingPoint with MakeIPMStartingPointValid, GetParameters, GetIterate, GetBasis, GetKKTMatrix and SymbolicInvert, which only the removed C interface called; removed CrossoverFromStartingPoint, which only Highs::crossover called |
+| `highs/ipm/ipx/lp_solver.cc` | 4 | 244 | removed LoadIPMStartingPoint with MakeIPMStartingPointValid, GetParameters, GetIterate, GetBasis, GetKKTMatrix and SymbolicInvert, which only the removed C interface called; removed CrossoverFromStartingPoint, which only Highs::crossover called; fills the work counters at the end of every solve (#560) |
 | `highs/ipm/ipx/lp_solver.h` | 2 | 93 | removed LoadIPMStartingPoint, GetParameters, GetIterate, GetBasis, GetKKTMatrix and SymbolicInvert, which only the removed C interface called; removed CrossoverFromStartingPoint, which only Highs::crossover called |
-| `highs/ipm/ipx/lu_update.cc` | 8 | 0 | equal to v1.16.0 (port) |
-| `highs/ipm/ipx/lu_update.h` | 4 | 0 | equal to v1.16.0 (port) |
+| `highs/ipm/ipx/lu_update.cc` | 12 | 0 | v1.16.0 (port); the LU work accessor (#560) |
+| `highs/ipm/ipx/lu_update.h` | 9 | 0 | v1.16.0 (port); the LU work accessor (#560) |
 | `highs/ipm/ipx/model.cc` | 0 | 259 | removed PresolveIPMStartingPoint and PresolveStartingPoint with the point scaling and dualization only they used (their callers are removed) |
 | `highs/ipm/ipx/model.h` | 0 | 60 | removed PresolveIPMStartingPoint and PresolveStartingPoint with the point scaling and dualization only they used (their callers are removed) |
 | `highs/ipm/ipx/splitted_normal_matrix.cc` | 63 | 0 | equal to v1.16.0 (port) |
@@ -230,7 +232,7 @@ path.  The exceptions, kept by the check:
 | `highs/lp_data/HighsInfo.h` | 8 | 29 | IPM centring status info record; initialises valid flag; removed writeInfoToFile and reportInfo (the info file writer); removed the PDLP and QP iteration count records, which no solver of the tree sets |
 | `highs/lp_data/HighsInfoDebug.cpp` | 1 | 0 | handles the memory-stop model status |
 | `highs/lp_data/HighsLp.cpp` | 3 | 15 | bilevel pair data counted in emptiness and cleared with the LP; removed HighsLpMods::isClear (no caller) |
-| `highs/lp_data/HighsLpSolverObject.h` | 13 | 2 | solver object carries the Beers simplex solver, the solve kind and the IPM basis clean-up flag |
+| `highs/lp_data/HighsLpSolverObject.h` | 15 | 2 | solver object carries the Beers simplex solver, the solve kind, the IPM basis clean-up flag and the IPX work of the solve (#560) |
 | `highs/lp_data/HighsLpUtils.cpp` | 11 | 234 | accepts all-continuous integrality with complementarity pairs; no presolve reduction summary for bilevel models; removed the LP analysis (analyseLp); removed getLpCosts, getLpColBounds and getLpMatrixCoefficient (no caller); removed removeRowsOfCountOne, called only behind a switch fixed to false; removed readBasisFile (its caller Highs::readBasis is removed) |
 | `highs/lp_data/HighsLpUtils.h` | 0 | 16 | removed analyseLp; removed getLpCosts, getLpColBounds and getLpMatrixCoefficient (no caller); removed removeRowsOfCountOne; removed readBasisFile |
 | `highs/lp_data/HighsModelUtils.cpp` | 5 | 104 | memory-stop model status text and return status; removed analyseModelBounds; removed checkedVarHighsNonbasicStatus (no caller) |

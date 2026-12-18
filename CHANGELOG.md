@@ -86,6 +86,14 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The solve's work clock W books the work of IPX and crossover (#560): IPX
+  counts its tableau-row entries and LU operations, and with its linear
+  solver iterations they price each IPX solve in simplex ticks, so the
+  recovery IPM, the analytic centre and an IPX lane that wins the root LP
+  race at `-j >= 2` are part of W and of the heuristic ledger's allowance
+  q W. In the root LP race only the work of the participant whose answer is
+  used is booked: the other lanes, and the dual simplex when a lane's basis
+  is used, book nothing into W.
 - The run log of the Beers layers (`beers::util::log_out`) follows the log
   options of the solve's solver object (`output_flag`, `log_to_console`,
   `log_file`, the log callbacks) when no stream is set with

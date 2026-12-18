@@ -51,6 +51,8 @@ class HighsLpSolverObject {
   // Highs::setIpmBasisCleanup: false leaves an unwelcome interior point
   // status without the simplex clean-up.
   bool ipm_basis_cleanup_ = true;
+  // The work of the solve's IPX runs (solveLpIpx), in simplex ticks
+  double ipx_work_ = 0.0;
   void setProfiling(HighsProfiling* profiling) {
     assert(profiling);
     profiling_ = profiling;

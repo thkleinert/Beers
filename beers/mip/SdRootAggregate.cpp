@@ -1272,8 +1272,8 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
               result.call_status = LpReturn::kError;
             return result;
           },
-          "first LP", "dual simplex");
-      mipdata.counters_.solve_work.root_race += race.lane_work;
+          "first LP", "dual simplex",
+          HighsLpRelaxation::kRootRaceGraceSecs, &*first);
       bool first_lane_installed = false;
       first_result = sdBlockLpRaceAnswer(
           *first, race, "first LP",
@@ -1281,6 +1281,9 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
                          : kHighsInf,
           log_options, beers::util::beers_verbose(),
           /*clean_resolve_only=*/false, first_errored, first_lane_installed);
+      HighsLpRelaxation::bookRaceWork(
+          *mipsolver.options_mip_, race, first_lane_installed,
+          &mipdata.counters_.solve_work.root_race, "first LP");
       first_errored =
           first_errored || first_result.call_status == LpReturn::kError;
     } else {
@@ -1423,8 +1426,8 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
                 result.call_status = LpReturn::kError;
               return result;
             },
-            "EF", "dual simplex");
-        mipdata.counters_.solve_work.root_race += race.lane_work;
+            "EF", "dual simplex",
+            HighsLpRelaxation::kRootRaceGraceSecs, &*ef);
         ef_result = sdBlockLpRaceAnswer(
             *ef, race, "EF",
             tl < kHighsInf ? std::max(0.0, tl - mipsolver.timer_.read())
@@ -1432,6 +1435,9 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
             log_options, beers::util::beers_verbose(),
             // As for the dual, only a clean re-solve counts as solved.
             /*clean_resolve_only=*/true, ef_errored, ef_lane_won);
+        HighsLpRelaxation::bookRaceWork(
+            *mipsolver.options_mip_, race, ef_lane_won,
+            &mipdata.counters_.solve_work.root_race, "EF");
         ef_errored =
             ef_errored || ef_result.call_status == LpReturn::kError;
       } else if (!ef_errored) {

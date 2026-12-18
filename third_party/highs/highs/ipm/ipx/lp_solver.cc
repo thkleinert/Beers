@@ -94,6 +94,10 @@ Int LpSolver::Solve() {
       info_.status = IPX_STATUS_internal_error;
     }
     info_.time_total = control_.Elapsed();
+    if (basis_) {
+        info_.work_tableau_row = basis_->work_tableau_row();
+        info_.work_lu = basis_->work_lu();
+    }
     control_.Debug(2) << info_;
     control_.CloseLogfile();
     if (control_.reportBasisData())

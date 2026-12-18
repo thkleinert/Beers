@@ -18,18 +18,28 @@
 
 using std::min;
 
+double ipxWork(const ipx::Info& info) {
+  const double size = double(info.num_entries_solver) +
+                      double(info.num_rows_solver) +
+                      double(info.num_cols_solver);
+  return kIpxTicksPerKktEntry * double(info.kktiter1 + info.kktiter2) * size +
+         kIpxTicksPerTableauRowEntry * info.work_tableau_row +
+         kIpxTicksPerLuOperation * info.work_lu;
+}
+
 HighsStatus solveLpIpx(HighsLpSolverObject& solver_object) {
   return solveLpIpx(solver_object.options_, solver_object.timer_,
                     solver_object.lp_, solver_object.basis_,
                     solver_object.solution_, solver_object.model_status_,
-                    solver_object.highs_info_, solver_object.callback_);
+                    solver_object.highs_info_, solver_object.callback_,
+                    solver_object.ipx_work_);
 }
 
 HighsStatus solveLpIpx(const HighsOptions& options, HighsTimer& timer,
                        const HighsLp& lp, HighsBasis& highs_basis,
                        HighsSolution& highs_solution,
                        HighsModelStatus& model_status, HighsInfo& highs_info,
-                       HighsCallback& callback) {
+                       HighsCallback& callback, double& ipx_work) {
   // Use IPX to try to solve the LP
   //
   // Can return HighsModelStatus (HighsStatus) values:
@@ -197,6 +207,7 @@ HighsStatus solveLpIpx(const HighsOptions& options, HighsTimer& timer,
   if (report_solve_data) reportSolveData(options.log_options, ipx_info);
   highs_info.ipm_iteration_count += (HighsInt)ipx_info.iter;
   highs_info.crossover_iteration_count += (HighsInt)ipx_info.updates_crossover;
+  ipx_work += ipxWork(ipx_info);
   // Record the outcome of any centring, since the model status only
   // indicates whether the LP is solved. Centring is not tried if the
   // IPM stops before reaching optimality
