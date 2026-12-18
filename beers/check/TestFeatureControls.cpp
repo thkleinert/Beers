@@ -35,8 +35,8 @@
 #include <vector>
 
 #include "Highs.h"
-#include "beers/core/env_settings.h"
-#include "beers/core/retired_environment.h"
+#include "beers/lp_data/EnvironmentCheck.h"
+#include "beers/lp_data/RetiredEnvironment.h"
 #include "beers/core/feature_control_banner.h"
 #include "beers/lp_data/FeatureControlTable.h"
 #include "TestUtil.hpp"
@@ -160,16 +160,16 @@ static void test_options() {
 }
 
 static void test_retired() {
-  check(core::retired_environment_error().empty(),
+  check(beers::retired_environment_error().empty(),
         "a retired variable is set in the test environment: " +
-            core::retired_environment_error());
+            beers::retired_environment_error());
   for (const beers::FeatureControl& c : beers::feature_controls()) {
     std::istringstream names(c.replaces);
     std::string env;
     while (names >> env) {
       if (env[0] == '-') continue;
       setenv(env.c_str(), "0", 1);
-      const std::string msg = core::retired_environment_error();
+      const std::string msg = beers::retired_environment_error();
       unsetenv(env.c_str());
       check(msg.find(env) != std::string::npos &&
                 msg.find(std::string("option ") + c.name) != std::string::npos,
@@ -182,22 +182,22 @@ static void test_retired() {
                                "HBS_PADM", "flag -P first"},
                            {"HBS_PADM_NODE", "Options::padm_node_freq"}}) {
     setenv(hint.first, "2", 1);
-    const std::string msg = core::retired_environment_error();
+    const std::string msg = beers::retired_environment_error();
     unsetenv(hint.first);
     check(msg.find(hint.second) != std::string::npos,
           std::string(hint.first) + ": the error does not mention " +
               hint.second + ": " + msg);
   }
   setenv("HBS_PLUNGE", "100", 1);
-  const std::string msg = core::retired_environment_error();
+  const std::string msg = beers::retired_environment_error();
   unsetenv("HBS_PLUNGE");
   check(msg.find("HBS_PLUNGE was removed") != std::string::npos,
         "a removed variable is not reported as removed: " + msg);
-  check(core::retired_environment_error().empty(), "unset did not clear it");
+  check(beers::retired_environment_error().empty(), "unset did not clear it");
 
   // A retired name reports its replacement only, not its new spelling.
   setenv("HBS_LAMBDA_PROBE", "0", 1);
-  const std::string retired = core::retired_environment_error();
+  const std::string retired = beers::retired_environment_error();
   unsetenv("HBS_LAMBDA_PROBE");
   check(retired.find("use the solver option bilevel_lambda_probing") !=
                 std::string::npos &&
@@ -208,14 +208,14 @@ static void test_retired() {
   // as a name that is not a setting, without pointing to another name.
   for (const char* name : {"BEERS_USERSOL_NODE_FREQ", "HIGHS_USERSOL_NODE_FREQ"}) {
     setenv(name, "50", 1);
-    const std::string m = core::retired_environment_error();
+    const std::string m = beers::retired_environment_error();
     unsetenv(name);
     check(m.find(std::string(name) + " is not a setting") != std::string::npos &&
               m.find("would be") == std::string::npos,
           std::string(name) + ": not reported as a name that is not a setting: " +
               m);
   }
-  check(core::renamed_environment_name("HIGHS_USERSOL_NODE_FREQ").empty(),
+  check(beers::renamed_environment_name("HIGHS_USERSOL_NODE_FREQ").empty(),
         "HIGHS_USERSOL_NODE_FREQ is given a new spelling");
 
   // Any other name under an old prefix gives its BEERS_ spelling.
@@ -227,22 +227,22 @@ static void test_retired() {
       {"PADM_SOLVER_LOG", "BEERS_PADM_SOLVER_LOG"}};
   for (const auto& r : kRenamed) {
     setenv(r[0], "0", 1);
-    const std::string m = core::retired_environment_error();
+    const std::string m = beers::retired_environment_error();
     unsetenv(r[0]);
     check(m.find(std::string(r[0]) + " is no longer read") !=
                   std::string::npos &&
               m.find(std::string(r[0]) + " would be " + r[1]) !=
                   std::string::npos,
           std::string(r[0]) + ": no rename message: " + m);
-    check(core::renamed_environment_name(r[0]) == r[1],
+    check(beers::renamed_environment_name(r[0]) == r[1],
           std::string(r[0]) + ": renamed_environment_name gives " +
-              core::renamed_environment_name(r[0]));
+              beers::renamed_environment_name(r[0]));
   }
   // The new spellings, and names of other families, are accepted.
   for (const char* ok : {"BEERS_DETERMINISTIC", "HIGHS_DEBUGSOL", "PADM_X",
                          "BEERS_PADM_SOLVER_LOG", "BEERS_LP_TIMERS"}) {
     setenv(ok, "0", 1);
-    const std::string m = core::retired_environment_error();
+    const std::string m = beers::retired_environment_error();
     unsetenv(ok);
     check(m.empty(), std::string(ok) + " is refused: " + m);
   }
@@ -287,7 +287,7 @@ static HighsStatus solve_small(SmallModel kind, double& objective,
 }
 
 static void test_highs() {
-  check(core::retired_environment_error().empty(),
+  check(beers::retired_environment_error().empty(),
         "a retired variable is set in the test environment");
   double objective = 0;
   check(solve_small(SmallModel::kPair, objective) == HighsStatus::kOk &&
@@ -430,7 +430,7 @@ static void test_highs() {
   // MIP solves), a solve does not check again: a variable set after the
   // entry's check does not stop it.
   {
-    const core::EnvironmentCheck entry;
+    const beers::EnvironmentCheck entry;
     check(entry.error().empty(), "the test environment is not valid");
     setenv("BEERS_NO_SUCH_SETTING", "1", 1);
     check(solve_small(SmallModel::kLp, objective) == HighsStatus::kOk &&
@@ -526,8 +526,8 @@ static void test_docs(const std::string& path) {
     const std::set<std::string> documented =
         backticked(removed_text, env_name);
     const std::set<std::string> registry(
-        core::removed_environment_names().begin(),
-        core::removed_environment_names().end());
+        beers::removed_environment_names().begin(),
+        beers::removed_environment_names().end());
     check(!removed_text.empty(), path + ": no list of removed variables");
     check(documented == registry,
           path + ": the removed variables are '" + joined(documented) +
@@ -536,7 +536,7 @@ static void test_docs(const std::string& path) {
         "These " + std::to_string(registry.size()) + " variables";
     check(removed_text.find(count) != std::string::npos,
           path + ": the removed list does not say '" + count + "'");
-    check(registry.size() == core::removed_environment_names().size(),
+    check(registry.size() == beers::removed_environment_names().size(),
           "the registry lists a removed variable twice");
   }
   for (const beers::FeatureControl& c : beers::feature_controls())

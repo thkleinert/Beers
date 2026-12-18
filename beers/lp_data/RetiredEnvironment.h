@@ -2,22 +2,22 @@
 /// @file
 /// @brief  The environment variables the solver no longer reads: the names
 ///         the feature controls replace (their `replaces` lists, the table
-///         of beers/lp_data/FeatureControlTable.h), the names removed with
+///         of FeatureControlTable.h), the names removed with
 ///         their value fixed in the code, and the names of an old prefix.
 ///         Part of the check of the environment at each entry point
-///         (environment_error, env_settings.h).
+///         (environment_error, EnvironmentCheck.h).
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
-#ifndef BEERS_CORE_RETIRED_ENVIRONMENT_H
-#define BEERS_CORE_RETIRED_ENVIRONMENT_H 1
+#ifndef BEERS_LP_DATA_RETIRED_ENVIRONMENT_H
+#define BEERS_LP_DATA_RETIRED_ENVIRONMENT_H 1
 
 #include <set>
 #include <string>
 #include <vector>
 
-namespace beers { namespace core {
+namespace beers {
   /// Environment variables that the solver no longer reads.  Empty when none
   /// is set; otherwise one line per variable that is set, naming its
   /// replacement option, or saying that it was removed and its value fixed,
@@ -38,6 +38,6 @@ namespace beers { namespace core {
   /// variables (one with an old prefix, or one of PADM's two old names),
   /// "" for any other name.
   std::string renamed_environment_name(const std::string& name);
-}} // namespace beers::core
+} // namespace beers
 
-#endif // BEERS_CORE_RETIRED_ENVIRONMENT_H
+#endif // BEERS_LP_DATA_RETIRED_ENVIRONMENT_H

@@ -72,10 +72,6 @@ class LpRequestDumpScope {
 
 // The diagnostic is set and valid (parsed once per process).
 bool lpRequestDumpActive();
-// What is wrong with `value` as a BEERS_LP_DUMP selection; empty when it is
-// one (or nullptr).  The entry points refuse a malformed value with it
-// (environment_error) before any solve.
-std::string lpRequestDumpSelectionError(const char* value);
 
 // Hook state carried across one solve (plain data, no allocation).
 struct LpRequestDumpTicket {

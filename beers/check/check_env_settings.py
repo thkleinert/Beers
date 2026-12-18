@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 CTest helper: the table of the BEERS_* environment variables
-(beers/core/env_settings.cpp) against the code that reads them and against
+(beers/util/env_settings.cpp) against the code that reads them and against
 solver_options.md.
 
   * every BEERS_* variable a reader of the library, the executable or the
@@ -39,7 +39,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--root", required=True)
 root = ap.parse_args().root
 
-TABLE = os.path.join(root, "beers/core/env_settings.cpp")
+TABLE = os.path.join(root, "beers/util/env_settings.cpp")
 DOC = os.path.join(root, "beers/docs/solver_options.md")
 entry = re.compile(r'\{"(BEERS_[A-Z0-9_]+)", K::k(\w+), "([^"]*)", ([^}]*)\}')
 table, per_solve = {}, set()
