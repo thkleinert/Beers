@@ -18,8 +18,19 @@
 //             log options: with log_to_console=false and a log_file, stdout
 //             gets nothing, and the log file holds the Beers blocks and
 //             the blocks written through the HiGHS log.
+//   quiet     with no stream set and output_flag=false, stdout gets nothing.
+//   sink      the sink on log options with a log callback and a log file:
+//             pieces written through log_out() reach the callback as whole
+//             lines, also from two threads at once, a flush hands on a
+//             partial line, the file and the callback get them without
+//             escape sequences, and a callback that writes through
+//             log_out() returns (its write goes to std::cout).
 #include <cstdio>
 #include <cstdlib>
+#include <mutex>
+#include <thread>
+#include <utility>
+#include <vector>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -29,6 +40,7 @@
 #include "beers/core/kkt_reformulation.h"
 #include "beers/core/solver.h"
 #include "beers/data/file_handling.hpp"
+#include "beers/lp_data/SolverLogSink.h"
 #include "beers/util/log_layout.hpp"
 #include "TestUtil.hpp"
 
@@ -80,7 +92,7 @@ struct Solve {
 // set, no stream is set, and the options add log_to_console=false and
 // log_file=<log_file>: `log` gets the file's text.
 Solve solveWithStream(const std::string& instance, bool console,
-                      const std::string& log_file = "") {
+                      const std::string& log_file = "", bool quiet = false) {
   Solve r;
   const char* dir = std::getenv("TMPDIR");
   const std::string path = std::string(dir && *dir ? dir : "/tmp") +
@@ -99,10 +111,11 @@ Solve solveWithStream(const std::string& instance, bool console,
   }
 
   std::ostringstream log;
-  if (log_file.empty()) lg::set_log_stream(&log);
-  r.stream_set = log_file.empty() ? &lg::log_out() == &log &&
-                                        !lg::log_stream_is_stdout()
-                                  : lg::log_stream_set() == nullptr;
+  const bool follow = quiet || !log_file.empty();
+  if (!follow) lg::set_log_stream(&log);
+  r.stream_set = !follow ? &lg::log_out() == &log &&
+                               !lg::log_stream_is_stdout()
+                         : lg::log_stream_set() == nullptr;
   {
     beers::core::KktReformulation problem(
         beers::util::FileHandling::get_mps_filename(instance),
@@ -112,6 +125,7 @@ Solve solveWithStream(const std::string& instance, bool console,
     beers::core::Options options;
     options.time_limit(60).threads(1);
     if (!console) options.add_highs_option("log_to_console", "false");
+    if (quiet) options.add_highs_option("output_flag", "false");
     if (!log_file.empty()) {
       options.add_highs_option("log_to_console", "false");
       options.add_highs_option("log_file", log_file);
@@ -131,6 +145,72 @@ Solve solveWithStream(const std::string& instance, bool console,
   r.log = log_file.empty() ? log.str() : readFile(log_file);
   if (!log_file.empty()) std::remove(log_file.c_str());
   return r;
+}
+
+// What a log callback received, one entry per call.
+struct Received {
+  std::mutex m;
+  std::vector<std::string> lines;
+};
+
+void recordLine(HighsLogType, const char* message, void* data) {
+  Received& r = *static_cast<Received*>(data);
+  std::lock_guard<std::mutex> lock(r.m);
+  r.lines.push_back(message);
+}
+
+// A callback that writes through the run log itself.
+void reentrantLine(HighsLogType type, const char* message, void* data) {
+  recordLine(type, message, data);
+  lg::log_out() << "written by the callback\n";
+}
+
+struct SinkRun {
+  std::vector<std::string> lines;  // what the callback received
+  std::string file;                // what the log file received
+};
+
+// The sink on log options with `callback` and a log file, the console off;
+// `threads` writes 200 lines from each of two threads in three pieces.
+SinkRun runSink(void (*callback)(HighsLogType, const char*, void*),
+                bool threads) {
+  SinkRun out;
+  Received received;
+  const char* dir = std::getenv("TMPDIR");
+  const std::string path = std::string(dir && *dir ? dir : "/tmp") +
+                           "/beers-log-sink-" + std::to_string(getpid()) +
+                           ".txt";
+  FILE* file = std::fopen(path.c_str(), "w");
+  if (!file) return out;
+  bool output = true, console = false;
+  HighsLogOptions options;
+  options.output_flag = &output;
+  options.log_to_console = &console;
+  options.log_stream = file;
+  options.user_log_callback = callback;
+  options.user_log_callback_data = &received;
+  {
+    beers::SolverLogSink sink(options);
+    lg::RunLogSinkScope scope(sink);
+    lg::log_out() << "first " << 1 << " line\n";
+    lg::log_out() << "\033[1mbold\033[0m tail\n";
+    if (threads) {
+      auto write = [](const char* piece) {
+        for (int i = 0; i < 200; ++i)
+          lg::log_out() << piece << piece << piece << "\n";
+      };
+      std::thread a(write, "a"), b(write, "b");
+      a.join();
+      b.join();
+    }
+    lg::log_out() << "partial";
+    lg::log_out().flush();
+  }
+  std::fclose(file);
+  out.file = readFile(path);
+  std::remove(path.c_str());
+  out.lines = received.lines;
+  return out;
 }
 
 }  // namespace
@@ -186,6 +266,34 @@ int main(int argc, char** argv) {
         "follow: the log file holds the HiGHS-log line '" +
             bare(kHighsLogLine) + "'");
   check(follow.out.empty(), "follow: stdout gets nothing");
+  const Solve quiet = solveWithStream(argv[1], true, "", true);
+  check(quiet.captured, "quiet: stdout was captured");
+  check(quiet.status == beers::core::StatusCode::OPTIMAL,
+        "quiet: the solve is optimal");
+  check(quiet.out.empty(), "quiet: output_flag=false: stdout gets nothing");
+
+  const SinkRun lines = runSink(recordLine, true);
+  std::string joined;
+  bool whole = lines.lines.size() == 403;
+  for (size_t i = 0; i < lines.lines.size(); ++i) {
+    joined += lines.lines[i];
+    if (i >= 2 && i + 1 < lines.lines.size())
+      whole = whole && (lines.lines[i] == "aaa\n" || lines.lines[i] == "bbb\n");
+  }
+  check(lines.lines.size() >= 3 && lines.lines[0] == "first 1 line\n",
+        "sink: the callback gets a line written in pieces as one line");
+  check(lines.lines.size() >= 3 && lines.lines[1] == "bold tail\n",
+        "sink: the callback gets the line without escape sequences");
+  check(whole, "sink: two threads' lines reach the callback whole");
+  check(!lines.lines.empty() && lines.lines.back() == "partial",
+        "sink: a flush hands on a partial line");
+  check(lines.file == joined, "sink: the log file gets the same lines");
+  check(lines.file.find('\033') == std::string::npos,
+        "sink: the log file gets no escape sequence");
+  const SinkRun reentrant = runSink(reentrantLine, false);
+  check(reentrant.lines.size() == 3,
+        "sink: a callback that writes through log_out() returns, and its "
+        "write does not reach the callback");
   if (beers_test::failures != 0)
     std::fprintf(stderr,
                  "--- stream ---\n%s--- stdout ---\n%s--- stdout (silent) "

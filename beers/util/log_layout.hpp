@@ -341,8 +341,14 @@ namespace beers { namespace util {
   /// (RunLogSink, installed by the solve: its output_flag, log_to_console,
   /// log_file and log callback, the options the blocks the MIP layer writes
   /// through the HiGHS log follow), so the solver object's log options
-  /// direct the whole run log; otherwise to std::cout.  Warnings and errors
-  /// go to std::cerr or stderr, not to this stream.
+  /// direct the whole run log; otherwise (a line written outside every
+  /// solve) to std::cout.  The sink hands on whole lines: a thread's line
+  /// waits for its newline or a flush.  Two solves that overlap in time in
+  /// one process share the sink of the one that started first, as they
+  /// share the stream and the environment snapshot: the second writes to
+  /// the first's log (silenced with it), and after the first returns, to
+  /// std::cout.  Warnings and errors go to std::cerr or stderr, not to this
+  /// stream.
   std::ostream& log_out();
   /// Sets the stream of the run log (nullptr: none, the default: the run
   /// log follows the solver object's log, see log_out).  A stream set wins
@@ -365,9 +371,11 @@ namespace beers { namespace util {
   std::ostream* log_stream_set();
 
   /// The writer of a solve's run log while no stream is set: the log of the
-  /// solve's solver object.  write() takes a piece of the run log as
-  /// log_out() received it (not always a whole line); calls come one at a
-  /// time, from any thread of the solve.
+  /// solve's solver object.  write() takes one whole line of one thread
+  /// (or the rest of a line a flush hands on); calls may come from several
+  /// threads of the solve at once, and no lock is held during one, so a
+  /// log callback may write through log_out() (that write goes to
+  /// std::cout).
   class RunLogSink
   {
   public:

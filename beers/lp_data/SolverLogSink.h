@@ -17,29 +17,34 @@
 #include <cstddef>
 
 #include "beers/util/log_layout.hpp"
-
-struct HighsLogOptions;
+#include "io/HighsIO.h"
 
 namespace beers {
 
-  /// Writes a piece of the run log as `log_options` say: nothing without
-  /// output_flag, else to std::cout with log_to_console, and to the log
-  /// file and the log callbacks through highsLogUser (info text).
-  void writeRunLog(const HighsLogOptions& log_options, const char* text,
-                   std::size_t n);
-
-  /// The run log on the log of one solver object (writeRunLog).
+  /// Writes the run log as log options say, read once when it is built:
+  /// nothing without output_flag; else to std::cout with log_to_console
+  /// (styled as written), and to the log file and the log callbacks
+  /// through highsLogUser as info text without the terminal's escape
+  /// sequences.
   class SolverLogSink : public util::RunLogSink
   {
   public:
-    explicit SolverLogSink(const HighsLogOptions& log_options)
-      : log_options_(log_options)
-    {
-    }
+    explicit SolverLogSink(const HighsLogOptions& log_options);
+    /// The same with `output` and `console` in place of the options'
+    /// output_flag and log_to_console.
+    SolverLogSink(const HighsLogOptions& log_options, bool output,
+                  bool console);
+    SolverLogSink(const SolverLogSink&) = delete;
+    SolverLogSink& operator=(const SolverLogSink&) = delete;
     void write(const char* text, std::size_t n) override;
 
   private:
-    const HighsLogOptions& log_options_;
+    bool output_;
+    bool console_;
+    bool no_console_ = false;
+    // The options for the file and the callbacks: output_flag is output_,
+    // log_to_console is off.
+    HighsLogOptions file_and_callbacks_;
   };
 
   /// The sink of a solve entry's solver object, installed while the scope

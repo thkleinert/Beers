@@ -541,6 +541,18 @@ The `Env knobs` row and `[config] features` expansion are verbose-only.
 
 ### Normal and verbose reporting
 
+Where the run log goes. The `beers` executable writes its whole run log to
+stdout; `-o log_file=...`, `log_to_console` and `output_flag` direct the
+blocks written through the HiGHS log only. A library solve (`Solver::solve`,
+or a `Highs` solve of a pair model) writes the Beers lines with the same
+HiGHS log options of its solver object: `output_flag=false` silences the
+whole run log, `log_to_console=false` takes it off stdout, `log_file` gets
+all of it (without the terminal's styling), and a log callback receives it
+line by line. A stream a host program sets with
+`beers::util::set_log_stream` wins over them. A line written outside every
+solve goes to stdout. Two solves that overlap in time in one process share
+the log routing of the one that started first.
+
 The normal header prints `Deterministic yes` or `no` and the effective thread
 count; if deterministic scheduling reduces a request to one thread, the
 Threads row explains it. `-V` adds the backend-work budget policy. Repeatability

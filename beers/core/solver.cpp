@@ -49,41 +49,25 @@ namespace beers
   {
     namespace
     {
-      // The run log of a solve on the log of its KKT model: the run's
-      // output_flag and log_to_console as its option list sets them (the
-      // model's own are off until KktModel::configure turns its output
-      // on), the model's log file (KktModel::open_log_file opens it at the
-      // start of the solve) and its log callbacks.
-      class SolveRunLog : public ::beers::util::RunLogSink
+      // The value of a bool option of `highs_options` as HiGHS reads it
+      // (the last setting; `fallback` when the list does not set it).
+      bool listed_bool(const std::vector<std::pair<std::string,
+                                                   std::string>>& highs_options,
+                       const char* name, bool fallback)
       {
-      public:
-        SolveRunLog(const Highs& model,
-                    const std::vector<std::pair<std::string, std::string>>&
-                      highs_options)
-          : model_(model.getOptions().log_options)
-        {
-          // The flags as HiGHS reads them (Solver::solve validated the
-          // list before).
-          Highs probe;
-          for (const auto& kv : highs_options)
-            if (kv.first == "output_flag" || kv.first == "log_to_console")
-              probe.setOptionValue(kv.first, kv.second);
-          output_ = probe.getOptions().output_flag;
-          console_ = probe.getOptions().log_to_console;
-        }
-        void write(const char* text, std::size_t n) override
-        {
-          HighsLogOptions log = model_;
-          log.output_flag = &output_;
-          log.log_to_console = &console_;
-          ::beers::writeRunLog(log, text, n);
-        }
-
-      private:
-        const HighsLogOptions& model_;
-        bool output_ = true;
-        bool console_ = true;
-      };
+        bool value = fallback;
+        for (const auto& kv : highs_options)
+          if (kv.first == name)
+            {
+              const std::size_t b = kv.second.find_first_not_of(" \t");
+              const std::size_t e = kv.second.find_last_not_of(" \t");
+              boolFromString(b == std::string::npos
+                               ? std::string()
+                               : kv.second.substr(b, e - b + 1),
+                             value);
+            }
+        return value;
+      }
     }  // namespace
 
 static_assert(std::is_same<Solver::Real, KktReformulation::Real>::value &&
@@ -133,8 +117,13 @@ Solver::solve(const Options& options)
         // The run log of the Beers layers follows the run's log options
         // (beers::util::log_out) unless a host program set a stream.
         problem_.model().open_log_file(options.highs_options());
-        SolveRunLog run_log(problem_.model().kkt_model(),
-                            options.highs_options());
+        // The sink: the run's output_flag and log_to_console as its list
+        // sets them (the model's own are off until KktModel::configure
+        // turns its output on), the model's log file and its callbacks.
+        ::beers::SolverLogSink run_log(
+          problem_.model().kkt_model().getOptions().log_options,
+          listed_bool(options.highs_options(), "output_flag", true),
+          listed_bool(options.highs_options(), "log_to_console", true));
         const ::beers::util::RunLogSinkScope run_log_scope(run_log);
         // The solving report's LP-route block counts this solve only.
         lpRouteTallyReset();

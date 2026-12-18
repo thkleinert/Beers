@@ -13,9 +13,11 @@
 #include <cmath>
 #include <condition_variable>
 #include <cstdarg>
+#include <cstring>
 #include <iostream>
 #include <mutex>
 #include <streambuf>
+#include <string>
 #include <vector>
 
 #include "beers/util/env_flag.hpp"
@@ -640,13 +642,16 @@ namespace beers::util
       return stream;
     }
 
-    // The sink a solve installed (RunLogSinkScope); nullptr: none.  Writes
-    // and the change of the sink are under the mutex, so a sink is not
-    // removed under a write and its write() is called one at a time.
+    // The sink a solve installed (RunLogSinkScope); nullptr: none.  The
+    // sink changes under the mutex; a delivery takes it and counts itself
+    // under the mutex, calls it without the lock (a log callback is user
+    // code), and the scope's end waits until no delivery is running.
     struct SinkState
     {
       std::mutex m;
+      std::condition_variable idle;
       RunLogSink* sink = nullptr;
+      int delivering = 0;
       std::atomic<bool> installed{false};
     };
     SinkState& sink_state()
@@ -655,20 +660,35 @@ namespace beers::util
       return *state;
     }
 
-    // The stream buffer of a thread's view of the sink: unbuffered, each
-    // piece goes to the sink installed at the time of the write (to
-    // std::cout when the sink went away meanwhile).
+    // The stream buffer of a thread's view of the sink: it keeps the
+    // thread's line until its newline (or a flush) and hands the sink
+    // whole lines, so two threads never interleave inside a line.  A write
+    // made while this thread is inside the sink (a log callback that writes
+    // through log_out()) goes to std::cout, so it neither waits for
+    // itself nor feeds the callback again.
     class SinkBuffer : public std::streambuf
     {
+    public:
+      ~SinkBuffer() override { deliver(); }
+
     protected:
       std::streamsize xsputn(const char* s, std::streamsize n) override
       {
-        SinkState& st = sink_state();
-        std::lock_guard<std::mutex> lk(st.m);
-        if (st.sink)
-          st.sink->write(s, std::size_t(n));
-        else
-          std::cout.write(s, n);
+        if (inside_)
+          {
+            std::cout.write(s, n);
+            return n;
+          }
+        std::streamsize at = 0;
+        while (at < n)
+          {
+            const char* nl = static_cast<const char*>(
+              std::memchr(s + at, '\n', std::size_t(n - at)));
+            const std::streamsize end = nl ? (nl - s) + 1 : n;
+            line_.append(s + at, std::size_t(end - at));
+            at = end;
+            if (nl) deliver();
+          }
         return n;
       }
       int_type overflow(int_type c) override
@@ -679,6 +699,38 @@ namespace beers::util
         xsputn(&ch, 1);
         return c;
       }
+      int sync() override
+      {
+        if (!inside_) deliver();
+        return 0;
+      }
+
+    private:
+      void deliver()
+      {
+        if (line_.empty()) return;
+        SinkState& st = sink_state();
+        RunLogSink* sink = nullptr;
+        {
+          std::lock_guard<std::mutex> lk(st.m);
+          sink = st.sink;
+          if (sink) ++st.delivering;
+        }
+        inside_ = true;
+        if (sink)
+          sink->write(line_.data(), line_.size());
+        else
+          std::cout.write(line_.data(), std::streamsize(line_.size()));
+        inside_ = false;
+        line_.clear();
+        if (sink)
+          {
+            std::lock_guard<std::mutex> lk(st.m);
+            if (--st.delivering == 0) st.idle.notify_all();
+          }
+      }
+      std::string line_;
+      bool inside_ = false;
     };
 
     // One stream per thread over the sink: an ostream keeps state of its
@@ -729,10 +781,15 @@ namespace beers::util
   RunLogSinkScope::~RunLogSinkScope()
   {
     if (!installed_) return;
+    // The writes of this thread that wait for their newline go to the sink
+    // before it goes.
+    if (sink_state().installed.load(std::memory_order_acquire))
+      sink_stream().flush();
     SinkState& st = sink_state();
-    std::lock_guard<std::mutex> lk(st.m);
+    std::unique_lock<std::mutex> lk(st.m);
     st.installed.store(false, std::memory_order_release);
     st.sink = nullptr;
+    st.idle.wait(lk, [&st] { return st.delivering == 0; });
   }
 
   void log_printf(const char* format, ...)
