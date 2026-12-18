@@ -68,9 +68,10 @@ no performance claim.
 W is the solve's own work so far with every heuristic's work excluded, in LP
 work units (`BeersObjectLp::effort()`, the simplex ticks, plus the IPX and
 crossover work, "IPX and crossover work" below; `BEERS_TICKS_PER_SEC`
-of them make one effort second). It is the reference of the heuristic ledger
-that follows #461; today it is only computed and reported (the solving
-report's `Work` row, its parts under `-V`), and no decision reads it. The
+of them make one effort second). It is the reference of the heuristic ledger:
+since #532 the ledger's allowances contain the share q W ([heuristics.md](heuristics.md),
+"The heuristic ledger"), and the solving report prints it (its `Work` row, its
+parts under `-V`). The
 budgets' clock `heur_clock()` still reads `HighsCallbackOutput::synthetic_ticks`,
 the master joint LP alone (`HighsMipSolverData::setCallbackDataOut`).
 
@@ -131,6 +132,19 @@ LP with a work account books it.
   `effort()` for the work account. `effort()` itself stays the simplex
   clock: work limits stop on it, IPX does not poll it, and the heuristics
   that run IPX price it in their own work models (DVS's `kIpm`).
+- *Determinism.* The counts are deterministic: two IPX solves of the same
+  LP book the same work. At `-j 1` the IPX solves inside W (the analytic
+  centre of a MIP without pairs, the recovery IPM, a root solved with
+  `mip_lp_solver=ipm`) run to their own end, so W stays deterministic. At
+  `-j >= 2` a race lane that the winner stops books the work it did until
+  the stop, and where the stop falls depends on the schedule; the
+  `root_race` part of W was already schedule-dependent (which lane wins,
+  and the losing simplex lane's ticks), but a stopped IPX lane now adds an
+  amount of the order of the whole root LP, so W at `-j >= 2` depends on the
+  schedule more than before. The analytic centre's work is booked when the
+  root waits for it and, on an earlier return of the root evaluation, when
+  that evaluation's task group has waited for the task
+  (`bookAnalyticCenterWork`).
 - *Why these counts.* IPX's iteration counts alone do not track its time.
   On the calibration panel below, (linear solver iterations x size) alone
   ranges 0.5-5.4x of wall on the solves over 0.1 s, and crossover's pushes
@@ -148,7 +162,8 @@ LP with a work account books it.
   simplex books 1.1-2.8e8 ticks per second of root LP (four census runs with
   a root LP over 1 s). Panel: every IPX solve of 70 census runs with
   `mip_lp_solver=ipm` and `-t 60` (58 root LPs solved by IPX with
-  crossover, a recovery IPM, and the analytic centres), the counters and the wall of `lps.Solve()`
+  crossover, a recovery IPM, and the analytic centres), the counters and
+  the wall of `lps.Solve()`
   logged by a temporary instrument; least squares on the relative error of
   the 73 solves over 50 ms. Effort / wall on them: median 0.99, p10-p90
   0.79-1.27, range 0.56-1.64; on all 406 solves over 5 ms median 0.78,

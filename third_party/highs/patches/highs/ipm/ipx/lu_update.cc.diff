@@ -1,6 +1,6 @@
 --- a/highs/ipm/ipx/lu_update.cc
 +++ b/highs/ipm/ipx/lu_update.cc
-@@ -55,6 +55,14 @@
+@@ -55,8 +55,20 @@
      _pivottol(new_pivottol);
  }
  
@@ -15,3 +15,9 @@
  Int LuUpdate::updates() const {
      return updates_;
  }
+ 
++double LuUpdate::work() const {
++    return _work();
++}
++
+ }  // namespace ipx

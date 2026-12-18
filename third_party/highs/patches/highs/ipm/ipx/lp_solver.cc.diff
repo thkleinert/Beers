@@ -31,7 +31,18 @@
  }
  
  Int LpSolver::Solve() {
-@@ -151,10 +127,6 @@
+@@ -118,6 +94,10 @@
+       info_.status = IPX_STATUS_internal_error;
+     }
+     info_.time_total = control_.Elapsed();
++    if (basis_) {
++        info_.work_tableau_row = basis_->work_tableau_row();
++        info_.work_lu = basis_->work_lu();
++    }
+     control_.Debug(2) << info_;
+     control_.CloseLogfile();
+     if (control_.reportBasisData())
+@@ -151,10 +131,6 @@
      return 0;
  }
  
@@ -42,7 +53,7 @@
  void LpSolver::SetParameters(Parameters new_parameters) {
      control_.parameters(new_parameters);
  }
-@@ -176,167 +148,6 @@
+@@ -176,167 +152,6 @@
      y_start_.resize(0);
      zl_start_.resize(0);
      zu_start_.resize(0);
@@ -210,7 +221,7 @@
  }
  
  void LpSolver::ClearSolution() {
-@@ -410,61 +221,6 @@
+@@ -410,61 +225,6 @@
          info_.centring_tried)
          return;
      RunMainIPM(ipm);

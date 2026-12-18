@@ -1,0 +1,11 @@
+--- a/highs/ipm/ipx/info.cc
++++ b/highs/ipm/ipx/info.cc
+@@ -57,6 +57,8 @@
+     dump(os, "updates_start", info.updates_start);
+     dump(os, "updates_ipm", info.updates_ipm);
+     dump(os, "updates_crossover", info.updates_crossover);
++    dump(os, "work_tableau_row", info.work_tableau_row);
++    dump(os, "work_lu", info.work_lu);
+ 
+     dump(os, "time_total", fix2(info.time_total));
+     dump(os, "time_ipm1", fix2(info.time_ipm1));

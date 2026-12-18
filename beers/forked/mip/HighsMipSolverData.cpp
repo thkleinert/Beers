@@ -521,6 +521,11 @@ void HighsMipSolverData::startAnalyticCenterComputation(
   });
 }
 
+void HighsMipSolverData::bookAnalyticCenterWork() {
+  counters_.solve_work.workers.front().lp += analyticCenterWork;
+  analyticCenterWork = 0.0;
+}
+
 void HighsMipSolverData::finishAnalyticCenterComputation(
     const highs::parallel::TaskGroup& taskGroup) {
   if (mipsolver.profiling_->mip_) {
@@ -536,9 +541,7 @@ void HighsMipSolverData::finishAnalyticCenterComputation(
                  mipsolver.timer_.read());
     fflush(stdout);
   }
-  // On the solving thread, which writes the master worker's tally
-  counters_.solve_work.workers.front().lp += analyticCenterWork;
-  analyticCenterWork = 0.0;
+  bookAnalyticCenterWork();
   analyticCenterComputed = true;
   // Disable fixings if presolve=off as it possible to produce valid analytic
   // centers close to a bound when adding sets of equalities and redundant
@@ -2964,6 +2967,13 @@ void HighsMipSolverData::evaluateRootNode(HighsMipWorker& worker) {
         std::min(HighsInt(2 * std::sqrt(effectiveLog2)), maxSepaRounds);
   }
   std::unique_ptr<SymmetryDetectionData> symData;
+  // A return before finishAnalyticCenterComputation still books the analytic
+  // centre's work: this guard is destroyed after tg, whose destructor waits
+  // for the task.
+  struct AnalyticCenterWorkGuard {
+    HighsMipSolverData& data;
+    ~AnalyticCenterWorkGuard() { data.bookAnalyticCenterWork(); }
+  } analytic_center_work_guard{*this};
   highs::parallel::TaskGroup tg;
   HighsProfiling* profiling = mipsolver.profiling_;
   // The root LP's re-solves carry the root route's hint for the whole root

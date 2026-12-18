@@ -16,6 +16,7 @@
 #include "check/Avgas.h"
 #include "Highs.h"
 #include "catch.hpp"
+#include "ipm/IpxWrapper.h"
 #include "beers/lp_iface/LpRouteTally.h"
 #include "beers/check/BeersLpTestKernel.h"
 #include "beers/lp_iface/BeersSimplex.h"
@@ -2121,6 +2122,36 @@ TEST_CASE("LpIfaceIpxWorkBooked", "[lp_iface]") {
   const Booked again = run(LpToggle::kOn);
   REQUIRE(again.ipx == both.ipx);
   REQUIRE(again.account == both.account);
+  // The two counters IPX keeps besides its iterations both count on a solve
+  // with crossover, and the work prices them beyond the iteration term.
+  ipx::Int num_col, num_row;
+  double offset;
+  std::vector<double> obj, col_lb, col_ub, ax, rhs;
+  std::vector<ipx::Int> ap, ai;
+  std::vector<char> constraint_type;
+  fillInIpxData(lp, num_col, num_row, offset, obj, col_lb, col_ub, ap, ai,
+                ax, rhs, constraint_type);
+  ipx::LpSolver lps;
+  ipx::Parameters parameters;
+  parameters.display = 0;
+  parameters.run_crossover = 1;
+  lps.SetParameters(parameters);
+  REQUIRE(lps.LoadModel(num_col, offset, obj.data(), col_lb.data(),
+                        col_ub.data(), num_row, ap.data(), ai.data(),
+                        ax.data(), rhs.data(), constraint_type.data()) == 0);
+  lps.Solve();
+  const ipx::Info info = lps.GetInfo();
+  REQUIRE(info.updates_crossover > 0);
+  REQUIRE(info.work_tableau_row > 0.0);
+  REQUIRE(info.work_lu > 0.0);
+  const double size = double(info.num_entries_solver) +
+                      double(info.num_rows_solver) +
+                      double(info.num_cols_solver);
+  REQUIRE(ipxWork(info) ==
+          Approx(kIpxTicksPerKktEntry * double(info.kktiter1 + info.kktiter2) *
+                     size +
+                 kIpxTicksPerTableauRowEntry * info.work_tableau_row +
+                 kIpxTicksPerLuOperation * info.work_lu));
 }
 
 TEST_CASE("LpIfaceInfiniteBound", "[lp_iface]") {
