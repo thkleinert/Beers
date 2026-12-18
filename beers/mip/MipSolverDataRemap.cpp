@@ -55,15 +55,6 @@ void HighsMipSolverData::notePresolveRowScale(HighsInt orig_row,
   orig_row_scale_[orig_row] *= scale;
 }
 
-double HighsMipSolverData::presolvedRowScale(HighsInt row) const {
-  if (orig_row_scale_.empty() || row < 0 ||
-      row >= postSolveStack.getNumRowIndex())
-    return 1.0;
-  const HighsInt orow = postSolveStack.getOrigRowIndex(row);
-  if (orow < 0 || orow >= (HighsInt)orig_row_scale_.size()) return 1.0;
-  return std::fabs(orig_row_scale_[orow]);
-}
-
 // Shared inverse-map builder for the four remap/seed sites (see the header
 // declaration): origColIndex[presolved_col] = original_col, inverted with
 // the bounds guard on the original index.

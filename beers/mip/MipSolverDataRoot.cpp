@@ -111,14 +111,14 @@ void HighsMipSolverData::buildLambdaStructures() {
   if (lc_options.bilevel_dual_cleanup ||
       lc_options.bilevel_root_dual_overlay ||
       lc_options.bilevel_user_solution_dual_repair)
-    lambda_cleanup_->build(*this);
+    lambda_cleanup_->build(pairModelView());
   else
     // build() is what records why it did not build, so the one path that
     // never calls it has to record its own reason.
     lambda_cleanup_->build_status = LambdaCleanup::BuildStatus::kDisabled;
   if (mipsolver.options_mip_->bilevel_lambda_probing &&
       mipsolver.model_->bilevel_.hasComplementarityPairs())
-    lambda_probe_->build(*this);
+    lambda_probe_->build(*mipsolver.model_);
 }
 
 // With BEERS_SD_ROOT_AGG_DEBUG: the trace of runSetup's domain propagation

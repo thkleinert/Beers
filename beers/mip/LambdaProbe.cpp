@@ -16,7 +16,6 @@
 
 #include "beers/util/env_flag.hpp"
 #include "mip/HighsDomain.h"
-#include "mip/HighsMipSolverData.h"
 
 namespace beers {
 namespace mip {
@@ -126,8 +125,7 @@ void lambdaProbeStatsLp(int route, bool first, double ticks, double secs) {
                                 std::memory_order_relaxed);
 }
 
-void LambdaProbe::build(const HighsMipSolverData& mipdata) {
-  const HighsLp& model = *mipdata.mipsolver.model_;
+void LambdaProbe::build(const HighsLp& model) {
   const HighsInt ncol = model.num_col_;
   is_dual.assign(ncol, 0);
   for (const auto& p : model.bilevel_.pairs)
@@ -140,13 +138,13 @@ void LambdaProbe::build(const HighsMipSolverData& mipdata) {
 // Dual-side pre-filter: the candidate scan tests the conditions that need no
 // row activity first -- the clamped dual value, the dual column's upper bound
 // and whether the pair's primal side is still open in the node -- and
-// evaluates complementarityPairValue (for a row pair a pass over the row)
+// evaluates PairValuation::value (for a row pair a pass over the row)
 // only for pairs that pass them.  Every condition is a skip, so the candidate
 // list, its order and the one work unit per pair scanned are those of the
 // full scan.
 //
 // When pair i is certainly not a candidate, judged without its primal
-// residual: the same values complementarityPairValue (clamped to localdom)
+// residual: the same values PairValuation::value (clamped to localdom)
 // would report, for indices that function accepts.  kEvaluate means
 // "evaluate"; kRuledOutTight is a rule a tighter domain keeps true (primal
 // side at its bound, dual column's upper bound at most feastol),
@@ -258,10 +256,9 @@ static void survivorCommit(
   worker.surv_stack.assign(stack.begin(), stack.end());
 }
 
-HighsInt lambdaProbeNode(HighsMipSolverData& md, LambdaProbeWorker& worker,
-                         HighsDomain& localdom, const std::vector<double>& sol,
-                         HighsInt node_pos) {
-  const LambdaProbe& probe = *md.lambda_probe_;
+HighsInt lambdaProbeNode(const LambdaProbe& probe, const PairModelView& view,
+                         LambdaProbeWorker& worker, HighsDomain& localdom,
+                         const std::vector<double>& sol, HighsInt node_pos) {
   if (worker.generation != probe.generation) {
     worker = LambdaProbeWorker();
     worker.generation = probe.generation;
@@ -325,9 +322,10 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, LambdaProbeWorker& worker,
     worker.trace_open = open;
   }
 
-  const double feastol = md.feastol;
-  const HighsLp& model = *md.mipsolver.model_;
-  const HighsInt np = md.numComplementarityPairs();
+  const double feastol = view.feastol;
+  const HighsLp& model = *view.model;
+  const PairValuation& pairs = view.pairs;
+  const HighsInt np = pairs.numPairs();
   std::vector<std::pair<HighsInt, HighsInt>> cand;  // (pair, dual column)
   // A node whose domain is the last scan's plus later (tightening)
   // stack entries skips the pairs that scan ruled out by a tightness rule:
@@ -354,7 +352,7 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, LambdaProbeWorker& worker,
       ++prefiltered;
       continue;
     }
-    const auto pv = md.complementarityPairValue(i, sol, &localdom);
+    const auto pv = pairs.value(i, sol, &localdom);
     if (!pv.valid || pv.dual_col < 0) continue;
     if (std::fabs(pv.primal) <= feastol) continue;
     if (localdom.col_upper_[pv.dual_col] <= feastol) continue;

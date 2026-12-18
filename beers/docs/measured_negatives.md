@@ -2857,7 +2857,7 @@ each changed column to find the row): the walk is 0.35 s of the lookup's
 0.84 s plus 0.21 s of re-anchors (full scans) on sp98ic, at most 0.3 %;
 **compact open-pair records** (pair fields next to the open list): the
 pair-record lines of the candidate scan (validity tests, `pairs[i]`,
-the reload in `complementarityPairValue`) are 0.52 s (sp98ic, 0.4 %) /
+the reload in `PairValuation::value`) are 0.52 s (sp98ic, 0.4 %) /
 0.78 s (sp97ar, 0.5 %), the rest is random loads of the primal column's
 bound, the dual column's bounds and LP value; **testing the LP dual
 first** (one load fewer for pairs with a zero dual) keeps tight pairs in

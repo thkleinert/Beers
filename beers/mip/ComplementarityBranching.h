@@ -143,11 +143,11 @@ struct ComplBranchPointSolveState;
 // One engine-validated branching candidate.
 struct ComplBranchCandidate {
   // Flat pair index: [0, #column pairs) are column pairs, the rest row pairs
-  // (HighsMipSolverData::numComplementarityPairs).  Also the index into
+  // (PairValuation::numPairs).  Also the index into
   // ComplBranchContext::cleaned_dual.
   HighsInt pair_index = -1;
   // Raw pair value at the node LP point, CLAMPED to the local domain
-  // (HighsMipSolverData::complementarityPairValue with the local domain).
+  // (PairValuation::value with the local domain).
   // For a column pair, col_boundtype/col_boundval are the pin the engine
   // will impose -- after the pin-side flip when pin_flipped is set.
   ComplementarityPairValue value;
