@@ -86,6 +86,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The bilevel annotation types (`ComplementarityPair`, `ComplementarityRowPair`,
+  `SdTemplate`, `SdLink`, `SdCapBoundData`, `SdCapBoundLink`,
+  `BilevelAnnotations`) are defined in their own installed header,
+  `beers/lp_data/BilevelAnnotations.h`, in namespace `beers`; `HighsLp`
+  includes it and keeps every name as a member type.
 - The node LP route (`BeersLpRoute`) keeps its state private and serves
   the routes facade (`BeersLpRoutes`) through member functions per concern
   (answer views, basis services, iterates, kept starts, structural events,

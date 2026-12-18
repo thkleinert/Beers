@@ -58,7 +58,7 @@ and the cut helpers that vendored, forked and Beers files include
 | Module map, conventions, and the documentation index | [`beers/README.md`](../../beers/README.md) |
 | The in-tree LP solver against pristine 1.15.1 | [`beers/docs/untuned_lp_side.md`](../../beers/docs/untuned_lp_side.md) |
 | Other changes below the MIP layer, which affect *every* model | [`beers/docs/lp_groundwork.md`](../../beers/docs/lp_groundwork.md) |
-| How bilevel structure reaches the solver | `beers/forked/lp_data/HighsLp.h`: `BilevelAnnotations` |
+| How bilevel structure reaches the solver | `beers/lp_data/BilevelAnnotations.h`: `BilevelAnnotations` |
 
 ## What is bilevel-specific, and what is not
 

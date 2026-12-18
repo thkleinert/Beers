@@ -29,7 +29,7 @@
 #ifndef BEERS_MIP_SD_ROOT_AGGREGATE_H_
 #define BEERS_MIP_SD_ROOT_AGGREGATE_H_
 
-#include "lp_data/HighsLp.h"
+#include "beers/lp_data/BilevelAnnotations.h"
 #include "util/HighsInt.h"
 #include "mip/HighsLpRelaxation.h"
 #include "beers/lp_iface/BeersObjectLp.h"
@@ -56,7 +56,7 @@ namespace mip {
 /// nursesched-sprint02_0_100: Optimal -> time limit at -t 60).  An
 /// unprotected template still reaches the root whenever presolve leaves it
 /// mappable (6 of the 45 such espresso templates got a root block).
-bool sdTemplateCoveredOnStoredBoxes(const HighsLp::SdTemplate& tmpl);
+bool sdTemplateCoveredOnStoredBoxes(const SdTemplate& tmpl);
 
 /// The single inequality the strong-duality extended formulation projects
 /// onto when every link keeps exactly one facet  z_p + G_p'w <= up_p
