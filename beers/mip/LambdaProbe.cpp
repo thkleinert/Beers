@@ -261,7 +261,7 @@ static void survivorCommit(
 HighsInt lambdaProbeNode(HighsMipSolverData& md, LambdaProbeWorker& worker,
                          HighsDomain& localdom, const std::vector<double>& sol,
                          HighsInt node_pos) {
-  const LambdaProbe& probe = md.lambda_probe_;
+  const LambdaProbe& probe = *md.lambda_probe_;
   if (worker.generation != probe.generation) {
     worker = LambdaProbeWorker();
     worker.generation = probe.generation;
