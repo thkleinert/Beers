@@ -761,6 +761,10 @@ struct HighsMipSolverData {
                                      const bool code = true) const;
   void printSolutionSourceKey() const;
   void printDisplayLine(const int solution_source = kSolutionSourceNone);
+  // The terminal styling of printDisplayLine's header and rows.
+  beers::mip::DisplayHeader displayHeader(const std::string& hdr0,
+                                          const std::string& hdr1) const;
+  beers::mip::DisplayRowStyle displayRowStyle(int solution_source) const;
 
   void getRow(HighsInt row, HighsInt& rowlen, const HighsInt*& rowinds,
               const double*& rowvals) const {
