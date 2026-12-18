@@ -14,6 +14,8 @@
 
 #include "beers/util/env_flag.hpp"
 #include "beers/util/feature_controls.h"
+#include "beers/mip/LambdaCleanup.h"
+#include "beers/mip/LambdaProbe.h"
 #include "beers/node/default_node_relaxation.h"
 #include "lp_data/HConst.h"
 #include "mip/HighsCutGeneration.h"
@@ -32,7 +34,8 @@ HighsSearch::HighsSearch(HighsMipWorker& mipworker, HighsPseudocost& pseudocost)
       mipsolver(mipworker.getMipSolver()),
       lp(nullptr),
       localdom(mipworker.getGlobalDomain()),
-      pseudocost(pseudocost) {
+      pseudocost(pseudocost),
+      lambdaProbeWorker_(new LambdaProbeWorker()) {
   nnodes = 0;
   nleaves = 0;
   treeweight = 0.0;
@@ -65,6 +68,8 @@ HighsSearch::HighsSearch(HighsMipWorker& mipworker, HighsPseudocost& pseudocost)
   this->localdom.setDomainChangeStack(std::vector<HighsDomainChange>());
   if (global_domain_infeasible) this->localdom.markInfeasible();
 }
+
+HighsSearch::~HighsSearch() = default;
 
 double HighsSearch::checkSol(const std::vector<double>& sol,
                              bool& integerfeasible) const {
@@ -950,9 +955,9 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
                       !inheuristic &&
                       !mipsolver.submip &&
                       mipsolver.model_->bilevel_.hasComplementarityPairs();
-  const bool lprobe_reeval = lprobe && lambdaProbeWorker_.reeval_pending;
-  lambdaProbeWorker_.reeval_pending = false;
-  lambdaProbeWorker_.in_reeval = lprobe_reeval;
+  const bool lprobe_reeval = lprobe && lambdaProbeWorker_->reeval_pending;
+  lambdaProbeWorker_->reeval_pending = false;
+  lambdaProbeWorker_->in_reeval = lprobe_reeval;
   if (observe_parent && !parent->branchingdecision.isRow && !lprobe_reeval &&
       !tight_retry) {
     int64_t inferences = domchgstack.size() - (currnode.domgchgStackPos + 1);

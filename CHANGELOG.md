@@ -83,6 +83,17 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - The `main` of the executable runs named steps (`beers/app/run_steps.h`:
   the command line in `command_line.cpp`, the solve in `solve_run.cpp`);
   its output, exit statuses and error order are unchanged.
+- `HighsMipSolverData`, `HighsSearch` and `UserSolutionState` own the
+  lambda clean-up structure, the lambda probe structure and their workers
+  through pointers, so their headers do not include `LambdaCleanup.h` and
+  `LambdaProbe.h` (seen by 17 and 5 translation units instead of 79 and
+  77). No change in behaviour.
+- The complementarity pair valuation is a type of its own,
+  `beers::mip::PairValuation` (`HighsMipSolverData::pairValuation`), and the
+  lambda clean-up and the lambda probe read the solver through a view,
+  `beers::mip::PairModelView`, instead of the whole `HighsMipSolverData`;
+  `TestLambdaCleanupSparse` builds the clean-up without MIP solver data. No
+  change in behaviour.
 - Every heuristic run measures its point in hand against the dual bound of
   its own hook call (`RoundPoints::of`), not against the bound of the
   latest root heuristic round: node PADM and the user node entries against
@@ -895,6 +906,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- The two-thread case of `beers_work_report` no longer fails under machine
+  load: whether the second tree worker takes a node before a tree restarts
+  depends on the schedule, so the test checks that the workers' split adds
+  up to W's tree parts and that the second worker's work is in W once it
+  took a node, instead of requiring that work in every run (#575).
 - The coupling diagnostic (`BEERS_COUPLING_STATS`) and the round depth
   statistics of `BEERS_DEPTHSTAT` belong to one solve: each top-level solve
   of a model with pairs prints its own block at its end, on the lambda
