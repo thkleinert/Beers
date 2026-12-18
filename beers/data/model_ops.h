@@ -112,9 +112,12 @@ namespace beers
     // ------------------------------------------------------------------
     // sense / rhs reconstruction from row bounds (see file header)
     // ------------------------------------------------------------------
-    inline char hgs_constr_sense(const Highs& m, int idx)
+    // The sense of row `idx` of `lp`, reconstructed from its bounds; the
+    // one reconstruction of both model facades (hgs_constr_sense here,
+    // aux_lp_constr_sense in aux_lp.cpp).  A free row throws, tagged
+    // `where`.
+    inline char lp_row_sense(const HighsLp& lp, int idx, const char* where)
     {
-      const HighsLp& lp = m.getLp();
       const double lo = lp.row_lower_[idx];
       const double hi = lp.row_upper_[idx];
       const bool lo_inf = lo <= -kHighsInf / 2;
@@ -125,13 +128,18 @@ namespace beers
       // rows), so fail loudly if one ever appears.
       if (lo_inf && hi_inf)
         throw beers::util::DefaultException(
-          "HGS_MODEL_OPS::constr_sense",
+          where,
           "free row " + std::to_string(idx) +
             " has no sense/rhs representation");
       if (lo_inf)           return '<';
       if (hi_inf)           return '>';
       if (lo == hi)         return '=';
       return '<';
+    }
+
+    inline char hgs_constr_sense(const Highs& m, int idx)
+    {
+      return lp_row_sense(m.getLp(), idx, "HGS_MODEL_OPS::constr_sense");
     }
 
     // True for a RANGED row: both bounds finite and different.  Such a row

@@ -23,6 +23,17 @@ Each failure names its rule in brackets.
                there but NOT_NEUTRAL) contain no name of the built-in solver,
                comments included (BUILTIN_NAME).
   [neutral]    Every file of NOT_NEUTRAL exists.
+  [engine]     beers/lp_iface holds two layers, told apart file by file:
+               the engine adapter (ENGINE_UNITS: the units that implement
+               the solver object's simplex solver over beers/lp) and the
+               client side (every other file: the LP on its solver object
+               that the kernel and the layers above use, and the units both
+               sides share).  Outside beers/lp_iface only the tests and the
+               tools include an engine unit; an engine unit includes, of the
+               client side, only ENGINE_SHARED; a client unit includes an
+               engine unit only when it is one of ENGINE_READERS, listed one
+               by one.  Every file of ENGINE_UNITS exists, and every reader
+               includes an engine unit.
   [util]       The files of beers/util include only the standard library,
                the two POSIX headers of the memory probe, other beers/util
                files and the two vendored leaf headers util/HighsInt.h and
@@ -78,13 +89,15 @@ GENERATED = {"beers_version.h", "HConfig.h", "HCheckConfig.h"}
 # Layers, lowest first: a directory may include its own layer and the
 # layers below.  The kernel is one strongly connected knot: the forked
 # HiGHS classes, the Beers member bodies of those classes (mip, presolve,
-# lp_data), the node-relaxation interface, the engine adapter (lp_iface)
-# and the data layer include each other.
+# lp_data), the node-relaxation interface and the engine adapter (lp_iface)
+# include each other.  The data layer (the instance, the model operations,
+# the auxiliary LPs) builds on the kernel.
 LAYERS = (
     ("leaves", (VENDORED, "beers/util", "beers/lp")),
     ("kernel", ("beers/forked", "beers/forked/lp_data", "beers/forked/mip",
                 "beers/forked/presolve", "beers/lp_data", "beers/lp_iface",
-                "beers/presolve", "beers/mip", "beers/node", "beers/data")),
+                "beers/presolve", "beers/mip", "beers/node")),
+    ("data", ("beers/data",)),
     ("padm", ("beers/padm",)),
     ("core", ("beers/core",)),
     ("executable", ("beers/app", "beers/c_api", "beers/examples")),
@@ -141,9 +154,6 @@ ALLOWED = {
 # close a cycle the layering should not have; tools -> check points
 # against the layer order.
 KNOWN_EXCEPTIONS = (
-    ("beers/mip/LambdaCleanup.cpp", "beers/data/aux_lp.h",
-     "the MIP layer reaches the data layer's auxiliary LP; the only edge "
-     "from the MIP layer into beers/data"),
     ("beers/node/default_node_relaxation.h", "beers/mip/LambdaCleanup.h",
      "the default node relaxation's header names the lambda cleanup while "
      "beers/forked/mip/HighsSearch.h includes the node-relaxation "
@@ -199,6 +209,49 @@ NOT_NEUTRAL = (
     "beers/lp_iface/BeersSimplexRoutesHost.h",
     "beers/lp_iface/BeersSimplexServices.cpp",
     "beers/lp_iface/LpRequestDump.cpp",
+)
+# The engine adapter of beers/lp_iface: the units that implement the
+# solver object's simplex solver (BeersSimplexSolver, beers/forked/lp_data)
+# over the engine of beers/lp.  The solver object reaches them through the
+# factory hook only (createBeersSimplex).
+ENGINE_UNITS = (
+    "beers/lp_iface/BeersLpCleanupLane.cpp",
+    "beers/lp_iface/BeersLpCleanupLane.h",
+    "beers/lp_iface/BeersLpColdRoute.cpp",
+    "beers/lp_iface/BeersLpColdRoute.h",
+    "beers/lp_iface/BeersLpEditLog.cpp",
+    "beers/lp_iface/BeersLpEditLog.h",
+    "beers/lp_iface/BeersLpNodeState.h",
+    "beers/lp_iface/BeersLpRoute.cpp",
+    "beers/lp_iface/BeersLpRoute.h",
+    "beers/lp_iface/BeersLpRoutes.cpp",
+    "beers/lp_iface/BeersLpRoutes.h",
+    "beers/lp_iface/BeersLpRoutesReport.cpp",
+    "beers/lp_iface/BeersLpStartStore.cpp",
+    "beers/lp_iface/BeersLpStartStore.h",
+    "beers/lp_iface/BeersSimplex.cpp",
+    "beers/lp_iface/BeersSimplex.h",
+    "beers/lp_iface/BeersSimplexOwnEngine.cpp",
+    "beers/lp_iface/BeersSimplexOwnEngine.h",
+    "beers/lp_iface/BeersSimplexRoutesHost.cpp",
+    "beers/lp_iface/BeersSimplexRoutesHost.h",
+    "beers/lp_iface/BeersSimplexServices.cpp",
+    "beers/lp_iface/LpEngineConventions.h",
+    "beers/lp_iface/LpEnginePresets.h",
+)
+# The client-side units the engine adapter includes: the neutral request
+# and result types, the route tally and the conversions of the object's
+# types.
+ENGINE_SHARED = (
+    "beers/lp_iface/BeersHighsConversions.h",
+    "beers/lp_iface/LpRouteTally.h",
+    "beers/lp_iface/LpSolverTypes.h",
+)
+# Client units that include engine units: (file, why).
+ENGINE_READERS = (
+    ("beers/lp_iface/LpRequestDump.cpp",
+     "a request dump records the state of the routes that answer the "
+     "request (BEERS_LP_DUMP, a diagnostic)"),
 )
 # Names of the built-in solver: Highs, HEkk, HiGHS and HIGHS anywhere in a
 # name (kHighsInf, HIGHSINT_FORMAT), its namespaces highs:: and ipx::, and
@@ -335,6 +388,12 @@ def check(files, roots):
     for rel in NOT_NEUTRAL:
         if rel not in files:
             errors.append(f"[neutral] NOT_NEUTRAL: {rel} does not exist")
+    for rel in ENGINE_UNITS:
+        if rel not in files:
+            errors.append(f"[engine] ENGINE_UNITS: {rel} does not exist")
+    engine = set(ENGINE_UNITS)
+    readers = {f for f, _ in ENGINE_READERS}
+    seen_readers = set()
     dirs = root_dirs(files, roots)
     known = {(a, b) for a, b, _ in KNOWN_EXCEPTIONS}
     seen_known = set()
@@ -368,6 +427,17 @@ def check(files, roots):
                                   "library")
                 continue
             dst = directory(target)
+            if target in engine and rel not in engine:
+                if rel in readers:
+                    seen_readers.add(rel)
+                elif src not in ("beers/check", "beers/tools"):
+                    errors.append(f"[engine] {where}: {rel} is not an "
+                                  "engine unit and includes the engine "
+                                  "unit " + target)
+            if rel in engine and dst == "beers/lp_iface" and \
+                    target not in engine and target not in ENGINE_SHARED:
+                errors.append(f"[engine] {where}: the engine unit {rel} "
+                              f"includes the client unit {target}")
             if (rel, target) in known:
                 seen_known.add((rel, target))
                 continue
@@ -392,6 +462,9 @@ def check(files, roots):
     for a, b in sorted(known - seen_known):
         errors.append(f"[stale] KNOWN_EXCEPTIONS: {a} -> {b} is not in the "
                       "tree; remove it from the list")
+    for f in sorted(readers - seen_readers):
+        errors.append(f"[engine] ENGINE_READERS: {f} includes no engine "
+                      "unit; remove it from the list")
     errors += util_body_errors(files)
     return errors
 
@@ -584,6 +657,17 @@ def self_test(files, roots):
          add(neutral, "struct HEkk;")),
         ("a built-in name in a new beers/lp_iface unit", "name",
          dict(files, **{"beers/lp_iface/NewUnit.h": "class HighsLp;\n"})),
+        ("the kernel including an engine unit", "engine",
+         add(kernel, '#include "beers/lp_iface/BeersLpRoutes.h"')),
+        ("a client unit including an engine unit", "engine",
+         add("beers/lp_iface/BeersObjectLp.cpp",
+             '#include "beers/lp_iface/BeersSimplex.h"')),
+        ("an engine unit including a client unit", "engine",
+         add("beers/lp_iface/BeersLpRoute.h",
+             '#include "beers/lp_iface/BeersObjectLp.h"')),
+        ("a listed engine unit missing", "engine",
+         {k: v for k, v in files.items()
+          if k != "beers/lp_iface/BeersLpEditLog.h"}),
         ("a listed non-neutral unit missing", "neutral",
          {k: v for k, v in files.items()
           if k != "beers/lp_iface/AuxiliarySolve.h"}),
@@ -609,13 +693,15 @@ def self_test(files, roots):
                  UTIL_BODY_EXCEPTIONS[0][1] + "()", "renamed()")})),
         ("the kernel including beers/core", "edge",
          add(kernel, '#include "beers/core/solver.h"')),
+        ("the kernel including beers/data", "edge",
+         add(kernel, '#include "beers/data/aux_lp.h"')),
         ("an angle include of a repository header against an edge", "edge",
          add(kernel, "#include <beers/core/solver.h>")),
         ("a kernel-internal edge not in the table", "edge",
          add(node, '#include "beers/presolve/PresolveTiming.h"')),
         ("a known exception gone from the tree", "stale",
          dict(files, **{exception: files[exception].replace(
-             '#include "beers/data/aux_lp.h"', "")})),
+             '#include "%s"' % KNOWN_EXCEPTIONS[0][1], "")})),
         ("a quoted include that resolves to no file", "unresolved",
          add(kernel, '#include "beers/mip/NoSuchHeader.h"')),
         ("an angle include of a repository path that resolves to no file",

@@ -205,6 +205,10 @@ class HighsMipSolver {
   void reportSolveWork(const beers::mip::ReportRows& report) const;
   void reportLpRoutes(const beers::mip::ReportRows& report) const;
   void reportCuts(const beers::mip::ReportRows& report) const;
+  beers::mip::ReportRows reportRows() const;
+  void reportPreparationTiming() const;
+  void reportVerboseLpIterations(const beers::mip::ReportRows& report) const;
+  void reportSyntheticTicks(const beers::mip::ReportRows& report) const;
   // Bilevel models: turns a kUnboundedOrInfeasible verdict into kInfeasible
   // or kUnbounded by solving the relaxation once more without presolve
   // (complementarity and integrality relaxed).  See the definition.

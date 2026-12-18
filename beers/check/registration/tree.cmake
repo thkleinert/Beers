@@ -216,6 +216,7 @@ beers_test_executable(beers-test-injected-incumbent TestInjectedIncumbent.cpp
   INCLUDE_DIRECTORIES
     "${PROJECT_SOURCE_DIR}/beers/app")
 beers_test(NAME beers_general20-20-20-20-20-2_miplp_incumbent_check
+  LABELS beers_instance
   COMMAND beers-test-injected-incumbent
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/general20-20-20-20-20-2"
     "${BEERS_CHECK_POINTS}/general20-20-20-20-20-2_two_relaxed_rows.sol"
@@ -262,6 +263,7 @@ beers_instance_test(beers_weish11.dat-50_miplp_incumbent_check_probe
 beers_test_executable(beers-test-async-tree-incumbent-pause
   TestAsyncTreeIncumbentPause.cpp)
 beers_test(NAME beers_interdiction45-3_miplp_j4_incumbent_check
+  LABELS beers_instance
   COMMAND beers-test-async-tree-incumbent-pause check
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/interdiction45-3"
     5 40000 558.691176471
@@ -276,6 +278,7 @@ beers_test(NAME beers_interdiction45-3_miplp_j4_incumbent_check
 # trigger alone, and the root and stock heuristics are off, so the tree
 # still holds the first point when the second arrives (seeds 0 to 39).
 beers_test(NAME beers_K5050W12.KNP_miplp_incumbent_restart
+  LABELS beers_instance
   COMMAND beers-test-injected-incumbent
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/K5050W12.KNP"
     "${BEERS_CHECK_POINTS}/K5050W12.KNP_6471.sol,${BEERS_CHECK_POINTS}/K5050W12.KNP_optimum.sol"
@@ -324,6 +327,7 @@ beers_instance_test(beers_interKP-400-100-4-4_miplp_guessed_cutoff
 # there must be the optimum, and it must not claim Infeasible.  Seeds 0
 # to 39 show the mechanism at every seed.
 beers_test(NAME beers_weish13.dat-50_miplp_guessed_cutoff_refuted
+  LABELS beers_instance
   COMMAND ${Python3_EXECUTABLE}
     "${CMAKE_CURRENT_SOURCE_DIR}/check_guessed_cutoff_refuted.py"
     $<TARGET_FILE:beers-test-injected-incumbent>
@@ -340,6 +344,7 @@ beers_test(NAME beers_weish13.dat-50_miplp_guessed_cutoff_refuted
 # model has product columns that the stored point (written for the pair
 # model) lacks.
 beers_test(NAME beers_weish13.dat-50_miplp_user_point_other_width
+  LABELS beers_instance
   COMMAND beers-test-injected-incumbent
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/weish13.dat-50"
     "${BEERS_CHECK_POINTS}/weish13.dat-50_optimum.sol"
@@ -359,6 +364,7 @@ foreach(_ctl off literature)
     set(_ctl_args --preset literature)
   endif()
   beers_test(NAME beers_weish13.dat-50_miplp_guessed_cutoff_${_ctl}
+    LABELS beers_instance
     COMMAND beers-test-injected-incumbent
       "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/weish13.dat-50"
       "${BEERS_CHECK_POINTS}/weish13.dat-50_optimum.sol"
@@ -380,6 +386,7 @@ endforeach()
 # point moves.  TestMechanismModels.cpp checks the move on a constructed
 # model.
 beers_test(NAME beers_general20-20-20-20-20-2_miplp_candidate_one_opt
+  LABELS beers_instance
   COMMAND beers-test-injected-incumbent
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/general20-20-20-20-20-2"
     "${BEERS_CHECK_POINTS}/general20-20-20-20-20-2_two_relaxed_rows.sol"
@@ -393,6 +400,7 @@ foreach(_ctl off literature)
     set(_ctl_args --preset literature)
   endif()
   beers_test(NAME beers_general20-20-20-20-20-2_miplp_candidate_one_opt_${_ctl}
+    LABELS beers_instance
     COMMAND beers-test-injected-incumbent
       "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/general20-20-20-20-20-2"
       "${BEERS_CHECK_POINTS}/general20-20-20-20-20-2_two_relaxed_rows.sol"
@@ -416,6 +424,7 @@ endforeach()
 # has no such report (seed 0 fires there, a live control).  The run ends
 # Optimal at 5593, the -r mip-lp optimum, in about 2 s.
 beers_test(NAME beers_interKP-400-100-5-5_miplp_j4_incumbent_restart
+  LABELS beers_instance
   COMMAND beers-test-async-tree-incumbent-pause trigger
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/interKP-400-100-5-5"
     3 100000 5593
@@ -788,6 +797,7 @@ beers_test_executable(beers-test-node-relaxation-seam
 # solver objects.
 foreach(_case transparency correctness parallel restart)
   beers_test(NAME beers_node_relaxation_seam_${_case}
+    LABELS beers_instance
     COMMAND beers-test-node-relaxation-seam ${_case}
       "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/general20-20-10-20-20-4"
       "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/hp1.dat-100"
@@ -806,6 +816,7 @@ endforeach()
 # during an evaluation in every one.  It is the <parallel> argument; the
 # case reads no other instance.
 beers_test(NAME beers_node_relaxation_seam_limit_snapshot
+  LABELS beers_instance
   COMMAND beers-test-node-relaxation-seam limit_snapshot
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/general20-20-10-20-20-4"
     "${BEERS_INSTANCE_ROOT}/benchmark-pure-integer/miblp_20_20_50_0110_15_5"
@@ -817,6 +828,7 @@ beers_test(NAME beers_node_relaxation_seam_limit_snapshot
 # restarts through the seam on K5050W12.KNP (-r mip-lp), with a
 # restarts-off control.
 beers_test(NAME beers_node_relaxation_seam_restart_parallel
+  LABELS beers_instance
   COMMAND beers-test-node-relaxation-seam restart_parallel
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/general20-20-10-20-20-4"
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/hp1.dat-100"
@@ -868,6 +880,7 @@ beers_test(NAME beers_unbounded_relaxation
 beers_test_executable(beers-test-async-tree-unstarted-worker
   TestAsyncTreeUnstartedWorker.cpp)
 beers_test(NAME beers_async_tree_unstarted_worker
+  LABELS beers_instance
   COMMAND beers-test-async-tree-unstarted-worker
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/hp1.dat-100" mip-lp 1536
   ENVIRONMENT "BEERS_ALLOW_MIP_LP=1" TIMEOUT 420 PROCESSORS 2)

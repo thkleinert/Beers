@@ -775,22 +775,8 @@ void HighsMipSolver::solvingReport(const std::string& solutionstatus) const {
       getGapString(gap_, primal_bound_, options_mip_);
 
   bool timeless_log = options_mip_->timeless_log;
-  // On a bilevel run the report is the log's last block and takes the same
-  // geometry as the blocks before it: label column 17, values at column 19,
-  // continuations aligned under the value.  Upstream's own width is 18, and a
-  // vanilla MIP keeps it -- this is the wrapper's log, not HiGHS's.
   const bool bl = orig_model_->bilevel_.from_bilevel_driver();
-  const int lw = bl ? beers::util::kLogLabel : 18;
-  const beers::mip::ReportRows rows{options_mip_->log_options, lw};
-  auto row = [&](const std::string& label, const std::string& value) {
-    rows.row(label, value);
-  };
-  auto cont = [&](const std::string& value) { rows.cont(value); };
-  auto num = [](double v) {
-    char b[64];
-    std::snprintf(b, sizeof(b), "%.12g", v);
-    return std::string(b);
-  };
+  const beers::mip::ReportRows rows = reportRows();
   // The report is the last thing on screen: the footer gives the terminal
   // back first (leaving the BEERS_BNB_PLOT chart in the scrollback, inside
   // the block), then the Branch-and-bound block closes on its time line (a
@@ -803,29 +789,30 @@ void HighsMipSolver::solvingReport(const std::string& solutionstatus) const {
                bl ? beers::util::log_bold("Solving report").c_str()
                   : "Solving report");
   if (this->orig_model_->model_name_.length())
-    row("Model", this->orig_model_->model_name_);
-  row("Status", bl ? bilevelStatusText(modelstatus_)
-                   : utilModelStatusToString(modelstatus_));
+    rows.row("Model", this->orig_model_->model_name_);
+  rows.row("Status", bl ? bilevelStatusText(modelstatus_)
+                        : utilModelStatusToString(modelstatus_));
   if (bl && modelstatus_ == HighsModelStatus::kUnbounded)
-    row("Reason", beers::util::kUnboundedRelaxationReason);
-  row("Primal bound", num(primal_bound_));
-  row("Dual bound", num(dual_bound_));
-  row("Gap", gapString.data());
+    rows.row("Reason", beers::util::kUnboundedRelaxationReason);
+  rows.row("Primal bound", rows.num(primal_bound_));
+  rows.row("Dual bound", rows.num(dual_bound_));
+  rows.row("Gap", gapString.data());
   if (!timeless_log)
-    row("P-D integral", num(mipdata_->primal_dual_integral.value));
-  row("Solution status", solutionstatus);
+    rows.row("P-D integral", rows.num(mipdata_->primal_dual_integral.value));
+  rows.row("Solution status", solutionstatus);
   if (solutionstatus != "-") {
-    cont(num(solution_objective_) + " (objective)");
-    cont(num(bound_violation_) + " (bound viol.)");
-    cont(num(integrality_violation_) + " (int. viol.)");
-    cont(num(row_violation_) + " (row viol.)");
+    rows.cont(rows.num(solution_objective_) + " (objective)");
+    rows.cont(rows.num(bound_violation_) + " (bound viol.)");
+    rows.cont(rows.num(integrality_violation_) + " (int. viol.)");
+    rows.cont(rows.num(row_violation_) + " (row viol.)");
     // Only meaningful (and only printed) for models with native
     // complementarity pairs -- i.e. this bilevel solver's KKT
     // reformulation -- so ordinary MIP solves don't get an irrelevant
     // "0 (compl. viol.)" line.
     if (orig_model_->bilevel_.hasComplementarityPairs())
-      cont(std::to_string((int)complementarity_num_violated_) +
-           " (compl. viol., max " + num(complementarity_violation_) + ")");
+      rows.cont(std::to_string((int)complementarity_num_violated_) +
+                " (compl. viol., max " +
+                rows.num(complementarity_violation_) + ")");
   }
   if (!timeless_log) {
     auto callRecord = [&](HighsInt clock) {
@@ -855,31 +842,25 @@ void HighsMipSolver::solvingReport(const std::string& solutionstatus) const {
     // started this timer (instance load, reformulation, UL/LL presolve, cut
     // and heuristic setup).  Fold it into the headline so "Timing" is true
     // wall time, and break it out like the other phases below.
-    const auto& prep = orig_model_->bilevel_.prep_time;
     if (bl && !beers::util::beers_verbose()) {
       reportFlatTiming(rows, total);
     } else {
     highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
-                 "  Timing            %.2f\n", total + prep.total);
-    if (prep.total > 0.0) {
-      highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
-                   "                    %.2f (preparation)\n", prep.total);
-      for (const auto& phase : prep.phases)
-        highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
-                     "                        %.2f (%s)\n", phase.second,
-                     phase.first.c_str());
-    }
+                 "  Timing            %.2f\n",
+                 total + orig_model_->bilevel_.prep_time.total);
+    reportPreparationTiming();
     callRecord(kPresolveTime);
     callRecord(kSolveTime);
     if (orig_model_->bilevel_.from_bilevel_driver()) reportRootPhaseTiming();
     callRecord(kPostsolveTime);
     }
   }
-  row("Max sub-MIP depth", std::to_string(int(max_submip_level)));
-  row("Nodes", std::to_string((long long unsigned)mipdata_->num_nodes));
+  rows.row("Max sub-MIP depth", std::to_string(int(max_submip_level)));
+  rows.row("Nodes", std::to_string((long long unsigned)mipdata_->num_nodes));
   if (bl) reportOpenNodes(rows, timeless_log);
   if (mipdata_->total_repair_lp)
-    row("Repair LPs",
+    rows.row(
+        "Repair LPs",
         std::to_string((long long unsigned)mipdata_->total_repair_lp) + " (" +
             std::to_string(
                 (long long unsigned)mipdata_->total_repair_lp_feasible) +
@@ -888,49 +869,31 @@ void HighsMipSolver::solvingReport(const std::string& solutionstatus) const {
                 (long long unsigned)mipdata_->total_repair_lp_iterations) +
             " iterations)");
   else
-    row("Repair LPs", "0");
+    rows.row("Repair LPs", "0");
   reportRejectedPoints(rows);
   reportNodeRelaxationRules(rows);
-  row("LP iterations",
-      std::to_string((long long unsigned)mipdata_->total_lp_iterations));
+  rows.row("LP iterations",
+           std::to_string((long long unsigned)mipdata_->total_lp_iterations));
   // The guessed-cutoff sub-MIPs' iterations are not part of the count above
   // (guessed_cutoff_lp_iterations_); they are reported beside it.
   if (mipdata_->counters_.guessed_cutoff_lp_iterations_)
-    cont("+ " +
-         std::to_string(
-             (long long unsigned)mipdata_->counters_.guessed_cutoff_lp_iterations_) +
-         " (guessed-cutoff sub-MIPs)");
+    rows.cont("+ " +
+              std::to_string((long long unsigned)
+                                 mipdata_->counters_.guessed_cutoff_lp_iterations_) +
+              " (guessed-cutoff sub-MIPs)");
   // Preserve ordinary HiGHS reporting; Beers details are verbose-only.
-  if (bl && beers::util::beers_verbose()) {
-    if (mipdata_->sb_lp_iterations)
-      cont(std::to_string((long long unsigned)mipdata_->sb_lp_iterations) +
-           " (strong br.)");
-    if (mipdata_->sepa_lp_iterations)
-      cont(std::to_string((long long unsigned)mipdata_->sepa_lp_iterations) +
-           " (separation)");
-    if (mipdata_->heuristic_lp_iterations)
-      cont(std::to_string((long long unsigned)mipdata_->heuristic_lp_iterations) +
-           " (heuristics)");
-    char tk[64];
-    std::snprintf(tk, sizeof(tk), "%.0f", mipdata_->getLp().effort());
-    row("Synthetic ticks", tk);
-  }
+  if (bl && beers::util::beers_verbose()) reportVerboseLpIterations(rows);
   if (!bl) {
-    // Deterministic work measure (see HEkk::cumulative_synthetic_tick_), printed
-    // so the tick/second rate can be calibrated against wall clock.
-    {
-      char tk[64];
-      std::snprintf(tk, sizeof(tk), "%.0f",
-                    mipdata_->getLp().effort());
-      row("Synthetic ticks", tk);
-    }
+    reportSyntheticTicks(rows);
     if (mipdata_->total_lp_iterations) {
-      cont(std::to_string((long long unsigned)mipdata_->sb_lp_iterations) +
-           " (strong br.)");
-      cont(std::to_string((long long unsigned)mipdata_->sepa_lp_iterations) +
-           " (separation)");
-      cont(std::to_string((long long unsigned)mipdata_->heuristic_lp_iterations) +
-           " (heuristics)");
+      rows.cont(std::to_string((long long unsigned)mipdata_->sb_lp_iterations) +
+                " (strong br.)");
+      rows.cont(
+          std::to_string((long long unsigned)mipdata_->sepa_lp_iterations) +
+          " (separation)");
+      rows.cont(std::to_string(
+                    (long long unsigned)mipdata_->heuristic_lp_iterations) +
+                " (heuristics)");
     }
   }
   if (bl && !submip) reportSolveWork(rows);

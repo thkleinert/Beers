@@ -570,6 +570,8 @@ struct HighsMipSolverData {
   void resetComplementaritySetupState();
   void buildLambdaStructures();
   void traceSetupInfeasibility();
+  bool bilevelRulesOutSymmetry() const;
+  void logSetupModel(const beers::mip::SetupColumnCounts& counts) const;
   // `rejected`, when given, is set to true iff the point was transformed and
   // failed the original-space check AS IS (before any repair LP).
   double transformNewIntegerFeasibleSolution(
@@ -640,6 +642,10 @@ struct HighsMipSolverData {
   // restart count, guessed-cutoff request, incumbent cutoff check results).
   beers::mip::PairRestartState pair_restart_;
   void performRestart();
+  // The Beers steps of performRestart, each called at its place there (see
+  // their definitions).
+  beers::mip::RestartRebuildCheck restartRebuildCheck() const;
+  void concludeRestartRebuild(const beers::mip::RestartRebuildCheck& check);
   bool checkSolution(const std::vector<double>& solution) const;
   // The complementarity pairs of the current model valued at a column
   // point, over the row-wise matrix (beers/mip/PairValuation.h): a view of
@@ -769,6 +775,10 @@ struct HighsMipSolverData {
                                      const bool code = true) const;
   void printSolutionSourceKey() const;
   void printDisplayLine(const int solution_source = kSolutionSourceNone);
+  // The terminal styling of printDisplayLine's header and rows.
+  beers::mip::DisplayHeader displayHeader(const std::string& hdr0,
+                                          const std::string& hdr1) const;
+  beers::mip::DisplayRowStyle displayRowStyle(int solution_source) const;
 
   void getRow(HighsInt row, HighsInt& rowlen, const HighsInt*& rowinds,
               const double*& rowvals) const {
@@ -801,6 +811,7 @@ struct HighsMipSolverData {
   void runHeuristicHook(const MipHeuristicCallPoint call_point);
   void reportUserSolutionRepair(const bool added,
                                 const double repair_residual);
+  bool certifyCallbackSolution(beers::mip::CallbackIncumbent& incumbent);
   // per-node cadence wrapper around queryExternalSolution, called from the
   // dive loop on every evaluated open node with the node's point (nullptr:
   // the LP point of getLp())
