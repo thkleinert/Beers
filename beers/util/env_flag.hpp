@@ -4,13 +4,13 @@
 ///         (beers_env_value) and one parse per kind of value -- a switch
 ///         (beers_env_on, beers_env_switch), an integer
 ///         (beers_env_integer), a number (beers_env_number) -- with the
-///         syntax that beers/core/env_settings.cpp validates.  The entry
-///         points refuse a malformed value before any solve
-///         (EnvironmentCheck, beers/core/env_settings.h), so a reader does not
-///         report one: a reader that meets one inside a validated entry
-///         call is an internal error (assert); outside one it cannot know
-///         and returns the default.  A reader
-///         checks syntax only; the range of a value is the validation's.
+///         syntax that beers/lp_data/EnvironmentCheck.cpp validates.  The
+///         entry points refuse a malformed value before any solve
+///         (EnvironmentCheck, beers/lp_data/EnvironmentCheck.h), so a reader
+///         does not report one: a reader that meets one inside a validated
+///         entry call is an internal error (assert); outside one it cannot
+///         know and returns the default.  A reader checks syntax only; the
+///         range of a value is the validation's.
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_UTIL_ENV_FLAG_HPP
@@ -37,8 +37,8 @@ namespace beers { namespace util {
   }
 
   /// True while an entry call whose check of the environment found nothing
-  /// is alive (EnvironmentCheck, beers/core/env_settings.h); defined in the library
-  /// (beers/core/env_settings.cpp).
+  /// is alive (EnvironmentCheck, beers/lp_data/EnvironmentCheck.h); defined in
+  /// beers/util/env_settings.cpp.
   bool beers_env_validated();
 
   /// `NAME='VALUE'`, the one way a message names a variable and its value:

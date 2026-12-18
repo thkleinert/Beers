@@ -39,11 +39,9 @@ HighsInt highsVersionPatch();
 const char* highsGithash();
 
 namespace beers {
-namespace core {
 // The check of the environment at a library entry
-// (beers/core/env_settings.h).
+// (beers/lp_data/EnvironmentCheck.h).
 class EnvironmentCheck;
-}  // namespace core
 }  // namespace beers
 
 /**
@@ -1747,7 +1745,7 @@ class Highs {
   // does not check again.  kError, with one error log line per variable,
   // when the environment is not valid.
   HighsStatus checkEnvironmentAtEntry(
-      std::unique_ptr<beers::core::EnvironmentCheck>& check);
+      std::unique_ptr<beers::EnvironmentCheck>& check);
 
   PresolveComponent presolve_;
   // Deterministic LP presolve / postsolve work: per presolve run the

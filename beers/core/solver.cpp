@@ -14,7 +14,7 @@
 #include <beers/core/kkt_model.h>
 #include <beers/core/solver_heuristics.h>
 
-#include <beers/core/env_settings.h>
+#include <beers/lp_data/EnvironmentCheck.h>
 #include <beers/core/feature_control_banner.h>
 #include <beers/lp_data/FeatureControlTable.h>
 #include <beers/lp_data/SolverLogSink.h>
@@ -104,7 +104,7 @@ Solver::solve(const Options& options)
         // library caller reaches the check here, before anything reads a
         // variable (BEERS_VERBOSE below), and the environment counts as
         // validated for the rest of this call.
-        const EnvironmentCheck env_check;
+        const ::beers::EnvironmentCheck env_check;
         if (!env_check.error().empty())
           throw std::invalid_argument(env_check.error());
         // The solve's verbosity: Options::verbose, or BEERS_VERBOSE for a

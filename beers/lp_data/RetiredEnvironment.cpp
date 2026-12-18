@@ -1,12 +1,12 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The environment variables the solver no longer reads (see
-///         retired_environment.h).
+///         RetiredEnvironment.h).
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
-#include <beers/core/retired_environment.h>
+#include <beers/lp_data/RetiredEnvironment.h>
 #include <beers/lp_data/FeatureControlTable.h>
 #include <beers/util/env_flag.hpp>
 
@@ -21,7 +21,7 @@
 #include <unistd.h>       // environ
 #endif
 
-namespace beers::core
+namespace beers
 {
   namespace
   {
@@ -233,4 +233,4 @@ namespace beers::core
         std::begin(kRemovedEnvironment), std::end(kRemovedEnvironment));
     return kNames;
   }
-} // namespace beers::core
+} // namespace beers
