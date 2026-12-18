@@ -21,17 +21,16 @@ CTest helper: the feature controls on the beers command line.
 
 usage: check_feature_controls.py <beers> <instance-stem> <scratch-dir>
 """
-import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
+from beers_check_lib import environ_without
+
 solver, instance, scratch = sys.argv[1], sys.argv[2], Path(sys.argv[3])
 scratch.mkdir(parents=True, exist_ok=True)
-BASE_ENV = {k: v for k, v in os.environ.items()
-            if not k.startswith(("BEERS_", "HIGHS_", "PADM_",
-                                 "HBS_"))}
+BASE_ENV = environ_without(("BEERS_", "HIGHS_", "PADM_", "HBS_"))
 BASE_ENV["BEERS_DETERMINISTIC"] = "1"
 
 

@@ -119,7 +119,7 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 | `instance_data.h` | The bilevel instance struct. Note `dl` (follower objective) is stored in **maximize** convention. |
 | `model_builder.h` | Builds the HPR and the lower-level dual/KKT blocks. |
 | `model_ops.h` | Free functions over a fork-native `Highs`/`HighsLp` — the layer that replaced the old wrapper facade. |
-| `aux_lp.h` | The auxiliary LPs, each on its own solver object (`BeersObjectLp`, `beers/lp_iface/`): the preset (`aux_lp_settings`, `make_aux_lp`), the block LPs of PADM (`make_lp_from`), the `hgs_*` edit mirrors and the LP outcome mapping; see [simplex_interface.md, LPs on their solver objects](docs/simplex_interface.md#lps-on-their-solver-objects). |
+| `aux_lp.h` | The auxiliary LPs, each on its own solver object (`BeersObjectLp`, `beers/lp_iface/`): the preset (`aux_lp_settings`, `make_aux_lp`), the block LPs of PADM (`make_lp_from`), the `hgs_*` edit mirrors and the LP outcome mapping (the owners of the auxiliary LPs, their set-up and the hints of their solves are `lp_iface/AuxLpOwner.h`, which the lambda clean-up of the MIP layer uses too); see [simplex_interface.md, LPs on their solver objects](docs/simplex_interface.md#lps-on-their-solver-objects). |
 | `ll_row_view.hpp` | Shared per-follower-row view of the `C` (leader) and `D` (follower) blocks. |
 | `model_sanity_checker.hpp` | Structural checks on the built model. |
 | `sparse_matrix.hpp` · `sparse_vector.hpp` · `variable_vector.hpp` | Small container types used by the builder. |
@@ -317,18 +317,30 @@ The instance path is given **without** file extension; the solver reads
 CMake is the only build system; there is no Bazel or Meson build.
 
 ```bash
+cmake --build build -j                 # ctest runs the programs as last built
 ctest --test-dir build -R beers        # the bilevel test cases
+ctest --test-dir build -R '^beers_unit_lp_factor$'   # one test
 ```
+
+The test `unit-test-build` builds the test programs; every other test
+depends on it, so a run that selects it (a plain `ctest`) builds first and
+starts no test while the build relinks the library. A run that leaves it
+out (`-R`, `-L`) builds nothing and tests the tree as last built, so build
+before it.
 
 Tests live in [`check`](check), every case named `beers_*`. They are registered in
 [`check/registration`](check/registration), one file per subject, through the helpers in
-`helpers.cmake`. Each case carries the label of its kind: `beers_instance` (its command runs the `beers`
-executable) or `beers_unit` (it does not: a test program, some of which solve whole instances
-through the library, a checker's self-test, a repository check). `beers_timing` marks the
+`helpers.cmake`. Each case carries the label of what it is for: `beers_instance` (its verdict is about the solve
+of a bilevel instance from `check/instances`, through the `beers` executable or through the
+library in a test program) or `beers_unit` (a test program on models it builds, on LP or MPS
+files or on one component, also one that solves an instance on the way to a unit check, a
+checker's self-test, a repository check). `beers_timing` marks the
 cases that run alone, the user-heuristic cases under the wall-clock lock, the named checks
 of a wall-clock limit, and the programs and scripts with a wall-clock bound among their
-checks. Upstream's suite
-carries `upstream`. `ctest -L beers_unit`, `ctest -LE upstream`
+checks. `beers_lp_conformance` marks the runs of a test suite under the Beers LP engine:
+upstream's suite (`beers_lp_conformance_highs_suite`) and the Beers Catch suite
+(`beers_unit_tests_beers_lp`). Upstream's suite under its own simplex and its build carry
+`upstream`. `ctest -L beers_unit`, `ctest -LE upstream`, `ctest -L beers_lp_conformance`
 and `ctest -L beers_timing` select by them.
 
 - **Unit-test binaries** (`beers_test_executable` in `check/registration/`), among them `TestUserHeuristics`

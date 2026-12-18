@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Shared micro-harness for the beers-test-* binaries: the pass/fail
-///         counter with its three check styles, the tolerance compares, the
+///         counter with its four check styles, the tolerance compares, the
 ///         checked model hand-over and the popen capture.  Test-side
 ///         only -- never include from the library.
 ///
@@ -68,6 +68,22 @@ namespace beers_test
       if (!ok) ++failures;
     }
   }  // namespace verdict_line
+
+  // The check of a program with many checks: it counts every check in
+  // `checks` and every failure in `failures`, prints nothing for a pass and
+  // "FAIL: ..." on stderr for each of the first `fail_print_limit`
+  // failures.  A program takes it with `using beers_test::quiet::check;`.
+  inline int checks = 0;
+  inline int fail_print_limit = 1 << 30;
+  namespace quiet
+  {
+    inline void check(bool ok, const std::string& what)
+    {
+      ++checks;
+      if (!ok && ++failures <= fail_print_limit)
+        std::fprintf(stderr, "FAIL: %s\n", what.c_str());
+    }
+  }  // namespace quiet
 
   // The check of a program that stops at the first failure: it throws
   // std::runtime_error with the message, and the program's main (or the

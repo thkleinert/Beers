@@ -89,13 +89,15 @@ GENERATED = {"beers_version.h", "HConfig.h", "HCheckConfig.h"}
 # Layers, lowest first: a directory may include its own layer and the
 # layers below.  The kernel is one strongly connected knot: the forked
 # HiGHS classes, the Beers member bodies of those classes (mip, presolve,
-# lp_data), the node-relaxation interface, the engine adapter (lp_iface)
-# and the data layer include each other.
+# lp_data), the node-relaxation interface and the engine adapter (lp_iface)
+# include each other.  The data layer (the instance, the model operations,
+# the auxiliary LPs) builds on the kernel.
 LAYERS = (
     ("leaves", (VENDORED, "beers/util", "beers/lp")),
     ("kernel", ("beers/forked", "beers/forked/lp_data", "beers/forked/mip",
                 "beers/forked/presolve", "beers/lp_data", "beers/lp_iface",
-                "beers/presolve", "beers/mip", "beers/node", "beers/data")),
+                "beers/presolve", "beers/mip", "beers/node")),
+    ("data", ("beers/data",)),
     ("padm", ("beers/padm",)),
     ("core", ("beers/core",)),
     ("executable", ("beers/app", "beers/c_api", "beers/examples")),
@@ -152,9 +154,6 @@ ALLOWED = {
 # close a cycle the layering should not have; tools -> check points
 # against the layer order.
 KNOWN_EXCEPTIONS = (
-    ("beers/mip/LambdaCleanup.cpp", "beers/data/aux_lp.h",
-     "the MIP layer reaches the data layer's auxiliary LP; the only edge "
-     "from the MIP layer into beers/data"),
     ("beers/node/default_node_relaxation.h", "beers/mip/LambdaCleanup.h",
      "the default node relaxation's header names the lambda cleanup while "
      "beers/forked/mip/HighsSearch.h includes the node-relaxation "
@@ -694,13 +693,15 @@ def self_test(files, roots):
                  UTIL_BODY_EXCEPTIONS[0][1] + "()", "renamed()")})),
         ("the kernel including beers/core", "edge",
          add(kernel, '#include "beers/core/solver.h"')),
+        ("the kernel including beers/data", "edge",
+         add(kernel, '#include "beers/data/aux_lp.h"')),
         ("an angle include of a repository header against an edge", "edge",
          add(kernel, "#include <beers/core/solver.h>")),
         ("a kernel-internal edge not in the table", "edge",
          add(node, '#include "beers/presolve/PresolveTiming.h"')),
         ("a known exception gone from the tree", "stale",
          dict(files, **{exception: files[exception].replace(
-             '#include "beers/data/aux_lp.h"', "")})),
+             '#include "%s"' % KNOWN_EXCEPTIONS[0][1], "")})),
         ("a quoted include that resolves to no file", "unresolved",
          add(kernel, '#include "beers/mip/NoSuchHeader.h"')),
         ("an angle include of a repository path that resolves to no file",
