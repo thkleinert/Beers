@@ -150,15 +150,6 @@ No structural item is open.
   interface calls opaque (`DefaultNodeRelaxation::startBasis` in the forked
   search), and the branching code reaches the cleanup worker with a
   `dynamic_cast`; `beers/node` and `beers/mip` include each other.
-- **`beers/data`** stays in the include cycle of the kernel through logic
-  shared by `model_ops` and `aux_lp`.
-- **`beers/lp_iface`** holds two layers, and the engine registers through a
-  link side effect.
-- **The bilevel types nested in the forked `HighsLp.h`** reach about 150
-  translation units; they can move to their own header without a change at
-  a call site.
-- **`main` of the executable** is one function of about 580 lines
-  (`beers/app/RunBeers.cpp`).
 - **The run log.** The Beers-written log goes through
   `beers::util::log_out()`; the blocks written through the HiGHS log follow
   the HiGHS log options. A caller that wants one stream sets both.
