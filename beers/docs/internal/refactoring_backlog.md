@@ -168,9 +168,6 @@ No structural item is open.
 - **Shared test support is adopted by a third of the checkers.**
   `beers_check_lib.py` serves 11 of 32 Python checkers; four assertion
   styles and six private copies remain in the C++ programs.
-- **Labels follow the command line, not what a test does.** 26 tests labelled
-  `beers_unit` solve benchmark instances; the engine's broadest conformance
-  run carries the label `upstream`.
 - **The reference table has no entry for an infeasible or unbounded
   instance**, so `check_kkt_bounds.py` fails every such answer; nine
   instance tests have no reference because their instances are not solved

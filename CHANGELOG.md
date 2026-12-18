@@ -86,6 +86,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The ctest kind labels say what a test does: `beers_instance` marks every
+  test that solves an instance file, also through the library in a test
+  program (28 tests that carried `beers_unit`), and the run of upstream's
+  suite under the Beers LP engine carries `beers_lp_conformance` without
+  `upstream`; `beers_unit_log_stream` and `beers_unit_coupling_stats` are
+  `beers_log_stream` and `beers_coupling_stats_per_solve`.
 - `ctest -R <name>` of one test no longer runs `unit-test-build` first: the
   tests depend on that build (`DEPENDS`) instead of requiring it as a fixture,
   so a full `ctest` still builds before any test starts, and a selection
