@@ -34,7 +34,8 @@ beers_test(NAME "beers_deterministic_backend"
 # "Heuristics report"): W positive, the root's part no larger, its joint
 # part equal to the master LP's own counter; the ledger-charging rows adding up
 # to the ledger's charges; two -j 1 runs printing the same W and the same
-# effort columns; at -j 2 the destroyed workers' work in W.
+# effort columns; at -j 2 the workers' split adding up to W's tree parts and
+# the second worker's work in W wherever it took a node (issue #575).
 beers_test(NAME beers_work_report
   COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_work_report.py"
     "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
