@@ -29,7 +29,6 @@
 #include "lp_data/HighsOptions.h"
 #include "mip/HighsDomain.h"
 #include "beers/mip/LambdaCleanup.h"
-#include "beers/node/default_node_relaxation.h"
 #include "mip/HighsMipSolver.h"
 #include "mip/HighsMipSolverData.h"
 #include "mip/HighsPseudocost.h"
@@ -979,13 +978,6 @@ bool rejectedPairBranchable(
   return primalChildTightens(localdom, pv);
 }
 
-// The clean-up worker of the default relaxation (its trace fields), or
-// nullptr for any other relaxation.
-LambdaCleanupWorker* defaultCleanupWorker(beers::NodeRelaxation& r) {
-  auto* d = dynamic_cast<beers::DefaultNodeRelaxation*>(&r);
-  return d ? &d->cleanupWorker() : nullptr;
-}
-
 }  // namespace
 
 }  // namespace mip
@@ -1093,13 +1085,14 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
   // LambdaCleanup.h).
   beers::BranchingDuals duals;
   if (point_cleanup != ComplBranchPoint::Cleanup::kSkip) {
-    // The default relaxation's clean-up trace (the node's depth and LP
-    // iterations of its evaluation) for the call it is about to make.
-    if (LambdaCleanupWorker* trace = defaultCleanupWorker(*relaxation_)) {
-      trace->trace_depth = (int)getCurrentDepth();
-      trace->node_iters = nodeEvalIters0_ >= 0 && lp
-                              ? lp->getNumLpIterations() - nodeEvalIters0_
-                              : -1;
+    // The clean-up trace's node (its depth and the LP iterations of its
+    // evaluation) for the call the relaxation is about to make.
+    if (LambdaCleanup::traceOn()) {
+      LambdaCleanup::TraceNode& trace = LambdaCleanup::traceNode();
+      trace.depth = (int)getCurrentDepth();
+      trace.node_iters = nodeEvalIters0_ >= 0 && lp
+                             ? lp->getNumLpIterations() - nodeEvalIters0_
+                             : -1;
     }
     duals = relaxation_->branchingDuals(beers::BranchingDualRequest{localdom, sol});
     if (duals.verdict ==
@@ -1260,10 +1253,9 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
     ctx.point = solp;
     ctx.strategy_point = solp != &rawsol;
     sel = state.policy->select(ctx);
+    if (LambdaCleanup::traceOn())
+      LambdaCleanup::traceNode().num_candidates = (int64_t)candidates.size();
     relaxation_->noteBranchingSelection(sel.cleanup_changed_pick);
-    if (LambdaCleanupWorker* trace = defaultCleanupWorker(*relaxation_))
-      LambdaCleanup::traceOutcome(*trace, sel.cleanup_changed_pick,
-                                       (int64_t)candidates.size());
     const bool sel_ok =
         (sel.source == ComplBranchSelection::Source::kViolated &&
          sel.index >= 0 && sel.index < (HighsInt)candidates.size()) ||

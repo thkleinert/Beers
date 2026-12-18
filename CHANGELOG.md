@@ -86,6 +86,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The tree search keeps a queued node's warm start through
+  `DefaultNodeRelaxation::startTag`, which gives the tag of a start
+  handle's basis, so the search no longer reads the handle's content; the
+  branching code hands the lambda clean-up trace its node through
+  `LambdaCleanup::traceNode` instead of reaching the default relaxation's
+  clean-up worker with a `dynamic_cast`.
 - `beers/util` is a leaf: the bodies of its headers are in `beers/util`
   (`log_layout.cpp`), and its headers declare their contents in
   `beers::util` (`FeatureControlFields` and the cut-lane helpers,

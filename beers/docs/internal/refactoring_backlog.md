@@ -146,10 +146,6 @@ No structural item is open.
   `beers/core/env_settings.h` for the check (two known exceptions). Moving
   the snapshot and the check below the kernel moves the table with them;
   its check of a dump selection reads `beers/lp_iface`.
-- **The search decodes the node relaxation's start handle**, which the
-  interface calls opaque (`DefaultNodeRelaxation::startBasis` in the forked
-  search), and the branching code reaches the cleanup worker with a
-  `dynamic_cast`; `beers/node` and `beers/mip` include each other.
 - **`beers/data`** stays in the include cycle of the kernel through logic
   shared by `model_ops` and `aux_lp`.
 - **`beers/lp_iface`** holds two layers, and the engine registers through a
@@ -207,6 +203,16 @@ The engine core and its factor family, the ratio test, the PADM library,
 branching registries, the forked/pristine split, the user-heuristic API,
 `ProbePass`, `AsyncTreeSearch`, `PairRestartCheck`, the member-file split of
 the MIP data, the display seam, `solver.h`, the test registration helpers.
+
+`beers/node` and `beers/mip` include each other: the default node
+relaxation (`beers/node/default_node_relaxation.{h,cpp}`) owns the lambda
+clean-up worker of `beers/mip` (the known exception
+`default_node_relaxation.h -> beers/mip/LambdaCleanup.h` of
+`check_layers.py`), and the MIP layer builds it and includes the
+node-relaxation interface. Cutting the edge moves the default relaxation
+into `beers/mip`, which changes the path of a public header that
+node-relaxation implementers include to wrap the default
+(`docs/node_relaxation.md`), an interface change.
 
 The three engine-status-to-result switches (the simplex solver's own engine,
 the node route's `fillResult`, the cleanup lane's `answerOf`) differ on

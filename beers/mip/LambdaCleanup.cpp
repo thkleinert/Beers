@@ -86,6 +86,13 @@ void LambdaCleanup::traceOutcome(LambdaCleanupWorker& worker,
   lambda_cleanup_trace::outcome(worker, changed, num_candidates);
 }
 
+bool LambdaCleanup::traceOn() { return lambda_cleanup_trace::enabled(); }
+
+LambdaCleanup::TraceNode& LambdaCleanup::traceNode() {
+  static thread_local TraceNode node;
+  return node;
+}
+
 // Preserve signed zeros too: sparse updates must not silently retain a
 // different zero representation than the full-vector update would install.
 // NaNs compare unequal (never "unchanged"), so they are sent through the

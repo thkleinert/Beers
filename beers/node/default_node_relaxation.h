@@ -67,9 +67,10 @@ class DefaultNodeRelaxation : public NodeRelaxation {
   HighsLpRelaxation* jointLp() override { return lp_; }
 
   HighsLpRelaxation& lp() { return *lp_; }
-  // The basis behind a start handle of this class, or nullptr for an empty
+  // The tag of the basis behind a start handle of this class
+  // (LpStartTag(basis)) in `tag`; false, and `tag` untouched, for an empty
   // handle or one of another implementation.
-  static const LpBasis* startBasis(const NodeStartHandle& start);
+  static bool startTag(const NodeStartHandle& start, LpStartTag& tag);
   mip::LambdaCleanupWorker& cleanupWorker() { return cleanup_; }
 
  private:

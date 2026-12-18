@@ -215,10 +215,11 @@ void DefaultNodeRelaxation::setStart(const NodeStartHandle& start,
   lp_->setStoredBasis(std::move(basis));
 }
 
-const LpBasis* DefaultNodeRelaxation::startBasis(
-    const NodeStartHandle& start) {
-  if (start.kind != &kStartKind || !start.state) return nullptr;
-  return static_cast<const LpBasis*>(start.state.get());
+bool DefaultNodeRelaxation::startTag(const NodeStartHandle& start,
+                                     LpStartTag& tag) {
+  if (start.kind != &kStartKind || !start.state) return false;
+  tag = LpStartTag(*static_cast<const LpBasis*>(start.state.get()));
+  return true;
 }
 
 void DefaultNodeRelaxation::restoreStart() { lp_->recoverBasis(); }
@@ -351,6 +352,12 @@ std::unique_ptr<TrialSession> DefaultNodeRelaxation::openTrials() {
 BranchingDuals DefaultNodeRelaxation::branchingDuals(
     const BranchingDualRequest& request) {
   BranchingDuals duals;
+  // The clean-up trace's node, set by the search for this call.
+  if (LambdaCleanup::traceOn()) {
+    const LambdaCleanup::TraceNode& trace = LambdaCleanup::traceNode();
+    cleanup_.trace_depth = trace.depth;
+    cleanup_.node_iters = trace.node_iters;
+  }
   HighsMipSolverData& mipdata = *lp_->getMipSolver().mipdata_;
   LambdaCleanup& lc = *mipdata.lambda_cleanup_;
   if (!mipdata.mipsolver.options_mip_->bilevel_dual_cleanup || !lc.built)
@@ -400,6 +407,10 @@ bool DefaultNodeRelaxation::overlayBranchingDuals(std::vector<double>& point) {
 void DefaultNodeRelaxation::noteBranchingSelection(bool ranking_changed_pick) {
   if (ranking_changed_pick)
     ++lp_->getMipSolver().mipdata_->lambda_cleanup_->picks_changed_;
+  // The 'Q' record of the clean-up that served this selection.
+  if (LambdaCleanup::traceOn())
+    LambdaCleanup::traceOutcome(cleanup_, ranking_changed_pick,
+                                LambdaCleanup::traceNode().num_candidates);
 }
 
 double DefaultNodeRelaxation::cumulativeWork() const { return lp_->effort(); }

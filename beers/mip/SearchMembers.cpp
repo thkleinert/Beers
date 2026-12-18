@@ -86,17 +86,28 @@ double HighsSearch::abandonOpenNodes(int64_t& num_open) {
   return lb;
 }
 
-LpStartTag HighsSearch::queuedStart(const LpBasis* basis, NodeData* parent) {
+LpStartTag HighsSearch::queuedStart(const beers::NodeStartHandle& start,
+                                    NodeData* parent) {
   if (parent && parent->opensubtrees == 0 &&
       parent->kept.source != BeersLpSource::kNone) {
-    LpStartTag start = parent->kept;
+    LpStartTag tag = parent->kept;
     parent->kept = LpStartTag();
-    return start;
+    return tag;
   }
-  if (!basis || !lp) return LpStartTag();
-  LpStartTag start(*basis);
-  lp->keepStart(start);
-  return start;
+  LpStartTag tag;
+  if (!lp || !beers::DefaultNodeRelaxation::startTag(start, tag))
+    return LpStartTag();
+  lp->keepStart(tag);
+  return tag;
+}
+
+void HighsSearch::keepNodeStart(NodeData& node) {
+  LpStartTag tag;
+  if (!lp || !beers::DefaultNodeRelaxation::startTag(node.nodeStart, tag))
+    return;
+  releaseKept(node);
+  node.kept = tag;
+  lp->keepStart(node.kept);
 }
 
 void HighsSearch::releaseKept(NodeData& node) {
