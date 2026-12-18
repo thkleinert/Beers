@@ -217,7 +217,7 @@ struct BranchingDuals {
   // kRanked: the ranking lambda of every pair, by flat pair index.
   const std::vector<double>* per_pair = nullptr;
   // Optional, valid until the next call: the pair values at (point,
-  // localdom), bitwise equal to HighsMipSolverData::complementarityPairValue
+  // localdom), bitwise equal to PairValuation::value
   // with the local domain, and one byte per pair, nonzero exactly when the
   // pair passes the branching candidate test.
   const std::vector<mip::ComplementarityPairValue>* pair_values = nullptr;

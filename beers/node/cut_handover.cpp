@@ -94,7 +94,7 @@ void separateCutsForRelaxation(HighsMipWorker& worker, HighsDomain& localdom,
       mipdata.counters_.node_refused_cut_rows_ +=
           dropRowsOnColumns(cuts,
                             nodeCutDualMask(*mipdata.mipsolver.model_,
-                                            mipdata.lambda_cleanup_),
+                                            *mipdata.lambda_cleanup_),
                             mipdata.cutpools,
                             mipdata.parallelLockActive());
     if (!cuts.empty()) relaxation.acceptCuts(cuts);
