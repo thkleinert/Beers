@@ -8,7 +8,8 @@
 // Members of HighsMipSolverData written for Beers: the SD/EF finalization
 // of the presolved root model, the root LP seeded from the first LP's
 // basis, and the Beers steps of runSetup (the reset of the pair search
-// state, the lambda structures and the infeasibility trace).  The forked
+// state, the lambda structures, the infeasibility trace, the bilevel rules
+// of the symmetry gate and the model sentence).  The forked
 // beers/forked/mip/HighsMipSolverData.cpp keeps the upstream members.
 #include "beers/util/env_flag.hpp"
 #include "beers/util/log_layout.hpp"
@@ -161,5 +162,111 @@ void HighsMipSolverData::traceSetupInfeasibility() {
                     getDomain().col_upper_[col]);
       }
     }
+  }
+}
+
+// runSetup's symmetry gate, the bilevel part: whether symmetry detection is
+// off for this model whatever upstream's own gate says.
+// Off on complementarity: the symmetry graph does not encode (s,lambda)
+// pairs, so detected generators need not map pairs to pairs -- orbital
+// fixing derived from them is invalid for the true problem.  The stabilizer
+// machinery additionally cannot represent compl branchings
+// (continuous-column assert in computeStabilizerOrbits, row indices misread
+// as columns for row-active branches).  Pure LP-LP models never reach this
+// anyway (no binaries), but a mixed model with binaries AND pairs must not
+// run pair-blind symmetry.
+// Also off under the capacity-cut guard (issue #182; HPresolve::
+// capacityGuard is the presolve side): orbital fixing keeps only some
+// optimal points, and its composition with the lazy capacity cuts, which
+// hold only at one representative follower dual, is not proven
+// (docs/sd_capacity_bound.md, "The capacity cut composed with HiGHS
+// reductions").  The first setup of a -V run says so.
+bool HighsMipSolverData::bilevelRulesOutSymmetry() const {
+  const bool capacityGuard =
+      !mipsolver.submip &&
+      !mipsolver.orig_model_->bilevel_.sd_capbound.links.empty();
+  const bool rules_out =
+      mipsolver.model_->bilevel_.hasComplementarityPairs() || capacityGuard;
+  if (capacityGuard && numRestarts == 0 && beers::util::beers_verbose())
+    beers::util::log_printf("[sd-capbound-guard] on: presolve without existence-based "
+                "reductions (C5 pair release off), symmetry detection "
+                "off\n");
+  return rules_out;
+}
+
+// runSetup's sentence on the model it sets up, with the complementarity
+// pair count: "Solving MIP model with" at the first setup, "Model after
+// restart has" after a restart.
+void HighsMipSolverData::logSetupModel(const SetupColumnCounts& counts) const {
+  // Suppressed at the first setup of a bilevel model: the Presolve row of
+  // the KKT model block already reported exactly this model, in the log's
+  // one geometry, and this block reports it a third time (after "LP has ..."
+  // and the presolve progress lines).  The thread/worker sentence it also
+  // carried is configuration -- the Configuration block states the thread
+  // count.
+  if (numRestarts == 0 && mipsolver.model_->bilevel_.from_bilevel_driver() &&
+      !beers::util::beers_verbose())
+    return;
+  if (numRestarts == 0) {
+    highsLogUser(
+        mipsolver.options_mip_->log_options, HighsLogType::kInfo,
+        // clang-format off
+		 "\nSolving MIP model with:\n"
+		 "   %" HIGHSINT_FORMAT " row%s\n"
+		 "   %" HIGHSINT_FORMAT " col%s ("
+		 "%" HIGHSINT_FORMAT" binary, "
+		 "%" HIGHSINT_FORMAT " integer, "
+		 "%" HIGHSINT_FORMAT" implied int., "
+		 "%" HIGHSINT_FORMAT " continuous, "
+		 "%" HIGHSINT_FORMAT " domain fixed)\n"
+		 "   %" HIGHSINT_FORMAT " nonzero%s\n"
+		 "   %" HIGHSINT_FORMAT " complementarity pair%s\n"
+		 "   Thread count %" HIGHSINT_FORMAT " (of "
+		 "%" HIGHSINT_FORMAT " threads). "
+		 "Using %" HIGHSINT_FORMAT " max workers. "
+		 "Parallel search %s\n",
+        // clang-format on
+        mipsolver.numRow(), mipsolver.numRow() == 1 ? "" : "s",
+        counts.num_col, counts.num_col == 1 ? "" : "s", counts.num_binary,
+        counts.num_general_integer, counts.num_implied_integer,
+        counts.num_continuous, counts.num_domain_fixed,
+        mipsolver.numNonzero(), mipsolver.numNonzero() == 1 ? "" : "s",
+        static_cast<HighsInt>(mipsolver.model_->bilevel_.pairs.size() +
+                              mipsolver.model_->bilevel_.row_pairs.size()),
+        (mipsolver.model_->bilevel_.pairs.size() +
+         mipsolver.model_->bilevel_.row_pairs.size()) == 1
+            ? ""
+            : "s",
+        HighsInt{highs::parallel::num_threads()},
+        HighsInt{static_cast<int>(std::thread::hardware_concurrency())},
+        mipsolver.getNumTreeWorkers(),
+        mipsolver.getMaxNumWorkers() > 1 ? "on" : "off");
+  } else {
+    highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
+                 "Model after restart has "
+                 // clang-format off
+		 "%" HIGHSINT_FORMAT " row%s, "
+		 "%" HIGHSINT_FORMAT " col%s ("
+		 "%" HIGHSINT_FORMAT " bin., "
+		 "%" HIGHSINT_FORMAT " int., "
+		 "%" HIGHSINT_FORMAT " impl., "
+		 "%" HIGHSINT_FORMAT " cont., "
+		 "%" HIGHSINT_FORMAT " dom.fix.), "
+		 "%" HIGHSINT_FORMAT " nonzero%s, and "
+		 "%" HIGHSINT_FORMAT " complementarity pair%s\n",
+                 // clang-format on
+                 mipsolver.numRow(), mipsolver.numRow() == 1 ? "" : "s",
+                 counts.num_col, counts.num_col == 1 ? "" : "s",
+                 counts.num_binary, counts.num_general_integer,
+                 counts.num_implied_integer, counts.num_continuous,
+                 counts.num_domain_fixed, mipsolver.numNonzero(),
+                 mipsolver.numNonzero() == 1 ? "" : "s",
+                 static_cast<HighsInt>(
+                     mipsolver.model_->bilevel_.pairs.size() +
+                     mipsolver.model_->bilevel_.row_pairs.size()),
+                 (mipsolver.model_->bilevel_.pairs.size() +
+                  mipsolver.model_->bilevel_.row_pairs.size()) == 1
+                     ? ""
+                     : "s");
   }
 }

@@ -9,7 +9,8 @@
 // tree nodes (the node query and its deferred replay), the effective
 // original bounds published to the external heuristics, and the Beers
 // steps of queryExternalSolution (the hook's call point, the published
-// relaxation points, the hook invocation and the report on a repaired
+// relaxation points, the scope of the hook or callback invocation, the hook
+// invocation, the certified callback point and the report on a repaired
 // point).  The forked
 // beers/forked/mip/HighsMipSolverData.cpp keeps the upstream members.
 #include <algorithm>
@@ -413,4 +414,88 @@ void HighsMipSolverData::reportUserSolutionRepair(const bool added,
                    user_solutions_.user_solution_cert_.objective, repair_residual);
     }
   }
+}
+
+namespace beers {
+namespace mip {
+
+// Let the callback ask for the real verdict on a candidate while it can
+// still act on it (HighsCallbackInput::trySolution): without that, one
+// candidate that this handler goes on to reject consumes the single
+// injection and every better candidate behind it is lost.  Installed after
+// the callback input's reset, taken down again as soon as the callback
+// returns, so no other callback type can reach it.
+//
+// The destructor takes the certifier down again, and charges the elapsed
+// time, even if the invocation leaves by exception.  The bilevel hook
+// adapter catches its own heuristics, but callbackAction runs arbitrary
+// EXTERNAL user code with no catch anywhere between here and the search.  A
+// leaked certifier pointer would stay armed for every later callback of any
+// type, and the uncharged time would silently un-account the heuristics in
+// the solving report.  Scoped tightly around the invocation so the charging
+// boundary is exactly the invocation: the certification/addIncumbent tail
+// of queryExternalSolution is outside it.
+//
+// The callback wall time is split by origin so the solving report can
+// charge the root heuristics (root call points) separately from the
+// node-level heuristics (Dive origin, fired every K-th open node).  Lumping
+// both into one "root heuristics" counter mis-attributed several seconds of
+// NODE heuristic work to the root -- see the solving-report accounting in
+// HighsMipSolver::cleanupSolve.
+UserSolutionCallbackScope::UserSolutionCallbackScope(HighsMipSolverData& data,
+                                                     HighsCallback* callback,
+                                                     int origin)
+    : data_(data), callback_(callback), origin_(origin) {
+  callback_->data_in.user_solution_certifier =
+      &HighsMipSolverData::userSolutionCertifierCallback;
+  callback_->data_in.user_solution_certifier_data = &data_;
+  data_.user_solutions_.user_solution_cert_.valid = false;
+  t0_ = data_.mipsolver.timer_.read();
+}
+
+UserSolutionCallbackScope::~UserSolutionCallbackScope() {
+  const double dt = data_.mipsolver.timer_.read() - t0_;
+  callback_->data_in.user_solution_certifier = nullptr;
+  callback_->data_in.user_solution_certifier_data = nullptr;
+  data_.counters_.user_solution_cb_time_ += dt;
+  if (origin_ == kExternalMipSolutionQueryOriginDive)
+    data_.counters_.user_solution_cb_node_time_ += dt;
+}
+
+}  // namespace mip
+}  // namespace beers
+
+// queryExternalSolution's incumbent from the point the callback armed:
+// false when the certification rejects it, else its objective in the
+// current model, the stationarity residual of re-derived duals and its
+// solution source (the tree-table letter of a user bilevel heuristic set
+// on the way).  The certified point is user_solution_cert_.reduced.
+bool HighsMipSolverData::certifyCallbackSolution(
+    beers::mip::CallbackIncumbent& incumbent) {
+  HighsCallback* callback = mipsolver.callback_;
+  // The armed point still has to be certified -- but if the callback
+  // already certified this very point through trySolution, the cached
+  // verdict answers for it and the repair LP is not solved twice.
+  if (!certifyUserSolution(callback->data_in.user_solution)) return false;
+  // The certified objective is in the original space; the incumbent's
+  // objective is in the current (presolved) model, without its offset.
+  incumbent.objective = double(HighsInt(mipsolver.orig_model_->sense_)) *
+                            user_solutions_.user_solution_cert_.objective -
+                        mipsolver.model_->offset_;
+  incumbent.repair_residual =
+      user_solutions_.user_solution_cert_.repair_residual;
+  // The lane the callback named, or the generic user-solution source
+  // when it named none (every non-bilevel callback, and any bilevel lane
+  // that has no letter of its own).
+  const int user_src = callback->data_in.user_solution_source;
+  incumbent.source =
+      (user_src > kSolutionSourceNone && user_src < kSolutionSourceCount)
+          ? user_src
+          : int(kSolutionSourceUserSolution);
+  // A user bilevel heuristic names its own tree-table letter.
+  if (incumbent.source == kSolutionSourceBilevelUser)
+    display_.user_source_letter_ = callback->data_in.user_solution_letter
+                                       ? callback->data_in.user_solution_letter
+                                       : 'E';
+  return true;
 }
