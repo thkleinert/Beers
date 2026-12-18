@@ -14,7 +14,9 @@ solver_options.md.
   * a setting the table marks kPerSolve is read by the snapshot's reader of
     its kind (snapshot_switch, snapshot_integer, snapshot_number in
     env_settings.cpp) and by no other reader of the library, and the
-    snapshot's readers read only kPerSolve settings;
+    snapshot's readers read only kPerSolve settings, and no static of the
+    library or the executable keeps a value of the snapshot
+    (env_snapshot(), det_effort(), det_ticks_per_sec()) for the process;
   * every BEERS_* variable a test program, a tool or a Python checker of
     beers/check reads is in the table too (setting a name outside the table
     stops the solver);
@@ -60,6 +62,11 @@ SNAPSHOT = ("snapshot_switch", "snapshot_integer", "snapshot_number")
 pyread = re.compile(r'(?:environ\.get|environ\[|getenv)\(?\s*["\'](BEERS_[A-Z0-9_]+)["\']')
 read = re.compile(r'\b(%s)\s*\(\s*"(BEERS_[A-Z0-9_]+)"\s*(?:,\s*((?:[^()]|\([^()]*\))*?))?\)'
                   % "|".join(KIND))
+# A static initialised from the snapshot: `static ... v = ...env_snapshot()`,
+# `static ... v{det_effort()}`, a lambda initialiser included.
+latch = re.compile(r'\bstatic\s+(?:(?:const|constexpr|thread_local|inline)\s+)*'
+                   r'[\w:<>]+(?:\s*[&*])?\s+\w+\s*(?:=|\{)[^;]*?'
+                   r'\b(env_snapshot|det_effort|det_ticks_per_sec)\s*\(')
 errors = []
 solver_reads, test_reads = {}, set()
 for d, _, files in os.walk(os.path.join(root, "beers")):
@@ -81,6 +88,13 @@ for d, _, files in os.walk(os.path.join(root, "beers")):
                         os.path.relpath(path, root),
                         text.count("\n", 0, m.start()) + 1, name))
             continue
+        if not is_test:
+            for m in latch.finditer(text):
+                errors.append(
+                    "%s:%d: a static keeps %s() for the process; the solve's "
+                    "snapshot is read at each use" % (
+                        os.path.relpath(path, root),
+                        text.count("\n", 0, m.start()) + 1, m.group(1)))
         for m in read.finditer(text):
             fn, name, default = m.group(1), m.group(2), m.group(3)
             where = "%s:%d" % (os.path.relpath(path, root),
