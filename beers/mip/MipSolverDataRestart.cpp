@@ -104,7 +104,7 @@ bool HighsMipSolverData::pairIncumbentRestartDue(double ref_ub,
   return beers::mip::incumbentTriggerDue(in);
 }
 
-// Whether pair p (the flat index space of numComplementarityPairs: column
+// Whether pair p (the flat index space of PairValuation::numPairs: column
 // pairs first, then row pairs) is resolved under the given bounds: its
 // primal member pinned at the reference bound, or its dual at zero.  The
 // same tests the probe uses to skip a pair.

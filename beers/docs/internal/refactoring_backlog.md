@@ -62,31 +62,6 @@ drivers and the state it reads, not the whole `HeuristicManager`. No structural 
 
 ## MIP layer (`beers/mip`, `beers/forked/mip`)
 
-- **`LambdaCleanup.h` and `LambdaProbe.h` in `HighsMipSolverData.h`.**
-  `lambda_cleanup_`, `lambda_probe_` and `root_overlay_worker_` are members
-  by value.  Owned pointers alone would not keep the two headers from the
-  includers: `HighsSearch.h` (a `LambdaProbeWorker` by value) and
-  `UserSolutionState.h` (a `LambdaCleanupWorker` by value) include them too.
-  Keeping the two headers from the includers takes the workers out of
-  those two headers as well.
-- **Pair model view.** `LambdaCleanup` and `LambdaProbe` take the whole
-  `HighsMipSolverData` and only read it, apart from their own state and
-  the solver's profiling clocks. `LambdaCleanup` reads the
-  presolved model (pair lists, costs, column and row bounds, integrality),
-  the row-wise matrix (`ARstart_`, `ARindex_`, `ARvalue_`, `getRow`),
-  `feastol`, the pair valuation (`numComplementarityPairs`,
-  `complementarityPairValue`), `presolvedRowScale` (row scales and the
-  postsolve stack) and the solver's timer, options and profiling.
-  `LambdaProbe` reads the presolved model, `feastol` and the pair valuation;
-  its node routine changes the node's `HighsDomain` (`changeBound`,
-  `propagate`, `backtrack`), and that domain's propagation reaches the whole
-  MIP data through its solver pointer, so a view does not let the probe run
-  without a MIP solver. `LambdaCleanup` already runs on a
-  `HighsMipSolverData` built from an LP without a solve
-  (`TestLambdaCleanupSparse`). A view that does not call back into the MIP
-  data needs the pair valuation and the row-wise matrix in a type of their
-  own that `HighsMipSolverData` holds; the pair valuation is also read by
-  branching, cuts, restarts and the root heuristics.
 - **Beers code left inside upstream functions** (issue #453). The Beers
   blocks of `solvingReport`, `printDisplayLine`, `runSetup`,
   `queryExternalSolution`, `HighsSearch::evaluateNode` and `branch` that
@@ -282,3 +257,11 @@ The engine core and its factor family, the ratio test, the PADM library,
 branching registries, the forked/pristine split, the user-heuristic API,
 `ProbePass`, `AsyncTreeSearch`, `PairRestartCheck`, the member-file split of
 the MIP data, the display seam, `solver.h`, the test registration helpers.
+
+The row-wise matrix (`ARstart_`, `ARindex_`, `ARvalue_`, `getRow`) stays a
+set of upstream members of `HighsMipSolverData`: upstream and Beers code in
+about 15 files reads them, and `PairValuation` (`beers/mip/PairValuation.h`)
+views them. The lambda probe's node routine (`lambdaProbeNode`) reads the solver
+through `PairModelView` but changes the node's `HighsDomain`, whose
+propagation reaches the MIP data through the domain's solver pointer, so the
+probe runs only inside a MIP solve.

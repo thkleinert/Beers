@@ -51,7 +51,7 @@ column pairs), `verifyComplementarityInOriginalSpace` and
 `originalSpaceViolatedPairs` all use that form, and all three read row
 activities from `calculateRowValuesQuad`, so the incumbent gate and the final
 check cannot disagree on a point.  The presolved-space measures
-(`complementarityPairValue`, the separation gates) keep the residual form:
+(`PairValuation::value`, the separation gates) keep the residual form:
 they steer the search and never decide the reported status.
 
 The one measure (up to the original-space rounding form above) is used at
