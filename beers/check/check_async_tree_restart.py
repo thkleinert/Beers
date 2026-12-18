@@ -15,14 +15,15 @@ parallel_tree_search.md, "Tree restarts in the asynchronous tree").
 
 usage: check_async_tree_restart.py <stock> <beers> <instance-root>
 """
-import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
+from beers_check_lib import environ_without
+
 mode, solver, root = sys.argv[1], sys.argv[2], Path(sys.argv[3])
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("BEERS_")}
+ENV = environ_without("BEERS_")
 # The mixed model runs the internal mip-lp relaxation (solver_options.md).
 ENV["BEERS_ALLOW_MIP_LP"] = "1"
 MIPLP_TREE_HEUR_OFF = ("bilevel_greedy=off", "bilevel_padm_root=off",

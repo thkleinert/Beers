@@ -32,7 +32,7 @@ there is no LP interface above the object any more.
 | routes-host part | `beers/lp_iface/BeersSimplexRoutesHost.{h,cpp}` | `BeersSimplexRoutesHost`: the routes (`BeersLpRoutes`) over the object: their host (`BeersSimplexRoutesHost::Host`), the hinted requests and the host's own solve of a request they leave, the edits as the routes follow them, the basis store and offers, the routes' answer as pending parts, the services of their live state and the retained states |
 | engine conventions | `beers/lp_iface/LpEngineConventions.h` | the conventions both parts serve, in neutral types: an engine variable's basis status (a fixed nonbasic one by the sign of its dual), the sign of the logical column, `||B||_1` and the two forms of the basis condition (the own engine's by solves with `B`, Hager's estimate unless exact; the routes' exact one from every row of `B^-1`); read by the own-engine part and the routes' engine state (`BeersLpNodeState`) |
 | conversions | `beers/lp_iface/BeersHighsConversions.{h,cpp}` | the model, basis, basis-status and sense conversions between the object's types and the neutral ones of `beers/lp/LpTypes.h`, and the three maps of the engine's and the routes' statuses to the object's model status (they differ, see the header), used by `BeersSimplex`, `BeersObjectLp`, the request dump and the replay tool `beers/check/BeersLpReplay.cpp` (its model conversion from the object's LP is its own); its header states the basis-status value correspondence as `static_assert`s |
-| `BeersSimplexFactory` | `beers/forked/lp_data/BeersSimplexSolver.{h,cpp}` | the registration hook through which the object builds a `BeersSimplex` without naming an engine header |
+| `BeersSimplexFactory` | `beers/forked/lp_data/BeersSimplexSolver.{h,cpp}` | the factory hook through which the object builds a `BeersSimplex` without naming an engine header; it holds `createBeersSimplex` from the start of the program |
 
 The interface and its types carry the Beers name, while
 the files sit in `beers/forked/lp_data/` because they speak the object's types
@@ -690,7 +690,7 @@ clock).
 
 The object builds its simplex solver from `bilevel_simplex_solver`:
 `highs` builds `HighsSimplex` over its `ekk_instance_`, `beers-lp` (the
-default) builds a `BeersSimplex` through the registered factory. It does so
+default) builds a `BeersSimplex` through the factory hook. It does so
 at construction and after every option change (`setOptionValue`,
 `passOptions`, `resetOptions` all end in
 `optionChangeAction`, which calls `selectSimplexSolver`); when the value
@@ -700,23 +700,22 @@ still holds back and is cleared; the new one starts without retained data.
 The object's own state (model, basis, solution, info) is kept.
 
 **Layering.** Neither `beers/forked/` nor the vendored `third_party/highs/` names an engine
-header. The interface header
-declares the hook `setBeersSimplexFactory` / `beersSimplexFactory`
-(`BeersSimplexFactory`, a plain function pointer, constant-initialised to
-none, `beers/forked/lp_data/BeersSimplexSolver.cpp`); the engine layer registers
-`createBeersSimplex` when the library is loaded, from a static object in
-`beers/lp_iface/BeersObjectLp.cpp`. So the engine layer depends on the
-interface, the solver object (`beers/forked/`) on the hook only. That translation unit is linked
-whenever an LP of the MIP or bilevel layer is (each is a `BeersObjectLp`),
-so a static library keeps the registration as well. The engine layer is compiled into every build of the
-library: the `beers` binary links `libbeers` (shared by default);
-in a static link the registration's translation unit is pulled in through
-the MIP layer (not built or checked here). Without a registered factory `beers-lp` builds
+header. The interface header declares the engine's factory
+`createBeersSimplex`, which the engine layer defines
+(`beers/lp_iface/BeersSimplex.cpp`), and the hook `setBeersSimplexFactory` /
+`beersSimplexFactory` (`BeersSimplexFactory`, a plain function pointer,
+`beers/forked/lp_data/BeersSimplexSolver.cpp`). The hook is
+constant-initialised with `createBeersSimplex`: it holds before any code
+runs, so no solve can run before the engine is there, and since the hook's
+translation unit names the factory, every link that has the solver object
+has the engine, a static one included. So the engine layer depends on the
+interface, the solver object (`beers/forked/`) on the interface's
+declaration of the factory only. A test may set another factory or none.
+Without a factory `beers-lp` builds
 `BeersSimplexUnregistered`: every solve and basis install fails with
 `kError` and the log line "no Beers LP engine is registered", never a
-built-in solve; an object built before the registration (during static
-initialisation, say) re-selects at every solve entry and so takes the
-engine at its first solve after it.
+built-in solve; an object built meanwhile re-selects at every solve entry
+and so takes the factory set again at its first solve after it.
 
 **While a solve runs.** A user callback may change the option during a
 call into the simplex solver; the object does not rebuild then (it would

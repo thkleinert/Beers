@@ -1265,30 +1265,9 @@ void HighsMipSolverData::runSetup() {
   basisTransfer();
 
   numintegercols = integer_cols.size();
-  // Also gate on complementarity: the symmetry graph does not encode
-  // (s,lambda) pairs, so detected generators need not map pairs to pairs --
-  // orbital fixing derived from them is invalid for the true problem.  The
-  // stabilizer machinery additionally cannot represent compl branchings
-  // (continuous-column assert in computeStabilizerOrbits, row indices
-  // misread as columns for row-active branches).  Pure LP-LP models never
-  // reach this anyway (no binaries), but a mixed model with binaries AND
-  // pairs must not run pair-blind symmetry.
-  // Also off under the capacity-cut guard (issue #182; HPresolve::
-  // capacityGuard is the presolve side): orbital fixing keeps only some
-  // optimal points, and its composition with the lazy capacity cuts, which
-  // hold only at one representative follower dual, is not proven
-  // (docs/sd_capacity_bound.md, "The capacity cut composed with HiGHS
-  // reductions").
-  const bool capacityGuard =
-      !mipsolver.submip &&
-      !mipsolver.orig_model_->bilevel_.sd_capbound.links.empty();
-  detectSymmetries = detectSymmetries && num_binary > 0 &&
-                     !mipsolver.model_->bilevel_.hasComplementarityPairs() &&
-                     !capacityGuard;
-  if (capacityGuard && numRestarts == 0 && beers::util::beers_verbose())
-    beers::util::log_printf("[sd-capbound-guard] on: presolve without existence-based "
-                "reductions (C5 pair release off), symmetry detection "
-                "off\n");
+  const bool bilevel_rules_out_symmetry = bilevelRulesOutSymmetry();
+  detectSymmetries =
+      detectSymmetries && num_binary > 0 && !bilevel_rules_out_symmetry;
   numCliqueEntriesAfterPresolve = cliquetable.getNumEntries();
   // A restart whose presolve removed every complementarity pair leaves a
   // pairless MIP: from here on this solve, and the sub-MIPs it starts, plunge
@@ -1304,75 +1283,11 @@ void HighsMipSolverData::runSetup() {
   HighsInt num_continuous = continuous_cols.size();
   assert(num_col == num_continuous + num_binary + num_general_integer +
                         num_implied_integer + num_domain_fixed);
-  if (numRestarts == 0 && mipsolver.model_->bilevel_.from_bilevel_driver() &&
-      !beers::util::beers_verbose()) {
-    // Suppressed for a bilevel model: the Presolve row of the KKT model block
-    // already reported exactly this model, in the log's one geometry, and
-    // this block reports it a third time (after "LP has ..." and the presolve
-    // progress lines).  The thread/worker sentence it also carried is
-    // configuration -- the Configuration block states the thread count.
+  if (numRestarts == 0)
     numCliqueEntriesAfterFirstPresolve = cliquetable.getNumEntries();
-  } else if (numRestarts == 0) {
-    numCliqueEntriesAfterFirstPresolve = cliquetable.getNumEntries();
-    highsLogUser(
-        mipsolver.options_mip_->log_options, HighsLogType::kInfo,
-        // clang-format off
-		 "\nSolving MIP model with:\n"
-		 "   %" HIGHSINT_FORMAT " row%s\n"
-		 "   %" HIGHSINT_FORMAT " col%s ("
-		 "%" HIGHSINT_FORMAT" binary, "
-		 "%" HIGHSINT_FORMAT " integer, "
-		 "%" HIGHSINT_FORMAT" implied int., "
-		 "%" HIGHSINT_FORMAT " continuous, "
-		 "%" HIGHSINT_FORMAT " domain fixed)\n"
-		 "   %" HIGHSINT_FORMAT " nonzero%s\n"
-		 "   %" HIGHSINT_FORMAT " complementarity pair%s\n"
-		 "   Thread count %" HIGHSINT_FORMAT " (of "
-		 "%" HIGHSINT_FORMAT " threads). "
-		 "Using %" HIGHSINT_FORMAT " max workers. "
-		 "Parallel search %s\n",
-        // clang-format on
-        mipsolver.numRow(), mipsolver.numRow() == 1 ? "" : "s", num_col,
-        num_col == 1 ? "" : "s", num_binary, num_general_integer,
-        num_implied_integer, num_continuous, num_domain_fixed,
-        mipsolver.numNonzero(), mipsolver.numNonzero() == 1 ? "" : "s",
-        static_cast<HighsInt>(mipsolver.model_->bilevel_.pairs.size() +
-                              mipsolver.model_->bilevel_.row_pairs.size()),
-        (mipsolver.model_->bilevel_.pairs.size() +
-         mipsolver.model_->bilevel_.row_pairs.size()) == 1
-            ? ""
-            : "s",
-        HighsInt{highs::parallel::num_threads()},
-        HighsInt{static_cast<int>(std::thread::hardware_concurrency())},
-        mipsolver.getNumTreeWorkers(),
-        mipsolver.getMaxNumWorkers() > 1 ? "on" : "off");
-  } else {
-    highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
-                 "Model after restart has "
-                 // clang-format off
-		 "%" HIGHSINT_FORMAT " row%s, "
-		 "%" HIGHSINT_FORMAT " col%s ("
-		 "%" HIGHSINT_FORMAT " bin., "
-		 "%" HIGHSINT_FORMAT " int., "
-		 "%" HIGHSINT_FORMAT " impl., "
-		 "%" HIGHSINT_FORMAT " cont., "
-		 "%" HIGHSINT_FORMAT " dom.fix.), "
-		 "%" HIGHSINT_FORMAT " nonzero%s, and "
-		 "%" HIGHSINT_FORMAT " complementarity pair%s\n",
-                 // clang-format on
-                 mipsolver.numRow(), mipsolver.numRow() == 1 ? "" : "s",
-                 num_col, num_col == 1 ? "" : "s", num_binary,
-                 num_general_integer, num_implied_integer, num_continuous,
-                 num_domain_fixed, mipsolver.numNonzero(),
-                 mipsolver.numNonzero() == 1 ? "" : "s",
-                 static_cast<HighsInt>(
-                     mipsolver.model_->bilevel_.pairs.size() +
-                     mipsolver.model_->bilevel_.row_pairs.size()),
-                 (mipsolver.model_->bilevel_.pairs.size() +
-                  mipsolver.model_->bilevel_.row_pairs.size()) == 1
-                     ? ""
-                     : "s");
-  }
+  logSetupModel(beers::mip::SetupColumnCounts{
+      num_col, num_binary, num_general_integer, num_implied_integer,
+      num_continuous, num_domain_fixed});
 
   heuristics.setupIntCols();
 
@@ -1565,21 +1480,7 @@ void HighsMipSolverData::performRestart() {
   // Any restart hands the current cutoff to the rebuilt root, so a pending
   // guessed-cutoff request is spent.
   pair_restart_.dropGuessedCutoffRequest();
-  // [pair-restart] rebuild line: model size before and after every rebuild
-  // of a pair-carrying model (whichever trigger fired); pair-free models skip
-  // the bookkeeping entirely.
-  const bool pair_diag = !mipsolver.submip &&
-                         mipsolver.model_->bilevel_.hasComplementarityPairs();
-  HighsInt diag_cols0 = 0, diag_rows0 = 0, diag_nnz0 = 0;
-  size_t diag_pairs0 = 0, diag_rpairs0 = 0;
-  const int64_t diag_nodes = num_nodes;
-  if (pair_diag) {
-    diag_cols0 = presolvedModel.num_col_;
-    diag_rows0 = presolvedModel.num_row_;
-    diag_nnz0 = presolvedModel.a_matrix_.numNz();
-    diag_pairs0 = mipsolver.model_->bilevel_.pairs.size();
-    diag_rpairs0 = mipsolver.model_->bilevel_.row_pairs.size();
-  }
+  const beers::mip::RestartRebuildCheck rebuild_check = restartRebuildCheck();
   num_leaves_before_run = num_leaves;
   num_nodes_before_run = num_nodes;
   total_lp_iterations_before_run = total_lp_iterations;
@@ -1589,44 +1490,9 @@ void HighsMipSolverData::performRestart() {
   HighsInt numLpRows = getLp().numRows();
   HighsInt numModelRows = mipsolver.numRow();
   HighsInt numCuts = numLpRows - numModelRows;
-  // Signature of the model this restart replaces, compared after the
-  // re-presolve below to decide whether the follow-up probe pass may
-  // re-arm (compl_probe_.rearm): an unchanged rebuild means an unchanged
-  // domain and cutoff, so the pass would be provably dry. Bounds and
-  // matrix values are part of the signature (by copy) because a rebuild
-  // can tighten a bound without touching any dimension or pair count --
-  // dims alone classified such a rebuild as "unchanged" and wrongly
-  // suppressed a probe pass that had new material to chew on. A spurious
-  // "changed" (e.g. from a permuted but equal matrix) merely re-arms the
-  // probe, which is the pre-change behavior -- safe direction.
-  const auto model_signature = [](const HighsLp& lp) {
-    return std::make_tuple(lp.num_row_, lp.num_col_, lp.a_matrix_.numNz(),
-                           lp.bilevel_.pairs.size(),
-                           lp.bilevel_.row_pairs.size(), lp.col_lower_,
-                           lp.col_upper_, lp.row_lower_, lp.row_upper_,
-                           lp.a_matrix_.value_);
-  };
-  // Both signature consumers (compl_probe_.rearm,
-  // pair_restart_.rebuild_stalled) are pair-model machinery; skip the O(nnz)
-  // bound/value deep copies on pair-free models entirely.
-  const bool signature_needed =
-      presolvedModel.bilevel_.hasComplementarityPairs();
-  const auto prev_signature =
-      signature_needed ? model_signature(presolvedModel)
-                       : decltype(model_signature(presolvedModel))();
   if (numCuts > 0) postSolveStack.appendCutsToModel(numCuts);
   auto integrality = std::move(presolvedModel.integrality_);
-  auto complementarity_pairs =
-      std::move(presolvedModel.bilevel_.pairs);
-  auto complementarity_row_pairs =
-      std::move(presolvedModel.bilevel_.row_pairs);
-  auto sd_template = std::move(presolvedModel.bilevel_.sd_template);
-  // The driver marker rides along for the same reason as the pairs below: the
-  // rebuild takes the LP relaxation, which carries no bilevel annotations, so
-  // anything not restored here is lost for the rest of the solve.  Losing
-  // this one would flip the log back to stock HiGHS shape mid-run on exactly
-  // the models that restart most -- the binarized exact-SD ones.
-  const bool from_driver = presolvedModel.bilevel_.from_driver;
+  beers::mip::RestartAnnotations annotations(presolvedModel);
   double offset = presolvedModel.offset_;
   {
     // The LP relaxation with its cuts, as the HighsLp it was loaded from.
@@ -1636,21 +1502,7 @@ void HighsMipSolverData::performRestart() {
   }
   presolvedModel.offset_ = offset;
   presolvedModel.integrality_ = std::move(integrality);
-  // The B&B LP relaxation clears bilevel_.pairs and
-  // bilevel_.row_pairs (it only stores LP structure). Restore both so
-  // runMipPresolve() continues to skip presolve, preventing it from treating
-  // this as a plain LP, and so the restarted presolve round keeps protecting
-  // pair members (without the row pairs it would drop LL rows as redundant
-  // and silently lose their complementarity).  Cut rows are appended after
-  // the model rows, so the row indices stay valid.
-  presolvedModel.bilevel_.pairs = std::move(complementarity_pairs);
-  presolvedModel.bilevel_.row_pairs =
-      std::move(complementarity_row_pairs);
-  // Restore the SD template for the same reason.  It is re-derived from the
-  // original model by remapSdTemplate either way, so restoring it here is
-  // harmless.
-  presolvedModel.bilevel_.sd_template = std::move(sd_template);
-  presolvedModel.bilevel_.from_driver = from_driver;
+  annotations.restore(presolvedModel);
   // A restart re-evaluates the root, so the Root block opens again: its rows
   // would otherwise arrive under the title of the pass before the rebuild.
   display_.bnb_block_open_ = false;
@@ -1742,36 +1594,7 @@ void HighsMipSolverData::performRestart() {
   // is a no-op.
   finalizeRootModel();
 
-  // Unchanged rebuild -> the post-restart probe pass would re-probe the
-  // same pairs at the same cutoff and find nothing; tell runSetup not to
-  // re-arm it. Any change (dims, nonzeros, pair counts) keeps the re-arm.
-  const bool rebuild_unchanged =
-      signature_needed && model_signature(presolvedModel) == prev_signature;
-  compl_probe_.rearm = !rebuild_unchanged;
-  // An unchanged rebuild also stalls the restart trigger itself: the
-  // fixing-rate level that fired this restart is untouched by a no-op
-  // rebuild, so the next check re-fires on the same state, forever (see
-  // PairRestartState::rebuild_stalled).  Scoped to pair-carrying models:
-  // the churn is driven by pair machinery (pair resolutions and pinned
-  // members that presolve cannot bake into the rebuild), and stock MIP
-  // behavior must not change on pair-free models.
-  if (rebuild_unchanged &&
-      mipsolver.model_->bilevel_.hasComplementarityPairs())
-    pair_restart_.rebuild_stalled = true;
-  if (pair_diag)
-    highsLogUser(
-        mipsolver.options_mip_->log_options, HighsLogType::kInfo,
-        "[pair-restart] #%d at node %lld: cols %d->%d "
-        "rows %d->%d nnz %d->%d pairs %zu->%zu row-pairs %zu->%zu%s\n",
-        (int)numRestarts, (long long)diag_nodes, (int)diag_cols0,
-        (int)presolvedModel.num_col_, (int)diag_rows0,
-        (int)presolvedModel.num_row_, (int)diag_nnz0,
-        (int)presolvedModel.a_matrix_.numNz(), diag_pairs0,
-        mipsolver.model_->bilevel_.pairs.size(), diag_rpairs0,
-        mipsolver.model_->bilevel_.row_pairs.size(),
-        mipsolver.modelstatus_ != HighsModelStatus::kNotset
-            ? " (solved by the restart presolve)"
-            : (rebuild_unchanged ? " (unchanged)" : ""));
+  concludeRestartRebuild(rebuild_check);
 
   if (mipsolver.modelstatus_ != HighsModelStatus::kNotset) {
     // transform the objective limit to the current model
@@ -2216,29 +2039,10 @@ void HighsMipSolverData::printDisplayLine(const int solution_source) {
     const std::string hdr1 = highsFormatToString(
         "Src  Proc. InQueue |  Leaves   Expl. | BestBound       BestSol              Gap |   Cuts   InLp Confl. |%s %s",
         compl_hdr1.c_str(), work_string1.c_str());
-    // The first header of a bilevel run sits right under the
-    // Branch-and-bound title, as every block's rows do under theirs.
-    const bool under_title =
-        num_disp_lines == 0 && mipsolver.model_->bilevel_.from_bilevel_driver();
-    // On a terminal: the group line dimmed and the '|' borders as dim thin
-    // rules, so the column names are what the eye reads.  Same columns,
-    // same widths ("│" is one column); piped output keeps the ASCII form.
-    const bool styled_hdr = beers::util::log_styled() &&
-                            mipsolver.model_->bilevel_.from_bilevel_driver();
-    auto rules = [](const std::string& h, bool dim_rule) {
-      std::string out;
-      for (char c : h)
-        out += c != '|'  ? std::string(1, c)
-               : dim_rule ? beers::util::log_dim("\u2502")
-                          : std::string("\u2502");
-      return out;
-    };
-    const std::string h0 =
-        styled_hdr ? beers::util::log_dim(rules(hdr0, false)) : hdr0;
-    const std::string h1 = styled_hdr ? rules(hdr1, true) : hdr1;
+    const beers::mip::DisplayHeader header = displayHeader(hdr0, hdr1);
     highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
-                 "%s%s\n%s\n\n", under_title ? "" : "\n", h0.c_str(),
-                 h1.c_str());
+                 "%s%s\n%s\n\n", header.lead, header.group.c_str(),
+                 header.columns.c_str());
 
     //"   %7s | %10s | %10s | %10s | %10s | %-15s | %-15s | %7s | %7s "
     //"| %8s | %8s\n",
@@ -2268,40 +2072,16 @@ void HighsMipSolverData::printDisplayLine(const int solution_source) {
 
   auto print_lp_iters = convertToPrintString(total_lp_iterations);
 
-  // On an interactive terminal, bilevel runs only (log_bold is a no-op when
-  // piped, so logs are byte-identical): a row that brings a new incumbent
-  // shows its source letter and BestSol in bold.  Fields are padded BEFORE
-  // they are wrapped, so the columns stay aligned.
-  namespace lgc = beers::util;
-  const bool styled =
-      lgc::log_styled() && mipsolver.model_->bilevel_.from_bilevel_driver();
-  // A row brings an incumbent when it has a source letter; the closing row
-  // is printed with a source whose letter is blank.
-  const std::string src_letter = solutionSourceToString(solution_source);
-  const bool new_incumbent =
-      src_letter.find_first_not_of(' ') != std::string::npos;
-  auto field = [](const char* v, int w) {
-    return highsFormatToString("%-*s", w, v);
-  };
-  auto src_field = [&]() {
-    return styled && new_incumbent ? lgc::log_bold(src_letter) : src_letter;
-  };
-  auto ub_field = [&](const char* v) {
-    const std::string f = field(v, 15);
-    return styled && new_incumbent ? lgc::log_bold(f) : f;
-  };
+  const beers::mip::DisplayRowStyle style = displayRowStyle(solution_source);
   HighsInt dynamic_constraints_in_lp =
       getLp().numRows() > 0 ? getLp().numRows() - getLp().getNumModelRows() : 0;
-  // The diagnostic columns (Cuts .. LpIters) as one field, dimmed on a
-  // terminal: the progress columns are what the eye should land on, and
-  // nothing is dropped.  Same text as the plain format, so the columns stay
-  // where they were.
-  std::string diag = highsFormatToString(
+  // The diagnostic columns (Cuts .. LpIters) as one field.  Same text as the
+  // plain format, so the columns stay where they were.
+  const std::string diag = style.diag(highsFormatToString(
       "%6" HIGHSINT_FORMAT " %6" HIGHSINT_FORMAT " %6" HIGHSINT_FORMAT "%s   %7s",
       getCutPool().getNumCuts(), dynamic_constraints_in_lp,
       getConflictPool().getNumConflicts(), compl_val.c_str(),
-      print_lp_iters.data());
-  if (styled) diag = lgc::log_dim(diag);
+      print_lp_iters.data()));
   if (plot_view) {
     // Nothing to print: every incumbent is a row of the chart's own table
     // (the final one, with all of them, stays in the scrollback).
@@ -2328,10 +2108,10 @@ void HighsMipSolverData::printDisplayLine(const int solution_source) {
           // clang-format off
                    " %s %7s %7s   %7s %6.2f%%   %-15s %s %8s   %s%s\n",
           // clang-format on
-          src_field().c_str(), print_nodes.data(),
+          style.src().c_str(), print_nodes.data(),
           queue_nodes.data(), print_leaves.data(), explored, lb_string.data(),
-          ub_field(ub_string.data()).c_str(), gap_string.data(), diag.c_str(),
-          time_string.c_str());
+          style.bestSol(ub_string.data()).c_str(), gap_string.data(),
+          diag.c_str(), time_string.c_str());
     } else {
       std::array<char, 22> ub_string;
       if (mipsolver.options_mip_->objective_bound < ub) {
@@ -2348,7 +2128,7 @@ void HighsMipSolverData::printDisplayLine(const int solution_source) {
           // clang-format off
           " %s %7s %7s   %7s %6.2f%%   %-15s %-15s %8.2f   %s%s\n",
           // clang-format on
-          src_field().c_str(), print_nodes.data(),
+          style.src().c_str(), print_nodes.data(),
           queue_nodes.data(), print_leaves.data(), explored, lb_string.data(),
           ub_string.data(), gap, diag.c_str(), time_string.c_str());
     }
@@ -3816,51 +3596,10 @@ void HighsMipSolverData::queryExternalSolution(
         external_solution_query_origin;
     publishRelaxationPoints(external_solution_query_origin);
     callback->clearHighsCallbackInput();
-    // Let the callback ask for the real verdict on a candidate while it can
-    // still act on it (HighsCallbackInput::trySolution): without that, one
-    // candidate that this handler goes on to reject consumes the single
-    // injection and every better candidate behind it is lost.  Installed
-    // after the reset above, taken down again as soon as the callback
-    // returns, so no other callback type can reach it.
-    callback->data_in.user_solution_certifier = &userSolutionCertifierCallback;
-    callback->data_in.user_solution_certifier_data = this;
-    user_solutions_.user_solution_cert_.valid = false;
-
-    // Take the certifier down again, and charge the elapsed time, even if the
-    // invocation leaves by exception.  The bilevel hook adapter catches its
-    // own heuristics, but callbackAction runs arbitrary EXTERNAL user code
-    // with no catch anywhere between here and the search.  A leaked certifier
-    // pointer would stay armed for every later callback of any type, and the
-    // uncharged time would silently un-account the heuristics in the solving
-    // report.  Scoped tightly around the invocation so the charging boundary
-    // is exactly what it was: the certification/addIncumbent tail below is
-    // still outside it.
-    //
-    // Split the callback wall time by origin so the solving report can charge
-    // the root heuristics (root call points) separately from the node-level
-    // heuristics (Dive origin, fired every K-th open node).  Lumping both into
-    // one "root heuristics" counter mis-attributed several seconds of NODE
-    // heuristic work to the root -- see the solving-report accounting in
-    // HighsMipSolver::cleanupSolve.
-    struct CallbackInvocationScope {
-      HighsMipSolverData& data;
-      HighsCallback* cb;
-      ExternalMipSolutionQueryOrigin origin;
-      double t0;
-      ~CallbackInvocationScope() {
-        const double dt = data.mipsolver.timer_.read() - t0;
-        cb->data_in.user_solution_certifier = nullptr;
-        cb->data_in.user_solution_certifier_data = nullptr;
-        data.counters_.user_solution_cb_time_ += dt;
-        if (origin == kExternalMipSolutionQueryOriginDive)
-          data.counters_.user_solution_cb_node_time_ += dt;
-      }
-    };
     bool interrupt = false;
     {
-      CallbackInvocationScope _cb_scope{*this, callback,
-                                        external_solution_query_origin,
-                                        mipsolver.timer_.read()};
+      beers::mip::UserSolutionCallbackScope callback_scope(
+          *this, callback, external_solution_query_origin);
       if (use_hook) {
         runHeuristicHook(call_point);
       } else {
@@ -3879,36 +3618,14 @@ void HighsMipSolverData::queryExternalSolution(
     // to know the callback printed.)
     assert(!interrupt);
     if (callback->data_in.user_has_solution) {
-      // The armed point still has to be certified -- but if the callback
-      // already certified this very point through trySolution, the cached
-      // verdict answers for it and the repair LP is not solved twice.
-      if (!certifyUserSolution(callback->data_in.user_solution)) return;
+      beers::mip::CallbackIncumbent user;
+      if (!certifyCallbackSolution(user)) return;
       const bool print_display_line = true;
       const bool is_user_solution = true;
-      // The certified objective is in the original space; the incumbent's
-      // objective is in the current (presolved) model, without its offset.
-      const double user_solution_objective_value =
-          double(HighsInt(mipsolver.orig_model_->sense_)) *
-              user_solutions_.user_solution_cert_.objective -
-          mipsolver.model_->offset_;
-      const double repair_residual = user_solutions_.user_solution_cert_.repair_residual;
-      // The lane the callback named, or the generic user-solution source
-      // when it named none (every non-bilevel callback, and any bilevel lane
-      // that has no letter of its own).
-      const int user_src = callback->data_in.user_solution_source;
-      const int solution_source =
-          (user_src > kSolutionSourceNone && user_src < kSolutionSourceCount)
-              ? user_src
-              : int(kSolutionSourceUserSolution);
-      // A user bilevel heuristic names its own tree-table letter.
-      if (solution_source == kSolutionSourceBilevelUser)
-        display_.user_source_letter_ = callback->data_in.user_solution_letter
-                                  ? callback->data_in.user_solution_letter
-                                  : 'E';
       const bool added = addIncumbent(
-          user_solutions_.user_solution_cert_.reduced, user_solution_objective_value,
-          solution_source, print_display_line, is_user_solution);
-      reportUserSolutionRepair(added, repair_residual);
+          user_solutions_.user_solution_cert_.reduced, user.objective,
+          user.source, print_display_line, is_user_solution);
+      reportUserSolutionRepair(added, user.repair_residual);
     }
   }
 }

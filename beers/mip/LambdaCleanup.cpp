@@ -19,7 +19,7 @@
 #include <emmintrin.h>
 #endif
 
-#include "beers/data/aux_lp.h"
+#include "beers/lp_iface/AuxLpOwner.h"
 #include "beers/util/env_flag.hpp"
 #include "beers/util/env_snapshot.h"
 #include "beers/util/log_layout.hpp"

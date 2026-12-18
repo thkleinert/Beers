@@ -46,20 +46,15 @@
 #include "Highs.h"
 #include "mip/HighsMipSolver.h"
 
+#include "TestUtil.hpp"
+
 namespace {
 
 const double kBound = 1e10;
 const double kHalfUlp = std::ldexp(1.0, -20);  // ulp(1e10) = 2^-19
 const int kNumBig = 1000;                      // 1000 * 1e7 = 1e10
 const int kNumTail = 4;                        // up to 2 ulps either way
-int g_failures = 0;
-
-void expect(bool cond, const std::string& what) {
-  if (!cond) {
-    ++g_failures;
-    std::printf("FAIL: %s\n", what.c_str());
-  }
-}
+using beers_test::quiet::check;
 
 // One row over kNumBig big columns, kNumTail half-ulp columns and a dual
 // column `lam` that is not in the row.  Without a pair the row is the
@@ -155,32 +150,32 @@ void rowPairCase(const HighsOptions& options, int k) {
     std::vector<double> quad;
     calculateRowValuesQuad(eq, x, quad);
     const double target = kBound + k * 2 * kHalfUlp;
-    expect(quad[0] == target, label("compensated activity", k));
+    check(quad[0] == target, label("compensated activity", k));
     double plain = 0.0;
     for (int j = 0; j < kNumBig + kNumTail; ++j)
       plain += (j < kNumBig ? 1e7 : kHalfUlp) * x[j];
-    expect(plain == kBound, label("plain-double activity rounds to b", k));
+    check(plain == kBound, label("plain-double activity rounds to b", k));
   }
 
   // Row-bound test alone: the equality row with no pair.
   const Verdicts eq = judge(options, makeRowModel(false, false), x);
-  expect(eq.gate == expected, label("row-bound test (equality row)", k));
+  check(eq.gate == expected, label("row-bound test (equality row)", k));
 
   // The inequality on the side the point leaves slack (k < 0 under <= b,
   // k > 0 under >= b) and on the side it violates, each with its pair.
   for (const bool lower_side : {false, true}) {
     const Verdicts p = judge(options, makeRowModel(true, lower_side), x);
     const std::string side = lower_side ? " [>= row]" : " [<= row]";
-    expect(p.gate == expected, label(("row pair gate" + side).c_str(), k));
-    expect(p.final_check == expected,
+    check(p.gate == expected, label(("row pair gate" + side).c_str(), k));
+    check(p.final_check == expected,
            label(("row pair final check" + side).c_str(), k));
-    expect(p.gate == p.final_check,
+    check(p.gate == p.final_check,
            label(("gate == final check" + side).c_str(), k));
-    expect(p.gate == eq.gate,
+    check(p.gate == eq.gate,
            label(("row-pair == row-bound verdict" + side).c_str(), k));
     // The pair verdict on its own (on the side the point violates the
     // row-bound test rejects |k| = 2 as well).
-    expect((p.compl_violation <= options.mip_feasibility_tolerance) ==
+    check((p.compl_violation <= options.mip_feasibility_tolerance) ==
                expected,
            label(("row pair complementarity measure" + side).c_str(), k));
     // MIP-start path: the constructor judges a start passed with
@@ -200,7 +195,7 @@ void rowPairCase(const HighsOptions& options, int k) {
       const double tol = options.mip_feasibility_tolerance;
       const bool start_ok = mip.row_violation_ <= tol &&
                             mip.complementarity_violation_ <= tol;
-      expect(start_ok == expected,
+      check(start_ok == expected,
              label(("MIP-start verdict" + side).c_str(), k));
     }
 #endif
@@ -235,9 +230,9 @@ void colPairCase(const HighsOptions& options, int k) {
   const std::vector<double> x = {s, 1.0};
   const Verdicts bound = judge(options, model(false), x);
   const Verdicts pair = judge(options, model(true), x);
-  expect(bound.gate == expected, label("column-bound test", k));
-  expect(pair.gate == expected, label("column pair gate", k));
-  expect(pair.final_check == pair.gate, label("column pair final check", k));
+  check(bound.gate == expected, label("column-bound test", k));
+  check(pair.gate == expected, label("column pair gate", k));
+  check(pair.final_check == pair.gate, label("column pair final check", k));
 }
 
 }  // namespace
@@ -253,8 +248,8 @@ int main() {
     rowPairCase(options, k);
     colPairCase(options, k);
   }
-  if (g_failures) {
-    std::printf("%d check(s) failed\n", g_failures);
+  if (beers_test::failures) {
+    std::printf("%d check(s) failed\n", beers_test::failures);
     return 1;
   }
   std::printf("all check-consistency cases passed\n");

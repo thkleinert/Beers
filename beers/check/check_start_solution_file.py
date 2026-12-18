@@ -17,9 +17,11 @@ import re
 import subprocess
 import sys
 
+from beers_check_lib import environ_without
+
 solver, instance, work = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(work, exist_ok=True)
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("BEERS_")}
+ENV = environ_without("BEERS_")
 ENV["BEERS_ALLOW_MIP_LP"] = "1"
 NOT_USED = ("WARNING: User-supplied solution is infeasible and is not used: "
             "a model with complementarity pairs takes only a complete point "

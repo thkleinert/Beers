@@ -16,6 +16,7 @@
 #define BEERS_MIP_MIP_DISPLAY_H_
 
 #include <cstdint>
+#include <string>
 
 #include "lp_data/HConst.h"
 #include "util/HighsInt.h"
@@ -70,6 +71,38 @@ struct MipDisplay {
   // global domain's at the first model load (HighsLpRelaxation::
   // keepModelFreeSides), for the restart log line.
   HighsInt lpFreeSideColsFirstRound_ = 0;
+};
+
+// The table header of printDisplayLine as printed (displayHeader): the
+// lead before it ("\n", or nothing for the first header of a bilevel run,
+// which sits right under the Branch-and-bound title), the group line and the
+// column-name line.
+struct DisplayHeader {
+  const char* lead;
+  std::string group;
+  std::string columns;
+};
+
+// The styled fields of one table row of printDisplayLine
+// (displayRowStyle).  On an interactive terminal, bilevel runs only
+// (log_bold is a no-op when piped, so logs are byte-identical): a row that
+// brings a new incumbent shows its source letter and BestSol in bold, and
+// the diagnostic columns are dimmed.  Fields are padded BEFORE they are
+// wrapped, so the columns stay aligned.
+struct DisplayRowStyle {
+  bool styled;
+  // A row brings an incumbent when it has a source letter; the closing row
+  // is printed with a source whose letter is blank.
+  bool new_incumbent;
+  std::string src_letter;
+  // The Src field.
+  std::string src() const;
+  // The BestSol field: `v` padded to 15 columns.
+  std::string bestSol(const char* v) const;
+  // The diagnostic columns (Cuts .. LpIters) as one field, dimmed on a
+  // terminal: the progress columns are what the eye should land on, and
+  // nothing is dropped.
+  std::string diag(const std::string& d) const;
 };
 
 }  // namespace mip

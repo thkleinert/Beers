@@ -106,11 +106,17 @@ endfunction()
 #
 # Every test gets the label of its kind after its own LABELS (ctest -L and
 # -LE select by them):
-#   beers_instance  the command runs the beers executable (directly, through
-#                   a checker script, or as an argument of a test program)
-#   beers_unit      the command does not run the beers executable: a test
-#                   program (some of them solve whole instances through the
-#                   library), a checker's self-test, a repository check
+#   beers_instance  the test is for the solve of a bilevel instance of
+#                   BEERS_INSTANCE_ROOT: its verdict is about that solve.
+#                   A command that runs the beers executable gets it here;
+#                   a test program that solves such an instance through
+#                   the library names it in LABELS
+#   beers_unit      every other test: a test program on models it builds,
+#                   on LP or MPS files or on one component (also one that
+#                   solves an instance on the way to a unit check), a
+#                   checker's self-test, a repository check
+#   beers_lp_conformance  among its own LABELS: the runs of a test suite
+#                   under the Beers LP engine (bilevel_simplex_solver=beers-lp)
 #   beers_timing    with TIMING: the tests that run alone (RUN_SERIAL),
 #                   the user-heuristic cases under the wall-clock lock, the
 #                   named checks of a wall-clock limit (the overrun units,
@@ -120,7 +126,8 @@ endfunction()
 #                   their checks.
 #   beers_slow      the slow tier, listed in beers/check/CMakeLists.txt:
 #                   left out of pull-request CI, run on pushes.
-# The upstream suite in third_party/highs/check carries the label upstream.
+# The upstream suite in third_party/highs/check carries the label upstream;
+# its run under the Beers LP engine carries beers_lp_conformance.
 function(beers_test)
   cmake_parse_arguments(PARSE_ARGV 0 _bt "${_BEERS_TEST_FLAGS}"
     "NAME;${_BEERS_TEST_VALUES}" "COMMAND;${_BEERS_TEST_LISTS}")
@@ -150,10 +157,10 @@ function(beers_test)
       set(_bt_PROCESSORS ${_threads})
     endif()
   endif()
-  if(_runs_beers EQUAL -1)
-    list(APPEND _bt_LABELS beers_unit)
-  else()
+  if(NOT _runs_beers EQUAL -1)
     list(APPEND _bt_LABELS beers_instance)
+  elseif(NOT "beers_instance" IN_LIST _bt_LABELS)
+    list(APPEND _bt_LABELS beers_unit)
   endif()
   if(_bt_TIMING)
     list(APPEND _bt_LABELS beers_timing)
