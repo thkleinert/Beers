@@ -81,6 +81,23 @@ LpSolutionStatus lpSolutionStatusOf(const HighsInt status) {
   return LpSolutionStatus::kNone;
 }
 
+LpStatus reductionStatusOf(const HighsPresolveStatus status) {
+  switch (status) {
+    case HighsPresolveStatus::kInfeasible:
+      return LpStatus::kInfeasible;
+    case HighsPresolveStatus::kUnboundedOrInfeasible:
+      return LpStatus::kUnboundedOrInfeasible;
+    case HighsPresolveStatus::kTimeout:
+      return LpStatus::kTimeLimit;
+    case HighsPresolveStatus::kNotReduced:
+    case HighsPresolveStatus::kReduced:
+    case HighsPresolveStatus::kReducedToEmpty:
+      return LpStatus::kNotSolved;
+    default:
+      return LpStatus::kError;
+  }
+}
+
 LpReturn lpReturnOf(const HighsStatus status) {
   if (status == HighsStatus::kOk) return LpReturn::kOk;
   if (status == HighsStatus::kWarning) return LpReturn::kWarning;

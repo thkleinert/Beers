@@ -19,6 +19,10 @@ beers_test_executable(beers-test-lp-cold-route TestBeersLpColdRoute.cpp
   DEFINITIONS
     BEERS_CHECK_LP_DIR="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances")
 beers_test(NAME beers_unit_lp_cold_route COMMAND beers-test-lp-cold-route)
+# The engine's snapshot of the environment: taken when the first engine is
+# built (values set by setenv before then are seen, later ones are not).
+beers_test_executable(beers-test-lp-env-snapshot TestBeersLpEnvSnapshot.cpp)
+beers_test(NAME beers_unit_lp_env_snapshot COMMAND beers-test-lp-env-snapshot)
 # The auxiliary LPs of the primal heuristics on the engine composite.
 beers_test_executable(beers-test-lp-heuristic-lps TestBeersLpHeuristicLps.cpp
   THREADS

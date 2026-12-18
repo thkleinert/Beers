@@ -13,16 +13,18 @@
 #include "beers/lp_iface/BeersLpRoute.h"
 
 #include <algorithm>
+#include <cassert>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
 
+#include "beers/lp/Env.h"
+#include "beers/util/env_flag.hpp"
 #include "beers/lp_iface/BeersLpColdRoute.h"
 #include "beers/lp_iface/LpEnginePresets.h"
 #include "beers/lp_iface/LpRouteTally.h"
-#include "beers/util/env_flag.hpp"
 
 BeersLpRoutes::BeersLpRoute::BeersLpRoute(BeersLpRoutes& routes)
     : b(routes),
@@ -34,7 +36,15 @@ BeersLpRoutes::BeersLpRoute::~BeersLpRoute() = default;
 const BeersLpAdapterConfig& BeersLpAdapterConfig::get() {
   static const BeersLpAdapterConfig config = [] {
     BeersLpAdapterConfig c;
-    c.report = beers::util::beers_env_on("BEERS_LP_NODE_LP_REPORT", false);
+    // (a malformed value inside a validated entry call is an internal
+    // error, as for every switch reader: beers_env_on)
+    bool on = false;
+    const char* v = beers::lp::envValue("BEERS_LP_NODE_LP_REPORT");
+    assert(!v || beers::util::beers_env_parse_switch(v, on) ||
+           !beers::util::beers_env_validated());
+    (void)v;
+    (void)on;
+    c.report = beers::lp::envOn("BEERS_LP_NODE_LP_REPORT", false);
     return c;
   }();
   return config;
