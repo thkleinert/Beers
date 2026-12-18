@@ -31,10 +31,12 @@
 ///           presolve): the dual's verdict wins and only its work is booked.
 ///  nobody   the same with an inconclusive dual: nobody wins, the dual's
 ///           work is booked, the lanes' is not.
-///  booking  in the lane and late cases only the winning lane's work is
-///           booked (RaceOutcome::lane_work); the dual's race work stays out
-///           of its account; with no race (the dual ends inside the grace,
-///           here an hour) the dual books as without a race.
+///  booking  only the work of the participant whose answer is used is
+///           booked (bookRaceWork after the answer is chosen): the lane's in
+///           the lane case, the dual's in the late case (its answer stands
+///           although a lane was declared winner); with no race (the dual
+///           ends inside the grace, here an hour) the dual books as without
+///           a race.
 ///
 /// @author  Thomas Kleinert
 
@@ -170,14 +172,12 @@ void runCase(bool late) {
   check(race.winner > 0, tag + ": a lane won (winner " +
                              std::to_string(race.winner) + ", " +
                              race.lane_name + ")");
-  // Only the winner's work is booked: the lane's (lane_work, which the
-  // caller adds to W), not the dual's race work, which the account misses.
+  // Nothing is booked until the answer is chosen.
   check(dual_race_work > 0.0, tag + ": the dual worked inside the race");
-  check(account == 0.0, tag + ": the dual's race work is not booked (" +
+  check(account == 0.0, tag + ": the dual's race work is not booked yet (" +
                             std::to_string(account) + ")");
-  check(race.lane_work > 0.0, tag + ": the winning lane's work is booked");
-  check(race.discarded_work >= dual_race_work,
-        tag + ": the dual's race work is among the losers' work");
+  check(race.lane_work > 0.0 && race.dual_work == dual_race_work,
+        tag + ": the race returns the lane's and the dual's work");
   check(first.workAccount() == &account,
         tag + ": the caller's account is restored");
 
@@ -189,6 +189,21 @@ void runCase(bool late) {
       /*clean_resolve_only=*/false, errored, installed);
   check(installed == !late,
         tag + (late ? ": no lane basis installed" : ": the lane basis is installed"));
+  // Only the work of the participant whose answer is used is booked: the
+  // lane's when its basis was installed, else (late) the dual's.
+  const double before_booking = account;
+  double root_race = 0.0;
+  HighsLpRelaxation::bookRaceWork(options, race, installed, &root_race,
+                                  "test");
+  if (late) {
+    check(account == before_booking + dual_race_work && root_race == 0.0,
+          tag + ": the dual's answer is used, its work is booked, the "
+                "lane's is not");
+  } else {
+    check(account == before_booking && root_race == race.lane_work,
+          tag + ": the lane's answer is used, its work is booked, the "
+                "dual's is not");
+  }
   check(!errored && answer.status == LpStatus::kOptimal,
         tag + ": the first LP is optimal after the race");
   check(std::fabs(answer.objective - ref) <= 1e-7 * std::max(1.0, std::fabs(ref)),
@@ -443,7 +458,11 @@ void runNoRaceCase() {
       },
       "test", "dual simplex", /*grace=*/3600.0, &first);
   check(race.raced && !race.lanes_started, tag + ": no lane started");
-  check(race.lane_work == 0.0, tag + ": no lane work is booked");
+  double root_race = 0.0;
+  HighsLpRelaxation::bookRaceWork(options, race, race.winner > 0, &root_race,
+                                  "test");
+  check(race.lane_work == 0.0 && root_race == 0.0,
+        tag + ": no lane work is booked");
   check(account > 0.0 && account == first.accountWork() - work0,
         tag + ": the dual's work is booked on its account");
   check(first.workAccount() == &account,
@@ -503,13 +522,16 @@ void runDualWinCase(bool nobody) {
   check(race.winner == (nobody ? -1 : 0),
         tag + ": the winner is " + std::to_string(race.winner));
   check(dual_race_work > 0.0, tag + ": the dual worked inside the race");
+  double root_race = 0.0;
+  HighsLpRelaxation::bookRaceWork(options, race, race.winner > 0, &root_race,
+                                  "test");
   check(account == dual_race_work,
         tag + ": the dual's race work is booked on its account (" +
             std::to_string(account) + " vs " +
             std::to_string(dual_race_work) + ")");
-  check(race.lane_work == 0.0, tag + ": no lane work is booked");
-  check(race.discarded_work > 0.0,
-        tag + ": the lanes' work is among the losers' work");
+  check(race.lane_work == 0.0 && root_race == 0.0,
+        tag + ": no lane work is booked");
+  check(race.lanes_work > 0.0, tag + ": the lanes worked");
   check(first.workAccount() == &account,
         tag + ": the caller's account is restored");
 }

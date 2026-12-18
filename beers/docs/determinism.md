@@ -100,7 +100,7 @@ drift):
 | Analytic centre (a MIP whose model has no complementarity pairs; in the driver's MIP only when presolve or a restart removed them all) | `HighsMipSolverData::finishAnalyticCenterComputation` adds the solve's IPX work to the master worker's tally | IPX work | yes | yes, `joint` |
 | Complementarity probe LPs (serial, restart check, sniff copies, parallel side workers) | `compl_probe_.lp` where it is created (`MipSolverDataProbe.cpp`), the side workers' tallies added after their join (`RootProbe::runParallelPass`), the sniff copy in `ProbePass`; the probe's admission meter `compl_probe_.total_effort` (`RootProbe::bookEffortAndTime`, the restart check in `MipSolverDataRestart.cpp`) adds propagation work, deterministic mode only | ticks | yes | yes, `probe` |
 | Strong-duality root block LPs (first LP, EF, plain optimum) | `addSdRootAggregateModelRows`; `sd_first_lp_ticks` / `root_seed_ticks_` (`MipSolverDataRoot.cpp`) feed `root_lp_.firstlp_ticks_` | ticks | yes | yes, `sd_root` |
-| Root LP race | `HighsLpRelaxation::raceLp`: in the root LP race only the winner's work is booked. The dual simplex books its race work into a race-local tally, each lane into its own; after the join the dual's tally goes to its account (`joint` for the root LP, `sd_root` for the first LP and the EF) when the dual won or nobody did, and the winning lane's (its IPX, crossover and the LP that finishes its basis) to `root_race` when a lane won (`runRootRace`, `addSdRootAggregateModelRows`); the losers' tallies are booked nowhere | ticks and IPX work | (raced at `-j >= 2`; the winner depends on timing) | the winner's only: `root_race` holds the work of winning lanes |
+| Root LP race | `HighsLpRelaxation::raceLp`: in the root LP race only the work of the participant whose answer is used is booked. The dual simplex books its race work into a race-local tally, each lane into its own; the caller that chooses the answer books one of them (`bookRaceWork`, called by `runRootRace` and `addSdRootAggregateModelRows`): the winning lane's (its IPX, crossover and the LP that finishes its basis) to `root_race` when its basis is the answer, else the dual's to its account (`joint` for the root LP, `sd_root` for the first LP and the EF); the other tallies are booked nowhere | ticks and IPX work | (raced at `-j >= 2`; the winner depends on timing) | the used answer's only: `root_race` holds the work of lanes whose basis was used |
 | Completion (greedy) | `BilevelGreedy::ticks_used` | auxiliary clock | yes | no (heuristic) |
 | Polish | `BilevelRounding::effort_used` | auxiliary clock | yes | no |
 | PADM blocks | the block clock (`padm_block.cpp`, `BeersLpWorkClock::kBlock`) | block measure | yes | no |
@@ -116,9 +116,10 @@ drift):
 rows above booked nothing: at `-j >= 2` each IPX lane of the root LP race
 runs beside the dual simplex for the whole race, so W missed the work of an
 IPX lane that won. IPX now counts its work, and every IPX solve on an LP
-with a work account books it. In the root LP race only the winner's work is
-booked (owner's rule, 2026-12-18): the losers' work would otherwise grow the
-heuristic ledger's allowance q W with work that produced no answer.
+with a work account books it. In the root LP race only the work of the
+participant whose answer is used is booked (owner's rule, 2026-12-18): the
+others' work would otherwise grow the heuristic ledger's allowance q W with
+work that produced no answer.
 
 - *Measure* (`ipxWork`, `third_party/highs/highs/ipm/IpxWrapper.cpp`), in
   simplex ticks: 0.37 per linear solver iteration (`kktiter1 + kktiter2`)
@@ -145,13 +146,14 @@ heuristic ledger's allowance q W with work that produced no answer.
   which approach wins does: W at `-j >= 2` stays schedule-dependent, as
   before this change. Before it, the stopped dual's race work was booked
   whoever won; now it is not when a lane wins, and a lane that wins books
-  its whole solve (of the order of the root LP). The losers' work is
-  printed under `-V` on the `[root-race] losers' work ... not in W` line.
-  In the late case of the strong-duality block's first LP and EF a lane is
-  declared winner but the dual reaches its optimum before it polls the stop
-  flag; `sdBlockLpRaceAnswer` then keeps the dual's answer while W holds the
-  lane's work, not the dual's. Both amounts are deterministic for the solve
-  each belongs to.
+  its whole solve (of the order of the root LP). The others' work is
+  printed under `-V` on the `[root-race] ... answer used; others' work ...
+  not in W` line. In the late case of the strong-duality block's first LP
+  and EF a lane is declared winner but the dual reaches its optimum before
+  it polls the stop flag; `sdBlockLpRaceAnswer` keeps the dual's answer, so
+  W holds the dual's race work and not the lane's. In the main root LP
+  (`runRootRace`) a winning lane's basis is always installed, so there the
+  lane's work is booked and the dual's is not.
   The analytic centre's work is booked when the
   root waits for it and, on an earlier return of the root evaluation, when
   that evaluation's task group has waited for the task

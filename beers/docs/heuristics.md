@@ -650,7 +650,8 @@ heuristic excluded ("Heuristics report", [determinism.md](determinism.md),
 W over before every heuristic call (`MipHeuristicHook::noteSolveWork`) and
 marks the end of the first root evaluation (`noteRootEnd`). W is in effort
 seconds of ticks in both modes. It includes IPX and crossover work; in the
-root LP race at `-j` >= 2 only the winner's work is booked
+root LP race at `-j` >= 2 only the work of the participant whose answer is
+used is booked
 ([determinism.md](determinism.md), "IPX and crossover work").
 
 **Two accounts.** Each has an offset for the root; in the tree it keeps

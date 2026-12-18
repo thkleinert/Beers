@@ -527,12 +527,11 @@ HighsLpRelaxation::RaceOutcome HighsLpRelaxation::raceLp(
       if (armed) shared.lane_stop.store(true, std::memory_order_release);
     }
   } stop_on_unwind(*shared);
-  // In the root LP race only the winner's work is booked.  The dual books
-  // its race work into this tally instead of its work account; when the
-  // race is decided the tally goes to the account unless a lane won (then
-  // only that lane's work is booked, out.lane_work).  Destroyed before the
-  // joiner on an exception: the account is restored and the dual's work
-  // booked.
+  // Only the work of the participant whose answer is used is booked.  The
+  // dual books its race work into this tally instead of its work account;
+  // the caller that chooses the answer books it or the winning lane's
+  // (bookRaceWork).  Destroyed before the joiner on an exception: the
+  // account is restored and the dual's work booked.
   struct DualRaceTally {
     BeersObjectLp* lp = nullptr;
     double* account = nullptr;
@@ -579,19 +578,11 @@ HighsLpRelaxation::RaceOutcome HighsLpRelaxation::raceLp(
   }
   joiner.join();
   const int winner = shared->winner.load();
-  {
-    double* account = dual_tally.account;
-    dual_tally.close();
-    double lanes_work = 0.0;
-    for (const RootRaceLane& lane : lanes) lanes_work += lane.work;
-    if (winner > 0) {
-      out.lane_work = lanes[winner - 1].work;
-      out.discarded_work = lanes_work - out.lane_work + dual_tally.work;
-    } else {
-      if (account) *account += dual_tally.work;
-      out.discarded_work = lanes_work;
-    }
-  }
+  out.dual_account = dual_tally.account;
+  dual_tally.close();
+  out.dual_work = dual_tally.work;
+  for (const RootRaceLane& lane : lanes) out.lanes_work += lane.work;
+  if (winner > 0) out.lane_work = lanes[winner - 1].work;
   out.raced = true;
   out.dual_result = dual_result;
   out.dual_wall = dual_wall;
@@ -642,10 +633,6 @@ HighsLpRelaxation::RaceOutcome HighsLpRelaxation::raceLp(
                    work.c_str(), lane.wall,
                    winner == (int)k + 1 ? "  <- winner" : "");
     }
-    highsLogUser(mo.log_options, HighsLogType::kInfo,
-                 "[root-race] %slosers' work %.3f effort-s, not in W\n",
-                 tag.c_str(),
-                 out.discarded_work / beers::util::det_ticks_per_sec());
   }
   out.winner = winner;
   if (winner > 0) {
@@ -665,6 +652,30 @@ HighsLpRelaxation::RaceOutcome HighsLpRelaxation::raceLp(
   return out;
 }
 
+void HighsLpRelaxation::bookRaceWork(const HighsOptions& mo,
+                                     const RaceOutcome& race,
+                                     bool lane_answer_used,
+                                     double* lane_account,
+                                     const std::string& what) {
+  if (!race.raced) return;
+  double booked = 0.0;
+  if (lane_answer_used) {
+    booked = race.lane_work;
+    if (lane_account) *lane_account += booked;
+  } else {
+    booked = race.dual_work;
+    if (race.dual_account) *race.dual_account += booked;
+  }
+  if (rootRaceLog() && race.lanes_started)
+    highsLogUser(mo.log_options, HighsLogType::kInfo,
+                 "[root-race] %s%s answer used; others' work %.3f effort-s, "
+                 "not in W\n",
+                 what.empty() ? "" : (what + ": ").c_str(),
+                 lane_answer_used ? race.lane_name.c_str() : "dual",
+                 (race.lanes_work + race.dual_work - booked) /
+                     beers::util::det_ticks_per_sec());
+}
+
 const LpSolveResult& HighsLpRelaxation::runRootRace(
     const LpSolveRequest& request, bool warm_start) {
   const HighsOptions& mo = *mipsolver.options_mip_;
@@ -681,9 +692,12 @@ const LpSolveResult& HighsLpRelaxation::runRootRace(
         return solveLpWith(request.method, dual_hints, /*trace=*/true, stop);
       },
       std::string(), root_lp_.method, kRootRaceGraceSecs, &lp_object_);
-  // The winning lane's work is the solve's own where this relaxation's is.
-  if (work_tally_)
-    mipsolver.mipdata_->counters_.solve_work.root_race += race.lane_work;
+  // A winning lane's basis is the answer; its work is the solve's own where
+  // this relaxation's is.
+  bookRaceWork(mo, race, race.winner > 0,
+               work_tally_ ? &mipsolver.mipdata_->counters_.solve_work.root_race
+                           : nullptr,
+               std::string());
   if (race.winner > 0) {
     // A lane won: install its basis and re-solve warm so lpsolver's internal
     // state is consistent (the iteration-limit IPM fallback below does the

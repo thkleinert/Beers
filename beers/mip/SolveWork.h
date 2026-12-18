@@ -28,9 +28,10 @@
  *   - the complementarity probe LPs (serial, side workers, the sniff LP):
  *     `probe`;
  *   - the strong-duality root block's LPs: `sd_root`;
- *   - the winning lane of the root LP race: `root_race` (in the race only
- *     the winner's work is booked; a dual that wins books into its own
- *     account, the losers book nothing).
+ *   - the root LP race: only the work of the participant whose answer is
+ *     used is booked; a lane whose basis is used into `root_race`, a dual
+ *     whose answer is used into its own account, the others nowhere
+ *     (HighsLpRelaxation::bookRaceWork).
  * Not in W: MIP presolve and the separators' own work (neither books any
  * work), domain propagation (counted in its own units), the repair LPs of
  * the acceptance gate, the root lambda overlay, the user-solution dual
@@ -71,7 +72,7 @@ struct SolveWorkParts {
   double completion = 0.0;  // leaf lambda completions
   double probe = 0.0;       // complementarity probe LPs
   double sd_root = 0.0;     // strong-duality root block LPs
-  double root_race = 0.0;   // winning root LP race lanes
+  double root_race = 0.0;   // root LP race lanes whose basis was used
   // Who did the first four parts (not added to the total): the master
   // worker, the other tree workers as of the last sync point, and the
   // workers already destroyed.

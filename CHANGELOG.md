@@ -91,8 +91,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   solver iterations they price each IPX solve in simplex ticks, so the
   recovery IPM, the analytic centre and an IPX lane that wins the root LP
   race at `-j >= 2` are part of W and of the heuristic ledger's allowance
-  q W. In the root LP race only the winner's work is booked: the stopped
-  lanes, and the dual simplex when a lane wins, book nothing into W.
+  q W. In the root LP race only the work of the participant whose answer is
+  used is booked: the other lanes, and the dual simplex when a lane's basis
+  is used, book nothing into W.
 - The Beers parts of the solving report and of the log table's lines are
   helpers next to the forked MIP solver: the report's line shapes
   (`ReportRows::num`, `HighsMipSolver::reportRows`), the -V preparation
