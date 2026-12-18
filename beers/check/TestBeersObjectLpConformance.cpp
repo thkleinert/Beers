@@ -2,7 +2,7 @@
 // suite.
 #include "BeersObjectLpTestSupport.hpp"
 
-// ---- Stage 5a: LP-neutral conformance suite --------------------------
+// ---- LP-neutral conformance suite -------------------------------------
 // Every case below uses the neutral API only and runs over every LP
 // compiled into the build.
 // It asserts LP-independent truths -- optima, statuses, sign
@@ -1663,8 +1663,8 @@ TEST_CASE("LpIfaceConformanceCrossedBoundsWarm", "[lp_iface]") {
 // A row-wise HighsLp built by hand, with the matrix's own num_col_ /
 // num_row_ left unset (as the follower recession check builds its direction
 // LP): Highs::passModel takes the dimensions from the LP, so every LP's
-// load must too.  Before stage 5b fromHighsLp transposed with the matrix's
-// zero dimensions, dropped every entry, and CPLEX refused the load.
+// load must too: a transposition with the matrix's zero dimensions drops
+// every entry.
 TEST_CASE("LpIfaceConformanceRowwiseHighsLp", "[lp_iface]") {
   // max x0 + x1  s.t.  x0 + 2 x1 <= 4,  3 x0 + x1 <= 6,  x >= 0:
   // optimum at (8/5, 6/5), objective 14/5.
@@ -1710,8 +1710,7 @@ TEST_CASE("LpIfaceConformanceRowwiseHighsLp", "[lp_iface]") {
 // a_i x <= b_i on a box and their sum >= sum b_i + 1.  With no cutoff in
 // the request, no LP may report kObjectiveCutoff.  CPLEX's barrier
 // stops with CPX_STAT_ABORT_DUAL_OBJ_LIM when its objective leaves
-// CPX_PARAM_BAROBJRNG (the stage 5b review saw it on 14 of 56 forced M7
-// recoveries on eil33-2_0_100); that is no certificate and maps to kUnknown.
+// CPX_PARAM_BAROBJRNG; that is no certificate and maps to kUnknown.
 static LpModel divergingInfeasibleLp() {
   const LpIndex n = 20, m = 20;
   LpModel model;

@@ -3,16 +3,16 @@
 #include "BeersObjectLpTestSupport.hpp"
 
 // ---- Backend-neutral conformance: views against queries -------------------
-// Uses only the neutral API, so stage 5 can run it over every LP.
+// Uses only the neutral API.
 
 
 
-// The lambda-cleanup LP's pattern (stage 3): one persistent LP configured
-// once (log off, presolve off, a sticky iteration limit), edited and re-solved warm, with a cumulative work
-// deadline on every solve and a cold retry.  Before stage 3 it was a raw
-// Highs solved through runAuxiliary() (rawSerialRun() here) with a
-// tick-clamp callback installed once; the factory instance with
-// LpThreads::kSerial and work_deadline must match it bitwise.  Run on a thread of a -j 2 scheduler, where a
+// The lambda-cleanup LP's pattern: one persistent LP configured once (log
+// off, presolve off, a sticky iteration limit), edited and re-solved warm,
+// with a cumulative work deadline on every solve and a cold retry.  The
+// factory instance with LpThreads::kSerial and work_deadline must match,
+// bitwise, a raw Highs solved through runAuxiliary() (rawSerialRun() here)
+// with a tick-clamp callback installed once.  Run on a thread of a -j 2 scheduler, where a
 // hard-coded threads=1 would be refused.
 TEST_CASE("LpIfaceAuxiliaryPattern", "[lp_iface]") {
   const int kThreads = 2;
@@ -34,7 +34,7 @@ TEST_CASE("LpIfaceAuxiliaryPattern", "[lp_iface]") {
   }
   REQUIRE(full_ticks > 0);
 
-  // Before: the raw recipe.
+  // The reference: the raw recipe.
   RawHighs raw;
   raw.setOptionValue("presolve", kHighsOffString);
   raw.setOptionValue("simplex_iteration_limit", HighsInt{10000});
@@ -112,8 +112,7 @@ TEST_CASE("LpIfaceAuxiliaryPattern", "[lp_iface]") {
   requireSameSolve(raw, raw_call, *be, be_call, result);
   REQUIRE(result.status == LpStatus::kOptimal);
 
-  // 5. The load (design note, stage 3 decision 4).  The cleanup assembles
-  // its closure row-wise and used to pass that HighsLp as is; now it
+  // 5. The load.  The cleanup assembles its closure row-wise and
   // transposes it into the column-wise LpModel, each column listing its
   // rows in increasing order.  That must be exactly the matrix HiGHS
   // builds from the row-wise HighsLp, and solve the same.
@@ -241,13 +240,13 @@ TEST_CASE("LpIfaceLoadHighsLpInto", "[lp_iface]") {
   REQUIRE(held2.col_cost_ == lp.col_cost_);
 }
 
-// The certification repair LP's pattern (stage 4a, M10): a fresh instance
+// The certification repair LP's pattern: a fresh instance
 // on the optimizeLp entry with the MIP's profiling target; the primal
 // feasibility tolerance, dual simplex, presolve left to the LP and the
 // serial thread policy as settings; every solve with the remaining wall time
-// and, when capped, a work limit relative to its own start.  Before: a raw
-// Highs with the same options but no thread policy, and a tick-clamp
-// callback started only for a capped solve.  On the optimizeLp entry the
+// and, when capped, a work limit relative to its own start.  The reference
+// is a raw Highs with the same options but no thread policy, and a
+// tick-clamp callback started only for a capped solve.  On the optimizeLp entry the
 // thread policy's two option writes change nothing (the simplex reads
 // neither), so the two must agree bitwise: cold, then warm after bound
 // edits under a binding cap, then warm again uncapped.
@@ -338,12 +337,12 @@ TEST_CASE("LpIfaceRepairPattern", "[lp_iface]") {
   REQUIRE(result.status != LpStatus::kWorkLimit);
 }
 
-// The SD extended-formulation LP's pattern (stage 4a, M13): a fresh
+// The SD extended-formulation LP's pattern: a fresh
 // instance with presolve on and the serial thread policy, a loaded base
 // model, zero-cost free columns appended without nonzeros, rows appended one
 // at a time over old and new columns, one cold solve, row duals read.
-// Before: a raw default Highs with presolve on, addCols with null index
-// arrays, addRow per row and runAuxiliary.  Bitwise equal.
+// The reference: a raw default Highs with presolve on, addCols with null
+// index arrays, addRow per row and runAuxiliary.  Bitwise equal.
 TEST_CASE("LpIfaceExtendedFormulationPattern", "[lp_iface]") {
   const HighsLp lp = ifaceAvgasLp();
   const HighsInt n0 = lp.num_col_;
@@ -394,11 +393,11 @@ TEST_CASE("LpIfaceExtendedFormulationPattern", "[lp_iface]") {
   REQUIRE(be->rowDuals().size() == (size_t)be->numRows());
 }
 
-// Stage 4b, B12: the dual-vertex search's hand pivot on its dual polyhedron
+// The dual-vertex search's hand pivot on its dual polyhedron
 // LP (beers/core/dual_vertex_search.cpp).  The walk reads the basis
 // statuses and the basic header, takes tableau columns for its own ratio
 // test, installs the pivoted basis it builds (an alien basis: a fresh
-// HighsBasis before) and re-solves.  The interface sequence must be bitwise
+// HighsBasis) and re-solves.  The interface sequence must be bitwise
 // the raw one: same solves, same header, same tableau columns in the same
 // order (the ratio test breaks near-ties in that order), same pivots.
 TEST_CASE("LpIfaceDualVertexPattern", "[lp_iface]") {
@@ -412,7 +411,7 @@ TEST_CASE("LpIfaceDualVertexPattern", "[lp_iface]") {
     const HighsLp lp = ifaceMpsLp(name);
     const HighsInt num_col = lp.num_col_, num_row = lp.num_row_;
 
-    // Before: hgs_aux_lp's preamble plus the walk's scale strategy.
+    // The reference: hgs_aux_lp's preamble plus the walk's scale strategy.
     RawHighs raw;
     raw.setOptionValue("presolve", kHighsOffString);
     raw.setOptionValue("simplex_scale_strategy", HighsInt{0});
@@ -537,8 +536,8 @@ TEST_CASE("LpIfaceDualVertexPattern", "[lp_iface]") {
       }
       if (enter < 0) break;
 
-      // The pivoted basis: a fresh (alien) HighsBasis before, an inexact
-      // LpBasis now.
+      // The pivoted basis: a fresh (alien) HighsBasis for the raw solver,
+      // an inexact LpBasis for the interface.
       HighsBasis b;
       b.valid = true;
       b.col_status = raw_basis.col_status;
@@ -569,7 +568,7 @@ TEST_CASE("LpIfaceDualVertexPattern", "[lp_iface]") {
   if (builtin_order) REQUIRE(unsorted_columns > 0);
 }
 
-// Stage 4b review: the primal start (kLpCapabilityPrimalStart), greedy's
+// The primal start (kLpCapabilityPrimalStart), greedy's
 // opt-in follower warm start.  On HiGHS it is exactly Highs::setSolution
 // with the column values: a cold solve from the point is bitwise the raw
 // recipe, for a point off the optimum and at it, with presolve off (the

@@ -13,6 +13,8 @@
 # needed.
 # ---------------------------------------------------------------------------
 
+include("${CMAKE_CURRENT_SOURCE_DIR}/registration/upstream_suite.cmake")
+
 if(BUILD_BEERS)
   find_package(Python3 COMPONENTS Interpreter QUIET)
   if(NOT Python3_Interpreter_FOUND)
@@ -84,7 +86,7 @@ endforeach()
 # leaves them out of pull requests (ctest -LE beers_slow) and runs them on
 # every push to develop and main.  Shorten a test before adding it here;
 # a test belongs here when its check needs the long run.  Two more carry the
-# label in registration/lp_engine.cmake: the untuned LP agreement runs
+# label in registration/upstream_suite.cmake: the untuned LP agreement runs
 # against pristine HiGHS.
 set(_beers_slow_tests
   # A -j 4 tree to 1 000 nodes with the probe's side workers (~65 s in CI).

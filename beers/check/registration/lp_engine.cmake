@@ -564,12 +564,9 @@ endforeach()
 # std::thread themselves (see beers-test-lp-node-lp for the link rule).
 # The cases include upstream's test helpers as check/<file>.
 beers_test_executable(beers-unit-tests BeersTestMain.cpp
-  TestAuxiliarySolve.cpp TestBeersObjectLp.cpp
-  # The object LP call tests: the linker runs the test case registrations
-  # of these sources last to first, so the cases run in the order
-  # calls, node-LP queries, views, conformance.
-  TestBeersObjectLpConformance.cpp TestBeersObjectLpViews.cpp
-  TestBeersObjectLpNodeQueries.cpp TestBeersObjectLpCalls.cpp
+  TestAuxiliarySolve.cpp TestBeersObjectLp.cpp TestBeersObjectLpCalls.cpp
+  TestBeersObjectLpNodeQueries.cpp TestBeersObjectLpViews.cpp
+  TestBeersObjectLpConformance.cpp
   TestBeersSimplex.cpp TestBeersSimplexNeutral.cpp
   TestBeersSimplexServices.cpp TestComplementarityPresolve.cpp
   TestHeuristicHookCadence.cpp TestSimplexResolve.cpp TestSquareHessian.cpp
@@ -600,53 +597,3 @@ beers_test(NAME beers_coupling_stats_per_solve
   COMMAND beers-unit-tests coupling-stats-per-solve
   WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/beers-coupling-stats-per-solve"
   TIMEOUT 300)
-
-# Upstream's unit tests (third_party/highs/check, program unit_tests)
-# against the Beers LP engine (the solver objects' simplex solver under
-# bilevel_simplex_solver=beers-lp, TestMain.cpp), without the cases that
-# check what only the built-in simplex does
-# (beers/docs/simplex_interface.md, "The HiGHS third_party/highs/check/
-# suite"): the densities of the simplex statistics, which the engine does
-# not measure, the built-in's own iteration counts and vertex, and its ray
-# construction. Their implementation-neutral forms run under both simplex
-# solvers (TestBeersSimplexNeutral.cpp).  Many cases write and delete
-# fixed file names in the working directory, so the run has its own.
-if(TARGET unit_tests)
-  set(_beers_lp_spec "")
-  foreach(_case
-      user-small-cost-scale Rays Rays-galenet Rays-464a get-fixed-lp
-      simplex-stats
-      filereader-edge-cases check-set-lp-solution)
-    string(APPEND _beers_lp_spec " ~\"${_case}\"")
-  endforeach()
-  string(STRIP "${_beers_lp_spec}" _beers_lp_spec)
-  file(MAKE_DIRECTORY
-       "${CMAKE_CURRENT_BINARY_DIR}/beers_lp_conformance_highs_suite")
-  beers_test(NAME beers_lp_conformance_highs_suite
-    COMMAND unit_tests --simplex-solver beers-lp "${_beers_lp_spec}"
-    WORKING_DIRECTORY
-      "${CMAKE_CURRENT_BINARY_DIR}/beers_lp_conformance_highs_suite"
-    TIMEOUT 10000 LABELS beers_lp_conformance)
-endif()
-
-if(BEERS_PRISTINE_LP_REFERENCE)
-  # One LP solve sequence on a raw Highs, compiled against the in-tree HiGHS
-  # here and against pristine 1.15.1 in the reference sub-build
-  # (beers/cmake/pristine-lp-reference.cmake): the outputs must be
-  # identical.  The agreement runs are in the slow tier.
-  add_executable(beers-lp-sequence-driver LpSequenceDriver.cpp)
-  target_link_libraries(beers-lp-sequence-driver PRIVATE highs)
-  # Selects the built-in simplex, the solver the reference checks.
-  target_compile_definitions(beers-lp-sequence-driver PRIVATE
-    BEERS_LP_SEQUENCE_IN_TREE)
-  # pthread_create after LTO before glibc 2.34 (helpers.cmake).
-  target_link_libraries(beers-lp-sequence-driver PRIVATE Threads::Threads)
-  set_target_properties(beers-lp-sequence-driver PROPERTIES UNITY_BUILD OFF)
-  foreach(_mode run optimizelp)
-    beers_test(NAME beers_untuned_lp_agreement_${_mode}
-      COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_untuned_agreement.py"
-        "$<TARGET_FILE:beers-lp-sequence-driver>" "${BEERS_PRISTINE_SEQUENCE_DRIVER}"
-        ${_mode} "${PROJECT_SOURCE_DIR}/third_party/highs/check/instances"
-      TIMEOUT 900 LABELS beers_slow)
-  endforeach()
-endif()

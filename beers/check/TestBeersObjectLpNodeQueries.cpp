@@ -2,7 +2,7 @@
 // (HighsLpRelaxation) uses, against a raw Highs.
 #include "BeersObjectLpTestSupport.hpp"
 
-// ---- Stage 2 additions: the queries the node LP (HighsLpRelaxation) uses --
+// ---- The queries the node LP (HighsLpRelaxation) uses ---------------------
 
 
 TEST_CASE("LpIfaceLiveSolveState", "[lp_iface]") {
