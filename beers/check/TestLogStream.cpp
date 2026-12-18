@@ -35,6 +35,7 @@
 #include <fstream>
 #include <iostream>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <unistd.h>
 
@@ -93,7 +94,8 @@ struct Solve {
 // set, no stream is set, and the options add log_to_console=false and
 // log_file=<log_file>: `log` gets the file's text.
 Solve solveWithStream(const std::string& instance, bool console,
-                      const std::string& log_file = "", bool quiet = false) {
+                      const std::string& log_file = "", bool quiet = false,
+                      const std::string& first_log_file = "") {
   Solve r;
   const char* dir = std::getenv("TMPDIR");
   const std::string path = std::string(dir && *dir ? dir : "/tmp") +
@@ -129,6 +131,8 @@ Solve solveWithStream(const std::string& instance, bool console,
     if (quiet) options.add_highs_option("output_flag", "false");
     if (!log_file.empty()) {
       options.add_highs_option("log_to_console", "false");
+      if (!first_log_file.empty())
+        options.add_highs_option("log_file", first_log_file);
       options.add_highs_option("log_file", log_file);
     }
     solver.solve(options);
@@ -145,6 +149,7 @@ Solve solveWithStream(const std::string& instance, bool console,
   std::remove(path.c_str());
   r.log = log_file.empty() ? log.str() : readFile(log_file);
   if (!log_file.empty()) std::remove(log_file.c_str());
+  if (!first_log_file.empty()) std::remove(first_log_file.c_str());
   return r;
 }
 
@@ -159,6 +164,21 @@ void recordLine(HighsLogType, const char* message, void* data) {
   std::lock_guard<std::mutex> lock(r.m);
   r.lines.push_back(message);
 }
+
+// A callback that throws at its first call and records the others.
+void throwingLine(HighsLogType type, const char* message, void* data) {
+  Received& r = *static_cast<Received*>(data);
+  {
+    std::lock_guard<std::mutex> lock(r.m);
+    if (r.lines.empty()) {
+      r.lines.push_back("(threw)");
+      throw std::runtime_error("log callback");
+    }
+  }
+  recordLine(type, message, data);
+}
+
+
 
 // A callback that writes through the run log itself.
 void reentrantLine(HighsLogType type, const char* message, void* data) {
@@ -304,6 +324,27 @@ int main(int argc, char** argv) {
         "sink: the log file gets the same lines");
   check(lines.file.find('\033') == std::string::npos,
         "sink: the log file gets no escape sequence");
+  // A callback that throws: the scope ends, and the lines after the throw
+  // still arrive (the first line went to the throw).
+  const SinkRun thrown = runSink(throwingLine, false);
+  check(thrown.lines.size() == 3 && thrown.lines[0] == "(threw)" &&
+            thrown.lines[1] == "bold tail\n" && thrown.lines[2] == "partial",
+        "sink: after a callback that throws, the scope ends and later "
+        "lines still arrive");
+  // Two log_file entries: applying the options closes the first file and
+  // opens the second, and the run log follows to the second.
+  const char* tmp2 = std::getenv("TMPDIR");
+  const std::string base2 = std::string(tmp2 && *tmp2 ? tmp2 : "/tmp") +
+                            "/beers-log-stream-" + std::to_string(getpid());
+  const Solve twice = solveWithStream(argv[1], true, base2 + "-second.log",
+                                      false, base2 + "-first.log");
+  check(twice.status == beers::core::StatusCode::OPTIMAL,
+        "two log files: the solve is optimal");
+  for (const char* line : kBeersLines)
+    check(twice.log.find(line) != std::string::npos,
+          "two log files: the last file holds the line '" + bare(line) + "'");
+  check(twice.log.find(kHighsLogLine) != std::string::npos,
+        "two log files: the last file holds the HiGHS-log line");
   const SinkRun reentrant = runSink(reentrantLine, false);
   check(reentrant.lines.size() == 3,
         "sink: a callback that writes through log_out() returns, and its "

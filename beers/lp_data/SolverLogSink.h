@@ -15,17 +15,19 @@
 #define BEERS_LP_DATA_SOLVER_LOG_SINK_H 1
 
 #include <cstddef>
+#include <cstdio>
 
 #include "beers/util/log_layout.hpp"
 #include "io/HighsIO.h"
 
 namespace beers {
 
-  /// Writes the run log as log options say, read once when it is built:
+  /// Writes the run log as log options say, read once when it is built
+  /// but for the log file, which it reads from the options at each write:
   /// nothing without output_flag; else to std::cout with log_to_console
   /// (styled as written), and to the log file and the log callbacks
-  /// through highsLogUser as info text without the terminal's escape
-  /// sequences.
+  /// (through highsLogUser, as info text) without the terminal's escape
+  /// sequences.  The options must outlive the sink.
   class SolverLogSink : public util::RunLogSink
   {
   public:
@@ -42,9 +44,11 @@ namespace beers {
     bool output_;
     bool console_;
     bool no_console_ = false;
-    // The options for the file and the callbacks: output_flag is output_,
-    // log_to_console is off.
-    HighsLogOptions file_and_callbacks_;
+    // The options' log file, read at each write (never a copy of it).
+    FILE* const* log_file_;
+    // The options for the callbacks: output_flag is output_, no console,
+    // no log file.
+    HighsLogOptions callbacks_;
   };
 
   /// The sink of a solve entry's solver object, installed while the scope

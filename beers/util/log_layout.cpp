@@ -716,17 +716,36 @@ namespace beers::util
           sink = st.sink;
           if (sink) ++st.delivering;
         }
-        inside_ = true;
-        if (sink)
-          sink->write(line_.data(), line_.size());
-        else
-          std::cout.write(line_.data(), std::streamsize(line_.size()));
-        inside_ = false;
-        line_.clear();
-        if (sink)
+        // Undone on every exit, a throw included: the line goes, this
+        // thread is no longer inside the sink, the delivery is uncounted.
+        struct Done
+        {
+          SinkBuffer& b;
+          SinkState& st;
+          bool counted;
+          ~Done()
           {
+            b.inside_ = false;
+            b.line_.clear();
+            if (!counted) return;
             std::lock_guard<std::mutex> lk(st.m);
             if (--st.delivering == 0) st.idle.notify_all();
+          }
+        } done{*this, st, sink != nullptr};
+        inside_ = true;
+        // An exception from the sink (a log callback that throws) is
+        // dropped here: a log line must not end the solve, and through the
+        // ostream it would leave the run log's stream bad for the rest of
+        // the solve.  The line is lost for what the sink had not written.
+        try
+          {
+            if (sink)
+              sink->write(line_.data(), line_.size());
+            else
+              std::cout.write(line_.data(), std::streamsize(line_.size()));
+          }
+        catch (...)
+          {
           }
       }
       std::string line_;
