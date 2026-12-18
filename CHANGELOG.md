@@ -86,6 +86,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- `beers_unit_probe_capout` reads the probe pass's cap-out counters from
+  the pass (`ProbePass::testHooks()`) and checks that the census line
+  states the same counters.
 - `reference_optima.txt` holds infeasible and unbounded answers next to
   optima, and `check_kkt_bounds.py` accepts a run that reports the known
   status; three instance tests (`beers_synth_unbrel_infeasible`,

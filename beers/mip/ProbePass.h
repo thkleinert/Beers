@@ -209,6 +209,20 @@ class ProbePass {
             const ProbePassConfig& config, const ProbePassOutputs& outputs);
   bool run();
 
+  // What only the tests read: the cap-out fallback's counters of the pass
+  // (the census line's capout_pauses and miss_repauses).  A view of the
+  // pass; it holds no state of its own.
+  class TestHooks {
+   public:
+    explicit TestHooks(const ProbePass& pass) : pass_(pass) {}
+    size_t capoutPauses() const { return pass_.capout_pauses; }
+    size_t capoutMissRepauses() const { return pass_.capout_miss_repauses; }
+
+   private:
+    const ProbePass& pass_;
+  };
+  TestHooks testHooks() const { return TestHooks(*this); }
+
  private:
   // One point of the yield curve (see dbg_yield).
   struct YieldPt {

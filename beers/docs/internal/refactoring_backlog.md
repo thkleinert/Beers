@@ -160,11 +160,13 @@ No structural item is open.
 
 ## Tests (`beers/check`)
 
-- **Tests that read verdicts from logs.** `TestProbeCapout` calls the probe
-  pass directly but reads its counters from a trace file; three environment
-  switches that exist for tests sit in production code (`solver.cpp`,
-  `beers/app/command_line.cpp`, `SdCapBoundCuts.cpp`); about ten parameter variables stay
-  alive because tests use them.
+- **`BEERS_FACE_CANON_ITERS` exists for one test.** The face LP's iteration
+  cap (default 20000, `LpRelaxationFace.cpp`) is set to 0 only by
+  `beers_face_iteration_fallback`, a library test program in its own
+  process. A fixed constant needs a cap through the face-point call
+  (`ComplementarityBranching.cpp` to `HighsLpRelaxation::faceCanonicalPoint`)
+  or a process-wide test hook, and the name joins the retired names
+  (`feature_controls.cpp`).
 - **Shared test support is adopted by a third of the checkers.**
   `beers_check_lib.py` serves 11 of 32 Python checkers; four assertion
   styles and six private copies remain in the C++ programs.
@@ -205,3 +207,20 @@ views them. The lambda probe's node routine (`lambdaProbeNode`) reads the solver
 through `PairModelView` but changes the node's `HighsDomain`, whose
 propagation reaches the MIP data through the domain's solver pointer, so the
 probe runs only inside a MIP solve.
+
+The environment switches that tests set reach the `beers` executable in
+the tests that use them, so a programmatic seam cannot replace them:
+`BEERS_TEST_PADM_LANES_SEQUENTIAL` (`check_deterministic_backend.py`),
+`BEERS_TEST_PADM_NODE_FREQ` (`check_node_padm_budget.py`,
+`check_feature_controls.py`, `check_node_hook_parallel.py`) and
+`BEERS_SD_CAPBOUND_MUT` (`beers_synth_sdjoint_capmut0.1`, a mutation test).
+Of the per-solve settings (`env_snapshot.h`), the determinism pair
+(`BEERS_DETERMINISTIC`, `BEERS_TICKS_PER_SEC`) is the run's work clock, and
+`BEERS_COMPL_FBBT_ROUNDS`, `BEERS_DVS_TIME`, `BEERS_LAMBDA_CLEANUP_NONCAND_W`,
+`BEERS_PADM_PROBE` and `BEERS_SD_GATE_MIX` are set by tests that run the
+executable; `BEERS_NODE_HEUR_DRY_MAX` belongs to the heuristic drivers'
+budget rules, and `BEERS_BRANCH_LEVERAGE_FRAC` is also the lever of
+`compl_branching_ab.sh`. `TestProbeCapout` reads the probe pass's counters
+from `ProbePass::testHooks()`; the sequence of solves behind them exists
+only as census lines (`BEERS_LP_PROBE_LOG`), which the test reads, since an
+in-memory record would be pass state kept for a test.
