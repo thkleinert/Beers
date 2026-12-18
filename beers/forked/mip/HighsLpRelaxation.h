@@ -912,9 +912,13 @@ class HighsLpRelaxation {
     double lane_ipm_wall = 0.0;
     double lane_crossover_wall = 0.0;
     LpBasis lane_basis;  // the winning lane's basis, statuses only
-    // The LP work of every lane (BeersObjectLp::effort units), booked by
-    // the lanes on their threads and added up after the join.
+    // In the root LP race only the winner's work is booked: the work
+    // (BeersObjectLp::accountWork units) of the winning lane, which the
+    // caller adds to W (0 when the dual won or nobody did; the dual's race
+    // work then went to its own account), and the losers' work, booked
+    // nowhere (the lanes', and the dual's when a lane won).
     double lane_work = 0.0;
+    double discarded_work = 0.0;
   };
   // Grace period: the dual runs alone this long before the lanes start
   // (wall clock).  `lane_finish_hints`: the hints under which the node-LP
@@ -928,7 +932,7 @@ class HighsLpRelaxation {
       const LpSettings& lane_settings, double objective_cutoff,
       const std::function<LpSolveResult(const std::atomic<bool>*)>& dual_solve,
       const std::string& what, const std::string& dual_label,
-      double grace = kRootRaceGraceSecs);
+      double grace = kRootRaceGraceSecs, BeersObjectLp* dual_lp = nullptr);
   static uint32_t rootRaceFinishHints(const HighsMipSolver& mipsolver);
   // The reason shared by both races to stay out (nullptr: none): the
   // switch, an IPM request (mip_lp_solver), a sub-MIP, a restart, a model

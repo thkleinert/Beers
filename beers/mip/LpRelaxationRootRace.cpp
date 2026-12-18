@@ -222,7 +222,8 @@ HighsLpRelaxation::RaceOutcome HighsLpRelaxation::raceLp(
     const HighsOptions& mo, const HighsTimer& timer, uint32_t lane_finish_hints,
     const HighsLp& lp, const LpSettings& lane_settings, double objective_cutoff,
     const std::function<LpSolveResult(const std::atomic<bool>*)>& dual_solve,
-    const std::string& what, const std::string& dual_label, double grace) {
+    const std::string& what, const std::string& dual_label, double grace,
+    BeersObjectLp* dual_lp) {
   RaceOutcome out;
   // -V trace prefix: empty for the main root LP, "first LP: " for the
   // strong-duality block's first LP.
@@ -526,6 +527,33 @@ HighsLpRelaxation::RaceOutcome HighsLpRelaxation::raceLp(
       if (armed) shared.lane_stop.store(true, std::memory_order_release);
     }
   } stop_on_unwind(*shared);
+  // In the root LP race only the winner's work is booked.  The dual books
+  // its race work into this tally instead of its work account; when the
+  // race is decided the tally goes to the account unless a lane won (then
+  // only that lane's work is booked, out.lane_work).  Destroyed before the
+  // joiner on an exception: the account is restored and the dual's work
+  // booked.
+  struct DualRaceTally {
+    BeersObjectLp* lp = nullptr;
+    double* account = nullptr;
+    double work = 0.0;
+    // Restores the account; the dual's race work is in `work`.
+    void close() {
+      if (!account) return;
+      lp->setWorkAccount(account);
+      account = nullptr;
+    }
+    ~DualRaceTally() {
+      double* to = account;
+      close();
+      if (to) *to += work;
+    }
+  } dual_tally;
+  if (dual_lp && dual_lp->workAccount()) {
+    dual_tally.lp = dual_lp;
+    dual_tally.account = dual_lp->workAccount();
+    dual_lp->setWorkAccount(&dual_tally.work);
+  }
   const LpSolveResult dual_result = dual_solve(&shared->dual_stop);
   stop_on_unwind.armed = false;
   const double dual_wall = timer.read() - race_t0;
@@ -550,7 +578,20 @@ HighsLpRelaxation::RaceOutcome HighsLpRelaxation::raceLp(
     shared->lane_stop.store(true, std::memory_order_release);
   }
   joiner.join();
-  for (const RootRaceLane& lane : lanes) out.lane_work += lane.work;
+  const int winner = shared->winner.load();
+  {
+    double* account = dual_tally.account;
+    dual_tally.close();
+    double lanes_work = 0.0;
+    for (const RootRaceLane& lane : lanes) lanes_work += lane.work;
+    if (winner > 0) {
+      out.lane_work = lanes[winner - 1].work;
+      out.discarded_work = lanes_work - out.lane_work + dual_tally.work;
+    } else {
+      if (account) *account += dual_tally.work;
+      out.discarded_work = lanes_work;
+    }
+  }
   out.raced = true;
   out.dual_result = dual_result;
   out.dual_wall = dual_wall;
@@ -564,7 +605,6 @@ HighsLpRelaxation::RaceOutcome HighsLpRelaxation::raceLp(
                    lpStatusToString(dual_status), (int)dual_iters, dual_wall);
     return out;
   }
-  const int winner = shared->winner.load();
   if (rootRaceLog()) {
     highsLogUser(mo.log_options, HighsLogType::kInfo,
                  "[root-race] %slane %s: %s, %d iterations, %.2fs (lanes "
@@ -602,6 +642,9 @@ HighsLpRelaxation::RaceOutcome HighsLpRelaxation::raceLp(
                    work.c_str(), lane.wall,
                    winner == (int)k + 1 ? "  <- winner" : "");
     }
+    highsLogUser(mo.log_options, HighsLogType::kInfo,
+                 "[root-race] %slosers' work %.3f effort-s, not in W\n",
+                 tag.c_str(), out.discarded_work / beers::core::det_ticks_per_sec());
   }
   out.winner = winner;
   if (winner > 0) {
@@ -636,8 +679,8 @@ const LpSolveResult& HighsLpRelaxation::runRootRace(
       [&](const std::atomic<bool>* stop) {
         return solveLpWith(request.method, dual_hints, /*trace=*/true, stop);
       },
-      std::string(), root_lp_.method);
-  // The lanes' work is the solve's own where this relaxation's is.
+      std::string(), root_lp_.method, kRootRaceGraceSecs, &lp_object_);
+  // The winning lane's work is the solve's own where this relaxation's is.
   if (work_tally_)
     mipsolver.mipdata_->counters_.solve_work.root_race += race.lane_work;
   if (race.winner > 0) {

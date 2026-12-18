@@ -1272,7 +1272,8 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
               result.call_status = LpReturn::kError;
             return result;
           },
-          "first LP", "dual simplex");
+          "first LP", "dual simplex",
+          HighsLpRelaxation::kRootRaceGraceSecs, &*first);
       mipdata.counters_.solve_work.root_race += race.lane_work;
       bool first_lane_installed = false;
       first_result = sdBlockLpRaceAnswer(
@@ -1423,7 +1424,8 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
                 result.call_status = LpReturn::kError;
               return result;
             },
-            "EF", "dual simplex");
+            "EF", "dual simplex",
+            HighsLpRelaxation::kRootRaceGraceSecs, &*ef);
         mipdata.counters_.solve_work.root_race += race.lane_work;
         ef_result = sdBlockLpRaceAnswer(
             *ef, race, "EF",
