@@ -658,22 +658,11 @@ LpReturn BeersSimplexRoutesHost::Host::reduceModel(double time_limit,
       r->component.matrix_edits;
   reduction.work = effort() - effort_before;
   reduction.booked = true;
-  switch (status) {
-    case HighsPresolveStatus::kInfeasible:
-      reduction.decided = LpStatus::kInfeasible;
-      return LpReturn::kOk;
-    case HighsPresolveStatus::kUnboundedOrInfeasible:
-      reduction.decided = LpStatus::kUnboundedOrInfeasible;
-      return LpReturn::kOk;
-    case HighsPresolveStatus::kTimeout:
-      reduction.decided = LpStatus::kTimeLimit;
-      return LpReturn::kOk;
-    case HighsPresolveStatus::kNotReduced:
-    case HighsPresolveStatus::kReduced:
-    case HighsPresolveStatus::kReducedToEmpty:
-      break;
-    default:
-      return LpReturn::kError;
+  const LpStatus decided = lp_iface_conversions::reductionStatusOf(status);
+  if (decided == LpStatus::kError) return LpReturn::kError;
+  if (decided != LpStatus::kNotSolved) {
+    reduction.decided = decided;
+    return LpReturn::kOk;
   }
   HighsLp& reduced = r->component.getReducedProblem();
   if (status == HighsPresolveStatus::kReducedToEmpty) {
@@ -1291,9 +1280,8 @@ size_t BeersSimplexRoutesHost::retainedBytes() const {
 HighsStatus BeersSimplexRoutesHost::putRetainedIterate(const uint32_t hints) {
   if (!routes_) return HighsStatus::kWarning;
   syncTolerances();
-  return routes_->saveIterateForHints(hints) == LpReturn::kOk
-             ? HighsStatus::kOk
-             : HighsStatus::kWarning;
+  return lp_iface_conversions::callStatusOf(
+      routes_->saveIterateForHints(hints));
 }
 
 void BeersSimplexRoutesHost::deferDualExport() {
@@ -1316,7 +1304,7 @@ bool BeersSimplexRoutesHost::basisInverseRowDense(const HighsLp& /*lp*/,
   if (!routes_ || !routes_->hasLive()) return false;
   LpReturn lp_status = LpReturn::kOk;
   routes_->basisInverseRowDense(LpIndex(row), row_vector, lp_status);
-  status = lp_status == LpReturn::kOk ? HighsStatus::kOk : HighsStatus::kError;
+  status = lp_iface_conversions::callStatusOf(lp_status);
   return true;
 }
 
@@ -1328,7 +1316,7 @@ bool BeersSimplexRoutesHost::reducedRow(const HighsLp& lp, const HighsInt row,
   LpReturn lp_status = LpReturn::kOk;
   routes_->tableauRowDense(LpIndex(row), row_vector, basis_inverse_row,
                            lp_status);
-  status = lp_status == LpReturn::kOk ? HighsStatus::kOk : HighsStatus::kError;
+  status = lp_iface_conversions::callStatusOf(lp_status);
   if (lp_status != LpReturn::kOk) {
     if (num_nz) *num_nz = 0;
     return true;
@@ -1350,7 +1338,7 @@ bool BeersSimplexRoutesHost::reducedColumn(const HighsLp& lp, const HighsInt col
   if (!routes_ || !routes_->hasLive()) return false;
   LpReturn lp_status = LpReturn::kOk;
   routes_->tableauColumnDense(LpIndex(col), col_vector, lp_status);
-  status = lp_status == LpReturn::kOk ? HighsStatus::kOk : HighsStatus::kError;
+  status = lp_iface_conversions::callStatusOf(lp_status);
   if (num_nz) {
     *num_nz = 0;
     if (lp_status == LpReturn::kOk)

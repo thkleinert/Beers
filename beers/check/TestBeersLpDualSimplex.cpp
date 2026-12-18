@@ -1286,6 +1286,121 @@ void testBoundAndVerifyKernels() {
   check(std::fabs(ds.objective() - 3) <= 1e-12, "kernels: verified objective " + fmt(ds.objective()));
 }
 
+// The Farkas test and its check, called directly (test hooks) on the slack
+// basis of min x0 + x1, x0 + x1 >= 2 + g, x0 - x1 <= 10, x0, x1 in [0, 1]
+// (stopped by the iteration cap before the first iteration: both logicals
+// basic, the columns at their lower bounds, the first row's logical below
+// its lower bound).  The multipliers ybar = (1, 0) (original units) give
+// the bound M = -(2 + g) + 1 + 1 = -g on the violation; certified
+// (kProven) when it holds with every bound relaxed by tolP, i.e. -g + tolP
+// (|z_x0| + |z_x1| + |z_logical|) = -g + 3 tolP < 0.
+//  - g = 1: the test of position 0 below its lower bound, and the check of
+//    (1, 0), are proven, and the exported ray has the first row alone; the
+//    check of (2, 0) (a positive multiple) is proven as well, the second
+//    row's entry of (1, 3) is dropped (its logical is basic) and the rest
+//    proven;
+//  - the wrong direction: the test above the upper bound, and the check of
+//    (-1, 0), lean on the first row's infinite upper side: kVoid, no ray;
+//  - with x0, x1 in [0, 3] the same vector bounds nothing (M = -3 + 6 > 0):
+//    kMargin, no ray;
+//  - the tolerance edge: g = 2 tolP gives kMargin (the relaxed bounds
+//    reach the row), g = 6 tolP kProven, for the test and the check alike;
+//  - rows of different scales, where only the right ratio of the two
+//    multipliers is a certificate: 1e3 x0 + 1e3 x1 >= 3e3, x1 <= 0.5 (a
+//    row), x0 in [0, 2], x1 in [-1e4, 1e4], from the basis {x1, the first
+//    row's logical} with x0 and the second row's logical at their upper
+//    bounds.  ybar = (1e-3, -1) cancels on x1 and bounds the violation by
+//    2 - 3 + 0.5 < 0: proven with the first row's logical leaving, and the
+//    exported ray is -ybar; (1e-3, -1e-3) leaves x1 the entry 0.999 times
+//    its bound 1e4: a margin.  The hook scales ybar per row (the engine
+//    scales the two rows differently, by powers of two), so a wrong scaling
+//    leaves x1 an entry of at least half that size: no proof.
+void testFarkasHooks() {
+  using Farkas = DualSimplex::TestHooks::Farkas;
+  const double tolP = Tolerances().primal;
+  struct Prepared {
+    DualSimplex ds;
+    explicit Prepared(double g, double cu) {
+      Dense A{2, 2, {1, 1, 1, -1}};
+      const LpModel md = toModel(A, {1, 1}, {0, 0}, {cu, cu}, {2 + g, -inf}, {inf, 10});
+      ds.load(md);
+      ds.testHooks().iterationCap = 0;
+      const Result r = ds.solveFromBasis(LpBasis(), Request());
+      check(r.status == Status::kIterationLimit && r.iterations == 0 && ds.hasState(),
+            "farkas-hooks: capped at the slack basis (" + std::string(statusName(r.status)) + ")");
+    }
+  };
+  auto rayRows = [](DualSimplex& ds) {
+    LpSparseVector ray;
+    std::vector<int> rows;
+    if (!ds.farkasRay(ray)) return rows;
+    for (int a = 0; a < ray.count; ++a)
+      if (ray.array[size_t(ray.index[size_t(a)])] != 0) rows.push_back(ray.index[size_t(a)]);
+    return rows;
+  };
+  {
+    Prepared p(1.0, 1.0);
+    check(p.ds.testHooks().farkasTest(0, -1.0) == Farkas::kProven, "farkas-hooks: true ray not proven by the test");
+    check(rayRows(p.ds) == std::vector<int>{0}, "farkas-hooks: the test's ray is not the first row alone");
+    check(p.ds.testHooks().farkasCheck(0, -1.0, {1, 0}) == Farkas::kProven, "farkas-hooks: (1, 0) not proven");
+    check(rayRows(p.ds) == std::vector<int>{0}, "farkas-hooks: the check's ray is not the first row alone");
+    check(p.ds.testHooks().farkasCheck(0, -1.0, {2, 0}) == Farkas::kProven, "farkas-hooks: (2, 0) not proven");
+    check(p.ds.testHooks().farkasCheck(0, -1.0, {1, 3}) == Farkas::kProven &&
+              rayRows(p.ds) == std::vector<int>{0},
+          "farkas-hooks: the basic logical's entry of (1, 3) not dropped");
+    check(p.ds.testHooks().farkasTest(0, 1.0) == Farkas::kVoid && rayRows(p.ds).empty(),
+          "farkas-hooks: the wrong direction is not void");
+    check(p.ds.testHooks().farkasCheck(0, 1.0, {-1, 0}) == Farkas::kVoid && rayRows(p.ds).empty(),
+          "farkas-hooks: (-1, 0) is not void");
+  }
+  {
+    Prepared p(1.0, 3.0);
+    check(p.ds.testHooks().farkasTest(0, -1.0) == Farkas::kMargin && rayRows(p.ds).empty(),
+          "farkas-hooks: a feasible LP's test is not a margin");
+    check(p.ds.testHooks().farkasCheck(0, -1.0, {1, 0}) == Farkas::kMargin && rayRows(p.ds).empty(),
+          "farkas-hooks: a feasible LP's check is not a margin");
+  }
+  {
+    Dense A{2, 2, {1e3, 1e3, 0, 1}};
+    const LpModel md = toModel(A, {1, 1}, {0, -1e4}, {2, 1e4}, {3e3, -inf}, {inf, 0.5});
+    DualSimplex ds;
+    ds.load(md);
+    ds.testHooks().iterationCap = 0;
+    LpBasis start;
+    start.valid = true;
+    start.exact = true;
+    start.col_status = {LpBasisStatus::kUpper, LpBasisStatus::kBasic};
+    start.row_status = {LpBasisStatus::kBasic, LpBasisStatus::kUpper};
+    const Result r = ds.solveFromBasis(start, Request());
+    check(r.iterations == 0 && ds.hasState(), "farkas-hooks scaled: prepared state");
+    // The position of the first row's logical is not known here: one of
+    // the two positions is it, the other holds x1 (its check zeroes the
+    // first row's entry and leaves x1 the entry -1 times its bound).
+    Farkas best = Farkas::kVoid;
+    LpSparseVector ray;
+    for (int pos = 0; pos < 2; ++pos)
+      if (ds.testHooks().farkasCheck(pos, -1.0, {1e-3, -1}) == Farkas::kProven) {
+        best = Farkas::kProven;
+        ds.farkasRay(ray);
+      }
+    check(best == Farkas::kProven, "farkas-hooks scaled: (1e-3, -1) not proven");
+    check(ray.count == 2 && std::fabs(ray.array[0] + 1e-3) <= 1e-15 &&
+              std::fabs(ray.array[1] - 1) <= 1e-12,
+          "farkas-hooks scaled: the exported ray is not -ybar (" + fmt(ray.array.size() > 1 ? ray.array[0] : 0) +
+              ", " + fmt(ray.array.size() > 1 ? ray.array[1] : 0) + ")");
+    for (int pos = 0; pos < 2; ++pos)
+      check(ds.testHooks().farkasCheck(pos, -1.0, {1e-3, -1e-3}) == Farkas::kMargin,
+            "farkas-hooks scaled: (1e-3, -1e-3) not a margin");
+  }
+  for (const double k : {2.0, 6.0}) {
+    const Farkas want = k < 3 ? Farkas::kMargin : Farkas::kProven;
+    const std::string tag = "farkas-hooks: g = " + fmt(k) + " tolP";
+    Prepared p(k * tolP, 1.0);
+    check(p.ds.testHooks().farkasTest(0, -1.0) == want, tag + ": test");
+    check(p.ds.testHooks().farkasCheck(0, -1.0, {1, 0}) == want, tag + ": check");
+  }
+}
+
 // Proposed test 2 (tolerance edges): min x1 + x2, a x1 + a x2 >= 2 a cu +
 // delta, x in [0, cu], at coefficient scale a in {1, 1e6, 1e-6}.  The
 // infeasibility rule is the native solver's absolute one (since 2026-11-15):
@@ -5825,6 +5940,7 @@ int main(int argc, char** argv) {
     testRatioGroup();
     testRatioPassSmall();
     testBoundAndVerifyKernels();
+    testFarkasHooks();
     testStandaloneRecovery();
     testStandaloneSingletons();
     testColdSlackPhase1();

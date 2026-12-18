@@ -28,8 +28,6 @@
 #include "mip/HighsImplications.h"
 #include "beers/mip/ComplProbeState.h"
 #include "beers/mip/CutGlobalizeState.h"
-#include "beers/mip/LambdaCleanup.h"
-#include "beers/mip/LambdaProbe.h"
 #include "beers/mip/Forward.h"
 #include "beers/mip/PairRestartState.h"
 #include "beers/mip/RepairLp.h"
@@ -135,6 +133,7 @@ std::array<char, 22> convertToPrintString(int64_t val);
 #include "beers/mip/MipDisplay.h"
 #include "beers/mip/MipLimits.h"
 #include "beers/mip/MipSolverDataTypes.h"
+#include "beers/mip/PairValuation.h"
 
 static_assert(beers::mip::MipDisplay::kNoIncumbentSource ==
                   kSolutionSourceNone,
@@ -249,17 +248,20 @@ struct HighsMipSolverData {
   // structure plus cumulative stats. Rebuilt by runSetup after every
   // (re)presolve; each search's node relaxation owns its persistent cleanup
   // LP (see LambdaCleanupWorker), keyed to this structure's generation.
-  beers::mip::LambdaCleanup lambda_cleanup_;
+  // This and the next two members are created by the constructor and live
+  // as long as the solver data; held by pointer so that this header does not
+  // include beers/mip/LambdaCleanup.h and beers/mip/LambdaProbe.h.
+  std::unique_ptr<beers::mip::LambdaCleanup> lambda_cleanup_;
   // lambda-side node probing (bilevel_lambda_probing): the pair dual-column map,
   // rebuilt by runSetup after every (re)presolve.
-  beers::mip::LambdaProbe lambda_probe_;
+  std::unique_ptr<beers::mip::LambdaProbe> lambda_probe_;
   // bilevel_root_dual_overlay (default on, root primal stack): the lambda overlay of
   // HighsSearch's node evaluation, run on the ROOT LP point (global domain)
   // right before the first-root-LP and end-of-root heuristic call points, so
   // an overlay incumbent -- the tree's node-0 "D" -- is in hand before the
   // root portfolio / fallback spend anything.  Own cleanup worker
   // (persistent LP, warm across the two calls).
-  beers::mip::LambdaCleanupWorker root_overlay_worker_;
+  std::unique_ptr<beers::mip::LambdaCleanupWorker> root_overlay_worker_;
   // The root LP's cost, its outcome flags and the evaluateRootLp scope
   // counter (see RootLpFlags).
   beers::mip::RootLpFlags root_lp_;
@@ -406,6 +408,7 @@ struct HighsMipSolverData {
   HighsDebugSol debugSolution;
 
   HighsMipSolverData(HighsMipSolver& mipsolver);
+  ~HighsMipSolverData();
 
   bool solutionRowFeasible(const std::vector<double>& solution) const;
   HighsModelStatus feasibilityJump();
@@ -570,7 +573,7 @@ struct HighsMipSolverData {
       const bool possibly_store_as_new_incumbent = true,
       bool* rejected = nullptr);
   // Postsolves a presolved point and returns the indices (in the
-  // numComplementarityPairs() space) of the presolved pairs it violates in
+  // PairValuation::numPairs() space) of the presolved pairs it violates in
   // the ORIGINAL space, by complPairBranchable: complPairViolation (the
   // residual judged in the bound-test form, as solutionFeasible does) >
   // feastol or lambda < -feastol, measured on the original pair's reference
@@ -589,8 +592,6 @@ struct HighsMipSolverData {
   // approximation.  Empty until a row is scaled.
   std::vector<double> orig_row_scale_;
   void notePresolveRowScale(HighsInt orig_row, double scale);
-  // |scale| of presolved row `row` (1 when unscaled or not an original row).
-  double presolvedRowScale(HighsInt row) const;
   // No integer columns, complementarity pairs present: the regime where
   // restart policy diverges from stock MIP. One definition for the restart
   // gates.
@@ -636,49 +637,17 @@ struct HighsMipSolverData {
   beers::mip::PairRestartState pair_restart_;
   void performRestart();
   bool checkSolution(const std::vector<double>& solution) const;
-  // One complementarity pair evaluated at a column solution (see
-  // beers::mip::ComplementarityPairValue above).
-  using ComplementarityPairValue = beers::mip::ComplementarityPairValue;
-  // Flat index space over the complementarity pairs: [0, pairs.size()) are the
-  // column pairs, the rest are the row pairs.  Callers that need to score or
-  // branch on individual pairs iterate this; callers that only need a verdict
-  // use complementarityFeasible below.
-  HighsInt numComplementarityPairs() const {
-    return static_cast<HighsInt>(mipsolver.model_->bilevel_.pairs.size() +
-                                 mipsolver.model_->bilevel_.row_pairs.size());
+  // The complementarity pairs of the current model valued at a column
+  // point, over the row-wise matrix (beers/mip/PairValuation.h): a view of
+  // this object's members.
+  beers::mip::PairValuation pairValuation() const {
+    return beers::mip::PairValuation(
+        *mipsolver.model_,
+        beers::mip::RowwiseMatrixView{ARstart_, ARindex_, ARvalue_});
   }
-  // `clampdom`, when given, first clamps every value read out of `colvalue`
-  // into that domain's column bounds, and the row activity into its row
-  // bounds.  This is the complementarity analogue of what stock HiGHS does to
-  // the integer branching point at `HighsLpRelaxation.cpp:2043` ("for the
-  // fractionality we assume that LP bounds are not violated"): a node LP with
-  // Status::kUnscaledDualFeasible returns a point that violates the node's own
-  // bounds, and measuring a disjunction on such a point reports violations
-  // that no feasible point of the node has.  Pass the local domain from a
-  // BRANCHING context, where the question is "what is still open HERE".
-  // Never pass one when certifying a candidate incumbent: `addIncumbent` and
-  // the leaf test must see the true violation, and a clamp would hide it.
-  //
-  // The residual and the branching bound stay measured against the MODEL row
-  // bounds even when clamping, because the child has to make the ORIGINAL
-  // constraint active; a node-locally tightened row bound is not a value at
-  // which the model row binds.  With the clamp in place, a violated pair
-  // provably yields a strictly tightening child (for a row pair,
-  // residual > feastol forces the model bound past the local one on the other
-  // side; for a column pair, |value| > feastol forces col_upper > 0), which is
-  // the same argument that makes integer branching safe on a bad point.
-  ComplementarityPairValue complementarityPairValue(
-      HighsInt index, const std::vector<double>& colvalue,
-      const HighsDomain* clampdom = nullptr,
-      const double* row_activity = nullptr) const;
-  // The row-pair activity sum of complementarityPairValue (before the row
-  // clamp): sum_k a_k * colVal(col_k) in row order.  `row_activity` above
-  // passes a value computed by this function for the same (row, colvalue,
-  // clampdom), e.g. cached because no input of the sum changed
-  // (BEERS_LAMBDA_CLEANUP_PV_INCR); the result is then bitwise the same.
-  double complementarityRowActivity(HighsInt row,
-                                    const std::vector<double>& colvalue,
-                                    const HighsDomain* clampdom) const;
+  // What the lambda clean-up and the lambda probe read of this object
+  // (beers/mip/PairModelView.h): a view of its members.
+  beers::mip::PairModelView pairModelView() const;
   // True when no pair is violated by more than feastol.  Optionally reports
   // the number of violated pairs and the largest violation over all pairs (the
   // display line's #Viol / MaxViol); requesting either forces a full sweep,

@@ -62,31 +62,6 @@ drivers and the state it reads, not the whole `HeuristicManager`. No structural 
 
 ## MIP layer (`beers/mip`, `beers/forked/mip`)
 
-- **`LambdaCleanup.h` and `LambdaProbe.h` in `HighsMipSolverData.h`.**
-  `lambda_cleanup_`, `lambda_probe_` and `root_overlay_worker_` are members
-  by value.  Owned pointers alone would not keep the two headers from the
-  includers: `HighsSearch.h` (a `LambdaProbeWorker` by value) and
-  `UserSolutionState.h` (a `LambdaCleanupWorker` by value) include them too.
-  Keeping the two headers from the includers takes the workers out of
-  those two headers as well.
-- **Pair model view.** `LambdaCleanup` and `LambdaProbe` take the whole
-  `HighsMipSolverData` and only read it, apart from their own state and
-  the solver's profiling clocks. `LambdaCleanup` reads the
-  presolved model (pair lists, costs, column and row bounds, integrality),
-  the row-wise matrix (`ARstart_`, `ARindex_`, `ARvalue_`, `getRow`),
-  `feastol`, the pair valuation (`numComplementarityPairs`,
-  `complementarityPairValue`), `presolvedRowScale` (row scales and the
-  postsolve stack) and the solver's timer, options and profiling.
-  `LambdaProbe` reads the presolved model, `feastol` and the pair valuation;
-  its node routine changes the node's `HighsDomain` (`changeBound`,
-  `propagate`, `backtrack`), and that domain's propagation reaches the whole
-  MIP data through its solver pointer, so a view does not let the probe run
-  without a MIP solver. `LambdaCleanup` already runs on a
-  `HighsMipSolverData` built from an LP without a solve
-  (`TestLambdaCleanupSparse`). A view that does not call back into the MIP
-  data needs the pair valuation and the row-wise matrix in a type of their
-  own that `HighsMipSolverData` holds; the pair valuation is also read by
-  branching, cuts, restarts and the root heuristics.
 - **Beers code left inside upstream functions** (issue #453). The Beers
   blocks of `solvingReport`, `printDisplayLine`, `runSetup`,
   `queryExternalSolution`, `HighsSearch::evaluateNode` and `branch` that
@@ -156,73 +131,15 @@ drivers and the state it reads, not the whole `HeuristicManager`. No structural 
 
 ## LP engine and its interface (`beers/lp`, `beers/lp_iface`)
 
-- **The three engine-status-to-result switches** of the engine's owners
-  differ on purpose, and each switch's cases carry the owner's own
-  solution statuses, so a shared mapping of the seven statuses removes no
-  switch. The simplex interface's own engine (`answeredStatus` in
-  `BeersSimplexOwnEngine.cpp`, then `modelStatusOfEngine` in
-  `BeersHighsConversions`) maps to the object's model status, not to
-  `LpStatus`; it answers Infeasible only with a ray and an iteration limit
-  only when it is not the engine's internal cap. The node route
-  (`BeersLpRoute::fillResult`, with the Unbounded and work-stop rules in
-  `solveOnce`) answers Infeasible without a ray test, Unbounded only for
-  cold and auxiliary solves, maps its default branch to kError with native
-  code -1, reports the dual status Feasible except for Unbounded (none),
-  and takes the trivial bound whenever the engine's objective is no bound.
-  The cleanup lane (`BeersLpCleanupLane::solve`) answers Infeasible only
-  with a ray, maps a work stop to kWorkLimit with the native code of an
-  interrupt, leaves its default branch unanswered, reports the dual status
-  Feasible for Optimal and Cutoff and Infeasible for Unbounded, and keeps
-  the engine's objective for Optimal and Unbounded.
-- **The routes facade reads and writes the node route's state directly**
-  in 127 places (`BeersLpRoutes.cpp` 113, `BeersLpRoutesReport.cpp` 14):
-  the live state and its answer for the answer views and the basis
-  services (`live` 48, `current` 6, `last_result` 1, `cold_current` 3,
-  `saved` 6), the start store (8), the workspace (6), the node counters
-  (13: the column, coefficient and row event counts, the probe walls, the
-  parent requests, `nodeStats` and the report), the configuration
-  (`enabled` 14, `aux_class` 4, `report` 3, `report_level` 10) and the
-  per-request scratch (`step_max` 2, `row_del` 2, `primal_tolerance_moved`
-  1). The node route owns every group; none has an accessor.
-- **The routes' host interface** (25 functions and the destructor) has one
-  implementation and no test double. The cold route (`BeersLpColdRoute`)
-  calls 13 of them itself (`basisValid`, `chargeEngine`, `effort`,
-  `expandReduced`, `nativeSolveRequired`, `nativeStatusCode`,
-  `objectiveSense`, `reduceModel`, `reducesModels`, `releaseReduction`,
-  `resolvedMethod`, `setBasis`, `solveDefaults`) and reaches all others
-  but `clearSolverState` through the node route's engine solve, so a test
-  double for the cold route alone is one of nearly the whole interface.
-- **Smaller.** `BeersSimplexRoutesHost` converts `LpReturn` to the
-  object's call status inline in four places, with two different mappings
-  (a warning is an error in three, a warning in one), and maps the
-  presolve status inside its reduction; `LpRequestDump.cpp` keeps a file
-  banner that calls it neutral; `BEERS_LP_NODE_LP_REPORT`,
-  `BEERS_LP_DUMP`, `BEERS_LP_SLOW_LOG` (and, in `beers/mip`,
-  `BEERS_LP_PROBE_LOG`) are read by `getenv` outside the engine's
-  snapshot.
-- **The Farkas test of `DualSimplex` has no direct unit test.**
-  `farkasTest` reads the BTRAN row of the leaving row that the loop's
-  `prepareRow` leaves in the engine's scratch, and `farkasCheck` the
-  multiplier vector its caller fills; neither can be called on a prepared
-  state through the test hooks, so the test covers them only through
-  whole solves (the `testFarkas*` cases). The Lagrangian bound and the full
-  verification pass have direct tests through the hooks.
+No structural item is open.
 
 ## Architecture and library
 
-- **Environment settings** that change behaviour are read where they are
-  used, some on every call, some once per process; the environment is
-  validated once at each entry point against the table of
-  `beers/core/env_settings.cpp`. One snapshot per solve of the settings
-  that change the search is open: `BEERS_BRANCH_LEVERAGE_FRAC`,
-  `BEERS_COMPL_FBBT_ROUNDS`, `BEERS_FACE_CANON_ITERS`,
-  `BEERS_LAMBDA_CLEANUP_NONCAND_W`, `BEERS_DETERMINISTIC` and
-  `BEERS_TICKS_PER_SEC` are latched per process, `BEERS_SD_GATE_MIX` is read
-  on every call.
 - **`beers/util` is a leaf only at header level.** The bodies of its headers
-  live in `beers/data/log_layout.cpp` and `beers/core/feature_controls.cpp`;
-  the latter is the option table, the banner text and the environment check
-  in one file. Three headers that live in `beers/util` declare their
+  live in `beers/data/log_layout.cpp`, `beers/core/feature_controls.cpp`
+  and `beers/core/env_settings.cpp` (the validated state and the snapshot
+  of `env_flag.hpp` and `env_snapshot.h`); `feature_controls.cpp` is the
+  option table, the banner text and the environment check in one file. Three headers that live in `beers/util` declare their
   contents in `namespace beers::core`.
 - **The search decodes the node relaxation's start handle**, which the
   interface calls opaque (`DefaultNodeRelaxation::startBasis` in the forked
@@ -246,7 +163,7 @@ drivers and the state it reads, not the whole `HeuristicManager`. No structural 
 - **Tests that read verdicts from logs.** `TestProbeCapout` calls the probe
   pass directly but reads its counters from a trace file; three environment
   switches that exist for tests sit in production code (`solver.cpp`,
-  `RunBeers.cpp`, `SdCapBoundCuts.cpp`); about ten parameter variables stay
+  `beers/app/command_line.cpp`, `SdCapBoundCuts.cpp`); about ten parameter variables stay
   alive because tests use them.
 - **Shared test support is adopted by a third of the checkers.**
   `beers_check_lib.py` serves 11 of 32 Python checkers; four assertion
@@ -285,3 +202,16 @@ The engine core and its factor family, the ratio test, the PADM library,
 branching registries, the forked/pristine split, the user-heuristic API,
 `ProbePass`, `AsyncTreeSearch`, `PairRestartCheck`, the member-file split of
 the MIP data, the display seam, `solver.h`, the test registration helpers.
+
+The three engine-status-to-result switches (the simplex solver's own engine,
+the node route's `fillResult`, the cleanup lane's `answerOf`) differ on
+purpose, each by its owner's rules (named at each switch and pinned by
+`TestBeersLpRouteHost`), so a shared mapping would remove none of them.
+
+The row-wise matrix (`ARstart_`, `ARindex_`, `ARvalue_`, `getRow`) stays a
+set of upstream members of `HighsMipSolverData`: upstream and Beers code in
+about 15 files reads them, and `PairValuation` (`beers/mip/PairValuation.h`)
+views them. The lambda probe's node routine (`lambdaProbeNode`) reads the solver
+through `PairModelView` but changes the node's `HighsDomain`, whose
+propagation reaches the MIP data through the domain's solver pointer, so the
+probe runs only inside a MIP solve.

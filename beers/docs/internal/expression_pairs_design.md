@@ -34,15 +34,17 @@ equalities legal.
 
 ### 1.1 The two pair structs — the row pair is already the affine special case
 
-- `ComplementarityPair` (`beers/forked/lp_data/HighsLp.h:394-407`): column vs
+- `ComplementarityPair` (`beers/lp_data/BilevelAnnotations.h`): column vs
   column, with `at_upper`/`bound_val` giving the primal side the semantics
   "residual of column `first` from a *reference bound*" — i.e. already a
   one-term affine expression `±(x_j − bound_val)`. `bound_val` is a frozen
-  registration-time snapshot (`HighsLp.h:379-387`), which is why any linear
+  registration-time snapshot (the comment above `ComplementarityPair` in
+  `BilevelAnnotations.h`), which is why any linear
   transform of the member invalidates it.
-- `ComplementarityRowPair` (`HighsLp.h:442-455`): **row residual vs
+- `ComplementarityRowPair` (`BilevelAnnotations.h`): **row residual vs
   column** — the primal side is already a full affine form `a'x` measured from
-  a reference bound. Crucially, its contract (`HighsLp.h:424-437`) states that
+  a reference bound. Crucially, its contract (the comment above
+  `ComplementarityRowPair` in `BilevelAnnotations.h`) states that
   member *rows*, unlike member columns, "are legitimately REWRITTEN by
   presolve (substitution shifts, fixed-column removal, scaleMIP row scaling
   — including sense flips)"; HPresolve reads the reference bound live and
@@ -144,7 +146,7 @@ struct HighsComplementaritySide {
   bool is_row;       // false: column reference (today's `second`)
   HighsInt index;    // column or row, in the OWNING HighsLp's index space
   bool at_upper;     // side the residual is measured from
-  double bound_val;  // reference bound; validity domain as HighsLp.h:424-437
+  double bound_val;  // reference bound; validity domain as ComplementarityRowPair
 };
 struct HighsComplementarityExprPair { HighsComplementaritySide a, b; };
 ```
@@ -244,7 +246,7 @@ the sites that hard-require a dual *column* are enumerated per consumer.
 ### 3.1 HighsDomain pair branching
 
 Mechanism today: branching picks the best violated pair
-(`HighsSearch.cpp:1640-1849`) via `complementarityPairValue` clamped to the
+(`HighsSearch.cpp:1640-1849`) via `PairValuation::value` clamped to the
 local domain; the first child is the **primal-tight** pin — a column bound
 change `{col_boundval, best_s, col_boundtype}` for column pairs
 (`:1838-1848`), or a **row-active** change `{row_boundval, best_row,
@@ -329,7 +331,7 @@ from the activity-update walk (the natural hook: `updateActivityLbChange`
 already visits exactly the incident rows) — the same idempotence argument as
 `ComplPairAdjacency` applies since the row rules also fire off monotone
 certificates. Same issue in the branching candidate loop:
-`complementarityPairValue` is evaluated for **all** pairs per branching call
+`PairValuation::value` is evaluated for **all** pairs per branching call
 (`HighsSearch.cpp:1680-1687`); it must read the domain's incremental
 activities rather than rescanning `ARstart_/ARvalue_` per pair.
 
@@ -406,7 +408,7 @@ authority to the presolve-maintained vector with validate-and-re-derive
 limitations become load-bearing and must be finished first:
 - **Ranged rows**: the re-derivation *drops* a ranged survivor
   (`:3215-3220`, "documented unreachable today") and the struct docs specify
-  ranged rows carry two pairs with per-pair sides (`HighsLp.h:409-422`).
+  ranged rows carry two pairs with per-pair sides (`ComplementarityRowPair`, `BilevelAnnotations.h`).
   Bound-transfer carrier rows are ranged by construction, so ranged-row pair
   support goes from dead code to prerequisite.
 - The drop-on-unmappable escape hatches must become hard refusals for
@@ -607,7 +609,7 @@ sorrell3/supportcase19-shaped models.
    remap already has two such paths; they must become refusals for repointed
    pairs).
 3. Ranged-row semantics (three historically inconsistent per-site
-   conventions, `HighsLp.h:412-415`; the drop-ranged-survivor branch is live
+   conventions, the comment above `ComplementarityRowPair`; the drop-ranged-survivor branch is live
    code today).
 4. Propagation/branching hangs and churn — the no-op-branch hang and the
    scale-margin incidents are documented (`docs/propagation_hardening.md`);

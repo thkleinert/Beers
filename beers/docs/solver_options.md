@@ -62,13 +62,31 @@ solver wherever it is set, a shell that launches a benchmark harness
 included; the CMake package hint `BEERS_ROOT` is the one name accepted
 without being a setting.
 
+**When a setting is read.** The settings that change the search (the
+table's column "read": `per solve`) are read once per solve, by the entry
+call whose check passes, into one snapshot (`beers/util/env_snapshot.h`):
+the determinism pair, the heuristics' three, the search settings and the
+test hooks `BEERS_TEST_PADM_LANES_SEQUENTIAL` and `BEERS_SD_CAPBOUND_MUT`.
+The solve, its sub-MIPs and nested solves and its worker threads read them
+from that snapshot, so a variable changed during a solve does not change
+it, and the next solve in the same process reads the environment again.
+Two solves that overlap in time in one process share the snapshot of the
+one that started first.  Code run outside every entry call (a model built
+before `Solver::solve`) reads them at the call.  The other variables (`at
+use`) are read where they are used: the diagnostics, most of them once
+per process, `BEERS_ALLOW_MIP_LP` at each model construction,
+`BEERS_VERBOSE` once per solve (`VerboseScope`), the self-check hooks
+`BEERS_LAMBDA_CLEANUP_PV_INCR`, `BEERS_LAMBDA_CLEANUP_PV_CHECK` and
+`BEERS_PROP_*_SHADOW`, which compute the same result another way, once per
+process, and `BEERS_TEST_PADM_NODE_FREQ` once by the executable.
+
 ### Kinds of the environment variables
 
 The table `beers/core/env_settings.cpp`, printed (ctest
 `beers_unit_environment_settings` compares this table with it, and
 `beers_environment_settings_documented` checks that every variable read in
-the code is in it, read with its kind and default, and has a row in this
-file).  A switch accepts `on`, `true`, `yes`, `off`, `false`, `no` in any
+the code is in it, read with its kind and default, a `per solve` variable
+only into the snapshot, and has a row in this file).  A switch accepts `on`, `true`, `yes`, `off`, `false`, `no` in any
 case, or an integer (`0` is off, any other on), and nothing else: not the
 empty string, not surrounding spaces.  An integer is a base-10 integer with
 an optional sign, a number a decimal number with an optional sign and
@@ -79,112 +97,112 @@ test or a replay program, never by the solver; the solver accepts any value
 of it.  The CMake package hint is described below.
 
 <!-- env-settings-table:begin -->
-| variable | kind | accepts | default |
-|---|---|---|---|
-| `BEERS_ALLOW_MIP_LP` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_BNB_PLOT` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_BNB_TRACE` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_BRANCH_LEVERAGE_FRAC` | number | a finite number from 0 to 1 | 0.3 |
-| `BEERS_BRANCH_TRACE` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_C1D_ABSORB_STATS` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_CANDSTAT` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_COMPL_ANALYTICS` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_COMPL_CUT_CHECK_SOL` | text | a file name (not empty) | unset |
-| `BEERS_COMPL_FBBT_LOG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_COMPL_FBBT_ROUNDS` | integer | an integer >= 0 | 2 |
-| `BEERS_COMPL_GLOBAL_STATS` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_COMPL_PROP_VERBOSE` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_COMPL_REDCOST_LOG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_COMPL_ROWDIRTY_CHECK` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_COUPLING_DIAG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_COUPLING_STATS` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_CUT_DIAG` | integer | an integer from 0 to 2 | 0 |
-| `BEERS_DBGSOL_LPSCAN` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_DEBUGSOL_FILE` | text | a file name (not empty) | unset |
-| `BEERS_DEBUG_PRESCAN` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_DEPTHSTAT` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_DETERMINISTIC` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | on |
-| `BEERS_DVS_TIME` | number | a finite number >= 0 | 1 |
-| `BEERS_FACE_CANON_ITERS` | integer | an integer >= 0 | 20000 |
-| `BEERS_FACE_CANON_STATS` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_FC_DEBUG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_FLOORSTAT` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_GREEDY_DEBUG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_HEUR_ATTR` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_HEUR_INJECT_DEBUG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_LAMBDA_CLEANUP_DIAG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_LAMBDA_CLEANUP_NONCAND_W` | number | a finite number >= 0 | 1.1 |
-| `BEERS_LAMBDA_CLEANUP_PV_CHECK` | integer | an integer from 0 to 2 | 0 |
-| `BEERS_LAMBDA_CLEANUP_PV_INCR` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | on |
-| `BEERS_LAMBDA_CLEANUP_STATS` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_LAMBDA_CLEANUP_TRACE` | text | a file name (not empty) | unset |
-| `BEERS_LAMBDA_PROBE_STATS` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_LAMBDA_PROBE_TRACE` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_LOAD_TIMING` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_LP_DRIFT_LOG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_LP_DUMP` | dump selection | a dump selection DIR,CLASS:OCCURRENCES[,...] (lp_request_dump.md) | unset |
-| `BEERS_LP_ITLOG` | text | a file name (not empty) | unset |
-| `BEERS_LP_ITLOG_VARS` | integer list | a comma-separated list of integers >= 0 | unset |
-| `BEERS_LP_NODE_LP_REPORT` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_LP_PERTURB_LOG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_LP_PROBE_LOG` | text | a file name (not empty) | unset |
-| `BEERS_LP_SLOW_LOG` | seconds[,bt] | a number of seconds >= 0, optionally followed by ,bt | unset |
-| `BEERS_LP_SOLVE_LOG` | text | a file name (not empty) | unset |
-| `BEERS_LP_TIMERS` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_NODE_HEUR_DRY_MAX` | integer | an integer >= 0 | 8 |
-| `BEERS_NODE_PROFILE` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_NODE_STACK_CHECK` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_NODE_STACK_STATS` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_PADM_DEBUG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_PADM_NODE_TRACE` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_PADM_PROBE` | number | a finite number >= 0 | 0.4 |
-| `BEERS_PADM_SOLVER_LOG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_PADM_SUBSOLVE_TRACE` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_PRC_STATS` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_PRESOLVE_TIMING` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_PROBE_TRACE` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_PROBING_TRACE` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_PROP_FUSED_CAPACITY_SHADOW` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_PROP_ROW_ANCHOR_SHADOW` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_PROP_ROW_SKIP_SHADOW` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_ROOT` | CMake hint | any value (a package hint of find_package(beers); not read) | unset |
-| `BEERS_ROOT_PRIMAL_LOG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_ROUND2_DIFF` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_ROUND_DEBUG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_SDTEST_CAPBOUND` | test program | any value (read by a test program) | unset |
-| `BEERS_SDTEST_CAPSCALE` | test program | any value (read by a test program) | unset |
-| `BEERS_SDTEST_DEBUG` | test program | any value (read by a test program) | unset |
-| `BEERS_SDTEST_MCAP` | test program | any value (read by a test program) | unset |
-| `BEERS_SDTEST_ZPAYOFF` | test program | any value (read by a test program) | unset |
-| `BEERS_SD_CAPBOUND_DEBUG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_SD_CAPBOUND_MUT` | number | a finite number > 0 | 1 |
-| `BEERS_SD_GATE_MIX` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | on |
-| `BEERS_SD_ROOT_AGG_DEBUG` | integer | an integer from 0 to 2 | 0 |
-| `BEERS_SEP_TRACE` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_STRATCUT_DIAG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_TEST_LP_COST_CAPTURE` | test program | any value (read by a test program) | unset |
-| `BEERS_TEST_LP_DUMP_FAIL` | test program | any value (read by a test program) | unset |
-| `BEERS_TEST_LP_FULL_VERIFY` | test program | any value (read by a test program) | unset |
-| `BEERS_TEST_LP_FUZZ` | test program | any value (read by a test program) | unset |
-| `BEERS_TEST_LP_FUZZ_LANE` | test program | any value (read by a test program) | unset |
-| `BEERS_TEST_LP_FUZZ_SEEDS` | test program | any value (read by a test program) | unset |
-| `BEERS_TEST_LP_FUZZ_TRIALS` | test program | any value (read by a test program) | unset |
-| `BEERS_TEST_LP_MIXED_FORCE` | test program | any value (read by a test program) | unset |
-| `BEERS_TEST_LP_PARTS` | test program | any value (read by a test program) | unset |
-| `BEERS_TEST_LP_PATH_DIAG` | test program | any value (read by a test program) | unset |
-| `BEERS_TEST_LP_PFI_FT` | test program | any value (read by a test program) | unset |
-| `BEERS_TEST_LP_PRIMAL_ONLY` | test program | any value (read by a test program) | unset |
-| `BEERS_TEST_LP_PRIMAL_TRIALS` | test program | any value (read by a test program) | unset |
-| `BEERS_TEST_LP_ROW_CONFIGS` | test program | any value (read by a test program) | unset |
-| `BEERS_TEST_LP_ROW_LOG` | test program | any value (read by a test program) | unset |
-| `BEERS_TEST_LP_ROW_NO_GHOST_DRAW` | test program | any value (read by a test program) | unset |
-| `BEERS_TEST_LP_VERIFY_CROSSCHECK` | test program | any value (read by a test program) | unset |
-| `BEERS_TEST_PADM_LANES_SEQUENTIAL` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_TEST_PADM_NODE_FREQ` | integer | an integer >= 1 | 50 |
-| `BEERS_TICKS_PER_SEC` | number | a finite number > 0 | 2.1e8 |
-| `BEERS_VERBOSE` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off |
-| `BEERS_WRITE_MODEL` | text | a file name (not empty) | unset |
-| `BEERS_WRITE_SOL` | text | a file name (not empty) | unset |
+| variable | kind | accepts | default | read |
+|---|---|---|---|---|
+| `BEERS_ALLOW_MIP_LP` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_BNB_PLOT` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_BNB_TRACE` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_BRANCH_LEVERAGE_FRAC` | number | a finite number from 0 to 1 | 0.3 | per solve |
+| `BEERS_BRANCH_TRACE` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_C1D_ABSORB_STATS` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_CANDSTAT` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_COMPL_ANALYTICS` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_COMPL_CUT_CHECK_SOL` | text | a file name (not empty) | unset | at use |
+| `BEERS_COMPL_FBBT_LOG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_COMPL_FBBT_ROUNDS` | integer | an integer >= 0 | 2 | per solve |
+| `BEERS_COMPL_GLOBAL_STATS` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_COMPL_PROP_VERBOSE` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_COMPL_REDCOST_LOG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_COMPL_ROWDIRTY_CHECK` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_COUPLING_DIAG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_COUPLING_STATS` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_CUT_DIAG` | integer | an integer from 0 to 2 | 0 | at use |
+| `BEERS_DBGSOL_LPSCAN` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_DEBUGSOL_FILE` | text | a file name (not empty) | unset | at use |
+| `BEERS_DEBUG_PRESCAN` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_DEPTHSTAT` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_DETERMINISTIC` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | on | per solve |
+| `BEERS_DVS_TIME` | number | a finite number >= 0 | 1 | per solve |
+| `BEERS_FACE_CANON_ITERS` | integer | an integer >= 0 | 20000 | per solve |
+| `BEERS_FACE_CANON_STATS` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_FC_DEBUG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_FLOORSTAT` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_GREEDY_DEBUG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_HEUR_ATTR` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_HEUR_INJECT_DEBUG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_LAMBDA_CLEANUP_DIAG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_LAMBDA_CLEANUP_NONCAND_W` | number | a finite number >= 0 | 1.1 | per solve |
+| `BEERS_LAMBDA_CLEANUP_PV_CHECK` | integer | an integer from 0 to 2 | 0 | at use |
+| `BEERS_LAMBDA_CLEANUP_PV_INCR` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | on | at use |
+| `BEERS_LAMBDA_CLEANUP_STATS` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_LAMBDA_CLEANUP_TRACE` | text | a file name (not empty) | unset | at use |
+| `BEERS_LAMBDA_PROBE_STATS` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_LAMBDA_PROBE_TRACE` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_LOAD_TIMING` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_LP_DRIFT_LOG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_LP_DUMP` | dump selection | a dump selection DIR,CLASS:OCCURRENCES[,...] (lp_request_dump.md) | unset | at use |
+| `BEERS_LP_ITLOG` | text | a file name (not empty) | unset | at use |
+| `BEERS_LP_ITLOG_VARS` | integer list | a comma-separated list of integers >= 0 | unset | at use |
+| `BEERS_LP_NODE_LP_REPORT` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_LP_PERTURB_LOG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_LP_PROBE_LOG` | text | a file name (not empty) | unset | at use |
+| `BEERS_LP_SLOW_LOG` | seconds[,bt] | a number of seconds >= 0, optionally followed by ,bt | unset | at use |
+| `BEERS_LP_SOLVE_LOG` | text | a file name (not empty) | unset | at use |
+| `BEERS_LP_TIMERS` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_NODE_HEUR_DRY_MAX` | integer | an integer >= 0 | 8 | per solve |
+| `BEERS_NODE_PROFILE` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_NODE_STACK_CHECK` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_NODE_STACK_STATS` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_PADM_DEBUG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_PADM_NODE_TRACE` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_PADM_PROBE` | number | a finite number >= 0 | 0.4 | per solve |
+| `BEERS_PADM_SOLVER_LOG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_PADM_SUBSOLVE_TRACE` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_PRC_STATS` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_PRESOLVE_TIMING` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_PROBE_TRACE` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_PROBING_TRACE` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_PROP_FUSED_CAPACITY_SHADOW` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_PROP_ROW_ANCHOR_SHADOW` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_PROP_ROW_SKIP_SHADOW` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_ROOT` | CMake hint | any value (a package hint of find_package(beers); not read) | unset | - |
+| `BEERS_ROOT_PRIMAL_LOG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_ROUND2_DIFF` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_ROUND_DEBUG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_SDTEST_CAPBOUND` | test program | any value (read by a test program) | unset | - |
+| `BEERS_SDTEST_CAPSCALE` | test program | any value (read by a test program) | unset | - |
+| `BEERS_SDTEST_DEBUG` | test program | any value (read by a test program) | unset | - |
+| `BEERS_SDTEST_MCAP` | test program | any value (read by a test program) | unset | - |
+| `BEERS_SDTEST_ZPAYOFF` | test program | any value (read by a test program) | unset | - |
+| `BEERS_SD_CAPBOUND_DEBUG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_SD_CAPBOUND_MUT` | number | a finite number > 0 | 1 | per solve |
+| `BEERS_SD_GATE_MIX` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | on | per solve |
+| `BEERS_SD_ROOT_AGG_DEBUG` | integer | an integer from 0 to 2 | 0 | at use |
+| `BEERS_SEP_TRACE` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_STRATCUT_DIAG` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_TEST_LP_COST_CAPTURE` | test program | any value (read by a test program) | unset | - |
+| `BEERS_TEST_LP_DUMP_FAIL` | test program | any value (read by a test program) | unset | - |
+| `BEERS_TEST_LP_FULL_VERIFY` | test program | any value (read by a test program) | unset | - |
+| `BEERS_TEST_LP_FUZZ` | test program | any value (read by a test program) | unset | - |
+| `BEERS_TEST_LP_FUZZ_LANE` | test program | any value (read by a test program) | unset | - |
+| `BEERS_TEST_LP_FUZZ_SEEDS` | test program | any value (read by a test program) | unset | - |
+| `BEERS_TEST_LP_FUZZ_TRIALS` | test program | any value (read by a test program) | unset | - |
+| `BEERS_TEST_LP_MIXED_FORCE` | test program | any value (read by a test program) | unset | - |
+| `BEERS_TEST_LP_PARTS` | test program | any value (read by a test program) | unset | - |
+| `BEERS_TEST_LP_PATH_DIAG` | test program | any value (read by a test program) | unset | - |
+| `BEERS_TEST_LP_PFI_FT` | test program | any value (read by a test program) | unset | - |
+| `BEERS_TEST_LP_PRIMAL_ONLY` | test program | any value (read by a test program) | unset | - |
+| `BEERS_TEST_LP_PRIMAL_TRIALS` | test program | any value (read by a test program) | unset | - |
+| `BEERS_TEST_LP_ROW_CONFIGS` | test program | any value (read by a test program) | unset | - |
+| `BEERS_TEST_LP_ROW_LOG` | test program | any value (read by a test program) | unset | - |
+| `BEERS_TEST_LP_ROW_NO_GHOST_DRAW` | test program | any value (read by a test program) | unset | - |
+| `BEERS_TEST_LP_VERIFY_CROSSCHECK` | test program | any value (read by a test program) | unset | - |
+| `BEERS_TEST_PADM_LANES_SEQUENTIAL` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | per solve |
+| `BEERS_TEST_PADM_NODE_FREQ` | integer | an integer >= 1 | 50 | at use |
+| `BEERS_TICKS_PER_SEC` | number | a finite number > 0 | 2.1e8 | per solve |
+| `BEERS_VERBOSE` | switch | a switch: on, true, yes or off, false, no (any case), or an integer (0 is off) | off | at use |
+| `BEERS_WRITE_MODEL` | text | a file name (not empty) | unset | at use |
+| `BEERS_WRITE_SOL` | text | a file name (not empty) | unset | at use |
 <!-- env-settings-table:end -->
 
 ### Names that are not settings
@@ -461,11 +479,11 @@ lean on these four facts.
 
 ### Exit status
 
-Until 2026-09-09 every non-throwing path returned 0, so a harness could not
-tell a proven optimum from a wall-clock timeout, an infeasible model or a
-numerical failure — it had to parse the report, and a run that produced no
-report at all looked the same as one that solved. `main` now maps the solver's
-`StatusCode` (`beers/app/RunBeers.cpp`, `exit_code_of`):
+The exit status tells a harness the outcome without parsing the report: a
+proven optimum, a wall-clock timeout, an infeasible model, a numerical
+failure and a run that produced no result each have their own code. `main`
+maps the solver's `StatusCode` (`beers/app/solve_run.cpp`, `exit_code_of`;
+the codes in `beers/app/run_steps.h`):
 
 | Code | Meaning |
 |---|---|
@@ -769,7 +787,10 @@ injection is safely rejected by the feasibility check.
 
 ## `HIGHS_*` / `BEERS_*` environment variables (fork, `beers/forked/mip/`, `beers/forked/presolve/`, `beers/forked/lp_data/Highs.cpp`)
 
-All are cached on first read (one value per process).
+The diagnostics below are cached on first read (one value per process);
+`BEERS_BRANCH_LEVERAGE_FRAC`, `BEERS_LAMBDA_CLEANUP_NONCAND_W` and
+`BEERS_FACE_CANON_ITERS` are read once per solve
+([when a setting is read](#what-the-code-reads)).
 
 ### Reduced-cost tightening (`mip/HighsMipSolverData.cpp`)
 
@@ -802,7 +823,7 @@ All are cached on first read (one value per process).
 | Variable | Gate | Exercised? | Verdict | Values | Meaning |
 |---|---|---|---|---|---|
 | `BEERS_LAMBDA_CLEANUP_NONCAND_W` | default path, the cleanup objective's weights | the air04 / ic97 node-count study (pin-node-lp report of 2026-10-20 on the λ-cleanup fallback to the raw pick), seeds 0-4 x 10 instances x 4 arms (native / Beers LP, each with weight 1 and 1.1) | **POSITIVE in both arms:** Beers LP air04 nodes median 1065 -> 167 (B&B 17.2 -> 3.9 s; native 391 / 11.7 s), ic97 solved in 600 s 2/5 -> 4/5 (native 3/5), air05-0.1 439 -> 207 nodes, eilB101 B&B 14.8 -> 11.9 s, enigma / general30 / 2AP05 / OR5x250 / xuLarge / ex9 neutral within seed noise; objectives within the MIP gap tolerance ; **PR #53 policy bisect and review (pin-node-lp reports of 2026-11-10): 1.1 kept.** At 1.1 the weight is not only a tie-break: the cleanup may accept up to 10 % more total gap to move it onto candidates, which zeroes fewer pairs; pg5_34_50_50 (native node LPs, 300 s) lost 1.05-1.13x gap on 8/8 seeds against weight 1, at 1.01 the 100k-node dual bound is back at weight 1's on 3/3 seeds and the air04/air05-0.1 gains stay (0.54 / 0.65 vs base, PR #53 review), but ic97 (0.75 vs 0.58) and nursesched-sprint02 (1.24 vs 0.87) give back most of their gain; 1.001 is too weak for ic97 (150 s), 1.03 already costs pg5. Owner decision 2026-11-10: 1.1 stays, pg5's 1.10x gap is the accepted cost | float, **default 1.1**; `1` restores the old uniform objective | Weight of a pair whose partner is nonzero but whose raw node-LP dual is already <= feastol (not a branching candidate). With equal weights the residual gap of the min-gap face can sit on candidates or on these satisfied pairs at equal cost and the solver's pivot history decides; when all of it lands on satisfied pairs every candidate's cleaned dual is 0 and the product rank falls back to the raw pick (warm Beers LP cleanup: 42-50% of air04 calls, 19% of ic97 calls vs native 28-34% / 1.5%). A weight above 1 keeps the residual on the candidates among equal-gap optima and also lets a point with up to (w - 1) more total gap win if that moves mass onto candidates (PR #53 policy bisect); at 1.1 that trade is what buys ic97 and sprint02 and costs pg5. Gap zero still means every weighted dual is zero, so the overlay and the infeasibility prune are unchanged |
-| `BEERS_FACE_CANON_STATS`, `BEERS_FACE_CANON_ITERS` | the `face` and `auto` branching-point strategies (option `bilevel_complementarity_branching_point`, default `auto`) | campaigns 2026-10-22 on efe0803e9 (pin-node-lp espresso / lungo reports `RESULTS-efe0803e9`), 4 arms, 0 stop-the-line; selector rules from the 2026-10-21 reports on vertex-independent pair candidates and on the face-canonical selector | **POSITIVE, the `auto` strategy is the default since 2026-10-22:** lungo total 0.971x (B&B 0.965x) vs the vertex rule with Beers LP, multidimensional-knapsack-interdiction (OR) 0.835x and +1 solved (OR10x500-10), big OR cells 0.31-0.72x, worst 1.15x (OR5x500-7, 13 s); with native node LPs OR 0.872x; espresso 0.997x; every other family within 0.2% because the selector does not fire. The selector without its coupled-row and ratio tests (the first version) made interKP 1.85x slower | `BEERS_FACE_CANON_STATS`: switch; `BEERS_FACE_CANON_ITERS`: face-LP iteration limit, default 20000 (ctest `beers_face_iteration_fallback` sets 0) | `auto` decides once per solve, at the first tree branching: the face rule is on when the model has inequality lower-level rows, no free columns, >= 2 coupled follower rows (row pairs with >= 3 nonzeros), a finite bound on both sides of every pair's dual column in that node's domain, an incumbent at that node (a finite upper limit; an objective cutoff set by the user counts) and >= 30 violated pairs at the node's canonical point; all constants. No input depends on the optimal vertex the node LP returned (issue #413; [branching_policies.md](branching_policies.md#7-branching-point-strategies)). The decision is not revisited when an incumbent arrives later. The incumbent condition (2026-11-22): `face` skips the λ-cleanup and its overlay incumbent, which is the incumbent source of the bmilplib and xuLarge families under `-r mip-lp`; without the condition (180 s, seeds 0 to 3) bmilplib_360_4 on seed 2, xuLarge500-4 on seed 0 and xuLarge500-6 on seeds 0 and 2 chose `face` and ended at the time limit without an incumbent, with it all 16 runs of these and bmilplib_460_1 solve and the 12 runs whose decision was `node` before have the same node counts; 434 campaign `-r mip-lp` 219 -> 221 solved, the 219 instances solved by both have the same node and LP iteration counts. The tightness-0.50 instances of multidimensional knapsack interdiction under `-r mip-lp` also have no incumbent at the first branching and go from `face` to `node` (25 run pairs at 300 s: no run solves in either mode, equal dual bounds, primal bounds within -1.8 % and +4.0 %, geometric mean 1.000). On, it branches on a canonical point of the node's optimal face (minimiser of a hashed generic dual-side pair-gap objective over the face) instead of the LP vertex, and the λ-cleanup LP is skipped while the face point is used. Engine contract, fallbacks and tolerances: [branching_policies.md](branching_policies.md#7-branching-point-strategies). Both knobs are process-latched: `BEERS_FACE_CANON_STATS` prints an end-of-solve `[face-canon]` line through the log (face LPs, points used / resolving / incumbents / prunes / fallbacks, face-LP ticks; and the face lane's `[face-canon-lane]` line: iterations per face solve in buckets 0/1/2/3-5/6-10/11-20/21-50/>50, bound edits sent, node-bound changes and fix-status flips since the previous call, points equal to the node point, seconds for face bounds / edit send / solve / extraction, node starts and switches of the lane to the standard solver); `BEERS_FACE_CANON_ITERS` is a test hook for the face-LP fallback path. The strategy itself is chosen by the HiGHS option (`node` turns the face point off) |
+| `BEERS_FACE_CANON_STATS`, `BEERS_FACE_CANON_ITERS` | the `face` and `auto` branching-point strategies (option `bilevel_complementarity_branching_point`, default `auto`) | campaigns 2026-10-22 on efe0803e9 (pin-node-lp espresso / lungo reports `RESULTS-efe0803e9`), 4 arms, 0 stop-the-line; selector rules from the 2026-10-21 reports on vertex-independent pair candidates and on the face-canonical selector | **POSITIVE, the `auto` strategy is the default since 2026-10-22:** lungo total 0.971x (B&B 0.965x) vs the vertex rule with Beers LP, multidimensional-knapsack-interdiction (OR) 0.835x and +1 solved (OR10x500-10), big OR cells 0.31-0.72x, worst 1.15x (OR5x500-7, 13 s); with native node LPs OR 0.872x; espresso 0.997x; every other family within 0.2% because the selector does not fire. The selector without its coupled-row and ratio tests (the first version) made interKP 1.85x slower | `BEERS_FACE_CANON_STATS`: switch; `BEERS_FACE_CANON_ITERS`: face-LP iteration limit, default 20000 (ctest `beers_face_iteration_fallback` sets 0) | `auto` decides once per solve, at the first tree branching: the face rule is on when the model has inequality lower-level rows, no free columns, >= 2 coupled follower rows (row pairs with >= 3 nonzeros), a finite bound on both sides of every pair's dual column in that node's domain, an incumbent at that node (a finite upper limit; an objective cutoff set by the user counts) and >= 30 violated pairs at the node's canonical point; all constants. No input depends on the optimal vertex the node LP returned (issue #413; [branching_policies.md](branching_policies.md#7-branching-point-strategies)). The decision is not revisited when an incumbent arrives later. The incumbent condition (2026-11-22): `face` skips the λ-cleanup and its overlay incumbent, which is the incumbent source of the bmilplib and xuLarge families under `-r mip-lp`; without the condition (180 s, seeds 0 to 3) bmilplib_360_4 on seed 2, xuLarge500-4 on seed 0 and xuLarge500-6 on seeds 0 and 2 chose `face` and ended at the time limit without an incumbent, with it all 16 runs of these and bmilplib_460_1 solve and the 12 runs whose decision was `node` before have the same node counts; 434 campaign `-r mip-lp` 219 -> 221 solved, the 219 instances solved by both have the same node and LP iteration counts. The tightness-0.50 instances of multidimensional knapsack interdiction under `-r mip-lp` also have no incumbent at the first branching and go from `face` to `node` (25 run pairs at 300 s: no run solves in either mode, equal dual bounds, primal bounds within -1.8 % and +4.0 %, geometric mean 1.000). On, it branches on a canonical point of the node's optimal face (minimiser of a hashed generic dual-side pair-gap objective over the face) instead of the LP vertex, and the λ-cleanup LP is skipped while the face point is used. Engine contract, fallbacks and tolerances: [branching_policies.md](branching_policies.md#7-branching-point-strategies). `BEERS_FACE_CANON_STATS` is process-latched, `BEERS_FACE_CANON_ITERS` read once per solve: `BEERS_FACE_CANON_STATS` prints an end-of-solve `[face-canon]` line through the log (face LPs, points used / resolving / incumbents / prunes / fallbacks, face-LP ticks; and the face lane's `[face-canon-lane]` line: iterations per face solve in buckets 0/1/2/3-5/6-10/11-20/21-50/>50, bound edits sent, node-bound changes and fix-status flips since the previous call, points equal to the node point, seconds for face bounds / edit send / solve / extraction, node starts and switches of the lane to the standard solver); `BEERS_FACE_CANON_ITERS` is a test hook for the face-LP fallback path. The strategy itself is chosen by the HiGHS option (`node` turns the face point off) |
 | `BEERS_LAMBDA_CLEANUP_PV_INCR` / `BEERS_LAMBDA_CLEANUP_PV_CHECK` | cleanup pair pass | ctest `beers_lambda_sparse_identity` (default and `BEERS_LAMBDA_CLEANUP_NONCAND_W=1.3`) | same values as a full pass, bitwise | incrementality defaults on; check defaults off | `PV_INCR=0` (a full pass) is kept only as the reference arm of `check_lambda_sparse.py`. `PV_CHECK=1` compares every pass with a full pass and aborts on a bit difference; `2` is its failing control (one cached value perturbed by one ulp, the check must abort; asserted by the same ctest). |
 | `BEERS_LAMBDA_CLEANUP_STATS` | default path | 1 run | print-only | switch | Emit the end-of-solve `[lambda-cleanup]` stats line, only for a solve with `output_flag` on (issue #445). Gated because the feature is default-on and the line would otherwise ignore `output_flag`/`log_options` |
 | `BEERS_LAMBDA_CLEANUP_DIAG` | default path | never set in any of the 157 recorded runs | print-only | switch | One-shot `[lambda-cleanup-build]` closure report (float cols, seeds, rows, fixed support, unmapped pairs) at structure build, only for a solve with `output_flag` on (issue #445) |
@@ -823,7 +844,7 @@ unit before), for up to 250 generations; `kSurvivorMaxAge`,
 
 | Variable | Gate | Exercised? | Verdict | Values | Meaning |
 |---|---|---|---|---|---|
-| `BEERS_LAMBDA_PROBE_STATS` | `bilevel_lambda_probing` on; every probed tree-node evaluation | diagnostic; local Mac controls 2026-10-15 | print-only, no decision reads it | nonzero enables, **unset/0 = off** | Prints one `[lambda-probe-stats]` line at exit: evaluations reaching the probe after the incremental skip, probed evaluations, candidates, tier-1 pins, shallow and deep probes, refutations, pins applied, the gates' probe work (`getScanWork` deltas plus one unit per pair scanned; `getPropWork` before 2026-11-15), an FNV fingerprint over each probed evaluation's candidate count, propagation work and pinned pairs in call order, the wall time inside `lambdaProbeNode`, and `prefiltered`, the pairs the dual-side pre-filter ruled out without evaluating them (the clamped dual value, the dual column's upper bound and the open primal side are tested before `complementarityPairValue`; [contract](lambda_probe_propagation.md)), then `gated` (evaluations probed while the yield gate is closed), `gated-capped` (those whose candidates `kGatedCandCap` cut to 256) and `gated-found-max` / `gated-probed-max` (the largest candidate count of one gated evaluation before and after the cap; asserted by `beers_policy_gate_gated-cap`). The counts and fingerprint compare runs bit for bit at `-j 1`; at `-j >= 2` they are process totals of every search and the fingerprint mixes threads in arrival order. The wall time and `prefiltered` are the only fields excluded from identity comparisons; the wall time is the only clock and no gate reads it. |
+| `BEERS_LAMBDA_PROBE_STATS` | `bilevel_lambda_probing` on; every probed tree-node evaluation | diagnostic; local Mac controls 2026-10-15 | print-only, no decision reads it | nonzero enables, **unset/0 = off** | Prints one `[lambda-probe-stats]` line at exit: evaluations reaching the probe after the incremental skip, probed evaluations, candidates, tier-1 pins, shallow and deep probes, refutations, pins applied, the gates' probe work (`getScanWork` deltas plus one unit per pair scanned; `getPropWork` before 2026-11-15), an FNV fingerprint over each probed evaluation's candidate count, propagation work and pinned pairs in call order, the wall time inside `lambdaProbeNode`, and `prefiltered`, the pairs the dual-side pre-filter ruled out without evaluating them (the clamped dual value, the dual column's upper bound and the open primal side are tested before `PairValuation::value`; [contract](lambda_probe_propagation.md)), then `gated` (evaluations probed while the yield gate is closed), `gated-capped` (those whose candidates `kGatedCandCap` cut to 256) and `gated-found-max` / `gated-probed-max` (the largest candidate count of one gated evaluation before and after the cap; asserted by `beers_policy_gate_gated-cap`). The counts and fingerprint compare runs bit for bit at `-j 1`; at `-j >= 2` they are process totals of every search and the fingerprint mixes threads in arrival order. The wall time and `prefiltered` are the only fields excluded from identity comparisons; the wall time is the only clock and no gate reads it. |
 | `BEERS_LAMBDA_PROBE_TRACE` | `bilevel_lambda_probing` on; every probed evaluation | diagnostic, the OR tree study (ON arm vs native, 2026-10-21; pin-node-lp report on the OR multidimensional-knapsack trees) | print-only, no decision reads it | nonzero enables, **unset/0 = off** | One `[lambda-probe-trace]` stderr line per probed evaluation: index, depth, gate open at entry, exploring, yield-gated, candidates, tier-1 pins, shallow/deep refutations, deep probes, pins, mean node-LP work, deep work spent, node-LP work, decayed deep hits. |
 
 ### Other fork hooks
@@ -865,8 +886,8 @@ integer columns ([heuristics.md](heuristics.md#mip-lp-heuristics-issue-104)).
 | `BEERS_ROUND2_DIFF` | default path | new 2026-09-17 | print-only | `0`/`1`, default 0 | `[round2-diff]` on **stderr**: one line per rounding fire with FNV-1a fingerprints of its input point, its output point, and -- the direct instrument -- the polished candidate's PRODUCER (`src=`) and in/out point fingerprints. Comparing OUTPUTS is the wrong instrument and this was learned by running it: on `general30-20-10-20-20-10` the control arm's two fires agree on input (the `polish_bounds` half of this observation is no longer reproducible -- `bounds_fingerprint()` was deleted with round-relax) but their objectives differ at 1e-13 and the output fingerprints differ, because `polish_` is a persistent `Highs` and the second solve warm-starts from a basis the intervening `round-cand` fires moved. That is path dependence, not information. `src=` answers the actual question |
 | `BEERS_HEUR_ATTR` | default path | new 2026-09-17 | print-only | `0`/`1`, default 0 (**implied by `BEERS_HEUR_INJECT_DEBUG`**) | `[heur-attr]` on **stderr** (the B&B table goes to `cout`, so the two never interleave): **one line per ENGINE per instance**, fixed field order and fixed field count, so a 400-instance sweep aggregates with one `awk`. `BEERS_HEUR_INJECT_DEBUG` alone answers "who won the injection" -- one line per PASS, which cannot say what the engines that did NOT win were worth, and that is exactly what a diminishing-returns rule has to know. Fields: `phase=` (`root` \| `sepa`), `engine=`, `secs=`, `found=`, `obj=`, `verdict=`, `entry=`, `best_before=`, `d_entry=`, `d_best=`; undefined objectives print `inf`. **TWO reference points, deliberately.** `entry` is the incumbent as the PASS started and decides `verdict` (`NONE` \| `CREATED` \| `IMPROVED` \| `DOMINATED`). `best_before` is the best objective in hand when THAT engine started -- entry plus every earlier engine's find -- and it is what makes re-derivation legible: on `tbfp-network_0_100` every engine reports `CREATED 67.9797` against `entry=inf`, and only `d_best=0` says that `greedy-sweep` spent 4.20 s re-deriving `greedy-root`'s own answer. No instance field: a sweep writes one log per instance, so prefix with the filename (`for f in *.log; do sed -n 's/^\[heur-attr\] /'"${f%.log}"' /p' $f; done`) (`heuristic_report.h`, `emit_attribution`) |
 | `BEERS_HEUR_INJECT_DEBUG` | default path | new 2026-09-15 | print-only | `0`/`1`, default 0 | `[heur-inject]` on **stderr**: which candidate won the injection, its objective, and whether the win **CREATED** the first feasible point (entry bound infinite) or **IMPROVED** one that already existed, with the delta. Not cosmetic: both complementarity probes are hard-gated on an incumbent existing (`HighsMipSolverData.cpp`) and `upper_limit` only ever drops in `addIncumbent`, so a better incumbent is a tighter cutoff and refutes strictly more pairs. Any rule that skips a producer has to know which of the two it is skipping . **Implies `BEERS_HEUR_ATTR`**, so one knob turns on the whole picture: the winner line plus one line per engine |
-| `BEERS_NODE_HEUR_DRY_MAX` | default path | never set in any of the 157 recorded runs | no measurement recorded | int, **default 8** | Consecutive dry Dive callbacks after which the built-in node heuristics latch off (`heuristic_latches.h`; read once per solve in `HeuristicOptions::resolve`); the `[node-heur]` status message requires `-V`. User-defined node heuristics keep their own budgets and continue running |
-| `BEERS_PADM_PROBE` | default path | introduced as the "PADM tick progress probe" in the `heur-budget-300` bundle (332 vs 329); resized by the second round of the scan-charged PADM tick study (2026-11-11, `-t 300`, seeds 0-4, both orders, 0.25/0.33/0.4/0.5 under the scan-charged PADM measure) | **0.4**: smallest fraction restoring nursesched-sprint02's root 1089.5/1090.5 on every seed (0.25 lost it, B&B 5.2x; 0.33 3 of 4 seeds); neutral on the espresso instances whose probe fires (same incumbents, B&B 0.98-1.01), dead runs +1.0-2.0 s wall | float, **default 0.4** (0.25 before 2026-11-11); `0` disarms | Fraction of padm-root's budget after which a run that has closed zero ADM alternations is aborted (`padm_driver.h`, `padm_run_root`; read once per solve in `HeuristicOptions::resolve`) |
+| `BEERS_NODE_HEUR_DRY_MAX` | default path | never set in any of the 157 recorded runs | no measurement recorded | int, **default 8** | Consecutive dry Dive callbacks after which the built-in node heuristics latch off (`heuristic_latches.h`; read once per solve, from the solve's snapshot, in `HeuristicOptions::resolve`); the `[node-heur]` status message requires `-V`. User-defined node heuristics keep their own budgets and continue running |
+| `BEERS_PADM_PROBE` | default path | introduced as the "PADM tick progress probe" in the `heur-budget-300` bundle (332 vs 329); resized by the second round of the scan-charged PADM tick study (2026-11-11, `-t 300`, seeds 0-4, both orders, 0.25/0.33/0.4/0.5 under the scan-charged PADM measure) | **0.4**: smallest fraction restoring nursesched-sprint02's root 1089.5/1090.5 on every seed (0.25 lost it, B&B 5.2x; 0.33 3 of 4 seeds); neutral on the espresso instances whose probe fires (same incumbents, B&B 0.98-1.01), dead runs +1.0-2.0 s wall | float, **default 0.4** (0.25 before 2026-11-11); `0` disarms | Fraction of padm-root's budget after which a run that has closed zero ADM alternations is aborted (`padm_driver.h`, `padm_run_root`; read once per solve, from the solve's snapshot, in `HeuristicOptions::resolve`) |
 | `BEERS_COUPLING_DIAG` | default path | never set in any of the 157 recorded runs | print-only | `0`/`1`, default 0 | Prints the greedy coupling-gate numbers (`ul_rows`, rows with LL vars, `coupling_frac`) (`heuristic_manager.cpp`) |
 | `BEERS_STRATCUT_DIAG` | default path, with or without `bilevel_strategy_value_cuts` (it separates the family at the published LP point itself) | never set in any of the 157 recorded runs | print-only | `0`/`1`, default 0 | `[stratcut-diag]`: strategy-value family-cut violation at the root LP and up to 20 node LPs (`strategy_cuts.cpp`) |
 | `BEERS_PADM_NODE_TRACE` | `bilevel_padm_node` on; every node PADM run | no ctest | print-only | `0`/`1`, default 0 | One `[padm-node-trace]` line per node PADM run on **stderr**: run number, node count and depth, incumbent bound, the start point's objective and complementarity census (pairs, pairs with both sides nonzero, nonzero duals and slacks, dual mass, largest product), budget and starting penalty, then the run's iterations, status, stop limit, penalty updates, best bound, ticks, effort and wall time (`padm_driver.cpp`) |
@@ -959,7 +980,7 @@ runtime +0.7% sgeo(1) / -0.8% sgeo(10), 138 = 138 solved.
 | Variable | Gate | Values | Meaning |
 |---|---|---|---|
 | `BEERS_ROOT_PRIMAL_LOG` | any part | `0`/`1`, default 0 (`-V` implies it) | One line per call with the heuristic's own cost: `[dvs-seeded]`, `[dvs-rootlp]`, `[dvs-nopoint]` (LPs, LP iterations, simplex ticks, `eff=` effort, `time=` wall), `[clns]`, `[root-overlay]`, `[root-stack]` |
-| `BEERS_DVS_TIME` | seeded, root-LP, lifted and lane DVS | effort s, **default 1.0** (`0`/`off` gives a zero cap) | Cap per call: the heuristic ledger's per-call cap C of DVS, read once per solve (`HeuristicOptions::resolve`) |
+| `BEERS_DVS_TIME` | seeded, root-LP, lifted and lane DVS | effort s, **default 1.0** (`0`/`off` gives a zero cap) | Cap per call: the heuristic ledger's per-call cap C of DVS, read once per solve, from the solve's snapshot (`HeuristicOptions::resolve`) |
 
 Fixed values that used to be knobs (2026-09-26 review, `rev2-design`):
 DVS walk parameters (tabu patience 300, 30 fresh LPs per move scanned in

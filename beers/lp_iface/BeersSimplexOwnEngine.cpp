@@ -40,26 +40,6 @@ struct BeersSimplexOwnEngine::PollContext {
 
 namespace {
 
-// An answer the object may report: anything else is left unanswered.
-bool answeredStatus(const beers::lp::Result& res) {
-  switch (res.status) {
-    case beers::lp::Status::kOptimal:
-    case beers::lp::Status::kCutoff:
-    case beers::lp::Status::kTimeLimit:
-    case beers::lp::Status::kInterrupted:
-      return true;
-    case beers::lp::Status::kInfeasible:
-      return res.hasRay;
-    case beers::lp::Status::kUnbounded:
-      return true;
-    case beers::lp::Status::kIterationLimit:
-      // The engine's own cap is a stall, not the caller's limit.
-      return !res.internalCap;
-    default:
-      return false;
-  }
-}
-
 // Method values of beers::lp::Method, passed as int through the header.
 int methodFor(const BeersSimplexSolveKind kind, const HighsOptions& options,
               const bool has_start) {
@@ -85,6 +65,29 @@ int methodFor(const BeersSimplexSolveKind kind, const HighsOptions& options,
 }
 
 }  // namespace
+
+// The own engine's rules (the node route and the cleanup lane have their
+// own; TestBeersLpRouteHost pins all three): Infeasible only with a ray, an
+// iteration limit only when it is not the engine's internal cap; the
+// answer's model status is modelStatusOfEngine's.
+bool BeersSimplexOwnEngine::answered(const beers::lp::Result& res) {
+  switch (res.status) {
+    case beers::lp::Status::kOptimal:
+    case beers::lp::Status::kCutoff:
+    case beers::lp::Status::kTimeLimit:
+    case beers::lp::Status::kInterrupted:
+      return true;
+    case beers::lp::Status::kInfeasible:
+      return res.hasRay;
+    case beers::lp::Status::kUnbounded:
+      return true;
+    case beers::lp::Status::kIterationLimit:
+      // The engine's own cap is a stall, not the caller's limit.
+      return !res.internalCap;
+    default:
+      return false;
+  }
+}
 
 BeersSimplexOwnEngine::BeersSimplexOwnEngine(BeersSimplexCounts& counts,
                                              HighsRayRecord& dual_ray,
@@ -213,7 +216,7 @@ void BeersSimplexOwnEngine::runEngine(const HighsLp& lp, const HighsBasis* start
   // A dual path that gave up is tried once more by the primal simplex
   // (phase 1 and 2), from the start basis (or the slack basis), with what
   // the limits leave: an unbounded LP ends there with a verified ray.
-  if (!answeredStatus(outcome.res) &&
+  if (!answered(outcome.res) &&
       req.method != beers::lp::Method::kPrimal &&
       (req.iterationLimit == kLpCountInf ||
        outcome.iterations < req.iterationLimit)) {
@@ -242,7 +245,7 @@ void BeersSimplexOwnEngine::runEngine(const HighsLp& lp, const HighsBasis* start
     outcome.iterations = first + outcome.res.iterations;
   }
   chargeWork();
-  outcome.answered = answeredStatus(outcome.res);
+  outcome.answered = answered(outcome.res);
   outcome.has_state = ds.hasState();
   outcome.model_status =
       outcome.answered

@@ -30,7 +30,7 @@ shares; absolute values were taken under heavy machine load.
 | row propagation (`propagateRowUpper/Lower`) | 64 % | 56 % | 16 % |
 | applying deductions (`changeBound` activity updates) | 6 % | 23 % | 45 % |
 | backtrack (undo activity updates) | 5 % | 17 % | 13 % |
-| candidate scan (`complementarityPairValue`) | 11 % | 1 % | 13 % |
+| candidate scan (`PairValuation::value`) | 11 % | 1 % | 13 % |
 | rows propagated / avg row length | 93.5k / 365 | 1.14M / 17 | 90k / 3 |
 | rows with at least one deduction | 31 % | 50 % | 55 % |
 
@@ -258,7 +258,7 @@ ctest `beers_policy_gate_survivor` requires them on OR10x100-0.50_10.dat-50
 The candidate scan now tests the conditions that need no row activity first:
 the clamped dual value, the dual column's upper bound and whether the pair's
 primal side is still open in the node. It calls
-`complementarityPairValue` (for a row pair, a pass over the row) only for
+`PairValuation::value` (for a row pair, a pass over the row) only for
 pairs that pass. Every condition is a skip in the original loop, so the
 candidate list and its order are unchanged, and the work counter still adds
 one unit per pair.
@@ -521,7 +521,7 @@ counters in the row scans (`mkcnt74.py`):
 | row scans (`propagateRow*`, pre-tests, `adjustedUb/Lb`) | 3.34 (2.7 %) | 2.35 (1.6 %) |
 | of which HighsCDouble arithmetic | 1.15 | 0.48 |
 | anchored long-row lookup + re-anchors (row-scan round) | 1.06 (0.9 %) | - |
-| candidate scan (open pairs, `complementarityPairValue`) | 1.88 (1.5 %) | 2.82 (1.9 %) |
+| candidate scan (open pairs, `PairValuation::value`) | 1.88 (1.5 %) | 2.82 (1.9 %) |
 | complementarity propagation incl. its heap | 0.71 (0.6 %) | 1.09 (0.7 %) |
 | apply / undo entry loops | 0.70 (0.6 %) | 1.10 (0.8 %) |
 | tier-1 test | 0.12 (0.1 %) | 0.34 (0.2 %) |

@@ -17,6 +17,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Added
 
+- The test `beers_unit_lp_route_host` drives the cold route and the node
+  route through a test double of the routes' host (a small LP in memory)
+  and pins, status by status, the engine-status switches of the simplex
+  solver's own engine, the node route and the cleanup lane;
+  `beers_unit_lp_dual_simplex` calls the dual simplex's Farkas test and
+  check directly through the engine's test hooks.
 - The website links to the Beers preprint and provides its BibTeX citation.
 - `beers/docs/internal/history_squash.md` records the 2026-12-16 squash of
   the HiGHS history, with a map from old to new commit ids.
@@ -80,6 +86,49 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The solve's work clock W books the work of IPX and crossover (#560): IPX
+  counts its tableau-row entries and LU operations, and with its linear
+  solver iterations they price each IPX solve in simplex ticks, so the IPX
+  lanes of the root LP race at `-j >= 2`, the recovery IPM and the analytic
+  centre are part of W and of the heuristic ledger's allowance q W.
+- The `main` of the executable runs named steps (`beers/app/run_steps.h`:
+  the command line in `command_line.cpp`, the solve in `solve_run.cpp`);
+  its output, exit statuses and error order are unchanged.
+- The bilevel annotation types (`ComplementarityPair`, `ComplementarityRowPair`,
+  `SdTemplate`, `SdLink`, `SdCapBoundData`, `SdCapBoundLink`,
+  `BilevelAnnotations`) are defined in their own installed header,
+  `beers/lp_data/BilevelAnnotations.h`, in namespace `beers`; `HighsLp`
+  includes it and keeps every name as a member type.
+- The node LP route (`BeersLpRoute`) keeps its state private and serves
+  the routes facade (`BeersLpRoutes`) through member functions per concern
+  (answer views, basis services, iterates, kept starts, structural events,
+  per-request scratch, configuration and its report lines).
+- The LP side's diagnostics `BEERS_LP_NODE_LP_REPORT`, `BEERS_LP_DUMP`,
+  `BEERS_LP_SLOW_LOG` and `BEERS_LP_PROBE_LOG` are read from the engine's
+  snapshot of the environment (`beers/lp/Env.cpp`), taken when the first
+  engine or adapter LP is built; a program that sets one of them must do
+  so before then. The simplex solver's routes host converts its call
+  statuses and the reduction's presolve status through named conversions
+  (`BeersHighsConversions`).
+- The environment settings that change the search (the table's `per
+  solve` column in `solver_options.md`: `BEERS_DETERMINISTIC`,
+  `BEERS_TICKS_PER_SEC`, `BEERS_SD_GATE_MIX`, `BEERS_COMPL_FBBT_ROUNDS` and
+  eight more) are read once per solve, at its entry, into one snapshot
+  (`beers/util/env_snapshot.h`) that the solve, its sub-MIPs and its
+  threads read; two solves in one process with different values give the
+  results of two fresh processes, where some of them were latched for the
+  process and `BEERS_SD_GATE_MIX` was read at every call.
+- `HighsMipSolverData`, `HighsSearch` and `UserSolutionState` own the
+  lambda clean-up structure, the lambda probe structure and their workers
+  through pointers, so their headers do not include `LambdaCleanup.h` and
+  `LambdaProbe.h` (seen by 17 and 5 translation units instead of 79 and
+  77). No change in behaviour.
+- The complementarity pair valuation is a type of its own,
+  `beers::mip::PairValuation` (`HighsMipSolverData::pairValuation`), and the
+  lambda clean-up and the lambda probe read the solver through a view,
+  `beers::mip::PairModelView`, instead of the whole `HighsMipSolverData`;
+  `TestLambdaCleanupSparse` builds the clean-up without MIP solver data. No
+  change in behaviour.
 - Every heuristic run measures its point in hand against the dual bound of
   its own hook call (`RoundPoints::of`), not against the bound of the
   latest root heuristic round: node PADM and the user node entries against
@@ -892,11 +941,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
-- The solve's work clock W books the work of IPX and crossover (#560): IPX
-  counts its tableau-row entries and LU operations, and with its linear
-  solver iterations they price each IPX solve in simplex ticks, so the IPX
-  lanes of the root LP race at `-j >= 2`, the recovery IPM and the analytic
-  centre are part of W and of the heuristic ledger's allowance q W.
+- CI on `main`: documentation- and website-only pull requests report the required check, and the unit tests no longer depend on the order of the cases (the fixes of #545 and #323 on `develop`).
+- The two-thread case of `beers_work_report` no longer fails under machine
+  load: whether the second tree worker takes a node before a tree restarts
+  depends on the schedule, so the test checks that the workers' split adds
+  up to W's tree parts and that the second worker's work is in W once it
+  took a node, instead of requiring that work in every run (#575).
 - The coupling diagnostic (`BEERS_COUPLING_STATS`) and the round depth
   statistics of `BEERS_DEPTHSTAT` belong to one solve: each top-level solve
   of a model with pairs prints its own block at its end, on the lambda

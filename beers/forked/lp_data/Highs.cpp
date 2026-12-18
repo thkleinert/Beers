@@ -62,8 +62,8 @@ void logEnvironmentError(const HighsLogOptions& log_options,
 
 HighsStatus Highs::checkEnvironmentAtEntry(
     std::unique_ptr<beers::core::EnvironmentCheck>& check) {
-  if (beers::util::beers_env_validated()) return HighsStatus::kOk;
-  check.reset(new beers::core::EnvironmentCheck());
+  check.reset(
+      new beers::core::EnvironmentCheck(beers::core::EnvironmentCheck::kJoin));
   if (check->error().empty()) return HighsStatus::kOk;
   logEnvironmentError(options_.log_options, check->error());
   return HighsStatus::kError;

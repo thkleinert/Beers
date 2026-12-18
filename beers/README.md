@@ -8,7 +8,7 @@ changed most.
 This directory is Beers, the LP-LP bilevel solver. Its bodies compile into `libbeers`
 together with the HiGHS code in `../third_party/highs/` (so a change here can break the build
 of every program that links the library, upstream's unit tests included), and the driver is
-`beers/app/RunBeers.cpp`. The complementarity machinery it depends on lives in Beers' own MIP
+`beers/app/RunBeers.cpp`, whose `main` runs the steps of `beers/app/run_steps.h`. The complementarity machinery it depends on lives in Beers' own MIP
 layer — see
 [Where the rest of the solver lives](#where-the-rest-of-the-solver-lives).
 
@@ -161,6 +161,7 @@ everything outside `core/`, `data/` and `padm/`.
 | Module | What it owns |
 |---|---|
 | `env_flag.hpp` | The one parser for boolean `BEERS_*` environment gates. |
+| `env_snapshot.h` | The settings that change the search, read once per solve at its entry (`env_snapshot()`; built and held in `core/env_settings.cpp`). |
 | `log_layout.hpp` | The report block/row layout shared by every phase's output; also used by the MIP layer's reports. The run's progress state for a host program's live display (`LiveDisplay`, `live_frame`); the library draws nothing itself. The stream of the library's run log (`log_out`, `log_printf`), `std::cout` unless a host program sets another (`set_log_stream`), process-wide (two solves running at once in one process share it); with a stream set, styling is off, also for the rows written through the HiGHS log and the live display's frame; the blocks the MIP layer writes through the HiGHS log follow the HiGHS log options (`log_to_console`, `log_file`, `output_flag`) instead, and warnings and errors go to `stderr`. |
 | `det_effort.hpp` | Deterministic effort accounting (`BEERS_DETERMINISTIC`, default on): budgets denominated in simplex ticks rather than wall clock. |
 | `feature_controls.h` | The feature controls: one `bilevel_*` option per feature, a base of the solver options (the table and its checks are in `core/feature_controls.cpp`). |
@@ -187,7 +188,8 @@ those of the forked solver object under `lp_data/` (`SolverSimplexMembers.cpp`,
 upstream members and the calls. The free Beers helpers that the forked MIP files call are declared in `mip/SeparationHelpers.h`,
 `mip/MipSolverHelpers.h`, `mip/RepairLp.h` (also the state of the certification repair LP) and `mip/PropagationPreTests.h`. The Beers types and
 declarations that the forked headers need outside their classes are in `mip/ComplementarityPairCheck.h`,
-`mip/DeferredSolution.h`, `mip/MipSolverDataTypes.h`, `mip/ProbeSideThread.h`, `mip/Forward.h`,
+`mip/DeferredSolution.h`, `mip/MipSolverDataTypes.h`, `mip/PairValuation.h` (the pair valuation
+over the row-wise matrix, a view), `mip/ProbeSideThread.h`, `mip/Forward.h`,
 `mip/ComplProbeState.h` (the state of the complementarity probe), `mip/MipLimits.h` (the
 memory limits and their latches), `mip/MipCounters.h` (the reported tallies), `mip/SeparationDiagnostics.h` (the
 complementarity separator statistics, which `MipCounters.h` includes), `mip/MipDisplay.h`
@@ -201,7 +203,7 @@ for it, it is here:
 
 | Concern | Files |
 |---|---|
-| **The annotations** that carry bilevel structure into the solver | `beers/forked/lp_data/HighsLp.h` — `BilevelAnnotations`; set on the solver object in `beers/lp_data/SolverBilevelMembers.cpp` |
+| **The annotations** that carry bilevel structure into the solver | `beers/lp_data/BilevelAnnotations.h` — `BilevelAnnotations`, held by `HighsLp` (`beers/forked/lp_data/HighsLp.h`) as `bilevel_`; set on the solver object in `beers/lp_data/SolverBilevelMembers.cpp` |
 | **Complementarity presolve** | `beers/presolve/PresolveComplTighten.cpp` (bound tightening), `PresolveComplRelease.cpp` (pair releases), `PresolveComplProbing.cpp` (probing) — the `HPresolve::compl*` routines, called from `beers/forked/presolve/HPresolve.cpp`; their state in `beers/presolve/ComplPresolveState.h`, their counters in `PresolveMembers.cpp`; the shared presolve timing in `beers/presolve/PresolveTiming.h` |
 | **Propagation and row-active branching** | `beers/forked/mip/HighsDomain.{h,cpp}`, `HighsDomainChange.h`; complementarity propagation and row-bound changes in `beers/mip/DomainMembers.cpp`, its queue of pairs to examine in `beers/mip/ComplPropagationQueue.h` |
 | **Pair branching** | `beers/mip/ComplementarityBranching.{h,cpp}` — the engine step, the `ComplementarityBranchingPolicy` registry and the `ComplementarityBranchingPointStrategy` registry (`node` / `face` / `auto`, option `bilevel_complementarity_branching_point`; how to add either: [`docs/branching_policies.md`](docs/branching_policies.md)); `HighsSearch.cpp` only calls it; the face LP is `HighsLpRelaxation::faceCanonicalPoint` |
@@ -209,7 +211,7 @@ for it, it is here:
 | **Tree search** after the root | `beers/mip/TreeSearchDriver.{h,cpp}` — `TreeSearchDriver`: the workers, the per-node steps, the synchronisation steps, the restart vote and the serial (barrier) loop; `beers/mip/AsyncTreeSearch.{h,cpp}` — `AsyncTreeSearch`, the asynchronous tree of a model with complementarity pairs at two or more threads, with the threads statement of its members — see [`docs/parallel_tree_search.md`](docs/parallel_tree_search.md) |
 | **Node relaxation** of the tree search (what solves a node; how to plug in your own) | `beers/node/` — see [`docs/node_relaxation.md`](docs/node_relaxation.md) |
 | **Complementarity root probe** | `beers/mip/RootProbe.{h,cpp}` — `RootProbe` (budgets, order, the parallel pass and what it leaves for the bound and branching); `beers/mip/ProbePass.{h,cpp}` — `ProbePass`, one probe pass, with its settings, sinks, dual proofs and the decision bus of the parallel pass; `beers/mip/ComplProbeSettings.h` — the iteration cap, environment snapshot and census file the two share; `beers/mip/ComplProbeState.h` — the probe state kept across passes — see [`docs/compl_probe.md`](docs/compl_probe.md) |
-| **Dual degeneracy** | `beers/mip/LambdaCleanup.{h,cpp}` |
+| **Dual degeneracy** | `beers/mip/LambdaCleanup.{h,cpp}`; it and the lambda probe (`beers/mip/LambdaProbe.{h,cpp}`) read the solver through `beers/mip/PairModelView.h` |
 | **MIP-layer primal heuristics** (complementarity RINS, the guessed-cutoff sub-MIP, the candidate one-opt) | `beers/mip/RootPrimal.cpp`, configured in `beers/mip/root_primal.hpp` — see [`docs/heuristics.md`](docs/heuristics.md) |
 | **Pair remapping across presolve** | `beers/mip/MipSolverDataRemap.cpp` — `HighsMipSolverData::remap*` |
 | **LP / simplex groundwork** | see [`docs/lp_groundwork.md`](docs/lp_groundwork.md) |

@@ -18,11 +18,11 @@
 #include <memory>
 #include <vector>
 
+#include "beers/lp_data/BilevelAnnotations.h"
 #include "beers/mip/DeferredSolution.h"
 #include "beers/mip/ProbePass.h"
 #include "beers/util/log_layout.hpp"
 #include "lp_data/HConst.h"
-#include "lp_data/HighsLp.h"
 #include "mip/HighsDomainChange.h"
 #include "util/HighsInt.h"
 
@@ -94,8 +94,8 @@ class RootProbe {
   HighsMipSolverData& mipdata;
   HighsMipSolver& mipsolver;
   HighsLpRelaxation* const rootlp;
-  const std::vector<HighsLp::ComplementarityPair>& pairs;
-  const std::vector<HighsLp::ComplementarityRowPair>& row_pairs;
+  const std::vector<ComplementarityPair>& pairs;
+  const std::vector<ComplementarityRowPair>& row_pairs;
 
   // --- Admission.
   bool det_budget = false;
