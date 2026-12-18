@@ -1304,7 +1304,17 @@ void testBoundAndVerifyKernels() {
 //  - with x0, x1 in [0, 3] the same vector bounds nothing (M = -3 + 6 > 0):
 //    kMargin, no ray;
 //  - the tolerance edge: g = 2 tolP gives kMargin (the relaxed bounds
-//    reach the row), g = 6 tolP kProven, for the test and the check alike.
+//    reach the row), g = 6 tolP kProven, for the test and the check alike;
+//  - rows of different scales, where only the right ratio of the two
+//    multipliers is a certificate: 1e3 x0 + 1e3 x1 >= 3e3, x1 <= 0.5 (a
+//    row), x0 in [0, 2], x1 in [-1e4, 1e4], from the basis {x1, the first
+//    row's logical} with x0 and the second row's logical at their upper
+//    bounds.  ybar = (1e-3, -1) cancels on x1 and bounds the violation by
+//    2 - 3 + 0.5 < 0: proven with the first row's logical leaving, and the
+//    exported ray is -ybar; (1e-3, -1e-3) leaves x1 the entry 0.999 times
+//    its bound 1e4: a margin.  The hook scales ybar per row (the engine
+//    scales the two rows differently, by powers of two), so a wrong scaling
+//    leaves x1 an entry of at least half that size: no proof.
 void testFarkasHooks() {
   using Farkas = DualSimplex::TestHooks::Farkas;
   const double tolP = Tolerances().primal;
@@ -1349,6 +1359,38 @@ void testFarkasHooks() {
           "farkas-hooks: a feasible LP's test is not a margin");
     check(p.ds.testHooks().farkasCheck(0, -1.0, {1, 0}) == Farkas::kMargin && rayRows(p.ds).empty(),
           "farkas-hooks: a feasible LP's check is not a margin");
+  }
+  {
+    Dense A{2, 2, {1e3, 1e3, 0, 1}};
+    const LpModel md = toModel(A, {1, 1}, {0, -1e4}, {2, 1e4}, {3e3, -inf}, {inf, 0.5});
+    DualSimplex ds;
+    ds.load(md);
+    ds.testHooks().iterationCap = 0;
+    LpBasis start;
+    start.valid = true;
+    start.exact = true;
+    start.col_status = {LpBasisStatus::kUpper, LpBasisStatus::kBasic};
+    start.row_status = {LpBasisStatus::kBasic, LpBasisStatus::kUpper};
+    const Result r = ds.solveFromBasis(start, Request());
+    check(r.iterations == 0 && ds.hasState(), "farkas-hooks scaled: prepared state");
+    // The position of the first row's logical is not known here: one of
+    // the two positions is it, the other holds x1 (its check zeroes the
+    // first row's entry and leaves x1 the entry -1 times its bound).
+    Farkas best = Farkas::kVoid;
+    LpSparseVector ray;
+    for (int pos = 0; pos < 2; ++pos)
+      if (ds.testHooks().farkasCheck(pos, -1.0, {1e-3, -1}) == Farkas::kProven) {
+        best = Farkas::kProven;
+        ds.farkasRay(ray);
+      }
+    check(best == Farkas::kProven, "farkas-hooks scaled: (1e-3, -1) not proven");
+    check(ray.count == 2 && std::fabs(ray.array[0] + 1e-3) <= 1e-15 &&
+              std::fabs(ray.array[1] - 1) <= 1e-12,
+          "farkas-hooks scaled: the exported ray is not -ybar (" + fmt(ray.array.size() > 1 ? ray.array[0] : 0) +
+              ", " + fmt(ray.array.size() > 1 ? ray.array[1] : 0) + ")");
+    for (int pos = 0; pos < 2; ++pos)
+      check(ds.testHooks().farkasCheck(pos, -1.0, {1e-3, -1e-3}) == Farkas::kMargin,
+            "farkas-hooks scaled: (1e-3, -1e-3) not a margin");
   }
   for (const double k : {2.0, 6.0}) {
     const Farkas want = k < 3 ? Farkas::kMargin : Farkas::kProven;
