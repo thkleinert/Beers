@@ -14,8 +14,11 @@
 //            the plain MIP, refuse a retired variable, an unknown BEERS_*
 //            name, a malformed value and a value out of range with an error
 //            status (a solve error for the model); a well-formed value
-//            solves; inside an entry call that has passed its check, a
-//            solve does not check again.
+//            solves; a refused second solve of one object leaves no
+//            solution (an LP keeps its basis); a refused presolve,
+//            postsolve and ray request keep the model status; inside an
+//            entry call that has passed its check, a solve does not check
+//            again.
 //   docs     every control has one row, with its type, default and the
 //            names it replaces, in the feature-control table of
 //            solver_options.md, and that table names no other option; the
@@ -28,6 +31,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "Highs.h"
 #include "beers/util/feature_controls.h"
@@ -244,11 +248,7 @@ static void test_retired() {
 // min -x - y over the box [0, 1]^2 with x + y <= 1.5: a pair (x, y) gives
 // -1, integrality on x gives -1.5, neither gives -1.5.
 enum class SmallModel { kLp, kMip, kPair };
-static HighsStatus solve_small(SmallModel kind, double& objective,
-                               HighsModelStatus* model_status = nullptr,
-                               bool presolve_only = false) {
-  Highs highs;
-  highs.setOptionValue("output_flag", false);
+static void pass_small(Highs& highs, SmallModel kind) {
   HighsLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 1;
@@ -267,6 +267,14 @@ static HighsStatus solve_small(SmallModel kind, double& objective,
   if (kind == SmallModel::kPair)
     check(highs.addComplementarityPair(0, 1) == HighsStatus::kOk,
           "addComplementarityPair failed");
+}
+
+static HighsStatus solve_small(SmallModel kind, double& objective,
+                               HighsModelStatus* model_status = nullptr,
+                               bool presolve_only = false) {
+  Highs highs;
+  highs.setOptionValue("output_flag", false);
+  pass_small(highs, kind);
   if (presolve_only) return highs.presolve();
   const HighsStatus status = highs.run();
   objective = highs.getInfo().objective_function_value;
@@ -323,6 +331,97 @@ static void test_highs() {
             objective == -1.5,
         "BEERS_PADM_DEBUG=0: the plain MIP does not solve to -1.5");
   unsetenv("BEERS_PADM_DEBUG");
+  // A second solve of the same object with a malformed value: the error
+  // leaves no solution of the earlier solve behind; an LP keeps its basis.
+  for (const SmallModel kind :
+       {SmallModel::kPair, SmallModel::kLp, SmallModel::kMip}) {
+    const std::string what = kind == SmallModel::kPair ? "the pair model"
+                             : kind == SmallModel::kLp ? "the plain LP"
+                                                       : "the plain MIP";
+    Highs highs;
+    highs.setOptionValue("output_flag", false);
+    pass_small(highs, kind);
+    check(highs.run() == HighsStatus::kOk &&
+              highs.getSolution().value_valid,
+          what + ": the first solve has no solution");
+    setenv("BEERS_PADM_DEBUG", "garbage", 1);
+    const HighsStatus status = highs.run();
+    unsetenv("BEERS_PADM_DEBUG");
+    check(status == HighsStatus::kError &&
+              highs.getModelStatus() == HighsModelStatus::kSolveError,
+          what + ": the second solve was not refused");
+    check(!highs.getSolution().value_valid,
+          what + ": the refused solve left the earlier solution valid");
+    if (kind == SmallModel::kLp)
+      check(highs.getBasis().valid,
+            what + ": the refused solve dropped the basis");
+  }
+  // Presolve and postsolve return the error and leave the model status.
+  {
+    Highs highs;
+    highs.setOptionValue("output_flag", false);
+    pass_small(highs, SmallModel::kLp);
+    setenv("BEERS_PADM_DEBUG", "garbage", 1);
+    const HighsStatus presolve = highs.presolve();
+    unsetenv("BEERS_PADM_DEBUG");
+    check(presolve == HighsStatus::kError &&
+              highs.getModelStatus() == HighsModelStatus::kNotset,
+          "the presolve was not refused, or changed the model status");
+    check(highs.presolve() == HighsStatus::kOk,
+          "the presolve fails after the variable was unset");
+    Highs reduced;
+    reduced.setOptionValue("output_flag", false);
+    check(reduced.passModel(highs.getPresolvedLp()) == HighsStatus::kOk &&
+              reduced.run() == HighsStatus::kOk,
+          "the presolved LP does not solve");
+    const HighsSolution solution = reduced.getSolution();
+    const HighsBasis basis = reduced.getBasis();
+    setenv("BEERS_PADM_DEBUG", "garbage", 1);
+    const HighsStatus postsolve = highs.postsolve(solution, basis);
+    unsetenv("BEERS_PADM_DEBUG");
+    check(postsolve == HighsStatus::kError,
+          "the postsolve was not refused");
+    const HighsStatus clean = highs.postsolve(solution, basis);
+    check(clean != HighsStatus::kError,
+          "the postsolve fails after the variable was unset: status " +
+              std::to_string(int(clean)));
+  }
+  // A ray request that has to solve (presolve found the LP infeasible, so
+  // no ray is known) returns the error before it changes the model, and
+  // the model keeps its status.
+  {
+    Highs highs;
+    highs.setOptionValue("output_flag", false);
+    HighsLp lp;
+    lp.num_col_ = 2;
+    lp.num_row_ = 1;
+    lp.col_cost_ = {1, 1};
+    lp.col_lower_ = {0, 0};
+    lp.col_upper_ = {1, 1};
+    lp.row_lower_ = {3};
+    lp.row_upper_ = {kHighsInf};
+    lp.a_matrix_.format_ = MatrixFormat::kColwise;
+    lp.a_matrix_.start_ = {0, 1, 2};
+    lp.a_matrix_.index_ = {0, 0};
+    lp.a_matrix_.value_ = {1, 1};
+    check(highs.passModel(lp) == HighsStatus::kOk, "passModel failed");
+    highs.run();
+    check(highs.getModelStatus() == HighsModelStatus::kInfeasible,
+          "the infeasible LP is not infeasible");
+    bool has_ray = false;
+    std::vector<double> dual_ray(1), primal_ray(2);
+    setenv("BEERS_PADM_DEBUG", "garbage", 1);
+    const HighsStatus dual = highs.getDualRay(has_ray, dual_ray.data());
+    const HighsStatus primal = highs.getPrimalRay(has_ray, primal_ray.data());
+    unsetenv("BEERS_PADM_DEBUG");
+    check(dual == HighsStatus::kError && primal == HighsStatus::kError,
+          "a ray request solved with a malformed value");
+    check(highs.getModelStatus() == HighsModelStatus::kInfeasible,
+          "a refused ray request changed the model status");
+    check(highs.getDualRay(has_ray, dual_ray.data()) == HighsStatus::kOk &&
+              has_ray,
+          "the dual ray request fails after the variable was unset");
+  }
   // Inside an entry call whose check has passed (the solver's own LP and
   // MIP solves), a solve does not check again: a variable set after the
   // entry's check does not stop it.

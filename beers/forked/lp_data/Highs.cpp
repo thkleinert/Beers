@@ -46,17 +46,6 @@ HighsInt highsVersionPatch() { return HIGHS_VERSION_PATCH; }
 const char* highsGithash() { return HIGHS_GITHASH; }
 
 namespace {
-// The check of the environment at a library entry (Highs::run,
-// Highs::presolve), held by the caller for the rest of its call
-// (EnvironmentCheck).  None when an entry call already holds a passed check
-// (the beers executable, Solver::solve, an outer run): the solver's internal
-// LP and MIP solves and a nested run do not check again.
-std::unique_ptr<beers::core::EnvironmentCheck> entryEnvironmentCheck() {
-  if (beers::util::beers_env_validated()) return nullptr;
-  return std::unique_ptr<beers::core::EnvironmentCheck>(
-      new beers::core::EnvironmentCheck());
-}
-
 // environment_error()'s lines as error log lines, without their "Error: "
 // prefix.
 void logEnvironmentError(const HighsLogOptions& log_options,
@@ -70,6 +59,15 @@ void logEnvironmentError(const HighsLogOptions& log_options,
   }
 }
 }  // namespace
+
+HighsStatus Highs::checkEnvironmentAtEntry(
+    std::unique_ptr<beers::core::EnvironmentCheck>& check) {
+  if (beers::util::beers_env_validated()) return HighsStatus::kOk;
+  check.reset(new beers::core::EnvironmentCheck());
+  if (check->error().empty()) return HighsStatus::kOk;
+  logEnvironmentError(options_.log_options, check->error());
+  return HighsStatus::kError;
+}
 
 Highs::Highs() : callback_(this) { selectSimplexSolver(); }
 
@@ -840,11 +838,9 @@ HighsStatus Highs::writeLocalModel(HighsModel& model,
 HighsStatus Highs::presolve() {
   // A retired variable, a malformed value or an unknown BEERS_* name stops
   // the presolve, as it stops a solve (run).
-  const auto env_check = entryEnvironmentCheck();
-  if (env_check && !env_check->error().empty()) {
-    logEnvironmentError(options_.log_options, env_check->error());
+  std::unique_ptr<beers::core::EnvironmentCheck> env_check;
+  if (checkEnvironmentAtEntry(env_check) == HighsStatus::kError)
     return HighsStatus::kError;
-  }
   materialiseSimplexAnswer(kBeersSimplexPartAll);
   const HighsLogOptions& log_options = options_.log_options;
   if (model_.needsMods(options_.infinite_cost)) {
@@ -951,10 +947,11 @@ HighsStatus Highs::run() {
   // check it, for an LP, a MIP and a model with complementarity pairs
   // alike: a retired variable, a malformed value or an unknown BEERS_* name
   // stops the solve with a solve error.  Sub-MIPs do not come through here.
-  const auto env_check = entryEnvironmentCheck();
-  if (env_check && !env_check->error().empty()) {
-    logEnvironmentError(options_.log_options, env_check->error());
+  // The basis stays: it does not depend on the environment.
+  std::unique_ptr<beers::core::EnvironmentCheck> env_check;
+  if (checkEnvironmentAtEntry(env_check) == HighsStatus::kError) {
     invalidateInfo();
+    invalidateSolution();
     model_status_ = HighsModelStatus::kSolveError;
     return HighsStatus::kError;
   }
@@ -3276,6 +3273,11 @@ HighsStatus Highs::postsolve(const HighsSolution& solution) {
 
 HighsStatus Highs::postsolve(const HighsSolution& solution,
                              const HighsBasis& basis) {
+  // The postsolve solves an LP without run(): the environment is checked
+  // here as there.
+  std::unique_ptr<beers::core::EnvironmentCheck> env_check;
+  if (checkEnvironmentAtEntry(env_check) == HighsStatus::kError)
+    return HighsStatus::kError;
   materialiseSimplexAnswer(kBeersSimplexPartAll);
   const bool can_run_postsolve =
       model_presolve_status_ == HighsPresolveStatus::kNotPresolved ||

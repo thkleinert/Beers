@@ -34,10 +34,12 @@ package hint `BEERS_ROOT`, is accepted and not read.
 three places: at the start of the `beers` executable (before the instance
 is read; exit 1), in `Solver::solve` (which throws `std::invalid_argument`;
 the C interface's `beers_solve` returns `BEERS_ERROR` with the message), and
-in a `Highs` solve or presolve (`Highs::run`, `Highs::presolve`) of any
-model, an LP, a MIP or a model with complementarity pairs, that no other
-entry call encloses (error log lines, `kError`, the model status a solve
-error).  A solve inside an entry call that has passed its check (the
+in a `Highs` call that no other entry call encloses, for an LP, a MIP and
+a model with complementarity pairs alike: `Highs::run` (error log lines,
+`kError`, the model status a solve error, the solution invalid, the basis
+kept), and `Highs::presolve`, `Highs::postsolve` and the solve that
+`getDualRay` / `getPrimalRay` start (error log lines and `kError`, the
+model status and solution unchanged).  A solve inside an entry call that has passed its check (the
 solver's internal LP and MIP solves, a sub-MIP, a nested `Highs` solve) is
 not checked again.  Outside every entry call nothing is checked, and a
 setting read there with a malformed value takes its default.  Each of

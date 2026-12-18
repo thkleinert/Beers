@@ -98,10 +98,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   point-in-hand test, so the facts hold no function of the root pass. No
   change in behaviour.
 - **Behaviour change:** a plain LP or MIP solved with the library
-  (`Highs::run`) and `Highs::presolve` refuse a malformed or out-of-range
-  value and an unknown `BEERS_*` name as a pair model does (error log
-  lines, `kError`, model status a solve error), where they ignored the
-  environment. A solve inside a checked entry call (the executable,
+  (`Highs::run`) refuses a malformed or out-of-range value and an unknown
+  `BEERS_*` name as a pair model does (error log lines, `kError`, model
+  status a solve error, solution invalid), where it ignored the
+  environment; `Highs::presolve`, `Highs::postsolve` and the solve of a
+  ray request return `kError` with the same lines. A solve inside a checked entry call (the executable,
   `Solver::solve`, an outer `Highs::run`) does not check again. No
   environment setting was removed: all 82 solver settings act on bilevel
   solves.
