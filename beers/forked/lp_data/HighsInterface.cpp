@@ -22,6 +22,7 @@
 #include "simplex/HSimplex.h"
 #include "util/HighsMatrixUtils.h"
 #include "util/HighsSort.h"
+#include "beers/core/env_settings.h"
 #include "beers/lp_data/BilevelAnnotationDeletion.h"
 
 using beers::buildDeleteIndexMap;

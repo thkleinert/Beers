@@ -74,7 +74,7 @@ bool deterministicBudgets() {
 #else
   setenv("BEERS_DETERMINISTIC", "1", 0);
 #endif
-  return beers::core::det_effort();
+  return beers::util::det_effort();
 }
 
 beers::core::Options cadenceOptions(int padm_freq) {

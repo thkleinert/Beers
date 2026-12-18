@@ -27,6 +27,12 @@ beers_instance_test(beers_synth_unbrel_plainlp
   "synthetic/synth_unbrel_plainlp" 60 --expect-exit 11)
 beers_instance_test(beers_synth_unbrel_plainlp_miplp
   "synthetic/synth_unbrel_plainlp" 60 --relaxation mip-lp --expect-exit 11)
+# The checker's verdicts on those answers, on made-up reports: a limit stop
+# passes only with a report that does not contradict the answer, and a
+# missing report, an unknown status, a finite dual bound of an unbounded
+# instance and an incumbent of an infeasible one fail.
+beers_test(NAME beers_check_kkt_bounds_selftest
+  COMMAND ${Python3_EXECUTABLE} "${BEERS_SCRIPT}" --self-test)
 
 # Harder instances — 15 s time limit
 beers_instance_test(beers_bmilplib_110_10_tl "benchmark-mixed-integer/bmilplib_110_10" 15)

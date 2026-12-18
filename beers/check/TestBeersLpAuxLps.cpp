@@ -46,7 +46,7 @@ LpSolveResult solve(BeersObjectLp& lp, LpSolveRequest r) {
 // point) and must agree on every status and objective.
 void strategyCuts() {
   using namespace beers::util;
-  beers::core::FeatureControlFields on;
+  beers::util::FeatureControlFields on;
   int rounds = 0, answered = 0;
   for (const char* name : {"afiro", "adlittle", "sctest", "e226", "israel",
                            "scrs8", "25fv47", "stair", "shell"}) {
@@ -123,7 +123,7 @@ void strategyCuts() {
 // optimal values' objective.
 void followerCheck() {
   using namespace beers::util;
-  beers::core::FeatureControlFields on;
+  beers::util::FeatureControlFields on;
   LpSettings settings;
   settings.output = LpToggle::kOff;
   settings.presolve = LpToggle::kOn;
@@ -319,7 +319,7 @@ void userDuals() {
 void factory() {
   using namespace beers::util;
   const LpSettings settings = aux_lp_settings(1, true);
-  beers::core::FeatureControlFields controls;
+  beers::util::FeatureControlFields controls;
   {
     auto lp = make_aux_lp(settings, controls, AuxLpOwner::kStrategyCuts);
     check(lp && routesOf(lp.get()) != nullptr &&
@@ -338,7 +338,7 @@ void factory() {
             "strategy cuts",
         "class name");
   // The follower check's factory instance: unconfigured, routed.
-  beers::core::FeatureControlFields defaults;
+  beers::util::FeatureControlFields defaults;
   {
     auto lp = make_owned_lp(defaults, AuxLpOwner::kFollowerCheck);
     check(lp && routesOf(lp.get()) != nullptr &&

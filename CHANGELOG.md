@@ -91,19 +91,38 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   states the same counters.
 - `reference_optima.txt` holds infeasible and unbounded answers next to
   optima, and `check_kkt_bounds.py` accepts a run that reports the known
-  status; three instance tests (`beers_synth_unbrel_infeasible`,
-  `beers_synth_unbrel_plainlp`, `_miplp`) pin them, and the table names the
+  status, or a limit stop whose report does not contradict it; three
+  instance tests (`beers_synth_unbrel_infeasible`,
+  `beers_synth_unbrel_plainlp`, `_miplp`) and the checker's self-test
+  (`beers_check_kkt_bounds_selftest`) pin them, and the table names the
   nine instance tests without a reference answer and why.
 - The ctest kind labels say what a test does: `beers_instance` marks every
   test that solves an instance file, also through the library in a test
   program (28 tests that carried `beers_unit`), and the run of upstream's
   suite under the Beers LP engine carries `beers_lp_conformance` without
   `upstream`; `beers_unit_log_stream` and `beers_unit_coupling_stats` are
+- The ctest kind labels say what a test is for: `beers_instance` marks every
+  test whose verdict is about the solve of a bilevel instance of
+  `beers/check/instances`, also through the library in a test program (23
+  tests that carried `beers_unit`), and the run of upstream's suite under the
+  Beers LP engine carries `beers_lp_conformance` without `upstream`;
+  `beers_unit_log_stream` and `beers_unit_coupling_stats` are
   `beers_log_stream` and `beers_coupling_stats_per_solve`.
 - `ctest -R <name>` of one test no longer runs `unit-test-build` first: the
   tests depend on that build (`DEPENDS`) instead of requiring it as a fixture,
   so a full `ctest` still builds before any test starts, and a selection
   without it tests the tree as last built.
+- `beers/util` is a leaf: the bodies of its headers are in `beers/util`
+  (`log_layout.cpp`), and its headers declare their contents in
+  `beers::util` (`FeatureControlFields` and the cut-lane helpers,
+  `det_effort`, `beers::util::memory_probe`). The feature-control table is
+  `beers/lp_data/FeatureControlTable.{h,cpp}` in namespace `beers`, the
+  banner rows `beers/core/feature_control_banner.{h,cpp}`, the
+  retired-environment check `beers/core/retired_environment.{h,cpp}`, and
+  `environment_error` and `EnvironmentCheck` are declared in
+  `beers/core/env_settings.h`. `check_layers.py` checks every file of
+  `beers/util` and that no file outside it defines a function a
+  `beers/util` header declares.
 - The `main` of the executable runs named steps (`beers/app/run_steps.h`:
   the command line in `command_line.cpp`, the solve in `solve_run.cpp`);
   its output, exit statuses and error order are unchanged.

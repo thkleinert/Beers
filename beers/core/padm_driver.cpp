@@ -232,8 +232,8 @@ namespace beers
         // first, and whether the run lands its feasible point before the
         // deadline depends on load / binary code layout (measured flip:
         // xuLarge1000-1, 119 vs 557 B&B nodes).
-        const double budget_ticks = det_effort()
-          ? double(time_cap) * det_ticks_per_sec()
+        const double budget_ticks = util::det_effort()
+          ? double(time_cap) * util::det_ticks_per_sec()
           : 0.0;
 
         // Progress probe: abort a run that has closed ZERO ADM alternations.
@@ -276,7 +276,7 @@ namespace beers
         constexpr Real probe_max = Real(10);
         const Real probe_secs = std::min(probe_frac * time_cap, probe_max);
         const double probe_ticks = probe_frac > Real(0)
-          ? double(probe_secs) * det_ticks_per_sec()
+          ? double(probe_secs) * util::det_ticks_per_sec()
           : 0.0;
 
         PadmSolver::Options padm_options;
@@ -355,7 +355,7 @@ namespace beers
         // clock that stopped before the engines ahead of it ran.
         spec.wall_anchor = std::chrono::steady_clock::now();
         spec.wall_left = budget_.wall_left(data_out);
-        spec.wall_cap = det_effort() ? std::max(Real(0), spec.wall_left)
+        spec.wall_cap = util::det_effort() ? std::max(Real(0), spec.wall_left)
                                      : time_cap;
         spec.effort_left = budget_.bnb_time_left(data_out);
         spec.penalty0 = penalty0;
@@ -373,7 +373,7 @@ namespace beers
         // solve that finishes inside the budget finishes exactly as before;
         // only a solve that crosses it is cut, where the run was over
         // budget anyway.  (docs/determinism.md, "Root-PADM work budget")
-        spec.clamp_every = det_effort();
+        spec.clamp_every = util::det_effort();
         // The no-point account buys a first point, not the improvement
         // rounds after it (docs/heuristics.md, "PADM with MIP blocks"): once
         // the run holds a point it continues on the point account.
@@ -524,7 +524,7 @@ namespace beers
           const double t = spec.effort_from_run_ticks
             ? padm_up->ticks_used()
             : padm_ticks + (slot->synthetic_ticks() - padm_ticks0);
-          return det_effort() ? Real(t / det_ticks_per_sec()) : wall_secs;
+          return util::det_effort() ? Real(t / util::det_ticks_per_sec()) : wall_secs;
         };
         PadmSolver::Options padm_options =
           padm_root_options(spec.time_cap, spec.wall_cap, spec.penalty0);
@@ -542,9 +542,9 @@ namespace beers
         // type, both modes).
         if (spec.point_cap >= Real(0))
           {
-            if (det_effort())
+            if (util::det_effort())
               padm_options.point_tick_limit(
-                std::max(1.0, double(spec.point_cap) * det_ticks_per_sec()));
+                std::max(1.0, double(spec.point_cap) * util::det_ticks_per_sec()));
             else
               padm_options.point_time_limit(
                 std::max(1e-6, double(spec.point_cap)));
@@ -600,7 +600,7 @@ namespace beers
                 // A lane (clamp_every) has ONE tick budget: the rescue gets
                 // what the first attempt left of it, in ticks, so whether
                 // and how long it runs never depends on the wall.
-                const Real rescue_cap = (spec.clamp_every || det_effort())
+                const Real rescue_cap = (spec.clamp_every || util::det_effort())
                   ? spec.time_cap - padm_effort(elapsed)
                   : std::min(spec.time_cap, spec.effort_left - elapsed);
                 if (::beers::util::beers_env_on("BEERS_PADM_DEBUG",
@@ -632,11 +632,11 @@ namespace beers
                       spec.wall_left - since(spec.wall_anchor);
                     padm_options
                       .initial_penalty_param(spec.penalty_auto)
-                      .time_limit(std::min(run_wall_left, det_effort()
+                      .time_limit(std::min(run_wall_left, util::det_effort()
                         ? std::max(Real(0), wall_left_now)
                         : rescue_cap))
-                      .tick_limit(det_effort()
-                        ? double(rescue_cap) * det_ticks_per_sec()
+                      .tick_limit(util::det_effort()
+                        ? double(rescue_cap) * util::det_ticks_per_sec()
                         : 0.0);
                     // the rebuild drops the greedy-first cut with the old
                     // instance; re-arm it or the rescue searches the uncut
@@ -705,8 +705,8 @@ namespace beers
           && Index(duals.size()) == n_duals;
         if (padm.ticks_at_first_point() >= 0.0)
           res.effort_at_point = attempt_effort0
-            + (det_effort()
-                 ? Real(padm.ticks_at_first_point() / det_ticks_per_sec())
+            + (util::det_effort()
+                 ? Real(padm.ticks_at_first_point() / util::det_ticks_per_sec())
                  : Real(padm.secs_at_first_point()));
         if (!res.found)
           return res;
@@ -802,7 +802,7 @@ namespace beers
                 // opt-in sequential lane at -j 1: only the global deadline
                 // can truncate it.  Wall mode keeps the historical relative
                 // wall guard.
-                const Real lane_cap = det_effort()
+                const Real lane_cap = util::det_effort()
                   ? std::numeric_limits<Real>::infinity()
                   : std::max(Real(1), kLaneWallFactor * L.time_cap);
                 spec.run_wall_cap = lane_cap;
@@ -811,7 +811,7 @@ namespace beers
                       std::chrono::steady_clock::now()
                       - L.wall_anchor).count();
                 spec.wall_cap = std::max(Real(0),
-                  std::min(det_effort() ? wall_left_now
+                  std::min(util::det_effort() ? wall_left_now
                                         : L.time_cap,
                            lane_cap - since_t0()));
                 spec.effort_left = L.effort_left;
@@ -948,8 +948,8 @@ namespace beers
             // budget itself (factor 1) for every block type, with or without
             // an incumbent (#461; docs/determinism.md, "Node-PADM work
             // budget").
-            const double padm_budget_ticks = det_effort()
-              ? double(padm_budget_secs) * det_ticks_per_sec() : 0.0;
+            const double padm_budget_ticks = util::det_effort()
+              ? double(padm_budget_secs) * util::det_ticks_per_sec() : 0.0;
             const double padm_clamp_factor = 1.0;
 
             // The run: a fresh solver on the persistent instance, warm
@@ -962,10 +962,10 @@ namespace beers
             spec.penalty0 = padm_.padm_penalty0_;
             spec.rescue = false;
             spec.time_cap = padm_budget_secs;
-            spec.wall_cap = det_effort()
+            spec.wall_cap = util::det_effort()
               ? std::max(Real(0), budget_.wall_left(data_out))
               : padm_budget_secs;
-            spec.clamp_every = det_effort();
+            spec.clamp_every = util::det_effort();
             spec.clamp_factor = Real(padm_clamp_factor);
             spec.max_iteration = IntValue(20);
             spec.mode_switches = false;
@@ -1013,7 +1013,7 @@ namespace beers
             if (::beers::util::beers_env_on("BEERS_PADM_DEBUG", false))
               beers::util::log_out() << "[padm-node-dbg] run=" << padm_.padm_node_.runs
                         << " incumbent=" << (have_ub ? 1 : 0)
-                        << " clamp=" << (det_effort() ? padm_clamp_factor : 0.0)
+                        << " clamp=" << (util::det_effort() ? padm_clamp_factor : 0.0)
                         << "x clamp_hits="
                         << res.clamp_hits
                         << " budget_ticks=" << padm_budget_ticks

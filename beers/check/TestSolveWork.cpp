@@ -14,7 +14,7 @@
 #include <stdexcept>
 #include <string>
 
-#include "beers/util/feature_controls.h"
+#include "beers/lp_data/FeatureControlTable.h"
 #include "Highs.h"
 #include "beers/data/aux_lp.h"
 #include "beers/lp_iface/BeersObjectLp.h"
@@ -119,7 +119,7 @@ static void mipLevel() {
 }
 
 int main() {
-  beers::core::set_simplex_solver_process_default("highs");
+  beers::set_simplex_solver_process_default("highs");
   try {
     mipLevel();
     const int rows = 3000;

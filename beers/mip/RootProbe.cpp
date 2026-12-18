@@ -101,7 +101,7 @@ bool RootProbe::admitted() {
       mipdata.compl_probe_.serial_pass_running)
     return false;
   const bool probe_on = mipsolver.options_mip_->bilevel_root_probing;
-  det_budget = ::beers::core::det_effort() &&
+  det_budget = ::beers::util::det_effort() &&
                mipsolver.model_->bilevel_.from_bilevel_driver();
   const double pass_spent = det_budget ? mipdata.compl_probe_.setup_effort
                                        : mipdata.compl_probe_.setup_time;
@@ -519,7 +519,7 @@ void RootProbe::bookEffortAndTime() {
     const double work =
         (use_lp ? mipdata.compl_probe_.lp->effort() - probe_work0 : 0.0) +
         double(probedom->getPropWork() - probe_prop0);
-    const double spent = work / ::beers::core::det_ticks_per_sec();
+    const double spent = work / ::beers::util::det_ticks_per_sec();
     mipdata.compl_probe_.setup_effort += spent;
     mipdata.compl_probe_.total_effort += spent;
   }
