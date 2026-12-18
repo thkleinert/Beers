@@ -297,7 +297,7 @@ O(column length).
   when the request asks for it (`Request::perturbColdEntry`; the node
   adapter asks for it on root requests, slack starts and the first start
   after a decline), zero-cost structurals get a random cost shift of
-  bounded magnitude, with the sign of their finite lower bound; not on large LPs (`BEERS_LP_PERTURB_MAX_ROWS`) and not on
+  bounded magnitude, with the sign of their finite lower bound; not on large LPs (at least `Config::perturbMaxRows` rows, 5000) and not on
   LPs with many free structurals (the free-column rule). Wrong signs the
   perturbation creates are repaired by cost shifts only, never by
   flipping a boxed column across its range; those shifts land at a small

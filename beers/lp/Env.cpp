@@ -23,7 +23,6 @@ const char* const kNames[] = {
     "BEERS_LP_ITLOG",
     "BEERS_LP_ITLOG_VARS",
     "BEERS_LP_PERTURB_LOG",
-    "BEERS_LP_PERTURB_MAX_ROWS",
     "BEERS_LP_SOLVE_LOG",
     "BEERS_LP_TIMERS",
 };
@@ -91,13 +90,6 @@ bool envOn(const char* name, bool dflt) {
   if (!v) return dflt;
   bool on = dflt;
   return parseSwitch(v, on) ? on : dflt;
-}
-
-int envInt(const char* name, int dflt) {
-  const char* v = envValue(name);
-  if (!v) return dflt;
-  long n = dflt;
-  return parseInt(v, n) ? int(n) : dflt;
 }
 
 bool envIntList(const char* name, std::vector<int>& out) {

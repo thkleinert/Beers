@@ -27,9 +27,6 @@ const char* envValue(const char* name);
 // integer (0 is off); strict, no surrounding whitespace.
 bool envOn(const char* name, bool dflt);
 
-// An integer: unset -> dflt; a base-10 integer in the range of int.
-int envInt(const char* name, int dflt);
-
 // A comma-separated list of integers >= 0: false when unset or malformed
 // (`out` unchanged), else true with the list in `out`.
 bool envIntList(const char* name, std::vector<int>& out);
