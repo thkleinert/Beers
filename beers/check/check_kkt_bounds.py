@@ -6,8 +6,9 @@ the instance's known answer under the relaxation (reference_optima.txt, or
 it, a run that stops early must hold no incumbent better than it and no
 dual bound beyond it, and an Infeasible or Unbounded claim fails.  Against
 a known "infeasible" or "unbounded" the run must end with that status, or
-stop early without contradicting it (no incumbent of an infeasible
-instance).  A run that ends Optimal, Infeasible or Unbounded fails without
+stop on a limit with a report that does not contradict it (no incumbent of
+an infeasible instance, no finite dual bound of an unbounded one);
+--self-test checks these verdicts on made-up reports.  A run that ends Optimal, Infeasible or Unbounded fails without
 a known answer to judge it; a run that stops early on an instance without
 one is judged by its bounds alone.  The bounds must also be consistent with
 each other.
@@ -138,21 +139,37 @@ def parse_output(output: str) -> dict:
     return result
 
 
-def check_status_answer(status, obj_str, name, ref):
+# The statuses of a run that stops before an answer (Solver::exit_msg):
+# the limits, and the relaxation's ray, which decides nothing.
+STOP_STATUSES = ("time limit reached", "memory limit reached",
+                 "solution limit reached", "unbounded relaxation")
+
+
+def check_status_answer(status, obj_str, bound_str, name, ref):
     """A run against a known "infeasible" or "unbounded" answer: 0 pass,
-    1 fail."""
+    1 fail.  The run reports that status, or it stops on a limit with a
+    report that does not contradict the answer: no incumbent of an
+    infeasible instance, no finite dual bound of an unbounded one."""
     if status.lower() == ref:
         print(f"PASS: matches the known answer {ref}")
         return 0
-    if status.lower() in ("optimal", "infeasible", "unbounded"):
+    if status.lower() not in STOP_STATUSES:
         print(f"FAIL: reported {status}, but {name} is known {ref}")
         return 1
     try:
-        has_incumbent = math.isfinite(float(obj_str))
+        primal, dual = float(obj_str), float(bound_str)
+        if math.isnan(primal) or math.isnan(dual):
+            raise ValueError
     except (ValueError, TypeError):
-        has_incumbent = False
-    if ref == "infeasible" and has_incumbent:
+        print(f"FAIL: stopped ({status}) without a readable primal and dual "
+              f"bound")
+        return 1
+    if ref == "infeasible" and math.isfinite(primal):
         print(f"FAIL: incumbent {obj_str}, but {name} is known infeasible")
+        return 1
+    if ref == "unbounded" and math.isfinite(dual):
+        print(f"FAIL: finite dual bound {bound_str}, but {name} is known "
+              f"unbounded")
         return 1
     print(f"PASS: stopped early ({status}) without contradicting the known "
           f"answer {ref}")
@@ -213,7 +230,7 @@ def check_run(args, output, returncode):
               f"answer of {name} under {args.relaxation} to judge it")
         return 1
     if isinstance(ref, str):
-        return check_status_answer(status, obj_str, name, ref)
+        return check_status_answer(status, obj_str, bound_str, name, ref)
     if status.lower() in ("infeasible", "unbounded"):
         print(f"FAIL: reported {status}, but {name} has known optimum {ref} "
               f"(spurious infeasibility)")
@@ -291,7 +308,55 @@ def check_run(args, output, returncode):
     return 0
 
 
+def self_test():
+    """The verdicts on known infeasible and unbounded answers, on made-up
+    reports: exit 0 when each is as expected."""
+    from types import SimpleNamespace
+
+    def report(status, primal, dual):
+        return (f"Solving report\n  Status             {status}\n"
+                f"  Primal bound       {primal}\n"
+                f"  Dual bound         {dual}\n")
+    cases = [
+        # (instance, report, return code, expected verdict)
+        ("synth_unbrel_infeasible", report("Infeasible", "inf", "inf"), 2, 0),
+        ("synth_unbrel_infeasible", report("Time limit reached", "inf",
+                                           "-5"), 7, 0),
+        ("synth_unbrel_infeasible", report("Time limit reached", "3",
+                                           "-5"), 7, 1),
+        ("synth_unbrel_infeasible", report("Optimal", "3", "3"), 0, 1),
+        ("synth_unbrel_infeasible", report("Unbounded", "-inf", "-inf"),
+         11, 1),
+        ("synth_unbrel_infeasible", report("Unknown", "inf", "-inf"), 1, 1),
+        ("synth_unbrel_infeasible", "", 1, 1),
+        ("synth_unbrel_infeasible", "error: no report\n", 1, 1),
+        ("synth_unbrel_plainlp", report("Unbounded", "-inf", "-inf"), 11, 0),
+        ("synth_unbrel_plainlp", report("Time limit reached", "-7",
+                                        "-inf"), 7, 0),
+        ("synth_unbrel_plainlp", report("Time limit reached", "inf",
+                                        "-12"), 7, 1),
+        ("synth_unbrel_plainlp", report("Solution limit reached", "inf",
+                                        "nan"), 8, 1),
+        ("synth_unbrel_plainlp", report("Infeasible", "inf", "inf"), 2, 1),
+        ("synth_unbrel_plainlp", report("Optimal", "0", "0"), 0, 1),
+    ]
+    bad = 0
+    for inst, out, code, want in cases:
+        args = SimpleNamespace(expect_exit=None, forbid=[],
+                               require_optimal=False, reference_optimum=None,
+                               instance=inst, relaxation="lp-lp")
+        got = check_run(args, out, code)
+        if got != want:
+            bad += 1
+            print(f"SELF-TEST FAIL: {inst} {out!r} -> {got}, want {want}")
+    print(f"self-test: {len(cases) - bad} of {len(cases)} verdicts as "
+          f"expected")
+    return 1 if bad else 0
+
+
 def main():
+    if sys.argv[1:] == ["--self-test"]:
+        sys.exit(self_test())
     args = parse_args()
 
     if not os.path.exists(args.kkt_solver):
