@@ -1732,6 +1732,15 @@ class Highs {
   HighsStatus callRunPostsolve(const HighsSolution& solution,
                                const HighsBasis& basis);
 
+  // The check of the environment at a library entry (run, presolve,
+  // postsolve, the solve of a ray request), held in `check` for the rest of
+  // the entry call.  None when an entry call already holds a passed check
+  // (the beers executable, Solver::solve, an outer entry), so a nested solve
+  // does not check again.  kError, with one error log line per variable,
+  // when the environment is not valid.
+  HighsStatus checkEnvironmentAtEntry(
+      std::unique_ptr<beers::core::EnvironmentCheck>& check);
+
   PresolveComponent presolve_;
   // Deterministic LP presolve / postsolve work: per presolve run the
   // matrix edits (HPresolve::matrixEdits), the incoming nonzeros and

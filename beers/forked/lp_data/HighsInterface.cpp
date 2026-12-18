@@ -1326,6 +1326,7 @@ HighsStatus Highs::getDualRayInterface(bool& has_dual_ray,
   std::string presolve;
   bool solve_feasibility_problem = false;
   const bool is_qp = model_.isQp();
+  std::unique_ptr<beers::core::EnvironmentCheck> env_check;
 
   if (dual_ray_value != NULL) {
     // User wants a dual ray whatever
@@ -1339,6 +1340,10 @@ HighsStatus Highs::getDualRayInterface(bool& has_dual_ray,
                      "Model status is optimal, so no dual ray is available\n");
         return return_status;
       }
+      // The environment is checked before the model is changed for the
+      // solve below, and holds through it (run does not check again).
+      if (checkEnvironmentAtEntry(env_check) == HighsStatus::kError)
+        return HighsStatus::kError;
       highsLogUser(options_.log_options, HighsLogType::kInfo,
                    "Solving LP to try to compute dual ray\n");
       // Save the column costs, integrality, any Hessian and the
@@ -1463,6 +1468,7 @@ HighsStatus Highs::getPrimalRayInterface(bool& has_primal_ray,
   bool solve_relaxation;
   bool allow_unbounded_or_infeasible;
   bool solve_unboundedness_problem = false;
+  std::unique_ptr<beers::core::EnvironmentCheck> env_check;
 
   if (primal_ray_value != NULL) {
     // User wants a primal ray whatever
@@ -1477,6 +1483,10 @@ HighsStatus Highs::getPrimalRayInterface(bool& has_primal_ray,
             "Model status is optimal, so no primal ray is available\n");
         return return_status;
       }
+      // The environment is checked before the options are changed for the
+      // solve below, and holds through it (run does not check again).
+      if (checkEnvironmentAtEntry(env_check) == HighsStatus::kError)
+        return HighsStatus::kError;
       highsLogUser(options_.log_options, HighsLogType::kInfo,
                    "Solving LP to try to compute primal ray\n");
       this->getOptionValue("presolve", presolve);
