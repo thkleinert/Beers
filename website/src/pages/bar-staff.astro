@@ -1,6 +1,6 @@
 ---
 import Base from "../layouts/Base.astro";
-import { repoUrl, issueUrl, contactEmail, brewers } from "../data/site.js";
+import { repoUrl, issueUrl, contactEmail, brewers, preprintId, preprintUrl } from "../data/site.js";
 ---
 <Base title="Bar staff: authors, citation and contributing" description="The people who build Beers and the HiGHS project it derives from. How to cite it and how to contribute.">
   <section class="page">
@@ -34,19 +34,23 @@ import { repoUrl, issueUrl, contactEmail, brewers } from "../data/site.js";
         <h2 style="font-size:1.5rem">Acknowledgements</h2>
         <p>Henri Lefebvre and Martin Schmidt acknowledge the support from the Fondation Mathématique Jacques Hadamard in the program Gaspard Monge in Optimization and Operations Research.</p>
       </div>
-      <div id="cite">
+      <div id="cite" style="scroll-margin-top:80px">
         <h2 style="font-size:1.5rem">Raise a glass</h2>
-        <p class="lede" style="margin-bottom:18px">If Beers helped your work, cite the report. Beers is MIT licensed, as HiGHS is.</p>
+        <p class="lede" style="margin-bottom:18px">If you use Beers in your research, please cite the <a href={preprintUrl}>Beers preprint on arXiv</a>.</p>
         <div class="split">
         <div style="display:grid;gap:12px">
           <h3 style="font-size:1.1rem">Beers</h3>
-          <div class="bib"><pre>@techreport&#123;beers,
-  author      = &#123;Kleinert, Thomas and Lefebvre, Henri
-                 and Schmidt, Martin&#125;,
-  title       = &#123;Beers: A Bilevel Exact and Extensible Research Solver&#125;,
-  institution = &#123;tbd&#125;,
-  year        = &#123;2026&#125;,
-  url         = &#123;coming soon&#125;
+          <div class="bib"><pre>@misc&#123;beers,
+  author        = &#123;Kleinert, Thomas and
+                   Lefebvre, Henri and
+                   Schmidt, Martin&#125;,
+  title         = &#123;&#123;BEERS&#125;: A Bilevel Exact and
+                   Extensible Research Solver&#125;,
+  year          = &#123;2026&#125;,
+  eprint        = &#123;{preprintId}&#125;,
+  archivePrefix = &#123;arXiv&#125;,
+  primaryClass  = &#123;math.OC&#125;,
+  url           = &#123;{preprintUrl}&#125;
 &#125;</pre></div>
         </div>
         <div style="display:grid;gap:12px">

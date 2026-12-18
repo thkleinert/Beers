@@ -17,6 +17,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Added
 
+- The website links to the Beers preprint and provides its BibTeX citation.
 - `beers/docs/internal/history_squash.md` records the 2026-12-16 squash of
   the HiGHS history, with a map from old to new commit ids.
 - `beers/docs/internal/refactoring_backlog.md` lists the open structural

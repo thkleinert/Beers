@@ -273,7 +273,7 @@ table.bench td.better { color: var(--good); font-weight: 600; }
 
 /* ---------- cite / 404 / footer ---------- */
 .bib { background: var(--sunk); border-radius: 12px; padding: 18px 20px; overflow-x: auto; }
-.bib pre { margin: 0; }
+.bib pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .empty-pint { text-align: center; display: grid; gap: 16px; justify-items: center; padding-block: 40px; }
 .empty-pint svg { width: 140px; }
 footer { border-top: 1px solid var(--line); padding-block: 28px; color: var(--muted); font-size: 0.86rem; }
@@ -296,6 +296,8 @@ footer .badge { font-family: var(--f-mono); border: 1px solid var(--line); borde
   .settings dd { margin-bottom: 8px; }
 }
 @media (max-width: 560px) {
+  .hero .lede a { white-space: nowrap; }
+  .bib pre { font-size: 0.8rem; white-space: pre-line; }
   .top .wrap { flex-wrap: nowrap; gap: 10px; }
   .logo span.txt { display: none; }
   .gh span.txt { display: none; }
