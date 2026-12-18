@@ -2,8 +2,10 @@
 // small LP held in memory, a basis store, an identity reduction standing in
 // for the LP presolve, and a work clock.  The cold route and the node route
 // are driven through it on their main paths (a cold solve with the
-// reduction off and on, an infeasible LP with the reduction off and on, a
-// work stop, a warm re-solve),
+// reduction off and on, a reduction that drops a fixed column, an
+// infeasible LP with the reduction off and on, a work stop, a warm
+// re-solve, row and column events, a basis set from outside, an iterate
+// saved and restored),
 // and the three owners of an engine-status switch are pinned case by case:
 // the simplex solver's own engine (BeersSimplexOwnEngine::answered and
 // modelStatusOfEngine), the node route (its answer of an engine result) and
@@ -42,7 +44,7 @@ class FakeHost final : public BeersLpRouteHost {
   double clock = 0;
   bool reduces = true;
   int reductions = 0, expansions = 0, releases = 0, clears = 0;
-  int basis_sets = 0;
+  int basis_sets = 0, expansion_errors = 0;
 
   LpIndex numCols() const override { return model_.num_col; }
   LpIndex numRows() const override { return model_.num_row; }
@@ -86,10 +88,44 @@ class FakeHost final : public BeersLpRouteHost {
     return LpReturn::kOk;
   }
   bool reducesModels() const override { return reduces; }
+  // The reduction drops the fixed columns (their value moves into the
+  // offset and the row bounds); expandReduced puts them back nonbasic at
+  // their value, the other columns' statuses and values at their original
+  // indices.  A reduced basis or vector of the wrong size is refused and
+  // counted.
   LpReturn reduceModel(double /*time_limit*/, LpReduction& reduction) override {
     ++reductions;
     reduction = LpReduction();
-    reduction.model = model_;
+    kept_.clear();
+    LpModel& r = reduction.model;
+    r.num_row = model_.num_row;
+    r.offset = model_.offset;
+    r.row_lower = model_.row_lower;
+    r.row_upper = model_.row_upper;
+    r.a_start.push_back(0);
+    for (LpIndex j = 0; j < model_.num_col; ++j) {
+      const LpIndex b = model_.a_start[size_t(j)], e = model_.a_start[size_t(j) + 1];
+      if (model_.col_lower[size_t(j)] == model_.col_upper[size_t(j)]) {
+        const double v = model_.col_lower[size_t(j)];
+        r.offset += model_.col_cost[size_t(j)] * v;
+        for (LpIndex k = b; k < e; ++k) {
+          const size_t i = size_t(model_.a_index[size_t(k)]);
+          if (r.row_lower[i] > -kLpInf) r.row_lower[i] -= model_.a_value[size_t(k)] * v;
+          if (r.row_upper[i] < kLpInf) r.row_upper[i] -= model_.a_value[size_t(k)] * v;
+        }
+        continue;
+      }
+      kept_.push_back(j);
+      r.col_cost.push_back(model_.col_cost[size_t(j)]);
+      r.col_lower.push_back(model_.col_lower[size_t(j)]);
+      r.col_upper.push_back(model_.col_upper[size_t(j)]);
+      for (LpIndex k = b; k < e; ++k) {
+        r.a_index.push_back(model_.a_index[size_t(k)]);
+        r.a_value.push_back(model_.a_value[size_t(k)]);
+      }
+      r.a_start.push_back(LpIndex(r.a_index.size()));
+    }
+    r.num_col = LpIndex(kept_.size());
     reduction.changed = true;
     reduction.decided = LpStatus::kNotSolved;
     return LpReturn::kOk;
@@ -101,14 +137,73 @@ class FakeHost final : public BeersLpRouteHost {
                          LpBasis& basis,
                          std::vector<double>& col_value) override {
     ++expansions;
-    basis = reduced_basis;
-    col_value = col_value_reduced;
+    if (reduced_basis.col_status.size() != kept_.size() ||
+        col_value_reduced.size() != kept_.size() ||
+        reduced_basis.row_status.size() != size_t(model_.num_row)) {
+      ++expansion_errors;
+      return LpReturn::kError;
+    }
+    basis = LpBasis();
+    basis.valid = true;
+    basis.exact = true;
+    basis.col_status.assign(size_t(model_.num_col), LpBasisStatus::kLower);
+    col_value.assign(size_t(model_.num_col), 0.0);
+    for (LpIndex j = 0; j < model_.num_col; ++j)
+      col_value[size_t(j)] = model_.col_lower[size_t(j)];
+    for (size_t k = 0; k < kept_.size(); ++k) {
+      basis.col_status[size_t(kept_[k])] = reduced_basis.col_status[k];
+      col_value[size_t(kept_[k])] = col_value_reduced[k];
+    }
+    basis.row_status = reduced_basis.row_status;
     return LpReturn::kOk;
   }
   void releaseReduction() override { ++releases; }
   void clearSolverState() override {
     ++clears;
     basis_ = LpBasis();
+  }
+  // The host's own edits of its LP (the routes are told around them).
+  void addRow(const std::vector<LpIndex>& cols,
+              const std::vector<double>& values, double lower, double upper) {
+    LpModel m;
+    m.num_col = model_.num_col;
+    m.num_row = model_.num_row + 1;
+    m.sense = model_.sense;
+    m.offset = model_.offset;
+    m.col_cost = model_.col_cost;
+    m.col_lower = model_.col_lower;
+    m.col_upper = model_.col_upper;
+    m.row_lower = model_.row_lower;
+    m.row_upper = model_.row_upper;
+    m.row_lower.push_back(lower);
+    m.row_upper.push_back(upper);
+    m.a_start.push_back(0);
+    for (LpIndex j = 0; j < model_.num_col; ++j) {
+      for (LpIndex k = model_.a_start[size_t(j)]; k < model_.a_start[size_t(j) + 1]; ++k) {
+        m.a_index.push_back(model_.a_index[size_t(k)]);
+        m.a_value.push_back(model_.a_value[size_t(k)]);
+      }
+      for (size_t a = 0; a < cols.size(); ++a)
+        if (cols[a] == j) {
+          m.a_index.push_back(model_.num_row);
+          m.a_value.push_back(values[a]);
+        }
+      m.a_start.push_back(LpIndex(m.a_index.size()));
+    }
+    model_ = m;
+  }
+  void addColumn(double cost, double lower, double upper,
+                 const std::vector<LpIndex>& rows,
+                 const std::vector<double>& values) {
+    ++model_.num_col;
+    model_.col_cost.push_back(cost);
+    model_.col_lower.push_back(lower);
+    model_.col_upper.push_back(upper);
+    for (size_t a = 0; a < rows.size(); ++a) {
+      model_.a_index.push_back(rows[a]);
+      model_.a_value.push_back(values[a]);
+    }
+    model_.a_start.push_back(LpIndex(model_.a_index.size()));
   }
   double effort() const override { return clock; }
   void chargeEngine(double effort) override { clock += effort; }
@@ -118,6 +213,7 @@ class FakeHost final : public BeersLpRouteHost {
  private:
   LpModel model_;
   LpBasis basis_;
+  std::vector<LpIndex> kept_;  // the reduced LP's columns (original indices)
 };
 
 // min x0 + 2 x1, x0 + x1 >= 2 + shift, x0 - x1 <= 1, x in [0, 10]: the
@@ -222,6 +318,147 @@ void testColdSolve(LpToggle presolve) {
             routes.nodeStats().warm == warm + 1,
         tag + ": the warm re-solve was the node route's");
   check(routes.coldStats().solves == 1, tag + ": the cold route ran once");
+}
+
+// A reduction that removes something: a fixed column first in the LP
+// (xf = 1, cost 3, in the first row), so the reduced LP's columns are the
+// original columns 1 and 2.  min 3 xf + x0 + 2 x1, xf + x0 + x1 >= 2,
+// x0 - x1 <= 1: x = (1, 1, 0), objective 4.  The postsolved basis is the
+// optimal one only when expandReduced puts every status at its original
+// index, so the clean-up solve from it takes no pivot.
+void testFixedColumnReduction() {
+  LpModel md;
+  md.num_col = 3;
+  md.num_row = 2;
+  md.col_cost = {3, 1, 2};
+  md.col_lower = {1, 0, 0};
+  md.col_upper = {1, 10, 10};
+  md.row_lower = {2, -kLpInf};
+  md.row_upper = {kLpInf, 1};
+  md.a_start = {0, 1, 3, 5};
+  md.a_index = {0, 0, 1, 0, 1};
+  md.a_value = {1, 1, 1, 1, -1};
+  FakeHost host(md);
+  BeersLpRoutes routes(host);
+  LpSolveResult result;
+  check(solve(routes, host, coldRequest(LpToggle::kOn), result) ==
+                BeersLpRoutes::Outcome::kAnswered &&
+            result.status == LpStatus::kOptimal &&
+            std::fabs(result.objective - 4) <= 1e-9,
+        std::string("fixed column: Optimal at 4 (") +
+            lpStatusToString(result.status) + ", " +
+            std::to_string(result.objective) + ")");
+  const std::vector<double>* x = routes.vector(0);
+  check(x && x->size() == 3 && (*x)[0] == 1 && std::fabs((*x)[1] - 1) <= 1e-9 &&
+            std::fabs((*x)[2]) <= 1e-9,
+        "fixed column: x = (1, 1, 0)");
+  const BeersLpColdStats& cs = routes.coldStats();
+  check(host.reductions == 1 && host.expansions == 1 &&
+            host.expansion_errors == 0 && cs.reduced_optimal == 1,
+        "fixed column: one reduction expanded");
+  check(cs.cleanup_iterations == 0,
+        "fixed column: the postsolved basis is optimal (clean-up pivots " +
+            std::to_string(cs.cleanup_iterations) + ")");
+}
+
+// Row and column events on the node route's loaded workspace, a basis set
+// from outside, and an iterate saved and restored, each followed by a
+// warm re-solve.
+void testEventsBasesIterates() {
+  FakeHost host(smallLp());
+  BeersLpRoutes routes(host);
+  LpSolveResult result;
+  check(solve(routes, host, coldRequest(LpToggle::kOff), result) ==
+            BeersLpRoutes::Outcome::kAnswered,
+        "events: the first solve");
+  auto warmSolve = [&](double want, const std::string& tag) {
+    LpSolveResult r;
+    const BeersLpRoutes::Outcome o = solve(routes, host, warmRequest(), r);
+    check(o == BeersLpRoutes::Outcome::kAnswered &&
+              r.status == LpStatus::kOptimal &&
+              std::fabs(r.objective - want) <= 1e-9,
+          tag + ": warm re-solve Optimal at " + std::to_string(want) + " (" +
+              lpStatusToString(r.status) + ", " + std::to_string(r.objective) +
+              ")");
+  };
+  // ---- A row x0 <= 1.2, taken in place: objective 2.8 ----
+  {
+    const LpIndex start[2] = {0, 1};
+    const LpIndex index[1] = {0};
+    const double value[1] = {1}, lower[1] = {-kLpInf}, upper[1] = {1.2};
+    const bool engine = routes.beforeRowAdd(true, host.numRows(), host.numCols());
+    host.addRow({0}, {1}, -kLpInf, 1.2);
+    routes.afterRowAdd(engine, true, 1, lower, upper, 1, start, index, value);
+    check(engine && routes.nodeStats().rows_appended == 1 &&
+              routes.nodeStats().row_event_drops == 0 && routes.hasLive(),
+          "row add: appended in place");
+    warmSolve(2.8, "row add");
+  }
+  // ---- A row the host refuses: the event drops the engine state ----
+  {
+    const LpIndex start[2] = {0, 1};
+    const LpIndex index[1] = {1};
+    const double value[1] = {1}, lower[1] = {-kLpInf}, upper[1] = {5};
+    const int64_t drops = routes.nodeStats().drops_row_add;
+    const bool engine = routes.beforeRowAdd(true, host.numRows(), host.numCols());
+    routes.afterRowAdd(engine, false, 1, lower, upper, 1, start, index, value);
+    check(engine && routes.nodeStats().row_event_drops == 1 &&
+              routes.nodeStats().drops_row_add == drops + 1 &&
+              !routes.hasLive(),
+          "row add refused: one event drop, the engine state gone");
+    check(host.basisValid(), "row add refused: the basis went to the host");
+    warmSolve(2.8, "row add refused");
+  }
+  // ---- A column x2 in [0, 1], cost 0.5, in the first row: objective 1.5 ----
+  {
+    LpBasis carried;
+    const double lower[1] = {0}, upper[1] = {1};
+    const bool engine =
+        routes.beforeColAdd(true, host.numRows(), host.numCols(), carried);
+    host.addColumn(0.5, 0, 1, {0}, {1});
+    routes.afterColAdd(engine, true, carried, 1, lower, upper);
+    check(engine && routes.nodeStats().col_add_events == 1 &&
+              routes.nodeStats().cols_appended == 1,
+          "column add: the basis carried across");
+    warmSolve(1.5, "column add");
+  }
+  // ---- setBasis of a basis the routes handed out ----
+  {
+    LpBasis held;
+    routes.getBasis(held);
+    const LpIndex col = 2;
+    host.model().col_upper[2] = 0;
+    routes.noteBoundEdits(true, 1, &col);
+    warmSolve(2.8, "x2 <= 0");
+    host.model().col_upper[2] = 1;
+    routes.noteBoundEdits(true, 1, &col);
+    auto taken = [&] {
+      const BeersLpNodeStats& s = routes.nodeStats();
+      return s.hit_self + s.hit_tag + s.hit_same + s.hit_hash + s.cold_restores;
+    };
+    const int64_t before = taken();
+    check(routes.setBasis(held) && taken() == before + 1,
+          "setBasis: the node route took the handed-out basis");
+    warmSolve(1.5, "setBasis");
+  }
+  // ---- An iterate saved and restored ----
+  {
+    check(routes.saveIterate() && routes.hintedIterateSaved(),
+          "iterate: saved");
+    const std::vector<double> saved_x = *routes.vector(0);
+    const LpIndex col = 2;
+    host.model().col_upper[2] = 0;
+    routes.noteBoundEdits(true, 1, &col);
+    warmSolve(2.8, "iterate: x2 <= 0");
+    check(routes.restoreIterate(), "iterate: restored");
+    BeersLpRoutes::AnswerFlags flags;
+    routes.answerFlags(flags);
+    check(flags.stale && routes.vector(0) && *routes.vector(0) == saved_x,
+          "iterate: the restored state's values, marked stale");
+    host.model().col_upper[2] = 1;
+    routes.noteBoundEdits(true, 1, &col);
+    warmSolve(1.5, "iterate");
+  }
 }
 
 void testInfeasible() {
@@ -472,6 +709,8 @@ int main() {
   testColdSolve(LpToggle::kOff);
   testColdSolve(LpToggle::kOn);
   testInfeasible();
+  testFixedColumnReduction();
+  testEventsBasesIterates();
   testWorkStop();
   testOwnEngineStatuses();
   testNodeRouteStatuses();
