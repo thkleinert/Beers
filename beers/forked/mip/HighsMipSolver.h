@@ -280,6 +280,17 @@ class HighsMipSolver {
                            HighsInt& root_eval_index,
                            double root_timing_presolve,
                            double root_timing_setup);
+  // The Beers steps of a root phase, in the order runRootRestartPhase
+  // calls them (see their definitions): the [root-timing] baseline at its
+  // start, the work mark at the end of the first root evaluation, and the
+  // log's handover from the root block to the tree.
+  beers::mip::RootTimingBaseline rootTimingBaseline() const;
+  void noteRootEndWork();
+  void logRootHandover();
+  // The bilevel status rules of finalizeModelStatus, applied before
+  // upstream's status decision (see their definitions).
+  void withdrawUnacceptedPairOptimum(bool feasible, bool search_incumbent);
+  void markIncompleteSearch(bool feasible, bool havesolution);
   // The tree search (workers, per-node steps, sync, restart votes, the
   // barrier and asynchronous loops) is TreeSearchDriver, which reads
   // the solver's state directly.

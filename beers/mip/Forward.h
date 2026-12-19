@@ -28,6 +28,7 @@ struct ProbePassConfig;
 struct ProbePassOutputs;
 struct ProbeProof;
 struct ReportRows;
+struct RootTimingBaseline;
 }  // namespace mip
 }  // namespace beers
 
