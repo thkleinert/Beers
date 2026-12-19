@@ -62,22 +62,7 @@ drivers and the state it reads, not the whole `HeuristicManager`. No structural 
 
 ## MIP layer (`beers/mip`, `beers/forked/mip`)
 
-- **The directory `beers/forked` and the names of its classes.** The
-  classes of HiGHS origin that Beers changed sit in `beers/forked`, apart
-  from the Beers files of the same purpose, and their Beers member
-  functions sit in member files named after the origin
-  (`beers/mip/*Members.cpp`). The files move into the tree by purpose
-  (`beers/lp_data`, `beers/presolve`, and `beers/mip`, which becomes
-  `beers/bnb`), the member files merge into the class's files or are named
-  by concern, and a class with a Beers share of 20 % or more drops "Highs"
-  from its name (`HighsMipSolver` becomes `BranchAndBound`,
-  `HighsMipSolverData` `BranchAndBoundData`, `HighsDomain`
-  `VariableDomain`, and so on). `Highs` and the value types (`HighsInt`,
-  `HighsStatus`, `HighsLp`) keep their names.
-- **One options class.** `beers::core::Options` holds the bilevel solver's
-  typed settings and forwards a list of `name=value` settings to
-  `HighsOptions`. The typed settings become registered options, and the one
-  class is `BeersOptions`.
+No structural item is open.
 
 ## LP engine and its interface (`beers/lp`, `beers/lp_iface`)
 
@@ -85,7 +70,25 @@ No structural item is open.
 
 ## Architecture and library
 
-No structural item is open.
+- **The directory `beers/forked` and the names of its classes.** The
+  classes of HiGHS origin that Beers changed sit in `beers/forked`, together
+  with a few Beers files of the same purpose (`BeersSimplexSolver`,
+  `CutSafety`), while the other Beers files of that purpose sit in
+  `beers/lp_data`, `beers/presolve` and `beers/mip`; many of their Beers
+  member functions sit in member files named after the class
+  (`*Members.cpp` in `beers/mip`, `beers/lp_data` and `beers/presolve`).
+  The files move into the tree by purpose (`beers/lp_data`,
+  `beers/presolve`, and `beers/mip`, which becomes `beers/bnb`), the member
+  files merge into the class's files or are named by concern, and a class
+  with a Beers share of 20 % or more drops "Highs" from its name
+  (`HighsMipSolver` becomes `BranchAndBound`, `HighsMipSolverData`
+  `BranchAndBoundData`, `HighsDomain` `VariableDomain`, and so on). `Highs`
+  and the value types (`HighsInt`, `HighsStatus`, `HighsLp`) keep their
+  names.
+- **One options class.** `beers::core::Options` holds the bilevel solver's
+  typed settings and forwards a list of `name=value` settings to
+  `HighsOptions`. The typed settings become registered options, and the one
+  class is `BeersOptions`.
 
 ## Tests (`beers/check`)
 
@@ -109,8 +112,9 @@ The engine core and its factor family, the ratio test, the PADM library,
 `ModelBuilder`, the node-relaxation interface header, the heuristic hook, the
 branching registries, the split between the changed files in `beers/` and
 the unchanged HiGHS files in `third_party/highs`, the user-heuristic API,
-`ProbePass`, `AsyncTreeSearch`, `PairRestartCheck`, the by-concern files of
-the MIP data (`MipSolverData*.cpp`), the display seam, `solver.h`, the test
+`ProbePass`, `AsyncTreeSearch`, `PairRestartCheck`, the split of
+the MIP data's Beers members into files by concern (`MipSolverData*.cpp`;
+the files follow the directory and class renames above), the display seam, `solver.h`, the test
 registration helpers.
 
 The tree search keeps a queued node's warm start only under the default
@@ -154,8 +158,10 @@ members: about 5,000 lines of declarations and data members in the class
 headers, and some wholly Beers functions in the class's source files. A
 state object per class would only separate code by who wrote it and would
 touch every access site. `Highs::selectSimplexSolver` stays a member of the
-solver object: it reads and sets the object's simplex state, and the test
-`beers_simplex_interface_access` reaches it there.
+solver object: it builds the simplex solver that `bilevel_simplex_solver`
+selects on the object's built-in simplex instance (`ekk_instance_`), and the
+test `beers_simplex_interface_access` allows that construction only in the
+solver object's source file.
 
 Inside the upstream functions of the MIP layer and of the solver object's
 LP solve, these Beers lines stay woven into upstream statements (issue

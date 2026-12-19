@@ -86,7 +86,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
-- The structural backlog names the dissolution of `beers/forked`, the class renames and the single options class as its open items; the Beers members of the classes of HiGHS origin stay members.
+- The structural backlog names the dissolution of `beers/forked`, the
+  class renames and the single options class as its open items; the Beers
+  members of the classes of HiGHS origin stay members (#453).
 - `ComplBranchPointLp::faceOptimum` (installed header
   `beers/mip/ComplementarityBranching.h`) and
   `HighsLpRelaxation::faceCanonicalPoint` take the face LP's iteration
