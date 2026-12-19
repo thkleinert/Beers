@@ -5,13 +5,13 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/presolve/PresolveMembers.h
+/**@file beers/presolve/PresolverInternal.h
  * @brief What the Beers member files of Presolver share: the
  * return-on-failure wrapper of a presolve call and the evidence log switch
  * of the complementarity rules.
  */
-#ifndef BEERS_PRESOLVE_PRESOLVE_MEMBERS_H_
-#define BEERS_PRESOLVE_PRESOLVE_MEMBERS_H_
+#ifndef BEERS_PRESOLVE_PRESOLVER_INTERNAL_H_
+#define BEERS_PRESOLVE_PRESOLVER_INTERNAL_H_
 
 // The forked Presolver.cpp's return-on-failure wrapper of a presolve call.
 #define PRESOLVER_CHECKED_CALL(presolveCall)                           \
@@ -29,4 +29,4 @@ bool complFbbtLog();
 
 }  // namespace presolve
 
-#endif  // BEERS_PRESOLVE_PRESOLVE_MEMBERS_H_
+#endif  // BEERS_PRESOLVE_PRESOLVER_INTERNAL_H_

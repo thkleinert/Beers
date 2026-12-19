@@ -189,8 +189,8 @@ files and in files named after a concern beside them (`BranchAndBoundReport.cpp`
 functions written for Beers of the forked presolve and
 postsolve stack under `presolve/` (`PresolveMembers.cpp`, `PresolveComplTighten.cpp`, `PresolveComplRelease.cpp`,
 `PresolveComplProbing.cpp`, `PresolveSdTemplateVeto.cpp`, `PostsolveAffineMap.cpp`), and
-those of the forked solver object under `lp_data/` (`SolverSimplexMembers.cpp`,
-`SolverBilevelMembers.cpp`); those forked files keep the
+those of the forked solver object under `lp_data/` (`HighsSimplexSolve.cpp`,
+`HighsBilevel.cpp`); those forked files keep the
 upstream members and the calls. The table of the feature controls, from which the solver options register
 the `bilevel_*` option records, is `lp_data/FeatureControlTable.{h,cpp}`; the check of the environment at the solver object's entries and the other entry points is `lp_data/EnvironmentCheck.{h,cpp}`. The free Beers helpers that the forked MIP files call are declared in `bnb/SeparationHelpers.h`,
 `bnb/BranchAndBoundHelpers.h`, `bnb/RepairLp.h` (also the state of the certification repair LP) and `bnb/PropagationPreTests.h`. The Beers types and
@@ -210,7 +210,7 @@ for it, it is here:
 
 | Concern | Files |
 |---|---|
-| **The annotations** that carry bilevel structure into the solver | `beers/lp_data/BilevelAnnotations.h` — `BilevelAnnotations`, held by `HighsLp` (`beers/lp_data/HighsLp.h`) as `bilevel_`; set on the solver object in `beers/lp_data/SolverBilevelMembers.cpp` |
+| **The annotations** that carry bilevel structure into the solver | `beers/lp_data/BilevelAnnotations.h` — `BilevelAnnotations`, held by `HighsLp` (`beers/lp_data/HighsLp.h`) as `bilevel_`; set on the solver object in `beers/lp_data/HighsBilevel.cpp` |
 | **Complementarity presolve** | `beers/presolve/PresolveComplTighten.cpp` (bound tightening), `PresolveComplRelease.cpp` (pair releases), `PresolveComplProbing.cpp` (probing) — the `Presolver::compl*` routines, called from `beers/presolve/Presolver.cpp`; their state in `beers/presolve/ComplPresolveState.h`, their counters in `PresolveMembers.cpp`; the shared presolve timing in `beers/presolve/PresolveTiming.h` |
 | **Propagation and row-active branching** | `beers/bnb/VariableDomain.{h,cpp}`, `third_party/highs/highs/mip/HighsDomainChange.h`; complementarity propagation in `beers/bnb/VariableDomainComplementarity.cpp`, row-bound changes and the row scans of propagation in `beers/bnb/VariableDomainRows.cpp`, its queue of pairs to examine in `beers/bnb/ComplPropagationQueue.h` |
 | **Pair branching** | `beers/bnb/ComplementarityBranching.{h,cpp}` — the engine step, the `ComplementarityBranchingPolicy` registry and the `ComplementarityBranchingPointStrategy` registry (`node` / `face` / `auto`, option `bilevel_complementarity_branching_point`; how to add either: [`docs/branching_policies.md`](docs/branching_policies.md)); `NodeSearch.cpp` only calls it; the face LP is `LpRelaxation::faceCanonicalPoint` |
