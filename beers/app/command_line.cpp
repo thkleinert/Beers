@@ -79,11 +79,11 @@ RunSettings::RunSettings(const char* program)
       "                            simplex solve; highs: every LP goes to the\n"
       "                            HiGHS simplex\n"
       "                            (-o bilevel_simplex_solver=beers-lp | highs)\n"
-      "  -o, --option k=v          solver option for the KKT model: a feature\n"
-      "                            control (bilevel_*, solver_options.md) or any\n"
-      "                            other HiGHS option (the option records of\n"
-      "                            beers/lp_data/HighsOptions.h);\n"
-      "                            repeatable, the last setting of a name wins\n"
+      "  -o, --option k=v          solver option: a feature control, a Beers\n"
+      "                            setting with a value or a built-in solver\n"
+      "                            option (beers/docs/solver_options.md lists\n"
+      "                            them all); repeatable, the last setting of\n"
+      "                            a name wins\n"
       "      --options-file <path> option settings, one 'name = value' per line\n"
       "                            ('#' starts a comment line, after any\n"
       "                            indentation), read in place\n"
@@ -111,7 +111,8 @@ RunSettings::RunSettings(const char* program)
       "                            -o bilevel_verbose=on)\n"
       "  -h, --help                this message\n"
       "      --version             print the version and exit\n"
-      "\n  The root-aggregated SD block is ON unconditionally.\n"
+      "\n  The root-aggregated SD block is on by default\n"
+      "  (-o bilevel_sd_root_block=off switches it off).\n"
       "\nExit status: 0 optimal, 1 error (usage/instance/exception),\n"
       "  2 infeasible, 3 time limit, 4 numerical trouble or another solve\n"
       "  error, 7 memory limit, 8 node, solution or iteration limit,\n"
@@ -182,9 +183,9 @@ parse_arguments(int argc, char** argv, RunSettings& run)
     { "version",              no_argument,       nullptr, kOptVersion },
     { nullptr, no_argument, nullptr, 0 }
   };
-  // The root-aggregated SD block is unconditional (only
-  // bilevel_sd_exact_row pre-empts it), so there is no option for it; -R
-  // and -X are not short options and are rejected with "invalid option".
+  // The root-aggregated SD block has no flag (the option
+  // bilevel_sd_root_block switches it; bilevel_sd_exact_row pre-empts it);
+  // -R and -X are not short options and are rejected with "invalid option".
   // Lowercase `-r` (relaxation mode, e.g. `-r lp-lp`) is unrelated.
   const char* const short_opts_ext = "i:t:r:b:j:VC:P:Q:p:o:h";
 

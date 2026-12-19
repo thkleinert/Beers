@@ -33,12 +33,12 @@ export const flags = [
   ["-i <path>", "required", "Instance path without extension (.mps or .mps.gz, plus .aux)"],
   ["-t <secs>", "3600", "Time limit of the whole run (option time_limit; -o time_limit=X wins)"],
   ["-b <rule>", "max-product", "Pair branching rule (option bilevel_complementarity_branching_policy); score |s|·|λ|"],
-  ["-C <mode>", "root", "Complementarity cuts: none, root, node, both"],
+  ["-C <mode>", "root", "Complementarity cuts: none, root, node, both (options bilevel_compl_root_cuts and bilevel_compl_node_cuts)"],
   ["-j <N>", "1", "Threads (option threads); at 2 or more the root probe, the root LP race and, once enough nodes are open, the tree run in parallel"],
   ["-V", "off", "Verbose log; shorthand for -o bilevel_verbose=on"],
-  ["-P <mode>", "improve", "PADM: improve (root and node PADM on) or off"],
-  ["--simplex <s>", "beers-lp", "Simplex solver: beers-lp, the project's own dual simplex, or highs, the built-in HiGHS simplex"],
-  ["-o name=value", "", "Any bilevel_* option (the switches on the tap list, the others in solver_options.md), or any other solver option"],
+  ["-P <mode>", "improve", "PADM: improve (root and node PADM on) or off (options bilevel_padm_root and bilevel_padm_node)"],
+  ["--simplex <s>", "beers-lp", "Simplex solver (option bilevel_simplex_solver): beers-lp, the project's own dual simplex, or highs, the built-in HiGHS simplex"],
+  ["-o name=value", "", "Any option of the lists below: a switch on tap, a setting with a value, or a built-in solver option"],
   ["--preset <name>", "none", "A house blend, applied before your own settings"],
 ];
 

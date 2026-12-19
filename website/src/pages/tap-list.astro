@@ -2,6 +2,7 @@
 import Base from "../layouts/Base.astro";
 import options from "../generated/options.json";
 import settings from "../generated/settings.json";
+import builtin from "../generated/builtin.json";
 import { taps, groups } from "../data/taps.js";
 import { flags, exitCodes, tapQuickStart } from "../data/site.js";
 
@@ -89,11 +90,19 @@ beers -i inst --preset literature -C root</pre>
         <p class="empty" id="tapsEmpty" hidden>Nothing on tap matches that.</p>
       </div>
 
-      <div id="measures">
-        <div class="sec-head"><h2>Measures</h2><p class="note">The other Beers options: numbers, names and the verbose log, set the same way with <code>-o name=value</code>. Generated from the same file.</p></div>
+      <div id="settings">
+        <div class="sec-head"><h2>Settings with a value</h2><p class="note">Numeric limits, named strategies and the verbose log, set the same way with <code>-o name=value</code>. Generated from the same file.</p></div>
         <div class="tablewrap"><table>
           <thead><tr><th>Option</th><th>Type</th><th>Default</th><th>Range</th><th>Does</th></tr></thead>
           <tbody>{settings.map((s) => <tr><td><code>{s.name}</code></td><td>{s.type}</td><td><code>{s.default}</code></td><td>{s.range && <code>{s.range}</code>}</td><td>{s.summary}</td></tr>)}</tbody>
+        </table></div>
+      </div>
+
+      <div id="built-in">
+        <div class="sec-head"><h2>Built-in solver options</h2><p class="note">The options of the solver Beers is built on that a run can set: limits, tolerances, logging and output files. Generated from the same file.</p></div>
+        <div class="tablewrap"><table>
+          <thead><tr><th>Option</th><th>Type</th><th>Default</th><th>Range</th><th>Does</th></tr></thead>
+          <tbody>{builtin.map((s) => <tr><td><code>{s.name}</code></td><td>{s.type}</td><td><code>{s.default}</code></td><td>{s.range && <code>{s.range}</code>}</td><td>{s.summary}</td></tr>)}</tbody>
         </table></div>
       </div>
 

@@ -78,14 +78,15 @@ version (from the `beers-vX.Y.Z` and `beers-vX.Y.Z-rcN` git tags, falling back t
 Every feature switch is a solver option named `bilevel_<feature>`, set with `-o name=value`,
 an `--options-file` or a `--preset`; they are documented with their defaults and measured
 evidence in [`beers/docs/solver_options.md`](beers/docs/solver_options.md); the other Beers
-options (numbers, names, the verbose log) are in its table "HiGHS options added by the fork",
-and the website's [Tap list](https://beers-solver.com/tap-list/) shows both lists.
+settings with a value are in its table "HiGHS options added by the fork" and the built-in solver
+options in "Built-in solver options"; the website's [Tap list](https://beers-solver.com/tap-list/)
+shows all three lists.
 A program that links `libbeers` sets the same options on one object, `Solver::Options`, with
 `setOptionValue(name, value)`; [The options object](beers/docs/solver_options.md#the-options-object-c-library)
 shows the calls.
-The solver reads 83 `BEERS_*` environment variables: 65 diagnostics and reports, 14 settings
-(the determinism controls, heuristic budgets and a few search numbers and one Beers LP size bound) and 4 test
-hooks; the test programs read 22 more. The verbosity of a run is the option `bilevel_verbose`
+The solver reads 78 `BEERS_*` environment variables: 65 diagnostics and reports, 10 settings
+(the determinism controls, the gate of the internal `-r mip-lp`, heuristic budgets and a few search
+numbers) and 3 test hooks; the test programs read 22 more. The verbosity of a run is the option `bilevel_verbose`
 (the executable's `-V`). A retired
 variable stops the run with an error that names its replacement option or says it was removed,
 and so does any variable under an old name (`HBS_*`, `HIGHS_COMPL_*`,
