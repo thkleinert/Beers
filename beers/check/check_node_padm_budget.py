@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Node PADM stops on its WORK budget under BEERS_DETERMINISTIC.
 
-usage: check_node_padm_budget.py <mode> <beers> <instance-root> <driver>
+usage: check_node_padm_budget.py <mode> <beers> <instance-root>
 
-<driver> is beers-test-padm-node-freq (TestPadmNodeFreqDriver.cpp): the run
-of <beers> with node PADM at every K-th evaluated open node.  The runs that
-need node PADM from the first open node use it with K = 1, and their banner
+The runs that need node PADM from the first open node set it at every
+evaluated open node (-o bilevel_padm_node_frequency=1), and their banner
 must say so (assert_padm_node_freq).
 
 Mode `budget`: the work budget binds inside an LP block solve, not only
@@ -92,9 +91,9 @@ SCAN_WEIGHT = 0.25
 PRESOLVE_WEIGHT = 26.0
 POSTSOLVE_WEIGHT = 0.73
 
-solver = instance = driver = None
+solver = instance = None
 
-# Node PADM at every evaluated open node (the driver's K).
+# Node PADM at every evaluated open node.
 EVERY_NODE = 1
 
 # No incumbent before node PADM: root heuristics, HiGHS heuristics and the
@@ -116,15 +115,16 @@ RUN_RE = re.compile(r'^\[padm-node-dbg\] run=(\d+) incumbent=(\d) clamp=(\S+)x '
 
 def solve(extra_env, extra_args, nodes, time_limit=120, inst=None, need_runs=True,
           freq=None):
-    # freq: node PADM at every freq-th evaluated open node (the driver);
-    # None: the executable's 50
+    # freq: node PADM at every freq-th evaluated open node
+    # (bilevel_padm_node_frequency); None: the default 50
     env = dict(os.environ, BEERS_DETERMINISTIC='1', BEERS_PADM_DEBUG='1')
     env.update(extra_env)
-    program = [solver] if freq is None else [driver, str(freq)]
-    run = subprocess.run(program + ['-i', str(inst or instance), '-r', 'lp-lp',
+    freq_args = ([] if freq is None
+                 else ['-o', f'bilevel_padm_node_frequency={freq}'])
+    run = subprocess.run([solver, '-i', str(inst or instance), '-r', 'lp-lp',
                           '-t', str(time_limit), '-j', '1',
                           '-o', f'mip_max_nodes={nodes}', '-V']
-                         + extra_args, env=env, text=True, stdout=subprocess.PIPE,
+                         + freq_args + extra_args, env=env, text=True, stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, timeout=600)
     # 0 optimal, 3 time limit, 8 the node limit.
     assert run.returncode in (0, 3, 8), run.stdout
@@ -556,7 +556,7 @@ def load_mode():
 
 if __name__ == '__main__':
     # the burners are spawned processes (macOS): nothing may run on import
-    mode, solver, instances, driver = sys.argv[1:5]
+    mode, solver, instances = sys.argv[1:4]
     instance = pathlib.Path(instances) / 'benchmark-pure-integer' / 'neos-1337307_0_100'
     {'budget': budget_mode, 'load': load_mode, 'measure': measure_mode,
      'root': root_mode,

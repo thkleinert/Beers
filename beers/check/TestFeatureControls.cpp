@@ -180,7 +180,7 @@ static void test_retired() {
   // Variables whose value was more than on/off say where the rest went.
   for (const auto& hint : {std::pair<const char*, const char*>{
                                "HBS_PADM", "-P off switches root and node PADM off"},
-                           {"HBS_PADM_NODE", "Options::padm_node_freq"}}) {
+                           {"HBS_PADM_NODE", "bilevel_padm_node_frequency"}}) {
     setenv(hint.first, "2", 1);
     const std::string msg = beers::retired_environment_error();
     unsetenv(hint.first);
@@ -213,6 +213,16 @@ static void test_retired() {
     check(m.find(std::string(name) + " is not a setting") != std::string::npos &&
               m.find("would be") == std::string::npos,
           std::string(name) + ": not reported as a name that is not a setting: " +
+              m);
+  }
+  // The node-PADM frequency's former test variable names its option.
+  {
+    setenv("BEERS_TEST_PADM_NODE_FREQ", "1", 1);
+    const std::string m = beers::retired_environment_error();
+    unsetenv("BEERS_TEST_PADM_NODE_FREQ");
+    check(m.find("BEERS_TEST_PADM_NODE_FREQ was removed; use the solver "
+                 "option bilevel_padm_node_frequency") != std::string::npos,
+          "BEERS_TEST_PADM_NODE_FREQ: the error does not name the option: " +
               m);
   }
   check(beers::renamed_environment_name("HIGHS_USERSOL_NODE_FREQ").empty(),

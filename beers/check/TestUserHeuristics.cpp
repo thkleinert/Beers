@@ -370,7 +370,7 @@ namespace
     else if (which == "node")
       {
         setenv("BEERS_VERBOSE", "1", 1);  // observe final node-call counts
-        options.padm_node_freq(5);
+        options.add_highs_option("bilevel_padm_node_frequency", "5");
         HeuristicSchedule s = sched(kRootBit | kNodeBit);
         s.node_start = 0.0;   // no node warm-up
         s.node_min_depth = 2;
@@ -421,7 +421,7 @@ namespace
       }
     else if (which == "throw")
       {
-        options.padm_node_freq(5);
+        options.add_highs_option("bilevel_padm_node_frequency", "5");
         HeuristicSchedule s = sched(kRootBit | kNodeBit, RootSlot::kFirst);
         s.node_start = 0.0;
         hs.push_back(std::make_shared<Lambda>(
@@ -487,7 +487,7 @@ namespace
       }
     else if (which == "reject")
       {
-        options.padm_node_freq(1);
+        options.add_highs_option("bilevel_padm_node_frequency", "1");
         HeuristicSchedule s = sched(kNodeBit);
         s.backoff = false;
         s.node_start = 0.0;
@@ -1111,7 +1111,7 @@ namespace
         // (BEERS_NODE_HEUR_DRY_MAX=1, set by ctest); the user one, on its own
         // budget, must keep running after that
         setenv("BEERS_VERBOSE", "1", 1);  // observe the built-in latch
-        options.padm_node_freq(1);
+        options.add_highs_option("bilevel_padm_node_frequency", "1");
         HeuristicSchedule s = sched(kNodeBit);
         s.node_start = 0.0;
         s.backoff = false;

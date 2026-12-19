@@ -17,6 +17,8 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Added
 
+- The option `bilevel_padm_node_frequency` (integer, default 50, at least
+  1): node PADM runs at every K-th evaluated open node.
 - `beers/tools/standalone_split.py` handles moves: the rename map takes
   `move` rows (a file across directories, its include lines re-spelled),
   `dir` rows and `include` rows; token rows apply in one pass, longest
@@ -1045,6 +1047,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Removed
 
+- `beers::core::Options::padm_node_freq` (installed header
+  `beers/core/options.hpp`), the test program
+  `beers-test-padm-node-freq` and the test-settings parameter of
+  `beers::app::run_main`: the node-PADM frequency is the option
+  `bilevel_padm_node_frequency`.
 - The command-line values `-P first` and `-P stationary` and the flag
   `-Q` / `--padm-penalty` (usage errors): root PADM always runs the
   objective-cut improvement rounds and opens at the automatic penalty;

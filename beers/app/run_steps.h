@@ -16,7 +16,6 @@
 #ifndef BEERS_APP_RUN_STEPS_H
 #define BEERS_APP_RUN_STEPS_H 1
 
-#include <functional>
 #include <optional>
 #include <string>
 #include <utility>
@@ -88,9 +87,6 @@ struct RunSettings
   // line order; applied to the KKT model last, after the preset's settings.
   std::vector<std::pair<std::string, std::string>> highs_options;
   bool        verbose = false;
-  // Node-level PADM every K-th evaluated open node: 50 in the executable,
-  // another K from a test driver (run_main).
-  int         padm_node_freq = 50;
   core::RelaxationMode relaxation = core::RelaxationMode::LP_LP;
   std::string relaxation_arg;     // the last -r value
   bool        relaxation_given = false;  // -r appeared (`-r ""` is an error)
@@ -156,11 +152,8 @@ int run_solve(const RunSettings& run);
 // --- The run (run_main.cpp).
 
 // The steps above in order, from the environment check to the exit status
-// to return from main.  test_settings, when set, changes the settings after
-// the preset's (a test driver sets padm_node_freq there); the executable
-// passes none.
-int run_main(int argc, char** argv,
-             const std::function<void(RunSettings&)>& test_settings = {});
+// to return from main.
+int run_main(int argc, char** argv);
 
 }} // namespace beers::app
 

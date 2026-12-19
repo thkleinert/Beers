@@ -409,6 +409,7 @@ struct HighsOptionsStruct : public beers::util::FeatureControlFields {
   bool mip_allow_cut_separation_at_nodes;
   HighsInt bilevel_complementarity_cut_limit;
   HighsInt bilevel_complementarity_cut_frequency;
+  HighsInt bilevel_padm_node_frequency;
 
   // Logging callback identifiers
   HighsLogOptions log_options;
@@ -540,7 +541,8 @@ struct HighsOptionsStruct : public beers::util::FeatureControlFields {
         // clang-format off
         mip_allow_cut_separation_at_nodes(true),
         bilevel_complementarity_cut_limit(10),
-        bilevel_complementarity_cut_frequency(1) {};
+        bilevel_complementarity_cut_frequency(1),
+        bilevel_padm_node_frequency(50) {};
   // clang-format on
 };
 
@@ -882,6 +884,13 @@ class HighsOptions : public HighsOptionsStruct {
         "Generate complementarity intersection cuts every this many B&B nodes. "
         "1 = every node (default). 0 disables cuts.",
         advanced, &bilevel_complementarity_cut_frequency, 0, 1, kHighsIInf);
+    records.push_back(record_int);
+
+    record_int = new OptionRecordInt(
+        "bilevel_padm_node_frequency",
+        "Node PADM runs at every this many evaluated open nodes (the switch "
+        "is bilevel_padm_node)",
+        advanced, &bilevel_padm_node_frequency, 1, 50, kHighsIInf);
     records.push_back(record_int);
 
     record_double = new OptionRecordDouble(

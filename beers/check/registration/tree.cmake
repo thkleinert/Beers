@@ -542,7 +542,7 @@ endif()
 foreach(_mode IN ITEMS async barrier)
   beers_test(NAME "beers_node_hook_parallel_${_mode}"
     COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_node_hook_parallel.py"
-            ${_mode} "$<TARGET_FILE:beers-test-padm-node-freq>"
+            ${_mode} "$<TARGET_FILE:beers>"
             "${BEERS_INSTANCE_ROOT}"
     PROCESSORS 2)
 endforeach()
