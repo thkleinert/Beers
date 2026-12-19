@@ -95,6 +95,8 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- `AGENTS.md`: agents remove their worktree, local branch and extra build
+  directories once their PR is merged or closed.
 - The HiGHS files Beers owns of `lp_data` and `presolve` live in
   `beers/lp_data/` and `beers/presolve/` (`beers/forked/` keeps the MIP
   files). Installed headers: `HPresolve.h` and `HighsPostsolveStack.h` move
