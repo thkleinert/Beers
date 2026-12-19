@@ -408,7 +408,6 @@ struct HighsOptionsStruct : public beers::util::FeatureControlFields {
   std::string mip_improving_solution_file;
   bool mip_root_presolve_only;
   HighsInt mip_lifting_for_probing;
-  bool mip_search_simulate_concurrency;
   bool mip_allow_cut_separation_at_nodes;
   HighsInt bilevel_complementarity_cut_limit;
   HighsInt bilevel_complementarity_cut_frequency;
@@ -541,7 +540,6 @@ struct HighsOptionsStruct : public beers::util::FeatureControlFields {
         mip_improving_solution_file(""),
         mip_root_presolve_only(false),
         mip_lifting_for_probing(-1),
-        mip_search_simulate_concurrency(false),
         // clang-format off
         mip_allow_cut_separation_at_nodes(true),
         bilevel_complementarity_cut_limit(10),
@@ -1125,12 +1123,6 @@ class HighsOptions : public HighsOptionsStruct {
         &ipm_optimality_tolerance, kMinimumIpmTolerance, kDefaultIpmTolerance,
         kHighsInf);
     records.push_back(record_double);
-
-    record_bool = new OptionRecordBool(
-        "mip_search_simulate_concurrency",
-        "Simulate MIP search concurrency on a single thread", advanced,
-        &mip_search_simulate_concurrency, false);
-    records.push_back(record_bool);
 
     record_int = new OptionRecordInt(
         "ipm_iteration_limit", "Iteration limit for IPM solver", advanced,

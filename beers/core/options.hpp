@@ -152,8 +152,7 @@ namespace beers
       /// front), applied LAST in configure() so they override every
       /// driver-set value.  The feature controls (feature_controls.h) are
       /// set here; any other option is a measurement passthrough, not a
-      /// tuning surface (e.g. mip_search_simulate_concurrency=true runs the
-      /// barrier loop's round structure serially on a model without pairs).
+      /// tuning surface.
       std::vector<std::pair<std::string, std::string>> highs_options_;
       std::vector<char> highs_option_from_preset_;  //< parallel to highs_options_
     };
