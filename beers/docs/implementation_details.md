@@ -77,7 +77,7 @@ the pair is registered as a **row pair** `(row_i, λ_i)`
 
 - **primal-tight child** — force the row active by tightening its node-local
   bound to equality (`row_lower_[i] = row_upper_[i] = b_i`), a *row* bound change
-  (`DomainChange::isRow`), propagated and backtracked like a column bound;
+  (`HighsDomainChange::isRow`), propagated and backtracked like a column bound;
 - **dual child** — fix `λ_i = 0` (a normal column bound change).
 
 The row residual is computed from the column solution and the row-wise matrix

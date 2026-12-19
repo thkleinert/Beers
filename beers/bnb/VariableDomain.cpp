@@ -224,7 +224,7 @@ void VariableDomain::ConflictPoolPropagation::conflictDeleted(HighsInt conflict)
 void VariableDomain::ConflictPoolPropagation::conflictAdded(HighsInt conflict) {
   HighsInt start = conflictpool_->getConflictRanges()[conflict].first;
   HighsInt end = conflictpool_->getConflictRanges()[conflict].second;
-  const std::vector<DomainChange>& conflictEntries =
+  const std::vector<HighsDomainChange>& conflictEntries =
       conflictpool_->getConflictEntryVector();
 
   if (HighsInt(conflictFlag_.size()) <= conflict) {
@@ -322,7 +322,7 @@ void VariableDomain::ConflictPoolPropagation::updateActivityLbChange(
        i = watchedLiterals_[i].next) {
     HighsInt conflict = i >> 1;
 
-    const DomainChange& domchg = watchedLiterals_[i].domchg;
+    const HighsDomainChange& domchg = watchedLiterals_[i].domchg;
     uint8_t numInactiveDelta =
         (domchg.boundval > newbound) - (domchg.boundval > oldbound);
     if (numInactiveDelta != 0) {
@@ -340,7 +340,7 @@ void VariableDomain::ConflictPoolPropagation::updateActivityUbChange(
        i = watchedLiterals_[i].next) {
     HighsInt conflict = i >> 1;
 
-    const DomainChange& domchg = watchedLiterals_[i].domchg;
+    const HighsDomainChange& domchg = watchedLiterals_[i].domchg;
     uint8_t numInactiveDelta =
         (domchg.boundval < newbound) - (domchg.boundval < oldbound);
     if (numInactiveDelta != 0) {
@@ -359,7 +359,7 @@ void VariableDomain::ConflictPoolPropagation::propagateConflict(
 
   if (domain->infeasible_) return;
 
-  const std::vector<DomainChange>& entries =
+  const std::vector<HighsDomainChange>& entries =
       conflictpool_->getConflictEntryVector();
   HighsInt start = conflictpool_->getConflictRanges()[conflict].first;
   if (start == -1) {
@@ -394,7 +394,7 @@ void VariableDomain::ConflictPoolPropagation::propagateConflict(
       // printf("conflict propagation found infeasibility\n");
       break;
     case 1: {
-      DomainChange domchg = domain->flip(entries[inactive[0]]);
+      HighsDomainChange domchg = domain->flip(entries[inactive[0]]);
       if (!domain->isActive(domchg)) {
         domain->changeBound(
             domain->flip(entries[inactive[0]]),
@@ -1513,7 +1513,7 @@ HighsInt VariableDomain::propagateRowUpper(const HighsInt* Rindex,
                                         double Rupper,
                                         const HighsCDouble& minactivity,
                                         HighsInt ninfmin,
-                                        DomainChange* boundchgs,
+                                        HighsDomainChange* boundchgs,
                                         double* capacity) const {
   assert(std::isfinite(double(minactivity)));
   if (ninfmin > 1) return 0;
@@ -1615,7 +1615,7 @@ HighsInt VariableDomain::propagateRowLower(const HighsInt* Rindex,
                                         double Rlower,
                                         const HighsCDouble& maxactivity,
                                         HighsInt ninfmax,
-                                        DomainChange* boundchgs,
+                                        HighsDomainChange* boundchgs,
                                         double* capacity) const {
   assert(std::isfinite(double(maxactivity)));
   if (ninfmax > 1) return 0;
@@ -2330,7 +2330,7 @@ void VariableDomain::computeRowActivities() {
   }
 }
 
-double VariableDomain::doChangeBound(const DomainChange& boundchg,
+double VariableDomain::doChangeBound(const HighsDomainChange& boundchg,
                                   bool complmarks) {
   if (boundchg.isRow) return doChangeRowBound(boundchg, complmarks);
 
@@ -2375,7 +2375,7 @@ double VariableDomain::doChangeBound(const DomainChange& boundchg,
   return oldbound;
 }
 
-void VariableDomain::changeRowBound(DomainChange boundchg, Reason reason) {
+void VariableDomain::changeRowBound(HighsDomainChange boundchg, Reason reason) {
   // Row-active branching: tighten a node-local row bound (boundchg.column is a
   // row index).  Mirrors the column path but on row_lower_/row_upper_, without
   // the column-only clique/binary/debug machinery.
@@ -2446,7 +2446,7 @@ void VariableDomain::changeRowBound(DomainChange boundchg, Reason reason) {
   domchgreason_.push_back(reason);
 }
 
-void VariableDomain::changeBound(DomainChange boundchg, Reason reason) {
+void VariableDomain::changeBound(HighsDomainChange boundchg, Reason reason) {
   if (tl_probe_side_thread && this == &mipsolver->mipdata_->getDomain())
     probeSideThreadHit("global domain bound change");
   if (boundchg.isRow) {
@@ -2557,12 +2557,12 @@ bool VariableDomain::checkChangeBound(HighsBoundType boundtype, HighsInt col,
 }
 
 void VariableDomain::setDomainChangeStack(
-    const std::vector<DomainChange>& domchgstack) {
+    const std::vector<HighsDomainChange>& domchgstack) {
   infeasible_ = false;
   mipsolver->mipdata_->debugSolution.resetDomain(*this);
 
   if (!domchgstack_.empty())
-    for (const DomainChange& domchg : domchgstack_) posSlot(domchg) = -1;
+    for (const HighsDomainChange& domchg : domchgstack_) posSlot(domchg) = -1;
 
   prevboundval_.clear();
   domchgstack_.clear();
@@ -2589,13 +2589,13 @@ void VariableDomain::setDomainChangeStack(
 }
 
 void VariableDomain::setDomainChangeStack(
-    const std::vector<DomainChange>& domchgstack,
+    const std::vector<HighsDomainChange>& domchgstack,
     const std::vector<HighsInt>& branchingPositions) {
   infeasible_ = false;
   mipsolver->mipdata_->debugSolution.resetDomain(*this);
 
   if (!domchgstack_.empty())
-    for (const DomainChange& domchg : domchgstack_) posSlot(domchg) = -1;
+    for (const HighsDomainChange& domchg : domchgstack_) posSlot(domchg) = -1;
 
   prevboundval_.clear();
   domchgstack_.clear();
@@ -2741,7 +2741,7 @@ void VariableDomain::backtrackToGlobal() {
   branchPos_.clear();
 }
 
-DomainChange VariableDomain::backtrack() {
+HighsDomainChange VariableDomain::backtrack() {
   HighsInt k = HighsInt(domchgstack_.size()) - 1;
   bool old_infeasible = infeasible_;
   Reason old_reason = infeasible_reason;
@@ -2808,10 +2808,10 @@ DomainChange VariableDomain::backtrack() {
     domchgreason_.clear();
     domchgflags_.clear();
     branchPos_.clear();
-    return DomainChange({0.0, -1, HighsBoundType::kLower});
+    return HighsDomainChange({0.0, -1, HighsBoundType::kLower});
   }
 
-  DomainChange backtrackboundchg = domchgstack_[k];
+  HighsDomainChange backtrackboundchg = domchgstack_[k];
   domchgstack_.erase(domchgstack_.begin() + k, domchgstack_.end());
   if (stackFloor_ > k) stackFloor_ = k;
   if (stackWatchPos_ > k) stackWatchPos_ = -1;
@@ -2859,7 +2859,7 @@ bool VariableDomain::propagate() {
   // domain is safe. (perf measurements: docs/internal/misc.md)
   if (changedboundbuf_.size() < changedboundsize)
     changedboundbuf_.resize(changedboundsize);
-  DomainChange* changedbounds = changedboundbuf_.data();
+  HighsDomainChange* changedbounds = changedboundbuf_.data();
 
   HighsInt rounds = 0;
   while (havePropagationRows()) {
@@ -3182,7 +3182,7 @@ void VariableDomain::conflictAnalysis(const HighsInt* proofinds,
 }
 
 void VariableDomain::conflictAnalyzeReconvergence(
-    const DomainChange& domchg, const HighsInt* proofinds,
+    const HighsDomainChange& domchg, const HighsInt* proofinds,
     const double* proofvals, HighsInt prooflen, double proofrhs,
     HighsConflictPool& conflictPool, VariableDomain& globaldom,
     HighsPseudocost& pseudocost) {
@@ -3304,15 +3304,15 @@ double VariableDomain::getMinCutActivity(const HighsCutPool& cutpool,
   return -kHighsInf;
 }
 
-DomainChange VariableDomain::flip(const DomainChange& domchg) const {
+HighsDomainChange VariableDomain::flip(const HighsDomainChange& domchg) const {
   if (domchg.boundtype == HighsBoundType::kLower) {
-    DomainChange flipped{domchg.boundval - mipsolver->mipdata_->feastol,
+    HighsDomainChange flipped{domchg.boundval - mipsolver->mipdata_->feastol,
                               domchg.column, HighsBoundType::kUpper};
     if (mipsolver->isColIntegral(domchg.column))
       flipped.boundval = std::floor(flipped.boundval);
     return flipped;
   } else {
-    DomainChange flipped{domchg.boundval + mipsolver->mipdata_->feastol,
+    HighsDomainChange flipped{domchg.boundval + mipsolver->mipdata_->feastol,
                               domchg.column, HighsBoundType::kLower};
     if (mipsolver->isColIntegral(domchg.column))
       flipped.boundval = std::ceil(flipped.boundval);
@@ -3366,7 +3366,7 @@ bool VariableDomain::ConflictSet::explainBoundChangeGeq(
       double ub = localdom.getColUpperPos(col, domchg.pos, cand.boundPos);
       if (globaldom.col_upper_[col] <= ub || cand.boundPos == -1) continue;
       auto it =
-          currentFrontier.find(LocalDomChg{cand.boundPos, DomainChange()});
+          currentFrontier.find(LocalDomChg{cand.boundPos, HighsDomainChange()});
       if (it != currentFrontier.end()) {
         cand.baseBound = it->domchg.boundval;
         if (cand.baseBound != globaldom.col_upper_[col])
@@ -3383,7 +3383,7 @@ bool VariableDomain::ConflictSet::explainBoundChangeGeq(
       double lb = localdom.getColLowerPos(col, domchg.pos, cand.boundPos);
       if (globaldom.col_lower_[col] >= lb || cand.boundPos == -1) continue;
       auto it =
-          currentFrontier.find(LocalDomChg{cand.boundPos, DomainChange()});
+          currentFrontier.find(LocalDomChg{cand.boundPos, HighsDomainChange()});
 
       if (it != currentFrontier.end()) {
         cand.baseBound = it->domchg.boundval;
@@ -3477,7 +3477,7 @@ bool VariableDomain::ConflictSet::explainBoundChangeLeq(
       double lb = localdom.getColLowerPos(col, domchg.pos, cand.boundPos);
       if (globaldom.col_lower_[col] >= lb || cand.boundPos == -1) continue;
       auto it =
-          currentFrontier.find(LocalDomChg{cand.boundPos, DomainChange()});
+          currentFrontier.find(LocalDomChg{cand.boundPos, HighsDomainChange()});
 
       if (it != currentFrontier.end()) {
         cand.baseBound = it->domchg.boundval;
@@ -3495,7 +3495,7 @@ bool VariableDomain::ConflictSet::explainBoundChangeLeq(
       double ub = localdom.getColUpperPos(col, domchg.pos, cand.boundPos);
       if (globaldom.col_upper_[col] <= ub || cand.boundPos == -1) continue;
       auto it =
-          currentFrontier.find(LocalDomChg{cand.boundPos, DomainChange()});
+          currentFrontier.find(LocalDomChg{cand.boundPos, HighsDomainChange()});
       if (it != currentFrontier.end()) {
         cand.baseBound = it->domchg.boundval;
         if (cand.baseBound != globaldom.col_upper_[col])
@@ -3908,7 +3908,7 @@ bool VariableDomain::ConflictSet::explainInfeasibility() {
         auto conflictRange =
             localdom.conflictPoolPropagation[conflictPoolIndex]
                 .conflictpool_->getConflictRanges()[conflictIndex];
-        const DomainChange* conflict =
+        const HighsDomainChange* conflict =
             localdom.conflictPoolPropagation[conflictPoolIndex]
                 .conflictpool_->getConflictEntryVector()
                 .data() +
@@ -3921,7 +3921,7 @@ bool VariableDomain::ConflictSet::explainInfeasibility() {
 }
 
 bool VariableDomain::ConflictSet::explainInfeasibilityConflict(
-    const DomainChange* conflict, HighsInt len) {
+    const HighsDomainChange* conflict, HighsInt len) {
   resolvedDomainChanges.clear();
   for (HighsInt i = 0; i < len; ++i) {
     if (globaldom.isActive(conflict[i])) continue;
@@ -4159,7 +4159,7 @@ bool VariableDomain::ConflictSet::explainBoundChange(
         auto conflictRange =
             localdom.conflictPoolPropagation[conflictPoolIndex]
                 .conflictpool_->getConflictRanges()[conflictIndex];
-        const DomainChange* conflict =
+        const HighsDomainChange* conflict =
             localdom.conflictPoolPropagation[conflictPoolIndex]
                 .conflictpool_->getConflictEntryVector()
                 .data() +
@@ -4174,7 +4174,7 @@ bool VariableDomain::ConflictSet::explainBoundChange(
 }
 
 bool VariableDomain::ConflictSet::explainBoundChangeConflict(
-    const LocalDomChg& locdomchg, const DomainChange* conflict,
+    const LocalDomChg& locdomchg, const HighsDomainChange* conflict,
     HighsInt len) {
   resolvedDomainChanges.clear();
   auto domchg = localdom.flip(locdomchg.domchg);
@@ -4272,7 +4272,7 @@ HighsInt VariableDomain::ConflictSet::resolveDepth(std::set<LocalDomChg>& fronti
   clearQueue();
   LocalDomChg startPos =
       LocalDomChg{depthLevel == 0 ? 0 : localdom.branchPos_[depthLevel - 1] + 1,
-                  DomainChange()};
+                  HighsDomainChange()};
   while (depthLevel < (HighsInt)localdom.branchPos_.size()) {
     HighsInt branchPos = localdom.branchPos_[depthLevel];
     if (localdom.domchgstack_[branchPos].boundval !=
@@ -4286,7 +4286,7 @@ HighsInt VariableDomain::ConflictSet::resolveDepth(std::set<LocalDomChg>& fronti
       depthLevel == (HighsInt)localdom.branchPos_.size()
           ? frontier.end()
           : frontier.upper_bound(LocalDomChg{localdom.branchPos_[depthLevel],
-                                             DomainChange()});
+                                             HighsDomainChange()});
   bool empty = true;
   for (auto it = frontier.lower_bound(startPos); it != iterEnd; ++it) {
     assert(it != frontier.end());
@@ -4540,7 +4540,7 @@ void VariableDomain::clearPropagationQueues() {
 }
 
 void VariableDomain::debugCheckStoredConflict(
-    const DomainChange* entries, HighsInt len,
+    const HighsDomainChange* entries, HighsInt len,
     HighsInt numUnweakenedLeading) const {
   mipsolver->mipdata_->debugSolution.checkStoredConflict(entries, len,
                                                         numUnweakenedLeading);

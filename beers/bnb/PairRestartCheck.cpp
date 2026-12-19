@@ -115,7 +115,7 @@ bool PairRestartCheck::cutoffDecides(const char* trigger) {
   // pins stay out: the global domain takes row bounds only at the root.
   // (measurements: restart_policy.md)
   VariableDomain& gdom = mipdata_->getDomain();
-  for (const DomainChange& d :
+  for (const HighsDomainChange& d :
        mipdata_->pair_restart_.check_decisions) {
     if (gdom.infeasible()) break;
     if (!d.isRow) gdom.changeBound(d, VariableDomain::Reason::unspecified());

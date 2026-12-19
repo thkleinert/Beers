@@ -214,13 +214,13 @@ class UnresolvedNodeRelaxation : public NodeRelaxation {
     }
     return false;
   }
-  static std::vector<DomainChange> branchings(const VariableDomain& dom) {
-    std::vector<DomainChange> b;
+  static std::vector<HighsDomainChange> branchings(const VariableDomain& dom) {
+    std::vector<HighsDomainChange> b;
     for (HighsInt pos : dom.getBranchingPositions())
       b.push_back(dom.getDomainChangeStack()[pos]);
     return b;
   }
-  bool pairMember(const DomainChange& c) const {
+  bool pairMember(const HighsDomainChange& c) const {
     const HighsLp& model = *worker_->getMipSolver().model_;
     for (const auto& p : model.bilevel_.pairs)
       if (!c.isRow && (c.column == p.first || c.column == p.second))
@@ -233,7 +233,7 @@ class UnresolvedNodeRelaxation : public NodeRelaxation {
   // branching on a pair member?
   void noteBranching(const VariableDomain& localdom) {
     if (!unsolved_) return;
-    const std::vector<DomainChange> b = branchings(localdom);
+    const std::vector<HighsDomainChange> b = branchings(localdom);
     if (b.size() != branchings_.size() + 1) return;
     for (size_t i = 0; i < branchings_.size(); ++i)
       if (!(b[i] == branchings_[i])) return;
@@ -246,7 +246,7 @@ class UnresolvedNodeRelaxation : public NodeRelaxation {
   bool unsolved_ = false;
   std::vector<double> point_;
   std::vector<std::pair<HighsInt, double>> no_fractional_;
-  std::vector<DomainChange> branchings_;
+  std::vector<HighsDomainChange> branchings_;
 };
 
 std::unique_ptr<NodeRelaxation> createUnresolved(

@@ -104,15 +104,6 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
-- The domain change type of HiGHS origin, the companion type of
-  `VariableDomain`, is a file Beers owns and drops its HiGHS prefix, with no
-  compatibility header or alias: `HighsDomainChange` is `DomainChange`, its
-  header `third_party/highs/highs/mip/HighsDomainChange.h` is
-  `beers/bnb/DomainChange.h`, installed as `include/beers/bnb/DomainChange.h`
-  (was `include/highs/mip/HighsDomainChange.h`); `HighsBoundType` and
-  `HighsSubstitution` in the same header keep their names. The naming rule
-  of `third_party/highs/VENDORED.md` records why `HighsCallback`,
-  `HighsSeparator` and `HighsLpSolverObject` keep theirs.
 - Presolve and the solver object keep their member functions in their own
   source files and in files named by concern: the members of
   `PresolveMembers.cpp` merge into `Presolver.cpp` and

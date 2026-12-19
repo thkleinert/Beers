@@ -206,7 +206,7 @@ void checkDuplicateSizeTwoCliques() {
   }
 }
 
-std::vector<std::pair<double, DomainChange>> lurkingBounds(
+std::vector<std::pair<double, HighsDomainChange>> lurkingBounds(
     double lower, double upper, double redcost) {
   HighsLp lp;
   lp.num_col_ = 1;

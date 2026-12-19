@@ -14,7 +14,7 @@
 #include <vector>
 
 #include "beers/bnb/VariableDomain.h"
-#include "beers/bnb/DomainChange.h"
+#include "mip/HighsDomainChange.h"
 #include "util/HighsHashTree.h"
 
 class HighsCliqueTable;
@@ -24,7 +24,7 @@ class HighsImplications {
   HighsInt nextCleanupCall;
 
   struct Implics {
-    std::vector<DomainChange> implics;
+    std::vector<HighsDomainChange> implics;
     bool computed = false;
   };
   std::vector<Implics> implications;
@@ -102,7 +102,7 @@ class HighsImplications {
     return static_cast<HighsInt>(numImplications);
   }
 
-  const std::vector<DomainChange>& getImplications(HighsInt col, bool val,
+  const std::vector<HighsDomainChange>& getImplications(HighsInt col, bool val,
                                                         bool& infeasible) {
     HighsInt loc = 2 * col + val;
     if (!implications[loc].computed)

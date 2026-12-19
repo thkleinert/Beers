@@ -358,7 +358,7 @@ int64_t NodeQueue::placeNode(double lower_bound, double estimate,
   return pos;
 }
 
-double NodeQueue::emplaceNode(std::vector<DomainChange>&& domchgs,
+double NodeQueue::emplaceNode(std::vector<HighsDomainChange>&& domchgs,
                                    std::vector<HighsInt>&& branchPositions,
                                    double lower_bound, double estimate,
                                    HighsInt depth, LpStartTag start) {
@@ -511,7 +511,7 @@ void NodeQueue::absorb(NodeQueue& src) {
         predVal = ((f & kSegUpper) ? src.colUpperRecs_[e.index()]
                                    : src.colLowerRecs_[e.index()])[e.recPos]
                       .predVal;
-      const DomainChange chg{
+      const HighsDomainChange chg{
           e.val, HighsInt(e.index()),
           (f & kSegUpper) ? HighsBoundType::kUpper : HighsBoundType::kLower,
           (f & kSegRow) != 0};
@@ -707,7 +707,7 @@ void NodeQueue::freeSegment(int32_t s) {
 // The stored entry for chg at position idx of segment seg, with its record
 // and counters (the caller places it there).
 NodeQueue::SegEntry NodeQueue::makeEntry(
-    int32_t seg, int32_t idx, const DomainChange& chg, bool chain,
+    int32_t seg, int32_t idx, const HighsDomainChange& chg, bool chain,
     bool hasPred, double predVal) {
   const bool upper = chg.boundtype == HighsBoundType::kUpper;
   const uint8_t flags = (upper ? kSegUpper : 0) | (chg.isRow ? kSegRow : 0) |
@@ -736,7 +736,7 @@ NodeQueue::SegEntry NodeQueue::makeEntry(
   return e;
 }
 
-void NodeQueue::pushSegEntry(int32_t seg, const DomainChange& chg,
+void NodeQueue::pushSegEntry(int32_t seg, const HighsDomainChange& chg,
                                   bool chain, bool hasPred, double predVal,
                                   HighsInt rawPos) {
   const int32_t idx = (int32_t)segs_[seg].entries.size();
@@ -991,7 +991,7 @@ void NodeQueue::mergeOnlyChild(int32_t p) {
 // what VariableDomain::getReducedDomainChangeStack returns for the stack the
 // chain was cut from.
 void NodeQueue::materialize(int32_t leaf,
-                                 std::vector<DomainChange>& stack,
+                                 std::vector<HighsDomainChange>& stack,
                                  std::vector<HighsInt>& branchings) {
   stack.clear();
   branchings.clear();
@@ -1184,7 +1184,7 @@ void NodeQueue::sideHistogram(const std::vector<SideRec>& recs,
 // before a.
 void NodeQueue::appendCompacted(const VariableDomain& dom, int32_t sid,
                                      HighsInt a, HighsInt b) {
-  const std::vector<DomainChange>& stack = dom.getDomainChangeStack();
+  const std::vector<HighsDomainChange>& stack = dom.getDomainChangeStack();
   const std::vector<std::pair<double, HighsInt>>& prev =
       dom.getPreviousBounds();
   if (++buildStamp_ == 0) {
@@ -1195,7 +1195,7 @@ void NodeQueue::appendCompacted(const VariableDomain& dom, int32_t sid,
   unitKeep_.assign(b - a, 0);
   size_t numKept = 0;
   for (HighsInt i = b - 1; i >= a; --i) {
-    const DomainChange& c = stack[i];
+    const HighsDomainChange& c = stack[i];
     const size_t side =
         2 * size_t(c.column) + (c.boundtype == HighsBoundType::kUpper ? 1 : 0);
     std::vector<uint32_t>& stamps = c.isRow ? buildRowStamp_ : buildColStamp_;
@@ -1233,7 +1233,7 @@ void NodeQueue::appendCompacted(const VariableDomain& dom, int32_t sid,
 // node's bound and the reduced size of every chain are unchanged).
 int32_t NodeQueue::splitRebuild(const VariableDomain& dom, int32_t x,
                                      HighsInt p) {
-  const std::vector<DomainChange>& stack = dom.getDomainChangeStack();
+  const std::vector<HighsDomainChange>& stack = dom.getDomainChangeStack();
   const std::vector<std::pair<double, HighsInt>>& prev =
       dom.getPreviousBounds();
   const int32_t y = allocSegment(-1);
@@ -1280,7 +1280,7 @@ int32_t NodeQueue::splitRebuild(const VariableDomain& dom, int32_t x,
   splitAdd_.clear();
   for (int32_t j = 0; j != numMoved; ++j) {
     const SegEntry& e = segs_[y].entries[j];
-    const DomainChange c(e.val, e.index(),
+    const HighsDomainChange c(e.val, e.index(),
                               (e.flags() & kSegUpper) ? HighsBoundType::kUpper
                                                       : HighsBoundType::kLower,
                               (e.flags() & kSegRow) != 0);
@@ -1330,7 +1330,7 @@ int32_t NodeQueue::splitRebuild(const VariableDomain& dom, int32_t x,
       const HighsInt i = add.first;
       const SegEntry& moved = segs_[y].entries[add.second];
       const bool hasPred = !(moved.flags() & kSegFirst);
-      const DomainChange& c = stack[i];
+      const HighsDomainChange& c = stack[i];
       const bool upper = c.boundtype == HighsBoundType::kUpper;
       double predVal = upper ? kHighsInf : -kHighsInf;
       if (hasPred && !c.isRow)
@@ -1399,7 +1399,7 @@ double NodeQueue::emplaceLocalNode(VariableDomain& localdom,
                                         HighsInt frozenBranchings,
                                         double lower_bound, double estimate,
                                         HighsInt depth, LpStartTag start) {
-  const std::vector<DomainChange>& stack = localdom.getDomainChangeStack();
+  const std::vector<HighsDomainChange>& stack = localdom.getDomainChangeStack();
   const std::vector<HighsInt>& bpos = localdom.getBranchingPositions();
   const HighsInt n = stack.size();
   const HighsInt numBranch = bpos.size();
@@ -1424,8 +1424,8 @@ double NodeQueue::emplaceLocalNode(VariableDomain& localdom,
   {
     const HighsInt lim = std::min<HighsInt>(n, (HighsInt)cache.raw.size());
     while (floor < lim) {
-      const DomainChange& a = stack[floor];
-      const DomainChange& b = cache.raw[floor];
+      const HighsDomainChange& a = stack[floor];
+      const HighsDomainChange& b = cache.raw[floor];
       if (std::memcmp(&a.boundval, &b.boundval, sizeof(double)) != 0 ||
           a.column != b.column || a.boundtype != b.boundtype ||
           a.isRow != b.isRow ||
@@ -1498,9 +1498,9 @@ double NodeQueue::emplaceLocalNode(VariableDomain& localdom,
   if (selfCheck_) {
     // the chain against the stack's own reduction
     std::vector<HighsInt> refBranch;
-    std::vector<DomainChange> ref =
+    std::vector<HighsDomainChange> ref =
         localdom.getReducedDomainChangeStack(refBranch);
-    std::vector<DomainChange> got;
+    std::vector<HighsDomainChange> got;
     std::vector<HighsInt> gotBranch;
     materialize(parent, got, gotBranch);
     if (got == ref && gotBranch == refBranch &&
@@ -1533,13 +1533,13 @@ void NodeQueue::validateIndex() {
     std::vector<double> vals;
   };
   std::vector<SideInfo> info(2 * size_t(numCol));
-  std::vector<DomainChange> stk;
+  std::vector<HighsDomainChange> stk;
   std::vector<HighsInt> br;
   for (int64_t node = 0; node != (int64_t)nodes.size(); ++node) {
     if (node >= (int64_t)nodePath_.size() || nodePath_[node].seg == -1)
       continue;
     materialize(nodePath_[node].seg, stk, br);
-    for (const DomainChange& c : stk) {
+    for (const HighsDomainChange& c : stk) {
       if (c.isRow) continue;
       const bool up = c.boundtype == HighsBoundType::kUpper;
       SideInfo& si = info[2 * size_t(c.column) + up];
@@ -1622,7 +1622,7 @@ void NodeQueue::checkPopped(int64_t node) {
 double NodeQueue::heapBytes() const {
   double b = double(nodes.capacity()) * sizeof(OpenNode);
   for (const OpenNode& n : nodes)
-    b += double(n.domchgstack.capacity()) * sizeof(DomainChange) +
+    b += double(n.domchgstack.capacity()) * sizeof(HighsDomainChange) +
          double(n.branchings.capacity()) * sizeof(HighsInt);
   b += double(segs_.capacity()) * sizeof(Segment) +
        double(segBelow_.capacity()) * sizeof(int64_t);

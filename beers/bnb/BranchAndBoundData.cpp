@@ -3248,7 +3248,7 @@ restart:
 
     // add the root node to the nodequeue to initialize the search
     nodequeue.emplaceNode(
-        std::vector<DomainChange>(), std::vector<HighsInt>(), lower_bound,
+        std::vector<HighsDomainChange>(), std::vector<HighsInt>(), lower_bound,
         getLp().computeBestEstimate(worker.getPseudocost()), 1);
   }
   // End of BranchAndBoundData::evaluateRootNode()

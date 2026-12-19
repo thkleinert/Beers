@@ -137,7 +137,7 @@ bool HighsImplications::computeImplications(HighsInt col, bool val) {
   mipsolver.mipdata_->getPseudoCost().addInferenceObservation(
       col, numImplications, val);
 
-  std::vector<DomainChange> implics;
+  std::vector<HighsDomainChange> implics;
   implics.reserve(numImplications);
 
   HighsInt numEntries = mipsolver.mipdata_->cliquetable.getNumEntries();
@@ -165,7 +165,7 @@ bool HighsImplications::computeImplications(HighsInt col, bool val) {
 
   // add the implications of binary variables to the clique table
   auto binstart = std::partition(implics.begin(), implics.end(),
-                                 [&](const DomainChange& a) {
+                                 [&](const HighsDomainChange& a) {
                                    return !globaldomain.isBinary(a.column);
                                  });
 
@@ -388,9 +388,9 @@ bool HighsImplications::runProbing(HighsInt col, HighsInt& numReductions) {
       return true;
 
     // analyze implications
-    const std::vector<DomainChange>& implicsdown =
+    const std::vector<HighsDomainChange>& implicsdown =
         getImplications(col, 0, infeasible);
-    const std::vector<DomainChange>& implicsup =
+    const std::vector<HighsDomainChange>& implicsup =
         getImplications(col, 1, infeasible);
     HighsInt nimplicsdown = implicsdown.size();
     HighsInt nimplicsup = implicsup.size();
@@ -724,7 +724,7 @@ void HighsImplications::separateImpliedBounds(
 
     bool infeas;
     if (implicationsCached(col, 1)) {
-      const std::vector<DomainChange>& implics =
+      const std::vector<HighsDomainChange>& implics =
           getImplications(col, 1, infeas);
       if (globaldom.infeasible()) return;
 
@@ -776,7 +776,7 @@ void HighsImplications::separateImpliedBounds(
     }
 
     if (implicationsCached(col, 0)) {
-      const std::vector<DomainChange>& implics =
+      const std::vector<HighsDomainChange>& implics =
           getImplications(col, 0, infeas);
       if (globaldom.infeasible()) return;
 
@@ -956,7 +956,7 @@ void HighsImplications::applyImplications(VariableDomain& domain,
                                           const HighsInt val) {
   assert(domain.isFixed(col));
 
-  auto checkImplication = [&](const DomainChange& domchg) -> bool {
+  auto checkImplication = [&](const HighsDomainChange& domchg) -> bool {
     assert(!domain.infeasible());
     if (domain.isFixed(domchg.column)) return false;
     const bool isint =
@@ -986,7 +986,7 @@ void HighsImplications::applyImplications(VariableDomain& domain,
 
   HighsInt loc = 2 * col + val;
   if (implications[loc].computed) {
-    for (DomainChange& domchg : implications[loc].implics) {
+    for (HighsDomainChange& domchg : implications[loc].implics) {
       if (checkImplication(domchg)) break;
     }
   }

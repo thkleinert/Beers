@@ -317,7 +317,7 @@ void TreeSearchDriver::syncGlobalDomain(std::vector<HighsInt>& indices) {
     for (const HighsInt i : indices) {
       TreeWorker& worker = mipdata_->workers[i];
       const auto& domchgstack = worker.getGlobalDomain().getDomainChangeStack();
-      for (const DomainChange& domchg : domchgstack) {
+      for (const HighsDomainChange& domchg : domchgstack) {
         // Complementarity propagation pushes ROW-bound entries (isRow) whose
         // .column is a row index: compare against the global domain's ROW
         // bounds for those (changeBound itself is already isRow-aware).
@@ -338,7 +338,7 @@ void TreeSearchDriver::syncGlobalDomain(std::vector<HighsInt>& indices) {
 }
 void TreeSearchDriver::doResetWorkerDomain(HighsInt i) {
     TreeWorker& worker = mipdata_->workers[i];
-    for (const DomainChange& domchg :
+    for (const HighsDomainChange& domchg :
          mipdata_->getDomain().getDomainChangeStack()) {
       worker.getGlobalDomain().changeBound(domchg,
                                            VariableDomain::Reason::unspecified());
@@ -352,7 +352,7 @@ void TreeSearchDriver::doResetWorkerDomain(HighsInt i) {
     }
 #endif
     worker.getGlobalDomain().setDomainChangeStack(
-        std::vector<DomainChange>());
+        std::vector<HighsDomainChange>());
     // Warning: Resetting local domain cannot be done in parallel (changes
     // propagationDomains of main pool)
     worker.search_ptr_->resetLocalDomain();
@@ -376,7 +376,7 @@ void TreeSearchDriver::resetGlobalDomain(bool force, bool resetWorkers) {
         mipdata_->implications.cleanupVarbounds(col);
 
       mipdata_->getDomain().setDomainChangeStack(
-          std::vector<DomainChange>());
+          std::vector<HighsDomainChange>());
       if (!mipdata_->hasMultipleWorkers())
         master_worker.search_ptr_->resetLocalDomain();
       mipdata_->getDomain().clearChangedCols();

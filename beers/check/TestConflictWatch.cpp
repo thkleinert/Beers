@@ -52,8 +52,8 @@ HighsLp model() {
   return lp;
 }
 
-DomainChange atLeast(HighsInt col, double val) {
-  return DomainChange{val, col, HighsBoundType::kLower};
+HighsDomainChange atLeast(HighsInt col, double val) {
+  return HighsDomainChange{val, col, HighsBoundType::kLower};
 }
 }  // namespace
 
@@ -77,7 +77,7 @@ int main() {
   VariableDomain local = mip.mipdata_->getDomain();
 
   // Part 1
-  const std::vector<DomainChange> later = {atLeast(0, 1), atLeast(1, 1)};
+  const std::vector<HighsDomainChange> later = {atLeast(0, 1), atLeast(1, 1)};
   pool.addConflictFromOtherPool(later.data(), HighsInt(later.size()));
   local.propagate();
   check(!local.infeasible() && local.col_upper_[1] == 1,
@@ -90,7 +90,7 @@ int main() {
   check(local.col_upper_[1] == 0,
         "the stored conflict {x0 >= 1, x1 >= 1} fixes x1 <= 0 once x0 >= 1");
 
-  const std::vector<DomainChange> now = {atLeast(0, 1), atLeast(2, 1)};
+  const std::vector<HighsDomainChange> now = {atLeast(0, 1), atLeast(2, 1)};
   pool.addConflictFromOtherPool(now.data(), HighsInt(now.size()));
   local.propagate();
   check(!local.infeasible() && local.col_upper_[2] == 0,
@@ -104,10 +104,10 @@ int main() {
         "the backtrack restores the global bounds");
   local.changeBound(atLeast(0, 1), VariableDomain::Reason::branching());
   local.changeBound(atLeast(3, 1), VariableDomain::Reason::branching());
-  local.changeBound(DomainChange{2.0, 3, HighsBoundType::kUpper},
+  local.changeBound(HighsDomainChange{2.0, 3, HighsBoundType::kUpper},
                     VariableDomain::Reason::branching());
   local.propagate();
-  const std::vector<DomainChange> mixed = {atLeast(0, 1), atLeast(3, 3)};
+  const std::vector<HighsDomainChange> mixed = {atLeast(0, 1), atLeast(3, 3)};
   pool.addConflictFromOtherPool(mixed.data(), HighsInt(mixed.size()));
   local.propagate();
   check(!local.infeasible() && local.col_upper_[3] == 2,

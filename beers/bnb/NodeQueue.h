@@ -21,7 +21,7 @@
 
 #include "lp_data/HConst.h"
 #include "beers/lp_iface/LpSolverTypes.h"
-#include "beers/bnb/DomainChange.h"
+#include "mip/HighsDomainChange.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsRbTree.h"
 
@@ -52,7 +52,7 @@ class NodeQueue {
   // tree (below) and domchgstack and branchings are empty; popBestNode and
   // popBestBoundNode fill them with the node's reduced stack.
   struct OpenNode {
-    std::vector<DomainChange> domchgstack;
+    std::vector<HighsDomainChange> domchgstack;
     std::vector<HighsInt> branchings;
     double lower_bound;
     double estimate;
@@ -128,7 +128,7 @@ class NodeQueue {
     std::vector<Ord> ords;
     // the last queued stack and per entry whether it is on its side's
     // branching chain
-    std::vector<DomainChange> raw;
+    std::vector<HighsDomainChange> raw;
     std::vector<uint8_t> rawChain;
   };
   // frozenBranchings: the branchings of the local stack the search cannot
@@ -252,24 +252,24 @@ class NodeQueue {
   void validateIndex();
   // BEERS_NODE_STACK_CHECK: the stack each node from the search was queued
   // with
-  std::unordered_map<int64_t, std::pair<std::vector<DomainChange>,
+  std::unordered_map<int64_t, std::pair<std::vector<HighsDomainChange>,
                                         std::vector<HighsInt>>>
       checkRef_;
   void appendCompacted(const VariableDomain& dom, int32_t sid, HighsInt a,
                        HighsInt b);
   int32_t splitRebuild(const VariableDomain& dom, int32_t x, HighsInt p);
-  SegEntry makeEntry(int32_t seg, int32_t idx, const DomainChange& chg,
+  SegEntry makeEntry(int32_t seg, int32_t idx, const HighsDomainChange& chg,
                      bool chain, bool hasPred, double predVal);
   void releaseRaw(int32_t seg);
   void mergeOnlyChild(int32_t p);
-  void pushSegEntry(int32_t seg, const DomainChange& chg, bool chain,
+  void pushSegEntry(int32_t seg, const HighsDomainChange& chg, bool chain,
                     bool hasPred, double predVal, HighsInt rawPos);
   void attachNode(int64_t node, int32_t leaf);
   void detachNode(int64_t node);
   // attach (delta 1) / detach (delta -1) of a node with this chain: the
   // side counts and the side histograms
   void chainSides(int32_t leaf, int64_t delta);
-  void materialize(int32_t leaf, std::vector<DomainChange>& stack,
+  void materialize(int32_t leaf, std::vector<HighsDomainChange>& stack,
                    std::vector<HighsInt>& branchings);
   void collectSubtreeNodes(int32_t seg, std::set<int64_t>& out);
   // open nodes whose bound on the side is above (below) val
@@ -362,7 +362,7 @@ class NodeQueue {
   // (each of src's path-tree segments is copied once); src ends empty.
   void absorb(NodeQueue& src);
 
-  double emplaceNode(std::vector<DomainChange>&& domchgs,
+  double emplaceNode(std::vector<HighsDomainChange>&& domchgs,
                      std::vector<HighsInt>&& branchings, double lower_bound,
                      double estimate, HighsInt depth,
                      LpStartTag start = LpStartTag());

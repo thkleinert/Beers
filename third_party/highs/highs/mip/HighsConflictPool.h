@@ -25,7 +25,7 @@ class HighsConflictPool {
   std::vector<unsigned> modification_;
   std::deque<std::atomic<uint8_t>> ageResetWhileLocked_;
 
-  std::vector<DomainChange> conflictEntries_;
+  std::vector<HighsDomainChange> conflictEntries_;
   std::vector<std::pair<HighsInt, HighsInt>> conflictRanges_;
 
   /// keep an ordered set of free spaces in the row arrays so that they can be
@@ -62,13 +62,13 @@ class HighsConflictPool {
       const VariableDomain& domain,
       const std::set<VariableDomain::ConflictSet::LocalDomChg>&
           reconvergenceFrontier,
-      const DomainChange& reconvergenceDomchg);
+      const HighsDomainChange& reconvergenceDomchg);
 
   void removeConflict(HighsInt conflict);
 
   void performAging(bool thread_safe = false);
 
-  void addConflictFromOtherPool(const DomainChange* conflictEntries,
+  void addConflictFromOtherPool(const HighsDomainChange* conflictEntries,
                                 HighsInt conflictLen);
 
   void syncConflictPool(HighsConflictPool& syncpool);
@@ -103,7 +103,7 @@ class HighsConflictPool {
     }
   }
 
-  const std::vector<DomainChange>& getConflictEntryVector() const {
+  const std::vector<HighsDomainChange>& getConflictEntryVector() const {
     return conflictEntries_;
   }
 

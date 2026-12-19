@@ -19,7 +19,7 @@
 
 #include "mip/HighsPseudocost.h"
 #include "beers/bnb/ComplPropagationQueue.h"
-#include "beers/bnb/DomainChange.h"
+#include "mip/HighsDomainChange.h"
 #include "beers/bnb/BranchAndBound.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsRbTree.h"
@@ -71,7 +71,7 @@ class VariableDomain {
    public:
     struct LocalDomChg {
       HighsInt pos;
-      mutable DomainChange domchg;
+      mutable HighsDomainChange domchg;
 
       bool operator<(const LocalDomChg& other) const { return pos < other.pos; }
     };
@@ -127,7 +127,7 @@ class VariableDomain {
 
     bool explainInfeasibility();
 
-    bool explainInfeasibilityConflict(const DomainChange* conflict,
+    bool explainInfeasibilityConflict(const HighsDomainChange* conflict,
                                       HighsInt len);
 
     bool explainInfeasibilityLeq(const HighsInt* inds, const double* vals,
@@ -145,7 +145,7 @@ class VariableDomain {
     // }
 
     bool explainBoundChangeConflict(const LocalDomChg& domchg,
-                                    const DomainChange* conflict,
+                                    const HighsDomainChange* conflict,
                                     HighsInt len);
 
     bool explainBoundChangeLeq(const std::set<LocalDomChg>& currentFrontier,
@@ -209,7 +209,7 @@ class VariableDomain {
     std::vector<HighsInt> propagateConflictInds_;
 
     struct WatchedLiteral {
-      DomainChange domchg = {0.0, -1, HighsBoundType::kLower};
+      HighsDomainChange domchg = {0.0, -1, HighsBoundType::kLower};
       HighsInt prev = -1;
       HighsInt next = -1;
     };
@@ -319,11 +319,11 @@ class VariableDomain {
   std::vector<std::pair<HighsInt, HighsInt>> propRowNumChangedBounds_;
   // Reusable scratch for propagate()'s deduced bound changes; grows only.
   // Per-object so each concurrent private domain copy has its own.
-  std::vector<DomainChange> changedboundbuf_;
+  std::vector<HighsDomainChange> changedboundbuf_;
   // see setPropagateRoundLimit; never copied (a copy propagates fully)
   HighsInt propagateRoundLimit_ = -1;
 
-  std::vector<DomainChange> domchgstack_;
+  std::vector<HighsDomainChange> domchgstack_;
   std::vector<Reason> domchgreason_;
   std::vector<std::pair<double, HighsInt>> prevboundval_;
   // Per stack entry: kDomchgSuperseded once a later entry changes the same
@@ -394,24 +394,24 @@ class VariableDomain {
   // complmarks = false skips the complementarity dirty marks (backtrack()
   // for an entry whose marks are known to be set, see
   // beers::bnb::ComplPropagationQueue::marksLivePos)
-  double doChangeBound(const DomainChange& boundchg,
+  double doChangeBound(const HighsDomainChange& boundchg,
                        bool complmarks = true);
   // Row-active branching helpers (mirror the column path for row bounds).
-  double doChangeRowBound(const DomainChange& boundchg,
+  double doChangeRowBound(const HighsDomainChange& boundchg,
                           bool complmarks = true);
-  void changeRowBound(DomainChange boundchg, Reason reason);
+  void changeRowBound(HighsDomainChange boundchg, Reason reason);
   // Current node-local bound / stack position for a domain change that may
   // target a row (isRow) or a column.
-  double curLower(const DomainChange& c) const {
+  double curLower(const HighsDomainChange& c) const {
     return c.isRow ? row_lower_[c.column] : col_lower_[c.column];
   }
-  double curUpper(const DomainChange& c) const {
+  double curUpper(const HighsDomainChange& c) const {
     return c.isRow ? row_upper_[c.column] : col_upper_[c.column];
   }
-  HighsInt& lowerPosRef(const DomainChange& c) {
+  HighsInt& lowerPosRef(const HighsDomainChange& c) {
     return c.isRow ? rowLowerPos_[c.column] : colLowerPos_[c.column];
   }
-  HighsInt& upperPosRef(const DomainChange& c) {
+  HighsInt& upperPosRef(const HighsDomainChange& c) {
     return c.isRow ? rowUpperPos_[c.column] : colUpperPos_[c.column];
   }
   // The stack-position slot recording where this change's bound currently
@@ -419,14 +419,14 @@ class VariableDomain {
   // bookkeeping lives -- the setDomainChangeStack/backtrack loops must not
   // re-open-code it (they used to, four times).  Bound APPLICATION
   // dispatches separately, via changeBound -> changeRowBound.
-  HighsInt& posSlot(const DomainChange& c) {
+  HighsInt& posSlot(const HighsDomainChange& c) {
     return c.boundtype == HighsBoundType::kLower ? lowerPosRef(c)
                                                  : upperPosRef(c);
   }
 
  public:
   // The stack position of the change's side's current bound (-1: global).
-  HighsInt currentPosition(const DomainChange& c) const {
+  HighsInt currentPosition(const HighsDomainChange& c) const {
     if (c.boundtype == HighsBoundType::kLower)
       return c.isRow ? rowLowerPos_[c.column] : colLowerPos_[c.column];
     return c.isRow ? rowUpperPos_[c.column] : colUpperPos_[c.column];
@@ -441,7 +441,7 @@ class VariableDomain {
     // row pairs the answer is always false -- skip the O(stack) walk that
     // would otherwise run on every conflict-analysis call on plain MIPs.
     if (mipsolver->model_->bilevel_.row_pairs.empty()) return false;
-    for (const DomainChange& c : domchgstack_)
+    for (const HighsDomainChange& c : domchgstack_)
       if (c.isRow) return true;
     return false;
   }
@@ -523,7 +523,7 @@ class VariableDomain {
     }
   }
   bool anchoredRowScan(HighsInt row, bool propRowBoth,
-                       DomainChange* boundchgs, HighsInt& nup,
+                       HighsDomainChange* boundchgs, HighsInt& nup,
                        HighsInt& nlo);
   // BEERS_PROP_ROW_ANCHOR_SHADOW: the lookup against a full scan of the row
   void anchoredRowShadowCheck(HighsInt row, bool upscan, bool loscan,
@@ -650,13 +650,13 @@ class VariableDomain {
   HighsInt propagateRowUpper(const HighsInt* Rindex, const double* Rvalue,
                              HighsInt Rlen, double Rupper,
                              const HighsCDouble& minactivity, HighsInt ninfmin,
-                             DomainChange* boundchgs,
+                             HighsDomainChange* boundchgs,
                              double* capacity = nullptr) const;
 
   HighsInt propagateRowLower(const HighsInt* Rindex, const double* Rvalue,
                              HighsInt Rlen, double Rlower,
                              const HighsCDouble& maxactivity, HighsInt ninfmax,
-                             DomainChange* boundchgs,
+                             HighsDomainChange* boundchgs,
                              double* capacity = nullptr) const;
 
   // propagateRowUpper and propagateRowLower of one row in
@@ -668,7 +668,7 @@ class VariableDomain {
                         HighsInt Rlen, double Rupper,
                         const HighsCDouble& minactivity, HighsInt ninfmin,
                         double Rlower, const HighsCDouble& maxactivity,
-                        HighsInt ninfmax, DomainChange* boundchgs,
+                        HighsInt ninfmax, HighsDomainChange* boundchgs,
                         HighsInt& nup, HighsInt& nlo, double* capacity) const;
 
   const std::vector<HighsInt>& getChangedCols() const { return changedcols_; }
@@ -801,7 +801,7 @@ class VariableDomain {
 
   void markPropagate(HighsInt row);
 
-  bool isActive(const DomainChange& domchg) const {
+  bool isActive(const HighsDomainChange& domchg) const {
     return domchg.boundtype == HighsBoundType::kLower
                ? domchg.boundval <= col_lower_[domchg.column]
                : domchg.boundval >= col_upper_[domchg.column];
@@ -828,7 +828,7 @@ class VariableDomain {
   HighsInt infeasiblePos() const { return infeasible_pos; }
   Reason domchgReason(HighsInt pos) const { return domchgreason_[pos]; }
 
-  void changeBound(DomainChange boundchg,
+  void changeBound(HighsDomainChange boundchg,
                    Reason reason = Reason::branching());
 
   void changeBound(HighsBoundType boundtype, HighsInt col, double boundval,
@@ -854,7 +854,7 @@ class VariableDomain {
 
   void backtrackToGlobal();
 
-  DomainChange backtrack();
+  HighsDomainChange backtrack();
 
   const std::vector<HighsInt>& getBranchingPositions() const {
     return branchPos_;
@@ -879,7 +879,7 @@ class VariableDomain {
     return floor;
   }
 
-  const std::vector<DomainChange>& getDomainChangeStack() const {
+  const std::vector<HighsDomainChange>& getDomainChangeStack() const {
     return domchgstack_;
   }
 
@@ -922,7 +922,7 @@ class VariableDomain {
 
   HighsInt getBranchDepth() const { return branchPos_.size(); }
 
-  std::vector<DomainChange> getReducedDomainChangeStack(
+  std::vector<HighsDomainChange> getReducedDomainChangeStack(
       std::vector<HighsInt>& branchingPositions) const {
     // sized exactly up front (the stack can be hundreds of times longer
     // than its reduction on wide models)
@@ -930,7 +930,7 @@ class VariableDomain {
     HighsInt numkept = 0;
     for (HighsInt i = 0; i < stacksize; ++i)
       numkept += !(domchgflags_[i] & kDomchgSuperseded);
-    std::vector<DomainChange> reducedstack;
+    std::vector<HighsDomainChange> reducedstack;
     reducedstack.reserve(numkept);
     branchingPositions.reserve(branchPos_.size());
     for (HighsInt i = 0; i < stacksize; ++i) {
@@ -952,9 +952,9 @@ class VariableDomain {
     return reducedstack;
   }
 
-  void setDomainChangeStack(const std::vector<DomainChange>& domchgstack);
+  void setDomainChangeStack(const std::vector<HighsDomainChange>& domchgstack);
 
-  void setDomainChangeStack(const std::vector<DomainChange>& domchgstack,
+  void setDomainChangeStack(const std::vector<HighsDomainChange>& domchgstack,
                             const std::vector<HighsInt>& branchingPositions);
 
   bool propagate();
@@ -980,7 +980,7 @@ class VariableDomain {
                         HighsConflictPool& conflictPool, VariableDomain& globaldom,
                         HighsPseudocost& pseudocost);
 
-  void conflictAnalyzeReconvergence(const DomainChange& domchg,
+  void conflictAnalyzeReconvergence(const HighsDomainChange& domchg,
                                     const HighsInt* proofinds,
                                     const double* proofvals, HighsInt prooflen,
                                     double proofrhs,
@@ -1038,7 +1038,7 @@ class VariableDomain {
     return col_lower_[col] == col_upper_[col];
   }
 
-  DomainChange flip(const DomainChange& domchg) const;
+  HighsDomainChange flip(const HighsDomainChange& domchg) const;
 
   double feastol() const;
 
@@ -1063,7 +1063,7 @@ class VariableDomain {
   // Forwarder so HighsConflictPool can validate a clause as stored; the pool
   // has no route to the debug solution of its own.  Compiles away entirely
   // outside HIGHS_DEBUGSOL builds.
-  void debugCheckStoredConflict(const DomainChange* entries, HighsInt len,
+  void debugCheckStoredConflict(const HighsDomainChange* entries, HighsInt len,
                                 HighsInt numUnweakenedLeading = 0) const;
 
   HighsInt numModelNonzeros() const { return mipsolver->numNonzero(); }

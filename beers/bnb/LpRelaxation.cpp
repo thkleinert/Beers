@@ -521,7 +521,7 @@ void LpRelaxation::computeBasicDegenerateDuals(
       for (HighsInt i = 0; i < (HighsInt)row_ap.nonzeroinds.size(); ++i)
         dualproofvals[i] = sign * row_ap.getValue(row_ap.nonzeroinds[i]);
 
-      DomainChange domchg;
+      HighsDomainChange domchg;
       domchg.column = var;
       if (sign == 1.0) {
         domchg.boundtype = HighsBoundType::kUpper;

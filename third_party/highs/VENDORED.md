@@ -72,12 +72,8 @@ HiGHS prefix ("Highs", or the "H" of `HPresolve`) and takes a name that says
 what it is.  A class below the threshold keeps its HiGHS name unless a
 decision of its own renames it; the second table records such a rename with
 its reason.  The classes of the vendored block keep their upstream names,
-patched ones too.  Three of them are at 20 % or more by the same measure
-and keep their names by a decision of their own, because each belongs to a
-family of HiGHS classes that keeps its names: `HighsCallback`, the callback
-type of class `Highs`; `HighsSeparator`, the base class of the unchanged
-HiGHS separators; and `HighsLpSolverObject`, the argument struct of the
-HiGHS simplex and interior-point entry points.  The rename map carries the renames (file, token and include-guard
+patched ones too (`HighsDomainChange`, `HighsCallback`, `HighsSeparator`,
+...).  The rename map carries the renames (file, token and include-guard
 rows), so the vendored files and the patch records follow it.
 
 The Beers share is (A + M) / (L + M): A is the number of lines added or
@@ -87,8 +83,7 @@ M the number of lines of its member files, the Beers files that hold its
 member functions, each counted whole with its file-local helpers.  A
 member function written for Beers counts in A when it is in an own file and
 in M when it is in a member file.  The
-shares were measured at develop `ad2df4d5b0` against v1.15.1 (that of
-`HighsDomainChange` at develop `c986623dce`: 22 of 68 lines); the tables name
+shares were measured at develop `ad2df4d5b0` against v1.15.1; the tables name
 the files by their names in this tree.
 
 | HiGHS name | Beers name | own files | member files | share |
@@ -99,7 +94,6 @@ the files by their names in this tree.
 | `HighsSearch` | `NodeSearch` | `beers/bnb/NodeSearch.{h,cpp}` | none | 39 % |
 | `HighsNodeQueue` | `NodeQueue` | `beers/bnb/NodeQueue.{h,cpp}` | none | 79 % |
 | `HighsDomain` | `VariableDomain` | `beers/bnb/VariableDomain.{h,cpp}` | `VariableDomainComplementarity.cpp`, `VariableDomainRows.cpp` | 35 % |
-| `HighsDomainChange` | `DomainChange` | `beers/bnb/DomainChange.h` | none | 32 % |
 | `HighsLpRelaxation` | `LpRelaxation` | `beers/bnb/LpRelaxation.{h,cpp}` | `LpRelaxationFace.cpp`, `LpRelaxationRootRace.cpp` | 69 % |
 | `HighsSeparation` | `CutSeparation` | `beers/bnb/CutSeparation.{h,cpp}` | none | 50 % |
 | `HighsDebugSol` | `DebugSolution` | `beers/bnb/DebugSolution.{h,cpp}` | none | 54 % |
@@ -126,8 +120,8 @@ helpers, counted whole like every member file (without it the share of
 The value types (`HighsInt`, `HighsStatus`, `HighsModelStatus`,
 `HighsSolution`, `HighsBasis`, `HighsInfo`, ...) keep their names, and so do
 the unchanged upstream types declared beside a renamed class
-(`HighsTerminator`, `HighsPrimaDualIntegral`, and `HighsBoundType` and
-`HighsSubstitution` beside `DomainChange`), and the provenance lines of
+(`HighsTerminator`, `HighsPrimaDualIntegral`), the vendored and patched
+`HighsDomainChange` that `VariableDomain` uses, and the provenance lines of
 the renamed files, which name the upstream file
 (`highs/mip/HighsMipSolver.cpp`).
 
@@ -322,6 +316,7 @@ literally or through a relative path.  The exceptions, kept by the check:
 | `highs/mip/HighsCutGeneration.h` | 21 | 3 | skipTinyDrop option for cut postprocessing and the finalized cut |
 | `highs/mip/HighsCutPool.cpp` | 67 | 3 | deferred cut retraction and slot generations; addCut takes the cut's sense (a >= cut is negated); counts of a cut family's additions and deletions |
 | `highs/mip/HighsCutPool.h` | 64 | 8 | cut retraction, slot generations and cut-family counters; addCut takes the cut's sense (CutSense); agelim clamped to at least 1 in the ageDistribution resize; removed getRowNormalization (no caller) |
+| `highs/mip/HighsDomainChange.h` | 22 | 2 | domain change can refer to a row (complementarity row branching) |
 | `highs/mip/HighsImplications.cpp` | 95 | 18 | debug-solution check of probing implications; row entries skipped when harvesting implications; best variable bounds from plain LP value and dual vectors; cuts carry their sense |
 | `highs/mip/HighsImplications.h` | 8 | 8 | best variable bound lookups take plain LP value/dual vectors |
 | `highs/mip/HighsLpAggregator.cpp` | 11 | 7 | LP aggregator reads the relaxation's views and drops a term only when it is negligible over the column's global bounds |
@@ -401,7 +396,7 @@ Generated from the map: the rows that change at least one vendored file.
 |---|---|---|---|---:|
 | move | `beers/forked/presolve/HPresolve.h` | `beers/presolve/HPresolve.h` | - | 3 |
 | move | `beers/forked/presolve/HighsPostsolveStack.h` | `beers/presolve/HighsPostsolveStack.h` | - | 2 |
-| dir | `beers/forked/mip` | `beers/bnb` | - | 22 |
+| dir | `beers/forked/mip` | `beers/bnb` | - | 21 |
 | file | `beers/bnb/HighsMipSolver.h` | `beers/bnb/BranchAndBound.h` | - | 3 |
 | file | `beers/bnb/HighsMipSolverData.h` | `beers/bnb/BranchAndBoundData.h` | - | 14 |
 | token | `HighsMipSolverData` | `BranchAndBoundData` | strings | 1 |
@@ -417,8 +412,6 @@ Generated from the map: the rows that change at least one vendored file.
 | file | `beers/presolve/HighsPostsolveStack.h` | `beers/presolve/PostsolveStack.h` | - | 2 |
 | token | `HPresolve` | `Presolver` | strings | 4 |
 | token | `HighsPostsolveStack` | `PostsolveStack` | strings | 6 |
-| file | `beers/forked/mip/HighsDomainChange.h` | `beers/forked/mip/DomainChange.h` | - | 3 |
-| token | `HighsDomainChange` | `DomainChange` | strings | 7 |
 
 Files verbatim up to the rename map (class R in the manifest):
 

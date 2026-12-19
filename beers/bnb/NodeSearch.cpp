@@ -22,7 +22,7 @@
 #include "beers/node/default_node_relaxation.h"
 #include "lp_data/HConst.h"
 #include "mip/HighsCutGeneration.h"
-#include "beers/bnb/DomainChange.h"
+#include "mip/HighsDomainChange.h"
 #include "beers/bnb/BranchAndBoundData.h"
 
 using namespace beers::bnb;
@@ -68,7 +68,7 @@ NodeSearch::NodeSearch(TreeWorker& mipworker, HighsPseudocost& pseudocost)
   // Preserve the flag across the reset rather than assert it away: nothing is
   // lost, and a search that must not dive still knows it.
   const bool global_domain_infeasible = this->localdom.infeasible();
-  this->localdom.setDomainChangeStack(std::vector<DomainChange>());
+  this->localdom.setDomainChangeStack(std::vector<HighsDomainChange>());
   if (global_domain_infeasible) this->localdom.markInfeasible();
 }
 
@@ -93,9 +93,9 @@ double NodeSearch::checkSol(const std::vector<double>& sol,
 }
 
 bool NodeSearch::orbitsValidInChildNode(
-    const DomainChange& branchChg) const {
+    const HighsDomainChange& branchChg) const {
   // Row-active branching stores a ROW index in .column (see
-  // DomainChange::column); orbits are column-permutation symmetries
+  // HighsDomainChange::column); orbits are column-permutation symmetries
   // with no row-symmetry equivalent, so a row-active branch simply can't
   // keep a stabilizer valid -- treat it the same as an unstabilized column.
   if (branchChg.isRow) return false;
@@ -501,7 +501,7 @@ HighsInt NodeSearch::selectBranchingCandidate(int64_t maxSbIters,
       HighsBoundType boundtype =
           upbranch ? HighsBoundType::kLower : HighsBoundType::kUpper;
       double boundval = upbranch ? upval : downval;
-      DomainChange domchg{boundval, col, boundtype};
+      HighsDomainChange domchg{boundval, col, boundtype};
 
       bool orbitalFixing =
           nodestack.back().stabilizerOrbits && orbitsValidInChildNode(domchg);
@@ -1663,7 +1663,7 @@ bool NodeSearch::backtrack(bool recoverBasis) {
       releaseKept(nodestack.back());
       nodestack.pop_back();
 #ifndef NDEBUG
-      DomainChange branchchg =
+      HighsDomainChange branchchg =
 #endif
           localdom.backtrack();
 
@@ -1779,7 +1779,7 @@ bool NodeSearch::backtrack(bool recoverBasis) {
 }
 
 bool NodeSearch::backtrackPlunge(NodeQueue& nodequeue) {
-  const std::vector<DomainChange>& domchgstack =
+  const std::vector<HighsDomainChange>& domchgstack =
       localdom.getDomainChangeStack();
 
   if (nodestack.empty()) return false;
@@ -1805,7 +1805,7 @@ bool NodeSearch::backtrackPlunge(NodeQueue& nodequeue) {
       releaseKept(nodestack.back());
       nodestack.pop_back();
 #ifndef NDEBUG
-      DomainChange branchchg =
+      HighsDomainChange branchchg =
 #endif
           localdom.backtrack();
 
@@ -1928,7 +1928,7 @@ bool NodeSearch::backtrackPlunge(NodeQueue& nodequeue) {
       for (HighsInt i = nodestack.size() - 2; i >= 0; --i) {
         if (nodestack[i].opensubtrees == 0) continue;
         // Row-active branching stores a ROW index in .column (see
-        // DomainChange::column); pseudocost's getScoreDown/Up are
+        // HighsDomainChange::column); pseudocost's getScoreDown/Up are
         // keyed by COLUMN, so this ancestor can't be scored -- skip it
         // and keep looking further up the stack, matching the isRow
         // guards elsewhere in this file.
@@ -2001,7 +2001,7 @@ bool NodeSearch::backtrackUntilDepth(HighsInt targetDepth) {
     nodestack.pop_back();
 
 #ifndef NDEBUG
-    DomainChange branchchg =
+    HighsDomainChange branchchg =
 #endif
         localdom.backtrack();
     if (nodestack.empty()) {

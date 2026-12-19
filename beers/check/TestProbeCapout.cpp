@@ -238,7 +238,7 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
   for (size_t i = 0; i < num_pairs; ++i) order[i] = i;
   VariableDomain dom(data.getDomain());
   std::atomic<bool> cancel{false};
-  std::vector<DomainChange> out;
+  std::vector<HighsDomainChange> out;
   beers::bnb::ProbePassConfig config;
   config.effort_gates = false;
   std::fflush(nullptr);
@@ -257,7 +257,7 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
   check(!proved, "no root closure claimed");
   bool all_valid = true;
   std::vector<bool> decided(num_pairs, false);
-  for (const DomainChange& d : out) {
+  for (const HighsDomainChange& d : out) {
     if (d.isRow || d.column < 0 || d.column >= model.lp.num_col_) {
       all_valid = false;
       continue;

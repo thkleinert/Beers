@@ -256,7 +256,7 @@ an explicit "the dual side is always a column bound change" comment
 (`NodeSearch.cpp:1999-2010`, likewise `:2149-2160`, `:2325-2338`).
 
 "Force an expression to its bound" is therefore already answered by the tree:
-it is a **node-local row-bound change**. `DomainChange.isRow` routes
+it is a **node-local row-bound change**. `HighsDomainChange.isRow` routes
 `changeBound` to `changeRowBound`/`doChangeRowBound`
 (`VariableDomain.cpp:2136-2139`, `:2036`), which mirror the column path with
 `rowLowerPos_`/`rowUpperPos_` stack positions and node-local
@@ -338,7 +338,7 @@ activities rather than rescanning `ARstart_/ARvalue_` per pair.
 ### 3.3 The complementarity probe
 
 `probePass` (`BranchAndBoundData.cpp:1714` ff) evaluates pair sides by
-temporarily applying `DomainChange`s: the column loop builds
+temporarily applying `HighsDomainChange`s: the column loop builds
 `s_pin = {bv, s, kLower/kUpper}` and `evalSide({0.0, lam, kUpper})`
 (`:2131-2200`); the **row loop already builds row pins**
 `{bv, row, kLower/kUpper, isRow=true}` (`:2214-2260`), gated by

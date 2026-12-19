@@ -357,7 +357,7 @@ highs/mip/HighsDebugSol.cpp	beers/bnb/DebugSolution.cpp	beers	F	highs/mip/HighsD
 highs/mip/HighsDebugSol.h	beers/bnb/DebugSolution.h	beers	F	highs/mip/HighsDebugSol.h	mv
 highs/mip/HighsDomain.cpp	beers/bnb/VariableDomain.cpp	beers	F	highs/mip/HighsDomain.cpp	mv
 highs/mip/HighsDomain.h	beers/bnb/VariableDomain.h	beers	F	highs/mip/HighsDomain.h	mv
-highs/mip/HighsDomainChange.h	beers/bnb/DomainChange.h	beers	F	highs/mip/HighsDomainChange.h	mv
+highs/mip/HighsDomainChange.h	third_party/highs/highs/mip/HighsDomainChange.h	vendored	P	highs/mip/HighsDomainChange.h	mv
 highs/mip/HighsDynamicRowMatrix.cpp	third_party/highs/highs/mip/HighsDynamicRowMatrix.cpp	vendored	V	highs/mip/HighsDynamicRowMatrix.cpp	mv
 highs/mip/HighsDynamicRowMatrix.h	third_party/highs/highs/mip/HighsDynamicRowMatrix.h	vendored	V	highs/mip/HighsDynamicRowMatrix.h	mv
 highs/mip/HighsFeasibilityJump.cpp	third_party/highs/highs/mip/HighsFeasibilityJump.cpp	vendored	R	highs/mip/HighsFeasibilityJump.cpp	mv

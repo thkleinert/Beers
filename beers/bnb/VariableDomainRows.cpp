@@ -30,7 +30,7 @@
 
 using namespace beers::bnb;
 
-double VariableDomain::doChangeRowBound(const DomainChange& boundchg,
+double VariableDomain::doChangeRowBound(const HighsDomainChange& boundchg,
                                      bool complmarks) {
   // boundchg.column is a row index here.  Row-bound tightenings do not alter
   // column activities; they constrain the row and are flushed to the LP (and,
@@ -76,7 +76,7 @@ void VariableDomain::propagateRowBoth(
     const HighsInt* Rindex, const double* Rvalue, HighsInt Rlen, double Rupper,
     const HighsCDouble& minactivity, HighsInt ninfmin, double Rlower,
     const HighsCDouble& maxactivity, HighsInt ninfmax,
-    DomainChange* boundchgs, HighsInt& nup, HighsInt& nlo,
+    HighsDomainChange* boundchgs, HighsInt& nup, HighsInt& nlo,
     double* capacity) const {
   assert(std::isfinite(double(minactivity)));
   assert(std::isfinite(double(maxactivity)));
@@ -96,7 +96,7 @@ void VariableDomain::propagateRowBoth(
   const double lomargin =
       kPropRowSkipRel * (std::fabs(Rlower) + std::fabs(double(maxactivity)));
   const double skipeps = mipsolver->mipdata_->epsilon;
-  DomainChange* lobuf = boundchgs + Rlen;
+  HighsDomainChange* lobuf = boundchgs + Rlen;
   HighsInt nu = 0, nl = 0;
   for (HighsInt i = 0; i != Rlen; ++i) {
     const HighsInt col = Rindex[i];
@@ -246,7 +246,7 @@ void VariableDomain::anchoredRowShadowCheck(HighsInt row, bool upscan,
 
 // Anchored scans of long model rows: see AnchoredRow in VariableDomain.h.
 bool VariableDomain::anchoredRowScan(HighsInt row, bool propRowBoth,
-                                  DomainChange* boundchgs,
+                                  HighsDomainChange* boundchgs,
                                   HighsInt& nup, HighsInt& nlo) {
   const double feastol = mipsolver->mipdata_->feastol;
   const HighsInt minf = activitymininf_[row];
@@ -327,7 +327,7 @@ bool VariableDomain::anchoredRowLookup(HighsInt row, const AnchoredRow& a,
   bool mingone[2] = {false, false}, maxgone[2] = {false, false};
   HighsInt nu = 0, nl = 0;
   for (HighsInt k = a.q; k != T; ++k) {
-    const DomainChange& c = domchgstack_[k];
+    const HighsDomainChange& c = domchgstack_[k];
     if (c.isRow) continue;
     const HighsInt col = c.column;
     HighsInt p = Astart[col];
@@ -399,7 +399,7 @@ void VariableDomain::anchoredRowRebuild(HighsInt row, AnchoredRow& a) {
     anchoredColSlot_.assign(mipsolver->numCol(), -1);
   anchoredOv_.clear();
   for (HighsInt k = q; k != T; ++k) {
-    const DomainChange& c = domchgstack_[k];
+    const HighsDomainChange& c = domchgstack_[k];
     if (c.isRow) continue;
     HighsInt& slot = anchoredColSlot_[c.column];
     if (slot < 0) {

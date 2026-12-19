@@ -23,7 +23,7 @@
 #include "beers/bnb/ProbePass.h"
 #include "beers/util/log_layout.hpp"
 #include "lp_data/HConst.h"
-#include "beers/bnb/DomainChange.h"
+#include "mip/HighsDomainChange.h"
 #include "util/HighsInt.h"
 
 class VariableDomain;
@@ -118,7 +118,7 @@ class RootProbe {
   std::atomic<bool> no_cancel{false};
 
   // --- What the pass decided and harvested.
-  std::vector<DomainChange> decisions;
+  std::vector<HighsDomainChange> decisions;
   double improving_lb = -kHighsInf;
   std::vector<ProbeProof> proofs;
   // Incumbent candidates the parallel pass buffered (always empty on the

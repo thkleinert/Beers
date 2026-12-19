@@ -16,7 +16,7 @@
 #include "lp_data/HConst.h"
 #include "lp_data/HighsLpUtils.h"
 #include "mip/HighsCutGeneration.h"
-#include "beers/bnb/DomainChange.h"
+#include "mip/HighsDomainChange.h"
 #include "beers/bnb/LpRelaxation.h"
 #include "beers/bnb/BranchAndBoundData.h"
 #include "mip/MipTimer.h"
@@ -366,14 +366,14 @@ void HighsPrimalHeuristics::rootReducedCost(TreeWorker& worker) {
   // say) can leave the global domain infeasible; localdom's backtrack would
   // clear that inherited infeasibility and leave stale activities (#459)
   if (worker.getGlobalDomain().infeasible()) return;
-  std::vector<std::pair<double, DomainChange>> lurkingBounds =
+  std::vector<std::pair<double, HighsDomainChange>> lurkingBounds =
       mipsolver.mipdata_->redcostfixing.getLurkingBounds(
           mipsolver, worker.getGlobalDomain());
   if (10 * lurkingBounds.size() < mipsolver.mipdata_->integral_cols.size())
     return;
   pdqsort(lurkingBounds.begin(), lurkingBounds.end(),
-          [](const std::pair<double, DomainChange>& a,
-             const std::pair<double, DomainChange>& b) {
+          [](const std::pair<double, HighsDomainChange>& a,
+             const std::pair<double, HighsDomainChange>& b) {
             return a.first > b.first;
           });
 
@@ -385,7 +385,7 @@ void HighsPrimalHeuristics::rootReducedCost(TreeWorker& worker) {
   double lower_bound =
       mipsolver.mipdata_->lower_bound + mipsolver.mipdata_->feastol;
 
-  for (const std::pair<double, DomainChange>& domchg : lurkingBounds) {
+  for (const std::pair<double, HighsDomainChange>& domchg : lurkingBounds) {
     currCutoff = domchg.first;
 
     if (currCutoff <= lower_bound) break;

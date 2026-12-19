@@ -628,7 +628,7 @@ int HighsPrimalHeuristics::complementarityLns(
     if (std::fabs(v.primal) <= tol) m |= 2;
     return m;
   };
-  auto tightens = [&](const DomainChange& c) {
+  auto tightens = [&](const HighsDomainChange& c) {
     if (c.isRow)
       return c.boundtype == HighsBoundType::kUpper
                  ? localdom.row_upper_[c.column] > c.boundval + tol
@@ -642,7 +642,7 @@ int HighsPrimalHeuristics::complementarityLns(
   // is barely off zero is the likeliest wrong pin.
   struct Pin {
     double score;
-    DomainChange chg;
+    HighsDomainChange chg;
   };
   std::vector<Pin> cand;
   int n_free = 0;
@@ -660,12 +660,12 @@ int HighsPrimalHeuristics::complementarityLns(
     }
     const double score = std::min(std::fabs(m == 1 ? vb.primal : vb.dual),
                                   std::fabs(m == 1 ? va.primal : va.dual));
-    const DomainChange pin =
-        m == 1 ? DomainChange{0.0, va.dual_col, HighsBoundType::kUpper}
+    const HighsDomainChange pin =
+        m == 1 ? HighsDomainChange{0.0, va.dual_col, HighsBoundType::kUpper}
         : va.is_row
-            ? DomainChange{va.row_boundval, va.row, va.row_boundtype,
+            ? HighsDomainChange{va.row_boundval, va.row, va.row_boundtype,
                                 true}
-            : DomainChange{va.col_boundval, va.primal_col,
+            : HighsDomainChange{va.col_boundval, va.primal_col,
                                 va.col_boundtype};
     cand.push_back({score, pin});
   }

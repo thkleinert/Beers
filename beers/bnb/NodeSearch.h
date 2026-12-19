@@ -100,7 +100,7 @@ class NodeSearch {
     double other_child_lb;
     beers::NodeStartHandle nodeStart;
     std::shared_ptr<const StabilizerOrbits> stabilizerOrbits;
-    DomainChange branchingdecision;
+    HighsDomainChange branchingdecision;
     HighsInt domgchgStackPos;
     // For complementarity branching: index of the second (sibling) column to
     // fix in the second child (-1 for regular integer branching).
@@ -303,7 +303,7 @@ class NodeSearch {
     reliableatnode[col] |= kDownReliable;
   }
 
-  bool orbitsValidInChildNode(const DomainChange& branchChg) const;
+  bool orbitsValidInChildNode(const HighsDomainChange& branchChg) const;
 
  public:
   NodeSearch(TreeWorker& mipworker, HighsPseudocost& pseudocost);
