@@ -1,8 +1,8 @@
 # ctest beers_install_consumer: install the build tree into a fresh prefix,
 # check that the installed headers are self-contained
-# (check_installed_headers.py), build beers/examples/bilevel_user_heuristic.cpp
-# and install_consumer/highs_spellings.cpp against the install tree through
-# find_package(beers) and run both.
+# (check_installed_headers.py), build beers/examples/bilevel_user_heuristic.cpp,
+# install_consumer/highs_spellings.cpp and install_consumer/bnb_extension.cpp
+# against the install tree through find_package(beers) and run all three.
 #
 # cmake -DBUILD_DIR=... -DSOURCE_DIR=... -DWORK_DIR=... -DPYTHON=...
 #       -DCXX_COMPILER=... -DGENERATOR=... -DINSTANCE=... -P <this file>
@@ -59,4 +59,10 @@ if(NOT _spellings)
   message(FATAL_ERROR "the consumer build made no highs_spellings")
 endif()
 _run("upstream spellings run" "${_spellings}")
+find_program(_bnb_extension bnb_extension PATHS "${_consumer}"
+             PATH_SUFFIXES Release NO_DEFAULT_PATH)
+if(NOT _bnb_extension)
+  message(FATAL_ERROR "the consumer build made no bnb_extension")
+endif()
+_run("branch-and-bound extension run" "${_bnb_extension}")
 message("install consumer: built and ran against ${_prefix}")
