@@ -15,7 +15,7 @@
 #include <vector>
 
 #include <beers/core/status_codes.hpp>
-#include <beers/core/options.hpp>
+#include <beers/lp_data/HighsOptions.h>
 #include <beers/padm/relaxation_mode.h>
 
 namespace beers
@@ -56,7 +56,11 @@ namespace beers
     {
     public:
       using Problem = KktReformulation;
-      using Options = core::Options;
+      // The run's settings: the registered options, set through
+      // HighsOptions::setOptionValue (its settings history is what the
+      // solve reads; solver_options.md, "The options object").  A solve
+      // that sets neither runs on one thread with a time limit of 3600 s.
+      using Options = HighsOptions;
 
       // The types of KktReformulation::Real, ::Index and ::Count
       // (checked in solver.cpp).
@@ -73,6 +77,8 @@ namespace beers
       Solver() = delete;
       Solver(const Solver&) = delete;
 
+      // Throws std::invalid_argument for a usage error (usage_error) or an
+      // option written directly instead of through setOptionValue.
       void
       solve(const Options& options);
 
@@ -160,13 +166,19 @@ namespace beers
       // until SIGKILL). Everything below it in the log (structure report,
       // presolve, tree, solving report) comes from HiGHS internals.
       // ------------------------------------------------------------------
+      // `preset_label` names the --preset the run started from ("" for
+      // none), with " (overridden: ...)" for the names the command line set
+      // again.
       static void
-      print_config_banner(const Options& options, RelaxationMode relaxation);
+      print_config_banner(const Options& options, RelaxationMode relaxation,
+                          const std::string& preset_label = "");
 
-      // A usage error in the option settings ("" if none): a setting HiGHS
-      // rejects (an unknown name, a bad bool, a mask out of range), or an
-      // explicit `on` of a parallel feature control in a run with one
-      // thread.  The app checks it before the banner; solve() throws it.
+      // A usage error in the option settings ("" if none): an option
+      // written directly instead of through setOptionValue, an infinite
+      // follower budget, or an explicit `on` of a parallel feature control
+      // in a run with one thread.  (A setting the options refuse never
+      // reaches the history: setOptionValue reports it.)  The app checks it
+      // before the banner; solve() throws it.
       static std::string
       usage_error(const Options& options);
 
@@ -177,6 +189,14 @@ namespace beers
       // with it around construction and solve, as the executable does.
       static bool
       run_verbose(const Options& options);
+
+      // The usage-error line of a setting the options refuse
+      // (Options::setOptionValue returned kError), as the executable and the
+      // C API print it: the bilevel_ name of an option Beers added under
+      // the mip_ prefix, else "Error: option: unknown option name or
+      // invalid value in 'name=value'.".
+      static std::string
+      option_setting_error(const std::string& name, const std::string& value);
 
     private:
 

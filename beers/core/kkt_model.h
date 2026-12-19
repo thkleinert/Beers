@@ -400,12 +400,14 @@ namespace beers
       void
       prepare_sd_corners();
 
+      // Turns the model's output on or off and applies `settings` in
+      // order (strict: a refused setting throws), with the derived thread
+      // count and tree switch of apply_run_options: the run's settings as
+      // the solver resolved them.
       void
-      configure(Count threads, bool output,
-                const std::string& presolve = "choose",
-                int random_seed = 0,
+      configure(bool output,
                 const std::vector<std::pair<std::string, std::string>>&
-                  highs_options = {});
+                  settings);
 
       // Opens the run's log file (the last log_file of `highs_options`) on
       // the model's solver object at the start of a solve, so the run log

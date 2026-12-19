@@ -1354,10 +1354,9 @@ apply_run_options(Highs& highs,
       }
 
 void
-KktModel::configure(Count threads, bool output,
-                const std::string& presolve, int random_seed,
+KktModel::configure(bool output,
                 const std::vector<std::pair<std::string, std::string>>&
-                  highs_options)
+                  settings)
       {
         // The app already printed a header naming this HiGHS version; the
         // library's own one-shot header would otherwise land at the first
@@ -1368,13 +1367,8 @@ KktModel::configure(Count threads, bool output,
         // fully resolved lower level.  The log shape follows the RUN, not the
         // residue (HighsLp::bilevel_.from_driver).
         model_.setBilevelDriverModel(true);
-        ::beers::util::hgs_param(model_, util::SolverIntParam::NUM_THREADS, IntValue(threads), false);
         ::beers::util::hgs_param(model_, util::SolverIntParam::OUTPUT_FLAG, IntValue(output ? 1 : 0), false);
-        ::beers::util::hgs_set_string_option(model_, "presolve", presolve);
-        if (random_seed != 0)
-          ::beers::util::hgs_set_int_option(model_, "random_seed",
-                                                     HighsInt(random_seed));
-        apply_run_options(model_, highs_options, /*strict=*/true);
+        apply_run_options(model_, settings, /*strict=*/true);
         // The bilevel layer read the same list before the presolve
         // (set_feature_controls); both readers must agree.
         assert(feature_controls_equal(features_, model_.getOptions()));

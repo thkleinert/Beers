@@ -570,7 +570,6 @@ set(highs_headers
     ../beers/core/user_heuristic_call.h
     ../beers/core/user_heuristic_host.h
     ../beers/core/lambda_bound_oracle.hpp
-    ../beers/core/options.hpp
     ../beers/core/status_codes.hpp
     ../beers/data/aux_file_parser.h
     ../beers/data/aux_lp.h
@@ -683,7 +682,6 @@ set(highs_headers
 set(beers_public_headers
     ../beers/c_api/beers_c_api.h
     ../beers/core/solver.h
-    ../beers/core/options.hpp
     ../beers/core/status_codes.hpp
     ../beers/core/bilevel_heuristic.h
     ../beers/core/kkt_reformulation.h

@@ -13,6 +13,8 @@
 #define LP_DATA_HIGHS_OPTIONS_H_
 
 #include <cstring>  // For strlen
+#include <memory>
+#include <string>
 #include <vector>
 
 #include "beers/lp_data/FeatureControlTable.h"
@@ -555,6 +557,33 @@ struct HighsOptionsStruct : public beers::util::FeatureControlFields {
 // are just what has been used to parse options from argv.
 // todo: when creating the new options don't forget underscores for class
 // variables but no underscores for struct
+// Where a setting in the settings history of HighsOptions came from.
+// Which setting of a name wins is decided by its position in the history
+// alone (the later one); the source only decides how the configuration
+// banner of a bilevel solve lists the setting.
+enum class OptionSource {
+  // The caller's own setting: the default, and what a library caller
+  // passes.
+  kExplicit,
+  // A setting of a named configuration (the command line's --preset).
+  kPreset,
+  // A setting written through a dedicated flag or dedicated setter of a
+  // front end: the command line's -t, -j, -p, --seed, -b, --memory-limit,
+  // --follower-unboundedness-time-limit and -V, the C API's
+  // beers_set_time_limit, beers_set_threads and beers_set_output.  The
+  // banner shows these in its own rows (Time limit, Threads, ...) and not
+  // as overrides; a library caller normally never passes it.
+  kDedicated,
+};
+
+// One setting of the history: the option's name, the value as it was set
+// (a number in its shortest exact decimal form) and its source.
+struct OptionSetting {
+  std::string name;
+  std::string value;
+  OptionSource source;
+};
+
 class HighsOptions : public HighsOptionsStruct {
  public:
   HighsOptions() {
@@ -565,6 +594,7 @@ class HighsOptions : public HighsOptionsStruct {
   HighsOptions(const HighsOptions& options) {
     initRecords();
     HighsOptionsStruct::operator=(options);
+    settings_ = options.settings_;
     setLogOptions();
   }
 
@@ -572,11 +602,34 @@ class HighsOptions : public HighsOptionsStruct {
     if (&other != this) {
       if ((HighsInt)records.size() == 0) initRecords();
       HighsOptionsStruct::operator=(other);
+      settings_ = other.settings_;
       this->log_options.log_stream = other.log_options.log_stream;
       setLogOptions();
     }
     return *this;
   }
+
+  // Sets an option and appends the setting to the settings history: what
+  // a bilevel solve (beers::core::Solver) reads.  kError, with nothing
+  // written and nothing appended, for an unknown name or a value the
+  // option refuses; nothing is logged (beers::optionSettingError, in
+  // beers/lp_data/RetiredEnvironment.h, words the error).  A log_file
+  // setting is recorded, not opened.  An option written directly (the
+  // field) is not in the history, and Solver::solve refuses the object.
+  HighsStatus setOptionValue(const std::string& name, const std::string& value,
+                             OptionSource source = OptionSource::kExplicit);
+  HighsStatus setOptionValue(const std::string& name, const char* value,
+                             OptionSource source = OptionSource::kExplicit);
+  HighsStatus setOptionValue(const std::string& name, bool value,
+                             OptionSource source = OptionSource::kExplicit);
+  HighsStatus setOptionValue(const std::string& name, HighsInt value,
+                             OptionSource source = OptionSource::kExplicit);
+  HighsStatus setOptionValue(const std::string& name, double value,
+                             OptionSource source = OptionSource::kExplicit);
+
+  // The settings in the order they were made.  Copies of the object share
+  // the history until one of them appends to it.
+  const std::vector<OptionSetting>& settings() const;
 
   // there is deliberately no move constructor or move assignment operator.
   // each option record holds a pointer to the member of the object that
@@ -1055,6 +1108,11 @@ class HighsOptions : public HighsOptionsStruct {
   std::vector<OptionRecord*> records;
   HighsInt num_user_settable_options_;
   void setLogOptions();
+
+ private:
+  void appendSetting(const std::string& name, std::string value,
+                     OptionSource source);
+  std::shared_ptr<const std::vector<OptionSetting>> settings_;
 };
 
 void warnSolverInvalid(const HighsOptions& options,

@@ -169,6 +169,11 @@ if(UNIX)
              TIMEOUT 120)
 endif()
 
+# The settings history of the options object and how a solve reads it
+# (sources, refusals, copies, the direct-write refusal).
+beers_test_executable(beers-test-options-history TestOptionsHistory.cpp)
+beers_test(NAME beers_unit_options_history COMMAND beers-test-options-history)
+
 # The feature controls (beers/util/feature_controls.h,
 # beers/lp_data/FeatureControlTable.h): option records
 # bound to their own object's fields, the retired-environment errors, the

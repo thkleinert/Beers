@@ -77,14 +77,15 @@ bool deterministicBudgets() {
   return beers::util::det_effort();
 }
 
-beers::core::Options cadenceOptions(int padm_freq) {
-  beers::core::Options options;
-  options.time_limit(60).threads(1);
+beers::core::Solver::Options cadenceOptions(int padm_freq) {
+  beers::core::Solver::Options options;
+  options.setOptionValue("time_limit", 60.0);
+  options.setOptionValue("threads", HighsInt(1));
   if (padm_freq > 0)
-    options.add_highs_option("bilevel_padm_node_frequency",
+    options.setOptionValue("bilevel_padm_node_frequency",
                              std::to_string(padm_freq));
   else
-    options.add_highs_option("bilevel_padm_node", "off");
+    options.setOptionValue("bilevel_padm_node", "off");
   return options;
 }
 

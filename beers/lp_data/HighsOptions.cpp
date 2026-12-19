@@ -14,6 +14,8 @@
 #include <algorithm>
 #include <cassert>
 #include <cctype>
+#include <cstdio>
+#include <cstdlib>
 
 #include "util/stringutil.h"
 
@@ -848,6 +850,101 @@ void HighsOptions::setLogOptions() {
   this->log_options.output_flag = &this->output_flag;
   this->log_options.log_to_console = &this->log_to_console;
   this->log_options.log_dev_level = &this->log_dev_level;
+}
+
+namespace {
+// A log that writes nothing: the history setters report through their
+// status, not the log.
+const HighsLogOptions& quietLogOptions() {
+  static bool off = false;
+  static HighsInt dev = 0;
+  static const HighsLogOptions quiet = [] {
+    HighsLogOptions o;
+    o.output_flag = &off;
+    o.log_to_console = &off;
+    o.log_dev_level = &dev;
+    return o;
+  }();
+  return quiet;
+}
+
+// The shortest decimal form that reads back as the same double.
+std::string exactDecimal(double value) {
+  if (value >= kHighsInf) return "inf";
+  if (value <= -kHighsInf) return "-inf";
+  char text[32];
+  for (int digits = 1; digits <= 17; ++digits) {
+    std::snprintf(text, sizeof(text), "%.*g", digits, value);
+    if (std::strtod(text, nullptr) == value) break;
+  }
+  return text;
+}
+}  // namespace
+
+const std::vector<OptionSetting>& HighsOptions::settings() const {
+  static const std::vector<OptionSetting> kNone;
+  return settings_ ? *settings_ : kNone;
+}
+
+void HighsOptions::appendSetting(const std::string& name, std::string value,
+                                 OptionSource source) {
+  auto next = settings_ ? std::make_shared<std::vector<OptionSetting>>(*settings_)
+                        : std::make_shared<std::vector<OptionSetting>>();
+  next->push_back(OptionSetting{name, std::move(value), source});
+  settings_ = std::move(next);
+}
+
+HighsStatus HighsOptions::setOptionValue(const std::string& name,
+                                         const std::string& value,
+                                         OptionSource source) {
+  const HighsLogOptions& quiet = quietLogOptions();
+  OptionStatus status;
+  if (name == kLogFileString) {
+    // Recorded, not opened: the solve opens the run's log file.
+    HighsInt index;
+    status = getOptionIndex(quiet, name, records, index);
+    if (status == OptionStatus::kOk)
+      ((OptionRecordString*)records[index])->assignvalue(value);
+  } else {
+    HighsLogOptions scratch = quiet;
+    status = setLocalOptionValue(quiet, name, scratch, records, value);
+  }
+  if (status != OptionStatus::kOk) return HighsStatus::kError;
+  appendSetting(name, value, source);
+  return HighsStatus::kOk;
+}
+
+HighsStatus HighsOptions::setOptionValue(const std::string& name,
+                                         const char* value,
+                                         OptionSource source) {
+  return setOptionValue(name, std::string(value), source);
+}
+
+HighsStatus HighsOptions::setOptionValue(const std::string& name, bool value,
+                                         OptionSource source) {
+  if (setLocalOptionValue(quietLogOptions(), name, records, value) !=
+      OptionStatus::kOk)
+    return HighsStatus::kError;
+  appendSetting(name, value ? "true" : "false", source);
+  return HighsStatus::kOk;
+}
+
+HighsStatus HighsOptions::setOptionValue(const std::string& name,
+                                         HighsInt value, OptionSource source) {
+  if (setLocalOptionValue(quietLogOptions(), name, records, value) !=
+      OptionStatus::kOk)
+    return HighsStatus::kError;
+  appendSetting(name, std::to_string((long long)value), source);
+  return HighsStatus::kOk;
+}
+
+HighsStatus HighsOptions::setOptionValue(const std::string& name, double value,
+                                         OptionSource source) {
+  if (setLocalOptionValue(quietLogOptions(), name, records, value) !=
+      OptionStatus::kOk)
+    return HighsStatus::kError;
+  appendSetting(name, exactDecimal(value), source);
+  return HighsStatus::kOk;
 }
 
 void warnSolverInvalid(const HighsOptions& options,
