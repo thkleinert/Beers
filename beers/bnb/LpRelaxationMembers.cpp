@@ -10,8 +10,8 @@
 // checkpoints of the Beers LP, the free sides kept from the model, column
 // bound edits, row-bound modification tests and the coupling statistics.
 // The face-canonical point is in LpRelaxationFace.cpp, the root LP race in
-// LpRelaxationRootRace.cpp; the forked beers/bnb/HighsLpRelaxation.cpp
-// keeps the upstream members.
+// LpRelaxationRootRace.cpp; the members of HiGHS origin are in
+// beers/bnb/HighsLpRelaxation.cpp.
 #include "beers/bnb/HighsLpRelaxation.h"
 
 #include <algorithm>

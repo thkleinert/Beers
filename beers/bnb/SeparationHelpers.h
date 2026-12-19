@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/SeparationHelpers.h
- * @brief Free helpers of the forked separation: whether the generic MIP
+ * @brief Free helpers of HighsSeparation: whether the generic MIP
  * separators run, and the depth bucket of the depth statistics.
  */
 #ifndef BEERS_BNB_SEPARATION_HELPERS_H_

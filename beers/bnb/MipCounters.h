@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/MipCounters.h
- * @brief Beers tallies of the forked MIP solver data that are only
+ * @brief Beers tallies of HighsMipSolverData that are only
  * incremented and reported: separator cut totals, worker busy time, root
  * timing, repair-LP counters, the addIncumbent profile, the SD template
  * remap's seconds, the

@@ -11,8 +11,8 @@
 // steps of queryExternalSolution (the hook's call point, the published
 // relaxation points, the scope of the hook or callback invocation, the hook
 // invocation, the certified callback point and the report on a repaired
-// point).  The forked
-// beers/bnb/HighsMipSolverData.cpp keeps the upstream members.
+// point).  The members of HiGHS origin are in
+// beers/bnb/HighsMipSolverData.cpp.
 #include <algorithm>
 #include <cassert>
 #include <cmath>

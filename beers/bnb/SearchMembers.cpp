@@ -12,8 +12,8 @@
 // probe's tally of the node solve and its pin round, the leaf) and of
 // branch (the pairs of a node LP the engine left unanswered, the closure or
 // recovery of a node left without a branching, the node whose LP no method
-// solves, the start kept for the child).  The forked
-// beers/bnb/HighsSearch.cpp keeps the upstream members.
+// solves, the start kept for the child).  The members of HiGHS origin are in
+// beers/bnb/HighsSearch.cpp.
 #include <algorithm>
 #include <atomic>
 #include <chrono>

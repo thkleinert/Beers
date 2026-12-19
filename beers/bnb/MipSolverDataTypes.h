@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/MipSolverDataTypes.h
- * @brief Beers types of the forked MIP solver data: the per-solve state and
+ * @brief Beers types of HighsMipSolverData: the per-solve state and
  * statistics of the complementarity branching-point strategies, the shared
  * incumbent limits of the asynchronous tree, the outcome flags of the root
  * LP, the values that runSetup, performRestart and queryExternalSolution

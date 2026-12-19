@@ -6,8 +6,8 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Members of HighsMipSolverData written for Beers: the terminal footer's
-// tree snapshot and the terminal styling of the log table.  The forked
-// beers/bnb/HighsMipSolverData.cpp keeps the upstream members.
+// tree snapshot and the terminal styling of the log table.  The members of
+// HiGHS origin are in beers/bnb/HighsMipSolverData.cpp.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>

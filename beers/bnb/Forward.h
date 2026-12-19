@@ -6,8 +6,8 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/Forward.h
- * @brief Forward declarations of the Beers types that the forked MIP
- * headers name.
+ * @brief Forward declarations of the Beers types that the MIP headers of
+ * HiGHS origin name.
  */
 #ifndef BEERS_BNB_FORWARD_H_
 #define BEERS_BNB_FORWARD_H_

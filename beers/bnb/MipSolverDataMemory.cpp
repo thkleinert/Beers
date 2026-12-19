@@ -7,8 +7,8 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Members of HighsMipSolverData written for Beers: the memory stops (the
 // tree memory limit and the free-memory floor), and the latches of
-// beers::bnb::MipLimits they use.  The forked
-// beers/bnb/HighsMipSolverData.cpp keeps the upstream members.
+// beers::bnb::MipLimits they use.  The members of HiGHS origin are in
+// beers/bnb/HighsMipSolverData.cpp.
 #include <algorithm>
 #include <atomic>
 #include <cstdint>

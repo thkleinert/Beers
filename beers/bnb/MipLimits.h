@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/MipLimits.h
- * @brief Beers stopping limits of the forked MIP solver data: the tree
+ * @brief Beers stopping limits of HighsMipSolverData: the tree
  * memory limit and the free-memory floor, with their latches.
  */
 #ifndef BEERS_BNB_MIP_LIMITS_H_

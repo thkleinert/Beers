@@ -9,8 +9,8 @@
 // probe (its entry, which runs a RootProbe, and the pass order, seed LP and
 // stall limit, the proofs it propagates) and the reduced-cost tightening of
 // pair sides, with the probe's constants, its side-thread guard and its
-// diagnostics.  The forked beers/bnb/HighsMipSolverData.cpp keeps the
-// upstream members.
+// diagnostics.  The members of HiGHS origin are in
+// beers/bnb/HighsMipSolverData.cpp.
 #include <algorithm>
 #include <atomic>
 #include <chrono>

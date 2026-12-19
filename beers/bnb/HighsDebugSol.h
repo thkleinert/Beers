@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/mip/HighsDebugSol.h; modified for Beers.
-/**@file mip/HighsDebugSol.h
+/**@file beers/bnb/HighsDebugSol.h
  * @brief Debug solution for MIP solver
  */
 

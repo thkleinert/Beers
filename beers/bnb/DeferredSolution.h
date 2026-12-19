@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/DeferredSolution.h
- * @brief A solution that the forked LP relaxation holds back while its
+ * @brief A solution that HighsLpRelaxation holds back while its
  * shared writes are deferred.
  */
 #ifndef BEERS_BNB_DEFERRED_SOLUTION_H_

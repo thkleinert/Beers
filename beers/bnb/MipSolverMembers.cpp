@@ -10,8 +10,8 @@
 // solve diagnostics, the complementarity check of the final solution in the
 // original space, the bilevel status rules, the unbounded-or-infeasible
 // decision, and the Beers sections of the solving report; and the free
-// helpers of beers/bnb/MipSolverHelpers.h.  The forked
-// beers/bnb/HighsMipSolver.cpp keeps the upstream members.
+// helpers of beers/bnb/MipSolverHelpers.h.  The members of HiGHS origin are
+// in beers/bnb/HighsMipSolver.cpp.
 #include <atomic>
 #include <chrono>
 #include <condition_variable>

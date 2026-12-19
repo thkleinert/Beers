@@ -7,7 +7,7 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Members of HighsMipSolverData written for Beers: the user-solution
 // certifier, and the certification repair LP (beers/bnb/RepairLp.h).  The
-// forked beers/bnb/HighsMipSolverData.cpp keeps the upstream members.
+// members of HiGHS origin are in beers/bnb/HighsMipSolverData.cpp.
 #include <algorithm>
 #include <memory>
 #include <vector>

@@ -10,8 +10,8 @@
 // incumbent cutoff check that decides whether a restart can bring anything.  Their state is pair_restart_
 // (beers/bnb/PairRestartState.h).  Also the Beers steps of performRestart:
 // the bilevel annotations carried across the rebuild and the comparison of
-// the rebuild with the model it replaces.  The forked
-// beers/bnb/HighsMipSolverData.cpp keeps the upstream members.
+// the rebuild with the model it replaces.  The members of HiGHS origin are in
+// beers/bnb/HighsMipSolverData.cpp.
 #include <algorithm>
 #include <atomic>
 #include <cmath>

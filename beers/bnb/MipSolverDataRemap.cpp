@@ -8,8 +8,8 @@
 // Members of HighsMipSolverData written for Beers: the remap of the
 // complementarity pairs, the capacity-bound links and the strong-duality
 // template from the original model into the presolved one, and the row
-// scales presolve leaves.  The forked beers/bnb/HighsMipSolverData.cpp
-// keeps the upstream members.
+// scales presolve leaves.  The members of HiGHS origin are in
+// beers/bnb/HighsMipSolverData.cpp.
 #include <algorithm>
 #include <atomic>
 #include <chrono>

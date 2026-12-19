@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/RepairLp.h
- * @brief The certification repair LP of the forked MIP solver data: its
+ * @brief The certification repair LP of HighsMipSolverData: its
  * state, its construction and the tick budget of its warm solves.
  *
  * The repair itself is HighsMipSolverData::runCertificationRepair

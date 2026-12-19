@@ -9,7 +9,7 @@
 // its pair adjacency, row-bound changes, the clearing of the propagation
 // queues, the two-sided row scan and the anchored scans of long rows of
 // propagation, and the infeasibility test of an upper-bound change.  The
-// forked beers/bnb/HighsDomain.cpp keeps the upstream members.
+// members of HiGHS origin are in beers/bnb/HighsDomain.cpp.
 #include <algorithm>
 #include <atomic>
 #include <cassert>
