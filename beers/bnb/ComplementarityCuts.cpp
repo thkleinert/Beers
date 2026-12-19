@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/ComplementarityCuts.cpp
+/**@file beers/bnb/ComplementarityCuts.cpp
  * @brief Balas (1971) intersection cuts from complementarity disjunctions.
  *
  * Complementarity is represented in two forms:
@@ -86,7 +86,7 @@
  * it anywhere in the tree.  It is the ONLY sink for a node candidate.
  */
 
-#include "beers/mip/ComplementarityCuts.h"
+#include "beers/bnb/ComplementarityCuts.h"
 
 #include <algorithm>
 #include <cassert>
@@ -101,17 +101,17 @@
 
 #include "beers/lp_data/Highs.h"
 #include "beers/util/env_flag.hpp"
-#include "beers/mip/ComplementarityPairCheck.h"
-#include "beers/mip/SeparationDiagnostics.h"
-#include "beers/mip/SeparationHelpers.h"
+#include "beers/bnb/ComplementarityPairCheck.h"
+#include "beers/bnb/SeparationDiagnostics.h"
+#include "beers/bnb/SeparationHelpers.h"
 #include "lp_data/HConst.h"
 #include "beers/lp_data/HighsLp.h"
 #include "mip/HighsCutGeneration.h"
 #include "mip/HighsCutPool.h"
-#include "mip/CutSafety.h"
+#include "beers/bnb/CutSafety.h"
 #include "util/HighsCDouble.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/HighsMipSolverData.h"
 
 namespace beers {
 namespace mip {

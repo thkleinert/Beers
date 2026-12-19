@@ -5,9 +5,9 @@
 
 #include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolverData.h"
 
 namespace {
 void recovery(bool expire) {

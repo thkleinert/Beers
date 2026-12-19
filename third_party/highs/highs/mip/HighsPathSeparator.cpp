@@ -12,8 +12,8 @@
 
 #include "mip/HighsCutGeneration.h"
 #include "mip/HighsLpAggregator.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/HighsMipSolverData.h"
 #include "mip/HighsTransformedLp.h"
 
 enum class RowType : int8_t {

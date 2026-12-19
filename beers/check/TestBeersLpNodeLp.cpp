@@ -24,7 +24,7 @@
 #include "beers/lp/Env.h"
 #include "beers/lp/Timers.h"
 #include "beers/lp_data/Highs.h"
-#include "mip/HighsLpRelaxation.h"
+#include "beers/bnb/HighsLpRelaxation.h"
 #include "parallel/HighsParallel.h"
 
 namespace {

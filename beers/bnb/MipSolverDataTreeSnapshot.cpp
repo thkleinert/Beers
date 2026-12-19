@@ -7,7 +7,7 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Members of HighsMipSolverData written for Beers: the terminal footer's
 // tree snapshot and the terminal styling of the log table.  The forked
-// beers/forked/mip/HighsMipSolverData.cpp keeps the upstream members.
+// beers/bnb/HighsMipSolverData.cpp keeps the upstream members.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -15,7 +15,7 @@
 #include <string>
 
 #include "beers/util/log_layout.hpp"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsMipSolverData.h"
 
 // The terminal footer's tree snapshot (and BEERS_BNB_PLOT's data point), four
 // times a second, whether or not a table row prints: between rows it is what

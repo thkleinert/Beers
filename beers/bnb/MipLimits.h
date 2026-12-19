@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/MipLimits.h
+/**@file beers/bnb/MipLimits.h
  * @brief Beers stopping limits of the forked MIP solver data: the tree
  * memory limit and the free-memory floor, with their latches.
  */
@@ -15,7 +15,7 @@
 #include <atomic>
 #include <cstdint>
 
-#include "mip/HighsNodeQueue.h"
+#include "beers/bnb/HighsNodeQueue.h"
 
 class HighsTimer;
 

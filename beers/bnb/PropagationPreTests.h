@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/PropagationPreTests.h
+/**@file beers/bnb/PropagationPreTests.h
  * @brief The per-entry pre-tests of row propagation that skip entries which
  * cannot yield an accepted bound change, shared by the forked
  * HighsDomain.cpp and the Beers domain members.

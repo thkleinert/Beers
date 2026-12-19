@@ -8,7 +8,7 @@
 
 #include "mip/HighsTransformedLp.h"
 
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsMipSolverData.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsIntegers.h"
 

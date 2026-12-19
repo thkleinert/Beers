@@ -12,7 +12,7 @@
 // relaxation points, the scope of the hook or callback invocation, the hook
 // invocation, the certified callback point and the report on a repaired
 // point).  The forked
-// beers/forked/mip/HighsMipSolverData.cpp keeps the upstream members.
+// beers/bnb/HighsMipSolverData.cpp keeps the upstream members.
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -23,10 +23,10 @@
 
 #include "beers/util/det_effort.hpp"
 #include "beers/util/env_flag.hpp"
-#include "beers/mip/HeuristicCandidate.h"
-#include "beers/mip/LambdaCleanup.h"
-#include "beers/mip/MipHeuristicHook.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HeuristicCandidate.h"
+#include "beers/bnb/LambdaCleanup.h"
+#include "beers/bnb/MipHeuristicHook.h"
+#include "beers/bnb/HighsMipSolverData.h"
 #include "beers/presolve/HighsPostsolveStack.h"
 
 using beers::mip::internalHeuristicCandidate;

@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/DeferredSolution.h
+/**@file beers/bnb/DeferredSolution.h
  * @brief A solution that the forked LP relaxation holds back while its
  * shared writes are deferred.
  */

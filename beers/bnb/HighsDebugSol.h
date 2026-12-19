@@ -22,7 +22,7 @@ class HighsLpRelaxation;
 #include <vector>
 
 #include "mip/HighsCliqueTable.h"
-#include "mip/HighsDomain.h"
+#include "beers/bnb/HighsDomain.h"
 
 #ifdef HIGHS_DEBUGSOL
 

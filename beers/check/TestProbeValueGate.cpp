@@ -11,7 +11,7 @@
 #define CATCH_CONFIG_MAIN
 #include <cmath>
 
-#include "beers/mip/ProbePass.h"
+#include "beers/bnb/ProbePass.h"
 #include "catch.hpp"
 
 using beers::mip::probeValueVerdict;

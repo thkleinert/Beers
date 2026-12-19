@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/Forward.h
+/**@file beers/bnb/Forward.h
  * @brief Forward declarations of the Beers types that the forked MIP
  * headers name.
  */

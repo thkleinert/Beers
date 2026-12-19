@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/ProbePass.h
+/**@file beers/bnb/ProbePass.h
  * @brief One complementarity probe pass (ProbePass), with its settings
  * (ProbePassConfig), its by-product sinks (ProbePassOutputs), the dual proofs
  * it harvests (ProbeProof) and the decision bus of the parallel root pass
@@ -21,10 +21,10 @@
 #include <mutex>
 #include <vector>
 
-#include "beers/mip/DeferredSolution.h"
+#include "beers/bnb/DeferredSolution.h"
 #include "lp_data/HConst.h"
 #include "beers/lp_data/HighsLp.h"
-#include "mip/HighsLpRelaxation.h"
+#include "beers/bnb/HighsLpRelaxation.h"
 #include "mip/HighsDomainChange.h"
 #include "util/HighsInt.h"
 

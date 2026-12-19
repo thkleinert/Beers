@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/ComplProbeSettings.h
+/**@file beers/bnb/ComplProbeSettings.h
  * @brief The settings the complementarity root probe (RootProbe.cpp,
  * MipSolverDataProbe.cpp) and its probe pass (ProbePass.cpp) share: the
  * per-solve iteration cap of a probe LP, the latched environment snapshot,

@@ -1381,7 +1381,7 @@ class Highs {
   /**
    * @brief Fork addition: install (or, with nullptr, remove) the
    * solver-driven external heuristic hook the MIP core invokes at its
-   * native heuristic call points (see beers/mip/MipHeuristicHook.h).  The
+   * native heuristic call points (see beers/bnb/MipHeuristicHook.h).  The
    * hook is not owned and must outlive every subsequent run() call.
    */
   HighsStatus setMipHeuristicHook(MipHeuristicHook* hook);

@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/SdRootState.h
+/**@file beers/bnb/SdRootState.h
  * @brief The state of the strong-duality root rows that HighsMipSolverData
  * holds between presolve and the root: whether the aggregated rows were
  * delivered, the plain LP's point and the first LP's basis and cost that

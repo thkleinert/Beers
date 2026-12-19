@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/SdCapBoundCuts.h
+/**@file beers/bnb/SdCapBoundCuts.h
  * @brief Lazy capacity-bound tightening of the exact-SD McCormick rows.
  *
  * The SD reformulation installs, per capped follower row, the static

@@ -5,13 +5,13 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file mip/CutSafety.cpp */
+/**@file beers/bnb/CutSafety.cpp */
 
-#include "mip/CutSafety.h"
+#include "beers/bnb/CutSafety.h"
 
 #include <cmath>
 
-#include "mip/HighsDomain.h"
+#include "beers/bnb/HighsDomain.h"
 
 bool safeDropTinyCoefficients(HighsInt& len, HighsInt* inds, double* vals,
                                    HighsCDouble& rhs,

@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/PairModelView.h
+/**@file beers/bnb/PairModelView.h
  * @brief What the lambda clean-up (LambdaCleanup.h) and the lambda probe
  * (LambdaProbe.h) read of the MIP solver: the presolved model, its pair
  * valuation over the row-wise matrix, the feasibility tolerance, the
@@ -20,7 +20,7 @@
 
 #include <vector>
 
-#include "beers/mip/PairValuation.h"
+#include "beers/bnb/PairValuation.h"
 #include "beers/lp_data/HighsLp.h"
 #include "util/HighsInt.h"
 

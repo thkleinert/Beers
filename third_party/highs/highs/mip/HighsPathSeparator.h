@@ -14,7 +14,7 @@
 #ifndef MIP_HIGHS_PATH_SEPARATOR_H_
 #define MIP_HIGHS_PATH_SEPARATOR_H_
 
-#include "mip/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolver.h"
 #include "mip/HighsSeparator.h"
 #include "util/HighsRandom.h"
 

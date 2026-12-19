@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/ProbeSideThread.h
+/**@file beers/bnb/ProbeSideThread.h
  * @brief The guard of the parallel root probe's side workers.  It is in the
  * global namespace: the vendored HighsCliqueTable.cpp calls it.
  */

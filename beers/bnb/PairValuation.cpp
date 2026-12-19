@@ -5,12 +5,12 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-#include "beers/mip/PairValuation.h"
+#include "beers/bnb/PairValuation.h"
 
 #include <algorithm>
 
-#include "beers/mip/ComplementarityPairCheck.h"
-#include "mip/HighsDomain.h"
+#include "beers/bnb/ComplementarityPairCheck.h"
+#include "beers/bnb/HighsDomain.h"
 
 namespace beers {
 namespace mip {

@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/LpRelaxationScratch.h
+/**@file beers/bnb/LpRelaxationScratch.h
  * @brief The work buffers and the derived cache of an LP relaxation's own
  * members: contents are rebuilt by the member that uses them, so a copy of
  * the relaxation keeps none of them.

@@ -5,19 +5,19 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/PairRestartCheck.cpp
+/**@file beers/bnb/PairRestartCheck.cpp
  * @brief The incumbent restart check of one tree search of a model with
  * complementarity pairs.
  */
-#include "beers/mip/PairRestartCheck.h"
+#include "beers/bnb/PairRestartCheck.h"
 
 #include <cstdio>
 
 #include "lp_data/HConst.h"
 #include "beers/lp_data/HighsOptions.h"
-#include "mip/HighsDomain.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolverData.h"
 
 namespace beers {
 namespace mip {

@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-#include "beers/mip/RootProbe.h"
+#include "beers/bnb/RootProbe.h"
 
 #include <algorithm>
 #include <atomic>
@@ -18,17 +18,17 @@
 #include <utility>
 #include <vector>
 
-#include "beers/mip/ComplProbeSettings.h"
-#include "beers/mip/ComplementarityBranching.h"
-#include "beers/mip/ProbeSideThread.h"
-#include "beers/mip/SolveWork.h"
+#include "beers/bnb/ComplProbeSettings.h"
+#include "beers/bnb/ComplementarityBranching.h"
+#include "beers/bnb/ProbeSideThread.h"
+#include "beers/bnb/SolveWork.h"
 #include "beers/util/det_effort.hpp"
 #include "beers/util/env_snapshot.h"
 #include "beers/util/log_layout.hpp"
-#include "mip/HighsDomain.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolverData.h"
 #include "mip/HighsPseudocost.h"
 #include "parallel/HighsParallel.h"
 

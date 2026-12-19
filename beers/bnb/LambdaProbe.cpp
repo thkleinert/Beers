@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-#include "beers/mip/LambdaProbe.h"
+#include "beers/bnb/LambdaProbe.h"
 
 #include <algorithm>
 #include <atomic>
@@ -15,7 +15,7 @@
 #include <utility>
 
 #include "beers/util/env_flag.hpp"
-#include "mip/HighsDomain.h"
+#include "beers/bnb/HighsDomain.h"
 
 namespace beers {
 namespace mip {

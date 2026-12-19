@@ -25,7 +25,7 @@
 #include "lp_data/HStruct.h"
 #include "beers/lp_data/HighsLp.h"
 #include "beers/lp_data/HighsOptions.h"
-#include "mip/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolver.h"
 #include "presolve/HPresolveAnalysis.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsHash.h"

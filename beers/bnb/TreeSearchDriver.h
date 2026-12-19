@@ -11,11 +11,11 @@
 #include <cstdint>
 #include <vector>
 
-#include "beers/mip/PairRestartCheck.h"
+#include "beers/bnb/PairRestartCheck.h"
 #include "beers/lp_data/HighsOptions.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsMipWorker.h"
+#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/HighsMipWorker.h"
 #include "parallel/HighsParallel.h"
 
 namespace beers {

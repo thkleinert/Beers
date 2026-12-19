@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/MipDisplay.h
+/**@file beers/bnb/MipDisplay.h
  * @brief State of the Beers log table and progress display of the forked
  * MIP solver data: block titles, the tree snapshot's refresh and chart
  * state, the incumbent's source letter and follower objective, the

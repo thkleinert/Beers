@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/SolveWork.h
+/**@file beers/bnb/SolveWork.h
  * @brief The solve's own work W: the LP work of the whole solve with every
  * heuristic's work excluded, in the LP work units of
  * BeersObjectLp::accountWork() (the simplex ticks plus the IPX and crossover

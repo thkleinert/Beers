@@ -8,19 +8,19 @@
 // Members of HighsMipSolverData written for Beers: the restart policy of
 // pair models (the incumbent trigger, the stock trigger gate) and the
 // incumbent cutoff check that decides whether a restart can bring anything.  Their state is pair_restart_
-// (beers/mip/PairRestartState.h).  Also the Beers steps of performRestart:
+// (beers/bnb/PairRestartState.h).  Also the Beers steps of performRestart:
 // the bilevel annotations carried across the rebuild and the comparison of
 // the rebuild with the model it replaces.  The forked
-// beers/forked/mip/HighsMipSolverData.cpp keeps the upstream members.
+// beers/bnb/HighsMipSolverData.cpp keeps the upstream members.
 #include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <tuple>
 #include <vector>
 
-#include "beers/mip/ProbePass.h"
+#include "beers/bnb/ProbePass.h"
 #include "beers/util/det_effort.hpp"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsMipSolverData.h"
 
 using beers::mip::CutoffCheckInput;
 using beers::mip::CutoffCheckVerdict;

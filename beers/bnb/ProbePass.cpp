@@ -7,7 +7,7 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // The complementarity probe pass (ProbePass, see ProbePass.h) and its
 // constants.
-#include "beers/mip/ProbePass.h"
+#include "beers/bnb/ProbePass.h"
 
 #include <algorithm>
 #include <atomic>
@@ -21,12 +21,12 @@
 #include <vector>
 
 #include "beers/lp_iface/BeersObjectLp.h"
-#include "beers/mip/ComplProbeSettings.h"
-#include "beers/mip/ProbeSideThread.h"
+#include "beers/bnb/ComplProbeSettings.h"
+#include "beers/bnb/ProbeSideThread.h"
 #include "beers/util/det_effort.hpp"
-#include "mip/HighsDomain.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/HighsMipSolverData.h"
 
 namespace beers {
 namespace mip {

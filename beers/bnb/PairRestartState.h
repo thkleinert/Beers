@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/PairRestartState.h
+/**@file beers/bnb/PairRestartState.h
  * @brief The state of the restart policy of models with complementarity
  * pairs that HighsMipSolverData holds across tree searches: the stall flag
  * of an unchanged rebuild, the count of incumbent-triggered restarts and
@@ -18,7 +18,7 @@
  * pure functions over their inputs, declared here and defined beside their
  * callers (incumbentTriggerDue, cutoffCheckIntegersDecide,
  * cutoffCheckPairsDecide, cutoffCheckVerdict); the tree search's restart
- * check (PairRestartCheck, beers/mip/PairRestartCheck.h) logs them and applies the
+ * check (PairRestartCheck, beers/bnb/PairRestartCheck.h) logs them and applies the
  * check's decisions.  cutoffCheckApplies is a
  * member here: it reads only this state, the model's bounds and the global
  * domain it is given.  The rationale and the measurements are in

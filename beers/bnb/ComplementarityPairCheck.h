@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/ComplementarityPairCheck.h
+/**@file beers/bnb/ComplementarityPairCheck.h
  * @brief The tolerance test of one complementarity pair in the original
  * space, shared by the feasibility checks of the MIP solver and its data.
  */

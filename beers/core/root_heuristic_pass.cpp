@@ -28,7 +28,7 @@
 #include <beers/util/env_flag.hpp>
 #include <beers/data/model_ops.h>
 #include "beers/util/det_effort.hpp"
-#include "beers/mip/root_primal.hpp"
+#include "beers/bnb/root_primal.hpp"
 
 namespace beers
 {

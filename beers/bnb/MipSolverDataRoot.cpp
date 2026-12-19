@@ -12,13 +12,13 @@
 // of the symmetry gate and the model sentence), and the Beers steps of a
 // root separation round (the template-only round exit, the tailing-off rule
 // of the root cut lane and the separation trace).  The forked
-// beers/forked/mip/HighsMipSolverData.cpp keeps the upstream members.
+// beers/bnb/HighsMipSolverData.cpp keeps the upstream members.
 #include "beers/util/env_flag.hpp"
 #include "beers/util/log_layout.hpp"
-#include "beers/mip/LambdaCleanup.h"
-#include "beers/mip/LambdaProbe.h"
-#include "beers/mip/SdRootAggregate.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/LambdaCleanup.h"
+#include "beers/bnb/LambdaProbe.h"
+#include "beers/bnb/SdRootAggregate.h"
+#include "beers/bnb/HighsMipSolverData.h"
 
 using namespace beers::mip;
 

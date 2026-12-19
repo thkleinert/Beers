@@ -33,9 +33,9 @@
 #include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
 #include "mip/HighsCliqueTable.h"
-#include "mip/HighsDomain.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolverData.h"
 
 namespace {
 

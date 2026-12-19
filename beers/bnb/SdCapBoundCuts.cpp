@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-#include "beers/mip/SdCapBoundCuts.h"
+#include "beers/bnb/SdCapBoundCuts.h"
 
 #include <algorithm>
 #include <cmath>
@@ -17,9 +17,9 @@
 #include "beers/util/env_flag.hpp"
 #include "beers/util/env_snapshot.h"
 #include "mip/HighsCutPool.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsMipWorker.h"
+#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/HighsMipWorker.h"
 
 namespace beers {
 namespace mip {

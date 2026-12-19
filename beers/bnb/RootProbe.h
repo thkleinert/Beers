@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/RootProbe.h
+/**@file beers/bnb/RootProbe.h
  * @brief The complementarity root probe (RootProbe): the admission of a
  * root probe pass, the serial or parallel pass, and what is applied from it.
  */
@@ -19,8 +19,8 @@
 #include <vector>
 
 #include "beers/lp_data/BilevelAnnotations.h"
-#include "beers/mip/DeferredSolution.h"
-#include "beers/mip/ProbePass.h"
+#include "beers/bnb/DeferredSolution.h"
+#include "beers/bnb/ProbePass.h"
 #include "beers/util/log_layout.hpp"
 #include "lp_data/HConst.h"
 #include "mip/HighsDomainChange.h"

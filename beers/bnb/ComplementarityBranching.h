@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/ComplementarityBranching.h
+/**@file beers/bnb/ComplementarityBranching.h
  * @brief Complementarity pair branching: the selection POLICY interface, its
  * name -> factory registry, the built-in rules, and the engine-side state.
  *
@@ -126,7 +126,7 @@
 #include <string>
 #include <vector>
 
-#include "beers/mip/ComplementarityPairValue.h"
+#include "beers/bnb/ComplementarityPairValue.h"
 #include "lp_data/HConst.h"
 #include "util/HighsInt.h"
 

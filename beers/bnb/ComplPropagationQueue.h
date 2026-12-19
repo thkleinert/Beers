@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/ComplPropagationQueue.h
+/**@file beers/bnb/ComplPropagationQueue.h
  * @brief A domain's complementarity propagation queue: the pairs that
  * HighsDomain::propagateComplementarity examines on its next call, the pair
  * adjacency that marks them from bound changes, and the stack position below

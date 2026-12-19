@@ -18,9 +18,9 @@
 #include <vector>
 
 #include "HighsPseudocost.h"
-#include "beers/mip/ComplPropagationQueue.h"
+#include "beers/bnb/ComplPropagationQueue.h"
 #include "mip/HighsDomainChange.h"
-#include "mip/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolver.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsRbTree.h"
 
@@ -454,7 +454,7 @@ class HighsDomain {
   HighsHashTable<HighsInt> redundantRows_;
   bool recordRedundantRows_ = false;
 
-  // The complementarity propagation queue (beers/mip/ComplPropagationQueue.h).
+  // The complementarity propagation queue (beers/bnb/ComplPropagationQueue.h).
   beers::mip::ComplPropagationQueue complQueue_;
   HighsInt stackWatchPos_ = -1;
 
@@ -1083,7 +1083,7 @@ class HighsDomain {
 
 // Helpers of the per-entry propagation loops, inline here because
 // HighsDomain.cpp and the Beers propagation members of
-// beers/mip/DomainMembers.cpp both run them.
+// beers/bnb/DomainMembers.cpp both run them.
 
 // The product of a coefficient and a bound is formed in double-double
 // precision, like the bound-change deltas of computeDelta. A product rounded
@@ -1130,7 +1130,7 @@ inline double HighsDomain::boundRange(double upper_bound,
 }
 
 // Defined in HighsDomain.cpp; HighsDomain::upperBoundChangeInfeasible of
-// beers/mip/DomainMembers.cpp uses it as well.
+// beers/bnb/DomainMembers.cpp uses it as well.
 HighsCDouble computeDelta(double val, double oldbound, double newbound,
                           double inf, HighsInt& numinfs);
 

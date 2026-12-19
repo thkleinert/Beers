@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/MipCounters.h
+/**@file beers/bnb/MipCounters.h
  * @brief Beers tallies of the forked MIP solver data that are only
  * incremented and reported: separator cut totals, worker busy time, root
  * timing, repair-LP counters, the addIncumbent profile, the SD template
@@ -28,11 +28,11 @@
 #include <utility>
 #include <vector>
 
-#include "beers/mip/MipHeuristicHook.h"
-#include "beers/mip/ProbeSideThread.h"
-#include "beers/mip/SeparationDiagnostics.h"
-#include "beers/mip/SolveWork.h"
-#include "mip/HighsNodeQueue.h"
+#include "beers/bnb/MipHeuristicHook.h"
+#include "beers/bnb/ProbeSideThread.h"
+#include "beers/bnb/SeparationDiagnostics.h"
+#include "beers/bnb/SolveWork.h"
+#include "beers/bnb/HighsNodeQueue.h"
 
 struct HighsMipSolverData;
 class HighsMipWorker;

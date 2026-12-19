@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/ComplementarityCuts.h
+/**@file beers/bnb/ComplementarityCuts.h
  * @brief Balas (1971) intersection cuts for complementarity pairs.
  *
  * For LP-LP bilevel problems solved via KKT reformulation, the model has
@@ -30,7 +30,7 @@
 #include <utility>
 #include <vector>
 
-#include "mip/CutSense.h"
+#include "beers/bnb/CutSense.h"
 #include "mip/HighsSeparator.h"
 
 namespace beers {

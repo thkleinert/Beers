@@ -610,7 +610,7 @@ beers_instance_test(beers_general20-20-10-20-20-4_cut_use_detector_off
   --solver-arg=-C --solver-arg=both
   --solver-arg=-o --solver-arg=bilevel_cut_use_detector=off)
 
-# ComplementarityBranchingPolicy (beers/mip/ComplementarityBranching.h):
+# ComplementarityBranchingPolicy (beers/bnb/ComplementarityBranching.h):
 # registry + option resolution, the built-in rules on controlled candidate
 # lists (tie-breaking, tiny products, pseudocost fallback, lambda-cleanup
 # re-rank, leverage promotion), and end-to-end solves of small pair models

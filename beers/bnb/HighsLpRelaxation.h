@@ -21,23 +21,23 @@
 #include "beers/lp_data/Highs.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "mip/HighsConflictPool.h"
-#include "mip/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolver.h"
 
 class HighsDomain;
 struct HighsCutSet;
 class HighsPseudocost;
 class HighsMipWorker;
 
-#include "beers/mip/DeferredSolution.h"
-#include "beers/mip/FaceLaneState.h"
-#include "beers/mip/FreeSideState.h"
-#include "beers/mip/LpRelaxationScratch.h"
-#include "beers/mip/LpSolvePurpose.h"
-#include "beers/mip/ProbeChainState.h"
-#include "beers/mip/RelaxationSolveSettings.h"
-#include "beers/mip/RootLpState.h"
-#include "beers/mip/SharedWriteState.h"
-#include "beers/mip/SolveWork.h"
+#include "beers/bnb/DeferredSolution.h"
+#include "beers/bnb/FaceLaneState.h"
+#include "beers/bnb/FreeSideState.h"
+#include "beers/bnb/LpRelaxationScratch.h"
+#include "beers/bnb/LpSolvePurpose.h"
+#include "beers/bnb/ProbeChainState.h"
+#include "beers/bnb/RelaxationSolveSettings.h"
+#include "beers/bnb/RootLpState.h"
+#include "beers/bnb/SharedWriteState.h"
+#include "beers/bnb/SolveWork.h"
 
 class HighsLpRelaxation {
  public:
@@ -89,7 +89,7 @@ class HighsLpRelaxation {
   BeersObjectLp lp_object_;
   // The sticky solve configuration: LP settings, the per-solve request
   // fields run() passes to every solve (see makeRequest()) and the recovery
-  // switch (beers/mip/RelaxationSolveSettings.h).
+  // switch (beers/bnb/RelaxationSolveSettings.h).
   beers::mip::RelaxationSolveSettings solve_settings_;
 
   std::vector<LpRow> lprows;
@@ -98,13 +98,13 @@ class HighsLpRelaxation {
   std::vector<double> dualproofvals;
   std::vector<HighsInt> dualproofinds;
   // Work buffers and the objective-sum cache of the members below
-  // (beers/mip/LpRelaxationScratch.h).
+  // (beers/bnb/LpRelaxationScratch.h).
   beers::mip::LpRelaxationScratch scratch_;
   HighsCDouble lpObjectiveSum(const std::vector<double>& col_value);
   std::vector<double> dualproofbuffer;
   std::vector<double> colLbBuffer;
   std::vector<double> colUbBuffer;
-  // The free-side rule's state (beers/mip/FreeSideState.h).
+  // The free-side rule's state (beers/bnb/FreeSideState.h).
   beers::mip::FreeSideState free_sides_;
   // B^{-1} row / Farkas ray scratch.
   LpSparseVector row_ep;
@@ -128,15 +128,15 @@ class HighsLpRelaxation {
   // nullptr: none, as on every copy).
   beers::mip::LpWorkTally* work_tally_ = nullptr;
   // The side-thread rule, its proof context and the deferral of shared
-  // writes (beers/mip/SharedWriteState.h).
+  // writes (beers/bnb/SharedWriteState.h).
   beers::mip::SharedWriteState shared_writes_;
   // The root LP's method report, work credit and done hook
-  // (beers/mip/RootLpState.h).
+  // (beers/bnb/RootLpState.h).
   beers::mip::RootLpState root_lp_;
   // What the coming solves are for (scoped purposes and roles); see
-  // beers/mip/LpSolvePurpose.h.
+  // beers/bnb/LpSolvePurpose.h.
   beers::mip::LpSolvePurpose purpose_;
-  // The probe route's checkpoint chain (beers/mip/ProbeChainState.h).
+  // The probe route's checkpoint chain (beers/bnb/ProbeChainState.h).
   beers::mip::ProbeChainState probe_chain_;
   // solveRequest.  Nothing records the solve here: the node-LP trace
   // that did was removed with the fork's simplex tuning.
@@ -431,7 +431,7 @@ class HighsLpRelaxation {
                          std::vector<double>& out, FaceCanonStats& stats,
                          std::chrono::steady_clock::time_point t0,
                          HighsInt depth);
-  // The face lane's LP and state (beers/mip/FaceLaneState.h).
+  // The face lane's LP and state (beers/bnb/FaceLaneState.h).
   beers::mip::FaceLaneState face_;
 
  public:
@@ -550,7 +550,7 @@ class HighsLpRelaxation {
 
   void setMipWorker(HighsMipWorker& worker) { worker_ = &worker; };
 
-  // The solve-work tally (beers/mip/SolveWork.h) the joint LP, the face
+  // The solve-work tally (beers/bnb/SolveWork.h) the joint LP, the face
   // lane and the recovery IPM book into, and that the node relaxation's
   // lambda clean-up and leaf completions read; nullptr detaches.  A copy
   // starts detached: the LP copies of the heuristics book nothing.

@@ -817,7 +817,7 @@ class HighsOptions : public HighsOptionsStruct {
     record_string = new OptionRecordString(
         "bilevel_complementarity_branching_policy",
         "Named complementarity branching policy (see "
-        "beers/mip/ComplementarityBranching.h for the registry): "
+        "beers/bnb/ComplementarityBranching.h for the registry): "
         "\"max-product\", \"pseudocost\", \"probe\", \"maxminviolation\" or "
         "any policy registered by the application. Empty (default) = "
         "\"max-product\"",
@@ -827,7 +827,7 @@ class HighsOptions : public HighsOptionsStruct {
     record_string = new OptionRecordString(
         "bilevel_complementarity_branching_point",
         "Complementarity branching-point strategy (see "
-        "beers/mip/ComplementarityBranching.h): the point pair-branching "
+        "beers/bnb/ComplementarityBranching.h): the point pair-branching "
         "candidates are built from, before the policy scores them. "
         "\"node\" (the node LP point), \"face\" (the canonical point of the "
         "node LP's optimal face), \"auto\" (decides once per solve) or any "

@@ -6,15 +6,15 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Members of HighsSeparation written for Beers, and the node-depth
-// statistics of beers/mip/SeparationHelpers.h.  The forked
-// beers/forked/mip/HighsSeparation.cpp keeps the upstream members.
+// statistics of beers/bnb/SeparationHelpers.h.  The forked
+// beers/bnb/HighsSeparation.cpp keeps the upstream members.
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 
-#include "beers/mip/SeparationHelpers.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsSeparation.h"
+#include "beers/bnb/SeparationHelpers.h"
+#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/HighsSeparation.h"
 
 HighsSeparation::~HighsSeparation() { flushCutStats(); }
 

@@ -3,7 +3,7 @@
 /*                                                                       */
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
-/**@file beers/mip/SdRootAggregate.h
+/**@file beers/bnb/SdRootAggregate.h
  * @brief One-shot root aggregation of the strong-duality z-block, derived
  * in PRESOLVED space (the -R default; the former mode switch is retired,
  * on/off is bilevel_sd_root_block).
@@ -31,7 +31,7 @@
 
 #include "beers/lp_data/BilevelAnnotations.h"
 #include "util/HighsInt.h"
-#include "mip/HighsLpRelaxation.h"
+#include "beers/bnb/HighsLpRelaxation.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 
 struct HighsMipSolverData;

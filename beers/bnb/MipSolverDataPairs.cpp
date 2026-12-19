@@ -9,7 +9,7 @@
 // values and verdicts (the addIncumbent acceptance gate, the original-space
 // pair check, the LP-solution scans that trigger root separation, the
 // display line's violation field).  The forked
-// beers/forked/mip/HighsMipSolverData.cpp keeps the upstream members.
+// beers/bnb/HighsMipSolverData.cpp keeps the upstream members.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -18,10 +18,10 @@
 #include <vector>
 
 #include "beers/util/feature_controls.h"
-#include "beers/mip/ComplementarityPairCheck.h"
-#include "beers/mip/PairModelView.h"
+#include "beers/bnb/ComplementarityPairCheck.h"
+#include "beers/bnb/PairModelView.h"
 #include "lp_data/HighsLpUtils.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsMipSolverData.h"
 
 using namespace beers::mip;
 

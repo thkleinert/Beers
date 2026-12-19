@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/mip/HighsNodeQueue.cpp; modified for Beers.
-#include "mip/HighsNodeQueue.h"
+#include "beers/bnb/HighsNodeQueue.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -18,9 +18,9 @@
 
 #include "beers/util/env_flag.hpp"
 #include "lp_data/HConst.h"
-#include "mip/HighsDomain.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/HighsMipSolverData.h"
 #include "util/HighsSplay.h"
 
 #define ESTIMATE_WEIGHT .5

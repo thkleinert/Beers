@@ -7,7 +7,7 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 #include "mip/HighsRedcostFixing.h"
 
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsMipSolverData.h"
 
 std::vector<std::pair<double, HighsDomainChange>>
 HighsRedcostFixing::getLurkingBounds(const HighsMipSolver& mipsolver,

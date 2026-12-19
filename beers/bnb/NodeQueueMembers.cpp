@@ -8,7 +8,7 @@
 // Members of HighsNodeQueue written for Beers: the shared path tree of the
 // open nodes (segments, attach and detach, compaction, the split rebuild),
 // the side histogram, the shared tally and the index self-check.  The
-// forked beers/forked/mip/HighsNodeQueue.cpp keeps the upstream members.
+// forked beers/bnb/HighsNodeQueue.cpp keeps the upstream members.
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -19,10 +19,10 @@
 
 #include "beers/util/env_flag.hpp"
 #include "lp_data/HConst.h"
-#include "mip/HighsDomain.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsNodeQueue.h"
+#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/HighsNodeQueue.h"
 
 // A node dropped without being taken up: its start tag goes with it, so a
 // state the block LP kept for it (LpStartTag::holder) can be released.

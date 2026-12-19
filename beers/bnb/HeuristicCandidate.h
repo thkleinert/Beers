@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/HeuristicCandidate.h
+/**@file beers/bnb/HeuristicCandidate.h
  * @brief Whether a candidate handed to the solution certifier comes from a
  * Beers heuristic, and whether its rejection is reported.
  */
@@ -14,8 +14,8 @@
 
 #include "beers/util/env_flag.hpp"
 #include "lp_data/HighsCallback.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolverData.h"
 
 namespace beers {
 namespace mip {

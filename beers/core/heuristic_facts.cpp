@@ -21,8 +21,8 @@
 
 #include <beers/data/instance_data.h>
 #include <beers/data/model_ops.h>
-#include "beers/mip/MipHeuristicHook.h"
-#include "beers/mip/root_primal.hpp"
+#include "beers/bnb/MipHeuristicHook.h"
+#include "beers/bnb/root_primal.hpp"
 
 namespace beers
 {

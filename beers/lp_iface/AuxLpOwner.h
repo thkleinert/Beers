@@ -11,7 +11,7 @@
  * tally class and its simplex solver (beers/lp_iface/AuxLpOwner.cpp).
  * The preset and the factories of the auxiliary LPs build on it
  * (beers/data/aux_lp.h); the lambda clean-up sets up its elastic repair
- * LP with it (beers/mip/LambdaCleanup.cpp).
+ * LP with it (beers/bnb/LambdaCleanup.cpp).
  */
 #ifndef LP_IFACE_AUX_LP_OWNER_H_
 #define LP_IFACE_AUX_LP_OWNER_H_

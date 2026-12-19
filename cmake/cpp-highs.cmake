@@ -19,14 +19,12 @@ target_include_directories(libbeers INTERFACE
   # Also the root through which #include "../extern/pdqsort/pdqsort.h" in
   # Beers tests resolves (third_party/highs/extern/pdqsort).
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs>
-  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/beers/forked>
   $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}>
-  # The lp_data, mip and presolve headers of the vendored block and the
-  # forked mip headers include each other by bare name.
+  # The lp_data, mip and presolve headers of the vendored block include
+  # each other by bare name.
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/lp_data>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/mip>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/presolve>
-  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/beers/forked/mip>
   $<INSTALL_INTERFACE:include>
   $<INSTALL_INTERFACE:include/highs>
   )

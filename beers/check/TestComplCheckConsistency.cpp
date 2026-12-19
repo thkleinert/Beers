@@ -44,7 +44,7 @@
 #include <vector>
 
 #include "beers/lp_data/Highs.h"
-#include "mip/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolver.h"
 
 #include "TestUtil.hpp"
 

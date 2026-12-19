@@ -23,32 +23,32 @@
 #include "mip/HighsCliqueTable.h"
 #include "mip/HighsConflictPool.h"
 #include "mip/HighsCutPool.h"
-#include "mip/HighsDebugSol.h"
-#include "mip/HighsDomain.h"
+#include "beers/bnb/HighsDebugSol.h"
+#include "beers/bnb/HighsDomain.h"
 #include "mip/HighsImplications.h"
-#include "beers/mip/ComplProbeState.h"
-#include "beers/mip/CutGlobalizeState.h"
-#include "beers/mip/Forward.h"
-#include "beers/mip/PairRestartState.h"
-#include "beers/mip/RepairLp.h"
-#include "beers/mip/RootPrimalState.h"
-#include "beers/mip/SdRootState.h"
-#include "beers/mip/UserSolutionState.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipWorker.h"
-#include "mip/HighsNodeQueue.h"
+#include "beers/bnb/ComplProbeState.h"
+#include "beers/bnb/CutGlobalizeState.h"
+#include "beers/bnb/Forward.h"
+#include "beers/bnb/PairRestartState.h"
+#include "beers/bnb/RepairLp.h"
+#include "beers/bnb/RootPrimalState.h"
+#include "beers/bnb/SdRootState.h"
+#include "beers/bnb/UserSolutionState.h"
+#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/HighsMipWorker.h"
+#include "beers/bnb/HighsNodeQueue.h"
 #include "mip/HighsObjectiveFunction.h"
 #include "mip/HighsPrimalHeuristics.h"
 #include "mip/HighsPseudocost.h"
 #include "mip/HighsRedcostFixing.h"
-#include "mip/HighsSearch.h"
-#include "mip/HighsSeparation.h"
+#include "beers/bnb/HighsSearch.h"
+#include "beers/bnb/HighsSeparation.h"
 #include "parallel/HighsParallel.h"
 #include "beers/presolve/HighsPostsolveStack.h"
 #include "presolve/HighsSymmetry.h"
 #include "util/HighsTimer.h"
 
-#include "beers/mip/ProbeSideThread.h"
+#include "beers/bnb/ProbeSideThread.h"
 
 struct HighsPrimaDualIntegral {
   double value;
@@ -126,14 +126,14 @@ enum MipSolutionSource : int {
 };
 
 // A node count as the MIP log prints it (defined in HighsMipSolverData.cpp,
-// used by the tree snapshot of beers/mip/MipSolverDataTreeSnapshot.cpp).
+// used by the tree snapshot of beers/bnb/MipSolverDataTreeSnapshot.cpp).
 std::array<char, 22> convertToPrintString(int64_t val);
 
-#include "beers/mip/MipCounters.h"
-#include "beers/mip/MipDisplay.h"
-#include "beers/mip/MipLimits.h"
-#include "beers/mip/MipSolverDataTypes.h"
-#include "beers/mip/PairValuation.h"
+#include "beers/bnb/MipCounters.h"
+#include "beers/bnb/MipDisplay.h"
+#include "beers/bnb/MipLimits.h"
+#include "beers/bnb/MipSolverDataTypes.h"
+#include "beers/bnb/PairValuation.h"
 
 static_assert(beers::mip::MipDisplay::kNoIncumbentSource ==
                   kSolutionSourceNone,
@@ -252,7 +252,7 @@ struct HighsMipSolverData {
   // LP (see LambdaCleanupWorker), keyed to this structure's generation.
   // This and the next two members are created by the constructor and live
   // as long as the solver data; held by pointer so that this header does not
-  // include beers/mip/LambdaCleanup.h and beers/mip/LambdaProbe.h.
+  // include beers/bnb/LambdaCleanup.h and beers/bnb/LambdaProbe.h.
   std::unique_ptr<beers::mip::LambdaCleanup> lambda_cleanup_;
   // lambda-side node probing (bilevel_lambda_probing): the pair dual-column map,
   // rebuilt by runSetup after every (re)presolve.
@@ -640,7 +640,7 @@ struct HighsMipSolverData {
   void concludeRestartRebuild(const beers::mip::RestartRebuildCheck& check);
   bool checkSolution(const std::vector<double>& solution) const;
   // The complementarity pairs of the current model valued at a column
-  // point, over the row-wise matrix (beers/mip/PairValuation.h): a view of
+  // point, over the row-wise matrix (beers/bnb/PairValuation.h): a view of
   // this object's members.
   beers::mip::PairValuation pairValuation() const {
     return beers::mip::PairValuation(
@@ -648,7 +648,7 @@ struct HighsMipSolverData {
         beers::mip::RowwiseMatrixView{ARstart_, ARindex_, ARvalue_});
   }
   // What the lambda clean-up and the lambda probe read of this object
-  // (beers/mip/PairModelView.h): a view of its members.
+  // (beers/bnb/PairModelView.h): a view of its members.
   beers::mip::PairModelView pairModelView() const;
   // True when no pair is violated by more than feastol.  Optionally reports
   // the number of violated pairs and the largest violation over all pairs (the
@@ -842,7 +842,7 @@ struct HighsMipSolverData {
 
   bool hasMultipleWorkers() const { return workers.size() > 1; }
 
-  // The solve's own work W by part, in LP work units (beers/mip/SolveWork.h;
+  // The solve's own work W by part, in LP work units (beers/bnb/SolveWork.h;
   // beers/docs/determinism.md, "The solve's own work").  Read on the
   // solving thread: the master worker's tally and the solving thread's
   // accounts as they stand, every other tree worker's tally as of the last

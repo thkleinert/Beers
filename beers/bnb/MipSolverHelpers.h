@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/MipSolverHelpers.h
+/**@file beers/bnb/MipSolverHelpers.h
  * @brief Free helpers of the forked MIP solver: the bilevel status names,
  * the [root-timing] block of a root evaluation and the solving report's two
  * line shapes.
@@ -16,7 +16,7 @@
 #include <string>
 
 #include "lp_data/HighsModelUtils.h"
-#include "mip/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolver.h"
 
 namespace beers {
 namespace mip {

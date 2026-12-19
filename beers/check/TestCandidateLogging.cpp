@@ -7,8 +7,8 @@
 
 #include "TestUtil.hpp"
 #include "beers/lp_data/Highs.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolverData.h"
 
 static void capture(HighsLogType, const char* message, void* data) {
   *static_cast<std::string*>(data) += message;

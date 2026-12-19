@@ -12,15 +12,15 @@
 #include "mip/HighsConflictPool.h"
 #include "mip/HighsCutPool.h"
 #include "mip/HighsImplications.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsNodeQueue.h"
+#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/HighsNodeQueue.h"
 #include "mip/HighsPrimalHeuristics.h"
 #include "mip/HighsPseudocost.h"
-#include "mip/HighsSeparation.h"
+#include "beers/bnb/HighsSeparation.h"
 
 class HighsSearch;
-#include "beers/mip/Forward.h"
+#include "beers/bnb/Forward.h"
 
 class HighsMipWorker {
  private:

@@ -17,7 +17,7 @@
 
 #include "../extern/pdqsort/pdqsort.h"
 #include "mip/HighsCliqueTable.h"
-#include "mip/HighsDomain.h"
+#include "beers/bnb/HighsDomain.h"
 #include "parallel/HighsParallel.h"
 #include "util/HighsDisjointSets.h"
 

@@ -8,7 +8,7 @@
 // Forked from HiGHS 1.15.1 highs/mip/HighsSeparation.cpp; modified for Beers.
 #include <cstdio>
 #include <cstdlib>
-#include "mip/HighsSeparation.h"
+#include "beers/bnb/HighsSeparation.h"
 
 #include <algorithm>
 #include <atomic>
@@ -16,18 +16,18 @@
 #include <queue>
 
 #include "mip/HighsCliqueTable.h"
-#include "mip/HighsDomain.h"
+#include "beers/bnb/HighsDomain.h"
 #include "mip/HighsImplications.h"
 #include "mip/HighsLpAggregator.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/HighsMipSolverData.h"
 #include "mip/HighsModkSeparator.h"
 #include "mip/HighsPathSeparator.h"
 #include "mip/HighsTableauSeparator.h"
 #include "mip/HighsTransformedLp.h"
-#include "beers/mip/ComplementarityCuts.h"
-#include "beers/mip/SdCapBoundCuts.h"
-#include "beers/mip/SeparationHelpers.h"
+#include "beers/bnb/ComplementarityCuts.h"
+#include "beers/bnb/SdCapBoundCuts.h"
+#include "beers/bnb/SeparationHelpers.h"
 
 using namespace beers::mip;
 

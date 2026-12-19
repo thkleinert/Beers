@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/mip/HighsMipSolverData.cpp; modified for Beers.
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsMipSolverData.h"
 
 #include "beers/util/MemoryProbe.h"
 
@@ -26,20 +26,20 @@
 
 #include "../extern/pdqsort/pdqsort.h"
 #include "beers/util/det_effort.hpp"
-#include "beers/mip/root_primal.hpp"
+#include "beers/bnb/root_primal.hpp"
 #include "beers/util/env_flag.hpp"
 #include "beers/util/log_layout.hpp"
 #include "lp_data/HighsModelUtils.h"
 #include "beers/lp_iface/BeersObjectLp.h"
-#include "beers/mip/ComplementarityBranching.h"
-#include "beers/mip/HeuristicCandidate.h"
-#include "beers/mip/LambdaCleanup.h"
-#include "beers/mip/LambdaProbe.h"
-#include "mip/CutSafety.h"
-#include "beers/mip/MipHeuristicHook.h"
+#include "beers/bnb/ComplementarityBranching.h"
+#include "beers/bnb/HeuristicCandidate.h"
+#include "beers/bnb/LambdaCleanup.h"
+#include "beers/bnb/LambdaProbe.h"
+#include "beers/bnb/CutSafety.h"
+#include "beers/bnb/MipHeuristicHook.h"
 #include "mip/HighsPseudocost.h"
 #include "mip/HighsRedcostFixing.h"
-#include "beers/mip/SdRootAggregate.h"
+#include "beers/bnb/SdRootAggregate.h"
 #include "mip/MipTimer.h"
 #include "parallel/HighsParallel.h"
 #include "beers/presolve/HPresolve.h"
@@ -3524,7 +3524,7 @@ void HighsMipSolverData::queryExternalSolution(
   assert(!mipsolver.submip);
   HighsCallback* callback = mipsolver.callback_;
   // Two consumers share this dispatcher.  The solver-driven heuristic hook
-  // (beers/mip/MipHeuristicHook.h) is invoked at the four seed-publishing
+  // (beers/bnb/MipHeuristicHook.h) is invoked at the four seed-publishing
   // origins -- mapped onto its call points below -- and takes precedence;
   // the kCallbackMipUserSolution user callback remains the external-API
   // channel and fires at every origin when no hook is installed.

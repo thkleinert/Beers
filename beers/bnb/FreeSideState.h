@@ -5,10 +5,10 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/FreeSideState.h
+/**@file beers/bnb/FreeSideState.h
  * @brief The state of an LP relaxation's free-side rule
  * (HighsLpRelaxation::keepModelFreeSides, passDomainBoundsExactly,
- * changeColBounds, changeColBoundsRange; beers/mip/LpRelaxationMembers.cpp):
+ * changeColBounds, changeColBoundsRange; beers/bnb/LpRelaxationMembers.cpp):
  * the pair role of each model column, whether the rule is off, the count of
  * columns it loosened at the last model load and the bounds buffers of the
  * column-bound edits.

@@ -27,7 +27,7 @@ struct HighsPseudocostInitialization;
 class HighsCliqueTable;
 class HighsImplications;
 class HighsMipWorker;
-#include "beers/mip/Forward.h"
+#include "beers/bnb/Forward.h"
 
 struct HighsTerminator {
   HighsInt num_instance;
@@ -279,7 +279,7 @@ class HighsMipSolver {
   friend class beers::mip::TreeSearchDriver;
 };
 
-#include "beers/mip/ComplementarityPairCheck.h"
+#include "beers/bnb/ComplementarityPairCheck.h"
 
 std::array<char, 128> getGapString(const double gap_,
                                    const double primal_bound_,

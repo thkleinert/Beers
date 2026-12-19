@@ -13,7 +13,7 @@
 #include <utility>
 #include <vector>
 
-#include "mip/HighsDomain.h"
+#include "beers/bnb/HighsDomain.h"
 #include "mip/HighsDomainChange.h"
 #include "util/HighsHashTree.h"
 

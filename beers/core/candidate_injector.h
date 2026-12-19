@@ -17,7 +17,7 @@
 #include <vector>
 
 #include "beers/lp_data/Highs.h"
-#include "beers/mip/MipHeuristicHook.h"
+#include "beers/bnb/MipHeuristicHook.h"
 
 #include <beers/core/heuristic_results.h>
 #include <beers/core/kkt_model.h>

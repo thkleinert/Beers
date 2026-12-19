@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/SeparationDiagnostics.h
+/**@file beers/bnb/SeparationDiagnostics.h
  * @brief The env-gated statistics of the complementarity cut separator,
  * of the separation rounds and of the coupling cut rows in the node LPs,
  * held once per MIP solve.

@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Root primal stack, MIP side (beers/mip/root_primal.hpp,
+// Root primal stack, MIP side (beers/bnb/root_primal.hpp,
 // beers/docs/heuristics.md "Root primal stack"): complementarity RINS
 // (bilevel_clns) and the lambda overlay on the root LP point (bilevel_root_dual_overlay).
 // Kept out of the stock HighsMipSolverData / HighsPrimalHeuristics
@@ -19,14 +19,14 @@
 #include <vector>
 
 #include "beers/util/det_effort.hpp"
-#include "beers/mip/root_primal.hpp"
+#include "beers/bnb/root_primal.hpp"
 #include "beers/util/log_layout.hpp"
-#include "beers/mip/LambdaCleanup.h"
+#include "beers/bnb/LambdaCleanup.h"
 #include "beers/node/default_node_relaxation.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/HighsMipSolverData.h"
 #include "mip/HighsPrimalHeuristics.h"
-#include "mip/HighsSearch.h"
+#include "beers/bnb/HighsSearch.h"
 
 using namespace beers::mip;
 

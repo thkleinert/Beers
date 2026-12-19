@@ -12,7 +12,7 @@
 #include <beers/core/heuristic_report.h>
 
 // kSolutionSource* -- the lane letters an injected candidate reports with.
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsMipSolverData.h"
 
 #include <algorithm>
 #include <cmath>

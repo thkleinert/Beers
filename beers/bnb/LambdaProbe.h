@@ -11,7 +11,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "beers/mip/PairModelView.h"
+#include "beers/bnb/PairModelView.h"
 #include "mip/HighsDomainChange.h"
 #include "util/HighsInt.h"
 

@@ -19,7 +19,7 @@
 #include "beers/core/kkt_reformulation.h"
 #include "beers/core/solver.h"
 #include "beers/data/file_handling.hpp"
-#include "beers/mip/root_primal.hpp"
+#include "beers/bnb/root_primal.hpp"
 #include "beers/util/env_flag.hpp"
 #include "beers/util/log_layout.hpp"
 #include "catch.hpp"
@@ -205,7 +205,7 @@ struct ScopedEnvironment {
 };
 
 // -V lines of a solve: the instance diagnostics (beers/core) and the root
-// race's reason line (beers/mip, read through a per-process cache before).
+// race's reason line (beers/bnb, read through a per-process cache before).
 bool hasVerboseLines(const std::string& out) {
   return out.find("[structure]") != std::string::npos &&
          out.find("[root-race]") != std::string::npos;

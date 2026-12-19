@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/RootPrimalState.h
+/**@file beers/bnb/RootPrimalState.h
  * @brief The state of the Beers primal heuristics that HighsMipSolverData
  * holds across calls: the candidate one-opt's columns, and the
  * complementarity LNS ladder's

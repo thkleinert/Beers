@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/mip/HighsDebugSol.cpp; modified for Beers.
-#include "mip/HighsDebugSol.h"
+#include "beers/bnb/HighsDebugSol.h"
 
 #ifdef HIGHS_DEBUGSOL
 
@@ -16,10 +16,10 @@
 
 #include "io/FilereaderMps.h"
 #include "lp_data/HighsLpUtils.h"
-#include "mip/HighsDomain.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolverData.h"
 #include "beers/util/env_flag.hpp"
 
 HighsDebugSol::HighsDebugSol(HighsMipSolver& mipsolver)

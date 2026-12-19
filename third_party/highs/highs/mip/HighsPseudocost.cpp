@@ -7,7 +7,7 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 #include "mip/HighsPseudocost.h"
 
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsMipSolverData.h"
 
 HighsPseudocost::HighsPseudocost(const HighsMipSolver& mipsolver)
     : pseudocostup(mipsolver.numCol()),

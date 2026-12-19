@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/PairValuation.h
+/**@file beers/bnb/PairValuation.h
  * @brief The complementarity pairs of a model valued at a column point, and
  * the row-wise matrix view the row pairs' activities are summed over.
  *
@@ -20,7 +20,7 @@
 
 #include <vector>
 
-#include "beers/mip/ComplementarityPairValue.h"
+#include "beers/bnb/ComplementarityPairValue.h"
 #include "beers/lp_data/HighsLp.h"
 #include "util/HighsInt.h"
 

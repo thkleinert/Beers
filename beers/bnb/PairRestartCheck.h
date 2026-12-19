@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/PairRestartCheck.h
+/**@file beers/bnb/PairRestartCheck.h
  * @brief The incumbent restart check of one tree search of a model with
  * complementarity pairs (PairRestartCheck): whether the incumbent-triggered
  * restart is due, its log lines, and the application

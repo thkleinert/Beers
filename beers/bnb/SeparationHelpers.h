@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/SeparationHelpers.h
+/**@file beers/bnb/SeparationHelpers.h
  * @brief Free helpers of the forked separation: whether the generic MIP
  * separators run, and the depth bucket of the depth statistics.
  */
@@ -15,7 +15,7 @@
 #include <atomic>
 #include <cstdlib>
 
-#include "mip/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolver.h"
 
 namespace beers {
 namespace mip {
@@ -38,7 +38,7 @@ inline bool genericSeparation(const HighsMipSolver& mipsolver) {
 
 // The log2(depth) bucket of the depth statistics (BEERS_DEPTHSTAT=1): of the
 // separation rounds (RoundDepthStat) and of the node cuts (CutDepthStat),
-// both in beers/mip/SeparationDiagnostics.h.
+// both in beers/bnb/SeparationDiagnostics.h.
 inline int depthBucket(HighsInt d) {
   if (d <= 0) return 0;
   int b = 1;

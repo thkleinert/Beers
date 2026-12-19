@@ -9,7 +9,7 @@
 // probe (its entry, which runs a RootProbe, and the pass order, seed LP and
 // stall limit, the proofs it propagates) and the reduced-cost tightening of
 // pair sides, with the probe's constants, its side-thread guard and its
-// diagnostics.  The forked beers/forked/mip/HighsMipSolverData.cpp keeps the
+// diagnostics.  The forked beers/bnb/HighsMipSolverData.cpp keeps the
 // upstream members.
 #include <algorithm>
 #include <atomic>
@@ -27,22 +27,22 @@
 
 #include "../extern/pdqsort/pdqsort.h"
 #include "beers/util/det_effort.hpp"
-#include "beers/mip/root_primal.hpp"
+#include "beers/bnb/root_primal.hpp"
 #include "beers/util/env_flag.hpp"
 #include "beers/util/log_layout.hpp"
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "beers/lp_iface/LpRequestDump.h"
-#include "beers/mip/ComplProbeSettings.h"
-#include "beers/mip/ComplementarityBranching.h"
-#include "beers/mip/HeuristicCandidate.h"
-#include "beers/mip/MipHeuristicHook.h"
-#include "beers/mip/ProbePass.h"
-#include "beers/mip/RootProbe.h"
-#include "beers/mip/SdRootAggregate.h"
+#include "beers/bnb/ComplProbeSettings.h"
+#include "beers/bnb/ComplementarityBranching.h"
+#include "beers/bnb/HeuristicCandidate.h"
+#include "beers/bnb/MipHeuristicHook.h"
+#include "beers/bnb/ProbePass.h"
+#include "beers/bnb/RootProbe.h"
+#include "beers/bnb/SdRootAggregate.h"
 #include "beers/util/MemoryProbe.h"
 #include "lp_data/HighsModelUtils.h"
-#include "mip/CutSafety.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/CutSafety.h"
+#include "beers/bnb/HighsMipSolverData.h"
 #include "mip/HighsPseudocost.h"
 #include "mip/HighsRedcostFixing.h"
 #include "mip/MipTimer.h"

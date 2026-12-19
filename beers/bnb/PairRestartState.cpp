@@ -5,13 +5,13 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/PairRestartState.cpp
+/**@file beers/bnb/PairRestartState.cpp
  * @brief The members of the pair restart policy state that touch only it.
  */
-#include "beers/mip/PairRestartState.h"
+#include "beers/bnb/PairRestartState.h"
 
 #include "beers/lp_data/HighsLp.h"
-#include "mip/HighsDomain.h"
+#include "beers/bnb/HighsDomain.h"
 
 namespace beers {
 namespace mip {

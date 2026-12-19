@@ -43,9 +43,9 @@
 #include "beers/node/default_node_relaxation.h"
 #include "beers/node/node_relaxation_registry.h"
 #include "beers/lp_data/BeersSimplexSolver.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsMipWorker.h"
+#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/HighsMipWorker.h"
 
 namespace {
 

@@ -9,7 +9,7 @@
 // its pair adjacency, row-bound changes, the clearing of the propagation
 // queues, the two-sided row scan and the anchored scans of long rows of
 // propagation, and the infeasibility test of an upper-bound change.  The
-// forked beers/forked/mip/HighsDomain.cpp keeps the upstream members.
+// forked beers/bnb/HighsDomain.cpp keeps the upstream members.
 #include <algorithm>
 #include <atomic>
 #include <cassert>
@@ -22,12 +22,12 @@
 
 #include "../extern/pdqsort/pdqsort.h"
 #include "beers/util/env_flag.hpp"
-#include "beers/mip/PropagationPreTests.h"
+#include "beers/bnb/PropagationPreTests.h"
 #include "mip/HighsConflictPool.h"
 #include "mip/HighsCutPool.h"
-#include "mip/CutSafety.h"
-#include "mip/HighsDomain.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/CutSafety.h"
+#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/HighsMipSolverData.h"
 
 using namespace beers::mip;
 

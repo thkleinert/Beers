@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/LpSolvePurpose.h
+/**@file beers/bnb/LpSolvePurpose.h
  * @brief What the coming solves of an LP relaxation (HighsLpRelaxation) are
  * for: the flags that HighsLpRelaxation::solveLpWith turns into the route
  * hints of a solve, and the scope that sets one of them.

@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-#include "beers/mip/AsyncTreeSearch.h"
+#include "beers/bnb/AsyncTreeSearch.h"
 
 #include <algorithm>
 #include <atomic>
@@ -24,11 +24,11 @@
 #include "beers/util/env_flag.hpp"
 #include "beers/util/log_layout.hpp"
 #include "mip/HighsCliqueTable.h"
-#include "mip/HighsDomain.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsNodeQueue.h"
+#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/HighsNodeQueue.h"
 #include "mip/HighsPseudocost.h"
-#include "mip/HighsSearch.h"
+#include "beers/bnb/HighsSearch.h"
 
 namespace beers {
 namespace mip {

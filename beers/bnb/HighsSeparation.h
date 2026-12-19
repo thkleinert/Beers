@@ -13,7 +13,7 @@
 #include <vector>
 
 #include "mip/HighsCutPool.h"
-#include "mip/HighsLpRelaxation.h"
+#include "beers/bnb/HighsLpRelaxation.h"
 #include "mip/HighsSeparator.h"
 
 class HighsMipSolver;

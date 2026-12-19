@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/CutGlobalizeState.h
+/**@file beers/bnb/CutGlobalizeState.h
  * @brief The shared regime of the complementarity node cuts that
  * HighsMipSolverData holds for one search phase: whether locally derived
  * cuts are made global (the globalization kill-switch) and whether node

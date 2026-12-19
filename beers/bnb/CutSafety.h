@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file mip/CutSafety.h
+/**@file beers/bnb/CutSafety.h
  * @brief Shared numerical-hygiene helpers for cut coefficient lists.
  *
  * Extracted from HighsCutGeneration::postprocessCut so that both the native
@@ -20,7 +20,7 @@
 #include <vector>
 
 #include "lp_data/HConst.h"
-#include "mip/CutSense.h"
+#include "beers/bnb/CutSense.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsInt.h"
 

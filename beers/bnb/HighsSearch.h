@@ -16,15 +16,15 @@
 #include <vector>
 
 #include "mip/HighsConflictPool.h"
-#include "mip/HighsDebugSol.h"
-#include "mip/HighsDomain.h"
+#include "beers/bnb/HighsDebugSol.h"
+#include "beers/bnb/HighsDomain.h"
 #include "beers/node/node_relaxation.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipWorker.h"
-#include "mip/HighsNodeQueue.h"
+#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/HighsMipWorker.h"
+#include "beers/bnb/HighsNodeQueue.h"
 #include "mip/HighsPseudocost.h"
-#include "mip/HighsSeparation.h"
+#include "beers/bnb/HighsSeparation.h"
 #include "presolve/HighsSymmetry.h"
 #include "util/HighsHash.h"
 
@@ -32,7 +32,7 @@ class HighsMipSolver;
 class HighsMipWorker;
 class HighsImplications;
 class HighsCliqueTable;
-#include "beers/mip/Forward.h"
+#include "beers/bnb/Forward.h"
 
 class HighsSearch {
  public:
@@ -150,7 +150,7 @@ class HighsSearch {
   // lambda-side node probing (bilevel_lambda_probing): this search's skip
   // state, created by the constructor.
   std::unique_ptr<beers::mip::LambdaProbeWorker> lambdaProbeWorker_;
-  // Complementarity pair branching (beers/mip/ComplementarityBranching.h):
+  // Complementarity pair branching (beers/bnb/ComplementarityBranching.h):
   // this search's policy instance and candidate buffers, created on the
   // first pair branch.  shared_ptr only because the type is incomplete here.
   std::shared_ptr<beers::mip::ComplBranchingState> complBranching_;

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Bit-identity A/B for complementarity branching (mip/ComplementarityBranching).
+# Bit-identity A/B for complementarity branching (beers/bnb/ComplementarityBranching).
 #
 # Runs one beers binary over the vendored benchmark instances for every
 # branching rule (-b max-product|pseudocost|probe|maxminviolation) and three

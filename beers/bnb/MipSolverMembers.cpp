@@ -10,8 +10,8 @@
 // solve diagnostics, the complementarity check of the final solution in the
 // original space, the bilevel status rules, the unbounded-or-infeasible
 // decision, and the Beers sections of the solving report; and the free
-// helpers of beers/mip/MipSolverHelpers.h.  The forked
-// beers/forked/mip/HighsMipSolver.cpp keeps the upstream members.
+// helpers of beers/bnb/MipSolverHelpers.h.  The forked
+// beers/bnb/HighsMipSolver.cpp keeps the upstream members.
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -29,25 +29,25 @@
 #include "beers/util/log_layout.hpp"
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "beers/lp_iface/LpRouteTally.h"
-#include "beers/mip/ComplementarityBranching.h"
-#include "beers/mip/ComplementarityPairCheck.h"
-#include "beers/mip/LambdaCleanup.h"
-#include "beers/mip/MipSolverHelpers.h"
-#include "beers/mip/TreeSearchDriver.h"
+#include "beers/bnb/ComplementarityBranching.h"
+#include "beers/bnb/ComplementarityPairCheck.h"
+#include "beers/bnb/LambdaCleanup.h"
+#include "beers/bnb/MipSolverHelpers.h"
+#include "beers/bnb/TreeSearchDriver.h"
 #include "beers/util/MemoryProbe.h"
 #include "lp_data/HighsLpUtils.h"
 #include "lp_data/HighsModelUtils.h"
 #include "mip/HighsCliqueTable.h"
 #include "mip/HighsCutPool.h"
-#include "mip/HighsDomain.h"
+#include "beers/bnb/HighsDomain.h"
 #include "mip/HighsImplications.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsMipWorker.h"
+#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/HighsMipWorker.h"
 #include "mip/HighsPseudocost.h"
-#include "mip/HighsSearch.h"
-#include "mip/HighsSeparation.h"
+#include "beers/bnb/HighsSearch.h"
+#include "beers/bnb/HighsSeparation.h"
 #include "mip/MipTimer.h"
 #include "beers/presolve/HPresolve.h"
 #include "beers/presolve/HighsPostsolveStack.h"
@@ -1048,7 +1048,7 @@ void HighsMipSolver::reportNodeRelaxationRules(
   }
 }
 
-// The solve's own work W (beers/mip/SolveWork.h): the LP work of the
+// The solve's own work W (beers/bnb/SolveWork.h): the LP work of the
 // whole solve with the heuristics' work excluded, in effort seconds
 // (BEERS_TICKS_PER_SEC work units each), at the end of the solve and of
 // the first root evaluation; -V adds the parts.

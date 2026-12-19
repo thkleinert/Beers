@@ -9,7 +9,7 @@
 
 #include <beers/core/lambda_bound_derivation.h>
 
-#include "mip/CutSafety.h"
+#include "beers/bnb/CutSafety.h"
 
 namespace beers
 {

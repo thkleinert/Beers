@@ -8,13 +8,13 @@
 // Members of HighsMipSolverData written for Beers: the memory stops (the
 // tree memory limit and the free-memory floor), and the latches of
 // beers::mip::MipLimits they use.  The forked
-// beers/forked/mip/HighsMipSolverData.cpp keeps the upstream members.
+// beers/bnb/HighsMipSolverData.cpp keeps the upstream members.
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
 
 #include "beers/util/MemoryProbe.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsMipSolverData.h"
 
 bool HighsMipSolverData::memoryStop() const {
   const HighsOptions& options = *mipsolver.options_mip_;

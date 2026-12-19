@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-#include "beers/mip/PairModelView.h"
+#include "beers/bnb/PairModelView.h"
 
 #include <cmath>
 

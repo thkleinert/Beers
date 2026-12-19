@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/UserSolutionState.h
+/**@file beers/bnb/UserSolutionState.h
  * @brief The state of the user-solution path that HighsMipSolverData holds:
  * the node cadence of the user-solution query, the node points deferred to
  * the main thread, the effective original-space boxes published to the
@@ -31,7 +31,7 @@
 #include <mutex>
 #include <vector>
 
-#include "beers/mip/Forward.h"
+#include "beers/bnb/Forward.h"
 
 namespace beers {
 namespace mip {

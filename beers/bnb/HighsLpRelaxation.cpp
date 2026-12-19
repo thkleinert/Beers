@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/mip/HighsLpRelaxation.cpp; modified for Beers.
-#include "mip/HighsLpRelaxation.h"
+#include "beers/bnb/HighsLpRelaxation.h"
 #include "beers/util/det_effort.hpp"
 
 #include <algorithm>
@@ -32,10 +32,10 @@
 #include "beers/lp_iface/LpRequestDump.h"
 #include "parallel/HighsParallel.h"
 #include "mip/HighsCutPool.h"
-#include "mip/HighsDomain.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsMipWorker.h"
+#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/HighsMipWorker.h"
 #include "mip/HighsPseudocost.h"
 #include "mip/MipTimer.h"
 #include "util/HighsCDouble.h"
@@ -261,7 +261,7 @@ HighsLpRelaxation::HighsLpRelaxation(const HighsLpRelaxation& other)
     : mipsolver(other.mipsolver),
       lp_object_(lpsolver),
       // Each group of Beers state keeps what its keptByCopy rule says
-      // (beers/mip): the solve settings keep the LP settings, the simplex
+      // (beers/bnb): the solve settings keep the LP settings, the simplex
       // variant and the cutoff; the shared-write rules keep the side-thread
       // rule and its proof context (a copy of a side-thread LP lives on that
       // thread too); the free-side rule keeps whether it is off; the scratch,

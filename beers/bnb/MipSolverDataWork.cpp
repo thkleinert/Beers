@@ -6,9 +6,9 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Members of HighsMipSolverData written for Beers: the solve's own work W
-// (beers/mip/SolveWork.h), its read and the sync point of the tree
+// (beers/bnb/SolveWork.h), its read and the sync point of the tree
 // workers' tallies.
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsMipSolverData.h"
 
 using namespace beers::mip;
 

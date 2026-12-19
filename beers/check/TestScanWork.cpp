@@ -8,9 +8,9 @@
 
 #include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
-#include "mip/HighsDomain.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolverData.h"
 
 namespace {
 // x0, x1, x2, d in [0, 10]; rows x0 + x1 + x2 + d <= 2 (four entries)

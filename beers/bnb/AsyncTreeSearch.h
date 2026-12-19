@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/AsyncTreeSearch.h
+/**@file beers/bnb/AsyncTreeSearch.h
  * @brief The asynchronous tree search of models with complementarity pairs
  * at two or more threads (AsyncTreeSearch).
  */
@@ -20,8 +20,8 @@
 #include <mutex>
 #include <vector>
 
-#include "beers/mip/TreeSearchDriver.h"
-#include "mip/HighsNodeQueue.h"
+#include "beers/bnb/TreeSearchDriver.h"
+#include "beers/bnb/HighsNodeQueue.h"
 
 namespace beers {
 namespace mip {

@@ -26,9 +26,9 @@
 #include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
 #include "mip/HighsConflictPool.h"
-#include "mip/HighsDomain.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolverData.h"
 
 namespace {
 // x0, x1, x2 in [0, 1] and y in [0, 5], all integer; one non-binding row

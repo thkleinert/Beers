@@ -26,8 +26,8 @@
 #include <beers/util/env_flag.hpp>
 #include <beers/util/log_layout.hpp>
 
-#include "mip/CutSafety.h"
-#include "beers/mip/SdRootAggregate.h"
+#include "beers/bnb/CutSafety.h"
+#include "beers/bnb/SdRootAggregate.h"
 #include "parallel/HighsParallel.h"
 
 using namespace beers::mip;

@@ -15,7 +15,7 @@
 #include <vector>
 
 #include "beers/lp_iface/LpSolverTypes.h"
-#include "beers/mip/PairModelView.h"
+#include "beers/bnb/PairModelView.h"
 #include "util/HighsInt.h"
 
 class BeersObjectLp;
@@ -129,7 +129,7 @@ struct LambdaCleanupWorker {
   int64_t backoff_generation = -1;
   // Work of LPs this worker has already discarded (rebuilds).
   double ticks_retired = 0.0;
-  // The solve-work account its LPs book into (beers/mip/SolveWork.h;
+  // The solve-work account its LPs book into (beers/bnb/SolveWork.h;
   // nullptr: none).  Set by the owner before a call; a rebuilt LP takes it.
   double* work_account = nullptr;
   // Points the current LP and every later one at `account`.
@@ -340,7 +340,7 @@ struct LambdaCleanup {
   // model.  Called from runSetup after the row-wise matrix and the integral
   // row-bound rounding exist; a restart lands there again and rebuilds.
   // Every LambdaCleanup function reads the solver through `view`
-  // (beers/mip/PairModelView.h; HighsMipSolverData::pairModelView).
+  // (beers/bnb/PairModelView.h; HighsMipSolverData::pairModelView).
   void build(const PairModelView& view);
 
   enum class Result {

@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/mip/HighsDomain.cpp; modified for Beers.
-#include "mip/HighsDomain.h"
+#include "beers/bnb/HighsDomain.h"
 
 #include <algorithm>
 #include <atomic>
@@ -21,10 +21,10 @@
 #include "../extern/pdqsort/pdqsort.h"
 #include "mip/HighsConflictPool.h"
 #include "mip/HighsCutPool.h"
-#include "mip/CutSafety.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/CutSafety.h"
+#include "beers/bnb/HighsMipSolverData.h"
 #include "beers/util/env_flag.hpp"
-#include "beers/mip/PropagationPreTests.h"
+#include "beers/bnb/PropagationPreTests.h"
 
 #if defined(__GNUC__) || defined(__clang__)
 #define BEERS_FORCE_INLINE inline __attribute__((always_inline))

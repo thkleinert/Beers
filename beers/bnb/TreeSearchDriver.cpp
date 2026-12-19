@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-#include "beers/mip/TreeSearchDriver.h"
+#include "beers/bnb/TreeSearchDriver.h"
 
 #include <atomic>
 #include <chrono>
@@ -19,18 +19,18 @@
 #include <string>
 #include <thread>
 
-#include "beers/mip/AsyncTreeSearch.h"
+#include "beers/bnb/AsyncTreeSearch.h"
 #include "beers/util/env_flag.hpp"
 #include "beers/node/cut_handover.h"
 #include "mip/HighsCliqueTable.h"
 #include "mip/HighsCutPool.h"
-#include "mip/HighsDomain.h"
+#include "beers/bnb/HighsDomain.h"
 #include "mip/HighsImplications.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsNodeQueue.h"
+#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/HighsNodeQueue.h"
 #include "mip/HighsPseudocost.h"
-#include "mip/HighsSearch.h"
-#include "mip/HighsSeparation.h"
+#include "beers/bnb/HighsSearch.h"
+#include "beers/bnb/HighsSeparation.h"
 #include "mip/MipTimer.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsIntegers.h"

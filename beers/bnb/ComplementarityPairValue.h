@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/ComplementarityPairValue.h
+/**@file beers/bnb/ComplementarityPairValue.h
  * @brief One complementarity pair evaluated at a column solution.
  */
 #ifndef BEERS_MIP_COMPLEMENTARITY_PAIR_VALUE_H_

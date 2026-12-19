@@ -5,13 +5,13 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/ComplementarityBranching.cpp
+/**@file beers/bnb/ComplementarityBranching.cpp
  * @brief Complementarity pair branching: the engine side
  * (HighsSearch::complementarityBranch, HighsSearch::openComplementaritySibling)
  * and the policy side (built-in rules, stages, registry).  Overview and the
  * how-to for new policies: ComplementarityBranching.h.
  */
-#include "beers/mip/ComplementarityBranching.h"
+#include "beers/bnb/ComplementarityBranching.h"
 
 #include <algorithm>
 #include <cassert>
@@ -27,12 +27,12 @@
 #include "beers/util/log_layout.hpp"
 #include "io/HighsIO.h"
 #include "beers/lp_data/HighsOptions.h"
-#include "mip/HighsDomain.h"
-#include "beers/mip/LambdaCleanup.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/LambdaCleanup.h"
+#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolverData.h"
 #include "mip/HighsPseudocost.h"
-#include "mip/HighsSearch.h"
+#include "beers/bnb/HighsSearch.h"
 
 namespace beers {
 namespace mip {

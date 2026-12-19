@@ -5,10 +5,10 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file mip/LambdaCleanupTrace.cpp
+/**@file beers/bnb/LambdaCleanupTrace.cpp
  * @brief BEERS_LAMBDA_CLEANUP_TRACE capture (format: LambdaCleanupTrace.h).
  */
-#include "beers/mip/LambdaCleanupTrace.h"
+#include "beers/bnb/LambdaCleanupTrace.h"
 
 #include <cmath>
 #include <cstdio>
@@ -16,8 +16,8 @@
 #include <mutex>
 
 #include "beers/lp_iface/BeersObjectLp.h"
-#include "beers/mip/ComplementarityPairValue.h"
-#include "beers/mip/LambdaCleanup.h"
+#include "beers/bnb/ComplementarityPairValue.h"
+#include "beers/bnb/LambdaCleanup.h"
 #include "beers/util/env_flag.hpp"
 
 namespace beers {

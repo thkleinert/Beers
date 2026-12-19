@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/RepairLp.h
+/**@file beers/bnb/RepairLp.h
  * @brief The certification repair LP of the forked MIP solver data: its
  * state, its construction and the tick budget of its warm solves.
  *
@@ -20,7 +20,7 @@
 
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "lp_data/HConst.h"
-#include "mip/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolver.h"
 
 namespace beers {
 namespace mip {

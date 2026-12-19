@@ -7,8 +7,8 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Members of HighsLpRelaxation written for Beers: the face-canonical point
 // of the optimal face (the branching-point strategy's face LPs).  The forked
-// beers/forked/mip/HighsLpRelaxation.cpp keeps the upstream members.
-#include "mip/HighsLpRelaxation.h"
+// beers/bnb/HighsLpRelaxation.cpp keeps the upstream members.
+#include "beers/bnb/HighsLpRelaxation.h"
 
 #include <algorithm>
 #include <atomic>
@@ -31,10 +31,10 @@
 #include "beers/lp_iface/LpRequestDump.h"
 #include "lp_data/HighsSolve.h"
 #include "mip/HighsCutPool.h"
-#include "mip/HighsDomain.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsMipWorker.h"
+#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/HighsMipWorker.h"
 #include "mip/HighsPseudocost.h"
 #include "mip/MipTimer.h"
 #include "parallel/HighsParallel.h"

@@ -13,7 +13,7 @@
 // branch (the pairs of a node LP the engine left unanswered, the closure or
 // recovery of a node left without a branching, the node whose LP no method
 // solves, the start kept for the child).  The forked
-// beers/forked/mip/HighsSearch.cpp keeps the upstream members.
+// beers/bnb/HighsSearch.cpp keeps the upstream members.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -22,14 +22,14 @@
 #include <numeric>
 
 #include "beers/util/feature_controls.h"
-#include "beers/mip/LambdaCleanup.h"
-#include "beers/mip/LambdaProbe.h"
+#include "beers/bnb/LambdaCleanup.h"
+#include "beers/bnb/LambdaProbe.h"
 #include "beers/node/default_node_relaxation.h"
 #include "lp_data/HConst.h"
 #include "mip/HighsCutGeneration.h"
 #include "mip/HighsDomainChange.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsSearch.h"
+#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/HighsSearch.h"
 
 using namespace beers::mip;
 

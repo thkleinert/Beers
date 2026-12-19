@@ -3,7 +3,7 @@
 /*                                                                       */
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
-#include "beers/mip/SdRootAggregate.h"
+#include "beers/bnb/SdRootAggregate.h"
 
 #include "beers/util/env_flag.hpp"
 #include "beers/util/env_snapshot.h"
@@ -22,10 +22,10 @@
 #include <vector>
 
 #include "beers/lp_data/Highs.h"
-#include "mip/CutSafety.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/CutSense.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/CutSafety.h"
+#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/CutSense.h"
+#include "beers/bnb/HighsMipSolverData.h"
 
 namespace beers {
 namespace mip {

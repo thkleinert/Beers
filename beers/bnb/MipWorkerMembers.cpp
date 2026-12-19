@@ -8,15 +8,15 @@
 // Members of HighsMipWorker written for Beers: the search reset that keeps
 // or rebuilds the node relaxation, and the cap and price of a stock
 // heuristic call's sub-MIPs (beers::mip::StockHeuristicScope).  The forked
-// beers/forked/mip/HighsMipWorker.cpp keeps the upstream members.
+// beers/bnb/HighsMipWorker.cpp keeps the upstream members.
 #include <algorithm>
 #include <memory>
 #include <utility>
 
 #include "beers/node/node_relaxation_registry.h"
 #include "beers/util/det_effort.hpp"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsMipWorker.h"
+#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/HighsMipWorker.h"
 
 void HighsMipWorker::resetSearch(SearchOrigin origin) {
   const beers::NodeRelaxationSetup setup{*this, lp_, mipdata_.numRestarts};

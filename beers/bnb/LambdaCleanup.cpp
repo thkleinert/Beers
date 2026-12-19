@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-#include "beers/mip/LambdaCleanup.h"
+#include "beers/bnb/LambdaCleanup.h"
 
 #include <algorithm>
 #include <cassert>
@@ -24,9 +24,9 @@
 #include "beers/util/env_snapshot.h"
 #include "beers/util/log_layout.hpp"
 #include "beers/lp_iface/BeersObjectLp.h"
-#include "mip/HighsDomain.h"
-#include "beers/mip/LambdaCleanupTrace.h"
-#include "beers/mip/PairModelView.h"
+#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/LambdaCleanupTrace.h"
+#include "beers/bnb/PairModelView.h"
 #include "beers/lp_data/HighsOptions.h"
 #include "util/HighsTimer.h"
 

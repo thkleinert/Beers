@@ -5,9 +5,9 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/RootLpState.h
+/**@file beers/bnb/RootLpState.h
  * @brief The root LP's state on an LP relaxation: what solved the root LP
- * (the Root block's Relaxation row; beers/mip/LpRelaxationRootRace.cpp), the
+ * (the Root block's Relaxation row; beers/bnb/LpRelaxationRootRace.cpp), the
  * simplex work credited to the next solve, the hook the next solve calls
  * when it returns, and how the strong-duality block's basis seeded the root.
  */

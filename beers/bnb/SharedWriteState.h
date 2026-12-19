@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/SharedWriteState.h
+/**@file beers/bnb/SharedWriteState.h
  * @brief How an LP relaxation may touch shared MIP state: the side-thread
  * rule and its dual-proof context, which a copy keeps, and the deferral of
  * shared writes, which a copy does not.
@@ -16,7 +16,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "beers/mip/DeferredSolution.h"
+#include "beers/bnb/DeferredSolution.h"
 #include "lp_data/HConst.h"
 
 class HighsDomain;

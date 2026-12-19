@@ -8,7 +8,7 @@
 // Members of HighsMipSolverData written for Beers: the remap of the
 // complementarity pairs, the capacity-bound links and the strong-duality
 // template from the original model into the presolved one, and the row
-// scales presolve leaves.  The forked beers/forked/mip/HighsMipSolverData.cpp
+// scales presolve leaves.  The forked beers/bnb/HighsMipSolverData.cpp
 // keeps the upstream members.
 #include <algorithm>
 #include <atomic>
@@ -26,18 +26,18 @@
 
 #include "../extern/pdqsort/pdqsort.h"
 #include "beers/util/det_effort.hpp"
-#include "beers/mip/root_primal.hpp"
+#include "beers/bnb/root_primal.hpp"
 #include "beers/util/env_flag.hpp"
 #include "beers/util/log_layout.hpp"
 #include "beers/lp_iface/BeersObjectLp.h"
-#include "beers/mip/ComplementarityBranching.h"
-#include "beers/mip/HeuristicCandidate.h"
-#include "beers/mip/MipHeuristicHook.h"
-#include "beers/mip/SdRootAggregate.h"
+#include "beers/bnb/ComplementarityBranching.h"
+#include "beers/bnb/HeuristicCandidate.h"
+#include "beers/bnb/MipHeuristicHook.h"
+#include "beers/bnb/SdRootAggregate.h"
 #include "beers/util/MemoryProbe.h"
 #include "lp_data/HighsModelUtils.h"
-#include "mip/CutSafety.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/CutSafety.h"
+#include "beers/bnb/HighsMipSolverData.h"
 #include "mip/HighsPseudocost.h"
 #include "mip/HighsRedcostFixing.h"
 #include "mip/MipTimer.h"

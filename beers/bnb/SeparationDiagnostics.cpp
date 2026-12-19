@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // The stderr report of the separator statistics (SeparationDiagnostics.h).
-#include "beers/mip/SeparationDiagnostics.h"
+#include "beers/bnb/SeparationDiagnostics.h"
 
 #include <algorithm>
 #include <cstdio>

@@ -10,9 +10,9 @@
 // checkpoints of the Beers LP, the free sides kept from the model, column
 // bound edits, row-bound modification tests and the coupling statistics.
 // The face-canonical point is in LpRelaxationFace.cpp, the root LP race in
-// LpRelaxationRootRace.cpp; the forked beers/forked/mip/HighsLpRelaxation.cpp
+// LpRelaxationRootRace.cpp; the forked beers/bnb/HighsLpRelaxation.cpp
 // keeps the upstream members.
-#include "mip/HighsLpRelaxation.h"
+#include "beers/bnb/HighsLpRelaxation.h"
 
 #include <algorithm>
 #include <atomic>
@@ -36,10 +36,10 @@
 #include "beers/lp_iface/LpRequestDump.h"
 #include "lp_data/HighsSolve.h"
 #include "mip/HighsCutPool.h"
-#include "mip/HighsDomain.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsMipWorker.h"
+#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/HighsMipWorker.h"
 #include "mip/HighsPseudocost.h"
 #include "mip/MipTimer.h"
 #include "parallel/HighsParallel.h"

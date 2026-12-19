@@ -27,7 +27,7 @@
 #include <vector>
 
 #include "beers/lp_data/Highs.h"
-#include "beers/mip/SdRootAggregate.h"
+#include "beers/bnb/SdRootAggregate.h"
 #include "TestUtil.hpp"
 
 using namespace beers::mip;

@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/mip/HighsMipSolver.cpp; modified for Beers.
-#include "mip/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolver.h"
 
 #include <atomic>
 #include <chrono>
@@ -25,20 +25,20 @@
 #include "lp_data/HighsLpUtils.h"
 #include "lp_data/HighsModelUtils.h"
 #include "mip/HighsCliqueTable.h"
-#include "beers/mip/ComplementarityBranching.h"
-#include "beers/mip/MipSolverHelpers.h"
+#include "beers/bnb/ComplementarityBranching.h"
+#include "beers/bnb/MipSolverHelpers.h"
 #include "mip/HighsCutPool.h"
-#include "mip/HighsDomain.h"
+#include "beers/bnb/HighsDomain.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "beers/lp_iface/LpRouteTally.h"
 #include "mip/HighsImplications.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsMipWorker.h"
+#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/HighsMipWorker.h"
 #include "mip/HighsPseudocost.h"
-#include "mip/HighsSearch.h"
-#include "mip/HighsSeparation.h"
-#include "beers/mip/TreeSearchDriver.h"
+#include "beers/bnb/HighsSearch.h"
+#include "beers/bnb/HighsSeparation.h"
+#include "beers/bnb/TreeSearchDriver.h"
 #include "mip/MipTimer.h"
 #include "beers/util/MemoryProbe.h"
 #include "beers/presolve/HPresolve.h"
@@ -137,7 +137,7 @@ bool HighsMipSolver::runRootRestartPhase(HighsMipWorker& master_worker,
     profiling_->start(kMipClockFeasibilityJump);
     HighsModelStatus returned_model_status = HighsModelStatus::kNotset;
     {
-      // heuristic ledger and report (beers/mip/MipCounters.h)
+      // heuristic ledger and report (beers/bnb/MipCounters.h)
       beers::mip::StockHeuristicScope stock(*mipdata_, master_worker,
                                             "Feasibility jump", 'J');
       if (stock.admitted()) returned_model_status = mipdata_->feasibilityJump();

@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/RelaxationSolveSettings.h
+/**@file beers/bnb/RelaxationSolveSettings.h
  * @brief The sticky solve configuration an LP relaxation owns: the LP
  * settings written into its solver object's options (applySettings), the
  * per-solve request fields run() passes to every solve (makeRequest), and

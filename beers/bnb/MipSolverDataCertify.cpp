@@ -6,18 +6,18 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Members of HighsMipSolverData written for Beers: the user-solution
-// certifier, and the certification repair LP (beers/mip/RepairLp.h).  The
-// forked beers/forked/mip/HighsMipSolverData.cpp keeps the upstream members.
+// certifier, and the certification repair LP (beers/bnb/RepairLp.h).  The
+// forked beers/bnb/HighsMipSolverData.cpp keeps the upstream members.
 #include <algorithm>
 #include <memory>
 #include <vector>
 
 #include "beers/lp_iface/BeersObjectLp.h"
-#include "beers/mip/HeuristicCandidate.h"
-#include "beers/mip/LambdaCleanup.h"
-#include "beers/mip/RepairLp.h"
+#include "beers/bnb/HeuristicCandidate.h"
+#include "beers/bnb/LambdaCleanup.h"
+#include "beers/bnb/RepairLp.h"
 #include "lp_data/HighsLpUtils.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsMipSolverData.h"
 
 using namespace beers::mip;
 

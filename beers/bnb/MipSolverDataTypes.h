@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/MipSolverDataTypes.h
+/**@file beers/bnb/MipSolverDataTypes.h
  * @brief Beers types of the forked MIP solver data: the per-solve state and
  * statistics of the complementarity branching-point strategies, the shared
  * incumbent limits of the asynchronous tree, the outcome flags of the root
@@ -23,9 +23,9 @@
 #include <tuple>
 #include <vector>
 
-#include "beers/mip/ComplementarityPairValue.h"
+#include "beers/bnb/ComplementarityPairValue.h"
 #include "lp_data/HConst.h"
-#include "mip/HighsLpRelaxation.h"
+#include "beers/bnb/HighsLpRelaxation.h"
 
 struct HighsCallback;
 struct HighsMipSolverData;
@@ -34,7 +34,7 @@ namespace beers {
 namespace mip {
 
 // Per-solve state of the complementarity branching-point strategy
-// (beers/mip/ComplementarityBranching.h,
+// (beers/bnb/ComplementarityBranching.h,
 // ComplementarityBranchingPointStrategy).
 // Written only by the strategy; shared by every search (worker, dive) of one
 // solve and kept across restarts, so a decision taken once holds for the

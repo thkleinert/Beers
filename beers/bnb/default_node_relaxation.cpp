@@ -7,7 +7,7 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 #include "beers/node/default_node_relaxation.h"
 
-#include "beers/mip/LambdaCleanup.h"
+#include "beers/bnb/LambdaCleanup.h"
 
 #include <cassert>
 #include <memory>
@@ -15,10 +15,10 @@
 #include "beers/util/feature_controls.h"
 #include "mip/HighsCutGeneration.h"
 #include "mip/HighsCutPool.h"
-#include "mip/HighsDomain.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolverData.h"
 #include "mip/HighsRedcostFixing.h"
 #include "util/HighsCDouble.h"
 

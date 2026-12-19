@@ -20,7 +20,7 @@
 #include <string>
 
 #include "beers/lp_data/Highs.h"
-#include "beers/mip/MipHeuristicHook.h"
+#include "beers/bnb/MipHeuristicHook.h"
 
 #include <beers/core/heuristic_budget.h>
 #include <beers/core/heuristic_engine_state.h>

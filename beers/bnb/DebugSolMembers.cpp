@@ -7,8 +7,8 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Members of HighsDebugSol written for Beers: the row activities of the
 // debug solution and the check of a stored conflict against it.  The
-// forked beers/forked/mip/HighsDebugSol.cpp keeps the upstream members.
-#include "mip/HighsDebugSol.h"
+// forked beers/bnb/HighsDebugSol.cpp keeps the upstream members.
+#include "beers/bnb/HighsDebugSol.h"
 
 #ifdef HIGHS_DEBUGSOL
 
@@ -16,10 +16,10 @@
 #include <cstdlib>
 
 #include "lp_data/HighsLpUtils.h"
-#include "mip/HighsDomain.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolverData.h"
 
 void HighsDebugSol::ensureRowActivities() {
   const HighsLp& lp = *mipsolver->model_;
