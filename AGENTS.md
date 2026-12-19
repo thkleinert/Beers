@@ -29,6 +29,12 @@ and worktrees first; leave other agents' checkouts, edits, branches and
 build directories alone. Do not stash, reset or clean a shared checkout to
 make room for your work. Keep unrelated fixes on separate branches.
 
+Clean up after yourself. Once your PR is merged or closed, remove the
+worktree you created for it (`git worktree remove <path>`), delete its
+local branch, and delete any build directories you added elsewhere, such as
+sanitizer builds in the main checkout. Remove only what your task created;
+a worktree whose PR is still open stays.
+
 Commit and push the feature branch; open the PR against `develop` (a fix
 during a release targets its `release/0.Y` or `hotfix/0.Y.Z` branch
 instead, as RELEASING.md describes). Name the base explicitly, as in
