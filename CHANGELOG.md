@@ -1010,6 +1010,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Removed
 
+- `beers::core::Options::padm_time_limit` and `padm_max_iteration`, which
+  nothing set: a root PADM run's time is what the heuristic ledger grants
+  and its iteration limit is 200.
 - The guessed-cutoff sub-MIP and its option `bilevel_guessed_cutoff_submip`
   (now an unknown option), with its restart request, its LP-iteration line
   in the solving report and the stop channel of an inline sub-MIP (434

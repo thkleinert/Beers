@@ -30,8 +30,6 @@ namespace beers
         , verbose_(false)
         , padm_mode_(3)
         , padm_penalty_(0.0)
-        , padm_time_limit_(0.0)
-        , padm_max_iteration_(200)
         , padm_node_freq_(50)
         , presolve_("choose")
         , random_seed_(0)
@@ -54,13 +52,6 @@ namespace beers
       Options& verbose(bool v)                          { verbose_ = v;                          return *this; }
       Options& padm_mode(int v)                   { padm_mode_ = v;                   return *this; }
       Options& padm_penalty(Real v)               { padm_penalty_ = v;                return *this; }
-      /// Seconds for the PADM run.  0 is the SENTINEL "10% of the B&B limit"
-      /// (see KktHeuristics::padm_compute_root's time_cap), not "no time" --
-      /// pass a positive value to pin the cap.  Sub-second values are honest
-      /// here: the PADM-side setter this feeds takes Real, so 0.5 means half
-      /// a second rather than truncating to the sentinel.
-      Options& padm_time_limit(Real v)            { padm_time_limit_ = v;             return *this; }
-      Options& padm_max_iteration(Count v)        { padm_max_iteration_ = v;          return *this; }
       Options& padm_node_freq(int v)              { padm_node_freq_ = v;              return *this; }
       Options& presolve(const std::string& v)     { presolve_ = v;                    return *this; }
       Options& random_seed(int v)                 { random_seed_ = v;                 return *this; }
@@ -98,8 +89,6 @@ namespace beers
       bool  verbose()                            const { return verbose_; }
       int   padm_mode()                    const { return padm_mode_; }
       Real  padm_penalty()                 const { return padm_penalty_; }
-      Real  padm_time_limit()              const { return padm_time_limit_; }
-      Count padm_max_iteration()           const { return padm_max_iteration_; }
       int   padm_node_freq()               const { return padm_node_freq_; }
       const std::string& presolve()        const { return presolve_; }
       int   random_seed()                  const { return random_seed_; }
@@ -128,8 +117,6 @@ namespace beers
       /// upper-level objective is not linear)
       int   padm_mode_;
       Real  padm_penalty_;        //< Initial penalty (0 = scale-aware default)
-      Real  padm_time_limit_;     //< Seconds for a root PADM run (0: the heuristic ledger decides)
-      Count padm_max_iteration_;  //< ADM iteration cap for the PADM run
       int   padm_node_freq_;      //< Node-level PADM every K-th open node (K >= 1; the
                                    //  switch is the option bilevel_padm_node)
       /// HiGHS presolve string for the MAIN KKT model ("choose" = HiGHS
