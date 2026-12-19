@@ -33,9 +33,9 @@
 #include "parallel/HighsParallel.h"
 #include "mip/HighsCutPool.h"
 #include "beers/bnb/HighsDomain.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
-#include "beers/bnb/HighsMipWorker.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
+#include "beers/bnb/TreeWorker.h"
 #include "mip/HighsPseudocost.h"
 #include "mip/MipTimer.h"
 #include "util/HighsCDouble.h"
@@ -113,7 +113,7 @@ void HighsLpRelaxation::getCutPool(HighsInt& num_col, HighsInt& num_cut,
   }
 }
 
-void HighsLpRelaxation::LpRow::get(const HighsMipSolver& mipsolver,
+void HighsLpRelaxation::LpRow::get(const BranchAndBound& mipsolver,
                                    HighsInt& len, const HighsInt*& inds,
                                    const double*& vals) const {
   switch (origin) {
@@ -127,7 +127,7 @@ void HighsLpRelaxation::LpRow::get(const HighsMipSolver& mipsolver,
 }
 
 HighsInt HighsLpRelaxation::LpRow::getRowLen(
-    const HighsMipSolver& mipsolver) const {
+    const BranchAndBound& mipsolver) const {
   switch (origin) {
     case kCutPool:
       return mipsolver.mipdata_->cutpools[cutpoolindex].getRowLength(index);
@@ -141,7 +141,7 @@ HighsInt HighsLpRelaxation::LpRow::getRowLen(
 }
 
 bool HighsLpRelaxation::LpRow::isIntegral(
-    const HighsMipSolver& mipsolver) const {
+    const BranchAndBound& mipsolver) const {
   switch (origin) {
     case kCutPool:
       return mipsolver.mipdata_->cutpools[cutpoolindex].cutIsIntegral(index);
@@ -154,7 +154,7 @@ bool HighsLpRelaxation::LpRow::isIntegral(
 }
 
 double HighsLpRelaxation::LpRow::getMaxAbsVal(
-    const HighsMipSolver& mipsolver) const {
+    const BranchAndBound& mipsolver) const {
   switch (origin) {
     case kCutPool:
       return mipsolver.mipdata_->cutpools[cutpoolindex].getMaxAbsCutCoef(index);
@@ -234,7 +234,7 @@ double HighsLpRelaxation::slackUpper(HighsInt row,
   return kHighsInf;
 }
 
-HighsLpRelaxation::HighsLpRelaxation(const HighsMipSolver& mipsolver)
+HighsLpRelaxation::HighsLpRelaxation(const BranchAndBound& mipsolver)
     : mipsolver(mipsolver), lp_object_(lpsolver), worker_(nullptr) {
   setUpSolver();
   // Log output off, the MIP's seed, and the feasibility tolerances the MIP
@@ -547,7 +547,7 @@ double HighsLpRelaxation::computeBestEstimate(const HighsPseudocost& ps) const {
 }
 
 double HighsLpRelaxation::bestEstimate(
-    const HighsMipSolver& mipsolver, const HighsPseudocost& ps,
+    const BranchAndBound& mipsolver, const HighsPseudocost& ps,
     double objective,
     const std::vector<std::pair<HighsInt, double>>& fractionalints) {
   HighsCDouble estimate = objective;

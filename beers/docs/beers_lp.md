@@ -1057,7 +1057,7 @@ LP when no aggregated row is added, and the extended
 formulation LP, whose row duals give the aggregated row.
 
 So does the repair LP of a new integer-feasible point
-(`HighsMipSolverData::runCertificationRepair`): the first
+(`BranchAndBoundData::runCertificationRepair`): the first
 solve of a new repair LP carries the cold hint when it has no work cap.
 Its other solves are the repair route's: the warm re-solve from the held basis after the bound edits
 that fix the next candidate's integer columns and pair sides, and the cold
@@ -1648,7 +1648,7 @@ carries the cleanup hint and `kLpHintFaceLp`.
   leaves the node's point as copied when the session opened (the error path
   releases the engine state behind it), and the engine state a decline
   abandons stays alive until the next decline (`BeersLpRoute::retired`); a fully fixed node that no attempt answers is closed with its
-  bound kept in the global lower bound (`HighsMipSolverData::noteUnsolvedNode`;
+  bound kept in the global lower bound (`BranchAndBoundData::noteUnsolvedNode`;
   an exhausted tree then ends with status Unknown unless the incumbent is
   within the optimality limit of that bound); λ-cleanup keeps the raw
   values; the heuristics' auxiliary LPs (DVS, completion, polish, repair),
@@ -2293,7 +2293,7 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
     scan (`releaseKept`) still visit the kept states (0.04-0.85 s and
     0-0.70 s per run on these cells).
 - The total is published as `retainedBytes()` (atomic, readable from any
-  thread); `HighsMipSolverData::memoryStop` adds it over the workers' LPs to
+  thread); `BranchAndBoundData::memoryStop` adds it over the workers' LPs to
   the open-node estimate it compares with `bilevel_max_tree_memory`.
 - The tally counts `sizeof` of the engine (424; 448 before the holders-only
   liveness round moved the

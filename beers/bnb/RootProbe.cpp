@@ -27,8 +27,8 @@
 #include "beers/util/log_layout.hpp"
 #include "beers/bnb/HighsDomain.h"
 #include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsPseudocost.h"
 #include "parallel/HighsParallel.h"
 
@@ -54,7 +54,7 @@ double complLeverageFrac() {
 }
 }  // namespace
 
-RootProbe::RootProbe(HighsMipSolverData& mipdata, HighsLpRelaxation* rootlp)
+RootProbe::RootProbe(BranchAndBoundData& mipdata, HighsLpRelaxation* rootlp)
     : mipdata(mipdata),
       mipsolver(mipdata.mipsolver),
       rootlp(rootlp),
@@ -114,7 +114,7 @@ bool RootProbe::admitted() {
   // tree is empty (root processing, post-restart), and a single
   // pass is O(pairs) domain propagations plus warm-started LP re-solves.
   // A capping alternative to this entry gate was measured and rejected.
-  constexpr double budget = HighsMipSolverData::kComplProbeBudget;
+  constexpr double budget = BranchAndBoundData::kComplProbeBudget;
   // Per-pass budget: the first pass (numRestarts==0) gets the full limit;
   // each post-restart pass gets what is left of the cumulative limit,
   // floored at a small follow-up (max(1, limit/5)) because the post-restart
@@ -224,7 +224,7 @@ void RootProbe::orderPairs() {
   order = mipdata.complementarityProbeOrder();
   // Yield-stall limit, see complProbeStallLimit.
   const size_t total_pairs = pairs.size() + row_pairs.size();
-  stall_limit = HighsMipSolverData::complProbeStallLimit(total_pairs);
+  stall_limit = BranchAndBoundData::complProbeStallLimit(total_pairs);
 }
 
 void RootProbe::chooseWorkers() {

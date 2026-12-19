@@ -21,12 +21,12 @@
 #include "beers/lp_data/Highs.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "mip/HighsConflictPool.h"
-#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/BranchAndBound.h"
 
 class HighsDomain;
 struct HighsCutSet;
 class HighsPseudocost;
-class HighsMipWorker;
+class TreeWorker;
 
 #include "beers/bnb/DeferredSolution.h"
 #include "beers/bnb/FaceLaneState.h"
@@ -64,14 +64,14 @@ class HighsLpRelaxation {
     HighsInt age;
     HighsInt cutpoolindex;
 
-    void get(const HighsMipSolver& mipsolver, HighsInt& len,
+    void get(const BranchAndBound& mipsolver, HighsInt& len,
              const HighsInt*& inds, const double*& vals) const;
 
-    HighsInt getRowLen(const HighsMipSolver& mipsolver) const;
+    HighsInt getRowLen(const BranchAndBound& mipsolver) const;
 
-    bool isIntegral(const HighsMipSolver& mipsolver) const;
+    bool isIntegral(const BranchAndBound& mipsolver) const;
 
-    double getMaxAbsVal(const HighsMipSolver& mipsolver) const;
+    double getMaxAbsVal(const BranchAndBound& mipsolver) const;
 
     static LpRow cut(HighsInt index, HighsInt cutpoolindex) {
       return LpRow{kCutPool, index, 0, cutpoolindex};
@@ -79,7 +79,7 @@ class HighsLpRelaxation {
     static LpRow model(HighsInt index) { return LpRow{kModel, index, 0, -1}; }
   };
 
-  const HighsMipSolver& mipsolver;
+  const BranchAndBound& mipsolver;
   // The LP's solver object.  Its simplex solver is the one the MIP's
   // bilevel_simplex_solver selects; with the engine, the LP's class takes
   // the engine's routes (setUpSolver).
@@ -123,7 +123,7 @@ class HighsLpRelaxation {
   Status status;
   bool adjustSymBranchingCol;
   bool solved_first_lp;
-  HighsMipWorker* worker_;
+  TreeWorker* worker_;
   // The solve-work tally this relaxation's LPs book into (setWorkTally;
   // nullptr: none, as on every copy).
   beers::bnb::LpWorkTally* work_tally_ = nullptr;
@@ -174,7 +174,7 @@ class HighsLpRelaxation {
   bool checkDualProof() const;
 
  public:
-  HighsLpRelaxation(const HighsMipSolver& mip);
+  HighsLpRelaxation(const BranchAndBound& mip);
 
   HighsLpRelaxation(const HighsLpRelaxation& other);
   ~HighsLpRelaxation();
@@ -548,7 +548,7 @@ class HighsLpRelaxation {
     return false;
   }
 
-  void setMipWorker(HighsMipWorker& worker) { worker_ = &worker; };
+  void setMipWorker(TreeWorker& worker) { worker_ = &worker; };
 
   // The solve-work tally (beers/bnb/SolveWork.h) the joint LP, the face
   // lane and the recovery IPM book into, and that the node relaxation's
@@ -596,7 +596,7 @@ class HighsLpRelaxation {
   // The best estimate of a node from its relaxation objective and the
   // fractional integers of its point (computeBestEstimate of this LP's).
   static double bestEstimate(
-      const HighsMipSolver& mipsolver, const HighsPseudocost& ps,
+      const BranchAndBound& mipsolver, const HighsPseudocost& ps,
       double objective,
       const std::vector<std::pair<HighsInt, double>>& fractional);
 
@@ -812,7 +812,7 @@ class HighsLpRelaxation {
   // kError).
   void setWorkDeadline(double deadline) { solve_settings_.work_deadline = deadline; }
 
-  const HighsMipSolver& getMipSolver() const { return mipsolver; }
+  const BranchAndBound& getMipSolver() const { return mipsolver; }
 
   HighsInt getNumModelRows() const { return mipsolver.numRow(); }
 
@@ -940,18 +940,18 @@ class HighsLpRelaxation {
   static void bookRaceWork(const HighsOptions& options, const RaceOutcome& race,
                            bool lane_answer_used, double* lane_account,
                            const std::string& what);
-  static uint32_t rootRaceFinishHints(const HighsMipSolver& mipsolver);
+  static uint32_t rootRaceFinishHints(const BranchAndBound& mipsolver);
   // The reason shared by both races to stay out (nullptr: none): the
   // switch, an IPM request (mip_lp_solver), a sub-MIP, a restart, a model
   // without pairs, fewer than two threads, the size limit.
-  static const char* raceGateReason(const HighsMipSolver& mipsolver,
+  static const char* raceGateReason(const BranchAndBound& mipsolver,
                                     double num_nz);
   // Rows appended to the model after the strong-duality block's first LP
   // when its basis seeds the root (-1: the root was not seeded from it).
   void setRootSeedLaterRows(HighsInt n) { root_lp_.seed_later_rows = n; }
   // The gate of the strong-duality block's own LPs (the first LP, the
   // extended formulation), named `what` in the -V trace: raceGateReason.
-  static bool blockLpRaceEligible(const HighsMipSolver& mipsolver,
+  static bool blockLpRaceEligible(const BranchAndBound& mipsolver,
                                   const HighsLp& lp, const char* what);
   // Whether the next run() would race: the same gate, evaluated on the
   // current basis and mip_lp_solver, without the -V "not racing" line.

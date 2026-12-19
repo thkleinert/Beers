@@ -30,7 +30,7 @@
 #include "lp_data/HighsSolution.h"
 #include "mip/HighsCliqueTable.h"
 #include "mip/HighsImplications.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsObjectiveFunction.h"
 #include "mip/MipTimer.h"
 #include "beers/presolve/HighsPostsolveStack.h"

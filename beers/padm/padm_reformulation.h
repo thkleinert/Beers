@@ -199,7 +199,7 @@ namespace beers
        *  The host hands over the EFFECTIVE primal boxes -- the presolved
        *  model's bounds mapped back to original space -- which hold at every
        *  feasible point of the KKT model while its complementarity pairs are
-       *  alive (HighsMipSolverData::computeEffectiveOrigBounds).  Same
+       *  alive (BranchAndBoundData::computeEffectiveOrigBounds).  Same
        *  TIGHTEN-ONLY contract and the same "output is only a candidate"
        *  soundness scope as restrict_dual_columns.  Must be called after
        *  build_models(); returns the number of columns actually tightened.

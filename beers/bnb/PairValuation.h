@@ -10,8 +10,8 @@
  * the row-wise matrix view the row pairs' activities are summed over.
  *
  * Both types are views: they hold pointers to data owned elsewhere
- * (HighsMipSolverData's current model and its row-wise matrix ARstart_,
- * ARindex_, ARvalue_; HighsMipSolverData::pairValuation hands them out) and
+ * (BranchAndBoundData's current model and its row-wise matrix ARstart_,
+ * ARindex_, ARvalue_; BranchAndBoundData::pairValuation hands them out) and
  * are cheap to copy.  A view is valid while the data it points to is not
  * rebuilt (runSetup builds the row-wise matrix, a restart rebuilds it).
  */
@@ -56,7 +56,7 @@ class PairValuation {
   // Flat index space over the complementarity pairs: [0, pairs.size()) are
   // the column pairs, the rest are the row pairs.  Callers that need to
   // score or branch on individual pairs iterate this; callers that only need
-  // a verdict use HighsMipSolverData::complementarityFeasible.
+  // a verdict use BranchAndBoundData::complementarityFeasible.
   HighsInt numPairs() const {
     return static_cast<HighsInt>(model_->bilevel_.pairs.size() +
                                  model_->bilevel_.row_pairs.size());

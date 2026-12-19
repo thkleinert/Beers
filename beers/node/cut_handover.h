@@ -22,7 +22,7 @@
 #include <vector>
 
 class HighsDomain;
-class HighsMipWorker;
+class TreeWorker;
 class HighsLp;
 namespace beers {
 namespace bnb {
@@ -38,7 +38,7 @@ std::vector<uint8_t> nodeCutDualMask(const HighsLp& model,
 // Separates the worker's and the global cut pool at the relaxation's last
 // point, hands the rows it supports over through acceptCuts, releases the
 // others, and ages the worker's pool.
-void separateCutsForRelaxation(HighsMipWorker& worker, HighsDomain& localdom,
+void separateCutsForRelaxation(TreeWorker& worker, HighsDomain& localdom,
                                NodeRelaxation& relaxation);
 
 }  // namespace beers

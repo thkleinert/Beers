@@ -120,7 +120,7 @@ incremental activity tracking. This is the maximal-diff option.
 **(ii) Exit-time affine map** — keep pairs concrete in the original space,
 relax the member guards, and rebuild each side at the presolve boundary via
 `HighsPostsolveStack::buildAffinePrimalMap` (`HighsPostsolveStack.cpp:1399-1659`),
-the machinery `remapSdTemplate` already uses (`HighsMipSolverData.cpp:5930-5931`).
+the machinery `remapSdTemplate` already uses (`BranchAndBoundData.cpp:5930-5931`).
 Assessment of reuse: the map is exactly right for what it does — it composes
 `LinearTransform`, `FreeColSubstitution`, `DoubletonEquation`, `FixedCol`,
 `SlackColSubstitution` transitively and poisons the piecewise recoveries
@@ -128,7 +128,7 @@ Assessment of reuse: the map is exactly right for what it does — it composes
 is the wrong *authority* for pairs, for two reasons. First, an unmappable SD
 link may be dropped (dropping a cut is sound); an unmappable **pair may not**
 — dropping a pair relaxes the model, which today's remap already does in its
-defensive `zero_set_changed` path (`HighsMipSolverData.cpp:3103-3120`, with
+defensive `zero_set_changed` path (`BranchAndBoundData.cpp:3103-3120`, with
 the "final solve re-checks" caveat) and which expression pairs exist to make
 unnecessary, not more frequent. Second, in-presolve consumers
 (`complementarityBoundTighten`'s rules, release logic) would lose all
@@ -214,7 +214,7 @@ step 0 measures how much of the row-side gap multi-step composition recovers.
   dual side through `newRowIndex`), live reference bounds, side flips under
   scaling.
 - **At the MIP boundary**: `remapComplementarityPairs`
-  (`HighsMipSolverData.cpp:3052-3270`) currently rebuilds *everything* from
+  (`BranchAndBoundData.cpp:3052-3270`) currently rebuilds *everything* from
   the immutable original pairs via cumulative index inverses
   (`buildPresolvedColMap`, `getOrigRowsIndex`) — the right rule when nothing
   is ever repointed (raw-index contract, bug class 2: never remap from
@@ -233,7 +233,7 @@ step 0 measures how much of the row-side gap multi-step composition recovers.
   then composes for the same reason row pairs do.
 - **Original space is never touched**: `orig_model_->bilevel_` keeps the
   concrete original pairs, so the final-solution cross-check
-  (`HighsMipSolver.cpp:1887-1975`) and `solutionFeasible` on original-space
+  (`BranchAndBound.cpp:1887-1975`) and `solutionFeasible` on original-space
   MIP starts keep their current semantics unchanged.
 
 ## 3. Consumers: what must change, and how
@@ -337,7 +337,7 @@ activities rather than rescanning `ARstart_/ARvalue_` per pair.
 
 ### 3.3 The complementarity probe
 
-`probePass` (`HighsMipSolverData.cpp:1714` ff) evaluates pair sides by
+`probePass` (`BranchAndBoundData.cpp:1714` ff) evaluates pair sides by
 temporarily applying `HighsDomainChange`s: the column loop builds
 `s_pin = {bv, s, kLower/kUpper}` and `evalSide({0.0, lam, kUpper})`
 (`:2131-2200`); the **row loop already builds row pins**
@@ -395,14 +395,14 @@ design since repointed pairs stay in the vectors.
 The SD template's `links` are a different structure (one per follower row),
 but their remap is the tree's precedent for affine multiplier survival: `u_col`
 may come back from `buildAffinePrimalMap` as `u_scale·z + u_shift` and the link
-carries that (`SdTemplateRemapper` in `HighsMipSolverData.cpp`; whole-channel
+carries that (`SdTemplateRemapper` in `BranchAndBoundData.cpp`; whole-channel
 disable if any `u` goes multi-term or poisoned).
 
 ### 3.6 remapComplementarityPairs
 
 Covered in §2.4. Summary of the concrete change: keep the column-pair path
 (rebuild-from-original, zero-set and bound-aware defences at
-`HighsMipSolverData.cpp:3103-3120`) as is; change the row-pair channel's
+`BranchAndBoundData.cpp:3103-3120`) as is; change the row-pair channel's
 authority to the presolve-maintained vector with validate-and-re-derive
 (side metadata re-derivation already exists at `:3197-3223`). Two existing
 limitations become load-bearing and must be finished first:
@@ -443,10 +443,10 @@ limitations become load-bearing and must be finished first:
 ### 3.8 The long tail
 
 - **Incumbent gate**: `solutionFeasible` evaluates row-pair residuals from
-  row activities already (`HighsMipSolver.cpp:2382-2417`); a row-typed dual
+  row activities already (`BranchAndBound.cpp:2382-2417`); a row-typed dual
   side is the same evaluation. This gate covers every incumbent source
   including MIP starts.
-- **Fixed-model final LP** (`HighsMipSolverData.cpp:3759-3813`): pins the
+- **Fixed-model final LP** (`BranchAndBoundData.cpp:3759-3813`): pins the
   victim side; the row-pin path exists (`:3783-3800`), the dual-side pin
   gains a row case.
 - **Heuristics**: all primal heuristics are disabled wholesale under pairs
@@ -487,7 +487,7 @@ limitations become load-bearing and must be finished first:
 3. **Linear transforms (scaling/shifting) of a member** — currently blocked
    for bound-aware primals (`colBoundPairPrimal`, `:233-240`) and via the
    implied-integer shift guard (`:625-629`), with `origColTransformed` as the
-   remap's last-line defence (`HighsMipSolverData.cpp:3108-3120`). For a
+   remap's last-line defence (`BranchAndBoundData.cpp:3108-3120`). For a
    row-carried side these are already legal today (the row-pair contract);
    generalizing the primal column side to a carrier row inherits that
    legality. The zero-set/`origColTransformed` drop-defences then protect a

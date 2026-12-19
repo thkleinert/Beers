@@ -15,8 +15,8 @@
 #include "../extern/pdqsort/pdqsort.h"
 #include "mip/HighsCutPool.h"
 #include "beers/bnb/HighsDomain.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "parallel/HighsCombinable.h"
 #include "parallel/HighsParallel.h"
 #include "beers/presolve/HighsPostsolveStack.h"
@@ -679,7 +679,7 @@ bool HighsCliqueTable::processNewEdge(HighsDomain& globaldom, CliqueVar v1,
   }
 }
 
-void HighsCliqueTable::addClique(const HighsMipSolver& mipsolver,
+void HighsCliqueTable::addClique(const BranchAndBound& mipsolver,
                                  CliqueVar* cliquevars, HighsInt numcliquevars,
                                  bool equality, HighsInt origin) {
   HighsDomain& globaldom = mipsolver.mipdata_->getDomain();
@@ -824,13 +824,13 @@ void HighsCliqueTable::fixLastActiveAndRemove(HighsDomain& globaldom,
 
 // True when the solve has a time limit and its clock has passed it.  Clique
 // extraction then gives up; the solve stops at its next limit check.
-static bool pastTimeLimit(const HighsMipSolver& mipsolver) {
+static bool pastTimeLimit(const BranchAndBound& mipsolver) {
   return mipsolver.options_mip_->time_limit < kHighsInf &&
          mipsolver.timer_.read() >= mipsolver.options_mip_->time_limit;
 }
 
 void HighsCliqueTable::extractCliques(
-    const HighsMipSolver& mipsolver, std::vector<HighsInt>& inds,
+    const BranchAndBound& mipsolver, std::vector<HighsInt>& inds,
     std::vector<double>& vals, std::vector<int8_t>& complementation, double rhs,
     HighsInt nbin, std::vector<HighsInt>& perm, std::vector<CliqueVar>& clique,
     double feastol) {
@@ -1004,7 +1004,7 @@ void HighsCliqueTable::cliquePartition(std::vector<CliqueVar>& clqVars,
 void HighsCliqueTable::cliquePartition(const std::vector<double>& objective,
                                        std::vector<CliqueVar>& clqVars,
                                        std::vector<HighsInt>& partitionStart,
-                                       const HighsMipSolver* mipsolver) {
+                                       const BranchAndBound* mipsolver) {
   randgen.shuffle(clqVars.data(), clqVars.size());
 
   pdqsort_branchless(clqVars.begin(), clqVars.end(),
@@ -1270,7 +1270,7 @@ bool HighsCliqueTable::foundCover(HighsDomain& globaldom, CliqueVar v1,
   return true;
 }
 
-void HighsCliqueTable::extractCliquesFromCut(const HighsMipSolver& mipsolver,
+void HighsCliqueTable::extractCliquesFromCut(const BranchAndBound& mipsolver,
                                              const HighsInt* inds,
                                              const double* vals, HighsInt len,
                                              double rhs) {
@@ -1467,7 +1467,7 @@ void HighsCliqueTable::extractCliquesFromCut(const HighsMipSolver& mipsolver,
   }
 }
 
-void HighsCliqueTable::extractCliques(HighsMipSolver& mipsolver,
+void HighsCliqueTable::extractCliques(BranchAndBound& mipsolver,
                                       bool transformRows) {
   std::vector<HighsInt> inds;
   std::vector<double> vals;
@@ -1578,7 +1578,7 @@ void HighsCliqueTable::extractCliques(HighsMipSolver& mipsolver,
   }
 }
 
-void HighsCliqueTable::extractObjCliques(HighsMipSolver& mipsolver) {
+void HighsCliqueTable::extractObjCliques(BranchAndBound& mipsolver) {
   HighsInt nbin =
       mipsolver.mipdata_->objectiveFunction.getNumBinariesInObjective();
   if (nbin <= 1) return;
@@ -1808,7 +1808,7 @@ void HighsCliqueTable::vertexInfeasible(HighsDomain& globaldom, HighsInt col,
   processInfeasibleVertices(globaldom);
 }
 
-void HighsCliqueTable::separateCliques(const HighsMipSolver& mipsolver,
+void HighsCliqueTable::separateCliques(const BranchAndBound& mipsolver,
                                        const std::vector<double>& sol,
                                        HighsCutPool& cutpool, double feastol,
                                        HighsRandom& randgen,

@@ -29,8 +29,8 @@
 #include "util/HighsInt.h"
 
 class HighsDomain;
-class HighsMipSolver;
-struct HighsMipSolverData;
+class BranchAndBound;
+struct BranchAndBoundData;
 
 namespace beers {
 namespace bnb {
@@ -201,7 +201,7 @@ ProbeValueVerdict probeValueVerdict(const ProbeValueVerdictInput& in);
 // guards it).
 class ProbePass {
  public:
-  ProbePass(HighsMipSolverData& mipdata, HighsDomain& dom,
+  ProbePass(BranchAndBoundData& mipdata, HighsDomain& dom,
             HighsLpRelaxation* lp, double cutoff,
             const std::vector<size_t>& order, size_t stall_limit,
             std::atomic<bool>& cancel, std::vector<HighsDomainChange>& out,
@@ -319,8 +319,8 @@ class ProbePass {
                       double z, bool proof);
 
   // --- The arguments of the pass.
-  HighsMipSolverData& mipdata;
-  HighsMipSolver& mipsolver;
+  BranchAndBoundData& mipdata;
+  BranchAndBound& mipsolver;
   HighsDomain& dom;
   // The pass's LP; the pre-sniff points it at its copy while it runs.
   HighsLpRelaxation* lp;

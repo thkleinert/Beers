@@ -30,7 +30,7 @@ namespace beers {
 // INDEX-SPACE CONTRACT.  Everything in here is expressed in THIS model's
 // column/row space, not the original instance space (that is InstanceData's
 // job, and it is a different space).  Every member must carry an explicit
-// presolve remap, run from HighsMipSolverData::runMipPresolve, plus a
+// presolve remap, run from BranchAndBoundData::runMipPresolve, plus a
 // published_num_col stamp its consumers check before reading an index --
 // sd_capbound has remapCapBoundLinks(),
 // sd_template has remapSdTemplate(), which re-derives it from the
@@ -267,7 +267,7 @@ struct ComplementarityPair {
 //
 // bound_val is the row's model bound ON THE at_upper SIDE, valid whenever
 // this HighsLp is AT REST (registration time; the presolved model after
-// HighsMipSolverData::remapComplementarityPairs; the original model
+// BranchAndBoundData::remapComplementarityPairs; the original model
 // always).  Unlike a column pair's bound_val it is NOT frozen across
 // presolve: member columns are protected from every linear transform, but
 // member ROWS are legitimately REWRITTEN by presolve (substitution shifts,
@@ -307,7 +307,7 @@ struct BilevelAnnotations {
   // where s_i is `first`'s residual from one of its own bounds (see
   // ComplementarityPair).  Triggers MIP solver routing and native
   // complementarity branching.
-  // Remapped by HighsMipSolverData::remapComplementarityPairs().
+  // Remapped by BranchAndBoundData::remapComplementarityPairs().
   std::vector<ComplementarityPair> pairs;
   // Row-based pairs (row_i, lambda_i): the residual of inequality row_i
   // from the pair's reference bound (see ComplementarityRowPair) is
@@ -321,7 +321,7 @@ struct BilevelAnnotations {
   // z-free strong-duality template, installed by the bilevel wrapper's
   // setup_sd_aggregate_root_template and consumed ONLY by
   // SdRootAggregate at the MIP root.  Survives presolve as a mapped
-  // column list, via HighsMipSolverData::remapSdTemplate's affine
+  // column list, via BranchAndBoundData::remapSdTemplate's affine
   // transform.  Unlike the two members above it has no published_num_col
   // stamp: it is re-derived from the immutable original at every presolve
   // round, so a width comparison would not describe it.
@@ -329,7 +329,7 @@ struct BilevelAnnotations {
 
   // Wall time the bilevel wrapper spent BEFORE Highs::run() started the
   // MIP clock (instance load, KKT reformulation + UL/LL presolve, cut and
-  // heuristic setup).  Consumed by HighsMipSolver::cleanupSolve, which
+  // heuristic setup).  Consumed by BranchAndBound::cleanupSolve, which
   // folds `total` into the solving report's headline Timing figure and
   // prints one sub-line per (label, seconds) phase.  Reporting-only
   // metadata: it carries no model indices, so it is deliberately NOT part
@@ -429,7 +429,7 @@ struct BilevelAnnotations {
   //
   // It carries no indices, so like from_driver it is not part of empty()
   // and needs no presolve remap.  Its readers ask the ORIGINAL model
-  // (HighsMipSolver::orig_model_), which no presolve round and no restart
+  // (BranchAndBound::orig_model_), which no presolve round and no restart
   // rebuilds; a sub-MIP's original model is the copy solveSubMip builds,
   // which inherits the mark (HighsPrimalHeuristics::solveSubMip).
   bool sd_exact_rows = false;

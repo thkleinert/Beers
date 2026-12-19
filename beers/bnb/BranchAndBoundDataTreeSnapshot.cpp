@@ -5,9 +5,9 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsMipSolverData written for Beers: the terminal footer's
+// Members of BranchAndBoundData written for Beers: the terminal footer's
 // tree snapshot and the terminal styling of the log table.  The members of
-// HiGHS origin are in beers/bnb/HighsMipSolverData.cpp.
+// HiGHS origin are in beers/bnb/BranchAndBoundData.cpp.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -15,7 +15,7 @@
 #include <string>
 
 #include "beers/util/log_layout.hpp"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 // The terminal footer's tree snapshot (and BEERS_BNB_PLOT's data point), four
 // times a second, whether or not a table row prints: between rows it is what
@@ -23,7 +23,7 @@
 // dive does not freeze it, after every node the serial search evaluates --
 // `unflushed_nodes` is that search's count not yet added to num_nodes.
 // Cheap when not due: a timer read and a comparison.
-void HighsMipSolverData::publishTreeSnapshot(const int solution_source,
+void BranchAndBoundData::publishTreeSnapshot(const int solution_source,
                                              const int64_t unflushed_nodes) {
   if (mipsolver.submip || root_eval_active_ ||
       mipsolver.options_mip_->timeless_log ||
@@ -98,7 +98,7 @@ void HighsMipSolverData::publishTreeSnapshot(const int solution_source,
 // '|' borders as dim thin rules, so the column names are what the eye reads.
 // Same columns, same widths ("│" is one column); piped output keeps the
 // ASCII form.
-beers::bnb::DisplayHeader HighsMipSolverData::displayHeader(
+beers::bnb::DisplayHeader BranchAndBoundData::displayHeader(
     const std::string& hdr0, const std::string& hdr1) const {
   // The first header of a bilevel run sits right under the
   // Branch-and-bound title, as every block's rows do under theirs.
@@ -120,7 +120,7 @@ beers::bnb::DisplayHeader HighsMipSolverData::displayHeader(
   return beers::bnb::DisplayHeader{under_title ? "" : "\n", h0, h1};
 }
 
-beers::bnb::DisplayRowStyle HighsMipSolverData::displayRowStyle(
+beers::bnb::DisplayRowStyle BranchAndBoundData::displayRowStyle(
     const int solution_source) const {
   const bool styled = beers::util::log_styled() &&
                       mipsolver.model_->bilevel_.from_bilevel_driver();

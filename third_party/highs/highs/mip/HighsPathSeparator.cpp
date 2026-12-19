@@ -13,7 +13,7 @@
 #include "mip/HighsCutGeneration.h"
 #include "mip/HighsLpAggregator.h"
 #include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsTransformedLp.h"
 
 enum class RowType : int8_t {
@@ -27,7 +27,7 @@ void HighsPathSeparator::separateLpSolution(HighsLpRelaxation& lpRelaxation,
                                             HighsLpAggregator& lpAggregator,
                                             HighsTransformedLp& transLp,
                                             HighsCutPool& cutpool) {
-  const HighsMipSolver& mip = lpRelaxation.getMipSolver();
+  const BranchAndBound& mip = lpRelaxation.getMipSolver();
   const HighsLpRelaxation::ModelView lp = lpRelaxation.getModelView();
   const HighsLpRelaxation::MatrixView a = lpRelaxation.getMatrixView();
   const HighsLpRelaxation::Solution lpSolution = lpRelaxation.getSolution();

@@ -2,9 +2,9 @@
 
 The design distilled to its load-bearing, measured facts.  Code:
 `beers/bnb/SdRootAggregate.cpp/.h` (derivation + delivery), the
-`finalizeRootModel()` phase, which `HighsMipSolver::run` invokes right
+`finalizeRootModel()` phase, which `BranchAndBound::run` invokes right
 after it prints the presolve wall-clock line (moved out of the tail of
-`HighsMipSolverData::runMipPresolve` on 2026-09-20 so the log reads
+`BranchAndBoundData::runMipPresolve` on 2026-09-20 so the log reads
 presolve -- with its total -- then extended formulation, and so the EF
 solve is no longer charged to the presolve figure printed above it; the
 restart rebuild and the presolve-only API path call it themselves), and the

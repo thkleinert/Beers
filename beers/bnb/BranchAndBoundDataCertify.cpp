@@ -5,9 +5,9 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsMipSolverData written for Beers: the user-solution
+// Members of BranchAndBoundData written for Beers: the user-solution
 // certifier, and the certification repair LP (beers/bnb/RepairLp.h).  The
-// members of HiGHS origin are in beers/bnb/HighsMipSolverData.cpp.
+// members of HiGHS origin are in beers/bnb/BranchAndBoundData.cpp.
 #include <algorithm>
 #include <memory>
 #include <vector>
@@ -17,7 +17,7 @@
 #include "beers/bnb/LambdaCleanup.h"
 #include "beers/bnb/RepairLp.h"
 #include "lp_data/HighsLpUtils.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 using namespace beers::bnb;
 
@@ -25,9 +25,9 @@ UserSolutionState::UserSolutionState()
     : user_solution_cleanup_worker_(new LambdaCleanupWorker()) {}
 UserSolutionState::~UserSolutionState() = default;
 
-bool HighsMipSolverData::userSolutionCertifierCallback(
+bool BranchAndBoundData::userSolutionCertifierCallback(
     void* mipdata, const std::vector<double>& sol) {
-  HighsMipSolverData& md = *static_cast<HighsMipSolverData*>(mipdata);
+  BranchAndBoundData& md = *static_cast<BranchAndBoundData*>(mipdata);
   // The certification's deterministic cost -- the dual-repair LP's simplex
   // ticks -- reported back to the caller (HighsCallbackInput::
   // user_solution_cert_ticks), so it can budget certifications in work
@@ -49,7 +49,7 @@ bool HighsMipSolverData::userSolutionCertifierCallback(
 // The incumbent gate (addIncumbent) is deliberately NOT part of it: it mutates
 // the search, and a certified point that it declines for not improving cannot
 // be beaten by anything behind it anyway.
-bool HighsMipSolverData::certifyUserSolution(
+bool BranchAndBoundData::certifyUserSolution(
     const std::vector<double>& user_solution) {
   // A point is certified column by column against the original model, so
   // one of another width cannot be read at all: decline it.  (A point
@@ -246,7 +246,7 @@ bool HighsMipSolverData::certifyUserSolution(
 // primal feasible point, which then replaces solution (pinned columns
 // snapped to their pin value); the caller checks it again.  With -V, trace
 // receives the repair's line.
-bool HighsMipSolverData::runCertificationRepair(HighsSolution& solution,
+bool BranchAndBoundData::runCertificationRepair(HighsSolution& solution,
                                                 const double repair_tick_cap,
                                                 char* trace,
                                                 const size_t trace_size) {
@@ -484,7 +484,7 @@ namespace bnb {
 // The repair LP's settings.  Every setting has a neutral meaning; the
 // limits (wall time, work cap) are per solve (transformNewIntegerFeasible-
 // Solution).
-static LpSettings repairLpSettings(const HighsMipSolver& mipsolver) {
+static LpSettings repairLpSettings(const BranchAndBound& mipsolver) {
   LpSettings settings;
   settings.output = LpToggle::kOff;
   // Set primal feasibility tolerance for LP solves according to
@@ -520,7 +520,7 @@ static LpSettings repairLpSettings(const HighsMipSolver& mipsolver) {
 // bounds, and solutionFeasible re-checks it on the result) and the given
 // bounds.  nullptr when no LP could be set up (the repair then fails).
 std::unique_ptr<BeersObjectLp> newRepairLp(
-    const HighsMipSolver& mipsolver, const std::vector<double>& col_lower,
+    const BranchAndBound& mipsolver, const std::vector<double>& col_lower,
     const std::vector<double>& col_upper, const std::vector<double>& row_lower,
     const std::vector<double>& row_upper) {
   // The repair LP is a routed LP: its cold solve carries the cold hint

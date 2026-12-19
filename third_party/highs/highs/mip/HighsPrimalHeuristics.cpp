@@ -18,7 +18,7 @@
 #include "mip/HighsCutGeneration.h"
 #include "mip/HighsDomainChange.h"
 #include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "mip/MipTimer.h"
 #include "util/HighsHash.h"
 #include "util/HighsIntegers.h"
@@ -33,7 +33,7 @@
 #define FP_32BIT_VOLATILE
 #endif
 
-HighsPrimalHeuristics::HighsPrimalHeuristics(HighsMipSolver& mipsolver)
+HighsPrimalHeuristics::HighsPrimalHeuristics(BranchAndBound& mipsolver)
     : mipsolver(mipsolver),
       successObservations(0.0),
       numSuccessObservations(0),
@@ -76,7 +76,7 @@ void HighsPrimalHeuristics::setupIntCols() {
 }
 
 bool HighsPrimalHeuristics::solveSubMip(
-    HighsMipWorker& worker, HighsLp lp, const HighsBasis& basis,
+    TreeWorker& worker, HighsLp lp, const HighsBasis& basis,
     double fixingRate, std::vector<double> colLower,
     std::vector<double> colUpper, HighsInt maxleaves, HighsInt maxnodes,
     HighsInt stallnodes) {
@@ -142,8 +142,8 @@ bool HighsPrimalHeuristics::solveSubMip(
     mipsolver.profiling_->start(kMipClockSubMipSolve);
   }
   mipsolver.profiling_->solveCall("MIP", mipsolver.submip);
-  // Create HighsMipSolver instance for sub-MIP
-  HighsMipSolver submipsolver(*mipsolver.callback_, submipoptions, submip,
+  // Create BranchAndBound instance for sub-MIP
+  BranchAndBound submipsolver(*mipsolver.callback_, submipoptions, submip,
                               solution, true, mipsolver.submip_level + 1);
   submipsolver.pair_lineage =
       submipsolver.pair_lineage || mipsolver.pair_lineage;
@@ -223,7 +223,7 @@ bool HighsPrimalHeuristics::solveSubMip(
     mipsolver.profiling_->start(kSolveTime, restart);
   }
   // 22/07/25: Seems impossible for submipsolver.mipdata_ to be a null
-  // pointer after calling HighsMipSolver::run(), and assert isn't
+  // pointer after calling BranchAndBound::run(), and assert isn't
   // triggered for anything in ctest, but use direct test of
   // submipsolver.termination_status_, rather than
   // submipsolver.mipdata_.terminatorTerminated()
@@ -279,7 +279,7 @@ bool HighsPrimalHeuristics::solveSubMip(
 }
 
 double HighsPrimalHeuristics::determineTargetFixingRate(
-    HighsMipWorker& worker) {
+    TreeWorker& worker) {
   double lowFixingRate = 0.6;
   double highFixingRate = 0.6;
 
@@ -325,7 +325,7 @@ class HeuristicNeighbourhood {
   HighsInt numTotal;
 
  public:
-  HeuristicNeighbourhood(const HighsMipSolver& mipsolver, HighsDomain& localdom)
+  HeuristicNeighbourhood(const BranchAndBound& mipsolver, HighsDomain& localdom)
       : localdom(localdom),
         numFixed(0),
         startCheckedChanges(localdom.getDomainChangeStack().size()),
@@ -361,7 +361,7 @@ class HeuristicNeighbourhood {
   }
 };
 
-void HighsPrimalHeuristics::rootReducedCost(HighsMipWorker& worker) {
+void HighsPrimalHeuristics::rootReducedCost(TreeWorker& worker) {
   // An incumbent found since the last root LP evaluation (the CLNS ladder,
   // say) can leave the global domain infeasible; localdom's backtrack would
   // clear that inherited infeasibility and leave stale activities (#459)
@@ -445,7 +445,7 @@ static double calcFixVal(double rootchange, double fracval, double cost) {
     return std::floor(fracval + 0.5);
 }
 
-void HighsPrimalHeuristics::RENS(HighsMipWorker& worker,
+void HighsPrimalHeuristics::RENS(TreeWorker& worker,
                                  const std::vector<double>& tmp) {
   // return if domain is infeasible
   if (worker.getGlobalDomain().infeasible()) return;
@@ -725,7 +725,7 @@ retry:
   worker.getHeurLpIterations() += heur.getLocalLpIterations();
 }
 
-void HighsPrimalHeuristics::RINS(HighsMipWorker& worker,
+void HighsPrimalHeuristics::RINS(TreeWorker& worker,
                                  const std::vector<double>& relaxationsol) {
   // return if domain is infeasible
   if (worker.getGlobalDomain().infeasible()) return;
@@ -1048,7 +1048,7 @@ retry:
   worker.getHeurLpIterations() += heur.getLocalLpIterations();
 }
 
-bool HighsPrimalHeuristics::tryRoundedPoint(HighsMipWorker& worker,
+bool HighsPrimalHeuristics::tryRoundedPoint(TreeWorker& worker,
                                             const std::vector<double>& point,
                                             const int solution_source) {
   HighsDomain localdom = worker.getGlobalDomain();
@@ -1142,7 +1142,7 @@ bool HighsPrimalHeuristics::tryRoundedPoint(HighsMipWorker& worker,
 }
 
 bool HighsPrimalHeuristics::linesearchRounding(
-    HighsMipWorker& worker, const std::vector<double>& point1,
+    TreeWorker& worker, const std::vector<double>& point1,
     const std::vector<double>& point2, const int solution_source) {
   std::vector<double> roundedpoint;
 
@@ -1198,7 +1198,7 @@ bool HighsPrimalHeuristics::linesearchRounding(
 }
 
 void HighsPrimalHeuristics::randomizedRounding(
-    HighsMipWorker& worker, const std::vector<double>& relaxationsol) {
+    TreeWorker& worker, const std::vector<double>& relaxationsol) {
   if (relaxationsol.size() != static_cast<size_t>(mipsolver.numCol())) return;
 
   HighsDomain localdom = worker.getGlobalDomain();
@@ -1286,7 +1286,7 @@ void HighsPrimalHeuristics::randomizedRounding(
   }
 }
 
-void HighsPrimalHeuristics::shifting(HighsMipWorker& worker,
+void HighsPrimalHeuristics::shifting(TreeWorker& worker,
                                      const std::vector<double>& relaxationsol) {
   if (relaxationsol.size() != static_cast<size_t>(mipsolver.numCol())) return;
 
@@ -1547,7 +1547,7 @@ void HighsPrimalHeuristics::shifting(HighsMipWorker& worker,
   }
 }
 
-void HighsPrimalHeuristics::ziRound(HighsMipWorker& worker,
+void HighsPrimalHeuristics::ziRound(TreeWorker& worker,
                                     const std::vector<double>& relaxationsol) {
   // if (mipsolver.submip) return;
   if (relaxationsol.size() != static_cast<size_t>(mipsolver.numCol())) return;
@@ -1660,7 +1660,7 @@ void HighsPrimalHeuristics::ziRound(HighsMipWorker& worker,
   trySolution(current_relax_solution, kSolutionSourceZiRound, worker);
 }
 
-void HighsPrimalHeuristics::feasibilityPump(HighsMipWorker& worker) {
+void HighsPrimalHeuristics::feasibilityPump(TreeWorker& worker) {
   // LP relaxation instantiation
   HighsLpRelaxation lprelax(worker.getLpRelaxation());
   lprelax.setMipWorker(worker);
@@ -1777,7 +1777,7 @@ void HighsPrimalHeuristics::feasibilityPump(HighsMipWorker& worker) {
   }
 }
 
-void HighsPrimalHeuristics::centralRounding(HighsMipWorker& worker) {
+void HighsPrimalHeuristics::centralRounding(TreeWorker& worker) {
   if (mipsolver.mipdata_->analyticCenter.size() !=
       static_cast<size_t>(mipsolver.numCol()))
     return;
@@ -1869,7 +1869,7 @@ void HighsPrimalHeuristics::clique() {
 bool HighsPrimalHeuristics::addIncumbent(const std::vector<double>& sol,
                                          double solobj,
                                          const int solution_source,
-                                         HighsMipWorker& worker) {
+                                         TreeWorker& worker) {
   if (mipsolver.mipdata_->parallelLockActive()) {
     return worker.addIncumbent(sol, solobj, solution_source);
   } else {
@@ -1879,7 +1879,7 @@ bool HighsPrimalHeuristics::addIncumbent(const std::vector<double>& sol,
 
 bool HighsPrimalHeuristics::trySolution(const std::vector<double>& solution,
                                         const int solution_source,
-                                        HighsMipWorker& worker) {
+                                        TreeWorker& worker) {
   if (mipsolver.mipdata_->parallelLockActive()) {
     return worker.trySolution(solution, solution_source);
   } else {
@@ -1887,8 +1887,8 @@ bool HighsPrimalHeuristics::trySolution(const std::vector<double>& solution,
   }
 }
 
-void HighsPrimalHeuristics::flushStatistics(HighsMipSolver& mipsolver,
-                                            HighsMipWorker& worker) {
+void HighsPrimalHeuristics::flushStatistics(BranchAndBound& mipsolver,
+                                            TreeWorker& worker) {
   int64_t total_repair_lp;
   int64_t total_repair_lp_feasible;
   int64_t total_repair_lp_iterations;

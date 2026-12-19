@@ -1528,7 +1528,7 @@ class Highs {
   }
   // Stop the next MIP solves once their LP iterations reach `limit`, and cap
   // each of their simplex solves at the iterations left
-  // (HighsMipSolver::submip_lp_iteration_limit); the int64_t maximum (the
+  // (BranchAndBound::submip_lp_iteration_limit); the int64_t maximum (the
   // default) removes the limit.  No effect on an LP solve.
   void setMipLpIterationLimit(const int64_t limit) {
     mip_lp_iteration_limit_ = limit;

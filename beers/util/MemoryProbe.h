@@ -10,7 +10,7 @@
  *
  * Linux only; everywhere else the probe reports "unknown" (infinite
  * headroom) and the stop never fires.  A reading costs two or three small
- * /proc reads, so callers rate-limit it (see HighsMipSolverData::checkLimits).
+ * /proc reads, so callers rate-limit it (see BranchAndBoundData::checkLimits).
  */
 #ifndef BEERS_UTIL_MEMORY_PROBE_H_
 #define BEERS_UTIL_MEMORY_PROBE_H_

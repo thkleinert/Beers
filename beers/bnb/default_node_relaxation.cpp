@@ -17,8 +17,8 @@
 #include "mip/HighsCutPool.h"
 #include "beers/bnb/HighsDomain.h"
 #include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsRedcostFixing.h"
 #include "util/HighsCDouble.h"
 
@@ -92,7 +92,7 @@ class DefaultTrialSession : public TrialSession {
     outcome_.status = nodeSolveStatus(status);
     // As for a node: the trial LP's point attains its objective, which
     // bounds the child exactly when the LP is dual feasible.
-    const HighsMipSolver& mipsolver = lp_.getMipSolver();
+    const BranchAndBound& mipsolver = lp_.getMipSolver();
     const std::vector<double>& x = lp_.colValues();
     HighsCDouble objective = -kHighsInf;
     if (solved(outcome_.status) && (HighsInt)x.size() >= mipsolver.numCol()) {
@@ -135,7 +135,7 @@ void DefaultNodeRelaxation::syncDomain(HighsDomain& localdom) {
 void DefaultNodeRelaxation::resetToGlobalDomain(const HighsDomain& globaldom) {
   lp_->resetToGlobalDomain(globaldom);
 #ifndef NDEBUG
-  const HighsMipSolver& mipsolver = lp_->getMipSolver();
+  const BranchAndBound& mipsolver = lp_->getMipSolver();
   for (HighsInt i = 0; i != mipsolver.numCol(); ++i) {
     assert(lp_->getModelView().col_lower[i] == globaldom.col_lower_[i] ||
            mipsolver.isColContinuous(i));
@@ -156,7 +156,7 @@ const NodeSolveOutcome& DefaultNodeRelaxation::evaluate(
   lp_->setObjectiveLimit(request.cutoff);
 
 #ifndef NDEBUG
-  const HighsMipSolver& mipsolver = lp_->getMipSolver();
+  const BranchAndBound& mipsolver = lp_->getMipSolver();
   for (HighsInt i = 0; i != mipsolver.numCol(); ++i) {
     assert(lp_->getModelView().col_lower[i] == localdom.col_lower_[i] ||
            mipsolver.isColContinuous(i));
@@ -261,8 +261,8 @@ double DefaultNodeRelaxation::degeneracyFactor(
 
 void DefaultNodeRelaxation::reduceDomainWithDuals(
     const DualReductionContext& context) {
-  const HighsMipSolver& mipsolver = lp_->getMipSolver();
-  const HighsMipSolverData& mipdata = *mipsolver.mipdata_;
+  const BranchAndBound& mipsolver = lp_->getMipSolver();
+  const BranchAndBoundData& mipdata = *mipsolver.mipdata_;
   if (context.upper_limit == kHighsInf) {
     lp_->computeBasicDegenerateDuals(kHighsInf, context.localdom,
                                      context.globaldom, context.conflictpool,
@@ -365,7 +365,7 @@ BranchingDuals DefaultNodeRelaxation::branchingDuals(
     trace.depth = -1;
     trace.node_iters = -1;
   }
-  HighsMipSolverData& mipdata = *lp_->getMipSolver().mipdata_;
+  BranchAndBoundData& mipdata = *lp_->getMipSolver().mipdata_;
   LambdaCleanup& lc = *mipdata.lambda_cleanup_;
   if (!mipdata.mipsolver.options_mip_->bilevel_dual_cleanup || !lc.built)
     return duals;

@@ -722,7 +722,7 @@ strategy-value root cuts, which hold on every `Q(p)`; so (N') and (E')
 hold.
 
 Round `k` to `k+1`: by Lemma 2, `W_k` survives the round while the limit is
-above the optimum. At a restart (`HighsMipSolverData::performRestart`) the
+above the optimum. At a restart (`BranchAndBoundData::performRestart`) the
 restart presolve reads `T_r`: `B_k` with the round's global bound changes
 and the cuts in the LP appended as rows (`appendCutsToModel`), together
 with the carried clique table and implications and the cutoff. Every one
@@ -771,8 +771,8 @@ below, which this list must be read together with.
 | node and global domain propagation over rows, cut pool, conflict pool, cliques and implications | `HighsDomain`, `HighsCliqueTable`, `HighsImplications` | valid for every point of the system it reads |
 | conflict analysis on infeasibility | `HighsConflictPool` | valid for every point |
 | objective propagation, reduced-cost fixing, conflicts from the cutoff | `HighsDomain`, `HighsRedcostFixing` | cutoff-based |
-| root probing and clique-table work | `HighsMipSolverData` | valid for every point |
-| analytic-centre fixing (a column whose analytic centre of the LP relaxation lies on a bound is fixed there) | `HighsMipSolverData::finishAnalyticCenterComputation` | valid for every point of that LP relaxation in exact arithmetic (the analytic centre lies in the relative interior); it uses a tolerance |
+| root probing and clique-table work | `BranchAndBoundData` | valid for every point |
+| analytic-centre fixing (a column whose analytic centre of the LP relaxation lies on a bound is fixed there) | `BranchAndBoundData::finishAnalyticCenterComputation` | valid for every point of that LP relaxation in exact arithmetic (the analytic centre lies in the relative interior); it uses a tolerance |
 | tableau, path-aggregation and mod-k cuts, clique and implied-bound cuts | `HighsSeparation`, `HighsCliqueTable`, `HighsImplications` | valid for every point of the system they read (the generic separators run under the annotation `sd_exact_rows`). The tableau, path-aggregation and mod-k separators all build their cut from a homogeneous aggregation `sum_i w_i (a_i x - s_i) = 0` of LP rows with their slack columns (`HighsLpAggregator::addRow`) and pass it with right-hand side 0 to `HighsCutGeneration::generateCut`, which substitutes every slack through `HighsTransformedLp` with its GLOBAL bounds (`HighsLpRelaxation::slackLower` / `slackUpper` read the global domain's row bounds) and every column through global bounds and global variable bounds. The path and mod-k separators also read the LP's own row bounds, which carry node-local row pins (`HighsPathSeparator.cpp:31-50` to classify rows, `HighsModkSeparator.cpp:98-122` to set up the mod-k system that chooses the weights), but those reads only choose WHICH aggregation is tried; the cut's validity rests on the global slack bounds alone. Checked for issue #436 (#434): not a gap. The slack readers are load-bearing for all three |
 | capacity cuts | `SdCapBoundCuts` | (C3) |
 | strategy-value cuts | root cuts of the bilevel layer | valid at every bilevel-feasible point |
@@ -864,7 +864,7 @@ and not by the reasoning behind it:
 ### The capacity-cut guard
 
 Where capacity links are published, the guard (`HPresolve::capacityGuard`
-and a gate in `HighsMipSolverData::runSetup`; always on, there is no
+and a gate in `BranchAndBoundData::runSetup`; always on, there is no
 option) switches off every reduction of the "not shown safe" items and
 symmetry detection, on the main MIP. Lifting for probing is off
 (`mip_lifting_for_probing` is fixed at -1), so what remains is (V) and the
@@ -889,7 +889,7 @@ covered (see "Status for the paper"). In the code:
   would be a cut row (`detectParallelRowsAndCols` skips a cut-row
   candidate), so that a cut row never absorbs a model row and never becomes
   an equation (see (A4));
-* symmetry detection (`HighsMipSolverData::runSetup`);
+* symmetry detection (`BranchAndBoundData::runSetup`);
 * the C5 redundant-pair release (`HPresolve::complRedundancyRelease`,
   option `bilevel_presolve_compl_redundancy`), since issue #417: it is an
   existence-based reduction on a dual-block column, the kind the "not shown
@@ -1082,18 +1082,18 @@ are those of `ll_presolve_spec.md`.
 | stock dual reductions once the last pair is released | `HPresolve::dualReductionsBanned` | dominated columns, dual fixing and the other existence-based HiGHS rules | existence-based | **guarded**: `dualReductionsBanned()` stays true under the capacity guard when no pair is left, so the mechanism of issue #367 (stale implied row-dual bounds once the last pair is gone, fixed by #380) cannot run on this class either |
 | complementarity propagation (member pins, row pins, nonbinding rows) | `HighsDomain` members in `beers/bnb/DomainMembers.cpp` (`bilevel_compl_propagation`) | pair sides, row slack | valid for every point of the domain read | **proven** (Lemma 2) |
 | lambda probe pins | `beers/bnb/LambdaProbe.cpp` (`bilevel_lambda_probing`) | a pinned primal side in the local domain | valid for every point of the local domain (which may hold cutoff-based bounds) | **proven** (Lemma 2) |
-| root complementarity probe and its decisions, pair-restart check decisions | `beers/bnb/RootProbe.cpp`, `beers/bnb/MipSolverDataProbe.cpp`, `HighsMipSolverData::incumbentCutoffDecides` (`bilevel_root_probing`, `bilevel_mixed_pair_restarts`) | refuted sides, the whole tree when no improving point exists | cutoff-based ("no solution below the limit") | **proven** while the limit is above the optimum |
-| root reduced-cost caps inside the probe pass: `x <= max(value, lower) + (cutoff - root LP value) / d` on pair members, then propagation | `HighsMipSolverData::applyRootRedcostCaps` | member values above the cap, in the probe's domain (the decisions it leads to reach the global domain) | cutoff-based (reduced-cost fixing against the root LP under the cutoff) | **proven** |
-| FBBT of harvested probe dual proofs on the global domain | `HighsMipSolverData::applyProbeProofFBBT` | column values that violate a dual proof `sum vals x <= rhs` of a refuted probe LP (Farkas or objective-bound exit, globalized against the pristine domain) | cutoff-based: each proof holds for every point of the global domain with objective below the cutoff, and the step is single-row interval arithmetic on it | **proven** |
+| root complementarity probe and its decisions, pair-restart check decisions | `beers/bnb/RootProbe.cpp`, `beers/bnb/BranchAndBoundDataProbe.cpp`, `BranchAndBoundData::incumbentCutoffDecides` (`bilevel_root_probing`, `bilevel_mixed_pair_restarts`) | refuted sides, the whole tree when no improving point exists | cutoff-based ("no solution below the limit") | **proven** while the limit is above the optimum |
+| root reduced-cost caps inside the probe pass: `x <= max(value, lower) + (cutoff - root LP value) / d` on pair members, then propagation | `BranchAndBoundData::applyRootRedcostCaps` | member values above the cap, in the probe's domain (the decisions it leads to reach the global domain) | cutoff-based (reduced-cost fixing against the root LP under the cutoff) | **proven** |
+| FBBT of harvested probe dual proofs on the global domain | `BranchAndBoundData::applyProbeProofFBBT` | column values that violate a dual proof `sum vals x <= rhs` of a refuted probe LP (Farkas or objective-bound exit, globalized against the pristine domain) | cutoff-based: each proof holds for every point of the global domain with objective below the cutoff, and the step is single-row interval arithmetic on it | **proven** |
 | improving-solution lower bound of the root probe: the maximum over probed pairs of `min(zA, zB)`, recorded only below the cutoff and folded into the global lower bound | `beers::bnb::ComplProbeState::updateImprovingLb`, `updateLowerBound` | no column value; it raises the global dual bound, which ends the search earlier | cutoff-based: an improving point takes one side of each pair, so its objective is at least the LP bound of that side; the points of `W` have the optimal objective, so the bound does not exceed it while the limit is above the optimum | **proven** |
 | global bounds from the open nodes: a column bound becomes the loosest bound of that side over all open nodes | `HighsNodeQueue` (`beers/bnb/NodeQueueMembers.cpp`) | values that no open node admits | valid for every point that lies in an open node | **proven**: by Lemma 2 a point of `W` lies in an open node while the limit is above the optimum, so it satisfies the deduced bounds |
-| reduced-cost tightening on pair columns (root replay, node) | `beers/bnb/MipSolverDataProbe.cpp` (`bilevel_reduced_cost_tightening`) | member upper bounds | cutoff-based | **proven** |
+| reduced-cost tightening on pair columns (root replay, node) | `beers/bnb/BranchAndBoundDataProbe.cpp` (`bilevel_reduced_cost_tightening`) | member upper bounds | cutoff-based | **proven** |
 | dual clean-up | `beers/bnb/LambdaCleanup.cpp` (`bilevel_dual_cleanup`) | a subtree, when the stationarity system has no dual point in the local domain; otherwise it only changes which dual the branching rule scores | valid for every point of the local domain (which may hold cutoff-based bounds) | **proven** (Lemma 2). This corrects the earlier statement that the clean-up imposes nothing |
 | branching-point prune at a gap of zero | `beers/bnb/ComplementarityBranching.cpp` | a node whose bound reaches the limit | cutoff-based | **proven** |
 | pair branching | `ComplementarityBranching.cpp` | nothing (a partition) | — | **proven** |
 | complementarity (intersection) cuts at the root and in the tree, node-cut globalization, bound-product cuts | `beers/bnb/ComplementarityCuts.cpp` (`bilevel_compl_root_cuts`, `bilevel_compl_node_cuts`, `bilevel_node_cut_globalization`, `bilevel_bound_product_cuts`) | points that violate a pair within the domain read | valid for every point of that domain; "optimality-valid" in [intersection_cuts.md](intersection_cuts.md) means they inherit the cutoff-based bounds of the global domain | **proven** (Lemma 2) |
 | conflicts | `HighsDomain` conflict analysis returns early on pair models; dual-proof conflicts of the node relaxation | — / points above the limit | cutoff-based | **proven** |
-| pair restarts | `HighsMipSolverData::performRestart` | the global domain becomes model bounds; HPresolve runs again | the classes of the reductions that run | **proven** for what runs: the guard holds in every restart presolve of the main MIP, so C5 and the other guarded rules stay off there too, and no C5 release exists whose implications a restart could carry over |
+| pair restarts | `BranchAndBoundData::performRestart` | the global domain becomes model bounds; HPresolve runs again | the classes of the reductions that run | **proven** for what runs: the guard holds in every restart presolve of the main MIP, so C5 and the other guarded rules stay off there too, and no C5 release exists whose implications a restart could carry over |
 | primal heuristics (CLNS, complementarity RINS, PADM, greedy, the stock sub-MIP heuristics) | `beers/bnb/RootPrimal.cpp`, `HighsPrimalHeuristics` | nothing beyond submitted solutions (sub-MIPs keep their reductions private) | — | **proven** (as in "Sub-MIPs") |
 | parallel tree at `-j >= 2` (asynchronous loop and barrier loop): merge of worker global-domain changes, cut and conflict pools, limits, node transfer | `TreeSearchDriver::syncGlobalDomain` and the channels of "The parallel tree next to the capacity cut (#434)" | each change comes from one of the features above in a worker | inherits; the argument is universal in `W`, so facts of different workers merge | **proven** (#434) |
 
@@ -1294,12 +1294,12 @@ tightening); mipdata's limit is that of an accepted incumbent, written only
 at syncs, so it is a value of the same kind and never below the worker's.
 These values change in three ways.
 
-1. `HighsMipWorker::lowerLimits` lowers the worker's copies, and in the
+1. `TreeWorker::lowerLimits` lowers the worker's copies, and in the
    asynchronous loop CAS-mins the lock-free limits, only for a point that
    passes `complementarityFeasible` on the presolved vector and
    `solutionFeasible` on the postsolved vector in the original space (the
    KKT model `M`). These are the two tests the serial acceptance
-   (`HighsMipSolverData::addIncumbent`) applies first, with the same
+   (`BranchAndBoundData::addIncumbent`) applies first, with the same
    postsolve map; under (A1) a point that passes them is a point of `M`,
    so its objective is at least the optimum by (C1), and the serial
    acceptance takes it unless its upper bound is already at or below the
@@ -1346,12 +1346,12 @@ copy and its node relaxation, a live node queue and, in the asynchronous
 loop, a public node queue. Worker 0 is the main thread; once the tree goes
 parallel it works on its own copy too (`constructAdditionalWorkerData`), so
 the master domain changes only at syncs. The table lists every channel
-found, from a read of `TreeSearchDriver.cpp`, `HighsMipWorker.cpp`,
+found, from a read of `TreeSearchDriver.cpp`, `TreeWorker.cpp`,
 `HighsSearch.cpp`, `HighsSeparation.cpp`, `HighsLpRelaxation.cpp`,
 `HighsDomain.cpp`, `HighsCliqueTable.cpp`, `HighsImplications.cpp`,
 `HighsPrimalHeuristics.cpp`, `HighsCutPool.cpp`, `HighsConflictPool.cpp`,
 `HighsNodeQueue.cpp` / `NodeQueueMembers.cpp`, `ComplementarityCuts.cpp`,
-`SdCapBoundCuts.cpp`, `RootPrimal.cpp`, `MipSolverDataProbe.cpp` and the
+`SdCapBoundCuts.cpp`, `RootPrimal.cpp`, `BranchAndBoundDataProbe.cpp` and the
 node relaxation (`beers/node`). Line numbers are those of
 `feat/exact-sd-unified` at `d6cbc768dd`.
 
@@ -1363,7 +1363,7 @@ node relaxation (`beers/node`). Line numbers are those of
 | capacity cuts in a worker | `SdCapBoundCuts::separateLpSolution` (`SdCapBoundCuts.cpp:100`) | rows `u - h + m y >= 0` over the remapped link columns, `m` from `Z` = the worker's `upper_bound` | yes | **proven**: the worker's `upper_bound` is set only by (P3) item 1 (a point of `M`) or by a rebase from mipdata (an accepted point), so `Z >= phi*` and (C3) holds; the per-worker caches (`last_Z_`, `emitted_M_`) only suppress emissions; links are remapped only at a restart, on the main thread |
 | conflict pools | `syncPools`, `HighsConflictPool::syncConflictPool` | conflicts | yes | **proven**: conflict analysis returns early on pair models (`HighsDomain.cpp:3740`, `3768`, `3793`), so in the asynchronous loop the pools stay empty; in the barrier loop the model has no pairs, hence no row pins, and a conflict is valid for every point of the system read, or cutoff-based |
 | clique table, implications | shared `mipdata_->cliquetable`, `mipdata_->implications` | read only under the parallel lock: clique merging, probing, `cleanupVarbounds` and clique extraction are skipped while the lock is on; the worker's clique-neighbourhood query count is deferred to the pause | no (in workers) | **proven**: written only on the main thread (root, pauses, restarts), from valid rows and cuts or under the cutoff (`extractObjCliques` in the serial acceptance), as at `-j 1` |
-| incumbents, limits | `HighsMipWorker::addIncumbent`, `lowerLimits`, `async_limits_.publish`, `syncSolutions`, `rebaseWorkerLimits` | solutions in presolved space, objective values | prunes (cutoff) | **proven**: (P3) |
+| incumbents, limits | `TreeWorker::addIncumbent`, `lowerLimits`, `async_limits_.publish`, `syncSolutions`, `rebaseWorkerLimits` | solutions in presolved space, objective values | prunes (cutoff) | **proven**: (P3) |
 | node queues | live queue, public queues (`drainLiveToPublic`, `takeNode`, steals), `performBounding` at a pause | open nodes: bound changes and branchings over the presolved columns, relative to the donor's `G_i`, with the donor's lower bound | bounding prunes (cutoff) | **proven**: see "Nodes moved between workers" below |
 | global bounds from the open nodes | `HighsNodeQueue::pruneInfeasibleNodes` / `deduceGlobalBounds` (`TreeSearchDriver.cpp:1155`) | a bound every open node shares | yes | **proven**: called only in the barrier loop, after every worker's nodes are flushed into the global queue, so the frontier is complete; the asynchronous loop never calls it (its frontier is spread over the public queues), as `parallel_tree_search.md` requires |
 | reduced-cost fixing | node: local domain (`HighsRedcostFixing`); root: `propagateRootRedcost` | local bounds; master bounds | yes | **proven**: the node step writes the worker's local domain only; the root step runs only in the serial acceptance and root separation on the main thread |
@@ -1377,7 +1377,7 @@ node relaxation (`beers/node`). Line numbers are those of
 | dual bound | `updateLowerBound` at pauses and rounds: the minimum over the public queues, the global queue and the bounds of stacks abandoned at a limit; `unsolved_node_lb_` | the reported dual bound | ends the search at the gap tolerance | **proven**: a node's lower bound is valid for every point of `W` in it, and at a pause every worker is parked with its nodes drained into its public queue |
 | a worker's global domain proven infeasible | `AsyncTreeSearch::plunge` sets `st.infeasible` | closes the whole tree | yes | **proven**: `G_i` holds only facts satisfied by `W`, so it is infeasible only when `W` is empty, i.e. when some limit is at or below the optimum, and then (P3) records the incumbent |
 | parallel root probe (side threads, `bilevel_parallel_root_probe`) | `RootProbe::runParallelPass` (`RootProbe.cpp`), each worker running a `ProbePass`, at the root and inside the serial acceptance | side decisions through a shared bus; proofs globalized against a pristine copy of the master domain at the pass's start, under the pass's cutoff | yes | **proven**: each decision refutes a side for every point of the probe domain, with the decisions it drained before, whose objective is below the cutoff; by induction over the bus order every point of `W` satisfies all of them, as in the serial pass |
-| root LP race, PADM lanes, root analytic centre and symmetry tasks | `LpRelaxationRootRace.cpp`, `heuristic_manager.cpp`, `HighsMipSolverData.cpp:449-587` | one LP solution; candidate points through the serial acceptance; the analytic centre | analytic-centre fixing | **proven**: the same results as the serial computations of the table "Tree-side restrictions" (symmetry detection is off under the guard) |
+| root LP race, PADM lanes, root analytic centre and symmetry tasks | `LpRelaxationRootRace.cpp`, `heuristic_manager.cpp`, `BranchAndBoundData.cpp:449-587` | one LP solution; candidate points through the serial acceptance; the analytic centre | analytic-centre fixing | **proven**: the same results as the serial computations of the table "Tree-side restrictions" (symmetry detection is off under the guard) |
 
 One defect turned up on the way, and one suspected gap was checked;
 neither is specific to the capacity cut.

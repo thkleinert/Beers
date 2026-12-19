@@ -5,18 +5,18 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/bnb/MipSolverHelpers.h
- * @brief Free helpers of HighsMipSolver: the bilevel status names,
+/**@file beers/bnb/BranchAndBoundHelpers.h
+ * @brief Free helpers of BranchAndBound: the bilevel status names,
  * the [root-timing] block of a root evaluation and the solving report's two
  * line shapes.
  */
-#ifndef BEERS_BNB_MIP_SOLVER_HELPERS_H_
-#define BEERS_BNB_MIP_SOLVER_HELPERS_H_
+#ifndef BEERS_BNB_BRANCH_AND_BOUND_HELPERS_H_
+#define BEERS_BNB_BRANCH_AND_BOUND_HELPERS_H_
 
 #include <string>
 
 #include "lp_data/HighsModelUtils.h"
-#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/BranchAndBound.h"
 
 namespace beers {
 namespace bnb {
@@ -47,7 +47,7 @@ struct RootTimingBaseline {
 };
 
 // --- [root-timing] block (per root evaluation) --- diagnostic, -V only.
-void reportRootTimingBlock(const HighsMipSolver& solver,
+void reportRootTimingBlock(const BranchAndBound& solver,
                            HighsInt& root_eval_index,
                            const double root_timing_presolve,
                            const double root_timing_setup,
@@ -56,4 +56,4 @@ void reportRootTimingBlock(const HighsMipSolver& solver,
 }  // namespace bnb
 }  // namespace beers
 
-#endif  // BEERS_BNB_MIP_SOLVER_HELPERS_H_
+#endif  // BEERS_BNB_BRANCH_AND_BOUND_HELPERS_H_
