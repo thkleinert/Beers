@@ -19,7 +19,7 @@
 #include "beers/bnb/DeferredSolution.h"
 #include "lp_data/HConst.h"
 
-class HighsDomain;
+class VariableDomain;
 
 namespace beers {
 namespace bnb {
@@ -40,7 +40,7 @@ struct SharedWriteState {
   // into the rhs and the proof globalizes) and the cutoff the LP solves
   // under. When unset, side-thread copies build no proofs at all (the
   // default storeDual*Proof baseline is the LIVE global domain -- a race).
-  const HighsDomain* proof_domain = nullptr;
+  const VariableDomain* proof_domain = nullptr;
   double proof_cutoff = -kHighsInf;
   // Non-null while shared writes are deferred (the parallel root probe, on
   // every LP its workers solve, worker 0 included): incumbent candidates go

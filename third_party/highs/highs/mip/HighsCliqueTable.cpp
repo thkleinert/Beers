@@ -14,7 +14,7 @@
 
 #include "../extern/pdqsort/pdqsort.h"
 #include "mip/HighsCutPool.h"
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/VariableDomain.h"
 #include "beers/bnb/BranchAndBound.h"
 #include "beers/bnb/BranchAndBoundData.h"
 #include "parallel/HighsCombinable.h"
@@ -133,7 +133,7 @@ void HighsCliqueTable::resolveSubstitution(HighsInt& col, double& val,
 }
 
 HighsInt HighsCliqueTable::runCliqueSubsumption(
-    const HighsDomain& globaldom, std::vector<CliqueVar>& clique) {
+    const VariableDomain& globaldom, std::vector<CliqueVar>& clique) {
   // remove deleted cols
   clique.erase(
       std::remove_if(clique.begin(), clique.end(),
@@ -344,7 +344,7 @@ void HighsCliqueTable::bronKerboschRecurse(BronKerboschData& data,
 }
 
 #if 0
-static void printRow(const HighsDomain& domain, const HighsInt* inds,
+static void printRow(const VariableDomain& domain, const HighsInt* inds,
                      const double* vals, HighsInt len, double lhs, double rhs) {
   printf("%g <= ", lhs);
 
@@ -577,7 +577,7 @@ HighsInt HighsCliqueTable::shrinkToNeighbourhood(
   return static_cast<HighsInt>(neighbourhoodInds.size());
 }
 
-bool HighsCliqueTable::fixCol(HighsDomain& globaldom, CliqueVar v,
+bool HighsCliqueTable::fixCol(VariableDomain& globaldom, CliqueVar v,
                               bool doProcessInfeasibleVertices) {
   bool wasfixed = globaldom.isFixed(v.col);
   globaldom.fixCol(v.col, static_cast<double>(1 - v.val));
@@ -590,7 +590,7 @@ bool HighsCliqueTable::fixCol(HighsDomain& globaldom, CliqueVar v,
   return true;
 }
 
-bool HighsCliqueTable::processNewEdge(HighsDomain& globaldom, CliqueVar v1,
+bool HighsCliqueTable::processNewEdge(VariableDomain& globaldom, CliqueVar v1,
                                       CliqueVar v2) {
   if (v1.col == v2.col) {
     if (v1.val == v2.val) {
@@ -682,7 +682,7 @@ bool HighsCliqueTable::processNewEdge(HighsDomain& globaldom, CliqueVar v1,
 void HighsCliqueTable::addClique(const BranchAndBound& mipsolver,
                                  CliqueVar* cliquevars, HighsInt numcliquevars,
                                  bool equality, HighsInt origin) {
-  HighsDomain& globaldom = mipsolver.mipdata_->getDomain();
+  VariableDomain& globaldom = mipsolver.mipdata_->getDomain();
   mipsolver.mipdata_->debugSolution.checkClique(cliquevars, numcliquevars);
   const HighsInt maxNumCliqueVars = 100;
 
@@ -811,7 +811,7 @@ void HighsCliqueTable::removeClique(HighsInt cliqueid) {
   numEntries -= len;
 }
 
-void HighsCliqueTable::fixLastActiveAndRemove(HighsDomain& globaldom,
+void HighsCliqueTable::fixLastActiveAndRemove(VariableDomain& globaldom,
                                               HighsInt cliqueid) {
   if (cliques[cliqueid].equality && cliques[cliqueid].numActive() == 1)
     for (HighsInt i = cliques[cliqueid].start; i != cliques[cliqueid].end; ++i)
@@ -835,7 +835,7 @@ void HighsCliqueTable::extractCliques(
     HighsInt nbin, std::vector<HighsInt>& perm, std::vector<CliqueVar>& clique,
     double feastol) {
   HighsImplications& implics = mipsolver.mipdata_->implications;
-  HighsDomain& globaldom = mipsolver.mipdata_->getDomain();
+  VariableDomain& globaldom = mipsolver.mipdata_->getDomain();
 
   perm.resize(inds.size());
   std::iota(perm.begin(), perm.end(), 0);
@@ -1248,7 +1248,7 @@ void HighsCliqueTable::cliquePartition(const std::vector<double>& objective,
   }
 }
 
-bool HighsCliqueTable::foundCover(HighsDomain& globaldom, CliqueVar v1,
+bool HighsCliqueTable::foundCover(VariableDomain& globaldom, CliqueVar v1,
                                   CliqueVar v2) {
   HighsInt commonclique = findCommonCliqueId(v1, v2);
   if (commonclique == -1) return false;
@@ -1278,7 +1278,7 @@ void HighsCliqueTable::extractCliquesFromCut(const BranchAndBound& mipsolver,
   if (isFull()) return;
 
   HighsImplications& implics = mipsolver.mipdata_->implications;
-  HighsDomain& globaldom = mipsolver.mipdata_->getDomain();
+  VariableDomain& globaldom = mipsolver.mipdata_->getDomain();
 
   const double feastol = mipsolver.mipdata_->feastol;
 
@@ -1312,13 +1312,13 @@ void HighsCliqueTable::extractCliquesFromCut(const BranchAndBound& mipsolver,
       const double boundVal = std::floor(static_cast<double>(
           impliedBound + globaldom.col_lower_[inds[i]] + boundTol));
       globaldom.changeBound(HighsBoundType::kUpper, inds[i], boundVal,
-                            HighsDomain::Reason::unspecified());
+                            VariableDomain::Reason::unspecified());
       if (globaldom.infeasible()) return;
     } else {
       const double boundVal = std::ceil(static_cast<double>(
           impliedBound + globaldom.col_upper_[inds[i]] - boundTol));
       globaldom.changeBound(HighsBoundType::kLower, inds[i], boundVal,
-                            HighsDomain::Reason::unspecified());
+                            VariableDomain::Reason::unspecified());
       if (globaldom.infeasible()) return;
     }
   }
@@ -1479,7 +1479,7 @@ void HighsCliqueTable::extractCliques(BranchAndBound& mipsolver,
 
   double rhs;
 
-  HighsDomain& globaldom = mipsolver.mipdata_->getDomain();
+  VariableDomain& globaldom = mipsolver.mipdata_->getDomain();
 
   for (HighsInt i = 0; i != mipsolver.numRow(); ++i) {
     HighsInt start = mipsolver.mipdata_->ARstart_[i];
@@ -1582,7 +1582,7 @@ void HighsCliqueTable::extractObjCliques(BranchAndBound& mipsolver) {
   HighsInt nbin =
       mipsolver.mipdata_->objectiveFunction.getNumBinariesInObjective();
   if (nbin <= 1) return;
-  HighsDomain& globaldom = mipsolver.mipdata_->getDomain();
+  VariableDomain& globaldom = mipsolver.mipdata_->getDomain();
   if (globaldom.getObjectiveLowerBound() == -kHighsInf) return;
 
   const double* vals;
@@ -1661,7 +1661,7 @@ void HighsCliqueTable::extractObjCliques(BranchAndBound& mipsolver) {
   }
 }
 
-void HighsCliqueTable::processInfeasibleVertices(HighsDomain& globaldom) {
+void HighsCliqueTable::processInfeasibleVertices(VariableDomain& globaldom) {
   while (!infeasvertexstack.empty() && !globaldom.infeasible()) {
     CliqueVar v = infeasvertexstack.back().complement();
     infeasvertexstack.pop_back();
@@ -1768,7 +1768,7 @@ void HighsCliqueTable::processInfeasibleVertices(HighsDomain& globaldom) {
   propagateAndCleanup(globaldom);
 }
 
-void HighsCliqueTable::propagateAndCleanup(HighsDomain& globaldom) {
+void HighsCliqueTable::propagateAndCleanup(VariableDomain& globaldom) {
   const auto& domchgstack = globaldom.getDomainChangeStack();
   HighsInt start = domchgstack.size();
   globaldom.propagate();
@@ -1798,7 +1798,7 @@ void HighsCliqueTable::propagateAndCleanup(HighsDomain& globaldom) {
   }
 }
 
-void HighsCliqueTable::vertexInfeasible(HighsDomain& globaldom, HighsInt col,
+void HighsCliqueTable::vertexInfeasible(VariableDomain& globaldom, HighsInt col,
                                         HighsInt val) {
   bool wasfixed = globaldom.isFixed(col);
   globaldom.fixCol(col, static_cast<double>(1 - val));
@@ -1820,7 +1820,7 @@ void HighsCliqueTable::separateCliques(const BranchAndBound& mipsolver,
                                  mipsolver.mipdata_->total_lp_iterations * 1000;
   if (numNeighbourhoodQueries > data.maxNeighbourhoodQueries) return;
   data.maxNeighbourhoodQueries -= numNeighbourhoodQueries;
-  const HighsDomain& globaldom = mipsolver.mipdata_->getDomain();
+  const VariableDomain& globaldom = mipsolver.mipdata_->getDomain();
 
   for (HighsInt i : mipsolver.mipdata_->integral_cols) {
     if (colsubstituted[i] || colDeleted[i]) continue;
@@ -1921,7 +1921,7 @@ void HighsCliqueTable::separateCliques(const BranchAndBound& mipsolver,
 
 std::vector<std::vector<HighsCliqueTable::CliqueVar>>
 HighsCliqueTable::separateCliques(const std::vector<double>& sol,
-                                  const HighsDomain& globaldom,
+                                  const VariableDomain& globaldom,
                                   double feastol) {
   exit(0);
 #if 0
@@ -1976,7 +1976,7 @@ HighsCliqueTable::computeMaximalCliques(const std::vector<CliqueVar>& vars,
   return std::move(data.cliques);
 }
 
-void HighsCliqueTable::addImplications(HighsDomain& domain, HighsInt col,
+void HighsCliqueTable::addImplications(VariableDomain& domain, HighsInt col,
                                        HighsInt val) {
   CliqueVar v(col, val);
 
@@ -1989,13 +1989,13 @@ void HighsCliqueTable::addImplications(HighsDomain& domain, HighsInt col,
       if (domain.col_lower_[v.col] == 1.0) continue;
 
       domain.changeBound(HighsBoundType::kLower, v.col, 1.0,
-                         HighsDomain::Reason::cliqueTable(col, val));
+                         VariableDomain::Reason::cliqueTable(col, val));
       if (domain.infeasible()) return;
     } else {
       if (domain.col_upper_[v.col] == 0.0) continue;
 
       domain.changeBound(HighsBoundType::kUpper, v.col, 0.0,
-                         HighsDomain::Reason::cliqueTable(col, val));
+                         VariableDomain::Reason::cliqueTable(col, val));
       if (domain.infeasible()) return;
     }
   }
@@ -2011,13 +2011,13 @@ void HighsCliqueTable::addImplications(HighsDomain& domain, HighsInt col,
         if (domain.col_upper_[cliqueentries[i].col] == 0.0) continue;
 
         domain.changeBound(HighsBoundType::kUpper, cliqueentries[i].col, 0.0,
-                           HighsDomain::Reason::cliqueTable(col, val));
+                           VariableDomain::Reason::cliqueTable(col, val));
         if (domain.infeasible()) return true;
       } else {
         if (domain.col_lower_[cliqueentries[i].col] == 1.0) continue;
 
         domain.changeBound(HighsBoundType::kLower, cliqueentries[i].col, 1.0,
-                           HighsDomain::Reason::cliqueTable(col, val));
+                           VariableDomain::Reason::cliqueTable(col, val));
         if (domain.infeasible()) return true;
       }
     }
@@ -2032,7 +2032,7 @@ void HighsCliqueTable::addImplications(HighsDomain& domain, HighsInt col,
   invertedHashListSizeTwo[v.index()].for_each(doFixings);
 }
 
-void HighsCliqueTable::cleanupFixed(HighsDomain& globaldom) {
+void HighsCliqueTable::cleanupFixed(VariableDomain& globaldom) {
   HighsInt numcol = globaldom.col_upper_.size();
   HighsInt oldnfixings = nfixings;
   for (HighsInt i = 0; i != numcol; ++i) {
@@ -2086,7 +2086,7 @@ HighsInt HighsCliqueTable::getNumImplications(HighsInt col, bool val) const {
   return numimplics;
 }
 
-void HighsCliqueTable::runCliqueMerging(HighsDomain& globaldomain,
+void HighsCliqueTable::runCliqueMerging(VariableDomain& globaldomain,
                                         std::vector<CliqueVar>& clique,
                                         bool equation) {
   CliqueVar extensionstart;
@@ -2190,7 +2190,7 @@ void HighsCliqueTable::runCliqueMerging(HighsDomain& globaldomain,
   processInfeasibleVertices(globaldomain);
 }
 
-void HighsCliqueTable::runCliqueMerging(HighsDomain& globaldomain) {
+void HighsCliqueTable::runCliqueMerging(VariableDomain& globaldomain) {
   std::vector<CliqueVar> extensionvars;
   iscandidate.resize(invertedHashList.size());
   std::vector<HighsInt> neighbourhoodInds;
@@ -2368,7 +2368,7 @@ void HighsCliqueTable::runCliqueMerging(HighsDomain& globaldomain) {
 
 void HighsCliqueTable::rebuild(
     HighsInt ncols, const presolve::HighsPostsolveStack& postSolveStack,
-    const HighsDomain& globaldomain,
+    const VariableDomain& globaldomain,
     const std::vector<HighsInt>& orig2reducedcol,
     const std::vector<HighsInt>& orig2reducedrow) {
   HighsCliqueTable newCliqueTable(ncols);

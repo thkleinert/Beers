@@ -17,7 +17,7 @@
 #include "lp_data/HighsLpUtils.h"
 #include "mip/HighsCutGeneration.h"
 #include "mip/HighsDomainChange.h"
-#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/LpRelaxation.h"
 #include "beers/bnb/BranchAndBoundData.h"
 #include "mip/MipTimer.h"
 #include "util/HighsHash.h"
@@ -317,7 +317,7 @@ double HighsPrimalHeuristics::determineTargetFixingRate(
 }
 
 class HeuristicNeighbourhood {
-  HighsDomain& localdom;
+  VariableDomain& localdom;
   HighsInt numFixed;
   HighsHashTable<HighsInt> fixedCols;
   size_t startCheckedChanges;
@@ -325,7 +325,7 @@ class HeuristicNeighbourhood {
   HighsInt numTotal;
 
  public:
-  HeuristicNeighbourhood(const BranchAndBound& mipsolver, HighsDomain& localdom)
+  HeuristicNeighbourhood(const BranchAndBound& mipsolver, VariableDomain& localdom)
       : localdom(localdom),
         numFixed(0),
         startCheckedChanges(localdom.getDomainChangeStack().size()),
@@ -377,7 +377,7 @@ void HighsPrimalHeuristics::rootReducedCost(TreeWorker& worker) {
             return a.first > b.first;
           });
 
-  HighsDomain localdom = worker.getGlobalDomain();
+  VariableDomain localdom = worker.getGlobalDomain();
 
   HeuristicNeighbourhood neighbourhood(mipsolver, localdom);
 
@@ -451,9 +451,9 @@ void HighsPrimalHeuristics::RENS(TreeWorker& worker,
   if (worker.getGlobalDomain().infeasible()) return;
 
   HighsPseudocost pscost(worker.getPseudocost());
-  HighsSearch heur(worker, pscost);
+  NodeSearch heur(worker, pscost);
 
-  HighsDomain& localdom = heur.getLocalDomain();
+  VariableDomain& localdom = heur.getLocalDomain();
   heur.setHeuristic(true);
 
   std::vector<HighsInt> intcols_;
@@ -469,7 +469,7 @@ void HighsPrimalHeuristics::RENS(TreeWorker& worker,
                 intcols.end());
 
   // LP relaxation instantiation
-  HighsLpRelaxation heurlp(worker.getLpRelaxation());
+  LpRelaxation heurlp(worker.getLpRelaxation());
   heurlp.setMipWorker(worker);
   heurlp.setProfiling(mipsolver.profiling_);
   // only use the global upper limit as LP limit so that dual proofs are valid
@@ -674,7 +674,7 @@ retry:
   // The aging re-solve on the search's LP copy takes the dive route of the
   // search's node LPs.
   {
-    HighsLpRelaxation::PurposeScope dive_scope(
+    LpRelaxation::PurposeScope dive_scope(
         &heurlp, &beers::bnb::LpSolvePurpose::dive);
     heurlp.removeObsoleteRows(false);
   }
@@ -745,13 +745,13 @@ void HighsPrimalHeuristics::RINS(TreeWorker& worker,
                 intcols.end());
 
   HighsPseudocost pscost(worker.getPseudocost());
-  HighsSearch heur(worker, pscost);
+  NodeSearch heur(worker, pscost);
 
-  HighsDomain& localdom = heur.getLocalDomain();
+  VariableDomain& localdom = heur.getLocalDomain();
   heur.setHeuristic(true);
 
   // LP relaxation instantiation
-  HighsLpRelaxation heurlp(worker.getLpRelaxation());
+  LpRelaxation heurlp(worker.getLpRelaxation());
   heurlp.setMipWorker(worker);
   heurlp.setProfiling(mipsolver.profiling_);
   // only use the global upper limit as LP limit so that dual proofs are valid
@@ -998,7 +998,7 @@ retry:
   // The aging re-solve on the search's LP copy takes the dive route of the
   // search's node LPs.
   {
-    HighsLpRelaxation::PurposeScope dive_scope(
+    LpRelaxation::PurposeScope dive_scope(
         &heurlp, &beers::bnb::LpSolvePurpose::dive);
     heurlp.removeObsoleteRows(false);
   }
@@ -1051,7 +1051,7 @@ retry:
 bool HighsPrimalHeuristics::tryRoundedPoint(TreeWorker& worker,
                                             const std::vector<double>& point,
                                             const int solution_source) {
-  HighsDomain localdom = worker.getGlobalDomain();
+  VariableDomain localdom = worker.getGlobalDomain();
   bool integerFeasible = true;
 
   HighsInt numintcols = intcols.size();
@@ -1070,7 +1070,7 @@ bool HighsPrimalHeuristics::tryRoundedPoint(TreeWorker& worker,
     intval = std::min(localdom.col_upper_[col], intval);
     intval = std::max(localdom.col_lower_[col], intval);
 
-    localdom.fixCol(col, intval, HighsDomain::Reason::branching());
+    localdom.fixCol(col, intval, VariableDomain::Reason::branching());
     if (localdom.infeasible()) {
       localdom.conflictAnalysis(worker.getConflictPool(),
                                 worker.getGlobalDomain(),
@@ -1088,7 +1088,7 @@ bool HighsPrimalHeuristics::tryRoundedPoint(TreeWorker& worker,
 
   if (numintcols != mipsolver.numCol()) {
     // LP relaxation instantiation
-    HighsLpRelaxation lprelax(mipsolver);
+    LpRelaxation lprelax(mipsolver);
     lprelax.setMipWorker(worker);
     lprelax.setProfiling(mipsolver.profiling_);
     lprelax.setBeersLpHeuristicLp();
@@ -1108,12 +1108,12 @@ bool HighsPrimalHeuristics::tryRoundedPoint(TreeWorker& worker,
     else
       lprelax.setBasis(mipsolver.mipdata_->firstrootbasis);
 
-    HighsLpRelaxation::Status st = lprelax.resolveLp();
+    LpRelaxation::Status st = lprelax.resolveLp();
     // Its LP iterations are part of the calling stock heuristic's price
     // (they do not enter the worker's heuristic count).
     worker.heur_call_lp_iters += lprelax.getNumLpIterations();
 
-    if (st == HighsLpRelaxation::Status::kInfeasible) {
+    if (st == LpRelaxation::Status::kInfeasible) {
       std::vector<HighsInt> inds;
       std::vector<double> vals;
       double rhs;
@@ -1201,7 +1201,7 @@ void HighsPrimalHeuristics::randomizedRounding(
     TreeWorker& worker, const std::vector<double>& relaxationsol) {
   if (relaxationsol.size() != static_cast<size_t>(mipsolver.numCol())) return;
 
-  HighsDomain localdom = worker.getGlobalDomain();
+  VariableDomain localdom = worker.getGlobalDomain();
   HighsRandom& randgen =
       mipsolver.mipdata_->parallelLockActive() ? worker.randgen : this->randgen;
 
@@ -1217,7 +1217,7 @@ void HighsPrimalHeuristics::randomizedRounding(
     intval = std::min(localdom.col_upper_[i], intval);
     intval = std::max(localdom.col_lower_[i], intval);
 
-    localdom.fixCol(i, intval, HighsDomain::Reason::branching());
+    localdom.fixCol(i, intval, VariableDomain::Reason::branching());
     if (localdom.infeasible()) {
       localdom.conflictAnalysis(worker.getConflictPool(),
                                 worker.getGlobalDomain(),
@@ -1236,7 +1236,7 @@ void HighsPrimalHeuristics::randomizedRounding(
   if (mipsolver.mipdata_->integer_cols.size() !=
       static_cast<size_t>(mipsolver.numCol())) {
     // LP relaxation instantiation
-    HighsLpRelaxation lprelax(mipsolver);
+    LpRelaxation lprelax(mipsolver);
     lprelax.setMipWorker(worker);
     lprelax.setProfiling(mipsolver.profiling_);
     lprelax.setBeersLpHeuristicLp();
@@ -1260,12 +1260,12 @@ void HighsPrimalHeuristics::randomizedRounding(
       lprelax.setBasis(mipsolver.mipdata_->firstrootbasis);
     }
 
-    HighsLpRelaxation::Status st = lprelax.resolveLp();
+    LpRelaxation::Status st = lprelax.resolveLp();
     // Its LP iterations are part of the calling stock heuristic's price
     // (they do not enter the worker's heuristic count).
     worker.heur_call_lp_iters += lprelax.getNumLpIterations();
 
-    if (st == HighsLpRelaxation::Status::kInfeasible) {
+    if (st == LpRelaxation::Status::kInfeasible) {
       std::vector<HighsInt> inds;
       std::vector<double> vals;
       double rhs;
@@ -1276,7 +1276,7 @@ void HighsPrimalHeuristics::randomizedRounding(
                                 rhs);
       }
 
-    } else if (HighsLpRelaxation::unscaledPrimalFeasible(st)) {
+    } else if (LpRelaxation::unscaledPrimalFeasible(st)) {
       addIncumbent(lprelax.colValues(),
                    lprelax.getObjective(), kSolutionSourceRandomizedRounding,
                    worker);
@@ -1294,7 +1294,7 @@ void HighsPrimalHeuristics::shifting(TreeWorker& worker,
   HighsInt t = 0;
   const HighsLp& currentLp = *mipsolver.model_;
   // LP relaxation instantiation
-  HighsLpRelaxation lprelax(worker.getLpRelaxation());
+  LpRelaxation lprelax(worker.getLpRelaxation());
   lprelax.setMipWorker(worker);
   lprelax.setProfiling(mipsolver.profiling_);
   HighsRandom& randgen =
@@ -1662,13 +1662,13 @@ void HighsPrimalHeuristics::ziRound(TreeWorker& worker,
 
 void HighsPrimalHeuristics::feasibilityPump(TreeWorker& worker) {
   // LP relaxation instantiation
-  HighsLpRelaxation lprelax(worker.getLpRelaxation());
+  LpRelaxation lprelax(worker.getLpRelaxation());
   lprelax.setMipWorker(worker);
   lprelax.setProfiling(mipsolver.profiling_);
   std::unordered_set<std::vector<HighsInt>, HighsVectorHasher, HighsVectorEqual>
       referencepoints;
   std::vector<double> roundedsol;
-  HighsLpRelaxation::Status status = lprelax.resolveLp();
+  LpRelaxation::Status status = lprelax.resolveLp();
   worker.getHeurLpIterations() += lprelax.getNumLpIterations();
 
   HighsRandom& randgen =
@@ -1692,7 +1692,7 @@ void HighsPrimalHeuristics::feasibilityPump(TreeWorker& worker) {
     std::vector<HighsInt> referencepoint;
     referencepoint.reserve(mipsolver.mipdata_->integer_cols.size());
 
-    HighsDomain localdom = worker.getGlobalDomain();
+    VariableDomain localdom = worker.getGlobalDomain();
     for (HighsInt i : mipsolver.mipdata_->integer_cols) {
       assert(mipsolver.isColInteger(i));
       double intval = std::floor(roundedsol[i] + randgen.real(0.4, 0.6));
@@ -1701,7 +1701,7 @@ void HighsPrimalHeuristics::feasibilityPump(TreeWorker& worker) {
       roundedsol[i] = intval;
       referencepoint.push_back((HighsInt)intval);
       if (!localdom.infeasible()) {
-        localdom.fixCol(i, intval, HighsDomain::Reason::branching());
+        localdom.fixCol(i, intval, VariableDomain::Reason::branching());
         if (localdom.infeasible()) {
           localdom.conflictAnalysis(worker.getConflictPool(),
                                     worker.getGlobalDomain(),
@@ -1770,7 +1770,7 @@ void HighsPrimalHeuristics::feasibilityPump(TreeWorker& worker) {
   }
 
   if (lprelax.getFractionalIntegers().empty() &&
-      HighsLpRelaxation::unscaledPrimalFeasible(status)) {
+      LpRelaxation::unscaledPrimalFeasible(status)) {
     addIncumbent(lprelax.colValues(),
                  lprelax.getObjective(), kSolutionSourceFeasibilityPump,
                  worker);
@@ -1801,7 +1801,7 @@ void HighsPrimalHeuristics::clique() {
   HighsHashTable<HighsInt, double> entries;
   double offset = 0.0;
 
-  HighsDomain& globaldom = mipsolver.mipdata_->getDomain();
+  VariableDomain& globaldom = mipsolver.mipdata_->getDomain();
   for (HighsInt j = 0; j != mipsolver.numCol(); ++j) {
     HighsInt col = j;
     double val = mipsolver.colCost(col);

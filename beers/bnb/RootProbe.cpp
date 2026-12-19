@@ -25,8 +25,8 @@
 #include "beers/util/det_effort.hpp"
 #include "beers/util/env_snapshot.h"
 #include "beers/util/log_layout.hpp"
-#include "beers/bnb/HighsDomain.h"
-#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/VariableDomain.h"
+#include "beers/bnb/LpRelaxation.h"
 #include "beers/bnb/BranchAndBound.h"
 #include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsPseudocost.h"
@@ -54,7 +54,7 @@ double complLeverageFrac() {
 }
 }  // namespace
 
-RootProbe::RootProbe(BranchAndBoundData& mipdata, HighsLpRelaxation* rootlp)
+RootProbe::RootProbe(BranchAndBoundData& mipdata, LpRelaxation* rootlp)
     : mipdata(mipdata),
       mipsolver(mipdata.mipsolver),
       rootlp(rootlp),
@@ -213,7 +213,7 @@ void RootProbe::prepareHarvest() {
 void RootProbe::openPassDomain() {
   // All probing happens on a private copy of the global domain; only the
   // recorded decisions are applied back to the global domain at the end.
-  probedom.reset(new HighsDomain(mipdata.getDomain()));
+  probedom.reset(new VariableDomain(mipdata.getDomain()));
   probe_prop0 = probedom->getPropWork();
   probe_work0 = use_lp ? mipdata.compl_probe_.lp->effort() : 0.0;
 }
@@ -256,11 +256,11 @@ void RootProbe::runParallelPass() {
               w, slices[w].size(), row_slices[w].size());
   // Pristine proof baseline shared read-only by the side workers (worker 0
   // runs on this thread and globalizes against the live domain as before).
-  HighsDomain par_proof_baseline(mipdata.getDomain());
+  VariableDomain par_proof_baseline(mipdata.getDomain());
   par_proof_baseline.detachFromPools();
   struct ParWorker {
-    std::unique_ptr<HighsDomain> dom;
-    std::unique_ptr<HighsLpRelaxation> lp;
+    std::unique_ptr<VariableDomain> dom;
+    std::unique_ptr<LpRelaxation> lp;
     std::unique_ptr<HighsProfiling> prof;
     std::vector<HighsDomainChange> dec;
     std::vector<ProbeProof> proofs;
@@ -281,9 +281,9 @@ void RootProbe::runParallelPass() {
   const HighsInt par_iter_limit = kProbeIterLimit * num_workers;
   mipdata.compl_probe_.lp->setIterationLimit(par_iter_limit);
   for (int w = 1; w < num_workers; ++w) {
-    workers[w].dom.reset(new HighsDomain(*probedom));
+    workers[w].dom.reset(new VariableDomain(*probedom));
     workers[w].dom->detachFromPools();
-    workers[w].lp.reset(new HighsLpRelaxation(*mipdata.compl_probe_.lp));
+    workers[w].lp.reset(new LpRelaxation(*mipdata.compl_probe_.lp));
     workers[w].lp->setWorkTally(&workers[w].work);
     workers[w].lp->setSideThreadMode();
     // Each side worker's copy on its own engine (own LP), as
@@ -465,7 +465,7 @@ void RootProbe::promoteLeveragePairs() {
   // LEVERAGE PROMOTION.  A pair whose TWO-SIDED probe value min(zA, zB)
   // covers a large slice of the root gap is a high-value branching dichotomy
   // -- but such a pair is usually SATISFIED by the node LP (its dual sits at 0
-  // there), so HighsSearch's violation filter never offers it as a candidate
+  // there), so NodeSearch's violation filter never offers it as a candidate
   // and the search grinds through the unit-leverage pairs instead.  Publish
   // the top few so selectBranchingCandidate can branch on them anyway.
   //
@@ -547,7 +547,7 @@ void RootProbe::markNoImprovement() {
 void RootProbe::applyDecisions() {
   for (const auto& d : decisions) {
     if (mipdata.getDomain().infeasible()) break;
-    mipdata.getDomain().changeBound(d, HighsDomain::Reason::unspecified());
+    mipdata.getDomain().changeBound(d, VariableDomain::Reason::unspecified());
   }
   if (!decisions.empty() && !mipdata.getDomain().infeasible())
     mipdata.getDomain().propagate();

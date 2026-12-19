@@ -3,7 +3,7 @@
 The lambda-side node probe (`bilevel_lambda_probing`, `beers/bnb/LambdaProbe.cpp`)
 tentatively sets `lambda_i <= 0` for each candidate pair, propagates, and
 backtracks. Its gates (deep gate, yield gate, exploration backoff) count
-deterministic work: `HighsDomain::getScanWork` (the matrix entries of
+deterministic work: `VariableDomain::getScanWork` (the matrix entries of
 activity updates plus the entries of every row and cut `propagate()`
 scans, each complementarity pair examined weighted as 7 entries;
 `getPropWork`, which counts a scanned row and a pair as one unit each,
@@ -52,7 +52,7 @@ Findings:
   once the pre-test removed the arithmetic).
 - On xuLarge1000-1 the scan computed the row activity of every row pair
   before testing the dual value, which rules most pairs out.
-- One-off: the first `propagate()` of a fresh `HighsSearch` domain
+- One-off: the first `propagate()` of a fresh `NodeSearch` domain
   value-initializes the `2 * nnz` deduction buffer (7 % of xuLarge1000-1's
   probe samples). It is paid once per domain and was left alone.
 - Backtrack is the reverse activity update of every deduction. Restoring
@@ -207,7 +207,7 @@ sp98ic_0_100 one 11405-entry row took 96 % of the probe's scanned entries
 and never deduced anything). For such a row the domain keeps, per anchor
 state (stack size `q`, taken just below the last branching), the row's
 capacity threshold, a witness column (an unfixed entry attaining it) and its
-infinite contributions per side (`HighsDomain::AnchoredRow`). **Contract:** a
+infinite contributions per side (`VariableDomain::AnchoredRow`). **Contract:** a
 later scan at stack size `T`, with the stack never below `q` in between,
 differs from the anchor state only in the columns of `stack[q, T)`. The
 threshold is the anchor's maximum extended by those entries (a maximum, so
@@ -229,7 +229,7 @@ check); ctest `beers_policy_gate_anchor` runs it on nexp-150-20-8-5_0_100
 ### Reuse of the last candidate scan (2026-10)
 
 With the dual-side pre-filter (below), the probe records the pairs a candidate
-scan left open and watches the domain-change stack (`HighsDomain::
+scan left open and watches the domain-change stack (`VariableDomain::
 watchStack`). **Contract:** while `stackWatchIntact()` holds, the domain is the
 scanned one plus later stack entries, each of which only tightens a bound, so
 a pair the scan ruled out by a tightness rule (dual at zero, primal side
@@ -466,7 +466,7 @@ fingerprints and cleanup iterations identical):
   (`setDomainChangeStack`, `backtrackToGlobal`), or the domain is assigned.
 - **Open-pair candidate scan.**  The probe worker keeps the pairs, in index
   order, that its last scan did not rule out by a tightness rule, and
-  `HighsDomain::watchStack` marks that scan's stack size (void once the
+  `VariableDomain::watchStack` marks that scan's stack size (void once the
   stack shrinks below it or is rewritten).  While the watch holds, the
   domain is the scanned one plus tightening stack entries, so the skipped
   pairs are ruled out again: the scan visits the kept list only, with the

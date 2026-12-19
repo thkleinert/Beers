@@ -276,7 +276,7 @@ struct ComplementarityPair {
 // consistently.  HPresolve therefore reads the reference bound LIVE from
 // the at_upper side of the row (maintaining at_upper across sign flips in
 // scaleStoredRow) and re-syncs bound_val on exit; the MIP-side remap
-// re-derives both from the presolved row.  HighsDomain's complementarity
+// re-derives both from the presolved row.  VariableDomain's complementarity
 // propagation runs inside presolve as well (probing, enumeration), so it
 // reads the reference bound from its own row bound on the at_upper side,
 // never from bound_val.  The other MIP consumers (cuts, search, root
@@ -313,7 +313,7 @@ struct BilevelAnnotations {
   // from the pair's reference bound (see ComplementarityRowPair) is
   // complementary to dual column lambda_i.  Branching forces the row
   // active at that bound (row-active) or fixes lambda_i to zero; no slack
-  // column is introduced.  See HighsDomain row-active branching.  These
+  // column is introduced.  See VariableDomain row-active branching.  These
   // hold a ROW index as well as a column index -- the only member here
   // that does -- so a remap must push both spaces, and a column-width
   // stamp alone would not describe them.
@@ -421,7 +421,7 @@ struct BilevelAnnotations {
   // integer program on the rows alone is a complete formulation and the
   // pairs are implied.  Two decisions that otherwise follow "pairs
   // present" read this instead: the generic MIP separators are registered
-  // (HighsSeparation) and the stock primal heuristics run
+  // (CutSeparation) and the stock primal heuristics run
   // (HighsPrimalHeuristics).  Neither decision is needed for soundness:
   // a generic cut is valid for the row model, which contains every point
   // of the pair model, and every incumbent candidate still passes the

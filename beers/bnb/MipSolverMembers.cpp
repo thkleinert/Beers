@@ -39,15 +39,15 @@
 #include "lp_data/HighsModelUtils.h"
 #include "mip/HighsCliqueTable.h"
 #include "mip/HighsCutPool.h"
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/VariableDomain.h"
 #include "mip/HighsImplications.h"
-#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/LpRelaxation.h"
 #include "beers/bnb/BranchAndBound.h"
 #include "beers/bnb/BranchAndBoundData.h"
 #include "beers/bnb/TreeWorker.h"
 #include "mip/HighsPseudocost.h"
-#include "beers/bnb/HighsSearch.h"
-#include "beers/bnb/HighsSeparation.h"
+#include "beers/bnb/NodeSearch.h"
+#include "beers/bnb/CutSeparation.h"
 #include "mip/MipTimer.h"
 #include "beers/presolve/HPresolve.h"
 #include "beers/presolve/HighsPostsolveStack.h"
@@ -385,7 +385,7 @@ if (!submip && beers::util::beers_env_on("BEERS_FACE_CANON_STATS", false)) {
                  fs.prunes, fs.fallback, fs.lp.ticks, fs.lp.dd_nonbasic);
   // The face lane's anatomy (the PR #49 node-LP engine's face route).
   if (fs.lp.calls > 0) {
-    const HighsLpRelaxation::FaceCanonStats& l = fs.lp;
+    const LpRelaxation::FaceCanonStats& l = fs.lp;
     highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
                  "[face-canon-lane] warm %lld hist %lld,%lld,%lld,%lld,%lld,"
                  "%lld,%lld,%lld edits col %lld row %lld path_cols %lld "
@@ -614,7 +614,7 @@ void BranchAndBound::withdrawUnacceptedPairOptimum(bool feasible,
     modelstatus_ = HighsModelStatus::kNotset;
 }
 
-// A node the tree closed without an LP answer (HighsSearch::branch, a node
+// A node the tree closed without an LP answer (NodeSearch::branch, a node
 // with every pair and integer column fixed): an exhausted tree proves neither
 // optimality nor infeasibility unless the incumbent is within the
 // optimality limit of that node's bound.
@@ -970,8 +970,8 @@ void BranchAndBound::reportRootPhaseTiming() const {
 // labels and the leading numbers stable.
 void BranchAndBound::reportOpenNodes(const ReportRows& report,
                                      const bool timeless_log) const {
-  HighsNodeQueue::Footprint fp = mipdata_->nodequeue.footprint();
-  const HighsNodeQueue::Footprint& afp = mipdata_->counters_.async_frontier_;
+  NodeQueue::Footprint fp = mipdata_->nodequeue.footprint();
+  const NodeQueue::Footprint& afp = mipdata_->counters_.async_frontier_;
   fp.nodes += afp.nodes;
   fp.domchgs += afp.domchgs;
   fp.branchings += afp.branchings;

@@ -11,7 +11,7 @@
 #include "beers/bnb/PairRestartState.h"
 
 #include "beers/lp_data/HighsLp.h"
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/VariableDomain.h"
 
 namespace beers {
 namespace bnb {
@@ -33,7 +33,7 @@ void PairRestartState::clearCheck() {
 // declined rebuild's root lifts the bound from 406.27 to 425.46 in 215
 // separation rounds).  The pair count of the check does not see that.
 bool PairRestartState::cutoffCheckApplies(const HighsLp& model,
-                                          const HighsDomain& dom,
+                                          const VariableDomain& dom,
                                           double feastol) {
   check_tightened_cols = 0;
   if (!rebuild_stalled) return false;

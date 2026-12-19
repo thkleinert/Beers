@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/mip/HighsLpRelaxation.cpp; modified for Beers.
-#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/LpRelaxation.h"
 #include "beers/util/det_effort.hpp"
 
 #include <algorithm>
@@ -32,7 +32,7 @@
 #include "beers/lp_iface/LpRequestDump.h"
 #include "parallel/HighsParallel.h"
 #include "mip/HighsCutPool.h"
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/VariableDomain.h"
 #include "beers/bnb/BranchAndBound.h"
 #include "beers/bnb/BranchAndBoundData.h"
 #include "beers/bnb/TreeWorker.h"
@@ -45,15 +45,15 @@
 // The MIP layer indexes the LP with HighsInt and hands its index arrays to
 // the interface unconverted.
 static_assert(std::is_same<LpIndex, HighsInt>::value,
-              "HighsLpRelaxation passes HighsInt index arrays as LpIndex");
+              "LpRelaxation passes HighsInt index arrays as LpIndex");
 
-void HighsLpRelaxation::setProfiling(HighsProfiling* profiling) {
+void LpRelaxation::setProfiling(HighsProfiling* profiling) {
   assert(profiling);
   // Highs::optimizeLp needs a profiling target.
   lpsolver.setProfiling(profiling);
 }
 
-void HighsLpRelaxation::getCutPool(HighsInt& num_col, HighsInt& num_cut,
+void LpRelaxation::getCutPool(HighsInt& num_col, HighsInt& num_cut,
                                    std::vector<double>& cut_lower,
                                    std::vector<double>& cut_upper,
                                    HighsSparseMatrix& cut_matrix) const {
@@ -113,7 +113,7 @@ void HighsLpRelaxation::getCutPool(HighsInt& num_col, HighsInt& num_cut,
   }
 }
 
-void HighsLpRelaxation::LpRow::get(const BranchAndBound& mipsolver,
+void LpRelaxation::LpRow::get(const BranchAndBound& mipsolver,
                                    HighsInt& len, const HighsInt*& inds,
                                    const double*& vals) const {
   switch (origin) {
@@ -126,7 +126,7 @@ void HighsLpRelaxation::LpRow::get(const BranchAndBound& mipsolver,
   };
 }
 
-HighsInt HighsLpRelaxation::LpRow::getRowLen(
+HighsInt LpRelaxation::LpRow::getRowLen(
     const BranchAndBound& mipsolver) const {
   switch (origin) {
     case kCutPool:
@@ -140,7 +140,7 @@ HighsInt HighsLpRelaxation::LpRow::getRowLen(
   return -1;
 }
 
-bool HighsLpRelaxation::LpRow::isIntegral(
+bool LpRelaxation::LpRow::isIntegral(
     const BranchAndBound& mipsolver) const {
   switch (origin) {
     case kCutPool:
@@ -153,7 +153,7 @@ bool HighsLpRelaxation::LpRow::isIntegral(
   return false;
 }
 
-double HighsLpRelaxation::LpRow::getMaxAbsVal(
+double LpRelaxation::LpRow::getMaxAbsVal(
     const BranchAndBound& mipsolver) const {
   switch (origin) {
     case kCutPool:
@@ -187,15 +187,15 @@ double HighsLpRelaxation::LpRow::getMaxAbsVal(
 // slackLower/slackUpper (issue #436, sd_capacity_bound.md).
 //
 // Load-bearing on models with the exact strong-duality rows
-// (BilevelAnnotations::sd_exact_rows): there HighsSeparation registers the
+// (BilevelAnnotations::sd_exact_rows): there CutSeparation registers the
 // generic separators next to ComplementarityCuts and SdCapBoundCuts on a
 // pair model, so a row pinned by row-active complementarity branching does
 // reach the transformed LP, and the global reading here is what keeps their
 // pooled cuts globally valid.  Pair models without the mark register only
 // ComplementarityCuts and SdCapBoundCuts, which ignore their transLp
 // argument.
-double HighsLpRelaxation::slackLower(HighsInt row,
-                                     const HighsDomain& globaldom) const {
+double LpRelaxation::slackLower(HighsInt row,
+                                     const VariableDomain& globaldom) const {
   switch (lprows[row].origin) {
     case LpRow::kCutPool:
       return globaldom.getMinCutActivity(
@@ -215,8 +215,8 @@ double HighsLpRelaxation::slackLower(HighsInt row,
   return -kHighsInf;
 }
 
-double HighsLpRelaxation::slackUpper(HighsInt row,
-                                     const HighsDomain& globaldom) const {
+double LpRelaxation::slackUpper(HighsInt row,
+                                     const VariableDomain& globaldom) const {
   switch (lprows[row].origin) {
     case LpRow::kCutPool:
       return rowUpper(row);
@@ -234,7 +234,7 @@ double HighsLpRelaxation::slackUpper(HighsInt row,
   return kHighsInf;
 }
 
-HighsLpRelaxation::HighsLpRelaxation(const BranchAndBound& mipsolver)
+LpRelaxation::LpRelaxation(const BranchAndBound& mipsolver)
     : mipsolver(mipsolver), lp_object_(lpsolver), worker_(nullptr) {
   setUpSolver();
   // Log output off, the MIP's seed, and the feasibility tolerances the MIP
@@ -257,7 +257,7 @@ HighsLpRelaxation::HighsLpRelaxation(const BranchAndBound& mipsolver)
 // Used in LP-based primal heuristics (RINS, RENS, tryRoundedPoint,
 // randomizedRounding, shifting, feasibilityPump) to create a local LP
 // relaxation using the MIP solver's LP relaxation
-HighsLpRelaxation::HighsLpRelaxation(const HighsLpRelaxation& other)
+LpRelaxation::LpRelaxation(const LpRelaxation& other)
     : mipsolver(other.mipsolver),
       lp_object_(lpsolver),
       // Each group of Beers state keeps what its keptByCopy rule says
@@ -302,7 +302,7 @@ HighsLpRelaxation::HighsLpRelaxation(const HighsLpRelaxation& other)
   solved_first_lp = true;
 }
 
-void HighsLpRelaxation::loadModel() {
+void LpRelaxation::loadModel() {
   // A reload (a restart's presolved model) starts the face lane afresh.
   face_.restartStarts();
   HighsLp lpmodel = *mipsolver.model_;
@@ -349,7 +349,7 @@ void HighsLpRelaxation::loadModel() {
   colUbBuffer.resize(num_col);
 }
 
-void HighsLpRelaxation::resetToGlobalDomain(const HighsDomain& globaldom) {
+void LpRelaxation::resetToGlobalDomain(const VariableDomain& globaldom) {
   changeColBoundsRange(0, mipsolver.numCol() - 1, globaldom.col_lower_.data(),
                        globaldom.col_upper_.data());
   // Rows get the same hard resync as columns.  Without it, LP row bounds
@@ -365,8 +365,8 @@ void HighsLpRelaxation::resetToGlobalDomain(const HighsDomain& globaldom) {
                                    globaldom.row_upper_.data());
 }
 
-void HighsLpRelaxation::computeBasicDegenerateDuals(
-    double threshold, HighsDomain& localdom, HighsDomain& globaldom,
+void LpRelaxation::computeBasicDegenerateDuals(
+    double threshold, VariableDomain& localdom, VariableDomain& globaldom,
     HighsConflictPool& conflictpool, HighsPseudocost& pseudocost,
     bool getdualproof) {
   if (!lpsolver.hasInvert()) {
@@ -542,11 +542,11 @@ void HighsLpRelaxation::computeBasicDegenerateDuals(
   }
 }
 
-double HighsLpRelaxation::computeBestEstimate(const HighsPseudocost& ps) const {
+double LpRelaxation::computeBestEstimate(const HighsPseudocost& ps) const {
   return bestEstimate(mipsolver, ps, objective, fractionalints);
 }
 
-double HighsLpRelaxation::bestEstimate(
+double LpRelaxation::bestEstimate(
     const BranchAndBound& mipsolver, const HighsPseudocost& ps,
     double objective,
     const std::vector<std::pair<HighsInt, double>>& fractionalints) {
@@ -573,8 +573,8 @@ double HighsLpRelaxation::bestEstimate(
   return double(estimate);
 }
 
-double HighsLpRelaxation::computeLPDegneracy(
-    const HighsDomain& localdomain) const {
+double LpRelaxation::computeLPDegneracy(
+    const VariableDomain& localdomain) const {
   if (!lpsolver.dualValuesValid() || !lpsolver.basisValid()) {
     return 1.0;
   }
@@ -637,7 +637,7 @@ double HighsLpRelaxation::computeLPDegneracy(
   return fac1 * fac2;
 }
 
-void HighsLpRelaxation::addCuts(HighsCutSet& cutset) {
+void LpRelaxation::addCuts(HighsCutSet& cutset) {
   HighsInt numcuts = cutset.numCuts();
   assert(lpsolver.getNumRow() == (HighsInt)lprows.size());
   if (numcuts > 0) {
@@ -654,7 +654,7 @@ void HighsLpRelaxation::addCuts(HighsCutSet& cutset) {
         cutset.ARvalue_.data());
     if (added == LpReturn::kError) {
       highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kWarning,
-                   "HighsLpRelaxation::addCuts: %d cuts refused by the LP\n",
+                   "LpRelaxation::addCuts: %d cuts refused by the LP\n",
                    int(numcuts));
       assert(added != LpReturn::kError);
       for (HighsInt i = 0; i != numcuts; ++i)
@@ -671,7 +671,7 @@ void HighsLpRelaxation::addCuts(HighsCutSet& cutset) {
   }
 }
 
-void HighsLpRelaxation::removeObsoleteRows(bool notifyPool) {
+void LpRelaxation::removeObsoleteRows(bool notifyPool) {
   HighsInt nlprows = numRows();
   HighsInt nummodelrows = getNumModelRows();
   std::vector<HighsInt> deletemask;
@@ -693,7 +693,7 @@ void HighsLpRelaxation::removeObsoleteRows(bool notifyPool) {
   removeCuts(ndelcuts, deletemask);
 }
 
-void HighsLpRelaxation::removeWorkerSpecificRows() {
+void LpRelaxation::removeWorkerSpecificRows() {
   HighsInt nlprows = numRows();
   HighsInt nummodelrows = getNumModelRows();
   std::vector<HighsInt> deletemask;
@@ -717,7 +717,7 @@ void HighsLpRelaxation::removeWorkerSpecificRows() {
   removeCuts(ndelcuts, deletemask);
 }
 
-void HighsLpRelaxation::removeCuts(HighsInt ndelcuts,
+void LpRelaxation::removeCuts(HighsInt ndelcuts,
                                    std::vector<HighsInt>& deletemask) {
   if (ndelcuts > 0) {
     LpBasis basis;
@@ -759,7 +759,7 @@ void HighsLpRelaxation::removeCuts(HighsInt ndelcuts,
   }
 }
 
-void HighsLpRelaxation::removeCuts() {
+void LpRelaxation::removeCuts() {
   HighsInt nlprows = lpsolver.getNumRow();
   HighsInt modelrows = mipsolver.numRow();
 
@@ -773,7 +773,7 @@ void HighsLpRelaxation::removeCuts() {
   lprows.resize(modelrows);
 }
 
-void HighsLpRelaxation::performAging(bool deleteRows) {
+void LpRelaxation::performAging(bool deleteRows) {
   HighsInt agelimit;
 
   {
@@ -828,7 +828,7 @@ void HighsLpRelaxation::performAging(bool deleteRows) {
   removeCuts(ndelcuts, deletemask);
 }
 
-void HighsLpRelaxation::notifyCutPoolsLpCopied(HighsInt n) {
+void LpRelaxation::notifyCutPoolsLpCopied(HighsInt n) {
   HighsInt nlprows = numRows();
   HighsInt modelrows = mipsolver.numRow();
   for (HighsInt i = modelrows; i != nlprows; ++i) {
@@ -839,7 +839,7 @@ void HighsLpRelaxation::notifyCutPoolsLpCopied(HighsInt n) {
   }
 }
 
-void HighsLpRelaxation::flushDomain(HighsDomain& domain, bool continuous) {
+void LpRelaxation::flushDomain(VariableDomain& domain, bool continuous) {
   if (!domain.getChangedCols().empty()) {
     if (&domain == &mipsolver.mipdata_->getDomain()) continuous = true;
     currentbasisstored = false;
@@ -880,7 +880,7 @@ void HighsLpRelaxation::flushDomain(HighsDomain& domain, bool continuous) {
 }
 
 
-bool HighsLpRelaxation::computeDualProof(const HighsDomain& globaldomain,
+bool LpRelaxation::computeDualProof(const VariableDomain& globaldomain,
                                          double upperbound,
                                          std::vector<HighsInt>& inds,
                                          std::vector<double>& vals, double& rhs,
@@ -1090,13 +1090,13 @@ bool HighsLpRelaxation::computeDualProof(const HighsDomain& globaldomain,
 #endif
 }
 
-void HighsLpRelaxation::storeDualInfProof() {
+void LpRelaxation::storeDualInfProof() {
   assert(lp_object_.lastResult().status == LpStatus::kInfeasible);
   hasdualproof = false;
   // Side-thread copies build proofs only against their pristine private
   // baseline (race-free); without a context, no proofs at all.
   if (shared_writes_.side_thread && !shared_writes_.proof_domain) return;
-  const HighsDomain& proof_baseline =
+  const VariableDomain& proof_baseline =
       shared_writes_.proof_domain
           ? *shared_writes_.proof_domain
           : ((worker_ && mipsolver.mipdata_->parallelLockActive())
@@ -1160,7 +1160,7 @@ void HighsLpRelaxation::storeDualInfProof() {
   }
 
   // Fold against the same baseline the row-pin check used above.
-  const HighsDomain& globaldomain = proof_baseline;
+  const VariableDomain& globaldomain = proof_baseline;
 
   for (HighsInt i : row_ap.getNonzeros()) {
     const HighsCDouble exactVal = row_ap.getValue<HighsCDouble>(i);
@@ -1224,7 +1224,7 @@ void HighsLpRelaxation::storeDualInfProof() {
   }
 }
 
-void HighsLpRelaxation::storeDualUBProof() {
+void LpRelaxation::storeDualUBProof() {
   assert(lp_object_.lastResult().status == LpStatus::kObjectiveCutoff);
 
   dualproofinds.clear();
@@ -1261,7 +1261,7 @@ void HighsLpRelaxation::storeDualUBProof() {
   if (!hasdualproof) dualproofrhs = kHighsInf;
 }
 
-bool HighsLpRelaxation::checkDualProof() const {
+bool LpRelaxation::checkDualProof() const {
   if (!hasdualproof) return true;
   if (dualproofrhs == kHighsInf) return false;
 
@@ -1286,7 +1286,7 @@ bool HighsLpRelaxation::checkDualProof() const {
   return viol > mipsolver.mipdata_->feastol;
 }
 
-bool HighsLpRelaxation::computeDualInfProof(const HighsDomain& globaldomain,
+bool LpRelaxation::computeDualInfProof(const VariableDomain& globaldomain,
                                             std::vector<HighsInt>& inds,
                                             std::vector<double>& vals,
                                             double& rhs) const {
@@ -1300,14 +1300,14 @@ bool HighsLpRelaxation::computeDualInfProof(const HighsDomain& globaldomain,
   return true;
 }
 
-void HighsLpRelaxation::recoverBasis() {
+void LpRelaxation::recoverBasis() {
   if (basischeckpoint) {
     setBasis(*basischeckpoint);
     currentbasisstored = true;
   }
 }
 
-void HighsLpRelaxation::setObjectiveLimit(double objlim) {
+void LpRelaxation::setObjectiveLimit(double objlim) {
   double offset;
   if (mipsolver.mipdata_->objectiveFunction.isIntegral())
     offset = 0.5 / mipsolver.mipdata_->objectiveFunction.integralScale();
@@ -1320,9 +1320,9 @@ void HighsLpRelaxation::setObjectiveLimit(double objlim) {
   solve_settings_.objective_cutoff = objlim + offset;
 }
 
-HighsLpRelaxation::~HighsLpRelaxation() = default;
+LpRelaxation::~LpRelaxation() = default;
 
-void HighsLpRelaxation::setWorkTally(beers::bnb::LpWorkTally* tally) {
+void LpRelaxation::setWorkTally(beers::bnb::LpWorkTally* tally) {
   work_tally_ = tally;
   lp_object_.setWorkAccount(tally ? &tally->lp : nullptr);
   if (face_.lp) face_.lp->setWorkAccount(tally ? &tally->face : nullptr);
@@ -1330,7 +1330,7 @@ void HighsLpRelaxation::setWorkTally(beers::bnb::LpWorkTally* tally) {
 
 
 
-HighsLpRelaxation::Status HighsLpRelaxation::run(bool resolve_on_error) {
+LpRelaxation::Status LpRelaxation::run(bool resolve_on_error) {
   // Every solve below carries makeRequest()'s per-solve fields: the time the
   // MIP has left (HiGHS adds its run clock, as the cumulative time_limit
   // this replaced did), the objective cutoff and the work deadline.
@@ -1371,7 +1371,7 @@ HighsLpRelaxation::Status HighsLpRelaxation::run(bool resolve_on_error) {
     if (callstatus == LpReturn::kError) {
       highsLogDev(
           mipsolver.options_mip_->log_options, HighsLogType::kInfo,
-          "HighsLpRelaxation::run IPM has failed : status = %s Try "
+          "LpRelaxation::run IPM has failed : status = %s Try "
           "simplex\n",
           lpStatusToString(currentLpStatus()));
       use_simplex = true;
@@ -1446,7 +1446,7 @@ HighsLpRelaxation::Status HighsLpRelaxation::run(bool resolve_on_error) {
       mipsolver.profiling_->setSubMip(mipsolver.submip);
       if (mipsolver.profiling_->running(kSubSolverSubMip))
         printf(
-            "HighsLpRelaxation::run Sub-MIP sub-solver clock running on "
+            "LpRelaxation::run Sub-MIP sub-solver clock running on "
             "thread "
             "%2d and this is %sMIP\n",
             int(mipsolver.profiling_->myThread()),
@@ -1554,7 +1554,7 @@ HighsLpRelaxation::Status HighsLpRelaxation::run(bool resolve_on_error) {
       if (!info.basis_valid)
         highsLogUser(mipsolver.options_mip_->log_options,
                      HighsLogType::kWarning,
-                     "HighsLpRelaxation::run LP is unbounded with no basis, "
+                     "LpRelaxation::run LP is unbounded with no basis, "
                      "but not returning Status::kError\n");
       if (info.primal_status == LpSolutionStatus::kFeasible &&
           shared_writes_.deferred_solutions) {
@@ -1688,7 +1688,7 @@ HighsLpRelaxation::Status HighsLpRelaxation::run(bool resolve_on_error) {
   }
 }
 
-HighsLpRelaxation::Status HighsLpRelaxation::resolveLp(HighsDomain* domain) {
+LpRelaxation::Status LpRelaxation::resolveLp(VariableDomain* domain) {
   fractionalints.clear();
 
   const bool _lpsubprof = mipsolver.mipdata_->counters_.nodeProfile();
@@ -1746,7 +1746,7 @@ HighsLpRelaxation::Status HighsLpRelaxation::resolveLp(HighsDomain* domain) {
         // empty fractionalints keeps the incumbent branch below dead).
         const bool side_scan = shared_writes_.side_thread && shared_writes_.deferred_solutions &&
                                shared_writes_.proof_domain;
-        const HighsDomain& globaldom =
+        const VariableDomain& globaldom =
             side_scan ? *shared_writes_.proof_domain
             : (worker_ && mipsolver.mipdata_->parallelLockActive())
                 ? worker_->getGlobalDomain()

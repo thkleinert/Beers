@@ -25,7 +25,7 @@ namespace bnb {
 struct RootLpState {
   // Rows appended to the model after the strong-duality block's first LP
   // when its basis seeds the root (-1: the root was not seeded from it;
-  // HighsLpRelaxation::setRootSeedLaterRows).
+  // LpRelaxation::setRootSeedLaterRows).
   HighsInt seed_later_rows = -1;
   // What solved the root LP: the race winner, else dual simplex (or the IPM
   // mip_lp_solver asks for); method_iters < 0 means the caller's own

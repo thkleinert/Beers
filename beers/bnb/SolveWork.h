@@ -31,7 +31,7 @@
  *   - the root LP race: only the work of the participant whose answer is
  *     used is booked; a lane whose basis is used into `root_race`, a dual
  *     whose answer is used into its own account, the others nowhere
- *     (HighsLpRelaxation::bookRaceWork).
+ *     (LpRelaxation::bookRaceWork).
  * Not in W: MIP presolve and the separators' own work (neither books any
  * work), domain propagation (counted in its own units), the repair LPs of
  * the acceptance gate, the root lambda overlay, the user-solution dual
@@ -46,7 +46,7 @@
 namespace beers {
 namespace bnb {
 
-// The accounts of one tree worker's LPs (HighsLpRelaxation::setWorkTally):
+// The accounts of one tree worker's LPs (LpRelaxation::setWorkTally):
 // the joint LP, the face lane, the lambda clean-up and the leaf lambda
 // completion.  Written by the thread that solves the worker's LPs only.
 struct LpWorkTally {
@@ -101,7 +101,7 @@ struct SolveWork {
   std::vector<LpWorkTally> synced;
   // The tallies of workers that were destroyed (a restart, the tree's end).
   LpWorkTally retired;
-  // The probe LPs book into a tally too (they are HighsLpRelaxation copies).
+  // The probe LPs book into a tally too (they are LpRelaxation copies).
   LpWorkTally probe;
   double sd_root = 0.0;
   double root_race = 0.0;

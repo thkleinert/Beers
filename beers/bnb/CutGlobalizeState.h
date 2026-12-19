@@ -126,7 +126,7 @@ class CutGlobalizeState {
   std::atomic<CutPhase> globalize_phase_{CutPhase::kProbing};
 
   // Cut-usefulness detector of all complementarity node cuts
-  // (HighsSeparation::separate): rounds counts the separation rounds,
+  // (CutSeparation::separate): rounds counts the separation rounds,
   // improving those that lifted the LP bound.  After the probing window
   // the phase keeps the node cuts (active), or disables them when too few
   // rounds lifted the bound (bound-neutral churn that inflates the tree on

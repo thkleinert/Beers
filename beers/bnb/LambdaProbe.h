@@ -15,7 +15,7 @@
 #include "mip/HighsDomainChange.h"
 #include "util/HighsInt.h"
 
-class HighsDomain;
+class VariableDomain;
 
 namespace beers {
 namespace bnb {
@@ -42,11 +42,11 @@ namespace bnb {
 //
 // - LP witness: a pair with lambda_i = 0 at the LP point is not probed; that
 //   point lies in the node's domain and witnesses the dual-side child.
-// - Tier 1: HighsDomain::upperBoundChangeInfeasible reads whether
+// - Tier 1: VariableDomain::upperBoundChangeInfeasible reads whether
 //   lambda_i <= 0 already crosses a row of lambda_i's own column at the
 //   current activities, without making the change (55-99 % of the pins on
 //   interKP / OR5x500).
-// - Shallow / deep: a probe propagates one round of HighsDomain::propagate's
+// - Shallow / deep: a probe propagates one round of VariableDomain::propagate's
 //   queue loop; a survivor continues to the fixpoint while the deep gate
 //   (LambdaProbeWorker) says deep probing pays or is cheap.
 // - Incremental skip: a node whose parent was the last node probed in full
@@ -61,7 +61,7 @@ namespace bnb {
 //
 // The pins of a pass are applied after its last probe.  A re-evaluation pass
 // after a pin round does not observe the parent's branching inferences again
-// (HighsSearch::evaluateNode), so the pseudocosts see each node once.
+// (NodeSearch::evaluateNode), so the pseudocosts see each node once.
 
 // BEERS_LAMBDA_PROBE_STATS: whether the stats are on, and one node-LP solve
 // of the gates' yardstick (route 0 native, 1 node-LP engine, 2 native after
@@ -77,9 +77,9 @@ struct LambdaProbe {
   void build(const HighsLp& model);
 };
 
-// Per-HighsSearch state: the incremental skip, the yield gate and the deep
+// Per-NodeSearch state: the incremental skip, the yield gate and the deep
 // gate, all judged on THIS search's probes and node LPs (fed by
-// HighsSearch::evaluateNode).
+// NodeSearch::evaluateNode).
 struct LambdaProbeWorker {
   int64_t generation = -1;
   // stack size and last stack entry when the last probe ended without a
@@ -94,7 +94,7 @@ struct LambdaProbeWorker {
 
   // Every gate decision is made in deterministic WORK, never on the clock,
   // so a run reproduces from its seed.  The probe's work is
-  // HighsDomain::getScanWork -- the row entries propagation touches (the
+  // VariableDomain::getScanWork -- the row entries propagation touches (the
   // matrix entries of every bound change's activity update, the probe's own
   // change, the cascade's deductions and their undo, plus the entries of
   // every row and cut propagate() scans) with each complementarity pair the
@@ -102,20 +102,20 @@ struct LambdaProbeWorker {
   // scanned for candidates; a node LP's work is its simplex synthetic ticks
   // (HEkk's cumulative tick count, the unit of BEERS_DETERMINISTIC; on the
   // node-LP engine route its charge, scaled by kBeersLpTickScale 0.59
-  // (BeersLpEditLog.h) since 2026-11-15 so an engine tick costs native's wall)
+  // (BeersLpEditLog.h) so an engine tick costs native's wall)
   // times kWorkPerTick.  kWorkPerTick = 0.4 is the median over the deep-gate
   // study's 13 probe cells of probe work per wall second over native node-LP
   // ticks per wall second (2026-11-15, a 48-core machine, seed 0,
   // node-LP engine off: 0.41; per cell 0.22-0.88, OR 0.25-0.45).  The engine
   // route reads 0.40, engine / native 0.95-1.08 on the OR and general30
   // cells; sento1 / pb6 / interKP-500-100-4-1 sit at 1.44-1.82 and lseu-0.9
-  // at 0.79, the tick rescale's spread of native ticks per wall.  Until
-  // 2026-11-15 the unit was HighsDomain::getPropWork, which books a
+  // at 0.79, the tick rescale's spread of native ticks per wall.  The scan
+  // work, not VariableDomain::getPropWork, is the unit: getPropWork books a
   // propagated row as one unit whatever its length and a pair examination as
-  // one entry: on OR30x100 it put 35 % of the probe in the first round, 25 %
-  // in the deep continuation and 39 % in the undo where the wall has
-  // 27 / 56 / 16 % (now 36 / 53 / 10 %), and its wall per unit spread 3.2x
-  // over 12 cells (now 2.1x); kWorkPerTick was 0.1 then.
+  // one entry, which on OR30x100 puts 35 % of the probe in the first round,
+  // 25 % in the deep continuation and 39 % in the undo where the wall has
+  // 27 / 56 / 16 % (the scan work: 36 / 53 / 10 %), and spreads the wall per
+  // unit 3.2x over 12 cells (the scan work: 2.1x).
   static constexpr double kWorkPerTick = 0.4;
   double work = 0.0;          // this search's probe work
   double lp_ticks = 0.0;      // the first node-LP solve of each evaluation
@@ -284,7 +284,7 @@ struct LambdaProbeWorker {
 // `probe`; its bound changes go through `localdom`, whose propagation reads
 // the MIP solver the domain belongs to.
 HighsInt lambdaProbeNode(const LambdaProbe& probe, const PairModelView& view,
-                         LambdaProbeWorker& worker, HighsDomain& localdom,
+                         LambdaProbeWorker& worker, VariableDomain& localdom,
                          const std::vector<double>& sol, HighsInt node_pos);
 
 }  // namespace bnb

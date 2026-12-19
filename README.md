@@ -67,7 +67,8 @@ of a solver option (`-t` of `time_limit`, the limit of the whole run; `-j` of `t
 `bilevel_complementarity_branching_policy`; and so on, [`solver_options.md`](beers/docs/solver_options.md)):
 `-t`, `-j`, `-p`, `--seed`, `-b` and the follower budget sit in front of the option list, so an
 explicit `-o name=value` of the same option wins; `--memory-limit` sits at its end and wins;
-`-C`, `-P`, `-V` and the follower switch are appended in place, so the later setting wins. Exit status is meaningful: `0` optimal,
+`-C`, `-P`, `-V`, `--simplex`, `--serial-tree`/`--parallel-tree`, `--no-builtin-root-heur` and
+the follower switch are appended in place, so the later setting wins. Exit status is meaningful: `0` optimal,
 `1` usage/instance/exception error, `2` infeasible, `3` time limit, `4` numerical trouble,
 `7` memory limit, `8` node, solution or iteration limit, `9` objective target reached, `10` unbounded
 relaxation (the bilevel problem is not decided), `11` unbounded (a model that solves as a plain LP,

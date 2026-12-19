@@ -32,7 +32,7 @@
 #include "beers/bnb/ProbeSideThread.h"
 #include "beers/bnb/SeparationDiagnostics.h"
 #include "beers/bnb/SolveWork.h"
-#include "beers/bnb/HighsNodeQueue.h"
+#include "beers/bnb/NodeQueue.h"
 
 struct BranchAndBoundData;
 class TreeWorker;
@@ -48,7 +48,7 @@ namespace bnb {
 // are cumulative over the solve.
 struct MipCounters {
   // Aggregate per-separator cut totals: name -> (cuts added, calls).
-  // Filled by HighsSeparation::flushCutStats (root object + per-worker),
+  // Filled by CutSeparation::flushCutStats (root object + per-worker),
   // reported in BranchAndBound::cleanupSolve.  Worker destructors flush
   // into these (see the declaration of counters_ in BranchAndBoundData).
   std::mutex sepa_cut_totals_mutex;
@@ -113,7 +113,7 @@ struct MipCounters {
   // limit stop (the solving report's "Open nodes" line adds them to
   // `nodequeue`; nodes also counts the stacks the workers dropped at the
   // stop, which hold no storage), and the largest footprint of its queues.
-  HighsNodeQueue::Footprint async_frontier_;
+  NodeQueue::Footprint async_frontier_;
   double async_peak_footprint_bytes_ = 0.0;
   // Whether this solve gathers the node profile (the fields below, down to
   // compl_prop_calls_): BEERS_NODE_PROFILE is set and the tree runs at one

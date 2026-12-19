@@ -8,7 +8,7 @@
 // Forked from HiGHS 1.15.1 highs/mip/HighsSeparation.cpp; modified for Beers.
 #include <cstdio>
 #include <cstdlib>
-#include "beers/bnb/HighsSeparation.h"
+#include "beers/bnb/CutSeparation.h"
 
 #include <algorithm>
 #include <atomic>
@@ -16,10 +16,10 @@
 #include <queue>
 
 #include "mip/HighsCliqueTable.h"
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/VariableDomain.h"
 #include "mip/HighsImplications.h"
 #include "mip/HighsLpAggregator.h"
-#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/LpRelaxation.h"
 #include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsModkSeparator.h"
 #include "mip/HighsPathSeparator.h"
@@ -31,7 +31,7 @@
 
 using namespace beers::bnb;
 
-HighsSeparation::HighsSeparation(TreeWorker& mipworker)
+CutSeparation::CutSeparation(TreeWorker& mipworker)
     : mipworker_(mipworker) {
   /*
   if (mipworker.mipsolver_.profiling_->mip_) {
@@ -54,7 +54,7 @@ HighsSeparation::HighsSeparation(TreeWorker& mipworker)
   // the integrality structure is the formulation, so the generic separators
   // are registered next to the complementarity cuts.  A generic cut is derived from the model rows,
   // the integrality of the integer columns and globally valid bounds
-  // (HighsLpRelaxation::slackLower/slackUpper read the global domain's row
+  // (LpRelaxation::slackLower/slackUpper read the global domain's row
   // bounds), so it holds at every point of the row model and with that at
   // every point of the pair model.
   const bool compl_mode = mipsolver.model_->bilevel_.hasComplementarityPairs();
@@ -81,21 +81,21 @@ HighsSeparation::HighsSeparation(TreeWorker& mipworker)
     sep->setNodeDepthPtr(&cur_node_depth_);
 }
 
-HighsInt HighsSeparation::separationRound(HighsDomain& propdomain,
-                                          HighsLpRelaxation::Status& status) {
+HighsInt CutSeparation::separationRound(VariableDomain& propdomain,
+                                          LpRelaxation::Status& status) {
 
   BranchAndBoundData& mipdata = *lp->getMipSolver().mipdata_;
 
   auto propagateAndResolve = [&]() {
     if (propdomain.infeasible() || mipworker_.getGlobalDomain().infeasible()) {
-      status = HighsLpRelaxation::Status::kInfeasible;
+      status = LpRelaxation::Status::kInfeasible;
       propdomain.clearChangedCols();
       return -1;
     }
 
     propdomain.propagate();
     if (propdomain.infeasible()) {
-      status = HighsLpRelaxation::Status::kInfeasible;
+      status = LpRelaxation::Status::kInfeasible;
       propdomain.clearChangedCols();
       return -1;
     }
@@ -105,7 +105,7 @@ HighsInt HighsSeparation::separationRound(HighsDomain& propdomain,
       mipdata.cliquetable.cleanupFixed(mipdata.getDomain());
 
     if (mipworker_.getGlobalDomain().infeasible()) {
-      status = HighsLpRelaxation::Status::kInfeasible;
+      status = LpRelaxation::Status::kInfeasible;
       propdomain.clearChangedCols();
       return -1;
     }
@@ -227,7 +227,7 @@ HighsInt HighsSeparation::separationRound(HighsDomain& propdomain,
   HighsTransformedLp transLp(*lp, mipdata.implications,
                              mipworker_.getGlobalDomain());
   if (mipworker_.getGlobalDomain().infeasible()) {
-    status = HighsLpRelaxation::Status::kInfeasible;
+    status = LpRelaxation::Status::kInfeasible;
     recordCutRound(/*forceImproved=*/true);
     return 0;
   }
@@ -236,7 +236,7 @@ HighsInt HighsSeparation::separationRound(HighsDomain& propdomain,
   for (const std::unique_ptr<HighsSeparator>& separator : separators) {
     separator->run(*lp, lpAggregator, transLp, mipworker_.getCutPool());
     if (mipworker_.getGlobalDomain().infeasible()) {
-      status = HighsLpRelaxation::Status::kInfeasible;
+      status = LpRelaxation::Status::kInfeasible;
       recordCutRound(/*forceImproved=*/true);
       return 0;
     }
@@ -283,8 +283,8 @@ HighsInt HighsSeparation::separationRound(HighsDomain& propdomain,
   return ncuts;
 }
 
-void HighsSeparation::separate(HighsDomain& propdomain) {
-  HighsLpRelaxation::Status status = lp->getStatus();
+void CutSeparation::separate(VariableDomain& propdomain) {
+  LpRelaxation::Status status = lp->getStatus();
   const BranchAndBound& mipsolver = lp->getMipSolver();
 
   // Refresh the depth slot the separators read (HighsSeparator::nodeDepth).

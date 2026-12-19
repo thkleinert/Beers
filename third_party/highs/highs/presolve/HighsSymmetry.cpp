@@ -17,7 +17,7 @@
 
 #include "../extern/pdqsort/pdqsort.h"
 #include "mip/HighsCliqueTable.h"
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/VariableDomain.h"
 #include "parallel/HighsParallel.h"
 #include "util/HighsDisjointSets.h"
 
@@ -153,7 +153,7 @@ HighsInt HighsSymmetries::getOrbit(
   return orbit;
 }
 
-HighsInt HighsSymmetries::propagateOrbitopes(HighsDomain& domain) const {
+HighsInt HighsSymmetries::propagateOrbitopes(VariableDomain& domain) const {
   if (columnToOrbitope.size() == 0 || domain.getBranchDepth() == 0) return 0;
 
   std::set<HighsInt> propagationOrbitopes;
@@ -176,7 +176,7 @@ HighsInt HighsSymmetries::propagateOrbitopes(HighsDomain& domain) const {
 }
 
 std::shared_ptr<const StabilizerOrbits>
-HighsSymmetries::computeStabilizerOrbits(const HighsDomain& localdom,
+HighsSymmetries::computeStabilizerOrbits(const VariableDomain& localdom,
                                          StabilizerOrbitWorkspace& workspace) {
   const auto& domchgStack = localdom.getDomainChangeStack();
   const auto& branchingPos = localdom.getBranchingPositions();
@@ -268,7 +268,7 @@ HighsSymmetries::computeStabilizerOrbits(const HighsDomain& localdom,
   return std::make_shared<const StabilizerOrbits>(std::move(stabilizerOrbits));
 }
 
-HighsInt StabilizerOrbits::orbitalFixing(HighsDomain& domain) const {
+HighsInt StabilizerOrbits::orbitalFixing(VariableDomain& domain) const {
   HighsInt numFixed = symmetries->propagateOrbitopes(domain);
   if (domain.infeasible() || orbitCols.empty()) return numFixed;
 
@@ -290,7 +290,7 @@ HighsInt StabilizerOrbits::orbitalFixing(HighsDomain& domain) const {
           if (domain.col_lower_[orbitCols[j]] == 1.0) continue;
           ++numFixed;
           domain.changeBound(HighsBoundType::kLower, orbitCols[j], 1.0,
-                             HighsDomain::Reason::unspecified());
+                             VariableDomain::Reason::unspecified());
           if (domain.infeasible()) return numFixed;
         }
       } else {
@@ -298,7 +298,7 @@ HighsInt StabilizerOrbits::orbitalFixing(HighsDomain& domain) const {
           if (domain.col_upper_[orbitCols[j]] == 0.0) continue;
           ++numFixed;
           domain.changeBound(HighsBoundType::kUpper, orbitCols[j], 0.0,
-                             HighsDomain::Reason::unspecified());
+                             VariableDomain::Reason::unspecified());
           if (domain.infeasible()) return numFixed;
         }
       }
@@ -444,7 +444,7 @@ HighsInt HighsOrbitopeMatrix::getBranchingColumn(const double* colLower,
 }
 
 HighsInt HighsOrbitopeMatrix::orbitalFixingForPackingOrbitope(
-    const std::vector<HighsInt>& rows, HighsDomain& domain) const {
+    const std::vector<HighsInt>& rows, VariableDomain& domain) const {
   HighsInt numDynamicRows = rows.size();
 
   // printf("propagate packing orbitope\n");
@@ -502,10 +502,10 @@ HighsInt HighsOrbitopeMatrix::orbitalFixingForPackingOrbitope(
         if (firstOneInRow[k] > j0) {
           if (negate_i)
             domain.changeBound(HighsBoundType::kUpper, col_ij, 0.0,
-                               HighsDomain::Reason::unspecified());
+                               VariableDomain::Reason::unspecified());
           else
             domain.changeBound(HighsBoundType::kLower, col_ij, 1.0,
-                               HighsDomain::Reason::unspecified());
+                               VariableDomain::Reason::unspecified());
 
           ++numFixed;
           if (domain.infeasible()) {
@@ -540,12 +540,12 @@ HighsInt HighsOrbitopeMatrix::orbitalFixingForPackingOrbitope(
           if (domain.col_lower_[col_kj] > 0.5) continue;
 
           domain.changeBound(HighsBoundType::kLower, col_kj, 1.0,
-                             HighsDomain::Reason::unspecified());
+                             VariableDomain::Reason::unspecified());
         } else {
           if (domain.col_upper_[col_kj] < 0.5) continue;
 
           domain.changeBound(HighsBoundType::kUpper, col_kj, 0.0,
-                             HighsDomain::Reason::unspecified());
+                             VariableDomain::Reason::unspecified());
         }
 
         ++numFixed;
@@ -573,12 +573,12 @@ HighsInt HighsOrbitopeMatrix::orbitalFixingForPackingOrbitope(
         if (domain.col_lower_[col_kj] > 0.5) continue;
 
         domain.changeBound(HighsBoundType::kLower, col_kj, 1.0,
-                           HighsDomain::Reason::unspecified());
+                           VariableDomain::Reason::unspecified());
       } else {
         if (domain.col_upper_[col_kj] < 0.5) continue;
 
         domain.changeBound(HighsBoundType::kUpper, col_kj, 0.0,
-                           HighsDomain::Reason::unspecified());
+                           VariableDomain::Reason::unspecified());
       }
       // printf("new fixed\n");
       ++numFixed;
@@ -601,7 +601,7 @@ HighsInt HighsOrbitopeMatrix::orbitalFixingForPackingOrbitope(
 }
 
 HighsInt HighsOrbitopeMatrix::orbitalFixingForFullOrbitope(
-    const std::vector<HighsInt>& rows, HighsDomain& domain) const {
+    const std::vector<HighsInt>& rows, VariableDomain& domain) const {
   HighsInt numDynamicRows = rows.size();
   std::vector<int8_t> Mminimal(numDynamicRows * rowLength, -1);
 
@@ -713,10 +713,10 @@ HighsInt HighsOrbitopeMatrix::orbitalFixingForFullOrbitope(
       ++numFixed;
       if (colMinimal[i] == 1)
         domain.changeBound(HighsBoundType::kLower, colrj, 1.0,
-                           HighsDomain::Reason::unspecified());
+                           VariableDomain::Reason::unspecified());
       else
         domain.changeBound(HighsBoundType::kUpper, colrj, 0.0,
-                           HighsDomain::Reason::unspecified());
+                           VariableDomain::Reason::unspecified());
       if (domain.infeasible()) break;
     }
     if (domain.infeasible()) break;
@@ -727,7 +727,7 @@ HighsInt HighsOrbitopeMatrix::orbitalFixingForFullOrbitope(
   return numFixed;
 }
 
-HighsInt HighsOrbitopeMatrix::orbitalFixing(HighsDomain& domain) const {
+HighsInt HighsOrbitopeMatrix::orbitalFixing(VariableDomain& domain) const {
   std::vector<HighsInt> rows;
   std::vector<uint8_t> rowUsed(numRows);
 

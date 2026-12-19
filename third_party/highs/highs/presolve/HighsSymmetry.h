@@ -54,7 +54,7 @@ class HighsMatrixColoring {
   }
 };
 
-class HighsDomain;
+class VariableDomain;
 class HighsCliqueTable;
 struct HighsSymmetries;
 struct StabilizerOrbitWorkspace {
@@ -69,7 +69,7 @@ struct StabilizerOrbits {
   std::vector<HighsInt> stabilizedCols;
   const HighsSymmetries* symmetries;
 
-  HighsInt orbitalFixing(HighsDomain& domain) const;
+  HighsInt orbitalFixing(VariableDomain& domain) const;
 
   bool isStabilized(HighsInt col) const;
 };
@@ -106,7 +106,7 @@ struct HighsOrbitopeMatrix {
     return entry(i, j);
   }
 
-  HighsInt orbitalFixing(HighsDomain& domain) const;
+  HighsInt orbitalFixing(VariableDomain& domain) const;
 
   void determineOrbitopeType(HighsCliqueTable& cliquetable);
 
@@ -115,10 +115,10 @@ struct HighsOrbitopeMatrix {
 
  private:
   HighsInt orbitalFixingForFullOrbitope(const std::vector<HighsInt>& rows,
-                                        HighsDomain& domain) const;
+                                        VariableDomain& domain) const;
 
   HighsInt orbitalFixingForPackingOrbitope(const std::vector<HighsInt>& rows,
-                                           HighsDomain& domain) const;
+                                           VariableDomain& domain) const;
 };
 
 struct HighsSymmetries {
@@ -147,7 +147,7 @@ struct HighsSymmetries {
     return getOrbit(col, orbitPartition, linkCompressionStack);
   }
 
-  HighsInt propagateOrbitopes(HighsDomain& domain) const;
+  HighsInt propagateOrbitopes(VariableDomain& domain) const;
 
   HighsInt getBranchingColumn(const double* colLower,
                               const double* colUpper, HighsInt col) const {
@@ -159,7 +159,7 @@ struct HighsSymmetries {
   }
 
   std::shared_ptr<const StabilizerOrbits> computeStabilizerOrbits(
-      const HighsDomain& localdom, StabilizerOrbitWorkspace& workspace);
+      const VariableDomain& localdom, StabilizerOrbitWorkspace& workspace);
 };
 
 class HighsSymmetryDetection {

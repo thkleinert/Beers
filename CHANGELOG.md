@@ -122,8 +122,29 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   at its end). An explicit `random_seed`, `presolve`, `time_limit`, `threads`,
   branching, tree-memory, node-PADM-frequency, verbosity or follower-budget
   setting has no `Overrides` row: the banner's own rows show it (`-o random_seed=N` gives the `Random seed` row, `presolve`
-  has none). A run that sets no time limit and no thread count has 3600 s
-  and one thread, as before.
+  has none). A run that sets no thread count has one thread; without a
+  time limit the executable and the C++ library run 3600 s and a C API
+  solve has no limit (1e9 s), as before. The library refuses the same
+  values: `Solver::solve` and `Solver::usage_error` report a negative
+  `Options::time_limit` or `random_seed` and a negative or infinite
+  `Options::follower_unboundedness_time_limit`, and the command line names
+  the flag (`Invalid time limit (-t)`, `Invalid random seed (--seed)`;
+  `--follower-unboundedness-time-limit` refused negative and infinite
+  values already). A follower budget set while the check is off prints a
+  `Notice` that it has no effect.
+- The search classes of HiGHS origin drop "Highs" from their names, with
+  no compatibility alias: `HighsSearch` is `NodeSearch`
+  (`beers/bnb/NodeSearch.h`, was `HighsSearch.h`), `HighsNodeQueue` is
+  `NodeQueue` (`NodeQueue.h`, was `HighsNodeQueue.h`), `HighsDomain` is
+  `VariableDomain` (`VariableDomain.h`, was `HighsDomain.h`),
+  `HighsLpRelaxation` is `LpRelaxation` (`LpRelaxation.h`, was
+  `HighsLpRelaxation.h`), `HighsSeparation` is `CutSeparation`
+  (`CutSeparation.h`, was `HighsSeparation.h`) and `HighsDebugSol` is
+  `DebugSolution` (`DebugSolution.h`, was `HighsDebugSol.h`); nested types
+  follow (`VariableDomain::ConflictSet`, `NodeSearch::NodeData`, ...). The
+  installed headers under `include/beers/bnb/` carry the new names; an
+  install over an older prefix leaves the old copies in place. Log messages
+  that name a class use the new names. `HighsDomainChange` keeps its name.
 - `core::Options::verbose(bool)` appends the option `bilevel_verbose` to
   the settings list (`verbose(false)` appends `off`), so a later setting of
   the option by name wins; `-V` takes its place in the command line's

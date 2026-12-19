@@ -23,7 +23,7 @@
 
 #include "beers/lp_data/Highs.h"
 #include "beers/bnb/CutSafety.h"
-#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/LpRelaxation.h"
 #include "beers/bnb/CutSense.h"
 #include "beers/bnb/BranchAndBoundData.h"
 
@@ -772,7 +772,7 @@ bool sdAggregateExtendedFormulationRow(
 }
 
 LpSolveResult sdBlockLpRaceAnswer(BeersObjectLp& lp,
-                                  const HighsLpRelaxation::RaceOutcome& race,
+                                  const LpRelaxation::RaceOutcome& race,
                                   const char* what, double time_left,
                                   const HighsLogOptions& log_options,
                                   bool verbose, bool clean_resolve_only,
@@ -1208,9 +1208,9 @@ HighsInt addSdRootAggregateModelRows(BranchAndBoundData& mipdata) {
     else
       first->selectSimplexSolver(*mipsolver.options_mip_);
     LpSettings first_settings =
-        HighsLpRelaxation::relaxationSettings(*mipsolver.options_mip_);
+        LpRelaxation::relaxationSettings(*mipsolver.options_mip_);
     first_settings.threads = LpThreads::kSerial;
-    HighsLpRelaxation::applyRelaxationTuning(first->highs(),
+    LpRelaxation::applyRelaxationTuning(first->highs(),
                                              *mipsolver.options_mip_);
     if (first->configure(first_settings) == LpReturn::kError) first.reset();
     LpSolveRequest first_request;
@@ -1252,7 +1252,7 @@ HighsInt addSdRootAggregateModelRows(BranchAndBoundData& mipdata) {
     if (tl < kHighsInf)
       first_request.time_limit = std::max(0.0, tl - mipsolver.timer_.read());
     if (!first_errored &&
-        HighsLpRelaxation::blockLpRaceEligible(
+        LpRelaxation::blockLpRaceEligible(
             mipsolver, first->highs().getLp(), "first LP")) {
       // The first LP is the root's only solve without a basis: at two or
       // more threads it is raced like the main root LP (the same lanes,
@@ -1260,9 +1260,9 @@ HighsInt addSdRootAggregateModelRows(BranchAndBoundData& mipdata) {
       // copy; a winning lane's basis is installed on the first LP and
       // re-solved warm, so its optimum, basis and duals read as after a
       // plain solve.
-      const HighsLpRelaxation::RaceOutcome race = HighsLpRelaxation::raceLp(
+      const LpRelaxation::RaceOutcome race = LpRelaxation::raceLp(
           *mipsolver.options_mip_, mipsolver.timer_,
-          HighsLpRelaxation::rootRaceFinishHints(mipsolver),
+          LpRelaxation::rootRaceFinishHints(mipsolver),
           first->highs().getLp(), first_settings, kHighsInf,
           [&](const std::atomic<bool>* stop) {
             LpSolveRequest request = first_request;
@@ -1273,7 +1273,7 @@ HighsInt addSdRootAggregateModelRows(BranchAndBoundData& mipdata) {
             return result;
           },
           "first LP", "dual simplex",
-          HighsLpRelaxation::kRootRaceGraceSecs, &*first);
+          LpRelaxation::kRootRaceGraceSecs, &*first);
       bool first_lane_installed = false;
       first_result = sdBlockLpRaceAnswer(
           *first, race, "first LP",
@@ -1281,7 +1281,7 @@ HighsInt addSdRootAggregateModelRows(BranchAndBoundData& mipdata) {
                          : kHighsInf,
           log_options, beers::util::beers_verbose(),
           /*clean_resolve_only=*/false, first_errored, first_lane_installed);
-      HighsLpRelaxation::bookRaceWork(
+      LpRelaxation::bookRaceWork(
           *mipsolver.options_mip_, race, first_lane_installed,
           &mipdata.counters_.solve_work.root_race, "first LP");
       first_errored =
@@ -1306,7 +1306,7 @@ HighsInt addSdRootAggregateModelRows(BranchAndBoundData& mipdata) {
         lp_iface_conversions::basisToObject(
             basis, mipdata.sd_root_.sd_first_lp_basis);
         // A valid HiGHS basis is always "useful"; the neutral basis has no
-        // such flag (as HighsLpRelaxation::getBasis).
+        // such flag (as LpRelaxation::getBasis).
         mipdata.sd_root_.sd_first_lp_basis.useful = mipdata.sd_root_.sd_first_lp_basis.valid;
         mipdata.sd_root_.sd_first_lp_iters =
             (HighsInt)first_result.simplex_iterations;
@@ -1411,11 +1411,11 @@ HighsInt addSdRootAggregateModelRows(BranchAndBoundData& mipdata) {
       // on that object.  A different optimal basis gives different duals:
       // the aggregated row can differ between runs at two or more threads,
       // as everything downstream of a race.
-      if (!ef_errored && HighsLpRelaxation::blockLpRaceEligible(
+      if (!ef_errored && LpRelaxation::blockLpRaceEligible(
                              mipsolver, ef->highs().getLp(), "EF")) {
-        const HighsLpRelaxation::RaceOutcome race = HighsLpRelaxation::raceLp(
+        const LpRelaxation::RaceOutcome race = LpRelaxation::raceLp(
             *mipsolver.options_mip_, mipsolver.timer_,
-            HighsLpRelaxation::rootRaceFinishHints(mipsolver),
+            LpRelaxation::rootRaceFinishHints(mipsolver),
             ef->highs().getLp(), ef_settings, kHighsInf,
             [&](const std::atomic<bool>* stop) {
               LpSolveRequest request = ef_request;
@@ -1427,7 +1427,7 @@ HighsInt addSdRootAggregateModelRows(BranchAndBoundData& mipdata) {
               return result;
             },
             "EF", "dual simplex",
-            HighsLpRelaxation::kRootRaceGraceSecs, &*ef);
+            LpRelaxation::kRootRaceGraceSecs, &*ef);
         ef_result = sdBlockLpRaceAnswer(
             *ef, race, "EF",
             tl < kHighsInf ? std::max(0.0, tl - mipsolver.timer_.read())
@@ -1435,7 +1435,7 @@ HighsInt addSdRootAggregateModelRows(BranchAndBoundData& mipdata) {
             log_options, beers::util::beers_verbose(),
             // As for the dual, only a clean re-solve counts as solved.
             /*clean_resolve_only=*/true, ef_errored, ef_lane_won);
-        HighsLpRelaxation::bookRaceWork(
+        LpRelaxation::bookRaceWork(
             *mipsolver.options_mip_, race, ef_lane_won,
             &mipdata.counters_.solve_work.root_race, "EF");
         ef_errored =
@@ -1489,7 +1489,7 @@ HighsInt addSdRootAggregateModelRows(BranchAndBoundData& mipdata) {
             plain->setUpRouted(*mipsolver.options_mip_);
           else
             plain->selectSimplexSolver(*mipsolver.options_mip_);
-          HighsLpRelaxation::applyRelaxationTuning(plain->highs(),
+          LpRelaxation::applyRelaxationTuning(plain->highs(),
                                                    *mipsolver.options_mip_);
           LpSolveRequest plain_request;
           if (cold_route && plain->routesHints(kLpHintColdStart))

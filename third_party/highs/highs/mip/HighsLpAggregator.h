@@ -19,22 +19,22 @@
 
 #include "util/HighsSparseVectorSum.h"
 
-class HighsDomain;
-class HighsLpRelaxation;
+class VariableDomain;
+class LpRelaxation;
 
 /// Helper class to compute single-row relaxations from the current LP
 /// relaxation by substituting bounds and aggregating rows
 class HighsLpAggregator {
  private:
-  const HighsLpRelaxation& lprelaxation;
+  const LpRelaxation& lprelaxation;
   // global bounds that decide whether a tiny aggregated term is negligible
-  const HighsDomain& globaldom_;
+  const VariableDomain& globaldom_;
 
   HighsSparseVectorSum vectorsum;
 
  public:
-  HighsLpAggregator(const HighsLpRelaxation& lprelaxation,
-                    const HighsDomain& globaldom);
+  HighsLpAggregator(const LpRelaxation& lprelaxation,
+                    const VariableDomain& globaldom);
 
   /// add an LP row to the aggregation using the given weight
   void addRow(HighsInt row, double weight);

@@ -1,5 +1,5 @@
 // Conflict propagation through the watched literals of
-// HighsDomain::ConflictPoolPropagation (upstream HiGHS #3571).  A stored
+// VariableDomain::ConflictPoolPropagation (upstream HiGHS #3571).  A stored
 // conflict {l1, ..., lk} forbids all of its literals at once; it watches two
 // literals that are not yet active, and a bound change that activates a
 // watched literal queues the conflict so that it fixes the last open
@@ -26,7 +26,7 @@
 #include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
 #include "mip/HighsConflictPool.h"
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/VariableDomain.h"
 #include "beers/bnb/BranchAndBound.h"
 #include "beers/bnb/BranchAndBoundData.h"
 
@@ -74,7 +74,7 @@ int main() {
   HighsConflictPool& pool = mip.mipdata_->getConflictPool();
   mip.mipdata_->getDomain().addCutpool(mip.mipdata_->getCutPool());
   mip.mipdata_->getDomain().addConflictPool(pool);
-  HighsDomain local = mip.mipdata_->getDomain();
+  VariableDomain local = mip.mipdata_->getDomain();
 
   // Part 1
   const std::vector<HighsDomainChange> later = {atLeast(0, 1), atLeast(1, 1)};
@@ -83,7 +83,7 @@ int main() {
   check(!local.infeasible() && local.col_upper_[1] == 1,
         "a conflict with two open literals deduces nothing at addition");
 
-  local.changeBound(atLeast(0, 1), HighsDomain::Reason::branching());
+  local.changeBound(atLeast(0, 1), VariableDomain::Reason::branching());
   local.propagate();
   check(!local.infeasible(), "raising x0 stays feasible");
   std::printf("after x0 >= 1: x1 <= %g\n", local.col_upper_[1]);
@@ -102,10 +102,10 @@ int main() {
   check(local.col_lower_[0] == 0 && local.col_upper_[1] == 1 &&
             local.col_upper_[2] == 1,
         "the backtrack restores the global bounds");
-  local.changeBound(atLeast(0, 1), HighsDomain::Reason::branching());
-  local.changeBound(atLeast(3, 1), HighsDomain::Reason::branching());
+  local.changeBound(atLeast(0, 1), VariableDomain::Reason::branching());
+  local.changeBound(atLeast(3, 1), VariableDomain::Reason::branching());
   local.changeBound(HighsDomainChange{2.0, 3, HighsBoundType::kUpper},
-                    HighsDomain::Reason::branching());
+                    VariableDomain::Reason::branching());
   local.propagate();
   const std::vector<HighsDomainChange> mixed = {atLeast(0, 1), atLeast(3, 3)};
   pool.addConflictFromOtherPool(mixed.data(), HighsInt(mixed.size()));
@@ -117,7 +117,7 @@ int main() {
   local.propagate();
   check(local.col_lower_[0] == 0 && local.col_upper_[3] == 5,
         "the backtrack restores y's bounds");
-  local.changeBound(atLeast(0, 1), HighsDomain::Reason::branching());
+  local.changeBound(atLeast(0, 1), VariableDomain::Reason::branching());
   local.propagate();
   std::printf("after x0 >= 1 again: x1 <= %g, x2 <= %g, y <= %g\n",
               local.col_upper_[1], local.col_upper_[2], local.col_upper_[3]);

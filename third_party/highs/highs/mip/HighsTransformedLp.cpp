@@ -12,13 +12,13 @@
 #include "util/HighsCDouble.h"
 #include "util/HighsIntegers.h"
 
-HighsTransformedLp::HighsTransformedLp(const HighsLpRelaxation& lprelaxation,
+HighsTransformedLp::HighsTransformedLp(const LpRelaxation& lprelaxation,
                                        HighsImplications& implications,
-                                       const HighsDomain& globaldom)
+                                       const VariableDomain& globaldom)
     : lprelaxation(lprelaxation), globaldom_(globaldom) {
   assert(lprelaxation.scaledOptimal(lprelaxation.getStatus()));
   const BranchAndBound& mipsolver = implications.mipsolver;
-  const HighsLpRelaxation::Solution lpSolution = lprelaxation.getSolution();
+  const LpRelaxation::Solution lpSolution = lprelaxation.getSolution();
 
   HighsInt numTransformedCol = lprelaxation.numCols() + lprelaxation.numRows();
 

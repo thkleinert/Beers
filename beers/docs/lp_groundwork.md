@@ -37,7 +37,7 @@ pristine 1.15.1 a failed check makes `HEkk::solve` return an error; at the defau
 level 0 the gate skips that exit too
 ([untuned_lp_side.md](untuned_lp_side.md)).
 
-## 3. Cut lifetime in the LP relaxation — `HighsLpRelaxation.{h,cpp}`, `HighsCutPool.{h,cpp}`
+## 3. Cut lifetime in the LP relaxation — `LpRelaxation.{h,cpp}`, `HighsCutPool.{h,cpp}`
 
 The complementarity separators add and retract cuts far more dynamically than upstream
 separators do, which exposed lifetime gaps:

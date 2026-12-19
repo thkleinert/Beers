@@ -8,7 +8,7 @@
 
 #include "mip/HighsConflictPool.h"
 
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/VariableDomain.h"
 
 // A conflict entry's `.column` holds a raw ROW index when `isRow` is set, and
 // every consumer in this pool and in ConflictPoolPropagation reads it as a
@@ -19,8 +19,8 @@
 // this subsystem has.
 //
 // Nothing produces one today, but the protection is thinner than it looks:
-// the two HighsDomain::conflictAnalysis overloads bail on stackHasRowChange(),
-// while conflictAnalyzeReconvergence (live from HighsLpRelaxation and
+// the two VariableDomain::conflictAnalysis overloads bail on stackHasRowChange(),
+// while conflictAnalyzeReconvergence (live from LpRelaxation and
 // HighsRedcostFixing) has NO such guard -- only its bilevel_.pairs/row_pairs
 // early return keeps row literals out.  This is a net, not a live path.
 //
@@ -33,15 +33,15 @@
 // here costs correctness, and because row-based complementarity branching
 // makes row-typed domain changes a real thing in this fork.
 static bool conflictHasRowEntry(
-    const std::set<HighsDomain::ConflictSet::LocalDomChg>& frontier) {
-  for (const HighsDomain::ConflictSet::LocalDomChg& domchg : frontier)
+    const std::set<VariableDomain::ConflictSet::LocalDomChg>& frontier) {
+  for (const VariableDomain::ConflictSet::LocalDomChg& domchg : frontier)
     if (domchg.domchg.isRow) return true;
   return false;
 }
 
 void HighsConflictPool::addConflictCut(
-    const HighsDomain& domain,
-    const std::set<HighsDomain::ConflictSet::LocalDomChg>& reasonSideFrontier) {
+    const VariableDomain& domain,
+    const std::set<VariableDomain::ConflictSet::LocalDomChg>& reasonSideFrontier) {
   if (conflictHasRowEntry(reasonSideFrontier)) return;
   HighsInt conflictIndex;
   HighsInt start;
@@ -92,7 +92,7 @@ void HighsConflictPool::addConflictCut(
   const std::vector<HighsDomainChange>& domchgStack_ =
       domain.getDomainChangeStack();
   double feastol = domain.feastol();
-  for (const HighsDomain::ConflictSet::LocalDomChg& domchg :
+  for (const VariableDomain::ConflictSet::LocalDomChg& domchg :
        reasonSideFrontier) {
     assert(i < end);
     assert(domchg.pos >= 0);
@@ -110,13 +110,13 @@ void HighsConflictPool::addConflictCut(
 
   domain.debugCheckStoredConflict(conflictEntries_.data() + start, end - start);
 
-  for (HighsDomain::ConflictPoolPropagation* conflictProp : propagationDomains)
+  for (VariableDomain::ConflictPoolPropagation* conflictProp : propagationDomains)
     conflictProp->conflictAdded(conflictIndex);
 }
 
 void HighsConflictPool::addReconvergenceCut(
-    const HighsDomain& domain,
-    const std::set<HighsDomain::ConflictSet::LocalDomChg>&
+    const VariableDomain& domain,
+    const std::set<VariableDomain::ConflictSet::LocalDomChg>&
         reconvergenceFrontier,
     const HighsDomainChange& reconvergenceDomchg) {
   // Same net as addConflictCut, plus the cut's head, which is stored as
@@ -174,7 +174,7 @@ void HighsConflictPool::addReconvergenceCut(
   assert(i < end);
   conflictEntries_[i++] = domain.flip(reconvergenceDomchg);
   double feastol = domain.feastol();
-  for (const HighsDomain::ConflictSet::LocalDomChg& domchg :
+  for (const VariableDomain::ConflictSet::LocalDomChg& domchg :
        reconvergenceFrontier) {
     assert(i < end);
     assert(domchg.pos >= 0);
@@ -195,12 +195,12 @@ void HighsConflictPool::addReconvergenceCut(
   domain.debugCheckStoredConflict(conflictEntries_.data() + start, end - start,
                                   1);
 
-  for (HighsDomain::ConflictPoolPropagation* conflictProp : propagationDomains)
+  for (VariableDomain::ConflictPoolPropagation* conflictProp : propagationDomains)
     conflictProp->conflictAdded(conflictIndex);
 }
 
 void HighsConflictPool::removeConflict(HighsInt conflict) {
-  for (HighsDomain::ConflictPoolPropagation* conflictProp : propagationDomains)
+  for (VariableDomain::ConflictPoolPropagation* conflictProp : propagationDomains)
     conflictProp->conflictDeleted(conflict);
 
   if (ages_[conflict] >= 0) {
@@ -305,7 +305,7 @@ void HighsConflictPool::addConflictFromOtherPool(
     conflictEntries_[start + i] = conflictEntries[i];
   }
 
-  for (HighsDomain::ConflictPoolPropagation* conflictProp : propagationDomains)
+  for (VariableDomain::ConflictPoolPropagation* conflictProp : propagationDomains)
     conflictProp->conflictAdded(conflictIndex);
 }
 

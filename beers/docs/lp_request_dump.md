@@ -9,7 +9,7 @@ face LP.
 
 Code: `beers/lp_iface/LpRequestDump.{h,cpp}` (hook and format),
 `beers/lp_iface/BeersObjectLp.cpp` (the call site), the root marker in
-`HighsLpRelaxation::run`, the replay driver in `beers/check`. Test:
+`LpRelaxation::run`, the replay driver in `beers/check`. Test:
 `beers_lp_request_dump_replay` (`beers/check/check_lp_replay.py`).
 
 ## 1. The diagnostic

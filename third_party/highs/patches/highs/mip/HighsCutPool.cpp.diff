@@ -22,7 +22,7 @@
 +    numPropNzs -= getRowLength(cut);
 +  }
 +  ageDistribution[ages_[cut]] -= 1;
-+  for (HighsDomain::CutpoolPropagation* propagationdomain : propagationDomains)
++  for (VariableDomain::CutpoolPropagation* propagationdomain : propagationDomains)
 +    propagationdomain->cutDeleted(cut);
 +  matrix_.removeRow(cut);
 +  ages_[cut] = -1;
@@ -60,7 +60,7 @@
  
      if (ages_[i] > agelim) {
 +      noteCutDeleted(i);
-       for (HighsDomain::CutpoolPropagation* propagationdomain :
+       for (VariableDomain::CutpoolPropagation* propagationdomain :
             propagationDomains)
          propagationdomain->cutDeleted(i);
 @@ -277,6 +320,10 @@

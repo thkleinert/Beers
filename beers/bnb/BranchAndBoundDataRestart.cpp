@@ -181,7 +181,7 @@ bool BranchAndBoundData::incumbentCutoffDecides() {
       open.push_back(p);
   pair_restart_.check_open_pairs = (HighsInt)open.size();
   if (open.empty()) return false;
-  HighsDomain dom(getDomain());
+  VariableDomain dom(getDomain());
   auto countResolved = [&]() {
     HighsInt n = 0;
     for (size_t p : open)

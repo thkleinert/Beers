@@ -6,7 +6,7 @@
 /// @file TestRootRace.cpp
 /// @brief The root LP race on an LP object of its own, as the
 ///        strong-duality block's first root LP uses it
-///        (HighsLpRelaxation::raceLp, sdBlockLpRaceAnswer), with a grace of
+///        (LpRelaxation::raceLp, sdBlockLpRaceAnswer), with a grace of
 ///        zero so that the lanes start whatever the machine's speed.
 ///
 ///  lane     the dual waits for the race to be decided and then reports an
@@ -52,7 +52,7 @@
 
 #include "beers/lp_data/Highs.h"
 #include "beers/bnb/SdRootAggregate.h"
-#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/LpRelaxation.h"
 #include "TestUtil.hpp"
 
 using namespace beers::bnb;
@@ -139,7 +139,7 @@ void runCase(bool late) {
   double dual_race_work = 0.0;
 
   bool decided = false;
-  const HighsLpRelaxation::RaceOutcome race = HighsLpRelaxation::raceLp(
+  const LpRelaxation::RaceOutcome race = LpRelaxation::raceLp(
       options, timer, kLpHintBilevelRoot | kLpHintMipTree,
       first.highs().getLp(), settings, kHighsInf,
       [&](const std::atomic<bool>* stop) {
@@ -193,7 +193,7 @@ void runCase(bool late) {
   // lane's when its basis was installed, else (late) the dual's.
   const double before_booking = account;
   double root_race = 0.0;
-  HighsLpRelaxation::bookRaceWork(options, race, installed, &root_race,
+  LpRelaxation::bookRaceWork(options, race, installed, &root_race,
                                   "test");
   if (late) {
     check(account == before_booking + dual_race_work && root_race == 0.0,
@@ -360,7 +360,7 @@ void runEfCase(bool late) {
             ef.loadLp(lp) == LpReturn::kOk,
         tag + ": the EF is loaded");
   bool decided = false;
-  const HighsLpRelaxation::RaceOutcome race = HighsLpRelaxation::raceLp(
+  const LpRelaxation::RaceOutcome race = LpRelaxation::raceLp(
       options, timer, kLpHintBilevelRoot | kLpHintMipTree, ef.highs().getLp(),
       settings, kHighsInf,
       [&](const std::atomic<bool>* stop) {
@@ -444,7 +444,7 @@ void runNoRaceCase() {
   double account = 0.0;
   first.setWorkAccount(&account);
   const double work0 = first.accountWork();
-  const HighsLpRelaxation::RaceOutcome race = HighsLpRelaxation::raceLp(
+  const LpRelaxation::RaceOutcome race = LpRelaxation::raceLp(
       options, timer, kLpHintBilevelRoot | kLpHintMipTree,
       first.highs().getLp(), settings, kHighsInf,
       [&](const std::atomic<bool>* stop) {
@@ -459,7 +459,7 @@ void runNoRaceCase() {
       "test", "dual simplex", /*grace=*/3600.0, &first);
   check(race.raced && !race.lanes_started, tag + ": no lane started");
   double root_race = 0.0;
-  HighsLpRelaxation::bookRaceWork(options, race, race.winner > 0, &root_race,
+  LpRelaxation::bookRaceWork(options, race, race.winner > 0, &root_race,
                                   "test");
   check(race.lane_work == 0.0 && root_race == 0.0,
         tag + ": no lane work is booked");
@@ -500,7 +500,7 @@ void runDualWinCase(bool nobody) {
   double account = 0.0;
   first.setWorkAccount(&account);
   double dual_race_work = 0.0;
-  const HighsLpRelaxation::RaceOutcome race = HighsLpRelaxation::raceLp(
+  const LpRelaxation::RaceOutcome race = LpRelaxation::raceLp(
       options, timer, kLpHintBilevelRoot | kLpHintMipTree,
       first.highs().getLp(), settings, kHighsInf,
       [&](const std::atomic<bool>* stop) {
@@ -523,7 +523,7 @@ void runDualWinCase(bool nobody) {
         tag + ": the winner is " + std::to_string(race.winner));
   check(dual_race_work > 0.0, tag + ": the dual worked inside the race");
   double root_race = 0.0;
-  HighsLpRelaxation::bookRaceWork(options, race, race.winner > 0, &root_race,
+  LpRelaxation::bookRaceWork(options, race, race.winner > 0, &root_race,
                                   "test");
   check(account == dual_race_work,
         tag + ": the dual's race work is booked on its account (" +

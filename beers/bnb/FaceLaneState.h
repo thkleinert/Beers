@@ -7,7 +7,7 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/FaceLaneState.h
  * @brief The face lane's state on an LP relaxation
- * (HighsLpRelaxation::faceCanonicalPoint, beers/bnb/LpRelaxationFace.cpp):
+ * (LpRelaxation::faceCanonicalPoint, beers/bnb/LpRelaxationFace.cpp):
  * the face LP, its edit buffers, its rebuild signature, its bounds, the
  * previous call's anatomy marks and the start rule's state.
  */
