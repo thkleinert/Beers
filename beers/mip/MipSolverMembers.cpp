@@ -5,11 +5,12 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsMipSolver written for Beers: the run banner, the solve
-// diagnostics, the complementarity check of the final solution in the
-// original space, the unbounded-or-infeasible decision, and the Beers
-// sections of the solving report; and the free helpers of
-// beers/mip/MipSolverHelpers.h.  The forked
+// Members of HighsMipSolver written for Beers: the run banner, the Beers
+// steps of a root phase (timing baseline, root work mark, log handover), the
+// solve diagnostics, the complementarity check of the final solution in the
+// original space, the bilevel status rules, the unbounded-or-infeasible
+// decision, and the Beers sections of the solving report; and the free
+// helpers of beers/mip/MipSolverHelpers.h.  The forked
 // beers/forked/mip/HighsMipSolver.cpp keeps the upstream members.
 #include <atomic>
 #include <chrono>
@@ -101,6 +102,105 @@ void HighsMipSolver::reportRunBanner() {
             << options_mip_->bilevel_node_cut_globalization
             << " redcost="
             << options_mip_->bilevel_reduced_cost_tightening << "\n";
+}
+
+// The [root-timing] baseline of a root phase: the root counters and the
+// clock at its start, which reportRootTimingBlock subtracts at its end.
+RootTimingBaseline HighsMipSolver::rootTimingBaseline() const {
+  return RootTimingBaseline{
+      mipdata_->counters_.root_lp_time_,       mipdata_->counters_.root_sep_time_,
+      mipdata_->counters_.compl_redcost_time_, mipdata_->compl_probe_.total_time,
+      mipdata_->counters_.user_solution_cb_time_, timer_.read()};
+}
+
+// The work W at the end of the first root evaluation (its internal restarts
+// included; a tree restart's root counts as tree work).
+void HighsMipSolver::noteRootEndWork() {
+  if (mipdata_->counters_.solve_work.root_end < 0.0) {
+    mipdata_->counters_.solve_work.root_end = mipdata_->solveWork().total();
+    // The heuristic ledger's phase change: the tree allowance from here.
+    if (!submip && callback_ && callback_->mip_heuristic_hook) {
+      callback_->mip_heuristic_hook->noteSolveWork(
+          mipdata_->counters_.solve_work.root_end /
+          beers::util::det_ticks_per_sec());
+      callback_->mip_heuristic_hook->noteRootEnd();
+    }
+  }
+}
+
+// The handover from the root phase to the tree, stated once: everything
+// above is preparation reported in blocks, everything below is the tree
+// table and the report, at column 0.  Only for a bilevel model -- a
+// vanilla MIP has no root block to hand over from.
+// The block closes whatever the root's outcome, a time limit or an optimal
+// root inside it included, so the block keeps its time line and its probe
+// row and the tree row that follows does not sit under the Root title.
+// Only the handover itself needs a search to follow.
+void HighsMipSolver::logRootHandover() {
+  if (submip || options_mip_->timeless_log ||
+      !model_->bilevel_.from_bilevel_driver())
+    return;
+  // The complementarity probe has no row of its own in the root block --
+  // it runs inside the root evaluation rather than reporting from it --
+  // and on a pair model it is routinely the most expensive thing in that
+  // block (0.10s of 0.12s on interKP-100-100-1-4), so a block that omits
+  // it does not explain its own time.
+  // Worth a row when it cost measurable time OR decided something: a probe
+  // that ran, decided nothing and rounded to 0.00s explains no part of the
+  // block's time and is one more line to read past.
+  if (mipdata_->compl_probe_.root_decisions > 0 ||
+      mipdata_->compl_probe_.total_time >= 0.005) {
+    std::string v =
+        std::to_string((long long)mipdata_->compl_probe_.root_decisions) +
+        " side" + (mipdata_->compl_probe_.root_decisions == 1 ? "" : "s") +
+        " decided";
+    v += beers::util::log_paren(
+        beers::util::log_secs(mipdata_->compl_probe_.total_time));
+    highsLogUser(options_mip_->log_options, HighsLogType::kInfo, "%s",
+                 beers::util::log_row("Compl. probe", v).c_str());
+  }
+  // A search follows: it gets a block of its own, like every phase before
+  // it -- title here, the tree table as its body, its time line just
+  // above the Solving report.  Otherwise the handover says why no search
+  // follows: the tree table's one closing row comes next, and without a
+  // line above it that row reads as the start of a search.
+  if (modelstatus_ == HighsModelStatus::kNotset) {
+    highsLogUser(options_mip_->log_options, HighsLogType::kInfo, "%s\n%s",
+                 beers::util::log_phase_close().c_str(),
+                 beers::util::log_title("Branch-and-bound").c_str());
+    // The tree that runs, under the first Branch-and-bound title of a
+    // multi-threaded run: the Configuration block is printed before the
+    // model exists and can only state the rule.
+    if (!tree_search_reported_ && highs::parallel::num_threads() > 1) {
+      tree_search_reported_ = true;
+      const HighsInt workers = getNumTreeWorkers();
+      const bool has_pairs = model_->bilevel_.hasComplementarityPairs();
+      std::string tree;
+      if (workers > 1)
+        tree = std::string("parallel, ") +
+               (has_pairs ? "asynchronous" : "barrier loop") +
+               ", " + std::to_string((long long)workers) + " workers";
+      else
+        tree = "serial";
+      highsLogUser(options_mip_->log_options, HighsLogType::kInfo, "%s",
+                   beers::util::log_row("Tree search", tree).c_str());
+    }
+    beers::util::log_phase_begin();
+    beers::util::log_plot_begin();
+  } else {
+    const std::string handover =
+        modelstatus_ == HighsModelStatus::kTimeLimit
+            ? "Time limit reached during the root"
+            : "Stopped during the root: " +
+                  bilevelStatusText(modelstatus_);
+    highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
+                 "%s\n%s\n",
+                 beers::util::log_phase_close().c_str(),
+                 handover.c_str());
+    // The tree view's table still records the root's state and the
+    // final one (it replaces the tree table in every log but -V's).
+    beers::util::log_plot_begin();
+  }
 }
 
 // Diagnostic and instrumentation reporting at the end of a solve: the
@@ -500,6 +600,38 @@ if (havesolution && (HighsInt)solution_.size() == orig_model_->num_col_ &&
 // point, feasible or not).
 bool HighsMipSolver::hasAcceptedIncumbent() const {
   return mipdata_ && mipdata_->upper_bound < kHighsInf;
+}
+
+// Bilevel models: a kOptimal set from a stored point the search never
+// accepted (restart presolve, objective_bound cutoff) and that fails the
+// original-space check claims a solution there is none of; decide it as if
+// no status had been set (kInfeasible, or kSolveError on a failed pair).
+void HighsMipSolver::withdrawUnacceptedPairOptimum(bool feasible,
+                                                   bool search_incumbent) {
+  const bool pair_model = orig_model_->bilevel_.hasComplementarityPairs();
+  if (pair_model && modelstatus_ == HighsModelStatus::kOptimal &&
+      !search_incumbent && !feasible)
+    modelstatus_ = HighsModelStatus::kNotset;
+}
+
+// A node the tree closed without an LP answer (HighsSearch::branch, a node
+// with every pair and integer column fixed): an exhausted tree proves neither
+// optimality nor infeasibility unless the incumbent is within the
+// optimality limit of that node's bound.
+void HighsMipSolver::markIncompleteSearch(bool feasible, bool havesolution) {
+  const double unsolved_lb =
+      mipdata_->unsolved_node_lb_.load(std::memory_order_relaxed);
+  if (unsolved_lb < kHighsInf &&
+      (modelstatus_ == HighsModelStatus::kNotset ||
+       modelstatus_ == HighsModelStatus::kInfeasible) &&
+      !(feasible && havesolution &&
+        unsolved_lb >= mipdata_->optimality_limit)) {
+    highsLogUser(options_mip_->log_options, HighsLogType::kWarning,
+                 "A node with lower bound %g was closed without an LP "
+                 "answer: the search is incomplete\n",
+                 unsolved_lb + model_->offset_);
+    modelstatus_ = HighsModelStatus::kUnknown;
+  }
 }
 
 // kUnboundedOrInfeasible says that presolve found a dual infeasibility, or
