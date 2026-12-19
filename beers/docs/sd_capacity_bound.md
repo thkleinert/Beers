@@ -1086,7 +1086,7 @@ are those of `ll_presolve_spec.md`.
 | root reduced-cost caps inside the probe pass: `x <= max(value, lower) + (cutoff - root LP value) / d` on pair members, then propagation | `BranchAndBoundData::applyRootRedcostCaps` | member values above the cap, in the probe's domain (the decisions it leads to reach the global domain) | cutoff-based (reduced-cost fixing against the root LP under the cutoff) | **proven** |
 | FBBT of harvested probe dual proofs on the global domain | `BranchAndBoundData::applyProbeProofFBBT` | column values that violate a dual proof `sum vals x <= rhs` of a refuted probe LP (Farkas or objective-bound exit, globalized against the pristine domain) | cutoff-based: each proof holds for every point of the global domain with objective below the cutoff, and the step is single-row interval arithmetic on it | **proven** |
 | improving-solution lower bound of the root probe: the maximum over probed pairs of `min(zA, zB)`, recorded only below the cutoff and folded into the global lower bound | `beers::bnb::ComplProbeState::updateImprovingLb`, `updateLowerBound` | no column value; it raises the global dual bound, which ends the search earlier | cutoff-based: an improving point takes one side of each pair, so its objective is at least the LP bound of that side; the points of `W` have the optimal objective, so the bound does not exceed it while the limit is above the optimum | **proven** |
-| global bounds from the open nodes: a column bound becomes the loosest bound of that side over all open nodes | `NodeQueue` (`beers/bnb/NodeQueueMembers.cpp`) | values that no open node admits | valid for every point that lies in an open node | **proven**: by Lemma 2 a point of `W` lies in an open node while the limit is above the optimum, so it satisfies the deduced bounds |
+| global bounds from the open nodes: a column bound becomes the loosest bound of that side over all open nodes | `NodeQueue` (`beers/bnb/NodeQueue.cpp`) | values that no open node admits | valid for every point that lies in an open node | **proven**: by Lemma 2 a point of `W` lies in an open node while the limit is above the optimum, so it satisfies the deduced bounds |
 | reduced-cost tightening on pair columns (root replay, node) | `beers/bnb/BranchAndBoundDataProbe.cpp` (`bilevel_reduced_cost_tightening`) | member upper bounds | cutoff-based | **proven** |
 | dual clean-up | `beers/bnb/LambdaCleanup.cpp` (`bilevel_dual_cleanup`) | a subtree, when the stationarity system has no dual point in the local domain; otherwise it only changes which dual the branching rule scores | valid for every point of the local domain (which may hold cutoff-based bounds) | **proven** (Lemma 2). This corrects the earlier statement that the clean-up imposes nothing |
 | branching-point prune at a gap of zero | `beers/bnb/ComplementarityBranching.cpp` | a node whose bound reaches the limit | cutoff-based | **proven** |
@@ -1350,7 +1350,7 @@ found, from a read of `TreeSearchDriver.cpp`, `TreeWorker.cpp`,
 `NodeSearch.cpp`, `CutSeparation.cpp`, `LpRelaxation.cpp`,
 `VariableDomain.cpp`, `HighsCliqueTable.cpp`, `HighsImplications.cpp`,
 `HighsPrimalHeuristics.cpp`, `HighsCutPool.cpp`, `HighsConflictPool.cpp`,
-`NodeQueue.cpp` / `NodeQueueMembers.cpp`, `ComplementarityCuts.cpp`,
+`NodeQueue.cpp`, `ComplementarityCuts.cpp`,
 `SdCapBoundCuts.cpp`, `RootPrimal.cpp`, `BranchAndBoundDataProbe.cpp` and the
 node relaxation (`beers/node`). Line numbers are those of
 `feat/exact-sd-unified` at `d6cbc768dd`.

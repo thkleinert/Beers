@@ -104,6 +104,15 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The branch-and-bound classes of HiGHS origin keep their member functions
+  in their own source files and in files named by concern: the member files
+  `MipWorkerMembers.cpp`, `SearchMembers.cpp`, `NodeQueueMembers.cpp`,
+  `LpRelaxationMembers.cpp`, `SeparationMembers.cpp` and `DebugSolMembers.cpp`
+  merge into their class files; `MipSolverMembers.cpp` is
+  `BranchAndBoundReport.cpp` (its status members merge into
+  `BranchAndBound.cpp`) and `DomainMembers.cpp` is
+  `VariableDomainComplementarity.cpp` (its row members are in
+  `VariableDomainRows.cpp`). The function bodies are unchanged.
 - The presolve classes of HiGHS origin drop their HiGHS prefix, with no
   compatibility alias: `presolve::HPresolve` is `presolve::Presolver`
   (`beers/presolve/Presolver.h`, was `HPresolve.h`) and
