@@ -114,7 +114,7 @@ KktModel::derive_dual_facts()
         ll_presolve_.apply_dual_side(dual_facts_, data_);
         // (C3, the stationarity interval FBBT that used to commit finite
         // lambda/mu upper bounds here, is a model presolve and lives in
-        // HPresolve::complementarityBoundTighten: it commits the same finite
+        // Presolver::complementarityBoundTighten: it commits the same finite
         // member upper bounds from its scratch FBBT pass.)
         // Closed-form lambda upper bounds for singleton leader-coupled rows
         // (lambda_bound_derivation.hpp -- no LPs, no fingerprint).

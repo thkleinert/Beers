@@ -42,7 +42,7 @@ namespace beers
      * (LLPresolve, beers/core/ll_presolve.hpp) applies C1.a duality
      * fixing, C1.b interval-FBBT dead/forced rows + bound releases, C1.c
      * elastic-chain lambda pins.  (C3, the lambda-ub FBBT on the dual
-     * columns, runs in HPresolve's complementarity tighten.)
+     * columns, runs in Presolver's complementarity tighten.)
      *
      * REGIME RULE: every certificate uses only follower rows + variable
      * boxes (leader integrality relaxed) -- leader ROWS are never imported

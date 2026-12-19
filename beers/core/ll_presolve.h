@@ -4,7 +4,7 @@
 ///
 ///         Model-level presolve of the bilevel instance BEFORE the KKT
 ///         reformulation (spec: beers/docs/ll_presolve_spec.md,
-///         component C1; C3 now lives in HPresolve).  Reductions are
+///         component C1; C3 now lives in Presolver).  Reductions are
 ///         applied by bound PINNING and pair-registration SKIPPING only --
 ///         InstanceData is never shrunk structurally, so every downstream
 ///         index formula stays valid and no bilevel postsolve is needed.
@@ -165,7 +165,7 @@ namespace beers
      *      skips the corresponding pairs.
      *   3. apply_dominated(facts)   -- C1.d, after the closed form.
      * (C3, the stationarity interval FBBT over the dual boxes, is no longer
-     * here: HPresolve::complementarityBoundTighten commits the same finite
+     * here: Presolver::complementarityBoundTighten commits the same finite
      * member upper bounds from its scratch FBBT pass.)
      * These reductions do not mutate the main KKT model: ModelBuilder
      * creates its dual columns with the table's final boxes. The optional
@@ -261,7 +261,7 @@ namespace beers
       // Deliberately NOT done inside apply_dual_side: committing once, last,
       // when the witness bounds are final, means no decision is ever taken
       // against a witness that a later writer pins.  (The stationarity FBBT
-      // that used to run in between -- C3 -- now runs in HPresolve, on the
+      // that used to run in between -- C3 -- now runs in Presolver, on the
       // model C1.d left, where every bound it derives holds at every point of
       // that model; it can neither invalidate nor be justified by a C1.d
       // pin.)

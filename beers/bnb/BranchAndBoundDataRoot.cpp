@@ -177,7 +177,7 @@ void BranchAndBoundData::traceSetupInfeasibility() {
 // as columns for row-active branches).  Pure LP-LP models never reach this
 // anyway (no binaries), but a mixed model with binaries AND pairs must not
 // run pair-blind symmetry.
-// Also off under the capacity-cut guard (issue #182; HPresolve::
+// Also off under the capacity-cut guard (issue #182; Presolver::
 // capacityGuard is the presolve side): orbital fixing keeps only some
 // optimal points, and its composition with the lazy capacity cuts, which
 // hold only at one representative follower dual, is not proven

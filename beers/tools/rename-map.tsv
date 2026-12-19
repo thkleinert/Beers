@@ -290,3 +290,14 @@ token	HIGHS_DOMAIN_H_	BEERS_BNB_VARIABLE_DOMAIN_H_
 token	HIGHS_LP_RELAXATION_H_	BEERS_BNB_LP_RELAXATION_H_
 token	HIGHS_SEPARATION_H_	BEERS_BNB_CUT_SEPARATION_H_
 token	HIGHS_DEBUG_SOL_H_	BEERS_BNB_DEBUG_SOLUTION_H_
+# The presolve classes of HiGHS origin whose Beers share is 20 % or more,
+# with their files, include guards and the checked-call macro.
+file	beers/presolve/HPresolve.h	beers/presolve/Presolver.h
+file	beers/presolve/HPresolve.cpp	beers/presolve/Presolver.cpp
+file	beers/presolve/HighsPostsolveStack.h	beers/presolve/PostsolveStack.h
+file	beers/presolve/HighsPostsolveStack.cpp	beers/presolve/PostsolveStack.cpp
+token	HPresolve	Presolver	strings
+token	HighsPostsolveStack	PostsolveStack	strings
+token	HPRESOLVE_CHECKED_CALL	PRESOLVER_CHECKED_CALL
+token	PRESOLVE_HIGHS_PRESOLVE_H_	BEERS_PRESOLVE_PRESOLVER_H_
+token	PRESOLVE_HIGHS_POSTSOLVE_STACK_H_	BEERS_PRESOLVE_POSTSOLVE_STACK_H_

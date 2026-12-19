@@ -27,7 +27,7 @@
 #include "beers/bnb/LambdaCleanup.h"
 #include "beers/bnb/MipHeuristicHook.h"
 #include "beers/bnb/BranchAndBoundData.h"
-#include "beers/presolve/HighsPostsolveStack.h"
+#include "beers/presolve/PostsolveStack.h"
 
 using beers::bnb::internalHeuristicCandidate;
 using beers::bnb::reportCandidate;
@@ -111,7 +111,7 @@ void BranchAndBoundData::runDeferredNodeQueries() {
 // stronger claim than "presolve kept an optimal solution".  The boxes are
 // feasibility-valid EXCEPT for the known optimality-based reductions listed
 // at the end of this comment.  Two kinds of presolve fact qualify:
-//   * bound TIGHTENINGS while any complementarity pair is alive: HPresolve
+//   * bound TIGHTENINGS while any complementarity pair is alive: Presolver
 //     then blocks every DUAL reduction (dominatedColumns, dualFixing,
 //     singletonColStuffing, removeDependentFreeCols, ...: all gated on
 //     hasComplementarity()), so each tightening is a feasibility consequence;
@@ -145,7 +145,7 @@ void BranchAndBoundData::runDeferredNodeQueries() {
 // boxes are deliberately NOT refreshed there.
 //
 // Per original column j, from the affine postsolve map
-// (HighsPostsolveStack::buildAffinePrimalMap, x_orig = c + sum a_k w_k):
+// (PostsolveStack::buildAffinePrimalMap, x_orig = c + sum a_k w_k):
 //   forced removal (no linear part)  -> [c, c]
 //   identity / linear transform / multi-column affine recovery
 //                                    -> interval of c + a'w over the presolved
@@ -169,7 +169,7 @@ void BranchAndBoundData::computeEffectiveOrigBounds() {
   HighsInt n_chosen = 0, n_const_forced = 0, n_const_lower = 0,
            n_const_upper = 0, n_const_zero = 0, n_const_comp_forced = 0,
            n_const_comp_chosen = 0;
-  presolve::HighsPostsolveStack::AffinePrimalMap amap;
+  presolve::PostsolveStack::AffinePrimalMap amap;
   if (!postSolveStack.buildAffinePrimalMap(cols, amap)) return;
   for (const auto& kv : amap.expr) {
     const HighsInt j = kv.first;

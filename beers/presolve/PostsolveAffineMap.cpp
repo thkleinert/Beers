@@ -5,10 +5,10 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsPostsolveStack written for Beers: the affine map from the
+// Members of PostsolveStack written for Beers: the affine map from the
 // presolved columns back to the original ones.  The forked
-// beers/presolve/HighsPostsolveStack.cpp keeps the upstream members.
-#include "beers/presolve/HighsPostsolveStack.h"
+// beers/presolve/PostsolveStack.cpp keeps the upstream members.
+#include "beers/presolve/PostsolveStack.h"
 
 #include <numeric>
 #include <set>
@@ -21,7 +21,7 @@
 
 namespace presolve {
 
-bool HighsPostsolveStack::buildAffinePrimalMap(
+bool PostsolveStack::buildAffinePrimalMap(
     const std::vector<HighsInt>& requested_cols, AffinePrimalMap& out) {
   out.expr.clear();
 

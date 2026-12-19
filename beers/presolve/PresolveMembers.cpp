@@ -5,15 +5,15 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HPresolve written for Beers: the dual-side implied-bound tests,
+// Members of Presolver written for Beers: the dual-side implied-bound tests,
 // the capacity guards, the deferred equation reinserts, the column pair
 // index, the dual-fixing exemption under complementarity and the loop time
 // limit; with the counters of the complementarity presolve that the MIP log
 // reports. The complementarity presolve is in PresolveComplTighten.cpp,
 // PresolveComplRelease.cpp and PresolveComplProbing.cpp, the strong-duality
 // template veto on merges in PresolveSdTemplateVeto.cpp. The forked
-// beers/presolve/HPresolve.cpp keeps the upstream members.
-#include "beers/presolve/HPresolve.h"
+// beers/presolve/Presolver.cpp keeps the upstream members.
+#include "beers/presolve/Presolver.h"
 
 #include <algorithm>
 #include <atomic>
@@ -39,7 +39,7 @@
 #include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsObjectiveFunction.h"
 #include "mip/MipTimer.h"
-#include "beers/presolve/HighsPostsolveStack.h"
+#include "beers/presolve/PostsolveStack.h"
 #include "util/HFactor.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsIntegers.h"
@@ -106,26 +106,26 @@ void complFreeDualCounts(int64_t& ub_commits, int64_t& budget_skips,
 // the exclusion is the soundness statement; the recording block is merely
 // why it costs nothing today.
 // (rationale + measurements: docs/internal/misc.md)
-bool HPresolve::isLowerImpliedForDual(HighsInt col) const {
+bool Presolver::isLowerImpliedForDual(HighsInt col) const {
   if (hasComplementarity() && isComplMember(col))
     return model->col_lower_[col] == -kHighsInf;
   return isLowerImplied(col);
 }
 
-bool HPresolve::isUpperImpliedForDual(HighsInt col) const {
+bool Presolver::isUpperImpliedForDual(HighsInt col) const {
   if (hasComplementarity() && isComplMember(col))
     return model->col_upper_[col] == kHighsInf;
   return isUpperImplied(col);
 }
 
-bool HPresolve::capacityGuard() const {
+bool Presolver::capacityGuard() const {
   return mipsolver != nullptr && !mipsolver->submip &&
          mipsolver->orig_model_ != nullptr &&
          !mipsolver->orig_model_->bilevel_.sd_capbound.links.empty();
 }
 
-bool HPresolve::capacityGuardKeepsCol(
-    const HighsPostsolveStack& postsolve_stack, HighsInt col) const {
+bool Presolver::capacityGuardKeepsCol(
+    const PostsolveStack& postsolve_stack, HighsInt col) const {
   if (!capacityGuard()) return false;
   const HighsInt orig = postsolve_stack.getOrigColIndex(col);
   const HighsInt firstDual =
@@ -140,7 +140,7 @@ bool HPresolve::capacityGuardKeepsCol(
          postsolve_stack.origColTransformed(orig);
 }
 
-void HPresolve::resetRowDualImpliedBoundsDerivedFromRowCols(HighsInt row) {
+void Presolver::resetRowDualImpliedBoundsDerivedFromRowCols(HighsInt row) {
   // a row that gains a finite side loosens its dual bound from zero to
   // infinity; implied row dual bounds derived from the dual constraints of
   // the row's columns used the old dual bound and are reset
@@ -148,7 +148,7 @@ void HPresolve::resetRowDualImpliedBoundsDerivedFromRowCols(HighsInt row) {
     resetRowDualImpliedBoundsDerivedFromCol(nz.index());
 }
 
-void HPresolve::flushEquationReinserts() {
+void Presolver::flushEquationReinserts() {
   if (pendingEqReinsert.empty()) return;
   for (HighsInt row : pendingEqReinsert) {
     if (row < 0 || row >= (HighsInt)eqReinsertPending.size()) continue;
@@ -169,7 +169,7 @@ void HPresolve::flushEquationReinserts() {
   pendingEqReinsert.clear();
 }
 
-void HPresolve::buildColPairIndex() {
+void Presolver::buildColPairIndex() {
   // Counting sort of the pair positions by member column: each list is
   // walked in order, so every column's positions come out ascending.  A pair
   // whose two members are the same column is listed once.
@@ -200,7 +200,7 @@ void HPresolve::buildColPairIndex() {
 
 // The dualFixing exemption under complementarity (see there): a column that
 // is no pair member and appears in no pair row.
-bool HPresolve::complDualFixExempt(HighsInt col) const {
+bool Presolver::complDualFixExempt(HighsInt col) const {
   if (!options->bilevel_presolve_compl_dual_fixing || isComplMember(col))
     return false;
   for (HighsInt pos = colhead[col]; pos != -1; pos = Anext[pos])
@@ -208,7 +208,7 @@ bool HPresolve::complDualFixExempt(HighsInt col) const {
   return true;
 }
 
-HPresolve::Result HPresolve::checkLoopTimeLimit(size_t iteration,
+Presolver::Result Presolver::checkLoopTimeLimit(size_t iteration,
                                                 size_t interval,
                                                 const char* loop) {
   assert(interval > 0 && (interval & (interval - 1)) == 0);

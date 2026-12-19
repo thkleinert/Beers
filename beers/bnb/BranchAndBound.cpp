@@ -41,8 +41,8 @@
 #include "beers/bnb/TreeSearchDriver.h"
 #include "mip/MipTimer.h"
 #include "beers/util/MemoryProbe.h"
-#include "beers/presolve/HPresolve.h"
-#include "beers/presolve/HighsPostsolveStack.h"
+#include "beers/presolve/Presolver.h"
+#include "beers/presolve/PostsolveStack.h"
 #include "presolve/PresolveComponent.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsIntegers.h"
@@ -831,7 +831,7 @@ HighsPresolveStatus BranchAndBound::getPresolveStatus() const {
   return mipdata_->presolve_status;
 }
 
-presolve::HighsPostsolveStack BranchAndBound::getPostsolveStack() const {
+presolve::PostsolveStack BranchAndBound::getPostsolveStack() const {
   return mipdata_->postSolveStack;
 }
 

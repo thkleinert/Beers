@@ -388,7 +388,7 @@ beers_instance_test(beers_interdiction45-3_miplp_sd_exact_declared_binary_j2
   --require "^Detected declared-binary leader with bounded follower duals"
   --require "^  Nodes +([2-9]|[0-9][0-9]+)$")
 
-# The capacity-cut composition guard (HPresolve::capacityGuard, issue #182,
+# The capacity-cut composition guard (Presolver::capacityGuard, issue #182,
 # docs/sd_capacity_bound.md): on tree-25 the capacity links are published,
 # so the guard is active and says so.  The optimum is 13.
 # Control: the same instance with bilevel_sd_capacity_bounds=off publishes

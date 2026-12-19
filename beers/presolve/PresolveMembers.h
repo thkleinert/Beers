@@ -6,18 +6,18 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/presolve/PresolveMembers.h
- * @brief What the Beers member files of HPresolve share: the
+ * @brief What the Beers member files of Presolver share: the
  * return-on-failure wrapper of a presolve call and the evidence log switch
  * of the complementarity rules.
  */
 #ifndef BEERS_PRESOLVE_PRESOLVE_MEMBERS_H_
 #define BEERS_PRESOLVE_PRESOLVE_MEMBERS_H_
 
-// The forked HPresolve.cpp's return-on-failure wrapper of a presolve call.
-#define HPRESOLVE_CHECKED_CALL(presolveCall)                           \
+// The forked Presolver.cpp's return-on-failure wrapper of a presolve call.
+#define PRESOLVER_CHECKED_CALL(presolveCall)                           \
   do {                                                                 \
-    HPresolve::Result __result = presolveCall;                         \
-    if (__result != presolve::HPresolve::Result::kOk) return __result; \
+    Presolver::Result __result = presolveCall;                         \
+    if (__result != presolve::Presolver::Result::kOk) return __result; \
   } while (0)
 
 namespace presolve {

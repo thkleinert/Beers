@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/presolve/HPresolve.cpp; modified for Beers.
-#include "beers/presolve/HPresolve.h"
+#include "beers/presolve/Presolver.h"
 
 #include "beers/util/env_flag.hpp"
 
@@ -34,7 +34,7 @@
 #include "beers/bnb/SdRootAggregate.h"
 #include "beers/presolve/PresolveTiming.h"
 #include "mip/MipTimer.h"
-#include "beers/presolve/HighsPostsolveStack.h"
+#include "beers/presolve/PostsolveStack.h"
 #include "util/HFactor.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsIntegers.h"
@@ -47,16 +47,16 @@ using namespace beers::bnb;
 
 #define ENABLE_SPARSIFY_FOR_LP 0
 
-#define HPRESOLVE_CHECKED_CALL(presolveCall)                           \
+#define PRESOLVER_CHECKED_CALL(presolveCall)                           \
   do {                                                                 \
-    HPresolve::Result __result = presolveCall;                         \
-    if (__result != presolve::HPresolve::Result::kOk) return __result; \
+    Presolver::Result __result = presolveCall;                         \
+    if (__result != presolve::Presolver::Result::kOk) return __result; \
   } while (0)
 
 namespace presolve {
 
 #ifndef NDEBUG
-void HPresolve::debugPrintRow(HighsPostsolveStack& postsolve_stack,
+void Presolver::debugPrintRow(PostsolveStack& postsolve_stack,
                               HighsInt row) {
   printf("(row %" HIGHSINT_FORMAT ") %.15g (impl: %.15g) <= ",
          postsolve_stack.getOrigRowIndex(row), model->row_lower_[row],
@@ -98,7 +98,7 @@ struct ParallelRCStats {
           rowMemberSkipped = 0;
   int64_t rowRefusedSingletonRule = 0, rowRefusedLpBasis = 0,
           rowPureSingleton = 0, rowMaxBucketCore = -1;
-  // Change witness vs the previous call on the SAME HPresolve object: the
+  // Change witness vs the previous call on the SAME Presolver object: the
   // hashes are a pure function of the row/column's own nonzeros (plus the
   // singleton status of the columns it meets), so comparing them against the
   // previous call's is an exact test of "did this row/column change".
@@ -175,7 +175,7 @@ struct ParallelRCStats {
 ParallelRCStats prcStats;
 }  // namespace
 
-bool HPresolve::okSetInput(HighsLp& model_, const HighsOptions& options_,
+bool Presolver::okSetInput(HighsLp& model_, const HighsOptions& options_,
                            const HighsInt presolve_reduction_limit,
                            HighsTimer* timer) {
   model = &model_;
@@ -217,7 +217,7 @@ bool HPresolve::okSetInput(HighsLp& model_, const HighsOptions& options_,
 
   // Round the integer column bounds before the matrix build below sums them
   // into the row activity bounds (upstream HiGHS PR 3272).  A crossing it
-  // finds is reported by the second call in HPresolve::presolve.
+  // finds is reported by the second call in Presolver::presolve.
   checkOriginalModelBounds();
 
   if (model_.a_matrix_.isRowwise()) {
@@ -302,14 +302,14 @@ bool HPresolve::okSetInput(HighsLp& model_, const HighsOptions& options_,
   if (options->presolve != kHighsOffString &&
       reductionLimit < kHighsSize_tInf) {
     highsLogDev(options->log_options, HighsLogType::kInfo,
-                "HPresolve::okSetInput reductionLimit = %d\n",
+                "Presolver::okSetInput reductionLimit = %d\n",
                 static_cast<int>(reductionLimit));
   }
   return true;
 }
 
 // for MIP presolve
-bool HPresolve::okSetInput(BranchAndBound& mipsolver,
+bool Presolver::okSetInput(BranchAndBound& mipsolver,
                            const HighsInt presolve_reduction_limit) {
   this->mipsolver = &mipsolver;
 
@@ -348,7 +348,7 @@ bool HPresolve::okSetInput(BranchAndBound& mipsolver,
                     presolve_reduction_limit, &mipsolver.timer_);
 }
 
-bool HPresolve::rowCoefficientsIntegral(HighsInt row, double scale) const {
+bool Presolver::rowCoefficientsIntegral(HighsInt row, double scale) const {
   for (const HighsSliceNonzero& nz : getRowVector(row)) {
     if (fractionality(nz.value() * scale) > options->small_matrix_value)
       return false;
@@ -357,31 +357,31 @@ bool HPresolve::rowCoefficientsIntegral(HighsInt row, double scale) const {
   return true;
 }
 
-bool HPresolve::isLowerImplied(HighsInt col) const {
+bool Presolver::isLowerImplied(HighsInt col) const {
   return (model->col_lower_[col] == -kHighsInf ||
           implColLower[col] >= model->col_lower_[col] - primal_feastol);
 }
 
-bool HPresolve::isLowerStrictlyImplied(HighsInt col, double* tolerance) const {
+bool Presolver::isLowerStrictlyImplied(HighsInt col, double* tolerance) const {
   return (model->col_lower_[col] == -kHighsInf ||
           implColLower[col] >
               model->col_lower_[col] +
                   (tolerance != nullptr ? *tolerance : primal_feastol));
 }
 
-bool HPresolve::isUpperImplied(HighsInt col) const {
+bool Presolver::isUpperImplied(HighsInt col) const {
   return (model->col_upper_[col] == kHighsInf ||
           implColUpper[col] <= model->col_upper_[col] + primal_feastol);
 }
 
-bool HPresolve::isUpperStrictlyImplied(HighsInt col, double* tolerance) const {
+bool Presolver::isUpperStrictlyImplied(HighsInt col, double* tolerance) const {
   return (model->col_upper_[col] == kHighsInf ||
           implColUpper[col] <
               model->col_upper_[col] -
                   (tolerance != nullptr ? *tolerance : primal_feastol));
 }
 
-bool HPresolve::isStrictlyImpliedForDual(HighsInt col,
+bool Presolver::isStrictlyImpliedForDual(HighsInt col,
                                          bool isLowerBound) const {
   // checks whether the lower (upper) bound of a column is strictly implied by
   // the rows; then the bound is never active, the reduced cost of the column
@@ -393,11 +393,11 @@ bool HPresolve::isStrictlyImpliedForDual(HighsInt col,
                       : isUpperStrictlyImplied(col, &impliedMargin);
 }
 
-bool HPresolve::isImpliedFree(HighsInt col) const {
+bool Presolver::isImpliedFree(HighsInt col) const {
   return isLowerImplied(col) && isUpperImplied(col);
 }
 
-bool HPresolve::isDualImpliedFree(HighsInt row) const {
+bool Presolver::isDualImpliedFree(HighsInt row) const {
   return isEquation(row) ||
          (model->row_upper_[row] != kHighsInf &&
           implRowDualUpper[row] <= options->dual_feasibility_tolerance) ||
@@ -405,51 +405,51 @@ bool HPresolve::isDualImpliedFree(HighsInt row) const {
           implRowDualLower[row] >= -options->dual_feasibility_tolerance);
 }
 
-void HPresolve::dualImpliedFreeGetRhsAndRowType(
-    HighsInt row, double& rhs, HighsPostsolveStack::RowType& rowType,
+void Presolver::dualImpliedFreeGetRhsAndRowType(
+    HighsInt row, double& rhs, PostsolveStack::RowType& rowType,
     bool relaxRowDualBounds) {
   assert(isDualImpliedFree(row));
   if (isEquation(row)) {
-    rowType = HighsPostsolveStack::RowType::kEq;
+    rowType = PostsolveStack::RowType::kEq;
     rhs = model->row_upper_[row];
   } else if (model->row_upper_[row] != kHighsInf &&
              implRowDualUpper[row] <= options->dual_feasibility_tolerance) {
-    rowType = HighsPostsolveStack::RowType::kLeq;
+    rowType = PostsolveStack::RowType::kLeq;
     rhs = model->row_upper_[row];
     if (relaxRowDualBounds) changeRowDualUpper(row, kHighsInf);
   } else {
-    rowType = HighsPostsolveStack::RowType::kGeq;
+    rowType = PostsolveStack::RowType::kGeq;
     rhs = model->row_lower_[row];
     if (relaxRowDualBounds) changeRowDualLower(row, -kHighsInf);
   }
 }
 
-bool HPresolve::isEquation(HighsInt row) const {
+bool Presolver::isEquation(HighsInt row) const {
   return (model->row_lower_[row] == model->row_upper_[row]);
 }
 
-bool HPresolve::isRanged(HighsInt row) const {
+bool Presolver::isRanged(HighsInt row) const {
   return (model->row_lower_[row] != -kHighsInf &&
           model->row_upper_[row] != kHighsInf);
 }
 
-bool HPresolve::isRedundant(HighsInt row) const {
+bool Presolver::isRedundant(HighsInt row) const {
   return (impliedRowBounds.getSumLower(row) >=
               model->row_lower_[row] - primal_feastol &&
           impliedRowBounds.getSumUpper(row) <=
               model->row_upper_[row] + primal_feastol);
 }
 
-bool HPresolve::yieldsImpliedLowerBound(HighsInt row, double val) const {
+bool Presolver::yieldsImpliedLowerBound(HighsInt row, double val) const {
   return ((val < 0 && model->row_upper_[row] != kHighsInf) ||
           (val > 0 && model->row_lower_[row] != -kHighsInf));
 }
 
-bool HPresolve::yieldsImpliedUpperBound(HighsInt row, double val) const {
+bool Presolver::yieldsImpliedUpperBound(HighsInt row, double val) const {
   return yieldsImpliedLowerBound(row, -val);
 }
 
-bool HPresolve::isImpliedEquationAtLower(HighsInt row) const {
+bool Presolver::isImpliedEquationAtLower(HighsInt row) const {
   // if the implied lower bound on a row dual is strictly positive then the row
   // is an implied equation (using its lower bound) due to complementary
   // slackness
@@ -457,7 +457,7 @@ bool HPresolve::isImpliedEquationAtLower(HighsInt row) const {
          implRowDualLower[row] > options->dual_feasibility_tolerance;
 }
 
-bool HPresolve::isImpliedEquationAtUpper(HighsInt row) const {
+bool Presolver::isImpliedEquationAtUpper(HighsInt row) const {
   // if the implied upper bound on a row dual is strictly negative then the row
   // is an implied equation (using its upper bound) due to complementary
   // slackness
@@ -465,7 +465,7 @@ bool HPresolve::isImpliedEquationAtUpper(HighsInt row) const {
          implRowDualUpper[row] < -options->dual_feasibility_tolerance;
 }
 
-HPresolve::StatusResult HPresolve::isImpliedIntegral(HighsInt col) {
+Presolver::StatusResult Presolver::isImpliedIntegral(HighsInt col) {
   // check if the integer constraint on a variable is implied by the model
   assert(model->integrality_[col] == HighsVarType::kInteger);
 
@@ -557,7 +557,7 @@ HPresolve::StatusResult HPresolve::isImpliedIntegral(HighsInt col) {
   return StatusResult(true);
 }
 
-HPresolve::StatusResult HPresolve::isImpliedInteger(HighsInt col) const {
+Presolver::StatusResult Presolver::isImpliedInteger(HighsInt col) const {
   // check if a continuous variable is implied integer
   assert(model->integrality_[col] == HighsVarType::kContinuous);
 
@@ -629,7 +629,7 @@ HPresolve::StatusResult HPresolve::isImpliedInteger(HighsInt col) const {
   return StatusResult(true);
 }
 
-HPresolve::StatusResult HPresolve::convertImpliedInteger(HighsInt col,
+Presolver::StatusResult Presolver::convertImpliedInteger(HighsInt col,
                                                          HighsInt row,
                                                          bool skipInputChecks) {
   // return if column was deleted
@@ -680,7 +680,7 @@ HPresolve::StatusResult HPresolve::convertImpliedInteger(HighsInt col,
   return StatusResult(changeColBounds(col, newLower, newUpper));
 }
 
-void HPresolve::link(HighsInt pos) {
+void Presolver::link(HighsInt pos) {
   ++matrix_edits_;
   if (complTimingEnabled) ++complTiming.nLink;
   complState_.redundancy.touchRow(Arow[pos]);
@@ -709,7 +709,7 @@ void HPresolve::link(HighsInt pos) {
     ++rowsizeImplInt[Arow[pos]];
 }
 
-void HPresolve::unlink(HighsInt pos) {
+void Presolver::unlink(HighsInt pos) {
   ++matrix_edits_;
   if (complTimingEnabled) ++complTiming.nUnlink;
   complState_.redundancy.touchRow(Arow[pos]);
@@ -769,7 +769,7 @@ void HPresolve::unlink(HighsInt pos) {
   freeslots.push_back(pos);
 }
 
-void HPresolve::markChangedRow(HighsInt row) {
+void Presolver::markChangedRow(HighsInt row) {
   complState_.redundancy.touchRow(row);
   if (!changedRowFlag[row]) {
     changedRowIndices.push_back(row);
@@ -778,7 +778,7 @@ void HPresolve::markChangedRow(HighsInt row) {
   singleEquationChecked[row] = false;
 }
 
-void HPresolve::markChangedCol(HighsInt col) {
+void Presolver::markChangedCol(HighsInt col) {
   complState_.redundancy.touchCol(col);
   if (!changedColFlag[col]) {
     changedColIndices.push_back(col);
@@ -786,7 +786,7 @@ void HPresolve::markChangedCol(HighsInt col) {
   }
 }
 
-double HPresolve::getMaxAbsColVal(HighsInt col) const {
+double Presolver::getMaxAbsColVal(HighsInt col) const {
   double maxVal = 0.0;
 
   for (const auto& nz : getColumnVector(col))
@@ -795,7 +795,7 @@ double HPresolve::getMaxAbsColVal(HighsInt col) const {
   return maxVal;
 }
 
-double HPresolve::getMaxAbsRowVal(HighsInt row) const {
+double Presolver::getMaxAbsRowVal(HighsInt row) const {
   double maxVal = 0.0;
 
   for (const auto& nz : getRowVector(row))
@@ -804,7 +804,7 @@ double HPresolve::getMaxAbsRowVal(HighsInt row) const {
   return maxVal;
 }
 
-bool HPresolve::checkUpdateRowDualImpliedBounds(HighsInt col,
+bool Presolver::checkUpdateRowDualImpliedBounds(HighsInt col,
                                                 double* dualRowLower,
                                                 double* dualRowUpper) const {
   // check if implied bounds of row duals in given column can be updated (i.e.
@@ -831,7 +831,7 @@ bool HPresolve::checkUpdateRowDualImpliedBounds(HighsInt col,
           impliedDualRowBounds.getNumInfSumLowerOrig(col) <= 1);
 }
 
-void HPresolve::updateRowDualImpliedBounds(HighsInt row, HighsInt col,
+void Presolver::updateRowDualImpliedBounds(HighsInt row, HighsInt col,
                                            double val) {
   // propagate implied row dual bound
   double dualRowLower, dualRowUpper;
@@ -874,7 +874,7 @@ void HPresolve::updateRowDualImpliedBounds(HighsInt row, HighsInt col,
         HighsInt{-1});
 }
 
-void HPresolve::updateRowDualImpliedBounds(HighsInt col) {
+void Presolver::updateRowDualImpliedBounds(HighsInt col) {
   // update dual implied bounds of all rows in given column
   assert(col >= 0 && col < model->num_col_);
   if (!checkUpdateRowDualImpliedBounds(col)) return;
@@ -882,7 +882,7 @@ void HPresolve::updateRowDualImpliedBounds(HighsInt col) {
     updateRowDualImpliedBounds(nonzero.index(), col, nonzero.value());
 }
 
-bool HPresolve::checkUpdateColImpliedBounds(HighsInt row, double* rowLower,
+bool Presolver::checkUpdateColImpliedBounds(HighsInt row, double* rowLower,
                                             double* rowUpper) const {
   // check if implied bounds of columns in given row can be updated (i.e. if
   // row's left-hand or right-hand side is finite and number of infinite
@@ -915,7 +915,7 @@ bool HPresolve::checkUpdateColImpliedBounds(HighsInt row, double* rowLower,
           impliedRowBounds.getNumInfSumLowerOrig(row) <= 1);
 }
 
-HPresolve::Result HPresolve::updateColImpliedBounds(HighsInt row, HighsInt col,
+Presolver::Result Presolver::updateColImpliedBounds(HighsInt row, HighsInt col,
                                                     double val) {
   // propagate implied column bound upper bound if row has an upper bound
   double rowLower, rowUpper;
@@ -961,7 +961,7 @@ HPresolve::Result HPresolve::updateColImpliedBounds(HighsInt row, HighsInt col,
       if (useImplBound && impliedBound < implColUpper[col] - threshold)
         changeImplColUpper(col, impliedBound, row);
       if (updateColBound)
-        HPRESOLVE_CHECKED_CALL(changeColUpper(col, impliedBound));
+        PRESOLVER_CHECKED_CALL(changeColUpper(col, impliedBound));
     } else {
       // lower bound
       // when solving a MIP, keep (1) tighter bounds on integer variables or (2)
@@ -977,25 +977,25 @@ HPresolve::Result HPresolve::updateColImpliedBounds(HighsInt row, HighsInt col,
       if (useImplBound && impliedBound > implColLower[col] + threshold)
         changeImplColLower(col, impliedBound, row);
       if (updateColBound)
-        HPRESOLVE_CHECKED_CALL(changeColLower(col, impliedBound));
+        PRESOLVER_CHECKED_CALL(changeColLower(col, impliedBound));
     }
     return Result::kOk;
   };
 
   if (rowUpper != kHighsInf)
-    HPRESOLVE_CHECKED_CALL(checkImpliedBound(
+    PRESOLVER_CHECKED_CALL(checkImpliedBound(
         row, col, val, rowUpper,
         impliedRowBounds.getResidualSumLowerOrig(row, col, val), HighsInt{1}));
 
   if (rowLower != -kHighsInf)
-    HPRESOLVE_CHECKED_CALL(checkImpliedBound(
+    PRESOLVER_CHECKED_CALL(checkImpliedBound(
         row, col, val, rowLower,
         impliedRowBounds.getResidualSumUpperOrig(row, col, val), HighsInt{-1}));
 
   return Result::kOk;
 }
 
-HPresolve::Result HPresolve::updateColImpliedBounds(HighsInt row) {
+Presolver::Result Presolver::updateColImpliedBounds(HighsInt row) {
   // update implied bounds of all columns in given row
   assert(row >= 0 && row < model->num_row_);
   if (!checkUpdateColImpliedBounds(row)) return Result::kOk;
@@ -1004,12 +1004,12 @@ HPresolve::Result HPresolve::updateColImpliedBounds(HighsInt row) {
     complTiming.nUpdColImplNz += (int64_t)rowsize[row];
   }
   for (const HighsSliceNonzero& nonzero : getRowVector(row))
-    HPRESOLVE_CHECKED_CALL(
+    PRESOLVER_CHECKED_CALL(
         updateColImpliedBounds(row, nonzero.index(), nonzero.value()));
   return Result::kOk;
 }
 
-void HPresolve::resetColImpliedBounds(HighsInt col, HighsInt row) {
+void Presolver::resetColImpliedBounds(HighsInt col, HighsInt row) {
   assert(row == -1 || colLowerSource[col] == row || colUpperSource[col] == row);
   if (!colDeleted[col]) {
     // set implied bounds to infinite values if (1) they were deduced from the
@@ -1024,7 +1024,7 @@ void HPresolve::resetColImpliedBounds(HighsInt col, HighsInt row) {
   }
 }
 
-void HPresolve::resetRowDualImpliedBounds(HighsInt row, HighsInt col) {
+void Presolver::resetRowDualImpliedBounds(HighsInt row, HighsInt col) {
   assert(col == -1 || rowDualLowerSource[row] == col ||
          rowDualUpperSource[row] == col);
   if (!rowDeleted[row]) {
@@ -1042,7 +1042,7 @@ void HPresolve::resetRowDualImpliedBounds(HighsInt row, HighsInt col) {
   }
 }
 
-void HPresolve::resetColImpliedBoundsDerivedFromRow(HighsInt row) {
+void Presolver::resetColImpliedBoundsDerivedFromRow(HighsInt row) {
   // reset implied column bounds affected by a modification in a row
   // (removed / added non-zeros, etc.)
   if (colImplSourceByRow[row].empty()) return;
@@ -1055,7 +1055,7 @@ void HPresolve::resetColImpliedBoundsDerivedFromRow(HighsInt row) {
   }
 }
 
-void HPresolve::resetRowDualImpliedBoundsDerivedFromCol(HighsInt col) {
+void Presolver::resetRowDualImpliedBoundsDerivedFromCol(HighsInt col) {
   // reset implied row dual bounds affected by a modification in a column
   // (removed / added non-zeros, etc.)
   if (implRowDualSourceByCol[col].empty()) return;
@@ -1068,7 +1068,7 @@ void HPresolve::resetRowDualImpliedBoundsDerivedFromCol(HighsInt col) {
   }
 }
 
-void HPresolve::resetRowDualImpliedBoundsIfDualSideLost(HighsInt col,
+void Presolver::resetRowDualImpliedBoundsIfDualSideLost(HighsInt col,
                                                         bool isLowerBound) {
   // while the column's lower (upper) bound is strictly implied, the dual
   // constraint of the column has the side sum_i a_ij y_i >= (<=) c_j, which
@@ -1095,7 +1095,7 @@ void HPresolve::resetRowDualImpliedBoundsIfDualSideLost(HighsInt col,
   }
 }
 
-HighsInt HPresolve::findNonzero(HighsInt row, HighsInt col) {
+HighsInt Presolver::findNonzero(HighsInt row, HighsInt col) {
   if (complTimingEnabled) ++complTiming.nFindNonzero;
   if (rowroot[row] == -1) return -1;
 
@@ -1110,8 +1110,8 @@ HighsInt HPresolve::findNonzero(HighsInt row, HighsInt col) {
   return -1;
 }
 
-HPresolve::Result HPresolve::shrinkProblem(
-    HighsPostsolveStack& postsolve_stack) {
+Presolver::Result Presolver::shrinkProblem(
+    PostsolveStack& postsolve_stack) {
   // Release resolved pairs before compressing indices, so that surviving
   // partners of resolved pairs do not stay flagged as members.  This must be
   // the COMMITTING release, not the flags-only drop: a member can be fixed
@@ -1121,7 +1121,7 @@ HPresolve::Result HPresolve::shrinkProblem(
   // relaxes the model.  Any entry left in complColFixValue afterwards
   // belongs to a pair whose column is deleted, so the map can be cleared.
   if (hasComplementarity())
-    HPRESOLVE_CHECKED_CALL(releaseResolvedComplementarityPairs());
+    PRESOLVER_CHECKED_CALL(releaseResolvedComplementarityPairs());
   complColFixValue.clear();
 
   complState_.redundancy.invalidate();
@@ -1432,8 +1432,8 @@ HPresolve::Result HPresolve::shrinkProblem(
   return Result::kOk;
 }
 
-HPresolve::Result HPresolve::dominatedColumns(
-    HighsPostsolveStack& postsolve_stack) {
+Presolver::Result Presolver::dominatedColumns(
+    PostsolveStack& postsolve_stack) {
   ComplTimeScope complTimeScope(complTiming.mipPassesT);
   // Dual reduction: unsound when complementarity is enforced outside the LP
   // (see hasComplementarity()). Domination fixes columns from the (leader)
@@ -1616,13 +1616,13 @@ HPresolve::Result HPresolve::dominatedColumns(
     auto fixCol = [&](HighsInt col, HighsInt direction) {
       numFixedCols++;
       if (direction > 0) {
-        HPRESOLVE_CHECKED_CALL(fixColToUpper(postsolve_stack, col));
+        PRESOLVER_CHECKED_CALL(fixColToUpper(postsolve_stack, col));
       } else {
-        HPRESOLVE_CHECKED_CALL(fixColToLower(postsolve_stack, col));
+        PRESOLVER_CHECKED_CALL(fixColToLower(postsolve_stack, col));
       }
       // remove row singletons and doubleton equations
-      HPRESOLVE_CHECKED_CALL(removeRowSingletons(postsolve_stack));
-      HPRESOLVE_CHECKED_CALL(removeDoubletonEquations(postsolve_stack));
+      PRESOLVER_CHECKED_CALL(removeRowSingletons(postsolve_stack));
+      PRESOLVER_CHECKED_CALL(removeDoubletonEquations(postsolve_stack));
       return Result::kOk;
     };
 
@@ -1695,7 +1695,7 @@ HPresolve::Result HPresolve::dominatedColumns(
           return fixCol(col, HighsInt{1});
         } else if (model->integrality_[col] != HighsVarType::kContinuous) {
           numModifiedBndsPredBndAnalysis++;
-          HPRESOLVE_CHECKED_CALL(changeColLower(col, lowerBound));
+          PRESOLVER_CHECKED_CALL(changeColLower(col, lowerBound));
         }
       }
       if (upperBound > -kHighsInf &&
@@ -1705,7 +1705,7 @@ HPresolve::Result HPresolve::dominatedColumns(
           return fixCol(col, HighsInt{-1});
         } else if (model->integrality_[col] != HighsVarType::kContinuous) {
           numModifiedBndsPredBndAnalysis++;
-          HPRESOLVE_CHECKED_CALL(changeColUpper(col, upperBound));
+          PRESOLVER_CHECKED_CALL(changeColUpper(col, upperBound));
         }
       }
       return Result::kOk;
@@ -1765,16 +1765,16 @@ HPresolve::Result HPresolve::dominatedColumns(
             // case (iii) lb(x_j) = -inf, -x_j > -x_k: set x_k = ub(x_k)
             // direction = -1, multiplier = -1:
             // case (iv)  lb(x_j) = -inf, -x_j >  x_k: set x_k = lb(x_k)
-            HPRESOLVE_CHECKED_CALL(fixCol(k, -direction_k));
+            PRESOLVER_CHECKED_CALL(fixCol(k, -direction_k));
           } else if (tryToStrengthenBounds) {
             // tighten bounds via predictive bound analysis, see Theorem 3
             // from Gamrath et al.'s paper
             if (isDominatedBoundFinite)
-              HPRESOLVE_CHECKED_CALL(
+              PRESOLVER_CHECKED_CALL(
                   tightenBounds(col, dominatingBound, direction > 0, k,
                                 dominatedBound, direction * direction_k));
             if (!colDeleted[col] && isDominatingBoundFinite)
-              HPRESOLVE_CHECKED_CALL(
+              PRESOLVER_CHECKED_CALL(
                   tightenBounds(k, dominatedBound, direction_k < 0, col,
                                 dominatingBound, direction * direction_k));
           }
@@ -1814,7 +1814,7 @@ HPresolve::Result HPresolve::dominatedColumns(
         // check already known non-zeros in respective columns in advance to
         // avoid (potentially slow) element-wise comparison if possible.
         if (checkDominationNonZero(row, direction * bestVal, direction * ak)) {
-          HPRESOLVE_CHECKED_CALL(checkCols(row, col, k, direction, HighsInt{1},
+          PRESOLVER_CHECKED_CALL(checkCols(row, col, k, direction, HighsInt{1},
                                            boundImplied, hasCliques,
                                            sameVarType));
           if (colDeleted[col] || rowDeleted[row]) break;
@@ -1822,7 +1822,7 @@ HPresolve::Result HPresolve::dominatedColumns(
 
         if (!colDeleted[k] && Avalue[pos] != 0.0 && Arow[pos] == row &&
             checkDominationNonZero(row, direction * bestVal, -direction * ak)) {
-          HPRESOLVE_CHECKED_CALL(checkCols(row, col, k, direction, HighsInt{-1},
+          PRESOLVER_CHECKED_CALL(checkCols(row, col, k, direction, HighsInt{-1},
                                            boundImplied, hasCliques,
                                            sameVarType));
           if (colDeleted[col] || rowDeleted[row]) break;
@@ -1842,14 +1842,14 @@ HPresolve::Result HPresolve::dominatedColumns(
     // use row 'bestRowMinus'
     if (bestRowMinus != -1 &&
         (allowPredBndAnalysis || lowerImplied || hasNegCliques))
-      HPRESOLVE_CHECKED_CALL(checkRow(bestRowMinus, j, HighsInt{-1},
+      PRESOLVER_CHECKED_CALL(checkRow(bestRowMinus, j, HighsInt{-1},
                                       ajBestRowMinus, lowerImplied,
                                       hasNegCliques));
 
     // use row 'bestRowPlus'
     if (!colDeleted[j] && bestRowPlus != -1 &&
         (allowPredBndAnalysis || upperImplied || hasPosCliques))
-      HPRESOLVE_CHECKED_CALL(checkRow(bestRowPlus, j, HighsInt{1},
+      PRESOLVER_CHECKED_CALL(checkRow(bestRowPlus, j, HighsInt{1},
                                       ajBestRowPlus, upperImplied,
                                       hasPosCliques));
 
@@ -1878,12 +1878,12 @@ HPresolve::Result HPresolve::dominatedColumns(
   return Result::kOk;
 }
 
-HPresolve::Result HPresolve::prepareProbing(
-    HighsPostsolveStack& postsolve_stack, bool& firstCall) {
+Presolver::Result Presolver::prepareProbing(
+    PostsolveStack& postsolve_stack, bool& firstCall) {
   VariableDomain& domain = mipsolver->mipdata_->getDomain();
   HighsCliqueTable& cliquetable = mipsolver->mipdata_->cliquetable;
 
-  HPRESOLVE_CHECKED_CALL(shrinkProblem(postsolve_stack));
+  PRESOLVER_CHECKED_CALL(shrinkProblem(postsolve_stack));
 
   toCSC(model->a_matrix_.value_, model->a_matrix_.index_,
         model->a_matrix_.start_);
@@ -1899,11 +1899,11 @@ HPresolve::Result HPresolve::prepareProbing(
   for (HighsInt i = 0; i != model->num_col_; ++i) {
     if (std::abs(implColLower[i]) <= hugeBound &&
         implColLower[i] > model->col_lower_[i])
-      HPRESOLVE_CHECKED_CALL(changeColLower(i, implColLower[i]));
+      PRESOLVER_CHECKED_CALL(changeColLower(i, implColLower[i]));
 
     if (std::abs(implColUpper[i]) <= hugeBound &&
         implColUpper[i] < model->col_upper_[i])
-      HPRESOLVE_CHECKED_CALL(changeColUpper(i, implColUpper[i]));
+      PRESOLVER_CHECKED_CALL(changeColUpper(i, implColUpper[i]));
   }
 
   // prepare for domain propagation
@@ -1945,8 +1945,8 @@ HPresolve::Result HPresolve::prepareProbing(
   return Result::kOk;
 }
 
-HPresolve::Result HPresolve::finaliseProbing(
-    HighsPostsolveStack& postsolve_stack, bool firstCall,
+Presolver::Result Presolver::finaliseProbing(
+    PostsolveStack& postsolve_stack, bool firstCall,
     HighsInt& numVarsFixed, HighsInt& numBndsTightened,
     HighsInt& numVarsSubstituted, HighsInt& liftedNonZeros) {
   VariableDomain& domain = mipsolver->mipdata_->getDomain();
@@ -2008,9 +2008,9 @@ HPresolve::Result HPresolve::finaliseProbing(
     bool newLowerBnd = model->col_lower_[i] < domain.col_lower_[i];
     bool newUpperBnd = model->col_upper_[i] > domain.col_upper_[i];
     if (newLowerBnd)
-      HPRESOLVE_CHECKED_CALL(changeColLower(i, domain.col_lower_[i]));
+      PRESOLVER_CHECKED_CALL(changeColLower(i, domain.col_lower_[i]));
     if (newUpperBnd)
-      HPRESOLVE_CHECKED_CALL(changeColUpper(i, domain.col_upper_[i]));
+      PRESOLVER_CHECKED_CALL(changeColUpper(i, domain.col_upper_[i]));
     if (domain.isFixed(i)) {
       numVarsFixed++;
       postsolve_stack.removedFixedCol(i, model->col_lower_[i], 0.0,
@@ -2023,17 +2023,17 @@ HPresolve::Result HPresolve::finaliseProbing(
     // Do not check limits here: rows have already been deleted by the
     // clique table above without postsolve entries, relying on all
     // column fixings being applied to justify their redundancy.
-    // HPRESOLVE_CHECKED_CALL(checkLimits(postsolve_stack));
+    // PRESOLVER_CHECKED_CALL(checkLimits(postsolve_stack));
   }
 
   // finally apply substitutions
-  HPRESOLVE_CHECKED_CALL(
+  PRESOLVER_CHECKED_CALL(
       applyConflictGraphSubstitutions(postsolve_stack, numVarsSubstituted));
 
   return checkLimits(postsolve_stack);
 }
 
-std::pair<int64_t, HighsInt> HPresolve::computeProbingScore(
+std::pair<int64_t, HighsInt> Presolver::computeProbingScore(
     HighsInt col) const {
   HighsInt implicsUp =
       mipsolver->mipdata_->cliquetable.getNumImplications(col, 1);
@@ -2045,7 +2045,7 @@ std::pair<int64_t, HighsInt> HPresolve::computeProbingScore(
       std::min(HighsInt{100}, implicsUp + implicsDown));
 }
 
-HPresolve::Result HPresolve::runProbing(HighsPostsolveStack& postsolve_stack) {
+Presolver::Result Presolver::runProbing(PostsolveStack& postsolve_stack) {
   ComplTimeScope complTimeScope(complTiming.mipPassesT);
   mipsolver->profiling_->start(kMipClockProbingPresolve);
   probingEarlyAbort = false;
@@ -2296,7 +2296,7 @@ HPresolve::Result HPresolve::runProbing(HighsPostsolveStack& postsolve_stack) {
     HighsInt numBndsTightened = 0;
     HighsInt numVarsSubstituted = 0;
     HighsInt liftedNonzeros = 0;
-    HPRESOLVE_CHECKED_CALL(finaliseProbing(postsolve_stack, firstCall,
+    PRESOLVER_CHECKED_CALL(finaliseProbing(postsolve_stack, firstCall,
                                            numVarsFixed, numBndsTightened,
                                            numVarsSubstituted, liftedNonzeros));
     probingNumDelCol += numVarsSubstituted;
@@ -2313,7 +2313,7 @@ HPresolve::Result HPresolve::runProbing(HighsPostsolveStack& postsolve_stack) {
     if (mipsolver->options_mip_->mip_lifting_for_probing != -1) {
       // only perform lifting if probing did not modify the problem so far
       if (numDeletedRows == 0 && numDeletedCols == 0 && liftedNonzeros == 0)
-        HPRESOLVE_CHECKED_CALL(liftingForProbing(postsolve_stack));
+        PRESOLVER_CHECKED_CALL(liftingForProbing(postsolve_stack));
       // clear lifting opportunities
       liftingOpportunities.clear();
       implications.storeLiftingOpportunity = nullptr;
@@ -2324,8 +2324,8 @@ HPresolve::Result HPresolve::runProbing(HighsPostsolveStack& postsolve_stack) {
   return checkLimits(postsolve_stack);
 }
 
-HPresolve::Result HPresolve::liftingForProbing(
-    HighsPostsolveStack& postsolve_stack) {
+Presolver::Result Presolver::liftingForProbing(
+    PostsolveStack& postsolve_stack) {
   // this method implements lifting for probing as described by Achterberg et
   // al. (2019) Presolve Reductions in Mixed Integer Programming. INFORMS
   // Journal on Computing 32(2):473-506.
@@ -2388,7 +2388,7 @@ HPresolve::Result HPresolve::liftingForProbing(
       postsolve_stack.redundantRow(row);
       removeRow(row);
       coefficients.clear();
-      HPRESOLVE_CHECKED_CALL(checkLimits(postsolve_stack));
+      PRESOLVER_CHECKED_CALL(checkLimits(postsolve_stack));
       continue;
     }
 
@@ -2521,7 +2521,7 @@ HPresolve::Result HPresolve::liftingForProbing(
   return Result::kOk;
 }
 
-void HPresolve::addToMatrix(const HighsInt row, const HighsInt col,
+void Presolver::addToMatrix(const HighsInt row, const HighsInt col,
                             const double val) {
   HighsInt pos = findNonzero(row, col);
 
@@ -2586,22 +2586,22 @@ void HPresolve::addToMatrix(const HighsInt row, const HighsInt col,
   }
 }
 
-HighsTripletListSlice HPresolve::getColumnVector(HighsInt col) const {
+HighsTripletListSlice Presolver::getColumnVector(HighsInt col) const {
   return HighsTripletListSlice(Arow.data(), Avalue.data(), Anext.data(),
                                colhead[col]);
 }
 
-HighsTripletTreeSlicePreOrder HPresolve::getRowVector(HighsInt row) const {
+HighsTripletTreeSlicePreOrder Presolver::getRowVector(HighsInt row) const {
   return HighsTripletTreeSlicePreOrder(
       Acol.data(), Avalue.data(), ARleft.data(), ARright.data(), rowroot[row]);
 }
 
-HighsTripletTreeSliceInOrder HPresolve::getSortedRowVector(HighsInt row) const {
+HighsTripletTreeSliceInOrder Presolver::getSortedRowVector(HighsInt row) const {
   return HighsTripletTreeSliceInOrder(Acol.data(), Avalue.data(), ARleft.data(),
                                       ARright.data(), rowroot[row]);
 }
 
-void HPresolve::markRowDeleted(HighsInt row) {
+void Presolver::markRowDeleted(HighsInt row) {
   assert(!rowDeleted[row]);
 
   // remove equations from set of equations
@@ -2617,7 +2617,7 @@ void HPresolve::markRowDeleted(HighsInt row) {
   ++numDeletedRows;
 }
 
-void HPresolve::markColDeleted(HighsInt col) {
+void Presolver::markColDeleted(HighsInt col) {
   assert(!colDeleted[col]);
 
   // prevents col from being added to change vector
@@ -2627,7 +2627,7 @@ void HPresolve::markColDeleted(HighsInt col) {
   ++numDeletedCols;
 }
 
-HPresolve::Result HPresolve::changeColUpper(HighsInt col, double newUpper) {
+Presolver::Result Presolver::changeColUpper(HighsInt col, double newUpper) {
   if (model->integrality_[col] != HighsVarType::kContinuous) {
     newUpper = std::floor(newUpper + primal_feastol);
     if (newUpper == model->col_upper_[col]) return Result::kOk;
@@ -2640,7 +2640,7 @@ HPresolve::Result HPresolve::changeColUpper(HighsInt col, double newUpper) {
   // of the dual constraint is lost
   resetRowDualImpliedBoundsIfDualSideLost(col, false);
 
-  HPRESOLVE_CHECKED_CALL(checkColBounds(col));
+  PRESOLVER_CHECKED_CALL(checkColBounds(col));
 
   for (const HighsSliceNonzero& nonzero : getColumnVector(col)) {
     impliedRowBounds.updatedVarUpper(nonzero.index(), col, nonzero.value(),
@@ -2650,7 +2650,7 @@ HPresolve::Result HPresolve::changeColUpper(HighsInt col, double newUpper) {
   return Result::kOk;
 }
 
-HPresolve::Result HPresolve::changeColLower(HighsInt col, double newLower) {
+Presolver::Result Presolver::changeColLower(HighsInt col, double newLower) {
   if (model->integrality_[col] != HighsVarType::kContinuous) {
     newLower = std::ceil(newLower - primal_feastol);
     if (newLower == model->col_lower_[col]) return Result::kOk;
@@ -2663,7 +2663,7 @@ HPresolve::Result HPresolve::changeColLower(HighsInt col, double newLower) {
   // of the dual constraint is lost
   resetRowDualImpliedBoundsIfDualSideLost(col, true);
 
-  HPRESOLVE_CHECKED_CALL(checkColBounds(col));
+  PRESOLVER_CHECKED_CALL(checkColBounds(col));
 
   for (const HighsSliceNonzero& nonzero : getColumnVector(col)) {
     impliedRowBounds.updatedVarLower(nonzero.index(), col, nonzero.value(),
@@ -2673,21 +2673,21 @@ HPresolve::Result HPresolve::changeColLower(HighsInt col, double newLower) {
   return Result::kOk;
 }
 
-HPresolve::Result HPresolve::changeColBounds(HighsInt col, double newLower,
+Presolver::Result Presolver::changeColBounds(HighsInt col, double newLower,
                                              double newUpper) {
   if (newLower > model->col_upper_[col]) {
     // change upper bound first
-    HPRESOLVE_CHECKED_CALL(changeColUpper(col, newUpper));
-    HPRESOLVE_CHECKED_CALL(changeColLower(col, newLower));
+    PRESOLVER_CHECKED_CALL(changeColUpper(col, newUpper));
+    PRESOLVER_CHECKED_CALL(changeColLower(col, newLower));
   } else {
     // change lower bound first
-    HPRESOLVE_CHECKED_CALL(changeColLower(col, newLower));
-    HPRESOLVE_CHECKED_CALL(changeColUpper(col, newUpper));
+    PRESOLVER_CHECKED_CALL(changeColLower(col, newLower));
+    PRESOLVER_CHECKED_CALL(changeColUpper(col, newUpper));
   }
   return Result::kOk;
 }
 
-HPresolve::Result HPresolve::checkColBounds(HighsInt col, bool* isFixed) {
+Presolver::Result Presolver::checkColBounds(HighsInt col, bool* isFixed) {
   assert(!colDeleted[col]);
   double boundDiff = model->col_upper_[col] - model->col_lower_[col];
   if (isFixed != nullptr) *isFixed = false;
@@ -2705,7 +2705,7 @@ HPresolve::Result HPresolve::checkColBounds(HighsInt col, bool* isFixed) {
   return Result::kOk;
 }
 
-void HPresolve::changeRowDualUpper(HighsInt row, double newUpper) {
+void Presolver::changeRowDualUpper(HighsInt row, double newUpper) {
   double oldUpper = rowDualUpper[row];
   rowDualUpper[row] = newUpper;
 
@@ -2719,7 +2719,7 @@ void HPresolve::changeRowDualUpper(HighsInt row, double newUpper) {
   }
 }
 
-void HPresolve::changeRowDualLower(HighsInt row, double newLower) {
+void Presolver::changeRowDualLower(HighsInt row, double newLower) {
   double oldLower = rowDualLower[row];
   rowDualLower[row] = newLower;
   // printf("tightening lower bound of column %" HIGHSINT_FORMAT " from %.15g to
@@ -2733,7 +2733,7 @@ void HPresolve::changeRowDualLower(HighsInt row, double newLower) {
   }
 }
 
-void HPresolve::changeImplColUpper(HighsInt col, double newUpper,
+void Presolver::changeImplColUpper(HighsInt col, double newUpper,
                                    HighsInt originRow) {
   // Do not record implied bounds for a complementarity member. The LP
   // relaxation omits complementarity, so an implied bound on a member
@@ -2788,7 +2788,7 @@ void HPresolve::changeImplColUpper(HighsInt col, double newUpper,
   }
 }
 
-void HPresolve::changeImplColLower(HighsInt col, double newLower,
+void Presolver::changeImplColLower(HighsInt col, double newLower,
                                    HighsInt originRow) {
   // See changeImplColUpper: never record implied bounds for a complementarity
   // member (they can be invalid under complementarity and drive it empty/fixed).
@@ -2839,7 +2839,7 @@ void HPresolve::changeImplColLower(HighsInt col, double newLower,
   }
 }
 
-void HPresolve::changeImplRowDualUpper(HighsInt row, double newUpper,
+void Presolver::changeImplRowDualUpper(HighsInt row, double newUpper,
                                        HighsInt originCol) {
   double oldImplUpper = implRowDualUpper[row];
   HighsInt oldUpperSource = rowDualUpperSource[row];
@@ -2880,7 +2880,7 @@ void HPresolve::changeImplRowDualUpper(HighsInt row, double newUpper,
   }
 }
 
-void HPresolve::changeImplRowDualLower(HighsInt row, double newLower,
+void Presolver::changeImplRowDualLower(HighsInt row, double newLower,
                                        HighsInt originCol) {
   double oldImplLower = implRowDualLower[row];
   HighsInt oldLowerSource = rowDualLowerSource[row];
@@ -2921,7 +2921,7 @@ void HPresolve::changeImplRowDualLower(HighsInt row, double newLower,
   }
 }
 
-HPresolve::Result HPresolve::scaleMIP(HighsPostsolveStack& postsolve_stack) {
+Presolver::Result Presolver::scaleMIP(PostsolveStack& postsolve_stack) {
   for (HighsInt i = 0; i < model->num_row_; ++i) {
     if (rowDeleted[i] || rowsize[i] < 1 ||
         rowsizeInteger[i] + rowsizeImplInt[i] == rowsize[i])
@@ -2971,13 +2971,13 @@ HPresolve::Result HPresolve::scaleMIP(HighsPostsolveStack& postsolve_stack) {
     double scale = std::exp2(std::round(-std::log2(maxAbsVal)));
     if (scale == 1.0) continue;
 
-    HPRESOLVE_CHECKED_CALL(transformColumn(postsolve_stack, i, scale, 0.0));
+    PRESOLVER_CHECKED_CALL(transformColumn(postsolve_stack, i, scale, 0.0));
   }
   return Result::kOk;
 }
 
-HPresolve::Result HPresolve::applyConflictGraphSubstitutions(
-    HighsPostsolveStack& postsolve_stack, HighsInt& numDelCol) {
+Presolver::Result Presolver::applyConflictGraphSubstitutions(
+    PostsolveStack& postsolve_stack, HighsInt& numDelCol) {
   HighsCliqueTable& cliquetable = mipsolver->mipdata_->cliquetable;
   HighsImplications& implications = mipsolver->mipdata_->implications;
   for (const auto& substitution : implications.substitutions) {
@@ -3003,11 +3003,11 @@ HPresolve::Result HPresolve::applyConflictGraphSubstitutions(
         -substitution.scale, substitution.offset,
         model->col_lower_[substitution.substcol],
         model->col_upper_[substitution.substcol], 0.0, false, false,
-        HighsPostsolveStack::RowType::kEq, HighsEmptySlice());
+        PostsolveStack::RowType::kEq, HighsEmptySlice());
     markColDeleted(substitution.substcol);
     substitute(substitution.substcol, substitution.staycol, substitution.offset,
                substitution.scale);
-    HPRESOLVE_CHECKED_CALL(checkLimits(postsolve_stack));
+    PRESOLVER_CHECKED_CALL(checkLimits(postsolve_stack));
   }
 
   implications.substitutions.clear();
@@ -3034,11 +3034,11 @@ HPresolve::Result HPresolve::applyConflictGraphSubstitutions(
     postsolve_stack.doubletonEquation(
         -1, subst.substcol, subst.replace.col, 1.0, -scale, offset,
         model->col_lower_[subst.substcol], model->col_upper_[subst.substcol],
-        0.0, false, false, HighsPostsolveStack::RowType::kEq,
+        0.0, false, false, PostsolveStack::RowType::kEq,
         HighsEmptySlice());
     markColDeleted(subst.substcol);
     substitute(subst.substcol, subst.replace.col, offset, scale);
-    HPRESOLVE_CHECKED_CALL(checkLimits(postsolve_stack));
+    PRESOLVER_CHECKED_CALL(checkLimits(postsolve_stack));
   }
 
   cliquetable.getSubstitutions().clear();
@@ -3046,7 +3046,7 @@ HPresolve::Result HPresolve::applyConflictGraphSubstitutions(
   return Result::kOk;
 }
 
-void HPresolve::getRowPositions(HighsInt row,
+void Presolver::getRowPositions(HighsInt row,
                                 std::vector<HighsInt>& myrowpositions) const {
   myrowpositions.clear();
 
@@ -3059,14 +3059,14 @@ void HPresolve::getRowPositions(HighsInt row,
   }
 }
 
-void HPresolve::storeRow(HighsInt row) { getRowPositions(row, rowpositions); }
+void Presolver::storeRow(HighsInt row) { getRowPositions(row, rowpositions); }
 
-HighsTripletPositionSlice HPresolve::getStoredRow() const {
+HighsTripletPositionSlice Presolver::getStoredRow() const {
   return HighsTripletPositionSlice(Acol.data(), Avalue.data(),
                                    rowpositions.data(), rowpositions.size());
 }
 
-bool HPresolve::okFromCSC(const std::vector<double>& Aval,
+bool Presolver::okFromCSC(const std::vector<double>& Aval,
                           const std::vector<HighsInt>& Aindex,
                           const std::vector<HighsInt>& Astart) {
   Avalue.clear();
@@ -3121,7 +3121,7 @@ bool HPresolve::okFromCSC(const std::vector<double>& Aval,
       eqReinsertPending.assign(model->num_row_, 0);
       pendingEqKey.assign(model->num_row_, 0);
     } catch (const std::bad_alloc& e) {
-      printf("HPresolve::okFromCSC eqiters.assign fails with %s\n", e.what());
+      printf("Presolver::okFromCSC eqiters.assign fails with %s\n", e.what());
       return false;
     }
     for (HighsInt i = 0; i != model->num_row_; ++i) {
@@ -3132,7 +3132,7 @@ bool HPresolve::okFromCSC(const std::vector<double>& Aval,
   return true;
 }
 
-bool HPresolve::okFromCSR(const std::vector<double>& ARval,
+bool Presolver::okFromCSR(const std::vector<double>& ARval,
                           const std::vector<HighsInt>& ARindex,
                           const std::vector<HighsInt>& ARstart) {
   Avalue.clear();
@@ -3187,7 +3187,7 @@ bool HPresolve::okFromCSR(const std::vector<double>& ARval,
       eqReinsertPending.assign(nrow, 0);
       pendingEqKey.assign(nrow, 0);
     } catch (const std::bad_alloc& e) {
-      printf("HPresolve::okFromCSR eqiters.assign fails with %s\n", e.what());
+      printf("Presolver::okFromCSR eqiters.assign fails with %s\n", e.what());
       return false;
     }
     for (HighsInt i = 0; i != nrow; ++i) {
@@ -3198,7 +3198,7 @@ bool HPresolve::okFromCSR(const std::vector<double>& ARval,
   return true;
 }
 
-HighsInt HPresolve::countFillin(HighsInt row) {
+HighsInt Presolver::countFillin(HighsInt row) {
   HighsInt fillin = 0;
   for (HighsInt rowiter : rowpositions) {
     if (findNonzero(row, Acol[rowiter]) == -1) fillin += 1;
@@ -3207,7 +3207,7 @@ HighsInt HPresolve::countFillin(HighsInt row) {
   return fillin;
 }
 
-void HPresolve::reinsertEquation(HighsInt row) {
+void Presolver::reinsertEquation(HighsInt row) {
   if (complTimingEnabled) ++complTiming.nReinsertEq;
   // check if this is an equation row and it now has a different size: the
   // key to compare is the one the eager path would hold, which is a queued
@@ -3219,7 +3219,7 @@ void HPresolve::reinsertEquation(HighsInt row) {
     // Outside a reader, only remember that this row's key is stale: the same
     // dense row is re-keyed thousands of times while a column batch is being
     // removed, and only the last state is ever observed.  See the comment on
-    // pendingEqReinsert in HPresolve.h.  The batching must never change the
+    // pendingEqReinsert in Presolver.h.  The batching must never change the
     // presolved model.
     if (eqDeferActive) {
       // Last write wins, exactly as the eager path's last erase+insert would.
@@ -3238,8 +3238,8 @@ void HPresolve::reinsertEquation(HighsInt row) {
   }
 }
 
-HPresolve::Result HPresolve::transformColumn(
-    HighsPostsolveStack& postsolve_stack, HighsInt col, double scale,
+Presolver::Result Presolver::transformColumn(
+    PostsolveStack& postsolve_stack, HighsInt col, double scale,
     double constant) {
   // replace column x by x = scale * x' + constant
   if (mipsolver != nullptr)
@@ -3335,20 +3335,20 @@ HPresolve::Result HPresolve::transformColumn(
   // being already updated to the newly scaled column by the caller, if
   // necessary.
   if (model->integrality_[col] != HighsVarType::kContinuous)
-    HPRESOLVE_CHECKED_CALL(
+    PRESOLVER_CHECKED_CALL(
         changeColBounds(col, model->col_lower_[col], model->col_upper_[col]));
 
   markChangedCol(col);
   return Result::kOk;
 }
 
-void HPresolve::scaleRow(HighsInt row, double scale, bool integral) {
+void Presolver::scaleRow(HighsInt row, double scale, bool integral) {
   storeRow(row);
 
   scaleStoredRow(row, scale, integral);
 }
 
-void HPresolve::scaleStoredRow(HighsInt row, double scale, bool integral) {
+void Presolver::scaleStoredRow(HighsInt row, double scale, bool integral) {
   // A row residual in presolved units is `scale` times the original one;
   // the MIP keeps the product per original row (issue #36: tolerances the
   // MIP applies in presolved units mean |1/scale| times more originally).
@@ -3393,7 +3393,7 @@ void HPresolve::scaleStoredRow(HighsInt row, double scale, bool integral) {
   }
 }
 
-void HPresolve::substitute(HighsInt row, HighsInt col, double rhs) {
+void Presolver::substitute(HighsInt row, HighsInt col, double rhs) {
   // Complementarity-member columns must never reach here: they are excluded
   // from free-column substitution and from being the substituted column in
   // doubleton equations (see isComplMember guards).
@@ -3485,7 +3485,7 @@ void HPresolve::substitute(HighsInt row, HighsInt col, double rhs) {
   for (HighsInt rowiter : rowpositions) unlink(rowiter);
 }
 
-void HPresolve::toCSC(std::vector<double>& Aval, std::vector<HighsInt>& Aindex,
+void Presolver::toCSC(std::vector<double>& Aval, std::vector<HighsInt>& Aindex,
                       std::vector<HighsInt>& Astart) {
   // set up the column starts using the column size array
   size_t numcol = colsize.size();
@@ -3515,9 +3515,9 @@ void HPresolve::toCSC(std::vector<double>& Aval, std::vector<HighsInt>& Aindex,
   }
 }
 
-HPresolve::Result HPresolve::doubletonEq(HighsPostsolveStack& postsolve_stack,
+Presolver::Result Presolver::doubletonEq(PostsolveStack& postsolve_stack,
                                          HighsInt row,
-                                         HighsPostsolveStack::RowType rowType) {
+                                         PostsolveStack::RowType rowType) {
   assert(analysis_.allow_rule_[kPresolveRuleDoubletonEquation]);
   const bool logging_on = analysis_.logging_on_;
   if (logging_on)
@@ -3674,11 +3674,11 @@ HPresolve::Result HPresolve::doubletonEq(HighsPostsolveStack& postsolve_stack,
   // possibly tighten bounds of the column that stays
   bool lowerTightened = stayImplLower > oldStayLower + primal_feastol;
   if (lowerTightened)
-    HPRESOLVE_CHECKED_CALL(changeColLower(staycol, stayImplLower));
+    PRESOLVER_CHECKED_CALL(changeColLower(staycol, stayImplLower));
 
   bool upperTightened = stayImplUpper < oldStayUpper - primal_feastol;
   if (upperTightened)
-    HPRESOLVE_CHECKED_CALL(changeColUpper(staycol, stayImplUpper));
+    PRESOLVER_CHECKED_CALL(changeColUpper(staycol, stayImplUpper));
 
   postsolve_stack.doubletonEquation(
       row, substcol, staycol, substcoef, staycoef, rhs, substLower, substUpper,
@@ -3695,12 +3695,12 @@ HPresolve::Result HPresolve::doubletonEq(HighsPostsolveStack& postsolve_stack,
 
   // since a column was deleted we might have new row singletons which we
   // immediately remove
-  HPRESOLVE_CHECKED_CALL(removeRowSingletons(postsolve_stack));
+  PRESOLVER_CHECKED_CALL(removeRowSingletons(postsolve_stack));
 
   return checkLimits(postsolve_stack);
 }
 
-HPresolve::Result HPresolve::singletonRow(HighsPostsolveStack& postsolve_stack,
+Presolver::Result Presolver::singletonRow(PostsolveStack& postsolve_stack,
                                           HighsInt row) {
   const bool logging_on = analysis_.logging_on_;
   if (logging_on) analysis_.startPresolveRuleLog(kPresolveRuleSingletonRow);
@@ -3825,14 +3825,14 @@ HPresolve::Result HPresolve::singletonRow(HighsPostsolveStack& postsolve_stack,
   postsolve_stack.singletonRow(row, col, val, lowerTightened, upperTightened);
 
   // just update bounds (and row activities)
-  if (lowerTightened) HPRESOLVE_CHECKED_CALL(changeColLower(col, lb));
+  if (lowerTightened) PRESOLVER_CHECKED_CALL(changeColLower(col, lb));
   // update bounds, or remove as fixed column directly
   if (ub == lb) {
     postsolve_stack.removedFixedCol(col, lb, model->col_cost_[col],
                                     getColumnVector(col));
     removeFixedCol(col);
   } else if (upperTightened)
-    HPRESOLVE_CHECKED_CALL(changeColUpper(col, ub));
+    PRESOLVER_CHECKED_CALL(changeColUpper(col, ub));
 
   if (!colDeleted[col] && colsize[col] == 0) {
     Result result = emptyCol(postsolve_stack, col);
@@ -3845,7 +3845,7 @@ HPresolve::Result HPresolve::singletonRow(HighsPostsolveStack& postsolve_stack,
   return checkLimits(postsolve_stack);
 }
 
-HPresolve::Result HPresolve::singletonCol(HighsPostsolveStack& postsolve_stack,
+Presolver::Result Presolver::singletonCol(PostsolveStack& postsolve_stack,
                                           HighsInt col) {
   assert(colsize[col] == 1);
   assert(!colDeleted[col]);
@@ -3860,7 +3860,7 @@ HPresolve::Result HPresolve::singletonCol(HighsPostsolveStack& postsolve_stack,
     // unlike removeRow -- records no complRowDeletedResolved verdict, so the
     // pair would be dropped silently without even the relaxation warning.
     if (!isComplRow(row)) {
-      HPRESOLVE_CHECKED_CALL(singletonRow(postsolve_stack, row););
+      PRESOLVER_CHECKED_CALL(singletonRow(postsolve_stack, row););
 
       if (!colDeleted[col]) {
         assert(colsize[col] == 0);
@@ -3872,24 +3872,24 @@ HPresolve::Result HPresolve::singletonCol(HighsPostsolveStack& postsolve_stack,
   }
 
   // detect strong / weak domination
-  HPRESOLVE_CHECKED_CALL(detectDominatedCol(postsolve_stack, col, false));
+  PRESOLVER_CHECKED_CALL(detectDominatedCol(postsolve_stack, col, false));
   if (colDeleted[col]) return Result::kOk;
 
   // check if variable is implied integer
   if (mipsolver != nullptr)
-    HPRESOLVE_CHECKED_CALL(
+    PRESOLVER_CHECKED_CALL(
         static_cast<Result>(convertImpliedInteger(col, row)));
 
   // dual fixing
-  HPRESOLVE_CHECKED_CALL(dualFixing(postsolve_stack, col));
+  PRESOLVER_CHECKED_CALL(dualFixing(postsolve_stack, col));
   if (colDeleted[col]) return Result::kOk;
 
   // singleton column stuffing
-  HPRESOLVE_CHECKED_CALL(singletonColStuffing(postsolve_stack, col));
+  PRESOLVER_CHECKED_CALL(singletonColStuffing(postsolve_stack, col));
   if (colDeleted[col]) return Result::kOk;
 
   // update column implied bounds
-  HPRESOLVE_CHECKED_CALL(updateColImpliedBounds(row, col, colCoef));
+  PRESOLVER_CHECKED_CALL(updateColImpliedBounds(row, col, colCoef));
 
   // update row dual implied bounds
   if (model->integrality_[col] != HighsVarType::kInteger)
@@ -3910,7 +3910,7 @@ HPresolve::Result HPresolve::singletonCol(HighsPostsolveStack& postsolve_stack,
       analysis_.allow_rule_[kPresolveRuleFreeColSubstitution]) {
     if (model->integrality_[col] == HighsVarType::kInteger) {
       StatusResult impliedIntegral = isImpliedIntegral(col);
-      HPRESOLVE_CHECKED_CALL(static_cast<Result>(impliedIntegral));
+      PRESOLVER_CHECKED_CALL(static_cast<Result>(impliedIntegral));
       if (!impliedIntegral) return Result::kOk;
     }
     const bool logging_on = analysis_.logging_on_;
@@ -3934,7 +3934,7 @@ HPresolve::Result HPresolve::singletonCol(HighsPostsolveStack& postsolve_stack,
   return Result::kOk;
 }
 
-void HPresolve::substituteFreeCol(HighsPostsolveStack& postsolve_stack,
+void Presolver::substituteFreeCol(PostsolveStack& postsolve_stack,
                                   HighsInt row, HighsInt col,
                                   bool relaxRowDualBounds) {
   assert(!rowDeleted[row]);
@@ -3942,7 +3942,7 @@ void HPresolve::substituteFreeCol(HighsPostsolveStack& postsolve_stack,
   assert(isDualImpliedFree(row));
   assert(isImpliedFree(col));
 
-  HighsPostsolveStack::RowType rowType;
+  PostsolveStack::RowType rowType;
   double rhs;
   dualImpliedFreeGetRhsAndRowType(row, rhs, rowType, relaxRowDualBounds);
 
@@ -3954,7 +3954,7 @@ void HPresolve::substituteFreeCol(HighsPostsolveStack& postsolve_stack,
   substitute(row, col, rhs);
 }
 
-HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
+Presolver::Result Presolver::rowPresolve(PostsolveStack& postsolve_stack,
                                          HighsInt row) {
   assert(!rowDeleted[row]);
 
@@ -4013,10 +4013,10 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
   // debugPrintRow(row);
 
   // check for primal infeasibility
-  HPRESOLVE_CHECKED_CALL(checkRowPrimalInfeasible(row));
+  PRESOLVER_CHECKED_CALL(checkRowPrimalInfeasible(row));
 
   // check for dual infeasibility
-  HPRESOLVE_CHECKED_CALL(checkRowDualInfeasible(row));
+  PRESOLVER_CHECKED_CALL(checkRowDualInfeasible(row));
 
   // handle special cases directly via a call to the specialized procedure
   switch (rowsize[row]) {
@@ -4031,7 +4031,7 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
 
   // Check for redundancy (checkRowRedundant itself keeps complementarity
   // rows alive until their dual is fixed to zero).
-  HPRESOLVE_CHECKED_CALL(checkRowRedundant(row));
+  PRESOLVER_CHECKED_CALL(checkRowRedundant(row));
   if (rowDeleted[row]) return Result::kOk;
 
   if (rowsizeInteger[row] != 0 || rowsizeImplInt[row] != 0) {
@@ -4067,20 +4067,20 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
 
         // tighten bound
         if (direction * val > 0)
-          HPRESOLVE_CHECKED_CALL(
+          PRESOLVER_CHECKED_CALL(
               changeColLower(col, model->col_lower_[col] + 1.0));
         else
-          HPRESOLVE_CHECKED_CALL(
+          PRESOLVER_CHECKED_CALL(
               changeColUpper(col, model->col_upper_[col] - 1.0));
         return Result::kOk;
       };
 
       // perform tests
-      HPRESOLVE_CHECKED_CALL(degree1Tests(
+      PRESOLVER_CHECKED_CALL(degree1Tests(
           col, val, HighsInt{1},
           impliedRowBounds.getSumUpperOrig(row, -computeOffset(col, val)),
           model->row_lower_[row]));
-      HPRESOLVE_CHECKED_CALL(degree1Tests(
+      PRESOLVER_CHECKED_CALL(degree1Tests(
           col, val, HighsInt{-1},
           impliedRowBounds.getSumLowerOrig(row, computeOffset(col, val)),
           model->row_upper_[row]));
@@ -4088,7 +4088,7 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
   }
 
   // check for redundancy again
-  HPRESOLVE_CHECKED_CALL(checkRowRedundant(row));
+  PRESOLVER_CHECKED_CALL(checkRowRedundant(row));
   if (rowDeleted[row]) return Result::kOk;
 
   auto checkRedundantBounds = [&](HighsInt col, HighsInt row) {
@@ -4099,12 +4099,12 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
       assert(model->col_lower_[col] == -kHighsInf || !isLowerImplied(col) ||
              colLowerSource[col] == row);
       if (model->col_lower_[col] > implColLower[col] - primal_feastol)
-        HPRESOLVE_CHECKED_CALL(changeColLower(col, -kHighsInf));
+        PRESOLVER_CHECKED_CALL(changeColLower(col, -kHighsInf));
     } else {
       assert(model->col_upper_[col] == kHighsInf || !isUpperImplied(col) ||
              colUpperSource[col] == row);
       if (model->col_upper_[col] < implColUpper[col] + primal_feastol)
-        HPRESOLVE_CHECKED_CALL(changeColUpper(col, kHighsInf));
+        PRESOLVER_CHECKED_CALL(changeColUpper(col, kHighsInf));
     }
     return Result::kOk;
   };
@@ -4118,7 +4118,7 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
   // feasibility, and conclude by complementary slackness of the RELAXATION
   // that the row must be tight.  With complementarity pairs the LP relaxation
   // is not the problem being solved, so forcing the row to an equality can
-  // cut off the solution we need -- the same class HPresolve.h documents as
+  // cut off the solution we need -- the same class Presolver.h documents as
   // unsound ("dual-implied bound tightening").  Gated on hasComplementarity()
   // rather than isComplRow(row): the argument rests on the LP optimum, so it
   // is invalid for ANY row of such a model, not only rows carrying a pair.
@@ -4136,7 +4136,7 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
       changeRowDualLower(row, -kHighsInf);
       resetRowDualImpliedBoundsDerivedFromRowCols(row);
       if (mipsolver == nullptr)
-        HPRESOLVE_CHECKED_CALL(checkRedundantBounds(dualLowerSourceCol, row));
+        PRESOLVER_CHECKED_CALL(checkRedundantBounds(dualLowerSourceCol, row));
     } else if (isImpliedEquationAtUpper(row)) {
       // Convert to equality constraint (note that currently postsolve will not
       // know about this conversion)
@@ -4149,7 +4149,7 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
       changeRowDualUpper(row, kHighsInf);
       resetRowDualImpliedBoundsDerivedFromRowCols(row);
       if (mipsolver == nullptr)
-        HPRESOLVE_CHECKED_CALL(checkRedundantBounds(dualUpperSourceCol, row));
+        PRESOLVER_CHECKED_CALL(checkRedundantBounds(dualUpperSourceCol, row));
     }
   }
 
@@ -4160,14 +4160,14 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
   // Handle doubleton equations
   if (rowsize[row] == 2 && rowLower == rowUpper &&
       analysis_.allow_rule_[kPresolveRuleDoubletonEquation]) {
-    HighsPostsolveStack::RowType rowType;
+    PostsolveStack::RowType rowType;
     if (origRowLower == origRowUpper) {
-      rowType = HighsPostsolveStack::RowType::kEq;
+      rowType = PostsolveStack::RowType::kEq;
     } else if (origRowUpper != kHighsInf) {
-      rowType = HighsPostsolveStack::RowType::kLeq;
+      rowType = PostsolveStack::RowType::kLeq;
     } else {
       assert(origRowLower != -kHighsInf);
-      rowType = HighsPostsolveStack::RowType::kGeq;
+      rowType = PostsolveStack::RowType::kGeq;
     }
     return doubletonEq(postsolve_stack, row, rowType);
   }
@@ -4241,10 +4241,10 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
           }
 
           // iterate over non-zero positions instead of iterating over the
-          // HighsMatrixSlice (provided by HPresolve::getStoredRow) because the
+          // HighsMatrixSlice (provided by Presolver::getStoredRow) because the
           // latter contains pointers to Acol and Avalue that may be invalidated
           // if these vectors are reallocated (see std::vector::push_back
-          // performed in HPresolve::addToMatrix).
+          // performed in Presolver::addToMatrix).
           for (size_t i = 0; i < rowpositions.size(); ++i) {
             HighsInt rowiter = rowpositions[i];
             HighsInt col = Acol[rowiter];
@@ -4275,7 +4275,7 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
               double offset = bound - model->col_lower_[binCol] * scale;
               postsolve_stack.doubletonEquation(
                   -1, col, binCol, 1.0, -scale, offset, lower, upper, 0.0,
-                  false, false, HighsPostsolveStack::RowType::kEq,
+                  false, false, PostsolveStack::RowType::kEq,
                   HighsEmptySlice());
               substitute(col, binCol, offset, scale);
             };
@@ -4309,7 +4309,7 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
           }
 
           removeRow(row);
-          HPRESOLVE_CHECKED_CALL(checkLimits(postsolve_stack));
+          PRESOLVER_CHECKED_CALL(checkLimits(postsolve_stack));
           return removeRowSingletons(postsolve_stack);
         }
       }
@@ -4352,10 +4352,10 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
               //     "
               //     "= %g * z\n",
               //     scale);
-              HPRESOLVE_CHECKED_CALL(
+              PRESOLVER_CHECKED_CALL(
                   transformColumn(postsolve_stack, continuousCol, scale, 0.0));
 
-              HPRESOLVE_CHECKED_CALL(static_cast<Result>(
+              PRESOLVER_CHECKED_CALL(static_cast<Result>(
                   convertImpliedInteger(continuousCol, -1, true)));
 
               if (intScale != 1.0) scaleStoredRow(row, intScale, true);
@@ -4416,7 +4416,7 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
                 // printf(
                 //    "substitute integral column x with integral column z with
                 //    " "x = %ld * z\n", d);
-                HPRESOLVE_CHECKED_CALL(
+                PRESOLVER_CHECKED_CALL(
                     transformColumn(postsolve_stack, x1, d, 0.0));
               } else {
                 // we can substitute x1 = d * z + b, with b = a1^-1 rhs (mod d)
@@ -4455,14 +4455,14 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
                   assert(fixVal > model->col_lower_[x1] - primal_feastol);
                   assert(fixVal < model->col_upper_[x1] + primal_feastol);
                   // change bounds
-                  HPRESOLVE_CHECKED_CALL(changeColBounds(x1, fixVal, fixVal));
+                  PRESOLVER_CHECKED_CALL(changeColBounds(x1, fixVal, fixVal));
                   // remove column
                   postsolve_stack.removedFixedCol(
                       x1, fixVal, model->col_cost_[x1], getColumnVector(x1));
                   removeFixedCol(x1);
                   rowpositions.erase(rowpositions.begin() + x1Cand);
                 } else {
-                  HPRESOLVE_CHECKED_CALL(
+                  PRESOLVER_CHECKED_CALL(
                       transformColumn(postsolve_stack, x1, d, b));
                 }
               }
@@ -4823,16 +4823,16 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
       }
 
       // check for redundancy again
-      HPRESOLVE_CHECKED_CALL(checkRowRedundant(row));
+      PRESOLVER_CHECKED_CALL(checkRowRedundant(row));
       if (rowDeleted[row]) return Result::kOk;
 
       auto strengthenCoefs = [&](HighsCDouble& rhs, HighsInt direction,
                                  HighsCDouble maxAbsCoefValue) {
         // iterate over non-zero positions instead of iterating over the
-        // HighsMatrixSlice (provided by HPresolve::getStoredRow) because the
+        // HighsMatrixSlice (provided by Presolver::getStoredRow) because the
         // latter contains pointers to Acol and Avalue that may be invalidated
         // if these vectors are reallocated (see std::vector::push_back
-        // performed in HPresolve::addToMatrix).
+        // performed in Presolver::addToMatrix).
         for (HighsInt rowiter : rowpositions) {
           // max. absolute coefficient should not be negative
           assert(maxAbsCoefValue >= 0);
@@ -4908,7 +4908,7 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
   auto checkForcingRow = [&](HighsInt row, HighsInt direction, double rowSide,
                              double impliedRowBound,
                              const HighsCDouble& dynamism,
-                             HighsPostsolveStack::RowType rowType) {
+                             PostsolveStack::RowType rowType) {
     // A complementarity row is branched on and must survive; never treat it as
     // a forcing row (which would fix its variables and remove it).
     if (isComplRow(row)) return Result::kOk;
@@ -4954,9 +4954,9 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
         // bound or comes from this row, which means it is not used in the
         // rows implied bounds. Therefore we can fix the variable at its
         // upper bound.
-        HPRESOLVE_CHECKED_CALL(fixColToUpper(postsolve_stack, nonzero.index()));
+        PRESOLVER_CHECKED_CALL(fixColToUpper(postsolve_stack, nonzero.index()));
       } else {
-        HPRESOLVE_CHECKED_CALL(fixColToLower(postsolve_stack, nonzero.index()));
+        PRESOLVER_CHECKED_CALL(fixColToLower(postsolve_stack, nonzero.index()));
       }
     }
     // now the row might be empty, but not necessarily because the implied
@@ -4966,7 +4966,7 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
     // Row removal accounted for above
 
     // if there are any new row singletons, also remove them immediately
-    HPRESOLVE_CHECKED_CALL(removeRowSingletons(postsolve_stack));
+    PRESOLVER_CHECKED_CALL(removeRowSingletons(postsolve_stack));
     analysis_.logging_on_ = logging_on;
     if (logging_on) analysis_.stopPresolveRuleLog(kPresolveRuleForcingRow);
     return checkLimits(postsolve_stack);
@@ -4980,22 +4980,22 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
     HighsCDouble dynamism = computeDynamism(getStoredRow());
 
     // >= inequality
-    HPRESOLVE_CHECKED_CALL(
+    PRESOLVER_CHECKED_CALL(
         checkForcingRow(row, HighsInt{1}, model->row_lower_[row],
                         impliedRowBounds.getSumUpperOrig(row), dynamism,
-                        HighsPostsolveStack::RowType::kGeq));
+                        PostsolveStack::RowType::kGeq));
     if (rowDeleted[row]) return Result::kOk;
 
     // <= inequality
-    HPRESOLVE_CHECKED_CALL(
+    PRESOLVER_CHECKED_CALL(
         checkForcingRow(row, HighsInt{-1}, model->row_upper_[row],
                         impliedRowBounds.getSumLowerOrig(row), dynamism,
-                        HighsPostsolveStack::RowType::kLeq));
+                        PostsolveStack::RowType::kLeq));
     if (rowDeleted[row]) return Result::kOk;
   }
 
   // update implied bounds of all columns in given row
-  HPRESOLVE_CHECKED_CALL(updateColImpliedBounds(row));
+  PRESOLVER_CHECKED_CALL(updateColImpliedBounds(row));
 
   // extract variable bound constraints
   extractVarBounds(row);
@@ -5003,7 +5003,7 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
   return checkLimits(postsolve_stack);
 }
 
-HPresolve::Result HPresolve::emptyCol(HighsPostsolveStack& postsolve_stack,
+Presolver::Result Presolver::emptyCol(PostsolveStack& postsolve_stack,
                                       HighsInt col) {
   // A complementarity member is never "empty" in the LP sense: its pair
   // (s * lambda = 0) is a constraint the LP does not see.  Fixing it by cost
@@ -5055,9 +5055,9 @@ HPresolve::Result HPresolve::emptyCol(HighsPostsolveStack& postsolve_stack,
           (cost > 0 && at_lb) || (cost < 0 && at_ub);
       if (!cost_ok || !(at_lb || at_ub)) return Result::kOk;
       if (at_lb)
-        HPRESOLVE_CHECKED_CALL(fixColToLower(postsolve_stack, col));
+        PRESOLVER_CHECKED_CALL(fixColToLower(postsolve_stack, col));
       else
-        HPRESOLVE_CHECKED_CALL(fixColToUpper(postsolve_stack, col));
+        PRESOLVER_CHECKED_CALL(fixColToUpper(postsolve_stack, col));
       return checkLimits(postsolve_stack);
     }
     // no live pair left: fall through to the ordinary rule
@@ -5077,13 +5077,13 @@ HPresolve::Result HPresolve::emptyCol(HighsPostsolveStack& postsolve_stack,
   }
 
   if (model->col_cost_[col] > 0) {
-    HPRESOLVE_CHECKED_CALL(fixColToLower(postsolve_stack, col));
+    PRESOLVER_CHECKED_CALL(fixColToLower(postsolve_stack, col));
   } else if (model->col_cost_[col] < 0 ||
              std::abs(model->col_upper_[col]) <
                  std::abs(model->col_lower_[col])) {
-    HPRESOLVE_CHECKED_CALL(fixColToUpper(postsolve_stack, col));
+    PRESOLVER_CHECKED_CALL(fixColToUpper(postsolve_stack, col));
   } else if (model->col_lower_[col] != -kHighsInf) {
-    HPRESOLVE_CHECKED_CALL(fixColToLower(postsolve_stack, col));
+    PRESOLVER_CHECKED_CALL(fixColToLower(postsolve_stack, col));
   } else {
     fixColToZero(postsolve_stack, col);
   }
@@ -5093,14 +5093,14 @@ HPresolve::Result HPresolve::emptyCol(HighsPostsolveStack& postsolve_stack,
   return checkLimits(postsolve_stack);
 }
 
-HPresolve::Result HPresolve::colPresolve(HighsPostsolveStack& postsolve_stack,
+Presolver::Result Presolver::colPresolve(PostsolveStack& postsolve_stack,
                                          HighsInt col) {
   assert(!colDeleted[col]);
   const bool logging_on = analysis_.logging_on_;
 
   // check bounds
   bool isFixed;
-  HPRESOLVE_CHECKED_CALL(checkColBounds(col, &isFixed));
+  PRESOLVER_CHECKED_CALL(checkColBounds(col, &isFixed));
   if (isFixed) {
     // remove fixed column
     postsolve_stack.removedFixedCol(col, model->col_lower_[col],
@@ -5120,7 +5120,7 @@ HPresolve::Result HPresolve::colPresolve(HighsPostsolveStack& postsolve_stack,
   }
 
   // detect strong / weak domination
-  HPRESOLVE_CHECKED_CALL(detectDominatedCol(postsolve_stack, col));
+  PRESOLVER_CHECKED_CALL(detectDominatedCol(postsolve_stack, col));
   if (colDeleted[col]) return Result::kOk;
 
   // column is not (weakly) dominated
@@ -5161,7 +5161,7 @@ HPresolve::Result HPresolve::colPresolve(HighsPostsolveStack& postsolve_stack,
                               impliedDualRowBounds.getNumInfSumLowerOrig(col));
 
     // check if variable is implied integer
-    HPRESOLVE_CHECKED_CALL(static_cast<Result>(convertImpliedInteger(col)));
+    PRESOLVER_CHECKED_CALL(static_cast<Result>(convertImpliedInteger(col)));
 
     // shift integral variables to have a lower bound of zero
     if (model->integrality_[col] != HighsVarType::kContinuous &&
@@ -5173,22 +5173,22 @@ HPresolve::Result HPresolve::colPresolve(HighsPostsolveStack& postsolve_stack,
       // substitute if bound is not large for an integer
       if (std::abs(model->col_upper_[col]) > std::abs(model->col_lower_[col])) {
         if (std::abs(model->col_lower_[col]) < 1000.5)
-          HPRESOLVE_CHECKED_CALL(transformColumn(postsolve_stack, col, 1.0,
+          PRESOLVER_CHECKED_CALL(transformColumn(postsolve_stack, col, 1.0,
                                                  model->col_lower_[col]));
       } else {
         if (std::abs(model->col_upper_[col]) < 1000.5)
-          HPRESOLVE_CHECKED_CALL(transformColumn(postsolve_stack, col, -1.0,
+          PRESOLVER_CHECKED_CALL(transformColumn(postsolve_stack, col, -1.0,
                                                  model->col_upper_[col]));
       }
     }
   }
 
   // dual fixing
-  HPRESOLVE_CHECKED_CALL(dualFixing(postsolve_stack, col));
+  PRESOLVER_CHECKED_CALL(dualFixing(postsolve_stack, col));
   if (colDeleted[col]) return Result::kOk;
 
   // singleton column stuffing
-  HPRESOLVE_CHECKED_CALL(singletonColStuffing(postsolve_stack, col));
+  PRESOLVER_CHECKED_CALL(singletonColStuffing(postsolve_stack, col));
   if (colDeleted[col]) return Result::kOk;
 
   // update dual implied bounds of all rows in given column
@@ -5198,8 +5198,8 @@ HPresolve::Result HPresolve::colPresolve(HighsPostsolveStack& postsolve_stack,
   return Result::kOk;
 }
 
-HPresolve::Result HPresolve::detectDominatedCol(
-    HighsPostsolveStack& postsolve_stack, HighsInt col,
+Presolver::Result Presolver::detectDominatedCol(
+    PostsolveStack& postsolve_stack, HighsInt col,
     bool handleSingletonRows) {
   assert(!colDeleted[col]);
 
@@ -5231,14 +5231,14 @@ HPresolve::Result HPresolve::detectDominatedCol(
     if (logging_on) analysis_.startPresolveRuleLog(kPresolveRuleDominatedCol);
     // fix variable
     if (direction > 0)
-      HPRESOLVE_CHECKED_CALL(fixColToLower(postsolve_stack, col));
+      PRESOLVER_CHECKED_CALL(fixColToLower(postsolve_stack, col));
     else
-      HPRESOLVE_CHECKED_CALL(fixColToUpper(postsolve_stack, col));
+      PRESOLVER_CHECKED_CALL(fixColToUpper(postsolve_stack, col));
     analysis_.logging_on_ = logging_on;
     if (logging_on) analysis_.stopPresolveRuleLog(kPresolveRuleDominatedCol);
     // handle row singletons (if requested)
     if (handleSingletonRows)
-      HPRESOLVE_CHECKED_CALL(removeRowSingletons(postsolve_stack));
+      PRESOLVER_CHECKED_CALL(removeRowSingletons(postsolve_stack));
     return checkLimits(postsolve_stack);
   };
 
@@ -5254,14 +5254,14 @@ HPresolve::Result HPresolve::detectDominatedCol(
       if (logging_on) analysis_.startPresolveRuleLog(kPresolveRuleDominatedCol);
       // fix variable
       if (direction > 0)
-        HPRESOLVE_CHECKED_CALL(fixColToLower(postsolve_stack, col));
+        PRESOLVER_CHECKED_CALL(fixColToLower(postsolve_stack, col));
       else
-        HPRESOLVE_CHECKED_CALL(fixColToUpper(postsolve_stack, col));
+        PRESOLVER_CHECKED_CALL(fixColToUpper(postsolve_stack, col));
       analysis_.logging_on_ = logging_on;
       if (logging_on) analysis_.stopPresolveRuleLog(kPresolveRuleDominatedCol);
       // handle row singletons (if requested)
       if (handleSingletonRows)
-        HPRESOLVE_CHECKED_CALL(removeRowSingletons(postsolve_stack));
+        PRESOLVER_CHECKED_CALL(removeRowSingletons(postsolve_stack));
       return checkLimits(postsolve_stack);
     } else if (analysis_.allow_rule_[kPresolveRuleForcingCol]) {
       // check for forcing column (see Andersen and Andersen, Presolving in
@@ -5313,27 +5313,27 @@ HPresolve::Result HPresolve::detectDominatedCol(
   };
 
   // check for dominated column
-  HPRESOLVE_CHECKED_CALL(
+  PRESOLVER_CHECKED_CALL(
       dominatedCol(col, colDualLower, model->col_lower_[col], HighsInt{1}));
   if (colDeleted[col]) return Result::kOk;
 
-  HPRESOLVE_CHECKED_CALL(
+  PRESOLVER_CHECKED_CALL(
       dominatedCol(col, colDualUpper, model->col_upper_[col], HighsInt{-1}));
   if (colDeleted[col]) return Result::kOk;
 
   // check for weakly dominated column
-  HPRESOLVE_CHECKED_CALL(
+  PRESOLVER_CHECKED_CALL(
       weaklyDominatedCol(col, colDualLower, model->col_lower_[col],
                          model->col_upper_[col], dynamism, HighsInt{1}));
   if (colDeleted[col]) return Result::kOk;
 
-  HPRESOLVE_CHECKED_CALL(
+  PRESOLVER_CHECKED_CALL(
       weaklyDominatedCol(col, colDualUpper, model->col_upper_[col],
                          model->col_lower_[col], dynamism, HighsInt{-1}));
   return Result::kOk;
 }
 
-void HPresolve::computeLocks(
+void Presolver::computeLocks(
     HighsInt col, bool considerObjective,
     std::function<bool(HighsInt, bool, bool)> lockCallback) const {
   // if the callback returns true, we stop examining the locks
@@ -5361,7 +5361,7 @@ void HPresolve::computeLocks(
   }
 }
 
-HPresolve::Result HPresolve::dualFixing(HighsPostsolveStack& postsolve_stack,
+Presolver::Result Presolver::dualFixing(PostsolveStack& postsolve_stack,
                                         HighsInt col) {
   // fix variables or tighten bounds using dual arguments
   // see section 4.4 "Dual fixing, substitution and bound strengthening",
@@ -5461,10 +5461,10 @@ HPresolve::Result HPresolve::dualFixing(HighsPostsolveStack& postsolve_stack,
         postsolve_stack.doubletonEquation(
             -1, col, rowNz.index(), 1.0, -scale, offset, model->col_lower_[col],
             model->col_upper_[col], 0.0, false, false,
-            HighsPostsolveStack::RowType::kEq, HighsEmptySlice());
+            PostsolveStack::RowType::kEq, HighsEmptySlice());
         markColDeleted(col);
         substitute(col, rowNz.index(), offset, scale);
-        HPRESOLVE_CHECKED_CALL(checkLimits(postsolve_stack));
+        PRESOLVER_CHECKED_CALL(checkLimits(postsolve_stack));
         break;
       }
     }
@@ -5512,9 +5512,9 @@ HPresolve::Result HPresolve::dualFixing(HighsPostsolveStack& postsolve_stack,
     for (const auto& rowNz : equationRowVector) {
       if (direction * rowNz.mark >= 0) continue;
       if (direction * rowNz.val > 0)
-        HPRESOLVE_CHECKED_CALL(fixColToUpper(postsolve_stack, rowNz.col));
+        PRESOLVER_CHECKED_CALL(fixColToUpper(postsolve_stack, rowNz.col));
       else
-        HPRESOLVE_CHECKED_CALL(fixColToLower(postsolve_stack, rowNz.col));
+        PRESOLVER_CHECKED_CALL(fixColToLower(postsolve_stack, rowNz.col));
     }
     return Result::kOk;
   };
@@ -5584,12 +5584,12 @@ HPresolve::Result HPresolve::dualFixing(HighsPostsolveStack& postsolve_stack,
         activityTPlus + activitySCPlus <=
             model->row_lower_[row] + primal_feastol)
       // fix all variables in S_-
-      HPRESOLVE_CHECKED_CALL(fixCols(equationRowVector, HighsInt{1}));
+      PRESOLVER_CHECKED_CALL(fixCols(equationRowVector, HighsInt{1}));
     else if (numSPlus > 0 && activityTMinusFinite && activitySCMinusFinite &&
              activityTMinus + activitySCMinus >=
                  model->row_lower_[row] - primal_feastol)
       // fix all variables in S_+
-      HPRESOLVE_CHECKED_CALL(fixCols(equationRowVector, HighsInt{-1}));
+      PRESOLVER_CHECKED_CALL(fixCols(equationRowVector, HighsInt{-1}));
     return Result::kOk;
   };
 
@@ -5656,9 +5656,9 @@ HPresolve::Result HPresolve::dualFixing(HighsPostsolveStack& postsolve_stack,
       ++complTiming.dualFixExemptFixes;
     }
     if (numDownLocks == 0)
-      HPRESOLVE_CHECKED_CALL(fixColToLower(postsolve_stack, col));
+      PRESOLVER_CHECKED_CALL(fixColToLower(postsolve_stack, col));
     else
-      HPRESOLVE_CHECKED_CALL(fixColToUpper(postsolve_stack, col));
+      PRESOLVER_CHECKED_CALL(fixColToUpper(postsolve_stack, col));
   } else if (!lockFixOnly) {
     bool hasSingleDownLock = numDownLocks == 1 && downLockRow != -1;
     bool hasSingleUpLock = numUpLocks == 1 && upLockRow != -1;
@@ -5671,20 +5671,20 @@ HPresolve::Result HPresolve::dualFixing(HighsPostsolveStack& postsolve_stack,
         // see section 6.1 "Extension of dual fixing for single equations",
         // Achterberg et al., Presolve Reductions in Mixed Integer
         // Programming, INFORMS Journal on Computing 32(2):473-506.
-        HPRESOLVE_CHECKED_CALL(handleSingleEquation(equationRow));
+        PRESOLVER_CHECKED_CALL(handleSingleEquation(equationRow));
         singleEquationChecked[equationRow] = true;
         if (colDeleted[col]) return Result::kOk;
       } else if (mipsolver != nullptr && model->col_lower_[col] != -kHighsInf &&
                  model->col_upper_[col] != kHighsInf) {
         // try substitution
         if (hasSingleDownLock) {
-          HPRESOLVE_CHECKED_CALL(substituteCol(col, downLockRow, HighsInt{1},
+          PRESOLVER_CHECKED_CALL(substituteCol(col, downLockRow, HighsInt{1},
                                                model->col_upper_[col],
                                                model->col_lower_[col]));
           if (colDeleted[col]) return Result::kOk;
         }
         if (hasSingleUpLock) {
-          HPRESOLVE_CHECKED_CALL(substituteCol(col, upLockRow, HighsInt{-1},
+          PRESOLVER_CHECKED_CALL(substituteCol(col, upLockRow, HighsInt{-1},
                                                model->col_lower_[col],
                                                model->col_upper_[col]));
           if (colDeleted[col]) return Result::kOk;
@@ -5699,9 +5699,9 @@ HPresolve::Result HPresolve::dualFixing(HighsPostsolveStack& postsolve_stack,
       // update upper bound
       if (newBound < model->col_upper_[col] - primal_feastol) {
         if (newBound == model->col_lower_[col])
-          HPRESOLVE_CHECKED_CALL(fixColToLower(postsolve_stack, col));
+          PRESOLVER_CHECKED_CALL(fixColToLower(postsolve_stack, col));
         else if (model->integrality_[col] != HighsVarType::kContinuous)
-          HPRESOLVE_CHECKED_CALL(changeColUpper(col, newBound));
+          PRESOLVER_CHECKED_CALL(changeColUpper(col, newBound));
       }
     } else if (hasTighterBound(col, HighsInt{-1}, model->col_lower_[col],
                                newBound)) {
@@ -5710,17 +5710,17 @@ HPresolve::Result HPresolve::dualFixing(HighsPostsolveStack& postsolve_stack,
       if (newBound > model->col_lower_[col] + primal_feastol) {
         // update lower bound
         if (newBound == model->col_upper_[col])
-          HPRESOLVE_CHECKED_CALL(fixColToUpper(postsolve_stack, col));
+          PRESOLVER_CHECKED_CALL(fixColToUpper(postsolve_stack, col));
         else if (model->integrality_[col] != HighsVarType::kContinuous)
-          HPRESOLVE_CHECKED_CALL(changeColLower(col, newBound));
+          PRESOLVER_CHECKED_CALL(changeColLower(col, newBound));
       }
     }
   }
   return Result::kOk;
 }
 
-HPresolve::Result HPresolve::singletonColStuffing(
-    HighsPostsolveStack& postsolve_stack, HighsInt col) {
+Presolver::Result Presolver::singletonColStuffing(
+    PostsolveStack& postsolve_stack, HighsInt col) {
   // singleton column stuffing
   // see Gamrath, G., Koch, T., Martin, A. et al., Progress in presolving
   // for mixed integer programming, Math. Prog. Comp. 7, 367–398 (2015).
@@ -5785,9 +5785,9 @@ HPresolve::Result HPresolve::singletonColStuffing(
   // lambda for fixing a variable
   auto fixCol = [&](HighsInt col, HighsInt direction) {
     if (direction < 0)
-      HPRESOLVE_CHECKED_CALL(fixColToLower(postsolve_stack, col));
+      PRESOLVER_CHECKED_CALL(fixColToLower(postsolve_stack, col));
     else
-      HPRESOLVE_CHECKED_CALL(fixColToUpper(postsolve_stack, col));
+      PRESOLVER_CHECKED_CALL(fixColToUpper(postsolve_stack, col));
     return Result::kOk;
   };
 
@@ -5922,7 +5922,7 @@ HPresolve::Result HPresolve::singletonColStuffing(
       if (sumUpperFinite &&
           delta - (direction * rhs - sumUpper) <= primal_feastol) {
         numFixedCols++;
-        HPRESOLVE_CHECKED_CALL(fixCol(t.col, t.multiplier));
+        PRESOLVER_CHECKED_CALL(fixCol(t.col, t.multiplier));
       } else if (sumLowerFinite &&
                  delta - (sumLower - direction * rhs) <= primal_feastol) {
         // Previously
@@ -5934,7 +5934,7 @@ HPresolve::Result HPresolve::singletonColStuffing(
         // and does not yield an optimal basis if column costs are
         // positive
         numFixedCols++;
-        HPRESOLVE_CHECKED_CALL(fixCol(t.col, -t.multiplier));
+        PRESOLVER_CHECKED_CALL(fixCol(t.col, -t.multiplier));
       }
       // update row activities
       if (sumLowerFinite) sumLower += delta;
@@ -5954,8 +5954,8 @@ HPresolve::Result HPresolve::singletonColStuffing(
   if (rowsize[row] <= 1 || isRanged(row)) return Result::kOk;
 
   // check row
-  HPRESOLVE_CHECKED_CALL(checkRow(row, model->row_upper_[row], HighsInt{1}));
-  HPRESOLVE_CHECKED_CALL(checkRow(row, model->row_lower_[row], HighsInt{-1}));
+  PRESOLVER_CHECKED_CALL(checkRow(row, model->row_upper_[row], HighsInt{1}));
+  PRESOLVER_CHECKED_CALL(checkRow(row, model->row_lower_[row], HighsInt{-1}));
 
   if (numFixedCols > 0)
     highsLogDev(options->log_options, HighsLogType::kDetailed,
@@ -5965,8 +5965,8 @@ HPresolve::Result HPresolve::singletonColStuffing(
   return Result::kOk;
 }
 
-HPresolve::Result HPresolve::enumerateSolutions(
-    HighsPostsolveStack& postsolve_stack) {
+Presolver::Result Presolver::enumerateSolutions(
+    PostsolveStack& postsolve_stack) {
   // enumerate all solutions for pure binary constraints with a small number of
   // variables
   mipsolver->profiling_->start(kMipClockEnumerationPresolve);
@@ -6346,7 +6346,7 @@ HPresolve::Result HPresolve::enumerateSolutions(
     if (timeLimitReached) break;
 
     // no solutions -> infeasible
-    HPRESOLVE_CHECKED_CALL(handleInfeasibility(numSolutions == 0));
+    PRESOLVER_CHECKED_CALL(handleInfeasibility(numSolutions == 0));
 
     // store current number of bound changes etc.
     size_t oldNumChangedCols = domain.getChangedCols().size();
@@ -6363,7 +6363,7 @@ HPresolve::Result HPresolve::enumerateSolutions(
       cliquetable.addClique(*mipsolver, clique.data(),
                             static_cast<HighsInt>(numVars),
                             minNumActiveCols == maxNumActiveCols);
-      HPRESOLVE_CHECKED_CALL(handleInfeasibility(domain.infeasible()));
+      PRESOLVER_CHECKED_CALL(handleInfeasibility(domain.infeasible()));
     }
 
     // analyse worst-case bounds
@@ -6374,14 +6374,14 @@ HPresolve::Result HPresolve::enumerateSolutions(
         domain.changeBound(HighsBoundType::kLower, col,
                            worstCaseLowerBound[col],
                            VariableDomain::Reason::unspecified());
-        HPRESOLVE_CHECKED_CALL(handleInfeasibility(domain.infeasible()));
+        PRESOLVER_CHECKED_CALL(handleInfeasibility(domain.infeasible()));
       }
       if (worstCaseUpperBound[col] < domain.col_upper_[col]) {
         // tighten upper bound
         domain.changeBound(HighsBoundType::kUpper, col,
                            worstCaseUpperBound[col],
                            VariableDomain::Reason::unspecified());
-        HPRESOLVE_CHECKED_CALL(handleInfeasibility(domain.infeasible()));
+        PRESOLVER_CHECKED_CALL(handleInfeasibility(domain.infeasible()));
       }
       // clean up
       worstCaseLowerBound[col] = kHighsInf;
@@ -6404,7 +6404,7 @@ HPresolve::Result HPresolve::enumerateSolutions(
           clique[0] = HighsCliqueTable::CliqueVar(col, 0);
           clique[1] = HighsCliqueTable::CliqueVar(col2, 1);
           cliquetable.addClique(*mipsolver, clique.data(), 2, true);
-          HPRESOLVE_CHECKED_CALL(handleInfeasibility(domain.infeasible()));
+          PRESOLVER_CHECKED_CALL(handleInfeasibility(domain.infeasible()));
         } else if (complementaryVars(numSolutions, i, ii)) {
           // add clique (1 - x_1) + (1 - x_2) = 1 to clique table
           numCliquesFound++;
@@ -6412,7 +6412,7 @@ HPresolve::Result HPresolve::enumerateSolutions(
           clique[0] = HighsCliqueTable::CliqueVar(col, 0);
           clique[1] = HighsCliqueTable::CliqueVar(col2, 0);
           cliquetable.addClique(*mipsolver, clique.data(), 2, true);
-          HPRESOLVE_CHECKED_CALL(handleInfeasibility(domain.infeasible()));
+          PRESOLVER_CHECKED_CALL(handleInfeasibility(domain.infeasible()));
         }
       }
     }
@@ -6452,7 +6452,7 @@ HPresolve::Result HPresolve::enumerateSolutions(
       finaliseProbing(postsolve_stack, firstCall, numVarsFixed,
                       numBndsTightened, numVarsSubstituted, liftedNonzeros);
   finishing_after_time_stop_ = false;
-  HPRESOLVE_CHECKED_CALL(finalised);
+  PRESOLVER_CHECKED_CALL(finalised);
 
   if (numVarsFixed > 0 || numBndsTightened > 0 || numVarsSubstituted > 0)
     highsLogDev(options->log_options, HighsLogType::kInfo,
@@ -6468,7 +6468,7 @@ HPresolve::Result HPresolve::enumerateSolutions(
   return checkLimits(postsolve_stack);
 }
 
-double HPresolve::computeImpliedLowerBound(HighsInt col, HighsInt boundCol,
+double Presolver::computeImpliedLowerBound(HighsInt col, HighsInt boundCol,
                                            double boundColValue,
                                            HighsInt boundColCoeffPattern) {
   double lowerBound;
@@ -6477,7 +6477,7 @@ double HPresolve::computeImpliedLowerBound(HighsInt col, HighsInt boundCol,
   return lowerBound;
 }
 
-double HPresolve::computeImpliedUpperBound(HighsInt col, HighsInt boundCol,
+double Presolver::computeImpliedUpperBound(HighsInt col, HighsInt boundCol,
                                            double boundColValue,
                                            HighsInt boundColCoeffPattern) {
   double upperBound;
@@ -6486,7 +6486,7 @@ double HPresolve::computeImpliedUpperBound(HighsInt col, HighsInt boundCol,
   return upperBound;
 }
 
-double HPresolve::computeWorstCaseLowerBound(HighsInt col, HighsInt boundCol,
+double Presolver::computeWorstCaseLowerBound(HighsInt col, HighsInt boundCol,
                                              double boundColValue,
                                              HighsInt boundColCoeffPattern) {
   double lowerBound;
@@ -6495,7 +6495,7 @@ double HPresolve::computeWorstCaseLowerBound(HighsInt col, HighsInt boundCol,
   return lowerBound;
 }
 
-double HPresolve::computeWorstCaseUpperBound(HighsInt col, HighsInt boundCol,
+double Presolver::computeWorstCaseUpperBound(HighsInt col, HighsInt boundCol,
                                              double boundColValue,
                                              HighsInt boundColCoeffPattern) {
   double upperBound;
@@ -6504,16 +6504,16 @@ double HPresolve::computeWorstCaseUpperBound(HighsInt col, HighsInt boundCol,
   return upperBound;
 }
 
-HPresolve::Result HPresolve::checkOriginalModelBounds() {
+Presolver::Result Presolver::checkOriginalModelBounds() {
   // Perform integer rounding of bounds on integer variables and check
-  // for trivial bound violations. Only called in HPresolve::presolve,
+  // for trivial bound violations. Only called in Presolver::presolve,
   // and before the call to HPresolveInitialSweep::run and
-  // HPresolve::initialRowAndColPresolve
+  // Presolver::initialRowAndColPresolve
   //
   // Backport of upstream HiGHS PR 3272 (issue 3271).  In this version the
   // row activity bounds are summed from the column bounds when okSetInput
   // builds the matrix, so okSetInput calls this first to round the bounds
-  // before that build; the call in HPresolve::presolve then only reports a
+  // before that build; the call in Presolver::presolve then only reports a
   // crossing.  A fractional bound on an integer column breaks reductions
   // that assume an integral bound: the coefficient strengthening shifts the
   // row side by delta * col_lower and so cuts off integer points.
@@ -6543,8 +6543,8 @@ HPresolve::Result HPresolve::checkOriginalModelBounds() {
   return Result::kOk;
 }
 
-HPresolve::Result HPresolve::initialRowAndColPresolve(
-    HighsPostsolveStack& postsolve_stack) {
+Presolver::Result Presolver::initialRowAndColPresolve(
+    PostsolveStack& postsolve_stack) {
   // do a full scan over the rows as the singleton arrays and the changed row
   // arrays are not initialized, also unset changedRowFlag so that the row will
   // be added to the changed row vector when it is changed after it was
@@ -6553,7 +6553,7 @@ HPresolve::Result HPresolve::initialRowAndColPresolve(
     BEERS_PHASE_SCOPE(kPhInitRow);
     for (HighsInt row = 0; row != model->num_row_; ++row) {
       if (rowDeleted[row]) continue;
-      HPRESOLVE_CHECKED_CALL(rowPresolve(postsolve_stack, row));
+      PRESOLVER_CHECKED_CALL(rowPresolve(postsolve_stack, row));
       changedRowFlag[row] = false;
     }
   }
@@ -6562,22 +6562,22 @@ HPresolve::Result HPresolve::initialRowAndColPresolve(
   BEERS_PHASE_SCOPE(kPhInitCol);
   for (HighsInt col = 0; col != model->num_col_; ++col) {
     // Between two columns no reduction is half applied
-    HPRESOLVE_CHECKED_CALL(checkLoopTimeLimit(
+    PRESOLVER_CHECKED_CALL(checkLoopTimeLimit(
         col, kColLoopTimeCheckInterval, "the initial column sweep"));
     if (colDeleted[col]) continue;
     // round and update bounds
     if (model->integrality_[col] != HighsVarType::kContinuous)
-      HPRESOLVE_CHECKED_CALL(
+      PRESOLVER_CHECKED_CALL(
           changeColBounds(col, model->col_lower_[col], model->col_upper_[col]));
-    HPRESOLVE_CHECKED_CALL(colPresolve(postsolve_stack, col));
+    PRESOLVER_CHECKED_CALL(colPresolve(postsolve_stack, col));
     changedColFlag[col] = false;
   }
 
   return checkLimits(postsolve_stack);
 }
 
-HPresolve::Result HPresolve::fastPresolveLoop(
-    HighsPostsolveStack& postsolve_stack) {
+Presolver::Result Presolver::fastPresolveLoop(
+    PostsolveStack& postsolve_stack) {
   ComplTimeScope complTimeScope(complTiming.fastLoop);
   BEERS_PHASE_SCOPE(kPhFastLoop);
   ++complTiming.fastLoopCalls;
@@ -6587,32 +6587,32 @@ HPresolve::Result HPresolve::fastPresolveLoop(
 
     {
       ComplTimeScope s(complTiming.rowSingletonsT);
-      HPRESOLVE_CHECKED_CALL(removeRowSingletons(postsolve_stack));
+      PRESOLVER_CHECKED_CALL(removeRowSingletons(postsolve_stack));
     }
 
     {
       ComplTimeScope s(complTiming.changedRowsT);
-      HPRESOLVE_CHECKED_CALL(presolveChangedRows(postsolve_stack));
+      PRESOLVER_CHECKED_CALL(presolveChangedRows(postsolve_stack));
     }
 
     {
       ComplTimeScope s(complTiming.doubletonEqT);
-      HPRESOLVE_CHECKED_CALL(removeDoubletonEquations(postsolve_stack));
+      PRESOLVER_CHECKED_CALL(removeDoubletonEquations(postsolve_stack));
     }
 
     {
       ComplTimeScope s(complTiming.colSingletonsT);
-      HPRESOLVE_CHECKED_CALL(presolveColSingletons(postsolve_stack));
+      PRESOLVER_CHECKED_CALL(presolveColSingletons(postsolve_stack));
     }
 
     {
       ComplTimeScope s(complTiming.changedColsT);
-      HPRESOLVE_CHECKED_CALL(presolveChangedCols(postsolve_stack));
+      PRESOLVER_CHECKED_CALL(presolveChangedCols(postsolve_stack));
     }
 
     complState_.tightenProgress = 0;
     if (model->bilevel_.hasComplementarityPairs())
-      HPRESOLVE_CHECKED_CALL(complementarityBoundTighten(postsolve_stack));
+      PRESOLVER_CHECKED_CALL(complementarityBoundTighten(postsolve_stack));
 
     // keep looping while the complementarity pass makes progress: its bound
     // commits and pair releases do not delete rows/cols by themselves, so
@@ -6624,7 +6624,7 @@ HPresolve::Result HPresolve::fastPresolveLoop(
   return Result::kOk;
 }
 
-HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
+Presolver::Result Presolver::presolve(PostsolveStack& postsolve_stack) {
   struct PresolveTimeGuard {
     double start;
     PresolveTimeGuard() : start(complTimingEnabled ? complTiming.now() : 0.0) {}
@@ -6664,7 +6664,7 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
     if (mipsolver != nullptr) {
       ComplTimeScope s(complTiming.scaleMipT);
       BEERS_PHASE_SCOPE(kPhScaleMip);
-      HPRESOLVE_CHECKED_CALL(scaleMIP(postsolve_stack));
+      PRESOLVER_CHECKED_CALL(scaleMIP(postsolve_stack));
     }
 
     // Re-sync every surviving row pair's bound_val to the live bound on its
@@ -6718,7 +6718,7 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
   // Perform integer rounding of bounds on integer variables and check
   // for trivial bound violations - which yield
   // Result::kPrimalInfeasible
-  HPRESOLVE_CHECKED_CALL(checkOriginalModelBounds());
+  PRESOLVER_CHECKED_CALL(checkOriginalModelBounds());
 
   // Set up the logic to allow presolve rules, and logging for their
   // effectiveness
@@ -6753,7 +6753,7 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
     assert(this->timer->running());
 
     if (options->presolve_rule_test) {
-      HPRESOLVE_CHECKED_CALL(presolveRuleTest(postsolve_stack));
+      PRESOLVER_CHECKED_CALL(presolveRuleTest(postsolve_stack));
       return presolveReturn();
     }
     // Read-only complementarity infeasibility prescan: proves the model
@@ -6764,14 +6764,14 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
     // first, so the prescan below can already read them: on a follower
     // whose stationarity system is infeasible on its own, that is what
     // proves Infeasible before the initial sweep (complFreeDualUbPass).
-    HPRESOLVE_CHECKED_CALL(complFreeDualUbPass(postsolve_stack));
+    PRESOLVER_CHECKED_CALL(complFreeDualUbPass(postsolve_stack));
     {
       ComplTimeScope s(complTiming.prescanT);
-      HPRESOLVE_CHECKED_CALL(complInfeasiblePrescan());
+      PRESOLVER_CHECKED_CALL(complInfeasiblePrescan());
     }
     {
       ComplTimeScope s(complTiming.initialRCT);
-      HPRESOLVE_CHECKED_CALL(initialRowAndColPresolve(postsolve_stack));
+      PRESOLVER_CHECKED_CALL(initialRowAndColPresolve(postsolve_stack));
     }
 
     HighsInt numParallelRowColCalls = 0;
@@ -6822,7 +6822,7 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
         report();
       }
 
-      HPRESOLVE_CHECKED_CALL(fastPresolveLoop(postsolve_stack));
+      PRESOLVER_CHECKED_CALL(fastPresolveLoop(postsolve_stack));
 
       storeCurrentProblemSize();
 
@@ -6833,14 +6833,14 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
         HighsInt numDelCol = 0;
         {
           ComplTimeScope s(complTiming.conflictSubT);
-          HPRESOLVE_CHECKED_CALL(
+          PRESOLVER_CHECKED_CALL(
               applyConflictGraphSubstitutions(postsolve_stack, numDelCol));
         }
       }
 
       if (analysis_.allow_rule_[kPresolveRuleAggregator]) {
         BEERS_PHASE_SCOPE(kPhAggregator);
-        HPRESOLVE_CHECKED_CALL(aggregator(postsolve_stack));
+        PRESOLVER_CHECKED_CALL(aggregator(postsolve_stack));
       }
 
       if (problemSizeReduction() > 0.05) continue;
@@ -6849,7 +6849,7 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
         HighsInt numNz = numNonzeros();
         {
           BEERS_PHASE_SCOPE(kPhSparsify);
-          HPRESOLVE_CHECKED_CALL(sparsify(postsolve_stack));
+          PRESOLVER_CHECKED_CALL(sparsify(postsolve_stack));
         }
         double nzReduction =
             100.0 * (1.0 - (numNonzeros() / static_cast<double>(numNz)));
@@ -6863,7 +6863,7 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
           // fastPresolveLoop(postsolve_stack);
           //
           // but
-          HPRESOLVE_CHECKED_CALL(fastPresolveLoop(postsolve_stack));
+          PRESOLVER_CHECKED_CALL(fastPresolveLoop(postsolve_stack));
         }
         trySparsify = false;
       }
@@ -6874,7 +6874,7 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
                                      numDeletedRows >= model->num_row_ / 2)) {
           ComplTimeScope s(complTiming.shrinkT);
           BEERS_PHASE_SCOPE(kPhShrink);
-          HPRESOLVE_CHECKED_CALL(shrinkProblem(postsolve_stack));
+          PRESOLVER_CHECKED_CALL(shrinkProblem(postsolve_stack));
 
           toCSC(model->a_matrix_.value_, model->a_matrix_.index_,
                 model->a_matrix_.start_);
@@ -6884,17 +6884,17 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
         storeCurrentProblemSize();
         {
           BEERS_PHASE_SCOPE(kPhParallelRC);
-          HPRESOLVE_CHECKED_CALL(detectParallelRowsAndCols(postsolve_stack));
+          PRESOLVER_CHECKED_CALL(detectParallelRowsAndCols(postsolve_stack));
         }
         ++numParallelRowColCalls;
         if (problemSizeReduction() > 0.05) continue;
       }
 
-      HPRESOLVE_CHECKED_CALL(fastPresolveLoop(postsolve_stack));
+      PRESOLVER_CHECKED_CALL(fastPresolveLoop(postsolve_stack));
 
       if (mipsolver != nullptr) {
         HighsInt num_strengthened = -1;
-        HPRESOLVE_CHECKED_CALL(
+        PRESOLVER_CHECKED_CALL(
             strengthenInequalities(postsolve_stack, num_strengthened));
         assert(num_strengthened >= 0);
         if (num_strengthened > 0)
@@ -6903,17 +6903,17 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
                       num_strengthened);
       }
 
-      HPRESOLVE_CHECKED_CALL(fastPresolveLoop(postsolve_stack));
+      PRESOLVER_CHECKED_CALL(fastPresolveLoop(postsolve_stack));
 
       if (mipsolver != nullptr && numCliquesBeforeProbing == -1) {
         numCliquesBeforeProbing = mipsolver->mipdata_->cliquetable.numCliques();
         storeCurrentProblemSize();
         {
           ComplTimeScope s(complTiming.domColT);
-          HPRESOLVE_CHECKED_CALL(dominatedColumns(postsolve_stack));
+          PRESOLVER_CHECKED_CALL(dominatedColumns(postsolve_stack));
         }
         if (problemSizeReduction() > 0.0)
-          HPRESOLVE_CHECKED_CALL(fastPresolveLoop(postsolve_stack));
+          PRESOLVER_CHECKED_CALL(fastPresolveLoop(postsolve_stack));
         if (problemSizeReduction() > 0.05) continue;
       }
 
@@ -6928,7 +6928,7 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
         storeCurrentProblemSize();
         {
           ComplTimeScope s(complTiming.enumT);
-          HPRESOLVE_CHECKED_CALL(enumerateSolutions(postsolve_stack));
+          PRESOLVER_CHECKED_CALL(enumerateSolutions(postsolve_stack));
         }
         if (problemSizeReduction() > 0.05) continue;
       }
@@ -6936,18 +6936,18 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
       if (tryProbing && analysis_.allow_rule_[kPresolveRuleProbing]) {
         {
           ComplTimeScope s(complTiming.implIntT);
-          HPRESOLVE_CHECKED_CALL(detectImpliedIntegers());
+          PRESOLVER_CHECKED_CALL(detectImpliedIntegers());
         }
         storeCurrentProblemSize();
         {
           ComplTimeScope s(complTiming.genProbingT);
-          HPRESOLVE_CHECKED_CALL(runProbing(postsolve_stack));
+          PRESOLVER_CHECKED_CALL(runProbing(postsolve_stack));
         }
         tryProbing = probingContingent > numProbed &&
                      (problemSizeReduction() > 1.0 || probingEarlyAbort);
         trySparsify = true;
         if (problemSizeReduction() > 0.05 || tryProbing) continue;
-        HPRESOLVE_CHECKED_CALL(fastPresolveLoop(postsolve_stack));
+        PRESOLVER_CHECKED_CALL(fastPresolveLoop(postsolve_stack));
       }
 
       // Probing on the complementarity disjunctions.  Runs once, late in the
@@ -6960,7 +6960,7 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
         HighsInt numComplCommits = 0;
         {
           BEERS_PHASE_SCOPE(kPhComplProbe);
-          HPRESOLVE_CHECKED_CALL(complementarityProbing(numComplCommits));
+          PRESOLVER_CHECKED_CALL(complementarityProbing(numComplCommits));
         }
         if (beers::util::beers_env_on("BEERS_PROBING_TRACE", false))
           fprintf(stderr, "[compl-probing] commits: %d\n",
@@ -6969,7 +6969,7 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
           highsLogDev(options->log_options, HighsLogType::kInfo,
                       "Complementarity probing committed %d bounds/fixings\n",
                       (int)numComplCommits);
-          HPRESOLVE_CHECKED_CALL(fastPresolveLoop(postsolve_stack));
+          PRESOLVER_CHECKED_CALL(fastPresolveLoop(postsolve_stack));
           if (problemSizeReduction() > 0.05) continue;
         }
       }
@@ -6979,7 +6979,7 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
                                      numDeletedRows >= model->num_row_ / 2)) {
           ComplTimeScope s(complTiming.shrinkT);
           BEERS_PHASE_SCOPE(kPhShrink);
-          HPRESOLVE_CHECKED_CALL(shrinkProblem(postsolve_stack));
+          PRESOLVER_CHECKED_CALL(shrinkProblem(postsolve_stack));
 
           toCSC(model->a_matrix_.value_, model->a_matrix_.index_,
                 model->a_matrix_.start_);
@@ -6991,7 +6991,7 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
           {
             ComplTimeScope s(complTiming.depEqT);
             BEERS_PHASE_SCOPE(kPhDepEq);
-            HPRESOLVE_CHECKED_CALL(removeDependentEquations(postsolve_stack));
+            PRESOLVER_CHECKED_CALL(removeDependentEquations(postsolve_stack));
           }
           dependentEquationsCalled = true;
         }
@@ -7001,7 +7001,7 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
             !dualReductionsBanned())
         {
           ComplTimeScope s(complTiming.depFreeColT);
-          HPRESOLVE_CHECKED_CALL(removeDependentFreeCols(postsolve_stack));
+          PRESOLVER_CHECKED_CALL(removeDependentFreeCols(postsolve_stack));
         }
         if (problemSizeReduction() > 0.05) continue;
       }
@@ -7014,10 +7014,10 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
         storeCurrentProblemSize();
         {
           ComplTimeScope s(complTiming.domColT);
-          HPRESOLVE_CHECKED_CALL(dominatedColumns(postsolve_stack));
+          PRESOLVER_CHECKED_CALL(dominatedColumns(postsolve_stack));
         }
         if (problemSizeReduction() > 0.0)
-          HPRESOLVE_CHECKED_CALL(fastPresolveLoop(postsolve_stack));
+          PRESOLVER_CHECKED_CALL(fastPresolveLoop(postsolve_stack));
         if (problemSizeReduction() > 0.05) continue;
       }
 
@@ -7029,7 +7029,7 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
     if (options->presolve_remove_slacks)
     {
       ComplTimeScope s(complTiming.slacksT);
-      HPRESOLVE_CHECKED_CALL(removeSlacks(postsolve_stack));
+      PRESOLVER_CHECKED_CALL(removeSlacks(postsolve_stack));
     }
 
     report();
@@ -7041,8 +7041,8 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
   return presolveReturn();
 }
 
-HPresolve::Result HPresolve::removeSlacks(
-    HighsPostsolveStack& postsolve_stack) {
+Presolver::Result Presolver::removeSlacks(
+    PostsolveStack& postsolve_stack) {
   // SingletonColumns data structure appears not to be retained
   // throughout presolve
   for (HighsInt iCol = 0; iCol != model->num_col_; ++iCol) {
@@ -7097,7 +7097,7 @@ HPresolve::Result HPresolve::removeSlacks(
   return Result::kOk;
 }
 
-HPresolve::Result HPresolve::checkTimeLimit() {
+Presolver::Result Presolver::checkTimeLimit() {
   assert(timer);
   if (options->time_limit < kHighsInf &&
       timer->read() >= options->time_limit) {
@@ -7107,7 +7107,7 @@ HPresolve::Result HPresolve::checkTimeLimit() {
   return Result::kOk;
 }
 
-HPresolve::Result HPresolve::checkLimits(HighsPostsolveStack& postsolve_stack) {
+Presolver::Result Presolver::checkLimits(PostsolveStack& postsolve_stack) {
   size_t numreductions = postsolve_stack.numReductions();
 
   bool debug_report = false;
@@ -7152,18 +7152,18 @@ HPresolve::Result HPresolve::checkLimits(HighsPostsolveStack& postsolve_stack) {
   }
 
   if ((numreductions & 1023u) == 0 && !finishing_after_time_stop_)
-    HPRESOLVE_CHECKED_CALL(checkTimeLimit());
+    PRESOLVER_CHECKED_CALL(checkTimeLimit());
 
   if (matrix_edits_ > matrix_edit_limit_) return Result::kStopped;
   return numreductions >= reductionLimit ? Result::kStopped : Result::kOk;
 }
 
-void HPresolve::storeCurrentProblemSize() {
+void Presolver::storeCurrentProblemSize() {
   oldNumCol = model->num_col_ - numDeletedCols;
   oldNumRow = model->num_row_ - numDeletedRows;
 }
 
-double HPresolve::problemSizeReduction() const {
+double Presolver::problemSizeReduction() const {
   double colReduction =
       100.0 *
       static_cast<double>(oldNumCol - (model->num_col_ - numDeletedCols)) /
@@ -7176,7 +7176,7 @@ double HPresolve::problemSizeReduction() const {
   return std::max(rowReduction, colReduction);
 }
 
-void HPresolve::computeColBounds(HighsInt col, HighsInt boundCol,
+void Presolver::computeColBounds(HighsInt col, HighsInt boundCol,
                                  double boundColValue,
                                  HighsInt boundColCoeffPattern,
                                  double* lowerBound, double* upperBound,
@@ -7335,7 +7335,7 @@ void HPresolve::computeColBounds(HighsInt col, HighsInt boundCol,
 }
 
 template <typename storageFormat>
-HighsCDouble HPresolve::computeDynamism(
+HighsCDouble Presolver::computeDynamism(
     const HighsMatrixSlice<storageFormat>& vector) {
   double minAbsCoef = kHighsInf;
   double maxAbsCoef = -kHighsInf;
@@ -7348,11 +7348,11 @@ HighsCDouble HPresolve::computeDynamism(
          static_cast<HighsCDouble>(minAbsCoef);
 }
 
-bool HPresolve::silentLog() const {
+bool Presolver::silentLog() const {
   return mipsolver && mipsolver->mipdata_->numRestarts > 0;
 }
 
-HighsModelStatus HPresolve::run(HighsPostsolveStack& postsolve_stack) {
+HighsModelStatus Presolver::run(PostsolveStack& postsolve_stack) {
   runPostsolveStack = &postsolve_stack;
   presolve_status_ = HighsPresolveStatus::kNotSet;
   shrinkProblemEnabled = true;
@@ -7500,8 +7500,8 @@ HighsModelStatus HPresolve::run(HighsPostsolveStack& postsolve_stack) {
   return HighsModelStatus::kNotset;
 }
 
-HPresolve::Result HPresolve::removeDependentEquations(
-    HighsPostsolveStack& postsolve_stack) {
+Presolver::Result Presolver::removeDependentEquations(
+    PostsolveStack& postsolve_stack) {
   assert(analysis_.allow_rule_[kPresolveRuleDependentEquations]);
   const bool logging_on = analysis_.logging_on_;
   EquationReadScope eqReadScope(*this);
@@ -7614,8 +7614,8 @@ HPresolve::Result HPresolve::removeDependentEquations(
   return Result::kOk;
 }
 
-HPresolve::Result HPresolve::removeDependentFreeCols(
-    HighsPostsolveStack& postsolve_stack) {
+Presolver::Result Presolver::removeDependentFreeCols(
+    PostsolveStack& postsolve_stack) {
   return Result::kOk;
 
   // Commented out unreachable code
@@ -7640,7 +7640,7 @@ HPresolve::Result HPresolve::removeDependentFreeCols(
   //  HighsSparseMatrix matrix;
   //  matrix.num_col_ = freeCols.size();
   //  highsLogDev(options->log_options, HighsLogType::kInfo,
-  //              "HPresolve::removeDependentFreeCols Got %d free cols, checking
+  //              "Presolver::removeDependentFreeCols Got %d free cols, checking
   //              " "for dependent free cols\n", (int)matrix.num_col_);
   //  matrix.num_row_ = model->num_row_ + 1;
   //  matrix.start_.resize(matrix.num_col_ + 1);
@@ -7673,7 +7673,7 @@ HPresolve::Result HPresolve::removeDependentFreeCols(
   //  // Must not have timed out
   //  assert(rank_deficiency >= 0);
   //  highsLogDev(options->log_options, HighsLogType::kInfo,
-  //              "HPresolve::removeDependentFreeCols Got %d free cols, checking
+  //              "Presolver::removeDependentFreeCols Got %d free cols, checking
   //              " "for dependent free cols\n", (int)matrix.num_col_);
   //  // Analyse what's been removed
   //  HighsInt num_removed_row = 0;
@@ -7690,7 +7690,7 @@ HPresolve::Result HPresolve::removeDependentFreeCols(
   //  }
   //  highsLogDev(
   //      options->log_options, HighsLogType::kInfo,
-  //      "HPresolve::removeDependentFreeCols Removed %d rows and %d nonzeros",
+  //      "Presolver::removeDependentFreeCols Removed %d rows and %d nonzeros",
   //      (int)num_removed_row, (int)num_removed_nz);
   //  if (num_fictitious_cols_skipped)
   //    highsLogDev(options->log_options, HighsLogType::kInfo,
@@ -7705,7 +7705,7 @@ HPresolve::Result HPresolve::removeDependentFreeCols(
   //  return Result::kOk;
 }
 
-HPresolve::Result HPresolve::aggregator(HighsPostsolveStack& postsolve_stack) {
+Presolver::Result Presolver::aggregator(PostsolveStack& postsolve_stack) {
   ComplTimeScope complTimeScope(complTiming.aggregatorT);
   assert(analysis_.allow_rule_[kPresolveRuleAggregator]);
   const bool logging_on = analysis_.logging_on_;
@@ -7769,7 +7769,7 @@ HPresolve::Result HPresolve::aggregator(HighsPostsolveStack& postsolve_stack) {
     }
     if (model->integrality_[col] == HighsVarType::kInteger) {
       StatusResult impliedIntegral = isImpliedIntegral(col);
-      HPRESOLVE_CHECKED_CALL(static_cast<Result>(impliedIntegral));
+      PRESOLVER_CHECKED_CALL(static_cast<Result>(impliedIntegral));
       if (!impliedIntegral) continue;
     }
 
@@ -7779,8 +7779,8 @@ HPresolve::Result HPresolve::aggregator(HighsPostsolveStack& postsolve_stack) {
       storeRow(row);
       substituteFreeCol(postsolve_stack, row, col, true);
       substitutionOpportunities[i].first = -1;
-      HPRESOLVE_CHECKED_CALL(removeRowSingletons(postsolve_stack));
-      HPRESOLVE_CHECKED_CALL(checkLimits(postsolve_stack));
+      PRESOLVER_CHECKED_CALL(removeRowSingletons(postsolve_stack));
+      PRESOLVER_CHECKED_CALL(checkLimits(postsolve_stack));
       continue;
     }
 
@@ -7817,8 +7817,8 @@ HPresolve::Result HPresolve::aggregator(HighsPostsolveStack& postsolve_stack) {
     nfail = 0;
     substituteFreeCol(postsolve_stack, row, col, true);
     substitutionOpportunities[i].first = -1;
-    HPRESOLVE_CHECKED_CALL(removeRowSingletons(postsolve_stack));
-    HPRESOLVE_CHECKED_CALL(checkLimits(postsolve_stack));
+    PRESOLVER_CHECKED_CALL(removeRowSingletons(postsolve_stack));
+    PRESOLVER_CHECKED_CALL(checkLimits(postsolve_stack));
   }
 
   substitutionOpportunities.erase(
@@ -7832,7 +7832,7 @@ HPresolve::Result HPresolve::aggregator(HighsPostsolveStack& postsolve_stack) {
   return Result::kOk;
 }
 
-void HPresolve::substitute(HighsInt substcol, HighsInt staycol, double offset,
+void Presolver::substitute(HighsInt substcol, HighsInt staycol, double offset,
                            double scale) {
   // Complementarity-member columns are never chosen as the substituted column.
   assert(!isComplMember(substcol));
@@ -7889,7 +7889,7 @@ void HPresolve::substitute(HighsInt substcol, HighsInt staycol, double offset,
   }
 }
 
-HPresolve::Result HPresolve::fixColToLower(HighsPostsolveStack& postsolve_stack,
+Presolver::Result Presolver::fixColToLower(PostsolveStack& postsolve_stack,
                                            HighsInt col) {
   double fixval = model->col_lower_[col];
   if (fixval == -kHighsInf) return Result::kDualInfeasible;
@@ -7906,7 +7906,7 @@ HPresolve::Result HPresolve::fixColToLower(HighsPostsolveStack& postsolve_stack,
   return Result::kOk;
 }
 
-HPresolve::Result HPresolve::fixColToUpper(HighsPostsolveStack& postsolve_stack,
+Presolver::Result Presolver::fixColToUpper(PostsolveStack& postsolve_stack,
                                            HighsInt col) {
   double fixval = model->col_upper_[col];
   if (fixval == kHighsInf) return Result::kDualInfeasible;
@@ -7923,7 +7923,7 @@ HPresolve::Result HPresolve::fixColToUpper(HighsPostsolveStack& postsolve_stack,
   return Result::kOk;
 }
 
-void HPresolve::fixColToZero(HighsPostsolveStack& postsolve_stack,
+void Presolver::fixColToZero(PostsolveStack& postsolve_stack,
                              HighsInt col) {
   const bool logging_on = analysis_.logging_on_;
   if (logging_on) analysis_.startPresolveRuleLog(kPresolveRuleFixedCol);
@@ -7934,7 +7934,7 @@ void HPresolve::fixColToZero(HighsPostsolveStack& postsolve_stack,
   if (logging_on) analysis_.stopPresolveRuleLog(kPresolveRuleFixedCol);
 }
 
-void HPresolve::removeRow(HighsInt row) {
+void Presolver::removeRow(HighsInt row) {
   // Record WHY a complementarity row is being deleted, while the answer is
   // still knowable.  dropResolvedComplementarityPairs cannot re-derive it: it
   // runs after a batch of reductions, by which point the row's bounds no
@@ -7961,7 +7961,7 @@ void HPresolve::removeRow(HighsInt row) {
   }
 }
 
-void HPresolve::removeFixedCol(HighsInt col) {
+void Presolver::removeFixedCol(HighsInt col) {
   const bool logging_on = analysis_.logging_on_;
   if (logging_on) analysis_.startPresolveRuleLog(kPresolveRuleFixedCol);
   removeFixedCol(col, model->col_lower_[col]);
@@ -7969,7 +7969,7 @@ void HPresolve::removeFixedCol(HighsInt col) {
   if (logging_on) analysis_.stopPresolveRuleLog(kPresolveRuleFixedCol);
 }
 
-void HPresolve::removeFixedCol(HighsInt col, double fixval) {
+void Presolver::removeFixedCol(HighsInt col, double fixval) {
   // remember the fix value of a complementarity member: it decides whether
   // its pair is resolved (zero) or forces the partner to zero (positive) --
   // see releaseResolvedComplementarityPairs
@@ -8005,14 +8005,14 @@ void HPresolve::removeFixedCol(HighsInt col, double fixval) {
 // The loop tests i < size(): a nested reduction can clear singletonRows
 // while the loop runs, and i != size() then runs off its end (upstream
 // HiGHS PR 3139).
-HPresolve::Result HPresolve::removeRowSingletons(
-    HighsPostsolveStack& postsolve_stack) {
+Presolver::Result Presolver::removeRowSingletons(
+    PostsolveStack& postsolve_stack) {
   for (size_t i = 0; i < singletonRows.size(); ++i) {
     HighsInt row = singletonRows[i];
     if (rowDeleted[row] || rowsize[row] > 1) continue;
     // row presolve will delegate to rowSingleton() if the row size is 1
     // if the singleton row has become empty it will also remove the row
-    HPRESOLVE_CHECKED_CALL(rowPresolve(postsolve_stack, row));
+    PRESOLVER_CHECKED_CALL(rowPresolve(postsolve_stack, row));
   }
 
   singletonRows.clear();
@@ -8022,15 +8022,15 @@ HPresolve::Result HPresolve::removeRowSingletons(
 
 // The loop tests i < size(), as removeRowSingletons does (upstream HiGHS
 // PR 3139).
-HPresolve::Result HPresolve::presolveColSingletons(
-    HighsPostsolveStack& postsolve_stack) {
+Presolver::Result Presolver::presolveColSingletons(
+    PostsolveStack& postsolve_stack) {
   for (size_t i = 0; i < singletonColumns.size(); ++i) {
     // Between two columns no reduction is half applied
-    HPRESOLVE_CHECKED_CALL(checkLoopTimeLimit(
+    PRESOLVER_CHECKED_CALL(checkLoopTimeLimit(
         i, kColLoopTimeCheckInterval, "the singleton column loop"));
     HighsInt col = singletonColumns[i];
     if (colDeleted[col]) continue;
-    HPRESOLVE_CHECKED_CALL(colPresolve(postsolve_stack, col));
+    PRESOLVER_CHECKED_CALL(colPresolve(postsolve_stack, col));
   }
   singletonColumns.erase(
       std::remove_if(
@@ -8041,40 +8041,40 @@ HPresolve::Result HPresolve::presolveColSingletons(
   return Result::kOk;
 }
 
-HPresolve::Result HPresolve::presolveChangedRows(
-    HighsPostsolveStack& postsolve_stack) {
+Presolver::Result Presolver::presolveChangedRows(
+    PostsolveStack& postsolve_stack) {
   std::vector<HighsInt> changedRows;
   changedRows.reserve(model->num_row_ - numDeletedRows);
   changedRows.swap(changedRowIndices);
   for (HighsInt row : changedRows) {
     if (rowDeleted[row]) continue;
-    HPRESOLVE_CHECKED_CALL(rowPresolve(postsolve_stack, row));
+    PRESOLVER_CHECKED_CALL(rowPresolve(postsolve_stack, row));
     changedRowFlag[row] = rowDeleted[row];
   }
 
   return Result::kOk;
 }
 
-HPresolve::Result HPresolve::presolveChangedCols(
-    HighsPostsolveStack& postsolve_stack) {
+Presolver::Result Presolver::presolveChangedCols(
+    PostsolveStack& postsolve_stack) {
   std::vector<HighsInt> changedCols;
   changedCols.reserve(model->num_col_ - numDeletedCols);
   changedCols.swap(changedColIndices);
   for (size_t i = 0; i != changedCols.size(); ++i) {
     // Between two columns no reduction is half applied
-    HPRESOLVE_CHECKED_CALL(checkLoopTimeLimit(
+    PRESOLVER_CHECKED_CALL(checkLoopTimeLimit(
         i, kColLoopTimeCheckInterval, "the changed column loop"));
     const HighsInt col = changedCols[i];
     if (colDeleted[col]) continue;
-    HPRESOLVE_CHECKED_CALL(colPresolve(postsolve_stack, col));
+    PRESOLVER_CHECKED_CALL(colPresolve(postsolve_stack, col));
     changedColFlag[col] = colDeleted[col];
   }
 
   return Result::kOk;
 }
 
-HPresolve::Result HPresolve::removeDoubletonEquations(
-    HighsPostsolveStack& postsolve_stack) {
+Presolver::Result Presolver::removeDoubletonEquations(
+    PostsolveStack& postsolve_stack) {
   EquationReadScope eqReadScope(*this);
   auto eq = equations.begin();
   while (eq != equations.end()) {
@@ -8086,15 +8086,15 @@ HPresolve::Result HPresolve::removeDoubletonEquations(
     // rowPresolve may erase or re-key the entry of eqrow (e.g. removeFixedCol
     // calls reinsertEquation), so continue from a copy of its key
     const auto key = *eq;
-    HPRESOLVE_CHECKED_CALL(rowPresolve(postsolve_stack, eqrow));
+    PRESOLVER_CHECKED_CALL(rowPresolve(postsolve_stack, eqrow));
     eq = rowDeleted[eqrow] ? equations.begin() : equations.upper_bound(key);
   }
 
   return Result::kOk;
 }
 
-HPresolve::Result HPresolve::strengthenInequalities(
-    HighsPostsolveStack& postsolve_stack, HighsInt& num_strengthened) {
+Presolver::Result Presolver::strengthenInequalities(
+    PostsolveStack& postsolve_stack, HighsInt& num_strengthened) {
   ComplTimeScope complTimeScope(complTiming.strengthenT);
   std::vector<int8_t> complementation;
   std::vector<HighsCDouble> reducedcost;
@@ -8216,7 +8216,7 @@ HPresolve::Result HPresolve::strengthenInequalities(
     // Check for timeout according to frequency, unless a particularly
     // dense row has just been analysed
     if ((row & check_time_frequency) == 0 || 10 * rowsize[row] > rowsize_limit)
-      HPRESOLVE_CHECKED_CALL(checkTimeLimit());
+      PRESOLVER_CHECKED_CALL(checkTimeLimit());
 
     if (skiprow) {
       stack.clear();
@@ -8227,7 +8227,7 @@ HPresolve::Result HPresolve::strengthenInequalities(
     // scale =  1: upper bound on activity <= model->row_upper_[row]
     // scale = -1: model->row_lower_[row]  <= lower bound on activity
     if (maxviolation <= primal_feastol) {
-      HPRESOLVE_CHECKED_CALL(rowPresolve(postsolve_stack, row));
+      PRESOLVER_CHECKED_CALL(rowPresolve(postsolve_stack, row));
       continue;
     }
 
@@ -8249,7 +8249,7 @@ HPresolve::Result HPresolve::strengthenInequalities(
               smallVal ||
           indices.empty() || numPasses == maxPasses)
         break;
-      if (++numPasses % 1000 == 0) HPRESOLVE_CHECKED_CALL(checkTimeLimit());
+      if (++numPasses % 1000 == 0) PRESOLVER_CHECKED_CALL(checkTimeLimit());
 
       pdqsort(indices.begin(), indices.end(), [&](HighsInt i1, HighsInt i2) {
         return std::make_pair(reducedcost[i1], i1) >
@@ -8408,14 +8408,14 @@ HPresolve::Result HPresolve::strengthenInequalities(
   return Result::kOk;
 }
 
-HPresolve::Result HPresolve::detectImpliedIntegers() {
+Presolver::Result Presolver::detectImpliedIntegers() {
   for (HighsInt col = 0; col != model->num_col_; ++col)
-    HPRESOLVE_CHECKED_CALL(static_cast<Result>(convertImpliedInteger(col)));
+    PRESOLVER_CHECKED_CALL(static_cast<Result>(convertImpliedInteger(col)));
   return Result::kOk;
 }
 
-HPresolve::Result HPresolve::detectParallelRowsAndCols(
-    HighsPostsolveStack& postsolve_stack) {
+Presolver::Result Presolver::detectParallelRowsAndCols(
+    PostsolveStack& postsolve_stack) {
   ComplTimeScope complTimeScope(complTiming.parallelRC);
   prcStats.start();
   assert(analysis_.allow_rule_[kPresolveRuleParallelRowsAndCols]);
@@ -8590,7 +8590,7 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
   for (HighsInt i = 0; i != model->num_col_; ++i) {
     if (colDeleted[i]) continue;
     if (colsize[i] == 0) {
-      HPRESOLVE_CHECKED_CALL(colPresolve(postsolve_stack, i));
+      PRESOLVER_CHECKED_CALL(colPresolve(postsolve_stack, i));
       continue;
     }
     if (prcStats.enabled) {
@@ -8884,7 +8884,7 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
           postsolve_stack.parallelColAbsorb(col, duplicateCol, colScale,
                                             model->col_lower_[duplicateCol],
                                             bothIntegral);
-          HPRESOLVE_CHECKED_CALL(fixColToLower(postsolve_stack, duplicateCol));
+          PRESOLVER_CHECKED_CALL(fixColToLower(postsolve_stack, duplicateCol));
           break;
         case kDominanceDuplicateColToUpper:
           delCol = duplicateCol;
@@ -8895,7 +8895,7 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
           postsolve_stack.parallelColAbsorb(col, duplicateCol, colScale,
                                             model->col_upper_[duplicateCol],
                                             bothIntegral);
-          HPRESOLVE_CHECKED_CALL(fixColToUpper(postsolve_stack, duplicateCol));
+          PRESOLVER_CHECKED_CALL(fixColToUpper(postsolve_stack, duplicateCol));
           break;
         case kDominanceColToLower:
           delCol = col;
@@ -8906,7 +8906,7 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
           postsolve_stack.parallelColAbsorb(duplicateCol, col, 1.0 / colScale,
                                             model->col_lower_[col],
                                             bothIntegral);
-          HPRESOLVE_CHECKED_CALL(fixColToLower(postsolve_stack, col));
+          PRESOLVER_CHECKED_CALL(fixColToLower(postsolve_stack, col));
           break;
         case kDominanceColToUpper:
           delCol = col;
@@ -8917,7 +8917,7 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
           postsolve_stack.parallelColAbsorb(duplicateCol, col, 1.0 / colScale,
                                             model->col_upper_[col],
                                             bothIntegral);
-          HPRESOLVE_CHECKED_CALL(fixColToUpper(postsolve_stack, col));
+          PRESOLVER_CHECKED_CALL(fixColToUpper(postsolve_stack, col));
           break;
         case kMergeParallelCols:
           // Template-aware veto: skip exactly the merges remapSdTemplate's
@@ -8977,7 +8977,7 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
           }
 
           // change bounds
-          HPRESOLVE_CHECKED_CALL(changeColBounds(col, mergeLower, mergeUpper));
+          PRESOLVER_CHECKED_CALL(changeColBounds(col, mergeLower, mergeUpper));
 
           // mark duplicate column as deleted
           markColDeleted(duplicateCol);
@@ -9011,7 +9011,7 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
           if (rowsizeIntReduction && model->integrality_[duplicateCol] ==
                                          HighsVarType::kImplicitInteger) {
             StatusResult impliedInteger = isImpliedInteger(col);
-            HPRESOLVE_CHECKED_CALL(static_cast<Result>(impliedInteger));
+            PRESOLVER_CHECKED_CALL(static_cast<Result>(impliedInteger));
             if (impliedInteger) convertImpliedInteger(col, -1, true);
           }
           break;
@@ -9029,8 +9029,8 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
 
       // we could have new row singletons since a column was removed. Remove
       // those rows immediately
-      HPRESOLVE_CHECKED_CALL(checkLimits(postsolve_stack));
-      HPRESOLVE_CHECKED_CALL(removeRowSingletons(postsolve_stack));
+      PRESOLVER_CHECKED_CALL(checkLimits(postsolve_stack));
+      PRESOLVER_CHECKED_CALL(removeRowSingletons(postsolve_stack));
     } else {
       buckets.emplace_hint(last, colHashes[i], i);
     }
@@ -9054,7 +9054,7 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
       continue;
     }
     if (rowsize[i] <= 1 || (rowsize[i] == 2 && isEquation(i))) {
-      HPRESOLVE_CHECKED_CALL(rowPresolve(postsolve_stack, i));
+      PRESOLVER_CHECKED_CALL(rowPresolve(postsolve_stack, i));
       continue;
     }
     auto getNumSingletons = [&](HighsInt row) {
@@ -9266,7 +9266,7 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
         //    HIGHSINT_FORMAT ")\n", numSingleton, numSingletonCandidate,
         //    model->row_lower_[parallelRowCand] ==
         //        model->row_upper_[parallelRowCand]);
-        HPRESOLVE_CHECKED_CALL(equalityRowAddition(
+        PRESOLVER_CHECKED_CALL(equalityRowAddition(
             postsolve_stack, i, parallelRowCand, -rowScale, getStoredRow()));
         delRow = parallelRowCand;
         // the row presolve of the changed row can change row i and the
@@ -9278,7 +9278,7 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
         //    row and %" HIGHSINT_FORMAT " " "singletons in other inequality
         //    row\n", numSingletonCandidate, numSingleton);
         // the row parallelRowCand is an equation; add it to the other row
-        HPRESOLVE_CHECKED_CALL(equalityRowAddition(
+        PRESOLVER_CHECKED_CALL(equalityRowAddition(
             postsolve_stack, parallelRowCand, i,
             -rowMax[i].first / rowMax[parallelRowCand].first,
             getRowVector(parallelRowCand)));
@@ -9321,7 +9321,7 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
       if (prcStats.enabled) ++prcStats.rowSuccess;
       if (delRow != i) buckets.erase(last);
 
-      HPRESOLVE_CHECKED_CALL(checkLimits(postsolve_stack));
+      PRESOLVER_CHECKED_CALL(checkLimits(postsolve_stack));
     } else
       buckets.emplace_hint(last, rowHashes[i], i);
   }
@@ -9342,8 +9342,8 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
 }
 
 template <typename RowStorageFormat>
-HPresolve::Result HPresolve::equalityRowAddition(
-    HighsPostsolveStack& postsolve_stack, HighsInt stayrow, HighsInt removerow,
+Presolver::Result Presolver::equalityRowAddition(
+    PostsolveStack& postsolve_stack, HighsInt stayrow, HighsInt removerow,
     double scale, const HighsMatrixSlice<RowStorageFormat>& rowvector) {
   // extract non-zero positions
   std::vector<HighsInt> stay_rowpositions;
@@ -9355,7 +9355,7 @@ HPresolve::Result HPresolve::equalityRowAddition(
   // iterate over non-zero positions instead of iterating over the
   // HighsMatrixSlice because the latter contains pointers to Acol and Avalue
   // that may be invalidated if these vectors are reallocated
-  // (see std::vector::push_back performed in HPresolve::addToMatrix).
+  // (see std::vector::push_back performed in Presolver::addToMatrix).
   for (HighsInt rowiter : stay_rowpositions) {
     HighsInt pos = findNonzero(removerow, Acol[rowiter]);
     if (pos != -1)
@@ -9382,11 +9382,11 @@ HPresolve::Result HPresolve::equalityRowAddition(
   // row is now a singleton row, doubleton equation, or a row
   // that contains only singletons and we let the normal row presolve
   // handle the cases
-  HPRESOLVE_CHECKED_CALL(rowPresolve(postsolve_stack, removerow));
+  PRESOLVER_CHECKED_CALL(rowPresolve(postsolve_stack, removerow));
   return Result::kOk;
 }
 
-void HPresolve::setRelaxedImpliedBounds() {
+void Presolver::setRelaxedImpliedBounds() {
   double hugeBound = primal_feastol / kHighsTiny;
   for (HighsInt i = 0; i != model->num_col_; ++i) {
     if (model->col_lower_[i] >= implColLower[i] &&
@@ -9423,7 +9423,7 @@ void HPresolve::setRelaxedImpliedBounds() {
   }
 }
 
-void HPresolve::extractVarBounds(HighsInt row) {
+void Presolver::extractVarBounds(HighsInt row) {
   // extract variable bound constraints from the row
 
   // return if row is empty or a singleton or contains no integer variables
@@ -9523,14 +9523,14 @@ void HPresolve::extractVarBounds(HighsInt row) {
   }
 }
 
-HPresolve::Result HPresolve::sparsify(HighsPostsolveStack& postsolve_stack) {
+Presolver::Result Presolver::sparsify(PostsolveStack& postsolve_stack) {
   ComplTimeScope complTimeScope(complTiming.sparsifyT);
   assert(analysis_.allow_rule_[kPresolveRuleSparsify]);
-  std::vector<HighsPostsolveStack::Nonzero> sparsifyRows;
+  std::vector<PostsolveStack::Nonzero> sparsifyRows;
   const bool logging_on = analysis_.logging_on_;
   if (logging_on) analysis_.startPresolveRuleLog(kPresolveRuleSparsify);
-  HPRESOLVE_CHECKED_CALL(removeRowSingletons(postsolve_stack));
-  HPRESOLVE_CHECKED_CALL(removeDoubletonEquations(postsolve_stack));
+  PRESOLVER_CHECKED_CALL(removeRowSingletons(postsolve_stack));
+  PRESOLVER_CHECKED_CALL(removeDoubletonEquations(postsolve_stack));
   EquationReadScope eqReadScope(*this);
   std::vector<HighsInt> tmpEquations;
   tmpEquations.reserve(equations.size());
@@ -9761,9 +9761,9 @@ HPresolve::Result HPresolve::sparsify(HighsPostsolveStack& postsolve_stack) {
       reinsertEquation(row);
     }
 
-    HPRESOLVE_CHECKED_CALL(checkLimits(postsolve_stack));
-    HPRESOLVE_CHECKED_CALL(removeRowSingletons(postsolve_stack));
-    HPRESOLVE_CHECKED_CALL(removeDoubletonEquations(postsolve_stack));
+    PRESOLVER_CHECKED_CALL(checkLimits(postsolve_stack));
+    PRESOLVER_CHECKED_CALL(removeRowSingletons(postsolve_stack));
+    PRESOLVER_CHECKED_CALL(removeDoubletonEquations(postsolve_stack));
   }
 
   analysis_.logging_on_ = logging_on;
@@ -9772,7 +9772,7 @@ HPresolve::Result HPresolve::sparsify(HighsPostsolveStack& postsolve_stack) {
   return Result::kOk;
 }
 
-bool HPresolve::zeroRowActivityFeasible() const {
+bool Presolver::zeroRowActivityFeasible() const {
   // Check that zero row activity is feasible - called when reduced model
   // has no columns to assess whether the HighsModelStatus returned is
   // kOptimal or kInfeasible (as was required for 2326)
@@ -9783,7 +9783,7 @@ bool HPresolve::zeroRowActivityFeasible() const {
   return true;
 }
 
-HighsInt HPresolve::debugGetCheckCol() const {
+HighsInt Presolver::debugGetCheckCol() const {
   const std::string check_col_name = "";  // c37";
   HighsInt check_col = -1;
   if (check_col_name == "") return check_col;
@@ -9800,7 +9800,7 @@ HighsInt HPresolve::debugGetCheckCol() const {
   return check_col;
 }
 
-HighsInt HPresolve::debugGetCheckRow() const {
+HighsInt Presolver::debugGetCheckRow() const {
   const std::string check_row_name = "";  //"row_ekk_119";
   HighsInt check_row = -1;
   if (check_row_name == "") return check_row;

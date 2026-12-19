@@ -210,7 +210,7 @@ for it, it is here:
 | Concern | Files |
 |---|---|
 | **The annotations** that carry bilevel structure into the solver | `beers/lp_data/BilevelAnnotations.h` — `BilevelAnnotations`, held by `HighsLp` (`beers/lp_data/HighsLp.h`) as `bilevel_`; set on the solver object in `beers/lp_data/SolverBilevelMembers.cpp` |
-| **Complementarity presolve** | `beers/presolve/PresolveComplTighten.cpp` (bound tightening), `PresolveComplRelease.cpp` (pair releases), `PresolveComplProbing.cpp` (probing) — the `HPresolve::compl*` routines, called from `beers/presolve/HPresolve.cpp`; their state in `beers/presolve/ComplPresolveState.h`, their counters in `PresolveMembers.cpp`; the shared presolve timing in `beers/presolve/PresolveTiming.h` |
+| **Complementarity presolve** | `beers/presolve/PresolveComplTighten.cpp` (bound tightening), `PresolveComplRelease.cpp` (pair releases), `PresolveComplProbing.cpp` (probing) — the `Presolver::compl*` routines, called from `beers/presolve/Presolver.cpp`; their state in `beers/presolve/ComplPresolveState.h`, their counters in `PresolveMembers.cpp`; the shared presolve timing in `beers/presolve/PresolveTiming.h` |
 | **Propagation and row-active branching** | `beers/bnb/VariableDomain.{h,cpp}`, `HighsDomainChange.h`; complementarity propagation and row-bound changes in `beers/bnb/DomainMembers.cpp`, its queue of pairs to examine in `beers/bnb/ComplPropagationQueue.h` |
 | **Pair branching** | `beers/bnb/ComplementarityBranching.{h,cpp}` — the engine step, the `ComplementarityBranchingPolicy` registry and the `ComplementarityBranchingPointStrategy` registry (`node` / `face` / `auto`, option `bilevel_complementarity_branching_point`; how to add either: [`docs/branching_policies.md`](docs/branching_policies.md)); `NodeSearch.cpp` only calls it; the face LP is `LpRelaxation::faceCanonicalPoint` |
 | **Cuts** | `beers/bnb/ComplementarityCuts`, `SdCapBoundCuts`, `SdRootAggregate`; the cut helpers `beers/bnb/CutSafety.{h,cpp}` and `CutSense.h` |
@@ -246,7 +246,7 @@ briefs, plans and records of removed code are in [`docs/internal/`](docs/interna
 | Doc | Covers |
 |---|---|
 | [`ll_presolve_spec.md`](docs/ll_presolve_spec.md) | Lower-level presolve rules C1–C6, sign conventions, the regime rule |
-| [`presolve_raw_index_contract.md`](docs/presolve_raw_index_contract.md) | **Read before touching `HPresolve.cpp`.** How each annotation channel survives presolve |
+| [`presolve_raw_index_contract.md`](docs/presolve_raw_index_contract.md) | **Read before touching `Presolver.cpp`.** How each annotation channel survives presolve |
 | [`implementation_details.md`](docs/implementation_details.md) | The two pair kinds, row-active branching, and its correctness guards |
 | [`follower_unboundedness.md`](docs/follower_unboundedness.md) | The follower-unboundedness check of lower-level presolve: the auxiliary LP, its scope and budget |
 

@@ -6,13 +6,13 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/presolve/ComplPresolveState.h
- * @brief The state of one presolve run (one HPresolve object) that only the
+ * @brief The state of one presolve run (one Presolver object) that only the
  * complementarity presolve reads and writes: the progress of the last
  * tighten call, the dry-out latch of its scratch FBBT pass, the free-dual
  * mask, the reused per-call scratch, and the redundancy release's memo.
  *
- * It lives as long as the HPresolve that owns it; a MIP restart runs a
- * fresh HPresolve, so it starts with fresh state.  The reset points are the
+ * It lives as long as the Presolver that owns it; a MIP restart runs a
+ * fresh Presolver, so it starts with fresh state.  The reset points are the
  * owner's: okSetInput (latch, mask), fastPresolveLoop (progress), the
  * index remap of shrinkProblem and the pair drop (memo).
  */
@@ -106,7 +106,7 @@ struct ComplPresolveState {
   // presolve run skip the (potentially expensive, e.g. dense xu KKT) pass.
   // The certificates it would produce are monotone in the committed bounds,
   // so a pass that contributed nothing rarely pays on a re-run; a fresh
-  // HPresolve run (e.g. after a MIP restart) starts re-armed.
+  // Presolver run (e.g. after a MIP restart) starts re-armed.
   bool fbbtDried = false;
 
   // ORIGINAL-space mask of BilevelAnnotations::follower_free_duals,

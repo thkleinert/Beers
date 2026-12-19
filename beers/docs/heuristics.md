@@ -252,7 +252,7 @@ integral itself:
   heuristic returns at once because the model has complementarity pairs), whose limit checks do not call back
   (exp-1-500-5-5_0_100: 6.4 of 7.3 s of a one-node block solve in 85 sub-MIP calls), and its
   presolve runs without probing and solution enumeration. Both start with clique extraction
-  (`HPresolve::prepareProbing`, `HighsCliqueTable::extractCliques`), which checks neither the
+  (`Presolver::prepareProbing`, `HighsCliqueTable::extractCliques`), which checks neither the
   time limit nor a work limit: on bab6_0_100 (57 120 binary leader columns) one block presolve
   sat 51 s in it, every stack sample inside `extractCliques`, and the solve ended 44 s past
   `-t`. Without it that block solve takes 2.5 s and stops at the clamp, and the run ends at
@@ -1396,7 +1396,7 @@ free. Ordering is safe by construction: every source runs in `build_model()`
 (the facts table of `derive_dual_facts()`, which the dual block is created
 from) or the solver setup phases, all before `Highs::run()`, hence before any
 PADM instance is built in the root callback.  (The C3 stationarity ubs used to
-be one more source; they now live in HPresolve, so they reach the heuristics
+be one more source; they now live in Presolver, so they reach the heuristics
 only through the effective KKT bounds below.)
 
 SOUNDNESS SCOPE: the capacity/SD-exact `M_v` is optimality-valid, not

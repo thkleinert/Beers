@@ -12,16 +12,16 @@
 ///         zero pins (C1), the closed form (lambda_bound_derivation.h) and
 ///         the C1.d dominated-bound pins.  (The stationarity interval FBBT,
 ///         C3, used to be one more writer; it is a model presolve and now
-///         lives in HPresolve::complementarityBoundTighten.)
+///         lives in Presolver::complementarityBoundTighten.)
 ///         ModelBuilder::dual_lower_level creates the dual columns WITH these
 ///         bounds, so the KKT model is never "built, then presolved" by the
-///         front end -- presolving the reformulated model is HPresolve's job.
+///         front end -- presolving the reformulated model is Presolver's job.
 ///
 ///         FILL ORDER is owned by KktModel::derive_dual_facts, which
 ///         states the two ordering invariants (everything before pair
 ///         registration; C1.d last among the witness-pinning writers).  Each
 ///         writer is ONE call there, so a source can be dropped (or moved
-///         into HPresolve) by deleting one line.
+///         into Presolver) by deleting one line.
 ///
 ///         Index space: LOCAL dual ids k in [0, data.num_ll_duals()), i.e.
 ///         offsets from first_dual_var_idx.  Bounds are stored exactly as

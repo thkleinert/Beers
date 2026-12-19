@@ -179,5 +179,5 @@ generic ones.**
   `-X` yields a byte-identical LP). Any win must come from the reformulation
   itself, or from a decision not to presolve this class at full strength.
 - **`-X` hidden presolve cost.** On square47, `-X` costs +13.2 s in two extra
-  `HPresolve::presolve` calls charged to preparation and invisible in the
+  `Presolver::presolve` calls charged to preparation and invisible in the
   `Presolve` line, for a byte-identical LP.

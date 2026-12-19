@@ -47,7 +47,7 @@ namespace bnb {
 /// A PROTECTION POLICY, not a gate: the template is always installed and
 /// always judged at the root on the tighter presolved boxes.  This decides
 /// only the two COST-side effects a live template has before the root has
-/// spoken -- HPresolve's mappability veto (ensureSdTplVetoIndex), which
+/// spoken -- Presolver's mappability veto (ensureSdTplVetoIndex), which
 /// forgoes reductions to keep the template remappable, and the extra root
 /// separation rounds (BranchAndBoundData's hasSdTemplate) -- and the
 /// decision has to be made before presolve, where stored-box coverage is

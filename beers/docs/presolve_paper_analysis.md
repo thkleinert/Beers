@@ -122,7 +122,7 @@ is worst-case `2^k`. **`k` is the master cost driver.**
 | Layer | Where it acts | In the paper | In our code |
 |---|---|---|---|
 | **Model-level** | the bilevel model `(1)` *before* reformulation | the entire paper | **not yet done** |
-| **Reformulation-level** | the complementarity system *after* KKT is built | — (paper predates it) | `HPresolve::complementarityBoundTighten`, Phases 1 & 2 (both directions) |
+| **Reformulation-level** | the complementarity system *after* KKT is built | — (paper predates it) | `Presolver::complementarityBoundTighten`, Phases 1 & 2 (both directions) |
 
 These compose: model-level reductions shrink `k` before the pairs exist; reformulation-level presolve
 then resolves the sides of the pairs that remain. **The paper lives entirely in the empty top row of
@@ -130,11 +130,11 @@ this table** — that is the opportunity.
 
 Our current reformulation-level presolve, for reference:
 
-- **Phase 1** (primal direction, in `HPresolve::complementarityBoundTighten`): interval arithmetic on
+- **Phase 1** (primal direction, in `Presolver::complementarityBoundTighten`): interval arithmetic on
   each LL row. If the slack `s_i` is provably `> 0` for all feasible points
   (`b_i − max activity(Cx+Dy) > ε`), the row can never be tight, so fix `λ_i = 0`. This resolves and
   removes that `CONSTRAINT` pair. It is a *safe, computable special case of Theorem 3* (see §4.6).
-- **Phase 2** (dual direction, in `HPresolve::complementarityBoundTighten`): the intended mirror of
+- **Phase 2** (dual direction, in `Presolver::complementarityBoundTighten`): the intended mirror of
   Phase 1 — when `λ_i` is provably strictly positive, complementarity forces the complementary side to
   0, so a row pair is pinned active (`row_lower = row_upper = b_i`) and a column pair has its slack
   fixed to its lower bound. **DISABLED by default (gated behind an environment switch, since removed): the
@@ -200,7 +200,7 @@ These are stated verbatim in §9.
 
 ### 4.0 "Doesn't HiGHS presolve already do this?" — the decisive question
 
-HiGHS's own presolve (`incl/highs_bilevel/highs/highs/presolve/HPresolve.cpp`) **does** implement
+HiGHS's own presolve (`incl/highs_bilevel/highs/highs/presolve/Presolver.cpp`) **does** implement
 dominated columns (`dominatedColumns`, L1048), dual fixing (`dualFixing`, L4682), parallel
 rows/columns (`detectParallelRowsAndCols`, L7259), substitution and aggregation. So the question is
 sharp and correct. The answer is **no for two of these techniques and mostly-yes for one**, and the
@@ -208,11 +208,11 @@ fork's source shows exactly why:
 
 1. **Generic reductions deliberately skip complementarity columns.** The fork marks every column that
    participates in a complementarity pair and excludes it from the generic reductions:
-   - `HPresolve.cpp:124` — "Mark columns participating in complementarity pairs so that presolve
+   - `Presolver.cpp:124` — "Mark columns participating in complementarity pairs so that presolve
      avoids them."
-   - `HPresolve.cpp:7362` — parallel row/col detection: `if (isComplMember(i) ||
+   - `Presolver.cpp:7362` — parallel row/col detection: `if (isComplMember(i) ||
      isComplMember(parallelColCandidate)) continue;` (and L7359 for merges).
-   - `HPresolve.cpp:2891, 3125, 3402, 6800` — `substitute`/`substituteFreeCol`/aggregator never
+   - `Presolver.cpp:2891, 3125, 3402, 6800` — `substitute`/`substituteFreeCol`/aggregator never
      substitute out a complementarity-pair column.
    The **only** complementarity-aware reduction is our custom `complementarityBoundTighten` (L5732),
    i.e. Phase 1. This is by design: generic reductions are not complementarity-safe (cf. the fixes
@@ -498,7 +498,7 @@ not merely a convenience, it is the guard. This is the strongest reason to keep 
 ### 7.3 The linchpin: objective = follower objective
 
 Set the standalone model's **objective to the follower objective `f = dl`**. Then HiGHS's existing
-`dualFixing` / `dominatedColumns` (`HPresolve.cpp:4682, 1048`) compute *exactly* the paper's Theorem 2
+`dualFixing` / `dominatedColumns` (`Presolver.cpp:4682, 1048`) compute *exactly* the paper's Theorem 2
 duality fixing, with no reimplementation. (On the real reformulation this is impossible — there the
 objective is the leader's `d`, and `f` lives in the stationarity RHS; see §4.0.)
 
@@ -506,7 +506,7 @@ Two guards this choice forces:
 
 - **`isLeaderVar` guard.** `x` has zero follower-objective coefficient, so `dualFixing`/`substitute`
   would fix or eliminate `x` — invalid (it is a leader decision ranging over `X`). Add a guard
-  analogous to the existing `isComplMember` guard (`HPresolve.cpp:7362`): reasoning *with* `x` is
+  analogous to the existing `isComplMember` guard (`Presolver.cpp:7362`): reasoning *with* `x` is
   allowed, acting *on* `x` (fix/substitute/delete) is forbidden.
 - **Skip `dl_j == 0`** (optimistic-tie ambiguity, Thm 2 / E5).
 
@@ -554,7 +554,7 @@ Instance_Data  ──►  LowerLevelPresolver  ──►  ReducedBilevelModel + 
 
 **Stage 1 — outside the main model: HiGHS as an LP *oracle* + a few directly-coded rules.**
 Duality fixing (a sign test) and exact-parallel-row detection (row hashing) are ~30 lines each —
-cheaper to write than to scrape reductions back out of a `HighsPostsolveStack`. Use HiGHS itself only
+cheaper to write than to scrape reductions back out of a `PostsolveStack`. Use HiGHS itself only
 for the parts that genuinely need an LP solver: the OBBT / redundancy certificates ("is this follower
 row or bound implied over `X`?"). This avoids the impedance mismatch of translating HiGHS's internal
 postsolve into our bookkeeping — the part most likely to be buggy.
@@ -562,7 +562,7 @@ postsolve into our bookkeeping — the part most likely to be buggy.
 **Stage 2 — inside the main model: the deep reuse.** Add bilevel structure to `HighsModel` —
 `HighsBilevelData { follower_cols, follower_objective, lower_level_rows }`, mirroring the existing
 `complementarity_pairs_` member — add the `isLeaderVar` guard, and run a follower-objective-aware pass
-as the first phase of `HPresolve`, reusing `dualFixing` / `detectParallelRowsAndCols` natively. This is
+as the first phase of `Presolver`, reusing `dualFixing` / `detectParallelRowsAndCols` natively. This is
 where reusing the implementations actually pays off.
 
 **Keep it additive and gated, not a hard fork.** Guard every bilevel reduction on
@@ -647,7 +647,7 @@ instances carry pure-leader columns, ~18% are >=50% pure-leader (e.g. the
 MIPLIB-split family, atlanta-ip_50_50 at 91%).
 # presolve_paper_analysis narrative moved from core presolve source comments
 
-## Pair-safe probing guard: OR30 catastrophe and mode history (from beers/presolve/HPresolve.cpp, complementarityProbing)
+## Pair-safe probing guard: OR30 catastrophe and mode history (from beers/presolve/Presolver.cpp, complementarityProbing)
 
 commitIntersection may pin a complementarity MEMBER at zero.  That RESOLVES
 the pair: releaseResolvedComplementarityPairs drops it, both members lose

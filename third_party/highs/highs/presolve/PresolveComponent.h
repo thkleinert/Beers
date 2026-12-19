@@ -20,7 +20,7 @@
 #include <utility>
 
 #include "lp_data/HighsLp.h"
-#include "beers/presolve/HighsPostsolveStack.h"
+#include "beers/presolve/PostsolveStack.h"
 #include "util/HighsComponent.h"
 #include "util/HighsTimer.h"
 
@@ -32,7 +32,7 @@
 
 struct PresolveComponentData : public HighsComponentData {
   HighsLp reduced_lp_;
-  presolve::HighsPostsolveStack postSolveStack;
+  presolve::PostsolveStack postSolveStack;
   HighsSolution recovered_solution_;
   HighsBasis recovered_basis_;
   HighsPresolveLog presolve_log_;
@@ -40,7 +40,7 @@ struct PresolveComponentData : public HighsComponentData {
   void clear() {
     is_valid = false;
 
-    postSolveStack = presolve::HighsPostsolveStack();
+    postSolveStack = presolve::PostsolveStack();
 
     reduced_lp_.clear();
     recovered_solution_.clear();
@@ -71,7 +71,7 @@ class PresolveComponent : public HighsComponent {
   HighsStatus init(const HighsLp& lp, HighsTimer& timer, bool mip = false);
 
   HighsPresolveStatus run();
-  // Matrix edits of the last run() (HPresolve::matrixEdits) and the limit
+  // Matrix edits of the last run() (Presolver::matrixEdits) and the limit
   // the next run() stops at (kHighsInf: none).
   double matrix_edits = 0.0;
   double matrix_edit_limit = kHighsInf;

@@ -88,7 +88,7 @@ struct SdCapBoundData {
   // First column of the follower dual block (every lambda, mu and McCormick
   // u column lies at or above it; every leader and follower primal column
   // below it) in the PUBLISHER's column space.  Read only from orig_model_
-  // (HPresolve::capacityGuardKeepsCol); remapCapBoundLinks() clears it in
+  // (Presolver::capacityGuardKeepsCol); remapCapBoundLinks() clears it in
   // the presolved copy, which has no such block boundary.
   HighsInt orig_first_dual_col = -1;
 
@@ -180,7 +180,7 @@ struct SdTemplate {
   std::vector<double> base_value;
   double base_const = 0.0;
   // remapSdTemplate pushes the original-space forms through the affine
-  // postsolve map (HighsPostsolveStack::buildAffinePrimalMap) into
+  // postsolve map (PostsolveStack::buildAffinePrimalMap) into
   // presolved-space column lists, with the affine constants folded into
   // base_const / expr_shift.  No carrier rows, no presolve interference --
   // links supported on non-affine recoveries (ForcingColumn/DuplicateColumn)
@@ -273,7 +273,7 @@ struct ComplementarityPair {
 // member ROWS are legitimately REWRITTEN by presolve (substitution shifts,
 // fixed-column removal, scaleMIP row scaling -- including sense flips from
 // negative scales), all of which move the reference bound and the activity
-// consistently.  HPresolve therefore reads the reference bound LIVE from
+// consistently.  Presolver therefore reads the reference bound LIVE from
 // the at_upper side of the row (maintaining at_upper across sign flips in
 // scaleStoredRow) and re-syncs bound_val on exit; the MIP-side remap
 // re-derives both from the presolved row.  VariableDomain's complementarity
@@ -369,7 +369,7 @@ struct BilevelAnnotations {
   // The follower's FREE duals: the lambda_r of the follower's '=' rows
   // (dual box lb = -inf after the bilevel presolve's facts), as ORIGINAL
   // KKT column indices.  A scope selector only: it tells
-  // HPresolve::complFreeDualUbPass which columns' scratch-FBBT upper
+  // Presolver::complFreeDualUbPass which columns' scratch-FBBT upper
   // bounds to commit; every committed bound is valid at every feasible
   // point of the model whatever this list says.
   //

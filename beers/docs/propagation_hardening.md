@@ -44,10 +44,10 @@ summation enters it. SCIP does exactly the same -- `cons_sos1.c`'s
 feasibility tolerance with no scale awareness. Do not "fix" class 1; that was
 tried and rejected (see the dead ends below).
 
-**Do not confuse this with `HPresolve`'s "class-1 analogue" (item 1 below).**
+**Do not confuse this with `Presolver`'s "class-1 analogue" (item 1 below).**
 The node-level class 1 above is a genuine single-variable comparison
 (`col_lower_[s] > feastol` against the domain's own bound, no row involved) --
-that is why bare feastol is correct there. `HPresolve::complementarityBoundTighten`'s
+that is why bare feastol is correct there. `Presolver::complementarityBoundTighten`'s
 column-pair rules LOOK the same shape but are certified by `freshImpliedBounds`,
 which computes its `lb`/`ub` via row-sum implied bounds
 (`(rowLower - resMax)/val`) -- a real summation, amplified further by dividing
@@ -467,8 +467,8 @@ tried, including the one that provoked it
 is no longer the blocker for turning that machinery on. Items 2/3 can now be
 worked on their own merits.
 
-1. **`HPresolve::complementarityBoundTighten` -- same defect, PERMANENT
-   fixings. PARTIALLY FIXED.** `HPresolve.cpp:6159`, `eps = primal_feastol` at
+1. **`Presolver::complementarityBoundTighten` -- same defect, PERMANENT
+   fixings. PARTIALLY FIXED.** `Presolver.cpp:6159`, `eps = primal_feastol` at
    `:6171`. The rules at `:6485-6501` are the class-1 analogue (`lb_s > eps` ->
    fix dual to 0, `ub_l <= eps` -> `changeColUpper(., 0.0)`), certified by
    `freshImpliedBounds` (literally `(rowLower - resMax)/val`) plus a 2-round
@@ -1003,7 +1003,7 @@ and one merged-blocked bad fix in a single session.
 
 # propagation_hardening narrative moved from core presolve source comments
 
-## Scratch-floor margin: measured amplification (from beers/presolve/HPresolve.cpp, complementarityBoundTighten / freshImpliedBounds)
+## Scratch-floor margin: measured amplification (from beers/presolve/Presolver.cpp, complementarityBoundTighten / freshImpliedBounds)
 
 The scratch floor (`lb = max(lb, scratchLb[col])`) is left UNMARGINED because
 scratchLb/Ub can be the result of up to complFbbtRounds() rounds of chained
@@ -1017,7 +1017,7 @@ activity or one-hop residual, the well-understood amplification model already
 validated at the node level, and is margined (feastol * max(1, 10*row_scale),
 scaled by 1/|val| for per-column candidates).
 
-## Row-nonbinding certificate: review history of the scratch half (from beers/presolve/HPresolve.cpp, complementarityBoundTighten, row-pair rules)
+## Row-nonbinding certificate: review history of the scratch half (from beers/presolve/Presolver.cpp, complementarityBoundTighten, row-pair rules)
 
 The SCRATCH half of the row-nonbinding test is deliberately left at bare
 `eps`, NOT given the scale-aware margin.  Caught in review: an earlier version
@@ -1038,7 +1038,7 @@ column-pair deduction into excluding eps-complementary optima on
 big-M-coefficient rows exactly as it did at the node level, and unlike there
 the presolve fixing is PERMANENT (cannot be backtracked).
 
-## Row-pin-active certificate: why the near-equality half stays at bare eps (from beers/presolve/HPresolve.cpp, complementarityBoundTighten, row-pair rules)
+## Row-pin-active certificate: why the near-equality half stays at bare eps (from beers/presolve/Presolver.cpp, complementarityBoundTighten, row-pair rules)
 
 The `getSumLowerOrig`/`getSumUpperOrig`/`scratchRowAct*` half of the
 pin-active test is deliberately left at bare `eps`, not given the `margin`

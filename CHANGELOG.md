@@ -95,6 +95,18 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The presolve classes of HiGHS origin drop "Highs" from their names, with
+  no compatibility alias: `presolve::HPresolve` is `presolve::Presolver`
+  (`beers/presolve/Presolver.h`, was `HPresolve.h`) and
+  `presolve::HighsPostsolveStack` is `presolve::PostsolveStack`
+  (`beers/presolve/PostsolveStack.h`, was `HighsPostsolveStack.h`); the
+  macro `HPRESOLVE_CHECKED_CALL` is `PRESOLVER_CHECKED_CALL`. The installed
+  headers under `include/beers/presolve/` carry the new names; an install
+  over an older prefix leaves the old copies in place. Log messages that
+  name a class use the new names. `third_party/highs/VENDORED.md` states
+  the naming rule (a class of HiGHS origin with a Beers share of 20 % or
+  more drops "Highs"), how the share is measured, and the table of old and
+  new names; `Highs`, `HighsLp` and `HighsOptions` keep their names.
 - The search classes of HiGHS origin drop "Highs" from their names, with
   no compatibility alias: `HighsSearch` is `NodeSearch`
   (`beers/bnb/NodeSearch.h`, was `HighsSearch.h`), `HighsNodeQueue` is

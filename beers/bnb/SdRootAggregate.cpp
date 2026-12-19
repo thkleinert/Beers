@@ -833,7 +833,7 @@ LpSolveResult sdBlockLpRaceAnswer(BeersObjectLp& lp,
 
 // Rebuilds the global domain for a model with appended rows and registers
 // the cut pool and the conflict pool on it again, as presolve does for the
-// domain it leaves behind (HPresolve::run).  setupDomainPropagation replaces
+// domain it leaves behind (Presolver::run).  setupDomainPropagation replaces
 // the global domain, and the assignment destroys the old domain's pool
 // propagators; without the registration the tree would run without cut and
 // conflict propagation for the rest of the solve.
@@ -1593,7 +1593,7 @@ HighsInt addSdRootAggregateModelRows(BranchAndBoundData& mipdata) {
       // Keep stable postsolve indices for the appended model rows.
       mipdata.postSolveStack.appendRowsToModel(nnew);
       // The domain, row-wise matrix and propagation coefficients were built
-      // INSIDE presolve (HPresolve calls setupDomainPropagation before this
+      // INSIDE presolve (Presolver calls setupDomainPropagation before this
       // hook runs), sized for the row count WITHOUT these rows; runSetup
       // rebuilds the transpose but NOT the domain's per-row state, and the
       // mismatch fabricates propagation deductions (measured: a false

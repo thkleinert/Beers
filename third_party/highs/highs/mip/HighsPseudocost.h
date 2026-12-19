@@ -19,7 +19,7 @@
 
 class BranchAndBound;
 namespace presolve {
-class HighsPostsolveStack;
+class PostsolveStack;
 }
 
 class HighsPseudocost;
@@ -47,7 +47,7 @@ struct HighsPseudocostInitialization {
                                 HighsInt maxCount);
   HighsPseudocostInitialization(
       const HighsPseudocost& pscost, HighsInt maxCount,
-      const presolve::HighsPostsolveStack& postsolveStack);
+      const presolve::PostsolveStack& postsolveStack);
 };
 
 struct HighsPseudocostDelta {

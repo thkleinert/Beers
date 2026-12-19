@@ -94,7 +94,7 @@ HighsPseudocostInitialization::HighsPseudocostInitialization(
 
 HighsPseudocostInitialization::HighsPseudocostInitialization(
     const HighsPseudocost& pscost, HighsInt maxCount,
-    const presolve::HighsPostsolveStack& postsolveStack)
+    const presolve::PostsolveStack& postsolveStack)
     : cost_total(pscost.cost_total),
       inferences_total(pscost.inferences_total),
       conflict_avg_score(pscost.conflict_avg_score),

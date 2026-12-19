@@ -2265,7 +2265,7 @@ void VariableDomain::computeRowActivities() {
   //     (ceil/floor at BranchAndBoundData.cpp), so the domain kept the looser
   //     un-rounded values and propagated with them, feeding stale bounds into
   //     the node LP via LpRelaxation::resetToGlobalDomain.
-  //     REACHABLE ON THE PRESOLVE-OFF PATH ONLY.  With presolve on, HPresolve
+  //     REACHABLE ON THE PRESOLVE-OFF PATH ONLY.  With presolve on, Presolver
   //     rounds integral rows' sides itself during implied-integrality
   //     detection and setupDomainPropagation rebuilds the domain from that
   //     model, so runSetup's rounding finds nothing left to round.  Measured:

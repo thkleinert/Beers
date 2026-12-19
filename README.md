@@ -132,7 +132,7 @@ and `beers/app/CMakeLists.txt`.
 | `beers/check/` | The bilevel test suite and its vendored instances |
 | `beers/docs/` | Specifications, subsystem designs, and the research record — including measured *negative* results |
 | `beers/examples/`, `beers/cmake/`, `beers/tools/` | The user-heuristic example; build helpers (version, pristine-LP reference); maintenance scripts |
-| `beers/presolve/HPresolve.cpp` | The complementarity-aware presolve routines |
+| `beers/presolve/Presolver.cpp` | The complementarity-aware presolve routines |
 | `beers/lp_data/BilevelAnnotations.h` | `BilevelAnnotations` — how bilevel structure reaches the solver (held by `HighsLp` in `beers/lp_data/HighsLp.h`) |
 | `third_party/highs/` | Upstream HiGHS 1.15.1, verbatim or with the patches recorded in `VENDORED.md` |
 

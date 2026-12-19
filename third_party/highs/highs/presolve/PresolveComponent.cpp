@@ -11,7 +11,7 @@
 
 #include "presolve/PresolveComponent.h"
 
-#include "beers/presolve/HPresolve.h"
+#include "beers/presolve/Presolver.h"
 
 HighsStatus PresolveComponent::init(const HighsLp& lp, HighsTimer& timer,
                                     bool mip) {
@@ -22,7 +22,7 @@ HighsStatus PresolveComponent::init(const HighsLp& lp, HighsTimer& timer,
 }
 
 HighsPresolveStatus PresolveComponent::run() {
-  presolve::HPresolve presolve;
+  presolve::Presolver presolve;
   // an out-of-memory return books no edits of a previous run
   matrix_edits = 0;
   if (!presolve.okSetInput(data_.reduced_lp_, *options_,
