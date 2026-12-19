@@ -122,6 +122,8 @@ namespace beers
       "BEERS_FACE_CANON_ITERS",
       // The node-PADM frequency: the option bilevel_padm_node_frequency.
       "BEERS_TEST_PADM_NODE_FREQ",
+      // The verbosity of a library solve: the option bilevel_verbose.
+      "BEERS_VERBOSE",
     };
 
     // What the retired-variable error adds for a variable whose value meant
@@ -206,6 +208,10 @@ namespace beers
                    " was removed; use the solver option "
                    "bilevel_padm_node_frequency instead (-o "
                    "bilevel_padm_node_frequency=<value>).\n";
+          else if (name == "BEERS_VERBOSE")
+            msg += "Error: the environment variable " + name +
+                   " was removed; use the solver option bilevel_verbose "
+                   "instead (-o bilevel_verbose=on, or -V).\n";
           else
             msg += "Error: the environment variable " + name +
                    " was removed and its value is fixed in the code; unset "
