@@ -325,7 +325,7 @@ bool BranchAndBoundData::solutionRowFeasible(
 }
 
 HighsModelStatus BranchAndBoundData::trivialHeuristics() {
-  //  printf("\nBranchAndBoundData::trivialHeuristics() Number of continuous
+  //  printf("\nHighsMipSolverData::trivialHeuristics() Number of continuous
   //  columns is %d\n",
   //	 int(continuous_cols.size()));
   if (continuous_cols.size() > 0) return HighsModelStatus::kNotset;
