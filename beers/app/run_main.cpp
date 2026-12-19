@@ -9,7 +9,6 @@
 
 #include <iostream>
 
-#include <beers/util/env_flag.hpp>
 #include <beers/lp_data/EnvironmentCheck.h>
 
 #include "run_steps.h"
@@ -17,8 +16,7 @@
 namespace beers { namespace app {
 
 int
-run_main(int argc, char** argv,
-         const std::function<void(RunSettings&)>& test_settings)
+run_main(int argc, char** argv)
 {
   // The check is held for the whole run: the environment counts as
   // validated while it is alive (beers/lp_data/EnvironmentCheck.h).
@@ -40,13 +38,7 @@ run_main(int argc, char** argv,
   // --preset: its option settings, in front of the command line's.
   if (const StepResult stop = resolve_preset(run))
     return *stop;
-  if (test_settings)
-    test_settings(run);
 
-  // -V decides the run's verbosity, from the configuration banner before the
-  // instance load to the end of the solve; BEERS_VERBOSE in the environment
-  // does not count for the executable.
-  const beers::util::VerboseScope verbose_scope(run.verbose);
   // The parallel tree (option bilevel_parallel_tree, on by default) runs
   // at -j >= 2; --serial-tree switches it off.  It parallelises the TREE.
   // The parallel root probe and the

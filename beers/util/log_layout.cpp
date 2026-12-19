@@ -37,18 +37,14 @@ namespace beers::util
   bool beers_verbose()
   {
     const int v = verbose_state().load(std::memory_order_acquire);
-    if (v >= 0) return v != 0;
-    return beers_env_on("BEERS_VERBOSE", false);
+    return v > 0;
   }
 
-  VerboseScope::VerboseScope(bool verbose, bool or_environment)
+  VerboseScope::VerboseScope(bool verbose)
   {
     int none = -1;
     owner_ = verbose_state().compare_exchange_strong(
         none, verbose ? 1 : 0, std::memory_order_acq_rel);
-    if (owner_ && !verbose && or_environment &&
-        beers_env_on("BEERS_VERBOSE", false))
-      verbose_state().store(1, std::memory_order_release);
   }
 
   VerboseScope::~VerboseScope()

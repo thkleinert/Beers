@@ -16,6 +16,8 @@ CTest helper: the feature controls on the beers command line.
     are the removed -P values first and stationary and the removed flag -Q;
     any other -P value but off and improve is a usage error; -P off sets
     both PADM switches off, a later -P improve both on;
+  * -o bilevel_verbose=on gives the verbose log, as -V does, and the later
+    of the two settings wins;
   * an explicit `on` of a parallel control in a one-thread run is a usage
     error, `off` is accepted, and the banner lists the controls that have
     no effect in the run, with the reason;
@@ -23,11 +25,10 @@ CTest helper: the feature controls on the beers command line.
     default and none with bilevel_lambda_probing=off.
 
 usage: check_feature_controls.py <beers> <instance-stem> <scratch-dir>
-                                 <beers-test-padm-node-freq>
 
-The node-PADM runs go through beers-test-padm-node-freq, the run of <beers>
-with node PADM at every K-th evaluated open node, with K = 1; their banner
-must say so (assert_padm_node_freq).
+The node-PADM runs set node PADM at every evaluated open node
+(-o bilevel_padm_node_frequency=1); their banner must say so
+(assert_padm_node_freq).
 """
 import re
 import subprocess
@@ -37,19 +38,17 @@ from pathlib import Path
 from beers_check_lib import assert_padm_node_freq, environ_without
 
 solver, instance, scratch = sys.argv[1], sys.argv[2], Path(sys.argv[3])
-driver = sys.argv[4]
 scratch.mkdir(parents=True, exist_ok=True)
 BASE_ENV = environ_without(("BEERS_", "HIGHS_", "PADM_", "HBS_"))
 BASE_ENV["BEERS_DETERMINISTIC"] = "1"
 
 
-def run(args, env=None, code=0, verbose=True, program=None):
-    # program: the command in place of <beers> (the driver and its K)
+def run(args, env=None, code=0, verbose=True):
     full_env = dict(BASE_ENV)
     full_env.update(env or {})
     if verbose and "-V" not in args:
         args = [*args, "-V"]
-    p = subprocess.run([*(program or [solver]), "-i", instance, "-r", "lp-lp", "-j", "1",
+    p = subprocess.run([solver, "-i", instance, "-r", "lp-lp", "-j", "1",
                         "-t", "30", *args], env=full_env, text=True,
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     out = p.stdout + p.stderr
@@ -122,6 +121,13 @@ for args, msg in (
 assert settings(run(["-P", "off"])) == \
     ["bilevel_padm_root=off (explicit)", "bilevel_padm_node=off (explicit)"]
 assert settings(run(["-P", "off", "-P", "improve"])) == ["all defaults"]
+# The verbose log is the option bilevel_verbose; -V is its shorthand,
+# appended in place, so a later setting wins either way.
+assert "[structure]" in run(["-o", "bilevel_verbose=on"], verbose=False)
+assert "[structure]" not in run(["-V", "-o", "bilevel_verbose=off"],
+                                verbose=False)
+assert "[structure]" in run(["-o", "bilevel_verbose=off", "-V"], verbose=False)
+assert "[structure]" not in run([], verbose=False)
 assert settings(run(["--option", "bilevel_lambda_probing=off",
                      "-o", "bilevel_lambda_probing=on"])) == ["all defaults"]
 
@@ -153,12 +159,12 @@ for args in (["--preset", "literature", "-o", "bilevel_complementarity_branching
 # account is the share q W of the solve's work alone: a low policy rate
 # makes W large enough in effort seconds for several node runs (one dry
 # run fires the dry-streak switch).
-# Node PADM at every evaluated open node: the driver with K = 1.
-every_node = [driver, "1"]
+# Node PADM at every evaluated open node.
 padm_env = {"BEERS_NODE_HEUR_DRY_MAX": "1", "BEERS_TICKS_PER_SEC": "2e5"}
-padm_args = ["--preset", "literature", "--no-builtin-root-heur"]
-quiet = run(padm_args, env=padm_env, verbose=False, program=every_node)
-verbose = run(padm_args + ["-V"], env=padm_env, program=every_node)
+padm_args = ["--preset", "literature", "--no-builtin-root-heur",
+             "-o", "bilevel_padm_node_frequency=1"]
+quiet = run(padm_args, env=padm_env, verbose=False)
+verbose = run(padm_args + ["-V"], env=padm_env)
 assert_padm_node_freq(quiet, 1)
 assert_padm_node_freq(verbose, 1)
 assert "[padm-node] run " not in quiet, quiet

@@ -241,7 +241,6 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "usage: %s <instance without extension>\n", argv[0]);
     return 2;
   }
-  unsetenv("BEERS_VERBOSE");
   const Solve logged = solveWithStream(argv[1], true);
   const Solve silent = solveWithStream(argv[1], false);
   const bool stream_reset = &lg::log_out() == &std::cout &&

@@ -102,15 +102,13 @@ Solver::solve(const Options& options)
         time_start_ = std::chrono::steady_clock::now();
         // The app checks the environment before parsing its arguments; a
         // library caller reaches the check here, before anything reads a
-        // variable (BEERS_VERBOSE below), and the environment counts as
-        // validated for the rest of this call.
+        // variable, and the environment counts as validated for the rest of
+        // this call.
         const ::beers::EnvironmentCheck env_check;
         if (!env_check.error().empty())
           throw std::invalid_argument(env_check.error());
-        // The solve's verbosity: Options::verbose, or BEERS_VERBOSE for a
-        // library caller that sets it in the environment.
-        const ::beers::util::VerboseScope verbose_scope(
-          options.verbose(), /*or_environment=*/true);
+        // The solve's verbosity: the option bilevel_verbose.
+        const ::beers::util::VerboseScope verbose_scope(run_verbose(options));
         const std::string usage = usage_error(options);
         if (!usage.empty())
           throw std::invalid_argument(usage);
@@ -453,16 +451,15 @@ Solver::setup_heuristics(const Options& options,
           // bilevel_padm_root and bilevel_padm_node are independent: node
           // PADM builds its own instance when no root run did.
           const util::FeatureControlFields& features = problem_.model().feature_controls();
-          if (options.padm_node_freq() < 1)
-            throw std::invalid_argument(
-                "padm_node_freq must be at least 1; switch node PADM off "
-                "with the option bilevel_padm_node=off");
           SolverHeuristics::PadmRootOptions padm_opts;
           padm_opts.root = features.bilevel_padm_root;
           padm_opts.bnb_time_limit  = options.time_limit();
           padm_opts.threads         = configured_threads();
           padm_opts.node_freq =
-              features.bilevel_padm_node ? options.padm_node_freq() : 0;
+              features.bilevel_padm_node
+                  ? int(problem_.model().kkt_model().getOptions()
+                            .bilevel_padm_node_frequency)
+                  : 0;
           heuristics_->setup_root_heuristics(padm_opts);
         }
         // Registered user heuristics, one row in the open reformulation
@@ -585,6 +582,12 @@ set_explicitly(const std::string& name, const void* ctx)
         return set && !set_by_preset(name, ctx);
       }
 
+bool
+Solver::run_verbose(const Options& options)
+      {
+        return resolved_options(options).bilevel_verbose;
+      }
+
 std::string
 Solver::usage_error(const Options& options)
       {
@@ -641,8 +644,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
         // every row is a knob, and five headings for eight rows was the worst
         // offender in a log that mixed four indent levels.
         namespace lg = ::beers::util;
-        const lg::VerboseScope verbose_scope(options.verbose(),
-                                             /*or_environment=*/true);
+        const lg::VerboseScope verbose_scope(run_verbose(options));
         // Cheers (U+1F37B, UTF-8 bytes) on a terminal only: piped logs stay
         // byte-identical.
         beers::util::log_out() << "\n" << (lg::log_styled() ? "\xF0\x9F\x8D\xBB " : "")
@@ -712,7 +714,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
             "Random seed", std::to_string((long long)options.random_seed()));
         if (verbose)
           for (const auto& kv : options.highs_options())
-            if (!find_feature_control(kv.first))
+            if (!find_feature_control(kv.first) && kv.first != "bilevel_verbose")
               beers::util::log_out() << lg::log_row("Options", kv.first + "=" + kv.second);
         if (options.memory_limit_gb() > 0.0 ||
             resolved.bilevel_max_tree_memory < kHighsInf)
@@ -765,7 +767,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
         else if (!resolved.bilevel_padm_root)
           beers::util::log_out() << lg::log_row(
             "PADM", "root off, nodes every " +
-                        std::to_string(options.padm_node_freq()));
+                        std::to_string(resolved.bilevel_padm_node_frequency));
         else
           {
             std::string p("objective-cut improvement");
@@ -779,7 +781,8 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
             beers::util::log_out() << lg::log_row_cont(
               !resolved.bilevel_padm_node
                   ? std::string("root only")
-                  : ("nodes every " + std::to_string(options.padm_node_freq())));
+                  : ("nodes every "
+                     + std::to_string(resolved.bilevel_padm_node_frequency)));
           }
 
         // Detailed feature expansion is diagnostic. Normal output shows
@@ -854,14 +857,15 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
                 else if (!same_option_value(actual, preset, name) &&
                          name != "bilevel_complementarity_branching_policy" &&
                          name != "bilevel_complementarity_branching_point" &&
-                         name != "threads" && name != "bilevel_max_tree_memory")
+                         name != "threads" && name != "bilevel_max_tree_memory" &&
+                         name != "bilevel_padm_node_frequency" &&
+                         name != "bilevel_verbose")
                   beers::util::log_out() << lg::log_row("Overrides", name + "=" + list[i].second);
               }
           }
 
         // Env knobs: the BEERS_*/HIGHS_*/PADM_* variables set for this run --
-        // diagnostics, test hooks and the run mode -- with their values
-        // (BEERS_VERBOSE excluded -- it is the -V flag).
+        // diagnostics, test hooks and the run mode -- with their values.
         if (verbose)
           {
             std::vector<std::string> knobs;
@@ -875,7 +879,6 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
               {
                 const std::string kv(*e);
                 const std::string name = kv.substr(0, kv.find('='));
-                if (name == "BEERS_VERBOSE") continue;
                 if (name.rfind("BEERS_", 0) == 0 || name.rfind("HIGHS_", 0) == 0 ||
                     name.rfind("PADM_", 0) == 0)
                   knobs.push_back(kv);

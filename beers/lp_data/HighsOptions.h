@@ -409,6 +409,8 @@ struct HighsOptionsStruct : public beers::util::FeatureControlFields {
   bool mip_allow_cut_separation_at_nodes;
   HighsInt bilevel_complementarity_cut_limit;
   HighsInt bilevel_complementarity_cut_frequency;
+  HighsInt bilevel_padm_node_frequency;
+  bool bilevel_verbose;
 
   // Logging callback identifiers
   HighsLogOptions log_options;
@@ -540,7 +542,9 @@ struct HighsOptionsStruct : public beers::util::FeatureControlFields {
         // clang-format off
         mip_allow_cut_separation_at_nodes(true),
         bilevel_complementarity_cut_limit(10),
-        bilevel_complementarity_cut_frequency(1) {};
+        bilevel_complementarity_cut_frequency(1),
+        bilevel_padm_node_frequency(50),
+        bilevel_verbose(false) {};
   // clang-format on
 };
 
@@ -883,6 +887,20 @@ class HighsOptions : public HighsOptionsStruct {
         "1 = every node (default). 0 disables cuts.",
         advanced, &bilevel_complementarity_cut_frequency, 0, 1, kHighsIInf);
     records.push_back(record_int);
+
+    record_int = new OptionRecordInt(
+        "bilevel_padm_node_frequency",
+        "Node PADM runs at every this many evaluated open nodes (the switch "
+        "is bilevel_padm_node)",
+        advanced, &bilevel_padm_node_frequency, 1, 50, kHighsIInf);
+    records.push_back(record_int);
+
+    record_bool = new OptionRecordBool(
+        "bilevel_verbose",
+        "Writes the verbose run log of a bilevel solve: the diagnostic lines "
+        "and the expanded configuration banner (the command line's -V)",
+        advanced, &bilevel_verbose, false);
+    records.push_back(record_bool);
 
     record_double = new OptionRecordDouble(
         "mip_rel_gap",

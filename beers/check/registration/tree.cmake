@@ -32,7 +32,7 @@ beers_test(NAME beers_unit_root_solve_limits COMMAND beers-test-root-solve-limit
   TIMEOUT 120 TIMING)
 
 # A MIP solve with output_flag=false writes nothing to std::cout, also
-# under BEERS_VERBOSE: the PADM lanes solve their MIP blocks silenced on
+# in the verbose log: the PADM lanes solve their MIP blocks silenced on
 # their own threads, and two of them writing the [root-timing] block at
 # once corrupted the heap (issue #445).  Control: output_flag=true prints
 # the block.
@@ -542,7 +542,7 @@ endif()
 foreach(_mode IN ITEMS async barrier)
   beers_test(NAME "beers_node_hook_parallel_${_mode}"
     COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_node_hook_parallel.py"
-            ${_mode} "$<TARGET_FILE:beers-test-padm-node-freq>"
+            ${_mode} "$<TARGET_FILE:beers>"
             "${BEERS_INSTANCE_ROOT}"
     PROCESSORS 2)
 endforeach()

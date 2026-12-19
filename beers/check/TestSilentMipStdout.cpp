@@ -1,19 +1,19 @@
 // A MIP solve with output_flag=false writes nothing to std::cout, also
-// under BEERS_VERBOSE and BEERS_NODE_PROFILE (issue #445).
+// in the verbose log and under BEERS_NODE_PROFILE (issue #445).
 //
 // The root PADM lanes solve MIP blocks on their own threads, each a
 // top-level Highs with output_flag=false, and nothing redirects std::cout
 // around them: every solver inside the root heuristics is silent by its own
 // setting.  The [root-timing] block of such a solve used to go to raw
-// std::cout under BEERS_VERBOSE; while the root pass still pointed std::cout
+// std::cout in the verbose log; while the root pass still pointed std::cout
 // at an ostringstream, two blocks finishing their roots at once grew that
 // buffer from two threads: glibc's "corrupted size vs. prev_size while
 // consolidating" at -j 4.  The contract that rules out any such race needs
 // no sanitizer: a silenced solve does not touch std::cout.
 //
 // Control: the same MIP with output_flag=true prints the [root-timing]
-// block and the [node-profile] summary to std::cout, so the capture and
-// both switches are live.
+// block and the [node-profile] summary to std::cout, so the capture, the
+// verbose log and the switch are live.
 // Then the silenced solve once on this thread and twice at once on two
 // threads (the lane shape): the capture stays empty.
 #include <cmath>
@@ -26,6 +26,7 @@
 #include <thread>
 
 #include "beers/lp_data/Highs.h"
+#include "beers/util/env_flag.hpp"
 #include "TestUtil.hpp"
 
 namespace {
@@ -95,7 +96,8 @@ bool solve(bool output) {
 }  // namespace
 
 int main() {
-  setenv("BEERS_VERBOSE", "1", 1);
+  // The verbose log for every solve below, on every thread.
+  const beers::util::VerboseScope verbose(true);
   setenv("BEERS_NODE_PROFILE", "1", 1);
   std::ostringstream sink;
   std::streambuf* const old = std::cout.rdbuf(sink.rdbuf());
@@ -123,7 +125,7 @@ int main() {
         "every solve ends Optimal");
   check(loud.find("[root-timing]") != std::string::npos,
         "control: output_flag=true prints the [root-timing] block to "
-        "std::cout under BEERS_VERBOSE");
+        "std::cout in the verbose log");
   check(loud.find("[node-profile]") != std::string::npos,
         "control: output_flag=true prints the [node-profile] summary to "
         "std::cout under BEERS_NODE_PROFILE");
