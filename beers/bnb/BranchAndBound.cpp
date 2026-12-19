@@ -1049,3 +1049,275 @@ void BranchAndBound::setProfiling(HighsProfiling* profiling) {
   assert(profiling);
   this->profiling_ = profiling;
 }
+
+// The work W at the end of the first root evaluation (its internal restarts
+// included; a tree restart's root counts as tree work).
+void BranchAndBound::noteRootEndWork() {
+  if (mipdata_->counters_.solve_work.root_end < 0.0) {
+    mipdata_->counters_.solve_work.root_end = mipdata_->solveWork().total();
+    // The heuristic ledger's phase change: the tree allowance from here.
+    if (!submip && callback_ && callback_->mip_heuristic_hook) {
+      callback_->mip_heuristic_hook->noteSolveWork(
+          mipdata_->counters_.solve_work.root_end /
+          beers::util::det_ticks_per_sec());
+      callback_->mip_heuristic_hook->noteRootEnd();
+    }
+  }
+}
+
+// Verify the reported original-space solution against the ORIGINAL model's
+// complementarity pairs, storing the counts in
+// complementarity_num_violated_ / complementarity_violation_.  Returns true
+// when the model HAS pairs but the solution could not be lined up against the
+// original columns, i.e. the check never ran -- the caller fails closed on
+// that, exactly as on a real violation.
+bool BranchAndBound::verifyComplementarityInOriginalSpace(bool havesolution) {
+// Cleared before the check below so the values can never be stale from an
+// earlier cleanupSolve on this object -- they now feed the model status,
+// not just a log line.
+complementarity_num_violated_ = 0;
+complementarity_violation_ = 0.0;
+// Verify the original-space solution against the ORIGINAL model's
+// complementarity pairs (column- and row-based).  The search checks pairs
+// in the presolved space; a violation here means a presolve reduction or
+// pair remapping lost a complementarity, so warn loudly.
+// A model WITH pairs whose solution we cannot line up against the original
+// columns has not been verified at all.  Leaving complementarity_violation_
+// at 0 in that case reports "no violation" for a check that never ran, so
+// record it and fail closed below.
+const bool have_orig_pairs = orig_model_->bilevel_.hasComplementarityPairs();
+bool complementarity_unverified =
+    havesolution && have_orig_pairs &&
+    (HighsInt)solution_.size() != orig_model_->num_col_;
+if (complementarity_unverified)
+  highsLogUser(options_mip_->log_options, HighsLogType::kWarning,
+               "cannot verify complementarity: solution has %d entries but "
+               "the original model has %d columns\n",
+               (int)solution_.size(), (int)orig_model_->num_col_);
+if (havesolution && (HighsInt)solution_.size() == orig_model_->num_col_ &&
+    have_orig_pairs) {
+  // Same tolerance and measure as the search's acceptance gate
+  // (complementarityFeasible): a pair holds when one part is zero to
+  // within mip_feasibility_tolerance, i.e. min(|a|,|b|) <= ctol.  Each part
+  // is a bound or row residual, so this is the row/bound feasibility test of
+  // the disjunction, in the same units.  The product |a*b| is deliberately
+  // not tested: it mixes the units of both parts and flags complementary
+  // points whose dual is large.
+  const double ctol = options_mip_->mip_feasibility_tolerance;
+  HighsInt num_viol = 0;
+  double max_viol = 0.0;
+  HighsInt max_viol_first = -1, max_viol_second = -1;
+  double max_viol_a = 0.0, max_viol_b = 0.0;
+  const auto& orig_pairs = orig_model_->bilevel_.pairs;
+  const auto& orig_row_pairs = orig_model_->bilevel_.row_pairs;
+  // Row activities from calculateRowValuesQuad: the activities
+  // solutionFeasible judged this point on when it was accepted (every
+  // original-space caller passes calculateRowValuesQuad values, or none).  A
+  // plain-double product drifts by several ulps on a long row with large
+  // terms, and at |b| ~ 1e10 one ulp exceeds the 1e-6 tolerance, so the
+  // final check could otherwise overturn a point the incumbent gate
+  // accepted, or pass one it rejected (issue #38).
+  std::vector<double> activity;
+  size_t num_row_pairs_checked = 0;
+  if (!orig_row_pairs.empty() &&
+      calculateRowValuesQuad(*orig_model_, solution_, activity) !=
+          HighsStatus::kOk) {
+    // Not checked at all (release builds, a row-wise matrix -- sizes are
+    // guarded above): fail closed, as for a size mismatch.
+    complementarity_unverified = true;
+    highsLogUser(options_mip_->log_options, HighsLogType::kWarning,
+                 "cannot verify row complementarity: row activities of the "
+                 "original model could not be computed\n");
+  } else if (!orig_row_pairs.empty()) {
+    num_row_pairs_checked = orig_row_pairs.size();
+  }
+  // Column pairs on the original columns of the pair itself.
+  using ColSite = OriginalPairSite<HighsLp::ComplementarityPair>;
+  auto locateCol = [&](size_t i) -> ColSite {
+    ColSite site;
+    const auto& pair = orig_pairs[i];
+    if (pair.first >= (HighsInt)solution_.size() ||
+        pair.second >= (HighsInt)solution_.size())
+      return site;
+    site.pair = &pair;
+    site.value = pair.first;
+    site.dual = pair.second;
+    return site;
+  };
+  // Row pairs: the residual is measured from the pair's stored reference
+  // bound -- this loop runs in the ORIGINAL model space, where the
+  // registration snapshot is authoritative.
+  using RowSite = OriginalPairSite<HighsLp::ComplementarityRowPair>;
+  auto locateRow = [&](size_t k) -> RowSite {
+    RowSite site;
+    const auto& pair = orig_row_pairs[k];
+    const HighsInt row = pair.first;
+    if (row < 0 || row >= orig_model_->num_row_ ||
+        pair.second >= (HighsInt)solution_.size())
+      return site;
+    site.pair = &pair;
+    site.value = row;
+    site.dual = pair.second;
+    return site;
+  };
+  // The verdict is solutionFeasible's (complPairViolation); `a` is the
+  // pair's primal side, the residual from its reference bound (== value for
+  // the historic lower-side-at-zero pairs).
+  forEachOriginalSpacePair(
+      orig_pairs.size(), num_row_pairs_checked, solution_.data(),
+      activity.data(), locateCol, locateRow,
+      [&](bool is_row, size_t index, double value, double bound_val,
+          bool at_upper, double dual) {
+        const double a = complPairResidual(at_upper, bound_val, value);
+        const double viol =
+            complPairViolation(value, bound_val, at_upper, dual, ctol);
+        if (viol > ctol) {
+          ++num_viol;
+          if (viol > max_viol) {
+            max_viol = viol;
+            max_viol_first = is_row ? orig_row_pairs[index].first
+                                    : orig_pairs[index].first;
+            max_viol_second = is_row ? orig_row_pairs[index].second
+                                     : orig_pairs[index].second;
+            max_viol_a = a;
+            max_viol_b = dual;
+          }
+        }
+      });
+  // Stored unconditionally (0 if no violations) so it always has a
+  // meaningful value for solvingReport's Solution status block, not
+  // just when something is wrong.
+  complementarity_num_violated_ = num_viol;
+  complementarity_violation_ = max_viol;
+  if (num_viol > 0)
+    highsLogUser(options_mip_->log_options, HighsLogType::kWarning,
+                 "MIP solution violates %d complementarity pair(s) of the "
+                 "original model (max violation %g, at pair "
+                 "col/row=%d,col=%d with terms %g and %g)\n",
+                 (int)num_viol, max_viol, (int)max_viol_first,
+                 (int)max_viol_second, max_viol_a, max_viol_b);
+}
+  return complementarity_unverified;
+}
+
+// The search accepted a point as incumbent iff its upper bound is finite:
+// upper_bound and the stored solution change together only in
+// BranchAndBoundData::addIncumbent and the start-solution check.
+// mipdata_->incumbent is NOT equivalent (runSetup seeds it from any stored
+// point, feasible or not).
+bool BranchAndBound::hasAcceptedIncumbent() const {
+  return mipdata_ && mipdata_->upper_bound < kHighsInf;
+}
+
+// Bilevel models: a kOptimal set from a stored point the search never
+// accepted (restart presolve, objective_bound cutoff) and that fails the
+// original-space check claims a solution there is none of; decide it as if
+// no status had been set (kInfeasible, or kSolveError on a failed pair).
+void BranchAndBound::withdrawUnacceptedPairOptimum(bool feasible,
+                                                   bool search_incumbent) {
+  const bool pair_model = orig_model_->bilevel_.hasComplementarityPairs();
+  if (pair_model && modelstatus_ == HighsModelStatus::kOptimal &&
+      !search_incumbent && !feasible)
+    modelstatus_ = HighsModelStatus::kNotset;
+}
+
+// A node the tree closed without an LP answer (NodeSearch::branch, a node
+// with every pair and integer column fixed): an exhausted tree proves neither
+// optimality nor infeasibility unless the incumbent is within the
+// optimality limit of that node's bound.
+void BranchAndBound::markIncompleteSearch(bool feasible, bool havesolution) {
+  const double unsolved_lb =
+      mipdata_->unsolved_node_lb_.load(std::memory_order_relaxed);
+  if (unsolved_lb < kHighsInf &&
+      (modelstatus_ == HighsModelStatus::kNotset ||
+       modelstatus_ == HighsModelStatus::kInfeasible) &&
+      !(feasible && havesolution &&
+        unsolved_lb >= mipdata_->optimality_limit)) {
+    highsLogUser(options_mip_->log_options, HighsLogType::kWarning,
+                 "A node with lower bound %g was closed without an LP "
+                 "answer: the search is incomplete\n",
+                 unsolved_lb + model_->offset_);
+    modelstatus_ = HighsModelStatus::kUnknown;
+  }
+}
+
+// kUnboundedOrInfeasible says that presolve found a dual infeasibility, or
+// that the root LP was unbounded before any incumbent existed.  It decides
+// nothing: the bilevel solver used to read it as "Infeasible" and so called
+// an unbounded bilevel problem, and one with a finite optimum behind an
+// unbounded relaxation, infeasible (issue #156).  Solving the relaxation
+// once more, without presolve and with the run's simplex, tells the two
+// apart.  The request asks for the primal simplex from the slack basis; the
+// Beers LP engine answers a cold primal request on its own path (kAuto, see
+// methodFor in BeersSimplexOwnEngine.cpp), which may be the dual path.
+// Either way the answer is Infeasible only with the simplex's
+// infeasibility proof, and
+// then the bilevel problem is infeasible too, and Unbounded only with an
+// unbounded direction from a feasible point: the relaxation is unbounded,
+// which the solver reports as such without a verdict on the bilevel
+// problem.  The relaxation
+// is orig_model_ with complementarity and integrality dropped: every point
+// the MIP could accept lies in it.  A stop on the clock reports the time
+// limit; any other outcome leaves the verdict undecided.
+//
+// Bilevel models only, and never in a sub-MIP: stock HiGHS keeps its
+// verdict.  The solve happens only on this (rare) status, so it costs
+// nothing elsewhere.
+void BranchAndBound::decideUnboundedOrInfeasible() {
+  if (modelstatus_ != HighsModelStatus::kUnboundedOrInfeasible || submip ||
+      !orig_model_->bilevel_.from_bilevel_driver())
+    return;
+  const double t0 = timer_.read();
+  const double tl = options_mip_->time_limit;
+  const double remaining = tl < kHighsInf ? tl - t0 : kHighsInf;
+  LpStatus status = LpStatus::kNotSolved;
+  if (remaining > 0) {
+    // The run's simplex solver (bilevel_simplex_solver), as every auxiliary
+    // LP of the MIP solver.
+    std::unique_ptr<BeersObjectLp> lp(new BeersObjectLp());
+    lp->selectSimplexSolver(*options_mip_);
+    LpSettings settings;
+    settings.output = LpToggle::kOff;
+    settings.threads = LpThreads::kSerial;
+    settings.primal_feasibility_tolerance =
+        options_mip_->primal_feasibility_tolerance;
+    settings.dual_feasibility_tolerance =
+        options_mip_->dual_feasibility_tolerance;
+    HighsLp relaxation = *orig_model_;
+    relaxation.integrality_.clear();
+    relaxation.bilevel_ = decltype(relaxation.bilevel_)();
+    LpSolveRequest request;
+    request.start = LpStart::kCold;
+    request.method = LpMethod::kPrimalSimplex;
+    request.presolve = LpToggle::kOff;
+    if (remaining < kHighsInf) request.time_limit = remaining;
+    LpSolveResult result;
+    if (lp->configure(settings) != LpReturn::kError &&
+        lp->loadLp(std::move(relaxation)) == LpReturn::kOk &&
+        lp->solve(request, result) != LpReturn::kError)
+      status = result.status;
+  } else {
+    status = LpStatus::kTimeLimit;
+  }
+  const char* verdict = "undecided";
+  switch (status) {
+    case LpStatus::kInfeasible:
+      modelstatus_ = HighsModelStatus::kInfeasible;
+      verdict = "infeasible";
+      break;
+    case LpStatus::kUnbounded:
+      modelstatus_ = HighsModelStatus::kUnbounded;
+      verdict = "unbounded";
+      break;
+    case LpStatus::kTimeLimit:
+      modelstatus_ = HighsModelStatus::kTimeLimit;
+      verdict = "undecided at the time limit";
+      break;
+    default:
+      break;
+  }
+  highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
+               "Infeasible or unbounded: the relaxation is %s (%s, re-solved "
+               "without presolve, %.2fs)\n",
+               verdict, lpStatusToString(status), timer_.read() - t0);
+}
