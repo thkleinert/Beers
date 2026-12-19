@@ -32,6 +32,13 @@
 using beers_test::check;
 using Options = beers::core::Solver::Options;
 
+// A decimal comma and digit groups of three.
+struct CommaPunct : std::numpunct<char> {
+  char do_decimal_point() const override { return ','; }
+  char do_thousands_sep() const override { return '.'; }
+  std::string do_grouping() const override { return "\3"; }
+};
+
 static std::string banner(const Options& options) {
   std::ostringstream out;
   beers::util::set_log_stream(&out);
@@ -164,9 +171,13 @@ int main() {
       if (comma) break;
     }
     if (!comma) {
-      std::locale::global(std::locale::classic());
-      std::printf("skip: no comma-decimal locale is installed\n");
-    } else {
+      // No named one installed: a comma decimal point and digit grouping
+      // in the global C++ locale (the C locale stays "C").
+      std::printf("no comma-decimal locale is installed: the C++ locale "
+                  "gets a comma decimal point\n");
+      std::locale::global(std::locale(std::locale::classic(), new CommaPunct));
+    }
+    {
       Options local;
       check(local.setOptionValue("time_limit", 2.5) == HighsStatus::kOk &&
                 local.setOptionValue("mip_rel_gap", seventeen) ==
