@@ -5,9 +5,10 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of Highs for its simplex solver: the solver's class and shared
-// data, its solution vectors, basis tags and kept starts, the crossed bounds
-// of its last solve, and the re-solve path with its request and answer.
+// Members of Highs for re-solving through its simplex solver: the re-solve
+// path with its request and answer, and the state it works on: the
+// solver's class and shared data, its solution vectors, basis tags and
+// kept starts, the crossed bounds of its last solve.
 // beers/lp_data/Highs.cpp holds selectSimplexSolver, the one place outside
 // the simplex interface that constructs a simplex solver on ekk_instance_
 // (test beers_simplex_interface_access).

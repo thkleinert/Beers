@@ -153,7 +153,7 @@ set(highs_sources
     ../beers/lp_data/RetiredEnvironment.cpp
     ../beers/lp_data/HighsBilevel.cpp
     ../beers/lp_data/SolverLogSink.cpp
-    ../beers/lp_data/HighsSimplexSolve.cpp
+    ../beers/lp_data/HighsResolve.cpp
     ../third_party/highs/highs/lp_data/HighsCallback.cpp
     ../third_party/highs/highs/lp_data/HighsDebug.cpp
     ../third_party/highs/highs/lp_data/HighsInfo.cpp
