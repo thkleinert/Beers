@@ -1302,6 +1302,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- `solver_options.md` and `parallel_tree_search.md` said that the parallel
+  root probe pass (`bilevel_parallel_root_probe`) and the parallel tree
+  run at `-j >= 2` only "in wall mode". Since 2026-11-20 both also run
+  with tick budgets, as the row of `bilevel_parallel_tree` already said.
 - `beers_interKP-400-100-5-5_miplp_j4_incumbent_restart` no longer depends
   on thread timing (issue #491): the test turns off the root probe's
   parallel pass, whose own threads made the trees after each restart vary,
