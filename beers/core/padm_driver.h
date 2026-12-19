@@ -259,7 +259,7 @@ namespace beers
         // point; < 0: none
         Real point_cap = Real(-1);
         bool record_warm = false;           // Parameters::record_warm_state
-        // Parameters::max_iteration; < 0: options' padm_root.max_iteration
+        // Parameters::max_iteration; < 0: kRootPadmMaxIteration
         // (node: 20)
         IntValue max_iteration = -1;
         // terminate_first_feasible / objective_cut from the PADM mode

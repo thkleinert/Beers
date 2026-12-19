@@ -283,7 +283,7 @@ namespace beers
         padm_options
           .time_limit(wall_cap)
           .tick_limit(budget_ticks)
-          .max_iteration(IntValue(options_.padm_root.max_iteration))
+          .max_iteration(IntValue(kRootPadmMaxIteration))
           .initial_penalty_param(penalty0)
           .terminate_first_feasible(options_.padm_root.mode == 1)
           .objective_cut(options_.padm_root.mode == 3)
@@ -335,10 +335,8 @@ namespace beers
         // only stall.
         padm_.padm_penalty0_ = padm_penalty(true).open;
 
-        // A library caller's -P time limit is the run's own cap.
-        Real time_cap = options_.padm_root.time_limit > Real(0)
-          ? std::min(grant.cap, options_.padm_root.time_limit) : grant.cap;
-        time_cap = budget_.heur_budget(time_cap, options_.limits.padm_floor, data_out);
+        const Real time_cap =
+          budget_.heur_budget(grant.cap, options_.limits.padm_floor, data_out);
         const Real point_cap =
           grant.account == HeuristicLedger::Account::kN ? grant.p_left
                                                         : Real(-1);
@@ -731,10 +729,8 @@ namespace beers
         // heuristic ledger").
         L.grant = budget_.ledger.admit(
           point_in_hand, options_.limits.padm_floor, std::numeric_limits<Real>::infinity());
-        Real cap = L.grant.cap;
-        if (options_.padm_root.time_limit > Real(0))
-          cap = std::min(cap, options_.padm_root.time_limit);
-        L.time_cap = budget_.heur_budget(cap, options_.limits.padm_floor, data_out);
+        L.time_cap =
+          budget_.heur_budget(L.grant.cap, options_.limits.padm_floor, data_out);
         L.effort_left = budget_.bnb_time_left(data_out);
         L.wall_anchor = std::chrono::steady_clock::now();
         L.wall_left = budget_.wall_left(data_out);
