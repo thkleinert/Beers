@@ -97,7 +97,6 @@ they are; a refit is a measured change of its own.
 | constant | value | read at | fitted on |
 |---|---|---|---|
 | `kBeersLpTickScale` | 0.59 | `lp_iface/BeersLpEditLog.h`, `BeersLpRoute.cpp` `chargeEffort` | native wall per tick |
-| `kBeersLpTickCap`, `kBeersLpTickCapMinIterations` | see header | `BeersLpEditLog.h`, `BeersLpRoute.cpp` `chargeEffort` (cap against the backend's observed native ticks per iteration) | tuned native ticks per iteration |
 | cleanup-lane charge (`WorkMeter`, unscaled) | -- | `BeersLpCleanupLane.cpp` | tuned native ticks per wall second on the median cleanup tree |
 | `kAuxTicksPerScanEntry`, `kAuxTicksPerPresolveWork`, `kAuxTicksPerPostsolveWork`, `kAuxTicksPerLoadEntry`, `kAuxTicksPerLoadCall` | 0.36, 39, 0.85, 15, 980 | `BeersObjectLp.h` (`effort`, `noteLoad`) | tuned ticks the auxiliary LPs book per wall second |
 | PADM policy weights (`kBuildTicksPerPolicyTick`, `kPolicyTicksPerScanEntry`, `kPolicyTicksPerPresolveWork`, `kPolicyTicksPerPostsolveWork`) | 64, 0.25, 26, 0.73 | `beers/lp_iface/BeersObjectLp.h` (`blockWorkOf`) | tuned PADM block-solve wall |

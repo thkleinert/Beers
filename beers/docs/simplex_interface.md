@@ -182,12 +182,12 @@ unbounded-or-infeasible verdict). The built-in ignores the kind.
 The basis solves keep the built-in's densities: the dense solves use 1,
 the unit-vector row solves the built-in's own estimate.
 
-Still built-in-shaped, for the second implementation to honour or change:
+Still built-in-shaped, which the engine implementation honours:
 
 - `solve` and `formBasisAndFactor` take the
   `HighsLpSolverObject`, which still carries the built-in's instance
-  (`ekk_instance_`, read by `solveLpSimplex`); that field is to be removed
-  when the second implementation arrives.
+  (`ekk_instance_`, read by `solveLpSimplex`); that field can go once the
+  built-in owns its `HEkk` (below).
 - The ray records are the built-in's `HighsRayRecord`, returned as mutable
   references that the object writes computed ray values into; around the
   cost change of the dual-ray re-solve the object saves and restores the
