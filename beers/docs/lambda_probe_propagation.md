@@ -269,7 +269,7 @@ companion that changes the trajectory, the stale capacity cap, was negative
 at campaign scale.  The propagation has neither; numbers in
 [measured negatives](measured_negatives.md#lambda-probe-propagation-behaviour-levers-2026-10-25).
 
-### Applying and undoing deductions (measured, nothing shipped)
+### Applying and undoing deductions (measured, not adopted)
 
 On the OR cells the probe's deductions fall mostly on dual columns that
 appear in every stationarity row: on OR10x500-0.50_10 (seed 0) 88.9M forward
@@ -378,7 +378,7 @@ fingerprints and engine counters identical):
   (156M over 30 runs, 15 instances x 2 seeds): all of its pairs were
   dirty, and the per-column lists equalled the walk on all 1.29G calls.
 
-Same-conditions census after the changes (seed 0, apply + undo, base -> new):
+Same-conditions census (seed 0, apply + undo, without -> with the changes):
 OR10x500 16.8 -> 15.1 s (0.896), OR5x500 0.923, OR5x250 0.899, OR30x500
 0.902, sento1 0.962, pb6 0.937, sp98ic 0.942; markPropagate 1.56 -> 1.24 s,
 per-call part 1.76 -> 1.36 s, objective propagation 0.37 -> 0.06 s,
@@ -471,11 +471,11 @@ length threshold lowered to 8 to drive the path through short rows with
 deductions: 19 instances, 3.7M anchored scans, 73k deductions, 0
 mismatches); a second shadow re-ran the full pair loop after every
 candidate scan (18 instances, 1.7G skipped pairs, 0 candidate-list or
-count mismatches).  Base vs final: lp-lp runs with probe fingerprints 55/55
+count mismatches).  Without vs with the changes: lp-lp runs with probe fingerprints 55/55
 identical (11 instances x seeds 0-4), `-r mip-lp` and plain HiGHS check
 models 30/30, plain HiGHS on six HPR models 6/6.
 
-Same-conditions census (seed 0, base -> new): sp98ic B&B 212.8 -> 173.8 s,
+Same-conditions census (seed 0, without -> with the changes): sp98ic B&B 212.8 -> 173.8 s,
 probe 42.4 -> 12.2 s, row scans 31.4 -> 4.1 s, candidate scan 7.1 -> 2.8 s;
 sp97ar candidate scan 10.2 -> 7.1 s (the scan visits 7.9 % / 13.6 % of
 the pairs; the rest of its time is those pairs' loads); the other five
