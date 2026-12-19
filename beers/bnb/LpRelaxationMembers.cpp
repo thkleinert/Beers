@@ -460,7 +460,7 @@ void HighsLpRelaxation::setBeersLpHeuristicLp() {
 void HighsLpRelaxation::keepModelFreeSides(HighsInt num, const HighsInt* cols,
                                            HighsInt from, double* lower,
                                            double* upper) {
-  using FreeSides = beers::mip::FreeSideState;
+  using FreeSides = beers::bnb::FreeSideState;
   const HighsLp& model = *mipsolver.model_;
   const auto& pairs = model.bilevel_.pairs;
   const auto& row_pairs = model.bilevel_.row_pairs;
@@ -585,7 +585,7 @@ bool HighsLpRelaxation::rowBoundsLocallyModified(
 }
 
 void HighsLpRelaxation::recordCouplingStats() const {
-  beers::mip::SeparationDiagnostics* diag = mipsolver.separation_diagnostics_;
+  beers::bnb::SeparationDiagnostics* diag = mipsolver.separation_diagnostics_;
   if (diag == nullptr || !diag->coupling.enabled) return;
   // Side-thread copies solve probe LPs, not real node bounds.
   if (shared_writes_.side_thread) return;
@@ -640,7 +640,7 @@ void HighsLpRelaxation::recordCouplingStats() const {
   }
 
   // Tree workers and sub-MIPs record into the one object of the solve.
-  beers::mip::CouplingStats& S = diag->coupling;
+  beers::bnb::CouplingStats& S = diag->coupling;
   std::lock_guard<std::mutex> guard(S.mu);
   if (!have_basis) ++S.no_basis;
   S.total_cut_rows += cut_rows;

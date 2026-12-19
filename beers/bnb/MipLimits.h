@@ -20,7 +20,7 @@
 class HighsTimer;
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // The state of the memory stops and their latches.  The latch operations
 // are the methods below; HighsMipSolverData::memoryStop raises the stop with
@@ -96,7 +96,7 @@ struct MipLimits {
                               const HighsTimer& timer) const;
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_MIP_LIMITS_H_

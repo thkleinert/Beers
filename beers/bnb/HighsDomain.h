@@ -393,7 +393,7 @@ class HighsDomain {
 
   // complmarks = false skips the complementarity dirty marks (backtrack()
   // for an entry whose marks are known to be set, see
-  // beers::mip::ComplPropagationQueue::marksLivePos)
+  // beers::bnb::ComplPropagationQueue::marksLivePos)
   double doChangeBound(const HighsDomainChange& boundchg,
                        bool complmarks = true);
   // Row-active branching helpers (mirror the column path for row bounds).
@@ -455,7 +455,7 @@ class HighsDomain {
   bool recordRedundantRows_ = false;
 
   // The complementarity propagation queue (beers/bnb/ComplPropagationQueue.h).
-  beers::mip::ComplPropagationQueue complQueue_;
+  beers::bnb::ComplPropagationQueue complQueue_;
   HighsInt stackWatchPos_ = -1;
 
   // Anchored scans of long model rows.  A model row of at least
@@ -577,7 +577,7 @@ class HighsDomain {
         rowLowerPos_(other.rowLowerPos_),
         rowUpperPos_(other.rowUpperPos_),
         branchPos_(other.branchPos_),
-        complQueue_(beers::mip::ComplPropagationQueue::keptByCopy(
+        complQueue_(beers::bnb::ComplPropagationQueue::keptByCopy(
             other.complQueue_)),
         col_lower_(other.col_lower_),
         col_upper_(other.col_upper_),
@@ -620,7 +620,7 @@ class HighsDomain {
     rowUpperPos_ = other.rowUpperPos_;
     branchPos_ = other.branchPos_;
     complQueue_ =
-        beers::mip::ComplPropagationQueue::keptByCopy(other.complQueue_);
+        beers::bnb::ComplPropagationQueue::keptByCopy(other.complQueue_);
     stackWatchPos_ = -1;
     anchoredRowsClear();
     col_lower_ = other.col_lower_;
@@ -748,7 +748,7 @@ class HighsDomain {
     // supportcase19); complEnsureAdjacency rebuilds it on any pair remap.
     if (!mipsolver->model_->bilevel_.pairs.empty()) {
       complEnsureAdjacency();
-      const beers::mip::ComplPairAdjacency& adj = *complQueue_.adj;
+      const beers::bnb::ComplPairAdjacency& adj = *complQueue_.adj;
       for (HighsInt i : changedcols_)
         if (changedcolsflags_[i] == 2 && i < adj.num_col &&
             adj.colStart[i + 1] > adj.colStart[i])

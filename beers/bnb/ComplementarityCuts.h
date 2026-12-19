@@ -34,7 +34,7 @@
 #include "mip/HighsSeparator.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 class ComplementarityCuts : public HighsSeparator {
   // Adaptive kill-switch for node-cut globalization: during the probing
@@ -164,7 +164,7 @@ class ComplementarityCuts : public HighsSeparator {
       : HighsSeparator(mipsolver, "Separation: Complementarity") {}
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif

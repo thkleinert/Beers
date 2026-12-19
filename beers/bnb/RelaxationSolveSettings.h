@@ -18,7 +18,7 @@
 #include "lp_data/HConst.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 struct RelaxationSolveSettings {
   // Sticky LP configuration, written into the solver object's options
@@ -53,7 +53,7 @@ struct RelaxationSolveSettings {
   }
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_RELAXATION_SOLVE_SETTINGS_H_

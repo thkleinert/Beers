@@ -14,7 +14,7 @@
 #include "beers/bnb/HighsDomain.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 void PairRestartState::clearCheck() {
   check_decided_pairs = 0;
@@ -45,5 +45,5 @@ bool PairRestartState::cutoffCheckApplies(const HighsLp& model,
          0.01 * kDecidedPercent * double(model.num_col_);
 }
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers

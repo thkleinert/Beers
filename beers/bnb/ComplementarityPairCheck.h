@@ -17,7 +17,7 @@
 #include <cstddef>
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // A pair's primal side: the residual of the column value or row activity
 // `value` from the pair's reference bound `bound` on its at_upper side (see
@@ -135,7 +135,7 @@ void forEachOriginalSpacePair(std::size_t num_col_pairs,
   }
 }
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_COMPLEMENTARITY_PAIR_CHECK_H_

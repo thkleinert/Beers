@@ -78,7 +78,7 @@ class HighsMipWorker {
   double upper_limit;
   double optimality_limit;
 
-  // The stock heuristic call this worker runs (beers::mip::
+  // The stock heuristic call this worker runs (beers::bnb::
   // StockHeuristicScope): what its sub-MIPs may still spend, in LP work
   // units (+inf: no ledger cap); the work of its sub-MIPs
   // (beers::util::mip_solve_work); the LP iterations its sub-MIPs booked

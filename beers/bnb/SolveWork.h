@@ -44,7 +44,7 @@
 #include <vector>
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // The accounts of one tree worker's LPs (HighsLpRelaxation::setWorkTally):
 // the joint LP, the face lane, the lambda clean-up and the leaf lambda
@@ -109,7 +109,7 @@ struct SolveWork {
   double root_end = -1.0;
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_SOLVE_WORK_H_

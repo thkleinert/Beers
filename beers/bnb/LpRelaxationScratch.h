@@ -20,7 +20,7 @@
 #include "util/HighsSparseMatrix.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 struct LpRelaxationScratch {
   // computeBasicDegenerateDuals: candidate columns (~col for the upper side)
@@ -41,7 +41,7 @@ struct LpRelaxationScratch {
   }
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_LP_RELAXATION_SCRATCH_H_

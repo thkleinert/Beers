@@ -98,7 +98,7 @@ void HighsMipSolverData::publishTreeSnapshot(const int solution_source,
 // '|' borders as dim thin rules, so the column names are what the eye reads.
 // Same columns, same widths ("│" is one column); piped output keeps the
 // ASCII form.
-beers::mip::DisplayHeader HighsMipSolverData::displayHeader(
+beers::bnb::DisplayHeader HighsMipSolverData::displayHeader(
     const std::string& hdr0, const std::string& hdr1) const {
   // The first header of a bilevel run sits right under the
   // Branch-and-bound title, as every block's rows do under theirs.
@@ -117,21 +117,21 @@ beers::mip::DisplayHeader HighsMipSolverData::displayHeader(
   const std::string h0 =
       styled_hdr ? beers::util::log_dim(rules(hdr0, false)) : hdr0;
   const std::string h1 = styled_hdr ? rules(hdr1, true) : hdr1;
-  return beers::mip::DisplayHeader{under_title ? "" : "\n", h0, h1};
+  return beers::bnb::DisplayHeader{under_title ? "" : "\n", h0, h1};
 }
 
-beers::mip::DisplayRowStyle HighsMipSolverData::displayRowStyle(
+beers::bnb::DisplayRowStyle HighsMipSolverData::displayRowStyle(
     const int solution_source) const {
   const bool styled = beers::util::log_styled() &&
                       mipsolver.model_->bilevel_.from_bilevel_driver();
   const std::string src_letter = solutionSourceToString(solution_source);
   const bool new_incumbent =
       src_letter.find_first_not_of(' ') != std::string::npos;
-  return beers::mip::DisplayRowStyle{styled, new_incumbent, src_letter};
+  return beers::bnb::DisplayRowStyle{styled, new_incumbent, src_letter};
 }
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 std::string DisplayRowStyle::src() const {
   return styled && new_incumbent ? beers::util::log_bold(src_letter)
@@ -147,5 +147,5 @@ std::string DisplayRowStyle::diag(const std::string& d) const {
   return styled ? beers::util::log_dim(d) : d;
 }
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers

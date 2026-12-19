@@ -15,7 +15,7 @@
 #include "beers/bnb/HighsMipSolverData.h"
 #include "beers/bnb/HighsMipWorker.h"
 
-using namespace beers::mip;
+using namespace beers::bnb;
 
 namespace beers {
 

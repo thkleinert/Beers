@@ -33,7 +33,7 @@ enum class BeersTestEntry { kRun = 0, kOptimizeLp };
 // former runAuxiliary): `threads` fitted to the calling thread's scheduler,
 // no intra-solve parallelism, then Highs::run().
 HighsStatus rawSerialRun(Highs& h) {
-  h.setOptionValue("threads", beers::mip::auxiliarySolveThreads());
+  h.setOptionValue("threads", beers::bnb::auxiliarySolveThreads());
   h.setOptionValue("parallel", kHighsOffString);
   return h.run();
 }

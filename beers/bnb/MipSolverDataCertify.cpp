@@ -19,7 +19,7 @@
 #include "lp_data/HighsLpUtils.h"
 #include "beers/bnb/HighsMipSolverData.h"
 
-using namespace beers::mip;
+using namespace beers::bnb;
 
 UserSolutionState::UserSolutionState()
     : user_solution_cleanup_worker_(new LambdaCleanupWorker()) {}
@@ -479,7 +479,7 @@ bool HighsMipSolverData::runCertificationRepair(HighsSolution& solution,
 }
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // The repair LP's settings.  Every setting has a neutral meaning; the
 // limits (wall time, work cap) are per solve (transformNewIntegerFeasible-
@@ -549,5 +549,5 @@ std::unique_ptr<BeersObjectLp> newRepairLp(
   return lp;
 }
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers

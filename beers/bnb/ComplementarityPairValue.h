@@ -15,7 +15,7 @@
 #include "util/HighsInt.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // One complementarity pair evaluated at a column solution.  The primal side
 // is the column's RESIDUAL from the pair's reference bound (column pairs --
@@ -59,7 +59,7 @@ struct ComplementarityPairValue {
   HighsBoundType row_boundtype = HighsBoundType::kLower;
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_COMPLEMENTARITY_PAIR_VALUE_H_

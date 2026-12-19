@@ -22,7 +22,7 @@
 class HighsDomain;
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 struct SharedWriteState {
   // Side-thread copy (a parallel root-probe worker): run/resolveLp must never
@@ -64,7 +64,7 @@ struct SharedWriteState {
   }
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_SHARED_WRITE_STATE_H_

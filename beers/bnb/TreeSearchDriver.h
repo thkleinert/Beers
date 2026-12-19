@@ -19,7 +19,7 @@
 #include "parallel/HighsParallel.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // The branch-and-bound tree search after a completed root evaluation:
 // worker management, the per-node steps (evaluate, prune, separate, dive,
@@ -143,7 +143,7 @@ class TreeSearchDriver {
   bool parallelArmed();
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif

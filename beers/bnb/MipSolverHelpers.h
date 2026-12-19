@@ -19,7 +19,7 @@
 #include "beers/bnb/HighsMipSolver.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // A bilevel run names two statuses its own way (issue #156): the target
 // stop as the solver reports it (Solver::exit_msg), and a ray as one of the
@@ -53,7 +53,7 @@ void reportRootTimingBlock(const HighsMipSolver& solver,
                            const double root_timing_setup,
                            const RootTimingBaseline& base);
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_MIP_SOLVER_HELPERS_H_

@@ -20,7 +20,7 @@
 #include "beers/bnb/SdRootAggregate.h"
 #include "beers/bnb/HighsMipSolverData.h"
 
-using namespace beers::mip;
+using namespace beers::bnb;
 
 // SD/EF finalization phase (see the header comment): the explicit tail of
 // runMipPresolve, so the pipeline reads presolve -> SD/EF finalization ->

@@ -136,7 +136,7 @@ class HighsPseudocost;
 class HighsOptions;
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 struct ComplBranchPointSolveState;
 
@@ -501,7 +501,7 @@ struct ComplBranchingState {
   std::vector<ComplBranchCandidate> promoted;
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif

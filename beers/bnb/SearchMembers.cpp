@@ -31,7 +31,7 @@
 #include "beers/bnb/HighsMipSolverData.h"
 #include "beers/bnb/HighsSearch.h"
 
-using namespace beers::mip;
+using namespace beers::bnb;
 
 void HighsSearch::setRelaxation(
     std::unique_ptr<beers::NodeRelaxation> relaxation) {
@@ -323,9 +323,9 @@ const beers::NodeSolveOutcome& HighsSearch::solveNodeRelaxation(
   const beers::NodeSolveOutcome* evaluated;
   {
     HighsLpRelaxation::PurposeScope mip_tree_scope(
-        tree_node ? lp : nullptr, &beers::mip::LpSolvePurpose::mip_tree);
+        tree_node ? lp : nullptr, &beers::bnb::LpSolvePurpose::mip_tree);
     HighsLpRelaxation::PurposeScope dive_scope(
-        dive_node ? lp : nullptr, &beers::mip::LpSolvePurpose::dive);
+        dive_node ? lp : nullptr, &beers::bnb::LpSolvePurpose::dive);
     evaluated = &relaxation_->evaluate(request);
   }
   return *evaluated;

@@ -26,7 +26,7 @@
 #include "util/HighsInt.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // Held once per HighsMipSolverData (its root_primal_); a sub-MIP constructs
 // its own at the initial values below.  No member is reset during a solve
@@ -79,7 +79,7 @@ struct RootPrimalState {
   bool clns_active_ = false;
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_ROOT_PRIMAL_STATE_H_

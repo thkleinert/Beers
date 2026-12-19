@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The decision-value gate of the complementarity probe pass
-///         (beers::mip::probeValueVerdict) on hand-made re-solve outcomes:
+///         (beers::bnb::probeValueVerdict) on hand-made re-solve outcomes:
 ///         when a base re-solve is LP-idle (Optimal, few iterations, the
 ///         checkpoint's objective), and how the gate groups re-solves,
 ///         withholds the verdict until the group's cascade is known, and
@@ -14,9 +14,9 @@
 #include "beers/bnb/ProbePass.h"
 #include "catch.hpp"
 
-using beers::mip::probeValueVerdict;
-using beers::mip::ProbeValueVerdict;
-using beers::mip::ProbeValueVerdictInput;
+using beers::bnb::probeValueVerdict;
+using beers::bnb::ProbeValueVerdict;
+using beers::bnb::ProbeValueVerdictInput;
 
 namespace {
 

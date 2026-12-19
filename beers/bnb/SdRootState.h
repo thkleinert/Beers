@@ -26,7 +26,7 @@
 #include "util/HighsInt.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // Held once per HighsMipSolverData (its sd_root_); a sub-MIP constructs its
 // own at the initial values below.  Written and read on the solving thread
@@ -72,7 +72,7 @@ struct SdRootState {
   bool sd_seed_root_lp = false;
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_SD_ROOT_STATE_H_

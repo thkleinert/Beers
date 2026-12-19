@@ -22,7 +22,7 @@
 #include "util/HighsInt.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // Held once per HighsMipSolverData (its display_).  Only the log and the
 // progress display read these members.
@@ -105,7 +105,7 @@ struct DisplayRowStyle {
   std::string diag(const std::string& d) const;
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_MIP_DISPLAY_H_

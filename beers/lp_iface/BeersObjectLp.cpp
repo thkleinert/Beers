@@ -527,7 +527,7 @@ LpReturn BeersObjectLp::applyThreadPolicy() {
   HighsStatus status = HighsStatus::kOk;
   // Applied at solve time, not restored; only an actual change is written.
   if (settings_.threads == LpThreads::kSerial) {
-    const HighsInt threads = beers::mip::auxiliarySolveThreads();
+    const HighsInt threads = beers::bnb::auxiliarySolveThreads();
     if (options.threads != threads)
       status = worseStatus(status, lp_.setOptionValue("threads", threads));
     if (options.parallel != kHighsOffString)

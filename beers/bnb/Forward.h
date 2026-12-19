@@ -14,7 +14,7 @@
 
 namespace beers {
 class NodeRelaxation;
-namespace mip {
+namespace bnb {
 class TreeSearchDriver;
 struct ComplBranchingState;
 struct ComplBranchCandidate;
@@ -29,7 +29,7 @@ struct ProbePassOutputs;
 struct ProbeProof;
 struct ReportRows;
 struct RootTimingBaseline;
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_FORWARD_H_

@@ -92,7 +92,7 @@ class HighsMipSolver {
   // run() creates in this solve's MIP data for a top-level solve, and the
   // starting solve's object for a sub-MIP (solveSubMip), so a sub-MIP's
   // counts appear in the report of the solve that started it.
-  beers::mip::SeparationDiagnostics* separation_diagnostics_ = nullptr;
+  beers::bnb::SeparationDiagnostics* separation_diagnostics_ = nullptr;
   const HighsBasis* rootbasis;
   const HighsPseudocostInitialization* pscostinit;
   const HighsCliqueTable* clqtableinit;
@@ -177,20 +177,20 @@ class HighsMipSolver {
   // The Beers sections of the solving report, each printed at its place in
   // solvingReport (see their definitions).
   void reportLogFooter() const;
-  void reportFlatTiming(const beers::mip::ReportRows& report,
+  void reportFlatTiming(const beers::bnb::ReportRows& report,
                         double total) const;
   void reportRootPhaseTiming() const;
-  void reportOpenNodes(const beers::mip::ReportRows& report,
+  void reportOpenNodes(const beers::bnb::ReportRows& report,
                        bool timeless_log) const;
-  void reportRejectedPoints(const beers::mip::ReportRows& report) const;
-  void reportNodeRelaxationRules(const beers::mip::ReportRows& report) const;
-  void reportSolveWork(const beers::mip::ReportRows& report) const;
-  void reportLpRoutes(const beers::mip::ReportRows& report) const;
-  void reportCuts(const beers::mip::ReportRows& report) const;
-  beers::mip::ReportRows reportRows() const;
+  void reportRejectedPoints(const beers::bnb::ReportRows& report) const;
+  void reportNodeRelaxationRules(const beers::bnb::ReportRows& report) const;
+  void reportSolveWork(const beers::bnb::ReportRows& report) const;
+  void reportLpRoutes(const beers::bnb::ReportRows& report) const;
+  void reportCuts(const beers::bnb::ReportRows& report) const;
+  beers::bnb::ReportRows reportRows() const;
   void reportPreparationTiming() const;
-  void reportVerboseLpIterations(const beers::mip::ReportRows& report) const;
-  void reportSyntheticTicks(const beers::mip::ReportRows& report) const;
+  void reportVerboseLpIterations(const beers::bnb::ReportRows& report) const;
+  void reportSyntheticTicks(const beers::bnb::ReportRows& report) const;
   // Bilevel models: turns a kUnboundedOrInfeasible verdict into kInfeasible
   // or kUnbounded by solving the relaxation once more without presolve
   // (complementarity and integrality relaxed).  See the definition.
@@ -266,7 +266,7 @@ class HighsMipSolver {
   // calls them (see their definitions): the [root-timing] baseline at its
   // start, the work mark at the end of the first root evaluation, and the
   // log's handover from the root block to the tree.
-  beers::mip::RootTimingBaseline rootTimingBaseline() const;
+  beers::bnb::RootTimingBaseline rootTimingBaseline() const;
   void noteRootEndWork();
   void logRootHandover();
   // The bilevel status rules of finalizeModelStatus, applied before
@@ -276,7 +276,7 @@ class HighsMipSolver {
   // The tree search (workers, per-node steps, sync, restart votes, the
   // barrier and asynchronous loops) is TreeSearchDriver, which reads
   // the solver's state directly.
-  friend class beers::mip::TreeSearchDriver;
+  friend class beers::bnb::TreeSearchDriver;
 };
 
 #include "beers/bnb/ComplementarityPairCheck.h"

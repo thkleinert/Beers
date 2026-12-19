@@ -22,10 +22,10 @@
 #include "beers/util/det_effort.hpp"
 #include "beers/bnb/HighsMipSolverData.h"
 
-using beers::mip::CutoffCheckInput;
-using beers::mip::CutoffCheckVerdict;
-using beers::mip::IncumbentTriggerInput;
-using beers::mip::PairRestartState;
+using beers::bnb::CutoffCheckInput;
+using beers::bnb::CutoffCheckVerdict;
+using beers::bnb::IncumbentTriggerInput;
+using beers::bnb::PairRestartState;
 
 bool HighsMipSolverData::isPurePairModel() const {
   return numintegercols == 0 &&
@@ -54,7 +54,7 @@ static constexpr double kMaxTreeWeightMixedRestart = 0.1;
 // Pair models with integer columns take it too under
 // mixedPairRestartsApply (bilevel_mixed_pair_restarts).
 // (measurements: docs/restart_policy.md)
-bool beers::mip::incumbentTriggerDue(const IncumbentTriggerInput& in) {
+bool beers::bnb::incumbentTriggerDue(const IncumbentTriggerInput& in) {
   const bool mixed = in.mixed;
   if (in.submip) return false;
   if (!(mixed || (in.pair_restarts && in.pure_pair))) return false;
@@ -103,7 +103,7 @@ bool HighsMipSolverData::pairIncumbentRestartDue(double ref_ub,
   in.ref_lb = ref_lb;
   in.upper_bound = upper_bound;
   in.pruned_treeweight = double(pruned_treeweight);
-  return beers::mip::incumbentTriggerDue(in);
+  return beers::bnb::incumbentTriggerDue(in);
 }
 
 // Whether pair p (the flat index space of PairValuation::numPairs: column
@@ -129,18 +129,18 @@ static bool pairResolvedUnder(const HighsLp& model, size_t p,
                      : row_upper[rp.first] <= rp.bound_val + feastol;
 }
 
-bool beers::mip::cutoffCheckIntegersDecide(double inactive_integer_percent) {
+bool beers::bnb::cutoffCheckIntegersDecide(double inactive_integer_percent) {
   return inactive_integer_percent >= PairRestartState::kDecidedPercent;
 }
 
-bool beers::mip::cutoffCheckPairsDecide(HighsInt resolved_pairs,
+bool beers::bnb::cutoffCheckPairsDecide(HighsInt resolved_pairs,
                                         HighsInt open_pairs) {
   const double needed =
       0.01 * PairRestartState::kDecidedPercent * double(open_pairs);
   return resolved_pairs >= needed;
 }
 
-CutoffCheckVerdict beers::mip::cutoffCheckVerdict(const CutoffCheckInput& in) {
+CutoffCheckVerdict beers::bnb::cutoffCheckVerdict(const CutoffCheckInput& in) {
   if (cutoffCheckPairsDecide(in.resolved_pairs, in.open_pairs))
     return CutoffCheckVerdict::kDecides;
   // The restarted root probes only under bilevel_root_probing; without it
@@ -166,7 +166,7 @@ CutoffCheckVerdict beers::mip::cutoffCheckVerdict(const CutoffCheckInput& in) {
 // look, and the restart goes ahead as without the check.
 bool HighsMipSolverData::incumbentCutoffDecides() {
   pair_restart_.clearCheck();
-  if (beers::mip::cutoffCheckIntegersDecide(percentageInactiveIntegers())) {
+  if (beers::bnb::cutoffCheckIntegersDecide(percentageInactiveIntegers())) {
     pair_restart_.check_open_pairs = -1;
     return true;
   }
@@ -202,7 +202,7 @@ bool HighsMipSolverData::incumbentCutoffDecides() {
   in.probe_spent = det_budget
                        ? compl_probe_.total_effort
                        : compl_probe_.total_time + pair_restart_.check_wall;
-  const CutoffCheckVerdict verdict = beers::mip::cutoffCheckVerdict(in);
+  const CutoffCheckVerdict verdict = beers::bnb::cutoffCheckVerdict(in);
   if (verdict != CutoffCheckVerdict::kProbe)
     return verdict == CutoffCheckVerdict::kDecides;
   const double t0 = mipsolver.timer_.read();
@@ -211,14 +211,14 @@ bool HighsMipSolverData::incumbentCutoffDecides() {
   if (compl_probe_.lp) compl_probe_.lp->setObjectiveLimit(upper_limit);
   const std::vector<size_t> order = complementarityProbeOrder();
   std::atomic<bool> no_cancel{false};
-  beers::mip::ProbePassConfig cfg;
+  beers::bnb::ProbePassConfig cfg;
   cfg.count_only = true;
   cfg.deadline = mipsolver.options_mip_->time_limit;
   const bool proved =
-      beers::mip::ProbePass(*this, dom, compl_probe_.lp.get(), upper_limit,
+      beers::bnb::ProbePass(*this, dom, compl_probe_.lp.get(), upper_limit,
                             order, complProbeStallLimit(num_pairs), no_cancel,
                             pair_restart_.check_decisions, cfg,
-                            beers::mip::ProbePassOutputs())
+                            beers::bnb::ProbePassOutputs())
           .run();
   if (det_budget)
     compl_probe_.total_effort +=
@@ -242,7 +242,7 @@ bool HighsMipSolverData::incumbentCutoffDecides() {
   pair_restart_.check_decided_pairs = countResolved();
   pair_restart_.check_probe_pairs =
       pair_restart_.check_decided_pairs - resolved_globally;
-  return beers::mip::cutoffCheckPairsDecide(
+  return beers::bnb::cutoffCheckPairsDecide(
       pair_restart_.check_decided_pairs, pair_restart_.check_open_pairs);
 }
 
@@ -269,7 +269,7 @@ bool HighsMipSolverData::restartAllowed() const {
 }
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // The driver marker rides along for the same reason as the pairs: losing
 // it would flip the log back to stock HiGHS shape mid-run on exactly the
@@ -311,7 +311,7 @@ RestartRebuildCheck::Signature RestartRebuildCheck::signature(
                          lp.a_matrix_.value_);
 }
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 // Taken before performRestart's re-presolve.  The [pair-restart] rebuild
@@ -323,9 +323,9 @@ RestartRebuildCheck::Signature RestartRebuildCheck::signature(
 // would be provably dry.  Both signature consumers (compl_probe_.rearm,
 // pair_restart_.rebuild_stalled) are pair-model machinery; pair-free
 // models skip the O(nnz) bound/value deep copies entirely.
-beers::mip::RestartRebuildCheck HighsMipSolverData::restartRebuildCheck()
+beers::bnb::RestartRebuildCheck HighsMipSolverData::restartRebuildCheck()
     const {
-  beers::mip::RestartRebuildCheck check;
+  beers::bnb::RestartRebuildCheck check;
   check.pair_diag = !mipsolver.submip &&
                     mipsolver.model_->bilevel_.hasComplementarityPairs();
   check.nodes = num_nodes;
@@ -339,20 +339,20 @@ beers::mip::RestartRebuildCheck HighsMipSolverData::restartRebuildCheck()
   check.signature_needed = presolvedModel.bilevel_.hasComplementarityPairs();
   if (check.signature_needed)
     check.prev_signature =
-        beers::mip::RestartRebuildCheck::signature(presolvedModel);
+        beers::bnb::RestartRebuildCheck::signature(presolvedModel);
   return check;
 }
 
 // After performRestart's re-presolve and root finalization: the probe
 // pass's re-arm, the stall of the restart trigger and the rebuild line.
 void HighsMipSolverData::concludeRestartRebuild(
-    const beers::mip::RestartRebuildCheck& check) {
+    const beers::bnb::RestartRebuildCheck& check) {
   // Unchanged rebuild -> the post-restart probe pass would re-probe the
   // same pairs at the same cutoff and find nothing; tell runSetup not to
   // re-arm it. Any change (dims, nonzeros, pair counts) keeps the re-arm.
   const bool rebuild_unchanged =
       check.signature_needed &&
-      beers::mip::RestartRebuildCheck::signature(presolvedModel) ==
+      beers::bnb::RestartRebuildCheck::signature(presolvedModel) ==
           check.prev_signature;
   compl_probe_.rearm = !rebuild_unchanged;
   // An unchanged rebuild also stalls the restart trigger itself: the

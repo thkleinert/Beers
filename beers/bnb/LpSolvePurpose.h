@@ -19,7 +19,7 @@
 #define BEERS_BNB_LP_SOLVE_PURPOSE_H_
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 struct LpSolvePurpose {
   // ---- Scoped purposes (HighsLpRelaxation::PurposeScope) -------------------
@@ -83,7 +83,7 @@ struct LpSolvePurpose {
   }
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_LP_SOLVE_PURPOSE_H_

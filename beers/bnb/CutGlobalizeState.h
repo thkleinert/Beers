@@ -20,7 +20,7 @@
 #include "util/HighsInt.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // The phase of a cut regime.  A phase moves forward only: probing to
 // active or to disabled, active to disabled (the globalization kill-switch
@@ -136,7 +136,7 @@ class CutGlobalizeState {
   std::atomic<CutPhase> cutuse_phase_{CutPhase::kProbing};
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_CUT_GLOBALIZE_STATE_H_

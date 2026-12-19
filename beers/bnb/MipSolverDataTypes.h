@@ -31,7 +31,7 @@ struct HighsCallback;
 struct HighsMipSolverData;
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // Per-solve state of the complementarity branching-point strategy
 // (beers/bnb/ComplementarityBranching.h,
@@ -190,7 +190,7 @@ class UserSolutionCallbackScope {
   double t0_;
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_MIP_SOLVER_DATA_TYPES_H_

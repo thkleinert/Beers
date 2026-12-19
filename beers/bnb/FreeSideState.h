@@ -23,7 +23,7 @@
 #include "util/HighsInt.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 struct FreeSideState {
   // Role of each model column in the complementarity pairs, for
@@ -56,7 +56,7 @@ struct FreeSideState {
   }
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_FREE_SIDE_STATE_H_

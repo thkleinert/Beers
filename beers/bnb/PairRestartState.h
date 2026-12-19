@@ -38,7 +38,7 @@ class HighsDomain;
 class HighsLp;
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // Written and read on the thread that runs the solve (the main thread for
 // the main MIP; a sub-MIP constructs its own HighsMipSolverData and with it
@@ -158,7 +158,7 @@ struct CutoffCheckInput {
 };
 CutoffCheckVerdict cutoffCheckVerdict(const CutoffCheckInput& in);
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_PAIR_RESTART_STATE_H_

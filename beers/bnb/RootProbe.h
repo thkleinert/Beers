@@ -32,7 +32,7 @@ class HighsMipSolver;
 struct HighsMipSolverData;
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // One complementarity root probe (HighsMipSolverData::complementarityRootProbe;
 // mechanism and measurements in docs/compl_probe.md): tentatively force one
@@ -128,7 +128,7 @@ class RootProbe {
   bool proved_no_improvement = false;
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_ROOT_PROBE_H_

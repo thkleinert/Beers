@@ -32,7 +32,7 @@ class HighsPostsolveStack;
 }
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 struct PairModelView {
   // The model the pairs and the row-wise matrix belong to (the presolved
@@ -62,7 +62,7 @@ struct PairModelView {
   }
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_PAIR_MODEL_VIEW_H_

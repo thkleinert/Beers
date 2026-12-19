@@ -34,7 +34,7 @@
 #include "beers/bnb/Forward.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // Held once per HighsMipSolverData (its user_solutions_); a sub-MIP
 // constructs its own at the initial values below.  runSetup sets the
@@ -170,7 +170,7 @@ struct UserSolutionState {
   UserSolutionCertification user_solution_cert_;
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_USER_SOLUTION_STATE_H_

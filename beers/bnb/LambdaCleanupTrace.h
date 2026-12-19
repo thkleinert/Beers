@@ -43,7 +43,7 @@
 
 class BeersObjectLp;
 namespace beers {
-namespace mip {
+namespace bnb {
 
 struct ComplementarityPairValue;
 struct LambdaCleanupWorker;
@@ -105,7 +105,7 @@ class Call {
 
 }  // namespace lambda_cleanup_trace
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif

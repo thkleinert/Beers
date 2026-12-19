@@ -18,7 +18,7 @@
 #include "beers/bnb/HighsMipSolver.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // Do the generic MIP separators (tableau, path aggregation, mod-k, implied
 // bounds, cliques) run on this model?  Always without complementarity pairs;
@@ -46,7 +46,7 @@ inline int depthBucket(HighsInt d) {
   return b;  // 1 -> depth 1, 2 -> 2..3, 3 -> 4..7, ...
 }
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_SEPARATION_HELPERS_H_

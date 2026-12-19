@@ -37,7 +37,7 @@
 struct HighsMipSolverData;
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 /// Is every link of `tmpl` covered on its STORED (original-space) boxes
 /// alone -- a constant factor, or a box admitting one of the four facet
@@ -126,7 +126,7 @@ bool sdAggregateExtendedFormulationRow(
 /// that row.  Returns the number of rows appended.
 HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata);
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif

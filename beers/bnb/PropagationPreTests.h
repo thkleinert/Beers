@@ -22,7 +22,7 @@
 #include "lp_data/HConst.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // The range pre-test of propagateRowUpper/Lower.  With
 // no infinite contribution, entry j of a row with slack S (rhs minus minimal
@@ -150,7 +150,7 @@ inline bool propRowInfEntryCannotTighten(bool upper, double side, double act,
   return c <= t - margin;
 }
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_PROPAGATION_PRE_TESTS_H_

@@ -23,7 +23,7 @@
 #include "beers/bnb/HighsMipSolver.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // One persistent certification repair LP per HighsMipSolverData, re-solved
 // warm (the CLNS budget relies on it).  A cold solve presolves unless mip_root_presolve_only: HiGHS
@@ -81,7 +81,7 @@ std::unique_ptr<BeersObjectLp> newRepairLp(
     const std::vector<double>& col_upper, const std::vector<double>& row_lower,
     const std::vector<double>& row_upper);
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_REPAIR_LP_H_

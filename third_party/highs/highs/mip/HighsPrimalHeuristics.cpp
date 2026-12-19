@@ -161,7 +161,7 @@ bool HighsPrimalHeuristics::solveSubMip(
         std::max(int64_t{0}, mipsolver.submip_lp_iteration_limit -
                                  int64_t(mipsolver.mipdata_->total_lp_iterations)));
   // A stock heuristic call's ledger cap bounds each of its sub-MIPs at
-  // what the call has left (beers::mip::StockHeuristicScope).
+  // what the call has left (beers::bnb::StockHeuristicScope).
   const double submip_nnz = double(submipsolver.model_->a_matrix_.numNz());
   lp_iteration_limit = worker.heurCallIterationLimit(lp_iteration_limit,
                                                      submip_nnz);
@@ -204,7 +204,7 @@ bool HighsPrimalHeuristics::solveSubMip(
   mipsolver.profiling_->setSubMip(mipsolver.submip);
   if (!mipsolver.submip) mipsolver.profiling_->stop(kSubSolverSubMip);
   // The sub-MIP's price on the heuristic ledger, for the stock call that
-  // runs it (beers::mip::StockHeuristicScope).
+  // runs it (beers::bnb::StockHeuristicScope).
   if (submipsolver.mipdata_)
     worker.bookHeurCallSubMip(
         submipsolver.mipdata_->getLp().effort(),
@@ -675,7 +675,7 @@ retry:
   // search's node LPs.
   {
     HighsLpRelaxation::PurposeScope dive_scope(
-        &heurlp, &beers::mip::LpSolvePurpose::dive);
+        &heurlp, &beers::bnb::LpSolvePurpose::dive);
     heurlp.removeObsoleteRows(false);
   }
   HighsInt node_reduction_factor =
@@ -999,7 +999,7 @@ retry:
   // search's node LPs.
   {
     HighsLpRelaxation::PurposeScope dive_scope(
-        &heurlp, &beers::mip::LpSolvePurpose::dive);
+        &heurlp, &beers::bnb::LpSolvePurpose::dive);
     heurlp.removeObsoleteRows(false);
   }
   HighsInt node_reduction_factor =

@@ -22,7 +22,7 @@
 #include "beers/lp_iface/BeersObjectLp.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 struct FaceLaneState {
   // faceCanonicalPoint's own LP (a copy of the node LP with face bounds) and
@@ -71,7 +71,7 @@ struct FaceLaneState {
   }
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_FACE_LANE_STATE_H_

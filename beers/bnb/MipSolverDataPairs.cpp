@@ -23,7 +23,7 @@
 #include "lp_data/HighsLpUtils.h"
 #include "beers/bnb/HighsMipSolverData.h"
 
-using namespace beers::mip;
+using namespace beers::bnb;
 
 PairModelView HighsMipSolverData::pairModelView() const {
   return PairModelView{mipsolver.model_,       pairValuation(),

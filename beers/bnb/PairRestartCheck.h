@@ -21,7 +21,7 @@ struct HighsMipSolverData;
 struct HighsOptions;
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // The incumbent-triggered restart (HighsMipSolverData::
 // pairIncumbentRestartDue) of one tree search, with the incumbent
@@ -89,7 +89,7 @@ class PairRestartCheck {
   bool check_closed_tree = false;
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_PAIR_RESTART_CHECK_H_

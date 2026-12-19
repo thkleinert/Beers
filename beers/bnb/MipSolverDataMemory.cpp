@@ -7,7 +7,7 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Members of HighsMipSolverData written for Beers: the memory stops (the
 // tree memory limit and the free-memory floor), and the latches of
-// beers::mip::MipLimits they use.  The forked
+// beers::bnb::MipLimits they use.  The forked
 // beers/bnb/HighsMipSolverData.cpp keeps the upstream members.
 #include <algorithm>
 #include <atomic>
@@ -81,7 +81,7 @@ bool HighsMipSolverData::freeMemoryFloorReached() const {
       mipsolver.options_mip_->bilevel_min_free_memory, mipsolver.timer_);
 }
 
-bool beers::mip::MipLimits::freeMemoryFloorReached(
+bool beers::bnb::MipLimits::freeMemoryFloorReached(
     double min_free_mb, const HighsTimer& timer) const {
   if (floor_reached_.load(std::memory_order_acquire)) return true;
   if (min_free_mb == 0.0) return false;
@@ -113,7 +113,7 @@ bool HighsMipSolverData::asyncTreeMemoryReached() const {
       mipsolver.options_mip_->bilevel_max_tree_memory);
 }
 
-bool beers::mip::MipLimits::asyncTreeMemoryReached(double limit) const {
+bool beers::bnb::MipLimits::asyncTreeMemoryReached(double limit) const {
   if (!async_queue_tally_live_) return false;
   if (async_memory_reached_.load(std::memory_order_relaxed)) return true;
   if (!(limit < kHighsInf)) return false;

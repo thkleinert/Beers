@@ -24,7 +24,7 @@
 class HighsLpRelaxation;
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // The root LP snapshot of the complementarity probe
 // (complementarityPropagateRootRedcost, the probe passes' reduced-cost caps,
@@ -139,7 +139,7 @@ struct ComplProbeState {
   }
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_COMPL_PROBE_STATE_H_

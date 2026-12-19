@@ -32,7 +32,7 @@
 #define BEERS_FORCE_INLINE inline
 #endif
 
-using namespace beers::mip;
+using namespace beers::bnb;
 
 #ifndef NDEBUG
 // The incremental activity update and computeMin/MaxActivity sum the same row

@@ -30,9 +30,9 @@ struct LpStartTag;
 
 namespace beers {
 
-namespace mip {
+namespace bnb {
 struct LambdaCleanupWorker;
-}  // namespace mip
+}  // namespace bnb
 
 class DefaultNodeRelaxation : public NodeRelaxation {
  public:
@@ -81,7 +81,7 @@ class DefaultNodeRelaxation : public NodeRelaxation {
   // (LpStartTag(basis)) in `tag`; false, and `tag` untouched, for an empty
   // handle or one of another implementation.
   static bool startTag(const NodeStartHandle& start, LpStartTag& tag);
-  mip::LambdaCleanupWorker& cleanupWorker() { return *cleanup_; }
+  bnb::LambdaCleanupWorker& cleanupWorker() { return *cleanup_; }
 
  private:
   friend class DefaultTrialSession;
@@ -98,7 +98,7 @@ class DefaultNodeRelaxation : public NodeRelaxation {
   std::vector<double> vals_;
   // Held by pointer: its type is the MIP layer's (beers/bnb/LambdaCleanup.h),
   // which this header does not include.
-  std::unique_ptr<mip::LambdaCleanupWorker> cleanup_;
+  std::unique_ptr<bnb::LambdaCleanupWorker> cleanup_;
   // The clean-up's canonical duals by flat pair index, from the last
   // branchingDuals call (its float columns' values stay in the worker:
   // LambdaCleanup::cleanedFloat).

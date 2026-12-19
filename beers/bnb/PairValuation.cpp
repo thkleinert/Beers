@@ -13,7 +13,7 @@
 #include "beers/bnb/HighsDomain.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // Column value pushed back inside the clamp domain (none: unchanged).
 static inline double clampToDomain(const HighsDomain* clampdom, HighsInt col,
@@ -111,5 +111,5 @@ ComplementarityPairValue PairValuation::value(
   return value;
 }
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers

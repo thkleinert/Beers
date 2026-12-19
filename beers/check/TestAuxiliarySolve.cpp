@@ -98,7 +98,7 @@ TEST_CASE("AuxiliarySolveThreads", "[parallel]") {
   REQUIRE(outer.passModel(tinyLp()) == HighsStatus::kOk);
   REQUIRE(outer.run() == HighsStatus::kOk);
   REQUIRE(highs::parallel::attached_num_threads() == kThreads);
-  REQUIRE(beers::mip::auxiliarySolveThreads() == kThreads);
+  REQUIRE(beers::bnb::auxiliarySolveThreads() == kThreads);
 
   // The trap itself: a raw threads=1 instance is refused on this thread.
   {

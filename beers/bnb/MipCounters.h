@@ -38,7 +38,7 @@ struct HighsMipSolverData;
 class HighsMipWorker;
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // Held once per HighsMipSolverData (its counters_).  No decision reads these
 // members; the solving report and the log lines do.  The atomic members are
@@ -329,7 +329,7 @@ class StockHeuristicScope {
   std::chrono::steady_clock::time_point t0_;
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_MIP_COUNTERS_H_

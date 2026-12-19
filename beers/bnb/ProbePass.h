@@ -33,7 +33,7 @@ class HighsMipSolver;
 struct HighsMipSolverData;
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // --- Probe by-products beyond fixings (root bound, dual proofs) ---
 // A dual proof harvested from a refuted probe LP: sum vals*x <= rhs, valid
@@ -607,7 +607,7 @@ class ProbePass {
   size_t seq_ii = 0;                 // sequential modes
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_PROBE_PASS_H_

@@ -19,7 +19,7 @@
 #include <vector>
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 struct ProbeChainState {
   // The last solve's engine outcome under kLpHintComplProbe: 0 not
@@ -50,7 +50,7 @@ struct ProbeChainState {
   }
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_PROBE_CHAIN_STATE_H_

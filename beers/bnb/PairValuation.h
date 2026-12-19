@@ -27,7 +27,7 @@
 class HighsDomain;
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // A row-wise copy of a constraint matrix: row r has the entries
 // [start[r], start[r + 1]) of index and value.
@@ -104,7 +104,7 @@ class PairValuation {
   RowwiseMatrixView rows_;
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_PAIR_VALUATION_H_

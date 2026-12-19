@@ -18,7 +18,7 @@
 class HighsDomain;
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // Lambda-side node probing with pins.  DEFAULT ON (the option
 // bilevel_lambda_probing=off disables it).  Bilevel models only: it runs where the
@@ -287,7 +287,7 @@ HighsInt lambdaProbeNode(const LambdaProbe& probe, const PairModelView& view,
                          LambdaProbeWorker& worker, HighsDomain& localdom,
                          const std::vector<double>& sol, HighsInt node_pos);
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif

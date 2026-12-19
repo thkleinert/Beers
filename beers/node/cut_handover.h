@@ -25,15 +25,15 @@ class HighsDomain;
 class HighsMipWorker;
 class HighsLp;
 namespace beers {
-namespace mip {
+namespace bnb {
 struct LambdaCleanup;
-}  // namespace mip
+}  // namespace bnb
 
 class NodeRelaxation;
 
 // Columns that cannot safely be handed to a primal-only relaxation.
 std::vector<uint8_t> nodeCutDualMask(const HighsLp& model,
-                                     const mip::LambdaCleanup& cleanup);
+                                     const bnb::LambdaCleanup& cleanup);
 
 // Separates the worker's and the global cut pool at the relaxation's last
 // point, hands the rows it supports over through acceptCuts, releases the

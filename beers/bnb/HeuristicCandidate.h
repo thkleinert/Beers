@@ -18,7 +18,7 @@
 #include "beers/bnb/HighsMipSolverData.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // The certification hook is also used by Beers' own heuristics. Their
 // routine rejected candidates are diagnostics; an external user's rejection
@@ -36,7 +36,7 @@ inline bool reportCandidate(const HighsMipSolver& solver) {
   return !internalHeuristicCandidate(solver) || beers::util::beers_verbose();
 }
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_HEURISTIC_CANDIDATE_H_

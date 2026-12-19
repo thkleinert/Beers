@@ -10,7 +10,7 @@
 // workers' tallies.
 #include "beers/bnb/HighsMipSolverData.h"
 
-using namespace beers::mip;
+using namespace beers::bnb;
 
 namespace {
 void addTally(SolveWorkParts& w, const LpWorkTally& t) {

@@ -95,6 +95,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The namespace `beers::mip` of the branch-and-bound layer is renamed
+  `beers::bnb`, with no compatibility alias. A user extension spells
+  `beers::mip::ComplementarityBranchingPolicy` as
+  `beers::bnb::ComplementarityBranchingPolicy` (and every other
+  `beers::mip::` name of the installed headers likewise, such as the
+  `mip::ComplementarityPairValue` of `beers/node/node_relaxation.h`). The
+  include guards of the headers of `beers/bnb/` are `BEERS_BNB_*`.
 - The MIP files of HiGHS origin (with the cut helpers `CutSafety` and
   `CutSense`) and the Beers files of the branch-and-bound layer form one
   directory, `beers/bnb/`; `beers/forked/` is gone. Installed headers: the

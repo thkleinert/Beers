@@ -36,7 +36,7 @@
 #include "util/HighsIntegers.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 template <class F>
 void TreeSearchDriver::runTask(F&& f, highs::parallel::TaskGroup& tg,
@@ -196,7 +196,7 @@ void TreeSearchDriver::destroyOldWorkers() {
     if (mipdata_->workers.size() <= 1) return;
     // Their LPs' work stays in W (SolveWork.h): the tallies retire with them.
     {
-      beers::mip::SolveWork& sw = mipdata_->counters_.solve_work;
+      beers::bnb::SolveWork& sw = mipdata_->counters_.solve_work;
       while (sw.workers.size() > 1) {
         sw.retired += sw.workers.back();
         sw.workers.pop_back();
@@ -228,7 +228,7 @@ void TreeSearchDriver::createNewWorkers(HighsInt num_new_workers) {
     mipdata_->lps.emplace_back(mipdata_->getLp());
     // Each new worker's LPs book into its own tally (SolveWork.h); the
     // first copy's row removal below solves on the solving thread.
-    beers::mip::SolveWork& sw = mipdata_->counters_.solve_work;
+    beers::bnb::SolveWork& sw = mipdata_->counters_.solve_work;
     sw.workers.emplace_back();
     mipdata_->lps.back().setWorkTally(&sw.workers.back());
     // Have to set the global sub-solver call time pointer here for
@@ -658,7 +658,7 @@ bool TreeSearchDriver::separateAndStoreBasis(HighsInt i) {
         // The node's separation re-solves on the engine.
         HighsLpRelaxation::PurposeScope sepa_scope(
             &worker.getLpRelaxation(),
-            &beers::mip::LpSolvePurpose::separation);
+            &beers::bnb::LpSolvePurpose::separation);
         worker.sepa_ptr_->separate(worker.search_ptr_->getLocalDomain());
       } else {
         beers::separateCutsForRelaxation(
@@ -737,7 +737,7 @@ bool TreeSearchDriver::runHeuristics(HighsInt i) {
         profiling_->start(kMipClockDiveRandomizedRounding);
       {
         // heuristics report (MipCounters)
-        beers::mip::StockHeuristicScope stock(*mipdata_, worker,
+        beers::bnb::StockHeuristicScope stock(*mipdata_, worker,
             "Randomized rounding", 'R');
         if (stock.admitted())
           mipdata_->heuristics.randomizedRounding(
@@ -753,7 +753,7 @@ bool TreeSearchDriver::runHeuristics(HighsInt i) {
           profiling_->start(kMipClockDiveRens);
         {
           // heuristics report (MipCounters)
-          beers::mip::StockHeuristicScope stock(*mipdata_, worker, "RENS", 'L');
+          beers::bnb::StockHeuristicScope stock(*mipdata_, worker, "RENS", 'L');
           if (stock.admitted())
             mipdata_->heuristics.RENS(
               worker,
@@ -768,7 +768,7 @@ bool TreeSearchDriver::runHeuristics(HighsInt i) {
           profiling_->start(kMipClockDiveRins);
         {
           // heuristics report (MipCounters)
-          beers::mip::StockHeuristicScope stock(*mipdata_, worker, "RINS", 'L');
+          beers::bnb::StockHeuristicScope stock(*mipdata_, worker, "RINS", 'L');
           if (stock.admitted())
             mipdata_->heuristics.RINS(
               worker,
@@ -1112,5 +1112,5 @@ bool TreeSearchDriver::run() {
   return false;
 }
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers

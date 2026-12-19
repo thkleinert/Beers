@@ -45,7 +45,7 @@
 #include "beers/presolve/HPresolve.h"
 #include "util/HighsIntegers.h"
 
-using namespace beers::mip;
+using namespace beers::bnb;
 
 void HighsMipSolverData::notePresolveRowScale(HighsInt orig_row,
                                               double scale) {

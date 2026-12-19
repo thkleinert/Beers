@@ -20,7 +20,7 @@
 #include "util/HighsInt.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 struct RootLpState {
   // Rows appended to the model after the strong-duality block's first LP
@@ -54,7 +54,7 @@ struct RootLpState {
   static RootLpState keptByCopy(const RootLpState&) { return RootLpState(); }
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_ROOT_LP_STATE_H_

@@ -149,11 +149,11 @@ class HighsSearch {
   int64_t nodeEvalIters0_ = -1;
   // lambda-side node probing (bilevel_lambda_probing): this search's skip
   // state, created by the constructor.
-  std::unique_ptr<beers::mip::LambdaProbeWorker> lambdaProbeWorker_;
+  std::unique_ptr<beers::bnb::LambdaProbeWorker> lambdaProbeWorker_;
   // Complementarity pair branching (beers/bnb/ComplementarityBranching.h):
   // this search's policy instance and candidate buffers, created on the
   // first pair branch.  shared_ptr only because the type is incomplete here.
-  std::shared_ptr<beers::mip::ComplBranchingState> complBranching_;
+  std::shared_ptr<beers::bnb::ComplBranchingState> complBranching_;
   // Pairs (PairValuation::numPairs() indices) violated in the ORIGINAL space
   // by the current node's LP point, filled by evaluateNode when a leaf that
   // passed the presolved complementarity test was rejected after postsolve.
@@ -195,7 +195,7 @@ class HighsSearch {
   // Sets the pair branching decision of `pick` on the node (primal-tight
   // child first; openComplementaritySibling makes the dual-zero child).
   void applyPairBranching(NodeData& currnode,
-                          const beers::mip::ComplBranchCandidate& pick,
+                          const beers::bnb::ComplBranchCandidate& pick,
                           double childLb);
   // Turn a complementarity node's remaining child into the sibling child
   // (dual column fixed to 0).  Returns false for any other node.
@@ -282,7 +282,7 @@ class HighsSearch {
   void keepStartForChild(NodeData& currnode);
   // Lambda completion of leaf points (completeLeafLambda), created at its
   // first use: the elastic clean-up LP of this search.
-  std::unique_ptr<beers::mip::LambdaCleanupWorker> completionWorker_;
+  std::unique_ptr<beers::bnb::LambdaCleanupWorker> completionWorker_;
   std::vector<double> completedLeaf_;
 
  private:

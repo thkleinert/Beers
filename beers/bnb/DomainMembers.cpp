@@ -29,7 +29,7 @@
 #include "beers/bnb/HighsDomain.h"
 #include "beers/bnb/HighsMipSolverData.h"
 
-using namespace beers::mip;
+using namespace beers::bnb;
 
 void HighsDomain::clearPropagationQueues() {
   for (HighsInt row : propagateinds_) propagateflags_[row] = 0;

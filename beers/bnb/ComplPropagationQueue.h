@@ -48,7 +48,7 @@
 #include "util/HighsInt.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 struct ComplPairAdjacency {
   // Signature of the pair data this adjacency was built from; checked on
@@ -186,7 +186,7 @@ struct ComplPropagationQueue {
   }
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif  // BEERS_BNB_COMPL_PROPAGATION_QUEUE_H_
