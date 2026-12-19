@@ -137,7 +137,8 @@ namespace beers
     char source_letter = 'E';
     /// Node cadence.  The solver publishes node LP points every K-th
     /// evaluated open node.  When the built-in node engines are on
-    /// (padm_node_freq > 0 with PADM or node rounding on), K is theirs and
+    /// (bilevel_padm_node on, with PADM or node rounding on), K is theirs
+    /// (the option bilevel_padm_node_frequency) and
     /// node_freq counts those publications: the heuristic fires on every
     /// node_freq-th one.  Otherwise the user heuristics own the cadence: K
     /// is the smallest node_freq over the registered kNode heuristics, and

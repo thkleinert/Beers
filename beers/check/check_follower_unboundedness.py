@@ -157,6 +157,22 @@ def main():
         out = run(max_stem, ['-t', '0'], 3)
         assert 'global time limit reached' in out and 'Bilevel Presolve\n' in out, out
         assert 'Single-level Reformulation\n' not in out, out
+        # The options behind the flags: the follower budget and the run's
+        # time limit, each winning over its flag.
+        out = run(max_stem, ['--follower-unboundedness-time-limit', '5', '-o',
+                             'bilevel_follower_unboundedness_time_limit=0'], 2)
+        assert 'inconclusive: check budget exhausted' in out and 'Bilevel Presolve\n' in out, out
+        out = run(max_stem, ['-t', '300', '-o', 'time_limit=0'], 3)
+        assert 'global time limit reached' in out and 'Bilevel Presolve\n' in out, out
+        assert 'Single-level Reformulation\n' not in out, out
+        assert re.search(r'^  Time limit +0 s$', out, re.M), out
+        for args in (['-t', '-1'],
+                     ['-o', 'time_limit=-1'],
+                     ['-o', 'bilevel_follower_unboundedness_time_limit=-1'],
+                     ['-o', 'bilevel_follower_unboundedness_time_limit=inf']):
+            p = subprocess.run([solver, '-i', str(max_stem), *args],
+                               capture_output=True, text=True, env=env, timeout=10)
+            assert p.returncode == 1 and 'invalid value' in p.stdout + p.stderr, (args, p)
         for value in ('-1', 'nan', 'inf', '1abc'):
             p = subprocess.run([solver, '--follower-unboundedness-time-limit', value],
                                capture_output=True, text=True, env=env, timeout=5)

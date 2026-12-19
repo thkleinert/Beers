@@ -13,12 +13,15 @@ are given, the last one wins. The C++ solver API also enables it by default;
 
 The rule is part of lower-level presolve, enabled by default, and supports
 both `lp-lp` and the internal `mip-lp` (`BEERS_ALLOW_MIP_LP=1`): the follower
-is continuous in either mode. `--follower-unboundedness-time-limit SECONDS`
-sets its budget, default 1 second; with 0 the check runs without a
+is continuous in either mode. The option
+`bilevel_follower_unboundedness_time_limit` (shorthand
+`--follower-unboundedness-time-limit SECONDS`) sets its budget, default 1
+second; with 0 the check runs without a
 budget and reports "inconclusive" (the switch that skips it is
 `bilevel_follower_unboundedness_check=off`). The budget covers scanning,
 model construction, solving and certificate validation, and is limited by
-the remaining overall `-t` budget, including instance loading. These are
+the remaining overall time limit (`-t`, the option `time_limit`), including
+instance loading. These are
 cooperative deadlines, as in the underlying LP solver. The actual elapsed
 check time is charged to preparation and deducted from the subsequent solve.
 An unlimited or very large overall time limit supplied through the C++ API

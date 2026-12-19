@@ -31,7 +31,7 @@ export const exitCodes = [
 
 export const flags = [
   ["-i <path>", "required", "Instance path without extension (.mps or .mps.gz, plus .aux)"],
-  ["-t <secs>", "3600", "Time limit"],
+  ["-t <secs>", "3600", "Time limit of the whole run (option time_limit; -o time_limit=X wins)"],
   ["-b <rule>", "max-product", "Pair branching rule; score |s|·|λ|"],
   ["-C <mode>", "root", "Complementarity cuts: none, root, node, both"],
   ["-j <N>", "1", "Threads; at 2 or more the root probe, the root LP race and, once enough nodes are open, the tree run in parallel"],

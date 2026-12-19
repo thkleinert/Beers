@@ -170,6 +170,14 @@ namespace beers
       static std::string
       usage_error(const Options& options);
 
+      // Whether the options ask for the verbose run log (the option
+      // bilevel_verbose, the command line's -V).  solve() and
+      // print_config_banner() open their VerboseScope with it; a program
+      // that wants its model construction logged the same way opens one
+      // with it around construction and solve, as the executable does.
+      static bool
+      run_verbose(const Options& options);
+
     private:
 
       // ------------------------------------------------------------------
@@ -191,6 +199,10 @@ namespace beers
       Count         nodes_explored_;
 
       TimePoint    time_start_;
+      // The run's time limit (the option time_limit, -t) and the budget of
+      // the follower-unboundedness check, resolved at the entry of solve().
+      Real          time_limit_ = Real(3600);
+      Real          follower_budget_ = Real(1);
       TimePoint    phase_start_;  //< rolling start of the current prep phase
       Real          kkt_build_secs_ = Real(0);  //< the "reformulation" phase
 

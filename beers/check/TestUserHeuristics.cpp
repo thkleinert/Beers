@@ -298,12 +298,12 @@ namespace
     // service/pool exhaustion has separate work-based controls.
     if (which == "cap" || which == "sepa")
       setenv("BEERS_DETERMINISTIC", "0", 1);
-    if (which == "cap")
-      setenv("BEERS_VERBOSE", "1", 1);   // the report's user ledger line
     using Problem = hb::core::KktReformulation;
     using Solver = hb::core::Solver;
     Solver::Options options;
     options.time_limit(60);
+    if (which == "cap")
+      options.verbose(true);   // the report's user ledger line
     std::vector<std::shared_ptr<Lambda>> hs;
     std::ostringstream res;   // RESULT lines, printed after the solve
 
@@ -369,8 +369,8 @@ namespace
       }
     else if (which == "node")
       {
-        setenv("BEERS_VERBOSE", "1", 1);  // observe final node-call counts
-        options.padm_node_freq(5);
+        options.verbose(true);  // observe final node-call counts
+        options.add_highs_option("bilevel_padm_node_frequency", "5");
         HeuristicSchedule s = sched(kRootBit | kNodeBit);
         s.node_start = 0.0;   // no node warm-up
         s.node_min_depth = 2;
@@ -421,7 +421,7 @@ namespace
       }
     else if (which == "throw")
       {
-        options.padm_node_freq(5);
+        options.add_highs_option("bilevel_padm_node_frequency", "5");
         HeuristicSchedule s = sched(kRootBit | kNodeBit, RootSlot::kFirst);
         s.node_start = 0.0;
         hs.push_back(std::make_shared<Lambda>(
@@ -487,7 +487,7 @@ namespace
       }
     else if (which == "reject")
       {
-        options.padm_node_freq(1);
+        options.add_highs_option("bilevel_padm_node_frequency", "1");
         HeuristicSchedule s = sched(kNodeBit);
         s.backoff = false;
         s.node_start = 0.0;
@@ -668,7 +668,7 @@ namespace
         //    depends on how many fit the budget.
         //  uh-det-flood: 100 BETTER infeasible points on the same budget:
         //    certification stops on its account, the rest are dropped.
-        setenv("BEERS_VERBOSE", "1", 1);   // the "[user-heur] ... dropped" lines
+        options.verbose(true);   // the "[user-heur] ... dropped" lines
         options.builtin_root_heuristics(false);
         // On miblp_20_20_50_0110_15_5: ~500 of the 1000 leaders have a
         // response; the 0.02 effort-s account fits ~215 of them, so it
@@ -1014,7 +1014,7 @@ namespace
         // BEERS_DETERMINISTIC (the default): N infeasible, better-objective
         // points with a broken complementarity pair on a 0.05 s cap.  The certifications one call buys are bounded by
         // the per-call count limit (64) whatever the model size.
-        setenv("BEERS_VERBOSE", "1", 1);   // the "dropped" line
+        options.verbose(true);   // the "dropped" line
         options.builtin_root_heuristics(false);
         int n = 5000;
         if (const char* c = std::getenv("UH_FLOOD_N")) n = std::atoi(c);
@@ -1054,7 +1054,7 @@ namespace
         // infeasible ones -- certification stops at the cap.  Built-ins off
         // so the star is decided between these two.
         options.builtin_root_heuristics(false);
-        setenv("BEERS_VERBOSE", "1", 1);   // the "[user-heur] ... dropped" line
+        options.verbose(true);   // the "[user-heur] ... dropped" line
         // (a cap its own follower LP fits under load; the 0.05 s bound is
         // asserted on uh-flood-bad)
         HeuristicSchedule sg = sched(kRootBit, RootSlot::kFirst, 2.0);
@@ -1110,8 +1110,8 @@ namespace
         // the built-in node heuristics latch off after ONE dry pass
         // (BEERS_NODE_HEUR_DRY_MAX=1, set by ctest); the user one, on its own
         // budget, must keep running after that
-        setenv("BEERS_VERBOSE", "1", 1);  // observe the built-in latch
-        options.padm_node_freq(1);
+        options.verbose(true);  // observe the built-in latch
+        options.add_highs_option("bilevel_padm_node_frequency", "1");
         HeuristicSchedule s = sched(kNodeBit);
         s.node_start = 0.0;
         s.backoff = false;

@@ -295,7 +295,7 @@ Under `-r mip-lp`, before any candidate point is offered, from a leaf or from an
 
 Reduced costs against the cutoff tighten the domain; any change re-evaluates the node. A node whose LP is infeasible or above the cutoff is pruned.
 
-### 4.6 Node heuristics (every 50th open node)
+### 4.6 Node heuristics (every K-th open node, K = `bilevel_padm_node_frequency`, default 50)
 
 The heuristic hook fires node PADM, plus any user node heuristics, on the node LP point.
 

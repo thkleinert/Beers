@@ -146,33 +146,30 @@ namespace beers { namespace util {
   ///
   /// Inside a VerboseScope it is the scope's value, the same on every
   /// thread.  Outside one -- a model built before Solver::solve, or a HiGHS
-  /// object driven directly -- it is BEERS_VERBOSE, read on each call.
-  /// Defined in the library (log_layout.cpp), so the executable and
-  /// libbeers share the value.
+  /// object driven directly -- it is false.  Defined in the library
+  /// (log_layout.cpp), so the executable and libbeers share the value.
   bool beers_verbose();
 
   /// Sets the value beers_verbose() returns for its lifetime, at the entry
-  /// of a run: the beers executable's main (from -V), and
-  /// Solver::print_config_banner and Solver::solve (each from
-  /// Options::verbose, for its own duration).  The outermost scope decides;
-  /// a scope opened while another is alive changes nothing, so the
-  /// executable's -V holds through its solve.  With `or_environment`,
-  /// BEERS_VERBOSE switches an off value on, read once here.  A scope is
-  /// opened before the solve starts any thread and closed after they are
-  /// joined; the value is an atomic all the same.
+  /// of a run: the beers executable's run (from the option bilevel_verbose,
+  /// -V), and Solver::print_config_banner and Solver::solve (each from the
+  /// option, for its own duration; Solver::run_verbose).  The outermost
+  /// scope decides; a scope opened while another is alive changes nothing,
+  /// so the executable's scope holds through its solve.  A scope is opened
+  /// before the solve starts any thread and closed after they are joined;
+  /// the value is an atomic all the same.
   ///
   /// The value is one per process.  Two solves that overlap in time in one
   /// process both run with the value of the scope opened first, whatever
   /// the second one's option says; once the first scope closes, the rest of
-  /// the second solve reads BEERS_VERBOSE, as code outside any scope does.
-  /// A library caller's model construction runs between the banner's scope
-  /// and the solve's, outside both: it reads BEERS_VERBOSE, unless the
-  /// caller opens one VerboseScope around construction and solve, as the
-  /// executable does.
+  /// the second solve is quiet, as code outside any scope is.  A library
+  /// caller's model construction runs between the banner's scope and the
+  /// solve's, outside both: it is quiet, unless the caller opens one
+  /// VerboseScope around construction and solve, as the executable does.
   class VerboseScope
   {
   public:
-    explicit VerboseScope(bool verbose, bool or_environment = false);
+    explicit VerboseScope(bool verbose);
     ~VerboseScope();
     VerboseScope(const VerboseScope&) = delete;
     VerboseScope& operator=(const VerboseScope&) = delete;
