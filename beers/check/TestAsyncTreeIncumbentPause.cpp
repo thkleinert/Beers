@@ -31,6 +31,20 @@
 ///         pre-phase first then depends on which worker finds which
 ///         incumbent when.
 ///
+///         The root probe's parallel pass (bilevel_parallel_root_probe)
+///         is off.  It runs at every root after a restart, on threads of
+///         its own (std::thread, RootProbe::runParallelPass), not on the
+///         held scheduler threads, and its side workers exchange decisions
+///         through a shared bus as they find them: which sides the pass
+///         decides depends on their timing, and with it the next tree
+///         (issue #491).  Without it the run is the same in every repeat:
+///         the same restarts, nodes and incumbents.  Two wall-clock
+///         thresholds remain and are far from binding here: the tree
+///         pauses unconditionally 5 s after its last pause, and a root LP
+///         slower than 1 s starts the root LP race on threads of its own
+///         (the root LP here takes about 0.04 s; a 6-fold slowdown under
+///         load left the run unchanged).
+///
 ///         Both modes require the asynchronous tree with four workers and
 ///         no node taken by workers 1-3.  `check` requires a rebuild that
 ///         came back unchanged and after it a check at a pause that keeps
@@ -148,6 +162,10 @@ int main(int argc, char** argv) {
   // duals) and the mip-lp heuristics, whose early incumbents change the
   // tree the seed was chosen for.
   beers_test::add_pair_tree_options(options);
+  // The parallel root probe pass runs on threads the holders do not hold
+  // (see the file comment); the serial pass decides the same way in every
+  // run.
+  options.add_highs_option("bilevel_parallel_root_probe", "off");
   solver.solve(options);
   capture.end();
 
