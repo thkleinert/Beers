@@ -868,12 +868,13 @@ const HighsLogOptions& quietLogOptions() {
   return quiet;
 }
 
-// The shortest decimal form that reads back as the same double.
+// The value in the %g form with the fewest digits, at least six, that
+// reads back as the same double (60 as "60", 0.1 as "0.1").
 std::string exactDecimal(double value) {
   if (value >= kHighsInf) return "inf";
   if (value <= -kHighsInf) return "-inf";
   char text[32];
-  for (int digits = 1; digits <= 17; ++digits) {
+  for (int digits = 6; digits <= 17; ++digits) {
     std::snprintf(text, sizeof(text), "%.*g", digits, value);
     if (std::strtod(text, nullptr) == value) break;
   }
