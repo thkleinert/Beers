@@ -17,6 +17,15 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Added
 
+- `beers/tools/standalone_split.py` handles moves: the rename map takes
+  `move` rows (a file across directories, its include lines re-spelled),
+  `dir` rows and `include` rows; token rows apply in one pass, longest
+  first; `records` takes each patch against the v1.15.1 file with the map
+  applied, with the new manifest class R (verbatim up to the map) and a
+  table of the mechanical renames in VENDORED.md; `check` reads the
+  destinations of forked files from the manifest and knows forwarding
+  headers (class H); `names --apply-to` rewrites patch files; the
+  self-test runs as `beers_split_tool`.
 - The test `beers_unit_lp_route_host` drives the cold route and the node
   route through a test double of the routes' host (a small LP in memory)
   and pins, status by status, the engine-status switches of the simplex

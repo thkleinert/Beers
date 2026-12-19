@@ -244,6 +244,17 @@ beers_test(
   SKIP_RETURN_CODE 77
 )
 
+# The self-test of beers/tools/standalone_split.py: every row kind of the
+# rename map, the manifest classes, records against the v1.15.1 text with
+# the map applied, check, and names --apply-to, on a scratch tree.  Without
+# git the test is reported as skipped.
+beers_test(
+  NAME beers_split_tool
+  COMMAND ${Python3_EXECUTABLE}
+            "${PROJECT_SOURCE_DIR}/beers/tools/standalone_split.py" selftest
+  SKIP_RETURN_CODE 77
+)
+
 # Preset feature controls match the documented table; the literature
 # branching-point HiGHS option is checked separately by the same script.
 beers_test(

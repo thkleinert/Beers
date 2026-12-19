@@ -1,11 +1,67 @@
-# Renames of Beers-owned names, applied by
+# Renames and moves of Beers-owned names and files, applied by
 #   python3 beers/tools/standalone_split.py names
 # to every tracked text file outside the provenance records of
-# third_party/highs/ (see the names command of standalone_split.py for the
-# row kinds).  The rows are names Beers wrote; names from HiGHS code keep
-# their HiGHS names.  A branch that still
-# has the old names runs the command, commits, and then merges the renamed
-# base.
+# third_party/highs/ (read_rename_map in standalone_split.py says exactly
+# how).  The rows are names Beers wrote; names from HiGHS code keep their
+# HiGHS names.  ctest beers_split_names fails when names would rewrite or
+# move anything; ctest beers_split_tool runs the self-test of every kind.
+#
+# Row kinds, one example each (columns separated by tabs):
+#   file     beers/mip/HighsRootPrimal.cpp  beers/mip/RootPrimal.cpp
+#            rename in place; every mention of the base name follows
+#   move     beers/forked/presolve/HighsPostsolveStack.h  beers/presolve/HighsPostsolveStack.h
+#            move across directories; every include line that reaches the
+#            file is spelled "beers/presolve/HighsPostsolveStack.h", every
+#            mention of the old path follows, and so does the destination
+#            column of beers/tools/split-manifest.tsv
+#   dir      beers/forked/mip  beers/bnb
+#            a move row for every file below the directory, and every
+#            mention of the old directory follows
+#   include  HighsMipSolverData.h  beers/bnb/HighsMipSolverData.h
+#            #include "old" becomes #include "new" (an include row wins over
+#            the spelling a move row gives)
+#   token    HighsMipSolverData  BranchAndBoundData
+#            an identifier on word boundaries, outside string literals of
+#            C, C++ and Python files; all token rows in one pass, the
+#            longest first; the flag "strings" also renames inside string
+#            literals (log messages that name a class)
+# Flags (fourth column, comma-separated): strings; scope=DIR/ applies the
+# row only below DIR/, outside=DIR/ only outside it (a move or dir row
+# moves its files in either case).  Rows that would chain (a new value
+# that is another row's old value) or merge two names are refused.
+#
+# A header kept reachable at its upstream path through a forwarding header
+# (class H in the manifest: third_party/highs/highs/<path> holding only
+# the include of the Beers header) is moved with outside=third_party/ on its
+# move rows: the vendored files keep upstream's spelling, every other file
+# spells the Beers header, also one whose include reaches the forwarding
+# header.  check fails on a file outside third_party/ that includes a
+# forwarding header, apart from the entries of FORWARD_INCLUDE_ALLOWLIST in
+# standalone_split.py (a file that also compiles against pristine HiGHS).
+#
+# The vendored block is rewritten too.  records takes each patch of
+# third_party/highs/patches/ against the v1.15.1 file with this map
+# applied, so a patch keeps showing only the real changes; a file that
+# differs by the map alone is class R in the manifest, and VENDORED.md
+# lists every row that changes a vendored file.  After a change of the
+# map: names, then manifest and records, then check.
+#
+# Carrying an open branch across a rename or move:
+#   1. On the branch, before merging the renamed develop: add the new rows
+#      (merge or check out develop's rename-map.tsv), run
+#        python3 beers/tools/standalone_split.py names
+#      and commit the result.  The branch spells every name the new way;
+#      then merge develop.  Git pairs the moved files by their
+#      content, and only the branch's real changes conflict.
+#   2. Or carry the commits as patches: on the renamed develop,
+#        git format-patch -o /tmp/carry <base>..<branch>
+#        python3 beers/tools/standalone_split.py names --apply-to /tmp/carry/*.patch
+#        git am -3 /tmp/carry/*.patch
+#      apply-to rewrites the file paths of each patch and the lines of its
+#      hunks.
+# A fix ported from upstream HiGHS goes the same way: names --apply-to
+# turns the paths of upstream's layout (highs/mip/X.cpp) into their
+# manifest destinations and applies the rows to the hunks; then git apply -3.
 #
 # kind	old	new	flags
 # Beers files with a HiGHS-style prefix.
