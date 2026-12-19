@@ -1331,13 +1331,15 @@ MERGE_HINT = (" (a row of develop's map counts as applied once develop is "
 def merge_hits(text, new, python, skip):
     """Starts of the places where the name new stands in the code text, the
     spans of skip (comments, or literals) aside.  A file name does not count:
-    new followed by a source suffix inside a string literal or on an include
-    line ("beers/bnb/New.h")."""
+    new followed by a source suffix outside the code proper, in a string
+    literal, a comment or an include line ("beers/bnb/New.h"); in code it is
+    a member access (bar.h) and counts."""
     if new not in text:
         return []
     pat = re.compile(r"(?<![A-Za-z0-9_:])" + re.escape(new) +
                      r"(?![A-Za-z0-9_])")
     lits = None
+    comments = []
     hits = []
     for m in pat.finditer(text):
         s = m.start()
@@ -1345,9 +1347,9 @@ def merge_hits(text, new, python, skip):
             continue
         if SOURCE_SUFFIX_RE.match(text, m.end()):
             if lits is None:
-                lits = literal_spans(text, python)
+                lits = literal_spans(text, python, comments)
             line = text[text.rfind("\n", 0, s) + 1:s]
-            if any(a <= s < b for a, b in lits) or \
+            if any(a <= s < b for a, b in lits + comments) or \
                     re.match(r"[ \t]*#[ \t]*include\b", line):
                 continue
         hits.append(s)
@@ -2685,11 +2687,13 @@ def self_test():
         run_git(root, "rm", "-q", "-f", "beers/cfile/B.h")
         put("beers/cfile/D.cpp", '#include "beers/cfile/NewTok.h"\n'
             'const char* d = "NewTok.cpp";\n')
+        put("beers/cfile/A.cpp", "// See NewTok.cpp.\nOldTok a;\n")
         run_git(root, "add", "beers/cfile")
         put(RENAME_MAP, mapped + "token\tOldTok\tNewTok\tstrings\n")
         code, out = run("names", "--check")
         expect("a file name of the new name does not refuse: " + out,
                code == 1)
+        put("beers/cfile/A.cpp", "OldTok a;\n")
         put("beers/cfile/E.cpp", "int e = NewTok.h;\n")
         run_git(root, "add", "beers/cfile")
         code, out = run("names", "--check")
