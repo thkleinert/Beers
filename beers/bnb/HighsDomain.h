@@ -17,7 +17,7 @@
 #include <set>
 #include <vector>
 
-#include "HighsPseudocost.h"
+#include "mip/HighsPseudocost.h"
 #include "beers/bnb/ComplPropagationQueue.h"
 #include "mip/HighsDomainChange.h"
 #include "beers/bnb/HighsMipSolver.h"
