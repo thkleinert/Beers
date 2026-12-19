@@ -16,6 +16,8 @@ CTest helper: the feature controls on the beers command line.
     are the removed -P values first and stationary and the removed flag -Q;
     any other -P value but off and improve is a usage error; -P off sets
     both PADM switches off, a later -P improve both on;
+  * -o bilevel_verbose=on gives the verbose log, as -V does, and the later
+    of the two settings wins;
   * an explicit `on` of a parallel control in a one-thread run is a usage
     error, `off` is accepted, and the banner lists the controls that have
     no effect in the run, with the reason;
@@ -119,6 +121,13 @@ for args, msg in (
 assert settings(run(["-P", "off"])) == \
     ["bilevel_padm_root=off (explicit)", "bilevel_padm_node=off (explicit)"]
 assert settings(run(["-P", "off", "-P", "improve"])) == ["all defaults"]
+# The verbose log is the option bilevel_verbose; -V is its shorthand,
+# appended in place, so a later setting wins either way.
+assert "[structure]" in run(["-o", "bilevel_verbose=on"], verbose=False)
+assert "[structure]" not in run(["-V", "-o", "bilevel_verbose=off"],
+                                verbose=False)
+assert "[structure]" in run(["-o", "bilevel_verbose=off", "-V"], verbose=False)
+assert "[structure]" not in run([], verbose=False)
 assert settings(run(["--option", "bilevel_lambda_probing=off",
                      "-o", "bilevel_lambda_probing=on"])) == ["all defaults"]
 
