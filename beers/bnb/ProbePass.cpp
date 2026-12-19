@@ -136,7 +136,7 @@ ProbePass::ProbePass(BranchAndBoundData& mipdata, VariableDomain& dom,
                      LpRelaxation* lp, double cutoff,
                      const std::vector<size_t>& order, size_t stall_limit,
                      std::atomic<bool>& cancel,
-                     std::vector<HighsDomainChange>& out,
+                     std::vector<DomainChange>& out,
                      const ProbePassConfig& config,
                      const ProbePassOutputs& outputs)
     : mipdata(mipdata),
@@ -611,7 +611,7 @@ bool ProbePass::lpGenuineOptimal(LpRelaxation::Status st) {
 // below the cutoff, or -inf when no valid bound is available (LP not
 // dual-feasible / propagation-only mode). Leaves `dom` unchanged -- the force
 // is backtracked. A returned bound >= cutoff means the side is refuted.
-double ProbePass::evalSide(const HighsDomainChange& force, bool lp_allowed) {
+double ProbePass::evalSide(const DomainChange& force, bool lp_allowed) {
   ++dbg_scanned;
   if (census) {
     census_ev = dbg_scanned;
@@ -724,7 +724,7 @@ void ProbePass::resolveBaseIfDue(bool lp_allowed) {
   }
 }
 
-double ProbePass::solveForcedSide(const HighsDomainChange& force) {
+double ProbePass::solveForcedSide(const DomainChange& force) {
   double z;
   const double lp_t0 = trace_time ? mipsolver.timer_.read() : 0.0;
   const int64_t dbg_it0 = trace_time ? lp->getNumLpIterations() : 0;
@@ -917,7 +917,7 @@ void ProbePass::backtrackForce(bool lp_allowed) {
 // only weakens later z bounds -- fewer decisions at worst, never wrong
 // ones), it only risks thinning the cascade.
 // (measurements: docs/compl_probe.md)
-void ProbePass::applyDecision(const HighsDomainChange& side) {
+void ProbePass::applyDecision(const DomainChange& side) {
   const double td0 = trace_time ? mipsolver.timer_.read() : 0.0;
   // Futility-budget calibration datum: where the first fixing lands.
   if (out.empty() && probeEnv().trace)
@@ -975,7 +975,7 @@ void ProbePass::drainPeerDecisions() {
       share_fresh.push_back(share->decisions[k]);
     share_cursor = share->decisions.size();
   }
-  for (const HighsDomainChange& d : share_fresh) {
+  for (const DomainChange& d : share_fresh) {
     // Any fresh bus item is proof the probe is productive SOMEWHERE, even
     // when this worker's domain already implies it (the tightness filters
     // below skip it) -- the futility gate must see that.
@@ -1213,7 +1213,7 @@ void ProbePass::redcostFix(const std::vector<LpBasisStatus>& cst,
                                        pairs[i].at_upper, bv);  // s -> bound
     const bool rA = cA >= need + margin, rB = cB >= need + margin;
     if (rA && rB) { proved = true; break; }
-    const HighsDomainChange s_pin{bv, sc, pairs[i].at_upper ? HighsBoundType::kLower
+    const DomainChange s_pin{bv, sc, pairs[i].at_upper ? HighsBoundType::kLower
                                                             : HighsBoundType::kUpper};
     if (rA) { applyDecision(s_pin); ++redcost_fixes; }
     else if (rB) { applyDecision({0.0, lam, HighsBoundType::kUpper}); ++redcost_fixes; }
@@ -1239,9 +1239,9 @@ void ProbePass::redcostFix(const std::vector<LpBasisStatus>& cst,
       cB = std::fabs(rdual[row]) * std::max(0.0, rval[row] - bv);
     const bool rA = cA >= need + margin, rB = cB >= need + margin;
     if (rA && rB) { proved = true; break; }
-    const HighsDomainChange pin =
-        row_pairs[i].at_upper ? HighsDomainChange{bv, row, HighsBoundType::kLower, true}
-                              : HighsDomainChange{bv, row, HighsBoundType::kUpper, true};
+    const DomainChange pin =
+        row_pairs[i].at_upper ? DomainChange{bv, row, HighsBoundType::kLower, true}
+                              : DomainChange{bv, row, HighsBoundType::kUpper, true};
     if (rA) { applyDecision(pin); ++redcost_fixes; }
     else if (rB) { applyDecision({0.0, lam, HighsBoundType::kUpper}); ++redcost_fixes; }
   }
@@ -1385,7 +1385,7 @@ void ProbePass::scanColumnPairs() {
     // there or the dual is already zero.  bound_val == 0 with lower side
     // is the skip "col_upper <= feastol".
     const double bv_i = pairs[i].bound_val;
-    const HighsDomainChange s_pin{bv_i, s,
+    const DomainChange s_pin{bv_i, s,
                                   pairs[i].at_upper ? HighsBoundType::kLower
                                                     : HighsBoundType::kUpper};
     const bool s_pinned = pairs[i].at_upper
@@ -1504,10 +1504,10 @@ void ProbePass::scanRowPairs() {
     if (row_pairs[i].at_upper ? dom.row_lower_[row] >= bv - mipdata.feastol
                               : dom.row_upper_[row] <= bv + mipdata.feastol)
       continue;
-    const HighsDomainChange pin =
+    const DomainChange pin =
         row_pairs[i].at_upper
-            ? HighsDomainChange{bv, row, HighsBoundType::kLower, true}
-            : HighsDomainChange{bv, row, HighsBoundType::kUpper, true};
+            ? DomainChange{bv, row, HighsBoundType::kLower, true}
+            : DomainChange{bv, row, HighsBoundType::kUpper, true};
     // side A forces lambda=0 (opposite = the row pin), side B forces the pin
     // (opposite lambda=0); closure/decision logic mirrors the column pairs.
     const bool doA = scan_phase != 5 && !abortA_r;

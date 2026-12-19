@@ -253,8 +253,8 @@ although its pins were applied at the root.
 
 ## propagate() scratch-buffer allocation cost (from VariableDomain.cpp, propagate)
 
-The scratch space used to be `new HighsDomainChange[changedboundsize]` per
-call, which is a malloc AND -- because HighsDomainChange has a user-provided
+The scratch space used to be `new DomainChange[changedboundsize]` per
+call, which is a malloc AND -- because DomainChange has a user-provided
 default constructor -- a default-construct of every element on every call.
 With 2*nnz entries that is ~150 kB of pointless initialisation per
 propagate() on interKP-400, and propagate() runs ~1.2M times per solve

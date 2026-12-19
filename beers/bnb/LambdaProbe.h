@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "beers/bnb/PairModelView.h"
-#include "mip/HighsDomainChange.h"
+#include "beers/bnb/DomainChange.h"
 #include "util/HighsInt.h"
 
 class VariableDomain;
@@ -86,7 +86,7 @@ struct LambdaProbeWorker {
   // pin, a capped gated one included; last_pos = -1 when it pinned (the
   // node is re-evaluated and re-probed)
   HighsInt last_pos = -1;
-  HighsDomainChange last_chg;
+  DomainChange last_chg;
   int64_t evals = 0;
   // The yield gate and the deep gate both keep measuring on every
   // kExplore-th evaluation while they are closed.
@@ -268,7 +268,7 @@ struct LambdaProbeWorker {
   // (5 / 5), elsewhere 0.99-1.01.
   static constexpr int kSurvivorMaxAge = 250;
   static constexpr double kSurvivorMinDeepWork = 700.0;
-  std::vector<HighsDomainChange> surv_stack;
+  std::vector<DomainChange> surv_stack;
   std::vector<uint8_t> surv_mark;
   std::vector<HighsInt> surv_marked;
   // BEERS_LAMBDA_PROBE_STATS deep-gate trace only (no decision reads them)

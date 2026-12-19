@@ -363,8 +363,8 @@ class HandicappedNodeRelaxation : public NodeRelaxation {
  private:
   bool hidden() const { return (g_handicaps & kHideJoint) != 0; }
 
-  static std::vector<HighsDomainChange> branchings(const VariableDomain& dom) {
-    std::vector<HighsDomainChange> b;
+  static std::vector<DomainChange> branchings(const VariableDomain& dom) {
+    std::vector<DomainChange> b;
     for (HighsInt pos : dom.getBranchingPositions())
       b.push_back(dom.getDomainChangeStack()[pos]);
     return b;
@@ -395,11 +395,11 @@ class HandicappedNodeRelaxation : public NodeRelaxation {
   void noteLeafBranching(const VariableDomain& localdom) {
     if (!open_leaf_) return;
     open_leaf_ = false;
-    const std::vector<HighsDomainChange> b = branchings(localdom);
+    const std::vector<DomainChange> b = branchings(localdom);
     if (b.size() != open_leaf_branchings_.size() + 1) return;
     for (size_t i = 0; i < open_leaf_branchings_.size(); ++i)
       if (!(b[i] == open_leaf_branchings_[i])) return;
-    const HighsDomainChange& last = b.back();
+    const DomainChange& last = b.back();
     if (!last.isRow && worker_->getMipSolver().isColIntegral(last.column))
       ++g_counters.leaf_integer_branches;
   }
@@ -441,7 +441,7 @@ class HandicappedNodeRelaxation : public NodeRelaxation {
   NodeSolveOutcome outcome_;
   std::vector<double> scrambled_;
   bool open_leaf_ = false;
-  std::vector<HighsDomainChange> open_leaf_branchings_;
+  std::vector<DomainChange> open_leaf_branchings_;
   double solve_cutoff_ = kHighsInf;
   double solve_own_limit_ = kHighsInf;
   double solve_global_limit_ = kHighsInf;

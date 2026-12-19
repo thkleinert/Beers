@@ -16,7 +16,7 @@
 #include <vector>
 
 #include "HighsConflictPool.h"
-#include "mip/HighsDomainChange.h"
+#include "beers/bnb/DomainChange.h"
 
 class VariableDomain;
 class BranchAndBound;
@@ -27,7 +27,7 @@ class HighsRedcostFixing {
   std::vector<std::multimap<double, HighsInt>> lurkingColLower;
 
  public:
-  std::vector<std::pair<double, HighsDomainChange>> getLurkingBounds(
+  std::vector<std::pair<double, DomainChange>> getLurkingBounds(
       const BranchAndBound& mipsolver, const VariableDomain& globaldom) const;
 
   void propagateRootRedcost(const BranchAndBound& mipsolver);

@@ -9,24 +9,24 @@
 
 #include "beers/bnb/BranchAndBoundData.h"
 
-std::vector<std::pair<double, HighsDomainChange>>
+std::vector<std::pair<double, DomainChange>>
 HighsRedcostFixing::getLurkingBounds(const BranchAndBound& mipsolver,
                                      const VariableDomain& globaldom) const {
-  std::vector<std::pair<double, HighsDomainChange>> domchgs;
+  std::vector<std::pair<double, DomainChange>> domchgs;
   if (lurkingColLower.empty()) return domchgs;
 
   for (HighsInt col : mipsolver.mipdata_->integral_cols) {
     for (const auto& lower : lurkingColLower[col]) {
       if (lower.second > globaldom.col_lower_[col])
         domchgs.emplace_back(
-            lower.first, HighsDomainChange{static_cast<double>(lower.second),
+            lower.first, DomainChange{static_cast<double>(lower.second),
                                            col, HighsBoundType::kLower});
     }
 
     for (const auto& upper : lurkingColUpper[col]) {
       if (upper.second < globaldom.col_upper_[col])
         domchgs.emplace_back(
-            upper.first, HighsDomainChange{static_cast<double>(upper.second),
+            upper.first, DomainChange{static_cast<double>(upper.second),
                                            col, HighsBoundType::kUpper});
     }
   }
@@ -86,7 +86,7 @@ void HighsRedcostFixing::propagateRedCost(const BranchAndBound& mipsolver,
                               mipsolver.mipdata_->epsilon * double(gap));
 
   assert(!localdomain.infeasible());
-  std::vector<HighsDomainChange> boundChanges;
+  std::vector<DomainChange> boundChanges;
   boundChanges.reserve(mipsolver.mipdata_->integral_cols.size());
   for (HighsInt col : mipsolver.mipdata_->integral_cols) {
     // lpobj + (col - bnd) * redcost <= cutoffbound
@@ -114,7 +114,7 @@ void HighsRedcostFixing::propagateRedCost(const BranchAndBound& mipsolver,
 
       if (globaldom.isBinary(col)) {
         boundChanges.emplace_back(
-            HighsDomainChange{newub, col, HighsBoundType::kUpper});
+            DomainChange{newub, col, HighsBoundType::kUpper});
       } else {
         localdomain.changeBound(HighsBoundType::kUpper, col, newub,
                                 VariableDomain::Reason::unspecified());
@@ -132,7 +132,7 @@ void HighsRedcostFixing::propagateRedCost(const BranchAndBound& mipsolver,
 
       if (globaldom.isBinary(col)) {
         boundChanges.emplace_back(
-            HighsDomainChange{newlb, col, HighsBoundType::kLower});
+            DomainChange{newlb, col, HighsBoundType::kLower});
       } else {
         localdomain.changeBound(HighsBoundType::kLower, col, newlb,
                                 VariableDomain::Reason::unspecified());
@@ -151,7 +151,7 @@ void HighsRedcostFixing::propagateRedCost(const BranchAndBound& mipsolver,
       bool addedConstraints = false;
 
       HighsInt oldNumConflicts = conflictpool.getNumConflicts();
-      for (const HighsDomainChange& domchg : boundChanges) {
+      for (const DomainChange& domchg : boundChanges) {
         if (localdomain.isActive(domchg)) continue;
         localdomain.conflictAnalyzeReconvergence(
             domchg, inds.data(), vals.data(),
@@ -166,14 +166,14 @@ void HighsRedcostFixing::propagateRedCost(const BranchAndBound& mipsolver,
 
         boundChanges.erase(
             std::remove_if(boundChanges.begin(), boundChanges.end(),
-                           [&](const HighsDomainChange& domchg) {
+                           [&](const DomainChange& domchg) {
                              return localdomain.isActive(domchg);
                            }),
             boundChanges.end());
       }
 
       if (!boundChanges.empty()) {
-        for (const HighsDomainChange& domchg : boundChanges) {
+        for (const DomainChange& domchg : boundChanges) {
           localdomain.changeBound(domchg, VariableDomain::Reason::unspecified());
           if (localdomain.infeasible()) break;
         }
@@ -182,7 +182,7 @@ void HighsRedcostFixing::propagateRedCost(const BranchAndBound& mipsolver,
       }
       // /printf("numConflicts: %d\n", numConflicts);
     } else {
-      for (const HighsDomainChange& domchg : boundChanges) {
+      for (const DomainChange& domchg : boundChanges) {
         localdomain.changeBound(domchg, VariableDomain::Reason::unspecified());
         if (localdomain.infeasible()) break;
       }

@@ -262,7 +262,7 @@ void RootProbe::runParallelPass() {
     std::unique_ptr<VariableDomain> dom;
     std::unique_ptr<LpRelaxation> lp;
     std::unique_ptr<HighsProfiling> prof;
-    std::vector<HighsDomainChange> dec;
+    std::vector<DomainChange> dec;
     std::vector<ProbeProof> proofs;
     std::vector<DeferredSolution> sols;
     double lb = -kHighsInf;
@@ -420,7 +420,7 @@ void RootProbe::logDecisionCensus() {
   if (FILE* census = probeCensusFile()) {
     std::vector<std::string> keys;
     keys.reserve(decisions.size());
-    for (const HighsDomainChange& d : decisions) {
+    for (const DomainChange& d : decisions) {
       char buf[96];
       std::snprintf(buf, sizeof buf, "%c%d%c%.9g", d.isRow ? 'r' : 'c',
                     int(d.column),

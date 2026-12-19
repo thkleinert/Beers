@@ -797,8 +797,12 @@ HiGHS prefix ("Highs", or the "H" of `HPresolve`) and takes a name that says
 what it is.  A class below the threshold keeps its HiGHS name unless a
 decision of its own renames it; the second table records such a rename with
 its reason.  The classes of the vendored block keep their upstream names,
-patched ones too (`HighsDomainChange`, `HighsCallback`, `HighsSeparator`,
-...).  The rename map carries the renames (file, token and include-guard
+patched ones too.  Three of them are at 20 % or more by the same measure
+and keep their names by a decision of their own, because each belongs to a
+family of HiGHS classes that keeps its names: `HighsCallback`, the callback
+type of class `Highs`; `HighsSeparator`, the base class of the unchanged
+HiGHS separators; and `HighsLpSolverObject`, the argument struct of the
+HiGHS simplex and interior-point entry points.  The rename map carries the renames (file, token and include-guard
 rows), so the vendored files and the patch records follow it.
 
 The Beers share is (A + M) / (L + M): A is the number of lines added or
@@ -808,7 +812,8 @@ M the number of lines of its member files, the Beers files that hold its
 member functions, each counted whole with its file-local helpers.  A
 member function written for Beers counts in A when it is in an own file and
 in M when it is in a member file.  The
-shares were measured at develop `ad2df4d5b0` against v1.15.1; the tables name
+shares were measured at develop `ad2df4d5b0` against v1.15.1 (that of
+`HighsDomainChange` at develop `c986623dce`: 22 of 68 lines); the tables name
 the files by their names in this tree.
 
 | HiGHS name | Beers name | own files | member files | share |
@@ -819,6 +824,7 @@ the files by their names in this tree.
 | `HighsSearch` | `NodeSearch` | `beers/bnb/NodeSearch.{h,cpp}` | none | 39 % |
 | `HighsNodeQueue` | `NodeQueue` | `beers/bnb/NodeQueue.{h,cpp}` | none | 79 % |
 | `HighsDomain` | `VariableDomain` | `beers/bnb/VariableDomain.{h,cpp}` | `VariableDomainComplementarity.cpp`, `VariableDomainRows.cpp` | 35 % |
+| `HighsDomainChange` | `DomainChange` | `beers/bnb/DomainChange.h` | none | 32 % |
 | `HighsLpRelaxation` | `LpRelaxation` | `beers/bnb/LpRelaxation.{h,cpp}` | `LpRelaxationFace.cpp`, `LpRelaxationRootRace.cpp` | 69 % |
 | `HighsSeparation` | `CutSeparation` | `beers/bnb/CutSeparation.{h,cpp}` | none | 50 % |
 | `HighsDebugSol` | `DebugSolution` | `beers/bnb/DebugSolution.{h,cpp}` | none | 54 % |
@@ -845,8 +851,8 @@ helpers, counted whole like every member file (without it the share of
 The value types (`HighsInt`, `HighsStatus`, `HighsModelStatus`,
 `HighsSolution`, `HighsBasis`, `HighsInfo`, ...) keep their names, and so do
 the unchanged upstream types declared beside a renamed class
-(`HighsTerminator`, `HighsPrimaDualIntegral`), the vendored and patched
-`HighsDomainChange` that `VariableDomain` uses, and the provenance lines of
+(`HighsTerminator`, `HighsPrimaDualIntegral`, and `HighsBoundType` and
+`HighsSubstitution` beside `DomainChange`), and the provenance lines of
 the renamed files, which name the upstream file
 (`highs/mip/HighsMipSolver.cpp`).
 
