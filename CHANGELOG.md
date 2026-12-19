@@ -86,6 +86,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- `ComplBranchPointLp::faceOptimum` (installed header
+  `beers/mip/ComplementarityBranching.h`) and
+  `HighsLpRelaxation::faceCanonicalPoint` take the face LP's iteration
+  limit: a branching-point strategy that calls `faceOptimum` passes it, and
+  an implementation of `ComplBranchPointLp` accepts it.
 - The solve's work clock W books the work of IPX and crossover (#560): IPX
   counts its tableau-row entries and LU operations, and with its linear
   solver iterations they price each IPX solve in simplex ticks, so the
