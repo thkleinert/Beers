@@ -41,7 +41,13 @@ beers_test_executable(beers-test-lp-aux-lps TestBeersLpAuxLps.cpp THREADS
 beers_test(NAME beers_unit_lp_aux_lps COMMAND beers-test-lp-aux-lps)
 beers_test_executable(beers-test-lp-factor TestBeersLpFactor.cpp)
 beers_test(NAME beers_unit_lp_factor COMMAND beers-test-lp-factor)
+# One program: main in TestBeersLpDualSimplex.cpp, one file per part, the
+# shared helpers in BeersLpDualSimplexTestSupport.
 beers_test_executable(beers-test-lp-dual-simplex TestBeersLpDualSimplex.cpp
+  BeersLpDualSimplexTestSupport.cpp TestBeersLpDualSimplexHand.cpp
+  TestBeersLpDualSimplexSoundness.cpp TestBeersLpDualSimplexRandom.cpp
+  TestBeersLpDualSimplexLimits.cpp TestBeersLpDualSimplexCostEdits.cpp
+  TestBeersLpDualSimplexRowEvents.cpp TestBeersLpDualSimplexColumnEdits.cpp
   DEFINITIONS
     BEERS_CHECK_LP_DUMP_DIR="${CMAKE_CURRENT_SOURCE_DIR}/lp_dumps")
 # The limits part (also run by "hand") bounds a time limit's overrun on
