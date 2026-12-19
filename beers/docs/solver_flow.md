@@ -1,6 +1,6 @@
 # Solver flow
 
-What Beers runs, in order, from the command line to the exit code. Verified against the code on `main` on 2026-11-26. When the flow changes, update this file in the same pull request. The project website shows a condensed version of it.
+What Beers runs, in order, from the command line to the exit code. When the flow changes, update this file in the same pull request. The project website shows a condensed version of it.
 
 ## The problem and the pairs
 
@@ -251,7 +251,7 @@ Pins every pair that the incumbent and the root LP point decide the same way, an
 
 A ladder retries an exhaustively searched neighbourhood with the least confident pins dropped.
 
-An incumbent found since the last root LP evaluation (the ladder's, or a rounding or shifting point, or a user-callback solution) can lower the cutoff so far that propagation leaves the global domain infeasible: no better point exists. The stock root heuristics that copy the global domain then return at once, as root reduced-cost fixing does since #459, and the next root LP evaluation ends the root.
+An incumbent found since the last root LP evaluation (the ladder's, or a rounding or shifting point, or a user-callback solution) can lower the cutoff so far that propagation leaves the global domain infeasible: no better point exists. The stock root heuristics that copy the global domain then return at once, as root reduced-cost fixing does, and the next root LP evaluation ends the root.
 
 ### 3.9 Root done
 
