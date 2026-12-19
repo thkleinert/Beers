@@ -12,7 +12,7 @@
 #include <beers/util/log_layout.hpp>
 
 // kSolutionSource* -- the lane letters an injected candidate reports with.
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 #include <algorithm>
 #include <cmath>

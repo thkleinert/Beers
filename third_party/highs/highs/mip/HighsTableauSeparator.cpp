@@ -16,7 +16,7 @@
 #include "mip/HighsCutGeneration.h"
 #include "mip/HighsLpAggregator.h"
 #include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsTransformedLp.h"
 
 struct FractionalInteger {
@@ -42,7 +42,7 @@ void HighsTableauSeparator::separateLpSolution(HighsLpRelaxation& lpRelaxation,
                                                HighsCutPool& cutpool) {
   if (!lpRelaxation.hasFactorization()) return;
 
-  const HighsMipSolver& mip = lpRelaxation.getMipSolver();
+  const BranchAndBound& mip = lpRelaxation.getMipSolver();
   if (cutpool.getNumAvailableCuts() > mip.options_mip_->mip_pool_soft_limit)
     return;
 

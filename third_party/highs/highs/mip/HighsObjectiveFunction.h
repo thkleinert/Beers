@@ -17,10 +17,10 @@
 class HighsCliqueTable;
 class HighsDomain;
 class HighsLp;
-class HighsMipSolver;
+class BranchAndBound;
 
 class HighsObjectiveFunction {
-  const HighsMipSolver* mipsolver;
+  const BranchAndBound* mipsolver;
   const HighsLp* model;
   double objIntScale;
   HighsInt numIntegral;
@@ -31,7 +31,7 @@ class HighsObjectiveFunction {
   std::vector<HighsInt> colToPartition;
 
  public:
-  HighsObjectiveFunction(const HighsMipSolver& mipsolver);
+  HighsObjectiveFunction(const BranchAndBound& mipsolver);
 
   void setupCliquePartition(const HighsDomain& globaldom,
                             HighsCliqueTable& cliqueTable);

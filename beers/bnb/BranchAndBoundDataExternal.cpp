@@ -5,14 +5,14 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsMipSolverData written for Beers: external solutions at
+// Members of BranchAndBoundData written for Beers: external solutions at
 // tree nodes (the node query and its deferred replay), the effective
 // original bounds published to the external heuristics, and the Beers
 // steps of queryExternalSolution (the hook's call point, the published
 // relaxation points, the scope of the hook or callback invocation, the hook
 // invocation, the certified callback point and the report on a repaired
 // point).  The members of HiGHS origin are in
-// beers/bnb/HighsMipSolverData.cpp.
+// beers/bnb/BranchAndBoundData.cpp.
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -26,13 +26,13 @@
 #include "beers/bnb/HeuristicCandidate.h"
 #include "beers/bnb/LambdaCleanup.h"
 #include "beers/bnb/MipHeuristicHook.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "beers/presolve/HighsPostsolveStack.h"
 
 using beers::bnb::internalHeuristicCandidate;
 using beers::bnb::reportCandidate;
 
-void HighsMipSolverData::possiblyQueryExternalSolutionAtNode(
+void BranchAndBoundData::possiblyQueryExternalSolutionAtNode(
     const HighsInt depth, const std::vector<double>* node_point,
     const std::vector<double>* own_lp_point) {
   if (user_solutions_.usersol_node_freq_ <= 0) return;
@@ -77,7 +77,7 @@ void HighsMipSolverData::possiblyQueryExternalSolutionAtNode(
   user_solutions_.usersol_node_point_ = nullptr;
 }
 
-void HighsMipSolverData::runDeferredNodeQueries() {
+void BranchAndBoundData::runDeferredNodeQueries() {
   assert(!parallelLockActive());
   std::deque<beers::bnb::UserSolutionState::DeferredNodeQuery> pending =
       user_solutions_.takeDeferredNodeQueries();
@@ -154,7 +154,7 @@ void HighsMipSolverData::runDeferredNodeQueries() {
 //   DuplicateColumn) or no entry     -> the original bound
 // always intersected with the original bounds, so never looser.  A crossed
 // intersection (numerical) keeps the original bounds for that column.
-void HighsMipSolverData::computeEffectiveOrigBounds() {
+void BranchAndBoundData::computeEffectiveOrigBounds() {
   user_solutions_.eff_orig_bounds_computed_ = true;
   user_solutions_.eff_orig_col_lower_.clear();
   user_solutions_.eff_orig_col_upper_.clear();
@@ -228,7 +228,7 @@ void HighsMipSolverData::computeEffectiveOrigBounds() {
 // The heuristic hook's call point for a query origin: the four
 // seed-publishing origins map onto the hook's call points (true); at every
 // other origin the hook is not invoked (false, call_point unused).
-bool HighsMipSolverData::heuristicHookCallPoint(
+bool BranchAndBoundData::heuristicHookCallPoint(
     const ExternalMipSolutionQueryOrigin external_solution_query_origin,
     MipHeuristicCallPoint& call_point) {
   bool is_hook_point = true;
@@ -255,7 +255,7 @@ bool HighsMipSolverData::heuristicHookCallPoint(
 
 // queryExternalSolution's publication of the query's node depth and of the
 // LP relaxation points for the origin in the callback's output data.
-void HighsMipSolverData::publishRelaxationPoints(
+void BranchAndBoundData::publishRelaxationPoints(
     const ExternalMipSolutionQueryOrigin external_solution_query_origin) {
   HighsCallback* callback = mipsolver.callback_;
   callback->data_out.mip_node_depth =
@@ -346,7 +346,7 @@ void HighsMipSolverData::publishRelaxationPoints(
 // queryExternalSolution's invocation of the heuristic hook at call_point,
 // with the effective original-column boxes and the solve's work W
 // published to it.
-void HighsMipSolverData::runHeuristicHook(
+void BranchAndBoundData::runHeuristicHook(
     const MipHeuristicCallPoint call_point) {
   HighsCallback* callback = mipsolver.callback_;
   // Effective original-column boxes (computeEffectiveOrigBounds):
@@ -389,7 +389,7 @@ void HighsMipSolverData::runHeuristicHook(
 // certifyUserSolution prints it.  For built-in heuristic candidates
 // that detail is verbose-only; the tree table already shows the
 // source of accepted incumbents.
-void HighsMipSolverData::reportUserSolutionRepair(const bool added,
+void BranchAndBoundData::reportUserSolutionRepair(const bool added,
                                                   const double repair_residual) {
   if (user_solutions_.user_solution_cert_.repaired) {
     if (added) {
@@ -442,13 +442,13 @@ namespace bnb {
 // charge the root heuristics (root call points) separately from the
 // node-level heuristics (Dive origin, fired every K-th open node): one
 // counter for both would book node heuristic work as root work -- see the
-// solving-report accounting in HighsMipSolver::cleanupSolve.
-UserSolutionCallbackScope::UserSolutionCallbackScope(HighsMipSolverData& data,
+// solving-report accounting in BranchAndBound::cleanupSolve.
+UserSolutionCallbackScope::UserSolutionCallbackScope(BranchAndBoundData& data,
                                                      HighsCallback* callback,
                                                      int origin)
     : data_(data), callback_(callback), origin_(origin) {
   callback_->data_in.user_solution_certifier =
-      &HighsMipSolverData::userSolutionCertifierCallback;
+      &BranchAndBoundData::userSolutionCertifierCallback;
   callback_->data_in.user_solution_certifier_data = &data_;
   data_.user_solutions_.user_solution_cert_.valid = false;
   t0_ = data_.mipsolver.timer_.read();
@@ -471,7 +471,7 @@ UserSolutionCallbackScope::~UserSolutionCallbackScope() {
 // current model, the stationarity residual of re-derived duals and its
 // solution source (the tree-table letter of a user bilevel heuristic set
 // on the way).  The certified point is user_solution_cert_.reduced.
-bool HighsMipSolverData::certifyCallbackSolution(
+bool BranchAndBoundData::certifyCallbackSolution(
     beers::bnb::CallbackIncumbent& incumbent) {
   HighsCallback* callback = mipsolver.callback_;
   // The armed point still has to be certified -- but if the callback

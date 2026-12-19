@@ -97,14 +97,14 @@
  * ------------------------------
  * bilevel_complementarity_branching_policy (string, default "") names a
  * registered policy.  Empty means "max-product".  An unknown name falls back
- * to "max-product"; HighsMipSolver::run warns about it once per solve at
+ * to "max-product"; BranchAndBound::run warns about it once per solve at
  * set-up (complementarityBranchingCheckOptions).
  *
  * LIFETIME AND STATE
  * ------------------
  * One policy instance per HighsSearch, created by the factory on the first
  * complementarity branch of that search.  A HighsSearch exists per worker
- * (HighsMipWorker) and per heuristic dive; HighsMipWorker::resetSearch --
+ * (TreeWorker) and per heuristic dive; TreeWorker::resetSearch --
  * after the root, and after every restart -- discards the search and with it
  * the policy, so policy state never outlives a tree (restarts re-presolve and
  * REMAP the pair index space, so stale per-pair state would be wrong).
@@ -131,7 +131,7 @@
 #include "util/HighsInt.h"
 
 class HighsDomain;
-class HighsMipSolver;
+class BranchAndBound;
 class HighsPseudocost;
 class HighsOptions;
 
@@ -394,11 +394,11 @@ class ComplBranchPointLp {
 
 // What a strategy sees.  Model data is read through mipsolver (pairs,
 // bounds, rows), read-only; solve_state is the strategy's own per-solve
-// record (HighsMipSolverData::compl_branch_point_), shared by the concurrent
+// record (BranchAndBoundData::compl_branch_point_), shared by the concurrent
 // searches of the parallel tree: hold solve_state.mutex while reading or
 // writing it.
 struct ComplBranchPointContext {
-  const HighsMipSolver& mipsolver;
+  const BranchAndBound& mipsolver;
   // The node LP's column values.
   const std::vector<double>& node_point;
   const HighsDomain& localdom;

@@ -29,7 +29,7 @@
 #include "lp_data/HighsSolution.h"
 #include "mip/HighsCliqueTable.h"
 #include "mip/HighsImplications.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsObjectiveFunction.h"
 #include "beers/bnb/SdRootAggregate.h"
 #include "beers/presolve/PresolveTiming.h"
@@ -309,7 +309,7 @@ bool HPresolve::okSetInput(HighsLp& model_, const HighsOptions& options_,
 }
 
 // for MIP presolve
-bool HPresolve::okSetInput(HighsMipSolver& mipsolver,
+bool HPresolve::okSetInput(BranchAndBound& mipsolver,
                            const HighsInt presolve_reduction_limit) {
   this->mipsolver = &mipsolver;
 
@@ -6702,7 +6702,7 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
   const bool silent = silentLog();
   if (options->presolve != kHighsOffString) {
     // A bilevel run reports presolve as one row of the KKT model block (the
-    // final size and the wall time, printed by HighsMipSolver::run), so
+    // final size and the wall time, printed by BranchAndBound::run), so
     // neither this heading nor the per-round progress lines below belong in
     // the default view -- the heading names a phase the block already names,
     // and "202 rows, 401 cols, 698 nonzeros 0s" is an unlabelled repetition

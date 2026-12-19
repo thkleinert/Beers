@@ -7,12 +7,12 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/PairRestartState.h
  * @brief The state of the restart policy of models with complementarity
- * pairs that HighsMipSolverData holds across tree searches: the stall flag
+ * pairs that BranchAndBoundData holds across tree searches: the stall flag
  * of an unchanged rebuild, the count of incumbent-triggered restarts and
  * what the last incumbent cutoff check found.
  *
  * The decisions that read it need the solver's options, bounds and global
- * domain and are members of HighsMipSolverData (MipSolverDataRestart.cpp:
+ * domain and are members of BranchAndBoundData (BranchAndBoundDataRestart.cpp:
  * restartAllowed, pairIncumbentRestartDue, incumbentCutoffDecides).  The
  * gate of the incumbent trigger and the thresholds of the cutoff check are
  * pure functions over their inputs, declared here and defined beside their
@@ -41,7 +41,7 @@ namespace beers {
 namespace bnb {
 
 // Written and read on the thread that runs the solve (the main thread for
-// the main MIP; a sub-MIP constructs its own HighsMipSolverData and with it
+// the main MIP; a sub-MIP constructs its own BranchAndBoundData and with it
 // a fresh state at the initial values below, `incumbent_restarts`
 // included); performRestart sets `rebuild_stalled`, and every call of it
 // comes after the tasks of the
@@ -91,7 +91,7 @@ struct PairRestartState {
   bool check_proved = false;
   double check_time = -1.0;
   // Wall time of all check passes, in seconds: charged to the probe's time
-  // budget (HighsMipSolverData::kComplProbeBudget, when it counts wall
+  // budget (BranchAndBoundData::kComplProbeBudget, when it counts wall
   // seconds) beside compl_probe_.total_time, in the admission tests of
   // complementarityRootProbe and of incumbentCutoffDecides.  It stays out
   // of compl_probe_.total_time, which the report's root line shows: the
@@ -110,13 +110,13 @@ struct PairRestartState {
 };
 
 // The gate of the incumbent-triggered restart
-// (HighsMipSolverData::pairIncumbentRestartDue), over the values it reads.
+// (BranchAndBoundData::pairIncumbentRestartDue), over the values it reads.
 // Due when the model takes the trigger (a pure-pair model under
 // bilevel_pair_restarts, or `mixed`), restarts are on, presolve is on, the
 // stall flag does not stop it (it stops only the pure-pair trigger), fewer
 // than two incumbent restarts were taken, less than the tree weight limit
 // is pruned (0.5, a mixed model 0.1), and the incumbent has closed
-// HighsMipSolverData::kIncumbentRestartGapShare of the finite, positive gap
+// BranchAndBoundData::kIncumbentRestartGapShare of the finite, positive gap
 // at tree start (`ref_ub` - `ref_lb`).
 struct IncumbentTriggerInput {
   bool submip = false;           // the solve is a sub-MIP
@@ -135,7 +135,7 @@ struct IncumbentTriggerInput {
 bool incumbentTriggerDue(const IncumbentTriggerInput& in);
 
 // The thresholds of the incumbent cutoff check
-// (HighsMipSolverData::incumbentCutoffDecides).  The global domain decides
+// (BranchAndBoundData::incumbentCutoffDecides).  The global domain decides
 // enough when it has fixed PairRestartState::kDecidedPercent of the integer
 // columns (`inactive_integer_percent`, percentageInactiveIntegers), or when
 // `resolved_pairs` of the `open_pairs` pairs the model's bounds leave open
@@ -144,7 +144,7 @@ bool cutoffCheckIntegersDecide(double inactive_integer_percent);
 bool cutoffCheckPairsDecide(HighsInt resolved_pairs, HighsInt open_pairs);
 // What the check concludes once it has counted the open pairs (at least
 // one) and those the global domain resolves: kDecides when they make up the
-// share, or when the probes' budget (HighsMipSolverData::kComplProbeBudget)
+// share, or when the probes' budget (BranchAndBoundData::kComplProbeBudget)
 // is spent, so the check cannot look and the restart goes ahead as without
 // it; kUndecided when no probe pass can run (bilevel_root_probing off, no
 // cutoff); kProbe otherwise: a probe pass under the cutoff decides.

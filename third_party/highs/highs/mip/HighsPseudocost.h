@@ -17,7 +17,7 @@
 
 #include "util/HighsInt.h"
 
-class HighsMipSolver;
+class BranchAndBound;
 namespace presolve {
 class HighsPostsolveStack;
 }
@@ -118,7 +118,7 @@ class HighsPseudocost {
 
  public:
   HighsPseudocost() = default;
-  HighsPseudocost(const HighsMipSolver& mipsolver);
+  HighsPseudocost(const BranchAndBound& mipsolver);
 
   void increaseConflictWeight() {
     conflict_weight *= 1.02;

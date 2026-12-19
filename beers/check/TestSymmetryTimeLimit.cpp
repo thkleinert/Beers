@@ -1,5 +1,5 @@
 // Symmetry detection's initial partition refinement stops at the time limit
-// (issue #127).  HighsMipSolverData::startSymmetryDetection runs
+// (issue #127).  BranchAndBoundData::startSymmetryDetection runs
 // HighsSymmetryDetection::initializeDetection on the calling thread at the
 // root, before the first LP.  The refinement splits the cells of the model's
 // graph until the partition is equitable.  This chain of overlapping

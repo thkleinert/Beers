@@ -98,7 +98,7 @@ solve_model(core::KktReformulation& problem, const core::Options& options)
   core::Solver solver(problem);
   solver.solve(options);
   // Correctness verification happens inside the native MIP solver
-  // (HighsMipSolver::cleanupSolve, "compl. viol." lines).
+  // (BranchAndBound::cleanupSolve, "compl. viol." lines).
   return solver.status();
 }
 

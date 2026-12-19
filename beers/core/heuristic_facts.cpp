@@ -68,7 +68,7 @@ namespace beers
         const double lb = dual_bound;
         if (!(std::fabs(lb) < 1e30) || !(std::fabs(obj) < 1e30))
           return false;
-        // The solver's own stop (HighsMipSolverData::computeNewUpperLimit
+        // The solver's own stop (BranchAndBoundData::computeNewUpperLimit
         // for a continuous objective): lb >= ub - max(rel * |ub|, abs), with
         // |ub| the original-space objective.  NOT rel * max(1, |ub|): below
         // |ub| = 1 that is an absolute 1e-4 the solver does not grant, so

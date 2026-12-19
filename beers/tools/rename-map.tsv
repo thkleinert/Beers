@@ -212,8 +212,8 @@ token	BEERS_MIP_MIP_COUNTERS_H_	BEERS_BNB_MIP_COUNTERS_H_
 token	BEERS_MIP_MIP_DISPLAY_H_	BEERS_BNB_MIP_DISPLAY_H_
 token	BEERS_MIP_MIP_HEURISTIC_HOOK_H_	BEERS_BNB_MIP_HEURISTIC_HOOK_H_
 token	BEERS_MIP_MIP_LIMITS_H_	BEERS_BNB_MIP_LIMITS_H_
-token	BEERS_MIP_MIP_SOLVER_DATA_TYPES_H_	BEERS_BNB_MIP_SOLVER_DATA_TYPES_H_
-token	BEERS_MIP_MIP_SOLVER_HELPERS_H_	BEERS_BNB_MIP_SOLVER_HELPERS_H_
+token	BEERS_BNB_MIP_SOLVER_DATA_TYPES_H_	BEERS_BNB_BRANCH_AND_BOUND_DATA_TYPES_H_
+token	BEERS_BNB_MIP_SOLVER_HELPERS_H_	BEERS_BNB_BRANCH_AND_BOUND_HELPERS_H_
 token	BEERS_MIP_PAIR_MODEL_VIEW_H_	BEERS_BNB_PAIR_MODEL_VIEW_H_
 token	BEERS_MIP_PAIR_RESTART_CHECK_H_	BEERS_BNB_PAIR_RESTART_CHECK_H_
 token	BEERS_MIP_PAIR_RESTART_STATE_H_	BEERS_BNB_PAIR_RESTART_STATE_H_
@@ -237,3 +237,30 @@ token	BEERS_MIP_SHARED_WRITE_STATE_H_	BEERS_BNB_SHARED_WRITE_STATE_H_
 token	BEERS_MIP_SOLVE_WORK_H_	BEERS_BNB_SOLVE_WORK_H_
 token	BEERS_MIP_TREE_SEARCH_DRIVER_H_	BEERS_BNB_TREE_SEARCH_DRIVER_H_
 token	BEERS_MIP_USER_SOLUTION_STATE_H_	BEERS_BNB_USER_SOLUTION_STATE_H_
+# The branch-and-bound classes of HiGHS origin whose Beers share is 20 %
+# or more, with their files and include guards (third_party/highs/VENDORED.md
+# states the rule).
+file	beers/bnb/HighsMipSolver.h	beers/bnb/BranchAndBound.h
+file	beers/bnb/HighsMipSolver.cpp	beers/bnb/BranchAndBound.cpp
+file	beers/bnb/HighsMipSolverData.h	beers/bnb/BranchAndBoundData.h
+file	beers/bnb/HighsMipSolverData.cpp	beers/bnb/BranchAndBoundData.cpp
+file	beers/bnb/MipSolverDataCertify.cpp	beers/bnb/BranchAndBoundDataCertify.cpp
+file	beers/bnb/MipSolverDataExternal.cpp	beers/bnb/BranchAndBoundDataExternal.cpp
+file	beers/bnb/MipSolverDataMemory.cpp	beers/bnb/BranchAndBoundDataMemory.cpp
+file	beers/bnb/MipSolverDataPairs.cpp	beers/bnb/BranchAndBoundDataPairs.cpp
+file	beers/bnb/MipSolverDataProbe.cpp	beers/bnb/BranchAndBoundDataProbe.cpp
+file	beers/bnb/MipSolverDataRemap.cpp	beers/bnb/BranchAndBoundDataRemap.cpp
+file	beers/bnb/MipSolverDataRestart.cpp	beers/bnb/BranchAndBoundDataRestart.cpp
+file	beers/bnb/MipSolverDataRoot.cpp	beers/bnb/BranchAndBoundDataRoot.cpp
+file	beers/bnb/MipSolverDataTreeSnapshot.cpp	beers/bnb/BranchAndBoundDataTreeSnapshot.cpp
+file	beers/bnb/MipSolverDataWork.cpp	beers/bnb/BranchAndBoundDataWork.cpp
+file	beers/bnb/MipSolverDataTypes.h	beers/bnb/BranchAndBoundDataTypes.h
+file	beers/bnb/MipSolverHelpers.h	beers/bnb/BranchAndBoundHelpers.h
+file	beers/bnb/HighsMipWorker.h	beers/bnb/TreeWorker.h
+file	beers/bnb/HighsMipWorker.cpp	beers/bnb/TreeWorker.cpp
+token	HighsMipSolverData	BranchAndBoundData	strings
+token	HighsMipSolver	BranchAndBound	strings
+token	HighsMipWorker	TreeWorker	strings
+token	MIP_HIGHS_MIP_SOLVER_H_	BEERS_BNB_BRANCH_AND_BOUND_H_
+token	HIGHS_MIP_SOLVER_DATA_H_	BEERS_BNB_BRANCH_AND_BOUND_DATA_H_
+token	HIGHS_MIP_WORKER_H_	BEERS_BNB_TREE_WORKER_H_

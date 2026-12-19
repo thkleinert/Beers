@@ -16,13 +16,13 @@
 #include "lp_data/HConst.h"
 #include "beers/lp_data/HighsOptions.h"
 #include "beers/bnb/HighsDomain.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 namespace beers {
 namespace bnb {
 
-PairRestartCheck::PairRestartCheck(HighsMipSolver& mipsolver)
+PairRestartCheck::PairRestartCheck(BranchAndBound& mipsolver)
     : mip_(mipsolver),
       mipdata_(mipsolver.mipdata_.get()),
       options_mip_(mipsolver.options_mip_),

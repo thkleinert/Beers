@@ -10,7 +10,7 @@
 #include "../extern/pdqsort/pdqsort.h"
 #include "beers/bnb/CutSafety.h"
 #include "beers/bnb/HighsDomain.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsTransformedLp.h"
 #include "util/HighsIntegers.h"
 

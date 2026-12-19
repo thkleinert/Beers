@@ -16,8 +16,8 @@
 #include "beers/bnb/HighsLpRelaxation.h"
 #include "mip/HighsSeparator.h"
 
-class HighsMipSolver;
-class HighsMipWorker;
+class BranchAndBound;
+class TreeWorker;
 class HighsImplications;
 class HighsCliqueTable;
 
@@ -30,17 +30,17 @@ class HighsSeparation {
 
   void setLpRelaxation(HighsLpRelaxation* lp) { this->lp = lp; }
 
-  HighsSeparation(HighsMipWorker& mipworker);
+  HighsSeparation(TreeWorker& mipworker);
 
   // Fold every separator's (cuts, calls) counters into the aggregate
-  // per-name totals on HighsMipSolverData and zero them, so the totals
+  // per-name totals on BranchAndBoundData and zero them, so the totals
   // stay exact across the root separation object and the per-worker ones.
   void flushCutStats();
 
   ~HighsSeparation();
 
  private:
-  HighsMipWorker& mipworker_;
+  TreeWorker& mipworker_;
   // Depth of the node currently being separated; refreshed at the top of
   // separate() and read by the separators through setNodeDepthPtr().
   HighsInt cur_node_depth_ = 0;

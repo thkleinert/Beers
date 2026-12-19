@@ -53,7 +53,7 @@ class HighsModkSeparator : public HighsSeparator {
                           HighsTransformedLp& transLp,
                           HighsCutPool& cutpool) override;
 
-  HighsModkSeparator(const HighsMipSolver& mipsolver)
+  HighsModkSeparator(const BranchAndBound& mipsolver)
       : HighsSeparator(mipsolver, kModKSepaString) {}
 };
 

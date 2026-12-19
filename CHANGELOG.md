@@ -95,6 +95,18 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The branch-and-bound classes of HiGHS origin drop "Highs" from their
+  names, with no compatibility alias: `HighsMipSolver` is `BranchAndBound`
+  (header `beers/bnb/BranchAndBound.h`, was `beers/bnb/HighsMipSolver.h`),
+  `HighsMipSolverData` is `BranchAndBoundData` (`BranchAndBoundData.h`, was
+  `HighsMipSolverData.h`) and `HighsMipWorker` is `TreeWorker`
+  (`TreeWorker.h`, was `HighsMipWorker.h`); `MipSolverDataTypes.h` and
+  `MipSolverHelpers.h` are `BranchAndBoundDataTypes.h` and
+  `BranchAndBoundHelpers.h`. The installed headers under
+  `include/beers/bnb/` carry the new names; an install over an older prefix
+  leaves the old copies in place. Log messages that name a class use the
+  new names. The rename map's file rows keep the base name inside an
+  upstream path (`highs/mip/HighsMipSolver.cpp`).
 - The namespace `beers::mip` of the branch-and-bound layer is renamed
   `beers::bnb`, with no compatibility alias. A user extension spells
   `beers::mip::ComplementarityBranchingPolicy` as

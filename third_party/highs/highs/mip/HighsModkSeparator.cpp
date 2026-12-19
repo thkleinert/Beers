@@ -17,7 +17,7 @@
 #include "mip/HighsGFkSolve.h"
 #include "mip/HighsLpAggregator.h"
 #include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsTransformedLp.h"
 #include "util/HighsHash.h"
 #include "util/HighsIntegers.h"
@@ -44,7 +44,7 @@ void HighsModkSeparator::separateLpSolution(HighsLpRelaxation& lpRelaxation,
                                             HighsLpAggregator& lpAggregator,
                                             HighsTransformedLp& transLp,
                                             HighsCutPool& cutpool) {
-  const HighsMipSolver& mipsolver = lpRelaxation.getMipSolver();
+  const BranchAndBound& mipsolver = lpRelaxation.getMipSolver();
   const HighsLpRelaxation::ModelView lp = lpRelaxation.getModelView();
   const HighsLpRelaxation::MatrixView a = lpRelaxation.getMatrixView();
 

@@ -3,7 +3,7 @@
 @@ -28,13 +28,14 @@
                                              HighsTransformedLp& transLp,
                                              HighsCutPool& cutpool) {
-   const HighsMipSolver& mip = lpRelaxation.getMipSolver();
+   const BranchAndBound& mip = lpRelaxation.getMipSolver();
 -  const HighsLp& lp = lpRelaxation.getLp();
 -  const HighsSolution& lpSolution = lpRelaxation.getSolution();
 +  const HighsLpRelaxation::ModelView lp = lpRelaxation.getModelView();

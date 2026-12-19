@@ -11,10 +11,10 @@
  * held once per MIP solve.
  *
  * The separator, the separation loop and the LP relaxation increment the
- * members; the solve's report (HighsMipSolver::reportSolveDiagnostics)
+ * members; the solve's report (BranchAndBound::reportSolveDiagnostics)
  * prints them to stderr.  No decision reads them.  A sub-MIP started by
  * HighsPrimalHeuristics::solveSubMip, at any depth, records into the object
- * of the top-level solve above it (HighsMipSolver::separation_diagnostics_),
+ * of the top-level solve above it (BranchAndBound::separation_diagnostics_),
  * except in the members that count the main solve only (CandStat,
  * RoundDepthStat).  A MIP solved through its own Highs object, such as a
  * PADM block, is a top-level solve with an object of its own and reports

@@ -32,9 +32,9 @@
 #include "lp_data/HighsSolve.h"
 #include "mip/HighsCutPool.h"
 #include "beers/bnb/HighsDomain.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
-#include "beers/bnb/HighsMipWorker.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
+#include "beers/bnb/TreeWorker.h"
 #include "mip/HighsPseudocost.h"
 #include "mip/MipTimer.h"
 #include "parallel/HighsParallel.h"
@@ -126,7 +126,7 @@ const std::vector<std::string>& rootRaceLaneNames() {
 bool rootRaceLaneAvailable(const std::string& name) { return name == "ipx"; }
 }  // namespace
 
-const char* HighsLpRelaxation::raceGateReason(const HighsMipSolver& mipsolver,
+const char* HighsLpRelaxation::raceGateReason(const BranchAndBound& mipsolver,
                                               double num_nz) {
   const HighsOptions& mo = *mipsolver.options_mip_;
   const auto& bl = mipsolver.model_->bilevel_;
@@ -211,7 +211,7 @@ void HighsLpRelaxation::resetRootLpMethod() {
 }
 
 uint32_t HighsLpRelaxation::rootRaceFinishHints(
-    const HighsMipSolver& mipsolver) {
+    const BranchAndBound& mipsolver) {
   const bool pair_model = mipsolver.mipdata_->integral_cols.empty() &&
                           mipsolver.model_->bilevel_.hasComplementarityPairs();
   return kLpHintBilevelRoot |
@@ -742,7 +742,7 @@ const LpSolveResult& HighsLpRelaxation::runRootRace(
   return lp_object_.lastResult();
 }
 
-bool HighsLpRelaxation::blockLpRaceEligible(const HighsMipSolver& mipsolver,
+bool HighsLpRelaxation::blockLpRaceEligible(const BranchAndBound& mipsolver,
                                             const HighsLp& lp,
                                             const char* what) {
   const HighsOptions& mo = *mipsolver.options_mip_;

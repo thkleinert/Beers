@@ -3,7 +3,7 @@
 @@ -45,20 +45,21 @@
                                              HighsTransformedLp& transLp,
                                              HighsCutPool& cutpool) {
-   const HighsMipSolver& mipsolver = lpRelaxation.getMipSolver();
+   const BranchAndBound& mipsolver = lpRelaxation.getMipSolver();
 -  const HighsLp& lp = lpRelaxation.getLp();
 -
 -  std::vector<uint8_t> skipRow(lp.num_row_);

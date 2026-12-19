@@ -12,7 +12,7 @@
 ///          - candidate-one-opt: a user point (kCallbackMipUserSolution at
 ///            the query after setup, before any incumbent) holds a costed
 ///            relaxing integer column at 1 that its row does not need.  The
-///            one-opt (HighsMipSolverData::candidateOneOpt) offers the point
+///            one-opt (BranchAndBoundData::candidateOneOpt) offers the point
 ///            with it at 0 first, so the incumbent at the next query is the
 ///            moved point; with bilevel_candidate_one_opt off it is the
 ///            point as given.

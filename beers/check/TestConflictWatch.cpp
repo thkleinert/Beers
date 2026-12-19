@@ -27,8 +27,8 @@
 #include "TestUtil.hpp"
 #include "mip/HighsConflictPool.h"
 #include "beers/bnb/HighsDomain.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 namespace {
 // x0, x1, x2 in [0, 1] and y in [0, 5], all integer; one non-binding row
@@ -64,8 +64,8 @@ int main() {
   options.output_flag = false;
   HighsLp lp = model();
   HighsSolution solution;
-  HighsMipSolver mip(callback, options, lp, solution);
-  mip.mipdata_.reset(new HighsMipSolverData(mip));
+  BranchAndBound mip(callback, options, lp, solution);
+  mip.mipdata_.reset(new BranchAndBoundData(mip));
   mip.mipdata_->feastol = options.mip_feasibility_tolerance;
   mip.mipdata_->epsilon = options.small_matrix_value;
   mip.mipdata_->setupDomainPropagation();

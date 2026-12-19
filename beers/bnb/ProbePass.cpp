@@ -26,7 +26,7 @@
 #include "beers/util/det_effort.hpp"
 #include "beers/bnb/HighsDomain.h"
 #include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 namespace beers {
 namespace bnb {
@@ -132,7 +132,7 @@ ProbeValueVerdict probeValueVerdict(const ProbeValueVerdictInput& in) {
   return out;
 }
 
-ProbePass::ProbePass(HighsMipSolverData& mipdata, HighsDomain& dom,
+ProbePass::ProbePass(BranchAndBoundData& mipdata, HighsDomain& dom,
                      HighsLpRelaxation* lp, double cutoff,
                      const std::vector<size_t>& order, size_t stall_limit,
                      std::atomic<bool>& cancel,

@@ -231,24 +231,24 @@ set(highs_sources
     ../beers/bnb/LpRelaxationFace.cpp
     ../beers/bnb/LpRelaxationMembers.cpp
     ../beers/bnb/LpRelaxationRootRace.cpp
-    ../beers/bnb/HighsMipSolver.cpp
+    ../beers/bnb/BranchAndBound.cpp
     ../beers/bnb/MipSolverMembers.cpp
-    ../beers/bnb/HighsMipSolverData.cpp
-    ../beers/bnb/MipSolverDataCertify.cpp
-    ../beers/bnb/MipSolverDataExternal.cpp
-    ../beers/bnb/MipSolverDataMemory.cpp
-    ../beers/bnb/MipSolverDataPairs.cpp
+    ../beers/bnb/BranchAndBoundData.cpp
+    ../beers/bnb/BranchAndBoundDataCertify.cpp
+    ../beers/bnb/BranchAndBoundDataExternal.cpp
+    ../beers/bnb/BranchAndBoundDataMemory.cpp
+    ../beers/bnb/BranchAndBoundDataPairs.cpp
     ../beers/bnb/PairModelView.cpp
     ../beers/bnb/PairValuation.cpp
-    ../beers/bnb/MipSolverDataProbe.cpp
+    ../beers/bnb/BranchAndBoundDataProbe.cpp
     ../beers/bnb/ProbePass.cpp
     ../beers/bnb/RootProbe.cpp
-    ../beers/bnb/MipSolverDataRemap.cpp
-    ../beers/bnb/MipSolverDataRestart.cpp
-    ../beers/bnb/MipSolverDataRoot.cpp
-    ../beers/bnb/MipSolverDataTreeSnapshot.cpp
-    ../beers/bnb/MipSolverDataWork.cpp
-    ../beers/bnb/HighsMipWorker.cpp
+    ../beers/bnb/BranchAndBoundDataRemap.cpp
+    ../beers/bnb/BranchAndBoundDataRestart.cpp
+    ../beers/bnb/BranchAndBoundDataRoot.cpp
+    ../beers/bnb/BranchAndBoundDataTreeSnapshot.cpp
+    ../beers/bnb/BranchAndBoundDataWork.cpp
+    ../beers/bnb/TreeWorker.cpp
     ../beers/bnb/MipWorkerMembers.cpp
     ../beers/bnb/TreeSearchDriver.cpp
     ../beers/bnb/AsyncTreeSearch.cpp
@@ -470,9 +470,9 @@ set(highs_headers
     ../third_party/highs/highs/mip/HighsImplications.h
     ../third_party/highs/highs/mip/HighsLpAggregator.h
     ../beers/bnb/HighsLpRelaxation.h
-    ../beers/bnb/HighsMipSolver.h
-    ../beers/bnb/HighsMipSolverData.h
-    ../beers/bnb/HighsMipWorker.h
+    ../beers/bnb/BranchAndBound.h
+    ../beers/bnb/BranchAndBoundData.h
+    ../beers/bnb/TreeWorker.h
     ../beers/bnb/TreeSearchDriver.h
     ../beers/bnb/AsyncTreeSearch.h
     ../beers/bnb/PairRestartCheck.h
@@ -520,7 +520,7 @@ set(highs_headers
     ../beers/bnb/MipCounters.h
     ../beers/bnb/MipDisplay.h
     ../beers/bnb/MipLimits.h
-    ../beers/bnb/MipSolverDataTypes.h
+    ../beers/bnb/BranchAndBoundDataTypes.h
     ../beers/bnb/ProbePass.h
     ../beers/bnb/ProbeSideThread.h
     ../beers/bnb/RootProbe.h
@@ -724,9 +724,9 @@ set(beers_support_headers
     ../beers/bnb/HighsDebugSol.h
     ../beers/bnb/HighsDomain.h
     ../beers/bnb/HighsLpRelaxation.h
-    ../beers/bnb/HighsMipSolver.h
-    ../beers/bnb/HighsMipSolverData.h
-    ../beers/bnb/HighsMipWorker.h
+    ../beers/bnb/BranchAndBound.h
+    ../beers/bnb/BranchAndBoundData.h
+    ../beers/bnb/TreeWorker.h
     ../beers/bnb/HighsNodeQueue.h
     ../beers/bnb/HighsSearch.h
     ../beers/bnb/HighsSeparation.h
@@ -752,7 +752,7 @@ set(beers_support_headers
     ../beers/bnb/MipCounters.h
     ../beers/bnb/MipDisplay.h
     ../beers/bnb/MipLimits.h
-    ../beers/bnb/MipSolverDataTypes.h
+    ../beers/bnb/BranchAndBoundDataTypes.h
     ../beers/bnb/PairRestartState.h
     ../beers/bnb/ProbeSideThread.h
     ../beers/bnb/RepairLp.h
