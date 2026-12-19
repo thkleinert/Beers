@@ -274,7 +274,9 @@ int beers_solve(BeersProblem* problem)
     if (!problem->has_model) fail("no model was passed");
 
     beers::core::Options options;
-    // Options::time_limit is finite: the solver's budget arithmetic needs it.
+    // Without beers_set_time_limit the solve has no limit, written as 1e9
+    // seconds; the option time_limit set by name wins over it (and may be
+    // inf, which the solver handles like 1e9).
     options.time_limit(std::min(problem->time_limit, 1e9))
            .threads(problem->threads)
            .verbose(problem->output);

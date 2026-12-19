@@ -53,14 +53,18 @@ RunSettings::RunSettings(const char* program)
   : usage_string("\nUsage: " + std::string(program)
     + " -i <instance> [options]\n"
       "\n  -i, --instance <path>     instance to solve (required)\n"
-      "  -t, --time-limit <secs>   wall-clock limit (default 3600)\n"
+      "  -t, --time-limit <secs>   wall-clock limit of the whole run (default\n"
+      "                            3600; -o time_limit=<secs> wins over it)\n"
       "      --memory-limit <GB>   deterministic cap on the open-node storage\n"
-      "                            estimate (default: none). Independent of this,\n"
+      "                            estimate (default: none; -o\n"
+      "                            bilevel_max_tree_memory=<MB>, which it\n"
+      "                            overrides). Independent of this,\n"
       "                            the solve stops when the memory still available\n"
       "                            to the process runs low (-o\n"
       "                            bilevel_min_free_memory=<MB>; 0 turns it off)\n"
       "  -b, --branching-rule <r>  max-product (default) | pseudocost | probe |\n"
-      "                            maxminviolation\n"
+      "                            maxminviolation (-o\n"
+      "                            bilevel_complementarity_branching_policy)\n"
       "  -j, --threads <n>         thread count (default 1). At -j >= 2 the\n"
       "                            run is not deterministic; tick budgets remain the default.\n"
       "                            Root probe and tree are parallel BY DEFAULT.\n"
@@ -101,7 +105,8 @@ RunSettings::RunSettings(const char* program)
       "      --no-check-follower-unboundedness\n"
       "                            disable it (...=off)\n"
       "      --follower-unboundedness-time-limit <secs>\n"
-      "                            whole-check cap (default 1; 0 = no budget)\n"
+      "                            whole-check cap (default 1; 0 = no budget;\n"
+      "                            -o bilevel_follower_unboundedness_time_limit)\n"
       "  -V, --verbose             verbose log (default off; shorthand for\n"
       "                            -o bilevel_verbose=on)\n"
       "  -h, --help                this message\n"
@@ -238,7 +243,15 @@ parse_arguments(int argc, char** argv, RunSettings& run)
       switch (opt)
         {
         case 'i': run.instance_path = optarg;  break;
-        case 't': run.time_limit    = parse_int(optarg, "time limit (-t)"); break;
+        case 't':
+          run.time_limit = parse_int(optarg, "time limit (-t)");
+          if (run.time_limit < 0)
+            {
+              std::cerr << "Invalid time limit (-t): '" << optarg
+                        << "' (at least 0)\n" << usage_string << std::endl;
+              return kExitError;
+            }
+          break;
         case kOptCheckFollowerUnboundedness:
           highs_options.emplace_back("bilevel_follower_unboundedness_check", "on");
           break;
@@ -266,7 +279,15 @@ parse_arguments(int argc, char** argv, RunSettings& run)
           run.memory_limit_gb = parse_double(optarg, "memory limit in GB (--memory-limit)");
           if (run.memory_limit_gb < 0.0) { std::cerr << "--memory-limit must be >= 0\n" << usage_string << std::endl; return kExitError; }
           break;
-        case kOptSeed: run.random_seed = parse_int(optarg, "random seed (--seed)"); break;
+        case kOptSeed:
+          run.random_seed = parse_int(optarg, "random seed (--seed)");
+          if (run.random_seed < 0)
+            {
+              std::cerr << "Invalid random seed (--seed): '" << optarg
+                        << "' (at least 0)\n" << usage_string << std::endl;
+              return kExitError;
+            }
+          break;
         case kOptSimplex:
           {
             // Shorthand for the option bilevel_simplex_solver, appended to

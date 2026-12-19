@@ -157,6 +157,39 @@ def main():
         out = run(max_stem, ['-t', '0'], 3)
         assert 'global time limit reached' in out and 'Bilevel Presolve\n' in out, out
         assert 'Single-level Reformulation\n' not in out, out
+        # The options behind the flags: the follower budget and the run's
+        # time limit, each winning over its flag.
+        out = run(max_stem, ['--follower-unboundedness-time-limit', '5', '-o',
+                             'bilevel_follower_unboundedness_time_limit=0'], 2)
+        assert 'inconclusive: check budget exhausted' in out and 'Bilevel Presolve\n' in out, out
+        out = run(max_stem, ['-t', '300', '-o', 'time_limit=0'], 3)
+        assert 'global time limit reached' in out and 'Bilevel Presolve\n' in out, out
+        assert 'Single-level Reformulation\n' not in out, out
+        assert re.search(r'^  Time limit +0 s$', out, re.M), out
+        # The option wins in either order and from an options file.
+        out = run(max_stem, ['-o', 'time_limit=0', '-t', '300'], 3)
+        assert 'global time limit reached' in out and re.search(r'^  Time limit +0 s$', out, re.M), out
+        opts = root / 'limit.opt'
+        opts.write_text('time_limit = 0\n')
+        out = run(max_stem, ['--options-file', str(opts), '-t', '300'], 3)
+        assert 'global time limit reached' in out and re.search(r'^  Time limit +0 s$', out, re.M), out
+        # A budget without the check: a Notice says it has no effect.
+        out = run(max_stem, [disable, '-o', 'bilevel_follower_unboundedness_time_limit=5'], 2)
+        assert re.search(r'^  Follower check +off$', out, re.M), out
+        assert re.search(r'^  Notice +bilevel_follower_unboundedness_time_limit=5 has no '
+                         r'effect \(follower check off\)$', out, re.M), out
+        # The flags name themselves in their usage errors.
+        for args, text in ((['-t', '-1'], 'Invalid time limit (-t)'),
+                           (['--seed', '-1'], 'Invalid random seed (--seed)')):
+            p = subprocess.run([solver, '-i', str(max_stem), *args],
+                               capture_output=True, text=True, env=env, timeout=10)
+            assert p.returncode == 1 and text in p.stdout + p.stderr, (args, p)
+        for args in (['-o', 'time_limit=-1'],
+                     ['-o', 'bilevel_follower_unboundedness_time_limit=-1'],
+                     ['-o', 'bilevel_follower_unboundedness_time_limit=inf']):
+            p = subprocess.run([solver, '-i', str(max_stem), *args],
+                               capture_output=True, text=True, env=env, timeout=10)
+            assert p.returncode == 1 and 'invalid value' in p.stdout + p.stderr, (args, p)
         for value in ('-1', 'nan', 'inf', '1abc'):
             p = subprocess.run([solver, '--follower-unboundedness-time-limit', value],
                                capture_output=True, text=True, env=env, timeout=5)

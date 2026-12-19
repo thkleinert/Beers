@@ -38,6 +38,11 @@ namespace beers
       /// (appended to the option list; CLI --[no-]check-follower-unboundedness).
       Options& check_follower_unboundedness(bool v)
       { return add_highs_option("bilevel_follower_unboundedness_check", v ? "on" : "off"); }
+      // The settings below are shorthands of the options time_limit
+      // (default 3600 s: the limit of the whole run), threads (default 1),
+      // presolve, random_seed and bilevel_follower_unboundedness_time_limit;
+      // they come in front of the option list, so a listed setting of the
+      // same option wins over them.
       Options& follower_unboundedness_time_limit(Real v) { follower_unboundedness_time_limit_ = v; return *this; }
       Options& time_limit(Real v)            { time_limit_ = v;              return *this; }
       // Deterministic cap, in GB, on the estimated open-node storage (0 = none;

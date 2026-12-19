@@ -411,6 +411,7 @@ struct HighsOptionsStruct : public beers::util::FeatureControlFields {
   HighsInt bilevel_complementarity_cut_frequency;
   HighsInt bilevel_padm_node_frequency;
   bool bilevel_verbose;
+  double bilevel_follower_unboundedness_time_limit;
 
   // Logging callback identifiers
   HighsLogOptions log_options;
@@ -544,7 +545,8 @@ struct HighsOptionsStruct : public beers::util::FeatureControlFields {
         bilevel_complementarity_cut_limit(10),
         bilevel_complementarity_cut_frequency(1),
         bilevel_padm_node_frequency(50),
-        bilevel_verbose(false) {};
+        bilevel_verbose(false),
+        bilevel_follower_unboundedness_time_limit(1.0) {};
   // clang-format on
 };
 
@@ -901,6 +903,15 @@ class HighsOptions : public HighsOptionsStruct {
         "and the expanded configuration banner (the command line's -V)",
         advanced, &bilevel_verbose, false);
     records.push_back(record_bool);
+
+    record_double = new OptionRecordDouble(
+        "bilevel_follower_unboundedness_time_limit",
+        "Budget of the follower-unboundedness check in nominal seconds (work "
+        "seconds under deterministic budgets, wall seconds otherwise); 0 "
+        "gives the check no budget",
+        advanced, &bilevel_follower_unboundedness_time_limit, 0.0, 1.0,
+        kHighsInf);
+    records.push_back(record_double);
 
     record_double = new OptionRecordDouble(
         "mip_rel_gap",

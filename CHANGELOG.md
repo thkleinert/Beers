@@ -17,6 +17,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Added
 
+- The option `bilevel_follower_unboundedness_time_limit` (default 1, at
+  least 0, finite): the budget of the follower-unboundedness check;
+  `--follower-unboundedness-time-limit` is its shorthand.
 - The option `bilevel_verbose` (bool, default off): the verbose run log,
   the one verbosity control. `-V` is its shorthand (appended in place), the
   C API's `beers_set_output(p, 1)` and `Options::verbose(true)` set it, and
@@ -101,6 +104,28 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The option `time_limit` is the limit of the whole bilevel run: `-o
+  time_limit=X` (an options file, the C API's `beers_set_option`) limits the
+  run like `-t X` and wins over `-t` and `beers_set_time_limit`; before, it
+  limited nothing and only printed an Overrides row. The banner shows it in
+  the `Time limit` row. A negative `-t` or `--seed` is a usage error (a
+  negative `-t` stopped at once, a negative seed was ignored). `-t`, `-j`,
+  `-p`, `--seed`, `-b`, `--memory-limit` and
+  `--follower-unboundedness-time-limit` are shorthands of their options
+  with unchanged precedence (in front of the option list, `--memory-limit`
+  at its end). An explicit `random_seed`, `presolve`, `time_limit`, `threads`,
+  branching, tree-memory, node-PADM-frequency, verbosity or follower-budget
+  setting has no `Overrides` row: the banner's own rows show it (`-o random_seed=N` gives the `Random seed` row, `presolve`
+  has none). A run that sets no thread count has one thread; without a
+  time limit the executable and the C++ library run 3600 s and a C API
+  solve has no limit (1e9 s), as before. The library refuses the same
+  values: `Solver::solve` and `Solver::usage_error` report a negative
+  `Options::time_limit` or `random_seed` and a negative or infinite
+  `Options::follower_unboundedness_time_limit`, and the command line names
+  the flag (`Invalid time limit (-t)`, `Invalid random seed (--seed)`;
+  `--follower-unboundedness-time-limit` refused negative and infinite
+  values already). A follower budget set while the check is off prints a
+  `Notice` that it has no effect.
 - The search classes of HiGHS origin drop "Highs" from their names, with
   no compatibility alias: `HighsSearch` is `NodeSearch`
   (`beers/bnb/NodeSearch.h`, was `HighsSearch.h`), `HighsNodeQueue` is

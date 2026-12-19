@@ -199,6 +199,10 @@ namespace beers
       Count         nodes_explored_;
 
       TimePoint    time_start_;
+      // The run's time limit (the option time_limit, -t) and the budget of
+      // the follower-unboundedness check, resolved at the entry of solve().
+      Real          time_limit_ = Real(3600);
+      Real          follower_budget_ = Real(1);
       TimePoint    phase_start_;  //< rolling start of the current prep phase
       Real          kkt_build_secs_ = Real(0);  //< the "reformulation" phase
 
