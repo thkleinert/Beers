@@ -92,8 +92,8 @@ static HighsOptions
 resolved_options(const Solver::Options& options, TreeScheduling* tree = nullptr);
 
 // The options the configuration banner shows in a row of their own (Time
-// limit, Threads, Random seed, Branching, Tree memory limit, Follower check,
-// PADM) or that need none (presolve, the verbose log itself): an explicit
+// limit, Threads, Random seed, Branching, Tree memory limit, Follower check)
+// or that need none (presolve, the verbose log itself): an explicit
 // setting of one is not repeated as an Overrides row.  The -V Options row
 // lists every explicit setting but the verbose log's own.
 static bool
@@ -105,8 +105,7 @@ has_dedicated_row(const std::string& name)
                name == "bilevel_follower_unboundedness_time_limit" ||
                name == "bilevel_complementarity_branching_policy" ||
                name == "bilevel_complementarity_branching_point" ||
-               name == "bilevel_max_tree_memory" ||
-               name == "bilevel_padm_node_frequency";
+               name == "bilevel_max_tree_memory";
       }
 
 Solver::Count
