@@ -112,7 +112,7 @@ namespace beers
         Count sel_checked() const { return sel_checked_; }
         /// The user-solution gate's bound tolerance (the MIP's
         /// mip_feasibility_tolerance, applied absolutely -- see
-        /// HighsMipSolver::solutionFeasible): a packaged dual that leaves
+        /// BranchAndBound::solutionFeasible): a packaged dual that leaves
         /// the effective box by no more than this ships unselected, since
         /// the gate accepts it as it is.
         void set_gate_tolerance(Real tol) { gate_tol_ = tol; }

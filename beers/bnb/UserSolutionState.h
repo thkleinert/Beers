@@ -6,18 +6,18 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/UserSolutionState.h
- * @brief The state of the user-solution path that HighsMipSolverData holds:
+ * @brief The state of the user-solution path that BranchAndBoundData holds:
  * the node cadence of the user-solution query, the node points deferred to
  * the main thread, the effective original-space boxes published to the
  * heuristic hook, and the certification of user-supplied solutions with its
  * cleanup worker.
  *
  * The functions that use it read the solver's callback, model, postsolve
- * stack and bounds and are members of HighsMipSolverData
- * (MipSolverDataExternal.cpp: possiblyQueryExternalSolutionAtNode,
+ * stack and bounds and are members of BranchAndBoundData
+ * (BranchAndBoundDataExternal.cpp: possiblyQueryExternalSolutionAtNode,
  * runDeferredNodeQueries, computeEffectiveOrigBounds;
- * MipSolverDataCertify.cpp: certifyUserSolution; queryExternalSolution in
- * HighsMipSolverData.cpp).
+ * BranchAndBoundDataCertify.cpp: certifyUserSolution; queryExternalSolution in
+ * BranchAndBoundData.cpp).
  */
 #ifndef BEERS_BNB_USER_SOLUTION_STATE_H_
 #define BEERS_BNB_USER_SOLUTION_STATE_H_
@@ -36,7 +36,7 @@
 namespace beers {
 namespace bnb {
 
-// Held once per HighsMipSolverData (its user_solutions_); a sub-MIP
+// Held once per BranchAndBoundData (its user_solutions_); a sub-MIP
 // constructs its own at the initial values below.  runSetup sets the
 // cadence and empties the deferred queue at every (re)start;
 // queryExternalSolution invalidates the cached certification before each
@@ -146,7 +146,7 @@ struct UserSolutionState {
   // and this path runs from the callback, off the search threads.  It also
   // carries a structurally different LP -- the elastic min-violation build,
   // exact row bounds plus slack columns -- which run() must never inherit.
-  // Created by the constructor (MipSolverDataCertify.cpp).
+  // Created by the constructor (BranchAndBoundDataCertify.cpp).
   std::unique_ptr<LambdaCleanupWorker> user_solution_cleanup_worker_;
   // Outcome of the last user-solution CERTIFICATION (feasibility gate plus,
   // where it applies, the dual re-derivation).  A callback that holds several

@@ -43,9 +43,9 @@
 #include "beers/node/default_node_relaxation.h"
 #include "beers/node/node_relaxation_registry.h"
 #include "beers/lp_data/BeersSimplexSolver.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
-#include "beers/bnb/HighsMipWorker.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
+#include "beers/bnb/TreeWorker.h"
 
 namespace {
 
@@ -240,7 +240,7 @@ class UnresolvedNodeRelaxation : public NodeRelaxation {
     if (pairMember(b.back())) ++g_counters.unsolved_branched;
   }
 
-  HighsMipWorker* worker_;
+  TreeWorker* worker_;
   std::unique_ptr<NodeRelaxation> inner_;
   NodeSolveOutcome outcome_;
   bool unsolved_ = false;

@@ -101,7 +101,7 @@ namespace beers
         bool run_engines = true;
         // A heuristic failing must never propagate into the MIP search:
         // this is the ONLY frame between the handlers and
-        // HighsMipSolverData::queryExternalSolution, so it catches and
+        // BranchAndBoundData::queryExternalSolution, so it catches and
         // swallows LOUDLY -- see the fuller note with the definition.
         void
         runHeuristics(MipHeuristicCallPoint call_point,

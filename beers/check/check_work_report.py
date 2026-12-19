@@ -170,7 +170,7 @@ assert any(split_seen), "no case had a PADM run that found a point without one"
 # the split adding up to the parts, which holds for every schedule, and
 # worker 1's work in W once it took a node.  The split check is a readout
 # consistency check: both sides come from the same tallies in one
-# HighsMipSolverData::solveWork(), so it does not prove that no worker
+# BranchAndBoundData::solveWork(), so it does not prove that no worker
 # work is lost or counted twice.  The worker checks are per solve, since
 # retired is cumulative: a tree before the last one with steals > 0 makes
 # retired > 0 (a later tree destroyed its workers); the last tree's

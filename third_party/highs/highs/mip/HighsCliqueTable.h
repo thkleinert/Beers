@@ -19,7 +19,7 @@
 
 class HighsCutPool;
 class HighsDomain;
-class HighsMipSolver;
+class BranchAndBound;
 class HighsLp;
 
 namespace presolve {
@@ -154,7 +154,7 @@ class HighsCliqueTable {
   void bronKerboschRecurse(BronKerboschData& data, HighsInt Plen,
                            const CliqueVar* X, HighsInt Xlen) const;
 
-  void extractCliques(const HighsMipSolver& mipsolver,
+  void extractCliques(const BranchAndBound& mipsolver,
                       std::vector<HighsInt>& inds, std::vector<double>& vals,
                       std::vector<int8_t>& complementation, double rhs,
                       HighsInt nbin, std::vector<HighsInt>& perm,
@@ -216,7 +216,7 @@ class HighsCliqueTable {
   void doAddClique(const CliqueVar* cliquevars, HighsInt numcliquevars,
                    bool equality = false, HighsInt origin = kHighsIInf);
 
-  void addClique(const HighsMipSolver& mipsolver, CliqueVar* cliquevars,
+  void addClique(const BranchAndBound& mipsolver, CliqueVar* cliquevars,
                  HighsInt numcliquevars, bool equality = false,
                  HighsInt origin = kHighsIInf);
 
@@ -278,17 +278,17 @@ class HighsCliqueTable {
   void cliquePartition(const std::vector<double>& objective,
                        std::vector<CliqueVar>& clqVars,
                        std::vector<HighsInt>& partitionStart,
-                       const HighsMipSolver* mipsolver = nullptr);
+                       const BranchAndBound* mipsolver = nullptr);
 
   bool foundCover(HighsDomain& globaldom, CliqueVar v1, CliqueVar v2);
 
-  void extractCliques(HighsMipSolver& mipsolver, bool transformRows = true);
+  void extractCliques(BranchAndBound& mipsolver, bool transformRows = true);
 
-  void extractCliquesFromCut(const HighsMipSolver& mipsolver,
+  void extractCliquesFromCut(const BranchAndBound& mipsolver,
                              const HighsInt* inds, const double* vals,
                              HighsInt len, double rhs);
 
-  void extractObjCliques(HighsMipSolver& mipsolver);
+  void extractObjCliques(BranchAndBound& mipsolver);
 
   void vertexInfeasible(HighsDomain& globaldom, HighsInt col, HighsInt val);
 
@@ -314,7 +314,7 @@ class HighsCliqueTable {
     return c;
   }
 
-  void separateCliques(const HighsMipSolver& mipsolver,
+  void separateCliques(const BranchAndBound& mipsolver,
                        const std::vector<double>& sol, HighsCutPool& cutpool,
                        double feastol, HighsRandom& randgen,
                        int64_t& localNumNeighbourhoodQueries);

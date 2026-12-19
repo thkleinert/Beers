@@ -27,7 +27,7 @@
 #include "mip/HighsCutPool.h"
 #include "beers/bnb/CutSafety.h"
 #include "beers/bnb/HighsDomain.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 using namespace beers::bnb;
 

@@ -5,11 +5,11 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsMipSolverData written for Beers: complementarity pair
+// Members of BranchAndBoundData written for Beers: complementarity pair
 // values and verdicts (the addIncumbent acceptance gate, the original-space
 // pair check, the LP-solution scans that trigger root separation, the
 // display line's violation field).  The members of HiGHS origin are in
-// beers/bnb/HighsMipSolverData.cpp.
+// beers/bnb/BranchAndBoundData.cpp.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -21,18 +21,18 @@
 #include "beers/bnb/ComplementarityPairCheck.h"
 #include "beers/bnb/PairModelView.h"
 #include "lp_data/HighsLpUtils.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 using namespace beers::bnb;
 
-PairModelView HighsMipSolverData::pairModelView() const {
+PairModelView BranchAndBoundData::pairModelView() const {
   return PairModelView{mipsolver.model_,       pairValuation(),
                        feastol,                &orig_row_scale_,
                        &postSolveStack,        mipsolver.options_mip_,
                        &mipsolver.timer_,      mipsolver.profiling_};
 }
 
-bool HighsMipSolverData::complementarityFeasible(
+bool BranchAndBoundData::complementarityFeasible(
     const std::vector<double>& colvalue, HighsInt* num_violated,
     double* max_violation) const {
   if (num_violated) *num_violated = 0;
@@ -74,7 +74,7 @@ bool HighsMipSolverData::complementarityFeasible(
 // active bound, dual value) -- matching the leaf-feasibility / branching
 // test.  #Viol counts pairs above feastol; both columns are "-" while the
 // LP has no solution.
-std::string HighsMipSolverData::displayComplementarityField() const {
+std::string BranchAndBoundData::displayComplementarityField() const {
   const std::vector<double>& sol =
       getLp().colValues();
   char buf[64];
@@ -98,7 +98,7 @@ std::string HighsMipSolverData::displayComplementarityField() const {
 // clamp domain; the only difference is that a row pair whose |dual| is at
 // most feastol is not violated whatever its activity (the minimum is at most
 // |dual|, and a NaN primal compares false), so its activity sum is skipped.
-bool HighsMipSolverData::complementarityVerdict(
+bool BranchAndBoundData::complementarityVerdict(
     const std::vector<double>& colvalue) const {
   const auto& pairs = mipsolver.model_->bilevel_.pairs;
   const auto& row_pairs = mipsolver.model_->bilevel_.row_pairs;
@@ -128,7 +128,7 @@ bool HighsMipSolverData::complementarityVerdict(
   return true;
 }
 
-void HighsMipSolverData::originalSpaceViolatedPairs(
+void BranchAndBoundData::originalSpaceViolatedPairs(
     const std::vector<double>& sol, std::vector<HighsInt>& violated) {
   violated.clear();
   const auto& pairs = mipsolver.model_->bilevel_.pairs;
@@ -212,7 +212,7 @@ void HighsMipSolverData::originalSpaceViolatedPairs(
 /// (s_i, λ_i) and row pairs (row_i, λ_i), where the row member is the
 /// residual of the inequality row.  See the header for how this deliberately
 /// differs from complementarityFeasible.
-bool HighsMipSolverData::hasViolatedComplementarityPair(
+bool BranchAndBoundData::hasViolatedComplementarityPair(
     const HighsLpRelaxation& lp) const {
   const auto& pairs = mipsolver.model_->bilevel_.pairs;
   const auto& row_pairs = mipsolver.model_->bilevel_.row_pairs;
@@ -264,7 +264,7 @@ bool HighsMipSolverData::hasViolatedComplementarityPair(
 // Also trigger root separation when complementarity pairs are violated.
 // Root separation only fires with the root cut lane on (bilevel_compl_root_cuts;
 // the lane flag also raises the stall limit to 25, see compl_root_cuts_lane).
-bool HighsMipSolverData::hasViolatedComplementarityPairs() {
+bool BranchAndBoundData::hasViolatedComplementarityPairs() {
   if (!beers::util::compl_root_cuts_lane(*mipsolver.options_mip_))
     return false;
   if (!beers::util::compl_cuts_enabled(*mipsolver.options_mip_))

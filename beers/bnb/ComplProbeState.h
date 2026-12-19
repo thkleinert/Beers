@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/ComplProbeState.h
- * @brief The state of the complementarity pair probe that HighsMipSolverData
+ * @brief The state of the complementarity pair probe that BranchAndBoundData
  * holds across probe passes: the pass gate, the budget trackers, the
  * report tallies, the private probe LP and the results the passes leave
  * for the bound and for branching.
@@ -85,7 +85,7 @@ struct ComplProbeState {
   // beers/bnb/MipCounters.h for the reason).
   double total_time_in_root_lp = 0.0;
   // Sides the serial root probe decided, summed over its passes -- the Root
-  // block reports the probe next to what it cost (HighsMipSolver::run).
+  // block reports the probe next to what it cost (BranchAndBound::run).
   int64_t root_decisions = 0;
   // Set while the serial root probe pass runs: its LPs add improving
   // candidates through addIncumbent at once, and the improved-incumbent

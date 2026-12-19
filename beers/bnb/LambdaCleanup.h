@@ -340,7 +340,7 @@ struct LambdaCleanup {
   // model.  Called from runSetup after the row-wise matrix and the integral
   // row-bound rounding exist; a restart lands there again and rebuilds.
   // Every LambdaCleanup function reads the solver through `view`
-  // (beers/bnb/PairModelView.h; HighsMipSolverData::pairModelView).
+  // (beers/bnb/PairModelView.h; BranchAndBoundData::pairModelView).
   void build(const PairModelView& view);
 
   enum class Result {
@@ -435,7 +435,7 @@ struct LambdaCleanup {
   // miss instead of an arbitrary feasible-by-slack point.
   //
   // TOLERANCE CONTRACT: everything here is measured against the tolerance the
-  // CERTIFICATION GATE applies -- HighsMipSolver::solutionFeasible's
+  // CERTIFICATION GATE applies -- BranchAndBound::solutionFeasible's
   // options_mip_->mip_feasibility_tolerance -- read from that one place and
   // used for both the complementarity fixings and the residual acceptance
   // test.  Nothing may be loosened to make a candidate pass: a point that

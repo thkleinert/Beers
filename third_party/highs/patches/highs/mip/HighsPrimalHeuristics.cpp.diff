@@ -12,8 +12,8 @@
  }
  
  bool HighsPrimalHeuristics::solveSubMip(
--    HighsMipWorker& worker, const HighsLp& lp, const HighsBasis& basis,
-+    HighsMipWorker& worker, HighsLp lp, const HighsBasis& basis,
+-    TreeWorker& worker, const HighsLp& lp, const HighsBasis& basis,
++    TreeWorker& worker, HighsLp lp, const HighsBasis& basis,
      double fixingRate, std::vector<double> colLower,
      std::vector<double> colUpper, HighsInt maxleaves, HighsInt maxnodes,
      HighsInt stallnodes) {
@@ -43,8 +43,8 @@
      if (curr_abs_gap == kHighsInf) {
        curr_abs_gap = fabs(mipsolver.mipdata_->lower_bound);
 @@ -140,10 +145,28 @@
-   // Create HighsMipSolver instance for sub-MIP
-   HighsMipSolver submipsolver(*mipsolver.callback_, submipoptions, submip,
+   // Create BranchAndBound instance for sub-MIP
+   BranchAndBound submipsolver(*mipsolver.callback_, submipoptions, submip,
                                solution, true, mipsolver.submip_level + 1);
 +  submipsolver.pair_lineage =
 +      submipsolver.pair_lineage || mipsolver.pair_lineage;
@@ -145,7 +145,7 @@
 @@ -312,6 +362,10 @@
  };
  
- void HighsPrimalHeuristics::rootReducedCost(HighsMipWorker& worker) {
+ void HighsPrimalHeuristics::rootReducedCost(TreeWorker& worker) {
 +  // An incumbent found since the last root LP evaluation (the CLNS ladder,
 +  // say) can leave the global domain infeasible; localdom's backtrack would
 +  // clear that inherited infeasibility and leave stale activities (#459)
@@ -416,26 +416,26 @@
 -}
 -
 -HighsInt HighsPrimalHeuristics::getNumSuccessObservations(
--    HighsMipWorker& worker) const {
+-    TreeWorker& worker) const {
 -  return numSuccessObservations + worker.getHeurNumSuccessObservations();
 -}
 -
 -HighsInt HighsPrimalHeuristics::getNumInfeasObservations(
--    HighsMipWorker& worker) const {
+-    TreeWorker& worker) const {
 -  return numInfeasObservations + worker.getHeurNumInfeasObservations();
 -}
 -
 -double HighsPrimalHeuristics::getSuccessObservations(
--    HighsMipWorker& worker) const {
+-    TreeWorker& worker) const {
 -  return successObservations + worker.getHeurSuccessObservations();
 -}
 -
 -double HighsPrimalHeuristics::getInfeasObservations(
--    HighsMipWorker& worker) const {
+-    TreeWorker& worker) const {
 -  return infeasObservations + worker.getHeurInfeasObservations();
  }
  
- void HighsPrimalHeuristics::flushStatistics(HighsMipSolver& mipsolver,
+ void HighsPrimalHeuristics::flushStatistics(BranchAndBound& mipsolver,
 @@ -1853,9 +1916,12 @@
        mipsolver.termination_status_ == HighsModelStatus::kNotset) {
      mipsolver.termination_status_ = termination_status;

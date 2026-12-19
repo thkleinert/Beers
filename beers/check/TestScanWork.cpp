@@ -9,8 +9,8 @@
 #include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
 #include "beers/bnb/HighsDomain.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 namespace {
 // x0, x1, x2, d in [0, 10]; rows x0 + x1 + x2 + d <= 2 (four entries)
@@ -44,8 +44,8 @@ void propagateOnce(bool pair) {
   options.output_flag = false;
   HighsLp lp = model(pair);
   HighsSolution solution;
-  HighsMipSolver mip(callback, options, lp, solution);
-  mip.mipdata_.reset(new HighsMipSolverData(mip));
+  BranchAndBound mip(callback, options, lp, solution);
+  mip.mipdata_.reset(new BranchAndBoundData(mip));
   mip.mipdata_->feastol = options.mip_feasibility_tolerance;
   mip.mipdata_->epsilon = options.small_matrix_value;
   mip.mipdata_->setupDomainPropagation();

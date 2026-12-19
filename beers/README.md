@@ -181,10 +181,10 @@ branch-and-bound layer) and `lp_iface/` here, and in the upstream files Beers ow
 functions written for Beers of the forked node queue, search, separation, worker, debug solution, MIP
 solver, MIP solver data, domain and LP relaxation are defined in Beers files under `bnb/`
 (`NodeQueueMembers.cpp`, `SearchMembers.cpp`, `SeparationMembers.cpp`, `MipWorkerMembers.cpp`, `DebugSolMembers.cpp`,
-`MipSolverMembers.cpp`, `MipSolverDataPairs.cpp`, `MipSolverDataRestart.cpp`,
-`MipSolverDataRoot.cpp`, `MipSolverDataMemory.cpp`, `MipSolverDataExternal.cpp`,
-`MipSolverDataCertify.cpp`, `MipSolverDataTreeSnapshot.cpp`, `MipSolverDataProbe.cpp`,
-`MipSolverDataRemap.cpp`, `RootPrimal.cpp`, `DomainMembers.cpp`, `LpRelaxationMembers.cpp`,
+`MipSolverMembers.cpp`, `BranchAndBoundDataPairs.cpp`, `BranchAndBoundDataRestart.cpp`,
+`BranchAndBoundDataRoot.cpp`, `BranchAndBoundDataMemory.cpp`, `BranchAndBoundDataExternal.cpp`,
+`BranchAndBoundDataCertify.cpp`, `BranchAndBoundDataTreeSnapshot.cpp`, `BranchAndBoundDataProbe.cpp`,
+`BranchAndBoundDataRemap.cpp`, `RootPrimal.cpp`, `DomainMembers.cpp`, `LpRelaxationMembers.cpp`,
 `LpRelaxationFace.cpp`, `LpRelaxationRootRace.cpp`), and those of the forked presolve and
 postsolve stack under `presolve/` (`PresolveMembers.cpp`, `PresolveComplTighten.cpp`, `PresolveComplRelease.cpp`,
 `PresolveComplProbing.cpp`, `PresolveSdTemplateVeto.cpp`, `PostsolveAffineMap.cpp`), and
@@ -192,9 +192,9 @@ those of the forked solver object under `lp_data/` (`SolverSimplexMembers.cpp`,
 `SolverBilevelMembers.cpp`); those forked files keep the
 upstream members and the calls. The table of the feature controls, from which the solver options register
 the `bilevel_*` option records, is `lp_data/FeatureControlTable.{h,cpp}`; the check of the environment at the solver object's entries and the other entry points is `lp_data/EnvironmentCheck.{h,cpp}`. The free Beers helpers that the forked MIP files call are declared in `bnb/SeparationHelpers.h`,
-`bnb/MipSolverHelpers.h`, `bnb/RepairLp.h` (also the state of the certification repair LP) and `bnb/PropagationPreTests.h`. The Beers types and
+`bnb/BranchAndBoundHelpers.h`, `bnb/RepairLp.h` (also the state of the certification repair LP) and `bnb/PropagationPreTests.h`. The Beers types and
 declarations that the forked headers need outside their classes are in `bnb/ComplementarityPairCheck.h`,
-`bnb/DeferredSolution.h`, `bnb/MipSolverDataTypes.h`, `bnb/PairValuation.h` (the pair valuation
+`bnb/DeferredSolution.h`, `bnb/BranchAndBoundDataTypes.h`, `bnb/PairValuation.h` (the pair valuation
 over the row-wise matrix, a view), `bnb/ProbeSideThread.h`, `bnb/Forward.h`,
 `bnb/ComplProbeState.h` (the state of the complementarity probe), `bnb/MipLimits.h` (the
 memory limits and their latches), `bnb/MipCounters.h` (the reported tallies), `bnb/SeparationDiagnostics.h` (the
@@ -219,7 +219,7 @@ for it, it is here:
 | **Complementarity root probe** | `beers/bnb/RootProbe.{h,cpp}` — `RootProbe` (budgets, order, the parallel pass and what it leaves for the bound and branching); `beers/bnb/ProbePass.{h,cpp}` — `ProbePass`, one probe pass, with its settings, sinks, dual proofs and the decision bus of the parallel pass; `beers/bnb/ComplProbeSettings.h` — the iteration cap, environment snapshot and census file the two share; `beers/bnb/ComplProbeState.h` — the probe state kept across passes — see [`docs/compl_probe.md`](docs/compl_probe.md) |
 | **Dual degeneracy** | `beers/bnb/LambdaCleanup.{h,cpp}`; it and the lambda probe (`beers/bnb/LambdaProbe.{h,cpp}`) read the solver through `beers/bnb/PairModelView.h` |
 | **MIP-layer primal heuristics** (complementarity RINS, the candidate one-opt) | `beers/bnb/RootPrimal.cpp`, configured in `beers/bnb/root_primal.hpp` — see [`docs/heuristics.md`](docs/heuristics.md) |
-| **Pair remapping across presolve** | `beers/bnb/MipSolverDataRemap.cpp` — `HighsMipSolverData::remap*` |
+| **Pair remapping across presolve** | `beers/bnb/BranchAndBoundDataRemap.cpp` — `BranchAndBoundData::remap*` |
 | **LP / simplex groundwork** | see [`docs/lp_groundwork.md`](docs/lp_groundwork.md) |
 | **LPs on their solver objects** (every LP of the MIP and bilevel layers) | `beers/lp_iface/` — `BeersObjectLp` (the per-solve recipe: set-up and restore, refusals, status mapping, work clocks, checked loads and adds, basis in the tree's form), `LpSolverTypes.h` (the neutral request and result types, request hints; it includes the engine's `beers/lp/LpTypes.h`), `BeersHighsConversions` (the conversions between the object's model, basis, basis-status and sense types and the neutral ones, with the compile-time check of the basis-status values; also used by the replay tool), `AuxiliarySolve.h` (the `threads` value of a serial auxiliary solve), `LpRequestDump` (the `BEERS_LP_DUMP` request dumps, replayed by `beers/check/BeersLpReplay.cpp`, [`docs/lp_request_dump.md`](docs/lp_request_dump.md)); see [`docs/simplex_interface.md`](docs/simplex_interface.md#lps-on-their-solver-objects) |
 | **Independent node-LP engine** (the simplex solver of the solver objects; in `beers/lp_iface` the engine adapter, `ENGINE_UNITS` of `check/check_layers.py`, which the rest of the library reaches through the solver object only) | `beers/lp_iface/BeersSimplex.{h,cpp}` (the engine implementation of the solver object's simplex solver) and `beers/lp_iface/BeersLpRoutes.{h,cpp}` (the engine's routes over the object: routing, the unanswered contract, edit forwarding) with their private units `BeersLpRoute` (node route, bootstrap, accounting), `BeersLpRoutesReport.cpp` (report lines), `LpRouteTally` (solving-report tally), `BeersLpNodeState.h` (one engine state), `BeersLpStartStore` (checkpoint cache, kept starts), `BeersLpCleanupLane` (cleanup lane), `BeersLpEditLog` (edit log), and `beers/lp/` for the engine: `Config` (settings), `Engine` (workspace, checkpoints), `DualSimplex` (dual / primal simplex, certificates), `BasisFactor` (+ `Compact`, `Ft`, `Layout` units) + `MinorFactor` + `MinorUpdate` + `EtaFile` (LU, PFI and Forrest-Tomlin updates), `SolvePathModel.h` (the triangular-solve path model both factor files share), `RatioTest`, `LpTypes.h` (the neutral model, basis and sparse vector), `LpData` (scaled model), `DualState`, `IndexedVector`, `Tolerances.h`, `ExactSign.h`, `Decline.h`, `Timers.h`; see [`docs/beers_lp.md`](docs/beers_lp.md) and the engine design [`docs/beers_lp_design.md`](docs/beers_lp_design.md) |

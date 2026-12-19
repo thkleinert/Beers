@@ -14,7 +14,7 @@
 #include "../extern/pdqsort/pdqsort.h"
 #include "beers/bnb/HighsDomain.h"
 #include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsHash.h"
 
@@ -547,7 +547,7 @@ void HighsCutPool::separateLpCutsAfterRestart(HighsCutSet& cutset) {
   assert((HighsInt)propRows.size() == numPropRows);
 }
 
-HighsInt HighsCutPool::addCut(const HighsMipSolver& mipsolver, HighsInt* Rindex,
+HighsInt HighsCutPool::addCut(const BranchAndBound& mipsolver, HighsInt* Rindex,
                               double* Rvalue, HighsInt Rlen, double rhs,
                               CutSense sense, bool integral,
                               bool propagate, bool extractCliques,
@@ -700,7 +700,7 @@ HighsInt HighsCutPool::addCut(const HighsMipSolver& mipsolver, HighsInt* Rindex,
   return rowindex;
 }
 
-void HighsCutPool::syncCutPool(const HighsMipSolver& mipsolver,
+void HighsCutPool::syncCutPool(const BranchAndBound& mipsolver,
                                HighsCutPool& syncpool) {
   HighsInt cutIndexEnd = matrix_.getNumRows();
   std::vector<HighsInt> idxs;

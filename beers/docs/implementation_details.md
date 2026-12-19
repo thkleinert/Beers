@@ -56,7 +56,7 @@ they steer the search and never decide the reported status.
 
 The one measure (up to the original-space rounding form above) is used at
 every gate: incumbent acceptance
-(`complementarityFeasible`, `HighsMipSolver::solutionFeasible`), leaf test and
+(`complementarityFeasible`, `BranchAndBound::solutionFeasible`), leaf test and
 branch eligibility (`HighsSearch`, so a pair rejected at a leaf is always a
 branching candidate), domain-level "pair resolved" tests (`col_upper[λ] <=
 feastol`, primal side pinned within `feastol` of its reference bound), and the
@@ -170,7 +170,7 @@ would invalidate by renumbering/removing rows. Two pieces make presolve safe
   redundant and the remap drops the pair — the correct reduction. A row that is
   redundant but can still bind (max activity equal to the bound) is *not*
   removed: the dual stays free and the row is kept for branching.
-- **Remap.** `HighsMipSolverData::remapComplementarityPairs` remaps row pairs
+- **Remap.** `BranchAndBoundData::remapComplementarityPairs` remaps row pairs
   from original to presolved indices (`getOrigRowsIndex` for the row,
   `getOrigColsIndex` for λ), keeping only pairs where both survive.
 

@@ -5,10 +5,10 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsMipSolverData written for Beers: the solve's own work W
+// Members of BranchAndBoundData written for Beers: the solve's own work W
 // (beers/bnb/SolveWork.h), its read and the sync point of the tree
 // workers' tallies.
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 using namespace beers::bnb;
 
@@ -21,7 +21,7 @@ void addTally(SolveWorkParts& w, const LpWorkTally& t) {
 }
 }  // namespace
 
-SolveWorkParts HighsMipSolverData::solveWork() const {
+SolveWorkParts BranchAndBoundData::solveWork() const {
   const SolveWork& sw = counters_.solve_work;
   SolveWorkParts w;
   // The master worker's tally (lps[0]) is written on the solving thread.
@@ -39,7 +39,7 @@ SolveWorkParts HighsMipSolverData::solveWork() const {
   return w;
 }
 
-void HighsMipSolverData::syncSolveWork() {
+void BranchAndBoundData::syncSolveWork() {
   SolveWork& sw = counters_.solve_work;
   sw.synced.assign(sw.workers.begin() + 1, sw.workers.end());
 }

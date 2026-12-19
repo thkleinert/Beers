@@ -27,7 +27,7 @@ class HighsTableauSeparator : public HighsSeparator {
                           HighsTransformedLp& transLp,
                           HighsCutPool& cutpool) override;
 
-  HighsTableauSeparator(const HighsMipSolver& mipsolver)
+  HighsTableauSeparator(const BranchAndBound& mipsolver)
       : HighsSeparator(mipsolver, kTableauSepaString), numTries(0) {}
 };
 

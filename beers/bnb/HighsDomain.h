@@ -20,7 +20,7 @@
 #include "mip/HighsPseudocost.h"
 #include "beers/bnb/ComplPropagationQueue.h"
 #include "mip/HighsDomainChange.h"
-#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/BranchAndBound.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsRbTree.h"
 
@@ -362,7 +362,7 @@ class HighsDomain {
   int64_t prop_pair_work_ = 0;
   ObjectivePropagation objProp_;
 
-  HighsMipSolver* mipsolver;
+  BranchAndBound* mipsolver;
 
  private:
   std::deque<CutpoolPropagation> cutpoolpropagation;
@@ -547,7 +547,7 @@ class HighsDomain {
   std::vector<double> row_lower_;
   std::vector<double> row_upper_;
 
-  HighsDomain(HighsMipSolver& mipsolver);
+  HighsDomain(BranchAndBound& mipsolver);
 
   HighsDomain(const HighsDomain& other)
       : changedcolsflags_(other.changedcolsflags_),

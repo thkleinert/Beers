@@ -7,7 +7,7 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/MipDisplay.h
  * @brief State of the Beers log table and progress display of
- * HighsMipSolverData: block titles, the tree snapshot's refresh and chart
+ * BranchAndBoundData: block titles, the tree snapshot's refresh and chart
  * state, the incumbent's source letter and follower objective, the
  * complementarity-presolve census and the open-node count of the
  * asynchronous tree.
@@ -24,11 +24,11 @@
 namespace beers {
 namespace bnb {
 
-// Held once per HighsMipSolverData (its display_).  Only the log and the
+// Held once per BranchAndBoundData (its display_).  Only the log and the
 // progress display read these members.
 struct MipDisplay {
   // incumbent_source_ before any incumbent: kSolutionSourceNone (checked
-  // where HighsMipSolverData.h defines the solution sources).
+  // where BranchAndBoundData.h defines the solution sources).
   static constexpr int kNoIncumbentSource = -1;
   // Whether the Root block's title has been printed: evaluateRootNode prints
   // it once per root pass, ahead of the pass's first row, and sets the flag;
@@ -46,7 +46,7 @@ struct MipDisplay {
   // every display line the lanes would have printed: the node-0 row is the
   // first row that prints, and without this it would carry a blank Src even
   // though a named lane owns the value it reports.  Last write wins, which
-  // is the winning lane -- HighsMipSolverData::addIncumbent writes it only
+  // is the winning lane -- BranchAndBoundData::addIncumbent writes it only
   // on ACCEPTANCE, so the final write is the one that produced the incumbent
   // being displayed.  DELIBERATELY survives a restart: performRestart
   // clears only the reduced-space `incumbent` vector, and the

@@ -1642,8 +1642,8 @@ bool LambdaCleanup::repairAtFixedPrimal(
   last_repair_verdict = RepairVerdict::kNotAttempted;
   if (!built) return false;
   // ONE tolerance, read from the gate that will judge the repaired candidate
-  // (HighsMipSolver::solutionFeasible).  The view's feastol
-  // (HighsMipSolverData::feastol) is assigned from the same option and never
+  // (BranchAndBound::solutionFeasible).  The view's feastol
+  // (BranchAndBoundData::feastol) is assigned from the same option and never
   // re-scaled, so the two agree today; the assert keeps
   // that an invariant rather than a coincidence, because BOTH uses below
   // depend on it:

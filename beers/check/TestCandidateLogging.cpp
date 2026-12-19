@@ -7,8 +7,8 @@
 
 #include "TestUtil.hpp"
 #include "beers/lp_data/Highs.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "beers/util/env_flag.hpp"
 
 static void capture(HighsLogType, const char* message, void* data) {
@@ -33,8 +33,8 @@ int main() {
   options.log_options.user_log_callback_data = &log;
   HighsCallback callback(nullptr);
   HighsSolution initial;
-  HighsMipSolver solver(callback, options, lp, initial);
-  solver.mipdata_.reset(new HighsMipSolverData(solver));
+  BranchAndBound solver(callback, options, lp, initial);
+  solver.mipdata_.reset(new BranchAndBoundData(solver));
   solver.mipdata_->postSolveStack.initializeIndexMaps(0, 1);
   const std::vector<double> invalid{-1.0};
   auto attempt = [&](int source, bool verbose) {

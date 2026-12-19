@@ -61,8 +61,8 @@
 #include "TestUtil.hpp"
 #include "beers/bnb/HighsDomain.h"
 #include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 namespace {
 using beers_test::check;
@@ -194,13 +194,13 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
   options.presolve = "off";
   HighsCallback callback(nullptr);
   HighsSolution solution;
-  HighsMipSolver mip(callback, options, model.lp, solution);
+  BranchAndBound mip(callback, options, model.lp, solution);
   HighsProfiling profiling;
   profiling.multi_threaded = false;
   profiling.initialize(mip.timer_, false);
   mip.setProfiling(&profiling);
-  mip.mipdata_.reset(new HighsMipSolverData(mip));
-  HighsMipSolverData& data = *mip.mipdata_;
+  mip.mipdata_.reset(new BranchAndBoundData(mip));
+  BranchAndBoundData& data = *mip.mipdata_;
   data.feastol = options.mip_feasibility_tolerance;
   data.epsilon = options.small_matrix_value;
   data.setupDomainPropagation();

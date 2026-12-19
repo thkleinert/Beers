@@ -6,8 +6,8 @@
 #include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
 #include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 namespace {
 void recovery(bool expire) {
@@ -23,12 +23,12 @@ void recovery(bool expire) {
   options.time_limit = 30;
   HighsCallback callback(nullptr);
   HighsSolution solution;
-  HighsMipSolver mip(callback, options, owner.getLp(), solution);
+  BranchAndBound mip(callback, options, owner.getLp(), solution);
   HighsProfiling profiling;
   profiling.multi_threaded = false;
   profiling.initialize(mip.timer_, false);
   mip.setProfiling(&profiling);
-  mip.mipdata_.reset(new HighsMipSolverData(mip));
+  mip.mipdata_.reset(new BranchAndBoundData(mip));
   mip.mipdata_->feastol = options.mip_feasibility_tolerance;
   auto& lp = mip.mipdata_->getLp();
   lp.setProfiling(&profiling);
@@ -40,7 +40,7 @@ void recovery(bool expire) {
     hook = true;
     check(lp.currentLpStatus() == LpStatus::kIterationLimit,
           "real simplex iteration limit triggers recovery");
-    // HighsMipSolver keeps a pointer to `options` (options_mip_), so this
+    // BranchAndBound keeps a pointer to `options` (options_mip_), so this
     // expires the budget of the running solve; a refactor that copies the
     // options would turn this case vacuous (the expire check below fails).
     if (expire) options.time_limit = 0;

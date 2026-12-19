@@ -12,7 +12,7 @@
  * presolve row scales, and the solver's options, timer and profiling.
  *
  * A view: every member points to data owned elsewhere.  In a solve,
- * HighsMipSolverData::pairModelView fills it from the solver; a test fills
+ * BranchAndBoundData::pairModelView fills it from the solver; a test fills
  * it directly.  Valid while that data is not rebuilt.
  */
 #ifndef BEERS_BNB_PAIR_MODEL_VIEW_H_
@@ -40,10 +40,10 @@ struct PairModelView {
   // integrality.
   const HighsLp* model;
   PairValuation pairs;
-  // HighsMipSolverData::feastol.
+  // BranchAndBoundData::feastol.
   double feastol;
   // The cumulative presolve scaling of each original row
-  // (HighsMipSolverData::orig_row_scale_; empty until a row is scaled) and
+  // (BranchAndBoundData::orig_row_scale_; empty until a row is scaled) and
   // the postsolve stack that maps presolved rows to original rows.  `postsolve`
   // is read only when `orig_row_scale` is not empty.
   const std::vector<double>* orig_row_scale;
