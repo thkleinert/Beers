@@ -17,8 +17,8 @@
  * (MipSolverDataRoot.cpp), evaluateRootNode and the heuristic hook's
  * publication read it.
  */
-#ifndef BEERS_MIP_SD_ROOT_STATE_H_
-#define BEERS_MIP_SD_ROOT_STATE_H_
+#ifndef BEERS_BNB_SD_ROOT_STATE_H_
+#define BEERS_BNB_SD_ROOT_STATE_H_
 
 #include <vector>
 
@@ -75,4 +75,4 @@ struct SdRootState {
 }  // namespace mip
 }  // namespace beers
 
-#endif  // BEERS_MIP_SD_ROOT_STATE_H_
+#endif  // BEERS_BNB_SD_ROOT_STATE_H_

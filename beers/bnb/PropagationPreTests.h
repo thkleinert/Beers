@@ -10,8 +10,8 @@
  * cannot yield an accepted bound change, shared by the forked
  * HighsDomain.cpp and the Beers domain members.
  */
-#ifndef BEERS_MIP_PROPAGATION_PRE_TESTS_H_
-#define BEERS_MIP_PROPAGATION_PRE_TESTS_H_
+#ifndef BEERS_BNB_PROPAGATION_PRE_TESTS_H_
+#define BEERS_BNB_PROPAGATION_PRE_TESTS_H_
 
 #include <atomic>
 #include <cmath>
@@ -153,4 +153,4 @@ inline bool propRowInfEntryCannotTighten(bool upper, double side, double act,
 }  // namespace mip
 }  // namespace beers
 
-#endif  // BEERS_MIP_PROPAGATION_PRE_TESTS_H_
+#endif  // BEERS_BNB_PROPAGATION_PRE_TESTS_H_

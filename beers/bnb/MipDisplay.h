@@ -12,8 +12,8 @@
  * complementarity-presolve census and the open-node count of the
  * asynchronous tree.
  */
-#ifndef BEERS_MIP_MIP_DISPLAY_H_
-#define BEERS_MIP_MIP_DISPLAY_H_
+#ifndef BEERS_BNB_MIP_DISPLAY_H_
+#define BEERS_BNB_MIP_DISPLAY_H_
 
 #include <cstdint>
 #include <string>
@@ -108,4 +108,4 @@ struct DisplayRowStyle {
 }  // namespace mip
 }  // namespace beers
 
-#endif  // BEERS_MIP_MIP_DISPLAY_H_
+#endif  // BEERS_BNB_MIP_DISPLAY_H_

@@ -9,8 +9,8 @@
  * @brief A solution that the forked LP relaxation holds back while its
  * shared writes are deferred.
  */
-#ifndef BEERS_MIP_DEFERRED_SOLUTION_H_
-#define BEERS_MIP_DEFERRED_SOLUTION_H_
+#ifndef BEERS_BNB_DEFERRED_SOLUTION_H_
+#define BEERS_BNB_DEFERRED_SOLUTION_H_
 
 #include <vector>
 
@@ -25,4 +25,4 @@ struct DeferredSolution {
   bool checked;
 };
 
-#endif  // BEERS_MIP_DEFERRED_SOLUTION_H_
+#endif  // BEERS_BNB_DEFERRED_SOLUTION_H_

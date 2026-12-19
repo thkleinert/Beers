@@ -10,8 +10,8 @@
  * the [root-timing] block of a root evaluation and the solving report's two
  * line shapes.
  */
-#ifndef BEERS_MIP_MIP_SOLVER_HELPERS_H_
-#define BEERS_MIP_MIP_SOLVER_HELPERS_H_
+#ifndef BEERS_BNB_MIP_SOLVER_HELPERS_H_
+#define BEERS_BNB_MIP_SOLVER_HELPERS_H_
 
 #include <string>
 
@@ -56,4 +56,4 @@ void reportRootTimingBlock(const HighsMipSolver& solver,
 }  // namespace mip
 }  // namespace beers
 
-#endif  // BEERS_MIP_MIP_SOLVER_HELPERS_H_
+#endif  // BEERS_BNB_MIP_SOLVER_HELPERS_H_

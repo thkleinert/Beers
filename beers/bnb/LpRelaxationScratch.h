@@ -10,8 +10,8 @@
  * members: contents are rebuilt by the member that uses them, so a copy of
  * the relaxation keeps none of them.
  */
-#ifndef BEERS_MIP_LP_RELAXATION_SCRATCH_H_
-#define BEERS_MIP_LP_RELAXATION_SCRATCH_H_
+#ifndef BEERS_BNB_LP_RELAXATION_SCRATCH_H_
+#define BEERS_BNB_LP_RELAXATION_SCRATCH_H_
 
 #include <vector>
 
@@ -44,4 +44,4 @@ struct LpRelaxationScratch {
 }  // namespace mip
 }  // namespace beers
 
-#endif  // BEERS_MIP_LP_RELAXATION_SCRATCH_H_
+#endif  // BEERS_BNB_LP_RELAXATION_SCRATCH_H_

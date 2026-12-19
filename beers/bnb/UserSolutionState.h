@@ -19,8 +19,8 @@
  * MipSolverDataCertify.cpp: certifyUserSolution; queryExternalSolution in
  * HighsMipSolverData.cpp).
  */
-#ifndef BEERS_MIP_USER_SOLUTION_STATE_H_
-#define BEERS_MIP_USER_SOLUTION_STATE_H_
+#ifndef BEERS_BNB_USER_SOLUTION_STATE_H_
+#define BEERS_BNB_USER_SOLUTION_STATE_H_
 
 #include <algorithm>
 #include <atomic>
@@ -173,4 +173,4 @@ struct UserSolutionState {
 }  // namespace mip
 }  // namespace beers
 
-#endif  // BEERS_MIP_USER_SOLUTION_STATE_H_
+#endif  // BEERS_BNB_USER_SOLUTION_STATE_H_

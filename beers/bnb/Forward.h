@@ -9,8 +9,8 @@
  * @brief Forward declarations of the Beers types that the forked MIP
  * headers name.
  */
-#ifndef BEERS_MIP_FORWARD_H_
-#define BEERS_MIP_FORWARD_H_
+#ifndef BEERS_BNB_FORWARD_H_
+#define BEERS_BNB_FORWARD_H_
 
 namespace beers {
 class NodeRelaxation;
@@ -32,4 +32,4 @@ struct RootTimingBaseline;
 }  // namespace mip
 }  // namespace beers
 
-#endif  // BEERS_MIP_FORWARD_H_
+#endif  // BEERS_BNB_FORWARD_H_

@@ -11,8 +11,8 @@
  * cuts are made global (the globalization kill-switch) and whether node
  * cuts are generated at all (the cut-usefulness detector).
  */
-#ifndef BEERS_MIP_CUT_GLOBALIZE_STATE_H_
-#define BEERS_MIP_CUT_GLOBALIZE_STATE_H_
+#ifndef BEERS_BNB_CUT_GLOBALIZE_STATE_H_
+#define BEERS_BNB_CUT_GLOBALIZE_STATE_H_
 
 #include <atomic>
 #include <cstdint>
@@ -139,4 +139,4 @@ class CutGlobalizeState {
 }  // namespace mip
 }  // namespace beers
 
-#endif  // BEERS_MIP_CUT_GLOBALIZE_STATE_H_
+#endif  // BEERS_BNB_CUT_GLOBALIZE_STATE_H_

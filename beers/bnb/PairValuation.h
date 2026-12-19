@@ -15,8 +15,8 @@
  * are cheap to copy.  A view is valid while the data it points to is not
  * rebuilt (runSetup builds the row-wise matrix, a restart rebuilds it).
  */
-#ifndef BEERS_MIP_PAIR_VALUATION_H_
-#define BEERS_MIP_PAIR_VALUATION_H_
+#ifndef BEERS_BNB_PAIR_VALUATION_H_
+#define BEERS_BNB_PAIR_VALUATION_H_
 
 #include <vector>
 
@@ -107,4 +107,4 @@ class PairValuation {
 }  // namespace mip
 }  // namespace beers
 
-#endif  // BEERS_MIP_PAIR_VALUATION_H_
+#endif  // BEERS_BNB_PAIR_VALUATION_H_

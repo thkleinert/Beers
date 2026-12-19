@@ -9,8 +9,8 @@
  * @brief The complementarity root probe (RootProbe): the admission of a
  * root probe pass, the serial or parallel pass, and what is applied from it.
  */
-#ifndef BEERS_MIP_ROOT_PROBE_H_
-#define BEERS_MIP_ROOT_PROBE_H_
+#ifndef BEERS_BNB_ROOT_PROBE_H_
+#define BEERS_BNB_ROOT_PROBE_H_
 
 #include <atomic>
 #include <cstddef>
@@ -131,4 +131,4 @@ class RootProbe {
 }  // namespace mip
 }  // namespace beers
 
-#endif  // BEERS_MIP_ROOT_PROBE_H_
+#endif  // BEERS_BNB_ROOT_PROBE_H_

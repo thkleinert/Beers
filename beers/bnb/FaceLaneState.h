@@ -11,8 +11,8 @@
  * the face LP, its edit buffers, its rebuild signature, its bounds, the
  * previous call's anatomy marks and the start rule's state.
  */
-#ifndef BEERS_MIP_FACE_LANE_STATE_H_
-#define BEERS_MIP_FACE_LANE_STATE_H_
+#ifndef BEERS_BNB_FACE_LANE_STATE_H_
+#define BEERS_BNB_FACE_LANE_STATE_H_
 
 #include <cstdint>
 #include <memory>
@@ -74,4 +74,4 @@ struct FaceLaneState {
 }  // namespace mip
 }  // namespace beers
 
-#endif  // BEERS_MIP_FACE_LANE_STATE_H_
+#endif  // BEERS_BNB_FACE_LANE_STATE_H_

@@ -13,8 +13,8 @@
  * hand to their Beers steps, and (from ComplementarityPairValue.h) one
  * complementarity pair evaluated at a solution.
  */
-#ifndef BEERS_MIP_MIP_SOLVER_DATA_TYPES_H_
-#define BEERS_MIP_MIP_SOLVER_DATA_TYPES_H_
+#ifndef BEERS_BNB_MIP_SOLVER_DATA_TYPES_H_
+#define BEERS_BNB_MIP_SOLVER_DATA_TYPES_H_
 
 #include <atomic>
 #include <cstddef>
@@ -193,4 +193,4 @@ class UserSolutionCallbackScope {
 }  // namespace mip
 }  // namespace beers
 
-#endif  // BEERS_MIP_MIP_SOLVER_DATA_TYPES_H_
+#endif  // BEERS_BNB_MIP_SOLVER_DATA_TYPES_H_

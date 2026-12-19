@@ -5,8 +5,8 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-#ifndef BEERS_MIP_TREE_SEARCH_DRIVER_H_
-#define BEERS_MIP_TREE_SEARCH_DRIVER_H_
+#ifndef BEERS_BNB_TREE_SEARCH_DRIVER_H_
+#define BEERS_BNB_TREE_SEARCH_DRIVER_H_
 
 #include <cstdint>
 #include <vector>

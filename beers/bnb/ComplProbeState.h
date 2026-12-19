@@ -11,8 +11,8 @@
  * report tallies, the private probe LP and the results the passes leave
  * for the bound and for branching.
  */
-#ifndef BEERS_MIP_COMPL_PROBE_STATE_H_
-#define BEERS_MIP_COMPL_PROBE_STATE_H_
+#ifndef BEERS_BNB_COMPL_PROBE_STATE_H_
+#define BEERS_BNB_COMPL_PROBE_STATE_H_
 
 #include <cstdint>
 #include <memory>
@@ -142,4 +142,4 @@ struct ComplProbeState {
 }  // namespace mip
 }  // namespace beers
 
-#endif  // BEERS_MIP_COMPL_PROBE_STATE_H_
+#endif  // BEERS_BNB_COMPL_PROBE_STATE_H_

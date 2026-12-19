@@ -17,8 +17,8 @@
  * complementarityLns, setupCandidateOneOpt, candidateOneOpt); they read
  * the solver's options, model, bounds and LP.
  */
-#ifndef BEERS_MIP_ROOT_PRIMAL_STATE_H_
-#define BEERS_MIP_ROOT_PRIMAL_STATE_H_
+#ifndef BEERS_BNB_ROOT_PRIMAL_STATE_H_
+#define BEERS_BNB_ROOT_PRIMAL_STATE_H_
 
 #include <cstdint>
 #include <vector>
@@ -82,4 +82,4 @@ struct RootPrimalState {
 }  // namespace mip
 }  // namespace beers
 
-#endif  // BEERS_MIP_ROOT_PRIMAL_STATE_H_
+#endif  // BEERS_BNB_ROOT_PRIMAL_STATE_H_

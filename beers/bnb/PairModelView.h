@@ -15,8 +15,8 @@
  * HighsMipSolverData::pairModelView fills it from the solver; a test fills
  * it directly.  Valid while that data is not rebuilt.
  */
-#ifndef BEERS_MIP_PAIR_MODEL_VIEW_H_
-#define BEERS_MIP_PAIR_MODEL_VIEW_H_
+#ifndef BEERS_BNB_PAIR_MODEL_VIEW_H_
+#define BEERS_BNB_PAIR_MODEL_VIEW_H_
 
 #include <vector>
 
@@ -65,4 +65,4 @@ struct PairModelView {
 }  // namespace mip
 }  // namespace beers
 
-#endif  // BEERS_MIP_PAIR_MODEL_VIEW_H_
+#endif  // BEERS_BNB_PAIR_MODEL_VIEW_H_

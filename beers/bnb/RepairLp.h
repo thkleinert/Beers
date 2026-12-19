@@ -12,8 +12,8 @@
  * The repair itself is HighsMipSolverData::runCertificationRepair
  * (MipSolverDataCertify.cpp), called from transformNewIntegerFeasibleSolution.
  */
-#ifndef BEERS_MIP_REPAIR_LP_H_
-#define BEERS_MIP_REPAIR_LP_H_
+#ifndef BEERS_BNB_REPAIR_LP_H_
+#define BEERS_BNB_REPAIR_LP_H_
 
 #include <memory>
 #include <vector>
@@ -84,4 +84,4 @@ std::unique_ptr<BeersObjectLp> newRepairLp(
 }  // namespace mip
 }  // namespace beers
 
-#endif  // BEERS_MIP_REPAIR_LP_H_
+#endif  // BEERS_BNB_REPAIR_LP_H_

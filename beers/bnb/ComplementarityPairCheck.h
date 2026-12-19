@@ -9,8 +9,8 @@
  * @brief The tolerance test of one complementarity pair in the original
  * space, shared by the feasibility checks of the MIP solver and its data.
  */
-#ifndef BEERS_MIP_COMPLEMENTARITY_PAIR_CHECK_H_
-#define BEERS_MIP_COMPLEMENTARITY_PAIR_CHECK_H_
+#ifndef BEERS_BNB_COMPLEMENTARITY_PAIR_CHECK_H_
+#define BEERS_BNB_COMPLEMENTARITY_PAIR_CHECK_H_
 
 #include <algorithm>
 #include <cmath>
@@ -138,4 +138,4 @@ void forEachOriginalSpacePair(std::size_t num_col_pairs,
 }  // namespace mip
 }  // namespace beers
 
-#endif  // BEERS_MIP_COMPLEMENTARITY_PAIR_CHECK_H_
+#endif  // BEERS_BNB_COMPLEMENTARITY_PAIR_CHECK_H_

@@ -11,8 +11,8 @@
  * it harvests (ProbeProof) and the decision bus of the parallel root pass
  * (ProbeShare).
  */
-#ifndef BEERS_MIP_PROBE_PASS_H_
-#define BEERS_MIP_PROBE_PASS_H_
+#ifndef BEERS_BNB_PROBE_PASS_H_
+#define BEERS_BNB_PROBE_PASS_H_
 
 #include <atomic>
 #include <cstddef>
@@ -610,4 +610,4 @@ class ProbePass {
 }  // namespace mip
 }  // namespace beers
 
-#endif  // BEERS_MIP_PROBE_PASS_H_
+#endif  // BEERS_BNB_PROBE_PASS_H_

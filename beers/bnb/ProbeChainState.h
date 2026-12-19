@@ -12,8 +12,8 @@
  * whether an engine checkpoint of the pass base is held, and the base point
  * a capped side chains against.
  */
-#ifndef BEERS_MIP_PROBE_CHAIN_STATE_H_
-#define BEERS_MIP_PROBE_CHAIN_STATE_H_
+#ifndef BEERS_BNB_PROBE_CHAIN_STATE_H_
+#define BEERS_BNB_PROBE_CHAIN_STATE_H_
 
 #include <cstdint>
 #include <vector>
@@ -53,4 +53,4 @@ struct ProbeChainState {
 }  // namespace mip
 }  // namespace beers
 
-#endif  // BEERS_MIP_PROBE_CHAIN_STATE_H_
+#endif  // BEERS_BNB_PROBE_CHAIN_STATE_H_

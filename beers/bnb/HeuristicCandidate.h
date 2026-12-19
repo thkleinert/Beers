@@ -9,8 +9,8 @@
  * @brief Whether a candidate handed to the solution certifier comes from a
  * Beers heuristic, and whether its rejection is reported.
  */
-#ifndef BEERS_MIP_HEURISTIC_CANDIDATE_H_
-#define BEERS_MIP_HEURISTIC_CANDIDATE_H_
+#ifndef BEERS_BNB_HEURISTIC_CANDIDATE_H_
+#define BEERS_BNB_HEURISTIC_CANDIDATE_H_
 
 #include "beers/util/env_flag.hpp"
 #include "lp_data/HighsCallback.h"
@@ -39,4 +39,4 @@ inline bool reportCandidate(const HighsMipSolver& solver) {
 }  // namespace mip
 }  // namespace beers
 
-#endif  // BEERS_MIP_HEURISTIC_CANDIDATE_H_
+#endif  // BEERS_BNB_HEURISTIC_CANDIDATE_H_

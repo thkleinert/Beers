@@ -24,8 +24,8 @@
  * domain it is given.  The rationale and the measurements are in
  * docs/restart_policy.md.
  */
-#ifndef BEERS_MIP_PAIR_RESTART_STATE_H_
-#define BEERS_MIP_PAIR_RESTART_STATE_H_
+#ifndef BEERS_BNB_PAIR_RESTART_STATE_H_
+#define BEERS_BNB_PAIR_RESTART_STATE_H_
 
 #include <atomic>
 #include <vector>
@@ -161,4 +161,4 @@ CutoffCheckVerdict cutoffCheckVerdict(const CutoffCheckInput& in);
 }  // namespace mip
 }  // namespace beers
 
-#endif  // BEERS_MIP_PAIR_RESTART_STATE_H_
+#endif  // BEERS_BNB_PAIR_RESTART_STATE_H_

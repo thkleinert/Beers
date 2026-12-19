@@ -11,8 +11,8 @@
  * per-solve request fields run() passes to every solve (makeRequest), and
  * whether run() may enter its recovery re-solves.
  */
-#ifndef BEERS_MIP_RELAXATION_SOLVE_SETTINGS_H_
-#define BEERS_MIP_RELAXATION_SOLVE_SETTINGS_H_
+#ifndef BEERS_BNB_RELAXATION_SOLVE_SETTINGS_H_
+#define BEERS_BNB_RELAXATION_SOLVE_SETTINGS_H_
 
 #include "beers/lp_iface/LpSolverTypes.h"
 #include "lp_data/HConst.h"
@@ -56,4 +56,4 @@ struct RelaxationSolveSettings {
 }  // namespace mip
 }  // namespace beers
 
-#endif  // BEERS_MIP_RELAXATION_SOLVE_SETTINGS_H_
+#endif  // BEERS_BNB_RELAXATION_SOLVE_SETTINGS_H_

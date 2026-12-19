@@ -9,8 +9,8 @@
  * @brief Free helpers of the forked separation: whether the generic MIP
  * separators run, and the depth bucket of the depth statistics.
  */
-#ifndef BEERS_MIP_SEPARATION_HELPERS_H_
-#define BEERS_MIP_SEPARATION_HELPERS_H_
+#ifndef BEERS_BNB_SEPARATION_HELPERS_H_
+#define BEERS_BNB_SEPARATION_HELPERS_H_
 
 #include <atomic>
 #include <cstdlib>
@@ -49,4 +49,4 @@ inline int depthBucket(HighsInt d) {
 }  // namespace mip
 }  // namespace beers
 
-#endif  // BEERS_MIP_SEPARATION_HELPERS_H_
+#endif  // BEERS_BNB_SEPARATION_HELPERS_H_

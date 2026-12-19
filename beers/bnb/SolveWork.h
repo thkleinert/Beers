@@ -37,8 +37,8 @@
  * the acceptance gate, the root lambda overlay, the user-solution dual
  * repair and the relaxation verdict LP of decideUnboundedOrInfeasible.
  */
-#ifndef BEERS_MIP_SOLVE_WORK_H_
-#define BEERS_MIP_SOLVE_WORK_H_
+#ifndef BEERS_BNB_SOLVE_WORK_H_
+#define BEERS_BNB_SOLVE_WORK_H_
 
 #include <deque>
 #include <vector>
@@ -112,4 +112,4 @@ struct SolveWork {
 }  // namespace mip
 }  // namespace beers
 
-#endif  // BEERS_MIP_SOLVE_WORK_H_
+#endif  // BEERS_BNB_SOLVE_WORK_H_

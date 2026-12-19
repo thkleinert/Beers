@@ -27,8 +27,8 @@
  * GlobalizeStats is enabled (see ComplementarityCuts::separateLpSolution);
  * CouplingStats' plain fields are written under its own mutex.
  */
-#ifndef BEERS_MIP_SEPARATION_DIAGNOSTICS_H_
-#define BEERS_MIP_SEPARATION_DIAGNOSTICS_H_
+#ifndef BEERS_BNB_SEPARATION_DIAGNOSTICS_H_
+#define BEERS_BNB_SEPARATION_DIAGNOSTICS_H_
 
 #include <atomic>
 #include <cstdint>
@@ -218,4 +218,4 @@ struct SeparationDiagnostics {
 }  // namespace mip
 }  // namespace beers
 
-#endif  // BEERS_MIP_SEPARATION_DIAGNOSTICS_H_
+#endif  // BEERS_BNB_SEPARATION_DIAGNOSTICS_H_
