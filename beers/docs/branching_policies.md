@@ -308,7 +308,7 @@ identification (a reduced cost near the tolerance may put a column in or out of 
 the LP tolerances. A temporary invariance check (an instrument the solver does not keep) measured what is achieved: it re-solved every
 face LP cold, from a slack basis, and recorded the largest relative point difference and
 objective difference between the warm and cold solves in the `[face-canon]` summary
-(`BEERS_FACE_CANON_STATS=1`). Measured with it (2026-10-23): OR10x250-0.50_2.dat-50
+(`BEERS_FACE_CANON_STATS=1`). Measured with it: OR10x250-0.50_2.dat-50
 2388 face LPs and OR10x500-0.50_6.dat-0 47, all accepted cold as well, largest relative
 point difference 5.35e-12 and face-objective difference 1.16e-14 (native face LP:
 1.61e-12 and 5.26e-14); the check left the trees unchanged. This measures agreement within
