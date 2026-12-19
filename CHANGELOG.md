@@ -95,6 +95,17 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The stock HiGHS heuristics draw the heuristic ledger: each call is
+  admitted (floor 0.1, cap 1 effort-s as its sub-MIPs' LP iteration limit)
+  and charged its sub-MIPs' work, priced as a PADM MIP block solve, plus its
+  other LP iterations; the stock LP-iteration rule applies only to a MIP
+  solve without the ledger, and under the ledger `mip_heuristic_effort = 0`
+  switches the stock heuristics off. The ledger's hook is installed in
+  every bilevel solve, so with every bilevel engine off CLNS is admitted by
+  the ledger and the Heuristics table prints (issue #559).
+- The structural backlog names the dissolution of `beers/forked`, the
+  class renames and the single options class as its open items; the Beers
+  members of the classes of HiGHS origin stay members (#453).
 - `ComplBranchPointLp::faceOptimum` (installed header
   `beers/mip/ComplementarityBranching.h`) and
   `HighsLpRelaxation::faceCanonicalPoint` take the face LP's iteration
@@ -963,6 +974,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Removed
 
+- The guessed-cutoff sub-MIP and its option `bilevel_guessed_cutoff_submip`
+  (now an unknown option), with its restart request, its LP-iteration line
+  in the solving report and the stop channel of an inline sub-MIP (434
+  on/off: mip-lp 266 = 266 solved at 0.996, lp-lp 356 = 356 at 0.999;
+  issue #559).
 - The environment variable `BEERS_FACE_CANON_ITERS`: the face LP's
   iteration limit of the face branching-point strategy is fixed at 20000
   and passed through `ComplBranchPointLp::faceOptimum`, and setting the name
@@ -1091,6 +1107,49 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   (`Config::tieBreak` off), the entry-perturbation multiplier and the
   never-set objective debug output (`debugObjective`), with the tests of
   those modes (#557).
+- 47 built-in solver options are no longer settable: their values are fixed
+  at the former defaults, and setting one through `-o`, an options file, the
+  C API or `setOptionValue` fails as an unknown option name does. They are
+  `kkt_tolerance`, `primal_residual_tolerance`, `dual_residual_tolerance`,
+  `optimality_tolerance`, `simplex_dual_edge_weight_strategy`,
+  `simplex_primal_edge_weight_strategy`, `simplex_min_concurrency`,
+  `simplex_max_concurrency`, `timeless_log`, `write_solution_style`,
+  `glpsol_cost_row_location`, `mip_max_start_nodes`, `mip_lp_age_limit`,
+  `mip_pool_age_limit`, `mip_pool_soft_limit`, `mip_report_level`,
+  `mip_allow_cut_separation_at_nodes`, `mip_min_logging_interval`,
+  `log_githash`, `use_implied_bounds_from_presolve`, `keep_n_rows`,
+  `cost_scale_factor`, `allowed_cost_scale_factor`, `ipx_dualize_strategy`,
+  `simplex_permute_strategy`, `max_dual_simplex_cleanup_level`,
+  `max_dual_simplex_phase1_cleanup_level`, `simplex_price_strategy`,
+  `simplex_unscaled_solution_strategy`, `no_unnecessary_rebuild_refactor`,
+  `rebuild_refactor_solution_error_tolerance`,
+  `dual_steepest_edge_weight_error_tolerance`,
+  `dual_steepest_edge_weight_log_error_threshold`,
+  `dual_simplex_cost_perturbation_multiplier`,
+  `dual_simplex_pivot_growth_tolerance`, `presolve_pivot_threshold`,
+  `presolve_reduction_limit`, `restart_presolve_reduction_limit`,
+  `presolve_substitution_maxfillin`, `factor_pivot_tolerance`,
+  `start_crossover_tolerance`, `less_infeasible_DSE_check`,
+  `less_infeasible_DSE_choose_row`, `max_centring_steps`,
+  `centring_ratio_tolerance`, `mip_pscost_minreliable`,
+  `factor_pivot_threshold`. The option `use_original_HFactor_logic`, which
+  nothing read, and `mip_search_simulate_concurrency`, the single-thread
+  replay of the parallel rounds on models without pairs, are removed
+  together with their fields. No change in behaviour at the defaults.
+- 12 built-in solver options that only tests set are no longer settable,
+  with their values fixed at the former defaults: `highs_analysis_level`,
+  `mip_improving_solution_save`, `mip_improving_solution_report_sparse`,
+  `mip_improving_solution_file`, `mip_root_presolve_only`,
+  `mip_lifting_for_probing`, `mip_min_cliquetable_entries_for_parallelism`,
+  `mip_heuristic_run_zi_round`, `mip_heuristic_run_shifting`,
+  `simplex_dualize_strategy`, `presolve_rule_test`,
+  `presolve_remove_slacks`. The unit tests whose subject was one of them are
+  removed: upstream's TestDualize file and its cases
+  MIP-get-saved-solutions, MIP-get-saved-solutions-presolve, ZI Round and
+  Shifting Heuristics, presolve-only-at-root and lifting-for-probing;
+  presolve-slacks keeps only its part that does not set
+  `presolve_remove_slacks`, and other tests drop their setting of one of the
+  options.
 
 ### Fixed
 

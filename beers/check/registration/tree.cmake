@@ -274,8 +274,7 @@ beers_test(NAME beers_interdiction45-3_miplp_j4_incumbent_check
 # 6 471 before the root and the optimum 4 562 at the first tree round,
 # which closes far more than a quarter of the tree-start gap; the trigger
 # restarts the tree, and the run ends Optimal at 4 562, the -r mip-lp
-# optimum.  The guessed-cutoff sub-MIP is off, so the test sees the
-# trigger alone, and the root and stock heuristics are off, so the tree
+# optimum.  The root and stock heuristics are off, so the tree
 # still holds the first point when the second arrives (seeds 0 to 39).
 beers_test(NAME beers_K5050W12.KNP_miplp_incumbent_restart
   LABELS beers_instance
@@ -283,62 +282,11 @@ beers_test(NAME beers_K5050W12.KNP_miplp_incumbent_restart
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/K5050W12.KNP"
     "${BEERS_CHECK_POINTS}/K5050W12.KNP_6471.sol,${BEERS_CHECK_POINTS}/K5050W12.KNP_optimum.sol"
     setup,tree 1 60000 4562 --require-optimal
-    -o bilevel_guessed_cutoff_submip=off
     -o bilevel_root_heuristics=off -o mip_heuristic_effort=0
     -o bilevel_sd_exact_row=off
     "^\\[test\\] point 1 offered after setup"
     "^\\[test\\] point 2 offered at the top of a tree round, incumbent 6471$"
     "^\\[pair-restart\\] incumbent trigger at node [0-9]+: 6471 -> 4562 ")
-# The guessed-cutoff sub-MIP (runGuessedCutoffSubMip, heuristics.md): on
-# interKP-400-100-4-4 at seed 6 the tree's incumbent is 7 749 (optimum
-# 4 755), and without the sub-MIP it is still 7 749 at node 50 000.  The
-# sub-MIP under the guessed cutoff (5 605.7, halfway between the dual
-# bound 3 462.4 and the incumbent) finds 4 755 at the first work
-# milestone, node 20 759.  The point's restart request meets an unchanged
-# rebuild, so the cutoff is checked first (issue #271): the check's probe
-# pass proves that no better solution exists, and the tree closes without
-# the restart, at node 20 868, well inside the node limit.  The seed is
-# chosen for the tree: of seeds 0-25, 6, 13, 17, 20 and 25 show the
-# check.
-# The case keeps its seed: the chain needs a tree that finds no incumbent
-# near the optimum before the first work milestone, and a global domain
-# that leaves the check to the probe pass.  The refuted-guess case below
-# and its controls show the call schedule at every seed.
-beers_instance_test(beers_interKP-400-100-4-4_miplp_guessed_cutoff
-  "benchmark-interdiction/interKP-400-100-4-4" 120
-  --relaxation mip-lp --threads 1
-  ${BEERS_MIPLP_TREE_HEUR_OFF_SA} --require-optimal
-  --solver-arg=-o --solver-arg=bilevel_sd_exact_row=off
-  --solver-arg=--seed --solver-arg=6
-  NODE_LIMIT 50000
-  --require "(?s)[(]unchanged[)]$.*^.pair-restart. guessed-cutoff check at node [0-9]+: incumbent 4755, the probe proves no better solution. tree closed$")
-# A refuted guess is not repeated (check_guessed_cutoff_refuted.py, on
-# the TestInjectedIncumbent.cpp driver): weish13.dat-50 (vendored from
-# BOBILib) gets its optimum 759.423076923 (a point of a full -r mip-lp
-# solve) after setup and runs without restarts, so the tree keeps a dual
-# bound well below it.  The first call, at the first work milestone
-# (50 000 LP iterations), guesses about 660, halfway between the dual
-# bound (about 561) and the cutoff, below the optimum, and its sub-MIP
-# ends Infeasible.  The second call, at four times that work (dual bound
-# about 595), must guess halfway between the refuted guess and the cutoff
-# (about 710), not halfway from the dual bound (about 677), and no call
-# may guess a refuted value.  The run stops right after the second call
-# (--stop-after), whatever node it comes at, in about 12 s; its incumbent
-# there must be the optimum, and it must not claim Infeasible.  Seeds 0
-# to 39 show the mechanism at every seed.
-beers_test(NAME beers_weish13.dat-50_miplp_guessed_cutoff_refuted
-  LABELS beers_instance
-  COMMAND ${Python3_EXECUTABLE}
-    "${CMAKE_CURRENT_SOURCE_DIR}/check_guessed_cutoff_refuted.py"
-    $<TARGET_FILE:beers-test-injected-incumbent>
-    "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/weish13.dat-50"
-    "${BEERS_CHECK_POINTS}/weish13.dat-50_optimum.sol"
-    setup 0 100000000 759.423076923 --require-incumbent --echo
-    --stop-after 2 "^\\[guessed-cutoff\\] at work"
-    -o mip_allow_restart=false
-    -o bilevel_sd_exact_row=off
-    "^\\[test\\] point 1 offered after setup"
-  TIMEOUT 300)
 # A user point of another width is declined, not read: weish13.dat-50 gets
 # the exact strong-duality rows of its declared-binary leader, so its KKT
 # model has product columns that the stored point (written for the pair
@@ -351,30 +299,6 @@ beers_test(NAME beers_weish13.dat-50_miplp_user_point_other_width
     setup 0 1 759.423076923 --other-width
     "^\\[test\\] point 1 offered after setup"
     "User solution has [0-9]+ entries, the model has [0-9]+ columns: ignored$")
-# Its controls: with bilevel_guessed_cutoff_submip off, and under the
-# literature preset (which sets it off), the same run makes no call up to
-# 100 000 LP iterations (--stop-at-lp-iterations; the run must get
-# there), past the first work milestone: the stock heuristics take at
-# most a twentieth of the iterations (mip_heuristic_effort), and the run
-# with the option on calls at the milestone at every seed.
-foreach(_ctl off literature)
-  if(_ctl STREQUAL "off")
-    set(_ctl_args -o bilevel_guessed_cutoff_submip=off)
-  else()
-    set(_ctl_args --preset literature)
-  endif()
-  beers_test(NAME beers_weish13.dat-50_miplp_guessed_cutoff_${_ctl}
-    LABELS beers_instance
-    COMMAND beers-test-injected-incumbent
-      "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/weish13.dat-50"
-      "${BEERS_CHECK_POINTS}/weish13.dat-50_optimum.sol"
-      setup 0 100000000 759.423076923 --require-incumbent
-      --stop-at-lp-iterations 100000 ${_ctl_args}
-      -o mip_allow_restart=false
-      -o bilevel_sd_exact_row=off
-      "^\\[test\\] point 1 offered after setup"
-      "!guessed-cutoff")
-endforeach()
 # The candidate one-opt (setupCandidateOneOpt, heuristics.md):
 # general20-20-20-20-20-2 relaxes leader rows at objective cost 1e5 each.
 # At the first tree round the test offers a point that relaxes a row it
@@ -577,78 +501,25 @@ beers_test(NAME beers_async_tree_memory
                    "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
   TIMEOUT 600 PROCESSORS 2)
 
-# A guessed-cutoff sub-MIP reads the free-memory floor of the solve that
-# runs it at its own polls (HighsMipSolver::stopRequested; issues #288,
-# #325, #473), so a floor that trips during a call ends the call and the
-# solve stops with the memory status, whether or not another worker of the
-# asynchronous tree reads the floor meanwhile.  floor_hold (LD_PRELOAD)
-# raises the solver's resident set past the floor's 1 GB gate in a thread
-# of the call (check_floor_during_submip.py says when and what each case
-# asserts).
-#
-# The entry cases raise it at the call's start and hold the calling thread
-# 0.5 s, more than the 0.25 s between two floor readings, so the call's
-# first floor test trips the floor and the call spends no LP iteration.
-# This does not depend on the machine's speed: a hold under load only
-# lasts longer.  At -j 1 nothing but the call reads the floor, and it has
-# no tree stop flag.
-#
-# The probe cases raise it inside the first floor reading the call's
-# sub-MIP makes from its complementarity root probe, so the call's own
-# reading trips the floor while its sub-MIP works.  What stays on the
-# clock: a reading of the call must fall inside its root probe (about 1.8 s
-# of the call on mod010, against one reading per 0.25 s; at -j 4 the call
-# shares the readings with the other workers); without one the call runs
-# to its LP iteration limit and the case fails with "no floor reading of
-# the call's root probe".  At -j 1 the case also reads the probe LP census
-# (BEERS_LP_PROBE_LOG) and asserts that the probe solved no LP of its pass
-# after the poll that tripped the floor.  The sweep case pauses the calling
-# thread past one reading interval at the pass's warm base solve, so the
-# poll that trips the floor is one of the propagation-only sweep, which
-# the pass's base re-solve and pre-sniff solve follow.  No assertion bounds
-# a wall-clock delay, and none reads a node number or an iteration count of
-# the tree: the cases need one guessed-cutoff call on mod010-0.500000 at
-# seed 9 that reaches its root probe, and a work schedule without such a
-# call fails them with "no guessed-cutoff call on mod010-0.500000 at seed
-# 9".
-#
-# The memory probe reads /proc, and floor_hold interposes glibc functions:
-# Linux only.
+# The free-memory floor (bilevel_min_free_memory) stops the tree with the
+# memory status and one floor warning: floor_hold (LD_PRELOAD) raises the
+# resident set past the floor's 1 GB gate a few seconds into the tree, and
+# the serial tree's limit check (-j 1) or the asynchronous tree's workers
+# (-j 2, after the tree went parallel) see it (check_free_memory_floor.py
+# says what each case asserts).  The memory probe reads /proc, and
+# floor_hold interposes glibc functions: Linux only.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_library(beers_floor_hold MODULE floor_hold.cpp)
-  target_link_libraries(beers_floor_hold PRIVATE Threads::Threads
-                        ${CMAKE_DL_LIBS})
-  beers_test(NAME beers_submip_call_starting_stopped
-             COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_floor_during_submip.py"
-                     "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
-                     "$<TARGET_FILE:beers_floor_hold>" entry 4
-    TIMEOUT 600 PROCESSORS 4)
-  beers_test(NAME beers_submip_call_starting_stopped_j1
-             COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_floor_during_submip.py"
-                     "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
-                     "$<TARGET_FILE:beers_floor_hold>" entry 1
-    TIMEOUT 600 PROCESSORS 1)
-  # The probe cases find the root probe on the stack by the library's
-  # dynamic symbols (beers::mip::ProbePass), which a static build does not
-  # export.
-  if(BUILD_SHARED_LIBS)
-    beers_test(NAME beers_floor_during_submip_root
-               COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_floor_during_submip.py"
+  target_link_libraries(beers_floor_hold PRIVATE Threads::Threads)
+  foreach(_threads 1 2)
+    beers_test(NAME beers_free_memory_floor_j${_threads}
+               COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_free_memory_floor.py"
                        "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
-                       "$<TARGET_FILE:beers_floor_hold>" probe 4
-      TIMEOUT 600 PROCESSORS 4)
-    beers_test(NAME beers_floor_during_submip_root_j1
-               COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_floor_during_submip.py"
-                       "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
-                       "$<TARGET_FILE:beers_floor_hold>" probe 1
-      TIMEOUT 600 PROCESSORS 1)
-    beers_test(NAME beers_floor_during_submip_sweep_j1
-               COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_floor_during_submip.py"
-                       "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
-                       "$<TARGET_FILE:beers_floor_hold>" sweep 1
-      TIMEOUT 600 PROCESSORS 1)
-  endif()
+                       "$<TARGET_FILE:beers_floor_hold>" ${_threads}
+      TIMEOUT 600 PROCESSORS ${_threads})
+  endforeach()
 endif()
+
 
 # The heuristic hook's node call point under the parallel tree (issue
 # #102; parallel_tree_search.md, "The node-heuristic hook"): with more

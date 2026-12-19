@@ -30,6 +30,148 @@
 
 using namespace beers::mip;
 
+namespace beers {
+namespace mip {
+namespace {
+MipHeuristicHook* stockLedgerHook(const HighsMipSolverData& md) {
+  if (md.mipsolver.submip || !md.mipsolver.callback_) return nullptr;
+  MipHeuristicHook* hook = md.mipsolver.callback_->mip_heuristic_hook;
+  return hook && hook->hasLedger() ? hook : nullptr;
+}
+
+// The improving incumbents the stock heuristics publish, by their solution
+// sources (HighsMipSolverData::addIncumbent counts them on the solving
+// thread); `S` is a roundable LP point of an LP the call solves
+// (HighsLpRelaxation::run).  A scope on the master worker counts its points
+// by these, not by the incumbent: a serial RENS or RINS dive queries the
+// heuristic hook at its nodes (possiblyQueryExternalSolutionAtNode), and
+// the node PADM run that may start there publishes under its own letter
+// (its block LPs are solves of their own, whose points reach this solve
+// only as PADM's).
+int64_t stockImprovements(const HighsMipSolverData& md) {
+  static constexpr int kSources[] = {
+      kSolutionSourceCentralRounding, kSolutionSourceFeasibilityPump,
+      kSolutionSourceHeuristic,       kSolutionSourceShifting,
+      kSolutionSourceFeasibilityJump, kSolutionSourceSubMip,
+      kSolutionSourceRandomizedRounding, kSolutionSourceSolveLp,
+      kSolutionSourceZiRound};
+  int64_t n = 0;
+  for (int k : kSources) n += md.counters_.incumbents_by_source[k];
+  return n;
+}
+}  // namespace
+
+StockHeuristicScope::StockHeuristicScope(HighsMipSolverData& md,
+                                         HighsMipWorker& worker,
+                                         const char* name, char source)
+    : md_(md), worker_(worker), name_(name), source_(source) {
+  if (!md.stockHeuristicsApply()) return;
+  // The solve's bounds, its incumbent counts and W are read on the solving
+  // thread only, which runs the master worker (SolveWork.h): another tree
+  // worker of the asynchronous tree tests its own incumbent against no
+  // bound (a point in hand whenever it has one), is admitted on the W of
+  // the last hand-over, and counts its points by its own incumbent (its
+  // dives defer their node queries to the solving thread).
+  master_ = &worker == &md.workers.front();
+  ub0_ = master_ ? std::min(double(md.upper_bound), worker.upper_bound)
+                 : worker.upper_bound;
+  had_point_ = heuristicPointInHand(ub0_, master_ ? double(md.lower_bound)
+                                                  : -kHighsInf);
+  if (MipHeuristicHook* hook = stockLedgerHook(md)) {
+    ledger_ = true;
+    // mip_heuristic_effort = 0 switches the stock heuristics off; without
+    // a ledger it keeps its meaning in the stock rule.
+    if (!(md.heuristic_effort > 0.0)) return;
+    if (master_)
+      hook->noteSolveWork(md.solveWork().total() /
+                          beers::util::det_ticks_per_sec());
+    grant_ = hook->admitHeuristic(MipHeuristicEngine::kStock, had_point_);
+    if (!grant_.admitted) {
+      md.counters_.bookHeuristicSkip(name, source, true,
+                                     MipHeuristicTally::kLedger);
+      return;
+    }
+  }
+  admitted_ = true;
+  worker.heur_call_tick_cap =
+      ledger_ ? grant_.cap * beers::util::det_ticks_per_sec() : kHighsInf;
+  iters0_ = worker.getHeurLpIterations();
+  sub_work0_ = worker.heur_call_work;
+  sub_iters0_ = worker.heur_call_submip_iters;
+  lp_iters0_ = worker.heur_call_lp_iters;
+  if (master_) {
+    found0_ = stockImprovements(md);
+    hook_wall0_ = md.counters_.user_solution_cb_node_time_;
+  }
+  t0_ = std::chrono::steady_clock::now();
+}
+
+StockHeuristicScope::~StockHeuristicScope() {
+  if (!admitted_) return;
+  // A call whose sub-MIPs used up its cap stopped on it: the account's
+  // left or the engine's own cap.
+  if (ledger_ && worker_.heurCallCapUsed())
+    stop_ = grant_.account_cap ? MipHeuristicTally::kAllowance
+                               : MipHeuristicTally::kCap;
+  worker_.heur_call_tick_cap = kHighsInf;
+  // The wall of a node PADM run inside a serial dive is node PADM's.
+  const double wall =
+      std::chrono::duration<double>(std::chrono::steady_clock::now() - t0_)
+          .count() -
+      (master_ ? md_.counters_.user_solution_cb_node_time_ - hook_wall0_
+               : 0.0);
+  // The price: the sub-MIPs' work, and every other LP iteration of the call
+  // (its dives and its rounding LPs) at the sub-MIPs' rate on this model.
+  const int64_t iters =
+      std::max<int64_t>(0, worker_.getHeurLpIterations() - iters0_ -
+                               (worker_.heur_call_submip_iters - sub_iters0_)) +
+      (worker_.heur_call_lp_iters - lp_iters0_);
+  const double ticks =
+      worker_.heur_call_work - sub_work0_ +
+      double(iters) * beers::util::mip_ticks_per_iteration(
+                          double(md_.mipsolver.model_->a_matrix_.numNz()));
+  const double effort = beers::util::det_effort()
+                            ? ticks / beers::util::det_ticks_per_sec()
+                            : std::max(0.0, wall);
+  if (ledger_)
+    if (MipHeuristicHook* hook = stockLedgerHook(md_))
+      hook->chargeHeuristic(grant_, effort);
+  const double ub = master_ ? std::min(double(md_.upper_bound),
+                                       worker_.upper_bound)
+                            : worker_.upper_bound;
+  const bool improved =
+      master_ ? stockImprovements(md_) > found0_ : ub < ub0_;
+  md_.counters_.bookHeuristicRun(
+      name_, source_, ledger_, effort, std::max(0.0, wall), improved,
+      improved, ub + md_.mipsolver.model_->offset_, stop_, had_point_,
+      ledger_ ? MipHeuristicTally::kLedger : MipHeuristicTally::kNoAccount,
+      worker_.getHeurLpIterations() - iters0_,
+      ledger_ && grant_.noPoint() ? effort : 0.0);
+}
+}  // namespace mip
+}  // namespace beers
+
+bool HighsMipSolverData::stockHeuristicsApply() const {
+  // With complementarity pairs present no stock heuristic can produce a
+  // complementarity-feasible point (addIncumbent rejects violators), so
+  // none is invoked: the incumbents come from node evaluation and the
+  // bilevel heuristics.  Except under the exact strong-duality rows of a
+  // leader whose linking columns are binary, declared or implied
+  // (BilevelAnnotations::sd_exact_rows): there a point with an integral
+  // leader that satisfies the rows satisfies strong duality, hence
+  // complementary slackness, so a stock heuristic's point is
+  // complementarity-feasible up to tolerance and the heuristics run as in
+  // a plain MIP.  addIncumbent still checks every candidate.  Feasibility
+  // jump does not run on any pair model (HighsMipSolver::
+  // runRootRestartPhase).
+  if (mipsolver.orig_model_->bilevel_.sd_exact_rows) return true;
+  return !mipsolver.model_->bilevel_.hasComplementarityPairs();
+}
+
+bool HighsMipSolverData::heuristicLedger() const {
+  return beers::mip::stockLedgerHook(*this) != nullptr;
+}
+
 bool HighsMipSolverData::runComplementarityLnsLadder(HighsMipWorker& worker) {
   // COMPLEMENTARITY RINS (bilevel_clns, default on): pin the pairs on which
   // the incumbent and the cut-free root LP agree and search the restricted
@@ -79,7 +221,8 @@ bool HighsMipSolverData::runComplementarityLnsLadder(HighsMipWorker& worker) {
       (HighsInt)incumbent.size() == mipsolver.numCol()) {
     hook->noteSolveWork(solveWork().total() /
                         beers::util::det_ticks_per_sec());
-    grant = hook->admitClnsLadder(
+    grant = hook->admitHeuristic(
+        MipHeuristicEngine::kClns,
         heuristicPointInHand(upper_bound, lower_bound));
     if (grant.cap < 0.0) grant.cap = rpc.clns_time;  // a hook without a ledger
     if (!grant.admitted) {
@@ -121,217 +264,6 @@ bool HighsMipSolverData::runComplementarityLnsLadder(HighsMipWorker& worker) {
     printComplementarityLnsRow(clns_ub_before,
                                mipsolver.timer_.read() - clns_t0);
   return clns_limit;
-}
-
-void HighsMipSolverData::runGuessedCutoffSubMip(
-    HighsMipWorker& worker, const std::atomic<bool>* tree_stop) {
-  // GUESSED-CUTOFF SUB-MIP.  On a pair model with integer columns a good
-  // enough cutoff makes the cutoff-driven reductions (presolve, the
-  // complementarity probe) collapse the model: interKP-400-100-4-4 -r mip-lp
-  // solves in about 2 300 nodes under any cutoff up to 6 500 and in millions
-  // above 7 000 (optimum 4 755).  The tree reaches such a cutoff only when an
-  // incumbent below it turns up, after 5k to 2M nodes depending on the seed.
-  // This heuristic solves the whole model as a work-limited sub-MIP under a
-  // GUESSED objective bound halfway between the dual bound and the cutoff,
-  // so the collapse happens inside the sub-MIP.  A sub-MIP that ends
-  // Infeasible refutes its guess: the next call guesses halfway between that
-  // guess and the cutoff instead (guessed_cutoff_refuted_), as long as the
-  // refuted guess lies between the dual bound and the cutoff.  A point that
-  // closes a quarter of the gap at the call asks for a restart
-  // (consumeGuessedCutoffRestart, checked where the incumbent trigger is),
-  // which hands the new cutoff to the restarted root's reductions.
-  //
-  // Soundness: the guess is not a valid cutoff.  Everything the sub-MIP
-  // learns under it (bounds, cuts, conflicts, its infeasibility) stays in its
-  // own HighsMipSolverData; only a feasible point leaves it, through
-  // trySolution and the bilevel feasibility check every sub-MIP point passes
-  // (solveSubMip).  An Infeasible sub-MIP only moves the next guess, which
-  // steers the heuristic and bounds nothing.  It is not used as a dual
-  // bound: on a pair model the status is not always a complete search (a
-  // sub-MIP whose stored point fails the original-space check can end
-  // Infeasible, HighsMipSolver::run), and a guess stays more than the
-  // optimality tolerance below the incumbent (kMinRelGap), so a bound at it
-  // would not close a tree on its own.
-  //
-  // Schedule, in LP iterations outside heuristics (the solve's work): a call
-  // runs when the work reaches 50 000, then four times the work at the
-  // previous call.  A call may spend a tenth of the work so far, divided by
-  // four for each call in a row before it that found no better point, so
-  // under a standing incumbent every call after a miss gets the allowance of
-  // the call before it while the work quadruples.  A call that finds a point
-  // resets the share, and so does a tree incumbent that has closed a quarter
-  // of the gap the last call ended with (the incumbent trigger's share).  A
-  // solve that ends before 50 000 iterations never pays, and the calls up to
-  // a hit take at most 2/15 of the work.
-  //
-  // The calls that find nothing are where the cost goes: on the
-  // assignment-interdiction instances the incumbent is optimal from the
-  // first call, the gap is all in the dual bound, and each call searches its
-  // whole allowance below an optimal incumbent.  Nothing the sub-MIP sees
-  // early tells such a call from the weish11.dat-50 and mod010 calls that
-  // find their point late in a full allowance, so the schedule bounds the
-  // loss, and it reads the tree: a miss under an incumbent that stays near
-  // suggests the incumbent is optimal, while a large tree improvement says
-  // it was not.  Every hit measured after a miss but one came after the tree
-  // had closed 0.42 to 0.75 of the gap of the call before (mod010,
-  // K5050W15.KNP, plusBCPIns_15_9_4); the improvements between misses on the
-  // assignment instances close 0.03 to 0.36 of it, mostly under 0.3.  The
-  // exception, general20-20-20-20-20-8 at seed 1, needs 322 734 iterations
-  // in its fourth call after a 0.0008 improvement and is given up.  The
-  // collapse wins need little (K5050W15.KNP's third call finds 4 610 in 32
-  // sub-MIP LP iterations), the others a full allowance.
-  //
-  // The tree checks the schedule once per plunge, outside the stock
-  // heuristic budget, and the sub-MIP's iterations go to their own counter
-  // (guessed_cutoff_lp_iterations_): a call that finds nothing leaves the
-  // solve's LP and heuristic counts, and so the stock heuristics' budget, as
-  // they are.  The allowance is charged first with an estimate of the
-  // sub-MIP's presolve and root, which LP iterations do not see, and the
-  // call is skipped when that estimate alone exhausts it (a skipped call is
-  // not a miss).  The rest is the sub-MIP's LP iteration limit: checked at
-  // its limit checks and capping each of its simplex solves and nested
-  // sub-MIPs at what is left (the last solve may finish a few iterations
-  // past it: at most 19, 0.4 %, over 37 measured calls).  The sub-MIP does
-  // not restart: a restart would repeat its presolve on a model already
-  // presolved under the guess.  The work is deterministic at -j 1.
-  //
-  // At -j >= 2 only worker 0 calls it, inline in its plunge.  Worker 0 is
-  // the one that runs the pauses, so the other workers keep plunging while
-  // a call runs; a call on any other worker would park them all at the
-  // next pause (the pause waits for every worker to leave its plunge) and
-  // leave the tree on one thread until the call ends.  One caller also
-  // keeps the schedule, the miss state and the refuted guess single-writer.
-  // The tree's stop flag (tree_stop) is set when the other workers end the
-  // tree (an infeasible global domain, or a node, leaf, time, memory or
-  // objective-target limit): a call does not start once it is set, and a
-  // running call ends at the sub-MIP's next limit check, or inside its
-  // presolve or complementarity root probe, which poll the flag too, and
-  // offers what point it has like any other.  The point waits in
-  // worker 0's bound until the pause right after the plunge syncs it, and
-  // the restart it asks for is served there.  The asynchronous tree's order
-  // is not deterministic.
-  //
-  // Scope (guessedCutoffApplies): bilevel_guessed_cutoff_submip on, a main
-  // MIP with integer columns and pairs, so a pair model without integer
-  // columns (lp-lp without exact strong-duality rows) never runs it; the
-  // literature preset turns the option off.  The restart its point
-  // asks for is checked where the incumbent trigger is, independently of
-  // bilevel_mixed_pair_restarts.
-  constexpr int64_t kFirstWork = 50000;
-  constexpr int64_t kGrowth = 4;
-  constexpr int64_t kWorkShare = 10;
-  // Setup charge: the sub-MIP's presolve and root on the model, in LP
-  // iteration equivalents per nonzero (xuLarge600-7: about 4.5 s for 261 036
-  // nonzeros at 3 800 main LP iterations per second; bmilplib_460_1: 3.0 s
-  // for 207 623 at 4 900).
-  constexpr double kSetupItersPerNonzero = 0.07;
-  // No call while the incumbent is within this relative gap of the lower
-  // end of the guess interval, the dual bound or a refuted guess (relative
-  // to max(1, |incumbent|)): the guess would sit almost on the incumbent and
-  // the cutoff-driven reductions have little left to gain.  1e-3 is ten
-  // times the default mip_rel_gap.
-  constexpr double kMinRelGap = 1e-3;
-  constexpr double kGuessFraction = 0.5;
-  if (!guessedCutoffApplies()) return;
-  const int64_t work = int64_t(total_lp_iterations) -
-                       int64_t(heuristic_lp_iterations);
-  // The incumbent and bounds kept across calls are compared with the model
-  // offset added: a restart moves the offset of the presolved objective.
-  const double offset = mipsolver.model_->offset_;
-  int64_t next = root_primal_.guessed_cutoff_next_work_.load(std::memory_order_relaxed);
-  if (work < (next < 0 ? kFirstWork : next)) return;
-  // At -j >= 2 this worker's own incumbent can be ahead of the synced one.
-  const double ub = std::min(double(upper_bound), worker.upper_bound);
-  const double lb = lower_bound;
-  const double limit = std::min(double(upper_limit), worker.upper_limit);
-  // The lower end of the guess interval: the dual bound, or the guess of the
-  // last call whose sub-MIP ended Infeasible when that lies between the dual
-  // bound and the cutoff, so a refuted guess is not tried again.
-  const double refuted_stored = root_primal_.guessed_cutoff_refuted_.load();
-  const double refuted = refuted_stored - offset;
-  const double lo = refuted > lb && refuted < limit ? refuted : lb;
-  if (limit == kHighsInf || lb == -kHighsInf || !(lb < limit) ||
-      ub - lo < kMinRelGap * std::max(1.0, std::fabs(ub)))
-    return;
-  root_primal_.guessed_cutoff_next_work_.store(work * kGrowth, std::memory_order_relaxed);
-  // A tenth of the work so far, divided by four for each call in a row that
-  // found no better point (at most 4^10), unless the tree has since closed
-  // the incumbent trigger's share of the gap the last call ended with.
-  {
-    const double last_ub = root_primal_.guessed_cutoff_last_ub_.load() - offset;
-    const double last_lb = root_primal_.guessed_cutoff_last_lb_.load() - offset;
-    if (last_ub == kHighsInf ||
-        last_ub - ub >= kIncumbentRestartGapShare * (last_ub - last_lb))
-      root_primal_.guessed_cutoff_misses_ = 0;
-  }
-  const int misses = std::min(root_primal_.guessed_cutoff_misses_.load(), 10);
-  const int64_t allowance = work / (kWorkShare << (2 * misses));
-  const int64_t setup =
-      int64_t(kSetupItersPerNonzero * double(mipsolver.model_->a_matrix_.numNz()));
-  if (setup >= allowance) {
-    counters_.bookHeuristicSkip("Guessed cutoff", 'L', false,  // report
-                                MipHeuristicTally::kOwnAccount);
-    if (::beers::core::root_primal_log())
-      beers::util::log_printf("[guessed-cutoff] at work %lld: skipped, setup %lld >= allowance "
-             "%lld\n", (long long)work, (long long)setup, (long long)allowance);
-    return;
-  }
-  // A tree that has stopped since the plunge began, or whose free-memory
-  // floor is reached, does not pay the sub-MIP's build, presolve and root
-  // (tree_stop is null at -j 1; the sub-MIP polls both, the floor through
-  // this solve's test).
-  if ((tree_stop && tree_stop->load(std::memory_order_relaxed)) ||
-      freeMemoryFloorReached())
-    return;
-  const double guess = lo + kGuessFraction * (limit - lo);
-  // The line is flushed, so a reader of the log sees the call while it runs.
-  if (::beers::core::root_primal_log()) {
-    beers::util::log_printf("[guessed-cutoff] start at work %lld node %lld: allowance %lld "
-           "setup %lld guess %.10g\n",
-           (long long)work, (long long)num_nodes, (long long)allowance,
-           (long long)setup, guess);
-    beers::util::log_out().flush();
-  }
-  const double t0 = mipsolver.timer_.read();
-  const int64_t iters0 = counters_.guessed_cutoff_lp_iterations_;
-  HighsDomain& dom = worker.getGlobalDomain();
-  heuristics.solveSubMip(worker, *mipsolver.model_, firstrootbasis, 0.0,
-                         dom.col_lower_, dom.col_upper_, kHighsIInf,
-                         kHighsIInf, kHighsIInf, guess, allowance - setup,
-                         tree_stop, this);
-
-  // The point, if any: at -j 1 it is the synced incumbent already, at
-  // -j >= 2 it is in this worker's bound until the next sync.
-  const double ub_after = std::min(double(upper_bound), worker.upper_bound);
-  if (ub_after < ub)
-    root_primal_.guessed_cutoff_misses_ = 0;
-  else
-    ++root_primal_.guessed_cutoff_misses_;
-  root_primal_.guessed_cutoff_last_ub_ = ub_after + offset;
-  root_primal_.guessed_cutoff_last_lb_ = lb + offset;
-  if (ub - ub_after >= kIncumbentRestartGapShare * (ub - lb))
-    pair_restart_.requestGuessedCutoffRestart(ub_after);
-  // Heuristics report: its unit is LP iterations; a sub-MIP that used its
-  // whole allowance stopped on that cap.
-  {
-    const int64_t used = counters_.guessed_cutoff_lp_iterations_ - iters0;
-    counters_.bookHeuristicRun(
-        "Guessed cutoff", 'L', false, 0.0, mipsolver.timer_.read() - t0,
-        ub_after < ub, ub_after < ub, ub_after + offset,
-        used >= allowance - setup ? MipHeuristicTally::kCap
-                                  : MipHeuristicTally::kOwn,
-        heuristicPointInHand(ub, lb), MipHeuristicTally::kOwnAccount, used);
-  }
-  if (::beers::core::root_primal_log())
-    beers::util::log_printf("[guessed-cutoff] at work %lld node %lld: allowance %lld setup "
-           "%lld sub-MIP LP iterations %lld guess %.10g lb %.10g ub_before "
-           "%.10g ub_after %.10g time %.3f%s\n",
-           (long long)work, (long long)num_nodes, (long long)allowance,
-           (long long)setup,
-           (long long)(counters_.guessed_cutoff_lp_iterations_ - iters0), guess, lb, ub,
-           ub_after, mipsolver.timer_.read() - t0,
-           root_primal_.guessed_cutoff_refuted_.load() != refuted_stored ? " infeasible"
-                                                            : "");
 }
 
 void HighsMipSolverData::setupCandidateOneOpt() {
@@ -938,7 +870,7 @@ int HighsPrimalHeuristics::complementarityLns(
         "CLNS", 'N', true, eff, dt, improved, improved,
         md.upper_bound + mipsolver.model_->offset_, stop,
         heuristicPointInHand(ub_before, md.lower_bound),
-        MipHeuristicTally::kLedger, -1, true,
+        MipHeuristicTally::kLedger, -1,
         md.root_primal_.clns_on_n_ ? eff : 0.0);
   }
   // The probe runs once per incumbent improvement while no node has been

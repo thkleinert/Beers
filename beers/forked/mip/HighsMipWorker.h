@@ -78,6 +78,29 @@ class HighsMipWorker {
   double upper_limit;
   double optimality_limit;
 
+  // The stock heuristic call this worker runs (beers::mip::
+  // StockHeuristicScope): what its sub-MIPs may still spend, in LP work
+  // units (+inf: no ledger cap); the work of its sub-MIPs
+  // (beers::util::mip_solve_work); the LP iterations its sub-MIPs booked
+  // into the worker's heuristic count; and the LP iterations of the LPs of
+  // its rounding steps (tryRoundedPoint, randomizedRounding), which do not
+  // enter that count.  Written on this worker's thread, by
+  // HighsPrimalHeuristics through the members below.
+  double heur_call_tick_cap = kHighsInf;
+  double heur_call_work = 0.0;
+  int64_t heur_call_submip_iters = 0;
+  int64_t heur_call_lp_iters = 0;
+  // A sub-MIP's LP iteration limit under the call's cap: `limit`, lowered to
+  // what the cap has left on a sub-MIP of `nnz` nonzeros.
+  int64_t heurCallIterationLimit(int64_t limit, double nnz) const;
+  // A sub-MIP of the call ended: its price (beers::util::mip_solve_work of
+  // its joint-LP ticks and its LP iterations, repair LPs included) is
+  // booked and taken off the cap.
+  void bookHeurCallSubMip(double joint_lp_ticks, double lp_iterations,
+                          double nnz);
+  // The call has used up its cap: it starts no further sub-MIP.
+  bool heurCallCapUsed() const { return heur_call_tick_cap <= 0.0; }
+
   std::vector<std::tuple<std::vector<double>, double, int>> solutions_;
 
   HighsRandom randgen;

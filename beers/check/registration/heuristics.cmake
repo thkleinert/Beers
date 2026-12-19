@@ -43,11 +43,14 @@ beers_test(NAME beers_work_report
   PROCESSORS 2)
 # The heuristic ledger (issue #461; docs/heuristics.md, "The heuristic
 # ledger"): a solved instance has the same tree at two time limits in
-# deterministic mode, and on a bilevel-infeasible instance the no-point
-# runs stop at the no-point total N.
-foreach(_mode limits nopoint)
+# deterministic mode, on a bilevel-infeasible instance the no-point
+# runs stop at the no-point total N, and the stock heuristics are charged
+# and can be refused (issue #559).
+foreach(_mode limits nopoint stock)
   if(_mode STREQUAL "limits")
     set(_test beers_heuristic_ledger_time_limits)
+  elseif(_mode STREQUAL "stock")
+    set(_test beers_heuristic_ledger_stock)
   else()
     set(_test beers_heuristic_ledger_no_point)
   endif()

@@ -156,7 +156,7 @@ path.  The exceptions, kept by the check:
 |---|---:|---:|---|
 | `README.md` | 16 | 212 | retitled with a note that it describes upstream HiGHS, not Beers; badges, Meson and Nix builds, the `highs` executable and the Python, C, C# and Fortran interface sections removed |
 | `THIRD_PARTY_NOTICES.md` | 0 | 50 | removed the notices of AMD, CLI11, METIS and RCM, which the tree does not contain |
-| `check/CMakeLists.txt` | 48 | 451 | a working directory of its own for unit_tests_all, its pthread link under LTO; every test in the directory depends on unit-test-build; its tests carry the label upstream; removed the instance tests, the Fortran and C API tests and the GPU PDLP branch; removed TestRanging and TestModelProperties with the ranging and ill-conditioning analysis; removed TestCrossover with Highs::crossover; removed the extra unit test build (`BUILD_EXTRA_UNIT_TESTS`), whose `check/highs-unit-tests` is not part of the tree |
+| `check/CMakeLists.txt` | 48 | 452 | a working directory of its own for unit_tests_all, its pthread link under LTO; every test in the directory depends on unit-test-build; its tests carry the label upstream; removed the instance tests, the Fortran and C API tests and the GPU PDLP branch; removed TestRanging and TestModelProperties with the ranging and ill-conditioning analysis; removed TestCrossover with Highs::crossover; removed the extra unit test build (`BUILD_EXTRA_UNIT_TESTS`), whose `check/highs-unit-tests` is not part of the tree; removed TestDualize with the option it tested (`simplex_dualize_strategy`), which Beers does not register |
 | `check/SpecialLps.h` | 0 | 10 | removed blendingMaxLp, used only by the removed ranging test |
 | `check/TestBasis.cpp` | 12 | 150 | removed the Basis-file and Basis-read cases with the basis file reader and writer they tested; the restart helpers load the saved basis with setBasis only |
 | `check/TestBasisSolves.cpp` | 2 | 7 | 2913 restarts from a saved basis with setBasis instead of a basis file, without the basis writer's status checks |
@@ -172,10 +172,10 @@ path.  The exceptions, kept by the check:
 | `check/TestIpx.cpp` | 1 | 0 | IPX test sets an unlimited time limit |
 | `check/TestLpSolvers.cpp` | 2 | 142 | removed the PDLP and HiPO checks (those solver names are rejected) and the standard-form LP tests; removed the basis file options from highs-files-lp |
 | `check/TestMain.cpp` | 30 | 5 | test runner pins the simplex solver and can select the Beers LP engine |
-| `check/TestMipSolver.cpp` | 7 | 48 | removed the PDLP and HiPO cases and the mip_ipm_solver option checks; removed a dev_run info write |
+| `check/TestMipSolver.cpp` | 7 | 132 | removed the PDLP and HiPO cases and the mip_ipm_solver option checks; removed a dev_run info write; removed MIP-get-saved-solutions, MIP-get-saved-solutions-presolve and the ZI-round and shifting case with the options they tested, and the setting of `mip_search_simulate_concurrency`; Beers does not register these options |
 | `check/TestOptions.cpp` | 2 | 95 | removed the PDLP and HiPO option tests; removed the options file cases (definitions-md, inf-value-options, incomplete-options-file-line) and the options file load and writes of internal-options and highs-options |
-| `check/TestPresolve.cpp` | 2 | 8 | removed a commented-out call of getPresolveOrigRowsIndex; write-presolved-model passes the presolved model to the second solver object with getPresolvedModel instead of a model file |
-| `check/TestPresolveRules.cpp` | 2 | 5 | removed the HiPDLP solve of the presolve-rules loop |
+| `check/TestPresolve.cpp` | 2 | 50 | removed a commented-out call of getPresolveOrigRowsIndex; write-presolved-model passes the presolved model to the second solver object with getPresolvedModel instead of a model file; removed presolve-only-at-root, lifting-for-probing and the `presolve_remove_slacks` half of presolve-slacks with the options they tested, which Beers does not register |
+| `check/TestPresolveRules.cpp` | 2 | 7 | removed the HiPDLP solve of the presolve-rules loop; test-col-stuffing runs without setting `presolve_rule_test`, which Beers does not register |
 | `check/TestRays.cpp` | 0 | 50 | removed the infeasible-QP ray test |
 | `check/TestRunData.cpp` | 0 | 27 | removed run-data-md and the run data file writes of highs-run-data |
 | `check/TestSpecialLps.cpp` | 2 | 21 | removed HiPO and PDLP cases from special LP tests |
@@ -252,7 +252,6 @@ path.  The exceptions, kept by the check:
 | `highs/mip/HighsCutPool.cpp` | 67 | 3 | deferred cut retraction and slot generations; addCut takes the cut's sense (a >= cut is negated); counts of a cut family's additions and deletions |
 | `highs/mip/HighsCutPool.h` | 64 | 8 | cut retraction, slot generations and cut-family counters; addCut takes the cut's sense (CutSense); agelim clamped to at least 1 in the ageDistribution resize; removed getRowNormalization (no caller) |
 | `highs/mip/HighsDomainChange.h` | 22 | 2 | domain change can refer to a row (complementarity row branching) |
-| `highs/mip/HighsFeasibilityJump.cpp` | 5 | 0 | skips feasibility jump when complementarity pairs exist |
 | `highs/mip/HighsImplications.cpp` | 95 | 18 | debug-solution check of probing implications; row entries skipped when harvesting implications; best variable bounds from plain LP value and dual vectors; cuts carry their sense |
 | `highs/mip/HighsImplications.h` | 8 | 8 | best variable bound lookups take plain LP value/dual vectors |
 | `highs/mip/HighsLpAggregator.cpp` | 11 | 7 | LP aggregator reads the relaxation's views and drops a term only when it is negligible over the column's global bounds |
@@ -261,8 +260,8 @@ path.  The exceptions, kept by the check:
 | `highs/mip/HighsObjectiveFunction.cpp` | 3 | 2 | objective function passes the MIP solver to the clique partition (its time-limit stop) |
 | `highs/mip/HighsObjectiveFunction.h` | 1 | 0 | objective function stores the MIP solver pointer |
 | `highs/mip/HighsPathSeparator.cpp` | 61 | 53 | path separator reads the LP through the relaxation's views; exact cut right-hand sides (HighsCDouble path right-hand sides, multi-row transform, a cut whose untransform fails is dropped) |
-| `highs/mip/HighsPrimalHeuristics.cpp` | 171 | 74 | the LP-based heuristics return at once on models with complementarity pairs, except under the exact strong-duality rows (`sd_exact_rows`), which a sub-MIP inherits; the sub-MIP takes its LP by value and an optional guessed cutoff with an LP iteration limit, a stop flag and the solve whose free-memory floor it stops on, keeps pair lineage and counts its separation statistics into those of the solve that started it; heuristic LPs set their bounds in one range call and use the Beers LP heuristic and dive contexts; fixing-rate observations under a mutex; row entries on the domain stack skipped; root reduced-cost fixing returns at once on an infeasible global domain, as RENS and RINS do (#459); removed the fixing-rate observation getters (no caller) |
-| `highs/mip/HighsPrimalHeuristics.h` | 28 | 13 | mutex for the shared fixing-rate observations; sub-MIP signature with the guessed cutoff, LP iteration limit, stop flag and free-memory floor owner; declaration of the complementarity LNS; removed the fixing-rate observation getters and getHeuristicRandom (no caller) |
+| `highs/mip/HighsPrimalHeuristics.cpp` | 140 | 74 | a sub-MIP inherits the exact strong-duality rows (`sd_exact_rows`; the callers decide where the heuristics run, `HighsMipSolverData::stockHeuristicsApply`, #559); the heuristic ledger's cap of the calling stock heuristic lowers each sub-MIP's LP iteration limit, the sub-MIP's price is booked on the worker, RENS and RINS stop retrying once the cap is used, and the rounding LPs' iterations are booked for the call's price (#559); the sub-MIP takes its LP by value, inherits the LP iteration limit of a budgeted parent, keeps pair lineage and counts its separation statistics into those of the solve that started it; heuristic LPs set their bounds in one range call and use the Beers LP heuristic and dive contexts; fixing-rate observations under a mutex; row entries on the domain stack skipped; root reduced-cost fixing returns at once on an infeasible global domain, as RENS and RINS do (#459); removed the fixing-rate observation getters (no caller) |
+| `highs/mip/HighsPrimalHeuristics.h` | 20 | 12 | mutex for the shared fixing-rate observations; sub-MIP takes its LP by value; declaration of the complementarity LNS; removed the fixing-rate observation getters and getHeuristicRandom (no caller) |
 | `highs/mip/HighsPseudocost.h` | 27 | 24 | pseudocost estimate for pushing a column down by a given distance; removed the observation-count, one-sided reliability and conflict-score getters (no caller) |
 | `highs/mip/HighsRedcostFixing.cpp` | 37 | 31 | equal to v1.16.0 (port) |
 | `highs/mip/HighsSeparator.cpp` | 2 | 1 | separator stores its name |
@@ -342,7 +341,7 @@ Files of v1.15.1 under `highs/`, `check/`, `extern/` and `examples/` that the fo
 
 | directory | files |
 |---|---:|
-| `check/` | 21 |
+| `check/` | 22 |
 | `check/hipo_test_option_files/` | 1 |
 | `check/instances/` | 15 |
 | `examples/` | 20 |

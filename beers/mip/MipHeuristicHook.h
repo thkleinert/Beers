@@ -89,10 +89,9 @@ struct MipHeuristicTally {
   enum Stop { kOwn = 0, kAllowance, kCap, kClamp, kProbe, kDeadline, kSkipped,
               kStopCount };
   // The account the engine charges: none, the heuristic ledger of the
-  // solve (its P and N accounts, beers/core/heuristic_budget.h), an account
-  // of its own (the guessed cutoff's LP iterations), or the user
-  // heuristics' ledger.  Set by the engine.
-  enum Account { kNoAccount = 0, kLedger, kOwnAccount, kUserLedger };
+  // solve (its P and N accounts, beers/core/heuristic_budget.h), or the
+  // user heuristics' ledger.  Set by the engine.
+  enum Account { kNoAccount = 0, kLedger, kUserLedger };
   std::string name;          // the engine's row (display name)
   char source = 0;           // tree-table letter of its points (0: none)
   int64_t calls = 0;         // runs
@@ -100,10 +99,6 @@ struct MipHeuristicTally {
   int64_t points = 0;        // runs that found a point
   int64_t accepted = 0;      // points the acceptance gate took as offered
   bool books_effort = true;  // false: the engine books no effort today
-  // false: points, accepted points and the point at the start are not
-  // measured for this engine (the stock HiGHS heuristics: their points
-  // count by solution source only), and its calls are invocations.
-  bool points_measured = true;
   Account account = kNoAccount;
   // What the engine charged its account (or would charge): effort seconds
   // under BEERS_DETERMINISTIC, its budget's wall seconds otherwise; of it,
@@ -112,8 +107,9 @@ struct MipHeuristicTally {
   double effort_n = 0.0;
   double wall = 0.0;         // wall seconds
   int64_t stops[kStopCount] = {};
-  // The engine's unit where it is LP iterations (the guessed-cutoff and
-  // stock sub-MIPs and dives; -1: not that unit).
+  // The LP iterations of the engine's calls, where its row reports them
+  // (the stock heuristics: what they added to the heuristic LP count; -1:
+  // not reported).
   int64_t lp_iterations = -1;
   // Objective of its best accepted point (+inf: none): the final-incumbent
   // credit goes to the row whose best accepted point is the final primal.
@@ -135,14 +131,21 @@ struct MipHeuristicReport {
   std::vector<std::pair<char, int64_t>> incumbents_by_source;
 };
 
-// A ledger admission of an engine the MIP solver runs itself (CLNS): whether
-// it may start, its cap (fixed now) and the account it draws (opaque to the
-// MIP solver; handed back with the charge).
+// The engines the MIP solver runs itself that the heuristic ledger admits:
+// the CLNS ladder, and every call of a stock HiGHS heuristic (one floor and
+// cap for all of them).
+enum class MipHeuristicEngine { kClns = 0, kStock };
+
+// A ledger admission of an engine the MIP solver runs itself: whether it
+// may start, its cap (fixed now, effort seconds) and the account it draws
+// (opaque to the MIP solver; handed back with the charge).
 struct MipHeuristicGrant {
   // the ledger's no-point account (HeuristicLedger::Account::kN)
   static constexpr int kNoPointAccount = 1;
   bool admitted = true;
   double cap = 0.0;
+  // the cap is what the account had left, below the engine's own cap
+  bool account_cap = false;
   int account = 0;
   bool noPoint() const { return account == kNoPointAccount; }
 };
@@ -156,13 +159,24 @@ class MipHeuristicHook {
   virtual void noteSolveWork(double solve_work) {}
   // The end of the first root evaluation: the ledger's tree phase starts.
   virtual void noteRootEnd() {}
-  // Admission and charge of the engine the MIP solver runs itself, the
-  // CLNS ladder (its row is the MIP solver's, MipCounters):
-  // `point_in_hand` (heuristicPointInHand) picks the account; its floor
-  // and cap are the ledger's (HeuristicOptions::LedgerLimits).  A hook
-  // without a ledger (this default: cap < 0), or no hook, lets the ladder
-  // run on root_primal_config().clns_time.
-  virtual MipHeuristicGrant admitClnsLadder(bool point_in_hand) {
+  // The hook runs heuristics at its call points (runHeuristics).  A hook
+  // that only carries the ledger (every bilevel engine off) does not: the
+  // MIP solver then treats its call points as if no hook were installed.
+  virtual bool runsEngines() const { return true; }
+  // The hook keeps a heuristic ledger (admitHeuristic decides): the stock
+  // rule (moreHeuristicsAllowed) then does not apply.
+  virtual bool hasLedger() const { return false; }
+  // Admission and charge of the engines the MIP solver runs itself (the
+  // CLNS ladder, its row and the stock rows are the MIP solver's,
+  // MipCounters): `point_in_hand` (heuristicPointInHand) picks the
+  // account; the engine's floor and cap are the ledger's
+  // (HeuristicOptions::LedgerLimits).  A hook without a ledger (this
+  // default: cap < 0) admits everything: the CLNS ladder then runs on
+  // root_primal_config().clns_time, a stock call on the stock rule
+  // (HighsMipSolverData::moreHeuristicsAllowed).  Called on the solving
+  // thread, and at -j >= 2 for stock calls on tree workers too.
+  virtual MipHeuristicGrant admitHeuristic(MipHeuristicEngine engine,
+                                           bool point_in_hand) {
     MipHeuristicGrant g;
     g.cap = -1.0;
     return g;

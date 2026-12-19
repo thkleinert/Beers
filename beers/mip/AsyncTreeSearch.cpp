@@ -233,13 +233,9 @@ void AsyncTreeSearch::workerLoop(HighsInt i) {
   if (i > 0) st.running.fetch_add(1);
   while (!st.stop.load()) {
     // The free-memory floor, after each plunge and at each idle poll.
-    // memoryStop tests it at the pauses, which worker 0 runs; worker 0
-    // does not pause while it runs a guessed-cutoff sub-MIP call, whose
-    // sub-MIP tests the floor itself (HighsMipSolver::stopRequested), and
-    // a stop set here ends the call too (tree_stop).  A latch the call set
-    // stops the tree at the next pass of any worker.  Between the readings
-    // (one per 0.25 s of solve time over all callers) a test is one clock
-    // read.
+    // memoryStop tests it at the pauses, which worker 0 runs.  Between the
+    // readings (one per 0.25 s of solve time over all callers) a test is
+    // one clock read.
     if (!submip && mipdata_->freeMemoryFloorReached()) {
       st.stop.store(true);
       break;
@@ -330,10 +326,6 @@ void AsyncTreeSearch::plunge(HighsInt i) {
                           HighsInt((3 * mipdata_->firstrootlpiters) / 2)});
     worker.search_ptr_->relaxation().setIterationLimit(iterlimit);
     bool considerHeuristics = true;
-    // The guessed-cutoff sub-MIP runs on its own work schedule, outside
-    // the stock heuristic budget, on worker 0 only: the pause runs on
-    // worker 0, so no pause waits for a call (runGuessedCutoffSubMip).
-    if (i == 0) mipdata_->runGuessedCutoffSubMip(worker, &st.stop);
     while (true) {
       if (considerHeuristics && worker.getAllowHeuristics() &&
           heuristicsAllowed()) {
@@ -611,8 +603,7 @@ void AsyncTreeSearch::pauseAndSync() {
   // that was not bounded against it.
   if (!submip && !st.restart && !st.stop.load() && open > 0 &&
       !abandoned && mipdata_->upper_bound == bounded_ub &&
-      (mipdata_->mixedPairRestartsApply() ||
-       mipdata_->guessedCutoffApplies()) &&
+      mipdata_->mixedPairRestartsApply() &&
       incumbentRestartDueAtPause()) {
     st.restart = true;
     st.stop.store(true);

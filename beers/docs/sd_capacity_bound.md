@@ -537,7 +537,7 @@ penalty characterisation gives an optimal dual of `P'(x)` with
 | any + C1.a, C1.b, C1.c, C1.e pins | facts table | **proven** (universal, downward or independent, given each rule's own certificate) |
 | any + lambda-probe pins, C3 and C5 in HPresolve, HiGHS propagation | tree, presolve | **proven**, for two different reasons. The lambda-probe pins, C3 and propagation are valid for every feasible point of the current model, so they hold at the constructed certificate. C5 is an existence argument (it maps every feasible point of the model it runs on to one with the released `lambda` at 0); it is sound here because of the order: it runs in HPresolve on the model that already carries every restriction above, so the image of a certificate still satisfies them. When this was written C5 never met the capacity cut, because it needs complementarity pairs and the exact-SD model had none. Since 2026-12-10 that model has pairs and C5 can run on it. No proof covers C5 next to the capacity cut, and since issue #417 the capacity-cut guard switches it off on models with capacity links: see "The pair features next to the capacity cut (#417)" |
 | any + strategy-value cuts | root and tree cuts | **proven**: they involve primal columns only and hold at every bilevel-feasible point (given #181) |
-| capacity cut + HiGHS reductions on the exact-SD model (presolve dual reductions, symmetry handling, restart presolve) | presolve, tree, restarts | **proven** for every reduction that runs, under the assumptions of "Status for the paper": at the default `mip_lifting_for_probing=-1` the capacity-cut guard leaves only presolve reductions of the classes (V) and (P), and the tree-side restrictions are of the kinds listed; the rest is switched off on this class, not proven: see the next section |
+| capacity cut + HiGHS reductions on the exact-SD model (presolve dual reductions, symmetry handling, restart presolve) | presolve, tree, restarts | **proven** for every reduction that runs, under the assumptions of "Status for the paper": with lifting for probing off (`mip_lifting_for_probing` is fixed at -1) the capacity-cut guard leaves only presolve reductions of the classes (V) and (P), and the tree-side restrictions are of the kinds listed; the rest is switched off on this class, not proven: see the next section |
 
 The verdicts are conditional on each rule's own single-source certificate
 (C1.a-C1.e as stated in `ll_presolve.h` and `ll_presolve_spec.md`), which #182
@@ -802,8 +802,8 @@ and not by the reasoning behind it:
   sparsification and equality-row addition; coefficient strengthening
   (`strengthenInequalities`); rounding of integer bounds and of the sides
   of all-integer rows; implied integrality from an equation; probing
-  and enumeration. (Lifting for probing is off by default,
-  `mip_lifting_for_probing=-1`, and is not covered: a lifted row is
+  and enumeration. (Lifting for probing is off, as `mip_lifting_for_probing`
+  is fixed at -1; it is not covered: a lifted row is
   equivalent to the original one only together with the clique table.)
   A probing substitution of a dual column writes the binary into the dual
   rows, and a parallel-row merge can make an equation of two inequalities
@@ -866,10 +866,10 @@ and not by the reasoning behind it:
 Where capacity links are published, the guard (`HPresolve::capacityGuard`
 and a gate in `HighsMipSolverData::runSetup`; always on, there is no
 option) switches off every reduction of the "not shown safe" items and
-symmetry detection, on the main MIP. At the default
-`mip_lifting_for_probing=-1`, what remains is (V) and the lock-based (P),
-so the Theorem applies; lifting for probing, if a user switches it on, is
-not covered (see "Status for the paper"). In the code:
+symmetry detection, on the main MIP. Lifting for probing is off
+(`mip_lifting_for_probing` is fixed at -1), so what remains is (V) and the
+lock-based (P), and the Theorem applies; lifting for probing is not
+covered (see "Status for the paper"). In the code:
 
 * the fork's dual-reduction ban (`HPresolve::dualReductionsBanned`, the
   sites the complementarity ban uses): `detectDominatedCol` (dominated,
@@ -1094,7 +1094,7 @@ are those of `ll_presolve_spec.md`.
 | complementarity (intersection) cuts at the root and in the tree, node-cut globalization, bound-product cuts | `beers/mip/ComplementarityCuts.cpp` (`bilevel_compl_root_cuts`, `bilevel_compl_node_cuts`, `bilevel_node_cut_globalization`, `bilevel_bound_product_cuts`) | points that violate a pair within the domain read | valid for every point of that domain; "optimality-valid" in [intersection_cuts.md](intersection_cuts.md) means they inherit the cutoff-based bounds of the global domain | **proven** (Lemma 2) |
 | conflicts | `HighsDomain` conflict analysis returns early on pair models; dual-proof conflicts of the node relaxation | — / points above the limit | cutoff-based | **proven** |
 | pair restarts | `HighsMipSolverData::performRestart` | the global domain becomes model bounds; HPresolve runs again | the classes of the reductions that run | **proven** for what runs: the guard holds in every restart presolve of the main MIP, so C5 and the other guarded rules stay off there too, and no C5 release exists whose implications a restart could carry over |
-| primal heuristics (CLNS, complementarity RINS, PADM, greedy, the guessed-cutoff sub-MIP) | `beers/mip/RootPrimal.cpp`, `HighsPrimalHeuristics` | nothing beyond submitted solutions (sub-MIPs keep their reductions private) | — | **proven** (as in "Sub-MIPs") |
+| primal heuristics (CLNS, complementarity RINS, PADM, greedy, the stock sub-MIP heuristics) | `beers/mip/RootPrimal.cpp`, `HighsPrimalHeuristics` | nothing beyond submitted solutions (sub-MIPs keep their reductions private) | — | **proven** (as in "Sub-MIPs") |
 | parallel tree at `-j >= 2` (asynchronous loop and barrier loop): merge of worker global-domain changes, cut and conflict pools, limits, node transfer | `TreeSearchDriver::syncGlobalDomain` and the channels of "The parallel tree next to the capacity cut (#434)" | each change comes from one of the features above in a worker | inherits; the argument is universal in `W`, so facts of different workers merge | **proven** (#434) |
 
 **C5: no composition argument.** C5 fixes a pair's dual `lambda` to 0 when
@@ -1275,7 +1275,7 @@ guard (`HPresolve::capacityGuard`, the symmetry gate in `runSetup`) acts
 there exactly as at `-j 1`. The next driver's constructor destroys the old
 workers (`destroyOldWorkers`) and builds new ones from the restarted model.
 Symmetry detection being off, no worker holds orbits. A worker's sub-MIPs
-(RENS, RINS, the guessed-cutoff sub-MIP on worker 0) run their own presolve
+(RENS, RINS) run their own presolve
 with the guard off, as at `-j 1`; they return only solutions ("Sub-MIPs"
 above). The C5 release and the other guarded rules therefore never act on
 the main model while workers run (inside a sub-MIP they act on the
@@ -1369,10 +1369,10 @@ node relaxation (`beers/node`). Line numbers are those of
 | reduced-cost fixing | node: local domain (`HighsRedcostFixing`); root: `propagateRootRedcost` | local bounds; master bounds | yes | **proven**: the node step writes the worker's local domain only; the root step runs only in the serial acceptance and root separation on the main thread |
 | complementarity propagation, row pins | `beers/mip/DomainMembers.cpp`, on `G_i` and local domains | pair sides, row bounds | yes | **proven**: valid for every point of the domain read (Lemma 2); row pins in `G_i` are global facts and move up like column bounds |
 | lambda probe pins, dual clean-up, pair branching, node complementarity cuts | per-worker objects (`LambdaProbe.cpp`, `LambdaCleanup.cpp`, `ComplementarityBranching.cpp`) | local domain, subtree prunes | yes (subtree) | **proven**: local only, as at `-j 1`; no pin is stored globally |
-| primal heuristics in a worker (randomized rounding, RENS, RINS, dives, the guessed-cutoff sub-MIP on worker 0) | `TreeSearchDriver::runHeuristics`, `HighsPrimalHeuristics`, `RootPrimal.cpp:103` | solutions to the worker's buffer; dual-proof conflict cuts of dives to the worker's cut pool | prunes via limits | **proven**: solutions under (P3); proof cuts against `G_i` under the worker's limit (cutoff-based); a sub-MIP copies the clique table, implications and pseudocosts in (`const`) and writes back none of them; the guessed cutoff stays inside its sub-MIP and only steers the next guess |
+| primal heuristics in a worker (randomized rounding, RENS, RINS, dives) | `TreeSearchDriver::runHeuristics`, `HighsPrimalHeuristics`, `RootPrimal.cpp:103` | solutions to the worker's buffer; dual-proof conflict cuts of dives to the worker's cut pool | prunes via limits | **proven**: solutions under (P3); proof cuts against `G_i` under the worker's limit (cutoff-based); a sub-MIP copies the clique table, implications and pseudocosts in (`const`) and writes back none of them |
 | node-heuristic hook (node PADM, user `kNode` heuristics) | deferred node points, replayed at the pause (`runDeferredNodeQueries`) | points to the serial acceptance | prunes via limits | **proven**: runs on the main thread with the lock off, as at `-j 1` |
-| restart vote, incumbent and guessed-cutoff restart checks | worker 0's vote, the pause (`incumbentCutoffDecides`) | a restart decision; the check's probe decisions into the master domain | yes | **proven**: a restart decision removes no point by itself, and the restart runs as at `-j 1` (P2); the probe decisions are cutoff-based ("root complementarity probe" in the #417 table) and are applied on the main thread with the workers parked |
-| statistics and steering state | pseudocosts (`syncGlobalPseudoCost`), node, leaf and LP counters, `pruned_treeweight` (under `stats_mx`), the cut-use and globalization phases, the branching-point decision (atomics, a mutex), the node-relaxation counters (`node_recoveries_` and its neighbours are `std::atomic`, `beers/mip/MipCounters.h`), the parallel capacity-cut counts of the `[async-tree]` line (atomics) | numbers | no | **proven**: they choose what to branch on, which heuristics to run and when to restart, never which points to remove; several counters are read without the lock (`checkLocalLimits`, the guessed-cutoff schedule), which affects only those choices |
+| restart vote, incumbent restart check | worker 0's vote, the pause (`incumbentCutoffDecides`) | a restart decision; the check's probe decisions into the master domain | yes | **proven**: a restart decision removes no point by itself, and the restart runs as at `-j 1` (P2); the probe decisions are cutoff-based ("root complementarity probe" in the #417 table) and are applied on the main thread with the workers parked |
+| statistics and steering state | pseudocosts (`syncGlobalPseudoCost`), node, leaf and LP counters, `pruned_treeweight` (under `stats_mx`), the cut-use and globalization phases, the branching-point decision (atomics, a mutex), the node-relaxation counters (`node_recoveries_` and its neighbours are `std::atomic`, `beers/mip/MipCounters.h`), the parallel capacity-cut counts of the `[async-tree]` line (atomics) | numbers | no | **proven**: they choose what to branch on, which heuristics to run and when to restart, never which points to remove; several counters are read without the lock (`checkLocalLimits`), which affects only those choices |
 | warm-start tag of a stolen node | `HighsSearch.cpp:854-855` (the node's `LpStartTag`), `BeersLpRoute.cpp:146-155` (`startSerial`) | the donor's start tags and a liveness holder into the donor's start store; the recipient matches a tag by payload kind and engine generation, not by store, so a foreign tag can select one of the recipient's own kept starts | no | **proven**: it chooses the starting basis of the node LP only; the LP is solved to its own status whatever the start (the holder is an atomic `shared_ptr` count, `BeersLpStartStore.cpp:153`) |
 | dual bound | `updateLowerBound` at pauses and rounds: the minimum over the public queues, the global queue and the bounds of stacks abandoned at a limit; `unsolved_node_lb_` | the reported dual bound | ends the search at the gap tolerance | **proven**: a node's lower bound is valid for every point of `W` in it, and at a pause every worker is parked with its nodes drained into its public queue |
 | a worker's global domain proven infeasible | `AsyncTreeSearch::plunge` sets `st.infeasible` | closes the whole tree | yes | **proven**: `G_i` holds only facts satisfied by `W`, so it is infeasible only when `W` is empty, i.e. when some limit is at or below the optimum, and then (P3) records the incumbent |
@@ -1556,7 +1556,7 @@ For the shipped solver:
   stays in an open node, so the solver ends with an incumbent within the
   MIP gap tolerances (`mip_rel_gap`, `mip_abs_gap`) and the feasibility
   tolerance of the bilevel optimum, its usual guarantee. On a model with
-  published capacity links, at the default `mip_lifting_for_probing=-1`,
+  published capacity links, with lifting for probing off (fixed at -1),
   the capacity-cut guard leaves only presolve reductions of these classes
   and switches symmetry handling off on the main MIP; sub-MIPs act on the
   main search only through their solutions.
@@ -1602,8 +1602,8 @@ For the shipped solver:
   from a point of `M` that the serial acceptance records or beats (see
   "The parallel tree next to the capacity cut (#434)").
 * **Not covered, not switched off:** lifting for probing
-  (`mip_lifting_for_probing >= 0`, an advanced HiGHS option, off by
-  default). The guard does not disable it.
+  (`mip_lifting_for_probing >= 0`; the setting is fixed at -1, so it
+  does not run). The guard does not disable it.
 * **Assumptions** (none re-proven here):
   * (A1) exact arithmetic; HiGHS's tolerances are not modelled;
   * (A2) HiGHS's presolve contract: each (V) reduction keeps every point of

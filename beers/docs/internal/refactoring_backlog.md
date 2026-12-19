@@ -25,17 +25,6 @@ Read `AGENTS.md` first. In addition:
 
 ## Decisions waiting for the owner
 
-- **Workers asleep at a sub-MIP call.** In a solve with two or more threads,
-  worker 0 wakes queued worker tasks only at the top of each loop pass
-  (`beers/mip/AsyncTreeSearch.cpp`), and a guessed-cutoff sub-MIP call runs
-  inside a pass. If the other workers have not entered their loops, the
-  tree runs on worker 0 alone until the call ends. The memory and time
-  stops do not depend on them: the call's sub-MIP polls the free-memory
-  floor of the solve that runs it beside the tree's stop flag
-  (`HighsMipSolver::stopRequested`), and its time limit is what is left of
-  the solve's. Waking every queued worker
-  before the call would keep the other workers busy during it; it can shift
-  trees at two or more threads. Details on issue #473.
 - **Pairs the user interface returns.** `column_pairs()` and `row_pairs()` of
   `beers/core/bilevel_heuristic.h` return every pair of the reformulation,
   the tree branches on the registered subset. A panel of 40 instances showed
@@ -62,17 +51,7 @@ drivers and the state it reads, not the whole `HeuristicManager`. No structural 
 
 ## MIP layer (`beers/mip`, `beers/forked/mip`)
 
-- **Beers members of the forked classes** (issue #453). About 5,000 lines
-  of Beers member declarations and data members sit in the forked headers
-  (`HighsMipSolverData.h`, `HighsSearch.h`, `HighsDomain.h`,
-  `HighsLpRelaxation.h`, `Highs.h` and others), and some members are
-  wholly Beers functions in forked source files (`HighsDomain::
-  changeRowBound`, `Highs::setSimplexOwnBasis`). They leave only through a
-  restructuring, for example one Beers-owned state object per forked class,
-  which touches every access site.
-- **`Highs::selectSimplexSolver`** (issue #453) is a member of the forked
-  solver object because the test `beers_simplex_interface_access` reaches it
-  there.
+No structural item is open.
 
 ## LP engine and its interface (`beers/lp`, `beers/lp_iface`)
 
@@ -80,31 +59,40 @@ No structural item is open.
 
 ## Architecture and library
 
-No structural item is open.
+- **The directory `beers/forked` and the names of its classes.** The
+  classes of HiGHS origin that Beers changed sit in `beers/forked`, together
+  with a few Beers files of the same purpose (`BeersSimplexSolver`,
+  `CutSafety`), while the other Beers files of that purpose sit in
+  `beers/lp_data`, `beers/presolve` and `beers/mip`; many of their Beers
+  member functions sit in member files named after the class
+  (`*Members.cpp` in `beers/mip`, `beers/lp_data` and `beers/presolve`).
+  The files move into the tree by purpose (`beers/lp_data`,
+  `beers/presolve`, and `beers/mip`, which becomes `beers/bnb`), the member
+  files merge into the class's files or are named by concern, and a class
+  with a Beers share of 20 % or more drops "Highs" from its name
+  (`HighsMipSolver` becomes `BranchAndBound`, `HighsMipSolverData`
+  `BranchAndBoundData`, `HighsDomain` `VariableDomain`, and so on). `Highs`
+  and the value types (`HighsInt`, `HighsStatus`, `HighsLp`) keep their
+  names.
+- **One options class.** `beers::core::Options` holds the bilevel solver's
+  typed settings and forwards a list of `name=value` settings to
+  `HighsOptions`. The typed settings become registered options, and the one
+  class is `BeersOptions`.
 
 ## Tests (`beers/check`)
 
-- **The floor tests.** `beers_submip_call_starting_stopped` (`-j 4`) and
-  `_j1` raise the memory at a guessed-cutoff call's start and hold the
-  calling thread past one floor reading interval; the call must end at its
-  first floor test without an LP iteration, which does not depend on the
-  machine's speed. They do not say which of the sub-MIP's polls before its
-  first LP iteration (presolve, the entry check, the limit check before the
-  root) ended the call. `beers_floor_during_submip_root` (`-j 4`) and `_j1`
-  raise it inside the call's own first floor reading from its root probe,
-  so the call trips the floor while its sub-MIP works; they depend on the
-  clock only in that a reading of the call must fall inside its root probe
-  (about 1.8 s against one reading per 0.25 s). `beers_floor_during_submip_sweep_j1`
-  places that reading in the probe's propagation-only sweep by pausing the
-  calling thread at the pass's warm base solve.
+No test item is open.
 
 ## Leave alone
 
 The engine core and its factor family, the ratio test, the PADM library,
 `ModelBuilder`, the node-relaxation interface header, the heuristic hook, the
-branching registries, the forked/pristine split, the user-heuristic API,
-`ProbePass`, `AsyncTreeSearch`, `PairRestartCheck`, the member-file split of
-the MIP data, the display seam, `solver.h`, the test registration helpers.
+branching registries, the split between the changed files in `beers/` and
+the unchanged HiGHS files in `third_party/highs`, the user-heuristic API,
+`ProbePass`, `AsyncTreeSearch`, `PairRestartCheck`, the split of
+the MIP data's Beers members into files by concern (`MipSolverData*.cpp`;
+the files follow the directory and class renames above), the display seam, `solver.h`, the test
+registration helpers.
 
 The tree search keeps a queued node's warm start only under the default
 node relaxation: `HighsSearch::queuedStart` and the kept start of a
@@ -142,6 +130,16 @@ from `ProbePass::testHooks()`; the sequence of solves behind them exists
 only as census lines (`BEERS_LP_PROBE_LOG`), which the test reads, since an
 in-memory record would be pass state kept for a test.
 
+The Beers members of the classes of HiGHS origin (issue #453) stay
+members: about 5,000 lines of declarations and data members in the class
+headers, and some wholly Beers functions in the class's source files. A
+state object per class would only separate code by who wrote it and would
+touch every access site. `Highs::selectSimplexSolver` stays a member of the
+solver object: it builds the simplex solver that `bilevel_simplex_solver`
+selects on the object's built-in simplex instance (`ekk_instance_`), and the
+test `beers_simplex_interface_access` allows that construction only in the
+solver object's source file.
+
 Inside the upstream functions of the MIP layer and of the solver object's
 LP solve, these Beers lines stay woven into upstream statements (issue
 #453); each is one statement or a condition on one, so a function would
@@ -149,8 +147,7 @@ hold a single line or would have to take upstream's statement with it:
 
 - `HighsMipSolver::solvingReport`: the bilevel flag `bl` that the rows
   read; the bilevel status text, the unbounded reason row, the
-  complementarity-violation continuation, the guessed-cutoff iterations and
-  the heuristics report call, each one statement at the upstream row it
+  complementarity-violation continuation and the heuristics report call, each one statement at the upstream row it
   changes or follows; the preparation time added to upstream's -V Timing
   line, one term of that line.
 - `HighsMipSolverData::printDisplayLine`: the tree-view branch, which
@@ -170,7 +167,7 @@ hold a single line or would have to take upstream's statement with it:
   function reads.
 - `HighsMipSolverData::performRestart`: the cut removal, which is
   upstream's statement placed after the re-presolve and before the root
-  finalization; the guessed-cutoff request, the display flag, the probe's
+  finalization; the display flag, the probe's
   improving bound and the plain-LP point, one statement each.
 - `HighsSearch::evaluateNode`: the node profile's flag and its timers
   around upstream's propagation, pre-LP, flush, LP solve, commit and

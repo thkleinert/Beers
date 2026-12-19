@@ -25,7 +25,6 @@ if (NOT FAST_BUILD OR ALL_TESTS)
       TestBasisSolves.cpp
       TestCallbacks.cpp
       TestCheckSolution.cpp
-      TestDualize.cpp
       TestEkk.cpp
       TestFactor.cpp
       TestFilereader.cpp

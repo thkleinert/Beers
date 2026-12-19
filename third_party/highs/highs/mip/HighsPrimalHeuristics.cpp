@@ -7,6 +7,7 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 #include "mip/HighsPrimalHeuristics.h"
 
+#include <limits>
 #include <numeric>
 #include <unordered_set>
 
@@ -31,24 +32,6 @@
 #else
 #define FP_32BIT_VOLATILE
 #endif
-
-// With complementarity pairs present, no primal heuristic can produce a
-// complementarity-feasible point (addIncumbent rejects violators), so every
-// heuristic is disabled wholesale: the only incumbent source is node
-// evaluation in the B&B search.
-//
-// Except under the exact strong-duality rows of a leader whose linking
-// columns are binary, declared or implied
-// (BilevelAnnotations::sd_exact_rows): there a point with an integral
-// leader that satisfies the rows satisfies strong duality, hence
-// complementary slackness, so a heuristic's point is complementarity-
-// feasible up to tolerance and the heuristics run as in a plain MIP.
-// addIncumbent still checks every candidate.
-static bool complementarityPresent(const HighsMipSolver& mipsolver) {
-  if (mipsolver.orig_model_->bilevel_.sd_exact_rows) return false;
-  return !mipsolver.model_->bilevel_.pairs.empty() ||
-         !mipsolver.model_->bilevel_.row_pairs.empty();
-}
 
 HighsPrimalHeuristics::HighsPrimalHeuristics(HighsMipSolver& mipsolver)
     : mipsolver(mipsolver),
@@ -96,17 +79,7 @@ bool HighsPrimalHeuristics::solveSubMip(
     HighsMipWorker& worker, HighsLp lp, const HighsBasis& basis,
     double fixingRate, std::vector<double> colLower,
     std::vector<double> colUpper, HighsInt maxleaves, HighsInt maxnodes,
-    HighsInt stallnodes, double guessed_objective_bound,
-    int64_t lp_iteration_limit, const std::atomic<bool>* tree_stop,
-    const HighsMipSolverData* memory_floor_owner) {
-  // A finite guessed_objective_bound searches below a guess instead of below
-  // the incumbent (runGuessedCutoffSubMip).  The guess is not a valid
-  // cutoff of the model, so nothing the sub-MIP concludes leaves it: its
-  // feasible point is offered through trySolution like any sub-MIP point,
-  // its infeasibility only records the guess as refuted for the next guess
-  // (guessed_cutoff_refuted_), and neither enters the fixing-rate
-  // observations the other sub-MIP heuristics adapt to.
-  const bool guessed = guessed_objective_bound < kHighsInf;
+    HighsInt stallnodes) {
   HighsOptions submipoptions = *mipsolver.options_mip_;
   HighsLp submip = std::move(lp);
 
@@ -137,11 +110,7 @@ bool HighsPrimalHeuristics::solveSubMip(
   submipoptions.mip_max_stall_nodes = stallnodes;
   submipoptions.mip_pscost_minreliable = 0;
   submipoptions.time_limit -= mipsolver.timer_.read();
-  submipoptions.objective_bound =
-      std::min(worker.upper_limit, guessed_objective_bound);
-  // A restart inside the guessed sub-MIP repeats its presolve on a model
-  // that is already presolved under the guess.
-  if (guessed) submipoptions.mip_allow_restart = false;
+  submipoptions.objective_bound = worker.upper_limit;
 
   if (!mipsolver.submip) {
     double curr_abs_gap =
@@ -183,6 +152,7 @@ bool HighsPrimalHeuristics::solveSubMip(
   submipsolver.initialiseTerminator(mipsolver);
   submipsolver.rootbasis = &basis;
   // A sub-MIP inside a budgeted sub-MIP gets what its parent has left.
+  int64_t lp_iteration_limit = std::numeric_limits<int64_t>::max();
   if (mipsolver.submip &&
       mipsolver.submip_lp_iteration_limit !=
           std::numeric_limits<int64_t>::max())
@@ -190,13 +160,12 @@ bool HighsPrimalHeuristics::solveSubMip(
         lp_iteration_limit,
         std::max(int64_t{0}, mipsolver.submip_lp_iteration_limit -
                                  int64_t(mipsolver.mipdata_->total_lp_iterations)));
+  // A stock heuristic call's ledger cap bounds each of its sub-MIPs at
+  // what the call has left (beers::mip::StockHeuristicScope).
+  const double submip_nnz = double(submipsolver.model_->a_matrix_.numNz());
+  lp_iteration_limit = worker.heurCallIterationLimit(lp_iteration_limit,
+                                                     submip_nnz);
   submipsolver.submip_lp_iteration_limit = lp_iteration_limit;
-  // A stop flag handed in, or the one this MIP watches itself.
-  submipsolver.tree_stop = tree_stop ? tree_stop : mipsolver.tree_stop;
-  // The same for the free-memory floor the sub-MIP stops on.
-  submipsolver.memory_floor_owner = memory_floor_owner
-                                        ? memory_floor_owner
-                                        : mipsolver.memory_floor_owner;
   submipsolver.separation_diagnostics_ = mipsolver.separation_diagnostics_;
   HighsPseudocostInitialization pscostinit(worker.getPseudocost(), 1);
   submipsolver.pscostinit = &pscostinit;
@@ -234,6 +203,14 @@ bool HighsPrimalHeuristics::solveSubMip(
   // sub-MIP
   mipsolver.profiling_->setSubMip(mipsolver.submip);
   if (!mipsolver.submip) mipsolver.profiling_->stop(kSubSolverSubMip);
+  // The sub-MIP's price on the heuristic ledger, for the stock call that
+  // runs it (beers::mip::StockHeuristicScope).
+  if (submipsolver.mipdata_)
+    worker.bookHeurCallSubMip(
+        submipsolver.mipdata_->getLp().effort(),
+        double(submipsolver.mipdata_->total_lp_iterations +
+               submipsolver.mipdata_->total_repair_lp_iterations),
+        submip_nnz);
   worker.updateHeurStatsMaxSubMipLevel(submipsolver.max_submip_level + 1);
   if (!mipsolver.submip && !mipsolver.mipdata_->parallelLockActive()) {
     // Only stop timing the submip if the calling MIP isn't a sub-MIP
@@ -270,16 +247,7 @@ bool HighsPrimalHeuristics::solveSubMip(
     // (double)mipsolver.orig_model_->a_matrix_.value_.size();
     int64_t adjusted_lp_iterations =
         (size_t)(adjustmentfactor * submipsolver.mipdata_->total_lp_iterations);
-    // The guessed sub-MIP's iterations go to their own counter, outside the
-    // solve's LP and heuristic counts (guessed_cutoff_lp_iterations_).
-    if (guessed) {
-      mipsolver.mipdata_->counters_.guessed_cutoff_lp_iterations_ +=
-          int64_t(submipsolver.mipdata_->total_lp_iterations);
-      adjusted_lp_iterations = 0;
-      if (submipsolver.modelstatus_ == HighsModelStatus::kInfeasible)
-        mipsolver.mipdata_->root_primal_.guessed_cutoff_refuted_ =
-            guessed_objective_bound + mipsolver.model_->offset_;
-    }
+    worker.heur_call_submip_iters += adjusted_lp_iterations;
     worker.updateHeurStatsLpIters(
         adjusted_lp_iterations, submipsolver.mipdata_->total_repair_lp,
         submipsolver.mipdata_->total_repair_lp_feasible,
@@ -290,8 +258,7 @@ bool HighsPrimalHeuristics::solveSubMip(
           int64_t{1}, int64_t(adjustmentfactor * submipsolver.node_count_));
   }
 
-  if (!guessed &&
-      submipsolver.modelstatus_ == HighsModelStatus::kInfeasible) {
+  if (submipsolver.modelstatus_ == HighsModelStatus::kInfeasible) {
     worker.updateHeurStatsInfeasObservations(fixingRate);
   }
   if (submipsolver.node_count_ <= 1 &&
@@ -303,7 +270,7 @@ bool HighsPrimalHeuristics::solveSubMip(
     trySolution(submipsolver.solution_, kSolutionSourceSubMip, worker);
   }
 
-  if (!guessed && worker.upper_limit < oldUpperLimit) {
+  if (worker.upper_limit < oldUpperLimit) {
     // remember fixing rate as good
     worker.updateHeurStatsSuccessObservations(fixingRate);
   }
@@ -399,7 +366,6 @@ void HighsPrimalHeuristics::rootReducedCost(HighsMipWorker& worker) {
   // say) can leave the global domain infeasible; localdom's backtrack would
   // clear that inherited infeasibility and leave stale activities (#459)
   if (worker.getGlobalDomain().infeasible()) return;
-  if (complementarityPresent(mipsolver)) return;
   std::vector<std::pair<double, HighsDomainChange>> lurkingBounds =
       mipsolver.mipdata_->redcostfixing.getLurkingBounds(
           mipsolver, worker.getGlobalDomain());
@@ -481,7 +447,6 @@ static double calcFixVal(double rootchange, double fracval, double cost) {
 
 void HighsPrimalHeuristics::RENS(HighsMipWorker& worker,
                                  const std::vector<double>& tmp) {
-  if (complementarityPresent(mipsolver)) return;
   // return if domain is infeasible
   if (worker.getGlobalDomain().infeasible()) return;
 
@@ -744,8 +709,10 @@ retry:
     }
 
     targetdepth = heur.getCurrentDepth() / 2;
-    if (targetdepth <= 1 || (!mipsolver.mipdata_->parallelLockActive() &&
-                             mipsolver.mipdata_->checkLimits())) {
+    // no retry once the call's ledger cap is used up
+    if (targetdepth <= 1 || worker.heurCallCapUsed() ||
+        (!mipsolver.mipdata_->parallelLockActive() &&
+         mipsolver.mipdata_->checkLimits())) {
       worker.getHeurLpIterations() = new_lp_iterations;
       return;
     }
@@ -760,7 +727,6 @@ retry:
 
 void HighsPrimalHeuristics::RINS(HighsMipWorker& worker,
                                  const std::vector<double>& relaxationsol) {
-  if (complementarityPresent(mipsolver)) return;
   // return if domain is infeasible
   if (worker.getGlobalDomain().infeasible()) return;
 
@@ -1067,8 +1033,10 @@ retry:
     }
 
     targetdepth = heur.getCurrentDepth() / 2;
-    if (targetdepth <= 1 || (!mipsolver.mipdata_->parallelLockActive() &&
-                             mipsolver.mipdata_->checkLimits())) {
+    // no retry once the call's ledger cap is used up
+    if (targetdepth <= 1 || worker.heurCallCapUsed() ||
+        (!mipsolver.mipdata_->parallelLockActive() &&
+         mipsolver.mipdata_->checkLimits())) {
       worker.getHeurLpIterations() = new_lp_iterations;
       return;
     }
@@ -1141,6 +1109,9 @@ bool HighsPrimalHeuristics::tryRoundedPoint(HighsMipWorker& worker,
       lprelax.setBasis(mipsolver.mipdata_->firstrootbasis);
 
     HighsLpRelaxation::Status st = lprelax.resolveLp();
+    // Its LP iterations are part of the calling stock heuristic's price
+    // (they do not enter the worker's heuristic count).
+    worker.heur_call_lp_iters += lprelax.getNumLpIterations();
 
     if (st == HighsLpRelaxation::Status::kInfeasible) {
       std::vector<HighsInt> inds;
@@ -1228,7 +1199,6 @@ bool HighsPrimalHeuristics::linesearchRounding(
 
 void HighsPrimalHeuristics::randomizedRounding(
     HighsMipWorker& worker, const std::vector<double>& relaxationsol) {
-  if (complementarityPresent(mipsolver)) return;
   if (relaxationsol.size() != static_cast<size_t>(mipsolver.numCol())) return;
 
   HighsDomain localdom = worker.getGlobalDomain();
@@ -1291,6 +1261,9 @@ void HighsPrimalHeuristics::randomizedRounding(
     }
 
     HighsLpRelaxation::Status st = lprelax.resolveLp();
+    // Its LP iterations are part of the calling stock heuristic's price
+    // (they do not enter the worker's heuristic count).
+    worker.heur_call_lp_iters += lprelax.getNumLpIterations();
 
     if (st == HighsLpRelaxation::Status::kInfeasible) {
       std::vector<HighsInt> inds;
@@ -1315,7 +1288,6 @@ void HighsPrimalHeuristics::randomizedRounding(
 
 void HighsPrimalHeuristics::shifting(HighsMipWorker& worker,
                                      const std::vector<double>& relaxationsol) {
-  if (complementarityPresent(mipsolver)) return;
   if (relaxationsol.size() != static_cast<size_t>(mipsolver.numCol())) return;
 
   std::vector<double> current_relax_solution = relaxationsol;
@@ -1577,7 +1549,6 @@ void HighsPrimalHeuristics::shifting(HighsMipWorker& worker,
 
 void HighsPrimalHeuristics::ziRound(HighsMipWorker& worker,
                                     const std::vector<double>& relaxationsol) {
-  if (complementarityPresent(mipsolver)) return;
   // if (mipsolver.submip) return;
   if (relaxationsol.size() != static_cast<size_t>(mipsolver.numCol())) return;
 
@@ -1690,7 +1661,6 @@ void HighsPrimalHeuristics::ziRound(HighsMipWorker& worker,
 }
 
 void HighsPrimalHeuristics::feasibilityPump(HighsMipWorker& worker) {
-  if (complementarityPresent(mipsolver)) return;
   // LP relaxation instantiation
   HighsLpRelaxation lprelax(worker.getLpRelaxation());
   lprelax.setMipWorker(worker);
@@ -1808,7 +1778,6 @@ void HighsPrimalHeuristics::feasibilityPump(HighsMipWorker& worker) {
 }
 
 void HighsPrimalHeuristics::centralRounding(HighsMipWorker& worker) {
-  if (complementarityPresent(mipsolver)) return;
   if (mipsolver.mipdata_->analyticCenter.size() !=
       static_cast<size_t>(mipsolver.numCol()))
     return;
