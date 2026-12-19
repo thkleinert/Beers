@@ -62,26 +62,21 @@ drivers and the state it reads, not the whole `HeuristicManager`. No structural 
 
 ## MIP layer (`beers/mip`, `beers/forked/mip`)
 
-- **Beers code inside upstream root and status functions** (issue #453).
-  `HighsMipSolver::runRootRestartPhase`,
+- **Beers code inside upstream root and LP-solve functions** (issue #453).
   `HighsMipSolverData::runRootHeuristicsPass` and
   `HighsMipSolverData::rootSeparationLoopStep` carry Beers steps between
-  upstream statements of the root loop (the root timing snapshot and the
-  root's work marks; the complementarity LNS ladder, the heuristics-report
-  scopes around upstream's heuristics and the external-solution queries;
-  the complementarity cut exits, the tailing-off rule of the root cut lane
-  and the separation trace), and
-  `HighsMipSolver::finalizeModelStatus` carries the bilevel status rules
-  (the dual bound of an unbounded bilevel relaxation, the reset of an
-  unaccepted pair-model optimum, the incomplete-search rule of a node closed
-  without an LP answer) after upstream's bound statements. Each would be cut
-  into an upstream part and Beers member functions it calls; state shared
-  across the cut decides each cut. `Highs::callSolveLp` selects the simplex
-  solver and passes the solve kind and the IPM basis cleanup inside
-  upstream's solve. The other functions the issue names hold no Beers code
-  (`boundRange`, the `ConflictSet` constructor, `bestEstimate`,
-  `performRootRestart`) or are listed under "Leave alone"
-  (`markPropagateUnqueued`, `placeNode`, `HighsMipWorker::lowerLimits`).
+  upstream statements of the root loop (the complementarity LNS ladder and
+  the heuristics-report scopes around upstream's heuristics; the
+  complementarity cut exits, the tailing-off rule of the root cut lane and
+  the separation trace). Each would be cut into an upstream part and Beers
+  member functions it calls; state shared across the cut decides each cut.
+  `Highs::callSolveLp` selects the simplex solver and passes the solve kind
+  and the IPM basis cleanup inside upstream's solve. The other functions
+  the issue names hold no Beers code (`boundRange`, the `ConflictSet`
+  constructor, `bestEstimate`, `performRootRestart`) or are listed under
+  "Leave alone" (`markPropagateUnqueued`, `placeNode`,
+  `HighsMipWorker::lowerLimits`, `runRootRestartPhase`,
+  `finalizeModelStatus`).
 - **Beers members of the forked classes** (issue #453). About 5,000 lines
   of Beers member declarations and data members sit in the forked headers
   (`HighsMipSolverData.h`, `HighsSearch.h`, `HighsDomain.h`,
@@ -208,3 +203,14 @@ take upstream's statement with it:
   two statements.
 - `HighsMipWorker::lowerLimits`: the publication of the limits to the
   asynchronous tree, one statement.
+- `HighsMipSolver::runRootRestartPhase`: the root evaluation window
+  (`root_eval_active_` set and cleared around upstream's
+  `evaluateRootNode`), two statements on one upstream statement; the calls
+  of the root phase's Beers steps (`rootTimingBaseline`, `noteRootEndWork`,
+  `logRootHandover`) and of the [root-timing] block, one statement each.
+- `HighsMipSolver::finalizeModelStatus`: the dual bound of an unbounded
+  bilevel relaxation and of an infeasible bilevel verdict, one statement
+  each after upstream's bound statements; the complementarity failure in
+  upstream's status decision, a branch of upstream's condition and an
+  `else if` on it; the calls of the bilevel status rules
+  (`withdrawUnacceptedPairOptimum`, `markIncompleteSearch`).
