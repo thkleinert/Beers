@@ -94,7 +94,11 @@ int beers_pass_follower(BeersProblem* problem, int num_follower_col,
 /* Solver settings; they apply to the next solves. */
 int beers_set_time_limit(BeersProblem* problem, double seconds);
 int beers_set_threads(BeersProblem* problem, int threads);
-/* 1: the solver logs to the console; 0 (the default): it does not. */
+/* 1: the solver logs to the console, with the verbose log (the option
+ * bilevel_verbose); 0 (the default): it does not.  beers_solve applies this
+ * before the options of beers_set_option, so bilevel_verbose set by name
+ * wins over it; with output 0 the run log stays silenced, whatever
+ * bilevel_verbose says. */
 int beers_set_output(BeersProblem* problem, int output);
 /* Any option of the underlying solver, by name, as the command line takes
  * it (beers/docs/solver_options.md); checked when the problem is solved. */

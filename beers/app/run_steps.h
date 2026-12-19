@@ -86,7 +86,6 @@ struct RunSettings
   // -o / --option name=value and --options-file, in command
   // line order; applied to the KKT model last, after the preset's settings.
   std::vector<std::pair<std::string, std::string>> highs_options;
-  bool        verbose = false;
   core::RelaxationMode relaxation = core::RelaxationMode::LP_LP;
   std::string relaxation_arg;     // the last -r value
   bool        relaxation_given = false;  // -r appeared (`-r ""` is an error)

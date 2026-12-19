@@ -14,10 +14,12 @@
 #define BEERS_CHECK_SOLVE_TEST_SUPPORT_HPP 1
 
 #include <beers/core/options.hpp>
+#include <beers/util/env_flag.hpp>
 
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <unistd.h>
@@ -66,8 +68,8 @@ namespace beers_test
     add_mip_lp_tree_heuristics_off(options);
   }
 
-  // A solve's stdout (and, when asked, its stderr) with BEERS_VERBOSE=1,
-  // captured in a temporary file made from a mkstemp template:
+  // A solve's stdout (and, when asked, its stderr) in the verbose log (a
+  // beers::util::VerboseScope from begin() to end()), captured in a temporary file made from a mkstemp template:
   //   VerboseCapture capture("/tmp/name-XXXXXX");   // fd() < 0: no file
   //   capture.begin(with_stderr);  ... the solve ...  capture.end();
   //   const std::string out = capture.text();       // the file is removed
@@ -81,8 +83,8 @@ namespace beers_test
 
     int fd() const { return fd_; }
 
-    // Points stdout (and stderr with `with_stderr`) at the file and sets
-    // BEERS_VERBOSE.
+    // Points stdout (and stderr with `with_stderr`) at the file and opens
+    // the verbose scope.
     void begin(bool with_stderr)
     {
       with_stderr_ = with_stderr;
@@ -92,13 +94,13 @@ namespace beers_test
       if (with_stderr_) saved_err_ = dup(2);
       dup2(fd_, 1);
       if (with_stderr_) dup2(fd_, 2);
-      setenv("BEERS_VERBOSE", "1", 1);
+      verbose_.emplace(true);
     }
 
-    // Unsets BEERS_VERBOSE, restores the streams and closes the file.
+    // Closes the verbose scope, restores the streams and closes the file.
     void end()
     {
-      unsetenv("BEERS_VERBOSE");
+      verbose_.reset();
       std::fflush(stdout);
       if (with_stderr_) std::fflush(stderr);
       dup2(saved_, 1);
@@ -124,6 +126,7 @@ namespace beers_test
     int saved_ = -1;
     int saved_err_ = -1;
     bool with_stderr_ = false;
+    std::optional<beers::util::VerboseScope> verbose_;
   };
 
 }  // namespace beers_test

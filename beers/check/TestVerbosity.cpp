@@ -1,6 +1,6 @@
 // The verbosity of a run: VerboseScope sets what beers_verbose() returns,
-// Solver::solve sets it from Options::verbose, and the readers that gate a
-// log on it give each solve of a process its own value.  The coupling
+// Solver::solve sets it from the option bilevel_verbose, and the readers
+// that gate a log on it give each solve of a process its own value.  The coupling
 // diagnostic (BEERS_COUPLING_STATS) is one solve's as well.
 // Available under the MIT License; see LICENSE.
 #include <cstdio>
@@ -8,6 +8,7 @@
 #include <fstream>
 #include <iostream>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 
 #if defined(_WIN32)
@@ -40,24 +41,6 @@ int dup2Fd(int from, int to) { return dup2(from, to); }
 int closeFd(int fd) { return close(fd); }
 int filenoOf(FILE* f) { return fileno(f); }
 #endif
-
-// BEERS_VERBOSE unset for the case, and restored.
-struct NoVerboseEnvironment {
-  std::string saved;
-  bool had = false;
-  NoVerboseEnvironment() {
-    const char* v = std::getenv("BEERS_VERBOSE");
-    had = v != nullptr;
-    if (v) saved = v;
-    unsetEnv("BEERS_VERBOSE");
-  }
-  ~NoVerboseEnvironment() {
-    if (had)
-      setEnv("BEERS_VERBOSE", saved.c_str());
-    else
-      unsetEnv("BEERS_VERBOSE");
-  }
-};
 
 // Redirects stdout (std::cout and the C stream), or stderr, to a file for
 // its lifetime; flushes, restores the descriptor, closes and removes the
@@ -108,8 +91,9 @@ class StdoutToFile {
   bool active_ = false;
 };
 
-// Everything one solve writes to stdout.
-std::string solveOutput(bool verbose) {
+// Everything one solve writes to stdout; `by_name`: the option set by its
+// name instead of the shorthand Options::verbose.
+std::string solveOutput(bool verbose, bool by_name = false) {
   const std::string instance =
       std::string(BEERS_INSTANCE_ROOT) +
       "/benchmark-interdiction/general20-20-10-20-20-4";
@@ -119,7 +103,11 @@ std::string solveOutput(bool verbose) {
       beers::core::RelaxationMode::LP_LP);
   beers::core::Solver solver(problem);
   beers::core::Options options;
-  options.time_limit(60).threads(1).verbose(verbose);
+  options.time_limit(60).threads(1);
+  if (by_name)
+    options.add_highs_option("bilevel_verbose", verbose ? "on" : "off");
+  else
+    options.verbose(verbose);
   StdoutToFile capture("verbosity-solve-output.txt");
   REQUIRE(capture.active());
   solver.solve(options);
@@ -219,33 +207,24 @@ bool hasNoVerboseLines(const std::string& out) {
 TEST_CASE("verbose-scope-value", "[verbosity]") {
   using beers::util::beers_verbose;
   using beers::util::VerboseScope;
-  NoVerboseEnvironment env;
   REQUIRE_FALSE(beers_verbose());
   {
     const VerboseScope outer(true);
     REQUIRE(beers_verbose());
     {
       // the outermost scope decides
-      const VerboseScope inner(false, /*or_environment=*/true);
+      const VerboseScope inner(false);
       REQUIRE(beers_verbose());
     }
     REQUIRE(beers_verbose());
   }
   REQUIRE_FALSE(beers_verbose());
-  setEnv("BEERS_VERBOSE", "1");
-  // outside a scope: the environment, read on each call
-  REQUIRE(beers_verbose());
   {
-    // the executable's form: the flag alone
+    // the environment does not count, outside a scope or inside one
+    const ScopedEnvironment env("BEERS_VERBOSE", "1");
+    REQUIRE_FALSE(beers_verbose());
     const VerboseScope scope(false);
     REQUIRE_FALSE(beers_verbose());
-  }
-  {
-    // the library's form: the option, or the environment
-    const VerboseScope scope(false, /*or_environment=*/true);
-    REQUIRE(beers_verbose());
-    unsetEnv("BEERS_VERBOSE");
-    REQUIRE(beers_verbose());
   }
   REQUIRE_FALSE(beers_verbose());
 }
@@ -254,7 +233,6 @@ TEST_CASE("verbose-scope-value", "[verbosity]") {
 // BEERS_ROOT_PRIMAL_LOG part of root_primal_log() is fixed for the process,
 // so its value off -V is taken as found.
 TEST_CASE("verbose-readers-per-scope", "[verbosity]") {
-  NoVerboseEnvironment env;
   bool root_primal_off = false;
   {
     const beers::util::VerboseScope scope(false);
@@ -269,17 +247,41 @@ TEST_CASE("verbose-readers-per-scope", "[verbosity]") {
   }
 }
 
-// A library caller: Options::verbose(true), BEERS_VERBOSE unset, gives the
-// verbose log.
+// A library caller: the option bilevel_verbose, by its name or through the
+// shorthand Options::verbose(true), gives the verbose log.
 TEST_CASE("verbose-option-library-solve", "[verbosity]") {
-  NoVerboseEnvironment env;
   REQUIRE(hasVerboseLines(solveOutput(true)));
+  REQUIRE(hasVerboseLines(solveOutput(true, /*by_name=*/true)));
+  REQUIRE(hasNoVerboseLines(solveOutput(false, /*by_name=*/true)));
+}
+
+// The removed environment variable BEERS_VERBOSE stops a library solve with
+// an error that names the option.
+TEST_CASE("verbose-environment-removed", "[verbosity]") {
+  const std::string instance =
+      std::string(BEERS_INSTANCE_ROOT) +
+      "/benchmark-interdiction/general20-20-10-20-20-4";
+  beers::core::KktReformulation problem(
+      beers::util::FileHandling::get_mps_filename(instance),
+      beers::util::FileHandling::get_aux_filename(instance),
+      beers::core::RelaxationMode::LP_LP);
+  beers::core::Solver solver(problem);
+  beers::core::Options options;
+  options.time_limit(60).threads(1);
+  const ScopedEnvironment env("BEERS_VERBOSE", "1");
+  std::string error;
+  try {
+    solver.solve(options);
+  } catch (const std::invalid_argument& e) {
+    error = e.what();
+  }
+  REQUIRE(error.find("BEERS_VERBOSE was removed") != std::string::npos);
+  REQUIRE(error.find("bilevel_verbose") != std::string::npos);
 }
 
 // Three solves in one process, verbose, quiet, verbose: each has its own
 // log.
 TEST_CASE("verbose-repeated-solves", "[verbosity]") {
-  NoVerboseEnvironment env;
   REQUIRE(hasVerboseLines(solveOutput(true)));
   REQUIRE(hasNoVerboseLines(solveOutput(false)));
   REQUIRE(hasVerboseLines(solveOutput(true)));

@@ -77,7 +77,7 @@ beers_instance_test(beers_root_closed_by_clns_rndgraph25_015
 # publishes capacity links and, at two threads, opens the frontier gate
 # (16 open nodes) in its serial pre-phase, which is deterministic, so the
 # asynchronous tree runs on every run.  Optimum 69/7, both relaxations.
-# The [async-tree] line (BEERS_VERBOSE) counts the capacity cuts added
+# The [async-tree] line (-V) counts the capacity cuts added
 # under the parallel lock and those added by a worker other than worker 0
 # (the main thread); a positive side-worker count shows that a worker
 # separated a capacity cut with its own incumbent bound, the step the
@@ -93,7 +93,7 @@ foreach(_capj2_relax lp-lp mip-lp)
     --solver-arg=-V
     --require "^.sd-capbound-guard. on: "
     --require "^.async-tree. workers=2 .* capcuts-parallel=[1-9][0-9]* capcuts-side-workers=[1-9][0-9]* armed-at-node="
-    ENVIRONMENT "BEERS_VERBOSE=1;BEERS_ALLOW_MIP_LP=1")
+    ENVIRONMENT "BEERS_ALLOW_MIP_LP=1")
 endforeach()
 beers_instance_test(beers_sd_capbound_async_j2_rndgraph50_012_capoff
   "benchmark-network-interdiction/rndgraph-50_1-3-3_012" 120
@@ -101,8 +101,7 @@ beers_instance_test(beers_sd_capbound_async_j2_rndgraph50_012_capoff
   --solver-arg=-V
   --solver-arg=-o --solver-arg=bilevel_sd_capacity_bounds=off
   --forbid "^.sd-capbound-guard. on: "
-  --require "^.async-tree. workers=2 .* capcuts-parallel=0 capcuts-side-workers=0 armed-at-node="
-  ENVIRONMENT "BEERS_VERBOSE=1")
+  --require "^.async-tree. workers=2 .* capcuts-parallel=0 capcuts-side-workers=0 armed-at-node=")
 
 # The provider combination "implied binarity + reachability bound": the
 # structural certificate makes the linking columns of tree-25 binary and

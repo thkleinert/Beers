@@ -116,7 +116,7 @@ bool waitForDecision(const std::atomic<bool>* stop) {
 void runCase(bool late) {
   const std::string tag = late ? "late" : "lane";
   HighsOptions options;
-  options.output_flag = std::getenv("BEERS_VERBOSE") != nullptr;
+  options.output_flag = false;
   options.log_to_console = options.output_flag;
   options.threads = 2;
   HighsTimer timer;
@@ -327,7 +327,7 @@ bool rowFrom(const EfData& e, const std::vector<double>& duals,
 void runEfCase(bool late) {
   const std::string tag = late ? "EF late" : "EF";
   HighsOptions options;
-  options.output_flag = std::getenv("BEERS_VERBOSE") != nullptr;
+  options.output_flag = false;
   options.log_to_console = options.output_flag;
   options.threads = 2;
   HighsTimer timer;
@@ -427,7 +427,7 @@ void runEfCase(bool late) {
 void runNoRaceCase() {
   const std::string tag = "no race";
   HighsOptions options;
-  options.output_flag = std::getenv("BEERS_VERBOSE") != nullptr;
+  options.output_flag = false;
   options.log_to_console = options.output_flag;
   options.threads = 2;
   HighsTimer timer;
@@ -479,7 +479,7 @@ void runNoRaceCase() {
 void runDualWinCase(bool nobody) {
   const std::string tag = nobody ? "nobody" : "dual";
   HighsOptions options;
-  options.output_flag = std::getenv("BEERS_VERBOSE") != nullptr;
+  options.output_flag = false;
   options.log_to_console = options.output_flag;
   options.threads = 2;
   HighsTimer timer;
