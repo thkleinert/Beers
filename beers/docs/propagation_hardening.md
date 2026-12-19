@@ -68,7 +68,13 @@ leaf test, which must certify the original constraint -- and the node LP was
 `kUnscaledDualFeasible`, so the point it returned VIOLATED that pin (row
 activity -0.5038696832).  The pair looked violated (residual 2.03 against a
 dual of 4.8e6), and the same pin was re-issued at every depth from 312 to
->295,000, ~2,000 nodes/s, with the `-t` time limit never firing.
+>295,000, ~2,000 nodes/s, with the `-t` time limit never firing, even though
+`checkLimits` is called on every dive iteration.
+
+`-R` in these setups is the static strong-duality block (the default of the
+measured code; the product links belonged to it); its present form is the
+default root SD block, and the flag itself is rejected.  `-X` switched it off
+for the lazy SD separator, which the solver does not have.
 
 **The guard.**  A pair whose primal-tight child would not tighten the local
 domain is not a candidate: the ancestor pin already forces complementarity for
@@ -322,12 +328,12 @@ Two traps a copied check falls into; the shared helper respects both:
 
 ## Audit findings
 
-Ordered by severity.  Item 1 is partially fixed, with one sub-case open by
-design.  Items 2 and 3 concerned the product-link propagator, which the solver
+Ordered by severity.  Item 1 margins two of its certificates and leaves three
+at bare `eps` by design.  Items 2 and 3 concerned the product-link propagator, which the solver
 does not have.  Items 4 to 7 describe `propagateComplementarity` as it is.
 
 1. **`Presolver::complementarityBoundTighten` -- same defect, PERMANENT
-   fixings. PARTIALLY FIXED.** (`beers/presolve/PresolveComplTighten.cpp`,
+   fixings.** (`beers/presolve/PresolveComplTighten.cpp`,
    `eps = primal_feastol`.)  The column-pair rules are the class-1 analogue
    (`lb_s > eps` -> fix dual to 0, `ub_l <= eps` -> `changeColUpper(., 0.0)`),
    certified by `freshImpliedBounds` (literally `(rowLower - resMax)/val`) plus
@@ -336,7 +342,8 @@ does not have.  Items 4 to 7 describe `propagateComplementarity` as it is.
    cannot be backtracked. NOT implicated in the known wrong answers (sweeping
    `BEERS_COMPL_FBBT_ROUNDS` 0/1/2/3 changed nothing), but it is the same bug
    class in the least recoverable place.
-   **Fixed:** a live row-scale margin (`Presolver::complCertMargin`,
+
+   **Margined certificates.**  A live row-scale margin (`Presolver::complCertMargin`,
    `eps * max(1, 10 * row scale)`, recomputed per call through
    `rowScaleCache`, not read from a stale per-model array -- presolve shrinks
    the matrix as it runs) margins two well-understood, single-row-hop
@@ -348,7 +355,8 @@ does not have.  Items 4 to 7 describe `propagateComplementarity` as it is.
    exact `getSumUpper/Lower` formula of the node-level twin in
    `VariableDomain::propagateComplementarity`): `ru - margin` / `rl + margin`
    in place of bare `eps`.
-   **Deliberately NOT fixed, three gaps:**
+
+   **Three certificates left at bare `eps`, and why.**
    (a) the scratch floor `lb = max(lb, scratchLb[col])` /
    `ub = min(ub, scratchUb[col])` inside `freshImpliedBounds`, AND (same
    underlying quantity) the row-pairs NONBINDING test's SCRATCH half
@@ -370,7 +378,7 @@ does not have.  Items 4 to 7 describe `propagateComplementarity` as it is.
    derived but not built, because it is not yet ruled out that it is simply
    vacuous on the instances that matter; `lb_l > eps`, the other and more
    general reason to pin (dual provably positive), is already hardened via
-   the `freshImpliedBounds` fix above, so this gap is narrower than it looks.
+   the `freshImpliedBounds` margin above, so this gap is narrower than it looks.
    (c) the tracked half's OWN inputs are not as clean as the node-level
    analogy assumes. `impliedRowBounds`'s `implVarUpper`/`implVarLower` per
    column (consulted inside `getSumUpper`/`getSumLower`) are populated by
@@ -385,21 +393,22 @@ does not have.  Items 4 to 7 describe `propagateComplementarity` as it is.
    node-level formula's inputs (`col_lower_`/`col_upper_`, margined
    propagation outputs) and presolve's `implVarUpper`/`implVarLower` are not
    the same quality of input.
-   **Validation of the fix:** `ctest -j1` passed (34 of 34 tests); the three named repro
-   instances plus `bmilplib_310_10` bit-identical to baseline (objective and
-   node count) at pure defaults, single-threaded; a 24-instance stratified
-   sample from `curated-test-set` (2AP05/K50/OR/neos/xuLarge/general20/
-   supportcase families) at a 20 s cap, single-threaded, sequential, baseline
-   vs fix: 16/24 bit-identical, 8/24 differed, ALL 8 benign -- 6 are
+
+   **Measured effect.**  The margins leave the three named repro instances
+   plus `bmilplib_310_10` bit-identical to the unmargined certificates
+   (objective and node count) at defaults, single-threaded.  On a
+   24-instance stratified sample from `curated-test-set` (2AP05/K50/OR/neos/
+   xuLarge/general20/supportcase families) at a 20 s cap, single-threaded,
+   sequential, unmargined vs margined: 16/24 bit-identical, 8/24 differed, ALL 8 benign -- 6 are
    `Time limit reached` runs with identical objectives and node counts within
    a few percent (wall-clock timing jitter under a loaded shared machine), 2
    are `Time limit reached` runs with different (both non-optimal) incumbents,
    and one (`xuLarge900-5`) showed two "Optimal" claims 0.0022 apart on an
    objective of ~134, a relative gap of ~1.6e-5, inside the default
-   `mip_rel_gap` (1e-4); repeated runs of the baseline ALONE reproduced BOTH
-   values depending on machine load. A full-corpus A/B against the CPLEX
-   SOS1-KKT validator is still owed before this fix is trusted at the same
-   level as the rest of the audit.
+   `mip_rel_gap` (1e-4); repeated runs of the unmargined arm ALONE reproduced BOTH
+   values depending on machine load.  The margined certificates have not been
+   compared against the CPLEX SOS1-KKT validator on the full corpus, so they
+   are not validated to the level of the rest of the audit.
 
 2. **No directed rounding in the product propagator** and
 3. **product-clamp margin relative to the wrong quantity**: both concerned
@@ -464,9 +473,11 @@ diagnoses and one bad fix in a single investigation.
     because `addInfeasibleConflict` uses a cutoff-free LP-infeasibility ray.
   - Widening the window does not work: with either widening harness
     `nodePruned`'s `assert(!conflictingBounds[&localdomain].empty())` fires
-    **with the feature under test switched off**, most likely because
-    node-local complementarity/SD cuts exclude the debug solution with no
-    tracked bound change.
+    **with the feature under test switched off**.  It was measured with a
+    `nodePruned` that exempted nodes below a row branch; the explanation
+    then given, node-local cuts excluding the debug solution, does not fit
+    the present separator, which delivers no node-local cut, so the cause is
+    open.
 * **`assert` is dead in a default build.** The top-level `CMakeLists.txt` adds
   `NDEBUG` whenever `CMAKE_BUILD_TYPE` is Release OR UNSET (it forces Release
   when unset), so `-UNDEBUG` in `CMAKE_CXX_FLAGS` can never win. Use a
