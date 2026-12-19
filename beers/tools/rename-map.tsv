@@ -88,7 +88,6 @@ file	beers/util/HighsMemoryProbe.h	beers/util/MemoryProbe.h
 file	beers/data/highs_model_ops.h	beers/data/model_ops.h
 file	beers/data/highs_model_ops.cpp	beers/data/model_ops.cpp
 # Include guards of the renamed files.
-token	MIP_HIGHS_AUXILIARY_SOLVE_H_	BEERS_MIP_AUXILIARY_SOLVE_H_
 token	UTIL_HIGHS_MEMORY_PROBE_H_	BEERS_UTIL_MEMORY_PROBE_H_
 token	BEERS_DATA_HIGHS_MODEL_OPS_H	BEERS_DATA_MODEL_OPS_H
 # Beers types of beers/mip/ with a HiGHS-style prefix.
