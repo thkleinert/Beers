@@ -7,7 +7,9 @@ Each failure names its rule in brackets.
   [edge]       Every include of a repository header from a file under beers/
                follows an edge of ALLOWED, the include edges between
                directories (a directory is beers/<dir>, beers/forked/<dir>
-               or the vendored block third_party/highs), or is one of
+               or the vendored block third_party/highs; the files of UNITS
+               are units of their own apart from their directory), or is
+               one of
                KNOWN_EXCEPTIONS, listed one by one.  An include inside one
                directory is always allowed.  Between the layers of LAYERS
                the table follows the layer order; inside the kernel, whose
@@ -16,6 +18,7 @@ Each failure names its rule in brackets.
   [stale]      A known exception that is no longer in the tree fails, so the
                list only shrinks.
   [order]      ALLOWED leads from no directory to one of a higher layer.
+  [unit]       Every file of UNITS exists.
   [lp]         beers/lp includes nothing outside beers/lp but the standard
                library (and the SSE2 intrinsics header the dual simplex
                uses).
@@ -86,6 +89,34 @@ EXTRA_ROOTS = (VENDORED, VENDORED + "/extern/catch", "beers/app", "beers/check")
 # Headers the build generates (not in the source tree).
 GENERATED = {"beers_version.h", "HConfig.h", "HCheckConfig.h"}
 
+# Units of the edge rule finer than a directory: the HiGHS files Beers owns
+# in beers/lp_data and beers/presolve, and the solver object's header
+# Highs.h, each group apart from the Beers files of its directory.  An edge
+# to beers/lp_data or beers/presolve reaches only the Beers files there; an
+# edge to one of these units reaches only its files; a file of a unit
+# includes along the edges of its unit, not of its directory.  An include
+# inside one unit is always allowed, between a unit and the rest of its
+# directory only along an edge.
+SOLVER_HEADER = "beers/lp_data[Highs.h]"
+LP_DATA_FORKED = "beers/lp_data[forked]"
+PRESOLVE_FORKED = "beers/presolve[forked]"
+UNITS = {
+    "beers/lp_data/Highs.h": SOLVER_HEADER,
+    "beers/lp_data/BeersSimplexSolver.cpp": LP_DATA_FORKED,
+    "beers/lp_data/BeersSimplexSolver.h": LP_DATA_FORKED,
+    "beers/lp_data/Highs.cpp": LP_DATA_FORKED,
+    "beers/lp_data/HighsInterface.cpp": LP_DATA_FORKED,
+    "beers/lp_data/HighsLp.h": LP_DATA_FORKED,
+    "beers/lp_data/HighsOptions.cpp": LP_DATA_FORKED,
+    "beers/lp_data/HighsOptions.h": LP_DATA_FORKED,
+    "beers/lp_data/HighsSimplex.cpp": LP_DATA_FORKED,
+    "beers/lp_data/HighsSimplex.h": LP_DATA_FORKED,
+    "beers/presolve/HPresolve.cpp": PRESOLVE_FORKED,
+    "beers/presolve/HPresolve.h": PRESOLVE_FORKED,
+    "beers/presolve/HighsPostsolveStack.cpp": PRESOLVE_FORKED,
+    "beers/presolve/HighsPostsolveStack.h": PRESOLVE_FORKED,
+}
+
 # Layers, lowest first: a directory may include its own layer and the
 # layers below.  The kernel is one strongly connected knot: the forked
 # HiGHS classes, the Beers member bodies of those classes (mip, presolve,
@@ -94,7 +125,8 @@ GENERATED = {"beers_version.h", "HConfig.h", "HCheckConfig.h"}
 # the auxiliary LPs) builds on the kernel.
 LAYERS = (
     ("leaves", (VENDORED, "beers/util", "beers/lp")),
-    ("kernel", ("beers/forked/mip", "beers/lp_data", "beers/lp_iface",
+    ("kernel", (SOLVER_HEADER, LP_DATA_FORKED, "beers/forked/mip",
+                PRESOLVE_FORKED, "beers/lp_data", "beers/lp_iface",
                 "beers/presolve", "beers/mip", "beers/node")),
     ("data", ("beers/data",)),
     ("padm", ("beers/padm",)),
@@ -104,36 +136,45 @@ LAYERS = (
     ("tests", ("beers/check",)),
 )
 
-# The include edges between directories.  Generated from the tree and
-# reviewed: an edge against the layer order, or one inside the kernel that
-# closes an unwanted cycle, is not here but in KNOWN_EXCEPTIONS.
+# The include edges between directories and units.  Generated from the
+# tree and reviewed: an edge against the layer order, or one inside the
+# kernel that closes an unwanted cycle, is not here but in
+# KNOWN_EXCEPTIONS.
 ALLOWED = {
     "beers/app": {"beers/core", "beers/data", "beers/lp_data",
                   "beers/lp_iface", "beers/util"},
-    "beers/c_api": {"beers/core", "beers/data", "beers/lp_data", "beers/util"},
-    "beers/check": {"beers/core", "beers/data", "beers/forked/mip",
+    "beers/c_api": {"beers/core", "beers/data", SOLVER_HEADER, "beers/util"},
+    "beers/check": {"beers/core", "beers/data", SOLVER_HEADER,
+                    LP_DATA_FORKED, "beers/forked/mip", PRESOLVE_FORKED,
                     "beers/lp", "beers/lp_data", "beers/lp_iface",
-                    "beers/mip", "beers/node", "beers/padm",
-                    "beers/presolve", "beers/util", "beers/app",
-                    "beers/c_api", VENDORED},
-    "beers/core": {"beers/data", "beers/forked/mip", "beers/lp_data",
-                   "beers/lp_iface", "beers/mip", "beers/node", "beers/padm",
-                   "beers/presolve", "beers/util", VENDORED},
-    "beers/data": {"beers/lp_data", "beers/lp_iface", "beers/util"},
+                    "beers/mip", "beers/node", "beers/padm", "beers/util",
+                    "beers/app", "beers/c_api", VENDORED},
+    "beers/core": {"beers/data", SOLVER_HEADER, LP_DATA_FORKED,
+                   "beers/forked/mip", "beers/lp_data", "beers/lp_iface",
+                   "beers/mip", "beers/node", "beers/padm", "beers/util",
+                   VENDORED},
+    "beers/data": {SOLVER_HEADER, "beers/lp_iface", "beers/util"},
     "beers/examples": {"beers/core", "beers/data"},
-    "beers/forked/mip": {"beers/lp_data", "beers/lp_iface", "beers/mip",
-                         "beers/node", "beers/presolve", "beers/util",
-                         VENDORED},
-    "beers/lp_data": {"beers/forked/mip", "beers/node", "beers/util",
-                      VENDORED},
-    "beers/lp_iface": {"beers/lp", "beers/lp_data", "beers/util", VENDORED},
-    "beers/mip": {"beers/forked/mip", "beers/lp_data", "beers/lp_iface",
-                  "beers/node", "beers/presolve", "beers/util", VENDORED},
+    SOLVER_HEADER: {LP_DATA_FORKED, VENDORED},
+    LP_DATA_FORKED: {SOLVER_HEADER, "beers/forked/mip", "beers/lp_data",
+                     "beers/util", VENDORED},
+    "beers/forked/mip": {SOLVER_HEADER, LP_DATA_FORKED, PRESOLVE_FORKED,
+                         "beers/lp_iface", "beers/mip", "beers/node",
+                         "beers/util", VENDORED},
+    PRESOLVE_FORKED: {SOLVER_HEADER, LP_DATA_FORKED, "beers/forked/mip",
+                      "beers/mip", "beers/presolve", "beers/util", VENDORED},
+    "beers/lp_data": {SOLVER_HEADER, LP_DATA_FORKED, "beers/node",
+                      "beers/util", VENDORED},
+    "beers/lp_iface": {SOLVER_HEADER, LP_DATA_FORKED, "beers/lp",
+                       "beers/util", VENDORED},
+    "beers/mip": {SOLVER_HEADER, LP_DATA_FORKED, "beers/forked/mip",
+                  PRESOLVE_FORKED, "beers/lp_data", "beers/lp_iface",
+                  "beers/node", "beers/util", VENDORED},
     "beers/node": {"beers/forked/mip", "beers/util", VENDORED},
     "beers/padm": {"beers/data", "beers/lp_iface", "beers/util", VENDORED},
-    "beers/presolve": {"beers/forked/mip", "beers/lp_data", "beers/mip",
-                       "beers/util", VENDORED},
-    "beers/tools": {"beers/lp", "beers/lp_data", "beers/lp_iface"},
+    "beers/presolve": {SOLVER_HEADER, LP_DATA_FORKED, "beers/forked/mip",
+                       PRESOLVE_FORKED, "beers/mip", "beers/util", VENDORED},
+    "beers/tools": {SOLVER_HEADER, "beers/lp", "beers/lp_iface"},
     "beers/util": {VENDORED},
 }
 
@@ -291,8 +332,10 @@ def include_roots(root):
 
 
 def directory(rel):
-    """The directory a repository file belongs to, or None outside the
-    rules (a file directly under beers/)."""
+    """The directory a repository file belongs to (its unit when UNITS names
+    it), or None outside the rules (a file directly under beers/)."""
+    if rel in UNITS:
+        return UNITS[rel]
     parts = rel.split("/")
     if rel.startswith(VENDORED + "/"):
         return VENDORED
@@ -352,6 +395,9 @@ def check(files, roots):
     for rel in ENGINE_UNITS:
         if rel not in files:
             errors.append(f"[engine] ENGINE_UNITS: {rel} does not exist")
+    for rel in UNITS:
+        if rel not in files:
+            errors.append(f"[unit] UNITS: {rel} does not exist")
     engine = set(ENGINE_UNITS)
     readers = {f for f, _ in ENGINE_READERS}
     seen_readers = set()
@@ -648,6 +694,20 @@ def self_test(files, roots):
          add(kernel, "#include <beers/core/solver.h>")),
         ("beers/node including the MIP layer", "edge",
          add(node, '#include "beers/mip/LambdaCleanup.h"')),
+        ("beers/app including the solver object's header", "edge",
+         add("beers/app/command_line.cpp",
+             '#include "beers/lp_data/Highs.h"')),
+        ("a Beers file of beers/lp_data including a forked MIP header",
+         "edge", add("beers/lp_data/EnvironmentCheck.cpp",
+                     '#include "mip/HighsMipSolver.h"')),
+        ("a HiGHS file of beers/lp_data including beers/node", "edge",
+         add("beers/lp_data/HighsOptions.cpp",
+             '#include "beers/node/node_relaxation.h"')),
+        ("beers/core including a HiGHS file of beers/presolve", "edge",
+         add("beers/core/solver.cpp", '#include "beers/presolve/HPresolve.h"')),
+        ("a listed unit file missing", "unit",
+         {k: v for k, v in files.items()
+          if k != "beers/presolve/HighsPostsolveStack.cpp"}),
         ("a kernel-internal edge not in the table", "edge",
          add(node, '#include "beers/presolve/PresolveTiming.h"')),
         ("a known exception gone from the tree", "stale",
@@ -681,6 +741,9 @@ def self_test(files, roots):
          add(kernel, '// #include "beers/core/solver.h"')),
         ("a built-in name in a non-neutral beers/lp_iface unit",
          add("beers/lp_iface/BeersObjectLp.h", "// HighsInt kHighsInf")),
+        ("a Beers file of beers/lp_data including the solver object's "
+         "header", add("beers/lp_data/EnvironmentCheck.cpp",
+                       '#include "beers/lp_data/Highs.h"')),
         ("a POSIX system header outside beers/lp and beers/util",
          add(kernel, "#include <sys/time.h>")),
         ("a call of a beers/util function outside beers/util",
