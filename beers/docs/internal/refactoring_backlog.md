@@ -194,8 +194,9 @@ hold a single line or would have to take upstream's statement with it:
   of the root phase's Beers steps (`rootTimingBaseline`, `noteRootEndWork`,
   `logRootHandover`) and of the [root-timing] block, one statement each.
 - `HighsMipSolver::finalizeModelStatus`: the dual bound of an unbounded
-  bilevel relaxation and of an infeasible bilevel verdict, one statement
-  each after upstream's bound statements; the complementarity failure in
+  bilevel relaxation, one statement after upstream's bound statements, and
+  of an infeasible bilevel verdict, one statement after upstream's status
+  decision at the end of the function; the complementarity failure in
   upstream's status decision, a branch of upstream's condition and an
   `else if` on it; the calls of the bilevel status rules
   (`withdrawUnacceptedPairOptimum`, `markIncompleteSearch`).
@@ -207,7 +208,7 @@ hold a single line or would have to take upstream's statement with it:
   of upstream's restart exit; the cut-pool count before the round, a local
   that the template-only round exit reads; the heuristics-report scope
   around upstream's central rounding; the calls of the round's Beers steps
-  (`sdTemplateRoundAddedNoCut`, `countRootBoundStall`,
+  (`templateOnlyRoundAddedNoCut`, `countRootBoundStall`,
   `traceRootSeparationRound`, `rootCutLaneTailedOff`), one statement each.
 - `Highs::callSolveLp`: the simplex solver selection before upstream's
   solver object (`selectSimplexSolver`) and the simplex solver among the

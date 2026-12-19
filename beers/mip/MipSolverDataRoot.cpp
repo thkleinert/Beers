@@ -273,10 +273,11 @@ void HighsMipSolverData::logSetupModel(const SetupColumnCounts& counts) const {
   }
 }
 
-// Round-exit for template-only rounds of the root separation loop: when the
-// SD template is the SOLE reason the loop is running (no fractional
-// integers, no flag-enabled complementarity root cuts) and the round added
-// no CUT, the loop exits instead of spending the stall allowance.  The check
+// Round-exit for template-only rounds of the root separation loop: true
+// only when the SD template is the SOLE reason the round ran (the template
+// is present, the LP has no fractional integers and no complementarity pair
+// is violated under the root cut lane) and the round added no CUT; the loop
+// then exits instead of spending the stall allowance.  The check
 // is on cut-pool growth, not on rootSeparationRound's ncuts, which also
 // counts propagation bound changes -- the root redcost fixpoint yields those
 // every round on some instances (xuLarge) and would keep an SD-slack loop
@@ -284,7 +285,7 @@ void HighsMipSolverData::logSetupModel(const SetupColumnCounts& counts) const {
 // separates in the tree (hp1/K5030 win via node cuts with zero root cuts),
 // and default mode never enters this loop at all, so exiting early only
 // converges to default behavior.
-bool HighsMipSolverData::sdTemplateRoundAddedNoCut(
+bool HighsMipSolverData::templateOnlyRoundAddedNoCut(
     bool hasSdTemplate, HighsInt pool_cuts_before_round) {
   return hasSdTemplate &&
          getCutPool().getNumCuts() == pool_cuts_before_round &&
@@ -327,14 +328,13 @@ void HighsMipSolverData::countRootBoundStall(HighsInt& bound_stall) const {
 // propagation bound changes and the SD-template rounds deliver their content
 // late on some families.
 //
-// SCOPE: armed only under the root cut lane flag (-C root / both) -- the
-// configuration the win was measured in -- and only for a bilevel model: a
-// plain MIP keeps the stock exit (its default is the driver's, root cuts
-// on).  Everything else (the native separators on integer-carrying models,
-// the SD-template fallback rounds) keeps the stock exit criteria.  Measured
-// on the curated 434 at defaults no instance reaches 6 rounds, so this gate
-// changes nothing there; it keeps the default path stock-identical by
-// construction rather than empirically.
+// SCOPE: armed for a bilevel model whenever the root cut lane is on
+// (compl_root_cuts_lane: root cuts on, or node cuts off), which includes the
+// default -C root; a plain MIP keeps the stock exit.  When armed, it ends
+// root separation after the round in which the fifth consecutive round
+// without objective improvement is counted -- at the earliest round 5, as on
+// 2AP05-1 at default settings -- unless an earlier exit (no cuts in the
+// round, the stock stall test, the round limit) ends the loop first.
 bool HighsMipSolverData::rootCutLaneTailedOff(HighsInt bound_stall) const {
   constexpr HighsInt bound_stall_k = 5;
   return mipsolver.model_->bilevel_.from_bilevel_driver() &&

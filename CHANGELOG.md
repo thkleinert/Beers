@@ -154,9 +154,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   optimum the search never accepted (`withdrawUnacceptedPairOptimum`) and
   for a node closed without an LP answer (`markIncompleteSearch`);
   behaviour and log are unchanged.
-- The Beers steps of a root separation round are members of the MIP data:
+- The Beers steps of a root separation round are member functions of the MIP data:
   the exit of a template-only round that added no cut
-  (`sdTemplateRoundAddedNoCut`), the count and the exit of the root cut
+  (`templateOnlyRoundAddedNoCut`), the count and the exit of the root cut
   lane's tailing-off rule (`countRootBoundStall`, `rootCutLaneTailedOff`)
   and the separation trace (`traceRootSeparationRound`); behaviour and log
   are unchanged.

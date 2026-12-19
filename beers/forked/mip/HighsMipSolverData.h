@@ -719,7 +719,8 @@ struct HighsMipSolverData {
   struct RootSepaLoop {
     HighsInt stall = 0;
     // Consecutive rounds with an unmoved LP objective (the bound-based
-    // tailing-off signal; see rootSeparationLoopStep).  Per-pass like the
+    // tailing-off signal; counted by countRootBoundStall, read by
+    // rootCutLaneTailedOff).  Per-pass like the
     // rest of this struct: a restart re-enters with a fresh count.
     HighsInt bound_stall = 0;
     double smoothprogress = 0.0;
@@ -748,8 +749,8 @@ struct HighsMipSolverData {
   // template-only round that added no cut, the count of rounds without
   // objective improvement, the separation trace, and the tailing-off exit
   // of the root cut lane.
-  bool sdTemplateRoundAddedNoCut(bool hasSdTemplate,
-                                 HighsInt pool_cuts_before_round);
+  bool templateOnlyRoundAddedNoCut(bool hasSdTemplate,
+                                   HighsInt pool_cuts_before_round);
   void countRootBoundStall(HighsInt& bound_stall) const;
   void traceRootSeparationRound(const RootSepaLoop& loop,
                                 HighsInt ncuts) const;

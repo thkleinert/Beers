@@ -2387,11 +2387,10 @@ static void clockOff(HighsProfiling* profiling) {
 
 // The root heuristics pass of evaluateRootNode: root reduced-cost fixing,
 // RENS and the feasibility pump, each followed by a re-solve of the root LP
-// and -- when global bounds moved -- one more separation round.  It was
-// written as a `do { ... } while (false)` whose `break`s are early exits from
-// the pass, so those become `return false` (carry on with the root
-// evaluation) and the infeasible/limit exits become `return true` (the caller
-// must stop the root clock and return).
+// and -- when global bounds moved -- one more separation round.  An early
+// end of the pass returns false (the root evaluation carries on); an
+// infeasible LP or a reached limit returns true (the caller must stop the
+// root clock and return).
 bool HighsMipSolverData::runRootHeuristicsPass(
     HighsMipWorker& worker, HighsSeparation& sepa, HighsProfiling* profiling,
     HighsLpRelaxation::Status& status, HighsInt& nseparounds) {
@@ -2549,7 +2548,7 @@ HighsMipSolverData::RootSepaStep HighsMipSolverData::rootSeparationLoopStep(
   if (root_separation_round_result) {
     return RootSepaStep::kReturn;
   }
-  if (sdTemplateRoundAddedNoCut(hasSdTemplate, pool_cuts_before_round))
+  if (templateOnlyRoundAddedNoCut(hasSdTemplate, pool_cuts_before_round))
     return RootSepaStep::kBreak;
   if (nseparounds >= 5 && !mipsolver.submip && !analyticCenterComputed &&
       compute_analytic_centre) {
