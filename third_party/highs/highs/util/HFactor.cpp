@@ -356,7 +356,7 @@ void HFactor::setupMatrix(const HighsSparseMatrix* a_matrix) {
 HighsInt HFactor::build() {
   // Set up a timer to prevent build running longer than time_limit_,
   // which is kHighsInf by default, and only set to a finite value in
-  // HPresolve::removeDependentEquations, as is work_limit_
+  // Presolver::removeDependentEquations, as is work_limit_
   HighsTimer build_timer;
   build_timer_ = &build_timer;
   build_timer.start();

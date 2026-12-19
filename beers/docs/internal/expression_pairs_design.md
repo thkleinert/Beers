@@ -47,9 +47,9 @@ equalities legal.
   `ComplementarityRowPair` in `BilevelAnnotations.h`) states that
   member *rows*, unlike member columns, "are legitimately REWRITTEN by
   presolve (substitution shifts, fixed-column removal, scaleMIP row scaling
-  — including sense flips)"; HPresolve reads the reference bound live and
+  — including sense flips)"; Presolver reads the reference bound live and
   re-syncs `bound_val` on exit, flipping `at_upper` across sign flips
-  (`HPresolve.cpp:3239-3247`).
+  (`Presolver.cpp:3239-3247`).
 
 So the tree already contains, working end to end, an affine primal side: the
 row pair. What no consumer supports anywhere is an affine **dual** side — the
@@ -59,9 +59,9 @@ column in every single reader, no exceptions.
 ### 1.2 The protection is two-layered
 
 Layer A — **member protection** (what expression pairs remove):
-- `colComplMember` / `rowComplMember` set at `HPresolve.cpp:222-260`;
-  predicates `isComplMember`/`isComplRow` (`HPresolve.h:497-505`).
-- Blocks: doubleton-equation substitution of a member (`HPresolve.cpp:3485-3495`),
+- `colComplMember` / `rowComplMember` set at `Presolver.cpp:222-260`;
+  predicates `isComplMember`/`isComplRow` (`Presolver.h:497-505`).
+- Blocks: doubleton-equation substitution of a member (`Presolver.cpp:3485-3495`),
   free-col substitution (`:3784`, aggregator site `:8653`), singleton-col
   removal (`:7955-7960`), implied-bound recording (`:2599`, `:2646` — this is
   what keeps `isImpliedFree(lambda)=false` and therefore members
@@ -76,7 +76,7 @@ Layer A — **member protection** (what expression pairs remove):
   rows plus their 169k+ protected dual columns.
 
 Layer B — **global dual-reduction shutdown** (`hasComplementarity()`,
-`HPresolve.h:507-516`): dominated columns (`HPresolve.cpp:1358`, `:4989`),
+`Presolver.h:507-516`): dominated columns (`Presolver.cpp:1358`, `:4989`),
 dual fixing/stuffing (`:5159`, `:5483`), dual-implied equations (`:488`,
 `:571`, `:867`, `:3987`), non-equation substitution pivots (`:8653`). The
 argument — the LP relaxation omits complementarity, so the LP optimum is not
@@ -84,7 +84,7 @@ the problem being solved — is independent of how pairs are encoded.
 **Expression pairs do not touch layer B; it stays.**
 
 What already works: pair *release* (`releaseResolvedComplementarityPairs`,
-`HPresolve.cpp:6947-7142`) drops a pair once one side is pinned, rebuilds the
+`Presolver.cpp:6947-7142`) drops a pair once one side is pinned, rebuilds the
 member flags and re-queues the released columns/rows so the generic cascade
 can continue — the complementarity analogue of eliminating a redundant SOS1.
 And both substitution sites already *allow* substitution through genuine
@@ -113,18 +113,18 @@ Three candidate encodings were assessed:
 in `bilevel_` (CSR arena to survive 1.4M-pair scale). Rejected as the primary
 encoding: presolve does not rewrite out-of-line lists when it transforms their
 support columns, so every reduction site would need a splice hook plus a
-col→pair incidence structure inside HPresolve; and every MIP consumer (all of
+col→pair incidence structure inside Presolver; and every MIP consumer (all of
 §3) would need bespoke expression evaluation, a new branching kind, and new
 incremental activity tracking. This is the maximal-diff option.
 
 **(ii) Exit-time affine map** — keep pairs concrete in the original space,
 relax the member guards, and rebuild each side at the presolve boundary via
-`HighsPostsolveStack::buildAffinePrimalMap` (`HighsPostsolveStack.cpp:1399-1659`),
+`PostsolveStack::buildAffinePrimalMap` (`PostsolveStack.cpp:1399-1659`),
 the machinery `remapSdTemplate` already uses (`BranchAndBoundData.cpp:5930-5931`).
 Assessment of reuse: the map is exactly right for what it does — it composes
 `LinearTransform`, `FreeColSubstitution`, `DoubletonEquation`, `FixedCol`,
 `SlackColSubstitution` transitively and poisons the piecewise recoveries
-(`ForcingColumn`, `DuplicateColumn`; `HighsPostsolveStack.h:832-855`). But it
+(`ForcingColumn`, `DuplicateColumn`; `PostsolveStack.h:832-855`). But it
 is the wrong *authority* for pairs, for two reasons. First, an unmappable SD
 link may be dropped (dropping a cut is sound); an unmappable **pair may not**
 — dropping a pair relaxes the model, which today's remap already does in its
@@ -175,7 +175,7 @@ eliminate member `lambda_i` (bounds `[0, ub]`):
 
 1. Use the row to eliminate `lambda_i` from every *other* row and the
    objective (the standard `substitute()` elimination loop,
-   `HPresolve.cpp:3257` ff).
+   `Presolver.cpp:3257` ff).
 2. **Keep the pivot row** instead of deleting it, with `lambda_i` removed and
    `lambda_i`'s bounds transferred onto it: for `a_i > 0` the row becomes
    `sum_k c_k z_k ∈ [rhs − a_i·ub, rhs]` — a **ranged row** whose upper-bound
@@ -187,7 +187,7 @@ eliminate member `lambda_i` (bounds `[0, ub]`):
    residual is the positive scale `|a_i|·lambda_i`, so positivity certificates
    transfer too. `a_i < 0` mirrors to the lower side — the same sign-flip
    handling `scaleStoredRow` already performs for member rows
-   (`HPresolve.cpp:3239-3247`).
+   (`Presolver.cpp:3239-3247`).
 4. Postsolve: record the substitution as today (recovery
    `lambda_i = (rhs − sum c_k z_k)/a_i` is the existing
    `FreeColSubstitution`/`DoubletonEquation` undo shape). Note HiGHS today has
@@ -196,7 +196,7 @@ eliminate member `lambda_i` (bounds `[0, ub]`):
    doubletons transfer bounds onto the stay *column*. This keep-the-row
    variant is the main new presolve mechanism (it is what CPLEX's aggregator
    does). Implied-freeness of `lambda_i` (provable with the C2 scratch FBBT
-   certificates, `HPresolve.cpp:6601-6620` — a primal argument, hence sound)
+   certificates, `Presolver.cpp:6601-6620` — a primal argument, hence sound)
    only makes the transferred bounds redundant; keep the carrier row anyway,
    it is the pair's value carrier.
 
@@ -210,7 +210,7 @@ step 0 measures how much of the row-side gap multi-step composition recovers.
 
 - **In presolve**: both sides live in the current (shrinking) space, maintained
   exactly as row pairs are today: index compression at every `shrinkProblem`
-  (`HPresolve.cpp:1262-1295` — extend the row-pair branch to remap a row-typed
+  (`Presolver.cpp:1262-1295` — extend the row-pair branch to remap a row-typed
   dual side through `newRowIndex`), live reference bounds, side flips under
   scaling.
 - **At the MIP boundary**: `remapComplementarityPairs`
@@ -417,7 +417,7 @@ limitations become load-bearing and must be finished first:
 
 ### 3.7 Presolve release/commit logic
 
-`releaseResolvedComplementarityPairs` (`HPresolve.cpp:6947-7017`) and
+`releaseResolvedComplementarityPairs` (`Presolver.cpp:6947-7017`) and
 `dropResolvedComplementarityPairs` (`:7019-7142`) generalize side-wise:
 
 - "side fixed at zero" for a row side = row pinned active at the pair's
@@ -427,7 +427,7 @@ limitations become load-bearing and must be finished first:
   (`:6984-7012`) already implements pin-the-row-active; the mirror rule
   (primal positive ⇒ pin dual carrier active at its zero side) is the row
   version of `changeColUpper(lam, 0)` (`:6968-6969`).
-- `complColFixValue` (`HPresolve.h:136-142`) records members that leave at a
+- `complColFixValue` (`Presolver.h:136-142`) records members that leave at a
   fix value; a member that leaves by **substitution** has no entry, and the
   existing certificate helpers (`complSideFixedAtZero`/`complSidePositive`,
   `:6895-6911`) then return false for it — i.e. the pair is conservatively
@@ -472,7 +472,7 @@ limitations become load-bearing and must be finished first:
 **Legal, with soundness arguments:**
 
 1. **Substitution of a member through a genuine equality row** (free-col
-   substitution and the aggregator path, guards at `HPresolve.cpp:3784`,
+   substitution and the aggregator path, guards at `Presolver.cpp:3784`,
    `:8653`; doubleton special case at `:3485-3495`). Argument: exact Gaussian
    elimination is a bijection of feasible sets; the pair predicate
    `r_a(x)·r_b(x) = 0` is a pointwise statement; the substituted side's
@@ -497,7 +497,7 @@ limitations become load-bearing and must be finished first:
    (the merged column carries the summed contribution), and under the
    carrier-row design pair soundness depends only on row activities. The
    piecewise-recovery poison (`AffinePrimalMap` flags both merge members,
-   `HighsPostsolveStack.cpp:1643-1648`; the separation-model incident, where a
+   `PostsolveStack.cpp:1643-1648`; the separation-model incident, where a
    merged parallel column could not recover its directional objective) is a *recovery* problem, which pairs
    under encoding (iii) never perform. Today these merges are blocked
    whenever a member is involved (`:3492`, `:7362`); after repointing there
@@ -541,7 +541,7 @@ sweep that cannot produce a wrong answer proves nothing — calibrate the
 oracle). Every step below ships with its oracle.
 
 **Step 0 — measure before building (no behavior change).**
-(a) Census instrumentation in HPresolve: for each member dual, is its
+(a) Census instrumentation in Presolver: for each member dual, is its
 stationarity row a genuine equality with pivot `rowsize ≤ k+1`, and is the
 member implied-free under C2 scratch bounds? Report one-step-substitutable
 counts per instance across the 434-corpus and the sorrell3 family.

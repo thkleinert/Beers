@@ -45,7 +45,7 @@ class HPresolveAnalysis {
   void startPresolveRuleLog(const HighsInt rule_type);
   void stopPresolveRuleLog(const HighsInt rule_type);
   bool analysePresolveRuleLog(const bool report = false);
-  friend class HPresolve;
+  friend class Presolver;
 };
 
 #endif

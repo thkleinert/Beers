@@ -14,7 +14,7 @@ counts and objectives are comparable across arms, wall-clock times are not.
   source).  `ModelBuilder::dual_lower_level` creates the dual columns with
   those bounds; no presolve phase runs on the built model in the front end.
 * Everything that presolves the **reformulated model** (rows of the KKT
-  model) lives in **HPresolve**.  That is now where C3 runs.
+  model) lives in **Presolver**.  That is now where C3 runs.
 * Consumers that used to read build-time boxes read the **live / presolved**
   ones: the SD coverage gate moved to the root, and every bilevel heuristic
   builds its LPs from the presolved boxes mapped back to original space.
@@ -27,7 +27,7 @@ counts and objectives are comparable across arms, wall-clock times are not.
 | `648d5ca2cc` sd | coverage gate at the root only; constant-factor fold; template always installed; one `SD root block` row; protection policy | see the SD census below; neos-950242_0_100 458 -> 331 nodes (newly gets a block) |
 | `5b3e0a1941` sd | the same fold at install on the stored boxes (templates no longer grow: opm2 115289 -> 137938 -> 115261 links); `-R`/`add_initial_vis`/`SdPrecedence` residue removed | node counts and root verdicts identical to the previous commit |
 | `7d38c76864` log | `protected`/`unprotected` on the SD template row; scratch-FBBT budget skips on the Compl. presolve row | reporting only |
-| `89a71c9acc` compl-presolve | C3 moves into HPresolve: the scratch pass's finite upper bounds on the pairs' DUAL members become hard bounds (C3's margin and cap); front-end `lambda_fbbt_commit` and its switch deleted | 155/155 status+objective; registered pairs +112, exactly C3's old zero pins (neos-2746589-doon), same after-presolve count; general30-30-20-20-20-2 identical to 10000 nodes, 10457 vs 10464 at completion |
+| `89a71c9acc` compl-presolve | C3 moves into Presolver: the scratch pass's finite upper bounds on the pairs' DUAL members become hard bounds (C3's margin and cap); front-end `lambda_fbbt_commit` and its switch deleted | 155/155 status+objective; registered pairs +112, exactly C3's old zero pins (neos-2746589-doon), same after-presolve count; general30-30-20-20-20-2 identical to 10000 nodes, 10457 vs 10464 at completion |
 | `623484942b` heur | effective KKT bounds: presolved boxes back-mapped per original column, published through the hook; PADM builds both blocks from them | 0.94 s for 2.87M columns (supportcase19_0_100) |
 | `9c526cfa40` heur | DVS, greedy (leader box only, see finding c) and the rounding polish build from them | DVS results unchanged on 85/85, greedy completion F on 95/95 |
 | `a7cd3f87b9` heur | greedy dual selection | see finding (c) |
@@ -117,7 +117,7 @@ point of the ORIGINAL model.  Valid: bound tightenings while any pair is alive
 substitution/doubleton/slack equalities).  Not valid: CHOSEN fixings, anything
 composed from one (`AffinePrimalMap::Expr::chosen`), and columns carrying an
 OPTIMALITY-based fixing the postsolve stack records
-(`HighsPostsolveStack::markOptimalityFix`: the C5 redundancy release's
+(`PostsolveStack::markOptimalityFix`: the C5 redundancy release's
 lambda := 0, which otherwise leaves via removedFixedCol and looks forced;
 added after the pre-merge review).  So the boxes are feasibility-valid EXCEPT
 for known optimality-based reductions that are still published: bounds
@@ -197,7 +197,7 @@ of finding (a).  The honest state is unchanged vs the 4a heuristics: Optimal
   and therefore runs after `configure()`.  Installing earlier records `+inf`
   for every dual whose only finite ub is a Slater cap; the template then
   fails `sdTemplateCoveredOnStoredBoxes`, reports `unprotected`, and loses
-  both the HPresolve template veto and the root-separation rounds that key
+  both the Presolver template veto and the root-separation rounds that key
   on it -- cost-only policies, so no wrong answer, but a silent regression
   on that path.  (Found by review when the install was briefly moved;
   the Slater pipeline in apply mode on hp1.dat-100 reports `protected` again
@@ -231,7 +231,7 @@ saved no time -- it comes after the sweep.  So the placement is the fix:
 
 * The front end publishes the free duals as
   `bilevel_.follower_free_duals` (original KKT column indices, row duals of
-  '=' rows with facts lb = -inf, `published_num_col` stamp).  HPresolve reads
+  '=' rows with facts lb = -inf, `published_num_col` stamp).  Presolver reads
   the list from `orig_model_` and maps live columns through the cumulative
   postsolve stack -- no remap, nothing carried by `performRestart`; the copy
   on `presolvedModel` is dropped, and sub-MIPs never see it.  A column

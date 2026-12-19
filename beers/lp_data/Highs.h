@@ -1224,7 +1224,7 @@ class Highs {
   /**
    * @brief Bilevel wrapper: the follower's free duals (lambda of the '='
    * lower-level rows) as column indices of this model, stamped with its
-   * width.  Scope for HPresolve's early free-dual upper-bound pass; see
+   * width.  Scope for Presolver's early free-dual upper-bound pass; see
    * BilevelAnnotations::FollowerFreeDuals.
    */
   HighsStatus setFollowerFreeDuals(
@@ -1752,7 +1752,7 @@ class Highs {
 
   PresolveComponent presolve_;
   // Deterministic LP presolve / postsolve work: per presolve run the
-  // matrix edits (HPresolve::matrixEdits), the incoming nonzeros and
+  // matrix edits (Presolver::matrixEdits), the incoming nonzeros and
   // kPresolveWorkPerRowCol per row and column (Highs::runPresolve); per
   // postsolve the reductions undone, the 8-byte words of reduction data
   // read back and the nonzeros of the row-activity recompute.  Counted,

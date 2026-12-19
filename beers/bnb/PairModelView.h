@@ -28,7 +28,7 @@ class HighsOptions;
 class HighsTimer;
 struct HighsProfiling;
 namespace presolve {
-class HighsPostsolveStack;
+class PostsolveStack;
 }
 
 namespace beers {
@@ -47,7 +47,7 @@ struct PairModelView {
   // the postsolve stack that maps presolved rows to original rows.  `postsolve`
   // is read only when `orig_row_scale` is not empty.
   const std::vector<double>* orig_row_scale;
-  const presolve::HighsPostsolveStack* postsolve;
+  const presolve::PostsolveStack* postsolve;
   const HighsOptions* options;
   const HighsTimer* timer;
   HighsProfiling* profiling;

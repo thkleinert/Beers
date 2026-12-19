@@ -13,10 +13,10 @@
 ///         its output is an INPUT to the follower certificates of ll_presolve
 ///         (tighter leader boxes narrow the follower RHS b - Cx).  The leader
 ///         has no inner optimization to exploit, so every other leader-side
-///         reduction is a single-level one and belongs to HPresolve on the KKT
+///         reduction is a single-level one and belongs to Presolver on the KKT
 ///         model -- including the dominated-column fixing of leader columns
 ///         decoupled from the follower, which used to live here and is now
-///         HPresolve::complDualFixExempt (bilevel_presolve_compl_dual_fixing).
+///         Presolver::complDualFixExempt (bilevel_presolve_compl_dual_fixing).
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -94,11 +94,11 @@ namespace beers
       // corrupt follower-optimality certificates (the regime rule).
       //
       // INTEGER LEADERS. With integer_leaders an integer leader column gets
-      // ceil(lb - tol) / floor(ub + tol): HPresolve's coefficient
+      // ceil(lb - tol) / floor(ub + tol): Presolver's coefficient
       // strengthening is valid only for integral bounds (issue #165), and a
       // box such as [2/11, 1] is the point 1.  A rounded box that crosses
       // proves the instance infeasible; the pass then stops without writing
-      // it and leaves the claim to HPresolve, which rounds the same bounds.
+      // it and leaves the claim to Presolver, which rounds the same bounds.
       void
       fbbt_leader_boxes(InstanceData& data);
 

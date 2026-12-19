@@ -5,10 +5,10 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HPresolve written for Beers: the releases of complementarity
+// Members of Presolver written for Beers: the releases of complementarity
 // pairs (the vacuous-dual redundancy release, the release of resolved pairs
 // and the drop of their flags) and the side tests they use.
-#include "beers/presolve/HPresolve.h"
+#include "beers/presolve/Presolver.h"
 
 #include <algorithm>
 #include <atomic>
@@ -34,7 +34,7 @@
 #include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsObjectiveFunction.h"
 #include "mip/MipTimer.h"
-#include "beers/presolve/HighsPostsolveStack.h"
+#include "beers/presolve/PostsolveStack.h"
 #include "util/HFactor.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsIntegers.h"
@@ -124,8 +124,8 @@ namespace presolve {
 // non-member helper columns, and produces a mapped point that satisfies
 // every pair -- the mapping preserves the complementarity-feasible set's
 // optimal value by construction.
-HPresolve::Result HPresolve::complRedundancyRelease(
-    HighsPostsolveStack& postsolve_stack, size_t& numFixed) {
+Presolver::Result Presolver::complRedundancyRelease(
+    PostsolveStack& postsolve_stack, size_t& numFixed) {
   if (!options->bilevel_presolve_compl_redundancy) return Result::kOk;
   // Off under the capacity guard (see capacityGuard()): the release keeps
   // SOME optimal point, and nothing shows that it keeps one at which the
@@ -485,7 +485,7 @@ HPresolve::Result HPresolve::complRedundancyRelease(
               (int)postsolve_stack.getOrigColIndex(lam),
               pairRow >= 0 ? (int)postsolve_stack.getOrigRowIndex(pairRow)
                            : -1);
-    HPRESOLVE_CHECKED_CALL(changeColUpper(lam, 0.0));
+    PRESOLVER_CHECKED_CALL(changeColUpper(lam, 0.0));
     // An OPTIMALITY argument (some optimal dual has lambda = 0), not a
     // feasibility one: mark it so the effective-bounds back-map does not
     // publish [0, 0] as a bound of the original model.
@@ -496,16 +496,16 @@ HPresolve::Result HPresolve::complRedundancyRelease(
 
   for (const auto& pair : model->bilevel_.row_pairs) {
     if (rowDeleted[pair.first]) continue;
-    HPRESOLVE_CHECKED_CALL(tryRelease(pair.second, pair.first));
+    PRESOLVER_CHECKED_CALL(tryRelease(pair.second, pair.first));
   }
   for (const auto& pair : model->bilevel_.pairs) {
     if (colDeleted[pair.first]) continue;
-    HPRESOLVE_CHECKED_CALL(tryRelease(pair.second, HighsInt{-1}));
+    PRESOLVER_CHECKED_CALL(tryRelease(pair.second, HighsInt{-1}));
   }
   return Result::kOk;
 }
 
-bool HPresolve::complSideFixedAtZero(HighsInt col) const {
+bool Presolver::complSideFixedAtZero(HighsInt col) const {
   const double eps = primal_feastol;
   if (colDeleted[col]) {
     auto it = complColFixValue.find(col);
@@ -514,7 +514,7 @@ bool HPresolve::complSideFixedAtZero(HighsInt col) const {
   return model->col_upper_[col] <= eps && model->col_lower_[col] >= -eps;
 }
 
-bool HPresolve::complSidePositive(HighsInt col) const {
+bool Presolver::complSidePositive(HighsInt col) const {
   const double eps = primal_feastol;
   if (colDeleted[col]) {
     auto it = complColFixValue.find(col);
@@ -523,7 +523,7 @@ bool HPresolve::complSidePositive(HighsInt col) const {
   return model->col_lower_[col] > eps;
 }
 
-bool HPresolve::complPrimalSideResolved(
+bool Presolver::complPrimalSideResolved(
     const HighsLp::ComplementarityPair& pair) const {
   const double eps = primal_feastol;
   const HighsInt col = pair.first;
@@ -539,7 +539,7 @@ bool HPresolve::complPrimalSideResolved(
          model->col_lower_[col] >= bv - eps;
 }
 
-bool HPresolve::complPrimalSidePositive(
+bool Presolver::complPrimalSidePositive(
     const HighsLp::ComplementarityPair& pair) const {
   const double eps = primal_feastol;
   const HighsInt col = pair.first;
@@ -557,7 +557,7 @@ bool HPresolve::complPrimalSidePositive(
                        : model->col_lower_[col] > bv + eps;
 }
 
-HPresolve::Result HPresolve::releaseResolvedComplementarityPairs() {
+Presolver::Result Presolver::releaseResolvedComplementarityPairs() {
   // A complementarity pair is resolved once one side is pinned at zero: the
   // product condition then holds for every feasible point, branching on the
   // pair is unnecessary, and -- crucially -- the surviving side no longer
@@ -579,12 +579,12 @@ HPresolve::Result HPresolve::releaseResolvedComplementarityPairs() {
     const bool lamPos = complSidePositive(lam_col);
     if (sPos && lamPos) return Result::kPrimalInfeasible;
     if (sPos && !colDeleted[lam_col] && !complSideFixedAtZero(lam_col)) {
-      HPRESOLVE_CHECKED_CALL(changeColUpper(lam_col, 0.0));
+      PRESOLVER_CHECKED_CALL(changeColUpper(lam_col, 0.0));
     } else if (lamPos && !colDeleted[s_col] &&
                !complPrimalSideResolved(pair)) {
       // the primal side must sit AT its reference bound; bounds crossing is
       // caught by checkColBounds inside changeColUpper/Lower
-      HPRESOLVE_CHECKED_CALL(pair.at_upper
+      PRESOLVER_CHECKED_CALL(pair.at_upper
                                  ? changeColLower(s_col, pair.bound_val)
                                  : changeColUpper(s_col, pair.bound_val));
     }
@@ -629,7 +629,7 @@ HPresolve::Result HPresolve::releaseResolvedComplementarityPairs() {
   return Result::kOk;
 }
 
-void HPresolve::dropResolvedComplementarityPairs() {
+void Presolver::dropResolvedComplementarityPairs() {
   bool anyReleased = false;
 
   auto& pairs = model->bilevel_.pairs;

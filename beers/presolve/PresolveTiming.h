@@ -21,7 +21,7 @@ namespace presolve {
 
 // Env-gated (BEERS_PRESOLVE_TIMING) wall-clock breakdown of the
 // complementarity presolve components, accumulated across presolve rounds
-// and reported to stderr at the end of each HPresolve::presolve call.
+// and reported to stderr at the end of each Presolver::presolve call.
 // Cost-vs-yield accounting for one presolve family: wall time plus the model
 // reductions (rows/cols/nonzeros) that happened while the scope was open.
 // Reported under BEERS_PRESOLVE_TIMING alongside the phase wall clocks.
@@ -105,7 +105,7 @@ struct ComplPresolveTiming {
                std::chrono::steady_clock::now().time_since_epoch())
         .count();
   }
-  // Deltas since the previous report, so each HPresolve::presolve call
+  // Deltas since the previous report, so each Presolver::presolve call
   // (upper-level, lower-level, KKT model, each restart) reads independently.
   void report() {
     if (!complTimingEnabled) return;
@@ -192,7 +192,7 @@ struct ComplPresolveTiming {
 extern thread_local ComplPresolveTiming complTiming;
 
 // Time a presolve component into an accumulator (no-op unless
-// BEERS_PRESOLVE_TIMING is set).  Usable around HPRESOLVE_CHECKED_CALL.
+// BEERS_PRESOLVE_TIMING is set).  Usable around PRESOLVER_CHECKED_CALL.
 struct ComplTimeScope {
   double& acc;
   double start;
@@ -209,7 +209,7 @@ struct ComplTimeScope {
 };
 
 // Cost-vs-yield scope: times a family AND records the reductions it achieved.
-// `snap` is a lambda supplied at the call site (inside an HPresolve member, so
+// `snap` is a lambda supplied at the call site (inside an Presolver member, so
 // it can read the private counters) writing deleted rows / deleted cols /
 // live nonzeros.
 template <typename Snap>

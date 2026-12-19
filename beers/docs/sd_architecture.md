@@ -61,7 +61,7 @@ Pre-presolve SD rows change the presolve trajectory itself, and net
 negatively on interKP/OR — an intrinsic, coefficient-independent effect,
 not a tuning issue (434-instance sweep: solved parity 347 = 347, but a
 ~5–6% geomean time tax).  Presolve is also already bilevel-aware
-(LL-presolve duality fixing; C3's λ-FBBT, which now runs inside HPresolve
+(LL-presolve duality fixing; C3's λ-FBBT, which now runs inside Presolver
 itself), so corner content fed into
 presolve is largely redundant with what it derives itself.  Therefore:
 presolve first, SD/EF finalization second (`finalizeRootModel()`), root
@@ -160,7 +160,7 @@ tree derives more on top (complementarity rules, the cutoff, conflicts);
 the block reads only what presolve derives.  The bounds are model bounds
 for every later step, the corner rows of the literature preset included.
 
-PROTECTION POLICY (a cost decision, not a gate): HPresolve's mappability
+PROTECTION POLICY (a cost decision, not a gate): Presolver's mappability
 veto and the extra root separation rounds are spent only on templates whose
 STORED boxes already prove coverage (`sdTemplateCoveredOnStoredBoxes`,
 printed as `protected` / `unprotected` on the SD template row).  An

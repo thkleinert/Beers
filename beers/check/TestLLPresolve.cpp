@@ -259,7 +259,7 @@ namespace
   // dual-column assertions: the presolve's three dual-side passes onto the
   // facts table in their build order (no closed form, so no validity
   // stamp), then HPR + the dual block created from the table.  (C3, the
-  // stationarity FBBT that used to sit between the two, is HPresolve's.)
+  // stationarity FBBT that used to sit between the two, is Presolver's.)
   int build_kkt(Highs& model, InstanceDataT& data, LLPresolveT& pre,
                 bool run_apply_dominated)
   {
@@ -402,11 +402,11 @@ namespace
   //     activity 0 < 4 -> dead.
   //   - YF's stationarity is  lambda_R1 = dl(YF) = 2  EXACTLY (a free
   //     column contributes no mu).  The front end's C3 used to commit
-  //     ub(lambda_R1) = 2 + 3e-9; that FBBT now runs inside HPresolve (on
+  //     ub(lambda_R1) = 2 + 3e-9; that FBBT now runs inside Presolver (on
   //     pair members only), so the built model must carry +inf here.
   //   - The FIXED-side mu of YB (mu_lb: it fixed at lb) must stay
   //     free-ranged -- committing it is the fast0507 wrong-infeasible bug
-  //     class.  No front-end writer touches it, and in HPresolve it is not
+  //     class.  No front-end writer touches it, and in Presolver it is not
   //     a member (its pair is never registered).  Dual layout:
   //     [l_R1 l_R2 mu_lb(YB) mu_ub(YB)] = fd+0..3.
   int run_c3(const std::string& stem)
@@ -427,7 +427,7 @@ namespace
     Highs model;
     const int fd = build_kkt(model, data, pre, /*run_apply_dominated=*/true);
     check(hgs::hgs_ub(model, fd + R1) >= kInf,
-          "c3: lambda_R1 ub left to HPresolve (no front-end C3 commit)");
+          "c3: lambda_R1 ub left to Presolver (no front-end C3 commit)");
     check(near(hgs::hgs_ub(model, fd + R2), 0.0),
           "c3: dead R2's lambda ub pinned to 0");
     check(hgs::hgs_ub(model, fd + (int)data.lb_dual_pos(0)) >= kInf,
@@ -444,7 +444,7 @@ namespace
   // ---- synth_ulpre: ULPresolve ------------------------------------------
   // Layout: XP=0, XC=1 (leaders, [0,5]); Y1=2 (follower).  UL row U1:
   // XP + XC <= 1 -> leader FBBT tightens BOTH ubs 5 -> 1.  The front end
-  // fixes nothing else: XP's dominated-column fixing is HPresolve's
+  // fixes nothing else: XP's dominated-column fixing is Presolver's
   // (bilevel_presolve_compl_dual_fixing, ctest beers_synth_ulfix_dualfix).
   int run_ulpre(const std::string& stem)
   {

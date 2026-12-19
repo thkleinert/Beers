@@ -42,7 +42,7 @@
 #include "mip/HighsRedcostFixing.h"
 #include "mip/MipTimer.h"
 #include "parallel/HighsParallel.h"
-#include "beers/presolve/HPresolve.h"
+#include "beers/presolve/Presolver.h"
 #include "util/HighsIntegers.h"
 
 using namespace beers::bnb;
@@ -131,7 +131,7 @@ void BranchAndBoundData::remapComplementarityPairs() {
     // A BOUND-AWARE pair's reference bound is a snapshot in the member's
     // original units, so ANY linear transform of the member invalidates it
     // -- including pure scalings, which the zero-set defence above ignores
-    // by design (they preserve x == 0 but not x == bound_val).  HPresolve
+    // by design (they preserve x == 0 but not x == bound_val).  Presolver
     // skips scaling such members (colBoundPairPrimal), so this is the
     // last-line defence the zero-set check is for the historic pairs.
     // Dropping the pair relaxes the model; the final solve re-checks all
@@ -178,7 +178,7 @@ void BranchAndBoundData::remapComplementarityPairs() {
     } else if (pl < 0) {
       // The dual column is GONE from the presolved model, so unlike the
       // branch above we cannot check that it was pinned at zero -- its bounds
-      // no longer exist here, and HPresolve's complColFixValue (which does
+      // no longer exist here, and Presolver's complColFixValue (which does
       // carry the fix value) is private and cleared in shrinkProblem.  The
       // reduction is expected to be sound: dropResolvedComplementarityPairs
       // only releases a pair once complSideFixedAtZero() holds, and member
@@ -242,7 +242,7 @@ void BranchAndBoundData::remapComplementarityPairs() {
           // ComplementarityRowPair).  This also subsumes the
           // "registration bound tightened strictly inside" deduction the
           // column pairs make from their frozen snapshot: for rows that
-          // deduction lives where it is decidable, in HPresolve's
+          // deduction lives where it is decidable, in Presolver's
           // row-nonbinding certificate against the live reference bound.
           bool at_upper;
           if (prl <= -kHighsInf && pru < kHighsInf)
@@ -265,7 +265,7 @@ void BranchAndBoundData::remapComplementarityPairs() {
         // here was retired: once the row is gone, the sound equality-pin
         // case is indistinguishable from a genuine relaxation, so it fired
         // on sound reductions.  The check now lives in
-        // HPresolve::dropResolvedComplementarityPairs, which sees all three
+        // Presolver::dropResolvedComplementarityPairs, which sees all three
         // release reasons at the moment of release.  What is left here is
         // bookkeeping. (retired-warning history: docs/internal/misc.md)
         if (pl >= 0) {
@@ -403,7 +403,7 @@ bool cdoubleToDouble(HighsCDouble x, double& out) {
 // the later phases are no-ops, exactly as the original `if (usable && ...)`
 // guards enforced.
 struct SdTemplateRemapper {
-  using AffinePrimalMap = presolve::HighsPostsolveStack::AffinePrimalMap;
+  using AffinePrimalMap = presolve::PostsolveStack::AffinePrimalMap;
 
   explicit SdTemplateRemapper(const HighsLp::SdTemplate& src)
       : src(src) {}
@@ -439,7 +439,7 @@ struct SdTemplateRemapper {
     return AffinePrimalMap::poisonCauseName(e.cause);
   }
 
-  bool buildAffineMap(presolve::HighsPostsolveStack& postSolveStack);
+  bool buildAffineMap(presolve::PostsolveStack& postSolveStack);
   bool composeForm(const std::vector<HighsInt>& idx,
                    const std::vector<HighsCDouble>& val,
                    std::map<HighsInt, HighsCDouble>& acc, HighsCDouble& cst);
@@ -459,7 +459,7 @@ struct SdTemplateRemapper {
 // Collect the support of every original form the template references and ask
 // the cumulative postsolve stack for the affine recovery of those columns.
 bool SdTemplateRemapper::buildAffineMap(
-    presolve::HighsPostsolveStack& postSolveStack) {
+    presolve::PostsolveStack& postSolveStack) {
   std::vector<HighsInt> support;
   for (HighsInt c : src.base_index) support.push_back(c);
   for (const auto& lk : src.links) {

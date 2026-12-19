@@ -1,7 +1,7 @@
-// Two presolve loops stop at the time limit (issue #131).  HPresolve reads
+// Two presolve loops stop at the time limit (issue #131).  Presolver reads
 // the clock in checkLimits only once per 1024 reductions, so a loop whose
 // iterations are long but reduce nothing ran on past the limit.  Each loop
-// now asks HPresolve::checkLoopTimeLimit, which at the limit writes the
+// now asks Presolver::checkLoopTimeLimit, which at the limit writes the
 // dev-level line "Presolve stopped at the time limit in <loop>".
 //
 // Part "columns": the column loops that call colPresolve (singletonCol).

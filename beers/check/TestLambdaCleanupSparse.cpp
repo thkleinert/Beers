@@ -10,7 +10,7 @@
 #include "beers/bnb/LambdaCleanup.h"
 #include "beers/bnb/PairModelView.h"
 #include "beers/bnb/BranchAndBound.h"
-#include "beers/presolve/HighsPostsolveStack.h"
+#include "beers/presolve/PostsolveStack.h"
 
 using namespace beers::bnb;
 
@@ -61,7 +61,7 @@ int main() {
   const std::vector<HighsInt> ar_index = {1, 2, 0, 1};
   const std::vector<double> ar_value = {1, 1, 1, 1};
   const std::vector<double> no_row_scale;
-  presolve::HighsPostsolveStack postsolve;
+  presolve::PostsolveStack postsolve;
   const PairModelView view{
       &lp,
       PairValuation(lp, RowwiseMatrixView{ar_start, ar_index, ar_value}),

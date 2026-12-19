@@ -42,7 +42,7 @@
 #include "beers/bnb/SdRootAggregate.h"
 #include "mip/MipTimer.h"
 #include "parallel/HighsParallel.h"
-#include "beers/presolve/HPresolve.h"
+#include "beers/presolve/Presolver.h"
 #include "util/HighsIntegers.h"
 
 using namespace beers::bnb;
@@ -895,13 +895,13 @@ void BranchAndBoundData::init() {
 void BranchAndBoundData::runMipPresolve(
     const HighsInt presolve_reduction_limit) {
   mipsolver.timer_.start(mipsolver.timer_.presolve_clock);
-  presolve::HPresolve presolve;
+  presolve::Presolver presolve;
   if (!presolve.okSetInput(mipsolver, presolve_reduction_limit)) {
     mipsolver.modelstatus_ = HighsModelStatus::kMemoryLimit;
     presolve_status = HighsPresolveStatus::kOutOfMemory;
   } else {
     // Presolve runs even when complementarity pairs are present.
-    // HPresolve::complementarityBoundTighten (called inside fastPresolveLoop)
+    // Presolver::complementarityBoundTighten (called inside fastPresolveLoop)
     // fixes dual variables whose slack is provably positive.  After presolve,
     // pair indices are remapped from original to presolved column space.
     mipsolver.modelstatus_ = presolve.run(postSolveStack);
@@ -3032,7 +3032,7 @@ restart:
   // and switching the read is not obviously better -- it would also stop
   // taking rounds on instances whose template survives. Backlog 6.3.
   //
-  // Same PROTECTION POLICY as HPresolve's template veto: the extra rounds
+  // Same PROTECTION POLICY as Presolver's template veto: the extra rounds
   // are a cost spent only where the template's stored boxes already prove
   // the block derivable (sdTemplateCoveredOnStoredBoxes).  A template that
   // fails that test is still installed and still judged at the root -- it

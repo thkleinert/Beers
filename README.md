@@ -129,8 +129,8 @@ no optimum rather than merely not to crash.
 Every file Beers adds is under `beers/`, apart from the repository's meta files. Upstream HiGHS
 lives in `third_party/highs/`, in upstream's own layout: verbatim files, files with a recorded patch, and
 upstream's tests and instances. The HiGHS files Beers changed most are Beers code under
-`beers/lp_data/`, `beers/presolve/` and `beers/bnb/`, with their HiGHS names, because complementarity has to be understood by the MIP
-layer itself; `VENDORED.md` also says which of Beers' changes to HiGHS code are bilevel-specific.
+`beers/lp_data/`, `beers/presolve/` and `beers/bnb/`, because complementarity has to be understood by the MIP
+layer itself; their classes are named by the rule in `VENDORED.md` ("Names of the classes of HiGHS origin"); `VENDORED.md` also says which of Beers' changes to HiGHS code are bilevel-specific.
 The build is the top-level `CMakeLists.txt` with `cmake/`, `beers/CMakeLists.txt` (the library)
 and `beers/app/CMakeLists.txt`.
 
@@ -145,7 +145,7 @@ and `beers/app/CMakeLists.txt`.
 | `beers/check/` | The bilevel test suite and its vendored instances |
 | `beers/docs/` | Specifications, subsystem designs, and the research record — including measured *negative* results |
 | `beers/examples/`, `beers/cmake/`, `beers/tools/` | The user-heuristic example; build helpers (version, pristine-LP reference); maintenance scripts |
-| `beers/presolve/HPresolve.cpp` | The complementarity-aware presolve routines |
+| `beers/presolve/Presolver.cpp` | The complementarity-aware presolve routines |
 | `beers/lp_data/BilevelAnnotations.h` | `BilevelAnnotations` — how bilevel structure reaches the solver (held by `HighsLp` in `beers/lp_data/HighsLp.h`) |
 | `third_party/highs/` | Upstream HiGHS 1.15.1, verbatim or with the patches recorded in `VENDORED.md` |
 

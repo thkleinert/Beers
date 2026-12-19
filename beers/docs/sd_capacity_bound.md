@@ -535,7 +535,7 @@ penalty characterisation gives an optimal dual of `P'(x)` with
 | closed form + C1.d on the same witness row | `apply_dominated`, `absorption_certified` | **proven**: apply the C1.d shifts first, then the closed-form operator. `absorption_certified` (the shifted dual already meets the closed form) is therefore sufficient but not needed. The argument covers only witness bounds that the closed form stamps as representative-valid, so `absorption_certified` stays as a guard |
 | closed form + C1.d lower-bound side | facts table | **proven** disjoint: an lb witness has a negative coefficient, so the closed form declines every row of that column |
 | any + C1.a, C1.b, C1.c, C1.e pins | facts table | **proven** (universal, downward or independent, given each rule's own certificate) |
-| any + lambda-probe pins, C3 and C5 in HPresolve, HiGHS propagation | tree, presolve | **proven**, for two different reasons. The lambda-probe pins, C3 and propagation are valid for every feasible point of the current model, so they hold at the constructed certificate. C5 is an existence argument (it maps every feasible point of the model it runs on to one with the released `lambda` at 0); it is sound here because of the order: it runs in HPresolve on the model that already carries every restriction above, so the image of a certificate still satisfies them. When this was written C5 never met the capacity cut, because it needs complementarity pairs and the exact-SD model had none. Since 2026-12-10 that model has pairs and C5 can run on it. No proof covers C5 next to the capacity cut, and since issue #417 the capacity-cut guard switches it off on models with capacity links: see "The pair features next to the capacity cut (#417)" |
+| any + lambda-probe pins, C3 and C5 in Presolver, HiGHS propagation | tree, presolve | **proven**, for two different reasons. The lambda-probe pins, C3 and propagation are valid for every feasible point of the current model, so they hold at the constructed certificate. C5 is an existence argument (it maps every feasible point of the model it runs on to one with the released `lambda` at 0); it is sound here because of the order: it runs in Presolver on the model that already carries every restriction above, so the image of a certificate still satisfies them. When this was written C5 never met the capacity cut, because it needs complementarity pairs and the exact-SD model had none. Since 2026-12-10 that model has pairs and C5 can run on it. No proof covers C5 next to the capacity cut, and since issue #417 the capacity-cut guard switches it off on models with capacity links: see "The pair features next to the capacity cut (#417)" |
 | any + strategy-value cuts | root and tree cuts | **proven**: they involve primal columns only and hold at every bilevel-feasible point (given #181) |
 | capacity cut + HiGHS reductions on the exact-SD model (presolve dual reductions, symmetry handling, restart presolve) | presolve, tree, restarts | **proven** for every reduction that runs, under the assumptions of "Status for the paper": with lifting for probing off (`mip_lifting_for_probing` is fixed at -1) the capacity-cut guard leaves only presolve reductions of the classes (V) and (P), and the tree-side restrictions are of the kinds listed; the rest is switched off on this class, not proven: see the next section |
 
@@ -735,7 +735,7 @@ before reduction), to its result `T''` with `W''`, and `W''` contains every
 point of `W_k` whose primal part satisfies the presolve's (P)
 restrictions. At the end of the presolve the surviving cut rows leave the
 matrix and go to the new cut pool as ordinary cuts, in presolved form
-(`HPresolve::run`, `HighsPostsolveStack::removeCutsFromModel`); the model
+(`Presolver::run`, `PostsolveStack::removeCutsFromModel`); the model
 of round `k+1` is `B_{k+1}`, which contains `T''` and may be larger. Now
 let `p` in `Opt` have a point of `B_{k+1}` above it. `B_{k+1}` lies in
 `B_k` (assumption (A4)), so `p` has a point of `B_k` above it and, by
@@ -789,7 +789,7 @@ not act on its own (with the pairs registered, since 2026-12-10, it does,
 and the guard's ban adds nothing to it at those sites). The classification, by the support of the restriction
 and not by the reasoning behind it:
 
-* **Valid for every point (V)**, the reductions HPresolve also runs under
+* **Valid for every point (V)**, the reductions Presolver also runs under
   complementarity, where it relies on the same property: empty, singleton,
   redundant and forcing rows; doubleton and singleton handling of genuine
   equations; bound tightening from the honest row sides (at a restart also
@@ -819,7 +819,7 @@ and not by the reasoning behind it:
   substituted in terms of it; the lock-free move keeps every row of the
   current model satisfied without raising the objective, so the reduced
   model keeps an optimal point.
-* **Existence-based on primal columns only (P)**: every other HPresolve
+* **Existence-based on primal columns only (P)**: every other Presolver
   reduction (dominated and weakly dominated columns, dual fixing with
   substitution or bound strengthening, stuffing, parallel-column dominance,
   implied equations, dual-implied bound tightening, dual detection of
@@ -841,7 +841,7 @@ and not by the reasoning behind it:
   restriction may cut into `Q(p)`; whether some point of `Q(p)` always
   survives it is open. An implied equation of a McCormick row would be
   harmful: written as `u_v = h_v - m_v y_v` it forces `h_v >= m_v` at
-  `y_v = 1`, against a capacity cut with `m < m_v`. Whether HPresolve can
+  `y_v = 1`, against a capacity cut with `m < m_v`. Whether Presolver can
   derive that equation on this model was not decided; the fuzzing below
   never produced a wrong optimum.
 * **Symmetry handling: not shown safe.** Detection runs on the cut-free
@@ -863,7 +863,7 @@ and not by the reasoning behind it:
 
 ### The capacity-cut guard
 
-Where capacity links are published, the guard (`HPresolve::capacityGuard`
+Where capacity links are published, the guard (`Presolver::capacityGuard`
 and a gate in `BranchAndBoundData::runSetup`; always on, there is no
 option) switches off every reduction of the "not shown safe" items and
 symmetry detection, on the main MIP. Lifting for probing is off
@@ -871,7 +871,7 @@ symmetry detection, on the main MIP. Lifting for probing is off
 lock-based (P), and the Theorem applies; lifting for probing is not
 covered (see "Status for the paper"). In the code:
 
-* the fork's dual-reduction ban (`HPresolve::dualReductionsBanned`, the
+* the fork's dual-reduction ban (`Presolver::dualReductionsBanned`, the
   sites the complementarity ban uses): `detectDominatedCol` (dominated,
   weakly dominated and forcing columns), `dominatedColumns`, the implied
   equations in `rowPresolve`, the implied-equation sides in
@@ -890,7 +890,7 @@ covered (see "Status for the paper"). In the code:
   candidate), so that a cut row never absorbs a model row and never becomes
   an equation (see (A4));
 * symmetry detection (`BranchAndBoundData::runSetup`);
-* the C5 redundant-pair release (`HPresolve::complRedundancyRelease`,
+* the C5 redundant-pair release (`Presolver::complRedundancyRelease`,
   option `bilevel_presolve_compl_redundancy`), since issue #417: it is an
   existence-based reduction on a dual-block column, the kind the "not shown
   safe" list collects, and it acts since the pairs are registered next to
@@ -903,7 +903,7 @@ reduction of the "not shown safe" list; it serves (A4).
 
 Why these and not more: the "not shown safe" items are the reductions the
 proof does not cover. One of them is a concrete risk direction, the implied
-equation of a McCormick row (see above); whether HPresolve can derive it on
+equation of a McCormick row (see above); whether Presolver can derive it on
 this model is not decided. Models without published capacity links (every
 plain MIP, every pair model, an exact-SD model with
 `bilevel_sd_capacity_bounds=off`) are not affected: `capacityGuard` and the
@@ -1071,15 +1071,15 @@ are those of `ll_presolve_spec.md`.
 | feature | where | removes | class | verdict next to the cut |
 |---|---|---|---|---|
 | C1.a duality fixing, C1.b dead rows and bound releases, elastic chain (C1.c), C1.e empty-D pins | `LLPresolve` (front end) | follower bounds pinned, duals pinned to 0, rows flipped to `=` | universal or downward on the dual (see "Four kinds of restriction"); C1.e removes only duals | **proven** (#182: part of the definition of `M`; the composition lemma; single-rule certificates (A3)) |
-| upper-level presolve: interval bound tightening on the leader rows, rounded for integer leader columns | `ULPresolve::fbbt_leader_boxes` (front end, `bilevel_presolve_upper_level`) | leader values that no point satisfying the leader rows takes | valid for every leader-feasible point; follower boxes are read, never written | **proven**: it acts before `M` is built and removes no bilevel-feasible point, so every `Q(p)` is unchanged (the dominated-column fixing that used to live here is now the lock-based fixing in HPresolve, row below) |
+| upper-level presolve: interval bound tightening on the leader rows, rounded for integer leader columns | `ULPresolve::fbbt_leader_boxes` (front end, `bilevel_presolve_upper_level`) | leader values that no point satisfying the leader rows takes | valid for every leader-feasible point; follower boxes are read, never written | **proven**: it acts before `M` is built and removes no bilevel-feasible point, so every `Q(p)` is unchanged (the dominated-column fixing that used to live here is now the lock-based fixing in Presolver, row below) |
 | C1.d dominated bounds, closed form `M_r`, reachability bound `M_v` | `LLPresolve::apply_dominated`, `lambda_bound_derivation.h`, `gated_network_structure.h` | dual values above the bound | existence-based (representative dual) | **proven** (#182: upward shift, downward operator and seed; "The combinations the code builds") |
-| complementarity bound tightening: C2 scratch FBBT, C3 member upper bounds, the free-dual pass, the pair rules `col-dual-zero`, `col-slack-zero`, `col-slack-pos`, `col-dual-pos`, `row-dual-zero`, `row-nonbinding`, `row-pin-active` | `HPresolve::complementarityBoundTighten`, `complFreeDualUbPass` | dual values above an interval bound; the side of a pair whose partner is provably positive; a row pinned active | valid for every point of the system read (interval arithmetic on rows and hard bounds, then the pair condition) | **proven** (class (V)) |
-| C6 infeasibility prescan | `HPresolve::complInfeasiblePrescan` | the whole model, when both sides of a pair are provably positive | valid for every point (read-only) | **proven** (class (V)) |
-| release of resolved pairs and pair drop | `HPresolve::releaseResolvedComplementarityPairs`, `dropResolvedComplementarityPairs` | the partner side of a decided pair; a pair that holds for every value | valid for every point; the drop removes no point | **proven** (class (V)); the drop of a removed row with a possibly positive residual would relax the model and is logged as an error (never seen on the 434 curated instances); it is a defect detector, not a reduction |
-| complementarity probing in presolve | `HPresolve::complementarityProbing` | the union of the bounds of both sides of a pair; a refuted side | valid for every point (reads no objective) | **proven** (class (V)) |
-| **C5 redundant-pair release** | `HPresolve::complRedundancyRelease` (`bilevel_presolve_compl_redundancy`) | the released dual above 0 | existence-based | **guarded** since #417: off on models with capacity links (see below) |
-| lock-based fixing of a non-member column outside the pair rows | `HPresolve::dualFixing` via `complDualFixExempt` (`bilevel_presolve_compl_dual_fixing`) | the column away from its lock-free bound | existence-based | **proven** where the guard lets it run: only untransformed primal columns (`capacityGuardKeepsCol`), class (P); on every other column it is off |
-| stock dual reductions once the last pair is released | `HPresolve::dualReductionsBanned` | dominated columns, dual fixing and the other existence-based HiGHS rules | existence-based | **guarded**: `dualReductionsBanned()` stays true under the capacity guard when no pair is left, so the mechanism of issue #367 (stale implied row-dual bounds once the last pair is gone, fixed by #380) cannot run on this class either |
+| complementarity bound tightening: C2 scratch FBBT, C3 member upper bounds, the free-dual pass, the pair rules `col-dual-zero`, `col-slack-zero`, `col-slack-pos`, `col-dual-pos`, `row-dual-zero`, `row-nonbinding`, `row-pin-active` | `Presolver::complementarityBoundTighten`, `complFreeDualUbPass` | dual values above an interval bound; the side of a pair whose partner is provably positive; a row pinned active | valid for every point of the system read (interval arithmetic on rows and hard bounds, then the pair condition) | **proven** (class (V)) |
+| C6 infeasibility prescan | `Presolver::complInfeasiblePrescan` | the whole model, when both sides of a pair are provably positive | valid for every point (read-only) | **proven** (class (V)) |
+| release of resolved pairs and pair drop | `Presolver::releaseResolvedComplementarityPairs`, `dropResolvedComplementarityPairs` | the partner side of a decided pair; a pair that holds for every value | valid for every point; the drop removes no point | **proven** (class (V)); the drop of a removed row with a possibly positive residual would relax the model and is logged as an error (never seen on the 434 curated instances); it is a defect detector, not a reduction |
+| complementarity probing in presolve | `Presolver::complementarityProbing` | the union of the bounds of both sides of a pair; a refuted side | valid for every point (reads no objective) | **proven** (class (V)) |
+| **C5 redundant-pair release** | `Presolver::complRedundancyRelease` (`bilevel_presolve_compl_redundancy`) | the released dual above 0 | existence-based | **guarded** since #417: off on models with capacity links (see below) |
+| lock-based fixing of a non-member column outside the pair rows | `Presolver::dualFixing` via `complDualFixExempt` (`bilevel_presolve_compl_dual_fixing`) | the column away from its lock-free bound | existence-based | **proven** where the guard lets it run: only untransformed primal columns (`capacityGuardKeepsCol`), class (P); on every other column it is off |
+| stock dual reductions once the last pair is released | `Presolver::dualReductionsBanned` | dominated columns, dual fixing and the other existence-based HiGHS rules | existence-based | **guarded**: `dualReductionsBanned()` stays true under the capacity guard when no pair is left, so the mechanism of issue #367 (stale implied row-dual bounds once the last pair is gone, fixed by #380) cannot run on this class either |
 | complementarity propagation (member pins, row pins, nonbinding rows) | `VariableDomain` members in `beers/bnb/DomainMembers.cpp` (`bilevel_compl_propagation`) | pair sides, row slack | valid for every point of the domain read | **proven** (Lemma 2) |
 | lambda probe pins | `beers/bnb/LambdaProbe.cpp` (`bilevel_lambda_probing`) | a pinned primal side in the local domain | valid for every point of the local domain (which may hold cutoff-based bounds) | **proven** (Lemma 2) |
 | root complementarity probe and its decisions, pair-restart check decisions | `beers/bnb/RootProbe.cpp`, `beers/bnb/BranchAndBoundDataProbe.cpp`, `BranchAndBoundData::incumbentCutoffDecides` (`bilevel_root_probing`, `bilevel_mixed_pair_restarts`) | refuted sides, the whole tree when no improving point exists | cutoff-based ("no solution below the limit") | **proven** while the limit is above the optimum |
@@ -1093,7 +1093,7 @@ are those of `ll_presolve_spec.md`.
 | pair branching | `ComplementarityBranching.cpp` | nothing (a partition) | — | **proven** |
 | complementarity (intersection) cuts at the root and in the tree, node-cut globalization, bound-product cuts | `beers/bnb/ComplementarityCuts.cpp` (`bilevel_compl_root_cuts`, `bilevel_compl_node_cuts`, `bilevel_node_cut_globalization`, `bilevel_bound_product_cuts`) | points that violate a pair within the domain read | valid for every point of that domain; "optimality-valid" in [intersection_cuts.md](intersection_cuts.md) means they inherit the cutoff-based bounds of the global domain | **proven** (Lemma 2) |
 | conflicts | `VariableDomain` conflict analysis returns early on pair models; dual-proof conflicts of the node relaxation | — / points above the limit | cutoff-based | **proven** |
-| pair restarts | `BranchAndBoundData::performRestart` | the global domain becomes model bounds; HPresolve runs again | the classes of the reductions that run | **proven** for what runs: the guard holds in every restart presolve of the main MIP, so C5 and the other guarded rules stay off there too, and no C5 release exists whose implications a restart could carry over |
+| pair restarts | `BranchAndBoundData::performRestart` | the global domain becomes model bounds; Presolver runs again | the classes of the reductions that run | **proven** for what runs: the guard holds in every restart presolve of the main MIP, so C5 and the other guarded rules stay off there too, and no C5 release exists whose implications a restart could carry over |
 | primal heuristics (CLNS, complementarity RINS, PADM, greedy, the stock sub-MIP heuristics) | `beers/bnb/RootPrimal.cpp`, `HighsPrimalHeuristics` | nothing beyond submitted solutions (sub-MIPs keep their reductions private) | — | **proven** (as in "Sub-MIPs") |
 | parallel tree at `-j >= 2` (asynchronous loop and barrier loop): merge of worker global-domain changes, cut and conflict pools, limits, node transfer | `TreeSearchDriver::syncGlobalDomain` and the channels of "The parallel tree next to the capacity cut (#434)" | each change comes from one of the features above in a worker | inherits; the argument is universal in `W`, so facts of different workers merge | **proven** (#434) |
 
@@ -1271,7 +1271,7 @@ they are released, so they leave their loops without another plunge, and
 `tg.taskWait()` joins them before `performRestart`) or between two rounds of
 the barrier loop (after the round's `taskWait`). The restart presolve and
 `runSetup` therefore run on the main thread alone, and the capacity-cut
-guard (`HPresolve::capacityGuard`, the symmetry gate in `runSetup`) acts
+guard (`Presolver::capacityGuard`, the symmetry gate in `runSetup`) acts
 there exactly as at `-j 1`. The next driver's constructor destroys the old
 workers (`destroyOldWorkers`) and builds new ones from the restarted model.
 Symmetry detection being off, no worker holds orbits. A worker's sub-MIPs
@@ -1585,7 +1585,7 @@ For the shipped solver:
   reductions are safe"). The reason they are off rather than kept: the
   proof does not cover them, and one of them, the implied equation of a
   McCormick row, would contradict every capacity cut with `m < m_v` at
-  `y_v = 1`; whether HPresolve can derive that equation on this model is
+  `y_v = 1`; whether Presolver can derive that equation on this model is
   not decided. The cost is in "Cost of the guard" above.
 * **Switched off, not proven, pair features (#417):** the C5
   redundant-pair release (no composition argument: its map can change the
@@ -1614,7 +1614,7 @@ For the shipped solver:
     cut rows leave the matrix: the model after the restart, without its
     cut rows, represents no point that the model before it excluded. This
     is shown, for the guarded models, for the sites found by reading
-    HPresolve that could let a cut row change or remove a model row: a cut
+    Presolver that could let a cut row change or remove a model row: a cut
     row
     is never a substitution pivot or an added equation, because it never
     becomes an equation (the implied-equation conversion is off under the
@@ -1626,10 +1626,10 @@ For the shipped solver:
     tighten a model row (a parallel-row merge into a model-row candidate),
     which only shrinks the model. Implied column bounds derived from a cut
     row are not used to call a column implied free (`useImplBound`,
-    `HPresolve::updateColImpliedBounds`), and explicit bounds derived from
-    it stay in the model. That no other HPresolve rule lets a cut row
+    `Presolver::updateColImpliedBounds`), and explicit bounds derived from
+    it stay in the model. That no other Presolver rule lets a cut row
     remove or loosen a model row is an assumption: the list rests on a
-    reading of HPresolve, not on an audit of every rule;
+    reading of Presolver, not on an audit of every rule;
   * (A5) the list in "Tree-side restrictions" and the table of "The pair
     features next to the capacity cut (#417)" are complete: they were
     assembled from the main components and the code paths that write

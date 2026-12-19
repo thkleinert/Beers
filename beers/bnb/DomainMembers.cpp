@@ -203,7 +203,7 @@ bool VariableDomain::propagateComplementarity() {
     }
   } marks_live_on_exit{*this};
 
-  // Node-level analogue of HPresolve::complementarityBoundTighten, using the
+  // Node-level analogue of Presolver::complementarityBoundTighten, using the
   // domain's own (node-local) bounds and incrementally maintained row
   // activities as certificates.  Sound in any (sub)domain: the deductions
   // only claim validity relative to this domain's bounds.  If both sides are
