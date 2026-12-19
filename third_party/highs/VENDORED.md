@@ -97,14 +97,14 @@ the files by their names in this tree.
 | `HighsLpRelaxation` | `LpRelaxation` | `beers/bnb/LpRelaxation.{h,cpp}` | `LpRelaxationFace.cpp`, `LpRelaxationRootRace.cpp` | 69 % |
 | `HighsSeparation` | `CutSeparation` | `beers/bnb/CutSeparation.{h,cpp}` | none | 50 % |
 | `HighsDebugSol` | `DebugSolution` | `beers/bnb/DebugSolution.{h,cpp}` | none | 54 % |
-| `presolve::HPresolve` | `presolve::Presolver` | `beers/presolve/Presolver.{h,cpp}` | `PresolveMembers.{h,cpp}`, `PresolveComplTighten.cpp`, `PresolveComplRelease.cpp`, `PresolveComplProbing.cpp`, `PresolveSdTemplateVeto.cpp` | 38 % |
+| `presolve::HPresolve` | `presolve::Presolver` | `beers/presolve/Presolver.{h,cpp}` | `PresolverInternal.h`, `PresolveComplTighten.cpp`, `PresolveComplRelease.cpp`, `PresolveComplProbing.cpp`, `PresolveSdTemplateVeto.cpp` | 38 % |
 | `presolve::HighsPostsolveStack` | `presolve::PostsolveStack` | `beers/presolve/PostsolveStack.{h,cpp}` | `PostsolveAffineMap.cpp` | 24 % |
 
 Below the threshold:
 
 | HiGHS name | own files | member files | share | name |
 |---|---|---|---:|---|
-| `Highs` | `beers/lp_data/Highs.h`, `Highs.cpp`, `HighsInterface.cpp` | `SolverBilevelMembers.cpp`, `SolverSimplexMembers.cpp` | 19 % | keeps `Highs` |
+| `Highs` | `beers/lp_data/Highs.h`, `Highs.cpp`, `HighsInterface.cpp` | `HighsBilevel.cpp`, `HighsSimplexSolve.cpp` | 19 % | keeps `Highs` |
 | `HighsLp` | `beers/lp_data/HighsLp.h` | none | 14 % | keeps `HighsLp` |
 | `HighsOptions` (with `OptionRecord*`) | `beers/lp_data/HighsOptions.{h,cpp}` | none | 5 % | becomes `BeersOptions` by a decision of its own: the solver has one options class, which takes in the settings of `beers::core::Options`; until that change is made the class carries its HiGHS name |
 

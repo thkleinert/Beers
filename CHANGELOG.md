@@ -104,6 +104,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- Presolve and the solver object keep their member functions in their own
+  source files and in files named by concern: the members of
+  `PresolveMembers.cpp` merge into `Presolver.cpp` and
+  `PresolveComplTighten.cpp`, `PresolveMembers.h` is `PresolverInternal.h`
+  (installed under `include/beers/presolve/`), `SolverBilevelMembers.cpp` is
+  `HighsBilevel.cpp` and `SolverSimplexMembers.cpp` is
+  `HighsSimplexSolve.cpp`. The function bodies are unchanged.
 - The branch-and-bound classes of HiGHS origin keep their member functions
   in their own source files and in files named by concern: the member files
   `MipWorkerMembers.cpp`, `SearchMembers.cpp`, `NodeQueueMembers.cpp`,
