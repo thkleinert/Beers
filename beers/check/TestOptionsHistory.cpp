@@ -142,7 +142,9 @@ int main() {
             "Error: option: unknown option name or invalid value in "
             "'no_such_option=1'.\n",
         "an unknown name");
-  check(beers::core::Solver::option_setting_error("mip_max_tree_memory", "5")
+  // The mip_ spelling, composed: the rename map rewrites the whole token.
+  const std::string old_spelling = std::string("mip_") + "max_tree_memory";
+  check(beers::core::Solver::option_setting_error(old_spelling, "5")
                 .find("use bilevel_max_tree_memory") != std::string::npos,
         "a mip_ spelling names its bilevel_ option");
 
