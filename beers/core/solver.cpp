@@ -653,11 +653,11 @@ run_threads(const HighsOptions& resolved)
       }
 
 // Whether the last setting of `name` in the option list came from the
-// preset (Options is the context).
+// preset (the options are the context).
 static bool
 set_by_preset(const std::string& name, const void* ctx)
       {
-        const Options& options = *static_cast<const Options*>(ctx);
+        const HighsOptions& options = *static_cast<const HighsOptions*>(ctx);
         bool from_preset = false;
         for (const OptionSetting* s : listed_settings(options))
           if (s->name == name)
@@ -671,7 +671,7 @@ set_by_preset(const std::string& name, const void* ctx)
 static bool
 set_explicitly(const std::string& name, const void* ctx)
       {
-        const Options& options = *static_cast<const Options*>(ctx);
+        const HighsOptions& options = *static_cast<const HighsOptions*>(ctx);
         if (name == "bilevel_padm_lanes" &&
             ::beers::util::env_snapshot().test_padm_lanes_sequential)
           return false;
