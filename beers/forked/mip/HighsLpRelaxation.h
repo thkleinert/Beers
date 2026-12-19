@@ -18,7 +18,7 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "mip/HighsConflictPool.h"
 #include "mip/HighsMipSolver.h"

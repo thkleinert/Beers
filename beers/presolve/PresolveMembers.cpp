@@ -12,8 +12,8 @@
 // reports. The complementarity presolve is in PresolveComplTighten.cpp,
 // PresolveComplRelease.cpp and PresolveComplProbing.cpp, the strong-duality
 // template veto on merges in PresolveSdTemplateVeto.cpp. The forked
-// beers/forked/presolve/HPresolve.cpp keeps the upstream members.
-#include "presolve/HPresolve.h"
+// beers/presolve/HPresolve.cpp keeps the upstream members.
+#include "beers/presolve/HPresolve.h"
 
 #include <algorithm>
 #include <atomic>
@@ -26,7 +26,7 @@
 #include <unordered_set>
 
 #include "../extern/pdqsort/pdqsort.h"
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/util/env_flag.hpp"
 #include "beers/mip/SdRootAggregate.h"
 #include "io/HighsIO.h"
@@ -39,7 +39,7 @@
 #include "mip/HighsMipSolverData.h"
 #include "mip/HighsObjectiveFunction.h"
 #include "mip/MipTimer.h"
-#include "presolve/HighsPostsolveStack.h"
+#include "beers/presolve/HighsPostsolveStack.h"
 #include "util/HFactor.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsIntegers.h"

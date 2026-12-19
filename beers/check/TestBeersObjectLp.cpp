@@ -14,7 +14,7 @@
 #include <thread>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/check/BeersLpTestKernel.h"
 #include "beers/lp_iface/BeersHighsConversions.h"
 #include "beers/lp_iface/BeersObjectLp.h"

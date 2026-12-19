@@ -15,9 +15,9 @@
 #include <cstdlib>
 #include <limits>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "lp_data/HighsCallback.h"
-#include "lp_data/HighsOptions.h"
+#include "beers/lp_data/HighsOptions.h"
 #include "parallel/HighsParallel.h"
 
 struct HighsMipSolverData;

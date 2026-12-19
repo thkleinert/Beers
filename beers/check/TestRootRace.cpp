@@ -50,7 +50,7 @@
 #include <thread>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/mip/SdRootAggregate.h"
 #include "mip/HighsLpRelaxation.h"
 #include "TestUtil.hpp"

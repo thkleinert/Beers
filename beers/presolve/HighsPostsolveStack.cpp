@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/presolve/HighsPostsolveStack.cpp; modified for Beers.
-#include "presolve/HighsPostsolveStack.h"
+#include "beers/presolve/HighsPostsolveStack.h"
 
 #include <set>
 
@@ -14,7 +14,7 @@
 
 #include "lp_data/HConst.h"
 #include "lp_data/HighsModelUtils.h"  // For debugging #2001
-#include "lp_data/HighsOptions.h"
+#include "beers/lp_data/HighsOptions.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsUtils.h"
 

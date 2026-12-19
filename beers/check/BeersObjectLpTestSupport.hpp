@@ -15,12 +15,12 @@
 #include <vector>
 
 #include "check/Avgas.h"
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "catch.hpp"
 #include "beers/lp_iface/LpRouteTally.h"
 #include "beers/check/BeersLpTestKernel.h"
 #include "beers/lp_iface/BeersSimplex.h"
-#include "lp_data/HighsSimplex.h"
+#include "beers/lp_data/HighsSimplex.h"
 #include "beers/lp_iface/AuxiliarySolve.h"
 #include "parallel/HighsParallel.h"
 

@@ -21,7 +21,7 @@
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunused-parameter"
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/lp_iface/AuxiliarySolve.h"
 #pragma clang diagnostic pop
 

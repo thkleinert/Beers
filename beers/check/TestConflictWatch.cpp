@@ -23,7 +23,7 @@
 // the global domain, raising x0 again must fix y <= 2.
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
 #include "mip/HighsConflictPool.h"
 #include "mip/HighsDomain.h"

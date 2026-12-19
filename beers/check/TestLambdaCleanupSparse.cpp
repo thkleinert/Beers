@@ -3,14 +3,14 @@
 #include <cmath>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "mip/HighsDomain.h"
 #include "beers/mip/LambdaCleanup.h"
 #include "beers/mip/PairModelView.h"
 #include "mip/HighsMipSolver.h"
-#include "presolve/HighsPostsolveStack.h"
+#include "beers/presolve/HighsPostsolveStack.h"
 
 using namespace beers::mip;
 

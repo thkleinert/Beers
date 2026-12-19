@@ -9,7 +9,7 @@
 #include <cstdio>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "catch.hpp"
 #include "lp_data/HConst.h"
 

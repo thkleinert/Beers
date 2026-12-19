@@ -7,15 +7,15 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Members of HighsPostsolveStack written for Beers: the affine map from the
 // presolved columns back to the original ones.  The forked
-// beers/forked/presolve/HighsPostsolveStack.cpp keeps the upstream members.
-#include "presolve/HighsPostsolveStack.h"
+// beers/presolve/HighsPostsolveStack.cpp keeps the upstream members.
+#include "beers/presolve/HighsPostsolveStack.h"
 
 #include <numeric>
 #include <set>
 
 #include "lp_data/HConst.h"
 #include "lp_data/HighsModelUtils.h"
-#include "lp_data/HighsOptions.h"
+#include "beers/lp_data/HighsOptions.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsUtils.h"
 

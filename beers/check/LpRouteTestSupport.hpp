@@ -15,7 +15,7 @@
 #include <cstdint>
 #include <string>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/check/BeersTestLp.h"
 #include "beers/check/TestUtil.hpp"
 #include "beers/lp_iface/BeersObjectLp.h"

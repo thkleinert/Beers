@@ -36,7 +36,7 @@
 // HiGHS types for the user-solution callback (PADM root heuristic)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunused-parameter"
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #pragma clang diagnostic pop
 
 #include "beers/mip/MipHeuristicHook.h"

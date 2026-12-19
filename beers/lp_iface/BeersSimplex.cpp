@@ -5,7 +5,7 @@
 
 #include <cmath>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "lp_data/HighsLpSolverObject.h"
 #include "lp_data/HighsModelUtils.h"
 #include "util/HighsUtils.h"

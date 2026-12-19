@@ -20,7 +20,7 @@
 #include "beers/lp_iface/LpSolverTypes.h"
 #include "lp_data/HConst.h"
 #include "lp_data/HStruct.h"
-#include "lp_data/HighsLp.h"
+#include "beers/lp_data/HighsLp.h"
 #include "lp_data/HighsStatus.h"
 
 namespace beers {

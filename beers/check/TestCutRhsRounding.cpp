@@ -39,7 +39,7 @@
 #include <vector>
 
 #include "beers/core/lambda_bound_derivation.h"
-#include "lp_data/HighsOptions.h"
+#include "beers/lp_data/HighsOptions.h"
 #include "mip/CutSafety.h"
 #include "beers/mip/SdRootAggregate.h"
 #include "util/HighsCDouble.h"

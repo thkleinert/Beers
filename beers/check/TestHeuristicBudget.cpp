@@ -6,7 +6,7 @@
 #include <stdexcept>
 
 #include "beers/lp_data/FeatureControlTable.h"
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/core/heuristic_budget.h"
 
 #include "TestUtil.hpp"

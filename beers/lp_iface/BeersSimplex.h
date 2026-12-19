@@ -2,8 +2,8 @@
 // Available under the MIT License; see LICENSE.
 //
 // BeersSimplex implements BeersSimplexSolver and its retained-state
-// interface BeersSimplexRetainedState (beers/forked/lp_data/
-// BeersSimplexSolver.h) over the engine (beers/lp): a Highs object whose
+// interface BeersSimplexRetainedState (beers/lp_data/BeersSimplexSolver.h)
+// over the engine (beers/lp): a Highs object whose
 // bilevel_simplex_solver is beers-lp builds one (Highs::selectSimplexSolver,
 // through the factory BeersObjectLp.cpp registers), and every simplex
 // solve of the object then goes to the engine. It is the translating
@@ -58,7 +58,7 @@
 #include "beers/lp_iface/BeersSimplexOwnEngine.h"
 #include "beers/lp_iface/BeersSimplexRoutesHost.h"
 #include "beers/lp_iface/LpSolverTypes.h"
-#include "lp_data/BeersSimplexSolver.h"
+#include "beers/lp_data/BeersSimplexSolver.h"
 #include "lp_data/HStruct.h"
 #include "simplex/SimplexStruct.h"
 

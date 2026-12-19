@@ -39,7 +39,7 @@
 #include <beers/core/kkt_model.h>
 
 #include "HeuristicTestModels.hpp"
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "catch.hpp"
 
 namespace {

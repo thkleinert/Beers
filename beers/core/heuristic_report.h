@@ -19,7 +19,7 @@
 #include <deque>
 #include <string>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/mip/MipHeuristicHook.h"
 
 #include <beers/core/heuristic_budget.h>

@@ -9,7 +9,7 @@
 /**@file lp_data/Highs.cpp
  * @brief
  */
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 
 #include <algorithm>
 #include <cassert>
@@ -26,7 +26,7 @@
 #include "beers/util/env_flag.hpp"
 #include "lp_data/HighsCallbackStruct.h"
 #include "lp_data/HighsInfoDebug.h"
-#include "lp_data/HighsSimplex.h"
+#include "beers/lp_data/HighsSimplex.h"
 #include "lp_data/HighsLpSolverObject.h"
 #include "lp_data/HighsSolve.h"
 #include "mip/HighsMipSolver.h"

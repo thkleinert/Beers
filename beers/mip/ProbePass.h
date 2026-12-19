@@ -23,7 +23,7 @@
 
 #include "beers/mip/DeferredSolution.h"
 #include "lp_data/HConst.h"
-#include "lp_data/HighsLp.h"
+#include "beers/lp_data/HighsLp.h"
 #include "mip/HighsLpRelaxation.h"
 #include "mip/HighsDomainChange.h"
 #include "util/HighsInt.h"

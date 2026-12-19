@@ -32,7 +32,7 @@
 #include <cmath>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 
 #include <beers/core/gated_network_structure.h>
 #include <beers/data/model_ops.h>

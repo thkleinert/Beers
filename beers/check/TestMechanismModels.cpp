@@ -30,7 +30,7 @@
 #include <vector>
 
 #include "ComplTestModels.hpp"
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "catch.hpp"
 
 using namespace compl_test_models;

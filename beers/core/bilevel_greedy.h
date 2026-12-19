@@ -36,7 +36,7 @@
 #include <utility>
 #include <vector>
 
-#include <Highs.h>
+#include <beers/lp_data/Highs.h>
 
 #include <beers/util/env_flag.hpp>
 #include <beers/data/mip_solver_exit_codes.hpp>

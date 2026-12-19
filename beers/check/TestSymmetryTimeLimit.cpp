@@ -55,7 +55,7 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
 #include "parallel/HighsParallel.h"
 #include "presolve/HighsSymmetry.h"

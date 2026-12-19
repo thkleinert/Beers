@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/core/bilevel_rounding.h"
 #include "beers/data/model_ops.h"
 #include "TestUtil.hpp"

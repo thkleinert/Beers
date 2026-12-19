@@ -19,7 +19,7 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include <beers/core/kkt_model.h>
 #include <beers/core/kkt_reformulation.h>
 #include <beers/core/options.hpp>

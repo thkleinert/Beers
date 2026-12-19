@@ -7,7 +7,7 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Members of HPresolve written for Beers: the strong-duality template veto on
 // merges of parallel columns.
-#include "presolve/HPresolve.h"
+#include "beers/presolve/HPresolve.h"
 
 #include <algorithm>
 #include <atomic>
@@ -20,7 +20,7 @@
 #include <unordered_set>
 
 #include "../extern/pdqsort/pdqsort.h"
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/util/env_flag.hpp"
 #include "beers/mip/SdRootAggregate.h"
 #include "io/HighsIO.h"
@@ -33,7 +33,7 @@
 #include "mip/HighsMipSolverData.h"
 #include "mip/HighsObjectiveFunction.h"
 #include "mip/MipTimer.h"
-#include "presolve/HighsPostsolveStack.h"
+#include "beers/presolve/HighsPostsolveStack.h"
 #include "util/HFactor.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsIntegers.h"

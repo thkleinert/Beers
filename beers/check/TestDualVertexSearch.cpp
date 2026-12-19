@@ -47,7 +47,7 @@
 #include <beers/util/det_effort.hpp>
 
 #include "HeuristicTestModels.hpp"
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "catch.hpp"
 
 namespace {

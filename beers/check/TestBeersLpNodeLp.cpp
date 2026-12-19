@@ -23,7 +23,7 @@
 #include "beers/lp/DualSimplex.h"
 #include "beers/lp/Env.h"
 #include "beers/lp/Timers.h"
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "mip/HighsLpRelaxation.h"
 #include "parallel/HighsParallel.h"
 

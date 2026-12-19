@@ -21,7 +21,7 @@
 #include <vector>
 
 #include "beers/mip/ComplementarityPairValue.h"
-#include "lp_data/HighsLp.h"
+#include "beers/lp_data/HighsLp.h"
 #include "util/HighsInt.h"
 
 class HighsDomain;

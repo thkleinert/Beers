@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "beers/mip/PairRestartCheck.h"
-#include "lp_data/HighsOptions.h"
+#include "beers/lp_data/HighsOptions.h"
 #include "mip/HighsMipSolver.h"
 #include "mip/HighsMipSolverData.h"
 #include "mip/HighsMipWorker.h"

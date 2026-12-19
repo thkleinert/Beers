@@ -75,9 +75,9 @@
 #include <type_traits>
 #include <vector>
 
-#include "presolve/HPresolve.h"
-#include "presolve/HighsPostsolveStack.h"
-#include "lp_data/HighsOptions.h"
+#include "beers/presolve/HPresolve.h"
+#include "beers/presolve/HighsPostsolveStack.h"
+#include "beers/lp_data/HighsOptions.h"
 #include "TestUtil.hpp"
 
 using beers_test::check;

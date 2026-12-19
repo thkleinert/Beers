@@ -19,7 +19,7 @@
 #include <optional>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 
 #include <beers/core/candidate_injector.h>
 #include <beers/core/heuristic_budget.h>

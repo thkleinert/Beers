@@ -99,13 +99,13 @@
 #include <utility>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/util/env_flag.hpp"
 #include "beers/mip/ComplementarityPairCheck.h"
 #include "beers/mip/SeparationDiagnostics.h"
 #include "beers/mip/SeparationHelpers.h"
 #include "lp_data/HConst.h"
-#include "lp_data/HighsLp.h"
+#include "beers/lp_data/HighsLp.h"
 #include "mip/HighsCutGeneration.h"
 #include "mip/HighsCutPool.h"
 #include "mip/CutSafety.h"

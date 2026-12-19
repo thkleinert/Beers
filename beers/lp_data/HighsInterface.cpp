@@ -12,7 +12,7 @@
 #include <sstream>
 #include <unordered_set>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "lp_data/HighsLpUtils.h"
 #include "lp_data/HighsModelUtils.h"
 #include "mip/HighsMipSolver.h"  // For getGapString

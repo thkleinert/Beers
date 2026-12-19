@@ -22,7 +22,7 @@
 #include <string>
 #include <unistd.h>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
 
 namespace beers_test

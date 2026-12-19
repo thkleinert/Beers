@@ -9,7 +9,7 @@
 // tightening (the scratch FBBT certificates, the free-dual and member bound
 // passes, the infeasibility prescan, the pair rules) and its tail, which runs
 // the releases of PresolveComplRelease.cpp.
-#include "presolve/HPresolve.h"
+#include "beers/presolve/HPresolve.h"
 
 #include <algorithm>
 #include <atomic>
@@ -22,7 +22,7 @@
 #include <unordered_set>
 
 #include "../extern/pdqsort/pdqsort.h"
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/util/env_flag.hpp"
 #include "beers/util/env_snapshot.h"
 #include "beers/mip/SdRootAggregate.h"
@@ -36,7 +36,7 @@
 #include "mip/HighsMipSolverData.h"
 #include "mip/HighsObjectiveFunction.h"
 #include "mip/MipTimer.h"
-#include "presolve/HighsPostsolveStack.h"
+#include "beers/presolve/HighsPostsolveStack.h"
 #include "util/HFactor.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsIntegers.h"

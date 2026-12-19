@@ -9,7 +9,7 @@
 /**@file lp_data/HighsOptions.cpp
  * @brief
  */
-#include "lp_data/HighsOptions.h"
+#include "beers/lp_data/HighsOptions.h"
 
 #include <algorithm>
 #include <cassert>

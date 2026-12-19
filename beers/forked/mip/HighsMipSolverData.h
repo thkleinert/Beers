@@ -44,7 +44,7 @@
 #include "mip/HighsSearch.h"
 #include "mip/HighsSeparation.h"
 #include "parallel/HighsParallel.h"
-#include "presolve/HighsPostsolveStack.h"
+#include "beers/presolve/HighsPostsolveStack.h"
 #include "presolve/HighsSymmetry.h"
 #include "util/HighsTimer.h"
 
