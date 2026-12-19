@@ -14,13 +14,13 @@
 #            file is spelled "beers/presolve/HighsPostsolveStack.h", every
 #            mention of the old path follows, and so does the destination
 #            column of beers/tools/split-manifest.tsv
-#   dir      beers/forked/mip  beers/search
+#   dir      beers/forked/mip  beers/bnb
 #            a move row for every file below the directory, and every
 #            mention of the old directory follows
-#   include  HighsMipSolverData.h  beers/search/HighsMipSolverData.h
+#   include  HighsMipSolverData.h  beers/bnb/HighsMipSolverData.h
 #            #include "old" becomes #include "new" (an include row wins over
 #            the spelling a move row gives)
-#   token    HighsMipSolverData  SearchData
+#   token    HighsMipSolverData  BranchAndBoundData
 #            an identifier on word boundaries, outside string literals of
 #            C, C++ and Python files; all token rows in one pass, the
 #            longest first; the flag "strings" also renames inside string
