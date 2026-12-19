@@ -47,8 +47,18 @@ const plain = (md) =>
 const firstSentence = (text) => {
   // drop history lead-ins such as "Added 2026-10 (issue #3)." or "(The lane had ...)"
   text = text.replace(/^(Added [\d-]+[^.]*\.\s*)/, "").replace(/^\([^)]*\)\s*/, "");
-  const m = text.match(/^(.{30,}?[.;])\s/);
-  let s = m ? m[1] : text;
+  // The first full stop outside brackets, at least 30 characters in: a stop
+  // inside "(...)" or "[...]" does not end the sentence.
+  let s = text, depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "(" || c === "[") depth++;
+    else if ((c === ")" || c === "]") && depth > 0) depth--;
+    else if (c === "." && depth === 0 && i >= 29 && (i + 1 === text.length || /\s/.test(text[i + 1]))) {
+      s = text.slice(0, i + 1);
+      break;
+    }
+  }
   if (s.length > 240) s = s.slice(0, 237).replace(/\s+\S*$/, "") + "…";
   return s;
 };
