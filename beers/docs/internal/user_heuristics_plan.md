@@ -225,7 +225,7 @@ Lazy PADM/greedy/rounding instances are never built when off. Banner row shows i
 | `user_follower_response`, the dual completion | `core/user_heuristic_services.cpp` |
 | `run_user_heuristic`, root slots (`UserHeuristicHost::root_slot_user`, called from `RootHeuristicPass::run_user_slot`), `sepa_round_user`, `user_run_node` | `core/user_heuristic_host.{h,cpp}` |
 | `add_user_heuristic`, `set_builtin_root_heuristics`, node publication for kNode entries | `core/kkt_reformulation.{h,cpp}` |
-| `Solver::add_heuristic`, `Options::builtin_root_heuristics`, banner row, `User heuristics` row | `core/solver.{h,cpp}`, `core/options.hpp` |
+| `Solver::add_heuristic`, option `bilevel_root_heuristics`, banner row, `User heuristics` row | `core/solver.{h,cpp}` |
 | CLI `--no-builtin-root-heur` | `beers/app/command_line.cpp` |
 | `kSolutionSourceBilevelUser` + per-point letter, `HighsCallbackOutput::mip_node_depth`, option `bilevel_root_heuristics` | `beers/bnb/BranchAndBoundData.{h,cpp}`, `beers/bnb/RootPrimal.cpp`, `lp_data/HighsCallback.{h,cpp}`, `lp_data/HighsOptions.h` |
 | Tests | `beers/check/TestUserHeuristics.cpp` (ctest `beers_user_heur_*`) |
