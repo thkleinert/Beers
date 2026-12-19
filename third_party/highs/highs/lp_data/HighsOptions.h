@@ -1,3 +1,4 @@
-// The upstream include path of HighsOptions, whose header is
-// beers/lp_data/HighsOptions.h.
+// Upstream include path of HighsOptions, the solver options: a Beers file
+// that forwards to beers/lp_data/HighsOptions.h.
+// Available under the MIT License; see LICENSE.
 #include "beers/lp_data/HighsOptions.h"
