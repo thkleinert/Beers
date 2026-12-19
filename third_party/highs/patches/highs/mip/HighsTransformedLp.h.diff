@@ -35,7 +35,7 @@
    bool untransform(std::vector<double>& vals, std::vector<HighsInt>& inds,
                     double& rhs, bool integral = false);
  
-   const HighsDomain& getGlobaldom() const { return globaldom_; }
+   const VariableDomain& getGlobaldom() const { return globaldom_; }
 +
 +  void initMultiRowTransform() {
 +    boundTypes.assign(boundTypes.size(), BoundType::kUnused);

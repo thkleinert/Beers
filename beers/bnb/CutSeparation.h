@@ -6,14 +6,14 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/mip/HighsSeparation.h; modified for Beers.
-#ifndef HIGHS_SEPARATION_H_
-#define HIGHS_SEPARATION_H_
+#ifndef BEERS_BNB_CUT_SEPARATION_H_
+#define BEERS_BNB_CUT_SEPARATION_H_
 
 #include <cstdint>
 #include <vector>
 
 #include "mip/HighsCutPool.h"
-#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/LpRelaxation.h"
 #include "mip/HighsSeparator.h"
 
 class BranchAndBound;
@@ -21,23 +21,23 @@ class TreeWorker;
 class HighsImplications;
 class HighsCliqueTable;
 
-class HighsSeparation {
+class CutSeparation {
  public:
-  HighsInt separationRound(HighsDomain& propdomain,
-                           HighsLpRelaxation::Status& status);
+  HighsInt separationRound(VariableDomain& propdomain,
+                           LpRelaxation::Status& status);
 
-  void separate(HighsDomain& propdomain);
+  void separate(VariableDomain& propdomain);
 
-  void setLpRelaxation(HighsLpRelaxation* lp) { this->lp = lp; }
+  void setLpRelaxation(LpRelaxation* lp) { this->lp = lp; }
 
-  HighsSeparation(TreeWorker& mipworker);
+  CutSeparation(TreeWorker& mipworker);
 
   // Fold every separator's (cuts, calls) counters into the aggregate
   // per-name totals on BranchAndBoundData and zero them, so the totals
   // stay exact across the root separation object and the per-worker ones.
   void flushCutStats();
 
-  ~HighsSeparation();
+  ~CutSeparation();
 
  private:
   TreeWorker& mipworker_;
@@ -48,7 +48,7 @@ class HighsSeparation {
   HighsInt cliqueClock;
   std::vector<std::unique_ptr<HighsSeparator>> separators;
   HighsCutSet cutset;
-  HighsLpRelaxation* lp;
+  LpRelaxation* lp;
 };
 
 #endif

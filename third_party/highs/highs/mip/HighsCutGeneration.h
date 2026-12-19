@@ -22,16 +22,16 @@
 #include "util/HighsInt.h"
 #include "util/HighsRandom.h"
 
-class HighsLpRelaxation;
+class LpRelaxation;
 class HighsTransformedLp;
 class HighsCutPool;
-class HighsDomain;
+class VariableDomain;
 
 /// Helper class to compute single-row relaxations from the current LP
 /// relaxation by substituting bounds and aggregating rows
 class HighsCutGeneration {
  private:
-  const HighsLpRelaxation& lpRelaxation;
+  const LpRelaxation& lpRelaxation;
   HighsCutPool& cutpool;
   HighsRandom randgen;
   std::vector<HighsInt> cover;
@@ -78,7 +78,7 @@ class HighsCutGeneration {
   /// generateConflict / finalizeAndAddCut (HighsPathSeparator does exactly
   /// that), so a sticky member would let one entry point inherit another's
   /// setting.
-  bool postprocessCut(const HighsDomain& globaldom, bool skipTinyDrop);
+  bool postprocessCut(const VariableDomain& globaldom, bool skipTinyDrop);
 
   bool preprocessBaseInequality(bool& hasUnboundedInts, bool& hasGeneralInts,
                                 bool& hasContinuous);
@@ -97,7 +97,7 @@ class HighsCutGeneration {
                       bool allowRejectCut = true, bool lpSol = true);
 
  public:
-  HighsCutGeneration(const HighsLpRelaxation& lpRelaxation,
+  HighsCutGeneration(const LpRelaxation& lpRelaxation,
                      HighsCutPool& cutpool);
 
   /// separates the LP solution for the given single row relaxation
@@ -107,8 +107,8 @@ class HighsCutGeneration {
 
   /// generate a conflict from the given proof constraint which cuts of the
   /// given local domain
-  bool generateConflict(const HighsDomain& localdom,
-                        const HighsDomain& globaldom,
+  bool generateConflict(const VariableDomain& localdom,
+                        const VariableDomain& globaldom,
                         std::vector<HighsInt>& proofinds,
                         std::vector<double>& proofvals, double& proofrhs);
 
@@ -125,7 +125,7 @@ class HighsCutGeneration {
   /// caller whose cuts have no clique structure -- e.g. continuous cuts over
   /// KKT variables -- should pass extractCliques = false explicitly rather
   /// than pay the (fruitless) clique extraction.
-  bool finalizeAndAddCut(const HighsDomain& globaldom,
+  bool finalizeAndAddCut(const VariableDomain& globaldom,
                          std::vector<HighsInt>& inds, std::vector<double>& vals,
                          double& rhs, bool skipTinyDrop = false,
                          bool propagate = true, bool extractCliques = true);

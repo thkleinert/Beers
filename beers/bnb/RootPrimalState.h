@@ -68,7 +68,7 @@ struct RootPrimalState {
   // reset it.  addIncumbent runs on the solving thread only (tree workers
   // buffer their points while the parallel lock is on).
   int64_t addinc_calls_ = 0;
-  // Set while the heuristic HighsSearch of complementarityLns runs: that
+  // Set while the heuristic NodeSearch of complementarityLns runs: that
   // search publishes through addIncumbent, whose improved-incumbent branch
   // would re-enter complementarityRootProbe (nested probe pass), and its
   // nodes are not tree nodes, so they must neither fire the node-cadence

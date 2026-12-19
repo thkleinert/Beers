@@ -69,11 +69,11 @@ No structural item is open.
   named after the class (`*Members.cpp` in `beers/bnb`, `beers/lp_data` and
   `beers/presolve`). The member files merge into the class's files or are
   named by concern. A class with a Beers share of 20 % or more drops
-  "Highs" from its name, as `BranchAndBound`, `BranchAndBoundData` and
-  `TreeWorker` do; the rule also covers `HighsSearch`, `HighsNodeQueue`,
-  `HighsDomain`, `HighsLpRelaxation`, `HighsSeparation`, `HighsDebugSol`,
-  `presolve::HPresolve` and `presolve::HighsPostsolveStack`, whose names
-  carry "Highs". `Highs` and the value types (`HighsInt`, `HighsStatus`,
+  "Highs" from its name, as `BranchAndBound`, `BranchAndBoundData`,
+  `TreeWorker`, `NodeSearch`, `NodeQueue`, `VariableDomain`,
+  `LpRelaxation`, `CutSeparation` and `DebugSolution` do; the rule also
+  covers `presolve::HPresolve` and `presolve::HighsPostsolveStack`, whose
+  names carry "Highs". `Highs` and the value types (`HighsInt`, `HighsStatus`,
   `HighsLp`) keep their names.
 - **One options class.** `beers::core::Options` holds the bilevel solver's
   typed settings and forwards a list of `name=value` settings to
@@ -96,7 +96,7 @@ the MIP data's Beers members into files by concern
 registration helpers.
 
 The tree search keeps a queued node's warm start only under the default
-node relaxation: `HighsSearch::queuedStart` and the kept start of a
+node relaxation: `NodeSearch::queuedStart` and the kept start of a
 child (`beers/bnb/SearchMembers.cpp`) ask
 `DefaultNodeRelaxation::startTag` for the tag of a start handle, and a
 handle of another relaxation gives none, so a foreign relaxation's queued
@@ -112,7 +112,7 @@ The row-wise matrix (`ARstart_`, `ARindex_`, `ARvalue_`, `getRow`) stays a
 set of upstream members of `BranchAndBoundData`: upstream and Beers code in
 about 15 files reads them, and `PairValuation` (`beers/bnb/PairValuation.h`)
 views them. The lambda probe's node routine (`lambdaProbeNode`) reads the solver
-through `PairModelView` but changes the node's `HighsDomain`, whose
+through `PairModelView` but changes the node's `VariableDomain`, whose
 propagation reaches the MIP data through the domain's solver pointer, so the
 probe runs only inside a MIP solve.
 
@@ -170,7 +170,7 @@ hold a single line or would have to take upstream's statement with it:
   upstream's statement placed after the re-presolve and before the root
   finalization; the display flag, the probe's
   improving bound and the plain-LP point, one statement each.
-- `HighsSearch::evaluateNode`: the node profile's flag and its timers
+- `NodeSearch::evaluateNode`: the node profile's flag and its timers
   around upstream's propagation, pre-LP, flush, LP solve, commit and
   reduced-cost steps, each wrapped around one upstream statement; the
   lambda-probe flags (`lprobe`, `lprobe_reeval`) and the rejected-leaf
@@ -178,11 +178,11 @@ hold a single line or would have to take upstream's statement with it:
   upper-limit assertion, the parent observation flag and the tight-retry
   condition on upstream's pseudocost observation, conditions on upstream
   statements.
-- `HighsSearch::branch`: the worker and the work tally of the fresh LP,
+- `NodeSearch::branch`: the worker and the work tally of the fresh LP,
   two statements on upstream's LP copy.
-- `HighsDomain::markPropagateUnqueued`: the node-local row bounds read in
+- `VariableDomain::markPropagateUnqueued`: the node-local row bounds read in
   place of the model's, two operands of upstream's statements.
-- `HighsNodeQueue::placeNode`: the node's start and the node-path size,
+- `NodeQueue::placeNode`: the node's start and the node-path size,
   two statements.
 - `TreeWorker::lowerLimits`: the publication of the limits to the
   asynchronous tree, one statement.

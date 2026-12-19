@@ -12,7 +12,7 @@
 #include <set>
 #include <vector>
 
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/VariableDomain.h"
 #include "util/HighsInt.h"
 
 class HighsConflictPool {
@@ -35,7 +35,7 @@ class HighsConflictPool {
   /// vector of deleted conflicts so that their indices can be reused
   std::vector<HighsInt> deletedConflicts_;
 
-  std::vector<HighsDomain::ConflictPoolPropagation*> propagationDomains;
+  std::vector<VariableDomain::ConflictPoolPropagation*> propagationDomains;
 
  public:
   HighsConflictPool(HighsInt agelim, HighsInt softlimit)
@@ -54,13 +54,13 @@ class HighsConflictPool {
     ageDistribution_.resize(agelim_ + 1);
   }
 
-  void addConflictCut(const HighsDomain& domain,
-                      const std::set<HighsDomain::ConflictSet::LocalDomChg>&
+  void addConflictCut(const VariableDomain& domain,
+                      const std::set<VariableDomain::ConflictSet::LocalDomChg>&
                           reasonSideFrontier);
 
   void addReconvergenceCut(
-      const HighsDomain& domain,
-      const std::set<HighsDomain::ConflictSet::LocalDomChg>&
+      const VariableDomain& domain,
+      const std::set<VariableDomain::ConflictSet::LocalDomChg>&
           reconvergenceFrontier,
       const HighsDomainChange& reconvergenceDomchg);
 
@@ -90,11 +90,11 @@ class HighsConflictPool {
     ageDistribution_.resize(agelim_ + 1);
   }
 
-  void addPropagationDomain(HighsDomain::ConflictPoolPropagation* domain) {
+  void addPropagationDomain(VariableDomain::ConflictPoolPropagation* domain) {
     propagationDomains.push_back(domain);
   }
 
-  void removePropagationDomain(HighsDomain::ConflictPoolPropagation* domain) {
+  void removePropagationDomain(VariableDomain::ConflictPoolPropagation* domain) {
     for (HighsInt k = propagationDomains.size() - 1; k >= 0; --k) {
       if (propagationDomains[k] == domain) {
         propagationDomains.erase(propagationDomains.begin() + k);

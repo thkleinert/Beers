@@ -11,7 +11,7 @@
 
 #include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsCutPool.h"
-#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/LpRelaxation.h"
 #include "beers/bnb/BranchAndBound.h"
 
 HighsSeparator::HighsSeparator(const BranchAndBound& mipsolver,
@@ -29,7 +29,7 @@ HighsSeparator::HighsSeparator(const BranchAndBound& mipsolver,
   this->clockIndex = 999;
 }
 
-void HighsSeparator::run(HighsLpRelaxation& lpRelaxation,
+void HighsSeparator::run(LpRelaxation& lpRelaxation,
                          HighsLpAggregator& lpAggregator,
                          HighsTransformedLp& transLp, HighsCutPool& cutpool) {
   ++numCalls;

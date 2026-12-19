@@ -23,10 +23,10 @@
 #include "beers/util/log_layout.hpp"
 #include "beers/bnb/LambdaCleanup.h"
 #include "beers/node/default_node_relaxation.h"
-#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/LpRelaxation.h"
 #include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsPrimalHeuristics.h"
-#include "beers/bnb/HighsSearch.h"
+#include "beers/bnb/NodeSearch.h"
 
 using namespace beers::bnb;
 
@@ -42,7 +42,7 @@ MipHeuristicHook* stockLedgerHook(const BranchAndBoundData& md) {
 // The improving incumbents the stock heuristics publish, by their solution
 // sources (BranchAndBoundData::addIncumbent counts them on the solving
 // thread); `S` is a roundable LP point of an LP the call solves
-// (HighsLpRelaxation::run).  A scope on the master worker counts its points
+// (LpRelaxation::run).  A scope on the master worker counts its points
 // by these, not by the incumbent: a serial RENS or RINS dive queries the
 // heuristic hook at its nodes (possiblyQueryExternalSolutionAtNode), and
 // the node PADM run that may start there publishes under its own letter
@@ -614,8 +614,8 @@ int HighsPrimalHeuristics::complementarityLns(
                 addinc_impr0 = md.counters_.addinc_improving_;
 
   HighsPseudocost pscost(worker.getPseudocost());
-  HighsSearch heur(worker, pscost);
-  HighsDomain& localdom = heur.getLocalDomain();
+  NodeSearch heur(worker, pscost);
+  VariableDomain& localdom = heur.getLocalDomain();
   heur.setHeuristic(true);
   // Publish under CLNS's own letter instead of the generic "H": this dive is
   // a named bilevel lane, and "H" is also every stock HiGHS heuristic.
@@ -683,7 +683,7 @@ int HighsPrimalHeuristics::complementarityLns(
       ++n_pinned;
       continue;
     }
-    localdom.changeBound(p.chg, HighsDomain::Reason::branching());
+    localdom.changeBound(p.chg, VariableDomain::Reason::branching());
     if (!localdom.infeasible()) localdom.propagate();
     if (localdom.infeasible()) {
       localdom.backtrack();
@@ -693,7 +693,7 @@ int HighsPrimalHeuristics::complementarityLns(
     ++n_pinned;
   }
 
-  HighsLpRelaxation heurlp(worker.getLpRelaxation());
+  LpRelaxation heurlp(worker.getLpRelaxation());
   heurlp.setMipWorker(worker);
   heurlp.setProfiling(mipsolver.profiling_);
   heurlp.setObjectiveLimit(worker.upper_limit);
@@ -819,7 +819,7 @@ int HighsPrimalHeuristics::complementarityLns(
     // first dive, so each call processed a node or two and returned
     // kBranched: the rung's work was unchanged but it was split into ~n/2
     // dive() invocations, each repeating the per-dive setup.
-    const HighsSearch::NodeResult r = heur.dive(heur.getLocalNodes() + left);
+    const NodeSearch::NodeResult r = heur.dive(heur.getLocalNodes() + left);
     if (md.upper_bound < ub_seen) {
       ub_seen = md.upper_bound;
       max_dry_nodes = std::max(max_dry_nodes,
@@ -834,11 +834,11 @@ int HighsPrimalHeuristics::complementarityLns(
       death = "at-bound";
       break;
     }
-    if (r == HighsSearch::NodeResult::kOpen) {
+    if (r == NodeSearch::NodeResult::kOpen) {
       death = "limit";
       break;
     }
-    if (r == HighsSearch::NodeResult::kBranched) continue;  // node cap
+    if (r == NodeSearch::NodeResult::kBranched) continue;  // node cap
     if (worker.getGlobalDomain().infeasible()) {
       death = "global-infeasible";
       break;

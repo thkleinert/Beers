@@ -213,11 +213,11 @@ void BranchAndBoundData::originalSpaceViolatedPairs(
 /// residual of the inequality row.  See the header for how this deliberately
 /// differs from complementarityFeasible.
 bool BranchAndBoundData::hasViolatedComplementarityPair(
-    const HighsLpRelaxation& lp) const {
+    const LpRelaxation& lp) const {
   const auto& pairs = mipsolver.model_->bilevel_.pairs;
   const auto& row_pairs = mipsolver.model_->bilevel_.row_pairs;
   if (!mipsolver.model_->bilevel_.hasComplementarityPairs()) return false;
-  const HighsLpRelaxation::Solution sol = lp.getSolution();
+  const LpRelaxation::Solution sol = lp.getSolution();
   // The column loop indexes col_value unguarded while the row loop below
   // checks row_value's length, and that asymmetry looks like an oversight.
   // It was measured 2026-09-09 and it is not one -- do not "harmonise" them

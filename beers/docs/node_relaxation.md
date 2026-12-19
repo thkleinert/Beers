@@ -13,14 +13,14 @@ registry [`beers/node/node_relaxation_registry.{h,cpp}`](../node/node_relaxation
 
 ## 1. What a node relaxation is
 
-Every tree search (`HighsSearch`) owns one `beers::NodeRelaxation`. It is the object the
+Every tree search (`NodeSearch`) owns one `beers::NodeRelaxation`. It is the object the
 search asks for the relaxation of the node it is at: solve it, give me the bound and the
 point, give me the lambda to rank the pair branching candidates with, take these cut rows.
 The search solves no node LP of its own; the one exception is the fresh LP it builds for a
 node whose relaxation could not decide it (the recovery and the all-fixed path, section 3),
 and that LP is wrapped in a temporary `DefaultNodeRelaxation` too.
 
-`DefaultNodeRelaxation` is the joint LP: one `HighsLpRelaxation` over (x, y, lambda,
+`DefaultNodeRelaxation` is the joint LP: one `LpRelaxation` over (x, y, lambda,
 slacks) plus the cut rows, the worker's LP (`mipdata->lps[k]`), which it wraps without
 owning, and the lambda clean-up worker (`bilevel_dual_cleanup`), which it owns. It is the
 reference: a relaxation that forwards every call to it gives the default's tree exactly
@@ -54,7 +54,7 @@ outcome (`NodeSolveOutcome`) says:
 | `objective`, `point` | the point and its objective; the objective feeds the pseudocosts and the node estimate |
 | `point_attains_bound` | no point of your relaxation is better than `point` |
 | `duals` | what the point's lambda entries mean: `kAbsent`, `kPartial` (your own lambda system), `kJointFeasible` (the whole point satisfies every model row and every cut row you hold) |
-| `fractional` | the integral columns fractional at the point, as `HighsLpRelaxation::getFractionalIntegers` reports them |
+| `fractional` | the integral columns fractional at the point, as `LpRelaxation::getFractionalIntegers` reports them |
 | `iterations`, `work` | simplex iterations and LP work units of this solve |
 
 Whenever the status is "solved", `point` and `fractional` are non-null. The outcome and
@@ -137,7 +137,7 @@ implementation the search stays correct through these rules:
   (the local bounds include cutoff-conditional tightenings).
 - **Dual reductions.** `reduceDomainWithDuals` may add only bound changes valid for every
   point of the node better than the upper limit. It may also mark the domain infeasible
-  (`HighsDomain::markInfeasible`) when it proves that no such point exists: the search then
+  (`VariableDomain::markInfeasible`) when it proves that no such point exists: the search then
   closes the node as domain-infeasible (tree weight credited, a cutoff observation on the
   parent's branching, no conflict from a reasonless infeasibility). The default does so
   when its dual feasible LP objective already passes the upper limit, which a reported bound
@@ -206,7 +206,7 @@ complete classification. Refused rows remain in the pool and can still propagate
 
 Every pool row is globally valid. Each row arrives with one in-LP reference of its pool:
 release it with `mipdata.cutpools[cuts.cutpools[i]].lpCutRemoved(cuts.cutindices[i],
-mipdata.parallelLockActive())` when you drop a kept row, as `HighsLpRelaxation::performAging` does. Refused rows are released by the
+mipdata.parallelLockActive())` when you drop a kept row, as `LpRelaxation::performAging` does. Refused rows are released by the
 seam at once. A refused row stays in its pool: it keeps propagating on the domains, ages by
 the pool's own rule and is offered again at the next separation, so refusing rows can only
 weaken your bound.
@@ -258,8 +258,8 @@ class HelloNodeRelaxation : public beers::NodeRelaxation {
   explicit HelloNodeRelaxation(std::unique_ptr<beers::NodeRelaxation> inner)
       : inner_(std::move(inner)) {}
   const char* name() const override { return "hello"; }
-  void syncDomain(HighsDomain& d) override { inner_->syncDomain(d); }
-  void resetToGlobalDomain(const HighsDomain& d) override {
+  void syncDomain(VariableDomain& d) override { inner_->syncDomain(d); }
+  void resetToGlobalDomain(const VariableDomain& d) override {
     inner_->resetToGlobalDomain(d);
   }
   void setCutoff(double c) override { inner_->setCutoff(c); }
@@ -286,7 +286,7 @@ class HelloNodeRelaxation : public beers::NodeRelaxation {
   const std::vector<double>* reducedCosts() const override {
     return inner_->reducedCosts();
   }
-  double degeneracyFactor(const HighsDomain& d) const override {
+  double degeneracyFactor(const VariableDomain& d) const override {
     return inner_->degeneracyFactor(d);
   }
   void reduceDomainWithDuals(const beers::DualReductionContext& c) override {
@@ -315,7 +315,7 @@ class HelloNodeRelaxation : public beers::NodeRelaxation {
   double averageSolveIterations() const override {
     return inner_->averageSolveIterations();
   }
-  HighsLpRelaxation* jointLp() override { return inner_->jointLp(); }
+  LpRelaxation* jointLp() override { return inner_->jointLp(); }
   std::unique_ptr<beers::NodeRelaxation> clone(
       const beers::NodeRelaxationSetup& setup) const override {
     return std::unique_ptr<beers::NodeRelaxation>(

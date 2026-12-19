@@ -123,7 +123,7 @@ corners supply both regimes as standing rows.
   to becoming the default.  The cut-pool "protected cut" machinery that
   existed only to serve it (`HighsCutPool::setProtected`/`isProtected`, the
   aging exemptions in `HighsCutPool::performAging` /
-  `HighsLpRelaxation::performAging` / `removeObsoleteRows`, and the
+  `LpRelaxation::performAging` / `removeObsoleteRows`, and the
   force-selection pre-loop in `HighsCutPool::separate`) was removed with it.
   See `beers/bnb/SdRootAggregate.cpp`.
 - The root-block LP deliberately has NO time cap: it is solved cold,

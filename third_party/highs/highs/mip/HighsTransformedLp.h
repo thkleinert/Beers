@@ -22,14 +22,14 @@
 #include "util/HighsInt.h"
 #include "util/HighsSparseVectorSum.h"
 
-class HighsLpRelaxation;
+class LpRelaxation;
 
 /// Helper class to compute single-row relaxations from the current LP
 /// relaxation by substituting bounds and aggregating rows
 class HighsTransformedLp {
  private:
-  const HighsLpRelaxation& lprelaxation;
-  const HighsDomain& globaldom_;
+  const LpRelaxation& lprelaxation;
+  const VariableDomain& globaldom_;
 
   std::vector<std::pair<HighsInt, HighsImplications::VarBound>> bestVub;
   std::vector<std::pair<HighsInt, HighsImplications::VarBound>> bestVlb;
@@ -49,9 +49,9 @@ class HighsTransformedLp {
   HighsSparseVectorSum vectorsum;
 
  public:
-  HighsTransformedLp(const HighsLpRelaxation& lprelaxation,
+  HighsTransformedLp(const LpRelaxation& lprelaxation,
                      HighsImplications& implications,
-                     const HighsDomain& globaldom);
+                     const VariableDomain& globaldom);
 
   double boundDistance(HighsInt col) const { return boundDist[col]; }
 
@@ -77,7 +77,7 @@ class HighsTransformedLp {
   bool untransform(std::vector<double>& vals, std::vector<HighsInt>& inds,
                    double& rhs, bool integral = false);
 
-  const HighsDomain& getGlobaldom() const { return globaldom_; }
+  const VariableDomain& getGlobaldom() const { return globaldom_; }
 
   void initMultiRowTransform() {
     boundTypes.assign(boundTypes.size(), BoundType::kUnused);

@@ -5,7 +5,7 @@
 
 #include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
-#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/LpRelaxation.h"
 #include "beers/bnb/BranchAndBound.h"
 #include "beers/bnb/BranchAndBoundData.h"
 
@@ -50,12 +50,12 @@ void recovery(bool expire) {
   std::printf("recovery expire=%d status=%d resident=%d\n",
               int(expire), int(status), int(lp.currentLpStatus()));
   if (expire) {
-    check(status == HighsLpRelaxation::Status::kError,
+    check(status == LpRelaxation::Status::kError,
           "expired recovery cannot publish a bound");
     check(lp.currentLpStatus() == LpStatus::kIterationLimit,
           "expired recovery preserves the limited simplex state");
   } else {
-    check(status == HighsLpRelaxation::Status::kOptimal,
+    check(status == LpRelaxation::Status::kOptimal,
           "positive-budget recovery reaches the known LP optimum");
     double objective = owner.getLp().offset_;
     for (HighsInt j = 0; j < owner.getLp().num_col_; ++j)

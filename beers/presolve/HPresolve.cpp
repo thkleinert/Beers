@@ -1398,7 +1398,7 @@ HPresolve::Result HPresolve::shrinkProblem(
   if (mipsolver != nullptr) {
     mipsolver->mipdata_->rowMatrixSet = false;
     mipsolver->mipdata_->objectiveFunction = HighsObjectiveFunction(*mipsolver);
-    mipsolver->mipdata_->getDomain() = HighsDomain(*mipsolver);
+    mipsolver->mipdata_->getDomain() = VariableDomain(*mipsolver);
     mipsolver->mipdata_->cliquetable.rebuild(model->num_col_, postsolve_stack,
                                              mipsolver->mipdata_->getDomain(),
                                              newColIndex, newRowIndex);
@@ -1880,7 +1880,7 @@ HPresolve::Result HPresolve::dominatedColumns(
 
 HPresolve::Result HPresolve::prepareProbing(
     HighsPostsolveStack& postsolve_stack, bool& firstCall) {
-  HighsDomain& domain = mipsolver->mipdata_->getDomain();
+  VariableDomain& domain = mipsolver->mipdata_->getDomain();
   HighsCliqueTable& cliquetable = mipsolver->mipdata_->cliquetable;
 
   HPRESOLVE_CHECKED_CALL(shrinkProblem(postsolve_stack));
@@ -1949,7 +1949,7 @@ HPresolve::Result HPresolve::finaliseProbing(
     HighsPostsolveStack& postsolve_stack, bool firstCall,
     HighsInt& numVarsFixed, HighsInt& numBndsTightened,
     HighsInt& numVarsSubstituted, HighsInt& liftedNonZeros) {
-  HighsDomain& domain = mipsolver->mipdata_->getDomain();
+  VariableDomain& domain = mipsolver->mipdata_->getDomain();
   HighsCliqueTable& cliquetable = mipsolver->mipdata_->cliquetable;
 
   cliquetable.cleanupFixed(domain);
@@ -2060,7 +2060,7 @@ HPresolve::Result HPresolve::runProbing(HighsPostsolveStack& postsolve_stack) {
     return prepareResult;
   }
 
-  HighsDomain& domain = mipsolver->mipdata_->getDomain();
+  VariableDomain& domain = mipsolver->mipdata_->getDomain();
   HighsCliqueTable& cliquetable = mipsolver->mipdata_->cliquetable;
   HighsImplications& implications = mipsolver->mipdata_->implications;
 
@@ -2330,7 +2330,7 @@ HPresolve::Result HPresolve::liftingForProbing(
   // al. (2019) Presolve Reductions in Mixed Integer Programming. INFORMS
   // Journal on Computing 32(2):473-506.
   HighsCliqueTable& cliquetable = mipsolver->mipdata_->cliquetable;
-  const HighsDomain& domain = mipsolver->mipdata_->getDomain();
+  const VariableDomain& domain = mipsolver->mipdata_->getDomain();
 
   // collect best lifting opportunity for each row in a vector
   typedef std::pair<HighsCliqueTable::CliqueVar, double> liftingvar;
@@ -5979,7 +5979,7 @@ HPresolve::Result HPresolve::enumerateSolutions(
     return prepareResult;
   }
 
-  HighsDomain& domain = mipsolver->mipdata_->getDomain();
+  VariableDomain& domain = mipsolver->mipdata_->getDomain();
   HighsCliqueTable& cliquetable = mipsolver->mipdata_->cliquetable;
 
   typedef std::tuple<double, double, HighsInt, HighsInt, uint32_t> candidateRow;
@@ -6373,14 +6373,14 @@ HPresolve::Result HPresolve::enumerateSolutions(
         // tighten lower bound
         domain.changeBound(HighsBoundType::kLower, col,
                            worstCaseLowerBound[col],
-                           HighsDomain::Reason::unspecified());
+                           VariableDomain::Reason::unspecified());
         HPRESOLVE_CHECKED_CALL(handleInfeasibility(domain.infeasible()));
       }
       if (worstCaseUpperBound[col] < domain.col_upper_[col]) {
         // tighten upper bound
         domain.changeBound(HighsBoundType::kUpper, col,
                            worstCaseUpperBound[col],
-                           HighsDomain::Reason::unspecified());
+                           VariableDomain::Reason::unspecified());
         HPRESOLVE_CHECKED_CALL(handleInfeasibility(domain.infeasible()));
       }
       // clean up

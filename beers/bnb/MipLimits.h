@@ -15,7 +15,7 @@
 #include <atomic>
 #include <cstdint>
 
-#include "beers/bnb/HighsNodeQueue.h"
+#include "beers/bnb/NodeQueue.h"
 
 class HighsTimer;
 
@@ -43,13 +43,13 @@ struct MipLimits {
   // open nodes instead of `nodequeue`: the tree driver attaches them to
   // this tally for the loop's duration, so the tree memory limit sees them
   // while the workers run (asyncTreeMemoryReached, read by
-  // HighsSearch::checkLocalLimits) and at every check of memoryStop.
+  // NodeSearch::checkLocalLimits) and at every check of memoryStop.
   // async_retained_bytes_: the workers' LP solver state the limit adds,
   // recounted by the main thread at the loop's start and at every pause.
   // async_memory_reached_: a worker saw the estimate reach the limit; the
   // next memoryStop raises the stop even when the frontier the workers
   // dropped at the stop brought the estimate back below it.
-  HighsNodeQueue::SharedTally async_queue_tally_;
+  NodeQueue::SharedTally async_queue_tally_;
   bool async_queue_tally_live_ = false;
   std::atomic<int64_t> async_retained_bytes_{0};
   mutable std::atomic<bool> async_memory_reached_{false};

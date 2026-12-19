@@ -7,8 +7,8 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/mip/HighsNodeQueue.h; modified for Beers.
 
-#ifndef HIGHS_NODE_QUEUE_H_
-#define HIGHS_NODE_QUEUE_H_
+#ifndef BEERS_BNB_NODE_QUEUE_H_
+#define BEERS_BNB_NODE_QUEUE_H_
 
 #include <atomic>
 #include <cassert>
@@ -25,10 +25,10 @@
 #include "util/HighsCDouble.h"
 #include "util/HighsRbTree.h"
 
-class HighsDomain;
-class HighsLpRelaxation;
+class VariableDomain;
+class LpRelaxation;
 
-class HighsNodeQueue {
+class NodeQueue {
  public:
   // Running totals over several queues that one thread each mutates while
   // other threads read the totals (the asynchronous tree's worker queues:
@@ -96,7 +96,7 @@ class HighsNodeQueue {
   void checkGlobalBounds(HighsInt col, double lb, double ub, double feastol,
                          HighsCDouble& treeweight);
 
-  // Path tree.  A node's raw stack (HighsDomain::domchgstack_, every change
+  // Path tree.  A node's raw stack (VariableDomain::domchgstack_, every change
   // on its root path, superseded ones included) is held by a chain of
   // segments, each the stretch [rawBegin, rawEnd) of the stack it was built
   // from, compacted: per side only its last entry in the stretch.  Every
@@ -110,7 +110,7 @@ class HighsNodeQueue {
   //
   // The search remembers the chain of the last stack it queued (PathCache)
   // and the stack itself; the domain reports the lowest stack length since
-  // then (HighsDomain::takeStackFloor), and the floor rises over the entries
+  // then (VariableDomain::takeStackFloor), and the floor rises over the entries
   // popped and pushed again equal.  A segment of the chain whose stretch
   // ends at or below that floor holds the new stack's stretch; the one
   // the floor falls inside is split there (splitRebuild); the rest of the
@@ -119,7 +119,7 @@ class HighsNodeQueue {
   // and no node of its own absorbs the child (mergeOnlyChild), so a chain
   // nothing branches off any more is stored compacted as a whole.
   struct PathCache {
-    const HighsNodeQueue* queue = nullptr;
+    const NodeQueue* queue = nullptr;
     // the chain of segments of the last stack queued (segment id and uid)
     struct Ord {
       int32_t seg;
@@ -138,7 +138,7 @@ class HighsNodeQueue {
   // reduction (getReducedDomainChangeStack), every pop with the stack the
   // node was queued with, and the per-column index with the open nodes'
   // stacks (validateIndex), and aborts on a mismatch.
-  double emplaceLocalNode(HighsDomain& localdom, PathCache& cache,
+  double emplaceLocalNode(VariableDomain& localdom, PathCache& cache,
                           HighsInt frozenBranchings, double lower_bound,
                           double estimate, HighsInt depth, LpStartTag start);
 
@@ -255,9 +255,9 @@ class HighsNodeQueue {
   std::unordered_map<int64_t, std::pair<std::vector<HighsDomainChange>,
                                         std::vector<HighsInt>>>
       checkRef_;
-  void appendCompacted(const HighsDomain& dom, int32_t sid, HighsInt a,
+  void appendCompacted(const VariableDomain& dom, int32_t sid, HighsInt a,
                        HighsInt b);
-  int32_t splitRebuild(const HighsDomain& dom, int32_t x, HighsInt p);
+  int32_t splitRebuild(const VariableDomain& dom, int32_t x, HighsInt p);
   SegEntry makeEntry(int32_t seg, int32_t idx, const HighsDomainChange& chg,
                      bool chain, bool hasPred, double predVal);
   void releaseRaw(int32_t seg);
@@ -294,7 +294,7 @@ class HighsNodeQueue {
   std::vector<uint32_t> extStamps_;
   uint32_t extStamp_ = 0;
   std::vector<size_t> extUsed_;
-  void deduceGlobalBounds(HighsDomain& globaldomain, int64_t anyNode,
+  void deduceGlobalBounds(VariableDomain& globaldomain, int64_t anyNode,
                           size_t numopennodes);
 
   // setSharedTally: the attached tally and what this queue added to it
@@ -360,7 +360,7 @@ class HighsNodeQueue {
 
   // Moves every node of src here, keeping the prefixes its nodes share
   // (each of src's path-tree segments is copied once); src ends empty.
-  void absorb(HighsNodeQueue& src);
+  void absorb(NodeQueue& src);
 
   double emplaceNode(std::vector<HighsDomainChange>&& domchgs,
                      std::vector<HighsInt>&& branchings, double lower_bound,
@@ -387,7 +387,7 @@ class HighsNodeQueue {
     return countBelow(colUpperRecs_[col], val);
   }
 
-  double pruneInfeasibleNodes(HighsDomain& globaldomain, double feastol);
+  double pruneInfeasibleNodes(VariableDomain& globaldomain, double feastol);
 
   double pruneNode(int64_t nodeId);
 
@@ -448,10 +448,10 @@ class HighsNodeQueue {
   // node slots, segments and records; an O(queue) walk), for the
   // BEERS_NODE_STACK_STATS report.
   double heapBytes() const;
-  ~HighsNodeQueue();
-  HighsNodeQueue() = default;
-  HighsNodeQueue(HighsNodeQueue&&) = default;
-  HighsNodeQueue& operator=(HighsNodeQueue&&) = default;
+  ~NodeQueue();
+  NodeQueue() = default;
+  NodeQueue(NodeQueue&&) = default;
+  NodeQueue& operator=(NodeQueue&&) = default;
 
   int64_t numActiveNodes() const {
     return nodes.size() - freeslots.size() - numSuboptimal;

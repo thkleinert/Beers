@@ -5,10 +5,10 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsLpRelaxation written for Beers: the face-canonical point
+// Members of LpRelaxation written for Beers: the face-canonical point
 // of the optimal face (the branching-point strategy's face LPs).  The members
-// of HiGHS origin are in beers/bnb/HighsLpRelaxation.cpp.
-#include "beers/bnb/HighsLpRelaxation.h"
+// of HiGHS origin are in beers/bnb/LpRelaxation.cpp.
+#include "beers/bnb/LpRelaxation.h"
 
 #include <algorithm>
 #include <atomic>
@@ -31,7 +31,7 @@
 #include "beers/lp_iface/LpRequestDump.h"
 #include "lp_data/HighsSolve.h"
 #include "mip/HighsCutPool.h"
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/VariableDomain.h"
 #include "beers/bnb/BranchAndBound.h"
 #include "beers/bnb/BranchAndBoundData.h"
 #include "beers/bnb/TreeWorker.h"
@@ -43,7 +43,7 @@
 #include "beers/util/CondVarWait.h"
 #include "util/HighsHash.h"
 
-bool HighsLpRelaxation::faceCanonicalPoint(const std::vector<double>& cost,
+bool LpRelaxation::faceCanonicalPoint(const std::vector<double>& cost,
                                            double dtol,
                                            HighsInt iteration_limit,
                                            std::vector<double>& out,
@@ -157,7 +157,7 @@ bool HighsLpRelaxation::faceCanonicalPoint(const std::vector<double>& cost,
                            t0, depth);
 }
 
-const HighsLpRelaxation::FaceLaneEnv& HighsLpRelaxation::faceLaneEnv() {
+const LpRelaxation::FaceLaneEnv& LpRelaxation::faceLaneEnv() {
   static const FaceLaneEnv env = [] {
     FaceLaneEnv f;
     f.stats = ::beers::util::beers_env_on("BEERS_FACE_CANON_STATS", false);
@@ -168,14 +168,14 @@ const HighsLpRelaxation::FaceLaneEnv& HighsLpRelaxation::faceLaneEnv() {
 
 // A face solve whose node is not one level below the previous face solve's
 // node: a backtrack or a queue pop.
-bool HighsLpRelaxation::faceJump(HighsInt depth) const {
+bool LpRelaxation::faceJump(HighsInt depth) const {
   return depth >= 0 && face_.prev_depth >= 0 && depth != face_.prev_depth + 1;
 }
 
 // A dive whose face moved as much as after a jump: bound edits on more than
 // a quarter of the columns and rows, the cleanup lane's own full-edit
 // threshold.
-bool HighsLpRelaxation::faceMoved(HighsInt num_edits, HighsInt ncol,
+bool LpRelaxation::faceMoved(HighsInt num_edits, HighsInt ncol,
                                   HighsInt nrow) {
   return 4 * (int64_t)num_edits > (int64_t)ncol + nrow;
 }
@@ -188,7 +188,7 @@ bool HighsLpRelaxation::faceMoved(HighsInt num_edits, HighsInt ncol,
 // lets a simplex solver with a resident cleanup solver answer it (the
 // engine's cleanup lane: sparse beers::lp::Edits, the object's own solve
 // otherwise).
-bool HighsLpRelaxation::faceCanonicalLane(
+bool LpRelaxation::faceCanonicalLane(
     const std::vector<double>& cost, double obj0, const double* model_cost,
     HighsInt iteration_limit, std::vector<double>& out, FaceCanonStats& stats,
     std::chrono::steady_clock::time_point t0, HighsInt depth) {

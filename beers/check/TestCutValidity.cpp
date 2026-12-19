@@ -46,7 +46,7 @@
 ///            too.  Domain exclusions are NOT asserted on even here: once
 ///            the incumbent equals the optimum, cutoff reductions may
 ///            legitimately exclude THIS optimal point while keeping
-///            another (the HighsDebugSol caveat).
+///            another (the DebugSolution caveat).
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -284,7 +284,7 @@ main(int argc, char** argv)
         // Exclusions at the optimum are NOT asserted on: once the incumbent
         // matches the optimum, cutoff-driven reductions may legitimately
         // exclude THIS optimal point while keeping another (the documented
-        // HighsDebugSol caveat).  Corruption that moves the optimum is
+        // DebugSolution caveat).  Corruption that moves the optimum is
         // caught by the reference-optimum assertion above instead.
         if (nexcl > 0)
           std::printf("note: optimum lane -C %s: %zu cut(s) reported "

@@ -25,7 +25,7 @@ class HighsPathSeparator : public HighsSeparator {
   HighsRandom randgen;
 
  public:
-  void separateLpSolution(HighsLpRelaxation& lpRelaxation,
+  void separateLpSolution(LpRelaxation& lpRelaxation,
                           HighsLpAggregator& lpAggregator,
                           HighsTransformedLp& transLp,
                           HighsCutPool& cutpool) override;

@@ -7,7 +7,7 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/ComplementarityBranching.cpp
  * @brief Complementarity pair branching: the engine side
- * (HighsSearch::complementarityBranch, HighsSearch::openComplementaritySibling)
+ * (NodeSearch::complementarityBranch, NodeSearch::openComplementaritySibling)
  * and the policy side (built-in rules, stages, registry).  Overview and the
  * how-to for new policies: ComplementarityBranching.h.
  */
@@ -27,12 +27,12 @@
 #include "beers/util/log_layout.hpp"
 #include "io/HighsIO.h"
 #include "beers/lp_data/HighsOptions.h"
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/VariableDomain.h"
 #include "beers/bnb/LambdaCleanup.h"
 #include "beers/bnb/BranchAndBound.h"
 #include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsPseudocost.h"
-#include "beers/bnb/HighsSearch.h"
+#include "beers/bnb/NodeSearch.h"
 
 namespace beers {
 namespace bnb {
@@ -355,7 +355,7 @@ std::string complementarityBranchingCheckOptions(const HighsOptions& options) {
 }
 
 // ====================================================================
-// Engine side (HighsSearch members; see ComplementarityBranching.h).
+// Engine side (NodeSearch members; see ComplementarityBranching.h).
 // ====================================================================
 namespace {
 
@@ -386,7 +386,7 @@ std::unique_ptr<ComplementarityBranchingPolicy> createConfiguredPolicy(
 
 // Does the primal-tight child of `pv` strictly tighten the local domain?
 bool primalChildTightens(
-    const HighsDomain& localdom,
+    const VariableDomain& localdom,
     const ComplementarityPairValue& pv) {
   if (pv.is_row)
     return !(pv.row_boundtype == HighsBoundType::kLower
@@ -398,7 +398,7 @@ bool primalChildTightens(
 }
 
 ComplBranchCandidate makeCandidate(
-    const HighsDomain& localdom, HighsInt pair_index,
+    const VariableDomain& localdom, HighsInt pair_index,
     const ComplementarityPairValue& pv, bool pin_flipped) {
   ComplBranchCandidate c;
   c.pair_index = pair_index;
@@ -419,7 +419,7 @@ ComplBranchCandidate makeCandidate(
 // Candidate construction for one pair (both candidate loops of
 // complementarityBranch): appends pair i's candidate to `out` when it fails
 // the leaf test and its children strictly tighten the local domain.
-void tryAddCandidate(const HighsDomain& localdom, HighsInt i,
+void tryAddCandidate(const VariableDomain& localdom, HighsInt i,
                      ComplementarityPairValue pairval,
                      double feastol,
                      std::vector<ComplBranchCandidate>& out) {
@@ -436,7 +436,7 @@ void tryAddCandidate(const HighsDomain& localdom, HighsInt i,
   //
   // Indexing localdom directly is safe: a `valid` pair value has already
   // established `primal_col < colvalue.size()` and `row + 1 <
-  // ARstart_.size()`, and HighsDomain's bound arrays are copies of the
+  // ARstart_.size()`, and VariableDomain's bound arrays are copies of the
   // model's, so they are exactly numCol / numRow.
   bool pin_flipped = false;
   if (pairval.is_row) {
@@ -565,7 +565,7 @@ bool faceCanonPoint(const BranchAndBound& mipsolver, ComplBranchPointLp& lp,
 
 HighsInt countViolatedPairs(const BranchAndBoundData& mipdata,
                             const std::vector<double>& x,
-                            const HighsDomain& localdom) {
+                            const VariableDomain& localdom) {
   HighsInt n = 0;
   for (HighsInt i = 0; i < mipdata.pairValuation().numPairs(); ++i) {
     const auto pv = mipdata.pairValuation().value(i, x, &localdom);
@@ -659,7 +659,7 @@ constexpr HighsInt kAutoMinCoupledRows = 2;
 // node's domain, which belongs to the calling search (the global domain may
 // change under concurrent searches).
 HighsInt countUnboundedPairDuals(const BranchAndBound& mipsolver,
-                                 const HighsDomain& dom) {
+                                 const VariableDomain& dom) {
   const auto& lb = dom.col_lower_;
   const auto& ub = dom.col_upper_;
   const HighsInt ncol = (HighsInt)lb.size();
@@ -899,11 +899,11 @@ std::unique_ptr<ComplementarityBranchingPointStrategy> createConfiguredStrategy(
 // The face-LP statistics go to `stats` (the node's tally, below).
 class JointLpPointService : public ComplBranchPointLp {
  public:
-  JointLpPointService(HighsLpRelaxation& lp, HighsInt depth,
-                      HighsLpRelaxation::FaceCanonStats& stats)
+  JointLpPointService(LpRelaxation& lp, HighsInt depth,
+                      LpRelaxation::FaceCanonStats& stats)
       : lp_(lp), depth_(depth), stats_(stats) {}
   bool optimal() const override {
-    return lp_.getStatus() == HighsLpRelaxation::Status::kOptimal;
+    return lp_.getStatus() == LpRelaxation::Status::kOptimal;
   }
   double effort() const override { return lp_.effort(); }
   bool faceOptimum(const std::vector<double>& cost, double dual_tolerance,
@@ -914,9 +914,9 @@ class JointLpPointService : public ComplBranchPointLp {
   }
 
  private:
-  HighsLpRelaxation& lp_;
+  LpRelaxation& lp_;
   HighsInt depth_;
-  HighsLpRelaxation::FaceCanonStats& stats_;
+  LpRelaxation::FaceCanonStats& stats_;
 };
 
 // One node's branching-point statistics, added to the solve's
@@ -951,7 +951,7 @@ class BranchPointTally {
     strategy_.outcome(o);
   }
   void resolved() { ++resolved_; }
-  HighsLpRelaxation::FaceCanonStats lp;
+  LpRelaxation::FaceCanonStats lp;
 
  private:
   ComplBranchPointStats& sink_;
@@ -977,7 +977,7 @@ namespace {
 // primal-tight child (no side flip here -- a pair whose pin side is already
 // at the reference is not branchable).
 bool rejectedPairBranchable(
-    const HighsDomain& localdom,
+    const VariableDomain& localdom,
     const ComplementarityPairValue& pv) {
   if (!pv.valid || pv.dual_col < 0) return false;
   if (!(localdom.col_upper_[pv.dual_col] > 0.0)) return false;
@@ -991,7 +991,7 @@ bool rejectedPairBranchable(
 
 using namespace beers::bnb;
 
-void HighsSearch::filterBranchableRejectedPairs(
+void NodeSearch::filterBranchableRejectedPairs(
     const std::vector<double>& sol) {
   const BranchAndBoundData& mipdata = *mipsolver.mipdata_;
   const HighsInt numpairs = mipdata.pairValuation().numPairs();
@@ -1005,7 +1005,7 @@ void HighsSearch::filterBranchableRejectedPairs(
   rejectedLeafPairs_.resize(keep);
 }
 
-bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
+bool NodeSearch::complementarityBranch(NodeData& currnode, double childLb,
                                         NodeResult& result) {
   if (!mipsolver.model_->bilevel_.hasComplementarityPairs())
     return false;
@@ -1036,7 +1036,7 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
   {
     // Without a joint LP the strategy has no LP service and proposes the
     // node point.
-    HighsLpRelaxation* joint = relaxation_->jointLp();
+    LpRelaxation* joint = relaxation_->jointLp();
     std::unique_ptr<JointLpPointService> point_lp;
     if (joint)
       point_lp.reset(
@@ -1304,7 +1304,7 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
   return false;
 }
 
-void HighsSearch::applyPairBranching(NodeData& currnode,
+void NodeSearch::applyPairBranching(NodeData& currnode,
                                      const ComplBranchCandidate& pick,
                                      double childLb) {
   // See ComplBranchCandidate::no_pseudocost: a branching point equal to
@@ -1343,7 +1343,7 @@ void HighsSearch::applyPairBranching(NodeData& currnode,
   currnode.other_child_lb = childLb;
 }
 
-bool HighsSearch::branchOnOpenPair(NodeData& currnode, double childLb) {
+bool NodeSearch::branchOnOpenPair(NodeData& currnode, double childLb) {
   if (!mipsolver.model_->bilevel_.hasComplementarityPairs())
     return false;
   const BranchAndBoundData& mipdata = *mipsolver.mipdata_;
@@ -1372,7 +1372,7 @@ bool HighsSearch::branchOnOpenPair(NodeData& currnode, double childLb) {
   return false;
 }
 
-bool HighsSearch::openComplementaritySibling(NodeData& currnode) {
+bool NodeSearch::openComplementaritySibling(NodeData& currnode) {
   if (currnode.compl_sibling_col == -1) return false;
   // CONTRACT: the second child of a complementarity branch fixes the
   // sibling (dual) variable -- NEVER the integer-complement flip, which

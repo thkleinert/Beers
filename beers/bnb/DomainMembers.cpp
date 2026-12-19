@@ -5,11 +5,11 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsDomain written for Beers: complementarity propagation and
+// Members of VariableDomain written for Beers: complementarity propagation and
 // its pair adjacency, row-bound changes, the clearing of the propagation
 // queues, the two-sided row scan and the anchored scans of long rows of
 // propagation, and the infeasibility test of an upper-bound change.  The
-// members of HiGHS origin are in beers/bnb/HighsDomain.cpp.
+// members of HiGHS origin are in beers/bnb/VariableDomain.cpp.
 #include <algorithm>
 #include <atomic>
 #include <cassert>
@@ -26,12 +26,12 @@
 #include "mip/HighsConflictPool.h"
 #include "mip/HighsCutPool.h"
 #include "beers/bnb/CutSafety.h"
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/VariableDomain.h"
 #include "beers/bnb/BranchAndBoundData.h"
 
 using namespace beers::bnb;
 
-void HighsDomain::clearPropagationQueues() {
+void VariableDomain::clearPropagationQueues() {
   for (HighsInt row : propagateinds_) propagateflags_[row] = 0;
   propagateinds_.clear();
   for (auto& cutpoolprop : cutpoolpropagation) {
@@ -46,7 +46,7 @@ void HighsDomain::clearPropagationQueues() {
   }
 }
 
-double HighsDomain::doChangeRowBound(const HighsDomainChange& boundchg,
+double VariableDomain::doChangeRowBound(const HighsDomainChange& boundchg,
                                      bool complmarks) {
   // boundchg.column is a row index here.  Row-bound tightenings do not alter
   // column activities; they constrain the row and are flushed to the LP (and,
@@ -78,7 +78,7 @@ double HighsDomain::doChangeRowBound(const HighsDomainChange& boundchg,
   return oldbound;
 }
 
-void HighsDomain::complEnsureAdjacency() {
+void VariableDomain::complEnsureAdjacency() {
   const auto& pairs = mipsolver->model_->bilevel_.pairs;
   const auto& row_pairs = mipsolver->model_->bilevel_.row_pairs;
   const HighsInt numCol = mipsolver->numCol();
@@ -188,7 +188,7 @@ void HighsDomain::complEnsureAdjacency() {
   complQueue_.rebuilt(std::move(adj), (HighsInt)domchgstack_.size());
 }
 
-bool HighsDomain::propagateComplementarity() {
+bool VariableDomain::propagateComplementarity() {
   const auto& pairs = mipsolver->model_->bilevel_.pairs;
   const auto& row_pairs = mipsolver->model_->bilevel_.row_pairs;
   if (!mipsolver->model_->bilevel_.hasComplementarityPairs()) return false;
@@ -197,7 +197,7 @@ bool HighsDomain::propagateComplementarity() {
   // its sweep, which it may consume again): from here on only entries pushed
   // after it returns are known to have their marks set.
   struct MarksLiveOnExit {
-    HighsDomain& d;
+    VariableDomain& d;
     ~MarksLiveOnExit() {
       d.complQueue_.marksLiveFrom((HighsInt)d.domchgstack_.size());
     }
@@ -545,7 +545,7 @@ bool HighsDomain::propagateComplementarity() {
   return changed;
 }
 
-void HighsDomain::debugCheckStoredConflict(
+void VariableDomain::debugCheckStoredConflict(
     const HighsDomainChange* entries, HighsInt len,
     HighsInt numUnweakenedLeading) const {
   mipsolver->mipdata_->debugSolution.checkStoredConflict(entries, len,
@@ -562,7 +562,7 @@ void HighsDomain::debugCheckStoredConflict(
 // instruments (BEERS_PROP_ROW_SKIP_SHADOW, BEERS_PROP_FUSED_CAPACITY_SHADOW),
 // which therefore also check this identity.
 
-void HighsDomain::propagateRowBoth(
+void VariableDomain::propagateRowBoth(
     const HighsInt* Rindex, const double* Rvalue, HighsInt Rlen, double Rupper,
     const HighsCDouble& minactivity, HighsInt ninfmin, double Rlower,
     const HighsCDouble& maxactivity, HighsInt ninfmax,
@@ -700,7 +700,7 @@ constexpr bool kAnchorAssert = true;
 #endif
 }  // namespace
 
-void HighsDomain::anchoredRowShadowCheck(HighsInt row, bool upscan,
+void VariableDomain::anchoredRowShadowCheck(HighsInt row, bool upscan,
                                          bool loscan, double cap,
                                          HighsInt ucol, HighsInt lcol) const {
   const double feastol = mipsolver->mipdata_->feastol;
@@ -734,8 +734,8 @@ void HighsDomain::anchoredRowShadowCheck(HighsInt row, bool upscan,
   assert(same);
 }
 
-// Anchored scans of long model rows: see AnchoredRow in HighsDomain.h.
-bool HighsDomain::anchoredRowScan(HighsInt row, bool propRowBoth,
+// Anchored scans of long model rows: see AnchoredRow in VariableDomain.h.
+bool VariableDomain::anchoredRowScan(HighsInt row, bool propRowBoth,
                                   HighsDomainChange* boundchgs,
                                   HighsInt& nup, HighsInt& nlo) {
   const double feastol = mipsolver->mipdata_->feastol;
@@ -799,7 +799,7 @@ bool HighsDomain::anchoredRowScan(HighsInt row, bool propRowBoth,
   return true;
 }
 
-bool HighsDomain::anchoredRowLookup(HighsInt row, const AnchoredRow& a,
+bool VariableDomain::anchoredRowLookup(HighsInt row, const AnchoredRow& a,
                                     bool upscan, bool loscan, double& cap,
                                     HighsInt& ucol, double& uval,
                                     HighsInt& lcol, double& lval) const {
@@ -874,7 +874,7 @@ bool HighsDomain::anchoredRowLookup(HighsInt row, const AnchoredRow& a,
   return true;
 }
 
-void HighsDomain::anchoredRowRebuild(HighsInt row, AnchoredRow& a) {
+void VariableDomain::anchoredRowRebuild(HighsInt row, AnchoredRow& a) {
   const HighsInt T = domchgstack_.size();
   const HighsInt start = mipsolver->mipdata_->ARstart_[row];
   const HighsInt end = mipsolver->mipdata_->ARstart_[row + 1];
@@ -955,7 +955,7 @@ void HighsDomain::anchoredRowRebuild(HighsInt row, AnchoredRow& a) {
   anchoredMaxQ_ = std::max(anchoredMaxQ_, q);
 }
 
-bool HighsDomain::upperBoundChangeInfeasible(HighsInt col,
+bool VariableDomain::upperBoundChangeInfeasible(HighsInt col,
                                              double newub) const {
   const HighsLp& mip = *mipsolver->model_;
   const double oldub = col_upper_[col];

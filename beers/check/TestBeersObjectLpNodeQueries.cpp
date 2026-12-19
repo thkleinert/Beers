@@ -1,8 +1,8 @@
 // An LP on its own solver object (BeersObjectLp): the queries the node LP
-// (HighsLpRelaxation) uses, against a raw Highs.
+// (LpRelaxation) uses, against a raw Highs.
 #include "BeersObjectLpTestSupport.hpp"
 
-// ---- The queries the node LP (HighsLpRelaxation) uses ---------------------
+// ---- The queries the node LP (LpRelaxation) uses ---------------------
 
 
 TEST_CASE("LpIfaceLiveSolveState", "[lp_iface]") {

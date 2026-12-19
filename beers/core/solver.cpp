@@ -39,7 +39,7 @@
 #include <beers/util/env_snapshot.h>
 #include <beers/util/log_layout.hpp>
 #include "beers/lp_iface/LpRouteTally.h"
-#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/LpRelaxation.h"
 #include "beers/bnb/ComplementarityBranching.h"
 #include "beers/util/MemoryProbe.h"
 
@@ -788,7 +788,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
         {
           std::string methods;
           for (const std::string& m :
-               HighsLpRelaxation::rootLpMethods(resolved, effective_threads))
+               LpRelaxation::rootLpMethods(resolved, effective_threads))
             methods += (methods.empty() ? "" : ", ") + m;
           beers::util::log_out() << lg::log_row("Root LP", methods);
         }

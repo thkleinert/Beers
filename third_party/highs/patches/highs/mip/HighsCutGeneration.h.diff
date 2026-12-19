@@ -12,13 +12,13 @@
  
    double scale(double val);
  
--  bool postprocessCut(const HighsDomain& globaldom);
+-  bool postprocessCut(const VariableDomain& globaldom);
 +  /// \p skipTinyDrop is a per-call policy, NOT solver state: one
 +  /// HighsCutGeneration object is reused across generateCut /
 +  /// generateConflict / finalizeAndAddCut (HighsPathSeparator does exactly
 +  /// that), so a sticky member would let one entry point inherit another's
 +  /// setting.
-+  bool postprocessCut(const HighsDomain& globaldom, bool skipTinyDrop);
++  bool postprocessCut(const VariableDomain& globaldom, bool skipTinyDrop);
  
    bool preprocessBaseInequality(bool& hasUnboundedInts, bool& hasGeneralInts,
                                  bool& hasContinuous);
@@ -39,7 +39,7 @@
 +  /// caller whose cuts have no clique structure -- e.g. continuous cuts over
 +  /// KKT variables -- should pass extractCliques = false explicitly rather
 +  /// than pay the (fruitless) clique extraction.
-   bool finalizeAndAddCut(const HighsDomain& globaldom,
+   bool finalizeAndAddCut(const VariableDomain& globaldom,
                           std::vector<HighsInt>& inds, std::vector<double>& vals,
 -                         double& rhs);
 +                         double& rhs, bool skipTinyDrop = false,
