@@ -8,7 +8,9 @@
 #
 # Row kinds, one example each (columns separated by tabs):
 #   file     beers/mip/HighsRootPrimal.cpp  beers/mip/RootPrimal.cpp
-#            rename in place; every mention of the base name follows
+#            rename in place; every mention of the base name follows,
+#            apart from one in an upstream path of the manifest's source
+#            column (highs/mip/X.cpp names the upstream file)
 #   move     beers/forked/presolve/HighsPostsolveStack.h  beers/presolve/HighsPostsolveStack.h
 #            move across directories; every include line that reaches the
 #            file is spelled "beers/presolve/HighsPostsolveStack.h", every
