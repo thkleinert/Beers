@@ -56,8 +56,9 @@ do not introduce new templates in `beers/`. Its index aliases use
 `int`; a migration to `HighsInt` is a separate decision.
 
 A class of HiGHS origin keeps its HiGHS name unless its Beers share is
-20 % or more; then it drops "Highs" from its name. The rule, how the share
-is measured, and the table of old and new names are in
+20 % or more; then it drops its HiGHS prefix ("Highs", or the "H" of the
+presolve class) and takes a name that says what it is. The rule, how the
+share is measured, and the table of old and new names are in
 [third_party/highs/VENDORED.md](third_party/highs/VENDORED.md) ("Names of
 the classes of HiGHS origin"); a rename goes through
 `beers/tools/rename-map.tsv`.

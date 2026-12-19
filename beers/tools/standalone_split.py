@@ -777,9 +777,10 @@ The manifest names the place of each.
 
 ## Names of the classes of HiGHS origin
 
-A class of HiGHS origin whose Beers share is 20 % or more drops "Highs" from
-its name; a class below 20 % keeps its HiGHS name.  The Beers share is the
-number of Beers lines of the class divided by all its lines.  Beers lines are
+A class of HiGHS origin whose Beers share is 20 % or more drops its HiGHS
+prefix from its name ("Highs", or the "H" of `HPresolve`) and takes a name
+that says what it is; a class below 20 % keeps its HiGHS name.  The Beers
+share is the number of Beers lines of the class divided by all its lines.  Beers lines are
 the lines added or rewritten against v1.15.1 in the class's own files plus
 the lines of its Beers member files (the `*Members.cpp` files and the files by
 concern that hold its member functions); all lines of the class are the lines
