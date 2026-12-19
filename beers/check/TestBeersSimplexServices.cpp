@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/check/BeersTestLp.h"
 #include "beers/lp_iface/BeersSimplex.h"
 #include "catch.hpp"

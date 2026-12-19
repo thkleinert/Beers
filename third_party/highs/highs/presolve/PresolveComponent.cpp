@@ -11,7 +11,7 @@
 
 #include "presolve/PresolveComponent.h"
 
-#include "presolve/HPresolve.h"
+#include "beers/presolve/HPresolve.h"
 
 HighsStatus PresolveComponent::init(const HighsLp& lp, HighsTimer& timer,
                                     bool mip) {

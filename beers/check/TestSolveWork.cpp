@@ -15,7 +15,7 @@
 #include <string>
 
 #include "beers/lp_data/FeatureControlTable.h"
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/data/aux_lp.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "TestUtil.hpp"

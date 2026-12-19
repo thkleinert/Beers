@@ -27,7 +27,7 @@
 #include "mip/HighsDomain.h"
 #include "beers/mip/LambdaCleanupTrace.h"
 #include "beers/mip/PairModelView.h"
-#include "lp_data/HighsOptions.h"
+#include "beers/lp_data/HighsOptions.h"
 #include "util/HighsTimer.h"
 
 namespace beers {

@@ -119,7 +119,7 @@ token	HighsLambdaProbe	LambdaProbe
 token	HighsRelaxedStat	RelaxedStat
 token	HighsSdCapBoundCuts	SdCapBoundCuts
 token	HighsTreeSearchDriver	TreeSearchDriver
-# Beers types nested in HighsLp (beers/forked/lp_data/HighsLp.h).
+# Beers types nested in HighsLp (beers/lp_data/HighsLp.h).
 token	HighsBilevelAnnotations	BilevelAnnotations
 token	HighsBilevelPrepTime	BilevelPrepTime
 token	HighsBilevelFollowerObjective	BilevelFollowerObjective
@@ -172,3 +172,22 @@ token	HighsMipHeuristicCallPoint	MipHeuristicCallPoint
 token	HIGHS_DOMAIN_FORCE_INLINE	BEERS_FORCE_INLINE
 # The template of the temporary MPS file of beers/data/model_ops.cpp.
 token	highs_mps_XXXXXX	beers_mps_XXXXXX	strings
+# The upstream files Beers owns of lp_data and presolve, with the simplex
+# interface of the Highs object beside them.  Highs.h, HighsLp.h and
+# HighsOptions.h keep their upstream spellings in the vendored block, which
+# reaches them through forwarding headers at their upstream paths, and in
+# the files of FORWARD_INCLUDE_ALLOWLIST in standalone_split.py.
+move	beers/forked/Highs.h	beers/lp_data/Highs.h	outside=third_party/
+move	beers/forked/lp_data/BeersSimplexSolver.cpp	beers/lp_data/BeersSimplexSolver.cpp
+move	beers/forked/lp_data/BeersSimplexSolver.h	beers/lp_data/BeersSimplexSolver.h
+move	beers/forked/lp_data/Highs.cpp	beers/lp_data/Highs.cpp
+move	beers/forked/lp_data/HighsInterface.cpp	beers/lp_data/HighsInterface.cpp
+move	beers/forked/lp_data/HighsLp.h	beers/lp_data/HighsLp.h	outside=third_party/
+move	beers/forked/lp_data/HighsOptions.cpp	beers/lp_data/HighsOptions.cpp
+move	beers/forked/lp_data/HighsOptions.h	beers/lp_data/HighsOptions.h	outside=third_party/
+move	beers/forked/lp_data/HighsSimplex.cpp	beers/lp_data/HighsSimplex.cpp
+move	beers/forked/lp_data/HighsSimplex.h	beers/lp_data/HighsSimplex.h
+move	beers/forked/presolve/HPresolve.cpp	beers/presolve/HPresolve.cpp
+move	beers/forked/presolve/HPresolve.h	beers/presolve/HPresolve.h
+move	beers/forked/presolve/HighsPostsolveStack.cpp	beers/presolve/HighsPostsolveStack.cpp
+move	beers/forked/presolve/HighsPostsolveStack.h	beers/presolve/HighsPostsolveStack.h

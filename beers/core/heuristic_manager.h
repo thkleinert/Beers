@@ -49,7 +49,7 @@
 #include <unordered_set>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 
 #include <beers/core/bilevel_greedy.h>

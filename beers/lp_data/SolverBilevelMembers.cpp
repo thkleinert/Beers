@@ -10,9 +10,9 @@
 // follower objective and free duals, preparation time, driver model) and
 // the MIP heuristic hook; and the remap of the annotations through a column
 // or row deletion (beers/lp_data/BilevelAnnotationDeletion.h).  The forked
-// beers/forked/lp_data/Highs.cpp and HighsInterface.cpp keep the upstream
+// beers/lp_data/Highs.cpp and HighsInterface.cpp keep the upstream
 // members.
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 
 #include <cmath>
 #include <vector>

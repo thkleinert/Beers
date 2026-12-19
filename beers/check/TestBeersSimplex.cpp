@@ -18,12 +18,12 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "util/HighsUtils.h"
 #include "beers/lp_iface/BeersSimplex.h"
 #include "beers/lp_iface/LpRouteTally.h"
 #include "catch.hpp"
-#include "lp_data/HighsSimplex.h"
+#include "beers/lp_data/HighsSimplex.h"
 #include "lp_data/HighsSolution.h"
 #include "lp_data/HighsLpSolverObject.h"
 #include "lp_data/HighsModelUtils.h"

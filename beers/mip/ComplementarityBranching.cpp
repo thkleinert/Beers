@@ -26,7 +26,7 @@
 #include "beers/util/env_flag.hpp"
 #include "beers/util/log_layout.hpp"
 #include "io/HighsIO.h"
-#include "lp_data/HighsOptions.h"
+#include "beers/lp_data/HighsOptions.h"
 #include "mip/HighsDomain.h"
 #include "beers/mip/LambdaCleanup.h"
 #include "mip/HighsMipSolver.h"

@@ -25,7 +25,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/lp/Env.h"
 #include "beers/lp/Timers.h"
 #include "beers/lp/DualSimplex.h"

@@ -59,16 +59,17 @@ No structural item is open.
 
 ## Architecture and library
 
-- **The directory `beers/forked` and the names of its classes.** The
-  classes of HiGHS origin that Beers changed sit in `beers/forked`, together
-  with a few Beers files of the same purpose (`BeersSimplexSolver`,
-  `CutSafety`), while the other Beers files of that purpose sit in
-  `beers/lp_data`, `beers/presolve` and `beers/mip`; many of their Beers
-  member functions sit in member files named after the class
-  (`*Members.cpp` in `beers/mip`, `beers/lp_data` and `beers/presolve`).
-  The files move into the tree by purpose (`beers/lp_data`,
-  `beers/presolve`, and `beers/mip`, which becomes `beers/bnb`), the member
-  files merge into the class's files or are named by concern, and a class
+- **The directory `beers/forked/mip` and the names of the classes of
+  HiGHS origin.** The MIP classes of HiGHS origin that Beers changed sit in
+  `beers/forked/mip`, together with the Beers cut helpers (`CutSafety`,
+  `CutSense`), while the other Beers files of that purpose sit in
+  `beers/mip`; the solver object with its options and model type sits in
+  `beers/lp_data`, presolve and the postsolve stack in `beers/presolve`.
+  Many of their Beers member functions sit in member files named after the
+  class (`*Members.cpp` in `beers/mip`, `beers/lp_data` and
+  `beers/presolve`). The files of `beers/forked/mip` and `beers/mip` move to
+  `beers/bnb`, the member files merge into the class's files or are named
+  by concern, and a class
   with a Beers share of 20 % or more drops "Highs" from its name
   (`HighsMipSolver` becomes `BranchAndBound`, `HighsMipSolverData`
   `BranchAndBoundData`, `HighsDomain` `VariableDomain`, and so on). `Highs`

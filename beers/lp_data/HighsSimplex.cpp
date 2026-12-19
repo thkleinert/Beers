@@ -1,8 +1,8 @@
 // The built-in simplex (HEkk) behind BeersSimplexSolver
 // Available under the MIT License; see LICENSE.
-#include "lp_data/HighsSimplex.h"
+#include "beers/lp_data/HighsSimplex.h"
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/lp_iface/LpRouteTally.h"
 #include "lp_data/HighsSolution.h"
 #include "simplex/HApp.h"

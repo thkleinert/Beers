@@ -19,7 +19,7 @@
 #include "mip/HighsMipSolverData.h"
 #include "parallel/HighsCombinable.h"
 #include "parallel/HighsParallel.h"
-#include "presolve/HighsPostsolveStack.h"
+#include "beers/presolve/HighsPostsolveStack.h"
 #include "util/HighsSplay.h"
 
 #define ADD_ZERO_WEIGHT_VARS

@@ -6,7 +6,7 @@
 #include <memory>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
 #include "mip/HighsDomain.h"
 #include "mip/HighsMipSolver.h"

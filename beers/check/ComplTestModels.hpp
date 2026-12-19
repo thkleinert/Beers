@@ -12,7 +12,7 @@
 #include <utility>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 
 namespace compl_test_models {
 

@@ -45,7 +45,7 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/lp/DualSimplex.h"
 #include "beers/lp/Env.h"
 #include "beers/lp/Timers.h"

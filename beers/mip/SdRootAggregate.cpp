@@ -21,7 +21,7 @@
 #include <type_traits>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "mip/CutSafety.h"
 #include "mip/HighsLpRelaxation.h"
 #include "mip/CutSense.h"

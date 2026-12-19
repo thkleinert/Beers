@@ -13,7 +13,7 @@
 
 #include "lp_data/HighsInfo.h"
 #include "lp_data/HighsOptions.h"
-#include "lp_data/BeersSimplexSolver.h"
+#include "beers/lp_data/BeersSimplexSolver.h"
 #include "simplex/HEkk.h"
 
 class HighsLpSolverObject {

@@ -21,7 +21,7 @@ every patched upstream file.
 | **Base** | HiGHS v1.15.1, `04024d701` (ERGO-Code/HiGHS, merge of PR #3127) |
 | **Last upstream sync** | `608932cfb`; every commit after it is fork work |
 | **Ports** | single fixes ported from later releases, recorded in [`PORTS.md`](PORTS.md) |
-| **Forked files** | the upstream files Beers changed most live in [`beers/forked/`](../../beers/forked) and are Beers code, not patches |
+| **Forked files** | the upstream files Beers changed most live in [`beers/lp_data/`](../../beers/lp_data), [`beers/presolve/`](../../beers/presolve) and [`beers/forked/mip/`](../../beers/forked/mip) and are Beers code, not patches |
 
 ```bash
 git diff 04024d701 HEAD      # the fork, exactly: the base is an ancestor of HEAD
@@ -45,11 +45,14 @@ solver sources), `check/` (upstream's unit tests and test instances), `extern/`
 `LICENSE.txt`, `THIRD_PARTY_NOTICES.md` and `Version.txt`.  It compiles into
 the one library together with `beers/`.
 
-The upstream files the fork changed most are Beers code under `beers/forked/`,
-with their HiGHS names, next to the simplex interface of the solver object
-(`beers/forked/lp_data/HighsSimplex.{h,cpp}` and `BeersSimplexSolver.{h,cpp}`)
+The upstream files the fork changed most are Beers code with their HiGHS
+names: the solver object with its options and model type in `beers/lp_data/`,
+presolve and the postsolve stack in `beers/presolve/`, and the MIP solver in
+`beers/forked/mip/`.  Next to them are the simplex interface of the solver
+object (`beers/lp_data/HighsSimplex.{h,cpp}` and `BeersSimplexSolver.{h,cpp}`)
 and the cut helpers that vendored, forked and Beers files include
-(`beers/forked/mip/CutSafety.{h,cpp}` and `CutSense.h`).
+(`beers/forked/mip/CutSafety.{h,cpp}` and `CutSense.h`).  The manifest names
+the place of each.
 
 | Where the explanations live | |
 |---|---|
@@ -101,10 +104,10 @@ into a check.
 ## The vendored block
 
 Every file here is verbatim v1.15.1, carries a patch recorded below, is a file
-or is a file of v1.16.0; the Beers-written headers vendored files include live
-in `beers/forked/`.  [`patches/`](patches) holds one
-unified diff per patched file, against the v1.15.1 file of the same upstream
-path.  The manifest [`beers/tools/split-manifest.tsv`](../../beers/tools/split-manifest.tsv)
+of v1.16.0 or is a forwarding header (listed below); the forked and
+Beers-written headers vendored files include live at the destinations the
+manifest names.  [`patches/`](patches) holds one unified diff per patched
+file, against the v1.15.1 file of the same upstream path.  The manifest [`beers/tools/split-manifest.tsv`](../../beers/tools/split-manifest.tsv)
 lists every file with its class.
 
 Regenerate this file and the patches after changing a vendored file:
@@ -144,9 +147,9 @@ branch has the split layout.  After each develop-to-ports merge:
 
 ## Includes of Beers headers
 
-A vendored file includes vendored headers and the forked headers of
-`beers/forked/`, never another `beers/` header, literally or through a relative
-path.  The exceptions, kept by the check:
+A vendored file includes vendored headers and the forked and Beers-written
+headers of the manifest (classes F and N), never another `beers/` header,
+literally or through a relative path.  The exceptions, kept by the check:
 
 - `check/TestMain.cpp` includes `beers/lp_data/FeatureControlTable.h`
 
@@ -318,6 +321,31 @@ path.  The exceptions, kept by the check:
 | `highs/util/HighsUtils.h` | 5 | 83 | termIsZero declaration; removed the value-distribution, scatter-data, percentage and matrix-sparsity analysis; removed getNorm2 (no caller) |
 | `highs/util/stringutil.cpp` | 110 | 17 | speedup of the free-format MPS reader: character-set table scanning |
 | `highs/util/stringutil.h` | 4 | 20 | first_word helper for single-pass scanning; removed joinString and the text table's numColumns and sortRows (no caller) |
+
+## Mechanical renames
+
+The rename map [`beers/tools/rename-map.tsv`](../../beers/tools/rename-map.tsv)
+applies to this block too.  Each patch above is taken against the v1.15.1 file
+with the map applied, so it shows only the real changes; a file that differs
+from v1.15.1 by the map alone has no patch and is listed below the table.
+Generated from the map: the rows that change at least one vendored file.
+
+| kind | old name | new name | flags | vendored files |
+|---|---|---|---|---:|
+| move | `beers/forked/presolve/HPresolve.h` | `beers/presolve/HPresolve.h` | - | 3 |
+| move | `beers/forked/presolve/HighsPostsolveStack.h` | `beers/presolve/HighsPostsolveStack.h` | - | 2 |
+
+Files verbatim up to the rename map (class R in the manifest):
+
+- `highs/presolve/HPresolveTest.cpp`
+
+## Forwarding headers
+
+Files at the upstream path of a forked file whose whole content is one include of the Beers header, so that upstream's spelling of the include keeps working.
+
+- `highs/Highs.h` includes `beers/lp_data/Highs.h`
+- `highs/lp_data/HighsLp.h` includes `beers/lp_data/HighsLp.h`
+- `highs/lp_data/HighsOptions.h` includes `beers/lp_data/HighsOptions.h`
 
 ## Files from v1.16.0
 

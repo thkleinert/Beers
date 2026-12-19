@@ -9,7 +9,7 @@
 
 #include <cmath>
 
-#include "presolve/HighsPostsolveStack.h"
+#include "beers/presolve/HighsPostsolveStack.h"
 
 namespace beers {
 namespace mip {

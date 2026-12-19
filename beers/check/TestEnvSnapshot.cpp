@@ -41,7 +41,7 @@
 #include <string>
 #include <thread>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 
 namespace {
 using beers_test::check;

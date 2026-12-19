@@ -15,7 +15,7 @@
 #ifndef BEERS_HEURISTIC_OPTIONS_H
 #define BEERS_HEURISTIC_OPTIONS_H 1
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 
 #include <beers/util/feature_controls.h>
 

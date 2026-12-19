@@ -27,7 +27,7 @@
 #include "beers/mip/LambdaCleanup.h"
 #include "beers/mip/MipHeuristicHook.h"
 #include "mip/HighsMipSolverData.h"
-#include "presolve/HighsPostsolveStack.h"
+#include "beers/presolve/HighsPostsolveStack.h"
 
 using beers::mip::internalHeuristicCandidate;
 using beers::mip::reportCandidate;

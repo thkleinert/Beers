@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "catch.hpp"
 
 const bool dev_run = false;

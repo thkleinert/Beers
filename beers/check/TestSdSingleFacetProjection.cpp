@@ -26,7 +26,7 @@
 #include <cstdio>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/mip/SdRootAggregate.h"
 #include "TestUtil.hpp"
 

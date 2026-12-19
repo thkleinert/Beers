@@ -46,7 +46,7 @@
 #include <beers/data/model_builder.h>
 #include <beers/data/model_ops.h>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "catch.hpp"
 
 namespace {

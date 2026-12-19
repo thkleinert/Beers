@@ -34,7 +34,7 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/lp_data/EnvironmentCheck.h"
 #include "beers/lp_data/RetiredEnvironment.h"
 #include "beers/core/feature_control_banner.h"

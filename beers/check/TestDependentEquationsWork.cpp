@@ -43,7 +43,7 @@
 #include <utility>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
 
 namespace {

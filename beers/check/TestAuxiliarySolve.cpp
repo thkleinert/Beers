@@ -17,7 +17,7 @@
 #include <string>
 #include <thread>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "catch.hpp"
 #include "beers/check/BeersTestLp.h"
 #include "beers/lp_iface/AuxiliarySolve.h"

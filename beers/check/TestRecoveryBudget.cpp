@@ -3,7 +3,7 @@
 // and the resident LP status proves that no subsequent solve overwrote it.
 #include <cmath>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
 #include "mip/HighsLpRelaxation.h"
 #include "mip/HighsMipSolver.h"

@@ -1,7 +1,8 @@
 # ctest beers_install_consumer: install the build tree into a fresh prefix,
 # check that the installed headers are self-contained
 # (check_installed_headers.py), build beers/examples/bilevel_user_heuristic.cpp
-# against the install tree through find_package(beers) and run it.
+# and install_consumer/highs_spellings.cpp against the install tree through
+# find_package(beers) and run both.
 #
 # cmake -DBUILD_DIR=... -DSOURCE_DIR=... -DWORK_DIR=... -DPYTHON=...
 #       -DCXX_COMPILER=... -DGENERATOR=... -DINSTANCE=... -P <this file>
@@ -52,4 +53,10 @@ if(NOT _last_output MATCHES "leader-bound-walk: [1-9][0-9]* call")
   message("${_last_output}")
   message(FATAL_ERROR "the example ran without a call of its heuristic")
 endif()
+find_program(_spellings highs_spellings PATHS "${_consumer}"
+             PATH_SUFFIXES Release NO_DEFAULT_PATH)
+if(NOT _spellings)
+  message(FATAL_ERROR "the consumer build made no highs_spellings")
+endif()
+_run("upstream spellings run" "${_spellings}")
 message("install consumer: built and ran against ${_prefix}")

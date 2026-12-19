@@ -22,7 +22,7 @@
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunused-parameter"
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #pragma clang diagnostic pop
 
 #include <beers/util/feature_controls.h>

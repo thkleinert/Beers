@@ -3,7 +3,7 @@
 #ifndef LP_DATA_HIGHS_SIMPLEX_H_
 #define LP_DATA_HIGHS_SIMPLEX_H_
 
-#include "lp_data/BeersSimplexSolver.h"
+#include "beers/lp_data/BeersSimplexSolver.h"
 
 class HEkk;
 

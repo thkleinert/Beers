@@ -3,7 +3,7 @@
 // there is no QP solver.  The model is that of upstream's case of the same
 // name in check/TestQpSolver.cpp of HiGHS 1.16.
 // Available under the MIT License; see LICENSE.
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "catch.hpp"
 #include "model/HighsHessian.h"
 

@@ -56,7 +56,7 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/mip/ProbePass.h"
 #include "TestUtil.hpp"
 #include "mip/HighsDomain.h"

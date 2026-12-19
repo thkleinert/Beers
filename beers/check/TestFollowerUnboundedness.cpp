@@ -4,7 +4,7 @@
 #include "beers/core/solver.h"
 #include "beers/core/kkt_reformulation.h"
 #include "beers/core/kkt_model.h"
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
 #include "beers/lp_iface/LpSolverTypes.h"
 #include "beers/lp_iface/LpRouteTally.h"

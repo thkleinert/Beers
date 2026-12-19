@@ -21,7 +21,7 @@
 #include <vector>
 
 #include "beers/mip/PairValuation.h"
-#include "lp_data/HighsLp.h"
+#include "beers/lp_data/HighsLp.h"
 #include "util/HighsInt.h"
 
 class HighsOptions;

@@ -95,6 +95,17 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The HiGHS files Beers owns of `lp_data` and `presolve` live in
+  `beers/lp_data/` and `beers/presolve/` (`beers/forked/` keeps the MIP
+  files). Installed headers: `HPresolve.h` and `HighsPostsolveStack.h` move
+  from `include/highs/presolve/` to `include/beers/presolve/`,
+  `HighsSimplex.h` and `BeersSimplexSolver.h` from `include/highs/lp_data/`
+  to `include/beers/lp_data/`; `include/highs/Highs.h`,
+  `include/highs/lp_data/HighsLp.h` and `include/highs/lp_data/HighsOptions.h`
+  forward to the headers under `include/beers/lp_data/`. A program that
+  includes `presolve/HPresolve.h`, `presolve/HighsPostsolveStack.h`,
+  `lp_data/HighsSimplex.h` or `lp_data/BeersSimplexSolver.h` spells them
+  `beers/presolve/...` and `beers/lp_data/...`.
 - The stock HiGHS heuristics draw the heuristic ledger: each call is
   admitted (floor 0.1, cap 1 effort-s as its sub-MIPs' LP iteration limit)
   and charged its sub-MIPs' work, priced as a PADM MIP block solve, plus its

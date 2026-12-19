@@ -13,7 +13,7 @@
 #include <algorithm>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "check/SpecialLps.h"
 #include "catch.hpp"
 

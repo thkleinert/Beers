@@ -10,7 +10,7 @@
  */
 #include "beers/mip/PairRestartState.h"
 
-#include "lp_data/HighsLp.h"
+#include "beers/lp_data/HighsLp.h"
 #include "mip/HighsDomain.h"
 
 namespace beers {

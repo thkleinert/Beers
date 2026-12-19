@@ -31,7 +31,7 @@
 #include <vector>
 
 #include "beers/lp_data/FeatureControlTable.h"
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/lp/DualSimplex.h"
 
 #include "TestUtil.hpp"

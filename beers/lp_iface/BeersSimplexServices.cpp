@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/lp_iface/BeersSimplex.h"
 
 bool BeersSimplex::hasInvert() const {

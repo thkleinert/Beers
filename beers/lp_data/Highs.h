@@ -19,7 +19,7 @@
 #include "lp_data/HighsCallback.h"
 #include "lp_data/HighsLpUtils.h"
 #include "lp_data/HighsRunData.h"
-#include "lp_data/BeersSimplexSolver.h"
+#include "beers/lp_data/BeersSimplexSolver.h"
 #include "lp_data/HighsSolutionDebug.h"
 #include "model/HighsModel.h"
 #include "presolve/PresolveComponent.h"

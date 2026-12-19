@@ -3,7 +3,7 @@
 #include "TestUtil.hpp"
 #include "beers/mip/LambdaCleanup.h"
 #include "beers/node/cut_handover.h"
-#include "lp_data/HighsLp.h"
+#include "beers/lp_data/HighsLp.h"
 
 using namespace beers::mip;
 

@@ -24,7 +24,7 @@
 
 #include "beers/lp_iface/BeersLpEditLog.h"
 #include "beers/lp_iface/LpSolverTypes.h"
-#include "lp_data/BeersSimplexSolver.h"
+#include "beers/lp_data/BeersSimplexSolver.h"
 #include "lp_data/HStruct.h"
 #include "simplex/SimplexStruct.h"
 

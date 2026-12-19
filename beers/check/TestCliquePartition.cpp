@@ -45,7 +45,7 @@
 #include <vector>
 
 #include "../extern/pdqsort/pdqsort.h"
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
 #include "mip/HighsCliqueTable.h"
 #include "mip/HighsMipSolver.h"

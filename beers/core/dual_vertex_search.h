@@ -38,7 +38,7 @@
 #include <string>
 #include <vector>
 
-#include <Highs.h>
+#include <beers/lp_data/Highs.h>
 
 #include "beers/lp_iface/BeersObjectLp.h"
 

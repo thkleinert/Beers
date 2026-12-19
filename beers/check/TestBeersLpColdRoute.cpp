@@ -14,13 +14,13 @@
 #include <vector>
 
 #include "beers/lp_data/FeatureControlTable.h"
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/check/BeersLpTestKernel.h"
 #include "beers/check/LpRouteTestSupport.hpp"
 #include "beers/lp_iface/BeersLpRoute.h"
 #include "beers/lp_iface/LpRouteTally.h"
 #include "beers/lp/Decline.h"
-#include "lp_data/HighsSimplex.h"
+#include "beers/lp_data/HighsSimplex.h"
 
 namespace {
 using Composite = BeersLpKernel;

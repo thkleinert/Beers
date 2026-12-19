@@ -47,7 +47,7 @@
 #include "mip/HighsRedcostFixing.h"
 #include "mip/MipTimer.h"
 #include "parallel/HighsParallel.h"
-#include "presolve/HPresolve.h"
+#include "beers/presolve/HPresolve.h"
 #include "util/HighsIntegers.h"
 
 using namespace beers::mip;

@@ -1003,7 +1003,7 @@ and one merged-blocked bad fix in a single session.
 
 # propagation_hardening narrative moved from core presolve source comments
 
-## Scratch-floor margin: measured amplification (from beers/forked/presolve/HPresolve.cpp, complementarityBoundTighten / freshImpliedBounds)
+## Scratch-floor margin: measured amplification (from beers/presolve/HPresolve.cpp, complementarityBoundTighten / freshImpliedBounds)
 
 The scratch floor (`lb = max(lb, scratchLb[col])`) is left UNMARGINED because
 scratchLb/Ub can be the result of up to complFbbtRounds() rounds of chained
@@ -1017,7 +1017,7 @@ activity or one-hop residual, the well-understood amplification model already
 validated at the node level, and is margined (feastol * max(1, 10*row_scale),
 scaled by 1/|val| for per-column candidates).
 
-## Row-nonbinding certificate: review history of the scratch half (from beers/forked/presolve/HPresolve.cpp, complementarityBoundTighten, row-pair rules)
+## Row-nonbinding certificate: review history of the scratch half (from beers/presolve/HPresolve.cpp, complementarityBoundTighten, row-pair rules)
 
 The SCRATCH half of the row-nonbinding test is deliberately left at bare
 `eps`, NOT given the scale-aware margin.  Caught in review: an earlier version
@@ -1038,7 +1038,7 @@ column-pair deduction into excluding eps-complementary optima on
 big-M-coefficient rows exactly as it did at the node level, and unlike there
 the presolve fixing is PERMANENT (cannot be backtracked).
 
-## Row-pin-active certificate: why the near-equality half stays at bare eps (from beers/forked/presolve/HPresolve.cpp, complementarityBoundTighten, row-pair rules)
+## Row-pin-active certificate: why the near-equality half stays at bare eps (from beers/presolve/HPresolve.cpp, complementarityBoundTighten, row-pair rules)
 
 The `getSumLowerOrig`/`getSumUpperOrig`/`scratchRowAct*` half of the
 pin-active test is deliberately left at bare `eps`, not given the `margin`

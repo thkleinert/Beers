@@ -16,7 +16,7 @@
 #include <cmath>
 #include <string>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
 
 int main() {

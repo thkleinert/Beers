@@ -39,13 +39,11 @@ SOURCE_DIRS = [
     "third_party/highs/highs/ipm/ipx",
     "third_party/highs/highs/ipm/basiclu",
     "third_party/highs/highs/lp_data",
-    "beers/forked/lp_data",
     "third_party/highs/highs/mip",
     "beers/forked/mip",
     "third_party/highs/highs/model",
     "third_party/highs/highs/parallel",
     "third_party/highs/highs/presolve",
-    "beers/forked/presolve",
     "third_party/highs/highs/simplex",
     "third_party/highs/highs/util",
 ]

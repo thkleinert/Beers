@@ -43,7 +43,7 @@
 #include <beers/core/solver.h>
 #include <beers/data/file_handling.hpp>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "SolveTestSupport.hpp"
 #include "TestUtil.hpp"
 #include "parallel/HighsParallel.h"

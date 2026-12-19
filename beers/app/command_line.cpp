@@ -87,7 +87,7 @@ RunSettings::RunSettings(const char* program)
       "  -o, --option k=v          solver option for the KKT model: a feature\n"
       "                            control (bilevel_*, solver_options.md) or any\n"
       "                            other HiGHS option (the option records of\n"
-      "                            beers/forked/lp_data/HighsOptions.h);\n"
+      "                            beers/lp_data/HighsOptions.h);\n"
       "                            repeatable, the last setting of a name wins\n"
       "      --options-file <path> option settings, one 'name = value' per line\n"
       "                            ('#' starts a comment line, after any\n"

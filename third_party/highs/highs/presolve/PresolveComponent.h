@@ -20,7 +20,7 @@
 #include <utility>
 
 #include "lp_data/HighsLp.h"
-#include "presolve/HighsPostsolveStack.h"
+#include "beers/presolve/HighsPostsolveStack.h"
 #include "util/HighsComponent.h"
 #include "util/HighsTimer.h"
 

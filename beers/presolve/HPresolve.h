@@ -23,8 +23,8 @@
 
 #include "lp_data/HConst.h"
 #include "lp_data/HStruct.h"
-#include "lp_data/HighsLp.h"
-#include "lp_data/HighsOptions.h"
+#include "beers/lp_data/HighsLp.h"
+#include "beers/lp_data/HighsOptions.h"
 #include "mip/HighsMipSolver.h"
 #include "presolve/HPresolveAnalysis.h"
 #include "util/HighsCDouble.h"

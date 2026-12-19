@@ -10,13 +10,11 @@ set(include_dirs
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/ipm/ipx>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/ipm/basiclu>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/lp_data>
-  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/beers/forked/lp_data>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/mip>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/beers/forked/mip>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/model>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/parallel>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/presolve>
-  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/beers/forked/presolve>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/simplex>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/util>
   $<BUILD_INTERFACE:${HIGHS_BINARY_DIR}>)
@@ -150,8 +148,8 @@ set(highs_sources
     ../third_party/highs/highs/io/HMPSIO.cpp
     ../third_party/highs/highs/io/filereaderlp/reader.cpp
     ../third_party/highs/highs/ipm/IpxWrapper.cpp
-    ../beers/forked/lp_data/BeersSimplexSolver.cpp
-    ../beers/forked/lp_data/Highs.cpp
+    ../beers/lp_data/BeersSimplexSolver.cpp
+    ../beers/lp_data/Highs.cpp
     ../beers/lp_data/EnvironmentCheck.cpp
     ../beers/lp_data/FeatureControlTable.cpp
     ../beers/lp_data/RetiredEnvironment.cpp
@@ -162,13 +160,13 @@ set(highs_sources
     ../third_party/highs/highs/lp_data/HighsDebug.cpp
     ../third_party/highs/highs/lp_data/HighsInfo.cpp
     ../third_party/highs/highs/lp_data/HighsInfoDebug.cpp
-    ../beers/forked/lp_data/HighsInterface.cpp
+    ../beers/lp_data/HighsInterface.cpp
     ../third_party/highs/highs/lp_data/HighsLp.cpp
     ../third_party/highs/highs/lp_data/HighsLpUtils.cpp
     ../third_party/highs/highs/lp_data/HighsModelUtils.cpp
-    ../beers/forked/lp_data/HighsOptions.cpp
+    ../beers/lp_data/HighsOptions.cpp
     ../third_party/highs/highs/lp_data/HighsRunData.cpp
-    ../beers/forked/lp_data/HighsSimplex.cpp
+    ../beers/lp_data/HighsSimplex.cpp
     ../third_party/highs/highs/lp_data/HighsSolution.cpp
     ../third_party/highs/highs/lp_data/HighsSolutionDebug.cpp
     ../third_party/highs/highs/lp_data/HighsSolve.cpp
@@ -335,10 +333,10 @@ set(highs_sources
     ../third_party/highs/highs/model/HighsHessianUtils.cpp
     ../third_party/highs/highs/model/HighsModel.cpp
     ../third_party/highs/highs/parallel/HighsTaskExecutor.cpp
-    ../beers/forked/presolve/HighsPostsolveStack.cpp
+    ../beers/presolve/HighsPostsolveStack.cpp
     ../beers/presolve/PostsolveAffineMap.cpp
     ../third_party/highs/highs/presolve/HighsSymmetry.cpp
-    ../beers/forked/presolve/HPresolve.cpp
+    ../beers/presolve/HPresolve.cpp
     ../beers/presolve/PresolveMembers.cpp
     ../beers/presolve/PresolveComplTighten.cpp
     ../beers/presolve/PresolveComplRelease.cpp
@@ -394,14 +392,15 @@ set(highs_headers
     ../third_party/highs/highs/io/filereaderlp/reader.hpp
     ../third_party/highs/highs/ipm/IpxSolution.h
     ../third_party/highs/highs/ipm/IpxWrapper.h
-    ../beers/forked/lp_data/BeersSimplexSolver.h
+    ../beers/lp_data/BeersSimplexSolver.h
     ../third_party/highs/highs/lp_data/HConst.h
     ../third_party/highs/highs/lp_data/HighsCallback.h
     ../third_party/highs/highs/lp_data/HighsCallbackStruct.h
     ../third_party/highs/highs/lp_data/HighsDebug.h
     ../third_party/highs/highs/lp_data/HighsInfo.h
     ../third_party/highs/highs/lp_data/HighsInfoDebug.h
-    ../beers/forked/lp_data/HighsLp.h
+    ../beers/lp_data/HighsLp.h
+    ../third_party/highs/highs/lp_data/HighsLp.h
     ../beers/lp_data/EnvironmentCheck.h
     ../beers/lp_data/FeatureControlTable.h
     ../beers/lp_data/RetiredEnvironment.h
@@ -410,9 +409,10 @@ set(highs_headers
     ../third_party/highs/highs/lp_data/HighsLpSolverObject.h
     ../third_party/highs/highs/lp_data/HighsLpUtils.h
     ../third_party/highs/highs/lp_data/HighsModelUtils.h
-    ../beers/forked/lp_data/HighsOptions.h
+    ../beers/lp_data/HighsOptions.h
+    ../third_party/highs/highs/lp_data/HighsOptions.h
     ../third_party/highs/highs/lp_data/HighsRunData.h
-    ../beers/forked/lp_data/HighsSimplex.h
+    ../beers/lp_data/HighsSimplex.h
     ../third_party/highs/highs/lp_data/HighsSolution.h
     ../third_party/highs/highs/lp_data/HighsSolutionDebug.h
     ../third_party/highs/highs/lp_data/HighsSolve.h
@@ -612,9 +612,9 @@ set(highs_headers
     ../third_party/highs/highs/parallel/HighsSplitDeque.h
     ../third_party/highs/highs/parallel/HighsTask.h
     ../third_party/highs/highs/parallel/HighsTaskExecutor.h
-    ../beers/forked/presolve/HighsPostsolveStack.h
+    ../beers/presolve/HighsPostsolveStack.h
     ../third_party/highs/highs/presolve/HighsSymmetry.h
-    ../beers/forked/presolve/HPresolve.h
+    ../beers/presolve/HPresolve.h
     ../beers/presolve/ComplementarityPresolveCounts.h
     ../beers/presolve/ComplPresolveState.h
     ../beers/presolve/PresolveMembers.h
@@ -668,7 +668,8 @@ set(highs_headers
     ../third_party/highs/highs/util/HVector.h
     ../third_party/highs/highs/util/HVectorBase.h
     ../third_party/highs/highs/util/stringutil.h
-    ../beers/forked/Highs.h
+    ../beers/lp_data/Highs.h
+    ../third_party/highs/highs/Highs.h
   )
 
 # The installed Beers headers (beers/CMakeLists.txt installs these and the
@@ -711,6 +712,11 @@ set(beers_support_headers
     ../beers/lp/LpTypes.h
     ../beers/lp_data/FeatureControlTable.h
     ../beers/lp_data/BilevelAnnotations.h
+    ../beers/lp_data/BeersSimplexSolver.h
+    ../beers/lp_data/Highs.h
+    ../beers/lp_data/HighsLp.h
+    ../beers/lp_data/HighsOptions.h
+    ../beers/lp_data/HighsSimplex.h
     ../beers/lp_iface/BeersHighsConversions.h
     ../beers/lp_iface/BeersObjectLp.h
     ../beers/lp_iface/LpRouteTally.h
@@ -748,6 +754,8 @@ set(beers_support_headers
     ../beers/mip/UserSolutionState.h
     ../beers/presolve/ComplementarityPresolveCounts.h
     ../beers/presolve/ComplPresolveState.h
+    ../beers/presolve/HighsPostsolveStack.h
+    ../beers/presolve/HPresolve.h
     ../beers/util/env_flag.hpp
     ../beers/util/feature_controls.h
   )
