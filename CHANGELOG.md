@@ -101,6 +101,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- `core::Options::verbose(bool)` appends the option `bilevel_verbose` to
+  the settings list (`verbose(false)` appends `off`), so a later setting of
+  the option by name wins; `-V` takes its place in the command line's
+  order, and the last of `-V` and `-o bilevel_verbose` wins.
 - `-P` (`--padm`) values other than `off` and `improve` are a usage error
   (`Invalid -P '<value>': expected off or improve`, exit 1); they were
   accepted and changed nothing.
