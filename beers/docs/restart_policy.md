@@ -137,7 +137,7 @@ rebuild`.  Pure-pair models do not take the check.
 
 **Mechanism.**  Measured with a temporary instrumented build (not
 committed) on 15 instances at seeds 0-4, `-r mip-lp -j 1 -t 300`, develop
-a70aae8bcd, and with temporary variant switches for the remedies below.
+6e467f4870, and with temporary variant switches for the remedies below.
 That build also ran the guessed-cutoff sub-MIP, a whole-model sub-MIP
 under a cutoff guess that asked for a restart of its own on the same terms;
 the solver does not have it ([measured_negatives.md](measured_negatives.md),
@@ -211,19 +211,19 @@ incumbent capture; develop solves interdiction45-3 on 5 of 10 seeds.
 * The rule keeps the decisions, tests the flag at a tenth of the columns,
   and closes the tree on a proof.
 
-**Panel of the shipped rule** (a 48-core machine, `-r mip-lp -j 1 -t 300`, at
+**Panel of the rule** (a 48-core machine, `-r mip-lp -j 1 -t 300`, at
 most eleven solver threads of these runs on the machine, develop
-a70aae8bcd against the branch; time is the shifted geometric mean, shift
+6e467f4870 without the rule against the same code with it; time is the shifted geometric mean, shift
 1 s, a time limit counted as 300 s):
 
-| set | cells | solved develop -> branch | time ratio | tree-identical to develop |
+| set | cells | solved without -> with the rule | time ratio | tree-identical to the run without |
 |---|---|---|---|---|
 | 15 trigger instances, seeds 0-4 | 75 | 71 -> 75 | 0.913 | 66 |
 | 20 controls, seeds 0-2 | 60 | 59 -> 59 | 1.015 | 57 |
 | further seeds of 10 instances | 76 | 74 -> 76 | 0.880 | 56 |
 | all | 211 | 204 -> 210 | 0.928 | 179 |
 
-| instance (seeds) | solved develop -> branch | time ratio |
+| instance (seeds) | solved without -> with the rule | time ratio |
 |---|---|---|
 | interdiction45-3 (10) | 5 -> 10 | 0.601 |
 | K5050W15.KNP (15) | 14 -> 15 | 0.761 |
@@ -240,11 +240,11 @@ a70aae8bcd against the branch; time is the shifted geometric mean, shift
 * No objective disagreement.  Every cell without a check is tree-identical
   to the check without the remedies (98 cells, one time-limit cell apart).
   A check that decides and restarts can leave a different tree than
-  develop's: its probe pass on the copy also reaches the clique table and
+  the run without the rule: its probe pass on the copy also reaches the clique table and
   the implication store (`VariableDomain::changeBound` derives the
   implications of a binary it fixes).
 * `-r lp-lp` (6 instances) and the literature preset under `-r mip-lp` (6
-  instances, 200 000 node limit) are identical to develop in status,
+  instances, 200 000 node limit) are identical to the runs without the rule in status,
   bounds, nodes and LP iterations.
 * **Cost of a check pass.**  57 passes on this panel, at most 0.08 s.  On
   the largest-pair `-r mip-lp` models of the 434 a root probe pass costs
@@ -257,11 +257,11 @@ a70aae8bcd against the branch; time is the shifted geometric mean, shift
 global-domain sync, so its decisions (or an incumbent its probe LP accepts)
 are followed by a second sync; and only a check's own proof closes the
 tree.  Measured on the reference machine (`-r mip-lp -j 1 -t 300`, the 75 cells of
-the five instances above and the 20 controls at seeds 0-2, develop, the
-rule without the second sync and the rule with it, all three on one
-machine): solved 126 / 131 / 131 of 132, time ratio against develop 0.887
+the five instances above and the 20 controls at seeds 0-2, without the
+rule, the rule without the second sync and the rule with it, all three on one
+machine): solved 126 / 131 / 131 of 132, time ratio against the arm without the rule 0.887
 for both, 0.999 between them; of the 93 cells without a check, 92 are
-tree-identical to develop and to the rule without the second sync (the
+tree-identical to the arm without the rule and to the rule without the second sync (the
 93rd is a time-limit cell).  An assertion build ran interdiction45-3,
 interKP-400-100-4-4, weish11.dat-50 and K5050W15.KNP at `-j 3` (16 runs,
 checks at pauses on 7, two tree closes at a pause) and five `-j 1` runs
@@ -290,11 +290,11 @@ solver jobs on the machine.  Three arms: off, trigger only (the solver's
 rule), and both parts (the trigger plus the restart hold).
 
 * **Trigger only:** every run is fresh, from one pinned binary
-  (`pins/tri-a86d3a5312-nohold`).  That binary is branch a86d3a5312 plus a
+  (`pins/tri-a86d3a5312-nohold`).  That binary is commit addf9322d7 plus a
   temporary environment switch that skips the restart hold; the switch is
   not in any commit.  Its runs never print the hold's log line.  The
   solver's code is that binary's code without the hold.  The build of
-  e3d576b5be, which has no hold, gives the same node count on 10 of 10 solved
+  235b878beb, which has no hold, gives the same node count on 10 of 10 solved
   cells (interKP-400-100-4-4 seeds 1, 2 and 8, interKP-400-100-5-5 seed 0,
   K5050W15 seed 2, BCPIns_10_9_1, milp_30 and weish11 seed 0,
   interdiction45-3 seed 1, lectsched seed 2).
@@ -303,14 +303,14 @@ rule), and both parts (the trigger plus the restart hold).
   policy off.  The both-parts arm's 504 `mip-lp` runs are 156 with the
   0.1 cap and 348 stand-ins with the 0.5 cap; no `mip-lp` stand-in fired the
   trigger at 0.1-0.5 pruned.  (The 8 `-r lp-lp` control runs are 0.5-cap
-  stand-ins too, which is the pure-pair cap anyway.)  The PR-tip build 0997d5644e matched the composite node
-  for node on 68 solved runs.
+  stand-ins too, which is the pure-pair cap anyway.)  A build of 6eeafedd81, with the hold as an
+  option, matched the composite node for node on 68 solved runs.
 * **Identity of the reused runs with the pinned binary:** the pinned binary
   ran off and both parts on 8 cells each.  Every solved cell has the
   composite's node count (15 cells); the 16th hit the time limit in both
   builds.
-* **No-incumbent models:** the 15 off and 15 both-parts runs are the PR-tip
-  build's 300 s runs (0997d5644e, the real option).
+* **No-incumbent models:** the 15 off and 15 both-parts runs are the 300 s
+  runs of the 6eeafedd81 build (the hold as an option).
 
 Solved counts, and the shifted geometric mean of the time (shift 1 s, the
 time limit counted as 300 s), 18 seeds unless shown:
@@ -409,16 +409,20 @@ kept)".
 
 `BranchAndBoundData::restartAllowed` (`BranchAndBoundDataRestart.cpp`)
 returns false on a pure-pair model, so the stock root and tree triggers
-never fire there.  The measurements below ran on the August 2026 code
-(before the λ cleanup), with restarts allowed on pure pair models; on the
-code measured in the first section the blow-up does not occur, and the ban
-rests on the measurements there.
+never fire there.  The measurements below ran on code in which pure-pair
+models took the stock restart triggers and the static SD block (`-R`) was
+on; on the code measured in the first section the blow-up does not occur,
+and the ban rests on the measurements there.
+`-R` in these setups is the static strong-duality block (the default of the
+measured code; the product links belonged to it); its present form is the
+default root SD block, and the flag itself is rejected.  `-X` switched it off
+for the lazy SD separator, which the solver does not have.
 
 * **Dose-response.**  interKP-500-100-1-2 `-R`: the value-based rules (0
-  max-product, 3 maxminviolation) go from 408 nodes / 6 s without restarts
+  `max-product`, 3 `maxminviolation`) go from 408 nodes / 6 s without restarts
   to the time limit at > 5 % gap with any rebuild (even a reduction-capped,
   LP-content-identical one: six variants out of six); the pseudocost rules
-  (1, 2) survive but lose an order of magnitude per rebuild (405 nodes at 0
+  1 `pseudocost` and 2 `probe` survive but lose an order of magnitude per rebuild (405 nodes at 0
   restarts, 8.5k at 1, 23.6k at 2, deterministic).
 * **The cause is the rebuilt model, not lost state.**  The explanation
   first given, that pair branching depends on the basis lineage of the
@@ -443,6 +447,9 @@ rests on the measurements there.
 
 Without integer columns `percentageInactiveIntegers`, the stock triggers'
 fixing rate, reports 0.
+The stock triggers' fixing rate counts integer columns only, so a probe
+pass that pins mostly rows (interKP: 171 row duals against 6 columns) shows
+as zero yield to it.
 
 ## Restarts with bound-aware column pairs
 
