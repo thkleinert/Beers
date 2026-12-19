@@ -102,7 +102,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   `HighsSimplex.h` and `BeersSimplexSolver.h` from `include/highs/lp_data/`
   to `include/beers/lp_data/`; `include/highs/Highs.h`,
   `include/highs/lp_data/HighsLp.h` and `include/highs/lp_data/HighsOptions.h`
-  forward to the headers under `include/beers/lp_data/`.
+  forward to the headers under `include/beers/lp_data/`. A program that
+  includes `presolve/HPresolve.h`, `presolve/HighsPostsolveStack.h`,
+  `lp_data/HighsSimplex.h` or `lp_data/BeersSimplexSolver.h` spells them
+  `beers/presolve/...` and `beers/lp_data/...`.
 - The structural backlog names the dissolution of `beers/forked`, the
   class renames and the single options class as its open items; the Beers
   members of the classes of HiGHS origin stay members (#453).
