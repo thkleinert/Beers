@@ -254,7 +254,9 @@ beers_instance_test(beers_weish11.dat-50_miplp_incumbent_check_probe
 # interdiction45-3 at seed 5 (TestAsyncTreeIncumbentPause.cpp): the three
 # other scheduler threads are held by the test, so worker 0 processes
 # every node of the four-worker tree, and the run does not depend on
-# thread timing.  A stock rebuild comes back unchanged, and the incumbent
+# thread timing (the test also turns the root probe's parallel pass off,
+# issue #491; with 45 column pairs, under the 64 the pass needs, this
+# model runs the serial pass either way).  A stock rebuild comes back unchanged, and the incumbent
 # at node 29 124 resolves 1 of the 66 open pairs, by the check's probe
 # pass, so the tree is kept at the pause that checks it.  An
 # Optimal claim must match 558.691176471, the -r mip-lp optimum; the node
@@ -335,23 +337,26 @@ endforeach()
 
 # The same trigger restarts the asynchronous tree at four threads (issue
 # #192): decided at each pause on the synced incumbent.  On
-# interKP-400-100-5-5 at seed 3 (TestAsyncTreeIncumbentPause.cpp, the
+# interKP-400-100-5-5 at seed 17 (TestAsyncTreeIncumbentPause.cpp, the
 # setting of the check above: four threads, the three other scheduler
-# threads held, worker 0 processes every node of the four-worker tree, so
-# the run does not depend on thread timing) the first tree starts with the
-# incumbent 10 934.1, its pre-phase ends at node 1 522 without one that
-# closes a quarter of the gap, and worker 0's first dive after the fan-out
-# finds 8 080, 53 % of the tree-start gap.  The
-# pause that syncs it fires the trigger at node 1 622 and ends the
-# asynchronous tree in a restart (-V: [async-tree] ... restart); a
-# trigger in the single-worker pre-phase restarts before the fan-out and
-# has no such report (seed 0 fires there, a live control).  The run ends
-# Optimal at 5593, the -r mip-lp optimum, in about 2 s.
+# threads held, worker 0 processes every node of the four-worker tree,
+# and the root probe's parallel pass, whose own threads are not held, is
+# off, so the run does not depend on thread timing; issue #491) two
+# asynchronous trees end in stock restarts, at nodes 1 515 and 3 274.  The
+# third tree starts with the incumbent 10 366, its pre-phase ends at node
+# 3 676 without one that closes a quarter of the gap, and worker 0 finds
+# 7 917 at node 4 000, 51.3 % of the tree-start gap.  The pause that syncs
+# it fires the trigger and ends the asynchronous tree in a restart (-V:
+# [async-tree] ... restart).  A trigger in the single-worker pre-phase
+# restarts before the fan-out and has no such report: seed 3 fires only
+# there (at node 13 164, after four stock restarts), and the test fails on
+# it, a live control.  The run ends Optimal at 5593, the -r mip-lp
+# optimum, in 4 101 nodes (about 4 s in a release build).
 beers_test(NAME beers_interKP-400-100-5-5_miplp_j4_incumbent_restart
   LABELS beers_instance
   COMMAND beers-test-async-tree-incumbent-pause trigger
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/interKP-400-100-5-5"
-    3 100000 5593
+    17 100000 5593
   # -r mip-lp is internal (BEERS_ALLOW_MIP_LP, solver_options.md).
   ENVIRONMENT "BEERS_ALLOW_MIP_LP=1" PROCESSORS 4)
 
