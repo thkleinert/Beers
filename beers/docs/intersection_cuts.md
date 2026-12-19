@@ -170,11 +170,11 @@ Node cuts derived from tight LPs deep in the tree can be substantially stronger 
 
 The same idea applies symmetrically when $\lambda_k = 0$ is the branching decision: lift back in $\lambda_k$ using $t_{\lambda_k}$ from the local tableau.
 
-### 3.5 Implementation (2026-07): shifted-apex globalization
+### 3.5 Implementation: shifted-apex globalization
 
-The implemented globalization (`bilevel_node_cut_globalization`: 0 off, 1 pool every
-built variant, 2 — default — pool only variants of node cuts accepted by the
-node-cut selection) is the rigorous form of §3.2 and settles the §3.3
+The implemented globalization (`bilevel_node_cut_globalization`, default on: it
+pools only the variants of node cuts accepted by the node-cut selection) is the
+rigorous form of §3.2 and settles the §3.3
 validity worry without any conservativeness condition. Instead of lifting one variable back into the
 local cut, a second cut is derived **from the same basis over the global
 domain**: the cone apex is moved so that every nonbasic entity sits at a
@@ -211,15 +211,15 @@ needed. The rules:
 The global variant shares all tableau work with the local cut (one extra
 dense pass per pair), is kept only when it still cuts off the current LP
 vertex, and goes to the global cut pool, where `separationRound` can select
-it at any later node. The local cut is still added to the node LP as before
-(it is deeper at the current vertex). Note the pool cuts are
+it at any later node. The node-local cut itself is never delivered: the
+global variant is the only sink for a node candidate. Note the pool cuts are
 *optimality-valid*: they inherit the incumbent-driven tightenings already in
 the global domain (redcost fixing, depth-0 promotions), the same validity
 class as dual proofs — the `BEERS_COMPL_CUT_CHECK_SOL` harness therefore
 reports a reference optimum already excluded by the global domain as
 `excluded-by-domain` rather than `VIOLATED`.
 
-**Pooling gates (2026-07 benchmark sweep).** On the interdiction family the
+**Pooling gates (benchmark sweep of the pooling modes).** On the interdiction family the
 sweep split cleanly: 13 instances went from time-limit to sub-2s solves
 (hp1, pb1, pet5, K5030 knapsack, interdiction*), while all losses sat in
 the general* family — there the pooled cuts froze the best bound (1.2M
@@ -235,7 +235,8 @@ cuts built during the 50-attempt probing window are **buffered, not
 pooled** — a handful of weak global cuts reaching the pool before the
 decision was enough to freeze the bound on knife-edge instances; on a
 disable decision the buffer is discarded, on a healthy decision it is
-flushed. With this, every general* loss returns to mode-0 parity or better
+flushed. With this, every general* loss returns to the parity of globalization
+off or better
 (general20-20-10-20-20-4: 1.4s vs 2.6s baseline; general30-30-10-20-20-1:
 7.5s vs 12.3s) and every win is preserved.
 
@@ -270,7 +271,7 @@ Before B&B, bound-propagation presolve can fix complementarity pairs whose zero-
 
 Pre-fixed pairs should **not** be registered with HiGHS for complementarity branching (they are trivially satisfied and registration causes the LP relaxation to lose intersection-cut benefit from those pairs).
 
-### 5.2 Per-Node Propagation (implemented 2026-07)
+### 5.2 Per-Node Propagation
 
 `VariableDomain::propagateComplementarity()` runs whenever the generic
 propagation queues drain (so every `VariableDomain::propagate()` reaches a joint
@@ -289,30 +290,33 @@ certificates. Deduction classes (bitmask `bilevel_compl_propagation`, default 5)
 All fixings go through `changeBound` on the domain-change stack, so they are
 undone on backtrack and pushed to the node LP by `flushDomain`.
 
-**Why bit 2 is off**: each deduction is sound in exact arithmetic, but 1+2
-together chain through the stationarity rows — an exact $\lambda=0$ fixing
-feeds generic propagation, whose derived bounds trigger the next fixing. The
-solver accepts *ε-complementary* solutions (per-part test), and on badly
-scaled instances (dual bounds $\sim 10^5$) each feastol-level gap is
-amplified by the row coefficients until every acceptable optimum is excluded
-(observed as "no incumbent in 100k+ nodes" on general20-20-10-20-20-4 with
-masks 3/7, while 1, 2, 4, 5, 6 individually/pairwise are correct). Mask 5 is
-the fastest sound combination. This tolerance-amplification interaction is
-the thing to re-examine before enabling further deduction chaining.
+**Why the deductions carry scale-aware margins**: each deduction is sound in
+exact arithmetic, but 1+2 together chain through the stationarity rows — an
+exact $\lambda=0$ fixing feeds generic propagation, whose derived bounds
+trigger the next fixing. The solver accepts *ε-complementary* solutions
+(per-part test), and on badly scaled instances (dual bounds $\sim 10^5$) each
+feastol-level gap is amplified by the row coefficients until every acceptable
+optimum is excluded (observed with bare-feastol margins as "no incumbent in
+100k+ nodes" on general20-20-10-20-20-4 with masks 3/7). With the scale-aware
+trigger margins every pairwise combination (masks 3, 5, 6) is sound; mask 7
+still churns on general20-20-10-20-20-4 and is not recommended. Mask 5 is the
+default ([propagation_hardening.md](propagation_hardening.md), "Complementarity
+propagation masks"). This tolerance-amplification interaction is the thing to
+re-examine before enabling further deduction chaining.
 
 ---
 
 ## 6. Row-Based Complementarity Pairs and HiGHS Simplex Conventions
 
-The Tier-1 model shrink replaced slack columns for LL primal constraints with
-**row-based pairs** $(r, \lambda_i)$: the residual of inequality row $r$
+LL primal constraints enter the model as **row-based pairs**
+$(r, \lambda_i)$, with no slack column: the residual of inequality row $r$
 (distance of the activity $a_r^T x$ from its finite bound) must be
 complementary to the dual column $\lambda_i$. The intersection-cut separator
 (`ComplementarityCuts.cpp`) handles both pair forms. The "s side" of a
 row pair is the row's **basic logical variable** instead of a structural
 column; everything else in the derivation is unchanged.
 
-### 6.1 HiGHS conventions (verified against the source)
+### 6.1 HiGHS conventions
 
 - Simplex system: $[A\;I]\,[x;\,s_{\text{log}}] = 0$ with logical
   $s_{\text{log}}(k) = -\text{activity}(k) \in [-U_k, -L_k]$
@@ -334,11 +338,9 @@ $\delta \ge 0$ into its feasible direction:
 | row $k$ at lower (activity $\mathrel{+}= \delta$)   | $+\delta\,(B^{-1})_{p,k}$ |
 | row $k$ at upper (activity $\mathrel{-}= \delta$)   | $-\delta\,(B^{-1})_{p,k}$ |
 
-**Historical bug:** the original implementation had the row-ray signs
-swapped (`kLower` accepted $(B^{-1})_{p,k} > 0$ instead of $< 0$). This was
-latent while all rows were equalities (equality rows generate no rays) and
-became live when LL rows turned into genuine inequalities under the row-pair
-representation.
+A swap of the row-ray signs (`kLower` accepting $(B^{-1})_{p,k} > 0$ instead
+of $< 0$) stays latent on a model whose rows are all equalities (equality rows
+generate no rays) and turns live on the inequality rows of row pairs.
 
 The residual of a $\le$ row ($\text{res} = U - a_r^Tx = U + s_{\text{log}}$)
 changes like the basic logical itself; the residual of a $\ge$ row
@@ -355,19 +357,18 @@ rows (including rows pinned by row-active branching) are skipped.
   abandoned rather than dropping the term (dropping would claim the ray never
   exits $Q$ and cut off feasible points).
 - Node cuts are derived over node-local bounds, so they are NOT delivered as
-  rows (the `addLocalCut` mechanism was deleted 2026-09): only the globally
-  valid shifted-apex companion of an accepted node candidate reaches the cut
+  rows: only the globally valid shifted-apex companion of an accepted node candidate reaches the cut
   pool. Root cuts are globally valid → cut pool directly.
 
-### 6.3 Restart interaction (fixed alongside)
+### 6.3 Restart interaction
 
 MIP restarts rebuild `presolvedModel` from the B&B LP, which stores only LP
-structure and clears both complementarity vectors. The restart path restored
-`complementarity_pairs_` but not `complementarity_row_pairs_`; the restarted
-presolve round then saw no row pairs, dropped protected LL rows as redundant,
-and silently lost their complementarities (observed as a bogus
-better-than-optimal "Optimal" on general20-20-10-20-20-4 with `--cut-mode
-both`). Both vectors are now restored, and `BranchAndBound::cleanupSolve`
+structure and clears both pair vectors. The restart path restores both the
+column pairs and the row pairs (`RestartAnnotations`,
+`BranchAndBoundDataRestart.cpp`). Without the row pairs the restarted presolve
+round sees none, drops protected LL rows as redundant, and silently loses
+their complementarities (observed as a bogus better-than-optimal "Optimal" on
+general20-20-10-20-20-4 with `--cut-mode both`). `BranchAndBound::cleanupSolve`
 verifies the final original-space solution against the *original* model's
 pairs, warning loudly on violation.
 
@@ -392,76 +393,46 @@ column pairs and the λ column, interval arithmetic on the row activity for
 row-pair residuals. Node-local bounds are sound for local cuts; at the root
 the LP bounds are global.
 
-**λ-bound sources — Slater bounds implemented (2026-07, diagnostic and
-apply modes; the whole Slater path was later removed after measuring
-negative)**: `compute_slater_dual_bounds` in
-`mps_aux_problem.hpp`. The stored $d_l$ is normalized to the MAX convention,
-so for any KKT point and any $\hat{y}$ primal-feasible for LL($x$) the
+**Slater-type dual bounds (not in the solver).** Slater-type aggregate dual
+bounds were measured as a source of finite $\bar\lambda$ and are not part of
+the solver: on the curated set they were slower in both their apply and
+their row modes ([measured_negatives.md](measured_negatives.md)). The
+construction: the stored $d_l$ is normalized to the MAX convention, so for
+any KKT point and any $\hat{y}$ primal-feasible for LL($x$) the
 complementary-slackness identity gives
 $\varphi(x) - d_l^\top\hat{y} = \sum_i \lambda_i\,\text{slack}_i(\hat{y}) +
-\sum_j \mu_j(\text{bound slacks})$. The **optimal per-dual** bound
+\sum_j \mu_j(\text{bound slacks})$; the optimal per-dual bound
 $\min (\varphi_{\max} - d_l^\top\hat{y})/\sigma_i$ is a linear-fractional
-program, solved exactly via Charnes–Cooper — one small LP per dual, sharing
-one model with a single-rhs flip per solve. Robustification over $x$ uses
-per-row worst cases $\alpha_i = \max C_i x$ over the HPR+dual relaxation
-(aux LPs; the aux models must receive the configured `NUM_THREADS`, see the
-global-scheduler note).
-
-Findings: (i) **interdiction structurally violates robust Slater** —
+program, solved exactly via Charnes–Cooper (one small LP per dual), robustified
+over $x$ by per-row worst cases over the HPR+dual relaxation. Findings:
+(i) **interdiction structurally violates robust Slater** —
 $y_j \le u_j(1-x_j)$ has zero width at $x_j = 1$, so a uniform margin is
 impossible; per-dual LPs are infeasible for exactly those duals and they
 remain unbounded, while the covered duals come out at the instance's natural
-constant (~1e5, matching the `-I` lever). (ii) On non-interdiction families
-the bounds are genuinely new and small (miblp: 25/50 duals in [0.7, 74];
-bmilplib: 32/154 in [4, 403]). (iii) Applied bounds are valid (all reference
-optima preserved) and help search: gen-10-4 `none` mode 3670 → 2034 nodes,
-`node` mode 4085 → 1389.
+constant (~1e5). (ii) On non-interdiction families the bounds are new and
+small (miblp: 25/50 duals in [0.7, 74]; bmilplib: 32/154 in [4, 403]).
+(iii) Applied bounds are valid (all reference optima preserved) and help
+search: gen-10-4 `none` mode 3670 → 2034 nodes, `node` mode 4085 → 1389.
+(iv) The aggregate certificate row (row mode) was neutral-to-better on the
+families first measured (bmilplib_110 −38 % nodes), and identical to the
+apply mode on the curated set. (v) Structure-specific "exists" bounds for
+interdiction duals are valid and cover close to 80/80 duals, but slow the
+plain B&B 3–6× ([lambda_bound_tightening.md](lambda_bound_tightening.md)).
+(vi) Applied bounds need relative headroom (1e-4 was used, a soundness margin,
+not a tuning parameter): exactly-tight caps sit on stationarity-forced values
+and trigger a fixed-positive-pair-member B&B bug (repro: gen-20-5 in apply
+mode with a relative headroom of 1.0).
 
 (iii) exposed a tilt design flaw: the **β (λ̄-side) tilt always sacrifices
 the tilt-fraction of the s margin** ($\beta(\bar\lambda-\lambda^*) =
 \text{tilt}\cdot s^*$ identically) while a far bound buys negligible slope
 — with 1e5–4e7-scale dual bounds it exploded gen-10-4 to 200k+ nodes. The
-λ̄-side tilt was therefore reduced, NOT disabled: `kTiltLambdaFraction`
-is **0.5** (`ComplementarityCuts.cpp`), with a far-bound guard
-`kTiltFarBound`.  The s̄-side
-(α) tilt is best-of-two since 2026-07-31,
-not unconditionally on.  Both claims read "off by default" / "remains on"
-here until 2026-09. `BEERS_COMPL_ANALYTICS=1` prints, once, how
-many pair sides carry finite bounds and the λ-bound magnitudes.
-
-Program status (2026-07-03): the certificate row is implemented
-(row mode, neutral-to-better everywhere, bmilplib_110 −38% nodes);
-structure-specific "exists" bounds for interdiction duals are implemented
-but **opt-in** (valid and close coverage to 80/80,
-but slow the plain B&B 3–6× — their consumer is the VI machinery)
-— *superseded 2026-09-11: the knob is deleted and the path hardwired off,
-since the VI machinery (`-R`) is gone; see `lambda_bound_tightening.md`*;
-propagation bit 2 is sound with scale-aware margins (pairwise masks 3/5/6
-all valid; default stays 5; mask 7 remains unrecommended). Applied bounds
-carry 1e-4 relative headroom: exactly-tight caps sit on stationarity-forced
-values and trigger a latent fixed-positive-pair-member B&B bug (filed;
-repro: gen-20-5 in apply mode with a relative headroom of 1.0 — the knob is deleted
-as of 2026-09-11 and the 1e-4 headroom hardwired, so reproducing the bug now
-needs a source edit; that headroom is a soundness margin, not a tuning
-parameter).
-
-Still open:
-- making Slater's apply mode a CLI option once it has broader benchmarking
-  (moot: Slater was removed after a negative measurement);
-- **presolve iteration**: generic presolve cannot tighten these bounds (the
-  aux quantities are LP-exact over the same polyhedron), but
-  *complementarity-aware* fixings (pair release, rows pinned active) encode
-  complementarity consequences beyond the LP relaxation — feeding them back
-  into the aux models (Slater → presolve tightening → re-run Slater) shrinks
-  φ_max and the dual region;
-- **node-local λ tightening via a certificate row**: for a point ŷ with
-  several positive margins, $\sum_i \sigma_i \lambda_i \le \varphi_{\max} -
-  d_l^\top\hat{y}$ is one valid linear model row; adding it once lets HiGHS's
-  existing activity propagation tighten individual λ's node-locally for free
-  (no per-node LPs). Requires balancing margins against the numerator (the
-  max-Σσ point had a huge numerator);
-- **coverability screen** to skip the phase-1 infeasibility proofs that
-  dominate the cost on instances with many uncoverable duals.
+λ̄-side tilt is therefore reduced, NOT disabled: `kTiltLambdaFraction`
+is **0.5** (`ComplementarityCuts.cpp`), built with and without and the
+better-scored variant kept, with a far-bound guard `kTiltFarBound`. The
+s̄-side (α) tilt is best-of-two as well (see "Best-of-three tilt selection"
+below). `BEERS_COMPL_ANALYTICS=1` prints, once, how many pair sides carry
+finite bounds and the λ-bound magnitudes.
 
 ### 6.5 CLI control
 
@@ -470,23 +441,16 @@ The options `bilevel_compl_root_cuts` (default on) and
 separated; `--cut-mode none|root|node|both` (`-C`) is the shorthand for the
 pair (`solver_options.md`, feature controls).  The parameters
 `bilevel_complementarity_cut_limit` and `bilevel_complementarity_cut_frequency`
-stay HiGHS options.  (Until 2026-11-19 these were the HiGHS options
-`mip_complementarity_cuts`, `mip_complementarity_root_cuts` and
-`mip_complementarity_node_cuts`, whose HiGHS-side defaults -- root off,
-node on -- the driver overwrote.)
+stay HiGHS options.
 
 Diagnostics: `BEERS_WRITE_SOL=<file>` dumps the KKT-space solution;
 `BEERS_COMPL_CUT_CHECK_SOL=<file>` makes the separator evaluate every
 generated cut at that reference point (presolve off) and report violations.
 
-#### Measured effect of root cuts (2026-09-06, 161 instances x 3 arms)
+#### Measured effect of root cuts (161 instances x 3 arms)
 
-The `mip_complementarity_root_cuts` option description used to assert that
-root cuts "do not improve the dual bound on typical LP-LP bilevel
-instances".  That is false as a general statement and has been removed from
-the option text; the family-specific measurement belongs here instead.
-
-Root dual bound moves under `--cut-mode both` (read from `Root relaxation:`
+Root cuts do improve the dual bound on LP-LP bilevel instances, but by
+family.  Root dual bound moves under `--cut-mode both` (read from `Root relaxation:`
 vs `Root cut separation:` in the logs; every cut in all 483 logs was a
 complementarity cut, so no other separator is involved):
 
@@ -504,10 +468,10 @@ is the extreme case: 83 rounds / 230 cut rows take the root LP from
 4,870,215 -- and the tree goes 227,683 nodes / timeout (`-C none`) ->
 1,579 nodes / 3.2 s (`-C node`) -> **69 nodes / 1.0 s** (`-C root`).
 
-Why the default is nonetheless `off`, in aggregate (sgm wall, shift 1 s,
-relative to `--cut-mode node`): `both` 1.084, `root` 1.031.  Two costs
-dominate.  Enabling root cuts flips `hasViolatedComplementarityPairs()`
-(`BranchAndBoundData.cpp`), which opens the root loop for up to
+In aggregate on this set (sgm wall, shift 1 s, relative to `--cut-mode
+node`, with the node-separation path of that code): `both` 1.084, `root`
+1.031.  Two costs dominate.  Enabling root cuts flipped
+`hasViolatedComplementarityPairs()` (`BranchAndBoundData.cpp`) in that code, which opens the root loop for up to
 `2*sqrt(#pairs)` rounds and raises the stall limit 3 -> 25; median rounds go
 1 -> 17.  And `--cut-mode both` seeds the node-cut cascade on families whose
 bound does not move (plusBCPIns_8_7_9 node cuts 326 -> 2,883 at flat tree).
@@ -522,7 +486,11 @@ Two attribution traps recorded so they are not repeated:
   and root candidates go straight to `cutpool.addCut` under a fixed cap of
   100.  Root-cut pool survival is 9.5%.
 
-Open lead: general20 + general30 + lotsize is exactly the set where the
+The solver's default `root` (root cuts on, node cuts off) rests on later
+measurements with the first-LP heuristics and the bound-stall exit of the
+root loop ([solver_options.md](solver_options.md), `bilevel_compl_root_cuts`).
+
+On this set, general20 + general30 + lotsize is exactly the set where the
 `[cutuse]` detector already latches node cuts off as bound-neutral churn,
 so root cuts are the natural *replacement* there rather than an addition
 (`-C root` is 0.758x on general30, 0.912x on general20, 0.31x on lotsize).
@@ -554,11 +522,15 @@ when the root loop leaves the bound unmoved".
 
 ---
 
-# Migrated from source comments (2026-08-14)
+# Notes on the separator code
 
-# Staged from source comments: intersection cuts
+Code keeps the contracts; these notes keep the why.  The separator is
+`beers/bnb/ComplementarityCuts.cpp`.
 
-## Shifted-apex certificate: the three wrong-optimum incidents (from ComplementarityCuts.cpp, file header + buildCut/rayStep)
+## Shifted-apex certificate: the three wrong-optimum incidents
+
+The rule is stated in the file header of `ComplementarityCuts.cpp` and
+applied in `buildCutForPair` (its `rayStep`).
 
 The margin-scaled eps_s/eps_l floors alone are NOT a valid certificate for
 dropping a ray or treating a side as non-binding, for ANY entity of ANY build
@@ -571,15 +543,16 @@ dropping a ray or treating a side as non-binding, for ANY entity of ANY build
 - general20-20-10-20-20-4 (LP-LP, bound-pair encoding): a <= model row whose
   LOCAL bounds equal its GLOBAL bounds [-inf, 0] -- not widened by the node at
   all -- was nonbasic at its bound with s-rate 1.56e-7, below eps_s = 2.68e-7.
-  The drop got no certificate (the old gate ran only for widened entities);
+  The drop got no certificate (a gate that ran only for widened entities);
   the reference optimum sits at row activity -2.0e7, so the dropped ray
   carried 3.18 of the 2.68 margin and the pooled "global" cut cut off the
   true optimum.
 - general20-20-10-20-20-4 again, this time the INTERIOR-NODE local build (-X,
-  with the since-removed lambda-side complementarity FBBT on -- the config is no longer
-  reproducible as written): the same <= row, node bounds [-inf, 0], nonbasic
+  with a lambda-side complementarity FBBT on that the solver does not have, so
+  the configuration cannot be repeated as written): the same <= row, node bounds [-inf, 0], nonbasic
   at 0 with s-rate 1.5625e-7 against eps_s = 2.807e-7 (above the 1e-9 noise
-  floor).  Its ray was dropped by the then-exempt legacy local rule while the
+  floor).  Its ray was dropped by a local rule that exempted interior-node
+  builds, while the
   reference optimum sits at row activity -2.036e7, i.e. 2.036e7 along exactly
   that ray, losing 3.18 of a 2.81 margin.  The resulting node-local cut cut
   the optimum out of a node that still contained it (caught by the
@@ -587,9 +560,8 @@ dropping a ray or treating a side as non-binding, for ANY entity of ANY build
   the true -201.513513514.
 
 Hence rayStep's `range` is required for EVERY rayed entity of EVERY build.
-Interior-node local cuts are NOT exempt: they are deleted on backtrack, but
-inside their own subtree they must hold at every complementarity-feasible
-point of the node, and "the node geometry bounds the excursion" is false as
+Interior-node builds are NOT exempt: inside their own subtree they must
+hold at every complementarity-feasible point of the node, and "the node geometry bounds the excursion" is false as
 soon as the entity's node-local range is large or infinite -- which finite
 lambda upper bounds (3e7 here) and free <= rows both produce routinely.  The
 range is read off the LP the build is derived on: the global bounds at the
@@ -599,22 +571,23 @@ The diagnostic counter cdiag.g_eps_rescued counts rays whose rate is below
 the margin-scaled floor but which the range-aware rule binds -- the exact
 regime of the fixed bug.
 
-## Best-of-three tilt selection (from ComplementarityCuts.cpp, formerly tiltBestOf)
+## Best-of-three tilt selection
 
-The beta (lambda-bound) tilt was already applied "best
-of both" -- built with and without, better score wins -- because sacrificing
-s margin for slope is not always a win.  The alpha (s-bound) tilt used to be
-applied BLINDLY, and it sacrifices the same fraction of the LAMBDA margin:
-v_l = lambda* - alpha (s_ub - s*).  When the apex is shallow in lambda (a
-tight derived lambda bound, or simply a near-complementary vertex) that
-fraction is most of the depth the cut had.  The gate builds the untilted
-variant as well and keeps the best of the three, i.e. makes the enlargement
-of S opt-in per cut instead of per run.
+The selection is in `ComplementarityCuts::buildCutCandidates` (constant notes
+at `kTiltLambdaFraction`).  The beta (lambda-bound) tilt is applied "best of
+both" -- built with and without, better score wins -- because sacrificing s
+margin for slope is not always a win.  The alpha (s-bound) tilt sacrifices
+the same fraction of the LAMBDA margin: v_l = lambda* - alpha (s_ub - s*).
+When the apex is shallow in lambda (a tight derived lambda bound, or simply a
+near-complementary vertex) that fraction is most of the depth the cut had.
+The separator therefore builds the untilted variant as well and keeps the
+best of the three, i.e. makes the enlargement of S a per-cut choice instead
+of a per-run one.
 
-DEFAULT ON since 2026-07-31: the blind alpha tilt spends lambda margin which
-the derived lambda upper bounds have already made scarce; the resulting cuts
-then die at globalization.  Measured against the pre-lambda baseline where
-all of these solved:
+Applied blindly, the alpha tilt spends lambda margin which the derived lambda
+upper bounds have already made scarce; the resulting cuts then die at
+globalization.  Best-of-three against the blind alpha tilt, measured against
+the baseline without derived lambda bounds, where all of these solved:
 
     K5050W05.KNP        TL 4710.40 -> OPTIMAL
     interKP-200-100-4-1 TL  915.16 -> OPTIMAL
@@ -625,7 +598,9 @@ lambda bounds (interKP-400-100-4-3, interKP-500-100-1-2) keep bit-identical
 dual bounds -- this only ever keeps the better of two candidate cuts, so it
 cannot lose ground.
 
-## Node-cut candidate multiplier stays at 1 (from ComplementarityCuts.cpp, kCandidateMult)
+## Node-cut candidate multiplier stays at 1
+
+The constant is `kCandidateMult` in `ComplementarityCuts.cpp`.
 
 A/B experiments (general20-20-10-20-20-4, general20-20-20-20-8) showed that
 expanding the candidate set (a candidate multiplier above 1) and picking by
@@ -634,7 +609,9 @@ pairs, the same disjunctions branching resolves; geometrically deeper cuts
 elsewhere leave those pairs open.  The scoring then only orders the set and
 feeds the parallelism/dynamism filters.
 
-## Mode-2 pooling gate: the family split (from ComplementarityCuts.cpp, globalizeMinRelScore)
+## Pooling gate: the family split
+
+The gate is `kGlobalizeMinRelScore` in `ComplementarityCuts.cpp`.
 
 A large apex shift (deeply tightened node domain, e.g. the general*
 interdiction family) leaves a weak far-shifted cut whose tree-wide
@@ -645,7 +622,11 @@ relative-score gate (`kGlobalizeMinRelScore`, 0.5) pools only global variants
 whose efficacy score at the deriving vertex is at least that fraction of the
 local cut's.
 
-## Probing-window sizing and buffering (from ComplementarityCuts.cpp, kGlobalizeMinAttempts / ComplementarityCuts.h)
+## Probing-window sizing and buffering
+
+The window is `kGlobalizeMinAttempts` in `ComplementarityCuts.cpp`; the
+regime state is `CutGlobalizeState` (`beers/bnb/CutGlobalizeState.h`) and the
+buffer is in `ComplementarityCuts.h`.
 
 The margin-death regime decision separates cleanly: wins run 0-8%
 margin-dead, losses >25%.  Cuts built during the probing window are
@@ -657,23 +638,25 @@ early clean streak to slip through a decision its 48% overall death rate
 contradicts.  Hence kGlobalizeMinAttempts = 50 (scaled by worker count).
 
 The decision aggregates attempt/margin-dead counters across workers in
-BranchAndBoundData: a per-separator sample fragments across parallel workers
+BranchAndBoundData (`cut_globalize_`): a per-separator sample fragments across parallel workers
 and diverges from serial, wrongly re-enabling the general* pathology.  The
 cut buffer stays per-worker.
 
-## Anchor-side choice minimizes the apex shift, default ON (from ComplementarityCuts.cpp, anchorMinShift)
+## Anchor-side choice minimizes the apex shift
 
+The choice is made where `ComplementarityCuts.cpp` sets up the global cone's
+anchor bounds (the anchor-side note at the constants); it is always on.
 When a nonbasic entity has finite global bounds on BOTH sides, either bound
 is an equally valid anchor for the shifted-apex cone (the ray simply points
-the other way), so the side choice is free.  The old rule copied the LOCAL
-basis status, which is pathological for a column the node fixed at its lower
-bound while the global domain carries a finite upper bound M: status kUpper
-(fixed columns are nonbasic at "upper" = the local fixing) then anchors the
-apex at M, displacing it by M.  Choosing the side that MINIMIZES
-|value - bound| keeps the apex where the LP already is.
+the other way), so the side choice is free.  Copying the LOCAL basis status
+instead is pathological for a column the node fixed at its lower bound while
+the global domain carries a finite upper bound M: status kUpper (fixed
+columns are nonbasic at "upper" = the local fixing) then anchors the apex at
+M, displacing it by M.  Choosing the side that MINIMIZES |value - bound|
+keeps the apex where the LP already is.
 
-DEFAULT ON since 2026-07-31 (the off switch was retired 2026-11-19).
-Measured, -r lp-lp -V -j 1, against the same build with it off:
+Measured, -r lp-lp -V -j 1, against the same build anchoring by the local
+basis status:
 
     weish10.dat-100      TL dual 2052.01 -> OPTIMAL 2079.29
     weish11.dat-100      TL dual 2497.31 -> TL 2597.85  (+100)
@@ -684,20 +667,24 @@ Primal bounds unchanged throughout.  On weish10 the shifted-apex
 margin-death rate falls 63.5% -> 7.2% (avg|dv_l| 10.41 -> 0.231), which also
 keeps the globalize kill switch below its threshold so it never latches.
 
-This is why the derived lambda upper bounds looked like they weakened the
-cuts: they did not.  They merely supplied the finite M that the old anchor
-rule then grabbed.  With lambda_ub = +inf there was no finite upper bound to
+This is why the derived lambda upper bounds can look as if they weakened the
+cuts: they do not.  They merely supply the finite M that an anchor rule
+copying the local status grabs.  With lambda_ub = +inf there was no finite upper bound to
 anchor at, so the pathology could not occur.
 
-## Nonbasic pair sides and the slack-encoding gap (from ComplementarityCuts.cpp, ViolatedPair)
+## Nonbasic pair sides: the unit-tableau-row path
 
-Under the slack encoding a nonbasic violated s side was unreachable (a
-violated slack, ub = +inf, is always basic), so cuts silently required a
-basic s member.  Bound pairs make "y nonbasic at its OTHER bound, pair
-violated" routine -- measured on cclw interdiction as a 25x node blowup from
-the lost cuts before the synthetic unit-tableau-row path existed.
+`ViolatedPair::s_unit_row` / `l_unit_row` in `ComplementarityCuts.cpp`.  With
+a slack column per pair a nonbasic violated s side cannot occur (a violated
+slack, ub = +inf, is always basic).  Bound pairs make "y nonbasic at its
+OTHER bound, pair violated" routine, so the separator synthesizes the
+nonbasic side's tableau row as a unit vector instead of requiring a basic s
+member.  Without that path the cuts on these pairs are lost: measured on cclw
+interdiction as a 25x node blowup.
 
-## Unit-row sign convention bug (from ComplementarityCuts.cpp, cut build loop)
+## Unit-row sign convention
+
+The row is set in `ComplementarityCuts::buildCutCandidates`.
 
 The synthetic tableau row for a nonbasic pair member must be -e_col, not
 +e_col: the machinery's convention is "a basic entity's value moves as
@@ -706,7 +693,9 @@ along its own ray.  Using +1 inverts the member's own ray direction and
 produced invalid cuts: interdiction50-1 claimed Optimal 509.167 against the
 zero-gap-verified 507.5745.
 
-## Bound-product cuts follow the globalization regime (from ComplementarityCuts.cpp, BPC block)
+## Bound-product cuts follow the globalization regime
+
+`ComplementarityCuts::emitBoundProductCuts`.
 
 The BPC sweep showed the same family split as shifted-apex globalization:
 2-3x wins where local cones transfer, general*-family churn (2 fresh TLs)
@@ -715,12 +704,13 @@ where they don't.  So BPC pooling routes through the same phase-aware sink
 globalization disabled entirely there is no regime signal and the cut is
 pooled directly.
 
-## Tiny-coefficient drop compensation: measurements (from ComplementarityCuts.cpp, buildCut nonzero collection)
+## Tiny-coefficient drop compensation: measurements
 
+The nonzero collection of `ComplementarityCuts::buildCutForPair` calls the
+shared helper `safeDropTinyCoefficientsOverBox` (`beers/bnb/CutSafety.cpp`).
 The cut is assembled in the a'x >= rhs form, so dropping a term a_j*x_j is
 sound only after weakening the rhs by that term's MAXIMUM over a box valid
-wherever the cut applies (the GE sense flips this relative to
-HighsSdProjectedCuts, whose <= cuts subtract the MINIMUM).  Without the
+wherever the cut applies (a <= cut subtracts the MINIMUM instead).  Without the
 compensation the drop is unsound: the post-normalization dynamism guard
 bounds only the RETAINED coefficient band, never (dropped coefficient x
 reachable value), and on these instances a row activity of ~2e7 turns a
@@ -729,11 +719,11 @@ reachable value), and on these instances a row activity of ~2e7 turns a
 But the compensation is a WEAKENING, so it is only paid when provably
 immaterial (shift <= feastol); otherwise the coefficient is KEPT, which is
 both sound and exact.  Trading a 1e-10 coefficient for a 3.2e-4 rhs shift
-(300x feastol, what this site did unconditionally before) is a bad deal;
+(300x feastol, what an unconditional compensation does) is a bad deal;
 capping the shift at feastol makes the drop free.  Measured on
-general20-20-10-20-20-4 (seed 0, default settings): 19158 -> 19152
-compensations, largest shift 3.19e-4 -> 5.93e-7, i.e. 538x tighter for six
-extra retained coefficients out of 28047.
+general20-20-10-20-20-4 (seed 0, default settings), unconditional against
+capped: 19158 -> 19152 compensations, largest shift 3.19e-4 -> 5.93e-7, i.e.
+538x tighter for six extra retained coefficients out of 28047.
 
 Deliberately NOT "always keep": a retained 1e-10 coefficient survives
 normalization as ~1e-10 and then fails the dynamism screen, which discards
@@ -742,23 +732,17 @@ that retained a tiny coefficient (total dynamism rejects 10680 -> 88163) and
 cut counts fell 67-77% corpus-wide.  Losing the inequality is a far worse
 trade than losing the 1e-10 term.
 
-The same policy was mirrored at the since-deleted
-HighsProductMcCormickCuts::emitFacet, where
-the compensation branch is unexercised on the measured corpus: every
-coefficient reaching it is exactly 0.0, so that site performs zero
-compensations and zero keeps; it is kept consistent regardless.
+## Root-vs-node predicate
 
-## First-plunge root predicate and the global-box coupling (HISTORICAL -- HighsProductMcCormickCuts deleted 2026-09)
-
-Root-vs-node must be decided by the explicit root-eval window
-(root_eval_active_), NOT num_nodes == 0: num_nodes is only flushed after a
-plunge completes, so it reads 0 for every node of the FIRST plunge.  Those
-calls took the root branch and POOLED their facets globally -- the same
-wrong-Optimal trap fixed in HighsSdProjectedCuts.cpp and
-ComplementarityCuts.cpp.  In the product separator it is not a
-soundness bug only because the McCormick box is the GLOBAL domain at both
-sinks, so the facet is globally valid wherever it lands; but the predicate
-is wrong regardless and must not be reintroduced.  Corollary: do NOT switch
-the node sink to a node-local box without also making the root/node split
-exact -- with the old predicate, first-plunge nodes took the ROOT sink, and
-a node-local box there pools a facet that is invalid outside the plunge.
+Separators decide root against node by the explicit root-eval window
+(`root_eval_active_`, set around `evaluateRootNode` in `BranchAndBound.cpp`),
+NOT by num_nodes == 0: num_nodes is only flushed after a plunge completes, so
+it reads 0 for every node of the FIRST plunge.  Calls keyed on num_nodes
+take the root branch there, and the root branch POOLS the winning
+locally-derived cone (rays anchored on the node-local domain, including the
+pair branching pins of the plunge) into the global cut pool -- an invalid
+globalization whenever local != global, a wrong-Optimal trap.  A separator
+whose node sink uses a node-local box must keep the root/node split exact
+for the same reason: with the num_nodes predicate, first-plunge nodes take
+the ROOT sink, and a node-local box there pools a cut that is invalid
+outside the plunge.
