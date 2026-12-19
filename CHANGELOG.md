@@ -1358,6 +1358,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   root probe pass (`bilevel_parallel_root_probe`) and the parallel tree
   run at `-j >= 2` only "in wall mode". Since 2026-11-20 both also run
   with tick budgets, as the row of `bilevel_parallel_tree` already said.
+- `beers_free_memory_floor_j1` and `_j2` no longer depend on how the
+  machine makes memory resident: their LD_PRELOAD helper no longer touches
+  1 GB (on a slow runner the floor saw the block half touched and the solve
+  exited before the helper wrote its report), it makes the probe's
+  resident-set reading show 1000 MB and then 1200 MB inside the tree, and
+  the tests also require that the readings under the 1 GB gate did not stop
+  the solve.
 - `beers_interKP-400-100-5-5_miplp_j4_incumbent_restart` no longer depends
   on thread timing (issue #491): the test turns off the root probe's
   parallel pass, whose own threads made the trees after each restart vary,
