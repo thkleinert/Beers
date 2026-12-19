@@ -205,7 +205,7 @@ struct ScopedEnvironment {
 };
 
 // -V lines of a solve: the instance diagnostics (beers/core) and the root
-// race's reason line (beers/bnb, read through a per-process cache before).
+// race's reason line (beers/bnb, which reads the verbosity of each solve).
 bool hasVerboseLines(const std::string& out) {
   return out.find("[structure]") != std::string::npos &&
          out.find("[root-race]") != std::string::npos;
