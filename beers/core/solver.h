@@ -77,8 +77,9 @@ namespace beers
       Solver() = delete;
       Solver(const Solver&) = delete;
 
-      // Throws std::invalid_argument for a usage error (usage_error) or an
-      // option written directly instead of through setOptionValue.
+      // Throws std::invalid_argument for a usage error (usage_error): a
+      // refused setting, an option written directly instead of through
+      // setOptionValue, or a setting the run cannot take.
       void
       solve(const Options& options);
 
@@ -173,12 +174,13 @@ namespace beers
       print_config_banner(const Options& options, RelaxationMode relaxation,
                           const std::string& preset_label = "");
 
-      // A usage error in the option settings ("" if none): an option
-      // written directly instead of through setOptionValue, an infinite
+      // A usage error in the option settings ("" if none): every setting
+      // the options refused (an unknown name, a refused value, a NaN), in
+      // the command line's wording, an option whose value no
+      // setOptionValue call set (a field written directly), an infinite
       // follower budget, or an explicit `on` of a parallel feature control
-      // in a run with one thread.  (A setting the options refuse never
-      // reaches the history: setOptionValue reports it.)  The app checks it
-      // before the banner; solve() throws it.
+      // in a run with one thread.  The app checks it before the banner;
+      // solve() throws it.
       static std::string
       usage_error(const Options& options);
 
@@ -189,14 +191,6 @@ namespace beers
       // with it around construction and solve, as the executable does.
       static bool
       run_verbose(const Options& options);
-
-      // The usage-error line of a setting the options refuse
-      // (Options::setOptionValue returned kError), as the executable and the
-      // C API print it: the bilevel_ name of an option Beers added under
-      // the mip_ prefix, else "Error: option: unknown option name or
-      // invalid value in 'name=value'.".
-      static std::string
-      option_setting_error(const std::string& name, const std::string& value);
 
     private:
 

@@ -120,8 +120,8 @@ int main(int argc, char** argv) {
       relaxation);
   beers::core::Solver solver(problem);
   beers::core::Solver::Options options;
-  options.setOptionValue("time_limit", double(kTimeLimit));
-  options.setOptionValue("threads", HighsInt(kThreads));
+  beers_test::set_option(options, "time_limit", double(kTimeLimit));
+  beers_test::set_option(options, "threads", HighsInt(kThreads));
   // The pair tree is under test: without this a mip-lp instance with a
   // declared-binary leader and bounded duals gets the exact
   // strong-duality formulation.  (Under lp-lp the structural exact mode

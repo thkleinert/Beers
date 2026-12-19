@@ -301,9 +301,9 @@ namespace
     using Problem = hb::core::KktReformulation;
     using Solver = hb::core::Solver;
     Solver::Options options;
-    options.setOptionValue("time_limit", 60.0);
+    beers_test::set_option(options, "time_limit", 60.0);
     if (which == "cap")
-      options.setOptionValue("bilevel_verbose", true);   // the report's user ledger line
+      beers_test::set_option(options, "bilevel_verbose", true);   // the report's user ledger line
     std::vector<std::shared_ptr<Lambda>> hs;
     std::ostringstream res;   // RESULT lines, printed after the solve
 
@@ -322,7 +322,7 @@ namespace
                 *log += (log->empty() ? "" : ",") + name;
               }));
           }
-        options.setOptionValue("bilevel_padm_node", "off");
+        beers_test::set_option(options, "bilevel_padm_node", "off");
         Problem problem(hb::util::FileHandling::get_mps_filename(path),
                         hb::util::FileHandling::get_aux_filename(path));
         Solver solver(problem);
@@ -344,7 +344,7 @@ namespace
 
     if (which == "detservice")
       {
-        options.setOptionValue("bilevel_root_heuristics", false);
+        beers_test::set_option(options, "bilevel_root_heuristics", false);
         hs.push_back(std::make_shared<Lambda>(
           "uh-service", sched(kRootBit, RootSlot::kFirst, 0.02),
           [&](const BilevelHeuristicContext& ctx, BilevelCandidateSink&) {
@@ -369,8 +369,8 @@ namespace
       }
     else if (which == "node")
       {
-        options.setOptionValue("bilevel_verbose", true);  // observe final node-call counts
-        options.setOptionValue("bilevel_padm_node_frequency", "5");
+        beers_test::set_option(options, "bilevel_verbose", true);  // observe final node-call counts
+        beers_test::set_option(options, "bilevel_padm_node_frequency", "5");
         HeuristicSchedule s = sched(kRootBit | kNodeBit);
         s.node_start = 0.0;   // no node warm-up
         s.node_min_depth = 2;
@@ -421,7 +421,7 @@ namespace
       }
     else if (which == "throw")
       {
-        options.setOptionValue("bilevel_padm_node_frequency", "5");
+        beers_test::set_option(options, "bilevel_padm_node_frequency", "5");
         HeuristicSchedule s = sched(kRootBit | kNodeBit, RootSlot::kFirst);
         s.node_start = 0.0;
         hs.push_back(std::make_shared<Lambda>(
@@ -443,7 +443,7 @@ namespace
       }
     else if (which == "accept" || which == "accept_miplp")
       {
-        options.setOptionValue("bilevel_root_heuristics", false);
+        beers_test::set_option(options, "bilevel_root_heuristics", false);
         HeuristicSchedule s = sched(kRootBit, RootSlot::kFirst);
         s.source_letter = 'Q';
         // and one asking for a built-in letter (B = Branching): 'E' instead
@@ -487,7 +487,7 @@ namespace
       }
     else if (which == "reject")
       {
-        options.setOptionValue("bilevel_padm_node_frequency", "1");
+        beers_test::set_option(options, "bilevel_padm_node_frequency", "1");
         HeuristicSchedule s = sched(kNodeBit);
         s.backoff = false;
         s.node_start = 0.0;
@@ -562,7 +562,7 @@ namespace
         // built-ins off: no incumbent before the tree, so the separation
         // rounds fire the sepa call point, and the moved root point the
         // end-of-root second pass
-        options.setOptionValue("bilevel_root_heuristics", false);
+        beers_test::set_option(options, "bilevel_root_heuristics", false);
         if (which == "sepa")
           {
             HeuristicSchedule s =
@@ -609,8 +609,8 @@ namespace
         // ACCEPTED point, then one far better but infeasible point that
         // the gate REJECTS -- the accepted one must still become the
         // incumbent (re-armed), shown by its letter 'V'
-        options.setOptionValue("bilevel_root_heuristics", false);
-        options.setOptionValue("bilevel_padm_node", "off");
+        beers_test::set_option(options, "bilevel_root_heuristics", false);
+        beers_test::set_option(options, "bilevel_padm_node", "off");
         HeuristicSchedule s = sched(kNodeBit);
         s.node_start = 0.0;
         s.backoff = false;
@@ -668,8 +668,8 @@ namespace
         //    depends on how many fit the budget.
         //  uh-det-flood: 100 BETTER infeasible points on the same budget:
         //    certification stops on its account, the rest are dropped.
-        options.setOptionValue("bilevel_verbose", true);   // the "[user-heur] ... dropped" lines
-        options.setOptionValue("bilevel_root_heuristics", false);
+        beers_test::set_option(options, "bilevel_verbose", true);   // the "[user-heur] ... dropped" lines
+        beers_test::set_option(options, "bilevel_root_heuristics", false);
         // On miblp_20_20_50_0110_15_5: ~500 of the 1000 leaders have a
         // response; the 0.02 effort-s account fits ~215 of them, so it
         // binds.  The flood heuristic's 0.002 account stops the
@@ -760,7 +760,7 @@ namespace
         // follower's optimal response at the LP leader must be completed,
         // certified and injected; the same leader with a worse follower
         // (y = 0, checked to be worse) has no completion.
-        options.setOptionValue("bilevel_root_heuristics", false);
+        beers_test::set_option(options, "bilevel_root_heuristics", false);
         hs.push_back(std::make_shared<Lambda>(
           "uh-primal", sched(kRootBit, RootSlot::kFirst),
           [&](const BilevelHeuristicContext& ctx, BilevelCandidateSink& sink) {
@@ -808,8 +808,8 @@ namespace
         // only the wall clamp can stop the dual completion.  It must be
         // refused without starting it.  Cap far above the time limit, so
         // should_stop() turns true at the deadline itself.
-        options.setOptionValue("bilevel_root_heuristics", false);
-        options.setOptionValue("time_limit", 3.0);
+        beers_test::set_option(options, "bilevel_root_heuristics", false);
+        beers_test::set_option(options, "time_limit", 3.0);
         hs.push_back(std::make_shared<Lambda>(
           "uh-primaldl", sched(kRootBit, RootSlot::kFirst, 1000.0),
           [&](const BilevelHeuristicContext& ctx, BilevelCandidateSink& sink) {
@@ -836,7 +836,7 @@ namespace
         // knows nothing of the KKT model's (effective) bounds, which are
         // valid only where a bilevel-feasible point exists.  Leaders: the
         // root LP leader, the box corners, and points inside the box.
-        options.setOptionValue("bilevel_root_heuristics", false);
+        beers_test::set_option(options, "bilevel_root_heuristics", false);
         hs.push_back(std::make_shared<Lambda>(
           "uh-respopt", sched(kRootBit, RootSlot::kFirst, 30.0),
           [&](const BilevelHeuristicContext& ctx, BilevelCandidateSink&) {
@@ -946,10 +946,10 @@ namespace
         // the whole model before any heuristic call point.
         // ... and the SD root rows, which make the relaxation exact here:
         // the hook only fires on a root LP that is not bilevel feasible
-        options.setOptionValue("bilevel_presolve_lower_level", "off");
-        options.setOptionValue("bilevel_sd_root_block", "off");
-        options.setOptionValue("presolve", "off");
-        options.setOptionValue("mip_heuristic_run_feasibility_jump", "false");
+        beers_test::set_option(options, "bilevel_presolve_lower_level", "off");
+        beers_test::set_option(options, "bilevel_sd_root_block", "off");
+        beers_test::set_option(options, "presolve", "off");
+        beers_test::set_option(options, "mip_heuristic_run_feasibility_jump", "false");
         hs.push_back(std::make_shared<Lambda>(
           "uh-response", sched(kRootBit, RootSlot::kFirst),
           [&](const BilevelHeuristicContext& ctx, BilevelCandidateSink&) {
@@ -972,8 +972,8 @@ namespace
         // integral infeasible points that pass the improvement bar is
         // certified only until the account is spent; after that
         // submissions and services are refused.
-        options.setOptionValue("bilevel_root_heuristics", false);
-        options.setOptionValue("bilevel_padm_node", "off");
+        beers_test::set_option(options, "bilevel_root_heuristics", false);
+        beers_test::set_option(options, "bilevel_padm_node", "off");
         HeuristicSchedule s = sched(kNodeBit, RootSlot::kLast, 0.0005);
         s.node_start = 0.0;
         s.backoff = false;
@@ -1014,8 +1014,8 @@ namespace
         // BEERS_DETERMINISTIC (the default): N infeasible, better-objective
         // points with a broken complementarity pair on a 0.05 s cap.  The certifications one call buys are bounded by
         // the per-call count limit (64) whatever the model size.
-        options.setOptionValue("bilevel_verbose", true);   // the "dropped" line
-        options.setOptionValue("bilevel_root_heuristics", false);
+        beers_test::set_option(options, "bilevel_verbose", true);   // the "dropped" line
+        beers_test::set_option(options, "bilevel_root_heuristics", false);
         int n = 5000;
         if (const char* c = std::getenv("UH_FLOOD_N")) n = std::atoi(c);
         hs.push_back(std::make_shared<Lambda>(
@@ -1053,8 +1053,8 @@ namespace
         // wins the injection (letter M).  uh-flood-bad: 400 BETTER
         // infeasible ones -- certification stops at the cap.  Built-ins off
         // so the star is decided between these two.
-        options.setOptionValue("bilevel_root_heuristics", false);
-        options.setOptionValue("bilevel_verbose", true);   // the "[user-heur] ... dropped" line
+        beers_test::set_option(options, "bilevel_root_heuristics", false);
+        beers_test::set_option(options, "bilevel_verbose", true);   // the "[user-heur] ... dropped" line
         // (a cap its own follower LP fits under load; the 0.05 s bound is
         // asserted on uh-flood-bad)
         HeuristicSchedule sg = sched(kRootBit, RootSlot::kFirst, 2.0);
@@ -1093,7 +1093,7 @@ namespace
         // the built-in node engines publish nothing (bilevel_padm_node=off): the
         // user heuristics own the cadence -- every 3rd node (the smaller
         // node_freq), uh-pub3 firing at each, uh-pub6 at every second one
-        options.setOptionValue("bilevel_padm_node", "off");
+        beers_test::set_option(options, "bilevel_padm_node", "off");
         for (int f : {3, 6})
           {
             HeuristicSchedule s = sched(kNodeBit);
@@ -1110,8 +1110,8 @@ namespace
         // the built-in node heuristics latch off after ONE dry pass
         // (BEERS_NODE_HEUR_DRY_MAX=1, set by ctest); the user one, on its own
         // budget, must keep running after that
-        options.setOptionValue("bilevel_verbose", true);  // observe the built-in latch
-        options.setOptionValue("bilevel_padm_node_frequency", "1");
+        beers_test::set_option(options, "bilevel_verbose", true);  // observe the built-in latch
+        beers_test::set_option(options, "bilevel_padm_node_frequency", "1");
         HeuristicSchedule s = sched(kNodeBit);
         s.node_start = 0.0;
         s.backoff = false;

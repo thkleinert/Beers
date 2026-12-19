@@ -269,14 +269,14 @@ int main(int argc, char** argv) {
   if (capture.fd() < 0) return 1;
   capture.begin(true);
   beers::core::Solver::Options options;
-  options.setOptionValue("time_limit", double(kTimeLimit));
-  options.setOptionValue("threads", HighsInt(1));
-  options.setOptionValue("random_seed", HighsInt(seed));
-  options.setOptionValue("mip_max_nodes", node_limit);
+  beers_test::set_option(options, "time_limit", double(kTimeLimit));
+  beers_test::set_option(options, "threads", HighsInt(1));
+  beers_test::set_option(options, "random_seed", HighsInt(seed));
+  beers_test::set_option(options, "mip_max_nodes", node_limit);
   for (const auto& kv : preset_kv)
-    options.setOptionValue(kv.first, kv.second);
+    beers_test::set_option(options, kv.first, kv.second);
   for (const auto& kv : options_kv)
-    options.setOptionValue(kv.first, kv.second);
+    beers_test::set_option(options, kv.first, kv.second);
   solver.solve(options);
   capture.end();
 

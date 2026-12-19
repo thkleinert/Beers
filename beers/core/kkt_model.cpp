@@ -1310,25 +1310,24 @@ KktModel::prepare_sd_corners()
       }
 
 TreeScheduling
-apply_run_options(Highs& highs,
-                  const std::vector<std::pair<std::string, std::string>>&
-                    highs_options,
+apply_run_options(Highs& highs, const std::vector<OptionSetting>& settings,
                   bool strict)
       {
         // Raw options override the API settings.  The tree switch is derived
         // only after the last thread override, and a raw `parallel` (an
         // explicit "choose" included) is kept as set.
         TreeScheduling tree;
-        for (const auto& kv : highs_options)
+        for (const OptionSetting& s : settings)
           {
-            if (highs.setOptionValue(kv.first, kv.second) != HighsStatus::kOk)
+            const HighsStatus status = replaySetting(highs, s);
+            if (status != HighsStatus::kOk)
               {
                 if (!strict) continue;
                 throw std::runtime_error(
                     "option: unknown option name or invalid value in '"
-                    + kv.first + "=" + kv.second + "'");
+                    + s.name + "=" + s.value + "'");
               }
-            tree.raw_parallel |= kv.first == "parallel";
+            tree.raw_parallel |= s.name == "parallel";
           }
         const HighsOptions& options = highs.getOptions();
         // threads = 0 is HiGHS's automatic count.  Every decision below and
@@ -1354,9 +1353,7 @@ apply_run_options(Highs& highs,
       }
 
 void
-KktModel::configure(bool output,
-                const std::vector<std::pair<std::string, std::string>>&
-                  settings)
+KktModel::configure(bool output, const std::vector<OptionSetting>& settings)
       {
         // The app already printed a header naming this HiGHS version; the
         // library's own one-shot header would otherwise land at the first
@@ -1375,13 +1372,11 @@ KktModel::configure(bool output,
       }
 
 void
-KktModel::open_log_file(const std::vector<std::pair<std::string,
-                                                    std::string>>&
-                          highs_options)
+KktModel::open_log_file(const std::vector<OptionSetting>& settings)
       {
         const std::string* file = nullptr;
-        for (const auto& kv : highs_options)
-          if (kv.first == "log_file") file = &kv.second;
+        for (const OptionSetting& s : settings)
+          if (s.name == "log_file") file = &s.value;
         if (file) ::beers::util::hgs_set_string_option(model_, "log_file", *file);
       }
 

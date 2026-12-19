@@ -261,8 +261,8 @@ Result solve_once(const std::string& instance)
     beers::core::RelaxationMode::LP_LP);
   beers::core::Solver solver(problem);
   beers::core::Solver::Options options;
-  options.setOptionValue("time_limit", 60.0);
-  options.setOptionValue("threads", HighsInt(1));
+  beers_test::set_option(options, "time_limit", 60.0);
+  beers_test::set_option(options, "threads", HighsInt(1));
   solver.solve(options);
   Result r;
   r.status = (int)solver.status();

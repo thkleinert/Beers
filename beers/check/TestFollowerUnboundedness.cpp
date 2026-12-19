@@ -108,8 +108,8 @@ void unlimited_api_budget() {
         check(HighsOptions().bilevel_follower_unboundedness_check &&
               options.bilevel_follower_unboundedness_time_limit == 1.0,
               "API defaults enable the check with a one-second cap");
-        options.setOptionValue("time_limit", double(limit));
-        if (!enabled) options.setOptionValue("bilevel_follower_unboundedness_check", false);
+        beers_test::set_option(options, "time_limit", double(limit));
+        if (!enabled) beers_test::set_option(options, "bilevel_follower_unboundedness_check", false);
         solver.solve(options);
         check(solver.status() == (unbounded ? beers::core::StatusCode::INFEASIBLE
                                            : beers::core::StatusCode::OPTIMAL),

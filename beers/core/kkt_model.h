@@ -81,9 +81,7 @@ namespace beers
     /// throws std::runtime_error when `strict`, else it is skipped (the
     /// banner path: usage_error() reports it).
     TreeScheduling
-    apply_run_options(Highs& highs,
-                      const std::vector<std::pair<std::string, std::string>>&
-                        highs_options,
+    apply_run_options(Highs& highs, const std::vector<OptionSetting>& settings,
                       bool strict);
 
     struct KktView;
@@ -405,18 +403,14 @@ namespace beers
       // count and tree switch of apply_run_options: the run's settings as
       // the solver resolved them.
       void
-      configure(bool output,
-                const std::vector<std::pair<std::string, std::string>>&
-                  settings);
+      configure(bool output, const std::vector<OptionSetting>& settings);
 
-      // Opens the run's log file (the last log_file of `highs_options`) on
+      // Opens the run's log file (the last log_file of `settings`) on
       // the model's solver object at the start of a solve, so the run log
       // of the Beers layers reaches it from there on (Solver::solve); the
       // model writes nothing to it before configure() turns its output on,
       // and configure() sets the same file again, which keeps it open.
-      void open_log_file(const std::vector<std::pair<std::string,
-                                                     std::string>>&
-                           highs_options);
+      void open_log_file(const std::vector<OptionSetting>& settings);
 
       // Accessors
       const InstanceData& instance_data()  const { return data_; }

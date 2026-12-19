@@ -26,41 +26,29 @@ build_solver_options(const RunSettings& run, core::Solver::Options& options)
 {
   // The settings in the order of their precedence, the later one winning:
   // the dedicated flags (their defaults when not given), the preset's
-  // settings, the command line's in order, and --memory-limit last.  A
-  // setting the options refuse is a usage error, in that order.
-  std::string errors;
-  const auto set = [&](const std::string& name, const std::string& value,
-                       OptionSource source) {
-    if (options.setOptionValue(name, value, source) != HighsStatus::kOk)
-      errors += beers::core::Solver::option_setting_error(name, value);
-  };
+  // settings, the command line's in order, and --memory-limit last.  The
+  // options remember a setting they refuse; usage_error() names every one,
+  // in that order.  A number is set as a number, never as text.
   const OptionSource dedicated = OptionSource::kDedicated;
-  set("threads", std::to_string(run.threads), dedicated);
-  set("time_limit", std::to_string(run.time_limit), dedicated);
-  set("presolve", run.presolve, dedicated);
-  set("random_seed", std::to_string(run.random_seed), dedicated);
-  if (options.setOptionValue("bilevel_follower_unboundedness_time_limit",
-                             run.follower_unboundedness_time_limit,
-                             dedicated) != HighsStatus::kOk)
-    errors += beers::core::Solver::option_setting_error(
-      "bilevel_follower_unboundedness_time_limit",
-      std::to_string(run.follower_unboundedness_time_limit));
+  (void)options.setOptionValue("threads", HighsInt(run.threads), dedicated);
+  (void)options.setOptionValue("time_limit", double(run.time_limit), dedicated);
+  (void)options.setOptionValue("presolve", run.presolve, dedicated);
+  (void)options.setOptionValue("random_seed", HighsInt(run.random_seed),
+                               dedicated);
+  (void)options.setOptionValue("bilevel_follower_unboundedness_time_limit",
+                               run.follower_unboundedness_time_limit,
+                               dedicated);
   if (!run.branching_policy.empty())
-    set("bilevel_complementarity_branching_policy", run.branching_policy,
-        dedicated);
+    (void)options.setOptionValue("bilevel_complementarity_branching_policy",
+                                 run.branching_policy, dedicated);
   for (const auto& kv : run.preset_options)
-    set(kv.first, kv.second, OptionSource::kPreset);
+    (void)options.setOptionValue(kv.first, kv.second, OptionSource::kPreset);
   for (const auto& kv : run.highs_options)
-    set(kv.first, kv.second,
-        kv.dedicated ? dedicated : OptionSource::kExplicit);
+    (void)options.setOptionValue(
+      kv.first, kv.second, kv.dedicated ? dedicated : OptionSource::kExplicit);
   if (run.memory_limit_gb > 0.0)
-    set("bilevel_max_tree_memory", std::to_string(run.memory_limit_gb * 1024.0),
-        dedicated);
-  if (!errors.empty())
-    {
-      std::cerr << errors;
-      return kExitError;
-    }
+    (void)options.setOptionValue("bilevel_max_tree_memory",
+                                 run.memory_limit_gb * 1024.0, dedicated);
 
   const std::string usage = core::Solver::usage_error(options);
   if (!usage.empty())

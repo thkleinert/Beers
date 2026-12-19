@@ -24,6 +24,7 @@
 #include <cmath>
 #include <iomanip>
 #include <limits>
+#include <locale>
 #include <sstream>
 #include <string>
 #include <type_traits>
@@ -52,27 +53,46 @@ namespace beers
   {
     namespace
     {
-      // The value of a bool option of `highs_options` as HiGHS reads it
-      // (the last setting; `fallback` when the list does not set it).
-      bool listed_bool(const std::vector<std::pair<std::string,
-                                                   std::string>>& highs_options,
-                       const char* name, bool fallback)
+      using SettingList = std::vector<OptionSetting>;
+
+      // The value of a bool option of `settings` as HiGHS reads it (the
+      // last setting; `fallback` when the list does not set it).
+      bool listed_bool(const SettingList& settings, const char* name,
+                       bool fallback)
       {
         bool value = fallback;
-        for (const auto& kv : highs_options)
-          if (kv.first == name)
+        for (const OptionSetting& s : settings)
+          if (s.name == name)
             {
-              const std::size_t b = kv.second.find_first_not_of(" \t");
-              const std::size_t e = kv.second.find_last_not_of(" \t");
+              if (s.kind == OptionSetting::Kind::kBool)
+                {
+                  value = s.bool_value;
+                  continue;
+                }
+              const std::size_t b = s.value.find_first_not_of(" \t");
+              const std::size_t e = s.value.find_last_not_of(" \t");
               boolFromString(b == std::string::npos
                                ? std::string()
-                               : kv.second.substr(b, e - b + 1),
+                               : s.value.substr(b, e - b + 1),
                              value);
             }
         return value;
       }
 
-      using SettingList = std::vector<std::pair<std::string, std::string>>;
+      // A solver default in front of the history.
+      OptionSetting solver_default(const char* name, OptionSetting::Kind kind,
+                                   HighsInt int_value, double double_value)
+      {
+        OptionSetting s;
+        s.name = name;
+        s.kind = kind;
+        s.int_value = int_value;
+        s.double_value = double_value;
+        s.value = kind == OptionSetting::Kind::kInt
+                      ? std::to_string((long long)int_value) : "3600";
+        s.source = OptionSource::kDedicated;
+        return s;
+      }
 
       // The run's settings in the order the solver applies them: one
       // thread and a time limit of 3600 s in front where the history names
@@ -86,10 +106,14 @@ namespace beers
             threads = threads || s.name == "threads";
             time_limit = time_limit || s.name == "time_limit";
           }
-        if (!threads) list.emplace_back("threads", "1");
-        if (!time_limit) list.emplace_back("time_limit", "3600");
-        for (const OptionSetting& s : options.settings())
-          list.emplace_back(s.name, s.value);
+        if (!threads)
+          list.push_back(solver_default("threads", OptionSetting::Kind::kInt,
+                                        1, 0.0));
+        if (!time_limit)
+          list.push_back(solver_default("time_limit",
+                                        OptionSetting::Kind::kDouble, 0, 3600.0));
+        list.insert(list.end(), options.settings().begin(),
+                    options.settings().end());
         return list;
       }
 
@@ -106,44 +130,74 @@ namespace beers
 
       // An option written directly instead of through setOptionValue: its
       // value is not what the history gives.  "" when every option is.
-      std::string direct_write_error(const HighsOptions& options)
+      // A double in the classic locale, whatever the program's locale.
+      std::string classic_number(double value)
       {
-        HighsOptions replayed;
-        for (const OptionSetting& s : options.settings())
-          replayed.setOptionValue(s.name, s.value);
+        std::ostringstream out;
+        out.imbue(std::locale::classic());
+        out << std::setprecision(17) << value;
+        return out.str();
+      }
+
+      // The settings a solve cannot take, as the command line words them:
+      // every setting the options refused, then every option whose value
+      // no setting of the history gives (a field written directly, an
+      // object reset or copied from a solver object).  "" when there are
+      // none.
+      std::string settings_error(const HighsOptions& options)
+      {
         std::string msg;
+        for (const RefusedOptionSetting& r : options.refusedSettings())
+          msg += optionSettingError(r.name, r.value);
+        HighsOptions replayed;
+        // Accepted once already: the history holds only accepted settings.
+        for (const OptionSetting& s : options.settings())
+          (void)replaySetting(replayed, s);
         for (std::size_t i = 0; i < options.records.size(); ++i)
           {
             const OptionRecord* a = options.records[i];
             const OptionRecord* b = replayed.records[i];
             bool same = true;
+            std::string value;
             switch (a->type)
               {
               case HighsOptionType::kBool:
-                same = *static_cast<const OptionRecordBool*>(a)->value ==
-                       *static_cast<const OptionRecordBool*>(b)->value;
+                {
+                  const bool x = *static_cast<const OptionRecordBool*>(a)->value;
+                  same = x == *static_cast<const OptionRecordBool*>(b)->value;
+                  value = x ? "true" : "false";
+                }
                 break;
               case HighsOptionType::kInt:
-                same = *static_cast<const OptionRecordInt*>(a)->value ==
-                       *static_cast<const OptionRecordInt*>(b)->value;
+                {
+                  const HighsInt x = *static_cast<const OptionRecordInt*>(a)->value;
+                  same = x == *static_cast<const OptionRecordInt*>(b)->value;
+                  value = std::to_string((long long)x);
+                }
                 break;
               case HighsOptionType::kDouble:
                 {
                   const double x = *static_cast<const OptionRecordDouble*>(a)->value;
                   const double y = *static_cast<const OptionRecordDouble*>(b)->value;
                   same = x == y || (std::isnan(x) && std::isnan(y));
+                  value = classic_number(x);
                 }
                 break;
               case HighsOptionType::kString:
-                same = *static_cast<const OptionRecordString*>(a)->value ==
-                       *static_cast<const OptionRecordString*>(b)->value;
+                {
+                  const std::string& x = *static_cast<const OptionRecordString*>(a)->value;
+                  same = x == *static_cast<const OptionRecordString*>(b)->value;
+                  value = "'" + x + "'";
+                }
                 break;
               }
             if (!same)
-              msg += "Error: option: " + a->name + " was written directly "
-                     "(the field HighsOptions::" + a->name + "); set it with "
-                     "HighsOptions::setOptionValue, which records it for the "
-                     "solve.\n";
+              msg += "Error: option: " + a->name + " has the value " + value +
+                     ", which no setOptionValue call of this object set (the "
+                     "field HighsOptions::" + a->name + " was written "
+                     "directly, or the object was reset or copied from a "
+                     "solver object); set options with "
+                     "HighsOptions::setOptionValue.\n";
           }
         return msg;
       }
@@ -436,8 +490,8 @@ Solver::build_reformulation(const Options& options,
         SettingList kkt_settings = run_settings(options);
         kkt_settings.erase(
           std::remove_if(kkt_settings.begin(), kkt_settings.end(),
-                         [](const std::pair<std::string, std::string>& kv) {
-                           return kv.first == "time_limit";
+                         [](const OptionSetting& s) {
+                           return s.name == "time_limit";
                          }),
           kkt_settings.end());
         problem_.model().configure(/*main model output=*/true, kkt_settings);
@@ -681,12 +735,6 @@ set_explicitly(const std::string& name, const void* ctx)
         return set && !set_by_preset(name, ctx);
       }
 
-std::string
-Solver::option_setting_error(const std::string& name, const std::string& value)
-      {
-        return optionSettingError(name, value);
-      }
-
 bool
 Solver::run_verbose(const Options& options)
       {
@@ -696,10 +744,9 @@ Solver::run_verbose(const Options& options)
 std::string
 Solver::usage_error(const Options& options)
       {
-        // An option written directly is not in the history the solve
-        // reads; a setting the options refuse never reached it
-        // (setOptionValue reported it).
-        const std::string msg = direct_write_error(options);
+        // A refused setting, or an option written directly, is not in the
+        // history the solve reads.
+        const std::string msg = settings_error(options);
         if (!msg.empty()) return msg;
         const HighsOptions resolved = resolved_options(options);
         // The follower budget is finite (its record admits +inf).
@@ -745,6 +792,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation,
           // (possible through the option) as the stream prints it.
           const double t = resolved.time_limit;
           std::ostringstream limit;
+          limit.imbue(std::locale::classic());
           if (std::isfinite(t) && t == std::floor(t) && std::fabs(t) < 1e18)
             limit << (long long)t;
           else
@@ -759,6 +807,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation,
             if (resolved.bilevel_follower_unboundedness_time_limit != 1.0)
               {
                 std::ostringstream budget;
+                budget.imbue(std::locale::classic());
                 budget << resolved.bilevel_follower_unboundedness_time_limit;
                 beers::util::log_out() << lg::log_row("Notice",
                     "bilevel_follower_unboundedness_time_limit=" + budget.str() +
@@ -768,6 +817,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation,
         else if (verbose || resolved.bilevel_follower_unboundedness_time_limit != 1.0)
           {
             std::ostringstream cap;
+            cap.imbue(std::locale::classic());
             cap << resolved.bilevel_follower_unboundedness_time_limit
                 << (util::det_effort() ? " nominal work s" : " s wall time");
             beers::util::log_out() << lg::log_row("Follower check", "unboundedness, budget " + cap.str());
@@ -817,10 +867,10 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation,
               beers::util::log_out() << lg::log_row("Options", s->name + "=" + s->value);
         if (resolved.bilevel_max_tree_memory < kHighsInf)
           {
-            char cap[64];
-            std::snprintf(cap, sizeof(cap), "%g GB",
-                resolved.bilevel_max_tree_memory / 1024.0);
-            beers::util::log_out() << lg::log_row("Tree memory limit", cap);
+            std::ostringstream cap;
+            cap.imbue(std::locale::classic());
+            cap << resolved.bilevel_max_tree_memory / 1024.0 << " GB";
+            beers::util::log_out() << lg::log_row("Tree memory limit", cap.str());
           }
         if (verbose)
           beers::util::log_out() << lg::log_row("Memory stop",
@@ -914,7 +964,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation,
             const std::vector<const OptionSetting*> list = listed_settings(options);
             for (const OptionSetting* s : list)
               if (s->source == OptionSource::kPreset)
-                preset.setOptionValue(s->name, s->value);
+                (void)replaySetting(preset, *s);
             for (std::size_t i = 0; i < list.size(); ++i)
               {
                 const std::string& name = list[i]->name;

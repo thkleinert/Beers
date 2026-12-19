@@ -24,6 +24,7 @@
 #include "beers/util/env_flag.hpp"
 #include "beers/util/log_layout.hpp"
 #include "catch.hpp"
+#include "TestUtil.hpp"
 
 namespace {
 #if defined(_WIN32)
@@ -103,12 +104,12 @@ std::string solveOutput(bool verbose, bool as_text = false) {
       beers::core::RelaxationMode::LP_LP);
   beers::core::Solver solver(problem);
   beers::core::Solver::Options options;
-  options.setOptionValue("time_limit", 60.0);
-  options.setOptionValue("threads", HighsInt(1));
+  beers_test::set_option(options, "time_limit", 60.0);
+  beers_test::set_option(options, "threads", HighsInt(1));
   if (as_text)
-    options.setOptionValue("bilevel_verbose", verbose ? "on" : "off");
+    beers_test::set_option(options, "bilevel_verbose", verbose ? "on" : "off");
   else
-    options.setOptionValue("bilevel_verbose", bool(verbose));
+    beers_test::set_option(options, "bilevel_verbose", bool(verbose));
   StdoutToFile capture("verbosity-solve-output.txt");
   REQUIRE(capture.active());
   solver.solve(options);
@@ -137,10 +138,10 @@ CouplingRun couplingStats(const std::string& name,
       beers::util::FileHandling::get_aux_filename(instance), mode);
   beers::core::Solver solver(problem);
   beers::core::Solver::Options options;
-  options.setOptionValue("time_limit", 60.0);
-  options.setOptionValue("threads", HighsInt(1));
+  beers_test::set_option(options, "time_limit", 60.0);
+  beers_test::set_option(options, "threads", HighsInt(1));
   if (max_nodes > 0)
-    options.setOptionValue("mip_max_nodes", std::to_string(max_nodes));
+    beers_test::set_option(options, "mip_max_nodes", std::to_string(max_nodes));
   std::string err, out;
   {
     StdoutToFile capture_out("coupling-stats-stdout.txt");
@@ -269,8 +270,8 @@ TEST_CASE("verbose-environment-removed", "[verbosity]") {
       beers::core::RelaxationMode::LP_LP);
   beers::core::Solver solver(problem);
   beers::core::Solver::Options options;
-  options.setOptionValue("time_limit", 60.0);
-  options.setOptionValue("threads", HighsInt(1));
+  beers_test::set_option(options, "time_limit", 60.0);
+  beers_test::set_option(options, "threads", HighsInt(1));
   const ScopedEnvironment env("BEERS_VERBOSE", "1");
   std::string error;
   try {

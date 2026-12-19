@@ -17,6 +17,7 @@
 #include "beers/bnb/MipHeuristicHook.h"
 #include "beers/util/det_effort.hpp"
 #include "catch.hpp"
+#include "TestUtil.hpp"
 
 namespace {
 class NodeCallCounter : public MipHeuristicHook {
@@ -79,13 +80,13 @@ bool deterministicBudgets() {
 
 beers::core::Solver::Options cadenceOptions(int padm_freq) {
   beers::core::Solver::Options options;
-  options.setOptionValue("time_limit", 60.0);
-  options.setOptionValue("threads", HighsInt(1));
+  beers_test::set_option(options, "time_limit", 60.0);
+  beers_test::set_option(options, "threads", HighsInt(1));
   if (padm_freq > 0)
-    options.setOptionValue("bilevel_padm_node_frequency",
+    beers_test::set_option(options, "bilevel_padm_node_frequency",
                              std::to_string(padm_freq));
   else
-    options.setOptionValue("bilevel_padm_node", "off");
+    beers_test::set_option(options, "bilevel_padm_node", "off");
   return options;
 }
 

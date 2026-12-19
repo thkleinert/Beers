@@ -14,6 +14,10 @@
 #include <algorithm>
 #include <cassert>
 #include <cctype>
+#include <sstream>
+#include <locale>
+#include <iomanip>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 
@@ -868,15 +872,24 @@ const HighsLogOptions& quietLogOptions() {
   return quiet;
 }
 
-// The value in the %g form with the fewest digits, at least six, that
-// reads back as the same double (60 as "60", 0.1 as "0.1").
+// A double in the general format with the fewest digits, at least six,
+// that reads back as the same value, in the classic locale whatever the
+// program's locale ("60", "0.1", "inf"): the text the banner shows.
 std::string exactDecimal(double value) {
+  if (std::isnan(value)) return "nan";
   if (value >= kHighsInf) return "inf";
   if (value <= -kHighsInf) return "-inf";
-  char text[32];
+  std::string text;
   for (int digits = 6; digits <= 17; ++digits) {
-    std::snprintf(text, sizeof(text), "%.*g", digits, value);
-    if (std::strtod(text, nullptr) == value) break;
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::setprecision(digits) << value;
+    text = out.str();
+    std::istringstream in(text);
+    in.imbue(std::locale::classic());
+    double back = 0.0;
+    in >> back;
+    if (back == value) break;
   }
   return text;
 }
@@ -887,13 +900,30 @@ const std::vector<OptionSetting>& HighsOptions::settings() const {
   return settings_ ? *settings_ : kNone;
 }
 
-void HighsOptions::appendSetting(const std::string& name, std::string value,
-                                 OptionSource source) {
+void HighsOptions::appendSetting(OptionSetting setting) {
   auto next = settings_ ? std::make_shared<std::vector<OptionSetting>>(*settings_)
                         : std::make_shared<std::vector<OptionSetting>>();
-  next->push_back(OptionSetting{name, std::move(value), source});
+  next->push_back(std::move(setting));
   settings_ = std::move(next);
 }
+
+HighsStatus HighsOptions::refuse(const std::string& name, std::string value,
+                                 std::string reason) {
+  refused_.push_back(
+      RefusedOptionSetting{name, std::move(value), std::move(reason)});
+  return HighsStatus::kError;
+}
+
+namespace {
+std::string refusalReason(const HighsOptions& options,
+                          const std::string& name) {
+  HighsInt index;
+  return getOptionIndex(quietLogOptions(), name, options.records, index) ==
+                 OptionStatus::kOk
+             ? "the option refuses the value"
+             : "no option has this name";
+}
+}  // namespace
 
 HighsStatus HighsOptions::setOptionValue(const std::string& name,
                                          const std::string& value,
@@ -910,8 +940,14 @@ HighsStatus HighsOptions::setOptionValue(const std::string& name,
     HighsLogOptions scratch = quiet;
     status = setLocalOptionValue(quiet, name, scratch, records, value);
   }
-  if (status != OptionStatus::kOk) return HighsStatus::kError;
-  appendSetting(name, value, source);
+  if (status != OptionStatus::kOk)
+    return refuse(name, value, refusalReason(*this, name));
+  OptionSetting setting;
+  setting.name = name;
+  setting.value = value;
+  setting.source = source;
+  setting.kind = OptionSetting::Kind::kText;
+  appendSetting(std::move(setting));
   return HighsStatus::kOk;
 }
 
@@ -923,28 +959,50 @@ HighsStatus HighsOptions::setOptionValue(const std::string& name,
 
 HighsStatus HighsOptions::setOptionValue(const std::string& name, bool value,
                                          OptionSource source) {
+  const std::string text = value ? "true" : "false";
   if (setLocalOptionValue(quietLogOptions(), name, records, value) !=
       OptionStatus::kOk)
-    return HighsStatus::kError;
-  appendSetting(name, value ? "true" : "false", source);
+    return refuse(name, text, refusalReason(*this, name));
+  OptionSetting setting;
+  setting.name = name;
+  setting.value = text;
+  setting.source = source;
+  setting.kind = OptionSetting::Kind::kBool;
+  setting.bool_value = value;
+  appendSetting(std::move(setting));
   return HighsStatus::kOk;
 }
 
 HighsStatus HighsOptions::setOptionValue(const std::string& name,
                                          HighsInt value, OptionSource source) {
+  const std::string text = std::to_string((long long)value);
   if (setLocalOptionValue(quietLogOptions(), name, records, value) !=
       OptionStatus::kOk)
-    return HighsStatus::kError;
-  appendSetting(name, std::to_string((long long)value), source);
+    return refuse(name, text, refusalReason(*this, name));
+  OptionSetting setting;
+  setting.name = name;
+  setting.value = text;
+  setting.source = source;
+  setting.kind = OptionSetting::Kind::kInt;
+  setting.int_value = value;
+  appendSetting(std::move(setting));
   return HighsStatus::kOk;
 }
 
 HighsStatus HighsOptions::setOptionValue(const std::string& name, double value,
                                          OptionSource source) {
+  const std::string text = exactDecimal(value);
+  if (std::isnan(value)) return refuse(name, text, "the value is not a number");
   if (setLocalOptionValue(quietLogOptions(), name, records, value) !=
       OptionStatus::kOk)
-    return HighsStatus::kError;
-  appendSetting(name, exactDecimal(value), source);
+    return refuse(name, text, refusalReason(*this, name));
+  OptionSetting setting;
+  setting.name = name;
+  setting.value = text;
+  setting.source = source;
+  setting.kind = OptionSetting::Kind::kDouble;
+  setting.double_value = value;
+  appendSetting(std::move(setting));
   return HighsStatus::kOk;
 }
 

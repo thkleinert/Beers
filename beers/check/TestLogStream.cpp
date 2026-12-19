@@ -126,15 +126,15 @@ Solve solveWithStream(const std::string& instance, bool console,
         beers::core::RelaxationMode::LP_LP);
     beers::core::Solver solver(problem);
     beers::core::Solver::Options options;
-    options.setOptionValue("time_limit", 60.0);
-    options.setOptionValue("threads", HighsInt(1));
-    if (!console) options.setOptionValue("log_to_console", "false");
-    if (quiet) options.setOptionValue("output_flag", "false");
+    beers_test::set_option(options, "time_limit", 60.0);
+    beers_test::set_option(options, "threads", HighsInt(1));
+    if (!console) beers_test::set_option(options, "log_to_console", "false");
+    if (quiet) beers_test::set_option(options, "output_flag", "false");
     if (!log_file.empty()) {
-      options.setOptionValue("log_to_console", "false");
+      beers_test::set_option(options, "log_to_console", "false");
       if (!first_log_file.empty())
-        options.setOptionValue("log_file", first_log_file);
-      options.setOptionValue("log_file", log_file);
+        beers_test::set_option(options, "log_file", first_log_file);
+      beers_test::set_option(options, "log_file", log_file);
     }
     solver.solve(options);
     r.status = solver.status();

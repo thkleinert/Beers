@@ -577,11 +577,44 @@ enum class OptionSource {
 };
 
 // One setting of the history: the option's name, the value as it was set
-// (a number in its shortest exact decimal form) and its source.
+// (`kind` says which: text, kept as written and parsed as the solver
+// parses text, or a typed value, replayed as it was given) and its source.
+// `value` is also the text the banner prints: the text as written, or the
+// typed value in a locale-independent decimal form.
 struct OptionSetting {
+  enum class Kind { kText, kBool, kInt, kDouble };
   std::string name;
   std::string value;
-  OptionSource source;
+  OptionSource source = OptionSource::kExplicit;
+  Kind kind = Kind::kText;
+  bool bool_value = false;
+  HighsInt int_value = 0;
+  double double_value = 0.0;
+};
+
+// Sets `setting` on `target` (an options object or a solver object): a
+// typed value as given, text as the target parses text.
+template <class Target>
+HighsStatus replaySetting(Target& target, const OptionSetting& setting) {
+  switch (setting.kind) {
+    case OptionSetting::Kind::kBool:
+      return target.setOptionValue(setting.name, setting.bool_value);
+    case OptionSetting::Kind::kInt:
+      return target.setOptionValue(setting.name, setting.int_value);
+    case OptionSetting::Kind::kDouble:
+      return target.setOptionValue(setting.name, setting.double_value);
+    case OptionSetting::Kind::kText:
+      break;
+  }
+  return target.setOptionValue(setting.name, setting.value);
+}
+
+// A setting the options refused: the name, the value as given (a number in
+// a locale-independent decimal form) and the reason.
+struct RefusedOptionSetting {
+  std::string name;
+  std::string value;
+  std::string reason;
 };
 
 class HighsOptions : public HighsOptionsStruct {
@@ -595,6 +628,7 @@ class HighsOptions : public HighsOptionsStruct {
     initRecords();
     HighsOptionsStruct::operator=(options);
     settings_ = options.settings_;
+    refused_ = options.refused_;
     setLogOptions();
   }
 
@@ -603,6 +637,7 @@ class HighsOptions : public HighsOptionsStruct {
       if ((HighsInt)records.size() == 0) initRecords();
       HighsOptionsStruct::operator=(other);
       settings_ = other.settings_;
+      refused_ = other.refused_;
       this->log_options.log_stream = other.log_options.log_stream;
       setLogOptions();
     }
@@ -610,22 +645,49 @@ class HighsOptions : public HighsOptionsStruct {
   }
 
   // Sets an option and appends the setting to the settings history: what
-  // a bilevel solve (beers::core::Solver) reads.  kError, with nothing
-  // written and nothing appended, for an unknown name or a value the
-  // option refuses; nothing is logged (beers::optionSettingError, in
-  // beers/lp_data/RetiredEnvironment.h, words the error).  A log_file
-  // setting is recorded, not opened.  An option written directly (the
-  // field) is not in the history, and Solver::solve refuses the object.
-  HighsStatus setOptionValue(const std::string& name, const std::string& value,
-                             OptionSource source = OptionSource::kExplicit);
-  HighsStatus setOptionValue(const std::string& name, const char* value,
-                             OptionSource source = OptionSource::kExplicit);
-  HighsStatus setOptionValue(const std::string& name, bool value,
-                             OptionSource source = OptionSource::kExplicit);
-  HighsStatus setOptionValue(const std::string& name, HighsInt value,
-                             OptionSource source = OptionSource::kExplicit);
-  HighsStatus setOptionValue(const std::string& name, double value,
-                             OptionSource source = OptionSource::kExplicit);
+  // a bilevel solve (beers::core::Solver) reads, in order, the later
+  // setting of a name winning.  A text value is parsed as the solver parses
+  // option text; a bool, integer or double is kept and replayed as given,
+  // so no number is formatted and parsed on the way.  An unknown name, a
+  // value the option refuses or a NaN returns kError, writes nothing,
+  // logs nothing and is remembered (refusedSettings()): Solver::solve and
+  // Solver::usage_error refuse the object and name every refused setting.
+  // A log_file setting is recorded, not opened.  The registered options are
+  // the records (beers/docs/solver_options.md lists them); a field written
+  // directly, or a plain field that is no option (such as
+  // mip_pool_age_limit), is not in the history, and the solve refuses an
+  // object whose options differ from what its history sets.
+  //
+  // An integer: HighsInt(4), or an int literal; under HIGHSINT64 a
+  // forwarding int overload keeps a plain int literal unambiguous, while
+  // long, unsigned and size_t values need a cast to HighsInt.
+  [[nodiscard]] HighsStatus setOptionValue(
+      const std::string& name, const std::string& value,
+      OptionSource source = OptionSource::kExplicit);
+  [[nodiscard]] HighsStatus setOptionValue(
+      const std::string& name, const char* value,
+      OptionSource source = OptionSource::kExplicit);
+  [[nodiscard]] HighsStatus setOptionValue(
+      const std::string& name, bool value,
+      OptionSource source = OptionSource::kExplicit);
+  [[nodiscard]] HighsStatus setOptionValue(
+      const std::string& name, HighsInt value,
+      OptionSource source = OptionSource::kExplicit);
+#ifdef HIGHSINT64
+  [[nodiscard]] HighsStatus setOptionValue(
+      const std::string& name, int value,
+      OptionSource source = OptionSource::kExplicit) {
+    return setOptionValue(name, HighsInt(value), source);
+  }
+#endif
+  [[nodiscard]] HighsStatus setOptionValue(
+      const std::string& name, double value,
+      OptionSource source = OptionSource::kExplicit);
+
+  // The settings the options refused, in order.
+  const std::vector<RefusedOptionSetting>& refusedSettings() const {
+    return refused_;
+  }
 
   // The settings in the order they were made.  Copies of the object share
   // the history until one of them appends to it.
@@ -1110,9 +1172,11 @@ class HighsOptions : public HighsOptionsStruct {
   void setLogOptions();
 
  private:
-  void appendSetting(const std::string& name, std::string value,
-                     OptionSource source);
+  void appendSetting(OptionSetting setting);
+  HighsStatus refuse(const std::string& name, std::string value,
+                     std::string reason);
   std::shared_ptr<const std::vector<OptionSetting>> settings_;
+  std::vector<RefusedOptionSetting> refused_;
 };
 
 void warnSolverInvalid(const HighsOptions& options,

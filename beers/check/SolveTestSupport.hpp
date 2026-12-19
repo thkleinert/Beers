@@ -57,14 +57,14 @@ namespace beers_test
   inline void add_mip_lp_tree_heuristics_off(beers::core::Solver::Options& options)
   {
     for (const auto& kv : kMipLpTreeHeuristicsOff)
-      options.setOptionValue(kv[0], kv[1]);
+      beers_test::set_option(options, kv[0], kv[1]);
   }
 
   // The pair tree under -r mip-lp: no exact strong-duality formulation
   // (bilevel_sd_exact_row=off), then kMipLpTreeHeuristicsOff.
   inline void add_pair_tree_options(beers::core::Solver::Options& options)
   {
-    options.setOptionValue("bilevel_sd_exact_row", "off");
+    beers_test::set_option(options, "bilevel_sd_exact_row", "off");
     add_mip_lp_tree_heuristics_off(options);
   }
 

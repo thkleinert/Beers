@@ -277,18 +277,17 @@ int beers_solve(BeersProblem* problem)
     // seconds; the option time_limit set by name wins over it (and may be
     // inf, which the solver handles like 1e9).
     const OptionSource dedicated = OptionSource::kDedicated;
-    options.setOptionValue("time_limit", std::min(problem->time_limit, 1e9),
-                           dedicated);
-    options.setOptionValue("threads", HighsInt(problem->threads), dedicated);
-    options.setOptionValue("bilevel_verbose", problem->output, dedicated);
-    if (!problem->output)
-      options.setOptionValue("output_flag", "false");
-    // A setting the options refuse fails the solve, every one named.
-    std::string refused;
+    // A setting the options refuse fails the solve: the options remember
+    // it, and usage_error() names every one.
+    (void)options.setOptionValue(
+      "time_limit", std::min(problem->time_limit, 1e9), dedicated);
+    (void)options.setOptionValue("threads", HighsInt(problem->threads),
+                                 dedicated);
+    (void)options.setOptionValue("bilevel_verbose", problem->output,
+                                 dedicated);
+    if (!problem->output) (void)options.setOptionValue("output_flag", "false");
     for (const auto& [name, value] : problem->options)
-      if (options.setOptionValue(name, value) != HighsStatus::kOk)
-        refused += beers::core::Solver::option_setting_error(name, value);
-    if (!refused.empty()) fail(refused);
+      (void)options.setOptionValue(name, value);
     const std::string usage_error = beers::core::Solver::usage_error(options);
     if (!usage_error.empty()) fail(usage_error);
 

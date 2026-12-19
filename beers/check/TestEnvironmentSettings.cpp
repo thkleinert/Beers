@@ -32,7 +32,6 @@
 
 #include <beers/core/kkt_reformulation.h>
 #include <beers/core/solver.h>
-#include <beers/core/solver.h>
 #include <beers/data/file_handling.hpp>
 #include <beers/lp_data/EnvironmentCheck.h>
 #include <beers/util/env_settings.h>
@@ -171,8 +170,8 @@ std::string solve(const std::string& path) {
         core::RelaxationMode::LP_LP);
     core::Solver solver(problem);
     core::Solver::Options options;
-    options.setOptionValue("time_limit", 60.0);
-    options.setOptionValue("output_flag", "false");
+    beers_test::set_option(options, "time_limit", 60.0);
+    beers_test::set_option(options, "output_flag", "false");
     solver.solve(options);
     return "";
   } catch (const std::invalid_argument& e) {
