@@ -271,15 +271,13 @@ namespace beers
         double effort = 0.0, wall = 0.0;
         for (const Tally& t : rows)
           {
-            if (!t.points_measured) continue;   // stock: invocations
             runs += t.calls;
             if (t.books_effort) effort += t.effort;
             wall += t.wall;
           }
         std::ostringstream head;
         head << std::fixed << std::setprecision(3) << runs << " runs, "
-             << effort << " " << unit << " booked, " << wall << " s wall"
-             << " (stock HiGHS heuristics not counted)";
+             << effort << " " << unit << " booked, " << wall << " s wall";
         beers::util::log_out() << lg::log_row("Heuristics", head.str());
         {
           std::ostringstream w;
@@ -293,7 +291,7 @@ namespace beers
         // found a point, runs with an accepted point, what was charged, wall,
         // the stop reasons (own, allowance, cap, clamp, probe, deadline,
         // skipped),
-        // the account charged.  "-": not measured for that engine.
+        // the account charged.  "-": the engine books no effort.
         std::ostringstream hdr;
         hdr << "    " << std::left << std::setw(20) << "" << std::right
             << std::setw(6) << "calls" << std::setw(5) << "pt0"
@@ -301,7 +299,7 @@ namespace beers
             << std::setw(10) << unit << std::setw(9) << "wall-s"
             << "  own/allowance/cap/clamp/probe/deadline/skipped  charges\n";
         beers::util::log_out() << hdr.str();
-        static const char* const kAccount[] = {"none", "ledger", "own",
+        static const char* const kAccount[] = {"none", "ledger",
                                                "user ledger"};
         for (int k = 0; k < int(rows.size()); ++k)
           {
@@ -311,12 +309,8 @@ namespace beers
             if (nm.size() > 19) nm = nm.substr(0, 19);
             os << "    " << std::left << std::setw(20) << nm << std::right
                << std::setw(6) << t.calls;
-            if (t.points_measured)
-              os << std::setw(5) << t.with_point << std::setw(6) << t.points
-                 << std::setw(5) << t.accepted;
-            else
-              os << std::setw(5) << "-" << std::setw(6) << "-"
-                 << std::setw(5) << "-";
+            os << std::setw(5) << t.with_point << std::setw(6) << t.points
+               << std::setw(5) << t.accepted;
             if (t.books_effort || t.effort > 0.0)
               os << std::setw(10) << std::fixed << std::setprecision(3)
                  << t.effort;
@@ -327,9 +321,7 @@ namespace beers
             for (int s = 0; s < Tally::kStopCount; ++s)
               os << (s ? "/" : "") << t.stops[s];
             os << "  " << kAccount[t.account];
-            if (!t.points_measured)
-              os << " (calls are invocations; books no effort)";
-            else if (!t.books_effort)
+            if (!t.books_effort)
               os << (t.effort > 0.0 ? " (LP work, not booked)"
                                     : " (books no effort)");
             if (t.lp_iterations >= 0)
