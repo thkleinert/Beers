@@ -507,15 +507,16 @@ beers_test(NAME beers_async_tree_memory
   TIMEOUT 600 PROCESSORS 2)
 
 # The free-memory floor (bilevel_min_free_memory) stops the tree with the
-# memory status and one floor warning: floor_hold (LD_PRELOAD) raises the
-# resident set past the floor's 1 GB gate a few seconds into the tree, and
-# the serial tree's limit check (-j 1) or the asynchronous tree's workers
-# (-j 2, after the tree went parallel) see it (check_free_memory_floor.py
-# says what each case asserts).  The memory probe reads /proc, and
-# floor_hold interposes glibc functions: Linux only.
+# memory status and one floor warning: floor_hold (LD_PRELOAD) makes the
+# memory probe's resident-set reading show 1000 MB (under the floor's 1 GB
+# gate) and then 1200 MB a few seconds into the tree, without allocating
+# anything, and the serial tree's limit check (-j 1) or the asynchronous
+# tree's workers (-j 2, after the tree went parallel) see it
+# (check_free_memory_floor.py says what each case asserts).  The memory
+# probe reads /proc, and floor_hold interposes glibc functions: Linux only.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_library(beers_floor_hold MODULE floor_hold.cpp)
-  target_link_libraries(beers_floor_hold PRIVATE Threads::Threads)
+  target_link_libraries(beers_floor_hold PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
   foreach(_threads 1 2)
     beers_test(NAME beers_free_memory_floor_j${_threads}
                COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_free_memory_floor.py"
