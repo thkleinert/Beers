@@ -851,11 +851,20 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
                       continue;
                     beers::util::log_out() << lg::log_row("Overrides", name + "=" + value);
                   }
+                else if (name == "bilevel_padm_node_frequency")
+                  {
+                    // The PADM row shows the frequency while node PADM
+                    // runs; without node PADM the setting has no effect.
+                    if (!resolved.bilevel_padm_node)
+                      beers::util::log_out() << lg::log_row("Notice",
+                          name + "=" + std::to_string(
+                              resolved.bilevel_padm_node_frequency) +
+                          " has no effect (node PADM off)");
+                  }
                 else if (!same_option_value(actual, preset, name) &&
                          name != "bilevel_complementarity_branching_policy" &&
                          name != "bilevel_complementarity_branching_point" &&
-                         name != "threads" && name != "bilevel_max_tree_memory" &&
-                         name != "bilevel_padm_node_frequency")
+                         name != "threads" && name != "bilevel_max_tree_memory")
                   beers::util::log_out() << lg::log_row("Overrides", name + "=" + list[i].second);
               }
           }

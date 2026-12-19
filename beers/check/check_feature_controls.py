@@ -191,7 +191,8 @@ assert settings(run(["--options-file", str(commented)])) == \
 # the load.
 for bad_setting in ("bilevel_no_such_control=off",
                     "bilevel_lambda_probing=maybe",
-                    "bilevel_compl_propagation=8"):
+                    "bilevel_compl_propagation=8",
+                    "bilevel_padm_node_frequency=0"):
     out = run(["-o", bad_setting], code=1)
     assert ("unknown option name or invalid value in '" + bad_setting + "'"
             in out), out
@@ -304,6 +305,15 @@ quiet = run(["-o", "bilevel_lambda_probing=off", "-o", "bilevel_lambda_probing=o
 assert "Overrides" not in quiet, quiet
 quiet = run(["-o", "bilevel_node_cut_globalization=on"], verbose=False)
 assert re.search(r"^  Notice +bilevel_node_cut_globalization=on has no effect", quiet, re.M), quiet
+# The node-PADM frequency: the PADM row shows it while node PADM runs, a
+# Notice says it has no effect without node PADM.
+quiet = run(["-o", "bilevel_padm_node_frequency=7"], verbose=False)
+assert re.search(r"^ +nodes every 7$", quiet, re.M), quiet
+assert "bilevel_padm_node_frequency" not in quiet, quiet
+for args in (["-P", "off"], ["-o", "bilevel_padm_node=off"]):
+    quiet = run(args + ["-o", "bilevel_padm_node_frequency=7"], verbose=False)
+    assert re.search(r"^  Notice +bilevel_padm_node_frequency=7 has no effect "
+                     r"\(node PADM off\)$", quiet, re.M), quiet
 quiet = run(["-b", "pseudocost"], verbose=False)
 assert re.search(r"^  Branching +pseudocost, automatic point$", quiet, re.M), quiet
 quiet = run(["-b", "pseudocost", "-o", "bilevel_complementarity_branching_policy=max-product"],

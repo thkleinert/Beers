@@ -675,7 +675,9 @@ the presets' settings against it; `beers_unit_feature_controls_options`,
 their value is fixed in the code or their code is deleted (the two
 `*_USERSOL_NODE_FREQ` names are not a setting: the solver sets the node
 cadence on the KKT model itself, code that drives a solver object sets it
-with `Highs::setMipNodeQueryFrequency`, and their error says so), and
+with `Highs::setMipNodeQueryFrequency`, and their error says so;
+`BEERS_TEST_PADM_NODE_FREQ` is the option `bilevel_padm_node_frequency`,
+and its error names it), and
 `git log -S<name>` finds the commit that removed each, with the reason:
 `BEERS_CUTUSE_MINFRAC`, `BEERS_CUTUSE_WINDOW`, `BEERS_FACE_CANON_ITERS`,
 `BEERS_HEUR_COMPLETION_UNCAPPED`, `BEERS_HEUR_POOL_FRAC`,
