@@ -4464,7 +4464,7 @@ It is wrong on the LPs as given:
   have a point within 3e-10. The other 15 stay infeasible when the pairs are rescaled; nothing is
   proven for them. The native solver calls 27 of the 31 Infeasible and 4 Unknown.
 - A two-row LP of the same shape is feasible in exact arithmetic and the prototype claimed 36 of
-  48 variants Infeasible (`testResiduePairFeasible` in `TestBeersLpDualSimplex.cpp` pins that no
+  48 variants Infeasible (`testResiduePairFeasible` in `TestBeersLpDualSimplexSoundness.cpp` pins that no
   ending is Infeasible).
 - A certified variant cannot exist for these LPs: no multiplier vector proves a feasible LP
   infeasible. The claim rests on the assumption that a column without an upper bound stays within

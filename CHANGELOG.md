@@ -86,6 +86,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The dual simplex unit test program `beers-test-lp-dual-simplex` is one
+  file per part (hand, soundness, random, limits, cost edits, row events,
+  column edits) with the shared helpers in `BeersLpDualSimplexTestSupport`;
+  the program, its tests in ctest and the order of its test functions are
+  unchanged.
 - The solve's work clock W books the work of IPX and crossover (#560): IPX
   counts its tableau-row entries and LU operations, and with its linear
   solver iterations they price each IPX solve in simplex ticks, so the
