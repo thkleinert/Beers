@@ -96,6 +96,9 @@ namespace beers
       struct HookAdapter final : MipHeuristicHook
       {
         SolverHeuristics* owner = nullptr;
+        // Some bilevel engine is on (setup_root_heuristics): without one
+        // the hook carries only the ledger and runHeuristics does nothing.
+        bool run_engines = true;
         // A heuristic failing must never propagate into the MIP search:
         // this is the ONLY frame between the handlers and
         // HighsMipSolverData::queryExternalSolution, so it catches and
@@ -108,10 +111,13 @@ namespace beers
         reportHeuristics(const MipHeuristicReport& report) override;
         // The heuristic ledger's services to the MIP solver: W before
         // every call, the end of the root, and the admission and charge of
-        // the engines it runs itself (CLNS).
+        // the engines it runs itself (CLNS, the stock heuristics).
         void noteSolveWork(double solve_work) override;
         void noteRootEnd() override;
-        MipHeuristicGrant admitClnsLadder(bool point_in_hand) override;
+        bool hasLedger() const override { return true; }
+        bool runsEngines() const override { return run_engines; }
+        MipHeuristicGrant admitHeuristic(MipHeuristicEngine engine,
+                                         bool point_in_hand) override;
         void chargeHeuristic(const MipHeuristicGrant& grant,
                           double effort) override;
       };

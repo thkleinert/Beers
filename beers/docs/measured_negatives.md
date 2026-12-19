@@ -21,6 +21,39 @@ very file's predecessors.
 
 ## 1. Approaches measured and rejected
 
+### The guessed-cutoff sub-MIP (removed 2026-12-19, issue #559, PR #603)
+
+**Form.** `bilevel_guessed_cutoff_submip` (issue #275, default on): on a pair model with integer
+columns, a sub-MIP of the whole model under a cutoff guessed halfway between the dual bound (or
+the last refuted guess) and the incumbent, so that the cutoff-driven reductions collapse the
+model inside the sub-MIP. A call was due at 50 000 LP iterations of the solve's own work, then
+at four times the work of the previous call, with a tenth of the work so far as its allowance,
+divided by four per call in a row that found nothing; a point that closed a quarter of the gap
+asked for one restart.
+
+**Measured.**
+- Census on develop d6e0ef35c (issue #559, Stage A; `-j 1 -t 300`, seed 0, machine B): 85 calls
+  on the 89 mip-lp instances, 223.2 s, 1.9 % of the panel's wall, one improvement
+  (mod010-0.100000, first call), no final incumbent; 27 calls on the 96 lp-lp instances,
+  16.2 s, 2.9 %, no improvement. Priced like a PADM block solve the calls cost 310 and 35
+  effort-s. A replay against the heuristic ledger refused 38 of the 85 mip-lp calls (64 at a
+  floor of 1), the one hit among them.
+- Inside the ledger (PR #603 before the removal): the first call is mostly refused, later
+  calls get 0.1-1 effort-s (about 1 000-5 000 sub-MIP LP iterations), and on weish13.dat-50
+  (seeds 0-12) no call is large enough to refute its guess.
+- 434 on/off on develop d26f0ed77d (same binary, `-j 1 -t 300`, issue #559 comment): mip-lp
+  266 = 266 solved, off/on 0.996 total and B&B, families 0.972-1.002, 3 of 266 trees differ
+  (mod010-0.100000 125 946 to 20 094 nodes, milp_30_30_30_2310_5_25 329 820 to 355 094,
+  interKP-100-100-5-3 22 928 to 23 725); at the limit off has the smaller gap on 20, the
+  larger on 7, equal on 141; lp-lp 356 = 356, 0.999, every solved tree identical.
+
+**Why it goes.** It bought no solve and no time before the ledger, and under the ledger it could
+no longer run the calls its wins needed (owner decision 2026-12-19: remove it). Its earlier
+wins (interKP-400-100-4-4 at single seeds, the four-thread panel of issue #278) did not show on
+the 434 at one thread. Removed with it: its restart request, its own LP-iteration counter in the
+solving report, and the stop channel of an inline sub-MIP (the tree's stop flag and the calling
+solve's free-memory floor, `HighsMipSolver::stopRequested`), which only its calls used.
+
 ### Presolve reuse, a gap stop and a larger penalty step for PADM block solves (2026-12-17, issue #461)
 
 A second census of the PADM block solves, on the ledger code (develop c0c9683e6a; `-r mip-lp`,

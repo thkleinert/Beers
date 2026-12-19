@@ -7,26 +7,22 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/mip/RootPrimalState.h
  * @brief The state of the Beers primal heuristics that HighsMipSolverData
- * holds across calls: the guessed-cutoff sub-MIP's schedule and memory,
- * the candidate one-opt's columns, and the complementarity LNS ladder's
+ * holds across calls: the candidate one-opt's columns, and the
+ * complementarity LNS ladder's
  * effort meter, its count of offered points and its flag.  The heuristics'
  * report-only tallies are in MipCounters.
  *
  * The heuristics themselves are members of HighsMipSolverData and
  * HighsPrimalHeuristics in RootPrimal.cpp (runComplementarityLnsLadder,
- * complementarityLns, runGuessedCutoffSubMip, setupCandidateOneOpt,
- * candidateOneOpt); they read the solver's options, model, bounds and LP.
- * The restart request of the guessed-cutoff sub-MIP belongs to the restart
- * policy (PairRestartState).
+ * complementarityLns, setupCandidateOneOpt, candidateOneOpt); they read
+ * the solver's options, model, bounds and LP.
  */
 #ifndef BEERS_MIP_ROOT_PRIMAL_STATE_H_
 #define BEERS_MIP_ROOT_PRIMAL_STATE_H_
 
-#include <atomic>
 #include <cstdint>
 #include <vector>
 
-#include "lp_data/HConst.h"
 #include "util/HighsInt.h"
 
 namespace beers {
@@ -37,37 +33,6 @@ namespace mip {
 // except the candidate one-opt's columns, which setupCandidateOneOpt
 // rebuilds at every runSetup.  Threads are stated per member.
 struct RootPrimalState {
-  // The guessed-cutoff sub-MIP (runGuessedCutoffSubMip, called by the tree
-  // search: by the serial tree's worker, and in the asynchronous tree by
-  // worker 0 only, whose loop runs on the solving thread).  That call and
-  // the sub-MIP it starts (HighsPrimalHeuristics::solveSubMip) write these
-  // members (its LP iterations are a tally in MipCounters).  They come
-  // first and clns_active_ comes last: worker 0
-  // writes them in the tree, while every tree worker reads clns_active_ at
-  // every node when a heuristic hook is installed, and the members between
-  // keep the two more than a cache line apart.  No tree worker writes the
-  // members around root_primal_ in HighsMipSolverData (the root LP
-  // snapshot before it, the probe state after it).
-  //
-  // The call runs when the solve's LP work (iterations outside
-  // heuristics) has reached guessed_cutoff_next_work_, which each call
-  // moves on (-1: the first milestone).
-  std::atomic<int64_t> guessed_cutoff_next_work_{-1};
-  // Guessed-cutoff calls in a row that found no better point: each divides
-  // the share of the next call by four.  A call that finds one resets it,
-  // and so does a tree incumbent that has closed
-  // HighsMipSolverData::kIncumbentRestartGapShare of the gap the last call
-  // ended with (guessed_cutoff_last_ub_ and guessed_cutoff_last_lb_, with
-  // the model offset added).
-  std::atomic<int> guessed_cutoff_misses_{0};
-  std::atomic<double> guessed_cutoff_last_ub_{kHighsInf};
-  std::atomic<double> guessed_cutoff_last_lb_{-kHighsInf};
-  // The guess of the last guessed-cutoff call whose sub-MIP ended
-  // Infeasible (no point below the guess), with the model offset added
-  // (set in solveSubMip).  The next guess is formed above it while it lies
-  // between the dual bound and the cutoff.
-  std::atomic<double> guessed_cutoff_refuted_{-kHighsInf};
-
   // Candidate one-opt (bilevel_candidate_one_opt, RootPrimal.cpp): before a
   // candidate point is offered, every integer column with an objective cost
   // that no complementarity pair holds and that is in no row of a row pair

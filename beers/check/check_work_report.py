@@ -10,18 +10,23 @@ checks:
     report prints as "Synthetic ticks" (HighsLpRelaxation::effort, read
     directly, not through the work accounts);
   * the Heuristics table: every built-in engine's row charges the heuristic
-    ledger, the rows add up to what its two accounts were charged (the
-    "ledger" line), what the line prints as left is the allowance less the
-    spend plus the forgiven root N excess (at least 0), and node PADM ran
-    in at least one case;
+    ledger, the stock heuristics' included (issue #559), the rows add up
+    to what its two accounts were charged (the "ledger" line), what the
+    line prints as left is the allowance less the spend plus the forgiven
+    root N excess (at least 0), and node PADM ran in at least one case;
   * determinism: both runs print the same Work rows and the same table
-    except for the wall column.
+    except for the wall column;
+  * a stock heuristic ran in one case (a network with exact strong-duality
+    rows, issue #559).
 
-The -j 2 case solves K5050W12.KNP under -r mip-lp, whose asynchronous tree
+The -j 2 cases: rndgraph-50_1-3-3_002 under -r lp-lp (exact strong-duality
+rows), where a stock heuristic must run and the ledger rows add up to its
+spend; and K5050W12.KNP under -r mip-lp, whose asynchronous tree
 restarts (check_async_tree_restart.py), and checks that the tree workers'
 split (master, others, retired) reads back as W's four tree parts (a
-consistency check of the readout) and that the second worker's work
-reaches W once that worker took a node (not repeatable at -j 2: no
+consistency check of the readout), that the rows charging the ledger
+add up to its spend, and that the second worker's work reaches W once
+that worker took a node (not repeatable at -j 2: no
 two-run comparison).  Whether and in which tree it takes one is
 up to the scheduler (issue #575).
 """
@@ -48,7 +53,11 @@ WORKERS = re.compile(r"tree workers: ([0-9.]+) master, ([0-9.]+) others, "
                      r"([0-9.]+) retired$", re.M)
 TREES = re.compile(r"^\[async-tree\] workers=(\d+) steals=(\d+) .*\)( restart)?$",
                    re.M)
-BUILTIN = ("Completion", "Polish", "PADM", "DVS", "CLNS")
+BUILTIN = ("Completion", "Polish", "PADM", "DVS", "CLNS",
+           # the stock HiGHS heuristics (issue #559)
+           "Randomized rounding", "Shifting", "ZI round", "Root reduced cost",
+           "RENS", "RINS", "Feasibility pump", "Central rounding",
+           "Feasibility jump")
 TPS = float(os.environ.get("BEERS_TICKS_PER_SEC", "2.1e8"))
 LEDGER = re.compile(r"ledger (?:at the end of the root: .*; )?at the end: "
                     r"P (\S+) / spent (\S+) / left (\S+), "
@@ -126,17 +135,27 @@ cases = (
     ("benchmark-mixed-integer/bmilplib_110_10", "mip-lp", 300),
     # the completion and its polish ahead of PADM, DVS
     ("benchmark-interdiction/general20-20-10-20-20-4", "lp-lp", 300),
+    # exact strong-duality rows: the stock heuristics run and charge the
+    # ledger (issue #559)
+    ("benchmark-network-interdiction/rndgraph-50_1-3-3_002", "lp-lp", 300),
 )
+STOCK = ("Randomized rounding", "Shifting", "ZI round", "Root reduced cost",
+         "RENS", "RINS", "Feasibility pump", "Central rounding",
+         "Feasibility jump")
 node_padm_seen = False
+stock_seen = False
 split_seen = []
 for instance, mode, nodes in cases:
     a, out = run(instance, mode, nodes)
     b, _ = run(instance, mode, nodes)
     assert a == b, f"{instance} {mode}: not repeatable\n{a}\n{b}"
+    stock_seen = stock_seen or any(
+        r[0] in STOCK and int(r[1]) > 0 for r in a[2])
     node_padm_seen = node_padm_seen or any(
         r[0] == "PADM (nodes)" and int(r[1]) > 0 for r in a[2])
     print(f"{instance} {mode}: {a[0].strip()}; {len(a[2])} rows; {a[3]}")
 assert node_padm_seen, "no case ran node PADM"
+assert stock_seen, "no case ran a stock heuristic"
 assert any(split_seen), "no case had a PADM run that found a point without one"
 
 # -j 2: the other workers and the destroyed ones (TreeSearchDriver::
@@ -200,9 +219,37 @@ if trees[-1][1] > 0:
     assert others + retired > 0.0, (
         f"the last tree's other workers' work missing: {trees}, "
         f"{m.group(0)}")
+# the ledger line at -j 2 (issue #559: the tree workers' stock calls draw
+# it beside the solving thread): the charging rows add up to its spend
+ledger = LEDGER.search(out)
+assert ledger, out[-3000:]
+(p_alw, p_spent, p_left, n_alw, n_spent, n_left, p_rows, n_rows,
+ n_forgiven) = map(float, ledger.groups())
+assert abs(p_spent - p_rows) <= 3e-6 + 1e-9 * p_spent, ledger.group(0)
+assert abs(n_spent - n_rows) <= 3e-6 + 1e-9 * n_spent, ledger.group(0)
 steals = [s for _, s, _ in trees]
 if not any(steals):
     print("worker 1 took no node: retire path not checked")
 print(f"K5050W12.KNP mip-lp -j 2: W {total}; {m.group(0)}; "
       f"steals per tree {steals}")
+
+# -j 2 on a network with exact strong-duality rows, where the stock
+# heuristics run (K5050W12.KNP above runs without the exact rows, so none
+# does): a stock row ran, and the rows charging the ledger add up to its
+# spend.
+net = "benchmark-network-interdiction/rndgraph-50_1-3-3_002"
+args = [solver, "-i", os.path.join(instances, net), "-r", "lp-lp", "-j", "2",
+        "-t", "120", "-V"]
+out = subprocess.run(args, env=env, text=True, stdout=subprocess.PIPE,
+                     stderr=subprocess.STDOUT, timeout=600).stdout
+rows = ROW.findall(out)
+assert any(r[0].strip() in STOCK and int(r[1]) > 0 for r in rows), (
+    "no stock heuristic ran at -j 2", out[-3000:])
+ledger = LEDGER.search(out)
+assert ledger, out[-3000:]
+(p_alw, p_spent, p_left, n_alw, n_spent, n_left, p_rows, n_rows,
+ n_forgiven) = map(float, ledger.groups())
+assert abs(p_spent - p_rows) <= 3e-6 + 1e-9 * p_spent, ledger.group(0)
+assert abs(n_spent - n_rows) <= 3e-6 + 1e-9 * n_spent, ledger.group(0)
+print(f"rndgraph-50_1-3-3_002 lp-lp -j 2: {ledger.group(0)}")
 print("PASS")

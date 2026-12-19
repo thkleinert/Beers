@@ -14,9 +14,26 @@
 
 namespace beers::core
 {
+HeuristicLedger&
+HeuristicLedger::operator=(const HeuristicLedger& o)
+      {
+        if (this == &o) return *this;
+        std::scoped_lock lk(mu_, o.mu_);
+        work_ = o.work_;
+        tree_ = o.tree_;
+        p_spent_ = o.p_spent_;
+        n_spent_ = o.n_spent_;
+        p_root_spent_ = o.p_root_spent_;
+        n_root_spent_ = o.n_root_spent_;
+        n_root_excess_ = o.n_root_excess_;
+        w_root_ = o.w_root_;
+        return *this;
+      }
+
 void
 HeuristicLedger::end_root()
       {
+        std::lock_guard<std::mutex> lk(mu_);
         if (tree_) return;
         tree_ = true;
         p_root_spent_ = p_spent_;
@@ -32,6 +49,13 @@ HeuristicLedger::end_root()
 
 HeuristicLedger::Real
 HeuristicLedger::allowance(Account a) const
+      {
+        std::lock_guard<std::mutex> lk(mu_);
+        return allowance_(a);
+      }
+
+HeuristicLedger::Real
+HeuristicLedger::allowance_(Account a) const
       {
         // The root has the offsets O (P) and N (N, no share); in the tree
         // both accounts keep what the root spent of their offset (the rest
@@ -49,6 +73,7 @@ HeuristicLedger::allowance(Account a) const
 HeuristicLedger::Real
 HeuristicLedger::allowance_at_root_end(Account a) const
       {
+        std::lock_guard<std::mutex> lk(mu_);
         if (a == Account::kN)
           return kNoPoint;
         return kOffset + kShare * std::max(Real(0), w_root_);
@@ -57,22 +82,30 @@ HeuristicLedger::allowance_at_root_end(Account a) const
 HeuristicLedger::Real
 HeuristicLedger::left(Account a) const
       {
+        std::lock_guard<std::mutex> lk(mu_);
+        return left_(a);
+      }
+
+HeuristicLedger::Real
+HeuristicLedger::left_(Account a) const
+      {
         const Real spent_here = a == Account::kN && tree_
-          ? spent(a) - n_root_excess_ : spent(a);
-        return std::max(Real(0), allowance(a) - spent_here);
+          ? spent_(a) - n_root_excess_ : spent_(a);
+        return std::max(Real(0), allowance_(a) - spent_here);
       }
 
 HeuristicLedger::Grant
 HeuristicLedger::admit(bool point_in_hand, Real floor,
                        Real per_call_cap) const
       {
+        std::lock_guard<std::mutex> lk(mu_);
         Grant g;
-        g.account = point_in_hand || left(Account::kN) < floor
+        g.account = point_in_hand || left_(Account::kN) < floor
           ? Account::kP : Account::kN;
-        const Real l = left(g.account);
+        const Real l = left_(g.account);
         g.admitted = l >= floor;
         g.cap = std::min(per_call_cap, l);
-        g.p_left = left(Account::kP);
+        g.p_left = left_(Account::kP);
         return g;
       }
 
@@ -80,6 +113,7 @@ void
 HeuristicLedger::charge(const Grant& g, Real effort)
       {
         if (!(effort > Real(0))) return;
+        std::lock_guard<std::mutex> lk(mu_);
         if (g.account == Account::kP) p_spent_ += effort;
         else                          n_spent_ += effort;
       }
@@ -87,6 +121,7 @@ HeuristicLedger::charge(const Grant& g, Real effort)
 void
 HeuristicLedger::charge_split(Real to_n, Real to_p)
       {
+        std::lock_guard<std::mutex> lk(mu_);
         if (to_n > Real(0)) n_spent_ += to_n;
         if (to_p > Real(0)) p_spent_ += to_p;
       }

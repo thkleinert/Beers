@@ -91,13 +91,9 @@ brought the estimate back below the limit.  The free-memory floor
 (`bilevel_min_free_memory`) is tested by every worker at each pass of its loop,
 after each plunge and at each idle poll
 (`HighsMipSolverData::freeMemoryFloorReached`): worker 0 runs the pauses,
-where `memoryStop` tests it, but does not pause while it runs a
-guessed-cutoff sub-MIP call, whose sub-MIP tests the same floor itself
-(`HighsMipSolver::stopRequested`).  A worker that sees available memory
-below the floor latches the reading and stops the tree, which ends a
-running call through the tree's stop flag; a call that latches it ends
-itself, and the next pass of any worker's loop stops the tree; `memoryStop`
-then sets the status and prints the warning.  One reading per 0.25 s of
+where `memoryStop` tests it.  A worker that sees available memory below the
+floor latches the reading and stops the tree; `memoryStop` then sets the
+status and prints the warning.  One reading per 0.25 s of
 solve time over all callers (a compare-exchange on the next reading time
 picks the reader); between readings a test is one clock read.  At a limit
 stop the frontier
@@ -360,40 +356,6 @@ incumbent optimal ends the tree like an infeasible domain
 ([restart_policy.md](restart_policy.md), issue #271).  Its log line says
 `at a pause`.  Pure-pair models stay without it here (rejected list below).
 ctest `beers_interKP-400-100-5-5_miplp_j4_incumbent_restart`.
-
-*The guessed-cutoff sub-MIP's restart request* (`bilevel_guessed_cutoff_submip`,
-[heuristics.md](heuristics.md#mip-lp-heuristics-issue-104), issue #275).
-The asynchronous tree serves it at the same two places, the single-worker
-pre-phase and each pause, also when `bilevel_mixed_pair_restarts` is off.
-A worker's point stays in that worker's bound until a pause syncs it; the
-request is served once the synced incumbent has reached the point's
-objective, so a point the serial acceptance rejects never restarts the
-tree.  The sub-MIP itself runs inline on worker 0 only.  Worker 0 runs
-the pauses, so no pause waits for a call and the other workers keep
-plunging while it runs; a call on another worker would park every other
-worker at the next pause until the call returned (the pause waits for
-each worker to leave its plunge).  Worker 0 alone also writes the
-schedule, the miss state that sizes each call and the refuted guess
-that sets the lower end of the next guess.  The sub-MIP watches
-the tree's stop flag (`tree_stop`) and the free-memory floor of the solve
-that runs it (`memory_floor_owner`, read through that solve's own floor
-test, at any thread count), both inherited by its own sub-MIPs and polled
-together (`HighsMipSolver::stopRequested`): when the other workers end the
-tree (an infeasible global domain, or a node, leaf, time, memory or
-objective-target limit) or the floor is reached, no call starts and a
-running call ends at the sub-MIP's next limit check; its presolve
-(`HPresolve::checkTimeLimit` and the probing loop) and its
-complementarity root probe (`ProbePass`) poll them as well, so a
-stop that comes during them ends the call within a few milliseconds.
-A floor the call latched stops the tree at the next pass of any worker's
-loop, which sets the stop flag, and at `-j 1` at the serial tree's next
-limit check; the stop does not wait for another worker to be in its loop
-(issues #325, #473; ctests `beers_submip_call_starting_stopped` and
-`beers_floor_during_submip_root`, each also at `-j 1`).  The restart
-request was checked to be set and served at `-j 4` (K5050W15.KNP and
-weish11.dat-50), and a `-j 4` seed panel measures the option on against
-off ([heuristics.md](heuristics.md#mip-lp-heuristics-issue-104)).
-
 `-V` marks a tree that ended in a restart: `[async-tree] workers=... restart`.
 The serial tree and the barrier loop are unchanged: on 16 instances at
 `-j 1` (11 `-r lp-lp`, 5 `-r mip-lp`; restarts on 7 of them) status, bounds,

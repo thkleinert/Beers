@@ -24,6 +24,7 @@
 #include <beers/data/instance_data.h>
 #include <beers/data/pbc.hpp>
 #include <beers/data/solver_parameters.hpp>
+#include <beers/util/det_effort.hpp>
 #include <beers/util/env_flag.hpp>
 
 namespace beers
@@ -53,50 +54,6 @@ thread_policy(LpSettings& settings, int threads)
   settings.num_threads = 0;
 }
 
-// The work of a MIP block solve, in block work units: the larger of the
-// MIP's joint-LP work reading and a charge per LP iteration of the solve.
-// The joint LP alone misses most of a block solve (its presolve,
-// separation, propagation and node handling): against wall time it read
-// 0.03-0.34 of the calibrated rate on six instances.  The charge per
-// iteration is fitted to the wall time per LP iteration of block solves
-// under -r mip-lp with the block's sub-MIPs, probing and enumeration off,
-// on ten instances of 2 000 to 1 454 686 block nonzeros: 0.8e-4 to 3.4e-4 s
-// up to about 55 000 nonzeros, then growing with the size (bmilplib_210_2
-// 5.8e-4 s at 64 580, air04-0.100000 2.0e-4 s at 72 965, bmilplib_360_4
-// 1.3e-3 s at 189 338, xuLarge1000-3 4.7e-3 s at 1 454 686).  The fit
-// max(2e-4 s, 6e-9 s x nonzeros), at the calibrated 2.1e8 ticks per
-// second, lies within 0.4x to 2.6x of the wall time on all ten.  It reads
-// only counts the MIP solver reports and the block's size, so it is
-// deterministic.  The constants are a fit: they hold for the LP engine, the
-// MIP solver's internals and the machine they were measured on, and move
-// with any of them (docs/determinism.md, "KNOWN LIMITATION" under the
-// BEERS_DETERMINISTIC default-flip measurement: the tick constants are
-// calibrated on one machine).
-constexpr double kMipTicksPerIterationFloor = 42000.0;
-constexpr double kMipTicksPerIterationNnz = 1.26;
-inline double
-mip_solve_work(double joint_lp_ticks, double lp_iterations, double nnz)
-{
-  const double per_iteration = std::max(kMipTicksPerIterationFloor,
-                                        kMipTicksPerIterationNnz * nnz);
-  return std::max(joint_lp_ticks, lp_iterations * per_iteration);
-}
-
-// The LP iteration limit that makes a MIP block solve's work reach at most
-// `tick_clamp` through its iterations: the charge per iteration of
-// mip_solve_work turned around.  It is enforced inside the block's LPs (each
-// simplex solve is capped at the iterations left), so a long root LP stops
-// at the clamp too; the interrupt callback only sees the work at the MIP
-// solver's limit checks.
-inline int64_t
-mip_iteration_limit(double tick_clamp, double nnz)
-{
-  const double per_iteration = std::max(kMipTicksPerIterationFloor,
-                                        kMipTicksPerIterationNnz * nnz);
-  const double limit = std::ceil(tick_clamp / per_iteration);
-  return limit >= 9e18 ? std::numeric_limits<int64_t>::max()
-                       : std::max<int64_t>(1, int64_t(limit));
-}
 
 // The MIP start of a MIP block, completed on the block's LP route.  The
 // block's solver object completes an infeasible start whose discrete values
@@ -449,7 +406,7 @@ PadmBlock::solve_model(Real time_limit, double tick_clamp,
         {
           if (type != kCallbackMipInterrupt || !out || !in) return;
           *ticks_ptr = double(out->synthetic_ticks);
-          *seen_ptr = std::max(*seen_ptr, padm_block_detail::mip_solve_work(
+          *seen_ptr = std::max(*seen_ptr, ::beers::util::mip_solve_work(
             double(out->synthetic_ticks),
             double(std::max<int64_t>(0, out->mip_total_lp_iterations)),
             mip_nnz));
@@ -468,7 +425,7 @@ PadmBlock::solve_model(Real time_limit, double tick_clamp,
           m.setPresolveWorkLimit(tick_clamp
                                  / BeersObjectLp::kPolicyTicksPerPresolveWork);
           m.setMipLpIterationLimit(
-            padm_block_detail::mip_iteration_limit(tick_clamp, mip_nnz));
+            ::beers::util::mip_iteration_limit(tick_clamp, mip_nnz));
         }
     }
   const bool tracing = padm_block_detail::subsolve_trace();
@@ -560,7 +517,7 @@ PadmBlock::solve_model(Real time_limit, double tick_clamp,
       m.setPresolveWorkLimit(kHighsInf);
       m.setMipLpIterationLimit(std::numeric_limits<int64_t>::max());
       // the whole solve's iterations, also past the last limit check
-      mip_seen = std::max(mip_seen, padm_block_detail::mip_solve_work(
+      mip_seen = std::max(mip_seen, ::beers::util::mip_solve_work(
         0.0,
         double(std::max<HighsInt>(0, m.getInfo().simplex_iteration_count)),
         mip_nnz));

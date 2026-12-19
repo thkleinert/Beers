@@ -8,7 +8,7 @@
 /**@file beers/mip/PairRestartCheck.h
  * @brief The incumbent restart check of one tree search of a model with
  * complementarity pairs (PairRestartCheck): whether the incumbent-triggered
- * or the guessed-cutoff restart is due, its log lines, and the application
+ * restart is due, its log lines, and the application
  * of the incumbent cutoff check's decisions to the global domain.
  */
 #ifndef BEERS_MIP_PAIR_RESTART_CHECK_H_
@@ -24,8 +24,7 @@ namespace beers {
 namespace mip {
 
 // The incumbent-triggered restart (HighsMipSolverData::
-// pairIncumbentRestartDue) and the guessed-cutoff restart
-// (consumeGuessedCutoffRestart) of one tree search, with the incumbent
+// pairIncumbentRestartDue) of one tree search, with the incumbent
 // cutoff check that decides whether such a restart can bring anything
 // (incumbentCutoffDecides).  The serial tree checks it for pure-pair and
 // mixed models alike.  The asynchronous tree checks it for mixed models
@@ -34,9 +33,7 @@ namespace mip {
 // came back unchanged (the stall flag) has no other restart left, and
 // without this trigger a later, far better incumbent could never restart it
 // (issue #192).  Pure-pair models stay without it in the asynchronous tree
-// (measured_negatives.md).  A guessed-cutoff sub-MIP point asks for one
-// restart of its own, checked first at the same places: in the asynchronous
-// tree also when bilevel_mixed_pair_restarts is off.
+// (measured_negatives.md).
 //
 // TreeSearchDriver owns one per tree search and calls start() when its
 // run() begins; one object serves one run().  The serial round loop and

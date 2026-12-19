@@ -737,9 +737,10 @@ bool TreeSearchDriver::runHeuristics(HighsInt i) {
         profiling_->start(kMipClockDiveRandomizedRounding);
       {
         // heuristics report (MipCounters)
-        beers::mip::StockHeuristicScope stock(mipdata_->counters_, "Randomized rounding",
-            worker.getHeurLpIterations());
-        mipdata_->heuristics.randomizedRounding(
+        beers::mip::StockHeuristicScope stock(*mipdata_, worker,
+            "Randomized rounding", 'R');
+        if (stock.admitted())
+          mipdata_->heuristics.randomizedRounding(
             worker,
             worker.getLpRelaxation().colValues());
       }
@@ -752,9 +753,9 @@ bool TreeSearchDriver::runHeuristics(HighsInt i) {
           profiling_->start(kMipClockDiveRens);
         {
           // heuristics report (MipCounters)
-          beers::mip::StockHeuristicScope stock(mipdata_->counters_, "RENS",
-              worker.getHeurLpIterations());
-          mipdata_->heuristics.RENS(
+          beers::mip::StockHeuristicScope stock(*mipdata_, worker, "RENS", 'L');
+          if (stock.admitted())
+            mipdata_->heuristics.RENS(
               worker,
               worker.getLpRelaxation().colValues());
         }
@@ -767,9 +768,9 @@ bool TreeSearchDriver::runHeuristics(HighsInt i) {
           profiling_->start(kMipClockDiveRins);
         {
           // heuristics report (MipCounters)
-          beers::mip::StockHeuristicScope stock(mipdata_->counters_, "RINS",
-              worker.getHeurLpIterations());
-          mipdata_->heuristics.RINS(
+          beers::mip::StockHeuristicScope stock(*mipdata_, worker, "RINS", 'L');
+          if (stock.admitted())
+            mipdata_->heuristics.RINS(
               worker,
               worker.getLpRelaxation().colValues());
         }
@@ -820,10 +821,6 @@ void TreeSearchDriver::processNodes(const std::vector<HighsInt>& indices,
                             HighsInt((3 * mipdata_->firstrootlpiters) / 2)});
       worker.search_ptr_->relaxation().setIterationLimit(iterlimit);
       bool considerHeuristics = true;
-      // The guessed-cutoff sub-MIP runs on its own work schedule, outside
-      // the stock heuristic budget (runGuessedCutoffSubMip).
-      if (worker.getAllowHeuristics())
-        mipdata_->runGuessedCutoffSubMip(worker);
       while (true) {
         if (considerHeuristics && (skip_separation || nodeLim == kHighsIInf) &&
             worker.getAllowHeuristics() && mipdata_->moreHeuristicsAllowed()) {
@@ -1061,8 +1058,7 @@ bool TreeSearchDriver::run() {
     const bool incumbent_trigger_here =
         (!async_tree && max_num_workers == 1) ||
         (async_tree && num_workers == 1 &&
-         (mipdata_->mixedPairRestartsApply() ||
-          mipdata_->guessedCutoffApplies()));
+         mipdata_->mixedPairRestartsApply());
     if (incumbent_trigger_here && restart_check_.due()) {
       performRestart();
       return true;

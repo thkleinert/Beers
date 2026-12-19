@@ -86,6 +86,14 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The stock HiGHS heuristics draw the heuristic ledger: each call is
+  admitted (floor 0.1, cap 1 effort-s as its sub-MIPs' LP iteration limit)
+  and charged its sub-MIPs' work, priced as a PADM MIP block solve, plus its
+  other LP iterations; the stock LP-iteration rule applies only to a MIP
+  solve without the ledger, and under the ledger `mip_heuristic_effort = 0`
+  switches the stock heuristics off. The ledger's hook is installed in
+  every bilevel solve, so with every bilevel engine off CLNS is admitted by
+  the ledger and the Heuristics table prints (issue #559).
 - The structural backlog names the dissolution of `beers/forked`, the
   class renames and the single options class as its open items; the Beers
   members of the classes of HiGHS origin stay members (#453).
@@ -957,6 +965,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Removed
 
+- The guessed-cutoff sub-MIP and its option `bilevel_guessed_cutoff_submip`
+  (now an unknown option), with its restart request, its LP-iteration line
+  in the solving report and the stop channel of an inline sub-MIP (434
+  on/off: mip-lp 266 = 266 solved at 0.996, lp-lp 356 = 356 at 0.999;
+  issue #559).
 - The environment variable `BEERS_FACE_CANON_ITERS`: the face LP's
   iteration limit of the face branching-point strategy is fixed at 20000
   and passed through `ComplBranchPointLp::faceOptimum`, and setting the name
