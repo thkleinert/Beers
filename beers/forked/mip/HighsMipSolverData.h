@@ -743,6 +743,17 @@ struct HighsMipSolverData {
                                       HighsInt maxSepaRounds,
                                       bool hasSdTemplate,
                                       bool compute_analytic_centre);
+  // The Beers steps of a root separation round, in the order
+  // rootSeparationLoopStep calls them (see their definitions): the exit of a
+  // template-only round that added no cut, the count of rounds without
+  // objective improvement, the separation trace, and the tailing-off exit
+  // of the root cut lane.
+  bool sdTemplateRoundAddedNoCut(bool hasSdTemplate,
+                                 HighsInt pool_cuts_before_round);
+  void countRootBoundStall(HighsInt& bound_stall) const;
+  void traceRootSeparationRound(const RootSepaLoop& loop,
+                                HighsInt ncuts) const;
+  bool rootCutLaneTailedOff(HighsInt bound_stall) const;
 
   // How the caller must leave the root pass after a restart was performed
   // (see performRootRestart).

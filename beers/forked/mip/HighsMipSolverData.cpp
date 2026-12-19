@@ -2549,20 +2549,7 @@ HighsMipSolverData::RootSepaStep HighsMipSolverData::rootSeparationLoopStep(
   if (root_separation_round_result) {
     return RootSepaStep::kReturn;
   }
-  // Round-exit for template-only rounds: when the SD template is the SOLE
-  // reason this loop is running (no fractional integers, no flag-enabled
-  // complementarity root cuts) and the round added no CUT, exit instead
-  // of spending the stall allowance.  The check is on cut-pool growth,
-  // not on rootSeparationRound's ncuts, which also counts propagation
-  // bound changes -- the root redcost fixpoint yields those every round
-  // on some instances (xuLarge) and would keep an SD-slack loop spinning.
-  // Node separation is unaffected: a root-slack template still separates
-  // in the tree (hp1/K5030 win via node cuts with zero root cuts), and
-  // default mode never entered this loop at all, so exiting early only
-  // converges to default behavior.
-  if (hasSdTemplate && getCutPool().getNumCuts() == pool_cuts_before_round &&
-      getLp().getFractionalIntegers().empty() &&
-      !hasViolatedComplementarityPairs())
+  if (sdTemplateRoundAddedNoCut(hasSdTemplate, pool_cuts_before_round))
     return RootSepaStep::kBreak;
   if (nseparounds >= 5 && !mipsolver.submip && !analyticCenterComputed &&
       compute_analytic_centre) {
@@ -2638,68 +2625,13 @@ HighsMipSolverData::RootSepaStep HighsMipSolverData::rootSeparationLoopStep(
     smoothprogress = nextprogress;
   }
 
-  // Bound-based tailing-off exit for the COMPLEMENTARITY root-cut
-  // configuration: k = 5 consecutive rounds without LP OBJECTIVE improvement end root
-  // separation, regardless of whether separators still produce cuts.
-  // The stock stall test above requires the smoothed DIRECTION progress
-  // to stagnate as well, and a loop whose cuts keep displacing the
-  // vertex without lifting the bound resets it every round -- on
-  // xuLarge under -C root that ran 34-60 rounds with the bound frozen
-  // bit-for-bit from round 1 (76s over 23 instances for zero tree
-  // change).  Objective-stagnation ALONE being sufficient is standard
-  // practice (SCIP separating/maxstallroundsroot, default 1; the classic
-  // Padberg-Rinaldi tailing-off rule); k = 5 is deliberately more
-  // patient than SCIP because ncuts here also counts propagation bound
-  // changes and the SD-template rounds deliver their content late on
-  // some families.
-  //
-  // SCOPE: armed only under the root cut lane flag (-C root /
-  // both) -- the configuration the win was measured in.  Everything
-  // else (the native separators on integer-carrying models, the
-  // SD-template fallback rounds) keeps the stock exit criteria
-  // unchanged.  Measured on the curated 434 at defaults no instance
-  // even reaches 6 rounds, so this gate changes nothing there today;
-  // it guarantees the default path stays stock-identical by
-  // construction rather than empirically.
-  // 13-15 % faster, 0 flips.
-  constexpr HighsInt bound_stall_k = 5;
-  // A clamped or quasi-infinite LP objective carries no improvement
-  // signal: on biella1_0_100 the root objective sits pinned at 1e+10 for
-  // the whole separation phase while the loop's real payoff (propagation
-  // and conflict content that close the root at ONE node) never touches
-  // it -- counting those rounds as stalled turned an 8.5s solve into a
-  // timeout.  Leave the counter untouched there: neither progress nor
-  // stagnation is observable.
-  const double bound_improve_tol =
-      1e-6 * std::max(1.0, std::fabs(getLp().getObjective()));
-  if (std::fabs(getLp().getObjective()) >= 1e9 ||
-      std::fabs(rootlpsolobj) >= 1e9)
-    ;  // no signal
-  else if (getLp().getObjective() > rootlpsolobj + bound_improve_tol)
-    bound_stall = 0;
-  else
-    ++bound_stall;
-
-  // BEERS_SEP_TRACE: one line per root separation round (diagnostic only).
-  static const bool sep_trace =
-      beers::util::beers_env_on("BEERS_SEP_TRACE", false);
-  if (sep_trace)
-    fprintf(stderr,
-            "[sep] round=%d obj=%.9g prev=%.9g ncuts=%d stall=%d bound_stall=%d "
-            "lpcuts=%d t=%.2f\n",
-            (int)nseparounds, getLp().getObjective(), rootlpsolobj, (int)ncuts,
-            (int)stall, (int)bound_stall, (int)getLp().numRows(),
-            mipsolver.timer_.read());
+  countRootBoundStall(bound_stall);
+  traceRootSeparationRound(loop, ncuts);
 
   rootlpsolobj = getLp().getObjective();
   getLp().setIterationLimit(std::max(10000, int(10 * avgrootlpiters)));
   if (ncuts == 0) return RootSepaStep::kBreak;
-  // The root cut lane is a bilevel setting: a plain MIP keeps the stock
-  // exit (its default is the driver's, root cuts on).
-  if (mipsolver.model_->bilevel_.from_bilevel_driver() &&
-      beers::util::compl_root_cuts_lane(*mipsolver.options_mip_) &&
-      bound_stall >= bound_stall_k)
-    return RootSepaStep::kBreak;
+  if (rootCutLaneTailedOff(bound_stall)) return RootSepaStep::kBreak;
 
   // Possibly query existence of an external solution
   if (!mipsolver.submip)
