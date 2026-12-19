@@ -415,14 +415,6 @@ void HighsLpRelaxation::applyRelaxationTuning(Highs& lp,
   // Each option set from outside drops the simplex solver's retained
   // states first (BeersObjectLp::setOption).
   lp.dropSimplexRetainedStates();
-  lp.setOptionValue("simplex_dual_edge_weight_strategy",
-                    mo.simplex_dual_edge_weight_strategy);
-  lp.dropSimplexRetainedStates();
-  lp.setOptionValue("dual_simplex_cost_perturbation_multiplier",
-                    mo.dual_simplex_cost_perturbation_multiplier);
-  lp.dropSimplexRetainedStates();
-  lp.setOptionValue("simplex_price_strategy", mo.simplex_price_strategy);
-  lp.dropSimplexRetainedStates();
   lp.setOptionValue("simplex_update_limit", mo.simplex_update_limit);
   lp.dropSimplexRetainedStates();
   lp.setOptionValue("simplex_scale_strategy", mo.simplex_scale_strategy);

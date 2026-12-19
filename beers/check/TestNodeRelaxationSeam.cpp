@@ -572,7 +572,6 @@ int childLeaf(const std::string& mask, int items) {
   for (const char* o :
        {"mip_heuristic_run_feasibility_jump", "mip_heuristic_run_rens",
         "mip_heuristic_run_rins", "mip_heuristic_run_root_reduced_cost",
-        "mip_heuristic_run_shifting", "mip_heuristic_run_zi_round",
         "bilevel_root_heuristics", "bilevel_clns", "bilevel_padm_node"})
     h.setOptionValue(o, false);
   if (mask != "default") {

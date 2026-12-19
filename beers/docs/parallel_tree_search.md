@@ -12,12 +12,7 @@ models whose presolved form has no pairs keep upstream's barrier loop
 (since 2026-12-10 the exact strong-duality rows keep the pairs, so the
 models they binarize run the asynchronous tree too; a bilevel model
 reaches the barrier loop only when the presolve resolves every pair and
-integer columns remain).  Until 2026-11-30
-`-o mip_search_simulate_concurrency=true` also sent pair models
-through the barrier loop (with a 2 s / 5000-node deferred ramp, a worker cap
-of threads + 1 and 15-node plunges once the cut-use detector confirmed
-cuts); that role is removed, and the option keeps only its upstream meaning
-for models without pairs.  Code: `TreeSearchDriver::run` (`beers/mip/TreeSearchDriver.cpp`:
+integer columns remain).  Code: `TreeSearchDriver::run` (`beers/mip/TreeSearchDriver.cpp`:
 workers, per-node steps, sync primitives, restart vote and the barrier loop;
 the driver hands a pair model's tree to the async loop, the class
 `AsyncTreeSearch` in `beers/mip/AsyncTreeSearch.cpp`, whose header states
@@ -403,8 +398,7 @@ off ([heuristics.md](heuristics.md#mip-lp-heuristics-issue-104)).
 The serial tree and the barrier loop are unchanged: on 16 instances at
 `-j 1` (11 `-r lp-lp`, 5 `-r mip-lp`; restarts on 7 of them) status, bounds,
 nodes and LP iterations equal those of `main`, and so do three barrier-loop
-runs (`mip_search_simulate_concurrency` on pair models, a role removed on
-2026-11-30; one with 3 restarts).
+runs (one with 3 restarts).
 
 Measured (the reference machine, one solver process at a time, 300 s limit, seeds 1-3,
 `main` against this change; median time in seconds over the 3 seeds, all
@@ -572,10 +566,7 @@ builds only; release builds call `wait_for` unchanged.
   culled on 2026-09-11 (`af3c2e732`).  `-j N` alone sets `threads` only.  From
   2026-09-21 a driver flag set it at `-j N` (since 2026-11-19 the option
   `bilevel_parallel_tree`, on by default at `-j >= 2` in wall mode); `--seed <n>` and
-  `-o k=v` were added alongside (e.g.
-  `-o mip_search_simulate_concurrency=true` runs the parallel
-  round structure serially, for a deterministic tree-growth measurement; on
-  pair models only until 2026-11-30).
+  `-o k=v` were added alongside.
   The throughput numbers quoted below predate the cull and are
   **unreproduced** until re-measured through the flag.
 * **The "work-stealing leaks proofs" contract is misattributed.**  The
@@ -655,10 +646,8 @@ the cuts help; on general* (cuts net-negative) it just adds search-order
 frontier churn. It is adapted to the cut-usefulness detector (cutuse_phase_
 == 1 means cuts are confirmed helpful on this instance -- reliable, unlike
 globalize_phase_): short plunge (15) only then, and only in parallel (serial
-keeps 100 to avoid changing its search).  (History: this applied to the
-barrier loop on pair models, which only `mip_search_simulate_concurrency`
-reached once the asynchronous tree took pair models; the rule was removed
-with that route on 2026-11-30.  The asynchronous tree plunges 100 nodes.)
+keeps 100 to avoid changing its search).  (The asynchronous tree, which pair
+models take, plunges 100 nodes.)
 
 ## Measured cost structure of the plunge/barrier design (2026-09-22)
 
@@ -680,10 +669,7 @@ worker is inside node processing for only 40-46% of the B&B wall
 thread's serial barrier -- spill, pool/domain sync, prune of the open
 frontier, per-worker domain reset, refill.  Cold re-installs add 1.0-1.6x
 LP iterations per node.  Seed racing is dead on the enumeration class
-(median/min wall over 4 seeds 1.00-1.24).  Per-seed node counts of the real
-parallel run and of `mip_search_simulate_concurrency=true` are identical, so
-the simulated mode was a valid deterministic tree-growth instrument (for
-pair models until 2026-11-30, when they stopped taking the barrier loop).
+(median/min wall over 4 seeds 1.00-1.24).
 
 ## Probe policy at j >= 2: why background-only loses, measured (2026-09-22)
 

@@ -16,7 +16,6 @@ TEST_CASE("test-col-stuffing", "[highs_test_presolve_rules]") {
 
   Highs h;
   h.setOptionValue("output_flag", dev_run);
-  h.setOptionValue("presolve_rule_test", kPresolveRuleColStuffing);
   const bool lp0 = true;
   const bool lp1 = true;
   const bool lp1a = true;
@@ -40,7 +39,6 @@ TEST_CASE("test-col-stuffing", "[highs_test_presolve_rules]") {
     for (int k = 0; k < 2; k++) {
       if (dev_run) printf("\n3-variable knapsack: %s\n", k == 0 ? "LP" : "IP");
       REQUIRE(h.passModel(lp) == HighsStatus::kOk);
-      h.setOptionValue("presolve_rule_test", kPresolveRuleColStuffing);
       h.run();
       if (dev_run) h.writeSolution("", 1);
       lp.integrality_.assign(lp.num_col_, HighsVarType::kInteger);

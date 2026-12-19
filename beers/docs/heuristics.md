@@ -2107,7 +2107,7 @@ its last solve -- and each nested sub-MIP that repairs holds one more over
 its own model while it runs; the fresh-LP path holds the same copy only
 during a repair.  Options are the fresh LP's (output off, simplex, primal
 feasibility tolerance = `mip_feasibility_tolerance`, capped at 1e-7 with
-row pairs, presolve unless `mip_root_presolve_only`, the MIP's profiling);
+row pairs, presolve on, the MIP's profiling);
 `time_limit` is set per solve on the instance's cumulative run clock.
 
 Cold solves are presolved on a freshly built LP: the first repair, and any
