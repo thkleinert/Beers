@@ -390,9 +390,9 @@ and `ctest -L beers_timing` select by them.
 - **Leader rows never enter a follower certificate** (the regime rule). Leader variable
   *boxes* are admissible; leader *rows* are not.
 - **Configuration is solver options, plus environment variables for diagnostics.** Every
-  feature switch is a solver option (`-o bilevel_*=...`, 55 of them); the solver reads 85
-  `BEERS_*` environment variables: 65 diagnostics, 14 settings (among them the determinism
-  controls), 4 test hooks and 2 that it sets for itself.
+  feature switch is a solver option (`-o bilevel_*=...`, 55 of them); the solver reads 79
+  `BEERS_*` environment variables: 10 settings (among them the determinism controls), 65
+  diagnostics, 3 test hooks and the verbosity of a library solve.
   Both are documented in `solver_options.md`. An unknown option name stops the run with an
-  error, but a misspelled environment variable is silently ignored, so check its spelling
-  against the doc when it appears to do nothing.
+  error, and so does a `BEERS_*` environment variable the solver does not read (a misspelled
+  or retired name) or a value its kind does not accept.

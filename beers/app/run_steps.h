@@ -6,9 +6,9 @@
 ///         them in order (run_main.cpp).
 ///
 ///         A step that can stop the run returns StepResult: the exit status
-///         to return from main, or nothing to go on.  main runs the steps in
-///         the order of their side effects; the order of the error checks
-///         decides which error a user sees.
+///         to return from main, or nothing to go on.  run_main runs the
+///         steps in the order of their side effects; the order of the error
+///         checks decides which error a user sees.
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------

@@ -5,7 +5,8 @@ usage: check_node_padm_budget.py <mode> <beers> <instance-root> <driver>
 
 <driver> is beers-test-padm-node-freq (TestPadmNodeFreqDriver.cpp): the run
 of <beers> with node PADM at every K-th evaluated open node.  The runs that
-need node PADM from the first open node use it with K = 1.
+need node PADM from the first open node use it with K = 1, and their banner
+must say so (assert_padm_node_freq).
 
 Mode `budget`: the work budget binds inside an LP block solve, not only
 between solves: at 1x the remaining budget, with or without an incumbent
@@ -81,6 +82,8 @@ import re
 import subprocess
 import sys
 
+from beers_check_lib import assert_padm_node_freq
+
 SLACK = 1.05
 # policy ticks per scan entry (kPolicyTicksPerScanEntry, BeersObjectLp.h)
 SCAN_WEIGHT = 0.25
@@ -125,6 +128,8 @@ def solve(extra_env, extra_args, nodes, time_limit=120, inst=None, need_runs=Tru
                          stderr=subprocess.STDOUT, timeout=600)
     # 0 optimal, 3 time limit, 8 the node limit.
     assert run.returncode in (0, 3, 8), run.stdout
+    if freq is not None:
+        assert_padm_node_freq(run.stdout, freq)
     if env['BEERS_DETERMINISTIC'] == '1':
         assert 'LP work budgets, serial scheduling' in run.stdout, run.stdout
     runs = [dict(run=int(n), inc=inc == '1', factor=float(c), hits=int(h),

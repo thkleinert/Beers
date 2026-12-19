@@ -12,7 +12,7 @@ existed.  BEERS_PADM_DEBUG prints one `[padm-node-debug] node query` line
 per node call of the hook, -V the `[node-hook]` counts of the deferral.
 The runs go through beers-test-padm-node-freq with K = 1 (the executable's
 run with node PADM at every evaluated open node), so every evaluated open
-node is published.
+node is published; each run's banner must say so (assert_padm_node_freq).
 
   async    -j 2: the asynchronous tree, under a node limit.  Its pauses
            come with a buffered worker solution or the 5 s WALL heartbeat
@@ -51,7 +51,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from beers_check_lib import environ_without
+from beers_check_lib import assert_padm_node_freq, environ_without
 
 mode, driver, root = sys.argv[1], sys.argv[2], Path(sys.argv[3])
 ENV = environ_without("BEERS_")
@@ -77,6 +77,7 @@ def run(threads, *args, env=None, codes=(0, 3, 8)):
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                        timeout=300)
     assert p.returncode in codes, p.stdout
+    assert_padm_node_freq(p.stdout, 1)
     return p.stdout
 
 

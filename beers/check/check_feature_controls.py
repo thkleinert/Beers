@@ -23,14 +23,15 @@ usage: check_feature_controls.py <beers> <instance-stem> <scratch-dir>
                                  <beers-test-padm-node-freq>
 
 The node-PADM runs go through beers-test-padm-node-freq, the run of <beers>
-with node PADM at every K-th evaluated open node, with K = 1.
+with node PADM at every K-th evaluated open node, with K = 1; their banner
+must say so (assert_padm_node_freq).
 """
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-from beers_check_lib import environ_without
+from beers_check_lib import assert_padm_node_freq, environ_without
 
 solver, instance, scratch = sys.argv[1], sys.argv[2], Path(sys.argv[3])
 driver = sys.argv[4]
@@ -136,6 +137,8 @@ padm_env = {"BEERS_NODE_HEUR_DRY_MAX": "1", "BEERS_TICKS_PER_SEC": "2e5"}
 padm_args = ["--preset", "literature", "--no-builtin-root-heur"]
 quiet = run(padm_args, env=padm_env, verbose=False, program=every_node)
 verbose = run(padm_args + ["-V"], env=padm_env, program=every_node)
+assert_padm_node_freq(quiet, 1)
+assert_padm_node_freq(verbose, 1)
 assert "[padm-node] run " not in quiet, quiet
 assert re.search(r"\[padm-node\] run \d+: certified candidate", verbose), verbose
 # Force the built-in dry-streak switch to fire as well: its routine status
