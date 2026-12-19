@@ -490,7 +490,7 @@ static LpSettings repairLpSettings(const BranchAndBound& mipsolver) {
   // Set primal feasibility tolerance for LP solves according to
   // mip_feasibility_tolerance. Interestingly, dual feasibility
   // tolerance not set to smaller tolerance as in
-  // HighsLpRelaxationconstructor.
+  // the LpRelaxation constructor.
   double mip_primal_feasibility_tolerance =
       mipsolver.options_mip_->mip_feasibility_tolerance;
   if (!mipsolver.orig_model_->bilevel_.row_pairs.empty())

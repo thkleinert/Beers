@@ -5,7 +5,7 @@
    assert(lprelaxation.scaledOptimal(lprelaxation.getStatus()));
    const BranchAndBound& mipsolver = implications.mipsolver;
 -  const HighsSolution& lpSolution = lprelaxation.getLpSolver().getSolution();
-+  const HighsLpRelaxation::Solution lpSolution = lprelaxation.getSolution();
++  const LpRelaxation::Solution lpSolution = lprelaxation.getSolution();
  
    HighsInt numTransformedCol = lprelaxation.numCols() + lprelaxation.numRows();
  

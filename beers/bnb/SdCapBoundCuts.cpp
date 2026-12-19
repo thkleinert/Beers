@@ -17,7 +17,7 @@
 #include "beers/util/env_flag.hpp"
 #include "beers/util/env_snapshot.h"
 #include "mip/HighsCutPool.h"
-#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/LpRelaxation.h"
 #include "beers/bnb/BranchAndBoundData.h"
 #include "beers/bnb/TreeWorker.h"
 
@@ -43,7 +43,7 @@ void reportCapBoundRefusal(HighsInt model_num_col, HighsInt published_num_col) {
 }
 }  // namespace
 
-void SdCapBoundCuts::separateLpSolution(HighsLpRelaxation& lpRelaxation,
+void SdCapBoundCuts::separateLpSolution(LpRelaxation& lpRelaxation,
                                              HighsLpAggregator& lpAggregator,
                                              HighsTransformedLp& transLp,
                                              HighsCutPool& cutpool) {

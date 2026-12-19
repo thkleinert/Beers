@@ -175,7 +175,7 @@ beers_instance_test(beers_interKP-400-100-4-3_miplp_restart_policy_off
   --forbid  "incumbent trigger")
 # The LP relaxation keeps the model's free sides of pair duals and of
 # non-pair continuous columns until the first restart only
-# (HighsLpRelaxation::keepModelFreeSides): a restart's presolve may rely
+# (LpRelaxation::keepModelFreeSides): a restart's presolve may rely
 # on the derived bounds its model has as model bounds, so from then on
 # the LP uses the domain's bounds.  The case checks, on
 # interKP-400-100-4-3 at seed 0, that a restart happens (the line exists),
@@ -410,7 +410,7 @@ beers_instance_test(beers_node_queue_self_check
   --forbid  "BEERS_NODE_STACK_CHECK:"
   ENVIRONMENT "BEERS_NODE_STACK_CHECK=1")
 # The same check on the asynchronous tree's public queues, which take the
-# live queues' nodes with their path tree (HighsNodeQueue::absorb): a
+# live queues' nodes with their path tree (NodeQueue::absorb): a
 # -j 2 tree with a frontier of about 2,000 nodes at the node limit.
 beers_instance_test(beers_node_queue_self_check_async
   "benchmark-interdiction/OR10x500-0.50_6.dat-0" 120

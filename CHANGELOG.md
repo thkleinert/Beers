@@ -95,6 +95,19 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The search classes of HiGHS origin drop "Highs" from their names, with
+  no compatibility alias: `HighsSearch` is `NodeSearch`
+  (`beers/bnb/NodeSearch.h`, was `HighsSearch.h`), `HighsNodeQueue` is
+  `NodeQueue` (`NodeQueue.h`, was `HighsNodeQueue.h`), `HighsDomain` is
+  `VariableDomain` (`VariableDomain.h`, was `HighsDomain.h`),
+  `HighsLpRelaxation` is `LpRelaxation` (`LpRelaxation.h`, was
+  `HighsLpRelaxation.h`), `HighsSeparation` is `CutSeparation`
+  (`CutSeparation.h`, was `HighsSeparation.h`) and `HighsDebugSol` is
+  `DebugSolution` (`DebugSolution.h`, was `HighsDebugSol.h`); nested types
+  follow (`VariableDomain::ConflictSet`, `NodeSearch::NodeData`, ...). The
+  installed headers under `include/beers/bnb/` carry the new names; an
+  install over an older prefix leaves the old copies in place. Log messages
+  that name a class use the new names. `HighsDomainChange` keeps its name.
 - The branch-and-bound classes of HiGHS origin drop "Highs" from their
   names, with no compatibility alias: `HighsMipSolver` is `BranchAndBound`
   (header `beers/bnb/BranchAndBound.h`, was `beers/bnb/HighsMipSolver.h`),

@@ -110,7 +110,7 @@
 #include "mip/HighsCutPool.h"
 #include "beers/bnb/CutSafety.h"
 #include "util/HighsCDouble.h"
-#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/LpRelaxation.h"
 #include "beers/bnb/BranchAndBoundData.h"
 
 namespace beers {
@@ -324,19 +324,19 @@ struct ApexShift {
 // share.  The references are bound once per call; the vectors are per-call
 // state produced by one phase and consumed by later ones.
 struct ComplementarityCuts::SepCtx {
-  HighsLpRelaxation& lpRelaxation;
+  LpRelaxation& lpRelaxation;
   HighsCutPool& cutpool;
   const BranchAndBound& mip;
   // Live views of the LP (valid while it is not changed; separation does
   // not change it).  Basis statuses are read through lpRelaxation.
-  const HighsLpRelaxation::Solution sol;
-  const HighsLpRelaxation::ModelView model_lp;
-  const HighsLpRelaxation::MatrixView A;
+  const LpRelaxation::Solution sol;
+  const LpRelaxation::ModelView model_lp;
+  const LpRelaxation::MatrixView A;
   const HighsInt numCol;
   const HighsInt numRow;
   const HighsInt numModelRow;
   const double feastol;
-  const HighsDomain& gdom;
+  const VariableDomain& gdom;
   const std::vector<double>& growLower;
   const std::vector<double>& growUpper;
   const bool atRoot;
@@ -389,7 +389,7 @@ struct ComplementarityCuts::BuiltCut {
 // box: ub - bv for a lower-side pair (s_sign > 0), bv - lb for an
 // upper-side pair; kHighsInf when that bound is infinite.  Rounded up once
 // from the exact difference.
-static double colResidualUpperBound(const HighsDomain& gdom, HighsInt col,
+static double colResidualUpperBound(const VariableDomain& gdom, HighsInt col,
                                     double s_sign, double bound_val) {
   if (s_sign > 0)
     return gdom.col_upper_[col] >= kHighsInf
@@ -570,7 +570,7 @@ void ComplementarityCuts::emitBoundProductCuts(SepCtx& ctx) {
   const BranchAndBound& mip = ctx.mip;
   const bool bpc_on = mip.options_mip_->bilevel_bound_product_cuts;
   HighsCutPool& cutpool = ctx.cutpool;
-  const HighsDomain& gdom = ctx.gdom;
+  const VariableDomain& gdom = ctx.gdom;
   const double feastol = ctx.feastol;
   const HighsInt numCol = ctx.numCol;
   if (gstats.enabled && bpc_on) {
@@ -780,10 +780,10 @@ void ComplementarityCuts::emitBoundProductCuts(SepCtx& ctx) {
 void ComplementarityCuts::buildGlobalizationTables(SepCtx& ctx) {
   SeparationDiagnostics& diag = *ctx.mip.separation_diagnostics_;
   CutDiag& cdiag = diag.cut;
-  const HighsLpRelaxation& lp = ctx.lpRelaxation;
-  const HighsDomain& gdom = ctx.gdom;
-  const HighsLpRelaxation::Solution& sol = ctx.sol;
-  const HighsLpRelaxation::ModelView& model_lp = ctx.model_lp;
+  const LpRelaxation& lp = ctx.lpRelaxation;
+  const VariableDomain& gdom = ctx.gdom;
+  const LpRelaxation::Solution& sol = ctx.sol;
+  const LpRelaxation::ModelView& model_lp = ctx.model_lp;
   const HighsInt numCol = ctx.numCol;
   const HighsInt numRow = ctx.numRow;
   const HighsInt numModelRow = ctx.numModelRow;
@@ -921,11 +921,11 @@ bool ComplementarityCuts::buildCutForPair(SepCtx& ctx, double alpha,
   const HighsInt numRow = ctx.numRow;
   const HighsInt numModelRow = ctx.numModelRow;
   const double feastol = ctx.feastol;
-  const HighsLpRelaxation& lp = ctx.lpRelaxation;
-  const HighsLpRelaxation::ModelView& model_lp = ctx.model_lp;
-  const HighsDomain& gdom = ctx.gdom;
-  const HighsLpRelaxation::MatrixView& A = ctx.A;
-  const HighsLpRelaxation::Solution& sol = ctx.sol;
+  const LpRelaxation& lp = ctx.lpRelaxation;
+  const LpRelaxation::ModelView& model_lp = ctx.model_lp;
+  const VariableDomain& gdom = ctx.gdom;
+  const LpRelaxation::MatrixView& A = ctx.A;
+  const LpRelaxation::Solution& sol = ctx.sol;
   const std::vector<char>& is_lambda_col = ctx.is_lambda_col;
 
   const double eps_s = kEpsRel * std::max(1.0, v_s);
@@ -1341,8 +1341,8 @@ namespace {
 // branching decision on the path) still contain the debug reference point?
 // Only then is a node-derived cut excluding the reference a validity bug.
 bool debugNodeContainsReference(const BranchAndBound& mip,
-                                const HighsLpRelaxation::ModelView& model_lp,
-                                const HighsLpRelaxation::MatrixView& A,
+                                const LpRelaxation::ModelView& model_lp,
+                                const LpRelaxation::MatrixView& A,
                                 HighsInt numCol,
                                 HighsInt numRow) {
   bool dbg_node_contains = false;
@@ -1408,7 +1408,7 @@ void ComplementarityCuts::reportComplAnalytics(const SepCtx& ctx) const {
   analytics_done = true;
   const auto& pairs = ctx.mip.model_->bilevel_.pairs;
   const auto& row_pairs = ctx.mip.model_->bilevel_.row_pairs;
-  const HighsLpRelaxation::ModelView& model_lp = ctx.model_lp;
+  const LpRelaxation::ModelView& model_lp = ctx.model_lp;
   const HighsInt numCol = ctx.numCol;
   const HighsInt numRow = ctx.numRow;
   auto stats = [](std::vector<double>& v) {
@@ -1468,8 +1468,8 @@ void ComplementarityCuts::collectViolatedPairs(SepCtx& ctx) {
   const BranchAndBound& mip = ctx.mip;
   const auto& pairs = mip.model_->bilevel_.pairs;
   const auto& row_pairs = mip.model_->bilevel_.row_pairs;
-  const HighsLpRelaxation::Solution& sol = ctx.sol;
-  const HighsLpRelaxation::ModelView& model_lp = ctx.model_lp;
+  const LpRelaxation::Solution& sol = ctx.sol;
+  const LpRelaxation::ModelView& model_lp = ctx.model_lp;
   const HighsInt numCol = ctx.numCol;
   const HighsInt numRow = ctx.numRow;
   const double feastol = ctx.feastol;
@@ -1659,7 +1659,7 @@ void ComplementarityCuts::debugCheckCut(const SepCtx& ctx, size_t vi,
   const BranchAndBound& mip = ctx.mip;
   const HighsInt numCol = ctx.numCol;
   const HighsInt numModelRow = ctx.numModelRow;
-  const HighsDomain& gdom = ctx.gdom;
+  const VariableDomain& gdom = ctx.gdom;
   const std::vector<double>& growLower = ctx.growLower;
   const std::vector<double>& growUpper = ctx.growUpper;
   const bool atRoot = ctx.atRoot;
@@ -1738,7 +1738,7 @@ bool ComplementarityCuts::buildGlobalApexVariant(SepCtx& ctx, size_t vi,
   const double s_sign = vp.s_sign;
   const BranchAndBound& mip = ctx.mip;
   const double feastol = ctx.feastol;
-  const HighsDomain& gdom = ctx.gdom;
+  const VariableDomain& gdom = ctx.gdom;
   const std::vector<ApexShift>& shifted_cols = ctx.shifted_cols;
   const std::vector<ApexShift>& shifted_rows = ctx.shifted_rows;
   // Thin binding of buildCutForPair to this pair's s_sign, as in the caller.
@@ -1845,12 +1845,12 @@ void ComplementarityCuts::buildCutCandidates(
   SeparationDiagnostics& diag = *ctx.mip.separation_diagnostics_;
   CutDiag& cdiag = diag.cut;
   GlobalizeStats& gstats = diag.globalize;
-  HighsLpRelaxation& lp = ctx.lpRelaxation;
+  LpRelaxation& lp = ctx.lpRelaxation;
   const BranchAndBound& mip = ctx.mip;
   const HighsInt numCol = ctx.numCol;
   const HighsInt numRow = ctx.numRow;
   const double feastol = ctx.feastol;
-  const HighsDomain& gdom = ctx.gdom;
+  const VariableDomain& gdom = ctx.gdom;
   const std::vector<double>& growLower = ctx.growLower;
   const std::vector<double>& growUpper = ctx.growUpper;
   const bool atRoot = ctx.atRoot;
@@ -2086,7 +2086,7 @@ void ComplementarityCuts::buildCutCandidates(
 }
 
 void ComplementarityCuts::separateLpSolution(
-    HighsLpRelaxation& lpRelaxation, HighsLpAggregator& /*lpAggregator*/,
+    LpRelaxation& lpRelaxation, HighsLpAggregator& /*lpAggregator*/,
     HighsTransformedLp& /*transLp*/, HighsCutPool& cutpool) {
   if (!lpRelaxation.hasFactorization()) return;
 
@@ -2140,7 +2140,7 @@ void ComplementarityCuts::separateLpSolution(
     return;
 
   // nodeDepth() is the search depth of the node being separated, refreshed
-  // once per HighsSeparation::separate() call.
+  // once per CutSeparation::separate() call.
   const HighsInt node_depth = atRoot ? HighsInt{0} : nodeDepth();
 
   const HighsInt freq = mip.options_mip_->bilevel_complementarity_cut_frequency;
@@ -2151,9 +2151,9 @@ void ComplementarityCuts::separateLpSolution(
       cutpool.getNumAvailableCuts() > mip.options_mip_->mip_pool_soft_limit)
     return;
 
-  const HighsLpRelaxation::Solution sol = lpRelaxation.getSolution();
-  const HighsLpRelaxation::ModelView model_lp = lpRelaxation.getModelView();
-  const HighsLpRelaxation::MatrixView A = lpRelaxation.getMatrixView();
+  const LpRelaxation::Solution sol = lpRelaxation.getSolution();
+  const LpRelaxation::ModelView model_lp = lpRelaxation.getModelView();
+  const LpRelaxation::MatrixView A = lpRelaxation.getMatrixView();
 
   const HighsInt numCol = lpRelaxation.numCols();
   const HighsInt numRow = lpRelaxation.numRows();
@@ -2176,7 +2176,7 @@ void ComplementarityCuts::separateLpSolution(
   // Globally valid bounds: the global domain for columns; for the model rows
   // the domain's row bounds when row-active branching maintains them (see
   // resetToGlobalDomain), else the model's static row bounds.
-  const HighsDomain& gdom = mip.mipdata_->getDomain();
+  const VariableDomain& gdom = mip.mipdata_->getDomain();
 #ifdef HIGHS_DEBUGSOL
   const bool dbg_node_contains =
       debugNodeContainsReference(mip, model_lp, A, numCol, numRow);

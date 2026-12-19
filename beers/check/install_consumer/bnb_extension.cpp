@@ -9,12 +9,12 @@
 #include <string>
 
 #include "beers/bnb/ComplementarityBranching.h"
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/VariableDomain.h"
 #include "beers/bnb/MipHeuristicHook.h"
 
 namespace {
 
-static_assert(sizeof(HighsDomain) > 0, "HighsDomain is a complete type");
+static_assert(sizeof(VariableDomain) > 0, "VariableDomain is a complete type");
 
 class FirstCandidatePolicy
     : public beers::bnb::ComplementarityBranchingPolicy {

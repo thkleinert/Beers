@@ -52,7 +52,7 @@ const std::string kSdCapBoundSepaString = "Separation: SD capacity bound";
 
 class SdCapBoundCuts : public HighsSeparator {
  public:
-  void separateLpSolution(HighsLpRelaxation& lpRelaxation,
+  void separateLpSolution(LpRelaxation& lpRelaxation,
                           HighsLpAggregator& lpAggregator,
                           HighsTransformedLp& transLp,
                           HighsCutPool& cutpool) override;

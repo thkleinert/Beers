@@ -164,7 +164,7 @@
    numEntries -= len;
 +}
 +
-+void HighsCliqueTable::fixLastActiveAndRemove(HighsDomain& globaldom,
++void HighsCliqueTable::fixLastActiveAndRemove(VariableDomain& globaldom,
 +                                              HighsInt cliqueid) {
 +  if (cliques[cliqueid].equality && cliques[cliqueid].numActive() == 1)
 +    for (HighsInt i = cliques[cliqueid].start; i != cliques[cliqueid].end; ++i)
@@ -467,7 +467,7 @@
 +  }
  }
  
- bool HighsCliqueTable::foundCover(HighsDomain& globaldom, CliqueVar v1,
+ bool HighsCliqueTable::foundCover(VariableDomain& globaldom, CliqueVar v1,
 @@ -1079,6 +1274,7 @@
                                               const HighsInt* inds,
                                               const double* vals, HighsInt len,
@@ -505,7 +505,7 @@
 +      const double boundVal = std::floor(static_cast<double>(
 +          impliedBound + globaldom.col_lower_[inds[i]] + boundTol));
        globaldom.changeBound(HighsBoundType::kUpper, inds[i], boundVal,
-                             HighsDomain::Reason::unspecified());
+                             VariableDomain::Reason::unspecified());
        if (globaldom.infeasible()) return;
      } else {
 -      boundVal = std::ceil(boundVal + globaldom.col_upper_[inds[i]] -
@@ -513,7 +513,7 @@
 +      const double boundVal = std::ceil(static_cast<double>(
 +          impliedBound + globaldom.col_upper_[inds[i]] - boundTol));
        globaldom.changeBound(HighsBoundType::kLower, inds[i], boundVal,
-                             HighsDomain::Reason::unspecified());
+                             VariableDomain::Reason::unspecified());
        if (globaldom.infeasible()) return;
 @@ -1147,10 +1347,11 @@
          if (globaldom.isFixed(col)) continue;

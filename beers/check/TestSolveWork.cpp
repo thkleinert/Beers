@@ -6,7 +6,7 @@
 // a detached LP books nothing.  At the MIP level: the master joint LP is
 // attached to the master worker's tally from the start, its solves show up
 // in BranchAndBoundData::solveWork as exactly its effort, and a
-// copy-constructed HighsLpRelaxation (the heuristics' LP copies) has no
+// copy-constructed LpRelaxation (the heuristics' LP copies) has no
 // tally and adds nothing to W.
 #include <cmath>
 #include <iostream>
@@ -19,7 +19,7 @@
 #include "beers/data/aux_lp.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "TestUtil.hpp"
-#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/LpRelaxation.h"
 #include "beers/bnb/BranchAndBound.h"
 #include "beers/bnb/BranchAndBoundData.h"
 
@@ -93,24 +93,24 @@ static void mipLevel() {
   mip.mipdata_.reset(new BranchAndBoundData(mip));
   mip.mipdata_->feastol = options.mip_feasibility_tolerance;
   BranchAndBoundData& md = *mip.mipdata_;
-  HighsLpRelaxation& lp = md.getLp();
+  LpRelaxation& lp = md.getLp();
   check(lp.workTally() == &md.counters_.solve_work.workers.front(),
         "the master joint LP is not on the master worker's tally");
   lp.setProfiling(&profiling);
   lp.loadModel();
   lp.setPresolve(false);
-  check(lp.run() == HighsLpRelaxation::Status::kOptimal, "e226 root LP");
+  check(lp.run() == LpRelaxation::Status::kOptimal, "e226 root LP");
   const double w = md.solveWork().total();
   check(w > 0.0, "W is zero after the root LP");
   check(std::fabs(md.solveWork().joint - lp.effort()) <= 1e-9 * (1 + w),
         "W's joint part is not the master LP's effort");
   // A copy-constructed relaxation (the heuristics' LP copies) has no tally.
-  HighsLpRelaxation copy(lp);
+  LpRelaxation copy(lp);
   check(copy.workTally() == nullptr, "a copied relaxation has a work tally");
   copy.setProfiling(&profiling);
   copy.loadModel();
   copy.setPresolve(false);
-  check(copy.run() == HighsLpRelaxation::Status::kOptimal, "copy LP");
+  check(copy.run() == LpRelaxation::Status::kOptimal, "copy LP");
   check(copy.effort() > 0.0, "the copy did no work");
   check(md.solveWork().total() == w, "a copy's solve entered W");
   std::cout << "mip level: W " << w << " work units, copy " << copy.effort()

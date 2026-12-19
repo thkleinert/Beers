@@ -15,7 +15,7 @@
 #include "mip/HighsDomainChange.h"
 #include "util/HighsInt.h"
 
-class HighsDomain;
+class VariableDomain;
 
 namespace beers {
 namespace bnb {
@@ -42,11 +42,11 @@ namespace bnb {
 //
 // - LP witness: a pair with lambda_i = 0 at the LP point is not probed; that
 //   point lies in the node's domain and witnesses the dual-side child.
-// - Tier 1: HighsDomain::upperBoundChangeInfeasible reads whether
+// - Tier 1: VariableDomain::upperBoundChangeInfeasible reads whether
 //   lambda_i <= 0 already crosses a row of lambda_i's own column at the
 //   current activities, without making the change (55-99 % of the pins on
 //   interKP / OR5x500).
-// - Shallow / deep: a probe propagates one round of HighsDomain::propagate's
+// - Shallow / deep: a probe propagates one round of VariableDomain::propagate's
 //   queue loop; a survivor continues to the fixpoint while the deep gate
 //   (LambdaProbeWorker) says deep probing pays or is cheap.
 // - Incremental skip: a node whose parent was the last node probed in full
@@ -61,7 +61,7 @@ namespace bnb {
 //
 // The pins of a pass are applied after its last probe.  A re-evaluation pass
 // after a pin round does not observe the parent's branching inferences again
-// (HighsSearch::evaluateNode), so the pseudocosts see each node once.
+// (NodeSearch::evaluateNode), so the pseudocosts see each node once.
 
 // BEERS_LAMBDA_PROBE_STATS: whether the stats are on, and one node-LP solve
 // of the gates' yardstick (route 0 native, 1 node-LP engine, 2 native after
@@ -77,9 +77,9 @@ struct LambdaProbe {
   void build(const HighsLp& model);
 };
 
-// Per-HighsSearch state: the incremental skip, the yield gate and the deep
+// Per-NodeSearch state: the incremental skip, the yield gate and the deep
 // gate, all judged on THIS search's probes and node LPs (fed by
-// HighsSearch::evaluateNode).
+// NodeSearch::evaluateNode).
 struct LambdaProbeWorker {
   int64_t generation = -1;
   // stack size and last stack entry when the last probe ended without a
@@ -94,7 +94,7 @@ struct LambdaProbeWorker {
 
   // Every gate decision is made in deterministic WORK, never on the clock,
   // so a run reproduces from its seed.  The probe's work is
-  // HighsDomain::getScanWork -- the row entries propagation touches (the
+  // VariableDomain::getScanWork -- the row entries propagation touches (the
   // matrix entries of every bound change's activity update, the probe's own
   // change, the cascade's deductions and their undo, plus the entries of
   // every row and cut propagate() scans) with each complementarity pair the
@@ -110,7 +110,7 @@ struct LambdaProbeWorker {
   // route reads 0.40, engine / native 0.95-1.08 on the OR and general30
   // cells; sento1 / pb6 / interKP-500-100-4-1 sit at 1.44-1.82 and lseu-0.9
   // at 0.79, the tick rescale's spread of native ticks per wall.  Until
-  // 2026-11-15 the unit was HighsDomain::getPropWork, which books a
+  // 2026-11-15 the unit was VariableDomain::getPropWork, which books a
   // propagated row as one unit whatever its length and a pair examination as
   // one entry: on OR30x100 it put 35 % of the probe in the first round, 25 %
   // in the deep continuation and 39 % in the undo where the wall has
@@ -284,7 +284,7 @@ struct LambdaProbeWorker {
 // `probe`; its bound changes go through `localdom`, whose propagation reads
 // the MIP solver the domain belongs to.
 HighsInt lambdaProbeNode(const LambdaProbe& probe, const PairModelView& view,
-                         LambdaProbeWorker& worker, HighsDomain& localdom,
+                         LambdaProbeWorker& worker, VariableDomain& localdom,
                          const std::vector<double>& sol, HighsInt node_pos);
 
 }  // namespace bnb

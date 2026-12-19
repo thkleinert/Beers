@@ -12,14 +12,14 @@
 #include "mip/HighsConflictPool.h"
 #include "mip/HighsCutPool.h"
 #include "mip/HighsImplications.h"
-#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/LpRelaxation.h"
 #include "beers/bnb/BranchAndBound.h"
-#include "beers/bnb/HighsNodeQueue.h"
+#include "beers/bnb/NodeQueue.h"
 #include "mip/HighsPrimalHeuristics.h"
 #include "mip/HighsPseudocost.h"
-#include "beers/bnb/HighsSeparation.h"
+#include "beers/bnb/CutSeparation.h"
 
-class HighsSearch;
+class NodeSearch;
 #include "beers/bnb/Forward.h"
 
 class TreeWorker {
@@ -59,8 +59,8 @@ class TreeWorker {
   const BranchAndBound& mipsolver_;
   const BranchAndBoundData& mipdata_;
 
-  HighsLpRelaxation* lp_;
-  HighsDomain* globaldom_;
+  LpRelaxation* lp_;
+  VariableDomain* globaldom_;
   HighsCutPool* cutpool_;
   HighsConflictPool* conflictpool_;
   HighsPseudocost* pseudocost_;
@@ -70,9 +70,9 @@ class TreeWorker {
   SepaStatistics sepa_stats;
 
  public:
-  std::unique_ptr<HighsSearch> search_ptr_;
-  std::unique_ptr<HighsSeparation> sepa_ptr_;
-  HighsNodeQueue nodequeue;
+  std::unique_ptr<NodeSearch> search_ptr_;
+  std::unique_ptr<CutSeparation> sepa_ptr_;
+  NodeQueue nodequeue;
 
   double upper_bound;
   double upper_limit;
@@ -110,8 +110,8 @@ class TreeWorker {
   // The search's node relaxation is the default over `lp`, or cloned from
   // `prototype` (a new worker of the parallel tree).  The relaxation the
   // options select is built only from a new root: resetSearch(kNewRoot).
-  TreeWorker(const BranchAndBound& mipsolver, HighsLpRelaxation* lp,
-                 HighsDomain* domain, HighsCutPool* cutpool,
+  TreeWorker(const BranchAndBound& mipsolver, LpRelaxation* lp,
+                 VariableDomain* domain, HighsCutPool* cutpool,
                  HighsConflictPool* conflictpool, HighsPseudocost* pseudocost,
                  const beers::NodeRelaxation* prototype = nullptr);
 
@@ -125,9 +125,9 @@ class TreeWorker {
 
   void resetSepa();
 
-  HighsDomain& getGlobalDomain() const { return *globaldom_; }
+  VariableDomain& getGlobalDomain() const { return *globaldom_; }
 
-  void setGlobalDomain(HighsDomain* globaldom) { globaldom_ = globaldom; }
+  void setGlobalDomain(VariableDomain* globaldom) { globaldom_ = globaldom; }
 
   HighsPseudocost& getPseudocost() const { return *pseudocost_; }
 
@@ -143,9 +143,9 @@ class TreeWorker {
 
   void setCutPool(HighsCutPool* cutpool) { cutpool_ = cutpool; }
 
-  HighsLpRelaxation& getLpRelaxation() const { return *lp_; }
+  LpRelaxation& getLpRelaxation() const { return *lp_; }
 
-  void setLpRelaxation(HighsLpRelaxation* lp) { lp_ = lp; }
+  void setLpRelaxation(LpRelaxation* lp) { lp_ = lp; }
 
   bool addIncumbent(const std::vector<double>& sol, double solobj,
                     int solution_source, bool* rejected = nullptr);

@@ -268,7 +268,7 @@ void BranchAndBoundData::publishRelaxationPoints(
   // point at each incumbent-less root separation round, the
   // cut-strengthened root point at the end-of-root origin, and -- with
   // the node query frequency K > 0 -- the node LP point at every K-th
-  // evaluated open node (the Dive origin, fired from HighsSearch::dive).
+  // evaluated open node (the Dive origin, fired from NodeSearch::dive).
   // undoPrimal replays the whole reduction stack, so the per-node
   // publishing stays off unless requested.
   callback->data_out.mip_solution.clear();

@@ -31,7 +31,7 @@
 
 #include "beers/lp_data/BilevelAnnotations.h"
 #include "util/HighsInt.h"
-#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/LpRelaxation.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 
 struct BranchAndBoundData;
@@ -81,7 +81,7 @@ bool sdSingleFacetProjection(
 
 /// One of the strong-duality block's LPs (the first LP, the extended
 /// formulation; `what` in the -V trace) after its race
-/// (HighsLpRelaxation::raceLp on `lp`): the dual's answer, unless a lane
+/// (LpRelaxation::raceLp on `lp`): the dual's answer, unless a lane
 /// won before the dual reached its optimum; then the lane's basis is
 /// installed on `lp` and re-solved warm (within `time_left`), and the
 /// answer carries the dual's and the re-solve's work and the iterations of
@@ -90,7 +90,7 @@ bool sdSingleFacetProjection(
 /// with a warning counts as failed too.  `lane_installed` tells whether the
 /// lane's basis was installed (false: the dual's answer stands).
 LpSolveResult sdBlockLpRaceAnswer(BeersObjectLp& lp,
-                                  const HighsLpRelaxation::RaceOutcome& race,
+                                  const LpRelaxation::RaceOutcome& race,
                                   const char* what, double time_left,
                                   const HighsLogOptions& log_options,
                                   bool verbose, bool clean_resolve_only,

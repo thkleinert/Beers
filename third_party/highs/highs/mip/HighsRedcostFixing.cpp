@@ -11,7 +11,7 @@
 
 std::vector<std::pair<double, HighsDomainChange>>
 HighsRedcostFixing::getLurkingBounds(const BranchAndBound& mipsolver,
-                                     const HighsDomain& globaldom) const {
+                                     const VariableDomain& globaldom) const {
   std::vector<std::pair<double, HighsDomainChange>> domchgs;
   if (lurkingColLower.empty()) return domchgs;
 
@@ -51,7 +51,7 @@ void HighsRedcostFixing::propagateRootRedcost(const BranchAndBound& mipsolver) {
       if (it->second > mipsolver.mipdata_->getDomain().col_lower_[col]) {
         mipsolver.mipdata_->getDomain().changeBound(
             HighsBoundType::kLower, col, (double)it->second,
-            HighsDomain::Reason::unspecified());
+            VariableDomain::Reason::unspecified());
         if (mipsolver.mipdata_->getDomain().infeasible()) return;
       }
     }
@@ -62,7 +62,7 @@ void HighsRedcostFixing::propagateRootRedcost(const BranchAndBound& mipsolver) {
       if (it->second < mipsolver.mipdata_->getDomain().col_upper_[col]) {
         mipsolver.mipdata_->getDomain().changeBound(
             HighsBoundType::kUpper, col, (double)it->second,
-            HighsDomain::Reason::unspecified());
+            VariableDomain::Reason::unspecified());
         if (mipsolver.mipdata_->getDomain().infeasible()) return;
       }
     }
@@ -72,9 +72,9 @@ void HighsRedcostFixing::propagateRootRedcost(const BranchAndBound& mipsolver) {
 }
 
 void HighsRedcostFixing::propagateRedCost(const BranchAndBound& mipsolver,
-                                          HighsDomain& localdomain,
-                                          HighsDomain& globaldom,
-                                          const HighsLpRelaxation& lp,
+                                          VariableDomain& localdomain,
+                                          VariableDomain& globaldom,
+                                          const LpRelaxation& lp,
                                           HighsConflictPool& conflictpool,
                                           HighsPseudocost& pseudocost,
                                           double upper_limit) {
@@ -117,7 +117,7 @@ void HighsRedcostFixing::propagateRedCost(const BranchAndBound& mipsolver,
             HighsDomainChange{newub, col, HighsBoundType::kUpper});
       } else {
         localdomain.changeBound(HighsBoundType::kUpper, col, newub,
-                                HighsDomain::Reason::unspecified());
+                                VariableDomain::Reason::unspecified());
         if (localdomain.infeasible()) return;
       }
     } else if (maxIncrease < -gap) {
@@ -135,7 +135,7 @@ void HighsRedcostFixing::propagateRedCost(const BranchAndBound& mipsolver,
             HighsDomainChange{newlb, col, HighsBoundType::kLower});
       } else {
         localdomain.changeBound(HighsBoundType::kLower, col, newlb,
-                                HighsDomain::Reason::unspecified());
+                                VariableDomain::Reason::unspecified());
         if (localdomain.infeasible()) return;
       }
     }
@@ -174,7 +174,7 @@ void HighsRedcostFixing::propagateRedCost(const BranchAndBound& mipsolver,
 
       if (!boundChanges.empty()) {
         for (const HighsDomainChange& domchg : boundChanges) {
-          localdomain.changeBound(domchg, HighsDomain::Reason::unspecified());
+          localdomain.changeBound(domchg, VariableDomain::Reason::unspecified());
           if (localdomain.infeasible()) break;
         }
 
@@ -183,7 +183,7 @@ void HighsRedcostFixing::propagateRedCost(const BranchAndBound& mipsolver,
       // /printf("numConflicts: %d\n", numConflicts);
     } else {
       for (const HighsDomainChange& domchg : boundChanges) {
-        localdomain.changeBound(domchg, HighsDomain::Reason::unspecified());
+        localdomain.changeBound(domchg, VariableDomain::Reason::unspecified());
         if (localdomain.infeasible()) break;
       }
 

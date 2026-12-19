@@ -588,7 +588,7 @@ or owns one (every other LP: silent, `infinite_bound` = `kLpInfiniteBound`,
 
 | LP | file | set-up | entry | clock |
 |---|---|---|---|---|
-| LP relaxation | `beers/bnb/HighsLpRelaxation.cpp` | `setUpRouted` (host's options), barrier solver, simplex tuning | `optimizeLp` | ticks |
+| LP relaxation | `beers/bnb/LpRelaxation.cpp` | `setUpRouted` (host's options), barrier solver, simplex tuning | `optimizeLp` | ticks |
 | face LP | same | `setUpRouted` | `run` | ticks |
 | root race lane / its engine finish | same | host simplex solver, tuning, callback chain (end of IPM) / `setUpRouted`, tuning | `run` | ticks |
 | interior point recovery | same | host simplex solver, profiling, barrier solver | `optimizeLp` | ticks |

@@ -272,8 +272,8 @@ Pre-fixed pairs should **not** be registered with HiGHS for complementarity bran
 
 ### 5.2 Per-Node Propagation (implemented 2026-07)
 
-`HighsDomain::propagateComplementarity()` runs whenever the generic
-propagation queues drain (so every `HighsDomain::propagate()` reaches a joint
+`VariableDomain::propagateComplementarity()` runs whenever the generic
+propagation queues drain (so every `VariableDomain::propagate()` reaches a joint
 fixpoint of row propagation and complementarity deductions), using the
 domain's node-local bounds and incrementally maintained row activities as
 certificates. Deduction classes (bitmask `bilevel_compl_propagation`, default 5):

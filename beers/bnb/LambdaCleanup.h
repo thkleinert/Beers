@@ -19,7 +19,7 @@
 #include "util/HighsInt.h"
 
 class BeersObjectLp;
-class HighsDomain;
+class VariableDomain;
 
 namespace beers {
 namespace bnb {
@@ -381,7 +381,7 @@ struct LambdaCleanup {
 
   // cleaned_float may be nullptr: the values then stay readable through
   // cleanedFloat(worker) until the worker's next run().
-  Result run(const PairModelView& view, const HighsDomain& localdom,
+  Result run(const PairModelView& view, const VariableDomain& localdom,
              const std::vector<double>& sol, LambdaCleanupWorker& worker,
              std::vector<double>& cleaned_dual,
              std::vector<double>* cleaned_float);
@@ -442,7 +442,7 @@ struct LambdaCleanup {
   // only survives a looser tolerance than the gate applies is a point the
   // gate is right to reject.
   //
-  // Column bounds come from the MODEL, never from a HighsDomain: worker
+  // Column bounds come from the MODEL, never from a VariableDomain: worker
   // domains carry cutoff-conditional redcost tightenings, and certifying a
   // candidate against those could exclude a valid optimum.
   //

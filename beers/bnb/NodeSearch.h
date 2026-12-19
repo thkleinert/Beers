@@ -6,8 +6,8 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/mip/HighsSearch.h; modified for Beers.
-#ifndef HIGHS_SEARCH_H_
-#define HIGHS_SEARCH_H_
+#ifndef BEERS_BNB_NODE_SEARCH_H_
+#define BEERS_BNB_NODE_SEARCH_H_
 
 #include <chrono>
 #include <cstdint>
@@ -16,15 +16,15 @@
 #include <vector>
 
 #include "mip/HighsConflictPool.h"
-#include "beers/bnb/HighsDebugSol.h"
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/DebugSolution.h"
+#include "beers/bnb/VariableDomain.h"
 #include "beers/node/node_relaxation.h"
-#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/LpRelaxation.h"
 #include "beers/bnb/BranchAndBound.h"
 #include "beers/bnb/TreeWorker.h"
-#include "beers/bnb/HighsNodeQueue.h"
+#include "beers/bnb/NodeQueue.h"
 #include "mip/HighsPseudocost.h"
-#include "beers/bnb/HighsSeparation.h"
+#include "beers/bnb/CutSeparation.h"
 #include "presolve/HighsSymmetry.h"
 #include "util/HighsHash.h"
 
@@ -34,15 +34,15 @@ class HighsImplications;
 class HighsCliqueTable;
 #include "beers/bnb/Forward.h"
 
-class HighsSearch {
+class NodeSearch {
  public:
   TreeWorker& mipworker;
 
   const BranchAndBound& mipsolver;
   // The joint LP of the node relaxation (relaxation_->jointLp()), kept in
   // step with relaxation_ by setRelaxation.
-  HighsLpRelaxation* lp;
-  HighsDomain localdom;
+  LpRelaxation* lp;
+  VariableDomain localdom;
   HighsPseudocost& pseudocost;
   HighsRandom random;
   int64_t nnodes;
@@ -216,7 +216,7 @@ class HighsSearch {
   void syncRelaxation();
   // The all-fixed fresh LP of the node: model rows, local column and row
   // bounds.
-  void loadNodeLp(HighsLpRelaxation& lpCopy) const;
+  void loadNodeLp(LpRelaxation& lpCopy) const;
   // Recovery with a temporary default relaxation: evaluates (and, if it
   // stays open, branches) the node with a fresh joint LP.
   NodeResult recoverWithJointRelaxation();
@@ -239,10 +239,10 @@ class HighsSearch {
   // recursive calls of evaluateNode) reads the limits again.  -j 1 and the
   // barrier loop never read the copies (getUpperLimit returns before).
   struct EvalLimitPin {
-    HighsSearch& search;
+    NodeSearch& search;
     const bool pinned;
     const double upper, optimality;
-    explicit EvalLimitPin(HighsSearch& s)
+    explicit EvalLimitPin(NodeSearch& s)
         : search(s),
           pinned(s.evalLimitsPinned_),
           upper(s.evalSharedUpperLimit_),
@@ -306,8 +306,8 @@ class HighsSearch {
   bool orbitsValidInChildNode(const HighsDomainChange& branchChg) const;
 
  public:
-  HighsSearch(TreeWorker& mipworker, HighsPseudocost& pseudocost);
-  ~HighsSearch();
+  NodeSearch(TreeWorker& mipworker, HighsPseudocost& pseudocost);
+  ~NodeSearch();
 
   double getCutoffBound() const;
 
@@ -315,7 +315,7 @@ class HighsSearch {
   void setRelaxation(std::unique_ptr<beers::NodeRelaxation> relaxation);
 
   // Installs the default node relaxation over `lp` (not owned).
-  void setLpRelaxation(HighsLpRelaxation* lp);
+  void setLpRelaxation(LpRelaxation* lp);
 
   beers::NodeRelaxation& relaxation() { return *relaxation_; }
 
@@ -376,7 +376,7 @@ class HighsSearch {
   // stack is queued, and once one is hit the rest is dropped: `abandoned`
   // receives their count and the return value their smallest lower bound
   // (kHighsInf if nothing was dropped).  See abandonOpenNodes for why.
-  double openNodesToQueue(HighsNodeQueue& nodequeue,
+  double openNodesToQueue(NodeQueue& nodequeue,
                           int64_t* abandoned = nullptr);
 
   // Limit stop: drop the open subtrees on the node stack instead of queueing
@@ -384,22 +384,22 @@ class HighsSearch {
   // `num_open` receives their count.  See the definition for why.
   double abandonOpenNodes(int64_t& num_open);
 
-  void currentNodeToQueue(HighsNodeQueue& nodequeue);
+  void currentNodeToQueue(NodeQueue& nodequeue);
 
   // Queue the node the local domain describes: the local stack goes into
   // the queue's path tree (queuePathCache_ remembers the segments of the
   // current stack).
-  double queueLocalNode(HighsNodeQueue& nodequeue, double lower_bound,
+  double queueLocalNode(NodeQueue& nodequeue, double lower_bound,
                         double estimate, HighsInt depth,
                         const LpStartTag& start);
-  HighsNodeQueue::PathCache queuePathCache_;
+  NodeQueue::PathCache queuePathCache_;
   // branchings of the local stack this search cannot backtrack: those of the
-  // node it installed (HighsNodeQueue::emplaceLocalNode's units)
+  // node it installed (NodeQueue::emplaceLocalNode's units)
   HighsInt queueFrozenBranchings_ = 0;
 
   void flushStatistics(BranchAndBound& mipsolver);
 
-  void installNode(HighsNodeQueue::OpenNode&& node);
+  void installNode(NodeQueue::OpenNode&& node);
 
   // The start tag of a node set aside with this start (its parent's): the
   // parent's kept tag when the node is the parent's second child, else a
@@ -425,7 +425,7 @@ class HighsSearch {
   /// backtrack an unspecified amount of depth level until the next
   /// node that seems worthwhile to continue the plunge. Put unpromising nodes
   /// to the node queue
-  bool backtrackPlunge(HighsNodeQueue& nodequeue);
+  bool backtrackPlunge(NodeQueue& nodequeue);
 
   /// for heuristics. Will discard nodes above targetDepth regardless of their
   /// status
@@ -435,9 +435,9 @@ class HighsSearch {
 
   NodeResult dive(int64_t nodeLim = std::numeric_limits<int64_t>::max());
 
-  HighsDomain& getLocalDomain() { return localdom; }
+  VariableDomain& getLocalDomain() { return localdom; }
 
-  const HighsDomain& getLocalDomain() const { return localdom; }
+  const VariableDomain& getLocalDomain() const { return localdom; }
 
   HighsPseudocost& getPseudoCost() { return pseudocost; }
 
@@ -453,11 +453,11 @@ class HighsSearch {
   const std::vector<double>& getRootLpSol() const;
   const std::vector<HighsInt>& getIntegralCols() const;
 
-  HighsDomain& getDomain() const;
+  VariableDomain& getDomain() const;
   HighsConflictPool& getConflictPool() const;
   HighsCutPool& getCutPool() const;
 
-  const HighsNodeQueue& getNodeQueue() const;
+  const NodeQueue& getNodeQueue() const;
 
   bool checkLimits(int64_t nodeOffset = 0) const;
 

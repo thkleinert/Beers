@@ -26,7 +26,7 @@ const std::string kTableauSepaString = "Separation: Tableau";
 const std::string kPathAggrSepaString = "Separation: Path aggregation";
 const std::string kModKSepaString = "Separation: Mod-k";
 
-class HighsLpRelaxation;
+class LpRelaxation;
 class HighsTransformedLp;
 class HighsCutPool;
 class HighsLpAggregator;
@@ -41,8 +41,8 @@ class HighsSeparator {
   int clockIndex;
   std::string name_;
   // Search depth of the node whose LP is currently being separated.  Points
-  // at the owning HighsSeparation's member, which refreshes it once per
-  // HighsSeparation::separate() call from HighsSearch::getCurrentDepth().
+  // at the owning CutSeparation's member, which refreshes it once per
+  // CutSeparation::separate() call from NodeSearch::getCurrentDepth().
   // Null (and 0) for the root separation object, which never enters the
   // tree.  Separators are per-worker, so no cross-thread sharing.
   const HighsInt* node_depth_ptr_ = nullptr;
@@ -55,12 +55,12 @@ class HighsSeparator {
 
   HighsSeparator(const BranchAndBound& mipsolver, const std::string& name);
 
-  virtual void separateLpSolution(HighsLpRelaxation& lpRelaxation,
+  virtual void separateLpSolution(LpRelaxation& lpRelaxation,
                                   HighsLpAggregator& lpAggregator,
                                   HighsTransformedLp& transLp,
                                   HighsCutPool& cutpool) = 0;
 
-  void run(HighsLpRelaxation& lpRelaxation, HighsLpAggregator& lpAggregator,
+  void run(LpRelaxation& lpRelaxation, HighsLpAggregator& lpAggregator,
            HighsTransformedLp& transLp, HighsCutPool& cutpool);
 
   HighsInt getNumCutsFound() const { return numCutsFound; }

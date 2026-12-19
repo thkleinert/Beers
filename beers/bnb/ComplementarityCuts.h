@@ -82,7 +82,7 @@ class ComplementarityCuts : public HighsSeparator {
   // Per-call dense scratch, persisted across separateLpSolution calls so the
   // heap capacity is reused instead of reallocated every call.  Safe because
   // the separator object is per-worker: each TreeWorker owns its own
-  // HighsSeparation, which owns its separator instances -- no sharing.  Each
+  // CutSeparation, which owns its separator instances -- no sharing.  Each
   // buffer is assign()ed to the required size (and initial value) at the
   // start of the code that uses it; no state is carried between calls.
   std::vector<HighsInt> col_to_basis_row_, row_to_basis_row_;
@@ -144,7 +144,7 @@ class ComplementarityCuts : public HighsSeparator {
                       HighsInt& cutsAdded);
 
  public:
-  void separateLpSolution(HighsLpRelaxation& lpRelaxation,
+  void separateLpSolution(LpRelaxation& lpRelaxation,
                           HighsLpAggregator& lpAggregator,
                           HighsTransformedLp& transLp,
                           HighsCutPool& cutpool) override;

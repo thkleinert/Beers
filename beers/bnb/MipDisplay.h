@@ -68,7 +68,7 @@ struct MipDisplay {
   // -1 = show nodequeue.numActiveNodes() as usual.
   int64_t display_open_nodes_override_ = -1;
   // LP columns whose bounds the LP relaxation leaves looser than the
-  // global domain's at the first model load (HighsLpRelaxation::
+  // global domain's at the first model load (LpRelaxation::
   // keepModelFreeSides), for the restart log line.
   HighsInt lpFreeSideColsFirstRound_ = 0;
 };

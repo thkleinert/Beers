@@ -264,3 +264,29 @@ token	HighsMipWorker	TreeWorker	strings
 token	MIP_HIGHS_MIP_SOLVER_H_	BEERS_BNB_BRANCH_AND_BOUND_H_
 token	HIGHS_MIP_SOLVER_DATA_H_	BEERS_BNB_BRANCH_AND_BOUND_DATA_H_
 token	HIGHS_MIP_WORKER_H_	BEERS_BNB_TREE_WORKER_H_
+# The search classes of HiGHS origin whose Beers share is 20 % or more,
+# with their files and include guards.
+file	beers/bnb/HighsSearch.h	beers/bnb/NodeSearch.h
+file	beers/bnb/HighsSearch.cpp	beers/bnb/NodeSearch.cpp
+file	beers/bnb/HighsNodeQueue.h	beers/bnb/NodeQueue.h
+file	beers/bnb/HighsNodeQueue.cpp	beers/bnb/NodeQueue.cpp
+file	beers/bnb/HighsDomain.h	beers/bnb/VariableDomain.h
+file	beers/bnb/HighsDomain.cpp	beers/bnb/VariableDomain.cpp
+file	beers/bnb/HighsLpRelaxation.h	beers/bnb/LpRelaxation.h
+file	beers/bnb/HighsLpRelaxation.cpp	beers/bnb/LpRelaxation.cpp
+file	beers/bnb/HighsSeparation.h	beers/bnb/CutSeparation.h
+file	beers/bnb/HighsSeparation.cpp	beers/bnb/CutSeparation.cpp
+file	beers/bnb/HighsDebugSol.h	beers/bnb/DebugSolution.h
+file	beers/bnb/HighsDebugSol.cpp	beers/bnb/DebugSolution.cpp
+token	HighsSearch	NodeSearch	strings
+token	HighsNodeQueue	NodeQueue	strings
+token	HighsDomain	VariableDomain	strings
+token	HighsLpRelaxation	LpRelaxation	strings
+token	HighsSeparation	CutSeparation	strings
+token	HighsDebugSol	DebugSolution	strings
+token	HIGHS_SEARCH_H_	BEERS_BNB_NODE_SEARCH_H_
+token	HIGHS_NODE_QUEUE_H_	BEERS_BNB_NODE_QUEUE_H_
+token	HIGHS_DOMAIN_H_	BEERS_BNB_VARIABLE_DOMAIN_H_
+token	HIGHS_LP_RELAXATION_H_	BEERS_BNB_LP_RELAXATION_H_
+token	HIGHS_SEPARATION_H_	BEERS_BNB_CUT_SEPARATION_H_
+token	HIGHS_DEBUG_SOL_H_	BEERS_BNB_DEBUG_SOLUTION_H_

@@ -1,7 +1,7 @@
 # Propagation hardening: audit findings and how to work on them
 
 > HISTORICAL NOTE (2026-09): the product-link machinery this document
-> hardens (product-link registration, `HighsDomain::propagateProductTriples`,
+> hardens (product-link registration, `VariableDomain::propagateProductTriples`,
 > `HighsProductMcCormickCuts`, `remapProductTriples`) was DELETED together
 > with the model-resident z columns; no product links exist in the tree any
 > more. The complementarity-propagation material remains current, and the
@@ -65,7 +65,7 @@ status acceptance still open; and issue B (the repair block's missing
 complementarity test), FIXED. Neither was ever live in the shipped
 configuration.
 
-**The defect was ours after all, in `HighsSearch::branch()`: it branched on a
+**The defect was ours after all, in `NodeSearch::branch()`: it branched on a
 complementarity pair whose child could not tighten the local domain.** Row 21
 is already pinned to equality by an ancestor (`dom=[1.53125, 1.53125]`), but
 `branch()` measures the row residual against the MODEL bounds
@@ -73,9 +73,9 @@ is already pinned to equality by an ancestor (`dom=[1.53125, 1.53125]`), but
 original constraint -- and the node LP is `kUnscaledDualFeasible`, so the point
 it returns VIOLATES that pin (row activity -0.5038696832). branch() therefore
 sees residual 2.03 against a dual of 4.8e6, calls the pair violated, and
-re-issues the pin it already has. `HighsDomain::changeBound` accepts a
+re-issues the pin it already has. `VariableDomain::changeBound` accepts a
 non-tightening bound change when the reason is `kBranching` (both the column
-path at `HighsDomain.cpp:2145`/`:2167` and the row path at `:2077`/`:2096`
+path at `VariableDomain.cpp:2145`/`:2167` and the row path at `:2077`/`:2096`
 rewrite `boundval` to the current bound and push it), so the no-op lands on the
 domain change stack, `dive()` sees `kBranched`, and descends again on an
 unchanged LP. Measured identically at every depth from 312 to >295,000.
@@ -108,10 +108,10 @@ changes nothing outside the state that provokes it.
 
 ### Issue A (mitigated): nodes are branched on a point that violates their own bounds
 
-`Status::kUnscaledDualFeasible` is assigned at `HighsLpRelaxation.cpp:1897-1902`
+`Status::kUnscaledDualFeasible` is assigned at `LpRelaxation.cpp:1897-1902`
 when `info.max_dual_infeasibility <= feastol` but
 `info.max_primal_infeasibility` is NOT -- HiGHS solves the SCALED LP and these
-residuals are the UNSCALED ones. `scaledOptimal()` (`HighsLpRelaxation.h:357`)
+residuals are the UNSCALED ones. `scaledOptimal()` (`LpRelaxation.h:357`)
 returns true for it, correctly: the objective is still a valid dual bound. But
 `evaluateNode` uses `scaledOptimal(status)` to gate the whole node-processing
 block and guards only the INCUMBENT path with `unscaledPrimalFeasible`.
@@ -120,7 +120,7 @@ SCORING all run on a point that violates the node's own bounds by more than
 feastol.
 
 Integer branching is immune, and NOT for a deep reason -- stock HiGHS defends
-this exact hazard with one line, `HighsLpRelaxation.cpp:2043`:
+this exact hazard with one line, `LpRelaxation.cpp:2043`:
 
     // for the fractionality we assume that LP bounds are not violated
     // bounds that are violated by the unscaled LP are indicated by the
@@ -179,7 +179,7 @@ child does not exclude. Such a pair is malformed anyway -- that child expresses
 `s = 0` only for a nonnegative `s`, which is a property of the KKT
 reformulation, not something `Highs::addComplementarityPair` enforces. The
 guard also stops any future branching decision shape from silently
-reintroducing the loop, since `HighsDomain::changeBound` will keep accepting
+reintroducing the loop, since `VariableDomain::changeBound` will keep accepting
 non-tightening branching bounds.
 
 Measured:
@@ -223,7 +223,7 @@ across sessions they do not.
 
 ### Issue B: FIXED (`c439478a0`) -- the repair block now tests complementarity
 
-`HighsLpRelaxation.cpp:2203`, as it was:
+`LpRelaxation.cpp:2203`, as it was:
 
     if (fractionalints.empty() && !unscaledPrimalFeasible(status)) {
       ... clamp col_value into the LP's column bounds, round integers ...
@@ -245,7 +245,7 @@ Three things go wrong together in a bilevel model:
      point can pass it.
   3. Passing promotes the STATUS, and the status is read far beyond the
      incumbent path: it feeds `unscaledDualFeasible` -> `lower_bound` updates,
-     and `branch()`'s all-fixed prune at `HighsSearch.cpp:1634`, which discards
+     and `branch()`'s all-fixed prune at `NodeSearch.cpp:1634`, which discards
      the node's remaining subtree when `getStatus() == kOptimal`. That prune,
      reached with a promoted status and no branching candidate, is the one
      genuinely dangerous consequence. It is also precisely the path issue A's
@@ -300,7 +300,7 @@ there.
 ### What actually happened
 Measured on `general20-20-10-20-20-4 -r lp-lp -R -j 1`, links registered:
 
-  `HighsSearch::dive()` descends **without bound** -- depth 2 -> 144,817,
+  `NodeSearch::dive()` descends **without bound** -- depth 2 -> 144,817,
   ~2,000 nodes/s, ~4,000 LP solves/s, objective frozen at -214.9354022,
   no output, and the `-t` time limit NEVER fires even though
   `checkLimits(nnodes)` is called every iteration.
@@ -314,7 +314,7 @@ Reading that: `lpstatus=3` is `Status::kUnscaledDualFeasible` -- scaled-optimal
 but NOT unscaled primal feasible. `frac=0` is vacuous (this model has ZERO
 integer columns; 177 continuous). `nviol=6, maxviol=1.0` means six
 complementarity pairs are violated by a full unit, so there is plenty to
-branch on. Yet `brcol=-1, isRow=0`: `HighsSearch::branch()` selected NOTHING,
+branch on. Yet `brcol=-1, isRow=0`: `NodeSearch::branch()` selected NOTHING,
 and still returned `kBranched`. `dive()` accepts that as progress and
 descends again, forever, on an unchanged LP.
 
@@ -322,7 +322,7 @@ descends again, forever, on an unchanged LP.
 `col=21, isRow=1`, printed from inside `branch()` before the push. `brcol=-1,
 isRow=0` was read from `nodestack.back()` AFTER `branch()` had already
 `emplace_back`ed the CHILD, and a fresh `NodeData` is constructed with
-`branchingdecision{0.0, -1, HighsBoundType::kLower}` (`HighsSearch.h:116`), so
+`branchingdecision{0.0, -1, HighsBoundType::kLower}` (`NodeSearch.h:116`), so
 those two numbers were guaranteed regardless of what was branched on. The
 sample was of the wrong node. Fifth wrong diagnosis; same failure mode as the
 other four -- an inference from a plausible reading instead of a measurement of
@@ -407,8 +407,8 @@ times, with no shared helper:
 
   | site | location | purpose |
   |---|---|---|
-  | A | `HighsSearch::evaluateNode()` | leaf feasibility (was canonical) |
-  | B | `HighsSearch::branch()` | branching candidate selection |
+  | A | `NodeSearch::evaluateNode()` | leaf feasibility (was canonical) |
+  | B | `NodeSearch::branch()` | branching candidate selection |
   | C | `BranchAndBoundData::printDisplayLine()` | the `#Viol`/`MaxViol` display |
   | D | `BranchAndBoundData::addIncumbent()` | incumbent rejection |
 
@@ -437,7 +437,7 @@ Two traps, both hit while attempting an earlier copy-paste version of this
     from `ARstart_/ARindex_/ARvalue_`. A copied check that reads `row_value`
     silently tests garbage.
   * **`checkSolution()` validates bounds, integrality and rows only -- never
-    complementarity**, so the repair block at `HighsLpRelaxation.cpp:2203`
+    complementarity**, so the repair block at `LpRelaxation.cpp:2203`
     could clamp a NON-complementary point, have it pass `checkSolution`, and
     upgrade its status to `kOptimal`. **FIXED in `c439478a0`** -- the promotion
     now also requires `complementarityFeasible(fixSol)`. Full write-up, including
@@ -450,7 +450,7 @@ Ordered by severity. Item 1 PARTIALLY FIXED (`propagation-hardening` branch)
 -- one sub-case remains open by design, see below. Items 2/3 as they apply to
 `propagateProductTriples` are OPEN, but the 2026-08-02 re-investigation and
 its same-day follow-up establish that THEY WERE NEVER THE PROBLEM: the hang
-that blocked them was in `HighsSearch::branch()` (no-op complementarity
+that blocked them was in `NodeSearch::branch()` (no-op complementarity
 branch, fixed in `870a4ec0a` -- see THE HANG above); the over-tight propagator
 bounds and the McCormick separator only controlled whether the search reached
 the state that triggers it. Item 4 IS fixed and shipped for BOTH propagators
@@ -489,7 +489,7 @@ worked on their own merits.
    the certificate they read now already carries the margin), and the
    row-pairs NONBINDING test's TRACKED half only (`:6607,6613`, the exact
    `getSumUpper/Lower` formula already shipped and validated at the node
-   level in `HighsDomain::propagateComplementarity`, copied verbatim rather
+   level in `VariableDomain::propagateComplementarity`, copied verbatim rather
    than re-derived): `ru - margin` / `rl + margin` in place of bare `eps`.
    **Deliberately NOT fixed, three gaps, all found or confirmed by an
    independent Fable-model review of the first version of this commit:**
@@ -559,7 +559,7 @@ worked on their own merits.
 2. **No directed rounding in `propagateProductTriples`. FIX BUILT, VERIFIED
    SOUND, THEN REVERTED -- a validated hang, not a validated fix, is what
    shipped here. Read this before touching the function again.**
-   `HighsDomain.cpp` ~2836-2848 accepted an improvement of `> margin` and then
+   `VariableDomain.cpp` ~2836-2848 accepted an improvement of `> margin` and then
    applied exactly `zub`/`zlb`, un-relaxed. Standard practice is to round
    derived bounds OUTWARD so a tightening is never tighter than mathematically
    valid. There is in-repo precedent doing it correctly: the OBBT path relaxes
@@ -717,7 +717,7 @@ worked on their own merits.
    for whoever owns that code, but it is out of scope for this module), or
    (b) add an outer time/iteration circuit breaker around a stalled node
    LP-resolve so a hang degrades to a slow solve or a clean error instead of
-   never returning -- note `HighsLpRelaxation::run`'s existing
+   never returning -- note `LpRelaxation::run`'s existing
    `resolve_on_error && solve_settings_.recovery_resolve` recovery path (present for
    `HighsStatus::kError` returns) never gets a chance to fire here, because
    the hang never returns at all. Item 2/3 stay OPEN; do not re-attempt a
@@ -803,7 +803,7 @@ worked on their own merits.
    exceeding dynamism 1e8 (`max_dynamism`), using a new
    `BranchAndBoundData::minAbsRowCoef` tracked alongside the existing
    `maxAbsRowCoef` (no row rescan -- same discipline as the row-pairs margin,
-   which already learned that lesson once at `HighsDomain.cpp:2989`). This
+   which already learned that lesson once at `VariableDomain.cpp:2989`). This
    half is shipped and validated: it was never implicated in the hang (the
    hang reproduces via `propagateProductTriples`/`-R`, a completely different
    code path from the row-pairs loop this guards).
@@ -860,7 +860,7 @@ and one merged-blocked bad fix in a single session.
   session that wrote it "cleared" a fix with a 10x stress test that had
   registered zero links, then found the fix hangs deterministically the moment
   the links were actually registered.
-* **`HighsDebugSol`'s three known breaks are FIXED or stale — but it has
+* **`DebugSolution`'s three known breaks are FIXED or stale — but it has
   newer ways to be silent.** Re-audited 2026-08 when conflict work needed it
   as an instrument. The historic list read: `resetDomain()` clears
   `conflictingBounds` on every `installNode`; `changeRowBound` never calls
@@ -1032,7 +1032,7 @@ through a margin that looks rigorous but is not.  Left at bare `eps` for the
 same reason the scratch floor is: an honest open gap, not silently sound.
 
 The TRACKED half is a plain row activity compared against a row bound -- the
-same shape as the node-level twin in HighsDomain::propagateComplementarity --
+same shape as the node-level twin in VariableDomain::propagateComplementarity --
 so it gets the same scale-aware margin (item 1): a bare eps chains with the
 column-pair deduction into excluding eps-complementary optima on
 big-M-coefficient rows exactly as it did at the node level, and unlike there
@@ -1096,7 +1096,7 @@ emitted.  Free when the variable is unset.
 ## Row-bound harvest poisoning the implication stores (from HighsImplications.cpp, computeImplications)
 
 ROW-bound changes (complementarity row pins from
-HighsDomain::propagateComplementarity, and anything else the bilevel
+VariableDomain::propagateComplementarity, and anything else the bilevel
 row-branching machinery puts on the stack) are not variable implications and
 must not be harvested: every implication store (clique table, VLB/VUB
 tables, implications[loc]) is COLUMN-indexed, so a row entry would be
@@ -1109,9 +1109,9 @@ pruned the true optimum and let the solve claim Optimal 335 against a true
 150. Stock HiGHS never had row changes on the domain stack; the filter
 restores that invariant for the harvest.
 
-## The no-op-child infinite dive (from ComplementarityBranching.cpp, candidate no-op guard; formerly HighsSearch.cpp)
+## The no-op-child infinite dive (from ComplementarityBranching.cpp, candidate no-op guard; formerly NodeSearch.cpp)
 
-What the removed loop was: HighsDomain::changeBound ACCEPTS a non-tightening
+What the removed loop was: VariableDomain::changeBound ACCEPTS a non-tightening
 bound when the reason is kBranching, so a child that changes nothing still
 lands on the domain stack and dive() reads it as progress. Measured on
 general20-20-10-20-20-4 with the product links registered: row 21 pinned to
@@ -1124,7 +1124,7 @@ a column pair whose primal side has a NEGATIVE lower bound, where
 exclude (such a pair is malformed anyway: that child expresses "s = 0" only
 for a nonnegative s).
 
-## Complementarity backtrack must fix the sibling, never the integer flip (from ComplementarityBranching.cpp, openComplementaritySibling; formerly HighsSearch.cpp backtrack)
+## Complementarity backtrack must fix the sibling, never the integer flip (from ComplementarityBranching.cpp, openComplementaritySibling; formerly NodeSearch.cpp backtrack)
 
 The second child of a complementarity branch fixes the sibling (dual)
 variable -- never the integer-complement flip, which would turn the
@@ -1134,7 +1134,7 @@ backtrack variants had this handling; its omission in the third made whole
 feasible regions disappear and produced spurious Infeasible results (e.g.
 general20-20-10-20-20-4).
 
-## CORRECTION (2026-08-02): product propagator is sound; default-off is performance (from HighsDomain.cpp, propagateProductTriples)
+## CORRECTION (2026-08-02): product propagator is sound; default-off is performance (from VariableDomain.cpp, propagateProductTriples)
 
 An earlier version of the comment claimed this propagator was UNSOUND, on
 the strength of general20-30-10-20-20-4 reporting "Optimal" 525.505655878
@@ -1162,7 +1162,7 @@ structurally inert on tree-*/rndgraph-*: bilevel_sd_exact_row skips -R there, so
 links never register and prop=0 vs prop=1 is bit-identical -- do not cite
 that family as evidence either way.
 
-## Three attempts, two wrong diagnoses (from HighsDomain.cpp, propagateProductTriples)
+## Three attempts, two wrong diagnoses (from VariableDomain.cpp, propagateProductTriples)
 
 Items 2/3 of propagation_hardening.md were twice built and twice backed out
 after the solver hung deterministically on general20-20-10-20-20-4 -R.
@@ -1189,7 +1189,7 @@ The lesson worth keeping: this propagator being slightly too aggressive was
 hiding a real bug elsewhere. Do not treat "it got slower/less stable when I
 made this rigorous" as evidence the rigour is wrong.
 
-## Widen-first interval product: why post-hoc margins are unsound (from HighsDomain.cpp, propagateProductTriples)
+## Widen-first interval product: why post-hoc margins are unsound (from VariableDomain.cpp, propagateProductTriples)
 
 Widening BOTH inputs by their errors FIRST and then taking the 4-corner
 interval product is item 2's outward rounding, done at the source: the
@@ -1207,7 +1207,7 @@ correctness is carried by the widening. A flat 10*feastol floor was tried
 and needs ~1e10 fixpoint rounds to shrink a ~1e5-scale bound in
 feastol-sized steps, which is its own (separate, measured) hang.
 
-## Complementarity propagation mask history (from HighsDomain.cpp, propagateComplementarity)
+## Complementarity propagation mask history (from VariableDomain.cpp, propagateComplementarity)
 
 Deduction classes (bilevel_compl_propagation): 1 = column pairs, 2 = row residual
 nonbinding -> dual zero, 4 = dual positive -> pin row active. Default 5
@@ -1223,7 +1223,7 @@ margins -- and is not recommended. The dual-positive trigger with bit 2
 active and a bare-feastol margin re-created the no-incumbent cascade on the
 same instance.
 
-## Row-scale reuse perf history (from HighsDomain.cpp, propagateComplementarity)
+## Row-scale reuse perf history (from VariableDomain.cpp, propagateComplementarity)
 
 The row inf-norm used in the margins is maintained per model as
 maxAbsRowCoef; rescanning the row per certificate repeated that work on
@@ -1242,7 +1242,7 @@ scanned every ROW pair on every call.  On neos-4722843-widden that is
 spent 99.8 % of its time in that loop (sampled), and every node propagation
 paid the same tax.
 
-Mechanism (mirrors the column-pair scheme in `HighsDomain`): the shared
+Mechanism (mirrors the column-pair scheme in `VariableDomain`): the shared
 `ComplPairAdjacency` now also maps row -> row pairs and col -> row pairs
 where the column is the dual, plus a per-column flag "appears in a row that
 has a pair" (built from the row-wise matrix; conservative all-set when that

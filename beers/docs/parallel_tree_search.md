@@ -19,14 +19,14 @@ the driver hands a pair model's tree to the async loop, the class
 which thread uses each of its members; `BranchAndBound::run` only
 constructs the driver), plus `async_limits_.upper_` / `async_limits_.publish` in
 `BranchAndBoundData`, the publish in `TreeWorker::addIncumbent`, and the
-`min` in `HighsSearch::getUpperLimit` / `getOptimalityLimit`.
+`min` in `NodeSearch::getUpperLimit` / `getOptimalityLimit`.
 
 **What is shared, and how often.**
 
 | tier | what | mechanism |
 |---|---|---|
-| every node, lock-free | the incumbent OBJECTIVE (upper limit, optimality limit) | the accepting worker CAS-mins two atomics the moment its `addIncumbent` accepts a point that `complementarityFeasible` (the serial acceptance's test) also passes; every worker's `getUpperLimit()` returns the min of its own copy and the atomic. Inside one `HighsSearch::evaluateNode` the atomics are read once, at its start (issue #155): the node's solve cutoff, prunes, reduced-cost step and conflicts see one limit, and a publication during the evaluation reaches the worker's next node; the worker's own copy stays live, so its own incumbent tightens the rest of the evaluation at once. At every sync the atomics and all worker copies are re-based from mipdata's accepted limits (`rebaseWorkerLimits`), which also covers the restart offset re-basing |
-| on demand | open nodes | each worker has a LIVE queue (`worker.nodequeue`, written by `HighsSearch` during a plunge, owner-only) and a PUBLIC queue it drains into at every plunge end; refill from the own public queue by estimate, every `bilevel_best_bound_node_interval` refills the node with the smallest lower bound over ALL public queues, idle workers steal the best-bound node of the fullest public queue.  ONE mutex for all public-queue traffic and the idle count -- a few operations per 100-node plunge |
+| every node, lock-free | the incumbent OBJECTIVE (upper limit, optimality limit) | the accepting worker CAS-mins two atomics the moment its `addIncumbent` accepts a point that `complementarityFeasible` (the serial acceptance's test) also passes; every worker's `getUpperLimit()` returns the min of its own copy and the atomic. Inside one `NodeSearch::evaluateNode` the atomics are read once, at its start (issue #155): the node's solve cutoff, prunes, reduced-cost step and conflicts see one limit, and a publication during the evaluation reaches the worker's next node; the worker's own copy stays live, so its own incumbent tightens the rest of the evaluation at once. At every sync the atomics and all worker copies are re-based from mipdata's accepted limits (`rebaseWorkerLimits`), which also covers the restart offset re-basing |
+| on demand | open nodes | each worker has a LIVE queue (`worker.nodequeue`, written by `NodeSearch` during a plunge, owner-only) and a PUBLIC queue it drains into at every plunge end; refill from the own public queue by estimate, every `bilevel_best_bound_node_interval` refills the node with the smallest lower bound over ALL public queues, idle workers steal the best-bound node of the fullest public queue.  ONE mutex for all public-queue traffic and the idle count -- a few operations per 100-node plunge |
 | at a pause (rare) | the solutions themselves (serial `addIncumbent`: broadcast, root reduced-cost tightenings), cut pools, pseudocosts, worker global-domain copies (`syncGlobalDomain` up, `resetGlobalDomain` down), bounding of every public queue against the new cutoff, display, limits, the bilevel node-heuristic hook on the node points deferred since the last pause | triggered by a buffered solution or a 5 s heartbeat; workers park at their next plunge end, the main thread (worker 0) does the serial work with the parallel lock off, then releases them |
 | never | conflict clauses (analysis is disabled on pair models, the pool is empty), λ-cleanup state, node estimates, reliability counters, subroot solution, dual proofs under row-active pins (subtree-valid), any private tightening of a worker's global-domain copy | -- |
 
@@ -62,14 +62,14 @@ xu1000 4.62 / 4.32 / 4.41 (1.05x); or30x250 at 120 s 3.2x the nodes, dual
 61747 -> 64202.
 
 **Frontier-dependent operations are forbidden on the global queue.**
-`HighsNodeQueue::pruneInfeasibleNodes` lifts a column bound into the
+`NodeQueue::pruneInfeasibleNodes` lifts a column bound into the
 global domain when every queued node shares it -- valid only over the
 complete frontier, which in this mode lives in the per-worker public
 queues.  The pause once called it (through `applyBackgroundProbeResults`)
 on the leftover global queue and lifted `col 261 ub := 0.044` against an
 optimal value of 1 on OR10x250-0.50_1.dat-50 with background-only probing:
 wrong optima on three instances (2026-09-22, fixed the same day; caught by
-the HighsDebugSol assert build with the serial optimum as debug solution).
+the DebugSolution assert build with the serial optimum as debug solution).
 Anything that reasons over "all open nodes" must aggregate over the public
 queues or not run at all in this mode.
 
@@ -77,12 +77,12 @@ queues or not run at all in this mode.
 this loop live in the workers' live and public queues, which the main queue's
 accounting does not see.  For the loop's duration every worker queue is
 attached to one shared tally in `BranchAndBoundData`
-(`HighsNodeQueue::SharedTally`): after each change a queue adds the change of
+(`NodeQueue::SharedTally`): after each change a queue adds the change of
 its storage estimate and of its footprint to the tally, one relaxed atomic add
 each, by the thread that owns the queue at that moment (the worker for its
 live queue, the holder of the public-queue mutex for a public queue).  The
 tree memory limit (`bilevel_max_tree_memory`) adds the tally to the main queue's
-estimate: `HighsSearch::checkLocalLimits` compares the tally plus the LP
+estimate: `NodeSearch::checkLocalLimits` compares the tally plus the LP
 solver state recounted at the last pause with the limit, a worker that sees
 it reached latches the stop and leaves at its next limit check, and
 `memoryStop` on the main thread then sets `Memory limit reached` and prints
@@ -100,7 +100,7 @@ stop the frontier
 stays in the public queues; the solving report's `Open nodes` line adds their
 footprint (and the dropped stacks as nodes without storage) to the main
 queue's, and its peak is the largest tally seen.  The handed-over nodes are
-stored unshared (`HighsNodeQueue::emplaceNode` gives each public node a
+stored unshared (`NodeQueue::emplaceNode` gives each public node a
 parentless chain of its whole reduced stack), so per open node they hold
 several times what the one-thread queue holds on a deep pair tree.
 

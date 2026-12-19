@@ -48,7 +48,7 @@ remapped — see the audit below.
    (history at the end of this file).
 
    Publishing into `bilevel_` also buys the sub-MIP fix for free:
-   `HighsLpRelaxation::loadModel()` clears `bilevel_` wholesale, so annotations
+   `LpRelaxation::loadModel()` clears `bilevel_` wholesale, so annotations
    cannot ride into a sub-MIP — whose incumbent is only a *local* bound — or
    into `presolvedModel` at a restart.
 
@@ -125,7 +125,7 @@ remapped — see the audit below.
 ### `product_triples_` → `bilevel_.product`
 
 The original table said "no consumer-side guard". That was **wrong**: both
-consumers (`HighsDomain::propagateProductTriples` and
+consumers (`VariableDomain::propagateProductTriples` and
 `HighsProductMcCormickCuts::separateLpSolution`) guarded with
 `model_ != orig_model_`. That guard is over-conservative rather than unsound —
 it refuses every presolved model — so the feature was fail-safe, not
@@ -219,7 +219,7 @@ Commit `1dbcac2b3` closed the immediate exposure while the branch still existed:
   option string (a route removed 2026-09-11), so `presolve=on` there silently
   re-enabled presolve with raw indices live. Moot now — nothing forces presolve off, and nothing is re-asserted after
   the experiment hook.
-* `HighsLpRelaxation::loadModel()` copies `*mipsolver.model_` wholesale and
+* `LpRelaxation::loadModel()` copies `*mipsolver.model_` wholesale and
   cleared only `integrality_` and the complementarity pairs, so `bilevel_` leaked
   into sub-MIPs and into `presolvedModel` at restart. It now clears `bilevel_`
   too — which is what makes `bilevel_` the safe home for new annotations.
@@ -234,7 +234,7 @@ Commit `1dbcac2b3` closed the immediate exposure while the branch still existed:
   `seedCutPool()`, and the `runMipPresolve()` call site.
 * `beers/presolve/HighsPostsolveStack.h` — `getOrigColsIndex()`,
   `origColTransformed()`, `buildAffinePrimalMap()`.
-* `beers/bnb/SdCapBoundCuts.cpp`, `beers/bnb/HighsDomain.cpp` —
+* `beers/bnb/SdCapBoundCuts.cpp`, `beers/bnb/VariableDomain.cpp` —
   consumer-side guards.
 * `beers/lp_data/BilevelAnnotations.h` — `BilevelAnnotations` and its index-space
   contract comment.
@@ -267,7 +267,7 @@ reports gen 2), which is how the restart path was verified at all.  It is not
 a guard: published_num_col is the guard.
 # Presolve / raw-index contract — notes on the MIP-layer code
 
-## Why loadModel clears bilevel annotations, and the SD-template measurement (from HighsLpRelaxation.cpp, loadModel)
+## Why loadModel clears bilevel annotations, and the SD-template measurement (from LpRelaxation.cpp, loadModel)
 
 Bilevel annotations are indexed against the model that published them. The
 loadModel copy feeds sub-MIPs and the restart presolve, whose column spaces

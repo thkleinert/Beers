@@ -15,7 +15,7 @@
 #include "util/HighsInt.h"
 
 class HighsCliqueTable;
-class HighsDomain;
+class VariableDomain;
 class HighsLp;
 class BranchAndBound;
 
@@ -33,7 +33,7 @@ class HighsObjectiveFunction {
  public:
   HighsObjectiveFunction(const BranchAndBound& mipsolver);
 
-  void setupCliquePartition(const HighsDomain& globaldom,
+  void setupCliquePartition(const VariableDomain& globaldom,
                             HighsCliqueTable& cliqueTable);
 
   void checkIntegrality(double epsilon);

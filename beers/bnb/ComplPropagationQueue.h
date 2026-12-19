@@ -7,7 +7,7 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/ComplPropagationQueue.h
  * @brief A domain's complementarity propagation queue: the pairs that
- * HighsDomain::propagateComplementarity examines on its next call, the pair
+ * VariableDomain::propagateComplementarity examines on its next call, the pair
  * adjacency that marks them from bound changes, and the stack position below
  * which the marks of the domain's stack entries are known to be set.
  *
@@ -18,7 +18,7 @@
  * whose members' bounds did not change since its last visit cannot fire, and
  * the per-round scan over ALL pairs (Theta(#pairs), 1.4M on
  * supportcase19_0_100) can be filtered to the pairs incident to bound changes
- * with bit-identical propagation behaviour.  HighsDomain::doChangeBound is
+ * with bit-identical propagation behaviour.  VariableDomain::doChangeBound is
  * the single writer of col_lower_/col_upper_ after construction (applies,
  * implications, backtracks, setDomainChangeStack all funnel through it), so
  * marking there covers tightenings AND backtrack restorations.

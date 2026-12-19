@@ -218,16 +218,16 @@ set(highs_sources
     ../third_party/highs/highs/mip/HighsCutGeneration.cpp
     ../third_party/highs/highs/mip/HighsCutPool.cpp
     ../beers/bnb/CutSafety.cpp
-    ../beers/bnb/HighsDebugSol.cpp
+    ../beers/bnb/DebugSolution.cpp
     ../beers/bnb/DebugSolMembers.cpp
-    ../beers/bnb/HighsDomain.cpp
+    ../beers/bnb/VariableDomain.cpp
     ../beers/bnb/DomainMembers.cpp
     ../third_party/highs/highs/mip/HighsDynamicRowMatrix.cpp
     ../third_party/highs/highs/mip/HighsFeasibilityJump.cpp
     ../third_party/highs/highs/mip/HighsGFkSolve.cpp
     ../third_party/highs/highs/mip/HighsImplications.cpp
     ../third_party/highs/highs/mip/HighsLpAggregator.cpp
-    ../beers/bnb/HighsLpRelaxation.cpp
+    ../beers/bnb/LpRelaxation.cpp
     ../beers/bnb/LpRelaxationFace.cpp
     ../beers/bnb/LpRelaxationMembers.cpp
     ../beers/bnb/LpRelaxationRootRace.cpp
@@ -253,7 +253,7 @@ set(highs_sources
     ../beers/bnb/TreeSearchDriver.cpp
     ../beers/bnb/AsyncTreeSearch.cpp
     ../third_party/highs/highs/mip/HighsModkSeparator.cpp
-    ../beers/bnb/HighsNodeQueue.cpp
+    ../beers/bnb/NodeQueue.cpp
     ../beers/bnb/NodeQueueMembers.cpp
     ../third_party/highs/highs/mip/HighsObjectiveFunction.cpp
     ../third_party/highs/highs/mip/HighsPathSeparator.cpp
@@ -261,9 +261,9 @@ set(highs_sources
     ../beers/bnb/RootPrimal.cpp
     ../third_party/highs/highs/mip/HighsPseudocost.cpp
     ../third_party/highs/highs/mip/HighsRedcostFixing.cpp
-    ../beers/bnb/HighsSearch.cpp
+    ../beers/bnb/NodeSearch.cpp
     ../beers/bnb/SearchMembers.cpp
-    ../beers/bnb/HighsSeparation.cpp
+    ../beers/bnb/CutSeparation.cpp
     ../beers/bnb/SeparationMembers.cpp
     ../beers/bnb/SeparationDiagnostics.cpp
     ../third_party/highs/highs/mip/HighsSeparator.cpp
@@ -462,14 +462,14 @@ set(highs_headers
     ../third_party/highs/highs/mip/HighsCutPool.h
     ../beers/bnb/CutSafety.h
     ../beers/bnb/CutSense.h
-    ../beers/bnb/HighsDebugSol.h
-    ../beers/bnb/HighsDomain.h
+    ../beers/bnb/DebugSolution.h
+    ../beers/bnb/VariableDomain.h
     ../third_party/highs/highs/mip/HighsDomainChange.h
     ../third_party/highs/highs/mip/HighsDynamicRowMatrix.h
     ../third_party/highs/highs/mip/HighsGFkSolve.h
     ../third_party/highs/highs/mip/HighsImplications.h
     ../third_party/highs/highs/mip/HighsLpAggregator.h
-    ../beers/bnb/HighsLpRelaxation.h
+    ../beers/bnb/LpRelaxation.h
     ../beers/bnb/BranchAndBound.h
     ../beers/bnb/BranchAndBoundData.h
     ../beers/bnb/TreeWorker.h
@@ -477,14 +477,14 @@ set(highs_headers
     ../beers/bnb/AsyncTreeSearch.h
     ../beers/bnb/PairRestartCheck.h
     ../third_party/highs/highs/mip/HighsModkSeparator.h
-    ../beers/bnb/HighsNodeQueue.h
+    ../beers/bnb/NodeQueue.h
     ../third_party/highs/highs/mip/HighsObjectiveFunction.h
     ../third_party/highs/highs/mip/HighsPathSeparator.h
     ../third_party/highs/highs/mip/HighsPrimalHeuristics.h
     ../third_party/highs/highs/mip/HighsPseudocost.h
     ../third_party/highs/highs/mip/HighsRedcostFixing.h
-    ../beers/bnb/HighsSearch.h
-    ../beers/bnb/HighsSeparation.h
+    ../beers/bnb/NodeSearch.h
+    ../beers/bnb/CutSeparation.h
     ../third_party/highs/highs/mip/HighsSeparator.h
     ../third_party/highs/highs/mip/HighsTableauSeparator.h
     ../beers/bnb/ComplementarityBranching.h
@@ -721,15 +721,15 @@ set(beers_support_headers
     ../beers/lp_iface/LpSolverTypes.h
     ../beers/bnb/CutSafety.h
     ../beers/bnb/CutSense.h
-    ../beers/bnb/HighsDebugSol.h
-    ../beers/bnb/HighsDomain.h
-    ../beers/bnb/HighsLpRelaxation.h
+    ../beers/bnb/DebugSolution.h
+    ../beers/bnb/VariableDomain.h
+    ../beers/bnb/LpRelaxation.h
     ../beers/bnb/BranchAndBound.h
     ../beers/bnb/BranchAndBoundData.h
     ../beers/bnb/TreeWorker.h
-    ../beers/bnb/HighsNodeQueue.h
-    ../beers/bnb/HighsSearch.h
-    ../beers/bnb/HighsSeparation.h
+    ../beers/bnb/NodeQueue.h
+    ../beers/bnb/NodeSearch.h
+    ../beers/bnb/CutSeparation.h
     ../beers/bnb/ComplProbeState.h
     ../beers/bnb/ComplementarityPairCheck.h
     ../beers/bnb/ComplementarityPairValue.h

@@ -24,11 +24,11 @@
 #include "beers/bnb/DeferredSolution.h"
 #include "lp_data/HConst.h"
 #include "beers/lp_data/HighsLp.h"
-#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/LpRelaxation.h"
 #include "mip/HighsDomainChange.h"
 #include "util/HighsInt.h"
 
-class HighsDomain;
+class VariableDomain;
 class BranchAndBound;
 struct BranchAndBoundData;
 
@@ -201,8 +201,8 @@ ProbeValueVerdict probeValueVerdict(const ProbeValueVerdictInput& in);
 // guards it).
 class ProbePass {
  public:
-  ProbePass(BranchAndBoundData& mipdata, HighsDomain& dom,
-            HighsLpRelaxation* lp, double cutoff,
+  ProbePass(BranchAndBoundData& mipdata, VariableDomain& dom,
+            LpRelaxation* lp, double cutoff,
             const std::vector<size_t>& order, size_t stall_limit,
             std::atomic<bool>& cancel, std::vector<HighsDomainChange>& out,
             const ProbePassConfig& config, const ProbePassOutputs& outputs);
@@ -275,7 +275,7 @@ class ProbePass {
   double evalSide(const HighsDomainChange& force, bool lp_allowed = true);
   void resolveBaseIfDue(bool lp_allowed);
   double solveForcedSide(const HighsDomainChange& force);
-  void updateCapoutPause(HighsLpRelaxation::Status st, double capout_e0);
+  void updateCapoutPause(LpRelaxation::Status st, double capout_e0);
   void backtrackForce(bool lp_allowed);
   void recordSideA(double zA, bool doB);
   void recordSideB();
@@ -313,17 +313,17 @@ class ProbePass {
   bool pastDeadline();
   double futilityElapsed();
   double gateElapsed();
-  bool lpGenuineOptimal(HighsLpRelaxation::Status st);
-  void logCensusSolve(HighsLpRelaxation* l, const char* kind,
-                      HighsLpRelaxation::Status st, int64_t iters, double secs,
+  bool lpGenuineOptimal(LpRelaxation::Status st);
+  void logCensusSolve(LpRelaxation* l, const char* kind,
+                      LpRelaxation::Status st, int64_t iters, double secs,
                       double z, bool proof);
 
   // --- The arguments of the pass.
   BranchAndBoundData& mipdata;
   BranchAndBound& mipsolver;
-  HighsDomain& dom;
+  VariableDomain& dom;
   // The pass's LP; the pre-sniff points it at its copy while it runs.
-  HighsLpRelaxation* lp;
+  LpRelaxation* lp;
   const double cutoff;
   const std::vector<size_t>& order;
   const size_t stall_limit;
@@ -347,7 +347,7 @@ class ProbePass {
   const std::vector<HighsLp::ComplementarityRowPair>& row_pairs;
   const HighsInt num_col;
   const bool use_lp;
-  HighsLpRelaxation::Status warm_status = HighsLpRelaxation::Status::kNotSet;
+  LpRelaxation::Status warm_status = LpRelaxation::Status::kNotSet;
 
   // --- Census (BEERS_LP_PROBE_LOG).
   FILE* census = nullptr;
@@ -428,7 +428,7 @@ class ProbePass {
   size_t redcost_fixes = 0, sweep_decisions = 0, sweep_evals = 0;
   int64_t last_lp_iters = 0;             // simplex iterations of that solve (0 if none)
   bool last_lp_genuine = false;          // see lpGenuineOptimal
-  HighsLpRelaxation::Status last_lp_status = HighsLpRelaxation::Status::kNotSet;
+  LpRelaxation::Status last_lp_status = LpRelaxation::Status::kNotSet;
 
   // --- Effort-aware dead-tail abort (kProbeTailMin / kProbeTailFrac,
   // experiment 2026-09-11).  The yield-stall counts MISSES and is blind to

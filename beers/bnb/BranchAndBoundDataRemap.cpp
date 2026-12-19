@@ -909,7 +909,7 @@ void SdTemplateRemapper::mapRowChannel() {
       // the link's u-form vectors, but only the aggregate-root consumer
       // (SdRootAggregate) reads them -- the projected-cuts
       // separator is single-column.  The separator is never armed for
-      // aggregate_root templates (HighsSeparation/BranchAndBound gate),
+      // aggregate_root templates (CutSeparation/BranchAndBound gate),
       // so store the composed form there and fail closed elsewhere.
       if (!src.aggregate_root) {
         fail.where = "u_col";

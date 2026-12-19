@@ -8,6 +8,6 @@
 -    return modification_[cut];
 -  }
 -
-   void addPropagationDomain(HighsDomain::ConflictPoolPropagation* domain) {
+   void addPropagationDomain(VariableDomain::ConflictPoolPropagation* domain) {
      propagationDomains.push_back(domain);
    }

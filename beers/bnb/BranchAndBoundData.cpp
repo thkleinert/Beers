@@ -49,8 +49,8 @@ using namespace beers::bnb;
 
 BranchAndBoundData::BranchAndBoundData(BranchAndBound& mipsolver)
     : mipsolver(mipsolver),
-      lps(1, HighsLpRelaxation(mipsolver)),
-      domains(1, HighsDomain(mipsolver)),
+      lps(1, LpRelaxation(mipsolver)),
+      domains(1, VariableDomain(mipsolver)),
       pseudocosts(1),
       parallel_lock(false),
       heuristics(mipsolver),
@@ -561,7 +561,7 @@ void BranchAndBoundData::finishAnalyticCenterComputation(
       if (analyticCenter[i] <= mipsolver.model_->col_lower_[i] + tolerance) {
         mipsolver.mipdata_->getDomain().changeBound(
             HighsBoundType::kUpper, i, mipsolver.model_->col_lower_[i],
-            HighsDomain::Reason::unspecified());
+            VariableDomain::Reason::unspecified());
         if (mipsolver.mipdata_->getDomain().infeasible()) return;
         ++nfixed;
         if (mipsolver.isColInteger(i)) ++nintfixed;
@@ -569,7 +569,7 @@ void BranchAndBoundData::finishAnalyticCenterComputation(
                  mipsolver.model_->col_upper_[i] - tolerance) {
         mipsolver.mipdata_->getDomain().changeBound(
             HighsBoundType::kLower, i, mipsolver.model_->col_upper_[i],
-            HighsDomain::Reason::unspecified());
+            VariableDomain::Reason::unspecified());
         if (mipsolver.mipdata_->getDomain().infeasible()) return;
         ++nfixed;
         if (mipsolver.isColInteger(i)) ++nintfixed;
@@ -1286,7 +1286,7 @@ void BranchAndBoundData::runSetup() {
   // A restart whose presolve removed every complementarity pair leaves a
   // pairless MIP: from here on this solve, and the sub-MIPs it starts, plunge
   // depth-first like a solve that never had pairs (see
-  // HighsSearch::backtrackPlunge).  Solves that never reach such a restart
+  // NodeSearch::backtrackPlunge).  Solves that never reach such a restart
   // keep the plunge postponement.
   if (numRestarts > 0 &&
       !mipsolver.model_->bilevel_.hasComplementarityPairs())
@@ -1645,7 +1645,7 @@ void BranchAndBoundData::performRestart() {
   runSetup();
   if (mipsolver.terminate()) return;
 
-  // HighsNodeQueue oldNodeQueue;
+  // NodeQueue oldNodeQueue;
   // std::swap(nodequeue, oldNodeQueue);
 
   // Ensure master worker is pointing to the correct cut and conflict pools
@@ -2164,8 +2164,8 @@ void BranchAndBoundData::printDisplayLine(const int solution_source) {
 }
 
 bool BranchAndBoundData::rootSeparationRound(
-    TreeWorker& worker, HighsSeparation& sepa, HighsInt& ncuts,
-    HighsLpRelaxation::Status& status) {
+    TreeWorker& worker, CutSeparation& sepa, HighsInt& ncuts,
+    LpRelaxation::Status& status) {
   int64_t tmpLpIters = -getLp().getNumLpIterations();
   const double _sep_t0 = mipsolver.timer_.read();
   ncuts = sepa.separationRound(getDomain(), status);
@@ -2176,7 +2176,7 @@ bool BranchAndBoundData::rootSeparationRound(
   sepa_lp_iterations += tmpLpIters;
 
   status = evaluateRootLp(worker);
-  if (status == HighsLpRelaxation::Status::kInfeasible) return true;
+  if (status == LpRelaxation::Status::kInfeasible) return true;
 
   const std::vector<double>& solvals =
       getLp().colValues();
@@ -2204,13 +2204,13 @@ bool BranchAndBoundData::rootSeparationRound(
       queryExternalSolution(mipsolver.solution_objective_,
                             kExternalMipSolutionQueryOriginRootSepaRound);
     status = evaluateRootLp(worker);
-    if (status == HighsLpRelaxation::Status::kInfeasible) return true;
+    if (status == LpRelaxation::Status::kInfeasible) return true;
   }
 
   return false;
 }
 
-HighsLpRelaxation::Status BranchAndBoundData::evaluateRootLp(
+LpRelaxation::Status BranchAndBoundData::evaluateRootLp(
     TreeWorker& worker) {
   // Accumulate wall time of the whole root LP-evaluation phase on every return
   // path (for the [root-timing] block). The compl redcost/probe calls made
@@ -2240,7 +2240,7 @@ HighsLpRelaxation::Status BranchAndBoundData::evaluateRootLp(
       pruned_treeweight = 1.0;
       num_nodes += 1;
       num_leaves += 1;
-      return HighsLpRelaxation::Status::kInfeasible;
+      return LpRelaxation::Status::kInfeasible;
     }
 
     bool lpBoundsChanged = false;
@@ -2251,7 +2251,7 @@ HighsLpRelaxation::Status BranchAndBoundData::evaluateRootLp(
     }
 
     bool lpWasSolved = false;
-    HighsLpRelaxation::Status status;
+    LpRelaxation::Status status;
     if (lpBoundsChanged ||
         getLp().currentLpStatus() == LpStatus::kNotSolved) {
       int64_t lpIters = -getLp().getNumLpIterations();
@@ -2262,11 +2262,11 @@ HighsLpRelaxation::Status BranchAndBoundData::evaluateRootLp(
       lpWasSolved = true;
 
       // The LP keeps some free sides that the domain bounds
-      // (HighsLpRelaxation::keepModelFreeSides).  An unbounded answer of
+      // (LpRelaxation::keepModelFreeSides).  An unbounded answer of
       // that looser LP is checked once with the domain's bounds before a
       // status is claimed; the relaxation keeps the domain's bounds from
       // then on.
-      if (status == HighsLpRelaxation::Status::kUnbounded &&
+      if (status == LpRelaxation::Status::kUnbounded &&
           getLp().passDomainBoundsExactly(getDomain())) {
         int64_t lpIters2 = -getLp().getNumLpIterations();
         status = getLp().resolveLp(&getDomain());
@@ -2276,11 +2276,11 @@ HighsLpRelaxation::Status BranchAndBoundData::evaluateRootLp(
                      HighsLogType::kInfo,
                      "[lp-free-sides] root LP unbounded with free sides kept; "
                      "with the domain's bounds: %s\n",
-                     status == HighsLpRelaxation::Status::kUnbounded
+                     status == LpRelaxation::Status::kUnbounded
                          ? "unbounded"
                          : "bounded");
       }
-      if (status == HighsLpRelaxation::Status::kUnbounded) {
+      if (status == LpRelaxation::Status::kUnbounded) {
         if (mipsolver.solution_.empty())
           mipsolver.modelstatus_ = HighsModelStatus::kUnboundedOrInfeasible;
         else
@@ -2292,7 +2292,7 @@ HighsLpRelaxation::Status BranchAndBoundData::evaluateRootLp(
         return status;
       }
 
-      if (status == HighsLpRelaxation::Status::kOptimal &&
+      if (status == LpRelaxation::Status::kOptimal &&
           getLp().getFractionalIntegers().empty() &&
           addIncumbent(getLp().colValues(),
                        getLp().getObjective(), kSolutionSourceEvaluateNode)) {
@@ -2301,10 +2301,10 @@ HighsLpRelaxation::Status BranchAndBoundData::evaluateRootLp(
         pruned_treeweight = 1.0;
         num_nodes += 1;
         num_leaves += 1;
-        return HighsLpRelaxation::Status::kInfeasible;
+        return LpRelaxation::Status::kInfeasible;
       }
 
-      if (status == HighsLpRelaxation::Status::kOptimal &&
+      if (status == LpRelaxation::Status::kOptimal &&
           mipsolver.options_mip_->mip_heuristic_run_zi_round)
         {
           // heuristics report (MipCounters)
@@ -2317,7 +2317,7 @@ HighsLpRelaxation::Status BranchAndBoundData::evaluateRootLp(
     } else
       status = getLp().getStatus();
 
-    if (status == HighsLpRelaxation::Status::kInfeasible) {
+    if (status == LpRelaxation::Status::kInfeasible) {
       updateLowerBound(std::min(kHighsInf, upper_bound));
       pruned_treeweight = 1.0;
       num_nodes += 1;
@@ -2363,7 +2363,7 @@ HighsLpRelaxation::Status BranchAndBoundData::evaluateRootLp(
       pruned_treeweight = 1.0;
       num_nodes += 1;
       num_leaves += 1;
-      return HighsLpRelaxation::Status::kInfeasible;
+      return LpRelaxation::Status::kInfeasible;
     }
 
     if (getDomain().getChangedCols().empty()) return status;
@@ -2397,8 +2397,8 @@ static void clockOff(HighsProfiling* profiling) {
 // infeasible LP or a reached limit returns true (the caller must stop the
 // root clock and return).
 bool BranchAndBoundData::runRootHeuristicsPass(
-    TreeWorker& worker, HighsSeparation& sepa, HighsProfiling* profiling,
-    HighsLpRelaxation::Status& status, HighsInt& nseparounds) {
+    TreeWorker& worker, CutSeparation& sepa, HighsProfiling* profiling,
+    LpRelaxation::Status& status, HighsInt& nseparounds) {
   if (rootlpsol.empty()) return false;
   // Complementarity RINS (bilevel_clns, RootPrimal.cpp)
   if (runComplementarityLnsLadder(worker)) return true;
@@ -2425,7 +2425,7 @@ bool BranchAndBoundData::runRootHeuristicsPass(
   profiling->start(kMipClockEvaluateRootLp);
   status = evaluateRootLp(worker);
   profiling->stop(kMipClockEvaluateRootLp);
-  if (status == HighsLpRelaxation::Status::kInfeasible)
+  if (status == LpRelaxation::Status::kInfeasible)
     return true;
   if (separate && getLp().scaledOptimal(status)) {
     HighsInt ncuts;
@@ -2460,7 +2460,7 @@ bool BranchAndBoundData::runRootHeuristicsPass(
   profiling->start(kMipClockEvaluateRootLp);
   status = evaluateRootLp(worker);
   profiling->stop(kMipClockEvaluateRootLp);
-  if (status == HighsLpRelaxation::Status::kInfeasible)
+  if (status == LpRelaxation::Status::kInfeasible)
     return true;
   if (separate && getLp().scaledOptimal(status)) {
     HighsInt ncuts;
@@ -2497,7 +2497,7 @@ bool BranchAndBoundData::runRootHeuristicsPass(
   profiling->start(kMipClockEvaluateRootLp);
   status = evaluateRootLp(worker);
   profiling->stop(kMipClockEvaluateRootLp);
-  if (status == HighsLpRelaxation::Status::kInfeasible)
+  if (status == LpRelaxation::Status::kInfeasible)
     return true;
   return false;
 }
@@ -2510,9 +2510,9 @@ bool BranchAndBoundData::runRootHeuristicsPass(
 // evaluation.  Every local below is an alias into the per-pass loop state, so
 // the body is unchanged from when it was inline.
 BranchAndBoundData::RootSepaStep BranchAndBoundData::rootSeparationLoopStep(
-    TreeWorker& worker, HighsSeparation& sepa,
+    TreeWorker& worker, CutSeparation& sepa,
     highs::parallel::TaskGroup& tg, HighsProfiling* profiling,
-    HighsLpRelaxation::Status& status, RootSepaLoop& loop,
+    LpRelaxation::Status& status, RootSepaLoop& loop,
     HighsInt maxSepaRounds, bool hasSdTemplate,
     bool compute_analytic_centre) {
   HighsInt& stall = loop.stall;
@@ -2584,7 +2584,7 @@ BranchAndBoundData::RootSepaStep BranchAndBoundData::rootSeparationLoopStep(
     profiling->start(kMipClockRootSeparationEvaluateRootLp);
     status = evaluateRootLp(worker);
     profiling->stop(kMipClockRootSeparationEvaluateRootLp);
-    if (status == HighsLpRelaxation::Status::kInfeasible) {
+    if (status == LpRelaxation::Status::kInfeasible) {
       return RootSepaStep::kReturn;
     }
   }
@@ -2696,9 +2696,9 @@ void BranchAndBoundData::evaluateRootNode(TreeWorker& worker) {
   highs::parallel::TaskGroup tg;
   HighsProfiling* profiling = mipsolver.profiling_;
   // The root LP's re-solves carry the root route's hint for the whole root
-  // evaluation, in-root restarts included (HighsLpRelaxation::
+  // evaluation, in-root restarts included (LpRelaxation::
   // LpSolvePurpose::root); the tree search's solves of the same LP do not.
-  HighsLpRelaxation::PurposeScope root_route_scope(
+  LpRelaxation::PurposeScope root_route_scope(
       &getLp(), &beers::bnb::LpSolvePurpose::root);
 restart:
   profiling->start(kMipClockEvaluateRootNode0);
@@ -2732,7 +2732,7 @@ restart:
   getLp().setIterationLimit();
   getLp().loadModel();
   // The LP keeps the model's free sides until the first restart only
-  // (HighsLpRelaxation::keepModelFreeSides); a restart says how many
+  // (LpRelaxation::keepModelFreeSides); a restart says how many
   // columns had them and how many have them now (none).
   if (numRestarts == 0) {
     display_.lpFreeSideColsFirstRound_ = getLp().numFreeSideCols();
@@ -2790,7 +2790,7 @@ restart:
       // "Concurrent Dual Simplex and IPX" / "Dual Simplex".
       std::vector<std::string> ms{"Dual Simplex"};
       if (getLp().rootRaceWillArm()) {
-        const std::vector<std::string> all = HighsLpRelaxation::rootLpMethods(
+        const std::vector<std::string> all = LpRelaxation::rootLpMethods(
             mo, mo.threads > 0 ? mo.threads
                            : (HighsInt)highs::parallel::num_threads());
         ms.insert(ms.end(), all.begin() + 1, all.end());
@@ -2812,7 +2812,7 @@ restart:
   const double sentence_lp_t0 = mipsolver.timer_.read();
   const int64_t sentence_lp_iters0 = total_lp_iterations;
   profiling->start(kMipClockEvaluateRootLp);
-  HighsLpRelaxation::Status status = evaluateRootLp(worker);
+  LpRelaxation::Status status = evaluateRootLp(worker);
   profiling->stop(kMipClockEvaluateRootLp);
   if (root_lp_live) {
     root_lp_live->stop();
@@ -2824,13 +2824,13 @@ restart:
   getLp().setPresolve(false);
   getLp().setSerialNodeLps();
 
-  if (status == HighsLpRelaxation::Status::kInfeasible ||
-      status == HighsLpRelaxation::Status::kUnbounded)
+  if (status == LpRelaxation::Status::kInfeasible ||
+      status == LpRelaxation::Status::kUnbounded)
     return clockOff(profiling);
 
   firstlpsol = getLp().getSolution().col_value;
   root_lp_.firstlp_solved_ =
-      HighsLpRelaxation::scaledOptimal(status);
+      LpRelaxation::scaledOptimal(status);
   // simplex ticks of the root LP up to its first optimum (root-primal-stack
   // budgets are scaled by it: bilevel_root_dual_overlay's clamp, the [clns] line).
   // First round only, like firstrootlpiters: the HEkk tick counter is never
@@ -2901,7 +2901,7 @@ restart:
     status = evaluateRootLp(worker);
     profiling->stop(kMipClockEvaluateRootLp);
     getLp().removeObsoleteRows();
-    if (status == HighsLpRelaxation::Status::kInfeasible)
+    if (status == LpRelaxation::Status::kInfeasible)
       return clockOff(profiling);
   }
 
@@ -2949,7 +2949,7 @@ restart:
   profiling->start(kMipClockEvaluateRootLp);
   status = evaluateRootLp(worker);
   profiling->stop(kMipClockEvaluateRootLp);
-  if (status == HighsLpRelaxation::Status::kInfeasible)
+  if (status == LpRelaxation::Status::kInfeasible)
     return clockOff(profiling);
 
   rootlpsolobj = firstlpsolobj;
@@ -2988,7 +2988,7 @@ restart:
   loop.curdirection.resize(mipsolver.numCol());
   HighsInt& stall = loop.stall;
   HighsInt& nseparounds = loop.nseparounds;
-  HighsSeparation sepa(worker);
+  CutSeparation sepa(worker);
   sepa.setLpRelaxation(&getLp());
 
   // root cut lane flag set:    25 rounds (aggressive root cutting).
@@ -3067,12 +3067,12 @@ restart:
   profiling->start(kMipClockEvaluateRootLp);
   status = evaluateRootLp(worker);
   profiling->stop(kMipClockEvaluateRootLp);
-  if (status == HighsLpRelaxation::Status::kInfeasible)
+  if (status == LpRelaxation::Status::kInfeasible)
     return clockOff(profiling);
 
   rootlpsol = getLp().colValues();
   root_lp_.rootlp_solved_ =
-      HighsLpRelaxation::scaledOptimal(status);
+      LpRelaxation::scaledOptimal(status);
   rootlpsolobj = getLp().getObjective();
   getLp().setIterationLimit(std::max(10000, int(10 * avgrootlpiters)));
 
@@ -3121,7 +3121,7 @@ restart:
     profiling->start(kMipClockEvaluateRootLp);
     status = evaluateRootLp(worker);
     profiling->stop(kMipClockEvaluateRootLp);
-    if (status == HighsLpRelaxation::Status::kInfeasible)
+    if (status == LpRelaxation::Status::kInfeasible)
       return clockOff(profiling);
     if (separate && getLp().scaledOptimal(status)) {
       HighsInt ncuts;
@@ -3169,7 +3169,7 @@ restart:
   profiling->start(kMipClockEvaluateRootLp);
   status = evaluateRootLp(worker);
   profiling->stop(kMipClockEvaluateRootLp);
-  if (status == HighsLpRelaxation::Status::kInfeasible)
+  if (status == LpRelaxation::Status::kInfeasible)
     return clockOff(profiling);
   if (separate && getLp().scaledOptimal(status)) {
     HighsInt ncuts;
@@ -3242,7 +3242,7 @@ restart:
       profiling->start(kMipClockEvaluateRootLp);
       status = evaluateRootLp(worker);
       profiling->stop(kMipClockEvaluateRootLp);
-      if (status == HighsLpRelaxation::Status::kInfeasible)
+      if (status == LpRelaxation::Status::kInfeasible)
         return clockOff(profiling);
     }
 
@@ -3411,7 +3411,7 @@ void BranchAndBoundData::setupDomainPropagation() {
     minAbsRowCoef[i] = minabsval;
   }
 
-  getDomain() = HighsDomain(mipsolver);
+  getDomain() = VariableDomain(mipsolver);
   getDomain().computeRowActivities();
 
 }
