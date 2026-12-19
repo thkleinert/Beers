@@ -23,7 +23,10 @@
 //   docs     every control has one row, with its type, default and the
 //            names it replaces, in the feature-control table of
 //            solver_options.md, and that table names no other option; the
-//            list of removed variables after it is the registry's.
+//            list of removed variables after it is the registry's.  Every
+//            other bilevel_* option has one row, with its type, default and
+//            range, in the table "HiGHS options added by the fork", and that
+//            table names no other option.
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -481,6 +484,142 @@ static std::string joined(const std::set<std::string>& names) {
 // The rows of the "## Feature controls" table:
 //   | `name` | type | default | literature | replaces | ...
 // and the "**Removed, no replacement.** These N variables" paragraph.
+// The tables of solver_options.md that list the options with a value: "HiGHS
+// options added by the fork" (every bilevel_* record that is not a feature
+// control) and "Built-in solver options" (every other record that is not a
+// feature control).  A row gives the record's type, default and range.
+static std::string record_number(double v) {
+  if (v >= kHighsInf) return "inf";
+  if (v <= -kHighsInf) return "-inf";
+  std::ostringstream out;
+  out << v;
+  return out.str();
+}
+
+// A documented range that says more than the record's bounds: the follower
+// budget's record admits inf, which Solver::usage_error refuses.
+static std::string documented_range(const std::string& name,
+                                    const std::string& range) {
+  if (name == "bilevel_follower_unboundedness_time_limit") return "[0, inf)";
+  return range;
+}
+
+// Records of a build option only (HIGHS_DEBUGSOL); no table lists them.
+static bool build_dependent(const std::string& name) {
+  return name == "mip_debug_solution_file";
+}
+
+struct RecordRow {
+  std::string type, value, range;
+};
+
+static RecordRow record_row(const OptionRecord* record) {
+  RecordRow r{"", "", "--"};
+  switch (record->type) {
+    case HighsOptionType::kBool:
+      r.type = "bool";
+      r.value = static_cast<const OptionRecordBool*>(record)->default_value
+                    ? "true" : "false";
+      break;
+    case HighsOptionType::kInt: {
+      const auto* o = static_cast<const OptionRecordInt*>(record);
+      const auto bound = [](HighsInt v) {
+        return v >= kHighsIInf    ? std::string("inf")
+               : v <= -kHighsIInf ? std::string("-inf")
+                                  : std::to_string((long long)v);
+      };
+      r.type = "integer";
+      r.value = std::to_string((long long)o->default_value);
+      r.range = "[" + bound(o->lower_bound) + ", " + bound(o->upper_bound) + "]";
+      break;
+    }
+    case HighsOptionType::kDouble: {
+      const auto* o = static_cast<const OptionRecordDouble*>(record);
+      r.type = "double";
+      r.value = record_number(o->default_value);
+      r.range = "[" + record_number(o->lower_bound) + ", " +
+                record_number(o->upper_bound) + "]";
+      break;
+    }
+    case HighsOptionType::kString: {
+      const auto* o = static_cast<const OptionRecordString*>(record);
+      r.type = "string";
+      r.value = o->default_value.empty() ? "\"\"" : o->default_value;
+      break;
+    }
+  }
+  r.range = documented_range(record->name, r.range);
+  return r;
+}
+
+// The records a table lists: `bilevel` the bilevel_* ones, else the others,
+// feature controls and build-dependent records excepted.
+static bool listed_in(const OptionRecord* r, bool bilevel) {
+  return beers::find_feature_control(r->name) == nullptr &&
+         !build_dependent(r->name) &&
+         (r->name.rfind("bilevel_", 0) == 0) == bilevel;
+}
+
+static void test_value_options(const std::string& path,
+                               const std::string& section, bool bilevel) {
+  std::ifstream in(path);
+  check(bool(in), "cannot read " + path);
+  const std::regex row(
+      R"(^\|\s*`([a-zA-Z0-9_]+)`\s*\|\s*([^|]*?)\s*\|\s*`([^`]*)`\s*\|\s*([^|]*?)\s*\|)");
+  std::set<std::string> seen;
+  bool in_section = false;
+  const HighsOptions defaults;
+  std::string line;
+  while (std::getline(in, line)) {
+    if (line.rfind("## ", 0) == 0) in_section = line == "## " + section;
+    std::smatch m;
+    if (!in_section || !std::regex_search(line, m, row)) continue;
+    const std::string name = m[1];
+    check(seen.insert(name).second, path + ": two rows for " + name);
+    const OptionRecord* record = nullptr;
+    for (const OptionRecord* r : defaults.records)
+      if (r->name == name) record = r;
+    check(record != nullptr, path + ": row for " + name + ", which is no option");
+    if (!record) continue;
+    check(beers::find_feature_control(name) == nullptr,
+          path + ": " + name + " is a feature control, its row belongs to "
+                 "the feature-control table");
+    check((name.rfind("bilevel_", 0) == 0) == bilevel,
+          path + ": " + name + (bilevel ? " is a built-in option, its row "
+                                          "belongs to \"Built-in solver options\""
+                                        : " is a Beers option, its row belongs "
+                                          "to \"HiGHS options added by the fork\""));
+    const RecordRow want = record_row(record);
+    check(m[2] == want.type, path + ": " + name + " has type '" + m[2].str() +
+                                 "', the option is '" + want.type + "'");
+    check(m[3] == want.value, path + ": " + name + " has default '" +
+                                  m[3].str() + "', the option has '" +
+                                  want.value + "'");
+    check(m[4] == want.range, path + ": " + name + " has range '" +
+                                  m[4].str() + "', the option has '" +
+                                  want.range + "'");
+  }
+  for (const OptionRecord* r : defaults.records)
+    if (listed_in(r, bilevel))
+      check(seen.count(r->name) == 1,
+            path + ": no row for the option " + r->name + " in \"" + section +
+                "\"");
+  std::cout << "docs: " << seen.size() << " rows of \"" << section << "\" OK\n";
+}
+
+// The rows every table of options with a value expects (name, type,
+// default, range), for writing a table: `records` mode.
+static void print_records() {
+  const HighsOptions defaults;
+  for (const OptionRecord* r : defaults.records)
+    if (listed_in(r, false) || listed_in(r, true)) {
+      const RecordRow row = record_row(r);
+      std::cout << "| `" << r->name << "` | " << row.type << " | `"
+                << row.value << "` | " << row.range << " | "
+                << r->description << " |\n";
+    }
+}
+
 static void test_docs(const std::string& path) {
   std::ifstream in(path);
   check(bool(in), "cannot read " + path);
@@ -554,6 +693,18 @@ static void test_docs(const std::string& path) {
           path + ": no row for the option " + std::string(c.name));
   std::cout << "docs: " << seen.size()
             << " rows and the removed list OK\n";
+  test_value_options(path, "HiGHS options added by the fork", true);
+  test_value_options(path, "Built-in solver options", false);
+  // Every record is listed in exactly one table: the feature controls in
+  // theirs, the others by prefix in the two tables above.
+  {
+    const HighsOptions defaults;
+    for (const OptionRecord* r : defaults.records)
+      check(beers::find_feature_control(r->name) != nullptr ||
+                build_dependent(r->name) || listed_in(r, true) ||
+                listed_in(r, false),
+            r->name + ": in no table");
+  }
 }
 
 int main(int argc, char** argv) {
@@ -567,9 +718,11 @@ int main(int argc, char** argv) {
       test_highs();
     else if (mode == "docs" && argc > 2)
       test_docs(argv[2]);
+    else if (mode == "records")
+      print_records();
     else {
       std::cerr << "usage: " << argv[0]
-                << " options | retired | highs | docs <md>\n";
+                << " options | retired | highs | docs <md> | records\n";
       return 2;
     }
   } catch (const std::exception& e) {

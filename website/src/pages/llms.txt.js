@@ -1,5 +1,7 @@
 // /llms.txt: a plain-text digest of the site for agents, from the same sources as the pages.
 import options from "../generated/options.json";
+import settings from "../generated/settings.json";
+import builtin from "../generated/builtin.json";
 import { taps } from "../data/taps.js";
 import { flags, exitCodes, quickStart, readingList, repoUrl } from "../data/site.js";
 
@@ -41,6 +43,18 @@ export function GET() {
       const lit = o.literature ? `; literature ${o.literature}` : "";
       return `- \`${o.name}\` (${o.type}, default ${o.default}${lit}): ${taps[o.name]?.what ?? o.summary}`;
     }),
+    "",
+    "## Settings with a value",
+    "",
+    "Numeric limits, named strategies and the verbose log, set the same way. Format: name (type, default, range): description.",
+    "",
+    ...settings.map((s) => `- \`${s.name}\` (${s.type}, default ${s.default}${s.range ? `, ${s.range}` : ""}): ${s.summary}`),
+    "",
+    "## Built-in solver options",
+    "",
+    "The options of the underlying solver a run can set, the same way.",
+    "",
+    ...builtin.map((s) => `- \`${s.name}\` (${s.type}, default ${s.default}${s.range ? `, ${s.range}` : ""}): ${s.summary}`),
     "",
     "## Read next",
     "",

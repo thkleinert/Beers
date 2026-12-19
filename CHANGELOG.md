@@ -104,6 +104,16 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- `solver_options.md` lists every option a run can set: the table "HiGHS
+  options added by the fork" every Beers setting with a value and the new
+  table "Built-in solver options" the 56 built-in options, each with type,
+  default, range and a plain description (`TestFeatureControls docs`
+  checks both against the option records, every record in exactly one
+  table); the website's Tap list and `llms.txt` show them as two more
+  lists, and `--help` points to them. The banner's `Compl. cuts` row shows
+  the node cut frequency with node cuts on (it always said `freq 1`), and
+  frequency 0, which adds no cut separator, shows `off`. The usage text
+  says that the root SD block is on by default.
 - The option `time_limit` is the limit of the whole bilevel run: `-o
   time_limit=X` (an options file, the C API's `beers_set_option`) limits the
   run like `-t X` and wins over `-t` and `beers_set_time_limit`; before, it
