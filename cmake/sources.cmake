@@ -330,7 +330,6 @@ set(highs_sources
     ../beers/presolve/PostsolveAffineMap.cpp
     ../third_party/highs/highs/presolve/HighsSymmetry.cpp
     ../beers/presolve/Presolver.cpp
-    ../beers/presolve/PresolveMembers.cpp
     ../beers/presolve/PresolveComplTighten.cpp
     ../beers/presolve/PresolveComplRelease.cpp
     ../beers/presolve/PresolveComplProbing.cpp
