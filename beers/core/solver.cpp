@@ -20,8 +20,10 @@
 #include <beers/lp_data/SolverLogSink.h>
 
 #include <algorithm>
+#include <cmath>
 #include <iomanip>
 #include <limits>
+#include <sstream>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -86,6 +88,26 @@ Solver::Solver(Problem& problem)
 
 Solver::~Solver() = default;
 
+static HighsOptions
+resolved_options(const Solver::Options& options, TreeScheduling* tree = nullptr);
+
+// The options the configuration banner shows in a row of their own (Time
+// limit, Threads, Random seed, Branching, Tree memory limit, Follower check,
+// PADM) or that need none (presolve, the verbose log itself): an explicit
+// setting of one is not repeated as an Overrides or Options row.
+static bool
+has_dedicated_row(const std::string& name)
+      {
+        return name == "threads" || name == "time_limit" ||
+               name == "random_seed" || name == "presolve" ||
+               name == "bilevel_verbose" ||
+               name == "bilevel_follower_unboundedness_time_limit" ||
+               name == "bilevel_complementarity_branching_policy" ||
+               name == "bilevel_complementarity_branching_point" ||
+               name == "bilevel_max_tree_memory" ||
+               name == "bilevel_padm_node_frequency";
+      }
+
 Solver::Count
 Solver::configured_threads() const
       { return Count(problem_.model().kkt_model().getOptions().threads); }
@@ -112,6 +134,11 @@ Solver::solve(const Options& options)
         const std::string usage = usage_error(options);
         if (!usage.empty())
           throw std::invalid_argument(usage);
+        {
+          const HighsOptions run = resolved_options(options);
+          time_limit_ = Real(run.time_limit);
+          follower_budget_ = Real(run.bilevel_follower_unboundedness_time_limit);
+        }
         // The run log of the Beers layers follows the run's log options
         // (beers::util::log_out) unless a host program set a stream.
         problem_.model().open_log_file(options.highs_options());
@@ -276,11 +303,10 @@ Solver::build_reformulation(const Options& options,
             option_probe.getOptionValue("threads", effective_threads);
             ll_options.check_follower_unboundedness = true;
             ll_options.deterministic_recession = util::det_effort();
-            ll_options.follower_unboundedness_time_limit =
-                options.follower_unboundedness_time_limit();
+            ll_options.follower_unboundedness_time_limit = follower_budget_;
             ll_options.threads = int(effective_threads);
             const auto now = std::chrono::steady_clock::now();
-            const Real remaining = options.time_limit() -
+            const Real remaining = time_limit_ -
                 problem_.model().construction_time() -
                 std::chrono::duration<double>(now - time_start_).count();
             const auto latest = std::chrono::steady_clock::time_point::max();
@@ -326,7 +352,16 @@ Solver::build_reformulation(const Options& options,
         // The -b branching policy goes in FRONT of the option list, so an
         // explicit setting of the same option overrides it like any other
         // driver-set value.
+        // The run's time limit is the solver's (time_limit_): the KKT
+        // model's own limit is the branch-and-bound remainder run_mip
+        // writes.
         auto highs_options = options.highs_options();
+        highs_options.erase(
+          std::remove_if(highs_options.begin(), highs_options.end(),
+                         [](const std::pair<std::string, std::string>& kv) {
+                           return kv.first == "time_limit";
+                         }),
+          highs_options.end());
         if (!options.branching_policy().empty())
           highs_options.insert(highs_options.begin(),
                                {"bilevel_complementarity_branching_policy",
@@ -429,8 +464,8 @@ Solver::add_root_cuts(const Options& options,
         // implied-binary detection and the exact strong-duality
         // row reach about the same root bound after cut separation without these
         // cuts, and the runs are faster without them (solver_options.md).
-        problem_.model().add_strategy_value_root_cuts(options.time_limit(),
-          configured_threads(), std::max(Real(0), options.time_limit() -
+        problem_.model().add_strategy_value_root_cuts(time_limit_,
+          configured_threads(), std::max(Real(0), time_limit_ -
             problem_.model().construction_time() - std::chrono::duration<Real>(
               std::chrono::steady_clock::now() - time_start_).count()));
         // Kelley closure with real LP solves, capped at
@@ -453,7 +488,7 @@ Solver::setup_heuristics(const Options& options,
           const util::FeatureControlFields& features = problem_.model().feature_controls();
           SolverHeuristics::PadmRootOptions padm_opts;
           padm_opts.root = features.bilevel_padm_root;
-          padm_opts.bnb_time_limit  = options.time_limit();
+          padm_opts.bnb_time_limit  = time_limit_;
           padm_opts.threads         = configured_threads();
           padm_opts.node_freq =
               features.bilevel_padm_node
@@ -506,11 +541,19 @@ Solver::algorithm_info()
 // here; usage_error() reports it before the run starts.  `tree`, if given,
 // receives what the list said about the tree search.
 static HighsOptions
-resolved_options(const Options& options, TreeScheduling* tree = nullptr)
+resolved_options(const Solver::Options& options, TreeScheduling* tree)
       {
         Highs probe;
         probe.setOptionValue("output_flag", false);
+        // The dedicated settings in front of the list, so an explicit
+        // setting of the same option wins.
         probe.setOptionValue("threads", HighsInt(options.threads()));
+        probe.setOptionValue("time_limit", double(options.time_limit()));
+        probe.setOptionValue("presolve", options.presolve());
+        if (options.random_seed() != 0)
+          probe.setOptionValue("random_seed", HighsInt(options.random_seed()));
+        probe.setOptionValue("bilevel_follower_unboundedness_time_limit",
+                             double(options.follower_unboundedness_time_limit()));
         if (!options.branching_policy().empty())
           probe.setOptionValue("bilevel_complementarity_branching_policy",
                                options.branching_policy());
@@ -627,9 +670,28 @@ Solver::usage_error(const Options& options)
                      HighsStatus::kOk)
               msg += "Error: option: unknown option name or invalid value "
                      "in '" + kv.first + "=" + kv.second + "'.\n";
+          // The dedicated settings (-t, --seed, the follower budget) have
+          // the ranges of their options.
+          const auto refused = [&](const std::string& name, auto value) {
+            if (probe.setOptionValue(name, value) == HighsStatus::kOk) return;
+            std::ostringstream v;
+            v << value;
+            msg += "Error: option: invalid value in '" + name + "=" +
+                   v.str() + "'.\n";
+          };
+          refused("time_limit", double(options.time_limit()));
+          if (options.random_seed() != 0)
+            refused("random_seed", HighsInt(options.random_seed()));
+          refused("bilevel_follower_unboundedness_time_limit",
+                  double(options.follower_unboundedness_time_limit()));
         }
         if (!msg.empty()) return msg;
         const HighsOptions resolved = resolved_options(options);
+        // The follower budget is finite (its record admits +inf).
+        if (!std::isfinite(resolved.bilevel_follower_unboundedness_time_limit))
+          return "Error: option: invalid value in "
+                 "'bilevel_follower_unboundedness_time_limit=inf'; the "
+                 "budget is finite.\n";
         return feature_control_usage_error(resolved,
                                            run_threads(resolved),
                                            set_explicitly, &options);
@@ -654,7 +716,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
         TreeScheduling scheduling;
         const HighsOptions resolved = resolved_options(options, &scheduling);
         const bool verbose = lg::beers_verbose();
-        lg::log_footer_time_limit(double(options.time_limit()));
+        lg::log_footer_time_limit(double(resolved.time_limit));
         beers::util::log_out() << lg::log_title("Configuration");
         if (!options.preset().empty())
           beers::util::log_out() << lg::log_row("Preset", verbose ? options.preset() :
@@ -662,14 +724,23 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
         beers::util::log_out() << lg::log_row("Relaxation",
                                  relaxation == RelaxationMode::LP_LP
                                      ? "lp-lp" : "mip-lp");
-        beers::util::log_out() << lg::log_row(
-          "Time limit", std::to_string((long long)options.time_limit()) + " s");
+        {
+          // Whole seconds as an integer; a fractional or infinite limit
+          // (possible through the option) as the stream prints it.
+          const double t = resolved.time_limit;
+          std::ostringstream limit;
+          if (std::isfinite(t) && t == std::floor(t) && std::fabs(t) < 1e18)
+            limit << (long long)t;
+          else
+            limit << t;
+          beers::util::log_out() << lg::log_row("Time limit", limit.str() + " s");
+        }
         if (!resolved.bilevel_follower_unboundedness_check)
           beers::util::log_out() << lg::log_row("Follower check", "off");
-        else if (verbose || options.follower_unboundedness_time_limit() != 1.0)
+        else if (verbose || resolved.bilevel_follower_unboundedness_time_limit != 1.0)
           {
             std::ostringstream cap;
-            cap << options.follower_unboundedness_time_limit()
+            cap << resolved.bilevel_follower_unboundedness_time_limit
                 << (util::det_effort() ? " nominal work s" : " s wall time");
             beers::util::log_out() << lg::log_row("Follower check", "unboundedness, budget " + cap.str());
           }
@@ -709,12 +780,12 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
             methods += (methods.empty() ? "" : ", ") + m;
           beers::util::log_out() << lg::log_row("Root LP", methods);
         }
-        if (options.random_seed() != 0)
+        if (resolved.random_seed != 0)
           beers::util::log_out() << lg::log_row(
-            "Random seed", std::to_string((long long)options.random_seed()));
+            "Random seed", std::to_string((long long)resolved.random_seed));
         if (verbose)
           for (const auto& kv : options.highs_options())
-            if (!find_feature_control(kv.first) && kv.first != "bilevel_verbose")
+            if (!find_feature_control(kv.first) && !has_dedicated_row(kv.first))
               beers::util::log_out() << lg::log_row("Options", kv.first + "=" + kv.second);
         if (options.memory_limit_gb() > 0.0 ||
             resolved.bilevel_max_tree_memory < kHighsInf)
@@ -855,11 +926,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
                     beers::util::log_out() << lg::log_row("Overrides", name + "=" + value);
                   }
                 else if (!same_option_value(actual, preset, name) &&
-                         name != "bilevel_complementarity_branching_policy" &&
-                         name != "bilevel_complementarity_branching_point" &&
-                         name != "threads" && name != "bilevel_max_tree_memory" &&
-                         name != "bilevel_padm_node_frequency" &&
-                         name != "bilevel_verbose")
+                         !has_dedicated_row(name))
                   beers::util::log_out() << lg::log_row("Overrides", name + "=" + list[i].second);
               }
           }
@@ -925,7 +992,7 @@ Solver::run_native_bnb(const Options& options, Real prep_total)
         // -t bounds TOTAL wall clock: the B&B gets whatever preparation left
         // over.  (history: docs/solver_options.md)
         const Real bnb_budget =
-          std::max(Real(0), options.time_limit() - prep_total);
+          std::max(Real(0), time_limit_ - prep_total);
         // The heuristic wall caps must measure against the SAME reduced
         // budget: they subtract the HiGHS MIP timer (which starts after
         // prep) from bnb_time_limit, so leaving the full -t there would let
