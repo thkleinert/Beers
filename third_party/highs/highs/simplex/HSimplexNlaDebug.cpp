@@ -47,7 +47,7 @@ HighsDebugStatus HSimplexNla::debugCheckInvert(
   const vector<HighsInt>& a_matrix_index = this->lp_->a_matrix_.index_;
   const vector<double>& a_matrix_value = this->lp_->a_matrix_.value_;
   const HighsInt* basic_index = this->basic_index_;
-  const HighsOptions* options = this->options_;
+  const BeersOptions* options = this->options_;
   // Make sure that this isn't called between the matrix and LP resizing
   assert(num_row == this->lp_->a_matrix_.num_row_);
   assert(num_col == this->lp_->a_matrix_.num_col_);
@@ -321,7 +321,7 @@ HighsDebugStatus HSimplexNla::debugReportInvertSolutionError(
     const std::string source, const bool transposed,
     const double solve_error_norm, const double residual_error_norm,
     const bool force) const {
-  const HighsOptions* options = this->options_;
+  const BeersOptions* options = this->options_;
   std::string value_adjective;
   HighsLogType report_level;
   HighsDebugStatus return_status = HighsDebugStatus::kOk;

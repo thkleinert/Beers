@@ -162,7 +162,7 @@ set(highs_sources
     ../third_party/highs/highs/lp_data/HighsLp.cpp
     ../third_party/highs/highs/lp_data/HighsLpUtils.cpp
     ../third_party/highs/highs/lp_data/HighsModelUtils.cpp
-    ../beers/lp_data/HighsOptions.cpp
+    ../beers/lp_data/BeersOptions.cpp
     ../third_party/highs/highs/lp_data/HighsRunData.cpp
     ../beers/lp_data/HighsSimplex.cpp
     ../third_party/highs/highs/lp_data/HighsSolution.cpp
@@ -407,7 +407,7 @@ set(highs_headers
     ../third_party/highs/highs/lp_data/HighsLpSolverObject.h
     ../third_party/highs/highs/lp_data/HighsLpUtils.h
     ../third_party/highs/highs/lp_data/HighsModelUtils.h
-    ../beers/lp_data/HighsOptions.h
+    ../beers/lp_data/BeersOptions.h
     ../third_party/highs/highs/lp_data/HighsOptions.h
     ../third_party/highs/highs/lp_data/HighsRunData.h
     ../beers/lp_data/HighsSimplex.h
@@ -711,7 +711,7 @@ set(beers_support_headers
     ../beers/lp_data/BeersSimplexSolver.h
     ../beers/lp_data/Highs.h
     ../beers/lp_data/HighsLp.h
-    ../beers/lp_data/HighsOptions.h
+    ../beers/lp_data/BeersOptions.h
     ../beers/lp_data/HighsSimplex.h
     ../beers/lp_iface/BeersHighsConversions.h
     ../beers/lp_iface/BeersObjectLp.h

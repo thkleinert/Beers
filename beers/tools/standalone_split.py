@@ -817,7 +817,7 @@ Below the threshold:
 |---|---|---|---:|---|
 | `Highs` | `beers/lp_data/Highs.h`, `Highs.cpp`, `HighsInterface.cpp` | `SolverBilevelMembers.cpp`, `SolverSimplexMembers.cpp` | 19 % | keeps `Highs` |
 | `HighsLp` | `beers/lp_data/HighsLp.h` | none | 14 % | keeps `HighsLp` |
-| `HighsOptions` (with `OptionRecord*`) | `beers/lp_data/HighsOptions.{h,cpp}` | none | 5 % | becomes `BeersOptions` by a decision of its own: the solver has one options class, which takes in the settings of `beers::core::Options`; until that change is made the class carries its HiGHS name |
+| `HighsOptions` (with `OptionRecord*`) | `beers/lp_data/BeersOptions.{h,cpp}` | none | 5 % | `BeersOptions`, with its base `BeersOptionsStruct`, by a decision of its own: it is the solver's one options class, the registered options with the settings history a bilevel solve reads (`Solver::Options`) |
 
 Two notes on the measure: member functions that sit in a file of another
 concern are not counted (the five `HighsSearch` members in
@@ -831,7 +831,9 @@ helpers, counted whole like every member file (without it the share of
 The value types (`HighsInt`, `HighsStatus`, `HighsModelStatus`,
 `HighsSolution`, `HighsBasis`, `HighsInfo`, ...) keep their names, and so do
 the unchanged upstream types declared beside a renamed class
-(`HighsTerminator`, `HighsPrimaDualIntegral`), the vendored and patched
+(`HighsTerminator`, `HighsPrimaDualIntegral`), the option records beside
+`BeersOptions` (`OptionRecord`, `OptionRecordBool`, `OptionRecordInt`,
+`OptionRecordDouble`, `OptionRecordString`), the vendored and patched
 `HighsDomainChange` that `VariableDomain` uses, and the provenance lines of
 the renamed files, which name the upstream file
 (`highs/mip/HighsMipSolver.cpp`).

@@ -548,7 +548,7 @@ bool load_mpsLine(std::istream& file, HighsVarType& integerVar, HighsInt lmax,
   return true;
 }
 
-HighsStatus writeModelAsMps(const HighsOptions& options,
+HighsStatus writeModelAsMps(const BeersOptions& options,
                             const std::string& filename,
                             const HighsModel& model, const bool free_format) {
   bool warning_found = false;

@@ -115,7 +115,7 @@ bool waitForDecision(const std::atomic<bool>* stop) {
 
 void runCase(bool late) {
   const std::string tag = late ? "late" : "lane";
-  HighsOptions options;
+  BeersOptions options;
   options.output_flag = false;
   options.log_to_console = options.output_flag;
   options.threads = 2;
@@ -312,7 +312,7 @@ bool rowFrom(const EfData& e, const std::vector<double>& duals,
   // The block's cap: the MIP feasibility tolerance (its default here).
   return sdAggregateExtendedFormulationRow(
       log_options, e.idx, e.val, e.lo, e.up, e.n, e.nl, e.nrow_base, duals,
-      e.lower, e.upper, HighsOptions().mip_feasibility_tolerance, inds, vals,
+      e.lower, e.upper, BeersOptions().mip_feasibility_tolerance, inds, vals,
       rhs);
 }
 
@@ -326,7 +326,7 @@ bool rowFrom(const EfData& e, const std::vector<double>& duals,
 // basis is installed.
 void runEfCase(bool late) {
   const std::string tag = late ? "EF late" : "EF";
-  HighsOptions options;
+  BeersOptions options;
   options.output_flag = false;
   options.log_to_console = options.output_flag;
   options.threads = 2;
@@ -426,7 +426,7 @@ void runEfCase(bool late) {
 // runs, and the dual's work is booked on its account as without the race.
 void runNoRaceCase() {
   const std::string tag = "no race";
-  HighsOptions options;
+  BeersOptions options;
   options.output_flag = false;
   options.log_to_console = options.output_flag;
   options.threads = 2;
@@ -478,7 +478,7 @@ void runNoRaceCase() {
 //           work is booked as before, the lanes' is not.
 void runDualWinCase(bool nobody) {
   const std::string tag = nobody ? "nobody" : "dual";
-  HighsOptions options;
+  BeersOptions options;
   options.output_flag = false;
   options.log_to_console = options.output_flag;
   options.threads = 2;

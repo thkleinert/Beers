@@ -67,10 +67,6 @@ No structural item is open.
   `beers/presolve`). The member files merge into the class's files or are
   named by concern. The class names follow the rule in
   `third_party/highs/VENDORED.md` ("Names of the classes of HiGHS origin").
-- **The options class's name.** The registered options, with the settings
-  history a solve reads, are the one options class (`HighsOptions`,
-  `Solver::Options`); its name becomes `BeersOptions` through the rename
-  map.
 
 ## Tests (`beers/check`)
 

@@ -37,7 +37,7 @@ export function GET() {
     "## Options",
     "",
     "Set with `-o name=value`, `--options-file <path>` or `--preset <name>` (presets: `literature`).",
-    "A program sets them with `setOptionValue(name, value)` on `beers::core::Solver::Options` (C++) or `beers_set_option` (C); a refused setting fails the solve.",
+    "A program sets them with `setOptionValue(name, value)` on `beers::core::Solver::Options` (C++; the class `BeersOptions`, header `beers/lp_data/BeersOptions.h`) or `beers_set_option` (C); a refused setting fails the solve.",
     "Format: name (type, default; value under --preset literature if it differs): description.",
     "",
     ...options.map((o) => {

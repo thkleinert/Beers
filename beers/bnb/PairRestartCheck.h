@@ -18,7 +18,7 @@
 
 class BranchAndBound;
 struct BranchAndBoundData;
-struct HighsOptions;
+struct BeersOptions;
 
 namespace beers {
 namespace bnb {
@@ -70,7 +70,7 @@ class PairRestartCheck {
 
   BranchAndBound& mip_;
   BranchAndBoundData* mipdata_;
-  const HighsOptions* options_mip_;
+  const BeersOptions* options_mip_;
   // Report in the user's objective sense (the MIP core minimizes).
   const double log_sgn;
   // Incumbent and dual bound at tree start: references for the incumbent

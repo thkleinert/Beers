@@ -315,3 +315,12 @@ token	HPRESOLVE_CHECKED_CALL	PRESOLVER_CHECKED_CALL
 token	PRESOLVE_HIGHS_PRESOLVE_H_	BEERS_PRESOLVE_PRESOLVER_H_
 token	PRESOLVE_HIGHS_POSTSOLVE_STACK_H_	BEERS_PRESOLVE_POSTSOLVE_STACK_H_
 token	hpresolve_compl_time_global	presolver_compl_time_global
+# The options class of the solver (third_party/highs/VENDORED.md, "Names of
+# the classes of HiGHS origin").  The vendored block keeps the spelling
+# lp_data/HighsOptions.h, which reaches the class through the forwarding
+# header at that upstream path.
+file	beers/lp_data/HighsOptions.h	beers/lp_data/BeersOptions.h	outside=third_party/
+file	beers/lp_data/HighsOptions.cpp	beers/lp_data/BeersOptions.cpp
+token	HighsOptionsStruct	BeersOptionsStruct
+token	HighsOptions	BeersOptions	strings
+token	LP_DATA_HIGHS_OPTIONS_H_	BEERS_LP_DATA_BEERS_OPTIONS_H_

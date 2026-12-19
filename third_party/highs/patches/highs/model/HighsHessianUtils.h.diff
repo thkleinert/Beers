@@ -2,7 +2,7 @@
 +++ b/highs/model/HighsHessianUtils.h
 @@ -33,9 +33,6 @@
                               HighsHessian& hessian);
- HighsStatus extractTriangularHessian(const HighsOptions& options,
+ HighsStatus extractTriangularHessian(const BeersOptions& options,
                                       HighsHessian& hessian);
 -void triangularToSquareHessian(const HighsHessian& hessian,
 -                               vector<HighsInt>& start, vector<HighsInt>& index,

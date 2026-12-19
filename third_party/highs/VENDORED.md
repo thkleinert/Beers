@@ -104,7 +104,7 @@ Below the threshold:
 |---|---|---|---:|---|
 | `Highs` | `beers/lp_data/Highs.h`, `Highs.cpp`, `HighsInterface.cpp` | `SolverBilevelMembers.cpp`, `SolverSimplexMembers.cpp` | 19 % | keeps `Highs` |
 | `HighsLp` | `beers/lp_data/HighsLp.h` | none | 14 % | keeps `HighsLp` |
-| `HighsOptions` (with `OptionRecord*`) | `beers/lp_data/HighsOptions.{h,cpp}` | none | 5 % | becomes `BeersOptions` by a decision of its own: the solver has one options class, which takes in the settings of `beers::core::Options`; until that change is made the class carries its HiGHS name |
+| `HighsOptions` (with `OptionRecord*`) | `beers/lp_data/BeersOptions.{h,cpp}` | none | 5 % | `BeersOptions`, with its base `BeersOptionsStruct`, by a decision of its own: it is the solver's one options class, the registered options with the settings history a bilevel solve reads (`Solver::Options`) |
 
 Two notes on the measure: member functions that sit in a file of another
 concern are not counted (the five `HighsSearch` members in
@@ -118,7 +118,9 @@ helpers, counted whole like every member file (without it the share of
 The value types (`HighsInt`, `HighsStatus`, `HighsModelStatus`,
 `HighsSolution`, `HighsBasis`, `HighsInfo`, ...) keep their names, and so do
 the unchanged upstream types declared beside a renamed class
-(`HighsTerminator`, `HighsPrimaDualIntegral`), the vendored and patched
+(`HighsTerminator`, `HighsPrimaDualIntegral`), the option records beside
+`BeersOptions` (`OptionRecord`, `OptionRecordBool`, `OptionRecordInt`,
+`OptionRecordDouble`, `OptionRecordString`), the vendored and patched
 `HighsDomainChange` that `VariableDomain` uses, and the provenance lines of
 the renamed files, which name the upstream file
 (`highs/mip/HighsMipSolver.cpp`).
@@ -410,9 +412,23 @@ Generated from the map: the rows that change at least one vendored file.
 | file | `beers/presolve/HighsPostsolveStack.h` | `beers/presolve/PostsolveStack.h` | - | 2 |
 | token | `HPresolve` | `Presolver` | strings | 4 |
 | token | `HighsPostsolveStack` | `PostsolveStack` | strings | 6 |
+| token | `HighsOptions` | `BeersOptions` | strings | 55 |
 
 Files verbatim up to the rename map (class R in the manifest):
 
+- `check/TestHighsHessian.cpp`
+- `check/TestLpModification.cpp`
+- `check/TestLpValidation.cpp`
+- `highs/io/Filereader.h`
+- `highs/io/FilereaderLp.cpp`
+- `highs/io/FilereaderLp.h`
+- `highs/io/FilereaderMps.cpp`
+- `highs/io/FilereaderMps.h`
+- `highs/io/HMPSIO.cpp`
+- `highs/io/HMPSIO.h`
+- `highs/lp_data/HighsInfoDebug.h`
+- `highs/lp_data/HighsSolutionDebug.cpp`
+- `highs/lp_data/HighsSolutionDebug.h`
 - `highs/mip/HighsFeasibilityJump.cpp`
 - `highs/mip/HighsModkSeparator.h`
 - `highs/mip/HighsPathSeparator.h`
@@ -420,6 +436,11 @@ Files verbatim up to the rename map (class R in the manifest):
 - `highs/mip/HighsRedcostFixing.h`
 - `highs/mip/HighsTableauSeparator.h`
 - `highs/presolve/HPresolveTest.cpp`
+- `highs/simplex/HApp.h`
+- `highs/simplex/HSimplexDebug.cpp`
+- `highs/simplex/HSimplexDebug.h`
+- `highs/simplex/HSimplexNlaDebug.cpp`
+- `highs/simplex/SimplexStruct.h`
 
 ## Forwarding headers
 
@@ -427,7 +448,7 @@ Files at the upstream path of a forked file whose whole content is one include o
 
 - `highs/Highs.h` includes `beers/lp_data/Highs.h`
 - `highs/lp_data/HighsLp.h` includes `beers/lp_data/HighsLp.h`
-- `highs/lp_data/HighsOptions.h` includes `beers/lp_data/HighsOptions.h`
+- `highs/lp_data/HighsOptions.h` includes `beers/lp_data/BeersOptions.h`
 
 ## Files from v1.16.0
 

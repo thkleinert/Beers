@@ -52,7 +52,7 @@ using namespace beers::bnb;
 using std::fabs;
 
 BranchAndBound::BranchAndBound(HighsCallback& callback,
-                               const HighsOptions& options, const HighsLp& lp,
+                               const BeersOptions& options, const HighsLp& lp,
                                const HighsSolution& solution, bool submip,
                                HighsInt submip_level)
     : callback_(&callback),
@@ -858,7 +858,7 @@ void BranchAndBound::callbackGetCutPool() const {
 
 std::array<char, 128> getGapString(const double gap_,
                                    const double primal_bound_,
-                                   const HighsOptions* options_mip_) {
+                                   const BeersOptions* options_mip_) {
   std::array<char, 128> gapString = {};
   if (gap_ == kHighsInf)
     std::strcpy(gapString.data(), "inf");

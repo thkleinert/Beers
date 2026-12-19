@@ -15,7 +15,7 @@
 #include <vector>
 
 #include <beers/core/status_codes.hpp>
-#include <beers/lp_data/HighsOptions.h>
+#include <beers/lp_data/BeersOptions.h>
 #include <beers/padm/relaxation_mode.h>
 
 namespace beers
@@ -57,10 +57,10 @@ namespace beers
     public:
       using Problem = KktReformulation;
       // The run's settings: the registered options, set through
-      // HighsOptions::setOptionValue (its settings history is what the
+      // BeersOptions::setOptionValue (its settings history is what the
       // solve reads; solver_options.md, "The options object").  A solve
       // that sets neither runs on one thread with a time limit of 3600 s.
-      using Options = HighsOptions;
+      using Options = BeersOptions;
 
       // The types of KktReformulation::Real, ::Index and ::Count
       // (checked in solver.cpp).

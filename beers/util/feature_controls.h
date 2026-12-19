@@ -5,8 +5,8 @@
 ///         list of values) per feature,
 ///         registered as ordinary HiGHS options.
 ///
-///         FeatureControlFields is a base of HighsOptionsStruct, so every
-///         HighsOptions copy (sub-MIPs, saved options) carries the fields,
+///         FeatureControlFields is a base of BeersOptionsStruct, so every
+///         BeersOptions copy (sub-MIPs, saved options) carries the fields,
 ///         and a read site uses the stock form `options_mip_->bilevel_x`.
 ///         The table in beers/lp_data/FeatureControlTable.cpp lists every
 ///         control once: its option record, the banner rows

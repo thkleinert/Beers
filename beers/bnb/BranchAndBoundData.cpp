@@ -2783,7 +2783,7 @@ restart:
                  beers::util::log_title("Root").c_str());
     beers::util::log_phase_begin();
     display_.bnb_block_open_ = true;
-    const HighsOptions& mo = *mipsolver.options_mip_;
+    const BeersOptions& mo = *mipsolver.options_mip_;
     if (beers::util::live_rows_enabled() && mo.output_flag &&
         mo.log_to_console) {
       std::string what;
@@ -3256,7 +3256,7 @@ restart:
 }
 
 bool BranchAndBoundData::checkLimits(int64_t nodeOffset) const {
-  const HighsOptions& options = *mipsolver.options_mip_;
+  const BeersOptions& options = *mipsolver.options_mip_;
 
   // This MIP instance may have been terminated
   if (terminatorActive())

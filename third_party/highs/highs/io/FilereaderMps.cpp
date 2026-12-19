@@ -18,7 +18,7 @@
 
 using free_format_parser::HMpsFF;
 
-FilereaderRetcode FilereaderMps::readModelFromFile(const HighsOptions& options,
+FilereaderRetcode FilereaderMps::readModelFromFile(const BeersOptions& options,
                                                    const std::string filename,
                                                    HighsModel& model) {
   HighsLp& lp = model.lp_;
@@ -77,7 +77,7 @@ FilereaderRetcode FilereaderMps::readModelFromFile(const HighsOptions& options,
   return return_code;
 }
 
-HighsStatus FilereaderMps::writeModelToFile(const HighsOptions& options,
+HighsStatus FilereaderMps::writeModelToFile(const BeersOptions& options,
                                             const std::string filename,
                                             const HighsModel& model) {
   assert(model.lp_.a_matrix_.isColwise());

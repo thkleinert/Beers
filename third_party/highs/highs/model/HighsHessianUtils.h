@@ -18,20 +18,20 @@
 #include "model/HighsHessian.h"
 
 // class HighsHessian;
-// class HighsOptions;
+// class BeersOptions;
 
 using std::vector;
 
-HighsStatus assessHessian(HighsHessian& hessian, const HighsOptions& options);
-HighsStatus assessHessianDimensions(const HighsOptions& options,
+HighsStatus assessHessian(HighsHessian& hessian, const BeersOptions& options);
+HighsStatus assessHessianDimensions(const BeersOptions& options,
                                     HighsHessian& hessian);
-void completeHessianDiagonal(const HighsOptions& options,
+void completeHessianDiagonal(const BeersOptions& options,
                              HighsHessian& hessian);
-bool okHessianDiagonal(const HighsOptions& options, HighsHessian& hessian,
+bool okHessianDiagonal(const BeersOptions& options, HighsHessian& hessian,
                        const ObjSense sense = ObjSense::kMinimize);
-HighsStatus normaliseHessian(const HighsOptions& options,
+HighsStatus normaliseHessian(const BeersOptions& options,
                              HighsHessian& hessian);
-HighsStatus extractTriangularHessian(const HighsOptions& options,
+HighsStatus extractTriangularHessian(const BeersOptions& options,
                                      HighsHessian& hessian);
 void completeHessian(const HighsInt full_dim, HighsHessian& hessian);
 

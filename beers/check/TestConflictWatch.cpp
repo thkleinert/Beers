@@ -60,7 +60,7 @@ HighsDomainChange atLeast(HighsInt col, double val) {
 int main() {
   using beers_test::check;
   HighsCallback callback(nullptr);
-  HighsOptions options;
+  BeersOptions options;
   options.output_flag = false;
   HighsLp lp = model();
   HighsSolution solution;

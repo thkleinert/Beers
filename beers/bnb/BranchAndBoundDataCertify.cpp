@@ -526,7 +526,7 @@ std::unique_ptr<BeersObjectLp> newRepairLp(
   // The repair LP is a routed LP: its cold solve carries the cold hint
   // (with bilevel_node_lp_cold_solves), its re-solves the auxiliary hint
   // (solve_repair), tallied in the repair row.
-  const HighsOptions& options = *mipsolver.options_mip_;
+  const BeersOptions& options = *mipsolver.options_mip_;
   std::unique_ptr<BeersObjectLp> lp(new BeersObjectLp());
   lp->setUpRouted(options);
   // The node route alone: the repair LP carries no cleanup hint.

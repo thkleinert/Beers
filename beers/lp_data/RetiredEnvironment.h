@@ -40,7 +40,7 @@ namespace beers {
   std::string renamed_environment_name(const std::string& name);
 
   /// The usage-error line of an option setting the options refuse
-  /// (HighsOptions::setOptionValue returned kError): for an option that
+  /// (BeersOptions::setOptionValue returned kError): for an option that
   /// Beers added under the mip_ prefix, the name of its bilevel_ option;
   /// otherwise "Error: option: unknown option name or invalid value in
   /// 'name=value'.".  Ends with a newline.

@@ -157,7 +157,7 @@
 -}
 -
 -// Decide whether to use the HiPO IPM solver
--bool useHipo(const HighsOptions& options,
+-bool useHipo(const BeersOptions& options,
 -             const std::string& specific_solver_option, const HighsLp& lp,
 -             const bool logging) {
 -  // specific_solver_option wll be "solver", "mip_lp_solver" or

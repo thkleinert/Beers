@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "beers/bnb/PairRestartCheck.h"
-#include "beers/lp_data/HighsOptions.h"
+#include "beers/lp_data/BeersOptions.h"
 #include "beers/bnb/BranchAndBound.h"
 #include "beers/bnb/BranchAndBoundData.h"
 #include "beers/bnb/TreeWorker.h"
@@ -56,7 +56,7 @@ class TreeSearchDriver {
   // Same names as the BranchAndBound members the moved code reads, so the
   // moved statements are byte-for-byte the old ones.
   BranchAndBoundData* mipdata_;
-  const HighsOptions* options_mip_;
+  const BeersOptions* options_mip_;
   const HighsLp* model_;
   HighsTimer& timer_;
   HighsProfiling* profiling_;
