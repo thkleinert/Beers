@@ -215,6 +215,16 @@ static void test_retired() {
           std::string(name) + ": not reported as a name that is not a setting: " +
               m);
   }
+  // The node-PADM frequency's former test variable names its option.
+  {
+    setenv("BEERS_TEST_PADM_NODE_FREQ", "1", 1);
+    const std::string m = beers::retired_environment_error();
+    unsetenv("BEERS_TEST_PADM_NODE_FREQ");
+    check(m.find("BEERS_TEST_PADM_NODE_FREQ was removed; use the solver "
+                 "option bilevel_padm_node_frequency") != std::string::npos,
+          "BEERS_TEST_PADM_NODE_FREQ: the error does not name the option: " +
+              m);
+  }
   check(beers::renamed_environment_name("HIGHS_USERSOL_NODE_FREQ").empty(),
         "HIGHS_USERSOL_NODE_FREQ is given a new spelling");
 
