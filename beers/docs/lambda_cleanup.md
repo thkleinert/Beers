@@ -317,14 +317,15 @@ the 100k-node dual bound falls from -12361 (w = 1) to -12388..-12400 on
 seeds 0-2, and the 300 s gap is 1.05-1.13x that of w = 1 on all 8 seeds.  The
 gain the weight was introduced for stays at 1.01:
 
-| seed 0 | w = 1 | w = 1.001 | w = 1.01 | w = 1.03 | w = 1.1 (PR head) |
+| seed 0 | w = 1 | w = 1.001 | w = 1.01 | w = 1.03 | w = 1.1 (full bundle) |
 |---|---|---|---|---|---|
 | pg5 dual bound at 100k nodes | -12361.2 | -12361.2 | -12363.7 | -12365.2 | -12399.4 |
 | ic97_potential_0_100 B&B s / nodes | not solved in 300 s (175948 nodes) | 150.1 / 174506 | 63.5 / 76108 | 82.3 / 94072 | 98.8 / 110424 |
 
-(The policy bundle of PR #53 with its PADM floor dropped, except the last column; node counts are deterministic, B&B seconds single runs.)
+(The node-LP policy bundle with its PADM floor dropped, except the last column; node counts are deterministic, B&B seconds single runs.)
 
-The three settings re-measured seed-paired against the base (300 s,
+The three settings re-measured seed-paired against the solver without the
+policy bundle (300 s,
 B&B time or gap at the limit, 5-8 seeds):
 
 | instance | w = 1 | w = 1.01 | w = 1.1 |
@@ -343,7 +344,7 @@ seed.  **The default is 1.1**: it is the setting with the campaign-scale
 measurement base (every engine campaign and the lungo numbers of the policy
 bundle), and pg5's gap is the one seed-robust cost, recorded in
 `measured_negatives.md`.  Multi-seed tables: the pin-node-lp reports on the
-policy bisect and on the review of PR #53.
+policy bisect and on the review of the policy bundle.
 
 ## Per-call cost on small-LP trees
 
@@ -353,10 +354,11 @@ On the small-LP trees (cleanup LPs of 26-365 rows) a solved call costs
 the pick change (23-92 % of calls), with 0-1 gap-zero overlays and no
 infeasibility prune per run.  The per-call update works from the
 incremental pair pass (weights, violated count, extraction, row sides),
-bitwise; it matters on the dense-pair W3 instances (lane 0.76-0.78x on
-sp97ar / sp98ic) and is noise on the tiny LPs.  A fresh worker's first
+bitwise; it matters on the dense-pair instances sp97ar and sp98ic (lane
+0.76-0.78x) and is noise on the tiny LPs.  A fresh worker's first
 call is one cold solve from the slack basis (< 0.5 ms on these trees); on
-the W1 instances no donor basis exists (the root overlay worker is
+the huge-LP instances, whose first calls are long cold starts, no donor
+basis exists (the root overlay worker is
 work-clamped and never optimal on co-100, and a restart changes the
 structure).  Skipping the solve when one pair is violated changes trees
 through the warm-start chain and is not seed-robust (lseu 0.91, enigma-0.5
@@ -439,8 +441,9 @@ nodes at the limit unchanged).
 trees by itself, B&B 1.038 (nodes 1.036, 15 / 22 beyond 2 %): eilB101
 0.821, OR30x100 0.977, 2AP05 0.978, but ic97 1.324 (nodes 1.38),
 plusBCP 1.240, enigma-0.5 1.147, cap6000-0.9 / enigma-0.9 1.05 (other
-trees to the same node cap, plus the lane's extra iterations).  With the knob the dense factor is the pure speed gain
-the small-LP engine iteration round measured, same trees: B&B 0.975, 30 / 0 wins
+trees to the same node cap, plus the lane's extra iterations).  With the knob the dense factor (a dense explicit
+inverse for the lane's small LPs) is a pure speed gain on the same trees:
+B&B 0.975, 30 / 0 wins
 (enigma-0.9 0.900, enigma-0.5 0.933, 2AP05 0.955, general30 0.956); against
 knobs off the pair is 1.012.  The components split (5 losing / winning instances
 x 5 seeds): weights alone 1.070 (ic97 1.31, eilB101 0.82), the tolerance rerank
@@ -515,7 +518,10 @@ cleanup LPs (air05-0.5, cmflsp50) the warm calls past 1000 iterations are
 ordinary node-to-node re-solves (2000-2900 iterations) whose cleaned duals
 change the pick on 97-98 % of them; the lane does them at 0.4-0.5x the
 native cost per iteration.  That is why the floor for warm λ-cleanup
-solves is 5000.
+solves is 5000: seed panel air05-0.5 nodes 1.16 with the gap 8.27 -> 7.90 %,
+cmflsp50 nodes 1.33, co-100's overlay incumbent kept on 5 / 5 seeds
+(measured where a solve past the count was finished by the built-in
+simplex).
 
 In that configuration, on the huge LPs (nursesched-medium, s250r10,
 supportcase6) every call past the count was a cold start whose native
