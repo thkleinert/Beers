@@ -28,7 +28,7 @@
 #include "lp_data/HConst.h"
 #include "mip/HighsCutGeneration.h"
 #include "mip/HighsDomainChange.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "beers/bnb/HighsSearch.h"
 
 using namespace beers::bnb;
@@ -142,7 +142,7 @@ const std::vector<double>* HighsSearch::completeLeafLambda(
   // about joint feasibility, so it is re-derived at the point's fixed
   // primal part (model bounds, minimal violation) before the point may be
   // claimed as a leaf.
-  HighsMipSolverData& mipdata = *mipsolver.mipdata_;
+  BranchAndBoundData& mipdata = *mipsolver.mipdata_;
   LambdaCleanup& lc = *mipdata.lambda_cleanup_;
   if (lc.built) {
     if (!completionWorker_)
@@ -239,7 +239,7 @@ void HighsSearch::tallyLambdaProbeLpWork(
 HighsSearch::PinRoundExit HighsSearch::lambdaProbePinRound(
     const std::vector<double>& point, NodeData& currnode) {
   const bool clean_before = localdom.getChangedCols().empty();
-  const HighsMipSolverData& mipdata = *mipsolver.mipdata_;
+  const BranchAndBoundData& mipdata = *mipsolver.mipdata_;
   const HighsInt npin = lambdaProbeNode(
       *mipdata.lambda_probe_, mipdata.pairModelView(), *lambdaProbeWorker_,
       localdom, point, currnode.domgchgStackPos);

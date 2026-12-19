@@ -84,6 +84,9 @@ def preset_row(out):
 out = run([], env={"HBS_LAMBDA_PROBE": "0"}, code=1)
 assert "HBS_LAMBDA_PROBE is no longer read" in out, out
 assert "option bilevel_lambda_probing" in out, out
+out = run([], env={"BEERS_VERBOSE": "1"}, code=1)
+assert ("BEERS_VERBOSE was removed; use the solver option bilevel_verbose"
+        in out), out
 out = run([], env={"HBS_PLUNGE": "100"}, code=1)
 assert "HBS_PLUNGE was removed" in out, out
 out = run([], env={"HBS_DETERMINISTIC": "0"}, code=1)

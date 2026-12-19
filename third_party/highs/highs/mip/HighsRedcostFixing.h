@@ -19,7 +19,7 @@
 #include "mip/HighsDomainChange.h"
 
 class HighsDomain;
-class HighsMipSolver;
+class BranchAndBound;
 class HighsLpRelaxation;
 
 class HighsRedcostFixing {
@@ -28,17 +28,17 @@ class HighsRedcostFixing {
 
  public:
   std::vector<std::pair<double, HighsDomainChange>> getLurkingBounds(
-      const HighsMipSolver& mipsolver, const HighsDomain& globaldom) const;
+      const BranchAndBound& mipsolver, const HighsDomain& globaldom) const;
 
-  void propagateRootRedcost(const HighsMipSolver& mipsolver);
+  void propagateRootRedcost(const BranchAndBound& mipsolver);
 
-  static void propagateRedCost(const HighsMipSolver& mipsolver,
+  static void propagateRedCost(const BranchAndBound& mipsolver,
                                HighsDomain& localdomain, HighsDomain& globaldom,
                                const HighsLpRelaxation& lp,
                                HighsConflictPool& conflictpool,
                                HighsPseudocost& pseudocost, double upper_limit);
 
-  void addRootRedcost(const HighsMipSolver& mipsolver,
+  void addRootRedcost(const BranchAndBound& mipsolver,
                       const std::vector<double>& lpredcost, double lpobjective);
 };
 

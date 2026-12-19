@@ -5,11 +5,11 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "mip/feasibilityjump.hh"
 #include "util/HighsSparseMatrix.h"
 
-HighsModelStatus HighsMipSolverData::feasibilityJump() {
+HighsModelStatus BranchAndBoundData::feasibilityJump() {
   // This is the (presolved) model being solved
   const HighsLp* model = this->mipsolver.model_;
   const HighsLogOptions& log_options = mipsolver.options_mip_->log_options;
@@ -57,7 +57,7 @@ HighsModelStatus HighsMipSolverData::feasibilityJump() {
                               !std::isnan(upper);
     if (!legal_bounds) {
       highsLogUser(log_options, HighsLogType::kInfo,
-                   "HighsMipSolverData::feasibilityJump() has detected "
+                   "BranchAndBoundData::feasibilityJump() has detected "
                    "infeasible/illegal bounds [%g, %g] for "
                    "column %d: MIP is infeasible\n",
                    lower, upper, int(col));

@@ -13,9 +13,9 @@
 
 #include "beers/node/default_node_relaxation.h"
 #include "io/HighsIO.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
-#include "beers/bnb/HighsMipWorker.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
+#include "beers/bnb/TreeWorker.h"
 
 namespace beers {
 
@@ -55,7 +55,7 @@ std::vector<std::string> registeredNodeRelaxations() {
 
 std::unique_ptr<NodeRelaxation> createNodeRelaxation(
     const NodeRelaxationSetup& setup) {
-  const HighsMipSolver& mipsolver = setup.worker.getMipSolver();
+  const BranchAndBound& mipsolver = setup.worker.getMipSolver();
   const std::string& name = mipsolver.options_mip_->bilevel_node_relaxation;
   const bool pairs = mipsolver.model_->bilevel_.hasComplementarityPairs();
   if (name != kDefaultName && !mipsolver.submip && pairs) {

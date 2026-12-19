@@ -624,7 +624,7 @@ namespace beers
       // kSolveError is a DIAGNOSED outcome, not an opaque failure: the MIP
       // solver sets it when the solution it would otherwise have reported as
       // optimal violates a complementarity pair of the original model (see
-      // HighsMipSolver::cleanupSolve).  highsStatusFromHighsModelStatus maps
+      // BranchAndBound::cleanupSolve).  highsStatusFromHighsModelStatus maps
       // every *Error model status to HighsStatus::kError, so letting
       // hgs_check throw here would replace the solver's own verdict with
       // "the solver returned an error status" and skip the solving report

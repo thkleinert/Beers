@@ -14,7 +14,7 @@
 #define HIGHS_DEBUG_SOL_H_
 
 class HighsDomain;
-class HighsMipSolver;
+class BranchAndBound;
 class HighsLp;
 class HighsLpRelaxation;
 
@@ -29,7 +29,7 @@ class HighsLpRelaxation;
 #include <unordered_map>
 
 struct HighsDebugSol {
-  const HighsMipSolver* mipsolver;
+  const BranchAndBound* mipsolver;
   double debugSolObjective;
   std::vector<double> debugOrigSolution;
   std::vector<double> debugSolution;
@@ -44,7 +44,7 @@ struct HighsDebugSol {
   std::unordered_map<const HighsDomain*, std::multiset<HighsDomainChange>>
       conflictingBounds;
 
-  HighsDebugSol(HighsMipSolver& mipsolver);
+  HighsDebugSol(BranchAndBound& mipsolver);
 
   // Rebuild debugSolRowActivity when the model's row count no longer matches
   // it (presolve, a restart, or appended SD root rows).  Cheap no-op otherwise.
@@ -119,7 +119,7 @@ struct HighsDebugSol {
 
 #else
 struct HighsDebugSol {
-  HighsDebugSol(HighsMipSolver&) {}
+  HighsDebugSol(BranchAndBound&) {}
 
   void ensureRowActivities() const {}
 

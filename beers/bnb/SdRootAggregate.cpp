@@ -25,7 +25,7 @@
 #include "beers/bnb/CutSafety.h"
 #include "beers/bnb/HighsLpRelaxation.h"
 #include "beers/bnb/CutSense.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 namespace beers {
 namespace bnb {
@@ -837,7 +837,7 @@ LpSolveResult sdBlockLpRaceAnswer(BeersObjectLp& lp,
 // the global domain, and the assignment destroys the old domain's pool
 // propagators; without the registration the tree would run without cut and
 // conflict propagation for the rest of the solve.
-static void rebuildGlobalDomainWithPools(HighsMipSolverData& mipdata) {
+static void rebuildGlobalDomainWithPools(BranchAndBoundData& mipdata) {
   mipdata.setupDomainPropagation();
   mipdata.getDomain().addCutpool(mipdata.getCutPool());
   mipdata.getDomain().addConflictPool(mipdata.getConflictPool());
@@ -885,14 +885,14 @@ static bool sdRootDeliverRow(Highs& h, double lo, std::vector<HighsInt> inds,
   return h.getNumRow() == before + 1;
 }
 
-static void adoptModelWithAppendedRows(HighsMipSolverData& mipdata,
+static void adoptModelWithAppendedRows(BranchAndBoundData& mipdata,
                                        const Highs& h) {
   mipdata.presolvedModel = h.getLp();
   mipdata.presolvedModel.ensureColwise();
 }
 
-HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
-  HighsMipSolver& mipsolver = mipdata.mipsolver;
+HighsInt addSdRootAggregateModelRows(BranchAndBoundData& mipdata) {
+  BranchAndBound& mipsolver = mipdata.mipsolver;
   const HighsLogOptions& log_options = mipsolver.options_mip_->log_options;
   if (mipsolver.submip) return 0;
   if (!mipsolver.options_mip_->bilevel_sd_root_block) return 0;

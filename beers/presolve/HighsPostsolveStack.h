@@ -967,7 +967,7 @@ class HighsPostsolveStack {
       // columns, dual fixing, forcing-row fixings, the complementarity
       // member empty-column rule), or any expression composed from one.
       // Consumers that map presolved BOUNDS back to the ORIGINAL space
-      // (HighsMipSolverData::computeEffectiveOrigBounds) must not treat a
+      // (BranchAndBoundData::computeEffectiveOrigBounds) must not treat a
       // chosen value as a bound of the original feasible set; consumers
       // that only need an identity in presolved space (remapSdTemplate) may
       // ignore the flag.

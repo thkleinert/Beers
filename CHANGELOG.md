@@ -124,6 +124,22 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   setting has no `Overrides` row: the banner's own rows show it (`-o random_seed=N` gives the `Random seed` row, `presolve`
   has none). A run that sets no time limit and no thread count has 3600 s
   and one thread, as before.
+- `core::Options::verbose(bool)` appends the option `bilevel_verbose` to
+  the settings list (`verbose(false)` appends `off`), so a later setting of
+  the option by name wins; `-V` takes its place in the command line's
+  order, and the last of `-V` and `-o bilevel_verbose` wins.
+- The branch-and-bound classes of HiGHS origin drop "Highs" from their
+  names, with no compatibility alias: `HighsMipSolver` is `BranchAndBound`
+  (header `beers/bnb/BranchAndBound.h`, was `beers/bnb/HighsMipSolver.h`),
+  `HighsMipSolverData` is `BranchAndBoundData` (`BranchAndBoundData.h`, was
+  `HighsMipSolverData.h`) and `HighsMipWorker` is `TreeWorker`
+  (`TreeWorker.h`, was `HighsMipWorker.h`); `MipSolverDataTypes.h` and
+  `MipSolverHelpers.h` are `BranchAndBoundDataTypes.h` and
+  `BranchAndBoundHelpers.h`. The installed headers under
+  `include/beers/bnb/` carry the new names; an install over an older prefix
+  leaves the old copies in place. Log messages that name a class use the
+  new names. The rename map's file rows keep the base name inside an
+  upstream path (`highs/mip/HighsMipSolver.cpp`).
 - `-P` (`--padm`) values other than `off` and `improve` are a usage error
   (`Invalid -P '<value>': expected off or improve`, exit 1); they were
   accepted and changed nothing.

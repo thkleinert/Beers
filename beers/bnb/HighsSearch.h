@@ -20,25 +20,25 @@
 #include "beers/bnb/HighsDomain.h"
 #include "beers/node/node_relaxation.h"
 #include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipWorker.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/TreeWorker.h"
 #include "beers/bnb/HighsNodeQueue.h"
 #include "mip/HighsPseudocost.h"
 #include "beers/bnb/HighsSeparation.h"
 #include "presolve/HighsSymmetry.h"
 #include "util/HighsHash.h"
 
-class HighsMipSolver;
-class HighsMipWorker;
+class BranchAndBound;
+class TreeWorker;
 class HighsImplications;
 class HighsCliqueTable;
 #include "beers/bnb/Forward.h"
 
 class HighsSearch {
  public:
-  HighsMipWorker& mipworker;
+  TreeWorker& mipworker;
 
-  const HighsMipSolver& mipsolver;
+  const BranchAndBound& mipsolver;
   // The joint LP of the node relaxation (relaxation_->jointLp()), kept in
   // step with relaxation_ by setRelaxation.
   HighsLpRelaxation* lp;
@@ -56,7 +56,7 @@ class HighsSearch {
   bool inbranching;
   bool inheuristic;
   // MipSolutionSource of this search's incumbents while inheuristic.  Not
-  // initialised here: the enum lives in HighsMipSolverData.h, which includes
+  // initialised here: the enum lives in BranchAndBoundData.h, which includes
   // THIS header, so the constant is not visible at this point.  Set to
   // kSolutionSourceHeuristic in the constructor.
   int heuristic_source;
@@ -306,7 +306,7 @@ class HighsSearch {
   bool orbitsValidInChildNode(const HighsDomainChange& branchChg) const;
 
  public:
-  HighsSearch(HighsMipWorker& mipworker, HighsPseudocost& pseudocost);
+  HighsSearch(TreeWorker& mipworker, HighsPseudocost& pseudocost);
   ~HighsSearch();
 
   double getCutoffBound() const;
@@ -397,7 +397,7 @@ class HighsSearch {
   // node it installed (HighsNodeQueue::emplaceLocalNode's units)
   HighsInt queueFrozenBranchings_ = 0;
 
-  void flushStatistics(HighsMipSolver& mipsolver);
+  void flushStatistics(BranchAndBound& mipsolver);
 
   void installNode(HighsNodeQueue::OpenNode&& node);
 
@@ -466,7 +466,7 @@ class HighsSearch {
   HighsSymmetries& getSymmetries() const;
 
   // `rejected`: set to true iff the point was rejected by the
-  // original-space check (HighsMipSolverData::transformNewIntegerFeasibleSolution).
+  // original-space check (BranchAndBoundData::transformNewIntegerFeasibleSolution).
   bool addIncumbent(const std::vector<double>& sol, double solobj,
                     const int solution_source,
                     const bool print_display_line = true,

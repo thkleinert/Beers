@@ -313,7 +313,7 @@ void AsyncTreeSearch::plunge(HighsInt i) {
                       .count();
     }
   } busy_timer(mipdata_->counters_.worker_busy_time_, i);
-  HighsMipWorker& worker = W[i];
+  TreeWorker& worker = W[i];
   driver_.evaluateNode(i);
   if (!driver_.pruneNode(i) && !worker.search_ptr_->checkLocalLimits() &&
       !driver_.separateAndStoreBasis(i)) {
@@ -642,7 +642,7 @@ void AsyncTreeSearch::pauseAndSync() {
 
 void AsyncTreeSearch::recountRetained() {
   double retained = 0;
-  for (const HighsMipWorker& w : W)
+  for (const TreeWorker& w : W)
     retained += double(w.getLpRelaxation().retainedBytes());
   mipdata_->limits_.async_retained_bytes_.store(int64_t(retained),
                                                 std::memory_order_relaxed);

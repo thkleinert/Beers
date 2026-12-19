@@ -280,7 +280,7 @@ struct LambdaProbeWorker {
 // applied; the probes' own bound changes are undone.  The caller re-evaluates
 // the node on a pin and prunes it when a pin left the domain infeasible.
 // The probe reads the model, the pair valuation and feastol through `view`
-// (HighsMipSolverData::pairModelView) and the dual-column map through
+// (BranchAndBoundData::pairModelView) and the dual-column map through
 // `probe`; its bound changes go through `localdom`, whose propagation reads
 // the MIP solver the domain belongs to.
 HighsInt lambdaProbeNode(const LambdaProbe& probe, const PairModelView& view,

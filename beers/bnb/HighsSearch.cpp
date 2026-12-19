@@ -19,7 +19,7 @@
 #include "lp_data/HConst.h"
 #include "mip/HighsCutGeneration.h"
 #include "mip/HighsDomainChange.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 using namespace beers::bnb;
 
@@ -28,7 +28,7 @@ static bool beersBnbTrace() {
   return on;
 }
 
-HighsSearch::HighsSearch(HighsMipWorker& mipworker, HighsPseudocost& pseudocost)
+HighsSearch::HighsSearch(TreeWorker& mipworker, HighsPseudocost& pseudocost)
     : mipworker(mipworker),
       mipsolver(mipworker.getMipSolver()),
       lp(nullptr),
@@ -52,7 +52,7 @@ HighsSearch::HighsSearch(HighsMipWorker& mipworker, HighsPseudocost& pseudocost)
   // setDomainChangeStack overwrites the infeasibility flag, so a global domain
   // that is ALREADY infeasible would silently become feasible here.  Upstream
   // guarded that with `assert(!localdom.infeasible())`, i.e. it assumed the
-  // case never arises -- but it does: HighsMipSolver::run calls resetSearch()
+  // case never arises -- but it does: BranchAndBound::run calls resetSearch()
   // on the master worker after the root phase, and root propagation against
   // the objective cutoff can prove that nothing better than the incumbent
   // exists, which IS an infeasible global domain.  (hp1.dat-100 reaches here
@@ -771,7 +771,7 @@ double HighsSearch::openNodesToQueue(HighsNodeQueue& nodequeue,
   return abandoned_lb;
 }
 
-void HighsSearch::flushStatistics(HighsMipSolver& mipsolver) {
+void HighsSearch::flushStatistics(BranchAndBound& mipsolver) {
   mipsolver.mipdata_->num_nodes += nnodes;
   nnodes = 0;
 

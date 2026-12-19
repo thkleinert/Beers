@@ -73,15 +73,15 @@ since #532 the ledger's allowances contain the share q W ([heuristics.md](heuris
 "The heuristic ledger"), and the solving report prints it (its `Work` row, its
 parts under `-V`). The
 budgets' clock `heur_clock()` still reads `HighsCallbackOutput::synthetic_ticks`,
-the master joint LP alone (`HighsMipSolverData::setCallbackDataOut`).
+the master joint LP alone (`BranchAndBoundData::setCallbackDataOut`).
 
 **How it is booked.** An LP that counts as the solve's own work has a work
 account (`BeersObjectLp::setWorkAccount`); at the end of each solve and before
 each model load it adds the growth of its `accountWork()` (`effort()` plus
 the object's IPX work, `Highs::cumulativeIpxWork`) since its last booking
 (`BeersObjectLp.cpp`, `bookWork`). Nothing is added per simplex iteration, and
-a read of W sums a handful of doubles (`HighsMipSolverData::solveWork`,
-`beers/bnb/MipSolverDataWork.cpp`). A new LP and an LP copy start without an
+a read of W sums a handful of doubles (`BranchAndBoundData::solveWork`,
+`beers/bnb/BranchAndBoundDataWork.cpp`). A new LP and an LP copy start without an
 account, so an LP is in W only where its owner attaches it; the LP copies of
 the heuristics never are.
 
@@ -90,16 +90,16 @@ drift):
 
 | Work | Where it is booked | Unit | Deterministic at `-j 1` | In W |
 |---|---|---|---|---|
-| Joint LP of the master worker: root LP, separation re-solves, strong branching, node LPs, lambda-probe re-solves | `lps[0]`, attached in the `HighsMipSolverData` constructor; its effort is also `synthetic_ticks` (`HighsMipSolverData::setCallbackDataOut`) and the `-V` row `Synthetic ticks` | ticks | yes | yes, `joint` |
+| Joint LP of the master worker: root LP, separation re-solves, strong branching, node LPs, lambda-probe re-solves | `lps[0]`, attached in the `BranchAndBoundData` constructor; its effort is also `synthetic_ticks` (`BranchAndBoundData::setCallbackDataOut`) and the `-V` row `Synthetic ticks` | ticks | yes | yes, `joint` |
 | Joint LPs of the other tree workers | `TreeSearchDriver::createNewWorkers` | ticks | (`-j >= 2` only) | yes, `joint` |
 | Face LPs | `HighsLpRelaxation` face lane (`LpRelaxationFace.cpp`, where `face_.lp` is created); report-only `stats.ticks` there | ticks | yes | yes, `face` |
 | Node lambda clean-up LPs | `DefaultNodeRelaxation::branchingDuals` (attach), `buildWorkerLp` (`LambdaCleanup.cpp`); the lane's report-only `stats_.ticks` (`BeersLpCleanupLane.cpp`) | ticks | yes | yes, `cleanup` |
 | Leaf lambda completions (relaxations without joint duals) | `HighsSearch::completeLeafLambda` | ticks | yes | yes, `completion` |
 | Fallback node LPs (unsolved node, recovery evaluation) | `HighsSearch::branch`'s fresh-LP fallback for an unsolved node, `HighsSearch::recoverWithJointRelaxation` | ticks | yes | yes, `joint` |
 | Recovery IPM of an iteration-limited LP | `HighsLpRelaxation::run`'s IPM recovery | ticks and IPX work | yes | yes, `joint` |
-| Analytic centre (a MIP whose model has no complementarity pairs; in the driver's MIP only when presolve or a restart removed them all) | `HighsMipSolverData::finishAnalyticCenterComputation` adds the solve's IPX work to the master worker's tally | IPX work | yes | yes, `joint` |
-| Complementarity probe LPs (serial, restart check, sniff copies, parallel side workers) | `compl_probe_.lp` where it is created (`MipSolverDataProbe.cpp`), the side workers' tallies added after their join (`RootProbe::runParallelPass`), the sniff copy in `ProbePass`; the probe's admission meter `compl_probe_.total_effort` (`RootProbe::bookEffortAndTime`, the restart check in `MipSolverDataRestart.cpp`) adds propagation work, deterministic mode only | ticks | yes | yes, `probe` |
-| Strong-duality root block LPs (first LP, EF, plain optimum) | `addSdRootAggregateModelRows`; `sd_first_lp_ticks` / `root_seed_ticks_` (`MipSolverDataRoot.cpp`) feed `root_lp_.firstlp_ticks_` | ticks | yes | yes, `sd_root` |
+| Analytic centre (a MIP whose model has no complementarity pairs; in the driver's MIP only when presolve or a restart removed them all) | `BranchAndBoundData::finishAnalyticCenterComputation` adds the solve's IPX work to the master worker's tally | IPX work | yes | yes, `joint` |
+| Complementarity probe LPs (serial, restart check, sniff copies, parallel side workers) | `compl_probe_.lp` where it is created (`BranchAndBoundDataProbe.cpp`), the side workers' tallies added after their join (`RootProbe::runParallelPass`), the sniff copy in `ProbePass`; the probe's admission meter `compl_probe_.total_effort` (`RootProbe::bookEffortAndTime`, the restart check in `BranchAndBoundDataRestart.cpp`) adds propagation work, deterministic mode only | ticks | yes | yes, `probe` |
+| Strong-duality root block LPs (first LP, EF, plain optimum) | `addSdRootAggregateModelRows`; `sd_first_lp_ticks` / `root_seed_ticks_` (`BranchAndBoundDataRoot.cpp`) feed `root_lp_.firstlp_ticks_` | ticks | yes | yes, `sd_root` |
 | Root LP race | `HighsLpRelaxation::raceLp`: in the root LP race only the work of the participant whose answer is used is booked. The dual simplex books its race work into a race-local tally, each lane into its own; the caller that chooses the answer books one of them (`bookRaceWork`, called by `runRootRace` and `addSdRootAggregateModelRows`): the winning lane's (its IPX, crossover and the LP that finishes its basis) to `root_race` when its basis is the answer, else the dual's to its account (`joint` for the root LP, `sd_root` for the first LP and the EF); the other tallies are booked nowhere | ticks and IPX work | (raced at `-j >= 2`; the winner depends on timing) | the used answer's only: `root_race` holds the work of lanes whose basis was used |
 | Completion (greedy) | `BilevelGreedy::ticks_used` | auxiliary clock | yes | no (heuristic) |
 | Polish | `BilevelRounding::effort_used` | auxiliary clock | yes | no |
@@ -107,10 +107,10 @@ drift):
 | DVS | its work model (`DualVertexSearch::effort`) | model | yes | no |
 | CLNS | its work model (`HighsPrimalHeuristics::complementarityLns`, `clns_effort_`) | model | yes | no |
 | User heuristics and their services | their accounts, `kUserCertFixedTicks` (`user_heuristic_host.h`) | ticks + fixed | when the callback is | no |
-| Root lambda overlay | its clean-up worker's ticks and the repair LP's (`HighsMipSolverData::rootLambdaOverlay`) | ticks, booked nowhere | yes | no |
+| Root lambda overlay | its clean-up worker's ticks and the repair LP's (`BranchAndBoundData::rootLambdaOverlay`) | ticks, booked nowhere | yes | no |
 | Stock dives (RENS/RINS dives, CLNS's search) on LP copies | the dive route's `dive_work_charged` (`BeersLpRoute.cpp`) | ticks | yes | no |
 | Stock heuristics | the heuristic ledger's charge of each call (`StockHeuristicScope`, `MipCounters.h`): each sub-MIP's `mip_solve_work` (`beers/util/det_effort.hpp`; the larger of its joint-LP ticks and its LP iterations, repair LPs included, at max(42 000, 1.26 nnz) ticks each) and the call's other LP iterations (dives, rounding LPs) at the same rate; the heuristic LP iteration counter `heuristic_lp_iterations` is reported beside it | ticks (a fit) | at `-j 1` | no |
-| Repair LPs of the acceptance gate | `repair_.ticks_` (`HighsMipSolverData::runCertificationRepair`) | ticks | yes | no |
+| Repair LPs of the acceptance gate | `repair_.ticks_` (`BranchAndBoundData::runCertificationRepair`) | ticks | yes | no |
 
 **IPX and crossover work (issue #560, 2026-12-18).** Until #560 the IPX
 rows above booked nothing: at `-j >= 2` each IPX lane of the root LP race
@@ -266,7 +266,7 @@ the root's spend of them (for N at least O) plus q W.
 
 **When the workers' work becomes visible.** The master worker's tally and the
 solving thread's accounts are current at every read. The other tree workers'
-tallies are copied at sync points (`HighsMipSolverData::syncSolveWork`): at
+tallies are copied at sync points (`BranchAndBoundData::syncSolveWork`): at
 each pause of the asynchronous tree, before the deferred node heuristics run
 (`AsyncTreeSearch::pauseAndSync`), at its end (`AsyncTreeSearch::finish`), at
 the end of each round of the parallel round loop (`TreeSearchDriver::runTask`),

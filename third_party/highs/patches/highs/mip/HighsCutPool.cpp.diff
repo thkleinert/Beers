@@ -76,7 +76,7 @@
  
 @@ -502,8 +549,16 @@
  
- HighsInt HighsCutPool::addCut(const HighsMipSolver& mipsolver, HighsInt* Rindex,
+ HighsInt HighsCutPool::addCut(const BranchAndBound& mipsolver, HighsInt* Rindex,
                                double* Rvalue, HighsInt Rlen, double rhs,
 -                              bool integral, bool propagate,
 -                              bool extractCliques, bool isConflict) {

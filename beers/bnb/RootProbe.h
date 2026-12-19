@@ -28,13 +28,13 @@
 
 class HighsDomain;
 class HighsLpRelaxation;
-class HighsMipSolver;
-struct HighsMipSolverData;
+class BranchAndBound;
+struct BranchAndBoundData;
 
 namespace beers {
 namespace bnb {
 
-// One complementarity root probe (HighsMipSolverData::complementarityRootProbe;
+// One complementarity root probe (BranchAndBoundData::complementarityRootProbe;
 // mechanism and measurements in docs/compl_probe.md): tentatively force one
 // side of each undecided pair on a private copy of the global domain, refute
 // it by propagation or by a private LP copy against the cutoff, and apply the
@@ -55,7 +55,7 @@ namespace bnb {
 // threads run.  The members below are written on the calling thread only.
 class RootProbe {
  public:
-  RootProbe(HighsMipSolverData& mipdata, HighsLpRelaxation* rootlp);
+  RootProbe(BranchAndBoundData& mipdata, HighsLpRelaxation* rootlp);
   HighsInt run();
 
  private:
@@ -91,8 +91,8 @@ class RootProbe {
   void addDeferredSolutions();
 
   // --- The arguments of the probe and the model's pairs.
-  HighsMipSolverData& mipdata;
-  HighsMipSolver& mipsolver;
+  BranchAndBoundData& mipdata;
+  BranchAndBound& mipsolver;
   HighsLpRelaxation* const rootlp;
   const std::vector<ComplementarityPair>& pairs;
   const std::vector<ComplementarityRowPair>& row_pairs;

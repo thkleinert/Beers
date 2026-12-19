@@ -5,18 +5,18 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsMipSolverData written for Beers: the memory stops (the
+// Members of BranchAndBoundData written for Beers: the memory stops (the
 // tree memory limit and the free-memory floor), and the latches of
 // beers::bnb::MipLimits they use.  The members of HiGHS origin are in
-// beers/bnb/HighsMipSolverData.cpp.
+// beers/bnb/BranchAndBoundData.cpp.
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
 
 #include "beers/util/MemoryProbe.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
-bool HighsMipSolverData::memoryStop() const {
+bool BranchAndBoundData::memoryStop() const {
   const HighsOptions& options = *mipsolver.options_mip_;
   if (limits_.memoryStopRaised()) return true;
 
@@ -31,7 +31,7 @@ bool HighsMipSolverData::memoryStop() const {
   // holds even if the estimate is back below the limit here.
   if (options.bilevel_max_tree_memory < kHighsInf) {
     double retained = 0;
-    for (const HighsMipWorker& w : workers) retained += double(w.getLpRelaxation().retainedBytes());
+    for (const TreeWorker& w : workers) retained += double(w.getLpRelaxation().retainedBytes());
     double est_mb =
         (nodequeue.estimatedBytes() +
          double(limits_.async_queue_tally_.estimatedBytes.load(std::memory_order_relaxed)) +
@@ -76,7 +76,7 @@ bool HighsMipSolverData::memoryStop() const {
 // runs on the machine (not deterministic).  One reading per
 // kCheckIntervalSeconds of solve time over all callers (the compare-exchange
 // picks the one that reads); a call between readings costs a clock read.
-bool HighsMipSolverData::freeMemoryFloorReached() const {
+bool BranchAndBoundData::freeMemoryFloorReached() const {
   return limits_.freeMemoryFloorReached(
       mipsolver.options_mip_->bilevel_min_free_memory, mipsolver.timer_);
 }
@@ -108,7 +108,7 @@ bool beers::bnb::MipLimits::freeMemoryFloorReached(
 
 // The status and the warning of the tree memory limit are left to the main
 // thread's memoryStop.
-bool HighsMipSolverData::asyncTreeMemoryReached() const {
+bool BranchAndBoundData::asyncTreeMemoryReached() const {
   return limits_.asyncTreeMemoryReached(
       mipsolver.options_mip_->bilevel_max_tree_memory);
 }

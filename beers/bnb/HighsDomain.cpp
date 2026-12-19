@@ -22,7 +22,7 @@
 #include "mip/HighsConflictPool.h"
 #include "mip/HighsCutPool.h"
 #include "beers/bnb/CutSafety.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "beers/util/env_flag.hpp"
 #include "beers/bnb/PropagationPreTests.h"
 
@@ -97,7 +97,7 @@ struct BoundMoveDelta {
 };
 }  // namespace
 
-HighsDomain::HighsDomain(HighsMipSolver& mipsolver) : mipsolver(&mipsolver) {
+HighsDomain::HighsDomain(BranchAndBound& mipsolver) : mipsolver(&mipsolver) {
   col_lower_ = mipsolver.model_->col_lower_;
   col_upper_ = mipsolver.model_->col_upper_;
   colLowerPos_.assign(mipsolver.numCol(), -1);
@@ -2262,7 +2262,7 @@ void HighsDomain::computeRowActivities() {
   //
   //   * row_lower_/row_upper_ were snapshotted ONCE in the constructor.
   //     runSetup rounds integral rows' bounds AFTER that snapshot
-  //     (ceil/floor at HighsMipSolverData.cpp), so the domain kept the looser
+  //     (ceil/floor at BranchAndBoundData.cpp), so the domain kept the looser
   //     un-rounded values and propagated with them, feeding stale bounds into
   //     the node LP via HighsLpRelaxation::resetToGlobalDomain.
   //     REACHABLE ON THE PRESOLVE-OFF PATH ONLY.  With presolve on, HPresolve

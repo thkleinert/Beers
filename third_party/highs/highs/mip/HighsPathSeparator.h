@@ -14,7 +14,7 @@
 #ifndef MIP_HIGHS_PATH_SEPARATOR_H_
 #define MIP_HIGHS_PATH_SEPARATOR_H_
 
-#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/BranchAndBound.h"
 #include "mip/HighsSeparator.h"
 #include "util/HighsRandom.h"
 
@@ -30,7 +30,7 @@ class HighsPathSeparator : public HighsSeparator {
                           HighsTransformedLp& transLp,
                           HighsCutPool& cutpool) override;
 
-  HighsPathSeparator(const HighsMipSolver& mipsolver)
+  HighsPathSeparator(const BranchAndBound& mipsolver)
       : HighsSeparator(mipsolver, kPathAggrSepaString) {
     randgen.initialise(mipsolver.options_mip_->random_seed);
   }

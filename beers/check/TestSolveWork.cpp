@@ -5,7 +5,7 @@
 // starts without an account, a copyFrom keeps the target's own account, and
 // a detached LP books nothing.  At the MIP level: the master joint LP is
 // attached to the master worker's tally from the start, its solves show up
-// in HighsMipSolverData::solveWork as exactly its effort, and a
+// in BranchAndBoundData::solveWork as exactly its effort, and a
 // copy-constructed HighsLpRelaxation (the heuristics' LP copies) has no
 // tally and adds nothing to W.
 #include <cmath>
@@ -20,8 +20,8 @@
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "TestUtil.hpp"
 #include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 namespace util = beers::util;
 
@@ -85,14 +85,14 @@ static void mipLevel() {
   options.presolve = "off";
   HighsCallback callback(nullptr);
   HighsSolution solution;
-  HighsMipSolver mip(callback, options, owner.getLp(), solution);
+  BranchAndBound mip(callback, options, owner.getLp(), solution);
   HighsProfiling profiling;
   profiling.multi_threaded = false;
   profiling.initialize(mip.timer_, false);
   mip.setProfiling(&profiling);
-  mip.mipdata_.reset(new HighsMipSolverData(mip));
+  mip.mipdata_.reset(new BranchAndBoundData(mip));
   mip.mipdata_->feastol = options.mip_feasibility_tolerance;
-  HighsMipSolverData& md = *mip.mipdata_;
+  BranchAndBoundData& md = *mip.mipdata_;
   HighsLpRelaxation& lp = md.getLp();
   check(lp.workTally() == &md.counters_.solve_work.workers.front(),
         "the master joint LP is not on the master worker's tally");

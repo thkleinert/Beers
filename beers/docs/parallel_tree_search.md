@@ -16,9 +16,9 @@ integer columns remain).  Code: `TreeSearchDriver::run` (`beers/bnb/TreeSearchDr
 workers, per-node steps, sync primitives, restart vote and the barrier loop;
 the driver hands a pair model's tree to the async loop, the class
 `AsyncTreeSearch` in `beers/bnb/AsyncTreeSearch.cpp`, whose header states
-which thread uses each of its members; `HighsMipSolver::run` only
+which thread uses each of its members; `BranchAndBound::run` only
 constructs the driver), plus `async_limits_.upper_` / `async_limits_.publish` in
-`HighsMipSolverData`, the publish in `HighsMipWorker::addIncumbent`, and the
+`BranchAndBoundData`, the publish in `TreeWorker::addIncumbent`, and the
 `min` in `HighsSearch::getUpperLimit` / `getOptimalityLimit`.
 
 **What is shared, and how often.**
@@ -76,7 +76,7 @@ queues or not run at all in this mode.
 **Memory accounting of the frontier** (issue #188).  The open nodes of
 this loop live in the workers' live and public queues, which the main queue's
 accounting does not see.  For the loop's duration every worker queue is
-attached to one shared tally in `HighsMipSolverData`
+attached to one shared tally in `BranchAndBoundData`
 (`HighsNodeQueue::SharedTally`): after each change a queue adds the change of
 its storage estimate and of its footprint to the tally, one relaxed atomic add
 each, by the thread that owns the queue at that moment (the worker for its
@@ -90,7 +90,7 @@ the one-thread warning, also when the stacks the workers dropped at the stop
 brought the estimate back below the limit.  The free-memory floor
 (`bilevel_min_free_memory`) is tested by every worker at each pass of its loop,
 after each plunge and at each idle poll
-(`HighsMipSolverData::freeMemoryFloorReached`): worker 0 runs the pauses,
+(`BranchAndBoundData::freeMemoryFloorReached`): worker 0 runs the pauses,
 where `memoryStop` tests it.  A worker that sees available memory below the
 floor latches the reading and stops the tree; `memoryStop` then sets the
 status and prints the warning.  One reading per 0.25 s of
@@ -167,7 +167,7 @@ counts the open nodes of ALL workers, as one tree.  A worker that hits it
 under the lock copies its own node LP point and depth (a heuristic dive: its
 own LP's column values; the serial search publishes the master LP's point
 there, which differs only for a RENS/RINS dive on a copy of the LP)
-into a queue in `HighsMipSolverData` (one mutex, taken once per K nodes,
+into a queue in `BranchAndBoundData` (one mutex, taken once per K nodes,
 after the copy), and the main thread replays the queue, newest first,
 through the ordinary `Dive` origin (`runDeferredNodeQueries`): at every
 pause of this loop, right after the buffered solutions (the hook's
@@ -317,7 +317,7 @@ later -- so on a pure-pair model the loop is unchanged):
    is kept in the original space), the public queues are cleared (the
    serial restart discards the global queue the same way), the open-node
    display override is reset, and `performRestart()` runs.
-4. *Restart.*  `run()` returns true and `HighsMipSolver::run` takes the
+4. *Restart.*  `run()` returns true and `BranchAndBound::run` takes the
    existing path: root evaluation (root restarts included), a new driver,
    whose constructor destroys the old workers (`destroyOldWorkers`, as after
    a barrier-loop restart) and re-bases the lock-free incumbent limits, the
@@ -523,7 +523,7 @@ builds only; release builds call `wait_for` unchanged.
 ## Status 2026-09-21: reachable again, and two corrections
 
 * **Reachability.** Every mode below needs the HiGHS option `parallel=on`
-  (`HighsMipSolver::getMaxNumWorkers()`), which nothing in the bilevel
+  (`BranchAndBound::getMaxNumWorkers()`), which nothing in the bilevel
   driver set after the environment passthrough for raw HiGHS options was
   culled on 2026-09-11 (`af3c2e732`).  `-j N` alone sets `threads` only.  From
   2026-09-21 a driver flag set it at `-j N` (since 2026-11-19 the option
@@ -538,7 +538,7 @@ builds only; release builds call `wait_for` unchanged.
   `resetGlobalDomain` first makes every worker's global-domain copy
   identical.  The real hazard of a mid-plunge move is that those copies
   DIVERGE between barriers while a queued node's reduced change stack is
-  differential against the donor's copy (`HighsMipSolver.cpp`, the
+  differential against the donor's copy (`BranchAndBound.cpp`, the
   `resetGlobalDomain` comment, now removed with the mode).  That is a synchronisation
   gap -- publish the donor's global-domain delta with the node, or keep one
   shared monotone global domain -- not a property of node transfer.
@@ -589,7 +589,7 @@ globally cutoff-valid; then two copies that differ decode a moved node into
 a subproblem that is larger or smaller by a region containing no improving
 solution -- wasted work at worst, never a lost optimum.
 
-## Deferred parallelization (from HighsMipSolver.cpp, run)
+## Deferred parallelization (from BranchAndBound.cpp, run)
 
 Stay serial (one worker, full plunges) until the instance proves it is long
 enough to be worth parallelizing -- parallel tree search loses on instances
@@ -600,7 +600,7 @@ instances lose on worker setup); plain MIPs keep the upstream behaviour of
 ramping immediately.
 
 
-## Plunge length / barrier interval adaptivity (from HighsMipSolver.cpp, run)
+## Plunge length / barrier interval adaptivity (from BranchAndBound.cpp, run)
 
 The barrier interval (= plunge length) governs how often worker cuts publish
 to the global pool. Short plunge = fresher shared cuts, a big win ONLY when

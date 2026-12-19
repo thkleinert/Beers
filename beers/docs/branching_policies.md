@@ -324,7 +324,7 @@ concurrently, so a strategy reads and writes that state only while holding
 reach an eligible branching node decides (at `-j 1` and in the async tree's serial pre-phase
 that node is fixed; between racing workers it depends on timing, like the async tree itself).
 Statistics are the engine's: `outcome()` is informative only, and the face-LP counters are
-tallied per node and summed per solve (`HighsMipSolverData::compl_branch_point_stats_`). `beers/check/TestComplementarityBranching.cpp` (`compl-branching-point-*`)
+tallied per node and summed per solve (`BranchAndBoundData::compl_branch_point_stats_`). `beers/check/TestComplementarityBranching.cpp` (`compl-branching-point-*`)
 wraps the built-ins to check activation, the point the policy sees, and the fallbacks: a
 wrong-size point, a non-finite point, a false "resolves every pair" claim and a failing
 (unbounded) face LP.

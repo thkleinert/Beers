@@ -2,8 +2,8 @@
 
 #include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 namespace {
 
@@ -40,11 +40,11 @@ void checkRestarts(HighsProfiling& profiling, bool appendInitially,
   options.bilevel_sd_root_block = appendInitially;
   HighsCallback callback(nullptr);
   const HighsSolution start;
-  HighsMipSolver solver(callback, options, original, start);
+  BranchAndBound solver(callback, options, original, start);
   solver.setProfiling(&profiling);
   solver.timer_.start();
   solver.runMipPresolve(-1);
-  HighsMipSolverData& data = *solver.mipdata_;
+  BranchAndBoundData& data = *solver.mipdata_;
   data.getLp().setProfiling(&profiling);
   check(data.sd_root_.sd_root_agg_rows_done == appendInitially &&
             solver.numRow() == (appendInitially ? 2 : 1),
@@ -144,11 +144,11 @@ void checkPairBound(HighsProfiling& profiling) {
   options.presolve_rule_off = HighsInt{1} << kPresolveRuleProbing;
   HighsCallback callback(nullptr);
   const HighsSolution start;
-  HighsMipSolver solver(callback, options, original, start);
+  BranchAndBound solver(callback, options, original, start);
   solver.setProfiling(&profiling);
   solver.timer_.start();
   solver.runMipPresolve(-1);
-  HighsMipSolverData& data = *solver.mipdata_;
+  BranchAndBoundData& data = *solver.mipdata_;
   data.getLp().setProfiling(&profiling);
   check(solver.numRow() == 2 && solver.model_->col_upper_[0] == 10,
         "the SD row is present before the pair-member bound is tightened");
