@@ -123,8 +123,8 @@ no optimum rather than merely not to crash.
 Every file Beers adds is under `beers/`, apart from the repository's meta files. Upstream HiGHS
 lives in `third_party/highs/`, in upstream's own layout: verbatim files, files with a recorded patch, and
 upstream's tests and instances. The HiGHS files Beers changed most are Beers code under
-`beers/lp_data/`, `beers/presolve/` and `beers/bnb/`, with their HiGHS names, because complementarity has to be understood by the MIP
-layer itself; `VENDORED.md` also says which of Beers' changes to HiGHS code are bilevel-specific.
+`beers/lp_data/`, `beers/presolve/` and `beers/bnb/`, because complementarity has to be understood by the MIP
+layer itself; their classes are named by the rule in `VENDORED.md` ("Names of the classes of HiGHS origin"); `VENDORED.md` also says which of Beers' changes to HiGHS code are bilevel-specific.
 The build is the top-level `CMakeLists.txt` with `cmake/`, `beers/CMakeLists.txt` (the library)
 and `beers/app/CMakeLists.txt`.
 

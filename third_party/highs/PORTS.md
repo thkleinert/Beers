@@ -239,7 +239,7 @@ Beers uses.
 | #3124, #3406 | Upstream's parallel MIP worker loop: early termination, parallel MIP on by default | not applicable | The fork has its own asynchronous tree |
 | #3167, #3210, #3300, #3308, #3536, #3341 | `presolve_light` / `presolve_mode` and the presolve initial sweep | skip / not applicable | Off by default upstream at first; the follow-ups change 1.16-only code |
 | #3218, #3246, #3309, #3311, #3334, #3420, #3426, #3347 | Presolve infrastructure: appended rows and columns, rule switches, helper predicates, timers, dead code | skip | Refactors; the useful parts come with the feature that needs them (#3255, #3437) |
-| #3398 | Split `HPresolve.cpp` into 15 files by technique | skip | Behaviour-neutral; every later presolve port must be applied by hand, function by function, because develop keeps one `HPresolve.cpp` |
+| #3398 | Split `HPresolve.cpp` into 15 files by technique | skip | Behaviour-neutral; every later presolve port must be applied by hand, function by function, because develop keeps one `Presolver.cpp` |
 | #3455 | Zero-cost-singleton rule for implied-integer columns | not applicable | Follows #2962 (open); one line if #2962 is ported |
 | #2990 | Single-machine-scheduling cut separator | skip | No such structure in bilevel benchmarks |
 | #3219, #3299, #3329 | Postsolve debug logging, effective LP costs, weakly-dominated switch | skip | Developer or LP-analysis tooling |
