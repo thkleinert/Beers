@@ -244,7 +244,7 @@ SolverHeuristics::setup_root_heuristics(const PadmRootOptions& opts)
       {
         // A heuristic failing must never propagate into the MIP search.
         // This is the ONLY frame between the handlers and
-        // HighsMipSolverData::queryExternalSolution: run_heuristics is a
+        // BranchAndBoundData::queryExternalSolution: run_heuristics is a
         // bare switch and the four handlers all do throwing work
         // (build_models, ensure_padm_problem, build_polish, allocations),
         // so without this an out-of-memory in a heuristic unwinds through

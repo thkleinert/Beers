@@ -36,7 +36,7 @@ inline double complMinViolation(double primal, double dual) {
 // residual side is "zero" when `value` (a column value, or a row activity
 // from calculateRowValuesQuad) lies within `tol` of the pair's reference
 // bound `bound`.  That is tested in exactly the rounded form of the stock
-// bound tests in HighsMipSolver::solutionFeasible (`value < lower - tol`,
+// bound tests in BranchAndBound::solutionFeasible (`value < lower - tol`,
 // `value > upper + tol`), NOT as fabs(bound - value) <= tol: where ulp(bound)
 // exceeds tol (|bound| ~ 1e10 with tol = 1e-6) `bound - tol` rounds to
 // bound - 1 ulp, so the bound form accepts a 1-ulp miss that the residual

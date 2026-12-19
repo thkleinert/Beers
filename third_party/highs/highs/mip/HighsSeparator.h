@@ -30,7 +30,7 @@ class HighsLpRelaxation;
 class HighsTransformedLp;
 class HighsCutPool;
 class HighsLpAggregator;
-class HighsMipSolver;
+class BranchAndBound;
 
 /// Helper class to compute single-row relaxations from the current LP
 /// relaxation by substituting bounds and aggregating rows
@@ -53,7 +53,7 @@ class HighsSeparator {
     return node_depth_ptr_ ? *node_depth_ptr_ : HighsInt{0};
   }
 
-  HighsSeparator(const HighsMipSolver& mipsolver, const std::string& name);
+  HighsSeparator(const BranchAndBound& mipsolver, const std::string& name);
 
   virtual void separateLpSolution(HighsLpRelaxation& lpRelaxation,
                                   HighsLpAggregator& lpAggregator,
@@ -82,7 +82,7 @@ class HighsSeparator {
   }
 
   // Zero the counters once they have been flushed into the aggregate
-  // per-name totals (HighsMipSolverData::sepa_cut_totals_).
+  // per-name totals (BranchAndBoundData::sepa_cut_totals_).
   virtual void resetStats() {
     numCutsFound = 0;
     numCalls = 0;

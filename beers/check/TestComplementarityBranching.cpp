@@ -39,7 +39,7 @@
 #include "beers/lp_iface/LpSolverTypes.h"
 #include "ComplTestModels.hpp"
 #include "beers/bnb/ComplementarityBranching.h"
-#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/BranchAndBound.h"
 #include "mip/HighsPseudocost.h"
 
 using namespace beers::bnb;
@@ -431,7 +431,7 @@ TEST_CASE("compl-branching-pseudocost-fallback", "[compl_branching]") {
   lp.col_upper_.assign(8, 10.0);
   lp.a_matrix_.start_.assign(9, 0);
   HighsSolution solution;
-  HighsMipSolver mipsolver(callback, options, lp, solution);
+  BranchAndBound mipsolver(callback, options, lp, solution);
   HighsPseudocost pseudocost(mipsolver);
   REQUIRE(pseudocost.getAvgPseudocost() == 0.0);
   ctx.pseudocost = &pseudocost;

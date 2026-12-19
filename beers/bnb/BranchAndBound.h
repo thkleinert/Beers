@@ -6,8 +6,8 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/mip/HighsMipSolver.h; modified for Beers.
-#ifndef MIP_HIGHS_MIP_SOLVER_H_
-#define MIP_HIGHS_MIP_SOLVER_H_
+#ifndef BEERS_BNB_BRANCH_AND_BOUND_H_
+#define BEERS_BNB_BRANCH_AND_BOUND_H_
 
 #include <algorithm>
 #include <atomic>
@@ -20,13 +20,13 @@
 #include "beers/lp_data/HighsOptions.h"
 #include "parallel/HighsParallel.h"
 
-struct HighsMipSolverData;
+struct BranchAndBoundData;
 struct MipHeuristicReport;
 class HighsCutPool;
 struct HighsPseudocostInitialization;
 class HighsCliqueTable;
 class HighsImplications;
-class HighsMipWorker;
+class TreeWorker;
 #include "beers/bnb/Forward.h"
 
 struct HighsTerminator {
@@ -43,7 +43,7 @@ struct HighsTerminator {
   void report(const HighsLogOptions log_options) const;
 };
 
-class HighsMipSolver {
+class BranchAndBound {
  public:
   HighsCallback* callback_;
   const HighsOptions* options_mip_;
@@ -64,7 +64,7 @@ class HighsMipSolver {
   HighsInt complementarity_num_violated_ = 0;
   double complementarity_violation_ = 0.0;
   // The following are only to return data to HiGHS, and are set in
-  // HighsMipSolver::cleanupSolve
+  // BranchAndBound::cleanupSolve
   double dual_bound_;
   double primal_bound_;
   double gap_;
@@ -79,7 +79,7 @@ class HighsMipSolver {
   HighsInt submip_level;
   // The solve started from a model with complementarity pairs, or is a
   // sub-MIP of such a solve.  A restart whose presolve removes every pair
-  // clears it (HighsMipSolverData::runSetup).
+  // clears it (BranchAndBoundData::runSetup).
   bool pair_lineage;
   HighsInt max_submip_level;
   // The MIP stops (kIterationLimit) once its LP iterations reach this, and
@@ -98,7 +98,7 @@ class HighsMipSolver {
   const HighsCliqueTable* clqtableinit;
   const HighsImplications* implicinit;
 
-  std::unique_ptr<HighsMipSolverData> mipdata_;
+  std::unique_ptr<BranchAndBoundData> mipdata_;
 
   // The Branch-and-bound block names the tree once per solve.
   bool tree_search_reported_ = false;
@@ -150,11 +150,11 @@ class HighsMipSolver {
     return variableType(col) == HighsVarType::kContinuous;
   }
 
-  HighsMipSolver(HighsCallback& callback, const HighsOptions& options,
+  BranchAndBound(HighsCallback& callback, const HighsOptions& options,
                  const HighsLp& lp, const HighsSolution& solution,
                  bool submip = false, HighsInt submip_level = 0);
 
-  ~HighsMipSolver();
+  ~BranchAndBound();
 
   mutable HighsTimer timer_;
   HighsProfiling* profiling_ = nullptr;
@@ -212,7 +212,7 @@ class HighsMipSolver {
   void initialiseTerminator(HighsInt num_instance_ = 0,
                             HighsInt my_instance_ = kNoThreadInstance,
                             HighsModelStatus* record_ = nullptr);
-  void initialiseTerminator(const HighsMipSolver& mip_solver);
+  void initialiseTerminator(const BranchAndBound& mip_solver);
   bool terminate() const {
     return this->termination_status_ != HighsModelStatus::kNotset;
   }
@@ -258,7 +258,7 @@ class HighsMipSolver {
   // including the [root-timing] diagnostic block and the post-root cut
   // aging.  Returns false when the solve must stop (the caller performs
   // cleanupSolve()).
-  bool runRootRestartPhase(HighsMipWorker& master_worker,
+  bool runRootRestartPhase(TreeWorker& master_worker,
                            HighsInt& root_eval_index,
                            double root_timing_presolve,
                            double root_timing_setup);

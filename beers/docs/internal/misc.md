@@ -88,7 +88,7 @@ that bug is reintroduced.
 
 Correctness verification (min-based, column- AND row-based pairs, plus a
 product-based cross-check) now happens inside the native MIP solver --
-HighsMipSolver::cleanupSolve and the "compl. viol." / product-violation
+BranchAndBound::cleanupSolve and the "compl. viol." / product-violation
 lines in its Solution status report. The wrapper's own guardrail used to
 duplicate a WEAKER version of that check (product-only, and blind to
 row-based pairs via compl_pairs() -- compl_row_pairs_ was never exposed
@@ -161,7 +161,7 @@ complementarity pairs through presolve instead of 1128.
 
 Once presolve has finished and a released row is gone from the reduced model,
 the release-reason information is unrecoverable -- which is why the post-hoc
-check in HighsMipSolverData::remapComplementarityPairs cannot make this call
+check in BranchAndBoundData::remapComplementarityPairs cannot make this call
 and used to warn on every equality-pinned release: 305 false alarms on
 co-100_0_100, and one on weish10/weish11 where row 16 was legitimately pinned
 to [1,1] and then deleted.
@@ -263,7 +263,7 @@ before use. The per-object buffer (only ever grows) removes that. Its only
 internal callers are in setDomainChangeStack, which propagate() never calls,
 so one buffer per domain is safe.
 
-## Retired "model may be relaxed" warning in the row-pair remap (from HighsMipSolverData.cpp, remapComplementarityPairs)
+## Retired "model may be relaxed" warning in the row-pair remap (from BranchAndBoundData.cpp, remapComplementarityPairs)
 
 There used to be a "model may be relaxed" warning on the row-and/or-dual-
 column-gone path, keyed on the dual not being pinned at zero. It could not

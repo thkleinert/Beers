@@ -306,7 +306,7 @@ namespace beers
       Real construction_time() const { return Real(construction_time_); }
 
       // Publish the preparation wall time (total + named phases) onto the
-      // B&B model so HighsMipSolver::cleanupSolve folds it into the solving
+      // B&B model so BranchAndBound::cleanupSolve folds it into the solving
       // report's Timing block.  Call once, right before run_mip.
       void
       publish_prep_time(Real total,

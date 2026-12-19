@@ -20,7 +20,7 @@
 #include "lp_data/HConst.h"
 #include "beers/bnb/HighsDomain.h"
 #include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "util/HighsSplay.h"
 
 #define ESTIMATE_WEIGHT .5

@@ -592,6 +592,16 @@ def build_manifest(root, upstream=None):
                 klass = "P"
         op = "cp" if src in COPIES else "mv"
         rows.append(Row(src, dst, move, klass, upstream, op))
+    # A forked or Beers file of the manifest that is at neither its source
+    # nor its destination was moved or renamed outside the rename map: the
+    # manifest would lose its row (and the provenance its upstream path).
+    have = {r.source for r in rows}
+    lost = sorted(src for src in dests if src not in have)
+    if lost:
+        raise SplitError(
+            "%s: not at its manifest destination %s; move or rename it with "
+            "a row of %s and run the names command" % (
+                lost[0], dests[lost[0]], RENAME_MAP))
     return rows
 
 
@@ -1304,6 +1314,44 @@ NAMES_TEXT_NAMES = {"CMakeLists.txt", ".gitignore"}
 
 
 MAP_KINDS = ("file", "move", "dir", "include", "token")
+# The end of a token: no identifier character follows, and no source
+# suffix (or a brace list of them), which makes it a file name that the
+# file rows rename.
+SOURCE_SUFFIX = r"\.(?:h|hh|hpp|c|cc|cpp)\b|\.\{"
+TOKEN_END = r"(?![A-Za-z0-9_])(?!" + SOURCE_SUFFIX + ")"
+SOURCE_SUFFIX_RE = re.compile(SOURCE_SUFFIX)
+
+
+# The branch whose applied rows count as settled (committed_tokens).
+DEVELOP_REF = "origin/develop"
+MERGE_HINT = (" (a row of develop's map counts as applied once develop is "
+              "merged; a stale origin/develop: git fetch)")
+
+
+def merge_hits(text, new, python, skip):
+    """Starts of the places where the name new stands in the code text, the
+    spans of skip (comments, or literals) aside.  A file name does not count:
+    new followed by a source suffix inside a string literal or on an include
+    line ("beers/bnb/New.h")."""
+    if new not in text:
+        return []
+    pat = re.compile(r"(?<![A-Za-z0-9_:])" + re.escape(new) +
+                     r"(?![A-Za-z0-9_])")
+    lits = None
+    hits = []
+    for m in pat.finditer(text):
+        s = m.start()
+        if any(a <= s < b for a, b in skip):
+            continue
+        if SOURCE_SUFFIX_RE.match(text, m.end()):
+            if lits is None:
+                lits = literal_spans(text, python)
+            line = text[text.rfind("\n", 0, s) + 1:s]
+            if any(a <= s < b for a, b in lits) or \
+                    re.match(r"[ \t]*#[ \t]*include\b", line):
+                continue
+        hits.append(s)
+    return hits
 IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 QUALIFIED_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(::[A-Za-z_][A-Za-z0-9_]*)*$")
 
@@ -1313,7 +1361,9 @@ def read_rename_map(root, missing_ok=False):
 
     kind file:    old and new are paths in one directory; the file is
                   renamed (git mv) and every mention of its base name
-                  follows, inside strings too (include lines are strings).
+                  follows, inside strings too (include lines are strings),
+                  apart from a mention of an upstream path of the manifest
+                  (highs/mip/X.cpp names the upstream file).
     kind move:    old and new are paths in different directories; the file
                   moves (git mv), every include line that reaches it is
                   spelled with the new path from the repository root, and
@@ -1663,6 +1713,14 @@ class RenameMap:
         for p, nf in self.moves.items():
             if p not in self.file_exact:
                 self.spelled.setdefault(p, nf)
+        # A line whose base name a file row renamed before it was re-spelled
+        # (the file rows apply first) names the old directory and the new
+        # base name.
+        for o, nf in list(self.spelled.items()):
+            alias = posixpath.join(posixpath.dirname(o),
+                                   posixpath.basename(nf[0]))
+            if alias != o:
+                self.spelled.setdefault(alias, nf)
         self.moved_to = {}
         for nf in self.spelled.values():
             self.moved_to.setdefault(nf[0], nf[1])
@@ -1676,6 +1734,24 @@ class RenameMap:
                 r"(?<![%s])(?:%s)(?![A-Za-z0-9_\-])(?!\.[A-Za-z0-9])" % (
                     PATH_CHARS, "|".join(re.escape(t) for t in texts)))
         self._token_res = {}
+        # The upstream paths of the manifest (its upstream column, the
+        # v1.15.1 path of a file): a file row keeps the base name inside a
+        # mention of one of them, which names the upstream file, not the
+        # Beers file.
+        self.upstream = set()
+        # The old names of the token rows of the map at the merge base of
+        # HEAD and origin/develop, rows that develop has applied: the merge
+        # checks skip them.
+        self.established = set()
+
+    def upstream_spans(self, text, base):
+        """Spans of the base name inside the mentions of upstream paths."""
+        if not self.upstream:
+            return []
+        pat = re.compile(r"(?<![A-Za-z0-9_./\-])((?:[A-Za-z0-9_\-]+/)+)(" +
+                         re.escape(base) + r")(?![A-Za-z0-9_])")
+        return [(m.start(2), m.end(2)) for m in pat.finditer(text)
+                if m.group(1) + m.group(2) in self.upstream]
 
     def relocate(self, p):
         """p moved by the move and dir rows (not the file rows)."""
@@ -1763,11 +1839,9 @@ class RenameMap:
     def token_re(self, names):
         key = tuple(names)
         if key not in self._token_res:
-            # A token followed by a source suffix (or a brace list of them)
-            # is a file name: file rows rename files.
             self._token_res[key] = re.compile(
                 r"(?<![A-Za-z0-9_])(?:" + "|".join(re.escape(t) for t in key) +
-                r")(?![A-Za-z0-9_])(?!\.(?:h|hh|hpp|c|cc|cpp)\b|\.\{)")
+                r")" + TOKEN_END)
         return self._token_res[key]
 
     def rewrite_tokens(self, path, text, code, python):
@@ -1799,20 +1873,20 @@ class RenameMap:
             out.append(new)
             last = m.end()
         out.append(text[last:])
-        for old in sorted(used):
+        # Only code can merge two names; a row develop has applied is
+        # carried over (a branch that merged develop spells the old name in
+        # its own lines).
+        for old in sorted(used) if code else ():
             new, flags = self.token_of[old]
-            if new not in text:
+            if old in self.established or new not in text:
                 continue
-            npat = re.compile(r"(?<![A-Za-z0-9_:])" + re.escape(new) +
-                              r"(?![A-Za-z0-9_])")
             sp = literal_spans(text, python) \
-                if code and "strings" not in flags else []
-            for m in npat.finditer(text):
-                if not any(a <= m.start() < b for a, b in sp):
-                    raise SplitError(
-                        "%s: the token row %s -> %s renames a name in a file "
-                        "that has %s already; the two names would merge"
-                        % (path, old, new, new))
+                if "strings" not in flags else []
+            if merge_hits(text, new, python, sp):
+                raise SplitError(
+                    "%s: the token row %s -> %s renames a name in a file "
+                    "that has %s already; the two names would merge%s"
+                    % (path, old, new, new, MERGE_HINT))
         return "".join(out)
 
 
@@ -1830,7 +1904,7 @@ def rename_text(path, text, rmap, src=None):
             continue
         pat = re.compile(r"(?<![A-Za-z0-9_.])" + re.escape(a) +
                          r"(?![A-Za-z0-9_])")
-        text = replace_outside(text, pat, b, [])
+        text = replace_outside(text, pat, b, rmap.upstream_spans(text, a))
     if rmap.includes and "include" in text:
         text = rmap.rewrite_include_rows(path, text)
     if rmap.has_path_rows():
@@ -1846,7 +1920,8 @@ def load_rename_map(root, files=None, missing_ok=False):
     if files is None:
         files = set(tracked(root))
     origins = {}
-    for r in read_manifest(root, missing_ok=True):
+    manifest = read_manifest(root, missing_ok=True)
+    for r in manifest:
         if r.klass in ("F", "N"):
             origins[r.destination] = rule(r.source)[0]
     forward = {}
@@ -1856,7 +1931,27 @@ def load_rename_map(root, files=None, missing_ok=False):
                                        exists=False)
             if target is not None:
                 forward[p] = target
-    return RenameMap(rows, files, include_roots(root), origins, forward)
+    rmap = RenameMap(rows, files, include_roots(root), origins, forward)
+    rmap.upstream = {r.upstream for r in manifest if r.upstream != "-"}
+    rmap.established = committed_tokens(root)
+    return rmap
+
+
+def committed_tokens(root):
+    """The old names of the token rows of the rename map at the merge base
+    of HEAD and origin/develop; none when that has no answer (no
+    origin/develop, a shallow clone, no git)."""
+    out = set()
+    base = run_git(root, "merge-base", "HEAD", DEVELOP_REF,
+                   check=False).strip()
+    if not base:
+        return out
+    text = run_git(root, "show", base + ":" + RENAME_MAP, check=False)
+    for line in text.splitlines():
+        cols = line.split("\t")
+        if len(cols) >= 3 and cols[0] == "token":
+            out.add(cols[1])
+    return out
 
 
 class Normalizer:
@@ -1884,6 +1979,8 @@ class Normalizer:
         for row in self.rmap.rows:
             one = RenameMap([row], self.rmap.files, self.rmap.roots,
                             self.rmap.origins, self.rmap.forward)
+            one.upstream = self.rmap.upstream
+            one.established = self.rmap.established
             n = sum(1 for p, d in changed if self(p, d, one) != d)
             if n:
                 out.append((row[0], row[1], row[2],
@@ -1937,25 +2034,24 @@ def names_plan(root):
         if new_text != text:
             changed.append((p, new_text))
     # A token row that still renames something may not bring in a name the
-    # tree has already, in any file of its scope (comments aside): the two
-    # names would merge.  Once applied, the row renames nothing, so a later
-    # run does not look.
-    for old in sorted(rmap.used):
+    # code of the tree has already (comments aside): the two names would
+    # merge.  A row of the map at the merge base with origin/develop is one
+    # develop has applied: a branch that merged develop spells the old name
+    # in its own lines, and names carries them over.
+    for old in sorted(rmap.used - rmap.established):
         new, flags = rmap.token_of[old]
-        npat = re.compile(r"(?<![A-Za-z0-9_:])" + re.escape(new) +
-                          r"(?![A-Za-z0-9_])")
         for p, text in sorted(texts.items()):
-            if new not in text or not in_scope(moves.get(p, p), flags):
+            if not p.endswith(NAMES_CODE_EXT) or new not in text or \
+                    not in_scope(moves.get(p, p), flags):
                 continue
             comments = []
-            if p.endswith(NAMES_CODE_EXT):
-                literal_spans(text, p.endswith(".py"), comments)
-            for m in npat.finditer(text):
-                if not any(a <= m.start() < b for a, b in comments):
-                    raise SplitError(
-                        "the token row %s -> %s brings in a name that %s "
-                        "has already; the two names would merge"
-                        % (old, new, p))
+            python = p.endswith(".py")
+            literal_spans(text, python, comments)
+            if merge_hits(text, new, python, comments):
+                raise SplitError(
+                    "the token row %s -> %s brings in a name that %s "
+                    "has already; the two names would merge%s"
+                    % (old, new, p, MERGE_HINT))
     manifest = None
     mpath = os.path.join(root, MANIFEST)
     if moves and os.path.exists(mpath):
@@ -2292,6 +2388,32 @@ def self_test_units(expect):
                    origins={"beers/z/A.h": "beers/forked/q/A.h"})
     expect("a dir row spells only the files it moved",
            "beers/x/A.h" not in rm.spelled and "beers/x/B.h" in rm.spelled)
+    rm = RenameMap([("dir", "beers/forked/q", "beers/b", frozenset()),
+                    ("file", "beers/b/HighsX.h", "beers/b/X.h", frozenset())],
+                   {"beers/b/X.h"},
+                   origins={"beers/b/X.h": "beers/forked/q/HighsX.h"})
+    expect("an upstream include whose base a file row renamed finds the file",
+           rename_text("third_party/highs/highs/q/U.cpp",
+                       '#include "q/HighsX.h"\n', rm) ==
+           '#include "beers/b/X.h"\n')
+    rm = RenameMap([("token", "HighsA", "A", frozenset({"strings"}))])
+    try:
+        out = rename_text("beers/q/B.cpp",
+                          '#include "beers/q/A.h"\nputs("HighsA");\n', rm)
+    except SplitError:
+        out = None
+    expect("a file name is no name a strings token row merges with",
+           out == '#include "beers/q/A.h"\nputs("A");\n')
+    rm = RenameMap([("file", "beers/q/HighsA.cpp", "beers/q/A.cpp",
+                     frozenset())], {"beers/q/HighsA.cpp"})
+    rm.upstream = {"highs/q/HighsA.cpp"}
+    expect("a file row keeps the base name of an upstream path",
+           rename_text("beers/q/HighsA.cpp",
+                       "// From highs/q/HighsA.cpp; see beers/q/HighsA.cpp, "
+                       "HighsA.cpp and third_party/highs/highs/q/HighsA.cpp\n",
+                       rm) ==
+           "// From highs/q/HighsA.cpp; see beers/q/A.cpp, "
+           "A.cpp and third_party/highs/highs/q/A.cpp\n")
 
 
 def self_test():
@@ -2462,6 +2584,19 @@ def self_test():
         code, out = run("manifest", *upa)
         expect("manifest: a forwarding header is H", code == 0 and
                "H 1" in out)
+        # A forked file renamed outside the map: manifest refuses rather
+        # than drop its row.
+        run_git(root, "mv", "beers/newsub/HighsThing.cpp",
+                "beers/newsub/Moved.cpp")
+        try:
+            build_manifest(root, up)
+            out = "built"
+        except SplitError as e:
+            out = str(e)
+        expect("manifest refuses a forked file off its destination: " + out,
+               "not at its manifest destination" in out)
+        run_git(root, "mv", "beers/newsub/Moved.cpp",
+                "beers/newsub/HighsThing.cpp")
         expect("records with a forwarding header",
                run("records", *upa)[0] == 0 and
                "- `highs/oldsub/HighsThing.h` includes "
@@ -2545,6 +2680,60 @@ def self_test():
         code, out = run("names", "--check")
         expect("a new name in a comment only does not refuse: " + out,
                code == 1)
+        # A file name in an include line or a string is no name to merge
+        # with; a member access that looks like one is.
+        run_git(root, "rm", "-q", "-f", "beers/cfile/B.h")
+        put("beers/cfile/D.cpp", '#include "beers/cfile/NewTok.h"\n'
+            'const char* d = "NewTok.cpp";\n')
+        run_git(root, "add", "beers/cfile")
+        put(RENAME_MAP, mapped + "token\tOldTok\tNewTok\tstrings\n")
+        code, out = run("names", "--check")
+        expect("a file name of the new name does not refuse: " + out,
+               code == 1)
+        put("beers/cfile/E.cpp", "int e = NewTok.h;\n")
+        run_git(root, "add", "beers/cfile")
+        code, out = run("names", "--check")
+        expect("a member access of the new name is refused: " + out,
+               code == 2 and "beers/cfile/E.cpp" in out)
+        run_git(root, "rm", "-q", "-f", "beers/cfile/E.cpp")
+        put("beers/cfile/A.cpp", "OldTok a;\nint e = NewTok.cpp;\n")
+        code, out = run("names", "--check")
+        expect("a member access in the renamed file is refused: " + out,
+               code == 2 and "would merge" in out)
+        # A row develop has applied (in the map at the merge base with
+        # origin/develop) carries the old name over; a row committed only on
+        # the branch is checked.
+        def gitc(*args):
+            run_git(root, "-c", "user.name=selftest", "-c",
+                    "user.email=selftest@invalid", *args)
+        put(RENAME_MAP, mapped)
+        put("beers/cfile/A.cpp", "OldTok a;\n")
+        run_git(root, "add", "-A")
+        gitc("commit", "-q", "-m", "base")
+        gitc("checkout", "-q", "-b", "dev")
+        put(RENAME_MAP, mapped + "token\tOldTok\tNewTok\n")
+        run("names")
+        run_git(root, "add", "-A")
+        gitc("commit", "-q", "-m", "row")
+        run_git(root, "update-ref", "refs/remotes/" + DEVELOP_REF, "HEAD")
+        gitc("checkout", "-q", "-b", "feature", "HEAD~1")
+        put("beers/cfile/C.cpp", "OldTok c;\n")
+        put("beers/cfile/D.cpp", "struct Other1 {};\nstruct Other2 {};\n")
+        put(RENAME_MAP, mapped + "token\tOther1\tOther2\n")
+        run_git(root, "add", "-A")
+        gitc("commit", "-q", "-m", "feature")
+        code, out = run("names", "--check")
+        expect("a merging row committed on the branch is refused: " + out,
+               code == 2 and "would merge" in out)
+        put(RENAME_MAP, mapped)
+        run_git(root, "rm", "-q", "-f", "beers/cfile/D.cpp")
+        run_git(root, "add", "-A")
+        gitc("commit", "-q", "-m", "drop")
+        gitc("merge", "-q", "--no-edit", "dev")
+        code, out = run("names")
+        expect("a row develop applied carries the old name over: " + out,
+               code == 0 and text("beers/cfile/C.cpp") == "NewTok c;\n" and
+               text("beers/cfile/A.cpp") == "NewTok a;\n")
         put(RENAME_MAP, mapped)
         run_git(root, "rm", "-q", "-r", "-f", "beers/cfile")
 

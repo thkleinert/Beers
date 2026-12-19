@@ -15,7 +15,7 @@
 #include <atomic>
 #include <cstdlib>
 
-#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/BranchAndBound.h"
 
 namespace beers {
 namespace bnb {
@@ -29,7 +29,7 @@ namespace bnb {
 // Not in a sub-MIP of such a model, whether or not its presolve left any
 // pair: a sub-MIP heuristic is budgeted in LP iterations, and the
 // separators' own work on the product-column rows is outside that budget.
-inline bool genericSeparation(const HighsMipSolver& mipsolver) {
+inline bool genericSeparation(const BranchAndBound& mipsolver) {
   const bool exact_rows = mipsolver.orig_model_->bilevel_.sd_exact_rows;
   if (exact_rows && mipsolver.submip) return false;
   const bool compl_mode = mipsolver.model_->bilevel_.hasComplementarityPairs();

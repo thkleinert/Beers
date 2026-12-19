@@ -177,7 +177,7 @@
 +
 +// True when the solve has a time limit and its clock has passed it.  Clique
 +// extraction then gives up; the solve stops at its next limit check.
-+static bool pastTimeLimit(const HighsMipSolver& mipsolver) {
++static bool pastTimeLimit(const BranchAndBound& mipsolver) {
 +  return mipsolver.options_mip_->time_limit < kHighsInf &&
 +         mipsolver.timer_.read() >= mipsolver.options_mip_->time_limit;
  }
@@ -199,7 +199,7 @@
                                         std::vector<CliqueVar>& clqVars,
 -                                       std::vector<HighsInt>& partitionStart) {
 +                                       std::vector<HighsInt>& partitionStart,
-+                                       const HighsMipSolver* mipsolver) {
++                                       const BranchAndBound* mipsolver) {
    randgen.shuffle(clqVars.data(), clqVars.size());
  
    pdqsort_branchless(clqVars.begin(), clqVars.end(),

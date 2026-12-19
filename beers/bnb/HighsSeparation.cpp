@@ -20,7 +20,7 @@
 #include "mip/HighsImplications.h"
 #include "mip/HighsLpAggregator.h"
 #include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsModkSeparator.h"
 #include "mip/HighsPathSeparator.h"
 #include "mip/HighsTableauSeparator.h"
@@ -31,7 +31,7 @@
 
 using namespace beers::bnb;
 
-HighsSeparation::HighsSeparation(HighsMipWorker& mipworker)
+HighsSeparation::HighsSeparation(TreeWorker& mipworker)
     : mipworker_(mipworker) {
   /*
   if (mipworker.mipsolver_.profiling_->mip_) {
@@ -43,7 +43,7 @@ HighsSeparation::HighsSeparation(HighsMipWorker& mipworker)
   */
   implBoundClock = 990;
   cliqueClock = 991;
-  const HighsMipSolver& mipsolver = mipworker.getMipSolver();
+  const BranchAndBound& mipsolver = mipworker.getMipSolver();
   // With complementarity pairs, the intersection/Balas cuts are the only
   // separator that knows about the disjunctions; the generic MIP separators
   // target integrality structure that is absent (or subordinate) here and
@@ -84,7 +84,7 @@ HighsSeparation::HighsSeparation(HighsMipWorker& mipworker)
 HighsInt HighsSeparation::separationRound(HighsDomain& propdomain,
                                           HighsLpRelaxation::Status& status) {
 
-  HighsMipSolverData& mipdata = *lp->getMipSolver().mipdata_;
+  BranchAndBoundData& mipdata = *lp->getMipSolver().mipdata_;
 
   auto propagateAndResolve = [&]() {
     if (propdomain.infeasible() || mipworker_.getGlobalDomain().infeasible()) {
@@ -285,7 +285,7 @@ HighsInt HighsSeparation::separationRound(HighsDomain& propdomain,
 
 void HighsSeparation::separate(HighsDomain& propdomain) {
   HighsLpRelaxation::Status status = lp->getStatus();
-  const HighsMipSolver& mipsolver = lp->getMipSolver();
+  const BranchAndBound& mipsolver = lp->getMipSolver();
 
   // Refresh the depth slot the separators read (HighsSeparator::nodeDepth).
   // getCurrentDepth() = nodestack.size() + depthoffset, i.e. the depth of

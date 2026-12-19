@@ -15,7 +15,7 @@
 #include "beers/lp_data/Highs.h"
 #include "lp_data/HighsLpUtils.h"
 #include "lp_data/HighsModelUtils.h"
-#include "beers/bnb/HighsMipSolver.h"  // For getGapString
+#include "beers/bnb/BranchAndBound.h"  // For getGapString
 #include "mip/MipTimer.h"
 #include "model/HighsHessianUtils.h"
 #include "parallel/HighsParallel.h"

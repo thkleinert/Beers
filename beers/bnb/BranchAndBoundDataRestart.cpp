@@ -5,13 +5,13 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsMipSolverData written for Beers: the restart policy of
+// Members of BranchAndBoundData written for Beers: the restart policy of
 // pair models (the incumbent trigger, the stock trigger gate) and the
 // incumbent cutoff check that decides whether a restart can bring anything.  Their state is pair_restart_
 // (beers/bnb/PairRestartState.h).  Also the Beers steps of performRestart:
 // the bilevel annotations carried across the rebuild and the comparison of
 // the rebuild with the model it replaces.  The members of HiGHS origin are in
-// beers/bnb/HighsMipSolverData.cpp.
+// beers/bnb/BranchAndBoundData.cpp.
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -20,19 +20,19 @@
 
 #include "beers/bnb/ProbePass.h"
 #include "beers/util/det_effort.hpp"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 using beers::bnb::CutoffCheckInput;
 using beers::bnb::CutoffCheckVerdict;
 using beers::bnb::IncumbentTriggerInput;
 using beers::bnb::PairRestartState;
 
-bool HighsMipSolverData::isPurePairModel() const {
+bool BranchAndBoundData::isPurePairModel() const {
   return numintegercols == 0 &&
          mipsolver.model_->bilevel_.hasComplementarityPairs();
 }
 
-bool HighsMipSolverData::mixedPairRestartsApply() const {
+bool BranchAndBoundData::mixedPairRestartsApply() const {
   return mipsolver.options_mip_->bilevel_mixed_pair_restarts &&
          !mipsolver.submip && numintegercols > 0 &&
          mipsolver.model_->bilevel_.hasComplementarityPairs();
@@ -85,10 +85,10 @@ bool beers::bnb::incumbentTriggerDue(const IncumbentTriggerInput& in) {
   const double gap = in.ref_ub - in.ref_lb;
   if (!(gap > 0) || gap == kHighsInf) return false;
   return in.ref_ub - in.upper_bound >=
-         HighsMipSolverData::kIncumbentRestartGapShare * gap;
+         BranchAndBoundData::kIncumbentRestartGapShare * gap;
 }
 
-bool HighsMipSolverData::pairIncumbentRestartDue(double ref_ub,
+bool BranchAndBoundData::pairIncumbentRestartDue(double ref_ub,
                                                  double ref_lb) const {
   IncumbentTriggerInput in;
   in.submip = mipsolver.submip;
@@ -147,7 +147,7 @@ CutoffCheckVerdict beers::bnb::cutoffCheckVerdict(const CutoffCheckInput& in) {
   // the rebuild sees the global domain alone.
   if (!in.root_probing || in.upper_limit == kHighsInf)
     return CutoffCheckVerdict::kUndecided;
-  if (in.probe_spent >= HighsMipSolverData::kComplProbeBudget)
+  if (in.probe_spent >= BranchAndBoundData::kComplProbeBudget)
     return CutoffCheckVerdict::kDecides;
   return CutoffCheckVerdict::kProbe;
 }
@@ -164,7 +164,7 @@ CutoffCheckVerdict beers::bnb::cutoffCheckVerdict(const CutoffCheckInput& in) {
 // (kComplProbeBudget) lasts and booked to it, so a solve's check passes cost
 // at most that budget plus one pass.  Without the budget the check cannot
 // look, and the restart goes ahead as without the check.
-bool HighsMipSolverData::incumbentCutoffDecides() {
+bool BranchAndBoundData::incumbentCutoffDecides() {
   pair_restart_.clearCheck();
   if (beers::bnb::cutoffCheckIntegersDecide(percentageInactiveIntegers())) {
     pair_restart_.check_open_pairs = -1;
@@ -246,7 +246,7 @@ bool HighsMipSolverData::incumbentCutoffDecides() {
       pair_restart_.check_decided_pairs, pair_restart_.check_open_pairs);
 }
 
-bool HighsMipSolverData::restartAllowed() const {
+bool BranchAndBoundData::restartAllowed() const {
   if (!mipsolver.options_mip_->mip_allow_restart) return false;
   // A previous restart's rebuild came back byte-identical (pair-carrying
   // models only): further level-triggered rebuilds from this state are dry
@@ -323,7 +323,7 @@ RestartRebuildCheck::Signature RestartRebuildCheck::signature(
 // would be provably dry.  Both signature consumers (compl_probe_.rearm,
 // pair_restart_.rebuild_stalled) are pair-model machinery; pair-free
 // models skip the O(nnz) bound/value deep copies entirely.
-beers::bnb::RestartRebuildCheck HighsMipSolverData::restartRebuildCheck()
+beers::bnb::RestartRebuildCheck BranchAndBoundData::restartRebuildCheck()
     const {
   beers::bnb::RestartRebuildCheck check;
   check.pair_diag = !mipsolver.submip &&
@@ -345,7 +345,7 @@ beers::bnb::RestartRebuildCheck HighsMipSolverData::restartRebuildCheck()
 
 // After performRestart's re-presolve and root finalization: the probe
 // pass's re-arm, the stall of the restart trigger and the rebuild line.
-void HighsMipSolverData::concludeRestartRebuild(
+void BranchAndBoundData::concludeRestartRebuild(
     const beers::bnb::RestartRebuildCheck& check) {
   // Unchanged rebuild -> the post-restart probe pass would re-probe the
   // same pairs at the same cutoff and find nothing; tell runSetup not to

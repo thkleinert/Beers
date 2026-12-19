@@ -7,7 +7,7 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/CutGlobalizeState.h
  * @brief The shared regime of the complementarity node cuts that
- * HighsMipSolverData holds for one search phase: whether locally derived
+ * BranchAndBoundData holds for one search phase: whether locally derived
  * cuts are made global (the globalization kill-switch) and whether node
  * cuts are generated at all (the cut-usefulness detector).
  */
@@ -28,7 +28,7 @@ namespace bnb {
 // node cuts are kept.
 enum class CutPhase : int { kProbing = 0, kActive = 1, kDisabled = 2 };
 
-// Held once per HighsMipSolverData (its cut_globalize_); a sub-MIP
+// Held once per BranchAndBoundData (its cut_globalize_); a sub-MIP
 // constructs its own at the initial values below.  Both regimes are
 // decided on the aggregate sample of every separator of the search, so
 // each worker decides as the serial search does.  The separators write and

@@ -34,7 +34,7 @@
 #include "beers/bnb/HighsLpRelaxation.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 
-struct HighsMipSolverData;
+struct BranchAndBoundData;
 
 namespace beers {
 namespace bnb {
@@ -49,7 +49,7 @@ namespace bnb {
 /// only the two COST-side effects a live template has before the root has
 /// spoken -- HPresolve's mappability veto (ensureSdTplVetoIndex), which
 /// forgoes reductions to keep the template remappable, and the extra root
-/// separation rounds (HighsMipSolverData's hasSdTemplate) -- and the
+/// separation rounds (BranchAndBoundData's hasSdTemplate) -- and the
 /// decision has to be made before presolve, where stored-box coverage is
 /// the only estimate there is.  Paying both effects unconditionally was
 /// measured to cost real solves (atlanta-ip_0_100 and
@@ -124,7 +124,7 @@ bool sdAggregateExtendedFormulationRow(
 /// The root LP starts from the first LP's basis: without an aggregated
 /// row it is the first LP itself, with one it is a warm re-solve across
 /// that row.  Returns the number of rows appended.
-HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata);
+HighsInt addSdRootAggregateModelRows(BranchAndBoundData& mipdata);
 
 }  // namespace bnb
 }  // namespace beers

@@ -126,7 +126,7 @@ namespace beers
       // than model_.  The validity argument (every presolve-committed bound
       // is a feasibility consequence while dual reductions are blocked) is
       // stated where they are computed,
-      // HighsMipSolverData::computeEffectiveOrigBounds.
+      // BranchAndBoundData::computeEffectiveOrigBounds.
       void
       adopt_effective_bounds(const HighsCallbackOutput* data_out);
 

@@ -48,7 +48,7 @@
 #include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
 #include "mip/HighsCliqueTable.h"
-#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/BranchAndBound.h"
 #include "util/HighsRandom.h"
 
 namespace {
@@ -478,7 +478,7 @@ void checkHashChunkCollision() {
 // costs, partitioned with the given mipsolver; returns the partition count.
 // With a limit, the limit is set to `limit` seconds after the solver's clock
 // reads when the partition starts.
-HighsInt chainPartitions(HighsInt n, HighsMipSolver* mipsolver,
+HighsInt chainPartitions(HighsInt n, BranchAndBound* mipsolver,
                          std::vector<HighsInt>& partitionStart,
                          HighsOptions* options = nullptr, double limit = 0.0,
                          double* seconds = nullptr) {
@@ -530,13 +530,13 @@ void checkTimeLimit() {
   check(free < n, "control: the chain has a nontrivial partition");
 
   HighsOptions noLimit;
-  HighsMipSolver noLimitSolver(callback, noLimit, lp, solution);
+  BranchAndBound noLimitSolver(callback, noLimit, lp, solution);
   check(chainPartitions(n, &noLimitSolver, start) == free,
         "control: without a time limit the mipsolver changes nothing");
 
   HighsOptions expired;
   expired.time_limit = 0.0;
-  HighsMipSolver expiredSolver(callback, expired, lp, solution);
+  BranchAndBound expiredSolver(callback, expired, lp, solution);
   const HighsInt atLimit = chainPartitions(n, &expiredSolver, start);
   std::printf("time limit 0: %d partitions\n", int(atLimit));
   check(isTrivial(start, n),
@@ -549,7 +549,7 @@ void checkTimeLimit() {
   const HighsInt longN = 2000000;
   const double kLimitSeconds = 0.01;
   HighsOptions running;
-  HighsMipSolver runningSolver(callback, running, lp, solution);
+  BranchAndBound runningSolver(callback, running, lp, solution);
   runningSolver.timer_.start();
   double seconds = 0.0;
   const HighsInt longFree = chainPartitions(longN, &runningSolver, start,
@@ -571,7 +571,7 @@ void checkTimeLimit() {
   // columns lie between the members in the sorted order, so the variables
   // must be rearranged to give back those of the input.
   const HighsInt cliqueN = 16000;
-  auto oneClique = [&](HighsMipSolver* solver, HighsOptions* options,
+  auto oneClique = [&](BranchAndBound* solver, HighsOptions* options,
                        double limit, double& seconds) {
     HighsCliqueTable table(cliqueN);
     std::vector<CliqueVar> clique, clqVars;
