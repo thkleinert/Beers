@@ -17,7 +17,7 @@ solver object has a route class set answers the hinted LP classes of
 [beers_lp.md](beers_lp.md) inside `Highs::resolve`. Every LP of the MIP and
 bilevel layers is a solver object of its own, solved through the per-solve
 recipe `BeersObjectLp` ([LPs on their solver objects](#lps-on-their-solver-objects));
-there is no LP interface above the object any more.
+no LP interface sits above the object.
 
 ## Classes
 
@@ -91,9 +91,8 @@ The object keeps only its own `HighsBasis` in step
 (`setNonbasicStatusInterface`, `appendNonbasicColsToBasisInterface`,
 `appendBasicRowsToBasisInterface`); the simplex basis (`nonbasicFlag_`,
 `nonbasicMove_`, `basicIndex_`) is the built-in's, and it derives the
-nonbasic moves from the object's statuses and the new bounds. That
-derivation is the same function of bounds and status that the object's
-loops used to apply, so the moves are unchanged. `clearSolver` calls
+nonbasic moves from the object's statuses and the new bounds, as a
+function of bounds and status alone. `clearSolver` calls
 `clear()`, `invalidateEkk` calls `invalidate()`.
 
 Edits without a hook, because neither implementation needs one:
@@ -138,9 +137,8 @@ The engine's routes keep their edit log in `DirtySet`
 (`beers/lp_iface/BeersLpEditLog.h`): per kind (columns, rows, costs) the
 indices edited since the last solve, the values read from the model at the
 next solve, an overflow past a quarter of `n + m`, and a remap on row
-deletion. The engine implementation feeds it from the hooks (until the
-routes moved behind the object, the composite LP backend above it fed it
-from its own edit calls, named in the middle column). A set of entries
+deletion. The engine implementation feeds it from the hooks; the middle
+column names the routes' call each hook makes. A set of entries
 reaches the cost and bound hooks in the caller's order (`order`), so the
 log lists them as the caller wrote them:
 
@@ -168,7 +166,7 @@ unbounded-or-infeasible verdict). The built-in ignores the kind.
 
 | family | method | object caller | built-in |
 |---|---|---|---|
-| basis and factor | `formBasisAndFactor(solver_object, only_from_known_basis)`: for an alien (or invalid but useful) basis it only repairs the object's basis and returns ok without a factor; otherwise it installs and factors the basis | alien `setBasis` (repair), `getBasicVariablesInterface` without an invert (install and factor) | `formSimplexLpBasisAndFactor`, now defined in `HighsSimplex.cpp` (still declared in `HighsSolution.h`, where `solveLpSimplex` calls it) |
+| basis and factor | `formBasisAndFactor(solver_object, only_from_known_basis)`: for an alien (or invalid but useful) basis it only repairs the object's basis and returns ok without a factor; otherwise it installs and factors the basis | alien `setBasis` (repair), `getBasicVariablesInterface` without an invert (install and factor) | `formSimplexLpBasisAndFactor`, defined in `beers/lp_data/HighsSimplex.cpp` (declared in `HighsSolution.h`; `solveLpSimplex` calls it) |
 | | `hasInvert()` | `hasInvert`, the invert gates of the basis-inverse, basis-solve, reduced row / column and `getKappa` calls, `putIterate`, the rays | `status_.has_invert` |
 | | `basicIndex()` | `getBasicVariablesArray`, `getBasicVariablesInterface`, the primal ray | `basis_.basicIndex_` |
 | | `isNonbasic(var)` | the primal ray's debug check of its entering variable | `basis_.nonbasicFlag_` |
@@ -177,11 +175,11 @@ unbounded-or-infeasible verdict). The built-in ignores the kind.
 | | `basisCondition(lp, exact, report)` | `getKappa` | `computeBasisCondition` |
 | rays | `dualRayRecord()`, `primalRayRecord()` (records by reference), `clearRayRecords()` | `getDualRaySparse`, `getDualRayInterface`, `getPrimalRayInterface`, `clearRayRecords` | `dual_ray_record_`, `primal_ray_record_` |
 | iterate and warm data | `hasIterateToGet()`, `putIterate()`, `getIterate(lp, basis)` | `putIterate`, `getIterate` | `initialised_for_new_lp`, `putIterate`, `getIterate` + `getHighsBasis` |
-| | `dualEdgeWeights()` | `getDualEdgeWeights` | as before |
+| | `dualEdgeWeights()` | `getDualEdgeWeights` | `dual_edge_weight_` when `status_.has_dual_steepest_edge_weights`, else none |
 | clocks and statistics | `cumulativeSyntheticTick()`, `cumulativeBuildSyntheticTick()`, `cumulativeScanWork()`, `stats()`, `reportStats(file)` | the `Highs` getters of the same names | HEkk's counters |
 | consistency checks | `retainedDataOk(lp)`, `factorRowCompatible(num_row)` | `optimizeModel` (assert), `returnFromHighs` | `debugRetainedDataOk`; `lpFactorRowCompatible` when a factor is held (true otherwise) |
 
-The basis solves keep their densities: the dense solves use 1 as before,
+The basis solves keep the built-in's densities: the dense solves use 1,
 the unit-vector row solves the built-in's own estimate.
 
 Still built-in-shaped, for the second implementation to honour or change:
@@ -457,12 +455,12 @@ and the caller's effort clock. On `Highs::resolve` the engine
 implementation hands every request to the routes first; what they do not
 take (`kNotTaken`) goes to the direct path or the skeleton (with the
 caller's set-up, above), and the routes follow its answer. Edits reach
-the routes from the hooks as before and after pairs with the dimensions
+the routes from the hooks as before-and-after pairs with the dimensions
 passed explicitly; a basis the routes hand over during a structural edit
 hook, still of the old dimensions, takes the edit's basis rule first.
 
-The routes leave a request to the object exactly where the composite LP
-backend left it to its solver object's own solve (`Host::nativeSolveRequired`): the
+The routes leave a request to the object's own solve when
+`BeersLpRouteHost::nativeSolveRequired` holds: the
 caller's callback must see every iteration, or the LP has a crossed bound.
 Whether the object may skip its skeleton for a request the routes leave is
 the separate, strict predicate above. A routed answer does without these
@@ -539,7 +537,7 @@ implementation:
 | `readOwnBasis(basis, handed_out)` | while a retained state holds the object's basis and the object's basis is pending: the statuses the export would write, `valid`, `exact`, and the tag `getBasisTag` would give, written into the caller's basis (handed out: the state is remembered as handed out, as after `getBasisTag`; otherwise a read of the statuses alone, as from `getBasis`); false otherwise, and the caller reads `getBasis()` |
 | `ownBasisStatus(var, status)` | the same, one status, without an export |
 | `ownBasisBasic(var, basic)` | whether that status is `kBasic`, without what only a nonbasic status needs (the side of a fixed variable, from its dual); `Highs::basisStatusIsBasic(var)` uses it, else `getBasisStatus(var) == kBasic` |
-| `beginOwnBasisOffer(basis, converted, consistent)` | `beginBasisOffer` with the tag the basis carries; true when a retained state took an exact basis (with `isBasisConsistent` of its statuses in `consistent`): the object then installs it as `setBasis` installs an exact basis (the consistency check, the flags, `newHighsBasis`) without copying the statuses, which stay pending with the state; false: `converted` holds the basis as a `HighsBasis`, which the object installs as before. `endBasisOffer` follows either way |
+| `beginOwnBasisOffer(basis, converted, consistent)` | `beginBasisOffer` with the tag the basis carries; true when a retained state took an exact basis (with `isBasisConsistent` of its statuses in `consistent`): the object then installs it as `setBasis` installs an exact basis (the consistency check, the flags, `newHighsBasis`) without copying the statuses, which stay pending with the state; false: `converted` holds the basis as a `HighsBasis`, which the object installs on its usual path. `endBasisOffer` follows either way |
 
 Where the implementation has no own form, does not hold the basis or the
 object's basis is not pending, every call falls back to the object's basis,
@@ -599,9 +597,8 @@ or owns one (every other LP: silent, `infinite_bound` = `kLpInfiniteBound`,
 | follower unboundedness direction LP | same (`make_owned_lp`) | as above without the preset | `run` | ticks |
 | PADM continuous blocks | same (`make_lp_from`), `beers/padm/padm_block.cpp` | engine routes with `bilevel_node_lp_padm_blocks`, class `padm block`, the block's options | `run` | block |
 
-Each set-up keeps the order in which the LP interface's HiGHS adapter made
-it (class, cleanup lane, auxiliary class, host simplex solver, entry,
-profiling), so every LP is set up as before.
+Each set-up runs in one order: class, cleanup lane, auxiliary class, host
+simplex solver, entry, profiling.
 
 **One solve** (`BeersObjectLp::solve`):
 
@@ -773,7 +770,7 @@ The project's `LpIfaceLimits` (the cutoff in the clean-up solve
 after presolve) and `LpIfaceDualVertexPattern` (the built-in's unsorted
 FTRAN index order) check the built-in's behaviour under `highs` and the
 neutral property under `beers-lp`. gas11 (`LP-gas11`, `Rays-gas11`)
-conforms since the engine's Unbounded tolerance claim
+conforms through the engine's Unbounded tolerance claim
 ([beers_lp.md 2.7](beers_lp.md#27-certificates)). The
 Beers test binaries that use the built-in simplex as their reference (the
 cold route's reference clean-ups, the primal engine's native reference,
@@ -809,7 +806,7 @@ Unavailable, answered as such:
 |---|---|
 | the factor pivot threshold handed to the post-postsolve clean-up | none (`pivotThresholdAfterSolve` false) |
 
-## What goes through the interface so far
+## What goes through the interface
 
 | group | sites |
 |---|---|
@@ -819,7 +816,7 @@ Unavailable, answered as such:
 | model edits and the simplex basis | every edit in `HighsInterface.cpp` (adds, deletes, costs, bounds, coefficient, scaling), `clearSolver`, `invalidateEkk`, `newHighsBasis` |
 | factor, rays, iterate, clocks, checks | every remaining use, see the services table |
 
-Outside `third_party/highs/highs/simplex/`, `ekk_instance_` is now named only where the
+Outside `third_party/highs/highs/simplex/`, `ekk_instance_` is named only where the
 built-in needs it: the member of `Highs`, the built-in's construction and
 the built-in itself (`HighsSimplex.{h,cpp}`), and the
 `HighsLpSolverObject` field with the object's four constructions of the
