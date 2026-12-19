@@ -103,6 +103,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   to `include/beers/lp_data/`; `include/highs/Highs.h`,
   `include/highs/lp_data/HighsLp.h` and `include/highs/lp_data/HighsOptions.h`
   forward to the headers under `include/beers/lp_data/`.
+- The structural backlog names the dissolution of `beers/forked`, the
+  class renames and the single options class as its open items; the Beers
+  members of the classes of HiGHS origin stay members (#453).
 - `ComplBranchPointLp::faceOptimum` (installed header
   `beers/mip/ComplementarityBranching.h`) and
   `HighsLpRelaxation::faceCanonicalPoint` take the face LP's iteration
