@@ -6,8 +6,9 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/check/floor_hold.cpp
- * @brief Test helper, loaded with LD_PRELOAD: raises the resident set while
- * the main tree runs, for check_free_memory_floor.py.
+ * @brief Test helper, loaded with LD_PRELOAD: makes the memory probe read a
+ * resident set past the free-memory floor's 1 GB gate while the main tree
+ * runs, for check_free_memory_floor.py.
  *
  * The free-memory floor (bilevel_min_free_memory) stops a solve only while
  * the process holds at least 1 GB, and it is read at most once per 0.25 s of
@@ -15,24 +16,33 @@
  * last file is /proc/self/statm).  Once the solve has written text that
  * holds FLOOR_HOLD_LINE (default "[root-timing]", the -V report the root
  * prints just before the tree starts), the helper starts a thread of its
- * own that waits
- * FLOOR_HOLD_DELAY seconds of wall time (default 2) and then allocates and
- * touches as many bytes as bring the resident set to FLOOR_HOLD_MB (default
- * 1200).  The tree's own floor tests then see the raised resident set: the
- * serial tree's limit check at one thread, the asynchronous tree's workers
- * at each pass of their loop at two or more.
+ * own that waits FLOOR_HOLD_DELAY seconds of wall time (default 2), writes
+ * to FLOOR_HOLD_REPORT one line "armed rss_mb <x> below_mb <b> held_mb <h>"
+ * (x the process's real resident set) and then arms the reading.  From then
+ * on every open of /proc/self/statm (fopen and fopen64 are interposed)
+ * returns a resident set the helper sets: FLOOR_HOLD_BELOW_MB (default
+ * 1000, under the gate) for the first FLOOR_HOLD_BELOW_READS opens (default
+ * 3), FLOOR_HOLD_MB (default 1200) after them.  The tree's own floor tests
+ * then see the set value: the serial tree's limit check at one thread, the
+ * asynchronous tree's workers at each pass of their loop at two or more.
  *
- * It writes to FLOOR_HOLD_REPORT one line "placed rss_before_mb <x>
- * rss_after_mb <y>".  It sees the line through the output functions the
- * library calls: fwrite, which the run log (beers::util::log_out(),
- * std::cout) reaches stdout through, and printf and fprintf with their
- * _FORTIFY_SOURCE forms, all interposed.  Linux and glibc only.
+ * No memory is allocated: the verdict does not depend on how fast, or
+ * whether, the machine makes a large block resident (an earlier version
+ * touched 1 GB and wrote its report afterwards; on a slow runner the floor
+ * saw the block half touched, the solve stopped and exited, and the report
+ * was never written).  At exit the helper appends "reads below <n> held <m>",
+ * the number of statm opens it answered with each value.
+ *
+ * It sees the line through the output functions the library calls: fwrite,
+ * which the run log (beers::util::log_out(), std::cout) reaches stdout
+ * through, and printf and fprintf with their _FORTIFY_SOURCE forms, all
+ * interposed.  Linux and glibc only.
  */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
+#include <dlfcn.h>
 #include <pthread.h>
-#include <sys/mman.h>
 #include <unistd.h>
 
 #include <atomic>
@@ -45,27 +55,61 @@
 extern "C" int __vprintf_chk(int flag, const char* format, va_list ap);
 extern "C" int __vfprintf_chk(FILE* stream, int flag, const char* format,
                               va_list ap);
-// glibc's own names of the functions this helper calls under an
-// interposed name (the same implementations).
-extern "C" FILE* fopen64(const char* path, const char* mode);
+// glibc's own name of fwrite, which this helper calls under the interposed
+// name (the same implementation).
 extern "C" size_t _IO_fwrite(const void* ptr, size_t size, size_t count,
                              FILE* stream);
 
 namespace {
 
-std::atomic<bool> armed{false};
+using FopenFn = FILE* (*)(const char*, const char*);
+
+std::atomic<bool> armed{false};    // the trigger line was seen
+std::atomic<bool> holding{false};  // statm opens answer the set value
+std::atomic<long> statm_opens{0};  // answered since the arming
 const char* trigger = "[root-timing]";
 size_t trigger_length = 0;
-void* volatile ballast = nullptr;
+double below_mb = 1000.0;
+long below_reads = 3;
+double held_mb = 1200.0;
+const char* report_path = nullptr;
+
+// glibc's fopen and fopen64, behind the interposed names.
+FILE* realFopen(const char* path, const char* mode, bool large) {
+  static FopenFn real = reinterpret_cast<FopenFn>(dlsym(RTLD_NEXT, "fopen"));
+  static FopenFn real64 =
+      reinterpret_cast<FopenFn>(dlsym(RTLD_NEXT, "fopen64"));
+  return (large ? real64 : real)(path, mode);
+}
 
 double residentMb() {
   long long size_pages = 0, rss_pages = 0;
-  FILE* f = fopen64("/proc/self/statm", "r");
+  FILE* f = realFopen("/proc/self/statm", "r", true);
   if (!f) return 0.0;
   const int n = std::fscanf(f, "%lld %lld", &size_pages, &rss_pages);
   std::fclose(f);
   if (n != 2) return 0.0;
   return double(rss_pages) * double(sysconf(_SC_PAGESIZE)) / 1048576.0;
+}
+
+// A statm stream whose size and resident fields say `mb`.
+FILE* statmHolding(double mb) {
+  const long long pages =
+      (long long)(mb * 1048576.0 / double(sysconf(_SC_PAGESIZE)));
+  FILE* f = fmemopen(nullptr, 128, "w+");
+  if (!f) return nullptr;
+  std::fprintf(f, "%lld %lld 0 0 0 0 0\n", pages, pages);
+  std::rewind(f);
+  return f;
+}
+
+FILE* interposedFopen(const char* path, const char* mode, bool large) {
+  if (holding.load(std::memory_order_acquire) && path != nullptr &&
+      std::strcmp(path, "/proc/self/statm") == 0) {
+    const long n = statm_opens.fetch_add(1, std::memory_order_relaxed);
+    return statmHolding(n < below_reads ? below_mb : held_mb);
+  }
+  return realFopen(path, mode, large);
 }
 
 void sleepSeconds(double s) {
@@ -76,36 +120,20 @@ void sleepSeconds(double s) {
   }
 }
 
-// After the delay, allocates and touches the bytes that bring the resident
-// set to FLOOR_HOLD_MB, and reports it.
+// After the delay, writes the report line and then arms the reading, so a
+// stop the reading causes always finds the report written.
 void* place(void*) {
   const char* delay_env = std::getenv("FLOOR_HOLD_DELAY");
   sleepSeconds(delay_env ? std::atof(delay_env) : 2.0);
-  const char* mb_env = std::getenv("FLOOR_HOLD_MB");
-  const double target_mb = mb_env ? std::atof(mb_env) : 1200.0;
-  const double before_mb = residentMb();
-  const double need_mb = target_mb - before_mb;
-  if (need_mb > 0.0) {
-    const size_t bytes = size_t(need_mb * 1048576.0);
-    void* p = mmap(nullptr, bytes, PROT_READ | PROT_WRITE,
-                   MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (p != MAP_FAILED) {
-      // Huge pages, where the kernel offers them, touch the block in a few
-      // hundred faults instead of a few hundred thousand.
-      madvise(p, bytes, MADV_HUGEPAGE);
-      std::memset(p, 1, bytes);
-      ballast = p;
-    }
-  }
-  const char* path = std::getenv("FLOOR_HOLD_REPORT");
-  if (path && *path) {
-    FILE* report = fopen64(path, "w");
+  if (report_path) {
+    FILE* report = realFopen(report_path, "w", true);
     if (report) {
-      std::fprintf(report, "placed rss_before_mb %.0f rss_after_mb %.0f\n",
-                   before_mb, residentMb());
+      std::fprintf(report, "armed rss_mb %.0f below_mb %.0f held_mb %.0f\n",
+                   residentMb(), below_mb, held_mb);
       std::fclose(report);
     }
   }
+  holding.store(true, std::memory_order_release);
   return nullptr;
 }
 
@@ -131,11 +159,38 @@ __attribute__((constructor)) void start() {
   const char* line = std::getenv("FLOOR_HOLD_LINE");
   if (line && *line) trigger = line;
   trigger_length = std::strlen(trigger);
+  if (const char* v = std::getenv("FLOOR_HOLD_BELOW_MB"))
+    below_mb = std::atof(v);
+  if (const char* v = std::getenv("FLOOR_HOLD_BELOW_READS"))
+    below_reads = std::atol(v);
+  if (const char* v = std::getenv("FLOOR_HOLD_MB")) held_mb = std::atof(v);
+  const char* path = std::getenv("FLOOR_HOLD_REPORT");
+  if (path && *path) report_path = path;
+}
+
+// The statm opens answered, appended to the report (after the solve's
+// report, at normal exit).
+__attribute__((destructor)) void finish() {
+  if (!report_path || !holding.load()) return;
+  FILE* report = realFopen(report_path, "a", true);
+  if (!report) return;
+  const long n = statm_opens.load();
+  const long below = n < below_reads ? n : below_reads;
+  std::fprintf(report, "reads below %ld held %ld\n", below, n - below);
+  std::fclose(report);
 }
 
 }  // namespace
 
 extern "C" {
+
+FILE* fopen(const char* path, const char* mode) {
+  return interposedFopen(path, mode, false);
+}
+
+FILE* fopen64(const char* path, const char* mode) {
+  return interposedFopen(path, mode, true);
+}
 
 size_t fwrite(const void* ptr, size_t size, size_t count, FILE* stream) {
   const size_t n = _IO_fwrite(ptr, size, count, stream);
