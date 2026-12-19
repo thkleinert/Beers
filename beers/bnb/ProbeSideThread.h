@@ -9,8 +9,8 @@
  * @brief The guard of the parallel root probe's side workers.  It is in the
  * global namespace: the vendored HighsCliqueTable.cpp calls it.
  */
-#ifndef BEERS_MIP_PROBE_SIDE_THREAD_H_
-#define BEERS_MIP_PROBE_SIDE_THREAD_H_
+#ifndef BEERS_BNB_PROBE_SIDE_THREAD_H_
+#define BEERS_BNB_PROBE_SIDE_THREAD_H_
 
 #include <cstdint>
 
@@ -33,4 +33,4 @@ struct ProbeSideThreadScope {
   ~ProbeSideThreadScope() { tl_probe_side_thread = false; }
 };
 
-#endif  // BEERS_MIP_PROBE_SIDE_THREAD_H_
+#endif  // BEERS_BNB_PROBE_SIDE_THREAD_H_

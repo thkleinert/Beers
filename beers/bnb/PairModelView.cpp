@@ -12,7 +12,7 @@
 #include "beers/presolve/HighsPostsolveStack.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 double PairModelView::presolvedRowScale(HighsInt row) const {
   if (orig_row_scale->empty() || row < 0 ||
@@ -23,5 +23,5 @@ double PairModelView::presolvedRowScale(HighsInt row) const {
   return std::fabs((*orig_row_scale)[orow]);
 }
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers

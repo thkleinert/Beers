@@ -15,11 +15,11 @@
  * set once on the LP they describe and stay.  A copy of a relaxation starts
  * with none of them (keptByCopy).
  */
-#ifndef BEERS_MIP_LP_SOLVE_PURPOSE_H_
-#define BEERS_MIP_LP_SOLVE_PURPOSE_H_
+#ifndef BEERS_BNB_LP_SOLVE_PURPOSE_H_
+#define BEERS_BNB_LP_SOLVE_PURPOSE_H_
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 struct LpSolvePurpose {
   // ---- Scoped purposes (HighsLpRelaxation::PurposeScope) -------------------
@@ -83,7 +83,7 @@ struct LpSolvePurpose {
   }
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
-#endif  // BEERS_MIP_LP_SOLVE_PURPOSE_H_
+#endif  // BEERS_BNB_LP_SOLVE_PURPOSE_H_

@@ -21,8 +21,8 @@
  * disjunction alone.
  */
 
-#ifndef BEERS_MIP_COMPLEMENTARITY_CUTS_H_
-#define BEERS_MIP_COMPLEMENTARITY_CUTS_H_
+#ifndef BEERS_BNB_COMPLEMENTARITY_CUTS_H_
+#define BEERS_BNB_COMPLEMENTARITY_CUTS_H_
 
 #include <cstdint>
 #include <map>
@@ -34,7 +34,7 @@
 #include "mip/HighsSeparator.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 class ComplementarityCuts : public HighsSeparator {
   // Adaptive kill-switch for node-cut globalization: during the probing
@@ -164,7 +164,7 @@ class ComplementarityCuts : public HighsSeparator {
       : HighsSeparator(mipsolver, "Separation: Complementarity") {}
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif

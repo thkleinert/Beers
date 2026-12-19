@@ -20,7 +20,7 @@
 #include "beers/bnb/HighsMipSolverData.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 PairRestartCheck::PairRestartCheck(HighsMipSolver& mipsolver)
     : mip_(mipsolver),
@@ -149,5 +149,5 @@ bool PairRestartCheck::due() {
   return true;
 }
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers

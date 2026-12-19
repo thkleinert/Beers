@@ -6,8 +6,8 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Members of HighsSeparation written for Beers, and the node-depth
-// statistics of beers/bnb/SeparationHelpers.h.  The forked
-// beers/bnb/HighsSeparation.cpp keeps the upstream members.
+// statistics of beers/bnb/SeparationHelpers.h.  The members of HiGHS origin
+// are in beers/bnb/HighsSeparation.cpp.
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>

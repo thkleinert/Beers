@@ -6,14 +6,14 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/MipDisplay.h
- * @brief State of the Beers log table and progress display of the forked
- * MIP solver data: block titles, the tree snapshot's refresh and chart
+ * @brief State of the Beers log table and progress display of
+ * HighsMipSolverData: block titles, the tree snapshot's refresh and chart
  * state, the incumbent's source letter and follower objective, the
  * complementarity-presolve census and the open-node count of the
  * asynchronous tree.
  */
-#ifndef BEERS_MIP_MIP_DISPLAY_H_
-#define BEERS_MIP_MIP_DISPLAY_H_
+#ifndef BEERS_BNB_MIP_DISPLAY_H_
+#define BEERS_BNB_MIP_DISPLAY_H_
 
 #include <cstdint>
 #include <string>
@@ -22,7 +22,7 @@
 #include "util/HighsInt.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // Held once per HighsMipSolverData (its display_).  Only the log and the
 // progress display read these members.
@@ -105,7 +105,7 @@ struct DisplayRowStyle {
   std::string diag(const std::string& d) const;
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
-#endif  // BEERS_MIP_MIP_DISPLAY_H_
+#endif  // BEERS_BNB_MIP_DISPLAY_H_

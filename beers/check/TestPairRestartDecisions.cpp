@@ -2,7 +2,7 @@
 /// @file
 /// @brief  The restart decisions of models with complementarity pairs on
 ///         hand-made inputs: the gate of the incumbent-triggered restart
-///         (beers::mip::incumbentTriggerDue) and the thresholds of the
+///         (beers::bnb::incumbentTriggerDue) and the thresholds of the
 ///         incumbent cutoff check (cutoffCheckIntegersDecide,
 ///         cutoffCheckPairsDecide, cutoffCheckVerdict).
 // -----------------------------------------------------------------------------
@@ -14,13 +14,13 @@
 #include "catch.hpp"
 #include "lp_data/HConst.h"
 
-using beers::mip::CutoffCheckInput;
-using beers::mip::cutoffCheckIntegersDecide;
-using beers::mip::cutoffCheckPairsDecide;
-using beers::mip::cutoffCheckVerdict;
-using beers::mip::CutoffCheckVerdict;
-using beers::mip::IncumbentTriggerInput;
-using beers::mip::incumbentTriggerDue;
+using beers::bnb::CutoffCheckInput;
+using beers::bnb::cutoffCheckIntegersDecide;
+using beers::bnb::cutoffCheckPairsDecide;
+using beers::bnb::cutoffCheckVerdict;
+using beers::bnb::CutoffCheckVerdict;
+using beers::bnb::IncumbentTriggerInput;
+using beers::bnb::incumbentTriggerDue;
 
 namespace {
 

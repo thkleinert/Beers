@@ -135,7 +135,7 @@ std::array<char, 22> convertToPrintString(int64_t val);
 #include "beers/bnb/MipSolverDataTypes.h"
 #include "beers/bnb/PairValuation.h"
 
-static_assert(beers::mip::MipDisplay::kNoIncumbentSource ==
+static_assert(beers::bnb::MipDisplay::kNoIncumbentSource ==
                   kSolutionSourceNone,
               "MipDisplay starts incumbent_source_ at kSolutionSourceNone");
 
@@ -150,13 +150,13 @@ struct HighsMipSolverData {
   // Beers tallies that are only incremented and reported (see MipCounters).
   // Declared BEFORE workers: worker destructors flush the separator totals
   // into it, so it must be destroyed after the workers deque.
-  beers::mip::MipCounters counters_;
+  beers::bnb::MipCounters counters_;
   std::deque<HighsMipWorker> workers;
   bool parallel_lock;
 
   // The shared regime of the complementarity node cuts: the globalization
   // kill-switch and the cut-usefulness detector (see CutGlobalizeState).
-  beers::mip::CutGlobalizeState cut_globalize_;
+  beers::bnb::CutGlobalizeState cut_globalize_;
   // True exactly while evaluateRootNode runs (set around the single call in
   // HighsMipSolver::run, so mid-eval restarts stay inside the window).  The
   // reliable root-vs-node signal for separators: num_nodes is only flushed
@@ -164,7 +164,7 @@ struct HighsMipSolverData {
   // Written serially before workers start; workers only read.
   bool root_eval_active_ = false;
   // State of the Beers log table and progress display (see MipDisplay).
-  beers::mip::MipDisplay display_;
+  beers::bnb::MipDisplay display_;
   void publishTreeSnapshot(int solution_source, int64_t unflushed_nodes);
 
   HighsPrimalHeuristics heuristics;
@@ -222,29 +222,29 @@ struct HighsMipSolverData {
   // the node points deferred to the main thread, the effective boxes
   // published to the heuristic hook and the certification of user
   // solutions with its cleanup worker (see UserSolutionState).
-  beers::mip::UserSolutionState user_solutions_;
+  beers::bnb::UserSolutionState user_solutions_;
   double firstlpsolobj;
   HighsBasis firstrootbasis;
   double rootlpsolobj;
   // The state of the strong-duality root rows between presolve and the
   // root: rows delivered, the plain LP's point, the first LP's basis and
   // cost that seed the root LP (see SdRootState).
-  beers::mip::SdRootState sd_root_;
+  beers::bnb::SdRootState sd_root_;
   // Root LP snapshot for complementarityPropagateRootRedcost and the
   // probe (see ComplRootSnapshot).
-  beers::mip::ComplRootSnapshot compl_root_;
+  beers::bnb::ComplRootSnapshot compl_root_;
   // The state of the Beers primal heuristics: the candidate one-opt's
   // columns, the
   // complementarity LNS effort meter, offered-point count and flag (see
   // RootPrimalState).
-  beers::mip::RootPrimalState root_primal_;
+  beers::bnb::RootPrimalState root_primal_;
   // Fills user_solutions_.eff_orig_col_lower_ / _upper_: the effective
   // original-space column boxes for the heuristic hook.
   void computeEffectiveOrigBounds();
   // State of the complementarity pair probe (complementarityRootProbe and
   // its passes): gate, budgets, tallies, probe LP and the results carried
   // between passes.
-  beers::mip::ComplProbeState compl_probe_;
+  beers::bnb::ComplProbeState compl_probe_;
 
   // λ-cleanup (bilevel_dual_cleanup): precomputed float-set/row-closure
   // structure plus cumulative stats. Rebuilt by runSetup after every
@@ -253,23 +253,23 @@ struct HighsMipSolverData {
   // This and the next two members are created by the constructor and live
   // as long as the solver data; held by pointer so that this header does not
   // include beers/bnb/LambdaCleanup.h and beers/bnb/LambdaProbe.h.
-  std::unique_ptr<beers::mip::LambdaCleanup> lambda_cleanup_;
+  std::unique_ptr<beers::bnb::LambdaCleanup> lambda_cleanup_;
   // lambda-side node probing (bilevel_lambda_probing): the pair dual-column map,
   // rebuilt by runSetup after every (re)presolve.
-  std::unique_ptr<beers::mip::LambdaProbe> lambda_probe_;
+  std::unique_ptr<beers::bnb::LambdaProbe> lambda_probe_;
   // bilevel_root_dual_overlay (default on, root primal stack): the lambda overlay of
   // HighsSearch's node evaluation, run on the ROOT LP point (global domain)
   // right before the first-root-LP and end-of-root heuristic call points, so
   // an overlay incumbent -- the tree's node-0 "D" -- is in hand before the
   // root portfolio / fallback spend anything.  Own cleanup worker
   // (persistent LP, warm across the two calls).
-  std::unique_ptr<beers::mip::LambdaCleanupWorker> root_overlay_worker_;
+  std::unique_ptr<beers::bnb::LambdaCleanupWorker> root_overlay_worker_;
   // The root LP's cost, its outcome flags and the evaluateRootLp scope
   // counter (see RootLpFlags).
-  beers::mip::RootLpFlags root_lp_;
+  beers::bnb::RootLpFlags root_lp_;
   // The certification repair LP of transformNewIntegerFeasibleSolution with
   // its tick tallies and the caller's tick cap (see RepairLpState).
-  beers::mip::RepairLpState repair_;
+  beers::bnb::RepairLpState repair_;
   // The repair LP solve of transformNewIntegerFeasibleSolution
   // (MipSolverDataCertify.cpp).
   bool runCertificationRepair(HighsSolution& solution, double repair_tick_cap,
@@ -323,12 +323,12 @@ struct HighsMipSolverData {
   // freeMemoryFloorReached: the rate-limited free-memory reading;
   // asyncTreeMemoryReached: the worker-side half of the tree memory limit
   // in the asynchronous tree.
-  beers::mip::MipLimits limits_;
+  beers::bnb::MipLimits limits_;
   bool memoryStop() const;
   bool freeMemoryFloorReached() const;
   bool asyncTreeMemoryReached() const;
   // The shared incumbent limits (see AsyncIncumbentLimits).
-  beers::mip::AsyncIncumbentLimits async_limits_;
+  beers::bnb::AsyncIncumbentLimits async_limits_;
   // The smallest lower bound of a node the tree closed without an LP answer
   // (a fully fixed node that no LP solve answered, bilevel_simplex_solver
   // =beers-lp: HighsSearch::branch); the global lower bound never exceeds
@@ -344,8 +344,8 @@ struct HighsMipSolverData {
   // The complementarity branching-point strategy's per-solve state (the
   // "auto" face-canonical decision; see ComplementarityBranching.h)
   // and the engine's statistics of the strategy points.
-  beers::mip::ComplBranchPointSolveState compl_branch_point_;
-  beers::mip::ComplBranchPointStats compl_branch_point_stats_;
+  beers::bnb::ComplBranchPointSolveState compl_branch_point_;
+  beers::bnb::ComplBranchPointStats compl_branch_point_stats_;
 
   HighsInt numintegercols;
   HighsInt maxTreeSizeLog2;
@@ -432,7 +432,7 @@ struct HighsMipSolverData {
   // The heuristic hook of this solve keeps the heuristic ledger: not a
   // sub-MIP, and the installed hook has one (MipHeuristicHook::hasLedger).
   // The stock heuristics are then admitted
-  // and charged by it (beers::mip::StockHeuristicScope, RootPrimal.cpp).
+  // and charged by it (beers::bnb::StockHeuristicScope, RootPrimal.cpp).
   bool heuristicLedger() const;
   // The stock heuristics can produce a point on this MIP: it has no
   // complementarity pairs, or it carries exact strong-duality rows
@@ -483,7 +483,7 @@ struct HighsMipSolverData {
   // One-shot FBBT of a harvested probe proof against the global domain
   // (main thread only): derives bound tightenings from sum vals*x <= rhs
   // over the current global bounds. Returns the number of changes.
-  HighsInt applyProbeProofFBBT(const beers::mip::ProbeProof& proof);
+  HighsInt applyProbeProofFBBT(const beers::bnb::ProbeProof& proof);
   // Column-pair scan order for a probe pass: pairs sorted by largest
   // |root-LP value| first (falls back to index order before the root snapshot
   // exists). Value-ordered scans find more total decisions on some instances
@@ -563,7 +563,7 @@ struct HighsMipSolverData {
   void buildLambdaStructures();
   void traceSetupInfeasibility();
   bool bilevelRulesOutSymmetry() const;
-  void logSetupModel(const beers::mip::SetupColumnCounts& counts) const;
+  void logSetupModel(const beers::bnb::SetupColumnCounts& counts) const;
   // `rejected`, when given, is set to true iff the point was transformed and
   // failed the original-space check AS IS (before any repair LP).
   double transformNewIntegerFeasibleSolution(
@@ -632,24 +632,24 @@ struct HighsMipSolverData {
   static constexpr double kComplProbeBudget = 5.0;
   // The state of the restart policy of pair models (stall flag, incumbent
   // restart count, incumbent cutoff check results).
-  beers::mip::PairRestartState pair_restart_;
+  beers::bnb::PairRestartState pair_restart_;
   void performRestart();
   // The Beers steps of performRestart, each called at its place there (see
   // their definitions).
-  beers::mip::RestartRebuildCheck restartRebuildCheck() const;
-  void concludeRestartRebuild(const beers::mip::RestartRebuildCheck& check);
+  beers::bnb::RestartRebuildCheck restartRebuildCheck() const;
+  void concludeRestartRebuild(const beers::bnb::RestartRebuildCheck& check);
   bool checkSolution(const std::vector<double>& solution) const;
   // The complementarity pairs of the current model valued at a column
   // point, over the row-wise matrix (beers/bnb/PairValuation.h): a view of
   // this object's members.
-  beers::mip::PairValuation pairValuation() const {
-    return beers::mip::PairValuation(
+  beers::bnb::PairValuation pairValuation() const {
+    return beers::bnb::PairValuation(
         *mipsolver.model_,
-        beers::mip::RowwiseMatrixView{ARstart_, ARindex_, ARvalue_});
+        beers::bnb::RowwiseMatrixView{ARstart_, ARindex_, ARvalue_});
   }
   // What the lambda clean-up and the lambda probe read of this object
   // (beers/bnb/PairModelView.h): a view of its members.
-  beers::mip::PairModelView pairModelView() const;
+  beers::bnb::PairModelView pairModelView() const;
   // True when no pair is violated by more than feastol.  Optionally reports
   // the number of violated pairs and the largest violation over all pairs (the
   // display line's #Viol / MaxViol); requesting either forces a full sweep,
@@ -780,9 +780,9 @@ struct HighsMipSolverData {
   void printSolutionSourceKey() const;
   void printDisplayLine(const int solution_source = kSolutionSourceNone);
   // The terminal styling of printDisplayLine's header and rows.
-  beers::mip::DisplayHeader displayHeader(const std::string& hdr0,
+  beers::bnb::DisplayHeader displayHeader(const std::string& hdr0,
                                           const std::string& hdr1) const;
-  beers::mip::DisplayRowStyle displayRowStyle(int solution_source) const;
+  beers::bnb::DisplayRowStyle displayRowStyle(int solution_source) const;
 
   void getRow(HighsInt row, HighsInt& rowlen, const HighsInt*& rowinds,
               const double*& rowvals) const {
@@ -815,7 +815,7 @@ struct HighsMipSolverData {
   void runHeuristicHook(const MipHeuristicCallPoint call_point);
   void reportUserSolutionRepair(const bool added,
                                 const double repair_residual);
-  bool certifyCallbackSolution(beers::mip::CallbackIncumbent& incumbent);
+  bool certifyCallbackSolution(beers::bnb::CallbackIncumbent& incumbent);
   // per-node cadence wrapper around queryExternalSolution, called from the
   // dive loop on every evaluated open node with the node's point (nullptr:
   // the LP point of getLp())
@@ -849,7 +849,7 @@ struct HighsMipSolverData {
   // syncSolveWork.  Single-threaded, every read is current and
   // deterministic.  Reads existing counters only: no search decision
   // depends on it.
-  beers::mip::SolveWorkParts solveWork() const;
+  beers::bnb::SolveWorkParts solveWork() const;
   // The sync point of the other tree workers' tallies: copies them for
   // solveWork.  Called on the solving thread while they are parked or
   // joined (a pause and the end of the asynchronous tree, the end of each

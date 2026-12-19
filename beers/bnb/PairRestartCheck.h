@@ -11,8 +11,8 @@
  * restart is due, its log lines, and the application
  * of the incumbent cutoff check's decisions to the global domain.
  */
-#ifndef BEERS_MIP_PAIR_RESTART_CHECK_H_
-#define BEERS_MIP_PAIR_RESTART_CHECK_H_
+#ifndef BEERS_BNB_PAIR_RESTART_CHECK_H_
+#define BEERS_BNB_PAIR_RESTART_CHECK_H_
 
 #include <string>
 
@@ -21,7 +21,7 @@ struct HighsMipSolverData;
 struct HighsOptions;
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // The incumbent-triggered restart (HighsMipSolverData::
 // pairIncumbentRestartDue) of one tree search, with the incumbent
@@ -89,7 +89,7 @@ class PairRestartCheck {
   bool check_closed_tree = false;
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
-#endif  // BEERS_MIP_PAIR_RESTART_CHECK_H_
+#endif  // BEERS_BNB_PAIR_RESTART_CHECK_H_

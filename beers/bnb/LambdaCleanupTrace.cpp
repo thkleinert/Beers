@@ -21,7 +21,7 @@
 #include "beers/util/env_flag.hpp"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 namespace lambda_cleanup_trace {
 namespace detail {
@@ -230,5 +230,5 @@ void Call::node(int64_t node_iters, int64_t weighted) {
 
 }  // namespace lambda_cleanup_trace
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers

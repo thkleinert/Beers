@@ -14,8 +14,8 @@
  *  Budgets (`*_time`) are budget seconds: EFFORT
  *  seconds under BEERS_DETERMINISTIC (the default), wall seconds otherwise.
  */
-#ifndef BEERS_MIP_ROOT_PRIMAL_HPP_
-#define BEERS_MIP_ROOT_PRIMAL_HPP_
+#ifndef BEERS_BNB_ROOT_PRIMAL_HPP_
+#define BEERS_BNB_ROOT_PRIMAL_HPP_
 
 #include <cstdint>
 #include <cstdlib>
@@ -77,4 +77,4 @@ root_primal_log()
 
 }}  // namespace beers::core
 
-#endif  // BEERS_MIP_ROOT_PRIMAL_HPP_
+#endif  // BEERS_BNB_ROOT_PRIMAL_HPP_

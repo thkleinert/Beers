@@ -7,8 +7,8 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Members of HighsNodeQueue written for Beers: the shared path tree of the
 // open nodes (segments, attach and detach, compaction, the split rebuild),
-// the side histogram, the shared tally and the index self-check.  The
-// forked beers/bnb/HighsNodeQueue.cpp keeps the upstream members.
+// the side histogram, the shared tally and the index self-check.  The members
+// of HiGHS origin are in beers/bnb/HighsNodeQueue.cpp.
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>

@@ -10,8 +10,8 @@
  * rule and its dual-proof context, which a copy keeps, and the deferral of
  * shared writes, which a copy does not.
  */
-#ifndef BEERS_MIP_SHARED_WRITE_STATE_H_
-#define BEERS_MIP_SHARED_WRITE_STATE_H_
+#ifndef BEERS_BNB_SHARED_WRITE_STATE_H_
+#define BEERS_BNB_SHARED_WRITE_STATE_H_
 
 #include <cstdint>
 #include <vector>
@@ -22,7 +22,7 @@
 class HighsDomain;
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 struct SharedWriteState {
   // Side-thread copy (a parallel root-probe worker): run/resolveLp must never
@@ -64,7 +64,7 @@ struct SharedWriteState {
   }
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
-#endif  // BEERS_MIP_SHARED_WRITE_STATE_H_
+#endif  // BEERS_BNB_SHARED_WRITE_STATE_H_

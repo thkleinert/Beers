@@ -59,22 +59,20 @@ No structural item is open.
 
 ## Architecture and library
 
-- **The namespace of `beers/bnb` and the names of the classes of HiGHS
-  origin.** The MIP classes of HiGHS origin that Beers changed sit in
-  `beers/bnb`, the directory of the branch-and-bound layer, beside its
-  Beers files and the Beers cut helpers (`CutSafety`, `CutSense`); the
-  Beers code there is in namespace `beers::mip`. The solver object with
-  its options and model type sits in `beers/lp_data`, presolve and the
-  postsolve stack in `beers/presolve`. Many of their Beers member
-  functions sit in member files named after the class (`*Members.cpp` in
-  `beers/bnb`, `beers/lp_data` and `beers/presolve`). The namespace
-  becomes `beers::bnb`, the member files merge into the class's files or
-  are named by concern, and a class
-  with a Beers share of 20 % or more drops "Highs" from its name
-  (`HighsMipSolver` becomes `BranchAndBound`, `HighsMipSolverData`
-  `BranchAndBoundData`, `HighsDomain` `VariableDomain`, and so on). `Highs`
-  and the value types (`HighsInt`, `HighsStatus`, `HighsLp`) keep their
-  names.
+- **The names and member files of the classes of HiGHS origin.** The MIP
+  classes of HiGHS origin that Beers changed sit in `beers/bnb`, the
+  directory of the branch-and-bound layer, beside its Beers files and the
+  Beers cut helpers (`CutSafety`, `CutSense`); the Beers code there is in
+  namespace `beers::bnb`. The solver object with its options and model type
+  sits in `beers/lp_data`, presolve and the postsolve stack in
+  `beers/presolve`. Many of their Beers member functions sit in member files
+  named after the class (`*Members.cpp` in `beers/bnb`, `beers/lp_data` and
+  `beers/presolve`). The member files merge into the class's files or are
+  named by concern, and a class with a Beers share of 20 % or more drops
+  "Highs" from its name (`HighsMipSolver` becomes `BranchAndBound`,
+  `HighsMipSolverData` `BranchAndBoundData`, `HighsDomain` `VariableDomain`,
+  and so on). `Highs` and the value types (`HighsInt`, `HighsStatus`,
+  `HighsLp`) keep their names.
 - **One options class.** `beers::core::Options` holds the bilevel solver's
   typed settings and forwards a list of `name=value` settings to
   `HighsOptions`. The typed settings become registered options, and the one

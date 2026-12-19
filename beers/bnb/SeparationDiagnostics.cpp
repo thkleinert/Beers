@@ -12,7 +12,7 @@
 #include <cstdio>
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 namespace {
 // Names of the log2 depth buckets of depthBucket (SeparationHelpers.h).
@@ -206,5 +206,5 @@ void SeparationDiagnostics::report() const {
   round_depth.report();
 }
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers

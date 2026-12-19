@@ -98,6 +98,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - `-P` (`--padm`) values other than `off` and `improve` are a usage error
   (`Invalid -P '<value>': expected off or improve`, exit 1); they were
   accepted and changed nothing.
+- The namespace `beers::mip` of the branch-and-bound layer is renamed
+  `beers::bnb`, with no compatibility alias. A user extension spells
+  `beers::mip::ComplementarityBranchingPolicy` as
+  `beers::bnb::ComplementarityBranchingPolicy` (and every other
+  `beers::mip::` name of the installed headers likewise, such as the
+  `mip::ComplementarityPairValue` of `beers/node/node_relaxation.h`). The
+  include guards of the headers of `beers/bnb/` are `BEERS_BNB_*`.
 - The PADM heuristic's run inputs are `padm_heuristic::Parameters`
   (`beers/padm/parameters.hpp`, internal); the values every solver run used
   (inner iterations, penalty update and maximum, the strong-duality,
@@ -116,8 +123,8 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   `beers/mip/ComplementarityBranching.h` as
   `beers/bnb/ComplementarityBranching.h`, `beers/mip/MipHeuristicHook.h` as
   `beers/bnb/MipHeuristicHook.h`, and `mip/HighsMipSolver.h` (and the other
-  moved `mip/...` headers) as `beers/bnb/HighsMipSolver.h`. Classes and the
-  namespace `beers::mip` keep their names. An install over an older prefix
+  moved `mip/...` headers) as `beers/bnb/HighsMipSolver.h`. Classes keep
+  their names. An install over an older prefix
   leaves the old copies in place, where a program would pick them up
   silently: remove `include/beers/mip/` and the eleven headers listed above
   from `include/highs/mip/` first.

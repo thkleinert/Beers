@@ -15,8 +15,8 @@
  * are cheap to copy.  A view is valid while the data it points to is not
  * rebuilt (runSetup builds the row-wise matrix, a restart rebuilds it).
  */
-#ifndef BEERS_MIP_PAIR_VALUATION_H_
-#define BEERS_MIP_PAIR_VALUATION_H_
+#ifndef BEERS_BNB_PAIR_VALUATION_H_
+#define BEERS_BNB_PAIR_VALUATION_H_
 
 #include <vector>
 
@@ -27,7 +27,7 @@
 class HighsDomain;
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // A row-wise copy of a constraint matrix: row r has the entries
 // [start[r], start[r + 1]) of index and value.
@@ -104,7 +104,7 @@ class PairValuation {
   RowwiseMatrixView rows_;
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
-#endif  // BEERS_MIP_PAIR_VALUATION_H_
+#endif  // BEERS_BNB_PAIR_VALUATION_H_

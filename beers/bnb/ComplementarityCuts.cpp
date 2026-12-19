@@ -114,7 +114,7 @@
 #include "beers/bnb/HighsMipSolverData.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // Relative threshold for tableau / B^{-1} entries to suppress numerical noise.
 // Applied as ε_rel * max(1, |variable_value|) to handle large dual values.
@@ -2347,5 +2347,5 @@ void ComplementarityCuts::separateLpSolution(
         (long)(cutsAdded - cstat_added_before);
 }
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers

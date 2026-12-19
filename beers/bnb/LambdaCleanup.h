@@ -5,8 +5,8 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-#ifndef BEERS_MIP_LAMBDA_CLEANUP_H_
-#define BEERS_MIP_LAMBDA_CLEANUP_H_
+#ifndef BEERS_BNB_LAMBDA_CLEANUP_H_
+#define BEERS_BNB_LAMBDA_CLEANUP_H_
 
 #include <atomic>
 #include <cstdint>
@@ -22,7 +22,7 @@ class BeersObjectLp;
 class HighsDomain;
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // A statistics counter the parallel tree's workers bump concurrently (they
 // share one LambdaCleanup through mipdata): relaxed atomic adds, read
@@ -506,7 +506,7 @@ const std::vector<ComplementarityPairValue>* lambdaCleanupPairValues(
 const uint8_t* lambdaCleanupCandidateFlags(
     const LambdaCleanupWorker& worker, const std::vector<double>& sol);
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif

@@ -28,10 +28,10 @@
 #include "mip/HighsPrimalHeuristics.h"
 #include "beers/bnb/HighsSearch.h"
 
-using namespace beers::mip;
+using namespace beers::bnb;
 
 namespace beers {
-namespace mip {
+namespace bnb {
 namespace {
 MipHeuristicHook* stockLedgerHook(const HighsMipSolverData& md) {
   if (md.mipsolver.submip || !md.mipsolver.callback_) return nullptr;
@@ -148,7 +148,7 @@ StockHeuristicScope::~StockHeuristicScope() {
       worker_.getHeurLpIterations() - iters0_,
       ledger_ && grant_.noPoint() ? effort : 0.0);
 }
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 bool HighsMipSolverData::stockHeuristicsApply() const {
@@ -169,7 +169,7 @@ bool HighsMipSolverData::stockHeuristicsApply() const {
 }
 
 bool HighsMipSolverData::heuristicLedger() const {
-  return beers::mip::stockLedgerHook(*this) != nullptr;
+  return beers::bnb::stockLedgerHook(*this) != nullptr;
 }
 
 bool HighsMipSolverData::runComplementarityLnsLadder(HighsMipWorker& worker) {

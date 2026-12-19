@@ -12,8 +12,8 @@
 // probe's tally of the node solve and its pin round, the leaf) and of
 // branch (the pairs of a node LP the engine left unanswered, the closure or
 // recovery of a node left without a branching, the node whose LP no method
-// solves, the start kept for the child).  The forked
-// beers/bnb/HighsSearch.cpp keeps the upstream members.
+// solves, the start kept for the child).  The members of HiGHS origin are in
+// beers/bnb/HighsSearch.cpp.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -31,7 +31,7 @@
 #include "beers/bnb/HighsMipSolverData.h"
 #include "beers/bnb/HighsSearch.h"
 
-using namespace beers::mip;
+using namespace beers::bnb;
 
 void HighsSearch::setRelaxation(
     std::unique_ptr<beers::NodeRelaxation> relaxation) {
@@ -323,9 +323,9 @@ const beers::NodeSolveOutcome& HighsSearch::solveNodeRelaxation(
   const beers::NodeSolveOutcome* evaluated;
   {
     HighsLpRelaxation::PurposeScope mip_tree_scope(
-        tree_node ? lp : nullptr, &beers::mip::LpSolvePurpose::mip_tree);
+        tree_node ? lp : nullptr, &beers::bnb::LpSolvePurpose::mip_tree);
     HighsLpRelaxation::PurposeScope dive_scope(
-        dive_node ? lp : nullptr, &beers::mip::LpSolvePurpose::dive);
+        dive_node ? lp : nullptr, &beers::bnb::LpSolvePurpose::dive);
     evaluated = &relaxation_->evaluate(request);
   }
   return *evaluated;

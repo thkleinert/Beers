@@ -9,8 +9,8 @@
  * @brief The asynchronous tree search of models with complementarity pairs
  * at two or more threads (AsyncTreeSearch).
  */
-#ifndef BEERS_MIP_ASYNC_TREE_SEARCH_H_
-#define BEERS_MIP_ASYNC_TREE_SEARCH_H_
+#ifndef BEERS_BNB_ASYNC_TREE_SEARCH_H_
+#define BEERS_BNB_ASYNC_TREE_SEARCH_H_
 
 #include <atomic>
 #include <condition_variable>
@@ -24,7 +24,7 @@
 #include "beers/bnb/HighsNodeQueue.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // The asynchronous tree search of a model with complementarity pairs at two
 // or more threads (bilevel_parallel_tree; docs/parallel_tree_search.md).
@@ -205,7 +205,7 @@ class AsyncTreeSearch {
   double last_pause_time = 0.0;
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif

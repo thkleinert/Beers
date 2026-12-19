@@ -869,7 +869,7 @@ hint, `kLpHintBilevelRoot` with the pair-tree hint, on every solve from a
 basis: its re-solves, and the first solve after a model load when the root
 starts from a basis (a restart's root that keeps the basis of the model it
 replaces)
-(`beers::mip::LpSolvePurpose::root`, set by `evaluateRootNode` for the
+(`beers::bnb::LpSolvePurpose::root`, set by `evaluateRootNode` for the
 whole root evaluation, in-root restarts included):
 
 - the separation rounds' re-solves (`HighsSeparation::separationRound`: after
@@ -1076,7 +1076,7 @@ pair-tree route does not serve: the main tree of a model with integer columns
 MIPs, models whose presolve resolves every pair), and the tree of every
 sub-MIP (RINS, RENS and the other heuristics' sub-MIPs, at any level). The
 tree search sets a tree context on the node's LP around each node evaluation
-(`beers::mip::LpSolvePurpose::mip_tree`, any MIP level) and a trial
+(`beers::bnb::LpSolvePurpose::mip_tree`, any MIP level) and a trial
 context around strong branching (`LpSolvePurpose::trial`); the separation,
 aging and conflict contexts of section 4.2 cover the node's other re-solves.
 Under these contexts `solveLpWith` gives the request `kLpHintMipTree`, and
@@ -1134,7 +1134,7 @@ dives of the stock neighbourhood heuristics on models without pairs or
 with the exact strong-duality rows. The
 search sets a dive context on its LP around each node evaluation and around
 the conflict re-solve of an infeasible node
-(`beers::mip::LpSolvePurpose::dive`, set by `HighsSearch` when the
+(`beers::bnb::LpSolvePurpose::dive`, set by `HighsSearch` when the
 search is a heuristic one, also during the root evaluation), and RENS and
 RINS set it around the aging re-solve (`removeObsoleteRows`) on the
 search's copy before they build their sub-MIP from it. Under it

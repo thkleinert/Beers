@@ -21,7 +21,7 @@
 #include "mip/HighsDomainChange.h"
 #include "beers/bnb/HighsMipSolverData.h"
 
-using namespace beers::mip;
+using namespace beers::bnb;
 
 static bool beersBnbTrace() {
   static const bool on = beers::util::beers_env_on("BEERS_BNB_TRACE", false);
@@ -185,9 +185,9 @@ void HighsSearch::addInfeasibleConflict() {
   // ... and under the dive route on a heuristic search's LP copy.
   const bool dive = lp && inheuristic;
   HighsLpRelaxation::PurposeScope sepa_scope(
-      route ? lp : nullptr, &beers::mip::LpSolvePurpose::separation);
+      route ? lp : nullptr, &beers::bnb::LpSolvePurpose::separation);
   HighsLpRelaxation::PurposeScope dive_scope(
-      dive ? lp : nullptr, &beers::mip::LpSolvePurpose::dive);
+      dive ? lp : nullptr, &beers::bnb::LpSolvePurpose::dive);
   relaxation_->infeasibilityConflict(conflictContext());
 }
 
@@ -340,7 +340,7 @@ HighsInt HighsSearch::selectBranchingCandidate(int64_t maxSbIters,
   HighsLpRelaxation::PurposeScope trial_scope(
       lp && !inheuristic && !mipsolver.mipdata_->root_eval_active_ ? lp
                                                                     : nullptr,
-      &beers::mip::LpSolvePurpose::trial);
+      &beers::bnb::LpSolvePurpose::trial);
   std::unique_ptr<beers::TrialSession> trials = relaxation_->openTrials();
 
   while (true) {

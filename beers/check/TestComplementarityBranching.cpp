@@ -42,7 +42,7 @@
 #include "beers/bnb/HighsMipSolver.h"
 #include "mip/HighsPseudocost.h"
 
-using namespace beers::mip;
+using namespace beers::bnb;
 
 namespace {
 

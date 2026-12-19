@@ -47,7 +47,7 @@
 #include "util/HighsCDouble.h"
 #include "util/HighsIntegers.h"
 
-using namespace beers::mip;
+using namespace beers::bnb;
 
 using std::fabs;
 
@@ -138,7 +138,7 @@ bool HighsMipSolver::runRootRestartPhase(HighsMipWorker& master_worker,
     HighsModelStatus returned_model_status = HighsModelStatus::kNotset;
     {
       // heuristic ledger and report (beers/bnb/MipCounters.h)
-      beers::mip::StockHeuristicScope stock(*mipdata_, master_worker,
+      beers::bnb::StockHeuristicScope stock(*mipdata_, master_worker,
                                             "Feasibility jump", 'J');
       if (stock.admitted()) returned_model_status = mipdata_->feasibilityJump();
     }
@@ -204,7 +204,7 @@ void HighsMipSolver::run() {
   mipdata_ = decltype(mipdata_)(new HighsMipSolverData(*this));
   if (!submip || separation_diagnostics_ == nullptr) {
     mipdata_->counters_.separation_diagnostics.reset(
-        new beers::mip::SeparationDiagnostics());
+        new beers::bnb::SeparationDiagnostics());
     separation_diagnostics_ = mipdata_->counters_.separation_diagnostics.get();
   }
   for (HighsInt iLp = 0; iLp < static_cast<HighsInt>(mipdata_->lps.size());
@@ -667,7 +667,7 @@ void HighsMipSolver::solvingReport(const std::string& solutionstatus) const {
 
   bool timeless_log = options_mip_->timeless_log;
   const bool bl = orig_model_->bilevel_.from_bilevel_driver();
-  const beers::mip::ReportRows rows = reportRows();
+  const beers::bnb::ReportRows rows = reportRows();
   // The report is the last thing on screen: the footer gives the terminal
   // back first (leaving the BEERS_BNB_PLOT chart in the scrollback, inside
   // the block), then the Branch-and-bound block closes on its time line (a

@@ -11,8 +11,8 @@
  * cuts are made global (the globalization kill-switch) and whether node
  * cuts are generated at all (the cut-usefulness detector).
  */
-#ifndef BEERS_MIP_CUT_GLOBALIZE_STATE_H_
-#define BEERS_MIP_CUT_GLOBALIZE_STATE_H_
+#ifndef BEERS_BNB_CUT_GLOBALIZE_STATE_H_
+#define BEERS_BNB_CUT_GLOBALIZE_STATE_H_
 
 #include <atomic>
 #include <cstdint>
@@ -20,7 +20,7 @@
 #include "util/HighsInt.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // The phase of a cut regime.  A phase moves forward only: probing to
 // active or to disabled, active to disabled (the globalization kill-switch
@@ -136,7 +136,7 @@ class CutGlobalizeState {
   std::atomic<CutPhase> cutuse_phase_{CutPhase::kProbing};
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
-#endif  // BEERS_MIP_CUT_GLOBALIZE_STATE_H_
+#endif  // BEERS_BNB_CUT_GLOBALIZE_STATE_H_

@@ -13,8 +13,8 @@
  * projected cuts, ...) apply exactly the same tiny-coefficient cleanup.
  */
 
-#ifndef BEERS_MIP_CUT_SAFETY_H_
-#define BEERS_MIP_CUT_SAFETY_H_
+#ifndef BEERS_BNB_CUT_SAFETY_H_
+#define BEERS_BNB_CUT_SAFETY_H_
 
 #include <cmath>
 #include <vector>

@@ -267,12 +267,12 @@ HighsLpRelaxation::HighsLpRelaxation(const HighsLpRelaxation& other)
       // thread too); the free-side rule keeps whether it is off; the scratch,
       // the root LP report, the solve purposes, the probe chain and the face
       // lane keep nothing.
-      solve_settings_(beers::mip::RelaxationSolveSettings::keptByCopy(
+      solve_settings_(beers::bnb::RelaxationSolveSettings::keptByCopy(
           other.solve_settings_)),
       lprows(other.lprows),
       fractionalints(other.fractionalints),
-      scratch_(beers::mip::LpRelaxationScratch::keptByCopy(other.scratch_)),
-      free_sides_(beers::mip::FreeSideState::keptByCopy(other.free_sides_)),
+      scratch_(beers::bnb::LpRelaxationScratch::keptByCopy(other.scratch_)),
+      free_sides_(beers::bnb::FreeSideState::keptByCopy(other.free_sides_)),
       objective(other.objective),
       basischeckpoint(other.basischeckpoint),
       currentbasisstored(other.currentbasisstored),
@@ -281,11 +281,11 @@ HighsLpRelaxation::HighsLpRelaxation(const HighsLpRelaxation& other)
       // A copy starts detached from the solve-work tally.
       work_tally_(nullptr),
       shared_writes_(
-          beers::mip::SharedWriteState::keptByCopy(other.shared_writes_)),
-      root_lp_(beers::mip::RootLpState::keptByCopy(other.root_lp_)),
-      purpose_(beers::mip::LpSolvePurpose::keptByCopy(other.purpose_)),
-      probe_chain_(beers::mip::ProbeChainState::keptByCopy(other.probe_chain_)),
-      face_(beers::mip::FaceLaneState::keptByCopy(other.face_)) {
+          beers::bnb::SharedWriteState::keptByCopy(other.shared_writes_)),
+      root_lp_(beers::bnb::RootLpState::keptByCopy(other.root_lp_)),
+      purpose_(beers::bnb::LpSolvePurpose::keptByCopy(other.purpose_)),
+      probe_chain_(beers::bnb::ProbeChainState::keptByCopy(other.probe_chain_)),
+      face_(beers::bnb::FaceLaneState::keptByCopy(other.face_)) {
   // The copy recipe: same options (output_flag off, passOptions), model
   // and basis; no callback, no profiling target.
   lp_object_.copyFrom(const_cast<BeersObjectLp&>(other.lp_object_));
@@ -1322,7 +1322,7 @@ void HighsLpRelaxation::setObjectiveLimit(double objlim) {
 
 HighsLpRelaxation::~HighsLpRelaxation() = default;
 
-void HighsLpRelaxation::setWorkTally(beers::mip::LpWorkTally* tally) {
+void HighsLpRelaxation::setWorkTally(beers::bnb::LpWorkTally* tally) {
   work_tally_ = tally;
   lp_object_.setWorkAccount(tally ? &tally->lp : nullptr);
   if (face_.lp) face_.lp->setWorkAccount(tally ? &tally->face : nullptr);
@@ -1706,7 +1706,7 @@ HighsLpRelaxation::Status HighsLpRelaxation::resolveLp(HighsDomain* domain) {
     // run() cannot leave the flag set and poison the next resolveLp() call.
     {
       PurposeScope node_resolve_scope(this,
-                                      &beers::mip::LpSolvePurpose::node_resolve);
+                                      &beers::bnb::LpSolvePurpose::node_resolve);
       status = run();
     }
 

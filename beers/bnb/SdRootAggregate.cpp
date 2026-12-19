@@ -28,7 +28,7 @@
 #include "beers/bnb/HighsMipSolverData.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // The EF's block rows (BlockRow::index, HighsInt) go to the LP interface's
 // addRows unconverted.
@@ -1646,5 +1646,5 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
   return nnew;
 }
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers

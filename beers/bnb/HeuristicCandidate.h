@@ -9,8 +9,8 @@
  * @brief Whether a candidate handed to the solution certifier comes from a
  * Beers heuristic, and whether its rejection is reported.
  */
-#ifndef BEERS_MIP_HEURISTIC_CANDIDATE_H_
-#define BEERS_MIP_HEURISTIC_CANDIDATE_H_
+#ifndef BEERS_BNB_HEURISTIC_CANDIDATE_H_
+#define BEERS_BNB_HEURISTIC_CANDIDATE_H_
 
 #include "beers/util/env_flag.hpp"
 #include "lp_data/HighsCallback.h"
@@ -18,7 +18,7 @@
 #include "beers/bnb/HighsMipSolverData.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // The certification hook is also used by Beers' own heuristics. Their
 // routine rejected candidates are diagnostics; an external user's rejection
@@ -36,7 +36,7 @@ inline bool reportCandidate(const HighsMipSolver& solver) {
   return !internalHeuristicCandidate(solver) || beers::util::beers_verbose();
 }
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
-#endif  // BEERS_MIP_HEURISTIC_CANDIDATE_H_
+#endif  // BEERS_BNB_HEURISTIC_CANDIDATE_H_

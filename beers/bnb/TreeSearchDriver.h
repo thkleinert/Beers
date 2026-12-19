@@ -5,8 +5,8 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-#ifndef BEERS_MIP_TREE_SEARCH_DRIVER_H_
-#define BEERS_MIP_TREE_SEARCH_DRIVER_H_
+#ifndef BEERS_BNB_TREE_SEARCH_DRIVER_H_
+#define BEERS_BNB_TREE_SEARCH_DRIVER_H_
 
 #include <cstdint>
 #include <vector>
@@ -19,7 +19,7 @@
 #include "parallel/HighsParallel.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // The branch-and-bound tree search after a completed root evaluation:
 // worker management, the per-node steps (evaluate, prune, separate, dive,
@@ -143,7 +143,7 @@ class TreeSearchDriver {
   bool parallelArmed();
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif

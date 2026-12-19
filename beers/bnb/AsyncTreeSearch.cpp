@@ -31,7 +31,7 @@
 #include "beers/bnb/HighsSearch.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 namespace {
 // Plunge length of an asynchronous worker's dive.
@@ -800,5 +800,5 @@ void AsyncTreeSearch::reportAsyncTree(const char* tail) {
   }
 }
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers

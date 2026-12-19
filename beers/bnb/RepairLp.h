@@ -6,14 +6,14 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/RepairLp.h
- * @brief The certification repair LP of the forked MIP solver data: its
+ * @brief The certification repair LP of HighsMipSolverData: its
  * state, its construction and the tick budget of its warm solves.
  *
  * The repair itself is HighsMipSolverData::runCertificationRepair
  * (MipSolverDataCertify.cpp), called from transformNewIntegerFeasibleSolution.
  */
-#ifndef BEERS_MIP_REPAIR_LP_H_
-#define BEERS_MIP_REPAIR_LP_H_
+#ifndef BEERS_BNB_REPAIR_LP_H_
+#define BEERS_BNB_REPAIR_LP_H_
 
 #include <memory>
 #include <vector>
@@ -23,7 +23,7 @@
 #include "beers/bnb/HighsMipSolver.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // One persistent certification repair LP per HighsMipSolverData, re-solved
 // warm (the CLNS budget relies on it).  A cold solve presolves unless mip_root_presolve_only: HiGHS
@@ -81,7 +81,7 @@ std::unique_ptr<BeersObjectLp> newRepairLp(
     const std::vector<double>& col_upper, const std::vector<double>& row_lower,
     const std::vector<double>& row_upper);
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
-#endif  // BEERS_MIP_REPAIR_LP_H_
+#endif  // BEERS_BNB_REPAIR_LP_H_
