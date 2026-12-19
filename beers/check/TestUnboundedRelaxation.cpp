@@ -180,10 +180,10 @@ void apiCase(const std::string& stem, const std::string& presolve,
       mip_lp ? beers::core::RelaxationMode::MIP_LP
              : beers::core::RelaxationMode::LP_LP);
   beers::core::Solver solver(problem);
-  beers::core::Options options;
-  options.time_limit(60);
-  options.threads(1);
-  options.add_highs_option("presolve", presolve);
+  beers::core::Solver::Options options;
+  beers_test::set_option(options, "time_limit", 60.0);
+  beers_test::set_option(options, "threads", HighsInt(1));
+  beers_test::set_option(options, "presolve", presolve);
   solver.solve(options);
   const StatusCode want = expect == Expect::kUnboundedRelaxation
                               ? StatusCode::UNBOUNDED_RELAXATION

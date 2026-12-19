@@ -149,7 +149,7 @@ namespace beers
 
 
       // The completion lane of kRootSepaRound (KktHeuristics::
-      // sepa_round_heuristics; Options::builtin_root_heuristics): when the
+      // sepa_round_heuristics; the option bilevel_root_heuristics): when the
       // completion is on, a point is published and its face (the pair
       // sides it decodes to) is new, the completion from the published
       // point, admitted on this round's incumbent and bound; its candidate
