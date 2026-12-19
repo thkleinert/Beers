@@ -152,11 +152,11 @@ int main(int argc, char** argv) {
       beers::util::FileHandling::get_aux_filename(instance),
       beers::core::RelaxationMode::MIP_LP);
   beers::core::Solver solver(problem);
-  beers::core::Options options;
-  options.time_limit(kTimeLimit);
-  options.threads(kThreads);
-  options.random_seed(seed);
-  options.add_highs_option("mip_max_nodes", node_limit);
+  beers::core::Solver::Options options;
+  beers_test::set_option(options, "time_limit", double(kTimeLimit));
+  beers_test::set_option(options, "threads", HighsInt(kThreads));
+  beers_test::set_option(options, "random_seed", HighsInt(seed));
+  beers_test::set_option(options, "mip_max_nodes", node_limit);
   // The pair tree is under test: without these options the instance gets
   // the exact strong-duality formulation (declared-binary leader, bounded
   // duals) and the mip-lp heuristics, whose early incumbents change the
@@ -165,7 +165,7 @@ int main(int argc, char** argv) {
   // The parallel root probe pass runs on threads the holders do not hold
   // (see the file comment); the serial pass decides the same way in every
   // run.
-  options.add_highs_option("bilevel_parallel_root_probe", "off");
+  beers_test::set_option(options, "bilevel_parallel_root_probe", "off");
   solver.solve(options);
   capture.end();
 

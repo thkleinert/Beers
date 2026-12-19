@@ -8,8 +8,9 @@ beers -i INSTANCE
 
 Disable it with `--no-check-follower-unboundedness`. The explicit
 `--check-follower-unboundedness` flag remains available; when both flags
-are given, the last one wins. The C++ solver API also enables it by default;
-`Options::check_follower_unboundedness(false)` disables it.
+are given, the last one wins. The C++ library also enables it by default;
+`options.setOptionValue("bilevel_follower_unboundedness_check", false)`
+disables it.
 
 The rule is part of lower-level presolve, enabled by default, and supports
 both `lp-lp` and the internal `mip-lp` (`BEERS_ALLOW_MIP_LP=1`): the follower

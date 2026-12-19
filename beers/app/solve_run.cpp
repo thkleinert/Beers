@@ -22,22 +22,33 @@
 namespace beers { namespace app {
 
 StepResult
-build_solver_options(const RunSettings& run, core::Options& options)
+build_solver_options(const RunSettings& run, core::Solver::Options& options)
 {
-  using Real = double;
-  options
-    .time_limit(Real(run.time_limit))
-    .follower_unboundedness_time_limit(run.follower_unboundedness_time_limit)
-    .memory_limit_gb(Real(run.memory_limit_gb))
-    .branching_policy(run.branching_policy)
-    .presolve(run.presolve)
-    .threads(run.threads)
-    .random_seed(run.random_seed)
-    .preset(run.preset_banner);
+  // The settings in the order of their precedence, the later one winning:
+  // the dedicated flags (their defaults when not given), the preset's
+  // settings, the command line's in order, and --memory-limit last.  The
+  // options remember a setting they refuse; usage_error() names every one,
+  // in that order.  A number is set as a number, never as text.
+  const OptionSource dedicated = OptionSource::kDedicated;
+  (void)options.setOptionValue("threads", HighsInt(run.threads), dedicated);
+  (void)options.setOptionValue("time_limit", double(run.time_limit), dedicated);
+  (void)options.setOptionValue("presolve", run.presolve, dedicated);
+  (void)options.setOptionValue("random_seed", HighsInt(run.random_seed),
+                               dedicated);
+  (void)options.setOptionValue("bilevel_follower_unboundedness_time_limit",
+                               run.follower_unboundedness_time_limit,
+                               dedicated);
+  if (!run.branching_policy.empty())
+    (void)options.setOptionValue("bilevel_complementarity_branching_policy",
+                                 run.branching_policy, dedicated);
   for (const auto& kv : run.preset_options)
-    options.add_preset_option(kv.first, kv.second);
+    (void)options.setOptionValue(kv.first, kv.second, OptionSource::kPreset);
   for (const auto& kv : run.highs_options)
-    options.add_highs_option(kv.first, kv.second);
+    (void)options.setOptionValue(
+      kv.first, kv.second, kv.dedicated ? dedicated : OptionSource::kExplicit);
+  if (run.memory_limit_gb > 0.0)
+    (void)options.setOptionValue("bilevel_max_tree_memory",
+                                 run.memory_limit_gb * 1024.0, dedicated);
 
   const std::string usage = core::Solver::usage_error(options);
   if (!usage.empty())
@@ -49,10 +60,10 @@ build_solver_options(const RunSettings& run, core::Options& options)
 }
 
 void
-print_banner(const core::Options& options, const RunSettings& run)
+print_banner(const core::Solver::Options& options, const RunSettings& run)
 {
   // Banner BEFORE the instance load (see print_config_banner).
-  core::Solver::print_config_banner(options, run.relaxation);
+  core::Solver::print_config_banner(options, run.relaxation, run.preset_banner);
   std::cout << std::flush;
 }
 
@@ -89,7 +100,7 @@ report_model(const core::KktReformulation& problem, const RunSettings& run)
 }
 
 core::StatusCode
-solve_model(core::KktReformulation& problem, const core::Options& options)
+solve_model(core::KktReformulation& problem, const core::Solver::Options& options)
 {
   core::Solver solver(problem);
   solver.solve(options);
@@ -124,7 +135,7 @@ run_solve(const RunSettings& run)
 {
   try
     {
-      core::Options options;
+      core::Solver::Options options;
       if (const StepResult stop = build_solver_options(run, options))
         return *stop;
       // The option bilevel_verbose (-V) decides the run's verbosity, from

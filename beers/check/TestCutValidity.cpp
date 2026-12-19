@@ -212,7 +212,7 @@ main(int argc, char** argv)
   // runs below, so the column spaces match).
   Problem problem(mps, aux);
   problem.model().build_model();   // registers the complementarity pairs too
-  problem.model().configure(/*threads=*/1, /*output=*/false, /*presolve=*/"off");
+  problem.model().configure(/*output=*/false, {{"threads", "1"}, {"presolve", "off"}});
 
   // Local copy with a guaranteed COLUMN-WISE matrix: activities() below
   // walks a_matrix_ column by column, and the built model may be row-wise.

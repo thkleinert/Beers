@@ -260,9 +260,9 @@ Result solve_once(const std::string& instance)
     beers::util::FileHandling::get_aux_filename(instance),
     beers::core::RelaxationMode::LP_LP);
   beers::core::Solver solver(problem);
-  beers::core::Options options;
-  options.time_limit(60);
-  options.threads(1);
+  beers::core::Solver::Options options;
+  beers_test::set_option(options, "time_limit", 60.0);
+  beers_test::set_option(options, "threads", HighsInt(1));
   solver.solve(options);
   Result r;
   r.status = (int)solver.status();

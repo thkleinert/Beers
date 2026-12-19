@@ -17,6 +17,15 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Added
 
+- `HighsOptions` keeps a settings history: `setOptionValue(name, value[,
+  source])` (text, `bool`, `HighsInt`, `double`; `[[nodiscard]]`) writes
+  the option and appends the setting, `settings()` lists them with their
+  source (`OptionSource::kExplicit`, `kPreset`, `kDedicated`). A typed value
+  is kept and replayed as given, so the program's locale plays no part. A
+  refused setting (an unknown name, a value out of range, a NaN) returns
+  `kError`, writes nothing and is remembered (`refusedSettings()`);
+  `Solver::solve` and `usage_error` refuse the object and name every
+  refused setting in the executable's wording.
 - The option `bilevel_follower_unboundedness_time_limit` (default 1, at
   least 0, finite): the budget of the follower-unboundedness check;
   `--follower-unboundedness-time-limit` is its shorthand.
@@ -104,6 +113,15 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- `Solver::solve`, `usage_error`, `run_verbose` and `print_config_banner`
+  take `HighsOptions` (`print_config_banner` with the preset's banner text
+  as an optional third argument); an option written directly to a field
+  instead of through `setOptionValue` is a usage error that names the
+  option, its value and the field.
+  The solver resolves the run's settings once (one thread and 3600 s where
+  they name neither) for the banner, the usage errors, the model and the
+  limits; `KktModel::configure` takes the resolved settings. Runs and
+  their logs are unchanged.
 - The presolve classes of HiGHS origin drop their HiGHS prefix, with no
   compatibility alias: `presolve::HPresolve` is `presolve::Presolver`
   (`beers/presolve/Presolver.h`, was `HPresolve.h`) and
@@ -1115,6 +1133,19 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Removed
 
+- The class `beers::core::Options` and its installed header
+  `beers/core/options.hpp`: a solve takes the registered options
+  (`Solver::Options` is `HighsOptions`), set through
+  `HighsOptions::setOptionValue`. Each former call has its replacement in
+  `solver_options.md`, "The options object (C++ library)": the setters
+  `time_limit`, `threads`, `presolve`, `random_seed`, `branching_policy`,
+  `memory_limit_gb` (as `bilevel_max_tree_memory` in MB),
+  `follower_unboundedness_time_limit`, `check_follower_unboundedness`,
+  `builtin_root_heuristics`, `verbose`, `add_highs_option` and
+  `add_preset_option` become `setOptionValue` calls, `preset` the third
+  argument of `Solver::print_config_banner`, the getters the option
+  fields, `highs_options()` and `highs_option_from_preset()` the settings
+  history `settings()`.
 - The environment variable `BEERS_VERBOSE`: setting it stops the run with
   an error that names the option `bilevel_verbose`. Code outside a solve's
   verbosity scope (a model built before `Solver::solve`, a solver object
