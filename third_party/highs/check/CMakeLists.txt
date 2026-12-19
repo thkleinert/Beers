@@ -25,7 +25,6 @@ if (NOT FAST_BUILD OR ALL_TESTS)
       TestBasisSolves.cpp
       TestCallbacks.cpp
       TestCheckSolution.cpp
-      TestDualize.cpp
       TestEkk.cpp
       TestFactor.cpp
       TestFilereader.cpp
@@ -55,7 +54,6 @@ if (NOT FAST_BUILD OR ALL_TESTS)
       TestNames.cpp
       TestOptions.cpp
       TestPresolve.cpp
-      TestPresolveRules.cpp
       TestRays.cpp
       TestRunData.cpp
       TestSemiVariables.cpp
@@ -64,7 +62,6 @@ if (NOT FAST_BUILD OR ALL_TESTS)
       TestSpecialLps.cpp
       TestThrow.cpp
       TestTspSolver.cpp
-      TestUserScale.cpp
       Avgas.cpp)
 
 

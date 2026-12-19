@@ -612,11 +612,10 @@ void possibleLowerCaseOptionValue(const std::string& name, std::string& value) {
   if (name == kModelFileString ||
       name == kWriteSolutionFileString || name == kWriteModelFileString ||
       name == kReadSolutionFileString ||
-      name == kLogFileString ||
 #ifdef HIGHS_DEBUGSOL
       name == kMipDebugSolutionFileString ||
 #endif
-      name == kMipImprovingSolutionFileString)
+      name == kLogFileString)
     return;
   // Transform other options to lower case
   std::transform(value.begin(), value.end(), value.begin(),

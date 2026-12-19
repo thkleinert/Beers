@@ -74,7 +74,6 @@ TEST_CASE("Factor-put-get-iterate", "[highs_test_factor]") {
   const HighsInt max_num_test = 10;
   bool put_iterate = false;
   if (dev_run) {
-    highs.setOptionValue("highs_debug_level", 2);
     highs.setOptionValue("log_dev_level", 2);
   }
   for (HighsInt iCol = 0; iCol < lp.num_col_; iCol++) {

@@ -264,7 +264,6 @@ const string kLogFileString = "log_file";
 #ifdef HIGHS_DEBUGSOL
 const string kMipDebugSolutionFileString = "mip_debug_solution_file";
 #endif
-const string kMipImprovingSolutionFileString = "mip_improving_solution_file";
 
 // Strings for MIP LP/IPM options
 const string kMipLpSolverString = "mip_lp_solver";
@@ -440,8 +439,8 @@ struct HighsOptionsStruct : public beers::util::FeatureControlFields {
         objective_target(0.0),
         user_objective_scale(0),
         user_bound_scale(0),
-        highs_debug_level(0),
-        highs_analysis_level(0),
+        highs_debug_level(kHighsDebugLevelMin),
+        highs_analysis_level(kHighsAnalysisLevelMin),
         simplex_strategy(0),
         simplex_scale_strategy(0),
         simplex_dual_edge_weight_strategy(kSimplexEdgeWeightStrategyChoose),
@@ -471,7 +470,7 @@ struct HighsOptionsStruct : public beers::util::FeatureControlFields {
         allowed_matrix_scale_factor(0),
         allowed_cost_scale_factor(0),
         ipx_dualize_strategy(kIpxDualizeStrategyLukas),
-        simplex_dualize_strategy(0),
+        simplex_dualize_strategy(kHighsOptionOff),
         simplex_permute_strategy(kHighsOptionOff),
         max_dual_simplex_cleanup_level(1),
         max_dual_simplex_phase1_cleanup_level(2),
@@ -514,7 +513,7 @@ struct HighsOptionsStruct : public beers::util::FeatureControlFields {
         bilevel_best_bound_node_interval(0),
         bilevel_complementarity_branching_policy(""),
         bilevel_complementarity_branching_point(""),
-        mip_min_cliquetable_entries_for_parallelism(0),
+        mip_min_cliquetable_entries_for_parallelism(100000),
         mip_report_level(1),
         mip_feasibility_tolerance(0.0),
         mip_rel_gap(0.0),
@@ -535,7 +534,7 @@ struct HighsOptionsStruct : public beers::util::FeatureControlFields {
 #endif
         mip_improving_solution_save(false),
         mip_improving_solution_report_sparse(false),
-        mip_improving_solution_file(""),
+        mip_improving_solution_file(kHighsFilenameDefault),
         mip_root_presolve_only(false),
         mip_lifting_for_probing(-1),
         // clang-format off
@@ -594,7 +593,6 @@ class HighsOptions : public HighsOptionsStruct {
     OptionRecordDouble* record_double;
     OptionRecordString* record_string;
     bool advanced = false;
-    const bool now_advanced = true;
     // Options read from the command line
     record_string = new OptionRecordString(
         kPresolveString, "Presolve: \"off\", \"choose\" or \"on\"", advanced,
@@ -691,30 +689,6 @@ class HighsOptions : public HighsOptionsStruct {
     records.push_back(record_int);
 
     record_int = new OptionRecordInt(
-        "user_objective_scale",
-        "Exponent of power-of-two objective scaling for model", advanced,
-        &user_objective_scale, -kHighsIInf, 0, kHighsIInf);
-    records.push_back(record_int);
-
-    record_int = new OptionRecordInt(
-        "user_bound_scale", "Exponent of power-of-two bound scaling for model",
-        advanced, &user_bound_scale, -kHighsIInf, 0, kHighsIInf);
-    records.push_back(record_int);
-
-    record_int = new OptionRecordInt("highs_debug_level",
-                                     "Debugging level in HiGHS", now_advanced,
-                                     &highs_debug_level, kHighsDebugLevelMin,
-                                     kHighsDebugLevelMin, kHighsDebugLevelMax);
-    records.push_back(record_int);
-
-    record_int = new OptionRecordInt(
-        "highs_analysis_level", "Analysis level in HiGHS", now_advanced,
-        &highs_analysis_level, kHighsAnalysisLevelMin,
-        kHighsAnalysisLevelMin,  // kHighsAnalysisLevelMipTime,  //
-        kHighsAnalysisLevelMax);
-    records.push_back(record_int);
-
-    record_int = new OptionRecordInt(
         "simplex_strategy",
         "Strategy for simplex solver 0 => Choose; 1 => Dual (serial); 2 => "
         "Dual (SIP); 3 => Dual (PAMI); 4 => Primal",
@@ -802,36 +776,6 @@ class HighsOptions : public HighsOptionsStruct {
     records.push_back(record_string);
 #endif
 
-    record_bool =
-        new OptionRecordBool("mip_improving_solution_save",
-                             "Whether improving MIP solutions should be saved",
-                             advanced, &mip_improving_solution_save, false);
-    records.push_back(record_bool);
-
-    record_bool = new OptionRecordBool(
-        "mip_improving_solution_report_sparse",
-        "Whether improving MIP solutions should be reported in sparse format",
-        advanced, &mip_improving_solution_report_sparse, false);
-    records.push_back(record_bool);
-
-    record_string = new OptionRecordString(
-        kMipImprovingSolutionFileString,
-        "File for reporting improving MIP solutions: not reported for an empty "
-        "string \\\"\\\"",
-        advanced, &mip_improving_solution_file, kHighsFilenameDefault);
-    records.push_back(record_string);
-
-    record_bool = new OptionRecordBool(
-        "mip_root_presolve_only",
-        "Whether MIP presolve is only applied at the root node", advanced,
-        &mip_root_presolve_only, false);
-    records.push_back(record_bool);
-
-    record_int = new OptionRecordInt(
-        "mip_lifting_for_probing", "Level of lifting for probing that is used",
-        advanced, &mip_lifting_for_probing, -1, -1, kHighsIInf);
-    records.push_back(record_int);
-
     record_int = new OptionRecordInt(
         "mip_max_leaves", "MIP solver max number of leaf nodes", advanced,
         &mip_max_leaves, 0, kHighsIInf, kHighsIInf);
@@ -874,15 +818,6 @@ class HighsOptions : public HighsOptionsStruct {
         advanced, &bilevel_complementarity_branching_point, "");
     records.push_back(record_string);
 
-    record_int = new OptionRecordInt(
-        "mip_min_cliquetable_entries_for_parallelism",
-        "Minimal number of entries in the MIP solver cliquetable before "
-        "neighbourhood "
-        "queries of the conflict graph use parallel processing",
-        advanced, &mip_min_cliquetable_entries_for_parallelism, 0, 100000,
-        kHighsIInf);
-    records.push_back(record_int);
-
     record_double = new OptionRecordDouble(
         "mip_feasibility_tolerance", "MIP integrality tolerance", advanced,
         &mip_feasibility_tolerance, kMinimumMipTolerance, kDefaultMipTolerance,
@@ -914,16 +849,6 @@ class HighsOptions : public HighsOptionsStruct {
         new OptionRecordBool("mip_heuristic_run_root_reduced_cost",
                              "Use the rootReducedCost heuristic", advanced,
                              &mip_heuristic_run_root_reduced_cost, true);
-    records.push_back(record_bool);
-
-    record_bool = new OptionRecordBool("mip_heuristic_run_zi_round",
-                                       "Use the ZI Round heuristic", advanced,
-                                       &mip_heuristic_run_zi_round, false);
-    records.push_back(record_bool);
-
-    record_bool = new OptionRecordBool("mip_heuristic_run_shifting",
-                                       "Use the Shifting heuristic", advanced,
-                                       &mip_heuristic_run_shifting, false);
     records.push_back(record_bool);
 
     record_int = new OptionRecordInt(
@@ -1044,12 +969,6 @@ class HighsOptions : public HighsOptionsStruct {
         kDefaultAllowedMatrixPow2Scale, kMaxAllowedMatrixPow2Scale);
     records.push_back(record_int);
 
-    record_int = new OptionRecordInt(
-        "simplex_dualize_strategy", "Strategy for dualizing before simplex",
-        advanced, &simplex_dualize_strategy, kHighsOptionOff, kHighsOptionOff,
-        kHighsOptionOn);
-    records.push_back(record_int);
-
     record_double = new OptionRecordDouble(
         "primal_simplex_bound_perturbation_multiplier",
         "Primal simplex bound perturbation multiplier: 0 => no perturbation",
@@ -1062,19 +981,9 @@ class HighsOptions : public HighsOptionsStruct {
         advanced, &presolve_rule_off, 0, 0, kHighsIInf);
     records.push_back(record_int);
 
-    record_int = new OptionRecordInt(
-        "presolve_rule_test", "Presolve rule to test - DEV only!", advanced,
-        &presolve_rule_test, 0, 0, kPresolveRuleMax);
-    records.push_back(record_int);
-
     record_bool = new OptionRecordBool(
         "presolve_rule_logging", "Log effectiveness of presolve rules for LP",
         advanced, &presolve_rule_logging, false);
-    records.push_back(record_bool);
-
-    record_bool = new OptionRecordBool("presolve_remove_slacks",
-                                       "Remove slacks after presolve", advanced,
-                                       &presolve_remove_slacks, false);
     records.push_back(record_bool);
 
     record_bool =

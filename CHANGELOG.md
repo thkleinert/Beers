@@ -1114,6 +1114,21 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   nothing read, and `mip_search_simulate_concurrency`, the single-thread
   replay of the parallel rounds on models without pairs, are removed
   together with their fields. No change in behaviour at the defaults.
+- 15 built-in solver options that only tests set are no longer settable,
+  with their values fixed at the former defaults: `user_objective_scale`,
+  `user_bound_scale`, `highs_debug_level`, `highs_analysis_level`,
+  `mip_improving_solution_save`, `mip_improving_solution_report_sparse`,
+  `mip_improving_solution_file`, `mip_root_presolve_only`,
+  `mip_lifting_for_probing`, `mip_min_cliquetable_entries_for_parallelism`,
+  `mip_heuristic_run_zi_round`, `mip_heuristic_run_shifting`,
+  `simplex_dualize_strategy`, `presolve_rule_test`,
+  `presolve_remove_slacks`. The unit tests whose subject was one of them are
+  removed: upstream's TestUserScale, TestDualize and TestPresolveRules
+  files, its cases MIP-get-saved-solutions,
+  MIP-get-saved-solutions-presolve, ZI Round and Shifting Heuristics,
+  presolve-slacks, presolve-only-at-root and lifting-for-probing, and
+  `beers-simplex-user-scaling` and `beers-neutral-user-small-cost-scale`;
+  other tests drop their setting of one of them.
 
 ### Fixed
 

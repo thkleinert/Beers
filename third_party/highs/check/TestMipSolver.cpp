@@ -214,7 +214,6 @@ TEST_CASE("MIP-nmck", "[highs_test_mip_solver]") {
   lp.integrality_ = {HighsVarType::kContinuous, HighsVarType::kContinuous,
                      HighsVarType::kInteger};
   REQUIRE(highs.passModel(lp) == HighsStatus::kOk);
-  highs.setOptionValue("highs_debug_level", kHighsDebugLevelCheap);
   if (dev_run) highs.setOptionValue("log_dev_level", 2);
   HighsStatus return_status = highs.run();
   REQUIRE(return_status == HighsStatus::kOk);
@@ -577,35 +576,6 @@ TEST_CASE("MIP-bounds", "[highs_test_mip_solver]") {
   highs.resetGlobalScheduler(true);
 }
 
-TEST_CASE("MIP-get-saved-solutions", "[highs_test_mip_solver]") {
-  const std::string test_name = Catch::getResultCapture().getCurrentTestName();
-  const std::string solution_file = test_name + ".sol";
-  const std::string model = "flugpl";
-  const std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/" + model + ".mps";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.setOptionValue("presolve", kHighsOffString);
-  highs.setOptionValue("mip_improving_solution_save", true);
-  highs.setOptionValue("mip_improving_solution_report_sparse", true);
-  highs.setOptionValue("mip_improving_solution_file", solution_file);
-  highs.readModel(model_file);
-  highs.run();
-  const std::vector<HighsObjectiveSolution> saved_objective_and_solution =
-      highs.getSavedMipSolutions();
-  const HighsInt num_saved_solution = saved_objective_and_solution.size();
-  REQUIRE(num_saved_solution > 0);
-  const HighsInt last_saved_solution = num_saved_solution - 1;
-  REQUIRE(saved_objective_and_solution[last_saved_solution].objective ==
-          highs.getInfo().objective_function_value);
-  for (HighsInt iCol = 0; iCol < highs.getLp().num_col_; iCol++)
-    REQUIRE(saved_objective_and_solution[last_saved_solution].col_value[iCol] ==
-            highs.getSolution().col_value[iCol]);
-  std::remove(solution_file.c_str());
-
-  highs.resetGlobalScheduler(true);
-}
-
 TEST_CASE("MIP-objective-target", "[highs_test_mip_solver]") {
   const double egout_optimal_objective = 568.1007;
   const double egout_objective_target = 610;
@@ -648,46 +618,6 @@ TEST_CASE("MIP-max-offset-test", "[highs_test_mip_solver]") {
       highs.getInfo().objective_function_value;
   REQUIRE(objectiveOk(max_offset_optimal_objective, -offset_optimal_objective,
                       dev_run));
-
-  highs.resetGlobalScheduler(true);
-}
-
-TEST_CASE("MIP-get-saved-solutions-presolve", "[highs_test_mip_solver]") {
-  const std::string test_name = Catch::getResultCapture().getCurrentTestName();
-  const std::string solution_file = test_name + ".sol";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.setOptionValue("mip_improving_solution_save", true);
-  highs.setOptionValue("mip_improving_solution_report_sparse", true);
-  highs.setOptionValue("mip_improving_solution_file", solution_file);
-  // #1724: Add row to the example so that solution is non-zero
-  HighsLp lp;
-  lp.num_col_ = 2;
-  lp.num_row_ = 1;
-  lp.col_cost_ = {1, 1};
-  lp.col_lower_ = {0, 0};
-  lp.col_upper_ = {1, 1};
-  lp.integrality_ = {HighsVarType::kInteger, HighsVarType::kInteger};
-  lp.row_lower_ = {1};
-  lp.row_upper_ = {kHighsInf};
-  lp.a_matrix_.num_col_ = 2;
-  lp.a_matrix_.num_row_ = 1;
-  lp.a_matrix_.start_ = {0, 1, 1};
-  lp.a_matrix_.index_ = {0};
-  lp.a_matrix_.value_ = {1};
-  highs.passModel(lp);
-  highs.run();
-  const std::vector<HighsObjectiveSolution> saved_objective_and_solution =
-      highs.getSavedMipSolutions();
-  const HighsInt num_saved_solution = saved_objective_and_solution.size();
-  REQUIRE(num_saved_solution == 1);
-  const HighsInt last_saved_solution = num_saved_solution - 1;
-  REQUIRE(saved_objective_and_solution[last_saved_solution].objective ==
-          highs.getInfo().objective_function_value);
-  for (HighsInt iCol = 0; iCol < highs.getLp().num_col_; iCol++)
-    REQUIRE(saved_objective_and_solution[last_saved_solution].col_value[iCol] ==
-            highs.getSolution().col_value[iCol]);
-  std::remove(solution_file.c_str());
 
   highs.resetGlobalScheduler(true);
 }
@@ -985,20 +915,6 @@ TEST_CASE("issue-2204", "[highs_test_mip_solver]") {
   highs.readModel(filename);
   const HighsModelStatus require_model_status = HighsModelStatus::kOptimal;
   const double optimal_objective = 6.0;
-  solve(highs, kHighsOnString, require_model_status, optimal_objective);
-}
-
-TEST_CASE("ZI Round and Shifting Heuristics", "[highs_test_mip_solver]") {
-  std::string model_file = std::string(HIGHS_DIR) + "/check/instances/rgn.mps";
-
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  // Enable both heuristics
-  highs.setOptionValue("mip_heuristic_run_zi_round", true);
-  highs.setOptionValue("mip_heuristic_run_shifting", true);
-  highs.readModel(model_file);
-  const HighsModelStatus require_model_status = HighsModelStatus::kOptimal;
-  const double optimal_objective = 82.19999924;
   solve(highs, kHighsOnString, require_model_status, optimal_objective);
 }
 
@@ -1376,7 +1292,6 @@ TEST_CASE("parallel-mip-determinism", "[highs_test_mip_solver]") {
     highs.setOptionValue("mip_rel_gap", 0);
     highs.setOptionValue("threads", 2);
     highs.setOptionValue("parallel", kHighsOnString);
-    if (i % 2 == 0) highs.setOptionValue("mip_search_simulate_concurrency", 1);
     highs.readModel(filename);
     const HighsModelStatus require_model_status = HighsModelStatus::kOptimal;
     const double optimal_objective = 8966406.491519;

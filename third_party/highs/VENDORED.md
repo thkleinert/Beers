@@ -156,12 +156,13 @@ path.  The exceptions, kept by the check:
 |---|---:|---:|---|
 | `README.md` | 16 | 212 | retitled with a note that it describes upstream HiGHS, not Beers; badges, Meson and Nix builds, the `highs` executable and the Python, C, C# and Fortran interface sections removed |
 | `THIRD_PARTY_NOTICES.md` | 0 | 50 | removed the notices of AMD, CLI11, METIS and RCM, which the tree does not contain |
-| `check/CMakeLists.txt` | 48 | 451 | a working directory of its own for unit_tests_all, its pthread link under LTO; every test in the directory depends on unit-test-build; its tests carry the label upstream; removed the instance tests, the Fortran and C API tests and the GPU PDLP branch; removed TestRanging and TestModelProperties with the ranging and ill-conditioning analysis; removed TestCrossover with Highs::crossover; removed the extra unit test build (`BUILD_EXTRA_UNIT_TESTS`), whose `check/highs-unit-tests` is not part of the tree |
+| `check/CMakeLists.txt` | 48 | 454 | a working directory of its own for unit_tests_all, its pthread link under LTO; every test in the directory depends on unit-test-build; its tests carry the label upstream; removed the instance tests, the Fortran and C API tests and the GPU PDLP branch; removed TestRanging and TestModelProperties with the ranging and ill-conditioning analysis; removed TestCrossover with Highs::crossover; removed the extra unit test build (`BUILD_EXTRA_UNIT_TESTS`), whose `check/highs-unit-tests` is not part of the tree; removed TestDualize, TestPresolveRules and TestUserScale with the options they tested (`simplex_dualize_strategy`, `presolve_rule_test`, `user_objective_scale`, `user_bound_scale`), which Beers does not register |
 | `check/SpecialLps.h` | 0 | 10 | removed blendingMaxLp, used only by the removed ranging test |
 | `check/TestBasis.cpp` | 12 | 150 | removed the Basis-file and Basis-read cases with the basis file reader and writer they tested; the restart helpers load the saved basis with setBasis only |
 | `check/TestBasisSolves.cpp` | 2 | 7 | 2913 restarts from a saved basis with setBasis instead of a basis file, without the basis writer's status checks |
 | `check/TestCallbacks.cpp` | 0 | 12 | removed the HiPO case of the interrupt callback test; removed a dev_run basis write |
 | `check/TestCheckSolution.cpp` | 0 | 44 | removed read-lp-file-basis, which tests the basis file reader on a reordered LP file |
+| `check/TestFactor.cpp` | 0 | 1 | removed a dev_run setting of `highs_debug_level`, which Beers does not register |
 | `check/TestFilereader.cpp` | 2 | 29 | removed the matrix-hessian-image case with the PBM image writer it tested; handle-blank-space-names expects the blank-name warning from the solution write that the removed basis write gave |
 | `check/TestHighsHash.cpp` | 39 | 0 | test case for hash tree common-element search with 16-bit hash collisions |
 | `check/TestHighsModel.cpp` | 3 | 1 | test expects an error for quadratic objectives since the QP solver is removed |
@@ -170,16 +171,15 @@ path.  The exceptions, kept by the check:
 | `check/TestInfo.cpp` | 0 | 26 | removed info-md and the info file writes of highs-info |
 | `check/TestIpm.cpp` | 4 | 26 | removed the PDLP and HiPO solves of the infeasibility test |
 | `check/TestIpx.cpp` | 1 | 0 | IPX test sets an unlimited time limit |
+| `check/TestLpModification.cpp` | 0 | 2 | removed the setting of `highs_debug_level`, which Beers does not register |
 | `check/TestLpSolvers.cpp` | 2 | 142 | removed the PDLP and HiPO checks (those solver names are rejected) and the standard-form LP tests; removed the basis file options from highs-files-lp |
 | `check/TestMain.cpp` | 30 | 5 | test runner pins the simplex solver and can select the Beers LP engine |
-| `check/TestMipSolver.cpp` | 7 | 48 | removed the PDLP and HiPO cases and the mip_ipm_solver option checks; removed a dev_run info write |
+| `check/TestMipSolver.cpp` | 7 | 133 | removed the PDLP and HiPO cases and the mip_ipm_solver option checks; removed a dev_run info write; removed MIP-get-saved-solutions, MIP-get-saved-solutions-presolve and the ZI-round and shifting case with the options they tested, and the settings of `highs_debug_level` and `mip_search_simulate_concurrency`, which Beers does not register |
 | `check/TestOptions.cpp` | 2 | 95 | removed the PDLP and HiPO option tests; removed the options file cases (definitions-md, inf-value-options, incomplete-options-file-line) and the options file load and writes of internal-options and highs-options |
-| `check/TestPresolve.cpp` | 2 | 8 | removed a commented-out call of getPresolveOrigRowsIndex; write-presolved-model passes the presolved model to the second solver object with getPresolvedModel instead of a model file |
-| `check/TestPresolveRules.cpp` | 2 | 5 | removed the HiPDLP solve of the presolve-rules loop |
+| `check/TestPresolve.cpp` | 2 | 73 | removed a commented-out call of getPresolveOrigRowsIndex; write-presolved-model passes the presolved model to the second solver object with getPresolvedModel instead of a model file; removed presolve-slacks, presolve-only-at-root and lifting-for-probing with the options they tested, which Beers does not register |
 | `check/TestRays.cpp` | 0 | 50 | removed the infeasible-QP ray test |
 | `check/TestRunData.cpp` | 0 | 27 | removed run-data-md and the run data file writes of highs-run-data |
-| `check/TestSpecialLps.cpp` | 2 | 21 | removed HiPO and PDLP cases from special LP tests |
-| `check/TestUserScale.cpp` | 0 | 59 | removed the QP user-scale tests |
+| `check/TestSpecialLps.cpp` | 2 | 23 | removed HiPO and PDLP cases from special LP tests; removed the setting of `highs_debug_level`, which Beers does not register |
 | `examples/CMakeLists.txt` | 8 | 14 | builds the Beers user-heuristic example; removed the C and Python example builds |
 | `extern/README.md` | 5 | 184 | rewritten for the remaining third-party code: dropped the app, highs_extras and GPU entries, names the users of Catch |
 | `highs/HConfig.h.in` | 0 | 4 | removed the PDLP, HiPO and extras-library configuration macros |
@@ -342,7 +342,7 @@ Files of v1.15.1 under `highs/`, `check/`, `extern/` and `examples/` that the fo
 
 | directory | files |
 |---|---:|
-| `check/` | 21 |
+| `check/` | 24 |
 | `check/hipo_test_option_files/` | 1 |
 | `check/instances/` | 15 |
 | `examples/` | 20 |

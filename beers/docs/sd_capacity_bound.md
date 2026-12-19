@@ -1602,8 +1602,8 @@ For the shipped solver:
   from a point of `M` that the serial acceptance records or beats (see
   "The parallel tree next to the capacity cut (#434)").
 * **Not covered, not switched off:** lifting for probing
-  (`mip_lifting_for_probing >= 0`, an advanced HiGHS option, off by
-  default). The guard does not disable it.
+  (`mip_lifting_for_probing >= 0`, a HiGHS setting fixed at -1, so it
+  does not run). The guard does not disable it.
 * **Assumptions** (none re-proven here):
   * (A1) exact arithmetic; HiGHS's tolerances are not modelled;
   * (A2) HiGHS's presolve contract: each (V) reduction keeps every point of

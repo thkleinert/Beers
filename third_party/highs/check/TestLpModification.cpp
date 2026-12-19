@@ -485,8 +485,6 @@ TEST_CASE("LP-modification", "[highs_data]") {
   Highs highs;
   highs.passOptions(options);
   if (!dev_run) highs.setOptionValue("output_flag", false);
-  return_status = highs.setOptionValue("highs_debug_level", 3);
-  REQUIRE(return_status == HighsStatus::kOk);
 
   lp.model_name_ = "Building avgas";
   return_status = highs.passModel(lp);

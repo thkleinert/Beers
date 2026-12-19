@@ -42,12 +42,12 @@
  
    # Make test executable
    set(TEST_SOURCES
-@@ -33,13 +25,11 @@
+@@ -33,13 +25,10 @@
        TestBasisSolves.cpp
        TestCallbacks.cpp
        TestCheckSolution.cpp
 -      TestCrossover.cpp
-       TestDualize.cpp
+-      TestDualize.cpp
        TestEkk.cpp
        TestFactor.cpp
        TestFilereader.cpp
@@ -56,7 +56,7 @@
        TestHighsGFkSolve.cpp
        TestHighsHash.cpp
        TestHighsHessian.cpp
-@@ -50,8 +40,6 @@
+@@ -50,8 +39,6 @@
        TestHighsSparseMatrix.cpp
        TestHighsVersion.cpp
        TestHSet.cpp
@@ -65,7 +65,7 @@
        TestInfo.cpp
        TestIO.cpp
        TestIpm.cpp
-@@ -64,16 +52,10 @@
+@@ -64,16 +51,9 @@
        TestLpValidation.cpp
        TestMain.cpp
        TestMipSolver.cpp
@@ -76,16 +76,20 @@
 -      TestPdlp.cpp
 -      TestPdlpHi.cpp
        TestPresolve.cpp
-       TestPresolveRules.cpp
+-      TestPresolveRules.cpp
 -      TestQpSolver.cpp
 -      TestRanging.cpp
        TestRays.cpp
        TestRunData.cpp
        TestSemiVariables.cpp
-@@ -86,29 +68,17 @@
+@@ -82,33 +62,20 @@
+       TestSpecialLps.cpp
+       TestThrow.cpp
+       TestTspSolver.cpp
+-      TestUserScale.cpp
        Avgas.cpp)
  
- 
+-
 -  if (HIPO)
 -      list(APPEND TEST_SOURCES TestHipo.cpp)
 -  endif()
@@ -105,7 +109,7 @@
 -      set(TEST_SOURCES ${TEST_SOURCES} ${HIGHS_EXTRA_UNIT_TESTS})
 -      message(STATUS ${TEST_SOURCES})
 -  endif()
--
+ 
    add_executable(unit_tests ${TEST_SOURCES})
  
    set_target_properties(unit_tests PROPERTIES UNITY_BUILD OFF)
@@ -120,7 +124,7 @@
  
  
    if (UNIX)
-@@ -118,22 +88,6 @@
+@@ -118,22 +85,6 @@
  
    if (FAST_BUILD)
      target_link_libraries(unit_tests highs Catch)
@@ -143,7 +147,7 @@
    else()
      target_link_libraries(unit_tests libhighs Catch)
    endif()
-@@ -151,21 +105,8 @@
+@@ -151,21 +102,8 @@
    endif()
  
  
@@ -166,7 +170,7 @@
      add_test(NAME unit-test-build
              COMMAND ${CMAKE_COMMAND}
                      --build ${HIGHS_BINARY_DIR}
-@@ -177,6 +118,10 @@
+@@ -177,6 +115,10 @@
      set_tests_properties(unit-test-build
                          PROPERTIES
                          RESOURCE_LOCK unittestbin)
@@ -177,7 +181,7 @@
  
      # create a binary running all the tests in the executable
      add_test(NAME unit_tests_all COMMAND unit_tests --success)
-@@ -188,6 +133,12 @@
+@@ -188,6 +130,12 @@
      add_test(NAME unit_tests_all COMMAND unit_tests --success)
      set_tests_properties(unit_tests_all PROPERTIES TIMEOUT 10000) 
    endif()
@@ -190,7 +194,7 @@
  
    # An individual test can be added with the command below but the approach
    # above with a single add_test for all the unit tests automatically detects all
-@@ -200,378 +151,24 @@
+@@ -200,378 +148,24 @@
    # Catch2 installation. So add tests manually if there is no build issues.
    # catch_discover_tests(unit_test)
  
