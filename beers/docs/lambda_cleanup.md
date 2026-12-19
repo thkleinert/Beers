@@ -1,7 +1,7 @@
 # Lambda cleanup
 
-Design rationale, experiment results, and decision records migrated from
-source comments (2026-08-14). Code keeps the contracts; this file keeps the why.
+Design rationale and experiment results. Code keeps the contracts; this file
+keeps the why.
 
 **Where it runs.** The clean-up is the ranking lambda of the default node relaxation
 (`beers::DefaultNodeRelaxation`, [node_relaxation.md](node_relaxation.md)): the relaxation
@@ -12,13 +12,12 @@ the prunes stay in the search. CLNS clamps the clean-up LPs of its dive through 
 relaxation's worker. The root overlay and the user-solution repair use the structure as a
 library, with workers of their own.
 
-# Staged from source comments: lambda cleanup
+# Default and weights
 
-## Default-ON flip: the full-corpus measurement (from LambdaCleanup.cpp, lambdaCleanupEnabled)
+## Default on: the full-corpus measurement
 
-bilevel_dual_cleanup was flipped to default ON after measuring it on the full
-curated set (434 instances, -t 300, -j 1) against the same binary with the
-flag off:
+bilevel_dual_cleanup is on by default. Measured on the full curated set (434
+instances, -t 300, -j 1) against the same binary with the flag off:
 
 - 328 solved vs 320, ZERO instances lost;
 - geomean time 0.70 vs 0.80 (-11.8%);
@@ -29,10 +28,11 @@ The eight gains are bab2_0_100, bab6_0_100, ex10_0_100, ex10_50_50,
 lseu-0.900000, mod010-0.500000, nursesched-sprint02_0_100 and
 satellites2-40_0_100, every one of them a 300s timeout turned into a proof.
 
-## Uniform vs gap weighting (from LambdaCleanup.cpp, objective swap in run)
+## Uniform vs gap weighting
 
-The weights are uniform: w_i = 1.0 per violated-partner pair (the gap
-weighting's switch was retired on 2026-11-14).  The alternative measured
+The weights are set in the objective swap of `LambdaCleanup::run`
+(`LambdaCleanup.cpp`).  They are uniform: w_i = 1.0 per violated-partner
+pair.  The alternative measured
 here is w_i = |partner value|, the true complementarity gap sum w_i lambda_i, whose optimum 0 certifies that a
 complementary point exists at the node.  Uniform gives up that exact-gap
 reading -- but an optimum of 0 still means every violated pair's dual can be
@@ -52,38 +52,40 @@ the price of mod010-0.500000 (257s of a 300s budget, i.e. the marginal one)
 -- a 2-for-1 trade.
 # Lambda cleanup — notes on the MIP-layer code
 
-## Rank-mode measurements and the guarded dead end (from ComplementarityBranching.cpp, complBranchCleanupRerank; formerly NodeSearch.cpp)
+## Rank-mode measurements and the guarded dead end
 
-Two ranking modes over the raw survivors, measured when the rank mode was
-still switchable; product is the only rule since 2026-11-19. Two
+The rerank is `complBranchCleanupRerank` in `ComplementarityBranching.cpp`.
+Two ranking modes over the raw survivors were measured with a switchable
+rank mode; product is the only rule. Two
 independent choices sit behind them: which pairs may WIN (all, or only those
 whose cleaned dual stays positive), and which dual enters the SCORE (raw, or
 cleaned).
 
 * product (DEFAULT): no filter, score with the CLEANED dual, which replaces
   the arbitrary vertex value in the score.
-* veto (the removed alternative): filter on the cleaned dual, score
+* veto (the measured alternative): filter on the cleaned dual, score
   with the RAW one. Branch on the most-violated pair, but only among the
   ones stationarity actually forces (load-bearing) -- the property the
   incremental root basis lineage selects for implicitly.
 
-MEASURED, 434 curated instances, -t 300 (see also the older 10-seed paired
-sweep whose interKP-1/interKP-2/general20-4 regressions no longer reproduce
--- it predates the bound-pairs merge).
+MEASURED, 434 curated instances, -t 300 (a 10-seed paired sweep on the
+slack encoding of column pairs showed interKP-1/interKP-2/general20-4
+regressions that do not reproduce with bound pairs).
 
 Under the DEFAULT uniform weights product beats veto on every metric with NO
 flips in either direction: geomean 0.965, shifted geomean (+10) 0.959, 15%
 fewer nodes, 66 faster / 40 slower, both at 328 solved. That is what makes
 it defaultable.
 
-Under the OLD gap weights it was a wash and NOT safe to default: 3.5-4.3%
+Under the gap weights it was a wash and NOT safe to default: 3.5-4.3%
 faster on the geomeans with 11% fewer nodes, but at EQUAL solved count (327
 each), because its one win (mod010-0.500000, 257s of a 300s budget) was paid
 for by one decisive loss -- biella1_0_100, which veto closes in 479 nodes /
 33.7s and product did not close in 300s / 16295 nodes, never finding a
 primal solution at all. Verified a rank effect and not a build artifact:
-veto solved it identically on the pre-fix and post-fix binaries (479 nodes,
-33.70s vs 33.76s). Uniform weights remove that loss.
+veto solved it identically on binaries with and without the branching-point
+fix described below (479 nodes, 33.70s vs 33.76s). Uniform weights remove
+that loss.
 
 Why it failed there: scoring with the cleaned dual discards the violation
 magnitude that says how badly a pair is violated at the CURRENT point, so
@@ -106,8 +108,9 @@ picks DO have a positive cleaned dual -- it just orders them badly. The win
 and the blowup share one cause, the cleaned dual in the score, and no
 admissibility filter separates them.
 
-## Committing the cleaned winner (from ComplementarityBranching.cpp, cleaned-winner commit; formerly NodeSearch.cpp)
+## Committing the cleaned winner
 
+The commit is the cleaned-winner step of `ComplementarityBranching.cpp`.
 Committing a different column with the raw winner's pin branches the wrong
 bound spec, which makes no-op children (observed as an openNodesToQueue
 spin) or an unsound wrong-side pin -- hence the cleaned winner is committed
@@ -116,16 +119,15 @@ pin (col_boundtype/col_boundval). Branching points stay the RAW clamped
 values: they feed pseudocost observations, which must describe the node the
 child was actually cut from -- only the RANKING used cleaned duals.
 
-## The col_value branching-point bug (from ComplementarityBranching.cpp, cleaned-winner commit; formerly NodeSearch.cpp)
+## The col_value branching point of the cleaned winner
 
 The branching POINT is the column VALUE, not the residual (pseudocost deltas
-are boundval - point). They coincide only for the historic at_upper=false,
-bound_val=0 encoding; every bound pair with a finite ub is at_upper=true
-with bound_val=ub, where primal = ub - col_value. Storing the residual there
-fed every pseudocost observation of a cleanup-overridden pick the wrong
-delta (and mis-tested the "branching_point != boundval" skip gate). Same
-class as the pin fix in 41bc605d3, which synced col_boundval/col_boundtype
-after the bound-pairs merge and missed col_value.
+are boundval - point). They coincide only for at_upper=false, bound_val=0;
+every bound pair with a finite ub is at_upper=true with bound_val=ub, where
+primal = ub - col_value. Storing the residual there feeds every pseudocost
+observation of a cleanup-overridden pick the wrong delta (and mis-tests the
+"branching_point != boundval" skip gate), so the commit sets col_value
+together with col_boundval/col_boundtype.
 
 ## Re-deriving a user solution's duals (`repairAtFixedPrimal`)
 
@@ -136,7 +138,7 @@ model's dual-side presolve reductions (dead rows, released bounds,
 duality-fixed sides, elastic lambda pins, the C1.d dominated-bound skips),
 each of which pins a dual column.  `solutionFeasible` then rejects the whole
 candidate on a *bound* violation -- and the primal part it threw away was
-often the optimum.  Measured cost on `atlanta-ip_0_100` when C1.d merged:
+often the optimum.  Measured on `atlanta-ip_0_100` without the repair:
 greedy-root produced 81.2482 at 0.5s (the true optimum, and the root dual
 bound was already 81.2432), the gate discarded it over `bound = 7.745e-06`,
 and the solve then timed out at 300s with **no primal bound at all**.
@@ -153,8 +155,8 @@ present and future.
 
 ### Why min-violation, not feasibility-with-slack
 
-The first cut of this reused `run()`'s per-call row relaxation
-(`rl -= shift + feastol`).  `run()` relaxes because for BRANCHING a witness
+Reusing `run()`'s per-call row relaxation (`rl -= shift + feastol`) for the
+repair fails.  `run()` relaxes because for BRANCHING a witness
 that satisfies stationarity to within feastol is no worse than the raw dual
 vertex, which satisfies it only to tolerance anyway.  For CERTIFICATION that
 slack is exactly what the gate measures, and the LP spends all of it -- it
@@ -166,9 +168,9 @@ has no reason not to.  Measured on `atlanta-ip_0_100`:
 | repair, feastol-relaxed rows | 0 | **8e-06** | 6.385e-15 |
 | repair, elastic min-violation | 0 | **0** | 0 |
 
-So the mechanism was right and the formulation was wrong: the pinned-mu bound
-violation and the complementarity gap both went away, and a fresh
-stationarity violation of about feastol took their place.
+So the mechanism is right and the relaxed formulation is wrong: the
+pinned-mu bound violation and the complementarity gap both go away, and a
+fresh stationarity violation of about feastol takes their place.
 
 The fix is to make the miss a *measured number* instead of a baked-in
 allowance.  In the elastic build the closure rows keep their EXACT bounds and
@@ -180,7 +182,7 @@ split one-sided; the sum bounds the max, a sum optimum of 0 gives a max of 0,
 and the *max* is what gets reported and tested.  Unit weights, not row-scaled
 ones, because `solutionFeasible`'s row test is absolute too.  On
 `atlanta-ip_0_100` the achieved residual is exactly 0 -- an exact dual
-completion existed all along; the old formulation simply never asked for one.
+completion exists; the relaxed formulation never asks for one.
 
 ### One tolerance, and a second gate
 
@@ -207,7 +209,7 @@ Every attempt reports: accepted at `kInfo` with the residual, over-tolerance
 / still-violating / not-taken-by-the-incumbent-gate at `kWarning`.  None of
 those lines is reachable for a candidate that certified on its own, so a
 healthy solve stays silent -- but a repaired candidate never vanishes without
-a word, which is what an earlier draft did.
+a word.
 
 ### Coverage limits (not defects)
 
@@ -266,7 +268,7 @@ raw log-to-log comparison unreliable (see docs/determinism.md):
   anything hands them an earlier incumbent; the lever is the probe's budget
   share (docs/compl_probe.md), not this path.
 
-## Candidate-preferring weights (`BEERS_LAMBDA_CLEANUP_NONCAND_W`, 2026-10-20)
+## Candidate-preferring weights (`BEERS_LAMBDA_CLEANUP_NONCAND_W`)
 
 Uniform weights give every pair with a nonzero partner weight 1, whether or
 not the node LP violates it.  The min-gap face is rarely a point: its
@@ -277,11 +279,12 @@ every candidate's cleaned dual is 0 and the product rank silently falls back
 to the raw pick -- and on air04 raw branching needs 3-8k nodes against
 ~300 with the cleanup.
 
-The warm Beers LP cleanup lane of the PR #49 node-LP engine (cost edits ->
-primal phase 2 from the previous vertex) lands there far more often than the native perturbed dual simplex:
-42-50% of air04 calls vs 28-34% native, 19% of ic97 calls vs 1.5%.  The
-native solver did not pick better vertices by any per-call property the
-2026-10-20 study of the air04 / ic97 node-count losers could find (mass, support, pick agreement); its random cost perturbation
+The warm Beers LP cleanup lane (cost edits -> primal phase 2 from the
+previous vertex) lands there far more often than the native perturbed dual
+simplex of the HiGHS solver object: 42-50% of air04 calls vs 28-34% native,
+19% of ic97 calls vs 1.5%.  The native solver did not pick better vertices
+by any per-call property a study of the air04 / ic97 node-count losers could
+find (mass, support, pick agreement); its random cost perturbation
 simply avoided that fallback more often (native unperturbed: air04 1630
 nodes).  Weighting the satisfied pairs 1.1 (default) removes the tie:
 all-zero calls drop to 13-15% on air04 and 0.1-0.2% on ic97, in both arms.
@@ -296,16 +299,14 @@ Seeds 0-4, `-t 120` (ic97 `-t 600`), medians (nodes, B&B s):
 | ic97_potential_0_100 (solved / 5) | 3 | 2 | 4 | 4 |
 
 Neutral within seed noise on enigma-0.5, 2AP05-1, general30-30-10-20-20-2,
-xuLarge1000-1, OR5x250-0.25_2.dat-50 and ex9_0_100.  Rejected on the way:
-lane perturbation variants of the PR #49 engine (the form of the cleanup-lane
-study of the air05 / eilB101 pathology (2026-10-20) at all sizes, no
-perturbation of zero-cost columns, dual method; the lane's own perturbation
-and method switches were removed in the PR #49 review fixes), the min-mass
-secondary objective (two of its variants, removed 2026-10-25), a native-like
+xuLarge1000-1, OR5x250-0.25_2.dat-50 and ex9_0_100.  Measured and rejected:
+lane perturbation variants (the form of the cleanup-lane study of the air05
+/ eilB101 pathology at all sizes, no perturbation of zero-cost columns, dual
+method), the min-mass secondary objective (two variants), a native-like
 (1+r_j)-weighted face objective and handing every engine optimum to the
 native solver: air04 801-1270 median nodes, none near native.
 
-### Bisect and review of the PR #53 bundle: the weight is a trade; 1.1 kept
+### The weight is a trade; the default is 1.1
 
 A weight w on the satisfied pairs does more than order equal-gap optima: the
 cleanup LP may return a point with up to (w - 1) more total gap if that moves
@@ -321,9 +322,9 @@ gain the weight was introduced for stays at 1.01:
 | pg5 dual bound at 100k nodes | -12361.2 | -12361.2 | -12363.7 | -12365.2 | -12399.4 |
 | ic97_potential_0_100 B&B s / nodes | not solved in 300 s (175948 nodes) | 150.1 / 174506 | 63.5 / 76108 | 82.3 / 94072 | 98.8 / 110424 |
 
-(Bundle of PR #53 with the PADM floor dropped, except the last column; node counts are deterministic, B&B seconds single runs.)
+(The policy bundle of PR #53 with its PADM floor dropped, except the last column; node counts are deterministic, B&B seconds single runs.)
 
-The PR #53 review (2026-11-10) re-measured the three settings seed-paired against the base (300 s,
+The three settings re-measured seed-paired against the base (300 s,
 B&B time or gap at the limit, 5-8 seeds):
 
 | instance | w = 1 | w = 1.01 | w = 1.1 |
@@ -338,37 +339,35 @@ B&B time or gap at the limit, 5-8 seeds):
 
 Weight 1 gives up the air gains the weight exists for; 1.01 keeps them but
 gives back ic97 and sprint02; 1.1 buys those two at a 10 % pg5 gap on every
-seed.  **The default stays 1.1** (owner decision 2026-11-10): it has the
-campaign-scale measurement base (every engine campaign since 2026-10-20, the PR #53
-lungo numbers), and pg5's gap is the one seed-robust cost, recorded in
-`measured_negatives.md`.  Multi-seed tables:
-the pin-node-lp reports on the PR #53 policy bisect and on the PR #53
-review (2026-11-10).
+seed.  **The default is 1.1**: it is the setting with the campaign-scale
+measurement base (every engine campaign and the lungo numbers of the policy
+bundle), and pg5's gap is the one seed-robust cost, recorded in
+`measured_negatives.md`.  Multi-seed tables: the pin-node-lp reports on the
+policy bisect and on the review of PR #53.
 
-## Per-call cost on small-LP trees (2026-10-25)
+## Per-call cost on small-LP trees
 
 Report: pin-node-lp report on the lambda-cleanup lane on small-LP trees.
 On the small-LP trees (cleanup LPs of 26-365 rows) a solved call costs
 31-114 us, 60-90 % of it the warm engine solve; what the lane deduces is
 the pick change (23-92 % of calls), with 0-1 gap-zero overlays and no
-infeasibility prune per run.  The per-call update now works from the
+infeasibility prune per run.  The per-call update works from the
 incremental pair pass (weights, violated count, extraction, row sides),
 bitwise; it matters on the dense-pair W3 instances (lane 0.76-0.78x on
 sp97ar / sp98ic) and is noise on the tiny LPs.  A fresh worker's first
 call is one cold solve from the slack basis (< 0.5 ms on these trees); on
 the W1 instances no donor basis exists (the root overlay worker is
 work-clamped and never optimal on co-100, and a restart changes the
-structure).  Skipping the solve when one pair is violated
-(an opt-in switch) changed trees through the warm-start
-chain and was not seed-robust (lseu 0.91, enigma-0.5 1.10); removed in the
-first pruning pass (2026-10-25).
+structure).  Skipping the solve when one pair is violated changes trees
+through the warm-start chain and is not seed-robust (lseu 0.91, enigma-0.5
+1.10), so those calls are solved too.
 
-## Vertex tie-break (2026-10-25; removed the same day)
+## Vertex tie-break (measured, not part of the clean-up)
 
 Report: pin-node-lp report on cleanup-lane vertex determinism.
-The knob and the dense lane factor were removed after the tree-neutral
-tie-break study (next section); this section keeps what the cleanup-lane
-vertex determinism study measured.
+The clean-up has no vertex tie-break and no dense lane factor.  This section
+records what a tie-break between the optimal points of the min-gap face was
+measured to do; the next one why no tie-break is tree-neutral.
 
 **What the rerank reads, and what is not unique.**  `run()` hands the
 caller the status (unique: it decides the infeasibility prune), the
@@ -391,13 +390,13 @@ first disagreement moves the tree, so the dense factor alone kept only
 
 **The tie-break.**  (1) Every cleanup column's weight is multiplied by
 the fixed factor 1 + eps (1 + u_c) / 2, u_c in [0, 1) hashed from the
-column index (eps, default 1e-3).  A generic linear functional has one
+column index (eps, 1e-3 unless noted).  A generic linear functional has one
 minimiser on the projection of the face onto the weighted coordinates,
 and the candidates' dual columns are weighted columns, so the values the
 rerank reads are a function of the LP alone.  (2) The rerank reads them
 with a tolerance: a cleaned dual counts as positive above 1.618 feastol,
 and the pick is the first candidate (pair order) whose score is within
-tol x feastol x max |primal| of the best (tol, default 1.3).  The
+tol x feastol x max |primal| of the best (tol, 1.3 unless noted).  The
 system is feastol-widened, and two paths still end at points that differ
 by up to ~feastol inside such a sliver (enigma-0.9: two equal candidates
 at 2^-10 - 1e-9 and 2^-10 + 4e-9) -- below anything a cost perturbation
@@ -426,8 +425,8 @@ disagreements on every trace, Beers LP vs native lane 100 % on 9 traces and
 reuse perturbation variants (the shadow dual carried through the pivots,
 and the perturbation reused for 32 solves) never moved a pick on these traces with or
 without the tie-break -- their tree changes come from the node LPs, which
-the lane cannot absorb.  Closed loop: knob off is bitwise the previous
-code (24 / 24); dense vs sparse under the knob identical on 59 / 60
+the lane cannot absorb.  Closed loop: knob off is bitwise the code
+without it (24 / 24); dense vs sparse under the knob identical on 59 / 60
 node-capped runs at eps 1e-4 and on every non-time-limited panel run at
 1e-3 but one enigma-0.9 seed at the 300k-node cap (51 / 52); Beers LP vs
 native lane 19 / 24 identical (5 / 24 without).  The lane costs 0-8 %
@@ -435,7 +434,7 @@ more iterations per call (the unique optimum has to be reached rather
 than any vertex of the face), sp98ic 1.67x (a time-limited instance,
 nodes at the limit unchanged).
 
-**Search effect -- why it stays opt-in.**  Seed panel (12 instances x
+**Search effect.**  Seed panel (12 instances x
 5 seeds, 300 s; cap6000-0.9 / enigma-0.9 at 300k nodes): the knob changes
 trees by itself, B&B 1.038 (nodes 1.036, 15 / 22 beyond 2 %): eilB101
 0.821, OR30x100 0.977, 2AP05 0.978, but ic97 1.324 (nodes 1.38),
@@ -452,10 +451,9 @@ plusBCP (1.17-1.28) and lseu (1.05-1.19) lose under every salt and under
 data-dependent factors (residual mass steered to large or to small
 |primal| pairs: 1.141 / 1.006 on the same five), so on these small trees
 the pivot-history point the warm lane returns is systematically a little
-better than any fixed choice tried.  The vertex determinism study left it
-opt-in; the tree-neutral tie-break study removed it.
+better than any fixed choice tried.
 
-## No tree-neutral tie-break (2026-10-25)
+## No tree-neutral tie-break
 
 Report: pin-node-lp report on a tree-neutral tie-break for the λ-cleanup
 lane's pick.
@@ -497,52 +495,50 @@ The dense factor alone (no tie-break): nodes 1.017, B&B 0.979; anchored
 K32 + dense 1.060 / 1.005.  The point the warm lane returns -- the vertex
 reached from the previous call's basis -- is systematically a little
 better on these trees than any generic choice, including one steered to
-the previous point's support, so no tie-break is tree-neutral; the knob
-and the dense lane factor (whose only path to a default was that
-tie-break) were removed.
+the previous point's support, so no tie-break is tree-neutral, and the
+clean-up has neither the tie-break nor the dense lane factor (whose only
+use was that tie-break).
 
-## The lane cap on warm solves (2026-10-31)
+## Long warm solves of the cleanup lane
 
-Superseded on 2026-11-22: the lane has no cap any more. The counts below
-are now the points from which a warm lane solve runs exact weights, cold
-solves run them from the start, and the lane finishes every such solve
-itself ([beers_lp.md](beers_lp.md#43-cleanup-lane), cold and long solves).
-The capped calls described here did not converge on the lane because of
-its approximate weight update, not because of the LPs.
+The cleanup lane (Beers LP) has no iteration cap of its own and finishes
+every solve itself; a warm solve that reaches max(floor, 3 x the EWMA of
+the lane's short Optimal solves) switches to exact pricing weights, and
+cold solves run them from the start
+([beers_lp.md](beers_lp.md#43-cleanup-lane), cold and long solves).  The
+floor is 5000 for warm λ-cleanup solves and 1000 for the face LP.
 
-Report: pin-node-lp report on the λ-cleanup lane after its 1000-iteration cap.
-The resident lane (Beers LP) hands a solve past its cap -- max(1000, 3 x the
-EWMA of its Optimal iterations) -- to the native solver warm from its
-basis, and the next call restarts the lane cold from the native basis.
-On the medium-hard cleanup LPs (air05-0.5, cmflsp50) the calls past 1000
-iterations are ordinary node-to-node re-solves (2000-2900 iterations)
-whose cleaned duals change the pick on 97-98 % of them; the lane does
-them at 0.4-0.5x the native cost per iteration.  Warm solves of the
-lambda-cleanup LP now have the floor 5000 (cold starts and the face LP
-keep 1000): seed panel air05-0.5 nodes 1.16 with the gap 8.27 -> 7.90 %,
-cmflsp50 nodes 1.33, co-100's overlay incumbent kept on 5 / 5 seeds.
+Report: pin-node-lp report on the λ-cleanup lane after its 1000-iteration
+cap (measured in a configuration where a lane solve past that count was
+finished by the HiGHS solver object's own simplex).  On the medium-hard
+cleanup LPs (air05-0.5, cmflsp50) the warm calls past 1000 iterations are
+ordinary node-to-node re-solves (2000-2900 iterations) whose cleaned duals
+change the pick on 97-98 % of them; the lane does them at 0.4-0.5x the
+native cost per iteration.  That is why the floor for warm λ-cleanup
+solves is 5000.
 
-On the huge LPs (nursesched-medium, s250r10, supportcase6) every capped
-call is a cold start whose native finish runs into the 10000-iteration
-limit and is counted futile (the back-off of the cleanup-lane time-limit
-study then skips calls);
-nursesched spends ~67 s of 284 s B&B on 11 such calls.  Cutting them
-short (counting a capped call futile, always or after one or two futile
-calls in a row, or letting the lane run them alone) gains nodes there but
-loses co-100's overlay incumbent on every seed tried: co-100's native
-finishes succeed after cold starts the lane cannot finish in 10000
-iterations, sometimes right after two or three futile ones, and no
-per-call signal separated them.  Those calls stay as they are
-([measured negatives](measured_negatives.md)).
+In that configuration, on the huge LPs (nursesched-medium, s250r10,
+supportcase6) every call past the count was a cold start whose native
+finish ran into the 10000-iteration limit and was counted futile (the
+cleanup's back-off then skips calls); nursesched spent ~67 s of 284 s B&B
+on 11 such calls.  Cutting them short (counting such a call futile, always
+or after one or two futile calls in a row, or letting the lane run them
+alone with its approximate weights) gains nodes there but loses co-100's
+overlay incumbent on every seed tried: co-100's long cold solves succeed,
+sometimes right after two or three futile ones, and no per-call signal
+separated them.  A long call is therefore never counted futile before its
+limit ([measured negatives](measured_negatives.md)).
 
-## Lane bookkeeping outside the engine and the verdict (2026-10-31)
+
+## Lane bookkeeping outside the engine and the verdict
 
 Report: pin-node-lp report on lane bookkeeping outside the engine and branch
 selection.
-Four bitwise changes, no knob.  On the KKT models with many row pairs
+Four bitwise shortcuts, no knob.  On the KKT models with many row pairs
 (sp98ic: 11405 pairs, row sums of ~2000 entries with ~66 nonzero terms)
-the pair pass, the leaf verdict and the candidate loop were a third of
-B&B; everywhere else they are 1-4 %.
+the pair pass, the leaf verdict and the candidate loop are a third of
+B&B without them; everywhere else they are 1-4 %.
+
 
 - **Verdict** (`complementarityVerdict`, the count-free path of
   `complementarityFeasible`: the leaf test at every integral node point and
@@ -564,9 +560,8 @@ B&B; everywhere else they are 1-4 %.
   with any difference goes through the scalar body, in order.
 
 Shadow comparators (activity, verdict, candidate flags, scan marks, bound
-edit list against the old code on copies) found 0 mismatches; a mutated
+edit list against the code without the shortcuts, on copies) found 0 mismatches; a mutated
 build was flagged.  Not built: the same anchoring for the cleanup rows'
 fixed-entry shifts (`rowSides`, ceiling 1.25 % on sp98ic / sp97ar, < 1 %
 elsewhere) and lazy extraction of the cleaned duals (< 1 %), see
 [measured negatives](measured_negatives.md).
-

@@ -2999,7 +2999,7 @@ the FTRAN side is the FT U solve (lever 2 of the 2026-11-14 B&B anatomy).
 ### Lane bookkeeping outside the engine and branch selection (2026-10-31)
 
 Shipped (bitwise, no knob): see
-[lambda_cleanup.md](lambda_cleanup.md#lane-bookkeeping-outside-the-engine-and-the-verdict-2026-10-31).
+[lambda_cleanup.md](lambda_cleanup.md#lane-bookkeeping-outside-the-engine-and-the-verdict).
 Measured and not built (pin-node-lp report on lane bookkeeping outside the engine;
 census `r78/scripts/mkq78.py`, `tbl-census-c1.md`).  **Sorting the
 referenced columns alone** (2-seed paired panel): 1.000 -- the scan's
