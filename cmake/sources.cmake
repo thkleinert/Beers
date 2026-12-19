@@ -222,6 +222,7 @@ set(highs_sources
     ../beers/bnb/DebugSolMembers.cpp
     ../beers/bnb/VariableDomain.cpp
     ../beers/bnb/VariableDomainComplementarity.cpp
+    ../beers/bnb/VariableDomainRows.cpp
     ../third_party/highs/highs/mip/HighsDynamicRowMatrix.cpp
     ../third_party/highs/highs/mip/HighsFeasibilityJump.cpp
     ../third_party/highs/highs/mip/HighsGFkSolve.cpp
