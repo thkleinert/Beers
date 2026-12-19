@@ -133,8 +133,14 @@ in the code).
 
 ## Frozen-base probing measurements
 
-Measured with a frozen-base rewind on the built-in simplex route; `ProbePass`
-chains its solves warm and keeps no rewind.  The O(n+m) rewind cuts the measured ~47 chained iters/probe toward the
+Measured with a frozen-base rewind on the built-in simplex route
+(`bilevel_simplex_solver=highs`), which chains its solves warm and keeps no
+rewind.  The Beers LP route restores an engine checkpoint of the pass base
+before each forced side (`LpRelaxation::beersLpProbeCheckpoint` /
+`beersLpProbeRestore`); on LPs with at least 10000 rows a side after a capped
+side starts from the capped state (`kProbeChainCappedRows`).  The
+alternatives measured worse on that route are in
+[solver_options.md, Removed options](solver_options.md#removed-options).  The O(n+m) rewind cuts the measured ~47 chained iters/probe toward the
 ~19-iter restore floor without the ~m^2 LU copy that makes getIterate-restore
 a net loss. Mode 1 (rewind after every solve) is a measured LOSS: from-base
 re-solves cost ~2x the pivots of chaining on the far solves; mode 2 rewinds
@@ -330,7 +336,7 @@ default; it runs at `-j >= 2`).  The design rests on these measurements:
    only at loop entry is slower everywhere, and without mid-pass drains the
    tail timers starve.
 
-Result, measured on commits 3947ac829a and 024cc31991, 4-core dev box under
+Result, measured with the parallel probe pass as described above, 4-core dev box under
 external load (load 5-7; absolute numbers
 pessimistic), `-j 4` with the parallel tree on (serial-first root probe, k probe
 workers), seeds 1/2, probe seconds serial -> k=2 -> k=4, decisions:
@@ -346,7 +352,7 @@ workers), seeds 1/2, probe seconds serial -> k=2 -> k=4, decisions:
 
 Small-LP families (kp500 3.5k nz, or10x250) scale ~2x on 4 workers with
 identical decisions.  The xu LPs (1.8M nz, 1800 rows) are the one place
-the old bandwidth story is true: per-LP-eval wall rises 1.4x at k=2 and
+memory bandwidth limits the scaling: per-LP-eval wall rises 1.4x at k=2 and
 2x at k=4 (7.3 -> 10.4 -> 14.4 ms on xu1000) and the pass gains ~5 %.
 air04 gains no time but finds twice the decisions (each worker runs the
 fallback under its own 5 effort-second budget); tree size within seed
@@ -467,6 +473,12 @@ parallel pass is not a correctness question; its wall gain is bounded by
 the probe's share of the solve, which is largest exactly on the xu class
 where it does not scale.
 
+The parallel pass is on by default at `-j >= 2`
+(`bilevel_parallel_root_probe`).  Its row in
+[solver_options.md, Feature controls](solver_options.md#feature-controls)
+gives its gate and the ctests that guard it; the row records no measured
+verdict beyond the measurements in this section.
+
 ## Mid-search probe passes: instance-dependent sign
 
 The probe runs at the root and at a restarted root, not during the search.
@@ -512,8 +524,9 @@ residual 1, one per node, for 815 consecutive depths. Forcing the two aggregate 
 
 **The promotion.** `ProbePass` evaluates BOTH sides of every pair (that is
 how `improving_lb` is built), so the two-sided value `min(zA, zB)` is free.
-`RootProbe::promoteLeveragePairs` keeps the pairs whose `min(zA, zB)` reaches
-`compl_root_.lpobj + BEERS_BRANCH_LEVERAGE_FRAC * root_gap` (default 0.3),
+`RootProbe::promoteLeveragePairs` keeps the pairs whose two-sided value, the
+gain `min(zA, zB)` over the current base added to the root LP objective,
+reaches `compl_root_.lpobj + BEERS_BRANCH_LEVERAGE_FRAC * root_gap` (default 0.3),
 best first, at most `kLeverageMax` (8), in `compl_probe_.leverage_pairs`
 (`bilevel_leverage_branching`, default on, switches it).  `complBranchPromote`
 branches on the first one still open in the node.
@@ -535,7 +548,7 @@ its own children, so at most 8 (`kLeverageMax`) promoted branchings occur per ro
 path. `compl_probe_.leverage_pairs` holds indices into the current epoch's pair list
 and is cleared in `runSetup` (a restart remaps them).
 
-**Measured** (`-t 300 -j 1`, commit bb78631e6, idle box):
+**Measured** (`-t 300 -j 1`, leverage promotion off (base) vs on, idle box):
 
 | instance | base | leverage |
 |---|---|---|
@@ -1032,8 +1045,7 @@ seed, 23 instances).
 
 ### Verification on 54 instances
 
-Measured on origin/bilevel 6dff23982 with the probe branch merged.  Base
-(the measured code's default) vs the configuration above
+Base (the measured code's default) vs the configuration above
 (scan mode 12, the tail abort (2, 1), the propagation sweep and the
 per-base reduced-cost fixing) on the 23 probe-heavy
 instances plus 32 seeded from the curated 434 (seed 20260915; supportcase12
@@ -1114,7 +1126,8 @@ geomean probe-time ratio over 24 instances with probe>0.5s: 0.621
   default's stall run inside its 5-effort-second floor) and eil33 4.2 ->
   4.8 s (sweep + fallback overhead).
 * **The leverage value is measured against the current base** (from the
-  decided side's genuine optimum), not the PASS-START root objective: with
+  decided side's genuine optimum; the threshold stays on the root LP
+  objective), not the PASS-START root objective: with
   the pass-start objective, early decisions lift the base so that every open
   pair clears the threshold, and on bmilplib_360_4 8 bogus pairs were
   promoted (36 -> 1647 nodes, 1.6 -> 5.0 s, same fixings).  Measured against
@@ -1348,7 +1361,7 @@ keeps its duals.  It restores the fixings (nursesched 90 s / 2015 nodes --
 better, but the tree is still an order of magnitude off the 1000-cap run,
 which is this instance's documented chaos) and costs a full re-solve per
 capped decision: neos-2978193-inde probe 1.8 -> 15.6 s, total 40.9 -> 54.5 s.
-Not shipped.  The 200 default stands on its 434-instance aggregate
+The solver does not do this.  The 200 default stands on its 434-instance aggregate
 (-3.7 %); nursesched's +100 s is inside that aggregate.  A cheaper variant
 (re-solve every k-th capped decision, or only when the fixing pass has
 been productive on this instance) is the candidate if the interaction is
@@ -1357,7 +1370,7 @@ worth chasing; the instance itself is in the noise-floor list.
 ### Root-separation creep: absent on the 434 set
 
 Grep of `Root cut separation: N rounds` over the 434-instance arms
-`dualpin-300` (base) and `probe-capout-300` (shipped configuration): the
+`dualpin-300` (base) and `probe-capout-300` (base plus the probe cap-out run): the
 most rounds any instance runs is 73 (lotsize_0_100, 0.34 s), then 63
 (three interKP-500 instances, ~1.1 s); every instance above 40 rounds
 finishes separation in under 1.2 s.  The mushroom pattern -- hundreds of
