@@ -370,20 +370,6 @@ namespace beers
       synthetic_ticks() const;
 
       /**
-       *  @brief  Whether the 1st model is still the plain HPR.
-       *
-       *  False once anything has RESTRICTED its feasible set relative to the
-       *  high-point relaxation: an upper-level objective cut
-       *  (add_or_update_objective_cut) or imposed integrality
-       *  (impose_integrality).  Only then is the optimal value of the 1st
-       *  model at penalty 0 a valid lower bound on the bilevel value --
-       *  see PadmHeuristic::compute_hpr_bound_.
-       */
-      bool
-      first_model_is_plain_hpr() const
-      { return !has_objective_cut_ && !block_1st_.is_mip(); }
-
-      /**
        *  @brief  Whether the 1st block is solved as a MIP (imposed
        *          integrality, impose_integrality).  Its solves are then
        *          not bounded by the tick clamp -- only by the wall limit.

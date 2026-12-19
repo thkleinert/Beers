@@ -27,7 +27,7 @@ namespace beers
   namespace padm_heuristic
   {
     class PadmHeuristic;   // definition: padm_heuristic.hpp
-    class Options;         // definition: options.hpp
+    class Parameters;      // definition: parameters.hpp
 
     struct DefaultTerminator
     {
@@ -45,7 +45,7 @@ namespace beers
       bool
       terminate(StatusCode& status_code,
 		const PadmHeuristic& heuristic,
-		const Options& options);
+		const Parameters& parameters);
 
     }; // class DefaultTerminator
 

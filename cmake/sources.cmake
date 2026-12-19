@@ -594,7 +594,7 @@ set(highs_headers
     ../beers/padm/padm_reformulation.h
     ../beers/padm/relaxation_mode.h
     ../beers/padm/default_terminator.hpp
-    ../beers/padm/options.hpp
+    ../beers/padm/parameters.hpp
     ../beers/padm/status_codes.hpp
     ../beers/padm/time_traits.hpp
     ../third_party/highs/highs/model/HighsHessian.h

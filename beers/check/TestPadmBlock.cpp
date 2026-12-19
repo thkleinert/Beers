@@ -687,10 +687,10 @@ static void partialMinimumRule(const std::string& stem) {
       p.impose_integrality(cols);
     }
     PadmHeuristic h(p);
-    beers::padm_heuristic::Options opts;
-    opts.time_limit(60.0).max_iteration(200).objective_cut(false)
-        .compute_hpr_bound(false).terminate_first_feasible(false);
-    h.solve(opts);
+    beers::padm_heuristic::Parameters params;
+    params.time_limit(60.0).max_iteration(200).objective_cut(false)
+        .terminate_first_feasible(false);
+    h.solve(params);
     const std::string what = mip ? "MIP 1st block" : "LP 1st block";
     check(h.confirmations_skipped() > 0,
           "partial minimum: the rule never fired with an " + what +
