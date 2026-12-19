@@ -2,7 +2,7 @@
 /// @file
 /// @brief  Out-of-line bodies for PadmHeuristic (see padm_heuristic.h): the
 ///         penalty-ADM alternation driver (reset/solve/resume, penalty update,
-///         improvement rounds, HPR bound, strong-duality/feasibility
+///         improvement rounds, strong-duality/feasibility
 ///         evaluation, exit-code mapping).  One-line accessors stay inline in
 ///         the header.
 ///

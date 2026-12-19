@@ -96,7 +96,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 ### Changed
 
 - The PADM heuristic's run inputs are `padm_heuristic::Parameters`
-  (`beers/padm/parameters.hpp`, internal); the values no caller changed
+  (`beers/padm/parameters.hpp`, internal); the values every solver run used
   (inner iterations, penalty update and maximum, the strong-duality,
   partial-minimum and objective tolerances, the objective-cut step, the
   stall stop) are named constants, and the unused HPR lower-bound solve
