@@ -94,8 +94,7 @@ GENERATED = {"beers_version.h", "HConfig.h", "HCheckConfig.h"}
 # the auxiliary LPs) builds on the kernel.
 LAYERS = (
     ("leaves", (VENDORED, "beers/util", "beers/lp")),
-    ("kernel", ("beers/forked", "beers/forked/lp_data", "beers/forked/mip",
-                "beers/forked/presolve", "beers/lp_data", "beers/lp_iface",
+    ("kernel", ("beers/forked/mip", "beers/lp_data", "beers/lp_iface",
                 "beers/presolve", "beers/mip", "beers/node")),
     ("data", ("beers/data",)),
     ("padm", ("beers/padm",)),
@@ -111,41 +110,30 @@ LAYERS = (
 ALLOWED = {
     "beers/app": {"beers/core", "beers/data", "beers/lp_data",
                   "beers/lp_iface", "beers/util"},
-    "beers/c_api": {"beers/core", "beers/data", "beers/forked", "beers/util"},
-    "beers/check": {"beers/core", "beers/data", "beers/forked",
-                    "beers/forked/lp_data", "beers/forked/mip",
-                    "beers/forked/presolve", "beers/lp", "beers/lp_data",
-                    "beers/lp_iface",
-                    "beers/mip", "beers/node", "beers/padm", "beers/util",
-                    "beers/app", "beers/c_api", VENDORED},
-    "beers/core": {"beers/data", "beers/forked", "beers/forked/lp_data",
-                   "beers/forked/mip", "beers/forked/presolve",
-                   "beers/lp_data", "beers/lp_iface", "beers/mip", "beers/node", "beers/padm",
-                   "beers/util", VENDORED},
-    "beers/data": {"beers/forked", "beers/lp_iface", "beers/util"},
+    "beers/c_api": {"beers/core", "beers/data", "beers/lp_data", "beers/util"},
+    "beers/check": {"beers/core", "beers/data", "beers/forked/mip",
+                    "beers/lp", "beers/lp_data", "beers/lp_iface",
+                    "beers/mip", "beers/node", "beers/padm",
+                    "beers/presolve", "beers/util", "beers/app",
+                    "beers/c_api", VENDORED},
+    "beers/core": {"beers/data", "beers/forked/mip", "beers/lp_data",
+                   "beers/lp_iface", "beers/mip", "beers/node", "beers/padm",
+                   "beers/presolve", "beers/util", VENDORED},
+    "beers/data": {"beers/lp_data", "beers/lp_iface", "beers/util"},
     "beers/examples": {"beers/core", "beers/data"},
-    "beers/forked": {"beers/forked/lp_data", VENDORED},
-    "beers/forked/lp_data": {"beers/forked", "beers/forked/mip",
-                             "beers/lp_data", "beers/util", VENDORED},
-    "beers/forked/mip": {"beers/forked", "beers/forked/lp_data",
-                         "beers/forked/presolve", "beers/lp_iface",
-                         "beers/mip", "beers/node", "beers/util", VENDORED},
-    "beers/forked/presolve": {"beers/forked", "beers/forked/lp_data",
-                              "beers/forked/mip", "beers/mip",
-                              "beers/presolve", "beers/util", VENDORED},
-    "beers/lp_data": {"beers/forked", "beers/forked/lp_data", "beers/node",
-                      "beers/util", VENDORED},
-    "beers/lp_iface": {"beers/forked", "beers/forked/lp_data", "beers/lp",
-                       "beers/util", VENDORED},
-    "beers/mip": {"beers/forked", "beers/forked/lp_data", "beers/forked/mip",
-                  "beers/forked/presolve", "beers/lp_data", "beers/lp_iface",
-                  "beers/node", "beers/util", VENDORED},
+    "beers/forked/mip": {"beers/lp_data", "beers/lp_iface", "beers/mip",
+                         "beers/node", "beers/presolve", "beers/util",
+                         VENDORED},
+    "beers/lp_data": {"beers/forked/mip", "beers/node", "beers/util",
+                      VENDORED},
+    "beers/lp_iface": {"beers/lp", "beers/lp_data", "beers/util", VENDORED},
+    "beers/mip": {"beers/forked/mip", "beers/lp_data", "beers/lp_iface",
+                  "beers/node", "beers/presolve", "beers/util", VENDORED},
     "beers/node": {"beers/forked/mip", "beers/util", VENDORED},
     "beers/padm": {"beers/data", "beers/lp_iface", "beers/util", VENDORED},
-    "beers/presolve": {"beers/forked", "beers/forked/lp_data",
-                       "beers/forked/mip", "beers/forked/presolve",
-                       "beers/mip", "beers/util", VENDORED},
-    "beers/tools": {"beers/forked", "beers/lp", "beers/lp_iface"},
+    "beers/presolve": {"beers/forked/mip", "beers/lp_data", "beers/mip",
+                       "beers/util", VENDORED},
+    "beers/tools": {"beers/lp", "beers/lp_data", "beers/lp_iface"},
     "beers/util": {VENDORED},
 }
 
@@ -154,7 +142,7 @@ ALLOWED = {
 # close a cycle the layering should not have; tools -> check points
 # against the layer order.
 KNOWN_EXCEPTIONS = (
-    ("beers/forked/lp_data/HighsSimplex.cpp", "beers/lp_iface/LpRouteTally.h",
+    ("beers/lp_data/HighsSimplex.cpp", "beers/lp_iface/LpRouteTally.h",
      "the solver object's built-in simplex counts its routes in the engine "
      "adapter, which itself wraps the solver object (BeersObjectLp.h "
      "includes Highs.h)"),
@@ -184,7 +172,7 @@ NOT_NEUTRAL = (
     "beers/lp_iface/LpRequestDump.cpp",
 )
 # The engine adapter of beers/lp_iface: the units that implement the
-# solver object's simplex solver (BeersSimplexSolver, beers/forked/lp_data)
+# solver object's simplex solver (BeersSimplexSolver, beers/lp_data)
 # over the engine of beers/lp.  The solver object reaches them through the
 # factory hook only (createBeersSimplex).
 ENGINE_UNITS = (
@@ -601,7 +589,7 @@ def self_test(files, roots):
         return dict(files, **{path: files[path] + "\n" + line + "\n"})
     mutations = [
         ("beers/lp including a forked header", "lp",
-         add(lp, '#include "beers/forked/Highs.h"')),
+         add(lp, '#include "beers/lp_data/Highs.h"')),
         ("beers/lp including a vendored header through a root", "lp",
          add(lp, "#include <lp_data/HConst.h>")),
         ("beers/lp including a non-standard system header", "lp",
