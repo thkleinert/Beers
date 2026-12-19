@@ -96,7 +96,9 @@ beers_test_executable(beers-test-probe-value-gate TestProbeValueGate.cpp
   INCLUDE_DIRECTORIES
     "${PROJECT_SOURCE_DIR}/third_party/highs/extern/catch")
 beers_test(NAME beers_unit_probe_value_gate COMMAND beers-test-probe-value-gate)
-beers_test_executable(beers-test-heuristic-budget TestHeuristicBudget.cpp)
+# The ledger case starts std::threads (concurrent admissions and charges).
+beers_test_executable(beers-test-heuristic-budget TestHeuristicBudget.cpp
+  THREADS)
 beers_test(NAME beers_heuristic_nominal_budget COMMAND beers-test-heuristic-budget
   ENVIRONMENT "BEERS_DETERMINISTIC=1")
 
