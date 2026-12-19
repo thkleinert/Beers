@@ -109,7 +109,7 @@ drift):
 | User heuristics and their services | their accounts, `kUserCertFixedTicks` (`user_heuristic_host.h`) | ticks + fixed | when the callback is | no |
 | Root lambda overlay | its clean-up worker's ticks and the repair LP's (`HighsMipSolverData::rootLambdaOverlay`) | ticks, booked nowhere | yes | no |
 | Stock dives (RENS/RINS dives, CLNS's search) on LP copies | the dive route's `dive_work_charged` (`BeersLpRoute.cpp`) | ticks | yes | no |
-| Guessed-cutoff and stock sub-MIPs | `MipCounters::guessed_cutoff_lp_iterations_`, `heuristic_lp_iterations` | LP iterations | yes | no |
+| Stock heuristics | the heuristic ledger's charge of each call (`StockHeuristicScope`, `MipCounters.h`): each sub-MIP's `mip_solve_work` (`beers/util/det_effort.hpp`; the larger of its joint-LP ticks and its LP iterations, repair LPs included, at max(42 000, 1.26 nnz) ticks each) and the call's other LP iterations (dives, rounding LPs) at the same rate; the heuristic LP iteration counter `heuristic_lp_iterations` is reported beside it | ticks (a fit) | at `-j 1` | no |
 | Repair LPs of the acceptance gate | `repair_.ticks_` (`HighsMipSolverData::runCertificationRepair`) | ticks | yes | no |
 
 **IPX and crossover work (issue #560, 2026-12-18).** Until #560 the IPX
@@ -158,6 +158,13 @@ work that produced no answer.
   root waits for it and, on an earlier return of the root evaluation, when
   that evaluation's task group has waited for the task
   (`bookAnalyticCenterWork`).
+- *Stock heuristics at `-j >= 2`* (issue #559). The tree workers' stock
+  heuristic calls are admitted and charged by the heuristic ledger on their
+  own threads. A worker other than the master is admitted on the W of the
+  last hand-over, which may be stale, and the order in which the workers'
+  admissions and charges reach the ledger depends on the schedule: a new
+  wall-dependent order at `-j >= 2`, beside the schedule-dependent W above.
+  At `-j 1` every call runs on the solving thread in a fixed order.
 - *Why these counts.* IPX's iteration counts alone do not track its time.
   On the calibration panel below, (linear solver iterations x size) alone
   ranges 0.5-5.4x of wall on the solves over 0.1 s, and crossover's pushes

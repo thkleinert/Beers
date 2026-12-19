@@ -99,21 +99,15 @@ each pause, on the synced incumbent (issue #192).  The panels below ran at
 * It never fires without an incumbent, so a model that finds none runs
   exactly as with the option off.
 
-The guessed-cutoff sub-MIP (`bilevel_guessed_cutoff_submip`,
-[heuristics.md](heuristics.md#mip-lp-heuristics-issue-104), issue #275) brings such a cutoff
-without waiting for the tree. Its point asks for one restart of its own
-(`consumeGuessedCutoffRestart`) when it closes a quarter of the gap at its call, under the same
-tree-weight, restart and presolve conditions, but outside the cap of two and without the
-tree-start reference, and independently of `bilevel_mixed_pair_restarts`: on interKP-400-100-4-4 at seed 3 the last tree starts without an incumbent,
-and on K5050W15.KNP at seed 7 both incumbent restarts go to tree points above the collapse
-threshold before the sub-MIP finds 4 610.
+A whole-model sub-MIP under a cutoff guess (issue #275) asked for one restart of its own on
+the same terms until issue #559 removed it ([measured_negatives.md](measured_negatives.md)).
 
 ### After an unchanged rebuild the incumbent's cutoff must decide something (issue #271)
 
 **Rule.**  Once a rebuild has come back byte-identical (the stall flag), and
 while the global domain has tightened the bounds of fewer than a tenth of
 the columns past the model's (`cutoffCheckApplies`), the incumbent trigger
-and the guessed-cutoff restart are checked first (`incumbentCutoffDecides`):
+is checked first (`incumbentCutoffDecides`):
 
 * The check counts the pairs the model's bounds leave open that are
   resolved, in the global domain or by one complementarity probe pass under
@@ -144,7 +138,7 @@ Log lines: the trigger lines after a check carry `, k of n open pairs
 resolved, p of them by the probe pass under the cutoff (t s), c of m columns
 tightened` (`..., resolved in the global domain, no probe pass` without a
 pass); a check that keeps the tree logs `[pair-restart] incumbent check
-at node N[ at a pause]: ...; no restart` (or `guessed-cutoff check`), and
+at node N[ at a pause]: ...; no restart`, and
 one that proves optimality `...; tree closed`.  A trigger past a stale
 flag carries `, no check: c of m columns tightened since the unchanged
 rebuild`.  Pure-pair models do not take the check.
@@ -159,8 +153,8 @@ a70aae8bcd, and with temporary variant switches for the remedies below.
   and 187, interKP-400-100-4-4 114 and 227 against 114 and 227.
 * Without the probe the prediction fails where it matters.  Reduced-cost
   fixing on the global domain and the probe's stored side bounds see 1 of
-  63 pairs on K5050W15.KNP at 4918 and 4995 (seeds 0 and 1, guessed-cutoff
-  sub-MIP off).  There the rebuild comes back unchanged, the restarted
+  63 pairs on K5050W15.KNP at 4918 and 4995 (seeds 0 and 1, the cutoff-guess
+  sub-MIP of issue #275 off).  There the rebuild comes back unchanged, the restarted
   root's probe decides 13 sides, complementarity RINS finds the optimum
   4610 at that root, and the run ends three nodes later.
 * The restarts issue #271 describes: on interdiction45-3 at seeds 0, 1, 3
@@ -172,7 +166,8 @@ a70aae8bcd, and with temporary variant switches for the remedies below.
 * **The stall flag alone does not show that a rebuild is dry.**  It records
   that one rebuild came back byte-identical; the global domain moves after
   it (reduced-cost fixing under each better incumbent, propagation).  On
-  weish11.dat-50 at seed 11 the guessed-cutoff restart that a check on the
+  weish11.dat-50 at seed 11 the restart of the cutoff-guess sub-MIP (issue
+  #275, since removed) that a check on the
   stall flag alone declines (8 of 82 open pairs) rebuilds with tighter
   bounds (same dimensions, not byte-identical), and its root runs 215
   separation rounds that lift the bound from 406.27 to 425.46; its probe
@@ -215,8 +210,9 @@ incumbent capture; develop solves interdiction45-3 on 5 of 10 seeds.
   any tightened column it also restarts on interdiction45-3-like states
   once the kept decisions have tightened the domain (8 of 10 solved).
 * Closing the tree on a proof never fired on these five instances; it
-  fires on interKP-400-100-4-4 at seed 3, where the guessed-cutoff point
-  4755 is optimal (12 062 nodes instead of a restart).
+  fires on interKP-400-100-4-4 at seed 3, where the point 4755 of the
+  cutoff-guess sub-MIP (issue #275, since removed) is optimal (12 062 nodes
+  instead of a restart).
 * The rule keeps the decisions, tests the flag at a tenth of the columns,
   and closes the tree on a proof.
 
@@ -284,8 +280,8 @@ at a time on four cores): interdiction45-3 seeds 1-15 0.795 (develop's five
 slowest runs, 89-108 s, take 20-115 s; nine seeds keep the tree after a
 check at a pause or in the pre-phase; one loses, seed 11, 5 s -> 59 s);
 weish11.dat-50 seeds 1-8 0.656; interKP-400-100-4-4 seeds 1-8 0.956, where
-the guessed-cutoff point 4755 is proved optimal by the check and closes the
-tree at a pause on three seeds.
+the point 4755 of the cutoff-guess sub-MIP (issue #275, since removed) is
+proved optimal by the check and closes the tree at a pause on three seeds.
 A first version also held back every stock tree restart until an incumbent
 existed.  It solved more interKP-400-100-4-4 seeds, but cost on models that
 find their incumbent late or never, and was dropped (owner decision,

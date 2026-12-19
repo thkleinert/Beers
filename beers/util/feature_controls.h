@@ -78,7 +78,6 @@ namespace beers { namespace util {
     bool bilevel_dual_cleanup = true;
     bool bilevel_pair_restarts = true;
     bool bilevel_mixed_pair_restarts = true;
-    bool bilevel_guessed_cutoff_submip = true;
     bool bilevel_candidate_one_opt = true;
     bool bilevel_root_lp_race = true;
     bool bilevel_parallel_tree = true;

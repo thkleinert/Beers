@@ -171,7 +171,7 @@ Domain and clique structures, plus the λ-cleanup and λ-probe structures. Symme
 
 ## 3. Root node
 
-The stock MIP heuristics cannot produce complementarity-feasible points, so on models with pairs they return at once: trivial heuristics, feasibility jump, rounding, shifting, ZI rounding, RENS, RINS and the feasibility pump. The exception is a model with the exact strong-duality rows of 1.6: a point with an integral leader that satisfies the rows satisfies complementarity, so there the root reduced-cost heuristic, randomized and central rounding, shifting, ZI rounding, RENS, RINS and the feasibility pump run as in a plain MIP, also in sub-MIPs; feasibility jump and the trivial heuristics still return at once. Primal work at the root comes from the bilevel engines below.
+The stock MIP heuristics cannot produce complementarity-feasible points, so on models with pairs they are not invoked: trivial heuristics, feasibility jump, rounding, shifting, ZI rounding, RENS, RINS and the feasibility pump. The exception is a model with the exact strong-duality rows of 1.6: a point with an integral leader that satisfies the rows satisfies complementarity, so there the root reduced-cost heuristic, randomized and central rounding, shifting, ZI rounding, RENS, RINS and the feasibility pump run as in a plain MIP, also in sub-MIPs; feasibility jump and the trivial heuristics still do not run. Each call is admitted and charged by the heuristic ledger ([heuristics.md](heuristics.md), "Stock heuristics"). Primal work at the root comes from the bilevel engines below.
 
 ### 3.1 Root LP
 
@@ -303,8 +303,6 @@ It starts after a 5 s warm-up, draws on a pool of 5 % of the time limit, and bac
 
 In the parallel tree the cadence counts the open nodes of all workers. The workers defer their node points, and the main thread replays the newest ones at the next sync ([heuristics.md](heuristics.md), [parallel_tree_search.md](parallel_tree_search.md)).
 
-**Guessed-cutoff sub-MIP** (`bilevel_guessed_cutoff_submip`, pair models with integer columns, main MIP). Checked once per plunge, outside the pool above: it first runs once the solve's LP iterations outside heuristics reach 50 000, then each time they reach four times the work at its previous call. It solves the whole model as a sub-MIP under a guessed objective bound halfway between the lower end and the cutoff. The lower end is the dual bound, or the guess of the last call that ended Infeasible when that guess lies between the dual bound and the cutoff, so a refuted guess is not repeated. Each call may spend a tenth of the work so far, divided by four for each call in a row that found nothing. Nothing the sub-MIP learns under the guess leaves it except a feasible point; a point that closes a quarter of the gap asks for one restart (4.9). At `-j 2` and above only worker 0 calls it, and the tree's stop flag ends a running call ([heuristics.md](heuristics.md)).
-
 ### 4.7 Branching
 
 Fractional integer columns first, with the stock rules. Otherwise one complementarity pair is split into a primal child and a dual child.
@@ -331,9 +329,9 @@ Once the incumbent has improved by a quarter of the gap the tree started with, t
 
 At most twice per solve, and not once half of the tree has been pruned (`bilevel_pair_restarts`). The stock restart triggers stay off on pure-pair models.
 
-On pair models with integer columns (`-r mip-lp`, or `-r lp-lp` with the exact strong-duality rows of 1.6) the stock triggers stay on, and the incumbent trigger also fires there, while under a tenth of the tree has been pruned (`bilevel_mixed_pair_restarts`), in the serial tree and in the parallel tree (4.10). The point of a guessed-cutoff sub-MIP call (4.6) that closes a quarter of the gap at its call asks for one restart of its own, on the same terms.
+On pair models with integer columns (`-r mip-lp`, or `-r lp-lp` with the exact strong-duality rows of 1.6) the stock triggers stay on, and the incumbent trigger also fires there, while under a tenth of the tree has been pruned (`bilevel_mixed_pair_restarts`), in the serial tree and in the parallel tree (4.10).
 
-Once a rebuild has come back unchanged, both restarts go ahead only when the better incumbent's cutoff decides something: a tenth of the open pairs resolved, in the global domain or by one complementarity probe pass under the cutoff, or a tenth of the integer columns fixed, or the global domain moved past the model's bounds on a tenth of the columns. Otherwise the tree stays and keeps the pass's column decisions, and a pass that proves the incumbent optimal ends the solve ([restart_policy.md](restart_policy.md)).
+Once a rebuild has come back unchanged, the restart goes ahead only when the better incumbent's cutoff decides something: a tenth of the open pairs resolved, in the global domain or by one complementarity probe pass under the cutoff, or a tenth of the integer columns fixed, or the global domain moved past the model's bounds on a tenth of the columns. Otherwise the tree stays and keeps the pass's column decisions, and a pass that proves the incumbent optimal ends the solve ([restart_policy.md](restart_policy.md)).
 
 ### 4.10 Parallel tree (`-j 2` and above)
 
@@ -341,7 +339,7 @@ The search runs exactly as at `-j 1` until the queue holds 8 open nodes per thre
 
 Each worker has its own queue; every tenth refill takes the best-bound node across all queues, and an idle worker steals from the fullest. The incumbent value is shared without locks. Workers pause on a new solution or every 5 s to synchronise solutions, cut pools and domains.
 
-The parallel tree is not deterministic. The incumbent restart of a pure-pair model (4.9) does not fire in it; the stock huge-tree restart does, and on a model with integer columns the incumbent trigger and the guessed-cutoff restart are checked in the single-worker pre-phase and at each pause ([restart_policy.md](restart_policy.md)). A model whose presolved form has no pairs runs the stock parallel loop instead, which keeps its restarts. The exact strong-duality rows keep the pairs, so a bilevel model gets there only when the presolve resolves every pair and integer columns remain; no instance of the collection does.
+The parallel tree is not deterministic. The incumbent restart of a pure-pair model (4.9) does not fire in it; the stock huge-tree restart does, and on a model with integer columns the incumbent trigger is checked in the single-worker pre-phase and at each pause ([restart_policy.md](restart_policy.md)). A model whose presolved form has no pairs runs the stock parallel loop instead, which keeps its restarts. The exact strong-duality rows keep the pairs, so a bilevel model gets there only when the presolve resolves every pair and integer columns remain; no instance of the collection does.
 
 ## 5. Finish
 

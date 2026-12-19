@@ -69,10 +69,6 @@ export const taps = {
     group: "Heuristics",
     what: "Complementarity RINS: pin the pairs the incumbent and the root LP point before the cuts agree on, search the rest.",
   },
-  bilevel_guessed_cutoff_submip: {
-    group: "Heuristics",
-    what: "On pair models with integer columns (internal -r mip-lp mode, or exact strong-duality rows): a sub-MIP of the whole model under a cutoff guessed halfway between the dual bound and the incumbent, scheduled on the solve's LP work. A refuted guess moves the next one up; a point that closes a quarter of the gap restarts the tree.",
-  },
   bilevel_candidate_one_opt: {
     group: "Heuristics",
     what: "Internal -r mip-lp mode, on pair models with integer columns: before a candidate point is offered, each costed integer column outside every pair moves to its cheaper bound as far as its rows allow.",
