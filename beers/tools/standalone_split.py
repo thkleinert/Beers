@@ -1655,7 +1655,10 @@ class RenameMap:
         origins = dict(origins or {})
         self.origins = origins
         owned = {posixpath.dirname(o) for o in origins.values()}
-        self.spelled = {o: (n, f) for o, n, f in moved}
+        # A move row's file that a file row renames after the move lands at
+        # the file row's new path.
+        self.spelled = {o: (self.file_exact[n][0] if n in self.file_exact
+                            else n, f) for o, n, f in moved}
         for o, n, f in dirs:
             for p in sorted(self.post):
                 if not p.startswith(n + "/"):
@@ -1934,7 +1937,10 @@ def names_plan(root):
                 olds = {old, rmap.relocate(old)}
                 news = {new, rmap.relocate(new)}
             else:
+                # A file row may rename the moved file after its move.
                 olds, news = {old}, {new}
+                if new in rmap.file_exact:
+                    news.add(rmap.file_exact[new][0])
             if olds & have and news & have:
                 raise SplitError("both %s and %s exist" % (old, new))
             if not olds & have and not news & have:
@@ -2321,6 +2327,14 @@ def self_test_units(expect):
                    origins={"beers/z/A.h": "beers/forked/q/A.h"})
     expect("a dir row spells only the files it moved",
            "beers/x/A.h" not in rm.spelled and "beers/x/B.h" in rm.spelled)
+    rm = RenameMap([("move", "beers/forked/q/HighsB.h", "beers/q/HighsB.h",
+                     frozenset()),
+                    ("file", "beers/q/HighsB.h", "beers/q/B.h", frozenset())],
+                   {"beers/q/B.h"})
+    expect("a moved file that a file row renames is spelled at its new name",
+           rename_text("third_party/highs/highs/q/U.cpp",
+                       '#include "q/HighsB.h"\n', rm) ==
+           '#include "beers/q/B.h"\n')
     rm = RenameMap([("token", "HighsA", "A", frozenset({"strings"}))])
     try:
         out = rename_text("beers/q/B.cpp",
@@ -2576,6 +2590,14 @@ def self_test():
         expect("two files moving to one path are refused: " + out,
                code == 2 and "both move to" in out)
         run_git(root, "rm", "-q", "-f", "beers/twoa/Same.h", "beers/twob/Same.h")
+
+        # A file row renames a file that a move row moved.
+        put(RENAME_MAP, text(RENAME_MAP) +
+            "file\tbeers/newsub/HighsThing.h\tbeers/newsub/ThingFile.h\n")
+        code, out = run("names")
+        expect("a file row renames a moved file: " + out, code == 0 and
+               "beers/newsub/ThingFile.h" in set(tracked(root)) and
+               run("names", "--check")[0] == 0)
 
         # A token row that brings in a name another file has already; a
         # comment does not count.
