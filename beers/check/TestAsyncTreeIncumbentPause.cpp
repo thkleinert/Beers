@@ -165,7 +165,7 @@ int main(int argc, char** argv) {
   // The parallel root probe pass runs on threads the holders do not hold
   // (see the file comment); the serial pass decides the same way in every
   // run.
-  options.add_highs_option("bilevel_parallel_root_probe", "off");
+  options.setOptionValue("bilevel_parallel_root_probe", "off");
   solver.solve(options);
   capture.end();
 
