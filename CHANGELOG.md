@@ -167,6 +167,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   the settings list (`verbose(false)` appends `off`), so a later setting of
   the option by name wins; `-V` takes its place in the command line's
   order, and the last of `-V` and `-o bilevel_verbose` wins.
+- The LP-engine docs (beers_lp.md, beers_lp_design.md, simplex_interface.md,
+  untuned_lp_side.md, lp_groundwork.md, lp_request_dump.md, node_relaxation.md,
+  solver_flow.md) describe the solver as it is: dates, change narration and
+  provenance stamps removed, measured findings kept with their setup.
 - The branch-and-bound classes of HiGHS origin drop "Highs" from their
   names, with no compatibility alias: `HighsMipSolver` is `BranchAndBound`
   (header `beers/bnb/BranchAndBound.h`, was `beers/bnb/HighsMipSolver.h`),
