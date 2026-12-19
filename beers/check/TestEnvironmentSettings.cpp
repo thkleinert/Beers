@@ -187,9 +187,9 @@ void testSolve(const std::string& path) {
     const char* value;
   };
   // After a valid solve: the environment counts as validated only during an
-  // entry call, so a malformed BEERS_VERBOSE that the next solve's verbosity
-  // scope and the model construction read before the check is the solve's
-  // exception, not an internal error (an assert in an assert build).
+  // entry call, so a removed variable (BEERS_VERBOSE), an unknown name or a
+  // malformed value set before the next solve is that solve's exception,
+  // not an internal error (an assert in an assert build).
   for (const Case c : {Case{"BEERS_VERBOSE", "garbage"},
                        Case{"BEERS_NO_SUCH_SETTING", "1"},
                        Case{"BEERS_PADM_DEBUG", "garbage"},

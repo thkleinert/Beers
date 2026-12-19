@@ -30,7 +30,6 @@ build_solver_options(const RunSettings& run, core::Options& options)
     .follower_unboundedness_time_limit(run.follower_unboundedness_time_limit)
     .memory_limit_gb(Real(run.memory_limit_gb))
     .branching_policy(run.branching_policy)
-    .verbose(run.verbose)
     .presolve(run.presolve)
     .threads(run.threads)
     .random_seed(run.random_seed)
@@ -128,6 +127,11 @@ run_solve(const RunSettings& run)
       core::Options options;
       if (const StepResult stop = build_solver_options(run, options))
         return *stop;
+      // The option bilevel_verbose (-V) decides the run's verbosity, from
+      // the configuration banner before the instance load to the end of
+      // the solve.
+      const beers::util::VerboseScope verbose_scope(
+        core::Solver::run_verbose(options));
       print_banner(options, run);
       core::KktReformulation problem = load_model(run);
       report_model(problem, run);

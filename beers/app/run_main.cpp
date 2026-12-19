@@ -9,7 +9,6 @@
 
 #include <iostream>
 
-#include <beers/util/env_flag.hpp>
 #include <beers/lp_data/EnvironmentCheck.h>
 
 #include "run_steps.h"
@@ -40,10 +39,6 @@ run_main(int argc, char** argv)
   if (const StepResult stop = resolve_preset(run))
     return *stop;
 
-  // -V decides the run's verbosity, from the configuration banner before the
-  // instance load to the end of the solve; BEERS_VERBOSE in the environment
-  // does not count for the executable.
-  const beers::util::VerboseScope verbose_scope(run.verbose);
   // The parallel tree (option bilevel_parallel_tree, on by default) runs
   // at -j >= 2; --serial-tree switches it off.  It parallelises the TREE.
   // The parallel root probe and the

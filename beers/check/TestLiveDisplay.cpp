@@ -126,7 +126,6 @@ int main() {
   setenv("BEERS_BNB_PLOT", "1", 1);
   setenv("TERM", "xterm-256color", 1);
   unsetenv("NO_COLOR");
-  unsetenv("BEERS_VERBOSE");
   std::fflush(stdout);
   int master = -1, slave = -1;
   if (openpty(&master, &slave, nullptr, nullptr, nullptr) != 0) {

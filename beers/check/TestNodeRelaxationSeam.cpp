@@ -596,7 +596,9 @@ int childLeaf(const std::string& mask, int items) {
 // solver.
 int childKkt(const std::string& mask, const std::string& path,
              const std::string& mode, int threads, bool standardRoot,
-             const std::string& variant = "") {
+             const std::string& variant = "", bool verbose = false) {
+  // The verbose log from the model construction through the solve.
+  const beers::util::VerboseScope verboseScope(verbose);
   const bool restarts = variant != "norestart";
   using Problem = beers::core::KktReformulation;
   using Solver = beers::core::Solver;
@@ -770,8 +772,8 @@ void caseTransparency() {
                       what + ": the handicapped relaxation solved the nodes");
     dumpOnFailure(h);
   }
-  const Run d = runChild("kkt default \"" + kktSerial + "\" lp-lp 1", "BEERS_VERBOSE=1");
-  const Run h = runChild("kkt 0 \"" + kktSerial + "\" lp-lp 1", "BEERS_VERBOSE=1");
+  const Run d = runChild("kkt default \"" + kktSerial + "\" lp-lp 1 verbose");
+  const Run h = runChild("kkt 0 \"" + kktSerial + "\" lp-lp 1 verbose");
   beers_test::check(h.result["status"] == d.result["status"] &&
                         h.result["objective"] == d.result["objective"] &&
                         h.result["nodes"] == d.result["nodes"] &&
@@ -831,7 +833,7 @@ void caseCorrectness() {
               "), got " + r.result["objective"]);
       dumpOnFailure(r);
     }
-    const Run k = runChild("kkt " + mask + " \"" + kktSerial + "\" lp-lp 1", "BEERS_VERBOSE=1");
+    const Run k = runChild("kkt " + mask + " \"" + kktSerial + "\" lp-lp 1 verbose");
     const std::string what = std::string(c.name) + ", KKT instance";
     beers_test::check(k.result["status"] == "Optimal" &&
                           sameObjective(k.value("objective"), kKktSerialOptimum),
@@ -908,7 +910,7 @@ void caseCorrectness() {
   {
     const Run d = runChild("kkt default \"" + kktRestart + "\" mip-lp 1");
     const Run h = runChild("kkt " + std::to_string(kScrambleDuals) + " \"" +
-                           kktRestart + "\" mip-lp 1", "BEERS_VERBOSE=1");
+                           kktRestart + "\" mip-lp 1 verbose");
     const std::string what = "scrambled lambda, mip-lp";
     beers_test::check(d.result["status"] == "Optimal" &&
                           h.result["status"] == "Optimal" &&
@@ -1141,8 +1143,7 @@ void caseRestartParallel() {
                              std::to_string(mask) + ", run " +
                              std::to_string(runs + 1);
     const Run h = runChild("kkt " + std::to_string(mask) + " " + inst +
-                               "2 capped",
-                           "BEERS_VERBOSE=1");
+                               "2 capped verbose");
     beers_test::check(d.result["status"] == "Optimal",
                       what + ": the -j 1 reference is Optimal (" +
                           d.result["status"] + ")");
@@ -1199,8 +1200,7 @@ void caseRestartParallel() {
   // Control: restarts off.  The same run fans out and never restarts, so
   // every check above that needs a restart would fail.
   const Run c = runChild("kkt " + std::to_string((unsigned)kAllHandicaps) +
-                             " " + inst + "2 norestart",
-                         "BEERS_VERBOSE=1");
+                             " " + inst + "2 norestart verbose");
   beers_test::check(std::regex_search(c.out, async_tree) &&
                         !std::regex_search(c.out, async_restart) &&
                         c.out.find("Restarting search") == std::string::npos,
@@ -1224,11 +1224,14 @@ int main(int argc, char** argv) {
       return childApi(argv[3], argc > 4 ? std::atoi(argv[4]) : 4);
     if (std::string(argv[2]) == "leaf")
       return childLeaf(argv[3], argc > 4 ? std::atoi(argv[4]) : 12);
-    if (std::string(argv[2]) == "kkt" && argc >= 7) {
-      const std::string extra = argc >= 8 ? argv[7] : "";
+    // A last argument "verbose": the run in the verbose log.
+    const bool verbose = std::string(argv[argc - 1]) == "verbose";
+    const int args = verbose ? argc - 1 : argc;
+    if (std::string(argv[2]) == "kkt" && args >= 7) {
+      const std::string extra = args >= 8 ? argv[7] : "";
       const bool standardRoot = extra == "standard-root";
       return childKkt(argv[3], argv[4], argv[5], std::atoi(argv[6]),
-                      standardRoot, standardRoot ? "" : extra);
+                      standardRoot, standardRoot ? "" : extra, verbose);
     }
     return 2;
   }

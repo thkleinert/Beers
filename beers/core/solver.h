@@ -170,6 +170,14 @@ namespace beers
       static std::string
       usage_error(const Options& options);
 
+      // Whether the options ask for the verbose run log (the option
+      // bilevel_verbose, the command line's -V).  solve() and
+      // print_config_banner() open their VerboseScope with it; a program
+      // that wants its model construction logged the same way opens one
+      // with it around construction and solve, as the executable does.
+      static bool
+      run_verbose(const Options& options);
+
     private:
 
       // ------------------------------------------------------------------

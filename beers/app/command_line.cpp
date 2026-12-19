@@ -102,7 +102,8 @@ RunSettings::RunSettings(const char* program)
       "                            disable it (...=off)\n"
       "      --follower-unboundedness-time-limit <secs>\n"
       "                            whole-check cap (default 1; 0 = no budget)\n"
-      "  -V, --verbose             verbose output\n"
+      "  -V, --verbose             verbose log (default off; shorthand for\n"
+      "                            -o bilevel_verbose=on)\n"
       "  -h, --help                this message\n"
       "      --version             print the version and exit\n"
       "\n  The root-aggregated SD block is ON unconditionally.\n"
@@ -364,7 +365,11 @@ parse_arguments(int argc, char** argv, RunSettings& run)
           run.relaxation_arg = optarg;
           run.relaxation_given = true;
           break;
-        case 'V': run.verbose = true; break;
+        case 'V':
+          // Shorthand for the option, appended in place: a later
+          // -o bilevel_verbose=off wins.
+          highs_options.emplace_back("bilevel_verbose", "on");
+          break;
         case 'C':
           set_cut_mode(optarg);
           break;

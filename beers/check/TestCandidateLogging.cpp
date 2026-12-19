@@ -9,6 +9,7 @@
 #include "beers/lp_data/Highs.h"
 #include "beers/bnb/BranchAndBound.h"
 #include "beers/bnb/BranchAndBoundData.h"
+#include "beers/util/env_flag.hpp"
 
 static void capture(HighsLogType, const char* message, void* data) {
   *static_cast<std::string*>(data) += message;
@@ -37,8 +38,7 @@ int main() {
   solver.mipdata_->postSolveStack.initializeIndexMaps(0, 1);
   const std::vector<double> invalid{-1.0};
   auto attempt = [&](int source, bool verbose) {
-    if (verbose) setenv("BEERS_VERBOSE", "1", 1);
-    else unsetenv("BEERS_VERBOSE");
+    const beers::util::VerboseScope scope(verbose);
     callback.data_in.user_solution_source = source;
     solver.mipdata_->user_solutions_.user_solution_cert_.valid = false;
     log.clear();
