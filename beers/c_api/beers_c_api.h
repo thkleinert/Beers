@@ -105,7 +105,8 @@ int beers_set_threads(BeersProblem* problem, int threads);
  * bilevel_verbose says. */
 int beers_set_output(BeersProblem* problem, int output);
 /* Any option of the underlying solver, by name, as the command line takes
- * it (beers/docs/solver_options.md); checked when the problem is solved. */
+ * it (beers/docs/solver_options.md), a number with a decimal point whatever
+ * the program's locale; checked when the problem is solved. */
 int beers_set_option(BeersProblem* problem, const char* name,
                      const char* value);
 

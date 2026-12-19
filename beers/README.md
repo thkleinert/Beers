@@ -396,7 +396,8 @@ and `ctest -L beers_timing` select by them.
   10 settings (among them the determinism controls), 65 diagnostics and 3 test hooks.
   Both are documented in `solver_options.md`. A program sets the options with
   `setOptionValue(name, value)` on `Solver::Options` (section "The options object") or the C
-  API's `beers_set_option`. An unknown option name stops the run with an error, for a program
+  API's `beers_set_option`; a number given as text takes a decimal point whatever the
+  program's locale. An unknown option name stops the run with an error, for a program
   too (the options remember a refused setting and the solve names it), and so does a
   `BEERS_*` environment variable the solver does not read (a misspelled or retired name) or
   a value its kind does not accept.
