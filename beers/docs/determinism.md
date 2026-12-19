@@ -92,15 +92,15 @@ drift):
 |---|---|---|---|---|
 | Joint LP of the master worker: root LP, separation re-solves, strong branching, node LPs, lambda-probe re-solves | `lps[0]`, attached in the `BranchAndBoundData` constructor; its effort is also `synthetic_ticks` (`BranchAndBoundData::setCallbackDataOut`) and the `-V` row `Synthetic ticks` | ticks | yes | yes, `joint` |
 | Joint LPs of the other tree workers | `TreeSearchDriver::createNewWorkers` | ticks | (`-j >= 2` only) | yes, `joint` |
-| Face LPs | `HighsLpRelaxation` face lane (`LpRelaxationFace.cpp`, where `face_.lp` is created); report-only `stats.ticks` there | ticks | yes | yes, `face` |
+| Face LPs | `LpRelaxation` face lane (`LpRelaxationFace.cpp`, where `face_.lp` is created); report-only `stats.ticks` there | ticks | yes | yes, `face` |
 | Node lambda clean-up LPs | `DefaultNodeRelaxation::branchingDuals` (attach), `buildWorkerLp` (`LambdaCleanup.cpp`); the lane's report-only `stats_.ticks` (`BeersLpCleanupLane.cpp`) | ticks | yes | yes, `cleanup` |
-| Leaf lambda completions (relaxations without joint duals) | `HighsSearch::completeLeafLambda` | ticks | yes | yes, `completion` |
-| Fallback node LPs (unsolved node, recovery evaluation) | `HighsSearch::branch`'s fresh-LP fallback for an unsolved node, `HighsSearch::recoverWithJointRelaxation` | ticks | yes | yes, `joint` |
-| Recovery IPM of an iteration-limited LP | `HighsLpRelaxation::run`'s IPM recovery | ticks and IPX work | yes | yes, `joint` |
+| Leaf lambda completions (relaxations without joint duals) | `NodeSearch::completeLeafLambda` | ticks | yes | yes, `completion` |
+| Fallback node LPs (unsolved node, recovery evaluation) | `NodeSearch::branch`'s fresh-LP fallback for an unsolved node, `NodeSearch::recoverWithJointRelaxation` | ticks | yes | yes, `joint` |
+| Recovery IPM of an iteration-limited LP | `LpRelaxation::run`'s IPM recovery | ticks and IPX work | yes | yes, `joint` |
 | Analytic centre (a MIP whose model has no complementarity pairs; in the driver's MIP only when presolve or a restart removed them all) | `BranchAndBoundData::finishAnalyticCenterComputation` adds the solve's IPX work to the master worker's tally | IPX work | yes | yes, `joint` |
 | Complementarity probe LPs (serial, restart check, sniff copies, parallel side workers) | `compl_probe_.lp` where it is created (`BranchAndBoundDataProbe.cpp`), the side workers' tallies added after their join (`RootProbe::runParallelPass`), the sniff copy in `ProbePass`; the probe's admission meter `compl_probe_.total_effort` (`RootProbe::bookEffortAndTime`, the restart check in `BranchAndBoundDataRestart.cpp`) adds propagation work, deterministic mode only | ticks | yes | yes, `probe` |
 | Strong-duality root block LPs (first LP, EF, plain optimum) | `addSdRootAggregateModelRows`; `sd_first_lp_ticks` / `root_seed_ticks_` (`BranchAndBoundDataRoot.cpp`) feed `root_lp_.firstlp_ticks_` | ticks | yes | yes, `sd_root` |
-| Root LP race | `HighsLpRelaxation::raceLp`: in the root LP race only the work of the participant whose answer is used is booked. The dual simplex books its race work into a race-local tally, each lane into its own; the caller that chooses the answer books one of them (`bookRaceWork`, called by `runRootRace` and `addSdRootAggregateModelRows`): the winning lane's (its IPX, crossover and the LP that finishes its basis) to `root_race` when its basis is the answer, else the dual's to its account (`joint` for the root LP, `sd_root` for the first LP and the EF); the other tallies are booked nowhere | ticks and IPX work | (raced at `-j >= 2`; the winner depends on timing) | the used answer's only: `root_race` holds the work of lanes whose basis was used |
+| Root LP race | `LpRelaxation::raceLp`: in the root LP race only the work of the participant whose answer is used is booked. The dual simplex books its race work into a race-local tally, each lane into its own; the caller that chooses the answer books one of them (`bookRaceWork`, called by `runRootRace` and `addSdRootAggregateModelRows`): the winning lane's (its IPX, crossover and the LP that finishes its basis) to `root_race` when its basis is the answer, else the dual's to its account (`joint` for the root LP, `sd_root` for the first LP and the EF); the other tallies are booked nowhere | ticks and IPX work | (raced at `-j >= 2`; the winner depends on timing) | the used answer's only: `root_race` holds the work of lanes whose basis was used |
 | Completion (greedy) | `BilevelGreedy::ticks_used` | auxiliary clock | yes | no (heuristic) |
 | Polish | `BilevelRounding::effort_used` | auxiliary clock | yes | no |
 | PADM blocks | the block clock (`padm_block.cpp`, `BeersLpWorkClock::kBlock`) | block measure | yes | no |
@@ -236,7 +236,7 @@ table's `budget-s` column, heuristics.md, "Heuristics report").
 (cut generation, aggregation, tableau rows outside a solve) book no work
 anywhere, so there is nothing to add; the LP re-solves between separation
 rounds are in `joint`. Domain propagation counts its own units
-(`HighsDomain::getPropWork`, `getScanWork`) that no calibration ties to ticks;
+(`VariableDomain::getPropWork`, `getScanWork`) that no calibration ties to ticks;
 W stays LP work. The repair LPs of the acceptance gate and the user-solution
 dual repair serve whichever producer offered the point, heuristics above all,
 and stay out. The bilevel presolve's LPs run before the MIP solve (W starts

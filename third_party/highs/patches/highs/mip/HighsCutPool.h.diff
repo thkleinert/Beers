@@ -5,7 +5,7 @@
  
  #include "lp_data/HConst.h"
 +#include "beers/bnb/CutSense.h"
- #include "beers/bnb/HighsDomain.h"
+ #include "beers/bnb/VariableDomain.h"
  #include "mip/HighsDynamicRowMatrix.h"
  
 @@ -71,6 +72,28 @@
@@ -89,7 +89,7 @@
 +  int64_t getBpcPoolAdded() const { return bpc_pool_added_; }
 +  int64_t getBpcPoolDeleted() const { return bpc_pool_deleted_; }
 +
-   void addPropagationDomain(HighsDomain::CutpoolPropagation* domain) {
+   void addPropagationDomain(VariableDomain::CutpoolPropagation* domain) {
      propagationDomains.push_back(domain);
    }
 @@ -144,7 +199,7 @@

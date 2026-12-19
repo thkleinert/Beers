@@ -183,7 +183,7 @@
 +  // The aging re-solve on the search's LP copy takes the dive route of the
 +  // search's node LPs.
 +  {
-+    HighsLpRelaxation::PurposeScope dive_scope(
++    LpRelaxation::PurposeScope dive_scope(
 +        &heurlp, &beers::bnb::LpSolvePurpose::dive);
 +    heurlp.removeObsoleteRows(false);
 +  }
@@ -238,7 +238,7 @@
 +  // The aging re-solve on the search's LP copy takes the dive route of the
 +  // search's node LPs.
 +  {
-+    HighsLpRelaxation::PurposeScope dive_scope(
++    LpRelaxation::PurposeScope dive_scope(
 +        &heurlp, &beers::bnb::LpSolvePurpose::dive);
 +    heurlp.removeObsoleteRows(false);
 +  }
@@ -273,7 +273,7 @@
        return;
      }
 @@ -1011,24 +1091,27 @@
-     HighsLpRelaxation lprelax(mipsolver);
+     LpRelaxation lprelax(mipsolver);
      lprelax.setMipWorker(worker);
      lprelax.setProfiling(mipsolver.profiling_);
 +    lprelax.setBeersLpHeuristicLp();
@@ -300,12 +300,12 @@
 -                                     "HighsPrimalHeuristics::tryRoundedPoint");
 +      lprelax.setBasis(mipsolver.mipdata_->firstrootbasis);
  
-     HighsLpRelaxation::Status st = lprelax.resolveLp();
+     LpRelaxation::Status st = lprelax.resolveLp();
 +    // Its LP iterations are part of the calling stock heuristic's price
 +    // (they do not enter the worker's heuristic count).
 +    worker.heur_call_lp_iters += lprelax.getNumLpIterations();
  
-     if (st == HighsLpRelaxation::Status::kInfeasible) {
+     if (st == LpRelaxation::Status::kInfeasible) {
        std::vector<HighsInt> inds;
 @@ -1042,7 +1125,7 @@
        }
@@ -317,7 +317,7 @@
          // there may be fractional integer variables -> try ziRound heuristic
          ziRound(worker, lpsol);
 @@ -1156,29 +1239,31 @@
-     HighsLpRelaxation lprelax(mipsolver);
+     LpRelaxation lprelax(mipsolver);
      lprelax.setMipWorker(worker);
      lprelax.setProfiling(mipsolver.profiling_);
 +    lprelax.setBeersLpHeuristicLp();
@@ -349,17 +349,17 @@
 +      lprelax.setBasis(mipsolver.mipdata_->firstrootbasis);
      }
  
-     HighsLpRelaxation::Status st = lprelax.resolveLp();
+     LpRelaxation::Status st = lprelax.resolveLp();
 +    // Its LP iterations are part of the calling stock heuristic's price
 +    // (they do not enter the worker's heuristic count).
 +    worker.heur_call_lp_iters += lprelax.getNumLpIterations();
  
-     if (st == HighsLpRelaxation::Status::kInfeasible) {
+     if (st == LpRelaxation::Status::kInfeasible) {
        std::vector<HighsInt> inds;
 @@ -1192,7 +1277,7 @@
        }
  
-     } else if (HighsLpRelaxation::unscaledPrimalFeasible(st)) {
+     } else if (LpRelaxation::unscaledPrimalFeasible(st)) {
 -      addIncumbent(lprelax.getLpSolver().getSolution().col_value,
 +      addIncumbent(lprelax.colValues(),
                     lprelax.getObjective(), kSolutionSourceRandomizedRounding,
@@ -403,7 +403,7 @@
 @@ -1688,7 +1771,7 @@
  
    if (lprelax.getFractionalIntegers().empty() &&
-       HighsLpRelaxation::unscaledPrimalFeasible(status)) {
+       LpRelaxation::unscaledPrimalFeasible(status)) {
 -    addIncumbent(lprelax.getLpSolver().getSolution().col_value,
 +    addIncumbent(lprelax.colValues(),
                   lprelax.getObjective(), kSolutionSourceFeasibilityPump,

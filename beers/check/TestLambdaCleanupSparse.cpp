@@ -6,7 +6,7 @@
 #include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
 #include "beers/lp_iface/BeersObjectLp.h"
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/VariableDomain.h"
 #include "beers/bnb/LambdaCleanup.h"
 #include "beers/bnb/PairModelView.h"
 #include "beers/bnb/BranchAndBound.h"
@@ -72,7 +72,7 @@ int main() {
       &solver.timer_,
       &profiling};
   // The node domain the cleanup reads its local bounds from.
-  HighsDomain domain(solver);
+  VariableDomain domain(solver);
   LambdaCleanup cleanup;
   cleanup.build(view);
   check(cleanup.built && !cleanup.rows_self_contained,

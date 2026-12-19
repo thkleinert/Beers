@@ -8,12 +8,12 @@
 
 #include "mip/HighsLpAggregator.h"
 
-#include "beers/bnb/HighsDomain.h"
-#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/VariableDomain.h"
+#include "beers/bnb/LpRelaxation.h"
 #include "util/HighsUtils.h"
 
-HighsLpAggregator::HighsLpAggregator(const HighsLpRelaxation& lprelaxation,
-                                     const HighsDomain& globaldom)
+HighsLpAggregator::HighsLpAggregator(const LpRelaxation& lprelaxation,
+                                     const VariableDomain& globaldom)
     : lprelaxation(lprelaxation), globaldom_(globaldom) {
   vectorsum.setDimension(lprelaxation.numRows() +
                          lprelaxation.numCols());

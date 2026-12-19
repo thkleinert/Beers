@@ -84,7 +84,7 @@
 +    // misread as a bound on the column sharing the row's index.
 +    // (rationale + observed unsound-optimum incident: docs/propagation_hardening.md)
 +    if (domchgstack[i].isRow) continue;
-     if (domchgreason[i].type == HighsDomain::Reason::kCliqueTable &&
+     if (domchgreason[i].type == VariableDomain::Reason::kCliqueTable &&
          ((domchgreason[i].index >> 1) == col || numEntries >= maxEntries))
        continue;
 @@ -155,7 +228,8 @@
@@ -94,7 +94,7 @@
 -    HighsInt col, const HighsSolution& lpSolution, double& bestUb,
 +    HighsInt col, const std::vector<double>& lpColValue,
 +    const std::vector<double>& lpColDual, double& bestUb,
-     const HighsDomain& globaldom) const {
+     const VariableDomain& globaldom) const {
    std::pair<HighsInt, VarBound> bestVub =
        std::make_pair(-1, VarBound{0.0, kHighsInf});
 @@ -171,8 +245,8 @@
@@ -132,7 +132,7 @@
 -    HighsInt col, const HighsSolution& lpSolution, double& bestLb,
 +    HighsInt col, const std::vector<double>& lpColValue,
 +    const std::vector<double>& lpColDual, double& bestLb,
-     const HighsDomain& globaldom) const {
+     const VariableDomain& globaldom) const {
    std::pair<HighsInt, VarBound> bestVlb =
        std::make_pair(-1, VarBound{0.0, -kHighsInf});
 @@ -244,8 +319,8 @@

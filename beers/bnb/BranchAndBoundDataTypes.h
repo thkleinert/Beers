@@ -25,7 +25,7 @@
 
 #include "beers/bnb/ComplementarityPairValue.h"
 #include "lp_data/HConst.h"
-#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/LpRelaxation.h"
 
 struct HighsCallback;
 struct BranchAndBoundData;
@@ -49,20 +49,20 @@ struct ComplBranchPointSolveState {
 };
 
 // Engine-side statistics of the branching-point strategies of one solve:
-// the face LPs (HighsLpRelaxation::faceCanonicalPoint) and what the engine
+// the face LPs (LpRelaxation::faceCanonicalPoint) and what the engine
 // did with the strategy points.  Each search tallies a node locally and
 // adds it here under `mutex`; printed at the end of the solve when
 // BEERS_FACE_CANON_STATS is set.
 struct ComplBranchPointStats {
   std::mutex mutex;
-  HighsLpRelaxation::FaceCanonStats lp;
+  LpRelaxation::FaceCanonStats lp;
   long long used = 0, fallback = 0, incumbents = 0, prunes = 0, resolved = 0;
 };
 
 // The incumbent limits the workers of the asynchronous tree share lock-free
 // (BranchAndBoundData::async_limits_).  A worker that accepts a solution
 // publishes the tightened limits (TreeWorker::addIncumbent) and every
-// worker's HighsSearch reads the minimum of its own copy and these
+// worker's NodeSearch reads the minimum of its own copy and these
 // (getUpperLimit / getOptimalityLimit).  Held once per BranchAndBoundData; a
 // sub-MIP constructs its own at the initial values below.  The tree driver
 // sets live_ and stores both limits at its construction and after every

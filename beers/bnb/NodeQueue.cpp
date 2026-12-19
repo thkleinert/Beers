@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/mip/HighsNodeQueue.cpp; modified for Beers.
-#include "beers/bnb/HighsNodeQueue.h"
+#include "beers/bnb/NodeQueue.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -18,8 +18,8 @@
 
 #include "beers/util/env_flag.hpp"
 #include "lp_data/HConst.h"
-#include "beers/bnb/HighsDomain.h"
-#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/VariableDomain.h"
+#include "beers/bnb/LpRelaxation.h"
 #include "beers/bnb/BranchAndBoundData.h"
 #include "util/HighsSplay.h"
 
@@ -28,19 +28,19 @@
 
 namespace highs {
 template <>
-struct RbTreeTraits<HighsNodeQueue::NodeLowerRbTree> {
+struct RbTreeTraits<NodeQueue::NodeLowerRbTree> {
   using KeyType = std::tuple<double, HighsInt, double, int64_t>;
   using LinkType = int64_t;
 };
 
 template <>
-struct RbTreeTraits<HighsNodeQueue::NodeHybridEstimRbTree> {
+struct RbTreeTraits<NodeQueue::NodeHybridEstimRbTree> {
   using KeyType = std::tuple<double, HighsInt, int64_t>;
   using LinkType = int64_t;
 };
 
 template <>
-struct RbTreeTraits<HighsNodeQueue::SuboptimalNodeRbTree> {
+struct RbTreeTraits<NodeQueue::SuboptimalNodeRbTree> {
   using KeyType = std::pair<double, int64_t>;
   using LinkType = int64_t;
 };
@@ -48,11 +48,11 @@ struct RbTreeTraits<HighsNodeQueue::SuboptimalNodeRbTree> {
 
 using namespace highs;
 
-class HighsNodeQueue::NodeLowerRbTree : public CacheMinRbTree<NodeLowerRbTree> {
-  HighsNodeQueue* nodeQueue;
+class NodeQueue::NodeLowerRbTree : public CacheMinRbTree<NodeLowerRbTree> {
+  NodeQueue* nodeQueue;
 
  public:
-  NodeLowerRbTree(HighsNodeQueue* nodeQueue)
+  NodeLowerRbTree(NodeQueue* nodeQueue)
       : CacheMinRbTree<NodeLowerRbTree>(nodeQueue->lowerRoot,
                                         nodeQueue->lowerMin),
         nodeQueue(nodeQueue) {}
@@ -70,12 +70,12 @@ class HighsNodeQueue::NodeLowerRbTree : public CacheMinRbTree<NodeLowerRbTree> {
   }
 };
 
-class HighsNodeQueue::NodeHybridEstimRbTree
+class NodeQueue::NodeHybridEstimRbTree
     : public CacheMinRbTree<NodeHybridEstimRbTree> {
-  HighsNodeQueue* nodeQueue;
+  NodeQueue* nodeQueue;
 
  public:
-  NodeHybridEstimRbTree(HighsNodeQueue* nodeQueue)
+  NodeHybridEstimRbTree(NodeQueue* nodeQueue)
       : CacheMinRbTree<NodeHybridEstimRbTree>(nodeQueue->hybridEstimRoot,
                                               nodeQueue->hybridEstimMin),
         nodeQueue(nodeQueue) {}
@@ -96,12 +96,12 @@ class HighsNodeQueue::NodeHybridEstimRbTree
   }
 };
 
-class HighsNodeQueue::SuboptimalNodeRbTree
+class NodeQueue::SuboptimalNodeRbTree
     : public CacheMinRbTree<SuboptimalNodeRbTree> {
-  HighsNodeQueue* nodeQueue;
+  NodeQueue* nodeQueue;
 
  public:
-  SuboptimalNodeRbTree(HighsNodeQueue* nodeQueue)
+  SuboptimalNodeRbTree(NodeQueue* nodeQueue)
       : CacheMinRbTree<SuboptimalNodeRbTree>(nodeQueue->suboptimalRoot,
                                              nodeQueue->suboptimalMin),
         nodeQueue(nodeQueue) {}
@@ -118,45 +118,45 @@ class HighsNodeQueue::SuboptimalNodeRbTree
   }
 };
 
-void HighsNodeQueue::link_estim(int64_t node) {
+void NodeQueue::link_estim(int64_t node) {
   assert(node != -1);
   NodeHybridEstimRbTree rbTree(this);
   rbTree.link(node);
 }
 
-void HighsNodeQueue::unlink_estim(int64_t node) {
+void NodeQueue::unlink_estim(int64_t node) {
   assert(node != -1);
   NodeHybridEstimRbTree rbTree(this);
   rbTree.unlink(node);
 }
 
-void HighsNodeQueue::link_lower(int64_t node) {
+void NodeQueue::link_lower(int64_t node) {
   assert(node != -1);
   NodeLowerRbTree rbTree(this);
   rbTree.link(node);
 }
 
-void HighsNodeQueue::unlink_lower(int64_t node) {
+void NodeQueue::unlink_lower(int64_t node) {
   assert(node != -1);
   NodeLowerRbTree rbTree(this);
   rbTree.unlink(node);
 }
 
-void HighsNodeQueue::link_suboptimal(int64_t node) {
+void NodeQueue::link_suboptimal(int64_t node) {
   assert(node != -1);
   SuboptimalNodeRbTree rbTree(this);
   rbTree.link(node);
   ++numSuboptimal;
 }
 
-void HighsNodeQueue::unlink_suboptimal(int64_t node) {
+void NodeQueue::unlink_suboptimal(int64_t node) {
   assert(node != -1);
   SuboptimalNodeRbTree rbTree(this);
   rbTree.unlink(node);
   --numSuboptimal;
 }
 
-double HighsNodeQueue::link(int64_t node) {
+double NodeQueue::link(int64_t node) {
   // the node's chain was attached (and its entries counted) by the emplace
   double treeweight = 0.0;
   if (nodes[node].lower_bound > optimality_limit) {
@@ -173,7 +173,7 @@ double HighsNodeQueue::link(int64_t node) {
   return treeweight;
 }
 
-void HighsNodeQueue::unlink(int64_t node) {
+void NodeQueue::unlink(int64_t node) {
   if (nodes[node].estimate == kHighsInf) {
     unlink_suboptimal(node);
   } else {
@@ -186,7 +186,7 @@ void HighsNodeQueue::unlink(int64_t node) {
   publishTally();
 }
 
-void HighsNodeQueue::setNumCol(HighsInt numCol) {
+void NodeQueue::setNumCol(HighsInt numCol) {
   if (this->numCol == numCol) return;
   this->numCol = numCol;
   colLowerPruneEnd.assign(numCol, -kHighsInf);
@@ -211,7 +211,7 @@ void HighsNodeQueue::setNumCol(HighsInt numCol) {
 // bound left loose by erases is tightened by a scan before it decides.  The
 // nodes to prune are those below the records that are the first of their
 // side at or beyond the threshold.
-void HighsNodeQueue::checkGlobalBounds(HighsInt col, double lb, double ub,
+void NodeQueue::checkGlobalBounds(HighsInt col, double lb, double ub,
                                        double feastol,
                                        HighsCDouble& treeweight) {
   const std::vector<SideRec>& lowerRecs = colLowerRecs_[col];
@@ -253,7 +253,7 @@ void HighsNodeQueue::checkGlobalBounds(HighsInt col, double lb, double ub,
   }
 }
 
-double HighsNodeQueue::pruneInfeasibleNodes(HighsDomain& globaldomain,
+double NodeQueue::pruneInfeasibleNodes(VariableDomain& globaldomain,
                                             double feastol) {
   size_t numchgs;
 
@@ -283,7 +283,7 @@ double HighsNodeQueue::pruneInfeasibleNodes(HighsDomain& globaldomain,
   return double(treeweight);
 }
 
-double HighsNodeQueue::pruneNode(int64_t nodeId) {
+double NodeQueue::pruneNode(int64_t nodeId) {
   double treeweight = nodes[nodeId].estimate != kHighsInf
                           ? std::ldexp(1.0, 1 - nodes[nodeId].depth)
                           : 0.0;
@@ -291,7 +291,7 @@ double HighsNodeQueue::pruneNode(int64_t nodeId) {
   return treeweight;
 }
 
-double HighsNodeQueue::performBounding(double upper_limit) {
+double NodeQueue::performBounding(double upper_limit) {
   NodeLowerRbTree lowerTree(this);
 
   if (lowerTree.empty()) return 0.0;
@@ -334,7 +334,7 @@ double HighsNodeQueue::performBounding(double upper_limit) {
   return double(treeweight);
 }
 
-int64_t HighsNodeQueue::placeNode(double lower_bound, double estimate,
+int64_t NodeQueue::placeNode(double lower_bound, double estimate,
                                   HighsInt depth, LpStartTag&& start,
                                   HighsInt stackSize) {
   int64_t pos;
@@ -358,7 +358,7 @@ int64_t HighsNodeQueue::placeNode(double lower_bound, double estimate,
   return pos;
 }
 
-double HighsNodeQueue::emplaceNode(std::vector<HighsDomainChange>&& domchgs,
+double NodeQueue::emplaceNode(std::vector<HighsDomainChange>&& domchgs,
                                    std::vector<HighsInt>&& branchPositions,
                                    double lower_bound, double estimate,
                                    HighsInt depth, LpStartTag start) {
@@ -388,7 +388,7 @@ double HighsNodeQueue::emplaceNode(std::vector<HighsDomainChange>&& domchgs,
   return treeweight;
 }
 
-HighsNodeQueue::OpenNode&& HighsNodeQueue::popBestNode() {
+NodeQueue::OpenNode&& NodeQueue::popBestNode() {
   int64_t bestNode = hybridEstimMin;
 
   materialize(nodePath_[bestNode].seg, nodes[bestNode].domchgstack,
@@ -399,7 +399,7 @@ HighsNodeQueue::OpenNode&& HighsNodeQueue::popBestNode() {
   return std::move(nodes[bestNode]);
 }
 
-HighsNodeQueue::OpenNode&& HighsNodeQueue::popBestBoundNode() {
+NodeQueue::OpenNode&& NodeQueue::popBestBoundNode() {
   int64_t bestBoundNode = lowerMin;
 
   materialize(nodePath_[bestBoundNode].seg, nodes[bestBoundNode].domchgstack,
@@ -410,7 +410,7 @@ HighsNodeQueue::OpenNode&& HighsNodeQueue::popBestBoundNode() {
   return std::move(nodes[bestBoundNode]);
 }
 
-double HighsNodeQueue::getBestLowerBound() const {
+double NodeQueue::getBestLowerBound() const {
   double lb = lowerMin == -1 ? kHighsInf : nodes[lowerMin].lower_bound;
 
   if (suboptimalMin == -1) return lb;
@@ -418,7 +418,7 @@ double HighsNodeQueue::getBestLowerBound() const {
   return std::min(nodes[suboptimalMin].lower_bound, lb);
 }
 
-HighsInt HighsNodeQueue::getBestBoundDomchgStackSize() const {
+HighsInt NodeQueue::getBestBoundDomchgStackSize() const {
   HighsInt domchgStackSize =
       lowerMin == -1 ? kHighsIInf : nodes[lowerMin].stackSize;
   if (suboptimalMin == -1) return domchgStackSize;
@@ -426,8 +426,8 @@ HighsInt HighsNodeQueue::getBestBoundDomchgStackSize() const {
   return std::min(nodes[suboptimalMin].stackSize, domchgStackSize);
 }
 
-void HighsNodeQueue::clear() {
-  HighsNodeQueue nodequeue;
+void NodeQueue::clear() {
+  NodeQueue nodequeue;
   nodequeue.setNumCol(numCol);
   (*this).nodes = std::move(nodequeue.nodes);
   (*this).colLowerPruneEnd = std::move(nodequeue.colLowerPruneEnd);

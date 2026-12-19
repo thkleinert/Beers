@@ -22,7 +22,7 @@ class HighsTableauSeparator : public HighsSeparator {
   int64_t numTries;
 
  public:
-  void separateLpSolution(HighsLpRelaxation& lpRelaxation,
+  void separateLpSolution(LpRelaxation& lpRelaxation,
                           HighsLpAggregator& lpAggregator,
                           HighsTransformedLp& transLp,
                           HighsCutPool& cutpool) override;

@@ -6,11 +6,11 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/LpSolvePurpose.h
- * @brief What the coming solves of an LP relaxation (HighsLpRelaxation) are
- * for: the flags that HighsLpRelaxation::solveLpWith turns into the route
+ * @brief What the coming solves of an LP relaxation (LpRelaxation) are
+ * for: the flags that LpRelaxation::solveLpWith turns into the route
  * hints of a solve, and the scope that sets one of them.
  *
- * The scoped purposes are set by a HighsLpRelaxation::PurposeScope around
+ * The scoped purposes are set by a LpRelaxation::PurposeScope around
  * the solves they describe and restored when the scope ends; the roles are
  * set once on the LP they describe and stay.  A copy of a relaxation starts
  * with none of them (keptByCopy).
@@ -22,7 +22,7 @@ namespace beers {
 namespace bnb {
 
 struct LpSolvePurpose {
-  // ---- Scoped purposes (HighsLpRelaxation::PurposeScope) -------------------
+  // ---- Scoped purposes (LpRelaxation::PurposeScope) -------------------
   // A tree node's main solve (the default node relaxation's resolveLp, when
   // its request asks for the tree trace).  Root, probing and heuristic
   // solves never carry it.

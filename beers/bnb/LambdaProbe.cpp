@@ -15,7 +15,7 @@
 #include <utility>
 
 #include "beers/util/env_flag.hpp"
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/VariableDomain.h"
 
 namespace beers {
 namespace bnb {
@@ -152,7 +152,7 @@ void LambdaProbe::build(const HighsLp& model) {
 enum DualSideVerdict { kEvaluate = 0, kRuledOutTight, kRuledOutDual };
 static DualSideVerdict dualSideRulesOut(const HighsLp& model, HighsInt i,
                                         const std::vector<double>& sol,
-                                        const HighsDomain& localdom,
+                                        const VariableDomain& localdom,
                                         double feastol) {
   const auto& pairs = model.bilevel_.pairs;
   const HighsInt numcol = (HighsInt)sol.size();
@@ -257,7 +257,7 @@ static void survivorCommit(
 }
 
 HighsInt lambdaProbeNode(const LambdaProbe& probe, const PairModelView& view,
-                         LambdaProbeWorker& worker, HighsDomain& localdom,
+                         LambdaProbeWorker& worker, VariableDomain& localdom,
                          const std::vector<double>& sol, HighsInt node_pos) {
   if (worker.generation != probe.generation) {
     worker = LambdaProbeWorker();
@@ -415,7 +415,7 @@ HighsInt lambdaProbeNode(const LambdaProbe& probe, const PairModelView& view,
   // Tentatively apply chg, propagate, undo; true when the propagation proved
   // the domain infeasible.
   auto refuted = [&](const HighsDomainChange& chg) {
-    localdom.changeBound(chg, HighsDomain::Reason::branching());
+    localdom.changeBound(chg, VariableDomain::Reason::branching());
     if (!localdom.infeasible()) localdom.propagate();
     if (!localdom.infeasible() && deepNow()) {
       // continue the same propagation to its fixpoint
@@ -505,7 +505,7 @@ HighsInt lambdaProbeNode(const LambdaProbe& probe, const PairModelView& view,
                                           : localdom.col_upper_[chg.column]);
     if (lower ? chg.boundval <= cur + feastol : chg.boundval >= cur - feastol)
       continue;
-    localdom.changeBound(chg, HighsDomain::Reason::unspecified());
+    localdom.changeBound(chg, VariableDomain::Reason::unspecified());
     ++nfix;
   }
 

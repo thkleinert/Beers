@@ -667,7 +667,7 @@ point in hand is the incumbent against the dual bound at the call.
 - **Points.** On the master worker a call's `found` and `acc` count the
   improving incumbents of the stock sources (letters `C`, `F`, `H`, `I`,
   `J`, `L`, `R`, `S`, `Z`; `S` is a roundable point of an LP the call
-  solves, `HighsLpRelaxation::run`) during the call, not every improvement:
+  solves, `LpRelaxation::run`) during the call, not every improvement:
   a serial RENS or RINS dive queries the heuristic hook at its nodes, and a
   node PADM run started there publishes under `A` (its block LPs are solves
   of their own). On another tree worker a call counts an improvement of
@@ -2082,7 +2082,7 @@ node LP with degenerate duals.  Two ways around the 1-opt wall:
   root LP's satisfied sides in 0-9 (a since-removed CLNS diagnostic over miss99).  Pin
   every pair both points decide the same way on exactly one side (strict:
   a doubly-zero pair is degenerate and its pin is the usual wrong one),
-  search the rest with `HighsSearch` in heuristic mode (pair branching,
+  search the rest with `NodeSearch` in heuristic mode (pair branching,
   propagation, the lambda overlay), and retry an exhaustively searched
   neighbourhood with the least confident pins dropped (ladder).  The LP
   point is the root LP optimum before the root cuts (`firstlpsol`), at every
@@ -2225,7 +2225,7 @@ count among them).  Side effect of the clamp: CLNS on sing326_50_50 spent
 LPs), now 3 s.  Two traps met on the way: HiGHS keeps the callback input
 across runs, so a clamp callback must assign `user_interrupt` both ways
 (a flag left set stopped the next solve at iteration 0); and an
-interrupted node LP must not enter HighsSearch's all-fixed recovery (fresh
+interrupted node LP must not enter NodeSearch's all-fixed recovery (fresh
 LP with presolve, primal simplex, IPM), which it now skips for kInterrupt.
 
 **Re-measured on branch root-primal** (M2, -j 1, 3 parallel jobs,
@@ -2400,7 +2400,7 @@ solved, identical 299 opt / 53 infeas / 82 TL, 0 objective disagreements,
 0 primal-beats-dual, wall on the 352 common 1549.2 -> 1529.4 s (-1.28%),
 and the node-0 incumbent equal to the best known on 294 of 359 scored
 against 219 (61.0% -> 81.9%).  Dropping the umbrella also ends its name
-collision with `HighsLpRelaxation`'s cold-root primal-simplex gate, which
+collision with `LpRelaxation`'s cold-root primal-simplex gate, which
 then read the same variable: switching the umbrella off used to disable
 that too.
 

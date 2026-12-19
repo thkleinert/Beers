@@ -21,7 +21,7 @@
 ///         The example policy (`ExampleLargestDualPolicy`) is the template a
 ///         new rule follows: implement select(), register a factory, select
 ///         it with bilevel_complementarity_branching_policy.  Nothing in
-///         HighsSearch is touched.
+///         NodeSearch is touched.
 // -----------------------------------------------------------------------------
 
 #define CATCH_CONFIG_MAIN

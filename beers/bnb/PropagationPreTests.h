@@ -7,7 +7,7 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/PropagationPreTests.h
  * @brief The per-entry pre-tests of row propagation that skip entries which
- * cannot yield an accepted bound change, shared by HighsDomain.cpp and the
+ * cannot yield an accepted bound change, shared by VariableDomain.cpp and the
  * Beers domain members.
  */
 #ifndef BEERS_BNB_PROPAGATION_PRE_TESTS_H_

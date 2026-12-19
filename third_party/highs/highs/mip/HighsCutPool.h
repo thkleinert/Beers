@@ -15,10 +15,10 @@
 
 #include "lp_data/HConst.h"
 #include "beers/bnb/CutSense.h"
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/VariableDomain.h"
 #include "mip/HighsDynamicRowMatrix.h"
 
-class HighsLpRelaxation;
+class LpRelaxation;
 
 struct HighsCutSet {
   std::vector<HighsInt> cutindices;
@@ -65,7 +65,7 @@ class HighsCutPool {
   std::vector<double> maxabscoef_;
   std::vector<uint8_t> rowintegral;
   std::unordered_multimap<uint64_t, HighsInt> hashToCutMap;
-  std::vector<HighsDomain::CutpoolPropagation*> propagationDomains;
+  std::vector<VariableDomain::CutpoolPropagation*> propagationDomains;
   std::set<std::pair<HighsInt, HighsInt>> propRows;
 
   double bestObservedScore;
@@ -184,11 +184,11 @@ class HighsCutPool {
   int64_t getBpcPoolAdded() const { return bpc_pool_added_; }
   int64_t getBpcPoolDeleted() const { return bpc_pool_deleted_; }
 
-  void addPropagationDomain(HighsDomain::CutpoolPropagation* domain) {
+  void addPropagationDomain(VariableDomain::CutpoolPropagation* domain) {
     propagationDomains.push_back(domain);
   }
 
-  void removePropagationDomain(HighsDomain::CutpoolPropagation* domain) {
+  void removePropagationDomain(VariableDomain::CutpoolPropagation* domain) {
     for (HighsInt k = propagationDomains.size() - 1; k >= 0; --k) {
       if (propagationDomains[k] == domain) {
         propagationDomains.erase(propagationDomains.begin() + k);
@@ -207,7 +207,7 @@ class HighsCutPool {
     numLps_[cut].fetch_add(n, std::memory_order_relaxed);
   };
 
-  void separate(const std::vector<double>& sol, const HighsDomain& domprop,
+  void separate(const std::vector<double>& sol, const VariableDomain& domprop,
                 HighsCutSet& cutset, double feastol,
                 const std::deque<HighsCutPool>& cutpools,
                 bool thread_safe = false);

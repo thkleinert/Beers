@@ -243,25 +243,25 @@ The inventory below is exhaustive for readers of `bilevel_.pairs` /
 **row-typed primal side** generalizes mechanically to a row-typed dual side;
 the sites that hard-require a dual *column* are enumerated per consumer.
 
-### 3.1 HighsDomain pair branching
+### 3.1 VariableDomain pair branching
 
 Mechanism today: branching picks the best violated pair
-(`HighsSearch.cpp:1640-1849`) via `PairValuation::value` clamped to the
+(`NodeSearch.cpp:1640-1849`) via `PairValuation::value` clamped to the
 local domain; the first child is the **primal-tight** pin — a column bound
 change `{col_boundval, best_s, col_boundtype}` for column pairs
 (`:1838-1848`), or a **row-active** change `{row_boundval, best_row,
 row_boundtype, isRow=true}` for row pairs (`:1828-1836`). The second child
 always fixes the sibling dual column: `{0.0, compl_sibling_col, kUpper}` with
 an explicit "the dual side is always a column bound change" comment
-(`HighsSearch.cpp:1999-2010`, likewise `:2149-2160`, `:2325-2338`).
+(`NodeSearch.cpp:1999-2010`, likewise `:2149-2160`, `:2325-2338`).
 
 "Force an expression to its bound" is therefore already answered by the tree:
 it is a **node-local row-bound change**. `HighsDomainChange.isRow` routes
 `changeBound` to `changeRowBound`/`doChangeRowBound`
-(`HighsDomain.cpp:2136-2139`, `:2036`), which mirror the column path with
+(`VariableDomain.cpp:2136-2139`, `:2036`), which mirror the column path with
 `rowLowerPos_`/`rowUpperPos_` stack positions and node-local
 `row_lower_`/`row_upper_` that are flushed to the LP relaxation alongside
-column bounds (`HighsDomain.h:305-308`, `:470-474`). Pinning a dual carrier
+column bounds (`VariableDomain.h:305-308`, `:470-474`). Pinning a dual carrier
 row to zero residual = one row-bound change moving the far bound onto
 `bound_val` (for §2.3's `a_i>0` case: `row_lower := rhs`) — identical in kind
 to the row-active child that exists.
@@ -269,24 +269,24 @@ to the row-active child that exists.
 Changes needed:
 - The second-child path must lose its column-only assumption: emit a
   row-flavoured sibling change when the dual side is a row
-  (`HighsSearch.cpp:2001-2007` and its two siblings).
+  (`NodeSearch.cpp:2001-2007` and its two siblings).
 - Pseudocost branching (rules 1/2) has no row support — `use_pseudocost &&
-  !pairval.is_row` (`HighsSearch.cpp:1725`); row-typed dual sides fall back to
+  !pairval.is_row` (`NodeSearch.cpp:1725`); row-typed dual sides fall back to
   the product/maxmin scores exactly as row-typed primal sides do today. A
   pseudocost story for rows is future work, not a blocker.
 - Known, accepted degradations that row branches already carry and expression
   pairs multiply: conflict analysis is skipped whenever a row change is on
-  the stack (`stackHasRowChange`, `HighsDomain.h:370-381` — row literals have
+  the stack (`stackHasRowChange`, `VariableDomain.h:370-381` — row literals have
   no column-literal representation; note `HighsConflictPool.cpp:24` records
   that `HighsRedcostFixing` lacks even the guard); orbital fixing refuses row
-  branches (`HighsSearch.cpp:70-72`); DebugSol goes blind
-  (`HighsDebugSol.cpp:167-171` early-out on `isRow`, `:283-288` prune checks
+  branches (`NodeSearch.cpp:70-72`); DebugSol goes blind
+  (`DebugSolution.cpp:167-171` early-out on `isRow`, `:283-288` prune checks
   disabled once a row change is on the stack). These are the *cost side* of
   the design and belong in every measurement of §5.
 
-### 3.2 HighsDomain propagation and the cost model
+### 3.2 VariableDomain propagation and the cost model
 
-`propagateComplementarity` (`HighsDomain.cpp:2919-3168`, invoked from the
+`propagateComplementarity` (`VariableDomain.cpp:2919-3168`, invoked from the
 propagation loop at `:2716`/`:2723`) is the node-level analogue of
 `complementarityBoundTighten`:
 
@@ -299,7 +299,7 @@ propagation loop at `:2716`/`:2723`) is the node-level analogue of
   pass (full-scan / dense-flag / min-heap incremental regimes at
   `:3015-3082`). O(#changed cols) per flush instead of O(#pairs), same
   machinery protecting pair columns from the continuous-column filter in
-  `flushDomainChanges` (`HighsDomain.h:635-654`).
+  `flushDomainChanges` (`VariableDomain.h:635-654`).
 - **Row pairs** (masks 2/4): full loop over `row_pairs` (`:3085-3165`) using
   the incrementally maintained activity bounds (`getMaxActivity`/
   `getMinActivity` over `activitymin_`/`activitymax_`), with two hardening
@@ -323,7 +323,7 @@ incremental activity tracking (per bound change of a support column:
 O(1) amortized activity update, which `updateActivityLbChange`/`UbChange`
 already pay for every model row). The genuine scaling risk is not the
 activity updates but the **unfiltered row-pair loop**: fine at today's counts
-(132 row pairs vs 1.43M column pairs on supportcase19, `HighsDomain.h:409-412`)
+(132 row pairs vs 1.43M column pairs on supportcase19, `VariableDomain.h:409-412`)
 but Θ(126,684) per propagation round on sorrell3-class models the moment those
 pairs start being branched on rather than dying at the root. Required work
 item: extend dirty-set filtering to row-typed sides, marking a pair dirty
@@ -332,7 +332,7 @@ already visits exactly the incident rows) — the same idempotence argument as
 `ComplPairAdjacency` applies since the row rules also fire off monotone
 certificates. Same issue in the branching candidate loop:
 `PairValuation::value` is evaluated for **all** pairs per branching call
-(`HighsSearch.cpp:1680-1687`); it must read the domain's incremental
+(`NodeSearch.cpp:1680-1687`); it must read the domain's incremental
 activities rather than rescanning `ARstart_/ARvalue_` per pair.
 
 ### 3.3 The complementarity probe
@@ -387,7 +387,7 @@ the primal side did. A free-floating inline expression (encoding (i)) would
 have had no tableau row at all — a further argument for carrier rows.
 
 Registration side effects to keep in mind: pair presence swaps the separator
-roster wholesale (`HighsSeparation.cpp:48-70`: tableau/path/mod-k off,
+roster wholesale (`CutSeparation.cpp:48-70`: tableau/path/mod-k off,
 complementarity cuts on) and keys the separation loop on
 `hasViolatedComplementarityPair` — presence predicates are untouched by this
 design since repointed pairs stay in the vectors.
@@ -613,7 +613,7 @@ sorrell3/supportcase19-shaped models.
    code today).
 4. Propagation/branching hangs and churn — the no-op-branch hang and the
    scale-margin incidents are documented (`docs/propagation_hardening.md`);
-   every new rule must keep the no-op guard (`HighsSearch.cpp:1692-1722`),
+   every new rule must keep the no-op guard (`NodeSearch.cpp:1692-1722`),
    the scale-aware margins and the dynamism refusal.
 5. Search-quality regression from more row branches: no conflicts, no
    redcost fixing guard (`HighsConflictPool.cpp:24`), no pseudocosts, blind

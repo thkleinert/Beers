@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsSearch written for Beers: the node relaxation it solves
+// Members of NodeSearch written for Beers: the node relaxation it solves
 // through, the node LP load and the leaf completion, the conflict context,
 // the local queue of open nodes, and the Beers steps of evaluateNode (the
 // pinned upper limits, the node solve through the relaxation, the lambda
@@ -13,7 +13,7 @@
 // branch (the pairs of a node LP the engine left unanswered, the closure or
 // recovery of a node left without a branching, the node whose LP no method
 // solves, the start kept for the child).  The members of HiGHS origin are in
-// beers/bnb/HighsSearch.cpp.
+// beers/bnb/NodeSearch.cpp.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -29,34 +29,34 @@
 #include "mip/HighsCutGeneration.h"
 #include "mip/HighsDomainChange.h"
 #include "beers/bnb/BranchAndBoundData.h"
-#include "beers/bnb/HighsSearch.h"
+#include "beers/bnb/NodeSearch.h"
 
 using namespace beers::bnb;
 
-void HighsSearch::setRelaxation(
+void NodeSearch::setRelaxation(
     std::unique_ptr<beers::NodeRelaxation> relaxation) {
   relaxation_ = std::move(relaxation);
   lp = relaxation_ ? relaxation_->jointLp() : nullptr;
 }
 
-void HighsSearch::syncRelaxation() {
+void NodeSearch::syncRelaxation() {
   relaxation_->syncDomain(localdom);
   localdom.clearChangedCols();
   localdom.clearChangedRows();
 }
 
-void HighsSearch::setLpRelaxation(HighsLpRelaxation* lp) {
+void NodeSearch::setLpRelaxation(LpRelaxation* lp) {
   setRelaxation(std::unique_ptr<beers::NodeRelaxation>(
       new beers::DefaultNodeRelaxation(*lp)));
 }
 
-beers::ConflictContext HighsSearch::conflictContext() {
+beers::ConflictContext NodeSearch::conflictContext() {
   return beers::ConflictContext{localdom,          mipworker.getGlobalDomain(),
                                 getConflictPool(), pseudocost,
                                 getCutPool(),      getUpperLimit()};
 }
 
-double HighsSearch::queueLocalNode(HighsNodeQueue& nodequeue,
+double NodeSearch::queueLocalNode(NodeQueue& nodequeue,
                                    double lower_bound, double estimate,
                                    HighsInt depth, const LpStartTag& start) {
   return nodequeue.emplaceLocalNode(localdom, queuePathCache_,
@@ -75,7 +75,7 @@ double HighsSearch::queueLocalNode(HighsNodeQueue& nodequeue,
 // nodes are never processed, so only their bound matters: every open subtree
 // hangs below a stack entry whose lower bound it inherits, and the minimum
 // over those entries is a valid (if slightly weaker) dual bound.
-double HighsSearch::abandonOpenNodes(int64_t& num_open) {
+double NodeSearch::abandonOpenNodes(int64_t& num_open) {
   double lb = kHighsInf;
   num_open = 0;
   for (const NodeData& nodeData : nodestack) {
@@ -91,7 +91,7 @@ double HighsSearch::abandonOpenNodes(int64_t& num_open) {
   return lb;
 }
 
-LpStartTag HighsSearch::queuedStart(const beers::NodeStartHandle& start,
+LpStartTag NodeSearch::queuedStart(const beers::NodeStartHandle& start,
                                     NodeData* parent) {
   if (parent && parent->opensubtrees == 0 &&
       parent->kept.source != BeersLpSource::kNone) {
@@ -106,13 +106,13 @@ LpStartTag HighsSearch::queuedStart(const beers::NodeStartHandle& start,
   return tag;
 }
 
-void HighsSearch::releaseKept(NodeData& node) {
+void NodeSearch::releaseKept(NodeData& node) {
   if (node.kept.source == BeersLpSource::kNone) return;
   if (lp) lp->releaseStart(node.kept);
   node.kept = LpStartTag();
 }
 
-void HighsSearch::loadNodeLp(HighsLpRelaxation& lpCopy) const {
+void NodeSearch::loadNodeLp(LpRelaxation& lpCopy) const {
   lpCopy.setProfiling(mipsolver.profiling_);
   lpCopy.loadModel();
   lpCopy.changeColBoundsRange(0, mipsolver.numCol() - 1,
@@ -134,7 +134,7 @@ void HighsSearch::loadNodeLp(HighsLpRelaxation& lpCopy) const {
                                 localdom.row_upper_.data());
 }
 
-const std::vector<double>* HighsSearch::completeLeafLambda(
+const std::vector<double>* NodeSearch::completeLeafLambda(
     const beers::NodeSolveOutcome& outcome, double& objective) {
   objective = outcome.objective;
   if (outcome.duals == beers::DualMeaning::kJointFeasible) return outcome.point;
@@ -165,9 +165,9 @@ const std::vector<double>* HighsSearch::completeLeafLambda(
   return nullptr;
 }
 
-HighsSearch::NodeResult HighsSearch::recoverWithJointRelaxation() {
+NodeSearch::NodeResult NodeSearch::recoverWithJointRelaxation() {
   ++mipsolver.mipdata_->counters_.node_recoveries_;
-  HighsLpRelaxation lpCopy(mipsolver);
+  LpRelaxation lpCopy(mipsolver);
   // The temporary LP belongs to this search's worker, as every other
   // worker LP: under the parallel lock a candidate it finds goes to the
   // worker's buffer and a dual proof uses the worker's global domain.
@@ -208,7 +208,7 @@ HighsSearch::NodeResult HighsSearch::recoverWithJointRelaxation() {
 // evaluation of the node only (not in a re-evaluation after pins,
 // lprobe_reeval) its work and a call; with the probe statistics on
 // (_lpp_stats) also the solve's route and its time since _lpp_c0.
-void HighsSearch::tallyLambdaProbeLpWork(
+void NodeSearch::tallyLambdaProbeLpWork(
     const beers::NodeSolveOutcome& outcome, const bool lprobe_reeval,
     const bool _lpp_stats,
     const std::chrono::steady_clock::time_point _lpp_c0) {
@@ -236,7 +236,7 @@ void HighsSearch::tallyLambdaProbeLpWork(
 // and the node is closed (debug-solution check, tree weight, no open
 // subtree), the caller returns kBoundExceeding; kReevaluate: pins were
 // applied and the caller evaluates the node again; kContinue: no pin.
-HighsSearch::PinRoundExit HighsSearch::lambdaProbePinRound(
+NodeSearch::PinRoundExit NodeSearch::lambdaProbePinRound(
     const std::vector<double>& point, NodeData& currnode) {
   const bool clean_before = localdom.getChangedCols().empty();
   const BranchAndBoundData& mipdata = *mipsolver.mipdata_;
@@ -269,7 +269,7 @@ HighsSearch::PinRoundExit HighsSearch::lambdaProbePinRound(
 // select a pair from: every branchable pair is offered
 // as a rejected-leaf pair, so the node is branched on one of them, which
 // loses no solution, instead of being closed.
-void HighsSearch::offerPairsOfUnansweredNode(const NodeData& currnode) {
+void NodeSearch::offerPairsOfUnansweredNode(const NodeData& currnode) {
   const bool engine_lp =
       ::beers::util::beers_lp_selected(*mipsolver.options_mip_);
   if (engine_lp && currnode.branchingdecision.column == -1 &&
@@ -285,7 +285,7 @@ void HighsSearch::offerPairsOfUnansweredNode(const NodeData& currnode) {
 
 // EvalLimitPin's read: in the asynchronous tree, the limits other workers
 // publish, once per node evaluation.
-void HighsSearch::pinSharedLimits() {
+void NodeSearch::pinSharedLimits() {
   if (mipsolver.mipdata_->parallelLockActive() &&
       mipsolver.mipdata_->async_limits_.live_) {
     evalSharedOptimalityLimit_ =
@@ -299,7 +299,7 @@ void HighsSearch::pinSharedLimits() {
 
 // evaluateNode's node solve: the request to the node relaxation and the
 // purpose the LP solve carries, in the place of upstream's LP calls.
-const beers::NodeSolveOutcome& HighsSearch::solveNodeRelaxation(
+const beers::NodeSolveOutcome& NodeSearch::solveNodeRelaxation(
     const bool tight_retry) {
   // Rejected-leaf retry: the node LP's primal feasibility tolerance is the
   // absolute mip_feasibility_tolerance in presolved (scaleMIP) units,
@@ -314,7 +314,7 @@ const beers::NodeSolveOutcome& HighsSearch::solveNodeRelaxation(
       !inheuristic && !mipsolver.submip &&
           !mipsolver.mipdata_->root_eval_active_};
   // A tree node of any MIP level (main or sub-MIP tree): the LP may take
-  // the integer-tree route (HighsLpRelaxation::solveLpWith).
+  // the integer-tree route (LpRelaxation::solveLpWith).
   const bool tree_node =
       lp && !inheuristic && !mipsolver.mipdata_->root_eval_active_;
   // A node of a heuristic search (a dive on the search's own LP copy,
@@ -322,9 +322,9 @@ const beers::NodeSolveOutcome& HighsSearch::solveNodeRelaxation(
   const bool dive_node = lp && inheuristic;
   const beers::NodeSolveOutcome* evaluated;
   {
-    HighsLpRelaxation::PurposeScope mip_tree_scope(
+    LpRelaxation::PurposeScope mip_tree_scope(
         tree_node ? lp : nullptr, &beers::bnb::LpSolvePurpose::mip_tree);
-    HighsLpRelaxation::PurposeScope dive_scope(
+    LpRelaxation::PurposeScope dive_scope(
         dive_node ? lp : nullptr, &beers::bnb::LpSolvePurpose::dive);
     evaluated = &relaxation_->evaluate(request);
   }
@@ -337,7 +337,7 @@ const beers::NodeSolveOutcome& HighsSearch::solveNodeRelaxation(
 // the branching candidate selection in branch().  A leaf claim needs a
 // joint-feasible lambda (completeLeafLambda).  If the point is not
 // complementarity feasible, the node stays open so branch() handles it.
-HighsSearch::LeafExit HighsSearch::evaluateLeaf(
+NodeSearch::LeafExit NodeSearch::evaluateLeaf(
     const beers::NodeSolveOutcome& outcome, const bool tight_retry) {
   double leafobj;
   const std::vector<double>* leaf = completeLeafLambda(outcome, leafobj);
@@ -411,12 +411,12 @@ HighsSearch::LeafExit HighsSearch::evaluateLeaf(
 
 // branch's node without a branching decision, before the fresh-LP
 // re-solves: true when the node is settled and branch returns `result`.
-bool HighsSearch::closeOrRecoverUnbranched(NodeData& currnode,
+bool NodeSearch::closeOrRecoverUnbranched(NodeData& currnode,
                                            NodeResult& result) {
   // Gated on inheuristic: only CLNS's effort clamp is meant to produce
   // this, but nothing STRUCTURALLY stops a kInterrupt reaching the tree's
   // own lpsolver -- root-LP racing installs a kCallbackSimplexInterrupt on
-  // it (HighsLpRelaxation.cpp:2349) and a lane win leaves that status
+  // it (LpRelaxation.cpp:2349) and a lane win leaves that status
   // behind.  Closing a node as infeasible on a stale interrupt would
   // discard a subtree, so the tree search must never take this path.
   if (inheuristic && relaxation_->lastOutcome().interrupted) {
@@ -455,7 +455,7 @@ bool HighsSearch::closeOrRecoverUnbranched(NodeData& currnode,
 // its bound stays in the global lower bound (noteUnsolvedNode), so the tree
 // cannot end Optimal or Infeasible above it.  A heuristic search closes the
 // node without keeping its bound.
-HighsSearch::NodeResult HighsSearch::closeUnsolvedFixedNode(
+NodeSearch::NodeResult NodeSearch::closeUnsolvedFixedNode(
     NodeData& currnode, const double childLb) {
   NodeResult result = NodeResult::kOpen;
   if (inheuristic) {
@@ -479,7 +479,7 @@ HighsSearch::NodeResult HighsSearch::closeUnsolvedFixedNode(
 // branch's child: the node's start basis is kept for it (tree search only).
 // The tag of the start's basis (DefaultNodeRelaxation::startTag; none for
 // a start without one), releasing what the node kept before.
-void HighsSearch::keepStartForChild(NodeData& currnode) {
+void NodeSearch::keepStartForChild(NodeData& currnode) {
   LpStartTag tag;
   if (inheuristic || !lp ||
       !beers::DefaultNodeRelaxation::startTag(currnode.nodeStart, tag))

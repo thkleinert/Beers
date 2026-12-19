@@ -6,29 +6,29 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/mip/HighsDebugSol.h; modified for Beers.
-/**@file beers/bnb/HighsDebugSol.h
+/**@file beers/bnb/DebugSolution.h
  * @brief Debug solution for MIP solver
  */
 
-#ifndef HIGHS_DEBUG_SOL_H_
-#define HIGHS_DEBUG_SOL_H_
+#ifndef BEERS_BNB_DEBUG_SOLUTION_H_
+#define BEERS_BNB_DEBUG_SOLUTION_H_
 
-class HighsDomain;
+class VariableDomain;
 class BranchAndBound;
 class HighsLp;
-class HighsLpRelaxation;
+class LpRelaxation;
 
 #include <set>
 #include <vector>
 
 #include "mip/HighsCliqueTable.h"
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/VariableDomain.h"
 
 #ifdef HIGHS_DEBUGSOL
 
 #include <unordered_map>
 
-struct HighsDebugSol {
+struct DebugSolution {
   const BranchAndBound* mipsolver;
   double debugSolObjective;
   std::vector<double> debugOrigSolution;
@@ -41,10 +41,10 @@ struct HighsDebugSol {
   // whole instrument for every node below the first row branch.
   std::vector<double> debugSolRowActivity;
   bool debugSolActive;
-  std::unordered_map<const HighsDomain*, std::multiset<HighsDomainChange>>
+  std::unordered_map<const VariableDomain*, std::multiset<HighsDomainChange>>
       conflictingBounds;
 
-  HighsDebugSol(BranchAndBound& mipsolver);
+  DebugSolution(BranchAndBound& mipsolver);
 
   // Rebuild debugSolRowActivity when the model's row count no longer matches
   // it (presolve, a restart, or appended SD root rows).  Cheap no-op otherwise.
@@ -60,18 +60,18 @@ struct HighsDebugSol {
 
   void shrink(const std::vector<HighsInt>& newColIndex);
 
-  void registerDomain(const HighsDomain& domain);
+  void registerDomain(const VariableDomain& domain);
 
-  void boundChangeAdded(const HighsDomain& domain,
+  void boundChangeAdded(const VariableDomain& domain,
                         const HighsDomainChange& domchg,
                         bool branching = false);
 
-  void boundChangeRemoved(const HighsDomain& domain,
+  void boundChangeRemoved(const VariableDomain& domain,
                           const HighsDomainChange& domchg);
 
-  void resetDomain(const HighsDomain& domain);
+  void resetDomain(const VariableDomain& domain);
 
-  void nodePruned(const HighsDomain& localdomain);
+  void nodePruned(const VariableDomain& localdomain);
 
   void checkCut(const HighsInt* Rindex, const double* Rvalue, HighsInt Rlen,
                 double rhs);
@@ -79,7 +79,7 @@ struct HighsDebugSol {
   void checkRow(const HighsInt* Rindex, const double* Rvalue, HighsInt Rlen,
                 double Rlower, double Rupper);
 
-  void checkRowAggregation(const HighsLpRelaxation& lp, const HighsInt* Rindex,
+  void checkRowAggregation(const LpRelaxation& lp, const HighsInt* Rindex,
                            const double* Rvalue, HighsInt Rlen);
 
   void checkClique(const HighsCliqueTable::CliqueVar* clq, HighsInt clqlen);
@@ -91,13 +91,13 @@ struct HighsDebugSol {
                 double vlbconstant) const;
 
   void checkConflictReasonFrontier(
-      const std::set<HighsDomain::ConflictSet::LocalDomChg>& reasonSideFrontier,
+      const std::set<VariableDomain::ConflictSet::LocalDomChg>& reasonSideFrontier,
       const std::vector<HighsDomainChange>& domchgstack) const;
 
   void checkConflictReconvergenceFrontier(
-      const std::set<HighsDomain::ConflictSet::LocalDomChg>&
+      const std::set<VariableDomain::ConflictSet::LocalDomChg>&
           reconvergenceFrontier,
-      const HighsDomain::ConflictSet::LocalDomChg& reconvDomchgPos,
+      const VariableDomain::ConflictSet::LocalDomChg& reconvDomchgPos,
       const std::vector<HighsDomainChange>& domchgstack) const;
 
   // Checks the conflict as it is actually STORED, which the frontier checks
@@ -118,8 +118,8 @@ struct HighsDebugSol {
 };
 
 #else
-struct HighsDebugSol {
-  HighsDebugSol(BranchAndBound&) {}
+struct DebugSolution {
+  DebugSolution(BranchAndBound&) {}
 
   void ensureRowActivities() const {}
 
@@ -131,23 +131,23 @@ struct HighsDebugSol {
 
   void shrink(const std::vector<HighsInt>&) const {}
 
-  void registerDomain(const HighsDomain&) const {}
+  void registerDomain(const VariableDomain&) const {}
 
-  void boundChangeAdded(const HighsDomain&, const HighsDomainChange&,
+  void boundChangeAdded(const VariableDomain&, const HighsDomainChange&,
                         bool = false) const {}
 
-  void boundChangeRemoved(const HighsDomain&, const HighsDomainChange&) const {}
+  void boundChangeRemoved(const VariableDomain&, const HighsDomainChange&) const {}
 
-  void resetDomain(const HighsDomain&) const {}
+  void resetDomain(const VariableDomain&) const {}
 
-  void nodePruned(const HighsDomain&) const {}
+  void nodePruned(const VariableDomain&) const {}
 
   void checkCut(const HighsInt*, const double*, HighsInt, double) const {}
 
   void checkRow(const HighsInt*, const double*, HighsInt, double,
                 double) const {}
 
-  void checkRowAggregation(const HighsLpRelaxation&, const HighsInt*,
+  void checkRowAggregation(const LpRelaxation&, const HighsInt*,
                            const double*, HighsInt) const {}
 
   void checkClique(const HighsCliqueTable::CliqueVar*, HighsInt) const {}
@@ -157,12 +157,12 @@ struct HighsDebugSol {
   void checkVlb(HighsInt, HighsInt, double, double) const {}
 
   void checkConflictReasonFrontier(
-      const std::set<HighsDomain::ConflictSet::LocalDomChg>&,
+      const std::set<VariableDomain::ConflictSet::LocalDomChg>&,
       const std::vector<HighsDomainChange>&) const {}
 
   void checkConflictReconvergenceFrontier(
-      const std::set<HighsDomain::ConflictSet::LocalDomChg>&,
-      const HighsDomain::ConflictSet::LocalDomChg&,
+      const std::set<VariableDomain::ConflictSet::LocalDomChg>&,
+      const VariableDomain::ConflictSet::LocalDomChg&,
       const std::vector<HighsDomainChange>&) const {}
 
   void checkStoredConflict(const HighsDomainChange*, HighsInt,

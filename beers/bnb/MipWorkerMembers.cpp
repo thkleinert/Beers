@@ -26,7 +26,7 @@ void TreeWorker::resetSearch(SearchOrigin origin) {
           : beers::createNodeRelaxation(setup);
   search_ptr_.reset();
   search_ptr_ =
-      std::unique_ptr<HighsSearch>(new HighsSearch(*this, getPseudocost()));
+      std::unique_ptr<NodeSearch>(new NodeSearch(*this, getPseudocost()));
   search_ptr_->setRelaxation(std::move(relaxation));
 }
 

@@ -101,7 +101,7 @@ bool complRedcostLog() {
 
 HighsInt BranchAndBoundData::complementarityRedcostTighten(
     const std::vector<double>& redcost, const std::vector<double>& value,
-    const std::vector<double>& lower, double lpobj, HighsDomain& dom) {
+    const std::vector<double>& lower, double lpobj, VariableDomain& dom) {
   // For a dual-feasible LP with objective z and reduced costs d, every
   // solution x within the bounds the LP was solved over satisfies
   //   obj(x) >= z + sum_{d_j > 0} d_j (x_j - v_j),
@@ -163,7 +163,7 @@ HighsInt BranchAndBoundData::complementarityRedcostTighten(
             : newub < oldub - feastol * std::max(1.0, std::fabs(oldub));
     if (!tightens) return;
     dom.changeBound(HighsBoundType::kUpper, col, newub,
-                    HighsDomain::Reason::unspecified());
+                    VariableDomain::Reason::unspecified());
     ++num_changes;
   };
   for (const auto& pair : model->bilevel_.pairs) {
@@ -180,11 +180,11 @@ HighsInt BranchAndBoundData::complementarityRedcostTighten(
 }
 
 HighsInt BranchAndBoundData::complementarityRedcostTighten(
-    HighsLpRelaxation& lprelax, HighsDomain& dom) {
+    LpRelaxation& lprelax, VariableDomain& dom) {
   if (!(mipsolver.options_mip_->bilevel_reduced_cost_tightening & 2))
     return 0;
   if (!lprelax.unscaledDualFeasible(lprelax.getStatus())) return 0;
-  const HighsLpRelaxation::Solution sol = lprelax.getSolution();
+  const LpRelaxation::Solution sol = lprelax.getSolution();
   if (!sol.dual_valid || !sol.value_valid) return 0;
   HighsInt num_changes = complementarityRedcostTighten(
       sol.col_dual, sol.col_value, dom.col_lower_, lprelax.getObjective(),
@@ -197,11 +197,11 @@ HighsInt BranchAndBoundData::complementarityRedcostTighten(
 }
 
 void BranchAndBoundData::complementarityAddRootRedcost(
-    HighsLpRelaxation& lprelax) {
+    LpRelaxation& lprelax) {
   const HighsLp* model = mipsolver.model_;
   if (!model->bilevel_.hasComplementarityPairs())
     return;
-  const HighsLpRelaxation::Solution sol = lprelax.getSolution();
+  const LpRelaxation::Solution sol = lprelax.getSolution();
   if (!sol.dual_valid || !sol.value_valid) return;
   // Latest root LP wins: each successive root LP carries more cuts,
   // hence the tightest objective and the smallest gap at replay time
@@ -234,7 +234,7 @@ void BranchAndBoundData::complementarityAddRootRedcost(
 // (measurements: docs/compl_probe.md)
 
 void BranchAndBoundData::complementarityProbeSeedLp(
-    HighsLpRelaxation& lprelax) {
+    LpRelaxation& lprelax) {
   if (!mipsolver.options_mip_->bilevel_root_probing) return;
   const HighsLp* model = mipsolver.model_;
   if (!model->bilevel_.hasComplementarityPairs())
@@ -243,7 +243,7 @@ void BranchAndBoundData::complementarityProbeSeedLp(
   // so the probe LP carries the latest root cuts; keep it stable after.
   if (compl_probe_.lp && compl_probe_.last_upper_limit != kHighsInf) return;
   compl_probe_.lp =
-      std::unique_ptr<HighsLpRelaxation>(new HighsLpRelaxation(lprelax));
+      std::unique_ptr<LpRelaxation>(new LpRelaxation(lprelax));
   // The copy constructor does not propagate the profiling pointer to the
   // inner LP solver; HiGHS 1.15's solveLp dereferences it unconditionally,
   // so it must be re-attached on every copied relaxation (matches the
@@ -286,7 +286,7 @@ void BranchAndBoundData::complementarityProbeSeedLp(
 // cascade identically (the caps are what make refutations appear -- without
 // them the probe finds ~nothing). Reads only root snapshots, so it is safe to
 // call from a worker thread.
-void BranchAndBoundData::applyRootRedcostCaps(HighsDomain& dom, double cutoff) {
+void BranchAndBoundData::applyRootRedcostCaps(VariableDomain& dom, double cutoff) {
   const HighsLp* model = mipsolver.model_;
   const auto& pairs = model->bilevel_.pairs;
   const auto& row_pairs = model->bilevel_.row_pairs;
@@ -309,7 +309,7 @@ void BranchAndBoundData::applyRootRedcostCaps(HighsDomain& dom, double cutoff) {
     const double oldub = dom.col_upper_[col];
     if (newub >= oldub - feastol * std::max(1.0, std::fabs(oldub))) return;
     dom.changeBound({newub, col, HighsBoundType::kUpper},
-                    HighsDomain::Reason::unspecified());
+                    VariableDomain::Reason::unspecified());
   };
   for (const auto& pair : pairs) {
     capCol(pair.first);
@@ -328,7 +328,7 @@ void BranchAndBoundData::applyRootRedcostCaps(HighsDomain& dom, double cutoff) {
 // applied changes: a>0 terms tighten uppers but contribute lowers, a<0
 // vice versa.
 HighsInt BranchAndBoundData::applyProbeProofFBBT(const ProbeProof& proof) {
-  HighsDomain& dom = getDomain();
+  VariableDomain& dom = getDomain();
   if (dom.infeasible()) return 0;
   const HighsInt num_col = mipsolver.numCol();
   const size_t len = proof.inds.size();
@@ -366,7 +366,7 @@ HighsInt BranchAndBoundData::applyProbeProofFBBT(const ProbeProof& proof) {
               : newb < oldub - feastol * std::max(1.0, std::fabs(oldub));
       if (!tightens) continue;
       dom.changeBound({newb, col, HighsBoundType::kUpper},
-                      HighsDomain::Reason::unspecified());
+                      VariableDomain::Reason::unspecified());
     } else {
       const double oldlb = dom.col_lower_[col];
       const bool decides = newb >= dom.col_upper_[col] - feastol;
@@ -376,7 +376,7 @@ HighsInt BranchAndBoundData::applyProbeProofFBBT(const ProbeProof& proof) {
               : newb > oldlb + feastol * std::max(1.0, std::fabs(oldlb));
       if (!tightens) continue;
       dom.changeBound({newb, col, HighsBoundType::kLower},
-                      HighsDomain::Reason::unspecified());
+                      VariableDomain::Reason::unspecified());
     }
     ++num_changes;
   }
@@ -451,7 +451,7 @@ size_t BranchAndBoundData::complProbeStallLimit(size_t total_pairs) {
 }
 
 HighsInt BranchAndBoundData::complementarityRootProbe(
-    HighsLpRelaxation* rootlp) {
+    LpRelaxation* rootlp) {
   probeSideThreadNote("complementarityRootProbe");
   return RootProbe(*this, rootlp).run();
 }

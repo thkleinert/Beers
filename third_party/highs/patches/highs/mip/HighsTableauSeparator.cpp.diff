@@ -23,7 +23,7 @@
    std::vector<double> baseRowVals;
  
 -  const HighsSolution& lpSolution = lpRelaxation.getSolution();
-+  const HighsLpRelaxation::Solution lpSolution = lpRelaxation.getSolution();
++  const LpRelaxation::Solution lpSolution = lpRelaxation.getSolution();
  
    std::vector<FractionalInteger> fractionalBasisvars;
    fractionalBasisvars.reserve(numRow);

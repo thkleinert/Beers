@@ -33,7 +33,7 @@
 #include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
 #include "mip/HighsCliqueTable.h"
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/VariableDomain.h"
 #include "beers/bnb/BranchAndBound.h"
 #include "beers/bnb/BranchAndBoundData.h"
 
@@ -105,7 +105,7 @@ void checkEqualityCliqueFixing() {
   for (HighsInt activeVal : {1, 0}) {
     CliqueHarness h(5);
     HighsCliqueTable& cliquetable = h.mipsolver->mipdata_->cliquetable;
-    HighsDomain& domain = h.mipsolver->mipdata_->getDomain();
+    VariableDomain& domain = h.mipsolver->mipdata_->getDomain();
     std::vector<HighsCliqueTable::CliqueVar> clique;
     for (HighsInt i = 0; i < 5; ++i) clique.emplace_back(i, activeVal);
     cliquetable.doAddClique(clique.data(), 5, true);

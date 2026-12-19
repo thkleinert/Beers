@@ -24,7 +24,7 @@
 #include "util/HighsCDouble.h"
 #include "util/HighsInt.h"
 
-class HighsDomain;
+class VariableDomain;
 
 /// Drop coefficients whose absolute value is <= min_coeff_value from the
 /// inequality a'x <= rhs, compensating the right hand side safely over the
@@ -46,7 +46,7 @@ class HighsDomain;
 /// HighsCutGeneration::finalizeAndAddCut's skipTinyDrop).
 bool safeDropTinyCoefficients(HighsInt& len, HighsInt* inds, double* vals,
                                    HighsCDouble& rhs,
-                                   const HighsDomain& globaldom,
+                                   const VariableDomain& globaldom,
                                    double min_coeff_value);
 
 /// Drop-tiny-coefficient-with-rhs-compensation policy shared by the bilevel

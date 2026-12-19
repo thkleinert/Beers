@@ -246,7 +246,7 @@ a70aae8bcd against the branch; time is the shifted geometric mean, shift
   to the check without the remedies (98 cells, one time-limit cell apart).
   A check that decides and restarts can leave a different tree than
   develop's: its probe pass on the copy also reaches the clique table and
-  the implication store (`HighsDomain::changeBound` derives the
+  the implication store (`VariableDomain::changeBound` derives the
   implications of a binary it fixes).
 * `-r lp-lp` (6 instances) and the literature preset under `-r mip-lp` (6
   instances, 200 000 node limit) are identical to develop in status,
@@ -465,7 +465,7 @@ fixings make rebuilds genuinely productive there.
 
 The former bound-pair soundness quarantine (no restarts while bound-aware
 column pairs are present) is retired. Its trigger -- an unsound stored VLB
-caught by HighsDebugSol on cclw/interdiction40-7 -r mip-lp with restarts on
+caught by DebugSolution on cclw/interdiction40-7 -r mip-lp with restarts on
 -- was root-caused to implication RECORDING, not to the restart machinery:
 HighsImplications::computeImplications harvested ROW-bound stack entries
 (complementarity row pins) as if they were column bounds, storing e.g. a pin
@@ -473,7 +473,7 @@ of row 41 under the probe x_39=1 as the false fact "col41 >= x_39".
 Restarts merely surfaced it (the pin rule needs a positive global dual lower
 bound, which this instance only develops by restart time).
 computeImplications now filters row entries out of the harvest; the
-configuration runs clean under HighsDebugSol with restarts on.
+configuration runs clean under DebugSolution with restarts on.
 
 ## (History) Why row pins counted in the restart yield predictor (from BranchAndBoundData.cpp, percentageInactiveIntegers)
 

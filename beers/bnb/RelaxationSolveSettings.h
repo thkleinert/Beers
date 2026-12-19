@@ -22,7 +22,7 @@ namespace bnb {
 
 struct RelaxationSolveSettings {
   // Sticky LP configuration, written into the solver object's options
-  // (HighsLpRelaxation::applySettings).
+  // (LpRelaxation::applySettings).
   LpSettings lp;
   // The simplex variant of every simplex solve (setSimplexMethod).
   LpMethod simplex_method = LpMethod::kDualSimplex;

@@ -58,7 +58,7 @@ struct SdRootState {
   // Consumed once by seedRootLpFromFirstLp.
   HighsBasis sd_first_lp_basis;
   // The first LP's simplex iterations behind sd_first_lp_basis: credited
-  // to the seeded root solve (HighsLpRelaxation::creditRootWork).
+  // to the seeded root solve (LpRelaxation::creditRootWork).
   HighsInt sd_first_lp_iters = 0;
   // ... and its simplex ticks (the first LP solves on its own LP object, so
   // the main LP's tick counter never sees them); added to root_seed_ticks_

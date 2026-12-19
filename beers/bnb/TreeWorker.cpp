@@ -13,7 +13,7 @@
 #include "mip/MipTimer.h"
 
 TreeWorker::TreeWorker(const BranchAndBound& mipsolver,
-                               HighsLpRelaxation* lp, HighsDomain* domain,
+                               LpRelaxation* lp, VariableDomain* domain,
                                HighsCutPool* cutpool,
                                HighsConflictPool* conflictpool,
                                HighsPseudocost* pseudocost,
@@ -31,8 +31,8 @@ TreeWorker::TreeWorker(const BranchAndBound& mipsolver,
   optimality_limit = mipdata_.optimality_limit;
   heuristics_allowed = true;
   search_ptr_ =
-      std::unique_ptr<HighsSearch>(new HighsSearch(*this, getPseudocost()));
-  sepa_ptr_ = std::unique_ptr<HighsSeparation>(new HighsSeparation(*this));
+      std::unique_ptr<NodeSearch>(new NodeSearch(*this, getPseudocost()));
+  sepa_ptr_ = std::unique_ptr<CutSeparation>(new CutSeparation(*this));
   // A new worker of the parallel tree clones the master's relaxation.  The
   // master is built before the root: it starts with the default, and the
   // selected relaxation is built from the new root (resetSearch).
@@ -56,7 +56,7 @@ const BranchAndBound& TreeWorker::getMipSolver() const {
 
 void TreeWorker::resetSepa() {
   sepa_ptr_.reset();
-  sepa_ptr_ = std::unique_ptr<HighsSeparation>(new HighsSeparation(*this));
+  sepa_ptr_ = std::unique_ptr<CutSeparation>(new CutSeparation(*this));
   sepa_ptr_->setLpRelaxation(lp_);
 }
 

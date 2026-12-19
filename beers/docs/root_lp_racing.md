@@ -20,7 +20,7 @@ without -- 12,626 crossover pushes against 55,254.  Dump timings taken with
 
 ## Where and how
 
-Three LPs are raced, through one routine (`HighsLpRelaxation::raceLp`),
+Three LPs are raced, through one routine (`LpRelaxation::raceLp`),
 in this order and never overlapping (each race joins its lanes before it
 returns):
 
@@ -30,7 +30,7 @@ returns):
 2. the block's extended formulation (EF), solved cold on its own LP object
    with its own presolve, when the test at the first LP's optimum calls
    for it;
-3. the main MIP's first root solve (`HighsLpRelaxation::run`).  The root
+3. the main MIP's first root solve (`LpRelaxation::run`).  The root
    check sits ahead of the node-resolve fast lane, because the root's
    first solve also arrives through `resolveLp` with that flag armed.
 
@@ -196,7 +196,7 @@ re-measured rather than compared against pre-branch runs.
 
 * **Probe with the relaxation's settings.**  The SD root aggregate gate's
   plain-LP probe ran in a default `Highs`.  The relaxation's option block is
-  now shared with the probe: `HighsLpRelaxation::relaxationSettings` (log,
+  now shared with the probe: `LpRelaxation::relaxationSettings` (log,
   seed, tolerances; any backend) plus `applyRelaxationTuning` (HiGHS
   simplex tuning), on the probe's own solver object
   ([simplex_interface.md](simplex_interface.md#lps-on-their-solver-objects)).

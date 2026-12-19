@@ -15,8 +15,8 @@
 #include "beers/util/feature_controls.h"
 #include "mip/HighsCutGeneration.h"
 #include "mip/HighsCutPool.h"
-#include "beers/bnb/HighsDomain.h"
-#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/VariableDomain.h"
+#include "beers/bnb/LpRelaxation.h"
 #include "beers/bnb/BranchAndBound.h"
 #include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsRedcostFixing.h"
@@ -31,22 +31,22 @@ namespace {
 // The kind tag of the default's start handles (an LpBasis).
 const char kStartKind = 0;
 
-NodeSolveStatus nodeSolveStatus(HighsLpRelaxation::Status status) {
+NodeSolveStatus nodeSolveStatus(LpRelaxation::Status status) {
   switch (status) {
-    case HighsLpRelaxation::Status::kOptimal:
+    case LpRelaxation::Status::kOptimal:
       return NodeSolveStatus::kOptimal;
-    case HighsLpRelaxation::Status::kUnscaledPrimalFeasible:
+    case LpRelaxation::Status::kUnscaledPrimalFeasible:
       return NodeSolveStatus::kPrimalFeasible;
-    case HighsLpRelaxation::Status::kUnscaledDualFeasible:
+    case LpRelaxation::Status::kUnscaledDualFeasible:
       return NodeSolveStatus::kDualFeasible;
-    case HighsLpRelaxation::Status::kUnscaledInfeasible:
+    case LpRelaxation::Status::kUnscaledInfeasible:
       return NodeSolveStatus::kNeither;
-    case HighsLpRelaxation::Status::kInfeasible:
+    case LpRelaxation::Status::kInfeasible:
       return NodeSolveStatus::kInfeasible;
-    case HighsLpRelaxation::Status::kUnbounded:
+    case LpRelaxation::Status::kUnbounded:
       return NodeSolveStatus::kUnbounded;
-    case HighsLpRelaxation::Status::kNotSet:
-    case HighsLpRelaxation::Status::kError:
+    case LpRelaxation::Status::kNotSet:
+    case LpRelaxation::Status::kError:
       break;
   }
   return NodeSolveStatus::kNotSolved;
@@ -64,7 +64,7 @@ class DefaultTrialSession : public TrialSession {
   explicit DefaultTrialSession(DefaultNodeRelaxation& owner)
       : owner_(owner),
         lp_(*owner.lp_),
-        playground_(new HighsLpRelaxation::Playground(lp_.playground())) {
+        playground_(new LpRelaxation::Playground(lp_.playground())) {
     engine_lp_ =
         ::beers::util::beers_lp_selected(*lp_.getMipSolver().options_mip_);
     point_ = owner_.outcome_.point;
@@ -82,12 +82,12 @@ class DefaultTrialSession : public TrialSession {
       owner_.outcome_.point = &owner_.trial_point_;
   }
 
-  const NodeSolveOutcome& solve(HighsDomain& localdom) override {
+  const NodeSolveOutcome& solve(VariableDomain& localdom) override {
     const int64_t iterations0 = lp_.getNumLpIterations();
     const double work0 = lp_.effort();
-    const HighsLpRelaxation::Status status = playground_->solveLp(localdom);
+    const LpRelaxation::Status status = playground_->solveLp(localdom);
     outcome_.iterations = lp_.getNumLpIterations() - iterations0;
-    if (HighsLpRelaxation::scaledOptimal(status)) lp_.performAging();
+    if (LpRelaxation::scaledOptimal(status)) lp_.performAging();
     outcome_.work = lp_.effort() - work0;
     outcome_.status = nodeSolveStatus(status);
     // As for a node: the trial LP's point attains its objective, which
@@ -113,26 +113,26 @@ class DefaultTrialSession : public TrialSession {
 
  private:
   DefaultNodeRelaxation& owner_;
-  HighsLpRelaxation& lp_;
-  std::unique_ptr<HighsLpRelaxation::Playground> playground_;
+  LpRelaxation& lp_;
+  std::unique_ptr<LpRelaxation::Playground> playground_;
   bool engine_lp_ = false;
   const std::vector<double>* point_ = nullptr;
   NodeSolveOutcome outcome_;
 };
 
 
-DefaultNodeRelaxation::DefaultNodeRelaxation(HighsLpRelaxation& lp)
+DefaultNodeRelaxation::DefaultNodeRelaxation(LpRelaxation& lp)
     : lp_(&lp), cleanup_(new LambdaCleanupWorker()) {}
 
 DefaultNodeRelaxation::~DefaultNodeRelaxation() = default;
 
 const char* DefaultNodeRelaxation::name() const { return "default"; }
 
-void DefaultNodeRelaxation::syncDomain(HighsDomain& localdom) {
+void DefaultNodeRelaxation::syncDomain(VariableDomain& localdom) {
   lp_->flushDomain(localdom);
 }
 
-void DefaultNodeRelaxation::resetToGlobalDomain(const HighsDomain& globaldom) {
+void DefaultNodeRelaxation::resetToGlobalDomain(const VariableDomain& globaldom) {
   lp_->resetToGlobalDomain(globaldom);
 #ifndef NDEBUG
   const BranchAndBound& mipsolver = lp_->getMipSolver();
@@ -151,7 +151,7 @@ void DefaultNodeRelaxation::setCutoff(double cutoff) {
 
 const NodeSolveOutcome& DefaultNodeRelaxation::evaluate(
     const NodeSolveRequest& request) {
-  HighsDomain& localdom = request.localdom;
+  VariableDomain& localdom = request.localdom;
   lp_->flushDomain(localdom);
   lp_->setObjectiveLimit(request.cutoff);
 
@@ -172,9 +172,9 @@ const NodeSolveOutcome& DefaultNodeRelaxation::evaluate(
     saved_primal_tolerance = lp_->primalFeasibilityTolerance();
     lp_->setPrimalFeasibilityTolerance(request.primal_tolerance);
   }
-  HighsLpRelaxation::Status status;
+  LpRelaxation::Status status;
   {
-    HighsLpRelaxation::PurposeScope trace_scope(
+    LpRelaxation::PurposeScope trace_scope(
         lp_, &beers::bnb::LpSolvePurpose::tree_trace, request.tree_trace);
     status = lp_->resolveLp(&localdom);
   }
@@ -182,7 +182,7 @@ const NodeSolveOutcome& DefaultNodeRelaxation::evaluate(
     lp_->setPrimalFeasibilityTolerance(saved_primal_tolerance);
 
   outcome_.status = nodeSolveStatus(status);
-  outcome_.cutoff_reached = status == HighsLpRelaxation::Status::kInfeasible &&
+  outcome_.cutoff_reached = status == LpRelaxation::Status::kInfeasible &&
                             lp_->currentLpStatus() == LpStatus::kObjectiveCutoff;
   outcome_.interrupted = lp_->lastSolveInterrupted();
   outcome_.objective = lp_->getObjective();
@@ -229,14 +229,14 @@ bool DefaultNodeRelaxation::startTag(const NodeStartHandle& start,
 void DefaultNodeRelaxation::restoreStart() { lp_->recoverBasis(); }
 
 void DefaultNodeRelaxation::refreshStartAfterSeparation() {
-  if (lp_->getStatus() != HighsLpRelaxation::Status::kError &&
-      lp_->getStatus() != HighsLpRelaxation::Status::kNotSet)
+  if (lp_->getStatus() != LpRelaxation::Status::kError &&
+      lp_->getStatus() != LpRelaxation::Status::kNotSet)
     lp_->storeBasis();
 
   std::shared_ptr<const LpBasis> basis = lp_->getStoredBasis();
   if (!basis || !lp_->basisConsistent(*basis)) {
     std::shared_ptr<LpBasis> b = std::make_shared<LpBasis>();
-    HighsLpRelaxation::toLpBasis(lp_->getMipSolver().mipdata_->firstrootbasis,
+    LpRelaxation::toLpBasis(lp_->getMipSolver().mipdata_->firstrootbasis,
                                  *b);
     b->row_status.resize(lp_->numRows(), LpBasisStatus::kBasic);
     basis = std::move(b);
@@ -249,13 +249,13 @@ void DefaultNodeRelaxation::setIterationLimit(HighsInt limit) {
 }
 
 const std::vector<double>* DefaultNodeRelaxation::reducedCosts() const {
-  if (!HighsLpRelaxation::unscaledDualFeasible(lp_->getStatus()))
+  if (!LpRelaxation::unscaledDualFeasible(lp_->getStatus()))
     return nullptr;
   return &lp_->colDuals();
 }
 
 double DefaultNodeRelaxation::degeneracyFactor(
-    const HighsDomain& localdom) const {
+    const VariableDomain& localdom) const {
   return lp_->computeLPDegneracy(localdom);
 }
 
@@ -277,7 +277,7 @@ void DefaultNodeRelaxation::reduceDomainWithDuals(
   // when a wrapper reports a bound weaker than the LP objective (issue
   // #128).  With this relaxation's own bound (= LP objective) it cannot:
   // the prune and this context read one limit per evaluation, also in the
-  // asynchronous tree (issue #155; HighsSearch::evaluateNode asserts it).
+  // asynchronous tree (issue #155; NodeSearch::evaluateNode asserts it).
   // The guard stays for relaxations that wrap this one.
   // A dual feasible LP's objective bounds every point of the node, so an
   // objective past the limit proves that no point better than the limit is
@@ -289,7 +289,7 @@ void DefaultNodeRelaxation::reduceDomainWithDuals(
   // as many reductions past the limit.  Without dual feasibility the
   // objective proves nothing, and no reduction is the valid answer.
   if (lp_->getObjective() > context.upper_limit) {
-    if (HighsLpRelaxation::unscaledDualFeasible(lp_->getStatus()))
+    if (LpRelaxation::unscaledDualFeasible(lp_->getStatus()))
       context.localdom.markInfeasible();
     return;
   }

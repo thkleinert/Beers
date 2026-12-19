@@ -17,7 +17,7 @@
 
 class BranchAndBound;
 class TreeWorker;
-class HighsLpRelaxation;
+class LpRelaxation;
 
 class HighsPrimalHeuristics {
  private:
@@ -56,7 +56,7 @@ class HighsPrimalHeuristics {
   // Complementarity RINS (bilevel_clns, default on): pin the zero side of every
   // pair on which the incumbent `inc` and the root LP point `rootlp` agree,
   // leave the rest free, drop the least confident `unpin_frac` of those
-  // pins, and search the restricted pair tree with HighsSearch in heuristic
+  // pins, and search the restricted pair tree with NodeSearch in heuristic
   // mode (pair branching, propagation and the lambda-overlay all apply)
   // under a node limit and a time budget.  Returns bit 0 = improved the
   // incumbent, bit 1 = neighbourhood searched exhaustively.

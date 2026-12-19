@@ -6,9 +6,9 @@
    const BranchAndBound& mip = lpRelaxation.getMipSolver();
 -  const HighsLp& lp = lpRelaxation.getLp();
 -  const HighsSolution& lpSolution = lpRelaxation.getSolution();
-+  const HighsLpRelaxation::ModelView lp = lpRelaxation.getModelView();
-+  const HighsLpRelaxation::MatrixView a = lpRelaxation.getMatrixView();
-+  const HighsLpRelaxation::Solution lpSolution = lpRelaxation.getSolution();
++  const LpRelaxation::ModelView lp = lpRelaxation.getModelView();
++  const LpRelaxation::MatrixView a = lpRelaxation.getMatrixView();
++  const LpRelaxation::Solution lpSolution = lpRelaxation.getSolution();
  
    std::vector<RowType> rowtype;
 -  rowtype.resize(lp.num_row_);

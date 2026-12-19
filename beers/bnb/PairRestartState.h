@@ -34,7 +34,7 @@
 #include "mip/HighsDomainChange.h"
 #include "util/HighsInt.h"
 
-class HighsDomain;
+class VariableDomain;
 class HighsLp;
 
 namespace beers {
@@ -105,7 +105,7 @@ struct PairRestartState {
   // `dom` has tightened the bounds of fewer than kDecidedPercent of the
   // columns past those of `model` (a rebuild with more of them is not
   // byte-identical).  Sets `check_tightened_cols` (those columns).
-  bool cutoffCheckApplies(const HighsLp& model, const HighsDomain& dom,
+  bool cutoffCheckApplies(const HighsLp& model, const VariableDomain& dom,
                           double feastol);
 };
 

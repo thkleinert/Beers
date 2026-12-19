@@ -18,7 +18,7 @@
 #include "util/HighsRandom.h"
 
 class HighsCutPool;
-class HighsDomain;
+class VariableDomain;
 class BranchAndBound;
 class HighsLp;
 
@@ -117,7 +117,7 @@ class HighsCliqueTable {
     return findCommonCliqueId(numNeighbourhoodQueries, v1, v2);
   }
 
-  HighsInt runCliqueSubsumption(const HighsDomain& globaldom,
+  HighsInt runCliqueSubsumption(const VariableDomain& globaldom,
                                 std::vector<CliqueVar>& clique);
 
   void cliqueSubsumption(const std::vector<CliqueVar>& clique, bool& redundant,
@@ -160,9 +160,9 @@ class HighsCliqueTable {
                       HighsInt nbin, std::vector<HighsInt>& perm,
                       std::vector<CliqueVar>& clique, double feastol);
 
-  void processInfeasibleVertices(HighsDomain& domain);
+  void processInfeasibleVertices(VariableDomain& domain);
 
-  void propagateAndCleanup(HighsDomain& globaldom);
+  void propagateAndCleanup(VariableDomain& globaldom);
 
   // add / remove a size-two clique to / from the cliques on its edge; do
   // nothing for other cliques
@@ -208,10 +208,10 @@ class HighsCliqueTable {
                                  int64_t& numNeighbourhoodqueries, CliqueVar v,
                                  CliqueVar* q, HighsInt N);
 
-  bool fixCol(HighsDomain& globaldom, CliqueVar v,
+  bool fixCol(VariableDomain& globaldom, CliqueVar v,
               bool doProcessInfeasibleVertices = false);
 
-  bool processNewEdge(HighsDomain& globaldom, CliqueVar v1, CliqueVar v2);
+  bool processNewEdge(VariableDomain& globaldom, CliqueVar v1, CliqueVar v2);
 
   void doAddClique(const CliqueVar* cliquevars, HighsInt numcliquevars,
                    bool equality = false, HighsInt origin = kHighsIInf);
@@ -222,7 +222,7 @@ class HighsCliqueTable {
 
   void removeClique(HighsInt cliqueid);
 
-  void fixLastActiveAndRemove(HighsDomain& globaldom, HighsInt cliqueid);
+  void fixLastActiveAndRemove(VariableDomain& globaldom, HighsInt cliqueid);
 
   void resolveSubstitution(CliqueVar& v) const;
 
@@ -280,7 +280,7 @@ class HighsCliqueTable {
                        std::vector<HighsInt>& partitionStart,
                        const BranchAndBound* mipsolver = nullptr);
 
-  bool foundCover(HighsDomain& globaldom, CliqueVar v1, CliqueVar v2);
+  bool foundCover(VariableDomain& globaldom, CliqueVar v1, CliqueVar v2);
 
   void extractCliques(BranchAndBound& mipsolver, bool transformRows = true);
 
@@ -290,7 +290,7 @@ class HighsCliqueTable {
 
   void extractObjCliques(BranchAndBound& mipsolver);
 
-  void vertexInfeasible(HighsDomain& globaldom, HighsInt col, HighsInt val);
+  void vertexInfeasible(VariableDomain& globaldom, HighsInt col, HighsInt val);
 
   bool haveCommonClique(CliqueVar v1, CliqueVar v2) {
     if (v1.col == v2.col) return false;
@@ -320,28 +320,28 @@ class HighsCliqueTable {
                        int64_t& localNumNeighbourhoodQueries);
 
   std::vector<std::vector<CliqueVar>> separateCliques(
-      const std::vector<double>& sol, const HighsDomain& globaldom,
+      const std::vector<double>& sol, const VariableDomain& globaldom,
       double feastol);
 
   std::vector<std::vector<CliqueVar>> computeMaximalCliques(
       const std::vector<CliqueVar>& vars, double feastol);
 
-  void cleanupFixed(HighsDomain& globaldom);
+  void cleanupFixed(VariableDomain& globaldom);
 
-  void addImplications(HighsDomain& domain, HighsInt col, HighsInt val);
+  void addImplications(VariableDomain& domain, HighsInt col, HighsInt val);
 
   HighsInt getNumImplications(HighsInt col) const;
 
   HighsInt getNumImplications(HighsInt col, bool val) const;
 
-  void runCliqueMerging(HighsDomain& globaldomain);
+  void runCliqueMerging(VariableDomain& globaldomain);
 
-  void runCliqueMerging(HighsDomain& globaldomain,
+  void runCliqueMerging(VariableDomain& globaldomain,
                         std::vector<CliqueVar>& clique, bool equation = false);
 
   void rebuild(HighsInt ncols,
                const presolve::HighsPostsolveStack& postSolveStack,
-               const HighsDomain& globaldomain,
+               const VariableDomain& globaldomain,
                const std::vector<HighsInt>& cIndex,
                const std::vector<HighsInt>& rIndex);
 

@@ -76,7 +76,7 @@ HighsInt dropRowsOnColumns(HighsCutSet& cuts, const std::vector<uint8_t>& mask,
 
 }  // namespace
 
-void separateCutsForRelaxation(TreeWorker& worker, HighsDomain& localdom,
+void separateCutsForRelaxation(TreeWorker& worker, VariableDomain& localdom,
                                NodeRelaxation& relaxation) {
   BranchAndBoundData& mipdata = *worker.getMipSolver().mipdata_;
   const NodeSolveOutcome& outcome = relaxation.lastOutcome();

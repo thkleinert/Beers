@@ -7,8 +7,8 @@
 -  const HighsLp& lp = lpRelaxation.getLp();
 -
 -  std::vector<uint8_t> skipRow(lp.num_row_);
-+  const HighsLpRelaxation::ModelView lp = lpRelaxation.getModelView();
-+  const HighsLpRelaxation::MatrixView a = lpRelaxation.getMatrixView();
++  const LpRelaxation::ModelView lp = lpRelaxation.getModelView();
++  const LpRelaxation::MatrixView a = lpRelaxation.getMatrixView();
 +
 +  std::vector<uint8_t> skipRow(lp.num_row);
  
@@ -55,7 +55,7 @@
    double rhs;
  
 -  const HighsSolution& lpSolution = lpRelaxation.getSolution();
-+  const HighsLpRelaxation::Solution lpSolution = lpRelaxation.getSolution();
++  const LpRelaxation::Solution lpSolution = lpRelaxation.getSolution();
    HighsInt numNonzeroRhs = 0;
 -  HighsInt maxIntRowLen = 1000 + 0.1 * lp.num_col_;
 -

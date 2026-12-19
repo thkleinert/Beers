@@ -6,8 +6,8 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/mip/HighsDomain.h; modified for Beers.
-#ifndef HIGHS_DOMAIN_H_
-#define HIGHS_DOMAIN_H_
+#ifndef BEERS_BNB_VARIABLE_DOMAIN_H_
+#define BEERS_BNB_VARIABLE_DOMAIN_H_
 
 #include <algorithm>
 #include <cstdint>
@@ -28,7 +28,7 @@ class HighsCutPool;
 class HighsConflictPool;
 class HighsObjectiveFunction;
 
-class HighsDomain {
+class VariableDomain {
  public:
   struct Reason {
     HighsInt type;
@@ -64,9 +64,9 @@ class HighsDomain {
   };
 
   class ConflictSet {
-    friend class HighsDomain;
-    HighsDomain& localdom;
-    const HighsDomain& globaldom;
+    friend class VariableDomain;
+    VariableDomain& localdom;
+    const VariableDomain& globaldom;
 
    public:
     struct LocalDomChg {
@@ -76,7 +76,7 @@ class HighsDomain {
       bool operator<(const LocalDomChg& other) const { return pos < other.pos; }
     };
 
-    ConflictSet(HighsDomain& localdom, const HighsDomain& globaldom);
+    ConflictSet(VariableDomain& localdom, const VariableDomain& globaldom);
 
     void conflictAnalysis(HighsConflictPool& conflictPool,
                           HighsPseudocost& pseudocost);
@@ -165,7 +165,7 @@ class HighsDomain {
 
   struct CutpoolPropagation {
     HighsInt cutpoolindex;
-    HighsDomain* domain;
+    VariableDomain* domain;
     HighsCutPool* cutpool;
     std::vector<HighsCDouble> activitycuts_;
     std::vector<HighsInt> activitycutsinf_;
@@ -173,7 +173,7 @@ class HighsDomain {
     std::vector<HighsInt> propagatecutinds_;
     std::vector<double> capacityThreshold_;
 
-    CutpoolPropagation(HighsInt cutpoolindex, HighsDomain* domain,
+    CutpoolPropagation(HighsInt cutpoolindex, VariableDomain* domain,
                        HighsCutPool& cutpool);
 
     CutpoolPropagation(const CutpoolPropagation& other);
@@ -201,7 +201,7 @@ class HighsDomain {
 
   struct ConflictPoolPropagation {
     HighsInt conflictpoolindex;
-    HighsDomain* domain;
+    VariableDomain* domain;
     HighsConflictPool* conflictpool_;
     std::vector<HighsInt> colLowerWatched_;
     std::vector<HighsInt> colUpperWatched_;
@@ -216,7 +216,7 @@ class HighsDomain {
 
     std::vector<WatchedLiteral> watchedLiterals_;
 
-    ConflictPoolPropagation(HighsInt conflictpoolindex, HighsDomain* domain,
+    ConflictPoolPropagation(HighsInt conflictpoolindex, VariableDomain* domain,
                             HighsConflictPool& cutpool);
 
     ConflictPoolPropagation(const ConflictPoolPropagation& other);
@@ -244,7 +244,7 @@ class HighsDomain {
 
  private:
   struct ObjectivePropagation {
-    HighsDomain* domain = nullptr;
+    VariableDomain* domain = nullptr;
     const HighsObjectiveFunction* objFunc;
     const double* cost;
     HighsCDouble objectiveLower;
@@ -280,7 +280,7 @@ class HighsDomain {
       capacityThreshold = 0.0;
       isPropagated = false;
     }
-    ObjectivePropagation(HighsDomain* domain);
+    ObjectivePropagation(VariableDomain* domain);
 
     bool isActive() const { return domain != nullptr; }
 
@@ -373,7 +373,7 @@ class HighsDomain {
   HighsInt infeasible_pos;
 
   // markPropagate for a row whose queue flag is known to be clear; defined
-  // (forced inline) in HighsDomain.cpp for the activity updates' loops.
+  // (forced inline) in VariableDomain.cpp for the activity updates' loops.
   template <bool kMinActivityMoved>
   void markPropagateUnqueued(HighsInt row);
 
@@ -547,9 +547,9 @@ class HighsDomain {
   std::vector<double> row_lower_;
   std::vector<double> row_upper_;
 
-  HighsDomain(BranchAndBound& mipsolver);
+  VariableDomain(BranchAndBound& mipsolver);
 
-  HighsDomain(const HighsDomain& other)
+  VariableDomain(const VariableDomain& other)
       : changedcolsflags_(other.changedcolsflags_),
         changedcols_(other.changedcols_),
         changedrowsflags_(other.changedrowsflags_),
@@ -590,7 +590,7 @@ class HighsDomain {
     if (objProp_.domain) objProp_.domain = this;
   }
 
-  HighsDomain& operator=(const HighsDomain& other) {
+  VariableDomain& operator=(const VariableDomain& other) {
     // a copied stack is a new one for the floor (takeStackFloor)
     stackFloor_ = 0;
     changedcolsflags_ = other.changedcolsflags_;
@@ -972,12 +972,12 @@ class HighsDomain {
 
   double getColUpperPos(HighsInt col, HighsInt stackpos, HighsInt& pos) const;
 
-  void conflictAnalysis(HighsConflictPool& conflictPool, HighsDomain& globaldom,
+  void conflictAnalysis(HighsConflictPool& conflictPool, VariableDomain& globaldom,
                         HighsPseudocost& pseudocost);
 
   void conflictAnalysis(const HighsInt* proofinds, const double* proofvals,
                         HighsInt prooflen, double proofrhs,
-                        HighsConflictPool& conflictPool, HighsDomain& globaldom,
+                        HighsConflictPool& conflictPool, VariableDomain& globaldom,
                         HighsPseudocost& pseudocost);
 
   void conflictAnalyzeReconvergence(const HighsDomainChange& domchg,
@@ -985,7 +985,7 @@ class HighsDomain {
                                     const double* proofvals, HighsInt prooflen,
                                     double proofrhs,
                                     HighsConflictPool& conflictPool,
-                                    HighsDomain& globaldom,
+                                    VariableDomain& globaldom,
                                     HighsPseudocost& pseudocost);
 
   void tightenCoefficients(HighsInt* inds, double* vals, HighsInt len,
@@ -1043,7 +1043,7 @@ class HighsDomain {
   double feastol() const;
 
   // A column's bound range for the capacity thresholds of propagation
-  // (HighsDomain.cpp): infinite for a column with an infinite bound, else
+  // (VariableDomain.cpp): infinite for a column with an infinite bound, else
   // the range less a margin (the tolerance for an integer column; for a
   // continuous one the larger of 30 % of the range and 1000 tolerances).
   double boundRange(double upper_bound, double lower_bound, double tolerance,
@@ -1082,7 +1082,7 @@ class HighsDomain {
 };
 
 // Helpers of the per-entry propagation loops, inline here because
-// HighsDomain.cpp and the Beers propagation members of
+// VariableDomain.cpp and the Beers propagation members of
 // beers/bnb/DomainMembers.cpp both run them.
 
 // The product of a coefficient and a bound is formed in double-double
@@ -1118,7 +1118,7 @@ inline HighsCDouble activityContributionMax(double coef, const double& lb,
 }
 
 // The range of a column for the capacity thresholds of propagation.
-inline double HighsDomain::boundRange(double upper_bound,
+inline double VariableDomain::boundRange(double upper_bound,
                                       double lower_bound, double tolerance,
                                       HighsVarType var_type) const {
   // The range is infinite if one of the bounds is infinite.
@@ -1129,7 +1129,7 @@ inline double HighsDomain::boundRange(double upper_bound,
                       : tolerance);
 }
 
-// Defined in HighsDomain.cpp; HighsDomain::upperBoundChangeInfeasible of
+// Defined in VariableDomain.cpp; VariableDomain::upperBoundChangeInfeasible of
 // beers/bnb/DomainMembers.cpp uses it as well.
 HighsCDouble computeDelta(double val, double oldbound, double newbound,
                           double inf, HighsInt& numinfs);
