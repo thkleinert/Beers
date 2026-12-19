@@ -2,9 +2,10 @@
 //
 //   1. Parses the feature-control table of beers/docs/solver_options.md into
 //      src/generated/options.json and checks that every curated note in
-//      src/data/taps.js still names an existing option; parses its table of
-//      the other Beers options ("HiGHS options added by the fork") into
-//      src/generated/settings.json.
+//      src/data/taps.js still names an existing option; parses its tables of
+//      the Beers settings with a value ("HiGHS options added by the fork")
+//      and of the built-in solver options into src/generated/settings.json
+//      and src/generated/builtin.json.
 //   2. Checks the hand-written exit codes and flags of src/data/site.js against
 //      the executable's sources: the live exit codes of the BeersExitCode enum
 //      (beers/app/run_steps.h), and each flag and its default in the --help text
@@ -108,22 +109,23 @@ const drift = [...new Set([...Object.keys(preset), ...Object.keys(column)])]
 if (drift.length) throw new Error(`literature preset and solver_options.md disagree: ${drift.join("; ")}`);
 writeFileSync(join(gen, "options.json"), JSON.stringify(options, null, 1));
 
-// The other Beers options (numbers, strings, the verbose log): the table
-// "HiGHS options added by the fork", which TestFeatureControls checks
-// against the option records.
-{
-  const head = "\n## HiGHS options added by the fork";
+// The options with a value: the tables "HiGHS options added by the fork"
+// (the Beers settings: numeric limits, named strategies, the verbose log)
+// and "Built-in solver options", which TestFeatureControls checks against
+// the option records.
+function valueTable(section, prefix, file, minimum) {
+  const head = `\n## ${section}`;
   const at = doc.indexOf(head);
-  if (at < 0) throw new Error("solver_options.md: no '## HiGHS options added by the fork' section");
+  if (at < 0) throw new Error(`solver_options.md: no '## ${section}' section`);
   const stop = doc.indexOf("\n## ", at + 5);
   const table = doc.slice(at, stop < 0 ? undefined : stop);
-  const settings = [];
+  const rows = [];
   for (const line of table.split("\n")) {
-    if (!line.startsWith("| `bilevel_")) continue;
+    if (!/^\| `[A-Za-z0-9_]+` \|/.test(line) || line.startsWith("| `bilevel_") !== (prefix === "bilevel_")) continue;
     const cells = splitRow(line);
     if (cells.length < 5) throw new Error(`solver_options.md: short row: ${line.slice(0, 80)}`);
     const [name, type, def, range] = cells.map(plain);
-    settings.push({
+    rows.push({
       name,
       type,
       default: def,
@@ -131,9 +133,12 @@ writeFileSync(join(gen, "options.json"), JSON.stringify(options, null, 1));
       summary: firstSentence(plain(cells[cells.length - 1])),
     });
   }
-  if (settings.length < 5) throw new Error(`solver_options.md: parsed only ${settings.length} other options`);
-  writeFileSync(join(gen, "settings.json"), JSON.stringify(settings, null, 1));
+  if (rows.length < minimum) throw new Error(`solver_options.md: parsed only ${rows.length} rows of '${section}'`);
+  writeFileSync(join(gen, file), JSON.stringify(rows, null, 1));
+  return rows;
 }
+const settings = valueTable("HiGHS options added by the fork", "bilevel_", "settings.json", 5);
+const builtin = valueTable("Built-in solver options", "", "builtin.json", 40);
 
 /* ---------- 2. exit codes and flags ---------- */
 // The Tap list's flag and exit-code tables are hand-written; the solver's source is the truth:
@@ -266,7 +271,7 @@ rmSync(synthDir, { recursive: true, force: true });
 if (realRuns.length === 0) writeSynthetic(synthDir);
 
 console.log(
-  `prepare: ${options.length} options, ${Object.keys(taps).length} curated; ${releases.length} releases in CHANGELOG.md; ` +
+  `prepare: ${options.length} options, ${settings.length} settings, ${builtin.length} built-in, ${Object.keys(taps).length} curated; ${releases.length} releases in CHANGELOG.md; ` +
     (realRuns.length ? `${realRuns.length} benchmark run files` : "no benchmark runs yet, synthetic data written"),
 );
 

@@ -20,7 +20,7 @@ npm run preview    # serves dist/
 
 | Page | Source |
 |---|---|
-| Tap list, `llms.txt` options | `beers/docs/solver_options.md` (feature-control table), parsed at build time by `scripts/prepare.mjs`; reader-facing notes in `src/data/taps.js` |
+| Tap list, `llms.txt` options | `beers/docs/solver_options.md`, parsed at build time by `scripts/prepare.mjs`: the feature-control table (the switches on tap, with the reader-facing notes of `src/data/taps.js`), the table "HiGHS options added by the fork" (the settings with a value) and the table "Built-in solver options" |
 | Brewing history | `data/runs/<set>/<tag>.json`, one file per instance set and release ([format](data/README.md)); the releases and their dates come from the released sections of `CHANGELOG.md`, parsed at build time by `scripts/prepare.mjs`; the tasting notes are hand-written in `src/data/notes.js`, solver changes only (the build fails if a released tag has no entry); how each set's instances were chosen in `src/data/sets.js` |
 | How it's brewed | `src/data/brewed.js`, a condensed version of `beers/docs/solver_flow.md`; change both together |
 | Spilled batches, flags, exit codes | `src/data/site.js` |
