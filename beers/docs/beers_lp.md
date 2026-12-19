@@ -17,28 +17,22 @@ answered by the engine as the object's own simplex solver, or left
 unanswered; no solve enters the built-in simplex. The engine is the
 default simplex solver (`bilevel_simplex_solver=beers-lp`;
 `bilevel_simplex_solver=highs` builds every LP without a class and the
-built-in simplex in every object). Until 2026-11-25 the routes sat in a
-composite LP backend (`BeersLpBackend`) over the HiGHS adapter of the
-former LP interface (both deleted; every LP is now a solver object of its
-own); this document's
-"solver object" or "solver object's own solve" is the object's own solve, and
-"the composite" in the history below names those routes. The routes
-block's row `engine simplex in solver objects` counts the object's own
+built-in simplex in every object). In this document "solver object's own
+solve" is the object's own solve, which the routes leave a request to. The
+routes block's row `engine simplex in solver objects` counts the object's own
 engine solves.
 
-Whole-solver effect, last accepted campaign `f90c65149` (300 s, `-j 1`):
+Whole-solver effect, campaign `f90c65149` (300 s, `-j 1`):
 HiGHS simplex / Beers LP total 1.214 espresso (155 instances), 1.277 lungo (264);
-B&B 1.202 / 1.252; solved 140 / 155 and 244 / 264; 0 wrong results. The
-later rounds kept every tree of their identity panels, except that the
-smaller tallied objects of the squashed PR #49 review fixes move
-memory-bound runs (ic97 seed 0); the adapter and engine structure refactor
-is bitwise the review fixes' tree on 60 cells and cost a measured 0.9 % B&B
-(36 cell-seeds, geomean 1.0088, no cell worse than 1.03), which the timing
-recovery round (2026-11-13) recovered bitwise (B&B 0.991 against the
-structure refactor's tree on the same panel, every
-tree identical) with two call-path levers: the `-Bsymbolic-functions` link
-of `libbeers` and the forced-inline loop steps of `DualSimplex::iterate`
-(platform notes in section 10; engine side in
+B&B 1.202 / 1.252; solved 140 / 155 and 244 / 264; 0 wrong results. A
+change of the size of a tallied object moves memory-bound runs (ic97 seed
+0), since the memory tally counts `sizeof` of the objects. The split of the
+adapter and the engine into their units keeps every tree on 60 cells; with
+out-of-line calls it costs 0.9 % B&B (36 cell-seeds, geomean 1.0088, no
+cell worse than 1.03), and two call-path levers take that back (B&B 0.991
+against the out-of-line form on the same panel, every tree identical): the
+`-Bsymbolic-functions` link of `libbeers` and the forced-inline loop steps
+of `DualSimplex::iterate` (platform notes in section 10; engine side in
 [beers_lp_design.md, section 13](beers_lp_design.md#13-files)).
 
 Where the rest lives:
@@ -53,14 +47,13 @@ Where the rest lives:
 This document is the adapter's design and contract, the reasons for the
 engine's design choices, and the invariants with the tests that pin them.
 A measured fact that justifies a choice is stated once, with its number and
-the round (R*n*), milestone (M*n*), audit step (A*n*) or campaign that
-produced it. The round reports and run logs are kept with the evaluation
-repository and are not part of this repository.
+the setup or campaign that produced it. The run logs are kept with the
+evaluation repository and are not part of this repository.
 
-> **Internal relaxation.** `mip-lp` (`-r mip-lp`) here is internal and experimental: since
-> 2026-11-26 (issue #105) it runs only with `BEERS_ALLOW_MIP_LP=1`
-> ([solver_options.md](solver_options.md#diagnostics-and-internal-transport)). The
-> runs of it recorded in this file predate the switch; to repeat one, set it.
+> **Internal relaxation.** `mip-lp` (`-r mip-lp`) here is internal and experimental: it
+> runs only with `BEERS_ALLOW_MIP_LP=1`
+> ([solver_options.md](solver_options.md#diagnostics-and-internal-transport)); to repeat
+> a run of it recorded in this file, set it.
 
 ## 1. Architecture
 
@@ -122,7 +115,7 @@ Rules of the layering:
   basis with `exact = false` (a restart's root basis, the dual vertex
   search's pivot basis) is still repaired by the solver object, as on
   its own: at `setBasis` the routes cannot tell whether the next solve
-  is theirs, and routes that take nothing must behave as the object alone
+  is theirs, and routes that take nothing must behave as the object alone.
   Unit case
   `singularBasisToEngine` in `beers-test-lp-node-lp`.
 - The solver object needs the engine for nothing; the engine needs the
@@ -210,29 +203,28 @@ engine answers.
   block route (`bilevel_node_lp_padm_blocks`), are solver options (feature
   controls): `on` / `off`, set with `-o`, an options file or the C++ API,
   read from the options of the model the LP serves, and inert with
-  `bilevel_simplex_solver=highs`. The other routes had controls of their
-  own during the engine's rollout; they were removed on 2026-11-30, when
-  their off side had become the engine without routes.
+  `bilevel_simplex_solver=highs`. The other routes have no control of
+  their own: their off side is the engine answering the same solves
+  without a route.
 - The probe-route rules ask the LP's backend first (`routesHints`):
   without the routes the route and its mechanics are off without any
   environment setting.
 - Integer-branching trees, sub-MIP trees and their strong branching have
-  a route again (section 4.2, integer-tree route); an earlier one was measured neutral at campaign scale (campaign
-  `64a9de5ec`: within 1 % on both families) against the tuned HiGHS LP
-  solver and removed. Heuristic dives and the neighbourhood search have a
-  route (section 4.2, dive route). The root re-solves have a route again
-  (section 4.2); an earlier one, measured against the tuned solver (root
-  seconds geomean 1.002), was removed in October 2026.
-- Two prototype engines (a dense tableau and a LAPACK-anchored revised
-  simplex) were measured slower than this engine and removed (solver_options'
-  Removed options).
+  a route (section 4.2, integer-tree route), heuristic dives and the
+  neighbourhood search have one (section 4.2, dive route), and so do the
+  root re-solves (section 4.2). Against a tuned HiGHS LP solver, an
+  integer-tree route measured neutral at campaign scale (campaign
+  `64a9de5ec`: within 1 % on both families) and a root re-solve route
+  measured root seconds geomean 1.002.
+- Two other engine designs (a dense tableau and a LAPACK-anchored revised
+  simplex) measured slower than this engine (solver_options' Removed
+  options).
 - `kLpHintNoQualityMeasures` lets a lane skip its O(n + m) infeasibility
   measures (bitwise).
 
-**Engine versus search policy.** Relative to `feat/bilevel-landing` the
-branch changes two search-policy rules, the probe's decision-value gate and
-its converged-miss cap-out, both on the engine route only. The inventory of
-both classes and the evidence are in
+**Engine versus search policy.** Two search-policy rules act on the
+engine route only: the probe's decision-value gate and its converged-miss
+cap-out. The inventory of both classes and the evidence are in
 [solver_options.md](solver_options.md#engine-choice-vs-search-policy-audit-item-7-2026-10-23).
 An engine-only comparison is the default with and without
 `bilevel_simplex_solver=highs` (the two probe-route rules are inert with the
@@ -252,7 +244,7 @@ this section gives the choice behind each and the number that decided it.
   (engine section 6).
 - The cleanup lane runs the approximate update (no tau FTRAN) on its warm
   solves. Its
-  iterations are cheap (2-3.5 us on 26-89-row LPs, 2026-10-25) and a dual pivot
+  iterations are cheap (2-3.5 us on 26-89-row LPs) and a dual pivot
   there is mostly fixed sparse-machinery cost: 5.4k cycles at m = 26. Its
   cold solves and the rest of a warm solve that turns out long run the
   exact update (`Request::exactWeightsAfter`, section 4.3): over many
@@ -277,7 +269,7 @@ this section gives the choice behind each and the number that decided it.
   129250 x 136737, 129135 single-entry columns, 116644 rows infeasible at
   slack): 112776 swaps, then 13055 iterations, 18 s, against 610891
   iterations, 873 s without the crash (the standard dual simplex behind
-  its presolve 121732, 67 s; 2026-11-24). An LP with a cost keeps the
+  its presolve 121732, 67 s). An LP with a cost keeps the
   slack start.
 
 ### 2.2 Ratio test: Harris with bound flipping
@@ -289,14 +281,14 @@ this section gives the choice behind each and the number that decided it.
   takes the fewest column entries within 10 % of the largest |alpha|
   (`DualSimplex::chooseColumn`), and the tie ladder is skipped in an
   iteration whose step is pinned at zero by at most 32 free columns
-  (`tiePinnedGate`, `tiePinnedMaxFree`; 2026-10-21); smaller LPs whose warm
+  (`tiePinnedGate`, `tiePinnedMaxFree`); smaller LPs whose warm
   solves need the ladder lose with the gate.
 - Tie ladder: after 3 zero dual steps (`perturbAfterDegenerate`) tied candidates
   get cost shifts of 100 tolD (30 on LPs past the perturbation size gate,
   `kPerturbScaleLarge`); no ladder in a solve that took the entry
   perturbation with at least 10 primal infeasibilities at entry
   (`tiePerturbedMinInfeas`).
-- The 2026-10-21 tie-ladder and dense-path variants are in
+- Tie-ladder and dense-path variants that measured worse are in
   [measured negatives](measured_negatives.md).
 
 ### 2.3 Entry perturbation, cost shifts and primal cleanup
@@ -307,8 +299,8 @@ this section gives the choice behind each and the number that decided it.
   finite lower bound. The full entry perturbation is what keeps the pair
   trees small: the lazy, nonbasic-only and infeasibility-gated forms grow
   them (12-instance panel B&B 1.10-1.36, general30 / lseu / ic97 nodes
-  1.3-4x, 2026-10-23). Against the removed native-derived recipe (14 instances x
-  5 seeds, A3) the shipped form is B&B 1.056, Koberstein's published sign
+  1.3-4x). Against a native-derived recipe (14 instances x
+  5 seeds) the shipped form is B&B 1.056, Koberstein's published sign
   with his density weights 1.316, the shipped sign with density weights
   1.128.
 - **Sign on costed boxed columns**: a boxed column with a negative cost
@@ -318,8 +310,8 @@ this section gives the choice behind each and the number that decided it.
   root: 393-409 fractional integer columns with the lower-bound sign,
   0-5 with this one (seeds 0-3); ic97_potential_0_100 `-r lp-lp` solves
   11 of 12 seeds within 300 s with it against 7 of 12 without, at 0.59x
-  the synthetic ticks (2026-11-24; seeds 0-3 alone had shown it slower at
-  2 of 4, the pure-pair tree lottery).
+  the synthetic ticks (seeds 0-3 alone show it slower at 2 of 4, the
+  pure-pair tree lottery).
 - **Seed**: the run's `random_seed` (`--seed`, through `LpSettings` /
   `LpSolveDefaults`) salts the perturbation's magnitudes, the ratio test's
   tie-break and the engine's random draws (repair margin, tie ladder, stall
@@ -330,20 +322,20 @@ this section gives the choice behind each and the number that decided it.
 - **Size gate**: no entry perturbation on LPs with at least 5000 rows
   (`Config::perturbMaxRows`): node solves 33-45 % faster on sp97ar /
   sp98ic / h80x6320d, panels B&B 0.945-0.969, neos-686190 0.626 on 5 / 5
-  seeds; the loss is cmflsp50 (nodes 0.673, gap 0.314 -> 0.308 %) (2026-10-25).
+  seeds; the loss is cmflsp50 (nodes 0.673, gap 0.314 -> 0.308 %).
 - **Free-column rule**: an LP whose free structurals are at least 2.5 % of
   its columns and at least 100 is unperturbed from the load on
-  (`perturbFreeShare`, `perturbFreeMin`; 2026-10-19). The per-solve form of the rule
+  (`perturbFreeShare`, `perturbFreeMin`). The per-solve form of the rule
   moved trees and is not used.
 - Not on cold solves (restores by refactor or exchange): it doubled the
   cold-restore iterations without changing node counts. The cleanup lane
   perturbs only LPs with at least 1000 rows (`kLanePerturbRows`, on warm and
   cold solves;
-  replay: +5-10 % us per call below, 2026-10-20).
+  replay: +5-10 % us per call below).
 - Wrong signs the perturbation creates are repaired by cost shifts only,
   landing at (1 + u) 0.1 tolD on the feasible side
   (`kShiftMarginScale`), never by flipping a boxed column across
-  its range (2026-10-19).
+  its range.
 - **Shift removal and primal cleanup**: at optimality every shift is
   removed and d updated; remaining dual infeasibilities go to primal phase
   2 (solves with cost edits) or a Dantzig cleanup. Unboxed nonbasics
@@ -355,25 +347,25 @@ this section gives the choice behind each and the number that decided it.
   bound perturbation ends the stall (neos-4387871-tavua_0_100 `-r lp-lp`:
   a node LP's cleanup reached the optimum's objective within 100 pivots and
   then circled the degenerate vertex to the 10k iteration limit, which sent
-  the node LP to the interior point recovery; 2026-11-24).
+  the node LP to the interior point recovery).
 - **Primal phase 2**: Devex reference weights, Harris with flips, lazy
   bound perturbation after 3 zero steps (100 tolP, `primalPerturb`),
   exact or approximate DSE following the dual loop's mode. Its kernels run a
   branch-free ratio pass while the sign changes along alpha exceed 0.4 per
-  entry (2026-10-31: lane us per call 0.977, air05 / eilB101 B&B 0.983 / 0.984,
+  entry (lane us per call 0.977, air05 / eilB101 B&B 0.983 / 0.984,
   bitwise).
 - **Primal phase 1** (`Method::kPrimal` from a primal infeasible state,
   `PrimalPhase1.cpp`): the composite sum of the basics' violations with a
   piecewise-linear ratio test that lets violating basics pass through their
   violated bound; Infeasible only with a ray passing the tolP-relaxed Farkas
-  test. No route issues it yet: the cleanup lane's cold primal start uses
+  test. No route issues it: the cleanup lane's cold primal start uses
   `Method::kPrimalIfFeasible` (phase 2 from a feasible vertex, else dual).
   [beers_lp_design.md 7.1](beers_lp_design.md).
-- The node-route cleanup after shift removal costs 18-28 % of B&B on the
-  OR 0.50 cells (the 2026-10-31 B&B anatomy); the levers that remove it move
-  trees and failed their
-  panels (2026-10-31), what fixed it is the start (section 5.2) and the phase-1
-  side (2.4).
+- Without the start of section 5.2 and the phase-1 side of 2.4, the
+  node-route cleanup after shift removal costs 18-28 % of B&B on the OR
+  0.50 cells (B&B anatomy); the levers that remove the cleanup itself move
+  trees and lose their panels, while the start and the phase-1 side remove
+  its cost.
 
 ### 2.4 Dual phase 1
 
@@ -389,22 +381,20 @@ this section gives the choice behind each and the number that decided it.
   2946 dual infeasibilities to the primal cleanup and the solve to two
   stall declines and the recovery chain (58094 iterations, 9.9 s, in the
   node configuration); phase 1 answers it in 3097 iterations, 0.37 s (the
-  standard dual simplex from the same basis 3570, 0.58 s; 2026-11-24).
+  standard dual simplex from the same basis 3570, 0.58 s).
 - The phase-1 side is the auxiliary problem (Fourer 1994; Koberstein,
   section 4.2.1, free box F = 1e4, `kPhase1FreeBound`) by default
   and the artificial box (M = 1000 max|x|) on the pair-tree node workspace
   below 10000 rows (`phase1ArtificialBox`, set by the adapter): there the
   wrong signs reaching a phase 1 are a few unfixed columns, which the box
-  finishes in 111 iterations at 58k cycles against 265 at 63k (OR10x500,
-  2026-11-01; OR cells B&B 0.908 on top of the start rule then in place, every OR
-  cell faster).
+  finishes in 111 iterations at 58k cycles against 265 at 63k (OR10x500;
+  OR cells B&B 0.908 on top of the start rule, every OR cell faster).
   The cleanup lane keeps the auxiliary problem (mod010: same cycles, moved
   tree).
 - On LPs with at least 10000 rows (`phase1LargeRows`) every large
   wrong sign runs the auxiliary phase 1 with every free column boxed
   (`phase1FreeBox` 2), and a phase 1 cut by a limit resumes at the
-  next warm solve (2026-10-21: capped probe sides never reach the adaptive
-  choice).
+  next warm solve (capped probe sides never reach the adaptive choice).
 - Artificial bounds are released before any return and never checkpointed.
 
 ### 2.5 Scaling and original-unit checks
@@ -414,8 +404,7 @@ this section gives the choice behind each and the number that decided it.
   max(0.3 x n, 200) entries, at least 8 rows, at most 0.1 of the rows;
   `kDenseRow*` in `LpData.cpp`) is left out of the passes and scaled by its
   largest entry afterwards (a centred exponent put entries of about 1e3
-  into most columns, which the LU's threshold pivoting then prefers;
-  2026-10-20).
+  into most columns, which the LU's threshold pivoting then prefers).
 - Tolerances are per variable (tolP / scale_j, tolD x scale_j), so every
   check is the same absolute tolerance in original units; every export is
   in original units, and exports multiply by the inverse scale where 2^-k is
@@ -438,13 +427,13 @@ this section gives the choice behind each and the number that decided it.
   declining with drift; the unchanged verification decides, a third failure
   declines ([design, section 9.1](beers_lp_design.md#91-optimal)). On 92
   dumped node LPs of mine-166-5_0_100 that the pair tree declined with
-  drift, a fresh engine declined 27 before and none after, with all 92
+  drift, a fresh engine without the switch declines 27 and with it none, with all 92
   objectives within 2e-14 relative of the native solver's.
 - Full reduced-cost passes run row-wise when the rows with y_i != 0 hold at
   most 0.3 of nnz(A) (`kRowwiseDualFraction`).
 - The O(n + m) scans (exit scan, shift removal, repairs, `dualFeasible`)
   prefilter 64 variables at a time to the wrong-signed candidates (exit scan
-  sp98ic 112 -> 20 us, 2026-10-25; bitwise).
+  sp98ic 112 -> 20 us; bitwise).
 
 ### 2.7 Certificates
 
@@ -454,8 +443,8 @@ this section gives the choice behind each and the number that decided it.
   check against a finite target takes L(y) of the BTRAN y unrefined and
   refines only when that y has no finite bound (`lagrangianBoundFrom`); a
   failure estimate from the maintained reduced costs skips full checks
-  predicted to fail (`cutoffPredictedBelow`). The node-route cutoff-proof
-  study (2026-10-31): B&B 0.987, h80x6320d
+  predicted to fail (`cutoffPredictedBelow`). Measured on the node route:
+  B&B 0.987, h80x6320d
   0.897, 0 wrong statuses; claims identical, their last bits differ. The
   c^T x screen runs every iteration; failed full checks back off
   geometrically up to 32 iterations (`kCutoffBackoffCap`).
@@ -476,9 +465,9 @@ this section gives the choice behind each and the number that decided it.
     most 2 steps (`refineRayColumn`, `kMaxRayRefines`); a refined ray
     without residue is exact as well.
   - *Tolerance claim, the last resort after the recovery chain*
-    (`Result::proof = tolerance`, `recovery = kStandalone`; owner decision
-    2026-11-24 on tolerance claims where no exact proof exists, applied to
-    Unbounded as to Infeasible). A ray, refined or not, whose every row
+    (`Result::proof = tolerance`, `recovery = kStandalone`; a tolerance-based
+    claim is allowed where no exact proof exists, for Unbounded as for
+    Infeasible). A ray, refined or not, whose every row
     residue s_i (exact sign towards a finite side) satisfies
     |s_i| <= gamma_k sum_j |a_ij r_j|, with k the row's terms on the ray's
     support and gamma_k = k u / (1 - k u) (u = 2^-53; the sum's own
@@ -488,7 +477,7 @@ this section gives the choice behind each and the number that decided it.
     basis installed afresh (no dual repair), its point checked feasible
     again, and the solve answered Unbounded with the ray. With
     `Config::toleranceClaim` off, or without `recoverDeclines`, it
-    declines as before (`unproven_unbounded`).
+    declines (`unproven_unbounded`).
   - *What it proves.* Structural signs and the cost sign are exact, so
     the only defect is the rows' residues. Moving each residue onto its
     row's coefficients on the support, a_ij' = a_ij - s_i |a_ij r_j| /
@@ -500,7 +489,7 @@ this section gives the choice behind each and the number that decided it.
     LP as given, as at an exact claim. It is not a proof for the LP as
     given: a bounded LP whose recession cone opens only under a change of
     its coefficients of that size would be claimed.
-  - *Measured* (2026-11-26): gas11 (`third_party/highs/check/instances`, costs up to 2e10).
+  - *Measured* on gas11 (`third_party/highs/check/instances`, costs up to 2e10).
     The dual path declines (`dual_infeasible_after_shift`); the primal
     retry's phase 2 meets an unblocked ray whose residues on 33 equality
     rows are 1e-18 to 1.4e-15 of their rows' magnitudes (a row
@@ -537,14 +526,14 @@ iterations, bounds, probe fingerprint) on seed panels:
 - one fused Optimal-exit scan that also carries the dual infeasibility
   measure to the caller; the dual repair after cost edits visits only the
   edit candidates when the previous exit was clean; the final
-  `dualFeasible()` is implied by a clean shift removal (2026-10-25: sp98ic lane
+  `dualFeasible()` is implied by a clean shift removal (sp98ic lane
   solve 0.74);
 - the entry perturbation visits only columns with a nonzero magnitude, the
-  polish check only the dirty basics (2026-10-25: sp97ar 0.980 B&B);
+  polish check only the dirty basics (sp97ar 0.980 B&B);
 - the eta BTRAN skips slots whose result stays zero, slot arrays keep their
-  size across epochs, the update loops accumulate in registers (2026-10-25);
+  size across epochs, the update loops accumulate in registers;
 - the compact and Forrest-Tomlin solves fold their clears into the copy
-  loops, one expansion loop per mode (2026-10-30: B&B 0.998; every mode at its
+  loops, one expansion loop per mode (B&B 0.998; every mode at its
   bitwise floor).
 
 ### 2.9 Sources
@@ -568,19 +557,20 @@ comparing its pivot paths with the native solver on the same records.
 - **Recipes adopted as published.** Entry perturbation magnitude
   `100 eps_D + psi |c_j|` (psi = 1e-5), randomised `0.5 (1 + mu_j)`, clamped
   by powers of 10 (Koberstein 2005, eq. 6.36, 6.39, 6.40); the auxiliary
-  phase 1's free-variable weight 1e4 (eq. 4.8). Measured against the removed
+  phase 1's free-variable weight 1e4 (eq. 4.8). Measured against a
   native-derived recipe: B&B 1.056 on 14 instances x 5 seeds, of which
-  1.03-1.05 is re-seeding alone (A3).
+  1.03-1.05 is re-seeding alone.
 - **Own measured choices.** The perturbation's sign (towards the finite
   lower bound: the perturbed optimum selects the optimal-face vertex with
   least multiplier mass), what and when to perturb (above), the shift
   margin, the adaptive phase 1, the Harris ramp, the refactor cost rule.
 - **Modelled on the native solver's observed outcome (no code or
-  constant).** Shift-only repair of perturbation wrong signs (2026-10-19), the
-  free-column rule (2026-10-19), phase-1 re-entry after a limit (2026-10-21).
-- **Removed reproductions** (A3): the native cost-perturbation base and
+  constant).** Shift-only repair of perturbation wrong signs, the
+  free-column rule, phase-1 re-entry after a limit.
+- **Native reproductions not used**: the native cost-perturbation base and
   sign, the large-alpha fallback, the candidate threshold ramp, a six-pass
-  2^±20 scaling replica, the phase-1 free box 1000.
+  2^±20 scaling replica, the phase-1 free box 1000 (the native-derived
+  recipe measured above).
 
 ## 3. The factor
 
@@ -593,15 +583,15 @@ Mechanisms: [beers_lp_design.md, sections 3-5](beers_lp_design.md#3-basis-repres
   tail past 35 % density; a singular minor is repaired with logicals.
 - The build keeps grow-only L / U entry files, locates L rows by vector
   search on long columns, and skips row singletons whose threshold test
-  failed while their column is unchanged (2026-11-01, bitwise: build share of B&B
+  failed while their column is unchanged (bitwise: build share of B&B
   OR10x500 9.19 -> 6.93 %, panel 0.993; a shadow build compared 177354
   builds bit for bit).
 - Released epochs return to a per-factor pool of 8 (`BasisFactor::EpochPool`):
-  40 % of mod010's node builds ran on a new allocation before (2026-10-31, panel
+  without it 40 % of mod010's node builds run on a new allocation (panel
   0.994, bitwise). The input pass prefetches the basic column eight ahead.
 - The Markowitz order is not reproducible from the previous factor
-  (identical pivot prefix 2-15 % of k), so symbolic reuse is not bitwise and
-  was not built (2026-10-31).
+  (identical pivot prefix 2-15 % of k), so symbolic reuse would not be
+  bitwise and is not built.
 
 ### 3.2 Eta file and epochs
 
@@ -614,14 +604,14 @@ Mechanisms: [beers_lp_design.md, sections 3-5](beers_lp_design.md#3-basis-repres
   lane. Forcing full etas cut node cycles per iteration on every compact
   instance (OR30x100 49.9k -> 40.7k); seed panel B&B 0.986, OR30x100 0.883,
   OR10x250 0.926; the lane's compact epochs stay (full there: cap6000-0.9
-  1.070, ic97 1.163, 2026-10-30).
+  1.070, ic97 1.163).
 - **Forrest-Tomlin** replaces either when the moving averages of storage
   ratio and eta share say so (enter at ratio >= 8 and share >= 0.10, leave
   below 4 or 0.05, decided after 16 updates and 16 shadow samples), or
   before the first decision when k >= 15000 (`Tolerances::ftLargeMinor`). Forced on
-  or off it loses (enigma-0.9 1.21, ic97 1.75 on; neos-686190 1.16 off; 2026-10-30).
+  or off it loses (enigma-0.9 1.21, ic97 1.75 on; neos-686190 1.16 off).
 - The eta row index is one 64-byte-aligned pool of 16-byte entries with
-  per-epoch 32-bit generations (2026-10-25: eta update 0.49-0.85x per pivot on the
+  per-epoch 32-bit generations (eta update 0.49-0.85x per pivot on the
   small LPs, bitwise).
 - Every slot carries a serial; `restore(mark)` is valid iff the epoch and
   the slot's serial match, and truncates in O(t) (engine section 5).
@@ -629,24 +619,24 @@ Mechanisms: [beers_lp_design.md, sections 3-5](beers_lp_design.md#3-basis-repres
 ### 3.3 Refactor triggers
 
 - The 64-update cap (`Tolerances::maxUpdates`), eta work beyond 2 (F +
-  nnz(A[:,S])), a row-index pool beyond 16 (F + m) (the λ-cleanup residuals
-  round, 2026-10-24, panel 2: total 0.983, ic97 0.80, no instance losing on 4
+  nnz(A[:,S])), a row-index pool beyond 16 (F + m) (measured on a
+  λ-cleanup panel: total 0.983, ic97 0.80, no instance losing on 4
   or more seeds), accuracy failures, rejected update pivots, deferred-row
   activation.
 - **Past the cap**: an FT or full epoch whose build part of R is at least
   3e6 units (`Tolerances::extendMinBuild`) runs up to 256 updates
   (`extendMaxUpdates`) while the cost rule kappa (t S_t - P_t)
-  >= R is not due (2026-10-20). Below that gate, builds of at least 2.5e5 units
+  >= R is not due. Below that gate, builds of at least 2.5e5 units
   (`Tolerances::extendRelativeFloor`) run on while kappa (t S_t - P_t) <
   min(1, (t / 64)^2 / 16) B (`BasisFactor::extendPastCap`):
   h80x6320d nodes 1.239, cmflsp50 1.160, nursesched-medium 1.125 on 5 / 5
-  seeds; the floor keeps cap6000, mod010, OR10x500 and interKP on the cap
-  (2026-10-31). Past the cap fresh values still run every 64 iterations, so a
+  seeds; the floor keeps cap6000, mod010, OR10x500 and interKP on the cap.
+  Past the cap fresh values still run every 64 iterations, so a
   longer epoch saves the build, not the whole R.
 - `Checkpoint::sinceFresh`: an activation counts the checkpoint's own
   iterations since fresh values for an epoch past the cap (without it every
-  solve after a restore ran fresh values; sp98ic lost more than the saved
-  builds, 2026-10-31).
+  solve after a restore runs fresh values, and sp98ic loses more than the
+  saved builds).
 - Drift measured at a refactor only asks for fresh values.
 - **FT stability limits** (`BasisFactor::refactorReason`): bordering growth,
   dead base entries, a row-eta multiplier above 1e4, and the running
@@ -654,22 +644,22 @@ Mechanisms: [beers_lp_design.md, sections 3-5](beers_lp_design.md#3-basis-repres
   neos-1337307's node FT epochs (mean 30.5 updates) and 89 % of
   OR10x500-0.50_2's; switched off it saves neos-1337307 14 % of its engine
   time but costs OR10x500 6.5 %, and neither it nor a fill-read extension
-  past the cap clears the c-mech rule (2026-11-15, `measured_negatives.md`).
+  past the cap clears the c-mech rule (`measured_negatives.md`).
 
 ### 3.4 Checkpoints and epoch sleep
 
 - **Lean checkpoints** (engine section 11): head, statuses, x, d, DSE
   weights, the shift, wrong-sign and infeasibility lists, plus a factor
-  mark; 17 (n + m) + 12 m bytes instead of 45 (n + m) + 21 m (M4f); the
+  mark; 17 (n + m) + 12 m bytes instead of 45 (n + m) + 21 m; the
   restored state is bitwise the saved one.
 - **Shared checkpoints**: a state reached from its base only by zero-pivot
   solves shares the base and is restored by a full bound diff; copying
   instead costs 1.2-2.2x checkpoint bytes (cap6000 60 s: 1.8 -> 4.0 GB,
-  -33 % nodes; M4, 2026-10-19).
+  -33 % nodes).
 - **Copy cost**: the bound / cost difference lists are kept incrementally
   from the variables any writer touched since the last checkpoint
   (`noteBoundCost`), and copies of at least 256 KB use non-temporal stores
-  (2026-10-31: checkpoint cycles sp97ar 4.89 -> 1.60 G, panels 0.992 and 0.995,
+  (checkpoint cycles sp97ar 4.89 -> 1.60 G, panels 0.992 and 0.995,
   bitwise, 551k shadow-checked checkpoints). 97-99 % of the sp9x copies are
   never read, but which ones is not visible to the backend.
 - **Epoch sleep**: a retired epoch still pinned by checkpoints sleeps at the
@@ -678,7 +668,7 @@ Mechanisms: [beers_lp_design.md, sections 3-5](beers_lp_design.md#3-basis-repres
   every buffer's capacity recorded; it wakes into buffers of exactly those
   capacities, unfilled, so every later growth, solve and byte count is that
   of an epoch that never slept. The byte figures the bounds read count it
-  awake (`FactorEpoch::bytes()`), `residentBytes()` is what is held. 2026-11-12:
+  awake (`FactorEpoch::bytes()`), `residentBytes()` is what is held. Measured:
   bitwise on every panel run; max RSS sento1 587 -> 342 MB, pb6 531 -> 293;
   17-19 us per sleep, 14-25 us per wake (0.13-0.47 % of B&B). Bounds on the
   resident bytes instead move trees (B&B 1.009-1.022).
@@ -719,8 +709,7 @@ Mechanisms: [beers_lp_design.md, sections 3-5](beers_lp_design.md#3-basis-repres
   report counts `native_starts` and `slack_starts`. On the 434 set at
   300 s the starts change 18 of the 355 trees solved by both sides (16
   general instances, air04-0.1 and interKP-500-100-1-6); total time 0.997,
-  B&B 0.998, no family above 1.001, 356 against 355 solved (mod010-0.5)
-  (2026-11-21).
+  B&B 0.998, no family above 1.001, 356 against 355 solved (mod010-0.5).
 - **Edit log.** Bound edits fill a `DirtySet`, so a warm solve touches only
   the edited indices; a state reached by a restore takes the edits since its
   epoch from the edit history, else (older than the log, a native solve in
@@ -730,7 +719,7 @@ Mechanisms: [beers_lp_design.md, sections 3-5](beers_lp_design.md#3-basis-repres
   snapshot that shares its base after zero-pivot solves reverts to the
   base's bounds and moves it). Likewise the cached status hash
   (`BeersLpNodeState::basisHash`) is keyed on the engine's `statusMark()`
-  (moved by a solve and a row event; 2026-11-14, a squashed PR #49 review item).
+  (moved by a solve and a row event).
 - **Basis tags.** `getBasis()` tags the basis with `{serial, generation}` in
   the `LpBasis` payload slot (it survives the tree's basis round trip;
   native ignores it). `setBasis()` (`BeersLpRoute::restore`) resolves, in order:
@@ -753,24 +742,23 @@ Mechanisms: [beers_lp_design.md, sections 3-5](beers_lp_design.md#3-basis-repres
 - **Exports.** `resolveLp` reads the primal vectors and owes the dual export
   (`deferDualExport`); an owed export is filled by its first reader, by
   `getBasis`, and in any case before the engine stops being live, so every
-  dual vector read is the export of the live state (2026-10-25, bitwise).
-  `getBasis` takes a fixed variable's side from that export (2026-10-25). Fixed
+  dual vector read is the export of the live state (bitwise).
+  `getBasis` takes a fixed variable's side from that export. Fixed
   columns' reduced costs are summed row-wise over the rows with y_i != 0
   when the fixed columns hold at least 2x those rows' nonzeros and the last
   export's fixed part held at least 4 m nonzeros (`exportFixedRowwise`;
-  2026-10-30: sp98ic nodes at 300 s 1.180x, sp97ar 1.085x, bitwise). Mutable value
+  sp98ic nodes at 300 s 1.180x, sp97ar 1.085x, bitwise). Mutable value
   and dual access hands out an export buffer; the engine's x and d stay.
   Export buffers of destroyed or released engines return to a workspace
   pool of 32, which hands them only to an export of exactly their capacity
   (so the engine's counted bytes are those of a fresh buffer). Only buffers
   of the live column or row count are pooled, a full pool trades a stale
-  one for a fitting one, and a miss drops the stale ones (2026-11-15: after row
-  events the row-sized buffers of the earlier row set never matched again
-  and filled the pool, so 75-95 % of the export allocations on cap6000,
-  pg5, ic97, lseu and sp97ar were fresh allocations with a zero
-  fill). An infeasible solve copies the workspace's ray entries straight
+  one for a fitting one, and a miss drops the stale ones (otherwise, after
+  row events, the row-sized buffers of the earlier row set never match
+  again and fill the pool, and 75-95 % of the export allocations on cap6000,
+  pg5, ic97, lseu and sp97ar are fresh allocations with a zero fill). An infeasible solve copies the workspace's ray entries straight
   (`DualSimplex::farkasRayEntries`) instead of through a dense m-vector.
-- **Row events** (cuts, aging; M9): appended rows enter with basic slacks
+- **Row events** (cuts, aging): appended rows enter with basic slacks
   and exact DSE weight `1 + ||B^-T n_i||^2`, deleted rows with a nonbasic
   slack are exchanged into the basis first, and the factor keeps its epoch
   (appended rows eliminated outside it, deleted rows as ghosts until the
@@ -830,11 +818,11 @@ Mechanisms: [beers_lp_design.md, sections 3-5](beers_lp_design.md#3-basis-repres
   answer is feasible at the new tolerance. The caller is the tree search's
   rejected-leaf retry, which re-solves one node at 1e-3 of the MIP
   feasibility tolerance (at least 1e-10) and restores the tolerance before
-  it reads the answer. Before this rule the restore dropped the state that
-  held the answer, and the search read the solver object's values of an
-  earlier solve next to the status and objective of the tight solve
-  (enigma-0.900000, `-r mip-lp`, 10 s: 1,396 of 1,396 retried points
-  replaced, 1,392 of them outside the node's own column bounds; 2026-11-21).
+  it reads the answer. A restore that drops the state holding the answer
+  leaves the search reading the solver object's values of an earlier solve
+  next to the status and objective of the tight solve (measured with such a
+  drop on enigma-0.900000, `-r mip-lp`, 10 s: 1,396 of 1,396 retried points
+  replaced, 1,392 of them outside the node's own column bounds).
   Checkpoints taken under one tolerance and restored under the other
   rebuild their infeasibility set. The cleanup lane derives its own
   tolerance from the settings and is dropped, but not at once: an answer it
@@ -858,8 +846,8 @@ Mechanisms: [beers_lp_design.md, sections 3-5](beers_lp_design.md#3-basis-repres
 
 The re-solves of a tree node's separation rounds and of cut aging carry the
 tree hint and run on the engine with the row events
-above; native re-solves there would evict the engine after most cut rounds
-(M9). The remaining evictions are `recoverBasis` on backtracks.
+above; native re-solves there would evict the engine after most cut
+rounds. The remaining evictions are `recoverBasis` on backtracks.
 
 #### Root route
 
@@ -906,7 +894,7 @@ Two rules keep the root's outcome the one the native re-solves give:
   mass of the native solver's (same objective, same leader and follower
   primal), its intersection cuts bit where the native vertex's did not, the
   cut loop ran up to 7 times the rounds, and the trees grew (interKP-500-100-4-3
-  425 -> 39229 nodes; family 1.15x nodes; `beers-lp-root-followup.md`).
+  425 -> 39229 nodes; family 1.15x nodes).
 - **Hand-over to the tree.** The first tree request after root re-solves
   (`BeersLpRoute::handOverFromRoot`) gives the root's final basis to the
   solver object and drops the workspace; the tree's first node reloads it
@@ -933,7 +921,7 @@ basis. The route builds their workspace with the integer-tree settings
 first node of the integer tree takes the same hand-over. The two rules
 above hold for these roots too: a root re-solve turns the workspace's entry
 perturbation on for that solve (the tree's solves stay unperturbed).
-Without it the root vertex grew the trees as on the pure-pair models
+Without it the root vertex grows the trees as on the pure-pair models
 (mod010-0.1 under `-r mip-lp`, five seeds: nodes 21-142 thousand with the
 solver object's own solve's roots, 85-374 thousand unperturbed, 29-61 thousand
 perturbed; bmilplib_460_1 9.1-10.2 / 10.2-15.2 / 9.8-10.3 thousand). A sub-MIP's
@@ -984,10 +972,10 @@ called by the node route's `coldSolve`) answers it in stages:
    the slack basis the engine's primal simplex took a multiple of the
    dual's iterations on every measured LP: neos-873061's zero-cost reduced
    root (4846 rows) 75.7k iterations, 16 s against 10.4k, 0.6 s (the
-   solver object's own solve's presolved primal 8.0k, 2.1 s; 2026-11-23);
+   solver object's own solve's presolved primal 8.0k, 2.1 s);
    mushroom-best's PADM 1st block (8577 reduced rows), whose first solves
    of the two PADM runs are primal requests, 10734 against 5617 and 12819
-   against 218 (2026-11-24).
+   against 218.
 3. **Postsolve.** `expandReduced` undoes the postsolve stack on the reduced
    optimum (values, duals, basis) and refines the basis from the postsolved
    point, as the solver object's own solve does before its own clean-up solve. The
@@ -1009,7 +997,7 @@ dual proof needs a basis and is skipped); `reduced_infeasible` on the
 `BEERS_LP_NODE_COLD` line. Re-solving the original LP from the slack basis
 for its ray cost supportcase19_50_50's root (2.1M columns) about 230k
 pivots and the time limit after 15k pivots had proven the reduced LP
-infeasible (2026-11-23). Without a reduction (presolve off, nothing
+infeasible. Without a reduction (presolve off, nothing
 removed, the reduction decides the LP, a reduced LP without rows or
 without columns) and when the reduced LP gives no optimal basis otherwise
 (unbounded, an engine decline), the workspace solves the original LP from
@@ -1065,7 +1053,7 @@ redo under the tick cap the warm solve left, both carry
 `kLpHintAuxiliary` and take the routes of the heuristic LPs (a solve
 without a basis the cold route, the others a warm solve on the node route's
 workspace), with the warm or remaining tick cap as the engine's work limit.
-The repair LP is always built as a routed LP; its composite has no cleanup lane and tallies its auxiliary requests in the
+The repair LP is always built as a routed LP; its routes have no cleanup lane and tallies its auxiliary requests in the
 `repair` row of `LP routes`.
 
 #### Integer-tree route
@@ -1087,8 +1075,8 @@ probes and side workers get no hint, heuristic searches the dive route's.
 
 - **Shape and workspace.** The shape test is the tree route's. The first
   shaped request builds the workspace with the settings of the probe
-  re-solves of such models (no entry perturbation, which moved
-  integer-branching trees off the native solver's in the earlier route); the
+  re-solves of such models (no entry perturbation, which moves
+  integer-branching trees off the native solver's); the
   first solve starts from the native basis of the root. Cut rows are appended
   and deleted in place (section 4.1), and engine answers charge their effort
   as every node solve (section 4.8).
@@ -1203,12 +1191,11 @@ of them owns LP objects outside the MIP's relaxation:
 | stock rounding (`HighsPrimalHeuristics::randomizedRounding`, `tryRoundedPoint` of the line-search rounding; any MIP level) | a `LpRelaxation` of its own over the MIP's model with the rounded integer columns fixed (`setBeersLpHeuristicLp`, tally row `rounding`) | one solve: with LP presolve when few integer columns are left free (the cold route behind the presolve), else warm from the MIP's first root basis |
 
 With the engine selected, `make_aux_lp(settings, host, owner)`
-(`beers/data/aux_lp.h`) builds the first three heuristics' LPs as the engine
-composite over the
-solver object, with the auxiliary preset unchanged, and every solve
-carries `kLpHintAuxiliary` (`aux_lp_hints`). The rounding LP is a
-relaxation LP (the engine composite whenever the engine is on); its solves
-carry the hint.
+(`beers/data/aux_lp.h`) builds the first three heuristics' LPs as solver
+objects with the engine's routes, with the auxiliary preset unchanged, and
+every solve carries `kLpHintAuxiliary` (`aux_lp_hints`). The rounding LP is
+a relaxation LP (routed whenever the engine is on); its solves carry the
+hint.
 
 - **First solve.** A hinted request on an LP without a basis takes the cold
   route (above): behind the solver object's LP presolve when the request
@@ -1222,10 +1209,10 @@ carry the hint.
   (`Config::perturbCosted`: every structural, the costed ones as well, at
   every size), as the reduced LP's standalone solve and the solver object's own solve
   perturb: the workspace perturbation leaves costed columns alone, and a
-  heuristic LP whose costed columns tie ran unperturbed (ex9_0_100's
+  heuristic LP whose costed columns tie runs long unperturbed (ex9_0_100's
   completion follower LP, 40,962 rows, unit costs on unit rows: 20.5k
   iterations, 8.6k of them degenerate, 22.6 s; perturbed 6.0k, 3.2 s; the
-  solver object's own solve without presolve 5.9k, 8.9 s; 2026-11-23).
+  solver object's own solve without presolve 5.9k, 8.9 s).
 - **Later solves.** A hinted request on an LP that holds a basis is a warm
   solve on the node route's workspace, whatever its presolve field says (a
   simplex solver with a basis runs no presolve either). Bound and row-side
@@ -1246,7 +1233,7 @@ carry the hint.
   basis, and only when no postsolved basis was installed.
 - **Crossed bounds.** The pinned LPs cross a bound when a pattern
   contradicts a column's box. A request on such an LP is answered
-  `kInfeasible` by the composite without a solve when the crossing exceeds
+  `kInfeasible` by the routes without a solve when the crossing exceeds
   the primal feasibility tolerance (the interface's bound contract); the
   engine state stays for the next solve, which sees the bounds after the
   next edits.
@@ -1263,15 +1250,15 @@ carry the hint.
   incumbent gate, which checks rows against an absolute 1e-6 in original
   units; on trento1 and biella1 the follower LP of the root completion
   has an equality row of magnitude 1e10 (terms up to 9e9), where the
-  solve's own residual (1e-10 in the engine's units) was 2e-5 and the
-  point was refused at every root completion; refined, it is accepted
-  (2026-11-23).
+  solve's own residual (1e-10 in the engine's units) is 2e-5 and the
+  unrefined point is refused at every root completion; refined, it is
+  accepted.
 - **Workspace settings.** Those of an LP outside the pair-tree route
   (section 4.2, integer-tree route): no zero-cost entry perturbation. The
   perturbation returns the optimal vertex with the least multiplier mass,
   and the vertex search starts from the support of the vertex its dual LP
-  returns. Measured on the 15 panel instances whose root lane runs
-  (2026-11-22): with the perturbation the lane found no point on 3 where
+  returns. Measured on the 15 panel instances whose root lane runs: with
+  the perturbation the lane finds no point on 3 where
   the solver object's vertex gave one (general20-20-10-20-20-4 and -8,
   general30-20-10-20-20-5) and a better one on 1; without it the first two
   are back at the solver object's point and node count, the third stays
@@ -1289,7 +1276,7 @@ carry the hint.
   calibrated against each other on these LPs, so a heuristic's work budget
   buys another wall time on a routed LP: the polish LP of eilA101-2_0_100
   (33,016 rows, 1.5 M nonzeros) ends on the same work deadline after 2.2 s
-  on the solver object's own solve and after 5.9 s on the engine (2026-11-22).
+  on the solver object's own solve and after 5.9 s on the engine.
 - **Tally.** Rows `dvs`, `completion` and `polish` of `LP routes`, one per
   owner (`BeersObjectLp::setAuxiliaryRoutes`). A row's `standard` columns
   hold every standard solve of the class: a request the route did not take
@@ -1315,7 +1302,7 @@ Off, the block is the solver object alone and no request carries the hint.
 |---|---|---|
 | first solve of a block (root run; a node run's instance is persistent) | no basis, LP presolve on, dual simplex (primal for a 1st block first solved after the alternation's method switch), a tick clamp when the run has one | cold route: reduction, reduced LP (the dual simplex for a primal request too), clean-up of the original LP; the clamp is the engine's work limit in both stages |
 | alternation: new costs for every column, re-solve | basis held, primal simplex, tick clamp, the lanes' stop flag as interrupt | warm solve on the node route's workspace; the cost edit hands the engine the current costs |
-| objective cut: a new row, later a tighter right-hand side | basis held, primal simplex | the new row is a structural edit of the composite, the right-hand side a row-side edit |
+| objective cut: a new row, later a tighter right-hand side | basis held, primal simplex | the new row is a structural edit of the LP, the right-hand side a row-side edit |
 | warm state of the alternate run (`restore_warm_state`) | `setBasis`, then a solve | a cold restore on the workspace |
 | host column bounds | before the first solve: part of the loaded LP | - |
 
@@ -1353,7 +1340,7 @@ Off, the block is the solver object alone and no request carries the hint.
   no start, as the solver object's completion does. A feasible start, one
   with fractional discrete values (completed by a MIP of the solver
   object) and one without continuous columns are passed on unchanged.
-  Panel of 2026-11-24 (54 instances, `-r lp-lp`, 60 s): 7 completion LPs
+  On a panel of 54 instances (`-r lp-lp`, 60 s): 7 completion LPs
   on 4 instances, all answered Optimal by the engine, none left to the
   solver object; every finished tree unchanged.
 - **Trace.** `BEERS_PADM_SUBSOLVE_TRACE` prints a routed solve's iterations,
@@ -1366,7 +1353,7 @@ Off, the block is the solver object alone and no request carries the hint.
   not interrupted by the clamp; its work is charged whole before the reduced
   solve starts, so a clamp below it is overshot by it (2.6e6 policy ticks on
   the budget ctest's instance, 12 ms at the default rate).
-- **Measured (2026-11-22/23, 92 instances, `-r lp-lp -t 60 -j 1`, seed 0).**
+- **Measured (92 instances, `-r lp-lp -t 60 -j 1`, seed 0).**
   5,529 of 5,529 block requests answered, 0 declined; no wrong result;
   control off bitwise equal to the build without the route. Charged work
   per wall second 2.7e8 against 3.0e8 on the solver object over the
@@ -1384,8 +1371,8 @@ Off, the block is the solver object alone and no request carries the hint.
 
 The model build solves a few auxiliary LPs of its own before the branch and
 bound starts, and the services of user heuristics one during it. With
-`bilevel_simplex_solver=beers-lp` each of them is built as the engine
-composite (`make_aux_lp` with the run's feature controls,
+`bilevel_simplex_solver=beers-lp` each of them is built with the engine's
+routes (`make_aux_lp` with the run's feature controls,
 `beers/data/aux_lp.h`), every solve carries `kLpHintAuxiliary` and the
 requests take the routes of the heuristic LPs above: a first solve without
 a basis the cold route, every later solve a warm solve on the node route's
@@ -1408,26 +1395,23 @@ answer, refined values and effort charge.
 - **Cold start.** A request with `LpStart::kCold` on an LP that holds a
   basis (the repair LP's re-solve after a warm solve without an optimum)
   drops the basis and the factorization, as the solver object's own solve does for
-  it, and takes the cold route from the slack basis; it used to fail the
-  node route's start rule and ran on the built-in simplex
-  (s250r10_0_100 `-r lp-lp`: one such re-solve, the run's only built-in
-  simplex solve; 2026-11-24).
+  it, and takes the cold route from the slack basis (s250r10_0_100
+  `-r lp-lp` makes one such re-solve).
 - **No rows.** A follower without rows of its own gives a direction LP
   over bounds alone. The node route's workspace refuses a model without
   rows for every other request; for an auxiliary request it loads it, and
   the engine solves it with an empty basis matrix (a column with an
   improving cost and an infinite bound is a verified unbounded answer).
-- **Measured (2026-11-23, 54 instances across the families, `-r lp-lp`
+- **Measured (54 instances across the families, `-r lp-lp`
   and `-r mip-lp`, `-t 60 -j 1`, seed 0, `bilevel_strategy_value_cuts`
   on).** Kelley LP: 43 of 43 requests
   answered (4 instances), 0 declined. Direction LP: 11 of 11 answered, 0
   declined, every verdict as on the solver object's own solve; on these 11 the LP
   presolve decides the LP and the engine's clean-up takes 0 iterations.
   The dual completion LP does not run without a user heuristic (unit test
-  and `beers_user_heur_primal` only). With the three controls off (they
-  were removed on 2026-11-30), every
-  finished cell is bitwise the build without the routes (41 lp-lp, 21
-  mip-lp). With them on, two trees move, both from the Kelley LP: the
+  and `beers_user_heur_primal` only). Against the build without these
+  routes (41 lp-lp and 21 mip-lp finished cells), two trees move, both
+  from the Kelley LP: the
   engine's vertices separate another cut set with the same closure bound
   (tree-50_1-5-5_007: 25 instead of 32 cuts, bound 10.8356, 392 -> 338
   nodes in lp-lp, 355 -> 338 in mip-lp; tree-80_2-2-2_002: 11 instead of
@@ -1459,9 +1443,9 @@ engine of its own.
   lane solve continues warm from it, and a request that arrives with nothing
   left is a work stop without a pivot. The caller reads the status as it
   does from the solver object's own solve (the cleanup falls back for that node).
-  (An earlier form, an iteration cap derived from the remaining work, was
-  measured negative in October 2026 and removed: solver_options' Removed
-  options. The limit on the charged work itself needs no rate estimate.)
+  (An iteration cap derived from the remaining work measured negative:
+  solver_options' Removed options. The limit on the charged work itself
+  needs no rate estimate.)
 - **Warm and cold.** Warm solves apply the column-bound, row-side and cost
   edits since the previous lane solve and run kAuto (primal phase 2 after
   cost-only edits, else dual); cold requests, the first solve and every
@@ -1491,18 +1475,17 @@ engine of its own.
     EWMA of the iterations of the lane's short Optimal solves)
     (`kLongSolveMult`, `kLongSolveMin`), seeds exact weights at its current
     basis and finishes with the exact update. The floor is 5000 for warm
-    λ-cleanup solves and 1000 for the face LP (2026-10-31: below 5000 the
+    λ-cleanup solves and 1000 for the face LP (below 5000 the
     warm solves of the medium-hard LPs are ordinary node-to-node re-solves).
-    Re-seeding matters: switching the update without it left 66666
+    Re-seeding matters: switching the update without it leaves 66666
     iterations on the LP above, with it 33766.
 
   The engine side is `Request::exactWeightsAfter`; the next solve starts
-  with the approximate update again. Until 2026-11-22 the lane stopped at
-  that count instead and the solver object's own solve finished the solve
-  (`kLaneCapMult`, `kLaneCapMin`). The cap had been set because the lane
-  did not converge on the large cold starts where the solver object's own solve did
-  (co-100: no optimum in 10000 lane iterations where the solver object's own solve
-  needed 5000-7000); the weight rule was the cause.
+  with the approximate update again. A lane cap at that count, with the
+  solver object's own solve finishing the solve, is not needed: the lane's
+  failure to converge on large cold starts under the approximate update
+  (co-100: no optimum in 10000 lane iterations where the solver object's
+  own solve needs 5000-7000) comes from the weight rule.
 - **Results.** Optimal, Infeasible (with a verified ray), Unbounded
   (verified), ObjectiveCutoff, and the caller's IterationLimit, TimeLimit
   and Interrupted are answered.
@@ -1525,7 +1508,7 @@ engine of its own.
   caller's iteration limit ([lambda_cleanup.md](lambda_cleanup.md)).
 - **Vertex.** The lane's answer is the vertex its pivot history reaches
   from the previous call's basis. Every generic tie-break that makes two
-  factorisations agree grows the trees by 5-8 % (2026-10-25), so the lane has
+  factorisations agree grows the trees by 5-8 %, so the lane has
   none.
 
 ### 4.4 Face lane
@@ -1535,25 +1518,23 @@ The face LP of the face-canonical branching point
 is an LP on its own solver object (`BeersObjectLp::setUpRouted`); it
 carries the cleanup hint and `kLpHintFaceLp`.
 
-- Start rule (fixed since the landing cleanup removed its switch): after a backtrack or queue pop the
+- Start rule: after a backtrack or queue pop the
   face solve starts from the node LP's optimal basis with primal simplex
   (the node vertex lies on the face, so it is primal feasible); dives start
   from the previous face optimum with dual simplex unless their bound edits
-  exceed a quarter of the columns and rows. 2026-10-24: OR face cells B&B
-  0.985-0.990, OR30x100-0.50_10 0.93; the 2026-10-25 dive rule OR30x500-0.50_5 475 ->
-  107 iterations.
+  exceed a quarter of the columns and rows. Measured: OR face cells B&B
+  0.985-0.990, OR30x100-0.50_10 0.93; the dive rule takes OR30x500-0.50_5
+  from 475 to 107 iterations.
 - A failed node start restores the previous face optimum and finishes with
   dual simplex; after one 1000-iteration failure the rule switches itself
   off for the relaxation.
 - The auto selector's face point is the strategy's point (no second solve).
 - The face LP's long solves stay on the lane (section 4.3, cold and long
-  solves; the long-solve count of a face solve is the cold one). An earlier
-  rule that sent the face LP to the solver object's own solve for the rest of a
-  relaxation after repeated lane-cap declines went with the cap.
+  solves; the long-solve count of a face solve is the cold one).
 - The relaxation's first face solve runs cold, from the slack basis
   (neos-933966: 14 -> 7 s against the node basis). It carries the lane
   hint, so the lane's cold solve (exact weights from the start, no lane
-  cap) answers it; neos-933966_0_100 (2026-11-24, `-r lp-lp`, 30 nodes):
+  cap) answers it; neos-933966_0_100 (`-r lp-lp`, 30 nodes):
   15,596 lane iterations in 7.8 s, the same `auto` decision and counts as
   with the solver object's cold solve.
 
@@ -1572,26 +1553,26 @@ carries the cleanup hint and `kLpHintFaceLp`.
   effort kept off the probe's gate clock); a capped re-solve keeps its end
   state and continues at the next LP-backed eval (cap 10x the probe cap, at
   least 1000). After two consecutive capped base
-  re-solves the pass stops re-solving the base (2026-10-20). The alternatives were
-  measured (M11): chain restore 1.4-1.6x native probe LP wall on xuLarge,
+  re-solves the pass stops re-solving the base. Measured alternatives:
+  chain restore 1.4-1.6x native probe LP wall on xuLarge,
   base restore replays every decision, optimal restore loses 36 of 43
   fixings on OR5x250; rebase keeps every fixing, probe LP wall 0.39-0.43x
   of native.
 - **No-op rule.** An engine side that needs at most one pivot (the forced
-  basic column leaving) leaves the cap-out run unchanged (2026-10-20),
+  basic column leaving) leaves the cap-out run unchanged,
   unless the LP refutes it: a refutation ends the run and the pause
-  however few pivots it took (issue #170, 2026-11-28).
+  however few pivots it took.
 - **Search-policy rules (class c-semantic, engine route only).**
   The decision-value gate (`kProbeValueGate`): a batch of decisions after
   which the base re-solve ends Optimal at the checkpoint's objective without
   a pivot, with no propagation refutation or bound change, is idle and its
-  sides count as misses (2026-10-21, 2026-10-22). The cap-out miss run: the
+  sides count as misses. The cap-out miss run: the
   cap-out run is a run of misses, so the restored sides' alternating
-  converged misses and cap-outs still pause the LP (2026-10-22). Both are
+  converged misses and cap-outs still pause the LP. Both are
   constants of the engine route; `bilevel_simplex_solver=highs` gives the
   native pass without them.
 - **Capped sides chain** on LPs with at least 10000 rows
-  (`kProbeChainCappedRows`, 2026-10-22).
+  (`kProbeChainCappedRows`).
 - **Copies.** The pre-sniff copy (its first solve, warm against the pass
   base, starts its engine from the inherited basis and becomes its
   checkpoint) and the parallel pass's side workers run on engines of their
@@ -1600,22 +1581,22 @@ carries the cleanup hint and `kLpHintFaceLp`.
   without a checkpoint) keeps the route: its sides chain warm on the
   engine, as the native sides do.
 - **No hand-over to the solver object's own solve.** Every probe pass runs on the
-  engine route, whatever the LP's size and in either clock mode
-  (2026-11-24). Two rules that kept a pass native were removed: a size
-  gate (passes on LPs with at least 500000 nonzeros and 10000 rows ran the
-  pre-feature native pass; 2026-10-24 measurement: square47, co-100,
-  s250r10, supportcase6, nursesched-medium-hint03 probe 0.69-1.10 of the
-  engine's, every gated instance time-limited either way) and the wall-mode
-  rate guard (`bilevel_node_lp_probe_guard`: after a capped engine side,
-  native capped sides were sampled and the LP stayed native when the
-  engine's wall per capped iteration exceeded 1.2x native's; 2026-10-20:
-  capped engine sides 1.4-6.5x native's on square47 / supportcase6 /
-  co-100 / irp / nursesched). Both protected against the engine's cost on
-  very large probe LPs (sides restarted from the pass base with dense first
-  pivots and column-wise PRICE over the whole matrix, capped base
-  re-solves, per-copy load and weight seeding, refactoring every ~60
-  updates on dense bases), not against a wrong answer; those instances are
-  to be measured again on the current engine.
+  engine route, whatever the LP's size and in either clock mode: the
+  engine answers every solve class, and no rule routes a class to the
+  built-in simplex. Two such rules were measured: a size gate (passes on
+  LPs with at least 500000 nonzeros and 10000 rows run as the native pass:
+  square47, co-100, s250r10, supportcase6, nursesched-medium-hint03 probe
+  0.69-1.10 of the engine's, every gated instance time-limited either way)
+  and a wall-mode rate guard (after a capped engine side, native capped
+  sides are sampled and the LP stays native when the engine's wall per
+  capped iteration exceeds 1.2x native's: capped engine sides 1.4-6.5x
+  native's on square47 / supportcase6 / co-100 / irp / nursesched). Both
+  guard against the engine's cost on very large probe LPs (sides restarted
+  from the pass base with dense first pivots and column-wise PRICE over
+  the whole matrix, capped base re-solves, per-copy load and weight
+  seeding, refactoring every ~60 updates on dense bases), not against a
+  wrong answer; those numbers were taken on an earlier state of the engine
+  and are to be measured again.
 - The probe workspace takes no zero-cost entry perturbation outside the
   pure-pair case (MIP-node workspace settings).
 
@@ -1623,7 +1604,7 @@ carries the cleanup hint and `kLpHintFaceLp`.
 
 - An Unreliable answer declines the episode. With
   `bilevel_simplex_solver=beers-lp` no other simplex stands behind the
-  engine: the composite returns the request unanswered
+  engine: the routes return the request unanswered
   (`BeersLpRoutes::answerDeclined`): status `kUnknown`, call status
   `kError` (native status: the solver object's solve-error code), no
   primal or dual solution (`primalValuesValid()` / `dualValuesValid()`
@@ -1633,12 +1614,10 @@ carries the cleanup hint and `kLpHintFaceLp`.
   pivots as the iteration count and `route = kUnanswered`, until the next
   solve. The basis the declined attempt reached goes to the standard
   backend's basis store, so the next shaped request starts the engine from
-  it (section 4.1, starts). Until 2026-11-25 the built-in simplex solved
-  the request in the same call (the fallback).
-- An LP without rows is the engine's too (an empty basis matrix): until
-  2026-11-25 the tree routes refused a workspace for it and the built-in
-  simplex answered (a unit model of `beers_unit_compl_branching`).
-- What the callers do with it (checked 2026-11-25 by runs that drop a share
+  it (section 4.1, starts).
+- An LP without rows is the engine's too (an empty basis matrix; a unit
+  model of `beers_unit_compl_branching` has one).
+- What the callers do with it (checked by runs that drop a share
   of the engine's answers, both modes): the node LP (`LpRelaxation::run`)
   takes the error path: once more from scratch with LP presolve (the cold
   route), else the node stays open with its parent's bound (no prune, no
@@ -1671,11 +1650,11 @@ carries the cleanup hint and `kLpHintFaceLp`.
   A restart that answers is an ordinary engine answer (`route =
   kSpecialised`, no standard solve, the state stays live); only a solve
   no step answers declines as above, from the basis the last
-  step reached. Before the third step (2026-11-21) the other reasons
-  declined at once; the numbers that follow are the first two steps'. On the 434 set at
-  300 s the restarts cut the declines from 1634 to 1083 of 17.5 M node LPs
-  and change 22 of the 356 trees solved by both sides; total time 1.001,
-  B&B 1.000, no family above 1.003, 356 against 356 solved (2026-11-21).
+  step reached. Measured with the first two steps alone (the other
+  reasons declining at once) on the 434 set at 300 s: the restarts cut
+  the declines from 1634 to 1083 of 17.5 M node LPs and change 22 of the
+  356 trees solved by both sides; total time 1.001, B&B 1.000, no family
+  above 1.003, 356 against 356 solved.
   The restarts answered 734 solves (645 from the reached basis, 89 from
   the entry basis). Of the remaining declines 701 are drift (the mine
   instances), 245 unproven infeasibility, 144 pivot rejected and 10 dual
@@ -1691,8 +1670,9 @@ carries the cleanup hint and `kLpHintFaceLp`.
   removal and of primal phase 2 entries below the pivot tolerance do not
   block. They act only inside the step, so trees without a solve that
   reaches it are unchanged. On the 32 instances whose integer-tree, tree,
-  probe and root solves reached the built-in solver in the 434 campaigns
-  (2026-11-24, 300 s, seed 0) the built-in solves fall from 330 to 83, and
+  probe and root solves the chain without these resorts left to the
+  built-in solver (434 campaigns, 300 s, seed 0), those solves fall from
+  330 to 83, and
   from 271 to 10 without enigma-0.900000 `-r lp-lp`, whose remaining ones
   are cleanup-lane LPs the certified rule leaves unproven (section 4.7).
 - After the chain, a solve that no step answered but whose standalone step
@@ -1701,16 +1681,16 @@ carries the cleanup hint and `kLpHintFaceLp`.
   `Result::proof = tolerance`, or `exact` for a finite ray a certified
   workspace refused); only the rest declines.
 - Declines are rare: campaign `e27aef395` had 157 of 4.78 M node LPs
-  (espresso) and 161 of 8.23 M (lungo). The relaxed Farkas rule (2026-11-10, node
-  lanes until 2026-11-15) raised the unproven-infeasibility declines (338 ->
+  (espresso) and 161 of 8.23 M (lungo). The tolP-relaxed Farkas rule on
+  the node lanes raises the unproven-infeasibility declines (338 ->
   297125 on the strict Farkas study's panel, 99.4 % native Infeasible); the
-  cost sat on enigma-0.5 (B&B 1.199, the decline path 22 % of B&B in the
+  cost sits on enigma-0.5 (B&B 1.199, the decline path 22 % of B&B in the
   decline-path study).
 - The native start from the engine's basis keeps the native solve at 0.08
   iterations per decline on enigma-0.5 (12.8 without it; the decline-path study).
-- Since 2026-11-15 the node lanes claim by the native solver's absolute rule
-  (section 4.7), so the unproven declines are gone where native would
-  prune anyway: over five seeds enigma-0.5 17582 -> 9, enigma-0.9 25457 ->
+- The node lanes claim by the native solver's absolute rule (section 4.7),
+  so there are no unproven declines where native would prune anyway:
+  against the tolP-relaxed rule, over five seeds enigma-0.5 17582 -> 9, enigma-0.9 25457 ->
   666 (the rays the absolute rule refuses, plus other reasons), lseu 153 ->
   0, sento1 105 -> 11. The other reasons (pivot rejected, dual infeasible
   after shift removal; general30's 606) are unchanged.
@@ -1754,14 +1734,14 @@ b_j the bound each z_j pairs with,
     powers of two, so the test reads the same in original units.
   - *One threshold.* A row is selected beyond t and an Optimal answer needs
     every row within t, so a stricter claim leaves rows that can be neither
-    claimed nor accepted. Until 2026-11-21 the claim compared gap - errM
-    with max(t, tolP): a continuous column bounded at v - tolP that the LP
-    holds at v is violated by tolP (1 + 1e-10) after rounding, errM (1e-14)
-    exceeded that sliver, and every such node LP declined (97 % of the
-    integer-tree declines of the 434 under `-r mip-lp`, 1.23 M, on clique
-    interdiction; the native solver claims the same LPs). A column scaled
-    by more than 1 had t < tolP and a band (t, tolP] that was selected but
-    never claimable. (3) keeps the comparison with t exact where the gap is
+    claimed nor accepted. A claim that compares gap - errM with
+    max(t, tolP) declines every node LP with a continuous column bounded at
+    v - tolP that the LP holds at v: it is violated by tolP (1 + 1e-10)
+    after rounding and errM (1e-14) exceeds that sliver (measured: 97 % of
+    the integer-tree declines of the 434 under `-r mip-lp`, 1.23 M, on
+    clique interdiction; the native solver claims the same LPs). Under that
+    comparison a column scaled by more than 1 has t < tolP and a band
+    (t, tolP] that is selected but never claimable. (3) keeps the comparison with t exact where the gap is
     resolved to rounding and refuses where it is not: a row of 1e6
     coefficients off by 1e-6 at bounds of order 1 is 1e-12 when scaled,
     below the rounding bound of M, and is not claimed.
@@ -1777,20 +1757,19 @@ b_j the bound each z_j pairs with,
   the repair changes which vector is tested, never the test: a feasible LP
   has no vector that passes. lseu-0.900000 under `-r mip-lp`: 12 integer-tree
   node LPs whose ray carried 2.5e-11 on a multiplier column (200 times the
-  rounding bound, z_j / sum |ybar_i a_ij| = 3e-13) were declined as
-  unproven; with one repair each all 12 are claimed with a ray that proves
+  rounding bound, z_j / sum |ybar_i a_ij| = 3e-13) are declined as
+  unproven without the repair; with one repair each all 12 are claimed with a ray that proves
   them in exact arithmetic, and the 19 of seed 3 (z_j = 4.8e-15 on a basic
   column, 2.2 times its rounding bound, where the first row choice moved
-  the residue onto a free column) as well (2026-11-24).
+  the residue onto a free column) as well.
 - Neither: the row is rejected for the solve (`absolute_refused=` counts
   the finite rays the absolute rule refused: gap within t, or not resolved
   beyond rounding); with no row left the solve
   ends `Unreliable(unproven_infeasible)` and the adapter declines to
   native.
 - **Tolerance claim, the last resort after the recovery chain**
-  (`DualSimplex::toleranceCandidate`, `DualSimplex::recover`; owner
-  decision 2026-11-24: a tolerance-based claim where no exact proof
-  exists). Only when every step of the chain (section 4.6) left the solve
+  (`DualSimplex::toleranceCandidate`, `DualSimplex::recover`; a
+  tolerance-based claim is allowed where no exact proof exists). Only when every step of the chain (section 4.6) left the solve
   Unreliable. During the chain's standalone step every leaving row r
   (basic variable p) that has no ratio-test candidate from a fresh factor
   (candidate tolerance 1e-9, the boxed candidates flipped, the artificial
@@ -1847,8 +1826,8 @@ b_j the bound each z_j pairs with,
     then). It is one more multiplier vector, evaluated and tested exactly
     as the first: the conditions do not change, so no feasible LP with a
     point inside the radius can pass. enigma-0.500000 under `-r mip-lp`
-    (the node LPs of random seeds 4 and 7 that the chain left unanswered;
-    2026-11-27): with the drop, the ray had entries on free basic columns
+    (the node LPs of random seeds 4 and 7 that the chain leaves unanswered
+    without the second test): with the drop, the ray has entries on free basic columns
     1.5 to 220 times tau_j (mu 5.9e-12 and 8.3e-13 against the 2.1e-12
     and 8.2e-13 that (4) allows). Without it, the same columns are at
     4e-19 to 4e-16, below tau_j. What is left in mu is the tableau
@@ -1914,7 +1893,7 @@ b_j the bound each z_j pairs with,
     (`ExactSum`) has a nonzero sign (`DualSimplex::farkasExactSign`). It
     is `certified` or `exact` only when every ignored entry is exactly
     zero. This is a label: the tests that decide a claim, and so every
-    answer, tree and ray, are unchanged (owner decision 2026-11-26). The
+    answer, tree and ray, do not depend on it. The
     same holds for an entry with |z_j| <= tau_j charged against its finite
     side while the other side is infinite: its exact sign may pair it
     with the infinite side, so the proof is `tolerance` unless the exact
@@ -1926,7 +1905,7 @@ b_j the bound each z_j pairs with,
     The primal ray of an Unbounded answer has no such skip: its signs and
     row residues are decided exactly (section 2.7); only the claim of
     section 2.7 within the rows' rounding is `tolerance`.
-  - *Measured* (2026-11-24, replay of the dumped declines of
+  - *Measured* (replay of the dumped declines of
     neos-3754480-nidda_0_100, node configuration): lp-lp 201 dumps, 132
     answered by the claim (34 pair-tree node LPs: the solver object's own solve
     Infeasible on all; 97 heuristic auxiliary LPs: the solver object's own solve
@@ -1934,7 +1913,8 @@ b_j the bound each z_j pairs with,
     Infeasible, 33 Optimal and 11 Unknown; 1 cleanup LP: Unknown). The 33
     have optima with |x| of 1.1e12 on two columns that are negatives of
     each other to 1e-10, the radii of their claims are 1e12-1e13; the
-    heuristic gets no point either way (Unknown before). R over all claims
+    heuristic gets no point either way (the solver object's own solve
+    answers Unknown). R over all claims
     1e11-1e15. mip-lp 287 dumps: 2 pair-tree node LPs, both the standard
     solver's Infeasible.
 - **λ-cleanup lane: certified, then the chain's claim at the standard
@@ -1948,15 +1928,14 @@ b_j the bound each z_j pairs with,
   answers every decline left by the certified rule (rows with gaps of
   about 7.7e-6 against tolerances of 2e-6 whose finite rays fail the
   relaxed test; the solver object's own solve, warm from the engine's basis, answers
-  these LPs Infeasible as well: 256 of 258 such fallbacks over six runs
-  of the previous round, 2 Optimal). Until 2026-11-24 they declined (16-73
-  per run). Replayed open loop on the traced cleanup LPs of seeds 0 and 2
-  (835472 and 860283 calls, `beers-lp-cleanup-replay`, against the
-  solver object's own solve on its own path): the lane prunes 9 more times than
-  before on seed 0, all 9 prunes the solver object's own solve makes as well (missed
-  prunes 9 -> 0); the 31 and 5 prunes the solver object's own solve does not make
-  are the same before this rule (the lane's own certified answers); seed 2
-  identical.
+  these LPs Infeasible as well: 256 of 258 such fallbacks over six runs,
+  2 Optimal). Without the claim they decline (16-73 per run). Replayed
+  open loop on the traced cleanup LPs of seeds 0 and 2 (835472 and 860283
+  calls, `beers-lp-cleanup-replay`, against the solver object's own solve
+  on its own path): the claim adds 9 prunes on seed 0, all 9 prunes the
+  solver object's own solve makes as well (missed prunes 9 -> 0); the 31
+  and 5 prunes the solver object's own solve does not make are the same
+  without it (the lane's own certified answers); seed 2 identical.
 - **The ray is exported for every claim.** Its only node-LP consumer,
   `LpRelaxation::storeDualInfProof`, aggregates rows by sign (w > 0
   with the upper side, w < 0 with the lower, infinite sides skipped) and
@@ -1964,15 +1943,15 @@ b_j the bound each z_j pairs with,
   any w; conflict analysis re-checks the proof against the local domain
   (and returns at once on pair models).
 
-Why (owner decision 2026-11-15): the relaxed test declined node LPs
-that native then pruned anyway. The decline-path study: 86-93 % of enigma's
+Why: the relaxed test declines node LPs that native then prunes anyway.
+The decline-path study: 86-93 % of enigma's
 declined LPs are
 feasible once every bound is loosened by tolP, so no ray could pass, while
 native's absolute gap prunes them; the decline path was 22 % of enigma-0.5's
 B&B. The census of the absolute infeasibility rule (8 cells x 5 seeds, 46457
 claims the relaxed rule
-declined): native warm from the engine's basis (what every decline did)
-answers Infeasible on 46309, Unknown 144, Optimal 4 (0.009 %); a cold native
+declined): native warm from the engine's basis (a decline's fallback
+solve in that study) answers Infeasible on 46309, Unknown 144, Optimal 4 (0.009 %); a cold native
 solve answers Optimal on 87 (0.19 %). All 91 are infeasible in exact
 arithmetic (at 1e-9) and feasible with every bound loosened by tolP: the
 epsilon-ambiguous residue where native's own verdict depends on its start.
@@ -1987,9 +1966,9 @@ optimal basis); conflict cuts are not involved (none are generated on these
 pair models, and suppressing the Infeasible dual proofs leaves the trees
 bit-identical).
 
-The exact-inequality form the strict Farkas study replaced pruned nodes
-infeasible by 1e-8 but tolerance-feasible (32 on that study's panel, all
-enigma-0.9); the absolute rule
+An exact-inequality form (the strict Farkas study's baseline) prunes
+nodes infeasible by 1e-8 but tolerance-feasible (32 on that study's
+panel, all enigma-0.9); the absolute rule
 does not: both the violation and the gap must exceed tolP. Unit tests
 `testToleranceEdges`, `testInfeasibleAtTolerance` (a column bound at v -+
 tolP on a column held at v: claimed a few units in the last place beyond
@@ -2004,38 +1983,34 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
   reached, 7.5 per eta, 1.25 per live eta entry, 3.75 per result entry, over
   the column, DSE and row solves; installs are not charged, as native's
   INVERT is not), scaled by the constant 0.59 (`kBeersLpTickScale`,
-  2026-11-15, `lp_iface/BeersLpEditLog.h`). Until 2026-11-25 the charge was
-  capped at 1.5 x (iterations + 1) x the native ticks per iteration of the
-  solver object's own solve's solves on the same instance once 2000 of them were
-  sampled; those solves were the declines' fallback solves, so without the
-  fallback the cap could no longer arm and was removed (in the 434
-  campaigns of 2026-11-25 only neos-3754480-nidda_0_100 and sing44_0_100
-  under `-r mip-lp` had that many).
+  `lp_iface/BeersLpEditLog.h`). The charge has no cap: a cap at 1.5 x
+  (iterations + 1) x the native ticks per iteration of the solver object's
+  own solves on the same instance would arm only after 2000 such solves,
+  and in the 434 campaigns only neos-3754480-nidda_0_100 and sing44_0_100
+  under `-r mip-lp` have that many.
 - The routes book the charge (the node and cold routes', the cleanup
   lane's) through their host into the object's synthetic tick counter
   (`cumulativeSyntheticTick`), and the cold route's presolve work into its
   presolve work counter: the adapter's `effort()` reads those counters, so
-  it is the object's own solves' work plus the charge, as the composite's
-  clock was. The charge is all-in (iterations, refactors and pricing of an
+  it is the object's own solves' work plus the charge. The charge is all-in (iterations, refactors and pricing of an
   answer at one scale); the build and scan counters
   (`cumulativeBuildSyntheticTick`, `cumulativeScanWork`) take no part of
   it, so the auxiliary and block clocks, which weigh those counters, see
   the charge once.
-- No floor (dropped 2026-11-15). The former floor at 0.7 x the same unit (M8b: the work
-  counter under-charged native's ticks per iteration 2-3x) aimed at native's
-  ticks per iteration, which is no wall measure once the engine runs those
-  iterations faster: on h80x6320d it bound on 99 % of the charges, doubled
-  them and held the clock at 2.29x native's ticks per wall second (1.14x
-  without it); on nursesched-medium it added 13 % (0.56x -> 0.49x without).
-  Panel without it (20 cells x seeds 0-4, node caps): B&B 0.999, trees
+- No floor. A floor at 0.7 x the same unit (against a work counter that
+  under-charges native's ticks per iteration 2-3x) aims at native's ticks
+  per iteration, which is no wall measure once the engine runs those
+  iterations faster: on h80x6320d it binds on 99 % of the charges, doubles
+  them and holds the clock at 2.29x native's ticks per wall second (1.14x
+  without it); on nursesched-medium it adds 13 % (0.56x -> 0.49x without).
+  Panel without it against with it (20 cells x seeds 0-4, node caps): B&B 0.999, trees
   identical on every cell but h80x6320d, where the λ-probe gates see the
   lower charge and pin less (89 -> 47 pins per run, probe 2.5 -> 1.3 % of
   B&B, B&B 0.989; at 300 s without the node cap nodes +0.3-1.5 % and gap
   0.625 -> 0.622 % on every seed).
-- The scale (the tick rescale, 2026-11-15): the work units match native's
-  ticks per iteration
+- The scale: the work units match native's ticks per iteration
   (0.5-1.2x), but the engine runs those iterations 1.3-2.1x faster, so the
-  unscaled charge ran 1.03-2.41x native's ticks per wall second on the
+  unscaled charge runs 1.03-2.41x native's ticks per wall second on the
   probe cells (median 1.70). Scaled, a charged tick costs about the wall of
   a native tick on the OR / general30 trees (0.95-1.06x); sento1, pb6 and
   interKP-500-100-4-1 sit at 0.55-0.70x, lseu-0.9 at 1.41x. No engine
@@ -2046,11 +2021,11 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
   cells x seeds 0-4, 300 s): B&B 0.961, no seed-robust loss, wins
   interKP-500-100-4-1 0.50 (root probe decides more sides) and h80x6320d
   0.96. The λ-probe's yield and deep gates price node LPs in these ticks
-  (`LambdaProbeWorker::kWorkPerTick`, 0.4 probe work units per tick
-  since 2026-11-15, calibrated on native rates): the engine route's probe work
+  (`LambdaProbeWorker::kWorkPerTick`, 0.4 probe work units per tick,
+  calibrated on native rates): the engine route's probe work
   per charged tick is 0.95-1.08x native's on the OR / general30 probe
   cells, with the four outliers above at 0.79-1.82x.
-- Measured and left as they are (the tick-clock follow-up, measured_negatives.md): the
+- Measured and left as they are (measured_negatives.md): the
   cleanup lane's flip / `kOther` / install solves stay uncharged (charged
   with the scale they would move the lane to 0.81x native's rate; they add
   0.17-0.36 of its units but 6-14 % of its wall, and the lane's shortfall
@@ -2061,16 +2036,16 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
   only to about 9 %: a scan term at PADM's weight 0.25 on the native clock
   would bring cap6000 to 4.2x and shift every other native tick budget by
   3-37 %.
-- Engine / native ticks over the same records are 0.46-2.43 (M4f, 13
+- Engine / native ticks over the same records are 0.46-2.43 (13
   replay traces); against wall at the policy rate the charge is 0.01-5.4x
-  (the tick calibration). A wall-fitted model lost at seed-panel scale (the
-  tick calibration, removed).
+  (the tick calibration). A wall-fitted model loses at seed-panel scale (the
+  tick calibration).
   A request with a finite work limit or deadline is answered under an
   engine work limit in the units of this charge (node route: the remaining
   work divided by the scale; cleanup lane: the remaining work), so a
   deterministic budget binds on the charged quantity itself.
 - The node route's clock is the synthetic ticks plus this charge only. The
-  auxiliary-LP terms (scans, presolve, postsolve; `HighsLpWork::kAuxiliary`, 2026-11-16,
+  auxiliary-LP terms (scans, presolve, postsolve; `HighsLpWork::kAuxiliary`,
   determinism.md "Auxiliary-LP clock") are set by `make_aux_lp` on the
   bilevel heuristics' LPs and are off on the node-LP backend and the
   λ-cleanup lane's instance.
@@ -2085,11 +2060,11 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
   derive snapshots it before the workspace is overwritten, so a
   tag-addressed `setBasis` reinstalls it bit for bit. Only 39-86 % of the
   copies are ever activated, but skipping the rest needs basis lifetimes the
-  backend cannot see (ceiling 0.4-1.0 % of B&B, 2026-10-25).
+  backend cannot see (ceiling 0.4-1.0 % of B&B).
 - Tiers: 0 recent (LRU, 128 entries, `kRecent`), 1 frequent
   (requested twice, 16), 2 root (first checkpoint of a workspace
   generation, 2), 3 plunge (first record after a far restore: a cold start
-  or a hit more than 64 records old, 4). Measured access pattern (M4d): DFS
+  or a hit more than 64 records old, 4). Measured access pattern: DFS
   backtracks re-request at LRU distance <= 128 (mostly <= 32); every
   evicted miss was a plunge start re-requested after a 130-250-record dive.
 - Byte bound max(64 MiB, min(1 GiB, 256 x the largest entry's bytes)),
@@ -2098,11 +2073,12 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
 
 ### 5.2 Parent start for queued nodes
 
-- A node taken from the queue keeps no basis, so its solve started from the
-  previous plunge start, a checkpoint carrying pair fixings the node does
-  not have; unfixing them gives fresh reduced costs far on the wrong side
-  and a dual phase 1 (OR10x500-0.50_8: 2313 such solves, 110 unfixed pair
-  rows each, 679k of 907k node-route iterations; 2026-11-01).
+- A node taken from the queue keeps no basis, so without a parent start
+  its solve starts from the previous plunge start, a checkpoint carrying
+  pair fixings the node does not have; unfixing them gives fresh reduced
+  costs far on the wrong side and a dual phase 1 (OR10x500-0.50_8: 2313
+  such solves, 110 unfixed pair rows each, 679k of 907k node-route
+  iterations).
 - The search records with every queued node the state its parent's basis
   came from (`LpStartTag` in `NodeQueue::OpenNode`; `keepStart` at
   branching and queueing, `releaseStart` when the node's stack entry goes,
@@ -2112,11 +2088,10 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
   is still held (kept or cached), the parent is the start; else the start
   stays. Starts without a wrong-signed unfix are untouched, so trees that
   never need one stay bitwise.
-- The h80x parent-start repair against the nearer-start rule it replaced
-  (which chose starts with
-  fewer wrong signs but many fixings to add and lost h80x6320d a quarter of
-  its gap): h80x gap at 300 s 0.666 % on 10 seeds against 0.698 before both
-  rules and 0.868 with the nearer start; OR 0.50 cells 0.859; 0 objective
+- The parent start against a nearer-start rule (which chooses starts
+  with fewer wrong signs but many fixings to add and loses h80x6320d a
+  quarter of its gap): h80x gap at 300 s 0.666 % on 10 seeds against 0.698
+  with neither rule and 0.868 with the nearer start; OR 0.50 cells 0.859; 0 objective
   disagreements.
 - On an integer-tree workspace the rule compares bound edits instead
   (section 4.2, integer-tree route): the named parent is the start when it
@@ -2126,7 +2101,7 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
 - On dual-degenerate node LPs (ic97_potential: 81-90 % of the nonbasic
   finite-range variables at zero reduced cost) every start lands on another
   optimal vertex and the choice moves the tree, not its cost; no gate kept
-  both sides' gains (2026-11-12).
+  both sides' gains.
 
 ### 5.3 Kept-state budget
 
@@ -2138,14 +2113,12 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
   32 MiB and doubles each time the store's trigger count doubles (1, 2, 4,
   8, 16 triggers: 64, 128, 256, 512, 1024 MiB); the cap is 512 MiB
   until the store evicts a live kept state and 1024 MiB after that (the
-  2026-11-15 eviction gate; 1024 MiB always from 2026-11-14; 512 MiB
-  before). The count grows
+  eviction gate below). The count grows
   on triggers, served or not: an unserved trigger is the demand the floor
-  failed. It outlives a dropped workspace (`clear`). Before the kept-budget
-  growth rule trees
-  without a single trigger (nw04, mod010, air05) filled the whole budget
-  (2026-11-12). The growth rule's panel (5 seeds, 300 s, base = fixed 512
-  MiB, the cap then):
+  failed. It outlives a dropped workspace (`clear`). With a fixed budget,
+  trees without a single trigger (nw04, mod010, air05) fill the whole
+  budget. The growth rule's panel (5 seeds, 300 s, base = a fixed 512
+  MiB budget, growth capped at 512 MiB):
   - trigger cells reach the cap before they lose a parent: OR5x100 (_5,
     _7), OR30x100-0.50_9, sento1, pb6 and ic97 keep identical trees on 27
     of their 28 solved seeds (served / triggers unchanged), RSS unchanged;
@@ -2161,10 +2134,10 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
     go both ways: nw04 gap worse on 3 of 5 seeds (mean 0.671 -> 0.699 %),
     l152lav-0.5 better on 3 of 4 (one seed newly solved), air05 and
     mod010 even;
-  - few-trigger trees lose some parents kept before their triggers
+  - few-trigger trees lose some parents a fixed budget keeps before their triggers
     (neos-686190: served 130 / 160 -> 58 / 150, B&B 0.999); h80x6320d
     (1.1 MB states) is neutral (gap 0.616 -> 0.615 on matched pairs).
-- **1024 MiB cap** (2026-11-14, 19 cells x seeds 0-4, 300 s, base = 512 MiB
+- **1024 MiB cap** (19 cells x seeds 0-4, 300 s, base = 512 MiB
   cap, both with the growth rule; pairs within one L3 group):
   - the cells that still evict live parents at 512 MiB gain: OR5x100-0.25_5
     B&B 0.926 (better on 5 / 5 seeds, kept_evicted 42k -> 0 median, served
@@ -2174,22 +2147,22 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
   - cells fully served at 512 MiB fill the larger cap all the same (kept
     peak 980-1022 MB) and are neutral in time: OR30x100-0.50 _5/_6/_7/_10
     0.994-1.010, sento1 0.991, pb6 0.989; OR30x100-0.50_9 1.029 (worse on
-    2 / 5 seeds); the 2026-11-12 measurement's 1.7 % loss on fully served
-    cells did not repeat;
+    2 / 5 seeds); a 1.7 % loss on fully served cells in an earlier
+    measurement does not repeat;
   - the cost is RSS on trigger cells only: +170-230 MB median max RSS on
     OR30x100-0.50 and sento1, +100 pb6, +240 / +461 OR5x100 _7 / _5, +306
     h80x6320d, +419 ic97, +596 cap6000; the no-trigger cells (nw04, mod010,
-    air05, l152lav-0.5) hold 0-32 MB as before and their RSS is unchanged
+    air05, l152lav-0.5) hold 0-32 MB at either cap and their RSS is unchanged
     (per-run ratio 0.976-1.012, kept and resident peaks identical);
   - 256 MiB evicts live parents on four of seven OR cells (B&B 4-10 % worse
-    on 18 of 20 seeds) and worsens the h80x6320d gap on 5 / 5 seeds (2026-11-12,
-    fixed budget).
-  - campaign `34249b18b` (2026-11-15, against `21e4f061c`): OR5x100-0.25_5
+    on 18 of 20 seeds) and worsens the h80x6320d gap on 5 / 5 seeds (fixed
+    budget).
+  - campaign `34249b18b` (against `21e4f061c`): OR5x100-0.25_5
     1.102 (live evictions 40603 -> 0), _7 1.029, OR30x100 cells 0.97-1.00,
     sento1-50 and pb6-50 neutral; honest retained peak up to 1974 MB
     (neos-1337307), the cells without parent triggers 300-1000 MB lower
-    than before the growth rule.
-- **Eviction gate** (2026-11-15; arms 512 MiB cap / 1024 MiB cap / gate, run
+    than without the growth rule.
+- **Eviction gate** (arms 512 MiB cap / 1024 MiB cap / gate, run
   together in one L3 group, seeds 0-4, 300 s, node caps on the
   time-limited cells): the cap opens at the first live eviction
   (`kept_evicted` > 0, from either bound); both bounds read the budget
@@ -2216,15 +2189,21 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
     380000 nodes 0.983 (worse on 4 / 10, better on none, same LP
     iterations; the 512 MiB cap runs fastest there, 0.963 against the
     gate), its 300 s gap 2.974 -> 2.968 % (512 MiB: 2.928).
+  - campaign `b625180db` (against `34249b18b`, the 1024 MiB cap): the seven
+    cells that never evict return to 512 MiB (OR30x100 _5 / _6 / _7 / _9
+    1016-1062 -> 548-578 MB, sento1-50 1062 -> 555, pb6-50 799 -> 532;
+    about 3.3 GB less across the lungo run) with their B&B gains of the
+    same campaign untouched; the evicting cells keep the 1024 MiB cap;
+    pg5_34 unchanged (gap 2.95 -> 2.96 %, nodes -2 %).
 - Over the byte bound the oldest kept states first give up their factor
   marks and export buffers (`Engine::releaseForStart`, cursor-ordered);
   a released start is claimed through `DualSimplex::activate`'s invalid-mark
   path (refactor from the checkpoint's basis, its values kept), so it is
   still the parent's vertex. Only then is the oldest keep evicted. On LPs of
-  a few hundred rows a kept state was about 90 % factor epoch (sento1 228
-  KiB per state, 2026-11-11); campaign `1f54cae28` recovered the OR losses of the
-  first honest-byte campaign (OR family 1.024).
-- Liveness is the holders alone (2026-11-14, X28): `keepStart` sets the tag's
+  a few hundred rows a kept state is about 90 % factor epoch (sento1 228
+  KiB per state); with this rule campaign `1f54cae28` measures the OR
+  family at 1.024 under honest-byte counting.
+- Liveness is the holders alone: `keepStart` sets the tag's
   holder (`LpStartTag::holder`); every copy of the tag keeps it;
   `NodeQueue` drops the tag of a pruned node. There is no keep count:
   `releaseStart` (the stack node's tag is about to go), the take-up of the
@@ -2234,7 +2213,7 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
   state is evicted; the state named for the next solve is never evicted.
   Kept states belong to one workspace generation. `installNode` moves the
   start tag out of the node it takes up (`popBestBoundNode` hands it the
-  queue slot, which otherwise kept the tag until reuse). 2026-11-14: bitwise on
+  queue slot, which otherwise keeps the tag until reuse). Measured: bitwise on
   the 60-cell identity list (ic97 seed 0 included) and on all 57 solved
   pairs of the 19-cell, 5-seed memory panel (B&B 0.998).
 
@@ -2249,9 +2228,9 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
   records plus keeps; the count bounds act alone in between, so the byte
   bounds may be exceeded by the entries added since. Epoch sleep runs in the
   same pass: each state's retired epochs sleep just before the const tally
-  counts that state (2026-11-15), so an epoch's resident bytes are read after its
+  counts that state, so an epoch's resident bytes are read after its
   sleep, as when all sleeps ran first.
-- **Incremental kept tally (2026-11-16).** The recount walks the cache, the live
+- **Incremental kept tally.** The recount walks the cache, the live
   states and the pool, but not the kept states: a kept snapshot whose entry
   alone holds it, and whose checkpoint is held only by such kept snapshots
   (a group: zero-pivot children share their parent's checkpoint), is
@@ -2265,7 +2244,7 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
   unsealed since). A group is unsealed when a member is handed out
   (`takeParent`) or released for a start (its checkpoint changes); an erase
   (dead, evicted, released hint) takes the entry out of the sums. Sealed
-  states are 97-99.9 % of the kept-state visits the walk made (2026-11-16 census:
+  states are 97-99.9 % of the kept-state visits a full walk makes (census on
   cap6000, pg5, OR5x100-0.25_5, lseu-0.5).
   - Every figure the bounds read is a property of the set of objects
     counted, except the lean bytes (the bytes the released states add,
@@ -2275,14 +2254,13 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
     order does, otherwise a walk in map order decides (`tally_walks`; 3 of
     1119 recounts on cap6000, none on the other three).
   - Every 64th recount (every one in debug builds, with an assert) walks
-    every kept state as before and compares all figures; a mismatch
+    every kept state and compares all figures; a mismatch
     (`tally_verify_mismatch`, must be 0) takes the walk's figures and
     unseals every group. `checkTally()` and the `keptTallyIncremental`
     test in `TestBeersLpNodeLp.cpp` recount and compare after random keeps,
     names, take-ups, prunes, releases and evictions.
-  - Measured (2026-11-16, 12 cells x seeds 0-4, node caps of the 2026-11-14 B&B
-    anatomy of the landing tip): every run
-    identical to the walk's base in status, bounds, nodes, LP iterations,
+  - Measured (12 cells x seeds 0-4, node caps of a B&B anatomy): every run
+    identical to the full walk's base in status, bounds, nodes, LP iterations,
     ticks and every non-timing `BEERS_LP_*` counter (120 / 120 pairs, default
     and layout-aligned builds), `tally_verify_mismatch=0` everywhere.
     Recount wall (`mem_s`, mean of 5 seeds) cap6000 2.24 -> 0.41 s,
@@ -2295,15 +2273,12 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
 - The total is published as `retainedBytes()` (atomic, readable from any
   thread); `BranchAndBoundData::memoryStop` adds it over the workers' LPs to
   the open-node estimate it compares with `bilevel_max_tree_memory`.
-- The tally counts `sizeof` of the engine (424; 448 before the holders-only
-  liveness round moved the
-  hash and the edit-log epoch to the adapter), checkpoint (648),
+- The tally counts `sizeof` of the engine (424), checkpoint (648),
   factor-epoch (2696) and eta-file (424 / 416) objects, so changing those
-  sizes moves the bounds and, on memory-bound runs, the tree (the squashed PR
-  #49 review fixes' member
-  deletions and capacity-counted checkpoints moved ic97 seed 0 from 423741
-  to 448709 nodes; the structure refactor). The liveness round's 448 -> 424
-  moves the memory-bound trees
+  sizes moves the bounds and, on memory-bound runs, the tree: member
+  deletions and capacity-counted checkpoints move ic97 seed 0 from 423741
+  to 448709 nodes, and moving the status hash and the edit-log epoch from
+  the engine (448 bytes) to the adapter (424) moves the memory-bound trees
   (ic97 seed 0 448709 -> 453089 nodes; OR5x100, OR30x100-0.50_7, cap6000,
   l152lav-0.5, mod010) and none other; the 19-cell, 5-seed panel is
   neutral (B&B 0.998 on 57 solved pairs, max RSS 1.000).
@@ -2313,9 +2288,8 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
 `BEERS_LP_NODE_LP_REPORT` makes each backend print its lines once
 (`reportRoutes()`, called by the destructor for owners that did not). Every
 line is `NAME key=value ...`; seconds and giga-cycles are timing (omit
-REPORT in exact-log tests), every other key is deterministic. The
-identity panels of the squashed PR #49 review fixes and the structure
-refactor compare every non-timing key of every line.
+REPORT in exact-log tests), every other key is deterministic. Identity
+panels compare every non-timing key of every line.
 
 | line | printed when | keys |
 |---|---|---|
@@ -2368,12 +2342,11 @@ route:
                      standard: 68 solves, 316 it, 0.01s
 ```
 
-(lseu-0.900000, `-r lp-lp -t 60 -j 1`, from before the work-limited
-cleanup solves moved to the engine; the `not taken by rule` and `padm` lines
-are from other runs and appear only when they have something to count; the
-block now ends with a `built-in simplex: <solves> solves, <it> it` row, and
-since 2026-11-25 reads `unanswered` and `standard` where it read `declined`
-and `fallback`.)
+(lseu-0.900000, `-r lp-lp -t 60 -j 1`, from a build whose cleanup lane
+did not take work-limited requests, hence its `clamped` count; the `not
+taken by rule` and `padm` lines are from other runs and appear only when
+they have something to count; the block ends with a `built-in simplex:
+<solves> solves, <it> it` row, not shown.)
 
 Per class (`tree`, `probe`, `cleanup`, `face`, `root`, `mip`, `dive`; the root row is the
 root LP's re-solves, the dive row the heuristic searches' node LPs,
@@ -2381,9 +2354,9 @@ section 4.2): `offered` (hinted requests
 on an LP whose route is on) = `answered` (the engine's result returned) +
 `unanswered` (the engine declined; the request is returned without an
 answer, section 4.6) +
-`unshaped` (not the route's shape) + `clamped` (formerly: a work limit the
-route did not take; every route answers work-limited requests now, so the
-column stays 0 and is kept for the format); iterations of answered solves, of declined attempts and of the
+`unshaped` (not the route's shape) + `clamped` (a work-limited request the
+route did not take: the cold route's requests with a work limit or
+deadline that are not auxiliary); iterations of answered solves, of declined attempts and of the
 standard solves of the class's requests no route took; wall seconds. `bootstrap`: engine workspaces built (model
 loads, both lanes), engine cold starts from the standard basis or, without
 one, from the slack basis (counted apart), `setBasis` misses (cold restores),
@@ -2415,7 +2388,7 @@ class rows only. `built-in simplex`: every solve of the built-in simplex
 in the process during the solve, counted where that solver is entered
 (`solveLp` in `third_party/highs/highs/lp_data/HighsSolve.cpp`), on any solver object: the
 solver object's own solve's solves on a route-carrying LP (requests no route takes;
-with `bilevel_simplex_solver=beers-lp` a declined request no longer reaches
+with `bilevel_simplex_solver=beers-lp` a declined request does not reach
 it, so the row reads 0 wherever every simplex request is routed), the LPs created without
 the engine (a heuristic's unrouted LP), the simplex clean-up after an LP
 postsolve or after an interior point solve, and the solver objects of
@@ -2453,7 +2426,7 @@ for each. The engine and its adapter read all ten from one snapshot of the
 environment (`beers/lp/Env.cpp`), taken once per process when the first
 engine or adapter LP is built. Every other engine setting is a constant (a `Config`,
 `Tolerances` or `BasisFactor` default, or a named constant of the adapter
-or the probe route), and the knobs it replaced are in solver_options'
+or the probe route), and the knobs measured for it are in solver_options'
 Removed options with their numbers. By kind:
 
 | kind | names | contract |
@@ -2464,10 +2437,9 @@ Removed options with their numbers. By kind:
 The trace variables of the other subsystems that the engine's reports sit
 next to (`BEERS_LAMBDA_PROBE_TRACE`, `BEERS_PADM_NODE_TRACE`,
 `BEERS_LAMBDA_CLEANUP_TRACE`) are not engine names. The adapter's tick
-constants are `kBeersLpTickScale` 0.59, `kBeersLpTickCap` 1.5 and
-`kBeersLpTickCapMinIterations` 2000 (section 4.8). The two call-path settings
-of the timing recovery round (the `-Bsymbolic-functions` link,
-`BEERS_LP_LOOP_STEP`) are build constants, not knobs (section 10).
+constant is `kBeersLpTickScale` 0.59 (section 4.8). The two call-path
+settings (the `-Bsymbolic-functions` link, `BEERS_LP_LOOP_STEP`) are build
+constants, not knobs (section 10).
 
 ## 8. Threading
 
@@ -2494,42 +2466,36 @@ of the timing recovery round (the `-Bsymbolic-functions` link,
 
 ## 9. MIP-side changes shipped with the engine
 
-These changes are not engine code but ride in the same series; their
-contracts are in the documents named.
+These changes are not engine code; their contracts are in the documents
+named.
 
-  - campaign `b625180db` (2026-11-15, against `34249b18b`): the seven
-    cells that never evict return to 512 MiB (OR30x100 _5 / _6 / _7 / _9
-    1016-1062 -> 548-578 MB, sento1-50 1062 -> 555, pb6-50 799 -> 532;
-    about 3.3 GB less across the lungo run) with their B&B gains of the
-    same campaign untouched; the evicting cells keep the 1024 MiB cap;
-    pg5_34, the eviction gate's watch, unchanged (gap 2.95 -> 2.96 %, nodes -2 %).
 - **Node queue** (`NodeQueue`): the per-column (bound value, node) keys
   are unordered vectors with a bound on the value at the prune end and the
   exact key at the other, and every domain-stack entry carries
   superseded / branch-in-chain bits so `getReducedDomainChangeStack` reads
-  them sequentially (2026-10-30: B&B 0.917 on ten instances, nw04 0.734, trees
+  them sequentially (B&B 0.917 on ten instances, nw04 0.734, trees
   identical). No query of the keys needs order; `estimatedBytes` keeps its
   72 B per change, so `bilevel_max_tree_memory` stops at the same queue.
-  `HighsNameHash::clear()` leaves an empty map alone (2026-10-25). The per-round
+  `HighsNameHash::clear()` leaves an empty map alone. The per-round
   global-bound deduction (`pruneInfeasibleNodes`) looks only at the sides of
   one open node (a side with a key of every open node is one of them, since
   queued stacks hold one change per side) and asks a side whose extreme key
   was erased first for a key at the global bound, from a kept position; the
-  extreme is rescanned only when it tightens the bound (2026-11-14: pg5_34_50_50
+  extreme is rescanned only when it tightens the bound (pg5_34_50_50
   2.8 Mcycles -> 32 kcycles per round, B&B 1.26x, trees identical).
 - **Probe propagation** (`VariableDomain`): the relative-range skip, the
-  both-sides scan and the one-infinity pre-test (2026-10-24, 2026-10-25; constants since
-  the landing cleanup retired their kill switches), all bitwise
+  both-sides scan and the one-infinity pre-test (constants without a
+  switch), all bitwise
   ([lambda_probe_propagation.md](lambda_probe_propagation.md)).
 - **λ-cleanup passes** (incremental pair pass, extraction in place, the
-  row-side update over changed rows; 2026-10-25) and its trace capture
+  row-side update over changed rows) and its trace capture
   ([lambda_cleanup.md](lambda_cleanup.md)).
 - **Relaxation** (`resolveLp`): the objective sums only the nonzero-cost
   columns (exact while the high part is finite), the fractional-column
-  table is built at the first fractional column (2026-10-25), the integral-column
-  scan tests the cheap conditions first (2026-10-25);
+  table is built at the first fractional column, the integral-column
+  scan tests the cheap conditions first;
   `computeBasicDegenerateDuals` collects candidates before taking mutable
-  access (2026-10-25).
+  access.
 
 ## 10. Invariants and the tests that pin them
 
@@ -2551,13 +2517,10 @@ contracts are in the documents named.
 | parallel tree with engines on every worker | `beers_general20-20-20-20-20-2_j3_engine` |
 | face lane start rule and iteration fallback | `beers_face_lane_start`, `beers_face_iteration_fallback` |
 
-At the landing form of PR #49 (2026-11-13) every ctest mode was run three
-ways: default, with the engine switched off by environment for the whole
-suite, and the node branching point (179 tests, all passing in each mode).
-Neither environment switch exists now: the simplex solver is the option
-`bilevel_simplex_solver` and the node point is
-`-o bilevel_complementarity_branching_point=node`, and an option
-cannot be set for the whole suite from the environment.
+The simplex solver is the option `bilevel_simplex_solver` and the node
+branching point is `-o bilevel_complementarity_branching_point=node`; an
+option cannot be set for the whole suite from the environment, so the
+suite runs at the defaults.
 
 Platform notes:
 
@@ -2568,16 +2531,16 @@ Platform notes:
   Linux and uses `beers/check/lp_bench_platform.h` for the cycle counter.
 - The library's forced Apple unity build (batch 8) is exercised on Linux
   with `-DCMAKE_UNITY_BUILD=ON -DCMAKE_UNITY_BUILD_BATCH_SIZE=8`.
-- `beers/CMakeLists.txt` links the shared `highs` target with
+- `beers/CMakeLists.txt` links the shared `libbeers` target with
   `-Wl,-Bsymbolic-functions` (Linux, GNU / Clang only): the library's own
   function references bind at link time, so the engine and adapter calls
   across translation units (`IndexedVector::clear`, `BasisFactor::solveRow`,
   ...) are direct instead of PLT hops (0 `beers::lp` PLT call sites, every
   export kept, data keeps default binding). It applies to all of libbeers,
   changes the call path only, and is bitwise on the identity panels; with
-  the inlined loop steps it is worth B&B 0.991 (2026-11-13, 36 cell-seeds; the
+  the inlined loop steps it is worth B&B 0.991 (36 cell-seeds; the
   flag alone 0.997). Protected visibility does not link with GNU ld 2.34
   under LTO and hidden visibility cannot cover the symbols the tests import
   ([measured_negatives.md](measured_negatives.md#call-path-cost-of-the-engine-split-2026-11-13)).
   Meson, Bazel, macOS (two-level namespace) and static builds do not set it.
-- Meson, Bazel and MSVC builds of the series are not verified.
+- Meson, Bazel and MSVC builds of the engine are not verified.
