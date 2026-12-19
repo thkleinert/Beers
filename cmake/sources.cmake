@@ -219,7 +219,6 @@ set(highs_sources
     ../third_party/highs/highs/mip/HighsCutPool.cpp
     ../beers/bnb/CutSafety.cpp
     ../beers/bnb/DebugSolution.cpp
-    ../beers/bnb/DebugSolMembers.cpp
     ../beers/bnb/VariableDomain.cpp
     ../beers/bnb/VariableDomainComplementarity.cpp
     ../beers/bnb/VariableDomainRows.cpp
@@ -230,7 +229,6 @@ set(highs_sources
     ../third_party/highs/highs/mip/HighsLpAggregator.cpp
     ../beers/bnb/LpRelaxation.cpp
     ../beers/bnb/LpRelaxationFace.cpp
-    ../beers/bnb/LpRelaxationMembers.cpp
     ../beers/bnb/LpRelaxationRootRace.cpp
     ../beers/bnb/BranchAndBound.cpp
     ../beers/bnb/BranchAndBoundReport.cpp
@@ -250,12 +248,10 @@ set(highs_sources
     ../beers/bnb/BranchAndBoundDataTreeSnapshot.cpp
     ../beers/bnb/BranchAndBoundDataWork.cpp
     ../beers/bnb/TreeWorker.cpp
-    ../beers/bnb/MipWorkerMembers.cpp
     ../beers/bnb/TreeSearchDriver.cpp
     ../beers/bnb/AsyncTreeSearch.cpp
     ../third_party/highs/highs/mip/HighsModkSeparator.cpp
     ../beers/bnb/NodeQueue.cpp
-    ../beers/bnb/NodeQueueMembers.cpp
     ../third_party/highs/highs/mip/HighsObjectiveFunction.cpp
     ../third_party/highs/highs/mip/HighsPathSeparator.cpp
     ../third_party/highs/highs/mip/HighsPrimalHeuristics.cpp
@@ -263,9 +259,7 @@ set(highs_sources
     ../third_party/highs/highs/mip/HighsPseudocost.cpp
     ../third_party/highs/highs/mip/HighsRedcostFixing.cpp
     ../beers/bnb/NodeSearch.cpp
-    ../beers/bnb/SearchMembers.cpp
     ../beers/bnb/CutSeparation.cpp
-    ../beers/bnb/SeparationMembers.cpp
     ../beers/bnb/SeparationDiagnostics.cpp
     ../third_party/highs/highs/mip/HighsSeparator.cpp
     ../third_party/highs/highs/mip/HighsTableauSeparator.cpp
