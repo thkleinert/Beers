@@ -2468,7 +2468,7 @@ Shipped (bitwise, no knob): the queue predicate inline in the activity
 updates and evaluated moved side first, the per-call diet of the updates,
 the per-column row-pair mark list and the skip of undo re-marks that are
 still set (see
-[lambda_probe_propagation.md](lambda_probe_propagation.md#per-call-bookkeeping-of-apply--undo-2026-10-31-bitwise-no-knob)).
+[lambda_probe_propagation.md](lambda_probe_propagation.md#per-call-bookkeeping-of-apply--undo-bitwise-no-knob)).
 Measured, not built (pin-node-lp report on the λ-probe's per-call bookkeeping;
 census by a PC sampler on a `-g` build, components by inline chain; seed 0,
 % of B&B on OR10x500-0.50_10 / OR5x250-0.25_2): **folding `doChangeBound`'s
@@ -2497,7 +2497,7 @@ is unchanged Beers LP code).
 
 Shipped (bitwise, no knob): anchored scans of long one-infinity rows and
 the open-pair candidate scan (see
-[lambda_probe_propagation.md](lambda_probe_propagation.md#row-scans-of-the-large-kkt-models-and-the-candidate-scan-2026-10-31-bitwise-no-knob)).
+[lambda_probe_propagation.md](lambda_probe_propagation.md#row-scans-of-the-large-kkt-models-and-the-candidate-scan-bitwise-no-knob)).
 Measured, not built (pin-node-lp report on the λ-probe's row scans;
 counters `mkcnt68.py`, shadows `mkshadow68.py` / `mkshadow68b.py`, census
 `mkcand68.py` / `mkopen68.py` under `r68/scripts/`):
@@ -2864,7 +2864,7 @@ were made with `-falign-loops=64` and confirmed in situ (census, panel).
 
 Shipped (bitwise, no knob): the 1000-feastol acceptance window in the range
 pre-test (see
-[lambda_probe_propagation.md](lambda_probe_propagation.md#the-acceptance-window-in-the-range-pre-test-2026-10-31-bitwise-measured-neutral-not-merged)).
+[lambda_probe_propagation.md](lambda_probe_propagation.md#the-acceptance-window-in-the-range-pre-test-bitwise-measured-neutral-not-built)).
 Measured, not built -- every item below 1 % of B&B on sp98ic_0_100 and
 sp97ar_0_100, the round's threshold
 (pin-node-lp report on the λ-probe's remaining row-scan cost;
