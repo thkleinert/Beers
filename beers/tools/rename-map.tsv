@@ -49,12 +49,15 @@
 # map: names, then manifest and records, then check.
 #
 # Carrying an open branch across a rename or move:
-#   1. On the branch, before merging the renamed develop: add the new rows
-#      (merge or check out develop's rename-map.tsv), run
+#   1. Merge develop (it brings develop's beers/tools/, map and tool), then
 #        python3 beers/tools/standalone_split.py names
-#      and commit the result.  The branch spells every name the new way;
-#      then merge develop.  Git pairs the moved files by their
-#      content, and only the branch's real changes conflict.
+#        python3 beers/tools/standalone_split.py manifest
+#        python3 beers/tools/standalone_split.py records
+#      and commit the result: names renames and moves what the branch's own
+#      lines and files still spell the old way.  A token row may not bring
+#      in a name the code has already (the two names would merge), but that
+#      check skips the rows of the committed map: once the merge is
+#      committed, the new names develop carries do not count.
 #   2. Or carry the commits as patches: on the renamed develop,
 #        git format-patch -o /tmp/carry <base>..<branch>
 #        python3 beers/tools/standalone_split.py names --apply-to /tmp/carry/*.patch

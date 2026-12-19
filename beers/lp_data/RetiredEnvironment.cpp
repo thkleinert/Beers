@@ -120,8 +120,7 @@ namespace beers
       // The face LP's iteration limit: a constant of the face strategy,
       // passed through ComplBranchPointLp::faceOptimum.
       "BEERS_FACE_CANON_ITERS",
-      // The node-PADM frequency of the executable's runs: a library caller
-      // sets Options::padm_node_freq.
+      // The node-PADM frequency: the option bilevel_padm_node_frequency.
       "BEERS_TEST_PADM_NODE_FREQ",
     };
 
@@ -135,7 +134,8 @@ namespace beers
                "and -P off switches root and node PADM off";
       if (name == "HBS_PADM_NODE")
         return "; on runs node PADM at every 50th evaluated open node, and "
-               "another frequency is the C++ API's Options::padm_node_freq";
+               "the option bilevel_padm_node_frequency sets another "
+               "frequency";
       return "";
     }
   } // namespace
@@ -201,6 +201,11 @@ namespace beers
                    "its heuristics itself (node PADM, the registered node "
                    "heuristics), and code that drives a solver object sets "
                    "it with Highs::setMipNodeQueryFrequency; unset it.\n";
+          else if (name == "BEERS_TEST_PADM_NODE_FREQ")
+            msg += "Error: the environment variable " + name +
+                   " was removed; use the solver option "
+                   "bilevel_padm_node_frequency instead (-o "
+                   "bilevel_padm_node_frequency=<value>).\n";
           else
             msg += "Error: the environment variable " + name +
                    " was removed and its value is fixed in the code; unset "

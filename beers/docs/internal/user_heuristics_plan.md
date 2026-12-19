@@ -254,7 +254,7 @@ Lazy PADM/greedy/rounding instances are never built when off. Banner row shows i
   callback buffer holds one point and a rejected offer disarms it, so the sink re-offers the
   best armed point after every rejection.
 - **Node publication (review round 1).** With the built-in node engines on, the cadence is
-  theirs (`padm_node_freq`) and `node_freq` counts publications. Otherwise the kNode user
+  theirs (the option `bilevel_padm_node_frequency`) and `node_freq` counts publications. Otherwise the kNode user
   heuristics own it: `BEERS_USERSOL_NODE_FREQ` = the smallest `node_freq` among them, and
   `node_freq` counts evaluated open nodes (each fires once `node_freq` nodes have passed since
   its last fire). Same `setenv` route the built-in node engines use; the "no env mutation" rule

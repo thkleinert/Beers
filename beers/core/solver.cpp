@@ -453,16 +453,15 @@ Solver::setup_heuristics(const Options& options,
           // bilevel_padm_root and bilevel_padm_node are independent: node
           // PADM builds its own instance when no root run did.
           const util::FeatureControlFields& features = problem_.model().feature_controls();
-          if (options.padm_node_freq() < 1)
-            throw std::invalid_argument(
-                "padm_node_freq must be at least 1; switch node PADM off "
-                "with the option bilevel_padm_node=off");
           SolverHeuristics::PadmRootOptions padm_opts;
           padm_opts.root = features.bilevel_padm_root;
           padm_opts.bnb_time_limit  = options.time_limit();
           padm_opts.threads         = configured_threads();
           padm_opts.node_freq =
-              features.bilevel_padm_node ? options.padm_node_freq() : 0;
+              features.bilevel_padm_node
+                  ? int(problem_.model().kkt_model().getOptions()
+                            .bilevel_padm_node_frequency)
+                  : 0;
           heuristics_->setup_root_heuristics(padm_opts);
         }
         // Registered user heuristics, one row in the open reformulation
@@ -765,7 +764,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
         else if (!resolved.bilevel_padm_root)
           beers::util::log_out() << lg::log_row(
             "PADM", "root off, nodes every " +
-                        std::to_string(options.padm_node_freq()));
+                        std::to_string(resolved.bilevel_padm_node_frequency));
         else
           {
             std::string p("objective-cut improvement");
@@ -779,7 +778,8 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
             beers::util::log_out() << lg::log_row_cont(
               !resolved.bilevel_padm_node
                   ? std::string("root only")
-                  : ("nodes every " + std::to_string(options.padm_node_freq())));
+                  : ("nodes every "
+                     + std::to_string(resolved.bilevel_padm_node_frequency)));
           }
 
         // Detailed feature expansion is diagnostic. Normal output shows
@@ -850,6 +850,16 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
                         name == "bilevel_compl_root_cuts" || name == "bilevel_compl_node_cuts")
                       continue;
                     beers::util::log_out() << lg::log_row("Overrides", name + "=" + value);
+                  }
+                else if (name == "bilevel_padm_node_frequency")
+                  {
+                    // The PADM row shows the frequency while node PADM
+                    // runs; without node PADM the setting has no effect.
+                    if (!resolved.bilevel_padm_node)
+                      beers::util::log_out() << lg::log_row("Notice",
+                          name + "=" + std::to_string(
+                              resolved.bilevel_padm_node_frequency) +
+                          " has no effect (node PADM off)");
                   }
                 else if (!same_option_value(actual, preset, name) &&
                          name != "bilevel_complementarity_branching_policy" &&
