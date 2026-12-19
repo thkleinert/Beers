@@ -375,8 +375,8 @@ parse_arguments(int argc, char** argv, RunSettings& run)
         case 'P':
           // -P sets both PADM switches, appended in place like any option
           // setting, so the last -P wins and a later -o still wins over
-          // it: off is root and node PADM off, improve is both on.  An
-          // unknown value changes nothing.
+          // it: off is root and node PADM off, improve is both on.  Any
+          // other value is a usage error.
           if (std::string(optarg) == "off")
             {
               highs_options.emplace_back("bilevel_padm_root", "off");
@@ -390,9 +390,16 @@ parse_arguments(int argc, char** argv, RunSettings& run)
           else if (std::string(optarg) == "first"
                    || std::string(optarg) == "stationary")
             {
-              std::cerr << "Error: -P " << optarg << " was removed; PADM "
-                           "always runs the objective-cut improvement "
+              std::cerr << "Error: -P (--padm) " << optarg << " was removed; "
+                           "PADM always runs the objective-cut improvement "
                            "rounds (-P improve).\n";
+              return kExitError;
+            }
+          else
+            {
+              std::cerr << "Invalid -P '" << optarg
+                        << "': expected off or improve\n" << usage_string
+                        << std::endl;
               return kExitError;
             }
           break;

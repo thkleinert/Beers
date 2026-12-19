@@ -97,6 +97,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- `-P` (`--padm`) values other than `off` and `improve` are a usage error
+  (`Invalid -P '<value>': expected off or improve`, exit 1); they were
+  accepted and changed nothing.
 - The namespace `beers::mip` of the branch-and-bound layer is renamed
   `beers::bnb`, with no compatibility alias. A user extension spells
   `beers::mip::ComplementarityBranchingPolicy` as
@@ -1024,7 +1027,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   `beers::app::run_main`: the node-PADM frequency is the option
   `bilevel_padm_node_frequency`.
 - The command-line values `-P first` and `-P stationary` and the flag
-  `-Q` / `--padm-penalty` (usage errors now): root PADM always runs the
+  `-Q` / `--padm-penalty` (usage errors): root PADM always runs the
   objective-cut improvement rounds and opens at the automatic penalty;
   `-P off` and `-P improve` stay. The C++ settings
   `core::Options::padm_mode` and `padm_penalty` are removed with them.
