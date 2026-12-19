@@ -114,8 +114,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   over an older prefix leaves the old copies in place. Log messages that
   name a class use the new names. `third_party/highs/VENDORED.md` states
   the naming rule (a class of HiGHS origin with a Beers share of 20 % or
-  more drops its HiGHS prefix, "Highs" or the "H" of `HPresolve`), how the share is measured, and the table of old and
-  new names; `Highs`, `HighsLp` and `HighsOptions` keep their names.
+  more drops its HiGHS prefix, "Highs" or the "H" of `HPresolve`), how the
+  share is measured, and the table of old and new names; `Highs`, `HighsLp`
+  and `HighsOptions` keep their names.
 - The option `time_limit` is the limit of the whole bilevel run: `-o
   time_limit=X` (an options file, the C API's `beers_set_option`) limits the
   run like `-t X` and wins over `-t` and `beers_set_time_limit`; before, it
