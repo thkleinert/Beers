@@ -32,9 +32,9 @@ export const exitCodes = [
 export const flags = [
   ["-i <path>", "required", "Instance path without extension (.mps or .mps.gz, plus .aux)"],
   ["-t <secs>", "3600", "Time limit of the whole run (option time_limit; -o time_limit=X wins)"],
-  ["-b <rule>", "max-product", "Pair branching rule; score |s|·|λ|"],
+  ["-b <rule>", "max-product", "Pair branching rule (option bilevel_complementarity_branching_policy); score |s|·|λ|"],
   ["-C <mode>", "root", "Complementarity cuts: none, root, node, both"],
-  ["-j <N>", "1", "Threads; at 2 or more the root probe, the root LP race and, once enough nodes are open, the tree run in parallel"],
+  ["-j <N>", "1", "Threads (option threads); at 2 or more the root probe, the root LP race and, once enough nodes are open, the tree run in parallel"],
   ["-V", "off", "Verbose log; shorthand for -o bilevel_verbose=on"],
   ["-P <mode>", "improve", "PADM: improve (root and node PADM on) or off"],
   ["--simplex <s>", "beers-lp", "Simplex solver: beers-lp, the project's own dual simplex, or highs, the built-in HiGHS simplex"],

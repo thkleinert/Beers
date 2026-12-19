@@ -118,6 +118,13 @@ int main(void)
   check(beers_get_status(problem) == BEERS_STATUS_INFEASIBLE, "solve after the variable was unset");
 #endif
 
+  /* The option time_limit set by name wins over beers_set_time_limit (60 s
+     above): a limit of 0 stops the solve at once. */
+  check(beers_set_option(problem, "time_limit", "0") == BEERS_OK, "time_limit by name");
+  check(beers_solve(problem) == BEERS_OK, beers_get_last_error(problem));
+  check(beers_get_status(problem) == BEERS_STATUS_TIME_LIMIT,
+        "the option time_limit wins over beers_set_time_limit");
+
   /* Errors are reported, not thrown. */
   {
     const int bad_cols[] = { 2 };

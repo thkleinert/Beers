@@ -91,7 +91,11 @@ int beers_pass_follower(BeersProblem* problem, int num_follower_col,
                         const int* follower_cols, const double* follower_cost,
                         int num_follower_row, const int* follower_rows);
 
-/* Solver settings; they apply to the next solves. */
+/* Solver settings; they apply to the next solves.  The time limit of the
+ * whole run (the option time_limit; without it the solve has no limit,
+ * 1e9 seconds) and the thread count (the option threads; default 1).
+ * beers_solve applies these before the options of beers_set_option, so
+ * time_limit or threads set by name wins over them. */
 int beers_set_time_limit(BeersProblem* problem, double seconds);
 int beers_set_threads(BeersProblem* problem, int threads);
 /* 1: the solver logs to the console, with the verbose log (the option

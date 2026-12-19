@@ -243,7 +243,15 @@ parse_arguments(int argc, char** argv, RunSettings& run)
       switch (opt)
         {
         case 'i': run.instance_path = optarg;  break;
-        case 't': run.time_limit    = parse_int(optarg, "time limit (-t)"); break;
+        case 't':
+          run.time_limit = parse_int(optarg, "time limit (-t)");
+          if (run.time_limit < 0)
+            {
+              std::cerr << "Invalid time limit (-t): '" << optarg
+                        << "' (at least 0)\n" << usage_string << std::endl;
+              return kExitError;
+            }
+          break;
         case kOptCheckFollowerUnboundedness:
           highs_options.emplace_back("bilevel_follower_unboundedness_check", "on");
           break;
@@ -271,7 +279,15 @@ parse_arguments(int argc, char** argv, RunSettings& run)
           run.memory_limit_gb = parse_double(optarg, "memory limit in GB (--memory-limit)");
           if (run.memory_limit_gb < 0.0) { std::cerr << "--memory-limit must be >= 0\n" << usage_string << std::endl; return kExitError; }
           break;
-        case kOptSeed: run.random_seed = parse_int(optarg, "random seed (--seed)"); break;
+        case kOptSeed:
+          run.random_seed = parse_int(optarg, "random seed (--seed)");
+          if (run.random_seed < 0)
+            {
+              std::cerr << "Invalid random seed (--seed): '" << optarg
+                        << "' (at least 0)\n" << usage_string << std::endl;
+              return kExitError;
+            }
+          break;
         case kOptSimplex:
           {
             // Shorthand for the option bilevel_simplex_solver, appended to

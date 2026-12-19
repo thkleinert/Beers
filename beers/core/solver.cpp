@@ -736,7 +736,19 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
           beers::util::log_out() << lg::log_row("Time limit", limit.str() + " s");
         }
         if (!resolved.bilevel_follower_unboundedness_check)
-          beers::util::log_out() << lg::log_row("Follower check", "off");
+          {
+            beers::util::log_out() << lg::log_row("Follower check", "off");
+            // A budget set for the check (by the flag or the option) has no
+            // effect without it.
+            if (resolved.bilevel_follower_unboundedness_time_limit != 1.0)
+              {
+                std::ostringstream budget;
+                budget << resolved.bilevel_follower_unboundedness_time_limit;
+                beers::util::log_out() << lg::log_row("Notice",
+                    "bilevel_follower_unboundedness_time_limit=" + budget.str() +
+                    " has no effect (follower check off)");
+              }
+          }
         else if (verbose || resolved.bilevel_follower_unboundedness_time_limit != 1.0)
           {
             std::ostringstream cap;
