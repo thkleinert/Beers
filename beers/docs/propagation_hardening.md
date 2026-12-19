@@ -451,7 +451,7 @@ diagnoses and one bad fix in a single investigation.
 * **`DebugSolution` has ways to be silent.**  Activation refuses a solution
   file whose names miss the model, that leaves columns unassigned, or that is
   not feasible (bound, row, integrality, complementarity), so an all-zero or
-  half-loaded point no longer activates.  Row bound changes, including
+  half-loaded point does not activate.  Row bound changes, including
   row-active complementarity branchings, are registered in
   `conflictingBounds`, and worker local domains are registered.  The ways it
   can still check nothing, all measured:
