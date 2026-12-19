@@ -228,7 +228,7 @@ class HighsCutPool {
   // pool stores every cut as a'x <= rhs, so a kGe caller's coefficients and
   // rhs are negated IN PLACE here; the caller must not negate by hand.
   // `sense` is required -- see CutSense.h for why.
-  HighsInt addCut(const HighsMipSolver& mipsolver, HighsInt* Rindex,
+  HighsInt addCut(const BranchAndBound& mipsolver, HighsInt* Rindex,
                   double* Rvalue, HighsInt Rlen, double rhs,
                   CutSense sense, bool integral = false,
                   bool propagate = true, bool extractCliques = true,
@@ -246,7 +246,7 @@ class HighsCutPool {
     cutvals = matrix_.getARvalue() + start;
   }
 
-  void syncCutPool(const HighsMipSolver& mipsolver, HighsCutPool& syncpool);
+  void syncCutPool(const BranchAndBound& mipsolver, HighsCutPool& syncpool);
 };
 
 #endif

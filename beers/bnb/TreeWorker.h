@@ -6,14 +6,14 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/mip/HighsMipWorker.h; modified for Beers.
-#ifndef HIGHS_MIP_WORKER_H_
-#define HIGHS_MIP_WORKER_H_
+#ifndef BEERS_BNB_TREE_WORKER_H_
+#define BEERS_BNB_TREE_WORKER_H_
 
 #include "mip/HighsConflictPool.h"
 #include "mip/HighsCutPool.h"
 #include "mip/HighsImplications.h"
 #include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/BranchAndBound.h"
 #include "beers/bnb/HighsNodeQueue.h"
 #include "mip/HighsPrimalHeuristics.h"
 #include "mip/HighsPseudocost.h"
@@ -22,7 +22,7 @@
 class HighsSearch;
 #include "beers/bnb/Forward.h"
 
-class HighsMipWorker {
+class TreeWorker {
  private:
   struct SepaStatistics {
     SepaStatistics() : numNeighbourhoodQueries(0), sepa_lp_iterations(0) {}
@@ -56,8 +56,8 @@ class HighsMipWorker {
     HighsInt max_submip_level;
     HighsModelStatus termination_status_;
   };
-  const HighsMipSolver& mipsolver_;
-  const HighsMipSolverData& mipdata_;
+  const BranchAndBound& mipsolver_;
+  const BranchAndBoundData& mipdata_;
 
   HighsLpRelaxation* lp_;
   HighsDomain* globaldom_;
@@ -105,17 +105,17 @@ class HighsMipWorker {
 
   HighsRandom randgen;
 
-  const HighsMipSolver& getMipSolver() const;
+  const BranchAndBound& getMipSolver() const;
 
   // The search's node relaxation is the default over `lp`, or cloned from
   // `prototype` (a new worker of the parallel tree).  The relaxation the
   // options select is built only from a new root: resetSearch(kNewRoot).
-  HighsMipWorker(const HighsMipSolver& mipsolver, HighsLpRelaxation* lp,
+  TreeWorker(const BranchAndBound& mipsolver, HighsLpRelaxation* lp,
                  HighsDomain* domain, HighsCutPool* cutpool,
                  HighsConflictPool* conflictpool, HighsPseudocost* pseudocost,
                  const beers::NodeRelaxation* prototype = nullptr);
 
-  ~HighsMipWorker();
+  ~TreeWorker();
 
   // Where a recreated search's node relaxation comes from: built from a new
   // root (the first tree after the root, or after a restart), or cloned

@@ -54,10 +54,10 @@ class HighsImplications {
   std::vector<HighsHashTree<HighsInt, VarBound>> vlbs;
 
  public:
-  const HighsMipSolver& mipsolver;
+  const BranchAndBound& mipsolver;
   std::vector<HighsSubstitution> substitutions;
   std::vector<uint8_t> colsubstituted;
-  HighsImplications(const HighsMipSolver& mipsolver) : mipsolver(mipsolver) {
+  HighsImplications(const BranchAndBound& mipsolver) : mipsolver(mipsolver) {
     HighsInt numcol = mipsolver.numCol();
     implications.resize(2 * static_cast<size_t>(numcol));
     colsubstituted.resize(numcol);

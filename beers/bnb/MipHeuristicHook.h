@@ -44,7 +44,7 @@
 #include "lp_data/HighsCallback.h"
 
 // The solver-chosen call points, mirroring where evaluateRootNode runs the
-// native heuristics (see HighsMipSolverData::evaluateRootNode /
+// native heuristics (see BranchAndBoundData::evaluateRootNode /
 // rootSeparationRound):
 enum class MipHeuristicCallPoint {
   // The plain root LP optimum (firstlpsol), BEFORE any root cut
@@ -173,7 +173,7 @@ class MipHeuristicHook {
   // (HeuristicOptions::LedgerLimits).  A hook without a ledger (this
   // default: cap < 0) admits everything: the CLNS ladder then runs on
   // root_primal_config().clns_time, a stock call on the stock rule
-  // (HighsMipSolverData::moreHeuristicsAllowed).  Called on the solving
+  // (BranchAndBoundData::moreHeuristicsAllowed).  Called on the solving
   // thread, and at -j >= 2 for stock calls on tree workers too.
   virtual MipHeuristicGrant admitHeuristic(MipHeuristicEngine engine,
                                            bool point_in_hand) {

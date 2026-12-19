@@ -8,7 +8,7 @@
 // Root primal stack, MIP side (beers/bnb/root_primal.hpp,
 // beers/docs/heuristics.md "Root primal stack"): complementarity RINS
 // (bilevel_clns) and the lambda overlay on the root LP point (bilevel_root_dual_overlay).
-// Kept out of the stock HighsMipSolverData / HighsPrimalHeuristics
+// Kept out of the stock BranchAndBoundData / HighsPrimalHeuristics
 // translation units, which only carry the call sites.
 #include <algorithm>
 #include <cmath>
@@ -24,7 +24,7 @@
 #include "beers/bnb/LambdaCleanup.h"
 #include "beers/node/default_node_relaxation.h"
 #include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsPrimalHeuristics.h"
 #include "beers/bnb/HighsSearch.h"
 
@@ -33,14 +33,14 @@ using namespace beers::bnb;
 namespace beers {
 namespace bnb {
 namespace {
-MipHeuristicHook* stockLedgerHook(const HighsMipSolverData& md) {
+MipHeuristicHook* stockLedgerHook(const BranchAndBoundData& md) {
   if (md.mipsolver.submip || !md.mipsolver.callback_) return nullptr;
   MipHeuristicHook* hook = md.mipsolver.callback_->mip_heuristic_hook;
   return hook && hook->hasLedger() ? hook : nullptr;
 }
 
 // The improving incumbents the stock heuristics publish, by their solution
-// sources (HighsMipSolverData::addIncumbent counts them on the solving
+// sources (BranchAndBoundData::addIncumbent counts them on the solving
 // thread); `S` is a roundable LP point of an LP the call solves
 // (HighsLpRelaxation::run).  A scope on the master worker counts its points
 // by these, not by the incumbent: a serial RENS or RINS dive queries the
@@ -48,7 +48,7 @@ MipHeuristicHook* stockLedgerHook(const HighsMipSolverData& md) {
 // the node PADM run that may start there publishes under its own letter
 // (its block LPs are solves of their own, whose points reach this solve
 // only as PADM's).
-int64_t stockImprovements(const HighsMipSolverData& md) {
+int64_t stockImprovements(const BranchAndBoundData& md) {
   static constexpr int kSources[] = {
       kSolutionSourceCentralRounding, kSolutionSourceFeasibilityPump,
       kSolutionSourceHeuristic,       kSolutionSourceShifting,
@@ -61,8 +61,8 @@ int64_t stockImprovements(const HighsMipSolverData& md) {
 }
 }  // namespace
 
-StockHeuristicScope::StockHeuristicScope(HighsMipSolverData& md,
-                                         HighsMipWorker& worker,
+StockHeuristicScope::StockHeuristicScope(BranchAndBoundData& md,
+                                         TreeWorker& worker,
                                          const char* name, char source)
     : md_(md), worker_(worker), name_(name), source_(source) {
   if (!md.stockHeuristicsApply()) return;
@@ -151,7 +151,7 @@ StockHeuristicScope::~StockHeuristicScope() {
 }  // namespace bnb
 }  // namespace beers
 
-bool HighsMipSolverData::stockHeuristicsApply() const {
+bool BranchAndBoundData::stockHeuristicsApply() const {
   // With complementarity pairs present no stock heuristic can produce a
   // complementarity-feasible point (addIncumbent rejects violators), so
   // none is invoked: the incumbents come from node evaluation and the
@@ -162,17 +162,17 @@ bool HighsMipSolverData::stockHeuristicsApply() const {
   // complementary slackness, so a stock heuristic's point is
   // complementarity-feasible up to tolerance and the heuristics run as in
   // a plain MIP.  addIncumbent still checks every candidate.  Feasibility
-  // jump does not run on any pair model (HighsMipSolver::
+  // jump does not run on any pair model (BranchAndBound::
   // runRootRestartPhase).
   if (mipsolver.orig_model_->bilevel_.sd_exact_rows) return true;
   return !mipsolver.model_->bilevel_.hasComplementarityPairs();
 }
 
-bool HighsMipSolverData::heuristicLedger() const {
+bool BranchAndBoundData::heuristicLedger() const {
   return beers::bnb::stockLedgerHook(*this) != nullptr;
 }
 
-bool HighsMipSolverData::runComplementarityLnsLadder(HighsMipWorker& worker) {
+bool BranchAndBoundData::runComplementarityLnsLadder(TreeWorker& worker) {
   // COMPLEMENTARITY RINS (bilevel_clns, default on): pin the pairs on which
   // the incumbent and the cut-free root LP agree and search the restricted
   // pair tree (HighsPrimalHeuristics::complementarityLns).  Root only, before
@@ -266,7 +266,7 @@ bool HighsMipSolverData::runComplementarityLnsLadder(HighsMipWorker& worker) {
   return clns_limit;
 }
 
-void HighsMipSolverData::setupCandidateOneOpt() {
+void BranchAndBoundData::setupCandidateOneOpt() {
   // CANDIDATE ONE-OPT (bilevel_candidate_one_opt).  Before a candidate point
   // is offered, every integer column with an objective cost that no
   // complementarity pair holds and that is in no row of a row pair moves
@@ -327,7 +327,7 @@ void HighsMipSolverData::setupCandidateOneOpt() {
   if (root_primal_.one_opt_cols_.empty()) root_primal_.one_opt_pair_row_.clear();
 }
 
-bool HighsMipSolverData::candidateOneOpt(const std::vector<double>& sol,
+bool BranchAndBoundData::candidateOneOpt(const std::vector<double>& sol,
                                          double solobj, double upper,
                                          std::vector<double>& moved,
                                          double& moved_obj) const {
@@ -415,7 +415,7 @@ bool HighsMipSolverData::candidateOneOpt(const std::vector<double>& sol,
 // upper_bound rather than through the chain's candidate injection, so the
 // star means "this row moved the incumbent" -- which is the same thing the
 // chain's star reports.
-void HighsMipSolverData::printComplementarityLnsRow(double ub_before,
+void BranchAndBoundData::printComplementarityLnsRow(double ub_before,
                                                     double secs) const {
   if (!mipsolver.options_mip_->output_flag) return;
   namespace lg = ::beers::util;
@@ -439,7 +439,7 @@ void HighsMipSolverData::printComplementarityLnsRow(double ub_before,
                row.str().c_str());
 }
 
-void HighsMipSolverData::rootLambdaOverlayAtHook(
+void BranchAndBoundData::rootLambdaOverlayAtHook(
     const ExternalMipSolutionQueryOrigin origin) {
   if (!mipsolver.options_mip_->bilevel_root_dual_overlay ||
       !mipsolver.options_mip_->bilevel_root_heuristics)
@@ -489,7 +489,7 @@ void HighsMipSolverData::rootLambdaOverlayAtHook(
     rootLambdaOverlay(rootlpsol, "done");
 }
 
-void HighsMipSolverData::rootLambdaOverlay(const std::vector<double>& sol,
+void BranchAndBoundData::rootLambdaOverlay(const std::vector<double>& sol,
                                            const char* origin) {
   if (mipsolver.submip || !lambda_cleanup_->built)
     return;
@@ -592,10 +592,10 @@ void HighsMipSolverData::rootLambdaOverlay(const std::vector<double>& sol,
 }
 
 int HighsPrimalHeuristics::complementarityLns(
-    HighsMipWorker& worker, const std::vector<double>& inc,
+    TreeWorker& worker, const std::vector<double>& inc,
     const std::vector<double>& rootlp, int64_t node_limit, double time_budget,
     double unpin_frac) {
-  HighsMipSolverData& md = *mipsolver.mipdata_;
+  BranchAndBoundData& md = *mipsolver.mipdata_;
   if (worker.getGlobalDomain().infeasible()) return 0;
   const HighsInt num_col = mipsolver.numCol();
   if ((HighsInt)inc.size() != num_col || (HighsInt)rootlp.size() != num_col)

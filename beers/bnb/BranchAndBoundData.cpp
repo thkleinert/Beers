@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/mip/HighsMipSolverData.cpp; modified for Beers.
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 #include "beers/util/MemoryProbe.h"
 
@@ -47,7 +47,7 @@
 
 using namespace beers::bnb;
 
-HighsMipSolverData::HighsMipSolverData(HighsMipSolver& mipsolver)
+BranchAndBoundData::BranchAndBoundData(BranchAndBound& mipsolver)
     : mipsolver(mipsolver),
       lps(1, HighsLpRelaxation(mipsolver)),
       domains(1, HighsDomain(mipsolver)),
@@ -107,7 +107,7 @@ HighsMipSolverData::HighsMipSolverData(HighsMipSolver& mipsolver)
   root_overlay_worker_.reset(new LambdaCleanupWorker());
   // The node-profile rule (MipCounters::node_profile_): the diagnostic is on
   // and the tree runs at one thread.  A thread without a scheduler (a
-  // HighsMipSolverData built outside a solve) is one thread; the worker
+  // BranchAndBoundData built outside a solve) is one thread; the worker
   // count is asked only on a thread that has one.
   counters_.node_profile_ =
       beers::util::beers_node_profile() &&
@@ -125,9 +125,9 @@ HighsMipSolverData::HighsMipSolverData(HighsMipSolver& mipsolver)
   getLp().setWorkTally(&counters_.solve_work.workers.front());
 }
 
-HighsMipSolverData::~HighsMipSolverData() = default;
+BranchAndBoundData::~BranchAndBoundData() = default;
 
-std::string HighsMipSolverData::solutionSourceToString(
+std::string BranchAndBoundData::solutionSourceToString(
     const int solution_source, const bool code) const {
   if (solution_source == kSolutionSourceNone) {
     if (code) return " ";
@@ -214,7 +214,7 @@ std::string HighsMipSolverData::solutionSourceToString(
     if (code) return std::string(1, display_.user_source_letter_);
     return "User heuristic";
   } else {
-    printf("HighsMipSolverData::solutionSourceToString: Unknown source = %d\n",
+    printf("BranchAndBoundData::solutionSourceToString: Unknown source = %d\n",
            solution_source);
     assert(0 == 111);
     if (code) return "*";
@@ -222,7 +222,7 @@ std::string HighsMipSolverData::solutionSourceToString(
   }
 }
 
-bool HighsMipSolverData::checkSolution(
+bool BranchAndBoundData::checkSolution(
     const std::vector<double>& solution) const {
   for (HighsInt i = 0; i != mipsolver.numCol(); ++i) {
     if (solution[i] < mipsolver.model_->col_lower_[i] - feastol) return false;
@@ -248,7 +248,7 @@ bool HighsMipSolverData::checkSolution(
 }
 
 std::vector<std::tuple<HighsInt, HighsInt, double>>
-HighsMipSolverData::getInfeasibleRows(
+BranchAndBoundData::getInfeasibleRows(
     const std::vector<double>& solution) const {
   std::vector<std::tuple<HighsInt, HighsInt, double>> infeasibleRows;
   for (HighsInt i = 0; i != mipsolver.numRow(); ++i) {
@@ -273,7 +273,7 @@ HighsMipSolverData::getInfeasibleRows(
   return infeasibleRows;
 }
 
-bool HighsMipSolverData::trySolution(const std::vector<double>& solution,
+bool BranchAndBoundData::trySolution(const std::vector<double>& solution,
                                      const int solution_source) {
   probeSideThreadNote("trySolution");
   if (int(solution.size()) != mipsolver.numCol()) return false;
@@ -305,7 +305,7 @@ bool HighsMipSolverData::trySolution(const std::vector<double>& solution,
   return addIncumbent(solution, double(obj), solution_source);
 }
 
-bool HighsMipSolverData::solutionRowFeasible(
+bool BranchAndBoundData::solutionRowFeasible(
     const std::vector<double>& solution) const {
   for (HighsInt i = 0; i != mipsolver.numRow(); ++i) {
     HighsCDouble c_double_rowactivity = HighsCDouble(0.0);
@@ -324,7 +324,7 @@ bool HighsMipSolverData::solutionRowFeasible(
   return true;
 }
 
-HighsModelStatus HighsMipSolverData::trivialHeuristics() {
+HighsModelStatus BranchAndBoundData::trivialHeuristics() {
   //  printf("\nHighsMipSolverData::trivialHeuristics() Number of continuous
   //  columns is %d\n",
   //	 int(continuous_cols.size()));
@@ -357,7 +357,7 @@ HighsModelStatus HighsMipSolverData::trivialHeuristics() {
     if (!legal_bounds) {
       assert(legal_bounds);
       highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
-                   "HighsMipSolverData::trivialHeuristics() has detected "
+                   "BranchAndBoundData::trivialHeuristics() has detected "
                    "infeasible/illegal bounds [%g, %g] for column %d: MIP is "
                    "infeasible\n",
                    col_lower[iCol], col_upper[iCol], int(iCol));
@@ -459,7 +459,7 @@ HighsModelStatus HighsMipSolverData::trivialHeuristics() {
   return HighsModelStatus::kNotset;
 }
 
-void HighsMipSolverData::startAnalyticCenterComputation(
+void BranchAndBoundData::startAnalyticCenterComputation(
     const highs::parallel::TaskGroup& taskGroup) {
   taskGroup.spawn([&]() {
     // first check if the analytic centre computation should be cancelled, e.g.
@@ -521,12 +521,12 @@ void HighsMipSolverData::startAnalyticCenterComputation(
   });
 }
 
-void HighsMipSolverData::bookAnalyticCenterWork() {
+void BranchAndBoundData::bookAnalyticCenterWork() {
   counters_.solve_work.workers.front().lp += analyticCenterWork;
   analyticCenterWork = 0.0;
 }
 
-void HighsMipSolverData::finishAnalyticCenterComputation(
+void BranchAndBoundData::finishAnalyticCenterComputation(
     const highs::parallel::TaskGroup& taskGroup) {
   if (mipsolver.profiling_->mip_) {
     highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
@@ -585,7 +585,7 @@ void HighsMipSolverData::finishAnalyticCenterComputation(
   }
 }
 
-void HighsMipSolverData::startSymmetryDetection(
+void BranchAndBoundData::startSymmetryDetection(
     const highs::parallel::TaskGroup& taskGroup,
     std::unique_ptr<SymmetryDetectionData>& symData) {
   symData = std::unique_ptr<SymmetryDetectionData>(new SymmetryDetectionData());
@@ -596,7 +596,7 @@ void HighsMipSolverData::startSymmetryDetection(
   // (issue #127), the same wall-clock check as checkLimits; the clock is read
   // only when a limit is set.  A stopped detection counts as no symmetry.
   if (mipsolver.options_mip_->time_limit < kHighsInf) {
-    const HighsMipSolver* mip = &mipsolver;
+    const BranchAndBound* mip = &mipsolver;
     symData->symDetection.setStopCheck([mip]() {
       return mip->timer_.read() >= mip->options_mip_->time_limit;
     });
@@ -619,7 +619,7 @@ void HighsMipSolverData::startSymmetryDetection(
     symData.reset();
 }
 
-void HighsMipSolverData::finishSymmetryDetection(
+void BranchAndBoundData::finishSymmetryDetection(
     const highs::parallel::TaskGroup& taskGroup,
     std::unique_ptr<SymmetryDetectionData>& symData) {
   taskGroup.sync();
@@ -682,7 +682,7 @@ void HighsMipSolverData::finishSymmetryDetection(
   }
 }
 
-double HighsMipSolverData::limitsToGap(const double use_lower_bound,
+double BranchAndBoundData::limitsToGap(const double use_lower_bound,
                                        const double use_upper_bound, double& lb,
                                        double& ub) const {
   double offset = mipsolver.model_->offset_;
@@ -702,7 +702,7 @@ double HighsMipSolverData::limitsToGap(const double use_lower_bound,
   return gap;
 }
 
-double HighsMipSolverData::computeNewUpperLimit(double ub, double mip_abs_gap,
+double BranchAndBoundData::computeNewUpperLimit(double ub, double mip_abs_gap,
                                                 double mip_rel_gap) const {
   double new_upper_limit;
   if (objectiveFunction.isIntegral()) {
@@ -743,7 +743,7 @@ double HighsMipSolverData::computeNewUpperLimit(double ub, double mip_abs_gap,
   return new_upper_limit;
 }
 
-bool HighsMipSolverData::moreHeuristicsAllowed() const {
+bool BranchAndBoundData::moreHeuristicsAllowed() const {
   // With the heuristic ledger (issue #559) every stock call is admitted and
   // charged by it (beers::bnb::StockHeuristicScope), so this rule applies
   // only to a MIP solve without one: a heuristic sub-MIP (a plain MIP,
@@ -814,7 +814,7 @@ bool HighsMipSolverData::moreHeuristicsAllowed() const {
   return false;
 }
 
-void HighsMipSolverData::removeFixedIndices() {
+void BranchAndBoundData::removeFixedIndices() {
   integral_cols.erase(
       std::remove_if(integral_cols.begin(), integral_cols.end(),
                      [&](HighsInt col) { return getDomain().isFixed(col); }),
@@ -833,7 +833,7 @@ void HighsMipSolverData::removeFixedIndices() {
       continuous_cols.end());
 }
 
-void HighsMipSolverData::init() {
+void BranchAndBoundData::init() {
   postSolveStack.initializeIndexMaps(mipsolver.numRow(), mipsolver.numCol());
   mipsolver.orig_model_ = mipsolver.model_;
   feastol = mipsolver.options_mip_->mip_feasibility_tolerance;
@@ -892,7 +892,7 @@ void HighsMipSolverData::init() {
     dispfreq = 100;
 }
 
-void HighsMipSolverData::runMipPresolve(
+void BranchAndBoundData::runMipPresolve(
     const HighsInt presolve_reduction_limit) {
   mipsolver.timer_.start(mipsolver.timer_.presolve_clock);
   presolve::HPresolve presolve;
@@ -961,7 +961,7 @@ void HighsMipSolverData::runMipPresolve(
 // becomes the incumbent of the current model if it is feasible.  Run when
 // the search (re-)starts, and when presolve settled the model before any
 // setup, so that a feasible start still gives the solve's bounds.
-void HighsMipSolverData::checkAddSolution() {
+void BranchAndBoundData::checkAddSolution() {
   if (mipsolver.solution_objective_ != kHighsInf) {
     // Assigning new incumbent
     incumbent = postSolveStack.getReducedPrimalSolution(mipsolver.solution_);
@@ -1044,7 +1044,7 @@ void HighsMipSolverData::checkAddSolution() {
   }
 }
 
-void HighsMipSolverData::runSetup() {
+void BranchAndBoundData::runSetup() {
   const HighsLp& model = *mipsolver.model_;
 
   // node cadence for publishing LP points to the heuristic hook or the
@@ -1270,7 +1270,7 @@ void HighsMipSolverData::runSetup() {
       case HighsVarType::kSemiInteger:
         highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kError,
                      "Semicontinuous or semiinteger variables should have been "
-                     "reformulated away before HighsMipSolverData::runSetup() "
+                     "reformulated away before BranchAndBoundData::runSetup() "
                      "is called.");
         throw std::logic_error("Unexpected variable type");
     }
@@ -1335,7 +1335,7 @@ void HighsMipSolverData::runSetup() {
                  "\n");
 }
 
-double HighsMipSolverData::transformNewIntegerFeasibleSolution(
+double BranchAndBoundData::transformNewIntegerFeasibleSolution(
     const std::vector<double>& sol, const bool possibly_store_as_new_incumbent,
     bool* rejected) {
   // A caller's repair tick cap (rootLambdaOverlay) applies to THIS
@@ -1471,7 +1471,7 @@ try_again:
   return transformed_solobj;
 }
 
-double HighsMipSolverData::percentageInactiveIntegers() const {
+double BranchAndBoundData::percentageInactiveIntegers() const {
   // No integer columns: nothing to fix.  A pure-pair model never reaches
   // here from a restart trigger (restartAllowed() bans the stock triggers
   // on it); a model without integer columns and without pairs (the last
@@ -1483,7 +1483,7 @@ double HighsMipSolverData::percentageInactiveIntegers() const {
                     numintegercols);
 }
 
-void HighsMipSolverData::performRestart() {
+void BranchAndBoundData::performRestart() {
   HighsBasis root_basis;
   HighsPseudocostInitialization pscostinit(
       getPseudoCost(), mipsolver.options_mip_->mip_pscost_minreliable,
@@ -1664,7 +1664,7 @@ void HighsMipSolverData::performRestart() {
   mipsolver.pscostinit = nullptr;
 }
 
-void HighsMipSolverData::basisTransfer() {
+void BranchAndBoundData::basisTransfer() {
   // if a root basis is given, construct a basis for the root LP from
   // in the reduced problem space after presolving
   if (mipsolver.rootbasis) {
@@ -1692,11 +1692,11 @@ void HighsMipSolverData::basisTransfer() {
   }
 }
 
-const std::vector<double>& HighsMipSolverData::getSolution() const {
+const std::vector<double>& BranchAndBoundData::getSolution() const {
   return incumbent;
 }
 
-bool HighsMipSolverData::addIncumbent(const std::vector<double>& sol,
+bool BranchAndBoundData::addIncumbent(const std::vector<double>& sol,
                                       double solobj, const int solution_source,
                                       const bool print_display_line,
                                       const bool is_user_solution,
@@ -1711,7 +1711,7 @@ bool HighsMipSolverData::addIncumbent(const std::vector<double>& sol,
   // the effort meter of complementarityLns (root_primal_.addinc_calls_)
   if (!moved_offer) ++root_primal_.addinc_calls_;
   struct AddIncTimer {
-    HighsMipSolverData& md;
+    BranchAndBoundData& md;
     double t0;
     bool on;
     ~AddIncTimer() {
@@ -1782,7 +1782,7 @@ bool HighsMipSolverData::addIncumbent(const std::vector<double>& sol,
     double prev_upper_bound = upper_bound;
 
     upper_bound = solobj;
-    for (HighsMipWorker& worker : workers) {
+    for (TreeWorker& worker : workers) {
       worker.upper_bound = upper_bound;
     }
 
@@ -1809,7 +1809,7 @@ bool HighsMipSolverData::addIncumbent(const std::vector<double>& sol,
           computeNewUpperLimit(solobj, mipsolver.options_mip_->mip_abs_gap,
                                mipsolver.options_mip_->mip_rel_gap);
       nodequeue.setOptimalityLimit(optimality_limit);
-      for (HighsMipWorker& worker : workers) {
+      for (TreeWorker& worker : workers) {
         worker.upper_limit = upper_limit;
         worker.optimality_limit = optimality_limit;
       }
@@ -1927,7 +1927,7 @@ static std::array<char, 22> convertToPrintString(double val,
   return printString;
 }
 
-void HighsMipSolverData::printSolutionSourceKey() const {
+void BranchAndBoundData::printSolutionSourceKey() const {
   std::stringstream ss;
   // kSolutionSourceCleanup - which is not a solution source, but used to
   // force the last logging line to be printed - ends the key.  The fork's
@@ -1975,7 +1975,7 @@ void HighsMipSolverData::printSolutionSourceKey() const {
   }
 }
 
-void HighsMipSolverData::printDisplayLine(const int solution_source) {
+void BranchAndBoundData::printDisplayLine(const int solution_source) {
   // MIP logging method
   //
   // Note that if the original problem is a maximization, the cost
@@ -2163,8 +2163,8 @@ void HighsMipSolverData::printDisplayLine(const int solution_source) {
   assert(!interrupt);
 }
 
-bool HighsMipSolverData::rootSeparationRound(
-    HighsMipWorker& worker, HighsSeparation& sepa, HighsInt& ncuts,
+bool BranchAndBoundData::rootSeparationRound(
+    TreeWorker& worker, HighsSeparation& sepa, HighsInt& ncuts,
     HighsLpRelaxation::Status& status) {
   int64_t tmpLpIters = -getLp().getNumLpIterations();
   const double _sep_t0 = mipsolver.timer_.read();
@@ -2210,8 +2210,8 @@ bool HighsMipSolverData::rootSeparationRound(
   return false;
 }
 
-HighsLpRelaxation::Status HighsMipSolverData::evaluateRootLp(
-    HighsMipWorker& worker) {
+HighsLpRelaxation::Status BranchAndBoundData::evaluateRootLp(
+    TreeWorker& worker) {
   // Accumulate wall time of the whole root LP-evaluation phase on every return
   // path (for the [root-timing] block). The compl redcost/probe calls made
   // within are tracked separately and subtracted at display time.
@@ -2382,7 +2382,7 @@ static void clockOff(HighsProfiling* profiling) {
       profiling->running(kMipClockEvaluateRootNode2) ? 1 : 0;
   const bool one_running = clock0_running + clock1_running + clock2_running;
   if (!one_running)
-    printf("HighsMipSolverData::clockOff Clocks running are (%d; %d; %d)\n",
+    printf("BranchAndBoundData::clockOff Clocks running are (%d; %d; %d)\n",
            clock0_running, clock1_running, clock2_running);
   assert(one_running);
   if (clock0_running) profiling->stop(kMipClockEvaluateRootNode0);
@@ -2396,8 +2396,8 @@ static void clockOff(HighsProfiling* profiling) {
 // end of the pass returns false (the root evaluation carries on); an
 // infeasible LP or a reached limit returns true (the caller must stop the
 // root clock and return).
-bool HighsMipSolverData::runRootHeuristicsPass(
-    HighsMipWorker& worker, HighsSeparation& sepa, HighsProfiling* profiling,
+bool BranchAndBoundData::runRootHeuristicsPass(
+    TreeWorker& worker, HighsSeparation& sepa, HighsProfiling* profiling,
     HighsLpRelaxation::Status& status, HighsInt& nseparounds) {
   if (rootlpsol.empty()) return false;
   // Complementarity RINS (bilevel_clns, RootPrimal.cpp)
@@ -2509,8 +2509,8 @@ bool HighsMipSolverData::runRootHeuristicsPass(
 // and kReturn where it used to stop the separation clock and leave the root
 // evaluation.  Every local below is an alias into the per-pass loop state, so
 // the body is unchanged from when it was inline.
-HighsMipSolverData::RootSepaStep HighsMipSolverData::rootSeparationLoopStep(
-    HighsMipWorker& worker, HighsSeparation& sepa,
+BranchAndBoundData::RootSepaStep BranchAndBoundData::rootSeparationLoopStep(
+    TreeWorker& worker, HighsSeparation& sepa,
     highs::parallel::TaskGroup& tg, HighsProfiling* profiling,
     HighsLpRelaxation::Status& status, RootSepaLoop& loop,
     HighsInt maxSepaRounds, bool hasSdTemplate,
@@ -2648,7 +2648,7 @@ HighsMipSolverData::RootSepaStep HighsMipSolverData::rootSeparationLoopStep(
   return RootSepaStep::kContinue;
 }
 
-HighsMipSolverData::RootRestartOutcome HighsMipSolverData::performRootRestart(
+BranchAndBoundData::RootRestartOutcome BranchAndBoundData::performRootRestart(
     highs::parallel::TaskGroup& tg, HighsProfiling* profiling,
     double fixingRate, bool check_terminate) {
   tg.cancel();
@@ -2666,7 +2666,7 @@ HighsMipSolverData::RootRestartOutcome HighsMipSolverData::performRootRestart(
   return RootRestartOutcome::kReturnClockOff;
 }
 
-void HighsMipSolverData::evaluateRootNode(HighsMipWorker& worker) {
+void BranchAndBoundData::evaluateRootNode(TreeWorker& worker) {
   // The analytic centre only feeds central rounding (a heuristic that cannot
   // produce complementarity-feasible points) and bound fixing; skip the IPM
   // solve entirely when complementarity pairs are present.
@@ -2690,7 +2690,7 @@ void HighsMipSolverData::evaluateRootNode(HighsMipWorker& worker) {
   // centre's work: this guard is destroyed after tg, whose destructor waits
   // for the task.
   struct AnalyticCenterWorkGuard {
-    HighsMipSolverData& data;
+    BranchAndBoundData& data;
     ~AnalyticCenterWorkGuard() { data.bookAnalyticCenterWork(); }
   } analytic_center_work_guard{*this};
   highs::parallel::TaskGroup tg;
@@ -3251,11 +3251,11 @@ restart:
         std::vector<HighsDomainChange>(), std::vector<HighsInt>(), lower_bound,
         getLp().computeBestEstimate(worker.getPseudocost()), 1);
   }
-  // End of HighsMipSolverData::evaluateRootNode()
+  // End of BranchAndBoundData::evaluateRootNode()
   clockOff(profiling);
 }
 
-bool HighsMipSolverData::checkLimits(int64_t nodeOffset) const {
+bool BranchAndBoundData::checkLimits(int64_t nodeOffset) const {
   const HighsOptions& options = *mipsolver.options_mip_;
 
   // This MIP instance may have been terminated
@@ -3374,7 +3374,7 @@ bool HighsMipSolverData::checkLimits(int64_t nodeOffset) const {
   return false;
 }
 
-void HighsMipSolverData::checkObjIntegrality() {
+void BranchAndBoundData::checkObjIntegrality() {
   objectiveFunction.checkIntegrality(epsilon);
   if (objectiveFunction.isIntegral() && numRestarts == 0) {
     highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
@@ -3383,7 +3383,7 @@ void HighsMipSolverData::checkObjIntegrality() {
   }
 }
 
-void HighsMipSolverData::setupDomainPropagation() {
+void BranchAndBoundData::setupDomainPropagation() {
   const HighsLp& model = *mipsolver.model_;
   highsSparseTranspose(model.num_row_, model.num_col_, model.a_matrix_.start_,
                        model.a_matrix_.index_, model.a_matrix_.value_, ARstart_,
@@ -3417,7 +3417,7 @@ void HighsMipSolverData::setupDomainPropagation() {
 }
 
 
-void HighsMipSolverData::saveReportMipSolution(const double new_upper_limit) {
+void BranchAndBoundData::saveReportMipSolution(const double new_upper_limit) {
   const bool non_improving = new_upper_limit >= upper_limit;
   if (mipsolver.submip) return;
   if (non_improving) return;
@@ -3450,7 +3450,7 @@ void HighsMipSolverData::saveReportMipSolution(const double new_upper_limit) {
   }
 }
 
-void HighsMipSolverData::limitsToBounds(double& dual_bound,
+void BranchAndBoundData::limitsToBounds(double& dual_bound,
                                         double& primal_bound,
                                         double& mip_rel_gap) const {
   mip_rel_gap = limitsToGap(lower_bound, upper_bound, dual_bound, primal_bound);
@@ -3463,7 +3463,7 @@ void HighsMipSolverData::limitsToBounds(double& dual_bound,
   }
 }
 
-void HighsMipSolverData::updateLowerBound(double new_lower_bound,
+void BranchAndBoundData::updateLowerBound(double new_lower_bound,
                                           const bool check_bound_change,
                                           const bool check_prev_data) {
   // Fold in the probe-derived improving-solution bound: valid as a global
@@ -3488,7 +3488,7 @@ void HighsMipSolverData::updateLowerBound(double new_lower_bound,
 // incumbent value (mipsolver.solution_objective_) is not right for
 // callback_type = kCallbackMipSolution
 
-void HighsMipSolverData::setCallbackDataOut(
+void BranchAndBoundData::setCallbackDataOut(
     const double mipsolver_objective_value) const {
   double dual_bound;
   double primal_bound;
@@ -3509,7 +3509,7 @@ void HighsMipSolverData::setCallbackDataOut(
   mipsolver.callback_->data_out.mip_gap = mip_rel_gap;
 }
 
-bool HighsMipSolverData::interruptFromCallbackWithData(
+bool BranchAndBoundData::interruptFromCallbackWithData(
     const int callback_type, const double mipsolver_objective_value,
     const std::string message) const {
   if (!mipsolver.callback_->callbackActive(callback_type)) return false;
@@ -3518,7 +3518,7 @@ bool HighsMipSolverData::interruptFromCallbackWithData(
   return mipsolver.callback_->callbackAction(callback_type, message);
 }
 
-void HighsMipSolverData::queryExternalSolution(
+void BranchAndBoundData::queryExternalSolution(
     const double mipsolver_objective_value,
     const ExternalMipSolutionQueryOrigin external_solution_query_origin) {
   assert(!mipsolver.submip);
@@ -3579,20 +3579,20 @@ void HighsMipSolverData::queryExternalSolution(
   }
 }
 
-HighsInt HighsMipSolverData::terminatorConcurrency() const {
+HighsInt BranchAndBoundData::terminatorConcurrency() const {
   return mipsolver.terminator_.num_instance;
 }
 
-HighsInt HighsMipSolverData::terminatorMyInstance() const {
+HighsInt BranchAndBoundData::terminatorMyInstance() const {
   return mipsolver.terminator_.my_instance;
 }
 
-void HighsMipSolverData::terminatorTerminate() {
+void BranchAndBoundData::terminatorTerminate() {
   assert(terminatorActive());
   mipsolver.terminator_.terminate();
 }
 
-bool HighsMipSolverData::terminatorTerminated() const {
+bool BranchAndBoundData::terminatorTerminated() const {
   if (this->terminatorActive())
     mipsolver.termination_status_ = mipsolver.terminator_.terminationStatus();
   return mipsolver.termination_status_ != HighsModelStatus::kNotset;
@@ -3617,7 +3617,7 @@ static double possInfRelDiff(const double v0, const double v1,
   return rel_diff;
 }
 
-void HighsMipSolverData::updatePrimalDualIntegral(const double from_lower_bound,
+void BranchAndBoundData::updatePrimalDualIntegral(const double from_lower_bound,
                                                   const double to_lower_bound,
                                                   const double from_upper_bound,
                                                   const double to_upper_bound,

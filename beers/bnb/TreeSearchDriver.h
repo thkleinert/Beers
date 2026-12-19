@@ -13,9 +13,9 @@
 
 #include "beers/bnb/PairRestartCheck.h"
 #include "beers/lp_data/HighsOptions.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
-#include "beers/bnb/HighsMipWorker.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
+#include "beers/bnb/TreeWorker.h"
 #include "parallel/HighsParallel.h"
 
 namespace beers {
@@ -32,7 +32,7 @@ namespace bnb {
 //     AsyncTreeSearch, to which run() hands the tree after its serial
 //     pre-phase,
 //
-// extracted from HighsMipSolver::run() so that the upstream-volatile run()
+// extracted from BranchAndBound::run() so that the upstream-volatile run()
 // body stays thin and the fork's loop lives in a file upstream never edits.
 // Every method below is the former lambda of the same name; the captured
 // locals are the members of the same name.  One driver instance serves one
@@ -40,7 +40,7 @@ namespace bnb {
 // caller must re-evaluate the root and construct a fresh driver.
 class TreeSearchDriver {
  public:
-  TreeSearchDriver(HighsMipSolver& mipsolver, HighsMipWorker& master_worker);
+  TreeSearchDriver(BranchAndBound& mipsolver, TreeWorker& master_worker);
   // Runs the tree search to completion or to a restart (returns true).
   // The caller runs cleanupSolve() on false.
   bool run();
@@ -52,10 +52,10 @@ class TreeSearchDriver {
 
   enum class RestartVote { kNoCheck, kNoHugeTree, kHugeTree, kWouldRestart };
 
-  HighsMipSolver& mip_;
-  // Same names as the HighsMipSolver members the moved code reads, so the
+  BranchAndBound& mip_;
+  // Same names as the BranchAndBound members the moved code reads, so the
   // moved statements are byte-for-byte the old ones.
-  HighsMipSolverData* mipdata_;
+  BranchAndBoundData* mipdata_;
   const HighsOptions* options_mip_;
   const HighsLp* model_;
   HighsTimer& timer_;
@@ -63,7 +63,7 @@ class TreeSearchDriver {
   HighsModelStatus& modelstatus_;
   double& solution_objective_;
   const bool submip;
-  HighsMipWorker& master_worker;
+  TreeWorker& master_worker;
   // The incumbent restart check of this tree search (the serial round loop
   // and the asynchronous tree's pauses).
   PairRestartCheck restart_check_;
@@ -100,7 +100,7 @@ class TreeSearchDriver {
 
   void destroyOldWorkers();
   void createNewWorkers(HighsInt num_new_workers);
-  void constructAdditionalWorkerData(HighsMipWorker& worker);
+  void constructAdditionalWorkerData(TreeWorker& worker);
   void syncSolutions();
   void syncPools(std::vector<HighsInt>& indices);
   void syncGlobalDomain(std::vector<HighsInt>& indices);
@@ -113,7 +113,7 @@ class TreeSearchDriver {
   // the whole tree weight counts as pruned, and the lower bound rises to the
   // incumbent value.
   void closeTree();
-  RestartVote checkRestart(const HighsMipWorker& worker,
+  RestartVote checkRestart(const TreeWorker& worker,
                           HighsInt numWorkerVotes,
                           double cachedFixingRate = -1.0);
   void performRestart();
@@ -138,7 +138,7 @@ class TreeSearchDriver {
   // neighbourhood queries are added there instead of to the clique table,
   // whose count other workers read for their clique-separation budget; the
   // pause adds them while every worker is parked.
-  void syncSepaStats(HighsMipWorker& worker,
+  void syncSepaStats(TreeWorker& worker,
                      int64_t* pending_queries = nullptr);
   bool parallelArmed();
 };

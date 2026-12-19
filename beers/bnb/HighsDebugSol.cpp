@@ -18,11 +18,11 @@
 #include "lp_data/HighsLpUtils.h"
 #include "beers/bnb/HighsDomain.h"
 #include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "beers/util/env_flag.hpp"
 
-HighsDebugSol::HighsDebugSol(HighsMipSolver& mipsolver)
+HighsDebugSol::HighsDebugSol(BranchAndBound& mipsolver)
     : debugSolActive(false) {
   this->mipsolver = &mipsolver;
   debugSolObjective = -kHighsInf;

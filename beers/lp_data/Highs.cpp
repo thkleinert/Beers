@@ -29,7 +29,7 @@
 #include "beers/lp_data/HighsSimplex.h"
 #include "lp_data/HighsLpSolverObject.h"
 #include "lp_data/HighsSolve.h"
-#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/BranchAndBound.h"
 #include "model/HighsHessianUtils.h"
 #include "parallel/HighsParallel.h"
 #include "simplex/HSimplex.h"
@@ -3444,12 +3444,12 @@ HighsPresolveStatus Highs::runPresolve(const bool force_lp_presolve,
     //
     // Presolved model is extracted now since it's part of solver,
     // which is lost on return
-    HighsMipSolver solver(callback_, options_, original_lp, solution_);
+    BranchAndBound solver(callback_, options_, original_lp, solution_);
     solver.setProfiling(this->profiling_);
     // Start the MIP solver's timer so that timeout in presolve can be
     // identified
     solver.timer_.start();
-    // Only place that HighsMipSolver::runMipPresolve is called
+    // Only place that BranchAndBound::runMipPresolve is called
     solver.runMipPresolve(options_.presolve_reduction_limit);
     presolve_return_status = solver.getPresolveStatus();
     // Assign values to data members of presolve_
@@ -3857,7 +3857,7 @@ HighsStatus Highs::callSolveMip() {
                                   options_.primal_feasibility_tolerance);
   }
   HighsLp& lp = has_semi_variables ? use_lp : model_.lp_;
-  HighsMipSolver solver(callback_, options_, lp, solution_);
+  BranchAndBound solver(callback_, options_, lp, solution_);
   solver.submip_lp_iteration_limit = mip_lp_iteration_limit_;
   solver.setProfiling(this->profiling_);
   profiling_->start(kSubSolverMip);
@@ -3897,7 +3897,7 @@ HighsStatus Highs::callSolveMip() {
     //
     // which is an exact two_product.  On a badly scaled row the two differ,
     // and the MIP solver accepted this point using calculateRowValuesQuad
-    // (HighsMipSolverData::addIncumbent).  Judging it below with the less
+    // (BranchAndBoundData::addIncumbent).  Judging it below with the less
     // accurate activities lets checkOptimality overturn a solution the MIP
     // correctly accepted: biella1_0_100 has an equality row with 7328
     // nonzeros, terms up to 7.4e9 and bound 1e10, whose true activity is
@@ -3906,7 +3906,7 @@ HighsStatus Highs::callSolveMip() {
     // between "feasible" and "1 primal infeasibility of 3.8147e-06".
     //
     // With the same activity vector the two tests are identical: both
-    // HighsMipSolver::solutionFeasible and infeasibility() in
+    // BranchAndBound::solutionFeasible and infeasibility() in
     // getVariableKktFailures reject exactly when value > upper + tol and
     // value - upper > tol.  So this also makes the two agree by
     // construction, not just on this instance.
@@ -3931,7 +3931,7 @@ HighsStatus Highs::callSolveMip() {
   } else {
     // There is no primal solution.  A user start restored above is not one
     // either when the MIP solver withheld its stored point (a bilevel model's
-    // rejected candidate, HighsMipSolver::cleanupSolve); without a start this
+    // rejected candidate, BranchAndBound::cleanupSolve); without a start this
     // is the default state.
     solution_.value_valid = false;
     solution_.col_value.clear();

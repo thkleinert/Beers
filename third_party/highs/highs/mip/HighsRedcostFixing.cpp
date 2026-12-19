@@ -7,10 +7,10 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 #include "mip/HighsRedcostFixing.h"
 
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 std::vector<std::pair<double, HighsDomainChange>>
-HighsRedcostFixing::getLurkingBounds(const HighsMipSolver& mipsolver,
+HighsRedcostFixing::getLurkingBounds(const BranchAndBound& mipsolver,
                                      const HighsDomain& globaldom) const {
   std::vector<std::pair<double, HighsDomainChange>> domchgs;
   if (lurkingColLower.empty()) return domchgs;
@@ -34,7 +34,7 @@ HighsRedcostFixing::getLurkingBounds(const HighsMipSolver& mipsolver,
   return domchgs;
 }
 
-void HighsRedcostFixing::propagateRootRedcost(const HighsMipSolver& mipsolver) {
+void HighsRedcostFixing::propagateRootRedcost(const BranchAndBound& mipsolver) {
   if (lurkingColLower.empty()) return;
 
   for (HighsInt col : mipsolver.mipdata_->integral_cols) {
@@ -71,7 +71,7 @@ void HighsRedcostFixing::propagateRootRedcost(const HighsMipSolver& mipsolver) {
   mipsolver.mipdata_->getDomain().propagate();
 }
 
-void HighsRedcostFixing::propagateRedCost(const HighsMipSolver& mipsolver,
+void HighsRedcostFixing::propagateRedCost(const BranchAndBound& mipsolver,
                                           HighsDomain& localdomain,
                                           HighsDomain& globaldom,
                                           const HighsLpRelaxation& lp,
@@ -192,7 +192,7 @@ void HighsRedcostFixing::propagateRedCost(const HighsMipSolver& mipsolver,
   }
 }
 
-void HighsRedcostFixing::addRootRedcost(const HighsMipSolver& mipsolver,
+void HighsRedcostFixing::addRootRedcost(const BranchAndBound& mipsolver,
                                         const std::vector<double>& lpredcost,
                                         double lpobjective) {
   lurkingColLower.resize(mipsolver.numCol());

@@ -1,6 +1,6 @@
 // Two solves of the root keep to the solve's limits.
 //
-// "centre": the analytic centre (HighsMipSolverData::
+// "centre": the analytic centre (BranchAndBoundData::
 // startAnalyticCenterComputation) is an interior point solve in a task that
 // the root waits for (finishAnalyticCenterComputation, or the task group's
 // destructor on an early return).  It gets the solve's remaining time.  On
@@ -31,8 +31,8 @@
 
 #include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "parallel/HighsParallel.h"
 
 namespace {
@@ -95,11 +95,11 @@ CentreRun runCentre(HighsProfiling& profiling, const HighsLp& lp,
   options.presolve = "off";
   HighsCallback callback(nullptr);
   const HighsSolution start;
-  HighsMipSolver solver(callback, options, lp, start);
+  BranchAndBound solver(callback, options, lp, start);
   solver.setProfiling(&profiling);
   solver.timer_.start();
   solver.runMipPresolve(-1);
-  HighsMipSolverData& data = *solver.mipdata_;
+  BranchAndBoundData& data = *solver.mipdata_;
   // The limit counts from here: building the model is not the centre's.
   options.time_limit = solver.timer_.read() + time_limit;
   const auto t0 = std::chrono::steady_clock::now();
@@ -206,11 +206,11 @@ SeedRun runSeed(HighsProfiling& profiling, bool interrupt) {
     callback.active[kCallbackMipInterrupt] = true;
   }
   const HighsSolution start;
-  HighsMipSolver solver(callback, options, lp, start);
+  BranchAndBound solver(callback, options, lp, start);
   solver.setProfiling(&profiling);
   solver.timer_.start();
   solver.runMipPresolve(-1);
-  HighsMipSolverData& data = *solver.mipdata_;
+  BranchAndBoundData& data = *solver.mipdata_;
   r.plain_size = data.sd_root_.sd_plain_lp_sol.size();
   r.rows_before = lp.num_row_;
   r.rows_after = solver.numRow();
@@ -266,11 +266,11 @@ void checkRestart(HighsProfiling& profiling) {
   options.presolve_rule_off = HighsInt{1} << kPresolveRuleProbing;
   HighsCallback callback(nullptr);
   const HighsSolution start;
-  HighsMipSolver solver(callback, options, original, start);
+  BranchAndBound solver(callback, options, original, start);
   solver.setProfiling(&profiling);
   solver.timer_.start();
   solver.runMipPresolve(-1);
-  HighsMipSolverData& data = *solver.mipdata_;
+  BranchAndBoundData& data = *solver.mipdata_;
   data.getLp().setProfiling(&profiling);
   data.sd_root_.sd_plain_lp_sol = {1.0, 1.0};
   options.presolve = "on";

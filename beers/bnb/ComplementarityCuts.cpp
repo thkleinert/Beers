@@ -111,7 +111,7 @@
 #include "beers/bnb/CutSafety.h"
 #include "util/HighsCDouble.h"
 #include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 namespace beers {
 namespace bnb {
@@ -326,7 +326,7 @@ struct ApexShift {
 struct ComplementarityCuts::SepCtx {
   HighsLpRelaxation& lpRelaxation;
   HighsCutPool& cutpool;
-  const HighsMipSolver& mip;
+  const BranchAndBound& mip;
   // Live views of the LP (valid while it is not changed; separation does
   // not change it).  Basis statuses are read through lpRelaxation.
   const HighsLpRelaxation::Solution sol;
@@ -567,7 +567,7 @@ void ComplementarityCuts::emitBoundProductCuts(SepCtx& ctx) {
   // the root since 2026-09-09 (the -C root default flip was certified with
   // bound-product cuts off); node-level BPC behavior is unchanged.
   if (ctx.atRoot) return;
-  const HighsMipSolver& mip = ctx.mip;
+  const BranchAndBound& mip = ctx.mip;
   const bool bpc_on = mip.options_mip_->bilevel_bound_product_cuts;
   HighsCutPool& cutpool = ctx.cutpool;
   const HighsDomain& gdom = ctx.gdom;
@@ -1340,7 +1340,7 @@ namespace {
 // Does the NODE (its column bounds and its model-row bounds, i.e. every
 // branching decision on the path) still contain the debug reference point?
 // Only then is a node-derived cut excluding the reference a validity bug.
-bool debugNodeContainsReference(const HighsMipSolver& mip,
+bool debugNodeContainsReference(const BranchAndBound& mip,
                                 const HighsLpRelaxation::ModelView& model_lp,
                                 const HighsLpRelaxation::MatrixView& A,
                                 HighsInt numCol,
@@ -1465,7 +1465,7 @@ void ComplementarityCuts::reportComplAnalytics(const SepCtx& ctx) const {
 // first); see ViolatedPair (file scope) for the member semantics.  Reads the
 // basis-position maps built by the caller.
 void ComplementarityCuts::collectViolatedPairs(SepCtx& ctx) {
-  const HighsMipSolver& mip = ctx.mip;
+  const BranchAndBound& mip = ctx.mip;
   const auto& pairs = mip.model_->bilevel_.pairs;
   const auto& row_pairs = mip.model_->bilevel_.row_pairs;
   const HighsLpRelaxation::Solution& sol = ctx.sol;
@@ -1656,7 +1656,7 @@ void ComplementarityCuts::debugCheckCut(const SepCtx& ctx, size_t vi,
   const ViolatedPair& vp = ctx.violated[vi];
   const double s_val = vp.s_val;
   const double l_val = vp.l_val;
-  const HighsMipSolver& mip = ctx.mip;
+  const BranchAndBound& mip = ctx.mip;
   const HighsInt numCol = ctx.numCol;
   const HighsInt numModelRow = ctx.numModelRow;
   const HighsDomain& gdom = ctx.gdom;
@@ -1736,7 +1736,7 @@ bool ComplementarityCuts::buildGlobalApexVariant(SepCtx& ctx, size_t vi,
   const double s_val = vp.s_val;
   const double l_val = vp.l_val;
   const double s_sign = vp.s_sign;
-  const HighsMipSolver& mip = ctx.mip;
+  const BranchAndBound& mip = ctx.mip;
   const double feastol = ctx.feastol;
   const HighsDomain& gdom = ctx.gdom;
   const std::vector<ApexShift>& shifted_cols = ctx.shifted_cols;
@@ -1846,7 +1846,7 @@ void ComplementarityCuts::buildCutCandidates(
   CutDiag& cdiag = diag.cut;
   GlobalizeStats& gstats = diag.globalize;
   HighsLpRelaxation& lp = ctx.lpRelaxation;
-  const HighsMipSolver& mip = ctx.mip;
+  const BranchAndBound& mip = ctx.mip;
   const HighsInt numCol = ctx.numCol;
   const HighsInt numRow = ctx.numRow;
   const double feastol = ctx.feastol;
@@ -2090,7 +2090,7 @@ void ComplementarityCuts::separateLpSolution(
     HighsTransformedLp& /*transLp*/, HighsCutPool& cutpool) {
   if (!lpRelaxation.hasFactorization()) return;
 
-  const HighsMipSolver& mip = lpRelaxation.getMipSolver();
+  const BranchAndBound& mip = lpRelaxation.getMipSolver();
   const auto& pairs = mip.model_->bilevel_.pairs;
   const auto& row_pairs = mip.model_->bilevel_.row_pairs;
   if (!mip.model_->bilevel_.hasComplementarityPairs()) return;

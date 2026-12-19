@@ -128,8 +128,8 @@ class AsyncTreeSearch {
 
   TreeSearchDriver& driver_;
   // The driver members the tree reads, under the driver's names.
-  HighsMipSolver& mip_;
-  HighsMipSolverData* mipdata_;
+  BranchAndBound& mip_;
+  BranchAndBoundData* mipdata_;
   const HighsOptions* options_mip_;
   HighsTimer& timer_;
   double& solution_objective_;
@@ -140,7 +140,7 @@ class AsyncTreeSearch {
 
   // The number of workers and the workers (mipdata_->workers).
   const HighsInt k;
-  std::deque<HighsMipWorker>& W;
+  std::deque<TreeWorker>& W;
   // The state the workers share (see the threads statement above).
   struct AsyncState {
     std::mutex gmx;                          // public queues + idle count

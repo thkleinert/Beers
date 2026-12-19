@@ -16,14 +16,14 @@
 
 #include <string>
 
-class HighsMipSolver;
-struct HighsMipSolverData;
+class BranchAndBound;
+struct BranchAndBoundData;
 struct HighsOptions;
 
 namespace beers {
 namespace bnb {
 
-// The incumbent-triggered restart (HighsMipSolverData::
+// The incumbent-triggered restart (BranchAndBoundData::
 // pairIncumbentRestartDue) of one tree search, with the incumbent
 // cutoff check that decides whether such a restart can bring anything
 // (incumbentCutoffDecides).  The serial tree checks it for pure-pair and
@@ -42,7 +42,7 @@ namespace bnb {
 // pause with the other workers parked.
 class PairRestartCheck {
  public:
-  explicit PairRestartCheck(HighsMipSolver& mipsolver);
+  explicit PairRestartCheck(BranchAndBound& mipsolver);
   // Records the incumbent and the dual bound at tree start: the references
   // of the incumbent trigger.
   void start();
@@ -68,8 +68,8 @@ class PairRestartCheck {
   // better one checks again.  `trigger` names the restart in the log lines.
   bool cutoffDecides(const char* trigger);
 
-  HighsMipSolver& mip_;
-  HighsMipSolverData* mipdata_;
+  BranchAndBound& mip_;
+  BranchAndBoundData* mipdata_;
   const HighsOptions* options_mip_;
   // Report in the user's objective sense (the MIP core minimizes).
   const double log_sgn;

@@ -18,8 +18,8 @@
 #include "lp_data/HighsLpUtils.h"
 #include "beers/bnb/HighsDomain.h"
 #include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 void HighsDebugSol::ensureRowActivities() {
   const HighsLp& lp = *mipsolver->model_;

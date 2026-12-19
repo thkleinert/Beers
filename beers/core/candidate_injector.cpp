@@ -12,7 +12,7 @@
 #include <beers/core/heuristic_report.h>
 
 // kSolutionSource* -- the lane letters an injected candidate reports with.
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 #include <algorithm>
 #include <cmath>
@@ -223,7 +223,7 @@ namespace beers
         // description of the failure -- the "User-supplied solution has ...
         // violations: bound / integrality / row / complementarity (dual
         // re-derivation: ...)" warning, with the actual numbers, from
-        // HighsMipSolverData.  A second line here says less than that one and
+        // BranchAndBoundData.  A second line here says less than that one and
         // describes a condition that no longer exists: it read "HiGHS rejected
         // the solution vector" back when this call was setSolution, which
         // merely RECORDED the point and could only fail on a malformed vector.

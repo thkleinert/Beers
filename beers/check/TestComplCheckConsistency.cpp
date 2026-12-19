@@ -2,8 +2,8 @@
 /// @file
 /// @brief  Original-space check consistency at large row magnitudes (#38).
 ///
-///         HighsMipSolver::solutionFeasible (the incumbent gate) and
-///         HighsMipSolver::verifyComplementarityInOriginalSpace (the final
+///         BranchAndBound::solutionFeasible (the incumbent gate) and
+///         BranchAndBound::verifyComplementarityInOriginalSpace (the final
 ///         check, whose failure turns the status into kSolveError) must give
 ///         the SAME verdict on every point, and inside solutionFeasible the
 ///         row-bound test and the row-pair test must round alike.
@@ -28,7 +28,7 @@
 ///                               == verifyComplementarityInOriginalSpace
 ///                               == (|k| <= 1).
 ///         The same is asserted for a column pair whose reference bound is
-///         1e10, and (release builds) for the MIP-start path: HighsMipSolver's
+///         1e10, and (release builds) for the MIP-start path: BranchAndBound's
 ///         constructor handed plain-double row values.  The repair-LP
 ///         recompute in transformNewIntegerFeasibleSolution is not reached
 ///         here.  On the pre-fix code the |k| = 1 rows fail the first
@@ -44,7 +44,7 @@
 #include <vector>
 
 #include "beers/lp_data/Highs.h"
-#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/BranchAndBound.h"
 
 #include "TestUtil.hpp"
 
@@ -120,7 +120,7 @@ Verdicts judge(const HighsOptions& options, const HighsLp& lp,
                const std::vector<double>& x) {
   HighsCallback callback(nullptr);
   HighsSolution no_solution;
-  HighsMipSolver mip(callback, options, lp, no_solution);
+  BranchAndBound mip(callback, options, lp, no_solution);
   Verdicts v;
   double bound_viol = 0, int_viol = 0;
   HighsCDouble obj = 0;
@@ -191,7 +191,7 @@ void rowPairCase(const HighsOptions& options, int k) {
       start.row_value = {kBound};
       start.value_valid = true;
       HighsCallback callback(nullptr);
-      HighsMipSolver mip(callback, options, lp, start);
+      BranchAndBound mip(callback, options, lp, start);
       const double tol = options.mip_feasibility_tolerance;
       const bool start_ok = mip.row_violation_ <= tol &&
                             mip.complementarity_violation_ <= tol;

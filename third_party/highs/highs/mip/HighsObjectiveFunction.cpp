@@ -14,10 +14,10 @@
 #include "lp_data/HighsLp.h"
 #include "mip/HighsCliqueTable.h"
 #include "beers/bnb/HighsDomain.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "util/HighsIntegers.h"
 
-HighsObjectiveFunction::HighsObjectiveFunction(const HighsMipSolver& mipsolver)
+HighsObjectiveFunction::HighsObjectiveFunction(const BranchAndBound& mipsolver)
     : mipsolver(&mipsolver), model(mipsolver.model_) {
   objectiveNonzeros.reserve(model->num_col_);
 

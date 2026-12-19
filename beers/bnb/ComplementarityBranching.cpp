@@ -29,8 +29,8 @@
 #include "beers/lp_data/HighsOptions.h"
 #include "beers/bnb/HighsDomain.h"
 #include "beers/bnb/LambdaCleanup.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsPseudocost.h"
 #include "beers/bnb/HighsSearch.h"
 
@@ -507,15 +507,15 @@ struct FaceCostCache {
   HighsInt restarts = -1, ncol = -1;
   size_t pairs = 0, row_pairs = 0, ar = 0;
   std::vector<double> cost;
-  bool matches(const HighsMipSolver& ms, HighsInt n) const {
-    const HighsMipSolverData& d = *ms.mipdata_;
+  bool matches(const BranchAndBound& ms, HighsInt n) const {
+    const BranchAndBoundData& d = *ms.mipdata_;
     return mipdata == &d && restarts == d.numRestarts && ncol == n &&
            pairs == ms.model_->bilevel_.pairs.size() &&
            row_pairs == ms.model_->bilevel_.row_pairs.size() &&
            ar == d.ARindex_.size() && cost.size() == (size_t)n;
   }
-  void key(const HighsMipSolver& ms, HighsInt n) {
-    const HighsMipSolverData& d = *ms.mipdata_;
+  void key(const BranchAndBound& ms, HighsInt n) {
+    const BranchAndBoundData& d = *ms.mipdata_;
     mipdata = &d;
     restarts = d.numRestarts;
     ncol = n;
@@ -524,10 +524,10 @@ struct FaceCostCache {
     ar = d.ARindex_.size();
   }
 };
-bool faceCanonPoint(const HighsMipSolver& mipsolver, ComplBranchPointLp& lp,
+bool faceCanonPoint(const BranchAndBound& mipsolver, ComplBranchPointLp& lp,
                     HighsInt ncol, std::vector<double>& out,
                     FaceCostCache& cache) {
-  const HighsMipSolverData& mipdata = *mipsolver.mipdata_;
+  const BranchAndBoundData& mipdata = *mipsolver.mipdata_;
   if (cache.matches(mipsolver, ncol))
     return lp.faceOptimum(cache.cost, kFaceCanonDualTol,
                           kFaceCanonIterationLimit, out);
@@ -563,7 +563,7 @@ bool faceCanonPoint(const HighsMipSolver& mipsolver, ComplBranchPointLp& lp,
                         kFaceCanonIterationLimit, out);
 }
 
-HighsInt countViolatedPairs(const HighsMipSolverData& mipdata,
+HighsInt countViolatedPairs(const BranchAndBoundData& mipdata,
                             const std::vector<double>& x,
                             const HighsDomain& localdom) {
   HighsInt n = 0;
@@ -658,7 +658,7 @@ constexpr HighsInt kAutoMinCoupledRows = 2;
 // as a vertex does and the face rule wins.  The bounds are read from the
 // node's domain, which belongs to the calling search (the global domain may
 // change under concurrent searches).
-HighsInt countUnboundedPairDuals(const HighsMipSolver& mipsolver,
+HighsInt countUnboundedPairDuals(const BranchAndBound& mipsolver,
                                  const HighsDomain& dom) {
   const auto& lb = dom.col_lower_;
   const auto& ub = dom.col_upper_;
@@ -672,8 +672,8 @@ HighsInt countUnboundedPairDuals(const HighsMipSolver& mipsolver,
   return n;
 }
 void FaceCanonicalStrategy::decide(const ComplBranchPointContext& ctx) {
-  const HighsMipSolver& mipsolver = ctx.mipsolver;
-  const HighsMipSolverData& mipdata = *mipsolver.mipdata_;
+  const BranchAndBound& mipsolver = ctx.mipsolver;
+  const BranchAndBoundData& mipdata = *mipsolver.mipdata_;
   ComplBranchPointSolveState& ss = ctx.solve_state;
   const auto& glb = mipsolver.model_->col_lower_;
   const auto& gub = mipsolver.model_->col_upper_;
@@ -727,8 +727,8 @@ ComplBranchPoint FaceCanonicalStrategy::prepare(
     const ComplBranchPointContext& ctx) {
   ComplBranchPoint bp;
   if (ctx.lp == nullptr) return bp;
-  const HighsMipSolver& mipsolver = ctx.mipsolver;
-  const HighsMipSolverData& mipdata = *mipsolver.mipdata_;
+  const BranchAndBound& mipsolver = ctx.mipsolver;
+  const BranchAndBoundData& mipdata = *mipsolver.mipdata_;
   ComplBranchPointSolveState& ss = ctx.solve_state;
   const bool lp_optimal = ctx.lp->optimal();
   bool decided_here = false;
@@ -920,7 +920,7 @@ class JointLpPointService : public ComplBranchPointLp {
 };
 
 // One node's branching-point statistics, added to the solve's
-// (HighsMipSolverData::compl_branch_point_stats_) once, under its mutex,
+// (BranchAndBoundData::compl_branch_point_stats_) once, under its mutex,
 // when the node leaves complementarityBranch; outcome() also forwards each
 // outcome to the strategy.
 class BranchPointTally {
@@ -993,7 +993,7 @@ using namespace beers::bnb;
 
 void HighsSearch::filterBranchableRejectedPairs(
     const std::vector<double>& sol) {
-  const HighsMipSolverData& mipdata = *mipsolver.mipdata_;
+  const BranchAndBoundData& mipdata = *mipsolver.mipdata_;
   const HighsInt numpairs = mipdata.pairValuation().numPairs();
   size_t keep = 0;
   for (HighsInt i : rejectedLeafPairs_) {
@@ -1013,7 +1013,7 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
   if (outcome.point == nullptr) return false;
   const auto& rawsol = *outcome.point;
   if (rawsol.empty()) return false;
-  HighsMipSolverData& mipdata = *mipsolver.mipdata_;
+  BranchAndBoundData& mipdata = *mipsolver.mipdata_;
 
   if (!complBranching_)
     complBranching_ = std::make_shared<ComplBranchingState>();
@@ -1346,7 +1346,7 @@ void HighsSearch::applyPairBranching(NodeData& currnode,
 bool HighsSearch::branchOnOpenPair(NodeData& currnode, double childLb) {
   if (!mipsolver.model_->bilevel_.hasComplementarityPairs())
     return false;
-  const HighsMipSolverData& mipdata = *mipsolver.mipdata_;
+  const BranchAndBoundData& mipdata = *mipsolver.mipdata_;
   const HighsInt numpairs = mipdata.pairValuation().numPairs();
   // Whether a pair is open depends on the local domain alone.  The pair
   // values are read at the origin clamped into the domain, so they are

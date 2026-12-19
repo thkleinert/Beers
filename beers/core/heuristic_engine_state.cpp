@@ -98,7 +98,7 @@ UserHeuristicState::has_user(unsigned call_point_bits) const
 char
 UserHeuristicState::validate_source_letter(char c, const std::string& name)
       {
-        // Every letter a built-in MipSolutionSource prints (HighsMipSolverData::
+        // Every letter a built-in MipSolutionSource prints (BranchAndBoundData::
         // solutionSourceToString), upstream's and the fork's, both cases --
         // 'U' included ("Unbounded").  A user letter must not be mistaken
         // for any of them, so the default is 'E' (external).

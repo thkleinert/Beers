@@ -5,12 +5,12 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsMipSolverData written for Beers: the complementarity root
+// Members of BranchAndBoundData written for Beers: the complementarity root
 // probe (its entry, which runs a RootProbe, and the pass order, seed LP and
 // stall limit, the proofs it propagates) and the reduced-cost tightening of
 // pair sides, with the probe's constants, its side-thread guard and its
 // diagnostics.  The members of HiGHS origin are in
-// beers/bnb/HighsMipSolverData.cpp.
+// beers/bnb/BranchAndBoundData.cpp.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -42,7 +42,7 @@
 #include "beers/util/MemoryProbe.h"
 #include "lp_data/HighsModelUtils.h"
 #include "beers/bnb/CutSafety.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsPseudocost.h"
 #include "mip/HighsRedcostFixing.h"
 #include "mip/MipTimer.h"
@@ -99,7 +99,7 @@ bool complRedcostLog() {
 }  // namespace bnb
 }  // namespace beers
 
-HighsInt HighsMipSolverData::complementarityRedcostTighten(
+HighsInt BranchAndBoundData::complementarityRedcostTighten(
     const std::vector<double>& redcost, const std::vector<double>& value,
     const std::vector<double>& lower, double lpobj, HighsDomain& dom) {
   // For a dual-feasible LP with objective z and reduced costs d, every
@@ -179,7 +179,7 @@ HighsInt HighsMipSolverData::complementarityRedcostTighten(
   return num_changes;
 }
 
-HighsInt HighsMipSolverData::complementarityRedcostTighten(
+HighsInt BranchAndBoundData::complementarityRedcostTighten(
     HighsLpRelaxation& lprelax, HighsDomain& dom) {
   if (!(mipsolver.options_mip_->bilevel_reduced_cost_tightening & 2))
     return 0;
@@ -196,7 +196,7 @@ HighsInt HighsMipSolverData::complementarityRedcostTighten(
   return num_changes;
 }
 
-void HighsMipSolverData::complementarityAddRootRedcost(
+void BranchAndBoundData::complementarityAddRootRedcost(
     HighsLpRelaxation& lprelax) {
   const HighsLp* model = mipsolver.model_;
   if (!model->bilevel_.hasComplementarityPairs())
@@ -233,7 +233,7 @@ void HighsMipSolverData::complementarityAddRootRedcost(
 // background side-probe were removed 2026-09-29, measured neutral).
 // (measurements: docs/compl_probe.md)
 
-void HighsMipSolverData::complementarityProbeSeedLp(
+void BranchAndBoundData::complementarityProbeSeedLp(
     HighsLpRelaxation& lprelax) {
   if (!mipsolver.options_mip_->bilevel_root_probing) return;
   const HighsLp* model = mipsolver.model_;
@@ -286,7 +286,7 @@ void HighsMipSolverData::complementarityProbeSeedLp(
 // cascade identically (the caps are what make refutations appear -- without
 // them the probe finds ~nothing). Reads only root snapshots, so it is safe to
 // call from a worker thread.
-void HighsMipSolverData::applyRootRedcostCaps(HighsDomain& dom, double cutoff) {
+void BranchAndBoundData::applyRootRedcostCaps(HighsDomain& dom, double cutoff) {
   const HighsLp* model = mipsolver.model_;
   const auto& pairs = model->bilevel_.pairs;
   const auto& row_pairs = model->bilevel_.row_pairs;
@@ -327,7 +327,7 @@ void HighsMipSolverData::applyRootRedcostCaps(HighsDomain& dom, double cutoff) {
 // when they decide the column). Main thread only. minact stays valid across
 // applied changes: a>0 terms tighten uppers but contribute lowers, a<0
 // vice versa.
-HighsInt HighsMipSolverData::applyProbeProofFBBT(const ProbeProof& proof) {
+HighsInt BranchAndBoundData::applyProbeProofFBBT(const ProbeProof& proof) {
   HighsDomain& dom = getDomain();
   if (dom.infeasible()) return 0;
   const HighsInt num_col = mipsolver.numCol();
@@ -385,7 +385,7 @@ HighsInt HighsMipSolverData::applyProbeProofFBBT(const ProbeProof& proof) {
 
 // Column-pair scan order: largest |root-LP value| first (stable), falling back
 // to index order when the root snapshot is not yet available. See the header.
-std::vector<size_t> HighsMipSolverData::complementarityProbeOrder() const {
+std::vector<size_t> BranchAndBoundData::complementarityProbeOrder() const {
   const auto& pairs = mipsolver.model_->bilevel_.pairs;
   const HighsInt num_col = mipsolver.numCol();
   std::vector<size_t> order(pairs.size());
@@ -441,7 +441,7 @@ std::vector<size_t> HighsMipSolverData::complementarityProbeOrder() const {
 // TIMES OUT at kStallMax <= 120, losing 90 of its 934 fixings. Both reps, load ~1.
 // So the tolerated dead tail cannot simply collapse to the floor.
 // (sweeps + the full bite-set A/B: docs/compl_probe.md)
-size_t HighsMipSolverData::complProbeStallLimit(size_t total_pairs) {
+size_t BranchAndBoundData::complProbeStallLimit(size_t total_pairs) {
   constexpr double kStallFrac = 0.02;
   constexpr size_t kStallMin = 80;
   constexpr size_t kStallMax = 160;  // the knee; 120 loses nursesched-sprint02
@@ -450,13 +450,13 @@ size_t HighsMipSolverData::complProbeStallLimit(size_t total_pairs) {
   return std::max(kStallMin, scaled);
 }
 
-HighsInt HighsMipSolverData::complementarityRootProbe(
+HighsInt BranchAndBoundData::complementarityRootProbe(
     HighsLpRelaxation* rootlp) {
   probeSideThreadNote("complementarityRootProbe");
   return RootProbe(*this, rootlp).run();
 }
 
-HighsInt HighsMipSolverData::complementarityPropagateRootRedcost() {
+HighsInt BranchAndBoundData::complementarityPropagateRootRedcost() {
   if (!(mipsolver.options_mip_->bilevel_reduced_cost_tightening & 1))
     return 0;
   if (compl_root_.redcost.empty()) return 0;

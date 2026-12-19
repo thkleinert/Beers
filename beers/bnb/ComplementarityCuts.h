@@ -81,7 +81,7 @@ class ComplementarityCuts : public HighsSeparator {
 
   // Per-call dense scratch, persisted across separateLpSolution calls so the
   // heap capacity is reused instead of reallocated every call.  Safe because
-  // the separator object is per-worker: each HighsMipWorker owns its own
+  // the separator object is per-worker: each TreeWorker owns its own
   // HighsSeparation, which owns its separator instances -- no sharing.  Each
   // buffer is assign()ed to the required size (and initial value) at the
   // start of the code that uses it; no state is carried between calls.
@@ -160,7 +160,7 @@ class ComplementarityCuts : public HighsSeparator {
     bpc_pooled_ = 0;
   }
 
-  ComplementarityCuts(const HighsMipSolver& mipsolver)
+  ComplementarityCuts(const BranchAndBound& mipsolver)
       : HighsSeparator(mipsolver, "Separation: Complementarity") {}
 };
 

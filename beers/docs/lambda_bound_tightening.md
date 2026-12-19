@@ -479,7 +479,7 @@ of `M`.
 ### Open, and deliberately not attempted
 
 Moving template CONSTRUCTION past presolve. `postSolveStack` is anchored ONCE
-to the ORIGINAL model (`HighsMipSolverData::init()` calls
+to the ORIGINAL model (`BranchAndBoundData::init()` calls
 `initializeIndexMaps(numRow, numCol)` before any presolve, and captures
 `orig_model_` there), and `remapSdTemplate` always transforms FROM
 `orig_model_->bilevel_.sd_template` through that cumulative stack, at the root

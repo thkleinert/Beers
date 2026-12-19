@@ -240,7 +240,7 @@ Three things go wrong together in a bilevel model:
      true at every node and the block is armed whenever issue A's status shows
      up. It is the "nothing left to branch on" test for the INTEGER mechanism;
      the disjunction needs its own, which is what the fix supplies.
-  2. `checkSolution()` (`HighsMipSolverData.cpp:174`) validates column bounds,
+  2. `checkSolution()` (`BranchAndBoundData.cpp:174`) validates column bounds,
      integrality and ROWS -- never complementarity. A clamped, non-complementary
      point can pass it.
   3. Passing promotes the STATUS, and the status is read far beyond the
@@ -409,8 +409,8 @@ times, with no shared helper:
   |---|---|---|
   | A | `HighsSearch::evaluateNode()` | leaf feasibility (was canonical) |
   | B | `HighsSearch::branch()` | branching candidate selection |
-  | C | `HighsMipSolverData::printDisplayLine()` | the `#Viol`/`MaxViol` display |
-  | D | `HighsMipSolverData::addIncumbent()` | incumbent rejection |
+  | C | `BranchAndBoundData::printDisplayLine()` | the `#Viol`/`MaxViol` display |
+  | D | `BranchAndBoundData::addIncumbent()` | incumbent rejection |
 
 (The doc previously listed `HighsPrimalHeuristics.cpp` /
 `HighsFeasibilityJump.cpp` as site D. Those only test whether pairs are
@@ -421,8 +421,8 @@ All four used `min(|primal|,|dual|) > feastol` -- deliberately NOT the product,
 which is scale-sensitive and "falsely trips… wrongly rejecting the optimum"
 (site A's own comment).
 
-All four now call `HighsMipSolverData::complementarityFeasible()` /
-`HighsMipSolverData::pairValuation()`, next to `checkSolution()`. The pair value carries
+All four now call `BranchAndBoundData::complementarityFeasible()` /
+`BranchAndBoundData::pairValuation()`, next to `checkSolution()`. The pair value carries
 the row-pair branching data (activity, bound type, bound value), so `branch()`
 scores column and row pairs in ONE flat sweep over
 `PairValuation::numPairs()` instead of two near-duplicate loops. Ordering is
@@ -801,7 +801,7 @@ worked on their own merits.
    rows with extreme `max/min |a|` is the standard big-M defence.
    `propagateComplementarity`'s row-pairs classes 2/4 now refuse a row
    exceeding dynamism 1e8 (`max_dynamism`), using a new
-   `HighsMipSolverData::minAbsRowCoef` tracked alongside the existing
+   `BranchAndBoundData::minAbsRowCoef` tracked alongside the existing
    `maxAbsRowCoef` (no row rescan -- same discipline as the row-pairs margin,
    which already learned that lesson once at `HighsDomain.cpp:2989`). This
    half is shipped and validated: it was never implicated in the hang (the
@@ -870,7 +870,7 @@ and one merged-blocked bad fix in a single session.
   clear; (2) resolved by design in S6 (`f8b678760`) — row changes are
   deliberately untracked, with `hasRowChangeOnStack` tolerance added to
   `boundChangeAdded`/`nodePruned`; (3) stale — worker local domains are
-  registered at `HighsMipSolver.cpp:522/675`.
+  registered at `BranchAndBound.cpp:522/675`.
   **The ways it can now check nothing, all measured:**
   - `activate()` indexes `orig_model_->col_names_` with no size check, and if
     the name lookups all miss, `debugOrigSolution` stays all-zero, trivially

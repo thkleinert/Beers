@@ -9,7 +9,7 @@
 
 #include "../extern/pdqsort/pdqsort.h"
 #include "mip/HighsCliqueTable.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "mip/MipTimer.h"
 
 bool HighsImplications::computeImplications(HighsInt col, bool val) {
