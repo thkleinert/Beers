@@ -749,11 +749,11 @@ the one library together with `beers/`.
 The upstream files the fork changed most are Beers code with their HiGHS
 names: the solver object with its options and model type in `beers/lp_data/`,
 presolve and the postsolve stack in `beers/presolve/`, and the MIP solver in
-`beers/bnb/`, the directory of the branch-and-bound layer.  Next to them are the simplex interface of the solver
-object (`beers/lp_data/HighsSimplex.{h,cpp}` and `BeersSimplexSolver.{h,cpp}`)
-and the cut helpers that vendored, forked and Beers files include
-(`beers/bnb/CutSafety.{h,cpp}` and `CutSense.h`).  The manifest names
-the place of each.
+`beers/bnb/`, the directory of the branch-and-bound layer.  Next to them are
+the simplex interface of the solver object (`beers/lp_data/HighsSimplex.{h,cpp}`
+and `BeersSimplexSolver.{h,cpp}`) and the cut helpers that vendored, forked
+and Beers files include (`beers/bnb/CutSafety.{h,cpp}` and `CutSense.h`).
+The manifest names the place of each.
 
 | Where the explanations live | |
 |---|---|
@@ -840,8 +840,7 @@ branch has the split layout.  After each develop-to-ports merge:
 2. Place every file develop adds under `highs/`, `check/`, `extern/` or
    `examples/` by hand: `git mv` it to the place its rule gives
    (`third_party/highs/...`, or the manifest's destination for a new forked
-   file), add
-   it to `cmake/sources.cmake` with that path, and add a rule in
+   file), add it to `cmake/sources.cmake` with that path, and add a rule in
    `beers/tools/standalone_split.py` when it is written for Beers.
 3. Run `manifest`, then `records`; give each new patched file its reason and
    update the reason of every row whose patch changed.
