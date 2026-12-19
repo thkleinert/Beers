@@ -203,7 +203,7 @@ PadmBlock::impose_integrality(const std::vector<Index>& cols)
   //    default.)
   //  - no probing and no solution enumeration in the block's presolve:
   //    both start with clique extraction over the binary rows
-  //    (HPresolve::prepareProbing -> HighsCliqueTable::extractCliques),
+  //    (Presolver::prepareProbing -> HighsCliqueTable::extractCliques),
   //    which checks neither the time limit nor a work limit.  On bab6_0_100
   //    under -r mip-lp (57 120 binary leader columns) one block presolve
   //    sat 51 s in it, every stack sample inside extractCliques, and the

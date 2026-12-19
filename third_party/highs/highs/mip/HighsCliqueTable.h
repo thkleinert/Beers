@@ -23,7 +23,7 @@ class BranchAndBound;
 class HighsLp;
 
 namespace presolve {
-class HighsPostsolveStack;
+class PostsolveStack;
 }
 
 class HighsCliqueTable {
@@ -340,7 +340,7 @@ class HighsCliqueTable {
                         std::vector<CliqueVar>& clique, bool equation = false);
 
   void rebuild(HighsInt ncols,
-               const presolve::HighsPostsolveStack& postSolveStack,
+               const presolve::PostsolveStack& postSolveStack,
                const VariableDomain& globaldomain,
                const std::vector<HighsInt>& cIndex,
                const std::vector<HighsInt>& rIndex);

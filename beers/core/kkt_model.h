@@ -483,7 +483,7 @@ namespace beers
       //    (y_j, lambda_lb_j); nonzero lb and upper bounds use an explicit
       //    slack column plus its defining row.
       // All complementarity bound tightening now happens inside HiGHS presolve
-      // (HPresolve::complementarityBoundTighten); there is no outer presolve.
+      // (Presolver::complementarityBoundTighten); there is no outer presolve.
       void
       add_complementarity_pairs();
 
@@ -495,7 +495,7 @@ namespace beers
       // facts about the BILEVEL INSTANCE (follower-LP structure), so they
       // are handed to the builder rather than written onto a built model:
       // the front end runs no presolve on the reformulation -- that is
-      // HPresolve's job.
+      // Presolver's job.
       //
       // Two invariants own the ordering, and owning them is why this is a
       // function instead of four calls in build_model:
@@ -514,7 +514,7 @@ namespace beers
       //
       // Each writer is one line in the body, so dropping a source is a
       // one-line change (C3, the stationarity FBBT, left this way for
-      // HPresolve::complementarityBoundTighten).
+      // Presolver::complementarityBoundTighten).
       //
       // PRIVATE, and not idempotent, deliberately: both exist to own an
       // ordering, so a second call would violate it silently -- in
@@ -536,7 +536,7 @@ namespace beers
       // Publish the follower's FREE duals -- lambda_r of every '=' LL row
       // whose facts lb is -inf -- onto the KKT model
       // (BilevelAnnotations::follower_free_duals), right after
-      // dual_lower_level created them.  HPresolve commits their finite
+      // dual_lower_level created them.  Presolver commits their finite
       // scratch-FBBT upper bounds before its initial sweep
       // (complFreeDualUbPass).  Bound duals (mu) are never listed: the
       // fixed-side mu of a duality-fixed follower variable must stay free.

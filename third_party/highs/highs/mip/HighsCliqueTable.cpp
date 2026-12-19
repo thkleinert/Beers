@@ -19,7 +19,7 @@
 #include "beers/bnb/BranchAndBoundData.h"
 #include "parallel/HighsCombinable.h"
 #include "parallel/HighsParallel.h"
-#include "beers/presolve/HighsPostsolveStack.h"
+#include "beers/presolve/PostsolveStack.h"
 #include "util/HighsSplay.h"
 
 #define ADD_ZERO_WEIGHT_VARS
@@ -2367,7 +2367,7 @@ void HighsCliqueTable::runCliqueMerging(VariableDomain& globaldomain) {
 }
 
 void HighsCliqueTable::rebuild(
-    HighsInt ncols, const presolve::HighsPostsolveStack& postSolveStack,
+    HighsInt ncols, const presolve::PostsolveStack& postSolveStack,
     const VariableDomain& globaldomain,
     const std::vector<HighsInt>& orig2reducedcol,
     const std::vector<HighsInt>& orig2reducedrow) {

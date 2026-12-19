@@ -6,13 +6,13 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/presolve/HighsPostsolveStack.h; modified for Beers.
-/**@file HighsPostsolveStack.h
+/**@file PostsolveStack.h
  * @brief Class to hold all information for postsolve and can transform back
  * primal and dual solutions.
  */
 
-#ifndef PRESOLVE_HIGHS_POSTSOLVE_STACK_H_
-#define PRESOLVE_HIGHS_POSTSOLVE_STACK_H_
+#ifndef BEERS_PRESOLVE_POSTSOLVE_STACK_H_
+#define BEERS_PRESOLVE_POSTSOLVE_STACK_H_
 
 #include <algorithm>
 #include <cassert>
@@ -31,7 +31,7 @@
 
 // class HighsOptions;
 namespace presolve {
-class HighsPostsolveStack {
+class PostsolveStack {
   // now a section of individual classes for each type of each transformation
   // step that requires postsolve starts each class gets as first argument the
   // current stack of ReductionValues and custom arguments that contain the
@@ -293,7 +293,7 @@ class HighsPostsolveStack {
   std::vector<uint8_t> origColZeroSetChanged_;
   // per ORIGINAL column: a bound of this column was committed by an
   // OPTIMALITY argument (presolve keeps SOME optimal solution, not every
-  // feasible point) -- today HPresolve::complRedundancyRelease's
+  // feasible point) -- today Presolver::complRedundancyRelease's
   // lambda := 0.  The affine map reports any recovery through such a column
   // as CHOSEN (AffinePrimalMap::Expr::chosen), even when the column later
   // leaves via removedFixedCol.

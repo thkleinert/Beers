@@ -226,7 +226,7 @@ void issue669(Highs& highs) {
     //
     // Forgetting that lp.a_matrix_.start_ has initial size of 1, I pushed
     // lp.num_col_+1 zeros onto it, giving it size lp.num_col_+2. This
-    // triggers an assert in HPresolve.cpp:1946
+    // triggers an assert in Presolver.cpp:1946
     //
     // Push the additional 0 now
     lp.a_matrix_.start_.push_back(0);

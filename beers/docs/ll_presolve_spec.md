@@ -19,10 +19,10 @@ certificates, 3 BOBILib sets):
   `general*` 27/30 instances with dead rows + elastic bound releases + λ pins;
   tree/rndgraph/K/interdiction: clean zero (do not expect firing there).
 
-### Why not stock HPresolve as the oracle (descoped, future work)
+### Why not stock Presolver as the oracle (descoped, future work)
 
-The natural "build a standalone LL LP, run HPresolve, read back reductions"
-architecture is blocked today by two facts: (i) `HighsPostsolveStack`
+The natural "build a standalone LL LP, run Presolver, read back reductions"
+architecture is blocked today by two facts: (i) `PostsolveStack`
 reduction records are private — callers can only `undo()`, not enumerate
 "col fixed at value / row deleted"; (ii) the always-on rule block
 (`kPresolveRuleSingletonRow`, `kPresolveRuleDominatedCol`, …, all before
@@ -221,7 +221,7 @@ bound_releases, lambda_pinned, pairs_removed, fbbt_rounds, secs }`.
 
 ## 3. Component C2 — scratch FBBT in `complementarityBoundTighten`
 
-`HPresolve.cpp`: upgrade `freshImpliedBounds` from one-level residuals over
+`Presolver.cpp`: upgrade `freshImpliedBounds` from one-level residuals over
 committed hard bounds to a bounded **scratch fixpoint FBBT** (local lb/ub
 arrays over all columns, members included, seeded from hard bounds; K
 rounds, default 2, env `BEERS_COMPL_FBBT_ROUNDS`, 0 = old behaviour).
@@ -234,22 +234,22 @@ read stronger certificates. This gives the in-solver presolve the
 Guard: the scratch arrays must never leak into `implColLower/Upper` or any
 recorded implied bound (the member guard at `changeImplCol*` stays intact).
 
-## 4. Component C3 — λ-ub FBBT (now in HPresolve)
+## 4. Component C3 — λ-ub FBBT (now in Presolver)
 
 C3 used to run in the front end: the stationarity interval FBBT over the
 dual columns, committing every finite λ/μ upper bound onto the KKT model
 (`LLPresolve::lambda_fbbt_commit`, behind its own environment switch).  It is a
 presolve of the REFORMULATED model, so it moved:
-`HPresolve::complementarityBoundTighten` commits the finite upper bounds its
+`Presolver::complementarityBoundTighten` commits the finite upper bounds its
 scratch FBBT pass (all rows, members included) derives on the pairs' DUAL
 members as hard bounds, with C3's cap (1e14) and no margin,
 tighten-only, leaving the <= eps band to the existing λ := 0 rule.  The
 front-end function and its env gate are deleted.
 
-Scope: the old C3 bounded every dual column; HPresolve covers the same
+Scope: the old C3 bounded every dual column; Presolver covers the same
 ground in two places.  The pairs' dual members get their ubs from the
 tighten call as above.  The FREE duals of '=' rows -- no pair, so no member
-commit -- get theirs from `HPresolve::complFreeDualUbPass`, which runs
+commit -- get theirs from `Presolver::complFreeDualUbPass`, which runs
 before `initialRowAndColPresolve`, next to the infeasibility prescan: the
 front end publishes them (`bilevel_.follower_free_duals`, original indices,
 row duals only), and the pass runs the scratch rounds over the rows they
@@ -383,7 +383,7 @@ beers/core/ll_presolve.h) reduces the bilevel instance:
   C1.b releases applied; a lambda pinned to a positive value means its row
   binds at every KKT point (sense flipped to '='), a lambda pinned at 0 is
   treated like a dead row.
-- C3 lambda-ub FBBT: moved into HPresolve (section 4).
+- C3 lambda-ub FBBT: moved into Presolver (section 4).
 
 Env gates: bilevel_presolve_lower_level (master, default on; "off"/"0" disables),
 sub-gates bilevel_ll_duality_fixing / bilevel_ll_dead_rows / bilevel_ll_elastic_chain. A stats
@@ -412,7 +412,7 @@ the feasible set, but it feeds the McCormick / OBBT / SD / Balas machinery.
 ## Fixed-side mu clamp bug (fast0507/vpphard) (history; front-end lambda_fbbt_commit)
 
 Now moot by construction: the fixed-side mu's pair is never registered, so
-it is not a complementarity member, and HPresolve's member-ub commit (C3's
+it is not a complementarity member, and Presolver's member-ub commit (C3's
 home now) never touches it; nor does the free-dual pass, whose list holds
 row duals only (that mu is a bound dual with lb = 0).  The history below is kept because the
 invariant -- that mu must stay free-ranged -- still holds.
@@ -481,7 +481,7 @@ reason. (Forced rows from C1.b need no such check: there the '<=' and '='
 feasible sets coincide, so any dual sign is certified.)
 # ll_presolve_spec narrative moved from core presolve source comments
 
-## Complementarity bound tightening: history and motivating instances (from beers/presolve/HPresolve.cpp, complementarityBoundTighten)
+## Complementarity bound tightening: history and motivating instances (from beers/presolve/Presolver.cpp, complementarityBoundTighten)
 
 Certificate freshness history: the original soft-bound Phase 2 fixed the
 complementary side from implColLower and measurably produced spurious
@@ -511,10 +511,10 @@ the deductions COMMITTED are exactly the pre-existing ones.
 # Component C5 — vacuous-dual redundancy release (bilevel_presolve_compl_redundancy)
 
 Env gate `bilevel_presolve_compl_redundancy` (default **ON** -- `beers_env_on(..., true)`
-at `HPresolve.cpp`; set `0`/`off` to disable).  This was documented as an
+at `Presolver.cpp`; set `0`/`off` to disable).  This was documented as an
 off-by-default experiment arm until 2026-09, which understated the risk
 surface of a soundness-critical release rule.  Implemented in
-`HPresolve::complRedundancyRelease`, called at the end of every
+`Presolver::complRedundancyRelease`, called at the end of every
 `complementarityBoundTighten` fixpoint, before the release sweep; every fix
 is committed via `changeColUpper(lambda, 0)` so
 `releaseResolvedComplementarityPairs` drops the pair through the standard
@@ -616,7 +616,7 @@ skipped, never half-checked.
   the twin rule captures those without any interval arithmetic.
 - **Wrapper-level "all follower vars fixed => skip all pair registration"**:
   strictly weaker (fires only in the all-fixed case), bypasses the
-  in-presolve release path the task requires, and the HPresolve rule
+  in-presolve release path the task requires, and the Presolver rule
   subsumes it; not built.
 
 ## Measured results (2026-08-16, scratch build of bilevel tip)
@@ -652,8 +652,8 @@ incumbent 12320).
 # Component C6 — up-front complementarity infeasibility prescan (bilevel_presolve_compl_prescan)
 
 Default **ON**; `bilevel_presolve_compl_prescan=off` restores the pre-C6 behaviour exactly.
-Implemented in `HPresolve::complInfeasiblePrescan`, called from
-`HPresolve::presolve` immediately **before** `initialRowAndColPresolve`.
+Implemented in `Presolver::complInfeasiblePrescan`, called from
+`Presolver::presolve` immediately **before** `initialRowAndColPresolve`.
 
 ## Motivation (measured 2026-09-10)
 
@@ -665,7 +665,7 @@ reach the *same* verdict, but only after the full scan (21.3s presolve in
 `rootdefault-300`).
 
 The reason is placement, not capability.  Our verdict comes from
-`checkRowInfeasible` inside `rowPresolve` (`HPresolve.cpp`), reached only
+`checkRowInfeasible` inside `rowPresolve` (`Presolver.cpp`), reached only
 after `complementarityBoundTighten` has committed `lambda := 0` on a pair
 whose primal residual is provably positive, and after that commit has
 propagated into some row's activity bounds.  `complementarityBoundTighten`
@@ -726,6 +726,6 @@ one column scan instead of two.
 
 The prescan needs `impliedRowBounds`, which `okSetInput` builds; it cannot
 move ahead of `setInput` without re-implementing the residual bookkeeping
-and the margin outside `HPresolve`.  On square47 `setInput` is ~2.7s of the
+and the margin outside `Presolver`.  On square47 `setInput` is ~2.7s of the
 remaining presolve time — a further, separate opportunity, deliberately not
 taken here because it would duplicate the certificate machinery.

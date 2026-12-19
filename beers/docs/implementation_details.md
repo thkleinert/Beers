@@ -157,7 +157,7 @@ Row-based complementarity pairs register absolute row indices, which presolve
 would invalidate by renumbering/removing rows. Two pieces make presolve safe
 (the row analogue of the existing column machinery):
 
-- **Protection.** `HPresolve` marks each complementarity row (`rowComplMember`,
+- **Protection.** `Presolver` marks each complementarity row (`rowComplMember`,
   with its dual in `rowComplDual`) and its λ-column (`colComplMember`), and skips
   them in the rules that would remove/transform them while the pair is still
   live: singleton-row collapse in `rowPresolve`, free-column substitution (as

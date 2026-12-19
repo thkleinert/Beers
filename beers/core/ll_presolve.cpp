@@ -249,7 +249,7 @@ LLPresolve::apply_dominated(DualColumnFacts& facts, const InstanceData& data)
               }
             // Anything left is a witness ub that is +inf or GLOBALLY valid
             // (apply_dual_side's zero pins; the stationarity FBBT that used
-            // to commit interval bounds here now runs in HPresolve, after
+            // to commit interval bounds here now runs in Presolver, after
             // C1.d, where it is valid at every point of the model C1.d left
             // bounds).  Neither needs an argument: the shifted dual is itself a
             // KKT dual, so a bound holding at every KKT dual holds at it too.

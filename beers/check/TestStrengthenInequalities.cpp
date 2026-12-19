@@ -1,4 +1,4 @@
-// Inequality strengthening (HPresolve::strengthenInequalities) ends on
+// Inequality strengthening (Presolver::strengthenInequalities) ends on
 // every row, and every row it returns is valid for the original row's
 // feasible set.
 //
@@ -75,8 +75,8 @@
 #include <type_traits>
 #include <vector>
 
-#include "beers/presolve/HPresolve.h"
-#include "beers/presolve/HighsPostsolveStack.h"
+#include "beers/presolve/Presolver.h"
+#include "beers/presolve/PostsolveStack.h"
 #include "beers/lp_data/HighsOptions.h"
 #include "TestUtil.hpp"
 
@@ -442,13 +442,13 @@ namespace
     Outcome out;
     HighsOptions options;
     options.output_flag = false;
-    presolve::HPresolve presolve;
+    presolve::Presolver presolve;
     const std::vector<HighsVarType> integrality = lp.integrality_;
     if (!presolve.okSetInput(lp, options, -1)) return out;
     // The LP entry point declares every column continuous; the rule reads
     // the integrality from the model, so the MIP's is put back.
     lp.integrality_ = integrality;
-    presolve::HighsPostsolveStack stack;
+    presolve::PostsolveStack stack;
     stack.initializeIndexMaps(1, n);
     const auto result =
         presolve.strengthenInequalities(stack, out.num_strengthened);

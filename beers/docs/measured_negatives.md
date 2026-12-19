@@ -66,7 +66,7 @@ numbers: issue #461, second census comment.
   repeat an earlier solve's matrix, column bounds and row sides and differ only in the costs;
   their first presolves take 70.6 s, 0.60 % of the mip-lp wall (across the runs of an
   instance 1120 solves, 129.2 s, 1.10 %). That is an upper bound that cannot be reached: only
-  primal reductions stay valid under a cost change, so the cost-dependent HPresolve reductions
+  primal reductions stay valid under a cost change, so the cost-dependent Presolver reductions
   (dual fixing, dominated columns, singleton-column stuffing, dual-implied free-column
   substitutions, empty-column fixing by cost sign, parallel-column merging) would have to be
   banned, and every kept substitution folds a removed column's cost into kept ones, so new

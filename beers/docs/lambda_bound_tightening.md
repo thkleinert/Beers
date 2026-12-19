@@ -16,10 +16,10 @@ shared owner:
 | tightening | where | interface | rounds? | flag |
 |---|---|---|---|---|
 | `ll_presolve` dual zeroing (C1/C2) | bilevel build (`derive_dual_facts`, facts table) | `DualColumnFacts` | one-off | `bilevel_presolve_lower_level` |
-| C3 stationarity FBBT | **`HPresolve::complementarityBoundTighten`** (member-ub commit from the scratch pass) and **`HPresolve::complFreeDualUbPass`** (free duals of '=' rows, before the initial sweep); moved from the front end, internal/presolve_ownership_brief.md | hard bounds on dual members and free duals | **yes** (every tighten call; the free-dual pass once per presolve round) | `BEERS_COMPL_FBBT_ROUNDS` |
+| C3 stationarity FBBT | **`Presolver::complementarityBoundTighten`** (member-ub commit from the scratch pass) and **`Presolver::complFreeDualUbPass`** (free duals of '=' rows, before the initial sweep); moved from the front end, internal/presolve_ownership_brief.md | hard bounds on dual members and free duals | **yes** (every tighten call; the free-dual pass once per presolve round) | `BEERS_COMPL_FBBT_ROUNDS` |
 | closed form (`lambda_bound_derivation.h`) | bilevel build (`derive_dual_facts`, facts table) | `Result{bound[]}` | **one-off** | `bilevel_derived_dual_bounds` |
 | structural providers (`dual_bound_provider.h`) | inside `enable_sd_exact_mode()` | `DualBoundProvider::M()` | one-off | `bilevel_sd_exact_row` |
-| `complementarityBoundTighten`, probing, pair release | **inside `HPresolve::fastPresolveLoop`** | in-engine | **yes** | — |
+| `complementarityBoundTighten`, probing, pair release | **inside `Presolver::fastPresolveLoop`** | in-engine | **yes** | — |
 
 All five write upper bounds on the same dual columns, all are tighten-only, and
 nothing coordinates them.
@@ -123,7 +123,7 @@ because their consumers snapshot bounds at build time**. From the call site of
 > them.
 
 The separation model, the McCormick envelopes, the lambda-OBBT skip and
-`sd_exact`'s `M` all read during construction. HPresolve runs afterwards.
+`sd_exact`'s `M` all read during construction. Presolver runs afterwards.
 
 ### There is no bound sync today
 
@@ -176,7 +176,7 @@ Split by risk, because the two halves are not alike:
 So the ordering is: **(1) sync bounds post-presolve, (2) then iterate.** Not
 the reverse.
 
-## Should the closed form move into `HPresolve::fastPresolveLoop`?
+## Should the closed form move into `Presolver::fastPresolveLoop`?
 
 Arguments for, which are stronger than they first appear:
 
@@ -193,7 +193,7 @@ Arguments for, which are stronger than they first appear:
 Arguments against:
 
 * The guards reference the LL/UL split, stationarity-row identity, `dl` in the
-  maximize convention, and leader-coupling. `HPresolve` sees a flat MIP plus
+  maximize convention, and leader-coupling. `Presolver` sees a flat MIP plus
   `bilevel_.pairs`.
 * The validity proof is stated over the KKT system **as built** ("no other
   stationarity constraint mentions lambda_r"). After substitution or row
@@ -287,7 +287,7 @@ bind.
    loop regresses them. Bounds only -- never relocate model rows.
 2b. **Build-time fixpoint.** Iterate the phase to convergence before consumers
    read, which fixed C3 being one-shot.  Superseded: C3 now runs inside
-   HPresolve's tighten loop and re-derives on every call.
+   Presolver's tighten loop and re-derives on every call.
 3. **Decline-reason census.** Of the rows the closed form declines, how many
    fail on the two bound-dependent guards versus the three static ones? Sizes
    the gain from (2) and from moving into the presolve loop; if declines are
@@ -307,10 +307,10 @@ bind.
 
 ## Open, not addressed here
 
-* Whether the phase should re-run at **restarts**. HPresolve does; the bilevel
+* Whether the phase should re-run at **restarts**. Presolver does; the bilevel
   derivation does not. Restarts are where the OR30x100 damage landed, so the
   default should stay build-time-only until measured.
-* (settled) Whether C3 duplicated HPresolve's FBBT: it now IS HPresolve's
+* (settled) Whether C3 duplicated Presolver's FBBT: it now IS Presolver's
   scratch FBBT, committing on dual members (tighten call) and on the free
   duals of '=' rows (complFreeDualUbPass, before the initial sweep).
 * 18 instances per run are SIGKILLed at 720s (600s limit + grace) and yield no
@@ -346,7 +346,7 @@ parked; items (3)-(5) of the proposed work were not built at all.
 
 ### Built, measured, and PARKED: the loop run
 
-`HPresolve::lambdaDerivedTighten`, called from `fastPresolveLoop`, rules
+`Presolver::lambdaDerivedTighten`, called from `fastPresolveLoop`, rules
 travelling on `HighsLp::bilevel_.lambda_derived`, both bound-dependent guards
 re-evaluated from live bounds every round. ADDED alongside the build-time run,
 never moved -- non-regressing by construction.

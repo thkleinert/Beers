@@ -104,7 +104,7 @@ namespace beers
       //     form,
       //     and enable_sd_exact_mode's oracle column bound.
       //     (The stationarity-FBBT ubs -- C3 -- are now committed inside
-      //     HPresolve, on the PRESOLVED model, so model_ no longer carries
+      //     Presolver, on the PRESOLVED model, so model_ no longer carries
       //     them and this copy does not see them; step 4 of the presolve
       //     rework maps presolved boxes back for every heuristic.)
       // Each says the model keeps ONE dual representative; a PADM candidate

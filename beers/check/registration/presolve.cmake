@@ -340,7 +340,7 @@ beers_instance_test(beers_synth_glstand_llpoff "synthetic/synth_glstand" 30
 # check: dropping the f_j = 0 catch from duality_fixing makes the solver
 # report the pessimistic -2.5 as Optimal.  The --require lines prove the
 # rules fired; the other arms run the same instance through the
-# literature preset, with the front-end C1.b/C1.c off (so HPresolve's
+# literature preset, with the front-end C1.b/C1.c off (so Presolver's
 # pair rules alone must keep the optimistic optimum), and everything off.
 beers_instance_test(beers_synth_optimistic "synthetic/synth_optimistic" 30
   --require "Duality fixings +1 "
@@ -359,7 +359,7 @@ beers_instance_test(beers_synth_optimistic_alloff "synthetic/synth_optimistic" 3
   --solver-arg=-o --solver-arg=bilevel_presolve_upper_level=off
   --solver-arg=-o --solver-arg=bilevel_derived_dual_bounds=off)
 
-# bilevel_presolve_compl_dual_fixing (HPresolve dualFixing for columns outside every pair):
+# bilevel_presolve_compl_dual_fixing (Presolver dualFixing for columns outside every pair):
 # synth_ulfix's leader columns XP, XQ sit in two leader rows each and in no
 # follower row, so only the lock-based dual fixing can remove them (a
 # single-row column would go through the singleton path instead).  The
@@ -438,7 +438,7 @@ beers_test(
   COMMAND beers-test-ll-presolve "${BEERS_INSTANCE_ROOT}/synthetic/synth_forced"
 )
 # The dual block C3 used to tighten in the front end: no front-end writer
-# commits lambda_R1's ub (the FBBT is HPresolve's now) or clamps the
+# commits lambda_R1's ub (the FBBT is Presolver's now) or clamps the
 # fixed-side mu (fast0507 wrong-infeasible bug class); elastic gated off.
 beers_test(
   NAME beers_unit_ll_presolve_c3

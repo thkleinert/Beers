@@ -125,7 +125,7 @@ Presolved presolveModel(HighsProfiling& profiling, const HighsLp& original,
   Presolved out;
   out.model = data.presolvedModel;
   out.tmpl = data.presolvedModel.bilevel_.sd_template;
-  presolve::HighsPostsolveStack::AffinePrimalMap amap;
+  presolve::PostsolveStack::AffinePrimalMap amap;
   out.map_ok = data.postSolveStack.buildAffinePrimalMap({1, 2}, amap);
   if (out.map_ok) {
     const double coef[2] = {0.1, 0.3};

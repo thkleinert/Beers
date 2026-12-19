@@ -44,7 +44,7 @@
 #include "beers/bnb/NodeSearch.h"
 #include "beers/bnb/CutSeparation.h"
 #include "parallel/HighsParallel.h"
-#include "beers/presolve/HighsPostsolveStack.h"
+#include "beers/presolve/PostsolveStack.h"
 #include "presolve/HighsSymmetry.h"
 #include "util/HighsTimer.h"
 
@@ -172,7 +172,7 @@ struct BranchAndBoundData {
   HighsImplications implications;
   HighsRedcostFixing redcostfixing;
   HighsObjectiveFunction objectiveFunction;
-  presolve::HighsPostsolveStack postSolveStack;
+  presolve::PostsolveStack postSolveStack;
   HighsPresolveStatus presolve_status;
   HighsLp presolvedModel;
   bool cliquesExtracted;
@@ -502,7 +502,7 @@ struct BranchAndBoundData {
   void basisTransfer();
   void checkObjIntegrality();
   void runMipPresolve(const HighsInt presolve_reduction_limit);
-  // SD/EF finalization phase, the tail of runMipPresolve: once HPresolve
+  // SD/EF finalization phase, the tail of runMipPresolve: once Presolver
   // is done and the templates are remapped, derive the strong-duality
   // rows on the freshly presolved model (probe LP -> vacuity gate -> EF
   // build+solve -> dual aggregation) and append them as permanent model
@@ -518,7 +518,7 @@ struct BranchAndBoundData {
     HighsInt n_orig = 0;
     // presolved -> original (postSolveStack.getOrigColsIndex()).
     const HighsInt* orig_col = nullptr;
-    const presolve::HighsPostsolveStack* stack = nullptr;
+    const presolve::PostsolveStack* stack = nullptr;
     // original -> presolved; -1 when the column did not survive.
     std::vector<HighsInt> presolved_of;
     // Identity-only round trip: the original column oc is safe to follow iff
@@ -583,7 +583,7 @@ struct BranchAndBoundData {
   void originalSpaceViolatedPairs(const std::vector<double>& sol,
                                   std::vector<HighsInt>& violated);
   double percentageInactiveIntegers() const;
-  // Cumulative presolve scaling of each ORIGINAL row (HPresolve::
+  // Cumulative presolve scaling of each ORIGINAL row (Presolver::
   // scaleStoredRow, all rounds; pair models only): for a row presolve only
   // scaled, a row residual in presolved units is |orig_row_scale_| times the
   // original one.  Aggregation and parallel-row merges make it an

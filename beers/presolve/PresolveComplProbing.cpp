@@ -5,8 +5,8 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HPresolve written for Beers: complementarity probing.
-#include "beers/presolve/HPresolve.h"
+// Members of Presolver written for Beers: complementarity probing.
+#include "beers/presolve/Presolver.h"
 
 #include <algorithm>
 #include <atomic>
@@ -32,7 +32,7 @@
 #include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsObjectiveFunction.h"
 #include "mip/MipTimer.h"
-#include "beers/presolve/HighsPostsolveStack.h"
+#include "beers/presolve/PostsolveStack.h"
 #include "util/HFactor.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsIntegers.h"
@@ -47,7 +47,7 @@ using namespace beers::bnb;
 
 namespace presolve {
 
-HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
+Presolver::Result Presolver::complementarityProbing(HighsInt& numCommits) {
   ComplTimeScope setupScope(complTiming.probeSetupT);
   numCommits = 0;
   const double eps = primal_feastol;
@@ -563,7 +563,7 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
           ++numPairSafeSkips;
           continue;  // historic flow: a declined pin skips the whole column
         }
-        HPRESOLVE_CHECKED_CALL(changeColUpper(c, newUb));
+        PRESOLVER_CHECKED_CALL(changeColUpper(c, newUb));
         markProbeDirty(c);
         ++numCommits;
       }
@@ -579,7 +579,7 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
           ++numPairSafeSkips;
           continue;
         }
-        HPRESOLVE_CHECKED_CALL(changeColLower(c, newLb));
+        PRESOLVER_CHECKED_CALL(changeColLower(c, newLb));
         markProbeDirty(c);
         ++numCommits;
       }
@@ -610,14 +610,14 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
 
     if (!feasA && !feasB) return Result::kPrimalInfeasible;
     if (!feasA) {
-      HPRESOLVE_CHECKED_CALL(commitSideA());
+      PRESOLVER_CHECKED_CALL(commitSideA());
       ++numCommits;
     } else if (!feasB) {
-      HPRESOLVE_CHECKED_CALL(changeColUpper(lam_col, 0.0));
+      PRESOLVER_CHECKED_CALL(changeColUpper(lam_col, 0.0));
       markProbeDirty(lam_col);
       ++numCommits;
     } else {
-      HPRESOLVE_CHECKED_CALL(commitIntersection());
+      PRESOLVER_CHECKED_CALL(commitIntersection());
     }
     return Result::kOk;
   };
@@ -640,7 +640,7 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
     const double sPinLb = cpair.at_upper ? bv : model->col_lower_[s_col];
     const double sPinUb = cpair.at_upper ? model->col_upper_[s_col] : bv;
 
-    HPRESOLVE_CHECKED_CALL(probePairAndCommit(
+    PRESOLVER_CHECKED_CALL(probePairAndCommit(
         lam_col,
         // side B: s side pinned at its reference bound
         [&]() { return probe(s_col, sPinLb, sPinUb, -1, 0.0); },
@@ -678,7 +678,7 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
                        : model->row_upper_[row] <= pinnedVal + eps)
       continue;
 
-    HPRESOLVE_CHECKED_CALL(probePairAndCommit(
+    PRESOLVER_CHECKED_CALL(probePairAndCommit(
         lam_col,
         // side B: row active
         [&]() { return probe(-1, 0.0, 0.0, row, pinnedVal); },

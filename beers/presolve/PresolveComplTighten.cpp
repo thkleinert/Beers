@@ -5,11 +5,11 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HPresolve written for Beers: the complementarity bound
+// Members of Presolver written for Beers: the complementarity bound
 // tightening (the scratch FBBT certificates, the free-dual and member bound
 // passes, the infeasibility prescan, the pair rules) and its tail, which runs
 // the releases of PresolveComplRelease.cpp.
-#include "beers/presolve/HPresolve.h"
+#include "beers/presolve/Presolver.h"
 
 #include <algorithm>
 #include <atomic>
@@ -36,7 +36,7 @@
 #include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsObjectiveFunction.h"
 #include "mip/MipTimer.h"
-#include "beers/presolve/HighsPostsolveStack.h"
+#include "beers/presolve/PostsolveStack.h"
 #include "util/HFactor.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsIntegers.h"
@@ -55,7 +55,7 @@ using namespace beers::bnb;
 // driver can read + reset it to report the presolve timing split.  One per
 // thread, like complTiming: presolves on other threads (PADM lanes,
 // sub-MIPs) must not add to the MIP driver's measurement or race with it.
-thread_local double hpresolve_compl_time_global = 0.0;
+thread_local double presolver_compl_time_global = 0.0;
 
 namespace presolve {
 
@@ -102,7 +102,7 @@ constexpr double kComplMemberUbProgressTol = 1e-6;
 // activity bounds from the scratch bounds.  impliedRowBounds is NOT used
 // for this pass: it tracks committed/implied state and by design carries
 // nothing for members.
-void HPresolve::complScratchFbbt(ComplScratchBounds& scratch) {
+void Presolver::complScratchFbbt(ComplScratchBounds& scratch) {
   // The scratch object is reused across calls (member scratch): reset the
   // validity flag so a call that skips the pass leaves it invalid, exactly
   // like a freshly constructed instance.
@@ -133,7 +133,7 @@ void HPresolve::complScratchFbbt(ComplScratchBounds& scratch) {
 // then one final activity pass.  With a row list only the listed rows'
 // activities are computed (the others keep whatever the arrays held), so a
 // caller passing one may read nothing but scratch.lb/ub.
-void HPresolve::complScratchFbbtRounds(ComplScratchBounds& scratch,
+void Presolver::complScratchFbbtRounds(ComplScratchBounds& scratch,
                                        HighsInt rounds,
                                        const std::vector<HighsInt>* rows) {
   scratch.lb = model->col_lower_;
@@ -274,7 +274,7 @@ void HPresolve::complScratchFbbtRounds(ComplScratchBounds& scratch,
   computeScratchActivities();
 }
 
-void HPresolve::pinRowActive(HighsInt row, double bound_val, bool at_upper) {
+void Presolver::pinRowActive(HighsInt row, double bound_val, bool at_upper) {
   if (at_upper)
     model->row_lower_[row] = bound_val;
   else
@@ -301,7 +301,7 @@ void HPresolve::pinRowActive(HighsInt row, double bound_val, bool at_upper) {
 // deleted rows are skipped by the rowDeleted checks at every call site
 // before this helper is consulted.  Returns the margin
 // eps * max(1, 10 * row_scale).
-double HPresolve::complCertMargin(
+double Presolver::complCertMargin(
     HighsInt row, std::unordered_map<HighsInt, double>& rowScaleCache) const {
   double scale;
   auto it = rowScaleCache.find(row);
@@ -337,7 +337,7 @@ double HPresolve::complCertMargin(
 // exactly 0.0 and the minimum margin is 10x the rule's eps), while flipping
 // nothing else -- it would delete the dominant rule, not harden it.
 // (measured amplification: docs/propagation_hardening.md)
-void HPresolve::complFreshImpliedBounds(
+void Presolver::complFreshImpliedBounds(
     HighsInt col, const ComplScratchBounds& scratch,
     std::unordered_map<HighsInt, double>& rowScaleCache, double& lb,
     double& ub, double& lbHard, double& ubHard) {
@@ -487,8 +487,8 @@ static bool complPrescanLog() {
 // presolve run was handed (the pass runs before any of its reductions), so
 // each committed bound is a valid inequality there; the annotation only
 // selects which ones to keep.
-HPresolve::Result HPresolve::complFreeDualUbPass(
-    HighsPostsolveStack& postsolve_stack) {
+Presolver::Result Presolver::complFreeDualUbPass(
+    PostsolveStack& postsolve_stack) {
   // Part of the complementarity tightening (bilevel_presolve_compl_tightening).
   if (!options->bilevel_presolve_compl_tightening) return Result::kOk;
   if (complState_.freeDualOrig.empty()) return Result::kOk;
@@ -538,7 +538,7 @@ HPresolve::Result HPresolve::complFreeDualUbPass(
     if (!(s < kHighsInf) || s > kComplMemberUbCap) continue;
     const double newUb = std::max(s, model->col_lower_[col]);
     if (!(newUb < model->col_upper_[col])) continue;
-    HPRESOLVE_CHECKED_CALL(changeColUpper(col, newUb));
+    PRESOLVER_CHECKED_CALL(changeColUpper(col, newUb));
     ++committed;
   }
   complTiming.freeDualUbCommits += committed;
@@ -546,7 +546,7 @@ HPresolve::Result HPresolve::complFreeDualUbPass(
   return Result::kOk;
 }
 
-HPresolve::Result HPresolve::complInfeasiblePrescan() {
+Presolver::Result Presolver::complInfeasiblePrescan() {
   if (!options->bilevel_presolve_compl_prescan) return Result::kOk;
   if (!model->bilevel_.hasComplementarityPairs())
     return Result::kOk;
@@ -618,14 +618,14 @@ HPresolve::Result HPresolve::complInfeasiblePrescan() {
   return Result::kOk;
 }
 
-HPresolve::Result HPresolve::complementarityBoundTighten(
-    HighsPostsolveStack& postsolve_stack) {
+Presolver::Result Presolver::complementarityBoundTighten(
+    PostsolveStack& postsolve_stack) {
   // Accumulate this call's wall time on every return path.
   struct ComplTimeGuard {
     std::chrono::steady_clock::time_point t0 =
         std::chrono::steady_clock::now();
     ~ComplTimeGuard() {
-      hpresolve_compl_time_global +=
+      presolver_compl_time_global +=
           std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
               .count();
     }
@@ -722,7 +722,7 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
       const double newUb = std::max(s, model->col_lower_[col]);
       const double ub = model->col_upper_[col];
       if (!(newUb < ub)) return Result::kOk;
-      HPRESOLVE_CHECKED_CALL(changeColUpper(col, newUb));
+      PRESOLVER_CHECKED_CALL(changeColUpper(col, newUb));
       ++memberUbCommitted;
       if (ub >= kHighsInf ||
           ub - newUb > kComplMemberUbProgressTol * (1.0 + std::fabs(ub)))
@@ -742,7 +742,7 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
         if (wouldCommit(pair.second)) ++complTiming.memberUbSuppressed;
         continue;
       }
-      HPRESOLVE_CHECKED_CALL(commitMemberUb(pair.second));
+      PRESOLVER_CHECKED_CALL(commitMemberUb(pair.second));
     }
     for (const auto& rpair : model->bilevel_.row_pairs) {
       const HighsInt row = rpair.first;
@@ -760,7 +760,7 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
         if (wouldCommit(rpair.second)) ++complTiming.memberUbSuppressed;
         continue;
       }
-      HPRESOLVE_CHECKED_CALL(commitMemberUb(rpair.second));
+      PRESOLVER_CHECKED_CALL(commitMemberUb(rpair.second));
     }
     complTiming.memberUbCommits += memberUbCommitted;
     if (memberUbProgress) ++complState_.tightenProgress;
@@ -863,13 +863,13 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
         // dual provably zero
         scratchPaid = scratchPaid || ubHard_l > eps;
         logFix("col-dual-zero", lam_col);
-        HPRESOLVE_CHECKED_CALL(changeColUpper(lam_col, 0.0));
+        PRESOLVER_CHECKED_CALL(changeColUpper(lam_col, 0.0));
         ++numFixed;
       } else if (r_ub <= eps && near_side_ok) {
         // residual provably zero: pin the s side at its reference bound
         scratchPaid = scratchPaid || rHard_ub > eps;
         logFix("col-slack-zero", s_col);
-        HPRESOLVE_CHECKED_CALL(pinAtBound());
+        PRESOLVER_CHECKED_CALL(pinAtBound());
         ++numFixed;
       } else if (r_lb > eps) {
         // residual provably positive (the column can never reach its
@@ -879,7 +879,7 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
         // changed, so the next presolveChangedRows pass propagates further.
         scratchPaid = scratchPaid || rHard_lb <= eps;
         logFix("col-slack-pos", lam_col);
-        HPRESOLVE_CHECKED_CALL(changeColUpper(lam_col, 0.0));
+        PRESOLVER_CHECKED_CALL(changeColUpper(lam_col, 0.0));
         ++numFixed;
       } else if (lb_l > eps) {
         // dual provably positive: the s side must sit at its reference
@@ -889,7 +889,7 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
         // caught as primal infeasibility inside changeColUpper/Lower.
         scratchPaid = scratchPaid || lbHard_l <= eps;
         logFix("col-dual-pos", s_col);
-        HPRESOLVE_CHECKED_CALL(pinAtBound());
+        PRESOLVER_CHECKED_CALL(pinAtBound());
         ++numFixed;
       }
     }
@@ -927,7 +927,7 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
       if (ub_l <= eps) {
         scratchPaid = scratchPaid || ubHard_l > eps;
         logFix("row-dual-zero", lam_col, row);
-        HPRESOLVE_CHECKED_CALL(changeColUpper(lam_col, 0.0));
+        PRESOLVER_CHECKED_CALL(changeColUpper(lam_col, 0.0));
         ++numFixed;
         continue;
       }
@@ -967,7 +967,7 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
       if (nonbinding) {
         scratchPaid = scratchPaid || nonbindingScratch;
         logFix("row-nonbinding", lam_col, row);
-        HPRESOLVE_CHECKED_CALL(changeColUpper(lam_col, 0.0));
+        PRESOLVER_CHECKED_CALL(changeColUpper(lam_col, 0.0));
         ++numFixed;
         continue;
       }
@@ -1031,8 +1031,8 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
   return complementarityReleaseTail(postsolve_stack);
 }
 
-HPresolve::Result HPresolve::complementarityReleaseTail(
-    HighsPostsolveStack& postsolve_stack) {
+Presolver::Result Presolver::complementarityReleaseTail(
+    PostsolveStack& postsolve_stack) {
   // bilevel_presolve_compl_redundancy (default ON): vacuous-dual redundancy release.
   // Runs after the resolution fixpoint (its certificates only get stronger
   // as bounds commit) and before the release sweep, which then drops the
@@ -1042,7 +1042,7 @@ HPresolve::Result HPresolve::complementarityReleaseTail(
   {
     ComplTimeScope redundancyScope(complTiming.redundancy);
     size_t redundancyFixed = 0;
-    HPRESOLVE_CHECKED_CALL(
+    PRESOLVER_CHECKED_CALL(
         complRedundancyRelease(postsolve_stack, redundancyFixed));
     complState_.tightenProgress += (HighsInt)redundancyFixed;
     complTiming.redundancyReleases += (int64_t)redundancyFixed;
@@ -1053,7 +1053,7 @@ HPresolve::Result HPresolve::complementarityReleaseTail(
   const double timeRelease = complTimingEnabled ? complTiming.now() : 0.0;
   const size_t pairsBefore = model->bilevel_.pairs.size() +
                              model->bilevel_.row_pairs.size();
-  HPRESOLVE_CHECKED_CALL(releaseResolvedComplementarityPairs());
+  PRESOLVER_CHECKED_CALL(releaseResolvedComplementarityPairs());
   complState_.tightenProgress +=
       (HighsInt)(pairsBefore - model->bilevel_.pairs.size() -
                  model->bilevel_.row_pairs.size());

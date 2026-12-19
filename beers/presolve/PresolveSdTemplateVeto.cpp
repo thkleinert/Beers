@@ -5,9 +5,9 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HPresolve written for Beers: the strong-duality template veto on
+// Members of Presolver written for Beers: the strong-duality template veto on
 // merges of parallel columns.
-#include "beers/presolve/HPresolve.h"
+#include "beers/presolve/Presolver.h"
 
 #include <algorithm>
 #include <atomic>
@@ -33,7 +33,7 @@
 #include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsObjectiveFunction.h"
 #include "mip/MipTimer.h"
-#include "beers/presolve/HighsPostsolveStack.h"
+#include "beers/presolve/PostsolveStack.h"
 #include "util/HFactor.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsIntegers.h"
@@ -48,7 +48,7 @@ using namespace beers::bnb;
 
 namespace presolve {
 
-void HPresolve::ensureSdTplVetoIndex() {
+void Presolver::ensureSdTplVetoIndex() {
   // Lazy build (first merge candidate OR first transformColumn): index the
   // ORIGINAL template forms (base + every link's expr/expr2) per original
   // column, and the multiplier columns per link.  The veto mirrors EXACTLY
@@ -92,8 +92,8 @@ void HPresolve::ensureSdTplVetoIndex() {
   }
 }
 
-bool HPresolve::sdTemplateVetoesMerge(
-    const HighsPostsolveStack& postsolve_stack, HighsInt col,
+bool Presolver::sdTemplateVetoesMerge(
+    const PostsolveStack& postsolve_stack, HighsInt col,
     HighsInt duplicateCol, double colScale) {
   ensureSdTplVetoIndex();
   if (!sdTplVetoActive) return false;

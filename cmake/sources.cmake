@@ -331,10 +331,10 @@ set(highs_sources
     ../third_party/highs/highs/model/HighsHessianUtils.cpp
     ../third_party/highs/highs/model/HighsModel.cpp
     ../third_party/highs/highs/parallel/HighsTaskExecutor.cpp
-    ../beers/presolve/HighsPostsolveStack.cpp
+    ../beers/presolve/PostsolveStack.cpp
     ../beers/presolve/PostsolveAffineMap.cpp
     ../third_party/highs/highs/presolve/HighsSymmetry.cpp
-    ../beers/presolve/HPresolve.cpp
+    ../beers/presolve/Presolver.cpp
     ../beers/presolve/PresolveMembers.cpp
     ../beers/presolve/PresolveComplTighten.cpp
     ../beers/presolve/PresolveComplRelease.cpp
@@ -610,9 +610,9 @@ set(highs_headers
     ../third_party/highs/highs/parallel/HighsSplitDeque.h
     ../third_party/highs/highs/parallel/HighsTask.h
     ../third_party/highs/highs/parallel/HighsTaskExecutor.h
-    ../beers/presolve/HighsPostsolveStack.h
+    ../beers/presolve/PostsolveStack.h
     ../third_party/highs/highs/presolve/HighsSymmetry.h
-    ../beers/presolve/HPresolve.h
+    ../beers/presolve/Presolver.h
     ../beers/presolve/ComplementarityPresolveCounts.h
     ../beers/presolve/ComplPresolveState.h
     ../beers/presolve/PresolveMembers.h
@@ -763,8 +763,8 @@ set(beers_support_headers
     ../beers/bnb/UserSolutionState.h
     ../beers/presolve/ComplementarityPresolveCounts.h
     ../beers/presolve/ComplPresolveState.h
-    ../beers/presolve/HighsPostsolveStack.h
-    ../beers/presolve/HPresolve.h
+    ../beers/presolve/PostsolveStack.h
+    ../beers/presolve/Presolver.h
     ../beers/util/env_flag.hpp
     ../beers/util/feature_controls.h
   )

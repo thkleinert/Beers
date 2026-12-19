@@ -45,10 +45,11 @@ solver sources), `check/` (upstream's unit tests and test instances), `extern/`
 `LICENSE.txt`, `THIRD_PARTY_NOTICES.md` and `Version.txt`.  It compiles into
 the one library together with `beers/`.
 
-The upstream files the fork changed most are Beers code with their HiGHS
-names: the solver object with its options and model type in `beers/lp_data/`,
-presolve and the postsolve stack in `beers/presolve/`, and the MIP solver in
-`beers/bnb/`, the directory of the branch-and-bound layer.  Next to them are
+The upstream files the fork changed most are Beers code: the solver object
+with its options and model type in `beers/lp_data/`, presolve and the
+postsolve stack in `beers/presolve/`, and the MIP solver in `beers/bnb/`, the
+directory of the branch-and-bound layer.  Their classes are named by the rule
+below.  Next to them are
 the simplex interface of the solver object (`beers/lp_data/HighsSimplex.{h,cpp}`
 and `BeersSimplexSolver.{h,cpp}`) and the cut helpers that vendored, forked
 and Beers files include (`beers/bnb/CutSafety.{h,cpp}` and `CutSense.h`).
@@ -62,6 +63,65 @@ The manifest names the place of each.
 | The in-tree LP solver against pristine 1.15.1 | [`beers/docs/untuned_lp_side.md`](../../beers/docs/untuned_lp_side.md) |
 | Other changes below the MIP layer, which affect *every* model | [`beers/docs/lp_groundwork.md`](../../beers/docs/lp_groundwork.md) |
 | How bilevel structure reaches the solver | `beers/lp_data/BilevelAnnotations.h`: `BilevelAnnotations` |
+
+## Names of the classes of HiGHS origin
+
+The rule covers the classes of HiGHS origin whose files Beers owns (class F
+in the manifest).  Such a class whose Beers share is 20 % or more drops its
+HiGHS prefix ("Highs", or the "H" of `HPresolve`) and takes a name that says
+what it is.  A class below the threshold keeps its HiGHS name unless a
+decision of its own renames it; the second table records such a rename with
+its reason.  The classes of the vendored block keep their upstream names,
+patched ones too (`HighsDomainChange`, `HighsCallback`, `HighsSeparator`,
+...).  The rename map carries the renames (file, token and include-guard
+rows), so the vendored files and the patch records follow it.
+
+The Beers share is (A + M) / (L + M): A is the number of lines added or
+rewritten in the class's own files against their v1.15.1 files (the added
+lines of `git diff --numstat`), L the number of lines of its own files, and
+M the number of lines of its member files, the Beers files that hold its
+member functions, each counted whole with its file-local helpers.  The
+shares were measured at develop `ad2df4d5b0` against v1.15.1; the tables name
+the files by their names in this tree.
+
+| HiGHS name | Beers name | own files | member files | share |
+|---|---|---|---|---:|
+| `HighsMipSolver` | `BranchAndBound` | `beers/bnb/BranchAndBound.{h,cpp}` | `MipSolverMembers.cpp` | 77 % |
+| `HighsMipSolverData` | `BranchAndBoundData` | `beers/bnb/BranchAndBoundData.{h,cpp}` | the ten `BranchAndBoundData{Certify,External,Memory,Pairs,Probe,Remap,Restart,Root,TreeSnapshot,Work}.cpp` | 69 % |
+| `HighsMipWorker` | `TreeWorker` | `beers/bnb/TreeWorker.{h,cpp}` | `MipWorkerMembers.cpp` | 27 % |
+| `HighsSearch` | `NodeSearch` | `beers/bnb/NodeSearch.{h,cpp}` | `SearchMembers.cpp` | 39 % |
+| `HighsNodeQueue` | `NodeQueue` | `beers/bnb/NodeQueue.{h,cpp}` | `NodeQueueMembers.cpp` | 79 % |
+| `HighsDomain` | `VariableDomain` | `beers/bnb/VariableDomain.{h,cpp}` | `DomainMembers.cpp` | 35 % |
+| `HighsLpRelaxation` | `LpRelaxation` | `beers/bnb/LpRelaxation.{h,cpp}` | `LpRelaxationMembers.cpp`, `LpRelaxationFace.cpp`, `LpRelaxationRootRace.cpp` | 69 % |
+| `HighsSeparation` | `CutSeparation` | `beers/bnb/CutSeparation.{h,cpp}` | `SeparationMembers.cpp` | 50 % |
+| `HighsDebugSol` | `DebugSolution` | `beers/bnb/DebugSolution.{h,cpp}` | `DebugSolMembers.cpp` | 54 % |
+| `presolve::HPresolve` | `presolve::Presolver` | `beers/presolve/Presolver.{h,cpp}` | `PresolveMembers.{h,cpp}`, `PresolveComplTighten.cpp`, `PresolveComplRelease.cpp`, `PresolveComplProbing.cpp`, `PresolveSdTemplateVeto.cpp` | 38 % |
+| `presolve::HighsPostsolveStack` | `presolve::PostsolveStack` | `beers/presolve/PostsolveStack.{h,cpp}` | `PostsolveAffineMap.cpp` | 24 % |
+
+Below the threshold:
+
+| HiGHS name | own files | member files | share | name |
+|---|---|---|---:|---|
+| `Highs` | `beers/lp_data/Highs.h`, `Highs.cpp`, `HighsInterface.cpp` | `SolverBilevelMembers.cpp`, `SolverSimplexMembers.cpp` | 19 % | keeps `Highs` |
+| `HighsLp` | `beers/lp_data/HighsLp.h` | none | 14 % | keeps `HighsLp` |
+| `HighsOptions` (with `OptionRecord*`) | `beers/lp_data/HighsOptions.{h,cpp}` | none | 5 % | becomes `BeersOptions` by a decision of its own: the solver has one options class, which takes in the settings of `beers::core::Options`; until that change is made the class carries its HiGHS name |
+
+Two notes on the measure: member functions that sit in a file of another
+concern are not counted (the five `HighsSearch` members in
+`ComplementarityBranching.cpp`, about seven `HighsMipSolverData` members in
+`RootPrimal.cpp`, one `HighsLpRelaxation` member in
+`BranchAndBoundData.cpp`), which leaves those shares lower; and
+`PostsolveAffineMap.cpp` holds one member, `buildAffinePrimalMap`, with its
+helpers, counted whole like every member file (without it the share of
+`HighsPostsolveStack` is 12 %).
+
+The value types (`HighsInt`, `HighsStatus`, `HighsModelStatus`,
+`HighsSolution`, `HighsBasis`, `HighsInfo`, ...) keep their names, and so do
+the unchanged upstream types declared beside a renamed class
+(`HighsTerminator`, `HighsPrimaDualIntegral`), the vendored and patched
+`HighsDomainChange` that `VariableDomain` uses, and the provenance lines of
+the renamed files, which name the upstream file
+(`highs/mip/HighsMipSolver.cpp`).
 
 ## What is bilevel-specific, and what is not
 
@@ -89,7 +149,7 @@ can break the build of every such program, upstream's unit tests included.
 | `CutSense` | Fixes a class of silent wrong-answer bugs |
 | `DebugSolution` / `HighsImplications` hardening | Catches unsound global facts |
 | Postsolve column-transform tracking | Generic mechanism, bilevel-motivated |
-| Presolve dependent-equations search: work limit (`HPresolve.cpp`, `HFactor`) | Behaviour change on every model: the search's factorization stops after 3.2e9 matrix entries visited (a few seconds) where upstream stops after `max(1, min(0.01 x time limit, 1000))` s of wall clock, 1000 s without a time limit; a time limit inside the search stops presolve.  Rows removed are identical on the 19 `check/instances` models that run the search |
+| Presolve dependent-equations search: work limit (`Presolver.cpp`, `HFactor`) | Behaviour change on every model: the search's factorization stops after 3.2e9 matrix entries visited (a few seconds) where upstream stops after `max(1, min(0.01 x time limit, 1000))` s of wall clock, 1000 s without a time limit; a time limit inside the search stops presolve.  Rows removed are identical on the 19 `check/instances` models that run the search |
 
 ### No CI comparison with upstream on MIP models
 
@@ -345,6 +405,11 @@ Generated from the map: the rows that change at least one vendored file.
 | token | `HighsSearch` | `NodeSearch` | strings | 1 |
 | token | `HighsDomain` | `VariableDomain` | strings | 19 |
 | token | `HighsLpRelaxation` | `LpRelaxation` | strings | 21 |
+| file | `beers/presolve/HPresolve.h` | `beers/presolve/Presolver.h` | - | 3 |
+| file | `beers/presolve/HPresolve.cpp` | `beers/presolve/Presolver.cpp` | - | 1 |
+| file | `beers/presolve/HighsPostsolveStack.h` | `beers/presolve/PostsolveStack.h` | - | 2 |
+| token | `HPresolve` | `Presolver` | strings | 4 |
+| token | `HighsPostsolveStack` | `PostsolveStack` | strings | 6 |
 
 Files verbatim up to the rename map (class R in the manifest):
 
