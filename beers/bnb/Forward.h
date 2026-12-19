@@ -6,15 +6,15 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/Forward.h
- * @brief Forward declarations of the Beers types that the forked MIP
- * headers name.
+ * @brief Forward declarations of the Beers types that the MIP headers of
+ * HiGHS origin name.
  */
-#ifndef BEERS_MIP_FORWARD_H_
-#define BEERS_MIP_FORWARD_H_
+#ifndef BEERS_BNB_FORWARD_H_
+#define BEERS_BNB_FORWARD_H_
 
 namespace beers {
 class NodeRelaxation;
-namespace mip {
+namespace bnb {
 class TreeSearchDriver;
 struct ComplBranchingState;
 struct ComplBranchCandidate;
@@ -29,7 +29,7 @@ struct ProbePassOutputs;
 struct ProbeProof;
 struct ReportRows;
 struct RootTimingBaseline;
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
-#endif  // BEERS_MIP_FORWARD_H_
+#endif  // BEERS_BNB_FORWARD_H_

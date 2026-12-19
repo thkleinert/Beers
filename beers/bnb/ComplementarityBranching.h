@@ -118,8 +118,8 @@
  * and uses the int rule's built-in instead (the root probe's pseudocost
  * seeding still follows the registered entry's flag).
  */
-#ifndef BEERS_MIP_COMPLEMENTARITY_BRANCHING_H_
-#define BEERS_MIP_COMPLEMENTARITY_BRANCHING_H_
+#ifndef BEERS_BNB_COMPLEMENTARITY_BRANCHING_H_
+#define BEERS_BNB_COMPLEMENTARITY_BRANCHING_H_
 
 #include <functional>
 #include <memory>
@@ -136,7 +136,7 @@ class HighsPseudocost;
 class HighsOptions;
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 struct ComplBranchPointSolveState;
 
@@ -501,7 +501,7 @@ struct ComplBranchingState {
   std::vector<ComplBranchCandidate> promoted;
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif

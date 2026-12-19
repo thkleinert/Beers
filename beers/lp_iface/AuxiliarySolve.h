@@ -31,7 +31,7 @@
 #include "util/HighsInt.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // The `threads` value a serial auxiliary Highs must carry to run on the
 // calling thread.
@@ -40,7 +40,7 @@ inline HighsInt auxiliarySolveThreads() {
   return attached > 0 ? (HighsInt)attached : 1;
 }
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif

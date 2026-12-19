@@ -29,7 +29,7 @@
 #include "beers/bnb/HighsMipSolverData.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 namespace {
 // Backstop on the propagation sweep's eval count.  Not a knob: the work and
@@ -1548,5 +1548,5 @@ void ProbePass::scanRowPairs() {
   }
 }
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers

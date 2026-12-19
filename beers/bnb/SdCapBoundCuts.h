@@ -35,8 +35,8 @@
  * the cut pool.
  */
 
-#ifndef BEERS_MIP_SD_CAP_BOUND_CUTS_H_
-#define BEERS_MIP_SD_CAP_BOUND_CUTS_H_
+#ifndef BEERS_BNB_SD_CAP_BOUND_CUTS_H_
+#define BEERS_BNB_SD_CAP_BOUND_CUTS_H_
 
 #include <limits>
 #include <vector>
@@ -46,7 +46,7 @@
 class HighsMipWorker;
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 const std::string kSdCapBoundSepaString = "Separation: SD capacity bound";
 
@@ -83,7 +83,7 @@ class SdCapBoundCuts : public HighsSeparator {
   const HighsMipWorker* mipworker_ = nullptr;
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif

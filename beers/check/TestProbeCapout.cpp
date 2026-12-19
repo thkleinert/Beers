@@ -1,5 +1,5 @@
 // The complementarity probe's cap-out miss run, driven on a hand-built
-// model through beers::mip::ProbePass.
+// model through beers::bnb::ProbePass.
 //
 // The path (rebase mode, i.e. the probe route on the engine): forced sides
 // that stop at the probe LP's iteration cap form a cap-out run; once the run
@@ -239,13 +239,13 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
   HighsDomain dom(data.getDomain());
   std::atomic<bool> cancel{false};
   std::vector<HighsDomainChange> out;
-  beers::mip::ProbePassConfig config;
+  beers::bnb::ProbePassConfig config;
   config.effort_gates = false;
   std::fflush(nullptr);
   const std::streamoff census_offset = censusSize();
-  beers::mip::ProbePass pass(data, dom, lp, cutoff, order,
+  beers::bnb::ProbePass pass(data, dom, lp, cutoff, order,
                              /*stall_limit=*/1000, cancel, out, config,
-                             beers::mip::ProbePassOutputs());
+                             beers::bnb::ProbePassOutputs());
   const bool proved = pass.run();
   std::fflush(nullptr);
   const long long capout_pauses = (long long)pass.testHooks().capoutPauses();

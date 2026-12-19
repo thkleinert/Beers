@@ -5,8 +5,8 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-#ifndef BEERS_MIP_CUT_SENSE_H_
-#define BEERS_MIP_CUT_SENSE_H_
+#ifndef BEERS_BNB_CUT_SENSE_H_
+#define BEERS_BNB_CUT_SENSE_H_
 
 /// The sense in which a separator derived a cut, i.e. how the (inds, vals,
 /// rhs) triple it hands to a cut sink is to be read.

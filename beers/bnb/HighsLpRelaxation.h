@@ -90,7 +90,7 @@ class HighsLpRelaxation {
   // The sticky solve configuration: LP settings, the per-solve request
   // fields run() passes to every solve (see makeRequest()) and the recovery
   // switch (beers/bnb/RelaxationSolveSettings.h).
-  beers::mip::RelaxationSolveSettings solve_settings_;
+  beers::bnb::RelaxationSolveSettings solve_settings_;
 
   std::vector<LpRow> lprows;
 
@@ -99,13 +99,13 @@ class HighsLpRelaxation {
   std::vector<HighsInt> dualproofinds;
   // Work buffers and the objective-sum cache of the members below
   // (beers/bnb/LpRelaxationScratch.h).
-  beers::mip::LpRelaxationScratch scratch_;
+  beers::bnb::LpRelaxationScratch scratch_;
   HighsCDouble lpObjectiveSum(const std::vector<double>& col_value);
   std::vector<double> dualproofbuffer;
   std::vector<double> colLbBuffer;
   std::vector<double> colUbBuffer;
   // The free-side rule's state (beers/bnb/FreeSideState.h).
-  beers::mip::FreeSideState free_sides_;
+  beers::bnb::FreeSideState free_sides_;
   // B^{-1} row / Farkas ray scratch.
   LpSparseVector row_ep;
   HighsSparseVectorSum row_ap;
@@ -126,18 +126,18 @@ class HighsLpRelaxation {
   HighsMipWorker* worker_;
   // The solve-work tally this relaxation's LPs book into (setWorkTally;
   // nullptr: none, as on every copy).
-  beers::mip::LpWorkTally* work_tally_ = nullptr;
+  beers::bnb::LpWorkTally* work_tally_ = nullptr;
   // The side-thread rule, its proof context and the deferral of shared
   // writes (beers/bnb/SharedWriteState.h).
-  beers::mip::SharedWriteState shared_writes_;
+  beers::bnb::SharedWriteState shared_writes_;
   // The root LP's method report, work credit and done hook
   // (beers/bnb/RootLpState.h).
-  beers::mip::RootLpState root_lp_;
+  beers::bnb::RootLpState root_lp_;
   // What the coming solves are for (scoped purposes and roles); see
   // beers/bnb/LpSolvePurpose.h.
-  beers::mip::LpSolvePurpose purpose_;
+  beers::bnb::LpSolvePurpose purpose_;
   // The probe route's checkpoint chain (beers/bnb/ProbeChainState.h).
-  beers::mip::ProbeChainState probe_chain_;
+  beers::bnb::ProbeChainState probe_chain_;
   // solveRequest.  Nothing records the solve here: the node-LP trace
   // that did was removed with the fork's simplex tuning.
   LpReturn solveTraced(const LpSolveRequest& request, LpSolveResult& result);
@@ -179,7 +179,7 @@ class HighsLpRelaxation {
   HighsLpRelaxation(const HighsLpRelaxation& other);
   ~HighsLpRelaxation();
 
-  // Sets one solve purpose (beers::mip::LpSolvePurpose) of `lp` to `on`
+  // Sets one solve purpose (beers::bnb::LpSolvePurpose) of `lp` to `on`
   // for the guard's lifetime and restores the value it had when the guard
   // ends.  With lp == nullptr the guard does nothing.  The callers: the tree
   // search (separation, mip_tree, trial, dive), RENS and RINS (dive), the
@@ -187,7 +187,7 @@ class HighsLpRelaxation {
   // resolveLp (node_resolve).
   class PurposeScope {
    public:
-    using Flag = bool beers::mip::LpSolvePurpose::*;
+    using Flag = bool beers::bnb::LpSolvePurpose::*;
     PurposeScope(HighsLpRelaxation* lp, Flag flag, bool on = true)
         : flag_(lp ? &(lp->purpose_.*flag) : nullptr),
           saved_(flag_ ? *flag_ : false) {
@@ -432,7 +432,7 @@ class HighsLpRelaxation {
                          std::chrono::steady_clock::time_point t0,
                          HighsInt depth);
   // The face lane's LP and state (beers/bnb/FaceLaneState.h).
-  beers::mip::FaceLaneState face_;
+  beers::bnb::FaceLaneState face_;
 
  public:
   // Zero-copy view of A, column-wise (model rows, then cut rows, in each
@@ -554,8 +554,8 @@ class HighsLpRelaxation {
   // lane and the recovery IPM book into, and that the node relaxation's
   // lambda clean-up and leaf completions read; nullptr detaches.  A copy
   // starts detached: the LP copies of the heuristics book nothing.
-  void setWorkTally(beers::mip::LpWorkTally* tally);
-  beers::mip::LpWorkTally* workTally() const { return work_tally_; }
+  void setWorkTally(beers::bnb::LpWorkTally* tally);
+  beers::bnb::LpWorkTally* workTally() const { return work_tally_; }
 
   // Mark this relaxation as a detached side-thread copy (parallel root-probe
   // worker).

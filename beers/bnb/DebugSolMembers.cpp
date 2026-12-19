@@ -6,8 +6,8 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Members of HighsDebugSol written for Beers: the row activities of the
-// debug solution and the check of a stored conflict against it.  The
-// forked beers/bnb/HighsDebugSol.cpp keeps the upstream members.
+// debug solution and the check of a stored conflict against it.  The members
+// of HiGHS origin are in beers/bnb/HighsDebugSol.cpp.
 #include "beers/bnb/HighsDebugSol.h"
 
 #ifdef HIGHS_DEBUGSOL

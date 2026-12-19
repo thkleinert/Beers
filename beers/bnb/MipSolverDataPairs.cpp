@@ -8,8 +8,8 @@
 // Members of HighsMipSolverData written for Beers: complementarity pair
 // values and verdicts (the addIncumbent acceptance gate, the original-space
 // pair check, the LP-solution scans that trigger root separation, the
-// display line's violation field).  The forked
-// beers/bnb/HighsMipSolverData.cpp keeps the upstream members.
+// display line's violation field).  The members of HiGHS origin are in
+// beers/bnb/HighsMipSolverData.cpp.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -23,7 +23,7 @@
 #include "lp_data/HighsLpUtils.h"
 #include "beers/bnb/HighsMipSolverData.h"
 
-using namespace beers::mip;
+using namespace beers::bnb;
 
 PairModelView HighsMipSolverData::pairModelView() const {
   return PairModelView{mipsolver.model_,       pairValuation(),

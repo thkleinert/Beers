@@ -47,7 +47,7 @@
 #include "beers/presolve/PresolveTiming.h"
 #include "beers/presolve/PresolveMembers.h"
 
-using namespace beers::mip;
+using namespace beers::bnb;
 
 // Cumulative wall time spent in complementarityBoundTighten across a presolve
 // run (the "complementarity presolve" work, interleaved with the generic

@@ -41,7 +41,7 @@
 #include "beers/bnb/ComplementarityBranching.h"
 #include "beers/util/MemoryProbe.h"
 
-using namespace beers::mip;
+using namespace beers::bnb;
 
 namespace beers
 {

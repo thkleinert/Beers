@@ -17,8 +17,8 @@
  * (MipSolverDataRoot.cpp), evaluateRootNode and the heuristic hook's
  * publication read it.
  */
-#ifndef BEERS_MIP_SD_ROOT_STATE_H_
-#define BEERS_MIP_SD_ROOT_STATE_H_
+#ifndef BEERS_BNB_SD_ROOT_STATE_H_
+#define BEERS_BNB_SD_ROOT_STATE_H_
 
 #include <vector>
 
@@ -26,7 +26,7 @@
 #include "util/HighsInt.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // Held once per HighsMipSolverData (its sd_root_); a sub-MIP constructs its
 // own at the initial values below.  Written and read on the solving thread
@@ -72,7 +72,7 @@ struct SdRootState {
   bool sd_seed_root_lp = false;
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
-#endif  // BEERS_MIP_SD_ROOT_STATE_H_
+#endif  // BEERS_BNB_SD_ROOT_STATE_H_

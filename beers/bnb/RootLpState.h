@@ -11,8 +11,8 @@
  * simplex work credited to the next solve, the hook the next solve calls
  * when it returns, and how the strong-duality block's basis seeded the root.
  */
-#ifndef BEERS_MIP_ROOT_LP_STATE_H_
-#define BEERS_MIP_ROOT_LP_STATE_H_
+#ifndef BEERS_BNB_ROOT_LP_STATE_H_
+#define BEERS_BNB_ROOT_LP_STATE_H_
 
 #include <functional>
 #include <string>
@@ -20,7 +20,7 @@
 #include "util/HighsInt.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 struct RootLpState {
   // Rows appended to the model after the strong-duality block's first LP
@@ -54,7 +54,7 @@ struct RootLpState {
   static RootLpState keptByCopy(const RootLpState&) { return RootLpState(); }
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
-#endif  // BEERS_MIP_ROOT_LP_STATE_H_
+#endif  // BEERS_BNB_ROOT_LP_STATE_H_

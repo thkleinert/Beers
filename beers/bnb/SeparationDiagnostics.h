@@ -27,8 +27,8 @@
  * GlobalizeStats is enabled (see ComplementarityCuts::separateLpSolution);
  * CouplingStats' plain fields are written under its own mutex.
  */
-#ifndef BEERS_MIP_SEPARATION_DIAGNOSTICS_H_
-#define BEERS_MIP_SEPARATION_DIAGNOSTICS_H_
+#ifndef BEERS_BNB_SEPARATION_DIAGNOSTICS_H_
+#define BEERS_BNB_SEPARATION_DIAGNOSTICS_H_
 
 #include <atomic>
 #include <cstdint>
@@ -39,7 +39,7 @@
 #include "beers/util/env_flag.hpp"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // The switches of the statistics below that are kept for the process.
 // Each is read on the first call and kept for the rest of the process, so
@@ -215,7 +215,7 @@ struct SeparationDiagnostics {
   void report() const;
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
-#endif  // BEERS_MIP_SEPARATION_DIAGNOSTICS_H_
+#endif  // BEERS_BNB_SEPARATION_DIAGNOSTICS_H_

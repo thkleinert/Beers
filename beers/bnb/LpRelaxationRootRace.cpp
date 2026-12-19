@@ -6,8 +6,8 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Members of HighsLpRelaxation written for Beers: the root LP race of the
-// dual simplex against the other lanes, its gate and its lanes.  The forked
-// beers/bnb/HighsLpRelaxation.cpp keeps the upstream members.
+// dual simplex against the other lanes, its gate and its lanes.  The members
+// of HiGHS origin are in beers/bnb/HighsLpRelaxation.cpp.
 #include "beers/bnb/HighsLpRelaxation.h"
 
 #include <algorithm>

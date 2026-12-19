@@ -72,9 +72,13 @@ unsynchronised read of state other workers write.
 The policy scans the candidates and returns the one with the smallest `pair_index`.
 Because candidates already arrive in index order this is always entry 0, but the loop
 does not rely on that, so the rule keeps its meaning if the order ever changes.
+The branching-policy interface lives in namespace `beers::bnb`; the example opens it
+with a using-directive.
 
 ```cpp
 #include "beers/bnb/ComplementarityBranching.h"
+
+using namespace beers::bnb;
 
 class SmallestIndexPolicy : public ComplementarityBranchingPolicy {
  public:

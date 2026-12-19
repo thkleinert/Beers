@@ -26,8 +26,8 @@
  * twice; the certificate differs (derived on the presolved model), which
  * is the measured trade.  Design + measurements: beers/docs/sd_aggregation.md.
  */
-#ifndef BEERS_MIP_SD_ROOT_AGGREGATE_H_
-#define BEERS_MIP_SD_ROOT_AGGREGATE_H_
+#ifndef BEERS_BNB_SD_ROOT_AGGREGATE_H_
+#define BEERS_BNB_SD_ROOT_AGGREGATE_H_
 
 #include "beers/lp_data/BilevelAnnotations.h"
 #include "util/HighsInt.h"
@@ -37,7 +37,7 @@
 struct HighsMipSolverData;
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 /// Is every link of `tmpl` covered on its STORED (original-space) boxes
 /// alone -- a constant factor, or a box admitting one of the four facet
@@ -126,7 +126,7 @@ bool sdAggregateExtendedFormulationRow(
 /// that row.  Returns the number of rows appended.
 HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata);
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif

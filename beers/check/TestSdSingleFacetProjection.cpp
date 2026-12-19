@@ -30,7 +30,7 @@
 #include "beers/bnb/SdRootAggregate.h"
 #include "TestUtil.hpp"
 
-using namespace beers::mip;
+using namespace beers::bnb;
 
 namespace {
 

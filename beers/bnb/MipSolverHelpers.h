@@ -6,12 +6,12 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/MipSolverHelpers.h
- * @brief Free helpers of the forked MIP solver: the bilevel status names,
+ * @brief Free helpers of HighsMipSolver: the bilevel status names,
  * the [root-timing] block of a root evaluation and the solving report's two
  * line shapes.
  */
-#ifndef BEERS_MIP_MIP_SOLVER_HELPERS_H_
-#define BEERS_MIP_MIP_SOLVER_HELPERS_H_
+#ifndef BEERS_BNB_MIP_SOLVER_HELPERS_H_
+#define BEERS_BNB_MIP_SOLVER_HELPERS_H_
 
 #include <string>
 
@@ -19,7 +19,7 @@
 #include "beers/bnb/HighsMipSolver.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // A bilevel run names two statuses its own way (issue #156): the target
 // stop as the solver reports it (Solver::exit_msg), and a ray as one of the
@@ -53,7 +53,7 @@ void reportRootTimingBlock(const HighsMipSolver& solver,
                            const double root_timing_setup,
                            const RootTimingBaseline& base);
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
-#endif  // BEERS_MIP_MIP_SOLVER_HELPERS_H_
+#endif  // BEERS_BNB_MIP_SOLVER_HELPERS_H_

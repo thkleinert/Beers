@@ -35,7 +35,7 @@
 #include "beers/bnb/HighsSearch.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // ====================================================================
 // Policy side: scorers, stages, built-in rules.
@@ -986,10 +986,10 @@ bool rejectedPairBranchable(
 
 }  // namespace
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
-using namespace beers::mip;
+using namespace beers::bnb;
 
 void HighsSearch::filterBranchableRejectedPairs(
     const std::vector<double>& sol) {
