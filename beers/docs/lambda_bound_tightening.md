@@ -43,45 +43,75 @@ split into "mandatory" tightenings that the flag cannot suppress: such a
 split would only be free of the harm channel measured below on models
 without complementarity pairs, and the exact rows keep the pairs.
 
-## Complementarity-aware bound-dual bounds: measured inert
+## Oracle validity note
 
-A pass that derives finite upper bounds for bound-duals whose ub the
-complementarity-BLIND fixpoint necessarily leaves at `+inf` (a sixth channel
-inside C3, alternating with the generic fixpoint) fires exactly as designed:
-over the 434-instance curated set it committed **601,302** tightenings on
-168 instances (up to 116k on `neos-787933_50_50`).  Every one of them was
-newly finite, so `committed == derived == newly_finite` on every
-instance -- the pass only ever turns `+inf` finite, never sharpens a finite ub.
+The oracle is `LambdaBoundOracle` in `lambda_bound_oracle.hpp`.
 
-It is nonetheless **inert**: geomean time ratio 0.988 / 1.004 across two full
-sweeps (sign flipping), median delta exactly 0s, and identical
-opt/infeas/TL splits.  The reason is structural, not statistical:
+Validity is each source's own claim: a source may register
+OPTIMALITY-VALID, NOT GLOBALLY VALID bounds, and a consumer that needs
+global validity must qualify the sources itself. Registration order is
+irrelevant (min is commutative), so sources register without any ordering
+contract between them.
 
-* **Every tightening is a `mu` (bound-dual), never a `lambda` (row dual).**
-  Measured: `mu` ubs 4,229 -> 479,327 with the flag on, `lambda` ubs 156,105 in
-  BOTH arms, with **zero** instances changing their lambda count.
-* The consumer of a finite dual ub in the measured configuration, the
-  coverage gate of the `-R` strong-duality block, needs a finite bound on a
-  **row dual**.  The pass never writes one, so the gate cannot move: `-R`
-  was skipped on the same **154** instances with the flag on and off,
-  **zero** flips either way, and the overestimator count was unchanged on
-  all 270 instances where the block is built -- despite the pass firing on
-  43 of the 154 skipped ones.
-* The one consumer that *did* react to the newly finite `mu` ubs was the
-  bound-product-cut path, whose shifted-apex globalization pooled a
-  non-globally-valid cut and produced a **wrong** `Optimal` on
-  `general20-20-10-20-20-4 -X` (-197.361653272 vs the true -201.513513514;
-  `bilevel_bound_product_cuts=off` or `bilevel_node_cut_globalization=off`
-  restored it).  That failure did not reproduce in the full sweeps under
-  the default `-R`, nor on a single `-X` seed with the later cut-sense
-  fixes; whether those fixes cured it is unconfirmed.
+## Closed-form singleton bound: the proof
 
-So a finite bound-dual ub is a liability rather than the "interdiction lever"
-it was expected to be: the quantity it produces is not the quantity any
-consumer needs, and the only consumer that noticed it was unsound.  The
-solver therefore derives no such bounds.  Reviving this idea requires
-deriving **row-dual** bounds, which is a different derivation, not a
-different flag.
+The rule and its guards are in `lambda_bound_derivation.h` (file header).
+
+THE ARGUMENT. Let row r be leader-coupled with D_r = {(j, a)}, a > 0, sense
+'<='. Suppose some optimal dual has lambda_r > dl_j / a. Then
+a\*lambda_r > dl_j, so stationarity for j forces
+lambda_lb_j >= a\*lambda_r - dl_j > 0 PROVIDED every other term on the left is
+>= 0 -- that is, provided dl_j >= 0 and every other row containing j has
+D_r'j >= 0. Now lower lambda_r to dl_j / a and lower lambda_lb_j by
+a\*delta: stationarity for j is preserved, lambda_lb_j stays >= 0, and no
+other stationarity constraint mentions lambda_r (the row is a singleton).
+The dual objective changes by
+
+    -rhs_eff_r * delta  +  lb_j * a * delta
+
+where rhs_eff_r = b_r - C_r . x. With lb_j = 0 and rhs_eff_r >= 0 that is
+<= 0, so the modified solution is feasible and no worse -- still optimal.
+Hence SOME optimal dual satisfies lambda_r <= M_r := dl_j / a for EVERY
+leader assignment x in the box, which is exactly the property needed to
+impose M_r as a hard column bound over the whole branch-and-bound tree: no
+(x, y) loses its KKT certificate, so no bilevel-feasible point is cut off.
+Complementary slackness is not an obstacle -- it holds for every optimal
+dual paired with an optimal primal, including the modified one.
+
+## Why the guards are not optional: trap families
+
+Each guard is load-bearing, and well-known families are traps that violate
+exactly one of them (measured):
+
+- singleton (|D_r| == 1): otherwise lambda_r sits in several stationarity
+  constraints and lowering it breaks a sibling's. (bcpins' rows are arity-2,
+  so the closed form does not apply; only the Slater exists-bounds below
+  would bound them, and the solver does not derive those.)
+- every OTHER row containing j has D_r'j >= 0: inter-fire's a_v appears at
+  -1 in the gate rows, so the forcing step fails. It is a singleton row and
+  the rule still must NOT fire -- that family needs the reachability bound
+  instead.
+- dl_j >= 0: assignment-interdiction has dl in [-19, -1].
+- rhs_eff_r >= 0 over the whole leader box, and lb_j == 0: otherwise the
+  objective step can go the wrong way (generalized-interdiction's big-M
+  rows).
+
+NOTE ON PARTIAL FIRING. Declining a FAMILY is not the same as declining
+every row in it. On inter-fire the rule fires on exactly the isolated
+single-node components -- those a_v sit in no gate row, so they have no
+negative coefficient and the argument does apply -- and it yields
+M_v = dl_v = 1, which is precisely what the reachability bound |R(v)| gives
+for a singleton component. A negative control that capped ALL 24 coupled
+rows at dl_j/a fails; guarded, the rule caps only the 3 that qualify.
+Per-row guards, not per-family verdicts.
+
+## Validation
+
+Validated by random-leader sampling against the follower primal (see the
+probe methodology in beers/check/TestSdBound.cpp): the rule fires and is
+TIGHT on multidimensional-knapsack (halving M breaks 9 of 10 samples), fires
+on knapsack-interdiction kp / inter-kp / cclw, and correctly DECLINES on
+inter-fire, assignment-interdiction and generalized-interdiction.
 
 ## Why the tightenings run at build time
 
@@ -112,7 +142,9 @@ candidate, with its own soundness question, not a refresh.
 Two contract facts of that consumer:
 
 * **Static bounds compose by max/min only.** No selection, no averaging:
-  the box is `max(live lo, static lb)`, `min(live hi, static ub)`. A tighter
+  the box is `max(live lo, static lb)`, `min(live hi, static ub)`, except
+  when the two boxes do not intersect (lower above upper + 1e-9): then the
+  stored box is used as it is (`intersectBox` in `SdRootAggregate.cpp`). A tighter
   static bound composes safely and monotonically. The one real constraint is
   that a static bound must be valid for the MODEL, not merely "some optimal
   dual satisfies it" -- which holds here only because
@@ -176,6 +208,104 @@ Arguments against:
   REPRESENTATIVE-valid, and C1.d's absorption decision is keyed on exactly
   that validity class (the facts table's stamp). Moving it would re-derive
   a follower certificate against a transformed system for no tighter value.
+
+## Why "discretionary": the measured trade
+
+`bilevel_derived_dual_bounds` governs a genuine two-sided trade. Full
+434-instance paired study, same binary, `-r lp-lp -V -t 600 -j 1`:
+
+| | opt | infeas | TL | other | solved | common-geo | common-sgeo |
+|---|---|---|---|---|---|---|---|
+| OFF | 258 | 51 | 107 | 18 | **309** | 1.85 | 6.41 |
+| ON | 253 | 51 | 112 | 18 | 304 | 1.68 | 6.21 |
+
+10 instances OFF solves and ON does not; 5 the reverse. Objective checks clean
+(0 disagreements, 0 primal-beats-proven-dual). The 18 "other" instances per
+run were SIGKILLed at 720s (600s limit + grace) and yield no result at all,
+not even a dual bound; 17 are common to both arms, so this is not a lambda
+effect.
+
+Among instances both solve, 82-87% are neutral, but the tails are large and
+asymmetric: 29 helped >=1.25x (best 292.8x on interKP-200-100-1-4), 11 hurt
+(worst 12.9x). The noise floor is +-27% -- 225 of 235 non-gated instances have
+**bit-identical node counts** between the two runs -- so only the >=2x buckets
+carry signal.
+
+**No a-priori predictor of the sign exists.** Established, not merely
+unfound: 13 collision classes have byte-identical derived-bound vectors and 11
+are label-mixed. `interKP-300-100-3-1` (solve WIN) and `-3-2`/`-3-3` (solve
+LOSSES) differ in **exactly two RHS numbers**. Leave-one-family-out on 48
+features gives recall 5/10 at precision 0.15, worse than firing on the whole
+gated set.
+
+A structural gate does exist at family scale: `derived == coupled_rows > 0`
+fires on 80/434 instances with **100% recall on the solve-losses** and 12.5%
+precision, computable offline from the model. Its complement is verified inert.
+
+Mechanisms falsified with controls, so nobody re-treads them: cut-family
+effects (disabling BPC or the lambda-tilt changes nothing systematic; mode 3 --
+consumers fed, no column bound -- removes losses **and** gains together), pair
+loss, redcost tightening, presolve structural reductions, cut dynamism,
+restart-driven pair loss, the globalize kill-switch, root-lift, bound
+attainment (runs backwards), candidate-ranking scale sensitivity (normalising
+made things worse), box inflation for the cut (measured worse), and cut
+degradation itself -- helped instances degrade **more** (median ON/OFF cut
+score 0.345) than hurt ones (0.830).
+
+What survives: the column bound moves the LP vertex, which simultaneously
+tightens the relaxation and shifts the apex of the complementarity intersection
+cuts. The two cannot be separated -- a cut is only useful if it cuts off the
+*current* LP point, so cuts derived at a differently-bounded vertex would not
+bind.
+
+## Complementarity-aware bound-dual bounds: measured inert
+
+A pass that derives finite upper bounds for bound-duals whose ub the
+complementarity-BLIND fixpoint necessarily leaves at `+inf` (a sixth channel
+inside C3, alternating with the generic fixpoint) fires exactly as designed:
+over the 434-instance curated set it committed **601,302** tightenings on
+168 instances (up to 116k on `neos-787933_50_50`).  Every one of them was
+newly finite, so `committed == derived == newly_finite` on every
+instance -- the pass only ever turns `+inf` finite, never sharpens a finite ub.
+
+It is nonetheless **inert**: geomean time ratio 0.988 / 1.004 across two full
+sweeps (sign flipping), median delta exactly 0s, and identical
+opt/infeas/TL splits.  The reason is structural, not statistical:
+
+* **Every tightening is a `mu` (bound-dual), never a `lambda` (row dual).**
+  Measured: `mu` ubs 4,229 -> 479,327 with the flag on, `lambda` ubs 156,105 in
+  BOTH arms, with **zero** instances changing their lambda count.
+* The consumer of a finite dual ub in the measured configuration, the
+  coverage gate of the static strong-duality block (the flag `-R` of the
+  measured build; the root SD block, `bilevel_sd_root_block`, is its present
+  form), needs a finite bound on a **row dual**.  The block's coverage gate,
+  `sdLinkCovered` in `SdRootAggregate.cpp`, reads the boxes of the row duals
+  that multiply a leader expression; a bound-dual bound never enters it.
+  The pass never writes a row-dual bound, so the gate cannot move: the
+  block was skipped on the same **154** instances with the flag on and off,
+  **zero** flips either way, and the overestimator count was unchanged on
+  all 270 instances where the block is built -- despite the pass firing on
+  43 of the 154 skipped ones.
+* The one consumer that *did* react to the newly finite `mu` ubs was the
+  bound-product-cut path, whose shifted-apex globalization pooled a
+  non-globally-valid cut and produced a **wrong** `Optimal` on
+  `general20-20-10-20-20-4` with the static block switched off in favour
+  of the lazy SD separator (`-X`), which the solver does not have
+  (-197.361653272 vs the true -201.513513514;
+  `bilevel_bound_product_cuts=off` or `bilevel_node_cut_globalization=off`
+  restored it).  That failure did not reproduce in the full sweeps under
+  the static block, nor on a single seed with the lazy separator after the
+  sense of its node-local cuts was corrected; whether that correction cured
+  it is unconfirmed.
+
+So a finite bound-dual ub is a liability rather than the "interdiction lever"
+it was expected to be: the quantity it produces is not the quantity any
+consumer needs, and the only consumer that noticed it was unsound.  The
+solver therefore derives no such bounds.  Reviving this idea requires
+deriving **row-dual** bounds, which is a different derivation, not a
+different flag.
+
+## The loop run inside presolve: measured and ruled out
 
 The loop run was built and measured: a `Presolver` pass called from
 `fastPresolveLoop`, with the rules travelling on `HighsLp::bilevel_` and
@@ -254,126 +384,6 @@ constant, which shifts the variable and invalidates the stored `rhs` as well
 as the coefficients. Reachability was established with a temporary
 kill-switch, not by reasoning. Any pass that re-derives a closed-form rule
 inside presolve must guard against this first.
-
-## Why "discretionary": the measured trade
-
-`bilevel_derived_dual_bounds` governs a genuine two-sided trade. Full
-434-instance paired study, same binary, `-r lp-lp -V -t 600 -j 1`:
-
-| | opt | infeas | TL | other | solved | common-geo | common-sgeo |
-|---|---|---|---|---|---|---|---|
-| OFF | 258 | 51 | 107 | 18 | **309** | 1.85 | 6.41 |
-| ON | 253 | 51 | 112 | 18 | 304 | 1.68 | 6.21 |
-
-10 instances OFF solves and ON does not; 5 the reverse. Objective checks clean
-(0 disagreements, 0 primal-beats-proven-dual). The 18 "other" instances per
-run were SIGKILLed at 720s (600s limit + grace) and yield no result at all,
-not even a dual bound; 17 are common to both arms, so this is not a lambda
-effect.
-
-Among instances both solve, 82-87% are neutral, but the tails are large and
-asymmetric: 29 helped >=1.25x (best 292.8x on interKP-200-100-1-4), 11 hurt
-(worst 12.9x). The noise floor is +-27% -- 225 of 235 non-gated instances have
-**bit-identical node counts** between the two runs -- so only the >=2x buckets
-carry signal.
-
-**No a-priori predictor of the sign exists.** Established, not merely
-unfound: 13 collision classes have byte-identical derived-bound vectors and 11
-are label-mixed. `interKP-300-100-3-1` (solve WIN) and `-3-2`/`-3-3` (solve
-LOSSES) differ in **exactly two RHS numbers**. Leave-one-family-out on 48
-features gives recall 5/10 at precision 0.15, worse than firing on the whole
-gated set.
-
-A structural gate does exist at family scale: `derived == coupled_rows > 0`
-fires on 80/434 instances with **100% recall on the solve-losses** and 12.5%
-precision, computable offline from the model. Its complement is verified inert.
-
-Mechanisms falsified with controls, so nobody re-treads them: cut-family
-effects (disabling BPC or the lambda-tilt changes nothing systematic; mode 3 --
-consumers fed, no column bound -- removes losses **and** gains together), pair
-loss, redcost tightening, presolve structural reductions, cut dynamism,
-restart-driven pair loss, the globalize kill-switch, root-lift, bound
-attainment (runs backwards), candidate-ranking scale sensitivity (normalising
-made things worse), box inflation for the cut (measured worse), and cut
-degradation itself -- helped instances degrade **more** (median ON/OFF cut
-score 0.345) than hurt ones (0.830).
-
-What survives: the column bound moves the LP vertex, which simultaneously
-tightens the relaxation and shifts the apex of the complementarity intersection
-cuts. The two cannot be separated -- a cut is only useful if it cuts off the
-*current* LP point, so cuts derived at a differently-bounded vertex would not
-bind.
-
-# The closed form and the other sources
-
-## Closed-form singleton bound: the proof
-
-The rule and its guards are in `lambda_bound_derivation.h` (file header).
-
-THE ARGUMENT. Let row r be leader-coupled with D_r = {(j, a)}, a > 0, sense
-'<='. Suppose some optimal dual has lambda_r > dl_j / a. Then
-a\*lambda_r > dl_j, so stationarity for j forces
-lambda_lb_j >= a\*lambda_r - dl_j > 0 PROVIDED every other term on the left is
->= 0 -- that is, provided dl_j >= 0 and every other row containing j has
-D_r'j >= 0. Now lower lambda_r to dl_j / a and lower lambda_lb_j by
-a\*delta: stationarity for j is preserved, lambda_lb_j stays >= 0, and no
-other stationarity constraint mentions lambda_r (the row is a singleton).
-The dual objective changes by
-
-    -rhs_eff_r * delta  +  lb_j * a * delta
-
-where rhs_eff_r = b_r - C_r . x. With lb_j = 0 and rhs_eff_r >= 0 that is
-<= 0, so the modified solution is feasible and no worse -- still optimal.
-Hence SOME optimal dual satisfies lambda_r <= M_r := dl_j / a for EVERY
-leader assignment x in the box, which is exactly the property needed to
-impose M_r as a hard column bound over the whole branch-and-bound tree: no
-(x, y) loses its KKT certificate, so no bilevel-feasible point is cut off.
-Complementary slackness is not an obstacle -- it holds for every optimal
-dual paired with an optimal primal, including the modified one.
-
-## Why the guards are not optional: trap families
-
-Each guard is load-bearing, and well-known families are traps that violate
-exactly one of them (measured):
-
-- singleton (|D_r| == 1): otherwise lambda_r sits in several stationarity
-  constraints and lowering it breaks a sibling's. (bcpins' rows are arity-2
-  -- no closed form, only Slater.)
-- every OTHER row containing j has D_r'j >= 0: inter-fire's a_v appears at
-  -1 in the gate rows, so the forcing step fails. It is a singleton row and
-  the rule still must NOT fire -- that family needs the reachability bound
-  instead.
-- dl_j >= 0: assignment-interdiction has dl in [-19, -1].
-- rhs_eff_r >= 0 over the whole leader box, and lb_j == 0: otherwise the
-  objective step can go the wrong way (generalized-interdiction's big-M
-  rows).
-
-NOTE ON PARTIAL FIRING. Declining a FAMILY is not the same as declining
-every row in it. On inter-fire the rule fires on exactly the isolated
-single-node components -- those a_v sit in no gate row, so they have no
-negative coefficient and the argument does apply -- and it yields
-M_v = dl_v = 1, which is precisely what the reachability bound |R(v)| gives
-for a singleton component. A negative control that capped ALL 24 coupled
-rows at dl_j/a fails; guarded, the rule caps only the 3 that qualify.
-Per-row guards, not per-family verdicts.
-
-## Validation
-
-Validated by random-leader sampling against the follower primal (see the
-probe methodology in beers/check/TestSdBound.cpp): the rule fires and is
-TIGHT on multidimensional-knapsack (halving M breaks 9 of 10 samples), fires
-on knapsack-interdiction kp / inter-kp / cclw, and correctly DECLINES on
-inter-fire, assignment-interdiction and generalized-interdiction.
-
-## Oracle validity note
-
-The oracle is `LambdaBoundOracle` in `lambda_bound_oracle.hpp`.
-
-Validity is each source's own claim: a source may register
-OPTIMALITY-VALID, NOT GLOBALLY VALID bounds, and a consumer that needs
-global validity must qualify the sources itself. Registration order is
-irrelevant (min is commutative), so sources register without any ordering
-contract between them.
 
 ## Why there is no lambda-OBBT LP
 
