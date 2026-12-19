@@ -131,6 +131,24 @@ int main() {
           "the object copied before the refusals has none");
   }
 
+  // An integer for a double option converts exactly; a double for an
+  // integer option is refused.
+  {
+    Options whole, fractional;
+    check(whole.setOptionValue("time_limit", 60) == HighsStatus::kOk &&
+              whole.time_limit == 60.0,
+          "an integer for a double option is accepted as 60");
+    check(fractional.setOptionValue("time_limit", 60.0) == HighsStatus::kOk,
+          "the same limit as a double");
+    check(beers::core::Solver::usage_error(whole).empty(),
+          "the replayed integer gives the same value");
+    check(banner(whole) == banner(fractional),
+          "60 and 60.0 resolve to the same time limit");
+    Options refused;
+    check(refused.setOptionValue("threads", 2.0) == HighsStatus::kError,
+          "a double for an integer option is refused");
+  }
+
   // Typed numbers are kept and replayed exactly: a 17-digit value, a
   // denormal, -0 and inf.
   {

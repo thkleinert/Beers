@@ -529,9 +529,9 @@ and the error names the option, its value and the field.  A plain field of
 the class that is no registered option (for example `mip_pool_age_limit`)
 is no option at all: the solve does not see a write to it.
 
-The value's type must be the option's: a `double` option takes a
-`double` (`60.0`; the integer `60` is refused), an integer option an
-integer.  An integer is set as `HighsInt(4)` or as an `int` literal (`4`),
+An integer given for a `double` option converts exactly (`60` and `60.0`
+are the same setting); a `double` given for an integer option is refused.
+An integer is set as `HighsInt(4)` or as an `int` literal (`4`),
 which is portable: in a build with 64-bit `HighsInt` (`HIGHSINT64`) an
 `int` overload forwards to the `HighsInt` one.  Other integer types
 (`long`, `unsigned`, `size_t`) can be ambiguous; cast them to `HighsInt`.

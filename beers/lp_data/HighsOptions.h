@@ -658,8 +658,9 @@ class HighsOptions : public HighsOptionsStruct {
   // mip_pool_age_limit), is not in the history, and the solve refuses an
   // object whose options differ from what its history sets.
   //
-  // The value's type must be the option's: a double option takes a double
-  // (60.0; the integer 60 is refused).  An integer is HighsInt(4) or an int
+  // An integer given for a double option converts exactly (60 and 60.0 are
+  // the same setting); a double given for an integer option is refused.
+  // An integer is HighsInt(4) or an int
   // literal, which is portable: under HIGHSINT64 an int overload forwards
   // to the HighsInt one.  Other integer types (long, unsigned, size_t) can
   // be ambiguous; cast them to HighsInt.
