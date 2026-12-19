@@ -3,8 +3,8 @@
 # to every tracked text file outside the provenance records of
 # third_party/highs/ (read_rename_map in standalone_split.py says exactly
 # how).  The rows are names Beers wrote; names from HiGHS code keep their
-# HiGHS names.  ctest beers_split_names fails while an old name or an old
-# path remains; ctest beers_split_tool runs the self-test of every kind.
+# HiGHS names.  ctest beers_split_names fails when names would rewrite or
+# move anything; ctest beers_split_tool runs the self-test of every kind.
 #
 # Row kinds, one example each (columns separated by tabs):
 #   file     beers/mip/HighsRootPrimal.cpp  beers/mip/RootPrimal.cpp
@@ -27,7 +27,17 @@
 #            literals (log messages that name a class)
 # Flags (fourth column, comma-separated): strings; scope=DIR/ applies the
 # row only below DIR/, outside=DIR/ only outside it (a move or dir row
-# moves its files in either case).
+# moves its files in either case).  Rows that would chain (a new value
+# that is another row's old value) or merge two names are refused.
+#
+# A header kept reachable at its upstream path through a forwarding header
+# (class H in the manifest: third_party/highs/highs/<path> holding only
+# the include of the Beers header) is moved with outside=third_party/ on its
+# move rows: the vendored files keep upstream's spelling, every other file
+# spells the Beers header, also one whose include reaches the forwarding
+# header.  check fails on a file outside third_party/ that includes a
+# forwarding header, apart from the entries of FORWARD_INCLUDE_ALLOWLIST in
+# standalone_split.py (a file that also compiles against pristine HiGHS).
 #
 # The vendored block is rewritten too.  records takes each patch of
 # third_party/highs/patches/ against the v1.15.1 file with this map
@@ -40,8 +50,8 @@
 #   1. On the branch, before merging the renamed develop: add the new rows
 #      (merge or check out develop's rename-map.tsv), run
 #        python3 beers/tools/standalone_split.py names
-#      and commit the result.  The branch now spells everything the new
-#      way; then merge develop.  Git pairs the moved files by their
+#      and commit the result.  The branch spells every name the new way;
+#      then merge develop.  Git pairs the moved files by their
 #      content, and only the branch's real changes conflict.
 #   2. Or carry the commits as patches: on the renamed develop,
 #        git format-patch -o /tmp/carry <base>..<branch>
