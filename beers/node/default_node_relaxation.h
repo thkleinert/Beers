@@ -16,7 +16,7 @@
  * Owns the search's lambda clean-up worker (bilevel_dual_cleanup): the
  * persistent clean-up LP whose canonical duals rank the pair branching
  * candidates.  One per instance, created with it.  The implementation is
- * beers/mip/default_node_relaxation.cpp: it runs the MIP layer's clean-up.
+ * beers/bnb/default_node_relaxation.cpp: it runs the MIP layer's clean-up.
  */
 #ifndef BEERS_NODE_DEFAULT_NODE_RELAXATION_H_
 #define BEERS_NODE_DEFAULT_NODE_RELAXATION_H_
@@ -96,7 +96,7 @@ class DefaultNodeRelaxation : public NodeRelaxation {
   // Proof buffers of the conflicts.
   std::vector<HighsInt> inds_;
   std::vector<double> vals_;
-  // Held by pointer: its type is the MIP layer's (beers/mip/LambdaCleanup.h),
+  // Held by pointer: its type is the MIP layer's (beers/bnb/LambdaCleanup.h),
   // which this header does not include.
   std::unique_ptr<mip::LambdaCleanupWorker> cleanup_;
   // The clean-up's canonical duals by flat pair index, from the last

@@ -125,7 +125,7 @@ corners supply both regimes as standing rows.
   aging exemptions in `HighsCutPool::performAging` /
   `HighsLpRelaxation::performAging` / `removeObsoleteRows`, and the
   force-selection pre-loop in `HighsCutPool::separate`) was removed with it.
-  See `beers/mip/SdRootAggregate.cpp`.
+  See `beers/bnb/SdRootAggregate.cpp`.
 - The root-block LP deliberately has NO time cap: it is solved cold,
   with its own LP presolve, on the presolved model, where the mode-1 budget
   pathology (below) does not arise.

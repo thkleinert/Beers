@@ -12,8 +12,8 @@
 
 #include "beers/node/node_relaxation.h"
 #include "mip/HighsCutPool.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsMipWorker.h"
+#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/HighsMipWorker.h"
 
 using namespace beers::mip;
 

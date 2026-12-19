@@ -12,10 +12,10 @@ models whose presolved form has no pairs keep upstream's barrier loop
 (since 2026-12-10 the exact strong-duality rows keep the pairs, so the
 models they binarize run the asynchronous tree too; a bilevel model
 reaches the barrier loop only when the presolve resolves every pair and
-integer columns remain).  Code: `TreeSearchDriver::run` (`beers/mip/TreeSearchDriver.cpp`:
+integer columns remain).  Code: `TreeSearchDriver::run` (`beers/bnb/TreeSearchDriver.cpp`:
 workers, per-node steps, sync primitives, restart vote and the barrier loop;
 the driver hands a pair model's tree to the async loop, the class
-`AsyncTreeSearch` in `beers/mip/AsyncTreeSearch.cpp`, whose header states
+`AsyncTreeSearch` in `beers/bnb/AsyncTreeSearch.cpp`, whose header states
 which thread uses each of its members; `HighsMipSolver::run` only
 constructs the driver), plus `async_limits_.upper_` / `async_limits_.publish` in
 `HighsMipSolverData`, the publish in `HighsMipWorker::addIncumbent`, and the

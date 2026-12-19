@@ -103,4 +103,4 @@ they are; a refit is a measured change of its own.
 | `kAuxTicksPerScanEntry`, `kAuxTicksPerPresolveWork`, `kAuxTicksPerPostsolveWork`, `kAuxTicksPerLoadEntry`, `kAuxTicksPerLoadCall` | 0.36, 39, 0.85, 15, 980 | `BeersObjectLp.h` (`effort`, `noteLoad`) | tuned ticks the auxiliary LPs book per wall second |
 | PADM policy weights (`kBuildTicksPerPolicyTick`, `kPolicyTicksPerScanEntry`, `kPolicyTicksPerPresolveWork`, `kPolicyTicksPerPostsolveWork`) | 64, 0.25, 26, 0.73 | `beers/lp_iface/BeersObjectLp.h` (`blockWorkOf`) | tuned PADM block-solve wall |
 | `det_ticks_per_sec()` (`BEERS_TICKS_PER_SEC`) | 2.1e8 | `beers/util/det_effort.hpp`: every deterministic budget | historical HEkk calibration |
-| DVS tick weight and the λ-probe work units | 0.23, see source | `beers/core/dual_vertex_search.cpp`, `beers/mip/LambdaProbe.cpp` | tuned trajectories |
+| DVS tick weight and the λ-probe work units | 0.23, see source | `beers/core/dual_vertex_search.cpp`, `beers/bnb/LambdaProbe.cpp` | tuned trajectories |

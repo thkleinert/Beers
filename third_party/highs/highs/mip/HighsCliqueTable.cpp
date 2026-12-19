@@ -14,9 +14,9 @@
 
 #include "../extern/pdqsort/pdqsort.h"
 #include "mip/HighsCutPool.h"
-#include "mip/HighsDomain.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolverData.h"
 #include "parallel/HighsCombinable.h"
 #include "parallel/HighsParallel.h"
 #include "beers/presolve/HighsPostsolveStack.h"

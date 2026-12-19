@@ -40,8 +40,8 @@
 
 #include "beers/core/lambda_bound_derivation.h"
 #include "beers/lp_data/HighsOptions.h"
-#include "mip/CutSafety.h"
-#include "beers/mip/SdRootAggregate.h"
+#include "beers/bnb/CutSafety.h"
+#include "beers/bnb/SdRootAggregate.h"
 #include "util/HighsCDouble.h"
 #include "TestUtil.hpp"
 

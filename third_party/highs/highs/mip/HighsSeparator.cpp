@@ -9,10 +9,10 @@
 
 #include <string>
 
-#include "HighsMipSolverData.h"
+#include "beers/bnb/HighsMipSolverData.h"
 #include "mip/HighsCutPool.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolver.h"
+#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/HighsMipSolver.h"
 
 HighsSeparator::HighsSeparator(const HighsMipSolver& mipsolver,
                                const std::string& name)

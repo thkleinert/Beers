@@ -6,10 +6,10 @@
 #include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
 #include "beers/lp_iface/BeersObjectLp.h"
-#include "mip/HighsDomain.h"
-#include "beers/mip/LambdaCleanup.h"
-#include "beers/mip/PairModelView.h"
-#include "mip/HighsMipSolver.h"
+#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/LambdaCleanup.h"
+#include "beers/bnb/PairModelView.h"
+#include "beers/bnb/HighsMipSolver.h"
 #include "beers/presolve/HighsPostsolveStack.h"
 
 using namespace beers::mip;

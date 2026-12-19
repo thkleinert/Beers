@@ -37,8 +37,8 @@
 #include <beers/util/env_snapshot.h>
 #include <beers/util/log_layout.hpp>
 #include "beers/lp_iface/LpRouteTally.h"
-#include "mip/HighsLpRelaxation.h"
-#include "beers/mip/ComplementarityBranching.h"
+#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/ComplementarityBranching.h"
 #include "beers/util/MemoryProbe.h"
 
 using namespace beers::mip;

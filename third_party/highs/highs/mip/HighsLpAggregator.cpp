@@ -8,8 +8,8 @@
 
 #include "mip/HighsLpAggregator.h"
 
-#include "mip/HighsDomain.h"
-#include "mip/HighsLpRelaxation.h"
+#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/HighsLpRelaxation.h"
 #include "util/HighsUtils.h"
 
 HighsLpAggregator::HighsLpAggregator(const HighsLpRelaxation& lprelaxation,

@@ -10,7 +10,7 @@
 #define CATCH_CONFIG_MAIN
 #include <cmath>
 
-#include "beers/mip/PairRestartState.h"
+#include "beers/bnb/PairRestartState.h"
 #include "catch.hpp"
 #include "lp_data/HConst.h"
 

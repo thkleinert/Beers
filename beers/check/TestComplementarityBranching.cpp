@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  ComplementarityBranchingPolicy: registry, built-in rules, engine
-///         contracts (beers/mip/ComplementarityBranching.h).
+///         contracts (beers/bnb/ComplementarityBranching.h).
 ///
 ///         Two layers:
 ///          - CONTROLLED unit tests of the policy side: hand-built candidate
@@ -38,8 +38,8 @@
 #include "catch.hpp"
 #include "beers/lp_iface/LpSolverTypes.h"
 #include "ComplTestModels.hpp"
-#include "beers/mip/ComplementarityBranching.h"
-#include "mip/HighsMipSolver.h"
+#include "beers/bnb/ComplementarityBranching.h"
+#include "beers/bnb/HighsMipSolver.h"
 #include "mip/HighsPseudocost.h"
 
 using namespace beers::mip;

@@ -31,7 +31,7 @@ Read `AGENTS.md` first. In addition:
   no difference when the built-in rounding polish read the subset, so the
   built-in side stays on the full lists.
 - **A NaN in three "both sides positive" loops.** The row loop of
-  `hasViolatedComplementarityPair` (`beers/mip/MipSolverDataPairs.cpp`)
+  `hasViolatedComplementarityPair` (`beers/bnb/MipSolverDataPairs.cpp`)
   counts a pair with a NaN dual and a positive residual as violated, and
   both loops of `ComplementarityCuts::collectViolatedPairs` collect a pair
   with a NaN side; the shared verdict `complBothSidesPositive` counts no
@@ -49,7 +49,7 @@ The heuristics' budget is one ledger per solve (`heuristic_budget.*`,
 `heuristic_report` prints its rows. The root heuristic pass holds the
 drivers and the state it reads, not the whole `HeuristicManager`. No structural item is open.
 
-## MIP layer (`beers/mip`, `beers/forked/mip`)
+## Branch-and-bound layer (`beers/bnb`)
 
 No structural item is open.
 
@@ -59,17 +59,17 @@ No structural item is open.
 
 ## Architecture and library
 
-- **The directory `beers/forked/mip` and the names of the classes of
-  HiGHS origin.** The MIP classes of HiGHS origin that Beers changed sit in
-  `beers/forked/mip`, together with the Beers cut helpers (`CutSafety`,
-  `CutSense`), while the other Beers files of that purpose sit in
-  `beers/mip`; the solver object with its options and model type sits in
-  `beers/lp_data`, presolve and the postsolve stack in `beers/presolve`.
-  Many of their Beers member functions sit in member files named after the
-  class (`*Members.cpp` in `beers/mip`, `beers/lp_data` and
-  `beers/presolve`). The files of `beers/forked/mip` and `beers/mip` move to
-  `beers/bnb`, the member files merge into the class's files or are named
-  by concern, and a class
+- **The namespace of `beers/bnb` and the names of the classes of HiGHS
+  origin.** The MIP classes of HiGHS origin that Beers changed sit in
+  `beers/bnb`, the directory of the branch-and-bound layer, beside its
+  Beers files and the Beers cut helpers (`CutSafety`, `CutSense`); the
+  Beers code there is in namespace `beers::mip`. The solver object with
+  its options and model type sits in `beers/lp_data`, presolve and the
+  postsolve stack in `beers/presolve`. Many of their Beers member
+  functions sit in member files named after the class (`*Members.cpp` in
+  `beers/bnb`, `beers/lp_data` and `beers/presolve`). The namespace
+  becomes `beers::bnb`, the member files merge into the class's files or
+  are named by concern, and a class
   with a Beers share of 20 % or more drops "Highs" from its name
   (`HighsMipSolver` becomes `BranchAndBound`, `HighsMipSolverData`
   `BranchAndBoundData`, `HighsDomain` `VariableDomain`, and so on). `Highs`
@@ -97,7 +97,7 @@ registration helpers.
 
 The tree search keeps a queued node's warm start only under the default
 node relaxation: `HighsSearch::queuedStart` and the kept start of a
-child (`beers/mip/SearchMembers.cpp`) ask
+child (`beers/bnb/SearchMembers.cpp`) ask
 `DefaultNodeRelaxation::startTag` for the tag of a start handle, and a
 handle of another relaxation gives none, so a foreign relaxation's queued
 nodes start without a kept basis. Giving every relaxation a say needs a
@@ -110,7 +110,7 @@ purpose, each by its owner's rules (named at each switch and pinned by
 
 The row-wise matrix (`ARstart_`, `ARindex_`, `ARvalue_`, `getRow`) stays a
 set of upstream members of `HighsMipSolverData`: upstream and Beers code in
-about 15 files reads them, and `PairValuation` (`beers/mip/PairValuation.h`)
+about 15 files reads them, and `PairValuation` (`beers/bnb/PairValuation.h`)
 views them. The lambda probe's node routine (`lambdaProbeNode`) reads the solver
 through `PairModelView` but changes the node's `HighsDomain`, whose
 propagation reaches the MIP data through the domain's solver pointer, so the

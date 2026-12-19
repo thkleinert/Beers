@@ -14,7 +14,7 @@
 #include "beers/core/solver.h"
 #include "beers/core/solver_heuristics.h"
 #include "beers/data/file_handling.hpp"
-#include "beers/mip/MipHeuristicHook.h"
+#include "beers/bnb/MipHeuristicHook.h"
 #include "beers/util/det_effort.hpp"
 #include "catch.hpp"
 

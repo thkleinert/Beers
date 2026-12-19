@@ -119,7 +119,7 @@ class BeersObjectLp {
   // ---- Work account ------------------------------------------------------
   // The account this LP books its work into (nullptr: none), in the units
   // of effort(): the solve's own work clock attaches the LPs that count as
-  // the solve's work (beers/mip/SolveWork.h).  The work since the last
+  // the solve's work (beers/bnb/SolveWork.h).  The work since the last
   // booking is added at the end of every solve and before every model load,
   // so the account trails accountWork() at most by the work done outside a
   // solve since the last one.  A new LP and a copy (copyFrom) start without

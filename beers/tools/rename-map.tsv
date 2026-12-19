@@ -191,3 +191,8 @@ move	beers/forked/presolve/HPresolve.cpp	beers/presolve/HPresolve.cpp
 move	beers/forked/presolve/HPresolve.h	beers/presolve/HPresolve.h
 move	beers/forked/presolve/HighsPostsolveStack.cpp	beers/presolve/HighsPostsolveStack.cpp
 move	beers/forked/presolve/HighsPostsolveStack.h	beers/presolve/HighsPostsolveStack.h
+# The branch-and-bound layer in one directory: the MIP solver files of
+# HiGHS origin with the cut helpers beside them, and the Beers files of the
+# layer.  Vendored files spell these headers "beers/bnb/<file>.h".
+dir	beers/forked/mip	beers/bnb
+dir	beers/mip	beers/bnb

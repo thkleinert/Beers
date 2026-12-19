@@ -12,7 +12,7 @@
 #include <set>
 #include <vector>
 
-#include "mip/HighsDomain.h"
+#include "beers/bnb/HighsDomain.h"
 #include "util/HighsInt.h"
 
 class HighsConflictPool {

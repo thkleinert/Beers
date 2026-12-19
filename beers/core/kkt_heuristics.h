@@ -39,7 +39,7 @@
 #include "beers/lp_data/Highs.h"
 #pragma clang diagnostic pop
 
-#include "beers/mip/MipHeuristicHook.h"
+#include "beers/bnb/MipHeuristicHook.h"
 
 // KktModel for its types and KktView; the manager for the
 // state the heuristics write; the drivers.
@@ -106,7 +106,7 @@ namespace beers
       // ---- Solver-driven heuristic entry (MipHeuristicHook) ----------
       //
       // The MIP core invokes run_heuristics at its native heuristic call
-      // points (beers/mip/MipHeuristicHook.h), publishing the
+      // points (beers/bnb/MipHeuristicHook.h), publishing the
       // postsolved LP point for each in data_out->mip_solution.  The
       // user-solution callback is not the mechanism -- SolverHeuristics
       // installs an adapter (hook_) through Highs::setMipHeuristicHook --

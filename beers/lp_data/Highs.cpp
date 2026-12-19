@@ -29,7 +29,7 @@
 #include "beers/lp_data/HighsSimplex.h"
 #include "lp_data/HighsLpSolverObject.h"
 #include "lp_data/HighsSolve.h"
-#include "mip/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolver.h"
 #include "model/HighsHessianUtils.h"
 #include "parallel/HighsParallel.h"
 #include "simplex/HSimplex.h"

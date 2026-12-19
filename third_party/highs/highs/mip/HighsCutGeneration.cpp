@@ -8,9 +8,9 @@
 #include "mip/HighsCutGeneration.h"
 
 #include "../extern/pdqsort/pdqsort.h"
-#include "mip/CutSafety.h"
-#include "mip/HighsDomain.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/CutSafety.h"
+#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/HighsMipSolverData.h"
 #include "mip/HighsTransformedLp.h"
 #include "util/HighsIntegers.h"
 

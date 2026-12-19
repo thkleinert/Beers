@@ -12,9 +12,9 @@
 #include <numeric>
 
 #include "../extern/pdqsort/pdqsort.h"
-#include "mip/HighsDomain.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/HighsMipSolverData.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsHash.h"
 

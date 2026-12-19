@@ -53,7 +53,7 @@ remapped — see the audit below.
    into `presolvedModel` at a restart.
 
 2. **Write a remap** next to `remapCapBoundLinks()` /
-   `remapProductTriples()` in `beers/forked/mip/HighsMipSolverData.cpp`, and call it
+   `remapProductTriples()` in `beers/bnb/HighsMipSolverData.cpp`, and call it
    from `runMipPresolve()`. That single call site covers the root presolve,
    every restart, and the presolve-only path.
    * Map **always from `orig_model_`**, never from `presolvedModel`.
@@ -229,12 +229,12 @@ Commit `1dbcac2b3` closed the immediate exposure while the branch still existed:
 
 * `beers/core/kkt_model.h` — `run_mip()` (the branch is gone),
   `publish_capbound_links()`, `register_product_triples()`.
-* `beers/forked/mip/HighsMipSolverData.cpp` — `remapCapBoundLinks()`,
+* `beers/bnb/HighsMipSolverData.cpp` — `remapCapBoundLinks()`,
   `remapProductTriples()`, `remapSdTemplate()`, `remapComplementarityPairs()`,
   `seedCutPool()`, and the `runMipPresolve()` call site.
 * `beers/presolve/HighsPostsolveStack.h` — `getOrigColsIndex()`,
   `origColTransformed()`, `buildAffinePrimalMap()`.
-* `beers/mip/SdCapBoundCuts.cpp`, `beers/forked/mip/HighsDomain.cpp` —
+* `beers/bnb/SdCapBoundCuts.cpp`, `beers/bnb/HighsDomain.cpp` —
   consumer-side guards.
 * `beers/lp_data/BilevelAnnotations.h` — `BilevelAnnotations` and its index-space
   contract comment.
@@ -291,7 +291,7 @@ measured. No path was found on which the template and sub-MIPs coexist:
   root block, so no template is installed on such a model (solver.cpp: the
   template setup is skipped when `problem_.sd_exact_rows_present()`). A
   sub-MIP of such a model also runs without the generic separators
-  (`genericSeparation` in beers/mip/SeparationHelpers.h).
+  (`genericSeparation` in beers/bnb/SeparationHelpers.h).
 
 This is MEASURED, not proved. Leg (b) is structural, but leg (a) leans on
 the pairs staying registered, and presolve DOES release pairs

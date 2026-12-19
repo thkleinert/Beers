@@ -588,13 +588,13 @@ or owns one (every other LP: silent, `infinite_bound` = `kLpInfiniteBound`,
 
 | LP | file | set-up | entry | clock |
 |---|---|---|---|---|
-| LP relaxation | `beers/forked/mip/HighsLpRelaxation.cpp` | `setUpRouted` (host's options), barrier solver, simplex tuning | `optimizeLp` | ticks |
+| LP relaxation | `beers/bnb/HighsLpRelaxation.cpp` | `setUpRouted` (host's options), barrier solver, simplex tuning | `optimizeLp` | ticks |
 | face LP | same | `setUpRouted` | `run` | ticks |
 | root race lane / its engine finish | same | host simplex solver, tuning, callback chain (end of IPM) / `setUpRouted`, tuning | `run` | ticks |
 | interior point recovery | same | host simplex solver, profiling, barrier solver | `optimizeLp` | ticks |
-| SD root probe, extended formulation | `beers/mip/SdRootAggregate.cpp` | `setUpRouted` with the cold route on, the host simplex solver otherwise | `run` | ticks |
-| repair LP | `beers/forked/mip/HighsMipSolverData.cpp` | as the SD LPs, class `repair` | `optimizeLp` | ticks |
-| λ-cleanup LP / its elastic repair LP | `beers/mip/LambdaCleanup.cpp` | `setUpRouted` / `set_up_owned_lp` (class `user duals`) | `run` | ticks |
+| SD root probe, extended formulation | `beers/bnb/SdRootAggregate.cpp` | `setUpRouted` with the cold route on, the host simplex solver otherwise | `run` | ticks |
+| repair LP | `beers/bnb/HighsMipSolverData.cpp` | as the SD LPs, class `repair` | `optimizeLp` | ticks |
+| λ-cleanup LP / its elastic repair LP | `beers/bnb/LambdaCleanup.cpp` | `setUpRouted` / `set_up_owned_lp` (class `user duals`) | `run` | ticks |
 | auxiliary LPs (DVS, completion, polish, strategy cuts, user duals) | `beers/data/aux_lp.*` (`make_aux_lp`) | engine routes when the owner's control routes it, auxiliary preset, host simplex solver, owner's class | `run` | auxiliary |
 | follower unboundedness direction LP | same (`make_owned_lp`) | as above without the preset | `run` | ticks |
 | PADM continuous blocks | same (`make_lp_from`), `beers/padm/padm_block.cpp` | engine routes with `bilevel_node_lp_padm_blocks`, class `padm block`, the block's options | `run` | block |
@@ -699,7 +699,7 @@ compare). On a switch the current implementation first exports what it
 still holds back and is cleared; the new one starts without retained data.
 The object's own state (model, basis, solution, info) is kept.
 
-**Layering.** Neither the forked files (in `beers/lp_data/`, `beers/presolve/` and `beers/forked/mip/`)
+**Layering.** Neither the forked files (in `beers/lp_data/`, `beers/presolve/` and `beers/bnb/`)
 nor the vendored `third_party/highs/` names an engine header. The interface header declares the engine's factory
 `createBeersSimplex`, which the engine layer defines
 (`beers/lp_iface/BeersSimplex.cpp`), and the hook `setBeersSimplexFactory` /

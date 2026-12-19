@@ -20,7 +20,7 @@
 #include <string>
 #include <vector>
 
-#include "beers/mip/MipHeuristicHook.h"
+#include "beers/bnb/MipHeuristicHook.h"
 
 #include <beers/core/bilevel_heuristic.h>
 #include <beers/core/heuristic_manager.h>

@@ -4,7 +4,7 @@ How to add a new rule for choosing **which complementarity pair to branch on**, 
 through on one example: *branch on the violated pair with the smallest index*.
 
 The interface and registry live in
-[`beers/mip/ComplementarityBranching.h`](../mip/ComplementarityBranching.h);
+[`beers/bnb/ComplementarityBranching.h`](../bnb/ComplementarityBranching.h);
 its header comment is the reference, and this page is the walkthrough. Integer branching
 is not affected: it is upstream HiGHS code, and pair branching only runs at a node where
 no integer column was selected.
@@ -74,7 +74,7 @@ Because candidates already arrive in index order this is always entry 0, but the
 does not rely on that, so the rule keeps its meaning if the order ever changes.
 
 ```cpp
-#include "mip/ComplementarityBranching.h"
+#include "beers/bnb/ComplementarityBranching.h"
 
 class SmallestIndexPolicy : public ComplementarityBranchingPolicy {
  public:
@@ -150,7 +150,7 @@ or a name already taken (in any case). The four built-ins can't be replaced. A f
 ### b) As a built-in of the library (in tree, so `beers` can use it)
 
 The stock `beers` binary only knows the rules compiled into it. To ship the rule,
-add the class to `beers/mip/ComplementarityBranching.{h,cpp}` and one entry next to
+add the class to `beers/bnb/ComplementarityBranching.{h,cpp}` and one entry next to
 the four existing ones in `registry()` in the .cpp:
 
 ```cpp

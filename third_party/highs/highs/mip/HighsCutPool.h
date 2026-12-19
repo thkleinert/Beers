@@ -14,8 +14,8 @@
 #include <vector>
 
 #include "lp_data/HConst.h"
-#include "mip/CutSense.h"
-#include "mip/HighsDomain.h"
+#include "beers/bnb/CutSense.h"
+#include "beers/bnb/HighsDomain.h"
 #include "mip/HighsDynamicRowMatrix.h"
 
 class HighsLpRelaxation;

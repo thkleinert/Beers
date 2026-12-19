@@ -1,5 +1,5 @@
 // The work account of an LP (BeersObjectLp::setWorkAccount), the booking the
-// solve's own work clock W is built on (beers/mip/SolveWork.h): an attached
+// solve's own work clock W is built on (beers/bnb/SolveWork.h): an attached
 // LP books exactly the growth of its effort() at the end of every solve, the
 // account is monotone, a model load books what came before it, a copy
 // starts without an account, a copyFrom keeps the target's own account, and
@@ -19,9 +19,9 @@
 #include "beers/data/aux_lp.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "TestUtil.hpp"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolverData.h"
 
 namespace util = beers::util;
 

@@ -12,7 +12,7 @@ this source tree (a system or standard header) is not checked.
 
 The source of an installed header is found by its path below
 <prefix>/include: beers/... comes from beers/, highs/... from
-third_party/highs/highs/, beers/forked/ or third_party/highs/extern/.
+third_party/highs/highs/ or third_party/highs/extern/.
 Includes are resolved against the source tree with the same rule and the
 include directories of the library build (cmake/sources.cmake).
 
@@ -33,14 +33,12 @@ SOURCE_DIRS = [
     "third_party/highs/extern",
     "",
     "third_party/highs/highs",
-    "beers/forked",
     "third_party/highs/highs/io",
     "third_party/highs/highs/ipm",
     "third_party/highs/highs/ipm/ipx",
     "third_party/highs/highs/ipm/basiclu",
     "third_party/highs/highs/lp_data",
     "third_party/highs/highs/mip",
-    "beers/forked/mip",
     "third_party/highs/highs/model",
     "third_party/highs/highs/parallel",
     "third_party/highs/highs/presolve",
@@ -51,8 +49,7 @@ SOURCE_DIRS = [
 # Install-tree roots of an installed header path below <prefix>/include.
 SOURCE_ROOTS = {
     "beers": ["beers"],
-    "highs": ["third_party/highs/highs", "beers/forked",
-              "third_party/highs/extern"],
+    "highs": ["third_party/highs/highs", "third_party/highs/extern"],
 }
 
 

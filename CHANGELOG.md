@@ -95,6 +95,23 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The MIP files of HiGHS origin (with the cut helpers `CutSafety` and
+  `CutSense`) and the Beers files of the branch-and-bound layer form one
+  directory, `beers/bnb/`; `beers/forked/` is gone. Installed headers: the
+  Beers headers under `include/beers/mip/` move to `include/beers/bnb/`, and
+  `CutSafety.h`, `CutSense.h`, `HighsDebugSol.h`, `HighsDomain.h`,
+  `HighsLpRelaxation.h`, `HighsMipSolver.h`, `HighsMipSolverData.h`,
+  `HighsMipWorker.h`, `HighsNodeQueue.h`, `HighsSearch.h` and
+  `HighsSeparation.h` move from `include/highs/mip/` to
+  `include/beers/bnb/`; no compatibility headers. A user extension spells
+  `beers/mip/ComplementarityBranching.h` as
+  `beers/bnb/ComplementarityBranching.h`, `beers/mip/MipHeuristicHook.h` as
+  `beers/bnb/MipHeuristicHook.h`, and `mip/HighsMipSolver.h` (and the other
+  moved `mip/...` headers) as `beers/bnb/HighsMipSolver.h`. Classes and the
+  namespace `beers::mip` keep their names. An install over an older prefix
+  leaves the old copies in place, where a program would pick them up
+  silently: remove `include/beers/mip/` and the eleven headers listed above
+  from `include/highs/mip/` first.
 - `AGENTS.md`: agents remove their worktree, local branch and extra build
   directories once their PR is merged or closed.
 - The HiGHS files Beers owns of `lp_data` and `presolve` live in

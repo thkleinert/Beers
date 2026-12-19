@@ -7,7 +7,7 @@
                        unit tests and instances.
   beers/lp_data/,      upstream files Beers owns, with their HiGHS class
   beers/presolve/,     names, at the destinations the manifest names, and
-  beers/forked/mip/    the simplex interface and the cut helpers beside
+  beers/bnb/           the simplex interface and the cut helpers beside
                        them.
 
 Everything else Beers owns lives in beers/.  The split is one library: both
@@ -106,6 +106,9 @@ BASE_COMMIT = "04024d701f79feb8e2f18bc3df0dffc04ef05088"
 PORT_TAG = "v1.16.0"
 
 VENDOR = "third_party/highs"
+# Where a split made from upstream's layout puts the F and N files; the
+# move and dir rows of beers/tools/rename-map.tsv carry them from there to
+# the destinations the manifest names.  No file of the tree lives there.
 FORKED = "beers/forked"
 MANIFEST = "beers/tools/split-manifest.tsv"
 VENDORED_MD = VENDOR + "/VENDORED.md"
@@ -172,8 +175,8 @@ FORKED_FILES = (
 # Files written for Beers that sit beside the forked files: the simplex
 # interface of the Highs object and its adapter of the built-in simplex (in
 # upstream's layout, the path below highs/ kept) and the cut helpers that
-# vendored, forked and Beers files include (in beers/mip/, the path below
-# beers/ kept).  They move with the forked files.
+# vendored, forked and Beers files include (source paths below beers/mip/
+# in the manifest).  They move with the forked files.
 NEW_FORKED = (
     "beers/mip/CutSafety.cpp",
     "beers/mip/CutSafety.h",
@@ -389,7 +392,7 @@ def tracked(root):
     return run_git(root, "ls-files", "-z").split("\0")[:-1]
 
 
-WALK_DIRS = (VENDOR, FORKED) + tuple(d.rstrip("/") for d in UPSTREAM_DIRS)
+WALK_DIRS = (VENDOR,) + tuple(d.rstrip("/") for d in UPSTREAM_DIRS)
 
 
 def present_files(root):
@@ -719,7 +722,7 @@ every patched upstream file.
 | **Base** | HiGHS v1.15.1, `04024d701` (ERGO-Code/HiGHS, merge of PR #3127) |
 | **Last upstream sync** | `608932cfb`; every commit after it is fork work |
 | **Ports** | single fixes ported from later releases, recorded in [`PORTS.md`](PORTS.md) |
-| **Forked files** | the upstream files Beers changed most live in [`beers/lp_data/`](../../beers/lp_data), [`beers/presolve/`](../../beers/presolve) and [`beers/forked/mip/`](../../beers/forked/mip) and are Beers code, not patches |
+| **Forked files** | the upstream files Beers changed most live in [`beers/lp_data/`](../../beers/lp_data), [`beers/presolve/`](../../beers/presolve) and [`beers/bnb/`](../../beers/bnb) and are Beers code, not patches |
 
 ```bash
 git diff 04024d701 HEAD      # the fork, exactly: the base is an ancestor of HEAD
@@ -746,11 +749,11 @@ the one library together with `beers/`.
 The upstream files the fork changed most are Beers code with their HiGHS
 names: the solver object with its options and model type in `beers/lp_data/`,
 presolve and the postsolve stack in `beers/presolve/`, and the MIP solver in
-`beers/forked/mip/`.  Next to them are the simplex interface of the solver
-object (`beers/lp_data/HighsSimplex.{h,cpp}` and `BeersSimplexSolver.{h,cpp}`)
-and the cut helpers that vendored, forked and Beers files include
-(`beers/forked/mip/CutSafety.{h,cpp}` and `CutSense.h`).  The manifest names
-the place of each.
+`beers/bnb/`, the directory of the branch-and-bound layer.  Next to them are
+the simplex interface of the solver object (`beers/lp_data/HighsSimplex.{h,cpp}`
+and `BeersSimplexSolver.{h,cpp}`) and the cut helpers that vendored, forked
+and Beers files include (`beers/bnb/CutSafety.{h,cpp}` and `CutSense.h`).
+The manifest names the place of each.
 
 | Where the explanations live | |
 |---|---|
@@ -817,8 +820,8 @@ python3 beers/tools/standalone_split.py check            # what ctest and CI run
 ```
 
 The check fails when a vendored file no longer matches its recorded patch,
-when a patch file has no patched file, and when a file under `third_party/highs/`
-or `beers/forked/`, tracked or not, is missing from the manifest.  `records`
+when a patch file has no patched file, and when a file under `third_party/highs/`,
+tracked or not, is missing from the manifest.  `records`
 keeps the "why" column; a new row starts with the kind of change it can tell
 from the tags and is given its reason by hand.
 
@@ -833,11 +836,11 @@ branch has the split layout.  After each develop-to-ports merge:
 
 1. Resolve the conflicts on the moved files: git follows the exact renames,
    so a develop change to `highs/mip/X.cpp` lands in
-   `third_party/highs/highs/mip/X.cpp` or `beers/forked/mip/X.cpp`.
+   `third_party/highs/highs/mip/X.cpp` or `beers/bnb/X.cpp`.
 2. Place every file develop adds under `highs/`, `check/`, `extern/` or
    `examples/` by hand: `git mv` it to the place its rule gives
-   (`third_party/highs/...`, or `beers/forked/...` for a new forked file), add
-   it to `cmake/sources.cmake` with that path, and add a rule in
+   (`third_party/highs/...`, or the manifest's destination for a new forked
+   file), add it to `cmake/sources.cmake` with that path, and add a rule in
    `beers/tools/standalone_split.py` when it is written for Beers.
 3. Run `manifest`, then `records`; give each new patched file its reason and
    update the reason of every row whose patch changed.

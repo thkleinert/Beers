@@ -108,7 +108,7 @@ namespace beers { namespace core {
     // The dual-vertex search's walk parameters (the per-call caps are the
     // ledger's: LedgerLimits::dvs_cap and dvs_nopoint_cap).  Fixed at the
     // shipped values, certified with the root primal stack (RootPrimalConfig,
-    // beers/mip/root_primal.hpp).  Budget seconds: effort seconds under
+    // beers/bnb/root_primal.hpp).  Budget seconds: effort seconds under
     // BEERS_DETERMINISTIC (the default), wall seconds otherwise.
     struct DvsWalk
     {

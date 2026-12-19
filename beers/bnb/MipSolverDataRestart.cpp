@@ -1,0 +1,382 @@
+/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+/*                                                                       */
+/*    This file is part of the HiGHS linear optimization suite           */
+/*                                                                       */
+/*    Available as open-source under the MIT License                     */
+/*                                                                       */
+/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+// Members of HighsMipSolverData written for Beers: the restart policy of
+// pair models (the incumbent trigger, the stock trigger gate) and the
+// incumbent cutoff check that decides whether a restart can bring anything.  Their state is pair_restart_
+// (beers/bnb/PairRestartState.h).  Also the Beers steps of performRestart:
+// the bilevel annotations carried across the rebuild and the comparison of
+// the rebuild with the model it replaces.  The forked
+// beers/bnb/HighsMipSolverData.cpp keeps the upstream members.
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <tuple>
+#include <vector>
+
+#include "beers/bnb/ProbePass.h"
+#include "beers/util/det_effort.hpp"
+#include "beers/bnb/HighsMipSolverData.h"
+
+using beers::mip::CutoffCheckInput;
+using beers::mip::CutoffCheckVerdict;
+using beers::mip::IncumbentTriggerInput;
+using beers::mip::PairRestartState;
+
+bool HighsMipSolverData::isPurePairModel() const {
+  return numintegercols == 0 &&
+         mipsolver.model_->bilevel_.hasComplementarityPairs();
+}
+
+bool HighsMipSolverData::mixedPairRestartsApply() const {
+  return mipsolver.options_mip_->bilevel_mixed_pair_restarts &&
+         !mipsolver.submip && numintegercols > 0 &&
+         mipsolver.model_->bilevel_.hasComplementarityPairs();
+}
+
+// A tree of a model with integer columns holds more than a pair tree does
+// (integer fixings, pseudocosts).  Issue #87: the 0.5-cap losses on
+// interdiction45-3 fired at 0.20-0.24 of the tree weight pruned; with 0.1 it
+// solves 11 of 18 seeds against 8 (both-parts arm), and its remaining losses
+// fire as early as the wins (0.006-0.055 against up to 0.097).  Chosen
+// in-sample.
+static constexpr double kMaxTreeWeightMixedRestart = 0.1;
+
+// Pure-pair models never take the stock restart triggers (restartAllowed);
+// their one restart path is this incumbent trigger.  We usually find the
+// optimum at the root, so a ROOT restart has nothing new to work with; a
+// large improvement found in the TREE gives presolve and the cutoff-driven
+// root probe a new cutoff.  bilevel_pair_restarts=off turns it off.
+// Pair models with integer columns take it too under
+// mixedPairRestartsApply (bilevel_mixed_pair_restarts).
+// (measurements: docs/restart_policy.md)
+bool beers::mip::incumbentTriggerDue(const IncumbentTriggerInput& in) {
+  const bool mixed = in.mixed;
+  if (in.submip) return false;
+  if (!(mixed || (in.pair_restarts && in.pure_pair))) return false;
+  // The stall flag (a byte-identical rebuild) guards the level-based stock
+  // triggers, which would re-fire on the unchanged state.  On a model with
+  // integer columns the stock rebuild can come back unchanged while the tree
+  // later finds a far better incumbent: the new cutoff is new material for
+  // the root probe (it runs on any strictly better cutoff), and the cap
+  // below bounds the restarts, so the mixed policy passes the flag here
+  // (interKP-400-100-4-4 -r mip-lp, issue #87); the tree driver then
+  // restarts only if the cutoff decides something (incumbentCutoffDecides,
+  // issue #271).
+  if (!in.allow_restart || (in.rebuild_stalled && !mixed)) return false;
+  if (in.presolve_off) return false;
+  // kIncumbentRestartGapShare: share of the gap at tree start, ref_ub -
+  // ref_lb, the incumbent must have closed since then (a primal-only test
+  // against a fixed yardstick); max_restarts: cap on
+  // incumbent-triggered restarts per solve; max_treewt: skip once this much
+  // tree weight is pruned (the tree is nearly done and a rebuild would throw
+  // it away).
+  constexpr HighsInt max_restarts = 2;
+  constexpr double max_treewt = 0.5;
+  if (in.incumbent_restarts >= max_restarts) return false;
+  if (in.ref_ub == kHighsInf || !(in.upper_bound < in.ref_ub)) return false;
+  if (in.pruned_treeweight >=
+      (mixed ? kMaxTreeWeightMixedRestart : max_treewt))
+    return false;
+  const double gap = in.ref_ub - in.ref_lb;
+  if (!(gap > 0) || gap == kHighsInf) return false;
+  return in.ref_ub - in.upper_bound >=
+         HighsMipSolverData::kIncumbentRestartGapShare * gap;
+}
+
+bool HighsMipSolverData::pairIncumbentRestartDue(double ref_ub,
+                                                 double ref_lb) const {
+  IncumbentTriggerInput in;
+  in.submip = mipsolver.submip;
+  in.mixed = mixedPairRestartsApply();
+  in.pair_restarts = mipsolver.options_mip_->bilevel_pair_restarts;
+  in.pure_pair = isPurePairModel();
+  in.allow_restart = mipsolver.options_mip_->mip_allow_restart;
+  in.presolve_off = mipsolver.options_mip_->presolve == kHighsOffString;
+  in.rebuild_stalled = pair_restart_.rebuild_stalled;
+  in.incumbent_restarts = pair_restart_.incumbent_restarts;
+  in.ref_ub = ref_ub;
+  in.ref_lb = ref_lb;
+  in.upper_bound = upper_bound;
+  in.pruned_treeweight = double(pruned_treeweight);
+  return beers::mip::incumbentTriggerDue(in);
+}
+
+// Whether pair p (the flat index space of PairValuation::numPairs: column
+// pairs first, then row pairs) is resolved under the given bounds: its
+// primal member pinned at the reference bound, or its dual at zero.  The
+// same tests the probe uses to skip a pair.
+static bool pairResolvedUnder(const HighsLp& model, size_t p,
+                              const std::vector<double>& col_lower,
+                              const std::vector<double>& col_upper,
+                              const std::vector<double>& row_lower,
+                              const std::vector<double>& row_upper,
+                              double feastol) {
+  const auto& pairs = model.bilevel_.pairs;
+  if (p < pairs.size()) {
+    const auto& pr = pairs[p];
+    if (col_upper[pr.second] <= feastol) return true;
+    return pr.at_upper ? col_lower[pr.first] >= pr.bound_val - feastol
+                       : col_upper[pr.first] <= pr.bound_val + feastol;
+  }
+  const auto& rp = model.bilevel_.row_pairs[p - pairs.size()];
+  if (col_upper[rp.second] <= feastol) return true;
+  return rp.at_upper ? row_lower[rp.first] >= rp.bound_val - feastol
+                     : row_upper[rp.first] <= rp.bound_val + feastol;
+}
+
+bool beers::mip::cutoffCheckIntegersDecide(double inactive_integer_percent) {
+  return inactive_integer_percent >= PairRestartState::kDecidedPercent;
+}
+
+bool beers::mip::cutoffCheckPairsDecide(HighsInt resolved_pairs,
+                                        HighsInt open_pairs) {
+  const double needed =
+      0.01 * PairRestartState::kDecidedPercent * double(open_pairs);
+  return resolved_pairs >= needed;
+}
+
+CutoffCheckVerdict beers::mip::cutoffCheckVerdict(const CutoffCheckInput& in) {
+  if (cutoffCheckPairsDecide(in.resolved_pairs, in.open_pairs))
+    return CutoffCheckVerdict::kDecides;
+  // The restarted root probes only under bilevel_root_probing; without it
+  // the rebuild sees the global domain alone.
+  if (!in.root_probing || in.upper_limit == kHighsInf)
+    return CutoffCheckVerdict::kUndecided;
+  if (in.probe_spent >= HighsMipSolverData::kComplProbeBudget)
+    return CutoffCheckVerdict::kDecides;
+  return CutoffCheckVerdict::kProbe;
+}
+
+// Issue #271.  The incumbent trigger fires on a share of the gap; whether
+// the better incumbent's cutoff changes the model is a separate question.
+// Once a rebuild has come back byte-identical and the global domain has not
+// moved past the model's bounds since (cutoffCheckApplies), what a restart
+// can bring is what the incumbent's cutoff resolves: the root probe under
+// it, and the pairs the global domain has resolved.  The probe pass below is the one the
+// restarted root would run, on the global domain instead of the rebuilt
+// model (restart_policy.md has the measured agreement).  It is a probe pass
+// like the root's: admitted while the probes' cumulative budget
+// (kComplProbeBudget) lasts and booked to it, so a solve's check passes cost
+// at most that budget plus one pass.  Without the budget the check cannot
+// look, and the restart goes ahead as without the check.
+bool HighsMipSolverData::incumbentCutoffDecides() {
+  pair_restart_.clearCheck();
+  if (beers::mip::cutoffCheckIntegersDecide(percentageInactiveIntegers())) {
+    pair_restart_.check_open_pairs = -1;
+    return true;
+  }
+  const HighsLp& model = *mipsolver.model_;
+  const size_t num_pairs =
+      model.bilevel_.pairs.size() + model.bilevel_.row_pairs.size();
+  std::vector<size_t> open;
+  open.reserve(num_pairs);
+  for (size_t p = 0; p < num_pairs; ++p)
+    if (!pairResolvedUnder(model, p, model.col_lower_, model.col_upper_,
+                           model.row_lower_, model.row_upper_, feastol))
+      open.push_back(p);
+  pair_restart_.check_open_pairs = (HighsInt)open.size();
+  if (open.empty()) return false;
+  HighsDomain dom(getDomain());
+  auto countResolved = [&]() {
+    HighsInt n = 0;
+    for (size_t p : open)
+      if (pairResolvedUnder(model, p, dom.col_lower_, dom.col_upper_,
+                            dom.row_lower_, dom.row_upper_, feastol))
+        ++n;
+    return n;
+  };
+  const HighsInt resolved_globally = countResolved();
+  pair_restart_.check_decided_pairs = resolved_globally;
+  const bool det_budget = ::beers::util::det_effort() &&
+                          mipsolver.model_->bilevel_.from_bilevel_driver();
+  CutoffCheckInput in;
+  in.open_pairs = pair_restart_.check_open_pairs;
+  in.resolved_pairs = pair_restart_.check_decided_pairs;
+  in.root_probing = mipsolver.options_mip_->bilevel_root_probing;
+  in.upper_limit = upper_limit;
+  in.probe_spent = det_budget
+                       ? compl_probe_.total_effort
+                       : compl_probe_.total_time + pair_restart_.check_wall;
+  const CutoffCheckVerdict verdict = beers::mip::cutoffCheckVerdict(in);
+  if (verdict != CutoffCheckVerdict::kProbe)
+    return verdict == CutoffCheckVerdict::kDecides;
+  const double t0 = mipsolver.timer_.read();
+  const double lp_work0 = compl_probe_.lp ? compl_probe_.lp->effort() : 0.0;
+  const auto prop_work0 = dom.getPropWork();
+  if (compl_probe_.lp) compl_probe_.lp->setObjectiveLimit(upper_limit);
+  const std::vector<size_t> order = complementarityProbeOrder();
+  std::atomic<bool> no_cancel{false};
+  beers::mip::ProbePassConfig cfg;
+  cfg.count_only = true;
+  cfg.deadline = mipsolver.options_mip_->time_limit;
+  const bool proved =
+      beers::mip::ProbePass(*this, dom, compl_probe_.lp.get(), upper_limit,
+                            order, complProbeStallLimit(num_pairs), no_cancel,
+                            pair_restart_.check_decisions, cfg,
+                            beers::mip::ProbePassOutputs())
+          .run();
+  if (det_budget)
+    compl_probe_.total_effort +=
+        ((compl_probe_.lp ? compl_probe_.lp->effort() - lp_work0 : 0.0) +
+         double(dom.getPropWork() - prop_work0)) /
+        ::beers::util::det_ticks_per_sec();
+  // The wall time stays out of compl_probe_.total_time (the report's root
+  // line): the pass runs in the tree.  It counts against the wall budget through
+  // pair_restart_.check_wall.
+  pair_restart_.check_time = mipsolver.timer_.read() - t0;
+  pair_restart_.check_wall += pair_restart_.check_time;
+  if (!proved && !dom.infeasible() && !pair_restart_.check_decisions.empty())
+    dom.propagate();
+  if (proved || dom.infeasible()) {
+    pair_restart_.check_proved = true;
+    pair_restart_.check_decided_pairs = pair_restart_.check_open_pairs;
+    pair_restart_.check_probe_pairs =
+        pair_restart_.check_open_pairs - resolved_globally;
+    return true;
+  }
+  pair_restart_.check_decided_pairs = countResolved();
+  pair_restart_.check_probe_pairs =
+      pair_restart_.check_decided_pairs - resolved_globally;
+  return beers::mip::cutoffCheckPairsDecide(
+      pair_restart_.check_decided_pairs, pair_restart_.check_open_pairs);
+}
+
+bool HighsMipSolverData::restartAllowed() const {
+  if (!mipsolver.options_mip_->mip_allow_restart) return false;
+  // A previous restart's rebuild came back byte-identical (pair-carrying
+  // models only): further level-triggered rebuilds from this state are dry
+  // and the level-based trigger would re-fire them forever.  See
+  // PairRestartState::rebuild_stalled.
+  if (pair_restart_.rebuild_stalled) return false;
+  // Pure complementarity model: no stock restart triggers (root fixing-rate
+  // or tree huge-tree / vote).  Measured on the current code they almost
+  // only fire at the root, where we usually already hold the optimum, and
+  // do not pay; the one restart path for these models is the incumbent
+  // trigger, pairIncumbentRestartDue.  MIP-LP models (numintegercols > 0)
+  // keep stock behavior.  (measurements: docs/restart_policy.md)
+  if (isPurePairModel()) return false;
+  // The former bound-pair soundness quarantine (no restarts while bound-aware
+  // column pairs are present) is retired: its trigger was root-caused to
+  // implication RECORDING (row-bound stack entries harvested as column
+  // bounds, now filtered in computeImplications), not the restart machinery.
+  // (incident history: docs/restart_policy.md)
+  return true;
+}
+
+namespace beers {
+namespace mip {
+
+// The driver marker rides along for the same reason as the pairs: losing
+// it would flip the log back to stock HiGHS shape mid-run on exactly the
+// models that restart most -- the binarized exact-SD ones.
+RestartAnnotations::RestartAnnotations(HighsLp& model)
+    : pairs(std::move(model.bilevel_.pairs)),
+      row_pairs(std::move(model.bilevel_.row_pairs)),
+      sd_template(std::move(model.bilevel_.sd_template)),
+      from_driver(model.bilevel_.from_driver) {}
+
+// The B&B LP relaxation clears bilevel_.pairs and bilevel_.row_pairs (it
+// only stores LP structure).  Restoring both keeps runMipPresolve() skipping
+// presolve, preventing it from treating this as a plain LP, and keeps the
+// restarted presolve round protecting pair members (without the row pairs
+// it would drop LL rows as redundant and silently lose their
+// complementarity).  Cut rows are appended after the model rows, so the row
+// indices stay valid.  The SD template is restored for the same reason; it
+// is re-derived from the original model by remapSdTemplate either way, so
+// restoring it is harmless.
+void RestartAnnotations::restore(HighsLp& model) {
+  model.bilevel_.pairs = std::move(pairs);
+  model.bilevel_.row_pairs = std::move(row_pairs);
+  model.bilevel_.sd_template = std::move(sd_template);
+  model.bilevel_.from_driver = from_driver;
+}
+
+// Bounds and matrix values are part of the signature (by copy) because a
+// rebuild can tighten a bound without touching any dimension or pair count,
+// and the probe pass after such a rebuild has new material: dims alone would
+// call it "unchanged" and suppress that pass.  A spurious
+// "changed" (e.g. from a permuted but equal matrix) merely re-arms the
+// probe, which is the safe direction.
+RestartRebuildCheck::Signature RestartRebuildCheck::signature(
+    const HighsLp& lp) {
+  return std::make_tuple(lp.num_row_, lp.num_col_, lp.a_matrix_.numNz(),
+                         lp.bilevel_.pairs.size(),
+                         lp.bilevel_.row_pairs.size(), lp.col_lower_,
+                         lp.col_upper_, lp.row_lower_, lp.row_upper_,
+                         lp.a_matrix_.value_);
+}
+
+}  // namespace mip
+}  // namespace beers
+
+// Taken before performRestart's re-presolve.  The [pair-restart] rebuild
+// line reports the model size before and after every rebuild of a
+// pair-carrying model (whichever trigger fired); pair-free models skip the
+// bookkeeping entirely.  The signature of the model the restart replaces
+// decides whether the follow-up probe pass may re-arm (compl_probe_.rearm):
+// an unchanged rebuild means an unchanged domain and cutoff, so the pass
+// would be provably dry.  Both signature consumers (compl_probe_.rearm,
+// pair_restart_.rebuild_stalled) are pair-model machinery; pair-free
+// models skip the O(nnz) bound/value deep copies entirely.
+beers::mip::RestartRebuildCheck HighsMipSolverData::restartRebuildCheck()
+    const {
+  beers::mip::RestartRebuildCheck check;
+  check.pair_diag = !mipsolver.submip &&
+                    mipsolver.model_->bilevel_.hasComplementarityPairs();
+  check.nodes = num_nodes;
+  if (check.pair_diag) {
+    check.cols0 = presolvedModel.num_col_;
+    check.rows0 = presolvedModel.num_row_;
+    check.nnz0 = presolvedModel.a_matrix_.numNz();
+    check.pairs0 = mipsolver.model_->bilevel_.pairs.size();
+    check.rpairs0 = mipsolver.model_->bilevel_.row_pairs.size();
+  }
+  check.signature_needed = presolvedModel.bilevel_.hasComplementarityPairs();
+  if (check.signature_needed)
+    check.prev_signature =
+        beers::mip::RestartRebuildCheck::signature(presolvedModel);
+  return check;
+}
+
+// After performRestart's re-presolve and root finalization: the probe
+// pass's re-arm, the stall of the restart trigger and the rebuild line.
+void HighsMipSolverData::concludeRestartRebuild(
+    const beers::mip::RestartRebuildCheck& check) {
+  // Unchanged rebuild -> the post-restart probe pass would re-probe the
+  // same pairs at the same cutoff and find nothing; tell runSetup not to
+  // re-arm it. Any change (dims, nonzeros, pair counts) keeps the re-arm.
+  const bool rebuild_unchanged =
+      check.signature_needed &&
+      beers::mip::RestartRebuildCheck::signature(presolvedModel) ==
+          check.prev_signature;
+  compl_probe_.rearm = !rebuild_unchanged;
+  // An unchanged rebuild also stalls the restart trigger itself: the
+  // fixing-rate level that fired this restart is untouched by a no-op
+  // rebuild, so the next check re-fires on the same state, forever (see
+  // PairRestartState::rebuild_stalled).  Scoped to pair-carrying models:
+  // the churn is driven by pair machinery (pair resolutions and pinned
+  // members that presolve cannot bake into the rebuild), and stock MIP
+  // behavior must not change on pair-free models.
+  if (rebuild_unchanged &&
+      mipsolver.model_->bilevel_.hasComplementarityPairs())
+    pair_restart_.rebuild_stalled = true;
+  if (check.pair_diag)
+    highsLogUser(
+        mipsolver.options_mip_->log_options, HighsLogType::kInfo,
+        "[pair-restart] #%d at node %lld: cols %d->%d "
+        "rows %d->%d nnz %d->%d pairs %zu->%zu row-pairs %zu->%zu%s\n",
+        (int)numRestarts, (long long)check.nodes, (int)check.cols0,
+        (int)presolvedModel.num_col_, (int)check.rows0,
+        (int)presolvedModel.num_row_, (int)check.nnz0,
+        (int)presolvedModel.a_matrix_.numNz(), check.pairs0,
+        mipsolver.model_->bilevel_.pairs.size(), check.rpairs0,
+        mipsolver.model_->bilevel_.row_pairs.size(),
+        mipsolver.modelstatus_ != HighsModelStatus::kNotset
+            ? " (solved by the restart presolve)"
+            : (rebuild_unchanged ? " (unchanged)" : ""));
+}

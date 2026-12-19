@@ -2,16 +2,14 @@ set(include_dirs
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/extern>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>
   # Also the root through which #include "../extern/pdqsort/pdqsort.h" in
-  # forked and Beers files resolves (third_party/highs/extern/pdqsort).
+  # Beers files resolves (third_party/highs/extern/pdqsort).
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs>
-  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/beers/forked>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/io>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/ipm>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/ipm/ipx>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/ipm/basiclu>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/lp_data>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/mip>
-  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/beers/forked/mip>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/model>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/parallel>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/presolve>
@@ -219,68 +217,68 @@ set(highs_sources
     ../third_party/highs/highs/mip/HighsConflictPool.cpp
     ../third_party/highs/highs/mip/HighsCutGeneration.cpp
     ../third_party/highs/highs/mip/HighsCutPool.cpp
-    ../beers/forked/mip/CutSafety.cpp
-    ../beers/forked/mip/HighsDebugSol.cpp
-    ../beers/mip/DebugSolMembers.cpp
-    ../beers/forked/mip/HighsDomain.cpp
-    ../beers/mip/DomainMembers.cpp
+    ../beers/bnb/CutSafety.cpp
+    ../beers/bnb/HighsDebugSol.cpp
+    ../beers/bnb/DebugSolMembers.cpp
+    ../beers/bnb/HighsDomain.cpp
+    ../beers/bnb/DomainMembers.cpp
     ../third_party/highs/highs/mip/HighsDynamicRowMatrix.cpp
     ../third_party/highs/highs/mip/HighsFeasibilityJump.cpp
     ../third_party/highs/highs/mip/HighsGFkSolve.cpp
     ../third_party/highs/highs/mip/HighsImplications.cpp
     ../third_party/highs/highs/mip/HighsLpAggregator.cpp
-    ../beers/forked/mip/HighsLpRelaxation.cpp
-    ../beers/mip/LpRelaxationFace.cpp
-    ../beers/mip/LpRelaxationMembers.cpp
-    ../beers/mip/LpRelaxationRootRace.cpp
-    ../beers/forked/mip/HighsMipSolver.cpp
-    ../beers/mip/MipSolverMembers.cpp
-    ../beers/forked/mip/HighsMipSolverData.cpp
-    ../beers/mip/MipSolverDataCertify.cpp
-    ../beers/mip/MipSolverDataExternal.cpp
-    ../beers/mip/MipSolverDataMemory.cpp
-    ../beers/mip/MipSolverDataPairs.cpp
-    ../beers/mip/PairModelView.cpp
-    ../beers/mip/PairValuation.cpp
-    ../beers/mip/MipSolverDataProbe.cpp
-    ../beers/mip/ProbePass.cpp
-    ../beers/mip/RootProbe.cpp
-    ../beers/mip/MipSolverDataRemap.cpp
-    ../beers/mip/MipSolverDataRestart.cpp
-    ../beers/mip/MipSolverDataRoot.cpp
-    ../beers/mip/MipSolverDataTreeSnapshot.cpp
-    ../beers/mip/MipSolverDataWork.cpp
-    ../beers/forked/mip/HighsMipWorker.cpp
-    ../beers/mip/MipWorkerMembers.cpp
-    ../beers/mip/TreeSearchDriver.cpp
-    ../beers/mip/AsyncTreeSearch.cpp
+    ../beers/bnb/HighsLpRelaxation.cpp
+    ../beers/bnb/LpRelaxationFace.cpp
+    ../beers/bnb/LpRelaxationMembers.cpp
+    ../beers/bnb/LpRelaxationRootRace.cpp
+    ../beers/bnb/HighsMipSolver.cpp
+    ../beers/bnb/MipSolverMembers.cpp
+    ../beers/bnb/HighsMipSolverData.cpp
+    ../beers/bnb/MipSolverDataCertify.cpp
+    ../beers/bnb/MipSolverDataExternal.cpp
+    ../beers/bnb/MipSolverDataMemory.cpp
+    ../beers/bnb/MipSolverDataPairs.cpp
+    ../beers/bnb/PairModelView.cpp
+    ../beers/bnb/PairValuation.cpp
+    ../beers/bnb/MipSolverDataProbe.cpp
+    ../beers/bnb/ProbePass.cpp
+    ../beers/bnb/RootProbe.cpp
+    ../beers/bnb/MipSolverDataRemap.cpp
+    ../beers/bnb/MipSolverDataRestart.cpp
+    ../beers/bnb/MipSolverDataRoot.cpp
+    ../beers/bnb/MipSolverDataTreeSnapshot.cpp
+    ../beers/bnb/MipSolverDataWork.cpp
+    ../beers/bnb/HighsMipWorker.cpp
+    ../beers/bnb/MipWorkerMembers.cpp
+    ../beers/bnb/TreeSearchDriver.cpp
+    ../beers/bnb/AsyncTreeSearch.cpp
     ../third_party/highs/highs/mip/HighsModkSeparator.cpp
-    ../beers/forked/mip/HighsNodeQueue.cpp
-    ../beers/mip/NodeQueueMembers.cpp
+    ../beers/bnb/HighsNodeQueue.cpp
+    ../beers/bnb/NodeQueueMembers.cpp
     ../third_party/highs/highs/mip/HighsObjectiveFunction.cpp
     ../third_party/highs/highs/mip/HighsPathSeparator.cpp
     ../third_party/highs/highs/mip/HighsPrimalHeuristics.cpp
-    ../beers/mip/RootPrimal.cpp
+    ../beers/bnb/RootPrimal.cpp
     ../third_party/highs/highs/mip/HighsPseudocost.cpp
     ../third_party/highs/highs/mip/HighsRedcostFixing.cpp
-    ../beers/forked/mip/HighsSearch.cpp
-    ../beers/mip/SearchMembers.cpp
-    ../beers/forked/mip/HighsSeparation.cpp
-    ../beers/mip/SeparationMembers.cpp
-    ../beers/mip/SeparationDiagnostics.cpp
+    ../beers/bnb/HighsSearch.cpp
+    ../beers/bnb/SearchMembers.cpp
+    ../beers/bnb/HighsSeparation.cpp
+    ../beers/bnb/SeparationMembers.cpp
+    ../beers/bnb/SeparationDiagnostics.cpp
     ../third_party/highs/highs/mip/HighsSeparator.cpp
     ../third_party/highs/highs/mip/HighsTableauSeparator.cpp
-    ../beers/mip/ComplementarityBranching.cpp
-    ../beers/mip/ComplementarityCuts.cpp
-    ../beers/mip/LambdaCleanup.cpp
-    ../beers/mip/LambdaCleanupTrace.cpp
-    ../beers/mip/LambdaProbe.cpp
-    ../beers/mip/PairRestartCheck.cpp
-    ../beers/mip/PairRestartState.cpp
-    ../beers/mip/SdRootAggregate.cpp
-    ../beers/mip/SdCapBoundCuts.cpp
+    ../beers/bnb/ComplementarityBranching.cpp
+    ../beers/bnb/ComplementarityCuts.cpp
+    ../beers/bnb/LambdaCleanup.cpp
+    ../beers/bnb/LambdaCleanupTrace.cpp
+    ../beers/bnb/LambdaProbe.cpp
+    ../beers/bnb/PairRestartCheck.cpp
+    ../beers/bnb/PairRestartState.cpp
+    ../beers/bnb/SdRootAggregate.cpp
+    ../beers/bnb/SdCapBoundCuts.cpp
     ../beers/node/cut_handover.cpp
-    ../beers/mip/default_node_relaxation.cpp
+    ../beers/bnb/default_node_relaxation.cpp
     ../beers/node/node_relaxation_registry.cpp
     ../third_party/highs/highs/mip/HighsTransformedLp.cpp
     ../beers/core/bilevel_greedy.cpp
@@ -462,73 +460,73 @@ set(highs_headers
     ../third_party/highs/highs/mip/HighsConflictPool.h
     ../third_party/highs/highs/mip/HighsCutGeneration.h
     ../third_party/highs/highs/mip/HighsCutPool.h
-    ../beers/forked/mip/CutSafety.h
-    ../beers/forked/mip/CutSense.h
-    ../beers/forked/mip/HighsDebugSol.h
-    ../beers/forked/mip/HighsDomain.h
+    ../beers/bnb/CutSafety.h
+    ../beers/bnb/CutSense.h
+    ../beers/bnb/HighsDebugSol.h
+    ../beers/bnb/HighsDomain.h
     ../third_party/highs/highs/mip/HighsDomainChange.h
     ../third_party/highs/highs/mip/HighsDynamicRowMatrix.h
     ../third_party/highs/highs/mip/HighsGFkSolve.h
     ../third_party/highs/highs/mip/HighsImplications.h
     ../third_party/highs/highs/mip/HighsLpAggregator.h
-    ../beers/forked/mip/HighsLpRelaxation.h
-    ../beers/forked/mip/HighsMipSolver.h
-    ../beers/forked/mip/HighsMipSolverData.h
-    ../beers/forked/mip/HighsMipWorker.h
-    ../beers/mip/TreeSearchDriver.h
-    ../beers/mip/AsyncTreeSearch.h
-    ../beers/mip/PairRestartCheck.h
+    ../beers/bnb/HighsLpRelaxation.h
+    ../beers/bnb/HighsMipSolver.h
+    ../beers/bnb/HighsMipSolverData.h
+    ../beers/bnb/HighsMipWorker.h
+    ../beers/bnb/TreeSearchDriver.h
+    ../beers/bnb/AsyncTreeSearch.h
+    ../beers/bnb/PairRestartCheck.h
     ../third_party/highs/highs/mip/HighsModkSeparator.h
-    ../beers/forked/mip/HighsNodeQueue.h
+    ../beers/bnb/HighsNodeQueue.h
     ../third_party/highs/highs/mip/HighsObjectiveFunction.h
     ../third_party/highs/highs/mip/HighsPathSeparator.h
     ../third_party/highs/highs/mip/HighsPrimalHeuristics.h
     ../third_party/highs/highs/mip/HighsPseudocost.h
     ../third_party/highs/highs/mip/HighsRedcostFixing.h
-    ../beers/forked/mip/HighsSearch.h
-    ../beers/forked/mip/HighsSeparation.h
+    ../beers/bnb/HighsSearch.h
+    ../beers/bnb/HighsSeparation.h
     ../third_party/highs/highs/mip/HighsSeparator.h
     ../third_party/highs/highs/mip/HighsTableauSeparator.h
-    ../beers/mip/ComplementarityBranching.h
-    ../beers/mip/ComplementarityCuts.h
-    ../beers/mip/ComplementarityPairValue.h
-    ../beers/mip/ComplProbeSettings.h
-    ../beers/mip/ComplProbeState.h
-    ../beers/mip/CutGlobalizeState.h
-    ../beers/mip/LambdaCleanup.h
-    ../beers/mip/LambdaCleanupTrace.h
-    ../beers/mip/LambdaProbe.h
-    ../beers/mip/PairModelView.h
-    ../beers/mip/PairValuation.h
-    ../beers/mip/PairRestartState.h
-    ../beers/mip/RepairLp.h
-    ../beers/mip/RootPrimalState.h
-    ../beers/mip/SdRootState.h
-    ../beers/mip/UserSolutionState.h
-    ../beers/mip/SdRootAggregate.h
-    ../beers/mip/MipHeuristicHook.h
-    ../beers/mip/ComplementarityPairCheck.h
-    ../beers/mip/DeferredSolution.h
-    ../beers/mip/FaceLaneState.h
-    ../beers/mip/FreeSideState.h
-    ../beers/mip/ComplPropagationQueue.h
-    ../beers/mip/LpRelaxationScratch.h
-    ../beers/mip/LpSolvePurpose.h
-    ../beers/mip/ProbeChainState.h
-    ../beers/mip/RelaxationSolveSettings.h
-    ../beers/mip/RootLpState.h
-    ../beers/mip/SharedWriteState.h
-    ../beers/mip/Forward.h
-    ../beers/mip/MipCounters.h
-    ../beers/mip/MipDisplay.h
-    ../beers/mip/MipLimits.h
-    ../beers/mip/MipSolverDataTypes.h
-    ../beers/mip/ProbePass.h
-    ../beers/mip/ProbeSideThread.h
-    ../beers/mip/RootProbe.h
-    ../beers/mip/SeparationDiagnostics.h
-    ../beers/mip/SolveWork.h
-    ../beers/mip/root_primal.hpp
+    ../beers/bnb/ComplementarityBranching.h
+    ../beers/bnb/ComplementarityCuts.h
+    ../beers/bnb/ComplementarityPairValue.h
+    ../beers/bnb/ComplProbeSettings.h
+    ../beers/bnb/ComplProbeState.h
+    ../beers/bnb/CutGlobalizeState.h
+    ../beers/bnb/LambdaCleanup.h
+    ../beers/bnb/LambdaCleanupTrace.h
+    ../beers/bnb/LambdaProbe.h
+    ../beers/bnb/PairModelView.h
+    ../beers/bnb/PairValuation.h
+    ../beers/bnb/PairRestartState.h
+    ../beers/bnb/RepairLp.h
+    ../beers/bnb/RootPrimalState.h
+    ../beers/bnb/SdRootState.h
+    ../beers/bnb/UserSolutionState.h
+    ../beers/bnb/SdRootAggregate.h
+    ../beers/bnb/MipHeuristicHook.h
+    ../beers/bnb/ComplementarityPairCheck.h
+    ../beers/bnb/DeferredSolution.h
+    ../beers/bnb/FaceLaneState.h
+    ../beers/bnb/FreeSideState.h
+    ../beers/bnb/ComplPropagationQueue.h
+    ../beers/bnb/LpRelaxationScratch.h
+    ../beers/bnb/LpSolvePurpose.h
+    ../beers/bnb/ProbeChainState.h
+    ../beers/bnb/RelaxationSolveSettings.h
+    ../beers/bnb/RootLpState.h
+    ../beers/bnb/SharedWriteState.h
+    ../beers/bnb/Forward.h
+    ../beers/bnb/MipCounters.h
+    ../beers/bnb/MipDisplay.h
+    ../beers/bnb/MipLimits.h
+    ../beers/bnb/MipSolverDataTypes.h
+    ../beers/bnb/ProbePass.h
+    ../beers/bnb/ProbeSideThread.h
+    ../beers/bnb/RootProbe.h
+    ../beers/bnb/SeparationDiagnostics.h
+    ../beers/bnb/SolveWork.h
+    ../beers/bnb/root_primal.hpp
     ../beers/node/cut_handover.h
     ../beers/node/default_node_relaxation.h
     ../beers/node/node_relaxation.h
@@ -691,11 +689,11 @@ set(beers_public_headers
     ../beers/core/kkt_reformulation.h
     ../beers/data/instance_data.h
     ../beers/data/file_handling.hpp
-    ../beers/mip/ComplementarityBranching.h
+    ../beers/bnb/ComplementarityBranching.h
     ../beers/node/node_relaxation.h
     ../beers/node/node_relaxation_registry.h
     ../beers/node/default_node_relaxation.h
-    ../beers/mip/MipHeuristicHook.h
+    ../beers/bnb/MipHeuristicHook.h
     ../beers/padm/relaxation_mode.h
     ../beers/util/log_layout.hpp
   )
@@ -721,37 +719,48 @@ set(beers_support_headers
     ../beers/lp_iface/BeersObjectLp.h
     ../beers/lp_iface/LpRouteTally.h
     ../beers/lp_iface/LpSolverTypes.h
-    ../beers/mip/ComplProbeState.h
-    ../beers/mip/ComplementarityPairCheck.h
-    ../beers/mip/ComplementarityPairValue.h
-    ../beers/mip/CutGlobalizeState.h
-    ../beers/mip/DeferredSolution.h
-    ../beers/mip/FaceLaneState.h
-    ../beers/mip/FreeSideState.h
-    ../beers/mip/ComplPropagationQueue.h
-    ../beers/mip/LpRelaxationScratch.h
-    ../beers/mip/LpSolvePurpose.h
-    ../beers/mip/ProbeChainState.h
-    ../beers/mip/RelaxationSolveSettings.h
-    ../beers/mip/RootLpState.h
-    ../beers/mip/SharedWriteState.h
-    ../beers/mip/Forward.h
-    ../beers/mip/LambdaCleanup.h
-    ../beers/mip/LambdaProbe.h
-    ../beers/mip/PairModelView.h
-    ../beers/mip/PairValuation.h
-    ../beers/mip/MipCounters.h
-    ../beers/mip/MipDisplay.h
-    ../beers/mip/MipLimits.h
-    ../beers/mip/MipSolverDataTypes.h
-    ../beers/mip/PairRestartState.h
-    ../beers/mip/ProbeSideThread.h
-    ../beers/mip/RepairLp.h
-    ../beers/mip/RootPrimalState.h
-    ../beers/mip/SdRootState.h
-    ../beers/mip/SeparationDiagnostics.h
-    ../beers/mip/SolveWork.h
-    ../beers/mip/UserSolutionState.h
+    ../beers/bnb/CutSafety.h
+    ../beers/bnb/CutSense.h
+    ../beers/bnb/HighsDebugSol.h
+    ../beers/bnb/HighsDomain.h
+    ../beers/bnb/HighsLpRelaxation.h
+    ../beers/bnb/HighsMipSolver.h
+    ../beers/bnb/HighsMipSolverData.h
+    ../beers/bnb/HighsMipWorker.h
+    ../beers/bnb/HighsNodeQueue.h
+    ../beers/bnb/HighsSearch.h
+    ../beers/bnb/HighsSeparation.h
+    ../beers/bnb/ComplProbeState.h
+    ../beers/bnb/ComplementarityPairCheck.h
+    ../beers/bnb/ComplementarityPairValue.h
+    ../beers/bnb/CutGlobalizeState.h
+    ../beers/bnb/DeferredSolution.h
+    ../beers/bnb/FaceLaneState.h
+    ../beers/bnb/FreeSideState.h
+    ../beers/bnb/ComplPropagationQueue.h
+    ../beers/bnb/LpRelaxationScratch.h
+    ../beers/bnb/LpSolvePurpose.h
+    ../beers/bnb/ProbeChainState.h
+    ../beers/bnb/RelaxationSolveSettings.h
+    ../beers/bnb/RootLpState.h
+    ../beers/bnb/SharedWriteState.h
+    ../beers/bnb/Forward.h
+    ../beers/bnb/LambdaCleanup.h
+    ../beers/bnb/LambdaProbe.h
+    ../beers/bnb/PairModelView.h
+    ../beers/bnb/PairValuation.h
+    ../beers/bnb/MipCounters.h
+    ../beers/bnb/MipDisplay.h
+    ../beers/bnb/MipLimits.h
+    ../beers/bnb/MipSolverDataTypes.h
+    ../beers/bnb/PairRestartState.h
+    ../beers/bnb/ProbeSideThread.h
+    ../beers/bnb/RepairLp.h
+    ../beers/bnb/RootPrimalState.h
+    ../beers/bnb/SdRootState.h
+    ../beers/bnb/SeparationDiagnostics.h
+    ../beers/bnb/SolveWork.h
+    ../beers/bnb/UserSolutionState.h
     ../beers/presolve/ComplementarityPresolveCounts.h
     ../beers/presolve/ComplPresolveState.h
     ../beers/presolve/HighsPostsolveStack.h

@@ -20,7 +20,7 @@
 #include <utility>
 #include <vector>
 
-#include "beers/mip/MipHeuristicHook.h"
+#include "beers/bnb/MipHeuristicHook.h"
 
 namespace beers { namespace core {
   struct HeuristicResults

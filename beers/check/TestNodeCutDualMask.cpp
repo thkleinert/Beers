@@ -1,7 +1,7 @@
 // A follower equality can have a free dual which is not in any pair.
 // It must never be handed to a relaxation that accepts only primal cuts.
 #include "TestUtil.hpp"
-#include "beers/mip/LambdaCleanup.h"
+#include "beers/bnb/LambdaCleanup.h"
 #include "beers/node/cut_handover.h"
 #include "beers/lp_data/HighsLp.h"
 

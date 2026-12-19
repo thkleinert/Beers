@@ -57,12 +57,12 @@
 #include <vector>
 
 #include "beers/lp_data/Highs.h"
-#include "beers/mip/ProbePass.h"
+#include "beers/bnb/ProbePass.h"
 #include "TestUtil.hpp"
-#include "mip/HighsDomain.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/HighsMipSolverData.h"
 
 namespace {
 using beers_test::check;
