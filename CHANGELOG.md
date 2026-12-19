@@ -1288,6 +1288,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- `beers_interKP-400-100-5-5_miplp_j4_incumbent_restart` no longer depends
+  on thread timing (issue #491): the test turns off the root probe's
+  parallel pass, whose own threads made the trees after each restart vary,
+  and runs at seed 17, where the trigger fires at a pause.
 - The structural backlog (`beers/docs/internal/refactoring_backlog.md`)
   lists four closed items no more: `beers/data` in the kernel's include
   cycle, the two layers of `beers/lp_iface`, the bilevel types nested in
