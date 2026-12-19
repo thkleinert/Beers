@@ -741,14 +741,14 @@ option set of its process to `highs` through
 `beers::set_simplex_solver_process_default`. The same unit
 tests run against the engine with `unit_tests --simplex-solver beers-lp`
 (ctest `beers_lp_conformance_highs_suite`, label `beers_lp_conformance`):
-of the 259 cases of `unit_tests`, 251 conform (the 15 ray cases: 12). The
+of the 247 cases of `unit_tests`, 240 conform (the 15 ray cases: 12). The
 project's own Catch cases (the object-LP cases, the engine's services and
 implementation-neutral forms, `[beers_simplex_services]`,
-`[beers_simplex_neutral]`) are the 100 cases of `beers-unit-tests`
+`[beers_simplex_neutral]`) are the 108 cases of `beers-unit-tests`
 (`beers/check/`), whose runner `beers/check/BeersTestMain.cpp` pins the
 simplex solver the same way; ctest `beers_unit_tests` runs them under
-`highs`, `beers_unit_tests_beers_lp` (label `beers_lp_conformance`) 98 of
-them under the engine. The 10 left out of the two engine runs assert what
+`highs`, `beers_unit_tests_beers_lp` (label `beers_lp_conformance`) 106 of
+them under the engine. The 9 left out of the two engine runs assert what
 only the built-in does, each with the assertion that fails under the
 engine:
 
@@ -758,7 +758,6 @@ engine:
 | `filereader-edge-cases` | adlittle `simplex_iteration_count == 87` | 97 |
 | `check-set-lp-solution` | from the saved optimal solution fewer iterations than from scratch (98 < 97) | the basis the object builds from the solution (`basisForSolution`) is completed by the engine's factor, not the built-in's, and the engine takes about as many iterations from it as from scratch (adlittle 98 against 97); the answer is optimal with the same objective |
 | `get-fixed-lp` | the fixed LP from the retained MIP solution in 0 iterations | 4, from the engine's completion of the same basis |
-| `user-small-cost-scale` | the slack vertex `(0, 0)` with costs scaled by `2^-30` | `(40, 20)`, the vertex of the unscaled optimum; both optimal within the dual tolerance of the scaled LP |
 | `Rays` | no immediate dual ray for a primal and dual infeasible LP | the engine proves infeasibility with its verified ray at once |
 | `Rays-galenet` | the ray satisfies the sign rules of the final basis's statuses | a valid Farkas ray that is not a row of `B^-1` of the final basis |
 | `Rays-464a` | the primal ray known only on the second request | known at once (certified) |
@@ -766,7 +765,7 @@ engine:
 
 The neutral forms (`beers/check/TestBeersSimplexNeutral.cpp`, under both
 simplex solvers) keep what holds for any correct simplex: the answers'
-status and objective (`user-small-cost-scale`, `get-fixed-lp`,
+status and objective (`get-fixed-lp`,
 `check-set-lp-solution`), rays that prove what they claim whichever basis
 they came with (a Farkas test without the basis; `checkPrimalRayValue`).
 The project's `LpIfaceLimits` (the cutoff in the clean-up solve
