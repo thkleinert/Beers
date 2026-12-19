@@ -1850,10 +1850,10 @@ SELFTEST_TREE = {
 }
 
 SELFTEST_ROWS = (
-    "move\tbeers/forked/mip/HighsThing.h\tbeers/search/HighsThing.h\n"
-    "move\tbeers/forked/mip/HighsThing.cpp\tbeers/search/HighsThing.cpp\n"
-    "dir\tbeers/mip\tbeers/search\n"
-    "include\tmip/Old.h\tbeers/search/New.h\n"
+    "move\tbeers/forked/mip/HighsThing.h\tbeers/bnb/HighsThing.h\n"
+    "move\tbeers/forked/mip/HighsThing.cpp\tbeers/bnb/HighsThing.cpp\n"
+    "dir\tbeers/mip\tbeers/bnb\n"
+    "include\tmip/Old.h\tbeers/bnb/New.h\n"
     "token\tHighsThing\tThing\n"
     "token\tHighsThingData\tThingData\n"
     "token\tHighsThingLog\tThingLog\tstrings\n")
@@ -1874,19 +1874,19 @@ SELFTEST_PATCH = (
     "+// see beers/forked/mip/HighsThing.h\n")
 
 SELFTEST_PATCH_WANT = (
-    "diff --git a/beers/search/HighsThing.cpp b/beers/search/HighsThing.cpp\n"
-    "--- a/beers/search/HighsThing.cpp\n"
-    "+++ b/beers/search/HighsThing.cpp\n"
+    "diff --git a/beers/bnb/HighsThing.cpp b/beers/bnb/HighsThing.cpp\n"
+    "--- a/beers/bnb/HighsThing.cpp\n"
+    "+++ b/beers/bnb/HighsThing.cpp\n"
     "@@ -1,2 +1,2 @@\n"
-    ' #include "beers/search/HighsThing.h"\n'
+    ' #include "beers/bnb/HighsThing.h"\n'
     "-Thing a;\n"
     "+ThingData a;\n"
-    "diff --git a/beers/search/Helper.h b/beers/search/Helper.h\n"
-    "--- a/beers/search/Helper.h\n"
-    "+++ b/beers/search/Helper.h\n"
+    "diff --git a/beers/bnb/Helper.h b/beers/bnb/Helper.h\n"
+    "--- a/beers/bnb/Helper.h\n"
+    "+++ b/beers/bnb/Helper.h\n"
     "@@ -1 +1,2 @@\n"
     " class Thing;\n"
-    "+// see beers/search/HighsThing.h\n")
+    "+// see beers/bnb/HighsThing.h\n")
 
 
 def self_test():
@@ -1955,37 +1955,37 @@ def self_test():
         expect("names: " + out, code == 0)
         have = set(tracked(root))
         expect("move rows move their files",
-               {"beers/search/HighsThing.h", "beers/search/HighsThing.cpp"}
+               {"beers/bnb/HighsThing.h", "beers/bnb/HighsThing.cpp"}
                <= have and "beers/forked/mip/HighsThing.h" not in have)
         expect("the dir row moves its files",
-               {"beers/search/Helper.h", "beers/search/Helper.cpp"} <= have
+               {"beers/bnb/Helper.h", "beers/bnb/Helper.cpp"} <= have
                and not any(p.startswith("beers/mip/") for p in have))
         expect("a moved file's relative include follows",
-               text("beers/search/HighsThing.cpp") ==
-               '#include "beers/search/HighsThing.h"\n'
-               '#include "beers/search/Helper.h"\n')
-        helper = text("beers/search/Helper.cpp")
+               text("beers/bnb/HighsThing.cpp") ==
+               '#include "beers/bnb/HighsThing.h"\n'
+               '#include "beers/bnb/Helper.h"\n')
+        helper = text("beers/bnb/Helper.cpp")
         expect("includes, include rows and tokens in a Beers file: " +
                repr(helper), helper ==
-               '#include "beers/search/Helper.h"\n'
-               '#include "beers/search/HighsThing.h"\n'
-               '#include "beers/search/New.h"\n'
+               '#include "beers/bnb/Helper.h"\n'
+               '#include "beers/bnb/HighsThing.h"\n'
+               '#include "beers/bnb/New.h"\n'
                'const char* a = "HighsThing";\n'
                'const char* b = "ThingLog";\n'
                "Thing* x; ThingData* y; Thing* z; ThingLog* w;\n")
         expect("a vendored include through an include root follows",
                text("third_party/highs/highs/mip/Vend.cpp") ==
-               '#include "beers/search/HighsThing.h"\n'
+               '#include "beers/bnb/HighsThing.h"\n'
                'int f() { return 2; }\nThingData d;\n')
         expect("paths in a build list follow",
-               "../beers/search/HighsThing.cpp\n    ../beers/search/Helper.cpp"
+               "../beers/bnb/HighsThing.cpp\n    ../beers/bnb/Helper.cpp"
                in text("cmake/sources.cmake") and
                "/beers/forked/mip>" in text("cmake/sources.cmake"))
         expect("paths in docs follow", text("beers/docs/notes.md") ==
-               "See beers/search/HighsThing.h and beers/search/Helper.h; "
-               "`beers/search` holds Helper.h.\n")
+               "See beers/bnb/HighsThing.h and beers/bnb/Helper.h; "
+               "`beers/bnb` holds Helper.h.\n")
         expect("the manifest's destination column follows",
-               "highs/mip/HighsThing.h\tbeers/search/HighsThing.h\t"
+               "highs/mip/HighsThing.h\tbeers/bnb/HighsThing.h\t"
                in text(MANIFEST))
         code, out = run("names", "--check")
         expect("names --check after names: " + out, code == 0)
@@ -2006,7 +2006,7 @@ def self_test():
         md = text(VENDORED_MD)
         expect("VENDORED.md: the mechanical renames",
                "| move | `beers/forked/mip/HighsThing.h` | "
-               "`beers/search/HighsThing.h` | 2 |" in md and
+               "`beers/bnb/HighsThing.h` | 2 |" in md and
                "| token | `HighsThing` | `Thing` | 1 |" in md and
                "| token | `HighsThingData` | `ThingData` | 1 |" in md and
                "- `highs/mip/Verb.h`" in md)
@@ -2017,7 +2017,7 @@ def self_test():
         # A vendored include of a Beers header that is no F or N file.
         vend = "third_party/highs/highs/mip/Vend.cpp"
         keep = text(vend)
-        put(vend, keep + '#include "beers/search/Helper.h"\n')
+        put(vend, keep + '#include "beers/bnb/Helper.h"\n')
         code, out = run("check", "--require-base", *upa)
         expect("check fails on a vendored include of a Beers header",
                code == 1 and "vendored file with a beers/ include" in out)
@@ -2037,7 +2037,7 @@ def self_test():
         # A forwarding header at the upstream path of a forked file.
         fwd = "third_party/highs/highs/mip/HighsThing.h"
         put(fwd, '// Forwards to the Beers header.\n'
-                 '#include "beers/search/HighsThing.h"\n')
+                 '#include "beers/bnb/HighsThing.h"\n')
         run_git(root, "add", fwd)
         code, out = run("manifest", *upa)
         expect("manifest: a forwarding header is H", code == 0 and
@@ -2045,7 +2045,7 @@ def self_test():
         expect("records with a forwarding header",
                run("records", *upa)[0] == 0 and
                "- `highs/mip/HighsThing.h` includes "
-               "`beers/search/HighsThing.h`" in text(VENDORED_MD))
+               "`beers/bnb/HighsThing.h`" in text(VENDORED_MD))
         code, out = run("check", "--require-base", *upa)
         expect("check with a forwarding header: " + out, code == 0)
         put(fwd, text(fwd) + "int x;\n")
@@ -2056,12 +2056,12 @@ def self_test():
 
         # A file row in place, after the other rows were applied.
         put(RENAME_MAP, text(RENAME_MAP) +
-            "file\tbeers/search/Helper.h\tbeers/search/Aid.h\n")
+            "file\tbeers/bnb/Helper.h\tbeers/bnb/Aid.h\n")
         code, out = run("names")
         expect("a file row renames in place: " + out, code == 0 and
-               os.path.exists(os.path.join(root, "beers/search/Aid.h")) and
-               '#include "beers/search/Aid.h"' in
-               text("beers/search/Helper.cpp"))
+               os.path.exists(os.path.join(root, "beers/bnb/Aid.h")) and
+               '#include "beers/bnb/Aid.h"' in
+               text("beers/bnb/Helper.cpp"))
 
         # Bad rows.
         for bad in ("file\tbeers/a/X.h\tbeers/b/X.h\n",
