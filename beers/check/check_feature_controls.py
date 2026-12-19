@@ -18,6 +18,8 @@ CTest helper: the feature controls on the beers command line.
     both PADM switches off, a later -P improve both on;
   * -o bilevel_verbose=on gives the verbose log, as -V does, and the later
     of the two settings wins;
+  * the banner's Compl. cuts row shows the node cut frequency with node
+    cuts on (off at 0);
   * an explicit `on` of a parallel control in a one-thread run is a usage
     error, `off` is accepted, and the banner lists the controls that have
     no effect in the run, with the reason;
@@ -327,6 +329,19 @@ for args in (["-P", "off"], ["-o", "bilevel_padm_node=off"]):
     quiet = run(args + ["-o", "bilevel_padm_node_frequency=7"], verbose=False)
     assert re.search(r"^  Notice +bilevel_padm_node_frequency=7 has no effect "
                      r"\(node PADM off\)$", quiet, re.M), quiet
+# The Compl. cuts row shows the cut frequency in use; frequency 0 adds no
+# cut separator.
+assert re.search(r"^  Compl. cuts +root, freq 1$", run([], verbose=False), re.M)
+# Root separation runs at any frequency of at least 1: with root cuts only
+# the row keeps freq 1; with node cuts it shows the node frequency.
+quiet = run(["-o", "bilevel_complementarity_cut_frequency=3"], verbose=False)
+assert re.search(r"^  Compl. cuts +root, freq 1$", quiet, re.M), quiet
+quiet = run(["-C", "node", "-o", "bilevel_complementarity_cut_frequency=3"], verbose=False)
+assert re.search(r"^  Compl. cuts +node, freq 3$", quiet, re.M), quiet
+quiet = run(["-C", "both", "-o", "bilevel_complementarity_cut_frequency=2"], verbose=False)
+assert re.search(r"^  Compl. cuts +root \+ node, freq 2$", quiet, re.M), quiet
+quiet = run(["-o", "bilevel_complementarity_cut_frequency=0"], verbose=False)
+assert re.search(r"^  Compl. cuts +off$", quiet, re.M), quiet
 quiet = run(["-b", "pseudocost"], verbose=False)
 assert re.search(r"^  Branching +pseudocost, automatic point$", quiet, re.M), quiet
 quiet = run(["-b", "pseudocost", "-o", "bilevel_complementarity_branching_policy=max-product"],

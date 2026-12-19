@@ -118,6 +118,16 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   20 % or more), how the share is measured, at which commit and over which
   files, and the tables of names; `Highs`, `HighsLp` and `HighsOptions` are
   below the threshold.
+- `solver_options.md` lists every option a run can set: the table "HiGHS
+  options added by the fork" every Beers setting with a value and the new
+  table "Built-in solver options" the 56 built-in options, each with type,
+  default, range and a plain description (`TestFeatureControls docs`
+  checks both against the option records, every record in exactly one
+  table); the website's Tap list and `llms.txt` show them as two more
+  lists, and `--help` points to them. The banner's `Compl. cuts` row shows
+  the node cut frequency with node cuts on (it always said `freq 1`), and
+  frequency 0, which adds no cut separator, shows `off`. The usage text
+  says that the root SD block is on by default.
 - The option `time_limit` is the limit of the whole bilevel run: `-o
   time_limit=X` (an options file, the C API's `beers_set_option`) limits the
   run like `-t X` and wins over `-t` and `beers_set_time_limit`; before, it
@@ -1292,6 +1302,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- `beers_interKP-400-100-5-5_miplp_j4_incumbent_restart` no longer depends
+  on thread timing (issue #491): the test turns off the root probe's
+  parallel pass, whose own threads made the trees after each restart vary,
+  and runs at seed 17, where the trigger fires at a pause.
 - The structural backlog (`beers/docs/internal/refactoring_backlog.md`)
   lists four closed items no more: `beers/data` in the kernel's include
   cycle, the two layers of `beers/lp_iface`, the bilevel types nested in

@@ -16,9 +16,6 @@ Read `AGENTS.md` first. In addition:
   A pull request marked ready right after a push can show a skipped run, and
   a skipped run satisfies the branch rule: start a run with
   `gh workflow run ci.yml --ref <branch>` and wait for its conclusion.
-- One test fails for reasons outside a change under test:
-  `beers_interKP-400-100-5-5_miplp_j4_incumbent_restart` (issue #491). A
-  run that fails on it alone is rerun.
 - `beers_layers` (`beers/check/check_layers.py`) holds the table of allowed
   include edges between the directories of `beers/`; a new edge needs a line
   there.
