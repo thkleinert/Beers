@@ -854,7 +854,8 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
                 else if (!same_option_value(actual, preset, name) &&
                          name != "bilevel_complementarity_branching_policy" &&
                          name != "bilevel_complementarity_branching_point" &&
-                         name != "threads" && name != "bilevel_max_tree_memory")
+                         name != "threads" && name != "bilevel_max_tree_memory" &&
+                         name != "bilevel_padm_node_frequency")
                   beers::util::log_out() << lg::log_row("Overrides", name + "=" + list[i].second);
               }
           }
