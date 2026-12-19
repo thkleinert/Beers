@@ -5,13 +5,12 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of Highs written for Beers: the simplex solver's class and shared
+// Members of Highs for its simplex solver: the solver's class and shared
 // data, its solution vectors, basis tags and kept starts, the crossed bounds
-// of its last solve, and the re-solve path with its request and answer.  The
-// forked beers/lp_data/Highs.cpp keeps the upstream members and
-// selectSimplexSolver, the one place outside the simplex interface that
-// constructs a simplex solver on ekk_instance_ (test
-// beers_simplex_interface_access).
+// of its last solve, and the re-solve path with its request and answer.
+// beers/lp_data/Highs.cpp holds selectSimplexSolver, the one place outside
+// the simplex interface that constructs a simplex solver on ekk_instance_
+// (test beers_simplex_interface_access).
 #include "beers/lp_data/Highs.h"
 
 #include <algorithm>

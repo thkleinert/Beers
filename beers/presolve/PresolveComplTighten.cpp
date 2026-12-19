@@ -5,10 +5,12 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of Presolver written for Beers: the complementarity bound
-// tightening (the scratch FBBT certificates, the free-dual and member bound
-// passes, the infeasibility prescan, the pair rules) and its tail, which runs
-// the releases of PresolveComplRelease.cpp.
+// Members of Presolver for the complementarity bound tightening (the scratch
+// FBBT certificates, the free-dual and member bound passes, the
+// infeasibility prescan, the pair rules) and its tail, which runs the
+// releases of PresolveComplRelease.cpp; and the timing switch, the
+// per-thread counters and the evidence log switch of the complementarity
+// presolve, with the counts the MIP log reports.
 #include "beers/presolve/Presolver.h"
 
 #include <algorithm>
