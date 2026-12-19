@@ -118,6 +118,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   20 % or more), how the share is measured, at which commit and over which
   files, and the tables of names; `Highs`, `HighsLp` and `HighsOptions` are
   below the threshold.
+- The pair-search docs (`compl_probe.md`, `propagation_hardening.md`,
+  `restart_policy.md`, `branching_policies.md`, `intersection_cuts.md`)
+  describe the solver as it is: dates, change narration and provenance tags
+  removed, measured findings kept with their setup, and passages that no
+  longer held for the code corrected or removed.
 - `solver_options.md` lists every option a run can set: the table "HiGHS
   options added by the fork" every Beers setting with a value and the new
   table "Built-in solver options" the 56 built-in options, each with type,
