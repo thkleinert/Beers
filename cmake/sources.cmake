@@ -717,6 +717,7 @@ set(beers_support_headers
     ../beers/bnb/CutSense.h
     ../beers/bnb/DebugSolution.h
     ../beers/bnb/VariableDomain.h
+    ../beers/bnb/DomainChange.h
     ../beers/bnb/LpRelaxation.h
     ../beers/bnb/BranchAndBound.h
     ../beers/bnb/BranchAndBoundData.h
