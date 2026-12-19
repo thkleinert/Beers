@@ -123,13 +123,6 @@ No structural item is open.
   (about 1.8 s against one reading per 0.25 s). `beers_floor_during_submip_sweep_j1`
   places that reading in the probe's propagation-only sweep by pausing the
   calling thread at the pass's warm base solve.
-- **`TestBeersLpDualSimplex.cpp` is one file of about 6,000 lines.** Its
-  parts (hand, soundness, random, cost edits, limits, row events, column
-  edits) share helpers defined inside the parts (the random part's
-  `RandomLp`, `RandomStats`, `randomEdits`, `checkResult`, `statesEqual`
-  serve the row and column parts), and `main` calls about 50 test
-  functions from one anonymous namespace; a split moves those helpers into
-  a support header and the test functions out of the anonymous namespace.
 
 ## Leave alone
 
