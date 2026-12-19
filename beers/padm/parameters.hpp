@@ -99,7 +99,6 @@ namespace beers
       /// improvement round (PadmHeuristic::act_on_iterate).
       Count	    max_iteration()		   const { return max_iteration_; }
       Real	    penalty_param()		   const { return penalty_param_; }
-      bool          terminate_first_feasible()     const { return terminate_first_feasible_; }
       bool          objective_cut()                const { return objective_cut_; }
       /// Tick-clamp EVERY LP block solve to the run's remaining tick budget
       /// (tick_limit() minus the ticks used), not only the probe's first
@@ -139,9 +138,6 @@ namespace beers
       Parameters& initial_penalty_param(const Real& initial_penalty_param)
       { penalty_param_ = initial_penalty_param; return *this; }
 
-      Parameters& terminate_first_feasible(bool terminate_first_feasible)
-      { terminate_first_feasible_ = terminate_first_feasible; return *this; }
-
       Parameters& objective_cut(bool objective_cut)
       { objective_cut_ = objective_cut; return *this; }
 
@@ -166,9 +162,6 @@ namespace beers
 
       /// Penalty start parameter
       Real penalty_param_ = Real(1);
-
-      /// Bilevel feasibility check flag
-      bool terminate_first_feasible_ = false;
 
       /// Improvement phase: cut off the incumbent upper-level objective value
       /// and continue alternating instead of terminating (requires linear

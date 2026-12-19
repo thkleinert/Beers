@@ -317,7 +317,6 @@ PadmHeuristic::configure(const Parameters& parameters)
       {
 	initial_penalty_parameter_ = parameters.penalty_param();
 	penalty_parameter_ = initial_penalty_parameter_;
-	terminate_first_feasible_ = parameters.terminate_first_feasible();
 	objective_cut_enabled_ = parameters.objective_cut();
 	debug_ = ::beers::util::beers_env_on("BEERS_PADM_DEBUG", false);
       }
@@ -539,9 +538,7 @@ bool
 PadmHeuristic::act_on_iterate(const Parameters& parameters)
       {
 	// feasible point found that is also partial minimum
-	// or first feasible point is found and option to terminate with this one is set
-	if (is_bilevel_feasible_
-	    && (terminate_first_feasible_ || is_partial_minimum_))
+	if (is_bilevel_feasible_ && is_partial_minimum_)
 	  {
 	    if (objective_cut_enabled_)
 	      {
@@ -549,10 +546,6 @@ PadmHeuristic::act_on_iterate(const Parameters& parameters)
 	      }
 	    else
 	      {
-		if (!is_partial_minimum_)
-		  {
-		    out() << "[padm] Terminate with first bilevel feasible point."  << std::endl;
-		  }
 		status_code_ = StatusCode::FEASIBLE_POINT_FOUND;
 	      }
 	    return true;

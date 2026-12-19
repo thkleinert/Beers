@@ -4200,7 +4200,8 @@ pin-node-lp report on the third pruning pass). The numbers:
   node-PADM cadence and its transport): within noise, losing 2 TL-edge
   solves in the 2026-07-04 sweep; never installed since.
 - **The PADM penalty variable** (environment alias of `-Q`): never set in a
-  recorded run; `-Q` stays.
+  recorded run. `-Q` itself, never passed in a recorded run either, is
+  removed too; the opening penalty is automatic.
 
 ### Engine refactor policies and cutoff-trigger modes removed in the PR #49 review fixes (2026-11-10)
 
@@ -4574,7 +4575,8 @@ they are not re-reported.
   bound and fewer fractional columns on the engine. Over 43 roots the engine's root bound
   and incumbent are better and worse about equally often. The standard solver repeats the
   loss under a changed cost-perturbation multiplier
-  (`dual_simplex_cost_perturbation_multiplier=0.5`, root route off): general30 takes the
+  (`dual_simplex_cost_perturbation_multiplier=0.5`, root route off; the multiplier is a fixed
+  setting of the solver, not an option a run can set): general30 takes the
   engine's path to 58.76 with CLNS dry and solves 3 of 5 against 5 of 5. Five seeds, nodes,
   geometric mean against the reference (233d665f66): engine roots ap 0.98 / net 1.12 /
   mkp 0.99; standard roots at multiplier 0.5: 0.97 / 0.98 / 1.16; at multiplier 2:

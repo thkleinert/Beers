@@ -12,7 +12,10 @@ CTest helper: the feature controls on the beers command line.
   * an options file with a malformed line, a missing file, an unknown
     option name and a value HiGHS refuses are usage errors (exit 1),
     reported before the banner; an indented '#' line is a comment;
-  * the removed flag --highs-option is a usage error that names -o;
+  * the removed flag --highs-option is a usage error that names -o, and so
+    are the removed -P values first and stationary and the removed flag -Q;
+    any other -P value but off and improve is a usage error; -P off sets
+    both PADM switches off, a later -P improve both on;
   * an explicit `on` of a parallel control in a one-thread run is a usage
     error, `off` is accepted, and the banner lists the controls that have
     no effect in the run, with the reason;
@@ -100,6 +103,25 @@ for args in (["--highs-option", "bilevel_lambda_probing=off"],
     out = run(args, code=1)
     assert "Error: --highs-option was removed; use -o." in out, out
     assert "Configuration" not in out and "Instance" not in out, out
+# The removed PADM stopping modes and penalty flag stop the run the same
+# way; -P off and -P improve set the two PADM switches.
+for args, msg in (
+        (["-P", "first"], "Error: -P (--padm) first was removed; PADM always "
+         "runs the objective-cut improvement rounds (-P improve)."),
+        (["--padm=stationary"], "Error: -P (--padm) stationary was removed; "
+         "PADM always runs the objective-cut improvement rounds (-P improve)."),
+        (["-P", "of"], "Invalid -P 'of': expected off or improve"),
+        (["-P=off"], "Invalid -P '=off': expected off or improve"),
+        (["-Q", "5"], "Error: -Q (--padm-penalty) was removed; the PADM "
+         "opening penalty is automatic."),
+        (["--padm-penalty=5"], "Error: -Q (--padm-penalty) was removed; the "
+         "PADM opening penalty is automatic.")):
+    out = run(args, code=1)
+    assert msg in out, out
+    assert "Configuration" not in out and "Instance" not in out, out
+assert settings(run(["-P", "off"])) == \
+    ["bilevel_padm_root=off (explicit)", "bilevel_padm_node=off (explicit)"]
+assert settings(run(["-P", "off", "-P", "improve"])) == ["all defaults"]
 assert settings(run(["--option", "bilevel_lambda_probing=off",
                      "-o", "bilevel_lambda_probing=on"])) == ["all defaults"]
 

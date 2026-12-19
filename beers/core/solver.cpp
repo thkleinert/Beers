@@ -453,18 +453,12 @@ Solver::setup_heuristics(const Options& options,
           // bilevel_padm_root and bilevel_padm_node are independent: node
           // PADM builds its own instance when no root run did.
           const util::FeatureControlFields& features = problem_.model().feature_controls();
-          if (options.padm_mode() < 1 || options.padm_mode() > 3)
-            throw std::invalid_argument(
-                "padm_mode must be 1, 2 or 3; switch root PADM off with "
-                "the option bilevel_padm_root=off");
           if (options.padm_node_freq() < 1)
             throw std::invalid_argument(
                 "padm_node_freq must be at least 1; switch node PADM off "
                 "with the option bilevel_padm_node=off");
           SolverHeuristics::PadmRootOptions padm_opts;
           padm_opts.root = features.bilevel_padm_root;
-          padm_opts.mode = options.padm_mode();
-          padm_opts.initial_penalty = options.padm_penalty();
           padm_opts.bnb_time_limit  = options.time_limit();
           padm_opts.threads         = configured_threads();
           padm_opts.node_freq =
@@ -655,12 +649,6 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
                   << lg::log_brand(algorithm_info()) << "\n"
                   << copyright() << "\n\n";
 
-        const char* padm =
-            options.padm_mode() == 0   ? "off"
-            : options.padm_mode() == 1 ? "first feasible"
-            : options.padm_mode() == 2 ? "stationary"
-                                       : "objective-cut improvement";
-
         TreeScheduling scheduling;
         const HighsOptions resolved = resolved_options(options, &scheduling);
         const bool verbose = lg::beers_verbose();
@@ -780,13 +768,10 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
                         std::to_string(options.padm_node_freq()));
         else
           {
-            std::string p(padm);
+            std::string p("objective-cut improvement");
             if (verbose)
               {
-                p += ", ";
-                p += options.padm_penalty() == 0.0
-                         ? std::string("scale-aware penalty")
-                         : ("penalty " + std::to_string(options.padm_penalty()));
+                p += ", scale-aware penalty";
                 p += ", " + std::to_string((long long)kRootPadmMaxIteration)
                      + " iters, primal seed";
               }

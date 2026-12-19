@@ -131,8 +131,8 @@ namespace beers
     retired_hint(const std::string& name)
     {
       if (name == "HBS_PADM")
-        return "; its stopping mode is the flag -P first | stationary | "
-               "improve, and -P off switches root and node PADM off";
+        return "; PADM always runs the objective-cut improvement rounds, "
+               "and -P off switches root and node PADM off";
       if (name == "HBS_PADM_NODE")
         return "; on runs node PADM at every 50th evaluated open node, and "
                "another frequency is the C++ API's Options::padm_node_freq";

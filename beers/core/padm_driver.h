@@ -201,14 +201,12 @@ namespace beers
       Real
       padm_penalty_auto() const;
 
-      // The opening penalty of a PADM run and its stall fallback.  A user
-      // -Q value pins the opening (fallback 0: no rescue); otherwise the
-      // run opens at padm_penalty_auto when `scale_aware`, else at the low
+      // The opening penalty of a PADM run and its stall fallback: the run
+      // opens at padm_penalty_auto when `scale_aware`, else at the low
       // value 1, and falls back to padm_penalty_auto.  Root runs open low,
       // node runs and the scale-aware lane open scale-aware.
       struct PadmPenalty
       {
-        bool user = false;              // a -Q value pins the opening
         Real open = Real(1);
         Real fallback = Real(0);
       };
@@ -262,9 +260,8 @@ namespace beers
         // Parameters::max_iteration; < 0: kRootPadmMaxIteration
         // (node: 20)
         IntValue max_iteration = -1;
-        // terminate_first_feasible / objective_cut from the PADM mode
-        // (options' padm_root.mode), else both off (node)
-        bool mode_switches = true;
+        // the improvement rounds' objective cut (node: off)
+        bool objective_cut = true;
         bool probe = true;                  // progress probe (node: off)
         // effort from the run's own ticks_used() (node), else from the
         // instance's tick count across the rescue

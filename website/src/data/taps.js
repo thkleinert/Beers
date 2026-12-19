@@ -61,7 +61,7 @@ export const taps = {
   bilevel_greedy: { group: "Heuristics", what: "Greedy follower completion: bilevel-feasible points by construction." },
   bilevel_padm_root: {
     group: "Heuristics",
-    what: "Penalty alternating direction method at the root; -P picks its stopping mode.",
+    what: "Penalty alternating direction method at the root, with objective-cut improvement rounds; -P off switches it and node PADM off.",
   },
   bilevel_padm_node: { group: "Heuristics", what: "PADM re-run from tree-node LP points every 50th node. In the parallel tree the workers defer their points and the main thread runs it at the next sync." },
   bilevel_dvs_seeded: { group: "Heuristics", what: "Dual-vertex search seeded from the best integral root candidate." },

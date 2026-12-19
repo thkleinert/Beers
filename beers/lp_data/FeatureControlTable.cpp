@@ -134,7 +134,7 @@ namespace beers
              "candidates",
              "HBS_ROUND", "bilevel_root_heuristics bilevel_greedy"),
       on_off("bilevel_padm_root", &F::bilevel_padm_root,
-             "PADM at the root (its stopping mode is -P)",
+             "PADM at the root (objective-cut improvement rounds)",
              "-P HBS_PADM", "bilevel_root_heuristics"),
       on_off("bilevel_padm_node", &F::bilevel_padm_node,
              "PADM from the LP point of every 50th evaluated open node",

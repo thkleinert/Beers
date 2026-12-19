@@ -212,10 +212,8 @@ namespace beers
       PadmDriver::padm_penalty(bool scale_aware) const
       {
         PadmPenalty pen;
-        pen.user = options_.padm_root.initial_penalty > Real(0);
-        pen.fallback = pen.user ? Real(0) : padm_penalty_auto();
-        pen.open = pen.user ? options_.padm_root.initial_penalty
-                            : (scale_aware ? pen.fallback : Real(1));
+        pen.fallback = padm_penalty_auto();
+        pen.open = scale_aware ? pen.fallback : Real(1);
         return pen;
       }
 
@@ -285,8 +283,7 @@ namespace beers
           .tick_limit(budget_ticks)
           .max_iteration(IntValue(kRootPadmMaxIteration))
           .initial_penalty_param(penalty0)
-          .terminate_first_feasible(options_.padm_root.mode == 1)
-          .objective_cut(options_.padm_root.mode == 3)
+          .objective_cut(true)
           .probe_tick_limit(probe_ticks);
         return padm_options;
       }
@@ -322,12 +319,11 @@ namespace beers
           root_primals[v] = data_out->mip_solution[v];
 
         // Penalty policy: the root run OPENS LOW (standalone value 1, better
-        // basins) and keeps the scale-aware value as the stall fallback; a
-        // user -Q value pins both.  The scale-aware value buys fast
-        // feasibility at the cost of freezing the first basin.
+        // basins) and keeps the scale-aware value as the stall fallback.
+        // The scale-aware value buys fast feasibility at the cost of
+        // freezing the first basin.
         // (2026-08-09 measurements: docs/heuristics.md)
         const PadmPenalty pen = padm_penalty(false);
-        const bool user_penalty = pen.user;
         const Real penalty_auto = pen.fallback;
         const Real penalty0 = pen.open;
         // Node runs keep the scale-aware start: node LP re-seeds are
@@ -353,7 +349,7 @@ namespace beers
         spec.effort_left = budget_.bnb_time_left(data_out);
         spec.penalty0 = penalty0;
         spec.penalty_auto = penalty_auto;
-        spec.rescue = !user_penalty;
+        spec.rescue = true;
         spec.threads = IntValue(options_.padm_root.threads);
         // Deterministic mode: the budget binds INSIDE a block solve, as on
         // the lanes and node PADM.  The terminator judges the tick budget
@@ -523,8 +519,8 @@ namespace beers
           padm_root_options(spec.time_cap, spec.wall_cap, spec.penalty0);
         if (spec.max_iteration >= 0)
           padm_options.max_iteration(spec.max_iteration);
-        if (!spec.mode_switches)
-          padm_options.terminate_first_feasible(false).objective_cut(false);
+        if (!spec.objective_cut)
+          padm_options.objective_cut(false);
         if (!spec.probe)
           padm_options.probe_tick_limit(0.0);
         padm_options.clamp_every_solve(spec.clamp_every)
@@ -775,7 +771,6 @@ namespace beers
 
                 const bool scale_aware = L.scale_aware;
                 const PadmPenalty pen = padm_penalty(scale_aware);
-                const bool user_penalty = pen.user;
                 PadmRunSpec spec;
                 spec.seed = &seed;
                 spec.seed_first = seed_first;
@@ -783,7 +778,7 @@ namespace beers
                 spec.penalty0 = pen.open;
                 // A rescue shares this run's work account and global
                 // deadline, including replacement model construction.
-                spec.rescue = !user_penalty && !scale_aware;
+                spec.rescue = !scale_aware;
                 spec.time_cap = L.time_cap;
                 spec.wall_anchor = L.wall_anchor;
                 spec.wall_left = L.wall_left;
@@ -944,7 +939,7 @@ namespace beers
             // The run: a fresh solver on the persistent instance, warm
             // started from the node point, at the node opening penalty,
             // with a tight iteration cap and no stall rescue, progress
-            // probe, mode switches or debug line of the core.
+            // probe, objective cut or debug line of the core.
             PadmRunSpec spec;
             spec.seed = &node_primals;
             spec.seed_first = true;
@@ -956,7 +951,7 @@ namespace beers
               : padm_budget_secs;
             spec.clamp_every = util::det_effort();
             spec.max_iteration = IntValue(20);
-            spec.mode_switches = false;
+            spec.objective_cut = false;
             spec.probe = false;
             spec.effort_from_run_ticks = true;
             // A run on the no-point account continues on the point account
