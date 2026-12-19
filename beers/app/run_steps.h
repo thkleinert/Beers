@@ -88,12 +88,6 @@ struct RunSettings
   // line order; applied to the KKT model last, after the preset's settings.
   std::vector<std::pair<std::string, std::string>> highs_options;
   bool        verbose = false;
-  // PADM root heuristic's stopping mode: 1=first feasible, 2=partial
-  // minimum, 3=objective-cut improvement rounds (default); -P off is the
-  // two options bilevel_padm_root=off and bilevel_padm_node=off, a mode is
-  // both on.  (mode sweeps: docs/heuristics.md)
-  int         padm_mode = 3;
-  double      padm_penalty = 0.0;  // 0 = scale-aware default
   // Node-level PADM every K-th evaluated open node: 50 in the executable,
   // another K from a test driver (run_main).
   int         padm_node_freq = 50;

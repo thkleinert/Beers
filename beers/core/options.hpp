@@ -28,8 +28,6 @@ namespace beers
         , threads_(1)
         , follower_unboundedness_time_limit_(1.0)
         , verbose_(false)
-        , padm_mode_(3)
-        , padm_penalty_(0.0)
         , padm_node_freq_(50)
         , presolve_("choose")
         , random_seed_(0)
@@ -50,8 +48,6 @@ namespace beers
       Options& threads(Count v)              { threads_ = v;                 return *this; }
       Options& branching_policy(const std::string& v) { branching_policy_ = v; return *this; }
       Options& verbose(bool v)                          { verbose_ = v;                          return *this; }
-      Options& padm_mode(int v)                   { padm_mode_ = v;                   return *this; }
-      Options& padm_penalty(Real v)               { padm_penalty_ = v;                return *this; }
       Options& padm_node_freq(int v)              { padm_node_freq_ = v;              return *this; }
       Options& presolve(const std::string& v)     { presolve_ = v;                    return *this; }
       Options& random_seed(int v)                 { random_seed_ = v;                 return *this; }
@@ -87,8 +83,6 @@ namespace beers
       Count threads()               const { return threads_; }
       const std::string& branching_policy() const { return branching_policy_; }
       bool  verbose()                            const { return verbose_; }
-      int   padm_mode()                    const { return padm_mode_; }
-      Real  padm_penalty()                 const { return padm_penalty_; }
       int   padm_node_freq()               const { return padm_node_freq_; }
       const std::string& presolve()        const { return presolve_; }
       int   random_seed()                  const { return random_seed_; }
@@ -108,15 +102,6 @@ namespace beers
       Real follower_unboundedness_time_limit_;  //< Whole check cap, seconds (0 = no budget)
       std::string branching_policy_;  // -b; "" leaves the option alone
       bool  verbose_;
-      /// PADM root heuristic's stopping mode (the heuristic itself is the
-      /// option bilevel_padm_root): 1 = stop at first feasible point,
-      /// 2 = run to a partial minimum, 3 = objective-cut improvement rounds
-      /// (default: the rounds re-solve off warm bases, so 16-40 iterations
-      /// cost the same ~2s as mode 2's 3 and land within a fraction of a
-      /// percent of the optimum; falls back to mode-2 behaviour when the
-      /// upper-level objective is not linear)
-      int   padm_mode_;
-      Real  padm_penalty_;        //< Initial penalty (0 = scale-aware default)
       int   padm_node_freq_;      //< Node-level PADM every K-th open node (K >= 1; the
                                    //  switch is the option bilevel_padm_node)
       /// HiGHS presolve string for the MAIN KKT model ("choose" = HiGHS

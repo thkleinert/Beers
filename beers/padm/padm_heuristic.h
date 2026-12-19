@@ -377,7 +377,6 @@ namespace beers
       /// i.e. handed back a point it did not certify.  Cleared by the next
       /// OPTIMAL 1st solve.  Read by eval_bilevel_feasible (backlog 3.4).
       bool        last_solve_uncertified_ = false;
-      bool        terminate_first_feasible_; //< First bilevel feas. check flag
       Real        initial_penalty_parameter_;  //< Penalty parameter of the PADM
       Real        penalty_parameter_;    //< Penalty parameter of the PADM
       bool        is_bilevel_feasible_;  //< Indicates bilevel feasibility
