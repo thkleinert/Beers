@@ -42,9 +42,9 @@
 // under a third of the limit, so a machine three times as slow still
 // reaches the refinement.  A cost period of 1000 instead of 10 makes the
 // refinement more than 100x cheaper (1.4 s at 120000 binaries), which is why
-// the period is short.  Two options pin the time before the root down as in
-// the clique partition tests: enumeration presolve is off and the clique
-// queries stay serial.
+// the period is short.  The time before the root is pinned down as in the
+// clique partition tests: enumeration presolve is off, and the run has one
+// thread, so the clique queries stay serial.
 //
 // An argument "search" or "solve" runs only that part.  "solve" uses the
 // public Highs API only, so it can run against another build's library (a
@@ -208,9 +208,6 @@ int main(int argc, char** argv) {
                              HighsInt{1} << kPresolveRuleEnumeration) ==
             HighsStatus::kOk,
         "enumeration presolve is off");
-  check(highs.setOptionValue("mip_min_cliquetable_entries_for_parallelism",
-                             kHighsIInf) == HighsStatus::kOk,
-        "the clique queries are serial");
   check(highs.passModel(chainModel(n, 10)) == HighsStatus::kOk,
         "the chain model loads");
   std::printf("solving the %d-binary chain with a %.0f s limit\n", int(n),

@@ -206,10 +206,6 @@ for args, threads, parallel, row in (
      "parallel (parallel=on overrides bilevel_parallel_tree=off)"),
     (["--parallel-tree", "-o", "threads=2"], 2, True, "parallel"),
     (["-o", "threads=2", "-o", "parallel=on"], 2, True, "parallel"),
-    # Upstream's replay option does not take a pair model off the
-    # asynchronous tree.
-    (["-o", "threads=2", "-o", "mip_search_simulate_concurrency=true"], 2, True,
-     "parallel"),
 ):
     out = run([*args, "-o", "mip_max_nodes=1"], code=8)
     assert re.search(r"^  Threads +" + str(threads) + r"$", out, re.M), out

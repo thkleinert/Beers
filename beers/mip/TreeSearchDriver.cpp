@@ -44,8 +44,7 @@ void TreeSearchDriver::runTask(F&& f, highs::parallel::TaskGroup& tg,
                              const std::vector<HighsInt>& indices) {
   if (indices.empty()) return;
   mip_.setParallelLock(parallel_lock);
-  const bool spawn_tasks = !force_serial && indices.size() > 1 &&
-                           !options_mip_->mip_search_simulate_concurrency;
+  const bool spawn_tasks = !force_serial && indices.size() > 1;
   for (HighsInt i : indices) {
     if (spawn_tasks) {
       tg.spawn([&f, i] { f(i); });
@@ -138,9 +137,7 @@ TreeSearchDriver::TreeSearchDriver(HighsMipSolver& mipsolver,
   max_num_workers = mip_.getMaxNumWorkers();
   num_workers = 1;
   // Asynchronous tree search for pair models (the second half of run()).
-  // Models without pairs keep upstream's barrier loop untouched, and with
-  // it mip_search_simulate_concurrency, its replay of the rounds on one
-  // thread; the option has no effect on pair models.
+  // Models without pairs keep upstream's barrier loop.
   async_tree =
       !submip && max_num_workers > 1 &&
       model_->bilevel_.hasComplementarityPairs();
