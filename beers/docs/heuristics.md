@@ -1320,7 +1320,7 @@ iterations less per root run; its 300 s primal and gap move both ways
 (worse on 3 of 5 seeds). square47 and square41 never stall (their root
 PADM ticks are identical).
 
-## PADM root-mode default sweeps (from beers/app/RunBeers.cpp, option defaults)
+## PADM root stopping rule (measured)
 
 Root PADM runs the objective-cut improvement rounds. Measured against the
 other stopping rules: points at the first feasible iterate are barely
@@ -1713,7 +1713,7 @@ Measured (`BEERS_DETERMINISTIC=1`, sequential, pinned binary + .so):
 
 ## Root PADM opens LOW; scale-aware is the fallback (2026-08-09) (from kkt_reformulation.h, padm_run_root)
 
-The scale-aware penalty (several doublings above the standalone start, balanced against the objective scales) buys fast feasibility -- it crushes the complementarity products immediately -- at the cost of freezing the first basin the warm seed sits in. Measured 2026-08-09 (root-only probes, 95 mixed-integer + 45 interdiction-family instances): opening LOW instead reaches far better basins on interdiction-type models (rndgraph root gaps 411% -> 0.7%, 1338% -> 13.5%) and is neutral-to-better on 93/95 mixed-integer instances; its one failure mode is a cheap, detectable stall. So the root run opens at the standalone value 1 and keeps the scale-aware value as the fallback; a user -Q value pins both. Node runs keep the scale-aware start (node LP re-seeds are genuinely near-complementary, where the low-penalty ramp would only stall).
+The scale-aware penalty (several doublings above the standalone start, balanced against the objective scales) buys fast feasibility -- it crushes the complementarity products immediately -- at the cost of freezing the first basin the warm seed sits in. Measured 2026-08-09 (root-only probes, 95 mixed-integer + 45 interdiction-family instances): opening LOW instead reaches far better basins on interdiction-type models (rndgraph root gaps 411% -> 0.7%, 1338% -> 13.5%) and is neutral-to-better on 93/95 mixed-integer instances; its one failure mode is a cheap, detectable stall. So the root run opens at the standalone value 1 and keeps the scale-aware value as the fallback. Node runs keep the scale-aware start (node LP re-seeds are genuinely near-complementary, where the low-penalty ramp would only stall).
 
 ## Low-open stall rescue: measurements (from kkt_reformulation.h, padm_run_root)
 

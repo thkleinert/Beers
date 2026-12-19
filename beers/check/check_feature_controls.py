@@ -14,7 +14,8 @@ CTest helper: the feature controls on the beers command line.
     reported before the banner; an indented '#' line is a comment;
   * the removed flag --highs-option is a usage error that names -o, and so
     are the removed -P values first and stationary and the removed flag -Q;
-    -P off sets both PADM switches off, a later -P improve both on;
+    any other -P value but off and improve is a usage error; -P off sets
+    both PADM switches off, a later -P improve both on;
   * an explicit `on` of a parallel control in a one-thread run is a usage
     error, `off` is accepted, and the banner lists the controls that have
     no effect in the run, with the reason;
@@ -105,10 +106,12 @@ for args in (["--highs-option", "bilevel_lambda_probing=off"],
 # The removed PADM stopping modes and penalty flag stop the run the same
 # way; -P off and -P improve set the two PADM switches.
 for args, msg in (
-        (["-P", "first"], "Error: -P first was removed; PADM always runs "
-         "the objective-cut improvement rounds (-P improve)."),
-        (["--padm=stationary"], "Error: -P stationary was removed; PADM "
-         "always runs the objective-cut improvement rounds (-P improve)."),
+        (["-P", "first"], "Error: -P (--padm) first was removed; PADM always "
+         "runs the objective-cut improvement rounds (-P improve)."),
+        (["--padm=stationary"], "Error: -P (--padm) stationary was removed; "
+         "PADM always runs the objective-cut improvement rounds (-P improve)."),
+        (["-P", "of"], "Invalid -P 'of': expected off or improve"),
+        (["-P=off"], "Invalid -P '=off': expected off or improve"),
         (["-Q", "5"], "Error: -Q (--padm-penalty) was removed; the PADM "
          "opening penalty is automatic."),
         (["--padm-penalty=5"], "Error: -Q (--padm-penalty) was removed; the "

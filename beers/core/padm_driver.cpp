@@ -320,8 +320,8 @@ namespace beers
 
         // Penalty policy: the root run OPENS LOW (standalone value 1, better
         // basins) and keeps the scale-aware value as the stall fallback.
-        // The scale-aware value buys fast
-        // feasibility at the cost of freezing the first basin.
+        // The scale-aware value buys fast feasibility at the cost of
+        // freezing the first basin.
         // (2026-08-09 measurements: docs/heuristics.md)
         const PadmPenalty pen = padm_penalty(false);
         const Real penalty_auto = pen.fallback;

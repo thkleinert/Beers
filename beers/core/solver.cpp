@@ -649,8 +649,6 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
                   << lg::log_brand(algorithm_info()) << "\n"
                   << copyright() << "\n\n";
 
-        const char* padm = "objective-cut improvement";
-
         TreeScheduling scheduling;
         const HighsOptions resolved = resolved_options(options, &scheduling);
         const bool verbose = lg::beers_verbose();
@@ -770,11 +768,10 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
                         std::to_string(options.padm_node_freq()));
         else
           {
-            std::string p(padm);
+            std::string p("objective-cut improvement");
             if (verbose)
               {
-                p += ", ";
-                p += "scale-aware penalty";
+                p += ", scale-aware penalty";
                 p += ", " + std::to_string((long long)kRootPadmMaxIteration)
                      + " iters, primal seed";
               }

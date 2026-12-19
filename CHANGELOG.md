@@ -95,6 +95,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- `-P` (`--padm`) values other than `off` and `improve` are a usage error
+  (`Invalid -P '<value>': expected off or improve`, exit 1); they were
+  accepted and changed nothing.
 - The PADM heuristic's run inputs are `padm_heuristic::Parameters`
   (`beers/padm/parameters.hpp`, internal); the values every solver run used
   (inner iterations, penalty update and maximum, the strong-duality,
@@ -1011,7 +1014,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 ### Removed
 
 - The command-line values `-P first` and `-P stationary` and the flag
-  `-Q` / `--padm-penalty` (usage errors now): root PADM always runs the
+  `-Q` / `--padm-penalty` (usage errors): root PADM always runs the
   objective-cut improvement rounds and opens at the automatic penalty;
   `-P off` and `-P improve` stay. The C++ settings
   `core::Options::padm_mode` and `padm_penalty` are removed with them.
