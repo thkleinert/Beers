@@ -98,7 +98,9 @@ FILE* statmHolding(double mb) {
       (long long)(mb * 1048576.0 / double(sysconf(_SC_PAGESIZE)));
   FILE* f = fmemopen(nullptr, 128, "w+");
   if (!f) return nullptr;
-  std::fprintf(f, "%lld %lld 0 0 0 0 0\n", pages, pages);
+  // The size field differs from the resident field, so a probe that read
+  // the wrong field would name another value in the floor warning.
+  std::fprintf(f, "%lld %lld 0 0 0 0 0\n", 4 * pages, pages);
   std::rewind(f);
   return f;
 }
