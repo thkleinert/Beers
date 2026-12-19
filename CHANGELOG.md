@@ -930,6 +930,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Removed
 
+- The environment variable `BEERS_FACE_CANON_ITERS`: the face LP's
+  iteration limit of the face branching-point strategy is fixed at 20000
+  and passed through `ComplBranchPointLp::faceOptimum`, and setting the name
+  stops the run. The test `beers_face_iteration_fallback` sets the limit to
+  0 through that call. No change in behaviour at the default.
 - The environment variable `BEERS_LP_PERTURB_MAX_ROWS`: the row bound of
   the Beers LP entry perturbation is fixed at 5000 (`Config::perturbMaxRows`),
   and setting the name stops the run. Its ctest

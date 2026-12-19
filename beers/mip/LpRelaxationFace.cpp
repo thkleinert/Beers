@@ -28,7 +28,6 @@
 #include "beers/util/det_effort.hpp"
 #include "beers/util/feature_controls.h"
 #include "beers/util/env_flag.hpp"
-#include "beers/util/env_snapshot.h"
 #include "beers/lp_iface/LpRequestDump.h"
 #include "lp_data/HighsSolve.h"
 #include "mip/HighsCutPool.h"
@@ -46,6 +45,7 @@
 
 bool HighsLpRelaxation::faceCanonicalPoint(const std::vector<double>& cost,
                                            double dtol,
+                                           HighsInt iteration_limit,
                                            std::vector<double>& out,
                                            FaceCanonStats& stats,
                                            HighsInt depth) {
@@ -153,7 +153,8 @@ bool HighsLpRelaxation::faceCanonicalPoint(const std::vector<double>& cost,
     face_.lp = std::move(lane);
     if (work_tally_) face_.lp->setWorkAccount(&work_tally_->face);
   }
-  return faceCanonicalLane(cost, obj0, m.col_cost, out, stats, t0, depth);
+  return faceCanonicalLane(cost, obj0, m.col_cost, iteration_limit, out, stats,
+                           t0, depth);
 }
 
 const HighsLpRelaxation::FaceLaneEnv& HighsLpRelaxation::faceLaneEnv() {
@@ -189,7 +190,7 @@ bool HighsLpRelaxation::faceMoved(HighsInt num_edits, HighsInt ncol,
 // otherwise).
 bool HighsLpRelaxation::faceCanonicalLane(
     const std::vector<double>& cost, double obj0, const double* model_cost,
-    std::vector<double>& out, FaceCanonStats& stats,
+    HighsInt iteration_limit, std::vector<double>& out, FaceCanonStats& stats,
     std::chrono::steady_clock::time_point t0, HighsInt depth) {
   BeersObjectLp& L = *face_.lp;
   Highs& face = L.highs();
@@ -323,14 +324,10 @@ bool HighsLpRelaxation::faceCanonicalLane(
     stats.setup_seconds += std::chrono::duration<double>(
                                std::chrono::steady_clock::now() - t0)
                                .count();
-    // BEERS_FACE_CANON_ITERS, default 20000: a test hook that makes every
-    // face LP fail.
-    const LpCount iteration_limit = (LpCount)std::max(
-        0, ::beers::util::env_snapshot().face_canon_iters);
     LpSolveRequest request;
     request.start = LpStart::kWarm;
     request.method = LpMethod::kDualSimplex;
-    request.iteration_limit = iteration_limit;
+    request.iteration_limit = (LpCount)std::max<HighsInt>(0, iteration_limit);
     request.time_limit = std::max(
         mipsolver.options_mip_->time_limit - mipsolver.timer_.read(), 0.0);
     // The relaxation's work deadline is an absolute stop on ITS effort;

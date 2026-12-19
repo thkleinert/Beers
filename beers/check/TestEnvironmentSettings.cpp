@@ -196,7 +196,7 @@ void testSolve(const std::string& path) {
   for (const Case c : {Case{"BEERS_VERBOSE", "garbage"},
                        Case{"BEERS_NO_SUCH_SETTING", "1"},
                        Case{"BEERS_PADM_DEBUG", "garbage"},
-                       Case{"BEERS_FACE_CANON_ITERS", "-5"},
+                       Case{"BEERS_COMPL_FBBT_ROUNDS", "-5"},
                        Case{"BEERS_LP_DUMP", "/nonexistent-beers-dir,root:1"}}) {
     setenv(c.name, c.value, 1);
     const std::string msg = solve(path);
