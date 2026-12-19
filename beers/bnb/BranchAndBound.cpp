@@ -229,12 +229,12 @@ void BranchAndBound::run() {
   profiling_->start(kMipClockRunPresolve);
   double compl_presolve_time = 0.0;
   {
-    extern thread_local double hpresolve_compl_time_global;
-    hpresolve_compl_time_global = 0.0;  // measure just this presolve
+    extern thread_local double presolver_compl_time_global;
+    presolver_compl_time_global = 0.0;  // measure just this presolve
     const double _t0 = timer_.read();
     mipdata_->runMipPresolve(options_mip_->presolve_reduction_limit);
     root_timing_presolve = timer_.read() - _t0;
-    compl_presolve_time = hpresolve_compl_time_global;
+    compl_presolve_time = presolver_compl_time_global;
   }
   profiling_->stop(kMipClockRunPresolve);
   profiling_->stop(kPresolveTime);

@@ -55,7 +55,7 @@ using namespace beers::bnb;
 // driver can read + reset it to report the presolve timing split.  One per
 // thread, like complTiming: presolves on other threads (PADM lanes,
 // sub-MIPs) must not add to the MIP driver's measurement or race with it.
-thread_local double hpresolve_compl_time_global = 0.0;
+thread_local double presolver_compl_time_global = 0.0;
 
 namespace presolve {
 
@@ -625,7 +625,7 @@ Presolver::Result Presolver::complementarityBoundTighten(
     std::chrono::steady_clock::time_point t0 =
         std::chrono::steady_clock::now();
     ~ComplTimeGuard() {
-      hpresolve_compl_time_global +=
+      presolver_compl_time_global +=
           std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
               .count();
     }
