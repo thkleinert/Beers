@@ -94,7 +94,8 @@ resolved_options(const Solver::Options& options, TreeScheduling* tree = nullptr)
 // The options the configuration banner shows in a row of their own (Time
 // limit, Threads, Random seed, Branching, Tree memory limit, Follower check,
 // PADM) or that need none (presolve, the verbose log itself): an explicit
-// setting of one is not repeated as an Overrides or Options row.
+// setting of one is not repeated as an Overrides row.  The -V Options row
+// lists every explicit setting but the verbose log's own.
 static bool
 has_dedicated_row(const std::string& name)
       {
@@ -785,7 +786,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
             "Random seed", std::to_string((long long)resolved.random_seed));
         if (verbose)
           for (const auto& kv : options.highs_options())
-            if (!find_feature_control(kv.first) && !has_dedicated_row(kv.first))
+            if (!find_feature_control(kv.first) && kv.first != "bilevel_verbose")
               beers::util::log_out() << lg::log_row("Options", kv.first + "=" + kv.second);
         if (options.memory_limit_gb() > 0.0 ||
             resolved.bilevel_max_tree_memory < kHighsInf)

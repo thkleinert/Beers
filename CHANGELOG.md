@@ -115,8 +115,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   with unchanged precedence (in front of the option list, `--memory-limit`
   at its end). An explicit `random_seed`, `presolve`, `time_limit`, `threads`,
   branching, tree-memory, node-PADM-frequency, verbosity or follower-budget
-  setting has no `Overrides` row and no `-V` `Options` row: the banner's own
-  rows show it (`-o random_seed=N` gives the `Random seed` row, `presolve`
+  setting has no `Overrides` row: the banner's own rows show it (`-o random_seed=N` gives the `Random seed` row, `presolve`
   has none). A run that sets no time limit and no thread count has 3600 s
   and one thread, as before.
 - `-P` (`--padm`) values other than `off` and `improve` are a usage error
