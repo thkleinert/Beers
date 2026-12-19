@@ -11,7 +11,7 @@
 // the MIP heuristic hook; and the remap of the annotations through a column
 // or row deletion (beers/lp_data/BilevelAnnotationDeletion.h).  The other
 // members of Highs are in beers/lp_data/Highs.cpp, HighsInterface.cpp and
-// HighsSimplexSolve.cpp.
+// HighsResolve.cpp.
 #include "beers/lp_data/Highs.h"
 
 #include <cmath>

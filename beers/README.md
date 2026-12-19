@@ -189,7 +189,7 @@ files and in files named after a concern beside them (`BranchAndBoundReport.cpp`
 and the postsolve stack under `presolve/` (`PresolveComplTighten.cpp`, `PresolveComplRelease.cpp`,
 `PresolveComplProbing.cpp` and `PresolveSdTemplateVeto.cpp` beside `Presolver.cpp`, with the
 header they share, `PresolverInternal.h`; `PostsolveAffineMap.cpp` beside `PostsolveStack.cpp`)
-and the solver object under `lp_data/` (`HighsSimplexSolve.cpp` and `HighsBilevel.cpp` beside
+and the solver object under `lp_data/` (`HighsResolve.cpp` and `HighsBilevel.cpp` beside
 `Highs.cpp` and `HighsInterface.cpp`). The table of the feature controls, from which the solver options register
 the `bilevel_*` option records, is `lp_data/FeatureControlTable.{h,cpp}`; the check of the environment at the solver object's entries and the other entry points is `lp_data/EnvironmentCheck.{h,cpp}`. The free Beers helpers that the forked MIP files call are declared in `bnb/SeparationHelpers.h`,
 `bnb/BranchAndBoundHelpers.h`, `bnb/RepairLp.h` (also the state of the certification repair LP) and `bnb/PropagationPreTests.h`. The Beers types and

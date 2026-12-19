@@ -118,7 +118,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   `PresolveMembers.cpp` merge into `Presolver.cpp` and
   `PresolveComplTighten.cpp`, the internal header `PresolveMembers.h` is
   `PresolverInternal.h`, `SolverBilevelMembers.cpp` is `HighsBilevel.cpp`
-  and `SolverSimplexMembers.cpp` is `HighsSimplexSolve.cpp`. The function
+  and `SolverSimplexMembers.cpp` is `HighsResolve.cpp`. The function
   bodies are unchanged.
 - The branch-and-bound classes of HiGHS origin keep their member functions
   in their own source files and in files named by concern: the member files
@@ -143,6 +143,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   20 % or more), how the share is measured, at which commit and over which
   files, and the tables of names; `Highs`, `HighsLp` and `HighsOptions` are
   below the threshold.
+- The pair-search docs (`compl_probe.md`, `propagation_hardening.md`,
+  `restart_policy.md`, `branching_policies.md`, `intersection_cuts.md`)
+  describe the solver as it is: dates, change narration and provenance tags
+  removed, measured findings kept with their setup, and passages that no
+  longer held for the code corrected or removed.
 - `solver_options.md` lists every option a run can set: the table "HiGHS
   options added by the fork" every Beers setting with a value and the new
   table "Built-in solver options" the 56 built-in options, each with type,
@@ -153,6 +158,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   the node cut frequency with node cuts on (it always said `freq 1`), and
   frequency 0, which adds no cut separator, shows `off`. The usage text
   says that the root SD block is on by default.
+- The lambda docs (`lambda_probe_propagation.md`, `lambda_cleanup.md`,
+  `lambda_bound_tightening.md`, `implementation_details.md`) describe the
+  solver as it is: dates, change narration and provenance tags removed,
+  sections about removed code reduced to their measured findings, stated
+  as why the present design does not do that, and names checked against
+  the code.
 - The option `time_limit` is the limit of the whole bilevel run: `-o
   time_limit=X` (an options file, the C API's `beers_set_option`) limits the
   run like `-t X` and wins over `-t` and `beers_set_time_limit`; before, it
@@ -1327,6 +1338,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- `solver_options.md` and `parallel_tree_search.md` said that the parallel
+  root probe pass (`bilevel_parallel_root_probe`) and the parallel tree
+  run at `-j >= 2` only "in wall mode". Since 2026-11-20 both also run
+  with tick budgets, as the row of `bilevel_parallel_tree` already said.
 - `beers_interKP-400-100-5-5_miplp_j4_incumbent_restart` no longer depends
   on thread timing (issue #491): the test turns off the root probe's
   parallel pass, whose own threads made the trees after each restart vary,

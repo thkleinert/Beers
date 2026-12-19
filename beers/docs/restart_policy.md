@@ -1,7 +1,6 @@
 # Restart policy
 
-Design rationale, experiment results, and decision records migrated from
-source comments (2026-08-14). Code keeps the contracts; this file keeps the why.
+Code keeps the contracts; this file keeps the why.
 
 The state of the policy is `beers::bnb::PairRestartState`
 (`beers/bnb/PairRestartState.h`, the member `pair_restart_` of
@@ -12,10 +11,10 @@ search (`beers::bnb::PairRestartCheck`, `beers/bnb/PairRestartCheck.h`, owned
 by `TreeSearchDriver`) checks them, logs them and applies the decisions of
 the incumbent cutoff check.
 
-## Current policy (2026-10-01): pure-pair models restart only on a large tree improvement
+## Pure-pair models restart only on a large tree improvement
 
 (Pair models with integer columns: see
-[the section on them](#pair-models-with-integer-columns-2026-11-30-issue-87).)
+[the section on them](#pair-models-with-integer-columns).)
 
 Pure-pair models (no integer columns, complementarity pairs present) never
 take the stock restart triggers (`restartAllowed()` returns false); their one
@@ -23,19 +22,19 @@ restart path is `pairIncumbentRestartDue` (`bilevel_pair_restarts`, default on;
 gap share 0.25, at most 2 restarts, tree weight 0.5, all constants; see
 `solver_options.md`).
 
-Since 2026-11-27 (issue #82) the stock vote also acts in the asynchronous
+The stock vote also acts in the asynchronous
 parallel tree (`-j >= 2`, pair models, so in practice models with pairs and
 integer columns): worker 0 casts it at its dive ends, weighted by the nodes
 all workers processed, and the next pause confirms it
 ([parallel_tree_search.md](parallel_tree_search.md), "Tree restarts in the
-asynchronous tree").  The incumbent trigger stays serial-tree only: in the
-asynchronous tree, its pre-phase and its pauses it measured mixed on six
-`-r lp-lp` instances (see measured_negatives.md), so a pure-pair model at
-`-j >= 2` still never restarts.
+asynchronous tree").  The incumbent trigger of a pure-pair model is
+serial-tree only: in the asynchronous tree, its pre-phase and its pauses it
+measured mixed on six `-r lp-lp` instances (see measured_negatives.md), so a
+pure-pair model at `-j >= 2` never restarts.
 
-Why, measured on the current code (branch `pair-restart-eval`, `-j 1`,
-`-t 300`; wall times were taken on a loaded box, node counts are
-deterministic and are the metric):
+Why, measured on branch `pair-restart-eval` (`-j 1`, `-t 300`; wall times
+were taken on a loaded box, node counts are deterministic and are the
+metric):
 
 * **Stock triggers on (espresso, `pairrestart-m1-esp-300` vs `-m0-`):** 69/155
   instances restart, 99 of 101 restarts at the ROOT (the "anything resolved on
@@ -43,9 +42,10 @@ deterministic and are the metric):
   solved, 0 flips. Restarted solved instances: node sgeo(10) 0.938 (16 better,
   7 worse by >1.2x: OR10x500-0.50_6 x5.2, OR5x500-0.25_2 x4.9, air04-0.1 x1.8,
   lseu-0.9 x1.7, interKP-500 x1.2-1.26). Time-limit duals 4 better / 2 worse.
-  So the August blow-up (below) is gone, but root restarts do not pay: we
-  usually already hold the optimum at the root, so a root rebuild has nothing
-  new to work with.
+  The blow-up measured on the August 2026 code (see "Restart
+  dose-response on pure pair models" below) does not occur, but root
+  restarts do not pay: we usually already hold the optimum at the root, so
+  a root rebuild has nothing new to work with.
 * **Stock tree trigger only (`pairrestart-m2-esp-300`):** fires on 3/155
   (irp, mod010, nw04, all time-limit), rebuilds -3.7% nonzeros, effects
   mixed. Too little global information accumulates in a pair-model tree
@@ -59,21 +59,16 @@ deterministic and are the metric):
   ~6000 pairs by reduced-cost fixing. `_GAPFRAC=0.10` fires on 13 and hurts
   solved instances (2AP05-8 x2.66, xuLarge1000-1 x1.54 nodes).
 
-The August rationale below ("basis lineage") predates the lambda cleanup and
-was refuted by the 2026-08-14 fresh-model oracle (the rebuilt interKP model
-solved standalone, nothing carried, was still ~38x worse: the harm lived in
-the rebuilt model, not in lost state). Both sections are kept as history.
-
-## Pair models with integer columns (2026-11-30, issue #87)
+## Pair models with integer columns
 
 `-r mip-lp` models keep the stock restart triggers (they have integer
 columns), and their pairs bring the cutoff-driven complementarity probe to
-every restarted root.  Issue #87 found that the tree after a restart depends
-on which optimal vertex the restarted root returns: on interKP-400-100-4-4
-one seed solved in 4 s and the others ran to the time limit.  What separates
+every restarted root.  The tree after a restart depends on which optimal
+vertex the restarted root returns: on interKP-400-100-4-4 one seed solved in
+4 s and the others ran to the time limit (issue #87 holds the runs).  What separates
 the draws is the cutoff the probe gets at a restarted root, not the vertex.
 With a cutoff close to the optimum, the probe decides every side (all 401 on
-interKP-400-100-4-4) and the root closes the run.  The earlier evidence is in
+interKP-400-100-4-4) and the root closes the run.  The evidence is in
 the reports `restart-root-vertex.md`, `beers-lp-resolves-campaign-losses.md`
 and `beers-lp-l152lav.md`.
 
@@ -82,13 +77,13 @@ pure-pair models (`pairIncumbentRestartDue`: a quarter of the tree-start
 gap, at most 2 per solve) fire on these models too, next to the stock
 triggers.  The serial tree checks it after every round; the asynchronous
 tree (`-j >= 2`, default) checks it in its single-worker pre-phase and at
-each pause, on the synced incumbent (issue #192).  The panels below ran at
+each pause, on the synced incumbent.  The panels below ran at
 `-j 1`.
 
 * It also fires after a byte-identical rebuild.  The stall flag guards the
   level-based stock triggers, while a better incumbent is new input for the
   probe.  There it restarts only when that input decides something (see the
-  section on the check below, issue #271).  On interKP-400-100-4-4 the
+  section on the check below).  On interKP-400-100-4-4 the
   decisive trigger comes after an unchanged rebuild on 10 of 18 seeds (11
   of 18 in the both-parts arm).
 * It fires only while under 0.1 of the tree weight is pruned (0.5 on
@@ -99,10 +94,7 @@ each pause, on the synced incumbent (issue #192).  The panels below ran at
 * It never fires without an incumbent, so a model that finds none runs
   exactly as with the option off.
 
-A whole-model sub-MIP under a cutoff guess (issue #275) asked for one restart of its own on
-the same terms until issue #559 removed it ([measured_negatives.md](measured_negatives.md)).
-
-### After an unchanged rebuild the incumbent's cutoff must decide something (issue #271)
+### After an unchanged rebuild the incumbent's cutoff must decide something
 
 **Rule.**  Once a rebuild has come back byte-identical (the stall flag), and
 while the global domain has tightened the bounds of fewer than a tenth of
@@ -145,7 +137,11 @@ rebuild`.  Pure-pair models do not take the check.
 
 **Mechanism.**  Measured with a temporary instrumented build (not
 committed) on 15 instances at seeds 0-4, `-r mip-lp -j 1 -t 300`, develop
-a70aae8bcd, and with temporary variant switches for the remedies below.
+6e467f4870, and with temporary variant switches for the remedies below.
+That build also ran the guessed-cutoff sub-MIP, a whole-model sub-MIP
+under a cutoff guess that asked for a restart of its own on the same terms;
+the solver does not have it ([measured_negatives.md](measured_negatives.md),
+"The guessed-cutoff sub-MIP").
 
 * The probe pass on the global domain predicts the restarted root's probe:
   interdiction45-3 0-2 decided sides against 0-2 at the restarted root,
@@ -154,10 +150,10 @@ a70aae8bcd, and with temporary variant switches for the remedies below.
 * Without the probe the prediction fails where it matters.  Reduced-cost
   fixing on the global domain and the probe's stored side bounds see 1 of
   63 pairs on K5050W15.KNP at 4918 and 4995 (seeds 0 and 1, the cutoff-guess
-  sub-MIP of issue #275 off).  There the rebuild comes back unchanged, the restarted
+  sub-MIP off).  There the rebuild comes back unchanged, the restarted
   root's probe decides 13 sides, complementarity RINS finds the optimum
   4610 at that root, and the run ends three nodes later.
-* The restarts issue #271 describes: on interdiction45-3 at seeds 0, 1, 3
+* The restarts the check removes: on interdiction45-3 at seeds 0, 1, 3
   and 4 the rebuild comes back unchanged, the probe decides 0-2 of 66 open
   pairs, the global domain has tightened no column bound, and the restart
   discards 4k-22k nodes of a tree that then needs 0.45M-1.8M more.  On
@@ -166,9 +162,8 @@ a70aae8bcd, and with temporary variant switches for the remedies below.
 * **The stall flag alone does not show that a rebuild is dry.**  It records
   that one rebuild came back byte-identical; the global domain moves after
   it (reduced-cost fixing under each better incumbent, propagation).  On
-  weish11.dat-50 at seed 11 the restart of the cutoff-guess sub-MIP (issue
-  #275, since removed) that a check on the
-  stall flag alone declines (8 of 82 open pairs) rebuilds with tighter
+  weish11.dat-50 at seed 11 the restart of the cutoff-guess sub-MIP that a
+  check on the stall flag alone declines (8 of 82 open pairs) rebuilds with tighter
   bounds (same dimensions, not byte-identical), and its root runs 215
   separation rounds that lift the bound from 406.27 to 425.46; its probe
   decides 8 more sides, complementarity RINS there finds nothing, and the
@@ -211,24 +206,24 @@ incumbent capture; develop solves interdiction45-3 on 5 of 10 seeds.
   once the kept decisions have tightened the domain (8 of 10 solved).
 * Closing the tree on a proof never fired on these five instances; it
   fires on interKP-400-100-4-4 at seed 3, where the point 4755 of the
-  cutoff-guess sub-MIP (issue #275, since removed) is optimal (12 062 nodes
+  cutoff-guess sub-MIP is optimal (12 062 nodes
   instead of a restart).
 * The rule keeps the decisions, tests the flag at a tenth of the columns,
   and closes the tree on a proof.
 
-**Panel of the shipped rule** (a 48-core machine, `-r mip-lp -j 1 -t 300`, at
+**Panel of the rule** (a 48-core machine, `-r mip-lp -j 1 -t 300`, at
 most eleven solver threads of these runs on the machine, develop
-a70aae8bcd against the branch; time is the shifted geometric mean, shift
+6e467f4870 without the rule against the same code with it; time is the shifted geometric mean, shift
 1 s, a time limit counted as 300 s):
 
-| set | cells | solved develop -> branch | time ratio | tree-identical to develop |
+| set | cells | solved without -> with the rule | time ratio | tree-identical to the run without |
 |---|---|---|---|---|
 | 15 trigger instances, seeds 0-4 | 75 | 71 -> 75 | 0.913 | 66 |
 | 20 controls, seeds 0-2 | 60 | 59 -> 59 | 1.015 | 57 |
 | further seeds of 10 instances | 76 | 74 -> 76 | 0.880 | 56 |
 | all | 211 | 204 -> 210 | 0.928 | 179 |
 
-| instance (seeds) | solved develop -> branch | time ratio |
+| instance (seeds) | solved without -> with the rule | time ratio |
 |---|---|---|
 | interdiction45-3 (10) | 5 -> 10 | 0.601 |
 | K5050W15.KNP (15) | 14 -> 15 | 0.761 |
@@ -245,11 +240,11 @@ a70aae8bcd against the branch; time is the shifted geometric mean, shift
 * No objective disagreement.  Every cell without a check is tree-identical
   to the check without the remedies (98 cells, one time-limit cell apart).
   A check that decides and restarts can leave a different tree than
-  develop's: its probe pass on the copy also reaches the clique table and
+  the run without the rule: its probe pass on the copy also reaches the clique table and
   the implication store (`VariableDomain::changeBound` derives the
   implications of a binary it fixes).
 * `-r lp-lp` (6 instances) and the literature preset under `-r mip-lp` (6
-  instances, 200 000 node limit) are identical to develop in status,
+  instances, 200 000 node limit) are identical to the runs without the rule in status,
   bounds, nodes and LP iterations.
 * **Cost of a check pass.**  57 passes on this panel, at most 0.08 s.  On
   the largest-pair `-r mip-lp` models of the 434 a root probe pass costs
@@ -262,11 +257,11 @@ a70aae8bcd against the branch; time is the shifted geometric mean, shift
 global-domain sync, so its decisions (or an incumbent its probe LP accepts)
 are followed by a second sync; and only a check's own proof closes the
 tree.  Measured on the reference machine (`-r mip-lp -j 1 -t 300`, the 75 cells of
-the five instances above and the 20 controls at seeds 0-2, develop, the
-rule without the second sync and the rule with it, all three on one
-machine): solved 126 / 131 / 131 of 132, time ratio against develop 0.887
+the five instances above and the 20 controls at seeds 0-2, without the
+rule, the rule without the second sync and the rule with it, all three on one
+machine): solved 126 / 131 / 131 of 132, time ratio against the arm without the rule 0.887
 for both, 0.999 between them; of the 93 cells without a check, 92 are
-tree-identical to develop and to the rule without the second sync (the
+tree-identical to the arm without the rule and to the rule without the second sync (the
 93rd is a time-limit cell).  An assertion build ran interdiction45-3,
 interKP-400-100-4-4, weish11.dat-50 and K5050W15.KNP at `-j 3` (16 runs,
 checks at pauses on 7, two tree closes at a pause) and five `-j 1` runs
@@ -280,25 +275,26 @@ at a time on four cores): interdiction45-3 seeds 1-15 0.795 (develop's five
 slowest runs, 89-108 s, take 20-115 s; nine seeds keep the tree after a
 check at a pause or in the pre-phase; one loses, seed 11, 5 s -> 59 s);
 weish11.dat-50 seeds 1-8 0.656; interKP-400-100-4-4 seeds 1-8 0.956, where
-the point 4755 of the cutoff-guess sub-MIP (issue #275, since removed) is
-proved optimal by the check and closes the tree at a pause on three seeds.
-A first version also held back every stock tree restart until an incumbent
-existed.  It solved more interKP-400-100-4-4 seeds, but cost on models that
-find their incumbent late or never, and was dropped (owner decision,
-2026-11-30; numbers in `measured_negatives.md`).
+the point 4755 of the cutoff-guess sub-MIP is proved optimal by the check
+and closes the tree at a pause on three seeds.
+
+The solver does not hold back the stock tree restarts until an incumbent
+exists.  Holding them back as well (the "both parts" arm of the panel
+below) solves more interKP-400-100-4-4 seeds, but costs on models that find
+their incumbent late or never (numbers in `measured_negatives.md`).
 
 ### Panel
 
 Machine B, `-r mip-lp -t 300 -j 1 --seed s`, at most three single-thread
-solver jobs on the machine.  Three arms: off, trigger only (shipped), and
-both parts (the dropped version).
+solver jobs on the machine.  Three arms: off, trigger only (the solver's
+rule), and both parts (the trigger plus the restart hold).
 
 * **Trigger only:** every run is fresh, from one pinned binary
-  (`pins/tri-a86d3a5312-nohold`).  That binary is branch a86d3a5312 plus a
+  (`pins/tri-a86d3a5312-nohold`).  That binary is commit addf9322d7 plus a
   temporary environment switch that skips the restart hold; the switch is
   not in any commit.  Its runs never print the hold's log line.  The
-  shipped code is that binary's code with the hold deleted.  The build of
-  e3d576b5be, which deletes it, gives the same node count on 10 of 10 solved
+  solver's code is that binary's code without the hold.  The build of
+  235b878beb, which has no hold, gives the same node count on 10 of 10 solved
   cells (interKP-400-100-4-4 seeds 1, 2 and 8, interKP-400-100-5-5 seed 0,
   K5050W15 seed 2, BCPIns_10_9_1, milp_30 and weish11 seed 0,
   interdiction45-3 seed 1, lectsched seed 2).
@@ -307,14 +303,14 @@ both parts (the dropped version).
   policy off.  The both-parts arm's 504 `mip-lp` runs are 156 with the
   0.1 cap and 348 stand-ins with the 0.5 cap; no `mip-lp` stand-in fired the
   trigger at 0.1-0.5 pruned.  (The 8 `-r lp-lp` control runs are 0.5-cap
-  stand-ins too, which is the pure-pair cap anyway.)  The PR-tip build 0997d5644e matched the composite node
-  for node on 68 solved runs.
+  stand-ins too, which is the pure-pair cap anyway.)  A build of 6eeafedd81, with the hold as an
+  option, matched the composite node for node on 68 solved runs.
 * **Identity of the reused runs with the pinned binary:** the pinned binary
   ran off and both parts on 8 cells each.  Every solved cell has the
   composite's node count (15 cells); the 16th hit the time limit in both
   builds.
-* **No-incumbent models:** the 15 off and 15 both-parts runs are the PR-tip
-  build's 300 s runs (0997d5644e, the real option).
+* **No-incumbent models:** the 15 off and 15 both-parts runs are the 300 s
+  runs of the 6eeafedd81 build (the hold as an option).
 
 Solved counts, and the shifted geometric mean of the time (shift 1 s, the
 time limit counted as 300 s), 18 seeds unless shown:
@@ -365,8 +361,8 @@ definition as the per-instance columns above:
   (2.4e-5) and weish10.dat-100 (1.3e-5) vary in every arm alike.  All of
   these are below the relative gap tolerance of 1e-4.
 
-**The loss:** interdiction45-3, 16 -> 11 of 18, accepted by the owner
-(2026-11-30).  On the five seeds lost against off (4, 6, 8, 10, 14) the
+**The loss:** interdiction45-3, 16 -> 11 of 18, accepted for the gains
+above.  On the five seeds lost against off (4, 6, 8, 10, 14) the
 trigger fires at node 15k-55k, at 0.006-0.055 of the tree weight pruned,
 after an unchanged rebuild.  The probe under the new cutoff decides at most
 2 more sides (9 -> 11, 10 -> 12, 17 -> 19, 9 -> 11, 10 -> 12).  The restart
@@ -392,107 +388,94 @@ restarts at all, so none was run.
 binarized leader drops its pairs).  Of eight control cells, seven were
 node-identical; the eighth hit the time limit in both arms.
 
-# Staged: restart policy (from source comments)
+## Exact strong-duality rows bring integer columns
 
-## (History, 2026-08) Pure-pair restart suppression measurements (from solver.h, print_config_banner())
-
-The banner no longer has a "Restarts" row (removed 2026-09-20: restarts are
-not configurable from the CLI, so the row reported state, not a knob).  What
-it used to say mirrors BranchAndBoundData::restartAllowed(): for a pure-pair model the MIP core
-suppresses ALL restarts, whatever the pair branching rule -- a rebuild
-re-solves the root from a fresh basis, discarding the incremental basis
-lineage every pair rule depends on. Measured on interKP-500-100-1-2 -R:
-value-based rules 408 nodes -> timeout with any rebuild; pseudocost rules an
-order of magnitude in nodes PER rebuild. The exception, which the log now
-states where it actually happens instead of hedging in the banner:
-bilevel_sd_exact_row (default on), when its certificate fires, BINARIZES the
-linking leader columns -- the core model then has integer columns next to its
-pairs (the pairs are kept since 2026-12-10) and the restart rules of a model
-with integer columns apply even though the relaxation was LP-LP.  That path
-prints "Detected implied-binary leader with bounded follower duals: adding
-the exact strong-duality rows (N linking vars, P products, complementarity
+When the certificate of `bilevel_sd_exact_row` (default on) fires, it
+binarizes the linking leader columns: the core model then has integer
+columns next to its pairs, and the restart rules of a model with integer
+columns apply even though the relaxation is LP-LP.  That path prints
+"Detected implied-binary leader with bounded follower duals: adding the
+exact strong-duality rows (N linking vars, P products, complementarity
 kept)".
-# Restart policy — notes on the MIP-layer code
 
-## (History) Tree-restart yield gate for pure pair models (from BranchAndBound.cpp, restart vote / huge-tree check)
+# Notes on the MIP-layer code
 
-(The gate was unreachable behind the pure-pair ban and was removed
-2026-10-01; the incumbent trigger has its own cap of 2.)
+> **Internal relaxation.** `mip-lp` (`-r mip-lp`) is internal and
+> experimental: it runs only with `BEERS_ALLOW_MIP_LP=1`
+> ([solver_options.md](solver_options.md#diagnostics-and-internal-transport)).
+> To repeat a run recorded in this file, set it.
 
-A huge-tree verdict answers "is continuing hopeless?", but a restart is only
-the right response when re-presolving will bake something in. For integer
-MIPs that is a safe background assumption (the cut pool is appended to the
-model, integer fixings accumulate from conflicts and propagation,
-pseudocosts carry over), so stock HiGHS never gates on yield. For a pure
-complementarity model all three legs fail at once: once the probe runs dry
-the rebuild is byte-identical, and each restart just wipes the frontier and
-re-arms a dry probe pass -- measured on interKP-500-100-1-2 -R as an
-unbounded restart loop (8 tree restarts in 120s, dual bound pinned at the
-restarted root value, 4s -> timeout). The gate uses the same >= 10%
-resolved-since-last-rebuild signal the root restart uses
-(percentageInactiveIntegers counts only pairs still in the CURRENT model, so
-after a rebuild it measures exactly the new material). Returning kNoHugeTree
-resets the vote counter and re-baselines the gap/tree trackers, so the vote
-can rebuild if fixings do arrive.
+## Restart dose-response on pure pair models
 
-## (History, 2026-08-07) Restart dose-response on pure pair models (from BranchAndBoundData.cpp, restartAllowed)
+`BranchAndBoundData::restartAllowed` (`BranchAndBoundDataRestart.cpp`)
+returns false on a pure-pair model, so the stock root and tree triggers
+never fire there.  The measurements below ran on code in which pure-pair
+models took the stock restart triggers and the static SD block (`-R`) was
+on; on the code measured in the first section the blow-up does not occur,
+and the ban rests on the measurements there.
+`-R` in these setups is the static strong-duality block (the default of the
+measured code; the product links belonged to it); its present form is the
+default root SD block, and the flag itself is rejected.  `-X` switched it off
+for the lazy SD separator, which the solver does not have.
 
-Pure complementarity model: restarts are disabled outright, for every
-pair-branching rule. Pair branching depends on the basis lineage the search
-inherits from the incremental root process (solve -> cut rounds -> probe
-fixings applied one warm re-solve at a time); a restart re-solves the
-rebuilt model from a mapped or slack basis, lands on an arbitrary vertex of
-the (massively degenerate) KKT face, and the picks degrade from there down.
-Measured on interKP-500-100-1-2 -R: value-based rules (0 max-product, 3
-maxminviolation) go 408 nodes / 6s without restarts to TIMEOUT at >5% gap
-with ANY rebuild (even a reduction-capped, LP-content-identical one -- six
-variants out of six); pseudocost rules (1, 2) survive but bleed by an order
-of magnitude PER REBUILD (405 nodes at 0 restarts, 8.5k at 1, 23.6k at 2,
-deterministic), the carried pseudocosts being lineage-stale. This was first
-shipped conditioned on rules 0/3 under the belief that pseudocost benefits
-from restarts; the dose-response measurement retired that belief. What a
-restart offers a pure-pair model is otherwise redundant: fixings act through
-the domain (and removeFixedIndices), and the cut pool contributed nothing
-bakeable. MIP-LP models (numintegercols > 0) keep stock behavior -- integer
-fixings make rebuilds genuinely productive there.
+* **Dose-response.**  interKP-500-100-1-2 `-R`: the value-based rules (0
+  `max-product`, 3 `maxminviolation`) go from 408 nodes / 6 s without restarts
+  to the time limit at > 5 % gap with any rebuild (even a reduction-capped,
+  LP-content-identical one: six variants out of six); the pseudocost rules
+  1 `pseudocost` and 2 `probe` survive but lose an order of magnitude per rebuild (405 nodes at 0
+  restarts, 8.5k at 1, 23.6k at 2, deterministic).
+* **The cause is the rebuilt model, not lost state.**  The explanation
+  first given, that pair branching depends on the basis lineage of the
+  incremental root process and a restart lands on an arbitrary vertex of
+  the degenerate KKT face, does not hold: the rebuilt interKP model solved
+  standalone, with nothing carried over, was still ~38x worse.
+* **The stock tree vote.**  A huge-tree verdict answers "is continuing
+  hopeless?", but a restart is only the right response when re-presolving
+  bakes something in.  For integer MIPs that is a safe assumption (the cut
+  pool is appended to the model, integer fixings accumulate from conflicts
+  and propagation, pseudocosts carry over).  For a pure complementarity
+  model all three fail at once: once the probe runs dry the rebuild is
+  byte-identical, and each restart wipes the frontier and re-arms a dry
+  probe pass.  interKP-500-100-1-2 `-R` ran into an unbounded restart loop
+  (8 tree restarts in 120 s, the dual bound pinned at the restarted root
+  value, 4 s -> time limit).
+* What a restart offers a pure-pair model is otherwise redundant: fixings
+  act through the domain (and `removeFixedIndices`), and the cut pool
+  contributes nothing to bake in.  Models with integer columns
+  (`numintegercols > 0`) keep the stock behaviour: integer fixings make
+  rebuilds productive there.
 
-## Retired bound-pair restart quarantine (from BranchAndBoundData.cpp, restartAllowed)
+Without integer columns `percentageInactiveIntegers`, the stock triggers'
+fixing rate, reports 0.
+The stock triggers' fixing rate counts integer columns only, so a probe
+pass that pins mostly rows (interKP: 171 row duals against 6 columns) shows
+as zero yield to it.
 
-> **Internal relaxation.** `mip-lp` (`-r mip-lp`) here is internal and experimental: since
-> 2026-11-26 (issue #105) it runs only with `BEERS_ALLOW_MIP_LP=1`
-> ([solver_options.md](solver_options.md#diagnostics-and-internal-transport)). The
-> runs of it recorded in this file predate the switch; to repeat one, set it.
+## Restarts with bound-aware column pairs
 
-The former bound-pair soundness quarantine (no restarts while bound-aware
-column pairs are present) is retired. Its trigger -- an unsound stored VLB
-caught by DebugSolution on cclw/interdiction40-7 -r mip-lp with restarts on
--- was root-caused to implication RECORDING, not to the restart machinery:
-HighsImplications::computeImplications harvested ROW-bound stack entries
-(complementarity row pins) as if they were column bounds, storing e.g. a pin
-of row 41 under the probe x_39=1 as the false fact "col41 >= x_39".
-Restarts merely surfaced it (the pin rule needs a positive global dual lower
-bound, which this instance only develops by restart time).
-computeImplications now filters row entries out of the harvest; the
-configuration runs clean under DebugSolution with restarts on.
+Restarts are allowed while bound-aware column pairs are present.  An unsound
+stored VLB caught by DebugSolution on cclw/interdiction40-7 `-r mip-lp` with
+restarts on came from implication recording, not from the restart
+machinery: harvesting row-bound stack entries (complementarity row pins) as
+if they were column bounds stored, for example, a pin of row 41 under the
+probe x_39=1 as the false fact "col41 >= x_39".  Restarts only surfaced it
+(the pin rule needs a positive global dual lower bound, which this instance
+only develops by restart time).  `HighsImplications::computeImplications`
+filters row entries out of the harvest; the configuration runs clean under
+DebugSolution with restarts on.
 
-## (History) Why row pins counted in the restart yield predictor (from BranchAndBoundData.cpp, percentageInactiveIntegers)
+## Probe re-arm gating
 
-Counting only column pairs made a probe pass that pinned mostly rows
-(interKP: 171 row duals vs 6 columns) look like ~0 yield. The predictor's
-branch for models without integer columns, which counted resolved pairs,
-is removed: pure-pair models never consult the stock triggers
-(`restartAllowed`), so it only fed the `[pair-restart]` rebuild line's
-percentage, which went with it. Without integer columns the predictor
-reports 0.
+`BranchAndBoundData::resetComplementaritySetupState`
+(`BranchAndBoundDataRoot.cpp`, called from `runSetup`) re-arms the probe
+only when the restart changed the model (`compl_probe_.rearm`, set by
+`performRestart`).  Unconditional re-arming let a restart loop pay ~1 s of
+dry probing per restart (interKP-500-100-1-2 `-R`: 14 s of probe across 9
+restarts, 5 s of it useful).
 
-## Probe re-arm gating (from BranchAndBoundData.cpp, runSetup)
+## Restart-churn guard
 
-Unconditional re-arming let a restart loop pay ~1s of dry probing per
-restart (interKP-500-100-1-2 -R: 14s of probe across 9 restarts, 5s of it
-useful); re-arm only when the restart actually changed the model.
-
-## Restart-churn guard PairRestartState::rebuild_stalled (beers/bnb/PairRestartState.h)
-
+The guard is `PairRestartState::rebuild_stalled` (`beers/bnb/PairRestartState.h`).
 The restart triggers key on percentageInactiveIntegers(), a level (not a
 delta): an unchanged rebuild leaves that level exactly where it was, so the
 trigger re-fires forever -- measured on cclw/interdiction45-1 -r mip-lp as 7
@@ -504,5 +487,5 @@ state are dry. A better incumbent does change the state (a new cutoff for
 the probe), so the incumbent trigger of pair models with integer columns
 restarts past the flag (bilevel_mixed_pair_restarts) when the better
 incumbent's cutoff decides something, or when the global domain has moved
-past the model's bounds since (issue #271). Pair-free models keep
+past the model's bounds since. Pair-free models keep
 stock behavior.
