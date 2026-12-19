@@ -658,9 +658,11 @@ class HighsOptions : public HighsOptionsStruct {
   // mip_pool_age_limit), is not in the history, and the solve refuses an
   // object whose options differ from what its history sets.
   //
-  // An integer: HighsInt(4), or an int literal; under HIGHSINT64 a
-  // forwarding int overload keeps a plain int literal unambiguous, while
-  // long, unsigned and size_t values need a cast to HighsInt.
+  // The value's type must be the option's: a double option takes a double
+  // (60.0; the integer 60 is refused).  An integer is HighsInt(4) or an int
+  // literal, which is portable: under HIGHSINT64 an int overload forwards
+  // to the HighsInt one.  Other integer types (long, unsigned, size_t) can
+  // be ambiguous; cast them to HighsInt.
   [[nodiscard]] HighsStatus setOptionValue(
       const std::string& name, const std::string& value,
       OptionSource source = OptionSource::kExplicit);

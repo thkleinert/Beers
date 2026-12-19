@@ -116,7 +116,7 @@ Rules (decided):
    spent, which is the point of `kFirst`.
 4. Once per solve, like the pass (restart re-fires `kFirstRootLp`, latched).
 5. **No `kOnly`.** Running only user heuristics at the root =
-   `builtin_root_heuristics(false)` (see 2.7).
+   `bilevel_root_heuristics=off` (see 2.7).
 
 **`kRootDone` second pass** — same slots, if the pass re-runs (seed moved, no incumbent).
 **`kRootSepaRound`** — opt-in only (bit not in default mask); runs after greedy-sepa, skipped
@@ -162,7 +162,8 @@ applies to all formats. Bad sizes/NaN → `kInvalid`, nothing reaches the MIP.
 
 ### 2.7 Switching the built-in bilevel root heuristics off
 
-New option `Options::builtin_root_heuristics(bool)`, default `true`; CLI `--no-builtin-root-heur`.
+The option `bilevel_root_heuristics` (bool), default `on`; CLI `--no-builtin-root-heur`; from a
+program, `options.setOptionValue("bilevel_root_heuristics", false)`.
 `false` switches off every **bilevel-specific root** heuristic, and nothing else:
 
 | Off | Where |
@@ -187,8 +188,8 @@ Lazy PADM/greedy/rounding instances are never built when off. Banner row shows i
 2. `HeuristicManager`: registry, per-method node state, failure counters.
 3. `KktHeuristics`/`RootHeuristicPass`: `run_user_heuristics(slot)`, sepa/node dispatch,
    sink → `HeurCandidate` conversion, `follower_response` over `BilevelGreedy`.
-4. `Solver::add_heuristic`, `on_solve_start` call; `builtin_root_heuristics`
-   option + CLI flag + HiGHS option record (2.7).
+4. `Solver::add_heuristic`, `on_solve_start` call; the option
+   `bilevel_root_heuristics` (an option record) + CLI flag (2.7).
 5. Reporting: table rows, attribution, source letter.
 6. Example `beers/examples/bilevel_user_heuristic.cpp` (standalone, registers a tailored heuristic
    next to PADM; no edits to `KktHeuristics`/MIP search).
@@ -196,14 +197,14 @@ Lazy PADM/greedy/rounding instances are never built when off. Banner row shows i
    multiple registrations + order; root and node dispatch; `kFirst` vs `kLast`; budget cap and
    `should_stop`; throwing heuristic doesn't stop others; accepted point; rejected
    **linearly-feasible-but-not-follower-optimal** point; invalid size; lifetime (context not
-   retained — ASan run); `builtin_root_heuristics(false)` runs only user + vanilla heuristics
+   retained — ASan run); `bilevel_root_heuristics=off` runs only user + vanilla heuristics
    and still solves the reference instances to their optima; default portfolio unchanged (reference optima + log diff of
    heuristics table with zero registrations).
 8. Docs: section in `heuristics.md`, entry in `beers/README.md`; this plan → design doc.
 
 ## 4. Decisions
 
-- Slots: `kFirst`, `kLast` (no `kOnly`; use `builtin_root_heuristics(false)`, 2.7).
+- Slots: `kFirst`, `kLast` (no `kOnly`; use `bilevel_root_heuristics=off`, 2.7).
 - Budget: per-heuristic cap only (default 5 % of `-t`, wall), never charged to the shared pool;
   user heuristics always run except at-bound / wall deadline.
 - No PADM seeding from user points; the seed bar ignores user candidates. User points only
@@ -224,7 +225,7 @@ Lazy PADM/greedy/rounding instances are never built when off. Banner row shows i
 | Context / sink implementations | `core/user_heuristic_call.{h,cpp}` |
 | `user_follower_response`, the dual completion | `core/user_heuristic_services.cpp` |
 | `run_user_heuristic`, root slots (`UserHeuristicHost::root_slot_user`, called from `RootHeuristicPass::run_user_slot`), `sepa_round_user`, `user_run_node` | `core/user_heuristic_host.{h,cpp}` |
-| `add_user_heuristic`, `set_builtin_root_heuristics`, node publication for kNode entries | `core/kkt_reformulation.{h,cpp}` |
+| `add_user_heuristic`, node publication for kNode entries | `core/kkt_reformulation.{h,cpp}` |
 | `Solver::add_heuristic`, option `bilevel_root_heuristics`, banner row, `User heuristics` row | `core/solver.{h,cpp}` |
 | CLI `--no-builtin-root-heur` | `beers/app/command_line.cpp` |
 | `kSolutionSourceBilevelUser` + per-point letter, `HighsCallbackOutput::mip_node_depth`, option `bilevel_root_heuristics` | `beers/bnb/BranchAndBoundData.{h,cpp}`, `beers/bnb/RootPrimal.cpp`, `lp_data/HighsCallback.{h,cpp}`, `lp_data/HighsOptions.h` |

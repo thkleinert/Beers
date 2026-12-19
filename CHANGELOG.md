@@ -18,11 +18,14 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 ### Added
 
 - `HighsOptions` keeps a settings history: `setOptionValue(name, value[,
-  source])` (text, `bool`, `HighsInt`, `double`) writes the option and
-  appends the setting, `settings()` lists them with their source
-  (`OptionSource::kExplicit`, `kPreset`, `kDedicated`); a refused setting
-  returns `kError` and changes nothing. `Solver::option_setting_error`
-  words a refused setting as the executable does.
+  source])` (text, `bool`, `HighsInt`, `double`; `[[nodiscard]]`) writes
+  the option and appends the setting, `settings()` lists them with their
+  source (`OptionSource::kExplicit`, `kPreset`, `kDedicated`). A typed value
+  is kept and replayed as given, so the program's locale plays no part. A
+  refused setting (an unknown name, a value out of range, a NaN) returns
+  `kError`, writes nothing and is remembered (`refusedSettings()`);
+  `Solver::solve` and `usage_error` refuse the object and name every
+  refused setting in the executable's wording.
 - The option `bilevel_follower_unboundedness_time_limit` (default 1, at
   least 0, finite): the budget of the follower-unboundedness check;
   `--follower-unboundedness-time-limit` is its shorthand.
@@ -113,7 +116,8 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - `Solver::solve`, `usage_error`, `run_verbose` and `print_config_banner`
   take `HighsOptions` (`print_config_banner` with the preset's banner text
   as an optional third argument); an option written directly to a field
-  instead of through `setOptionValue` is a usage error that names it.
+  instead of through `setOptionValue` is a usage error that names the
+  option, its value and the field.
   The solver resolves the run's settings once (one thread and 3600 s where
   they name neither) for the banner, the usage errors, the model and the
   limits; `KktModel::configure` takes the resolved settings. Runs and

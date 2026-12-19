@@ -394,6 +394,9 @@ and `ctest -L beers_timing` select by them.
   feature switch is a solver option (`-o bilevel_*=...`, 54 of them), and so is the verbosity
   of a run (`bilevel_verbose`, `-V`); the solver reads 78 `BEERS_*` environment variables:
   10 settings (among them the determinism controls), 65 diagnostics and 3 test hooks.
-  Both are documented in `solver_options.md`. An unknown option name stops the run with an
-  error, and so does a `BEERS_*` environment variable the solver does not read (a misspelled
-  or retired name) or a value its kind does not accept.
+  Both are documented in `solver_options.md`. A program sets the options with
+  `setOptionValue(name, value)` on `Solver::Options` (section "The options object") or the C
+  API's `beers_set_option`. An unknown option name stops the run with an error, for a program
+  too (the options remember a refused setting and the solve names it), and so does a
+  `BEERS_*` environment variable the solver does not read (a misspelled or retired name) or
+  a value its kind does not accept.

@@ -509,12 +509,32 @@ registered options, `beers::core::Solver::Options` (the class
 `double`): it writes the option and appends the setting to the object's
 settings history (`settings()`), which is what the solve reads, in order,
 the later setting of a name winning, exactly as the command line's `-o`
-settings.  A setting the option refuses (an unknown name, a value out of
-range) returns `HighsStatus::kError` and changes nothing;
-`Solver::option_setting_error(name, value)` words it as the executable
-does.  An option written directly (`options.time_limit = 60`) is not in the
-history: `Solver::solve` throws and `Solver::usage_error` names the field.
-A `log_file` setting is recorded and opened by the solve.
+settings.  A `bool`, integer or `double` is kept as given and replayed as
+given, so a number never passes through text and the program's locale
+plays no part; text is parsed as the command line parses it.  A
+`log_file` setting is recorded and opened by the solve.
+
+A setting the options refuse (an unknown name, a value out of range, a
+NaN) returns `HighsStatus::kError`, writes nothing and is remembered
+(`refusedSettings()`: name, value, reason).  The setters are
+`[[nodiscard]]`; a program that ignores the status anyway still gets the
+refusal: `Solver::solve` throws and `Solver::usage_error` returns the
+error, naming every refused setting in the executable's wording
+(`Error: option: unknown option name or invalid value in 'name=value'.`).
+
+The registered options are the records the tables below list.  An option
+written directly (`options.time_limit = 60`) is not in the history: the
+solve refuses an object whose options differ from what its history sets,
+and the error names the option, its value and the field.  A plain field of
+the class that is no registered option (for example `mip_pool_age_limit`)
+is no option at all: the solve does not see a write to it.
+
+The value's type must be the option's: a `double` option takes a
+`double` (`60.0`; the integer `60` is refused), an integer option an
+integer.  An integer is set as `HighsInt(4)` or as an `int` literal (`4`),
+which is portable: in a build with 64-bit `HighsInt` (`HIGHSINT64`) an
+`int` overload forwards to the `HighsInt` one.  Other integer types
+(`long`, `unsigned`, `size_t`) can be ambiguous; cast them to `HighsInt`.
 
 The optional third argument is the setting's source (`OptionSource`):
 `kExplicit` (the default), `kPreset` (a named configuration's setting) or
@@ -527,7 +547,7 @@ normally never passes it.
 Defaults: a solve whose history names neither `threads` nor `time_limit`
 runs on one thread with a time limit of 3600 s, as the executable does
 (the registered defaults 0 and `inf` stay for every internal solver
-object).  `Solver::print_config_banner(options, relaxation, preset_label)`
+object, and the fields of a fresh object hold them).  `Solver::print_config_banner(options, relaxation, preset_label)`
 takes the preset's banner text as its third argument.  Copies of the
 object share the history until one of them appends to it; internal copies
 (sub-MIPs, probes) never append, so a copy costs one reference count.
@@ -556,9 +576,10 @@ are removed.  Setup code changes as follows:
 | `options.add_highs_option(n, v)` | `options.setOptionValue(n, v)` |
 | `options.add_preset_option(n, v)` | `options.setOptionValue(n, v, OptionSource::kPreset)` |
 | `options.preset(label)` | third argument of `Solver::print_config_banner` |
-| `options.time_limit()`, `threads()`, ... (getters) | the fields: `options.time_limit`, `options.threads`, ... |
+| `options.time_limit()`, `threads()`, `memory_limit_gb()` (getters) | the fields `options.time_limit`, `options.threads`, `options.bilevel_max_tree_memory` (MB); a field holds the value set, else the registered default: `inf`, `0` and `inf` where the getters returned the effective defaults 3600 s, 1 thread and 0 (no cap) |
+| `beers::core::Options::Real`, `Options::Count` | `beers::core::Solver::Real` (`double`), `Solver::Count` (`int`) |
 | `options.highs_options()`, `highs_option_from_preset(i)` | `options.settings()` (each with `name`, `value`, `source`) |
-| a chained `options.time_limit(60).threads(1)` | one `setOptionValue` call per setting (it returns a status) |
+| a chained `options.time_limit(60).threads(1)` | one `setOptionValue` call per setting; check each status, a refused setting fails the solve |
 
 ## Feature controls
 
