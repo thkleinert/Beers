@@ -537,7 +537,7 @@ penalty characterisation gives an optimal dual of `P'(x)` with
 | any + C1.a, C1.b, C1.c, C1.e pins | facts table | **proven** (universal, downward or independent, given each rule's own certificate) |
 | any + lambda-probe pins, C3 and C5 in HPresolve, HiGHS propagation | tree, presolve | **proven**, for two different reasons. The lambda-probe pins, C3 and propagation are valid for every feasible point of the current model, so they hold at the constructed certificate. C5 is an existence argument (it maps every feasible point of the model it runs on to one with the released `lambda` at 0); it is sound here because of the order: it runs in HPresolve on the model that already carries every restriction above, so the image of a certificate still satisfies them. When this was written C5 never met the capacity cut, because it needs complementarity pairs and the exact-SD model had none. Since 2026-12-10 that model has pairs and C5 can run on it. No proof covers C5 next to the capacity cut, and since issue #417 the capacity-cut guard switches it off on models with capacity links: see "The pair features next to the capacity cut (#417)" |
 | any + strategy-value cuts | root and tree cuts | **proven**: they involve primal columns only and hold at every bilevel-feasible point (given #181) |
-| capacity cut + HiGHS reductions on the exact-SD model (presolve dual reductions, symmetry handling, restart presolve) | presolve, tree, restarts | **proven** for every reduction that runs, under the assumptions of "Status for the paper": at the default `mip_lifting_for_probing=-1` the capacity-cut guard leaves only presolve reductions of the classes (V) and (P), and the tree-side restrictions are of the kinds listed; the rest is switched off on this class, not proven: see the next section |
+| capacity cut + HiGHS reductions on the exact-SD model (presolve dual reductions, symmetry handling, restart presolve) | presolve, tree, restarts | **proven** for every reduction that runs, under the assumptions of "Status for the paper": with lifting for probing off (`mip_lifting_for_probing` is fixed at -1) the capacity-cut guard leaves only presolve reductions of the classes (V) and (P), and the tree-side restrictions are of the kinds listed; the rest is switched off on this class, not proven: see the next section |
 
 The verdicts are conditional on each rule's own single-source certificate
 (C1.a-C1.e as stated in `ll_presolve.h` and `ll_presolve_spec.md`), which #182
@@ -802,8 +802,8 @@ and not by the reasoning behind it:
   sparsification and equality-row addition; coefficient strengthening
   (`strengthenInequalities`); rounding of integer bounds and of the sides
   of all-integer rows; implied integrality from an equation; probing
-  and enumeration. (Lifting for probing is off by default,
-  `mip_lifting_for_probing=-1`, and is not covered: a lifted row is
+  and enumeration. (Lifting for probing is off, as `mip_lifting_for_probing`
+  is fixed at -1; it is not covered: a lifted row is
   equivalent to the original one only together with the clique table.)
   A probing substitution of a dual column writes the binary into the dual
   rows, and a parallel-row merge can make an equation of two inequalities
@@ -866,10 +866,10 @@ and not by the reasoning behind it:
 Where capacity links are published, the guard (`HPresolve::capacityGuard`
 and a gate in `HighsMipSolverData::runSetup`; always on, there is no
 option) switches off every reduction of the "not shown safe" items and
-symmetry detection, on the main MIP. At the default
-`mip_lifting_for_probing=-1`, what remains is (V) and the lock-based (P),
-so the Theorem applies; lifting for probing, if a user switches it on, is
-not covered (see "Status for the paper"). In the code:
+symmetry detection, on the main MIP. Lifting for probing is off
+(`mip_lifting_for_probing` is fixed at -1), so what remains is (V) and the
+lock-based (P), and the Theorem applies; lifting for probing is not
+covered (see "Status for the paper"). In the code:
 
 * the fork's dual-reduction ban (`HPresolve::dualReductionsBanned`, the
   sites the complementarity ban uses): `detectDominatedCol` (dominated,
@@ -1556,7 +1556,7 @@ For the shipped solver:
   stays in an open node, so the solver ends with an incumbent within the
   MIP gap tolerances (`mip_rel_gap`, `mip_abs_gap`) and the feasibility
   tolerance of the bilevel optimum, its usual guarantee. On a model with
-  published capacity links, at the default `mip_lifting_for_probing=-1`,
+  published capacity links, with lifting for probing off (fixed at -1),
   the capacity-cut guard leaves only presolve reductions of these classes
   and switches symmetry handling off on the main MIP; sub-MIPs act on the
   main search only through their solutions.
@@ -1602,7 +1602,7 @@ For the shipped solver:
   from a point of `M` that the serial acceptance records or beats (see
   "The parallel tree next to the capacity cut (#434)").
 * **Not covered, not switched off:** lifting for probing
-  (`mip_lifting_for_probing >= 0`, a HiGHS setting fixed at -1, so it
+  (`mip_lifting_for_probing >= 0`; the setting is fixed at -1, so it
   does not run). The guard does not disable it.
 * **Assumptions** (none re-proven here):
   * (A1) exact arithmetic; HiGHS's tolerances are not modelled;

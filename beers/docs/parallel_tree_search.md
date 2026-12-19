@@ -669,8 +669,7 @@ worker is inside node processing for only 40-46% of the B&B wall
 thread's serial barrier -- spill, pool/domain sync, prune of the open
 frontier, per-worker domain reset, refill.  Cold re-installs add 1.0-1.6x
 LP iterations per node.  Seed racing is dead on the enumeration class
-(median/min wall over 4 seeds 1.00-1.24).  Per-seed node counts of the real
-parallel run and of its replay of the rounds on one thread are identical.
+(median/min wall over 4 seeds 1.00-1.24).
 
 ## Probe policy at j >= 2: why background-only loses, measured (2026-09-22)
 
