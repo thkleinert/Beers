@@ -62,18 +62,22 @@ SolverHeuristics::HookAdapter::noteRootEnd()
       }
 
 MipHeuristicGrant
-SolverHeuristics::HookAdapter::admitClnsLadder(bool point_in_hand)
+SolverHeuristics::HookAdapter::admitHeuristic(MipHeuristicEngine engine,
+                                              bool point_in_hand)
       {
         static_assert(int(HeuristicLedger::Account::kN)
                         == MipHeuristicGrant::kNoPointAccount,
                       "the MIP side names the no-point account");
         HeuristicManager& m = owner->heur_;
+        const HeuristicOptions::LedgerLimits& lim = m.options.limits;
+        const bool clns = engine == MipHeuristicEngine::kClns;
+        const Real cap = clns ? lim.clns_cap : lim.stock_cap;
         const HeuristicLedger::Grant g = m.budget.ledger.admit(
-          point_in_hand, m.options.limits.clns_floor,
-          m.options.limits.clns_cap);
+          point_in_hand, clns ? lim.clns_floor : lim.stock_floor, cap);
         MipHeuristicGrant out;
         out.admitted = g.admitted;
         out.cap = double(g.cap);
+        out.account_cap = g.cap < cap;
         out.account = int(g.account);
         return out;
       }
@@ -155,11 +159,14 @@ SolverHeuristics::setup_root_heuristics(const PadmRootOptions& opts)
           heur_.latches.greedy_enabled_ = false;
         const bool user_heurs = !heur_.user.heuristics.empty();
 
-        if (!opts.root && opts.node_freq == 0 &&
-            !heur_.latches.greedy_enabled_ &&
-            !heur_.latches.rounding_enabled_
-            && !user_heurs)
-          return;
+        // With no bilevel engine on, the hook is still installed: it
+        // carries the heuristic ledger, which the engines the MIP solver
+        // runs itself draw (CLNS and the stock heuristics; issue #559),
+        // and runs no bilevel engine at the call points (runsEngines: the
+        // MIP solver then treats them as without a hook).
+        hook_.run_engines = opts.root || opts.node_freq != 0 ||
+                            heur_.latches.greedy_enabled_ ||
+                            heur_.latches.rounding_enabled_ || user_heurs;
         // The same heuristics run in both relaxations (issue #104): under
         // mip-lp each engine keeps the integer leader columns integral on
         // its own -- the completion rounds its leader seed, the polish fixes
@@ -168,7 +175,8 @@ SolverHeuristics::setup_root_heuristics(const PadmRootOptions& opts)
         // integrality (a MIP), and a user point passes the integrality
         // pre-gate -- and every candidate ends in the MIP's own acceptance,
         // which checks integrality.
-        if (problem_.relaxation_mode() != RelaxationMode::LP_LP &&
+        if (hook_.run_engines &&
+            problem_.relaxation_mode() != RelaxationMode::LP_LP &&
             ::beers::util::beers_verbose())
           {
             // the leader columns the engines keep integral

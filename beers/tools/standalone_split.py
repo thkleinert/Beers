@@ -530,9 +530,10 @@ def tag_blob(root, tag, path):
 FORWARD_RE = re.compile(r'^#[ \t]*include[ \t]*"(beers/[^"]+)"$')
 
 
-def forwarding_target(root, data):
+def forwarding_target(root, data, exists=True):
     """The Beers header a forwarding header includes, or None when the file
-    holds more than comments and one include of an existing beers/ file."""
+    holds more than comments and one include of a beers/ file (an existing
+    one unless exists is False)."""
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
@@ -543,7 +544,8 @@ def forwarding_target(root, data):
     if len(lines) != 1:
         return None
     m = FORWARD_RE.match(lines[0])
-    if m is None or not os.path.isfile(os.path.join(root, m.group(1))):
+    if m is None or (exists and
+                     not os.path.isfile(os.path.join(root, m.group(1)))):
         return None
     return m.group(1)
 
@@ -591,6 +593,9 @@ def build_manifest(root, upstream=None):
 
 
 def cmd_manifest(root, args):
+    pending = names_pending(root)
+    if pending:
+        raise SplitError(pending)
     rows = build_manifest(root, args.upstream)
     text = manifest_text(rows)
     path = os.path.join(root, MANIFEST)
@@ -1025,6 +1030,12 @@ def removed_upstream(base, rows):
 
 
 def cmd_records(root, args, written=None):
+    # The records compare against the v1.15.1 text with the map applied;
+    # before the tree has the map applied too they would record the
+    # pending renames as patches.
+    pending = names_pending(root)
+    if pending:
+        raise SplitError(pending)
     rows = read_manifest(root)
     base = Base(root, args.upstream)
     md_path = os.path.join(root, VENDORED_MD)
@@ -1146,6 +1157,12 @@ def forward_include_findings(root, headers):
 
 def cmd_check(root, args):
     failures = []
+    try:
+        pending = names_pending(root)
+    except SplitError as e:
+        pending = "the rename map does not fit the tree: %s" % e
+    if pending:
+        failures.append(pending)
     rows = read_manifest(root)
     dests = destinations(rows)
     srcs = sources_in_tree(root, dests)
@@ -1401,6 +1418,9 @@ def read_rename_map(root, missing_ok=False):
                     raise SplitError("%s row %s -> %s: %s is or lies below "
                                      "the old path %s of a move or dir row"
                                      % (kind, old, new, new, o))
+        if kind == "file" and new in moved:
+            raise SplitError("file row %s -> %s: %s is the old path of a "
+                             "move row" % (old, new, new))
     return rows
 
 
@@ -1414,22 +1434,28 @@ def names_targets(root):
     return [p for p in tracked(root) if is_names_target(p)]
 
 
-def literal_spans(text, python):
-    """Spans (start, end) of string and character literals."""
+def literal_spans(text, python, comments=None):
+    """Spans (start, end) of string and character literals; the spans of
+    the comments go to the list comments when one is given."""
     spans = []
+    if comments is None:
+        comments = []
     i, n = 0, len(text)
     while i < n:
         c = text[i]
         if python and c == "#":
             j = text.find("\n", i)
+            comments.append((i, n if j < 0 else j))
             i = n if j < 0 else j
             continue
         if not python and text.startswith("//", i):
             j = text.find("\n", i)
+            comments.append((i, n if j < 0 else j))
             i = n if j < 0 else j
             continue
         if not python and text.startswith("/*", i):
             j = text.find("*/", i + 2)
+            comments.append((i, n if j < 0 else j + 2))
             i = n if j < 0 else j + 2
             continue
         if not python and c == "R" and text.startswith('R"', i) and (
@@ -1582,7 +1608,7 @@ class RenameMap:
         self.rows = rows
         self.files = set(files)
         self.roots = list(roots)
-        self.forward = dict(forward or {})
+        self.used = None
         self.tokens = [(o, n, f) for k, o, n, f in rows if k == "token"]
         self.token_of = {o: (n, f) for o, n, f in self.tokens}
         self.includes = {o: (n, f) for k, o, n, f in rows if k == "include"}
@@ -1606,6 +1632,10 @@ class RenameMap:
                 self.moves[p] = hit
         self.post = {self.moves[p][0] if p in self.moves else p
                      for p in self.files}
+        # A forwarding header counts when its Beers header exists, now or
+        # after the pending moves (headers made before the move).
+        self.forward = {p: t for p, t in (forward or {}).items()
+                        if t in self.files or t in self.post}
         # Old path -> (new path, flags) of every file a move or dir row
         # moves or has moved, for the spellings of lines met after the move
         # (file rows keep the directory; their base names are text).  After
@@ -1760,6 +1790,8 @@ class RenameMap:
                 if k < len(spans) and spans[k][0] <= s < spans[k][1]:
                     continue
             used.add(m.group(0))
+            if self.used is not None:
+                self.used.add(m.group(0))
             out.append(text[last:m.start()])
             out.append(new)
             last = m.end()
@@ -1817,7 +1849,8 @@ def load_rename_map(root, files=None, missing_ok=False):
     forward = {}
     for p in files:
         if forwarding_source(p) and os.path.isfile(os.path.join(root, p)):
-            target = forwarding_target(root, read_bytes(root, p))
+            target = forwarding_target(root, read_bytes(root, p),
+                                       exists=False)
             if target is not None:
                 forward[p] = target
     return RenameMap(rows, files, include_roots(root), origins, forward)
@@ -1855,7 +1888,10 @@ class Normalizer:
         return out
 
 
-def cmd_names(root, args):
+def names_plan(root):
+    """What the names command would do: (rename map, tracked files, moves
+    old -> new, [(path, new text)], new manifest text or None).  Raises
+    SplitError on a row that does not fit the tree."""
     have = set(tracked(root))
     rmap = load_rename_map(root, have)
     for kind, old, new, _ in rmap.rows:
@@ -1883,19 +1919,40 @@ def cmd_names(root, args):
         if n in landing:
             raise SplitError("%s and %s both move to %s" % (landing[n], p, n))
         landing[n] = p
-    if args.apply_to:
-        return cmd_apply_to(root, args, rmap, have)
     changed = []
+    texts = {}
+    rmap.used = set()
     for p in names_targets(root):
         data = read_bytes(root, p)
         try:
             text = data.decode("utf-8")
         except UnicodeDecodeError:
             continue
+        texts[p] = text
         post = moves.get(p, p)
         new_text = rename_text(post, text, rmap, src=p)
         if new_text != text:
             changed.append((p, new_text))
+    # A token row that still renames something may not bring in a name the
+    # tree has already, in any file of its scope (comments aside): the two
+    # names would merge.  Once applied, the row renames nothing, so a later
+    # run does not look.
+    for old in sorted(rmap.used):
+        new, flags = rmap.token_of[old]
+        npat = re.compile(r"(?<![A-Za-z0-9_:])" + re.escape(new) +
+                          r"(?![A-Za-z0-9_])")
+        for p, text in sorted(texts.items()):
+            if new not in text or not in_scope(moves.get(p, p), flags):
+                continue
+            comments = []
+            if p.endswith(NAMES_CODE_EXT):
+                literal_spans(text, p.endswith(".py"), comments)
+            for m in npat.finditer(text):
+                if not any(a <= m.start() < b for a, b in comments):
+                    raise SplitError(
+                        "the token row %s -> %s brings in a name that %s "
+                        "has already; the two names would merge"
+                        % (old, new, p))
     manifest = None
     mpath = os.path.join(root, MANIFEST)
     if moves and os.path.exists(mpath):
@@ -1907,6 +1964,26 @@ def cmd_names(root, args):
                 hit = True
         if hit:
             manifest = manifest_text(rows)
+    return rmap, have, moves, changed, manifest
+
+
+def names_pending(root):
+    """A line saying what the names command would still do, or None."""
+    if not os.path.exists(os.path.join(root, RENAME_MAP)):
+        return None
+    _, _, moves, changed, manifest = names_plan(root)
+    if not (moves or changed or manifest is not None):
+        return None
+    return ("the rename map is not applied (%d files to move, %d to "
+            "rewrite); run the names command first" % (len(moves),
+                                                       len(changed)))
+
+
+def cmd_names(root, args):
+    if args.apply_to:
+        have = set(tracked(root))
+        return cmd_apply_to(root, args, load_rename_map(root, have), have)
+    rmap, have, moves, changed, manifest = names_plan(root)
     for old, new in sorted(moves.items()):
         print("move %s -> %s" % (old, new))
     for p, _ in changed:
@@ -2132,6 +2209,7 @@ SELFTEST_BAD_ROWS = (
     "dir\tbeers/p\tbeers/q\ndir\tbeers/q\tbeers/r\n",
     "dir\tbeers/s\tbeers/s/t\n",
     "move\tbeers/a/X.h\tbeers/c/X.h\nmove\tbeers/b/X.h\tbeers/c/X.h\n",
+    "file\tbeers/a/X.h\tbeers/a/Y.h\nmove\tbeers/a/Y.h\tbeers/b/Y.h\n",
 )
 
 SELFTEST_PATCH = (
@@ -2276,6 +2354,15 @@ def self_test():
         run_git(root, "add", RENAME_MAP)
         code, out = run("names", "--check")
         expect("names --check sees the pending rows", code == 1)
+        # Records, manifest and check wait for names.
+        code, out = run("records", *upa)
+        expect("records refuses before names: " + out,
+               code == 2 and "run the names command first" in out)
+        expect("manifest refuses before names",
+               run("manifest", *upa)[0] == 2)
+        code, out = run("check", "--require-base", *upa)
+        expect("check fails before names: " + out,
+               code == 1 and "run the names command first" in out)
         code, out = run("names")
         expect("names: " + out, code == 0)
         have = set(tracked(root))
@@ -2439,6 +2526,49 @@ def self_test():
         expect("two files moving to one path are refused: " + out,
                code == 2 and "both move to" in out)
         run_git(root, "rm", "-q", "-f", "beers/twoa/Same.h", "beers/twob/Same.h")
+
+        # A token row that brings in a name another file has already; a
+        # comment does not count.
+        put("beers/cfile/A.cpp", "OldTok a;\n")
+        put("beers/cfile/B.h", "struct NewTok {};\n")
+        put("beers/cfile/C.h", "// NewTok2 in a comment\n")
+        run_git(root, "add", "beers/cfile")
+        mapped = text(RENAME_MAP)
+        put(RENAME_MAP, mapped + "token\tOldTok\tNewTok\n")
+        code, out = run("names", "--check")
+        expect("a token row whose new name another file has is refused: " +
+               out, code == 2 and "beers/cfile/B.h" in out)
+        put(RENAME_MAP, mapped + "token\tOldTok\tNewTok2\n")
+        code, out = run("names", "--check")
+        expect("a new name in a comment only does not refuse: " + out,
+               code == 1)
+        put(RENAME_MAP, mapped)
+        run_git(root, "rm", "-q", "-r", "-f", "beers/cfile")
+
+        # Forwarding headers made before the move: one names run converges.
+        root = os.path.join(tmp, "fwdtree")
+        for p, t in (
+                ("cmake/sources.cmake", SELFTEST_TREE["cmake/sources.cmake"]),
+                ("beers/forked/oldsub/HighsThing.h", "class HighsThing;\n"),
+                ("third_party/highs/highs/oldsub/HighsThing.h",
+                 '#include "beers/newsub/HighsThing.h"\n'),
+                ("third_party/highs/highs/oldsub/Use.cpp",
+                 '#include "oldsub/HighsThing.h"\n'),
+                ("beers/use.cpp", '#include "oldsub/HighsThing.h"\n'),
+                (RENAME_MAP, SELFTEST_TREE[RENAME_MAP] +
+                 "move\tbeers/forked/oldsub/HighsThing.h\t"
+                 "beers/newsub/HighsThing.h\toutside=third_party/\n")):
+            put(p, t)
+        run_git(root, "init", "-q")
+        run_git(root, "add", ".")
+        code, out = run("names")
+        expect("forwarding headers made before the move: " + out,
+               code == 0 and text("beers/use.cpp") ==
+               '#include "beers/newsub/HighsThing.h"\n' and
+               text("third_party/highs/highs/oldsub/Use.cpp") ==
+               '#include "oldsub/HighsThing.h"\n' and
+               run("names", "--check")[0] == 0)
+        root = os.path.join(tmp, "tree")
 
         # Bad rows.
         for bad in SELFTEST_BAD_ROWS:

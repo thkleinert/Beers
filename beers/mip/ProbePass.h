@@ -192,8 +192,7 @@ ProbeValueVerdict probeValueVerdict(const ProbeValueVerdictInput& in);
 //  - read only: the solver data through `mipdata` (feastol, compl_root_.lpobj,
 //    num_nodes, num_nodes_before_run, the root snapshots read by
 //    applyRootRedcostCaps) and `mipsolver` (model_, options_mip_, timer_,
-//    tree_stop, numCol()), and through mipsolver.stopRequested the
-//    lock-free free-memory floor test of memory_floor_owner;
+//    numCol());
 //  - the census file and its pass counter (an atomic function static of
 //    openCensus).
 // `mipdata.compl_probe_` is written only with seed_pseudocost, which the
@@ -369,9 +368,6 @@ class ProbePass {
 
   // --- Outcome and eval counts.
   bool proved = false;
-  // pastDeadline saw the stop of the solve that runs this sub-MIP
-  // (HighsMipSolver::stopRequested): the pass solves no further LP.
-  bool stop_requested = false;
   size_t dbg_scanned = 0, dbg_prop = 0, dbg_lpref = 0;
   double dbg_minobj = kHighsInf, dbg_maxobj = -kHighsInf;
 

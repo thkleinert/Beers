@@ -6,9 +6,8 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Members of HighsMipSolverData written for Beers: the restart policy of
-// pair models (the incumbent trigger, the guessed-cutoff request, the stock
-// trigger gate) and the incumbent cutoff check that decides whether a
-// restart can bring anything.  Their state is pair_restart_
+// pair models (the incumbent trigger, the stock trigger gate) and the
+// incumbent cutoff check that decides whether a restart can bring anything.  Their state is pair_restart_
 // (beers/mip/PairRestartState.h).  Also the Beers steps of performRestart:
 // the bilevel annotations carried across the rebuild and the comparison of
 // the rebuild with the model it replaces.  The forked
@@ -245,35 +244,6 @@ bool HighsMipSolverData::incumbentCutoffDecides() {
       pair_restart_.check_decided_pairs - resolved_globally;
   return beers::mip::cutoffCheckPairsDecide(
       pair_restart_.check_decided_pairs, pair_restart_.check_open_pairs);
-}
-
-bool HighsMipSolverData::guessedCutoffApplies() const {
-  return mipsolver.options_mip_->bilevel_guessed_cutoff_submip &&
-         !mipsolver.submip && numintegercols > 0 &&
-         mipsolver.model_->bilevel_.hasComplementarityPairs();
-}
-
-// The guessed-cutoff sub-MIP's point asks for one restart of its own
-// (runGuessedCutoffSubMip): the cutoff it brings is the one the
-// cutoff-driven reductions need, and the incumbent trigger above may not
-// see it -- its tree started without an incumbent (no reference), or its
-// cap went to earlier tree points above the threshold.  The other
-// conditions of the trigger apply.  The request is served once the synced
-// incumbent has reached the point's objective: at -j >= 2 the point waits
-// in its worker's buffer until a sync, and a point the serial acceptance
-// rejects never restarts the tree.  Returns true and drops the request when
-// it is served.
-bool HighsMipSolverData::consumeGuessedCutoffRestart() {
-  const double target = pair_restart_.guessedCutoffRequest();
-  if (target == kHighsInf ||
-      !(upper_bound <= target + feastol * std::max(1.0, std::fabs(target))) ||
-      !guessedCutoffApplies() ||
-      !mipsolver.options_mip_->mip_allow_restart ||
-      mipsolver.options_mip_->presolve == kHighsOffString ||
-      !(double(pruned_treeweight) < kMaxTreeWeightMixedRestart))
-    return false;
-  pair_restart_.dropGuessedCutoffRequest();
-  return true;
 }
 
 bool HighsMipSolverData::restartAllowed() const {

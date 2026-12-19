@@ -12,12 +12,7 @@ models whose presolved form has no pairs keep upstream's barrier loop
 (since 2026-12-10 the exact strong-duality rows keep the pairs, so the
 models they binarize run the asynchronous tree too; a bilevel model
 reaches the barrier loop only when the presolve resolves every pair and
-integer columns remain).  Until 2026-11-30
-`-o mip_search_simulate_concurrency=true` also sent pair models
-through the barrier loop (with a 2 s / 5000-node deferred ramp, a worker cap
-of threads + 1 and 15-node plunges once the cut-use detector confirmed
-cuts); that role is removed, and the option keeps only its upstream meaning
-for models without pairs.  Code: `TreeSearchDriver::run` (`beers/mip/TreeSearchDriver.cpp`:
+integer columns remain).  Code: `TreeSearchDriver::run` (`beers/mip/TreeSearchDriver.cpp`:
 workers, per-node steps, sync primitives, restart vote and the barrier loop;
 the driver hands a pair model's tree to the async loop, the class
 `AsyncTreeSearch` in `beers/mip/AsyncTreeSearch.cpp`, whose header states
@@ -96,13 +91,9 @@ brought the estimate back below the limit.  The free-memory floor
 (`bilevel_min_free_memory`) is tested by every worker at each pass of its loop,
 after each plunge and at each idle poll
 (`HighsMipSolverData::freeMemoryFloorReached`): worker 0 runs the pauses,
-where `memoryStop` tests it, but does not pause while it runs a
-guessed-cutoff sub-MIP call, whose sub-MIP tests the same floor itself
-(`HighsMipSolver::stopRequested`).  A worker that sees available memory
-below the floor latches the reading and stops the tree, which ends a
-running call through the tree's stop flag; a call that latches it ends
-itself, and the next pass of any worker's loop stops the tree; `memoryStop`
-then sets the status and prints the warning.  One reading per 0.25 s of
+where `memoryStop` tests it.  A worker that sees available memory below the
+floor latches the reading and stops the tree; `memoryStop` then sets the
+status and prints the warning.  One reading per 0.25 s of
 solve time over all callers (a compare-exchange on the next reading time
 picks the reader); between readings a test is one clock read.  At a limit
 stop the frontier
@@ -365,46 +356,11 @@ incumbent optimal ends the tree like an infeasible domain
 ([restart_policy.md](restart_policy.md), issue #271).  Its log line says
 `at a pause`.  Pure-pair models stay without it here (rejected list below).
 ctest `beers_interKP-400-100-5-5_miplp_j4_incumbent_restart`.
-
-*The guessed-cutoff sub-MIP's restart request* (`bilevel_guessed_cutoff_submip`,
-[heuristics.md](heuristics.md#mip-lp-heuristics-issue-104), issue #275).
-The asynchronous tree serves it at the same two places, the single-worker
-pre-phase and each pause, also when `bilevel_mixed_pair_restarts` is off.
-A worker's point stays in that worker's bound until a pause syncs it; the
-request is served once the synced incumbent has reached the point's
-objective, so a point the serial acceptance rejects never restarts the
-tree.  The sub-MIP itself runs inline on worker 0 only.  Worker 0 runs
-the pauses, so no pause waits for a call and the other workers keep
-plunging while it runs; a call on another worker would park every other
-worker at the next pause until the call returned (the pause waits for
-each worker to leave its plunge).  Worker 0 alone also writes the
-schedule, the miss state that sizes each call and the refuted guess
-that sets the lower end of the next guess.  The sub-MIP watches
-the tree's stop flag (`tree_stop`) and the free-memory floor of the solve
-that runs it (`memory_floor_owner`, read through that solve's own floor
-test, at any thread count), both inherited by its own sub-MIPs and polled
-together (`HighsMipSolver::stopRequested`): when the other workers end the
-tree (an infeasible global domain, or a node, leaf, time, memory or
-objective-target limit) or the floor is reached, no call starts and a
-running call ends at the sub-MIP's next limit check; its presolve
-(`HPresolve::checkTimeLimit` and the probing loop) and its
-complementarity root probe (`ProbePass`) poll them as well, so a
-stop that comes during them ends the call within a few milliseconds.
-A floor the call latched stops the tree at the next pass of any worker's
-loop, which sets the stop flag, and at `-j 1` at the serial tree's next
-limit check; the stop does not wait for another worker to be in its loop
-(issues #325, #473; ctests `beers_submip_call_starting_stopped` and
-`beers_floor_during_submip_root`, each also at `-j 1`).  The restart
-request was checked to be set and served at `-j 4` (K5050W15.KNP and
-weish11.dat-50), and a `-j 4` seed panel measures the option on against
-off ([heuristics.md](heuristics.md#mip-lp-heuristics-issue-104)).
-
 `-V` marks a tree that ended in a restart: `[async-tree] workers=... restart`.
 The serial tree and the barrier loop are unchanged: on 16 instances at
 `-j 1` (11 `-r lp-lp`, 5 `-r mip-lp`; restarts on 7 of them) status, bounds,
 nodes and LP iterations equal those of `main`, and so do three barrier-loop
-runs (`mip_search_simulate_concurrency` on pair models, a role removed on
-2026-11-30; one with 3 restarts).
+runs (one with 3 restarts).
 
 Measured (the reference machine, one solver process at a time, 300 s limit, seeds 1-3,
 `main` against this change; median time in seconds over the 3 seeds, all
@@ -572,10 +528,7 @@ builds only; release builds call `wait_for` unchanged.
   culled on 2026-09-11 (`af3c2e732`).  `-j N` alone sets `threads` only.  From
   2026-09-21 a driver flag set it at `-j N` (since 2026-11-19 the option
   `bilevel_parallel_tree`, on by default at `-j >= 2` in wall mode); `--seed <n>` and
-  `-o k=v` were added alongside (e.g.
-  `-o mip_search_simulate_concurrency=true` runs the parallel
-  round structure serially, for a deterministic tree-growth measurement; on
-  pair models only until 2026-11-30).
+  `-o k=v` were added alongside.
   The throughput numbers quoted below predate the cull and are
   **unreproduced** until re-measured through the flag.
 * **The "work-stealing leaks proofs" contract is misattributed.**  The
@@ -655,10 +608,8 @@ the cuts help; on general* (cuts net-negative) it just adds search-order
 frontier churn. It is adapted to the cut-usefulness detector (cutuse_phase_
 == 1 means cuts are confirmed helpful on this instance -- reliable, unlike
 globalize_phase_): short plunge (15) only then, and only in parallel (serial
-keeps 100 to avoid changing its search).  (History: this applied to the
-barrier loop on pair models, which only `mip_search_simulate_concurrency`
-reached once the asynchronous tree took pair models; the rule was removed
-with that route on 2026-11-30.  The asynchronous tree plunges 100 nodes.)
+keeps 100 to avoid changing its search).  (The asynchronous tree, which pair
+models take, plunges 100 nodes.)
 
 ## Measured cost structure of the plunge/barrier design (2026-09-22)
 
@@ -680,10 +631,7 @@ worker is inside node processing for only 40-46% of the B&B wall
 thread's serial barrier -- spill, pool/domain sync, prune of the open
 frontier, per-worker domain reset, refill.  Cold re-installs add 1.0-1.6x
 LP iterations per node.  Seed racing is dead on the enumeration class
-(median/min wall over 4 seeds 1.00-1.24).  Per-seed node counts of the real
-parallel run and of `mip_search_simulate_concurrency=true` are identical, so
-the simulated mode was a valid deterministic tree-growth instrument (for
-pair models until 2026-11-30, when they stopped taking the barrier loop).
+(median/min wall over 4 seeds 1.00-1.24).
 
 ## Probe policy at j >= 2: why background-only loses, measured (2026-09-22)
 

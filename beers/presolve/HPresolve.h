@@ -685,15 +685,8 @@ class HPresolve {
 
   Result removeSlacks(HighsPostsolveStack& postsolve_stack);
 
-  // Stops at the time limit, and in a sub-MIP that the tree runs inline
-  // once that tree has stopped or its free-memory floor is reached
-  // (treeStopped).
+  // Stops at the time limit.
   Result checkTimeLimit();
-
-  // The presolve of a MIP that watches the tree that runs it (a
-  // guessed-cutoff sub-MIP call), and that tree has stopped or its
-  // free-memory floor is reached (HighsMipSolver::stopRequested).
-  bool treeStopped() const;
 
   // The time-limit check of a loop whose iterations can be long without a
   // reduction, for which checkLimits (once per 1024 reductions) reads the

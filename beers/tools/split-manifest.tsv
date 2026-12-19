@@ -24,7 +24,6 @@ check/TestBasis.cpp	third_party/highs/check/TestBasis.cpp	vendored	P	check/TestB
 check/TestBasisSolves.cpp	third_party/highs/check/TestBasisSolves.cpp	vendored	P	check/TestBasisSolves.cpp	mv
 check/TestCallbacks.cpp	third_party/highs/check/TestCallbacks.cpp	vendored	P	check/TestCallbacks.cpp	mv
 check/TestCheckSolution.cpp	third_party/highs/check/TestCheckSolution.cpp	vendored	P	check/TestCheckSolution.cpp	mv
-check/TestDualize.cpp	third_party/highs/check/TestDualize.cpp	vendored	V	check/TestDualize.cpp	mv
 check/TestEkk.cpp	third_party/highs/check/TestEkk.cpp	vendored	V	check/TestEkk.cpp	mv
 check/TestFactor.cpp	third_party/highs/check/TestFactor.cpp	vendored	V	check/TestFactor.cpp	mv
 check/TestFilereader.cpp	third_party/highs/check/TestFilereader.cpp	vendored	P	check/TestFilereader.cpp	mv
@@ -361,7 +360,7 @@ highs/mip/HighsDomain.h	beers/forked/mip/HighsDomain.h	beers	F	highs/mip/HighsDo
 highs/mip/HighsDomainChange.h	third_party/highs/highs/mip/HighsDomainChange.h	vendored	P	highs/mip/HighsDomainChange.h	mv
 highs/mip/HighsDynamicRowMatrix.cpp	third_party/highs/highs/mip/HighsDynamicRowMatrix.cpp	vendored	V	highs/mip/HighsDynamicRowMatrix.cpp	mv
 highs/mip/HighsDynamicRowMatrix.h	third_party/highs/highs/mip/HighsDynamicRowMatrix.h	vendored	V	highs/mip/HighsDynamicRowMatrix.h	mv
-highs/mip/HighsFeasibilityJump.cpp	third_party/highs/highs/mip/HighsFeasibilityJump.cpp	vendored	P	highs/mip/HighsFeasibilityJump.cpp	mv
+highs/mip/HighsFeasibilityJump.cpp	third_party/highs/highs/mip/HighsFeasibilityJump.cpp	vendored	V	highs/mip/HighsFeasibilityJump.cpp	mv
 highs/mip/HighsGFkSolve.cpp	third_party/highs/highs/mip/HighsGFkSolve.cpp	vendored	V	highs/mip/HighsGFkSolve.cpp	mv
 highs/mip/HighsGFkSolve.h	third_party/highs/highs/mip/HighsGFkSolve.h	vendored	V	highs/mip/HighsGFkSolve.h	mv
 highs/mip/HighsImplications.cpp	third_party/highs/highs/mip/HighsImplications.cpp	vendored	P	highs/mip/HighsImplications.cpp	mv

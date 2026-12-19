@@ -208,10 +208,6 @@ bool HPresolve::complDualFixExempt(HighsInt col) const {
   return true;
 }
 
-bool HPresolve::treeStopped() const {
-  return mipsolver != nullptr && mipsolver->stopRequested();
-}
-
 HPresolve::Result HPresolve::checkLoopTimeLimit(size_t iteration,
                                                 size_t interval,
                                                 const char* loop) {

@@ -8,8 +8,8 @@
 /**@file beers/mip/MipCounters.h
  * @brief Beers tallies of the forked MIP solver data that are only
  * incremented and reported: separator cut totals, worker busy time, root
- * timing, repair-LP counters, the addIncumbent profile, the guessed-cutoff
- * sub-MIPs' LP iterations, the SD template remap's seconds, the
+ * timing, repair-LP counters, the addIncumbent profile, the SD template
+ * remap's seconds, the
  * asynchronous tree's frontier report, the BEERS_NODE_PROFILE node profile,
  * the leaf and node-rule counters, the complementarity separator
  * statistics and the accounts of the solve's own work.
@@ -34,13 +34,16 @@
 #include "beers/mip/SolveWork.h"
 #include "mip/HighsNodeQueue.h"
 
+struct HighsMipSolverData;
+class HighsMipWorker;
+
 namespace beers {
 namespace mip {
 
 // Held once per HighsMipSolverData (its counters_).  No decision reads these
 // members; the solving report and the log lines do.  The atomic members are
-// written by the workers of the asynchronous tree (guessed_cutoff_lp_
-// iterations_ by worker 0 only).  The tree driver sizes worker_busy_time_
+// written by the workers of the asynchronous tree.  The tree driver sizes
+// worker_busy_time_
 // and clears async_frontier_ before it records a stop; the other members
 // are cumulative over the solve.
 struct MipCounters {
@@ -103,14 +106,6 @@ struct MipCounters {
   int64_t addinc_improving_ = 0;
   double addinc_time_ = 0.0;
   double transform_time_ = 0.0;
-  // LP iterations of the guessed-cutoff sub-MIPs (HighsPrimalHeuristics::
-  // solveSubMip, called by runGuessedCutoffSubMip: the serial tree's worker
-  // or worker 0 of the asynchronous tree, on the solving thread).  Kept out
-  // of total_lp_iterations and heuristic_lp_iterations, so the stock
-  // heuristic budget (moreHeuristicsAllowed) and every other reader of
-  // those counters see the solve they would see without the calls; the
-  // [guessed-cutoff] line and the solving report print it.
-  std::atomic<int64_t> guessed_cutoff_lp_iterations_{0};
   // Wall seconds of the latest remapSdTemplate (runMipPresolve, solving
   // thread), for the SD root block's verdict row.
   double sd_remap_secs = 0.0;
@@ -235,7 +230,7 @@ struct MipCounters {
 
   // The heuristics report (MipHeuristicHook::reportHeuristics): one row per
   // engine the MIP solver runs itself (CLNS, the root lambda overlay, the
-  // guessed-cutoff sub-MIP, the stock HiGHS heuristics), and the improving
+  // stock HiGHS heuristics), and the improving
   // incumbents by solution source.  The stock heuristics run on tree
   // workers, so the rows are taken under heuristic_rows_mutex;
   // incumbents_by_source is written by addIncumbent on the solving thread.
@@ -244,21 +239,18 @@ struct MipCounters {
   int64_t incumbents_by_source[64] = {};
   // One run of the engine `name` (its row is made at the first call).
   // `effort` what it charged (books_effort false: the engine books none),
-  // `account` the account it charges, `lp_iterations` -1 unless that is
-  // its unit, `points_measured` false where found, accepted and had_point
-  // are not measured (they are then passed false), `effort_n` the part of
-  // `effort` charged to the heuristic ledger's no-point account.
+  // `account` the account it charges, `lp_iterations` -1 unless the row
+  // reports them, `effort_n` the part of `effort` charged to the heuristic
+  // ledger's no-point account.
   void bookHeuristicRun(const char* name, char source, bool books_effort,
                         double effort, double wall, bool found,
                         bool accepted, double accepted_obj,
                         MipHeuristicTally::Stop stop, bool had_point,
                         MipHeuristicTally::Account account,
-                        int64_t lp_iterations = -1,
-                        bool points_measured = true, double effort_n = 0.0) {
+                        int64_t lp_iterations = -1, double effort_n = 0.0) {
     std::lock_guard<std::mutex> lk(heuristic_rows_mutex);
     MipHeuristicTally& t = heuristicRow(name, source);
     t.books_effort = books_effort;
-    t.points_measured = points_measured;
     t.account = account;
     ++t.calls;
     t.effort += effort;
@@ -295,36 +287,46 @@ struct MipCounters {
   }
 };
 
-// One call of a stock HiGHS heuristic for the heuristics report: its wall
-// and the LP iterations it added to the worker's heuristic count, booked
-// into `name`'s row when the scope ends.  The stock heuristics book no
-// effort; their points are counted by solution source.
+// One call of a stock HiGHS heuristic (issue #559; beers/docs/heuristics.md,
+// "The heuristic ledger").  The scope admits the call through the heuristic ledger at its start
+// (MipHeuristicHook::admitHeuristic, MipHeuristicEngine::kStock): the
+// caller runs the heuristic only if admitted().  The grant's cap bounds the
+// call's sub-MIPs (HighsMipWorker::heurCallIterationLimit); when the scope
+// ends the call is charged its price -- each sub-MIP's mip_solve_work and
+// every other LP iteration of the call at the same per-iteration rate, in
+// effort seconds (wall seconds in wall mode) -- and booked into `name`'s
+// row of the heuristics report.  A solve without a ledger (a sub-MIP, a
+// PADM block, a solve without the bilevel hook) admits every call and
+// books its row with no account.  The scope is not admitted and books
+// nothing where the stock heuristics do not apply (HighsMipSolverData::
+// stockHeuristicsApply), and with the ledger while mip_heuristic_effort is
+// 0.  Out of line in RootPrimal.cpp.
 class StockHeuristicScope {
  public:
-  StockHeuristicScope(MipCounters& counters, const char* name,
-                      const int64_t& heur_lp_iterations)
-      : counters_(counters),
-        name_(name),
-        iters_(heur_lp_iterations),
-        iters0_(heur_lp_iterations),
-        t0_(std::chrono::steady_clock::now()) {}
-  ~StockHeuristicScope() {
-    const double wall = std::chrono::duration<double>(
-                            std::chrono::steady_clock::now() - t0_)
-                            .count();
-    counters_.bookHeuristicRun(name_, 0, false, 0.0, wall, false, false,
-                               kHighsInf, MipHeuristicTally::kOwn, false,
-                               MipHeuristicTally::kNoAccount,
-                               std::max<int64_t>(0, iters_ - iters0_),
-                               /*points_measured=*/false);
-  }
+  StockHeuristicScope(HighsMipSolverData& md, HighsMipWorker& worker,
+                      const char* name, char source);
+  ~StockHeuristicScope();
+  bool admitted() const { return admitted_; }
 
  private:
-  MipCounters& counters_;
+  HighsMipSolverData& md_;
+  HighsMipWorker& worker_;
   const char* name_;
-  const int64_t& iters_;
-  const int64_t iters0_;
-  const std::chrono::steady_clock::time_point t0_;
+  char source_;
+  bool admitted_ = false;
+  bool ledger_ = false;
+  bool master_ = true;
+  MipHeuristicGrant grant_;
+  MipHeuristicTally::Stop stop_ = MipHeuristicTally::kOwn;
+  bool had_point_ = false;
+  double ub0_ = 0.0;
+  int64_t iters0_ = 0;
+  double sub_work0_ = 0.0;
+  int64_t sub_iters0_ = 0;
+  int64_t lp_iters0_ = 0;
+  int64_t found0_ = 0;
+  double hook_wall0_ = 0.0;
+  std::chrono::steady_clock::time_point t0_;
 };
 
 }  // namespace mip

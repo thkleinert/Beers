@@ -25,17 +25,6 @@ Read `AGENTS.md` first. In addition:
 
 ## Decisions waiting for the owner
 
-- **Workers asleep at a sub-MIP call.** In a solve with two or more threads,
-  worker 0 wakes queued worker tasks only at the top of each loop pass
-  (`beers/mip/AsyncTreeSearch.cpp`), and a guessed-cutoff sub-MIP call runs
-  inside a pass. If the other workers have not entered their loops, the
-  tree runs on worker 0 alone until the call ends. The memory and time
-  stops do not depend on them: the call's sub-MIP polls the free-memory
-  floor of the solve that runs it beside the tree's stop flag
-  (`HighsMipSolver::stopRequested`), and its time limit is what is left of
-  the solve's. Waking every queued worker
-  before the call would keep the other workers busy during it; it can shift
-  trees at two or more threads. Details on issue #473.
 - **Pairs the user interface returns.** `column_pairs()` and `row_pairs()` of
   `beers/core/bilevel_heuristic.h` return every pair of the reformulation,
   the tree branches on the registered subset. A panel of 40 instances showed
@@ -93,19 +82,7 @@ No structural item is open.
 
 ## Tests (`beers/check`)
 
-- **The floor tests.** `beers_submip_call_starting_stopped` (`-j 4`) and
-  `_j1` raise the memory at a guessed-cutoff call's start and hold the
-  calling thread past one floor reading interval; the call must end at its
-  first floor test without an LP iteration, which does not depend on the
-  machine's speed. They do not say which of the sub-MIP's polls before its
-  first LP iteration (presolve, the entry check, the limit check before the
-  root) ended the call. `beers_floor_during_submip_root` (`-j 4`) and `_j1`
-  raise it inside the call's own first floor reading from its root probe,
-  so the call trips the floor while its sub-MIP works; they depend on the
-  clock only in that a reading of the call must fall inside its root probe
-  (about 1.8 s against one reading per 0.25 s). `beers_floor_during_submip_sweep_j1`
-  places that reading in the probe's propagation-only sweep by pausing the
-  calling thread at the pass's warm base solve.
+No test item is open.
 
 ## Leave alone
 
@@ -171,8 +148,7 @@ hold a single line or would have to take upstream's statement with it:
 
 - `HighsMipSolver::solvingReport`: the bilevel flag `bl` that the rows
   read; the bilevel status text, the unbounded reason row, the
-  complementarity-violation continuation, the guessed-cutoff iterations and
-  the heuristics report call, each one statement at the upstream row it
+  complementarity-violation continuation and the heuristics report call, each one statement at the upstream row it
   changes or follows; the preparation time added to upstream's -V Timing
   line, one term of that line.
 - `HighsMipSolverData::printDisplayLine`: the tree-view branch, which
@@ -192,7 +168,7 @@ hold a single line or would have to take upstream's statement with it:
   function reads.
 - `HighsMipSolverData::performRestart`: the cut removal, which is
   upstream's statement placed after the re-presolve and before the root
-  finalization; the guessed-cutoff request, the display flag, the probe's
+  finalization; the display flag, the probe's
   improving bound and the plain-LP point, one statement each.
 - `HighsSearch::evaluateNode`: the node profile's flag and its timers
   around upstream's propagation, pre-LP, flush, LP solve, commit and

@@ -236,7 +236,7 @@ integral itself:
   below), which caps every simplex solve of the MIP at the iterations left, and a MIP interrupt
   callback reads its work at the MIP solver's limit checks; the work is booked into the run's
   budget (`mip_solve_work` in
-  `padm_block.cpp`: the larger of the MIP's joint-LP work and a charge per LP iteration of
+  `beers/util/det_effort.hpp`: the larger of the MIP's joint-LP work and a charge per LP iteration of
   max(42 000, 1.26 x block nonzeros) ticks). The charge is fitted, not modelled: on ten instances
   of 2 000 to 1 454 686 block nonzeros the wall time per LP iteration of a block solve was
   0.8e-4 to 3.4e-4 s up to about 55 000 nonzeros and grew with the size above (1.3e-3 s at
@@ -336,105 +336,8 @@ its dry window, without an improvement). On the 72 gated networks (`tree-*`, `rn
 `-r lp-lp -t 120`) all 72 stay solved with the same optima, and 46 have other node counts; time
 0.965 of the base tip in the review's rerun (0.947 in this branch's run).
 
-**Guessed-cutoff sub-MIP** (`bilevel_guessed_cutoff_submip`, `runGuessedCutoffSubMip`,
-`beers/mip/RootPrimal.cpp`, issue #275). On these models a good enough cutoff makes the
-cutoff-driven reductions collapse the model (interKP-400-100-4-4: about 2 300 nodes under any
-cutoff up to 6 500, millions above 7 000, optimum 4 755), and the tree reaches such a cutoff only
-when an incumbent below it turns up -- after 5k to 2M nodes depending on the seed. The heuristic
-solves the whole model as a sub-MIP under a guessed objective bound, the lower end of the guess
-interval plus half the gap to the cutoff:
-
-- **Guess.** The lower end is the dual bound, or the guess of the last call whose sub-MIP ended
-  Infeasible when that guess lies between the dual bound and the cutoff. A refuted guess is so
-  not tried again while the incumbent and the dual bound stay where they are: the next call
-  guesses halfway between it and the cutoff. No call runs while the incumbent is within a
-  relative gap of 1e-3 (of max(1, |incumbent|)) of the lower end, so under an optimal incumbent
-  the calls stop after a few refutations. A call that ends on its allowance without a point
-  refutes nothing. `-V` logs a call when it starts (`[guessed-cutoff] start at work ...`,
-  flushed) and when it ends (`[guessed-cutoff] at work ...`); the end line of a refuting call
-  ends with `infeasible`.
-
-- **Schedule.** The tree checks it once per plunge, outside the stock heuristic budget. It runs
-  once the solve's LP iterations outside heuristics reach 50 000, then when they reach four times
-  the work at its previous call. Each call may spend a tenth of the work so far, divided by four
-  for each call in a row before it that found no better point, so under a standing incumbent
-  every call after a miss gets the allowance of the call before it while the work quadruples. A
-  call that finds a point resets the share, and so does a tree incumbent that has closed a
-  quarter (the incumbent trigger's share) of the gap between the incumbent after the last call and
-  its dual bound at that call; this reset test runs before the setup test below. For all calls
-  together, hits or not, the schedule guarantees at most 2/15 of the work: each call spends at
-  most a tenth of the work at its milestone, and the milestones are at least four times apart.
-- **Misses.** They are where the cost goes: on the assignment-interdiction instances the
-  incumbent is optimal from the first call and each call searches its whole allowance below it,
-  while the weish11.dat-50 and mod010 hits also take a full allowance, so nothing early in a call
-  tells the two apart. The tree does: the hits measured after a miss came after it had closed
-  0.42 to 0.75 of that gap (mod010, K5050W15.KNP, plusBCPIns_15_9_4), while the improvements
-  between misses on the assignment instances close 0.03 to 0.36 of it, mostly under 0.3. One hit
-  is given up (general20-20-20-20-20-8 at seed 1, after a 0.0008 improvement, in a fourth call of
-  322 734 iterations).
-- **Allowance.** An estimate of the sub-MIP's presolve and root (0.07 iterations per nonzero) is
-  charged first, and the call is skipped when it alone exhausts the allowance; a skipped call is
-  not a miss. The rest is the sub-MIP's LP iteration limit: checked at its limit checks, and
-  capping each of its simplex solves and nested sub-MIPs at what is left; measured over 37 calls,
-  a call ends at most 19 iterations (0.4 %) past it. The sub-MIP does not restart. A solve that
-  ends below 50 000 iterations never runs it.
-- **Accounting.** The sub-MIP's LP iterations go to their own counter, reported in the solving
-  report as `+ N (guessed-cutoff sub-MIPs)` beside the LP iterations, and are not part of the solve's LP or
-  heuristic iteration counts. A call that finds nothing therefore leaves the stock heuristics'
-  budget (`moreHeuristicsAllowed`) and the tree as they are.
-- **Soundness.** Nothing the sub-MIP learns under the guess leaves it: no bounds, cuts or
-  conflicts. Its infeasibility only moves the next guess, which steers the heuristic and bounds
-  nothing. It is not taken as a dual bound: on a pair model an Infeasible status is not always a
-  complete search (a sub-MIP whose stored point fails the original-space check can end
-  Infeasible), and a guess stays more than the optimality tolerance below the incumbent, so a
-  bound at it would not close a tree on its own. Only a feasible point leaves the sub-MIP,
-  through `trySolution` and the bilevel feasibility check every sub-MIP point passes, and it does
-  not enter the fixing-rate statistics of the other sub-MIP heuristics.
-- **Restart.** A point that closes a quarter of the gap at its call (the incumbent trigger's
-  share) asks for one restart (`consumeGuessedCutoffRestart`), checked where the incumbent trigger
-  is and on its terms otherwise (restarts allowed, presolve on, under 0.1 of the tree weight
-  pruned, and after an unchanged rebuild a cutoff that decides something;
-  a check whose probe pass proves the point optimal closes the tree instead:
-  [restart_policy.md](restart_policy.md), issue #271). It is served once the synced incumbent
-  has reached the point's objective, and any restart drops it. The incumbent trigger alone misses such a point when its tree started without
-  an incumbent or its two restarts went to earlier points above the threshold
-  ([restart_policy.md](restart_policy.md)).
-- **Scope.** Pair models with integer columns, main MIP: `-r lp-lp` never runs it, and the
-  literature preset sets the option off.
-- **Threads.** At `-j >= 2` only worker 0 calls it, inline in its plunge. Worker 0 runs the
-  pauses, so the other workers keep plunging while a call runs. A call on another worker would
-  park them all at the next pause until it returned. When any heuristic worker may call it,
-  three of nine calls at `-j 8` on K5050W05.KNP and gmu-35-50_0_100 run on worker 1 and park
-  six workers for 0.8 s, 12.9 s and 8.7 s. On a `-j 8` panel (6 instances, seeds 0-7) the
-  workers' idle time (the `[worker-profile]` gap to the busiest worker, summed) falls from
-  77.6 to 6.7 s per run on K5050W05.KNP and from 147.0 to 4.5 s on gmu-35-50_0_100 with the
-  calls on worker 0, at a time ratio of 1.010 over 48 paired runs. Up to `-j 4` worker 0 is the only
-  heuristic worker once there is an incumbent. The tree's stop flag is set when the other workers end
-  the tree (an infeasible global domain, or a node, leaf, time, memory or objective-target
-  limit, the free-memory floor included, which the workers test at each pass of their loop):
-  no call starts once it is set, and a running call ends at the sub-MIP's next limit
-  check, or inside its presolve or complementarity root probe, which poll the flag too (#325),
-  and offers the point it has like any other. The same polls test the free-memory floor of
-  the solve that runs the call, at any thread count, so a floor reached during a call ends it
-  without another worker (#473). Its point waits in worker 0's bound until
-  the pause right after the plunge syncs it, and the asynchronous tree's restart is served
-  there. A `-j 4` seed panel (9 instances, seeds 0-7, develop at 2f7c12a2b5,
-  `guessed-cutoff-threads-20261207.md`) has the option on against off at 0.76 of the time in
-  shifted geometric mean (70 against 69 of 72 solved): interKP-400-100-4-4 0.22,
-  K5050W12.KNP 0.56, mod010-0.100000 0.81, K5050W15.KNP 0.80; the assignment-interdiction
-  controls pay up to 1.21 (2AP05-18). The calls cost more wall time at four threads, since a
-  call runs on one thread while its allowance is a share of the work of all four (up to 134 s
-  of calls in a 300 s run of interKP-400-100-4-3).
-- **Refuted guesses measured** (issue #287, develop fe5cb86b61 against the refuted-guess lower
-  end, report `refuted-guess-20261207.md`). On interKP-400-100-4-4 a first incumbent below
-  about 6 050 puts the first guess below the optimum 4 755, and its sub-MIP ends Infeasible in
-  presolve (0 LP iterations). Repeating that guess, the run ends on the time limit: 6 of 64
-  one-thread seeds (seeds 10-73) and 1 of 72 four-thread seeds. With the guess formed above the
-  refuted one, the second call (at 200 000 iterations) finds 4 755 on every such run, and the
-  check closes the tree: the six one-thread seeds end Optimal in 19 to 57 s, eight four-thread
-  seeds in 8 to 12 s (72 of 72 solved against 71). A one-thread panel of 15 instances, seeds
-  0-9, keeps every tree: 6 calls end Infeasible (mod010-0.100000, weish11.dat-50), each the
-  last call of its run.
+The whole-model sub-MIP under a cutoff guess between the dual bound and the incumbent (issue
+#275) was removed with issue #559 ([measured_negatives.md](measured_negatives.md)).
 
 **Candidate one-opt** (`bilevel_candidate_one_opt`, `setupCandidateOneOpt`, `candidateOneOpt`,
 `beers/mip/RootPrimal.cpp`, issue #281). On the generalized-interdiction family each leader
@@ -499,7 +402,7 @@ option.
   (neos-934278_50_50: a node block's root LP of 407 393 iterations, 193 s, 4.1x its clamp;
   netdiversion_0_100: one root block solve of 222 s, charged 583 effort seconds against a clamp
   of 4.1). The clamp is now also the block MIP's LP iteration limit, the clamp over the charge
-  per LP iteration (`mip_iteration_limit` in `padm_block.cpp`), so the iterations the charge
+  per LP iteration (`mip_iteration_limit` in `beers/util/det_effort.hpp`), so the iterations the charge
   counts are the ones the limit stops. The MIP caps each simplex solve at the iterations left,
   as a budgeted sub-MIP does (`Highs::setMipLpIterationLimit`), and at the limit it stops instead
   of running the interior-point recovery of an unbudgeted MIP (that recovery turned a 2.2 s
@@ -705,6 +608,7 @@ first point (`PadmDriver::charge_ledger`).
 | DVS (seeded, root LP, lifted, lane) | 0.05 | 1 |
 | DVS without a point | 0.05 | 30 |
 | CLNS (one admission per ladder) | 0.1 | 1 |
+| stock HiGHS heuristics (one admission per call) | 0.1 | 1 (the call's sub-MIP LP iteration limit) |
 
 The floors and caps have one home, `HeuristicOptions::LedgerLimits`,
 resolved once per solve (`BEERS_DVS_TIME` is the DVS cap's test hook); the
@@ -717,13 +621,124 @@ looks at `BEERS_TEST_PADM_LANES_SEQUENTIAL`); the rule's own constants O, q and 
 clamped like before to the effort and the `-t` wall left (`heur_budget`).
 The root pass's own stop between engines is the `-t` wall deadline only.
 
-**What stays outside.** The guessed-cutoff sub-MIP (its LP-iteration
-schedule), the stock HiGHS heuristics and the root lambda overlay keep their
-own budgets (the stock heuristics and the guessed-cutoff sub-MIP joining the
-ledger: issue #559). Kept as before: the polish's cap, DVS's dry windows and its
+**What stays outside.** The root lambda overlay keeps its own clamp and
+books nothing. Kept as before: the polish's cap, DVS's dry windows and its
 root-LP-cost skip, CLNS's 100 dry nodes and node limit, PADM's progress
 probe, `padm_node_freq`, the node dry-streak latch, and the per-block-type
 PADM parameters of issue #433 except the clamp factor.
+
+**Stock heuristics** (issue #559). Every call of a stock HiGHS heuristic
+(randomized rounding, shifting, ZI round, root reduced cost, RENS, RINS,
+feasibility pump, central rounding, feasibility jump) is admitted at its
+start and charged at its end
+like the bilevel engines (`StockHeuristicScope`, `beers/mip/MipCounters.h`;
+`MipHeuristicHook::admitHeuristic`, which also admits the CLNS ladder). Its
+point in hand is the incumbent against the dual bound at the call.
+
+- **Price.** A heuristic sub-MIP's work does not enter W, which stays the
+  solve's own work with every heuristic excluded; it is the call's charge.
+  Each sub-MIP is priced as a PADM MIP block solve is (`mip_solve_work`,
+  `beers/util/det_effort.hpp`: the larger of its joint-LP ticks and its LP
+  iterations at max(42 000, 1.26 nnz) ticks each), and the call's own LP
+  iterations outside a sub-MIP (the RINS and RENS dives) at the same rate on
+  the model's size. Measured on the census of issue #559 the price is 0.3x
+  to 10x of the calls' wall: about 10x on sub-MIPs of a few hundred rows
+  (0.1 s, 0.98 effort-s), 2-3x on the network sub-MIPs, and 0.05x where a
+  sub-MIP's presolve dominates (neos-686190, 9-17 s per call), since a MIP's
+  presolve books nothing. The cap is each sub-MIP's LP iteration limit
+  (`mip_iteration_limit` of what the call has left); a dive is not capped and
+  is charged what it used.
+- **The roundings and feasibility jump** go through the same admission and
+  book what they measure: the LP iterations of a rounding's completion LP
+  (`tryRoundedPoint`, `randomizedRounding`; none when the rounded point
+  leaves no continuous column to solve for) at the sub-MIP rate, and
+  nothing for feasibility jump, which solves no LP. They are refused only
+  when their account is below the floor.
+- **One rate.** Every LP iteration of a call outside its sub-MIPs (dives,
+  rounding LPs) is priced at the sub-MIP rate max(42 000, 1.26 nnz) ticks
+  on the model's size, and a sub-MIP's repair-LP iterations count with its
+  LP iterations; small LPs are overpriced by that floor, as the census
+  found for small sub-MIPs.
+- **Wall mode.** A call charges its wall time, less the wall of node-PADM
+  runs that a serial dive's node query started inside it; its cap, an
+  effort budget in wall seconds then, still becomes the sub-MIPs' LP
+  iteration limit at the calibrated tick rate, so the limit does not
+  follow the machine's speed.
+- **Points.** On the master worker a call's `found` and `acc` count the
+  improving incumbents of the stock sources (letters `C`, `F`, `H`, `I`,
+  `J`, `L`, `R`, `S`, `Z`; `S` is a roundable point of an LP the call
+  solves, `HighsLpRelaxation::run`) during the call, not every improvement:
+  a serial RENS or RINS dive queries the heuristic hook at its nodes, and a
+  node PADM run started there publishes under `A` (its block LPs are solves
+  of their own). On another tree worker a call counts an improvement of
+  that worker's incumbent (its dives defer their node queries). At `-j` >= 2
+  on a model without pairs, a point worker 0 finds waits in its buffer until
+  the next sync, so the call that found it reports `found` 0.
+- **`mip_heuristic_effort` = 0** switches the stock heuristics off in a
+  solve with the ledger (before, 0 still let them run on the first 10 000
+  heuristic LP iterations). Without a ledger it keeps its meaning in the
+  stock rule.
+  Feasibility jump does not run on any pair model, exact strong-duality rows
+  or not: it is blind to the pairs and every point it found was rejected.
+- **What is gone.** In a solve with a ledger the stock rule
+  `moreHeuristicsAllowed` (an LP-iteration share of 5 % with an offset of
+  10 000 iterations and an extrapolation by the pruned tree weight) no
+  longer decides anything: it returns true, so the root pass's re-solve
+  and second separation round after the root heuristics, which the rule
+  also guarded, run whenever the root's bounds changed, and in the tree
+  the first node of each plunge goes through the heuristic step (where on
+  a pair model no stock heuristic is invoked).
+- **What stays, and why.** `moreHeuristicsAllowed` decides for a MIP solve
+  without a ledger: a heuristic sub-MIP (a plain MIP: its whole work is one
+  charge of its caller, bounded by the caller's iteration limit), a PADM
+  block solve (bounded by PADM's tick clamp; its blocks run no sub-MIP
+  heuristics) and a solve without the bilevel hook (`MipHeuristicHook::
+  hasLedger`). The ledger lives with the bilevel solve and reaches none of
+  them. A bilevel solve
+  always has one: with every bilevel engine off the hook carries only the
+  ledger (`MipHeuristicHook::runsEngines` false), and the MIP solver treats
+  its call points as if no hook were installed. Since the hook is always
+  installed, a bilevel solve with every bilevel engine off now admits CLNS
+  through the ledger (before: on `clns_time`) and prints the Heuristics
+  table. Inside a RENS or RINS call
+  the stock rule's own retry stop (its heuristic LP iterations against
+  100 000 plus half the node LP iterations) stays as the heuristic's own
+  end; a call that has used up its cap starts no further sub-MIP.
+- **Pair models.** The stock heuristics are blind to complementarity pairs
+  and return at once on a pair model without exact strong-duality rows
+  (`HighsMipSolverData::stockHeuristicsApply`, the one pair test: the
+  heuristics' own early returns are gone); they are no longer invoked there, so
+  their rows are absent from those reports. A model without pairs solved
+  by Beers has the hook and draws the ledger like an exact-SD model.
+- **Threads.** At `-j` >= 2 the stock heuristics of the tree workers draw the
+  ledger while the bilevel engines draw it on the solving thread; the
+  ledger takes a lock. A tree worker other than the master is admitted on
+  the W of the last hand-over, and tests its own incumbent against no
+  bound (a point in hand whenever it has one): the solve's bounds and W
+  are read on the solving thread only.
+
+Census before the change (issue #559, develop d6e0ef35c, `-j 1 -t 300`,
+seed 0): the stock heuristics did work only on exact-SD models, 0.3 % of
+the mip-lp wall and 10.7 % of the wall of the 72 lp-lp networks, where
+they gave the final incumbent on 35 of 72. A replay against the ledger's
+accounts never refused a root call and refused most tree RINS calls (45 of
+49 at the floor 0.1).
+
+Measured (PR #603, final code against develop 30d18a8803, motherbase,
+`-j 1 -t 300`, seed 0, three jobs at a time; time ratio develop over
+branch, shifted geometric mean with shift 1 s; the branch also no longer
+has the cutoff-guess sub-MIP of issue #275): mip-lp 89 instances 58 against
+59 solved (neos-686190_0_100 gained, none lost), 1.017, 53 trees differ, at
+the limit 2 better incumbents and none worse; lp-lp 96 instances 96 = 96
+solved, 1.028, 63 trees differ (59 of the 72 networks, 1.040 on them). In
+the tree the stock calls are mostly refused, as the census predicted (lp-lp:
+61 RINS calls and 2 165 refusals where develop invoked RINS 4 802 times),
+and the networks' first incumbent comes slightly later (1.25 s against
+1.18 s in shifted geometric mean); the refusals cost no solve. The mip-lp
+families beyond 1.05 with other trees, on the same two binaries over seeds
+0-4: 69 = 69 solved, 1.017; cclw 1.142 and inter-fire 1.115 (one and two
+small instances), generalized interdiction 1.022, miplib3 0.986
+(mod010-0.100000 0.902).
 
 **Node PADM** is admitted at each cadence fire (`node_heur_scaffold`) and
 charged at its end. Its point-in-hand test measures the incumbent against
@@ -812,29 +827,31 @@ against. At default verbosity it adds one row, `Work`: the solve's own work W
 at the end of the solve and of the first root evaluation, in effort seconds
 ([determinism.md](determinism.md), "The solve's own work"). Under `-V` the
 parts of W follow, and at the end of the report one Heuristics table replaces
-the old fire-count summary (bmilplib_460_1, `-r mip-lp -t 300 -j 1 -V`):
+the old fire-count summary (rndgraph-80_3-3-3_002, `-r lp-lp -t 300 -j 1 -V`,
+a network with exact strong-duality rows, where the stock heuristics run):
 
 ```
-  Work               30.915 effort-s (root 1.799)
-                     15.190 joint LP, 0.000 face, 11.689 clean-up, 0.000 completion
-                     3.909 probe, 0.128 SD root, 0.000 root race
-                     tree workers: 26.879 master, 0.000 others, 0.000 retired
+  Work               18.852 effort-s (root 0.548)
+                     18.131 joint LP, 0.000 face, 0.000 clean-up, 0.000 completion
+                     0.721 probe, 0.000 SD root, 0.000 root race
+                     tree workers: 18.131 master, 0.000 others, 0.000 retired
 ...
-  Heuristics         5 runs, 47.901 effort-s booked, 25.452 s wall (stock HiGHS heuristics not counted)
-                     W 30.915 effort-s at the end, 1.799 at the end of the root
+  Heuristics         12 runs, 4.497 effort-s booked, 2.509 s wall
+                     W 18.852 effort-s at the end, 0.548 at the end of the root
                          calls  pt0 found  acc  effort-s   wall-s  own/allowance/cap/clamp/probe/deadline/skipped  charges
-    DVS (root LP)            1    0     1    0     0.067    0.053  1/0/0/0/0/0/0  ledger
-    PADM                     1    0     1    1    43.128   23.393  0/0/0/1/0/0/0  ledger
-    PADM (nodes)             1    0     0    0     1.313    1.971  0/0/0/1/0/0/121  ledger
-    Randomized rounding      5    -     -    -         -    0.000  5/0/0/0/0/0/0  none (calls are invocations; books no effort), 0 LP it.
-    CLNS                     2    0     0    0     3.392    0.035  0/0/2/0/0/0/2  ledger
-    Root reduced cost        4    -     -    -         -    0.000  4/0/0/0/0/0/0  none (calls are invocations; books no effort), 0 LP it.
-    RENS                     4    -     -    -         -    0.000  4/0/0/0/0/0/0  none (calls are invocations; books no effort), 0 LP it.
-    RINS                   576    -     -    -         -    0.000  576/0/0/0/0/0/0  none (calls are invocations; books no effort), 0 LP it.
-    Guessed cutoff           0    0     0    0         -    0.000  0/0/0/0/0/0/1  own (books no effort)
-                     final incumbent (by letter and objective) D: no heuristic row matches
-                     incumbents by source A 1 D 6
-                     ledger at the end of the root: P 5.089928 / spent 6.914957, N 45.000000 / spent 39.362335; at the end: P 6.536198 / spent 6.914957 / left 0.000000, N 40.898532 / spent 40.985802 / left 0.000000 (rows 6.914957 + 40.985802); N forgiven 0.000000
+    Completion               1    0     1    0     0.006    0.000  1/0/0/0/0/0/0  ledger
+    Polish                   1    0     0    0     0.001    0.004  1/0/0/0/0/0/0  ledger
+    PADM                     1    0     1    1     0.171    0.044  1/0/0/0/0/0/0  ledger
+    DVS (seeded)             1    0     0    0     0.033    0.043  1/0/0/0/0/0/0  ledger
+    PADM (nodes)             0    0     0    0     0.000    0.000  0/0/0/0/0/0/14  ledger
+    Randomized rounding      1    0     1    1     0.003    0.105  1/0/0/0/0/0/0  ledger, 0 LP it.
+    CLNS                     1    0     1    1     0.889    0.415  1/0/0/0/0/0/0  ledger
+    Root reduced cost        1    0     0    0     0.000    0.000  1/0/0/0/0/0/0  ledger, 0 LP it.
+    RENS                     1    0     1    1     1.209    0.706  0/0/1/0/0/0/0  ledger, 5871 LP it.
+    RINS                     4    3     1    1     2.185    1.191  0/3/1/0/0/0/75  ledger, 10717 LP it.
+                     final incumbent (by letter and objective) T: no heuristic row matches
+                     incumbents by source L 2 R 1 T 2 A 1 N 7
+                     ledger at the end of the root: P 5.027378 / spent 0.135000, N 45.000000 / spent 2.176801; at the end: P 1.063353 / spent 1.229800 / left 0.000000, N 5.928353 / spent 3.267001 / left 2.661351 (rows 1.229800 + 3.267001); N forgiven 0.000000
 ```
 
 One row per engine, cumulative over the solve, in the order the rows first ran:
@@ -859,7 +876,8 @@ records its root-table row) and then the engines the MIP solver runs itself
   mode): what the engine charges its account, in the account's unit -- effort
   seconds (`BEERS_TICKS_PER_SEC` work units each: the completion's and the
   polish's LP work on the auxiliary-LP clock, PADM's block measure, DVS's and
-  CLNS's work models, the user heuristics' accounts) in deterministic mode,
+  CLNS's work models, the user heuristics' accounts, the stock heuristics'
+  sub-MIP and LP prices) in deterministic mode,
   the wall seconds its budget is charged in wall mode. An engine that charges
   no account books what it would charge. `-` where the engine books nothing.
 - `wall-s`: wall seconds.
@@ -867,17 +885,19 @@ records its root-table row) and then the engines the MIP solver runs itself
   penalty stall, an exception), `allowance` (the ledger account its cap came
   from), `cap` (its own per-call cap: the
   polish's 5.43, DVS's per-call cap, CLNS's ladder budget or node limit, a user
-  heuristic's `time_cap`, the guessed-cutoff sub-MIP's iteration allowance),
+  heuristic's `time_cap`, a stock call whose sub-MIPs used up its cap of
+  1),
   `clamp` (a PADM block solve or the overlay's clean-up LP cut at its tick
   clamp), `probe` (PADM's progress probe), `deadline` (the `-t` wall, or for the
   uncapped completion a work stop at the effort the whole limit had left),
   `skipped` (the engine was due and a budget refused it: the ledger's
-  admission below the engine's floor, the root chain's deadline stop, the
-  guessed cutoff whose setup exceeds its allowance).
+  admission below the engine's floor, the root chain's deadline stop).
 - `charges`: the account the engine draws, passed by the engine itself with
-  each run (`tally_run`, `bookHeuristicRun`): `ledger`, `user ledger`, `own`
-  (the guessed cutoff's LP iterations) or `none`.
-- `-` in `pt0`, `found` and `acc`: not measured (the stock HiGHS heuristics).
+  each run (`tally_run`, `bookHeuristicRun`): `ledger`, `user ledger` or
+  `none`. The stock rows add their LP iterations (`LP it.`: what a stock
+  call added to the heuristic LP count).
+- For the stock heuristics, `found` and `acc` are a call during which a
+  stock source improved the incumbent ("Stock heuristics" above).
 
 Below the rows: the final incumbent's tree-table letter and the row credited
 with it, "by letter and objective". The rule is an approximation: the first
@@ -889,24 +909,10 @@ restart) is credited to nobody. Then the improving incumbents by letter, and
 one line per ledger: P and N at the end of the root and of the solve, the
 check that the rows charging it add up to what it was charged (P part + N
 part), in its units in both modes, and the root's N spend above N that the
-tree forgives (left = max(0, allowance - spent + forgiven)). The head row's
-run total leaves out the stock HiGHS heuristics.
+tree forgives (left = max(0, allowance - spent + forgiven)).
 
-What the engines do not book today, reported as such and not modelled here
-(the stock heuristics and the guessed-cutoff sub-MIP joining the ledger is
-issue #559):
+What the engines do not book, reported as such and not modelled here:
 
-- The stock HiGHS heuristics (randomized rounding, shifting, ZI round, root
-  reduced cost, RENS, RINS, feasibility pump, central rounding) book no
-  effort: their rows carry calls, wall and the LP iterations they add to the
-  worker's heuristic count. Their `calls` are invocations, including the ones
-  HiGHS's own effort gate inside the heuristic ends at once (in the tree
-  RINS is invoked at every node with an incumbent: 958 291 invocations and
-  21 s on the 89-instance mip-lp panel). Their points appear only by letter
-  (`R`, `I`, `Z`, `F`, `C`; `L` for every sub-MIP, the guessed-cutoff one
-  included; `H` for the heuristic dives), so their `pt0`, `found` and `acc`
-  print `-`.
-- The guessed-cutoff sub-MIP is accounted in LP iterations (its own ledger).
 - The root lambda overlay charges no account: its row shows the LP work of its
   clean-up and repair LPs, marked "not booked".
 - A lane's stall rescue is inside its lane row (the serial runs' rescue has
@@ -2107,7 +2113,7 @@ its last solve -- and each nested sub-MIP that repairs holds one more over
 its own model while it runs; the fresh-LP path holds the same copy only
 during a repair.  Options are the fresh LP's (output off, simplex, primal
 feasibility tolerance = `mip_feasibility_tolerance`, capped at 1e-7 with
-row pairs, presolve unless `mip_root_presolve_only`, the MIP's profiling);
+row pairs, presolve on, the MIP's profiling);
 `time_limit` is set per solve on the instance's cumulative run clock.
 
 Cold solves are presolved on a freshly built LP: the first repair, and any

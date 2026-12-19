@@ -129,10 +129,19 @@ bool HighsMipSolver::runRootRestartPhase(HighsMipWorker& master_worker,
     modelstatus_ = returned_model_status;
     return false;
   }
-  // Apply the feasibility jump heuristic (if enabled)
-  if (options_mip_->mip_heuristic_run_feasibility_jump) {
+  // Apply the feasibility jump heuristic (if enabled).  It is blind to
+  // complementarity pairs: any point it finds is rejected by addIncumbent,
+  // so on a pair model (exact strong-duality rows or not) it does not run.
+  if (options_mip_->mip_heuristic_run_feasibility_jump &&
+      !model_->bilevel_.hasComplementarityPairs()) {
     profiling_->start(kMipClockFeasibilityJump);
-    HighsModelStatus returned_model_status = mipdata_->feasibilityJump();
+    HighsModelStatus returned_model_status = HighsModelStatus::kNotset;
+    {
+      // heuristic ledger and report (beers/mip/MipCounters.h)
+      beers::mip::StockHeuristicScope stock(*mipdata_, master_worker,
+                                            "Feasibility jump", 'J');
+      if (stock.admitted()) returned_model_status = mipdata_->feasibilityJump();
+    }
     profiling_->stop(kMipClockFeasibilityJump);
     if (modelstatus_ == HighsModelStatus::kNotset &&
         returned_model_status == HighsModelStatus::kInfeasible) {
@@ -332,11 +341,6 @@ void HighsMipSolver::run() {
   if (modelstatus_ == HighsModelStatus::kNotset &&
       timer_.read() >= options_mip_->time_limit)
     modelstatus_ = HighsModelStatus::kTimeLimit;
-  // A sub-MIP whose tree has stopped (stopRequested, which presolve polls
-  // too) ends here with the status its next limit check would give, without
-  // the setup and root on the model a stopped presolve leaves.
-  if (modelstatus_ == HighsModelStatus::kNotset && stopRequested())
-    modelstatus_ = HighsModelStatus::kInterrupt;
 
   if (modelstatus_ != HighsModelStatus::kNotset) {
     // Presolve settled it: no root block will open, so nothing else would
@@ -761,13 +765,6 @@ void HighsMipSolver::solvingReport(const std::string& solutionstatus) const {
   reportNodeRelaxationRules(rows);
   rows.row("LP iterations",
            std::to_string((long long unsigned)mipdata_->total_lp_iterations));
-  // The guessed-cutoff sub-MIPs' iterations are not part of the count above
-  // (guessed_cutoff_lp_iterations_); they are reported beside it.
-  if (mipdata_->counters_.guessed_cutoff_lp_iterations_)
-    rows.cont("+ " +
-              std::to_string((long long unsigned)
-                                 mipdata_->counters_.guessed_cutoff_lp_iterations_) +
-              " (guessed-cutoff sub-MIPs)");
   // Preserve ordinary HiGHS reporting; Beers details are verbose-only.
   if (bl && beers::util::beers_verbose()) reportVerboseLpIterations(rows);
   if (!bl) {

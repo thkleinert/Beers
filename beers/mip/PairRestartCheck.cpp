@@ -128,16 +128,6 @@ bool PairRestartCheck::cutoffDecides(const char* trigger) {
 }
 
 bool PairRestartCheck::due() {
-  if (mipdata_->consumeGuessedCutoffRestart()) {
-    if (!cutoffDecides("guessed-cutoff")) return false;
-    highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
-                 "[pair-restart] guessed-cutoff trigger at node %lld: "
-                 "incumbent %.10g, pruned tree weight %.3f%s\n",
-                 (long long)mipdata_->num_nodes,
-                 log_sgn * (mipdata_->upper_bound + mip_.model_->offset_),
-                 double(mipdata_->pruned_treeweight), decided.c_str());
-    return true;
-  }
   if (!mipdata_->pairIncumbentRestartDue(pair_restart_ref_ub,
                                          pair_restart_ref_lb) ||
       !(mipdata_->upper_bound < undecided_ub))

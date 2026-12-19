@@ -46,7 +46,9 @@ void HighsMipSolverData::possiblyQueryExternalSolutionAtNode(
   // (runDeferredNodeQueries).  With more than one worker every dive runs
   // under the lock, so without this the hook never saw a node point.
   const bool locked = parallelLockActive();
-  if (locked && !mipsolver.callback_->mip_heuristic_hook) return;
+  if (locked && !(mipsolver.callback_->mip_heuristic_hook &&
+                  mipsolver.callback_->mip_heuristic_hook->runsEngines()))
+    return;
   // Under the lock a heuristic dive (node_point == nullptr) publishes its
   // own LP's column values.  The serial search publishes getLp()'s there:
   // the master LP, which for a RENS/RINS dive on its copy (heurlp) is the

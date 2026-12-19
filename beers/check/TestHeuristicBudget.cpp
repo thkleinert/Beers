@@ -4,6 +4,8 @@
 #include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <thread>
+#include <vector>
 
 #include "beers/lp_data/FeatureControlTable.h"
 #include "beers/lp_data/Highs.h"
@@ -119,6 +121,30 @@ namespace {
            "lanes charged at the join");
     std::cout << "heuristic ledger: allowances, admission, N -> P, lapse\n";
   }
+
+  // The ledger is drawn from several threads at -j >= 2 (issue #559: the
+  // stock heuristics of the tree workers beside the bilevel engines on the
+  // solving thread): concurrent admissions and charges lose no charge.
+  void ledger_thread_checks() {
+    using A = HeuristicLedger::Account;
+    HeuristicLedger l;
+    l.note_work(1e6);
+    std::vector<std::thread> ts;
+    for (int t = 0; t < 4; ++t)
+      ts.emplace_back([&l, t]() {
+        for (int k = 0; k < 20000; ++k) {
+          const auto g = l.admit(t % 2 == 0, 0.0, 1.0);
+          l.charge(g, 0.001);
+          l.note_work(1e6 + k);
+        }
+      });
+    for (std::thread& t : ts) t.join();
+    expect(std::abs(l.spent(A::kP) + l.spent(A::kN) - 80.0) <= 1e-6,
+           "concurrent charges lost");
+    HeuristicLedger c = l;   // a copy takes the source's lock
+    expect(near(c.spent(A::kP), l.spent(A::kP)), "copy");
+    std::cout << "heuristic ledger: concurrent admissions and charges\n";
+  }
 }
 
 int main() {
@@ -143,6 +169,7 @@ int main() {
       throw std::runtime_error("hard wall allowance did not shrink");
     std::cout << "nominal work allowance and hard deadline are independent\n";
     ledger_checks();
+    ledger_thread_checks();
 
     // INVERT work is counted apart from the update ticks (PADM adds it to
     // its work measure; docs/determinism.md, node-PADM work budget).

@@ -45,17 +45,5 @@ bool PairRestartState::cutoffCheckApplies(const HighsLp& model,
          0.01 * kDecidedPercent * double(model.num_col_);
 }
 
-void PairRestartState::requestGuessedCutoffRestart(double ub) {
-  guessed_cutoff_ub.store(ub, std::memory_order_relaxed);
-}
-
-double PairRestartState::guessedCutoffRequest() const {
-  return guessed_cutoff_ub.load(std::memory_order_relaxed);
-}
-
-void PairRestartState::dropGuessedCutoffRequest() {
-  guessed_cutoff_ub.store(kHighsInf, std::memory_order_relaxed);
-}
-
 }  // namespace mip
 }  // namespace beers

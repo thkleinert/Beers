@@ -7,6 +7,13 @@ BEERS_DETERMINISTIC at -j 1 a solved instance has the same tree at two time
 limits whose deadline no heuristic reaches: the same status, bounds, nodes,
 LP iterations and ticks, and the same ledger line.
 
+Mode `stock` (issue #559): the stock HiGHS heuristics draw the ledger.
+On a network with exact strong-duality rows under lp-lp, RENS and RINS
+run sub-MIPs: their rows charge the ledger a positive effort, RINS is also
+refused in the tree (`skipped`), and RENS and RINS calls end on their cap
+(it is their sub-MIPs' LP iteration limit); with mip_heuristic_effort = 0
+no stock heuristic runs.  The rows add up to the ledger's spend.
+
 Mode `nopoint`: mine-90-10_50_50 is bilevel infeasible, so every heuristic
 run starts without a point.  A low policy rate (BEERS_TICKS_PER_SEC) makes
 the runs' effort large against the root's no-point offset N = 45.  At the
@@ -40,14 +47,15 @@ ROW = re.compile(
     r"(?P<stops>\d+(?:/\d+){6})  (?P<rest>.*)$", re.M)
 
 
-def solve(instance, relaxation, time_limit, extra_env=None):
+def solve(instance, relaxation, time_limit, extra_env=None, extra_args=()):
     env = dict(os.environ, BEERS_DETERMINISTIC="1")
     if relaxation == "mip-lp":
         env["BEERS_ALLOW_MIP_LP"] = "1"  # internal relaxation (solver_options.md)
     env.update(extra_env or {})
     run = subprocess.run([solver, "-i", os.path.join(instances, instance),
                           "-r", relaxation, "-t", str(time_limit), "-j", "1",
-                          "-V"], env=env, text=True, stdout=subprocess.PIPE,
+                          "-V", *extra_args], env=env, text=True,
+                         stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, timeout=900)
     return run.returncode, run.stdout
 
@@ -115,6 +123,54 @@ elif mode == "nopoint":
     print(f"mine-90-10_50_50: root N {n_root} of 45 (overshoots {sum(over):.6f}),"
           f" tree N {n_spent - n_root:.6f} of share {tree_share:.6f},"
           f" P {p_spent} of {p_alw}")
+elif mode == "stock":
+    def rows_of(out):
+        rows = {r["name"].strip(): r for r in ROW.finditer(out)}
+        ledger = LEDGER.search(out)
+        assert ledger, out
+        # the charging rows, the stock ones included, add up to the
+        # ledger's spend (printed to 1e-6 each)
+        p_rows, n_rows = float(ledger["pr"]), float(ledger["nr"])
+        assert abs(float(ledger["ps"]) - p_rows) <= 3e-6, ledger.group(0)
+        assert abs(float(ledger["ns"]) - n_rows) <= 3e-6, ledger.group(0)
+        return rows
+
+    def stops(r):
+        return [int(x) for x in r["stops"].split("/")]
+
+    rc, out = solve("benchmark-network-interdiction/rndgraph-80_3-3-3_002",
+                    "lp-lp", 120)
+    assert rc == 0, out
+    rows = rows_of(out)
+    for name in ("RENS", "RINS"):
+        r = rows.get(name)
+        assert r and int(r["calls"]) > 0, (name, "did not run", out[-4000:])
+        assert r["rest"].startswith("ledger") and float(r["effort"]) > 0.0, (
+            name, "not charged", r.group(0))
+    assert stops(rows["RINS"])[6] > 0, ("RINS never refused",
+                                         rows["RINS"].group(0))
+    # the per-call cap is the sub-MIPs' LP iteration limit: a RENS and a
+    # RINS call end on it (on the account's left or the cap of 1)
+    for name in ("RENS", "RINS"):
+        st = stops(rows[name])
+        assert st[1] + st[2] > 0, (name, "no call ended on its cap",
+                                   rows[name].group(0))
+    print("rndgraph-80_3-3-3_002 lp-lp:", rows["RENS"].group(0).strip(), "|",
+          rows["RINS"].group(0).strip())
+    # mip_heuristic_effort = 0 switches the stock heuristics off under the
+    # ledger: no stock row, no admission
+    rc, out = solve("benchmark-network-interdiction/rndgraph-80_3-3-3_002",
+                    "lp-lp", 120,
+                    extra_args=("-o", "mip_heuristic_effort=0",
+                                "-o", "mip_max_nodes=300"))
+    assert rc in (0, 8), (rc, out[-4000:])
+    rows = rows_of(out)
+    stock = [n for n in ("Randomized rounding", "Shifting", "ZI round",
+                         "Root reduced cost", "RENS", "RINS",
+                         "Feasibility pump", "Central rounding",
+                         "Feasibility jump") if n in rows]
+    assert not stock, ("stock rows with mip_heuristic_effort = 0", stock)
+    print("rndgraph-80_3-3-3_002 lp-lp, mip_heuristic_effort = 0: no stock row")
 else:
     sys.exit(f"unknown mode {mode}")
 print("PASS")

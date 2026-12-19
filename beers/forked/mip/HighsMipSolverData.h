@@ -233,8 +233,8 @@ struct HighsMipSolverData {
   // Root LP snapshot for complementarityPropagateRootRedcost and the
   // probe (see ComplRootSnapshot).
   beers::mip::ComplRootSnapshot compl_root_;
-  // The state of the Beers primal heuristics: the guessed-cutoff sub-MIP's
-  // schedule and memory, the candidate one-opt's columns, the
+  // The state of the Beers primal heuristics: the candidate one-opt's
+  // columns, the
   // complementarity LNS effort meter, offered-point count and flag (see
   // RootPrimalState).
   beers::mip::RootPrimalState root_primal_;
@@ -281,27 +281,9 @@ struct HighsMipSolverData {
   // solver's limits were hit (the caller returns)
   bool runComplementarityLnsLadder(HighsMipWorker& worker);
   // The incumbent-triggered restart's yardstick: the share of the gap at
-  // tree start the incumbent must close (pairIncumbentRestartDue); a
-  // guessed-cutoff point asks for its restart on the same share of the gap
-  // at its call.  0.10 fires on 13 instances and hurts.
+  // tree start the incumbent must close (pairIncumbentRestartDue).  0.10
+  // fires on 13 instances and hurts.
   static constexpr double kIncumbentRestartGapShare = 0.25;
-  // The guessed-cutoff sub-MIP (RootPrimal.cpp), called from the tree
-  // search: on the serial tree's worker, and in the asynchronous tree on
-  // worker 0 only, which passes the tree's stop flag (tree_stop); the
-  // sub-MIP also reads this solve's free-memory floor
-  // (HighsMipSolver::stopRequested) at any thread count.  It runs
-  // when the solve's LP work (iterations outside heuristics) has reached
-  // root_primal_.guessed_cutoff_next_work_, which each call moves on (-1:
-  // the first milestone).
-  void runGuessedCutoffSubMip(HighsMipWorker& worker,
-                              const std::atomic<bool>* tree_stop = nullptr);
-  // Serves the guessed-cutoff restart request
-  // (pair_restart_.guessed_cutoff_ub) where the incumbent trigger is
-  // checked; true when it is served, which drops the request.
-  bool consumeGuessedCutoffRestart();
-  // The guessed-cutoff sub-MIP applies: bilevel_guessed_cutoff_submip on, a
-  // main MIP with integer columns and pairs.
-  bool guessedCutoffApplies() const;
   // Candidate one-opt (bilevel_candidate_one_opt, RootPrimal.cpp):
   // before a candidate point is offered, every integer column with an
   // objective cost that no complementarity pair holds and that is in no row
@@ -447,6 +429,15 @@ struct HighsMipSolverData {
   double computeNewUpperLimit(double upper_bound, double mip_abs_gap,
                               double mip_rel_gap) const;
   bool moreHeuristicsAllowed() const;
+  // The heuristic hook of this solve keeps the heuristic ledger: not a
+  // sub-MIP, and the installed hook has one (MipHeuristicHook::hasLedger).
+  // The stock heuristics are then admitted
+  // and charged by it (beers::mip::StockHeuristicScope, RootPrimal.cpp).
+  bool heuristicLedger() const;
+  // The stock heuristics can produce a point on this MIP: it has no
+  // complementarity pairs, or it carries exact strong-duality rows
+  // (RootPrimal.cpp).
+  bool stockHeuristicsApply() const;
   void removeFixedIndices();
   // Cutoff-driven reduced-cost bound tightening for complementarity
   // pair members (continuous analogue of integer reduced-cost fixing):
@@ -624,7 +615,7 @@ struct HighsMipSolverData {
   // (both frozen, so the yardstick does not shrink as the dual bound rises).
   bool pairIncumbentRestartDue(double ref_ub, double ref_lb) const;
   // Whether the incumbent's cutoff decides something on a pair model with
-  // integer columns, checked before its incumbent or guessed-cutoff restart
+  // integer columns, checked before its incumbent restart
   // when pair_restart_.cutoffCheckApplies: the pairs the model's bounds leave open that
   // are resolved -- in the global domain, or by one complementarity probe
   // pass under the cutoff on a copy of it -- make up
@@ -640,7 +631,7 @@ struct HighsMipSolverData {
   // otherwise.
   static constexpr double kComplProbeBudget = 5.0;
   // The state of the restart policy of pair models (stall flag, incumbent
-  // restart count, guessed-cutoff request, incumbent cutoff check results).
+  // restart count, incumbent cutoff check results).
   beers::mip::PairRestartState pair_restart_;
   void performRestart();
   // The Beers steps of performRestart, each called at its place there (see

@@ -1,22 +1,14 @@
 --- a/highs/mip/HighsPrimalHeuristics.h
 +++ b/highs/mip/HighsPrimalHeuristics.h
-@@ -8,6 +8,9 @@
+@@ -8,6 +8,7 @@
  #ifndef HIGHS_PRIMAL_HEURISTICS_H_
  #define HIGHS_PRIMAL_HEURISTICS_H_
  
-+#include <atomic>
-+#include <limits>
 +#include <mutex>
  #include <vector>
  
  #include "lp_data/HStruct.h"
-@@ -17,15 +20,21 @@
- class HighsMipSolver;
- class HighsMipWorker;
- class HighsLpRelaxation;
-+struct HighsMipSolverData;
- 
- class HighsPrimalHeuristics {
+@@ -22,10 +23,15 @@
   private:
    const HighsMipSolver& mipsolver;
    std::vector<HighsInt> intcols;
@@ -32,7 +24,7 @@
  
    HighsRandom randgen;
  
-@@ -34,10 +43,14 @@
+@@ -34,7 +40,7 @@
  
    void setupIntCols();
  
@@ -40,16 +32,8 @@
 +  bool solveSubMip(HighsMipWorker& worker, HighsLp lp,
                     const HighsBasis& basis, double fixingRate,
                     std::vector<double> colLower, std::vector<double> colUpper,
--                   HighsInt maxleaves, HighsInt maxnodes, HighsInt stallnodes);
-+                   HighsInt maxleaves, HighsInt maxnodes, HighsInt stallnodes,
-+                   double guessed_objective_bound = kHighsInf,
-+                   int64_t lp_iteration_limit = std::numeric_limits<int64_t>::max(),
-+                   const std::atomic<bool>* tree_stop = nullptr,
-+                   const HighsMipSolverData* memory_floor_owner = nullptr);
- 
-   double determineTargetFixingRate(HighsMipWorker& worker);
- 
-@@ -46,6 +59,19 @@
+                    HighsInt maxleaves, HighsInt maxnodes, HighsInt stallnodes);
+@@ -46,6 +52,19 @@
    void RENS(HighsMipWorker& worker, const std::vector<double>& relaxationsol);
  
    void RINS(HighsMipWorker& worker, const std::vector<double>& relaxationsol);
@@ -69,7 +53,7 @@
  
    void feasibilityPump(HighsMipWorker& worker);
  
-@@ -76,17 +102,6 @@
+@@ -76,17 +95,6 @@
    bool trySolution(const std::vector<double>& solution,
                     const int solution_source, HighsMipWorker& worker);
  
