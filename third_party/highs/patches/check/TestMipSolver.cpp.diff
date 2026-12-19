@@ -1,10 +1,6 @@
 --- a/check/TestMipSolver.cpp
 +++ b/check/TestMipSolver.cpp
-@@ -214,11 +214,9 @@
-   lp.integrality_ = {HighsVarType::kContinuous, HighsVarType::kContinuous,
-                      HighsVarType::kInteger};
-   REQUIRE(highs.passModel(lp) == HighsStatus::kOk);
--  highs.setOptionValue("highs_debug_level", kHighsDebugLevelCheap);
+@@ -218,7 +218,6 @@
    if (dev_run) highs.setOptionValue("log_dev_level", 2);
    HighsStatus return_status = highs.run();
    REQUIRE(return_status == HighsStatus::kOk);
@@ -12,7 +8,7 @@
    const HighsInfo& info = highs.getInfo();
    REQUIRE(info.num_primal_infeasibilities == 0);
    REQUIRE(info.max_primal_infeasibility == 0);
-@@ -578,35 +576,6 @@
+@@ -578,35 +577,6 @@
    highs.resetGlobalScheduler(true);
  }
  
@@ -48,7 +44,7 @@
  TEST_CASE("MIP-objective-target", "[highs_test_mip_solver]") {
    const double egout_optimal_objective = 568.1007;
    const double egout_objective_target = 610;
-@@ -649,46 +618,6 @@
+@@ -649,46 +619,6 @@
        highs.getInfo().objective_function_value;
    REQUIRE(objectiveOk(max_offset_optimal_objective, -offset_optimal_objective,
                        dev_run));
@@ -95,7 +91,7 @@
  
    highs.resetGlobalScheduler(true);
  }
-@@ -989,20 +918,6 @@
+@@ -989,20 +919,6 @@
    solve(highs, kHighsOnString, require_model_status, optimal_objective);
  }
  
@@ -116,7 +112,7 @@
  TEST_CASE("issue-2290", "[highs_test_mip_solver]") {
    std::string filename =
        std::string(HIGHS_DIR) + "/check/instances/issue-2290.mps";
-@@ -1098,37 +1013,11 @@
+@@ -1098,37 +1014,11 @@
            HighsStatus::kOk);
    REQUIRE(h.setOptionValue(kMipLpSolverString, kIpmString) == HighsStatus::kOk);
  
@@ -156,7 +152,7 @@
            HighsStatus::kError);
  }
  
-@@ -1137,29 +1026,15 @@
+@@ -1137,29 +1027,15 @@
        std::string(HIGHS_DIR) + "/check/instances/flugpl.mps";
    Highs h;
    h.setOptionValue("output_flag", dev_run);
@@ -191,7 +187,7 @@
  }
  
  /*
-@@ -1417,7 +1292,6 @@
+@@ -1417,7 +1293,6 @@
      highs.setOptionValue("mip_rel_gap", 0);
      highs.setOptionValue("threads", 2);
      highs.setOptionValue("parallel", kHighsOnString);

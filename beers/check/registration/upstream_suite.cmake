@@ -19,7 +19,7 @@
 if(TARGET unit_tests)
   set(_beers_lp_spec "")
   foreach(_case
-      Rays Rays-galenet Rays-464a get-fixed-lp
+      user-small-cost-scale Rays Rays-galenet Rays-464a get-fixed-lp
       simplex-stats
       filereader-edge-cases check-set-lp-solution)
     string(APPEND _beers_lp_spec " ~\"${_case}\"")

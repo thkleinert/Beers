@@ -488,14 +488,16 @@ TEST_CASE("beers-simplex-never-builtin", "[beers_simplex]") {
     h.run();
     REQUIRE(engineOf(h).counts().kinds[int(BeersSimplexSolveKind::kIpmCleanup)] > 0);
   }
-  // A re-solve and a selector switch during the object's life, back to
+  // User scaling and a selector switch during the object's life, back to
   // the engine
   {
     Highs h;
     select(h, "beers-lp");
     h.setOptionValue("presolve", "off");
+    h.setOptionValue("user_bound_scale", 1);
     REQUIRE(h.readModel(instance("adlittle")) != HighsStatus::kError);
     h.run();
+    h.setOptionValue("user_bound_scale", 0);
     h.run();
     h.setOptionValue("bilevel_simplex_solver", "highs");
     h.setOptionValue("bilevel_simplex_solver", "beers-lp");
@@ -895,6 +897,34 @@ void requireSameOutcome(const Highs& a, const Highs& b, const std::string& what)
 }
 
 }  // namespace
+
+// In-place rewrites of the LP (user scaling and unscaling) reach the
+// engine's copy: the scaled LP is solved, not the stale unscaled one
+TEST_CASE("beers-simplex-user-scaling", "[beers_simplex]") {
+  for (const char* model : {"adlittle", "flugpl"}) {
+    INFO("model " << model);
+    Highs builtin, engine;
+    select(builtin, "highs");
+    select(engine, "beers-lp");
+    for (Highs* h : {&builtin, &engine}) {
+      h->setOptionValue("presolve", "off");
+      h->setOptionValue("solve_relaxation", true);
+      REQUIRE(h->readModel(instance(model)) != HighsStatus::kError);
+    }
+    const std::vector<std::pair<HighsInt, HighsInt>> scales = {
+        {0, 0}, {1, 0}, {1, -2}, {0, 3}, {0, 0}};
+    for (const auto& sc : scales) {
+      for (Highs* h : {&builtin, &engine}) {
+        h->setOptionValue("user_bound_scale", sc.first);
+        h->setOptionValue("user_objective_scale", sc.second);
+        h->run();
+      }
+      requireSameOutcome(engine, builtin,
+                         "bound scale " + std::to_string(sc.first) +
+                             ", objective scale " + std::to_string(sc.second));
+    }
+  }
+}
 
 // A row of B^-1 is never the dual ray: getBasisInverseRowSparse(0) and the
 // dense row agree after an infeasible answer

@@ -54,6 +54,7 @@ if (NOT FAST_BUILD OR ALL_TESTS)
       TestNames.cpp
       TestOptions.cpp
       TestPresolve.cpp
+      TestPresolveRules.cpp
       TestRays.cpp
       TestRunData.cpp
       TestSemiVariables.cpp
@@ -62,6 +63,7 @@ if (NOT FAST_BUILD OR ALL_TESTS)
       TestSpecialLps.cpp
       TestThrow.cpp
       TestTspSolver.cpp
+      TestUserScale.cpp
       Avgas.cpp)
 
 

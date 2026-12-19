@@ -569,6 +569,8 @@ void singularStartingBasis(Highs& highs) {
             HighsStatus::kOk);
   }
 
+  REQUIRE(highs.setOptionValue("highs_debug_level", 3) == HighsStatus::kOk);
+
   HighsBasis basis;
   basis.col_status.resize(lp.num_col_);
   basis.row_status.resize(lp.num_row_);

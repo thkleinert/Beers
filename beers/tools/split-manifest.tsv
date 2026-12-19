@@ -23,7 +23,7 @@ check/TestBasisSolves.cpp	third_party/highs/check/TestBasisSolves.cpp	vendored	P
 check/TestCallbacks.cpp	third_party/highs/check/TestCallbacks.cpp	vendored	P	check/TestCallbacks.cpp	mv
 check/TestCheckSolution.cpp	third_party/highs/check/TestCheckSolution.cpp	vendored	P	check/TestCheckSolution.cpp	mv
 check/TestEkk.cpp	third_party/highs/check/TestEkk.cpp	vendored	V	check/TestEkk.cpp	mv
-check/TestFactor.cpp	third_party/highs/check/TestFactor.cpp	vendored	P	check/TestFactor.cpp	mv
+check/TestFactor.cpp	third_party/highs/check/TestFactor.cpp	vendored	V	check/TestFactor.cpp	mv
 check/TestFilereader.cpp	third_party/highs/check/TestFilereader.cpp	vendored	P	check/TestFilereader.cpp	mv
 check/TestHSet.cpp	third_party/highs/check/TestHSet.cpp	vendored	V	check/TestHSet.cpp	mv
 check/TestHighsCDouble.cpp	third_party/highs/check/TestHighsCDouble.cpp	vendored	V	check/TestHighsCDouble.cpp	mv
@@ -42,7 +42,7 @@ check/TestIpm.cpp	third_party/highs/check/TestIpm.cpp	vendored	P	check/TestIpm.c
 check/TestIpx.cpp	third_party/highs/check/TestIpx.cpp	vendored	P	check/TestIpx.cpp	mv
 check/TestLPFileFormat.cpp	third_party/highs/check/TestLPFileFormat.cpp	vendored	V	check/TestLPFileFormat.cpp	mv
 check/TestLogging.cpp	third_party/highs/check/TestLogging.cpp	vendored	V	check/TestLogging.cpp	mv
-check/TestLpModification.cpp	third_party/highs/check/TestLpModification.cpp	vendored	P	check/TestLpModification.cpp	mv
+check/TestLpModification.cpp	third_party/highs/check/TestLpModification.cpp	vendored	V	check/TestLpModification.cpp	mv
 check/TestLpOrientation.cpp	third_party/highs/check/TestLpOrientation.cpp	vendored	V	check/TestLpOrientation.cpp	mv
 check/TestLpSolvers.cpp	third_party/highs/check/TestLpSolvers.cpp	vendored	P	check/TestLpSolvers.cpp	mv
 check/TestLpValidation.cpp	third_party/highs/check/TestLpValidation.cpp	vendored	V	check/TestLpValidation.cpp	mv
@@ -51,6 +51,7 @@ check/TestMipSolver.cpp	third_party/highs/check/TestMipSolver.cpp	vendored	P	che
 check/TestNames.cpp	third_party/highs/check/TestNames.cpp	vendored	V	check/TestNames.cpp	mv
 check/TestOptions.cpp	third_party/highs/check/TestOptions.cpp	vendored	P	check/TestOptions.cpp	mv
 check/TestPresolve.cpp	third_party/highs/check/TestPresolve.cpp	vendored	P	check/TestPresolve.cpp	mv
+check/TestPresolveRules.cpp	third_party/highs/check/TestPresolveRules.cpp	vendored	P	check/TestPresolveRules.cpp	mv
 check/TestRays.cpp	third_party/highs/check/TestRays.cpp	vendored	P	check/TestRays.cpp	mv
 check/TestRunData.cpp	third_party/highs/check/TestRunData.cpp	vendored	P	check/TestRunData.cpp	mv
 check/TestSemiVariables.cpp	third_party/highs/check/TestSemiVariables.cpp	vendored	V	check/TestSemiVariables.cpp	mv
@@ -59,6 +60,7 @@ check/TestSort.cpp	third_party/highs/check/TestSort.cpp	vendored	V	check/TestSor
 check/TestSpecialLps.cpp	third_party/highs/check/TestSpecialLps.cpp	vendored	P	check/TestSpecialLps.cpp	mv
 check/TestThrow.cpp	third_party/highs/check/TestThrow.cpp	vendored	V	check/TestThrow.cpp	mv
 check/TestTspSolver.cpp	third_party/highs/check/TestTspSolver.cpp	vendored	V	check/TestTspSolver.cpp	mv
+check/TestUserScale.cpp	third_party/highs/check/TestUserScale.cpp	vendored	P	check/TestUserScale.cpp	mv
 check/instances/1448.lp	third_party/highs/check/instances/1448.lp	vendored	V	check/instances/1448.lp	mv
 check/instances/1449a.lp	third_party/highs/check/instances/1449a.lp	vendored	V	check/instances/1449a.lp	mv
 check/instances/1449b.lp	third_party/highs/check/instances/1449b.lp	vendored	V	check/instances/1449b.lp	mv

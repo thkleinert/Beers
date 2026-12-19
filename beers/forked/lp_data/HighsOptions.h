@@ -439,7 +439,7 @@ struct HighsOptionsStruct : public beers::util::FeatureControlFields {
         objective_target(0.0),
         user_objective_scale(0),
         user_bound_scale(0),
-        highs_debug_level(kHighsDebugLevelMin),
+        highs_debug_level(0),
         highs_analysis_level(kHighsAnalysisLevelMin),
         simplex_strategy(0),
         simplex_scale_strategy(0),
@@ -593,6 +593,7 @@ class HighsOptions : public HighsOptionsStruct {
     OptionRecordDouble* record_double;
     OptionRecordString* record_string;
     bool advanced = false;
+    const bool now_advanced = true;
     // Options read from the command line
     record_string = new OptionRecordString(
         kPresolveString, "Presolve: \"off\", \"choose\" or \"on\"", advanced,
@@ -686,6 +687,23 @@ class HighsOptions : public HighsOptionsStruct {
     record_int =
         new OptionRecordInt(kRandomSeedString, "Random seed used in HiGHS",
                             advanced, &random_seed, 0, 0, kHighsIInf);
+    records.push_back(record_int);
+
+    record_int = new OptionRecordInt(
+        "user_objective_scale",
+        "Exponent of power-of-two objective scaling for model", advanced,
+        &user_objective_scale, -kHighsIInf, 0, kHighsIInf);
+    records.push_back(record_int);
+
+    record_int = new OptionRecordInt(
+        "user_bound_scale", "Exponent of power-of-two bound scaling for model",
+        advanced, &user_bound_scale, -kHighsIInf, 0, kHighsIInf);
+    records.push_back(record_int);
+
+    record_int = new OptionRecordInt("highs_debug_level",
+                                     "Debugging level in HiGHS", now_advanced,
+                                     &highs_debug_level, kHighsDebugLevelMin,
+                                     kHighsDebugLevelMin, kHighsDebugLevelMax);
     records.push_back(record_int);
 
     record_int = new OptionRecordInt(

@@ -37,12 +37,3 @@
  
    // LP is feasible on [1+alpha, alpha] with objective -1 so optimal,
    // but has open set of optimal solutions
-@@ -587,8 +568,6 @@
-     REQUIRE(highs.setOptionValue("log_dev_level", kHighsLogDevLevelDetailed) ==
-             HighsStatus::kOk);
-   }
--
--  REQUIRE(highs.setOptionValue("highs_debug_level", 3) == HighsStatus::kOk);
- 
-   HighsBasis basis;
-   basis.col_status.resize(lp.num_col_);

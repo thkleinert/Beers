@@ -76,6 +76,63 @@ bool provesInfeasible(const HighsLp& lp, const std::vector<double>& y) {
 
 }  // namespace
 
+// user-small-cost-scale: with the costs scaled by 2^-30 every vertex of
+// this LP is optimal within the dual tolerance; the built-in stops at the
+// slack vertex, another simplex may go on to the vertex of the unscaled
+// optimum. Neutral: an optimal answer within the tolerances, and the
+// unscaled optimum back once the scale is 0.
+TEST_CASE("beers-neutral-user-small-cost-scale", "[beers_simplex_neutral]") {
+  for (const char* selector : kSelectors) {
+    INFO("selector " << selector);
+    Highs highs;
+    select(highs, selector);
+    const HighsSolution& solution = highs.getSolution();
+    highs.setOptionValue("presolve", kHighsOffString);
+    const double inf = kHighsInf;
+    HighsLp lp;
+    lp.num_col_ = 2;
+    lp.num_row_ = 2;
+    lp.col_cost_ = {10, 25};
+    lp.sense_ = ObjSense::kMaximize;
+    lp.col_lower_ = {0, 0};
+    lp.col_upper_ = {inf, inf};
+    lp.row_lower_ = {-inf, -inf};
+    lp.row_upper_ = {80, 120};
+    lp.a_matrix_.start_ = {0, 2, 4};
+    lp.a_matrix_.index_ = {0, 1, 0, 1};
+    lp.a_matrix_.value_ = {1, 1, 2, 4};
+    REQUIRE(highs.passModel(lp) == HighsStatus::kOk);
+    REQUIRE(highs.run() == HighsStatus::kOk);
+    REQUIRE(solution.col_value[0] == 40);
+    REQUIRE(solution.col_value[1] == 20);
+
+    REQUIRE(highs.setOptionValue("user_objective_scale", -30) ==
+            HighsStatus::kOk);
+    highs.clearSolver();
+    REQUIRE(highs.run() == HighsStatus::kOk);
+    REQUIRE(highs.getModelStatus() == HighsModelStatus::kOptimal);
+    // (The info measures the unscaled duals, by which the slack vertex
+    // is not optimal.) A vertex: (0, 0) or (40, 20)
+    REQUIRE(highs.getInfo().num_primal_infeasibilities == 0);
+    const bool slack = solution.col_value[0] == 0 && solution.col_value[1] == 0;
+    const bool optimum =
+        solution.col_value[0] == 40 && solution.col_value[1] == 20;
+    REQUIRE((slack || optimum));
+
+    REQUIRE(highs.setOptionValue("user_objective_scale", 0) ==
+            HighsStatus::kOk);
+    REQUIRE(highs.run() == HighsStatus::kOk);
+    REQUIRE(solution.col_value[0] == 40);
+    REQUIRE(solution.col_value[1] == 20);
+
+    REQUIRE(highs.readModel(instance("flugpl")) != HighsStatus::kError);
+    REQUIRE(highs.setOptionValue("user_objective_scale", -30) ==
+            HighsStatus::kOk);
+    REQUIRE(highs.run() != HighsStatus::kError);
+    highs.resetGlobalScheduler(true);
+  }
+}
+
 // get-fixed-lp: the fixed LP of a MIP solution, solved from the retained
 // solution and from the fixed LP the object builds, gives the objective of
 // the MIP solve it was fixed from; the upstream case's iteration counts (0)
