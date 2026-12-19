@@ -32,10 +32,20 @@ move that carries it there and its class:
   A  from v1.16.0: no v1.15.1 file, identical to the v1.16.0 file
   W  written for Beers, kept in the vendored block: a generic utility
      beside upstream's own
-  F  forked: an upstream file Beers owns, under beers/forked/
+  R  verbatim up to the rename map: equal to the v1.15.1 file once the rows
+     of beers/tools/rename-map.tsv are applied to that file
+  F  forked: an upstream file Beers owns, at the destination the manifest
+     names (beers/forked/ by default)
   N  written for Beers, kept beside the forked files (the simplex interface
      of the Highs object, the cut helpers)
+  H  forwarding header: a file at the upstream path of a forked file under
+     third_party/highs/highs/ whose whole content (comments aside) is one
+     include of a Beers header
   B  a Beers build file
+
+The destinations of the F and N files are read from the manifest: a later
+move of such a file edits the manifest's destination column (the names
+command does that for the rows of the rename map) and nothing here.
 
 The manifest's move column names one of the two moves that carry a file
 from upstream's layout to the split layout:
@@ -50,12 +60,21 @@ Commands
   manifest [--check]        write the manifest (needs the v1.15.1 and
                             v1.16.0 tags)
   records  [--check]        write third_party/highs/VENDORED.md and one
-                            patch per P file under third_party/highs/patches/
+                            patch per P file under third_party/highs/patches/;
+                            each patch is taken against the v1.15.1 file with
+                            the rename map applied, so it shows only the real
+                            changes
   names [--check]           apply beers/tools/rename-map.tsv, the names
-                            Beers wrote: git mv of the renamed files and the
-                            token rewrite of every tracked text file outside
-                            the vendored block's records (read_rename_map
-                            says how)
+                            Beers wrote: git mv of the renamed and moved
+                            files, the destination column of the manifest,
+                            and the rewrite of every tracked text file
+                            outside the vendored block's records
+                            (read_rename_map says how)
+  names --apply-to PATCH... apply the rename map to patch files in place:
+                            the paths of their file headers (an upstream
+                            path goes to its manifest destination first) and
+                            the lines of their hunks
+  selftest                  each row kind and command on a scratch tree
   check [--upstream DIR] [--require-base]
                             what the tests and CI run: the manifest covers
                             the tree (tracked and untracked files), each move
@@ -222,11 +241,26 @@ def write_bytes(root, path, data):
 
 # ---------------------------------------------------------------- rules
 
-def rule(src):
-    """(destination, move, class without content) of a source path, or None."""
+def forwarding_source(src):
+    """Whether src is the path a forwarding header of a forked file has."""
+    return src.startswith(VENDOR + "/") and \
+        src[len(VENDOR) + 1:] in FORKED_FILES
+
+
+def rule(src, dests=None):
+    """(destination, move, class without content) of a source path, or None.
+
+    dests maps the source of an F or N file to the destination the manifest
+    names; without an entry the file goes below beers/forked/."""
+    if forwarding_source(src):
+        return src, "vendored", "H"
     if src in FORKED_FILES:
+        if dests and src in dests:
+            return dests[src], "beers", "F"
         return FORKED + src[len("highs"):], "beers", "F"
     if src in NEW_FORKED:
+        if dests and src in dests:
+            return dests[src], "beers", "N"
         top = "beers" if src.startswith("beers/") else "highs"
         return FORKED + src[len(top):], "beers", "N"
     if src in BUILD_FILES:
@@ -243,19 +277,20 @@ def rule(src):
     return None
 
 
-def explicit_sources():
+def explicit_sources(dests=None):
     out = {}
     for src in list(FORKED_FILES) + list(NEW_FORKED) + list(BUILD_FILES) \
             + list(BEERS_IN_VENDOR) + list(TOP_FILES):
-        out[rule(src)[0]] = src
+        out[rule(src, dests)[0]] = src
     return out
 
 
-def source_of(path):
+def source_of(path, dests=None, exp=None):
     """Source path of a file in either layout, or None outside the split."""
     if rule(path) is not None:
         return path
-    exp = explicit_sources()
+    if exp is None:
+        exp = explicit_sources(dests)
     if path in exp:
         return exp[path]
     if path in COPIES.values() or path in (VENDORED_MD, PORTS_MD) \
@@ -273,6 +308,14 @@ def source_of(path):
 
 class Row:
     __slots__ = ("source", "destination", "move", "klass", "upstream", "op")
+    # Legend lines of the classes beyond MANIFEST_HEADER, written into the
+    # manifest when a row has the class.
+    EXTRA_LEGEND = {
+        "R": "#        R verbatim up to the rename map "
+             "(beers/tools/rename-map.tsv)\n",
+        "H": "#        H forwarding header: one include of a Beers header at "
+             "the upstream path of a forked file\n",
+    }
 
     def __init__(self, source, destination, move, klass, upstream, op):
         self.source, self.destination, self.move = source, destination, move
@@ -294,10 +337,27 @@ MANIFEST_HEADER = (
     "# source\tdestination\tmove\tclass\tupstream\top\n")
 
 
-def read_manifest(root):
+def manifest_text(rows):
+    extra = "".join(Row.EXTRA_LEGEND[k] for k in sorted(Row.EXTRA_LEGEND)
+                    if any(r.klass == k for r in rows))
+    head = MANIFEST_HEADER
+    if extra:
+        last = head.rfind("# source\t")
+        head = head[:last] + extra + head[last:]
+    return head + "".join(r.line() + "\n" for r in rows)
+
+
+def destinations(rows):
+    """Source -> destination of the F and N rows of a manifest."""
+    return {r.source: r.destination for r in rows if r.klass in ("F", "N")}
+
+
+def read_manifest(root, missing_ok=False):
     rows = []
     path = os.path.join(root, MANIFEST)
     if not os.path.exists(path):
+        if missing_ok:
+            return []
         raise SplitError("%s is missing; run the manifest command" % MANIFEST)
     with open(path) as f:
         for ln in f:
@@ -326,10 +386,11 @@ def present_files(root):
     return out
 
 
-def sources_in_tree(root):
+def sources_in_tree(root, dests=None):
     srcs = set()
+    exp = explicit_sources(dests)
     for p in present_files(root):
-        s = source_of(p)
+        s = source_of(p, dests, exp)
         if s is not None:
             srcs.add(s)
     for s in COPIES:
@@ -341,6 +402,10 @@ def current_path(root, row):
     """Where the row's file is now; raises when it is in both or neither."""
     at_src = os.path.isfile(os.path.join(root, row.source))
     at_dst = os.path.isfile(os.path.join(root, row.destination))
+    if row.source == row.destination:
+        if not at_dst:
+            raise SplitError("%s is missing" % row.source)
+        return row.destination
     if row.op == "cp":
         return row.destination if at_dst else row.source
     if at_src and at_dst:
@@ -380,6 +445,7 @@ class Base:
     def __init__(self, root, upstream=None):
         self.root, self.upstream = root, upstream
         self.ids = None
+        self.cache = {}
         if upstream is not None and not os.path.isfile(
                 os.path.join(upstream, "highs", "Highs.h")):
             raise SplitError("--upstream %s is not an unpacked HiGHS v1.15.1 "
@@ -402,8 +468,31 @@ class Base:
     def read(self, path):
         if self.upstream is not None:
             return read_bytes(self.upstream, path)
-        return run_git(self.root, "cat-file", "blob", self.ids[path],
-                       binary=True)
+        if path not in self.cache:
+            self.cache[path] = run_git(self.root, "cat-file", "blob",
+                                       self.ids[path], binary=True)
+        return self.cache[path]
+
+    def prefetch(self, paths):
+        """Read the blobs of these paths in one git process."""
+        if self.upstream is not None:
+            return
+        want = [p for p in paths if p in self.ids and p not in self.cache]
+        if not want:
+            return
+        p = subprocess.run(["git", "-C", self.root, "cat-file", "--batch"],
+                           input="".join(self.ids[w] + "\n" for w in want)
+                           .encode(), stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE)
+        if p.returncode != 0:
+            raise SplitError("git cat-file --batch: %s" %
+                             p.stderr.decode(errors="replace").strip())
+        out, pos = p.stdout, 0
+        for w in want:
+            nl = out.index(b"\n", pos)
+            size = int(out[pos:nl].split()[2])
+            self.cache[w] = out[nl + 1:nl + 1 + size]
+            pos = nl + 1 + size + 1
 
     def same(self, path, data):
         if self.upstream is not None:
@@ -420,11 +509,43 @@ def tag_blob(root, tag, path):
 
 # ---------------------------------------------------------------- manifest
 
-def build_manifest(root):
-    base = Base(root)
+FORWARD_RE = re.compile(r'^#[ \t]*include[ \t]*"(beers/[^"]+)"$')
+
+
+def forwarding_target(root, data):
+    """The Beers header a forwarding header includes, or None when the file
+    holds more than comments and one include of an existing beers/ file."""
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    lines = [ln.strip() for ln in text.splitlines()]
+    lines = [ln for ln in lines if ln and not ln.startswith("//")]
+    if len(lines) != 1:
+        return None
+    m = FORWARD_RE.match(lines[0])
+    if m is None or not os.path.isfile(os.path.join(root, m.group(1))):
+        return None
+    return m.group(1)
+
+
+def build_manifest(root, upstream=None):
+    base = Base(root, upstream)
+    dests = destinations(read_manifest(root, missing_ok=True))
+    norm = Normalizer(root)
     rows = []
-    for src in sorted(sources_in_tree(root)):
-        dst, move, klass = rule(src)
+    for src in sorted(sources_in_tree(root, dests)):
+        dst, move, klass = rule(src, dests)
+        if klass == "H":
+            if forwarding_target(root, read_bytes(root, src)) is None:
+                raise SplitError(
+                    "%s is at the upstream path of a forked file but is not "
+                    "a forwarding header (comments and one include of a "
+                    "beers/ header)" % src)
+            rows.append(Row(src, dst, move, klass,
+                            src[len(VENDOR) + 1:], "mv"))
+            continue
         cur = dst if os.path.isfile(os.path.join(root, dst)) else src
         if not os.path.isfile(os.path.join(root, cur)):
             raise SplitError("%s: file not found" % src)
@@ -442,6 +563,8 @@ def build_manifest(root):
                 klass = "A"
             elif base.same(upstream, read_bytes(root, cur)):
                 klass = "V"
+            elif norm(dst, base.read(upstream)) == read_bytes(root, cur):
+                klass = "R"
             else:
                 klass = "P"
         op = "cp" if src in COPIES else "mv"
@@ -450,8 +573,8 @@ def build_manifest(root):
 
 
 def cmd_manifest(root, args):
-    rows = build_manifest(root)
-    text = MANIFEST_HEADER + "".join(r.line() + "\n" for r in rows)
+    rows = build_manifest(root, args.upstream)
+    text = manifest_text(rows)
     path = os.path.join(root, MANIFEST)
     old = open(path).read() if os.path.exists(path) else None
     counts = {}
@@ -709,6 +832,19 @@ VENDORED_TABLE_HEAD = """
 |---|---:|---:|---|
 """
 
+RENAMES_HEAD = """
+## Mechanical renames
+
+The rename map [`beers/tools/rename-map.tsv`](../../beers/tools/rename-map.tsv)
+applies to this block too.  Each patch above is taken against the v1.15.1 file
+with the map applied, so it shows only the real changes; a file that differs
+from v1.15.1 by the map alone has no patch and is listed below the table.
+Generated from the map: the rows that change at least one vendored file.
+
+| kind | old name | new name | vendored files |
+|---|---|---|---:|
+"""
+
 
 def vendored_rows(rows):
     return [r for r in rows if r.destination.startswith(VENDOR + "/")]
@@ -746,24 +882,48 @@ def default_why(root, row, data, add):
 def render_records(root, rows, base, old_md):
     done = applied_steps(root, rows)
     whys = parse_whys(old_md)
+    norm = Normalizer(root)
+    base.prefetch([r.upstream for r in vendored_rows(rows)
+                   if r.klass in ("R", "P")])
     patches = {}
     table = []
     added = []
+    mapped = []
+    forwarding = []
+    renamed = []
     for r in vendored_rows(rows):
         cur = current_path(root, r)
         data = read_bytes(root, cur)
         if r.klass in ("A", "W"):
             added.append(r)
             continue
+        if r.klass == "H":
+            target = forwarding_target(root, data)
+            if target is None:
+                raise SplitError("%s is class H but is not a forwarding "
+                                 "header" % cur)
+            forwarding.append("- `%s` includes `%s`" %
+                              (cur[len(VENDOR) + 1:], target))
+            continue
         if r.klass == "V":
             if not base.same(r.upstream, data):
                 raise SplitError("%s is class V but differs from v1.15.1; "
                                  "run the manifest command" % cur)
             continue
-        if r.klass != "P":
+        if r.klass not in ("P", "R"):
             raise SplitError("%s: class %s in the vendored block" %
                              (r.source, r.klass))
-        old = base.read(r.upstream)
+        raw = base.read(r.upstream)
+        old = norm(r.destination, raw)
+        if old != raw:
+            renamed.append((r.destination, raw))
+        if r.klass == "R":
+            if old != data:
+                raise SplitError("%s is class R but differs from v1.15.1 "
+                                 "with the rename map applied; run the "
+                                 "manifest command" % cur)
+            mapped.append("- `%s`" % r.upstream)
+            continue
         ppath = PATCH_DIR + "/" + r.upstream + ".diff"
         full = os.path.join(root, ppath)
         patch = None
@@ -786,6 +946,19 @@ def render_records(root, rows, base, old_md):
     md = VENDORED_HEAD
     md += "\n".join(allowlist_lines(done)) + "\n"
     md += VENDORED_TABLE_HEAD + "\n".join(table) + "\n"
+    counts = norm.row_counts(renamed)
+    if counts:
+        md += RENAMES_HEAD + "".join(
+            "| %s | `%s` | `%s` | %d |\n" % c for c in counts)
+        if mapped:
+            md += ("\nFiles verbatim up to the rename map (class R in the "
+                   "manifest):\n\n" + "\n".join(sorted(mapped)) + "\n")
+    if forwarding:
+        md += ("\n## Forwarding headers\n\n"
+               "Files at the upstream path of a forked file whose whole "
+               "content is one include of the Beers header, so that "
+               "upstream's spelling of the include keeps working.\n\n")
+        md += "\n".join(sorted(forwarding)) + "\n"
     written = sorted(
         "- `%s`: %s" % (r.destination[len(VENDOR) + 1:],
                         BEERS_IN_VENDOR[r.source][1])
@@ -879,10 +1052,9 @@ INCLUDE_ROOTS = ("", VENDOR + "/extern", "extern", VENDOR + "/highs",
                  "highs", VENDOR, FORKED)
 
 
-def resolve_include(root, cur, quote, inc):
+def resolve_include(root, cur, quote, inc, roots=INCLUDE_ROOTS):
     """Repository path an include reaches, or None (a system header)."""
-    bases = ([posixpath.dirname(cur)] if quote == '"' else []) + \
-        list(INCLUDE_ROOTS)
+    bases = ([posixpath.dirname(cur)] if quote == '"' else []) + list(roots)
     for b in bases:
         p = posixpath.normpath(posixpath.join(b, inc))
         if not p.startswith("../") and os.path.isfile(os.path.join(root, p)):
@@ -891,10 +1063,16 @@ def resolve_include(root, cur, quote, inc):
 
 
 def include_findings(root, rows, done):
+    """Includes of beers/ headers in vendored files: the F and N files
+    (wherever the manifest puts them) and the allowlist are allowed."""
     allowed = {(s, h) for s, h, until in INCLUDE_ALLOWLIST
                if until is None or until not in done}
+    owned = {r.destination for r in rows if r.klass in ("F", "N")}
+    roots = include_roots(root)
     seen, bad = set(), []
     for r in vendored_rows(rows):
+        if r.klass == "H":
+            continue
         cur = current_path(root, r)
         # Files that join the vendored block with a later move are Beers
         # files until then.
@@ -903,13 +1081,14 @@ def include_findings(root, rows, done):
         text = read_bytes(root, cur).decode("latin-1")
         for m in INCLUDE_RE.finditer(text):
             inc = m.group(2)
-            hit = resolve_include(root, cur, m.group(1), inc)
-            if inc.startswith("beers/") and not inc.startswith(FORKED + "/"):
-                target = inc
-            elif hit is not None and hit.startswith("beers/") and \
-                    not hit.startswith(FORKED + "/"):
+            hit = resolve_include(root, cur, m.group(1), inc, roots)
+            if hit is not None and hit.startswith("beers/"):
                 target = hit
+            elif hit is None and inc.startswith("beers/"):
+                target = inc
             else:
+                continue
+            if target in owned:
                 continue
             if (r.source, target) in allowed:
                 seen.add((r.source, target))
@@ -922,17 +1101,24 @@ def include_findings(root, rows, done):
 def cmd_check(root, args):
     failures = []
     rows = read_manifest(root)
-    srcs = sources_in_tree(root)
+    dests = destinations(rows)
+    srcs = sources_in_tree(root, dests)
     listed = {r.source for r in rows}
     for s in sorted(srcs - listed):
         failures.append("not in the manifest: %s" % s)
     for s in sorted(listed - srcs):
         failures.append("in the manifest but not in the tree: %s" % s)
     for r in rows:
-        want = rule(r.source)
-        if want is None or want[0] != r.destination or want[1] != r.move:
+        want = rule(r.source, dests)
+        if want is None or want[0] != r.destination or want[1] != r.move \
+                or (want[2] is not None and want[2] != r.klass):
             failures.append("manifest row disagrees with the rules: %s"
                             % r.source)
+        elif r.klass in ("F", "N") and (
+                r.destination.startswith(VENDOR + "/")
+                or not r.destination.startswith("beers/")):
+            failures.append("%s: an F or N file outside beers/: %s"
+                            % (r.source, r.destination))
     done = []
     try:
         done = applied_steps(root, [r for r in rows if r.source in srcs])
@@ -962,8 +1148,17 @@ def cmd_check(root, args):
     for p in sorted(present_files(root)):
         if p.startswith(PATCH_DIR + "/") and p not in patched:
             failures.append("patch record without a patched file: %s" % p)
+    for r in rows:
+        if r.klass == "H" and r.source in srcs and forwarding_target(
+                root, read_bytes(root, r.destination)) is None:
+            failures.append("%s is listed as a forwarding header but holds "
+                            "more than one include of a beers/ header"
+                            % r.destination)
     if base is not None:
         n = 0
+        norm = Normalizer(root)
+        base.prefetch([r.upstream for r in vendored_rows(rows)
+                       if r.klass in ("R", "P")])
         for r in vendored_rows(rows):
             if r.source not in srcs:
                 continue
@@ -973,13 +1168,19 @@ def cmd_check(root, args):
                 if not base.same(r.upstream, data):
                     failures.append("%s differs from v1.15.1 but is listed "
                                     "as verbatim" % cur)
+            elif r.klass == "R":
+                if norm(cur, base.read(r.upstream)) != data:
+                    failures.append("%s differs from v1.15.1 with the rename "
+                                    "map applied but is listed as class R"
+                                    % cur)
             elif r.klass == "P":
                 ppath = PATCH_DIR + "/" + r.upstream + ".diff"
                 if not os.path.exists(os.path.join(root, ppath)):
                     failures.append("no patch record %s" % ppath)
                     continue
                 patch = read_bytes(root, ppath)
-                if apply_patch(base.read(r.upstream), patch) != data:
+                if apply_patch(norm(cur, base.read(r.upstream)), patch) \
+                        != data:
                     failures.append("%s does not match its patch record %s"
                                     % (cur, ppath))
                 n += 1
@@ -1029,51 +1230,95 @@ NAMES_TEXT_EXT = NAMES_CODE_EXT + (
 NAMES_TEXT_NAMES = {"CMakeLists.txt", ".gitignore"}
 
 
-def read_rename_map(root):
+MAP_KINDS = ("file", "move", "dir", "include", "token")
+IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def read_rename_map(root, missing_ok=False):
     """Rows (kind, old, new, flags) of beers/tools/rename-map.tsv.
 
-    kind file:  old and new are paths in one directory; the file moves
-                (git mv) and every mention of its base name follows,
-                inside strings too (include lines are strings).
-    kind token: an identifier; replaced on word boundaries.  In C, C++ and
-                Python files only outside string and character literals,
-                unless flags holds "strings".  A row with a "scope=DIR/"
-                flag applies only below DIR/, one with "outside=DIR/" only
-                outside it.
-    Rows apply in file order; file rows run before token rows.
+    kind file:    old and new are paths in one directory; the file is
+                  renamed (git mv) and every mention of its base name
+                  follows, inside strings too (include lines are strings).
+    kind move:    old and new are paths in different directories; the file
+                  moves (git mv), every include line that reaches it is
+                  spelled with the new path from the repository root, and
+                  every mention of the old path follows.
+    kind dir:     old and new are directories; every file below old moves
+                  to the same place below new, as a move row each, and
+                  every mention of the old directory follows.
+    kind include: old and new are spellings of an include line; the line
+                  #include "old" (or <old>) becomes #include "new".
+    kind token:   an identifier; replaced on word boundaries.  In C, C++ and
+                  Python files only outside string and character literals,
+                  unless flags holds "strings" (the log messages that name
+                  a class).  All token rows apply in one pass, the longest
+                  name first, so a name that is a prefix of another is
+                  safe.  A new name may not be the old name of another row
+                  (the next run would rename it again).
+    A row with a "scope=DIR/" flag applies only to the files below DIR/,
+    one with "outside=DIR/" only to the files outside it (a move or dir row
+    moves its files in either case).  The file rows apply first, then the
+    include rows (an include row wins over the re-spelling of a move), then
+    the move and dir rows, then the token rows.
     """
     path = os.path.join(root, RENAME_MAP)
     rows = []
+    if missing_ok and not os.path.exists(path):
+        return rows
     with open(path, encoding="utf-8") as f:
         for n, line in enumerate(f, 1):
             line = line.rstrip("\n")
             if not line or line.startswith("#"):
                 continue
             cols = line.split("\t")
-            if len(cols) < 3 or cols[0] not in ("file", "token"):
+            if len(cols) < 3 or cols[0] not in MAP_KINDS or not cols[1] \
+                    or not cols[2] or cols[1] == cols[2]:
                 raise SplitError("%s:%d: bad row" % (RENAME_MAP, n))
-            flags = set(cols[3].split(",")) if len(cols) > 3 and cols[3] else set()
-            rows.append((cols[0], cols[1], cols[2], flags))
+            flags = frozenset(cols[3].split(",")) if len(cols) > 3 and \
+                cols[3] else frozenset()
+            old, new = cols[1], cols[2]
+            if cols[0] == "dir":
+                old, new = old.rstrip("/"), new.rstrip("/")
+            rows.append((cols[0], old, new, flags))
+    seen = set()
     for kind, old, new, _ in rows:
-        if kind == "file":
-            if posixpath.dirname(old) != posixpath.dirname(new):
-                raise SplitError("file row leaves its directory: %s" % old)
+        key = ("path" if kind in ("file", "move", "dir") else kind, old)
+        if key in seen:
+            raise SplitError("%s: two rows for %s" % (RENAME_MAP, old))
+        seen.add(key)
+        if kind in ("file", "move", "dir"):
             for p in (old, new):
-                if p.startswith(VENDOR + "/"):
-                    raise SplitError("file row inside %s: %s" % (VENDOR, p))
-        elif not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", old):
+                if p.startswith(VENDOR + "/") or p == VENDOR:
+                    raise SplitError("%s row inside %s: %s" % (kind, VENDOR, p))
+                if p.startswith("/") or ".." in p.split("/"):
+                    raise SplitError("%s row with a relative path: %s"
+                                     % (kind, p))
+        if kind == "file" and posixpath.dirname(old) != posixpath.dirname(new):
+            raise SplitError("file row leaves its directory: %s (a move row "
+                             "moves a file across directories)" % old)
+        if kind == "move" and posixpath.dirname(old) == posixpath.dirname(new):
+            raise SplitError("move row inside one directory: %s (a file row "
+                             "renames a file in place)" % old)
+        if kind == "token" and not IDENT_RE.match(old):
             raise SplitError("token row is not an identifier: %s" % old)
+    olds = {old for kind, old, _, _ in rows if kind == "token"}
+    for kind, old, new, _ in rows:
+        if kind == "token" and new in olds:
+            # The names command would rename new again on its next run.
+            raise SplitError("token row %s -> %s: %s is the old name of "
+                             "another row" % (old, new, new))
     return rows
 
 
+def is_names_target(p):
+    if p in NAMES_SKIP or p.startswith(NAMES_SKIP_PREFIX):
+        return False
+    return posixpath.basename(p) in NAMES_TEXT_NAMES or p.endswith(NAMES_TEXT_EXT)
+
+
 def names_targets(root):
-    out = []
-    for p in tracked(root):
-        if p in NAMES_SKIP or p.startswith(NAMES_SKIP_PREFIX):
-            continue
-        if posixpath.basename(p) in NAMES_TEXT_NAMES or p.endswith(NAMES_TEXT_EXT):
-            out.append(p)
-    return out
+    return [p for p in tracked(root) if is_names_target(p)]
 
 
 def literal_spans(text, python):
@@ -1155,85 +1400,694 @@ def in_scope(path, flags):
     return True
 
 
-def rename_text(path, text, rows):
+SOURCES_CMAKE = "cmake/sources.cmake"
+
+
+def include_roots(root):
+    """The library's include roots, in search order: those of
+    cmake/sources.cmake, then those of upstream's layout and the split's
+    (INCLUDE_ROOTS) that it does not name."""
+    roots = []
+    path = os.path.join(root, SOURCES_CMAKE)
+    if os.path.exists(path):
+        with open(path) as f:
+            text = f.read()
+        m = re.search(r"set\(include_dirs\n(.*?)\)\n", text, re.S)
+        for line in (m.group(1) if m else "").splitlines():
+            r = re.search(r"\$\{PROJECT_SOURCE_DIR\}/?([^>]*)>", line)
+            if r:
+                roots.append(r.group(1).rstrip("/"))
+    for r in INCLUDE_ROOTS:
+        if r not in roots:
+            roots.append(r)
+    return roots
+
+
+def resolve_in(files, roots, cur, quote, inc):
+    """The file of the set an include reaches, or None."""
+    bases = ([posixpath.dirname(cur)] if quote == '"' else []) + list(roots)
+    for b in bases:
+        p = posixpath.normpath(posixpath.join(b, inc))
+        if not p.startswith("../") and p in files:
+            return p
+    return None
+
+
+INCLUDE_LINE_RE = re.compile(r'^([ \t]*#[ \t]*include[ \t]*)(["<])([^">\n]+)([">])',
+                             re.M)
+PATH_CHARS = r"A-Za-z0-9_.\-"
+
+
+class RenameMap:
+    """The rows of the rename map, with the file moves they make in a tree.
+
+    files is the set of files of the tree (tracked or present), roots its
+    include roots.  The moves are those still to be made in that tree; the
+    spellings are what an include line of a moved file looked like before
+    its move, for the lines a rewrite meets after the move (a branch merged
+    later, the v1.15.1 text of a vendored file, a patch)."""
+
+    def __init__(self, rows, files=(), roots=()):
+        self.rows = rows
+        self.files = set(files)
+        self.roots = list(roots)
+        self.tokens = [(o, n, f) for k, o, n, f in rows if k == "token"]
+        self.token_of = {o: (n, f) for o, n, f in self.tokens}
+        self.includes = {o: (n, f) for k, o, n, f in rows if k == "include"}
+        self.file_rows = [(o, n, f) for k, o, n, f in rows if k == "file"]
+        exact = [(o, n, f) for k, o, n, f in rows if k in ("file", "move")]
+        dirs = sorted([(o, n, f) for k, o, n, f in rows if k == "dir"],
+                      key=lambda r: -len(r[0]))
+        self.exact = {o: (n, f) for o, n, f in exact}
+        self.dirs = dirs
+        # The moves still to be made: old path -> (new path, flags).
+        self.moves = {}
+        for p in sorted(self.files):
+            hit = self.map_entry(p)
+            if hit is not None:
+                self.moves[p] = hit
+        self.post = {self.moves[p][0] if p in self.moves else p
+                     for p in self.files}
+        # Old path -> (new path, flags) of every file a move or dir row
+        # moves or has moved (file rows keep the directory; their base
+        # names are rewritten as text).
+        moved = [(o, n, f) for k, o, n, f in rows if k == "move"]
+        self.spelled = {o: (n, f) for o, n, f in moved}
+        for o, n, f in dirs:
+            for p in sorted(self.post):
+                if p.startswith(n + "/"):
+                    self.spelled.setdefault(o + p[len(n):], (p, f))
+        file_olds = {o for o, _, _ in self.file_rows}
+        for p, nf in self.moves.items():
+            if p not in file_olds:
+                self.spelled.setdefault(p, nf)
+        # The old paths of the move and dir rows as text, one pattern, the
+        # longest first.
+        self.path_new = {o: (n, f) for o, n, f in moved + dirs}
+        texts = sorted(self.path_new, key=lambda s: (-len(s), s))
+        self.path_re = None
+        if texts:
+            self.path_re = re.compile(
+                r"(?<![%s])(?:%s)(?![A-Za-z0-9_\-])(?!\.[A-Za-z0-9])" % (
+                    PATH_CHARS, "|".join(re.escape(t) for t in texts)))
+        self._token_res = {}
+
+    def map_entry(self, p):
+        if p in self.exact:
+            return self.exact[p]
+        for o, n, f in self.dirs:
+            if p.startswith(o + "/"):
+                return n + p[len(o):], f
+        return None
+
+    def map_path(self, p):
+        hit = self.map_entry(p)
+        return p if hit is None else hit[0]
+
+    def has_path_rows(self):
+        return bool(self.path_re is not None or self.moves)
+
+    # -- include lines
+    def respell(self, path, src, quote, inc):
+        """The new spelling of an include line of the file at path (src
+        before its move), or None to keep it."""
+        pre = resolve_in(self.files, self.roots, src, quote, inc)
+        if pre is not None and pre in self.moves:
+            new, flags = self.moves[pre]
+            return new if in_scope(path, flags) else None
+        if pre is None and not inc.startswith("/") and \
+                ".." not in inc.split("/") and \
+                resolve_in(self.post, self.roots, path, quote, inc) is None:
+            hits = {nf for o, nf in self.spelled.items()
+                    if o == inc or o.endswith("/" + inc)}
+            if len(hits) == 1:
+                new, flags = hits.pop()
+                return new if in_scope(path, flags) else None
+            return None
+        if pre is not None and src != path and quote == '"':
+            # A relative spelling of the moved file itself.
+            want = self.moves[pre][0] if pre in self.moves else pre
+            if resolve_in(self.post, self.roots, path, quote, inc) != want:
+                return want
+        return None
+
+    def rewrite_includes(self, path, src, text):
+        def sub(m):
+            new = self.respell(path, src, m.group(2), m.group(3))
+            if new is None or new == m.group(3):
+                return m.group(0)
+            return m.group(1) + m.group(2) + new + m.group(4)
+        return INCLUDE_LINE_RE.sub(sub, text)
+
+    def rewrite_include_rows(self, path, text):
+        def sub(m):
+            hit = self.includes.get(m.group(3))
+            if hit is None or not in_scope(path, hit[1]):
+                return m.group(0)
+            return m.group(1) + m.group(2) + hit[0] + m.group(4)
+        return INCLUDE_LINE_RE.sub(sub, text)
+
+    def rewrite_paths(self, path, text):
+        def sub(m):
+            new, flags = self.path_new[m.group(0)]
+            return new if in_scope(path, flags) else m.group(0)
+        return self.path_re.sub(sub, text)
+
+    # -- tokens
+    def token_re(self, names):
+        key = tuple(names)
+        if key not in self._token_res:
+            # A token followed by a source suffix (or a brace list of them)
+            # is a file name: file rows rename files.
+            self._token_res[key] = re.compile(
+                r"(?<![A-Za-z0-9_])(?:" + "|".join(re.escape(t) for t in key) +
+                r")(?![A-Za-z0-9_])(?!\.(?:h|hh|hpp|c|cc|cpp)\b|\.\{)")
+        return self._token_res[key]
+
+    def rewrite_tokens(self, path, text, code, python):
+        # A plain substring test first: most rows name nothing in most
+        # files, and it is far cheaper than the pattern.
+        names = sorted((o for o, _, f in self.tokens
+                        if o in text and in_scope(path, f)),
+                       key=lambda s: (-len(s), s))
+        if not names:
+            return text
+        pat = self.token_re(names)
+        spans = None
+        out, last, k = [], 0, 0
+        for m in pat.finditer(text):
+            new, flags = self.token_of[m.group(0)]
+            if code and "strings" not in flags:
+                if spans is None:
+                    spans = literal_spans(text, python)
+                s = m.start()
+                while k < len(spans) and spans[k][1] <= s:
+                    k += 1
+                if k < len(spans) and spans[k][0] <= s < spans[k][1]:
+                    continue
+            out.append(text[last:m.start()])
+            out.append(new)
+            last = m.end()
+        out.append(text[last:])
+        return "".join(out)
+
+
+def rename_text(path, text, rmap, src=None):
+    """The text of the file at path (at src before a move) with the rename
+    map applied."""
+    src = src or path
     code = path.endswith(NAMES_CODE_EXT)
     python = path.endswith(".py")
-    for kind, old, new, flags in rows:
+    for old, new, flags in rmap.file_rows:
         if not in_scope(path, flags):
             continue
-        # A plain substring test first: most rows name nothing in most
-        # files, and it is far cheaper than the patterns below.
-        if kind == "file":
-            a, b = posixpath.basename(old), posixpath.basename(new)
-            if a not in text:
-                continue
-            pat = re.compile(r"(?<![A-Za-z0-9_.])" + re.escape(a) +
-                             r"(?![A-Za-z0-9_])")
-            text = replace_outside(text, pat, b, [])
+        a, b = posixpath.basename(old), posixpath.basename(new)
+        if a not in text:
             continue
-        if old not in text:
-            continue
-        # A token followed by a source suffix (or a brace list of them) is
-        # a file name: file rows rename files.
-        pat = re.compile(r"(?<![A-Za-z0-9_])" + re.escape(old) +
-                         r"(?![A-Za-z0-9_])(?!\.(?:h|hh|hpp|c|cc|cpp)\b|\.\{)")
-        if not pat.search(text):
-            continue
-        spans = []
-        if code and "strings" not in flags:
-            spans = literal_spans(text, python)
-        text = replace_outside(text, pat, new, spans)
-    return text
+        pat = re.compile(r"(?<![A-Za-z0-9_.])" + re.escape(a) +
+                         r"(?![A-Za-z0-9_])")
+        text = replace_outside(text, pat, b, [])
+    if rmap.includes and "include" in text:
+        text = rmap.rewrite_include_rows(path, text)
+    if rmap.has_path_rows():
+        if path.endswith(CXX_SUFFIXES) and "include" in text:
+            text = rmap.rewrite_includes(path, src, text)
+        if rmap.path_re is not None:
+            text = rmap.rewrite_paths(path, text)
+    return rmap.rewrite_tokens(path, text, code, python)
+
+
+def load_rename_map(root, files=None, missing_ok=False):
+    rows = read_rename_map(root, missing_ok)
+    if files is None:
+        files = set(tracked(root))
+    return RenameMap(rows, files, include_roots(root))
+
+
+class Normalizer:
+    """The rename map applied to the v1.15.1 text of a vendored file, as the
+    names command applies it to the vendored file itself."""
+
+    def __init__(self, root):
+        self.rmap = load_rename_map(root, present_files(root), missing_ok=True)
+
+    def __call__(self, path, data, rmap=None):
+        if not is_names_target(path):
+            return data
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            return data
+        new = rename_text(path, text, rmap or self.rmap)
+        return data if new == text else new.encode("utf-8")
+
+    def row_counts(self, items):
+        """[(kind, old, new, number of files)] of the rows that change the
+        texts of items, a list of (path, data)."""
+        changed = [(p, d) for p, d in items if self(p, d) != d]
+        out = []
+        for row in self.rmap.rows:
+            one = RenameMap([row], self.rmap.files, self.rmap.roots)
+            n = sum(1 for p, d in changed if self(p, d, one) != d)
+            if n:
+                out.append((row[0], row[1], row[2], n))
+        return out
 
 
 def cmd_names(root, args):
-    rows = read_rename_map(root)
-    files = [r for r in rows if r[0] == "file"]
     have = set(tracked(root))
-    moves = []
-    for _, old, new, _ in files:
-        if old in have and new in have:
-            raise SplitError("both %s and %s exist" % (old, new))
-        if old in have:
-            moves.append((old, new))
-        elif new not in have:
-            raise SplitError("neither %s nor %s exists" % (old, new))
-    targets = names_targets(root)
+    rmap = load_rename_map(root, have)
+    for kind, old, new, _ in rmap.rows:
+        if kind in ("file", "move"):
+            if old in have and new in have:
+                raise SplitError("both %s and %s exist" % (old, new))
+            if old not in have and new not in have:
+                raise SplitError("neither %s nor %s exists" % (old, new))
+        elif kind == "dir":
+            if not any(p.startswith(old + "/") or p.startswith(new + "/")
+                       for p in have):
+                raise SplitError("no file below %s or %s" % (old, new))
+    moves = {p: nf[0] for p, nf in rmap.moves.items()}
+    for p, n in sorted(moves.items()):
+        if n in have:
+            raise SplitError("%s moves to %s, which exists" % (p, n))
+    if args.apply_to:
+        return cmd_apply_to(root, args, rmap, have)
     changed = []
-    for p in targets:
+    for p in names_targets(root):
         data = read_bytes(root, p)
         try:
             text = data.decode("utf-8")
         except UnicodeDecodeError:
             continue
-        post = p
-        for old, new in moves:
-            if p == old:
-                post = new
-        new_text = rename_text(post, text, rows)
+        post = moves.get(p, p)
+        new_text = rename_text(post, text, rmap, src=p)
         if new_text != text:
             changed.append((p, new_text))
-    for old, new in moves:
+    manifest = None
+    mpath = os.path.join(root, MANIFEST)
+    if moves and os.path.exists(mpath):
+        rows = read_manifest(root)
+        hit = False
+        for r in rows:
+            if r.destination in moves:
+                r.destination = moves[r.destination]
+                hit = True
+        if hit:
+            manifest = manifest_text(rows)
+    for old, new in sorted(moves.items()):
         print("move %s -> %s" % (old, new))
     for p, _ in changed:
         print("rewrite %s" % p)
+    if manifest is not None:
+        print("rewrite %s (destination column)" % MANIFEST)
     if args.check:
-        return 1 if (moves or changed) else 0
-    for old, new in moves:
+        return 1 if (moves or changed or manifest is not None) else 0
+    for old, new in sorted(moves.items()):
+        os.makedirs(os.path.dirname(os.path.join(root, new)), exist_ok=True)
         run_git(root, "mv", old, new)
     for p, new_text in changed:
-        for old, new in moves:
-            if p == old:
-                p = new
-        write_bytes(root, p, new_text.encode("utf-8"))
+        write_bytes(root, moves.get(p, p), new_text.encode("utf-8"))
+    if manifest is not None:
+        write_bytes(root, MANIFEST, manifest.encode())
     return 0
+
+
+DIFF_GIT_RE = re.compile(r"^diff --git a/(\S+) b/(\S+)$")
+DIFF_FILE_RE = re.compile(r"^(---|\+\+\+) (a/|b/)?([^\t\n ]+)(.*)$")
+DIFF_RENAME_RE = re.compile(r"^(rename|copy) (from|to) (\S+)$")
+
+
+def cmd_apply_to(root, args, rmap, have):
+    """The rename map applied to patch files: the paths of the file headers
+    (a path of upstream's layout goes to its manifest destination first)
+    and the lines of the hunks, as the names command rewrites the files."""
+    to_dest = {r.source: r.destination
+               for r in read_manifest(root, missing_ok=True)
+               if r.op == "mv"}
+
+    def place(p):
+        if p not in have and p in to_dest:
+            return to_dest[p]
+        return p
+
+    status = 0
+    for patch in args.apply_to:
+        with open(patch, "rb") as f:
+            text = f.read().decode("utf-8")
+        lines = text.splitlines(True)
+        out = []
+        cur = src = None
+        old_left = new_left = 0
+        for ln in lines:
+            body = ln.rstrip("\n")
+            nl = ln[len(body):]
+            if old_left > 0 or new_left > 0:
+                tag = body[:1]
+                if tag in (" ", "-", "+") and cur is not None:
+                    out.append(tag + rename_text(cur, body[1:], rmap, src=src)
+                               + nl)
+                else:
+                    out.append(ln)
+                if tag in (" ", "-"):
+                    old_left -= 1
+                if tag in (" ", "+"):
+                    new_left -= 1
+                continue
+            m = HUNK.match(body)
+            if m:
+                old_left = int(m.group(2)) if m.group(2) is not None else 1
+                new_left = int(m.group(4)) if m.group(4) is not None else 1
+                out.append(ln)
+                continue
+            m = DIFF_GIT_RE.match(body)
+            if m:
+                a, b = place(m.group(1)), place(m.group(2))
+                src, cur = b, rmap.map_path(b)
+                out.append("diff --git a/%s b/%s%s" % (
+                    rmap.map_path(a), cur, nl))
+                continue
+            m = DIFF_FILE_RE.match(body)
+            if m and m.group(3) != "/dev/null":
+                p = place(m.group(3))
+                if m.group(1) == "+++" or cur is None:
+                    src, cur = p, rmap.map_path(p)
+                out.append("%s %s%s%s%s" % (m.group(1), m.group(2) or "",
+                                            rmap.map_path(p), m.group(4), nl))
+                continue
+            m = DIFF_RENAME_RE.match(body)
+            if m:
+                out.append("%s %s %s%s" % (m.group(1), m.group(2),
+                                           rmap.map_path(place(m.group(3))),
+                                           nl))
+                continue
+            out.append(ln)
+        new = "".join(out)
+        if new != text:
+            print("rewrite %s" % patch)
+            status = 1 if args.check else status
+            if not args.check:
+                with open(patch, "wb") as f:
+                    f.write(new.encode("utf-8"))
+    return status
+
+
+
+# ---------------------------------------------------------------- selftest
+
+SELFTEST_RULES = {
+    "FORKED_FILES": ("highs/mip/HighsThing.cpp", "highs/mip/HighsThing.h"),
+    "NEW_FORKED": (),
+    "BUILD_FILES": {},
+    "BEERS_IN_VENDOR": {},
+    "TOP_FILES": {},
+    "UPSTREAM_NAME": {},
+    "COPIES": {},
+    "INCLUDE_ALLOWLIST": (),
+}
+
+SELFTEST_UPSTREAM = {
+    "highs/Highs.h": "class Highs {};\n",
+    "highs/mip/HighsThing.h": "class HighsThing {};\n",
+    "highs/mip/HighsThing.cpp": '#include "HighsThing.h"\n',
+    "highs/mip/Same.h": "int same;\n",
+    "highs/mip/Verb.h": '#include "mip/HighsThing.h"\nHighsThing* p;\n',
+    "highs/mip/Vend.cpp": '#include "mip/HighsThing.h"\n'
+                          'int f() { return 1; }\nHighsThingData d;\n',
+}
+
+SELFTEST_TREE = {
+    "cmake/sources.cmake":
+        "set(include_dirs\n"
+        "  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>\n"
+        "  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs>\n"
+        "  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/beers/forked>\n"
+        "  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/beers/forked/mip>)\n"
+        "set(sources\n"
+        "    ../beers/forked/mip/HighsThing.cpp\n"
+        "    ../beers/mip/Helper.cpp)\n",
+    "beers/forked/mip/HighsThing.h":
+        "class HighsThing {};\nclass HighsThingData {};\n",
+    "beers/forked/mip/HighsThing.cpp":
+        '#include "HighsThing.h"\n#include "beers/mip/Helper.h"\n',
+    "beers/mip/Helper.h": "class Thing;\n",
+    "beers/mip/Helper.cpp":
+        '#include "beers/mip/Helper.h"\n#include "mip/HighsThing.h"\n'
+        '#include "mip/Old.h"\n'
+        'const char* a = "HighsThing";\nconst char* b = "HighsThingLog";\n'
+        "HighsThing* x; HighsThingData* y; Thing* z; HighsThingLog* w;\n",
+    "beers/mip/Old.h": "",
+    "beers/docs/notes.md":
+        "See beers/forked/mip/HighsThing.h and beers/mip/Helper.h; "
+        "`beers/mip` holds Helper.h.\n",
+    "third_party/highs/highs/Highs.h": SELFTEST_UPSTREAM["highs/Highs.h"],
+    "third_party/highs/highs/mip/Same.h": SELFTEST_UPSTREAM["highs/mip/Same.h"],
+    "third_party/highs/highs/mip/Verb.h": SELFTEST_UPSTREAM["highs/mip/Verb.h"],
+    "third_party/highs/highs/mip/Vend.cpp":
+        '#include "mip/HighsThing.h"\nint f() { return 2; }\n'
+        'HighsThingData d;\n',
+    RENAME_MAP: "# kind\told\tnew\tflags\n",
+}
+
+SELFTEST_ROWS = (
+    "move\tbeers/forked/mip/HighsThing.h\tbeers/search/HighsThing.h\n"
+    "move\tbeers/forked/mip/HighsThing.cpp\tbeers/search/HighsThing.cpp\n"
+    "dir\tbeers/mip\tbeers/search\n"
+    "include\tmip/Old.h\tbeers/search/New.h\n"
+    "token\tHighsThing\tThing\n"
+    "token\tHighsThingData\tThingData\n"
+    "token\tHighsThingLog\tThingLog\tstrings\n")
+
+SELFTEST_PATCH = (
+    "diff --git a/highs/mip/HighsThing.cpp b/highs/mip/HighsThing.cpp\n"
+    "--- a/highs/mip/HighsThing.cpp\n"
+    "+++ b/highs/mip/HighsThing.cpp\n"
+    "@@ -1,2 +1,2 @@\n"
+    ' #include "mip/HighsThing.h"\n'
+    "-HighsThing a;\n"
+    "+HighsThingData a;\n"
+    "diff --git a/beers/mip/Helper.h b/beers/mip/Helper.h\n"
+    "--- a/beers/mip/Helper.h\n"
+    "+++ b/beers/mip/Helper.h\n"
+    "@@ -1 +1,2 @@\n"
+    " class Thing;\n"
+    "+// see beers/forked/mip/HighsThing.h\n")
+
+SELFTEST_PATCH_WANT = (
+    "diff --git a/beers/search/HighsThing.cpp b/beers/search/HighsThing.cpp\n"
+    "--- a/beers/search/HighsThing.cpp\n"
+    "+++ b/beers/search/HighsThing.cpp\n"
+    "@@ -1,2 +1,2 @@\n"
+    ' #include "beers/search/HighsThing.h"\n'
+    "-Thing a;\n"
+    "+ThingData a;\n"
+    "diff --git a/beers/search/Helper.h b/beers/search/Helper.h\n"
+    "--- a/beers/search/Helper.h\n"
+    "+++ b/beers/search/Helper.h\n"
+    "@@ -1 +1,2 @@\n"
+    " class Thing;\n"
+    "+// see beers/search/HighsThing.h\n")
+
+
+def self_test():
+    """Each row kind and command on a scratch tree with its own rules and
+    an unpacked v1.15.1 stand-in; every expectation that fails is printed."""
+    import contextlib
+    import io
+    import shutil
+    import tempfile
+    try:
+        subprocess.run(["git", "--version"], stdout=subprocess.PIPE,
+                       stderr=subprocess.PIPE, check=True)
+    except (OSError, subprocess.CalledProcessError):
+        print("selftest: skipped, no git")
+        return 77
+    saved = {k: globals()[k] for k in SELFTEST_RULES}
+    globals().update(SELFTEST_RULES)
+    tmp = tempfile.mkdtemp(prefix="beers-split-selftest-")
+    fails = []
+    n = [0]
+
+    def expect(what, ok):
+        n[0] += 1
+        if not ok:
+            fails.append(what)
+
+    def run(*argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = main(list(argv) + ["--root", root])
+        return code, buf.getvalue()
+
+    def text(p):
+        full = os.path.join(root, p)
+        return open(full).read() if os.path.exists(full) else None
+
+    def put(p, t):
+        write_bytes(root, p, t.encode())
+
+    try:
+        root = os.path.join(tmp, "tree")
+        up = os.path.join(tmp, "upstream")
+        for p, t in SELFTEST_UPSTREAM.items():
+            write_bytes(up, p, t.encode())
+        for p, t in SELFTEST_TREE.items():
+            put(p, t)
+        run_git(root, "init", "-q")
+        run_git(root, "add", ".")
+        upa = ["--upstream", up]
+
+        # The split as it is: manifest, records and check agree.
+        code, out = run("manifest", *upa)
+        expect("manifest of the scratch tree", code == 0 and
+               "F 2, P 1, V 3" in out)
+        expect("records of the scratch tree", run("records", *upa)[0] == 0)
+        code, out = run("check", "--require-base", *upa)
+        expect("check of the scratch tree: " + out, code == 0)
+        run_git(root, "add", ".")
+
+        # Every row kind at once.
+        put(RENAME_MAP, text(RENAME_MAP) + SELFTEST_ROWS)
+        run_git(root, "add", RENAME_MAP)
+        code, out = run("names", "--check")
+        expect("names --check sees the pending rows", code == 1)
+        code, out = run("names")
+        expect("names: " + out, code == 0)
+        have = set(tracked(root))
+        expect("move rows move their files",
+               {"beers/search/HighsThing.h", "beers/search/HighsThing.cpp"}
+               <= have and "beers/forked/mip/HighsThing.h" not in have)
+        expect("the dir row moves its files",
+               {"beers/search/Helper.h", "beers/search/Helper.cpp"} <= have
+               and not any(p.startswith("beers/mip/") for p in have))
+        expect("a moved file's relative include follows",
+               text("beers/search/HighsThing.cpp") ==
+               '#include "beers/search/HighsThing.h"\n'
+               '#include "beers/search/Helper.h"\n')
+        helper = text("beers/search/Helper.cpp")
+        expect("includes, include rows and tokens in a Beers file: " +
+               repr(helper), helper ==
+               '#include "beers/search/Helper.h"\n'
+               '#include "beers/search/HighsThing.h"\n'
+               '#include "beers/search/New.h"\n'
+               'const char* a = "HighsThing";\n'
+               'const char* b = "ThingLog";\n'
+               "Thing* x; ThingData* y; Thing* z; ThingLog* w;\n")
+        expect("a vendored include through an include root follows",
+               text("third_party/highs/highs/mip/Vend.cpp") ==
+               '#include "beers/search/HighsThing.h"\n'
+               'int f() { return 2; }\nThingData d;\n')
+        expect("paths in a build list follow",
+               "../beers/search/HighsThing.cpp\n    ../beers/search/Helper.cpp"
+               in text("cmake/sources.cmake") and
+               "/beers/forked/mip>" in text("cmake/sources.cmake"))
+        expect("paths in docs follow", text("beers/docs/notes.md") ==
+               "See beers/search/HighsThing.h and beers/search/Helper.h; "
+               "`beers/search` holds Helper.h.\n")
+        expect("the manifest's destination column follows",
+               "highs/mip/HighsThing.h\tbeers/search/HighsThing.h\t"
+               in text(MANIFEST))
+        code, out = run("names", "--check")
+        expect("names --check after names: " + out, code == 0)
+
+        # Records against the v1.15.1 text with the map applied.
+        code, out = run("manifest", *upa)
+        expect("manifest: a file that differs by the map alone is R",
+               code == 0 and "R 1" in out and
+               "highs/mip/Verb.h\tthird_party/highs/highs/mip/Verb.h\t"
+               "vendored\tR" in text(MANIFEST) and
+               "#        R verbatim" in text(MANIFEST))
+        expect("records with the map", run("records", *upa)[0] == 0)
+        patch = text(PATCH_DIR + "/highs/mip/Vend.cpp.diff") or ""
+        expect("the patch shows only the real change: " + patch,
+               "-int f() { return 1; }" in patch and
+               "+int f() { return 2; }" in patch and
+               patch.count("\n-") == 1 and patch.count("\n+") == 1 + 1)
+        md = text(VENDORED_MD)
+        expect("VENDORED.md: the mechanical renames",
+               "| move | `beers/forked/mip/HighsThing.h` | "
+               "`beers/search/HighsThing.h` | 2 |" in md and
+               "| token | `HighsThing` | `Thing` | 1 |" in md and
+               "| token | `HighsThingData` | `ThingData` | 1 |" in md and
+               "- `highs/mip/Verb.h`" in md)
+        code, out = run("check", "--require-base", *upa)
+        expect("check after the moves: " + out, code == 0)
+        run_git(root, "add", ".")
+
+        # A vendored include of a Beers header that is no F or N file.
+        vend = "third_party/highs/highs/mip/Vend.cpp"
+        keep = text(vend)
+        put(vend, keep + '#include "beers/search/Helper.h"\n')
+        code, out = run("check", "--require-base", *upa)
+        expect("check fails on a vendored include of a Beers header",
+               code == 1 and "vendored file with a beers/ include" in out)
+        put(vend, keep)
+
+        # A patch: upstream layout and old paths go to the new places.
+        pfile = os.path.join(tmp, "port.diff")
+        with open(pfile, "w") as f:
+            f.write(SELFTEST_PATCH)
+        code, out = run("names", "--apply-to", pfile, "--check")
+        expect("names --apply-to --check sees the change", code == 1)
+        code, out = run("names", "--apply-to", pfile)
+        got = open(pfile).read()
+        expect("names --apply-to: " + repr(got),
+               code == 0 and got == SELFTEST_PATCH_WANT)
+
+        # A forwarding header at the upstream path of a forked file.
+        fwd = "third_party/highs/highs/mip/HighsThing.h"
+        put(fwd, '// Forwards to the Beers header.\n'
+                 '#include "beers/search/HighsThing.h"\n')
+        run_git(root, "add", fwd)
+        code, out = run("manifest", *upa)
+        expect("manifest: a forwarding header is H", code == 0 and
+               "H 1" in out)
+        expect("records with a forwarding header",
+               run("records", *upa)[0] == 0 and
+               "- `highs/mip/HighsThing.h` includes "
+               "`beers/search/HighsThing.h`" in text(VENDORED_MD))
+        code, out = run("check", "--require-base", *upa)
+        expect("check with a forwarding header: " + out, code == 0)
+        put(fwd, text(fwd) + "int x;\n")
+        code, out = run("check", "--require-base", *upa)
+        expect("check fails on a forwarding header with more content",
+               code == 1 and "forwarding header" in out)
+        expect("manifest fails on it", run("manifest", *upa)[0] == 2)
+
+        # A file row in place, after the other rows were applied.
+        put(RENAME_MAP, text(RENAME_MAP) +
+            "file\tbeers/search/Helper.h\tbeers/search/Aid.h\n")
+        code, out = run("names")
+        expect("a file row renames in place: " + out, code == 0 and
+               os.path.exists(os.path.join(root, "beers/search/Aid.h")) and
+               '#include "beers/search/Aid.h"' in
+               text("beers/search/Helper.cpp"))
+
+        # Bad rows.
+        for bad in ("file\tbeers/a/X.h\tbeers/b/X.h\n",
+                    "move\tbeers/a/X.h\tbeers/a/Y.h\n",
+                    "move\tthird_party/highs/highs/X.h\tbeers/X.h\n",
+                    "token\tA::B\tC\n",
+                    "token\tHighsThing\tOther\n",
+                    "token\tThing\tItem\n"):
+            put(RENAME_MAP, SELFTEST_TREE[RENAME_MAP] + SELFTEST_ROWS + bad)
+            expect("a bad row is refused: " + bad.strip(),
+                   run("names", "--check")[0] == 2)
+    finally:
+        globals().update(saved)
+        shutil.rmtree(tmp, ignore_errors=True)
+    for f in fails:
+        print("selftest: FAILED: " + f)
+    print("selftest: %s (%d expectations)" %
+          ("ok" if not fails else "%d failed" % len(fails), n[0]))
+    return 1 if fails else 0
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=("manifest", "records", "names",
-                                        "check"))
+                                        "check", "selftest"))
     ap.add_argument("--root", help="work tree (default: the one holding this "
                     "script)")
     ap.add_argument("--check", action="store_true",
@@ -1243,7 +2097,14 @@ def main(argv=None):
     ap.add_argument("--require-base", action="store_true",
                     help="check: exit 77 (skipped) when no v1.15.1 files are "
                     "available instead of leaving the patch records out")
+    ap.add_argument("--apply-to", nargs="+", metavar="PATCH",
+                    help="names: apply the rename map to these patch files "
+                    "instead of the tree")
     args = ap.parse_args(argv)
+    if args.apply_to and args.command != "names":
+        ap.error("--apply-to goes with the names command")
+    if args.command == "selftest":
+        return self_test()
     root = args.root or os.path.dirname(os.path.dirname(os.path.dirname(
         os.path.abspath(__file__))))
     try:
