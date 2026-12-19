@@ -261,3 +261,30 @@ void TreeWorker::resetHeurStats() {
   heur_stats.infeasObservations = 0;
   heur_stats.numInfeasObservations = 0;
 }
+
+void TreeWorker::resetSearch(SearchOrigin origin) {
+  const beers::NodeRelaxationSetup setup{*this, lp_, mipdata_.numRestarts};
+  std::unique_ptr<beers::NodeRelaxation> relaxation =
+      origin == SearchOrigin::kSameRoot
+          ? search_ptr_->relaxation().clone(setup)
+          : beers::createNodeRelaxation(setup);
+  search_ptr_.reset();
+  search_ptr_ =
+      std::unique_ptr<NodeSearch>(new NodeSearch(*this, getPseudocost()));
+  search_ptr_->setRelaxation(std::move(relaxation));
+}
+
+int64_t TreeWorker::heurCallIterationLimit(int64_t limit,
+                                               double nnz) const {
+  if (!(heur_call_tick_cap < kHighsInf)) return limit;
+  return std::min(limit, beers::util::mip_iteration_limit(
+                             std::max(0.0, heur_call_tick_cap), nnz));
+}
+
+void TreeWorker::bookHeurCallSubMip(double joint_lp_ticks,
+                                        double lp_iterations, double nnz) {
+  const double work =
+      beers::util::mip_solve_work(joint_lp_ticks, lp_iterations, nnz);
+  heur_call_work += work;
+  if (heur_call_tick_cap < kHighsInf) heur_call_tick_cap -= work;
+}
