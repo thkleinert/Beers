@@ -181,9 +181,9 @@ highs.setOptionValue("bilevel_complementarity_branching_policy", "smallest-index
 beers -i model -o bilevel_complementarity_branching_policy=smallest-index
 ```
 
-- **Empty value (the default):** `max-product`. (The integer option
-  `mip_complementarity_branching_rule`, 0–3 for the four built-ins, was removed on
-  2026-11-30; setting it stops the run with an error that names this option.)
+- **Empty value (the default):** `max-product`. (Setting the integer option
+  `mip_complementarity_branching_rule` stops the run with an error that names this
+  option and the four built-ins it numbered 0–3.)
 - **Unknown name:** a warning at MIP set-up, once per solve, then `max-product` is used.
 - **Checking it took effect:** with `-V`, the `[config]` line prints the resolved
   `policy=`.
@@ -225,9 +225,9 @@ beers -i model -o bilevel_complementarity_branching_point=face \
 | `face` | the face-canonical point at every pair-branching node with an Optimal node LP outside heuristic dives | skipped |
 | `auto` | decides once per solve, at the first tree branching, between `node` and `face` | skipped when on |
 
-The option `bilevel_complementarity_branching_point` is empty by default, which means `auto`. The `literature` preset sets it to `node` so paper 1 does not use the Beers face-canonical selector; literature runs before 2026-11-20 inherited `auto`.
+The option `bilevel_complementarity_branching_point` is empty by default, which means `auto`. The `literature` preset sets it to `node` so paper 1 does not use the Beers face-canonical selector.
 [solver_options.md](solver_options.md) lists the selector's rules (constants). With `node`, every policy receives exactly the
-inputs it received before strategies existed.
+inputs it would receive without a strategy.
 
 **When `auto` chooses `face`.** All of: the model has row pairs, no free column, at least two
 coupled follower rows (row pairs with at least three nonzeros), a finite bound on both sides of
@@ -280,7 +280,7 @@ rest:
   still the original disjunction {primal side pinned at its reference} or {dual := 0}. If
   none is branchable there, the engine rebuilds the candidates from the node point and drops
   the cleanup ranking.
-- Rejected-leaf branching (issue #36) always evaluates its pairs at the node point. They
+- Rejected-leaf branching always evaluates its pairs at the node point. They
   are the pairs the original-space check rejected at that point, and a strategy point was
   never checked in the original space. A rejected leaf may still branch on strategy-point
   candidates when the strategy point violates pairs: every such pair is a valid dichotomy.
@@ -305,10 +305,10 @@ every column; both constants) over those bounds. Its point is accepted only if i
 node objective is at most `obj0 + 1e-6 (1 + |obj0|)`. Generic weights make ties on the face
 unlikely but do not guarantee a unique minimiser. The point is unique only up to the face
 identification (a reduced cost near the tolerance may put a column in or out of the face) and up to
-the LP tolerances. The invariance check of A2 (an instrument since removed) measured what is achieved: it re-solved every
+the LP tolerances. A temporary invariance check (an instrument the solver does not keep) measured what is achieved: it re-solved every
 face LP cold, from a slack basis, and recorded the largest relative point difference and
 objective difference between the warm and cold solves in the `[face-canon]` summary
-(`BEERS_FACE_CANON_STATS=1`). Measured with it (A2, 2026-10-23): OR10x250-0.50_2.dat-50
+(`BEERS_FACE_CANON_STATS=1`). Measured with it (2026-10-23): OR10x250-0.50_2.dat-50
 2388 face LPs and OR10x500-0.50_6.dat-0 47, all accepted cold as well, largest relative
 point difference 5.35e-12 and face-objective difference 1.16e-14 (native face LP:
 1.61e-12 and 5.26e-14); the check left the trees unchanged. This measures agreement within
@@ -331,8 +331,7 @@ wrong-size point, a non-finite point, a false "resolves every pair" claim and a 
 
 ## 8. Backlog
 
-Carried over from the extension list of the former `architecture_flow.html`
-(issue #106); not built or measured.
+Not built or measured.
 
 - **Pseudocosts for row pairs.** Row-active branches carry no pseudocost
   history: the `pseudocost` and `probe` rules score a row pair by max-product
