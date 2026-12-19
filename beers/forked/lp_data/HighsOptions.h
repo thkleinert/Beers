@@ -363,7 +363,6 @@ struct HighsOptionsStruct : public beers::util::FeatureControlFields {
   double start_crossover_tolerance;
   bool less_infeasible_DSE_check;
   bool less_infeasible_DSE_choose_row;
-  bool use_original_HFactor_logic;
   bool run_centring;
   HighsInt max_centring_steps;
   double centring_ratio_tolerance;
@@ -431,12 +430,12 @@ struct HighsOptionsStruct : public beers::util::FeatureControlFields {
         infinite_bound(0.0),
         small_matrix_value(0.0),
         large_matrix_value(0.0),
-        kkt_tolerance(0.0),
+        kkt_tolerance(kDefaultKktTolerance),
         primal_feasibility_tolerance(0.0),
         dual_feasibility_tolerance(0.0),
-        primal_residual_tolerance(0.0),
-        dual_residual_tolerance(0.0),
-        optimality_tolerance(0.0),
+        primal_residual_tolerance(kDefaultKktTolerance),
+        dual_residual_tolerance(kDefaultKktTolerance),
+        optimality_tolerance(kDefaultKktTolerance),
         objective_bound(0.0),
         objective_target(0.0),
         user_objective_scale(0),
@@ -445,14 +444,14 @@ struct HighsOptionsStruct : public beers::util::FeatureControlFields {
         highs_analysis_level(0),
         simplex_strategy(0),
         simplex_scale_strategy(0),
-        simplex_dual_edge_weight_strategy(0),
-        simplex_primal_edge_weight_strategy(0),
+        simplex_dual_edge_weight_strategy(kSimplexEdgeWeightStrategyChoose),
+        simplex_primal_edge_weight_strategy(kSimplexEdgeWeightStrategyChoose),
         simplex_iteration_limit(0),
         simplex_update_limit(0),
-        simplex_min_concurrency(0),
-        simplex_max_concurrency(0),
+        simplex_min_concurrency(1),
+        simplex_max_concurrency(kSimplexConcurrencyLimit),
         log_file(""),
-        write_solution_style(0),
+        write_solution_style(kSolutionStyleRaw),
         glpsol_cost_row_location(0),
         output_flag(false),
         log_to_console(false),
@@ -460,64 +459,63 @@ struct HighsOptionsStruct : public beers::util::FeatureControlFields {
         ipm_optimality_tolerance(0.0),
         ipm_iteration_limit(0),
         log_dev_level(0),
-        log_githash(false),
+        log_githash(true),
         solve_relaxation(false),
         allow_unbounded_or_infeasible(false),
         use_implied_bounds_from_presolve(false),
         lp_presolve_requires_basis_postsolve(false),
         mps_parser_type_free(false),
         use_warm_start(true),
-        keep_n_rows(0),
+        keep_n_rows(kKeepNRowsDeleteRows),
         cost_scale_factor(0),
         allowed_matrix_scale_factor(0),
         allowed_cost_scale_factor(0),
-        ipx_dualize_strategy(0),
+        ipx_dualize_strategy(kIpxDualizeStrategyLukas),
         simplex_dualize_strategy(0),
-        simplex_permute_strategy(0),
-        max_dual_simplex_cleanup_level(0),
-        max_dual_simplex_phase1_cleanup_level(0),
-        simplex_price_strategy(0),
-        simplex_unscaled_solution_strategy(0),
-        presolve_reduction_limit(0),
-        restart_presolve_reduction_limit(0),
-        presolve_substitution_maxfillin(0),
+        simplex_permute_strategy(kHighsOptionOff),
+        max_dual_simplex_cleanup_level(1),
+        max_dual_simplex_phase1_cleanup_level(2),
+        simplex_price_strategy(kSimplexPriceStrategyRowSwitchColSwitch),
+        simplex_unscaled_solution_strategy(kSimplexUnscaledSolutionStrategyRefine),
+        presolve_reduction_limit(-1),
+        restart_presolve_reduction_limit(-1),
+        presolve_substitution_maxfillin(10),
         presolve_rule_off(0),
         presolve_rule_test(0),
         presolve_rule_logging(false),
         presolve_remove_slacks(false),
-        no_unnecessary_rebuild_refactor(false),
-        rebuild_refactor_solution_error_tolerance(0.0),
-        dual_steepest_edge_weight_error_tolerance(0.0),
-        dual_steepest_edge_weight_log_error_threshold(0.0),
-        dual_simplex_cost_perturbation_multiplier(0.0),
+        no_unnecessary_rebuild_refactor(true),
+        rebuild_refactor_solution_error_tolerance(1e-8),
+        dual_steepest_edge_weight_error_tolerance(kHighsInf),
+        dual_steepest_edge_weight_log_error_threshold(1e1),
+        dual_simplex_cost_perturbation_multiplier(1.0),
         primal_simplex_bound_perturbation_multiplier(0.0),
-        dual_simplex_pivot_growth_tolerance(0.0),
-        presolve_pivot_threshold(0.0),
-        factor_pivot_threshold(0.0),
-        factor_pivot_tolerance(0.0),
-        start_crossover_tolerance(0.0),
-        less_infeasible_DSE_check(false),
-        less_infeasible_DSE_choose_row(false),
-        use_original_HFactor_logic(false),
+        dual_simplex_pivot_growth_tolerance(1e-9),
+        presolve_pivot_threshold(0.01),
+        factor_pivot_threshold(kDefaultPivotThreshold),
+        factor_pivot_tolerance(kDefaultPivotTolerance),
+        start_crossover_tolerance(kDefaultIpmTolerance),
+        less_infeasible_DSE_check(true),
+        less_infeasible_DSE_choose_row(true),
         run_centring(false),
-        max_centring_steps(0),
-        centring_ratio_tolerance(0.0),
+        max_centring_steps(5),
+        centring_ratio_tolerance(100),
         mip_detect_symmetry(false),
         mip_allow_restart(false),
         mip_max_nodes(0),
         mip_max_stall_nodes(0),
-        mip_max_start_nodes(0),
+        mip_max_start_nodes(500),
         mip_max_leaves(0),
         mip_max_improving_sols(0),
-        mip_lp_age_limit(0),
-        mip_pool_age_limit(0),
-        mip_pool_soft_limit(0),
-        mip_pscost_minreliable(0),
+        mip_lp_age_limit(10),
+        mip_pool_age_limit(30),
+        mip_pool_soft_limit(10000),
+        mip_pscost_minreliable(8),
         bilevel_best_bound_node_interval(0),
         bilevel_complementarity_branching_policy(""),
         bilevel_complementarity_branching_point(""),
         mip_min_cliquetable_entries_for_parallelism(0),
-        mip_report_level(0),
+        mip_report_level(1),
         mip_feasibility_tolerance(0.0),
         mip_rel_gap(0.0),
         mip_abs_gap(0.0),
@@ -530,7 +528,7 @@ struct HighsOptionsStruct : public beers::util::FeatureControlFields {
         mip_heuristic_run_root_reduced_cost(false),
         mip_heuristic_run_zi_round(false),
         mip_heuristic_run_shifting(false),
-        mip_min_logging_interval(0.0),
+        mip_min_logging_interval(5),
         mip_lp_solver(""),
 #ifdef HIGHS_DEBUGSOL
         mip_debug_solution_file(""),
@@ -663,14 +661,6 @@ class HighsOptions : public HighsOptionsStruct {
     records.push_back(record_double);
 
     record_double = new OptionRecordDouble(
-        "kkt_tolerance",
-        "If changed from its default value, this tolerance is used for all "
-        "feasibility and optimality (KKT) measures",
-        advanced, &kkt_tolerance, kMinimumKktTolerance, kDefaultKktTolerance,
-        kHighsInf);
-    records.push_back(record_double);
-
-    record_double = new OptionRecordDouble(
         "primal_feasibility_tolerance", "Primal feasibility tolerance",
         advanced, &primal_feasibility_tolerance, kMinimumKktTolerance,
         kDefaultKktTolerance, kHighsInf);
@@ -679,24 +669,6 @@ class HighsOptions : public HighsOptionsStruct {
     record_double = new OptionRecordDouble(
         "dual_feasibility_tolerance", "Dual feasibility tolerance", advanced,
         &dual_feasibility_tolerance, kMinimumKktTolerance, kDefaultKktTolerance,
-        kHighsInf);
-    records.push_back(record_double);
-
-    record_double = new OptionRecordDouble(
-        "primal_residual_tolerance", "Primal residual tolerance", advanced,
-        &primal_residual_tolerance, kMinimumKktTolerance, kDefaultKktTolerance,
-        kHighsInf);
-    records.push_back(record_double);
-
-    record_double = new OptionRecordDouble(
-        "dual_residual_tolerance", "Dual residual tolerance", advanced,
-        &dual_residual_tolerance, kMinimumKktTolerance, kDefaultKktTolerance,
-        kHighsInf);
-    records.push_back(record_double);
-
-    record_double = new OptionRecordDouble(
-        "optimality_tolerance", "Optimality tolerance", advanced,
-        &optimality_tolerance, kMinimumKktTolerance, kDefaultKktTolerance,
         kHighsInf);
     records.push_back(record_double);
 
@@ -760,26 +732,6 @@ class HighsOptions : public HighsOptionsStruct {
     records.push_back(record_int);
 
     record_int = new OptionRecordInt(
-        "simplex_dual_edge_weight_strategy",
-        "Strategy for simplex dual edge weights: Choose / "
-        "Dantzig / Devex / Steepest "
-        "Edge (-1/0/1/2)",
-        advanced, &simplex_dual_edge_weight_strategy,
-        kSimplexEdgeWeightStrategyMin, kSimplexEdgeWeightStrategyChoose,
-        kSimplexEdgeWeightStrategyMax);
-    records.push_back(record_int);
-
-    record_int = new OptionRecordInt(
-        "simplex_primal_edge_weight_strategy",
-        "Strategy for simplex primal edge weights: Choose "
-        "/ Dantzig / Devex / Steepest "
-        "Edge (-1/0/1/2)",
-        advanced, &simplex_primal_edge_weight_strategy,
-        kSimplexEdgeWeightStrategyMin, kSimplexEdgeWeightStrategyChoose,
-        kSimplexEdgeWeightStrategyMax);
-    records.push_back(record_int);
-
-    record_int = new OptionRecordInt(
         "simplex_iteration_limit",
         "Iteration limit for simplex solver when solving LPs, but not "
         "subproblems in the MIP solver",
@@ -792,19 +744,6 @@ class HighsOptions : public HighsOptionsStruct {
         &simplex_update_limit, 0, 5000, kHighsIInf);
     records.push_back(record_int);
 
-    record_int = new OptionRecordInt(
-        "simplex_min_concurrency",
-        "Minimum level of concurrency in parallel simplex", now_advanced,
-        &simplex_min_concurrency, 1, 1, kSimplexConcurrencyLimit);
-    records.push_back(record_int);
-
-    record_int =
-        new OptionRecordInt("simplex_max_concurrency",
-                            "Maximum level of concurrency in parallel simplex",
-                            advanced, &simplex_max_concurrency, 1,
-                            kSimplexConcurrencyLimit, kSimplexConcurrencyLimit);
-    records.push_back(record_int);
-
     record_bool =
         new OptionRecordBool("output_flag", "Enables or disables solver output",
                              advanced, &output_flag, true);
@@ -815,35 +754,9 @@ class HighsOptions : public HighsOptionsStruct {
                                        advanced, &log_to_console, true);
     records.push_back(record_bool);
 
-    record_bool = new OptionRecordBool(
-        "timeless_log", "Suppression of time-based data in logging", true,
-        &timeless_log, false);
-    records.push_back(record_bool);
-
     record_string = new OptionRecordString(kLogFileString, "Log file", advanced,
                                            &log_file, "");
     records.push_back(record_string);
-
-    record_int = new OptionRecordInt(
-        "write_solution_style",
-        "Style of solution file (raw = computer-readable, "
-        "pretty = human-readable): "
-        "-1 => HiGHS old raw (deprecated); 0 => HiGHS raw; "
-        "1 => HiGHS pretty; 2 => Glpsol raw; 3 => Glpsol pretty; "
-        "4 => HiGHS sparse raw",
-        advanced, &write_solution_style, kSolutionStyleMin, kSolutionStyleRaw,
-        kSolutionStyleMax);
-    records.push_back(record_int);
-
-    record_int = new OptionRecordInt(
-        "glpsol_cost_row_location",
-        "Location of cost row for Glpsol file: "
-        "-2 => Last; -1 => None; 0 => None if empty, otherwise data file "
-        "location; 1 <= n <= num_row => Location n; n > "
-        "num_row => Last",
-        advanced, &glpsol_cost_row_location, kGlpsolCostRowLocationMin, 0,
-        kHighsIInf);
-    records.push_back(record_int);
 
     record_string = new OptionRecordString(
         kReadSolutionFileString, "Read solution file", advanced,
@@ -879,12 +792,6 @@ class HighsOptions : public HighsOptionsStruct {
         "mip_max_stall_nodes",
         "MIP solver max number of nodes where estimate is above cutoff bound",
         advanced, &mip_max_stall_nodes, 0, kHighsIInf, kHighsIInf);
-    records.push_back(record_int);
-
-    record_int = new OptionRecordInt(
-        "mip_max_start_nodes",
-        "MIP solver max number of nodes when completing a partial MIP start",
-        advanced, &mip_max_start_nodes, 0, 500, kHighsIInf);
     records.push_back(record_int);
 
 #ifdef HIGHS_DEBUGSOL
@@ -938,34 +845,6 @@ class HighsOptions : public HighsOptionsStruct {
     records.push_back(record_int);
 
     record_int = new OptionRecordInt(
-        "mip_lp_age_limit",
-        "Maximal age of dynamic LP rows before "
-        "they are removed from the LP relaxation in the MIP solver",
-        advanced, &mip_lp_age_limit, 0, 10,
-        (std::numeric_limits<int16_t>::max)());
-    records.push_back(record_int);
-
-    record_int = new OptionRecordInt(
-        "mip_pool_age_limit",
-        "Maximal age of rows in the MIP solver cutpool before they are deleted",
-        advanced, &mip_pool_age_limit, 0, 30, 1000);
-    records.push_back(record_int);
-
-    record_int = new OptionRecordInt(
-        "mip_pool_soft_limit",
-        "Soft limit on the number of rows in the "
-        "MIP solver cutpool for dynamic age adjustment",
-        advanced, &mip_pool_soft_limit, 1, 10000, kHighsIInf);
-    records.push_back(record_int);
-
-    record_int = new OptionRecordInt(
-        "mip_pscost_minreliable",
-        "Minimal number of observations before "
-        "MIP solver pseudo costs are considered reliable",
-        advanced, &mip_pscost_minreliable, 0, 8, kHighsIInf);
-    records.push_back(record_int);
-
-    record_int = new OptionRecordInt(
         "bilevel_best_bound_node_interval",
         "Every this many node queue pops, force selection of the best-bound "
         "node to improve the dual bound. 1 = always best-bound (pure "
@@ -1002,11 +881,6 @@ class HighsOptions : public HighsOptionsStruct {
         "queries of the conflict graph use parallel processing",
         advanced, &mip_min_cliquetable_entries_for_parallelism, 0, 100000,
         kHighsIInf);
-    records.push_back(record_int);
-
-    record_int =
-        new OptionRecordInt("mip_report_level", "MIP solver reporting level",
-                            now_advanced, &mip_report_level, 0, 1, 2);
     records.push_back(record_int);
 
     record_double = new OptionRecordDouble(
@@ -1050,12 +924,6 @@ class HighsOptions : public HighsOptionsStruct {
     record_bool = new OptionRecordBool("mip_heuristic_run_shifting",
                                        "Use the Shifting heuristic", advanced,
                                        &mip_heuristic_run_shifting, false);
-    records.push_back(record_bool);
-
-    record_bool = new OptionRecordBool(
-        "mip_allow_cut_separation_at_nodes",
-        "Whether cut separation at nodes other than the root node is permitted",
-        advanced, &mip_allow_cut_separation_at_nodes, true);
     records.push_back(record_bool);
 
     record_int = new OptionRecordInt(
@@ -1106,11 +974,6 @@ class HighsOptions : public HighsOptionsStruct {
         advanced, &bilevel_min_free_memory, -1.0, -1.0, kHighsInf);
     records.push_back(record_double);
 
-    record_double = new OptionRecordDouble(
-        "mip_min_logging_interval", "MIP minimum logging interval", advanced,
-        &mip_min_logging_interval, 0, 5, kHighsInf);
-    records.push_back(record_double);
-
     record_string =
         new OptionRecordString(kMipLpSolverString,
                                "MIP LP solver: \"choose\", \"simplex\", "
@@ -1145,10 +1008,6 @@ class HighsOptions : public HighsOptionsStruct {
                             kHighsLogDevLevelNone, kHighsLogDevLevelMax);
     records.push_back(record_int);
 
-    record_bool = new OptionRecordBool("log_githash", "Log the githash",
-                                       advanced, &log_githash, true);
-    records.push_back(record_bool);
-
     record_bool = new OptionRecordBool(
         "solve_relaxation", "Solve the relaxation of discrete model components",
         advanced, &solve_relaxation, false);
@@ -1158,12 +1017,6 @@ class HighsOptions : public HighsOptionsStruct {
         new OptionRecordBool("allow_unbounded_or_infeasible",
                              "Allow ModelStatus::kUnboundedOrInfeasible",
                              advanced, &allow_unbounded_or_infeasible, false);
-    records.push_back(record_bool);
-
-    record_bool = new OptionRecordBool(
-        "use_implied_bounds_from_presolve",
-        "Use relaxed implied bounds from presolve", advanced,
-        &use_implied_bounds_from_presolve, false);
     records.push_back(record_bool);
 
     record_bool = new OptionRecordBool(
@@ -1183,19 +1036,6 @@ class HighsOptions : public HighsOptionsStruct {
                                        advanced, &use_warm_start, true);
     records.push_back(record_bool);
 
-    record_int =
-        new OptionRecordInt("keep_n_rows",
-                            "For multiple N-rows in MPS files: delete rows / "
-                            "delete entries / keep rows (-1/0/1)",
-                            advanced, &keep_n_rows, kKeepNRowsDeleteRows,
-                            kKeepNRowsDeleteRows, kKeepNRowsKeepRows);
-    records.push_back(record_int);
-
-    record_int =
-        new OptionRecordInt("cost_scale_factor", "Scaling factor for costs",
-                            advanced, &cost_scale_factor, -20, 0, 20);
-    records.push_back(record_int);
-
     record_int = new OptionRecordInt(
         "allowed_matrix_scale_factor",
         "Largest power-of-two factor permitted when "
@@ -1205,88 +1045,10 @@ class HighsOptions : public HighsOptionsStruct {
     records.push_back(record_int);
 
     record_int = new OptionRecordInt(
-        "allowed_cost_scale_factor",
-        "Largest power-of-two factor permitted when scaling the costs",
-        advanced, &allowed_cost_scale_factor, 0, 0, 20);
-    records.push_back(record_int);
-
-    record_int = new OptionRecordInt(
-        "ipx_dualize_strategy", "Strategy for dualizing before IPX", advanced,
-        &ipx_dualize_strategy, kIpxDualizeStrategyMin, kIpxDualizeStrategyLukas,
-        kIpxDualizeStrategyMax);
-    records.push_back(record_int);
-
-    record_int = new OptionRecordInt(
         "simplex_dualize_strategy", "Strategy for dualizing before simplex",
         advanced, &simplex_dualize_strategy, kHighsOptionOff, kHighsOptionOff,
         kHighsOptionOn);
     records.push_back(record_int);
-
-    record_int = new OptionRecordInt(
-        "simplex_permute_strategy", "Strategy for permuting before simplex",
-        advanced, &simplex_permute_strategy, kHighsOptionOff, kHighsOptionOff,
-        kHighsOptionOn);
-    records.push_back(record_int);
-
-    record_int = new OptionRecordInt(
-        "max_dual_simplex_cleanup_level", "Max level of dual simplex cleanup",
-        advanced, &max_dual_simplex_cleanup_level, 0, 1, kHighsIInf);
-    records.push_back(record_int);
-
-    record_int = new OptionRecordInt(
-        "max_dual_simplex_phase1_cleanup_level",
-        "Max level of dual simplex phase 1 cleanup", advanced,
-        &max_dual_simplex_phase1_cleanup_level, 0, 2, kHighsIInf);
-    records.push_back(record_int);
-
-    record_int = new OptionRecordInt(
-        "simplex_price_strategy", "Strategy for PRICE in simplex", advanced,
-        &simplex_price_strategy, kSimplexPriceStrategyMin,
-        kSimplexPriceStrategyRowSwitchColSwitch, kSimplexPriceStrategyMax);
-    records.push_back(record_int);
-
-    record_int =
-        new OptionRecordInt("simplex_unscaled_solution_strategy",
-                            "Strategy for solving unscaled LP in simplex",
-                            advanced, &simplex_unscaled_solution_strategy,
-                            kSimplexUnscaledSolutionStrategyMin,
-                            kSimplexUnscaledSolutionStrategyRefine,
-                            kSimplexUnscaledSolutionStrategyMax);
-    records.push_back(record_int);
-
-    record_bool = new OptionRecordBool(
-        "no_unnecessary_rebuild_refactor",
-        "No unnecessary refactorization on simplex rebuild", advanced,
-        &no_unnecessary_rebuild_refactor, true);
-    records.push_back(record_bool);
-
-    record_double = new OptionRecordDouble(
-        "rebuild_refactor_solution_error_tolerance",
-        "Tolerance on solution error when considering refactorization on "
-        "simplex rebuild",
-        advanced, &rebuild_refactor_solution_error_tolerance, -kHighsInf, 1e-8,
-        kHighsInf);
-    records.push_back(record_double);
-
-    record_double = new OptionRecordDouble(
-        "dual_steepest_edge_weight_error_tolerance",
-        "Tolerance on dual steepest edge weight errors", advanced,
-        &dual_steepest_edge_weight_error_tolerance, 0.0, kHighsInf, kHighsInf);
-    records.push_back(record_double);
-
-    record_double = new OptionRecordDouble(
-        "dual_steepest_edge_weight_log_error_threshold",
-        "Threshold on dual steepest edge weight errors for Devex switch",
-        advanced, &dual_steepest_edge_weight_log_error_threshold, 1.0, 1e1,
-        kHighsInf);
-    records.push_back(record_double);
-
-    record_double = new OptionRecordDouble(
-        "dual_simplex_cost_perturbation_multiplier",
-        "Dual simplex cost perturbation multiplier: 0 => no perturbation",
-        advanced, &dual_simplex_cost_perturbation_multiplier, 0.0, 1.0,
-        kHighsInf);
-    records.push_back(record_double);
 
     record_double = new OptionRecordDouble(
         "primal_simplex_bound_perturbation_multiplier",
@@ -1294,32 +1056,6 @@ class HighsOptions : public HighsOptionsStruct {
         advanced, &primal_simplex_bound_perturbation_multiplier, 0.0, 1.0,
         kHighsInf);
     records.push_back(record_double);
-
-    record_double = new OptionRecordDouble(
-        "dual_simplex_pivot_growth_tolerance",
-        "Dual simplex pivot growth tolerance", advanced,
-        &dual_simplex_pivot_growth_tolerance, 1e-12, 1e-9, kHighsInf);
-    records.push_back(record_double);
-
-    record_double = new OptionRecordDouble(
-        "presolve_pivot_threshold",
-        "Matrix factorization pivot threshold for substitutions in presolve",
-        advanced, &presolve_pivot_threshold, kMinPivotThreshold, 0.01,
-        kMaxPivotThreshold);
-    records.push_back(record_double);
-
-    record_int = new OptionRecordInt(
-        "presolve_reduction_limit",
-        "Limit on number of presolve reductions -1 => no limit", advanced,
-        &presolve_reduction_limit, -1, -1, kHighsIInf);
-    records.push_back(record_int);
-
-    record_int = new OptionRecordInt(
-        "restart_presolve_reduction_limit",
-        "Limit on number of further presolve reductions on restart in MIP "
-        "solver -1 => no limit, otherwise, must be positive",
-        advanced, &restart_presolve_reduction_limit, -1, -1, kHighsIInf);
-    records.push_back(record_int);
 
     record_int = new OptionRecordInt(
         "presolve_rule_off", "Bit mask of presolve rules that are not allowed",
@@ -1341,66 +1077,10 @@ class HighsOptions : public HighsOptionsStruct {
                                        &presolve_remove_slacks, false);
     records.push_back(record_bool);
 
-    record_int = new OptionRecordInt(
-        "presolve_substitution_maxfillin",
-        "Maximal fillin allowed for substitutions in presolve", advanced,
-        &presolve_substitution_maxfillin, 0, 10, kHighsIInf);
-    records.push_back(record_int);
-
-    record_double = new OptionRecordDouble(
-        "factor_pivot_threshold", "Matrix factorization pivot threshold",
-        advanced, &factor_pivot_threshold, kMinPivotThreshold,
-        kDefaultPivotThreshold, kMaxPivotThreshold);
-    records.push_back(record_double);
-
-    record_double = new OptionRecordDouble(
-        "factor_pivot_tolerance", "Matrix factorization pivot tolerance",
-        advanced, &factor_pivot_tolerance, kMinPivotTolerance,
-        kDefaultPivotTolerance, kMaxPivotTolerance);
-    records.push_back(record_double);
-
-    record_double = new OptionRecordDouble(
-        "start_crossover_tolerance",
-        "Tolerance to be satisfied before IPM crossover will start", advanced,
-        &start_crossover_tolerance, kMinimumIpmTolerance, kDefaultIpmTolerance,
-        kHighsInf);
-    records.push_back(record_double);
-
-    record_bool = new OptionRecordBool(
-        "use_original_HFactor_logic",
-        "Use original HFactor logic for sparse vs hyper-sparse TRANs", advanced,
-        &use_original_HFactor_logic, true);
-    records.push_back(record_bool);
-
-    record_bool = new OptionRecordBool(
-        "less_infeasible_DSE_check", "Check whether LP is candidate for LiDSE",
-        advanced, &less_infeasible_DSE_check, true);
-    records.push_back(record_bool);
-
-    record_bool =
-        new OptionRecordBool("less_infeasible_DSE_choose_row",
-                             "Use LiDSE if LP has right properties", advanced,
-                             &less_infeasible_DSE_choose_row, true);
-    records.push_back(record_bool);
-
     record_bool =
         new OptionRecordBool("run_centring", "Perform centring steps or not",
                              advanced, &run_centring, false);
     records.push_back(record_bool);
-
-    record_int =
-        new OptionRecordInt("max_centring_steps",
-                            "Maximum number of steps to use (default = 5) "
-                            "when computing the analytic centre",
-                            advanced, &max_centring_steps, 0, 5, kHighsIInf);
-    records.push_back(record_int);
-
-    record_double = new OptionRecordDouble(
-        "centring_ratio_tolerance",
-        "Centring stops when the ratio max(x_j*s_j) / min(x_j*s_j) is below "
-        "this tolerance (default = 100)",
-        advanced, &centring_ratio_tolerance, 0, 100, kHighsInf);
-    records.push_back(record_double);
 
     // Set up the log_options aliases
     log_options.clear();

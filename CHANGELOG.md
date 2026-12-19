@@ -1085,6 +1085,35 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   (`Config::tieBreak` off), the entry-perturbation multiplier and the
   never-set objective debug output (`debugObjective`), with the tests of
   those modes (#557).
+- 47 built-in solver options are no longer settable: their values are fixed
+  at the former defaults, and setting one through `-o`, an options file, the
+  C API or `setOptionValue` fails as an unknown option name does. They are
+  `kkt_tolerance`, `primal_residual_tolerance`, `dual_residual_tolerance`,
+  `optimality_tolerance`, `simplex_dual_edge_weight_strategy`,
+  `simplex_primal_edge_weight_strategy`, `simplex_min_concurrency`,
+  `simplex_max_concurrency`, `timeless_log`, `write_solution_style`,
+  `glpsol_cost_row_location`, `mip_max_start_nodes`, `mip_lp_age_limit`,
+  `mip_pool_age_limit`, `mip_pool_soft_limit`, `mip_report_level`,
+  `mip_allow_cut_separation_at_nodes`, `mip_min_logging_interval`,
+  `log_githash`, `use_implied_bounds_from_presolve`, `keep_n_rows`,
+  `cost_scale_factor`, `allowed_cost_scale_factor`, `ipx_dualize_strategy`,
+  `simplex_permute_strategy`, `max_dual_simplex_cleanup_level`,
+  `max_dual_simplex_phase1_cleanup_level`, `simplex_price_strategy`,
+  `simplex_unscaled_solution_strategy`, `no_unnecessary_rebuild_refactor`,
+  `rebuild_refactor_solution_error_tolerance`,
+  `dual_steepest_edge_weight_error_tolerance`,
+  `dual_steepest_edge_weight_log_error_threshold`,
+  `dual_simplex_cost_perturbation_multiplier`,
+  `dual_simplex_pivot_growth_tolerance`, `presolve_pivot_threshold`,
+  `presolve_reduction_limit`, `restart_presolve_reduction_limit`,
+  `presolve_substitution_maxfillin`, `factor_pivot_tolerance`,
+  `start_crossover_tolerance`, `less_infeasible_DSE_check`,
+  `less_infeasible_DSE_choose_row`, `max_centring_steps`,
+  `centring_ratio_tolerance`, `mip_pscost_minreliable`,
+  `factor_pivot_threshold`. The option `use_original_HFactor_logic`, which
+  nothing read, and `mip_search_simulate_concurrency`, the single-thread
+  replay of the parallel rounds on models without pairs, are removed
+  together with their fields. No change in behaviour at the defaults.
 
 ### Fixed
 

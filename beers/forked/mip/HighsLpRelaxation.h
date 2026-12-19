@@ -872,8 +872,6 @@ class HighsLpRelaxation {
   // LP.
   static LpSettings relaxationSettings(const HighsOptions& mip_options);
   // The HiGHS-only part, on the LP's solver object: it forwards the MIP's
-  // simplex_dual_edge_weight_strategy,
-  // dual_simplex_cost_perturbation_multiplier, simplex_price_strategy,
   // simplex_update_limit and simplex_scale_strategy to the LP, each after
   // dropping the simplex solver's retained states.
   static void applyRelaxationTuning(Highs& lp, const HighsOptions& mip_options);

@@ -4124,11 +4124,11 @@ pin-node-lp report on the third pruning pass). The numbers:
   `candsel-sweep` runs at `=5` without a recorded verdict; node separation
   is off by default.
 - **A node-LP edge-weight override** (node-LP dual edge-weight override): a
-  self-labelled experiment, never set in a recorded run; the HiGHS option
-  `simplex_dual_edge_weight_strategy` still reaches the node LP.
+  self-labelled experiment, never set in a recorded run; the node LP runs at
+  the default of `simplex_dual_edge_weight_strategy`.
 - **No node-LP cost perturbation** (node-LP native cost perturbation off): an
-  ablation arm never set in a recorded run; the HiGHS option
-  `dual_simplex_cost_perturbation_multiplier` still reaches the node LP.
+  ablation arm never set in a recorded run; the node LP runs at the default
+  of `dual_simplex_cost_perturbation_multiplier`.
 - **An eager capacity bound** (eager capacity bound in the static McCormick
   rows from a hand-supplied incumbent): dominated by the default lazy
   separator (`bilevel_sd_capacity_bounds`, 23 of 24 rndgraph-50/80 stems closed
