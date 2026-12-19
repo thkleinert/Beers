@@ -470,10 +470,14 @@ is the extreme case: 83 rounds / 230 cut rows take the root LP from
 
 In aggregate on this set (sgm wall, shift 1 s, relative to `--cut-mode
 node`, with the node-separation path of that code): `both` 1.084, `root`
-1.031.  Two costs dominate.  Enabling root cuts flipped
-`hasViolatedComplementarityPairs()` (`BranchAndBoundData.cpp`) in that code, which opens the root loop for up to
-`2*sqrt(#pairs)` rounds and raises the stall limit 3 -> 25; median rounds go
-1 -> 17.  And `--cut-mode both` seeds the node-cut cascade on families whose
+1.031.  Two costs dominate.  `hasViolatedComplementarityPairs()`
+(`BranchAndBoundDataPairs.cpp`) returns true only with the root cut lane on,
+so only then does a violated pair keep the root separation loop open; on
+LP-LP models the loop allows up to `2*sqrt(#pairs)` rounds, and the lane
+raises the stall limit from 3 to 25.  The bound-stall exit
+(`rootCutLaneTailedOff`: five consecutive rounds without LP objective
+improvement) ends the loop earlier.  Median root rounds went 1 -> 17 in
+this measurement.  And `--cut-mode both` seeds the node-cut cascade on families whose
 bound does not move (plusBCPIns_8_7_9 node cuts 326 -> 2,883 at flat tree).
 
 Two attribution traps recorded so they are not repeated:
@@ -547,7 +551,7 @@ dropping a ray or treating a side as non-binding, for ANY entity of ANY build
   the reference optimum sits at row activity -2.0e7, so the dropped ray
   carried 3.18 of the 2.68 margin and the pooled "global" cut cut off the
   true optimum.
-- general20-20-10-20-20-4 again, this time the INTERIOR-NODE local build (-X,
+- general20-20-10-20-20-4 again, this time the INTERIOR-NODE local build (`-X`,
   with a lambda-side complementarity FBBT on that the solver does not have, so
   the configuration cannot be repeated as written): the same <= row, node bounds [-inf, 0], nonbasic
   at 0 with s-rate 1.5625e-7 against eps_s = 2.807e-7 (above the 1e-9 noise
@@ -558,6 +562,11 @@ dropping a ray or treating a side as non-binding, for ANY entity of ANY build
   the optimum out of a node that still contained it (caught by the
   nodeContains check); the solve then claimed Optimal -197.361653272 against
   the true -201.513513514.
+
+`-X` in that setup switched the static strong-duality block (the default of
+the measured code; its present form is the default root SD block) off for
+the lazy SD separator, which the solver does not have; the flag itself is
+rejected.
 
 Hence rayStep's `range` is required for EVERY rayed entity of EVERY build.
 Interior-node builds are NOT exempt: inside their own subtree they must
