@@ -21,6 +21,7 @@ CTest helper: the feature controls on the beers command line.
   * an explicit `on` of a parallel control in a one-thread run is a usage
     error, `off` is accepted, and the banner lists the controls that have
     no effect in the run, with the reason;
+  * -o time_limit limits a long branch-and-bound run, whatever -t says;
   * the option reaches the MIP solver: lambda probing evaluates nodes by
     default and none with bilevel_lambda_probing=off.
 
@@ -355,4 +356,17 @@ assert re.search(r"^  Threads +2$", quiet, re.M), quiet
 assert re.search(r"^  Deterministic +no$", quiet, re.M), quiet
 quiet = run([], env={"BEERS_DETERMINISTIC": "0"}, verbose=False)
 assert re.search(r"^  Deterministic +no$", quiet, re.M), quiet
+
+# The option time_limit limits the branch-and-bound phase as well: a tree
+# that runs for minutes stops at the option's 3 s, not at -t 300.
+long_tree = Path(instance).parent.parent / "benchmark-mixed-integer" / "exp-1-500-5-5_0_100"
+p = subprocess.run([solver, "-i", str(long_tree), "-r", "lp-lp", "-j", "1",
+                    "-t", "300", "-o", "time_limit=3"], env=dict(BASE_ENV),
+                   text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                   timeout=120)
+assert p.returncode == 3, (p.returncode, p.stdout)
+assert re.search(r"^  Time limit +3 s$", p.stdout, re.M), p.stdout
+assert re.search(r"^  Status +Time limit reached$", p.stdout, re.M), p.stdout
+nodes = re.search(r"^  Nodes +(\d+)$", p.stdout, re.M)
+assert nodes and int(nodes.group(1)) > 0, p.stdout
 print("OK")
