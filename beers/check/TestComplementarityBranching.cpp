@@ -797,18 +797,49 @@ PointStats& pointStats() {
   return s;
 }
 
+// The face-LP iteration limit of the tests' own face LPs (the built-in
+// strategy's).
+constexpr HighsInt kFaceIterationLimit = 20000;
+
+// The engine's LP service with every face LP's iteration limit set to 0:
+// each face LP stops before its first simplex iteration.
+class ZeroIterationFaceLp : public ComplBranchPointLp {
+ public:
+  explicit ZeroIterationFaceLp(ComplBranchPointLp& lp) : lp_(lp) {}
+  bool optimal() const override { return lp_.optimal(); }
+  double effort() const override { return lp_.effort(); }
+  bool faceOptimum(const std::vector<double>& cost, double dual_tolerance,
+                   HighsInt /*iteration_limit*/,
+                   std::vector<double>& out) override {
+    return lp_.faceOptimum(cost, dual_tolerance, 0, out);
+  }
+
+ private:
+  ComplBranchPointLp& lp_;
+};
+
 // Wraps a built-in strategy and records what it proposes and what the
-// engine did with it.
+// engine did with it.  zero_face_iterations: the wrapped strategy sees the
+// engine's LP service through ZeroIterationFaceLp.
 class WrapStrategy : public ComplementarityBranchingPointStrategy {
  public:
-  explicit WrapStrategy(const char* inner)
-      : inner_(ComplementarityBranchingPointRegistry::create(inner)) {}
+  explicit WrapStrategy(const char* inner, bool zero_face_iterations = false)
+      : inner_(ComplementarityBranchingPointRegistry::create(inner)),
+        zero_face_iterations_(zero_face_iterations) {}
   const char* name() const override { return "test-wrap"; }
   ComplBranchPoint prepare(
       const ComplBranchPointContext& ctx) override {
     PointStats& st = pointStats();
     ++st.prepares;
-    ComplBranchPoint bp = inner_->prepare(ctx);
+    ComplBranchPoint bp;
+    if (zero_face_iterations_ && ctx.lp != nullptr) {
+      ZeroIterationFaceLp lp(*ctx.lp);
+      ComplBranchPointContext capped = ctx;
+      capped.lp = &lp;
+      bp = inner_->prepare(capped);
+    } else {
+      bp = inner_->prepare(ctx);
+    }
     if (bp.point) {
       ++st.points;
       st.last = *bp.point;
@@ -834,6 +865,7 @@ class WrapStrategy : public ComplementarityBranchingPointStrategy {
 
  private:
   std::unique_ptr<ComplementarityBranchingPointStrategy> inner_;
+  bool zero_face_iterations_;
 };
 
 // Misbehaving strategies the engine must absorb: a point of the wrong
@@ -856,7 +888,8 @@ class BadPointStrategy : public ComplementarityBranchingPointStrategy {
       bp.resolves_all = true;  // false claim: the node point is violated
     } else {
       std::vector<double> cost(ctx.node_point.size(), -1.0);
-      if (ctx.lp == nullptr || !ctx.lp->faceOptimum(cost, 1e-7, point_))
+      if (ctx.lp == nullptr ||
+          !ctx.lp->faceOptimum(cost, 1e-7, kFaceIterationLimit, point_))
         return bp;  // failed aux solve: no point
       ++pointStats().points;
     }
@@ -921,6 +954,11 @@ void registerTestStrategies() {
         "test-wrap-face", "test", [] {
           return std::unique_ptr<ComplementarityBranchingPointStrategy>(
               new WrapStrategy("face"));
+        });
+    ComplementarityBranchingPointRegistry::registerStrategy(
+        "test-wrap-face-zero-iterations", "test", [] {
+          return std::unique_ptr<ComplementarityBranchingPointStrategy>(
+              new WrapStrategy("face", true));
         });
     ComplementarityBranchingPointRegistry::registerStrategy(
         "test-wrap-node", "test", [] {
@@ -1175,9 +1213,10 @@ TEST_CASE("compl-branching-point-face-lp", "[compl_branching]") {
   }
 }
 
-// A real auxiliary LP stopped before simplex work must fall back to the node
-// point and still solve the independently enumerated model (registered as
-// beers_face_iteration_fallback, run under BEERS_FACE_CANON_ITERS=0).
+// A real auxiliary LP stopped before simplex work (the face strategy's
+// iteration limit set to 0 through its LP service) must fall back to the
+// node point and still solve the independently enumerated model (registered
+// as beers_face_iteration_fallback).
 TEST_CASE("compl-branching-point-iteration-fallback",
           "[.face_iteration_fallback]") {
   registerTestPolicies();
@@ -1187,7 +1226,7 @@ TEST_CASE("compl-branching-point-iteration-fallback",
   pointStats() = PointStats();
   pointPolicyStats() = PointPolicyStats();
   REQUIRE(std::fabs(solveWithPoint(m, "test-point-recording",
-                                   "test-wrap-face") -
+                                   "test-wrap-face-zero-iterations") -
                     expected) <= 1e-6 * (1.0 + std::fabs(expected)));
   REQUIRE(pointStats().prepares > 0);
   REQUIRE(pointStats().points == 0);
@@ -1224,7 +1263,8 @@ class CostFlipStrategy : public ComplementarityBranchingPointStrategy {
       c1[base + 3 * i + 2] = 1.0;
       c2[base + 3 * i + 2] = -1.0;
     }
-    if (ctx.lp->faceOptimum(c1, 1e-7, p1) && ctx.lp->faceOptimum(c2, 1e-7, p2)) {
+    if (ctx.lp->faceOptimum(c1, 1e-7, kFaceIterationLimit, p1) &&
+        ctx.lp->faceOptimum(c2, 1e-7, kFaceIterationLimit, p2)) {
       CostFlipStats& st = costFlipStats();
       ++st.pairs;
       double v1 = 0.0, v2 = 0.0;

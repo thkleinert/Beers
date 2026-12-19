@@ -116,8 +116,6 @@ namespace util {
        kPerSolve},
       {"BEERS_DVS_TIME", K::kNumber, "1", 0, kInf, false,
        kPerSolve},
-      {"BEERS_FACE_CANON_ITERS", K::kInteger, "20000", 0, kIntMax, false,
-       kPerSolve},
       {"BEERS_FACE_CANON_STATS", K::kSwitch, "off", 0, 0, false},
       {"BEERS_FC_DEBUG", K::kSwitch, "off", 0, 0, false},
       {"BEERS_FLOORSTAT", K::kSwitch, "off", 0, 0, false},
@@ -329,7 +327,6 @@ namespace util {
     s.compl_fbbt_rounds = snapshot_integer("BEERS_COMPL_FBBT_ROUNDS");
     s.deterministic = snapshot_switch("BEERS_DETERMINISTIC");
     s.dvs_time = snapshot_number("BEERS_DVS_TIME");
-    s.face_canon_iters = snapshot_integer("BEERS_FACE_CANON_ITERS");
     s.lambda_cleanup_noncand_w =
       snapshot_number("BEERS_LAMBDA_CLEANUP_NONCAND_W");
     s.node_heur_dry_max = snapshot_integer("BEERS_NODE_HEUR_DRY_MAX");

@@ -752,10 +752,11 @@ beers_test_executable(beers-test-compl-branching
     "${PROJECT_SOURCE_DIR}/third_party/highs/extern/catch")
 beers_test(NAME beers_unit_compl_branching COMMAND beers-test-compl-branching)
 # The face LP of the branching-point strategy stopped before any simplex
-# work (BEERS_FACE_CANON_ITERS=0) falls back to the node point.
+# work (iteration limit 0 through its LP service) falls back to the node
+# point.
 beers_test(NAME beers_face_iteration_fallback
   COMMAND beers-test-compl-branching "[.face_iteration_fallback]"
-  ENVIRONMENT "BEERS_FACE_CANON_ITERS=0" TIMEOUT 120)
+  TIMEOUT 120)
 # Engine-side leverage promotion: needs the per-process latched
 # BEERS_BRANCH_LEVERAGE_FRAC gate at 0, hence its own process.  A dropped
 # promoted-pair guard shows up as an endless no-op dive, hence the timeout.

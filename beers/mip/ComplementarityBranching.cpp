@@ -483,9 +483,11 @@ void tryAddCandidate(const HighsDomain& localdom, HighsInt i,
 // Face canonicalisation: the minimiser of a hashed generic dual-side
 // objective over the node LP's optimal face, used for branching only.
 // Face objective constants (measured as one setting; no knob):
-// generic column weight and the dual tolerance that identifies the face.
+// generic column weight and the dual tolerance that identifies the face;
+// the face LP's simplex iteration limit.
 constexpr double kFaceCanonEps = 1e-3;
 constexpr double kFaceCanonDualTol = 1e-7;
+constexpr HighsInt kFaceCanonIterationLimit = 20000;
 // Deterministic weight in [1, 2) from an index and a purpose.
 double faceCanonHash(uint64_t a, uint64_t b) {
   uint64_t h = a * 0x9E3779B97F4A7C15ull ^ (b + 0x632BE59BD9B4E019ull);
@@ -527,7 +529,8 @@ bool faceCanonPoint(const HighsMipSolver& mipsolver, ComplBranchPointLp& lp,
                     FaceCostCache& cache) {
   const HighsMipSolverData& mipdata = *mipsolver.mipdata_;
   if (cache.matches(mipsolver, ncol))
-    return lp.faceOptimum(cache.cost, kFaceCanonDualTol, out);
+    return lp.faceOptimum(cache.cost, kFaceCanonDualTol,
+                          kFaceCanonIterationLimit, out);
   const auto& glb = mipsolver.model_->col_lower_;
   const auto& gub = mipsolver.model_->col_upper_;
   auto dir = [&](HighsInt j) {
@@ -556,7 +559,8 @@ bool faceCanonPoint(const HighsMipSolver& mipsolver, ComplBranchPointLp& lp,
   }
   cache.key(mipsolver, ncol);
   cache.cost = std::move(cost);
-  return lp.faceOptimum(cache.cost, kFaceCanonDualTol, out);
+  return lp.faceOptimum(cache.cost, kFaceCanonDualTol,
+                        kFaceCanonIterationLimit, out);
 }
 
 HighsInt countViolatedPairs(const HighsMipSolverData& mipdata,
@@ -903,8 +907,10 @@ class JointLpPointService : public ComplBranchPointLp {
   }
   double effort() const override { return lp_.effort(); }
   bool faceOptimum(const std::vector<double>& cost, double dual_tolerance,
+                   HighsInt iteration_limit,
                    std::vector<double>& out) override {
-    return lp_.faceCanonicalPoint(cost, dual_tolerance, out, stats_, depth_);
+    return lp_.faceCanonicalPoint(cost, dual_tolerance, iteration_limit, out,
+                                  stats_, depth_);
   }
 
  private:

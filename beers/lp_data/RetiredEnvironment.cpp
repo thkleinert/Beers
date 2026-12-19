@@ -117,6 +117,9 @@ namespace beers
       // heuristics), and code that drives a solver object sets it through
       // Highs::setMipNodeQueryFrequency; it is not an environment setting.
       "BEERS_USERSOL_NODE_FREQ", "HIGHS_USERSOL_NODE_FREQ",
+      // The face LP's iteration limit: a constant of the face strategy,
+      // passed through ComplBranchPointLp::faceOptimum.
+      "BEERS_FACE_CANON_ITERS",
     };
 
     // What the retired-variable error adds for a variable whose value meant

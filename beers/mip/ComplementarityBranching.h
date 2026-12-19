@@ -385,9 +385,10 @@ class ComplBranchPointLp {
   // The minimiser of `cost` over the node LP's optimal face (see
   // HighsLpRelaxation::faceCanonicalPoint): false, `out` untouched, unless
   // the face LP solved Optimal and kept the node objective within tolerance.
-  // The engine keeps the face-LP statistics.
+  // iteration_limit caps the face LP's simplex iterations.  The engine keeps
+  // the face-LP statistics.
   virtual bool faceOptimum(const std::vector<double>& cost,
-                           double dual_tolerance,
+                           double dual_tolerance, HighsInt iteration_limit,
                            std::vector<double>& out) = 0;
 };
 

@@ -33,7 +33,6 @@ namespace beers { namespace util {
     int compl_fbbt_rounds;           ///< BEERS_COMPL_FBBT_ROUNDS
     bool deterministic;              ///< BEERS_DETERMINISTIC
     double dvs_time;                 ///< BEERS_DVS_TIME
-    int face_canon_iters;            ///< BEERS_FACE_CANON_ITERS
     double lambda_cleanup_noncand_w; ///< BEERS_LAMBDA_CLEANUP_NONCAND_W
     int node_heur_dry_max;           ///< BEERS_NODE_HEUR_DRY_MAX
     double padm_probe;               ///< BEERS_PADM_PROBE

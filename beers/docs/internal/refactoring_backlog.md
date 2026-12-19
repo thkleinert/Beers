@@ -104,13 +104,6 @@ No structural item is open.
 
 ## Tests (`beers/check`)
 
-- **`BEERS_FACE_CANON_ITERS` exists for one test.** The face LP's iteration
-  cap (default 20000, `LpRelaxationFace.cpp`) is set to 0 only by
-  `beers_face_iteration_fallback`, a library test program in its own
-  process. A fixed constant needs a cap through the face-point call
-  (`ComplementarityBranching.cpp` to `HighsLpRelaxation::faceCanonicalPoint`)
-  or a process-wide test hook, and the name joins the retired names
-  (`feature_controls.cpp`).
 - **`BEERS_TEST_PADM_NODE_FREQ` exists for three checkers.** It is read
   only in `beers/app/command_line.cpp`, which hands it to the solve as
   `Options::padm_node_freq`, the programmatic seam. Retiring the name means

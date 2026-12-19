@@ -364,7 +364,8 @@ class HighsLpRelaxation {
   // fixed at their node values.  Never touches the node LP or its basis.
   // Returns false (out untouched) unless the face LP solves Optimal and its
   // point keeps the node objective within tolerance (1e-6 relative).
-  // BEERS_FACE_CANON_ITERS (default 20000) caps its simplex iterations.
+  // iteration_limit caps its simplex iterations (a limit of 0 stops every
+  // face LP before its first iteration).
   struct FaceCanonStats {
     long long calls = 0, ok = 0, iters = 0, fail_status = 0, fail_obj = 0;
     long long rebuilds = 0, dd_nonbasic = 0;
@@ -413,13 +414,12 @@ class HighsLpRelaxation {
   // depth: the node's depth in the tree (-1 unknown); a solve whose node is
   // not one level below the previous face solve's is a jump (start rule).
   bool faceCanonicalPoint(const std::vector<double>& cost, double dtol,
-                          std::vector<double>& out, FaceCanonStats& stats,
-                          HighsInt depth);
+                          HighsInt iteration_limit, std::vector<double>& out,
+                          FaceCanonStats& stats, HighsInt depth);
 
  private:
   // The face lane's diagnostic switch, read once per process:
-  // BEERS_FACE_CANON_STATS (lane anatomy counters).  Its iteration cap
-  // BEERS_FACE_CANON_ITERS is a setting of the solve (env_snapshot.h).
+  // BEERS_FACE_CANON_STATS (lane anatomy counters).
   struct FaceLaneEnv {
     bool stats = false;
   };
@@ -427,8 +427,8 @@ class HighsLpRelaxation {
   bool faceJump(HighsInt depth) const;
   static bool faceMoved(HighsInt num_edits, HighsInt ncol, HighsInt nrow);
   bool faceCanonicalLane(const std::vector<double>& cost, double obj0,
-                         const double* model_cost, std::vector<double>& out,
-                         FaceCanonStats& stats,
+                         const double* model_cost, HighsInt iteration_limit,
+                         std::vector<double>& out, FaceCanonStats& stats,
                          std::chrono::steady_clock::time_point t0,
                          HighsInt depth);
   // The face lane's LP and state (beers/mip/FaceLaneState.h).

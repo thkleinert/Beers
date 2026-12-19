@@ -59,7 +59,6 @@ bool same(const EnvSnapshot& a, const EnvSnapshot& b)
   return a.branch_leverage_frac == b.branch_leverage_frac &&
          a.compl_fbbt_rounds == b.compl_fbbt_rounds &&
          a.deterministic == b.deterministic && a.dvs_time == b.dvs_time &&
-         a.face_canon_iters == b.face_canon_iters &&
          a.lambda_cleanup_noncand_w == b.lambda_cleanup_noncand_w &&
          a.node_heur_dry_max == b.node_heur_dry_max &&
          a.padm_probe == b.padm_probe &&
@@ -74,7 +73,7 @@ void construction()
   int per_solve = 0;
   for (const beers::util::EnvSetting& s : beers::util::env_settings())
     per_solve += s.read == EnvRead::kPerSolve;
-  check(per_solve == 12, "12 kPerSolve settings in the table, one per field "
+  check(per_solve == 11, "11 kPerSolve settings in the table, one per field "
                          "of EnvSnapshot (got " + std::to_string(per_solve) +
                          ")");
 
@@ -82,7 +81,6 @@ void construction()
   const EnvSnapshot d = beers::util::read_env_snapshot();
   check(d.branch_leverage_frac == 0.3 && d.compl_fbbt_rounds == 2 &&
             d.deterministic && d.dvs_time == 1.0 &&
-            d.face_canon_iters == 20000 &&
             d.lambda_cleanup_noncand_w == 1.1 && d.node_heur_dry_max == 8 &&
             d.padm_probe == 0.4 && d.sd_capbound_mut == 1.0 &&
             d.sd_gate_mix && !d.test_padm_lanes_sequential &&
@@ -104,7 +102,6 @@ void construction()
   setenv("BEERS_COMPL_FBBT_ROUNDS", "0", 1);
   setenv("BEERS_DETERMINISTIC", "off", 1);
   setenv("BEERS_DVS_TIME", "2.5", 1);
-  setenv("BEERS_FACE_CANON_ITERS", "0", 1);
   setenv("BEERS_LAMBDA_CLEANUP_NONCAND_W", "1", 1);
   setenv("BEERS_NODE_HEUR_DRY_MAX", "3", 1);
   setenv("BEERS_PADM_PROBE", "0", 1);
@@ -115,7 +112,7 @@ void construction()
   const EnvSnapshot v = beers::util::read_env_snapshot();
   check(v.branch_leverage_frac == 0.5 && v.compl_fbbt_rounds == 0 &&
             !v.deterministic && v.dvs_time == 2.5 &&
-            v.face_canon_iters == 0 && v.lambda_cleanup_noncand_w == 1.0 &&
+            v.lambda_cleanup_noncand_w == 1.0 &&
             v.node_heur_dry_max == 3 && v.padm_probe == 0.0 &&
             v.sd_capbound_mut == 0.1 && !v.sd_gate_mix &&
             v.test_padm_lanes_sequential && v.ticks_per_sec == 1e6,
