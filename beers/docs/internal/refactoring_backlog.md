@@ -62,21 +62,6 @@ drivers and the state it reads, not the whole `HeuristicManager`. No structural 
 
 ## MIP layer (`beers/mip`, `beers/forked/mip`)
 
-- **Beers code inside upstream root and LP-solve functions** (issue #453).
-  `HighsMipSolverData::runRootHeuristicsPass` and
-  `HighsMipSolverData::rootSeparationLoopStep` carry Beers steps between
-  upstream statements of the root loop (the complementarity LNS ladder and
-  the heuristics-report scopes around upstream's heuristics; the
-  complementarity cut exits, the tailing-off rule of the root cut lane and
-  the separation trace). Each would be cut into an upstream part and Beers
-  member functions it calls; state shared across the cut decides each cut.
-  `Highs::callSolveLp` selects the simplex solver and passes the solve kind
-  and the IPM basis cleanup inside upstream's solve. The other functions
-  the issue names hold no Beers code (`boundRange`, the `ConflictSet`
-  constructor, `bestEstimate`, `performRootRestart`) or are listed under
-  "Leave alone" (`markPropagateUnqueued`, `placeNode`,
-  `HighsMipWorker::lowerLimits`, `runRootRestartPhase`,
-  `finalizeModelStatus`).
 - **Beers members of the forked classes** (issue #453). About 5,000 lines
   of Beers member declarations and data members sit in the forked headers
   (`HighsMipSolverData.h`, `HighsSearch.h`, `HighsDomain.h`,
@@ -157,10 +142,10 @@ from `ProbePass::testHooks()`; the sequence of solves behind them exists
 only as census lines (`BEERS_LP_PROBE_LOG`), which the test reads, since an
 in-memory record would be pass state kept for a test.
 
-Inside the upstream functions of the MIP layer, these Beers lines stay
-woven into upstream statements (issue #453); each is one statement or a
-condition on one, so a function would hold a single line or would have to
-take upstream's statement with it:
+Inside the upstream functions of the MIP layer and of the solver object's
+LP solve, these Beers lines stay woven into upstream statements (issue
+#453); each is one statement or a condition on one, so a function would
+hold a single line or would have to take upstream's statement with it:
 
 - `HighsMipSolver::solvingReport`: the bilevel flag `bl` that the rows
   read; the bilevel status text, the unbounded reason row, the
@@ -214,3 +199,19 @@ take upstream's statement with it:
   upstream's status decision, a branch of upstream's condition and an
   `else if` on it; the calls of the bilevel status rules
   (`withdrawUnacceptedPairOptimum`, `markIncompleteSearch`).
+- `HighsMipSolverData::runRootHeuristicsPass`: the complementarity LNS
+  ladder, one call of `runComplementarityLnsLadder` with its exit; the
+  heuristics-report scopes (`StockHeuristicScope`), each around one upstream
+  heuristic call. The external-solution queries are upstream's.
+- `HighsMipSolverData::rootSeparationLoopStep`: the `restartAllowed` term
+  of upstream's restart exit; the cut-pool count before the round, a local
+  that the template-only round exit reads; the heuristics-report scope
+  around upstream's central rounding; the calls of the round's Beers steps
+  (`sdTemplateRoundAddedNoCut`, `countRootBoundStall`,
+  `traceRootSeparationRound`, `rootCutLaneTailedOff`), one statement each.
+- `Highs::callSolveLp`: the simplex solver selection before upstream's
+  solver object (`selectSimplexSolver`) and the simplex solver among the
+  object's arguments; the solve kind and the IPM basis cleanup, one
+  assignment each to the object; the busy mark (`SimplexBusy`) around
+  upstream's `solveLp`; the IPX work added to the solver's total, one
+  statement.
