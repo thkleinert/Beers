@@ -28,7 +28,6 @@ namespace beers
         , threads_(1)
         , follower_unboundedness_time_limit_(1.0)
         , verbose_(false)
-        , padm_node_freq_(50)
         , presolve_("choose")
         , random_seed_(0)
         , preset_()
@@ -48,7 +47,6 @@ namespace beers
       Options& threads(Count v)              { threads_ = v;                 return *this; }
       Options& branching_policy(const std::string& v) { branching_policy_ = v; return *this; }
       Options& verbose(bool v)                          { verbose_ = v;                          return *this; }
-      Options& padm_node_freq(int v)              { padm_node_freq_ = v;              return *this; }
       Options& presolve(const std::string& v)     { presolve_ = v;                    return *this; }
       Options& random_seed(int v)                 { random_seed_ = v;                 return *this; }
       Options& preset(const std::string& v)       { preset_ = v;                      return *this; }
@@ -83,7 +81,6 @@ namespace beers
       Count threads()               const { return threads_; }
       const std::string& branching_policy() const { return branching_policy_; }
       bool  verbose()                            const { return verbose_; }
-      int   padm_node_freq()               const { return padm_node_freq_; }
       const std::string& presolve()        const { return presolve_; }
       int   random_seed()                  const { return random_seed_; }
       const std::string& preset()          const { return preset_; }
@@ -102,8 +99,6 @@ namespace beers
       Real follower_unboundedness_time_limit_;  //< Whole check cap, seconds (0 = no budget)
       std::string branching_policy_;  // -b; "" leaves the option alone
       bool  verbose_;
-      int   padm_node_freq_;      //< Node-level PADM every K-th open node (K >= 1; the
-                                   //  switch is the option bilevel_padm_node)
       /// HiGHS presolve string for the MAIN KKT model ("choose" = HiGHS
       /// default). "off" is the supported route to original-column-space
       /// debugging (BEERS_COMPL_CUT_CHECK_SOL, presolve A/B) -- it replaces

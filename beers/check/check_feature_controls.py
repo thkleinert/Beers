@@ -23,11 +23,10 @@ CTest helper: the feature controls on the beers command line.
     default and none with bilevel_lambda_probing=off.
 
 usage: check_feature_controls.py <beers> <instance-stem> <scratch-dir>
-                                 <beers-test-padm-node-freq>
 
-The node-PADM runs go through beers-test-padm-node-freq, the run of <beers>
-with node PADM at every K-th evaluated open node, with K = 1; their banner
-must say so (assert_padm_node_freq).
+The node-PADM runs set node PADM at every evaluated open node
+(-o bilevel_padm_node_frequency=1); their banner must say so
+(assert_padm_node_freq).
 """
 import re
 import subprocess
@@ -37,19 +36,17 @@ from pathlib import Path
 from beers_check_lib import assert_padm_node_freq, environ_without
 
 solver, instance, scratch = sys.argv[1], sys.argv[2], Path(sys.argv[3])
-driver = sys.argv[4]
 scratch.mkdir(parents=True, exist_ok=True)
 BASE_ENV = environ_without(("BEERS_", "HIGHS_", "PADM_", "HBS_"))
 BASE_ENV["BEERS_DETERMINISTIC"] = "1"
 
 
-def run(args, env=None, code=0, verbose=True, program=None):
-    # program: the command in place of <beers> (the driver and its K)
+def run(args, env=None, code=0, verbose=True):
     full_env = dict(BASE_ENV)
     full_env.update(env or {})
     if verbose and "-V" not in args:
         args = [*args, "-V"]
-    p = subprocess.run([*(program or [solver]), "-i", instance, "-r", "lp-lp", "-j", "1",
+    p = subprocess.run([solver, "-i", instance, "-r", "lp-lp", "-j", "1",
                         "-t", "30", *args], env=full_env, text=True,
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     out = p.stdout + p.stderr
@@ -153,12 +150,12 @@ for args in (["--preset", "literature", "-o", "bilevel_complementarity_branching
 # account is the share q W of the solve's work alone: a low policy rate
 # makes W large enough in effort seconds for several node runs (one dry
 # run fires the dry-streak switch).
-# Node PADM at every evaluated open node: the driver with K = 1.
-every_node = [driver, "1"]
+# Node PADM at every evaluated open node.
 padm_env = {"BEERS_NODE_HEUR_DRY_MAX": "1", "BEERS_TICKS_PER_SEC": "2e5"}
-padm_args = ["--preset", "literature", "--no-builtin-root-heur"]
-quiet = run(padm_args, env=padm_env, verbose=False, program=every_node)
-verbose = run(padm_args + ["-V"], env=padm_env, program=every_node)
+padm_args = ["--preset", "literature", "--no-builtin-root-heur",
+             "-o", "bilevel_padm_node_frequency=1"]
+quiet = run(padm_args, env=padm_env, verbose=False)
+verbose = run(padm_args + ["-V"], env=padm_env)
 assert_padm_node_freq(quiet, 1)
 assert_padm_node_freq(verbose, 1)
 assert "[padm-node] run " not in quiet, quiet
@@ -194,7 +191,8 @@ assert settings(run(["--options-file", str(commented)])) == \
 # the load.
 for bad_setting in ("bilevel_no_such_control=off",
                     "bilevel_lambda_probing=maybe",
-                    "bilevel_compl_propagation=8"):
+                    "bilevel_compl_propagation=8",
+                    "bilevel_padm_node_frequency=0"):
     out = run(["-o", bad_setting], code=1)
     assert ("unknown option name or invalid value in '" + bad_setting + "'"
             in out), out
@@ -307,6 +305,15 @@ quiet = run(["-o", "bilevel_lambda_probing=off", "-o", "bilevel_lambda_probing=o
 assert "Overrides" not in quiet, quiet
 quiet = run(["-o", "bilevel_node_cut_globalization=on"], verbose=False)
 assert re.search(r"^  Notice +bilevel_node_cut_globalization=on has no effect", quiet, re.M), quiet
+# The node-PADM frequency: the PADM row shows it while node PADM runs, a
+# Notice says it has no effect without node PADM.
+quiet = run(["-o", "bilevel_padm_node_frequency=7"], verbose=False)
+assert re.search(r"^ +nodes every 7$", quiet, re.M), quiet
+assert "bilevel_padm_node_frequency" not in quiet, quiet
+for args in (["-P", "off"], ["-o", "bilevel_padm_node=off"]):
+    quiet = run(args + ["-o", "bilevel_padm_node_frequency=7"], verbose=False)
+    assert re.search(r"^  Notice +bilevel_padm_node_frequency=7 has no effect "
+                     r"\(node PADM off\)$", quiet, re.M), quiet
 quiet = run(["-b", "pseudocost"], verbose=False)
 assert re.search(r"^  Branching +pseudocost, automatic point$", quiet, re.M), quiet
 quiet = run(["-b", "pseudocost", "-o", "bilevel_complementarity_branching_policy=max-product"],
