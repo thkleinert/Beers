@@ -465,7 +465,7 @@ budgets were measured and not shipped ([measured_negatives.md](measured_negative
 
 PADM declares a partial minimum, and updates the penalty (or, on a bilevel feasible point,
 starts an improvement round or ends), when two alternations at one penalty end at the same
-point (`eval_partial_minimum`, distance at most `partial_minimum_tol_` in both blocks). That
+point (`eval_partial_minimum`, distance at most `kPartialMinimumTol` in both blocks). That
 needs a confirming alternation. The 1st block's costs are the leader's objective minus the
 penalty times the 2nd block's duals, and nothing else edits a block or the penalty inside a run
 except where the loop acts on an iterate. Once the costs the 1st block would get from the 2nd
@@ -1202,7 +1202,7 @@ the returned time on search.
 
 ## PADM penalty stall (2026-11-16)
 
-When the 1st-block iterate ignores `stalled_penalty_stop` (3) consecutive
+When the 1st-block iterate ignores `kStalledPenaltyStop` (3) consecutive
 penalty updates, PADM used to jump the penalty straight to its maximum
 (1e6) and run one confirmation phase there. Since the penalty-stall study (2026-11-16) a run that holds
 no point of its own stops at the stall instead (`PadmHeuristic::stalled_out`,

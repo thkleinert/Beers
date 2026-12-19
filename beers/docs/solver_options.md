@@ -786,12 +786,13 @@ user-solution callback. At the end of root-node evaluation
 (`kExternalMipSolutionQueryOriginEvaluateRootNode4`) the fork publishes the
 root LP point postsolved to the original KKT space; the callback warm-starts
 PADM from its dual block (`warmstart_2nd`, skipping PADM's cold initial
-solve and its HPR bound solve), runs it with a capped budget (10% of the
+solve), runs it with a capped budget (10% of the
 B&B time limit, 200 ADM iterations), and hands a bilevel feasible point
 back as the first incumbent. The (x, y) and dual blocks map 1:1 between
 the PADM models and the KKT model; explicit slack columns and `-R`'s `z`
-auxiliaries are reconstructed from their defining rows. The in-tree PADM
-runs with `strong_duality_error_tol = 1e-8` since `addIncumbent` tests each
+auxiliaries are reconstructed from their defining rows. PADM accepts a
+point at a strong-duality error of at most 1e-8 (`kStrongDualityErrorTol`,
+`beers/padm/parameters.hpp`) since `addIncumbent` tests each
 pair side against the MIP feasibility tolerance and (with `-R`) the
 `lin_sd` row absorbs the full strong-duality error of the injected point.
 Caveat: dual column bounds that are a model restriction ("some optimal

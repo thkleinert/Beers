@@ -29,7 +29,7 @@
 #include <beers/data/pbc.hpp>
 #include <beers/data/default_exception.hpp>
 #include <beers/padm/padm_reformulation.h>
-#include <beers/padm/options.hpp>
+#include <beers/padm/parameters.hpp>
 #include <beers/padm/default_terminator.hpp>
 #include <beers/padm/status_codes.hpp>
 
@@ -64,7 +64,7 @@ namespace beers
       using Dimension      = typename Problem::Dimension;
       using Count          = typename Problem::Count;
 
-      using Options = beers::padm_heuristic::Options;
+      using Parameters = beers::padm_heuristic::Parameters;
 
       using RealVector  = typename Problem::RealVector;
       using IndexVector = typename Problem::IndexVector;
@@ -91,8 +91,8 @@ namespace beers
       /**
        *  @brief  Resetting algorithmic data.
        *
-       *  This @c reset method is independent of the algorithmic options.
-       *  For options-depending operations, @see Solver::configure.
+       *  This @c reset method is independent of the run parameters.
+       *  For parameter-dependent operations, @see configure.
        */
       void
       reset(); // reset
@@ -100,18 +100,18 @@ namespace beers
       /**
        * @brief  Apply the heuristic.
        *
-       *  @param  options  Solver options.
+       *  @param  parameters  Run parameters.
        */
       void
-      solve(const Options& options); // solve
+      solve(const Parameters& parameters); // solve
 
       /**
        *  @brief  Main method for the iteration of the heuristic.
        *
-       *  @param  options   Solver options.
+       *  @param  parameters  Run parameters.
        */
       void
-      resume(const Options& options); // resume
+      resume(const Parameters& parameters); // resume
 
       /** @name  Getter for scalar data. */
       //@{
@@ -121,7 +121,7 @@ namespace beers
       Real          best_upper_bound()          const { return best_upper_bound_; }
       Real          penalty_parameter()         const { return penalty_parameter_; }
       Count         penalty_updates()           const { return penalty_updates_; }
-      /// The iterate ignored Options::stalled_penalty_stop() consecutive
+      /// The iterate ignored kStalledPenaltyStop consecutive
       /// penalty updates; the terminator ends the run as
       /// MAX_PENALTY_PARAM_REACHED.
       bool          stalled_out()               const { return stalled_out_; }
@@ -130,17 +130,17 @@ namespace beers
       /// of (now - time_resume()).
       double       ticks_used()                 const
       { return problem_.synthetic_ticks() - ticks_resume_; }
-      /// The run's tick budget: Options::tick_limit(), lowered once the run
+      /// The run's tick budget: Parameters::tick_limit(), lowered once the run
       /// holds a point of its own to the ticks spent up to that point plus
-      /// Options::point_tick_limit() (the heuristic ledger's move from its
+      /// Parameters::point_tick_limit() (the heuristic ledger's move from its
       /// no-point account to the point account).
-      double       tick_budget(const Options& options) const
+      double       tick_budget(const Parameters& parameters) const
       {
-	return options.tick_limit() > 0.0 && options.point_tick_limit() > 0.0
+	return parameters.tick_limit() > 0.0 && parameters.point_tick_limit() > 0.0
 	    && ticks_at_point_ >= 0.0
-	  ? std::min(options.tick_limit(),
-		     ticks_at_point_ + options.point_tick_limit())
-	  : options.tick_limit();
+	  ? std::min(parameters.tick_limit(),
+		     ticks_at_point_ + parameters.point_tick_limit())
+	  : parameters.tick_limit();
       }
       /// Ticks and wall seconds since resume() when the run first held a
       /// point of its own (< 0: it holds none).
@@ -214,14 +214,11 @@ namespace beers
     private:
 
       /**
-       *  @brief  Configuring the Solver with respect to the given options.
+       *  @brief  Configuring the run with respect to the given parameters.
        *
-       *  @tparam  Options  Solver options type.
-       *
-       *  @param  options  Solver options.
+       *  @param  parameters  Run parameters.
        */
-      // @TK same here, no template ?
-      void configure(const Options& options);
+      void configure(const Parameters& parameters);
 
       /**
        *  @brief  Convert exit code of the first PADM problem to algorithm's status code.
@@ -272,16 +269,6 @@ namespace beers
       eval_best_upper_bound();
 
       /**
-       *  @brief  Compute the HPR lower bound.
-       *
-       *  Solves the 1st PADM problem with the pure upper-level objective
-       *  (penalty parameter 0). Its feasible set is exactly the HPR, so the
-       *  optimal value is a valid lower bound on the bilevel optimal value.
-       */
-      void
-      compute_hpr_bound_(const Options& options);
-
-      /**
        *  @brief  Start an improvement round.
        *
        *  Cut off the incumbent upper-level objective value in the 1st PADM
@@ -305,7 +292,7 @@ namespace beers
        *          penalty update.  False when it changes nothing.
        */
       bool
-      act_on_iterate(const Options& options);
+      act_on_iterate(const Parameters& parameters);
 
       /// The 1st block's next model is its last one (its next costs equal
       /// its last ones, PadmReformulation::first_costs_repeat) and both last
@@ -326,28 +313,28 @@ namespace beers
        *  "PADM penalty stall").
        */
       void
-      update_penalty_parameter(const Options& options);
+      update_penalty_parameter();
 
       /**
        *  @brief  Compute Remaining time.
        */
       Real
-      remaining_time(const Options& options);
+      remaining_time(const Parameters& parameters);
 
       /**
        *  @brief  Deterministic counterpart of the probe clamp above: the
        *          synthetic-tick allowance for the NEXT sub-solve while the
        *          progress probe is armed, and under
-       *          Options::clamp_every_solve() on every solve the run's
-       *          remaining tick budget times Options::clamp_factor() (the
-       *          smaller of the two); 0 = unclamped.
+       *          Parameters::clamp_every_solve() on every solve the run's
+       *          remaining tick budget (the smaller of the two);
+       *          0 = unclamped.
        *
        *  Floored at one tick so an already-exhausted allowance still
        *  translates into an (immediate, deterministic) interrupt rather
        *  than silently unclamping the solve.
        */
       double
-      solve_tick_clamp(const Options& options) const;
+      solve_tick_clamp(const Parameters& parameters) const;
 
       /**
        * @brief  Data passed to Visitor at each event point.
@@ -390,25 +377,19 @@ namespace beers
       /// i.e. handed back a point it did not certify.  Cleared by the next
       /// OPTIMAL 1st solve.  Read by eval_bilevel_feasible (backlog 3.4).
       bool        last_solve_uncertified_ = false;
-      Real	  partial_minimum_tol_;  //< Tolerance for partial minimum indication
-      Real	  strong_duality_error_tol_; //< Tolerance for the strong duality error
-      Real	  rel_objective_tolerance_; //< Tolerance for the upper level objective
       bool        terminate_first_feasible_; //< First bilevel feas. check flag
       Real        initial_penalty_parameter_;  //< Penalty parameter of the PADM
       Real        penalty_parameter_;    //< Penalty parameter of the PADM
-      Real        penalty_param_update_factor_; //< Penalty parameter update factor
       bool        is_bilevel_feasible_;  //< Indicates bilevel feasibility
       bool        is_partial_minimum_;   //< Indicates partial minimum
       Count	  penalty_updates_;	//< Counts the penalty updates
       bool        objective_cut_enabled_; //< Improvement phase via objective cut
-      Real        objective_cut_rel_eps_; //< Relative improvement required per round
       Count       improvement_rounds_;  //< Counts the improvement rounds (objective cuts)
-      Real        lower_bound_;         //< Proven lower bound (HPR or cut certificate)
+      Real        lower_bound_;         //< Proven lower bound (cut certificate)
       bool        has_lower_bound_;     //< Whether a valid lower bound is available
       Real        last_cut_rhs_;        //< Rhs of the most recent objective cut
       Count       stalled_penalty_updates_; //< Consecutive penalty updates without movement
       bool        stalled_out_ = false;     //< See stalled_out()
-      bool        compute_hpr_bound_enabled_; //< Solve the HPR for a lower bound before the loop
       //@}
 
       /** @name  Solved variable vectors. */
@@ -451,20 +432,18 @@ namespace beers
   inline bool
   DefaultTerminator::terminate(StatusCode& status_code,
                                const PadmHeuristic& heuristic,
-                               const Options& options)
+                               const Parameters& parameters)
 {
 	// A strong-duality gap that has gone NEGATIVE is numerical trouble --
 	// but "how negative counts as trouble" is not the same number as "how
-	// small counts as feasible".  strong_duality_error_tol() is the
-	// ACCEPTANCE threshold, and every in-tree caller tightens it to 1e-8,
-	// an order of magnitude below HiGHS's own primal feasibility
-	// tolerance; used as the noise threshold it turns a -1e-7 relative gap
-	// from ordinary round-off into an aborted run.  Give the guard its own
-	// floor: the caller may still ask for something LOOSER, never for
-	// something below the tolerance the sub-solves themselves work to.
+	// small counts as feasible".  kStrongDualityErrorTol (1e-8) is the
+	// ACCEPTANCE threshold, an order of magnitude below HiGHS's own primal
+	// feasibility tolerance; used as the noise threshold it would turn a
+	// -1e-7 relative gap from ordinary round-off into an aborted run.  The
+	// guard has its own floor: never below the tolerance the sub-solves
+	// themselves work to.
 	if (heuristic.rel_strong_duality_error()
-	      < - std::max(options.strong_duality_error_tol(),
-			   decltype(options.strong_duality_error_tol())(1e-6)))
+	      < - std::max(kStrongDualityErrorTol, 1e-6))
 	  {
 	    status_code = StatusCode::NUMERIC;
 	    return true;
@@ -481,7 +460,7 @@ namespace beers
 	    return true;
 	  }
 
-	if (heuristic.iteration() >= options.max_iteration())
+	if (heuristic.iteration() >= parameters.max_iteration())
 	  {
 	    status_code = StatusCode::MAX_ITER_REACHED;
 	    return true;
@@ -489,7 +468,7 @@ namespace beers
 
 	// A stalled-out run (update_penalty_parameter) ends exactly as one
 	// whose penalty passed the maximum.
-	if (heuristic.penalty_parameter() > options.max_penalty_parameter()
+	if (heuristic.penalty_parameter() > kMaxPenaltyParameter
 	    || heuristic.stalled_out())
 	  {
 	    status_code = StatusCode::MAX_PENALTY_PARAM_REACHED;
@@ -509,9 +488,9 @@ namespace beers
 	//
 	// Ticks, not seconds, for the same reason the budget above is in
 	// ticks: machine speed must not decide whether a run is judged dead.
-	if (options.probe_tick_limit() > 0.0
+	if (parameters.probe_tick_limit() > 0.0
 	    && heuristic.iteration() == 0
-	    && heuristic.ticks_used() > options.probe_tick_limit())
+	    && heuristic.ticks_used() > parameters.probe_tick_limit())
 	  {
 	    status_code = StatusCode::MAX_ITER_REACHED;
 	    return true;
@@ -520,8 +499,8 @@ namespace beers
 	// A positive tick_limit replaces the wall-clock stop as the BUDGET:
 	// ticks measure the same thing reproducibly, so machine speed cannot
 	// decide how many ADM alternations run.
-	if (options.tick_limit() > 0.0
-	    && heuristic.ticks_used() > heuristic.tick_budget(options))
+	if (parameters.tick_limit() > 0.0
+	    && heuristic.ticks_used() > heuristic.tick_budget(parameters))
 	  {
 	    status_code = StatusCode::TIME_LIMIT_REACHED;
 	    return true;
@@ -542,19 +521,19 @@ namespace beers
 	// so runs stay reproducible wherever it does not bite.
 	// (bug history + failure cases: docs/determinism.md)
 	if (std::chrono::steady_clock::now() - heuristic.time_resume()
-	    > options.time_limit())
+	    > parameters.time_limit())
 	  {
 	    status_code = StatusCode::TIME_LIMIT_REACHED;
 	    return true;
 	  }
 	// The wall-mode twin of point_tick_limit: once the run holds a point,
 	// what is left of its budget is the point account's.
-	if (options.point_time_limit() > 0.0
+	if (parameters.point_time_limit() > 0.0
 	    && heuristic.secs_at_first_point() >= 0.0
 	    && std::chrono::duration<double>(
 		 std::chrono::steady_clock::now() - heuristic.time_resume())
 		   .count()
-		 > heuristic.secs_at_first_point() + options.point_time_limit())
+		 > heuristic.secs_at_first_point() + parameters.point_time_limit())
 	  {
 	    status_code = StatusCode::TIME_LIMIT_REACHED;
 	    return true;

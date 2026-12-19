@@ -46,7 +46,7 @@ namespace beers
         // stop request, a failed sub-solve).
         MipHeuristicTally::Stop
         padm_stop(const beers::padm_heuristic::PadmHeuristic& p,
-                  const beers::padm_heuristic::PadmHeuristic::Options& o,
+                  const beers::padm_heuristic::PadmHeuristic::Parameters& o,
                   bool clamped)
         {
           using P = beers::padm_heuristic::PadmHeuristic;
@@ -219,7 +219,7 @@ namespace beers
         return pen;
       }
 
-      PadmDriver::PadmSolver::Options
+      PadmDriver::PadmSolver::Parameters
       PadmDriver::padm_root_options(Real time_cap, Real wall_cap,
                                     Real penalty0) const
       {
@@ -279,7 +279,7 @@ namespace beers
           ? double(probe_secs) * util::det_ticks_per_sec()
           : 0.0;
 
-        PadmSolver::Options padm_options;
+        PadmSolver::Parameters padm_options;
         padm_options
           .time_limit(wall_cap)
           .tick_limit(budget_ticks)
@@ -287,12 +287,7 @@ namespace beers
           .initial_penalty_param(penalty0)
           .terminate_first_feasible(options_.padm_root.mode == 1)
           .objective_cut(options_.padm_root.mode == 3)
-          // bounding is the B&B host's job
-          .compute_hpr_bound(false)
-          .probe_tick_limit(probe_ticks)
-          // the fork's addIncumbent tests each pair side against the MIP
-          // feasibility tolerance, so only near-exact KKT points survive
-          .strong_duality_error_tol(Real(1e-8));
+          .probe_tick_limit(probe_ticks);
         return padm_options;
       }
 
@@ -526,7 +521,7 @@ namespace beers
             : padm_ticks + (slot->synthetic_ticks() - padm_ticks0);
           return util::det_effort() ? Real(t / util::det_ticks_per_sec()) : wall_secs;
         };
-        PadmSolver::Options padm_options =
+        PadmSolver::Parameters padm_options =
           padm_root_options(spec.time_cap, spec.wall_cap, spec.penalty0);
         if (spec.max_iteration >= 0)
           padm_options.max_iteration(spec.max_iteration);
@@ -535,7 +530,6 @@ namespace beers
         if (!spec.probe)
           padm_options.probe_tick_limit(0.0);
         padm_options.clamp_every_solve(spec.clamp_every)
-          .clamp_factor(spec.clamp_factor)
           .record_warm_state(spec.record_warm);
         // A run admitted on the ledger's no-point account continues on what
         // the point account has left once it holds a point (every block
@@ -680,7 +674,7 @@ namespace beers
                     << " ticks_used=" << padm.ticks_used()
                     << " tick_limit=" << padm_options.tick_limit()
                     << " clamp=" << (padm_options.clamp_every_solve()
-                                     ? padm_options.clamp_factor() : 0.0)
+                                     ? 1.0 : 0.0)
                     << "x wall=" << since(t0)
                     << " confirmations_skipped=" << padm.confirmations_skipped()
                     << "\n";
@@ -945,12 +939,11 @@ namespace beers
             // inside a block solve too.  Judged only between solves, one
             // block solve ran to the deadline (neos-1337307_0_100: 288 s of
             // node heuristics in 2 runs).  The clamp is the remaining
-            // budget itself (factor 1) for every block type, with or without
+            // budget itself for every block type, with or without
             // an incumbent (#461; docs/determinism.md, "Node-PADM work
             // budget").
             const double padm_budget_ticks = util::det_effort()
               ? double(padm_budget_secs) * util::det_ticks_per_sec() : 0.0;
-            const double padm_clamp_factor = 1.0;
 
             // The run: a fresh solver on the persistent instance, warm
             // started from the node point, at the node opening penalty,
@@ -966,7 +959,6 @@ namespace beers
               ? std::max(Real(0), budget_.wall_left(data_out))
               : padm_budget_secs;
             spec.clamp_every = util::det_effort();
-            spec.clamp_factor = Real(padm_clamp_factor);
             spec.max_iteration = IntValue(20);
             spec.mode_switches = false;
             spec.probe = false;
@@ -1013,7 +1005,7 @@ namespace beers
             if (::beers::util::beers_env_on("BEERS_PADM_DEBUG", false))
               beers::util::log_out() << "[padm-node-dbg] run=" << padm_.padm_node_.runs
                         << " incumbent=" << (have_ub ? 1 : 0)
-                        << " clamp=" << (util::det_effort() ? padm_clamp_factor : 0.0)
+                        << " clamp=" << (util::det_effort() ? 1.0 : 0.0)
                         << "x clamp_hits="
                         << res.clamp_hits
                         << " budget_ticks=" << padm_budget_ticks
