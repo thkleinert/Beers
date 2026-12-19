@@ -2,12 +2,13 @@
 /// @file
 /// @brief  The steps of the executable's main (RunBeers.cpp): the command
 ///         line (command_line.cpp) and the solve (solve_run.cpp), with the
-///         settings the steps hand to each other.
+///         settings the steps hand to each other, and the run that takes
+///         them in order (run_main.cpp).
 ///
 ///         A step that can stop the run returns StepResult: the exit status
-///         to return from main, or nothing to go on.  main runs the steps in
-///         the order of their side effects; the order of the error checks
-///         decides which error a user sees.
+///         to return from main, or nothing to go on.  run_main runs the
+///         steps in the order of their side effects; the order of the error
+///         checks decides which error a user sees.
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -15,6 +16,7 @@
 #ifndef BEERS_APP_RUN_STEPS_H
 #define BEERS_APP_RUN_STEPS_H 1
 
+#include <functional>
 #include <optional>
 #include <string>
 #include <utility>
@@ -62,8 +64,8 @@ enum BeersExitCode : int {
 // The exit status to return from main, or nothing: the run goes on.
 using StepResult = std::optional<int>;
 
-// The settings of one run, as the command line, the preset and the test
-// hooks leave them.
+// The settings of one run, as the command line and the preset leave them
+// (and a test driver's settings, run_main).
 struct RunSettings
 {
   // The usage text for the program name argv[0].
@@ -92,7 +94,9 @@ struct RunSettings
   // both on.  (mode sweeps: docs/heuristics.md)
   int         padm_mode = 3;
   double      padm_penalty = 0.0;  // 0 = scale-aware default
-  int         padm_node_freq = 50;     // node-level PADM every K-th open node
+  // Node-level PADM every K-th evaluated open node: 50 in the executable,
+  // another K from a test driver (run_main).
+  int         padm_node_freq = 50;
   core::RelaxationMode relaxation = core::RelaxationMode::LP_LP;
   std::string relaxation_arg;     // the last -r value
   bool        relaxation_given = false;  // -r appeared (`-r ""` is an error)
@@ -125,9 +129,6 @@ StepResult resolve_relaxation(RunSettings& run);
 // The settings of --preset, in front of the command line's.
 StepResult resolve_preset(RunSettings& run);
 
-// The test hooks that the environment sets.
-void read_test_hooks(RunSettings& run);
-
 // An instance is named.
 StepResult check_instance_given(const RunSettings& run);
 
@@ -157,6 +158,15 @@ int exit_code_of(core::StatusCode status);
 // The solve steps from the options to the exit status, with the run's
 // exception handlers.
 int run_solve(const RunSettings& run);
+
+// --- The run (run_main.cpp).
+
+// The steps above in order, from the environment check to the exit status
+// to return from main.  test_settings, when set, changes the settings after
+// the preset's (a test driver sets padm_node_freq there); the executable
+// passes none.
+int run_main(int argc, char** argv,
+             const std::function<void(RunSettings&)>& test_settings = {});
 
 }} // namespace beers::app
 

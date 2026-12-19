@@ -120,6 +120,9 @@ namespace beers
       // The face LP's iteration limit: a constant of the face strategy,
       // passed through ComplBranchPointLp::faceOptimum.
       "BEERS_FACE_CANON_ITERS",
+      // The node-PADM frequency of the executable's runs: a library caller
+      // sets Options::padm_node_freq.
+      "BEERS_TEST_PADM_NODE_FREQ",
     };
 
     // What the retired-variable error adds for a variable whose value meant

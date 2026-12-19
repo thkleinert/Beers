@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
 """Node PADM stops on its WORK budget under BEERS_DETERMINISTIC.
 
+usage: check_node_padm_budget.py <mode> <beers> <instance-root> <driver>
+
+<driver> is beers-test-padm-node-freq (TestPadmNodeFreqDriver.cpp): the run
+of <beers> with node PADM at every K-th evaluated open node.  The runs that
+need node PADM from the first open node use it with K = 1, and their banner
+must say so (assert_padm_node_freq).
+
 Mode `budget`: the work budget binds inside an LP block solve, not only
 between solves: at 1x the remaining budget, with or without an incumbent
 (the heuristic ledger's grant; the safety factor 5 for a run without one is
@@ -75,6 +82,8 @@ import re
 import subprocess
 import sys
 
+from beers_check_lib import assert_padm_node_freq
+
 SLACK = 1.05
 # policy ticks per scan entry (kPolicyTicksPerScanEntry, BeersObjectLp.h)
 SCAN_WEIGHT = 0.25
@@ -83,13 +92,15 @@ SCAN_WEIGHT = 0.25
 PRESOLVE_WEIGHT = 26.0
 POSTSOLVE_WEIGHT = 0.73
 
-solver = instance = None
+solver = instance = driver = None
+
+# Node PADM at every evaluated open node (the driver's K).
+EVERY_NODE = 1
 
 # No incumbent before node PADM: root heuristics, HiGHS heuristics and the
 # lambda overlay off, and node PADM at every published node from the start
-# (no warm-up), so it runs before the tree's first feasible leaf (Linux CI
-# found an incumbent first at the default cadence).
-NO_INC_ENV = {'BEERS_TEST_PADM_NODE_FREQ': '1'}
+# (no warm-up, run with freq=EVERY_NODE), so it runs before the tree's first
+# feasible leaf (Linux CI found an incumbent first at the default cadence).
 NO_INC_ARGS = ['--no-builtin-root-heur', '-o', 'bilevel_dual_cleanup=off',
                '-o', 'mip_heuristic_effort=0',
                '-o', 'mip_heuristic_run_feasibility_jump=false']
@@ -103,16 +114,22 @@ RUN_RE = re.compile(r'^\[padm-node-dbg\] run=(\d+) incumbent=(\d) clamp=(\S+)x '
                     r'iters=(\d+) limit=(\w+) ', re.M)
 
 
-def solve(extra_env, extra_args, nodes, time_limit=120, inst=None, need_runs=True):
+def solve(extra_env, extra_args, nodes, time_limit=120, inst=None, need_runs=True,
+          freq=None):
+    # freq: node PADM at every freq-th evaluated open node (the driver);
+    # None: the executable's 50
     env = dict(os.environ, BEERS_DETERMINISTIC='1', BEERS_PADM_DEBUG='1')
     env.update(extra_env)
-    run = subprocess.run([solver, '-i', str(inst or instance), '-r', 'lp-lp',
+    program = [solver] if freq is None else [driver, str(freq)]
+    run = subprocess.run(program + ['-i', str(inst or instance), '-r', 'lp-lp',
                           '-t', str(time_limit), '-j', '1',
                           '-o', f'mip_max_nodes={nodes}', '-V']
                          + extra_args, env=env, text=True, stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, timeout=600)
     # 0 optimal, 3 time limit, 8 the node limit.
     assert run.returncode in (0, 3, 8), run.stdout
+    if freq is not None:
+        assert_padm_node_freq(run.stdout, freq)
     if env['BEERS_DETERMINISTIC'] == '1':
         assert 'LP work budgets, serial scheduling' in run.stdout, run.stdout
     runs = [dict(run=int(n), inc=inc == '1', factor=float(c), hits=int(h),
@@ -227,10 +244,10 @@ def check_measure(subs, label, per_solve_iterations=False, standard_clock=False)
         (label, 'iteration counts look cumulative', per_inst_its)
 
 
-# Node PADM at every published node from the start, so that 300 nodes see
-# enough node runs (the default cadence first fires after ~400 nodes here).
-EVERY_NODE_ENV = {'BEERS_TEST_PADM_NODE_FREQ': '1',
-                  'BEERS_PADM_SUBSOLVE_TRACE': '1'}
+# Node PADM at every published node from the start (freq=EVERY_NODE), so
+# that 300 nodes see enough node runs (the default cadence first fires after
+# ~400 nodes here).
+TRACE_ENV = {'BEERS_PADM_SUBSOLVE_TRACE': '1'}
 
 
 def measure_mode():
@@ -241,8 +258,8 @@ def measure_mode():
     # a policy rate 10x below the default: the ledger's tree account (q W
     # plus the root's spend up to O, in effort seconds) then admits node
     # runs within the 300 nodes; the measure itself is in ticks
-    _, log = solve(dict(EVERY_NODE_ENV, BEERS_TICKS_PER_SEC='2.1e7'),
-                   STANDARD_CLOCK, 300, 60, inst=inst)
+    _, log = solve(dict(TRACE_ENV, BEERS_TICKS_PER_SEC='2.1e7'),
+                   STANDARD_CLOCK, 300, 60, inst=inst, freq=EVERY_NODE)
     subs = subsolves(log)
     check_measure(subs, 'default', per_solve_iterations=True, standard_clock=True)
     inv = [s for s in subs if s['build'] > s['update']]
@@ -260,9 +277,10 @@ def factor(s):
 def scan_mode():
     wide = instance.parent / 'mod010-0.500000'
     rate = 1e8
-    trace = dict(EVERY_NODE_ENV, BEERS_TICKS_PER_SEC=str(int(rate)))
+    trace = dict(TRACE_ENV, BEERS_TICKS_PER_SEC=str(int(rate)))
     # the root PADM's solves are the case; node runs are not needed
-    _, log = solve(trace, STANDARD_CLOCK, 300, 60, inst=wide, need_runs=False)
+    _, log = solve(trace, STANDARD_CLOCK, 300, 60, inst=wide, need_runs=False,
+                   freq=EVERY_NODE)
     subs = subsolves(log)
     check_measure(subs, 'scan', standard_clock=True)
     priced = [s for s in subs if s['it'] > 0 and SCAN_WEIGHT * s['scan'] > factor(s)]
@@ -281,7 +299,8 @@ def scan_mode():
     # rate-independent in ticks).  Fit the line on a second rate.
     rate2 = rate / 2
     _, log = solve(dict(trace, BEERS_TICKS_PER_SEC=str(int(rate2))),
-                   STANDARD_CLOCK, 1, 60, inst=wide, need_runs=False)
+                   STANDARD_CLOCK, 1, 60, inst=wide, need_runs=False,
+                   freq=EVERY_NODE)
     cal = subsolves(log)
     assert len(cal) >= 2 and close(cal[0]['work'], r2['work']) \
         and cal[0]['status'] != K_INTERRUPT, (cal[:2], r2)
@@ -293,7 +312,8 @@ def scan_mode():
     target = r2['work'] + 0.5 * (factor(r1) + r1['work'])
     ctl_rate = rate2 + (target - probe2) / slope
     _, log = solve(dict(trace, BEERS_TICKS_PER_SEC=str(int(ctl_rate))),
-                   STANDARD_CLOCK, 1, 60, inst=wide, need_runs=False)
+                   STANDARD_CLOCK, 1, 60, inst=wide, need_runs=False,
+                   freq=EVERY_NODE)
     ctl = subsolves(log)
     check_measure(ctl, 'scan control', standard_clock=True)
     c2, c1 = ctl[0], ctl[1]
@@ -313,9 +333,9 @@ def scan_mode():
 
 def wall_mode():
     env = {'BEERS_DETERMINISTIC': '0', 'BEERS_PADM_SUBSOLVE_TRACE': '1'}
-    for label, extra_env, args in (('incumbent', {}, []),
-                                   ('no incumbent', NO_INC_ENV, NO_INC_ARGS)):
-        runs, log = solve(dict(env, **extra_env), args + STANDARD_CLOCK, 200, 60)
+    for label, freq, args in (('incumbent', None, []),
+                              ('no incumbent', EVERY_NODE, NO_INC_ARGS)):
+        runs, log = solve(env, args + STANDARD_CLOCK, 200, 60, freq=freq)
         subs = subsolves(log)
         check_measure(subs, 'wall ' + label, standard_clock=True)
         for r in runs:
@@ -446,8 +466,8 @@ def budget_mode():
         assert r['used'] <= SLACK * r['budget'] + pre, ('incumbent run over budget', r, pre)
         assert r['factor'] == 1.0, with_inc
     # Without one: 1x too (the ledger's no-point account).
-    no_inc, log = solve(dict(NO_INC_ENV, BEERS_TICKS_PER_SEC='1000000', **trace),
-                        NO_INC_ARGS, 200)
+    no_inc, log = solve(dict(BEERS_TICKS_PER_SEC='1000000', **trace),
+                        NO_INC_ARGS, 200, freq=EVERY_NODE)
     subs = subsolves(log)
     check_measure(subs, 'budget, no incumbent')
     pre = presolve_step(subs)
@@ -503,14 +523,14 @@ def allowed_cpus():
 
 
 def load_mode():
-    idle_runs, idle_log = solve(NO_INC_ENV, NO_INC_ARGS, 100, 60)
+    idle_runs, idle_log = solve({}, NO_INC_ARGS, 100, 60, freq=EVERY_NODE)
     stop = multiprocessing.Event()
     burners = [multiprocessing.Process(target=burn, args=(stop,), daemon=True)
                for _ in range(max(2, allowed_cpus()))]
     for b in burners:
         b.start()
     try:
-        busy_runs, busy_log = solve(NO_INC_ENV, NO_INC_ARGS, 100, 60)
+        busy_runs, busy_log = solve({}, NO_INC_ARGS, 100, 60, freq=EVERY_NODE)
     finally:
         stop.set()
         for b in burners:
@@ -536,7 +556,7 @@ def load_mode():
 
 if __name__ == '__main__':
     # the burners are spawned processes (macOS): nothing may run on import
-    mode, solver, instances = sys.argv[1:4]
+    mode, solver, instances, driver = sys.argv[1:5]
     instance = pathlib.Path(instances) / 'benchmark-pure-integer' / 'neos-1337307_0_100'
     {'budget': budget_mode, 'load': load_mode, 'measure': measure_mode,
      'root': root_mode,

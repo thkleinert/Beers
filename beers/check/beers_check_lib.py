@@ -23,6 +23,9 @@ runs first on the module path.
   solving_report_values(text, fields)
                                     the values of the fields in the last
                                     "Solving report"
+  assert_padm_node_freq(out, k)     the banner's PADM row says node PADM runs
+                                    at every k-th node (a run of
+                                    beers-test-padm-node-freq k)
 """
 import argparse
 import os
@@ -140,3 +143,16 @@ def solving_report_values(text, fields):
         assert m, (name, text)
         values.append(m.group(1))
     return values
+
+
+# The configuration banner's PADM row: "nodes every K" (beers/core/solver.cpp,
+# print_config_banner).
+PADM_NODE_FREQ_RE = re.compile(r"\bnodes every (\d+)$", re.M)
+
+
+def assert_padm_node_freq(out, k):
+    """The run's banner says node PADM at every k-th node: a run of the
+    driver beers-test-padm-node-freq really had frequency k."""
+    found = PADM_NODE_FREQ_RE.findall(out)
+    assert found and all(int(f) == k for f in found), \
+        ("node PADM frequency %d expected in the banner" % k, found, out)

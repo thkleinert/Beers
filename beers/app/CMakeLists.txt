@@ -15,8 +15,8 @@ if (BUILD_CXX_EXE)
   # ----------------------------------------------------------------------
   if(BUILD_BEERS)
     add_executable(beers)
-    target_sources(beers PRIVATE RunBeers.cpp command_line.cpp solve_run.cpp
-      presets.cpp TerminalFooter.cpp)
+    target_sources(beers PRIVATE RunBeers.cpp run_main.cpp command_line.cpp
+      solve_run.cpp presets.cpp TerminalFooter.cpp)
 
     set_target_properties(beers PROPERTIES POSITION_INDEPENDENT_CODE ON)
 

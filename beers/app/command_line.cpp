@@ -2,7 +2,7 @@
 /// @file
 /// @brief  The command line steps of the executable's main (run_steps.h):
 ///         the environment check's report, the options, the relaxation, the
-///         preset, the test hooks and the instance argument.
+///         preset and the instance argument.
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -18,7 +18,6 @@
 #include <vector>
 
 #include <beers/lp_data/FeatureControlTable.h>
-#include <beers/util/env_flag.hpp>
 #include <beers/util/log_layout.hpp>
 
 #include "presets.h"
@@ -492,17 +491,6 @@ resolve_preset(RunSettings& run)
         }
     }
   return std::nullopt;
-}
-
-void
-read_test_hooks(RunSettings& run)
-{
-  // Test hook (ctest beers_padm_work_*): node PADM every K-th evaluated
-  // open node instead of every 50th.  Node PADM itself is the option
-  // bilevel_padm_node.
-  if (beers::util::beers_env_value("BEERS_TEST_PADM_NODE_FREQ"))
-    run.padm_node_freq =
-      beers::util::beers_env_integer("BEERS_TEST_PADM_NODE_FREQ", 50);
 }
 
 StepResult
