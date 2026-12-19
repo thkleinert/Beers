@@ -15,8 +15,8 @@
 #include "../extern/pdqsort/pdqsort.h"
 #include "mip/HighsCutGeneration.h"
 #include "mip/HighsLpAggregator.h"
-#include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/LpRelaxation.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsTransformedLp.h"
 
 struct FractionalInteger {
@@ -36,13 +36,13 @@ struct FractionalInteger {
       : fractionality(fractionality), score(-1.0), basisIndex(basisIndex) {}
 };
 
-void HighsTableauSeparator::separateLpSolution(HighsLpRelaxation& lpRelaxation,
+void HighsTableauSeparator::separateLpSolution(LpRelaxation& lpRelaxation,
                                                HighsLpAggregator& lpAggregator,
                                                HighsTransformedLp& transLp,
                                                HighsCutPool& cutpool) {
   if (!lpRelaxation.hasFactorization()) return;
 
-  const HighsMipSolver& mip = lpRelaxation.getMipSolver();
+  const BranchAndBound& mip = lpRelaxation.getMipSolver();
   if (cutpool.getNumAvailableCuts() > mip.options_mip_->mip_pool_soft_limit)
     return;
 
@@ -55,7 +55,7 @@ void HighsTableauSeparator::separateLpSolution(HighsLpRelaxation& lpRelaxation,
   std::vector<HighsInt> baseRowInds;
   std::vector<double> baseRowVals;
 
-  const HighsLpRelaxation::Solution lpSolution = lpRelaxation.getSolution();
+  const LpRelaxation::Solution lpSolution = lpRelaxation.getSolution();
 
   std::vector<FractionalInteger> fractionalBasisvars;
   fractionalBasisvars.reserve(numRow);

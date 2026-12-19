@@ -5,11 +5,11 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsMipSolverData written for Beers: the remap of the
+// Members of BranchAndBoundData written for Beers: the remap of the
 // complementarity pairs, the capacity-bound links and the strong-duality
 // template from the original model into the presolved one, and the row
 // scales presolve leaves.  The members of HiGHS origin are in
-// beers/bnb/HighsMipSolverData.cpp.
+// beers/bnb/BranchAndBoundData.cpp.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -37,7 +37,7 @@
 #include "beers/util/MemoryProbe.h"
 #include "lp_data/HighsModelUtils.h"
 #include "beers/bnb/CutSafety.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsPseudocost.h"
 #include "mip/HighsRedcostFixing.h"
 #include "mip/MipTimer.h"
@@ -47,7 +47,7 @@
 
 using namespace beers::bnb;
 
-void HighsMipSolverData::notePresolveRowScale(HighsInt orig_row,
+void BranchAndBoundData::notePresolveRowScale(HighsInt orig_row,
                                               double scale) {
   const HighsInt num_orig_row = mipsolver.orig_model_->num_row_;
   if (orig_row < 0 || orig_row >= num_orig_row) return;
@@ -58,7 +58,7 @@ void HighsMipSolverData::notePresolveRowScale(HighsInt orig_row,
 // Shared inverse-map builder for the four remap/seed sites (see the header
 // declaration): origColIndex[presolved_col] = original_col, inverted with
 // the bounds guard on the original index.
-HighsMipSolverData::PresolvedColMap HighsMipSolverData::buildPresolvedColMap(
+BranchAndBoundData::PresolvedColMap BranchAndBoundData::buildPresolvedColMap(
     HighsInt n_pres) const {
   PresolvedColMap map;
   map.n_orig = mipsolver.orig_model_->num_col_;
@@ -72,7 +72,7 @@ HighsMipSolverData::PresolvedColMap HighsMipSolverData::buildPresolvedColMap(
   return map;
 }
 
-void HighsMipSolverData::remapComplementarityPairs() {
+void BranchAndBoundData::remapComplementarityPairs() {
   // The postsolve stack is cumulative: it is initialised once in init() with
   // the original dimensions, and getOrigColsIndex()[j] maps presolved column j
   // back to the *original* model column across all (restart) presolve rounds.
@@ -283,7 +283,7 @@ void HighsMipSolverData::remapComplementarityPairs() {
   }
 
   // Record the census for the KKT model block's Compl. presolve row, which
-  // HighsMipSolver::run prints after the Presolve row.  The five-column table
+  // BranchAndBound::run prints after the Presolve row.  The five-column table
   // below (what was primal- or dual-fixed, what was released unverified) is
   // the -V detail behind that row.
   display_.compl_col_total_ = (int)orig_pairs.size();
@@ -319,7 +319,7 @@ void HighsMipSolverData::remapComplementarityPairs() {
                  (int)zero_set_changed);
 }
 
-void HighsMipSolverData::remapCapBoundLinks() {
+void BranchAndBoundData::remapCapBoundLinks() {
   // ALWAYS transform FROM the immutable original -- postSolveStack is
   // cumulative; same rule as remapComplementarityPairs.
   const auto& src = mipsolver.orig_model_->bilevel_.sd_capbound;
@@ -395,7 +395,7 @@ bool cdoubleToDouble(HighsCDouble x, double& out) {
 }
 
 // Composition state for the mapped column-list branch of
-// HighsMipSolverData::remapSdTemplate: the affine postsolve map `amap`, the
+// BranchAndBoundData::remapSdTemplate: the affine postsolve map `amap`, the
 // disable diagnostics `fail`, the accumulating base form (base_acc/base_cst)
 // and the per-channel counters are shared by the affine composer and all
 // three channel mappers, so they live together here rather than as a long
@@ -909,7 +909,7 @@ void SdTemplateRemapper::mapRowChannel() {
       // the link's u-form vectors, but only the aggregate-root consumer
       // (SdRootAggregate) reads them -- the projected-cuts
       // separator is single-column.  The separator is never armed for
-      // aggregate_root templates (HighsSeparation/HighsMipSolver gate),
+      // aggregate_root templates (CutSeparation/BranchAndBound gate),
       // so store the composed form there and fail closed elsewhere.
       if (!src.aggregate_root) {
         fail.where = "u_col";
@@ -1053,7 +1053,7 @@ void SdTemplateRemapper::report(const HighsLogOptions& log_options,
 }
 }  // namespace
 
-void HighsMipSolverData::remapSdTemplate() {
+void BranchAndBoundData::remapSdTemplate() {
   const auto& src = mipsolver.orig_model_->bilevel_.sd_template;
   auto& dst = presolvedModel.bilevel_.sd_template;
 

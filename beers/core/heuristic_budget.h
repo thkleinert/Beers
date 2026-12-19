@@ -175,7 +175,7 @@ namespace beers { namespace core {
       // ---- THE ONE definition of "wall time left" ------------------------
       //
       // d->running_time is written ONCE per callback, at
-      // HighsMipSolverData::setCallbackDataOut, immediately before the
+      // BranchAndBoundData::setCallbackDataOut, immediately before the
       // callback is invoked.  It does NOT advance while the chain runs, and
       // the chain runs for minutes.  Every wall cap of the form
       //   bnb_time_limit - d->running_time

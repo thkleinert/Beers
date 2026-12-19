@@ -788,7 +788,7 @@ can break the build of every such program, upstream's unit tests included.
 | LP solver: work counters, three correctness fixes, the NLA debug-level gate | Listed in `untuned_lp_side.md`; checked against pristine 1.15.1 by the LP agreement tests |
 | `HighsCutPool` deferred retraction | Fixes a real cut-lifetime bug |
 | `CutSense` | Fixes a class of silent wrong-answer bugs |
-| `HighsDebugSol` / `HighsImplications` hardening | Catches unsound global facts |
+| `DebugSolution` / `HighsImplications` hardening | Catches unsound global facts |
 | Postsolve column-transform tracking | Generic mechanism, bilevel-motivated |
 | Presolve dependent-equations search: work limit (`HPresolve.cpp`, `HFactor`) | Behaviour change on every model: the search's factorization stops after 3.2e9 matrix entries visited (a few seconds) where upstream stops after `max(1, min(0.01 x time limit, 1000))` s of wall clock, 1000 s without a time limit; a time limit inside the search stops presolve.  Rows removed are identical on the 19 `check/instances` models that run the search |
 
@@ -1304,6 +1304,10 @@ NAMES_TEXT_NAMES = {"CMakeLists.txt", ".gitignore"}
 
 
 MAP_KINDS = ("file", "move", "dir", "include", "token")
+# The end of a token: no identifier character follows, and no source
+# suffix (or a brace list of them), which makes it a file name that the
+# file rows rename.  The same end marks a name a token row would merge with.
+TOKEN_END = r"(?![A-Za-z0-9_])(?!\.(?:h|hh|hpp|c|cc|cpp)\b|\.\{)"
 IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 QUALIFIED_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(::[A-Za-z_][A-Za-z0-9_]*)*$")
 
@@ -1313,7 +1317,9 @@ def read_rename_map(root, missing_ok=False):
 
     kind file:    old and new are paths in one directory; the file is
                   renamed (git mv) and every mention of its base name
-                  follows, inside strings too (include lines are strings).
+                  follows, inside strings too (include lines are strings),
+                  apart from a mention of an upstream path of the manifest
+                  (highs/mip/X.cpp names the upstream file).
     kind move:    old and new are paths in different directories; the file
                   moves (git mv), every include line that reaches it is
                   spelled with the new path from the repository root, and
@@ -1663,6 +1669,14 @@ class RenameMap:
         for p, nf in self.moves.items():
             if p not in self.file_exact:
                 self.spelled.setdefault(p, nf)
+        # A line whose base name a file row renamed before it was re-spelled
+        # (the file rows apply first) names the old directory and the new
+        # base name.
+        for o, nf in list(self.spelled.items()):
+            alias = posixpath.join(posixpath.dirname(o),
+                                   posixpath.basename(nf[0]))
+            if alias != o:
+                self.spelled.setdefault(alias, nf)
         self.moved_to = {}
         for nf in self.spelled.values():
             self.moved_to.setdefault(nf[0], nf[1])
@@ -1676,6 +1690,19 @@ class RenameMap:
                 r"(?<![%s])(?:%s)(?![A-Za-z0-9_\-])(?!\.[A-Za-z0-9])" % (
                     PATH_CHARS, "|".join(re.escape(t) for t in texts)))
         self._token_res = {}
+        # The source paths of the manifest (upstream's layout): a file row
+        # keeps the base name inside a mention of one of them, which names
+        # the upstream file, not the Beers file.
+        self.upstream = set()
+
+    def upstream_spans(self, text, base):
+        """Spans of the base name inside the mentions of upstream paths."""
+        if not self.upstream:
+            return []
+        pat = re.compile(r"(?<![A-Za-z0-9_./\-])((?:[A-Za-z0-9_\-]+/)+)(" +
+                         re.escape(base) + r")(?![A-Za-z0-9_])")
+        return [(m.start(2), m.end(2)) for m in pat.finditer(text)
+                if m.group(1) + m.group(2) in self.upstream]
 
     def relocate(self, p):
         """p moved by the move and dir rows (not the file rows)."""
@@ -1763,11 +1790,9 @@ class RenameMap:
     def token_re(self, names):
         key = tuple(names)
         if key not in self._token_res:
-            # A token followed by a source suffix (or a brace list of them)
-            # is a file name: file rows rename files.
             self._token_res[key] = re.compile(
                 r"(?<![A-Za-z0-9_])(?:" + "|".join(re.escape(t) for t in key) +
-                r")(?![A-Za-z0-9_])(?!\.(?:h|hh|hpp|c|cc|cpp)\b|\.\{)")
+                r")" + TOKEN_END)
         return self._token_res[key]
 
     def rewrite_tokens(self, path, text, code, python):
@@ -1804,7 +1829,7 @@ class RenameMap:
             if new not in text:
                 continue
             npat = re.compile(r"(?<![A-Za-z0-9_:])" + re.escape(new) +
-                              r"(?![A-Za-z0-9_])")
+                              TOKEN_END)
             sp = literal_spans(text, python) \
                 if code and "strings" not in flags else []
             for m in npat.finditer(text):
@@ -1830,7 +1855,7 @@ def rename_text(path, text, rmap, src=None):
             continue
         pat = re.compile(r"(?<![A-Za-z0-9_.])" + re.escape(a) +
                          r"(?![A-Za-z0-9_])")
-        text = replace_outside(text, pat, b, [])
+        text = replace_outside(text, pat, b, rmap.upstream_spans(text, a))
     if rmap.includes and "include" in text:
         text = rmap.rewrite_include_rows(path, text)
     if rmap.has_path_rows():
@@ -1846,7 +1871,8 @@ def load_rename_map(root, files=None, missing_ok=False):
     if files is None:
         files = set(tracked(root))
     origins = {}
-    for r in read_manifest(root, missing_ok=True):
+    manifest = read_manifest(root, missing_ok=True)
+    for r in manifest:
         if r.klass in ("F", "N"):
             origins[r.destination] = rule(r.source)[0]
     forward = {}
@@ -1856,7 +1882,9 @@ def load_rename_map(root, files=None, missing_ok=False):
                                        exists=False)
             if target is not None:
                 forward[p] = target
-    return RenameMap(rows, files, include_roots(root), origins, forward)
+    rmap = RenameMap(rows, files, include_roots(root), origins, forward)
+    rmap.upstream = {r.source for r in manifest}
+    return rmap
 
 
 class Normalizer:
@@ -1884,6 +1912,7 @@ class Normalizer:
         for row in self.rmap.rows:
             one = RenameMap([row], self.rmap.files, self.rmap.roots,
                             self.rmap.origins, self.rmap.forward)
+            one.upstream = self.rmap.upstream
             n = sum(1 for p, d in changed if self(p, d, one) != d)
             if n:
                 out.append((row[0], row[1], row[2],
@@ -1943,7 +1972,7 @@ def names_plan(root):
     for old in sorted(rmap.used):
         new, flags = rmap.token_of[old]
         npat = re.compile(r"(?<![A-Za-z0-9_:])" + re.escape(new) +
-                          r"(?![A-Za-z0-9_])")
+                          TOKEN_END)
         for p, text in sorted(texts.items()):
             if new not in text or not in_scope(moves.get(p, p), flags):
                 continue
@@ -2292,6 +2321,24 @@ def self_test_units(expect):
                    origins={"beers/z/A.h": "beers/forked/q/A.h"})
     expect("a dir row spells only the files it moved",
            "beers/x/A.h" not in rm.spelled and "beers/x/B.h" in rm.spelled)
+    rm = RenameMap([("token", "HighsA", "A", frozenset({"strings"}))])
+    try:
+        out = rename_text("beers/q/B.cpp",
+                          '#include "beers/q/A.h"\nputs("HighsA");\n', rm)
+    except SplitError:
+        out = None
+    expect("a file name is no name a strings token row merges with",
+           out == '#include "beers/q/A.h"\nputs("A");\n')
+    rm = RenameMap([("file", "beers/q/HighsA.cpp", "beers/q/A.cpp",
+                     frozenset())], {"beers/q/HighsA.cpp"})
+    rm.upstream = {"highs/q/HighsA.cpp"}
+    expect("a file row keeps the base name of an upstream path",
+           rename_text("beers/q/HighsA.cpp",
+                       "// From highs/q/HighsA.cpp; see beers/q/HighsA.cpp, "
+                       "HighsA.cpp and third_party/highs/highs/q/HighsA.cpp\n",
+                       rm) ==
+           "// From highs/q/HighsA.cpp; see beers/q/A.cpp, "
+           "A.cpp and third_party/highs/highs/q/A.cpp\n")
 
 
 def self_test():

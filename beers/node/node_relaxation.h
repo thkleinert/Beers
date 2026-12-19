@@ -9,7 +9,7 @@
  * @brief The seam between the tree search and whatever computes the
  * relaxation of a tree node.
  *
- * One instance per HighsSearch.  The root node (root LP, root cuts, root
+ * One instance per NodeSearch.  The root node (root LP, root cuts, root
  * probing, root heuristics) does not go through this interface.
  */
 #ifndef BEERS_NODE_NODE_RELAXATION_H_
@@ -25,9 +25,9 @@
 class HighsConflictPool;
 class HighsCutPool;
 struct HighsCutSet;
-class HighsDomain;
-class HighsLpRelaxation;
-class HighsMipWorker;
+class VariableDomain;
+class LpRelaxation;
+class TreeWorker;
 class HighsPseudocost;
 
 namespace beers {
@@ -84,7 +84,7 @@ struct NodeSolveRequest {
   // Column and row bounds of the node.  The domain's changed-column and
   // changed-row lists name the bounds changed since the last syncDomain or
   // evaluate; the search clears them once the solve returns.
-  HighsDomain& localdom;
+  VariableDomain& localdom;
   // Objective limit: the solve may stop once its bound passes it.  The
   // upper limit of the node's evaluation: the search prunes the node, and
   // hands DualReductionContext and ConflictContext, with this same value,
@@ -120,7 +120,7 @@ struct NodeSolveOutcome {
   // The point, one value per column.  Non-null whenever solved(status).
   const std::vector<double>* point = nullptr;
   // Integral columns fractional at the point, with the semantics of
-  // HighsLpRelaxation::getFractionalIntegers.  Non-null whenever
+  // LpRelaxation::getFractionalIntegers.  Non-null whenever
   // solved(status) for an outcome of evaluate (a trial outcome may leave it
   // nullptr).
   const std::vector<std::pair<HighsInt, double>>* fractional = nullptr;
@@ -165,14 +165,14 @@ class TrialSession {
   // Solve the relaxation of the node under `localdom` (the node's domain
   // with one trial bound change).  The outcome stays valid until the next
   // solve or the session's destruction.
-  virtual const NodeSolveOutcome& solve(HighsDomain& localdom) = 0;
+  virtual const NodeSolveOutcome& solve(VariableDomain& localdom) = 0;
 };
 
 // The node's domain and pools for the reductions that read the relaxation's
 // duals (reduced-cost fixing and tightening).
 struct DualReductionContext {
-  HighsDomain& localdom;
-  HighsDomain& globaldom;
+  VariableDomain& localdom;
+  VariableDomain& globaldom;
   HighsConflictPool& conflictpool;
   HighsPseudocost& pseudocost;
   // The evaluation's upper limit (NodeSolveRequest::cutoff, or lower after
@@ -183,8 +183,8 @@ struct DualReductionContext {
 
 // The node's domain and pools for a conflict from a proof of the last solve.
 struct ConflictContext {
-  HighsDomain& localdom;
-  HighsDomain& globaldom;
+  VariableDomain& localdom;
+  VariableDomain& globaldom;
   HighsConflictPool& conflictpool;
   HighsPseudocost& pseudocost;
   HighsCutPool& cutpool;
@@ -196,7 +196,7 @@ struct ConflictContext {
 
 // The lambda the pair branching ranks its candidates with.
 struct BranchingDualRequest {
-  const HighsDomain& localdom;
+  const VariableDomain& localdom;
   // The point the candidates are built from: the node's, or the branching
   // point strategy's.
   const std::vector<double>& point;
@@ -240,10 +240,10 @@ struct NodeRelaxationSetup {
   // of the parallel tree is made while that worker is being constructed:
   // the clone must not read it before its first call.  A factory is called
   // on a complete worker.
-  HighsMipWorker& worker;
+  TreeWorker& worker;
   // The worker's joint LP (mipdata->lps[k]); the default wraps it, others
   // may ignore it.  Never owned by the instance.
-  HighsLpRelaxation* joint_lp;
+  LpRelaxation* joint_lp;
   // The MIP's restart count at creation: every restart builds new instances
   // from the new root.
   int64_t root_generation;
@@ -262,8 +262,8 @@ class NodeRelaxation {
   // evaluate.  The search clears both lists once the call returns, so an
   // implementation may read them or the full bounds, and need not clear
   // them.
-  virtual void syncDomain(HighsDomain& localdom) = 0;
-  virtual void resetToGlobalDomain(const HighsDomain& globaldom) = 0;
+  virtual void syncDomain(VariableDomain& localdom) = 0;
+  virtual void resetToGlobalDomain(const VariableDomain& globaldom) = 0;
   virtual void setCutoff(double cutoff) = 0;
 
   // ---- solve ----
@@ -313,7 +313,7 @@ class NodeRelaxation {
   virtual const std::vector<double>* reducedCosts() const { return nullptr; }
   // How degenerate the last solve was (1 = not; >= 10 turns strong branching
   // off at the node).
-  virtual double degeneracyFactor(const HighsDomain& localdom) const {
+  virtual double degeneracyFactor(const VariableDomain& localdom) const {
     return 1.0;
   }
   // Tighten the node's domain from the duals of the last solve.  May add
@@ -362,7 +362,7 @@ class NodeRelaxation {
   // and treats any other pointer as nullptr (pool-only separation through
   // acceptCuts, no stock heuristics).  The branching-point strategy's LP
   // service works on the returned LP.
-  virtual HighsLpRelaxation* jointLp() { return nullptr; }
+  virtual LpRelaxation* jointLp() { return nullptr; }
 };
 
 }  // namespace beers

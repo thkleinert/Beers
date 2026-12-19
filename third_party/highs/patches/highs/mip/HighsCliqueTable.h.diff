@@ -16,9 +16,9 @@
    std::set<std::pair<HighsInt, HighsInt>> freespaces;
    std::vector<HighsInt> freeslots;
 @@ -155,6 +163,12 @@
-   void processInfeasibleVertices(HighsDomain& domain);
+   void processInfeasibleVertices(VariableDomain& domain);
  
-   void propagateAndCleanup(HighsDomain& globaldom);
+   void propagateAndCleanup(VariableDomain& globaldom);
 +
 +  // add / remove a size-two clique to / from the cliques on its edge; do
 +  // nothing for other cliques
@@ -41,7 +41,7 @@
  
    void removeClique(HighsInt cliqueid);
  
-+  void fixLastActiveAndRemove(HighsDomain& globaldom, HighsInt cliqueid);
++  void fixLastActiveAndRemove(VariableDomain& globaldom, HighsInt cliqueid);
 +
    void resolveSubstitution(CliqueVar& v) const;
  
@@ -69,7 +69,7 @@
                         std::vector<CliqueVar>& clqVars,
 -                       std::vector<HighsInt>& partitionStart);
 +                       std::vector<HighsInt>& partitionStart,
-+                       const HighsMipSolver* mipsolver = nullptr);
++                       const BranchAndBound* mipsolver = nullptr);
  
-   bool foundCover(HighsDomain& globaldom, CliqueVar v1, CliqueVar v2);
+   bool foundCover(VariableDomain& globaldom, CliqueVar v1, CliqueVar v2);
  

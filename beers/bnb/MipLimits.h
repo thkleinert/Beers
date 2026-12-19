@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/MipLimits.h
- * @brief Beers stopping limits of HighsMipSolverData: the tree
+ * @brief Beers stopping limits of BranchAndBoundData: the tree
  * memory limit and the free-memory floor, with their latches.
  */
 #ifndef BEERS_BNB_MIP_LIMITS_H_
@@ -15,7 +15,7 @@
 #include <atomic>
 #include <cstdint>
 
-#include "beers/bnb/HighsNodeQueue.h"
+#include "beers/bnb/NodeQueue.h"
 
 class HighsTimer;
 
@@ -23,10 +23,10 @@ namespace beers {
 namespace bnb {
 
 // The state of the memory stops and their latches.  The latch operations
-// are the methods below; HighsMipSolverData::memoryStop raises the stop with
-// the status and the warning, and HighsMipSolverData::freeMemoryFloorReached
+// are the methods below; BranchAndBoundData::memoryStop raises the stop with
+// the status and the warning, and BranchAndBoundData::freeMemoryFloorReached
 // and asyncTreeMemoryReached call the methods of the same names with the
-// option values.  Held once per HighsMipSolverData.  The latches and the floor
+// option values.  Held once per BranchAndBoundData.  The latches and the floor
 // readings are never reset during a solve; the tree driver attaches and
 // detaches the queue tally (async_queue_tally_live_) around each
 // asynchronous loop and recounts async_retained_bytes_ at its pauses.
@@ -36,20 +36,20 @@ struct MipLimits {
   // The queue tally comes first: the workers write it at every queue change,
   // and the members after it keep it 80 bytes (more than a cache line) away
   // from the shared incumbent cutoffs that follow limits_ in
-  // HighsMipSolverData (async_limits_.upper_, async_limits_.optimality_), which
+  // BranchAndBoundData (async_limits_.upper_, async_limits_.optimality_), which
   // the workers read at every node.
   //
   // The asynchronous tree's worker queues (live and public), which hold its
   // open nodes instead of `nodequeue`: the tree driver attaches them to
   // this tally for the loop's duration, so the tree memory limit sees them
   // while the workers run (asyncTreeMemoryReached, read by
-  // HighsSearch::checkLocalLimits) and at every check of memoryStop.
+  // NodeSearch::checkLocalLimits) and at every check of memoryStop.
   // async_retained_bytes_: the workers' LP solver state the limit adds,
   // recounted by the main thread at the loop's start and at every pause.
   // async_memory_reached_: a worker saw the estimate reach the limit; the
   // next memoryStop raises the stop even when the frontier the workers
   // dropped at the stop brought the estimate back below it.
-  HighsNodeQueue::SharedTally async_queue_tally_;
+  NodeQueue::SharedTally async_queue_tally_;
   bool async_queue_tally_live_ = false;
   std::atomic<int64_t> async_retained_bytes_{0};
   mutable std::atomic<bool> async_memory_reached_{false};

@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/mip/HighsDomain.cpp; modified for Beers.
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/VariableDomain.h"
 
 #include <algorithm>
 #include <atomic>
@@ -22,7 +22,7 @@
 #include "mip/HighsConflictPool.h"
 #include "mip/HighsCutPool.h"
 #include "beers/bnb/CutSafety.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "beers/util/env_flag.hpp"
 #include "beers/bnb/PropagationPreTests.h"
 
@@ -97,7 +97,7 @@ struct BoundMoveDelta {
 };
 }  // namespace
 
-HighsDomain::HighsDomain(HighsMipSolver& mipsolver) : mipsolver(&mipsolver) {
+VariableDomain::VariableDomain(BranchAndBound& mipsolver) : mipsolver(&mipsolver) {
   col_lower_ = mipsolver.model_->col_lower_;
   col_upper_ = mipsolver.model_->col_upper_;
   colLowerPos_.assign(mipsolver.numCol(), -1);
@@ -116,17 +116,17 @@ HighsDomain::HighsDomain(HighsMipSolver& mipsolver) : mipsolver(&mipsolver) {
   infeasible_ = false;
 }
 
-void HighsDomain::addCutpool(HighsCutPool& cutpool) {
+void VariableDomain::addCutpool(HighsCutPool& cutpool) {
   HighsInt cutpoolindex = cutpoolpropagation.size();
   cutpoolpropagation.emplace_back(cutpoolindex, this, cutpool);
 }
 
-void HighsDomain::addConflictPool(HighsConflictPool& conflictPool) {
+void VariableDomain::addConflictPool(HighsConflictPool& conflictPool) {
   HighsInt conflictPoolIndex = conflictPoolPropagation.size();
   conflictPoolPropagation.emplace_back(conflictPoolIndex, this, conflictPool);
 }
 
-void HighsDomain::ConflictPoolPropagation::linkWatchedLiteral(
+void VariableDomain::ConflictPoolPropagation::linkWatchedLiteral(
     HighsInt linkPos) {
   assert(watchedLiterals_[linkPos].domchg.column != -1);
   HighsInt& head =
@@ -140,7 +140,7 @@ void HighsDomain::ConflictPoolPropagation::linkWatchedLiteral(
   head = linkPos;
 }
 
-void HighsDomain::ConflictPoolPropagation::unlinkWatchedLiteral(
+void VariableDomain::ConflictPoolPropagation::unlinkWatchedLiteral(
     HighsInt linkPos) {
   if (watchedLiterals_[linkPos].domchg.column == -1) return;
 
@@ -159,8 +159,8 @@ void HighsDomain::ConflictPoolPropagation::unlinkWatchedLiteral(
   if (next != -1) watchedLiterals_[next].prev = prev;
 }
 
-HighsDomain::ConflictPoolPropagation::ConflictPoolPropagation(
-    HighsInt conflictpoolindex, HighsDomain* domain,
+VariableDomain::ConflictPoolPropagation::ConflictPoolPropagation(
+    HighsInt conflictpoolindex, VariableDomain* domain,
     HighsConflictPool& conflictpool_)
     : conflictpoolindex(conflictpoolindex),
       domain(domain),
@@ -177,7 +177,7 @@ HighsDomain::ConflictPoolPropagation::ConflictPoolPropagation(
     if (ranges[conflict].first != -1) conflictAdded(conflict);
 }
 
-HighsDomain::ConflictPoolPropagation::ConflictPoolPropagation(
+VariableDomain::ConflictPoolPropagation::ConflictPoolPropagation(
     const ConflictPoolPropagation& other)
     : conflictpoolindex(other.conflictpoolindex),
       domain(other.domain),
@@ -192,8 +192,8 @@ HighsDomain::ConflictPoolPropagation::ConflictPoolPropagation(
     conflictpool_->addPropagationDomain(this);
 }
 
-HighsDomain::ConflictPoolPropagation&
-HighsDomain::ConflictPoolPropagation::operator=(
+VariableDomain::ConflictPoolPropagation&
+VariableDomain::ConflictPoolPropagation::operator=(
     const ConflictPoolPropagation& other) {
   if (this == &other) return *this;
   if (conflictpool_) conflictpool_->removePropagationDomain(this);
@@ -210,18 +210,18 @@ HighsDomain::ConflictPoolPropagation::operator=(
   return *this;
 }
 
-HighsDomain::ConflictPoolPropagation::~ConflictPoolPropagation() {
+VariableDomain::ConflictPoolPropagation::~ConflictPoolPropagation() {
   conflictpool_->removePropagationDomain(this);
 }
 
-void HighsDomain::ConflictPoolPropagation::conflictDeleted(HighsInt conflict) {
+void VariableDomain::ConflictPoolPropagation::conflictDeleted(HighsInt conflict) {
   assert(conflict < static_cast<HighsInt>(conflictFlag_.size()));
   conflictFlag_[conflict] |= 8;
   unlinkWatchedLiteral(2 * conflict);
   unlinkWatchedLiteral(2 * conflict + 1);
 }
 
-void HighsDomain::ConflictPoolPropagation::conflictAdded(HighsInt conflict) {
+void VariableDomain::ConflictPoolPropagation::conflictAdded(HighsInt conflict) {
   HighsInt start = conflictpool_->getConflictRanges()[conflict].first;
   HighsInt end = conflictpool_->getConflictRanges()[conflict].second;
   const std::vector<HighsDomainChange>& conflictEntries =
@@ -306,7 +306,7 @@ void HighsDomain::ConflictPoolPropagation::conflictAdded(HighsInt conflict) {
   markPropagateConflict(conflict);
 }
 
-void HighsDomain::ConflictPoolPropagation::markPropagateConflict(
+void VariableDomain::ConflictPoolPropagation::markPropagateConflict(
     HighsInt conflict) {
   if (conflictFlag_[conflict] < 2) {
     propagateConflictInds_.push_back(conflict);
@@ -314,7 +314,7 @@ void HighsDomain::ConflictPoolPropagation::markPropagateConflict(
   }
 }
 
-void HighsDomain::ConflictPoolPropagation::updateActivityLbChange(
+void VariableDomain::ConflictPoolPropagation::updateActivityLbChange(
     HighsInt col, double oldbound, double newbound) {
   assert(!domain->infeasible_);
 
@@ -332,7 +332,7 @@ void HighsDomain::ConflictPoolPropagation::updateActivityLbChange(
   }
 }
 
-void HighsDomain::ConflictPoolPropagation::updateActivityUbChange(
+void VariableDomain::ConflictPoolPropagation::updateActivityUbChange(
     HighsInt col, double oldbound, double newbound) {
   assert(!domain->infeasible_);
 
@@ -350,7 +350,7 @@ void HighsDomain::ConflictPoolPropagation::updateActivityUbChange(
   }
 }
 
-void HighsDomain::ConflictPoolPropagation::propagateConflict(
+void VariableDomain::ConflictPoolPropagation::propagateConflict(
     HighsInt conflict) {
   // remove propagate flag, but keep watched and deleted information
   conflictFlag_[conflict] &= (3 | 8);
@@ -423,8 +423,8 @@ void HighsDomain::ConflictPoolPropagation::propagateConflict(
   }
 }
 
-HighsDomain::CutpoolPropagation::CutpoolPropagation(HighsInt cutpoolindex,
-                                                    HighsDomain* domain,
+VariableDomain::CutpoolPropagation::CutpoolPropagation(HighsInt cutpoolindex,
+                                                    VariableDomain* domain,
                                                     HighsCutPool& cutpool_)
     : cutpoolindex(cutpoolindex), domain(domain), cutpool(&cutpool_) {
   cutpool->addPropagationDomain(this);
@@ -438,7 +438,7 @@ HighsDomain::CutpoolPropagation::CutpoolPropagation(HighsInt cutpoolindex,
       cutAdded(cut, matrix.columnsLinked(cut));
 }
 
-HighsDomain::CutpoolPropagation::CutpoolPropagation(
+VariableDomain::CutpoolPropagation::CutpoolPropagation(
     const CutpoolPropagation& other)
     : cutpoolindex(other.cutpoolindex),
       domain(other.domain),
@@ -459,7 +459,7 @@ HighsDomain::CutpoolPropagation::CutpoolPropagation(
 // This would be non-deterministic in the order in which the global
 // pool gets notified. Currently, such code is only run in serial.
 
-HighsDomain::CutpoolPropagation& HighsDomain::CutpoolPropagation::operator=(
+VariableDomain::CutpoolPropagation& VariableDomain::CutpoolPropagation::operator=(
     const CutpoolPropagation& other) {
   if (this == &other) return *this;
   if (cutpool) cutpool->removePropagationDomain(this);
@@ -476,11 +476,11 @@ HighsDomain::CutpoolPropagation& HighsDomain::CutpoolPropagation::operator=(
   return *this;
 }
 
-HighsDomain::CutpoolPropagation::~CutpoolPropagation() {
+VariableDomain::CutpoolPropagation::~CutpoolPropagation() {
   cutpool->removePropagationDomain(this);
 }
 
-void HighsDomain::CutpoolPropagation::recomputeCapacityThreshold(HighsInt cut) {
+void VariableDomain::CutpoolPropagation::recomputeCapacityThreshold(HighsInt cut) {
   HighsInt start = cutpool->getMatrix().getRowStart(cut);
   HighsInt end = cutpool->getMatrix().getRowEnd(cut);
   const HighsInt* arindex = cutpool->getMatrix().getARindex();
@@ -501,7 +501,7 @@ void HighsDomain::CutpoolPropagation::recomputeCapacityThreshold(HighsInt cut) {
   }
 }
 
-void HighsDomain::CutpoolPropagation::cutAdded(HighsInt cut, bool propagate) {
+void VariableDomain::CutpoolPropagation::cutAdded(HighsInt cut, bool propagate) {
   if (!propagate) {
     if (domain != &domain->mipsolver->mipdata_->getDomain()) return;
     HighsInt start = cutpool->getMatrix().getRowStart(cut);
@@ -541,7 +541,7 @@ void HighsDomain::CutpoolPropagation::cutAdded(HighsInt cut, bool propagate) {
   }
 }
 
-void HighsDomain::CutpoolPropagation::cutDeleted(
+void VariableDomain::CutpoolPropagation::cutDeleted(
     HighsInt cut, bool deletedOnlyForPropagation) {
   if (deletedOnlyForPropagation &&
       domain == &domain->mipsolver->mipdata_->getDomain()) {
@@ -552,7 +552,7 @@ void HighsDomain::CutpoolPropagation::cutDeleted(
   if (cut < (HighsInt)propagatecutflags_.size()) propagatecutflags_[cut] |= 2;
 }
 
-void HighsDomain::CutpoolPropagation::markPropagateCut(HighsInt cut) {
+void VariableDomain::CutpoolPropagation::markPropagateCut(HighsInt cut) {
   if (!propagatecutflags_[cut] &&
       (activitycutsinf_[cut] == 1 ||
        (cutpool->getRhs()[cut] - double(activitycuts_[cut]) <=
@@ -562,7 +562,7 @@ void HighsDomain::CutpoolPropagation::markPropagateCut(HighsInt cut) {
   }
 }
 
-void HighsDomain::CutpoolPropagation::updateActivityLbChange(
+void VariableDomain::CutpoolPropagation::updateActivityLbChange(
     HighsInt col, double oldbound, double newbound, bool threshold,
     bool activity, bool infeasdomain) {
   if (!infeasdomain) assert(!domain->infeasible_);
@@ -627,7 +627,7 @@ void HighsDomain::CutpoolPropagation::updateActivityLbChange(
   }
 }
 
-void HighsDomain::CutpoolPropagation::updateActivityUbChange(
+void VariableDomain::CutpoolPropagation::updateActivityUbChange(
     HighsInt col, double oldbound, double newbound, bool threshold,
     bool activity, bool infeasdomain) {
   if (!infeasdomain) assert(!domain->infeasible_);
@@ -696,13 +696,13 @@ void HighsDomain::CutpoolPropagation::updateActivityUbChange(
 namespace highs {
 template <>
 struct RbTreeTraits<
-    HighsDomain::ObjectivePropagation::ObjectiveContributionTree> {
+    VariableDomain::ObjectivePropagation::ObjectiveContributionTree> {
   using KeyType = std::pair<double, HighsInt>;
   using LinkType = HighsInt;
 };
 }  // namespace highs
 
-class HighsDomain::ObjectivePropagation::ObjectiveContributionTree
+class VariableDomain::ObjectivePropagation::ObjectiveContributionTree
     : public highs::CacheMinRbTree<ObjectiveContributionTree> {
   std::vector<ObjectiveContribution>& nodes;
 
@@ -726,7 +726,7 @@ class HighsDomain::ObjectivePropagation::ObjectiveContributionTree
   }
 };
 
-HighsDomain::ObjectivePropagation::ObjectivePropagation(HighsDomain* domain)
+VariableDomain::ObjectivePropagation::ObjectivePropagation(VariableDomain* domain)
     : domain(domain),
       objFunc(&domain->mipsolver->mipdata_->objectiveFunction),
       cost(domain->mipsolver->model_->col_cost_.data()) {
@@ -801,7 +801,7 @@ HighsDomain::ObjectivePropagation::ObjectivePropagation(HighsDomain* domain)
   debugCheckObjectiveLower();
 }
 
-void HighsDomain::ObjectivePropagation::getPropagationConstraint(
+void VariableDomain::ObjectivePropagation::getPropagationConstraint(
     HighsInt domchgStackSize, const double*& vals, const HighsInt*& inds,
     HighsInt& len, double& rhs, HighsInt domchgCol) {
   const HighsInt numPartitions = objFunc->getNumCliquePartitions();
@@ -848,7 +848,7 @@ void HighsDomain::ObjectivePropagation::getPropagationConstraint(
   rhs = double(tmpRhs);
 }
 
-void HighsDomain::ObjectivePropagation::recomputeCapacityThreshold() {
+void VariableDomain::ObjectivePropagation::recomputeCapacityThreshold() {
   const auto& partitionStarts = objFunc->getCliquePartitionStarts();
   HighsInt numPartitions = objFunc->getNumCliquePartitions();
 
@@ -881,7 +881,7 @@ void HighsDomain::ObjectivePropagation::recomputeCapacityThreshold() {
   }
 }
 
-void HighsDomain::ObjectivePropagation::updateActivityLbChange(
+void VariableDomain::ObjectivePropagation::updateActivityLbChange(
     HighsInt col, double oldbound, double newbound) {
   if (cost[col] <= 0.0) {
     if (cost[col] != 0.0 && newbound < oldbound) {
@@ -1002,7 +1002,7 @@ void HighsDomain::ObjectivePropagation::updateActivityLbChange(
   }
 }
 
-void HighsDomain::ObjectivePropagation::updateActivityUbChange(
+void VariableDomain::ObjectivePropagation::updateActivityUbChange(
     HighsInt col, double oldbound, double newbound) {
   if (cost[col] >= 0.0) {
     if (cost[col] != 0.0 && newbound > oldbound) {
@@ -1121,7 +1121,7 @@ void HighsDomain::ObjectivePropagation::updateActivityUbChange(
   }
 }
 
-bool HighsDomain::ObjectivePropagation::shouldBePropagated() const {
+bool VariableDomain::ObjectivePropagation::shouldBePropagated() const {
   if (isPropagated) return false;
   if (numInfObjLower > 1) return false;
   if (domain->infeasible_) return false;
@@ -1132,7 +1132,7 @@ bool HighsDomain::ObjectivePropagation::shouldBePropagated() const {
   return true;
 }
 
-void HighsDomain::ObjectivePropagation::debugCheckObjectiveLower() const {
+void VariableDomain::ObjectivePropagation::debugCheckObjectiveLower() const {
 #ifndef NDEBUG
   if (domain->infeasible_) return;
   HighsCDouble lowerFromScratch = 0.0;
@@ -1181,7 +1181,7 @@ void HighsDomain::ObjectivePropagation::debugCheckObjectiveLower() const {
 #endif
 }
 
-void HighsDomain::ObjectivePropagation::propagate() {
+void VariableDomain::ObjectivePropagation::propagate() {
   if (!shouldBePropagated()) return;
 
   debugCheckObjectiveLower();
@@ -1323,7 +1323,7 @@ void HighsDomain::ObjectivePropagation::propagate() {
   isPropagated = true;
 }
 
-void HighsDomain::computeMinActivity(HighsInt start, HighsInt end,
+void VariableDomain::computeMinActivity(HighsInt start, HighsInt end,
                                      const HighsInt* ARindex,
                                      const double* ARvalue, HighsInt& ninfmin,
                                      HighsCDouble& activitymin) const {
@@ -1368,7 +1368,7 @@ void HighsDomain::computeMinActivity(HighsInt start, HighsInt end,
   activitymin.renormalize();
 }
 
-void HighsDomain::computeMaxActivity(HighsInt start, HighsInt end,
+void VariableDomain::computeMaxActivity(HighsInt start, HighsInt end,
                                      const HighsInt* ARindex,
                                      const double* ARvalue, HighsInt& ninfmax,
                                      HighsCDouble& activitymax) const {
@@ -1412,7 +1412,7 @@ void HighsDomain::computeMaxActivity(HighsInt start, HighsInt end,
   activitymax.renormalize();
 }
 
-double HighsDomain::adjustedUb(HighsInt col, HighsCDouble boundVal,
+double VariableDomain::adjustedUb(HighsInt col, HighsCDouble boundVal,
                                bool& accept) const {
   double bound;
 
@@ -1444,7 +1444,7 @@ double HighsDomain::adjustedUb(HighsInt col, HighsCDouble boundVal,
   return bound;
 }
 
-double HighsDomain::adjustedLb(HighsInt col, HighsCDouble boundVal,
+double VariableDomain::adjustedLb(HighsInt col, HighsCDouble boundVal,
                                bool& accept) const {
   double bound;
 
@@ -1508,7 +1508,7 @@ void propFusedCapacityShadowCheck(double fused, double recomputed) {
 }
 }  // namespace
 
-HighsInt HighsDomain::propagateRowUpper(const HighsInt* Rindex,
+HighsInt VariableDomain::propagateRowUpper(const HighsInt* Rindex,
                                         const double* Rvalue, HighsInt Rlen,
                                         double Rupper,
                                         const HighsCDouble& minactivity,
@@ -1610,7 +1610,7 @@ HighsInt HighsDomain::propagateRowUpper(const HighsInt* Rindex,
   return numchgs;
 }
 
-HighsInt HighsDomain::propagateRowLower(const HighsInt* Rindex,
+HighsInt VariableDomain::propagateRowLower(const HighsInt* Rindex,
                                         const double* Rvalue, HighsInt Rlen,
                                         double Rlower,
                                         const HighsCDouble& maxactivity,
@@ -1720,7 +1720,7 @@ HighsInt HighsDomain::propagateRowLower(const HighsInt* Rindex,
 // minimal activity, else the lower side) and stopping at the first true one
 // gives the same answer and the same queue.
 template <bool kMinActivityMoved>
-BEERS_FORCE_INLINE void HighsDomain::markPropagateUnqueued(
+BEERS_FORCE_INLINE void VariableDomain::markPropagateUnqueued(
     HighsInt row) {
   // Use node-local row bounds (equal to the model bounds unless row-active
   // branching tightened this row) so a tightened row keeps re-propagating.
@@ -1748,7 +1748,7 @@ BEERS_FORCE_INLINE void HighsDomain::markPropagateUnqueued(
   }
 }
 
-void HighsDomain::updateThresholdLbChange(HighsInt col, double newbound,
+void VariableDomain::updateThresholdLbChange(HighsInt col, double newbound,
                                           double val, double& threshold) const {
   if (newbound != col_upper_[col]) {
     double thresholdNew =
@@ -1763,7 +1763,7 @@ void HighsDomain::updateThresholdLbChange(HighsInt col, double newbound,
   }
 }
 
-void HighsDomain::updateThresholdUbChange(HighsInt col, double newbound,
+void VariableDomain::updateThresholdUbChange(HighsInt col, double newbound,
                                           double val, double& threshold) const {
   if (newbound != col_lower_[col]) {
     double thresholdNew =
@@ -1778,7 +1778,7 @@ void HighsDomain::updateThresholdUbChange(HighsInt col, double newbound,
   }
 }
 
-void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
+void VariableDomain::updateActivityLbChange(HighsInt col, double oldbound,
                                          double newbound) {
   auto mip = mipsolver->model_;
   HighsInt start = mip->a_matrix_.start_[col];
@@ -1990,7 +1990,7 @@ void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
   }
 }
 
-void HighsDomain::updateActivityUbChange(HighsInt col, double oldbound,
+void VariableDomain::updateActivityUbChange(HighsInt col, double oldbound,
                                          double newbound) {
   auto mip = mipsolver->model_;
   HighsInt start = mip->a_matrix_.start_[col];
@@ -2185,7 +2185,7 @@ void HighsDomain::updateActivityUbChange(HighsInt col, double oldbound,
   }
 }
 
-void HighsDomain::recomputeCapacityThreshold(HighsInt row) {
+void VariableDomain::recomputeCapacityThreshold(HighsInt row) {
   HighsInt start = mipsolver->mipdata_->ARstart_[row];
   HighsInt end = mipsolver->mipdata_->ARstart_[row + 1];
 
@@ -2204,7 +2204,7 @@ void HighsDomain::recomputeCapacityThreshold(HighsInt row) {
   }
 }
 
-void HighsDomain::updateRedundantRows(HighsInt row) {
+void VariableDomain::updateRedundantRows(HighsInt row) {
   if (!isRedundantRow(row)) {
     // row that was found to be redundant should not be non-redundant
     assert(redundantRows_.find(row) == nullptr);
@@ -2214,7 +2214,7 @@ void HighsDomain::updateRedundantRows(HighsInt row) {
   redundantRows_.insert(row);
 }
 
-double HighsDomain::getRedundantRowValue(HighsInt row) const {
+double VariableDomain::getRedundantRowValue(HighsInt row) const {
   if (mipsolver->rowLower(row) != -kHighsInf) {
     assert(mipsolver->rowUpper(row) == kHighsInf);
     return static_cast<double>(activitymin_[row] - mipsolver->rowLower(row));
@@ -2224,12 +2224,12 @@ double HighsDomain::getRedundantRowValue(HighsInt row) const {
   }
 }
 
-bool HighsDomain::isRedundantRow(HighsInt row) const {
+bool VariableDomain::isRedundantRow(HighsInt row) const {
   return (getMinActivity(row) >= mipsolver->rowLower(row) - feastol() &&
           getMaxActivity(row) <= mipsolver->rowUpper(row) + feastol());
 }
 
-void HighsDomain::markPropagateCut(Reason reason) {
+void VariableDomain::markPropagateCut(Reason reason) {
   switch (reason.type) {
     case Reason::kUnknown:
     case Reason::kCliqueTable:
@@ -2251,20 +2251,20 @@ void HighsDomain::markPropagateCut(Reason reason) {
   }
 }
 
-void HighsDomain::markPropagate(HighsInt row) {
+void VariableDomain::markPropagate(HighsInt row) {
   if (!propagateflags_[row]) markPropagateUnqueued<false>(row);
 }
 
-void HighsDomain::computeRowActivities() {
+void VariableDomain::computeRowActivities() {
   // Re-seed the five row-indexed vectors below from the model, not just resize
   // them.  This is upstream's de-facto "the model changed" hook, and the fork
   // added row-indexed state to the domain that it did not cover:
   //
   //   * row_lower_/row_upper_ were snapshotted ONCE in the constructor.
   //     runSetup rounds integral rows' bounds AFTER that snapshot
-  //     (ceil/floor at HighsMipSolverData.cpp), so the domain kept the looser
+  //     (ceil/floor at BranchAndBoundData.cpp), so the domain kept the looser
   //     un-rounded values and propagated with them, feeding stale bounds into
-  //     the node LP via HighsLpRelaxation::resetToGlobalDomain.
+  //     the node LP via LpRelaxation::resetToGlobalDomain.
   //     REACHABLE ON THE PRESOLVE-OFF PATH ONLY.  With presolve on, HPresolve
   //     rounds integral rows' sides itself during implied-integrality
   //     detection and setupDomainPropagation rebuilds the domain from that
@@ -2330,7 +2330,7 @@ void HighsDomain::computeRowActivities() {
   }
 }
 
-double HighsDomain::doChangeBound(const HighsDomainChange& boundchg,
+double VariableDomain::doChangeBound(const HighsDomainChange& boundchg,
                                   bool complmarks) {
   if (boundchg.isRow) return doChangeRowBound(boundchg, complmarks);
 
@@ -2375,7 +2375,7 @@ double HighsDomain::doChangeBound(const HighsDomainChange& boundchg,
   return oldbound;
 }
 
-void HighsDomain::changeRowBound(HighsDomainChange boundchg, Reason reason) {
+void VariableDomain::changeRowBound(HighsDomainChange boundchg, Reason reason) {
   // Row-active branching: tighten a node-local row bound (boundchg.column is a
   // row index).  Mirrors the column path but on row_lower_/row_upper_, without
   // the column-only clique/binary/debug machinery.
@@ -2431,7 +2431,7 @@ void HighsDomain::changeRowBound(HighsDomainChange boundchg, Reason reason) {
   // Mirror the column path (see changeBound below): the debug solution has to
   // be told about row-typed changes too.  changeBound delegates here and
   // returns, so without this call NO row change was ever reported -- the
-  // instrument could evaluate them (HighsDebugSol::rowActivity) but was never
+  // instrument could evaluate them (DebugSolution::rowActivity) but was never
   // handed one.  A row-active complementarity pin that legitimately excludes
   // the debug solution therefore left conflictingBounds empty, and the next
   // ordinary deduction inside that node was blamed for the exclusion.
@@ -2446,7 +2446,7 @@ void HighsDomain::changeRowBound(HighsDomainChange boundchg, Reason reason) {
   domchgreason_.push_back(reason);
 }
 
-void HighsDomain::changeBound(HighsDomainChange boundchg, Reason reason) {
+void VariableDomain::changeBound(HighsDomainChange boundchg, Reason reason) {
   if (tl_probe_side_thread && this == &mipsolver->mipdata_->getDomain())
     probeSideThreadHit("global domain bound change");
   if (boundchg.isRow) {
@@ -2543,7 +2543,7 @@ void HighsDomain::changeBound(HighsDomainChange boundchg, Reason reason) {
   }
 }
 
-bool HighsDomain::checkChangeBound(HighsBoundType boundtype, HighsInt col,
+bool VariableDomain::checkChangeBound(HighsBoundType boundtype, HighsInt col,
                                    HighsCDouble boundval, Reason reason) {
   if (std::abs(static_cast<double>(boundval * kHighsTiny)) > feastol())
     return false;
@@ -2556,7 +2556,7 @@ bool HighsDomain::checkChangeBound(HighsBoundType boundtype, HighsInt col,
   return true;
 }
 
-void HighsDomain::setDomainChangeStack(
+void VariableDomain::setDomainChangeStack(
     const std::vector<HighsDomainChange>& domchgstack) {
   infeasible_ = false;
   mipsolver->mipdata_->debugSolution.resetDomain(*this);
@@ -2588,7 +2588,7 @@ void HighsDomain::setDomainChangeStack(
   }
 }
 
-void HighsDomain::setDomainChangeStack(
+void VariableDomain::setDomainChangeStack(
     const std::vector<HighsDomainChange>& domchgstack,
     const std::vector<HighsInt>& branchingPositions) {
   infeasible_ = false;
@@ -2677,7 +2677,7 @@ void HighsDomain::setDomainChangeStack(
   }
 }
 
-void HighsDomain::backtrackToGlobal() {
+void VariableDomain::backtrackToGlobal() {
   HighsInt k = HighsInt(domchgstack_.size()) - 1;
   bool old_infeasible = infeasible_;
   Reason old_reason = infeasible_reason;
@@ -2741,7 +2741,7 @@ void HighsDomain::backtrackToGlobal() {
   branchPos_.clear();
 }
 
-HighsDomainChange HighsDomain::backtrack() {
+HighsDomainChange VariableDomain::backtrack() {
   HighsInt k = HighsInt(domchgstack_.size()) - 1;
   bool old_infeasible = infeasible_;
   Reason old_reason = infeasible_reason;
@@ -2824,7 +2824,7 @@ HighsDomainChange HighsDomain::backtrack() {
   return backtrackboundchg;
 }
 
-bool HighsDomain::propagate() {
+bool VariableDomain::propagate() {
   std::vector<HighsInt> propagateinds;
 
   auto havePropagationRows = [&]() {
@@ -2854,7 +2854,7 @@ bool HighsDomain::propagate() {
   // Scratch space for the bound changes a propagation round deduces; reuse a
   // per-object buffer (it only ever grows) instead of a per-call allocation.
   // Per-object, NOT static: the parallel root probe's workers propagate on
-  // their own private HighsDomain copies concurrently, and
+  // their own private VariableDomain copies concurrently, and
   // propagate() is not re-entrant on a single domain, so one buffer per
   // domain is safe. (perf measurements: docs/internal/misc.md)
   if (changedboundbuf_.size() < changedboundsize)
@@ -3110,7 +3110,7 @@ bool HighsDomain::propagate() {
   return true;
 }
 
-double HighsDomain::getColLowerPos(HighsInt col, HighsInt stackpos,
+double VariableDomain::getColLowerPos(HighsInt col, HighsInt stackpos,
                                    HighsInt& pos) const {
   double lb = col_lower_[col];
   pos = colLowerPos_[col];
@@ -3121,7 +3121,7 @@ double HighsDomain::getColLowerPos(HighsInt col, HighsInt stackpos,
   return lb;
 }
 
-double HighsDomain::getColUpperPos(HighsInt col, HighsInt stackpos,
+double VariableDomain::getColUpperPos(HighsInt col, HighsInt stackpos,
                                    HighsInt& pos) const {
   double ub = col_upper_[col];
   pos = colUpperPos_[col];
@@ -3132,8 +3132,8 @@ double HighsDomain::getColUpperPos(HighsInt col, HighsInt stackpos,
   return ub;
 }
 
-void HighsDomain::conflictAnalysis(HighsConflictPool& conflictPool,
-                                   HighsDomain& globaldom,
+void VariableDomain::conflictAnalysis(HighsConflictPool& conflictPool,
+                                   VariableDomain& globaldom,
                                    HighsPseudocost& pseudocost) {
   // Complementarity branchings are disjunctions over PAIRS of variables
   // (ub(s)=0 OR ub(lambda)=0); the conflict machinery assumes the negation of
@@ -3155,11 +3155,11 @@ void HighsDomain::conflictAnalysis(HighsConflictPool& conflictPool,
   conflictSet.conflictAnalysis(conflictPool, pseudocost);
 }
 
-void HighsDomain::conflictAnalysis(const HighsInt* proofinds,
+void VariableDomain::conflictAnalysis(const HighsInt* proofinds,
                                    const double* proofvals, HighsInt prooflen,
                                    double proofrhs,
                                    HighsConflictPool& conflictPool,
-                                   HighsDomain& globaldom,
+                                   VariableDomain& globaldom,
                                    HighsPseudocost& pseudocost) {
   // Complementarity branchings are disjunctions over PAIRS of variables
   // (ub(s)=0 OR ub(lambda)=0); the conflict machinery assumes the negation of
@@ -3181,10 +3181,10 @@ void HighsDomain::conflictAnalysis(const HighsInt* proofinds,
                                conflictPool, pseudocost);
 }
 
-void HighsDomain::conflictAnalyzeReconvergence(
+void VariableDomain::conflictAnalyzeReconvergence(
     const HighsDomainChange& domchg, const HighsInt* proofinds,
     const double* proofvals, HighsInt prooflen, double proofrhs,
-    HighsConflictPool& conflictPool, HighsDomain& globaldom,
+    HighsConflictPool& conflictPool, VariableDomain& globaldom,
     HighsPseudocost& pseudocost) {
   // Complementarity branchings are disjunctions over PAIRS of variables
   // (ub(s)=0 OR ub(lambda)=0); the conflict machinery assumes the negation of
@@ -3238,7 +3238,7 @@ void HighsDomain::conflictAnalyzeReconvergence(
                                    domchg);
 }
 
-void HighsDomain::tightenCoefficients(HighsInt* inds, double* vals,
+void VariableDomain::tightenCoefficients(HighsInt* inds, double* vals,
                                       HighsInt len, double& rhs) const {
   HighsCDouble maxactivity = 0;
 
@@ -3287,7 +3287,7 @@ void HighsDomain::tightenCoefficients(HighsInt* inds, double* vals,
   }
 }
 
-double HighsDomain::getMinCutActivity(const HighsCutPool& cutpool,
+double VariableDomain::getMinCutActivity(const HighsCutPool& cutpool,
                                       HighsInt cut) const {
   for (auto& cutpoolprop : cutpoolpropagation) {
     if (cutpoolprop.cutpool == &cutpool) {
@@ -3304,7 +3304,7 @@ double HighsDomain::getMinCutActivity(const HighsCutPool& cutpool,
   return -kHighsInf;
 }
 
-HighsDomainChange HighsDomain::flip(const HighsDomainChange& domchg) const {
+HighsDomainChange VariableDomain::flip(const HighsDomainChange& domchg) const {
   if (domchg.boundtype == HighsBoundType::kLower) {
     HighsDomainChange flipped{domchg.boundval - mipsolver->mipdata_->feastol,
                               domchg.column, HighsBoundType::kUpper};
@@ -3320,10 +3320,10 @@ HighsDomainChange HighsDomain::flip(const HighsDomainChange& domchg) const {
   }
 }
 
-double HighsDomain::feastol() const { return mipsolver->mipdata_->feastol; }
+double VariableDomain::feastol() const { return mipsolver->mipdata_->feastol; }
 
-HighsDomain::ConflictSet::ConflictSet(HighsDomain& localdom_,
-                                      const HighsDomain& globaldom_)
+VariableDomain::ConflictSet::ConflictSet(VariableDomain& localdom_,
+                                      const VariableDomain& globaldom_)
     : localdom(localdom_),
       globaldom(globaldom_),
       reasonSideFrontier(),
@@ -3337,7 +3337,7 @@ static inline double computePrio(double val, double bound, double globalbound,
                    static_cast<double>(1 + numnodes));
 }
 
-bool HighsDomain::ConflictSet::explainBoundChangeGeq(
+bool VariableDomain::ConflictSet::explainBoundChangeGeq(
     const std::set<LocalDomChg>& currentFrontier, const LocalDomChg& domchg,
     const HighsInt* inds, const double* vals, HighsInt len, double rhs,
     double maxAct) {
@@ -3449,7 +3449,7 @@ bool HighsDomain::ConflictSet::explainBoundChangeGeq(
   return resolveLinearGeq(M, Mupper, vals);
 }
 
-bool HighsDomain::ConflictSet::explainBoundChangeLeq(
+bool VariableDomain::ConflictSet::explainBoundChangeLeq(
     const std::set<LocalDomChg>& currentFrontier, const LocalDomChg& domchg,
     const HighsInt* inds, const double* vals, HighsInt len, double rhs,
     double minAct) {
@@ -3562,7 +3562,7 @@ bool HighsDomain::ConflictSet::explainBoundChangeLeq(
   return resolveLinearLeq(M, Mlower, vals);
 }
 
-bool HighsDomain::ConflictSet::resolveLinearGeq(HighsCDouble M, double Mupper,
+bool VariableDomain::ConflictSet::resolveLinearGeq(HighsCDouble M, double Mupper,
                                                 const double* vals) {
   resolvedDomainChanges.clear();
   double covered = double(M - Mupper);
@@ -3673,7 +3673,7 @@ bool HighsDomain::ConflictSet::resolveLinearGeq(HighsCDouble M, double Mupper,
   return true;
 }
 
-bool HighsDomain::ConflictSet::resolveLinearLeq(HighsCDouble M, double Mlower,
+bool VariableDomain::ConflictSet::resolveLinearLeq(HighsCDouble M, double Mlower,
                                                 const double* vals) {
   resolvedDomainChanges.clear();
   double covered = double(M - Mlower);
@@ -3788,7 +3788,7 @@ bool HighsDomain::ConflictSet::resolveLinearLeq(HighsCDouble M, double Mlower,
   return true;
 }
 
-bool HighsDomain::ConflictSet::explainInfeasibility() {
+bool VariableDomain::ConflictSet::explainInfeasibility() {
   switch (localdom.infeasible_reason.type) {
     case Reason::kUnknown:
     case Reason::kBranching:
@@ -3920,7 +3920,7 @@ bool HighsDomain::ConflictSet::explainInfeasibility() {
   }
 }
 
-bool HighsDomain::ConflictSet::explainInfeasibilityConflict(
+bool VariableDomain::ConflictSet::explainInfeasibilityConflict(
     const HighsDomainChange* conflict, HighsInt len) {
   resolvedDomainChanges.clear();
   for (HighsInt i = 0; i < len; ++i) {
@@ -3949,7 +3949,7 @@ bool HighsDomain::ConflictSet::explainInfeasibilityConflict(
   return true;
 }
 
-bool HighsDomain::ConflictSet::explainInfeasibilityGeq(const HighsInt* inds,
+bool VariableDomain::ConflictSet::explainInfeasibilityGeq(const HighsInt* inds,
                                                        const double* vals,
                                                        HighsInt len, double rhs,
                                                        double maxAct) {
@@ -3996,7 +3996,7 @@ bool HighsDomain::ConflictSet::explainInfeasibilityGeq(const HighsInt* inds,
   return resolveLinearGeq(maxAct, Mupper, vals);
 }
 
-bool HighsDomain::ConflictSet::explainInfeasibilityLeq(const HighsInt* inds,
+bool VariableDomain::ConflictSet::explainInfeasibilityLeq(const HighsInt* inds,
                                                        const double* vals,
                                                        HighsInt len, double rhs,
                                                        double minAct) {
@@ -4042,7 +4042,7 @@ bool HighsDomain::ConflictSet::explainInfeasibilityLeq(const HighsInt* inds,
   return resolveLinearLeq(minAct, Mlower, vals);
 }
 
-bool HighsDomain::ConflictSet::explainBoundChange(
+bool VariableDomain::ConflictSet::explainBoundChange(
     const std::set<LocalDomChg>& currentFrontier, LocalDomChg domchg) {
   switch (localdom.domchgreason_[domchg.pos].type) {
     case Reason::kUnknown:
@@ -4173,7 +4173,7 @@ bool HighsDomain::ConflictSet::explainBoundChange(
   return false;
 }
 
-bool HighsDomain::ConflictSet::explainBoundChangeConflict(
+bool VariableDomain::ConflictSet::explainBoundChangeConflict(
     const LocalDomChg& locdomchg, const HighsDomainChange* conflict,
     HighsInt len) {
   resolvedDomainChanges.clear();
@@ -4222,7 +4222,7 @@ bool HighsDomain::ConflictSet::explainBoundChangeConflict(
   return foundDomchg;
 }
 
-void HighsDomain::ConflictSet::pushQueue(
+void VariableDomain::ConflictSet::pushQueue(
     std::set<LocalDomChg>::iterator domchg) {
   resolveQueue.emplace_back(domchg);
   std::push_heap(
@@ -4231,8 +4231,8 @@ void HighsDomain::ConflictSet::pushQueue(
          const std::set<LocalDomChg>::iterator& b) { return a->pos < b->pos; });
 }
 
-std::set<HighsDomain::ConflictSet::LocalDomChg>::iterator
-HighsDomain::ConflictSet::popQueue() {
+std::set<VariableDomain::ConflictSet::LocalDomChg>::iterator
+VariableDomain::ConflictSet::popQueue() {
   assert(!resolveQueue.empty());
   std::pop_heap(
       resolveQueue.begin(), resolveQueue.end(),
@@ -4243,13 +4243,13 @@ HighsDomain::ConflictSet::popQueue() {
   return elem;
 }
 
-void HighsDomain::ConflictSet::clearQueue() { resolveQueue.clear(); }
+void VariableDomain::ConflictSet::clearQueue() { resolveQueue.clear(); }
 
-HighsInt HighsDomain::ConflictSet::queueSize() const {
+HighsInt VariableDomain::ConflictSet::queueSize() const {
   return resolveQueue.size();
 }
 
-bool HighsDomain::ConflictSet::resolvable(HighsInt domChgPos) const {
+bool VariableDomain::ConflictSet::resolvable(HighsInt domChgPos) const {
   assert(domChgPos >= 0);
   assert(domChgPos < (HighsInt)localdom.domchgreason_.size());
   // printf("domchgPos: %d\n", domChgPos);
@@ -4263,7 +4263,7 @@ bool HighsDomain::ConflictSet::resolvable(HighsInt domChgPos) const {
   }
 }
 
-HighsInt HighsDomain::ConflictSet::resolveDepth(std::set<LocalDomChg>& frontier,
+HighsInt VariableDomain::ConflictSet::resolveDepth(std::set<LocalDomChg>& frontier,
                                                 HighsInt depthLevel,
                                                 HighsInt stopSize,
                                                 HighsPseudocost& pseudocost,
@@ -4325,8 +4325,8 @@ HighsInt HighsDomain::ConflictSet::resolveDepth(std::set<LocalDomChg>& frontier,
   return numResolved;
 }
 
-std::pair<std::set<HighsDomain::ConflictSet::LocalDomChg>::iterator, bool>
-HighsDomain::ConflictSet::insertIntoFrontier(std::set<LocalDomChg>& frontier,
+std::pair<std::set<VariableDomain::ConflictSet::LocalDomChg>::iterator, bool>
+VariableDomain::ConflictSet::insertIntoFrontier(std::set<LocalDomChg>& frontier,
                                              const LocalDomChg& locdomchg) {
   // the frontier is ordered by stack position only, so if an entry for the
   // same position already exists, keep the stronger of the two relaxed bounds
@@ -4341,7 +4341,7 @@ HighsDomain::ConflictSet::insertIntoFrontier(std::set<LocalDomChg>& frontier,
   return insertResult;
 }
 
-HighsInt HighsDomain::ConflictSet::computeCuts(HighsInt depthLevel,
+HighsInt VariableDomain::ConflictSet::computeCuts(HighsInt depthLevel,
                                                HighsConflictPool& conflictPool,
                                                HighsPseudocost& pseudocost) {
   HighsInt numResolved = resolveDepth(
@@ -4383,7 +4383,7 @@ HighsInt HighsDomain::ConflictSet::computeCuts(HighsInt depthLevel,
   return numConflicts;
 }
 
-void HighsDomain::ConflictSet::conflictAnalysis(HighsConflictPool& conflictPool,
+void VariableDomain::ConflictSet::conflictAnalysis(HighsConflictPool& conflictPool,
                                                 HighsPseudocost& pseudocost) {
   resolvedDomainChanges.reserve(localdom.domchgstack_.size());
 
@@ -4448,7 +4448,7 @@ void HighsDomain::ConflictSet::conflictAnalysis(HighsConflictPool& conflictPool,
     conflictPool.addConflictCut(localdom, reasonSideFrontier);
 }
 
-void HighsDomain::ConflictSet::conflictAnalysis(const HighsInt* proofinds,
+void VariableDomain::ConflictSet::conflictAnalysis(const HighsInt* proofinds,
                                                 const double* proofvals,
                                                 HighsInt prooflen,
                                                 double proofrhs,

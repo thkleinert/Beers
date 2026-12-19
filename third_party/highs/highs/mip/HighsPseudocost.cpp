@@ -7,9 +7,9 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 #include "mip/HighsPseudocost.h"
 
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
-HighsPseudocost::HighsPseudocost(const HighsMipSolver& mipsolver)
+HighsPseudocost::HighsPseudocost(const BranchAndBound& mipsolver)
     : pseudocostup(mipsolver.numCol()),
       pseudocostdown(mipsolver.numCol()),
       nsamplesup(mipsolver.numCol()),

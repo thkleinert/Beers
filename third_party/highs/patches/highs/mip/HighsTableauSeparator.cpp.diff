@@ -8,7 +8,7 @@
 -  if (!lpSolver.hasInvert()) return;
 +  if (!lpRelaxation.hasFactorization()) return;
  
-   const HighsMipSolver& mip = lpRelaxation.getMipSolver();
+   const BranchAndBound& mip = lpRelaxation.getMipSolver();
    if (cutpool.getNumAvailableCuts() > mip.options_mip_->mip_pool_soft_limit)
      return;
  
@@ -23,7 +23,7 @@
    std::vector<double> baseRowVals;
  
 -  const HighsSolution& lpSolution = lpRelaxation.getSolution();
-+  const HighsLpRelaxation::Solution lpSolution = lpRelaxation.getSolution();
++  const LpRelaxation::Solution lpSolution = lpRelaxation.getSolution();
  
    std::vector<FractionalInteger> fractionalBasisvars;
    fractionalBasisvars.reserve(numRow);

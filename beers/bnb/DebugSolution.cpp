@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/mip/HighsDebugSol.cpp; modified for Beers.
-#include "beers/bnb/HighsDebugSol.h"
+#include "beers/bnb/DebugSolution.h"
 
 #ifdef HIGHS_DEBUGSOL
 
@@ -16,20 +16,20 @@
 
 #include "io/FilereaderMps.h"
 #include "lp_data/HighsLpUtils.h"
-#include "beers/bnb/HighsDomain.h"
-#include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/VariableDomain.h"
+#include "beers/bnb/LpRelaxation.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "beers/util/env_flag.hpp"
 
-HighsDebugSol::HighsDebugSol(HighsMipSolver& mipsolver)
+DebugSolution::DebugSolution(BranchAndBound& mipsolver)
     : debugSolActive(false) {
   this->mipsolver = &mipsolver;
   debugSolObjective = -kHighsInf;
   debugSolActive = false;
 }
 
-void HighsDebugSol::activate() {
+void DebugSolution::activate() {
   // `mip_debug_solution_file` is a HiGHS option, and the fork's own
   // `beers` driver has no plumbing to set one, so the instrument was
   // unreachable from the binary this fork is actually developed against.
@@ -249,7 +249,7 @@ void HighsDebugSol::activate() {
   }
 }
 
-void HighsDebugSol::shrink(const std::vector<HighsInt>& newColIndex) {
+void DebugSolution::shrink(const std::vector<HighsInt>& newColIndex) {
   // Remap whenever a debug solution has been LOADED, not merely while it is
   // active: performRestart deactivates the instrument for the whole restart
   // presolve, and a shrink inside that window (model column removed by the
@@ -276,7 +276,7 @@ void HighsDebugSol::shrink(const std::vector<HighsInt>& newColIndex) {
   debugSolRowActivity.clear();
 }
 
-void HighsDebugSol::registerDomain(const HighsDomain& domain) {
+void DebugSolution::registerDomain(const VariableDomain& domain) {
   conflictingBounds.emplace(&domain, std::multiset<HighsDomainChange>());
 
   if (!debugSolActive) return;
@@ -305,14 +305,14 @@ void HighsDebugSol::registerDomain(const HighsDomain& domain) {
   }
 }
 
-void HighsDebugSol::newIncumbentFound() {
+void DebugSolution::newIncumbentFound() {
   if (debugSolActive && debugSolObjective > mipsolver->mipdata_->upper_limit) {
     printf("debug sol inactive\n");
     debugSolActive = false;
   }
 }
 
-void HighsDebugSol::boundChangeAdded(const HighsDomain& domain,
+void DebugSolution::boundChangeAdded(const VariableDomain& domain,
                                      const HighsDomainChange& domchg,
                                      bool branching) {
   if (!debugSolActive) return;
@@ -376,7 +376,7 @@ void HighsDebugSol::boundChangeAdded(const HighsDomain& domain,
   assert(false);
 }
 
-void HighsDebugSol::boundChangeRemoved(const HighsDomain& domain,
+void DebugSolution::boundChangeRemoved(const VariableDomain& domain,
                                        const HighsDomainChange& domchg) {
   if (!debugSolActive) return;
 
@@ -391,7 +391,7 @@ void HighsDebugSol::boundChangeRemoved(const HighsDomain& domain,
     conflictingBounds[&domain].erase(i);
 }
 
-void HighsDebugSol::checkCut(const HighsInt* Rindex, const double* Rvalue,
+void DebugSolution::checkCut(const HighsInt* Rindex, const double* Rvalue,
                              HighsInt Rlen, double rhs) {
   if (!debugSolActive) return;
 
@@ -403,7 +403,7 @@ void HighsDebugSol::checkCut(const HighsInt* Rindex, const double* Rvalue,
   assert(violation <= mipsolver->mipdata_->feastol);
 }
 
-void HighsDebugSol::checkRowAggregation(const HighsLpRelaxation& lprelax,
+void DebugSolution::checkRowAggregation(const LpRelaxation& lprelax,
                                         const HighsInt* Rindex,
                                         const double* Rvalue, HighsInt Rlen) {
   if (!debugSolActive) return;
@@ -412,7 +412,7 @@ void HighsDebugSol::checkRowAggregation(const HighsLpRelaxation& lprelax,
   // included), from the zero-copy matrix view, column by column as
   // calculateRowValuesQuad accumulates them.
   const HighsInt num_col = lprelax.numCols();
-  const HighsLpRelaxation::MatrixView a = lprelax.getMatrixView();
+  const LpRelaxation::MatrixView a = lprelax.getMatrixView();
   std::vector<HighsCDouble> row_value(lprelax.numRows(), 0.0);
   for (HighsInt col = 0; col < num_col; ++col)
     for (HighsInt k = a.start[col]; k < a.start[col + 1]; ++k)
@@ -429,7 +429,7 @@ void HighsDebugSol::checkRowAggregation(const HighsLpRelaxation& lprelax,
   assert(viol <= mipsolver->mipdata_->feastol);
 }
 
-void HighsDebugSol::checkRow(const HighsInt* Rindex, const double* Rvalue,
+void DebugSolution::checkRow(const HighsInt* Rindex, const double* Rvalue,
                              HighsInt Rlen, double Rlower, double Rupper) {
   if (!debugSolActive) return;
 
@@ -442,13 +442,13 @@ void HighsDebugSol::checkRow(const HighsInt* Rindex, const double* Rvalue,
   assert(activity + mipsolver->mipdata_->feastol >= Rlower);
 }
 
-void HighsDebugSol::resetDomain(const HighsDomain& domain) {
+void DebugSolution::resetDomain(const VariableDomain& domain) {
   if (conflictingBounds.count(&domain) == 0) return;
 
   conflictingBounds[&domain].clear();
 }
 
-void HighsDebugSol::nodePruned(const HighsDomain& localdomain) {
+void DebugSolution::nodePruned(const VariableDomain& localdomain) {
   if (!debugSolActive) return;
 
   if (conflictingBounds.count(&localdomain) == 0) return;
@@ -461,7 +461,7 @@ void HighsDebugSol::nodePruned(const HighsDomain& localdomain) {
   assert(!conflictingBounds[&localdomain].empty());
 }
 
-void HighsDebugSol::checkClique(const HighsCliqueTable::CliqueVar* clq,
+void DebugSolution::checkClique(const HighsCliqueTable::CliqueVar* clq,
                                 HighsInt clqlen) {
   if (!debugSolActive) return;
 
@@ -473,7 +473,7 @@ void HighsDebugSol::checkClique(const HighsCliqueTable::CliqueVar* clq,
   assert(violation <= 0);
 }
 
-void HighsDebugSol::checkVub(HighsInt col, HighsInt vubcol, double vubcoef,
+void DebugSolution::checkVub(HighsInt col, HighsInt vubcol, double vubcoef,
                              double vubconstant) const {
   if (!debugSolActive || std::abs(vubcoef) == kHighsInf) return;
 
@@ -481,7 +481,7 @@ void HighsDebugSol::checkVub(HighsInt col, HighsInt vubcol, double vubcoef,
                                    mipsolver->mipdata_->feastol);
 }
 
-void HighsDebugSol::checkVlb(HighsInt col, HighsInt vlbcol, double vlbcoef,
+void DebugSolution::checkVlb(HighsInt col, HighsInt vlbcol, double vlbcoef,
                              double vlbconstant) const {
   if (!debugSolActive || std::abs(vlbcoef) == kHighsInf) return;
 
@@ -489,13 +489,13 @@ void HighsDebugSol::checkVlb(HighsInt col, HighsInt vlbcol, double vlbcoef,
                                    mipsolver->mipdata_->feastol);
 }
 
-void HighsDebugSol::checkConflictReasonFrontier(
-    const std::set<HighsDomain::ConflictSet::LocalDomChg>& reasonSideFrontier,
+void DebugSolution::checkConflictReasonFrontier(
+    const std::set<VariableDomain::ConflictSet::LocalDomChg>& reasonSideFrontier,
     const std::vector<HighsDomainChange>& domchgstack) const {
   if (!debugSolActive) return;
 
   HighsInt numActiveBoundChgs = 0;
-  for (const HighsDomain::ConflictSet::LocalDomChg& domchg :
+  for (const VariableDomain::ConflictSet::LocalDomChg& domchg :
        reasonSideFrontier) {
     // defensive: a row-bound entry carries a row index in .column
     if (domchg.domchg.isRow) continue;
@@ -515,15 +515,15 @@ void HighsDebugSol::checkConflictReasonFrontier(
   assert(numActiveBoundChgs < (HighsInt)reasonSideFrontier.size());
 }
 
-void HighsDebugSol::checkConflictReconvergenceFrontier(
-    const std::set<HighsDomain::ConflictSet::LocalDomChg>&
+void DebugSolution::checkConflictReconvergenceFrontier(
+    const std::set<VariableDomain::ConflictSet::LocalDomChg>&
         reconvergenceFrontier,
-    const HighsDomain::ConflictSet::LocalDomChg& reconvDomchg,
+    const VariableDomain::ConflictSet::LocalDomChg& reconvDomchg,
     const std::vector<HighsDomainChange>& domchgstack) const {
   if (!debugSolActive) return;
 
   HighsInt numActiveBoundChgs = 0;
-  for (const HighsDomain::ConflictSet::LocalDomChg& domchg :
+  for (const VariableDomain::ConflictSet::LocalDomChg& domchg :
        reconvergenceFrontier) {
     // defensive: a row-bound entry carries a row index in .column
     if (domchg.domchg.isRow) continue;

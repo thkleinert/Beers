@@ -14,7 +14,7 @@ no integer column was selected.
 ## 1. What a policy does, and what it does not
 
 At a node where every integer is integral but some complementarity pairs are violated,
-`HighsSearch::branch()` calls the **engine** (`HighsSearch::complementarityBranch`). The
+`NodeSearch::branch()` calls the **engine** (`NodeSearch::complementarityBranch`). The
 engine:
 
 0. asks the **branching-point strategy** which point to build the candidates from: the
@@ -62,7 +62,7 @@ Each `ComplBranchCandidate` carries:
 - `pin_flipped`: whether the engine flipped the pin side.
 - The local bounds of the primal side (column or row) and of the dual column.
 
-**Stay inside the context.** Its `const` is shallow: `HighsDomain` and `HighsPseudocost`
+**Stay inside the context.** Its `const` is shallow: `VariableDomain` and `HighsPseudocost`
 hold pointers back into the solver. Reaching the global domain, the incumbent or the
 pools through them is outside the contract. In the parallel tree it is also an
 unsynchronised read of state other workers write.
@@ -122,7 +122,7 @@ Notes on the example:
   public, so a rule can be "built-in X with a different scorer" in a few lines.
   `ComplBranchingScoredPolicy` composes them.
 - **State.** A policy object may keep state (counters, per-pair history). One instance
-  exists per `HighsSearch`, which means per worker and per heuristic dive. It is created
+  exists per `NodeSearch`, which means per worker and per heuristic dive. It is created
   on the first pair branch and discarded on every restart, because restarts re-presolve
   and renumber pairs. It is never shared between threads, so its own members need no
   locking.
@@ -169,7 +169,7 @@ Prefer this over a static registrar object inside the library: when `libbeers` i
 as a static library, the linker drops an object file that nothing references, and a
 registrar in it would never run. The `registry()` table cannot be dropped.
 
-Neither way touches `HighsSearch`.
+Neither way touches `NodeSearch`.
 
 ## 5. Selecting it
 
@@ -289,7 +289,7 @@ rest:
 
 The strategy reaches the LP only through `ComplBranchPointLp`, which the engine
 implements over the node relaxation's joint LP (`JointLpPointService`,
-`HighsLpRelaxation::faceCanonicalPoint`). A node relaxation without a joint LP
+`LpRelaxation::faceCanonicalPoint`). A node relaxation without a joint LP
 ([node_relaxation.md](node_relaxation.md)) gives the strategy no LP service, and the strategy
 proposes the node point. The face
 LP is an LP on its own solver object built with the MIP's node-LP engine options (`BeersObjectLp::setUpRouted`). Every solve carries the MIP's remaining time, the
@@ -316,7 +316,7 @@ the identified face, not uniqueness.
 
 **Writing one.** Register a factory with `ComplementarityBranchingPointRegistry::
 registerStrategy(name, description, factory)` (same naming rules as policies; the built-ins
-cannot be replaced) and select it by name. One instance exists per `HighsSearch`, alongside
+cannot be replaced) and select it by name. One instance exists per `NodeSearch`, alongside
 the policy. A strategy's per-solve state belongs in `ctx.solve_state`, which every search of
 the solve shares. The searches of the parallel tree (the default at `-j >= 2`) run
 concurrently, so a strategy reads and writes that state only while holding
@@ -324,7 +324,7 @@ concurrently, so a strategy reads and writes that state only while holding
 reach an eligible branching node decides (at `-j 1` and in the async tree's serial pre-phase
 that node is fixed; between racing workers it depends on timing, like the async tree itself).
 Statistics are the engine's: `outcome()` is informative only, and the face-LP counters are
-tallied per node and summed per solve (`HighsMipSolverData::compl_branch_point_stats_`). `beers/check/TestComplementarityBranching.cpp` (`compl-branching-point-*`)
+tallied per node and summed per solve (`BranchAndBoundData::compl_branch_point_stats_`). `beers/check/TestComplementarityBranching.cpp` (`compl-branching-point-*`)
 wraps the built-ins to check activation, the point the policy sees, and the fallbacks: a
 wrong-size point, a non-finite point, a false "resolves every pair" claim and a failing
 (unbounded) face LP.

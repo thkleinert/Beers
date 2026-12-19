@@ -24,9 +24,9 @@
 #include "beers/bnb/ComplProbeSettings.h"
 #include "beers/bnb/ProbeSideThread.h"
 #include "beers/util/det_effort.hpp"
-#include "beers/bnb/HighsDomain.h"
-#include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/VariableDomain.h"
+#include "beers/bnb/LpRelaxation.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 namespace beers {
 namespace bnb {
@@ -82,7 +82,7 @@ constexpr double kProbeTailMin = 2.0;
 // pause, a converging retry resets it.  Probe time -39 %, outcomes unchanged.
 constexpr int kProbeCapout = 3;
 // Work budget of the propagation-only sweep over ALL pairs that runs before
-// any LP work (classic probing), in HighsDomain::getPropWork units,
+// any LP work (classic probing), in VariableDomain::getPropWork units,
 // deterministic (~2-7 s of sweep at the 70-240 M units/s calibrated
 // 2026-09-14).  Its per-eval cost is propagation, which the LP-tick effort
 // meter does not see: neos-4722843-widden spent 111 s on 50k evals at 2 ms
@@ -132,8 +132,8 @@ ProbeValueVerdict probeValueVerdict(const ProbeValueVerdictInput& in) {
   return out;
 }
 
-ProbePass::ProbePass(HighsMipSolverData& mipdata, HighsDomain& dom,
-                     HighsLpRelaxation* lp, double cutoff,
+ProbePass::ProbePass(BranchAndBoundData& mipdata, VariableDomain& dom,
+                     LpRelaxation* lp, double cutoff,
                      const std::vector<size_t>& order, size_t stall_limit,
                      std::atomic<bool>& cancel,
                      std::vector<HighsDomainChange>& out,
@@ -229,7 +229,7 @@ void ProbePass::warmBaseLp() {
   const int64_t census_it0 = lp->getNumLpIterations();
   const auto census_t0 = std::chrono::steady_clock::now();
   census_e0 = lp->effort();
-  HighsLpRelaxation::Status wst =
+  LpRelaxation::Status wst =
       lp->resolveLp(&dom);  // warm the LP against the capped base domain
   warm_status = wst;
   if (census)
@@ -242,7 +242,7 @@ void ProbePass::warmBaseLp() {
   // The probe route: the pass base becomes the engine checkpoint
   // every forced side starts from.
   lp->beersLpProbeResetCheckpoint();
-  if (wst == HighsLpRelaxation::Status::kOptimal) lp->beersLpProbeCheckpoint();
+  if (wst == LpRelaxation::Status::kOptimal) lp->beersLpProbeCheckpoint();
   if (probeEnv().trace)
     fprintf(stderr,
             "[probe] warm: rows=%d st=%d dualfeas=%d obj=%.6g cutoff=%.6g\n",
@@ -318,7 +318,7 @@ void ProbePass::redcostFixAtPassBase() {
     const int64_t census_it0 = lp->getNumLpIterations();
     const auto census_t0 = std::chrono::steady_clock::now();
     census_e0 = lp->effort();
-    HighsLpRelaxation::Status st = lp->resolveLp(&dom);
+    LpRelaxation::Status st = lp->resolveLp(&dom);
     if (census)
       logCensusSolve(lp, "base", st, lp->getNumLpIterations() - census_it0,
                      std::chrono::duration<double>(
@@ -327,7 +327,7 @@ void ProbePass::redcostFixAtPassBase() {
                      lp->unscaledDualFeasible(st) ? lp->getObjective()
                                                   : -kHighsInf,
                      false);
-    if (st == HighsLpRelaxation::Status::kOptimal) {
+    if (st == LpRelaxation::Status::kOptimal) {
       lp->beersLpProbeCheckpoint();
       value_base_z = lp->getObjective();
     }
@@ -345,12 +345,12 @@ void ProbePass::runPreSniff() {
   // main LP's column bounds are then re-synced from the domain (the
   // copy's flushDomain consumed the change lists, including the sniff's
   // decisions).
-  HighsLpRelaxation* main_lp = lp;
+  LpRelaxation* main_lp = lp;
   // Declared before sniff_lp so it outlives the copy that uses it.
   std::unique_ptr<HighsProfiling> sniff_prof;
-  std::unique_ptr<HighsLpRelaxation> sniff_lp;
+  std::unique_ptr<LpRelaxation> sniff_lp;
   {
-    sniff_lp.reset(new HighsLpRelaxation(*lp));
+    sniff_lp.reset(new LpRelaxation(*lp));
     sniff_lp->setWorkTally(lp->workTally());
     // A side worker's copy inherits side-thread mode (copy constructor)
     // and gets a private profiler: binding a profiler to a Highs object
@@ -386,7 +386,7 @@ void ProbePass::runPreSniff() {
       const auto census_t0 = std::chrono::steady_clock::now();
       census_e0 = lp->effort();
       lp->setBeersLpProbeContext(true);
-      const HighsLpRelaxation::Status st = lp->resolveLp(&dom);
+      const LpRelaxation::Status st = lp->resolveLp(&dom);
       if (census)
         logCensusSolve(lp, "sniffwarm", st,
                        lp->getNumLpIterations() - census_it0,
@@ -397,7 +397,7 @@ void ProbePass::runPreSniff() {
                                                     : -kHighsInf,
                        false);
       lp->beersLpProbeResetCheckpoint();
-      if (st == HighsLpRelaxation::Status::kOptimal)
+      if (st == LpRelaxation::Status::kOptimal)
         lp->beersLpProbeCheckpoint();
     }
   }
@@ -553,11 +553,11 @@ bool ProbePass::pastDeadline() {
   return deadline < kHighsInf && mipsolver.timer_.read() >= deadline;
 }
 
-// One PROBELP line: kind, HighsLpRelaxation status, LP status, iterations,
+// One PROBELP line: kind, LpRelaxation status, LP status, iterations,
 // wall, the bound it gave (z), refuted, dual proof harvested, engine
 // outcome (0 native, 1 engine, -1 declined, 2 routed but not shaped).
-void ProbePass::logCensusSolve(HighsLpRelaxation* l, const char* kind,
-                               HighsLpRelaxation::Status st, int64_t iters,
+void ProbePass::logCensusSolve(LpRelaxation* l, const char* kind,
+                               LpRelaxation::Status st, int64_t iters,
                                double secs, double z, bool proof) {
   if (!census) return;
   ++census_solves;
@@ -596,8 +596,8 @@ double ProbePass::gateElapsed() {
   return futilityElapsed() - gate_excluded_effort;
 }
 
-bool ProbePass::lpGenuineOptimal(HighsLpRelaxation::Status st) {
-  if (st != HighsLpRelaxation::Status::kOptimal) return false;
+bool ProbePass::lpGenuineOptimal(LpRelaxation::Status st) {
+  if (st != LpRelaxation::Status::kOptimal) return false;
   LpSolveResult info;
   return lp->currentSolveState(info) &&
          info.max_primal_infeasibility <= mipdata.feastol &&
@@ -626,7 +626,7 @@ double ProbePass::evalSide(const HighsDomainChange& force, bool lp_allowed) {
   const size_t stack0 = dom.getDomainChangeStack().size();
   {
     const double tc0 = trace_time ? mipsolver.timer_.read() : 0.0;
-    dom.changeBound(force, HighsDomain::Reason::branching());
+    dom.changeBound(force, VariableDomain::Reason::branching());
     if (trace_time) dbg_t_chg += mipsolver.timer_.read() - tc0;
   }
   if (!dom.infeasible() && eval_prop) {
@@ -672,7 +672,7 @@ void ProbePass::resolveBaseIfDue(bool lp_allowed) {
     lp->beersLpProbeRestore();
     const HighsInt pass_cap = lp->iterationLimit();
     lp->setIterationLimit(std::max<HighsInt>(rebase_cap, pass_cap));
-    const HighsLpRelaxation::Status st = lp->resolveLp(&dom);
+    const LpRelaxation::Status st = lp->resolveLp(&dom);
     lp->setIterationLimit(pass_cap);
     lp_dirty = false;
     if (census)
@@ -688,7 +688,7 @@ void ProbePass::resolveBaseIfDue(bool lp_allowed) {
     if (value_gate) {
       const double z = lp->getObjective();
       ProbeValueVerdictInput in;
-      in.optimal = st == HighsLpRelaxation::Status::kOptimal;
+      in.optimal = st == LpRelaxation::Status::kOptimal;
       in.iterations = lp->getNumLpIterations() - rebase_it0;
       in.idle_iterations = (int64_t)probeEnv().value_idle_it;
       in.objective = z;
@@ -705,13 +705,13 @@ void ProbePass::resolveBaseIfDue(bool lp_allowed) {
         batch_cascade = 0;
         batch_nonlp = false;
       }
-      if (st == HighsLpRelaxation::Status::kOptimal) value_base_z = z;
+      if (st == LpRelaxation::Status::kOptimal) value_base_z = z;
       if (v.verdict) {
         rebase_verdict = std::max(rebase_verdict, v.idle ? 0 : 1);
         ++(v.idle ? value_idle_batches : value_eff_batches);
       }
     }
-    if (st == HighsLpRelaxation::Status::kOptimal) {
+    if (st == LpRelaxation::Status::kOptimal) {
       rebase_capouts = 0;
       lp->beersLpProbeCheckpoint();
     } else if (lp->currentLpStatus() == LpStatus::kIterationLimit) {
@@ -736,7 +736,7 @@ double ProbePass::solveForcedSide(const HighsDomainChange& force) {
   if (census) census_e0 = lp->effort();
   lp->beersLpProbeRestore(&dom);
   if (lp->lastProbeChained()) ++chained_sides;
-  HighsLpRelaxation::Status st = lp->resolveLp(&dom);
+  LpRelaxation::Status st = lp->resolveLp(&dom);
   lp->beersLpProbeAfterSolve(st);
   const double census_secs =
       census ? std::chrono::duration<double>(
@@ -760,13 +760,13 @@ double ProbePass::solveForcedSide(const HighsDomainChange& force) {
     dbg_it_total += dit;
     const double o_now = lp->getObjective();
     const bool refuted_now =
-        st == HighsLpRelaxation::Status::kInfeasible ||
+        st == LpRelaxation::Status::kInfeasible ||
         (lp->unscaledDualFeasible(st) && o_now >= cutoff);
     if (refuted_now) dbg_it_ref += dit;
     (refuted_now ? dbg_it_refuted : dbg_it_open).push_back(dit);
     if (dbg_drain_pending) { dbg_it_after_drain += dit; ++dbg_n_after_drain; dbg_drain_pending = false; }
     else dbg_it_other += dit;
-    if (st == HighsLpRelaxation::Status::kError &&
+    if (st == LpRelaxation::Status::kError &&
         lp->currentLpStatus() == LpStatus::kIterationLimit)
       ++dbg_n_capped;
   }
@@ -776,7 +776,7 @@ double ProbePass::solveForcedSide(const HighsDomainChange& force) {
     dbg_minobj = std::min(dbg_minobj, o);
     dbg_maxobj = std::max(dbg_maxobj, o);
   }
-  if (st == HighsLpRelaxation::Status::kInfeasible) {
+  if (st == LpRelaxation::Status::kInfeasible) {
     z = kHighsInf;
     ++dbg_lpref;
     // Harvest the refutation's dual proof (built by run() for the
@@ -824,14 +824,14 @@ double ProbePass::solveForcedSide(const HighsDomainChange& force) {
   return z;
 }
 
-void ProbePass::updateCapoutPause(HighsLpRelaxation::Status st,
+void ProbePass::updateCapoutPause(LpRelaxation::Status st,
                                   double capout_e0) {
   if (capout_k > 0) {
     const bool capped =
-        st == HighsLpRelaxation::Status::kError &&
+        st == LpRelaxation::Status::kError &&
         lp->currentLpStatus() == LpStatus::kIterationLimit;
     const bool lp_refuted =
-        st == HighsLpRelaxation::Status::kInfeasible ||
+        st == LpRelaxation::Status::kInfeasible ||
         (lp->unscaledDualFeasible(st) && lp->getObjective() >= cutoff);
     if (capped) {
       // A retry that caps again (lp_off still set) doubles the pause.
@@ -943,7 +943,7 @@ void ProbePass::applyDecision(const HighsDomainChange& side) {
     share->decisions.push_back(side);
   }
   const size_t dec_stack0 = dom.getDomainChangeStack().size();
-  dom.changeBound(side, HighsDomain::Reason::unspecified());
+  dom.changeBound(side, VariableDomain::Reason::unspecified());
   lp_dirty = true;
   if (!dom.infeasible() && dec_prop > 0 && ++dec_since_prop >= dec_prop) {
     dec_since_prop = 0;
@@ -1003,7 +1003,7 @@ void ProbePass::drainPeerDecisions() {
           dom.row_lower_[d.column] >= d.boundval - mipdata.feastol)
         continue;
     }
-    dom.changeBound(d, HighsDomain::Reason::unspecified());
+    dom.changeBound(d, VariableDomain::Reason::unspecified());
     lp_dirty = true;
     ++dec_since_ckpt;
     dbg_drain_pending = true;

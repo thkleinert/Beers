@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/MipCounters.h
- * @brief Beers tallies of HighsMipSolverData that are only
+ * @brief Beers tallies of BranchAndBoundData that are only
  * incremented and reported: separator cut totals, worker busy time, root
  * timing, repair-LP counters, the addIncumbent profile, the SD template
  * remap's seconds, the
@@ -32,15 +32,15 @@
 #include "beers/bnb/ProbeSideThread.h"
 #include "beers/bnb/SeparationDiagnostics.h"
 #include "beers/bnb/SolveWork.h"
-#include "beers/bnb/HighsNodeQueue.h"
+#include "beers/bnb/NodeQueue.h"
 
-struct HighsMipSolverData;
-class HighsMipWorker;
+struct BranchAndBoundData;
+class TreeWorker;
 
 namespace beers {
 namespace bnb {
 
-// Held once per HighsMipSolverData (its counters_).  No decision reads these
+// Held once per BranchAndBoundData (its counters_).  No decision reads these
 // members; the solving report and the log lines do.  The atomic members are
 // written by the workers of the asynchronous tree.  The tree driver sizes
 // worker_busy_time_
@@ -48,9 +48,9 @@ namespace bnb {
 // are cumulative over the solve.
 struct MipCounters {
   // Aggregate per-separator cut totals: name -> (cuts added, calls).
-  // Filled by HighsSeparation::flushCutStats (root object + per-worker),
-  // reported in HighsMipSolver::cleanupSolve.  Worker destructors flush
-  // into these (see the declaration of counters_ in HighsMipSolverData).
+  // Filled by CutSeparation::flushCutStats (root object + per-worker),
+  // reported in BranchAndBound::cleanupSolve.  Worker destructors flush
+  // into these (see the declaration of counters_ in BranchAndBoundData).
   std::mutex sepa_cut_totals_mutex;
   std::map<std::string, std::pair<int64_t, int64_t>> sepa_cut_totals;
   // Per-separator sub-family breakdown (separator name -> sub-family name ->
@@ -66,7 +66,7 @@ struct MipCounters {
   // Cumulative wall time spent in root reduced-cost tightening
   // (complementarityAddRootRedcost + complementarityPropagateRootRedcost),
   // reported per root evaluation via the [root-timing] block.  The probing
-  // time is compl_probe_.total_time of HighsMipSolverData.
+  // time is compl_probe_.total_time of BranchAndBoundData.
   double compl_redcost_time_ = 0.0;
   // Cumulative wall time in evaluateRootLp (the root LP-evaluation phase,
   // which also contains the compl redcost/probe calls -- subtracted out for
@@ -76,7 +76,7 @@ struct MipCounters {
   double root_sep_time_ = 0.0;
   // The part of compl_redcost_time_ that was accrued INSIDE evaluateRootLp,
   // i.e. the part that root_lp_time_ contains (compl_probe_.
-  // total_time_in_root_lp of HighsMipSolverData is the probe's part).  The
+  // total_time_in_root_lp of BranchAndBoundData is the probe's part).  The
   // report's pure root-LP figure subtracts exactly these, not the totals:
   // complementarityRootProbe also runs from addIncumbent, outside the root
   // LP clock, and subtracting that pass too drove the "(root LP)" row to
@@ -97,7 +97,7 @@ struct MipCounters {
   // on a rebuilt LP), and warm solves redone cold
   int64_t repair_no_basis_ = 0;
   int64_t repair_cold_redo_ = 0;
-  // HighsMipSolverData::addIncumbent's profile for the [clns] line:
+  // BranchAndBoundData::addIncumbent's profile for the [clns] line:
   // improving calls, wall in addIncumbent and in its original-space
   // transform (postsolve, feasibility check, repair LP).  Written by
   // addIncumbent on the solving thread; complementarityLns prints
@@ -113,11 +113,11 @@ struct MipCounters {
   // limit stop (the solving report's "Open nodes" line adds them to
   // `nodequeue`; nodes also counts the stacks the workers dropped at the
   // stop, which hold no storage), and the largest footprint of its queues.
-  HighsNodeQueue::Footprint async_frontier_;
+  NodeQueue::Footprint async_frontier_;
   double async_peak_footprint_bytes_ = 0.0;
   // Whether this solve gathers the node profile (the fields below, down to
   // compl_prop_calls_): BEERS_NODE_PROFILE is set and the tree runs at one
-  // thread (a sub-MIP always does).  Decided once, by HighsMipSolverData's
+  // thread (a sub-MIP always does).  Decided once, by BranchAndBoundData's
   // constructor; nodeProfile() is the gate of every write and of the
   // [node-profile] report.  The fields are plain, so they are written only
   // where one thread does it: a tree at two or more threads gathers
@@ -217,14 +217,14 @@ struct MipCounters {
   std::atomic<int64_t> sdcap_cuts_parallel_{0};
   std::atomic<int64_t> sdcap_cuts_side_workers_{0};
   // The env-gated complementarity separator statistics of this solve and
-  // of its sub-MIPs (HighsMipSolver::separation_diagnostics_), printed
-  // by HighsMipSolver::reportSolveDiagnostics.  Created by HighsMipSolver::
+  // of its sub-MIPs (BranchAndBound::separation_diagnostics_), printed
+  // by BranchAndBound::reportSolveDiagnostics.  Created by BranchAndBound::
   // run unless the solver is a sub-MIP that was handed the object of the
   // solve above it (HighsPrimalHeuristics::solveSubMip), which leaves this
   // empty.
   std::unique_ptr<SeparationDiagnostics> separation_diagnostics;
   // The accounts of the solve's own work W (SolveWork.h; read through
-  // HighsMipSolverData::solveWork).  Cumulative over the solve, restarts
+  // BranchAndBoundData::solveWork).  Cumulative over the solve, restarts
   // included; the threads are stated in SolveWork.h.
   SolveWork solve_work;
 
@@ -291,26 +291,26 @@ struct MipCounters {
 // "The heuristic ledger").  The scope admits the call through the heuristic ledger at its start
 // (MipHeuristicHook::admitHeuristic, MipHeuristicEngine::kStock): the
 // caller runs the heuristic only if admitted().  The grant's cap bounds the
-// call's sub-MIPs (HighsMipWorker::heurCallIterationLimit); when the scope
+// call's sub-MIPs (TreeWorker::heurCallIterationLimit); when the scope
 // ends the call is charged its price -- each sub-MIP's mip_solve_work and
 // every other LP iteration of the call at the same per-iteration rate, in
 // effort seconds (wall seconds in wall mode) -- and booked into `name`'s
 // row of the heuristics report.  A solve without a ledger (a sub-MIP, a
 // PADM block, a solve without the bilevel hook) admits every call and
 // books its row with no account.  The scope is not admitted and books
-// nothing where the stock heuristics do not apply (HighsMipSolverData::
+// nothing where the stock heuristics do not apply (BranchAndBoundData::
 // stockHeuristicsApply), and with the ledger while mip_heuristic_effort is
 // 0.  Out of line in RootPrimal.cpp.
 class StockHeuristicScope {
  public:
-  StockHeuristicScope(HighsMipSolverData& md, HighsMipWorker& worker,
+  StockHeuristicScope(BranchAndBoundData& md, TreeWorker& worker,
                       const char* name, char source);
   ~StockHeuristicScope();
   bool admitted() const { return admitted_; }
 
  private:
-  HighsMipSolverData& md_;
-  HighsMipWorker& worker_;
+  BranchAndBoundData& md_;
+  TreeWorker& worker_;
   const char* name_;
   char source_;
   bool admitted_ = false;

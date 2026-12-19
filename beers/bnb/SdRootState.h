@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/SdRootState.h
- * @brief The state of the strong-duality root rows that HighsMipSolverData
+ * @brief The state of the strong-duality root rows that BranchAndBoundData
  * holds between presolve and the root: whether the aggregated rows were
  * delivered, the plain LP's point and the first LP's basis and cost that
  * seed the root LP.  The template remap's seconds are a tally in
@@ -14,7 +14,7 @@
  *
  * The SD root block (SdRootAggregate.cpp: addSdRootAggregateModelRows and
  * the first-LP solve) writes it; seedRootLpFromFirstLp
- * (MipSolverDataRoot.cpp), evaluateRootNode and the heuristic hook's
+ * (BranchAndBoundDataRoot.cpp), evaluateRootNode and the heuristic hook's
  * publication read it.
  */
 #ifndef BEERS_BNB_SD_ROOT_STATE_H_
@@ -28,7 +28,7 @@
 namespace beers {
 namespace bnb {
 
-// Held once per HighsMipSolverData (its sd_root_); a sub-MIP constructs its
+// Held once per BranchAndBoundData (its sd_root_); a sub-MIP constructs its
 // own at the initial values below.  Written and read on the solving thread
 // during presolve and the root evaluation, before any tree worker runs.
 // performRestart drops sd_plain_lp_sol; the other members are consumed or
@@ -58,7 +58,7 @@ struct SdRootState {
   // Consumed once by seedRootLpFromFirstLp.
   HighsBasis sd_first_lp_basis;
   // The first LP's simplex iterations behind sd_first_lp_basis: credited
-  // to the seeded root solve (HighsLpRelaxation::creditRootWork).
+  // to the seeded root solve (LpRelaxation::creditRootWork).
   HighsInt sd_first_lp_iters = 0;
   // ... and its simplex ticks (the first LP solves on its own LP object, so
   // the main LP's tick counter never sees them); added to root_seed_ticks_
@@ -66,7 +66,7 @@ struct SdRootState {
   double sd_first_lp_ticks = 0.0;
   // Ticks of a cold root solve done elsewhere for the seeded first root LP
   // (the SD root block's first LP), added to
-  // HighsMipSolverData::root_lp_.firstlp_ticks_ (issue #46).
+  // BranchAndBoundData::root_lp_.firstlp_ticks_ (issue #46).
   double root_seed_ticks_ = 0.0;
   // Set by the SD root block when sd_first_lp_basis is to seed the root LP.
   bool sd_seed_root_lp = false;

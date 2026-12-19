@@ -26,15 +26,15 @@
 #include "mip/HighsDomainChange.h"
 #include "util/HighsInt.h"
 
-class HighsDomain;
-class HighsLpRelaxation;
-class HighsMipSolver;
-struct HighsMipSolverData;
+class VariableDomain;
+class LpRelaxation;
+class BranchAndBound;
+struct BranchAndBoundData;
 
 namespace beers {
 namespace bnb {
 
-// One complementarity root probe (HighsMipSolverData::complementarityRootProbe;
+// One complementarity root probe (BranchAndBoundData::complementarityRootProbe;
 // mechanism and measurements in docs/compl_probe.md): tentatively force one
 // side of each undecided pair on a private copy of the global domain, refute
 // it by propagation or by a private LP copy against the cutoff, and apply the
@@ -55,7 +55,7 @@ namespace bnb {
 // threads run.  The members below are written on the calling thread only.
 class RootProbe {
  public:
-  RootProbe(HighsMipSolverData& mipdata, HighsLpRelaxation* rootlp);
+  RootProbe(BranchAndBoundData& mipdata, LpRelaxation* rootlp);
   HighsInt run();
 
  private:
@@ -91,9 +91,9 @@ class RootProbe {
   void addDeferredSolutions();
 
   // --- The arguments of the probe and the model's pairs.
-  HighsMipSolverData& mipdata;
-  HighsMipSolver& mipsolver;
-  HighsLpRelaxation* const rootlp;
+  BranchAndBoundData& mipdata;
+  BranchAndBound& mipsolver;
+  LpRelaxation* const rootlp;
   const std::vector<ComplementarityPair>& pairs;
   const std::vector<ComplementarityRowPair>& row_pairs;
 
@@ -110,7 +110,7 @@ class RootProbe {
   bool seed_pseudocost = false;
   // Two-sided per-pair branching value for the leverage promotion.
   std::vector<double> pair_minz;
-  std::unique_ptr<HighsDomain> probedom;
+  std::unique_ptr<VariableDomain> probedom;
   int64_t probe_prop0 = 0;
   double probe_work0 = 0.0;
   std::vector<size_t> order;

@@ -8,7 +8,7 @@
 /**@file node/default_node_relaxation.h
  * @brief The default node relaxation: the worker's joint LP.
  *
- * Does not own its HighsLpRelaxation: a tree worker's is mipdata->lps[k], a
+ * Does not own its LpRelaxation: a tree worker's is mipdata->lps[k], a
  * heuristic dive's is the dive's own copy, the all-fixed recovery's is a
  * fresh LP of the node.  The destructor never touches it, so the LP may be
  * destroyed first.
@@ -36,13 +36,13 @@ struct LambdaCleanupWorker;
 
 class DefaultNodeRelaxation : public NodeRelaxation {
  public:
-  explicit DefaultNodeRelaxation(HighsLpRelaxation& lp);
+  explicit DefaultNodeRelaxation(LpRelaxation& lp);
   ~DefaultNodeRelaxation() override;
 
   const char* name() const override;
 
-  void syncDomain(HighsDomain& localdom) override;
-  void resetToGlobalDomain(const HighsDomain& globaldom) override;
+  void syncDomain(VariableDomain& localdom) override;
+  void resetToGlobalDomain(const VariableDomain& globaldom) override;
   void setCutoff(double cutoff) override;
 
   const NodeSolveOutcome& evaluate(const NodeSolveRequest& request) override;
@@ -55,7 +55,7 @@ class DefaultNodeRelaxation : public NodeRelaxation {
 
   void setIterationLimit(HighsInt limit) override;
   const std::vector<double>* reducedCosts() const override;
-  double degeneracyFactor(const HighsDomain& localdom) const override;
+  double degeneracyFactor(const VariableDomain& localdom) const override;
   void reduceDomainWithDuals(const DualReductionContext& context) override;
   void boundConflict(const ConflictContext& context) override;
   void infeasibilityConflict(const ConflictContext& context) override;
@@ -74,9 +74,9 @@ class DefaultNodeRelaxation : public NodeRelaxation {
   std::unique_ptr<NodeRelaxation> clone(
       const NodeRelaxationSetup& setup) const override;
 
-  HighsLpRelaxation* jointLp() override { return lp_; }
+  LpRelaxation* jointLp() override { return lp_; }
 
-  HighsLpRelaxation& lp() { return *lp_; }
+  LpRelaxation& lp() { return *lp_; }
   // The tag of the basis behind a start handle of this class
   // (LpStartTag(basis)) in `tag`; false, and `tag` untouched, for an empty
   // handle or one of another implementation.
@@ -85,7 +85,7 @@ class DefaultNodeRelaxation : public NodeRelaxation {
 
  private:
   friend class DefaultTrialSession;
-  HighsLpRelaxation* lp_;
+  LpRelaxation* lp_;
   NodeSolveOutcome outcome_;
   // The node point while a trial session is open (DefaultTrialSession): if
   // the session's restoring re-solve leaves the LP without the node's

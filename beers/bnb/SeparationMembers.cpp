@@ -5,24 +5,24 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsSeparation written for Beers, and the node-depth
+// Members of CutSeparation written for Beers, and the node-depth
 // statistics of beers/bnb/SeparationHelpers.h.  The members of HiGHS origin
-// are in beers/bnb/HighsSeparation.cpp.
+// are in beers/bnb/CutSeparation.cpp.
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 
 #include "beers/bnb/SeparationHelpers.h"
-#include "beers/bnb/HighsMipSolverData.h"
-#include "beers/bnb/HighsSeparation.h"
+#include "beers/bnb/BranchAndBoundData.h"
+#include "beers/bnb/CutSeparation.h"
 
-HighsSeparation::~HighsSeparation() { flushCutStats(); }
+CutSeparation::~CutSeparation() { flushCutStats(); }
 
-void HighsSeparation::flushCutStats() {
+void CutSeparation::flushCutStats() {
   // mipdata_ is reached through the (const) mip solver reference: the
   // unique_ptr does not propagate const, and the totals are shared state
   // guarded by their own mutex.
-  HighsMipSolverData* mipdata = mipworker_.getMipSolver().mipdata_.get();
+  BranchAndBoundData* mipdata = mipworker_.getMipSolver().mipdata_.get();
   if (mipdata == nullptr) return;
   std::lock_guard<std::mutex> guard(mipdata->counters_.sepa_cut_totals_mutex);
   for (const std::unique_ptr<HighsSeparator>& sep : separators) {

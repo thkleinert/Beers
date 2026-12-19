@@ -18,9 +18,9 @@
 #include "HighsConflictPool.h"
 #include "mip/HighsDomainChange.h"
 
-class HighsDomain;
-class HighsMipSolver;
-class HighsLpRelaxation;
+class VariableDomain;
+class BranchAndBound;
+class LpRelaxation;
 
 class HighsRedcostFixing {
   std::vector<std::multimap<double, HighsInt>> lurkingColUpper;
@@ -28,17 +28,17 @@ class HighsRedcostFixing {
 
  public:
   std::vector<std::pair<double, HighsDomainChange>> getLurkingBounds(
-      const HighsMipSolver& mipsolver, const HighsDomain& globaldom) const;
+      const BranchAndBound& mipsolver, const VariableDomain& globaldom) const;
 
-  void propagateRootRedcost(const HighsMipSolver& mipsolver);
+  void propagateRootRedcost(const BranchAndBound& mipsolver);
 
-  static void propagateRedCost(const HighsMipSolver& mipsolver,
-                               HighsDomain& localdomain, HighsDomain& globaldom,
-                               const HighsLpRelaxation& lp,
+  static void propagateRedCost(const BranchAndBound& mipsolver,
+                               VariableDomain& localdomain, VariableDomain& globaldom,
+                               const LpRelaxation& lp,
                                HighsConflictPool& conflictpool,
                                HighsPseudocost& pseudocost, double upper_limit);
 
-  void addRootRedcost(const HighsMipSolver& mipsolver,
+  void addRootRedcost(const BranchAndBound& mipsolver,
                       const std::vector<double>& lpredcost, double lpobjective);
 };
 

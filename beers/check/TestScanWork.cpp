@@ -1,4 +1,4 @@
-// HighsDomain::getScanWork, the lambda-probe gates' work unit: one
+// VariableDomain::getScanWork, the lambda-probe gates' work unit: one
 // propagate() over a known row raises it by the getPropWork delta plus the
 // row's entries, and a complementarity pair examined counts
 // kScanWorkPerPair entries (getPropWork books the row and the pair as one
@@ -8,9 +8,9 @@
 
 #include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
-#include "beers/bnb/HighsDomain.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/VariableDomain.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 namespace {
 // x0, x1, x2, d in [0, 10]; rows x0 + x1 + x2 + d <= 2 (four entries)
@@ -44,16 +44,16 @@ void propagateOnce(bool pair) {
   options.output_flag = false;
   HighsLp lp = model(pair);
   HighsSolution solution;
-  HighsMipSolver mip(callback, options, lp, solution);
-  mip.mipdata_.reset(new HighsMipSolverData(mip));
+  BranchAndBound mip(callback, options, lp, solution);
+  mip.mipdata_.reset(new BranchAndBoundData(mip));
   mip.mipdata_->feastol = options.mip_feasibility_tolerance;
   mip.mipdata_->epsilon = options.small_matrix_value;
   mip.mipdata_->setupDomainPropagation();
-  HighsDomain& dom = mip.mipdata_->getDomain();
+  VariableDomain& dom = mip.mipdata_->getDomain();
   const int64_t prop0 = dom.getPropWork();
   const int64_t scan0 = dom.getScanWork();
   dom.changeBound({1.0, 0, HighsBoundType::kLower},
-                  HighsDomain::Reason::unspecified());
+                  VariableDomain::Reason::unspecified());
   dom.propagate();
   check(!dom.infeasible(), "the propagation stays feasible");
   check(dom.getDomainChangeStack().size() == 5 && dom.col_upper_[0] == 2 &&
@@ -68,7 +68,7 @@ void propagateOnce(bool pair) {
   // getPropWork: x0's lower-bound change (one entry), the row, the four
   // upper-bound changes (2 + 2 + 1 + 1 entries) and the pair
   check(prop == 8 + pairs, "getPropWork books the expected events");
-  check(scan == prop + 4 + (HighsDomain::kScanWorkPerPair - 1) * pairs,
+  check(scan == prop + 4 + (VariableDomain::kScanWorkPerPair - 1) * pairs,
         "getScanWork adds the row's entries and weights the pair");
 }
 }  // namespace

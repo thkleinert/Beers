@@ -6,11 +6,11 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/RepairLp.h
- * @brief The certification repair LP of HighsMipSolverData: its
+ * @brief The certification repair LP of BranchAndBoundData: its
  * state, its construction and the tick budget of its warm solves.
  *
- * The repair itself is HighsMipSolverData::runCertificationRepair
- * (MipSolverDataCertify.cpp), called from transformNewIntegerFeasibleSolution.
+ * The repair itself is BranchAndBoundData::runCertificationRepair
+ * (BranchAndBoundDataCertify.cpp), called from transformNewIntegerFeasibleSolution.
  */
 #ifndef BEERS_BNB_REPAIR_LP_H_
 #define BEERS_BNB_REPAIR_LP_H_
@@ -20,12 +20,12 @@
 
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "lp_data/HConst.h"
-#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/BranchAndBound.h"
 
 namespace beers {
 namespace bnb {
 
-// One persistent certification repair LP per HighsMipSolverData, re-solved
+// One persistent certification repair LP per BranchAndBoundData, re-solved
 // warm (the CLNS budget relies on it).  A cold solve presolves unless mip_root_presolve_only: HiGHS
 // skips presolve whenever the LP holds a basis, so the warm re-solves of the
 // persistent LP never presolve.  An unpresolved cold solve is cheaper on
@@ -38,7 +38,7 @@ namespace bnb {
 const double kRepairWarmTickFactor = 2.0;
 const double kRepairWarmTickFloor = 1e6;
 
-// Held once per HighsMipSolverData (its repair_); a sub-MIP constructs its
+// Held once per BranchAndBoundData (its repair_); a sub-MIP constructs its
 // own at the initial values below.  No member is reset during a solve:
 // restarts re-presolve model_ only and the repair LP is over orig_model_.
 struct RepairLpState {
@@ -77,7 +77,7 @@ struct RepairLpState {
 // bounds, and solutionFeasible re-checks it on the result) and the given
 // bounds.  nullptr when no LP could be set up (the repair then fails).
 std::unique_ptr<BeersObjectLp> newRepairLp(
-    const HighsMipSolver& mipsolver, const std::vector<double>& col_lower,
+    const BranchAndBound& mipsolver, const std::vector<double>& col_lower,
     const std::vector<double>& col_upper, const std::vector<double>& row_lower,
     const std::vector<double>& row_upper);
 

@@ -5,8 +5,8 @@
 // starts without an account, a copyFrom keeps the target's own account, and
 // a detached LP books nothing.  At the MIP level: the master joint LP is
 // attached to the master worker's tally from the start, its solves show up
-// in HighsMipSolverData::solveWork as exactly its effort, and a
-// copy-constructed HighsLpRelaxation (the heuristics' LP copies) has no
+// in BranchAndBoundData::solveWork as exactly its effort, and a
+// copy-constructed LpRelaxation (the heuristics' LP copies) has no
 // tally and adds nothing to W.
 #include <cmath>
 #include <iostream>
@@ -19,9 +19,9 @@
 #include "beers/data/aux_lp.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "TestUtil.hpp"
-#include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/LpRelaxation.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 namespace util = beers::util;
 
@@ -85,32 +85,32 @@ static void mipLevel() {
   options.presolve = "off";
   HighsCallback callback(nullptr);
   HighsSolution solution;
-  HighsMipSolver mip(callback, options, owner.getLp(), solution);
+  BranchAndBound mip(callback, options, owner.getLp(), solution);
   HighsProfiling profiling;
   profiling.multi_threaded = false;
   profiling.initialize(mip.timer_, false);
   mip.setProfiling(&profiling);
-  mip.mipdata_.reset(new HighsMipSolverData(mip));
+  mip.mipdata_.reset(new BranchAndBoundData(mip));
   mip.mipdata_->feastol = options.mip_feasibility_tolerance;
-  HighsMipSolverData& md = *mip.mipdata_;
-  HighsLpRelaxation& lp = md.getLp();
+  BranchAndBoundData& md = *mip.mipdata_;
+  LpRelaxation& lp = md.getLp();
   check(lp.workTally() == &md.counters_.solve_work.workers.front(),
         "the master joint LP is not on the master worker's tally");
   lp.setProfiling(&profiling);
   lp.loadModel();
   lp.setPresolve(false);
-  check(lp.run() == HighsLpRelaxation::Status::kOptimal, "e226 root LP");
+  check(lp.run() == LpRelaxation::Status::kOptimal, "e226 root LP");
   const double w = md.solveWork().total();
   check(w > 0.0, "W is zero after the root LP");
   check(std::fabs(md.solveWork().joint - lp.effort()) <= 1e-9 * (1 + w),
         "W's joint part is not the master LP's effort");
   // A copy-constructed relaxation (the heuristics' LP copies) has no tally.
-  HighsLpRelaxation copy(lp);
+  LpRelaxation copy(lp);
   check(copy.workTally() == nullptr, "a copied relaxation has a work tally");
   copy.setProfiling(&profiling);
   copy.loadModel();
   copy.setPresolve(false);
-  check(copy.run() == HighsLpRelaxation::Status::kOptimal, "copy LP");
+  check(copy.run() == LpRelaxation::Status::kOptimal, "copy LP");
   check(copy.effort() > 0.0, "the copy did no work");
   check(md.solveWork().total() == w, "a copy's solve entered W");
   std::cout << "mip level: W " << w << " work units, copy " << copy.effort()

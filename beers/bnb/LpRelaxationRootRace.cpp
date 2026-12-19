@@ -5,10 +5,10 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsLpRelaxation written for Beers: the root LP race of the
+// Members of LpRelaxation written for Beers: the root LP race of the
 // dual simplex against the other lanes, its gate and its lanes.  The members
-// of HiGHS origin are in beers/bnb/HighsLpRelaxation.cpp.
-#include "beers/bnb/HighsLpRelaxation.h"
+// of HiGHS origin are in beers/bnb/LpRelaxation.cpp.
+#include "beers/bnb/LpRelaxation.h"
 
 #include <algorithm>
 #include <atomic>
@@ -31,10 +31,10 @@
 #include "beers/lp_iface/LpRequestDump.h"
 #include "lp_data/HighsSolve.h"
 #include "mip/HighsCutPool.h"
-#include "beers/bnb/HighsDomain.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
-#include "beers/bnb/HighsMipWorker.h"
+#include "beers/bnb/VariableDomain.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
+#include "beers/bnb/TreeWorker.h"
 #include "mip/HighsPseudocost.h"
 #include "mip/MipTimer.h"
 #include "parallel/HighsParallel.h"
@@ -126,7 +126,7 @@ const std::vector<std::string>& rootRaceLaneNames() {
 bool rootRaceLaneAvailable(const std::string& name) { return name == "ipx"; }
 }  // namespace
 
-const char* HighsLpRelaxation::raceGateReason(const HighsMipSolver& mipsolver,
+const char* LpRelaxation::raceGateReason(const BranchAndBound& mipsolver,
                                               double num_nz) {
   const HighsOptions& mo = *mipsolver.options_mip_;
   const auto& bl = mipsolver.model_->bilevel_;
@@ -142,7 +142,7 @@ const char* HighsLpRelaxation::raceGateReason(const HighsMipSolver& mipsolver,
   return nullptr;
 }
 
-bool HighsLpRelaxation::rootRaceEligible(bool valid_basis, bool use_simplex,
+bool LpRelaxation::rootRaceEligible(bool valid_basis, bool use_simplex,
                                           bool log_reason) const {
   (void)use_simplex;  // an IPM request is read from mip_lp_solver itself
   const HighsInt nthreads = mipsolver.options_mip_->threads > 0
@@ -177,13 +177,13 @@ bool HighsLpRelaxation::rootRaceEligible(bool valid_basis, bool use_simplex,
   return why == nullptr;
 }
 
-bool HighsLpRelaxation::rootRaceWillArm() const {
+bool LpRelaxation::rootRaceWillArm() const {
   return rootRaceEligible(lpsolver.basisValid(),
                           !useIpm(mipsolver.options_mip_->mip_lp_solver),
                           /*log_reason=*/false);
 }
 
-std::vector<std::string> HighsLpRelaxation::rootLpMethods(
+std::vector<std::string> LpRelaxation::rootLpMethods(
     const HighsOptions& options, HighsInt threads) {
   std::vector<std::string> out{"Dual simplex"};
   if (threads <= 0) threads = (HighsInt)std::thread::hardware_concurrency();
@@ -200,7 +200,7 @@ std::vector<std::string> HighsLpRelaxation::rootLpMethods(
   return out;
 }
 
-void HighsLpRelaxation::resetRootLpMethod() {
+void LpRelaxation::resetRootLpMethod() {
   const std::string& s = mipsolver.options_mip_->mip_lp_solver;
   root_lp_.method = !lpsolver.basisValid() && useIpm(s)
                         ? "IPX"
@@ -210,15 +210,15 @@ void HighsLpRelaxation::resetRootLpMethod() {
   root_lp_.crossover_iters = -1;
 }
 
-uint32_t HighsLpRelaxation::rootRaceFinishHints(
-    const HighsMipSolver& mipsolver) {
+uint32_t LpRelaxation::rootRaceFinishHints(
+    const BranchAndBound& mipsolver) {
   const bool pair_model = mipsolver.mipdata_->integral_cols.empty() &&
                           mipsolver.model_->bilevel_.hasComplementarityPairs();
   return kLpHintBilevelRoot |
          (pair_model ? kLpHintBilevelPairTree : kLpHintMipTree);
 }
 
-HighsLpRelaxation::RaceOutcome HighsLpRelaxation::raceLp(
+LpRelaxation::RaceOutcome LpRelaxation::raceLp(
     const HighsOptions& mo, const HighsTimer& timer, uint32_t lane_finish_hints,
     const HighsLp& lp, const LpSettings& lane_settings, double objective_cutoff,
     const std::function<LpSolveResult(const std::atomic<bool>*)>& dual_solve,
@@ -652,7 +652,7 @@ HighsLpRelaxation::RaceOutcome HighsLpRelaxation::raceLp(
   return out;
 }
 
-void HighsLpRelaxation::bookRaceWork(const HighsOptions& mo,
+void LpRelaxation::bookRaceWork(const HighsOptions& mo,
                                      const RaceOutcome& race,
                                      bool lane_answer_used,
                                      double* lane_account,
@@ -676,7 +676,7 @@ void HighsLpRelaxation::bookRaceWork(const HighsOptions& mo,
                      beers::util::det_ticks_per_sec());
 }
 
-const LpSolveResult& HighsLpRelaxation::runRootRace(
+const LpSolveResult& LpRelaxation::runRootRace(
     const LpSolveRequest& request, bool warm_start) {
   const HighsOptions& mo = *mipsolver.options_mip_;
   const double race_t0 = mipsolver.timer_.read();
@@ -742,7 +742,7 @@ const LpSolveResult& HighsLpRelaxation::runRootRace(
   return lp_object_.lastResult();
 }
 
-bool HighsLpRelaxation::blockLpRaceEligible(const HighsMipSolver& mipsolver,
+bool LpRelaxation::blockLpRaceEligible(const BranchAndBound& mipsolver,
                                             const HighsLp& lp,
                                             const char* what) {
   const HighsOptions& mo = *mipsolver.options_mip_;

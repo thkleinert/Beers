@@ -2,7 +2,7 @@
 +++ b/highs/mip/HighsSeparator.cpp
 @@ -16,7 +16,7 @@
  
- HighsSeparator::HighsSeparator(const HighsMipSolver& mipsolver,
+ HighsSeparator::HighsSeparator(const BranchAndBound& mipsolver,
                                 const std::string& name)
 -    : numCutsFound(0), numCalls(0) {
 +    : numCutsFound(0), numCalls(0), name_(name) {

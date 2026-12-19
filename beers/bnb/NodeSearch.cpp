@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/mip/HighsSearch.cpp; modified for Beers.
-#include "beers/bnb/HighsSearch.h"
+#include "beers/bnb/NodeSearch.h"
 
 #include <chrono>
 #include <cstring>
@@ -19,7 +19,7 @@
 #include "lp_data/HConst.h"
 #include "mip/HighsCutGeneration.h"
 #include "mip/HighsDomainChange.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 using namespace beers::bnb;
 
@@ -28,7 +28,7 @@ static bool beersBnbTrace() {
   return on;
 }
 
-HighsSearch::HighsSearch(HighsMipWorker& mipworker, HighsPseudocost& pseudocost)
+NodeSearch::NodeSearch(TreeWorker& mipworker, HighsPseudocost& pseudocost)
     : mipworker(mipworker),
       mipsolver(mipworker.getMipSolver()),
       lp(nullptr),
@@ -52,7 +52,7 @@ HighsSearch::HighsSearch(HighsMipWorker& mipworker, HighsPseudocost& pseudocost)
   // setDomainChangeStack overwrites the infeasibility flag, so a global domain
   // that is ALREADY infeasible would silently become feasible here.  Upstream
   // guarded that with `assert(!localdom.infeasible())`, i.e. it assumed the
-  // case never arises -- but it does: HighsMipSolver::run calls resetSearch()
+  // case never arises -- but it does: BranchAndBound::run calls resetSearch()
   // on the master worker after the root phase, and root propagation against
   // the objective cutoff can prove that nothing better than the incumbent
   // exists, which IS an infeasible global domain.  (hp1.dat-100 reaches here
@@ -68,9 +68,9 @@ HighsSearch::HighsSearch(HighsMipWorker& mipworker, HighsPseudocost& pseudocost)
   if (global_domain_infeasible) this->localdom.markInfeasible();
 }
 
-HighsSearch::~HighsSearch() = default;
+NodeSearch::~NodeSearch() = default;
 
-double HighsSearch::checkSol(const std::vector<double>& sol,
+double NodeSearch::checkSol(const std::vector<double>& sol,
                              bool& integerfeasible) const {
   HighsCDouble objval = 0.0;
   integerfeasible = true;
@@ -88,7 +88,7 @@ double HighsSearch::checkSol(const std::vector<double>& sol,
   return double(objval);
 }
 
-bool HighsSearch::orbitsValidInChildNode(
+bool NodeSearch::orbitsValidInChildNode(
     const HighsDomainChange& branchChg) const {
   // Row-active branching stores a ROW index in .column (see
   // HighsDomainChange::column); orbits are column-permutation symmetries
@@ -112,22 +112,22 @@ bool HighsSearch::orbitsValidInChildNode(
   return false;
 }
 
-double HighsSearch::getCutoffBound() const {
+double NodeSearch::getCutoffBound() const {
   return std::min(getUpperLimit(), upper_limit);
 }
 
-void HighsSearch::createNewNode() {
+void NodeSearch::createNewNode() {
   nodestack.emplace_back();
   nodestack.back().domgchgStackPos = localdom.getDomainChangeStack().size();
 }
 
-void HighsSearch::cutoffNode() { nodestack.back().opensubtrees = 0; }
+void NodeSearch::cutoffNode() { nodestack.back().opensubtrees = 0; }
 
-void HighsSearch::setMinReliable(HighsInt minreliable) {
+void NodeSearch::setMinReliable(HighsInt minreliable) {
   pseudocost.setMinReliable(minreliable);
 }
 
-void HighsSearch::branchDownwards(HighsInt col, double newub,
+void NodeSearch::branchDownwards(HighsInt col, double newub,
                                   double branchpoint) {
   NodeData& currnode = nodestack.back();
 
@@ -150,7 +150,7 @@ void HighsSearch::branchDownwards(HighsInt col, double newub,
   nodestack.back().domgchgStackPos = domchgPos;
 }
 
-void HighsSearch::branchUpwards(HighsInt col, double newlb,
+void NodeSearch::branchUpwards(HighsInt col, double newlb,
                                 double branchpoint) {
   NodeData& currnode = nodestack.back();
 
@@ -173,25 +173,25 @@ void HighsSearch::branchUpwards(HighsInt col, double newlb,
   nodestack.back().domgchgStackPos = domchgPos;
 }
 
-void HighsSearch::addBoundExceedingConflict() {
+void NodeSearch::addBoundExceedingConflict() {
   relaxation_->boundConflict(conflictContext());
 }
 
-void HighsSearch::addInfeasibleConflict() {
+void NodeSearch::addInfeasibleConflict() {
   // The aging re-solve inside the conflict (a node LP at the cutoff) runs
   // under the engine's tree route, as the node's other re-solves do.
   const bool route =
       lp && !inheuristic && !mipsolver.mipdata_->root_eval_active_;
   // ... and under the dive route on a heuristic search's LP copy.
   const bool dive = lp && inheuristic;
-  HighsLpRelaxation::PurposeScope sepa_scope(
+  LpRelaxation::PurposeScope sepa_scope(
       route ? lp : nullptr, &beers::bnb::LpSolvePurpose::separation);
-  HighsLpRelaxation::PurposeScope dive_scope(
+  LpRelaxation::PurposeScope dive_scope(
       dive ? lp : nullptr, &beers::bnb::LpSolvePurpose::dive);
   relaxation_->infeasibilityConflict(conflictContext());
 }
 
-HighsInt HighsSearch::selectBranchingCandidate(int64_t maxSbIters,
+HighsInt NodeSearch::selectBranchingCandidate(int64_t maxSbIters,
                                                double& downNodeLb,
                                                double& upNodeLb) {
   const auto& fracints = *relaxation_->lastOutcome().fractional;
@@ -225,7 +225,7 @@ HighsInt HighsSearch::selectBranchingCandidate(int64_t maxSbIters,
     const bool lower_ok = lower_residual > 0;
     if (!lower_ok)
       highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kError,
-                   "HighsSearch::selectBranchingCandidate Error fracval = %g "
+                   "NodeSearch::selectBranchingCandidate Error fracval = %g "
                    "<= %g = %g + %g = "
                    "localdom.col_lower_[col] + getFeasTol(): "
                    "Residual %g\n",
@@ -237,7 +237,7 @@ HighsInt HighsSearch::selectBranchingCandidate(int64_t maxSbIters,
     const bool upper_ok = upper_residual > 0;
     if (!upper_ok)
       highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kError,
-                   "HighsSearch::selectBranchingCandidate Error fracval = %g "
+                   "NodeSearch::selectBranchingCandidate Error fracval = %g "
                    ">= %g = %g - %g = "
                    "localdom.col_upper_[col] - getFeasTol(): "
                    "Residual %g\n",
@@ -337,7 +337,7 @@ HighsInt HighsSearch::selectBranchingCandidate(int64_t maxSbIters,
   // The trials and the session's closing re-solve of a tree node (any MIP
   // level) may take the integer-tree route; the scope ends after the
   // session (declared first, destroyed last).
-  HighsLpRelaxation::PurposeScope trial_scope(
+  LpRelaxation::PurposeScope trial_scope(
       lp && !inheuristic && !mipsolver.mipdata_->root_eval_active_ ? lp
                                                                     : nullptr,
       &beers::bnb::LpSolvePurpose::trial);
@@ -675,13 +675,13 @@ HighsInt HighsSearch::selectBranchingCandidate(int64_t maxSbIters,
   }
 }
 
-const HighsSearch::NodeData* HighsSearch::getParentNodeData() const {
+const NodeSearch::NodeData* NodeSearch::getParentNodeData() const {
   if (nodestack.size() <= 1) return nullptr;
 
   return &nodestack[nodestack.size() - 2];
 }
 
-void HighsSearch::currentNodeToQueue(HighsNodeQueue& nodequeue) {
+void NodeSearch::currentNodeToQueue(NodeQueue& nodequeue) {
   auto oldchangedcols = localdom.getChangedCols().size();
   bool prune = nodestack.back().lower_bound > getCutoffBound();
   if (!prune) {
@@ -709,7 +709,7 @@ void HighsSearch::currentNodeToQueue(HighsNodeQueue& nodequeue) {
   nodestack.back().opensubtrees = 0;
 }
 
-double HighsSearch::openNodesToQueue(HighsNodeQueue& nodequeue,
+double NodeSearch::openNodesToQueue(NodeQueue& nodequeue,
                                      int64_t* abandoned) {
   if (abandoned) *abandoned = 0;
   if (nodestack.empty()) return kHighsInf;
@@ -771,7 +771,7 @@ double HighsSearch::openNodesToQueue(HighsNodeQueue& nodequeue,
   return abandoned_lb;
 }
 
-void HighsSearch::flushStatistics(HighsMipSolver& mipsolver) {
+void NodeSearch::flushStatistics(BranchAndBound& mipsolver) {
   mipsolver.mipdata_->num_nodes += nnodes;
   nnodes = 0;
 
@@ -791,31 +791,31 @@ void HighsSearch::flushStatistics(HighsMipSolver& mipsolver) {
   sblpiterations = 0;
 }
 
-int64_t HighsSearch::getHeuristicLpIterations() const {
+int64_t NodeSearch::getHeuristicLpIterations() const {
   return heurlpiterations + mipsolver.mipdata_->heuristic_lp_iterations;
 }
 
-int64_t HighsSearch::getTotalLpIterations() const {
+int64_t NodeSearch::getTotalLpIterations() const {
   return lpiterations + mipsolver.mipdata_->total_lp_iterations;
 }
 
-int64_t HighsSearch::getLocalLpIterations() const { return lpiterations; }
+int64_t NodeSearch::getLocalLpIterations() const { return lpiterations; }
 
-int64_t& HighsSearch::getLocalNodes() { return nnodes; }
+int64_t& NodeSearch::getLocalNodes() { return nnodes; }
 
-int64_t& HighsSearch::getLocalLeaves() { return nleaves; }
+int64_t& NodeSearch::getLocalLeaves() { return nleaves; }
 
-int64_t HighsSearch::getStrongBranchingLpIterations() const {
+int64_t NodeSearch::getStrongBranchingLpIterations() const {
   return sblpiterations + mipsolver.mipdata_->sb_lp_iterations;
 }
 
-void HighsSearch::resetLocalDomain() {
+void NodeSearch::resetLocalDomain() {
   relaxation_->resetToGlobalDomain(getDomain());
   localdom = getDomain();
   queueFrozenBranchings_ = 0;
 }
 
-void HighsSearch::installNode(HighsNodeQueue::OpenNode&& node) {
+void NodeSearch::installNode(NodeQueue::OpenNode&& node) {
   localdom.setDomainChangeStack(node.domchgstack, node.branchings);
   queueFrozenBranchings_ = localdom.getBranchingPositions().size();
   bool globalSymmetriesValid = true;
@@ -852,7 +852,7 @@ void HighsSearch::installNode(HighsNodeQueue::OpenNode&& node) {
   if (lp) lp->preferStart(start);
 }
 
-HighsSearch::NodeResult HighsSearch::evaluateNode() {
+NodeSearch::NodeResult NodeSearch::evaluateNode() {
   assert(!nodestack.empty());
   NodeData& currnode = nodestack.back();
   const NodeData* parent = getParentNodeData();
@@ -1029,7 +1029,7 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
       currnode.nodeStart = relaxation_->commitSolve();
       const double _sb_t1 = _prof_eval ? mipsolver.timer_.read() : 0.0;
 
-      currnode.estimate = HighsLpRelaxation::bestEstimate(
+      currnode.estimate = LpRelaxation::bestEstimate(
           mipsolver, pseudocost, outcome.objective, *outcome.fractional);
       currnode.lp_objective = outcome.objective;
       if (_prof_eval) {
@@ -1186,7 +1186,7 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
   return result;
 }
 
-HighsSearch::NodeResult HighsSearch::branch() {
+NodeSearch::NodeResult NodeSearch::branch() {
   assert(localdom.getChangedCols().empty());
 
   // Whole-branch() wall (residual decomposition): branching-candidate
@@ -1561,7 +1561,7 @@ HighsSearch::NodeResult HighsSearch::branch() {
     // so we want to make it as easy as possible
     //
     // LP relaxation instantiation
-    HighsLpRelaxation lpCopy(mipsolver);
+    LpRelaxation lpCopy(mipsolver);
     // The temporary LP belongs to this search's worker, as every other
     // worker LP: under the parallel lock a candidate it finds goes to the
     // worker's buffer and a dual proof uses the worker's global domain.
@@ -1573,7 +1573,7 @@ HighsSearch::NodeResult HighsSearch::branch() {
     // It books where the search's LP books (SolveWork.h).
     lpCopy.setWorkTally(lp ? lp->workTally() : nullptr);
     loadNodeLp(lpCopy);
-    // temporarily use the fresh LP for the HighsSearch class
+    // temporarily use the fresh LP for the NodeSearch class
     std::unique_ptr<beers::NodeRelaxation> outerRelaxation =
         std::move(relaxation_);
     setLpRelaxation(&lpCopy);
@@ -1637,7 +1637,7 @@ HighsSearch::NodeResult HighsSearch::branch() {
   return NodeResult::kBranched;
 }
 
-bool HighsSearch::backtrack(bool recoverBasis) {
+bool NodeSearch::backtrack(bool recoverBasis) {
   if (nodestack.empty()) return false;
   assert(!nodestack.empty());
   assert(nodestack.back().opensubtrees == 0);
@@ -1774,7 +1774,7 @@ bool HighsSearch::backtrack(bool recoverBasis) {
   return true;
 }
 
-bool HighsSearch::backtrackPlunge(HighsNodeQueue& nodequeue) {
+bool NodeSearch::backtrackPlunge(NodeQueue& nodequeue) {
   const std::vector<HighsDomainChange>& domchgstack =
       localdom.getDomainChangeStack();
 
@@ -1986,7 +1986,7 @@ bool HighsSearch::backtrackPlunge(HighsNodeQueue& nodequeue) {
   return true;
 }
 
-bool HighsSearch::backtrackUntilDepth(HighsInt targetDepth) {
+bool NodeSearch::backtrackUntilDepth(HighsInt targetDepth) {
   if (nodestack.empty()) return false;
   assert(!nodestack.empty());
   if (getCurrentDepth() >= targetDepth) nodestack.back().opensubtrees = 0;
@@ -2063,7 +2063,7 @@ bool HighsSearch::backtrackUntilDepth(HighsInt targetDepth) {
   return true;
 }
 
-HighsSearch::NodeResult HighsSearch::dive(int64_t nodeLim) {
+NodeSearch::NodeResult NodeSearch::dive(int64_t nodeLim) {
   reliableatnode.clear();
 
   do {
@@ -2095,7 +2095,7 @@ HighsSearch::NodeResult HighsSearch::dive(int64_t nodeLim) {
   } while (true);
 }
 
-void HighsSearch::solveDepthFirst(int64_t maxbacktracks) {
+void NodeSearch::solveDepthFirst(int64_t maxbacktracks) {
   do {
     if (maxbacktracks == 0) break;
 
@@ -2108,9 +2108,9 @@ void HighsSearch::solveDepthFirst(int64_t maxbacktracks) {
   } while (backtrack());
 }
 
-double HighsSearch::getFeasTol() const { return mipsolver.mipdata_->feastol; }
+double NodeSearch::getFeasTol() const { return mipsolver.mipdata_->feastol; }
 
-double HighsSearch::getUpperLimit() const {
+double NodeSearch::getUpperLimit() const {
   if (!mipsolver.mipdata_->parallelLockActive()) {
     return mipsolver.mipdata_->upper_limit;
   } else {
@@ -2128,9 +2128,9 @@ double HighsSearch::getUpperLimit() const {
   }
 }
 
-double HighsSearch::getEpsilon() const { return mipsolver.mipdata_->epsilon; }
+double NodeSearch::getEpsilon() const { return mipsolver.mipdata_->epsilon; }
 
-double HighsSearch::getOptimalityLimit() const {
+double NodeSearch::getOptimalityLimit() const {
   if (!mipsolver.mipdata_->parallelLockActive()) {
     return mipsolver.mipdata_->optimality_limit;
   } else {
@@ -2144,36 +2144,36 @@ double HighsSearch::getOptimalityLimit() const {
   }
 }
 
-const std::vector<double>& HighsSearch::getRootLpSol() const {
+const std::vector<double>& NodeSearch::getRootLpSol() const {
   return mipsolver.mipdata_->rootlpsol;
 }
 
-const std::vector<HighsInt>& HighsSearch::getIntegralCols() const {
+const std::vector<HighsInt>& NodeSearch::getIntegralCols() const {
   return mipsolver.mipdata_->integral_cols;
 }
 
-HighsDomain& HighsSearch::getDomain() const {
+VariableDomain& NodeSearch::getDomain() const {
   return mipworker.getGlobalDomain();
 }
 
-HighsConflictPool& HighsSearch::getConflictPool() const {
+HighsConflictPool& NodeSearch::getConflictPool() const {
   return mipworker.getConflictPool();
 }
 
-HighsCutPool& HighsSearch::getCutPool() const { return mipworker.getCutPool(); }
+HighsCutPool& NodeSearch::getCutPool() const { return mipworker.getCutPool(); }
 
-const HighsNodeQueue& HighsSearch::getNodeQueue() const {
+const NodeQueue& NodeSearch::getNodeQueue() const {
   return mipsolver.mipdata_->nodequeue;
 }
 
-bool HighsSearch::checkLimits(int64_t nodeOffset) const {
+bool NodeSearch::checkLimits(int64_t nodeOffset) const {
   if (mipsolver.mipdata_->parallelLockActive()) {
     return checkLocalLimits();
   };
   return mipsolver.mipdata_->checkLimits(nodeOffset);
 }
 
-bool HighsSearch::checkLocalLimits() const {
+bool NodeSearch::checkLocalLimits() const {
   if (mipsolver.mipdata_->terminatorActive())
     if (mipsolver.mipdata_->terminatorTerminated()) return true;
 
@@ -2211,11 +2211,11 @@ bool HighsSearch::checkLocalLimits() const {
   return false;
 }
 
-HighsSymmetries& HighsSearch::getSymmetries() const {
+HighsSymmetries& NodeSearch::getSymmetries() const {
   return mipsolver.mipdata_->symmetries;
 }
 
-bool HighsSearch::addIncumbent(const std::vector<double>& sol, double solobj,
+bool NodeSearch::addIncumbent(const std::vector<double>& sol, double solobj,
                                const int solution_source,
                                const bool print_display_line, bool* rejected) {
   if (mipsolver.mipdata_->parallelLockActive()) {

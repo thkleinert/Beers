@@ -5,16 +5,16 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/bnb/MipSolverDataTypes.h
- * @brief Beers types of HighsMipSolverData: the per-solve state and
+/**@file beers/bnb/BranchAndBoundDataTypes.h
+ * @brief Beers types of BranchAndBoundData: the per-solve state and
  * statistics of the complementarity branching-point strategies, the shared
  * incumbent limits of the asynchronous tree, the outcome flags of the root
  * LP, the values that runSetup, performRestart and queryExternalSolution
  * hand to their Beers steps, and (from ComplementarityPairValue.h) one
  * complementarity pair evaluated at a solution.
  */
-#ifndef BEERS_BNB_MIP_SOLVER_DATA_TYPES_H_
-#define BEERS_BNB_MIP_SOLVER_DATA_TYPES_H_
+#ifndef BEERS_BNB_BRANCH_AND_BOUND_DATA_TYPES_H_
+#define BEERS_BNB_BRANCH_AND_BOUND_DATA_TYPES_H_
 
 #include <atomic>
 #include <cstddef>
@@ -25,10 +25,10 @@
 
 #include "beers/bnb/ComplementarityPairValue.h"
 #include "lp_data/HConst.h"
-#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/LpRelaxation.h"
 
 struct HighsCallback;
-struct HighsMipSolverData;
+struct BranchAndBoundData;
 
 namespace beers {
 namespace bnb {
@@ -49,21 +49,21 @@ struct ComplBranchPointSolveState {
 };
 
 // Engine-side statistics of the branching-point strategies of one solve:
-// the face LPs (HighsLpRelaxation::faceCanonicalPoint) and what the engine
+// the face LPs (LpRelaxation::faceCanonicalPoint) and what the engine
 // did with the strategy points.  Each search tallies a node locally and
 // adds it here under `mutex`; printed at the end of the solve when
 // BEERS_FACE_CANON_STATS is set.
 struct ComplBranchPointStats {
   std::mutex mutex;
-  HighsLpRelaxation::FaceCanonStats lp;
+  LpRelaxation::FaceCanonStats lp;
   long long used = 0, fallback = 0, incumbents = 0, prunes = 0, resolved = 0;
 };
 
 // The incumbent limits the workers of the asynchronous tree share lock-free
-// (HighsMipSolverData::async_limits_).  A worker that accepts a solution
-// publishes the tightened limits (HighsMipWorker::addIncumbent) and every
-// worker's HighsSearch reads the minimum of its own copy and these
-// (getUpperLimit / getOptimalityLimit).  Held once per HighsMipSolverData; a
+// (BranchAndBoundData::async_limits_).  A worker that accepts a solution
+// publishes the tightened limits (TreeWorker::addIncumbent) and every
+// worker's NodeSearch reads the minimum of its own copy and these
+// (getUpperLimit / getOptimalityLimit).  Held once per BranchAndBoundData; a
 // sub-MIP constructs its own at the initial values below.  The tree driver
 // sets live_ and stores both limits at its construction and after every
 // sync (rebaseWorkerLimits), and clears all three before a restart.
@@ -92,8 +92,8 @@ struct AsyncIncumbentLimits {
   }
 };
 
-// The root LP's cost and outcome (HighsMipSolverData::root_lp_).  Held once
-// per HighsMipSolverData; a sub-MIP constructs its own at the initial values
+// The root LP's cost and outcome (BranchAndBoundData::root_lp_).  Held once
+// per BranchAndBoundData; a sub-MIP constructs its own at the initial values
 // below.  runSetup clears both solved flags at every (re)presolve;
 // firstlp_ticks_ is kept across restarts; in_eval_ follows the scope of
 // evaluateRootLp.
@@ -114,7 +114,7 @@ struct RootLpFlags {
 };
 
 // The column counts of runSetup's model sentence
-// (HighsMipSolverData::logSetupModel).
+// (BranchAndBoundData::logSetupModel).
 struct SetupColumnCounts {
   HighsInt num_col;
   HighsInt num_binary;
@@ -139,7 +139,7 @@ struct RestartAnnotations {
 };
 
 // performRestart's comparison of the model a restart replaces with its
-// rebuild (HighsMipSolverData::restartRebuildCheck before the re-presolve,
+// rebuild (BranchAndBoundData::restartRebuildCheck before the re-presolve,
 // concludeRestartRebuild after it): the [pair-restart] rebuild line's sizes
 // and the signature that decides whether the rebuild changed anything.
 struct RestartRebuildCheck {
@@ -161,7 +161,7 @@ struct RestartRebuildCheck {
 };
 
 // The incumbent queryExternalSolution makes of a certified callback point
-// (HighsMipSolverData::certifyCallbackSolution): the arguments of its
+// (BranchAndBoundData::certifyCallbackSolution): the arguments of its
 // addIncumbent call besides the point, and the residual its report reads.
 struct CallbackIncumbent {
   double objective = 0.0;
@@ -176,7 +176,7 @@ struct CallbackIncumbent {
 // exception.
 class UserSolutionCallbackScope {
  public:
-  UserSolutionCallbackScope(HighsMipSolverData& data, HighsCallback* callback,
+  UserSolutionCallbackScope(BranchAndBoundData& data, HighsCallback* callback,
                             int origin);
   ~UserSolutionCallbackScope();
   UserSolutionCallbackScope(const UserSolutionCallbackScope&) = delete;
@@ -184,7 +184,7 @@ class UserSolutionCallbackScope {
       delete;
 
  private:
-  HighsMipSolverData& data_;
+  BranchAndBoundData& data_;
   HighsCallback* callback_;
   int origin_;
   double t0_;
@@ -193,4 +193,4 @@ class UserSolutionCallbackScope {
 }  // namespace bnb
 }  // namespace beers
 
-#endif  // BEERS_BNB_MIP_SOLVER_DATA_TYPES_H_
+#endif  // BEERS_BNB_BRANCH_AND_BOUND_DATA_TYPES_H_

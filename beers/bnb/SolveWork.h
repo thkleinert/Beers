@@ -15,7 +15,7 @@
  * (BeersObjectLp::setWorkAccount) at the end of each of its solves and
  * before each model load; reading W adds up the accounts and costs nothing
  * per simplex iteration.  The analytic centre's IPX solve books into the
- * master worker's tally (HighsMipSolverData::bookAnalyticCenterWork).  An LP
+ * master worker's tally (BranchAndBoundData::bookAnalyticCenterWork).  An LP
  * copy starts without an account, so the LP copies of the heuristics (the
  * stock dives, CLNS, the feasibility pump),
  * their sub-MIPs and every LP of the bilevel heuristics stay out of W by
@@ -31,7 +31,7 @@
  *   - the root LP race: only the work of the participant whose answer is
  *     used is booked; a lane whose basis is used into `root_race`, a dual
  *     whose answer is used into its own account, the others nowhere
- *     (HighsLpRelaxation::bookRaceWork).
+ *     (LpRelaxation::bookRaceWork).
  * Not in W: MIP presolve and the separators' own work (neither books any
  * work), domain propagation (counted in its own units), the repair LPs of
  * the acceptance gate, the root lambda overlay, the user-solution dual
@@ -46,7 +46,7 @@
 namespace beers {
 namespace bnb {
 
-// The accounts of one tree worker's LPs (HighsLpRelaxation::setWorkTally):
+// The accounts of one tree worker's LPs (LpRelaxation::setWorkTally):
 // the joint LP, the face lane, the lambda clean-up and the leaf lambda
 // completion.  Written by the thread that solves the worker's LPs only.
 struct LpWorkTally {
@@ -64,7 +64,7 @@ struct LpWorkTally {
   }
 };
 
-// W split by part, in LP work units (HighsMipSolverData::solveWork).
+// W split by part, in LP work units (BranchAndBoundData::solveWork).
 struct SolveWorkParts {
   double joint = 0.0;       // joint LPs of every tree worker
   double face = 0.0;        // face LPs
@@ -89,7 +89,7 @@ struct SolveWorkParts {
 // workers[0] is the master worker, whose joint LP is lps[0] and whose
 // search runs on the solving thread.  The other members are written on the
 // solving thread only, while no tree worker runs: synced and retired at a
-// sync point (HighsMipSolverData::syncSolveWork, destroyOldWorkers),
+// sync point (BranchAndBoundData::syncSolveWork, destroyOldWorkers),
 // probe after the parallel probe pass has joined its side workers,
 // root_race after the race has joined its lanes, root_end once.
 struct SolveWork {
@@ -101,7 +101,7 @@ struct SolveWork {
   std::vector<LpWorkTally> synced;
   // The tallies of workers that were destroyed (a restart, the tree's end).
   LpWorkTally retired;
-  // The probe LPs book into a tally too (they are HighsLpRelaxation copies).
+  // The probe LPs book into a tally too (they are LpRelaxation copies).
   LpWorkTally probe;
   double sd_root = 0.0;
   double root_race = 0.0;

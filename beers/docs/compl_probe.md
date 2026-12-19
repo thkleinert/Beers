@@ -5,7 +5,7 @@ source comments (2026-08-14). Code keeps the contracts; this file keeps the why.
 
 # Complementarity probe — notes on the MIP-layer code
 
-## Probe-LP cost perturbation is load-bearing (from HighsMipSolverData.cpp, complementarityProbeSeedLp)
+## Probe-LP cost perturbation is load-bearing (from BranchAndBoundData.cpp, complementarityProbeSeedLp)
 
 Cost perturbation stays ON for probe LPs -- it is LOAD-BEARING, not just
 anti-cycling: on degenerate dense-KKT probes the PERTURBED dual objective
@@ -155,7 +155,7 @@ The dense-KKT fixpoint after each applied decision was measured at 52% of
 the xu pass wall (24.4s of 46.5s on xuLarge1000-1: 349 decisions x ~70ms
 FBBT); batching (every 8th decision, `kProbeDecPropBatch`) removes that without losing decisions.
 
-## Z-history re-sweep ordering (from HighsMipSolverData.cpp, backgroundProbeLoop)
+## Z-history re-sweep ordering (from BranchAndBoundData.cpp, backgroundProbeLoop)
 
 (Code removed 2026-09-29 with the background side-probe; see
 `solver_options.md`, "Removed options".)
@@ -163,7 +163,7 @@ FBBT); batching (every 8th decision, `kProbeDecPropBatch`) removes that without 
 Re-sweeps previously reused the stale spawn-time value order -- measured
 waste on xu800-2: follow-up sweeps of 588 evals/11 finds, then 252/0 twice.
 
-## Serial-first probing decision (from HighsMipSolverData.cpp, complementarityRootProbe)
+## Serial-first probing decision (from BranchAndBoundData.cpp, complementarityRootProbe)
 
 Default since 2026-07-17, measured across 14 instances / all families at
 j1/j2. Rationale: the first-crossing + decision-batching levers collapsed the blocking
@@ -175,13 +175,13 @@ matched or beat bg-only wall on 12/14 and even sharpened xu800 to the exact
 optimum. Serial-first is unconditional; the bg-only mode and its
 switch were removed 2026-09-29.
 
-## Serial probe deadline (from HighsMipSolverData.cpp, complementarityRootProbe)
+## Serial probe deadline (from BranchAndBoundData.cpp, complementarityRootProbe)
 
 Without the absolute deadline, a pass on a large pairs model ran to its
 yield-stall regardless of -t: observed 355s under a 300s limit on
 neos-4300652-rahue_0_100.
 
-## The yield-stall limit needs an upper bound too: `kStallMax` (from HighsMipSolverData.cpp, complProbeStallLimit)
+## The yield-stall limit needs an upper bound too: `kStallMax` (from BranchAndBoundData.cpp, complProbeStallLimit)
 
 `stall_limit = max(kStallMin, kStallFrac x total_pairs)` **grows with the
 model while the wall budget does not**, so on a large-pair model the abort
@@ -274,7 +274,7 @@ the run is not reproducible even arm-against-itself. Measured on
 `neos-4300652-rahue_0_100` (base: 425 vs 456 nodes). Pre-existing, unrelated
 to the stall cap -- but it means those instances cannot carry an identity claim.
 
-## Cumulative probe budget is a dead end (from HighsMipSolverData.cpp, runSetup)
+## Cumulative probe budget is a dead end (from BranchAndBoundData.cpp, runSetup)
 
 A cumulative (never-reset) budget was tried to avoid the mid-eval restart
 granting a full second probe pass (eil33 -j1: 5s spent twice = 10s under
@@ -342,11 +342,11 @@ xu800 2.50/2.64, xu1000 4.63/4.74, air04 2.63/2.67.
 
 Worker 0 runs on the main thread; workers 1..k-1 run on `std::thread`s,
 each on a private domain (detached from the pools) and an LP copy in
-side-thread mode (`HighsLpRelaxation::setSideThreadMode`).
+side-thread mode (`LpRelaxation::setSideThreadMode`).
 
 **The LPs a side worker solves on.**  Its own copy of the main probe LP,
 and the pre-sniff copy `ProbePass::runPreSniff` makes of it (`sniff_lp`).
-Nothing else in the pass or its callees constructs a `HighsLpRelaxation`.  The copy
+Nothing else in the pass or its callees constructs a `LpRelaxation`.  The copy
 constructor carries side-thread mode and the proof context (baseline domain
 and cutoff): a copy of a side-thread LP is made and solved on that thread.
 The pre-sniff copy of a side LP gets its own private profiler.  Binding a
@@ -455,7 +455,7 @@ run, so default-on at `-j >= 2` is a 434-sweep away, not a correctness
 question; the wall gain is bounded by the probe's share of the solve,
 which is largest exactly on the xu class where it does not scale.
 
-## Mid-search probe passes: instance-dependent sign (from HighsMipSolverData.cpp, bilevel_root_probing bitmask)
+## Mid-search probe passes: instance-dependent sign (from BranchAndBoundData.cpp, bilevel_root_probing bitmask)
 
 (Bits 3/4 removed 2026-09-29 together with the background side-probe; see
 `solver_options.md`, "Removed options".)
@@ -464,9 +464,9 @@ Mid-search passes (bit 3) are opt-in: their cutoff-valid decisions reshape
 the tree with instance-dependent sign (interdiction40-7 bound 48->58 at 60s,
 interdiction40-9 48->35, both reproducible).
 
-## Leverage-promoted branching candidates (from HighsMipSolverData.cpp, complementarityRootProbe / ComplementarityBranching.cpp, complBranchPromote)
+## Leverage-promoted branching candidates (from BranchAndBoundData.cpp, complementarityRootProbe / ComplementarityBranching.cpp, complBranchPromote)
 
-**The gap.** `HighsSearch::complementarityBranch` only considers pairs the
+**The gap.** `NodeSearch::complementarityBranch` only considers pairs the
 node LP *violates* (`pairval.violation <= feastol` -> `continue`). On a KKT
 model the highest-leverage dichotomy is routinely one the LP *satisfies*: its
 dual sits at 0 in the LP optimum, so the pair scores zero violation, yet
@@ -487,7 +487,7 @@ R(error_j)         :  lam_8577 + mu_lb(e_j) - mu_ub(e_j)              = -1
 `mu_ub(tot)=0 => lam_8579>=0 => lam_8577>=0 => mu_ub(e_j)>=1 > 0`, and the
 [prop-r2] rule then pins `error_j = 1` for all 3305 pos-side errors (the neg
 analogue gives the other 925; 3305+925 = 4230). Both cascades are *healthy* on
-tip -- the INFINITY-REMOVAL MARK in `HighsDomain::updateActivityLbChange` is
+tip -- the INFINITY-REMOVAL MARK in `VariableDomain::updateActivityLbChange` is
 what made them fire; `BEERS_COMPL_PROP_VERBOSE` shows `calls=3 changes=925` and
 `calls=7 changes=5159` inside the probe's own domain.
 
@@ -543,7 +543,7 @@ unchanged 5.9s, `general30-30-30-20-20-4` 168->219 at 0.1s) against wins on
 variants.
 
 **Do not confuse this with the FBBT fix that preceded it.** The INFINITY-REMOVAL
-MARK in `HighsDomain::updateActivityLbChange` (in since 2026-09-06) is what
+MARK in `VariableDomain::updateActivityLbChange` (in since 2026-09-06) is what
 makes the cascade fire at all: switching it off (a switch since removed) on
 the same binary took mushroom-best_50_50 from 5 nodes/16.4s to a **300s TIMEOUT
 at 47793 nodes**. Project notes predating that fix describe mushroom as timing
@@ -937,7 +937,7 @@ Three options on top of the mode-12 candidate, all off at the time:
   the free refutations and cascades before any LP work.  Bounded three
   ways, all deterministic: an evaluation cap (50000), a yield stall (1000
   evals without a decision) and a work budget (5e8 units of
-  `HighsDomain::getPropWork`, a new meter counting rows propagated, matrix
+  `VariableDomain::getPropWork`, a new meter counting rows propagated, matrix
   entries touched by activity updates and pairs scanned by the
   complementarity propagator; 70-240 M units/s on this machine).  A
   wall-clock cap was tried first and withdrawn: it made the sweep's
@@ -1284,7 +1284,7 @@ a 0.68 probe ratio to a flat 352 = 352.
 ### Branch cleanup (2026-09-17): only the shipping path survives
 
 With scan mode 12 as the default, modes 0-11 and the base-optimum witness
-were deleted: `HighsMipSolverData.cpp` 8386 -> 7938 lines (-488/+40).
+were deleted: `BranchAndBoundData.cpp` 8386 -> 7938 lines (-488/+40).
 
 Removed, each with its measurement kept above: scan orders 0-11 (the
 two-cursor scan 4, the mode-5 in-loop fallback, the mode-8 rows-first
@@ -1449,7 +1449,7 @@ expense -- its output is.  Direct separation cost is negligible (0.01 ->
 Aging does not reclaim these.  `ComplementarityCuts` adds through
 `cutpool.addCut`, so the full pool machinery applies (duplicate rejection,
 `agelim_`, the `softlimit_` pressure loop, `performAging()` from
-`HighsSeparation.cpp:428` and three sites in `HighsSearch`).  But a cut
+`CutSeparation.cpp:428` and three sites in `NodeSearch`).  But a cut
 sitting in the LP has age -1 and is only removed by retraction
 (`HighsCutPool.cpp:192`), so a cut that keeps BINDING is never aged out --
 precisely the expensive case.
@@ -1469,8 +1469,8 @@ Carried over from the extension list of the former `architecture_flow.html`
 - **Refuted sides' dual proofs as global cuts.** A refuted side's dual proof
   is valid for every improving solution. Today the probe harvests these
   proofs and applies each once as FBBT against the global domain
-  (`HighsMipSolverData::applyProbeProofFBBT`); the rows themselves never
+  (`BranchAndBoundData::applyProbeProofFBBT`); the rows themselves never
   reach the cut pool. The other half of the original item, a root lower
   bound from the probe's side LPs, is built: the improving-solution bound
   (`compl_probe_.improving_lb`) is folded into every
-  `HighsMipSolverData::updateLowerBound`.
+  `BranchAndBoundData::updateLowerBound`.

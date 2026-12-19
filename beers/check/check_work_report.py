@@ -7,7 +7,7 @@ checks:
   * the Work row: W > 0 and W at the end of the root <= W at the end;
   * W's joint part against an independent reading: at -j 1, without
     fallback or recovery LPs, it is the master joint LP's work, which the
-    report prints as "Synthetic ticks" (HighsLpRelaxation::effort, read
+    report prints as "Synthetic ticks" (LpRelaxation::effort, read
     directly, not through the work accounts);
   * the Heuristics table: every built-in engine's row charges the heuristic
     ledger, the stock heuristics' included (issue #559), the rows add up
@@ -170,7 +170,7 @@ assert any(split_seen), "no case had a PADM run that found a point without one"
 # the split adding up to the parts, which holds for every schedule, and
 # worker 1's work in W once it took a node.  The split check is a readout
 # consistency check: both sides come from the same tallies in one
-# HighsMipSolverData::solveWork(), so it does not prove that no worker
+# BranchAndBoundData::solveWork(), so it does not prove that no worker
 # work is lost or counted twice.  The worker checks are per solve, since
 # retired is cumulative: a tree before the last one with steals > 0 makes
 # retired > 0 (a later tree destroyed its workers); the last tree's

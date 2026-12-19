@@ -10,8 +10,8 @@
  * the row-wise matrix view the row pairs' activities are summed over.
  *
  * Both types are views: they hold pointers to data owned elsewhere
- * (HighsMipSolverData's current model and its row-wise matrix ARstart_,
- * ARindex_, ARvalue_; HighsMipSolverData::pairValuation hands them out) and
+ * (BranchAndBoundData's current model and its row-wise matrix ARstart_,
+ * ARindex_, ARvalue_; BranchAndBoundData::pairValuation hands them out) and
  * are cheap to copy.  A view is valid while the data it points to is not
  * rebuilt (runSetup builds the row-wise matrix, a restart rebuilds it).
  */
@@ -24,7 +24,7 @@
 #include "beers/lp_data/HighsLp.h"
 #include "util/HighsInt.h"
 
-class HighsDomain;
+class VariableDomain;
 
 namespace beers {
 namespace bnb {
@@ -56,7 +56,7 @@ class PairValuation {
   // Flat index space over the complementarity pairs: [0, pairs.size()) are
   // the column pairs, the rest are the row pairs.  Callers that need to
   // score or branch on individual pairs iterate this; callers that only need
-  // a verdict use HighsMipSolverData::complementarityFeasible.
+  // a verdict use BranchAndBoundData::complementarityFeasible.
   HighsInt numPairs() const {
     return static_cast<HighsInt>(model_->bilevel_.pairs.size() +
                                  model_->bilevel_.row_pairs.size());
@@ -66,7 +66,7 @@ class PairValuation {
   // every value read out of `colvalue` into that domain's column bounds, and
   // the row activity into its row bounds.  This is the complementarity
   // analogue of what stock HiGHS does to the integer branching point at
-  // `HighsLpRelaxation.cpp:2043` ("for the fractionality we assume that LP
+  // `LpRelaxation.cpp:2043` ("for the fractionality we assume that LP
   // bounds are not violated"): a node LP with Status::kUnscaledDualFeasible
   // returns a point that violates the node's own bounds, and measuring a
   // disjunction on such a point reports violations that no feasible point of
@@ -86,7 +86,7 @@ class PairValuation {
   // point.
   ComplementarityPairValue value(HighsInt index,
                                  const std::vector<double>& colvalue,
-                                 const HighsDomain* clampdom = nullptr,
+                                 const VariableDomain* clampdom = nullptr,
                                  const double* row_activity = nullptr) const;
   // The row-pair activity sum of value() (before the row clamp):
   // sum_k a_k * colVal(col_k) in row order.  `row_activity` above passes a
@@ -94,7 +94,7 @@ class PairValuation {
   // e.g. cached because no input of the sum changed
   // (BEERS_LAMBDA_CLEANUP_PV_INCR); the result is then bitwise the same.
   double rowActivity(HighsInt row, const std::vector<double>& colvalue,
-                     const HighsDomain* clampdom) const;
+                     const VariableDomain* clampdom) const;
 
   const HighsLp& model() const { return *model_; }
   const RowwiseMatrixView& rows() const { return rows_; }

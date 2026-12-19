@@ -6,8 +6,8 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/mip/HighsLpRelaxation.h; modified for Beers.
-#ifndef HIGHS_LP_RELAXATION_H_
-#define HIGHS_LP_RELAXATION_H_
+#ifndef BEERS_BNB_LP_RELAXATION_H_
+#define BEERS_BNB_LP_RELAXATION_H_
 
 #include <algorithm>
 #include <chrono>
@@ -21,12 +21,12 @@
 #include "beers/lp_data/Highs.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "mip/HighsConflictPool.h"
-#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/BranchAndBound.h"
 
-class HighsDomain;
+class VariableDomain;
 struct HighsCutSet;
 class HighsPseudocost;
-class HighsMipWorker;
+class TreeWorker;
 
 #include "beers/bnb/DeferredSolution.h"
 #include "beers/bnb/FaceLaneState.h"
@@ -39,7 +39,7 @@ class HighsMipWorker;
 #include "beers/bnb/SharedWriteState.h"
 #include "beers/bnb/SolveWork.h"
 
-class HighsLpRelaxation {
+class LpRelaxation {
  public:
   enum class Status {
     kNotSet,
@@ -64,14 +64,14 @@ class HighsLpRelaxation {
     HighsInt age;
     HighsInt cutpoolindex;
 
-    void get(const HighsMipSolver& mipsolver, HighsInt& len,
+    void get(const BranchAndBound& mipsolver, HighsInt& len,
              const HighsInt*& inds, const double*& vals) const;
 
-    HighsInt getRowLen(const HighsMipSolver& mipsolver) const;
+    HighsInt getRowLen(const BranchAndBound& mipsolver) const;
 
-    bool isIntegral(const HighsMipSolver& mipsolver) const;
+    bool isIntegral(const BranchAndBound& mipsolver) const;
 
-    double getMaxAbsVal(const HighsMipSolver& mipsolver) const;
+    double getMaxAbsVal(const BranchAndBound& mipsolver) const;
 
     static LpRow cut(HighsInt index, HighsInt cutpoolindex) {
       return LpRow{kCutPool, index, 0, cutpoolindex};
@@ -79,7 +79,7 @@ class HighsLpRelaxation {
     static LpRow model(HighsInt index) { return LpRow{kModel, index, 0, -1}; }
   };
 
-  const HighsMipSolver& mipsolver;
+  const BranchAndBound& mipsolver;
   // The LP's solver object.  Its simplex solver is the one the MIP's
   // bilevel_simplex_solver selects; with the engine, the LP's class takes
   // the engine's routes (setUpSolver).
@@ -123,7 +123,7 @@ class HighsLpRelaxation {
   Status status;
   bool adjustSymBranchingCol;
   bool solved_first_lp;
-  HighsMipWorker* worker_;
+  TreeWorker* worker_;
   // The solve-work tally this relaxation's LPs book into (setWorkTally;
   // nullptr: none, as on every copy).
   beers::bnb::LpWorkTally* work_tally_ = nullptr;
@@ -174,10 +174,10 @@ class HighsLpRelaxation {
   bool checkDualProof() const;
 
  public:
-  HighsLpRelaxation(const HighsMipSolver& mip);
+  LpRelaxation(const BranchAndBound& mip);
 
-  HighsLpRelaxation(const HighsLpRelaxation& other);
-  ~HighsLpRelaxation();
+  LpRelaxation(const LpRelaxation& other);
+  ~LpRelaxation();
 
   // Sets one solve purpose (beers::bnb::LpSolvePurpose) of `lp` to `on`
   // for the guard's lifetime and restores the value it had when the guard
@@ -188,7 +188,7 @@ class HighsLpRelaxation {
   class PurposeScope {
    public:
     using Flag = bool beers::bnb::LpSolvePurpose::*;
-    PurposeScope(HighsLpRelaxation* lp, Flag flag, bool on = true)
+    PurposeScope(LpRelaxation* lp, Flag flag, bool on = true)
         : flag_(lp ? &(lp->purpose_.*flag) : nullptr),
           saved_(flag_ ? *flag_ : false) {
       if (flag_) *flag_ = on;
@@ -227,7 +227,7 @@ class HighsLpRelaxation {
   // dom (a forced side's domain before its solve, rebase mode): see
   // kProbeChainCappedRows.  The base re-solve passes none and always
   // restores.
-  void beersLpProbeRestore(const HighsDomain* dom = nullptr);
+  void beersLpProbeRestore(const VariableDomain* dom = nullptr);
   bool lastProbeChained() const { return probe_chain_.last_chained; }
   // After a probe solve: records whether an engine side stopped at its
   // iteration cap (kProbeChainCappedRows).
@@ -248,11 +248,11 @@ class HighsLpRelaxation {
                   HighsSparseMatrix& cut_matrix) const;
 
   class Playground {
-    friend class HighsLpRelaxation;
-    HighsLpRelaxation* lp;
+    friend class LpRelaxation;
+    LpRelaxation* lp;
     bool iterateStored;
 
-    Playground(HighsLpRelaxation* lp) : lp(lp), iterateStored(false) {}
+    Playground(LpRelaxation* lp) : lp(lp), iterateStored(false) {}
 
    public:
     Playground(Playground&& other)
@@ -266,7 +266,7 @@ class HighsLpRelaxation {
       return *this;
     }
 
-    HighsLpRelaxation::Status solveLp(HighsDomain& localdom) {
+    LpRelaxation::Status solveLp(VariableDomain& localdom) {
       if (iterateStored) {
         lp->flushDomain(localdom);
         lp->lpsolver.getIterate();
@@ -330,10 +330,10 @@ class HighsLpRelaxation {
     this->adjustSymBranchingCol = adjustSymBranchingCol;
   }
 
-  void resetToGlobalDomain(const HighsDomain& globaldom);
+  void resetToGlobalDomain(const VariableDomain& globaldom);
 
-  void computeBasicDegenerateDuals(double threshold, HighsDomain& localdom,
-                                   HighsDomain& globaldom,
+  void computeBasicDegenerateDuals(double threshold, VariableDomain& localdom,
+                                   VariableDomain& globaldom,
                                    HighsConflictPool& conflictpol,
                                    HighsPseudocost& pseudocost,
                                    bool getdualproof);
@@ -501,9 +501,9 @@ class HighsLpRelaxation {
   // Which solver of the LP answered the last solve.
   LpSolveRoute lastSolveRoute() const { return lp_object_.lastResult().route; }
 
-  double slackUpper(HighsInt row, const HighsDomain& globaldom) const;
+  double slackUpper(HighsInt row, const VariableDomain& globaldom) const;
 
-  double slackLower(HighsInt row, const HighsDomain& globaldom) const;
+  double slackLower(HighsInt row, const VariableDomain& globaldom) const;
 
   double rowLower(HighsInt row) const {
     return lpsolver.getLp().row_lower_[row];
@@ -513,13 +513,13 @@ class HighsLpRelaxation {
     return lpsolver.getLp().row_upper_[row];
   }
 
-  double colLower(HighsInt col, const HighsDomain& globaldom) const {
+  double colLower(HighsInt col, const VariableDomain& globaldom) const {
     const HighsInt num_col = lpsolver.getNumCol();
     return col < num_col ? lpsolver.getLp().col_lower_[col]
                          : slackLower(col - num_col, globaldom);
   }
 
-  double colUpper(HighsInt col, const HighsDomain& globaldom) const {
+  double colUpper(HighsInt col, const VariableDomain& globaldom) const {
     const HighsInt num_col = lpsolver.getNumCol();
     return col < num_col ? lpsolver.getLp().col_upper_[col]
                          : slackUpper(col - num_col, globaldom);
@@ -548,7 +548,7 @@ class HighsLpRelaxation {
     return false;
   }
 
-  void setMipWorker(HighsMipWorker& worker) { worker_ = &worker; };
+  void setMipWorker(TreeWorker& worker) { worker_ = &worker; };
 
   // The solve-work tally (beers/bnb/SolveWork.h) the joint LP, the face
   // lane and the recovery IPM book into, and that the node relaxation's
@@ -575,14 +575,14 @@ class HighsLpRelaxation {
   }
   int64_t deferredProofs() const { return shared_writes_.deferred_proofs; }
   // Fold a short-lived copy's count into this LP's (the pre-sniff copy).
-  void absorbDeferredProofs(const HighsLpRelaxation& copy) {
+  void absorbDeferredProofs(const LpRelaxation& copy) {
     shared_writes_.deferred_proofs += copy.shared_writes_.deferred_proofs;
   }
 
   // Enable dual-proof harvest on a side-thread copy: `baseline` must be a
   // thread-private pristine domain (see shared_writes_.proof_domain) that
   // outlives the copy; `cutoff` the objective limit of the coming solves.
-  void setSideThreadProofContext(const HighsDomain* baseline, double cutoff) {
+  void setSideThreadProofContext(const VariableDomain* baseline, double cutoff) {
     shared_writes_.proof_domain = baseline;
     shared_writes_.proof_cutoff = cutoff;
   }
@@ -596,11 +596,11 @@ class HighsLpRelaxation {
   // The best estimate of a node from its relaxation objective and the
   // fractional integers of its point (computeBestEstimate of this LP's).
   static double bestEstimate(
-      const HighsMipSolver& mipsolver, const HighsPseudocost& ps,
+      const BranchAndBound& mipsolver, const HighsPseudocost& ps,
       double objective,
       const std::vector<std::pair<HighsInt, double>>& fractional);
 
-  double computeLPDegneracy(const HighsDomain& localdomain) const;
+  double computeLPDegneracy(const VariableDomain& localdomain) const;
 
   static bool scaledOptimal(Status status) {
     switch (status) {
@@ -767,7 +767,7 @@ class HighsLpRelaxation {
   // propagation, probing, a conflict or the cutoff) can be all that blocks
   // an improving direction, so the answer is checked against the domain's
   // bounds before any status is claimed.
-  bool passDomainBoundsExactly(const HighsDomain& domain);
+  bool passDomainBoundsExactly(const VariableDomain& domain);
   void changeRowBoundsRange(HighsInt from, HighsInt to, const double* lower,
                             const double* upper) {
     lpsolver.changeRowsBounds(from, to, lower, upper);
@@ -799,7 +799,7 @@ class HighsLpRelaxation {
   void setSimplexMethod(LpMethod method);
   // The method the LP falls back on when a solve names none.  run() always
   // names one, so this only records a caller's intent (the fresh LP of
-  // HighsSearch's last-resort re-evaluation asks for barrier).
+  // NodeSearch's last-resort re-evaluation asks for barrier).
   void setDefaultMethod(LpMethod method);
   // No intra-solve parallelism for the node LPs after the root LP
   // (LpSettings::parallel off, sticky).
@@ -812,7 +812,7 @@ class HighsLpRelaxation {
   // kError).
   void setWorkDeadline(double deadline) { solve_settings_.work_deadline = deadline; }
 
-  const HighsMipSolver& getMipSolver() const { return mipsolver; }
+  const BranchAndBound& getMipSolver() const { return mipsolver; }
 
   HighsInt getNumModelRows() const { return mipsolver.numRow(); }
 
@@ -836,7 +836,7 @@ class HighsLpRelaxation {
 
   void removeCuts();
 
-  void flushDomain(HighsDomain& domain, bool continuous = false);
+  void flushDomain(VariableDomain& domain, bool continuous = false);
 
   bool hasDualProof() const { return hasdualproof; }
 
@@ -848,7 +848,7 @@ class HighsLpRelaxation {
     len = dualproofinds.size();
   }
 
-  bool computeDualProof(const HighsDomain& globaldomain, double upperbound,
+  bool computeDualProof(const VariableDomain& globaldomain, double upperbound,
                         std::vector<HighsInt>& inds, std::vector<double>& vals,
                         double& rhs, bool extractCliques = true) const;
 
@@ -856,13 +856,13 @@ class HighsLpRelaxation {
   // the current LP; dual proofs are then only subtree-valid and must not be
   // stored/used globally.
   bool rowBoundsLocallyModified() const;
-  bool rowBoundsLocallyModified(const HighsDomain& baseline) const;
+  bool rowBoundsLocallyModified(const VariableDomain& baseline) const;
 
-  bool computeDualInfProof(const HighsDomain& globaldomain,
+  bool computeDualInfProof(const VariableDomain& globaldomain,
                            std::vector<HighsInt>& inds,
                            std::vector<double>& vals, double& rhs) const;
 
-  Status resolveLp(HighsDomain* domain = nullptr);
+  Status resolveLp(VariableDomain* domain = nullptr);
 
   // The option block every relaxation instance gets, in two parts.  Shared
   // with the SD root aggregate's plain-LP probe so that LP is solved the way
@@ -940,18 +940,18 @@ class HighsLpRelaxation {
   static void bookRaceWork(const HighsOptions& options, const RaceOutcome& race,
                            bool lane_answer_used, double* lane_account,
                            const std::string& what);
-  static uint32_t rootRaceFinishHints(const HighsMipSolver& mipsolver);
+  static uint32_t rootRaceFinishHints(const BranchAndBound& mipsolver);
   // The reason shared by both races to stay out (nullptr: none): the
   // switch, an IPM request (mip_lp_solver), a sub-MIP, a restart, a model
   // without pairs, fewer than two threads, the size limit.
-  static const char* raceGateReason(const HighsMipSolver& mipsolver,
+  static const char* raceGateReason(const BranchAndBound& mipsolver,
                                     double num_nz);
   // Rows appended to the model after the strong-duality block's first LP
   // when its basis seeds the root (-1: the root was not seeded from it).
   void setRootSeedLaterRows(HighsInt n) { root_lp_.seed_later_rows = n; }
   // The gate of the strong-duality block's own LPs (the first LP, the
   // extended formulation), named `what` in the -V trace: raceGateReason.
-  static bool blockLpRaceEligible(const HighsMipSolver& mipsolver,
+  static bool blockLpRaceEligible(const BranchAndBound& mipsolver,
                                   const HighsLp& lp, const char* what);
   // Whether the next run() would race: the same gate, evaluated on the
   // current basis and mip_lp_solver, without the -V "not racing" line.

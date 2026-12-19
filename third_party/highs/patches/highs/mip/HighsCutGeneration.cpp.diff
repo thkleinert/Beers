@@ -5,8 +5,8 @@
  
  #include "../extern/pdqsort/pdqsort.h"
 +#include "beers/bnb/CutSafety.h"
- #include "beers/bnb/HighsDomain.h"
- #include "beers/bnb/HighsMipSolverData.h"
+ #include "beers/bnb/VariableDomain.h"
+ #include "beers/bnb/BranchAndBoundData.h"
  #include "mip/HighsTransformedLp.h"
 @@ -53,7 +54,7 @@
  
@@ -48,8 +48,8 @@
    return std::ldexp(1.0, expshift);
  }
  
--bool HighsCutGeneration::postprocessCut(const HighsDomain& globaldom) {
-+bool HighsCutGeneration::postprocessCut(const HighsDomain& globaldom,
+-bool HighsCutGeneration::postprocessCut(const VariableDomain& globaldom) {
++bool HighsCutGeneration::postprocessCut(const VariableDomain& globaldom,
 +                                        bool skipTinyDrop) {
    // right hand sides slightly below zero are likely due to numerical errors and
    // can cause numerical troubles with scaling, so set them to zero
@@ -278,7 +278,7 @@
    // only return true if cut was accepted by the cutpool, i.e. not a duplicate
    // of a cut already in the pool
 @@ -1293,7 +1298,9 @@
- bool HighsCutGeneration::finalizeAndAddCut(const HighsDomain& globaldom,
+ bool HighsCutGeneration::finalizeAndAddCut(const VariableDomain& globaldom,
                                             std::vector<HighsInt>& inds_,
                                             std::vector<double>& vals_,
 -                                           double& rhs_) {

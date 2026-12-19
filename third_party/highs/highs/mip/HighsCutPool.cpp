@@ -12,9 +12,9 @@
 #include <numeric>
 
 #include "../extern/pdqsort/pdqsort.h"
-#include "beers/bnb/HighsDomain.h"
-#include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/VariableDomain.h"
+#include "beers/bnb/LpRelaxation.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsHash.h"
 
@@ -175,7 +175,7 @@ void HighsCutPool::deleteCutNow(HighsInt cut) {
     numPropNzs -= getRowLength(cut);
   }
   ageDistribution[ages_[cut]] -= 1;
-  for (HighsDomain::CutpoolPropagation* propagationdomain : propagationDomains)
+  for (VariableDomain::CutpoolPropagation* propagationdomain : propagationDomains)
     propagationdomain->cutDeleted(cut);
   matrix_.removeRow(cut);
   ages_[cut] = -1;
@@ -247,7 +247,7 @@ void HighsCutPool::performAging() {
 
     if (ages_[i] > agelim) {
       noteCutDeleted(i);
-      for (HighsDomain::CutpoolPropagation* propagationdomain :
+      for (VariableDomain::CutpoolPropagation* propagationdomain :
            propagationDomains)
         propagationdomain->cutDeleted(i);
 
@@ -270,7 +270,7 @@ void HighsCutPool::performAging() {
 }
 
 void HighsCutPool::separate(const std::vector<double>& sol,
-                            const HighsDomain& domain, HighsCutSet& cutset,
+                            const VariableDomain& domain, HighsCutSet& cutset,
                             double feastol,
                             const std::deque<HighsCutPool>& cutpools,
                             bool thread_safe) {
@@ -327,7 +327,7 @@ void HighsCutPool::separate(const std::vector<double>& sol,
         uint64_t h = compute_cut_hash(&ARindex[start], &ARvalue[start],
                                       maxabscoef_[i], end - start);
 
-        for (HighsDomain::CutpoolPropagation* propagationdomain :
+        for (VariableDomain::CutpoolPropagation* propagationdomain :
              propagationDomains)
           propagationdomain->cutDeleted(i);
 
@@ -547,7 +547,7 @@ void HighsCutPool::separateLpCutsAfterRestart(HighsCutSet& cutset) {
   assert((HighsInt)propRows.size() == numPropRows);
 }
 
-HighsInt HighsCutPool::addCut(const HighsMipSolver& mipsolver, HighsInt* Rindex,
+HighsInt HighsCutPool::addCut(const BranchAndBound& mipsolver, HighsInt* Rindex,
                               double* Rvalue, HighsInt Rlen, double rhs,
                               CutSense sense, bool integral,
                               bool propagate, bool extractCliques,
@@ -641,7 +641,7 @@ HighsInt HighsCutPool::addCut(const HighsMipSolver& mipsolver, HighsInt* Rindex,
     for (auto i = propRows.rbegin(); i != it; ++i) {
       HighsInt row = i->second;
       matrix_.unlinkColumns(row);
-      for (HighsDomain::CutpoolPropagation* propagationdomain :
+      for (VariableDomain::CutpoolPropagation* propagationdomain :
            propagationDomains)
         propagationdomain->cutDeleted(row, true);
     }
@@ -687,7 +687,7 @@ HighsInt HighsCutPool::addCut(const HighsMipSolver& mipsolver, HighsInt* Rindex,
   maxabscoef_[rowindex] = maxabscoef;
 
   // printf("density: %.2f%%\n", 100.0 * Rlen / (double)matrix_.numCols());
-  for (HighsDomain::CutpoolPropagation* propagationdomain : propagationDomains)
+  for (VariableDomain::CutpoolPropagation* propagationdomain : propagationDomains)
     propagationdomain->cutAdded(rowindex, propagate);
 
   if (extractCliques && this == &mipsolver.mipdata_->getCutPool()) {
@@ -700,7 +700,7 @@ HighsInt HighsCutPool::addCut(const HighsMipSolver& mipsolver, HighsInt* Rindex,
   return rowindex;
 }
 
-void HighsCutPool::syncCutPool(const HighsMipSolver& mipsolver,
+void HighsCutPool::syncCutPool(const BranchAndBound& mipsolver,
                                HighsCutPool& syncpool) {
   HighsInt cutIndexEnd = matrix_.getNumRows();
   std::vector<HighsInt> idxs;

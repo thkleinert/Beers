@@ -9,11 +9,11 @@
 
 #include "../extern/pdqsort/pdqsort.h"
 #include "mip/HighsCliqueTable.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "mip/MipTimer.h"
 
 bool HighsImplications::computeImplications(HighsInt col, bool val) {
-  HighsDomain& globaldomain = mipsolver.mipdata_->getDomain();
+  VariableDomain& globaldomain = mipsolver.mipdata_->getDomain();
   HighsCliqueTable& cliquetable = mipsolver.mipdata_->cliquetable;
   globaldomain.propagate();
   if (globaldomain.infeasible() || globaldomain.isFixed(col)) return true;
@@ -150,7 +150,7 @@ bool HighsImplications::computeImplications(HighsInt col, bool val) {
     // misread as a bound on the column sharing the row's index.
     // (rationale + observed unsound-optimum incident: docs/propagation_hardening.md)
     if (domchgstack[i].isRow) continue;
-    if (domchgreason[i].type == HighsDomain::Reason::kCliqueTable &&
+    if (domchgreason[i].type == VariableDomain::Reason::kCliqueTable &&
         ((domchgreason[i].index >> 1) == col || numEntries >= maxEntries))
       continue;
 
@@ -230,7 +230,7 @@ static constexpr bool kUseDualsForBreakingTies = true;
 std::pair<HighsInt, HighsImplications::VarBound> HighsImplications::getBestVub(
     HighsInt col, const std::vector<double>& lpColValue,
     const std::vector<double>& lpColDual, double& bestUb,
-    const HighsDomain& globaldom) const {
+    const VariableDomain& globaldom) const {
   std::pair<HighsInt, VarBound> bestVub =
       std::make_pair(-1, VarBound{0.0, kHighsInf});
   double minbestUb = bestUb;
@@ -304,7 +304,7 @@ std::pair<HighsInt, HighsImplications::VarBound> HighsImplications::getBestVub(
 std::pair<HighsInt, HighsImplications::VarBound> HighsImplications::getBestVlb(
     HighsInt col, const std::vector<double>& lpColValue,
     const std::vector<double>& lpColDual, double& bestLb,
-    const HighsDomain& globaldom) const {
+    const VariableDomain& globaldom) const {
   std::pair<HighsInt, VarBound> bestVlb =
       std::make_pair(-1, VarBound{0.0, -kHighsInf});
   double maxbestlb = bestLb;
@@ -371,7 +371,7 @@ std::pair<HighsInt, HighsImplications::VarBound> HighsImplications::getBestVlb(
 }
 
 bool HighsImplications::runProbing(HighsInt col, HighsInt& numReductions) {
-  HighsDomain& globaldomain = mipsolver.mipdata_->getDomain();
+  VariableDomain& globaldomain = mipsolver.mipdata_->getDomain();
   if (globaldomain.isBinary(col) && !implicationsCached(col, 1) &&
       !implicationsCached(col, 0) &&
       mipsolver.mipdata_->cliquetable.getSubstitution(col) == nullptr) {
@@ -444,13 +444,13 @@ bool HighsImplications::runProbing(HighsInt col, HighsInt& numReductions) {
 
           if (lb > globaldomain.col_lower_[implcol]) {
             globaldomain.changeBound(HighsBoundType::kLower, implcol, lb,
-                                     HighsDomain::Reason::unspecified());
+                                     VariableDomain::Reason::unspecified());
             ++numReductions;
           }
 
           if (ub < globaldomain.col_upper_[implcol]) {
             globaldomain.changeBound(HighsBoundType::kUpper, implcol, ub,
-                                     HighsDomain::Reason::unspecified());
+                                     VariableDomain::Reason::unspecified());
             ++numReductions;
           }
         }
@@ -656,8 +656,8 @@ void HighsImplications::buildFrom(const HighsImplications& init) {
 }
 
 void HighsImplications::separateImpliedBounds(
-    const HighsLpRelaxation& lpRelaxation, const std::vector<double>& sol,
-    HighsCutPool& cutpool, double feastol, HighsDomain& globaldom,
+    const LpRelaxation& lpRelaxation, const std::vector<double>& sol,
+    HighsCutPool& cutpool, double feastol, VariableDomain& globaldom,
     bool thread_safe) {
   std::array<HighsInt, 2> inds;
   std::array<double, 2> vals;
@@ -905,7 +905,7 @@ void HighsImplications::cleanupVlb(HighsInt col, HighsInt vlbCol,
   } else if (allowBoundChanges && minlb > lb + mipsolver.mipdata_->epsilon) {
     mipsolver.mipdata_->getDomain().changeBound(
         HighsBoundType::kLower, col, static_cast<double>(minlb),
-        HighsDomain::Reason::unspecified());
+        VariableDomain::Reason::unspecified());
     infeasible = mipsolver.mipdata_->getDomain().infeasible();
   }
 }
@@ -946,12 +946,12 @@ void HighsImplications::cleanupVub(HighsInt col, HighsInt vubCol,
   } else if (allowBoundChanges && maxub < ub - mipsolver.mipdata_->epsilon) {
     mipsolver.mipdata_->getDomain().changeBound(
         HighsBoundType::kUpper, col, static_cast<double>(maxub),
-        HighsDomain::Reason::unspecified());
+        VariableDomain::Reason::unspecified());
     infeasible = mipsolver.mipdata_->getDomain().infeasible();
   }
 }
 
-void HighsImplications::applyImplications(HighsDomain& domain,
+void HighsImplications::applyImplications(VariableDomain& domain,
                                           const HighsInt col,
                                           const HighsInt val) {
   assert(domain.isFixed(col));
@@ -971,14 +971,14 @@ void HighsImplications::applyImplications(HighsDomain& domain,
                          domain.col_upper_[domchg.column] - domain.feastol()) ||
           (isint && domchg.boundval >
                         domain.col_lower_[domchg.column] + domain.feastol())) {
-        domain.changeBound(domchg, HighsDomain::Reason::cliqueTable(col, val));
+        domain.changeBound(domchg, VariableDomain::Reason::cliqueTable(col, val));
       }
     } else {
       if ((!isint && domchg.boundval <
                          domain.col_lower_[domchg.column] + domain.feastol()) ||
           (isint && domchg.boundval <
                         domain.col_upper_[domchg.column] - domain.feastol())) {
-        domain.changeBound(domchg, HighsDomain::Reason::cliqueTable(col, val));
+        domain.changeBound(domchg, VariableDomain::Reason::cliqueTable(col, val));
       }
     }
     return domain.infeasible();

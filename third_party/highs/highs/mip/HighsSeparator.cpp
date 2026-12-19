@@ -9,12 +9,12 @@
 
 #include <string>
 
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsCutPool.h"
-#include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/LpRelaxation.h"
+#include "beers/bnb/BranchAndBound.h"
 
-HighsSeparator::HighsSeparator(const HighsMipSolver& mipsolver,
+HighsSeparator::HighsSeparator(const BranchAndBound& mipsolver,
                                const std::string& name)
     : numCutsFound(0), numCalls(0), name_(name) {
   /*
@@ -29,7 +29,7 @@ HighsSeparator::HighsSeparator(const HighsMipSolver& mipsolver,
   this->clockIndex = 999;
 }
 
-void HighsSeparator::run(HighsLpRelaxation& lpRelaxation,
+void HighsSeparator::run(LpRelaxation& lpRelaxation,
                          HighsLpAggregator& lpAggregator,
                          HighsTransformedLp& transLp, HighsCutPool& cutpool) {
   ++numCalls;

@@ -59,10 +59,10 @@
 #include "beers/lp_data/Highs.h"
 #include "beers/bnb/ProbePass.h"
 #include "TestUtil.hpp"
-#include "beers/bnb/HighsDomain.h"
-#include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/VariableDomain.h"
+#include "beers/bnb/LpRelaxation.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 namespace {
 using beers_test::check;
@@ -194,24 +194,24 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
   options.presolve = "off";
   HighsCallback callback(nullptr);
   HighsSolution solution;
-  HighsMipSolver mip(callback, options, model.lp, solution);
+  BranchAndBound mip(callback, options, model.lp, solution);
   HighsProfiling profiling;
   profiling.multi_threaded = false;
   profiling.initialize(mip.timer_, false);
   mip.setProfiling(&profiling);
-  mip.mipdata_.reset(new HighsMipSolverData(mip));
-  HighsMipSolverData& data = *mip.mipdata_;
+  mip.mipdata_.reset(new BranchAndBoundData(mip));
+  BranchAndBoundData& data = *mip.mipdata_;
   data.feastol = options.mip_feasibility_tolerance;
   data.epsilon = options.small_matrix_value;
   data.setupDomainPropagation();
 
   // The root LP, then the probe LP seeded from it as the root probe does
   // (the probe's 200-iteration cap, no recovery re-solve, the probe route).
-  HighsLpRelaxation& rootlp = data.getLp();
+  LpRelaxation& rootlp = data.getLp();
   rootlp.setProfiling(&profiling);
   rootlp.loadModel();
-  const HighsLpRelaxation::Status root_st = rootlp.run();
-  check(root_st == HighsLpRelaxation::Status::kOptimal, "root LP optimal");
+  const LpRelaxation::Status root_st = rootlp.run();
+  check(root_st == LpRelaxation::Status::kOptimal, "root LP optimal");
   double opt_obj = 0.0;
   for (HighsInt j = 0; j < model.lp.num_col_; ++j)
     opt_obj += model.lp.col_cost_[j] * model.optimum[j];
@@ -223,7 +223,7 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
               max_dev);
   check(max_dev < 1e-9, "root LP optimum is the complementary point");
   data.complementarityProbeSeedLp(rootlp);
-  HighsLpRelaxation* lp = data.compl_probe_.lp.get();
+  LpRelaxation* lp = data.compl_probe_.lp.get();
   check(lp != nullptr, "probe LP seeded");
   if (!lp) return;
   check(lp->beersLpProbeEnabled(), "probe route on (rebase mode)");
@@ -231,12 +231,12 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
   // The cutoff is also the MIP's upper limit, as for every production call
   // (the root probe passes upper_limit itself): a solve stopped at the
   // objective bound builds its dual proof against upper_limit
-  // (HighsLpRelaxation::storeDualUBProof), which must be finite (#176).
+  // (LpRelaxation::storeDualUBProof), which must be finite (#176).
   const double cutoff = opt_obj + 1.0;
   data.upper_limit = cutoff;
   std::vector<size_t> order(num_pairs);
   for (size_t i = 0; i < num_pairs; ++i) order[i] = i;
-  HighsDomain dom(data.getDomain());
+  VariableDomain dom(data.getDomain());
   std::atomic<bool> cancel{false};
   std::vector<HighsDomainChange> out;
   beers::bnb::ProbePassConfig config;
@@ -327,7 +327,7 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
     if (sides[n].lpst == int(LpStatus::kIterationLimit)) ++capped_before;
   check(first_gap < sides.size() && capped_before >= 3,
         "three capped sides, then the LP pauses");
-  const int optimal = int(HighsLpRelaxation::Status::kOptimal);
+  const int optimal = int(LpRelaxation::Status::kOptimal);
   size_t repauses = 0, reset_at = sides.size();
   long long reset_it = -1;
   for (size_t n = first_gap; n < sides.size(); ++n) {

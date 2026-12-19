@@ -11,10 +11,10 @@
  * held once per MIP solve.
  *
  * The separator, the separation loop and the LP relaxation increment the
- * members; the solve's report (HighsMipSolver::reportSolveDiagnostics)
+ * members; the solve's report (BranchAndBound::reportSolveDiagnostics)
  * prints them to stderr.  No decision reads them.  A sub-MIP started by
  * HighsPrimalHeuristics::solveSubMip, at any depth, records into the object
- * of the top-level solve above it (HighsMipSolver::separation_diagnostics_),
+ * of the top-level solve above it (BranchAndBound::separation_diagnostics_),
  * except in the members that count the main solve only (CandStat,
  * RoundDepthStat).  A MIP solved through its own Highs object, such as a
  * PADM block, is a top-level solve with an object of its own and reports
@@ -178,7 +178,7 @@ struct RoundDepthStat {
   void report() const;
 };
 
-// BEERS_COUPLING_STATS=1: per solved node LP (HighsLpRelaxation::
+// BEERS_COUPLING_STATS=1: per solved node LP (LpRelaxation::
 // recordCouplingStats), the cut rows whose support spans both a dual
 // (lambda) column and another column, which break the primal/dual block
 // structure of the KKT relaxation.  A coupling row is active (binding) when
@@ -208,8 +208,8 @@ struct SeparationDiagnostics {
   CutDepthStat cut_depth;   // ComplementarityCuts
   FloorStat floor;          // ComplementarityCuts
   GlobalizeStats globalize; // ComplementarityCuts
-  CouplingStats coupling;   // HighsLpRelaxation
-  RoundDepthStat round_depth;  // HighsSeparation
+  CouplingStats coupling;   // LpRelaxation
+  RoundDepthStat round_depth;  // CutSeparation
   // Prints every enabled member to stderr: globalization, floor, cut depth,
   // candidates, the cut diagnostics, the coupling rows and the round depths.
   void report() const;

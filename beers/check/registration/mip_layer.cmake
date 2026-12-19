@@ -25,7 +25,7 @@ beers_test_executable(beers-test-presolve-robustness
     BEERS_ISSUE3359_MPS="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances/3359.mps"
     BEERS_DOMINATED_COLS_MPS="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances/dominated-cols-container-overflow.mps")
 beers_test(NAME beers_unit_presolve_robustness COMMAND beers-test-presolve-robustness)
-# The lambda-probe gates' work unit (HighsDomain::getScanWork)
+# The lambda-probe gates' work unit (VariableDomain::getScanWork)
 beers_test_executable(beers-test-scan-work TestScanWork.cpp)
 beers_test(NAME beers_unit_scan_work COMMAND beers-test-scan-work)
 # Search, MIP start and option fixes (upstream HiGHS #3135, #3523, #3492,

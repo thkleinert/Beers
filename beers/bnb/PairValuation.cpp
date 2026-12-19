@@ -10,13 +10,13 @@
 #include <algorithm>
 
 #include "beers/bnb/ComplementarityPairCheck.h"
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/VariableDomain.h"
 
 namespace beers {
 namespace bnb {
 
 // Column value pushed back inside the clamp domain (none: unchanged).
-static inline double clampToDomain(const HighsDomain* clampdom, HighsInt col,
+static inline double clampToDomain(const VariableDomain* clampdom, HighsInt col,
                                    double v) {
   if (!clampdom || col >= (HighsInt)clampdom->col_lower_.size()) return v;
   return std::max(clampdom->col_lower_[col],
@@ -25,7 +25,7 @@ static inline double clampToDomain(const HighsDomain* clampdom, HighsInt col,
 
 double PairValuation::rowActivity(HighsInt row,
                                   const std::vector<double>& colvalue,
-                                  const HighsDomain* clampdom) const {
+                                  const VariableDomain* clampdom) const {
   const std::vector<HighsInt>& start = rows_.start;
   const std::vector<HighsInt>& index = rows_.index;
   const std::vector<double>& coef = rows_.value;
@@ -39,7 +39,7 @@ double PairValuation::rowActivity(HighsInt row,
 
 ComplementarityPairValue PairValuation::value(
     HighsInt index, const std::vector<double>& colvalue,
-    const HighsDomain* clampdom, const double* row_activity) const {
+    const VariableDomain* clampdom, const double* row_activity) const {
   ComplementarityPairValue value;
   const auto& pairs = model_->bilevel_.pairs;
   const auto& row_pairs = model_->bilevel_.row_pairs;

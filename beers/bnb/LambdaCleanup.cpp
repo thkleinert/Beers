@@ -24,7 +24,7 @@
 #include "beers/util/env_snapshot.h"
 #include "beers/util/log_layout.hpp"
 #include "beers/lp_iface/BeersObjectLp.h"
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/VariableDomain.h"
 #include "beers/bnb/LambdaCleanupTrace.h"
 #include "beers/bnb/PairModelView.h"
 #include "beers/lp_data/HighsOptions.h"
@@ -223,7 +223,7 @@ static bool sameBits(double a, double b) {
 // Fill sc.pv for every pair at (sol, localdom), incrementally (see Scratch).
 static void pairValuesIncremental(
     const PairModelView& view, const LambdaCleanup& lc,
-    const HighsDomain& localdom, const std::vector<double>& sol,
+    const VariableDomain& localdom, const std::vector<double>& sol,
     const double feastol, LambdaCleanupWorker::Scratch& sc) {
   const HighsLp& model = *view.model;
   const RowwiseMatrixView& ar = view.pairs.rows();
@@ -929,7 +929,7 @@ static bool buildWorkerLp(const LambdaCleanup& lc,
 }
 
 LambdaCleanup::Result LambdaCleanup::run(
-    const PairModelView& view, const HighsDomain& localdom,
+    const PairModelView& view, const VariableDomain& localdom,
     const std::vector<double>& sol, LambdaCleanupWorker& worker,
     std::vector<double>& cleaned_dual, std::vector<double>* cleaned_float) {
   worker.scratch->pv_filled = false;
@@ -1642,8 +1642,8 @@ bool LambdaCleanup::repairAtFixedPrimal(
   last_repair_verdict = RepairVerdict::kNotAttempted;
   if (!built) return false;
   // ONE tolerance, read from the gate that will judge the repaired candidate
-  // (HighsMipSolver::solutionFeasible).  The view's feastol
-  // (HighsMipSolverData::feastol) is assigned from the same option and never
+  // (BranchAndBound::solutionFeasible).  The view's feastol
+  // (BranchAndBoundData::feastol) is assigned from the same option and never
   // re-scaled, so the two agree today; the assert keeps
   // that an invariant rather than a coincidence, because BOTH uses below
   // depend on it:
@@ -1702,7 +1702,7 @@ bool LambdaCleanup::repairAtFixedPrimal(
 
   // Float bounds come from the MODEL, which already carries every dual-side
   // presolve pin (a pinned column arrives as [0, 0]).  Deliberately NOT from
-  // a HighsDomain: worker domains carry node-local and cutoff-conditional
+  // a VariableDomain: worker domains carry node-local and cutoff-conditional
   // redcost tightenings, and certifying a candidate against those could
   // exclude a valid optimum.
   const HighsLp& full = *view.model;

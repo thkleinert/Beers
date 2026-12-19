@@ -199,9 +199,9 @@ jobs:
 
       # ALL_TESTS=ON builds upstream's Catch suite (unit_tests) alongside the
       # bilevel tests and the Beers Catch cases (beers-unit-tests).
-      # The fork edits upstream files (HPresolve, HighsSearch, HighsDomain,
-      # ...) constantly, and without this flag upstream's unit tests for
-      # exactly those files never run anywhere.  The extra test TUs are
+      # The fork edits files of HiGHS origin (presolve, the search, the
+      # domain, ...) constantly, and without this flag upstream's unit tests
+      # for exactly those files never run anywhere.  The extra test TUs are
       # absorbed by ccache after the first build.
       # BEERS_PRISTINE_LP_REFERENCE=ON fetches pristine HiGHS 1.15.1 and
       # builds the reference LP driver of beers_untuned_lp_agreement_*, the

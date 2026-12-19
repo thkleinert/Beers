@@ -16,8 +16,8 @@
 #include "mip/HighsCutGeneration.h"
 #include "mip/HighsGFkSolve.h"
 #include "mip/HighsLpAggregator.h"
-#include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/LpRelaxation.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsTransformedLp.h"
 #include "util/HighsHash.h"
 #include "util/HighsIntegers.h"
@@ -40,13 +40,13 @@ static bool separateModKCuts(const std::vector<int64_t>& intSystemValue,
   return cutpool.getNumCuts() != numCuts;
 }
 
-void HighsModkSeparator::separateLpSolution(HighsLpRelaxation& lpRelaxation,
+void HighsModkSeparator::separateLpSolution(LpRelaxation& lpRelaxation,
                                             HighsLpAggregator& lpAggregator,
                                             HighsTransformedLp& transLp,
                                             HighsCutPool& cutpool) {
-  const HighsMipSolver& mipsolver = lpRelaxation.getMipSolver();
-  const HighsLpRelaxation::ModelView lp = lpRelaxation.getModelView();
-  const HighsLpRelaxation::MatrixView a = lpRelaxation.getMatrixView();
+  const BranchAndBound& mipsolver = lpRelaxation.getMipSolver();
+  const LpRelaxation::ModelView lp = lpRelaxation.getModelView();
+  const LpRelaxation::MatrixView a = lpRelaxation.getMatrixView();
 
   std::vector<uint8_t> skipRow(lp.num_row);
 
@@ -86,7 +86,7 @@ void HighsModkSeparator::separateLpSolution(HighsLpRelaxation& lpRelaxation,
   std::vector<double> solval;
   double rhs;
 
-  const HighsLpRelaxation::Solution lpSolution = lpRelaxation.getSolution();
+  const LpRelaxation::Solution lpSolution = lpRelaxation.getSolution();
   HighsInt numNonzeroRhs = 0;
   HighsInt maxIntRowLen = 1000 + 0.1 * lp.num_col;
 

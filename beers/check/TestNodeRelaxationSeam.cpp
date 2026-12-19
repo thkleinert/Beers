@@ -74,8 +74,8 @@
 #include "beers/node/default_node_relaxation.h"
 #include "beers/node/node_relaxation_registry.h"
 #include "mip/HighsCutPool.h"
-#include "beers/bnb/HighsMipSolverData.h"
-#include "beers/bnb/HighsMipWorker.h"
+#include "beers/bnb/BranchAndBoundData.h"
+#include "beers/bnb/TreeWorker.h"
 
 namespace {
 
@@ -163,9 +163,9 @@ Counters g_counters;
 class WorseTrialSession : public beers::TrialSession {
  public:
   WorseTrialSession(std::unique_ptr<beers::TrialSession> inner,
-                    const HighsMipSolver& mipsolver)
+                    const BranchAndBound& mipsolver)
       : inner_(std::move(inner)), mipsolver_(mipsolver) {}
-  const NodeSolveOutcome& solve(HighsDomain& localdom) override {
+  const NodeSolveOutcome& solve(VariableDomain& localdom) override {
     outcome_ = inner_->solve(localdom);
     if (!beers::dualFeasible(outcome_.status) || !outcome_.point)
       return outcome_;
@@ -192,7 +192,7 @@ class WorseTrialSession : public beers::TrialSession {
 
  private:
   std::unique_ptr<beers::TrialSession> inner_;
-  const HighsMipSolver& mipsolver_;
+  const BranchAndBound& mipsolver_;
   NodeSolveOutcome outcome_;
   std::vector<double> worse_;
 };
@@ -210,11 +210,11 @@ class HandicappedNodeRelaxation : public NodeRelaxation {
 
   const char* name() const override { return "test-handicapped"; }
 
-  void syncDomain(HighsDomain& localdom) override {
+  void syncDomain(VariableDomain& localdom) override {
     noteCall();
     inner_->syncDomain(localdom);
   }
-  void resetToGlobalDomain(const HighsDomain& globaldom) override {
+  void resetToGlobalDomain(const VariableDomain& globaldom) override {
     noteCall();
     inner_->resetToGlobalDomain(globaldom);
   }
@@ -227,7 +227,7 @@ class HandicappedNodeRelaxation : public NodeRelaxation {
     noteLeafBranching(request.localdom);
     noteSolveLimits(request.cutoff);
     outcome_ = inner_->evaluate(request);
-    const HighsMipSolver& mipsolver = worker_->getMipSolver();
+    const BranchAndBound& mipsolver = worker_->getMipSolver();
     if ((g_handicaps & kScrambleDuals) && outcome_.point) {
       scrambled_ = *outcome_.point;
       const HighsLp& model = *mipsolver.model_;
@@ -296,14 +296,14 @@ class HandicappedNodeRelaxation : public NodeRelaxation {
   const std::vector<double>* reducedCosts() const override {
     return hidden() ? nullptr : inner_->reducedCosts();
   }
-  double degeneracyFactor(const HighsDomain& localdom) const override {
+  double degeneracyFactor(const VariableDomain& localdom) const override {
     return hidden() ? 1.0 : inner_->degeneracyFactor(localdom);
   }
   void reduceDomainWithDuals(
       const beers::DualReductionContext& context) override {
     if (hidden()) return;
     noteReductionLimit(context.upper_limit);
-    HighsLpRelaxation* lp = inner_->jointLp();
+    LpRelaxation* lp = inner_->jointLp();
     const bool past_limit =
         lp && lp->getObjective() > context.upper_limit;
     const size_t before = context.localdom.getDomainChangeStack().size();
@@ -330,7 +330,7 @@ class HandicappedNodeRelaxation : public NodeRelaxation {
           new WorseTrialSession(std::move(trials), worker_->getMipSolver()));
     return trials;
   }
-  HighsLpRelaxation* jointLp() override {
+  LpRelaxation* jointLp() override {
     return hidden() ? nullptr : inner_->jointLp();
   }
 
@@ -363,7 +363,7 @@ class HandicappedNodeRelaxation : public NodeRelaxation {
  private:
   bool hidden() const { return (g_handicaps & kHideJoint) != 0; }
 
-  static std::vector<HighsDomainChange> branchings(const HighsDomain& dom) {
+  static std::vector<HighsDomainChange> branchings(const VariableDomain& dom) {
     std::vector<HighsDomainChange> b;
     for (HighsInt pos : dom.getBranchingPositions())
       b.push_back(dom.getDomainChangeStack()[pos]);
@@ -372,9 +372,9 @@ class HandicappedNodeRelaxation : public NodeRelaxation {
   // An accepted leaf (primal feasible, integral, every pair satisfied, a
   // joint-feasible lambda) whose valid bound its point does not attain,
   // with an integer column left unfixed.
-  void noteOpenLeaf(const HighsDomain& localdom) {
+  void noteOpenLeaf(const VariableDomain& localdom) {
     open_leaf_ = false;
-    const HighsMipSolver& mipsolver = worker_->getMipSolver();
+    const BranchAndBound& mipsolver = worker_->getMipSolver();
     if (!beers::primalFeasible(outcome_.status) || !outcome_.bound_valid ||
         outcome_.point_attains_bound || !outcome_.fractional ||
         !outcome_.fractional->empty() ||
@@ -392,7 +392,7 @@ class HandicappedNodeRelaxation : public NodeRelaxation {
   }
   // The node after such a leaf is its child by one integer-column
   // branching: the search branched the leaf instead of recovering it.
-  void noteLeafBranching(const HighsDomain& localdom) {
+  void noteLeafBranching(const VariableDomain& localdom) {
     if (!open_leaf_) return;
     open_leaf_ = false;
     const std::vector<HighsDomainChange> b = branchings(localdom);
@@ -408,7 +408,7 @@ class HandicappedNodeRelaxation : public NodeRelaxation {
   // asynchronous tree's shared limit (another worker's publication moves
   // it).
   void noteSolveLimits(double cutoff) {
-    const HighsMipSolverData& mipdata = *worker_->getMipSolver().mipdata_;
+    const BranchAndBoundData& mipdata = *worker_->getMipSolver().mipdata_;
     solve_cutoff_ = cutoff;
     solve_own_limit_ = worker_->upper_limit;
     solve_global_limit_ = mipdata.upper_limit;
@@ -419,7 +419,7 @@ class HandicappedNodeRelaxation : public NodeRelaxation {
   // this worker's own the limit tightens by design (the search must use
   // it); otherwise the context limit is the solve's.
   void noteReductionLimit(double limit) {
-    const HighsMipSolverData& mipdata = *worker_->getMipSolver().mipdata_;
+    const BranchAndBoundData& mipdata = *worker_->getMipSolver().mipdata_;
     if (worker_->upper_limit != solve_own_limit_ ||
         mipdata.upper_limit != solve_global_limit_)
       return;
@@ -435,7 +435,7 @@ class HandicappedNodeRelaxation : public NodeRelaxation {
       ++g_counters.stale_calls;
   }
 
-  HighsMipWorker* worker_;
+  TreeWorker* worker_;
   long long generation_;
   std::unique_ptr<NodeRelaxation> inner_;
   NodeSolveOutcome outcome_;

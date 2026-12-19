@@ -11,11 +11,11 @@
 
 #include <cmath>
 
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/VariableDomain.h"
 
 bool safeDropTinyCoefficients(HighsInt& len, HighsInt* inds, double* vals,
                                    HighsCDouble& rhs,
-                                   const HighsDomain& globaldom,
+                                   const VariableDomain& globaldom,
                                    double min_coeff_value) {
   // Drop coefficients that are too small to be numerically reliable, safely
   // compensating the right hand side over the global bounds. This mirrors the

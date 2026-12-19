@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/mip/HighsMipSolver.cpp; modified for Beers.
-#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/BranchAndBound.h"
 
 #include <atomic>
 #include <chrono>
@@ -26,18 +26,18 @@
 #include "lp_data/HighsModelUtils.h"
 #include "mip/HighsCliqueTable.h"
 #include "beers/bnb/ComplementarityBranching.h"
-#include "beers/bnb/MipSolverHelpers.h"
+#include "beers/bnb/BranchAndBoundHelpers.h"
 #include "mip/HighsCutPool.h"
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/VariableDomain.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "beers/lp_iface/LpRouteTally.h"
 #include "mip/HighsImplications.h"
-#include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolverData.h"
-#include "beers/bnb/HighsMipWorker.h"
+#include "beers/bnb/LpRelaxation.h"
+#include "beers/bnb/BranchAndBoundData.h"
+#include "beers/bnb/TreeWorker.h"
 #include "mip/HighsPseudocost.h"
-#include "beers/bnb/HighsSearch.h"
-#include "beers/bnb/HighsSeparation.h"
+#include "beers/bnb/NodeSearch.h"
+#include "beers/bnb/CutSeparation.h"
 #include "beers/bnb/TreeSearchDriver.h"
 #include "mip/MipTimer.h"
 #include "beers/util/MemoryProbe.h"
@@ -51,7 +51,7 @@ using namespace beers::bnb;
 
 using std::fabs;
 
-HighsMipSolver::HighsMipSolver(HighsCallback& callback,
+BranchAndBound::BranchAndBound(HighsCallback& callback,
                                const HighsOptions& options, const HighsLp& lp,
                                const HighsSolution& solution, bool submip,
                                HighsInt submip_level)
@@ -99,13 +99,13 @@ HighsMipSolver::HighsMipSolver(HighsCallback& callback,
   }
 }
 
-HighsMipSolver::~HighsMipSolver() = default;
+BranchAndBound::~BranchAndBound() = default;
 
 // One root evaluation phase (the body of run()'s restart target): pre-root
 // heuristics, evaluateRootNode inside the explicit root-eval window, the
 // [root-timing] diagnostic and the post-root cut aging.  Returns false when
 // the solve must stop -- the caller performs cleanupSolve().
-bool HighsMipSolver::runRootRestartPhase(HighsMipWorker& master_worker,
+bool BranchAndBound::runRootRestartPhase(TreeWorker& master_worker,
                                          HighsInt& root_eval_index,
                                          const double root_timing_presolve,
                                          const double root_timing_setup) {
@@ -189,10 +189,10 @@ bool HighsMipSolver::runRootRestartPhase(HighsMipWorker& master_worker,
   return true;
 }
 
-void HighsMipSolver::run() {
+void BranchAndBound::run() {
   modelstatus_ = HighsModelStatus::kNotset;
   max_submip_level = std::max(submip_level, max_submip_level);
-  // Start the timer local to HighsMipSolver - independent of the
+  // Start the timer local to BranchAndBound - independent of the
   // timer passed from Highs as a pointer that's used in
   // HighsProfiling
   this->timer_.start();
@@ -201,7 +201,7 @@ void HighsMipSolver::run() {
     improving_solution_file_ =
         fopen(options_mip_->mip_improving_solution_file.c_str(), "w");
 
-  mipdata_ = decltype(mipdata_)(new HighsMipSolverData(*this));
+  mipdata_ = decltype(mipdata_)(new BranchAndBoundData(*this));
   if (!submip || separation_diagnostics_ == nullptr) {
     mipdata_->counters_.separation_diagnostics.reset(
         new beers::bnb::SeparationDiagnostics());
@@ -400,7 +400,7 @@ void HighsMipSolver::run() {
       &mipdata_->getCutPool(), &mipdata_->getConflictPool(),
       &mipdata_->getPseudoCost());
 
-  HighsMipWorker& master_worker = mipdata_->workers[0];
+  TreeWorker& master_worker = mipdata_->workers[0];
 
   // One-time summary of the parallel configuration (before the restart
   // loop); -V only (see reportRunBanner).
@@ -458,7 +458,7 @@ restart:
 // and iteration counts, the maximization sense flip, and the status decision
 // itself -- including the complementarity override that must beat any status
 // set earlier in the solve.
-void HighsMipSolver::finalizeModelStatus(bool feasible, bool havesolution,
+void BranchAndBound::finalizeModelStatus(bool feasible, bool havesolution,
                                          bool complementarity_failed,
                                          bool search_incumbent) {
   dual_bound_ = mipdata_->lower_bound;
@@ -531,9 +531,9 @@ void HighsMipSolver::finalizeModelStatus(bool feasible, bool havesolution,
         orig_model_->sense_ == ObjSense::kMaximize ? -kHighsInf : kHighsInf;
 }
 
-void HighsMipSolver::cleanupSolve() {
+void BranchAndBound::cleanupSolve() {
   reportSolveDiagnostics();
-  for (HighsMipWorker& worker : mipdata_->workers) {
+  for (TreeWorker& worker : mipdata_->workers) {
     assert(worker.solutions_.empty());
   }
   if (mipdata_->terminatorActive()) {
@@ -633,7 +633,7 @@ void HighsMipSolver::cleanupSolve() {
   if (options_mip_->output_flag) {
     // solutionstatus is only used in solvingReport, but depends on
     // values of havesolution and feasible that are local to
-    // HighsMipSolver::cleanupSolve
+    // BranchAndBound::cleanupSolve
     const std::string solutionstatus =
         havesolution ? (feasible ? "feasible" : "infeasible") : "-";
     solvingReport(solutionstatus);
@@ -661,7 +661,7 @@ void HighsMipSolver::cleanupSolve() {
   if (improving_solution_file_ != nullptr) fclose(improving_solution_file_);
 }
 
-void HighsMipSolver::solvingReport(const std::string& solutionstatus) const {
+void BranchAndBound::solvingReport(const std::string& solutionstatus) const {
   std::array<char, 128> gapString =
       getGapString(gap_, primal_bound_, options_mip_);
 
@@ -789,7 +789,7 @@ void HighsMipSolver::solvingReport(const std::string& solutionstatus) const {
     callback_->mip_heuristic_hook->reportHeuristics(heuristicReport());
 }
 
-MipHeuristicReport HighsMipSolver::heuristicReport() const {
+MipHeuristicReport BranchAndBound::heuristicReport() const {
   MipHeuristicReport report;
   const double tps = beers::util::det_ticks_per_sec();
   report.work_end = mipdata_->solveWork().total() / tps;
@@ -814,8 +814,8 @@ MipHeuristicReport HighsMipSolver::heuristicReport() const {
 }
 
 // Only called in Highs::runPresolve
-void HighsMipSolver::runMipPresolve(const HighsInt presolve_reduction_limit) {
-  mipdata_ = decltype(mipdata_)(new HighsMipSolverData(*this));
+void BranchAndBound::runMipPresolve(const HighsInt presolve_reduction_limit) {
+  mipdata_ = decltype(mipdata_)(new BranchAndBoundData(*this));
   mipdata_->init();
   mipdata_->runMipPresolve(presolve_reduction_limit);
   // Same tail as the solve path (which calls it after printing the presolve
@@ -823,19 +823,19 @@ void HighsMipSolver::runMipPresolve(const HighsInt presolve_reduction_limit) {
   mipdata_->finalizeRootModel();
 }
 
-const HighsLp& HighsMipSolver::getPresolvedModel() const {
+const HighsLp& BranchAndBound::getPresolvedModel() const {
   return mipdata_->presolvedModel;
 }
 
-HighsPresolveStatus HighsMipSolver::getPresolveStatus() const {
+HighsPresolveStatus BranchAndBound::getPresolveStatus() const {
   return mipdata_->presolve_status;
 }
 
-presolve::HighsPostsolveStack HighsMipSolver::getPostsolveStack() const {
+presolve::HighsPostsolveStack BranchAndBound::getPostsolveStack() const {
   return mipdata_->postSolveStack;
 }
 
-void HighsMipSolver::callbackGetCutPool() const {
+void BranchAndBound::callbackGetCutPool() const {
   assert(callback_->user_callback);
   assert(callback_->callbackActive(kCallbackMipGetCutPool));
   callback_->clearHighsCallbackOutput();
@@ -891,7 +891,7 @@ std::array<char, 128> getGapString(const double gap_,
   return gapString;
 }
 
-bool HighsMipSolver::solutionFeasible(const HighsLp* lp,
+bool BranchAndBound::solutionFeasible(const HighsLp* lp,
                                       const std::vector<double>& col_value,
                                       const std::vector<double>* pass_row_value,
                                       double& bound_violation,
@@ -1016,7 +1016,7 @@ bool HighsMipSolver::solutionFeasible(const HighsLp* lp,
   return feasible;
 }
 
-void HighsMipSolver::initialiseTerminator(HighsInt num_instance_,
+void BranchAndBound::initialiseTerminator(HighsInt num_instance_,
                                           HighsInt my_instance_,
                                           HighsModelStatus* record_) {
   this->termination_status_ = HighsModelStatus::kNotset;
@@ -1024,7 +1024,7 @@ void HighsMipSolver::initialiseTerminator(HighsInt num_instance_,
   this->terminator_.initialise(num_instance_, my_instance_, record_);
 }
 
-void HighsMipSolver::initialiseTerminator(const HighsMipSolver& mip_solver) {
+void BranchAndBound::initialiseTerminator(const BranchAndBound& mip_solver) {
   this->terminator_.clear();
   if (!mip_solver.mipdata_->terminatorActive()) return;
   assert(mip_solver.mipdata_->terminatorConcurrency() > 0);
@@ -1033,7 +1033,7 @@ void HighsMipSolver::initialiseTerminator(const HighsMipSolver& mip_solver) {
                              mip_solver.terminator_.record);
 }
 
-void HighsMipSolver::setParallelLock(bool lock) const {
+void BranchAndBound::setParallelLock(bool lock) const {
   if (!mipdata_->hasMultipleWorkers()) return;
   mipdata_->parallel_lock = lock;
   for (HighsConflictPool& conflictpool : mipdata_->conflictpools) {
@@ -1042,7 +1042,7 @@ void HighsMipSolver::setParallelLock(bool lock) const {
   mipdata_->cliquetable.setAllowParallel(!lock && !submip);
 }
 
-void HighsMipSolver::setProfiling(HighsProfiling* profiling) {
+void BranchAndBound::setProfiling(HighsProfiling* profiling) {
   assert(profiling);
   this->profiling_ = profiling;
 }

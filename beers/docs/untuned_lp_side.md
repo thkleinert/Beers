@@ -46,7 +46,7 @@ option the two tests are not registered.
 - There are no simplex tuning options or environment knobs: `simplex/`, `lp_data/` and `util/` of
   `third_party/highs/highs/`, the forked files and the simplex interface of `beers/lp_data/` and `beers/lp_iface` read no environment
   variable, and the node LP's HiGHS-only set-up writes only pristine HiGHS
-  options (`HighsLpRelaxation::applyRelaxationTuning` forwards five of the
+  options (`LpRelaxation::applyRelaxationTuning` forwards five of the
   MIP's; the feasibility pump zeroes
   `primal_simplex_bound_perturbation_multiplier`). The removed
   ones with a measured verdict are listed in

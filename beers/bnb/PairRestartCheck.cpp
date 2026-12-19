@@ -15,14 +15,14 @@
 
 #include "lp_data/HConst.h"
 #include "beers/lp_data/HighsOptions.h"
-#include "beers/bnb/HighsDomain.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/VariableDomain.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 namespace beers {
 namespace bnb {
 
-PairRestartCheck::PairRestartCheck(HighsMipSolver& mipsolver)
+PairRestartCheck::PairRestartCheck(BranchAndBound& mipsolver)
     : mip_(mipsolver),
       mipdata_(mipsolver.mipdata_.get()),
       options_mip_(mipsolver.options_mip_),
@@ -114,11 +114,11 @@ bool PairRestartCheck::cutoffDecides(const char* trigger) {
   // domain and the decisions before it), so the tree keeps them.  Its row
   // pins stay out: the global domain takes row bounds only at the root.
   // (measurements: restart_policy.md)
-  HighsDomain& gdom = mipdata_->getDomain();
+  VariableDomain& gdom = mipdata_->getDomain();
   for (const HighsDomainChange& d :
        mipdata_->pair_restart_.check_decisions) {
     if (gdom.infeasible()) break;
-    if (!d.isRow) gdom.changeBound(d, HighsDomain::Reason::unspecified());
+    if (!d.isRow) gdom.changeBound(d, VariableDomain::Reason::unspecified());
   }
   if (!gdom.infeasible()) gdom.propagate();
   // Decisions that propagate to an empty domain prove it as well.

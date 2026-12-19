@@ -12,8 +12,8 @@
 
 #include "mip/HighsCutGeneration.h"
 #include "mip/HighsLpAggregator.h"
-#include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/LpRelaxation.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsTransformedLp.h"
 
 enum class RowType : int8_t {
@@ -23,14 +23,14 @@ enum class RowType : int8_t {
   kLeq = 1,
 };
 
-void HighsPathSeparator::separateLpSolution(HighsLpRelaxation& lpRelaxation,
+void HighsPathSeparator::separateLpSolution(LpRelaxation& lpRelaxation,
                                             HighsLpAggregator& lpAggregator,
                                             HighsTransformedLp& transLp,
                                             HighsCutPool& cutpool) {
-  const HighsMipSolver& mip = lpRelaxation.getMipSolver();
-  const HighsLpRelaxation::ModelView lp = lpRelaxation.getModelView();
-  const HighsLpRelaxation::MatrixView a = lpRelaxation.getMatrixView();
-  const HighsLpRelaxation::Solution lpSolution = lpRelaxation.getSolution();
+  const BranchAndBound& mip = lpRelaxation.getMipSolver();
+  const LpRelaxation::ModelView lp = lpRelaxation.getModelView();
+  const LpRelaxation::MatrixView a = lpRelaxation.getMatrixView();
+  const LpRelaxation::Solution lpSolution = lpRelaxation.getSolution();
 
   std::vector<RowType> rowtype;
   rowtype.resize(lp.num_row);

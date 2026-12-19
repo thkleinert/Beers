@@ -25,7 +25,7 @@
 #include "lp_data/HStruct.h"
 #include "beers/lp_data/HighsLp.h"
 #include "beers/lp_data/HighsOptions.h"
-#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/BranchAndBound.h"
 #include "presolve/HPresolveAnalysis.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsHash.h"
@@ -45,10 +45,10 @@ class HPresolve {
   HighsLp* model;
   const HighsOptions* options;
   HighsTimer* timer;
-  HighsMipSolver* mipsolver = nullptr;
+  BranchAndBound* mipsolver = nullptr;
   // The postsolve stack of the running presolve (set in run()), used to map
   // a row to its ORIGINAL index when its scaling is recorded for the MIP
-  // (HighsMipSolverData::notePresolveRowScale).
+  // (BranchAndBoundData::notePresolveRowScale).
   const HighsPostsolveStack* runPostsolveStack = nullptr;
   double primal_feastol;
 
@@ -752,7 +752,7 @@ class HPresolve {
                   HighsTimer* timer = nullptr);
 
   // for MIP presolve
-  bool okSetInput(HighsMipSolver& mipsolver,
+  bool okSetInput(BranchAndBound& mipsolver,
                   const HighsInt presolve_reduction_limit);
 
   HighsInt numNonzeros() const { return int(Avalue.size() - freeslots.size()); }

@@ -37,8 +37,8 @@
 
 #include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "util/HighsCDouble.h"
 
 namespace {
@@ -117,11 +117,11 @@ Presolved presolveModel(HighsProfiling& profiling, const HighsLp& original,
       options.presolve_rule_off |= HighsInt{1} << r;
   HighsCallback callback(nullptr);
   const HighsSolution start;
-  HighsMipSolver solver(callback, options, original, start);
+  BranchAndBound solver(callback, options, original, start);
   solver.setProfiling(&profiling);
   solver.timer_.start();
   solver.runMipPresolve(-1);
-  HighsMipSolverData& data = *solver.mipdata_;
+  BranchAndBoundData& data = *solver.mipdata_;
   Presolved out;
   out.model = data.presolvedModel;
   out.tmpl = data.presolvedModel.bilevel_.sd_template;

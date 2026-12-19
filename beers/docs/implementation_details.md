@@ -32,7 +32,7 @@ only.
 There is no dedicated complementarity tolerance: `feastol` above is
 `mip_feasibility_tolerance`, the same value that gates column bounds, row
 activities and integrality (and that sets the node LPs' primal feasibility
-tolerance, `HighsLpRelaxation.cpp`).  This is deliberate (issue #1).  Each part
+tolerance, `LpRelaxation.cpp`).  This is deliberate (issue #1).  Each part
 of a pair is a bound or row residual — `|λ|` is λ's distance to its bound 0,
 `|r|` the primal column's distance to its reference bound or the row's distance
 to its rhs — so `min(|r|, |λ|) <= feastol` is exactly the row/bound feasibility
@@ -56,8 +56,8 @@ they steer the search and never decide the reported status.
 
 The one measure (up to the original-space rounding form above) is used at
 every gate: incumbent acceptance
-(`complementarityFeasible`, `HighsMipSolver::solutionFeasible`), leaf test and
-branch eligibility (`HighsSearch`, so a pair rejected at a leaf is always a
+(`complementarityFeasible`, `BranchAndBound::solutionFeasible`), leaf test and
+branch eligibility (`NodeSearch`, so a pair rejected at a leaf is always a
 branching candidate), domain-level "pair resolved" tests (`col_upper[λ] <=
 feastol`, primal side pinned within `feastol` of its reference bound), and the
 final original-space check (`verifyComplementarityInOriginalSpace`, which
@@ -107,7 +107,7 @@ presolve off):
    rows. This entry is kept for the history; do not re-do it.
    *Former future work:* make the cut derivation row-aware instead of skipping.
 
-2. **Infeasibility conflict analysis** — both `HighsDomain::conflictAnalysis`
+2. **Infeasibility conflict analysis** — both `VariableDomain::conflictAnalysis`
    overloads return early when `hasRowChangeOnStack()`. (Note the THIRD entry
    point, `conflictAnalyzeReconvergence`, has no such guard — only its
    pairs/row_pairs early return keeps row literals out, and relaxing that
@@ -122,7 +122,7 @@ presolve off):
    the `0ae763f49` writeup), which `rowBoundsLocallyModified` now
    prevents. This conflict-analysis gate is a redundant second belt.
    *And the real blocker for row-pair conflict work is elsewhere.* Measured
-   2026-08: `HighsLpRelaxation::rowBoundsLocallyModified` refuses to **build**
+   2026-08: `LpRelaxation::rowBoundsLocallyModified` refuses to **build**
    a dual proof at all once any complementarity row is node-locally pinned,
    and on row-pair models that is nearly always true — 97–99.999% of proof
    attempts refused (interdiction40-7 394/394; interdiction55-3 105907/105910;
@@ -137,7 +137,7 @@ presolve off):
    1.0234, i.e. neutral — a subtree cut living 5–10 nodes cannot repay its LP
    row).
 
-3. **Bound-exceeding conflict** (`HighsSearch::addBoundExceedingConflict`) —
+3. **Bound-exceeding conflict** (`NodeSearch::addBoundExceedingConflict`) —
    *no guard needed.* Its dual proof is built against the **global** domain
    (`computeDualProof(mipsolver.mipdata_->domain, …)`), so the resulting cut is
    globally valid regardless of node-local row tightenings.
@@ -170,7 +170,7 @@ would invalidate by renumbering/removing rows. Two pieces make presolve safe
   redundant and the remap drops the pair — the correct reduction. A row that is
   redundant but can still bind (max activity equal to the bound) is *not*
   removed: the dual stays free and the row is kept for branching.
-- **Remap.** `HighsMipSolverData::remapComplementarityPairs` remaps row pairs
+- **Remap.** `BranchAndBoundData::remapComplementarityPairs` remaps row pairs
   from original to presolved indices (`getOrigRowsIndex` for the row,
   `getOrigColsIndex` for λ), keeping only pairs where both survive.
 

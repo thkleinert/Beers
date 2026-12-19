@@ -7,8 +7,8 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/mip/HighsMipSolverData.h; modified for Beers.
 
-#ifndef HIGHS_MIP_SOLVER_DATA_H_
-#define HIGHS_MIP_SOLVER_DATA_H_
+#ifndef BEERS_BNB_BRANCH_AND_BOUND_DATA_H_
+#define BEERS_BNB_BRANCH_AND_BOUND_DATA_H_
 
 #include <array>
 #include <atomic>
@@ -23,8 +23,8 @@
 #include "mip/HighsCliqueTable.h"
 #include "mip/HighsConflictPool.h"
 #include "mip/HighsCutPool.h"
-#include "beers/bnb/HighsDebugSol.h"
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/DebugSolution.h"
+#include "beers/bnb/VariableDomain.h"
 #include "mip/HighsImplications.h"
 #include "beers/bnb/ComplProbeState.h"
 #include "beers/bnb/CutGlobalizeState.h"
@@ -34,15 +34,15 @@
 #include "beers/bnb/RootPrimalState.h"
 #include "beers/bnb/SdRootState.h"
 #include "beers/bnb/UserSolutionState.h"
-#include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipWorker.h"
-#include "beers/bnb/HighsNodeQueue.h"
+#include "beers/bnb/LpRelaxation.h"
+#include "beers/bnb/TreeWorker.h"
+#include "beers/bnb/NodeQueue.h"
 #include "mip/HighsObjectiveFunction.h"
 #include "mip/HighsPrimalHeuristics.h"
 #include "mip/HighsPseudocost.h"
 #include "mip/HighsRedcostFixing.h"
-#include "beers/bnb/HighsSearch.h"
-#include "beers/bnb/HighsSeparation.h"
+#include "beers/bnb/NodeSearch.h"
+#include "beers/bnb/CutSeparation.h"
 #include "parallel/HighsParallel.h"
 #include "beers/presolve/HighsPostsolveStack.h"
 #include "presolve/HighsSymmetry.h"
@@ -93,7 +93,7 @@ enum MipSolutionSource : int {
   kSolutionSourceBilevelPolish,       // O -- polish of a completion point
   kSolutionSourceBilevelPadm,         // A -- PADM (ADM alternation)
   // Not a heuristic lane: the lambda-cleanup overlay accepted at a gap-zero
-  // node (HighsSearch::branch, via LambdaCleanup).  It shared "B" with
+  // node (NodeSearch::branch, via LambdaCleanup).  It shared "B" with
   // upstream's strong-branching byproduct, which made the fork's own
   // contribution unmeasurable -- "B" owns the final primal on 76 of 434
   // instances and improves on the root by a median 6.3%, with no way to say
@@ -104,7 +104,7 @@ enum MipSolutionSource : int {
   kSolutionSourceBilevelVertex,  // W
   // Complementarity RINS (bilevel_clns, RootPrimal.cpp): pins the pairs the
   // incumbent and the root LP agree on and searches the restricted pair tree.
-  // It publishes through a HighsSearch dive, so before this letter existed it
+  // It publishes through a NodeSearch dive, so before this letter existed it
   // arrived as upstream's generic kSolutionSourceHeuristic ("H") and was
   // indistinguishable from a stock HiGHS heuristic -- on the 434-instance
   // rpv2-300 run "H" owned the node-0 incumbent on 45 instances, 33 of them
@@ -125,40 +125,40 @@ enum MipSolutionSource : int {
   kSolutionSourceCount
 };
 
-// A node count as the MIP log prints it (defined in HighsMipSolverData.cpp,
-// used by the tree snapshot of beers/bnb/MipSolverDataTreeSnapshot.cpp).
+// A node count as the MIP log prints it (defined in BranchAndBoundData.cpp,
+// used by the tree snapshot of beers/bnb/BranchAndBoundDataTreeSnapshot.cpp).
 std::array<char, 22> convertToPrintString(int64_t val);
 
 #include "beers/bnb/MipCounters.h"
 #include "beers/bnb/MipDisplay.h"
 #include "beers/bnb/MipLimits.h"
-#include "beers/bnb/MipSolverDataTypes.h"
+#include "beers/bnb/BranchAndBoundDataTypes.h"
 #include "beers/bnb/PairValuation.h"
 
 static_assert(beers::bnb::MipDisplay::kNoIncumbentSource ==
                   kSolutionSourceNone,
               "MipDisplay starts incumbent_source_ at kSolutionSourceNone");
 
-struct HighsMipSolverData {
-  HighsMipSolver& mipsolver;
+struct BranchAndBoundData {
+  BranchAndBound& mipsolver;
 
-  std::deque<HighsLpRelaxation> lps;
+  std::deque<LpRelaxation> lps;
   std::deque<HighsCutPool> cutpools;
   std::deque<HighsConflictPool> conflictpools;
-  std::deque<HighsDomain> domains;
+  std::deque<VariableDomain> domains;
   std::deque<HighsPseudocost> pseudocosts;
   // Beers tallies that are only incremented and reported (see MipCounters).
   // Declared BEFORE workers: worker destructors flush the separator totals
   // into it, so it must be destroyed after the workers deque.
   beers::bnb::MipCounters counters_;
-  std::deque<HighsMipWorker> workers;
+  std::deque<TreeWorker> workers;
   bool parallel_lock;
 
   // The shared regime of the complementarity node cuts: the globalization
   // kill-switch and the cut-usefulness detector (see CutGlobalizeState).
   beers::bnb::CutGlobalizeState cut_globalize_;
   // True exactly while evaluateRootNode runs (set around the single call in
-  // HighsMipSolver::run, so mid-eval restarts stay inside the window).  The
+  // BranchAndBound::run, so mid-eval restarts stay inside the window).  The
   // reliable root-vs-node signal for separators: num_nodes is only flushed
   // after a plunge completes and reads 0 for the entire first plunge.
   // Written serially before workers start; workers only read.
@@ -258,7 +258,7 @@ struct HighsMipSolverData {
   // rebuilt by runSetup after every (re)presolve.
   std::unique_ptr<beers::bnb::LambdaProbe> lambda_probe_;
   // bilevel_root_dual_overlay (default on, root primal stack): the lambda overlay of
-  // HighsSearch's node evaluation, run on the ROOT LP point (global domain)
+  // NodeSearch's node evaluation, run on the ROOT LP point (global domain)
   // right before the first-root-LP and end-of-root heuristic call points, so
   // an overlay incumbent -- the tree's node-0 "D" -- is in hand before the
   // root portfolio / fallback spend anything.  Own cleanup worker
@@ -271,7 +271,7 @@ struct HighsMipSolverData {
   // its tick tallies and the caller's tick cap (see RepairLpState).
   beers::bnb::RepairLpState repair_;
   // The repair LP solve of transformNewIntegerFeasibleSolution
-  // (MipSolverDataCertify.cpp).
+  // (BranchAndBoundDataCertify.cpp).
   bool runCertificationRepair(HighsSolution& solution, double repair_tick_cap,
                               char* trace, size_t trace_size);
   void rootLambdaOverlay(const std::vector<double>& sol, const char* origin);
@@ -279,7 +279,7 @@ struct HighsMipSolverData {
   void rootLambdaOverlayAtHook(ExternalMipSolutionQueryOrigin origin);
   // bilevel_clns ladder at the top of runRootHeuristicsPass; true = the
   // solver's limits were hit (the caller returns)
-  bool runComplementarityLnsLadder(HighsMipWorker& worker);
+  bool runComplementarityLnsLadder(TreeWorker& worker);
   // The incumbent-triggered restart's yardstick: the share of the gap at
   // tree start the incumbent must close (pairIncumbentRestartDue).  0.10
   // fires on 13 instances and hurts.
@@ -312,7 +312,7 @@ struct HighsMipSolverData {
   // The incumbent objective is the ONE shared fact the enumeration tree
   // consumes at every node, so it travels lock-free and immediately: a
   // worker that accepts a solution publishes the tightened limits here
-  // (HighsMipWorker::addIncumbent) and every worker's HighsSearch reads the
+  // (TreeWorker::addIncumbent) and every worker's NodeSearch reads the
   // minimum of its own copy and these (getUpperLimit / getOptimalityLimit).
   // The solution itself, and everything the incumbent bookkeeping touches
   // (root reduced-cost tightenings, queue bounding), waits
@@ -331,9 +331,9 @@ struct HighsMipSolverData {
   beers::bnb::AsyncIncumbentLimits async_limits_;
   // The smallest lower bound of a node the tree closed without an LP answer
   // (a fully fixed node that no LP solve answered, bilevel_simplex_solver
-  // =beers-lp: HighsSearch::branch); the global lower bound never exceeds
+  // =beers-lp: NodeSearch::branch); the global lower bound never exceeds
   // it, and an exhausted tree with an incumbent above it does not end
-  // Optimal (HighsMipSolver::cleanupSolve).  kHighsInf: none.
+  // Optimal (BranchAndBound::cleanupSolve).  kHighsInf: none.
   std::atomic<double> unsolved_node_lb_{kHighsInf};
   void noteUnsolvedNode(double lb) {
     double cur = unsolved_node_lb_.load(std::memory_order_relaxed);
@@ -357,7 +357,7 @@ struct HighsMipSolverData {
   int64_t firstrootlpiters;
   // num_nodes, num_leaves and the total/heuristic/strong-branching LP
   // iteration counters are atomic: in the asynchronous tree a worker
-  // flushes its statistics into them (HighsSearch::flushStatistics, under
+  // flushes its statistics into them (NodeSearch::flushStatistics, under
   // the driver's stats lock) while the other workers read them unlocked for
   // their work budgets (strong branching, heuristic effort, node limits, the
   // cut-usefulness detector).  A plain int64_t there was a data race.
@@ -385,14 +385,14 @@ struct HighsMipSolverData {
   double optimality_limit;
   std::vector<double> incumbent;
 
-  HighsNodeQueue nodequeue;
+  NodeQueue nodequeue;
 
   HighsPrimaDualIntegral primal_dual_integral;
 
-  HighsDebugSol debugSolution;
+  DebugSolution debugSolution;
 
-  HighsMipSolverData(HighsMipSolver& mipsolver);
-  ~HighsMipSolverData();
+  BranchAndBoundData(BranchAndBound& mipsolver);
+  ~BranchAndBoundData();
 
   bool solutionRowFeasible(const std::vector<double>& solution) const;
   HighsModelStatus feasibilityJump();
@@ -451,15 +451,15 @@ struct HighsMipSolverData {
   HighsInt complementarityRedcostTighten(const std::vector<double>& redcost,
                                          const std::vector<double>& value,
                                          const std::vector<double>& lower,
-                                         double lpobj, HighsDomain& dom);
+                                         double lpobj, VariableDomain& dom);
   // Overload reading reduced costs from a dual-feasible LP relaxation
   // solved over dom's bounds (node-level use with the local domain).
-  HighsInt complementarityRedcostTighten(HighsLpRelaxation& lprelax,
-                                         HighsDomain& dom);
+  HighsInt complementarityRedcostTighten(LpRelaxation& lprelax,
+                                         VariableDomain& dom);
   // Snapshot the root LP's reduced costs so the tightening can be
   // replayed whenever the incumbent improves (analogue of
   // HighsRedcostFixing::addRootRedcost).
-  void complementarityAddRootRedcost(HighsLpRelaxation& lprelax);
+  void complementarityAddRootRedcost(LpRelaxation& lprelax);
   // Replay the snapshot against the current upper_limit on the global
   // domain and propagate (analogue of propagateRootRedcost).
   HighsInt complementarityPropagateRootRedcost();
@@ -473,13 +473,13 @@ struct HighsMipSolverData {
   // (when available) seeds
   // the private LP copy on first use.  Returns the number of decided
   // sides.
-  HighsInt complementarityRootProbe(HighsLpRelaxation* rootlp = nullptr);
+  HighsInt complementarityRootProbe(LpRelaxation* rootlp = nullptr);
   // Apply the root reduced-cost caps to `dom` under `cutoff` (cap each pair
   // column with reduced cost d>tol at base + (cutoff-rootlpobj)/d). Valid under
   // the cutoff; lets probes cascade like a node presolve. Reads only root
   // snapshots -> safe off-thread. Shared by the serial root probe and the
   // parallel pass's workers (so they are not weaker copies).
-  void applyRootRedcostCaps(HighsDomain& dom, double cutoff);
+  void applyRootRedcostCaps(VariableDomain& dom, double cutoff);
   // One-shot FBBT of a harvested probe proof against the global domain
   // (main thread only): derives bound tightenings from sum vals*x <= rhs
   // over the current global bounds. Returns the number of changes.
@@ -497,7 +497,7 @@ struct HighsMipSolverData {
   // Seed (or refresh, until first consumed) the private probing LP from a
   // dual-feasible root LP so incumbent-triggered probes can be LP-backed
   // even when the incumbent arrives after root processing.
-  void complementarityProbeSeedLp(HighsLpRelaxation& lprelax);
+  void complementarityProbeSeedLp(LpRelaxation& lprelax);
   void init();
   void basisTransfer();
   void checkObjIntegrality();
@@ -664,7 +664,7 @@ struct HighsMipSolverData {
   // printDisplayLine's #Viol / MaxViol field for the current LP point.
   std::string displayComplementarityField() const;
   // Separation-gate variant of the violated-pair test, canonical for the
-  // "should we cut on this LP solution" question (HighsSeparation::separate
+  // "should we cut on this LP solution" question (CutSeparation::separate
   // and the root-separation loop): a pair is violated when BOTH members
   // exceed feastol with their SIGNED values -- the s/row member by its signed
   // residual from the pair's reference bound, the dual by its signed value.
@@ -676,16 +676,16 @@ struct HighsMipSolverData {
   // row_value is authoritative (and includes nothing beyond lp's rows: pairs
   // referencing rows outside it are skipped, as is the whole row-pair scan
   // when row_value is not populated at the LP's full row count).
-  bool hasViolatedComplementarityPair(const HighsLpRelaxation& lp) const;
+  bool hasViolatedComplementarityPair(const LpRelaxation& lp) const;
   std::vector<std::tuple<HighsInt, HighsInt, double>> getInfeasibleRows(
       const std::vector<double>& solution) const;
   bool trySolution(const std::vector<double>& solution,
                    const int solution_source = kSolutionSourceNone);
-  bool rootSeparationRound(HighsMipWorker& worker, HighsSeparation& sepa,
-                           HighsInt& ncuts, HighsLpRelaxation::Status& status);
-  HighsLpRelaxation::Status evaluateRootLp(HighsMipWorker& worker);
+  bool rootSeparationRound(TreeWorker& worker, CutSeparation& sepa,
+                           HighsInt& ncuts, LpRelaxation::Status& status);
+  LpRelaxation::Status evaluateRootLp(TreeWorker& worker);
 
-  void evaluateRootNode(HighsMipWorker& worker);
+  void evaluateRootNode(TreeWorker& worker);
   // Install sd_root_.sd_first_lp_basis (extended by any later rows as
   // basic) on the root LP before its first solve when the SD root block
   // asked for it; returns true iff a basis was installed.
@@ -695,9 +695,9 @@ struct HighsMipSolverData {
   // feasibility pump, with the LP re-solves and extra separation rounds they
   // trigger).  Returns true when the caller must stop the root clock and
   // leave the root evaluation.
-  bool runRootHeuristicsPass(HighsMipWorker& worker, HighsSeparation& sepa,
+  bool runRootHeuristicsPass(TreeWorker& worker, CutSeparation& sepa,
                              HighsProfiling* profiling,
-                             HighsLpRelaxation::Status& status,
+                             LpRelaxation::Status& status,
                              HighsInt& nseparounds);
 
   // Root-separation gate: are any complementarity pairs violated at the
@@ -726,11 +726,11 @@ struct HighsMipSolverData {
     kReturn     // stop the separation clock and leave the root evaluation
   };
   // One round of the root separation loop (see the definition).
-  RootSepaStep rootSeparationLoopStep(HighsMipWorker& worker,
-                                      HighsSeparation& sepa,
+  RootSepaStep rootSeparationLoopStep(TreeWorker& worker,
+                                      CutSeparation& sepa,
                                       highs::parallel::TaskGroup& tg,
                                       HighsProfiling* profiling,
-                                      HighsLpRelaxation::Status& status,
+                                      LpRelaxation::Status& status,
                                       RootSepaLoop& loop,
                                       HighsInt maxSepaRounds,
                                       bool hasSdTemplate,
@@ -856,15 +856,15 @@ struct HighsMipSolverData {
   // round of the parallel round loop, before workers are destroyed).
   void syncSolveWork();
 
-  HighsDomain& getDomain() { return domains[0]; }
+  VariableDomain& getDomain() { return domains[0]; }
   HighsConflictPool& getConflictPool() { return conflictpools[0]; }
   HighsCutPool& getCutPool() { return cutpools[0]; }
-  HighsLpRelaxation& getLp() { return lps[0]; }
+  LpRelaxation& getLp() { return lps[0]; }
   HighsPseudocost& getPseudoCost() { return pseudocosts[0]; }
-  const HighsDomain& getDomain() const { return domains[0]; }
+  const VariableDomain& getDomain() const { return domains[0]; }
   const HighsConflictPool& getConflictPool() const { return conflictpools[0]; }
   const HighsCutPool& getCutPool() const { return cutpools[0]; }
-  const HighsLpRelaxation& getLp() const { return lps[0]; }
+  const LpRelaxation& getLp() const { return lps[0]; }
   const HighsPseudocost& getPseudoCost() const { return pseudocosts[0]; }
 };
 

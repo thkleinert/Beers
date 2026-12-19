@@ -5,10 +5,10 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsDebugSol written for Beers: the row activities of the
+// Members of DebugSolution written for Beers: the row activities of the
 // debug solution and the check of a stored conflict against it.  The members
-// of HiGHS origin are in beers/bnb/HighsDebugSol.cpp.
-#include "beers/bnb/HighsDebugSol.h"
+// of HiGHS origin are in beers/bnb/DebugSolution.cpp.
+#include "beers/bnb/DebugSolution.h"
 
 #ifdef HIGHS_DEBUGSOL
 
@@ -16,12 +16,12 @@
 #include <cstdlib>
 
 #include "lp_data/HighsLpUtils.h"
-#include "beers/bnb/HighsDomain.h"
-#include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/VariableDomain.h"
+#include "beers/bnb/LpRelaxation.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
-void HighsDebugSol::ensureRowActivities() {
+void DebugSolution::ensureRowActivities() {
   const HighsLp& lp = *mipsolver->model_;
   if ((HighsInt)debugSolution.size() != lp.num_col_) {
     // Solution and model are out of step (mid-presolve, or before the
@@ -40,7 +40,7 @@ void HighsDebugSol::ensureRowActivities() {
   debugSolRowActivity = std::move(dbgSol.row_value);
 }
 
-bool HighsDebugSol::rowActivity(HighsInt row, double& activity) {
+bool DebugSolution::rowActivity(HighsInt row, double& activity) {
   ensureRowActivities();
   if (row < 0 || row >= (HighsInt)debugSolRowActivity.size()) return false;
   activity = debugSolRowActivity[row];
@@ -63,7 +63,7 @@ bool HighsDebugSol::rowActivity(HighsInt row, double& activity) {
 // Validated non-vacuous and false-positive-free before landing: it provably
 // fires on widened entries, and over stock non-pair MIPs solved through the
 // library it stays silent (flugpl alone: 771 live checks).
-void HighsDebugSol::checkStoredConflict(const HighsDomainChange* entries,
+void DebugSolution::checkStoredConflict(const HighsDomainChange* entries,
                                         HighsInt len,
                                         HighsInt numUnweakenedLeading) const {
   // len == 0 is NOT skipped.  An empty clause is the most dangerous thing the

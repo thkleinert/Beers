@@ -11,9 +11,9 @@
  *
  * WHO OWNS WHAT
  * -------------
- * HighsSearch::branch() branches on an integer column first; only when it
+ * NodeSearch::branch() branches on an integer column first; only when it
  * selected none (and the model registers complementarity pairs) does it call
- * HighsSearch::complementarityBranch (defined in ComplementarityBranching
+ * NodeSearch::complementarityBranch (defined in ComplementarityBranching
  * .cpp).  That ENGINE function owns everything with a correctness contract:
  *
  *   0. The BRANCHING-POINT STRATEGY (ComplementarityBranchingPointStrategy,
@@ -39,7 +39,7 @@
  *      one).
  *   4. Executing the pick: the node's branching decision (row-active or
  *      column pin), the sibling child (compl_sibling_col / _branching_point,
- *      opened by HighsSearch::openComplementaritySibling), branching points
+ *      opened by NodeSearch::openComplementaritySibling), branching points
  *      for the pseudocost observations.
  *   5. The safety net: if the policy selects nothing valid while violated
  *      candidates exist, the engine branches anyway on the max-product
@@ -97,14 +97,14 @@
  * ------------------------------
  * bilevel_complementarity_branching_policy (string, default "") names a
  * registered policy.  Empty means "max-product".  An unknown name falls back
- * to "max-product"; HighsMipSolver::run warns about it once per solve at
+ * to "max-product"; BranchAndBound::run warns about it once per solve at
  * set-up (complementarityBranchingCheckOptions).
  *
  * LIFETIME AND STATE
  * ------------------
- * One policy instance per HighsSearch, created by the factory on the first
- * complementarity branch of that search.  A HighsSearch exists per worker
- * (HighsMipWorker) and per heuristic dive; HighsMipWorker::resetSearch --
+ * One policy instance per NodeSearch, created by the factory on the first
+ * complementarity branch of that search.  A NodeSearch exists per worker
+ * (TreeWorker) and per heuristic dive; TreeWorker::resetSearch --
  * after the root, and after every restart -- discards the search and with it
  * the policy, so policy state never outlives a tree (restarts re-presolve and
  * REMAP the pair index space, so stale per-pair state would be wrong).
@@ -130,8 +130,8 @@
 #include "lp_data/HConst.h"
 #include "util/HighsInt.h"
 
-class HighsDomain;
-class HighsMipSolver;
+class VariableDomain;
+class BranchAndBound;
 class HighsPseudocost;
 class HighsOptions;
 
@@ -155,7 +155,7 @@ struct ComplBranchCandidate {
   // side of the primal column at the reference bound (see the .cpp).
   bool pin_flipped = false;
   // A pair branched on because the leaf's point was rejected in the original
-  // space (HighsSearch::rejectedLeafPairs_).  Its presolved violation is at
+  // space (NodeSearch::rejectedLeafPairs_).  Its presolved violation is at
   // most feastol, so a branching delta measured on it would be ~0 and blow
   // up the pseudocost ratio; the engine records no observation for it.
   bool no_pseudocost = false;
@@ -186,15 +186,15 @@ struct ComplBranchContext {
   // per-candidate bounds; nullptr in unit tests.
   //
   // CONTRACT: the context is a VIEW for choosing an index, nothing more.
-  // `const` here is shallow -- HighsDomain and HighsPseudocost hold non-const
+  // `const` here is shallow -- VariableDomain and HighsPseudocost hold non-const
   // pointers back into the solver -- so it does not stop a policy from
   // reaching shared solver state (global domain, incumbent, pools).  Doing so
   // is outside the contract: it bypasses the engine's validity checks, and in
   // the parallel tree that state is shared with other workers, so even READING
   // it through those back-pointers is unsynchronised.  Use only the fields of
   // this struct and the candidates' own data.
-  const HighsDomain* localdom;
-  // Branching depth of the node (HighsDomain::getBranchDepth).
+  const VariableDomain* localdom;
+  // Branching depth of the node (VariableDomain::getBranchDepth).
   HighsInt depth;
   // The MIP feasibility tolerance the candidate filter used.
   double feastol;
@@ -372,7 +372,7 @@ class ComplementarityBranchingPolicyRegistrar {
 //
 // LP work a strategy needs goes through ComplBranchPointLp, a service
 // the engine implements over the node relaxation (the face LP runs on the
-// MIP's selected solver object; HighsLpRelaxation::faceCanonicalPoint).
+// MIP's selected solver object; LpRelaxation::faceCanonicalPoint).
 
 // The LP service of a branching-point strategy.
 class ComplBranchPointLp {
@@ -383,7 +383,7 @@ class ComplBranchPointLp {
   // The node LP's cumulative work (LP work units), for work gates.
   virtual double effort() const = 0;
   // The minimiser of `cost` over the node LP's optimal face (see
-  // HighsLpRelaxation::faceCanonicalPoint): false, `out` untouched, unless
+  // LpRelaxation::faceCanonicalPoint): false, `out` untouched, unless
   // the face LP solved Optimal and kept the node objective within tolerance.
   // iteration_limit caps the face LP's simplex iterations.  The engine keeps
   // the face-LP statistics.
@@ -394,22 +394,22 @@ class ComplBranchPointLp {
 
 // What a strategy sees.  Model data is read through mipsolver (pairs,
 // bounds, rows), read-only; solve_state is the strategy's own per-solve
-// record (HighsMipSolverData::compl_branch_point_), shared by the concurrent
+// record (BranchAndBoundData::compl_branch_point_), shared by the concurrent
 // searches of the parallel tree: hold solve_state.mutex while reading or
 // writing it.
 struct ComplBranchPointContext {
-  const HighsMipSolver& mipsolver;
+  const BranchAndBound& mipsolver;
   // The node LP's column values.
   const std::vector<double>& node_point;
-  const HighsDomain& localdom;
-  // Tree depth of the node (HighsSearch::getCurrentDepth).
+  const VariableDomain& localdom;
+  // Tree depth of the node (NodeSearch::getCurrentDepth).
   HighsInt depth;
   // The search is a heuristic dive.
   bool in_heuristic;
   // nullptr when no LP service is available (unit tests).
   ComplBranchPointLp* lp;
   ComplBranchPointSolveState& solve_state;
-  // The search's upper limit (HighsSearch::getUpperLimit): infinite while
+  // The search's upper limit (NodeSearch::getUpperLimit): infinite while
   // the solve has neither an incumbent nor an objective cutoff set by the
   // user.
   double upper_limit;
@@ -456,7 +456,7 @@ class ComplementarityBranchingPointStrategy {
 //   "auto"  decides once per solve, at the first tree branching, between
 //           "node" and "face" (the selector rules are in the .cpp and in
 //           branching_policies.md).
-// One instance per HighsSearch, created with the policy's lifetime.
+// One instance per NodeSearch, created with the policy's lifetime.
 class ComplementarityBranchingPointRegistry {
  public:
   typedef std::function<
@@ -491,7 +491,7 @@ bool complementarityBranchingSeedsPseudocost(const HighsOptions& options);
 // be used.
 std::string complementarityBranchingCheckOptions(const HighsOptions& options);
 
-// Engine-side state a HighsSearch keeps for complementarity branching: the
+// Engine-side state a NodeSearch keeps for complementarity branching: the
 // strategy and policy instances and reusable candidate buffers.  Not part of
 // the policy interface.
 struct ComplBranchingState {

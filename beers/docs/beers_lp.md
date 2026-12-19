@@ -67,7 +67,7 @@ repository and are not part of this repository.
 ### 1.1 Layers
 
 ```
-MIP / bilevel layer      HighsLpRelaxation, LambdaCleanup, face lane, probe,
+MIP / bilevel layer      LpRelaxation, LambdaCleanup, face lane, probe,
         |                auxiliary and PADM block LPs
         |  request hints, LpSolveResult::route, retained iterate,
         |  keepStart / releaseStart / preferStart, retainedBytes, deferred duals
@@ -133,7 +133,7 @@ Rules of the layering:
 - Callers reach it only through hints and the neutral route surface; no
   caller downcasts to start, inspect or release it. The probe pass's
   checkpoint policy and the per-context hint selection live in
-  `HighsLpRelaxation`, expressed on that surface, so on a backend without a
+  `LpRelaxation`, expressed on that surface, so on a backend without a
   route they reduce to the native warm chain.
 - `BeersLpRoutes.h` holds the route and the lane behind
   `std::unique_ptr<BeersLpRoute>` / `std::unique_ptr<BeersLpCleanupLane>` and
@@ -163,11 +163,11 @@ Route units (`beers/lp_iface/`; all but `BeersLpRoutes.h` private to
 | `BeersLpCleanupLane.{h,cpp}` | `BeersLpCleanupLane` and `BeersLpCleanupStats` |
 | `BeersLpEditLog.{h,cpp}` | `DirtySet` (the edit log of both lanes and of the engine implementation's own engine), `editsFromLog` (the engine edits of such a log), `WorkMeter` (charged work per solve), `kLpStatusCount` |
 
-MIP-side units that drive the routes: `HighsLpRelaxation` (`setBeersLp*Context`,
+MIP-side units that drive the routes: `LpRelaxation` (`setBeersLp*Context`,
 `beersLpProbe*`, the face lane `FaceLaneEnv`),
 `ProbePass` (the rebase policy, `ProbePass::resolveBaseIfDue`) with
 `ComplProbeSettings.h` (`ProbeEnvConfig`),
-`HighsSearch` / `HighsNodeQueue` (`LpStartTag` per open node),
+`NodeSearch` / `NodeQueue` (`LpStartTag` per open node),
 `LambdaCleanup` and `LambdaCleanupTrace` (the cleanup trace for
 `beers-lp-cleanup-replay`).
 
@@ -872,7 +872,7 @@ replaces)
 (`beers::bnb::LpSolvePurpose::root`, set by `evaluateRootNode` for the
 whole root evaluation, in-root restarts included):
 
-- the separation rounds' re-solves (`HighsSeparation::separationRound`: after
+- the separation rounds' re-solves (`CutSeparation::separationRound`: after
   propagation, after the cut rows are appended), the cut-aging re-solve
   inside `performAging` / `removeCuts`, `removeObsoleteRows` at the end of the
   root and after a restart's pool cuts are re-added;
@@ -952,7 +952,7 @@ from their first solve on, the CLNS and heuristic copies the dive route).
 #### Cold route
 
 The first solve of an LP that holds no basis carries `kLpHintColdStart`:
-the main MIP's root LP after every model load (`HighsLpRelaxation::run`
+the main MIP's root LP after every model load (`LpRelaxation::run`
 without a valid basis; pure-pair models and models with integer columns
 alike, with the hint of the model's tree nodes, which selects the
 workspace settings). A root that starts from a stored basis (the first root
@@ -1057,7 +1057,7 @@ LP when no aggregated row is added, and the extended
 formulation LP, whose row duals give the aggregated row.
 
 So does the repair LP of a new integer-feasible point
-(`HighsMipSolverData::runCertificationRepair`): the first
+(`BranchAndBoundData::runCertificationRepair`): the first
 solve of a new repair LP carries the cold hint when it has no work cap.
 Its other solves are the repair route's: the warm re-solve from the held basis after the bound edits
 that fix the next candidate's integer columns and pair sides, and the cold
@@ -1127,14 +1127,14 @@ probes and side workers get no hint, heuristic searches the dive route's.
 
 The dive route takes the node LPs of heuristic
 searches. Such a search runs on a private copy of a relaxation's LP
-(`HighsLpRelaxation` copy constructor, `clone()` of the backend): the
+(`LpRelaxation` copy constructor, `clone()` of the backend): the
 complementarity neighbourhood search CLNS at the root
 (`HighsPrimalHeuristics::complementarityLns`, one copy per rung) and the
 dives of the stock neighbourhood heuristics on models without pairs or
 with the exact strong-duality rows. The
 search sets a dive context on its LP around each node evaluation and around
 the conflict re-solve of an infeasible node
-(`beers::bnb::LpSolvePurpose::dive`, set by `HighsSearch` when the
+(`beers::bnb::LpSolvePurpose::dive`, set by `NodeSearch` when the
 search is a heuristic one, also during the root evaluation), and RENS and
 RINS set it around the aging re-solve (`removeObsoleteRows`) on the
 search's copy before they build their sub-MIP from it. Under it
@@ -1200,7 +1200,7 @@ of them owns LP objects outside the MIP's relaxation:
 | dual vertex search (`beers/core/dual_vertex_search.cpp`) | the dual LP D (multiplier columns, the rows that hold only multipliers), the pinned KKT LP, the elastic gap LP | cold start, then a walk: a cost edit of every column and a re-solve, a basis installed by the walk (`setBasis`) and a re-solve, bound edits of the pinned LP per candidate; reads of the basic header, the statuses and tableau columns of D between the solves |
 | completion (`beers/core/bilevel_greedy.cpp`) | the follower LP, the relaxation LP (a feasible point of the high-point relaxation), the selection LP over the follower's multipliers | first solve with LP presolve, then warm solves after leader-bound edits; reads of the row and column duals |
 | polish (`beers/core/bilevel_rounding.cpp`) | the KKT LP with one side of every pair fixed | warm solves after bound edits, under a work deadline |
-| stock rounding (`HighsPrimalHeuristics::randomizedRounding`, `tryRoundedPoint` of the line-search rounding; any MIP level) | a `HighsLpRelaxation` of its own over the MIP's model with the rounded integer columns fixed (`setBeersLpHeuristicLp`, tally row `rounding`) | one solve: with LP presolve when few integer columns are left free (the cold route behind the presolve), else warm from the MIP's first root basis |
+| stock rounding (`HighsPrimalHeuristics::randomizedRounding`, `tryRoundedPoint` of the line-search rounding; any MIP level) | a `LpRelaxation` of its own over the MIP's model with the rounded integer columns fixed (`setBeersLpHeuristicLp`, tally row `rounding`) | one solve: with LP presolve when few integer columns are left free (the cold route behind the presolve), else warm from the MIP's first root basis |
 
 With the engine selected, `make_aux_lp(settings, host, owner)`
 (`beers/data/aux_lp.h`) builds the first three heuristics' LPs as the engine
@@ -1639,7 +1639,7 @@ carries the cleanup hint and `kLpHintFaceLp`.
   2026-11-25 the tree routes refused a workspace for it and the built-in
   simplex answered (a unit model of `beers_unit_compl_branching`).
 - What the callers do with it (checked 2026-11-25 by runs that drop a share
-  of the engine's answers, both modes): the node LP (`HighsLpRelaxation::run`)
+  of the engine's answers, both modes): the node LP (`LpRelaxation::run`)
   takes the error path: once more from scratch with LP presolve (the cold
   route), else the node stays open with its parent's bound (no prune, no
   bound, no reduced-cost fixing); a pair-tree node without an LP answer is
@@ -1648,7 +1648,7 @@ carries the cleanup hint and `kLpHintFaceLp`.
   leaves the node's point as copied when the session opened (the error path
   releases the engine state behind it), and the engine state a decline
   abandons stays alive until the next decline (`BeersLpRoute::retired`); a fully fixed node that no attempt answers is closed with its
-  bound kept in the global lower bound (`HighsMipSolverData::noteUnsolvedNode`;
+  bound kept in the global lower bound (`BranchAndBoundData::noteUnsolvedNode`;
   an exhausted tree then ends with status Unknown unless the incumbent is
   within the optimality limit of that bound); λ-cleanup keeps the raw
   values; the heuristics' auxiliary LPs (DVS, completion, polish, repair),
@@ -1958,7 +1958,7 @@ b_j the bound each z_j pairs with,
   are the same before this rule (the lane's own certified answers); seed 2
   identical.
 - **The ray is exported for every claim.** Its only node-LP consumer,
-  `HighsLpRelaxation::storeDualInfProof`, aggregates rows by sign (w > 0
+  `LpRelaxation::storeDualInfProof`, aggregates rows by sign (w > 0
   with the upper side, w < 0 with the lower, infinite sides skipped) and
   folds columns against global bounds, which gives a valid inequality for
   any w; conflict analysis re-checks the proof against the local domain
@@ -2104,7 +2104,7 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
   and a dual phase 1 (OR10x500-0.50_8: 2313 such solves, 110 unfixed pair
   rows each, 679k of 907k node-route iterations; 2026-11-01).
 - The search records with every queued node the state its parent's basis
-  came from (`LpStartTag` in `HighsNodeQueue::OpenNode`; `keepStart` at
+  came from (`LpStartTag` in `NodeQueue::OpenNode`; `keepStart` at
   branching and queueing, `releaseStart` when the node's stack entry goes,
   `preferStart` when `installNode` takes the node up).
 - `BeersLpRoute::parentStart`: when a node solve off the edit log would leave a
@@ -2226,7 +2226,7 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
   first honest-byte campaign (OR family 1.024).
 - Liveness is the holders alone (2026-11-14, X28): `keepStart` sets the tag's
   holder (`LpStartTag::holder`); every copy of the tag keeps it;
-  `HighsNodeQueue` drops the tag of a pruned node. There is no keep count:
+  `NodeQueue` drops the tag of a pruned node. There is no keep count:
   `releaseStart` (the stack node's tag is about to go), the take-up of the
   named node (`takeParent`) and a named node not taken up (`prefer`) are
   hints to look at that entry now, and drop it only if no other copy holds
@@ -2293,7 +2293,7 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
     scan (`releaseKept`) still visit the kept states (0.04-0.85 s and
     0-0.70 s per run on these cells).
 - The total is published as `retainedBytes()` (atomic, readable from any
-  thread); `HighsMipSolverData::memoryStop` adds it over the workers' LPs to
+  thread); `BranchAndBoundData::memoryStop` adds it over the workers' LPs to
   the open-node estimate it compares with `bilevel_max_tree_memory`.
 - The tally counts `sizeof` of the engine (424; 448 before the holders-only
   liveness round moved the
@@ -2503,7 +2503,7 @@ contracts are in the documents named.
     about 3.3 GB less across the lungo run) with their B&B gains of the
     same campaign untouched; the evicting cells keep the 1024 MiB cap;
     pg5_34, the eviction gate's watch, unchanged (gap 2.95 -> 2.96 %, nodes -2 %).
-- **Node queue** (`HighsNodeQueue`): the per-column (bound value, node) keys
+- **Node queue** (`NodeQueue`): the per-column (bound value, node) keys
   are unordered vectors with a bound on the value at the prune end and the
   exact key at the other, and every domain-stack entry carries
   superseded / branch-in-chain bits so `getReducedDomainChangeStack` reads
@@ -2517,7 +2517,7 @@ contracts are in the documents named.
   was erased first for a key at the global bound, from a kept position; the
   extreme is rescanned only when it tightens the bound (2026-11-14: pg5_34_50_50
   2.8 Mcycles -> 32 kcycles per round, B&B 1.26x, trees identical).
-- **Probe propagation** (`HighsDomain`): the relative-range skip, the
+- **Probe propagation** (`VariableDomain`): the relative-range skip, the
   both-sides scan and the one-infinity pre-test (2026-10-24, 2026-10-25; constants since
   the landing cleanup retired their kill switches), all bitwise
   ([lambda_probe_propagation.md](lambda_probe_propagation.md)).

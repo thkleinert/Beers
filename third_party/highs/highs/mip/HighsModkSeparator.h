@@ -48,12 +48,12 @@
 /// relaxation by substituting bounds and aggregating rows
 class HighsModkSeparator : public HighsSeparator {
  public:
-  void separateLpSolution(HighsLpRelaxation& lpRelaxation,
+  void separateLpSolution(LpRelaxation& lpRelaxation,
                           HighsLpAggregator& lpAggregator,
                           HighsTransformedLp& transLp,
                           HighsCutPool& cutpool) override;
 
-  HighsModkSeparator(const HighsMipSolver& mipsolver)
+  HighsModkSeparator(const BranchAndBound& mipsolver)
       : HighsSeparator(mipsolver, kModKSepaString) {}
 };
 

@@ -2,9 +2,9 @@
 
 The design distilled to its load-bearing, measured facts.  Code:
 `beers/bnb/SdRootAggregate.cpp/.h` (derivation + delivery), the
-`finalizeRootModel()` phase, which `HighsMipSolver::run` invokes right
+`finalizeRootModel()` phase, which `BranchAndBound::run` invokes right
 after it prints the presolve wall-clock line (moved out of the tail of
-`HighsMipSolverData::runMipPresolve` on 2026-09-20 so the log reads
+`BranchAndBoundData::runMipPresolve` on 2026-09-20 so the log reads
 presolve -- with its total -- then extended formulation, and so the EF
 solve is no longer charged to the presolve figure printed above it; the
 restart rebuild and the presolve-only API path call it themselves), and the
@@ -151,7 +151,7 @@ outcome), corner rows and, under `-V`, the remap, first-LP and EF seconds.
 **The box the block is derived over.**  The live boxes are the presolved
 model's bounds.  The MIP presolve gives a column with an infinite bound an
 infinite capacity-threshold range, as the tree does
-(`HighsDomain::boundRange`), so its row propagation derives bounds from
+(`VariableDomain::boundRange`), so its row propagation derives bounds from
 rows whose only unbounded contributions come from such columns.  On
 interdiction models these include the pair primals' upper bounds, the u
 corners of the links (interKP-400-100-1-8 under mip-lp: 263-268 nodes on

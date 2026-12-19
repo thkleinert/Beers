@@ -33,9 +33,9 @@
 #include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
 #include "mip/HighsCliqueTable.h"
-#include "beers/bnb/HighsDomain.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/VariableDomain.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 namespace {
 
@@ -80,7 +80,7 @@ struct CliqueHarness {
   Highs highs;
   std::unique_ptr<HighsCallback> callback;
   HighsSolution solution;
-  std::unique_ptr<HighsMipSolver> mipsolver;
+  std::unique_ptr<BranchAndBound> mipsolver;
   explicit CliqueHarness(HighsInt n) {
     lp.num_col_ = n;
     lp.num_row_ = 0;
@@ -93,9 +93,9 @@ struct CliqueHarness {
     highs.passModel(lp);
     callback.reset(new HighsCallback(&highs));
     mipsolver.reset(
-        new HighsMipSolver(*callback, highs.getOptions(), lp, solution));
-    mipsolver->mipdata_ = std::unique_ptr<HighsMipSolverData>(
-        new HighsMipSolverData(*mipsolver));
+        new BranchAndBound(*callback, highs.getOptions(), lp, solution));
+    mipsolver->mipdata_ = std::unique_ptr<BranchAndBoundData>(
+        new BranchAndBoundData(*mipsolver));
     mipsolver->mipdata_->feastol = 1e-6;
     mipsolver->mipdata_->setupDomainPropagation();
   }
@@ -105,7 +105,7 @@ void checkEqualityCliqueFixing() {
   for (HighsInt activeVal : {1, 0}) {
     CliqueHarness h(5);
     HighsCliqueTable& cliquetable = h.mipsolver->mipdata_->cliquetable;
-    HighsDomain& domain = h.mipsolver->mipdata_->getDomain();
+    VariableDomain& domain = h.mipsolver->mipdata_->getDomain();
     std::vector<HighsCliqueTable::CliqueVar> clique;
     for (HighsInt i = 0; i < 5; ++i) clique.emplace_back(i, activeVal);
     cliquetable.doAddClique(clique.data(), 5, true);
@@ -223,9 +223,9 @@ std::vector<std::pair<double, HighsDomainChange>> lurkingBounds(
   highs.passModel(lp);
   HighsCallback callback(&highs);
   HighsSolution solution;
-  HighsMipSolver mipsolver(callback, highs.getOptions(), lp, solution);
+  BranchAndBound mipsolver(callback, highs.getOptions(), lp, solution);
   mipsolver.mipdata_ =
-      std::unique_ptr<HighsMipSolverData>(new HighsMipSolverData(mipsolver));
+      std::unique_ptr<BranchAndBoundData>(new BranchAndBoundData(mipsolver));
   mipsolver.mipdata_->feastol = 1e-6;
   mipsolver.mipdata_->lower_bound = 0.0;
   mipsolver.mipdata_->setupDomainPropagation();

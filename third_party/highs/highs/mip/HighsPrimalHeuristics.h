@@ -15,13 +15,13 @@
 #include "lp_data/HighsLp.h"
 #include "util/HighsRandom.h"
 
-class HighsMipSolver;
-class HighsMipWorker;
-class HighsLpRelaxation;
+class BranchAndBound;
+class TreeWorker;
+class LpRelaxation;
 
 class HighsPrimalHeuristics {
  private:
-  const HighsMipSolver& mipsolver;
+  const BranchAndBound& mipsolver;
   std::vector<HighsInt> intcols;
   // The fixing-rate observations of all workers, merged in by
   // flushStatistics.  In the asynchronous tree a worker flushes them at a
@@ -36,64 +36,64 @@ class HighsPrimalHeuristics {
   HighsRandom randgen;
 
  public:
-  HighsPrimalHeuristics(HighsMipSolver& mipsolver);
+  HighsPrimalHeuristics(BranchAndBound& mipsolver);
 
   void setupIntCols();
 
-  bool solveSubMip(HighsMipWorker& worker, HighsLp lp,
+  bool solveSubMip(TreeWorker& worker, HighsLp lp,
                    const HighsBasis& basis, double fixingRate,
                    std::vector<double> colLower, std::vector<double> colUpper,
                    HighsInt maxleaves, HighsInt maxnodes, HighsInt stallnodes);
 
-  double determineTargetFixingRate(HighsMipWorker& worker);
+  double determineTargetFixingRate(TreeWorker& worker);
 
-  void rootReducedCost(HighsMipWorker& worker);
+  void rootReducedCost(TreeWorker& worker);
 
-  void RENS(HighsMipWorker& worker, const std::vector<double>& relaxationsol);
+  void RENS(TreeWorker& worker, const std::vector<double>& relaxationsol);
 
-  void RINS(HighsMipWorker& worker, const std::vector<double>& relaxationsol);
+  void RINS(TreeWorker& worker, const std::vector<double>& relaxationsol);
 
   // Complementarity RINS (bilevel_clns, default on): pin the zero side of every
   // pair on which the incumbent `inc` and the root LP point `rootlp` agree,
   // leave the rest free, drop the least confident `unpin_frac` of those
-  // pins, and search the restricted pair tree with HighsSearch in heuristic
+  // pins, and search the restricted pair tree with NodeSearch in heuristic
   // mode (pair branching, propagation and the lambda-overlay all apply)
   // under a node limit and a time budget.  Returns bit 0 = improved the
   // incumbent, bit 1 = neighbourhood searched exhaustively.
-  int complementarityLns(HighsMipWorker& worker,
+  int complementarityLns(TreeWorker& worker,
                          const std::vector<double>& inc,
                          const std::vector<double>& rootlp,
                          int64_t node_limit, double time_budget,
                          double unpin_frac);
 
-  void feasibilityPump(HighsMipWorker& worker);
+  void feasibilityPump(TreeWorker& worker);
 
-  void centralRounding(HighsMipWorker& worker);
+  void centralRounding(TreeWorker& worker);
 
-  void flushStatistics(HighsMipSolver& mipsolver, HighsMipWorker& worker);
+  void flushStatistics(BranchAndBound& mipsolver, TreeWorker& worker);
 
-  bool tryRoundedPoint(HighsMipWorker& worker, const std::vector<double>& point,
+  bool tryRoundedPoint(TreeWorker& worker, const std::vector<double>& point,
                        const int solution_source);
 
-  bool linesearchRounding(HighsMipWorker& worker,
+  bool linesearchRounding(TreeWorker& worker,
                           const std::vector<double>& point1,
                           const std::vector<double>& point2,
                           const int solution_source);
 
-  void randomizedRounding(HighsMipWorker& worker,
+  void randomizedRounding(TreeWorker& worker,
                           const std::vector<double>& relaxationsol);
 
-  void shifting(HighsMipWorker& worker,
+  void shifting(TreeWorker& worker,
                 const std::vector<double>& relaxationsol);
 
-  void ziRound(HighsMipWorker& worker,
+  void ziRound(TreeWorker& worker,
                const std::vector<double>& relaxationsol);
 
   bool addIncumbent(const std::vector<double>& sol, double solobj,
-                    const int solution_source, HighsMipWorker& worker);
+                    const int solution_source, TreeWorker& worker);
 
   bool trySolution(const std::vector<double>& solution,
-                   const int solution_source, HighsMipWorker& worker);
+                   const int solution_source, TreeWorker& worker);
 
 };
 

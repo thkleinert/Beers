@@ -25,7 +25,7 @@
    HighsInt orbitalFixingForFullOrbitope(const std::vector<HighsInt>& rows,
 @@ -147,9 +149,8 @@
  
-   HighsInt propagateOrbitopes(HighsDomain& domain) const;
+   HighsInt propagateOrbitopes(VariableDomain& domain) const;
  
 -  HighsInt getBranchingColumn(const std::vector<double>& colLower,
 -                              const std::vector<double>& colUpper,

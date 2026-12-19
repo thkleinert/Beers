@@ -88,7 +88,7 @@ that bug is reintroduced.
 
 Correctness verification (min-based, column- AND row-based pairs, plus a
 product-based cross-check) now happens inside the native MIP solver --
-HighsMipSolver::cleanupSolve and the "compl. viol." / product-violation
+BranchAndBound::cleanupSolve and the "compl. viol." / product-violation
 lines in its Solution status report. The wrapper's own guardrail used to
 duplicate a WEAKER version of that check (product-only, and blind to
 row-based pairs via compl_pairs() -- compl_row_pairs_ was never exposed
@@ -161,7 +161,7 @@ complementarity pairs through presolve instead of 1128.
 
 Once presolve has finished and a released row is gone from the reduced model,
 the release-reason information is unrecoverable -- which is why the post-hoc
-check in HighsMipSolverData::remapComplementarityPairs cannot make this call
+check in BranchAndBoundData::remapComplementarityPairs cannot make this call
 and used to warn on every equality-pinned release: 305 false alarms on
 co-100_0_100, and one on weish10/weish11 where row 16 was legitimately pinned
 to [1,1] and then deleted.
@@ -188,7 +188,7 @@ zero rows were actually deleted in that state.
 
 ## Sub-MIP carry of the SD template: OBSOLETE (2026-09)
 
-> **This section is wrong twice over.**  `HighsLpRelaxation::loadModel` does
+> **This section is wrong twice over.**  `LpRelaxation::loadModel` does
 > the OPPOSITE of what is claimed -- it calls `lpmodel.bilevel_.clear()`, so
 > the template is deliberately NOT carried into the relaxation copy -- and
 > `HighsSdProjectedCuts.cpp`, the separator this note and its
@@ -196,7 +196,7 @@ zero rows were actually deleted in that state.
 > origin/bilevel.  Kept only as a record of the question.
 
 The SD template is deliberately carried into sub-MIPs by
-HighsLpRelaxation::loadModel -- sound, since the inequality holds at every
+LpRelaxation::loadModel -- sound, since the inequality holds at every
 bilevel-feasible point of the original model, unlike sd_capbound which needs
 a global incumbent.  But whether the carry is WORTH anything was never
 measured: the submip_calls/submip_cuts counters (printed by the separator's
@@ -235,7 +235,7 @@ optimize_over is called once per row/pair -- up to tens of thousands of times on
 The first call per model is the FULL root relaxation, deliberately cold-started without presolve or a warm basis (so later calls in the loop warm-start). On a large/degenerate instance that cold start can numerically break down before HiGHS reaches any model status: observed on irish-electricity_0_100, Highs::run() returned kError after 150+ s of non-converging Phase-1 primal simplex. That is exactly as untrustworthy as a SUBOPTIMAL status, so it gets the same safe no_bound fallback instead of throwing and crashing the whole solve.
 # Misc — notes on the MIP-layer code
 
-## rowBoundsLocallyModified: the two observed regressions (from HighsLpRelaxation.cpp, rowBoundsLocallyModified)
+## rowBoundsLocallyModified: the two observed regressions (from LpRelaxation.cpp, rowBoundsLocallyModified)
 
 A dual proof (Farkas certificate of an infeasible node LP, or the
 objective-bound proof) built from node-locally pinned row bounds is valid
@@ -251,7 +251,7 @@ instead permanently disabled all dual proofs after the first global pin --
 observed: probing regressed the 60s bound on interdiction40-9 from 49 to 35
 although its pins were applied at the root.
 
-## propagate() scratch-buffer allocation cost (from HighsDomain.cpp, propagate)
+## propagate() scratch-buffer allocation cost (from VariableDomain.cpp, propagate)
 
 The scratch space used to be `new HighsDomainChange[changedboundsize]` per
 call, which is a malloc AND -- because HighsDomainChange has a user-provided
@@ -263,7 +263,7 @@ before use. The per-object buffer (only ever grows) removes that. Its only
 internal callers are in setDomainChangeStack, which propagate() never calls,
 so one buffer per domain is safe.
 
-## Retired "model may be relaxed" warning in the row-pair remap (from HighsMipSolverData.cpp, remapComplementarityPairs)
+## Retired "model may be relaxed" warning in the row-pair remap (from BranchAndBoundData.cpp, remapComplementarityPairs)
 
 There used to be a "model may be relaxed" warning on the row-and/or-dual-
 column-gone path, keyed on the dual not being pinned at zero. It could not

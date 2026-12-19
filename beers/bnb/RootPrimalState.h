@@ -6,13 +6,13 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/RootPrimalState.h
- * @brief The state of the Beers primal heuristics that HighsMipSolverData
+ * @brief The state of the Beers primal heuristics that BranchAndBoundData
  * holds across calls: the candidate one-opt's columns, and the
  * complementarity LNS ladder's
  * effort meter, its count of offered points and its flag.  The heuristics'
  * report-only tallies are in MipCounters.
  *
- * The heuristics themselves are members of HighsMipSolverData and
+ * The heuristics themselves are members of BranchAndBoundData and
  * HighsPrimalHeuristics in RootPrimal.cpp (runComplementarityLnsLadder,
  * complementarityLns, setupCandidateOneOpt, candidateOneOpt); they read
  * the solver's options, model, bounds and LP.
@@ -28,7 +28,7 @@
 namespace beers {
 namespace bnb {
 
-// Held once per HighsMipSolverData (its root_primal_); a sub-MIP constructs
+// Held once per BranchAndBoundData (its root_primal_); a sub-MIP constructs
 // its own at the initial values below.  No member is reset during a solve
 // except the candidate one-opt's columns, which setupCandidateOneOpt
 // rebuilds at every runSetup.  Threads are stated per member.
@@ -41,7 +41,7 @@ struct RootPrimalState {
   // in sub-MIPs and with the option off) and one_opt_pair_row_ marks the
   // rows of row pairs; setupCandidateOneOpt rebuilds both at every runSetup,
   // on the solving thread before any tree worker runs.  Tree workers read
-  // one_opt_cols_ when they offer a point (HighsMipWorker::addIncumbent).
+  // one_opt_cols_ when they offer a point (TreeWorker::addIncumbent).
   // in_one_opt_ marks the offer of a moved point to addIncumbent, which
   // clears it on entry: that offer is not moved again or counted twice, and
   // the points published inside it are offered as usual (solving thread
@@ -60,7 +60,7 @@ struct RootPrimalState {
   // The ladder's ledger grant draws the no-point account (its rows' effort
   // is then the no-point part, MipHeuristicTally::effort_n).
   bool clns_on_n_ = false;
-  // Calls of HighsMipSolverData::addIncumbent (a moved one-opt offer is
+  // Calls of BranchAndBoundData::addIncumbent (a moved one-opt offer is
   // not counted): complementarityLns charges the calls its search makes to
   // its effort meter, and the [clns] line prints them.  The reader takes
   // before/after deltas, so the count stays cumulative: runSetup, which an
@@ -68,7 +68,7 @@ struct RootPrimalState {
   // reset it.  addIncumbent runs on the solving thread only (tree workers
   // buffer their points while the parallel lock is on).
   int64_t addinc_calls_ = 0;
-  // Set while the heuristic HighsSearch of complementarityLns runs: that
+  // Set while the heuristic NodeSearch of complementarityLns runs: that
   // search publishes through addIncumbent, whose improved-incumbent branch
   // would re-enter complementarityRootProbe (nested probe pass), and its
   // nodes are not tree nodes, so they must neither fire the node-cadence

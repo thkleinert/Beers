@@ -9,12 +9,12 @@
 
 #include "../extern/pdqsort/pdqsort.h"
 #include "beers/bnb/CutSafety.h"
-#include "beers/bnb/HighsDomain.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/VariableDomain.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsTransformedLp.h"
 #include "util/HighsIntegers.h"
 
-HighsCutGeneration::HighsCutGeneration(const HighsLpRelaxation& lpRelaxation,
+HighsCutGeneration::HighsCutGeneration(const LpRelaxation& lpRelaxation,
                                        HighsCutPool& cutpool)
     : lpRelaxation(lpRelaxation),
       cutpool(cutpool),
@@ -758,7 +758,7 @@ double HighsCutGeneration::scale(double val) {
   return std::ldexp(1.0, expshift);
 }
 
-bool HighsCutGeneration::postprocessCut(const HighsDomain& globaldom,
+bool HighsCutGeneration::postprocessCut(const VariableDomain& globaldom,
                                         bool skipTinyDrop) {
   // right hand sides slightly below zero are likely due to numerical errors and
   // can cause numerical troubles with scaling, so set them to zero
@@ -1197,8 +1197,8 @@ bool HighsCutGeneration::generateCut(HighsTransformedLp& transLp,
   return cutindex != -1;
 }
 
-bool HighsCutGeneration::generateConflict(const HighsDomain& localdomain,
-                                          const HighsDomain& globaldom,
+bool HighsCutGeneration::generateConflict(const VariableDomain& localdomain,
+                                          const VariableDomain& globaldom,
                                           std::vector<HighsInt>& proofinds,
                                           std::vector<double>& proofvals,
                                           double& proofrhs) {
@@ -1295,7 +1295,7 @@ bool HighsCutGeneration::generateConflict(const HighsDomain& localdomain,
   return cutindex != -1;
 }
 
-bool HighsCutGeneration::finalizeAndAddCut(const HighsDomain& globaldom,
+bool HighsCutGeneration::finalizeAndAddCut(const VariableDomain& globaldom,
                                            std::vector<HighsInt>& inds_,
                                            std::vector<double>& vals_,
                                            double& rhs_,

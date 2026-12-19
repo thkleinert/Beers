@@ -52,7 +52,7 @@ no longer run the calls its wins needed (owner decision 2026-12-19: remove it). 
 wins (interKP-400-100-4-4 at single seeds, the four-thread panel of issue #278) did not show on
 the 434 at one thread. Removed with it: its restart request, its own LP-iteration counter in the
 solving report, and the stop channel of an inline sub-MIP (the tree's stop flag and the calling
-solve's free-memory floor, `HighsMipSolver::stopRequested`), which only its calls used.
+solve's free-memory floor, `BranchAndBound::stopRequested`), which only its calls used.
 
 ### Presolve reuse, a gap stop and a larger penalty step for PADM block solves (2026-12-17, issue #461)
 
@@ -684,7 +684,7 @@ sections 13, 14 and 16.
 **Decision: on a pair model the LP relaxation keeps the model's free
 sides of pair duals and of continuous columns outside every pair; pair
 primals keep the domain's derived bounds
-(`HighsLpRelaxation::keepModelFreeSides`).**  The infinite bound range
+(`LpRelaxation::keepModelFreeSides`).**  The infinite bound range
 derives bounds on free sides that are far from the LP point; in the LP
 they box the column.  The model is the presolved model: bounds that the
 MIP presolve derives are model bounds and enter the LP; the rule keeps
@@ -1506,7 +1506,7 @@ Data: pin-node-lp report on a cheaper unproven-infeasibility decline path.
 
 ### λ-probe work unit: row entries without a pair weight, and gate-constant variants (2026-11-15)
 
-On 2026-11-15 the probe's `getPropWork` unit was replaced by `HighsDomain::getScanWork`
+On 2026-11-15 the probe's `getPropWork` unit was replaced by `VariableDomain::getScanWork`
 (shipped: row entries plus 7 entries per complementarity pair examined,
 `kWorkPerTick` 0.4). Measured on the way, 19 cells x seeds 0-4 (screens
 0-2), paired inside one L3 group, `-t 300`, the node caps of the 2026-11-14 B&B anatomy, against the
@@ -1549,7 +1549,7 @@ seeds) were L3-group placement: the box's four
 L3 domains (CPUs 0-5, 6-11, 12-17, 18-23) move one binary by up to 25 %
 when one domain is loaded and another idle. Remedies, 4 layouts x seeds
 0-4 within-group: `-falign-functions=64` on the library mean 1.0015 and
-`.text` +2.2 %; `-falign-loops=32` on the Beers LP sources and `HighsDomain.cpp`
+`.text` +2.2 %; `-falign-loops=32` on the Beers LP sources and `VariableDomain.cpp`
 mean 1.0015 (it does fix the one confirmed mechanism, `IndexedVector::clear`'s
 20-byte loop straddling a cache line at 16 mod 64, worth 0.2 % of
 OR5x100). Section ordering needs gold or ld 2.43+ (the box has ld 2.34);
@@ -1665,7 +1665,7 @@ engine split's B&B cost):
   Hidden visibility cannot cover the hot calls either: the tests and tools import 75
   engine symbols, `IndexedVector::clear` and `BasisFactor::solveRow` among them. The
   working form is `-Bsymbolic-functions` on the library link (exports unchanged).
-- *Unrelated hot code pays for layout shifts.* `HighsDomain::updateActivityUbChange`,
+- *Unrelated hot code pays for layout shifts.* `VariableDomain::updateActivityUbChange`,
   byte-identical, moved from 0 to 32 mod 64 and took 8 % more samples on sento1 (a hot
   block now straddles a 64-byte line), about +0.8 % of that run. Nothing was changed
   for it: any edit that moves `.text` can move it back or elsewhere.
@@ -1868,7 +1868,7 @@ appended ones.
 switched off, the propagation-only remainder finds more fixings, the root LP lands on a
 different vertex, and the root cut loop then grinds hundreds of rounds at the same bound. Both
 rules are opt-in. (Status since changed: both are unconditional constants now in
-`HighsMipSolverData.cpp`, `kProbeFutilitySecs` = 30 since `8dcbc408f0` and `kProbeCapout` = 3
+`BranchAndBoundData.cpp`, `kProbeFutilitySecs` = 30 since `8dcbc408f0` and `kProbeCapout` = 3
 since `717b82b359`; their later calibration
 is in [compl_probe.md](compl_probe.md).) (The root separation loop running hundreds of rounds without moving the bound
 is a real finding in its own right — see [Open cautions](#4-open-cautions).)
@@ -2395,11 +2395,11 @@ the 2 % noise floor.
 ### Driver-round costs on the MIP side (2026-11-14)
 
 Shipped (bitwise, no knob): the global-bound deduction of
-`HighsNodeQueue::pruneInfeasibleNodes` from one open node's sides with a
-hold position per side (see `HighsNodeQueue::deduceGlobalBounds` and
+`NodeQueue::pruneInfeasibleNodes` from one open node's sides with a
+hold position per side (see `NodeQueue::deduceGlobalBounds` and
 [beers_lp.md](beers_lp.md#9-mip-side-changes-shipped-with-the-engine);
 pin-node-lp report on MIP-side driver costs). Measured and dropped:
-**The finiteness pass of `HighsLpRelaxation::lpObjectiveSum` as a
+**The finiteness pass of `LpRelaxation::lpObjectiveSum` as a
 vectorisable bit test** (or of exponent field + one over the columns, the
 carry reaches the sign bit exactly for inf / NaN): bitwise, 2.3x cheaper in
 situ (1.50 -> 0.66 cycles per column; 3.9x in a micro), but the pass is only
@@ -2437,7 +2437,7 @@ probe passes per instance (row-state snapshot, every activity update with its
 bound move, the scans' queue clears, capacity writes and renormalizations,
 node row-bound changes; seed 0 of OR10x500-0.50_10.dat-50, OR5x500-0.50_3.dat-50,
 OR5x250-0.25_2.dat-50, OR30x500-0.50_5.dat-0) and a stand-alone replay ran
-HighsDomain's update loop and `markPropagate` over them with seven layouts
+VariableDomain's update loop and `markPropagate` over them with seven layouts
 (48-, 64- and 128-byte records with different field sets), same arithmetic
 in the same order: the end state of every pass hashed identical to the
 solver's (556 / 556 passes, every layout).  **The state is cache-resident**:
@@ -2454,7 +2454,7 @@ own B&B overhead) apply + undo is 15-28 % of B&B and the replayed entry loop
 `doChangeBound`, `backtrack`, complementarity marks), so the best record
 saves 5.5-9.8 % of apply + undo (0.8-2.5 % of B&B) in the most favourable
 build and 3.0-4.6 % with the non-inline update -- against the 25 % threshold set in the 2026-10-30 B&B anatomy.  Not built: a
-change to every activity accessor in `HighsDomain` for a gain under the
+change to every activity accessor in `VariableDomain` for a gain under the
 panel noise.  This closes the probe apply/undo and node-queue round's premise
 that the per-entry cost is the
 multi-array row state: at 19-33 cycles per forward entry and 15-18 per undo

@@ -3,9 +3,9 @@
 @@ -18,7 +18,7 @@
      : lprelaxation(lprelaxation), globaldom_(globaldom) {
    assert(lprelaxation.scaledOptimal(lprelaxation.getStatus()));
-   const HighsMipSolver& mipsolver = implications.mipsolver;
+   const BranchAndBound& mipsolver = implications.mipsolver;
 -  const HighsSolution& lpSolution = lprelaxation.getLpSolver().getSolution();
-+  const HighsLpRelaxation::Solution lpSolution = lprelaxation.getSolution();
++  const LpRelaxation::Solution lpSolution = lprelaxation.getSolution();
  
    HighsInt numTransformedCol = lprelaxation.numCols() + lprelaxation.numRows();
  
@@ -250,7 +250,7 @@
 +                                     std::vector<HighsInt>& inds,
 +                                     HighsCDouble& rhs, bool integral) {
    HighsCDouble tmpRhs = rhs;
-   const HighsMipSolver& mip = lprelaxation.getMipSolver();
+   const BranchAndBound& mip = lprelaxation.getMipSolver();
    const HighsInt slackOffset = mip.numCol();
 @@ -461,24 +528,25 @@
  

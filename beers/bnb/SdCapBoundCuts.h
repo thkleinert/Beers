@@ -43,7 +43,7 @@
 
 #include "mip/HighsSeparator.h"
 
-class HighsMipWorker;
+class TreeWorker;
 
 namespace beers {
 namespace bnb {
@@ -52,7 +52,7 @@ const std::string kSdCapBoundSepaString = "Separation: SD capacity bound";
 
 class SdCapBoundCuts : public HighsSeparator {
  public:
-  void separateLpSolution(HighsLpRelaxation& lpRelaxation,
+  void separateLpSolution(LpRelaxation& lpRelaxation,
                           HighsLpAggregator& lpAggregator,
                           HighsTransformedLp& transLp,
                           HighsCutPool& cutpool) override;
@@ -64,8 +64,8 @@ class SdCapBoundCuts : public HighsSeparator {
   // whereas the shared field is written concurrently while separation runs.
   // A TORN read there would yield an invalid Z, and an invalid Z is a
   // wrong-answer path, not a statistics glitch.
-  SdCapBoundCuts(const HighsMipSolver& mipsolver,
-                      const HighsMipWorker& mipworker)
+  SdCapBoundCuts(const BranchAndBound& mipsolver,
+                      const TreeWorker& mipworker)
       : HighsSeparator(mipsolver, kSdCapBoundSepaString),
         mipworker_(&mipworker) {}
 
@@ -80,7 +80,7 @@ class SdCapBoundCuts : public HighsSeparator {
   // Mapping generation emitted_M_ was sized against; a restart re-derives
   // the link set and invalidates the positional keying.
   HighsInt cached_generation_ = -2;
-  const HighsMipWorker* mipworker_ = nullptr;
+  const TreeWorker* mipworker_ = nullptr;
 };
 
 }  // namespace bnb

@@ -667,7 +667,7 @@ point in hand is the incumbent against the dual bound at the call.
 - **Points.** On the master worker a call's `found` and `acc` count the
   improving incumbents of the stock sources (letters `C`, `F`, `H`, `I`,
   `J`, `L`, `R`, `S`, `Z`; `S` is a roundable point of an LP the call
-  solves, `HighsLpRelaxation::run`) during the call, not every improvement:
+  solves, `LpRelaxation::run`) during the call, not every improvement:
   a serial RENS or RINS dive queries the heuristic hook at its nodes, and a
   node PADM run started there publishes under `A` (its block LPs are solves
   of their own). On another tree worker a call counts an improvement of
@@ -706,7 +706,7 @@ point in hand is the incumbent against the dual bound at the call.
   end; a call that has used up its cap starts no further sub-MIP.
 - **Pair models.** The stock heuristics are blind to complementarity pairs
   and return at once on a pair model without exact strong-duality rows
-  (`HighsMipSolverData::stockHeuristicsApply`, the one pair test: the
+  (`BranchAndBoundData::stockHeuristicsApply`, the one pair test: the
   heuristics' own early returns are gone); they are no longer invoked there, so
   their rows are absent from those reports. A model without pairs solved
   by Beers has the hook and draws the ledger like an exact-SD model.
@@ -1339,7 +1339,7 @@ User decision 2026-08-04: a heuristic exists to produce FEASIBLE points, and imp
 The heuristics build their LPs in the ORIGINAL KKT space, so they never saw
 anything presolve proved.  Now, at the first hook call of a solve, the MIP
 core maps the presolved column boxes back to every original column through
-the affine postsolve map (`HighsMipSolverData::computeEffectiveOrigBounds`)
+the affine postsolve map (`BranchAndBoundData::computeEffectiveOrigBounds`)
 and publishes them (`HighsCallbackOutput::effective_col_lower/upper`) while
 complementarity pairs are alive; `KktHeuristics::adopt_effective_bounds`
 intersects them with `model_`'s bounds once.  PADM (both blocks), DVS (plp_,
@@ -1663,7 +1663,7 @@ observable.
 
 `setSolution` only RECORDS a point. The verdict -- `solutionFeasible`, then
 `repairAtFixedPrimal` if only the dual block is wrong, then `addIncumbent` --
-used to run in `HighsMipSolverData` AFTER the callback had returned, with no
+used to run in `BranchAndBoundData` AFTER the callback had returned, with no
 signal back. Reading its `kOk` as "accepted" cost two things:
 
 * `inject_best` stopped at the first candidate it offered. If that one was
@@ -2082,7 +2082,7 @@ node LP with degenerate duals.  Two ways around the 1-opt wall:
   root LP's satisfied sides in 0-9 (a since-removed CLNS diagnostic over miss99).  Pin
   every pair both points decide the same way on exactly one side (strict:
   a doubly-zero pair is degenerate and its pin is the usual wrong one),
-  search the rest with `HighsSearch` in heuristic mode (pair branching,
+  search the rest with `NodeSearch` in heuristic mode (pair branching,
   propagation, the lambda overlay), and retry an exhaustively searched
   neighbourhood with the least confident pins dropped (ladder).  The LP
   point is the root LP optimum before the root cuts (`firstlpsol`), at every
@@ -2101,13 +2101,13 @@ node LP with degenerate duals.  Two ways around the 1-opt wall:
 `solutionFeasible` on the raw point (heuristic points meet rows only to
 feastol, so nearly every heuristic publish) gets a repair LP: `orig_model_`
 as a pure LP, one side of every complementarity pair pinned, integers fixed
-to their rounded values.  Each `HighsMipSolverData` keeps ONE such `Highs`
+to their rounded values.  Each `BranchAndBoundData` keeps ONE such `Highs`
 object (`repair_.lp_`), built on the first repair; each later repair sets
 all column and row bounds (`changeColsBounds` / `changeRowsBounds` over the
 full range, O(n) like the pin loops themselves) and re-solves warm from the
 held basis.  Safe to keep for the object's lifetime: `orig_model_` is set
 once in `init()` and restarts re-presolve `model_` only; sub-MIPs have
-their own `HighsMipSolverData` and so their own LP over their own model;
+their own `BranchAndBoundData` and so their own LP over their own model;
 the LP is destroyed with the MIP data.  Memory: it stays resident for the
 whole solve -- a full copy of `orig_model_` plus the simplex (HEkk) data of
 its last solve -- and each nested sub-MIP that repairs holds one more over
@@ -2225,7 +2225,7 @@ count among them).  Side effect of the clamp: CLNS on sing326_50_50 spent
 LPs), now 3 s.  Two traps met on the way: HiGHS keeps the callback input
 across runs, so a clamp callback must assign `user_interrupt` both ways
 (a flag left set stopped the next solve at iteration 0); and an
-interrupted node LP must not enter HighsSearch's all-fixed recovery (fresh
+interrupted node LP must not enter NodeSearch's all-fixed recovery (fresh
 LP with presolve, primal simplex, IPM), which it now skips for kInterrupt.
 
 **Re-measured on branch root-primal** (M2, -j 1, 3 parallel jobs,
@@ -2400,7 +2400,7 @@ solved, identical 299 opt / 53 infeas / 82 TL, 0 objective disagreements,
 0 primal-beats-dual, wall on the 352 common 1549.2 -> 1529.4 s (-1.28%),
 and the node-0 incumbent equal to the best known on 294 of 359 scored
 against 219 (61.0% -> 81.9%).  Dropping the umbrella also ends its name
-collision with `HighsLpRelaxation`'s cold-root primal-simplex gate, which
+collision with `LpRelaxation`'s cold-root primal-simplex gate, which
 then read the same variable: switching the umbrella off used to disable
 that too.
 

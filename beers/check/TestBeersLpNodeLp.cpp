@@ -24,7 +24,7 @@
 #include "beers/lp/Env.h"
 #include "beers/lp/Timers.h"
 #include "beers/lp_data/Highs.h"
-#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/LpRelaxation.h"
 #include "parallel/HighsParallel.h"
 
 namespace {
@@ -200,7 +200,7 @@ LpSolveResult solveWith(BeersLpKernel& b,double cutoff,LpCount iterations=kLpCou
   check(b.solve(r,result)!=LpReturn::kError || result.route==LpSolveRoute::kUnanswered,"solve call");
   return result;
 }
-// The tree's Farkas consumer (HighsLpRelaxation::storeDualInfProof): w > 0
+// The tree's Farkas consumer (LpRelaxation::storeDualInfProof): w > 0
 // pairs with row upper, w < 0 with row lower; the proof w^T A x <= rhs must
 // be violated by every x in the column box.
 void checkFarkas(BeersLpKernel& b,const char* label,bool strict=true) {
@@ -1078,8 +1078,8 @@ void denseSequence(int rows,int repetitions,bool benchmark) {
   candidate.initializeSingleThreadedProfiling(&candidate_profile);
   reference.initializeSingleThreadedProfiling(&reference_profile);
   HighsOptions options;
-  HighsLpRelaxation::applyRelaxationTuning(candidate.native().highs(),options);
-  HighsLpRelaxation::applyRelaxationTuning(reference.native().highs(),options);
+  LpRelaxation::applyRelaxationTuning(candidate.native().highs(),options);
+  LpRelaxation::applyRelaxationTuning(reference.native().highs(),options);
   setup(candidate,model,true); setup(reference,model,false);
   compare(candidate,reference,"dense bootstrap");
   compare(candidate,reference,"dense seed");

@@ -253,7 +253,7 @@ std::vector<HighsInt> buildDeleteIndexMap(
 // column or row space silently re-points them at unrelated columns/rows --
 // exactly the failure the struct exists to prevent.  Nothing else in
 // delete{Cols,Rows}Interface touches bilevel_, so this is the only remap on
-// the Highs-interface path (presolve has its own, in HighsMipSolverData).
+// the Highs-interface path (presolve has its own, in BranchAndBoundData).
 //
 // The two member classes get different treatment, because dropping them is
 // not equally sound:

@@ -55,7 +55,7 @@
 // - the simplex iteration count is 0.
 //
 // Sizes.  A Debug build recomputes a row's activity from scratch on every
-// bound change (HighsDomain), so a step of either loop costs the row's
+// bound change (VariableDomain), so a step of either loop costs the row's
 // length more there: a single enumeration leaf over the knapsack of a
 // Release-sized model takes more than a minute.  The models are therefore
 // smaller in a Debug build (NDEBUG not defined), with the same limits and

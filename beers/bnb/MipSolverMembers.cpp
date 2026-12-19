@@ -5,13 +5,13 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsMipSolver written for Beers: the run banner, the Beers
+// Members of BranchAndBound written for Beers: the run banner, the Beers
 // steps of a root phase (timing baseline, root work mark, log handover), the
 // solve diagnostics, the complementarity check of the final solution in the
 // original space, the bilevel status rules, the unbounded-or-infeasible
 // decision, and the Beers sections of the solving report; and the free
-// helpers of beers/bnb/MipSolverHelpers.h.  The members of HiGHS origin are
-// in beers/bnb/HighsMipSolver.cpp.
+// helpers of beers/bnb/BranchAndBoundHelpers.h.  The members of HiGHS origin are
+// in beers/bnb/BranchAndBound.cpp.
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -32,22 +32,22 @@
 #include "beers/bnb/ComplementarityBranching.h"
 #include "beers/bnb/ComplementarityPairCheck.h"
 #include "beers/bnb/LambdaCleanup.h"
-#include "beers/bnb/MipSolverHelpers.h"
+#include "beers/bnb/BranchAndBoundHelpers.h"
 #include "beers/bnb/TreeSearchDriver.h"
 #include "beers/util/MemoryProbe.h"
 #include "lp_data/HighsLpUtils.h"
 #include "lp_data/HighsModelUtils.h"
 #include "mip/HighsCliqueTable.h"
 #include "mip/HighsCutPool.h"
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/VariableDomain.h"
 #include "mip/HighsImplications.h"
-#include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
-#include "beers/bnb/HighsMipWorker.h"
+#include "beers/bnb/LpRelaxation.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
+#include "beers/bnb/TreeWorker.h"
 #include "mip/HighsPseudocost.h"
-#include "beers/bnb/HighsSearch.h"
-#include "beers/bnb/HighsSeparation.h"
+#include "beers/bnb/NodeSearch.h"
+#include "beers/bnb/CutSeparation.h"
 #include "mip/MipTimer.h"
 #include "beers/presolve/HPresolve.h"
 #include "beers/presolve/HighsPostsolveStack.h"
@@ -62,7 +62,7 @@ using std::fabs;
 // One-time summary of the parallel configuration (before the restart loop).
 // Raw tuning dump: -V only (beers_verbose()). The default view gets the wrapper's
 // structured banner instead.
-void HighsMipSolver::reportRunBanner() {
+void BranchAndBound::reportRunBanner() {
   // Honor output_flag: this dump goes to the run log (log_out()), not
   // through highsLogUser, so a silenced solve must skip it here -- the one
   // gate log_options would otherwise have applied (Appendix A residue).
@@ -106,7 +106,7 @@ void HighsMipSolver::reportRunBanner() {
 
 // The [root-timing] baseline of a root phase: the root counters and the
 // clock at its start, which reportRootTimingBlock subtracts at its end.
-RootTimingBaseline HighsMipSolver::rootTimingBaseline() const {
+RootTimingBaseline BranchAndBound::rootTimingBaseline() const {
   return RootTimingBaseline{
       mipdata_->counters_.root_lp_time_,       mipdata_->counters_.root_sep_time_,
       mipdata_->counters_.compl_redcost_time_, mipdata_->compl_probe_.total_time,
@@ -115,7 +115,7 @@ RootTimingBaseline HighsMipSolver::rootTimingBaseline() const {
 
 // The work W at the end of the first root evaluation (its internal restarts
 // included; a tree restart's root counts as tree work).
-void HighsMipSolver::noteRootEndWork() {
+void BranchAndBound::noteRootEndWork() {
   if (mipdata_->counters_.solve_work.root_end < 0.0) {
     mipdata_->counters_.solve_work.root_end = mipdata_->solveWork().total();
     // The heuristic ledger's phase change: the tree allowance from here.
@@ -136,7 +136,7 @@ void HighsMipSolver::noteRootEndWork() {
 // root inside it included, so the block keeps its time line and its probe
 // row and the tree row that follows does not sit under the Root title.
 // Only the handover itself needs a search to follow.
-void HighsMipSolver::logRootHandover() {
+void BranchAndBound::logRootHandover() {
   if (submip || options_mip_->timeless_log ||
       !model_->bilevel_.from_bilevel_driver())
     return;
@@ -209,7 +209,7 @@ void HighsMipSolver::logRootHandover() {
 // BEERS_LAMBDA_CLEANUP_STATS line and the complementarity separator
 // statistics.  Everything here is either env-gated or
 // output_flag-gated; none of it affects the solution or the model status.
-void HighsMipSolver::reportSolveDiagnostics() {
+void BranchAndBound::reportSolveDiagnostics() {
 // Per-worker busy time / idleness (only meaningful when >1 worker ran).
 if (!submip && options_mip_->output_flag &&
     mipdata_->counters_.worker_busy_time_.size() > 1) {
@@ -239,7 +239,7 @@ if (!submip && options_mip_->output_flag &&
   }
 }
 // Node points the parallel tree deferred to the heuristic hook
-// (HighsMipSolverData::runDeferredNodeQueries); -V only.
+// (BranchAndBoundData::runDeferredNodeQueries); -V only.
 if (!submip && options_mip_->output_flag && beers::util::beers_verbose()) {
   std::lock_guard<std::mutex> lk(mipdata_->user_solutions_.deferred_node_mx_);
   if (mipdata_->user_solutions_.deferred_node_buffered_ > 0)
@@ -262,7 +262,7 @@ if (!submip && options_mip_->output_flag && beers::util::beers_verbose()) {
 if (!submip) {
   // Flush worker cut stats into sepa_cut_totals; the per-family counts are
   // reported in the solving report's "Cuts" section (see solvingReport).
-  for (HighsMipWorker& worker : mipdata_->workers)
+  for (TreeWorker& worker : mipdata_->workers)
     if (worker.sepa_ptr_) worker.sepa_ptr_->flushCutStats();
 }
 // The run log as well: a silenced solve (a PADM block MIP, possibly on a
@@ -385,7 +385,7 @@ if (!submip && beers::util::beers_env_on("BEERS_FACE_CANON_STATS", false)) {
                  fs.prunes, fs.fallback, fs.lp.ticks, fs.lp.dd_nonbasic);
   // The face lane's anatomy (the PR #49 node-LP engine's face route).
   if (fs.lp.calls > 0) {
-    const HighsLpRelaxation::FaceCanonStats& l = fs.lp;
+    const LpRelaxation::FaceCanonStats& l = fs.lp;
     highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
                  "[face-canon-lane] warm %lld hist %lld,%lld,%lld,%lld,%lld,"
                  "%lld,%lld,%lld edits col %lld row %lld path_cols %lld "
@@ -464,7 +464,7 @@ if (!submip && mipdata_->counters_.separation_diagnostics &&
 // when the model HAS pairs but the solution could not be lined up against the
 // original columns, i.e. the check never ran -- the caller fails closed on
 // that, exactly as on a real violation.
-bool HighsMipSolver::verifyComplementarityInOriginalSpace(bool havesolution) {
+bool BranchAndBound::verifyComplementarityInOriginalSpace(bool havesolution) {
 // Cleared before the check below so the values can never be stale from an
 // earlier cleanupSolve on this object -- they now feed the model status,
 // not just a log line.
@@ -595,10 +595,10 @@ if (havesolution && (HighsInt)solution_.size() == orig_model_->num_col_ &&
 
 // The search accepted a point as incumbent iff its upper bound is finite:
 // upper_bound and the stored solution change together only in
-// HighsMipSolverData::addIncumbent and the start-solution check.
+// BranchAndBoundData::addIncumbent and the start-solution check.
 // mipdata_->incumbent is NOT equivalent (runSetup seeds it from any stored
 // point, feasible or not).
-bool HighsMipSolver::hasAcceptedIncumbent() const {
+bool BranchAndBound::hasAcceptedIncumbent() const {
   return mipdata_ && mipdata_->upper_bound < kHighsInf;
 }
 
@@ -606,7 +606,7 @@ bool HighsMipSolver::hasAcceptedIncumbent() const {
 // accepted (restart presolve, objective_bound cutoff) and that fails the
 // original-space check claims a solution there is none of; decide it as if
 // no status had been set (kInfeasible, or kSolveError on a failed pair).
-void HighsMipSolver::withdrawUnacceptedPairOptimum(bool feasible,
+void BranchAndBound::withdrawUnacceptedPairOptimum(bool feasible,
                                                    bool search_incumbent) {
   const bool pair_model = orig_model_->bilevel_.hasComplementarityPairs();
   if (pair_model && modelstatus_ == HighsModelStatus::kOptimal &&
@@ -614,11 +614,11 @@ void HighsMipSolver::withdrawUnacceptedPairOptimum(bool feasible,
     modelstatus_ = HighsModelStatus::kNotset;
 }
 
-// A node the tree closed without an LP answer (HighsSearch::branch, a node
+// A node the tree closed without an LP answer (NodeSearch::branch, a node
 // with every pair and integer column fixed): an exhausted tree proves neither
 // optimality nor infeasibility unless the incumbent is within the
 // optimality limit of that node's bound.
-void HighsMipSolver::markIncompleteSearch(bool feasible, bool havesolution) {
+void BranchAndBound::markIncompleteSearch(bool feasible, bool havesolution) {
   const double unsolved_lb =
       mipdata_->unsolved_node_lb_.load(std::memory_order_relaxed);
   if (unsolved_lb < kHighsInf &&
@@ -656,7 +656,7 @@ void HighsMipSolver::markIncompleteSearch(bool feasible, bool havesolution) {
 // Bilevel models only, and never in a sub-MIP: stock HiGHS keeps its
 // verdict.  The solve happens only on this (rare) status, so it costs
 // nothing elsewhere.
-void HighsMipSolver::decideUnboundedOrInfeasible() {
+void BranchAndBound::decideUnboundedOrInfeasible() {
   if (modelstatus_ != HighsModelStatus::kUnboundedOrInfeasible || submip ||
       !orig_model_->bilevel_.from_bilevel_driver())
     return;
@@ -725,7 +725,7 @@ std::string bilevelStatusText(HighsModelStatus status) {
   return utilModelStatusToString(status);
 }
 
-void reportRootTimingBlock(const HighsMipSolver& solver,
+void reportRootTimingBlock(const BranchAndBound& solver,
                            HighsInt& root_eval_index,
                            const double root_timing_presolve,
                            const double root_timing_setup,
@@ -737,7 +737,7 @@ void reportRootTimingBlock(const HighsMipSolver& solver,
   if (solver.submip || !solver.options_mip_->output_flag ||
       !beers::util::beers_verbose())
     return;
-  const HighsMipSolverData& mipdata = *solver.mipdata_;
+  const BranchAndBoundData& mipdata = *solver.mipdata_;
   const double rt_total = solver.timer_.read() - base.t0;
   // evaluateRootLp time includes the compl redcost/probe calls made within
   // it; subtract them so root-lp shows the pure LP-solve+propagation time.
@@ -811,7 +811,7 @@ std::string ReportRows::num(double v) {
 // label column 17, values at column 19, continuations aligned under the
 // value.  Upstream's own width is 18, and a vanilla MIP keeps it -- this is
 // the wrapper's log, not HiGHS's.
-ReportRows HighsMipSolver::reportRows() const {
+ReportRows BranchAndBound::reportRows() const {
   const bool bl = orig_model_->bilevel_.from_bilevel_driver();
   const int lw = bl ? beers::util::kLogLabel : 18;
   return ReportRows{options_mip_->log_options, lw};
@@ -820,7 +820,7 @@ ReportRows HighsMipSolver::reportRows() const {
 // The -V Timing tree's preparation lines: the wall time the bilevel wrapper
 // spent before run() started the solve timer, and its phases.  Nothing on a
 // solve without preparation time.
-void HighsMipSolver::reportPreparationTiming() const {
+void BranchAndBound::reportPreparationTiming() const {
   const auto& prep = orig_model_->bilevel_.prep_time;
   if (prep.total > 0.0) {
     highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
@@ -834,7 +834,7 @@ void HighsMipSolver::reportPreparationTiming() const {
 
 // The LP iterations' breakdown of a bilevel run under -V: the nonzero parts
 // only, then the synthetic ticks.
-void HighsMipSolver::reportVerboseLpIterations(const ReportRows& report) const {
+void BranchAndBound::reportVerboseLpIterations(const ReportRows& report) const {
   if (mipdata_->sb_lp_iterations)
     report.cont(std::to_string((long long unsigned)mipdata_->sb_lp_iterations) +
                 " (strong br.)");
@@ -851,7 +851,7 @@ void HighsMipSolver::reportVerboseLpIterations(const ReportRows& report) const {
 
 // Deterministic work measure (see HEkk::cumulative_synthetic_tick_), printed
 // so the tick/second rate can be calibrated against wall clock.
-void HighsMipSolver::reportSyntheticTicks(const ReportRows& report) const {
+void BranchAndBound::reportSyntheticTicks(const ReportRows& report) const {
   char tk[64];
   std::snprintf(tk, sizeof(tk), "%.0f", mipdata_->getLp().effort());
   report.row("Synthetic ticks", tk);
@@ -862,7 +862,7 @@ void HighsMipSolver::reportSyntheticTicks(const ReportRows& report) const {
 // Logged like every other line (log file, console switch, callbacks),
 // one line at a time: a chart row with its escapes can outgrow a
 // callback's message buffer as one block.
-void HighsMipSolver::reportLogFooter() const {
+void BranchAndBound::reportLogFooter() const {
   const std::string table = beers::util::log_footer_stop();
   size_t a = 0;
   while (a < table.size()) {
@@ -884,7 +884,7 @@ void HighsMipSolver::reportLogFooter() const {
 // call counts) and splits the solve across two of them, so reading off
 // "what did the root cost" meant adding five lines in your head.  The
 // whole breakdown is one -V away.
-void HighsMipSolver::reportFlatTiming(const ReportRows& report,
+void BranchAndBound::reportFlatTiming(const ReportRows& report,
                                       const double total) const {
   const auto& prep = orig_model_->bilevel_.prep_time;
   const double solve_total = profiling_->read(kSolveTime, kMipRecord) +
@@ -930,7 +930,7 @@ void HighsMipSolver::reportFlatTiming(const ReportRows& report,
 // root_lp_time_ includes the compl redcost/probe calls made within root LP
 // evaluation, so subtract THOSE (the *_in_lp_ counters, not the totals)
 // for the pure root-LP figure; B&B is the residual after all root work.
-void HighsMipSolver::reportRootPhaseTiming() const {
+void BranchAndBound::reportRootPhaseTiming() const {
   const double solve_total = profiling_->read(kSolveTime, kMipRecord) +
                              profiling_->read(kSolveTime, kSubMipRecord);
   const double t_heur = mipdata_->counters_.user_solution_cb_time_;
@@ -968,10 +968,10 @@ void HighsMipSolver::reportRootPhaseTiming() const {
 // tree left in its worker queues) and the process's peak resident set.
 // Campaign parsers key on "Open nodes" and "Peak memory"; keep both
 // labels and the leading numbers stable.
-void HighsMipSolver::reportOpenNodes(const ReportRows& report,
+void BranchAndBound::reportOpenNodes(const ReportRows& report,
                                      const bool timeless_log) const {
-  HighsNodeQueue::Footprint fp = mipdata_->nodequeue.footprint();
-  const HighsNodeQueue::Footprint& afp = mipdata_->counters_.async_frontier_;
+  NodeQueue::Footprint fp = mipdata_->nodequeue.footprint();
+  const NodeQueue::Footprint& afp = mipdata_->counters_.async_frontier_;
   fp.nodes += afp.nodes;
   fp.domchgs += afp.domchgs;
   fp.branchings += afp.branchings;
@@ -1000,7 +1000,7 @@ void HighsMipSolver::reportOpenNodes(const ReportRows& report,
 // this row a run that rejected every point it found looks as if it found
 // none.  Printed only on pair models and only when something was
 // rejected, so ordinary logs keep their shape.
-void HighsMipSolver::reportRejectedPoints(const ReportRows& report) const {
+void BranchAndBound::reportRejectedPoints(const ReportRows& report) const {
   const int64_t leaves_retried = mipdata_->counters_.rejected_leaves_retried_;
   const int64_t leaves_rescued = mipdata_->counters_.rejected_leaves_rescued_;
   const int64_t leaves_branched = mipdata_->counters_.rejected_leaves_branched_;
@@ -1030,7 +1030,7 @@ void HighsMipSolver::reportRejectedPoints(const ReportRows& report) const {
 
 // The search rules of a node relaxation other than the default; never
 // reached by the default, so ordinary logs keep their shape.
-void HighsMipSolver::reportNodeRelaxationRules(
+void BranchAndBound::reportNodeRelaxationRules(
     const ReportRows& report) const {
   const int64_t completions = mipdata_->counters_.node_lambda_completions_;
   const int64_t completion_failures = mipdata_->counters_.node_lambda_completion_failures_;
@@ -1052,7 +1052,7 @@ void HighsMipSolver::reportNodeRelaxationRules(
 // whole solve with the heuristics' work excluded, in effort seconds
 // (BEERS_TICKS_PER_SEC work units each), at the end of the solve and of
 // the first root evaluation; -V adds the parts.
-void HighsMipSolver::reportSolveWork(const ReportRows& report) const {
+void BranchAndBound::reportSolveWork(const ReportRows& report) const {
   const double tps = beers::util::det_ticks_per_sec();
   const beers::bnb::SolveWorkParts w = mipdata_->solveWork();
   const double root_end = mipdata_->counters_.solve_work.root_end;
@@ -1085,7 +1085,7 @@ void HighsMipSolver::reportSolveWork(const ReportRows& report) const {
 // Hinted LP routes (lp_iface/LpRouteTally.h), summed over every LP of the
 // run (worker, probe and cleanup clones, sub-MIPs).  Printed on bilevel
 // runs whose LPs carry a route only.
-void HighsMipSolver::reportLpRoutes(const ReportRows& report) const {
+void BranchAndBound::reportLpRoutes(const ReportRows& report) const {
   LpRouteCounts rc;
   lpRouteTallyRead(rc);
   if (rc.any()) {
@@ -1251,7 +1251,7 @@ void HighsMipSolver::reportLpRoutes(const ReportRows& report) const {
 
 // Cuts added, per separator family (flushed from the workers in
 // cleanupSolve). Names carry a "Separation: " prefix that we strip here.
-void HighsMipSolver::reportCuts(const ReportRows& report) const {
+void BranchAndBound::reportCuts(const ReportRows& report) const {
   if (!mipdata_->counters_.sepa_cut_totals.empty()) {
     int64_t total_cuts = 0;
     for (const auto& e : mipdata_->counters_.sepa_cut_totals) total_cuts += e.second.first;

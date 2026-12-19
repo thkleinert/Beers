@@ -5,27 +5,27 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsMipSolverData written for Beers: the SD/EF finalization
+// Members of BranchAndBoundData written for Beers: the SD/EF finalization
 // of the presolved root model, the root LP seeded from the first LP's
 // basis, and the Beers steps of runSetup (the reset of the pair search
 // state, the lambda structures, the infeasibility trace, the bilevel rules
 // of the symmetry gate and the model sentence), and the Beers steps of a
 // root separation round (the template-only round exit, the tailing-off rule
 // of the root cut lane and the separation trace).  The members of HiGHS
-// origin are in beers/bnb/HighsMipSolverData.cpp.
+// origin are in beers/bnb/BranchAndBoundData.cpp.
 #include "beers/util/env_flag.hpp"
 #include "beers/util/log_layout.hpp"
 #include "beers/bnb/LambdaCleanup.h"
 #include "beers/bnb/LambdaProbe.h"
 #include "beers/bnb/SdRootAggregate.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 using namespace beers::bnb;
 
 // SD/EF finalization phase (see the header comment): the explicit tail of
 // runMipPresolve, so the pipeline reads presolve -> SD/EF finalization ->
 // root.
-void HighsMipSolverData::finalizeRootModel() {
+void BranchAndBoundData::finalizeRootModel() {
   // Root SD aggregation, permanent-row delivery (the -R default, with
   // bilevel_sd_root_block=on): derive on the freshly presolved model and
   // append the rows BEFORE runSetup builds any row-indexed structure, so
@@ -37,7 +37,7 @@ void HighsMipSolverData::finalizeRootModel() {
     addSdRootAggregateModelRows(*this);
 }
 
-bool HighsMipSolverData::seedRootLpFromFirstLp() {
+bool BranchAndBoundData::seedRootLpFromFirstLp() {
   // The SD root block already solved this LP (docs/sd_architecture.md);
   // measured: opm2's first root LP 12.5 s -> 0.09 s (docs/root_lp_racing.md).
   if (!sd_root_.sd_seed_root_lp || !sd_root_.sd_first_lp_basis.valid) return false;
@@ -82,7 +82,7 @@ bool HighsMipSolverData::seedRootLpFromFirstLp() {
 // afresh: the complementarity node-cut regime, the root LP snapshot of
 // the reduced-cost pass, and the complementarity probe's per-setup budget
 // and LP.
-void HighsMipSolverData::resetComplementaritySetupState() {
+void BranchAndBoundData::resetComplementaritySetupState() {
   // Fresh regime of the complementarity node cuts for this search phase
   // (see CutGlobalizeState): reset on each restart, as a separator is.
   cut_globalize_.reset();
@@ -109,7 +109,7 @@ void HighsMipSolverData::resetComplementaritySetupState() {
 // runSetup's lambda structures for the current (re)presolved model: the
 // lambda clean-up when one of its three consumers is on, and the lambda
 // probe on a pair model with lambda probing on.
-void HighsMipSolverData::buildLambdaStructures() {
+void BranchAndBoundData::buildLambdaStructures() {
   const HighsOptions& lc_options = *mipsolver.options_mip_;
   if (lc_options.bilevel_dual_cleanup ||
       lc_options.bilevel_root_dual_overlay ||
@@ -127,7 +127,7 @@ void HighsMipSolverData::buildLambdaStructures() {
 // With BEERS_SD_ROOT_AGG_DEBUG: the trace of runSetup's domain propagation
 // when it proves the model infeasible (the reason, the first domain
 // changes and, for a row reason, the row and the first changed column).
-void HighsMipSolverData::traceSetupInfeasibility() {
+void BranchAndBoundData::traceSetupInfeasibility() {
   if (beers::util::beers_env_integer("BEERS_SD_ROOT_AGG_DEBUG", 0) != 0) {
     beers::util::log_printf("[sd-root-agg] debug: runSetup DOMAIN PROPAGATION proved "
                 "infeasibility (reason type %d index %d, stack pos %d)\n",
@@ -183,7 +183,7 @@ void HighsMipSolverData::traceSetupInfeasibility() {
 // hold only at one representative follower dual, is not proven
 // (docs/sd_capacity_bound.md, "The capacity cut composed with HiGHS
 // reductions").  The first setup of a -V run says so.
-bool HighsMipSolverData::bilevelRulesOutSymmetry() const {
+bool BranchAndBoundData::bilevelRulesOutSymmetry() const {
   const bool capacityGuard =
       !mipsolver.submip &&
       !mipsolver.orig_model_->bilevel_.sd_capbound.links.empty();
@@ -199,7 +199,7 @@ bool HighsMipSolverData::bilevelRulesOutSymmetry() const {
 // runSetup's sentence on the model it sets up, with the complementarity
 // pair count: "Solving MIP model with" at the first setup, "Model after
 // restart has" after a restart.
-void HighsMipSolverData::logSetupModel(const SetupColumnCounts& counts) const {
+void BranchAndBoundData::logSetupModel(const SetupColumnCounts& counts) const {
   // Suppressed at the first setup of a bilevel model: the Presolve row of
   // the KKT model block already reported exactly this model, in the log's
   // one geometry, and this block reports it a third time (after "LP has ..."
@@ -285,7 +285,7 @@ void HighsMipSolverData::logSetupModel(const SetupColumnCounts& counts) const {
 // separates in the tree (hp1/K5030 win via node cuts with zero root cuts),
 // and default mode never enters this loop at all, so exiting early only
 // converges to default behavior.
-bool HighsMipSolverData::templateOnlyRoundAddedNoCut(
+bool BranchAndBoundData::templateOnlyRoundAddedNoCut(
     bool hasSdTemplate, HighsInt pool_cuts_before_round) {
   return hasSdTemplate &&
          getCutPool().getNumCuts() == pool_cuts_before_round &&
@@ -302,7 +302,7 @@ bool HighsMipSolverData::templateOnlyRoundAddedNoCut(
 // it -- counting those rounds as stalled turned an 8.5s solve into a
 // timeout.  Leave the counter untouched there: neither progress nor
 // stagnation is observable.
-void HighsMipSolverData::countRootBoundStall(HighsInt& bound_stall) const {
+void BranchAndBoundData::countRootBoundStall(HighsInt& bound_stall) const {
   const double bound_improve_tol =
       1e-6 * std::max(1.0, std::fabs(getLp().getObjective()));
   if (std::fabs(getLp().getObjective()) >= 1e9 ||
@@ -335,7 +335,7 @@ void HighsMipSolverData::countRootBoundStall(HighsInt& bound_stall) const {
 // without objective improvement is counted -- at the earliest round 5, as on
 // 2AP05-1 at default settings -- unless an earlier exit (no cuts in the
 // round, the stock stall test, the round limit) ends the loop first.
-bool HighsMipSolverData::rootCutLaneTailedOff(HighsInt bound_stall) const {
+bool BranchAndBoundData::rootCutLaneTailedOff(HighsInt bound_stall) const {
   constexpr HighsInt bound_stall_k = 5;
   return mipsolver.model_->bilevel_.from_bilevel_driver() &&
          beers::util::compl_root_cuts_lane(*mipsolver.options_mip_) &&
@@ -343,7 +343,7 @@ bool HighsMipSolverData::rootCutLaneTailedOff(HighsInt bound_stall) const {
 }
 
 // BEERS_SEP_TRACE: one line per root separation round (diagnostic only).
-void HighsMipSolverData::traceRootSeparationRound(const RootSepaLoop& loop,
+void BranchAndBoundData::traceRootSeparationRound(const RootSepaLoop& loop,
                                                   HighsInt ncuts) const {
   static const bool sep_trace =
       beers::util::beers_env_on("BEERS_SEP_TRACE", false);

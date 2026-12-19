@@ -8,17 +8,17 @@
 
 #include "mip/HighsTransformedLp.h"
 
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsIntegers.h"
 
-HighsTransformedLp::HighsTransformedLp(const HighsLpRelaxation& lprelaxation,
+HighsTransformedLp::HighsTransformedLp(const LpRelaxation& lprelaxation,
                                        HighsImplications& implications,
-                                       const HighsDomain& globaldom)
+                                       const VariableDomain& globaldom)
     : lprelaxation(lprelaxation), globaldom_(globaldom) {
   assert(lprelaxation.scaledOptimal(lprelaxation.getStatus()));
-  const HighsMipSolver& mipsolver = implications.mipsolver;
-  const HighsLpRelaxation::Solution lpSolution = lprelaxation.getSolution();
+  const BranchAndBound& mipsolver = implications.mipsolver;
+  const LpRelaxation::Solution lpSolution = lprelaxation.getSolution();
 
   HighsInt numTransformedCol = lprelaxation.numCols() + lprelaxation.numRows();
 
@@ -155,7 +155,7 @@ bool HighsTransformedLp::transform(std::vector<double>& vals,
 
   HighsCDouble tmpRhs = rhs;
 
-  const HighsMipSolver& mip = lprelaxation.getMipSolver();
+  const BranchAndBound& mip = lprelaxation.getMipSolver();
   const HighsInt slackOffset = lprelaxation.numCols();
 
   HighsInt numNz = inds.size();
@@ -517,7 +517,7 @@ bool HighsTransformedLp::untransform(std::vector<double>& vals,
                                      std::vector<HighsInt>& inds,
                                      HighsCDouble& rhs, bool integral) {
   HighsCDouble tmpRhs = rhs;
-  const HighsMipSolver& mip = lprelaxation.getMipSolver();
+  const BranchAndBound& mip = lprelaxation.getMipSolver();
   const HighsInt slackOffset = mip.numCol();
 
   HighsInt numNz = inds.size();

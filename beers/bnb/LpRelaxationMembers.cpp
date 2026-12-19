@@ -5,14 +5,14 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsLpRelaxation written for Beers: the views and settings of
+// Members of LpRelaxation written for Beers: the views and settings of
 // the LP on its solver object, the solve request and its dispatch, the probe
 // checkpoints of the Beers LP, the free sides kept from the model, column
 // bound edits, row-bound modification tests and the coupling statistics.
 // The face-canonical point is in LpRelaxationFace.cpp, the root LP race in
 // LpRelaxationRootRace.cpp; the members of HiGHS origin are in
-// beers/bnb/HighsLpRelaxation.cpp.
-#include "beers/bnb/HighsLpRelaxation.h"
+// beers/bnb/LpRelaxation.cpp.
+#include "beers/bnb/LpRelaxation.h"
 
 #include <algorithm>
 #include <atomic>
@@ -36,10 +36,10 @@
 #include "beers/lp_iface/LpRequestDump.h"
 #include "lp_data/HighsSolve.h"
 #include "mip/HighsCutPool.h"
-#include "beers/bnb/HighsDomain.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
-#include "beers/bnb/HighsMipWorker.h"
+#include "beers/bnb/VariableDomain.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
+#include "beers/bnb/TreeWorker.h"
 #include "mip/HighsPseudocost.h"
 #include "mip/MipTimer.h"
 #include "parallel/HighsParallel.h"
@@ -48,17 +48,17 @@
 #include "beers/util/CondVarWait.h"
 #include "util/HighsHash.h"
 
-void HighsLpRelaxation::setSingleThreadedProfiling(HighsProfiling* profiling) {
+void LpRelaxation::setSingleThreadedProfiling(HighsProfiling* profiling) {
   lpsolver.initializeSingleThreadedProfiling(profiling);
 }
 
-void HighsLpRelaxation::sharedProfilingSolveCall(const char* model) {
+void LpRelaxation::sharedProfilingSolveCall(const char* model) {
   if (shared_writes_.side_thread) return;
   probeSideThreadNote("shared profiler (solveCall)");
   mipsolver.profiling_->solveCall(model, mipsolver.submip);
 }
 
-HighsLpRelaxation::ModelView HighsLpRelaxation::getModelView() const {
+LpRelaxation::ModelView LpRelaxation::getModelView() const {
   const HighsLp& lp = lpsolver.getLp();
   return ModelView{lp.num_col_,          lp.num_row_,
                    lp.col_cost_.data(),  lp.col_lower_.data(),
@@ -66,7 +66,7 @@ HighsLpRelaxation::ModelView HighsLpRelaxation::getModelView() const {
                    lp.row_upper_.data()};
 }
 
-HighsLpRelaxation::MatrixView HighsLpRelaxation::getMatrixView() const {
+LpRelaxation::MatrixView LpRelaxation::getMatrixView() const {
   // The object keeps its incumbent matrix column-wise (passModel and the
   // edits preserve the format).
   const HighsSparseMatrix& a = lpsolver.getLp().a_matrix_;
@@ -80,7 +80,7 @@ HighsLpRelaxation::MatrixView HighsLpRelaxation::getMatrixView() const {
                     scratch_.matrix.value_.data()};
 }
 
-void HighsLpRelaxation::exportLp(HighsLp& lp) const {
+void LpRelaxation::exportLp(HighsLp& lp) const {
   LpModel model;
   BeersObjectLp::fromHighsLp(lpsolver.getLp(), model);
   lp_iface_conversions::highsLpOf(std::move(model), lp);
@@ -102,17 +102,17 @@ void HighsLpRelaxation::exportLp(HighsLp& lp) const {
   lp.origin_name_ = "Original";
 }
 
-LpReturn HighsLpRelaxation::setBasis(const HighsBasis& basis) {
+LpReturn LpRelaxation::setBasis(const HighsBasis& basis) {
   LpBasis lp_basis;
   toLpBasis(basis, lp_basis);
   return setBasis(lp_basis);
 }
 
-void HighsLpRelaxation::toLpBasis(const HighsBasis& from, LpBasis& to) {
+void LpRelaxation::toLpBasis(const HighsBasis& from, LpBasis& to) {
   lp_iface_conversions::basisFromObject(from, to);
 }
 
-bool HighsLpRelaxation::basisConsistent(const LpBasis& basis) const {
+bool LpRelaxation::basisConsistent(const LpBasis& basis) const {
   const HighsInt num_col = lpsolver.getNumCol();
   const HighsInt num_row = lpsolver.getNumRow();
   if ((HighsInt)basis.col_status.size() != num_col ||
@@ -126,19 +126,19 @@ bool HighsLpRelaxation::basisConsistent(const LpBasis& basis) const {
   return num_basic == num_row;
 }
 
-void HighsLpRelaxation::applySettings() { lp_object_.configure(solve_settings_.lp); }
+void LpRelaxation::applySettings() { lp_object_.configure(solve_settings_.lp); }
 
-void HighsLpRelaxation::setOutput(bool on) {
+void LpRelaxation::setOutput(bool on) {
   solve_settings_.lp.output = on ? LpToggle::kOn : LpToggle::kOff;
   applySettings();
 }
 
-void HighsLpRelaxation::setPrimalFeasibilityTolerance(double tol) {
+void LpRelaxation::setPrimalFeasibilityTolerance(double tol) {
   solve_settings_.lp.primal_feasibility_tolerance = tol;
   applySettings();
 }
 
-void HighsLpRelaxation::setSimplexMethod(LpMethod method) {
+void LpRelaxation::setSimplexMethod(LpMethod method) {
   assert(method == LpMethod::kDualSimplex ||
          method == LpMethod::kPrimalSimplex);
   solve_settings_.simplex_method = method;
@@ -146,18 +146,18 @@ void HighsLpRelaxation::setSimplexMethod(LpMethod method) {
   applySettings();
 }
 
-void HighsLpRelaxation::setDefaultMethod(LpMethod method) {
+void LpRelaxation::setDefaultMethod(LpMethod method) {
   solve_settings_.lp.method = method;
   applySettings();
 }
 
 // Path and performance only: primal simplex bound perturbation changes the
 // iterates, not what an optimal answer means.
-void HighsLpRelaxation::disablePrimalBoundPerturbation() {
+void LpRelaxation::disablePrimalBoundPerturbation() {
   lp_object_.setOption("primal_simplex_bound_perturbation_multiplier", 0.0);
 }
 
-void HighsLpRelaxation::setSerialNodeLps() {
+void LpRelaxation::setSerialNodeLps() {
   solve_settings_.lp.parallel = LpToggle::kOff;
   applySettings();
 }
@@ -167,7 +167,7 @@ void HighsLpRelaxation::setSerialNodeLps() {
 // starts from the engine checkpoint of the pass base, which is re-solved
 // and re-taken before the next probe once sides were decided (rebase).  The measured-worse alternatives are in
 // solver_options.md, Removed options.
-bool HighsLpRelaxation::beersLpProbeEnabled() const {
+bool LpRelaxation::beersLpProbeEnabled() const {
   // Only an LP that routes probe solves carries the route: on any
   // other one (bilevel_simplex_solver=highs) the route's
   // mechanics -- the pre-sniff copy's extra warm solve, the probe hints --
@@ -194,7 +194,7 @@ bool HighsLpRelaxation::beersLpProbeEnabled() const {
 // from the base.
 constexpr int kProbeChainCappedRows = 10000;
 
-bool HighsLpRelaxation::beersLpProbeCheckpoint() {
+bool LpRelaxation::beersLpProbeCheckpoint() {
   probe_chain_.checkpoint = false;
   if (!purpose_.probe || !beersLpProbeEnabled()) return false;
   // A checkpoint held by the solver that answers the probe's hinted
@@ -228,13 +228,13 @@ bool HighsLpRelaxation::beersLpProbeCheckpoint() {
   return probe_chain_.checkpoint;
 }
 
-void HighsLpRelaxation::beersLpProbeAfterSolve(Status /*st*/) {
+void LpRelaxation::beersLpProbeAfterSolve(Status /*st*/) {
   if (!purpose_.probe) return;
   probe_chain_.last_capped = probe_chain_.base_x && probe_chain_.engine_outcome == 1 &&
                        currentLpStatus() == LpStatus::kIterationLimit;
 }
 
-void HighsLpRelaxation::beersLpProbeRestore(const HighsDomain* dom) {
+void LpRelaxation::beersLpProbeRestore(const VariableDomain* dom) {
   probe_chain_.last_chained = false;
   if (!probe_chain_.checkpoint) return;
   if (dom && probe_chain_.last_capped && probe_chain_.base_x &&
@@ -273,7 +273,7 @@ void HighsLpRelaxation::beersLpProbeRestore(const HighsDomain* dom) {
   lpsolver.getIterate();
 }
 
-LpSolveRequest HighsLpRelaxation::makeRequest(LpMethod method) const {
+LpSolveRequest LpRelaxation::makeRequest(LpMethod method) const {
   LpSolveRequest request;
   request.method = method;
   // Per solve: the time the MIP has left (HiGHS adds its run clock, as the
@@ -301,7 +301,7 @@ LpSolveRequest HighsLpRelaxation::makeRequest(LpMethod method) const {
   return request;
 }
 
-const LpSolveResult& HighsLpRelaxation::solveLpWith(
+const LpSolveResult& LpRelaxation::solveLpWith(
     LpMethod method, uint32_t hints, bool trace,
     const std::atomic<bool>* interrupt) {
   LpSolveRequest request = makeRequest(method);
@@ -410,7 +410,7 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(
 // block's first LP); see the header.  The settings that have a
 // neutral meaning (log output, seed, feasibility tolerances) are not written
 // here: they reach every LP through LpSettings (relaxationSettings).
-void HighsLpRelaxation::applyRelaxationTuning(Highs& lp,
+void LpRelaxation::applyRelaxationTuning(Highs& lp,
                                               const HighsOptions& mo) {
   // Each option set from outside drops the simplex solver's retained
   // states first (BeersObjectLp::setOption).
@@ -420,7 +420,7 @@ void HighsLpRelaxation::applyRelaxationTuning(Highs& lp,
   lp.setOptionValue("simplex_scale_strategy", mo.simplex_scale_strategy);
 }
 
-LpSettings HighsLpRelaxation::relaxationSettings(const HighsOptions& mo) {
+LpSettings LpRelaxation::relaxationSettings(const HighsOptions& mo) {
   LpSettings settings;
   settings.output = LpToggle::kOff;
   settings.random_seed = mo.random_seed;
@@ -432,7 +432,7 @@ LpSettings HighsLpRelaxation::relaxationSettings(const HighsOptions& mo) {
   return settings;
 }
 
-void HighsLpRelaxation::setUpSolver() {
+void LpRelaxation::setUpSolver() {
   const HighsOptions& mo = *mipsolver.options_mip_;
   // Silent, the MIP's infinite bound, the engine's routes and the MIP's
   // simplex solver.
@@ -448,7 +448,7 @@ void HighsLpRelaxation::setUpSolver() {
   }
 }
 
-void HighsLpRelaxation::setBeersLpHeuristicLp() {
+void LpRelaxation::setBeersLpHeuristicLp() {
   purpose_.heuristic_lp = true;
   if (lpsolver.simplexClass().lanes != kBeersSimplexLaneNone) {
     BeersSimplexClass cls = lpsolver.simplexClass();
@@ -457,7 +457,7 @@ void HighsLpRelaxation::setBeersLpHeuristicLp() {
   }
 }
 
-void HighsLpRelaxation::keepModelFreeSides(HighsInt num, const HighsInt* cols,
+void LpRelaxation::keepModelFreeSides(HighsInt num, const HighsInt* cols,
                                            HighsInt from, double* lower,
                                            double* upper) {
   using FreeSides = beers::bnb::FreeSideState;
@@ -514,7 +514,7 @@ void HighsLpRelaxation::keepModelFreeSides(HighsInt num, const HighsInt* cols,
   }
 }
 
-bool HighsLpRelaxation::passDomainBoundsExactly(const HighsDomain& domain) {
+bool LpRelaxation::passDomainBoundsExactly(const VariableDomain& domain) {
   const HighsInt n = mipsolver.numCol();
   const ModelView lp = getModelView();
   bool looser = false;
@@ -528,7 +528,7 @@ bool HighsLpRelaxation::passDomainBoundsExactly(const HighsDomain& domain) {
   return looser;
 }
 
-void HighsLpRelaxation::changeColBounds(HighsInt num, const HighsInt* cols,
+void LpRelaxation::changeColBounds(HighsInt num, const HighsInt* cols,
                                         const double* lower,
                                         const double* upper) {
   free_sides_.bound_edit_lower.assign(lower, lower + num);
@@ -539,7 +539,7 @@ void HighsLpRelaxation::changeColBounds(HighsInt num, const HighsInt* cols,
                             free_sides_.bound_edit_upper.data());
 }
 
-void HighsLpRelaxation::changeColBoundsRange(HighsInt from, HighsInt to,
+void LpRelaxation::changeColBoundsRange(HighsInt from, HighsInt to,
                                              const double* lower,
                                              const double* upper) {
   if (to < from) return;
@@ -552,7 +552,7 @@ void HighsLpRelaxation::changeColBoundsRange(HighsInt from, HighsInt to,
                             free_sides_.bound_edit_upper.data());
 }
 
-bool HighsLpRelaxation::rowBoundsLocallyModified() const {
+bool LpRelaxation::rowBoundsLocallyModified() const {
   // CONTRACT: row-active complementarity branching pins a model row's bounds
   // node-locally; a dual proof (Farkas / objective-bound) built from those
   // bounds is valid only inside that subtree -- using it globally silently
@@ -569,8 +569,8 @@ bool HighsLpRelaxation::rowBoundsLocallyModified() const {
 // workers) compare
 // against their thread-private pristine snapshot instead of the live global
 // domain (whose row bounds the main thread mutates concurrently).
-bool HighsLpRelaxation::rowBoundsLocallyModified(
-    const HighsDomain& gdom) const {
+bool LpRelaxation::rowBoundsLocallyModified(
+    const VariableDomain& gdom) const {
   if (mipsolver.model_->bilevel_.row_pairs.empty()) return false;
   const ModelView lp = getModelView();
   for (const auto& pair : mipsolver.model_->bilevel_.row_pairs) {
@@ -584,7 +584,7 @@ bool HighsLpRelaxation::rowBoundsLocallyModified(
   return false;
 }
 
-void HighsLpRelaxation::recordCouplingStats() const {
+void LpRelaxation::recordCouplingStats() const {
   beers::bnb::SeparationDiagnostics* diag = mipsolver.separation_diagnostics_;
   if (diag == nullptr || !diag->coupling.enabled) return;
   // Side-thread copies solve probe LPs, not real node bounds.
@@ -657,7 +657,7 @@ void HighsLpRelaxation::recordCouplingStats() const {
   }
 }
 
-LpReturn HighsLpRelaxation::solveTraced(const LpSolveRequest& request,
+LpReturn LpRelaxation::solveTraced(const LpSolveRequest& request,
                                         LpSolveResult& result) {
   return lp_object_.solve(request, result);
 }
@@ -671,7 +671,7 @@ LpReturn HighsLpRelaxation::solveTraced(const LpSolveRequest& request,
 // +0) with error +0, and lo + (+0) == lo (lo is never -0 either).  A non-
 // finite value, or a non-finite result (an overflow is absorbing), takes
 // the full sum instead.
-HighsCDouble HighsLpRelaxation::lpObjectiveSum(
+HighsCDouble LpRelaxation::lpObjectiveSum(
     const std::vector<double>& col_value) {
   const HighsInt num_col = mipsolver.numCol();
   const double* cost = mipsolver.colCost();
@@ -696,7 +696,7 @@ HighsCDouble HighsLpRelaxation::lpObjectiveSum(
   return sum;
 }
 
-void HighsLpRelaxation::setPresolve(bool on) {
+void LpRelaxation::setPresolve(bool on) {
   solve_settings_.lp.presolve = on ? LpToggle::kOn : LpToggle::kOff;
   applySettings();
 }

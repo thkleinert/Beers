@@ -12,8 +12,8 @@
 
 #include "beers/node/node_relaxation.h"
 #include "mip/HighsCutPool.h"
-#include "beers/bnb/HighsMipSolverData.h"
-#include "beers/bnb/HighsMipWorker.h"
+#include "beers/bnb/BranchAndBoundData.h"
+#include "beers/bnb/TreeWorker.h"
 
 using namespace beers::bnb;
 
@@ -76,9 +76,9 @@ HighsInt dropRowsOnColumns(HighsCutSet& cuts, const std::vector<uint8_t>& mask,
 
 }  // namespace
 
-void separateCutsForRelaxation(HighsMipWorker& worker, HighsDomain& localdom,
+void separateCutsForRelaxation(TreeWorker& worker, VariableDomain& localdom,
                                NodeRelaxation& relaxation) {
-  HighsMipSolverData& mipdata = *worker.getMipSolver().mipdata_;
+  BranchAndBoundData& mipdata = *worker.getMipSolver().mipdata_;
   const NodeSolveOutcome& outcome = relaxation.lastOutcome();
   const CutRowSupport support = relaxation.cutRowSupport();
   if (support != CutRowSupport::kNone && solved(outcome.status) &&

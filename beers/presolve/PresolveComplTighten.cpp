@@ -33,7 +33,7 @@
 #include "lp_data/HighsSolution.h"
 #include "mip/HighsCliqueTable.h"
 #include "mip/HighsImplications.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "mip/HighsObjectiveFunction.h"
 #include "mip/MipTimer.h"
 #include "beers/presolve/HighsPostsolveStack.h"
@@ -292,7 +292,7 @@ void HPresolve::pinRowActive(HighsInt row, double bound_val, bool at_upper) {
 }
 
 // Live row scale (max abs coefficient of the row's CURRENT nonzero set),
-// needed to margin the certificates the same way HighsDomain::
+// needed to margin the certificates the same way VariableDomain::
 // propagateComplementarity margins its node-level row-pair certificates
 // (docs/propagation_hardening.md item 1).  Recomputed here because presolve
 // rewrites rows as it runs.  Caching per row (in the caller-owned

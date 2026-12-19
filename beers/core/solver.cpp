@@ -37,7 +37,7 @@
 #include <beers/util/env_snapshot.h>
 #include <beers/util/log_layout.hpp>
 #include "beers/lp_iface/LpRouteTally.h"
-#include "beers/bnb/HighsLpRelaxation.h"
+#include "beers/bnb/LpRelaxation.h"
 #include "beers/bnb/ComplementarityBranching.h"
 #include "beers/util/MemoryProbe.h"
 
@@ -184,7 +184,7 @@ Solver::prepare(const Options& options)
       }
 
 // The process's peak resident set as the MIP solving report prints it
-// ("Peak memory", see HighsMipSolver::solvingReport); empty when unknown.
+// ("Peak memory", see BranchAndBound::solvingReport); empty when unknown.
 static std::string
 peak_memory_row()
       {
@@ -376,7 +376,7 @@ Solver::build_reformulation(const Options& options,
 
         // The Single-level Reformulation block stays open: HiGHS appends its
         // Presolve / Compl. presolve / SD root block rows to it as those
-        // phases finish (HighsMipSolver, SdRootAggregate), and the Root
+        // phases finish (BranchAndBound, SdRootAggregate), and the Root
         // block's title closes it.
         problem_.model().print_kkt_model_rows(kkt_build_secs_);
         // The SD root-aggregation template: model content, but installed
@@ -703,7 +703,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
         {
           std::string methods;
           for (const std::string& m :
-               HighsLpRelaxation::rootLpMethods(resolved, effective_threads))
+               LpRelaxation::rootLpMethods(resolved, effective_threads))
             methods += (methods.empty() ? "" : ", ") + m;
           beers::util::log_out() << lg::log_row("Root LP", methods);
         }
@@ -956,7 +956,7 @@ Solver::run_native_bnb(const Options& options, Real prep_total)
           // or has a finite optimum behind an unbounded relaxation, was
           // called infeasible (issue #156).  The MIP solver now decides the
           // verdict on the relaxation before its report
-          // (HighsMipSolver::decideUnboundedOrInfeasible); one that stays
+          // (BranchAndBound::decideUnboundedOrInfeasible); one that stays
           // undecided is numerical trouble, see below.
           case MIPSolverExitCode::INFEASIBLE:
             status_     = StatusCode::INFEASIBLE;

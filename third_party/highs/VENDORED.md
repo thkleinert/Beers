@@ -87,7 +87,7 @@ can break the build of every such program, upstream's unit tests included.
 | LP solver: work counters, three correctness fixes, the NLA debug-level gate | Listed in `untuned_lp_side.md`; checked against pristine 1.15.1 by the LP agreement tests |
 | `HighsCutPool` deferred retraction | Fixes a real cut-lifetime bug |
 | `CutSense` | Fixes a class of silent wrong-answer bugs |
-| `HighsDebugSol` / `HighsImplications` hardening | Catches unsound global facts |
+| `DebugSolution` / `HighsImplications` hardening | Catches unsound global facts |
 | Postsolve column-transform tracking | Generic mechanism, bilevel-motivated |
 | Presolve dependent-equations search: work limit (`HPresolve.cpp`, `HFactor`) | Behaviour change on every model: the search's factorization stops after 3.2e9 matrix entries visited (a few seconds) where upstream stops after `max(1, min(0.01 x time limit, 1000))` s of wall clock, 1000 s without a time limit; a time limit inside the search stops presolve.  Rows removed are identical on the 19 `check/instances` models that run the search |
 
@@ -263,7 +263,7 @@ literally or through a relative path.  The exceptions, kept by the check:
 | `highs/mip/HighsObjectiveFunction.cpp` | 3 | 2 | objective function passes the MIP solver to the clique partition (its time-limit stop) |
 | `highs/mip/HighsObjectiveFunction.h` | 1 | 0 | objective function stores the MIP solver pointer |
 | `highs/mip/HighsPathSeparator.cpp` | 61 | 53 | path separator reads the LP through the relaxation's views; exact cut right-hand sides (HighsCDouble path right-hand sides, multi-row transform, a cut whose untransform fails is dropped) |
-| `highs/mip/HighsPrimalHeuristics.cpp` | 140 | 74 | a sub-MIP inherits the exact strong-duality rows (`sd_exact_rows`; the callers decide where the heuristics run, `HighsMipSolverData::stockHeuristicsApply`, #559); the heuristic ledger's cap of the calling stock heuristic lowers each sub-MIP's LP iteration limit, the sub-MIP's price is booked on the worker, RENS and RINS stop retrying once the cap is used, and the rounding LPs' iterations are booked for the call's price (#559); the sub-MIP takes its LP by value, inherits the LP iteration limit of a budgeted parent, keeps pair lineage and counts its separation statistics into those of the solve that started it; heuristic LPs set their bounds in one range call and use the Beers LP heuristic and dive contexts; fixing-rate observations under a mutex; row entries on the domain stack skipped; root reduced-cost fixing returns at once on an infeasible global domain, as RENS and RINS do (#459); removed the fixing-rate observation getters (no caller) |
+| `highs/mip/HighsPrimalHeuristics.cpp` | 140 | 74 | a sub-MIP inherits the exact strong-duality rows (`sd_exact_rows`; the callers decide where the heuristics run, `BranchAndBoundData::stockHeuristicsApply`, #559); the heuristic ledger's cap of the calling stock heuristic lowers each sub-MIP's LP iteration limit, the sub-MIP's price is booked on the worker, RENS and RINS stop retrying once the cap is used, and the rounding LPs' iterations are booked for the call's price (#559); the sub-MIP takes its LP by value, inherits the LP iteration limit of a budgeted parent, keeps pair lineage and counts its separation statistics into those of the solve that started it; heuristic LPs set their bounds in one range call and use the Beers LP heuristic and dive contexts; fixing-rate observations under a mutex; row entries on the domain stack skipped; root reduced-cost fixing returns at once on an infeasible global domain, as RENS and RINS do (#459); removed the fixing-rate observation getters (no caller) |
 | `highs/mip/HighsPrimalHeuristics.h` | 20 | 12 | mutex for the shared fixing-rate observations; sub-MIP takes its LP by value; declaration of the complementarity LNS; removed the fixing-rate observation getters and getHeuristicRandom (no caller) |
 | `highs/mip/HighsPseudocost.h` | 27 | 24 | pseudocost estimate for pushing a column down by a given distance; removed the observation-count, one-sided reliability and conflict-score getters (no caller) |
 | `highs/mip/HighsRedcostFixing.cpp` | 37 | 31 | equal to v1.16.0 (port) |
@@ -335,12 +335,25 @@ Generated from the map: the rows that change at least one vendored file.
 | move | `beers/forked/presolve/HPresolve.h` | `beers/presolve/HPresolve.h` | - | 3 |
 | move | `beers/forked/presolve/HighsPostsolveStack.h` | `beers/presolve/HighsPostsolveStack.h` | - | 2 |
 | dir | `beers/forked/mip` | `beers/bnb` | - | 21 |
+| file | `beers/bnb/HighsMipSolver.h` | `beers/bnb/BranchAndBound.h` | - | 3 |
+| file | `beers/bnb/HighsMipSolverData.h` | `beers/bnb/BranchAndBoundData.h` | - | 14 |
+| token | `HighsMipSolverData` | `BranchAndBoundData` | strings | 1 |
+| token | `HighsMipSolver` | `BranchAndBound` | strings | 22 |
+| token | `HighsMipWorker` | `TreeWorker` | strings | 2 |
+| file | `beers/bnb/HighsDomain.h` | `beers/bnb/VariableDomain.h` | - | 9 |
+| file | `beers/bnb/HighsLpRelaxation.h` | `beers/bnb/LpRelaxation.h` | - | 7 |
+| token | `HighsSearch` | `NodeSearch` | strings | 1 |
+| token | `HighsDomain` | `VariableDomain` | strings | 19 |
+| token | `HighsLpRelaxation` | `LpRelaxation` | strings | 21 |
 
 Files verbatim up to the rename map (class R in the manifest):
 
 - `highs/mip/HighsFeasibilityJump.cpp`
+- `highs/mip/HighsModkSeparator.h`
 - `highs/mip/HighsPathSeparator.h`
 - `highs/mip/HighsPseudocost.cpp`
+- `highs/mip/HighsRedcostFixing.h`
+- `highs/mip/HighsTableauSeparator.h`
 - `highs/presolve/HPresolveTest.cpp`
 
 ## Forwarding headers

@@ -13,12 +13,12 @@
 #include <utility>
 #include <vector>
 
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/VariableDomain.h"
 #include "mip/HighsDomainChange.h"
 #include "util/HighsHashTree.h"
 
 class HighsCliqueTable;
-class HighsLpRelaxation;
+class LpRelaxation;
 
 class HighsImplications {
   HighsInt nextCleanupCall;
@@ -54,10 +54,10 @@ class HighsImplications {
   std::vector<HighsHashTree<HighsInt, VarBound>> vlbs;
 
  public:
-  const HighsMipSolver& mipsolver;
+  const BranchAndBound& mipsolver;
   std::vector<HighsSubstitution> substitutions;
   std::vector<uint8_t> colsubstituted;
-  HighsImplications(const HighsMipSolver& mipsolver) : mipsolver(mipsolver) {
+  HighsImplications(const BranchAndBound& mipsolver) : mipsolver(mipsolver) {
     HighsInt numcol = mipsolver.numCol();
     implications.resize(2 * static_cast<size_t>(numcol));
     colsubstituted.resize(numcol);
@@ -162,12 +162,12 @@ class HighsImplications {
   std::pair<HighsInt, VarBound> getBestVub(
       HighsInt col, const std::vector<double>& lpColValue,
       const std::vector<double>& lpColDual, double& bestUb,
-      const HighsDomain& globaldom) const;
+      const VariableDomain& globaldom) const;
 
   std::pair<HighsInt, VarBound> getBestVlb(
       HighsInt col, const std::vector<double>& lpColValue,
       const std::vector<double>& lpColDual, double& bestLb,
-      const HighsDomain& globaldom) const;
+      const VariableDomain& globaldom) const;
 
   bool runProbing(HighsInt col, HighsInt& numReductions);
 
@@ -176,10 +176,10 @@ class HighsImplications {
 
   void buildFrom(const HighsImplications& init);
 
-  void separateImpliedBounds(const HighsLpRelaxation& lpRelaxation,
+  void separateImpliedBounds(const LpRelaxation& lpRelaxation,
                              const std::vector<double>& sol,
                              HighsCutPool& cutpool, double feastol,
-                             HighsDomain& globaldom, bool thread_safe);
+                             VariableDomain& globaldom, bool thread_safe);
 
   void cleanupVarbounds(HighsInt col);
 
@@ -191,7 +191,7 @@ class HighsImplications {
                   HighsImplications::VarBound& vub, double ub, bool& redundant,
                   bool& infeasible, bool allowBoundChanges = true) const;
 
-  void applyImplications(HighsDomain& domain, HighsInt col, HighsInt val);
+  void applyImplications(VariableDomain& domain, HighsInt col, HighsInt val);
 };
 
 #endif

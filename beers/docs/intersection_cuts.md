@@ -272,8 +272,8 @@ Pre-fixed pairs should **not** be registered with HiGHS for complementarity bran
 
 ### 5.2 Per-Node Propagation (implemented 2026-07)
 
-`HighsDomain::propagateComplementarity()` runs whenever the generic
-propagation queues drain (so every `HighsDomain::propagate()` reaches a joint
+`VariableDomain::propagateComplementarity()` runs whenever the generic
+propagation queues drain (so every `VariableDomain::propagate()` reaches a joint
 fixpoint of row propagation and complementarity deductions), using the
 domain's node-local bounds and incrementally maintained row activities as
 certificates. Deduction classes (bitmask `bilevel_compl_propagation`, default 5):
@@ -367,7 +367,7 @@ structure and clears both complementarity vectors. The restart path restored
 presolve round then saw no row pairs, dropped protected LL rows as redundant,
 and silently lost their complementarities (observed as a bogus
 better-than-optimal "Optimal" on general20-20-10-20-20-4 with `--cut-mode
-both`). Both vectors are now restored, and `HighsMipSolver::cleanupSolve`
+both`). Both vectors are now restored, and `BranchAndBound::cleanupSolve`
 verifies the final original-space solution against the *original* model's
 pairs, warning loudly on violation.
 
@@ -507,7 +507,7 @@ is the extreme case: 83 rounds / 230 cut rows take the root LP from
 Why the default is nonetheless `off`, in aggregate (sgm wall, shift 1 s,
 relative to `--cut-mode node`): `both` 1.084, `root` 1.031.  Two costs
 dominate.  Enabling root cuts flips `hasViolatedComplementarityPairs()`
-(`HighsMipSolverData.cpp`), which opens the root loop for up to
+(`BranchAndBoundData.cpp`), which opens the root loop for up to
 `2*sqrt(#pairs)` rounds and raises the stall limit 3 -> 25; median rounds go
 1 -> 17.  And `--cut-mode both` seeds the node-cut cascade on families whose
 bound does not move (plusBCPIns_8_7_9 node cuts 326 -> 2,883 at flat tree).
@@ -657,7 +657,7 @@ early clean streak to slip through a decision its 48% overall death rate
 contradicts.  Hence kGlobalizeMinAttempts = 50 (scaled by worker count).
 
 The decision aggregates attempt/margin-dead counters across workers in
-HighsMipSolverData: a per-separator sample fragments across parallel workers
+BranchAndBoundData: a per-separator sample fragments across parallel workers
 and diverges from serial, wrongly re-enabling the general* pathology.  The
 cut buffer stays per-worker.
 

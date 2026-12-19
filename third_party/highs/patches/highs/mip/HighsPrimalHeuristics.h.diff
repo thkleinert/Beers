@@ -10,7 +10,7 @@
  #include "lp_data/HStruct.h"
 @@ -22,10 +23,15 @@
   private:
-   const HighsMipSolver& mipsolver;
+   const BranchAndBound& mipsolver;
    std::vector<HighsInt> intcols;
 +  // The fixing-rate observations of all workers, merged in by
 +  // flushStatistics.  In the asynchronous tree a worker flushes them at a
@@ -28,42 +28,42 @@
  
    void setupIntCols();
  
--  bool solveSubMip(HighsMipWorker& worker, const HighsLp& lp,
-+  bool solveSubMip(HighsMipWorker& worker, HighsLp lp,
+-  bool solveSubMip(TreeWorker& worker, const HighsLp& lp,
++  bool solveSubMip(TreeWorker& worker, HighsLp lp,
                     const HighsBasis& basis, double fixingRate,
                     std::vector<double> colLower, std::vector<double> colUpper,
                     HighsInt maxleaves, HighsInt maxnodes, HighsInt stallnodes);
 @@ -46,6 +52,19 @@
-   void RENS(HighsMipWorker& worker, const std::vector<double>& relaxationsol);
+   void RENS(TreeWorker& worker, const std::vector<double>& relaxationsol);
  
-   void RINS(HighsMipWorker& worker, const std::vector<double>& relaxationsol);
+   void RINS(TreeWorker& worker, const std::vector<double>& relaxationsol);
 +
 +  // Complementarity RINS (bilevel_clns, default on): pin the zero side of every
 +  // pair on which the incumbent `inc` and the root LP point `rootlp` agree,
 +  // leave the rest free, drop the least confident `unpin_frac` of those
-+  // pins, and search the restricted pair tree with HighsSearch in heuristic
++  // pins, and search the restricted pair tree with NodeSearch in heuristic
 +  // mode (pair branching, propagation and the lambda-overlay all apply)
 +  // under a node limit and a time budget.  Returns bit 0 = improved the
 +  // incumbent, bit 1 = neighbourhood searched exhaustively.
-+  int complementarityLns(HighsMipWorker& worker,
++  int complementarityLns(TreeWorker& worker,
 +                         const std::vector<double>& inc,
 +                         const std::vector<double>& rootlp,
 +                         int64_t node_limit, double time_budget,
 +                         double unpin_frac);
  
-   void feasibilityPump(HighsMipWorker& worker);
+   void feasibilityPump(TreeWorker& worker);
  
 @@ -76,17 +95,6 @@
    bool trySolution(const std::vector<double>& solution,
-                    const int solution_source, HighsMipWorker& worker);
+                    const int solution_source, TreeWorker& worker);
  
--  HighsInt getNumSuccessObservations(HighsMipWorker& worker) const;
+-  HighsInt getNumSuccessObservations(TreeWorker& worker) const;
 -
--  HighsInt getNumInfeasObservations(HighsMipWorker& worker) const;
+-  HighsInt getNumInfeasObservations(TreeWorker& worker) const;
 -
--  double getSuccessObservations(HighsMipWorker& worker) const;
+-  double getSuccessObservations(TreeWorker& worker) const;
 -
--  double getInfeasObservations(HighsMipWorker& worker) const;
+-  double getInfeasObservations(TreeWorker& worker) const;
 -
 -  HighsInt getHeuristicRandom(const HighsInt sup) {
 -    return randgen.integer(sup);

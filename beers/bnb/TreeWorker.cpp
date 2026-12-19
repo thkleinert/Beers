@@ -6,14 +6,14 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/mip/HighsMipWorker.cpp; modified for Beers.
-#include "beers/bnb/HighsMipWorker.h"
+#include "beers/bnb/TreeWorker.h"
 
 #include "beers/node/node_relaxation_registry.h"
-#include "beers/bnb/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "mip/MipTimer.h"
 
-HighsMipWorker::HighsMipWorker(const HighsMipSolver& mipsolver,
-                               HighsLpRelaxation* lp, HighsDomain* domain,
+TreeWorker::TreeWorker(const BranchAndBound& mipsolver,
+                               LpRelaxation* lp, VariableDomain* domain,
                                HighsCutPool* cutpool,
                                HighsConflictPool* conflictpool,
                                HighsPseudocost* pseudocost,
@@ -31,8 +31,8 @@ HighsMipWorker::HighsMipWorker(const HighsMipSolver& mipsolver,
   optimality_limit = mipdata_.optimality_limit;
   heuristics_allowed = true;
   search_ptr_ =
-      std::unique_ptr<HighsSearch>(new HighsSearch(*this, getPseudocost()));
-  sepa_ptr_ = std::unique_ptr<HighsSeparation>(new HighsSeparation(*this));
+      std::unique_ptr<NodeSearch>(new NodeSearch(*this, getPseudocost()));
+  sepa_ptr_ = std::unique_ptr<CutSeparation>(new CutSeparation(*this));
   // A new worker of the parallel tree clones the master's relaxation.  The
   // master is built before the root: it starts with the default, and the
   // selected relaxation is built from the new root (resetSearch).
@@ -45,24 +45,24 @@ HighsMipWorker::HighsMipWorker(const HighsMipSolver& mipsolver,
   sepa_ptr_->setLpRelaxation(lp_);
 }
 
-HighsMipWorker::~HighsMipWorker() {
+TreeWorker::~TreeWorker() {
   search_ptr_.reset();
   sepa_ptr_.reset();
 }
 
-const HighsMipSolver& HighsMipWorker::getMipSolver() const {
+const BranchAndBound& TreeWorker::getMipSolver() const {
   return mipsolver_;
 }
 
-void HighsMipWorker::resetSepa() {
+void TreeWorker::resetSepa() {
   sepa_ptr_.reset();
-  sepa_ptr_ = std::unique_ptr<HighsSeparation>(new HighsSeparation(*this));
+  sepa_ptr_ = std::unique_ptr<CutSeparation>(new CutSeparation(*this));
   sepa_ptr_->setLpRelaxation(lp_);
 }
 
-bool HighsMipWorker::addIncumbent(const std::vector<double>& sol, double solobj,
+bool TreeWorker::addIncumbent(const std::vector<double>& sol, double solobj,
                                   int solution_source, bool* rejected) {
-  // A point the serial acceptance (HighsMipSolverData::addIncumbent at the
+  // A point the serial acceptance (BranchAndBoundData::addIncumbent at the
   // next sync) will reject must not move ANY limit, this worker's own copies
   // included: until the next pause they drive this worker's pruning, its
   // objective cutoff and its bound-exceeding conflict cuts, and those cuts
@@ -73,7 +73,7 @@ bool HighsMipWorker::addIncumbent(const std::vector<double>& sol, double solobj,
   // presolved vector with feastol and fails closed on unevaluable pairs; the
   // postsolved-space check in transformNewIntegerFeasibleSolution is not the
   // same test (review 2026-09-22 S1b; its fix gated only the shared atomics).
-  // Candidate one-opt (HighsMipSolverData::candidateOneOpt): the moved
+  // Candidate one-opt (BranchAndBoundData::candidateOneOpt): the moved
   // point lowers this worker's limits, and only the point as given is
   // buffered.  The serial acceptance at the sync rebuilds the same moved
   // point from it (the step depends on the point and the model only),
@@ -105,7 +105,7 @@ bool HighsMipWorker::addIncumbent(const std::vector<double>& sol, double solobj,
   return true;
 }
 
-void HighsMipWorker::lowerLimits(const std::vector<double>& sol, double solobj,
+void TreeWorker::lowerLimits(const std::vector<double>& sol, double solobj,
                                  bool* rejected) {
   if (!(solobj < upper_bound)) return;
   // Get the transformed objective and solution if required
@@ -129,7 +129,7 @@ void HighsMipWorker::lowerLimits(const std::vector<double>& sol, double solobj,
   }
 }
 
-std::pair<bool, double> HighsMipWorker::transformNewIntegerFeasibleSolution(
+std::pair<bool, double> TreeWorker::transformNewIntegerFeasibleSolution(
     const std::vector<double>& sol) const {
   HighsSolution solution;
   solution.col_value = sol;
@@ -166,7 +166,7 @@ std::pair<bool, double> HighsMipWorker::transformNewIntegerFeasibleSolution(
   return std::make_pair(feasible, transformed_solobj);
 }
 
-bool HighsMipWorker::trySolution(const std::vector<double>& solution,
+bool TreeWorker::trySolution(const std::vector<double>& solution,
                                  const int solution_source) {
   if (static_cast<int>(solution.size()) != mipsolver_.model_->num_col_)
     return false;
@@ -201,12 +201,12 @@ bool HighsMipWorker::trySolution(const std::vector<double>& solution,
   return addIncumbent(solution, static_cast<double>(obj), solution_source);
 }
 
-void HighsMipWorker::resetSepaStats() {
+void TreeWorker::resetSepaStats() {
   sepa_stats.numNeighbourhoodQueries = 0;
   sepa_stats.sepa_lp_iterations = 0;
 }
 
-void HighsMipWorker::updateHeurStatsLpIters(int64_t lp_iters,
+void TreeWorker::updateHeurStatsLpIters(int64_t lp_iters,
                                             int64_t total_repair_lp,
                                             int64_t total_repair_lp_feasible,
                                             int64_t total_repair_lp_iters) {
@@ -216,17 +216,17 @@ void HighsMipWorker::updateHeurStatsLpIters(int64_t lp_iters,
   heur_stats.total_repair_lp_iterations += total_repair_lp_iters;
 }
 
-void HighsMipWorker::updateHeurStatsInfeasObservations(double fixingRate) {
+void TreeWorker::updateHeurStatsInfeasObservations(double fixingRate) {
   heur_stats.infeasObservations += fixingRate;
   ++heur_stats.numInfeasObservations;
 }
 
-void HighsMipWorker::updateHeurStatsSuccessObservations(double fixingRate) {
+void TreeWorker::updateHeurStatsSuccessObservations(double fixingRate) {
   heur_stats.successObservations += fixingRate;
   ++heur_stats.numSuccessObservations;
 }
 
-void HighsMipWorker::getHeurStatsValues(
+void TreeWorker::getHeurStatsValues(
     int64_t& total_repair_lp, int64_t& total_repair_lp_feasible,
     int64_t& total_repair_lp_iterations, int64_t& lp_iterations,
     double& successObservations, HighsInt& numSuccessObservations,
@@ -244,7 +244,7 @@ void HighsMipWorker::getHeurStatsValues(
   termination_status = heur_stats.termination_status_;
 }
 
-void HighsMipWorker::resetHeurStats() {
+void TreeWorker::resetHeurStats() {
   heur_stats.total_repair_lp = 0;
   heur_stats.total_repair_lp_feasible = 0;
   heur_stats.total_repair_lp_iterations = 0;

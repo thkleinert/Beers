@@ -43,9 +43,9 @@
 #include "beers/node/default_node_relaxation.h"
 #include "beers/node/node_relaxation_registry.h"
 #include "beers/lp_data/BeersSimplexSolver.h"
-#include "beers/bnb/HighsMipSolver.h"
-#include "beers/bnb/HighsMipSolverData.h"
-#include "beers/bnb/HighsMipWorker.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
+#include "beers/bnb/TreeWorker.h"
 
 namespace {
 
@@ -84,10 +84,10 @@ class UnresolvedNodeRelaxation : public NodeRelaxation {
 
   const char* name() const override { return "test-unresolved"; }
 
-  void syncDomain(HighsDomain& localdom) override {
+  void syncDomain(VariableDomain& localdom) override {
     inner_->syncDomain(localdom);
   }
-  void resetToGlobalDomain(const HighsDomain& globaldom) override {
+  void resetToGlobalDomain(const VariableDomain& globaldom) override {
     stopWithholding();
     inner_->resetToGlobalDomain(globaldom);
   }
@@ -153,7 +153,7 @@ class UnresolvedNodeRelaxation : public NodeRelaxation {
   const std::vector<double>* reducedCosts() const override {
     return unsolved_ ? nullptr : inner_->reducedCosts();
   }
-  double degeneracyFactor(const HighsDomain& localdom) const override {
+  double degeneracyFactor(const VariableDomain& localdom) const override {
     return inner_->degeneracyFactor(localdom);
   }
   void reduceDomainWithDuals(
@@ -169,7 +169,7 @@ class UnresolvedNodeRelaxation : public NodeRelaxation {
   std::unique_ptr<beers::TrialSession> openTrials() override {
     return unsolved_ ? nullptr : inner_->openTrials();
   }
-  HighsLpRelaxation* jointLp() override {
+  LpRelaxation* jointLp() override {
     return unsolved_ ? nullptr : inner_->jointLp();
   }
   // An unsolved node has no duals to rank its pairs with.
@@ -198,7 +198,7 @@ class UnresolvedNodeRelaxation : public NodeRelaxation {
   // A pair whose dual column can still be positive and whose primal side is
   // not fixed at its reference bound (presolve is off: the model's pair
   // indices are the solver's).
-  bool hasOpenPair(const HighsDomain& localdom) const {
+  bool hasOpenPair(const VariableDomain& localdom) const {
     const HighsLp& model = *worker_->getMipSolver().model_;
     for (const auto& p : model.bilevel_.pairs) {
       if (!(localdom.col_upper_[p.second] > 0.0)) continue;
@@ -214,7 +214,7 @@ class UnresolvedNodeRelaxation : public NodeRelaxation {
     }
     return false;
   }
-  static std::vector<HighsDomainChange> branchings(const HighsDomain& dom) {
+  static std::vector<HighsDomainChange> branchings(const VariableDomain& dom) {
     std::vector<HighsDomainChange> b;
     for (HighsInt pos : dom.getBranchingPositions())
       b.push_back(dom.getDomainChangeStack()[pos]);
@@ -231,7 +231,7 @@ class UnresolvedNodeRelaxation : public NodeRelaxation {
   }
   // The evaluation after an unsolved node: is it that node's child by one
   // branching on a pair member?
-  void noteBranching(const HighsDomain& localdom) {
+  void noteBranching(const VariableDomain& localdom) {
     if (!unsolved_) return;
     const std::vector<HighsDomainChange> b = branchings(localdom);
     if (b.size() != branchings_.size() + 1) return;
@@ -240,7 +240,7 @@ class UnresolvedNodeRelaxation : public NodeRelaxation {
     if (pairMember(b.back())) ++g_counters.unsolved_branched;
   }
 
-  HighsMipWorker* worker_;
+  TreeWorker* worker_;
   std::unique_ptr<NodeRelaxation> inner_;
   NodeSolveOutcome outcome_;
   bool unsolved_ = false;

@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/ComplProbeState.h
- * @brief The state of the complementarity pair probe that HighsMipSolverData
+ * @brief The state of the complementarity pair probe that BranchAndBoundData
  * holds across probe passes: the pass gate, the budget trackers, the
  * report tallies, the private probe LP and the results the passes leave
  * for the bound and for branching.
@@ -21,7 +21,7 @@
 #include "lp_data/HConst.h"
 #include "util/HighsInt.h"
 
-class HighsLpRelaxation;
+class LpRelaxation;
 
 namespace beers {
 namespace bnb {
@@ -85,7 +85,7 @@ struct ComplProbeState {
   // beers/bnb/MipCounters.h for the reason).
   double total_time_in_root_lp = 0.0;
   // Sides the serial root probe decided, summed over its passes -- the Root
-  // block reports the probe next to what it cost (HighsMipSolver::run).
+  // block reports the probe next to what it cost (BranchAndBound::run).
   int64_t root_decisions = 0;
   // Set while the serial root probe pass runs: its LPs add improving
   // candidates through addIncumbent at once, and the improved-incumbent
@@ -94,7 +94,7 @@ struct ComplProbeState {
   // `lp` while the outer resolveLp still reads its solution).
   bool serial_pass_running = false;
   // The private LP copy used for LP-backed probes (seeded from the root LP).
-  std::unique_ptr<HighsLpRelaxation> lp;
+  std::unique_ptr<LpRelaxation> lp;
   // Improving-solution lower bound harvested from probe passes: every
   // solution takes one side of each pair, so opt(improving) >= min(zA, zB)
   // per pair and the pass-wide max is a valid global lower bound once
@@ -122,7 +122,7 @@ struct ComplProbeState {
   // large fraction of the root gap, best first.  These are exactly the pairs
   // whose dual-zero child unlocks a mass FBBT cascade -- and, because the node
   // LP typically SATISFIES such a pair (its dual sits at 0 in the LP), the
-  // ordinary violation filter in HighsSearch::complementarityBranch never
+  // ordinary violation filter in NodeSearch::complementarityBranch never
   // admits them as candidates.  The list lets complementarityBranch branch
   // on them anyway.  PRIORITY ONLY: a complementarity pair is a valid
   // dichotomy whether or not the node LP violates it, and both children are

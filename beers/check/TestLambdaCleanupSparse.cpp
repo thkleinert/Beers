@@ -6,10 +6,10 @@
 #include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
 #include "beers/lp_iface/BeersObjectLp.h"
-#include "beers/bnb/HighsDomain.h"
+#include "beers/bnb/VariableDomain.h"
 #include "beers/bnb/LambdaCleanup.h"
 #include "beers/bnb/PairModelView.h"
-#include "beers/bnb/HighsMipSolver.h"
+#include "beers/bnb/BranchAndBound.h"
 #include "beers/presolve/HighsPostsolveStack.h"
 
 using namespace beers::bnb;
@@ -53,7 +53,7 @@ int main() {
   options.threads = 1;
   HighsLp lp = model();
   HighsSolution solution;
-  HighsMipSolver solver(callback, options, lp, solution);
+  BranchAndBound solver(callback, options, lp, solution);
   solver.setProfiling(&profiling);
   // The cleanup reads the model through a view built here directly: the
   // row-wise copy of the model's matrix, no presolve, no MIP solver data.
@@ -72,7 +72,7 @@ int main() {
       &solver.timer_,
       &profiling};
   // The node domain the cleanup reads its local bounds from.
-  HighsDomain domain(solver);
+  VariableDomain domain(solver);
   LambdaCleanup cleanup;
   cleanup.build(view);
   check(cleanup.built && !cleanup.rows_self_contained,

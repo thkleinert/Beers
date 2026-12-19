@@ -663,7 +663,7 @@ KktModel::enable_sd_exact_mode()
         // presolve and propagation, probing, the pair restarts, the
         // complementarity cuts, the pair heuristics.  The rows replace the
         // root strong-duality block and change what the tree branches on:
-        // integer columns are branched first (HighsSearch::branch), and at
+        // integer columns are branched first (NodeSearch::branch), and at
         // an integral leader the rows give strong duality, hence
         // complementary slackness, so no pair is left to branch on beyond
         // tolerance.  The annotation lets the generic MIP separators and

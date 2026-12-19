@@ -17,9 +17,9 @@
 #include "beers/util/env_flag.hpp"
 #include "beers/util/env_snapshot.h"
 #include "mip/HighsCutPool.h"
-#include "beers/bnb/HighsLpRelaxation.h"
-#include "beers/bnb/HighsMipSolverData.h"
-#include "beers/bnb/HighsMipWorker.h"
+#include "beers/bnb/LpRelaxation.h"
+#include "beers/bnb/BranchAndBoundData.h"
+#include "beers/bnb/TreeWorker.h"
 
 namespace beers {
 namespace bnb {
@@ -43,14 +43,14 @@ void reportCapBoundRefusal(HighsInt model_num_col, HighsInt published_num_col) {
 }
 }  // namespace
 
-void SdCapBoundCuts::separateLpSolution(HighsLpRelaxation& lpRelaxation,
+void SdCapBoundCuts::separateLpSolution(LpRelaxation& lpRelaxation,
                                              HighsLpAggregator& lpAggregator,
                                              HighsTransformedLp& transLp,
                                              HighsCutPool& cutpool) {
   (void)lpAggregator;
   (void)transLp;
 
-  const HighsMipSolver& mipsolver = lpRelaxation.getMipSolver();
+  const BranchAndBound& mipsolver = lpRelaxation.getMipSolver();
   const auto& data = mipsolver.model_->bilevel_.sd_capbound;
   if (data.links.empty()) return;
   if (!mipsolver.mipdata_) return;
@@ -78,7 +78,7 @@ void SdCapBoundCuts::separateLpSolution(HighsLpRelaxation& lpRelaxation,
     return;
   }
 
-  HighsMipSolverData& mipdata = *mipsolver.mipdata_;
+  BranchAndBoundData& mipdata = *mipsolver.mipdata_;
 
   // Need a real incumbent: Z is what makes the tightened bound
   // optimality-valid, and without one there is nothing to substitute for

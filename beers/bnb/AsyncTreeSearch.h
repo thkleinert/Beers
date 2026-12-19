@@ -21,7 +21,7 @@
 #include <vector>
 
 #include "beers/bnb/TreeSearchDriver.h"
-#include "beers/bnb/HighsNodeQueue.h"
+#include "beers/bnb/NodeQueue.h"
 
 namespace beers {
 namespace bnb {
@@ -88,7 +88,7 @@ namespace bnb {
 //     st.fixing_rate: worker 0 only (its loop and the pause; handOver()
 //     sets st.vote_nodes and st.fixing_rate); finish() reads st.restart.
 //   * tally: the shared tally of all worker queues, updated lock-free by
-//     the queues themselves (HighsNodeQueue::SharedTally).
+//     the queues themselves (NodeQueue::SharedTally).
 //   * in_worker_loop (AsyncTreeSearch.cpp): thread-local.
 class AsyncTreeSearch {
  public:
@@ -110,7 +110,7 @@ class AsyncTreeSearch {
   bool heuristicsAllowed();
   void plunge(HighsInt i);
   void drainLiveToPublic(HighsInt i);
-  bool takeNode(HighsInt i, HighsNodeQueue::OpenNode& out,
+  bool takeNode(HighsInt i, NodeQueue::OpenNode& out,
                 bool& counted_idle);
   void park(HighsInt i);
 
@@ -128,8 +128,8 @@ class AsyncTreeSearch {
 
   TreeSearchDriver& driver_;
   // The driver members the tree reads, under the driver's names.
-  HighsMipSolver& mip_;
-  HighsMipSolverData* mipdata_;
+  BranchAndBound& mip_;
+  BranchAndBoundData* mipdata_;
   const HighsOptions* options_mip_;
   HighsTimer& timer_;
   double& solution_objective_;
@@ -140,11 +140,11 @@ class AsyncTreeSearch {
 
   // The number of workers and the workers (mipdata_->workers).
   const HighsInt k;
-  std::deque<HighsMipWorker>& W;
+  std::deque<TreeWorker>& W;
   // The state the workers share (see the threads statement above).
   struct AsyncState {
     std::mutex gmx;                          // public queues + idle count
-    std::vector<std::unique_ptr<HighsNodeQueue>> pub;
+    std::vector<std::unique_ptr<NodeQueue>> pub;
     std::vector<int64_t> pubcount;           // active nodes per public queue
     std::vector<int64_t> sinceLb;            // best-bound cadence per worker
     std::mutex stats_mx;                     // flushStatistics into mipdata
@@ -170,7 +170,7 @@ class AsyncTreeSearch {
     std::atomic<bool> infeasible{false};
     std::atomic<int64_t> steals{0};
     std::atomic<int64_t> pauses{0};
-    // Node stacks dropped on a limit stop (HighsSearch::abandonOpenNodes):
+    // Node stacks dropped on a limit stop (NodeSearch::abandonOpenNodes):
     // their bound and count, under gmx.
     double abandoned_lb = kHighsInf;
     int64_t abandoned_open = 0;
@@ -194,7 +194,7 @@ class AsyncTreeSearch {
   };
   AsyncState st;
   // mipdata_'s tally of the tree's node queues (MipLimits).
-  HighsNodeQueue::SharedTally& tally;
+  NodeQueue::SharedTally& tally;
   // Footprint of the serial tree's queue at the hand-over.
   double prephase_peak = 0.0;
   // Whether worker 0 casts the stock restart vote.

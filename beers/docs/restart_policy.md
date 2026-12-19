@@ -5,9 +5,9 @@ source comments (2026-08-14). Code keeps the contracts; this file keeps the why.
 
 The state of the policy is `beers::bnb::PairRestartState`
 (`beers/bnb/PairRestartState.h`, the member `pair_restart_` of
-`HighsMipSolverData`, with the test whether the incumbent cutoff check
+`BranchAndBoundData`, with the test whether the incumbent cutoff check
 applies); the decisions that read it are in
-`beers/bnb/MipSolverDataRestart.cpp`, and the restart check of the tree
+`beers/bnb/BranchAndBoundDataRestart.cpp`, and the restart check of the tree
 search (`beers::bnb::PairRestartCheck`, `beers/bnb/PairRestartCheck.h`, owned
 by `TreeSearchDriver`) checks them, logs them and applies the decisions of
 the incumbent cutoff check.
@@ -246,7 +246,7 @@ a70aae8bcd against the branch; time is the shifted geometric mean, shift
   to the check without the remedies (98 cells, one time-limit cell apart).
   A check that decides and restarts can leave a different tree than
   develop's: its probe pass on the copy also reaches the clique table and
-  the implication store (`HighsDomain::changeBound` derives the
+  the implication store (`VariableDomain::changeBound` derives the
   implications of a binary it fixes).
 * `-r lp-lp` (6 instances) and the literature preset under `-r mip-lp` (6
   instances, 200 000 node limit) are identical to develop in status,
@@ -398,7 +398,7 @@ node-identical; the eighth hit the time limit in both arms.
 
 The banner no longer has a "Restarts" row (removed 2026-09-20: restarts are
 not configurable from the CLI, so the row reported state, not a knob).  What
-it used to say mirrors HighsMipSolverData::restartAllowed(): for a pure-pair model the MIP core
+it used to say mirrors BranchAndBoundData::restartAllowed(): for a pure-pair model the MIP core
 suppresses ALL restarts, whatever the pair branching rule -- a rebuild
 re-solves the root from a fresh basis, discarding the incremental basis
 lineage every pair rule depends on. Measured on interKP-500-100-1-2 -R:
@@ -414,7 +414,7 @@ the exact strong-duality rows (N linking vars, P products, complementarity
 kept)".
 # Restart policy — notes on the MIP-layer code
 
-## (History) Tree-restart yield gate for pure pair models (from HighsMipSolver.cpp, restart vote / huge-tree check)
+## (History) Tree-restart yield gate for pure pair models (from BranchAndBound.cpp, restart vote / huge-tree check)
 
 (The gate was unreachable behind the pure-pair ban and was removed
 2026-10-01; the incumbent trigger has its own cap of 2.)
@@ -435,7 +435,7 @@ after a rebuild it measures exactly the new material). Returning kNoHugeTree
 resets the vote counter and re-baselines the gap/tree trackers, so the vote
 can rebuild if fixings do arrive.
 
-## (History, 2026-08-07) Restart dose-response on pure pair models (from HighsMipSolverData.cpp, restartAllowed)
+## (History, 2026-08-07) Restart dose-response on pure pair models (from BranchAndBoundData.cpp, restartAllowed)
 
 Pure complementarity model: restarts are disabled outright, for every
 pair-branching rule. Pair branching depends on the basis lineage the search
@@ -456,7 +456,7 @@ the domain (and removeFixedIndices), and the cut pool contributed nothing
 bakeable. MIP-LP models (numintegercols > 0) keep stock behavior -- integer
 fixings make rebuilds genuinely productive there.
 
-## Retired bound-pair restart quarantine (from HighsMipSolverData.cpp, restartAllowed)
+## Retired bound-pair restart quarantine (from BranchAndBoundData.cpp, restartAllowed)
 
 > **Internal relaxation.** `mip-lp` (`-r mip-lp`) here is internal and experimental: since
 > 2026-11-26 (issue #105) it runs only with `BEERS_ALLOW_MIP_LP=1`
@@ -465,7 +465,7 @@ fixings make rebuilds genuinely productive there.
 
 The former bound-pair soundness quarantine (no restarts while bound-aware
 column pairs are present) is retired. Its trigger -- an unsound stored VLB
-caught by HighsDebugSol on cclw/interdiction40-7 -r mip-lp with restarts on
+caught by DebugSolution on cclw/interdiction40-7 -r mip-lp with restarts on
 -- was root-caused to implication RECORDING, not to the restart machinery:
 HighsImplications::computeImplications harvested ROW-bound stack entries
 (complementarity row pins) as if they were column bounds, storing e.g. a pin
@@ -473,9 +473,9 @@ of row 41 under the probe x_39=1 as the false fact "col41 >= x_39".
 Restarts merely surfaced it (the pin rule needs a positive global dual lower
 bound, which this instance only develops by restart time).
 computeImplications now filters row entries out of the harvest; the
-configuration runs clean under HighsDebugSol with restarts on.
+configuration runs clean under DebugSolution with restarts on.
 
-## (History) Why row pins counted in the restart yield predictor (from HighsMipSolverData.cpp, percentageInactiveIntegers)
+## (History) Why row pins counted in the restart yield predictor (from BranchAndBoundData.cpp, percentageInactiveIntegers)
 
 Counting only column pairs made a probe pass that pinned mostly rows
 (interKP: 171 row duals vs 6 columns) look like ~0 yield. The predictor's
@@ -485,7 +485,7 @@ is removed: pure-pair models never consult the stock triggers
 percentage, which went with it. Without integer columns the predictor
 reports 0.
 
-## Probe re-arm gating (from HighsMipSolverData.cpp, runSetup)
+## Probe re-arm gating (from BranchAndBoundData.cpp, runSetup)
 
 Unconditional re-arming let a restart loop pay ~1s of dry probing per
 restart (interKP-500-100-1-2 -R: 14s of probe across 9 restarts, 5s of it
