@@ -181,10 +181,10 @@ branch-and-bound layer) and `lp_iface/` here, and in the upstream files Beers ow
 functions written for Beers of the forked node queue, search, separation, worker, debug solution, MIP
 solver, MIP solver data, domain and LP relaxation are defined in Beers files under `bnb/`
 (`NodeQueueMembers.cpp`, `SearchMembers.cpp`, `SeparationMembers.cpp`, `MipWorkerMembers.cpp`, `DebugSolMembers.cpp`,
-`MipSolverMembers.cpp`, `BranchAndBoundDataPairs.cpp`, `BranchAndBoundDataRestart.cpp`,
+`BranchAndBoundReport.cpp`, `BranchAndBoundDataPairs.cpp`, `BranchAndBoundDataRestart.cpp`,
 `BranchAndBoundDataRoot.cpp`, `BranchAndBoundDataMemory.cpp`, `BranchAndBoundDataExternal.cpp`,
 `BranchAndBoundDataCertify.cpp`, `BranchAndBoundDataTreeSnapshot.cpp`, `BranchAndBoundDataProbe.cpp`,
-`BranchAndBoundDataRemap.cpp`, `RootPrimal.cpp`, `DomainMembers.cpp`, `LpRelaxationMembers.cpp`,
+`BranchAndBoundDataRemap.cpp`, `RootPrimal.cpp`, `VariableDomainComplementarity.cpp`, `LpRelaxationMembers.cpp`,
 `LpRelaxationFace.cpp`, `LpRelaxationRootRace.cpp`), and those of the forked presolve and
 postsolve stack under `presolve/` (`PresolveMembers.cpp`, `PresolveComplTighten.cpp`, `PresolveComplRelease.cpp`,
 `PresolveComplProbing.cpp`, `PresolveSdTemplateVeto.cpp`, `PostsolveAffineMap.cpp`), and
@@ -211,7 +211,7 @@ for it, it is here:
 |---|---|
 | **The annotations** that carry bilevel structure into the solver | `beers/lp_data/BilevelAnnotations.h` — `BilevelAnnotations`, held by `HighsLp` (`beers/lp_data/HighsLp.h`) as `bilevel_`; set on the solver object in `beers/lp_data/SolverBilevelMembers.cpp` |
 | **Complementarity presolve** | `beers/presolve/PresolveComplTighten.cpp` (bound tightening), `PresolveComplRelease.cpp` (pair releases), `PresolveComplProbing.cpp` (probing) — the `Presolver::compl*` routines, called from `beers/presolve/Presolver.cpp`; their state in `beers/presolve/ComplPresolveState.h`, their counters in `PresolveMembers.cpp`; the shared presolve timing in `beers/presolve/PresolveTiming.h` |
-| **Propagation and row-active branching** | `beers/bnb/VariableDomain.{h,cpp}`, `third_party/highs/highs/mip/HighsDomainChange.h`; complementarity propagation and row-bound changes in `beers/bnb/DomainMembers.cpp`, its queue of pairs to examine in `beers/bnb/ComplPropagationQueue.h` |
+| **Propagation and row-active branching** | `beers/bnb/VariableDomain.{h,cpp}`, `third_party/highs/highs/mip/HighsDomainChange.h`; complementarity propagation and row-bound changes in `beers/bnb/VariableDomainComplementarity.cpp`, its queue of pairs to examine in `beers/bnb/ComplPropagationQueue.h` |
 | **Pair branching** | `beers/bnb/ComplementarityBranching.{h,cpp}` — the engine step, the `ComplementarityBranchingPolicy` registry and the `ComplementarityBranchingPointStrategy` registry (`node` / `face` / `auto`, option `bilevel_complementarity_branching_point`; how to add either: [`docs/branching_policies.md`](docs/branching_policies.md)); `NodeSearch.cpp` only calls it; the face LP is `LpRelaxation::faceCanonicalPoint` |
 | **Cuts** | `beers/bnb/ComplementarityCuts`, `SdCapBoundCuts`, `SdRootAggregate`; the cut helpers `beers/bnb/CutSafety.{h,cpp}` and `CutSense.h` |
 | **Tree search** after the root | `beers/bnb/TreeSearchDriver.{h,cpp}` — `TreeSearchDriver`: the workers, the per-node steps, the synchronisation steps, the restart vote and the serial (barrier) loop; `beers/bnb/AsyncTreeSearch.{h,cpp}` — `AsyncTreeSearch`, the asynchronous tree of a model with complementarity pairs at two or more threads, with the threads statement of its members — see [`docs/parallel_tree_search.md`](docs/parallel_tree_search.md) |

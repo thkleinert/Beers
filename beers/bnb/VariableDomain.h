@@ -1083,7 +1083,7 @@ class VariableDomain {
 
 // Helpers of the per-entry propagation loops, inline here because
 // VariableDomain.cpp and the Beers propagation members of
-// beers/bnb/DomainMembers.cpp both run them.
+// beers/bnb/VariableDomainComplementarity.cpp both run them.
 
 // The product of a coefficient and a bound is formed in double-double
 // precision, like the bound-change deltas of computeDelta. A product rounded
@@ -1130,7 +1130,7 @@ inline double VariableDomain::boundRange(double upper_bound,
 }
 
 // Defined in VariableDomain.cpp; VariableDomain::upperBoundChangeInfeasible of
-// beers/bnb/DomainMembers.cpp uses it as well.
+// beers/bnb/VariableDomainComplementarity.cpp uses it as well.
 HighsCDouble computeDelta(double val, double oldbound, double newbound,
                           double inf, HighsInt& numinfs);
 

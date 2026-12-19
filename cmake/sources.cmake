@@ -221,7 +221,7 @@ set(highs_sources
     ../beers/bnb/DebugSolution.cpp
     ../beers/bnb/DebugSolMembers.cpp
     ../beers/bnb/VariableDomain.cpp
-    ../beers/bnb/DomainMembers.cpp
+    ../beers/bnb/VariableDomainComplementarity.cpp
     ../third_party/highs/highs/mip/HighsDynamicRowMatrix.cpp
     ../third_party/highs/highs/mip/HighsFeasibilityJump.cpp
     ../third_party/highs/highs/mip/HighsGFkSolve.cpp
@@ -232,7 +232,7 @@ set(highs_sources
     ../beers/bnb/LpRelaxationMembers.cpp
     ../beers/bnb/LpRelaxationRootRace.cpp
     ../beers/bnb/BranchAndBound.cpp
-    ../beers/bnb/MipSolverMembers.cpp
+    ../beers/bnb/BranchAndBoundReport.cpp
     ../beers/bnb/BranchAndBoundData.cpp
     ../beers/bnb/BranchAndBoundDataCertify.cpp
     ../beers/bnb/BranchAndBoundDataExternal.cpp
