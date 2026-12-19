@@ -1322,11 +1322,12 @@ PADM ticks are identical).
 
 ## PADM root-mode default sweeps (from beers/app/RunBeers.cpp, option defaults)
 
-padm_mode default 3 (objective-cut improvement rounds): mode-1 points are
-barely feasible and rarely prune; mode 2 lands within a few percent of the
-optimum for ~2 extra ADM iterations; mode 3's rounds re-solve off warm
-bases and get within a fraction of a percent at the same wall cost -- see
-the sweeps in the padm-root commits.
+Root PADM runs the objective-cut improvement rounds. Measured against the
+other stopping rules: points at the first feasible iterate are barely
+feasible and rarely prune; stopping at the partial minimum lands
+within a few percent of the optimum for ~2 extra ADM iterations; the
+improvement rounds re-solve off warm bases and get within a fraction of a
+percent at the same wall cost -- see the sweeps in the padm-root commits.
 # Staged from kkt_reformulation.h -> heuristics.md
 
 ## PADM 1st-block integrality: default, no knob (decision 2026-08-04) (from kkt_reformulation.h, apply_padm_integrality)

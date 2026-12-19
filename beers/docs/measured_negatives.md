@@ -4200,7 +4200,8 @@ pin-node-lp report on the third pruning pass). The numbers:
   node-PADM cadence and its transport): within noise, losing 2 TL-edge
   solves in the 2026-07-04 sweep; never installed since.
 - **The PADM penalty variable** (environment alias of `-Q`): never set in a
-  recorded run; `-Q` stays.
+  recorded run. `-Q` itself, never passed in a recorded run either, is
+  removed too; the opening penalty is automatic.
 
 ### Engine refactor policies and cutoff-trigger modes removed in the PR #49 review fixes (2026-11-10)
 

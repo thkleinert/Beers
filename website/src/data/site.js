@@ -35,7 +35,7 @@ export const flags = [
   ["-b <rule>", "max-product", "Pair branching rule; score |s|·|λ|"],
   ["-C <mode>", "root", "Complementarity cuts: none, root, node, both"],
   ["-j <N>", "1", "Threads; at 2 or more the root probe, the root LP race and, once enough nodes are open, the tree run in parallel"],
-  ["-P <mode>", "improve", "PADM stopping mode, or off"],
+  ["-P <mode>", "improve", "PADM: improve (root and node PADM on) or off"],
   ["--simplex <s>", "beers-lp", "Simplex solver: beers-lp, the project's own dual simplex, or highs, the built-in HiGHS simplex"],
   ["-o name=value", "", "Any bilevel_* option (the switches on the tap list, the others in solver_options.md), or any other solver option"],
   ["--preset <name>", "none", "A house blend, applied before your own settings"],

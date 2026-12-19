@@ -47,15 +47,6 @@ enum BeersLongOpt : int {
   kOptParallelTree = 1015   // --parallel-tree (parallel tree on every model)
 };
 
-int
-parse_padm_mode(const std::string& m, int fallback)
-{
-  if (m == "first")      return 1;
-  if (m == "stationary") return 2;
-  if (m == "improve")    return 3;
-  return fallback;
-}
-
 } // namespace
 
 RunSettings::RunSettings(const char* program)
@@ -95,14 +86,10 @@ RunSettings::RunSettings(const char* program)
       "  -C, --cut-mode <mode>     none | root (default) | node | both\n"
       "      --preset <name>       named configuration (beers/app/presets.cpp); an\n"
       "                            explicit setting of an option overrides it\n"
-      "  -P, --padm <mode>         off | first | stationary | improve (default).\n"
-      "                            off = no PADM: root and node PADM off\n"
-      "                            (-o bilevel_padm_root=off and\n"
-      "                            bilevel_padm_node=off); a mode sets the\n"
-      "                            root stopping mode and both on\n"
-      "  -Q, --padm-penalty <x>    initial PADM penalty; 0 = auto (default):\n"
-      "                            the root opens at 1, then falls back to the\n"
-      "                            scale-aware value; nonzero pins it\n"
+      "  -P, --padm <mode>         off | improve (default). off = no PADM:\n"
+      "                            root and node PADM off (-o\n"
+      "                            bilevel_padm_root=off and\n"
+      "                            bilevel_padm_node=off); improve = both on\n"
       "      --no-builtin-root-heur  switch the built-in bilevel ROOT\n"
       "                            heuristics off (node PADM, the MIP heuristics\n"
       "                            and user heuristics still run)\n"
@@ -388,21 +375,31 @@ parse_arguments(int argc, char** argv, RunSettings& run)
         case 'P':
           // -P sets both PADM switches, appended in place like any option
           // setting, so the last -P wins and a later -o still wins over
-          // it: off is root and node PADM off, a mode is both on.  An
+          // it: off is root and node PADM off, improve is both on.  An
           // unknown value changes nothing.
           if (std::string(optarg) == "off")
             {
               highs_options.emplace_back("bilevel_padm_root", "off");
               highs_options.emplace_back("bilevel_padm_node", "off");
             }
-          else if (parse_padm_mode(optarg, 0) != 0)
+          else if (std::string(optarg) == "improve")
             {
-              run.padm_mode = parse_padm_mode(optarg, run.padm_mode);
               highs_options.emplace_back("bilevel_padm_root", "on");
               highs_options.emplace_back("bilevel_padm_node", "on");
             }
+          else if (std::string(optarg) == "first"
+                   || std::string(optarg) == "stationary")
+            {
+              std::cerr << "Error: -P " << optarg << " was removed; PADM "
+                           "always runs the objective-cut improvement "
+                           "rounds (-P improve).\n";
+              return kExitError;
+            }
           break;
-        case 'Q': run.padm_penalty = parse_double(optarg, "PADM penalty (-Q)"); break;
+        case 'Q':
+          std::cerr << "Error: -Q (--padm-penalty) was removed; the PADM "
+                       "opening penalty is automatic.\n";
+          return kExitError;
         case 'p':
           run.presolve = optarg;
           if (run.presolve != "on" && run.presolve != "off" && run.presolve != "choose")

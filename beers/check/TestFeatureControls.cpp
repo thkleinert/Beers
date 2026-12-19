@@ -179,7 +179,7 @@ static void test_retired() {
   }
   // Variables whose value was more than on/off say where the rest went.
   for (const auto& hint : {std::pair<const char*, const char*>{
-                               "HBS_PADM", "flag -P first"},
+                               "HBS_PADM", "-P off switches root and node PADM off"},
                            {"HBS_PADM_NODE", "Options::padm_node_freq"}}) {
     setenv(hint.first, "2", 1);
     const std::string msg = beers::retired_environment_error();
