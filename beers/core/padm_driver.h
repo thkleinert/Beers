@@ -219,7 +219,7 @@ namespace beers
       // BEERS_DETERMINISTIC), the wall stop `wall_cap` and the opening
       // penalty, plus the zero-alternation progress probe (BEERS_PADM_PROBE,
       // at most 10 s).  Shared by padm_run_root and padm_run_lane.
-      PadmSolver::Options
+      PadmSolver::Parameters
       padm_root_options(Real time_cap, Real wall_cap, Real penalty0) const;
 
       // One PADM run on the instance in `slot`, shared by the serial root
@@ -252,16 +252,14 @@ namespace beers
         IntValue threads = 1;               // rescue rebuild
         const PadmBuildInputs* build = nullptr;   // rescue rebuild inputs
         const std::atomic<bool>* stop = nullptr;  // rescue rebuild stop flag
-        bool clamp_every = false;           // Options::clamp_every_solve
+        bool clamp_every = false;           // Parameters::clamp_every_solve
         // >= 0: the effort the run may spend after its first point of its
-        // own (Options::point_tick_limit / point_time_limit): what the
+        // own (Parameters::point_tick_limit / point_time_limit): what the
         // ledger's point account has left for a run admitted without a
         // point; < 0: none
         Real point_cap = Real(-1);
-        bool record_warm = false;           // Options::record_warm_state
-        // Options::clamp_factor (1 for every run since the heuristic ledger)
-        Real clamp_factor = Real(1);
-        // Options::max_iteration; < 0: options' padm_root.max_iteration
+        bool record_warm = false;           // Parameters::record_warm_state
+        // Parameters::max_iteration; < 0: options' padm_root.max_iteration
         // (node: 20)
         IntValue max_iteration = -1;
         // terminate_first_feasible / objective_cut from the PADM mode

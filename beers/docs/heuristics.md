@@ -422,7 +422,7 @@ option.
   runs that found a point spent 114 effort seconds before it and 385 after it, and the rounds
   improved the point in 5 of them (three within 0.65 effort seconds; neos-1109824 after 6.2 and
   pg5_34 after 35.6). Once such a run holds a point of its own, its budget falls to what a run
-  with a point in hand gets, the pool left, floored at 1 s (`Options::point_tick_limit`). The
+  with a point in hand gets, the pool left, floored at 1 s (`Parameters::point_tick_limit`). The
   rule acts in deterministic mode only, the default.
 
 LP blocks keep every rule they had; `-r lp-lp` trees are identical on 26 of 26 instances
@@ -465,7 +465,7 @@ budgets were measured and not shipped ([measured_negatives.md](measured_negative
 
 PADM declares a partial minimum, and updates the penalty (or, on a bilevel feasible point,
 starts an improvement round or ends), when two alternations at one penalty end at the same
-point (`eval_partial_minimum`, distance at most `partial_minimum_tol_` in both blocks). That
+point (`eval_partial_minimum`, distance at most `kPartialMinimumTol` in both blocks). That
 needs a confirming alternation. The 1st block's costs are the leader's objective minus the
 penalty times the 2nd block's duals, and nothing else edits a block or the penalty inside a run
 except where the loop acts on an iterate. Once the costs the 1st block would get from the 2nd
@@ -964,7 +964,7 @@ Mechanism:
   completes in 0.17 s and takes node 0 from 7.125 to 6.514).  The stall
   rescue gets what the first attempt left of the ONE tick budget, gated
   on at least one effort-second of it (never on wall).  Every LP block
-  solve of a lane is tick-clamped to the run's remaining budget (`Options::clamp_every_solve`; the serial
+  solve of a lane is tick-clamped to the run's remaining budget (`Parameters::clamp_every_solve`; the serial
   padm-root and padm-alt do the same in deterministic mode since 2026-11-15,
   after a stalled 1st-block re-solve ran 298 s on a 15 s pool, see
   determinism.md, "Root-PADM work budget"; node PADM in
@@ -1202,7 +1202,7 @@ the returned time on search.
 
 ## PADM penalty stall (2026-11-16)
 
-When the 1st-block iterate ignores `stalled_penalty_stop` (3) consecutive
+When the 1st-block iterate ignores `kStalledPenaltyStop` (3) consecutive
 penalty updates, PADM used to jump the penalty straight to its maximum
 (1e6) and run one confirmation phase there. Since the penalty-stall study (2026-11-16) a run that holds
 no point of its own stops at the stall instead (`PadmHeuristic::stalled_out`,
@@ -1278,7 +1278,7 @@ simplex setting. Nothing of the penalty state carries over (each run is a
 fresh `PadmSolver`), and the cut rhs moves only when a point is found. So
 the only part of the main run's tail that reached PADM (alt) was the
 bases. Now the main run records both bases after its first ADM iteration
-(`Options::record_warm_state`, `PadmReformulation::save_warm_state`) and
+(`Parameters::record_warm_state`, `PadmReformulation::save_warm_state`) and
 PADM (alt) reinstalls that record before it starts (rows added since the
 record, the objective cut, enter basic). Where PADM (alt) never runs
 nothing changes; node PADM still inherits the instance as PADM (alt)
