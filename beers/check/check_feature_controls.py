@@ -20,6 +20,10 @@ CTest helper: the feature controls on the beers command line.
     default and none with bilevel_lambda_probing=off.
 
 usage: check_feature_controls.py <beers> <instance-stem> <scratch-dir>
+                                 <beers-test-padm-node-freq>
+
+The node-PADM runs go through beers-test-padm-node-freq, the run of <beers>
+with node PADM at every K-th evaluated open node, with K = 1.
 """
 import re
 import subprocess
@@ -29,17 +33,19 @@ from pathlib import Path
 from beers_check_lib import environ_without
 
 solver, instance, scratch = sys.argv[1], sys.argv[2], Path(sys.argv[3])
+driver = sys.argv[4]
 scratch.mkdir(parents=True, exist_ok=True)
 BASE_ENV = environ_without(("BEERS_", "HIGHS_", "PADM_", "HBS_"))
 BASE_ENV["BEERS_DETERMINISTIC"] = "1"
 
 
-def run(args, env=None, code=0, verbose=True):
+def run(args, env=None, code=0, verbose=True, program=None):
+    # program: the command in place of <beers> (the driver and its K)
     full_env = dict(BASE_ENV)
     full_env.update(env or {})
     if verbose and "-V" not in args:
         args = [*args, "-V"]
-    p = subprocess.run([solver, "-i", instance, "-r", "lp-lp", "-j", "1",
+    p = subprocess.run([*(program or [solver]), "-i", instance, "-r", "lp-lp", "-j", "1",
                         "-t", "30", *args], env=full_env, text=True,
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     out = p.stdout + p.stderr
@@ -124,11 +130,12 @@ for args in (["--preset", "literature", "-o", "bilevel_complementarity_branching
 # account is the share q W of the solve's work alone: a low policy rate
 # makes W large enough in effort seconds for several node runs (one dry
 # run fires the dry-streak switch).
-padm_env = {"BEERS_TEST_PADM_NODE_FREQ": "1",
-            "BEERS_NODE_HEUR_DRY_MAX": "1", "BEERS_TICKS_PER_SEC": "2e5"}
+# Node PADM at every evaluated open node: the driver with K = 1.
+every_node = [driver, "1"]
+padm_env = {"BEERS_NODE_HEUR_DRY_MAX": "1", "BEERS_TICKS_PER_SEC": "2e5"}
 padm_args = ["--preset", "literature", "--no-builtin-root-heur"]
-quiet = run(padm_args, env=padm_env, verbose=False)
-verbose = run(padm_args + ["-V"], env=padm_env)
+quiet = run(padm_args, env=padm_env, verbose=False, program=every_node)
+verbose = run(padm_args + ["-V"], env=padm_env, program=every_node)
 assert "[padm-node] run " not in quiet, quiet
 assert re.search(r"\[padm-node\] run \d+: certified candidate", verbose), verbose
 # Force the built-in dry-streak switch to fire as well: its routine status

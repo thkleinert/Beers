@@ -104,12 +104,6 @@ No structural item is open.
 
 ## Tests (`beers/check`)
 
-- **`BEERS_TEST_PADM_NODE_FREQ` exists for three checkers.** It is read
-  only in `beers/app/command_line.cpp`, which hands it to the solve as
-  `Options::padm_node_freq`, the programmatic seam. Retiring the name means
-  rewriting `check_node_padm_budget.py`, `check_feature_controls.py` and
-  `check_node_hook_parallel.py`, which set it on runs of the executable, as
-  library test programs that set the option.
 - **The floor tests.** `beers_submip_call_starting_stopped` (`-j 4`) and
   `_j1` raise the memory at a guessed-cutoff call's start and hold the
   calling thread past one floor reading interval; the call must end at its

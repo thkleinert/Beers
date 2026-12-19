@@ -196,7 +196,6 @@ namespace util {
       {"BEERS_TEST_LP_VERIFY_CROSSCHECK", K::kTestProgram, "unset", 0, 0, false},
       {"BEERS_TEST_PADM_LANES_SEQUENTIAL", K::kSwitch, "off", 0, 0, false,
        kPerSolve},
-      {"BEERS_TEST_PADM_NODE_FREQ", K::kInteger, "50", 1, kIntMax, false},
       {"BEERS_TICKS_PER_SEC", K::kNumber, "2.1e8", 0, kInf, true,
        kPerSolve},
       {"BEERS_VERBOSE", K::kSwitch, "off", 0, 0, false},

@@ -10,8 +10,9 @@ kept) and the main thread replays them at the next sync
 hook saw only the node points of the serial phase before the workers
 existed.  BEERS_PADM_DEBUG prints one `[padm-node-debug] node query` line
 per node call of the hook, -V the `[node-hook]` counts of the deferral.
-BEERS_TEST_PADM_NODE_FREQ=1 publishes every evaluated open node.  Both
-modes run -r lp-lp.
+The runs go through beers-test-padm-node-freq with K = 1 (the executable's
+run with node PADM at every evaluated open node), so every evaluated open
+node is published.
 
   async    -j 2: the asynchronous tree, under a node limit.  Its pauses
            come with a buffered worker solution or the 5 s WALL heartbeat
@@ -42,7 +43,8 @@ modes run -r lp-lp.
 
 Each mode has a -j 1 control: node calls, and nothing deferred.
 
-usage: check_node_hook_parallel.py <async|barrier> <beers> <instance-root>
+usage: check_node_hook_parallel.py <async|barrier> <beers-test-padm-node-freq>
+                                   <instance-root>
 """
 import re
 import subprocess
@@ -51,10 +53,9 @@ from pathlib import Path
 
 from beers_check_lib import environ_without
 
-mode, solver, root = sys.argv[1], sys.argv[2], Path(sys.argv[3])
+mode, driver, root = sys.argv[1], sys.argv[2], Path(sys.argv[3])
 ENV = environ_without("BEERS_")
-ENV.update(BEERS_PADM_DEBUG="1", BEERS_TEST_PADM_NODE_FREQ="1",
-           BEERS_ALLOW_MIP_LP="1")
+ENV.update(BEERS_PADM_DEBUG="1", BEERS_ALLOW_MIP_LP="1")
 INSTANCE = {"async": ("benchmark-pure-integer/mod010-0.500000", "lp-lp"),
             "barrier": ("synthetic/synth_barrier_mkp", "mip-lp")}
 CAP = 16  # beers::mip::UserSolutionState::kMaxDeferredNodeQueries
@@ -69,7 +70,8 @@ FIELDS = ("buffered", "evicted", "replayed", "discarded", "unreplayed",
 def run(threads, *args, env=None, codes=(0, 3, 8)):
     # 3: the time limit, 8: the node limit
     instance, relax = INSTANCE[mode]
-    p = subprocess.run([solver, "-i", str(root / instance), "-r", relax,
+    # node PADM at every evaluated open node
+    p = subprocess.run([driver, "1", "-i", str(root / instance), "-r", relax,
                         "-j", str(threads), "-V", *args],
                        env=dict(ENV, **(env or {})), text=True,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

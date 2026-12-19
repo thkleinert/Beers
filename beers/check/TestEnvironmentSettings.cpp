@@ -69,9 +69,6 @@ void testKinds() {
           std::string("not an integer >= 0 '") + v + "'");
   check(accepts("BEERS_CUT_DIAG", "2") && !accepts("BEERS_CUT_DIAG", "3"),
         "BEERS_CUT_DIAG is a level from 0 to 2");
-  check(accepts("BEERS_TEST_PADM_NODE_FREQ", "1") &&
-            !accepts("BEERS_TEST_PADM_NODE_FREQ", "0"),
-        "BEERS_TEST_PADM_NODE_FREQ is >= 1");
   for (const char* v : {"0", "0.3", "1", "1e-3"})
     check(accepts("BEERS_BRANCH_LEVERAGE_FRAC", v), std::string("number '") + v + "'");
   for (const char* v : {"-0.1", "1.5", "nan", "inf", "abc", "", "0.3x", " 0.3",

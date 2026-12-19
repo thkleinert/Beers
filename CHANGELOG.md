@@ -935,6 +935,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   and passed through `ComplBranchPointLp::faceOptimum`, and setting the name
   stops the run. The test `beers_face_iteration_fallback` sets the limit to
   0 through that call. No change in behaviour at the default.
+- The environment variable `BEERS_TEST_PADM_NODE_FREQ`: the checkers that
+  ran node PADM at every evaluated open node run the test program
+  `beers-test-padm-node-freq`, the executable's steps (`run_main`,
+  `beers/app/run_main.cpp`) with `Options::padm_node_freq` set from its first
+  argument, and setting the name stops the run. No change in behaviour.
 - The environment variable `BEERS_LP_PERTURB_MAX_ROWS`: the row bound of
   the Beers LP entry perturbation is fixed at 5000 (`Config::perturbMaxRows`),
   and setting the name stops the run. Its ctest

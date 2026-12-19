@@ -191,6 +191,18 @@ beers_test(
             "--solver-arg=--preset" "--solver-arg=literature"
   ENVIRONMENT "BEERS_ROOT_PRIMAL_LOG=1;BEERS_DETERMINISTIC=1"
 )
+# The executable's run with node PADM at every K-th evaluated open node
+# (beers-test-padm-node-freq <K> <beers arguments>...): the checkers that
+# need node PADM from the first open node run it in place of beers.
+beers_test_executable(beers-test-padm-node-freq TestPadmNodeFreqDriver.cpp
+  "${PROJECT_SOURCE_DIR}/beers/app/run_main.cpp"
+  "${PROJECT_SOURCE_DIR}/beers/app/command_line.cpp"
+  "${PROJECT_SOURCE_DIR}/beers/app/solve_run.cpp"
+  "${PROJECT_SOURCE_DIR}/beers/app/presets.cpp"
+  "${PROJECT_SOURCE_DIR}/beers/app/TerminalFooter.cpp"
+  THREADS
+  INCLUDE_DIRECTORIES
+    "${PROJECT_SOURCE_DIR}/beers/app")
 # Node PADM stops on its WORK budget under BEERS_DETERMINISTIC
 # (check_node_padm_budget.py; docs/determinism.md, "Node-PADM work
 # budget").  neos-1337307_0_100's node-PADM 1st block refactorizes every
@@ -206,10 +218,12 @@ beers_test(
 #    it is a plain reproducibility check.
 beers_test(NAME beers_node_padm_work_budget
   COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_node_padm_budget.py"
-    budget "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}")
+    budget "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
+    "$<TARGET_FILE:beers-test-padm-node-freq>")
 beers_test(NAME beers_node_padm_load_independent
   COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_node_padm_budget.py"
     load "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
+    "$<TARGET_FILE:beers-test-padm-node-freq>"
   # It loads every CPU the process may use with busy threads; ctest runs
   # it alone, so no test that asserts a wall-clock budget runs beside it.
   RUN_SERIAL TIMING)
@@ -223,16 +237,19 @@ beers_test(NAME beers_node_padm_load_independent
 #    the same measure, and per-call wall limits on the persistent models.
 beers_test(NAME beers_padm_work_measure
   COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_node_padm_budget.py"
-    measure "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}")
+    measure "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
+    "$<TARGET_FILE:beers-test-padm-node-freq>")
 # mod010-0.500000's wide 1st PADM block: pricing-dominated solves are
 # charged their PRICE/CHUZC/CHUZR work, and a clamp between the factor
 # work and the full work stops the root 1st block.
 beers_test(NAME beers_padm_scan_work
   COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_node_padm_budget.py"
-    scan "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}")
+    scan "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
+    "$<TARGET_FILE:beers-test-padm-node-freq>")
 beers_test(NAME beers_padm_work_wall
   COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_node_padm_budget.py"
     wall "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
+    "$<TARGET_FILE:beers-test-padm-node-freq>"
   TIMING)
 # The serial root PADM tick-clamps every block solve at 1x the remaining
 # budget under BEERS_DETERMINISTIC (docs/determinism.md, "Root-PADM work
@@ -245,7 +262,8 @@ beers_test(NAME beers_padm_work_wall
 # rate the clamp must stop a run on its ticks.
 beers_test(NAME beers_padm_root_work_budget
   COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_node_padm_budget.py"
-    root "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}")
+    root "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
+    "$<TARGET_FILE:beers-test-padm-node-freq>")
 
 # Default search policies fire where they were measured to fire
 # (check_policy_gates.py): the root dense-cut rule refuses cuts
