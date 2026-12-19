@@ -458,7 +458,7 @@ set(highs_headers
     ../beers/bnb/CutSense.h
     ../beers/bnb/DebugSolution.h
     ../beers/bnb/VariableDomain.h
-    ../third_party/highs/highs/mip/HighsDomainChange.h
+    ../beers/bnb/DomainChange.h
     ../third_party/highs/highs/mip/HighsDynamicRowMatrix.h
     ../third_party/highs/highs/mip/HighsGFkSolve.h
     ../third_party/highs/highs/mip/HighsImplications.h

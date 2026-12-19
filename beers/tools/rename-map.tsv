@@ -320,3 +320,8 @@ file	beers/lp_data/SolverBilevelMembers.cpp	beers/lp_data/HighsBilevel.cpp
 file	beers/lp_data/SolverSimplexMembers.cpp	beers/lp_data/HighsSimplexSolve.cpp
 file	beers/presolve/PresolveMembers.h	beers/presolve/PresolverInternal.h
 token	BEERS_PRESOLVE_PRESOLVE_MEMBERS_H_	BEERS_PRESOLVE_PRESOLVER_INTERNAL_H_
+# The domain change type of HiGHS origin, the companion type of
+# VariableDomain, with its file and include guard.
+file	beers/forked/mip/HighsDomainChange.h	beers/forked/mip/DomainChange.h
+token	HighsDomainChange	DomainChange	strings
+token	HIGHS_DOMAIN_CHANGE_H_	BEERS_BNB_DOMAIN_CHANGE_H_

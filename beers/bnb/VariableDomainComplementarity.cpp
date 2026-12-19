@@ -414,10 +414,10 @@ bool VariableDomain::propagateComplementarity() {
     const double lam_scale = row_scale;
     if ((prop_mask & 4) &&
         col_lower_[lam] > feastol * std::max(1.0, 10.0 * lam_scale)) {
-      const HighsDomainChange rowChg =
+      const DomainChange rowChg =
           s_sign > 0
-              ? HighsDomainChange{bv, row, HighsBoundType::kLower, true}
-              : HighsDomainChange{bv, row, HighsBoundType::kUpper, true};
+              ? DomainChange{bv, row, HighsBoundType::kLower, true}
+              : DomainChange{bv, row, HighsBoundType::kUpper, true};
       changeBound(rowChg, Reason::unspecified());
       changed = true;
         ++row_fires;
