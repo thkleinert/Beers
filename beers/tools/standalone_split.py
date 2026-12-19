@@ -1344,7 +1344,9 @@ def read_rename_map(root, missing_ok=False):
         if (group, old) in seen:
             raise SplitError("%s: two rows for %s" % (RENAME_MAP, old))
         seen.add((group, old))
-        if (group, new) in news:
+        # Dir rows may merge two directories into one; two files that would
+        # land on one path stop the names command.
+        if kind != "dir" and (group, new) in news:
             raise SplitError("%s: two rows with the new value %s"
                              % (RENAME_MAP, new))
         news.add((group, new))
@@ -1845,23 +1847,27 @@ def cmd_names(root, args):
         if kind in ("file", "move"):
             if kind == "file":
                 # Through the move and dir rows: a file row may name the
-                # place before its directory moved.
+                # place before or after its directory moved.
                 olds = {old, rmap.relocate(old)}
-                new = rmap.relocate(new)
+                news = {new, rmap.relocate(new)}
             else:
-                olds = {old}
-            if olds & have and new in have:
+                olds, news = {old}, {new}
+            if olds & have and news & have:
                 raise SplitError("both %s and %s exist" % (old, new))
-            if not olds & have and new not in have:
+            if not olds & have and not news & have:
                 raise SplitError("neither %s nor %s exists" % (old, new))
         elif kind == "dir":
             if not any(p.startswith(old + "/") or p.startswith(new + "/")
                        for p in have):
                 raise SplitError("no file below %s or %s" % (old, new))
     moves = {p: nf[0] for p, nf in rmap.moves.items()}
+    landing = {}
     for p, n in sorted(moves.items()):
         if n in have:
             raise SplitError("%s moves to %s, which exists" % (p, n))
+        if n in landing:
+            raise SplitError("%s and %s both move to %s" % (landing[n], p, n))
+        landing[n] = p
     if args.apply_to:
         return cmd_apply_to(root, args, rmap, have)
     changed = []
@@ -2110,6 +2116,7 @@ SELFTEST_BAD_ROWS = (
     "include\ta.h\tb.h\ninclude\tb.h\tc.h\n",
     "dir\tbeers/p\tbeers/q\ndir\tbeers/q\tbeers/r\n",
     "dir\tbeers/s\tbeers/s/t\n",
+    "move\tbeers/a/X.h\tbeers/c/X.h\nmove\tbeers/b/X.h\tbeers/c/X.h\n",
 )
 
 SELFTEST_PATCH = (
@@ -2392,6 +2399,31 @@ def self_test():
                os.path.exists(os.path.join(root, "beers/newsub/Help.h")) and
                '#include "beers/newsub/Help.h"' in
                text("beers/newsub/Helper.cpp"))
+
+        # Two dir rows merging into one directory; a clash of file names.
+        # A file row applied before a dir row moves its directory stays
+        # valid.
+        put("beers/twoa/HighsOne.h", "")
+        put("beers/twob/Two.h", "")
+        run_git(root, "add", "beers/twoa", "beers/twob")
+        put(RENAME_MAP, text(RENAME_MAP) +
+            "file\tbeers/twoa/HighsOne.h\tbeers/twoa/One.h\n")
+        expect("a file row applied first", run("names")[0] == 0 and
+               "beers/twoa/One.h" in set(tracked(root)))
+        put(RENAME_MAP, text(RENAME_MAP) +
+            "dir\tbeers/twoa\tbeers/twoc\ndir\tbeers/twob\tbeers/twoc\n")
+        code, out = run("names")
+        expect("two dir rows merge two directories, after an applied file "
+               "row: " + out, code == 0 and
+               {"beers/twoc/One.h", "beers/twoc/Two.h"} <= set(tracked(root))
+               and run("names", "--check")[0] == 0)
+        put("beers/twoa/Same.h", "")
+        put("beers/twob/Same.h", "")
+        run_git(root, "add", "beers/twoa", "beers/twob")
+        code, out = run("names", "--check")
+        expect("two files moving to one path are refused: " + out,
+               code == 2 and "both move to" in out)
+        run_git(root, "rm", "-q", "-f", "beers/twoa/Same.h", "beers/twob/Same.h")
 
         # Bad rows.
         for bad in SELFTEST_BAD_ROWS:
