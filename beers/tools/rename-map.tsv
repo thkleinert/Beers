@@ -176,8 +176,8 @@ token	highs_mps_XXXXXX	beers_mps_XXXXXX	strings
 # interface of the Highs object beside them.  Highs.h, HighsLp.h and
 # HighsOptions.h keep their upstream spellings in the vendored block, which
 # reaches them through forwarding headers at their upstream paths, and in
-# the LP sequence driver, which also compiles against pristine HiGHS.
-move	beers/forked/Highs.h	beers/lp_data/Highs.h	outside=third_party/,outside=beers/check/LpSequenceDriver.cpp
+# the files of FORWARD_INCLUDE_ALLOWLIST in standalone_split.py.
+move	beers/forked/Highs.h	beers/lp_data/Highs.h	outside=third_party/
 move	beers/forked/lp_data/BeersSimplexSolver.cpp	beers/lp_data/BeersSimplexSolver.cpp
 move	beers/forked/lp_data/BeersSimplexSolver.h	beers/lp_data/BeersSimplexSolver.h
 move	beers/forked/lp_data/Highs.cpp	beers/lp_data/Highs.cpp

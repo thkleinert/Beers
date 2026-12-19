@@ -331,10 +331,10 @@ with the map applied, so it shows only the real changes; a file that differs
 from v1.15.1 by the map alone has no patch and is listed below the table.
 Generated from the map: the rows that change at least one vendored file.
 
-| kind | old name | new name | vendored files |
-|---|---|---|---:|
-| move | `beers/forked/presolve/HPresolve.h` | `beers/presolve/HPresolve.h` | 3 |
-| move | `beers/forked/presolve/HighsPostsolveStack.h` | `beers/presolve/HighsPostsolveStack.h` | 2 |
+| kind | old name | new name | flags | vendored files |
+|---|---|---|---|---:|
+| move | `beers/forked/presolve/HPresolve.h` | `beers/presolve/HPresolve.h` | - | 3 |
+| move | `beers/forked/presolve/HighsPostsolveStack.h` | `beers/presolve/HighsPostsolveStack.h` | - | 2 |
 
 Files verbatim up to the rename map (class R in the manifest):
 

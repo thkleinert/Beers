@@ -212,7 +212,18 @@ INCLUDE_ALLOWLIST = (
 # instead of the Beers header it forwards to: (file, forwarding header).  A
 # Beers file spells the Beers header; an entry here is a file that must
 # also compile against pristine HiGHS.
-FORWARD_INCLUDE_ALLOWLIST = ()
+FORWARD_INCLUDE_ALLOWLIST = (
+    # The LP sequence driver, built against pristine HiGHS as well.
+    ("beers/check/LpSequenceDriver.cpp", VENDOR + "/highs/Highs.h"),
+    # The install consumer that compiles upstream's spellings against the
+    # installed package.
+    ("beers/check/install_consumer/highs_spellings.cpp",
+     VENDOR + "/highs/Highs.h"),
+    ("beers/check/install_consumer/highs_spellings.cpp",
+     VENDOR + "/highs/lp_data/HighsLp.h"),
+    ("beers/check/install_consumer/highs_spellings.cpp",
+     VENDOR + "/highs/lp_data/HighsOptions.h"),
+)
 
 CXX_SUFFIXES = (".h", ".hh", ".hpp", ".c", ".cc", ".cpp")
 
