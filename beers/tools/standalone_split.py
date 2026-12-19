@@ -5,9 +5,10 @@
                        upstream's own layout: files that are verbatim or
                        carry a recorded patch, files from v1.16.0, upstream's
                        unit tests and instances.
-  beers/forked/        upstream files Beers owns, with their HiGHS class
-                       names, and the simplex interface and the cut helpers
-                       beside them.
+  beers/lp_data/,      upstream files Beers owns, with their HiGHS class
+  beers/presolve/,     names, at the destinations the manifest names, and
+  beers/forked/mip/    the simplex interface and the cut helpers beside
+                       them.
 
 Everything else Beers owns lives in beers/.  The split is one library: both
 blocks compile into libbeers together with beers/.
@@ -53,8 +54,8 @@ from upstream's layout to the split layout:
   vendored   git mv of the V, P and A files and of the W files already in
              upstream's directories to third_party/highs/, a copy of
              upstream's LICENSE.txt and AUTHORS beside them;
-  beers      git mv of the F and N files to beers/forked/ and of the B
-             files to beers/.
+  beers      git mv of the F and N files to their destinations
+             (beers/forked/ by default) and of the B files to beers/.
 
 Commands
   manifest [--check]        write the manifest (needs the v1.15.1 and
@@ -135,8 +136,8 @@ COPIES = {
 }
 
 # Upstream files Beers owns (see the module documentation for how they were
-# chosen).  They move to beers/forked/ with the path below highs/ kept, so
-# every include of them resolves unchanged.
+# chosen).  By default they move to beers/forked/ with the path below
+# highs/ kept; the manifest names the destination of each.
 FORKED_FILES = (
     "highs/Highs.h",
     "highs/lp_data/Highs.cpp",
@@ -332,7 +333,7 @@ MANIFEST_HEADER = (
     "patches), A from v1.16.0,\n"
     "#        W written for Beers and kept in the vendored block (a generic "
     "utility),\n"
-    "#        F upstream file Beers owns (beers/forked), N written for Beers "
+    "#        F upstream file Beers owns, N written for Beers "
     "beside the forked files, B build file\n"
     "# source\tdestination\tmove\tclass\tupstream\top\n")
 
@@ -696,7 +697,7 @@ every patched upstream file.
 | **Base** | HiGHS v1.15.1, `04024d701` (ERGO-Code/HiGHS, merge of PR #3127) |
 | **Last upstream sync** | `608932cfb`; every commit after it is fork work |
 | **Ports** | single fixes ported from later releases, recorded in [`PORTS.md`](PORTS.md) |
-| **Forked files** | the upstream files Beers changed most live in [`beers/forked/`](../../beers/forked) and are Beers code, not patches |
+| **Forked files** | the upstream files Beers changed most live in [`beers/lp_data/`](../../beers/lp_data), [`beers/presolve/`](../../beers/presolve) and [`beers/forked/mip/`](../../beers/forked/mip) and are Beers code, not patches |
 
 ```bash
 git diff 04024d701 HEAD      # the fork, exactly: the base is an ancestor of HEAD
@@ -720,11 +721,14 @@ solver sources), `check/` (upstream's unit tests and test instances), `extern/`
 `LICENSE.txt`, `THIRD_PARTY_NOTICES.md` and `Version.txt`.  It compiles into
 the one library together with `beers/`.
 
-The upstream files the fork changed most are Beers code under `beers/forked/`,
-with their HiGHS names, next to the simplex interface of the solver object
-(`beers/forked/lp_data/HighsSimplex.{h,cpp}` and `BeersSimplexSolver.{h,cpp}`)
+The upstream files the fork changed most are Beers code with their HiGHS
+names: the solver object with its options and model type in `beers/lp_data/`,
+presolve and the postsolve stack in `beers/presolve/`, and the MIP solver in
+`beers/forked/mip/`.  Next to them are the simplex interface of the solver
+object (`beers/lp_data/HighsSimplex.{h,cpp}` and `BeersSimplexSolver.{h,cpp}`)
 and the cut helpers that vendored, forked and Beers files include
-(`beers/forked/mip/CutSafety.{h,cpp}` and `CutSense.h`).
+(`beers/forked/mip/CutSafety.{h,cpp}` and `CutSense.h`).  The manifest names
+the place of each.
 
 | Where the explanations live | |
 |---|---|
@@ -776,10 +780,10 @@ into a check.
 ## The vendored block
 
 Every file here is verbatim v1.15.1, carries a patch recorded below, is a file
-or is a file of v1.16.0; the Beers-written headers vendored files include live
-in `beers/forked/`.  [`patches/`](patches) holds one
-unified diff per patched file, against the v1.15.1 file of the same upstream
-path.  The manifest [`beers/tools/split-manifest.tsv`](../../beers/tools/split-manifest.tsv)
+of v1.16.0 or is a forwarding header (listed below); the forked and
+Beers-written headers vendored files include live at the destinations the
+manifest names.  [`patches/`](patches) holds one unified diff per patched
+file, against the v1.15.1 file of the same upstream path.  The manifest [`beers/tools/split-manifest.tsv`](../../beers/tools/split-manifest.tsv)
 lists every file with its class.
 
 Regenerate this file and the patches after changing a vendored file:
@@ -819,9 +823,9 @@ branch has the split layout.  After each develop-to-ports merge:
 
 ## Includes of Beers headers
 
-A vendored file includes vendored headers and the forked headers of
-`beers/forked/`, never another `beers/` header, literally or through a relative
-path.  The exceptions, kept by the check:
+A vendored file includes vendored headers and the forked and Beers-written
+headers of the manifest (classes F and N), never another `beers/` header,
+literally or through a relative path.  The exceptions, kept by the check:
 
 """
 
