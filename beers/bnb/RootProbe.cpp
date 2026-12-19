@@ -33,7 +33,7 @@
 #include "parallel/HighsParallel.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 namespace {
 // LEVERAGE-PROMOTED BRANCHING (see RootProbe::promoteLeveragePairs): at most
@@ -268,7 +268,7 @@ void RootProbe::runParallelPass() {
     double lb = -kHighsInf;
     bool proved = false;
     // The side worker's LP work, added to W after the join.
-    beers::mip::LpWorkTally work;
+    beers::bnb::LpWorkTally work;
   };
   std::vector<ParWorker> workers(num_workers);
   // Per-solve iteration cap scaled by the worker count: a worker's LP is
@@ -600,5 +600,5 @@ void RootProbe::addDeferredSolutions() {
   }
 }
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers

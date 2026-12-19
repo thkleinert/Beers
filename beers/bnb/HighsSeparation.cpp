@@ -29,7 +29,7 @@
 #include "beers/bnb/SdCapBoundCuts.h"
 #include "beers/bnb/SeparationHelpers.h"
 
-using namespace beers::mip;
+using namespace beers::bnb;
 
 HighsSeparation::HighsSeparation(HighsMipWorker& mipworker)
     : mipworker_(mipworker) {
@@ -183,10 +183,10 @@ HighsInt HighsSeparation::separationRound(HighsDomain& propdomain,
     const bool improved =
         forceImproved || (lp->scaledOptimal(lp->getStatus()) &&
                           lp->getObjective() - cutuse_obj_before > tol);
-    beers::mip::SeparationDiagnostics* diag =
+    beers::bnb::SeparationDiagnostics* diag =
         lp->getMipSolver().separation_diagnostics_;
     if (diag && diag->round_depth.enabled && !lp->getMipSolver().submip) {
-      beers::mip::RoundDepthStat& dstat = diag->round_depth;
+      beers::bnb::RoundDepthStat& dstat = diag->round_depth;
       const int b = depthBucket(cur_node_depth_);
       ++dstat.rounds[b];
       if (improved) ++dstat.improving[b];
@@ -305,7 +305,7 @@ void HighsSeparation::separate(HighsDomain& propdomain) {
       lp->scaledOptimal(status) &&
       mipsolver.mipdata_->hasViolatedComplementarityPair(*lp);
 
-  beers::mip::SeparationDiagnostics* diag = mipsolver.separation_diagnostics_;
+  beers::bnb::SeparationDiagnostics* diag = mipsolver.separation_diagnostics_;
   const bool dstat_on =
       diag && diag->round_depth.enabled && !mipsolver.submip;
   long dstat_loop_rounds = 0;
@@ -361,7 +361,7 @@ void HighsSeparation::separate(HighsDomain& propdomain) {
   }
 
   if (dstat_on) {
-    beers::mip::RoundDepthStat& dstat = diag->round_depth;
+    beers::bnb::RoundDepthStat& dstat = diag->round_depth;
     ++dstat.calls;
     dstat.looprounds += dstat_loop_rounds;
     if (dstat_loop_rounds > 1) ++dstat.multi;

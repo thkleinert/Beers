@@ -13,8 +13,8 @@
  * columns it loosened at the last model load and the bounds buffers of the
  * column-bound edits.
  */
-#ifndef BEERS_MIP_FREE_SIDE_STATE_H_
-#define BEERS_MIP_FREE_SIDE_STATE_H_
+#ifndef BEERS_BNB_FREE_SIDE_STATE_H_
+#define BEERS_BNB_FREE_SIDE_STATE_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -23,7 +23,7 @@
 #include "util/HighsInt.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 struct FreeSideState {
   // Role of each model column in the complementarity pairs, for
@@ -56,7 +56,7 @@ struct FreeSideState {
   }
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
-#endif  // BEERS_MIP_FREE_SIDE_STATE_H_
+#endif  // BEERS_BNB_FREE_SIDE_STATE_H_

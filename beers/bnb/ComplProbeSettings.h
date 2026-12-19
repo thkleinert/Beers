@@ -11,13 +11,13 @@
  * per-solve iteration cap of a probe LP, the latched environment snapshot,
  * the probe LP census file and the probe's log switch.
  */
-#ifndef BEERS_MIP_COMPL_PROBE_SETTINGS_H_
-#define BEERS_MIP_COMPL_PROBE_SETTINGS_H_
+#ifndef BEERS_BNB_COMPL_PROBE_SETTINGS_H_
+#define BEERS_BNB_COMPL_PROBE_SETTINGS_H_
 
 #include <cstdio>
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // Per-solve simplex iteration cap of EVERY probe LP (serial, parallel
 // workers); the best of five measured values.
@@ -47,7 +47,7 @@ FILE* probeCensusFile();
 // root probe log lines ([compl-redcost], [compl-probe]).
 bool complRedcostLog();
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
-#endif  // BEERS_MIP_COMPL_PROBE_SETTINGS_H_
+#endif  // BEERS_BNB_COMPL_PROBE_SETTINGS_H_

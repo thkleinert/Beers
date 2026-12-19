@@ -11,8 +11,8 @@
 // steps of queryExternalSolution (the hook's call point, the published
 // relaxation points, the scope of the hook or callback invocation, the hook
 // invocation, the certified callback point and the report on a repaired
-// point).  The forked
-// beers/bnb/HighsMipSolverData.cpp keeps the upstream members.
+// point).  The members of HiGHS origin are in
+// beers/bnb/HighsMipSolverData.cpp.
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -29,8 +29,8 @@
 #include "beers/bnb/HighsMipSolverData.h"
 #include "beers/presolve/HighsPostsolveStack.h"
 
-using beers::mip::internalHeuristicCandidate;
-using beers::mip::reportCandidate;
+using beers::bnb::internalHeuristicCandidate;
+using beers::bnb::reportCandidate;
 
 void HighsMipSolverData::possiblyQueryExternalSolutionAtNode(
     const HighsInt depth, const std::vector<double>* node_point,
@@ -65,7 +65,7 @@ void HighsMipSolverData::possiblyQueryExternalSolutionAtNode(
     return;
   if (locked) {
     // Copied before taking the lock: the source is this worker's.
-    beers::mip::UserSolutionState::DeferredNodeQuery q{depth, *defer_src};
+    beers::bnb::UserSolutionState::DeferredNodeQuery q{depth, *defer_src};
     user_solutions_.deferNodeQuery(std::move(q));
     return;
   }
@@ -79,7 +79,7 @@ void HighsMipSolverData::possiblyQueryExternalSolutionAtNode(
 
 void HighsMipSolverData::runDeferredNodeQueries() {
   assert(!parallelLockActive());
-  std::deque<beers::mip::UserSolutionState::DeferredNodeQuery> pending =
+  std::deque<beers::bnb::UserSolutionState::DeferredNodeQuery> pending =
       user_solutions_.takeDeferredNodeQueries();
   if (pending.empty()) return;
   // Newest first: the queue holds at most kMaxDeferredNodeQueries points
@@ -419,7 +419,7 @@ void HighsMipSolverData::reportUserSolutionRepair(const bool added,
 }
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // Let the callback ask for the real verdict on a candidate while it can
 // still act on it (HighsCallbackInput::trySolution): without that, one
@@ -463,7 +463,7 @@ UserSolutionCallbackScope::~UserSolutionCallbackScope() {
     data_.counters_.user_solution_cb_node_time_ += dt;
 }
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 // queryExternalSolution's incumbent from the point the callback armed:
@@ -472,7 +472,7 @@ UserSolutionCallbackScope::~UserSolutionCallbackScope() {
 // solution source (the tree-table letter of a user bilevel heuristic set
 // on the way).  The certified point is user_solution_cert_.reduced.
 bool HighsMipSolverData::certifyCallbackSolution(
-    beers::mip::CallbackIncumbent& incumbent) {
+    beers::bnb::CallbackIncumbent& incumbent) {
   HighsCallback* callback = mipsolver.callback_;
   // The armed point still has to be certified -- but if the callback
   // already certified this very point through trySolution, the cached

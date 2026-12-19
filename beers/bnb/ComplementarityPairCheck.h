@@ -9,15 +9,15 @@
  * @brief The tolerance test of one complementarity pair in the original
  * space, shared by the feasibility checks of the MIP solver and its data.
  */
-#ifndef BEERS_MIP_COMPLEMENTARITY_PAIR_CHECK_H_
-#define BEERS_MIP_COMPLEMENTARITY_PAIR_CHECK_H_
+#ifndef BEERS_BNB_COMPLEMENTARITY_PAIR_CHECK_H_
+#define BEERS_BNB_COMPLEMENTARITY_PAIR_CHECK_H_
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // A pair's primal side: the residual of the column value or row activity
 // `value` from the pair's reference bound `bound` on its at_upper side (see
@@ -135,7 +135,7 @@ void forEachOriginalSpacePair(std::size_t num_col_pairs,
   }
 }
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
-#endif  // BEERS_MIP_COMPLEMENTARITY_PAIR_CHECK_H_
+#endif  // BEERS_BNB_COMPLEMENTARITY_PAIR_CHECK_H_

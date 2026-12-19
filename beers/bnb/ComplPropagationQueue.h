@@ -35,8 +35,8 @@
  * All state is per domain (worker-local domains propagate concurrently); the
  * immutable adjacency is shared across copies via shared_ptr.
  */
-#ifndef BEERS_MIP_COMPL_PROPAGATION_QUEUE_H_
-#define BEERS_MIP_COMPL_PROPAGATION_QUEUE_H_
+#ifndef BEERS_BNB_COMPL_PROPAGATION_QUEUE_H_
+#define BEERS_BNB_COMPL_PROPAGATION_QUEUE_H_
 
 #include <algorithm>
 #include <cstddef>
@@ -48,7 +48,7 @@
 #include "util/HighsInt.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 struct ComplPairAdjacency {
   // Signature of the pair data this adjacency was built from; checked on
@@ -186,7 +186,7 @@ struct ComplPropagationQueue {
   }
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
-#endif  // BEERS_MIP_COMPL_PROPAGATION_QUEUE_H_
+#endif  // BEERS_BNB_COMPL_PROPAGATION_QUEUE_H_

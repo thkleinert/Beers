@@ -7,11 +7,11 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/PropagationPreTests.h
  * @brief The per-entry pre-tests of row propagation that skip entries which
- * cannot yield an accepted bound change, shared by the forked
- * HighsDomain.cpp and the Beers domain members.
+ * cannot yield an accepted bound change, shared by HighsDomain.cpp and the
+ * Beers domain members.
  */
-#ifndef BEERS_MIP_PROPAGATION_PRE_TESTS_H_
-#define BEERS_MIP_PROPAGATION_PRE_TESTS_H_
+#ifndef BEERS_BNB_PROPAGATION_PRE_TESTS_H_
+#define BEERS_BNB_PROPAGATION_PRE_TESTS_H_
 
 #include <atomic>
 #include <cmath>
@@ -22,7 +22,7 @@
 #include "lp_data/HConst.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // The range pre-test of propagateRowUpper/Lower.  With
 // no infinite contribution, entry j of a row with slack S (rhs minus minimal
@@ -150,7 +150,7 @@ inline bool propRowInfEntryCannotTighten(bool upper, double side, double act,
   return c <= t - margin;
 }
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
-#endif  // BEERS_MIP_PROPAGATION_PRE_TESTS_H_
+#endif  // BEERS_BNB_PROPAGATION_PRE_TESTS_H_

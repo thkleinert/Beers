@@ -6,11 +6,11 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/MipLimits.h
- * @brief Beers stopping limits of the forked MIP solver data: the tree
+ * @brief Beers stopping limits of HighsMipSolverData: the tree
  * memory limit and the free-memory floor, with their latches.
  */
-#ifndef BEERS_MIP_MIP_LIMITS_H_
-#define BEERS_MIP_MIP_LIMITS_H_
+#ifndef BEERS_BNB_MIP_LIMITS_H_
+#define BEERS_BNB_MIP_LIMITS_H_
 
 #include <atomic>
 #include <cstdint>
@@ -20,7 +20,7 @@
 class HighsTimer;
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // The state of the memory stops and their latches.  The latch operations
 // are the methods below; HighsMipSolverData::memoryStop raises the stop with
@@ -96,7 +96,7 @@ struct MipLimits {
                               const HighsTimer& timer) const;
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
-#endif  // BEERS_MIP_MIP_LIMITS_H_
+#endif  // BEERS_BNB_MIP_LIMITS_H_

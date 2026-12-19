@@ -22,7 +22,7 @@
 #include "beers/bnb/HighsMipWorker.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 namespace {
 // A column-space refusal disables this separator for the WHOLE solve, so it
@@ -198,5 +198,5 @@ void SdCapBoundCuts::separateLpSolution(HighsLpRelaxation& lpRelaxation,
                  Z, lambda, (int)added);
 }
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers

@@ -6,11 +6,11 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/SeparationHelpers.h
- * @brief Free helpers of the forked separation: whether the generic MIP
+ * @brief Free helpers of HighsSeparation: whether the generic MIP
  * separators run, and the depth bucket of the depth statistics.
  */
-#ifndef BEERS_MIP_SEPARATION_HELPERS_H_
-#define BEERS_MIP_SEPARATION_HELPERS_H_
+#ifndef BEERS_BNB_SEPARATION_HELPERS_H_
+#define BEERS_BNB_SEPARATION_HELPERS_H_
 
 #include <atomic>
 #include <cstdlib>
@@ -18,7 +18,7 @@
 #include "beers/bnb/HighsMipSolver.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // Do the generic MIP separators (tableau, path aggregation, mod-k, implied
 // bounds, cliques) run on this model?  Always without complementarity pairs;
@@ -46,7 +46,7 @@ inline int depthBucket(HighsInt d) {
   return b;  // 1 -> depth 1, 2 -> 2..3, 3 -> 4..7, ...
 }
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
-#endif  // BEERS_MIP_SEPARATION_HELPERS_H_
+#endif  // BEERS_BNB_SEPARATION_HELPERS_H_

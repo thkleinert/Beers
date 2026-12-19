@@ -43,7 +43,7 @@
 #include "util/HighsSplay.h"
 #include "util/HighsUtils.h"
 
-using namespace beers::mip;
+using namespace beers::bnb;
 
 #define ENABLE_SPARSIFY_FOR_LP 0
 

@@ -45,7 +45,7 @@
 #include "beers/presolve/PresolveTiming.h"
 #include "beers/presolve/PresolveMembers.h"
 
-using namespace beers::mip;
+using namespace beers::bnb;
 
 namespace presolve {
 

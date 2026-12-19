@@ -6,8 +6,8 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Members of HighsLpRelaxation written for Beers: the face-canonical point
-// of the optimal face (the branching-point strategy's face LPs).  The forked
-// beers/bnb/HighsLpRelaxation.cpp keeps the upstream members.
+// of the optimal face (the branching-point strategy's face LPs).  The members
+// of HiGHS origin are in beers/bnb/HighsLpRelaxation.cpp.
 #include "beers/bnb/HighsLpRelaxation.h"
 
 #include <algorithm>

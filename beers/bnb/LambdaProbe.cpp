@@ -18,7 +18,7 @@
 #include "beers/bnb/HighsDomain.h"
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // BEERS_LAMBDA_PROBE_STATS: process totals of the probe's decisions, printed
 // at exit, with the wall time spent in lambdaProbeNode after the incremental
@@ -550,5 +550,5 @@ HighsInt lambdaProbeNode(const LambdaProbe& probe, const PairModelView& view,
   return nfix;
 }
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers

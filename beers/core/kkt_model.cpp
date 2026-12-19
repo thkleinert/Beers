@@ -30,7 +30,7 @@
 #include "beers/bnb/SdRootAggregate.h"
 #include "parallel/HighsParallel.h"
 
-using namespace beers::mip;
+using namespace beers::bnb;
 
 namespace
 {

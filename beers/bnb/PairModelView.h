@@ -15,8 +15,8 @@
  * HighsMipSolverData::pairModelView fills it from the solver; a test fills
  * it directly.  Valid while that data is not rebuilt.
  */
-#ifndef BEERS_MIP_PAIR_MODEL_VIEW_H_
-#define BEERS_MIP_PAIR_MODEL_VIEW_H_
+#ifndef BEERS_BNB_PAIR_MODEL_VIEW_H_
+#define BEERS_BNB_PAIR_MODEL_VIEW_H_
 
 #include <vector>
 
@@ -32,7 +32,7 @@ class HighsPostsolveStack;
 }
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 struct PairModelView {
   // The model the pairs and the row-wise matrix belong to (the presolved
@@ -62,7 +62,7 @@ struct PairModelView {
   }
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
-#endif  // BEERS_MIP_PAIR_MODEL_VIEW_H_
+#endif  // BEERS_BNB_PAIR_MODEL_VIEW_H_

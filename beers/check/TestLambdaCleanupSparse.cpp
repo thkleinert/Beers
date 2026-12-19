@@ -12,7 +12,7 @@
 #include "beers/bnb/HighsMipSolver.h"
 #include "beers/presolve/HighsPostsolveStack.h"
 
-using namespace beers::mip;
+using namespace beers::bnb;
 
 namespace {
 HighsLp model() {

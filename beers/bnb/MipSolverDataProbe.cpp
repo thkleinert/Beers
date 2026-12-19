@@ -9,8 +9,8 @@
 // probe (its entry, which runs a RootProbe, and the pass order, seed LP and
 // stall limit, the proofs it propagates) and the reduced-cost tightening of
 // pair sides, with the probe's constants, its side-thread guard and its
-// diagnostics.  The forked beers/bnb/HighsMipSolverData.cpp keeps the
-// upstream members.
+// diagnostics.  The members of HiGHS origin are in
+// beers/bnb/HighsMipSolverData.cpp.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -50,7 +50,7 @@
 #include "beers/presolve/HPresolve.h"
 #include "util/HighsIntegers.h"
 
-using namespace beers::mip;
+using namespace beers::bnb;
 
 thread_local bool tl_probe_side_thread = false;
 static std::atomic<int64_t> g_probe_side_thread_hits{0};
@@ -70,7 +70,7 @@ int64_t probeSideThreadHits() {
 }
 
 namespace beers {
-namespace mip {
+namespace bnb {
 FILE* probeCensusFile() {
   static FILE* f = [] {
     const char* path = lpProbeLogPath();
@@ -96,7 +96,7 @@ bool complRedcostLog() {
       beers::util::beers_env_on("BEERS_COMPL_REDCOST_LOG", false);
   return v;
 }
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 HighsInt HighsMipSolverData::complementarityRedcostTighten(

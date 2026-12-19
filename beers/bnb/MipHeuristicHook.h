@@ -33,8 +33,8 @@
  * candidates through HighsCallbackInput::trySolution (synchronous
  * certification) or setSolution, and the solver's acceptance gate decides.
  */
-#ifndef BEERS_MIP_MIP_HEURISTIC_HOOK_H_
-#define BEERS_MIP_MIP_HEURISTIC_HOOK_H_
+#ifndef BEERS_BNB_MIP_HEURISTIC_HOOK_H_
+#define BEERS_BNB_MIP_HEURISTIC_HOOK_H_
 
 #include <cstdint>
 #include <string>
@@ -194,4 +194,4 @@ class MipHeuristicHook {
                              HighsCallbackInput& data_in) = 0;
 };
 
-#endif  // BEERS_MIP_MIP_HEURISTIC_HOOK_H_
+#endif  // BEERS_BNB_MIP_HEURISTIC_HOOK_H_

@@ -7,8 +7,8 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Members of HighsMipWorker written for Beers: the search reset that keeps
 // or rebuilds the node relaxation, and the cap and price of a stock
-// heuristic call's sub-MIPs (beers::mip::StockHeuristicScope).  The forked
-// beers/bnb/HighsMipWorker.cpp keeps the upstream members.
+// heuristic call's sub-MIPs (beers::bnb::StockHeuristicScope).  The members
+// of HiGHS origin are in beers/bnb/HighsMipWorker.cpp.
 #include <algorithm>
 #include <memory>
 #include <utility>

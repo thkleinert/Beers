@@ -10,8 +10,8 @@
 // solve diagnostics, the complementarity check of the final solution in the
 // original space, the bilevel status rules, the unbounded-or-infeasible
 // decision, and the Beers sections of the solving report; and the free
-// helpers of beers/bnb/MipSolverHelpers.h.  The forked
-// beers/bnb/HighsMipSolver.cpp keeps the upstream members.
+// helpers of beers/bnb/MipSolverHelpers.h.  The members of HiGHS origin are
+// in beers/bnb/HighsMipSolver.cpp.
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -55,7 +55,7 @@
 #include "util/HighsCDouble.h"
 #include "util/HighsIntegers.h"
 
-using namespace beers::mip;
+using namespace beers::bnb;
 
 using std::fabs;
 
@@ -716,7 +716,7 @@ void HighsMipSolver::decideUnboundedOrInfeasible() {
 }
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 std::string bilevelStatusText(HighsModelStatus status) {
   if (status == HighsModelStatus::kObjectiveTarget)
@@ -803,7 +803,7 @@ std::string ReportRows::num(double v) {
   return std::string(b);
 }
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 // The solving report's line shapes.  On a bilevel run the report is the
@@ -1054,7 +1054,7 @@ void HighsMipSolver::reportNodeRelaxationRules(
 // the first root evaluation; -V adds the parts.
 void HighsMipSolver::reportSolveWork(const ReportRows& report) const {
   const double tps = beers::util::det_ticks_per_sec();
-  const beers::mip::SolveWorkParts w = mipdata_->solveWork();
+  const beers::bnb::SolveWorkParts w = mipdata_->solveWork();
   const double root_end = mipdata_->counters_.solve_work.root_end;
   char wk[160];
   if (root_end >= 0.0)

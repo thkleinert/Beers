@@ -9,8 +9,8 @@
  * @brief The complementarity root probe (RootProbe): the admission of a
  * root probe pass, the serial or parallel pass, and what is applied from it.
  */
-#ifndef BEERS_MIP_ROOT_PROBE_H_
-#define BEERS_MIP_ROOT_PROBE_H_
+#ifndef BEERS_BNB_ROOT_PROBE_H_
+#define BEERS_BNB_ROOT_PROBE_H_
 
 #include <atomic>
 #include <cstddef>
@@ -32,7 +32,7 @@ class HighsMipSolver;
 struct HighsMipSolverData;
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // One complementarity root probe (HighsMipSolverData::complementarityRootProbe;
 // mechanism and measurements in docs/compl_probe.md): tentatively force one
@@ -128,7 +128,7 @@ class RootProbe {
   bool proved_no_improvement = false;
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
-#endif  // BEERS_MIP_ROOT_PROBE_H_
+#endif  // BEERS_BNB_ROOT_PROBE_H_

@@ -30,8 +30,8 @@
  * traced.  Off unless the variable
  * names a file; LambdaCleanup::run calls in here only then.
  */
-#ifndef BEERS_MIP_LAMBDA_CLEANUP_TRACE_H_
-#define BEERS_MIP_LAMBDA_CLEANUP_TRACE_H_
+#ifndef BEERS_BNB_LAMBDA_CLEANUP_TRACE_H_
+#define BEERS_BNB_LAMBDA_CLEANUP_TRACE_H_
 
 #include <cstdint>
 #include <string>
@@ -43,7 +43,7 @@
 
 class BeersObjectLp;
 namespace beers {
-namespace mip {
+namespace bnb {
 
 struct ComplementarityPairValue;
 struct LambdaCleanupWorker;
@@ -105,7 +105,7 @@ class Call {
 
 }  // namespace lambda_cleanup_trace
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
 #endif

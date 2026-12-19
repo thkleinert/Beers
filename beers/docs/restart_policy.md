@@ -3,12 +3,12 @@
 Design rationale, experiment results, and decision records migrated from
 source comments (2026-08-14). Code keeps the contracts; this file keeps the why.
 
-The state of the policy is `beers::mip::PairRestartState`
+The state of the policy is `beers::bnb::PairRestartState`
 (`beers/bnb/PairRestartState.h`, the member `pair_restart_` of
 `HighsMipSolverData`, with the test whether the incumbent cutoff check
 applies); the decisions that read it are in
 `beers/bnb/MipSolverDataRestart.cpp`, and the restart check of the tree
-search (`beers::mip::PairRestartCheck`, `beers/bnb/PairRestartCheck.h`, owned
+search (`beers::bnb::PairRestartCheck`, `beers/bnb/PairRestartCheck.h`, owned
 by `TreeSearchDriver`) checks them, logs them and applies the decisions of
 the incumbent cutoff check.
 

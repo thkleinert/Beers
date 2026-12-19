@@ -11,8 +11,8 @@
  * it harvests (ProbeProof) and the decision bus of the parallel root pass
  * (ProbeShare).
  */
-#ifndef BEERS_MIP_PROBE_PASS_H_
-#define BEERS_MIP_PROBE_PASS_H_
+#ifndef BEERS_BNB_PROBE_PASS_H_
+#define BEERS_BNB_PROBE_PASS_H_
 
 #include <atomic>
 #include <cstddef>
@@ -33,7 +33,7 @@ class HighsMipSolver;
 struct HighsMipSolverData;
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // --- Probe by-products beyond fixings (root bound, dual proofs) ---
 // A dual proof harvested from a refuted probe LP: sum vals*x <= rhs, valid
@@ -607,7 +607,7 @@ class ProbePass {
   size_t seq_ii = 0;                 // sequential modes
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
-#endif  // BEERS_MIP_PROBE_PASS_H_
+#endif  // BEERS_BNB_PROBE_PASS_H_

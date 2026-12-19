@@ -22,7 +22,7 @@
 #include "mip/HighsRedcostFixing.h"
 #include "util/HighsCDouble.h"
 
-using namespace beers::mip;
+using namespace beers::bnb;
 
 namespace beers {
 
@@ -175,7 +175,7 @@ const NodeSolveOutcome& DefaultNodeRelaxation::evaluate(
   HighsLpRelaxation::Status status;
   {
     HighsLpRelaxation::PurposeScope trace_scope(
-        lp_, &beers::mip::LpSolvePurpose::tree_trace, request.tree_trace);
+        lp_, &beers::bnb::LpSolvePurpose::tree_trace, request.tree_trace);
     status = lp_->resolveLp(&localdom);
   }
   if (request.primal_tolerance > 0.0)
@@ -370,7 +370,7 @@ BranchingDuals DefaultNodeRelaxation::branchingDuals(
   if (!mipdata.mipsolver.options_mip_->bilevel_dual_cleanup || !lc.built)
     return duals;
   // Its LPs are the solve's own work when the joint LP's are.
-  beers::mip::LpWorkTally* tally = lp_->workTally();
+  beers::bnb::LpWorkTally* tally = lp_->workTally();
   cleanup_->attachWork(tally ? &tally->cleanup : nullptr);
   const LambdaCleanup::Result result =
       lc.run(mipdata.pairModelView(), request.localdom, request.point,

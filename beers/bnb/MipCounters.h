@@ -6,7 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/bnb/MipCounters.h
- * @brief Beers tallies of the forked MIP solver data that are only
+ * @brief Beers tallies of HighsMipSolverData that are only
  * incremented and reported: separator cut totals, worker busy time, root
  * timing, repair-LP counters, the addIncumbent profile, the SD template
  * remap's seconds, the
@@ -14,8 +14,8 @@
  * the leaf and node-rule counters, the complementarity separator
  * statistics and the accounts of the solve's own work.
  */
-#ifndef BEERS_MIP_MIP_COUNTERS_H_
-#define BEERS_MIP_MIP_COUNTERS_H_
+#ifndef BEERS_BNB_MIP_COUNTERS_H_
+#define BEERS_BNB_MIP_COUNTERS_H_
 
 #include <algorithm>
 #include <atomic>
@@ -38,7 +38,7 @@ struct HighsMipSolverData;
 class HighsMipWorker;
 
 namespace beers {
-namespace mip {
+namespace bnb {
 
 // Held once per HighsMipSolverData (its counters_).  No decision reads these
 // members; the solving report and the log lines do.  The atomic members are
@@ -329,7 +329,7 @@ class StockHeuristicScope {
   std::chrono::steady_clock::time_point t0_;
 };
 
-}  // namespace mip
+}  // namespace bnb
 }  // namespace beers
 
-#endif  // BEERS_MIP_MIP_COUNTERS_H_
+#endif  // BEERS_BNB_MIP_COUNTERS_H_
