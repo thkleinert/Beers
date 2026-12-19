@@ -6,7 +6,7 @@ the tree search guarantees when your relaxation offers less than the default.
 The interface lives in [`beers/node/node_relaxation.h`](../node/node_relaxation.h); its
 comments are the reference, and this page is the walkthrough. The default implementation is
 [`beers/node/default_node_relaxation.h`](../node/default_node_relaxation.h) (its body,
-which runs the MIP layer's lambda clean-up, is `beers/mip/default_node_relaxation.cpp`), the
+which runs the MIP layer's lambda clean-up, is `beers/bnb/default_node_relaxation.cpp`), the
 registry [`beers/node/node_relaxation_registry.{h,cpp}`](../node/node_relaxation_registry.h).
 
 ---

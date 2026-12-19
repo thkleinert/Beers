@@ -340,7 +340,7 @@ The whole-model sub-MIP under a cutoff guess between the dual bound and the incu
 #275) was removed with issue #559 ([measured_negatives.md](measured_negatives.md)).
 
 **Candidate one-opt** (`bilevel_candidate_one_opt`, `setupCandidateOneOpt`, `candidateOneOpt`,
-`beers/mip/RootPrimal.cpp`, issue #281). On the generalized-interdiction family each leader
+`beers/bnb/RootPrimal.cpp`, issue #281). On the generalized-interdiction family each leader
 row has its own binary that relaxes it (coefficient -1e5 in the row, objective cost 1e5), so the
 objective counts relaxed leader rows in units of 1e5 plus a fine part far below one unit. The
 incumbents keep the same set of relaxed rows; a point that relaxes one row of that set fewer is
@@ -631,7 +631,7 @@ PADM parameters of issue #433 except the clamp factor.
 (randomized rounding, shifting, ZI round, root reduced cost, RENS, RINS,
 feasibility pump, central rounding, feasibility jump) is admitted at its
 start and charged at its end
-like the bilevel engines (`StockHeuristicScope`, `beers/mip/MipCounters.h`;
+like the bilevel engines (`StockHeuristicScope`, `beers/bnb/MipCounters.h`;
 `MipHeuristicHook::admitHeuristic`, which also admits the CLNS ladder). Its
 point in hand is the incumbent against the dual bound at the call.
 
@@ -2325,7 +2325,7 @@ lane).  The other arms share the root dual overlay and a seeded dry window
 of 0.03; LEAN (the recommended configuration) runs a CLNS ladder budget of
 0.3 with the default lane dry floor 0.05, MID a CLNS budget of 0.4 and a
 root-LP dry-window floor of 0.1, FULL a CLNS budget of 0.5 and the same
-floor.  These parameters are fixed in `beers/mip/root_primal.hpp` now
+floor.  These parameters are fixed in `beers/bnb/root_primal.hpp` now
 (seeded dry window 0.03, root-LP dry floor 0.1, CLNS budget 1.0,
 `kHeurWallFactor` 5).  Wall ratios are
 common-solved sgeo(1) against a knobs-off run of the same binary,
@@ -2386,8 +2386,8 @@ regression (x1.028; the 1-10 s bin is x1.004).
 
 **Review pass (2026-09-26, branch rev2-design).**  One umbrella
 switch replaced the 13-knob configuration (values: the MID
-arm above; `beers/mip/root_primal.hpp`), settled A/B knobs became
-constants, and CLNS / the root overlay moved into `beers/mip/RootPrimal.cpp`
+arm above; `beers/bnb/root_primal.hpp`), settled A/B knobs became
+constants, and CLNS / the root overlay moved into `beers/bnb/RootPrimal.cpp`
 (knob table: `solver_options.md`).  Measured changes (M2, `-j 1`, 2 jobs,
 MID config, primal-lab `runs/rv-*`):
 

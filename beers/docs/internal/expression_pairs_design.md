@@ -294,7 +294,7 @@ propagation loop at `:2716`/`:2723`) is the node-level analogue of
   `lam.ub := 0`) and r2 (`lam.lb > feastol` ⇒ pin s at its reference bound),
   reading only the four member bounds (`:2971-3013`). Scale: Θ(#pairs) per
   round was the 1.43M-pair problem on supportcase19_0_100, solved by the
-  dirty-set CSR adjacency `ComplPairAdjacency` (`beers/mip/ComplPropagationQueue.h`):
+  dirty-set CSR adjacency `ComplPairAdjacency` (`beers/bnb/ComplPropagationQueue.h`):
   `doChangeBound` marks incident pairs, sweeps are bit-identical to the full
   pass (full-scan / dense-flag / min-heap incremental regimes at
   `:3015-3082`). O(#changed cols) per flush instead of O(#pairs), same

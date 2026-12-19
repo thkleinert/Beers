@@ -81,7 +81,7 @@ each model load it adds the growth of its `accountWork()` (`effort()` plus
 the object's IPX work, `Highs::cumulativeIpxWork`) since its last booking
 (`BeersObjectLp.cpp`, `bookWork`). Nothing is added per simplex iteration, and
 a read of W sums a handful of doubles (`HighsMipSolverData::solveWork`,
-`beers/mip/MipSolverDataWork.cpp`). A new LP and an LP copy start without an
+`beers/bnb/MipSolverDataWork.cpp`). A new LP and an LP copy start without an
 account, so an LP is in W only where its owner attaches it; the LP copies of
 the heuristics never are.
 

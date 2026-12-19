@@ -116,7 +116,7 @@ no optimum rather than merely not to crash.
 Every file Beers adds is under `beers/`, apart from the repository's meta files. Upstream HiGHS
 lives in `third_party/highs/`, in upstream's own layout: verbatim files, files with a recorded patch, and
 upstream's tests and instances. The HiGHS files Beers changed most are Beers code under
-`beers/lp_data/`, `beers/presolve/` and `beers/forked/mip/`, with their HiGHS names, because complementarity has to be understood by the MIP
+`beers/lp_data/`, `beers/presolve/` and `beers/bnb/`, with their HiGHS names, because complementarity has to be understood by the MIP
 layer itself; `VENDORED.md` also says which of Beers' changes to HiGHS code are bilevel-specific.
 The build is the top-level `CMakeLists.txt` with `cmake/`, `beers/CMakeLists.txt` (the library)
 and `beers/app/CMakeLists.txt`.
@@ -124,7 +124,7 @@ and `beers/app/CMakeLists.txt`.
 | Path | Contents |
 |---|---|
 | `beers/core/`, `beers/data/`, `beers/padm/` | The bilevel solver: instance loading, KKT reformulation, bilevel presolve, λ bounds, strong-duality machinery, heuristics, PADM. Its bodies compile into `libbeers` |
-| `beers/mip/` | Beers' own MIP-layer units: complementarity branching and cuts, λ-cleanup and λ-probe, the root aggregate, the root primal heuristics, the tree-search driver |
+| `beers/bnb/` | The branch-and-bound layer: the HiGHS MIP files Beers owns (complementarity propagation and branching hooks, pair remapping) with the cut helpers `CutSafety` and `CutSense`, and Beers' own MIP-layer units (complementarity branching and cuts, λ-cleanup and λ-probe, the root aggregate, the root primal heuristics, the tree-search driver) |
 | `beers/lp/` | Beers LP, the project's own dual simplex and the default simplex solver |
 | `beers/node/` | The node relaxation of the tree search |
 | `beers/lp_iface/`, `beers/util/` | The solver-neutral LP interface; small utilities |
@@ -132,7 +132,6 @@ and `beers/app/CMakeLists.txt`.
 | `beers/check/` | The bilevel test suite and its vendored instances |
 | `beers/docs/` | Specifications, subsystem designs, and the research record — including measured *negative* results |
 | `beers/examples/`, `beers/cmake/`, `beers/tools/` | The user-heuristic example; build helpers (version, pristine-LP reference); maintenance scripts |
-| `beers/forked/mip/` | HiGHS MIP files Beers owns: complementarity propagation and branching hooks, pair remapping; the cut helpers `CutSafety` and `CutSense` |
 | `beers/presolve/HPresolve.cpp` | The complementarity-aware presolve routines |
 | `beers/lp_data/BilevelAnnotations.h` | `BilevelAnnotations` — how bilevel structure reaches the solver (held by `HighsLp` in `beers/lp_data/HighsLp.h`) |
 | `third_party/highs/` | Upstream HiGHS 1.15.1, verbatim or with the patches recorded in `VENDORED.md` |
