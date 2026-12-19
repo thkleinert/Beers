@@ -465,8 +465,6 @@ Solver::setup_heuristics(const Options& options,
           padm_opts.root = features.bilevel_padm_root;
           padm_opts.mode = options.padm_mode();
           padm_opts.initial_penalty = options.padm_penalty();
-          padm_opts.time_limit      = options.padm_time_limit();
-          padm_opts.max_iteration   = options.padm_max_iteration();
           padm_opts.bnb_time_limit  = options.time_limit();
           padm_opts.threads         = configured_threads();
           padm_opts.node_freq =
@@ -789,7 +787,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
                 p += options.padm_penalty() == 0.0
                          ? std::string("scale-aware penalty")
                          : ("penalty " + std::to_string(options.padm_penalty()));
-                p += ", " + std::to_string((long long)options.padm_max_iteration())
+                p += ", " + std::to_string((long long)kRootPadmMaxIteration)
                      + " iters, primal seed";
               }
             beers::util::log_out() << lg::log_row("PADM", p);

@@ -33,6 +33,10 @@ namespace beers { namespace core {
   // 2nd model is exactly the dual block (row duals, lb duals, ub duals),
   // so both directions of the mapping are direct copies.
   // ---------------------------------------------------------------------
+  // ADM iteration limit of a root PADM run (serial run, lanes and stall
+  // rescue).
+  constexpr int kRootPadmMaxIteration = 200;
+
   // The PADM options the heuristics keep for the solve.
   struct PadmOptions
   {
@@ -42,8 +46,6 @@ namespace beers { namespace core {
     bool  root            = true;     //< root PADM runs (bilevel_padm_root)
     int   mode            = 1;        //< stopping mode: 1=first feasible, 2=partial minimum, 3=objective-cut rounds
     Real  initial_penalty = Real(0);  //< 0 => scale-aware default
-    Real  time_limit      = Real(0);  //< seconds; 0: the heuristic ledger decides (Options::padm_time_limit; no command-line flag sets it)
-    Count max_iteration   = Count(200);
     Count threads         = Count(1);
     int   node_freq       = 0;        //< re-run PADM every K-th open node (0 = no node PADM)
   };
