@@ -5,13 +5,11 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of BranchAndBound written for Beers: the run banner, the Beers
-// steps of a root phase (timing baseline, root work mark, log handover), the
-// solve diagnostics, the complementarity check of the final solution in the
-// original space, the bilevel status rules, the unbounded-or-infeasible
-// decision, and the Beers sections of the solving report; and the free
-// helpers of beers/bnb/BranchAndBoundHelpers.h.  The members of HiGHS origin are
-// in beers/bnb/BranchAndBound.cpp.
+// The reports of BranchAndBound: the run banner, the timing baseline and
+// the log handover of a root phase, the solve diagnostics and the Beers
+// sections of the solving report; and the free helpers of
+// beers/bnb/BranchAndBoundHelpers.h (the status text of a bilevel run, the
+// [root-timing] block, the line shapes of the solving report).
 #include <atomic>
 #include <chrono>
 #include <condition_variable>

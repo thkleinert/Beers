@@ -8,7 +8,7 @@
 /**@file beers/bnb/FreeSideState.h
  * @brief The state of an LP relaxation's free-side rule
  * (LpRelaxation::keepModelFreeSides, passDomainBoundsExactly,
- * changeColBounds, changeColBoundsRange; beers/bnb/LpRelaxationMembers.cpp):
+ * changeColBounds, changeColBoundsRange; beers/bnb/LpRelaxation.cpp):
  * the pair role of each model column, whether the rule is off, the count of
  * columns it loosened at the last model load and the bounds buffers of the
  * column-bound edits.

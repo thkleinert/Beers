@@ -5,11 +5,9 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of VariableDomain written for Beers: complementarity propagation and
-// its pair adjacency, row-bound changes, the clearing of the propagation
-// queues, the two-sided row scan and the anchored scans of long rows of
-// propagation, and the infeasibility test of an upper-bound change.  The
-// members of HiGHS origin are in beers/bnb/VariableDomain.cpp.
+// Members of VariableDomain for complementarity propagation: the pair
+// adjacency of the columns and the propagation of the complementarity
+// pairs.  The row members are in beers/bnb/VariableDomainRows.cpp.
 #include <algorithm>
 #include <atomic>
 #include <cassert>
