@@ -8,7 +8,10 @@
 // Forked from HiGHS 1.15.1 highs/mip/HighsSearch.cpp; modified for Beers.
 #include "beers/bnb/NodeSearch.h"
 
+#include <algorithm>
+#include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <numeric>
 
@@ -16,6 +19,7 @@
 #include "beers/util/feature_controls.h"
 #include "beers/bnb/LambdaCleanup.h"
 #include "beers/bnb/LambdaProbe.h"
+#include "beers/node/default_node_relaxation.h"
 #include "lp_data/HConst.h"
 #include "mip/HighsCutGeneration.h"
 #include "mip/HighsDomainChange.h"

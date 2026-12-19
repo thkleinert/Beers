@@ -8,7 +8,12 @@
 // Forked from HiGHS 1.15.1 highs/mip/HighsMipWorker.cpp; modified for Beers.
 #include "beers/bnb/TreeWorker.h"
 
+#include <algorithm>
+#include <memory>
+#include <utility>
+
 #include "beers/node/node_relaxation_registry.h"
+#include "beers/util/det_effort.hpp"
 #include "beers/bnb/BranchAndBoundData.h"
 #include "mip/MipTimer.h"
 

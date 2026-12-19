@@ -29,6 +29,7 @@
 #include "lp_data/HighsSolve.h"  // For useIpm()
 #include "simplex/SimplexConst.h"
 #include "beers/util/feature_controls.h"
+#include "beers/lp_iface/BeersHighsConversions.h"
 #include "beers/lp_iface/LpRequestDump.h"
 #include "parallel/HighsParallel.h"
 #include "mip/HighsCutPool.h"

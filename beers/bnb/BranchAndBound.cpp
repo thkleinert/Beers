@@ -11,6 +11,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstdio>
 #include <iomanip>
 #include <iostream>
 #include <memory>
@@ -26,6 +27,8 @@
 #include "lp_data/HighsModelUtils.h"
 #include "mip/HighsCliqueTable.h"
 #include "beers/bnb/ComplementarityBranching.h"
+#include "beers/bnb/ComplementarityPairCheck.h"
+#include "beers/bnb/LambdaCleanup.h"
 #include "beers/bnb/BranchAndBoundHelpers.h"
 #include "mip/HighsCutPool.h"
 #include "beers/bnb/VariableDomain.h"
