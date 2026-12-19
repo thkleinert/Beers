@@ -104,6 +104,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The table "HiGHS options added by the fork" of `solver_options.md` lists
+  every Beers option that is not a feature control, with type, default and
+  range (`TestFeatureControls docs` checks it against the option records),
+  and the website's Tap list shows it as a second list; the banner's
+  `Compl. cuts` row shows the cut frequency in use (it always said
+  `freq 1`, and frequency 0, which adds no cut separator, shows `off`).
 - The option `time_limit` is the limit of the whole bilevel run: `-o
   time_limit=X` (an options file, the C API's `beers_set_option`) limits the
   run like `-t X` and wins over `-t` and `beers_set_time_limit`; before, it

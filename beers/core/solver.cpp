@@ -813,11 +813,14 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
         {
           const bool root = compl_root_cuts_lane(resolved);
           const bool node = compl_node_cuts_lane(resolved);
+          // Frequency 0 adds no complementarity separator (HighsSeparation).
+          const HighsInt freq = resolved.bilevel_complementarity_cut_frequency;
           beers::util::log_out() << lg::log_row(
             "Compl. cuts",
-            compl_cuts_enabled(resolved)
+            compl_cuts_enabled(resolved) && freq > 0
                 ? (std::string(root ? "root" : "") + (root && node ? " + " : "")
-                   + (node ? "node" : "") + ", freq 1")
+                   + (node ? "node" : "") + ", freq "
+                   + std::to_string((long long)freq))
                 : "off");
         }
         // Root aggregation is the ONLY surviving SD cut mechanism.

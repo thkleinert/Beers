@@ -23,7 +23,10 @@
 //   docs     every control has one row, with its type, default and the
 //            names it replaces, in the feature-control table of
 //            solver_options.md, and that table names no other option; the
-//            list of removed variables after it is the registry's.
+//            list of removed variables after it is the registry's.  Every
+//            other bilevel_* option has one row, with its type, default and
+//            range, in the table "HiGHS options added by the fork", and that
+//            table names no other option.
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -481,6 +484,90 @@ static std::string joined(const std::set<std::string>& names) {
 // The rows of the "## Feature controls" table:
 //   | `name` | type | default | literature | replaces | ...
 // and the "**Removed, no replacement.** These N variables" paragraph.
+// The table "HiGHS options added by the fork" of solver_options.md: one row
+// per bilevel_* option record that is not a feature control, with its type,
+// default and range, and no other row.
+static std::string record_number(double v) {
+  if (v >= kHighsInf) return "inf";
+  if (v <= -kHighsInf) return "-inf";
+  std::ostringstream out;
+  out << v;
+  return out.str();
+}
+
+static void test_fork_options(const std::string& path) {
+  std::ifstream in(path);
+  check(bool(in), "cannot read " + path);
+  const std::regex row(
+      R"(^\|\s*`([a-z0-9_]+)`\s*\|\s*([^|]*?)\s*\|\s*`([^`]*)`\s*\|\s*([^|]*?)\s*\|)");
+  std::set<std::string> seen;
+  bool in_section = false;
+  const HighsOptions defaults;
+  std::string line;
+  while (std::getline(in, line)) {
+    if (line.rfind("## ", 0) == 0)
+      in_section = line == "## HiGHS options added by the fork";
+    std::smatch m;
+    if (!in_section || !std::regex_search(line, m, row)) continue;
+    const std::string name = m[1];
+    check(seen.insert(name).second, path + ": two rows for " + name);
+    const OptionRecord* record = nullptr;
+    for (const OptionRecord* r : defaults.records)
+      if (r->name == name) record = r;
+    check(record != nullptr, path + ": row for " + name + ", which is no option");
+    if (!record) continue;
+    check(beers::find_feature_control(name) == nullptr,
+          path + ": " + name + " is a feature control, its row belongs to "
+                 "the feature-control table");
+    std::string type, value, range = "--";
+    switch (record->type) {
+      case HighsOptionType::kBool:
+        type = "bool";
+        value = static_cast<const OptionRecordBool*>(record)->default_value
+                    ? "true" : "false";
+        break;
+      case HighsOptionType::kInt: {
+        const auto* r = static_cast<const OptionRecordInt*>(record);
+        type = "integer";
+        value = std::to_string((long long)r->default_value);
+        range = "[" + std::to_string((long long)r->lower_bound) + ", " +
+                (r->upper_bound >= kHighsIInf
+                     ? std::string("inf")
+                     : std::to_string((long long)r->upper_bound)) + "]";
+        break;
+      }
+      case HighsOptionType::kDouble: {
+        const auto* r = static_cast<const OptionRecordDouble*>(record);
+        type = "double";
+        value = record_number(r->default_value);
+        range = "[" + record_number(r->lower_bound) + ", " +
+                record_number(r->upper_bound) + "]";
+        break;
+      }
+      case HighsOptionType::kString: {
+        const auto* r = static_cast<const OptionRecordString*>(record);
+        type = "string";
+        value = r->default_value.empty() ? "\"\"" : r->default_value;
+        break;
+      }
+    }
+    check(m[2] == type, path + ": " + name + " has type '" + m[2].str() +
+                            "', the option is '" + type + "'");
+    check(m[3] == value, path + ": " + name + " has default '" + m[3].str() +
+                             "', the option has '" + value + "'");
+    check(m[4] == range, path + ": " + name + " has range '" + m[4].str() +
+                             "', the option has '" + range + "'");
+  }
+  for (const OptionRecord* r : defaults.records)
+    if (r->name.rfind("bilevel_", 0) == 0 &&
+        beers::find_feature_control(r->name) == nullptr)
+      check(seen.count(r->name) == 1,
+            path + ": no row for the option " + r->name +
+                " in \"HiGHS options added by the fork\"");
+  std::cout << "docs: " << seen.size()
+            << " rows of the options added by the fork OK\n";
+}
+
 static void test_docs(const std::string& path) {
   std::ifstream in(path);
   check(bool(in), "cannot read " + path);
@@ -554,6 +641,7 @@ static void test_docs(const std::string& path) {
           path + ": no row for the option " + std::string(c.name));
   std::cout << "docs: " << seen.size()
             << " rows and the removed list OK\n";
+  test_fork_options(path);
 }
 
 int main(int argc, char** argv) {

@@ -1,6 +1,7 @@
 ---
 import Base from "../layouts/Base.astro";
 import options from "../generated/options.json";
+import settings from "../generated/settings.json";
 import { taps, groups } from "../data/taps.js";
 import { flags, exitCodes, tapQuickStart } from "../data/site.js";
 
@@ -13,7 +14,7 @@ const rows = options.map((o) => ({
 const used = groups.filter((g) => rows.some((r) => r.group === g));
 rows.sort((a, b) => used.indexOf(a.group) - used.indexOf(b.group));
 ---
-<Base title="Tap list: solver options, flags and exit codes" description="Every Beers feature switch with its default, and its value in the literature preset. Presets, command-line flags and exit codes.">
+<Base title="Tap list: solver options, flags and exit codes" description="Every Beers feature switch with its default, and its value in the literature preset; the other Beers options; presets, command-line flags and exit codes.">
   <section class="page">
     <div class="wrap stack">
       <div class="sec-head">
@@ -86,6 +87,14 @@ beers -i inst --preset literature -C root</pre>
           ))}
         </div>
         <p class="empty" id="tapsEmpty" hidden>Nothing on tap matches that.</p>
+      </div>
+
+      <div id="measures">
+        <div class="sec-head"><h2>Measures</h2><p class="note">The other Beers options: numbers, names and the verbose log, set the same way with <code>-o name=value</code>. Generated from the same file.</p></div>
+        <div class="tablewrap"><table>
+          <thead><tr><th>Option</th><th>Type</th><th>Default</th><th>Range</th><th>Does</th></tr></thead>
+          <tbody>{settings.map((s) => <tr><td><code>{s.name}</code></td><td>{s.type}</td><td><code>{s.default}</code></td><td>{s.range && <code>{s.range}</code>}</td><td>{s.summary}</td></tr>)}</tbody>
+        </table></div>
       </div>
 
       <div id="exit-codes">

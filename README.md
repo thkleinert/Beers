@@ -70,7 +70,9 @@ version (from the `beers-vX.Y.Z` and `beers-vX.Y.Z-rcN` git tags, falling back t
 
 Every feature switch is a solver option named `bilevel_<feature>`, set with `-o name=value`,
 an `--options-file` or a `--preset`; they are documented with their defaults and measured
-evidence in [`beers/docs/solver_options.md`](beers/docs/solver_options.md).
+evidence in [`beers/docs/solver_options.md`](beers/docs/solver_options.md); the other Beers
+options (numbers, names, the verbose log) are in its table "HiGHS options added by the fork",
+and the website's [Tap list](https://beers-solver.com/tap-list/) shows both lists.
 The solver reads 83 `BEERS_*` environment variables: 65 diagnostics and reports, 14 settings
 (the determinism controls, heuristic budgets and a few search numbers and one Beers LP size bound) and 4 test
 hooks; the test programs read 22 more. The verbosity of a run is the option `bilevel_verbose`

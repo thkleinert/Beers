@@ -2,7 +2,9 @@
 //
 //   1. Parses the feature-control table of beers/docs/solver_options.md into
 //      src/generated/options.json and checks that every curated note in
-//      src/data/taps.js still names an existing option.
+//      src/data/taps.js still names an existing option; parses its table of
+//      the other Beers options ("HiGHS options added by the fork") into
+//      src/generated/settings.json.
 //   2. Checks the hand-written exit codes and flags of src/data/site.js against
 //      the executable's sources: the live exit codes of the BeersExitCode enum
 //      (beers/app/run_steps.h), and each flag and its default in the --help text
@@ -105,6 +107,33 @@ const drift = [...new Set([...Object.keys(preset), ...Object.keys(column)])]
   .map((n) => `${n} (presets.cpp ${preset[n] ?? "unset"}, solver_options.md ${column[n] ?? "unset"})`);
 if (drift.length) throw new Error(`literature preset and solver_options.md disagree: ${drift.join("; ")}`);
 writeFileSync(join(gen, "options.json"), JSON.stringify(options, null, 1));
+
+// The other Beers options (numbers, strings, the verbose log): the table
+// "HiGHS options added by the fork", which TestFeatureControls checks
+// against the option records.
+{
+  const head = "\n## HiGHS options added by the fork";
+  const at = doc.indexOf(head);
+  if (at < 0) throw new Error("solver_options.md: no '## HiGHS options added by the fork' section");
+  const stop = doc.indexOf("\n## ", at + 5);
+  const table = doc.slice(at, stop < 0 ? undefined : stop);
+  const settings = [];
+  for (const line of table.split("\n")) {
+    if (!line.startsWith("| `bilevel_")) continue;
+    const cells = splitRow(line);
+    if (cells.length < 5) throw new Error(`solver_options.md: short row: ${line.slice(0, 80)}`);
+    const [name, type, def, range] = cells.map(plain);
+    settings.push({
+      name,
+      type,
+      default: def,
+      range: /^[–-]+$/.test(range) ? null : range,
+      summary: firstSentence(plain(cells[cells.length - 1])),
+    });
+  }
+  if (settings.length < 5) throw new Error(`solver_options.md: parsed only ${settings.length} other options`);
+  writeFileSync(join(gen, "settings.json"), JSON.stringify(settings, null, 1));
+}
 
 /* ---------- 2. exit codes and flags ---------- */
 // The Tap list's flag and exit-code tables are hand-written; the solver's source is the truth:
