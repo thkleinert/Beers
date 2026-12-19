@@ -46,7 +46,7 @@ solver.solve(options);
 
 **Node cadence.** The MIP publishes a node LP point every K-th evaluated open node
 (the node query frequency, `Highs::setMipNodeQueryFrequency`). *Built-in cadence:* when the built-in node engines are on
-(`padm_node_freq` > 0 with PADM or node rounding on), K = `padm_node_freq` and `node_freq`
+(`bilevel_padm_node` on, with PADM or node rounding on), K = `bilevel_padm_node_frequency` and `node_freq`
 counts those publications -- the heuristic fires on every `node_freq`-th one. *User cadence:*
 otherwise the kNode user heuristics own it: K = the smallest `node_freq` among them, and
 `node_freq` counts evaluated open nodes -- each heuristic fires once at least `node_freq`
@@ -624,7 +624,7 @@ The root pass's own stop between engines is the `-t` wall deadline only.
 **What stays outside.** The root lambda overlay keeps its own clamp and
 books nothing. Kept as before: the polish's cap, DVS's dry windows and its
 root-LP-cost skip, CLNS's 100 dry nodes and node limit, PADM's progress
-probe, `padm_node_freq`, the node dry-streak latch, and the per-block-type
+probe, `bilevel_padm_node_frequency`, the node dry-streak latch, and the per-block-type
 PADM parameters of issue #433 except the clamp factor.
 
 **Stock heuristics** (issue #559). Every call of a stock HiGHS heuristic

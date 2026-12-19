@@ -81,7 +81,8 @@ beers::core::Options cadenceOptions(int padm_freq) {
   beers::core::Options options;
   options.time_limit(60).threads(1);
   if (padm_freq > 0)
-    options.padm_node_freq(padm_freq);
+    options.add_highs_option("bilevel_padm_node_frequency",
+                             std::to_string(padm_freq));
   else
     options.add_highs_option("bilevel_padm_node", "off");
   return options;
