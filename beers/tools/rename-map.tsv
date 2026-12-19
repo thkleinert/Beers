@@ -109,7 +109,7 @@ token	HighsLambdaProbe	LambdaProbe
 token	HighsRelaxedStat	RelaxedStat
 token	HighsSdCapBoundCuts	SdCapBoundCuts
 token	HighsTreeSearchDriver	TreeSearchDriver
-# Beers types nested in HighsLp (beers/forked/lp_data/HighsLp.h).
+# Beers types nested in HighsLp (beers/lp_data/HighsLp.h).
 token	HighsBilevelAnnotations	BilevelAnnotations
 token	HighsBilevelPrepTime	BilevelPrepTime
 token	HighsBilevelFollowerObjective	BilevelFollowerObjective

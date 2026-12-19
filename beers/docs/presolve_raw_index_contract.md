@@ -232,7 +232,7 @@ Commit `1dbcac2b3` closed the immediate exposure while the branch still existed:
 * `beers/forked/mip/HighsMipSolverData.cpp` — `remapCapBoundLinks()`,
   `remapProductTriples()`, `remapSdTemplate()`, `remapComplementarityPairs()`,
   `seedCutPool()`, and the `runMipPresolve()` call site.
-* `beers/forked/presolve/HighsPostsolveStack.h` — `getOrigColsIndex()`,
+* `beers/presolve/HighsPostsolveStack.h` — `getOrigColsIndex()`,
   `origColTransformed()`, `buildAffinePrimalMap()`.
 * `beers/mip/SdCapBoundCuts.cpp`, `beers/forked/mip/HighsDomain.cpp` —
   consumer-side guards.
@@ -245,7 +245,7 @@ Commit `1dbcac2b3` closed the immediate exposure while the branch still existed:
 
 # presolve_raw_index_contract narrative moved from core lp_data source comments
 
-## Bilevel annotations struct: migration history (from beers/forked/lp_data/HighsLp.h, BilevelAnnotations)
+## Bilevel annotations struct: migration history (from beers/lp_data/HighsLp.h, BilevelAnnotations)
 
 The migration into the bilevel annotations struct is COMPLETE.
 complementarity_pairs_, complementarity_row_pairs_, product_triples_ and
@@ -257,7 +257,7 @@ scalar a remap forgot to copy, and annotations riding into a sub-MIP because
 one clear site listed three names out of four.  They are now `pairs`,
 `row_pairs`, `product` and `sd_template`.
 
-## product mapped_generation: why the diagnostic field exists (from beers/forked/lp_data/HighsLp.h, HighsProductTripleData)
+## product mapped_generation: why the diagnostic field exists (from beers/lp_data/HighsLp.h, HighsProductTripleData)
 
 Unlike sd_capbound's identically-named field, no consumer gates on the product
 links' mapped_generation, because neither product-link consumer caches

@@ -1,7 +1,7 @@
 # Simplex interface inside the `Highs` object
 
 A `Highs` object reaches its simplex solver through one abstract class,
-`BeersSimplexSolver` (`beers/forked/lp_data/BeersSimplexSolver.h`), the solve
+`BeersSimplexSolver` (`beers/lp_data/BeersSimplexSolver.h`), the solve
 interface, and through the retained-state interface
 `BeersSimplexRetainedState` in the same header when the solver keeps
 retained states (`BeersSimplexSolver::retained()`, [Without retained
@@ -23,19 +23,19 @@ there is no LP interface above the object any more.
 
 | class | file | role |
 |---|---|---|
-| `BeersSimplexSolver` | `beers/forked/lp_data/BeersSimplexSolver.h` | abstract solve interface, non-copyable, which every implementation answers: what it keeps between solves and the calls on it (`clear`, `invalidate`, the model edit hooks, basis and factor, the saved iterate and the dual edge weights, the retained-data checks), the solves, the answer and its lazy export, `bind`, `setLpName`, the pivot threshold, the ray records, work clocks and statistics, and `retained()`; the object holds its simplex solver as this class |
+| `BeersSimplexSolver` | `beers/lp_data/BeersSimplexSolver.h` | abstract solve interface, non-copyable, which every implementation answers: what it keeps between solves and the calls on it (`clear`, `invalidate`, the model edit hooks, basis and factor, the saved iterate and the dual edge weights, the retained-data checks), the solves, the answer and its lazy export, `bind`, `setLpName`, the pivot threshold, the ray records, work clocks and statistics, and `retained()`; the object holds its simplex solver as this class |
 | `BeersSimplexRetainedState` | same | abstract retained-state interface, non-copyable, without default answers: the retained states (basis tags and offers, kept starts, the saved-iterate slot, shared LP data, their memory), the own basis form, the services answered from a retained state (dense rows of `B^-1`, reduced rows and columns) and the own paths for hinted requests (`setClass`, hints, the answer note and vectors, the deferred dual export). `BeersSimplex` implements it and returns itself from `retained()`; the built-in does not, and returns `nullptr` |
 | `BeersSimplexSolveKind` | same | what a solve is for, as the object knows it at the call site |
-| `HighsSimplex` | `beers/forked/lp_data/HighsSimplex.{h,cpp}` | the built-in simplex (`HEkk`, `solveLpSimplex`) behind the interface |
+| `HighsSimplex` | `beers/lp_data/HighsSimplex.{h,cpp}` | the built-in simplex (`HEkk`, `solveLpSimplex`) behind the interface |
 | `BeersSimplex` | `beers/lp_iface/BeersSimplex.{h,cpp}`, `BeersSimplexServices.cpp` | the Beers LP engine (`beers/lp`) behind the interface: the translating adapter between the object's types and the engine's neutral ones; it delegates each service to one of its two parts |
 | own-engine part | `beers/lp_iface/BeersSimplexOwnEngine.{h,cpp}` | `BeersSimplexOwnEngine`: the engine implementation's own `DualSimplex` over the object's LP: `solve(kind)`, the direct path of `resolve` and its held answer, basis installs and repairs, the edit log, reloads and appended rows, the services of its own factor, the saved iterate, the work clocks and the statistics record |
 | routes-host part | `beers/lp_iface/BeersSimplexRoutesHost.{h,cpp}` | `BeersSimplexRoutesHost`: the routes (`BeersLpRoutes`) over the object: their host (`BeersSimplexRoutesHost::Host`), the hinted requests and the host's own solve of a request they leave, the edits as the routes follow them, the basis store and offers, the routes' answer as pending parts, the services of their live state and the retained states |
 | engine conventions | `beers/lp_iface/LpEngineConventions.h` | the conventions both parts serve, in neutral types: an engine variable's basis status (a fixed nonbasic one by the sign of its dual), the sign of the logical column, `||B||_1` and the two forms of the basis condition (the own engine's by solves with `B`, Hager's estimate unless exact; the routes' exact one from every row of `B^-1`); read by the own-engine part and the routes' engine state (`BeersLpNodeState`) |
 | conversions | `beers/lp_iface/BeersHighsConversions.{h,cpp}` | the model, basis, basis-status and sense conversions between the object's types and the neutral ones of `beers/lp/LpTypes.h`, and the three maps of the engine's and the routes' statuses to the object's model status (they differ, see the header), used by `BeersSimplex`, `BeersObjectLp`, the request dump and the replay tool `beers/check/BeersLpReplay.cpp` (its model conversion from the object's LP is its own); its header states the basis-status value correspondence as `static_assert`s |
-| `BeersSimplexFactory` | `beers/forked/lp_data/BeersSimplexSolver.{h,cpp}` | the factory hook through which the object builds a `BeersSimplex` without naming an engine header; it holds `createBeersSimplex` from the start of the program |
+| `BeersSimplexFactory` | `beers/lp_data/BeersSimplexSolver.{h,cpp}` | the factory hook through which the object builds a `BeersSimplex` without naming an engine header; it holds `createBeersSimplex` from the start of the program |
 
 The interface and its types carry the Beers name, while
-the files sit in `beers/forked/lp_data/` because they speak the object's types
+the files sit in `beers/lp_data/` because they speak the object's types
 and `Highs.h` includes the interface. The built-in HiGHS simplex
 behind it is `HighsSimplex`; the engine's implementation is `BeersSimplex`.
 
@@ -699,17 +699,17 @@ compare). On a switch the current implementation first exports what it
 still holds back and is cleared; the new one starts without retained data.
 The object's own state (model, basis, solution, info) is kept.
 
-**Layering.** Neither `beers/forked/` nor the vendored `third_party/highs/` names an engine
-header. The interface header declares the engine's factory
+**Layering.** Neither the forked files (in `beers/lp_data/`, `beers/presolve/` and `beers/forked/mip/`)
+nor the vendored `third_party/highs/` names an engine header. The interface header declares the engine's factory
 `createBeersSimplex`, which the engine layer defines
 (`beers/lp_iface/BeersSimplex.cpp`), and the hook `setBeersSimplexFactory` /
 `beersSimplexFactory` (`BeersSimplexFactory`, a plain function pointer,
-`beers/forked/lp_data/BeersSimplexSolver.cpp`). The hook is
+`beers/lp_data/BeersSimplexSolver.cpp`). The hook is
 constant-initialised with `createBeersSimplex`: it holds before any code
 runs, so no solve can run before the engine is there, and since the hook's
 translation unit names the factory, every link that has the solver object
 has the engine, a static one included. So the engine layer depends on the
-interface, the solver object (`beers/forked/`) on the interface's
+interface, the solver object (`beers/lp_data/`) on the interface's
 declaration of the factory only. A test may set another factory or none.
 Without a factory `beers-lp` builds
 `BeersSimplexUnregistered`: every solve and basis install fails with
