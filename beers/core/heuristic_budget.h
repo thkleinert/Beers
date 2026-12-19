@@ -14,6 +14,7 @@
 #define BEERS_HEURISTIC_BUDGET_H 1
 
 #include <chrono>
+#include <mutex>
 
 #include "lp_data/HighsCallback.h"
 
@@ -39,10 +40,15 @@ namespace beers { namespace core {
   //      the root spent (root heuristics off, the user ledger).
   // A call is admitted at its start (admit) and charged at its end
   // (charge); nothing pauses or resumes.  Design: docs/heuristics.md, "The
-  // heuristic ledger".
+  // heuristic ledger".  Thread-safe: at -j >= 2 the stock heuristics of the
+  // tree workers are admitted and charged while the bilevel engines draw
+  // the same ledger on the solving thread, so every member takes the lock.
   struct HeuristicLedger
   {
       using Real = double;
+      HeuristicLedger() = default;
+      HeuristicLedger(const HeuristicLedger& o) { *this = o; }
+      HeuristicLedger& operator=(const HeuristicLedger& o);
       enum class Account { kP = 0, kN = 1 };
 
       // The rule's constants (one value each, no option).
@@ -62,16 +68,19 @@ namespace beers { namespace core {
       };
 
       // The last W handed over (effort seconds).
-      void note_work(Real w) { if (w > work_) work_ = w; }
-      Real work() const { return work_; }
+      void note_work(Real w)
+      { std::lock_guard<std::mutex> lk(mu_); if (w > work_) work_ = w; }
+      Real work() const
+      { std::lock_guard<std::mutex> lk(mu_); return work_; }
       // The end of the first root evaluation: the root's P spend is
       // recorded and the tree's allowance takes over.  Once per solve.
       void end_root();
-      bool in_tree() const { return tree_; }
+      bool in_tree() const
+      { std::lock_guard<std::mutex> lk(mu_); return tree_; }
 
       Real allowance(Account a) const;
       Real spent(Account a) const
-      { return a == Account::kP ? p_spent_ : n_spent_; }
+      { std::lock_guard<std::mutex> lk(mu_); return spent_(a); }
       Real left(Account a) const;
 
       // Admission of a call with `point_in_hand`, its minimum F to start
@@ -87,15 +96,26 @@ namespace beers { namespace core {
 
       // Root-end snapshot for the report: allowance, spent, left per
       // account (-1: the root has not ended).
-      Real p_spent_at_root_end() const { return p_root_spent_; }
-      Real n_spent_at_root_end() const { return n_root_spent_; }
-      Real w_at_root_end() const { return w_root_; }
+      Real p_spent_at_root_end() const
+      { std::lock_guard<std::mutex> lk(mu_); return p_root_spent_; }
+      Real n_spent_at_root_end() const
+      { std::lock_guard<std::mutex> lk(mu_); return n_root_spent_; }
+      Real w_at_root_end() const
+      { std::lock_guard<std::mutex> lk(mu_); return w_root_; }
       Real allowance_at_root_end(Account a) const;
       // The root's N spend above N that the tree does not count (left(kN)
       // is max(0, allowance - spent + this)); 0 until the root ends.
-      Real n_forgiven() const { return n_root_excess_; }
+      Real n_forgiven() const
+      { std::lock_guard<std::mutex> lk(mu_); return n_root_excess_; }
 
     private:
+      // The bodies, with the lock held.
+      Real spent_(Account a) const
+      { return a == Account::kP ? p_spent_ : n_spent_; }
+      Real allowance_(Account a) const;
+      Real left_(Account a) const;
+
+      mutable std::mutex mu_;
       Real work_ = Real(0);
       bool tree_ = false;
       Real p_spent_ = Real(0);
