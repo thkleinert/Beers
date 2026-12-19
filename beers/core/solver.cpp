@@ -825,7 +825,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
         {
           const bool root = compl_root_cuts_lane(resolved);
           const bool node = compl_node_cuts_lane(resolved);
-          // Frequency 0 adds no complementarity separator (HighsSeparation).
+          // Frequency 0 adds no complementarity separator (CutSeparation).
           const HighsInt freq = resolved.bilevel_complementarity_cut_frequency;
           beers::util::log_out() << lg::log_row(
             "Compl. cuts",
