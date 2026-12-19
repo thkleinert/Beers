@@ -174,6 +174,11 @@ endif()
 beers_test_executable(beers-test-options-history TestOptionsHistory.cpp)
 beers_test(NAME beers_unit_options_history COMMAND beers-test-options-history)
 
+# Option text with a number is parsed in the classic locale: the same
+# results as atof there, and a decimal point under a comma-decimal locale.
+beers_test_executable(beers-test-option-text TestOptionText.cpp)
+beers_test(NAME beers_unit_option_text COMMAND beers-test-option-text)
+
 # The feature controls (beers/util/feature_controls.h,
 # beers/lp_data/FeatureControlTable.h): option records
 # bound to their own object's fields, the retired-environment errors, the

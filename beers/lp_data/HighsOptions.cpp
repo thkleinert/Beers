@@ -18,10 +18,32 @@
 #include <locale>
 #include <iomanip>
 #include <cmath>
+#include <clocale>
 #include <cstdio>
 #include <cstdlib>
+#if defined(_WIN32)
+#include <locale.h>
+#elif defined(__APPLE__) || defined(__FreeBSD__)
+#include <xlocale.h>
+#endif
 
 #include "util/stringutil.h"
+
+namespace {
+// The value atof gives for the text in the classic "C" locale, whatever
+// locale the program has set: strtod with a "C" locale object, so a
+// decimal point is a point under a comma-decimal locale too.
+double classicAtof(const char* text) {
+#if defined(_WIN32)
+  static const _locale_t c_locale = _create_locale(LC_NUMERIC, "C");
+  return _strtod_l(text, nullptr, c_locale);
+#else
+  static const locale_t c_locale =
+      newlocale(LC_NUMERIC_MASK, "C", static_cast<locale_t>(0));
+  return strtod_l(text, nullptr, c_locale);
+#endif
+}
+}  // namespace
 
 void highsOpenLogFile(HighsLogOptions& log_options,
                       std::vector<OptionRecord*>& option_records,
@@ -523,7 +545,7 @@ OptionStatus setLocalOptionValue(const HighsLogOptions& report_log_options,
       if (value_trim.find_first_not_of("+-.0123456789eE") != std::string::npos)
         return OptionStatus::kIllegalValue;
       HighsInt value_int = atoi(value_trim.c_str());
-      value_double = atof(value_trim.c_str());
+      value_double = classicAtof(value_trim.c_str());
       double value_int_double = value_int;
       if (value_double == value_int_double) {
         highsLogDev(report_log_options, HighsLogType::kInfo,
