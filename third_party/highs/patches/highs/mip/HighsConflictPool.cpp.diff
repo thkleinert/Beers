@@ -2,7 +2,7 @@
 +++ b/highs/mip/HighsConflictPool.cpp
 @@ -10,9 +10,39 @@
  
- #include "mip/HighsDomain.h"
+ #include "beers/bnb/HighsDomain.h"
  
 +// A conflict entry's `.column` holds a raw ROW index when `isRow` is set, and
 +// every consumer in this pool and in ConflictPoolPropagation reads it as a
