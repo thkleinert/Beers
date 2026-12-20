@@ -27,6 +27,7 @@
 #include "beers/util/feature_controls.h"
 #include "beers/util/env_flag.hpp"
 #include "beers/lp_iface/LpRequestDump.h"
+#include "beers/lp_iface/LpRouteTally.h"
 #include "lp_data/HighsSolve.h"
 #include "mip/HighsCutPool.h"
 #include "beers/bnb/VariableDomain.h"
@@ -421,8 +422,15 @@ bool LpRelaxation::faceCanonicalLane(
       stats.hist[it == 0 ? 0 : it == 1 ? 1 : it == 2 ? 2 : it <= 5 ? 3
                  : it <= 10 ? 4 : it <= 20 ? 5 : it <= 50 ? 6 : 7]++;
     }
-    if (rs != LpReturn::kError && res.status == LpStatus::kOptimal &&
-        face.primalValuesValid()) {
+    bool answered = rs != LpReturn::kError &&
+                    res.status == LpStatus::kOptimal &&
+                    face.primalValuesValid();
+    // An answer with a non-finite value is refused as a failed solve.
+    if (answered && !lpValuesFinite(L.colValues())) {
+      lpRouteTallyNonFiniteAnswer();
+      answered = false;
+    }
+    if (answered) {
       const std::vector<double>& z = L.colValues();
       double obj1 = 0.0;
       for (HighsInt j = 0; j < ncol; ++j) obj1 += model_cost[j] * z[j];

@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "beers/lp_iface/BeersObjectLp.h"
+#include "beers/lp_iface/LpRouteTally.h"
 #include "beers/bnb/HeuristicCandidate.h"
 #include "beers/bnb/LambdaCleanup.h"
 #include "beers/bnb/RepairLp.h"
@@ -453,6 +454,18 @@ bool BranchAndBoundData::runCertificationRepair(HighsSolution& solution,
                     : "no-lp",
              int(repair_iters), repair_ticks,
              mipsolver.timer_.read() - repair_t0);
+  // An answer with a non-finite value in a vector the candidate takes is
+  // refused as a failed repair (beers_lp.md, section 4.6).
+  if (repair && repair->lastResult().primal_status ==
+                    LpSolutionStatus::kFeasible &&
+      !(lpValuesFinite(repair->colValues()) &&
+        lpValuesFinite(repair->rowValues()) &&
+        (!repair->highs().dualValuesValid() ||
+         (lpValuesFinite(repair->colDuals()) &&
+          lpValuesFinite(repair->rowDuals()))))) {
+    lpRouteTallyNonFiniteAnswer();
+    return false;
+  }
   if (repair && repair->lastResult().primal_status ==
                     LpSolutionStatus::kFeasible) {
     this->total_repair_lp_feasible++;

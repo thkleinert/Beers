@@ -99,11 +99,8 @@ global hard wall deadline. Callbacks must use deterministic own iteration limits
 for computation outside those services. Single-thread, fixed-backend reproducibility assumes
 the callback itself is deterministic and the global deadline does not bind.
 
-`BEERS_DETERMINISTIC=1` selects work budgets at every thread count. Multiple
-threads still enable the parallel tree/root probe/root race/PADM lanes; their
-completion and injection order can change the search, so parallel runs are not
-deterministic. `=0` explicitly selects wall budgets without changing the thread
-count. See [determinism.md](determinism.md) for the work units and limits.
+What repeats at which thread count, and the work units:
+[determinism.md](determinism.md), "Current contract".
 
 The context and sink are **not thread-safe**: call services and submissions
 only from the thread running `run()`. In wall mode, `follower_response` uses
@@ -663,8 +660,7 @@ integral itself:
   189 338, 4.7e-3 s at 1 454 686); max(2e-4 s, 6e-9 s x nonzeros) lies within 0.4x to 2.6x of
   the wall time on all ten, while the joint LP's own work read only 0.03 to 0.34 of it. The
   constants are a fit tied to the LP engine, the MIP solver's internals and the machine that
-  measured them; see the calibration caveat in [determinism.md](determinism.md) ("KNOWN
-  LIMITATION", under the `BEERS_DETERMINISTIC` default-flip measurement). A block
+  measured them; see [determinism.md](determinism.md), "Calibration". A block
   solve does only what the callback can
   stop and the charge counts: it runs without sub-MIPs (RINS, RENS, the root reduced-cost
   heuristic) and without feasibility jump, all four switched off in the block
@@ -1004,18 +1000,10 @@ Mechanism:
   a binary SD-exact leader: the lane completes in 0.17 s and takes node 0
   from 7.125 to 6.514).  The stall rescue gets what the first attempt left
   of the ONE tick budget, gated on at least one effort-second of it (never
-  on wall).  Every LP block solve of a lane is tick-clamped to the run's
-  remaining budget (`Parameters::clamp_every_solve`; the serial padm-root
-  and padm-alt do the same in deterministic mode, see determinism.md,
-  "Root-PADM work budget"; node PADM clamps at 1x too, for every block
-  type, see determinism.md, "Node-PADM work budget"), so the tick budget
-  ends the run.  In wall mode (`BEERS_DETERMINISTIC=0`)
-  the wall cap, `kLaneWallFactor` = 2 x the budget from lane
-  start (build and stall rescue included; the rescue gets what is left of
-  it), within the -t wall, fires only when the tick calibration mis-rates
-  the lane's work by more than 2x.  In deterministic mode (the default) a
-  lane has no wall cap of its own: only the `-t` deadline can cut it
-  (`padm_run_lane`).  PADM records which limit ended the run
+  on wall).  The per-solve clamp of a lane's LP block solves and its wall
+  stops (`padm_run_lane`; `kLaneWallFactor` in wall mode only):
+  [determinism.md](determinism.md), "Auxiliary-LP stops and budget
+  sizing" and "PADM work measure".  PADM records which limit ended the run
   (`PadmHeuristic::stop_limit`: ticks / wall / stop flag / other -- other =
   a sub-solve's iteration limit, cutoff, out of memory or unflagged
   interrupt with ticks left, whose point -- one from a completed,
@@ -1362,6 +1350,15 @@ feasible and rarely prune; stopping at the partial minimum lands
 within a few percent of the optimum for ~2 extra ADM iterations; the
 improvement rounds re-solve off warm bases and get within a fraction of a
 percent at the same wall cost.
+
+A progress probe aborts a root run that has closed no ADM alternation
+after min(0.4 x the run's budget, 10 effort-s) (`padm_root_options`,
+`HeuristicOptions::padm_probe`, `BEERS_PADM_PROBE`; `0` disarms). The
+question is a property of the model, so the probe has an absolute ceiling.
+The fraction is sized on PADM's scan-charged block measure: of 0.25, 0.33,
+0.4 and 0.5, 0.4 is the smallest that lets nursesched-sprint02_0_100's
+first alternation finish on every seed, and on the instances whose probe
+fires it changes no incumbent.
 
 ## PADM 1st-block integrality: always on
 

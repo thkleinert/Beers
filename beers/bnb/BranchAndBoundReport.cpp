@@ -557,7 +557,8 @@ void BranchAndBound::reportPreparationTiming() const {
 }
 
 // The LP iterations' breakdown of a bilevel run under -V: the nonzero parts
-// only, then the synthetic ticks.
+// only, then the synthetic ticks and, where there are any, the LP answers
+// refused for a non-finite value (LpRouteCounts::nonfinite_answers).
 void BranchAndBound::reportVerboseLpIterations(const ReportRows& report) const {
   if (mipdata_->sb_lp_iterations)
     report.cont(std::to_string((long long unsigned)mipdata_->sb_lp_iterations) +
@@ -571,6 +572,12 @@ void BranchAndBound::reportVerboseLpIterations(const ReportRows& report) const {
                     (long long unsigned)mipdata_->heuristic_lp_iterations) +
                 " (heuristics)");
   reportSyntheticTicks(report);
+  LpRouteCounts counts;
+  lpRouteTallyRead(counts);
+  if (counts.nonfinite_answers)
+    report.row("Refused LP answers",
+               std::to_string((long long)counts.nonfinite_answers) +
+                   " (non-finite value)");
 }
 
 // Deterministic work measure (see HEkk::cumulative_synthetic_tick_), printed
