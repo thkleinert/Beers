@@ -56,14 +56,7 @@ No structural item is open.
 
 ## Architecture and library
 
-- **The member files of the presolve class and the solver object.** Beers
-  member functions of `presolve::Presolver` and of the solver object
-  `Highs` sit in files named after the class (`PresolveMembers.{h,cpp}` in
-  `beers/presolve`, `SolverBilevelMembers.cpp` and `SolverSimplexMembers.cpp`
-  in `beers/lp_data`). They merge into the class's files or are named by
-  concern, like the files of the branch-and-bound classes in `beers/bnb`.
-  The class names follow the rule in `third_party/highs/VENDORED.md`
-  ("Names of the classes of HiGHS origin").
+No structural item is open.
 
 ## Tests (`beers/check`)
 

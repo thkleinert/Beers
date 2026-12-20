@@ -277,7 +277,7 @@ void DebugSolution::shrink(const std::vector<HighsInt>& newColIndex) {
 }
 
 void DebugSolution::registerDomain(const VariableDomain& domain) {
-  conflictingBounds.emplace(&domain, std::multiset<HighsDomainChange>());
+  conflictingBounds.emplace(&domain, std::multiset<DomainChange>());
 
   if (!debugSolActive) return;
 
@@ -313,7 +313,7 @@ void DebugSolution::newIncumbentFound() {
 }
 
 void DebugSolution::boundChangeAdded(const VariableDomain& domain,
-                                     const HighsDomainChange& domchg,
+                                     const DomainChange& domchg,
                                      bool branching) {
   if (!debugSolActive) return;
 
@@ -377,13 +377,13 @@ void DebugSolution::boundChangeAdded(const VariableDomain& domain,
 }
 
 void DebugSolution::boundChangeRemoved(const VariableDomain& domain,
-                                       const HighsDomainChange& domchg) {
+                                       const DomainChange& domchg) {
   if (!debugSolActive) return;
 
   if (conflictingBounds.count(&domain) == 0) return;
 
   // Row changes are tracked now (see boundChangeAdded), so they must also be
-  // untracked on backtrack -- HighsDomainChange::operator< orders on isRow
+  // untracked on backtrack -- DomainChange::operator< orders on isRow
   // first, so a row entry can never be confused with a column entry that
   // happens to share its index.
   auto i = conflictingBounds[&domain].find(domchg);
@@ -491,7 +491,7 @@ void DebugSolution::checkVlb(HighsInt col, HighsInt vlbcol, double vlbcoef,
 
 void DebugSolution::checkConflictReasonFrontier(
     const std::set<VariableDomain::ConflictSet::LocalDomChg>& reasonSideFrontier,
-    const std::vector<HighsDomainChange>& domchgstack) const {
+    const std::vector<DomainChange>& domchgstack) const {
   if (!debugSolActive) return;
 
   HighsInt numActiveBoundChgs = 0;
@@ -519,7 +519,7 @@ void DebugSolution::checkConflictReconvergenceFrontier(
     const std::set<VariableDomain::ConflictSet::LocalDomChg>&
         reconvergenceFrontier,
     const VariableDomain::ConflictSet::LocalDomChg& reconvDomchg,
-    const std::vector<HighsDomainChange>& domchgstack) const {
+    const std::vector<DomainChange>& domchgstack) const {
   if (!debugSolActive) return;
 
   HighsInt numActiveBoundChgs = 0;
@@ -597,7 +597,7 @@ bool DebugSolution::rowActivity(HighsInt row, double& activity) {
 // Validated non-vacuous and false-positive-free before landing: it provably
 // fires on widened entries, and over stock non-pair MIPs solved through the
 // library it stays silent (flugpl alone: 771 live checks).
-void DebugSolution::checkStoredConflict(const HighsDomainChange* entries,
+void DebugSolution::checkStoredConflict(const DomainChange* entries,
                                         HighsInt len,
                                         HighsInt numUnweakenedLeading) const {
   // len == 0 is NOT skipped.  An empty clause is the most dangerous thing the

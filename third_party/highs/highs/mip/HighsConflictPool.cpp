@@ -89,7 +89,7 @@ void HighsConflictPool::addConflictCut(
   ageDistribution_[ages_[conflictIndex]] += 1;
 
   HighsInt i = start;
-  const std::vector<HighsDomainChange>& domchgStack_ =
+  const std::vector<DomainChange>& domchgStack_ =
       domain.getDomainChangeStack();
   double feastol = domain.feastol();
   for (const VariableDomain::ConflictSet::LocalDomChg& domchg :
@@ -118,7 +118,7 @@ void HighsConflictPool::addReconvergenceCut(
     const VariableDomain& domain,
     const std::set<VariableDomain::ConflictSet::LocalDomChg>&
         reconvergenceFrontier,
-    const HighsDomainChange& reconvergenceDomchg) {
+    const DomainChange& reconvergenceDomchg) {
   // Same net as addConflictCut, plus the cut's head, which is stored as
   // flip(reconvergenceDomchg) and is meaningless for a row change.
   if (reconvergenceDomchg.isRow || conflictHasRowEntry(reconvergenceFrontier))
@@ -169,7 +169,7 @@ void HighsConflictPool::addReconvergenceCut(
   ageDistribution_[ages_[conflictIndex]] += 1;
 
   HighsInt i = start;
-  const std::vector<HighsDomainChange>& domchgStack_ =
+  const std::vector<DomainChange>& domchgStack_ =
       domain.getDomainChangeStack();
   assert(i < end);
   conflictEntries_[i++] = domain.flip(reconvergenceDomchg);
@@ -251,7 +251,7 @@ void HighsConflictPool::performAging(const bool thread_safe) {
 }
 
 void HighsConflictPool::addConflictFromOtherPool(
-    const HighsDomainChange* conflictEntries, const HighsInt conflictLen) {
+    const DomainChange* conflictEntries, const HighsInt conflictLen) {
   // Worker sync copies entries verbatim, so it would carry a row entry across
   // pools untouched; same net as addConflictCut.
   for (HighsInt i = 0; i != conflictLen; ++i)

@@ -5,10 +5,12 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of Presolver written for Beers: the complementarity bound
-// tightening (the scratch FBBT certificates, the free-dual and member bound
-// passes, the infeasibility prescan, the pair rules) and its tail, which runs
-// the releases of PresolveComplRelease.cpp.
+// Members of Presolver for the complementarity bound tightening (the scratch
+// FBBT certificates, the free-dual and member bound passes, the
+// infeasibility prescan, the pair rules) and its tail, which runs the
+// releases of PresolveComplRelease.cpp; and the timing switch, the
+// per-thread counters and the evidence log switch of the complementarity
+// presolve, with the counts the MIP log reports.
 #include "beers/presolve/Presolver.h"
 
 #include <algorithm>
@@ -45,7 +47,7 @@
 #include "util/HighsSplay.h"
 #include "util/HighsUtils.h"
 #include "beers/presolve/PresolveTiming.h"
-#include "beers/presolve/PresolveMembers.h"
+#include "beers/presolve/PresolverInternal.h"
 
 using namespace beers::bnb;
 
@@ -1061,6 +1063,44 @@ Presolver::Result Presolver::complementarityReleaseTail(
     complTiming.release += complTiming.now() - timeRelease;
 
   return Result::kOk;
+}
+
+// Read once at load time, never written after: safe to read from any thread,
+// and the hot paths (findNonzero, link/unlink) test it without touching the
+// thread-local counters below.
+const bool complTimingEnabled =
+    beers::util::beers_env_on("BEERS_PRESOLVE_TIMING", false);
+
+// One set of counters per thread: presolve runs concurrently on several
+// threads (the PADM lanes' LP solves, sub-MIPs of the parallel tree), and a
+// shared set was a data race.  Every reader -- the BEERS_PRESOLVE_TIMING
+// report and complScratchFbbtCounts / complFreeDualCounts for the MIP log --
+// reads the counters of the presolve that ran on its own thread.
+thread_local ComplPresolveTiming complTiming;
+
+// Per-fixing evidence log (stderr, original model indices via the postsolve
+// stack) for the complementarity tighten rules; acceptance tooling for the
+// scratch-FBBT certificates.
+bool complFbbtLog() {
+  static bool v = beers::util::beers_env_on("BEERS_COMPL_FBBT_LOG", false);
+  return v;
+}
+
+void complScratchFbbtCounts(int64_t& calls, int64_t& budget_skips,
+                            int64_t& dried_skips, int64_t& member_ub_commits,
+                            int64_t& member_ub_suppressed) {
+  calls = complTiming.tightenCalls;
+  budget_skips = complTiming.fbbtSkipped;
+  dried_skips = complTiming.fbbtDriedSkips;
+  member_ub_commits = complTiming.memberUbCommits;
+  member_ub_suppressed = complTiming.memberUbSuppressed;
+}
+
+void complFreeDualCounts(int64_t& ub_commits, int64_t& budget_skips,
+                         double& secs) {
+  ub_commits = complTiming.freeDualUbCommits;
+  budget_skips = complTiming.freeDualBudgetSkips;
+  secs = complTiming.freeDualPassT;
 }
 
 }  // namespace presolve

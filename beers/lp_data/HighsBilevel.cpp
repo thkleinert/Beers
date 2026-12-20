@@ -5,13 +5,13 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of Highs written for Beers: the bilevel annotations of the model
+// Members of Highs for the bilevel annotations of the model
 // (complementarity pairs, strong-duality template and capacity bound,
 // follower objective and free duals, preparation time, driver model) and
 // the MIP heuristic hook; and the remap of the annotations through a column
-// or row deletion (beers/lp_data/BilevelAnnotationDeletion.h).  The forked
-// beers/lp_data/Highs.cpp and HighsInterface.cpp keep the upstream
-// members.
+// or row deletion (beers/lp_data/BilevelAnnotationDeletion.h).  The other
+// members of Highs are in beers/lp_data/Highs.cpp, HighsInterface.cpp and
+// HighsResolve.cpp.
 #include "beers/lp_data/Highs.h"
 
 #include <cmath>

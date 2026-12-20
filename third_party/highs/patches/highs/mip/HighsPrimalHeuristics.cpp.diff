@@ -150,7 +150,7 @@
 +  // say) can leave the global domain infeasible; localdom's backtrack would
 +  // clear that inherited infeasibility and leave stale activities (#459)
 +  if (worker.getGlobalDomain().infeasible()) return;
-   std::vector<std::pair<double, HighsDomainChange>> lurkingBounds =
+   std::vector<std::pair<double, DomainChange>> lurkingBounds =
        mipsolver.mipdata_->redcostfixing.getLurkingBounds(
            mipsolver, worker.getGlobalDomain());
 @@ -423,9 +477,9 @@
