@@ -14,7 +14,9 @@
 #include <iostream>
 #include <getopt.h>
 #include <cstdlib>
+#include <cstring>
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <string>
 #include <utility>
@@ -22,6 +24,8 @@
 
 #include <beers/lp_data/FeatureControlTable.h>
 #include <beers/util/log_layout.hpp>
+
+#include "util/ClassicLocale.h"
 
 #include "presets.h"
 #include "run_steps.h"
@@ -195,12 +199,12 @@ parse_arguments(int argc, char** argv, RunSettings& run)
   const std::string& usage_string = run.usage_string;
   auto& highs_options = run.highs_options;
 
-  // strict numeric parse: atoi/atof silently return 0 on garbage, which
-  // turns "-t abc" into an instant timeout instead of a diagnostic
+  // an integer: the whole text an optional sign and decimal digits, in the
+  // range of int (util/ClassicLocale.h)
   auto parse_int = [&usage_string](const char* s, const char* what) {
-    char* end = nullptr;
-    const long v = std::strtol(s, &end, 10);
-    if (end == s || *end != '\0')
+    long long v = 0;
+    if (!classicStrictInteger(s, std::strlen(s), v) || v < INT_MIN ||
+        v > INT_MAX)
       {
         std::cerr << "Invalid " << what << ": '" << s << "'\n"
                   << usage_string << std::endl;
@@ -208,10 +212,11 @@ parse_arguments(int argc, char** argv, RunSettings& run)
       }
     return (int)v;
   };
+  // a double: the whole text a decimal number, inf or infinity
+  // (util/ClassicLocale.h); the flag checks its range
   auto parse_double = [&usage_string](const char* s, const char* what) {
-    char* end = nullptr;
-    const double v = std::strtod(s, &end);
-    if (end == s || *end != '\0')
+    double v = 0;
+    if (!classicStrictNumber(s, std::strlen(s), kClassicNumberInfinity, v))
       {
         std::cerr << "Invalid " << what << ": '" << s << "'\n"
                   << usage_string << std::endl;
@@ -281,7 +286,7 @@ parse_arguments(int argc, char** argv, RunSettings& run)
           break;
         case kOptMemoryLimit:
           run.memory_limit_gb = parse_double(optarg, "memory limit in GB (--memory-limit)");
-          if (run.memory_limit_gb < 0.0) { std::cerr << "--memory-limit must be >= 0\n" << usage_string << std::endl; return kExitError; }
+          if (!(run.memory_limit_gb >= 0.0)) { std::cerr << "--memory-limit must be >= 0\n" << usage_string << std::endl; return kExitError; }
           break;
         case kOptSeed:
           run.random_seed = parse_int(optarg, "random seed (--seed)");

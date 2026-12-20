@@ -300,6 +300,8 @@ FilereaderRetcode FilereaderLp::readModelFromFile(const BeersOptions& options,
     FILE* file = fopen(filename.c_str(), "r");
     if (file == nullptr) return FilereaderRetcode::kFileNotFound;
     fclose(file);
+    highsLogUser(options.log_options, HighsLogType::kError, "%s\n",
+                 ex.what());
     return FilereaderRetcode::kParserError;
   }
   lp.ensureColwise();

@@ -1,6 +1,16 @@
 --- a/highs/io/HMPSIO.cpp
 +++ b/highs/io/HMPSIO.cpp
-@@ -17,6 +17,7 @@
+@@ -11,12 +11,17 @@
+ #include "io/HMPSIO.h"
+ 
+ #include <algorithm>
++#include <cmath>
+ #include <cstdio>
++#include <limits>
++#include <stdexcept>
++#include <string>
+ 
+ #include "lp_data/HConst.h"
  #include "lp_data/HighsLp.h"
  #include "lp_data/HighsModelUtils.h"
  #include "lp_data/HighsOptions.h"
@@ -8,21 +18,247 @@
  #include "util/HighsUtils.h"
  #include "util/stringutil.h"
  
-@@ -483,7 +484,7 @@
+@@ -25,6 +30,19 @@
+ #endif
+ 
+ using std::map;
++
++// Whether value is the missing value of a line without field 4, after an
++// error message naming the line
++static bool fixedValueMissing(const HighsLogOptions& log_options,
++                              const char* line, const double value) {
++  if (!std::isnan(value)) return false;
++  std::string line_text(line);
++  while (!line_text.empty() && isspace(line_text.back())) line_text.pop_back();
++  highsLogUser(log_options, HighsLogType::kError,
++               "Fixed-format MPS line \"%s\": no value in field 4\n",
++               line_text.c_str());
++  return true;
++}
+ 
+ //
+ // Read file called filename. Returns 0 if OK and 1 if file can't be opened
+@@ -152,6 +170,15 @@
+   HighsInt save_flag1 = 0;
+   while (load_mpsLine(file, integerCol, lmax, line.data(), flag.data(),
+                       data.data())) {
++    if (fixedValueMissing(log_options, line.data(), data[0]))
++      return FilereaderRetcode::kParserError;
++    if (std::isinf(data[0])) {
++      highsLogUser(log_options, HighsLogType::kError,
++                   "Fixed-format MPS line \"%s\": infinite value in the "
++                   "COLUMNS section\n",
++                   line.data());
++      return FilereaderRetcode::kParserError;
++    }
+     HighsInt iRow = rowIndex[data[2]] - 1;
+     std::string name = "";
+     if (iRow >= 0) name = row_names[iRow];
+@@ -224,6 +251,8 @@
+   save_flag1 = 0;
+   while (load_mpsLine(file, integerCol, lmax, line.data(), flag.data(),
+                       data.data())) {
++    if (fixedValueMissing(log_options, line.data(), data[0]))
++      return FilereaderRetcode::kParserError;
+     if (data[2] != objName) {
+       HighsInt iRow = rowIndex[data[2]] - 1;
+       if (iRow >= 0) {
+@@ -255,6 +284,14 @@
+           "Using RHS value of %g for N-row in MPS file as negated objective "
+           "offset\n",
+           data[0]);
++      if (std::isinf(data[0])) {
++        highsLogUser(log_options, HighsLogType::kError,
++                     "Fixed-format MPS line \"%s\": the right-hand side of "
++                     "the objective row is the objective constant and must "
++                     "be finite\n",
++                     line.data());
++        return FilereaderRetcode::kParserError;
++      }
+       objOffset = -data[0];  // Objective offset
+     }
+     save_flag1 = flag[1];
+@@ -277,6 +314,8 @@
+     save_flag1 = 0;
+     while (load_mpsLine(file, integerCol, lmax, line.data(), flag.data(),
+                         data.data())) {
++      if (fixedValueMissing(log_options, line.data(), data[0]))
++        return FilereaderRetcode::kParserError;
+       HighsInt iRow = rowIndex[data[2]] - 1;
+       if (iRow >= 0) {
+         if (rowType[iRow] == 'L' || (rowType[iRow] == 'E' && data[0] < 0)) {
+@@ -354,6 +393,9 @@
+       // the name is in colIndex then the value stored is the true
+       // column index plus one. Otherwise 0 will be returned.
+       HighsInt iCol = colIndex[data[2]] - 1;
++      if ((flag[0] == 'O' || flag[0] == 'X' || flag[0] == 'P') &&
++          fixedValueMissing(log_options, line.data(), data[0]))
++        return FilereaderRetcode::kParserError;
+       if (iCol >= 0) {
+         switch (flag[0]) {
+           case 'O': /*LO*/
+@@ -410,6 +452,15 @@
+       std::string name1 = "";
+       if (iCol1 >= 0) name1 = col_names[iCol1];
+       double value = data[0];
++      if (fixedValueMissing(log_options, line.data(), value))
++        return FilereaderRetcode::kParserError;
++      if (std::isinf(value)) {
++        highsLogUser(log_options, HighsLogType::kError,
++                     "Fixed-format MPS line \"%s\": infinite value in the "
++                     "quadratic section\n",
++                     line.data());
++        return FilereaderRetcode::kParserError;
++      }
+       if (iCol0 != previous_col) {
+         // Can't handle columns out of order
+         if (iCol0 < previous_col) {
+@@ -475,6 +526,40 @@
+   return FilereaderRetcode::kOk;
+ }
+ 
++// Throws std::invalid_argument naming the line and the problem with a value
++// field of the fixed-format MPS reader
++static void fixedFieldError(const char* line, const std::string& problem) {
++  std::string line_text(line);
++  while (!line_text.empty() && isspace(line_text.back())) line_text.pop_back();
++  throw std::invalid_argument("Fixed-format MPS line \"" + line_text +
++                              "\": " + problem);
++}
++
++// The number in the columns of line from start to end (or to the end of
++// line), between white space: a decimal number with an optional sign and an
++// exponent letter e, E, d or D, or inf or infinity in any case with an
++// optional sign.  Throws std::invalid_argument naming the line if the field
++// is empty or its text is not such a number.
++static double fixedFieldValue(const char* line, HighsInt start, HighsInt end,
++                              const char* field) {
++  const HighsInt length = strlen(line);
++  if (end > length) end = length;
++  if (end < start) end = start;
++  HighsInt first = start;
++  while (first < end && isspace(line[first])) first++;
++  HighsInt last = end;
++  while (last > first && isspace(line[last - 1])) last--;
++  if (first == last) fixedFieldError(line, std::string("no value in ") + field);
++  double value;
++  if (!classicStrictNumber(
++          line + first, last - first,
++          kClassicNumberFortranExponent | kClassicNumberInfinity, value))
++    fixedFieldError(line, "cannot convert \"" +
++                              std::string(line + first, last - first) +
++                              "\" to a number");
++  return value;
++}
++
+ bool load_mpsLine(std::istream& file, HighsVarType& integerVar, HighsInt lmax,
+                   char* line, char* flag, double* data) {
+   HighsInt F1 = 1, F2 = 4, F3 = 14, F4 = 24, F5 = 39, F6 = 49;
+@@ -483,31 +568,28 @@
    if (flag[1]) {
      flag[1] = 0;
      memcpy(&data[2], &line[F5], 8);
 -    data[0] = atof(&line[F6]);
-+    data[0] = classicAtof(&line[F6]);
++    data[0] = fixedFieldValue(line, F6, lmax, "field 6");
      return true;
    }
  
-@@ -538,7 +539,7 @@
+   // try to read some to the line
+   for (;;) {
+-    // Line input
+-    *line = '\0';
+-    file.get(line, lmax);
+-    if (*line == '\0' && file.eof())  // nothing read and EOF
+-      return false;
+-
+-    // Line trim   -- to delete tailing white spaces
+-    HighsInt lcnt = strlen(line) - 1;
+-    // if file.get() did not stop because it reached the lmax-1 limit,
+-    // then because it reached a newline char (or eof); lets consume this
+-    // newline (or do nothing if eof)
+-    if (lcnt + 1 < lmax - 1) file.get();
+-    while (isspace(line[lcnt]) && lcnt >= 0) lcnt--;
+-    if (lcnt <= 0 || line[0] == '*') continue;
++    // Line input, without its trailing white space; a blank line, a line
++    // of one character and a comment line are skipped
++    std::string text;
++    if (!std::getline(file, text)) return false;
++    while (!text.empty() && isspace(static_cast<unsigned char>(text.back())))
++      text.pop_back();
++    if (text.size() <= 1 || text[0] == '*') continue;
++    if (static_cast<HighsInt>(text.size()) > lmax - 1)
++      throw std::invalid_argument(
++          "Fixed-format MPS line \"" + text.substr(0, 40) +
++          "...\": longer than " + std::to_string(lmax - 1) + " characters");
++    HighsInt lcnt = text.size();
++    memcpy(line, text.data(), lcnt);
+ 
+     // Line expand -- to get data easier
+-    lcnt++;
+     while (lcnt < F4) line[lcnt++] = ' ';  // For row and bound row name
+-    if (lcnt == F4) line[lcnt++] = '0';    // For bound value
+     line[lcnt] = '\0';
+ 
+     // Done with section symbol
+@@ -533,15 +615,57 @@
+       }
+     }
+ 
++    // A data line holds no tab, and the columns between the fields are
++    // blank: text there is a name or a value out of its field
++    if (strchr(line, '\t') != nullptr)
++      fixedFieldError(line, "a tab character in a data line");
++    if (!isspace(line[F3 - 2]) || !isspace(line[F3 - 1]))
++      fixedFieldError(line, "text in columns 13-14, between field 2 and field 3");
++    if (!isspace(line[F4 - 2]) || !isspace(line[F4 - 1]))
++      fixedFieldError(line, "text in columns 23-24, between field 3 and field 4");
++
+     // Read major symbol & name
+     flag[0] = line[F1 + 1] == ' ' ? line[F1] : line[F1 + 1];
      memcpy(&data[1], &line[F2], 8);
      // Read 1st minor name & value to output
      memcpy(&data[2], &line[F3], 8);
 -    data[0] = atof(&line[F4]);
-+    data[0] = classicAtof(&line[F4]);
+-
+-    // Keep 2nd minor name & value for future
+-    if (lcnt > F5) flag[1] = 1;
++    // The value of field 4 is the text from its first non-blank character
++    // to the next blank.  If that text reaches the column of field 5, the
++    // line holds this one value (as written right-aligned, or longer than
++    // the field), and only blanks may follow it.  Otherwise field 4 ends
++    // at field 5, and a name in field 5 starts the 2nd pair, kept for the
++    // next call; text after field 4 without such a name is an error.
++    HighsInt value_first = F4;
++    while (value_first < lcnt && isspace(line[value_first])) value_first++;
++    if (value_first == lcnt) {
++      // No value: NaN, which the sections that need one refuse
++      data[0] = std::numeric_limits<double>::quiet_NaN();
++      break;
++    }
++    HighsInt value_last = value_first;
++    while (value_last < lcnt && !isspace(line[value_last])) value_last++;
++    if (value_last > F5) {
++      data[0] = fixedFieldValue(line, value_first, value_last, "field 4");
++      for (HighsInt i = value_last; i < lcnt; i++)
++        if (!isspace(line[i]))
++          fixedFieldError(line, "text after the value of field 4");
++      break;
++    }
++    data[0] = fixedFieldValue(line, F4, F5, "field 4");
++    bool name_in_field_5 = false;
++    for (HighsInt i = F5; i < F5 + 8 && i < lcnt; i++)
++      if (!isspace(line[i])) name_in_field_5 = true;
++    if (name_in_field_5) {
++      if (lcnt > F6 - 2 && (!isspace(line[F6 - 2]) || !isspace(line[F6 - 1])))
++        fixedFieldError(line,
++                        "text in columns 48-49, between field 5 and field 6");
++      // Keep 2nd minor name & value for future
++      flag[1] = 1;
++    } else {
++      for (HighsInt i = F5; i < lcnt; i++)
++        if (!isspace(line[i]))
++          fixedFieldError(line, "text after field 4 without a name in field 5");
++    }
+     break;
+   }
  
-     // Keep 2nd minor name & value for future
-     if (lcnt > F5) flag[1] = 1;

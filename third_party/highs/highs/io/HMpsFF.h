@@ -66,6 +66,8 @@ class HMpsFF {
   // Number of calls to timeout() that may be made before the clock is
   // read again
   HighsInt num_call_before_clock_read = 0;
+  // Number of the line of the file last read
+  HighsInt line_number_ = 0;
 
   HighsInt num_row;
   HighsInt num_col;
@@ -235,8 +237,13 @@ class HMpsFF {
 
   bool cannotParseSection(const HighsLogOptions& log_options,
                           const HMpsFF::Parsekey keyword);
-  double getValue(const std::string& word, bool& is_nan,
-                  const HighsInt id = -1) const;
+  // The number that word spells, in value; false, after an error message
+  // naming the line, the section and word, if word is not a number: a
+  // decimal number with an optional sign and an exponent letter e, E, d or
+  // D, or inf or infinity in any case with an optional sign; or, with
+  // finite, if the number is infinite
+  bool getValue(const HighsLogOptions& log_options, const std::string& word,
+                const char* section, const bool finite, double& value) const;
 };
 
 }  // namespace free_format_parser

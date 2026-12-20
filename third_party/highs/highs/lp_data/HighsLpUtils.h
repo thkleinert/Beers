@@ -228,9 +228,11 @@ bool readSolutionFileHashKeywordIntLineOk(std::string& hash,
                                           HighsInt& value,
                                           std::ifstream& in_file);
 bool readSolutionFileIdIgnoreLineOk(std::string& id, std::ifstream& in_file);
-bool readSolutionFileIdDoubleLineOk(std::string& id, double& value,
+bool readSolutionFileIdDoubleLineOk(const HighsLogOptions& log_options,
+                                    std::string& id, double& value,
                                     std::ifstream& in_file);
-bool readSolutionFileIdDoubleIntLineOk(std::string& id, double& value,
+bool readSolutionFileIdDoubleIntLineOk(const HighsLogOptions& log_options,
+                                       std::string& id, double& value,
                                        HighsInt& index, std::ifstream& in_file);
 
 void assessColPrimalSolution(const BeersOptions& options, const double primal,
