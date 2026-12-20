@@ -688,8 +688,8 @@ they box the column.  The model is the presolved model: bounds that the
 MIP presolve derives are model bounds and enter the LP; the rule keeps
 infinite only the sides that stay infinite after presolve. The rule holds until the first restart; from then on
 the LP uses the domain's bounds, because a restart's presolve may rely on
-any bound its model has. Three other scopes were measured against the
-develop build of 2026-12-02 (10 seeds, `-t 300 -j 1`, shifted geometric
+any bound its model has. Three other scopes were measured against a
+develop build of 2026-12-02 (no commit recorded; 10 seeds, `-t 300 -j 1`, shifted geometric
 mean of the total time, shift 1 s):
 
 | panel | pair duals only | every continuous column | every continuous column, probe LP on the pair-dual rule |
@@ -736,7 +736,7 @@ same value, and the tree finds its optimum later on six of ten seeds
 (2.06x develop over 10 seeds; with the pair primals' bounds left out of the
 LP, 1.09x). Over the 37 interKP instances the solver's rule is 0.984 under
 literature against 0.995 with the pair primals' bounds left out (against
-the develop build of 2026-12-02; the literature preset restarts no pair
+a develop build of 2026-12-02, no commit recorded; the literature preset restarts no pair
 model, so the restart part of the rule does not act there), so the pair
 primals keep their bounds there too.
 
@@ -1047,7 +1047,7 @@ The nine selected extras are diagnostic, not a representative sample.
 
 The prototype and its tests are not in the solver.
 
-### Auxiliary-LP clock leftovers: what was measured and not kept
+### Auxiliary-LP clock: further measurements not kept
 
 Setup: a census of 32 cells + 190 root-only DVS cells, seed 0; panels `-t 300 -j 1`,
 seeds 0-4, CPUs 6-11 of a 48-core machine.
@@ -1292,8 +1292,8 @@ Census: seed 0, the
 same binary with
 the Beers LP engine and the HiGHS simplex (`bilevel_simplex_solver=highs`) (28 cells) or the cleanup lane off
 (10 lane cells); rate = charged ticks per wall second of the node-LP (or
-cleanup) solves over native's on the same cell. The measured build had no tick floor on the
-node route and a constant cap on its charge; the solver's charge has neither (the raw charge
+cleanup) solves over native's on the same cell. In the measured arms the node route's
+charge has no tick floor and a constant cap; the solver's charge has neither (the raw charge
 x 0.59, `kBeersLpTickScale`, beers_lp.md section 4.8). Three variants were measured:
 
 - **No clamp at all** (floor and cap gone, the raw charge x 0.59: the present charge). The cap
@@ -1811,7 +1811,7 @@ fewer pairs, and on pg5_34_50_50 the 300 s gap is 1.10x that of weight 1 on 8/8 
 (100k-node dual bound -12388..-12400 vs -12361 on seeds 0-2). 1.01 restores pg5 (1.01, 7/8
 seeds) and keeps the air04/air05-0.1 gains (0.54 / 0.65), but gives back ic97 (0.75 vs 0.58)
 and nursesched-sprint02 (1.24 vs 0.87); 1.001 loses most of the ic97 gain, 1.03 already costs
-pg5. 1.1 stays: the two settings trade one instance class for another,
+pg5. The weight is 1.1: the two settings trade one instance class for another,
 and 1.1 carries the campaign-scale measurements (`lambda_cleanup.md`).
 
 ### Probing and propagation
@@ -1823,12 +1823,14 @@ never fires; the solver has no such skip. One gotcha worth keeping if anything
 like it is rebuilt: coupling can be a *model* row, so such a gate must scan all rows, not just
 appended ones.
 
-**LP-futility and cap-out probe rules cost time.** Measured +10% geomean. With the probe LP
+**LP-futility and cap-out probe rules cost time.** Measured where both rules were switches and
+the probe LP could be switched off: +10% geomean. With the probe LP
 switched off, the propagation-only remainder finds more fixings, the root LP lands on a
 different vertex, and the root cut loop then grinds hundreds of rounds at the same bound. In
-the solver both rules are unconditional constants in `beers/bnb/ProbePass.cpp`
-(`kProbeFutilitySecs` = 30, `kProbeCapout` = 3), at a calibration measured
-in [compl_probe.md](compl_probe.md). (The root separation loop running hundreds of rounds without moving the bound
+the solver both rules are fixed constants in `beers/bnb/ProbePass.cpp`
+(`kProbeFutilitySecs` = 30, `kProbeCapout` = 3), at the calibration measured
+in [compl_probe.md](compl_probe.md), so the +10% is a measurement of that form, not of the
+present rules. (The root separation loop running hundreds of rounds without moving the bound
 is a real finding in its own right — see [Open cautions](#4-open-cautions).)
 
 **Complementarity probing is sound but inert without finite λ bounds — and this is
@@ -1864,7 +1866,7 @@ lower-level rows, whose duals must be treated as free. The certificates then ess
 fire: a large audit surface for approximately zero payoff. Revisit only if instances with a
 large decoupled leader-only block appear.
 
-**Pinned dual columns: measured, then declined.** 15–20% of dual columns are dead, but fixed
+**Pinned dual columns are not worth their complexity.** 15–20% of dual columns are dead, but fixed
 columns are already presolve's cheapest reduction, so the change was not worth its complexity.
 
 ### Strong duality, cuts, and the root strong-duality block
@@ -2032,30 +2034,6 @@ with all gates) did not survive into end-to-end time. The solver has neither gat
 their counters nor the relative-tolerance checker lane. Do not re-propose without a mechanism
 that also removes a real per-node cost on the current stack.
 
-**Tree-only frozen-randvec guard: never
-default.** The solver has no frozen random vectors (they went with the fork's simplex tuning,
-[lp_groundwork.md](lp_groundwork.md)); this finding is about a guard on them. The default guards
-of that build latched random-vector freezing off for the
-resident node LP once its windowed mean re-solve iteration count exceeded 24;
-the HEkk backstop also samples the root's cut-loop re-solves and so latched
-during the root on 4 of 5 captured traces. The knob sampled only warm tree
-node solves (excluding solves from a reinstalled basis) and switched the
-backstop off for that solver, which kept the tree frozen on cap6000 and ic97.
-It changes tie-breaking, so trees differ. set50 (50
-curated-espresso instances, 120 s, `-j 1`, seeds 1-3, seed-paired against a
-same-binary control): solved
-time 1.001, pooled time-limit node rate 1.078, but driven by ic97 (+15-23% on
-every seed), while neos-950242 was 5-16% slower on every seed (its warm
-solves take ~100 iterations, so both arms latch; the knob latches after 16
-tree solves instead of 10, and the extra frozen solves shift the trajectory).
-tl43 (40 stratified time-limit instances with a tree in a 300 s campaign
-plus the 3 set50 time-limit ones, 120 s, seeds 1-3): time-limit node rate 1.019
-(per seed 1.075 / 0.994 / 0.990), 1.009 with an early-trip fix for the late
-latch, and no newly solved instance. Gains appear only where the tree stays
-frozen (ic97 1.18, cap6000 1.10), which is not distinguishable from seed
-noise at set level. Do not re-propose without a per-instance mechanism that
-predicts where a frozen tree stays healthy.
-
 ### Beers LP node-LP degeneracy handling
 
 A same-basis record comparison against the reference dual simplex (a bench tool that is
@@ -2093,23 +2071,6 @@ cost concentrates in eilB101 (1.50x / 1.69x vs 1.19x / 1.41x from
 re-seeding) and ic97 (time-limited at 3 of 5 seeds in both arms). Scaling
 the magnitude by 0.1 (a perturbation multiplier of 0.1) was equal overall
 (1.056x) with a different family profile.
-
-### Native proof-noise verification: the strict variant
-
-The solver has no native proof-noise check (it went with the fork's simplex tuning,
-[lp_groundwork.md](lp_groundwork.md)); this finding is about its form. The check re-assessed an
-infeasibility proof refuted only by noise on
-basic infinite-bound columns from a once-refined ray. A strict variant requires the
-refined ray to pass the unmodified reference criterion (infinite-bound mass <= 1e-9
-absolute). That is **too strict to be useful**: on enigma's native node LPs the proof entries
-reach 7e7, and refinement cannot push the rounding below 2e-9..7e-9 absolute because the
-products are rounded to double before the compensated sum, so 924 of 1030 noise-only proofs
-were still refused although their gaps (400-2600) exceed the residual mass by ~1e11. The
-measured working form accepts a refined ray whose remaining basic noise mass is at most 1e-9 x its
-gap, which certifies infeasibility for every point whose noise columns stay below 1e9 in
-magnitude. A rule that drops every
-small basic entry and judges the rest accepts invalid certificates in two hand-made cases
-(a wrong ray on a feasible LP; noise on a large finite bound).
 
 ### Beers LP dual phase 1 on large LPs and the pinned gate
 
@@ -2611,7 +2572,10 @@ The cleanup lane has no iteration cap and finishes every solve itself; a warm
 short Optimal solves) ([lambda_cleanup.md](lambda_cleanup.md#long-warm-solves-of-the-cleanup-lane),
 [beers_lp.md](beers_lp.md#43-cleanup-lane)). The findings below were measured in a build
 where a lane solve past its iteration cap was finished by the HiGHS solver object's own
-simplex (the native finish); they are the reason for the floor of 5000.
+simplex (the native finish). The floor of 5000 sits above the medium LPs' 2000-2900-iteration
+node-to-node re-solves (air05-0.5, cmflsp50 in the census below;
+[lambda_cleanup.md](lambda_cleanup.md#long-warm-solves-of-the-cleanup-lane)). The arms that cut
+capped calls short are why the lane has no cap: each loses co-100's overlay incumbent.
 Census (seed 0, 300 s): the capped calls split into huge LPs whose
 native finish runs into the 10000-iteration limit (nursesched-medium 11
 calls / 67 s of 284 s B&B, s250r10 5 / 116 s of 177 s, supportcase6 1 /
@@ -3616,7 +3580,7 @@ changes the next call's warm start, so it is not trajectory-neutral.
 ### Probe decision-value gate refinement
 
 In the solver: the decision-value gate in mode 5 (`kProbeValueGate`; bit 4: propagation refutations and
-decision cascades make a batch informative). Tried and rejected on the way:
+decision cascades make a batch informative). Measured and not kept:
 **propagate every decision while the gate is on** (to have each batch's
 cascade complete at its own verdict): h80x6320d fell from 4294 to 3
 decisions. Its fixings are rediscovered one by one as propagation
@@ -3687,26 +3651,6 @@ cleanup LP, where primal costs 1.79x per call. The measured commits are on the r
 PR #24. Do not re-propose without a guard that predicts
 per-iteration primal cost and seed-paired evidence on solved time; cheaper
 cleanup calls alone did not convert into solved-time gains.
-
-**Omitting immutable primal-snapshot validation: mixed, not retained.** The solver has no
-zero-RHS primal snapshot saving (it belonged to the node-LP code of the tuned HiGHS simplex);
-this finding is about that build. The candidate removes repeated finite/numeric checks of immutable
-primal snapshots on top of the zero-RHS snapshot saving.
-The finite-publication invariant and bitwise input comparisons preserved the
-reported search work, but the extra optimization did not consistently pay.
-On a 48-core machine, 264 Lungo instances, 300 s, four single-threaded jobs pinned
-to separate L3 domains, the combined candidate reduced common-solved SGM10
-by only 0.20% versus the build without either; the simpler candidate reduced it by
-0.44%. Both retained 239 optimal / 25 time-limit results and identical
-nodes, LP iterations and synthetic ticks on all 239 common solves. These
-subpercent single-sweep differences alone do not establish a stable ranking.
-Seven rotating isolated repetitions on two OR5x500 instances, including one
-on two CPUs, found the extra change about 0.67-0.75% slower than the simpler
-candidate in median process CPU, despite selected-case gains on
-2AP and OR30x250. A 10% OR loss in the combined full sweep did not recur
-in those controls; its cause remains unproven. The simpler candidate (the four-line
-zero-RHS profitability guard and the original reuse validation) is the better one. This is a
-measured profitability decision, not a correctness rejection.
 
 ---
 
@@ -3810,8 +3754,9 @@ past the budget in every arm, unrelated to the gate).
 
 The solver keeps no opt-in path without measured value; the paths below are not in it
 (taking them out left the defaults bitwise unchanged). "Native" is the
-tuned HiGHS simplex of the measured builds, which the solver does not have: every LP is
-solved by Beers LP ([beers_lp.md](beers_lp.md)). The numbers:
+tuned HiGHS simplex of the measured builds. The solver does not have that simplex: Beers LP
+solves every LP by default, and `bilevel_simplex_solver=highs` (the literature preset) selects
+the untuned HiGHS 1.15.1 simplex ([beers_lp.md](beers_lp.md)). The numbers:
 
 - **Entry perturbation on cold restores**:
   OR30 replay of 3000 records, 134.8 vs 64.8 iterations per cold restore
@@ -3837,42 +3782,11 @@ solved by Beers LP ([beers_lp.md](beers_lp.md)). The numbers:
   change; a campaign (espresso and lungo, 300 s), with the exact weights from 500 rows, total
   1.008 espresso / 0.992 lungo, B&B 1.002 / 0.994. The jump calls are too
   small a share of whole runs to move a family.
-- **Heuristic dives on the engine (modes 1 and 2) with the engine work cap** (heuristic
-  dive node solves and the root-evaluation CLNS rungs on the
-  engine, the remaining deterministic work as an iteration cap): mode 1
-  no gain; mode 2: CLNS wall 20-35 % lower on
-  xuLarge / bmilplib, and on 18
-  general-bilevel instances x seeds 0-4 total 0.965, B&B 0.941, nodes 0.947
-  (78 vs 77 solved); a campaign (espresso and lungo, 300 s) total 1.008 espresso
-  / 0.994 lungo, B&B 1.011 / 0.998, clique interdiction 1.17 / 1.08 (each
-  CLNS LP copy pays a workspace load that sub-second instances never earn
-  back), mixed-integer general bilevel 1.008 / 0.989. The gain of the
-  18-instance panel did not survive the families.
-- **Integer-tree node LPs on the engine** with strong branching on the engine, its own perturbation
-  and the strong-branching shadow (integer-branching and sub-MIP tree
-  nodes, their strong-branching trials on the engine): panel B&B 1.13x
-  native (8 instances x 2 seeds; every native trial or dive between nodes
-  evicted the engine); with strong branching on the engine the route's B&B 0.835x of itself
-  without it; without the entry perturbation B&B
-  1.23 -> 1.10; 25 network instances x 3 seeds
-  B&B 0.978; 10 general-bilevel instances x 5 seeds total 0.972, B&B
-  0.959, nodes 1.003 (the trees differ on every run, node-ratio spread equal
-  to native's seed spread: a reseed). A campaign (espresso and lungo, 300 s)
-  total 0.999 espresso / 0.997 lungo, B&B 0.995 / 1.000; network
-  interdiction 0.919 on espresso's 7 instances and 1.047 on lungo's 25,
-  per-instance trees reseeding both ways. At `-r lp-lp` the route reaches
-  only the binarized-leader network-interdiction models; the strong-branching
-  route was reached only through it (default runs: `sb_shaped=0` on every
-  mip-lp run of the bitwise set).
-- **The root route** (warm re-solves of the main root LP on the
-  engine): 10 instances x 2 seeds root seconds geo 1.002, total of solved
-  runs 1.020, 0 declines, objectives identical; the main LP's root
-  re-solves are 5-15 per root and milliseconds in total except on a large
-  separation LP (neos-933966 8.8-11.5 -> 6.1-8.0 s); the root cut loop can
-  follow another degenerate vertex (general30-10: 11 -> 13 rounds, another
-  tree). Neutral on time, a tree reseed elsewhere; never campaigned. Measured
-  against the tuned HiGHS LP solver; the solver's routes answer the root LP's re-solves
-  ([beers_lp.md](beers_lp.md)).
+- **Integer-tree node LPs on the engine**: the solver solves integer-branching and sub-MIP
+  tree node LPs and their strong-branching trials on the engine, without the entry
+  perturbation; measured against the tuned HiGHS simplex, strong branching on the engine
+  takes the route's B&B to 0.835x of the route without it, and the entry perturbation on
+  these trees costs B&B 1.10 -> 1.23.
 - **Checkpoint-cache path tracking** (checkpoint-cache class for the live
   state's checkpointed ancestors): removes OR30's misses (475 misses of 78
   plunge starts) like the default plunge tier, but keeps up to 256
