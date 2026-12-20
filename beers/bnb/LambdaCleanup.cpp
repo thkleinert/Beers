@@ -1836,6 +1836,15 @@ bool LambdaCleanup::repairAtFixedPrimal(
     repair_time_ += view.timer->read() - t0;
     return false;
   }
+  // An answer with a non-finite value is refused as a failed LP: its
+  // columns become the candidate's duals.
+  if (!lpValuesFinite(v)) {
+    lpRouteTallyNonFiniteAnswer();
+    last_repair_verdict = RepairVerdict::kNoVerdict;
+    ++repair_lp_failed_;
+    repair_time_ += view.timer->read() - t0;
+    return false;
+  }
 
   // The residual reported is the LARGEST single-row violation, because that
   // is what the gate tests (max row infeasibility <= certtol); the LP

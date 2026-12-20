@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // An LP answer with a non-finite value is refused where the relaxation
 // takes it in (LpRelaxation::run): the root LP's completion hook, which runs
 // after the solve and before run() maps its outcome, writes a NaN or an
@@ -5,11 +10,15 @@
 // (with the recovery re-solve: the LP's optimum; without it: Status::kError
 // and vectors that read as zeros, not valid), the tally counts the refusal,
 // and every vector a consumer reads afterwards is finite.  A finite answer
-// passes untouched.
+// passes untouched.  The incumbent store refuses a point whose objective is
+// not finite: after a solve of flugpl, a point with a NaN entry and a point
+// offered with a NaN objective leave the incumbent and the upper bound as
+// they are.
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <limits>
+#include <string>
 #include <vector>
 
 #include "beers/lp_data/Highs.h"
@@ -155,9 +164,64 @@ void solve(Inject inject, bool recovery) {
   }
   owner.resetGlobalScheduler(true);
 }
+void testIncumbentObjective() {
+  Highs owner;
+  owner.setOptionValue("output_flag", false);
+  owner.setOptionValue("threads", 1);
+  check(owner.initializeMultiThreading() == HighsStatus::kOk, "scheduler");
+  check(owner.readModel(BEERS_FLUGPL_MPS) == HighsStatus::kOk, "read flugpl");
+  BeersOptions options = owner.getOptions();
+  options.presolve = "off";
+  options.time_limit = 30;
+  HighsCallback callback(nullptr);
+  HighsSolution start;
+  BranchAndBound mip(callback, options, owner.getLp(), start);
+  HighsProfiling profiling;
+  profiling.multi_threaded = false;
+  profiling.initialize(mip.timer_, false);
+  mip.setProfiling(&profiling);
+  mip.run();
+  check(mip.modelstatus_ == HighsModelStatus::kOptimal, "flugpl solved");
+  BranchAndBoundData& data = *mip.mipdata_;
+  const double upper_bound = data.upper_bound;
+  const std::vector<double> incumbent = data.incumbent;
+  const std::vector<double> solution = mip.solution_;
+  check(std::isfinite(upper_bound) && !incumbent.empty(),
+        "incumbent: a finite incumbent to keep");
+  if (incumbent.empty()) return;
+  auto unchanged = [&](const std::string& what) {
+    check(!(data.upper_bound != upper_bound) &&
+              std::isfinite(data.upper_bound),
+          "incumbent: " + what + ": upper bound unchanged");
+    bool same = data.incumbent.size() == incumbent.size() &&
+                mip.solution_.size() == solution.size();
+    for (size_t i = 0; same && i < incumbent.size(); ++i)
+      same = data.incumbent[i] == incumbent[i];
+    for (size_t i = 0; same && i < solution.size(); ++i)
+      same = mip.solution_[i] == solution[i];
+    check(same, "incumbent: " + what + ": incumbent and solution unchanged");
+  };
+  // A point with a NaN entry offered with an improving finite objective:
+  // its objective in the original space is NaN.
+  std::vector<double> nan_point = incumbent;
+  nan_point[0] = kNaN;
+  check(!data.addIncumbent(nan_point, upper_bound - 1.0,
+                           kSolutionSourceUserSolution),
+        "incumbent: a point with a NaN entry is refused");
+  unchanged("NaN entry");
+  check(!data.trySolution(nan_point, kSolutionSourceUserSolution),
+        "incumbent: trySolution refuses a point with a NaN entry");
+  unchanged("NaN entry through trySolution");
+  // The incumbent itself offered with a NaN objective.
+  check(!data.addIncumbent(incumbent, kNaN, kSolutionSourceUserSolution),
+        "incumbent: a NaN objective is refused");
+  unchanged("NaN objective");
+  owner.resetGlobalScheduler(true);
+}
 }  // namespace
 
 int main() {
+  testIncumbentObjective();
   testValuesFinite();
   solve(Inject::kNone, true);
   solve(Inject::kNone, false);

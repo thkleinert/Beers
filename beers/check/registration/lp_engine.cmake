@@ -87,9 +87,11 @@ beers_test(NAME beers_unit_recovery_budget COMMAND beers-test-recovery-budget)
 # An LP answer with a NaN or an infinity (written into the root LP's answer
 # by its completion hook) is refused by LpRelaxation::run: the error path,
 # the tally's count, finite vectors afterwards; a finite answer passes.
+# The incumbent store refuses a point whose objective is not finite.
 beers_test_executable(beers-test-nonfinite-lp-answer TestNonFiniteLpAnswer.cpp
   DEFINITIONS
-    BEERS_E226_MPS="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances/e226.mps")
+    BEERS_E226_MPS="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances/e226.mps"
+    BEERS_FLUGPL_MPS="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances/flugpl.mps")
 beers_test(NAME beers_unit_nonfinite_lp_answer
   COMMAND beers-test-nonfinite-lp-answer)
 # The complementarity probe's cap-out miss run on a hand-built model

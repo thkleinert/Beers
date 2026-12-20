@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <unordered_map>
 #include <cstdint>
 #include <cstdio>
@@ -1406,8 +1407,11 @@ try_again:
   }
 
   // Catch the case where the repaired solution now has worse objective
-  // than the current stored solution
-  if (transformed_solobj >= upper_bound && !sol.empty()) {
+  // than the current stored solution, and a point whose objective is not
+  // finite (a NaN or an infinite entry), which no comparison rejects
+  if ((!std::isfinite(transformed_solobj) ||
+       transformed_solobj >= upper_bound) &&
+      !sol.empty()) {
     return transformed_solobj;
   }
 
@@ -1784,7 +1788,9 @@ bool BranchAndBoundData::addIncumbent(const std::vector<double>& sol,
   counters_.transform_time_ += mipsolver.timer_.read() - t_transform0;
   if (possibly_store_as_new_incumbent) {
     solobj = transformed_solobj;
-    if (solobj >= upper_bound) return false;
+    // Never an incumbent whose objective is not finite: a NaN fails every
+    // comparison and would become the upper bound.
+    if (!std::isfinite(solobj) || solobj >= upper_bound) return false;
 
     double prev_upper_bound = upper_bound;
 
