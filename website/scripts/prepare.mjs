@@ -81,8 +81,9 @@ function splitRow(line) {
 const options = [];
 for (const line of section.split("\n")) {
   if (!line.startsWith("| `bilevel_")) continue;
+  // Option | Type | Default | literature | Replaces | Gate | Verdict | Meaning
   const cells = splitRow(line);
-  if (cells.length < 9) throw new Error(`solver_options.md: short row: ${line.slice(0, 80)}`);
+  if (cells.length < 8) throw new Error(`solver_options.md: short row: ${line.slice(0, 80)}`);
   const [name, type, def, literature] = cells.map(plain);
   const meaning = plain(cells[cells.length - 1]);
   options.push({
