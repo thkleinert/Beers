@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <limits>
 #include <locale>
 
 #include "HConfig.h"
@@ -21,6 +22,7 @@
 #include "lp_data/HighsModelUtils.h"
 #include "lp_data/HighsSolution.h"
 #include "lp_data/HighsStatus.h"
+#include "util/ClassicLocale.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsMatrixUtils.h"
 #include "util/HighsSort.h"
@@ -2194,8 +2196,11 @@ HighsStatus readSolutionFile(const std::string& filename,
     read_solution.col_value.assign(lp_num_col, 0);
     assert(is_col);
     for (;;) {
-      // Only false return is for encountering EOF
-      if (!readSolutionFileIdDoubleLineOk(name, value, in_file)) break;
+      // A false return without a name is for encountering EOF
+      if (!readSolutionFileIdDoubleLineOk(log_options, name, value, in_file)) {
+        if (name.empty()) break;
+        return readSolutionFileErrorReturn(in_file);
+      }
       return_status =
           getIndexFromName(log_options, from_method, is_col, name,
                            lp.col_hash_.name2index, iCol, lp.col_names_);
@@ -2207,7 +2212,7 @@ HighsStatus readSolutionFile(const std::string& filename,
   } else if (sparse) {
     read_solution.col_value.assign(lp_num_col, 0);
     for (HighsInt iX = 0; iX < num_col; iX++) {
-      if (!readSolutionFileIdDoubleIntLineOk(name, value, iCol, in_file))
+      if (!readSolutionFileIdDoubleIntLineOk(log_options, name, value, iCol, in_file))
         return readSolutionFileErrorReturn(in_file);
       if (have_col_names) {
         // Use the column name if possible
@@ -2221,7 +2226,7 @@ HighsStatus readSolutionFile(const std::string& filename,
   } else {
     assert(is_col);
     for (HighsInt iX = 0; iX < num_col; iX++) {
-      if (!readSolutionFileIdDoubleLineOk(name, value, in_file))
+      if (!readSolutionFileIdDoubleLineOk(log_options, name, value, in_file))
         return readSolutionFileErrorReturn(in_file);
       if (have_col_names) {
         // Use the column name if possible
@@ -2270,7 +2275,7 @@ HighsStatus readSolutionFile(const std::string& filename,
   is_col = false;
   assert(!is_col);
   for (HighsInt iX = 0; iX < num_row; iX++) {
-    if (!readSolutionFileIdDoubleLineOk(name, value, in_file))
+    if (!readSolutionFileIdDoubleLineOk(log_options, name, value, in_file))
       return readSolutionFileErrorReturn(in_file);
     if (num_row_ok) {
       if (have_row_names) {
@@ -2332,7 +2337,7 @@ HighsStatus readSolutionFile(const std::string& filename,
     is_col = true;
     assert(is_col);
     for (HighsInt iX = 0; iX < num_col; iX++) {
-      if (!readSolutionFileIdDoubleLineOk(name, dual, in_file))
+      if (!readSolutionFileIdDoubleLineOk(log_options, name, dual, in_file))
         return readSolutionFileErrorReturn(in_file);
       if (have_col_names) {
         // Use the column name if possible
@@ -2360,7 +2365,7 @@ HighsStatus readSolutionFile(const std::string& filename,
     is_col = false;
     assert(!is_col);
     for (HighsInt iX = 0; iX < num_row; iX++) {
-      if (!readSolutionFileIdDoubleLineOk(name, dual, in_file))
+      if (!readSolutionFileIdDoubleLineOk(log_options, name, dual, in_file))
         return readSolutionFileErrorReturn(in_file);
       if (have_row_names) {
         // Use the row name if possible
@@ -2429,6 +2434,19 @@ bool readSolutionFileKeywordLineOk(std::string& keyword,
   return true;
 }
 
+// Whether text, as a whole, is an integer of HighsInt range: digits with an
+// optional sign
+static bool readSolutionFileIntegerOk(const std::string& text,
+                                      HighsInt& value) {
+  long long number = 0;
+  if (!classicStrictInteger(text.data(), text.size(), number) ||
+      number < std::numeric_limits<HighsInt>::min() ||
+      number > std::numeric_limits<HighsInt>::max())
+    return false;
+  value = static_cast<HighsInt>(number);
+  return true;
+}
+
 bool readSolutionFileHashKeywordIntLineOk(std::string& hash,
                                           std::string& keyword,
                                           std::string& value_string,
@@ -2448,12 +2466,9 @@ bool readSolutionFileHashKeywordIntLineOk(std::string& hash,
 
   // Read the value
   if (in_file.eof()) return false;
-  // Read as a string, and then check it only contains digits
+  // Read as a string, and then check it is an integer
   in_file >> value_string;
-  if (value_string[std::strspn(value_string.c_str(), "-0123456789")])
-    return false;
-  value = std::stoi(value_string);  // integer value
-  return true;
+  return readSolutionFileIntegerOk(value_string, value);
 }
 
 bool readSolutionFileIdIgnoreLineOk(std::string& id, std::ifstream& in_file) {
@@ -2463,24 +2478,52 @@ bool readSolutionFileIdIgnoreLineOk(std::string& id, std::ifstream& in_file) {
   return true;
 }
 
-bool readSolutionFileIdDoubleLineOk(std::string& id, double& value,
+// Reads the next word of in_file as the value of id: a decimal number
+// with an optional sign and exponent, or inf or infinity
+static bool readSolutionFileValueOk(const HighsLogOptions& log_options,
+                                    const std::string& id, double& value,
                                     std::ifstream& in_file) {
-  if (in_file.eof()) return false;
-  in_file >> id;  // Id
-  if (in_file.eof()) return false;
-  in_file >> value;  // double value
-  return true;
+  std::string text;
+  in_file >> text;
+  if (classicStrictNumber(text.data(), text.size(), kClassicNumberInfinity,
+                          value))
+    return true;
+  highsLogUser(log_options, HighsLogType::kError,
+               "readSolutionFile: cannot convert \"%s\" to a number in the "
+               "line of \"%s\"\n",
+               text.c_str(), id.c_str());
+  return false;
 }
 
-bool readSolutionFileIdDoubleIntLineOk(std::string& id, double& value,
-                                       HighsInt& index,
-                                       std::ifstream& in_file) {
+bool readSolutionFileIdDoubleLineOk(const HighsLogOptions& log_options,
+                                    std::string& id, double& value,
+                                    std::ifstream& in_file) {
+  id.clear();
   if (in_file.eof()) return false;
   in_file >> id;  // Id
   if (in_file.eof()) return false;
-  in_file >> value;  // double value
+  return readSolutionFileValueOk(log_options, id, value, in_file);
+}
+
+bool readSolutionFileIdDoubleIntLineOk(const HighsLogOptions& log_options,
+                                       std::string& id, double& value,
+                                       HighsInt& index,
+                                       std::ifstream& in_file) {
+  id.clear();
   if (in_file.eof()) return false;
-  in_file >> index;  // double value
+  in_file >> id;  // Id
+  if (in_file.eof()) return false;
+  if (!readSolutionFileValueOk(log_options, id, value, in_file)) return false;
+  if (in_file.eof()) return false;
+  std::string index_text;
+  in_file >> index_text;
+  if (!readSolutionFileIntegerOk(index_text, index)) {
+    highsLogUser(log_options, HighsLogType::kError,
+                 "readSolutionFile: cannot convert \"%s\" to an index in the "
+                 "line of \"%s\"\n",
+                 index_text.c_str(), id.c_str());
+    return false;
+  }
   return true;
 }
 

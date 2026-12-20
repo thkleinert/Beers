@@ -93,6 +93,20 @@
  
    // Check mixed-string value
    //
+@@ -342,11 +301,11 @@
+   REQUIRE(return_status == HighsStatus::kOk);
+ 
+   return_status = highs.setOptionValue("objective_bound", "e12");
+-  REQUIRE(return_status == HighsStatus::kOk);
++  REQUIRE(return_status == HighsStatus::kError);
+   return_status = highs.setOptionValue("objective_bound", "1e2");
+   REQUIRE(return_status == HighsStatus::kOk);
+   return_status = highs.setOptionValue("objective_bound", "12e");
+-  REQUIRE(return_status == HighsStatus::kOk);
++  REQUIRE(return_status == HighsStatus::kError);
+   return_status = highs.setOptionValue("objective_bound", "1.1e2");
+   REQUIRE(return_status == HighsStatus::kOk);
+   // Illegal
 @@ -405,11 +364,6 @@
        highs.setOptionValue("allowed_matrix_scale_factor", "3.14159");
    REQUIRE(return_status == HighsStatus::kError);
