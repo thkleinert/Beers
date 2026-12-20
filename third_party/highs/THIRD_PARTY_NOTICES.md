@@ -2,15 +2,14 @@
 
 The majority of the HiGHS source code is available under the [MIT license](https://opensource.org/license/MIT).
 
-Code in the `/extern` directory and the LP file reader in `/highs/io/filereaderlp`
-were originally developed by third-parties and are licensed under additional licenses.
+Code in the `/extern` directory was originally developed by third-parties and is
+licensed under additional licenses.
+The LP file reader in `/highs/io/filereaderlp` carries its own copyright notice and licence.
 
 ## filereaderlp
 
 The source code in `/highs/io/filereaderlp` is distributed under the [MIT license](https://opensource.org/license/MIT)
 at `/highs/io/filereaderlp/LICENSE`, with the notice "Copyright (c) 2020 Michael Feldmeier".
-
-It was originally developed by Michael Feldmeier.
 
 ## pdqsort
 

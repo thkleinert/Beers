@@ -1,22 +1,17 @@
 --- a/THIRD_PARTY_NOTICES.md
 +++ b/THIRD_PARTY_NOTICES.md
-@@ -2,45 +2,15 @@
+@@ -4,43 +4,12 @@
  
- The majority of the HiGHS source code is available under the [MIT license](https://opensource.org/license/MIT).
- 
--Code in the `/extern` directory was originally developed by third-parties and is
--licensed under additional licenses.
-+Code in the `/extern` directory and the LP file reader in `/highs/io/filereaderlp`
-+were originally developed by third-parties and are licensed under additional licenses.
+ Code in the `/extern` directory was originally developed by third-parties and is
+ licensed under additional licenses.
++The LP file reader in `/highs/io/filereaderlp` carries its own copyright notice and licence.
  
 -## amd
 +## filereaderlp
  
 -The source code in `/extern/amd` is distributed under the [BSD-3 license](https://opensource.org/license/bsd-3-clause)
 -at `/extern/amd/License.txt`.
-+The source code in `/highs/io/filereaderlp` is distributed under the [MIT license](https://opensource.org/license/MIT)
-+at `/highs/io/filereaderlp/LICENSE`, with the notice "Copyright (c) 2020 Michael Feldmeier".
- 
+-
 -It was originally developed by Timothy Davis.
 -
 -The upstream source code is available at:
@@ -48,11 +43,12 @@
 - * https://github.com/KarypisLab/GKlib
 -
 -To avoid compiling this code into HiGHS, use `-DHIPO=OFF` (the default value).
-+It was originally developed by Michael Feldmeier.
++The source code in `/highs/io/filereaderlp` is distributed under the [MIT license](https://opensource.org/license/MIT)
++at `/highs/io/filereaderlp/LICENSE`, with the notice "Copyright (c) 2020 Michael Feldmeier".
  
  ## pdqsort
  
-@@ -53,19 +23,6 @@
+@@ -53,19 +22,6 @@
  
   * https://github.com/orlp/pdqsort
  

@@ -1409,7 +1409,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   and `THIRD_PARTY_NOTICES.md` name it; the licence and notice files are
   one list in CMake (`BEERS_INSTALLED_NOTICES`), and ctest
   `beers_install_consumer` fails when one of them is missing or empty in
-  the installed documentation directory.
+  the installed documentation directory (or differs from its source), or
+  when a licence file of the source tree is in neither list (the scan finds
+  every separately named `LICENSE*`, `LICENCE*`, `COPYING*`, `NOTICE*` and
+  `COPYRIGHT*` file outside `.git`, `node_modules` and build trees).
 - `standalone_split.py names` settles a token row of a branch when the
   same row (old name, new name and flags) is applied on develop and the
   merge with develop is still open (two branches carrying one rename),
