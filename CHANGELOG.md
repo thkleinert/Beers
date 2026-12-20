@@ -1392,6 +1392,8 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   time limit of an LP request the engine answers, on the node route and on
   the cleanup lane: the engine's limit is the request's, less the time the
   call spent before the engine's solve (#695).
+- `sd_architecture.md` states the protection policy's evidence as measured
+  on several seeds under a node limit.
 
 ### Removed
 
