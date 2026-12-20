@@ -26,7 +26,10 @@
 //            list of removed variables after it is the registry's.  Every
 //            other bilevel_* option has one row, with its type, default and
 //            range, in the table "HiGHS options added by the fork", and that
-//            table names no other option.
+//            table names no other option.  Each old spelling of an
+//            environment variable that the "Old prefixes" paragraph gives
+//            maps to the BEERS_ spelling it gives, and each old prefix and
+//            old name it lists is one the code renames.
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -633,6 +636,8 @@ static void test_docs(const std::string& path) {
   const std::regex env_name("[A-Z][A-Z0-9_]*");
   std::string removed_text;
   bool in_removed = false;
+  std::string old_prefix_text;
+  bool in_old_prefix = false;
   while (std::getline(in, line)) {
     if (line.rfind("## ", 0) == 0) in_section = line == "## Feature controls";
     if (in_section && line.rfind("**Removed, no replacement.**", 0) == 0)
@@ -642,6 +647,16 @@ static void test_docs(const std::string& path) {
         in_removed = false;
       } else {
         removed_text += line + "\n";
+        continue;
+      }
+    }
+    if (in_section && line.rfind("**Old prefixes.**", 0) == 0)
+      in_old_prefix = true;
+    if (in_old_prefix) {
+      if (line.empty()) {
+        in_old_prefix = false;
+      } else {
+        old_prefix_text += line + " ";
         continue;
       }
     }
@@ -688,11 +703,56 @@ static void test_docs(const std::string& path) {
     check(registry.size() == beers::removed_environment_names().size(),
           "the registry lists a removed variable twice");
   }
+  {
+    // "The old prefixes are `HBS_*` (...) ... (`HBS_X` is `BEERS_X`, ...)."
+    // An X at the end of a name stands for any rest of the name.
+    const std::string& text = old_prefix_text;
+    const std::size_t at = text.find("The old prefixes are");
+    check(at != std::string::npos,
+          path + ": the old prefixes paragraph lists no old prefixes");
+    const std::string sentence = text.substr(at, text.find(". ", at) - at);
+    const std::string listed = sentence.substr(0, sentence.find("(`"));
+    const std::string rest = "SOME_NAME";
+    const auto spelled = [&](std::string name) {
+      if (name.size() > 2 && name.compare(name.size() - 2, 2, "_X") == 0)
+        name.replace(name.size() - 1, 1, rest);
+      return name;
+    };
+    int pairs = 0;
+    const std::regex pair("`([A-Z_]+)` is `([A-Z_]+)`");
+    for (auto it =
+             std::sregex_iterator(sentence.begin(), sentence.end(), pair);
+         it != std::sregex_iterator(); ++it, ++pairs) {
+      const std::string from = spelled((*it)[1]), to = spelled((*it)[2]);
+      check(beers::renamed_environment_name(from) == to,
+            path + ": " + from + " is documented as " + to +
+                ", renamed_environment_name gives '" +
+                beers::renamed_environment_name(from) + "'");
+    }
+    check(pairs >= 4, path + ": the old prefixes paragraph gives " +
+                          std::to_string(pairs) +
+                          " spellings, expected at least 4");
+    const std::set<std::string> prefixes =
+        backticked(listed, std::regex("[A-Z][A-Z_]*_\\*"));
+    const std::set<std::string> names =
+        backticked(listed, std::regex("[A-Z][A-Z0-9_]*"));
+    check(prefixes.size() + names.size() >= 4,
+          path + ": the old prefixes paragraph lists '" + joined(prefixes) +
+              "' and '" + joined(names) + "'");
+    for (const std::string& p : prefixes) {
+      const std::string name = p.substr(0, p.size() - 1) + rest;
+      check(!beers::renamed_environment_name(name).empty(),
+            path + ": the documented old prefix " + p + " is not renamed");
+    }
+    for (const std::string& n : names)
+      check(!beers::renamed_environment_name(n).empty(),
+            path + ": the documented old name " + n + " is not renamed");
+  }
   for (const beers::FeatureControl& c : beers::feature_controls())
     check(seen.count(c.name) == 1,
           path + ": no row for the option " + std::string(c.name));
   std::cout << "docs: " << seen.size()
-            << " rows and the removed list OK\n";
+            << " rows, the removed list and the old prefixes OK\n";
   test_value_options(path, "HiGHS options added by the fork", true);
   test_value_options(path, "Built-in solver options", false);
   // Every record is listed in exactly one table: the feature controls in

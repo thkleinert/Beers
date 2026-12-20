@@ -13,7 +13,9 @@ CTest helper: the feature controls on the beers command line.
     option name and a value HiGHS refuses are usage errors (exit 1),
     reported before the banner; an indented '#' line is a comment;
   * the removed flag --highs-option is a usage error that names -o, and so
-    are the removed -P values first and stationary and the removed flag -Q;
+    are the removed -P values first and stationary and the removed flag -Q,
+    with the error lines that solver_options.md quotes in its -o and -P
+    rows;
     any other -P value but off and improve is a usage error; -P off sets
     both PADM switches off, a later -P improve both on;
   * -o bilevel_verbose=on gives the verbose log, as -V does, and the later
@@ -27,7 +29,12 @@ CTest helper: the feature controls on the beers command line.
   * the option reaches the MIP solver: lambda probing evaluates nodes by
     default and none with bilevel_lambda_probing=off.
 
+  * the seven options Beers added under the mip_ prefix, whose mip_
+    spelling stops the run and names the bilevel_ one, are the seven that
+    the -o row of solver_options.md lists.
+
 usage: check_feature_controls.py <beers> <instance-stem> <scratch-dir>
+                                 <solver_options.md>
 
 The node-PADM runs set node PADM at every evaluated open node
 (-o bilevel_padm_node_frequency=1); their banner must say so
@@ -41,6 +48,7 @@ from pathlib import Path
 from beers_check_lib import assert_padm_node_freq, environ_without
 
 solver, instance, scratch = sys.argv[1], sys.argv[2], Path(sys.argv[3])
+options_doc = Path(sys.argv[4]).read_text(encoding="utf-8")
 scratch.mkdir(parents=True, exist_ok=True)
 BASE_ENV = environ_without(("BEERS_", "HIGHS_", "PADM_", "HBS_"))
 BASE_ENV["BEERS_DETERMINISTIC"] = "1"
@@ -75,6 +83,19 @@ def features(out):
 def settings(out):
     """The Features rows without the no-effect rows."""
     return [r for r in features(out) if not r.startswith("no effect")]
+
+
+def cli_row(flag):
+    """The row of the command-line table of solver_options.md for `flag`."""
+    rows = [line for line in options_doc.splitlines()
+            if line.startswith("| `" + flag + "` |")]
+    assert len(rows) == 1, (flag, len(rows))
+    return rows[0]
+
+
+def quoted_errors(row):
+    """The error lines a row of solver_options.md quotes."""
+    return re.findall(r"`(Error: [^`]*)`", row)
 
 
 def preset_row(out):
@@ -124,6 +145,24 @@ for args, msg in (
     out = run(args, code=1)
     assert msg in out, out
     assert "Configuration" not in out and "Instance" not in out, out
+# The error lines solver_options.md quotes for these flags are the ones the
+# solver prints: the -o row's for --highs-option, the -P row's for -P first
+# (and, with the value named, -P stationary) and for -Q / --padm-penalty.
+doc_errors = quoted_errors(cli_row("-o k=v")) + quoted_errors(cli_row("-P <mode>"))
+removed_cases = (
+    ("Error: --highs-option ", [["--highs-option", "bilevel_lambda_probing=off"],
+                                ["--highs-option"]]),
+    ("Error: -P (--padm) ", [["-P", "first"], ["-P", "stationary"]]),
+    ("Error: -Q ", [["-Q", "5"], ["--padm-penalty=5"]]))
+for prefix, cases in removed_cases:
+    quoted = [e for e in doc_errors if e.startswith(prefix)]
+    assert len(quoted) == 1, ("solver_options.md quotes", prefix, doc_errors)
+    for args in cases:
+        msg = quoted[0]
+        if args[0] == "-P":
+            msg = msg.replace(" first was removed", " " + args[1] + " was removed")
+        out = run(args, code=1)
+        assert msg in out, ("solver_options.md quotes", msg, "the solver prints", out)
 assert settings(run(["-P", "off"])) == \
     ["bilevel_padm_root=off (explicit)", "bilevel_padm_node=off (explicit)"]
 assert settings(run(["-P", "off", "-P", "improve"])) == ["all defaults"]
@@ -357,11 +396,19 @@ bad = run(["-o", "mip_complementarity_branching_rule=1"], code=1)
 assert "mip_complementarity_branching_rule was removed; use bilevel_complementarity_branching_policy" in bad, bad
 # The options Beers added under the mip_ prefix carry the bilevel_ prefix;
 # the mip_ spelling stops the run and names the bilevel_ one.
-for rest in ("complementarity_branching_policy", "complementarity_branching_point",
-             "complementarity_cut_limit", "complementarity_cut_frequency",
-             "best_bound_node_interval", "max_tree_memory", "min_free_memory"):
+mip_prefixed = ("complementarity_branching_policy", "complementarity_branching_point",
+                "complementarity_cut_limit", "complementarity_cut_frequency",
+                "best_bound_node_interval", "max_tree_memory", "min_free_memory")
+for rest in mip_prefixed:
     bad = run(["-o", "mip_" + rest + "=1"], code=1)
     assert ("mip_" + rest + " was removed; use bilevel_" + rest) in bad, bad
+# solver_options.md lists the same seven in its -o row.
+listed = re.search(r"The seven options Beers added to the MIP layer \(([^)]*)\)",
+                   cli_row("-o k=v"))
+assert listed, "solver_options.md: the -o row lists no options added to the MIP layer"
+documented = set(re.findall(r"`bilevel_([a-z_]+)`", listed.group(1)))
+assert documented == set(mip_prefixed), \
+    ("solver_options.md lists", sorted(documented), "the solver refuses mip_", sorted(mip_prefixed))
 quiet = run(["--preset", "literature", "-o", "bilevel_lambda_probing=off"], verbose=False)
 assert "Overrides" not in quiet, quiet
 quiet = run(["-o", "mip_detect_symmetry=true"], verbose=False)

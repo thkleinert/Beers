@@ -216,6 +216,18 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   and the links into `measured_negatives.md`, `heuristics.md` and
   `beers_lp.md` use the real heading anchors, so those files drop their
   kept old anchors.
+- The knob tables of `solver_options.md` drop the `Exercised?` column (the
+  audit of 157 benchmark runs, not a property of the solver), and the file
+  drops the audit's other uses (the table of the CLI configurations of the
+  recorded runs and the run counts in the text and in the `Removed options`
+  rows, and the matching notes in `measured_negatives.md`, which drops four
+  entries that held no measurement); where the column held a measured
+  result or the setup of the Verdict's measurement, that moved into the
+  Verdict. The website's option list reads the shorter rows
+  unchanged. `beers_unit_feature_controls_docs` also checks the old
+  environment spellings of the **Old prefixes** paragraph against the code,
+  and `beers_feature_controls_cli` the error lines the `-o` and `-P` rows
+  quote and the seven `mip_` options the `-o` row lists against the solver.
 - The option `time_limit` is the limit of the whole bilevel run: `-o
   time_limit=X` (an options file, the C API's `beers_set_option`) limits the
   run like `-t X` and wins over `-t` and `beers_set_time_limit`; before, it

@@ -3879,19 +3879,7 @@ tuned HiGHS simplex of the measured builds. The numbers:
   PADM kept its full budget; trees inside the default's band on the OR trees.
 - **No BTRAN reuse in the cut separator** (complementarity cuts: no reuse of the
   basis-inverse row for the tableau row): bit-identical coefficients by
-  construction; never set in a recorded run.
-- **A cut depth gate and its step** (depth gate and decaying
-  budget of node complementarity cuts): never set in a recorded run; they
-  tune node separation, off by default.
-- **A node cut cap override** (temporary override of the node cut cap): three
-  `candsel-sweep` runs at `=5` without a recorded verdict; node separation
-  is off by default.
-- **A node-LP edge-weight override** (node-LP dual edge-weight override): a
-  self-labelled experiment, never set in a recorded run; the node LP runs at
-  the default of `simplex_dual_edge_weight_strategy`.
-- **No node-LP cost perturbation** (node-LP native cost perturbation off): an
-  ablation arm never set in a recorded run; the node LP runs at the default
-  of `dual_simplex_cost_perturbation_multiplier`.
+  construction, so it has no effect to measure.
 - **An eager capacity bound** (eager capacity bound in the static McCormick
   rows from a hand-supplied incumbent): dominated by the default lazy
   separator (`bilevel_sd_capacity_bounds`, 23 of 24 rndgraph-50/80 stems closed
@@ -3912,8 +3900,8 @@ tuned HiGHS simplex of the measured builds. The numbers:
   the soft pool): a measurement arm whose measurement is done
   (the evidence behind the greedy coupling gate).
   Re-adding it is the way to re-attribute the chain.
-- **An unceilinged pool** (lift the legacy pool ceiling): never set in a
-  recorded run; redundant under a fraction pool.
+- **An unceilinged pool** (lift the legacy pool ceiling): redundant under a
+  fraction pool; no measurement.
 - **Node re-fires of the rounding polish and their time cap** (node re-fires of the
   rounding polish): negative in a node-heuristic
   sweep; root rounding stays.
@@ -3924,14 +3912,12 @@ tuned HiGHS simplex of the measured builds. The numbers:
   never re-measured. Exact alpha LPs gave the same coverage
   as the box value at ~580x its time on general20-20-10-20-20-4.
 - **IPM initialisation of PADM** (barrier for PADM's first cold
-  solves): slower than cold primal simplex on xuLarge / bmilplib; never
-  set in a recorded run.
+  solves): slower than cold primal simplex on xuLarge / bmilplib.
 - **The node-PADM minimum depth** (depth gate of the
   node-PADM cadence and its transport): within noise, losing 2 TL-edge
   solves in a sweep.
-- **The PADM penalty variable** (environment alias of `-Q`): never set in a
-  recorded run. `-Q` was never passed in a recorded run either; passing it stops the
-  run with an error saying the opening penalty is automatic.
+- **The PADM penalty variable**: an environment alias of `-Q`; passing `-Q`
+  stops the run with an error saying the opening penalty is automatic.
 
 ### Engine refactor policies and cutoff-trigger modes not in the solver
 
