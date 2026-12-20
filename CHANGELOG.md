@@ -122,11 +122,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   refuses a derivation line in any other file and checks that
   `cmake/CheckAtomic.cmake` is HiGHS 1.15.1's file unchanged;
   `VENDORED.md` lists the derived files ("Derived files").
-- `NOTICE` names HiGHS 1.15.1 as the version Beers derives from, says
-  where the HiGHS files and the files derived from them are, and quotes
-  the ERGO-Code copyright lines of IPX and BASICLU, which HiGHS
-  distributes under its MIT License; the README's licence section
-  points to it.
+- `NOTICE` names HiGHS 1.15.1 as the version Beers derives from, with
+  single changes ported from releases up to 1.16.0, says where the HiGHS
+  files and the files derived from them are, and quotes the ERGO-Code
+  copyright lines of IPX and BASICLU, which are distributed as part of
+  HiGHS; the README's licence section points to it.
 - `measured_negatives.md` states its remaining entries as findings about
   the present solver: entries measured with a code path the solver no
   longer has (the decline fallback to the built-in simplex, the λ-cleanup
