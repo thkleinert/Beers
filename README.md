@@ -190,7 +190,9 @@ Ivet Galabova, Qi Huangfu, Leona Gottwald, Michael Feldmeier and contributors â€
 and several instance and container types, carry Martin Schmidt as co-author in their file
 headers. Upstream's licence and third-party notices are in
 [`third_party/highs/LICENSE.txt`](third_party/highs/LICENSE.txt) and
-[`third_party/highs/THIRD_PARTY_NOTICES.md`](third_party/highs/THIRD_PARTY_NOTICES.md).
+[`third_party/highs/THIRD_PARTY_NOTICES.md`](third_party/highs/THIRD_PARTY_NOTICES.md);
+the LP file reader inside HiGHS has its own licence in
+[`third_party/highs/highs/io/filereaderlp/LICENSE`](third_party/highs/highs/io/filereaderlp/LICENSE).
 
 Beers runs on HiGHS. If you use Beers in an academic context, please cite HiGHS as well as
 Beers ([`CITATION.cff`](CITATION.cff)):

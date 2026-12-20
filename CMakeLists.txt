@@ -471,27 +471,44 @@ if(ZLIB AND NOT TARGET ZLIB::ZLIB)
   find_package(ZLIB 1.2.3)
 endif()
 
+# The licence and notice files installed into the documentation directory,
+# as <source path>=<installed name>: those of Beers, of the vendored HiGHS
+# code and of the third-party code inside it (pdqsort, zstr, the LP file
+# reader in third_party/highs/highs/io/filereaderlp), which libbeers and
+# its installed headers contain.  ctest beers_install_consumer checks that
+# each of them is installed unchanged and that every separately named
+# licence or notice file of the source tree (LICENSE*, LICENCE*, COPYING*,
+# NOTICE*, COPYRIGHT*) is here or in BEERS_TEST_ONLY_LICENCES
+# (check_install_consumer.cmake).
+set(BEERS_INSTALLED_NOTICES
+    LICENSE.txt=LICENSE.txt
+    NOTICE=NOTICE
+    third_party/highs/LICENSE.txt=LICENSE_HiGHS.txt
+    third_party/highs/THIRD_PARTY_NOTICES.md=THIRD_PARTY_NOTICES_HiGHS.md
+    third_party/highs/extern/pdqsort/license.txt=LICENSE_pdqsort.txt
+    third_party/highs/extern/zstr/LICENSE=LICENSE_zstr.txt
+    third_party/highs/highs/io/filereaderlp/LICENSE=LICENSE_filereaderlp.txt)
+# The licence files of third_party/ that are not installed: code that only
+# the tests use (Catch).
+set(BEERS_TEST_ONLY_LICENCES
+    third_party/highs/extern/catch/LICENCE_1_0.txt)
+
 if (NOT CMAKE_INSTALL_DOCDIR STREQUAL "" AND BUILD_CXX)
   install(FILES
       README.md
-      LICENSE.txt
-      NOTICE
       AUTHORS
       CITATION.cff
       CODE_OF_CONDUCT.md
       DESTINATION ${CMAKE_INSTALL_DOCDIR})
   install(FILES third_party/highs/README.md
       DESTINATION ${CMAKE_INSTALL_DOCDIR} RENAME README_HiGHS.md)
-  # The licences of the vendored HiGHS code and of the third-party code it
-  # carries (pdqsort, zstr), which libbeers and its headers contain.
-  install(FILES third_party/highs/LICENSE.txt
-      DESTINATION ${CMAKE_INSTALL_DOCDIR} RENAME LICENSE_HiGHS.txt)
-  install(FILES third_party/highs/THIRD_PARTY_NOTICES.md
-      DESTINATION ${CMAKE_INSTALL_DOCDIR} RENAME THIRD_PARTY_NOTICES_HiGHS.md)
-  install(FILES third_party/highs/extern/pdqsort/license.txt
-      DESTINATION ${CMAKE_INSTALL_DOCDIR} RENAME LICENSE_pdqsort.txt)
-  install(FILES third_party/highs/extern/zstr/LICENSE
-      DESTINATION ${CMAKE_INSTALL_DOCDIR} RENAME LICENSE_zstr.txt)
+  foreach(_notice ${BEERS_INSTALLED_NOTICES})
+    string(REPLACE "=" ";" _notice "${_notice}")
+    list(GET _notice 0 _notice_source)
+    list(GET _notice 1 _notice_name)
+    install(FILES ${_notice_source}
+        DESTINATION ${CMAKE_INSTALL_DOCDIR} RENAME ${_notice_name})
+  endforeach()
 endif()
 
 # Set default generator based on platform

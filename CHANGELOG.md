@@ -1429,6 +1429,16 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- The installed package carries the licence of the LP file reader inside
+  HiGHS (`third_party/highs/highs/io/filereaderlp/LICENSE`, Copyright (c)
+  2020 Michael Feldmeier, MIT) as `LICENSE_filereaderlp.txt`, and `NOTICE`
+  and `THIRD_PARTY_NOTICES.md` name it; the licence and notice files are
+  one list in CMake (`BEERS_INSTALLED_NOTICES`), and ctest
+  `beers_install_consumer` fails when one of them is missing or empty in
+  the installed documentation directory (or differs from its source), or
+  when a licence file of the source tree is in neither list (the scan finds
+  every separately named `LICENSE*`, `LICENCE*`, `COPYING*`, `NOTICE*` and
+  `COPYRIGHT*` file outside `.git`, `node_modules` and build trees).
 - `standalone_split.py names` settles a token row of a branch when the
   same row (old name, new name and flags) is applied on develop and the
   merge with develop is still open (two branches carrying one rename),
