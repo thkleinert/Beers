@@ -103,6 +103,8 @@ struct RawToken {
   RawTokenType type = RawTokenType::NONE;
   std::string svalue;
   double dvalue = 0.0;
+  // number of the line of the token
+  std::size_t line = 0;
 
   inline bool istype(RawTokenType t) const { return this->type == t; }
 
@@ -186,6 +188,8 @@ enum class LpComparisonType { LEQ, L, EQ, G, GEQ };
 
 struct ProcessedToken {
   ProcessedTokenType type;
+  // number of the line of a CONST token
+  std::size_t line = 0;
   union {
     LpSectionKeyword keyword;
     SosType sostype;
@@ -195,7 +199,7 @@ struct ProcessedToken {
   };
 
   ProcessedToken(const ProcessedToken&) = delete;
-  ProcessedToken(ProcessedToken&& t) : type(t.type) {
+  ProcessedToken(ProcessedToken&& t) : type(t.type), line(t.line) {
     switch (type) {
       case ProcessedTokenType::SECID:
         keyword = t.keyword;
@@ -369,11 +373,13 @@ void Reader::processnonesec() {
 
 // A coefficient or constant of an expression is finite: inf and infinity
 // are numbers of bounds and right-hand sides only
-static void lpassertfinite(double value, const std::string& name) {
+static void lpassertfinite(double value, const std::string& name,
+                           std::size_t line) {
   if (std::isinf(value))
-    throw std::invalid_argument("LP file: infinite coefficient" +
-                                (name.empty() ? std::string(" in an expression")
-                                              : " of \"" + name + "\""));
+    throw std::invalid_argument(
+        "LP file line " + std::to_string(line) + ": infinite coefficient" +
+        (name.empty() ? std::string(" in an expression")
+                      : " of \"" + name + "\""));
 }
 
 void Reader::parseexpression(std::vector<ProcessedToken>::iterator& it,
@@ -394,7 +400,7 @@ void Reader::parseexpression(std::vector<ProcessedToken>::iterator& it,
 
       std::shared_ptr<LinTerm> linterm =
           std::shared_ptr<LinTerm>(new LinTerm());
-      lpassertfinite(it->value, name);
+      lpassertfinite(it->value, name, it->line);
       linterm->coef = it->value;
       linterm->var = builder.getvarbyname(name);
       expr->linterms.push_back(linterm);
@@ -406,7 +412,7 @@ void Reader::parseexpression(std::vector<ProcessedToken>::iterator& it,
 
     // const
     if (it->type == ProcessedTokenType::CONST) {
-      lpassertfinite(it->value, "");
+      lpassertfinite(it->value, "", it->line);
       expr->offset += it->value;
       ++it;
       continue;
@@ -453,7 +459,7 @@ void Reader::parseexpression(std::vector<ProcessedToken>::iterator& it,
 
           std::shared_ptr<QuadTerm> quadterm =
               std::shared_ptr<QuadTerm>(new QuadTerm());
-          lpassertfinite(it->value, name);
+          lpassertfinite(it->value, name, it->line);
           quadterm->coef = it->value;
           quadterm->var1 = builder.getvarbyname(name);
           quadterm->var2 = builder.getvarbyname(name);
@@ -492,7 +498,7 @@ void Reader::parseexpression(std::vector<ProcessedToken>::iterator& it,
 
           std::shared_ptr<QuadTerm> quadterm =
               std::shared_ptr<QuadTerm>(new QuadTerm());
-          lpassertfinite(it->value, name1);
+          lpassertfinite(it->value, name1, it->line);
           quadterm->coef = it->value;
           quadterm->var1 = builder.getvarbyname(name1);
           quadterm->var2 = builder.getvarbyname(name2);
@@ -1036,6 +1042,7 @@ void Reader::processtokens() {
     if (rawtokens[0].istype(RawTokenType::STR) &&
         iskeyword(svalue_lc, LP_KEYWORD_INF, LP_KEYWORD_INF_N)) {
       processedtokens.emplace_back(kHighsInf);
+      processedtokens.back().line = rawtokens[0].line;
       nextrawtoken();
       continue;
     }
@@ -1064,6 +1071,7 @@ void Reader::processtokens() {
       // +/- Constant
       if (rawtokens[0].istype(RawTokenType::CONS)) {
         processedtokens.emplace_back(sign * rawtokens[0].dvalue);
+        processedtokens.back().line = rawtokens[0].line;
         nextrawtoken();
         continue;
       }
@@ -1104,6 +1112,7 @@ void Reader::processtokens() {
     // constant
     if (rawtokens[0].istype(RawTokenType::CONS)) {
       processedtokens.emplace_back(rawtokens[0].dvalue);
+      processedtokens.back().line = rawtokens[0].line;
       nextrawtoken();
       continue;
     }
@@ -1254,6 +1263,7 @@ bool Reader::readnexttoken(RawToken& t) {
     // reset linebufferpos
     this->linebufferpos = 0;
   }
+  t.line = this->linenumber;
 
   // check single character tokens
   char nextchar = this->linebuffer[this->linebufferpos];
