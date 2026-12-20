@@ -55,6 +55,91 @@ void setup(BeersTestLp& b, const LpModel& model, bool enabled) {
   check(b.configure(settings)!=LpReturn::kError,"configure");
   check(b.loadModel(model)!=LpReturn::kError,"load");
 }
+// The independent comparison: every answer of solve() and solveWith(), of
+// the routes and of the solver object's own solve, is compared with a
+// fresh solver object whose simplex solver is the HiGHS simplex, on the LP
+// the answer is for (its current model, the same feasibility tolerances),
+// solved cold.  What is determined is compared: the status class, and at
+// Optimal the objective; a cutoff answer needs the HiGHS simplex's optimum
+// at or above the cutoff (or Infeasible).  An answer at a limit, unknown
+// or unanswered determines nothing and is not compared.
+//
+// Two Optimal answers at primal tolerance tolP are points feasible within
+// tolP with duals optimal for them, so their objectives can differ by up
+// to tolP (|y|_1 + |d|_1) of either side's duals (weak duality on the
+// tolP-relaxed LP), not only by the rounding of one optimum: an answer
+// within that band and outside 1e-7 relative counts as tolerance level.
+// Disagreements are counted, printed and fail the program at its end, so
+// a run shows all of them.
+struct IndependentTally {
+  int64_t compared=0, notDetermined=0, toleranceLevel=0, failures=0;
+  int64_t highsSolves=0, engineSolves=0;
+};
+IndependentTally independent;
+void independentFail(const std::string& label,const std::string& what) {
+  ++independent.failures;
+  if (independent.failures<=60) std::cerr<<"FAIL (HiGHS simplex): "<<label<<": "<<what<<std::endl;
+}
+double dualMass(const std::vector<double>& y,const std::vector<double>& d) {
+  double sum=0;
+  for (double v:y) sum+=std::abs(v);
+  for (double v:d) sum+=std::abs(v);
+  return sum;
+}
+void independentCheck(BeersTestLp& b,const LpSolveResult& a,const std::string& label,
+                      double cutoff=kLpInf) {
+  if (a.status!=LpStatus::kOptimal && a.status!=LpStatus::kInfeasible &&
+      a.status!=LpStatus::kUnbounded && a.status!=LpStatus::kObjectiveCutoff) {
+    ++independent.notDetermined;
+    return;
+  }
+  ++independent.compared;
+  const double tolP=b.highs().getOptions().primal_feasibility_tolerance;
+  Highs h;
+  h.setOptionValue("bilevel_simplex_solver","highs");
+  h.setOptionValue("output_flag",false);
+  h.setOptionValue("presolve","off");
+  h.setOptionValue("solver","simplex");
+  h.setOptionValue("threads",1);
+  h.setOptionValue("primal_feasibility_tolerance",tolP);
+  h.setOptionValue("dual_feasibility_tolerance",b.highs().getOptions().dual_feasibility_tolerance);
+  check(h.passModel(b.highs().getLp())!=HighsStatus::kError,label+": independent load");
+  LpRouteCounts before,after;
+  lpRouteTallyRead(before);
+  h.run();
+  lpRouteTallyRead(after);
+  independent.highsSolves+=after.builtin_simplex_solves-before.builtin_simplex_solves;
+  independent.engineSolves+=after.seam_simplex_solves-before.seam_simplex_solves;
+  const HighsModelStatus hs=h.getModelStatus();
+  const double ho=h.getInfo().objective_function_value;
+  const std::string got=std::string(" (HiGHS simplex ")+h.modelStatusToString(hs)+" "+std::to_string(ho)+
+      ", answer status "+std::to_string(int(a.status))+" "+std::to_string(a.objective)+")";
+  switch (a.status) {
+    case LpStatus::kOptimal: {
+      if (hs!=HighsModelStatus::kOptimal) { independentFail(label,"Optimal"+got); break; }
+      const double diff=std::abs(a.objective-ho);
+      if (diff<1e-7*(1+std::abs(ho))) break;
+      const double band=tolP*(dualMass(h.getSolution().row_dual,h.getSolution().col_dual)+
+                              (b.dualValuesValid() ? dualMass(b.rowDuals(),b.colDuals()) : 0.0));
+      if (diff<=1e-7*(1+std::abs(ho))+band) ++independent.toleranceLevel;
+      else independentFail(label,"objective"+got);
+      break;
+    }
+    case LpStatus::kInfeasible:
+      if (hs!=HighsModelStatus::kInfeasible) independentFail(label,"Infeasible"+got);
+      break;
+    case LpStatus::kUnbounded:
+      if (hs!=HighsModelStatus::kUnbounded && hs!=HighsModelStatus::kUnboundedOrInfeasible)
+        independentFail(label,"Unbounded"+got);
+      break;
+    default: {  // kObjectiveCutoff: no point below the cutoff
+      const bool minimize=h.getLp().sense_==ObjSense::kMinimize;
+      const bool beyond=hs==HighsModelStatus::kOptimal &&
+          (minimize ? ho>=cutoff-1e-7*(1+std::abs(cutoff)) : ho<=cutoff+1e-7*(1+std::abs(cutoff)));
+      if (!(beyond || hs==HighsModelStatus::kInfeasible)) independentFail(label,"cutoff "+std::to_string(cutoff)+got);
+    }
+  }
+}
 LpSolveResult solve(BeersLpKernel& b, bool hint=true) {
   LpSolveRequest r; r.method=LpMethod::kDualSimplex;
   r.presolve=LpToggle::kOff;
@@ -62,6 +147,7 @@ LpSolveResult solve(BeersLpKernel& b, bool hint=true) {
   LpSolveResult result;
   // A declined request comes back unanswered with call status kError.
   check(b.solve(r,result)!=LpReturn::kError || result.route==LpSolveRoute::kUnanswered,"solve call");
+  independentCheck(b,result,"solve");
   return result;
 }
 void compare(BeersLpKernel& kernel, BeersLpKernel& reference, const char* label) {
@@ -204,6 +290,7 @@ LpSolveResult solveWith(BeersLpKernel& b,double cutoff,LpCount iterations=kLpCou
   LpSolveResult result;
   // A declined request comes back unanswered with call status kError.
   check(b.solve(r,result)!=LpReturn::kError || result.route==LpSolveRoute::kUnanswered,"solve call");
+  independentCheck(b,result,"solveWith",cutoff);
   return result;
 }
 // The tree's Farkas consumer (LpRelaxation::storeDualInfProof): w > 0
@@ -2726,6 +2813,14 @@ int main(int argc,char** argv) {
     mipTreeRoute(); integerTreeParentStart(); mipTrials(); tightenedSolve();
     diveRoute(); diveWorkCap(); diveCopiesThreads();
     denseSequence(12,80,false); denseSequence(13,80,false);
+    std::cout<<"HiGHS simplex comparison: "<<independent.compared<<" answers compared ("
+             <<independent.toleranceLevel<<" at tolerance level), "<<independent.notDetermined
+             <<" not determined (limit, unknown, unanswered), "<<independent.failures
+             <<" disagreements; HiGHS simplex solves "<<independent.highsSolves
+             <<", engine solves "<<independent.engineSolves<<std::endl;
+    check(independent.compared>0 && independent.highsSolves>0,"the HiGHS simplex comparison ran");
+    check(independent.engineSolves==0,"no HiGHS simplex comparison answered by the engine");
+    check(independent.failures==0,"the answers agree with the HiGHS simplex");
     std::cout<<"Beers LP node-LP tests passed\n";
   }
 }
