@@ -24,7 +24,7 @@ export function GET() {
     "```",
     "",
     "Instances: an .mps or .mps.gz model plus an .aux file (BOBILib format, https://bobilib.org) naming the follower's rows,",
-    "columns and objective. Pass the path without the extension. Numbers in these files, and in the model and solution files the solver writes, use a decimal point, whatever the program's locale (on Windows the files the solver writes follow the program's C locale).",
+    "columns and objective. Pass the path without the extension. Numbers in these files, and in the model and solution files the solver writes, use a decimal point, whatever the program's locale (on Windows the files the solver writes follow the program's C locale). A number that is not one (1,5 or 1.5abc or NaN) is an error naming the line, the section and the text.",
     "",
     "## Flags",
     "",

@@ -113,6 +113,19 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The model, solution and auxiliary file readers refuse a number that is
+  not one, with an error naming the line (where the reader counts lines),
+  the section and the text: in MPS files `1,5`, `1.5abc`, `1.5.2`, `--1`,
+  `1e`, `1e+`, `0x10`, `1_000` and `NaN`, which read as 1, 1.5, 1.5, 0,
+  1, 1, 16, 1 and NaN, are errors (the Fortran exponent `1.5D+3`, `inf`
+  and `infinity` still read; the fixed-format reader also refuses a value
+  glued to the next field and a Fortran exponent); in LP files a number
+  directly followed by a period or a comma (`1.5.2`, `1,5`) is an error,
+  `nan` and a name that starts with `inf` or `nan` are names, and `0x10`
+  is 0 times `x10`; in `.aux` files `inf`, `nan` and `0x10`; in solution
+  files any malformed value; in double option text trailing characters
+  (`1.5.2`, `1e`), and in numeric `BEERS_*` values `inf` and `nan`.
+  `--memory-limit nan` is refused.
 - `measured_negatives.md` states its remaining entries as findings about
   the present solver: entries measured with a code path the solver no
   longer has (the decline fallback to the built-in simplex, the λ-cleanup

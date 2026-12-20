@@ -314,7 +314,9 @@ cmake --build build -j
 ```
 
 The instance path is given **without** file extension; the solver reads
-`<path>.mps.gz` and `<path>.aux`.
+`<path>.mps.gz` and `<path>.aux`. A number in either file that is not one
+(`1,5`, `1.5abc`, `NaN`) is an error naming the line, the section and the
+text; the run exits with code 1.
 
 CMake is the only build system; there is no Bazel or Meson build.
 
@@ -371,8 +373,8 @@ and `ctest -L beers_timing` select by them.
   interdiction, pure-integer, mixed-integer) and on hand-built synthetic ones. Every solve's
   bounds are checked for consistency; where `reference_optima.txt` holds the instance's
   optimum, the objective must match it (the synthetic optima are *derived* in that file's and
-  the tests' comments). Plus malformed `.aux` files that must be refused rather than silently
-  reinterpreted.
+  the tests' comments). Plus malformed `.aux` and `.mps` files that must be refused rather than
+  silently reinterpreted.
 - **Off-arms.** Most reductions run a second time with their gate off (`_llpoff`, `_sdoff`,
   `_classicgate`, `rootprimal_off`), so a reduction is proven to change no optimum rather than
   merely to not crash. Several arms also `--require` a log pattern, so they cannot pass
