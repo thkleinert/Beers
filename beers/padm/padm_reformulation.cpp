@@ -80,7 +80,7 @@ PadmReformulation::solve_1st(Real time_limit, double tick_clamp)
 	// the terminator checks the wall deadline only at the TOP of the ADM
 	// loop.  A pre-check on the INPUT, never a reclassification of the
 	// output -- mapping a real error to TIME_LIMIT would silently swallow
-	// genuine faults.  (docs/determinism.md, "hard wall" section on PADM)
+	// genuine faults.  (docs/determinism.md, on PADM's hard wall stop)
 	if (time_limit <= kMinSolveSecs) return MIPSolverExitCode::TIME_LIMIT;
 	// a real solve supersedes an externally seeded 1st-block solution
 	seeded_1st_.clear();

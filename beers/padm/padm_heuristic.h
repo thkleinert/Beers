@@ -515,7 +515,7 @@ namespace beers
 	// a tick budget is set: it is the deadline of the SOLVE this heuristic
 	// runs inside, not a budget we may trade work against.  Truncate-only,
 	// so runs stay reproducible wherever it does not bite.
-	// (failure cases: docs/determinism.md, "hard wall" section on PADM)
+	// (failure cases: docs/determinism.md, on PADM's hard wall stop)
 	if (std::chrono::steady_clock::now() - heuristic.time_resume()
 	    > parameters.time_limit())
 	  {
