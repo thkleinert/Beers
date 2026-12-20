@@ -1164,7 +1164,6 @@ asynchronous loop (one worker, until the frontier gate opens) is the serial
 round loop. Hence the Theorem, and with it the solver's usual guarantee,
 holds at every thread count.
 
-
 ## Proof status and assumptions
 
 * **Proven, under (A1)-(A5):** every combination of representative dual
