@@ -75,15 +75,18 @@
 #      old way.  A token row may not bring in a name the code has already
 #      (the two names would merge); the check skips the rows that count as
 #      applied: the rows of the map at the merge base of HEAD and
-#      origin/develop, which develop has applied, and the rows of the
-#      branch's committed map (HEAD while the merge is open, HEAD^1 once it
-#      is committed) whose old name no code of that commit spells, which
-#      the branch has applied in its own commits.  Every other row is
-#      checked, a row added on the branch and not yet applied too; without
-#      origin/develop only the branch's applied rows are skipped (git fetch
-#      updates it).
+#      origin/develop, which develop has applied, and, while a merge is
+#      open or committed, the rows of the branch's committed map (HEAD while
+#      the merge is open, HEAD^1 once it is committed) whose old name no
+#      file that names rewrites spells there and whose new name the other
+#      side of the merge (MERGE_HEAD or HEAD^2) has in no code: the branch
+#      has applied them in its own commits.  Every other row is checked, a
+#      row added on the branch and not yet applied too, and a row whose new
+#      name develop brings in as another thing; without origin/develop only
+#      the branch's applied rows are skipped (git fetch updates it).
 #   2. Or carry the commits as patches: on the renamed develop,
-#        git format-patch -o /tmp/carry <base>..<branch>
+#        git -c diff.noprefix=false -c diff.mnemonicPrefix=false \
+#            format-patch -o /tmp/carry <base>..<branch>
 #        python3 beers/tools/standalone_split.py names --apply-to /tmp/carry/*.patch
 #        git am -3 /tmp/carry/*.patch
 #      apply-to rewrites the file paths of each patch and the lines of its

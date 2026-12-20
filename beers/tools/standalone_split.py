@@ -246,9 +246,17 @@ class SplitError(Exception):
     pass
 
 
+# Settings of a user's git configuration that change the text of an output
+# the tool reads; every git call pins them.
+GIT_PINNED = ("-c", "color.ui=never", "-c", "color.grep=never",
+              "-c", "core.quotePath=false", "-c", "grep.lineNumber=false",
+              "-c", "grep.column=false", "-c", "grep.fullName=false",
+              "-c", "core.pager=cat")
+
+
 def run_git(root, *args, check=True, binary=False):
-    p = subprocess.run(["git", "-C", root] + list(args), stdout=subprocess.PIPE,
-                       stderr=subprocess.PIPE)
+    p = subprocess.run(["git", "-C", root] + list(GIT_PINNED) + list(args),
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if check and p.returncode != 0:
         raise SplitError("git %s: %s" % (" ".join(args),
                                          p.stderr.decode(errors="replace").strip()))
@@ -486,12 +494,14 @@ class Base:
             raise SplitError("--upstream %s is not an unpacked HiGHS v1.15.1 "
                              "tree (no highs/Highs.h there)" % upstream)
         if upstream is None:
-            out = run_git(root, "ls-tree", "-r", BASE_TAG, check=False)
+            out = run_git(root, "ls-tree", "-r", "-z", BASE_TAG, check=False)
             if not out:
                 raise SplitError("no v1.15.1 files: the tag %s is missing and "
                                  "no --upstream tree was given" % BASE_TAG)
             self.ids = {}
-            for ln in out.splitlines():
+            for ln in out.split("\0"):
+                if not ln:
+                    continue
                 meta, path = ln.split("\t", 1)
                 self.ids[path] = meta.split()[2]
 
@@ -515,7 +525,8 @@ class Base:
         want = [p for p in paths if p in self.ids and p not in self.cache]
         if not want:
             return
-        p = subprocess.run(["git", "-C", self.root, "cat-file", "--batch"],
+        p = subprocess.run(["git", "-C", self.root] + list(GIT_PINNED) +
+                           ["cat-file", "--batch"],
                            input="".join(self.ids[w] + "\n" for w in want)
                            .encode(), stdout=subprocess.PIPE,
                            stderr=subprocess.PIPE)
@@ -536,7 +547,7 @@ class Base:
 
 
 def tag_blob(root, tag, path):
-    out = run_git(root, "ls-tree", tag, "--", path, check=False)
+    out = run_git(root, "ls-tree", "-z", tag, "--", path, check=False)
     if not out:
         return None
     return out.split()[2]
@@ -1434,8 +1445,9 @@ SOURCE_SUFFIX_RE = re.compile(SOURCE_SUFFIX)
 
 # The branch whose applied rows count as settled (committed_tokens).
 DEVELOP_REF = "origin/develop"
-MERGE_HINT = (" (a row counts as applied once develop's map has it, or once "
-              "the branch's committed code spells its old name nowhere; a "
+MERGE_HINT = (" (a row counts as applied once develop's map has it, or, in "
+              "a merge, once no file names rewrites spells its old name on "
+              "the branch's side and the other side lacks its new name; a "
               "stale origin/develop: git fetch)")
 
 
@@ -2114,41 +2126,78 @@ def committed_tokens(root):
     checks skip:
       * the rows of the rename map at the merge base of HEAD and
         origin/develop: develop has applied them;
-      * the rows of the committed map on the branch's side of a merge (HEAD
-        while MERGE_HEAD exists, HEAD^1 once the merge is committed, HEAD
-        otherwise) whose old name no code of that commit spells any more:
-        the branch has applied them in its own commits, and the old name
-        that develop's lines bring in is carried over.
-    A row committed on the branch whose old name that commit still spells is
-    not applied and stays checked.  Without git or origin/develop (a shallow
-    clone) only the second kind can count."""
+      * while a merge is open (MERGE_HEAD) or committed (HEAD has a second
+        parent): the rows of the committed map on the branch's side (HEAD,
+        or HEAD^1 once committed) that no file the names command rewrites
+        spells by their old name there, and whose new name the other side
+        (MERGE_HEAD or HEAD^2) has in no code.  The branch has applied them
+        in its own commits, and names carries over the old name that the
+        other side's lines bring in.  The other side cannot know the
+        branch's new name, so a new name there is another thing, and the
+        row stays checked.
+    Every other row is checked.  Without origin/develop (a shallow clone)
+    only the second kind can count."""
     out = set()
-    base = run_git(root, "merge-base", "HEAD", DEVELOP_REF,
-                   check=False).strip()
+    base = git_out(root, "merge-base", "HEAD", DEVELOP_REF).strip()
     if base:
         out |= token_rows_at(root, base).keys()
-    side = "HEAD"
-    merging = run_git(root, "rev-parse", "-q", "--verify", "MERGE_HEAD",
-                      check=False).strip()
-    if not merging and run_git(root, "rev-parse", "-q", "--verify", "HEAD^2",
-                               check=False).strip():
-        side = "HEAD^1"
-    rows = {o: f for o, f in token_rows_at(root, side).items()
+    if git_out(root, "rev-parse", "-q", "--verify", "MERGE_HEAD").strip():
+        side, other = "HEAD", "MERGE_HEAD"
+    elif git_out(root, "rev-parse", "-q", "--verify", "HEAD^2").strip():
+        side, other = "HEAD^1", "HEAD^2"
+    else:
+        return out
+    rows = {o: nf for o, nf in token_rows_at(root, side).items()
             if o not in out}
-    out |= set(rows) - spelled_at(root, side, rows)
+    applied = set(rows) - spelled_at(
+        root, side, {o: nf[1] for o, nf in rows.items()})
+    news = {rows[o][0]: rows[o][1] for o in applied}
+    present = new_names_at(root, other, news)
+    out |= {o for o in applied if rows[o][0] not in present}
     return out
 
 
+def git_out(root, *args):
+    """The standard output of a git command whose failure means "no
+    answer" (an empty string)."""
+    return run_git(root, *args, check=False)
+
+
+def git_blob(root, commit, path):
+    """The text of a file at a commit, or "" when it has none."""
+    p = subprocess.run(["git", "-C", root] + list(GIT_PINNED) +
+                       ["cat-file", "blob", commit + ":" + path],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    return p.stdout.decode(errors="replace") if p.returncode == 0 else ""
+
+
+def git_grep_files(root, commit, names):
+    """The paths of the files at the commit that hold one of the names as a
+    word, or None when git grep fails (exit code above 1)."""
+    args = ["grep", "--no-color", "-l", "-z", "-w", "-F"]
+    for n in sorted(names):
+        args += ["-e", n]
+    p = subprocess.run(["git", "-C", root] + list(GIT_PINNED) + args +
+                       [commit, "--"], stdout=subprocess.PIPE,
+                       stderr=subprocess.PIPE)
+    if p.returncode == 1:
+        return []
+    if p.returncode != 0:
+        return None
+    prefix = commit + ":"
+    return [f[len(prefix):] if f.startswith(prefix) else f
+            for f in p.stdout.decode(errors="replace").split("\0") if f]
+
+
 def token_rows_at(root, commit):
-    """old name -> flags of the token rows of the rename map at a commit;
-    empty when the commit or the map is unknown."""
+    """old name -> (new name, flags) of the token rows of the rename map at a
+    commit; empty when the commit or the map is unknown."""
     rows = {}
-    text = run_git(root, "show", commit + ":" + RENAME_MAP, check=False)
-    for line in (text or "").splitlines():
+    for line in git_blob(root, commit, RENAME_MAP).splitlines():
         cols = line.split("\t")
         if len(cols) >= 3 and cols[0] == "token":
-            rows[cols[1]] = frozenset(cols[3].split(",")) \
-                if len(cols) > 3 and cols[3] else frozenset()
+            rows[cols[1]] = (cols[2], frozenset(cols[3].split(","))
+                             if len(cols) > 3 and cols[3] else frozenset())
     return rows
 
 
@@ -2156,28 +2205,23 @@ def spelled_at(root, commit, rows):
     """The old names of the rows (old name -> flags) that a file the names
     command rewrites spells at the commit, where the row would rename them:
     in the row's scope, in a code file outside its literals unless the row
-    has the strings flag."""
+    has the strings flag.  When git grep fails, every row counts as
+    spelled (it stays checked)."""
     if not rows:
         return set()
-    args = ["grep", "-o", "-w", "-F"]
-    for old in rows:
-        args += ["-e", old]
-    hits = {}
-    for line in run_git(root, *(args + [commit, "--"]),
-                        check=False).splitlines():
-        parts = line.split(":")
-        if len(parts) >= 3 and parts[-1] in rows:
-            hits.setdefault(":".join(parts[1:-1]), set()).add(parts[-1])
+    paths = git_grep_files(root, commit, rows)
+    if paths is None:
+        return set(rows)
     found = set()
-    for path, olds in sorted(hits.items()):
+    for path in sorted(paths):
         if not is_names_target(path):
             continue
-        text = run_git(root, "show", commit + ":" + path, check=False) or ""
+        text = git_blob(root, commit, path)
         code = path.endswith(NAMES_CODE_EXT)
         spans = None
-        for old in sorted(olds - found):
+        for old in sorted(set(rows) - found):
             flags = rows[old]
-            if not in_scope(path, flags):
+            if old not in text or not in_scope(path, flags):
                 continue
             skip = []
             if code and "strings" not in flags:
@@ -2194,6 +2238,33 @@ def spelled_at(root, commit, rows):
                     continue
                 found.add(old)
                 break
+    return found
+
+
+def new_names_at(root, commit, news):
+    """The names of news (new name -> flags) that a code file at the commit
+    has in the row's scope, comments aside (the test of the merge checks).
+    When git grep fails, every name counts as present."""
+    if not news:
+        return set()
+    paths = git_grep_files(root, commit, news)
+    if paths is None:
+        return set(news)
+    found = set()
+    for path in sorted(paths):
+        if not is_names_target(path) or not path.endswith(NAMES_CODE_EXT):
+            continue
+        text = git_blob(root, commit, path)
+        python = path.endswith(".py")
+        comments = None
+        for new in sorted(set(news) - found):
+            if new not in text or not in_scope(path, news[new]):
+                continue
+            if comments is None:
+                comments = []
+                literal_spans(text, python, comments)
+            if merge_hits(text, new, python, comments):
+                found.add(new)
     return found
 
 
@@ -2488,6 +2559,19 @@ SELFTEST_UPSTREAM = {
                              'int f() { return 1; }\nHighsThingData d;\n',
 }
 
+# The user configuration the self-test runs under (self_test).
+SELFTEST_GITCONFIG = (
+    "[color]\n\tui = always\n\tgrep = always\n\tdiff = always\n"
+    "[grep]\n\tlineNumber = true\n\tcolumn = true\n\tfullName = true\n"
+    "[core]\n\tquotePath = true\n\tpager = less -R\n"
+    "[diff]\n\tnoprefix = true\n\tmnemonicPrefix = true\n"
+    "\trenames = copies\n"
+    "[status]\n\tshort = true\n\tbranch = true\n"
+    "[log]\n\tdecorate = full\n\tshowSignature = false\n"
+    "[pager]\n\tgrep = true\n")
+SELFTEST_ENV = ("HOME", "XDG_CONFIG_HOME", "GIT_CONFIG_GLOBAL", "LANG",
+                "LC_ALL", "LANGUAGE")
+
 SELFTEST_TREE = {
     "cmake/sources.cmake":
         "set(include_dirs\n"
@@ -2722,6 +2806,16 @@ def self_test():
     tmp = tempfile.mkdtemp(prefix="beers-split-selftest-")
     fails = []
     n = [0]
+    # Every expectation runs under a user configuration that changes the
+    # text git prints (colour, line numbers, quoting, prefixes, pager,
+    # translated messages): the tool pins what it reads.
+    hostile = os.path.join(tmp, "home", ".gitconfig")
+    write_bytes(tmp, "home/.gitconfig", SELFTEST_GITCONFIG.encode())
+    saved_env = {k: os.environ.get(k) for k in SELFTEST_ENV}
+    os.environ.update({"HOME": os.path.dirname(hostile),
+                       "XDG_CONFIG_HOME": os.path.join(tmp, "home", "xdg"),
+                       "GIT_CONFIG_GLOBAL": hostile, "LANG": "de_DE.UTF-8",
+                       "LC_ALL": "de_DE.UTF-8", "LANGUAGE": "de"})
 
     def expect(what, ok):
         n[0] += 1
@@ -3134,6 +3228,72 @@ def self_test():
         code, out = run("names", "--check")
         expect("a row of the branch not applied is checked after the merge: " +
                out, code == 2 and "would merge" in out)
+        # The user configuration is in force for git.
+        hostile_on = subprocess.run(
+            ["git", "-C", root, "config", "--get", "color.ui"],
+            stdout=subprocess.PIPE).stdout.decode().strip() == "always"
+        expect("the self-test runs under the hostile git configuration",
+               hostile_on)
+        # Develop brings in another thing under the branch's new name: the
+        # branch's row stays checked and is refused.
+        run_git(root, "checkout", "-q", "-f", "dev")
+        gitc("checkout", "-q", "-b", "dev-other", "HEAD~1")
+        put("beers/c/C.cpp", "OldTok c;\n")
+        put("beers/c/N.cpp", "struct NewTok {};\n")
+        run_git(root, "add", ".")
+        gitc("commit", "-q", "-m", "develop: another NewTok")
+        run_git(root, "update-ref", "refs/remotes/" + DEVELOP_REF, "HEAD")
+        gitc("checkout", "-q", "-b", "feature-other", "feature~1")
+        gitc("merge", "-q", "--no-edit", "dev-other")
+        code, out = run("names", "--check")
+        expect("a new name develop brings in as another thing is refused: " +
+               out, code == 2 and "would merge" in out)
+        # A row committed and then applied by hand onto a name that existed
+        # before the branch: the other side has the name, the row is checked.
+        run_git(root, "checkout", "-q", "-f", "dev-other")
+        gitc("checkout", "-q", "-b", "base-new", "HEAD~1")
+        put("beers/c/E.cpp", "struct NewTok {};\n")
+        run_git(root, "add", ".")
+        gitc("commit", "-q", "-m", "a NewTok before the branch")
+        gitc("checkout", "-q", "-b", "dev-hand")
+        put("beers/c/C.cpp", "OldTok c;\n")
+        run_git(root, "add", ".")
+        gitc("commit", "-q", "-m", "develop spells the old name")
+        run_git(root, "update-ref", "refs/remotes/" + DEVELOP_REF, "HEAD")
+        gitc("checkout", "-q", "-b", "feature-hand", "base-new")
+        put(RENAME_MAP, SELFTEST_TREE[RENAME_MAP] + "token\tOldTok\tNewTok\n")
+        put("beers/c/A.cpp", "NewTok a;\n")
+        run_git(root, "add", ".")
+        gitc("commit", "-q", "-m", "row, applied by hand onto NewTok")
+        gitc("merge", "-q", "--no-edit", "dev-hand")
+        code, out = run("names", "--check")
+        expect("a row applied by hand onto an existing name is refused at "
+               "the merge: " + out, code == 2 and "would merge" in out)
+        # Outside a merge a branch row does not count as applied.
+        run_git(root, "checkout", "-q", "-f", "feature-hand~1")
+        put("beers/c/C.cpp", "OldTok c;\n")
+        run_git(root, "add", ".")
+        code, out = run("names", "--check")
+        expect("outside a merge a branch row is checked: " + out,
+               code == 2 and "would merge" in out)
+        run_git(root, "checkout", "-q", "-f", "dev")
+        # What spelled_at counts as a spelling of an old name.
+        put("beers/s/S.cpp", 'const char* s = "OldA"; const char* t = "OldD";\n'
+            "OldE e;\n")
+        put("beers/d/T.cpp", "OldB b; OldC c;\n")
+        run_git(root, "add", ".")
+        gitc("commit", "-q", "-m", "spellings")
+        got = spelled_at(root, "HEAD", {
+            "OldA": frozenset(), "OldB": frozenset({"scope=beers/s/"}),
+            "OldC": frozenset({"outside=beers/d/"}),
+            "OldD": frozenset({"strings"}), "OldE": frozenset()})
+        expect("spelled_at: a string literal spells only a strings row",
+               "OldA" not in got and "OldD" in got)
+        expect("spelled_at: scope= and outside= flags limit the files",
+               "OldB" not in got and "OldC" not in got and "OldE" in got)
+        expect("spelled_at: a failing git grep counts every row as spelled",
+               spelled_at(root, "no-such-commit", {"OldZ": frozenset()}) ==
+               {"OldZ"})
         root = os.path.join(tmp, "tree")
 
         # Forwarding headers made before the move: one names run converges.
@@ -3174,6 +3334,11 @@ def self_test():
                    "a fork row takes a file of" in out)
     finally:
         globals().update(saved)
+        for k, v in saved_env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
         shutil.rmtree(tmp, ignore_errors=True)
     for f in fails:
         print("selftest: FAILED: " + f)
