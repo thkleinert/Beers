@@ -105,7 +105,7 @@ this tree.
 | `HighsLpRelaxation` | `LpRelaxation` | `beers/bnb/LpRelaxation.{h,cpp}` | `LpRelaxationFace.cpp`, `LpRelaxationRootRace.cpp` | 69 % |
 | `HighsSeparation` | `CutSeparation` | `beers/bnb/CutSeparation.{h,cpp}` | none | 50 % |
 | `HighsDebugSol` | `DebugSolution` | `beers/bnb/DebugSolution.{h,cpp}` | none | 54 % |
-| `presolve::HPresolve` | `presolve::Presolver` | `beers/presolve/Presolver.{h,cpp}` | `PresolverInternal.h`, `PresolveComplTighten.cpp`, `PresolveComplRelease.cpp`, `PresolveComplProbing.cpp`, `PresolveSdTemplateVeto.cpp` | 38 % |
+| `presolve::HPresolve` | `presolve::Presolver` | `beers/presolve/Presolver.{h,cpp}` and the fifteen `Presolve{Aggregator,ColStuffing,Dependent,DominatedCols,DualFixing,Enumeration,ImpliedBounds,ImpliedInts,Matrix,ParallelRowsAndCols,Probing,RowColReductions,Sparsify,StrengthenIneq,VarBounds}.cpp` | `PresolverInternal.h`, `PresolveComplTighten.cpp`, `PresolveComplRelease.cpp`, `PresolveComplProbing.cpp`, `PresolveSdTemplateVeto.cpp` | 38 % |
 | `presolve::HighsPostsolveStack` | `presolve::PostsolveStack` | `beers/presolve/PostsolveStack.{h,cpp}` | `PostsolveAffineMap.cpp` | 24 % |
 
 Below the threshold:
@@ -116,14 +116,16 @@ Below the threshold:
 | `HighsLp` | `beers/lp_data/HighsLp.h` | none | 14 % | keeps `HighsLp` |
 | `HighsOptions` (with `OptionRecord*`) | `beers/lp_data/BeersOptions.{h,cpp}` | none | 5 % | `BeersOptions`, with its base `BeersOptionsStruct`, by a decision of its own: it is the solver's one options class, the registered options with the settings history a bilevel solve reads (`Solver::Options`) |
 
-Two notes on the measure: member functions that sit in a file of another
+Three notes on the measure: member functions that sit in a file of another
 concern are not counted (the five `HighsSearch` members in
 `ComplementarityBranching.cpp`, about seven `HighsMipSolverData` members in
 `RootPrimal.cpp`, one `HighsLpRelaxation` member in
 `BranchAndBoundData.cpp`), which leaves those shares lower; and
 `PostsolveAffineMap.cpp` holds one member, `buildAffinePrimalMap`, with its
 helpers, counted whole like every member file (without it the share of
-`HighsPostsolveStack` is 12 %).
+`HighsPostsolveStack` is 12 %); and the fifteen files by concern of
+`Presolver` hold the members of `HPresolve.cpp` split by concern, so they
+count as its own files, measured together against `HPresolve.cpp`.
 
 The value types (`HighsInt`, `HighsStatus`, `HighsModelStatus`,
 `HighsSolution`, `HighsBasis`, `HighsInfo`, ...) keep their names, and so do
@@ -161,7 +163,7 @@ can break the build of every such program, upstream's unit tests included.
 | `CutSense` | Fixes a class of silent wrong-answer bugs |
 | `DebugSolution` / `HighsImplications` hardening | Catches unsound global facts |
 | Postsolve column-transform tracking | Generic mechanism, bilevel-motivated |
-| Presolve dependent-equations search: work limit (`Presolver.cpp`, `HFactor`) | Behaviour change on every model: the search's factorization stops after 3.2e9 matrix entries visited (a few seconds) where upstream stops after `max(1, min(0.01 x time limit, 1000))` s of wall clock, 1000 s without a time limit; a time limit inside the search stops presolve.  Rows removed are identical on the 19 `check/instances` models that run the search |
+| Presolve dependent-equations search: work limit (`PresolveDependent.cpp`, `HFactor`) | Behaviour change on every model: the search's factorization stops after 3.2e9 matrix entries visited (a few seconds) where upstream stops after `max(1, min(0.01 x time limit, 1000))` s of wall clock, 1000 s without a time limit; a time limit inside the search stops presolve.  Rows removed are identical on the 19 `check/instances` models that run the search |
 
 ### No CI comparison with upstream on MIP models
 
@@ -278,6 +280,21 @@ HiGHS origin a file defines under a Beers name.
 | 1.15.1 | `highs/mip/HighsSearch.h` | `beers/bnb/NodeSearch.h` | `HighsSearch` -> `NodeSearch` | whole file |
 | 1.15.1 | `highs/mip/HighsSeparation.cpp` | `beers/bnb/CutSeparation.cpp` | `HighsSeparation` -> `CutSeparation` | whole file |
 | 1.15.1 | `highs/mip/HighsSeparation.h` | `beers/bnb/CutSeparation.h` | `HighsSeparation` -> `CutSeparation` | whole file |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveAggregator.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveColStuffing.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveDependent.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveDominatedCols.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveDualFixing.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveEnumeration.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveImpliedBounds.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveImpliedInts.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveMatrix.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveParallelRowsAndCols.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveProbing.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveRowColReductions.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveSparsify.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveStrengthenIneq.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveVarBounds.cpp` |  | portions |
 | 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/Presolver.cpp` | `HPresolve` -> `Presolver` | whole file |
 | 1.15.1 | `highs/presolve/HPresolve.h` | `beers/presolve/Presolver.h` | `HPresolve` -> `Presolver` | whole file |
 | 1.15.1 | `highs/presolve/HighsPostsolveStack.cpp` | `beers/presolve/PostsolveStack.cpp` | `HighsPostsolveStack` -> `PostsolveStack` | whole file |

@@ -24,7 +24,7 @@
 ///          - singleton-compl-equation: the row of a row pair is an integer
 ///            equation with one column, which the singleton-row rule keeps
 ///            for the pair.  It reaches the gcd substitution of all-integer
-///            equations in rowPresolve (Presolver.cpp) with no other integer
+///            equations in rowPresolve (PresolveRowColReductions.cpp) with no other integer
 ///            entry (gcd 0); without the skip there the run stops on SIGFPE
 ///            (issue #279).
 // -----------------------------------------------------------------------------
