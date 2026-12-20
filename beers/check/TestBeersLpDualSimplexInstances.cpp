@@ -66,7 +66,7 @@ void testKnownOptima() {
       ++infeasible;
       std::string w;
       {
-        const bool ok_ = farkasCheck(md, cl, cu, rl, ru, ds, &w);
+        const bool ok_ = farkasForClaim(md, ds, r, &w);
         check(ok_, tag + ": farkas certificate " + w);
       }
     } else {

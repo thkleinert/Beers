@@ -272,8 +272,9 @@ void testMaximizeTwin() {
             tag + ": max infeasible is -inf " + statusName(b.status));
       if (b.status == Status::kInfeasible) {
         ++infeasible;
-        check(farkasCheck(infMax, infMax.col_lower, infMax.col_upper, infMax.row_lower, infMax.row_upper, hi2),
-              tag + ": max Farkas certificate");
+        std::string why;
+        const bool ok_ = farkasForClaim(infMax, hi2, b, &why);
+        check(ok_, tag + ": max Farkas certificate " + why);
       }
     }
   }

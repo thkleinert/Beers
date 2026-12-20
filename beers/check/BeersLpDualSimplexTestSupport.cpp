@@ -147,13 +147,6 @@ Kkt kktCheck(const LpModel& md, const std::vector<double>& cl, const std::vector
   return k;
 }
 
-// Rigorous Farkas certificate check in original units, independent of the
-// engine's code path: w = exported ray proves min_x w^T A x > max_s w^T s
-// over the boxes RELAXED by tolP = 1e-7 (the engine's only Farkas
-// rule; w_i > 0 pairs with ru).  z = w^T A in
-// long double; an entry on an infinite side is tolerated only below
-// 2 (nnz_j + 1) 2^-53 sum_i |w_i a_ij| (the agreed rounding bound, no
-// relative skip); the rounding of the sums is charged to the margin.
 // Unbounded certificate, checked exactly on the original data: the
 // exported point is feasible within 1e-7 (KKT primal part), the exported
 // ray r moves every structural towards an infinite bound, every row
@@ -194,12 +187,19 @@ bool unboundedToleranceCheck(const LpModel& md, const DualSimplex& ds, std::stri
   return unboundedToleranceCheck(md, x, r, why);
 }
 
+// Rigorous Farkas certificate check in original units, independent of the
+// engine's code path: w = exported ray proves min_x w^T A x > max_s w^T s
+// over the boxes loosened by relax (w_i > 0 pairs with ru), z = w^T A in
+// long double, the whole rounding charged to the margin.
 // relax: every bound loosened by relax (1e-7 = tolP: the certified rule;
 // 0: infeasible in exact arithmetic, what an absolute-rule claim's ray
-// must still prove).
+// must still prove).  roundingSkip: an entry z_j = (w^T A)_j on an
+// infinite side within the rounding bound of its evaluation is taken as
+// zero (a ray the engine labels kTolerance for that reason); without it
+// every such entry must be exactly zero (exact sign of sum_i w_i a_ij).
 bool farkasCheck(const LpModel& md, const std::vector<double>& cl, const std::vector<double>& cu,
                  const std::vector<double>& rl, const std::vector<double>& ru,
-                 const DualSimplex& ds, std::string* why, double relax) {
+                 const DualSimplex& ds, std::string* why, double relax, bool roundingSkip, bool* mislabelled) {
   LpSparseVector ray;
   if (!ds.farkasRay(ray)) {
     if (why) *why = "no ray";
@@ -208,12 +208,27 @@ bool farkasCheck(const LpModel& md, const std::vector<double>& cl, const std::ve
   std::vector<double> w(size_t(md.num_row), 0.0);
   for (LpIndex k = 0; k < ray.count; ++k)
     w[size_t(ray.index[size_t(k)])] = ray.array[size_t(ray.index[size_t(k)])];
-  return farkasCheck(md, cl, cu, rl, ru, w, why, relax);
+  return farkasCheck(md, cl, cu, rl, ru, w, why, relax, roundingSkip, mislabelled);
 }
 
+// The rounding is charged rigorously: each z_j summed in long double
+// (2^-64 per operation) and rounded to double, each product with a bound,
+// and the long double sums of minAx and maxS, (terms + 2) 2^-64 sum |terms|
+// each.
 bool farkasCheck(const LpModel& md, const std::vector<double>& cl, const std::vector<double>& cu,
                  const std::vector<double>& rl, const std::vector<double>& ru,
-                 const std::vector<double>& w, std::string* why, double relax) {
+                 const std::vector<double>& w, std::string* why, double relax, bool roundingSkip,
+                 bool* mislabelled) {
+  constexpr long double kUl = 0x1p-64L;
+  if (mislabelled) *mislabelled = false;
+  // Under the exact-zero rule with `mislabelled` given: a nonzero entry on
+  // an infinite side within tau is skipped and reported (a label finding),
+  // one beyond tau fails.
+  auto labelSkip = [&](double zd, double tau) {
+    if (mislabelled == nullptr || !(std::fabs(zd) <= tau)) return false;
+    *mislabelled = true;
+    return true;
+  };
   if (int(w.size()) != md.num_row) {
     if (why) *why = "no ray";
     return false;
@@ -225,7 +240,8 @@ bool farkasCheck(const LpModel& md, const std::vector<double>& cl, const std::ve
     return false;
   }
   long double minAx = 0, maxS = 0;
-  double err = 0, absSum = 0;
+  double err = 0, absSum = 0, minAbs = 0, maxAbs = 0;
+  int minTerms = 0, maxTerms = 0;
   for (int j = 0; j < md.num_col; ++j) {
     long double z = 0;
     double zabs = 0;
@@ -236,16 +252,41 @@ bool farkasCheck(const LpModel& md, const std::vector<double>& cl, const std::ve
       zabs += std::fabs(wi * md.a_value[size_t(e)]);
     }
     const double zd = double(z);
-    if (zd == 0) continue;
+    // The error of zd: the long double sum, (terms + 2) 2^-64 sum |terms|,
+    // and its rounding to double, 2^-53 |zd|; tau is the rounding bound
+    // the engine's rule uses, 2 (nnz_j + 1) 2^-53 sum |terms|, above it.
+    const double zerr = double((b1 - b0 + 2) * kUl * zabs) + kU * std::fabs(zd);
     const double tau = 2.0 * double(b1 - b0 + 1) * kU * zabs;
+    std::vector<std::pair<double, double>> terms;
+    auto exactZero = [&]() {
+      for (LpIndex e = b0; e < b1; ++e) terms.push_back({w[size_t(md.a_index[size_t(e)])], md.a_value[size_t(e)]});
+      return beers_test::exactDotSign(terms) == 0;
+    };
+    if (zd == 0 && zabs == 0) continue;
+    const bool infLower = std::isinf(cl[size_t(j)]), infUpper = std::isinf(cu[size_t(j)]);
+    if (zd == 0 || std::fabs(zd) <= zerr) {
+      // The sign of z_j is not resolved by its evaluation: an entry on a
+      // finite pair of bounds is charged against the larger one; on an
+      // infinite side it must vanish (exactly, or within tau under the
+      // rounding skip).
+      if (infLower || infUpper) {
+        if (roundingSkip ? std::fabs(zd) <= tau : exactZero() || labelSkip(zd, tau)) continue;
+        if (why) *why = "col " + std::to_string(j) + " z=" + fmt(zd) + " unresolved on an infinite side";
+        return false;
+      }
+      err += (std::fabs(zd) + zerr) * std::max(std::fabs(cl[size_t(j)]), std::fabs(cu[size_t(j)]));
+      continue;
+    }
     const double b = zd > 0 ? cl[size_t(j)] : cu[size_t(j)];
     if (std::isinf(b)) {
-      if (std::fabs(zd) <= tau) continue;
+      if (roundingSkip ? std::fabs(zd) <= tau : labelSkip(zd, tau)) continue;
       if (why) *why = "col " + std::to_string(j) + " z=" + fmt(zd) + " on an infinite side (tau " + fmt(tau) + ")";
       return false;
     }
     minAx += static_cast<long double>(zd) * b;
-    err += (tau + 2 * kU * std::fabs(zd)) * std::fabs(b);
+    err += (zerr + 2 * kU * std::fabs(zd)) * std::fabs(b);
+    minAbs += std::fabs(zd * b);
+    ++minTerms;
     absSum += std::fabs(zd);
   }
   for (int i = 0; i < md.num_row; ++i) {
@@ -258,8 +299,11 @@ bool farkasCheck(const LpModel& md, const std::vector<double>& cl, const std::ve
     }
     maxS += static_cast<long double>(wi) * b;
     err += 2 * kU * std::fabs(wi * b);
+    maxAbs += std::fabs(wi * b);
+    ++maxTerms;
     absSum += std::fabs(wi);
   }
+  err += double((minTerms + 2) * kUl * minAbs + (maxTerms + 2) * kUl * maxAbs);
   const double margin = double(minAx - maxS) - err - relax * absSum;
   if (!(margin > 0)) {
     if (why) *why = "margin " + fmt(margin) + " (minAx-maxS=" + fmt(double(minAx - maxS)) + " relax*sum=" + fmt(relax * absSum) + ")";
@@ -317,6 +361,23 @@ double lagrangeCheck(const LpModel& md, const std::vector<double>& cl, const std
   return double(L) - err;
 }
 
+
+int64_t mislabelledClaims = 0;
+
+namespace {
+// The engine's count of absolute-rule claims when checkResult last saw an
+// engine (by address); a new engine at the same address starts below it.
+std::map<const DualSimplex*, int64_t> absoluteSeen;
+}  // namespace
+
+bool absoluteClaimSince(const DualSimplex& ds) {
+  const int64_t now = ds.counters().absoluteClaims;
+  auto it = absoluteSeen.find(&ds);
+  int64_t before = it == absoluteSeen.end() ? 0 : it->second;
+  if (before > now) before = 0;
+  absoluteSeen[&ds] = now;
+  return now > before;
+}
 
 bool objectiveIsCx(const Kkt& k, double objective) {
   return std::fabs(k.objective - objective) <= 1e-9 * (1 + std::fabs(objective));
@@ -482,9 +543,71 @@ void dumpFailure(const LpModel& md, const DualSimplex& ds, const Result& r, doub
   std::fclose(f);
 }
 
+// The Farkas check of an Infeasible answer against what its claim states
+// (beers/lp/Decline.h, beers_lp.md 4.7), on md's bounds:
+//  - kCertified: infeasibility of the LP with every bound loosened by
+//    tolP; the ray must prove that, every infinite-side entry exactly zero.
+//  - kExact (absolute rule): infeasibility of the LP as given; the ray
+//    must prove it in exact arithmetic, every infinite-side entry exactly
+//    zero.
+//  - kTolerance by the rounding skip ("a label only: the claim is the
+//    same"): the claim of the rule that made it, with infinite-side
+//    entries within their rounding bound taken as zero: a certified-rule
+//    claim is held to the tolP-relaxed LP, an absolute-rule one to the LP
+//    as given.  The result does not say which rule made it:
+//    absoluteClaimSince() reads it from the engine's counter of absolute
+//    claims.
+//  - kTolerance by the recovery chain (recovery kStandalone): no point
+//    within a radius of the infinite sides the ray leans on; held to the
+//    LP as given with those sides' entries within their rounding bound.
+// A certified or exact claim whose ray has a nonzero infinite-side entry
+// within that entry's rounding bound is a label finding: the engine labels
+// a ray certified (or exact) when an infinite-side entry evaluates to zero
+// in doubles but is not exactly zero; such a ray is a rounding-skip
+// tolerance ray by Decline.h's definition.  The check skips the entry,
+// holds the ray to its label's rule and counts it (mislabelledClaims);
+// an entry beyond its rounding bound fails as for any label.
+// st (optional) counts the answers by kind.  The default runs meet
+// certified and certified-rule tolerance claims only; the exact branch and
+// the absolute-rule tolerance claims run in the fuzz case
+// (beers_unit_lp_dual_simplex_fuzz).
+bool farkasForClaim(const LpModel& md, const DualSimplex& ds, const Result& r, std::string* why,
+                    RandomStats* st) {
+  const bool absolute = absoluteClaimSince(ds);
+  double relax = 1e-7;
+  bool skip = false;
+  switch (r.proof) {
+    case ProofKind::kCertified:
+      if (st) ++st->certifiedInfeasible;
+      break;
+    case ProofKind::kExact:
+      if (st) ++st->exactInfeasible;
+      relax = 0.0;
+      break;
+    default:
+      if (st) ++st->toleranceInfeasible;
+      skip = true;
+      if (absolute || r.recovery == Recovery::kStandalone) {
+        if (st) ++st->toleranceAbsolute;
+        relax = 0.0;
+      }
+  }
+  std::string w;
+  bool mislabel = false;
+  const bool ok =
+      farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &w, relax, skip, &mislabel);
+  if (mislabel) {
+    ++mislabelledClaims;
+    if (st) ++st->mislabelled;
+  }
+  if (why)
+    *why = std::string(proofName(r.proof)) + (absolute ? ", absolute rule" : "") + ", recovery " +
+           recoveryName(r.recovery) + ": " + w;
+  return ok;
+}
+
 // Checks one result against the independent certificates: Infeasible
-// needs a Farkas proof of what its proof kind claims (certified: every
-// bound loosened by 1e-7; exact: the LP as given), Cutoff an independent L(y) > cutoff from the exported duals and an
+// needs a Farkas proof of what its claim states (see the Infeasible case), Cutoff an independent L(y) > cutoff from the exported duals and an
 // exported bound no larger than L(y) (L is a valid lower bound, so the
 // bound is no larger than the optimum), Optimal KKT at 1e-7 with the
 // objective equal to c^T x, Unbounded an exact ray.  Unreliable has no
@@ -498,21 +621,9 @@ void checkResult(const std::string& tag, const LpModel& md, const DualSimplex& d
   switch (r.status) {
     case Status::kInfeasible: {
       ++st.infeasible;
-      // The ray proves what the claim's proof kind states (beers/lp/Decline.h):
-      // a certified claim the LP with every bound loosened by tolP, an
-      // exact (absolute rule) claim the LP as given, in exact arithmetic.
-      // A tolerance claim (entries on infinite sides within their rounding
-      // bound, or the recovery chain's claim) is held to the exact rule as
-      // well, and counted.  The absolute rule claims a violation beyond
-      // tolP of the row it selects, not infeasibility of the LP with every
-      // bound loosened by tolP: a ray of such a claim can fail the
-      // tolP-relaxed test (the fuzz runs meet such rays with relax * sum
-      // |z| up to 171 against an exact margin of 93).
-      if (r.proof == ProofKind::kTolerance) ++st.toleranceInfeasible;
-      const double relax = r.proof == ProofKind::kCertified ? 1e-7 : 0.0;
       std::string why;
-      const bool ok_ = farkasCheck(md, cl, cu, rl, ru, ds, &why, relax);
-      check(ok_, tag + " farkas certificate (" + proofName(r.proof) + "): " + why);
+      const bool ok_ = farkasForClaim(md, ds, r, &why, &st);
+      check(ok_, tag + " farkas certificate: " + why);
       break;
     }
     case Status::kCutoff: {

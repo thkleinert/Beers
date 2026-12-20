@@ -83,7 +83,9 @@ void testStandaloneRecovery() {
       const Kkt k = kktCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, b);
       check(k.ok(1e-7), tag + ": kkt " + k.str());
     } else if (rb.status == Status::kInfeasible) {
-      check(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, b), tag + ": farkas certificate");
+      std::string why;
+      const bool ok_ = farkasForClaim(md, b, rb, &why);
+      check(ok_, tag + ": farkas certificate " + why);
     }
     if (rc.status == Status::kOptimal || rc.status == Status::kInfeasible) {
       check(rb.status == rc.status, tag + ": " + statusName(rb.status) + " default " + statusName(rc.status));
@@ -504,7 +506,7 @@ void testPhase1Restores() {
     if (mode >= 4) check(freeBoxRuns > 0, "phase1 mode " + std::to_string(mode) + ": no free-box phase-1 run");
     if (mode == 5) check(resumes > 0, "phase1 mode 5: no phase-1 resume after a limit");
     std::cout << "phase1 restores mode " << mode << ": trials=" << trials << " phase1_solves=" << phase1
-              << " solves=" << st.solves << " optimal=" << st.optimal << " infeasible=" << st.infeasible << " (tolerance " << st.toleranceInfeasible << ")"
+              << " solves=" << st.solves << " optimal=" << st.optimal << " infeasible=" << st.infeasible << " (certified " << st.certifiedInfeasible << ", exact " << st.exactInfeasible << ", tolerance " << st.toleranceInfeasible << " of which held to the LP as given " << st.toleranceAbsolute << ", mislabelled " << st.mislabelled << ")"
               << " cutoff=" << st.cutoffs << " unreliable=" << st.unreliable << " limits=" << st.limits
               << " (bounded " << st.limitBounds << ") freeBoxRuns=" << freeBoxRuns << " resumes=" << resumes
               << " iterations=" << iterations
@@ -878,7 +880,7 @@ void testRandom() {
     const int before = beers_test::failures;
     testRandomSeed(seed, trials, st);
     std::cout << "random seed " << seed << " trials=" << trials << ": solves=" << st.solves
-              << " optimal=" << st.optimal << " infeasible=" << st.infeasible << " (tolerance " << st.toleranceInfeasible << ")" << " cutoff=" << st.cutoffs
+              << " optimal=" << st.optimal << " infeasible=" << st.infeasible << " (certified " << st.certifiedInfeasible << ", exact " << st.exactInfeasible << ", tolerance " << st.toleranceInfeasible << " of which held to the LP as given " << st.toleranceAbsolute << ", mislabelled " << st.mislabelled << ")" << " cutoff=" << st.cutoffs
               << " unreliable=" << st.unreliable << " limits=" << st.limits
               << " (bounded " << st.limitBounds << ") tight_cutoffs=" << st.tightCutoffs
               << " shift_cutoff_restores=" << st.shiftCutoffRestores << " restores=" << st.restores

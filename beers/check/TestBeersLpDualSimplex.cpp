@@ -123,6 +123,18 @@ int main(int argc, char** argv) {
       checkSelfContainedPart("instances");
     }
   }
+  // Label findings (farkasForClaim): the engine labels a ray certified when
+  // an infinite-side entry evaluates to zero in doubles but is not exactly
+  // zero; such a ray is a rounding-skip tolerance ray by Decline.h's
+  // definition.  The default runs meet none; the fuzz runs meet four
+  // (random seed 4 trial 1061, rowfuzz full seed 1 trial 213 twice, rowfuzz
+  // compact seed 6 trial 608), and more fails.
+  {
+    const bool fuzz = std::getenv("BEERS_TEST_LP_FUZZ") != nullptr;
+    std::cout << "mislabelled certified or exact rays: " << mislabelledClaims << '\n';
+    check(fuzz ? mislabelledClaims <= 4 : mislabelledClaims == 0,
+          "mislabelled certified or exact rays: " + std::to_string(mislabelledClaims));
+  }
   if (crossCheck) {
     const beers::lp::VerifyCrossCheckTotals t = beers::lp::verifyCrossCheckTotals();
     std::cout << "verify cross-check: comparisons=" << t.checks << " unsound=" << t.unsound

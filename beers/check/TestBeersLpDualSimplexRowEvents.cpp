@@ -686,7 +686,7 @@ void testRowEvents() {
               << ", unbounded-side tolerance " << fc.unboundedTolerance << " (fresh side "
               << fc.freshUnboundedTolerance << "), primal-tolerance " << fc.primalTolerance
               << ") solves=" << st.solves
-              << " optimal=" << st.optimal << " infeasible=" << st.infeasible << " (tolerance " << st.toleranceInfeasible << ")" << " cutoff=" << st.cutoffs
+              << " optimal=" << st.optimal << " infeasible=" << st.infeasible << " (certified " << st.certifiedInfeasible << ", exact " << st.exactInfeasible << ", tolerance " << st.toleranceInfeasible << " of which held to the LP as given " << st.toleranceAbsolute << ", mislabelled " << st.mislabelled << ")" << " cutoff=" << st.cutoffs
               << " unreliable=" << st.unreliable << " failures=" << beers_test::failures - before << '\n';
   }
 }

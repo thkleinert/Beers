@@ -1111,11 +1111,14 @@ void testFarkasRayRepair() {
     check(r.status == Status::kInfeasible, std::string("ray-repair ") + name + ": " + statusName(r.status));
     check(ds.counters().farkasRepairs > 0, std::string("ray-repair ") + name + ": no ray entry repaired");
     {
-      const bool ok_ = farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why, 0.0);
-      check(ok_, std::string("ray-repair ") + name + ": exported ray does not prove the LP infeasible: " + why);
+      // The claim by its proof kind: the repaired ray keeps an entry within
+      // its rounding bound on an infinite side (kTolerance, the rounding
+      // skip), so it is held to the certified rule with that entry as zero.
+      const bool ok_ = farkasForClaim(md, ds, r, &why);
+      check(ok_, std::string("ray-repair ") + name + ": exported ray does not prove the claim: " + why);
     }
     std::cout << "ray-repair " << name << ": Infeasible in " << r.iterations << " iterations, "
-              << ds.counters().farkasRepairs << " repairs, ray exact\n";
+              << ds.counters().farkasRepairs << " repairs, proof " << proofName(r.proof) << '\n';
   }
 #endif
 }

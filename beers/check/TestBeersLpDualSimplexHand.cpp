@@ -37,8 +37,11 @@ void runHand(const std::string& name, Dense A, std::vector<double> c, std::vecto
     check(k.ok(1e-9), name + ": kkt " + k.str());
     check(objectiveIsCx(k, r.objective), name + ": objective " + fmt(r.objective) + " vs c^T x " + fmt(k.objective));
   }
-  if (r.status == Status::kInfeasible)
-    check(farkasCheck(md, cl, cu, rl, ru, ds), name + ": farkas certificate");
+  if (r.status == Status::kInfeasible) {
+    std::string why;
+    const bool ok_ = farkasForClaim(md, ds, r, &why);
+    check(ok_, name + ": farkas certificate " + why);
+  }
   if (r.status == Status::kCutoff) {
     check(knownOptimum > cutoff, name + ": cutoff but known optimum " + fmt(knownOptimum));
     check(r.objective > cutoff && r.objective <= knownOptimum + 1e-9 * std::max(1.0, std::fabs(knownOptimum)),

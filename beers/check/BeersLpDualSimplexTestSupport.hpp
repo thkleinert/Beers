@@ -109,10 +109,12 @@ bool unboundedToleranceCheck(const LpModel& md, const std::vector<double>& x, co
                              std::string* why);
 bool farkasCheck(const LpModel& md, const std::vector<double>& cl, const std::vector<double>& cu,
                  const std::vector<double>& rl, const std::vector<double>& ru,
-                 const DualSimplex& ds, std::string* why = nullptr, double relax = 1e-7);
+                 const DualSimplex& ds, std::string* why = nullptr, double relax = 1e-7,
+                 bool roundingSkip = false, bool* mislabelled = nullptr);
 bool farkasCheck(const LpModel& md, const std::vector<double>& cl, const std::vector<double>& cu,
                  const std::vector<double>& rl, const std::vector<double>& ru,
-                 const std::vector<double>& ray, std::string* why = nullptr, double relax = 1e-7);
+                 const std::vector<double>& ray, std::string* why = nullptr, double relax = 1e-7,
+                 bool roundingSkip = false, bool* mislabelled = nullptr);
 double lagrangeCheck(const LpModel& md, const std::vector<double>& cl, const std::vector<double>& cu,
                      const std::vector<double>& rl, const std::vector<double>& ru,
                      const DualSimplex& ds);
@@ -141,6 +143,11 @@ void restartPartGuard();
 // relative); a cutoff or limit bound is no larger than the Lagrangian
 // bound L(y) of its own duals (1e-9 relative).
 bool objectiveIsCx(const Kkt& k, double objective);
+// Did the engine make an absolute-rule Infeasible claim since checkResult
+// last saw it (its counter of absolute claims)?  An Infeasible result does
+// not say which rule made it; a claim made by a solve checkResult does not
+// see is attributed to the next checked one.
+bool absoluteClaimSince(const DualSimplex& ds);
 bool boundWithinLagrange(double bound, double L);
 
 // The optimum of `md` by a fresh engine solve from the slack basis, for
@@ -171,11 +178,24 @@ struct RandomStats {
   int shiftCutoffRestores = 0;  // checkpoint/restore tests at Cutoff with shifts
   int tightCutoffs = 0;
   int unbounded = 0;            // Unbounded claims (primal phase 2), certified
-  int toleranceInfeasible = 0;  // Infeasible by the tolerance claim (no Farkas certificate)
+  // Infeasible answers by proof kind (Decline.h): certified, exact
+  // (absolute rule; met in the fuzz runs), tolerance, and of the tolerance
+  // ones those held to the LP as given (absolute rule or recovery chain).
+  int certifiedInfeasible = 0, exactInfeasible = 0, toleranceInfeasible = 0, toleranceAbsolute = 0;
+  // certified or exact claims whose ray has a nonzero infinite-side entry
+  // within its rounding bound (farkasForClaim: a label finding)
+  int mislabelled = 0;
 };
 
 void checkResult(const std::string& tag, const LpModel& md, const DualSimplex& ds, const Result& r,
                  double cutoff, RandomStats& st);
+// The Farkas check of an Infeasible answer against what its claim states
+// (the rule per proof kind at the definition); st (optional) counts the
+// answers by kind.
+bool farkasForClaim(const LpModel& md, const DualSimplex& ds, const Result& r, std::string* why,
+                    RandomStats* st = nullptr);
+// The label findings of farkasForClaim in the process (main bounds them).
+extern int64_t mislabelledClaims;
 Edits randomEdits(std::mt19937& rng, LpModel& md, const DualSimplex& ds,
                      const std::vector<double>& cl0, const std::vector<double>& cu0);
 Edits fullEdits(const LpModel& md);

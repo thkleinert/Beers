@@ -276,8 +276,9 @@ void columnEditTrial(std::mt19937& rng, const std::string& tag, ColumnEditStats&
               rt + ": objective " + fmt(r.objective) + " vs fresh " + fmt(f.objective));
     } else if (r.status == Status::kInfeasible) {
       ++st.infeasible;
-      check(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, *next),
-            rt + ": farkas certificate");
+      std::string why;
+      const bool ok_ = farkasForClaim(md, *next, r, &why);
+      check(ok_, rt + ": farkas certificate " + why);
     }
     ds = std::move(next);
   }
