@@ -23,7 +23,11 @@
 #            moves as with a move row, manifest makes its row class F at
 #            the new path, records drops its patch record, and check wants
 #            the provenance line "// Forked from HiGHS 1.15.1 <upstream
-#            path>; modified for Beers." in its first lines (add it by hand)
+#            path>; modified for Beers." in its first lines (add it by hand).
+#            A commit that applies a fork row edits the forked file only by
+#            what the map's rows produce and the provenance line: the tool
+#            cannot check the fork step, a reviewer compares the forked file
+#            with the vendored one.
 #   dir      beers/forked/mip  beers/bnb
 #            a move row for every file below the directory, and every
 #            mention of the old directory follows

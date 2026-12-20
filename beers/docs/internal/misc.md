@@ -253,13 +253,14 @@ although its pins were applied at the root.
 
 ## propagate() scratch-buffer allocation cost (from VariableDomain.cpp, propagate)
 
-The scratch space used to be `new DomainChange[changedboundsize]` per
-call, which is a malloc AND -- because DomainChange has a user-provided
-default constructor -- a default-construct of every element on every call.
-With 2*nnz entries that is ~150 kB of pointless initialisation per
-propagate() on interKP-400, and propagate() runs ~1.2M times per solve
-(~65x per node): ~180 GB of writes for values that are all overwritten
-before use. The per-object buffer (only ever grows) removes that. Its only
+propagate() takes its scratch space from a per-object buffer
+(`changedboundbuf_`, which only ever grows) rather than from
+`new DomainChange[changedboundsize]` per call. The latter would be a malloc
+AND -- because DomainChange has a user-provided default constructor -- a
+default-construct of every element on every call: with 2*nnz entries
+~150 kB of initialisation per propagate() on interKP-400, where
+propagate() runs ~1.2M times per solve (~65x per node), ~180 GB of writes
+for values that are all overwritten before use. The buffer's only
 internal callers are in setDomainChangeStack, which propagate() never calls,
 so one buffer per domain is safe.
 

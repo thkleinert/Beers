@@ -800,10 +800,12 @@ its reason.  The classes of the vendored block keep their upstream names,
 patched ones too.  Three of them are at 20 % or more by the same measure
 and keep their names by a decision of their own, because each belongs to a
 family of HiGHS classes that keeps its names: `HighsCallback`, the callback
-type of class `Highs`; `HighsSeparator`, the base class of the unchanged
-HiGHS separators; and `HighsLpSolverObject`, the argument struct of the
-HiGHS simplex and interior-point entry points.  The rename map carries the renames (file, token and include-guard
-rows), so the vendored files and the patch records follow it.
+type of class `Highs`; `HighsSeparator`, the base class of the HiGHS
+separators, which stay in the vendored block under their upstream names;
+and `HighsLpSolverObject`, the argument struct of the HiGHS simplex and
+interior-point entry points.  The rename map carries the renames (file,
+token and include-guard rows), so the vendored files and the patch records
+follow it.
 
 The Beers share is (A + M) / (L + M): A is the number of lines added or
 rewritten in the class's own files against their v1.15.1 files (the added
@@ -811,10 +813,10 @@ lines of `git diff --numstat`), L the number of lines of its own files, and
 M the number of lines of its member files, the Beers files that hold its
 member functions, each counted whole with its file-local helpers.  A
 member function written for Beers counts in A when it is in an own file and
-in M when it is in a member file.  The
-shares were measured at develop `ad2df4d5b0` against v1.15.1 (that of
-`HighsDomainChange` at develop `c986623dce`: 22 of 68 lines); the tables name
-the files by their names in this tree.
+in M when it is in a member file.  The shares were measured at develop
+`ad2df4d5b0` against v1.15.1 (that of `HighsDomainChange` at develop
+`c986623dce`: 22 of 68 lines); the tables name the files by their names in
+this tree.
 
 | HiGHS name | Beers name | own files | member files | share |
 |---|---|---|---|---:|
@@ -1250,20 +1252,22 @@ def forward_include_findings(root, headers):
     return out
 
 
-PROVENANCE = "Forked from HiGHS 1.15.1 %s; modified for Beers."
+PROVENANCE = "// Forked from HiGHS 1.15.1 %s; modified for Beers."
 PROVENANCE_LINES = 12
 
 
 def provenance_findings(root, rows, done):
     """An F file at its destination names its upstream file in its first
-    lines: the provenance line PROVENANCE."""
+    lines: one of them is the provenance line PROVENANCE, the comment
+    marker and that text alone (blank space around it aside), the path
+    being the manifest's upstream column."""
     out = []
     if "beers" not in done:
         return out
     for r in rows:
         head = read_bytes(root, r.destination).decode(
             "utf-8", "replace").split("\n")[:PROVENANCE_LINES]
-        if not any(PROVENANCE % r.upstream in ln for ln in head):
+        if not any(ln.strip() == PROVENANCE % r.upstream for ln in head):
             out.append("%s: no provenance line in its first %d lines (%s)"
                        % (r.destination, PROVENANCE_LINES,
                           PROVENANCE % r.upstream))
@@ -2816,8 +2820,14 @@ def self_test():
         code, out = run("check", "--require-base", *upa)
         expect("check wants the provenance line of the forked file: " + out,
                code == 1 and "%s: no provenance line" % fork_dst in out)
+        unmarked = text(fork_dst) or ""
+        put(fork_dst, "// NOT Forked from HiGHS 1.15.1 highs/oldsub/Vend.cpp; "
+            "modified for Beers.\n" + unmarked)
+        code, out = run("check", "--require-base", *upa)
+        expect("check wants the provenance line as the whole comment: " +
+               out, code == 1 and "%s: no provenance line" % fork_dst in out)
         put(fork_dst, "// Forked from HiGHS 1.15.1 highs/oldsub/Vend.cpp; "
-            "modified for Beers.\n" + (text(fork_dst) or ""))
+            "modified for Beers.\n" + unmarked)
         code, out = run("check", "--require-base", *upa)
         expect("check after the fork: " + out, code == 0)
         expect("a fork is done once: names, manifest and records have "
