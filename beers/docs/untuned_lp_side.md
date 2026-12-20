@@ -56,13 +56,12 @@ option the two tests are not registered.
   build: `-fno-semantic-interposition` on the shared library
   (`beers/CMakeLists.txt`, `libbeers` target, Unix, GCC or Clang).
   It is a setting of the library build as a whole and names no HiGHS source
-  file. Building without it costs 2.0 % of total time at default settings
-  and 2.5 % under the literature preset (434 instances, 300 s, one thread;
-  identical trees). The build sets no loop alignment on
+  file. A build without it is slower on the benchmark set at default
+  settings and under the literature preset (300 s, one thread; identical
+  trees). The build sets no loop alignment on
   `util/HighsSparseMatrix.cpp`: `-falign-loops=32` there would tune the
-  code layout of one HiGHS source file, and its effect on total time is
-  0.5 % and 0.3 % on the same set, inside the run-to-run noise, with no
-  tree changed. With the node-LP engine the library link also carries
+  code layout of one HiGHS source file, and its effect on total time on
+  the same set is inside the run-to-run noise, with no tree changed. With the node-LP engine the library link also carries
   `-Bsymbolic-functions` (Linux, GCC or Clang): it binds the library's own
   function calls locally for the engine's cross-unit calls and changes no
   arithmetic ([beers_lp_design.md](beers_lp_design.md)).

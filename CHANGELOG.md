@@ -124,6 +124,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - Code comments on the LP route's declines, the presolve pair release and the
   probe route outcomes say that a declined request is returned unanswered and
   name the functions that release resolved pairs.
+- The docs state no headline performance numbers: benchmark-set solved
+  counts and whole-set time ratios go from the design documents (the option
+  verdicts in `solver_options.md` and `measured_negatives.md` keep theirs),
+  the `LP routes` block in `beers_lp.md` is described from the report code,
+  and source line numbers in three documents are replaced by function names.
 - Every Beers file derived from a HiGHS file opens with the Beers
   banner, a line "Derived from HiGHS <release> <file>; modified for
   Beers." or "Portions derived from ..." and HiGHS's copyright notice:

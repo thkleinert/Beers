@@ -160,7 +160,7 @@ For the record, `-X` + mode `1` did beat the `-R` default on all three
 instances above (interKP-500-100-4-3 10.17→6.44, xuLarge800-4 7.33→5.04,
 xuLarge600-10 5.22→3.02, single reps), roughly halving the gap to CPLEX on
 each. This is recorded as an observation, not a recommendation: `-X` is
-globally worse (309 vs 314 solved over the curated set) and **is not a
+globally worse over the curated set and **is not a
 direction this project is pursuing** (decision, 2026-08-22), so the pairing is
 not being developed and was never swept beyond those three instances.
 
