@@ -8,7 +8,8 @@ contracts; this file keeps the design and the reasons for it.
 
 Reading map:
 
-- [One path for every relaxation, mode and block type](#one-path-for-every-relaxation-mode-and-block-type)
+- [One path for every relaxation, mode and block
+  type](#one-path-for-every-relaxation-mode-and-block-type)
 - [Schedule](#schedule): the call points, the root pass in order, separation
   rounds, the end of the root, restarts, nodes, `-j >= 2`
 - [The heuristic ledger](#the-heuristic-ledger): the one budget, and the
@@ -17,9 +18,11 @@ Reading map:
   [polish](#rounding-integer-columns-and-the-lpcc-framing), [PADM](#padm),
   [dual vertex search](#dual-vertex-search),
   [leader-lifted second seed](#leader-lifted-second-seed),
-  [complementarity RINS and the root overlay](#root-primal-stack-complementarity-rins-and-the-root-overlay),
+  [complementarity RINS and the root
+  overlay](#root-primal-stack-complementarity-rins-and-the-root-overlay),
   [candidate one-opt](#candidate-one-opt)
-- [Candidates, certification and the incumbent](#candidates-certification-and-the-incumbent)
+- [Candidates, certification and the
+  incumbent](#candidates-certification-and-the-incumbent)
 - [`mip-lp` heuristics](#mip-lp-heuristics)
 - [User-defined heuristics](#user-defined-heuristics)
 - [Heuristics report](#heuristics-report)
@@ -48,7 +51,8 @@ so:
   run the same steps in both modes.
 - **Block types.** A PADM first block is an LP or a MIP; both are clamped at
   the same factor of the run's budget, and the MIP block's clamp reaches it
-  through its LP iteration limit (["PADM with MIP blocks"](#padm-with-mip-blocks)).
+  through its LP iteration limit (["PADM with MIP
+  blocks"](#padm-with-mip-blocks)).
   The ledger's floors and caps (`HeuristicOptions::LedgerLimits`) are one
   set for every block type.
 - **Presets.** The literature preset switches engines off through their
@@ -62,7 +66,8 @@ at four call points (`MipHeuristicCallPoint`, mapped from the external
 solution query's origins in `BranchAndBoundData::queryExternalSolution`).
 `KktHeuristics::run_heuristics` dispatches them; on every call it first
 anchors the wall clock (`HeuristicBudget::note_callback_entry`) and adopts
-the effective bounds once (["Effective KKT bounds"](#effective-kkt-bounds-for-every-heuristic-lp)).
+the effective bounds once (["Effective KKT
+bounds"](#effective-kkt-bounds-for-every-heuristic-lp)).
 The MIP solver runs its own primal heuristics around them.
 
 | call point | when | what runs |
@@ -118,9 +123,8 @@ nothing, so the completions are uncapped and charged what they used.
 objective in hand (the tree's incumbent and the pass's accepted
 candidates). Without a finite bound a point counts by its existence. A
 point in hand moves an engine from the no-point account to the point
-account of the ledger; a weak point (a completion at a 99.93 % gap on
-neos-933966_50_50) must not take the no-point allowance from the PADM run
-that finds the real one.
+account of the ledger; a weak point must not take the no-point allowance
+from the PADM run that finds the real one.
 
 ### Separation rounds and the end of the root
 
@@ -151,7 +155,7 @@ open nodes of all workers; the workers defer their points and the main
 thread replays them at the next sync, newest first. The queue keeps the
 newest 16 points, fewer when 16 would exceed 2^22 doubles
 (`UserSolutionState::kMaxDeferredNodeQueries`, `kMaxDeferredNodeDoubles`);
-an evicted point does not count toward the cadence
+an evicted or never-replayed point does not count toward the cadence
 ([parallel_tree_search.md](parallel_tree_search.md), "The node-heuristic hook").
 
 ### `-j >= 2`
@@ -162,12 +166,13 @@ chain, and the stock heuristics of the tree workers draw the ledger from
 their threads. What repeats at which thread count is
 [determinism.md](determinism.md)'s ("Current contract").
 
-# The heuristic ledger
+## The heuristic ledger
 
 Every built-in heuristic engine draws its effort from one ledger per solve
 (`HeuristicLedger`, `beers/core/heuristic_budget.h`). It is the only budget
-of the built-in engines, at the root and in the tree. The same rule holds for `lp-lp` and `mip-lp`, with and without the exact
-strong-duality rows, and for every block type. Nothing in it depends on the
+of the built-in engines, at the root and in the tree. The same rule holds
+for `lp-lp` and `mip-lp`, with and without the exact strong-duality rows,
+and for every block type. Nothing in it depends on the
 time limit (only the final clamp of a grant to the effort and wall left
 does), so under `BEERS_DETERMINISTIC` a solved instance's tree is the same
 at two `-t` whose deadline no heuristic reaches.
@@ -231,8 +236,10 @@ charge splits at the first point (`PadmDriver::charge_ledger`,
 
 The floors and caps have one home, `HeuristicOptions::LedgerLimits`,
 resolved once per solve (`BEERS_DVS_TIME` sets the dual vertex search's cap,
-a test hook). Every grant is then clamped to the effort and the `-t` wall
-left (`HeuristicBudget::heur_budget`).
+a test hook). Every grant is then clamped to the effort left, and in wall
+mode to the wall left, never below the engine's floor
+(`HeuristicBudget::heur_budget`); the `-t` wall deadline reaches each engine
+as its own stop.
 
 **What stays outside.** The root lambda overlay keeps its own clamp and
 books nothing. Outside the ledger as well: the polish's cap, the dual
@@ -274,7 +281,7 @@ vertex search walk charges its effort model, and a PADM run that throws
 inside a block solve charges its run ticks up to its budget
 (`padm_run_core`). The uncharged cases are in ["Known limits"](#known-limits).
 
-## Stock heuristics
+### Stock heuristics
 
 Every call of a stock HiGHS heuristic (randomized rounding, shifting, ZI
 round, root reduced cost, RENS, RINS, feasibility pump, central rounding,
@@ -340,14 +347,14 @@ the call.
   the W of the last hand-over and tests its own incumbent against no bound
   (a point in hand whenever it has one).
 
-# The engines
+## The engines
 
 Each engine section says what the engine does, what it starts from, how it
 is bounded, what it reports and how it is tested. The ledger account of
 every engine is in the ledger's table; the controls and tests are collected
 in [Controls](#controls) and [Tests](#tests).
 
-## Completion
+### Completion
 
 The completion (`BilevelGreedy`, `beers/core/bilevel_greedy.h`; table rows
 `Completion`, letter `G`) fixes a leader point and solves the follower LP
@@ -370,7 +377,9 @@ duals come from that one solve.
   rows are leader rows that contain follower columns (`coupling_max` 0.10,
   `HeuristicManager::configure_root_engines`): there an arbitrary follower
   response rarely satisfies the leader rows, and PADM opens the chain. The
-  gate is the chain's one order; PADM never runs before the completion.
+  gate is the chain's one order; PADM never runs before the completion
+  ([measured_negatives.md](measured_negatives.md), "Root heuristics:
+  variants not kept").
 - **The polished point seeds PADM.** The completion's candidate is polished
   at once (next section); PADM's warm start and objective cut are the
   round's greedy seed (`GreedySeed`), set from the raw completion only when
@@ -393,7 +402,7 @@ another optimal vertex of a degenerate follower that then needs repair
 ([measured_negatives.md](measured_negatives.md), "Root heuristics: variants
 not kept").
 
-### C1.d in greedy: one dual aggregation, both sides
+#### C1.d in greedy: one dual aggregation, both sides
 
 LL presolve rule C1.d aggregates duals: a dominated follower bound and its
 witness row, a singleton in `y_j`, constrain `y_j` from the same side, so
@@ -426,7 +435,7 @@ The completion's duals reach the tree even when its candidate is not
 injected: the polish decodes a side per pair from the candidate's dual
 entries, so the dual it returns can change the polish's point and the tree.
 
-## Rounding: integer columns and the LPCC framing
+### Rounding: integer columns and the LPCC framing
 
 The polish (`BilevelRounding`, `beers/core/bilevel_rounding.h`; rows
 `Polish`, letter `O`) re-optimises the leader objective over a candidate's
@@ -451,7 +460,7 @@ not polished. Running before PADM, the polished point decides which account
 PADM draws (`have_point`); PADM itself still runs and is stopped only at the
 root bound or the deadline.
 
-### The polish cap on the honest clock
+#### The polish cap on the honest clock
 
 The polish's per-call cap is 5 effort seconds times 1.086, 5.43
 (`HeuristicOptions::LedgerLimits::polish_cap`). The polish LP runs with
@@ -463,7 +472,7 @@ At 5.0 air04_0_100's polish (4.66-4.98 work seconds on the ticks alone) stops
 short and the root incumbent is lost; at 5.43 it completes on four seeds of
 five.
 
-## PADM
+### PADM
 
 PADM, the penalty alternating direction method (`beers/padm`, driven by
 `PadmDriver`, `beers/core/padm_driver.cpp`; letter `A`), alternates between
@@ -493,7 +502,7 @@ the incumbent minus 1e-4 relative, so every point it finds improves. With a
 second run in the pass, PADM (alt)'s improvement rounds cut below the best
 point of the pass (`PadmHeuristic::set_external_incumbent`).
 
-### Root PADM opens LOW; scale-aware is the fallback
+#### Root PADM opens LOW; scale-aware is the fallback
 
 The root run opens at penalty 1; the scale-aware penalty,
 `64 * max(1, ||cu, du||_inf) / max(1, ||dl||_inf)`
@@ -511,13 +520,15 @@ iterations), PADM rebuilds the instance and runs once more from the
 scale-aware penalty: re-solving on the failed instance reproduces the stall
 or runs into numerical trouble. A run that ran out of budget is not rescued:
 a model that completes no ADM iteration inside the cap completes none at
-another penalty either, and the rescue would spend a second budget. Under
-work budgets, and on a lane, the rescue gets what the first attempt left of
-the run's budget, at least one effort second (`padm_run_core`); in wall mode
-the serial rescue gets the full original cap, clamped to the effort left,
-since a rebuild and a first cold MIP solve exceed typical leftovers.
+another penalty either, and the rescue would spend a second budget
+([measured_negatives.md](measured_negatives.md), "Root heuristics: variants
+not kept"). Under work budgets, and on a lane, the rescue gets what the
+first attempt left of the run's budget; in wall mode the serial rescue gets
+the full original cap, clamped to the effort left, since a rebuild and a
+first cold MIP solve exceed typical leftovers. Either way it runs only when
+that is at least one effort second (`padm_run_core`).
 
-### PADM root stopping rule (measured)
+#### PADM root stopping rule (measured)
 
 Root PADM runs the objective-cut improvement rounds: after a bilevel
 feasible point it adds a cut below it and continues. Points at the first
@@ -535,7 +546,7 @@ measure: of 0.25, 0.33, 0.4 and 0.5, 0.4 is the smallest that lets
 nursesched-sprint02_0_100's first alternation finish on every seed, and on
 the instances whose probe fires it changes no incumbent.
 
-### PADM penalty stall
+#### PADM penalty stall
 
 When the first-block iterate ignores `kStalledPenaltyStop` (3) consecutive
 penalty updates, the run stops at the stall (`PadmHeuristic::stalled_out`,
@@ -551,7 +562,7 @@ already stands. On neos-1337307_0_100 the leader objective is the
 follower's: for every mu > 1 the first block's costs are exactly (1 - mu)
 times one vector, the iterate is a partial minimum at every penalty, and no
 penalty schedule moves it; the alternate-seed run starts feasible and finds
--201272.
+a point.
 
 Why the stall stops instead of jumping to the maximum penalty
 (`kMaxPenaltyParameter` 1e6): at 1e6 the first block's costs reach about
@@ -564,14 +575,12 @@ the penalised costs and a dual re-solve after the jump are recorded in
 [measured_negatives.md](measured_negatives.md), "PADM penalty stall: cost
 scaling, a dual re-solve, an unconditional stop".
 
-### PADM (alt) warm start
+#### PADM (alt) warm start
 
-PADM (alt) runs on the persistent instance after the root run. Without a
-start of its own it would inherit both blocks' bases (and the MIP start of a
-MIP first block), the objective-cut row with its rhs, and the primal
-simplex setting; the penalty state does not carry over (each run is a fresh
-`PadmSolver`), and the cut rhs moves only when a point is found. So the
-root run records both bases after its first ADM iteration
+PADM (alt) runs on the persistent instance after the root run; of the root
+run's tail only the blocks' bases would reach it (each run is a fresh
+`PadmSolver`, and the cut rhs moves only when a point is found). So the root
+run records both bases after its first ADM iteration
 (`Parameters::record_warm_state`, `PadmReformulation::save_warm_state`), and
 PADM (alt) and the lifted run reinstall that record before they start (rows
 added since the record, the objective cut, enter basic); the lifted run
@@ -583,7 +592,7 @@ other starts measured are in [measured_negatives.md](measured_negatives.md),
 "PADM (alt) start states not kept". `BEERS_PADM_DEBUG` prints
 `[padm-alt-warm] installed=0|1`.
 
-### Partial minimum without the confirming alternation
+#### Partial minimum without the confirming alternation
 
 PADM declares a partial minimum, and updates the penalty (or, on a bilevel
 feasible point, starts an improvement round or ends), when two alternations
@@ -613,7 +622,7 @@ blocks, every run, both relaxations and both modes. A counted confirmation
 solves nothing and charges no work. `BEERS_PADM_DEBUG` prints the count at
 the end of the `[padm-root-dbg]` and `[padm-node-dbg]` lines.
 
-### PADM 1st-block integrality: always on
+#### PADM 1st-block integrality: always on
 
 The first block keeps the integrality of the certified integer primal
 columns (`PadmDriver::apply_padm_integrality`), the integer leader under
@@ -627,7 +636,7 @@ between solves are to the objective (`update_1st`) and to the cut's rhs,
 which moves only below a point the previous iterate already satisfies, so
 every re-solve opens with an incumbent.
 
-### PADM with MIP blocks
+#### PADM with MIP blocks
 
 A MIP first block spends whatever margin it is given, where an LP block
 stops long before. Three rules bound it; none adds a constant or an option,
@@ -662,11 +671,14 @@ the joint LP's own work reads only 0.03 to 0.34 of it
 what the callback can stop and the charge counts: it runs without sub-MIPs
 (RINS, RENS, the root reduced-cost heuristic) and feasibility jump, whose
 limit checks do not call back (`padm_block.cpp`), and its presolve runs
-without probing and solution enumeration. Other budget forms for MIP blocks
+without probing and solution enumeration. A rule that skips a first-block
+solve by a size estimate would leave PADM without its MIP block where it
+finds the only point ([measured_negatives.md](measured_negatives.md), "Root
+heuristics: variants not kept"). Other budget forms for MIP blocks
 are in [measured_negatives.md](measured_negatives.md), "PADM budgets for MIP
 blocks" and "Cheaper and fewer PADM MIP block solves".
 
-### PADM's 2nd block adopts the KKT model's dual column bounds
+#### PADM's 2nd block adopts the KKT model's dual column bounds
 
 The second block is the follower's dual block (`dual_lower_level_native`),
 built free-ranged, while the KKT model carries committed dual-column facts:
@@ -693,7 +705,7 @@ every KKT point. Restricting the dual block can cost PADM a point; it does
 not change the alternation's path, only which dual representative it
 reaches.
 
-### PADM improvement rounds do not localize
+#### PADM improvement rounds do not localize
 
 An improvement round, and a node run, do not restrict the first block
 around the incumbent: a box around the leader and the incumbent's
@@ -719,7 +731,7 @@ bound is reported in the PADM log line only. It fires rarely: the incumbent
 must already be within 1 % of the HPR optimum, which is looser than the
 tree's root bound.
 
-### Node PADM
+#### Node PADM
 
 Node PADM re-runs PADM from the node LP point the MIP publishes at the node
 cadence (["Node cadence"](#node-cadence)), at most 20 ADM iterations per run
@@ -731,7 +743,7 @@ the skip cadence doubles, up to 64, and an improvement resets it
 (["Node cadence"](#node-cadence)). `BEERS_PADM_DEBUG` prints one
 `[padm-node-dbg]` line per run.
 
-### PADM twin lanes
+#### PADM twin lanes
 
 At `-j >= 2` the root pass runs cold PADM lanes beside its serial chain
 (`bilevel_padm_lanes`; `RootHeuristicPass::start_padm_lanes`,
@@ -750,12 +762,12 @@ optima the seeded run misses.
   KKT model has more than 5e6 nonzeros (each lane holds a copy of the
   instance data and two models). Each lane builds its own instance with
   `threads = 1` from build inputs snapshotted on the MIP thread and
-  destroys it when the run returns; nothing is cached across passes, so a
-  lane is cold on the second pass too.
-- **Isolation.** `padm_run_lane` touches no manager state: no ledger
-  charge, no table row, no injection; the MIP thread records them at the
-  join. A lane writes nothing to `std::cout`; every exception becomes an
-  empty candidate.
+  destroys it when the run returns. Nothing is cached across passes:
+  `PadmReformulation` cannot remove an objective cut, and a reused instance
+  would carry warm bases. `padm_run_lane` touches no manager state (the MIP
+  thread records the charge, the row and the candidate at the join), writes
+  nothing to `std::cout`, and turns every exception into an empty
+  candidate.
 - **Budget.** Admitted at launch and charged at the join (["The heuristic
   ledger"](#the-heuristic-ledger)). A lane's result is a function of its
   tick budget only: every LP block solve is clamped to the run's remaining
@@ -769,8 +781,9 @@ optima the seeded run misses.
   iteration.
 - **At-bound stop.** Once the chain attains the root bound, a stop flag
   (`PadmReformulation::set_stop_flag`) interrupts each lane's running block
-  LP at its next simplex iteration (a MIP first block when its solve
-  returns). A stopped lane's row is kept and its candidate dropped: the
+  LP at its next simplex iteration (a MIP first block at its next
+  interrupt callback, the MIP solver's limit checks). A stopped lane's row
+  is kept and its candidate dropped: the
   point depends on when the flag landed, and at the bound it would sort
   first and could take the injection.
 - **Join.** After the alternate-seed pass and the `kLast` slot, the lane
@@ -780,28 +793,21 @@ optima the seeded run misses.
   runs first from the chain's own best candidate, exactly as without lanes,
   and once more from the best lane point when that is strictly better (row
   `DVS (lane)`): a better objective is not a better walk seed.
-- **Guarantee.** The lanes never write chain state, and the chain's engines,
-  order and budget rules are as without lanes. The chain's outcome can
-  still move: in wall mode through the completion's wall charge under lane
-  contention and through the pass's wall stop, and after the pass through
-  DVS (lane) and complementarity RINS, which start from the best lane point
-  or incumbent. Under work budgets the chain's charges are work, and the
-  lanes are charged only at the join.
+- **Guarantee.** The lanes never write chain state; the chain's outcome can
+  still move in wall mode (the completion's wall charge under contention,
+  the pass's wall stop) and after the pass, through DVS (lane) and
+  complementarity RINS.
 - **Test hook.** `BEERS_TEST_PADM_LANES_SEQUENTIAL=1` runs the same two lanes
   with the same budgets one after the other after the alternate pass, at any
   `-j`.
 
-## Pair-aware feasibility jump and a PADM portfolio: measured out
+<a id="pair-aware-feasibility-jump-and-a-padm-portfolio-measured-out"></a>
+The lanes are the solver's only parallel root heuristic: a pair-aware
+feasibility jump, a parallel PADM portfolio and completion side lanes are
+measured negatives ([measured_negatives.md](measured_negatives.md), "Root
+heuristics: variants not kept").
 
-The solver has no pair-aware feasibility jump engine, no parallel PADM
-portfolio, no bus between them and no completion side lanes at `-j >= 2`.
-A jump on the continuous KKT coordinates only reaches patterns adjacent to
-its seed's, the 1-opt neighbourhood that PADM's points already dominate;
-its wins duplicated complementarity RINS at many times the cost
-([measured_negatives.md](measured_negatives.md), "Root heuristics: variants
-not kept").
-
-## Dual vertex search
+### Dual vertex search
 
 The dual vertex search (`DualVertexSearch`, `beers/core/dual_vertex_search.h`,
 driven by `DvsDriver`; letter `W`) walks the follower's dual polyhedron D,
@@ -842,12 +848,15 @@ callback; the walk's effort is its work model (simplex ticks at weight
 `kTick` 0.23 plus charges per solve, per iteration row, per FTRAN, per
 presolve and per interior-point iteration, scaled by the model size;
 [determinism.md](determinism.md), "DVS tick weight"). In wall mode a
-last-resort wall clamp of max(1, 5 x the cap) + 0.05 s sits behind each call
-(`kHeurWallFactor`, `beers/bnb/root_primal.hpp`). A clamped candidate LP
+last-resort wall clamp sits behind each call (`kHeurWallFactor`;
+[determinism.md](determinism.md), "Known remaining wall stops"; the factor:
+[measured_negatives.md](measured_negatives.md), "Root heuristics: variants
+not kept"). The walk variants not kept are in the same entry. A clamped
+candidate LP
 ends the walk as `move-infeasible` or `gap-lp-fail`, not `time`. With
 `-V` or `BEERS_ROOT_PRIMAL_LOG=1` each call prints a `[dvs-*]` cost line.
 
-## Leader-lifted second seed
+### Leader-lifted second seed
 
 **Twins.** A leader primal column x and a follower primal column y are
 twins when their KKT columns are identical (the same rows, bitwise the same
@@ -870,11 +879,9 @@ candidate built from it goes through the acceptance.
 
 **Why toward the leader.** At a fixed leader the follower re-optimises its
 own columns, so a value a follower twin carries in the root point is not
-the leader's to keep. On satellites the follower minimises the slack the
-leader maximises: with the twins' value on the follower side the completion
-sets it to 0 and reaches -1 or -2 against the optimum -20 or -30. Which twin
-carries the value is decided by the LP presolve of the root LP, whose weak
-domination removes one of the two.
+the leader's to keep; held by the leader twin it is a leader decision the
+follower responds to. Which twin carries the value is decided by the root
+LP's presolve, whose weak domination removes one of the two.
 
 **A second seed, not a replacement.** The runs from the root LP point come
 first; only when they miss the root bound do they run again from the lifted
@@ -899,12 +906,10 @@ point:
 Complementarity RINS, the alternate-seed pass and the seeded walk keep their
 seeds. The table shows `Completion (lift)`, `DVS (lifted LP)`,
 `DVS (lift, no pt)` and `PADM (lift)`; with `-V` or `BEERS_ROOT_PRIMAL_LOG=1`
-a `[leader-lift]` line reports the twin classes and the moves. Twins occur
-on the satellites instances, neos-787933_50_50 and supportcase12_0_100; on
-every other model the lift is a no-op by construction. The price of trying
-the root point first is the first attempt's own cost.
+a `[leader-lift]` line reports the twin classes and the moves. On a model
+without twins the lift is a no-op by construction.
 
-## Root primal stack: complementarity RINS and the root overlay
+### Root primal stack: complementarity RINS and the root overlay
 
 The MIP layer runs two bilevel root heuristics of its own
 (`beers/bnb/RootPrimal.cpp`, configured in `beers/bnb/root_primal.hpp`).
@@ -930,14 +935,17 @@ the node-cadence query. Under work budgets it is bounded by search-LP and
 repair-LP ticks plus a charge per node and per publish, with the search LP
 and its lambda-cleanup LPs tick-clamped. The optimum of a root miss differs
 from the root incumbent in few pairs, so the budget, not the mechanism,
-limits it on large models.
+limits it on large models. The variants not kept are in
+[measured_negatives.md](measured_negatives.md), "Root heuristics: variants
+not kept".
 
 **Root lambda overlay** (`BranchAndBoundData::rootLambdaOverlayAtHook`;
 `bilevel_root_dual_overlay`; letter `D`). The tree's gap-zero overlay
-(`LambdaCleanup::run`) applied to the root LP point before the root pass:
-when the root LP bound is the optimum and the LP point is integral on the
-integer columns, it cleans the duals and offers the result through
-`addIncumbent`. At the first root LP it runs only after a root LP of at
+(`LambdaCleanup::run`) applied to the root LP point before the root pass,
+when that point is integral on the integer columns: it cleans the duals and
+offers the result through `addIncumbent`; the cleaned point keeps the root
+LP objective, so where the root bound is the optimum it closes the root. At
+the first root LP it runs only after a root LP of at
 least 4 effort seconds (below that the root pass finds such points cheaply);
 at the end of the root it runs whenever no incumbent exists, ahead of the
 no-point walk. Its cleanup LP is clamped at 0.02 x the root LP's ticks
@@ -945,7 +953,7 @@ no-point walk. Its cleanup LP is clamped at 0.02 x the root LP's ticks
 (its row shows `(LP work, not booked)`). An incumbent at the root bound
 skips the root pass.
 
-### Persistent certification repair LP
+#### Persistent certification repair LP
 
 A publish that fails `solutionFeasible` on the raw point (heuristic points
 meet rows only to the feasibility tolerance) gets a repair LP: the original
@@ -974,7 +982,7 @@ and the publish sequence only, so it is deterministic; a warm solve can end
 on another optimal vertex, so a repaired objective can differ in its last
 bits and move the tree, not the optimum.
 
-## Candidate one-opt
+### Candidate one-opt
 
 The candidate one-opt (`bilevel_candidate_one_opt`, `setupCandidateOneOpt`,
 `candidateOneOpt`, `beers/bnb/RootPrimal.cpp`) moves a candidate point
@@ -985,9 +993,12 @@ binary at 1 its row does not need arrives a whole unit too high.
 
 - **The step.** Before any candidate point is offered (both incumbent
   funnels, every source), each integer column with an objective cost that no
-  complementarity pair holds and that is in no row of a row pair moves
-  towards its cheaper bound as far as its rows (within the feasibility
-  tolerance) and its bounds allow. The column list comes from the presolved
+  complementarity pair holds and that is in no row of a row pair moves by
+  whole units towards its cheaper bound as far as its rows and bounds
+  allow, up to a rounding slack of 1e-9 (a move onto the feasibility
+  tolerance fails the original-space check); a column within the
+  feasibility tolerance of an integer counts as that integer. The column
+  list comes from the presolved
   model at every setup; a sub-MIP has an empty list, and its points are
   moved where the main solve receives them. Every `-r lp-lp` model, and
   every run with the option off or under the literature preset, gets an
@@ -1006,13 +1017,13 @@ binary at 1 its row does not need arrives a whole unit too high.
   early dive back ([measured_negatives.md](measured_negatives.md), "An
   incumbent restart for a point the candidate one-opt improves at the root").
 
-# Candidates, certification and the incumbent
+## Candidates, certification and the incumbent
 
 A bilevel engine returns a candidate (`HeurCandidate`): a primal point with
 duals, or a full KKT vector. The path from candidate to incumbent is the same
 for every engine, call point and relaxation.
 
-## Effective KKT bounds for every heuristic LP
+### Effective KKT bounds for every heuristic LP
 
 The heuristics build their LPs in the original KKT space, which knows
 nothing presolve proved. At the first hook call of a solve the MIP core maps
@@ -1041,7 +1052,7 @@ the user heuristics does not (["Candidates"](#candidates)).
   optimality-valid `M_v` (["PADM's 2nd block adopts the KKT model's dual
   column bounds"](#padms-2nd-block-adopts-the-kkt-models-dual-column-bounds)).
 
-## Injection acceptance: the verdict, not the receipt
+### Injection acceptance: the verdict, not the receipt
 
 `CandidateInjector::inject_best` (`beers/core/candidate_injector.cpp`) sorts
 a round's candidates by objective (a stable sort, so ties keep their order)
@@ -1086,46 +1097,41 @@ completion, `O` the polish, `A` PADM, `W` the dual vertex search, `N`
 complementarity RINS, `D` the lambda overlay, a user heuristic's own letter
 (default `E`), and the stock HiGHS letters.
 
-# `mip-lp` heuristics
+## `mip-lp` heuristics
 
 Under the internal `-r mip-lp` (`BEERS_ALLOW_MIP_LP=1`,
 [solver_options.md](solver_options.md)) the leader keeps its integer
-columns, and the built-in and user heuristics run as under `lp-lp`. Each
-engine keeps the integer columns integral itself:
+columns, and the built-in and user heuristics run as under `lp-lp`: each
+engine keeps the integer columns integral itself, and every candidate passes
+the integrality pre-gate of `inject_best` and the MIP's acceptance. Where
+each engine does it: the completion's seeds
+([Completion](#completion)), the polish's fixings
+([Rounding](#rounding-integer-columns-and-the-lpcc-framing)), the dual vertex
+search's fixed start ([Dual vertex search](#dual-vertex-search)), PADM's MIP
+first block ([PADM 1st-block
+integrality](#padm-1st-block-integrality-always-on),
+["PADM with MIP blocks"](#padm-with-mip-blocks)) and the user candidates
+([Coexistence](#coexistence)). With the integer leader fixed at the
+candidate's values the polish re-optimises only the follower's face and the
+continuous leader columns, so under `mip-lp` it rarely improves a point; a
+dual vertex search whose rounded start breaks a leader row mostly finds
+nothing, and skipping it is a measured negative
+([measured_negatives.md](measured_negatives.md), "Root heuristics: variants
+not kept"). Under `-V` the solve prints `[heuristics] enabled under mip-lp:
+<n> integer leader columns`.
 
-- **Completion.** Both seeds round every integer leader column to the
-  nearest integer and clamp to the box (`BilevelGreedy::leader_seed`); the
-  follower response at an integral leader is checked against the leader
-  rows.
-- **Polish.** It fixes the pair sides and every integer column at its
-  rounded value, as for the binarized linking columns of the exact
-  strong-duality rows. With the integer leader fixed at the candidate's
-  values it re-optimises only the follower's face and the continuous leader
-  columns, where the completion's point is already the follower's response,
-  so under `mip-lp` it rarely improves a point; it runs as under `lp-lp`.
-- **Dual vertex search.** Each run fixes every integer column at the start
-  point's value rounded into its box (`DualVertexSearch::fix_integers`), so
-  every pinned LP optimum is integral there. From a fractional start the
-  rounded values can break a leader row; such walks mostly find nothing.
-- **PADM.** The first block keeps the integrality of the certified integer
-  primal columns, so it is a MIP (["PADM with MIP blocks"](#padm-with-mip-blocks)).
-- **User heuristics.** The candidate layout is the same in both relaxations
-  ([Coexistence](#coexistence)).
-
-Every candidate ends in the MIP's acceptance, which checks integrality on
-the full KKT vector after the integrality pre-gate of `inject_best`. Under
-`-V` the solve prints `[heuristics] enabled under mip-lp: <n> integer leader
-columns`.
-
-# User-defined heuristics
+## User-defined heuristics
 
 A caller can add its own primal heuristic to the bilevel solver without touching
 `KktHeuristics` or the MIP search: derive from `BilevelHeuristic`
 (`core/bilevel_heuristic.h`), register it with `Solver::add_heuristic` before
-`solve()`, and the solver runs it at the call points its schedule names, next to the built-in
+`solve()`, and the solver runs it at the call points its schedule names,
+next to the built-in
 portfolio. C++ library only. A complete program is
-[`examples/bilevel_user_heuristic.cpp`](../examples/bilevel_user_heuristic.cpp); the
-interface's reference comments are in `core/bilevel_heuristic.h`, and the files that run it
+[`examples/bilevel_user_heuristic.cpp`](../examples/bilevel_user_heuristic.cpp);
+the
+interface's reference comments are in `core/bilevel_heuristic.h`, and the
+files that run it
 are listed in the [module map](../README.md).
 
 ```cpp
@@ -1137,7 +1143,8 @@ class MyHeuristic : public beers::BilevelHeuristic {
     s.call_points = beers::HeuristicCallPoint::kRoot
                     | beers::HeuristicCallPoint::kNode;
     s.root_slot = beers::RootSlot::kLast;                 // or kFirst
-    s.time_cap = 2.0;            // wall s per call; 0 = 5 % of the time limit
+    s.time_cap = 2.0;  // budget s per call (effort s under
+                       // BEERS_DETERMINISTIC); 0 = the account left
     s.source_letter = 'K';       // tree-table Src letter (default 'E')
     return s;
   }
@@ -1150,7 +1157,7 @@ solver.add_heuristic(std::make_shared<MyHeuristic>());
 solver.solve(options);
 ```
 
-## Where it runs
+### Where it runs
 
 | Call point | When | Default |
 |---|---|---|
@@ -1178,17 +1185,30 @@ built-ins' ledger, do not count toward the dry-streak latch
 (`BEERS_NODE_HEUR_DRY_MAX`), and keep running after it has switched node
 PADM off. Warm-up: `schedule().node_start` seconds of the solver's budget
 clock (effort seconds under `BEERS_DETERMINISTIC`) before the first node fire
-when it is positive; the default `-1` sets none.
+when it is positive; the default `-1` sets none. The built-in node path is
+exactly as without registrations.
 
 `run()` is always called serially on the MIP main thread (under the parallel
 tree, node hooks fire at the serial sync on the points the workers
 deferred). A heuristic may start threads but must join them before it
 returns. `on_solve_start(ctx)` is called once per solve, at the first
 heuristic call point, before any `run()`: the place to reset per-solve
-state. `std::cout` carries the solver's log at every call point: log to
+state; its context reports `kRoot`, and its LP seeds may be empty.
+`std::cout` carries the solver's log at every call point: log to
 `std::cerr`.
 
-## Budget
+The schedule's defaults are `kRoot`, slot `kLast`, `node_freq` 1,
+`node_min_depth` 0 (nodes shallower than it neither fire nor count) and
+`backoff` on (an accepted point resets it). Beyond what is named below, the
+context gives `is_integer(kkt_col)` and `num_leader()`, `num_follower()`,
+`num_primal()`. `ctx.follower_response(x)` returns a `FollowerResponse`:
+`status` `kOk` (y is an optimal response), `kFailed` (no response: the
+follower LP is infeasible, unbounded or timed out, or the response violates
+the leader rows) or `kUnavailable` (bad input, no lower level), with
+`leader` (x rounded and clamped), `y`, `duals` (the KKT dual block) and
+`leader_objective`.
+
+### Budget
 
 The user heuristics share the user ledger (`HeuristicBudget::user_ledger`):
 the built-in engines' rule (["The heuristic ledger"](#the-heuristic-ledger))
@@ -1216,7 +1236,8 @@ not bind ([determinism.md](determinism.md), "Current contract").
 The context and sink are not thread-safe: call services and submissions only
 from the thread running `run()`. In wall mode, `follower_response` uses the
 actual remaining allowance and fails immediately below 1 ms.
-## Candidates
+
+### Candidates
 
 | Sink call | Input | Route |
 |---|---|---|
@@ -1232,19 +1253,15 @@ wrong size, a NaN or infinite entry, or a value at or beyond the model's
 `sink.last_reason()` says why. A candidate's objective is the KKT model's
 linear objective plus its offset.
 
-- **At the root** a submission is buffered (`kQueued`): it joins the round's
-  candidates as `Producer::kUser` and is certified when the call returns,
-  best objective first, stopping at the first acceptance (that point stays
-  armed; the worse ones are left to `inject_best`, which re-offers the
-  accepted one first and certifies at most 64 unexamined user points per
-  injection, `CandidateInjector::kUserMaxCertifications`). It stops after 64
-  certifications per call (both modes), once the certification's own
-  allowance is spent (one cap of wall time measured from the end of
-  `run()`, so a call takes at most about twice its cap, or the call's effort
-  account under `BEERS_DETERMINISTIC`), or when the `-t` deadline has passed;
-  the best point is always tried unless the deadline is gone, and points not
-  reached are dropped. The certification time is the heuristic's own (its
-  table row's time, its user-ledger charge). Verdicts are memoised.
+- **At the root** a submission is buffered (`kQueued`) and certified when
+  the call returns, best objective first, until the first acceptance (that
+  point stays armed; `inject_best` re-offers it first and certifies at most
+  64 unexamined user points, `CandidateInjector::kUserMaxCertifications`),
+  64 certifications per call, the certification's own allowance (one cap of
+  wall measured from the end of `run()`, or the call's effort account under
+  `BEERS_DETERMINISTIC`) or the `-t` deadline; the best point is always
+  tried unless the deadline is gone. The certification is charged to the
+  heuristic. Verdicts are memoised.
 - **Only accepted user points count** in the round's decisions (`have_point`,
   which picks the ledger account; the at-bound stop; the pass-found flag
   that gates the no-point dual vertex search); a rejected one stays out of
@@ -1267,52 +1284,82 @@ linear objective plus its offset.
   still use up the account.
 
 `ctx.follower_response(x)` is the greedy completion's follower LP on a private
-`BilevelGreedy` (built on the first request; its HPR fallback seed, which would answer with a
-*different* leader, is off). It rounds integer leader columns, clamps `x` to its box, and
-reports `kFailed` when the follower LP fails or its response violates the leader's rows. Its
-follower LP carries the follower's own rows and the model's bounds, never the presolve-derived
-*effective* bounds the built-in completion adopts: those are consequences of the whole KKT
-model, leader rows included, valid only where a bilevel-feasible point exists, and at another
-leader they can cut off the follower's optimum. A built-in candidate is re-certified anyway; a
+`BilevelGreedy` (built on the first request; its HPR fallback seed, which
+would answer with a
+*different* leader, is off). It rounds integer leader columns, clamps `x` to
+its box, and
+reports `kFailed` when the follower LP fails or its response violates the
+leader's rows. Its
+follower LP carries the follower's own rows and the model's bounds, never
+the presolve-derived
+*effective* bounds the built-in completion adopts: those are consequences of
+the whole KKT
+model, leader rows included, valid only where a bilevel-feasible point
+exists, and at another
+leader they can cut off the follower's optimum. A built-in candidate is
+re-certified anyway; a
 response is handed straight to your code, so it must be the optimum itself.
 
-## The context, and the conventions it hides
+### The context, and the conventions it hides
 
-The context is read-only and valid for one call: never keep a reference to it or to anything
-it returns by reference. It carries the instance **as stored** (`ctx.instance()`) -- follower
-rows `<=` (the loader negates `>=`), follower objective `dl` in **maximize** convention -- and
-helpers that hide both: `follower_objective_min()`, `follower_objective_value_min(xy)`,
+The context is read-only and valid for one call: never keep a reference to
+it or to anything
+it returns by reference. It carries the instance **as stored**
+(`ctx.instance()`) -- follower
+rows `<=` (the loader negates `>=`), follower objective `dl` in **maximize**
+convention -- and
+helpers that hide both: `follower_objective_min()`,
+`follower_objective_value_min(xy)`,
 `leader_objective_value(xy)` (the value the solver minimises and reports),
-`follower_row_activity(xy)` / `follower_rhs()` / `follower_row_sense(r)`. The primal vector
-is `[x | y]`, leader first; these are also the first KKT columns. Also: the KKT layout
-(`first_dual_col()`, `num_duals()`, the column and row complementarity pairs, original
-indices only), the published LP point split into `lp_leader()` / `lp_follower()` /
-`lp_duals()` and the alternate SD-free root point, the incumbent, the dual bound, and the
-effective column bounds when the MIP published them (`has_valid_bounds()`). `call_point()` and
-`node_depth()` (0 at the root) say where the call is; `effort_budget()` is the call's budget in
-the solver's budget seconds (effort seconds when `deterministic()`), for a heuristic that sizes
+`follower_row_activity(xy)` / `follower_rhs()` / `follower_row_sense(r)`.
+The primal vector
+is `[x | y]`, leader first; these are also the first KKT columns. Also: the
+KKT layout
+(`first_dual_col()`, `num_duals()`, the column and row complementarity
+pairs, original
+indices only), the published LP point split into `lp_leader()` /
+`lp_follower()` /
+`lp_duals()` and the alternate SD-free root point, the incumbent, the dual
+bound, and the
+effective column bounds when the MIP published them (`has_valid_bounds()`).
+`call_point()` and
+`node_depth()` (0 at the root) say where the call is; `effort_budget()` is
+the call's budget in
+the solver's budget seconds (effort seconds when `deterministic()`), for a
+heuristic that sizes
 its own work reproducibly.
 
-## Reporting
+### Reporting
 
-A root call leaves a row named `name()` in the root Heuristics table (star = the injected
-point) and a `[heur-attr]` line under `BEERS_HEUR_ATTR`. Under `-V` the solving report's
-Heuristics table has one row per heuristic and call point, `name`, `name (sepa)` and
+A root call leaves a row named `name()` in the root Heuristics table (star =
+the injected
+point) and a `[heur-attr]` line under `BEERS_HEUR_ATTR`. Under `-V` the
+solving report's
+Heuristics table has one row per heuristic and call point, `name`, `name
+(sepa)` and
 `name (nodes)`, with calls, effort, wall, points and stop reasons
-(["Heuristics report"](#heuristics-report)). Incumbents a heuristic produces carry `schedule().source_letter`
-in the tree table's Src column -- default `E` (external). It must be an ASCII letter or digit
-that no built-in source prints; `A B C D F G H I J L N O P R S T U W X Y Z l p u z` are taken
-and fall back to `E` with a warning. The `-V` "Src:" key lists built-in sources only. The banner prints the registered names as one `User heuristics` row.
+(["Heuristics report"](#heuristics-report)). Incumbents a heuristic produces
+carry `schedule().source_letter`
+in the tree table's Src column -- default `E` (external). It must be an
+ASCII letter or digit
+that no built-in source prints; `A B C D F G H I J L N O P R S T U W X Y Z l
+p u z` are taken
+and fall back to `E` with a warning. The `-V` "Src:" key lists built-in
+sources only. The banner prints the registered names as one `User
+heuristics` row.
 
-## Failure isolation
+### Failure isolation
 
-An exception from `run()` (or `on_solve_start`) is caught **per heuristic**, logged on
-stderr (`[user-heur] <name> threw: ...`), and the rest of the portfolio carries on; points it
-submitted before throwing are still judged. After **three consecutive** throws the
+An exception from `run()` (or `on_solve_start`) is caught **per heuristic**,
+logged on
+stderr (`[user-heur] <name> threw: ...`), and the rest of the portfolio
+carries on; points it
+submitted before throwing are still judged. After **three consecutive**
+throws the
 heuristic is disabled for the rest of the solve.
 
 
-## Running only user heuristics at the root
+### Running only user heuristics at the root
 
 The option `bilevel_root_heuristics=off` (CLI `--no-builtin-root-heur`)
 switches off every built-in bilevel root heuristic: the root pass engines
@@ -1326,7 +1373,7 @@ at its first node run) and the user heuristics. The other controls
 (`bilevel_greedy`, `bilevel_clns`, ...) still apply on top. The banner shows
 a `Root heuristics  built-in off` row.
 
-## Coexistence
+### Coexistence
 
 `Highs::setMipHeuristicHook` on the KKT model replaces the bilevel adapter:
 built-in and user heuristics then all go silent; the registry is the
@@ -1345,7 +1392,7 @@ table included, is the log of a run without the registry
 (`beers_user_heur_portfolio_*` checks that two no-op registrations leave the
 built-in log unchanged).
 
-# Heuristics report
+## Heuristics report
 
 After the root pass the log prints the root Heuristics table: one row per
 engine run of the pass (objective, or `--` without a point, and time), the
@@ -1443,7 +1490,7 @@ Under `BEERS_HEUR_ATTR` every engine of a root pass or separation round
 writes one `[heur-attr] phase=... engine=... verdict=...` line on stderr
 (`HeuristicReport::emit_attribution`), user heuristics included.
 
-# Controls
+## Controls
 
 Every option and environment setting is defined in
 [solver_options.md](solver_options.md); this table says which engine each
@@ -1461,6 +1508,9 @@ one reaches. Every engine switch defaults to on.
 | `bilevel_clns` | complementarity RINS |
 | `bilevel_root_dual_overlay` | the root lambda overlay |
 | `bilevel_candidate_one_opt` | the candidate one-opt |
+| `bilevel_plain_optimum_seed` | the alternate root point (the plain LP's optimum) that the alternate-seed pass starts from |
+| `bilevel_user_solution_dual_repair` | the `repairAtFixedPrimal` step of the acceptance |
+| `bilevel_node_lp_padm_blocks` | which LP engine solves PADM's continuous block LPs ([beers_lp.md](beers_lp.md)) |
 | `mip_heuristic_effort` | 0 switches the stock heuristics off |
 | `-j` / `threads` | the PADM lanes (one at `-j 2`, two from `-j 3`) and the tree workers' stock heuristics |
 | `BEERS_DETERMINISTIC` | the clock of every budget: work (default) or wall |
@@ -1468,7 +1518,7 @@ one reaches. Every engine switch defaults to on.
 | `BEERS_NODE_HEUR_DRY_MAX` | the node dry-streak latch (default 8; 0 never latches) |
 | `BEERS_PADM_PROBE` | root PADM's progress probe fraction (default 0.4; 0 disarms) |
 | `BEERS_TEST_PADM_LANES_SEQUENTIAL` | runs the two lanes one after the other at any `-j` (a test hook) |
-| `BEERS_PADM_DEBUG`, `BEERS_PADM_NODE_TRACE`, `BEERS_ROOT_PRIMAL_LOG`, `BEERS_HEUR_ATTR`, `BEERS_HEUR_INJECT_DEBUG`, `BEERS_GREEDY_DEBUG`, `BEERS_COUPLING_DIAG` | diagnostic output only |
+| `BEERS_PADM_DEBUG`, `BEERS_PADM_NODE_TRACE`, `BEERS_ROOT_PRIMAL_LOG`, `BEERS_HEUR_ATTR`, `BEERS_HEUR_INJECT_DEBUG`, `BEERS_GREEDY_DEBUG`, `BEERS_COUPLING_DIAG`, `BEERS_PADM_SUBSOLVE_TRACE`, `BEERS_PADM_SOLVER_LOG`, `BEERS_ROUND_DEBUG`, `BEERS_ROUND2_DIFF` | diagnostic output only |
 
 The ledger's constants (`HeuristicLedger`), its floors and caps
 (`HeuristicOptions::LedgerLimits`), the dual vertex search's walk
@@ -1476,11 +1526,12 @@ The ledger's constants (`HeuristicLedger`), its floors and caps
 (`RootPrimalConfig`) and PADM's parameters (`beers/padm/parameters.hpp`)
 are fixed: no option sets them.
 
-# Tests
+## Tests
 
 | test | checks |
 |---|---|
 | `beers_heuristic_ledger_time_limits`, `beers_heuristic_ledger_no_point`, `beers_heuristic_ledger_stock` | a solved instance has the same tree at two time limits under work budgets; on a bilevel-infeasible instance the no-point runs stop at N; the stock heuristics are charged and can be refused (`check_heuristic_ledger.py`) |
+| `beers_deterministic_backend` | single-thread repeatability under work budgets (bounded by nodes and work), including the PADM lanes run one after the other with `BEERS_TEST_PADM_LANES_SEQUENTIAL` (`check_deterministic_backend.py`) |
 | `beers_heuristic_nominal_budget` | the ledger's arithmetic, admission and concurrent charges (`TestHeuristicBudget.cpp`) |
 | `beers_work_report` | W and the Heuristics report: the ledger-charging rows add up to the ledger's charges; two `-j 1` runs print the same effort columns |
 | `beers_rounding_budget_*` | the polish's budget in both modes, its deadline, integer columns, invalid tick rates |
@@ -1496,13 +1547,16 @@ are fixed: no option sets them.
 | `beers_user_service_budget` | the user services' charges |
 | `beers_unit_tests` (`TestHeuristicHookCadence.cpp`) | the node query cadence of the hook |
 
-# Known limits
+## Known limits
 
-- **Wall mode.** The ledger's share q W grows in ticks while the engines
-  charge wall seconds, so admissions depend on machine speed and load. A
-  tick clamp stops a simplex only at an iteration, so an uninterruptible
-  cold factorization is not bounded by an effort budget (a root-LP lane of
-  1.2 effort seconds can take several seconds of wall).
+The limits stated where their mechanism is described (wall-mode admissions,
+the lanes' overdraw, a point without a finite bound, the report's credit
+rule, the cooperative user cap) are not repeated here.
+
+- **Uninterruptible work.** A tick clamp stops a simplex only at an
+  iteration, so an uninterruptible cold factorization is not bounded by an
+  effort budget (a root-LP lane of 1.2 effort seconds can take several
+  seconds of wall).
 - **Uncharged work.** A PADM lane that throws while building its own
   instance charges nothing (no instance, no ticks to read); node PADM's lazy
   build of the persistent instance books nothing; a dual vertex search walk
@@ -1515,25 +1569,15 @@ are fixed: no option sets them.
   account holds, it is admitted on a sliver and stops on its clamp, and the
   next run starts on a sliver again. Instances whose only first point comes
   from a long no-point node run, after a root that spent 11-24 of N on
-  no-point runs that found nothing (nursesched-sprint02_0_100,
-  neos-4722843-widden, satellites2-40_50_50 under `mip-lp`), end without an
-  incumbent. A node admission floor of 5 repairs them and stops the cheap
-  node runs everywhere else ([measured_negatives.md](measured_negatives.md),
-  "A node-PADM admission floor of 5 effort-s").
+  no-point runs that found nothing, end without an incumbent. A node
+  admission floor of 5 repairs them and stops the cheap node runs
+  everywhere else ([measured_negatives.md](measured_negatives.md), "A
+  node-PADM admission floor of 5 effort-s").
 - **MIP blocks.** The charge per LP iteration is a fit within about 0.4x to
   2.6x of the wall; it does not see the restarts inside a block MIP or the
   separators' own work (the mod-k separator's GF(k) solve can take 40-50 % of
-  a block's wall). After node 0 a block MIP can pass its LP iteration limit.
-  Clique extraction in a block's presolve (`HighsCliqueTable::
-  extractCliques`) checks neither the time limit nor a work limit: on
-  bab6_0_100 (57 120 binary leader columns) one block presolve sits in it
-  for most of a minute and the solve ends past `-t`.
-- **Lanes.** At `-j >= 2` the root can overdraw N by the lanes' running caps
-  (up to about 3 N); the tree does not inherit the debt. The MIP thread
-  waits at the join, so a lane that runs to its cap lengthens the root.
-- **Point quality.** Without a finite dual bound a point counts as in hand
-  by its existence.
-- **Report credit.** The final-incumbent credit is an approximation (first
-  row of the letter with the same objective).
-- **User heuristics.** The cap is cooperative; the solver cannot preempt
-  user code.
+  a block's wall). Clique extraction in a block's presolve
+  (`HighsCliqueTable::extractCliques`) checks neither the time limit nor a
+  work limit: on a model with tens of thousands of binary leader columns one
+  block presolve can sit in it for most of a minute, and the solve ends past
+  `-t`.

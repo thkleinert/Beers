@@ -2028,9 +2028,10 @@ missed the optimum; the dual vertex search with complementarity RINS reached
 - **Completion: PADM first instead of the coupling gate.** A second
   threshold (0.15) above which the completion runs after PADM is unreachable
   behind the gate at 0.10. On neos-933966_50_50 (coupling 0.259): without a
-  completion padm-alt finds 12320 in 25.45 s; with the completion first and
-  an existence-only point test PADM is cut at the completion's 484405, stops
-  near 7 s, and 484405 ships; with PADM first and the quality test PADM runs
+  completion padm-alt finds 12320 in 25.45 s; with the completion first
+  PADM is warm-started and cut at the completion's 484405 and finds nothing
+  (3.4 s with an existence-only point test, about 7 s with the quality
+  test), and 484405 ships; with PADM first and the quality test PADM runs
   unseeded and finds 12320. Over 19 instances the order with the quality
   test was one better than the build without a completion
   (neos-934278: none -> 468435) and lost nothing. The gate disables the
