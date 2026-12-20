@@ -11,8 +11,8 @@
 // where it gives up, the primal simplex from the slack basis, as the
 // solver object's own solve does.  The status must be the known one; an
 // Optimal answer passes the KKT check at 1e-7 and its objective agrees
-// with the known value to 1e-8 relative (the values carry eleven
-// significant digits); an Infeasible answer's ray passes the Farkas check,
+// with the known value to 1e-9 relative (the values carry eleven
+// significant digits, so their rounding is below 5e-11 relative); an Infeasible answer's ray passes the Farkas check,
 // an Unbounded answer's ray the exact unboundedness check, or, for a
 // tolerance claim, the check at the rounding of its rows.
 #include "BeersLpDualSimplexTestSupport.hpp"
@@ -23,7 +23,7 @@ namespace beers_lp_dual_simplex_test {
 
 void testKnownOptima() {
   const std::vector<beers_test::KnownLp> known = beers_test::readKnownOptima(BEERS_CHECK_KNOWN_OPTIMA);
-  check(known.size() >= 15, "known optima: the table is read");
+  check(known.size() >= 20, "known optima: the table is read");
   int optimal = 0, infeasible = 0, unbounded = 0;
   for (const beers_test::KnownLp& k : known) {
     LpModel md;
@@ -58,7 +58,7 @@ void testKnownOptima() {
       ++optimal;
       const Kkt kkt = kktCheck(md, cl, cu, rl, ru, ds);
       check(kkt.ok(1e-7), tag + ": kkt " + kkt.str());
-      check(std::fabs(r.objective - k.objective) <= 1e-8 * std::max(1.0, std::fabs(k.objective)), tag + ": objective");
+      check(std::fabs(r.objective - k.objective) <= 1e-9 * std::max(1.0, std::fabs(k.objective)), tag + ": objective");
     } else if (k.status == "infeasible") {
       check(r.status == Status::kInfeasible, tag + ": status");
       if (r.status != Status::kInfeasible) continue;

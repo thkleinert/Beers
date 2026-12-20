@@ -38,4 +38,7 @@ galenet    infeasible                     TestRays.cpp:Rays-galenet
 woodinfe   infeasible                     TestRays.cpp:Rays-woodinfe
 klein1     infeasible                     TestRays.cpp:Rays-klein1
 forest6    infeasible                     TestRays.cpp:Rays-forest6
+bgetam     infeasible                     TestRays.cpp:Rays-bgetam
+box1       infeasible                     TestRays.cpp:Rays-box1
+ex72a      infeasible                     TestRays.cpp:Rays-ex72a
 gas11      unbounded                      TestRays.cpp:Rays-gas11

@@ -7,8 +7,13 @@
 // over the solver object): a first solve without a basis, behind the LP
 // presolve when the solve runs with it (reduction, reduced LP on the
 // engine, postsolved basis, clean-up on the original LP) and from the
-// slack basis otherwise; each compared with the HiGHS simplex on the same
-// LP.  Also the reduction service of the solver object on its own.
+// slack basis otherwise.  Each answer is checked against the LP's known
+// status and optimum (beers/check/lp_known_optima.txt) where the table has
+// the LP, and by its certificate (an Optimal answer's KKT conditions, an
+// Infeasible answer's Farkas ray) against the model; the comparisons with
+// the solver object's own solve on the engine (the solver-object path)
+// stay where a case has them.  Also the reduction service of the solver
+// object on its own, and the finish of an interior point solve.
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -20,11 +25,12 @@
 #include "beers/lp_data/FeatureControlTable.h"
 #include "beers/lp_data/Highs.h"
 #include "beers/check/BeersLpTestKernel.h"
+#include "beers/check/LpAnswerChecks.hpp"
+#include "beers/check/LpKnownOptima.hpp"
 #include "beers/check/LpRouteTestSupport.hpp"
 #include "beers/lp_iface/BeersLpRoute.h"
 #include "beers/lp_iface/LpRouteTally.h"
 #include "beers/lp/Decline.h"
-#include "beers/lp_data/HighsSimplex.h"
 
 namespace {
 using Composite = BeersLpKernel;
@@ -84,6 +90,63 @@ void checkVertex(BeersLpKernel& b, const LpSolveResult& r,
         label + ": inverse row");
 }
 
+// The known status and optimum of a check LP, or nullptr.
+const beers_test::KnownLp* known(const std::string& name) {
+  static const std::vector<beers_test::KnownLp> table =
+      beers_test::readKnownOptima(BEERS_CHECK_KNOWN_OPTIMA);
+  return beers_test::findKnownLp(table, name);
+}
+// An answer against the LP's known status and optimum (relative 1e-9; the
+// values carry eleven significant digits); true when the table has the LP.
+bool checkKnown(const std::string& name, const LpSolveResult& a,
+                const std::string& label, double offset = 0, double sign = 1) {
+  const beers_test::KnownLp* k = known(name);
+  if (k == nullptr) return false;
+  if (k->status == "optimal")
+    check(a.status == LpStatus::kOptimal &&
+              near_relative(a.objective, sign * k->objective + offset, 1e-9),
+          label + ": known optimum " + std::to_string(sign * k->objective + offset) +
+              ", answer " + lpStatusToString(a.status) + " " + std::to_string(a.objective));
+  else
+    check(a.status == (k->status == "infeasible" ? LpStatus::kInfeasible
+                                                 : LpStatus::kUnbounded),
+          label + ": known status " + k->status);
+  return true;
+}
+// The Farkas ray of an Infeasible answer proves it on the model:
+// w^T A x <= sum_i w_i (w_i > 0 ? upper_i : lower_i) has no solution in the
+// column box.
+void checkFarkasRay(BeersLpKernel& engine, const std::string& label) {
+  LpModel m;
+  check(BeersObjectLp::fromHighsLp(engine.highs().getLp(), m) == LpReturn::kOk,
+        label + ": model");
+  bool has_ray = false;
+  LpSparseVector ray;
+  check(engine.getFarkasRay(has_ray, ray) == LpReturn::kOk && has_ray,
+        label + ": Farkas ray");
+  double rhs = 0;
+  for (LpIndex i = 0; i < m.num_row; ++i) {
+    const double w = ray.array[size_t(i)];
+    if (w > 0) rhs += w * m.row_upper[size_t(i)];
+    if (w < 0) rhs += w * m.row_lower[size_t(i)];
+  }
+  double least = 0;
+  for (LpIndex j = 0; j < m.num_col; ++j) {
+    double a_j = 0;
+    for (LpIndex q = m.a_start[size_t(j)]; q < m.a_start[size_t(j) + 1]; ++q)
+      a_j += ray.array[size_t(m.a_index[size_t(q)])] * m.a_value[size_t(q)];
+    if (std::fabs(a_j) < 1e-9) continue;
+    least += a_j * (a_j > 0 ? m.col_lower[size_t(j)] : m.col_upper[size_t(j)]);
+  }
+  check(std::isfinite(rhs) && least > rhs, label + ": ray proves");
+}
+// An Optimal answer's certificate against the model (KKT within 1e-6, the
+// tolerance of the answers' residuals here).
+void checkCertificate(BeersLpKernel& engine, const std::string& label) {
+  const std::string why = beers_test::optimalityCertificate(engine, 1e-6);
+  check(why.empty(), label + ": optimality certificate: " + why);
+}
+
 // The reduction service of the routes' host alone: the reduced LP is
 // smaller, has the LP's optimal value, and its optimal basis postsolves to
 // a basis from which the original LP needs (next to) no pivot.
@@ -120,8 +183,10 @@ void reductionService() {
     plain.solve(r, ps);
     check(rs.status == LpStatus::kOptimal && ps.status == LpStatus::kOptimal,
           std::string(name) + ": solves");
-    check(near_relative(rs.objective, ps.objective, 1e-9),
-          std::string(name) + ": reduced objective");
+    // The reduced LP has the LP's optimal value: both at the known optimum.
+    check(checkKnown(name, rs, std::string(name) + ": reduced LP") &&
+              checkKnown(name, ps, std::string(name) + ": original LP"),
+          std::string(name) + ": in the table of known optima");
     LpBasis reduced_basis, basis;
     small.getBasis(reduced_basis);
     std::vector<double> x;
@@ -161,7 +226,8 @@ void reductionService() {
 
 // With LP presolve on: the reduction removes rows and columns, the engine
 // solves the reduced LP, the postsolved basis is cleaned up on the original
-// LP by the engine, and the answer is the HiGHS simplex's.
+// LP by the engine, and the answer is the LP's known optimum or status, or,
+// for an LP outside the table, optimal by its certificate.
 void presolvedColdSolves() {
   const char* names[] = {"adlittle", "afiro",    "25fv47",  "e226",
                          "etamacro", "israel",   "perold",  "scrs8",
@@ -170,25 +236,16 @@ void presolvedColdSolves() {
                          "80bau3b",  "lseu",     "p0548",   "egout",
                          "bell5",    "flugpl",   "gesa2",   "dcmulti",
                          "qap04"};
-  int answered = 0, reduced = 0, cleanup_free = 0;
+  int answered = 0, reduced = 0, cleanup_free = 0, certified_only = 0;
   for (const char* name : names) {
     LpModel m;
     check(readCheckLp(name, m), std::string(name) + ": read");
-    // The reference is the HiGHS simplex, explicitly
     Composite engine;
-    BeersTestLp reference;
-    check(reference.setHighsOptionValue("bilevel_simplex_solver", "highs") ==
-                  HighsStatus::kOk &&
-              dynamic_cast<const HighsSimplex*>(
-                  &reference.highs().simplexSolver()) != nullptr,
-          std::string(name) + ": the reference is the HiGHS simplex");
     setup(engine, m, true);
-    setup(reference, m, true);
     check(!engine.basisValid(), std::string(name) + ": no basis");
-    const LpSolveResult a = coldSolve(engine), b = coldSolve(reference);
+    const LpSolveResult a = coldSolve(engine);
     const BeersLpNodeStats& s = engine.nodeStats();
     const BeersLpColdStats& cs = engine.coldStats();
-    check(b.route == LpSolveRoute::kObject, std::string(name) + ": ref");
     check(cs.solves == 1 && cs.shaped == 1,
           std::string(name) + ": offered and shaped");
     if (a.route == LpSolveRoute::kUnanswered) {
@@ -201,9 +258,7 @@ void presolvedColdSolves() {
       std::cout << "  " << name << ": declined" << std::endl;
       continue;
     }
-    check(a.status == b.status,
-          std::string(name) + ": status " + lpStatusToString(a.status) +
-              " against " + lpStatusToString(b.status));
+    const bool in_table = checkKnown(name, a, name);
     if (a.status != LpStatus::kOptimal) {
       std::cout << "  " << name << ": " << lpStatusToString(a.status)
                 << (a.route == LpSolveRoute::kSpecialised
@@ -216,8 +271,7 @@ void presolvedColdSolves() {
             std::string(name) + ": decided");
       continue;
     }
-    check(near_relative(a.objective, b.objective, 1e-9),
-          std::string(name) + ": objective");
+    if (!in_table) ++certified_only;
     check(a.route == LpSolveRoute::kSpecialised,
           std::string(name) + ": answered by the engine");
     ++answered;
@@ -233,6 +287,7 @@ void presolvedColdSolves() {
             std::string(name) + ": iterations");
     }
     checkVertex(engine, a, name);
+    checkCertificate(engine, name);
     // The LP continues warm on the engine: one column bound tightened.
     const double x0 = engine.colValues()[0];
     double lower = 0, upper = 0;
@@ -242,19 +297,21 @@ void presolvedColdSolves() {
       const LpIndex col = 0;
       const double fixed = lower > -kLpInfiniteBound ? lower : x0 - 1.0;
       engine.changeColBounds(1, &col, &lower, &fixed);
-      reference.changeColBounds(1, &col, &lower, &fixed);
-      const LpSolveResult c = coldSolve(engine, kLpHintMipTree),
-                          d = coldSolve(reference, kLpHintMipTree);
-      check(c.status == d.status, std::string(name) + ": warm status");
+      const LpSolveResult c = coldSolve(engine, kLpHintMipTree);
+      // The edited LP has no stored optimum: its answer by its certificate.
+      check(c.status == LpStatus::kOptimal || c.status == LpStatus::kInfeasible,
+            std::string(name) + ": warm status " + lpStatusToString(c.status));
       if (c.status == LpStatus::kOptimal)
-        check(near_relative(c.objective, d.objective, 1e-7),
-              std::string(name) + ": warm objective");
+        checkCertificate(engine, std::string(name) + " warm");
+      else if (c.status == LpStatus::kInfeasible && c.basis_valid)
+        checkFarkasRay(engine, std::string(name) + " warm");
     }
   }
   std::cout << "cold route behind presolve: " << answered << " of "
             << sizeof(names) / sizeof(names[0]) << " answered, " << reduced
             << " through a reduced LP, " << cleanup_free
-            << " with no clean-up pivot" << std::endl;
+            << " with no clean-up pivot, " << certified_only
+            << " optimal by certificate alone (not in the table)" << std::endl;
   check(answered >= 23, "the engine answers almost every cold solve");
   check(reduced >= 15, "presolve reduces most of the LPs");
 }
@@ -270,13 +327,13 @@ void maximisation() {
     max.sense = LpSense::kMaximize;
     for (double& c : max.col_cost) c = -c;
     max.offset = -m.offset + 3.5;
-    Composite engine, reference, minimise;
+    Composite engine, objectPath, minimise;
     setup(engine, max, true);
-    setup(reference, max, true);
+    setup(objectPath, max, true);
     setup(minimise, m, true);
-    reference.enableNodeLp(false);
+    objectPath.enableNodeLp(false);
     minimise.enableNodeLp(false);
-    const LpSolveResult a = coldSolve(engine), b = coldSolve(reference),
+    const LpSolveResult a = coldSolve(engine), b = coldSolve(objectPath),
                         c = coldSolve(minimise);
     check(a.status == LpStatus::kOptimal && b.status == LpStatus::kOptimal,
           std::string(name) + ": max status");
@@ -285,23 +342,27 @@ void maximisation() {
           std::string(name) + ": max objective");
     check(a.route == LpSolveRoute::kSpecialised,
           std::string(name) + ": max answered by the engine");
+    // The known optimum of the maximisation: max -c^T x - offset + 3.5 is
+    // 3.5 minus the minimum (with the LP's objective constant).
+    checkKnown(name, a, std::string(name) + " max", 3.5, -1.0);
+    checkCertificate(engine, std::string(name) + " max");
     check(engine.coldStats().reduced_optimal == 1,
           std::string(name) + ": max through the reduced LP");
     checkVertex(engine, a, std::string(name) + " max");
-    // Duals in the model's sense, as the HiGHS simplex reports them.
+    // Duals in the model's sense: the dual objective equals the answer.
     double la = max.offset, lb = max.offset;
     std::vector<double> lower(size_t(m.num_row)), upper(size_t(m.num_row));
     lower.assign(engine.highs().getLp().row_lower_.begin(), engine.highs().getLp().row_lower_.end());
     upper.assign(engine.highs().getLp().row_upper_.begin(), engine.highs().getLp().row_upper_.end());
     for (LpIndex i = 0; i < m.num_row; ++i) {
       const double ya = engine.rowDuals()[size_t(i)];
-      const double yb = reference.rowDuals()[size_t(i)];
+      const double yb = objectPath.rowDuals()[size_t(i)];
       la += ya * engine.rowValues()[size_t(i)];
-      lb += yb * reference.rowValues()[size_t(i)];
+      lb += yb * objectPath.rowValues()[size_t(i)];
     }
     for (LpIndex j = 0; j < m.num_col; ++j) {
       la += engine.colDuals()[size_t(j)] * engine.colValues()[size_t(j)];
-      lb += reference.colDuals()[size_t(j)] * reference.colValues()[size_t(j)];
+      lb += objectPath.colDuals()[size_t(j)] * objectPath.colValues()[size_t(j)];
     }
     check(near_relative(la, a.objective, 1e-6) && near_relative(lb, b.objective, 1e-6),
           std::string(name) + ": max dual objective");
@@ -318,15 +379,16 @@ void infeasibleRoot() {
     LpModel m;
     if (!readCheckLp(name, m)) continue;
     for (bool presolve : {true, false}) {
-      Composite engine, reference;
+      Composite engine, objectPath;
       setup(engine, m, presolve);
-      setup(reference, m, false);
-      reference.enableNodeLp(false);
-      const LpSolveResult a = coldSolve(engine), b = coldSolve(reference);
+      setup(objectPath, m, false);
+      objectPath.enableNodeLp(false);
+      const LpSolveResult a = coldSolve(engine), b = coldSolve(objectPath);
       const std::string label =
           std::string(name) + (presolve ? " presolve" : " plain");
-      check(b.status == LpStatus::kInfeasible, label + ": reference");
+      check(b.status == LpStatus::kInfeasible, label + ": solver-object path");
       check(a.status == LpStatus::kInfeasible, label + ": status");
+      check(checkKnown(name, a, label), label + ": in the table of known statuses");
       if (a.route != LpSolveRoute::kSpecialised) continue;
       ++answered;
       // An infeasible reduced LP is answered without a basis and without a
@@ -389,13 +451,13 @@ void unboundedRoot() {
   m.a_value = {1, -1, -1, 1, 1, 1, 1};
   check(m.consistent(), "unbounded model");
   for (bool presolve : {true, false}) {
-    Composite engine, reference;
+    Composite engine, objectPath;
     setup(engine, m, presolve);
-    setup(reference, m, false);
-    reference.enableNodeLp(false);
-    const LpSolveResult a = coldSolve(engine), b = coldSolve(reference);
+    setup(objectPath, m, false);
+    objectPath.enableNodeLp(false);
+    const LpSolveResult a = coldSolve(engine), b = coldSolve(objectPath);
     const std::string label = presolve ? "unbounded presolve" : "unbounded";
-    check(b.status == LpStatus::kUnbounded, label + ": reference");
+    check(b.status == LpStatus::kUnbounded, label + ": solver-object path");
     check(a.status == LpStatus::kUnbounded, label + ": status");
     check(a.route == LpSolveRoute::kSpecialised,
           label + ": answered by the engine");
@@ -438,19 +500,20 @@ void limitsAndShape() {
           "solved after the limit");
   }
   {
-    Composite engine, reference, dual;
+    Composite engine, objectPath, dual;
     setup(engine, m, true);
-    setup(reference, m, true);
+    setup(objectPath, m, true);
     setup(dual, m, true);
-    reference.enableNodeLp(false);
+    objectPath.enableNodeLp(false);
     const LpSolveResult a = coldSolve(engine, kLpHintColdStart | kLpHintMipTree,
                                       LpMethod::kPrimalSimplex),
-                        b = coldSolve(reference,
+                        b = coldSolve(objectPath,
                                       kLpHintColdStart | kLpHintMipTree,
                                       LpMethod::kPrimalSimplex),
                         d = coldSolve(dual, kLpHintColdStart | kLpHintMipTree);
     check(a.status == LpStatus::kOptimal && near_relative(a.objective, b.objective, 1e-9),
           "primal request");
+    checkKnown("25fv47", a, "primal request");
     check(a.route == LpSolveRoute::kSpecialised, "primal request answered");
     check(engine.coldStats().reduced_iterations > 0 &&
               engine.coldStats().reduced_iterations ==
@@ -493,13 +556,14 @@ void limitsAndShape() {
   }
   {
     // Without presolve: the original LP from the slack basis.
-    Composite engine, reference;
+    Composite engine, objectPath;
     setup(engine, m, false);
-    setup(reference, m, false);
-    reference.enableNodeLp(false);
-    const LpSolveResult a = coldSolve(engine), b = coldSolve(reference);
+    setup(objectPath, m, false);
+    objectPath.enableNodeLp(false);
+    const LpSolveResult a = coldSolve(engine), b = coldSolve(objectPath);
     check(a.status == LpStatus::kOptimal && near_relative(a.objective, b.objective, 1e-9),
           "no presolve");
+    checkKnown("25fv47", a, "no presolve");
     const BeersLpNodeStats& s = engine.nodeStats();
     const BeersLpColdStats& cs = engine.coldStats();
     check(a.route == LpSolveRoute::kSpecialised && cs.reductions == 0 &&
@@ -509,14 +573,15 @@ void limitsAndShape() {
   {
     // A pure-pair model's root: the pair-tree hint, then the root route's
     // re-solves continue on the engine's state.
-    Composite engine, reference;
+    Composite engine, objectPath;
     setup(engine, m, true);
-    setup(reference, m, true);
-    reference.enableNodeLp(false);
+    setup(objectPath, m, true);
+    objectPath.enableNodeLp(false);
     const uint32_t cold = kLpHintColdStart | kLpHintBilevelPairTree;
-    const LpSolveResult a = coldSolve(engine, cold), b = coldSolve(reference, cold);
+    const LpSolveResult a = coldSolve(engine, cold), b = coldSolve(objectPath, cold);
     check(a.status == LpStatus::kOptimal && near_relative(a.objective, b.objective, 1e-9),
           "pair model");
+    checkKnown("25fv47", a, "pair model");
     check(a.route == LpSolveRoute::kSpecialised, "pair model answered");
     const int64_t loads = engine.nodeStats().loads;
     const LpSolveResult c =
@@ -549,10 +614,11 @@ void limitsAndShape() {
 void declines() {
   LpModel m;
   check(readCheckLp("25fv47", m), "read");
-  Composite reference;
-  setup(reference, m, true);
-  reference.enableNodeLp(false);
-  const LpSolveResult b = coldSolve(reference);
+  Composite objectPath;
+  setup(objectPath, m, true);
+  objectPath.enableNodeLp(false);
+  const LpSolveResult b = coldSolve(objectPath);
+  checkKnown("25fv47", b, "declines: solver-object path");
   const int reduced = 1 << int(LpColdStage::kReduced),
             cleanup = 1 << int(LpColdStage::kCleanup),
             direct = 1 << int(LpColdStage::kDirect);
@@ -658,17 +724,18 @@ void crossoverBasisToEngine() {
     const std::string label(name);
     LpModel m;
     check(readCheckLp(name, m), label + ": read");
-    BeersTestLp reference, ipm;
-    setup(reference, m, true);
+    BeersTestLp finished, ipm;
+    setup(finished, m, true);
     setup(ipm, m, true);
     LpSolveResult r;
     int64_t before = builtinSimplexSolves();
-    check(reference.solve(barrier, r) != LpReturn::kError &&
+    check(finished.solve(barrier, r) != LpReturn::kError &&
               r.status == LpStatus::kOptimal,
-          label + ": reference barrier solve");
+          label + ": barrier solve that finishes on its own");
     const bool own_cleanup = builtinSimplexSolves() > before;
     own_cleanups += own_cleanup;
-    const double optimum = r.objective;
+    check(checkKnown(name, r, label + ": barrier solve"), label + ": in the table of known optima");
+    const double optimum = known(name)->objective;
     LpSolveRequest basis_only = barrier;
     basis_only.crossover_cleanup = LpToggle::kOff;
     LpSolveResult a;
@@ -704,22 +771,25 @@ void crossoverBasisToEngine() {
           label + ": engine finish " + lpStatusToString(e.status));
     check(near_relative(e.objective, optimum, 1e-7), label + ": objective");
     checkVertex(engine, e, label);
+    checkCertificate(engine, label + " engine finish");
   }
   std::cout << "crossover basis to the engine: "
             << sizeof(names) / sizeof(names[0]) << " LPs, " << unknown
             << " handed over unconfirmed, " << own_cleanups
-            << " reference solves with a HiGHS simplex clean-up"
+            << " barrier solves with a HiGHS simplex clean-up"
             << std::endl;
   // The instrument is live: the LP's own finish runs the HiGHS simplex
   // simplex after postsolve.
-  check(own_cleanups > 0, "reference clean-ups counted");
+  check(own_cleanups > 0, "HiGHS simplex clean-ups counted");
 }
 }  // namespace
 
 int main() {
-  // The HiGHS simplex is this test's reference (its solver objects'
-  // own answers, clocks and clean-ups): every option set of the process
-  // selects it, the routes above it are those of beers-lp as configured.
+  // The solver objects without routes run the HiGHS simplex: the barrier
+  // solve that finishes on its own runs its clean-up (the instrument of
+  // crossoverBasisToEngine) and the reduction service's solves use it; no
+  // answer is compared with it (known optima and certificates are the
+  // checks).  The routes above it are those of beers-lp as configured.
   beers::set_simplex_solver_process_default("highs");
   try {
     reductionService();

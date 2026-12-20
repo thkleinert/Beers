@@ -23,7 +23,8 @@ beers_test(NAME beers_unit_lp_node_lp COMMAND beers-test-lp-node-lp)
 beers_test_executable(beers-test-lp-cold-route TestBeersLpColdRoute.cpp
   THREADS
   DEFINITIONS
-    BEERS_CHECK_LP_DIR="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances")
+    BEERS_CHECK_LP_DIR="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances"
+    BEERS_CHECK_KNOWN_OPTIMA="${CMAKE_CURRENT_SOURCE_DIR}/lp_known_optima.txt")
 beers_test(NAME beers_unit_lp_cold_route COMMAND beers-test-lp-cold-route)
 # The routes over a test double of their host (a small LP in memory): the
 # cold route and the node route on their main paths, and the engine-status
