@@ -1,6 +1,6 @@
 // beers-lp-cleanup-replay: open-loop replay of a lambda-cleanup LP trace
 // (BEERS_LAMBDA_CLEANUP_TRACE, format in beers/bnb/LambdaCleanup.cpp)
-// against the resident native solver and the Beers LP cleanup lane (M6b).
+// against the resident native solver and the Beers LP cleanup lane.
 //
 //   beers-lp-cleanup-replay FILE.trace [--cpu C] [--arms native,beers-lp] [--reps R]
 //                      [--tsv FILE] [--max-calls N]
@@ -868,7 +868,7 @@ int main(int argc, char** argv) {
   }
   if (!candPath.empty()) {
     // --cand: one line per (call, arm, candidate): raw primal/dual and the
-    // arm's cleaned value (the 2026-10-20 air04 / ic97 node-count study).
+    // arm's cleaned value.
     FILE* f = std::fopen(candPath.c_str(), "w");
     if (f) {
       std::fprintf(f, "call\tid\tdepth\tarm\tresult\tmass_all\tpick\tpair\tprimal\traw_dual\tcleaned\tmass_free\tnz_free\tnz_bounded\n");
