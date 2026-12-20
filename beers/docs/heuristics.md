@@ -165,9 +165,8 @@ their threads. What repeats at which thread count is
 # The heuristic ledger
 
 Every built-in heuristic engine draws its effort from one ledger per solve
-(`HeuristicLedger`, `beers/core/heuristic_budget.h`). It is the only budget:
-no pool per pass, no node pool, no warm-up, no no-point cap per engine. The
-same rule holds for `lp-lp` and `mip-lp`, with and without the exact
+(`HeuristicLedger`, `beers/core/heuristic_budget.h`). It is the only budget
+of the built-in engines, at the root and in the tree. The same rule holds for `lp-lp` and `mip-lp`, with and without the exact
 strong-duality rows, and for every block type. Nothing in it depends on the
 time limit (only the final clamp of a grant to the effort and wall left
 does), so under `BEERS_DETERMINISTIC` a solved instance's tree is the same
@@ -408,21 +407,18 @@ over both sides (`BilevelGreedy::package_duals`):
 
     lambda_r' = lambda_r + mu_j / |a| ,   mu_j := 0
 
-With stationarity `D^T lambda - mu_lb + mu_ub = d_l`, the two sides enter
-with opposite signs, and the witness coefficient `a` has the opposite sign
-on the two sides (a `<=` row bounds `y_j` from below only when `a < 0`, from
-above only when `a > 0`); the two flips cancel. `build_follower` checks each
-witness coefficient's sign against the block its dual index names and drops
-a disagreement instead of aggregating it. The shift is exact: column `j`'s
-row is unchanged by construction, no other column's row moves (the witness
-is a singleton in `y`), `lambda_r' >= lambda_r >= 0`, and a positive shift
-needs `mu_j > 0`, which pins `y_j` to the dominated bound and makes row `r`
-tight. The one asymmetry is room under the model's own `lambda` upper bound:
-a representative-valid bound is admitted on the upper side behind
-`absorption_certified()`, and `apply_dominated` refuses representative-valid
-witnesses on the lower side. Releasing the dominated bound in the
-completion's LP instead is sound but moves the vertex the simplex lands on,
-on the lower side at a large cost
+The single form is derived, not assumed: with stationarity
+`D^T lambda - mu_lb + mu_ub = d_l` the two sides enter with opposite signs,
+and the witness coefficient `a` has the opposite sign on the two sides, so
+the flips cancel; `build_follower` drops a witness whose sign disagrees with
+the block its dual index names. The shift is exact: no other column's row
+moves (the witness is a singleton in `y`), `lambda_r' >= lambda_r >= 0`, and
+a positive shift needs `mu_j > 0`, which pins `y_j` to the dominated bound
+and makes row `r` tight. Room under the model's own `lambda` upper bound is
+`apply_dominated`'s: a representative-valid bound is admitted on the upper
+side behind `absorption_certified()` and refused on the lower side.
+Releasing the dominated bound in the completion's LP instead is sound but
+moves the vertex the simplex lands on
 ([measured_negatives.md](measured_negatives.md), "Root heuristics: variants
 not kept").
 
@@ -563,7 +559,7 @@ Why the stall stops instead of jumping to the maximum penalty
 reduced costs carry rounding noise above the tolerance, and the unscaled
 cleanup chases it (a sign disagreement between updated and recomputed duals
 forces a reinversion every few pivots) until the clamp stops the solve. A
-jump was followed by a new point in none of the root runs measured. Scaling
+jump is followed by a new point in none of the root runs measured. Scaling
 the penalised costs and a dual re-solve after the jump are recorded in
 [measured_negatives.md](measured_negatives.md), "PADM penalty stall: cost
 scaling, a dual re-solve, an unconditional stop".
@@ -701,7 +697,7 @@ reaches.
 
 An improvement round, and a node run, do not restrict the first block
 around the incumbent: a box around the leader and the incumbent's
-complementarity pattern fixed into both blocks were a no-op or a loss
+complementarity pattern fixed into both blocks are a no-op or a loss
 ([measured_negatives.md](measured_negatives.md), "Root heuristics: variants
 not kept"). In a KKT reformulation the pattern is the decision, so fixing
 it leaves only degenerate slack to search. Without localization nothing a
