@@ -1384,6 +1384,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   (`run_time0 + time_limit`, less the call's time before the set-up). The
   unreachable LP path of the PADM block's solver-object solve is removed:
   that solve is a MIP block's only (#689).
+- The unit test case `BeersObjectLp-engine-takes-time-limit` covers the
+  time limit of an LP request the engine answers, on the node route and on
+  the cleanup lane: the engine's limit is the request's, less the time the
+  call spent before the engine's solve (#695).
 
 ### Removed
 
@@ -1630,6 +1634,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- The cleanup lane takes the time the call spent before its engine's solve
+  (the routes before the lane, the lane's workspace load) off the request's
+  time limit, as the node route does; before, it passed on the whole limit
+  (#695).
 - An LP answer with a NaN or an infinity in a vector its consumers read
   is refused where the branch-and-bound layer takes it in: the node LP
   takes the error path of a failed solve (its vectors read as zeros), the

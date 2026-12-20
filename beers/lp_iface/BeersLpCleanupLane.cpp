@@ -176,8 +176,21 @@ bool BeersLpCleanupLane::answerOf(const LpSolveRequest& request,
 
 bool BeersLpCleanupLane::solve(const LpSolveRequest& request,
                            double native_work_stop, LpCount iteration_limit,
-                           LpMethod method, LpSolveResult& result,
-                           double& effort) {
+                           LpMethod method,
+                           std::chrono::steady_clock::time_point whole_start,
+                           LpSolveResult& result, double& effort) {
+  // What the request's time limit leaves: the time the call has spent (the
+  // routes before the lane, the lane's workspace load, an earlier solve of
+  // this call) comes off it.
+  const auto time_left = [&request, whole_start] {
+    return request.time_limit < kLpInf
+               ? std::max(0.0,
+                          request.time_limit -
+                              std::chrono::duration<double>(
+                                  std::chrono::steady_clock::now() - whole_start)
+                                  .count())
+               : kLpInf;
+  };
   const auto start = std::chrono::steady_clock::now();
   const LpIndex num_row = lp_.numRows();
   if (!ds_) {
@@ -213,7 +226,7 @@ bool BeersLpCleanupLane::solve(const LpSolveRequest& request,
   beers::lp::Request req;
   req.cutoff = request.objective_cutoff;
   req.iterationLimit = iteration_limit;
-  req.timeLimit = request.time_limit;
+  req.timeLimit = time_left();
   req.interrupt = request.interrupt;
   req.measureDual = !(request.hints & kLpHintNoQualityMeasures);
   req.method = beers::lp::Method::kAuto;
@@ -339,11 +352,7 @@ bool BeersLpCleanupLane::solve(const LpSolveRequest& request,
       if (again.iterationLimit < kLpCountInf)
         again.iterationLimit =
             std::max<LpCount>(0, again.iterationLimit - res.iterations);
-      if (again.timeLimit < kLpInf)
-        again.timeLimit = std::max(
-            0.0, again.timeLimit - std::chrono::duration<double>(
-                                       std::chrono::steady_clock::now() - start)
-                                       .count());
+      again.timeLimit = time_left();
       if (work_limited)
         again.workLimit =
             std::max(0.0, work_allowed - std::max(0.0, ds.factor().iterationWork() -
