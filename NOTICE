@@ -2,12 +2,30 @@ Beers
 Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
 Licensed under the MIT License; see LICENSE.txt.
 
-Beers contains code derived from HiGHS (https://github.com/ERGO-Code/HiGHS),
-Copyright (c) 2026 HiGHS, distributed under the MIT License. Its copyright and
-permission notice is in third_party/highs/LICENSE.txt (installed as
-LICENSE_HiGHS.txt) and must be kept with any copy of that code. Third-party
-code that HiGHS includes is listed in third_party/highs/THIRD_PARTY_NOTICES.md
-(installed as THIRD_PARTY_NOTICES_HiGHS.md).
+Beers contains code derived from HiGHS 1.15.1 (https://github.com/ERGO-Code/HiGHS),
+with single changes ported from HiGHS releases up to 1.16.0
+(third_party/highs/PORTS.md), Copyright (c) 2026 HiGHS, distributed under the
+MIT License. Its copyright and permission notice is in
+third_party/highs/LICENSE.txt (installed as LICENSE_HiGHS.txt) and must be
+kept with any copy of that code. Third-party code that HiGHS includes is
+listed in third_party/highs/THIRD_PARTY_NOTICES.md (installed as
+THIRD_PARTY_NOTICES_HiGHS.md).
+
+The HiGHS files that Beers carries unchanged, with a recorded patch or with
+the renames of beers/tools/rename-map.tsv are in third_party/highs/. The
+Beers source files derived from a whole HiGHS file are class F in
+beers/tools/split-manifest.tsv and name that HiGHS file in their header.
+
+IPX (third_party/highs/highs/ipm/ipx/) and BASICLU
+(third_party/highs/highs/ipm/basiclu/) are Copyright ERGO-Code and are
+distributed as part of HiGHS, whose LICENSE.txt is the MIT License and whose
+THIRD_PARTY_NOTICES.md does not list them among code under other licences.
+Where the headers of their source files carry a copyright line, it reads
+"Copyright (C) 2016-2018  ERGO-Code" or "Copyright (C) 2016-2019  ERGO-Code"
+(27 of the 42 BASICLU files) or "Copyright (c) 2018-2019 ERGO-Code. See
+license.txt for license." (4 of the 67 IPX files); the other files carry
+none. Neither HiGHS 1.15.1 nor Beers contains a file license.txt in
+highs/ipm/ of HiGHS (third_party/highs/highs/ipm/ in this tree) or below it.
 
 The LP file reader in third_party/highs/highs/io/filereaderlp/ is
 Copyright (c) 2020 Michael Feldmeier, distributed under the MIT License. Its
