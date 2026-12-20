@@ -2565,8 +2565,18 @@ values, not against a second solver: an Optimal answer passes a KKT check
 in original units (primal and dual feasibility, and complementary
 slackness: every nonbasic variable at the bound its status names) and its
 objective is c^T x, an Infeasible answer exports a Farkas ray that proves
-what its proof kind claims (a certified claim with every bound loosened by
-tolP, an absolute-rule or tolerance claim the LP as given, exactly), an Unbounded answer an improving ray (exactly, or at the
+what its claim states: a certified claim (and a tolerance-labelled one of
+the certified rule, whose infinite-side entries within their rounding bound
+count as zero) the LP with every bound loosened by tolP; an absolute-rule
+claim (exact, or tolerance-labelled) the LP as given, in exact arithmetic;
+the recovery chain's tolerance claim, which states that no point lies
+within a radius of the infinite sides its ray leans on, the LP as given
+with those entries within their rounding bound (a stricter demand). The
+engine labels a ray certified when an infinite-side entry evaluates to zero
+in doubles but is not exactly zero (such a ray is a rounding-skip tolerance
+ray by `beers/lp/Decline.h`): the test holds it to its label's rule with
+that entry, within its rounding bound, taken as zero and counts it; the
+default runs meet none, the fuzz runs four; an Unbounded answer an improving ray (exactly, or at the
 rounding of its rows for a tolerance claim), a cutoff or limit answer a
 bound no larger than the Lagrangian bound of its exported duals. Fixed LPs
 carry their known status and optimum: the hand-written, soundness and
