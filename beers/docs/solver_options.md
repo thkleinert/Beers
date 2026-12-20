@@ -566,7 +566,10 @@ list of removed variables after it against the registry's list, with its
 count, and the old spellings of the **Old prefixes** paragraph below
 against `renamed_environment_name`; `beers_presets_documented` checks
 the presets' settings against it; `beers_unit_feature_controls_options`,
-`_retired`, `_highs` and `beers_feature_controls_cli` test the mechanism.
+`_retired`, `_highs` and `beers_feature_controls_cli` test the mechanism;
+`beers_feature_controls_cli` also compares the error lines the `-o` and
+`-P` rows of the command-line table quote, and the seven `mip_` options the
+`-o` row lists, with what the solver prints.
 
 | Option | Type | Default | `literature` | Replaces | Gate | Verdict | Meaning |
 |---|---|---|---|---|---|---|---|

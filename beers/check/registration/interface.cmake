@@ -214,6 +214,7 @@ beers_test(NAME beers_feature_controls_cli
                    "$<TARGET_FILE:beers>"
                    "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/general20-20-20-20-20-2"
                    "${CMAKE_CURRENT_BINARY_DIR}/feature_controls"
+                   "${PROJECT_SOURCE_DIR}/beers/docs/solver_options.md"
   # its solves run at up to two threads
   PROCESSORS 2)
 

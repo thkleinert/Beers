@@ -222,8 +222,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   recorded runs and the run counts in the text and in the `Removed options`
   rows); where the column held a measured result or the setup of the
   Verdict's measurement, that moved into the Verdict. The website's option list reads the shorter rows
-  unchanged, and `beers_unit_feature_controls_docs` also checks the old
-  environment spellings of the **Old prefixes** paragraph against the code.
+  unchanged. `beers_unit_feature_controls_docs` also checks the old
+  environment spellings of the **Old prefixes** paragraph against the code,
+  and `beers_feature_controls_cli` the error lines the `-o` and `-P` rows
+  quote and the seven `mip_` options the `-o` row lists against the solver.
 - The option `time_limit` is the limit of the whole bilevel run: `-o
   time_limit=X` (an options file, the C API's `beers_set_option`) limits the
   run like `-t X` and wins over `-t` and `beers_set_time_limit`; before, it
