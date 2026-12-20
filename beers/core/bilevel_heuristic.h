@@ -140,16 +140,17 @@ namespace beers
     char source_letter = 'E';
     /// Node cadence.  The solver publishes node LP points every K-th
     /// evaluated open node.  When the built-in node engines are on
-    /// (bilevel_padm_node on, with PADM or node rounding on), K is theirs
+    /// (bilevel_padm_node on), K is theirs
     /// (the option bilevel_padm_node_frequency) and
     /// node_freq counts those publications: the heuristic fires on every
     /// node_freq-th one.  Otherwise the user heuristics own the cadence: K
     /// is the smallest node_freq over the registered kNode heuristics, and
     /// node_freq counts evaluated open nodes -- each heuristic fires once at
-    /// least node_freq nodes have passed since its last fire.  Either way,
-    /// under the parallel tree the publisher publishes only
-    /// from the main thread's dives (worker dives never publish), so there
-    /// node_freq effectively counts publications.
+    /// least node_freq nodes have passed since its last fire.  Under the
+    /// parallel tree the workers defer the node points the cadence picks
+    /// and the main thread replays them at the next sync, newest first
+    /// (UserSolutionState::deferNodeQuery); an evicted or discarded point
+    /// does not count.
     int node_freq = 1;
     int node_min_depth = 0;  ///< nodes shallower than this neither fire nor count
     /// Exponential backoff (doubling the skip cadence, up to 64) after two
