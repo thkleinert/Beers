@@ -1364,8 +1364,7 @@ std::unique_ptr<beers::NodeRelaxation> createForwardingRelaxation(
 // takes no complementarity cuts.  Under another registered node relaxation
 // (a forwarding one, which still gives the joint LP at every node) the
 // hook gets no LP service: "face" records no face point, "auto" chooses the
-// node point, and the root keeps its complementarity cuts (here they close
-// the root; the default-relaxation solves stop on a node limit).
+// node point, and the root keeps its complementarity cuts.
 TEST_CASE("compl-branching-point-root-hook-node-relaxation",
           "[compl_branching]") {
   registerTestStrategies();
