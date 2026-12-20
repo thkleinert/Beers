@@ -146,7 +146,7 @@ namespace beers
     // cannot be represented by the single (sense, rhs) pair the two getters
     // below reconstruct -- they map it to '<' with rhs = row_upper, DROPPING
     // the lower side.  Callers that normalize senses must check this and
-    // warn (see instance_loader.hpp).
+    // warn (see instance_loader.h).
     inline bool hgs_constr_is_ranged(const Highs& m, int idx)
     {
       const HighsLp& lp = m.getLp();

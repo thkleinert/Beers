@@ -12,7 +12,7 @@
 # (the lazy SD separator and its switch were deleted 2026-09.  NOTE: these
 # _sdoff arms only switch off bilevel_sd_exact_row; the -R root aggregation
 # is controlled separately by bilevel_sd_root_block.)
-# (beers/core/dual_bound_provider.hpp's DualBoundProvider
+# (beers/core/dual_bound_provider.h's DualBoundProvider
 # interface, wired into KktModel::enable_sd_exact_mode through
 # the LambdaBoundOracle). Both flags run through the
 # single beers binary -- no separate reference solver.

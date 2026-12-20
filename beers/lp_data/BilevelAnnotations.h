@@ -50,7 +50,7 @@ namespace beers {
 // incumbent. Because Z only improves, the separator can re-derive a
 // smaller M' and emit a STRONGER row each time -- never mutating the
 // installed one, whose validity is tied to the M it was built with.
-// See SdCapBoundCuts and core/dual_bound_provider.hpp.
+// See SdCapBoundCuts and core/dual_bound_provider.h.
 struct SdCapBoundLink {
   HighsInt u_col = -1;
   HighsInt h_col = -1;
