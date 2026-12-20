@@ -16,6 +16,7 @@
 #include "beers/bnb/TreeWorker.h"
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <utility>
 
@@ -92,6 +93,9 @@ bool TreeWorker::addIncumbent(const std::vector<double>& sol, double solobj,
   // offers it first and takes the point as given when it rejects the moved
   // one.  When this worker's own check rejects the moved point, the point
   // as given takes the ordinary path.
+  // A point whose objective is not finite moves no limit and is not
+  // buffered (BranchAndBoundData::addIncumbent refuses it as well).
+  if (!std::isfinite(solobj)) return false;
   int compl_feasible = -1;
   if (!mipdata_.root_primal_.one_opt_cols_.empty()) {
     compl_feasible = mipdata_.complementarityFeasible(sol) ? 1 : 0;
@@ -124,7 +128,8 @@ void TreeWorker::lowerLimits(const std::vector<double>& sol, double solobj,
   const std::pair<bool, double> transformed_solobj =
       transformNewIntegerFeasibleSolution(sol);
   if (!transformed_solobj.first && rejected) *rejected = true;
-  if (transformed_solobj.first && transformed_solobj.second < upper_bound) {
+  if (transformed_solobj.first && std::isfinite(transformed_solobj.second) &&
+      transformed_solobj.second < upper_bound) {
     upper_bound = transformed_solobj.second;
     double new_upper_limit =
         mipdata_.computeNewUpperLimit(upper_bound, 0.0, 0.0);

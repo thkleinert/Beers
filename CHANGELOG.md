@@ -110,6 +110,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   and of the solve, in effort seconds) and, under `-V`, a Heuristics table
   per engine with calls, effort charged, wall time, points, injections and
   stop reasons; no search decision reads either (#461).
+- The test `beers_unit_compl_branching` covers the branching-point root
+  hook under a node relaxation other than `default`: no face point is
+  recorded, `auto` chooses the node point and the root keeps its
+  complementarity cuts (#677).
 
 ### Changed
 
@@ -1280,6 +1284,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   `beers/app/run_steps.h`), so a pull request that changes none of them
   triggers no site build, and name `develop` as the only preview branch
   (#671).
+- `branching_policies.md` states what the face rule's bounded-dual
+  condition certifies: on the measured models where the face point is
+  chosen, the domain's bounds on the pair duals are implied by the LP, so
+  the condition acts there as a sufficient test for a face bounded in the
+  pair duals, not as a family proxy (#679).
 
 ### Removed
 
@@ -1507,6 +1516,16 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- An LP answer with a NaN or an infinity in a vector its consumers read
+  is refused where the branch-and-bound layer takes it in: the node LP
+  takes the error path of a failed solve (its vectors read as zeros), the
+  λ-cleanup keeps the raw values, the face lane and the two repair LPs
+  count a failed solve, and a Farkas proof that is not finite is dropped;
+  `-V` prints `Refused LP answers` when there is one. The incumbent store
+  and the tree workers' limits refuse a point that holds a value or yields
+  an objective that is not finite. The violated-pair scans
+  of the separation trigger and the complementarity cuts use the shared
+  both-sides-positive verdict.
 - Component installs and component packages are complete: every install
   rule names its component (`cli`: the `beers` executable; `libs`:
   libbeers with its soname link and namelink, the headers, the CMake
