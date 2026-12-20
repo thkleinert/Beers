@@ -48,7 +48,7 @@ struct SimplexIterate {
 class HSimplexNla {
  private:
   void setup(const HighsLp* lp, HighsInt* basic_index,
-             const HighsOptions* options, HighsTimer* timer,
+             const BeersOptions* options, HighsTimer* timer,
              HighsSimplexAnalysis* analysis,
              const HighsSparseMatrix* factor_a_matrix,
              const double factor_pivot_threshold);
@@ -57,7 +57,7 @@ class HSimplexNla {
   void setPointers(const HighsLp* for_lp,
                    const HighsSparseMatrix* factor_a_matrix = NULL,
                    HighsInt* basic_index = NULL,
-                   const HighsOptions* options = NULL, HighsTimer* timer = NULL,
+                   const BeersOptions* options = NULL, HighsTimer* timer = NULL,
                    HighsSimplexAnalysis* analysis = NULL);
   void clear();
   HighsInt invert();
@@ -123,7 +123,7 @@ class HSimplexNla {
   const HighsLp* lp_;
   const HighsScale* scale_;
   HighsInt* basic_index_;
-  const HighsOptions* options_;
+  const BeersOptions* options_;
   HighsTimer* timer_;
   HighsSimplexAnalysis* analysis_;
 

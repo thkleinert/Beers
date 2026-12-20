@@ -5,11 +5,10 @@
 ///         tied together by directed gate rows, cap rows against a leader
 ///         column, and a single follower-side cardinality budget row.
 ///
-///         Extracted out of strategy_cuts.hpp (which now only holds the
-///         tree-DP cut-SEPARATION logic that consumes this fingerprint) so
-///         it can be reused as a general-purpose detector: bilevel_sd_exact_row
-///         needs this same structural information but has nothing to do
-///         with strategy cuts specifically. Named for
+///         A general-purpose detector, separate from strategy_cuts.h (the
+///         tree-DP cut separation that consumes this fingerprint):
+///         bilevel_sd_exact_row needs the same structural information but
+///         has nothing to do with strategy cuts specifically. Named for
 ///         the STRUCTURE it detects (a gated network), not for any one
 ///         benchmark family's instance names.
 ///
@@ -121,8 +120,8 @@ namespace beers
       // the UL block (data.A/data.a) whose column set is exactly `want`:
       // sense >= (UL rows are canonically stored as Ax+By>=a, so the
       // original "<=" row is normalized to unit-magnitude NEGATIVE
-      // coefficients and rhs = -Phi -- see instance_data.hpp:44-48). This is
-      // the brief's Section 0 {0<=y<=1, sum y<=Phi} budget polytope -- a UL
+      // coefficients and rhs = -Phi -- see the class comment of
+      // instance_data.h). This is the {0<=y<=1, sum y<=Phi} budget polytope -- a UL
       // constraint, disjoint from any LL-side "follower budget row"
       // (Consensus::budget_row) a particular structural detector may also
       // find. Returns Phi >= 0 on success, -1 if no matching row exists

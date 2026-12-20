@@ -5,7 +5,7 @@
 // simplex solvers (bilevel_simplex_solver = highs and beers-lp) and keeps
 // the part of the upstream case that holds for any correct simplex: the
 // answer's status and objective, a ray that proves what it claims. See
-// beers/docs/simplex_interface.md, "The HiGHS check/ suite".
+// beers/docs/simplex_interface.md, "Selection".
 // Available under the MIT License; see LICENSE.
 #include <cmath>
 #include <cstdio>

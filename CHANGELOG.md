@@ -17,6 +17,15 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Added
 
+- `HighsOptions` keeps a settings history: `setOptionValue(name, value[,
+  source])` (text, `bool`, `HighsInt`, `double`; `[[nodiscard]]`) writes
+  the option and appends the setting, `settings()` lists them with their
+  source (`OptionSource::kExplicit`, `kPreset`, `kDedicated`). A typed value
+  is kept and replayed as given, so the program's locale plays no part. A
+  refused setting (an unknown name, a value out of range, a NaN) returns
+  `kError`, writes nothing and is remembered (`refusedSettings()`);
+  `Solver::solve` and `usage_error` refuse the object and name every
+  refused setting in the executable's wording.
 - The option `bilevel_follower_unboundedness_time_limit` (default 1, at
   least 0, finite): the budget of the follower-unboundedness check;
   `--follower-unboundedness-time-limit` is its shorthand.
@@ -104,6 +113,52 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- Code comments in the Beers sources state what the code does: they cite
+  docs and headings that exist, name files, classes and functions that
+  exist, and carry no dates, history wording or internal labels.
+- The domain change type of HiGHS origin, the companion type of
+  `VariableDomain`, is a file Beers owns and drops its HiGHS prefix, with no
+  compatibility header or alias: `HighsDomainChange` is `DomainChange`, its
+  header `third_party/highs/highs/mip/HighsDomainChange.h` is
+  `beers/bnb/DomainChange.h`, installed as `include/beers/bnb/DomainChange.h`
+  (was `include/highs/mip/HighsDomainChange.h`); `HighsBoundType` and
+  `HighsSubstitution` in the same header keep their names. An install over
+  an older prefix leaves `include/highs/mip/HighsDomainChange.h` in place;
+  remove it. The naming rule of `third_party/highs/VENDORED.md` records why
+  `HighsCallback`, `HighsSeparator` and `HighsLpSolverObject` keep theirs.
+- Presolve and the solver object keep their member functions in their own
+  source files and in files named by concern: the members of
+  `PresolveMembers.cpp` merge into `Presolver.cpp` and
+  `PresolveComplTighten.cpp`, the internal header `PresolveMembers.h` is
+  `PresolverInternal.h`, `SolverBilevelMembers.cpp` is `HighsBilevel.cpp`
+  and `SolverSimplexMembers.cpp` is `HighsResolve.cpp`. The function
+  bodies are unchanged.
+- The branch-and-bound classes of HiGHS origin keep their member functions
+  in their own source files and in files named by concern: the member files
+  `MipWorkerMembers.cpp`, `SearchMembers.cpp`, `NodeQueueMembers.cpp`,
+  `LpRelaxationMembers.cpp`, `SeparationMembers.cpp` and `DebugSolMembers.cpp`
+  merge into their class files; `MipSolverMembers.cpp` is
+  `BranchAndBoundReport.cpp` (its status members merge into
+  `BranchAndBound.cpp`) and `DomainMembers.cpp` is
+  `VariableDomainComplementarity.cpp` (its row members are in
+  `VariableDomainRows.cpp`). The function bodies are unchanged.
+- `Solver::solve`, `usage_error`, `run_verbose` and `print_config_banner`
+  take `HighsOptions` (`print_config_banner` with the preset's banner text
+  as an optional third argument); an option written directly to a field
+  instead of through `setOptionValue` is a usage error that names the
+  option, its value and the field.
+  The solver resolves the run's settings once (one thread and 3600 s where
+  they name neither) for the banner, the usage errors, the model and the
+  limits; `KktModel::configure` takes the resolved settings. Runs and
+  their logs are unchanged.
+- The strong-duality and follower-presolve docs (sd_capacity_bound.md,
+  sd_architecture.md, sd_aggregation.md, ll_presolve_spec.md,
+  presolve_raw_index_contract.md) describe the solver as it is: dates,
+  change narration and provenance tags removed, statements the code no
+  longer bears out corrected, measured findings kept with their setup.
+  presolve_paper_analysis.md, a study of an earlier code state, moves to
+  docs/internal; what the present code relies on from it is in
+  ll_presolve_spec.md and compl_probe.md.
 - The presolve classes of HiGHS origin drop their HiGHS prefix, with no
   compatibility alias: `presolve::HPresolve` is `presolve::Presolver`
   (`beers/presolve/Presolver.h`, was `HPresolve.h`) and
@@ -118,6 +173,21 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   20 % or more), how the share is measured, at which commit and over which
   files, and the tables of names; `Highs`, `HighsLp` and `HighsOptions` are
   below the threshold.
+- The options class `HighsOptions` is `BeersOptions`, its base
+  `HighsOptionsStruct` is `BeersOptionsStruct`, with no compatibility
+  alias: the header `beers/lp_data/HighsOptions.h` is
+  `beers/lp_data/BeersOptions.h` (installed under `include/beers/lp_data/`),
+  and the upstream spelling `lp_data/HighsOptions.h`
+  (`include/highs/lp_data/HighsOptions.h`) forwards to it. C++ code that
+  names the type spells `BeersOptions` or `Solver::Options`; an install
+  over an older prefix leaves `include/beers/lp_data/HighsOptions.h` in
+  place. The usage error for a field written directly and the other
+  messages that name the class use the new name. The C API is unchanged.
+- The pair-search docs (`compl_probe.md`, `propagation_hardening.md`,
+  `restart_policy.md`, `branching_policies.md`, `intersection_cuts.md`)
+  describe the solver as it is: dates, change narration and provenance tags
+  removed, measured findings kept with their setup, and passages that no
+  longer held for the code corrected or removed.
 - `solver_options.md` lists every option a run can set: the table "HiGHS
   options added by the fork" every Beers setting with a value and the new
   table "Built-in solver options" the 56 built-in options, each with type,
@@ -128,6 +198,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   the node cut frequency with node cuts on (it always said `freq 1`), and
   frequency 0, which adds no cut separator, shows `off`. The usage text
   says that the root SD block is on by default.
+- The lambda docs (`lambda_probe_propagation.md`, `lambda_cleanup.md`,
+  `lambda_bound_tightening.md`, `implementation_details.md`) describe the
+  solver as it is: dates, change narration and provenance tags removed,
+  sections about removed code reduced to their measured findings, stated
+  as why the present design does not do that, and names checked against
+  the code.
 - The option `time_limit` is the limit of the whole bilevel run: `-o
   time_limit=X` (an options file, the C API's `beers_set_option`) limits the
   run like `-t X` and wins over `-t` and `beers_set_time_limit`; before, it
@@ -162,7 +238,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   follow (`VariableDomain::ConflictSet`, `NodeSearch::NodeData`, ...). The
   installed headers under `include/beers/bnb/` carry the new names; an
   install over an older prefix leaves the old copies in place. Log messages
-  that name a class use the new names. `HighsDomainChange` keeps its name.
+  that name a class use the new names.
 - `core::Options::verbose(bool)` appends the option `bilevel_verbose` to
   the settings list (`verbose(false)` appends `off`), so a later setting of
   the option by name wins; `-V` takes its place in the command line's
@@ -1108,6 +1184,19 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Removed
 
+- The class `beers::core::Options` and its installed header
+  `beers/core/options.hpp`: a solve takes the registered options
+  (`Solver::Options` is `HighsOptions`), set through
+  `HighsOptions::setOptionValue`. Each former call has its replacement in
+  `solver_options.md`, "The options object (C++ library)": the setters
+  `time_limit`, `threads`, `presolve`, `random_seed`, `branching_policy`,
+  `memory_limit_gb` (as `bilevel_max_tree_memory` in MB),
+  `follower_unboundedness_time_limit`, `check_follower_unboundedness`,
+  `builtin_root_heuristics`, `verbose`, `add_highs_option` and
+  `add_preset_option` become `setOptionValue` calls, `preset` the third
+  argument of `Solver::print_config_banner`, the getters the option
+  fields, `highs_options()` and `highs_option_from_preset()` the settings
+  history `settings()`.
 - The environment variable `BEERS_VERBOSE`: setting it stops the run with
   an error that names the option `bilevel_verbose`. Code outside a solve's
   verbosity scope (a model built before `Solver::solve`, a solver object
@@ -1306,6 +1395,65 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- `standalone_split.py names` settles a token row of a branch when the
+  same row (old name, new name and flags) is applied on develop and the
+  merge with develop is still open (two branches carrying one rename),
+  where it refused a line of the branch spelling the old name; a branch
+  merging another branch that holds the same row stays checked;
+  the self-test's git configuration also colours the file names of `git
+  grep -l`, and an expectation covers a branch row outside a merge where
+  develop does not have the new name.
+
+- The readers and writers of model, solution and auxiliary files read and
+  print numbers in the classic "C" locale whatever locale the program sets:
+  under a comma-decimal C locale (`de_DE.UTF-8`) the MPS readers read a
+  cost of 1.5 as 1 and a bound of 4.5 as 4 and reported success, the LP
+  reader, the `.aux` parser and numeric `BEERS_*` values refused numbers
+  with a decimal point, the solution file reader and the debug solution
+  reader followed the global C++ locale, and the MPS, LP and solution
+  writers printed decimal commas that no reader accepts. One helper,
+  `util/ClassicLocale.h`, serves them and the option text parser. On
+  Windows the writers still follow the program's C locale. The `beers`
+  executable never sets a locale, so its runs are unchanged.
+
+- `standalone_split.py names` carries a branch across a develop merge that
+  brings in lines spelling the old name of a token row the branch added and
+  applied itself: while the merge is open or committed, such a row counts
+  as applied (no file that `names` rewrites spells its old name on the
+  branch's side, and the other side has its new name in no code) and the
+  merge check skips it, where it refused with "the two names would merge".
+  A row committed but not applied, and a row whose new name develop brings
+  in as another thing, stay checked. Every git call of the tool pins the
+  settings of a user's git configuration that change the text it reads
+  (colour, line numbers, path quoting, pager).
+
+- Option text with a fractional number, such as
+  `setOptionValue("mip_rel_gap", "0.5")` or the C API's
+  `beers_set_option(p, "mip_rel_gap", "0.5")`, is read with a decimal point
+  whatever locale the program sets: under a comma-decimal C locale
+  (`de_DE.UTF-8`) it read 0 and reported success. Every text gives the
+  value it gave in the classic locale; a decimal comma (`0,5`) stays
+  refused.
+
+- `solver_options.md` and `parallel_tree_search.md` said that the parallel
+  root probe pass (`bilevel_parallel_root_probe`) and the parallel tree
+  run at `-j >= 2` only "in wall mode". Since 2026-11-20 both also run
+  with tick budgets, as the row of `bilevel_parallel_tree` already said.
+- `beers_free_memory_floor_j1` and `_j2` no longer depend on how the
+  machine makes memory resident: their LD_PRELOAD helper no longer touches
+  1 GB (on a slow runner the floor saw the block half touched and the solve
+  exited before the helper wrote its report), it makes the probe's
+  resident-set reading show 1000 MB and then 1200 MB inside the tree, and
+  the tests also require that the readings under the 1 GB gate did not stop
+  the solve.
+- `beers_padm_work_wall` no longer lets machine speed decide whether node
+  PADM is admitted: its incumbent case runs only the completion at the root
+  and sets the policy rate to 1e7, so the heuristic ledger admits node PADM
+  at the first node from tick work alone. Before, it failed on loaded or
+  slower machines since PR #603, whose intended tree change left the point
+  account below PADM's floor of 1 effort-second within 200 nodes. The root
+  must still finish inside the test's 60 s. A third case keeps wall-mode
+  root PADM's block solves under the same checks.
 - `beers_interKP-400-100-5-5_miplp_j4_incumbent_restart` no longer depends
   on thread timing (issue #491): the test turns off the root probe's
   parallel pass, whose own threads made the trees after each restart vary,

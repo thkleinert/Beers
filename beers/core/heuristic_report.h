@@ -68,10 +68,9 @@ namespace beers
       //   [heur-attr] phase=P engine=E secs=S found=0|1 obj=O
       //               verdict=V entry=X best_before=B d_entry=DE d_best=DB
       //
-      // Two reference points, because they answer different questions and
-      // only one of them is in the brief:
+      // Two reference points, because they answer different questions:
       //   entry       the incumbent as the PASS started -- "did this engine
-      //               beat what the solver already had", the brief's
+      //               beat what the solver already had", the verdict's
       //               CREATED / IMPROVED split.
       //   best_before the best objective in hand when THIS engine started
       //               (entry, plus every earlier engine's find).  This is
@@ -80,7 +79,7 @@ namespace beers
       //               CREATED.  Without it every engine on tbfp-network
       //               reports CREATED 67.9797 and the waste is invisible.
       //
-      // verdict is taken against ENTRY (the brief's definition):
+      // verdict is taken against ENTRY:
       //   NONE       produced no point
       //   CREATED    produced a point and no incumbent existed at entry
       //   IMPROVED   strictly better than the entry incumbent

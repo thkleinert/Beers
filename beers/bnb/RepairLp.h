@@ -31,7 +31,7 @@ namespace bnb {
 // persistent LP never presolve.  An unpresolved cold solve is cheaper on
 // xuLarge1000-1 (0.14 vs 0.77 s) but fails supportcase12_0_100's repair
 // after 101 863 iterations at -t 300, where the presolved solve certifies in
-// 64 491 (2026-09-30).
+// 64 491.
 // A warm repair solve may spend this many times the persistent LP's last
 // optimal cold solve's ticks, and at least the floor (see
 // transformNewIntegerFeasibleSolution).

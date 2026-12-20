@@ -11,6 +11,7 @@
 
 #include <cassert>
 #include <fstream>
+#include <locale>
 #include <map>
 #include <stdexcept>
 
@@ -112,12 +113,11 @@ KktModel::derive_dual_facts()
         // add_complementarity_pairs' existing "ub <= 1e-8" guard skips the
         // corresponding pairs (Delta k).
         ll_presolve_.apply_dual_side(dual_facts_, data_);
-        // (C3, the stationarity interval FBBT that used to commit finite
-        // lambda/mu upper bounds here, is a model presolve and lives in
-        // Presolver::complementarityBoundTighten: it commits the same finite
-        // member upper bounds from its scratch FBBT pass.)
+        // (C3, the stationarity interval FBBT, is a model presolve:
+        // Presolver::complementarityBoundTighten commits the finite member
+        // upper bounds from its scratch FBBT pass.)
         // Closed-form lambda upper bounds for singleton leader-coupled rows
-        // (lambda_bound_derivation.hpp -- no LPs, no fingerprint).
+        // (lambda_bound_derivation.h -- no LPs, no fingerprint).
         // REPRESENTATIVE-valid, TIGHTEN ONLY: the dual zeroing above may
         // already be stronger on a given column.  Stamps the validity
         // class C1.d decides on.  bilevel_derived_dual_bounds=off disables.
@@ -136,7 +136,7 @@ KktModel::derive_dual_facts()
         // witness rows -- and that is safe because their certificates
         // re-derive on the follower LP C1.d reduces (which has the SAME
         // feasible set: the dropped ub was redundant).
-        // (full statement of the invariant: ll_presolve.hpp apply_dominated)
+        // (full statement of the invariant: ll_presolve.h apply_dominated)
         // The witness ubs' validity class (stamped by the closed form above)
         // decides whether a finite witness ub needs the absorption argument
         // at all.  No stamp when the closed form never ran, which correctly
@@ -208,14 +208,14 @@ KktModel::print_kkt_model_rows(Real build_secs) const
 void
 KktModel::build_model()
       {
-        // Lower-level presolve (C1, see ll_presolve.hpp / the spec in
+        // Lower-level presolve (C1, see ll_presolve.h / the spec in
         // beers/docs/ll_presolve_spec.md): duality fixing + LL-row
         // FBBT (dead/forced rows, bound releases) + elastic lambda pinning.
         // Must run BEFORE hpr: it applies its reductions by pinning bounds
         // in data_.primal_vars and flipping LL row senses in
         // data_.constraint_sense -- no structural change, so every index
         // formula below stays valid.  bilevel_presolve_lower_level=off disables.
-        // Upper-level presolve (see ul_presolve.hpp): dominated-column fixing
+        // Upper-level presolve (see ul_presolve.h): dominated-column fixing
         // of pure-leader columns (decoupled from the follower, so sound under
         // complementarity where HiGHS disables dual reductions wholesale). Runs
         // BEFORE ll_presolve so any future leader-box tightening feeds the
@@ -309,8 +309,8 @@ KktModel::derive_and_apply_lambda_bounds()
         // an admissible non-negative dual, so it must NOT disqualify the
         // closed form's free-dual guard (mark 2, not 1).  One implementation,
         // shared with absorption_certified() and the C1.d audit
-        // (LLPresolve::eq_row_column_marks) -- the whole point of item 2 of
-        // the review was these predicates drifting apart.
+        // (LLPresolve::eq_row_column_marks), so these predicates cannot
+        // drift apart.
         const std::vector<char>& col_eq_mark =
           ll_presolve_.eq_row_column_marks(data_);
         auto closed_form = std::make_shared<core::ClosedFormLambdaProvider>(
@@ -545,7 +545,7 @@ KktModel::enable_sd_exact_mode()
           }
         // The rows are built: from here on every reader of the oracle sees
         // the boxes they are stated for.
-        // JOINT VALIDITY (#182): the sources are only representative-valid,
+        // JOINT VALIDITY: the sources are only representative-valid,
         // so their min needs ONE optimal dual meeting all of them (and the
         // C1.d pins, and the lazy capacity cuts).  Proven in
         // docs/sd_capacity_bound.md, "Joint validity of the representative
@@ -841,12 +841,11 @@ KktModel::add_complementarity_pairs()
         // bound-aware pairs -- the core measures the residual from y's own
         // model bound (lower or upper), so no slack column and no defining
         // row is ever materialized.
-        // (history + size impact: docs/internal/misc.md)
+        // (size impact: docs/internal/misc.md, "Bound-aware pair encoding")
 
         // ---- variable lower bounds -------------------------------------------
-        // y_j at its lower bound  perp  lambda_lb_j >= 0.  lb == 0 is the
-        // historic Tier-1 drop-in; a nonzero lb rides the same shape with
-        // reference bound lb_j.
+        // y_j at its lower bound  perp  lambda_lb_j >= 0.  A nonzero lb
+        // rides the same shape as lb == 0, with reference bound lb_j.
         Count pos = 0;
         for (Index var_idx : data_.ll_var_with_lb_idxs)
           {
@@ -887,7 +886,7 @@ KktModel::add_complementarity_pairs()
         // Register column- and row-based complementarity pairs with HiGHS.
         // Skip trivially satisfied pairs: dual side fixed at 0, or primal
         // side whose RESIDUAL RANGE from its reference bound is empty --
-        // for a slack that is the historic ub <= eps test (bound 0), for a
+        // for a lower-side pair at bound 0 that is the ub <= eps test, for a
         // direct bound pair it is the far model bound sitting on the
         // reference bound (which also covers ll_presolve's duality fixings,
         // whose bound pinning lands in the model via hpr).  Belt and
@@ -942,6 +941,7 @@ KktModel::run_mip(Real time_limit)
               ::beers::util::beers_env_value("BEERS_WRITE_SOL"))
           {
             std::ofstream out(sp);
+            out.imbue(std::locale::classic());
             // Full precision: default 6 digits leaves ~1e-5 residuals
             // that get the solution rejected when re-loaded as a MIP
             // start.
@@ -1288,10 +1288,7 @@ KktModel::prepare_sd_corners()
             if (C_i.num_nonzeros() == 0) continue;
 
             // Read the lambda corners from the COLUMN bounds committed to
-            // model_.  (Under -I / initial_lambda_bounds the bounds are
-            // already committed there too, so both cases read the same
-            // place -- they only diverged while the OBBT bound sweep
-            // existed.)  Reading is not optional: leaving the vi_lam_lo_
+            // model_.  Reading is not optional: leaving the vi_lam_lo_
             // vector at its 0 default instead asserts lambda_p >= 0 for
             // EVERY link, and intersectBox() in SdRootAggregate takes
             // max(live_lo, stored_lo) -- so that 0 OVERRIDES a genuinely
@@ -1310,27 +1307,26 @@ KktModel::prepare_sd_corners()
       }
 
 TreeScheduling
-apply_run_options(Highs& highs,
-                  const std::vector<std::pair<std::string, std::string>>&
-                    highs_options,
+apply_run_options(Highs& highs, const std::vector<OptionSetting>& settings,
                   bool strict)
       {
         // Raw options override the API settings.  The tree switch is derived
         // only after the last thread override, and a raw `parallel` (an
         // explicit "choose" included) is kept as set.
         TreeScheduling tree;
-        for (const auto& kv : highs_options)
+        for (const OptionSetting& s : settings)
           {
-            if (highs.setOptionValue(kv.first, kv.second) != HighsStatus::kOk)
+            const HighsStatus status = replaySetting(highs, s);
+            if (status != HighsStatus::kOk)
               {
                 if (!strict) continue;
                 throw std::runtime_error(
                     "option: unknown option name or invalid value in '"
-                    + kv.first + "=" + kv.second + "'");
+                    + s.name + "=" + s.value + "'");
               }
-            tree.raw_parallel |= kv.first == "parallel";
+            tree.raw_parallel |= s.name == "parallel";
           }
-        const HighsOptions& options = highs.getOptions();
+        const BeersOptions& options = highs.getOptions();
         // threads = 0 is HiGHS's automatic count.  Every decision below and
         // the banner need the count the run really gets: the size of the
         // scheduler this thread already belongs to, else the size a new
@@ -1354,10 +1350,7 @@ apply_run_options(Highs& highs,
       }
 
 void
-KktModel::configure(Count threads, bool output,
-                const std::string& presolve, int random_seed,
-                const std::vector<std::pair<std::string, std::string>>&
-                  highs_options)
+KktModel::configure(bool output, const std::vector<OptionSetting>& settings)
       {
         // The app already printed a header naming this HiGHS version; the
         // library's own one-shot header would otherwise land at the first
@@ -1368,26 +1361,19 @@ KktModel::configure(Count threads, bool output,
         // fully resolved lower level.  The log shape follows the RUN, not the
         // residue (HighsLp::bilevel_.from_driver).
         model_.setBilevelDriverModel(true);
-        ::beers::util::hgs_param(model_, util::SolverIntParam::NUM_THREADS, IntValue(threads), false);
         ::beers::util::hgs_param(model_, util::SolverIntParam::OUTPUT_FLAG, IntValue(output ? 1 : 0), false);
-        ::beers::util::hgs_set_string_option(model_, "presolve", presolve);
-        if (random_seed != 0)
-          ::beers::util::hgs_set_int_option(model_, "random_seed",
-                                                     HighsInt(random_seed));
-        apply_run_options(model_, highs_options, /*strict=*/true);
+        apply_run_options(model_, settings, /*strict=*/true);
         // The bilevel layer read the same list before the presolve
         // (set_feature_controls); both readers must agree.
         assert(feature_controls_equal(features_, model_.getOptions()));
       }
 
 void
-KktModel::open_log_file(const std::vector<std::pair<std::string,
-                                                    std::string>>&
-                          highs_options)
+KktModel::open_log_file(const std::vector<OptionSetting>& settings)
       {
         const std::string* file = nullptr;
-        for (const auto& kv : highs_options)
-          if (kv.first == "log_file") file = &kv.second;
+        for (const OptionSetting& s : settings)
+          if (s.name == "log_file") file = &s.value;
         if (file) ::beers::util::hgs_set_string_option(model_, "log_file", *file);
       }
 

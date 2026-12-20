@@ -24,24 +24,24 @@ void debugDualChuzcFailNorms(
     double& workDualNorm);
 
 HighsDebugStatus debugDualChuzcFailQuad0(
-    const HighsOptions& options, const HighsInt workCount,
+    const BeersOptions& options, const HighsInt workCount,
     const std::vector<std::pair<HighsInt, double>>& workData,
     const HighsInt numVar, const double* workDual, const double selectTheta,
     const double remainTheta, const bool force = false);
 
 HighsDebugStatus debugDualChuzcFailQuad1(
-    const HighsOptions& options, const HighsInt workCount,
+    const BeersOptions& options, const HighsInt workCount,
     const std::vector<std::pair<HighsInt, double>>& workData,
     const HighsInt numVar, const double* workDual, const double selectTheta,
     const bool force = false);
 
 HighsDebugStatus debugDualChuzcFailHeap(
-    const HighsOptions& options, const HighsInt workCount,
+    const BeersOptions& options, const HighsInt workCount,
     const std::vector<std::pair<HighsInt, double>>& workData,
     const HighsInt numVar, const double* workDual, const double selectTheta,
     const bool force = false);
 
-HighsDebugStatus debugNonbasicFlagConsistent(const HighsOptions& options,
+HighsDebugStatus debugNonbasicFlagConsistent(const BeersOptions& options,
                                              const HighsLp& lp,
                                              const SimplexBasis& basis);
 

@@ -347,7 +347,7 @@ bool BeersLpColdRoute::reducedStart(Call& call, LpCount iteration_limit,
       // 2) took a multiple of the dual's iterations on every measured
       // LP: neos-873061's zero-cost reduced root (4846 rows) 75.7k
       // against 10.4k, mushroom-best's PADM 1st block (8577 reduced
-      // rows) 10734 against 5617 and 12819 against 218 (2026-11-24).
+      // rows) 10734 against 5617 and 12819 against 218.
       beers::lp::Edits bounds;
       bounds.full = true;
       bounds.colLower = model.col_lower.data();

@@ -1,7 +1,7 @@
 # In-tree LP side
 
 The in-tree HiGHS LP solver (`simplex/`, `lp_data/` and `util/` of `third_party/highs/highs/`,
-with the forked `Highs.h`, `Highs.cpp`, `HighsInterface.cpp`, `HighsLp.h` and `HighsOptions.{h,cpp}` of `beers/lp_data/`) is pristine HiGHS 1.15.1 (`04024d701f`) plus exactly the
+with the forked `Highs.h`, `Highs.cpp`, `HighsInterface.cpp`, `HighsLp.h` and `BeersOptions.{h,cpp}` of `beers/lp_data/`) is pristine HiGHS 1.15.1 (`04024d701f`) plus exactly the
 fork code below. It carries no simplex tuning. Every
 LP of the solver is a solver object of its own, solved through the
 per-solve recipe `BeersObjectLp`; the

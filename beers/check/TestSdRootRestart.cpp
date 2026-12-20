@@ -33,7 +33,7 @@ void checkRestarts(HighsProfiling& profiling, bool appendInitially,
   sd.base_value = {2, 1};
   sd.base_const = -2;
 
-  HighsOptions options;
+  BeersOptions options;
   options.output_flag = false;
   options.threads = 1;
   options.presolve = "off";
@@ -135,7 +135,7 @@ void checkPairBound(HighsProfiling& profiling) {
   sd.base_value = {-1, -1};
   sd.base_const = 6;
 
-  HighsOptions options;
+  BeersOptions options;
   options.output_flag = false;
   options.threads = 1;
   options.presolve = "off";

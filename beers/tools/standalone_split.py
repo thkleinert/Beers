@@ -18,8 +18,7 @@ Where a file goes follows from the tables below (FORKED_FILES, NEW_FORKED,
 BUILD_FILES, BEERS_IN_VENDOR, TOP_FILES, COPIES); every other file of
 upstream's directories highs/, check/, extern/ and examples/ is vendored.
 FORKED_FILES is an explicit list: the upstream files with the largest Beers
-changes, chosen in the split plan of 2026-12-07 that the owner approved.
-They are the Highs object with its options and model type, the MIP solver
+changes.  They are the Highs object with its options and model type, the MIP solver
 and its data, search, domain, LP relaxation, node queue, worker, separation
 and debug solution, presolve and the postsolve stack (several of them under
 Beers names, by the rule of VENDORED.md): 28 files that hold
@@ -38,7 +37,9 @@ move that carries it there and its class:
   R  verbatim up to the rename map: equal to the v1.15.1 file once the rows
      of beers/tools/rename-map.tsv are applied to that file
   F  forked: an upstream file Beers owns, at the destination the manifest
-     names (beers/forked/ by default)
+     names (beers/forked/ by default): a file of FORKED_FILES, or one a
+     fork row of beers/tools/rename-map.tsv takes from the vendored block
+     (MAP_FORKED); its first lines name the upstream file (PROVENANCE)
   N  written for Beers, kept beside the forked files (the simplex interface
      of the Highs object, the cut helpers)
   H  forwarding header: a file at the upstream path of a forked file under
@@ -84,7 +85,8 @@ Commands
                             is complete or absent, no vendored file includes
                             a beers/ header outside INCLUDE_ALLOWLIST, every
                             recorded patch turns the v1.15.1 file into the
-                            vendored file and no patch is left over
+                            vendored file, no patch is left over, and every
+                            F file has its provenance line
 
 The v1.15.1 files come from --upstream DIR (an unpacked HiGHS 1.15.1 tree,
 such as the one the pristine LP reference build fetches) or from the git tag.
@@ -174,6 +176,12 @@ FORKED_FILES = (
     "highs/presolve/HighsPostsolveStack.h",
 )
 
+# Upstream files a fork row of beers/tools/rename-map.tsv takes from the
+# vendored block into the files Beers owns (class F): source path in
+# upstream's layout -> the row's new path.  Read from the map by main()
+# (fork_sources); FORKED_FILES stays the list of the split plan.
+MAP_FORKED = {}
+
 # Files written for Beers that sit beside the forked files: the simplex
 # interface of the Highs object and its adapter of the built-in simplex (in
 # upstream's layout, the path below highs/ kept) and the cut helpers that
@@ -199,7 +207,16 @@ BUILD_FILES = {
 # generic utilities beside upstream's own: source path -> (destination,
 # why).  A source under beers/ joins the block with the beers move, one in
 # upstream's directories with the vendored move.
-BEERS_IN_VENDOR = {}
+BEERS_IN_VENDOR = {
+    "highs/util/ClassicLocale.cpp": (
+        VENDOR + "/highs/util/ClassicLocale.cpp",
+        "numbers in text in the classic locale for the file readers and "
+        "writers and the option text"),
+    "highs/util/ClassicLocale.h": (
+        VENDOR + "/highs/util/ClassicLocale.h",
+        "numbers in text in the classic locale for the file readers and "
+        "writers and the option text"),
+}
 
 # Includes of beers/ headers a vendored file may have, literal or reached
 # through a relative path: (source path, header, the move after which the
@@ -237,9 +254,17 @@ class SplitError(Exception):
     pass
 
 
+# Settings of a user's git configuration that change the text of an output
+# the tool reads; every git call pins them.
+GIT_PINNED = ("-c", "color.ui=never", "-c", "color.grep=never",
+              "-c", "core.quotePath=false", "-c", "grep.lineNumber=false",
+              "-c", "grep.column=false", "-c", "grep.fullName=false",
+              "-c", "core.pager=cat")
+
+
 def run_git(root, *args, check=True, binary=False):
-    p = subprocess.run(["git", "-C", root] + list(args), stdout=subprocess.PIPE,
-                       stderr=subprocess.PIPE)
+    p = subprocess.run(["git", "-C", root] + list(GIT_PINNED) + list(args),
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if check and p.returncode != 0:
         raise SplitError("git %s: %s" % (" ".join(args),
                                          p.stderr.decode(errors="replace").strip()))
@@ -274,12 +299,15 @@ def rule(src, dests=None):
     """(destination, move, class without content) of a source path, or None.
 
     dests maps the source of an F or N file to the destination the manifest
-    names; without an entry the file goes below beers/forked/."""
+    names; without an entry the file goes below beers/forked/, a file of a
+    fork row of the rename map (MAP_FORKED) to the row's new path."""
     if forwarding_source(src):
         return src, "vendored", "H"
-    if src in FORKED_FILES:
+    if src in FORKED_FILES or src in MAP_FORKED:
         if dests and src in dests:
             return dests[src], "beers", "F"
+        if src in MAP_FORKED:
+            return MAP_FORKED[src], "beers", "F"
         return FORKED + src[len("highs"):], "beers", "F"
     if src in NEW_FORKED:
         if dests and src in dests:
@@ -302,8 +330,8 @@ def rule(src, dests=None):
 
 def explicit_sources(dests=None):
     out = {}
-    for src in list(FORKED_FILES) + list(NEW_FORKED) + list(BUILD_FILES) \
-            + list(BEERS_IN_VENDOR) + list(TOP_FILES):
+    for src in list(FORKED_FILES) + list(MAP_FORKED) + list(NEW_FORKED) \
+            + list(BUILD_FILES) + list(BEERS_IN_VENDOR) + list(TOP_FILES):
         out[rule(src, dests)[0]] = src
     return out
 
@@ -474,12 +502,14 @@ class Base:
             raise SplitError("--upstream %s is not an unpacked HiGHS v1.15.1 "
                              "tree (no highs/Highs.h there)" % upstream)
         if upstream is None:
-            out = run_git(root, "ls-tree", "-r", BASE_TAG, check=False)
+            out = run_git(root, "ls-tree", "-r", "-z", BASE_TAG, check=False)
             if not out:
                 raise SplitError("no v1.15.1 files: the tag %s is missing and "
                                  "no --upstream tree was given" % BASE_TAG)
             self.ids = {}
-            for ln in out.splitlines():
+            for ln in out.split("\0"):
+                if not ln:
+                    continue
                 meta, path = ln.split("\t", 1)
                 self.ids[path] = meta.split()[2]
 
@@ -503,7 +533,8 @@ class Base:
         want = [p for p in paths if p in self.ids and p not in self.cache]
         if not want:
             return
-        p = subprocess.run(["git", "-C", self.root, "cat-file", "--batch"],
+        p = subprocess.run(["git", "-C", self.root] + list(GIT_PINNED) +
+                           ["cat-file", "--batch"],
                            input="".join(self.ids[w] + "\n" for w in want)
                            .encode(), stdout=subprocess.PIPE,
                            stderr=subprocess.PIPE)
@@ -524,7 +555,7 @@ class Base:
 
 
 def tag_blob(root, tag, path):
-    out = run_git(root, "ls-tree", tag, "--", path, check=False)
+    out = run_git(root, "ls-tree", "-z", tag, "--", path, check=False)
     if not out:
         return None
     return out.split()[2]
@@ -785,39 +816,49 @@ HiGHS prefix ("Highs", or the "H" of `HPresolve`) and takes a name that says
 what it is.  A class below the threshold keeps its HiGHS name unless a
 decision of its own renames it; the second table records such a rename with
 its reason.  The classes of the vendored block keep their upstream names,
-patched ones too (`HighsDomainChange`, `HighsCallback`, `HighsSeparator`,
-...).  The rename map carries the renames (file, token and include-guard
-rows), so the vendored files and the patch records follow it.
+patched ones too.  Three of them are at 20 % or more by the same measure
+and keep their names by a decision of their own, because each belongs to a
+family of HiGHS classes that keeps its names: `HighsCallback`, the callback
+type of class `Highs`; `HighsSeparator`, the base class of the HiGHS
+separators, which stay in the vendored block under their upstream names;
+and `HighsLpSolverObject`, the argument struct of the HiGHS simplex and
+interior-point entry points.  The rename map carries the renames (file,
+token and include-guard rows), so the vendored files and the patch records
+follow it.
 
 The Beers share is (A + M) / (L + M): A is the number of lines added or
 rewritten in the class's own files against their v1.15.1 files (the added
 lines of `git diff --numstat`), L the number of lines of its own files, and
 M the number of lines of its member files, the Beers files that hold its
-member functions, each counted whole with its file-local helpers.  The
-shares were measured at develop `ad2df4d5b0` against v1.15.1; the tables name
-the files by their names in this tree.
+member functions, each counted whole with its file-local helpers.  A
+member function written for Beers counts in A when it is in an own file and
+in M when it is in a member file.  The shares were measured at develop
+`ad2df4d5b0` against v1.15.1 (that of `HighsDomainChange` at develop
+`c986623dce`: 22 of 68 lines); the tables name the files by their names in
+this tree.
 
 | HiGHS name | Beers name | own files | member files | share |
 |---|---|---|---|---:|
-| `HighsMipSolver` | `BranchAndBound` | `beers/bnb/BranchAndBound.{h,cpp}` | `MipSolverMembers.cpp` | 77 % |
+| `HighsMipSolver` | `BranchAndBound` | `beers/bnb/BranchAndBound.{h,cpp}` | `BranchAndBoundReport.cpp` | 77 % |
 | `HighsMipSolverData` | `BranchAndBoundData` | `beers/bnb/BranchAndBoundData.{h,cpp}` | the ten `BranchAndBoundData{Certify,External,Memory,Pairs,Probe,Remap,Restart,Root,TreeSnapshot,Work}.cpp` | 69 % |
-| `HighsMipWorker` | `TreeWorker` | `beers/bnb/TreeWorker.{h,cpp}` | `MipWorkerMembers.cpp` | 27 % |
-| `HighsSearch` | `NodeSearch` | `beers/bnb/NodeSearch.{h,cpp}` | `SearchMembers.cpp` | 39 % |
-| `HighsNodeQueue` | `NodeQueue` | `beers/bnb/NodeQueue.{h,cpp}` | `NodeQueueMembers.cpp` | 79 % |
-| `HighsDomain` | `VariableDomain` | `beers/bnb/VariableDomain.{h,cpp}` | `DomainMembers.cpp` | 35 % |
-| `HighsLpRelaxation` | `LpRelaxation` | `beers/bnb/LpRelaxation.{h,cpp}` | `LpRelaxationMembers.cpp`, `LpRelaxationFace.cpp`, `LpRelaxationRootRace.cpp` | 69 % |
-| `HighsSeparation` | `CutSeparation` | `beers/bnb/CutSeparation.{h,cpp}` | `SeparationMembers.cpp` | 50 % |
-| `HighsDebugSol` | `DebugSolution` | `beers/bnb/DebugSolution.{h,cpp}` | `DebugSolMembers.cpp` | 54 % |
-| `presolve::HPresolve` | `presolve::Presolver` | `beers/presolve/Presolver.{h,cpp}` | `PresolveMembers.{h,cpp}`, `PresolveComplTighten.cpp`, `PresolveComplRelease.cpp`, `PresolveComplProbing.cpp`, `PresolveSdTemplateVeto.cpp` | 38 % |
+| `HighsMipWorker` | `TreeWorker` | `beers/bnb/TreeWorker.{h,cpp}` | none | 27 % |
+| `HighsSearch` | `NodeSearch` | `beers/bnb/NodeSearch.{h,cpp}` | none | 39 % |
+| `HighsNodeQueue` | `NodeQueue` | `beers/bnb/NodeQueue.{h,cpp}` | none | 79 % |
+| `HighsDomain` | `VariableDomain` | `beers/bnb/VariableDomain.{h,cpp}` | `VariableDomainComplementarity.cpp`, `VariableDomainRows.cpp` | 35 % |
+| `HighsDomainChange` | `DomainChange` | `beers/bnb/DomainChange.h` | none | 32 % |
+| `HighsLpRelaxation` | `LpRelaxation` | `beers/bnb/LpRelaxation.{h,cpp}` | `LpRelaxationFace.cpp`, `LpRelaxationRootRace.cpp` | 69 % |
+| `HighsSeparation` | `CutSeparation` | `beers/bnb/CutSeparation.{h,cpp}` | none | 50 % |
+| `HighsDebugSol` | `DebugSolution` | `beers/bnb/DebugSolution.{h,cpp}` | none | 54 % |
+| `presolve::HPresolve` | `presolve::Presolver` | `beers/presolve/Presolver.{h,cpp}` | `PresolverInternal.h`, `PresolveComplTighten.cpp`, `PresolveComplRelease.cpp`, `PresolveComplProbing.cpp`, `PresolveSdTemplateVeto.cpp` | 38 % |
 | `presolve::HighsPostsolveStack` | `presolve::PostsolveStack` | `beers/presolve/PostsolveStack.{h,cpp}` | `PostsolveAffineMap.cpp` | 24 % |
 
 Below the threshold:
 
 | HiGHS name | own files | member files | share | name |
 |---|---|---|---:|---|
-| `Highs` | `beers/lp_data/Highs.h`, `Highs.cpp`, `HighsInterface.cpp` | `SolverBilevelMembers.cpp`, `SolverSimplexMembers.cpp` | 19 % | keeps `Highs` |
+| `Highs` | `beers/lp_data/Highs.h`, `Highs.cpp`, `HighsInterface.cpp` | `HighsBilevel.cpp`, `HighsResolve.cpp` | 19 % | keeps `Highs` |
 | `HighsLp` | `beers/lp_data/HighsLp.h` | none | 14 % | keeps `HighsLp` |
-| `HighsOptions` (with `OptionRecord*`) | `beers/lp_data/HighsOptions.{h,cpp}` | none | 5 % | becomes `BeersOptions` by a decision of its own: the solver has one options class, which takes in the settings of `beers::core::Options`; until that change is made the class carries its HiGHS name |
+| `HighsOptions` (with `OptionRecord*`) | `beers/lp_data/BeersOptions.{h,cpp}` | none | 5 % | `BeersOptions`, with its base `BeersOptionsStruct`, by a decision of its own: it is the solver's one options class, the registered options with the settings history a bilevel solve reads (`Solver::Options`) |
 
 Two notes on the measure: member functions that sit in a file of another
 concern are not counted (the five `HighsSearch` members in
@@ -831,8 +872,10 @@ helpers, counted whole like every member file (without it the share of
 The value types (`HighsInt`, `HighsStatus`, `HighsModelStatus`,
 `HighsSolution`, `HighsBasis`, `HighsInfo`, ...) keep their names, and so do
 the unchanged upstream types declared beside a renamed class
-(`HighsTerminator`, `HighsPrimaDualIntegral`), the vendored and patched
-`HighsDomainChange` that `VariableDomain` uses, and the provenance lines of
+(`HighsTerminator`, `HighsPrimaDualIntegral`, and `HighsBoundType` and
+`HighsSubstitution` beside `DomainChange`), the option records beside
+`BeersOptions` (`OptionRecord`, `OptionRecordBool`, `OptionRecordInt`,
+`OptionRecordDouble`, `OptionRecordString`), and the provenance lines of
 the renamed files, which name the upstream file
 (`highs/mip/HighsMipSolver.cpp`).
 
@@ -1230,6 +1273,28 @@ def forward_include_findings(root, headers):
     return out
 
 
+PROVENANCE = "// Forked from HiGHS 1.15.1 %s; modified for Beers."
+PROVENANCE_LINES = 12
+
+
+def provenance_findings(root, rows, done):
+    """An F file at its destination names its upstream file in its first
+    lines: one of them is the provenance line PROVENANCE, the comment
+    marker and that text alone (blank space around it aside), the path
+    being the manifest's upstream column."""
+    out = []
+    if "beers" not in done:
+        return out
+    for r in rows:
+        head = read_bytes(root, r.destination).decode(
+            "utf-8", "replace").split("\n")[:PROVENANCE_LINES]
+        if not any(ln.strip() == PROVENANCE % r.upstream for ln in head):
+            out.append("%s: no provenance line in its first %d lines (%s)"
+                       % (r.destination, PROVENANCE_LINES,
+                          PROVENANCE % r.upstream))
+    return out
+
+
 def cmd_check(root, args):
     failures = []
     try:
@@ -1295,6 +1360,8 @@ def cmd_check(root, args):
     failures += forward_include_findings(
         root, {r.destination for r in rows
                if r.klass == "H" and r.source in srcs})
+    failures += provenance_findings(
+        root, [r for r in rows if r.klass == "F" and r.source in srcs], done)
     if base is not None:
         n = 0
         norm = Normalizer(root)
@@ -1375,7 +1442,7 @@ NAMES_TEXT_EXT = NAMES_CODE_EXT + (
 NAMES_TEXT_NAMES = {"CMakeLists.txt", ".gitignore"}
 
 
-MAP_KINDS = ("file", "move", "dir", "include", "token")
+MAP_KINDS = ("file", "move", "fork", "dir", "include", "token")
 # The end of a token: no identifier character follows, and no source
 # suffix (or a brace list of them), which makes it a file name that the
 # file rows rename.
@@ -1386,8 +1453,10 @@ SOURCE_SUFFIX_RE = re.compile(SOURCE_SUFFIX)
 
 # The branch whose applied rows count as settled (committed_tokens).
 DEVELOP_REF = "origin/develop"
-MERGE_HINT = (" (a row of develop's map counts as applied once develop is "
-              "merged; a stale origin/develop: git fetch)")
+MERGE_HINT = (" (a row counts as applied once develop's map has it, or, in "
+              "a merge, once no file names rewrites spells its old name on "
+              "the branch's side and the other side lacks its new name; a "
+              "stale origin/develop: git fetch)")
 
 
 def merge_hits(text, new, python, skip):
@@ -1427,11 +1496,22 @@ def read_rename_map(root, missing_ok=False):
                   renamed (git mv) and every mention of its base name
                   follows, inside strings too (include lines are strings),
                   apart from a mention of an upstream path of the manifest
-                  (highs/mip/X.cpp names the upstream file).
+                  (highs/mip/X.cpp names the upstream file) and a mention
+                  of a forwarding header: a path that ends in its upstream
+                  path, and an include line that reaches it.  A
+                  forwarding header's include of the renamed file follows,
+                  whatever the row's scope.
     kind move:    old and new are paths in different directories; the file
                   moves (git mv), every include line that reaches it is
                   spelled with the new path from the repository root, and
                   every mention of the old path follows.
+    kind fork:    old is a file of the vendored block's solver sources
+                  (third_party/highs/highs/...), new a path below beers/;
+                  the file moves as with a move row, and its upstream file
+                  becomes one Beers owns: manifest makes its row an F row
+                  at new (rule, MAP_FORKED), records drops its patch record,
+                  and check wants its provenance line.  Move, file and dir
+                  rows stay outside the vendored block.
     kind dir:     old and new are directories; every file below old moves
                   to the same place below new, as a move row each, and
                   every mention of the old directory follows.
@@ -1489,7 +1569,7 @@ def read_rename_map(root, missing_ok=False):
     seen = set()
     news = set()
     for kind, old, new, _ in rows:
-        group = "path" if kind in ("file", "move", "dir") else kind
+        group = "path" if kind in ("file", "move", "fork", "dir") else kind
         if (group, old) in seen:
             raise SplitError("%s: two rows for %s" % (RENAME_MAP, old))
         seen.add((group, old))
@@ -1502,9 +1582,16 @@ def read_rename_map(root, missing_ok=False):
         if kind == "token" and not QUALIFIED_RE.match(new):
             raise SplitError("token row %s: the new name %r is no "
                              "identifier" % (old, new))
-        if kind in ("file", "move", "dir"):
+        if kind == "fork" and not (
+                old.startswith(VENDOR + "/highs/")
+                and new.startswith("beers/")):
+            raise SplitError("fork row %s -> %s: a fork row takes a file of "
+                             "%s/highs/ to beers/" % (old, new, VENDOR))
+        if kind in ("file", "move", "fork", "dir"):
             for p in (old, new):
-                if p.startswith(VENDOR + "/") or p == VENDOR:
+                if kind == "fork" and p == old:
+                    pass
+                elif p.startswith(VENDOR + "/") or p == VENDOR:
                     raise SplitError("%s row inside %s: %s" % (kind, VENDOR, p))
                 if p.startswith("/") or ".." in p.split("/"):
                     raise SplitError("%s row with a relative path: %s"
@@ -1521,7 +1608,8 @@ def read_rename_map(root, missing_ok=False):
     # run.
     olds = {old for kind, old, _, _ in rows if kind == "token"}
     incs = {old for kind, old, _, _ in rows if kind == "include"}
-    moved = [old for kind, old, _, _ in rows if kind in ("move", "dir")]
+    moved = [old for kind, old, _, _ in rows
+             if kind in ("move", "fork", "dir")]
     for kind, old, new, _ in rows:
         if kind == "token" and new in olds:
             raise SplitError("token row %s -> %s: %s is the old name of "
@@ -1529,7 +1617,7 @@ def read_rename_map(root, missing_ok=False):
         if kind == "include" and new in incs:
             raise SplitError("include row %s -> %s: %s is the old spelling "
                              "of another row" % (old, new, new))
-        if kind in ("move", "dir"):
+        if kind in ("move", "fork", "dir"):
             for o in moved:
                 if new == o or new.startswith(o + "/"):
                     raise SplitError("%s row %s -> %s: %s is or lies below "
@@ -1730,7 +1818,7 @@ class RenameMap:
         self.token_of = {o: (n, f) for o, n, f in self.tokens}
         self.includes = {o: (n, f) for k, o, n, f in rows if k == "include"}
         self.file_rows = [(o, n, f) for k, o, n, f in rows if k == "file"]
-        moved = [(o, n, f) for k, o, n, f in rows if k == "move"]
+        moved = [(o, n, f) for k, o, n, f in rows if k in ("move", "fork")]
         dirs = sorted([(o, n, f) for k, o, n, f in rows if k == "dir"],
                       key=lambda r: -len(r[0]))
         self.exact = {o: (n, f) for o, n, f in moved}
@@ -1750,9 +1838,12 @@ class RenameMap:
         self.post = {self.moves[p][0] if p in self.moves else p
                      for p in self.files}
         # A forwarding header counts when its Beers header exists, now or
-        # after the pending moves (headers made before the move).
+        # after the pending moves (headers made before the move), or when a
+        # row has renamed it already (the forwarding header still to be
+        # rewritten).
         self.forward = {p: t for p, t in (forward or {}).items()
-                        if t in self.files or t in self.post}
+                        if t in self.files or t in self.post or
+                        self.map_path(t) in self.files}
         # Old path -> (new path, flags) of every file a move or dir row
         # moves or has moved, for the spellings of lines met after the move
         # (file rows keep the directory; their base names are text).  After
@@ -1806,19 +1897,39 @@ class RenameMap:
         # mention of one of them, which names the upstream file, not the
         # Beers file.
         self.upstream = set()
-        # The old names of the token rows of the map at the merge base of
-        # HEAD and origin/develop, rows that develop has applied: the merge
-        # checks skip them.
+        # The old names of the token rows that count as applied
+        # (committed_tokens): the merge checks skip them.
         self.established = set()
 
-    def upstream_spans(self, text, base):
-        """Spans of the base name inside the mentions of upstream paths."""
-        if not self.upstream:
-            return []
-        pat = re.compile(r"(?<![A-Za-z0-9_./\-])((?:[A-Za-z0-9_\-]+/)+)(" +
-                         re.escape(base) + r")(?![A-Za-z0-9_])")
-        return [(m.start(2), m.end(2)) for m in pat.finditer(text)
-                if m.group(1) + m.group(2) in self.upstream]
+    def kept_spans(self, path, src, text, base):
+        """Spans of the base name that a file row keeps: inside the mentions
+        of upstream paths, inside a path that ends in the upstream path of a
+        forwarding header (third_party/highs/highs/lp_data/X.h, the installed
+        include/highs/lp_data/X.h), and in the include lines that reach a
+        forwarding header, which name the upstream file and not the Beers
+        file."""
+        spans = []
+        if self.upstream:
+            pat = re.compile(r"(?<![A-Za-z0-9_./\-])((?:[A-Za-z0-9_\-]+/)+)(" +
+                             re.escape(base) + r")(?![A-Za-z0-9_])")
+            spans += [(m.start(2), m.end(2)) for m in pat.finditer(text)
+                      if m.group(1) + m.group(2) in self.upstream]
+        fwd = [p[len(VENDOR) + 1:] for p in self.forward
+               if posixpath.basename(p) == base]
+        if fwd:
+            pat = re.compile(r"(?<![A-Za-z0-9_./\-])((?:[A-Za-z0-9_.\-]*/)+)(" +
+                             re.escape(base) + r")(?![A-Za-z0-9_])")
+            spans += [(m.start(2), m.end(2)) for m in pat.finditer(text)
+                      if any(m.group(1) + m.group(2) == p or
+                             (m.group(1) + m.group(2)).endswith("/" + p)
+                             for p in fwd)]
+            if path.endswith(CXX_SUFFIXES):
+                for m in INCLUDE_LINE_RE.finditer(text):
+                    if posixpath.basename(m.group(3)) == base and resolve_in(
+                            self.files, self.roots, src, m.group(2),
+                            m.group(3)) in self.forward:
+                        spans.append((m.start(3), m.end(3)))
+        return sorted(spans)
 
     def relocate(self, p):
         """p moved by the move and dir rows (not the file rows)."""
@@ -1940,9 +2051,9 @@ class RenameMap:
             out.append(new)
             last = m.end()
         out.append(text[last:])
-        # Only code can merge two names; a row develop has applied is
-        # carried over (a branch that merged develop spells the old name in
-        # its own lines).
+        # Only code can merge two names; a row that counts as applied
+        # (committed_tokens) is carried over: a merge brings in lines that
+        # spell its old name.
         for old in sorted(used) if code else ():
             new, flags = self.token_of[old]
             if old in self.established or new not in text:
@@ -1964,14 +2075,18 @@ def rename_text(path, text, rmap, src=None):
     code = path.endswith(NAMES_CODE_EXT)
     python = path.endswith(".py")
     for old, new, flags in rmap.file_rows:
-        if not in_scope(path, flags):
+        # A forwarding header follows the Beers header it includes, whatever
+        # the row's scope.
+        if not in_scope(path, flags) and \
+                rmap.forward.get(path) not in (old, rmap.relocate(old)):
             continue
         a, b = posixpath.basename(old), posixpath.basename(new)
         if a not in text:
             continue
         pat = re.compile(r"(?<![A-Za-z0-9_.])" + re.escape(a) +
                          r"(?![A-Za-z0-9_])")
-        text = replace_outside(text, pat, b, rmap.upstream_spans(text, a))
+        text = replace_outside(text, pat, b,
+                               rmap.kept_spans(path, src, text, a))
     if rmap.includes and "include" in text:
         text = rmap.rewrite_include_rows(path, text)
     if rmap.has_path_rows():
@@ -1980,6 +2095,16 @@ def rename_text(path, text, rmap, src=None):
         if rmap.path_re is not None:
             text = rmap.rewrite_paths(path, text)
     return rmap.rewrite_tokens(path, text, code, python)
+
+
+def fork_sources(root):
+    """MAP_FORKED of the rename map of root: the source in upstream's layout
+    of each fork row's file -> where the row puts it (a file row that
+    renames it there gives the name)."""
+    rows = read_rename_map(root, missing_ok=True)
+    renamed = {o: n for k, o, n, _ in rows if k == "file"}
+    return {old[len(VENDOR) + 1:]: renamed.get(new, new)
+            for kind, old, new, _ in rows if kind == "fork"}
 
 
 def load_rename_map(root, files=None, missing_ok=False):
@@ -2005,20 +2130,170 @@ def load_rename_map(root, files=None, missing_ok=False):
 
 
 def committed_tokens(root):
-    """The old names of the token rows of the rename map at the merge base
-    of HEAD and origin/develop; none when that has no answer (no
-    origin/develop, a shallow clone, no git)."""
+    """The old names of the token rows that count as applied, which the merge
+    checks skip:
+      * the rows of the rename map at the merge base of HEAD and
+        origin/develop: develop has applied them;
+      * while a merge is open (MERGE_HEAD) or committed (HEAD has a second
+        parent): the rows of the committed map on the branch's side (HEAD,
+        or HEAD^1 once committed) that no file the names command rewrites
+        spells by their old name there, and whose new name the other side
+        (MERGE_HEAD or HEAD^2) has in no code.  The branch has applied them
+        in its own commits, and names carries over the old name that the
+        other side's lines bring in.  The other side cannot know the
+        branch's new name, so a new name there is another thing, and the
+        row stays checked;
+      * in such a merge with a side that is part of origin/develop, the
+        rows that both sides' committed maps hold alike (old name, new name
+        and flags): develop has applied the same rename.
+    Every other row is checked.  Without origin/develop (a shallow clone)
+    only the second kind can count."""
     out = set()
-    base = run_git(root, "merge-base", "HEAD", DEVELOP_REF,
-                   check=False).strip()
-    if not base:
+    base = git_out(root, "merge-base", "HEAD", DEVELOP_REF).strip()
+    if base:
+        out |= token_rows_at(root, base).keys()
+    if git_out(root, "rev-parse", "-q", "--verify", "MERGE_HEAD").strip():
+        side, other = "HEAD", "MERGE_HEAD"
+    elif git_out(root, "rev-parse", "-q", "--verify", "HEAD^2").strip():
+        side, other = "HEAD^1", "HEAD^2"
+    else:
         return out
-    text = run_git(root, "show", base + ":" + RENAME_MAP, check=False)
-    for line in text.splitlines():
+    rows = {o: nf for o, nf in token_rows_at(root, side).items()
+            if o not in out}
+    # The other side is part of develop and holds the same row (two
+    # branches carrying one rename, develop first): it is settled, as it is
+    # once the merge is committed and develop's map is at the merge base.
+    same = set()
+    if run_git_ok(root, "merge-base", "--is-ancestor", other, DEVELOP_REF):
+        theirs = token_rows_at(root, other)
+        same = {o for o, nf in rows.items() if theirs.get(o) == nf}
+    out |= same
+    rows = {o: nf for o, nf in rows.items() if o not in same}
+    applied = set(rows) - spelled_at(
+        root, side, {o: nf[1] for o, nf in rows.items()})
+    news = {rows[o][0]: rows[o][1] for o in applied}
+    present = new_names_at(root, other, news)
+    out |= {o for o in applied if rows[o][0] not in present}
+    return out
+
+
+def run_git_ok(root, *args):
+    """Whether a git command exits with 0 (false when git fails or a name
+    such as origin/develop cannot be resolved)."""
+    p = subprocess.run(["git", "-C", root] + list(GIT_PINNED) + list(args),
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    return p.returncode == 0
+
+
+def git_out(root, *args):
+    """The standard output of a git command whose failure means "no
+    answer" (an empty string)."""
+    return run_git(root, *args, check=False)
+
+
+def git_blob(root, commit, path):
+    """The text of a file at a commit, or "" when it has none."""
+    p = subprocess.run(["git", "-C", root] + list(GIT_PINNED) +
+                       ["cat-file", "blob", commit + ":" + path],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    return p.stdout.decode(errors="replace") if p.returncode == 0 else ""
+
+
+def git_grep_files(root, commit, names):
+    """The paths of the files at the commit that hold one of the names as a
+    word, or None when git grep fails (exit code above 1)."""
+    args = ["grep", "--no-color", "-l", "-z", "-w", "-F"]
+    for n in sorted(names):
+        args += ["-e", n]
+    p = subprocess.run(["git", "-C", root] + list(GIT_PINNED) + args +
+                       [commit, "--"], stdout=subprocess.PIPE,
+                       stderr=subprocess.PIPE)
+    if p.returncode == 1:
+        return []
+    if p.returncode != 0:
+        return None
+    prefix = commit + ":"
+    return [f[len(prefix):] if f.startswith(prefix) else f
+            for f in p.stdout.decode(errors="replace").split("\0") if f]
+
+
+def token_rows_at(root, commit):
+    """old name -> (new name, flags) of the token rows of the rename map at a
+    commit; empty when the commit or the map is unknown."""
+    rows = {}
+    for line in git_blob(root, commit, RENAME_MAP).splitlines():
         cols = line.split("\t")
         if len(cols) >= 3 and cols[0] == "token":
-            out.add(cols[1])
-    return out
+            rows[cols[1]] = (cols[2], frozenset(cols[3].split(","))
+                             if len(cols) > 3 and cols[3] else frozenset())
+    return rows
+
+
+def spelled_at(root, commit, rows):
+    """The old names of the rows (old name -> flags) that a file the names
+    command rewrites spells at the commit, where the row would rename them:
+    in the row's scope, in a code file outside its literals unless the row
+    has the strings flag.  When git grep fails, every row counts as
+    spelled (it stays checked)."""
+    if not rows:
+        return set()
+    paths = git_grep_files(root, commit, rows)
+    if paths is None:
+        return set(rows)
+    found = set()
+    for path in sorted(paths):
+        if not is_names_target(path):
+            continue
+        text = git_blob(root, commit, path)
+        code = path.endswith(NAMES_CODE_EXT)
+        spans = None
+        for old in sorted(set(rows) - found):
+            flags = rows[old]
+            if old not in text or not in_scope(path, flags):
+                continue
+            skip = []
+            if code and "strings" not in flags:
+                if spans is None:
+                    spans = literal_spans(text, path.endswith(".py"))
+                skip = spans
+            pat = re.compile(r"(?<![A-Za-z0-9_])" + re.escape(old) +
+                             TOKEN_END)
+            k = 0
+            for m in pat.finditer(text):
+                while k < len(skip) and skip[k][1] <= m.start():
+                    k += 1
+                if k < len(skip) and skip[k][0] <= m.start() < skip[k][1]:
+                    continue
+                found.add(old)
+                break
+    return found
+
+
+def new_names_at(root, commit, news):
+    """The names of news (new name -> flags) that a code file at the commit
+    has in the row's scope, comments aside (the test of the merge checks).
+    When git grep fails, every name counts as present."""
+    if not news:
+        return set()
+    paths = git_grep_files(root, commit, news)
+    if paths is None:
+        return set(news)
+    found = set()
+    for path in sorted(paths):
+        if not is_names_target(path) or not path.endswith(NAMES_CODE_EXT):
+            continue
+        text = git_blob(root, commit, path)
+        python = path.endswith(".py")
+        comments = None
+        for new in sorted(set(news) - found):
+            if new not in text or not in_scope(path, news[new]):
+                continue
+            if comments is None:
+                comments = []
+                literal_spans(text, python, comments)
+            if merge_hits(text, new, python, comments):
+                found.add(new)
+    return found
 
 
 class Normalizer:
@@ -2062,7 +2337,7 @@ def names_plan(root):
     have = set(tracked(root))
     rmap = load_rename_map(root, have)
     for kind, old, new, _ in rmap.rows:
-        if kind in ("file", "move"):
+        if kind in ("file", "move", "fork"):
             if kind == "file":
                 # Through the move and dir rows: a file row may name the
                 # place before or after its directory moved.
@@ -2105,9 +2380,9 @@ def names_plan(root):
             changed.append((p, new_text))
     # A token row that still renames something may not bring in a name the
     # code of the tree has already (comments aside): the two names would
-    # merge.  A row of the map at the merge base with origin/develop is one
-    # develop has applied: a branch that merged develop spells the old name
-    # in its own lines, and names carries them over.
+    # merge.  A row that counts as applied (committed_tokens: develop's, or
+    # the branch's own applied in its commits) is skipped: a merge brings in
+    # lines that spell its old name, and names carries them over.
     for old in sorted(rmap.used - rmap.established):
         new, flags = rmap.token_of[old]
         for p, text in sorted(texts.items()):
@@ -2291,6 +2566,7 @@ def cmd_apply_to(root, args, rmap, have):
 # newsub) that no row of the real map uses.
 SELFTEST_RULES = {
     "FORKED_FILES": ("highs/oldsub/HighsThing.cpp", "highs/oldsub/HighsThing.h"),
+    "MAP_FORKED": {},
     "NEW_FORKED": (),
     "BUILD_FILES": {},
     "BEERS_IN_VENDOR": {},
@@ -2311,6 +2587,20 @@ SELFTEST_UPSTREAM = {
                              'int f() { return 1; }\nHighsThingData d;\n',
 }
 
+# The user configuration the self-test runs under (self_test).
+SELFTEST_GITCONFIG = (
+    "[color]\n\tui = always\n\tgrep = always\n\tdiff = always\n"
+    "[grep]\n\tlineNumber = true\n\tcolumn = true\n\tfullName = true\n"
+    "[core]\n\tquotePath = true\n\tpager = less -R\n"
+    "[diff]\n\tnoprefix = true\n\tmnemonicPrefix = true\n"
+    "\trenames = copies\n"
+    "[status]\n\tshort = true\n\tbranch = true\n"
+    "[log]\n\tdecorate = full\n\tshowSignature = false\n"
+    "[pager]\n\tgrep = true\n"
+    "[color \"grep\"]\n\tfilename = red\n")
+SELFTEST_ENV = ("HOME", "XDG_CONFIG_HOME", "GIT_CONFIG_GLOBAL", "LANG",
+                "LC_ALL", "LANGUAGE")
+
 SELFTEST_TREE = {
     "cmake/sources.cmake":
         "set(include_dirs\n"
@@ -2322,9 +2612,11 @@ SELFTEST_TREE = {
         "    ../beers/forked/oldsub/HighsThing.cpp\n"
         "    ../beers/oldsub/Helper.cpp)\n",
     "beers/forked/oldsub/HighsThing.h":
-        "class HighsThing {};\nclass HighsThingData {};\n",
+        "// Forked from HiGHS 1.15.1 highs/oldsub/HighsThing.h; modified for "
+        "Beers.\nclass HighsThing {};\nclass HighsThingData {};\n",
     "beers/forked/oldsub/HighsThing.cpp":
-        '#include "HighsThing.h"\n#include "beers/oldsub/Helper.h"\n',
+        "// Forked from HiGHS 1.15.1 highs/oldsub/HighsThing.cpp; modified for "
+        'Beers.\n#include "HighsThing.h"\n#include "beers/oldsub/Helper.h"\n',
     "beers/oldsub/Helper.h": "class Item;\n",
     "beers/oldsub/HighsAid.h": "",
     "beers/oldsub/Helper.cpp":
@@ -2357,6 +2649,13 @@ SELFTEST_ROWS = (
     "token\tHighsThing\tThing\n"
     "token\tHighsThingData\tThingData\n"
     "token\tHighsThingLog\tThingLog\tstrings\n")
+
+# Fork rows of the wrong shape, refused with the fork row's own message.
+SELFTEST_BAD_FORK_ROWS = (
+    "fork\tbeers/oldsub/Helper.h\tbeers/b/Helper.h\n",
+    "fork\tthird_party/highs/highs/oldsub/Same.h\tthird_party/highs/highs/b/Same.h\n",
+    "fork\tthird_party/highs/check/X.h\tbeers/X.h\n",
+)
 
 SELFTEST_BAD_ROWS = (
     "file\tbeers/a/X.h\tbeers/b/X.h\n",
@@ -2492,6 +2791,30 @@ def self_test_units(expect):
                        rm) ==
            "// From highs/q/HighsA.cpp; see beers/q/A.cpp, "
            "A.cpp and third_party/highs/highs/q/A.cpp\n")
+    fwd = "third_party/highs/highs/q/HighsC.h"
+    row = [("file", "beers/q/HighsC.h", "beers/q/C.h",
+            frozenset({"outside=third_party/"}))]
+    roots = ["", "third_party/highs/highs"]
+    rm = RenameMap(row, {fwd, "beers/q/HighsC.h"}, roots,
+                   forward={fwd: "beers/q/HighsC.h"})
+    expect("a file row keeps the spellings of a forwarding header",
+           rename_text("beers/q/U.cpp",
+                       '#include "q/HighsC.h"\n#include "beers/q/HighsC.h"\n'
+                       "// ../third_party/highs/highs/q/HighsC.h, "
+                       "include/highs/q/HighsC.h, q/HighsC.h\n", rm) ==
+           '#include "q/HighsC.h"\n#include "beers/q/C.h"\n'
+           "// ../third_party/highs/highs/q/HighsC.h, "
+           "include/highs/q/HighsC.h, q/C.h\n")
+    line = '#include "beers/q/HighsC.h"\n'
+    expect("a forwarding header follows its Beers header out of the scope",
+           rename_text(fwd, line, rm) == '#include "beers/q/C.h"\n' and
+           rename_text("third_party/highs/highs/q/U.cpp",
+                       '#include "q/HighsC.h"\n', rm) ==
+           '#include "q/HighsC.h"\n')
+    rm = RenameMap(row, {fwd, "beers/q/C.h"}, roots,
+                   forward={fwd: "beers/q/HighsC.h"})
+    expect("a forwarding header follows a Beers header renamed already",
+           rename_text(fwd, line, rm) == '#include "beers/q/C.h"\n')
 
 
 def self_test():
@@ -2512,6 +2835,16 @@ def self_test():
     tmp = tempfile.mkdtemp(prefix="beers-split-selftest-")
     fails = []
     n = [0]
+    # Every expectation runs under a user configuration that changes the
+    # text git prints (colour, line numbers, quoting, prefixes, pager,
+    # translated messages): the tool pins what it reads.
+    hostile = os.path.join(tmp, "home", ".gitconfig")
+    write_bytes(tmp, "home/.gitconfig", SELFTEST_GITCONFIG.encode())
+    saved_env = {k: os.environ.get(k) for k in SELFTEST_ENV}
+    os.environ.update({"HOME": os.path.dirname(hostile),
+                       "XDG_CONFIG_HOME": os.path.join(tmp, "home", "xdg"),
+                       "GIT_CONFIG_GLOBAL": hostile, "LANG": "de_DE.UTF-8",
+                       "LC_ALL": "de_DE.UTF-8", "LANGUAGE": "de"})
 
     def expect(what, ok):
         n[0] += 1
@@ -2579,6 +2912,8 @@ def self_test():
                "beers/newsub/Aid.h" in have)
         expect("a moved file's relative include follows",
                text("beers/newsub/HighsThing.cpp") ==
+               "// Forked from HiGHS 1.15.1 highs/oldsub/HighsThing.cpp; "
+               "modified for Beers.\n"
                '#include "beers/newsub/HighsThing.h"\n'
                '#include "beers/newsub/Helper.h"\n')
         helper = text("beers/newsub/Helper.cpp")
@@ -2703,6 +3038,60 @@ def self_test():
         expect("check fails on an unused forwarding allowlist entry",
                code == 1 and "allowlist entry not used" in out)
         globals()["FORWARD_INCLUDE_ALLOWLIST"] = ()
+
+        # A fork row takes a patched vendored file into the files Beers
+        # owns: names moves it, manifest makes its row an F row at the new
+        # place, records drops its patch record, check wants its provenance
+        # line; then nothing is left to do.
+        fork_src = "third_party/highs/highs/oldsub/Vend.cpp"
+        fork_dst = "beers/newsub/Vend.cpp"
+        fork_patch = PATCH_DIR + "/highs/oldsub/Vend.cpp.diff"
+        code, out = run("check", "--require-base", *upa)
+        expect("check before the fork row: " + out, code == 0 and
+               "highs/oldsub/Vend.cpp\t%s\tvendored\tP\t" % fork_src
+               in text(MANIFEST) and text(fork_patch) is not None)
+        unforked = text(RENAME_MAP)
+        put(RENAME_MAP, unforked + "fork\t%s\t%s\n" % (fork_src, fork_dst))
+        code, out = run("manifest", *upa)
+        expect("manifest refuses a fork row before names: " + out,
+               code == 2 and "run the names command first" in out)
+        code, out = run("names")
+        have = set(tracked(root))
+        expect("names moves the forked file: " + out, code == 0 and
+               fork_dst in have and fork_src not in have and
+               "highs/oldsub/Vend.cpp\t%s\t" % fork_dst in text(MANIFEST))
+        code, out = run("manifest", *upa)
+        expect("manifest: the forked file is F at its new place: " + out,
+               code == 0 and "highs/oldsub/Vend.cpp\t%s\tbeers\tF\t"
+               "highs/oldsub/Vend.cpp\tmv" % fork_dst in text(MANIFEST))
+        code, out = run("records", *upa)
+        expect("records drops the patch record of the forked file: " + out,
+               code == 0 and text(fork_patch) is None and
+               "highs/oldsub/Vend.cpp" not in text(VENDORED_MD))
+        run_git(root, "add", "-A")
+        code, out = run("check", "--require-base", *upa)
+        expect("check wants the provenance line of the forked file: " + out,
+               code == 1 and "%s: no provenance line" % fork_dst in out)
+        unmarked = text(fork_dst) or ""
+        put(fork_dst, "// NOT Forked from HiGHS 1.15.1 highs/oldsub/Vend.cpp; "
+            "modified for Beers.\n" + unmarked)
+        code, out = run("check", "--require-base", *upa)
+        expect("check wants the provenance line as the whole comment: " +
+               out, code == 1 and "%s: no provenance line" % fork_dst in out)
+        put(fork_dst, "// Forked from HiGHS 1.15.1 highs/oldsub/Vend.cpp; "
+            "modified for Beers.\n" + unmarked)
+        code, out = run("check", "--require-base", *upa)
+        expect("check after the fork: " + out, code == 0)
+        expect("a fork is done once: names, manifest and records have "
+               "nothing left", run("names", "--check")[0] == 0 and
+               run("manifest", "--check", *upa)[0] == 0 and
+               run("records", "--check", *upa)[0] == 0)
+        run_git(root, "mv", fork_dst, "beers/newsub/Elsewhere.cpp")
+        code, out = run("names", "--check")
+        expect("a fork row whose file is at neither place is refused: " + out,
+               code == 2 and "neither %s nor %s exists" % (fork_src, fork_dst)
+               in out)
+        run_git(root, "mv", "beers/newsub/Elsewhere.cpp", fork_dst)
         put(fwd, text(fwd) + "int x;\n")
         code, out = run("check", "--require-base", *upa)
         expect("check fails on a forwarding header with more content",
@@ -2825,6 +3214,170 @@ def self_test():
         put(RENAME_MAP, mapped)
         run_git(root, "rm", "-q", "-r", "-f", "beers/cfile")
 
+        # A row the branch applied in its own commits carries over the old
+        # name that a merge of develop brings in; a row committed on the
+        # branch but not applied (its old name still in the code) is checked.
+        root = os.path.join(tmp, "carrytree")
+        put("cmake/sources.cmake", SELFTEST_TREE["cmake/sources.cmake"])
+        put("beers/c/A.cpp", "OldTok a;\n")
+        put(RENAME_MAP, SELFTEST_TREE[RENAME_MAP])
+        run_git(root, "init", "-q")
+        run_git(root, "add", ".")
+        gitc("commit", "-q", "-m", "base")
+        gitc("checkout", "-q", "-b", "dev")
+        put("beers/c/C.cpp", "OldTok c;\n")
+        run_git(root, "add", ".")
+        gitc("commit", "-q", "-m", "develop spells the old name")
+        run_git(root, "update-ref", "refs/remotes/" + DEVELOP_REF, "HEAD")
+        gitc("checkout", "-q", "-b", "feature", "HEAD~1")
+        put(RENAME_MAP, SELFTEST_TREE[RENAME_MAP] + "token\tOldTok\tNewTok\n")
+        run("names")
+        run_git(root, "add", ".")
+        gitc("commit", "-q", "-m", "row applied")
+        gitc("checkout", "-q", "-b", "feature-merging")
+        gitc("merge", "-q", "--no-commit", "--no-ff", "dev")
+        code, out = run("names")
+        expect("an applied row of the branch carries over during a merge: " +
+               out, code == 0 and text("beers/c/C.cpp") == "NewTok c;\n")
+        gitc("reset", "-q", "--hard")
+        gitc("checkout", "-q", "-f", "feature")
+        gitc("merge", "-q", "--no-edit", "dev")
+        code, out = run("names")
+        expect("an applied row of the branch carries over after the merge: " +
+               out, code == 0 and text("beers/c/C.cpp") == "NewTok c;\n" and
+               text("beers/c/A.cpp") == "NewTok a;\n" and
+               run("names", "--check")[0] == 0)
+        run_git(root, "checkout", "-q", "-f", "dev")
+        gitc("checkout", "-q", "-b", "unapplied", "HEAD~1")
+        put(RENAME_MAP, SELFTEST_TREE[RENAME_MAP] + "token\tOldTok\tNewTok\n")
+        put("beers/c/B.cpp", "struct NewTok {};\n")
+        run_git(root, "add", ".")
+        gitc("commit", "-q", "-m", "row not applied")
+        gitc("merge", "-q", "--no-edit", "dev")
+        code, out = run("names", "--check")
+        expect("a row of the branch not applied is checked after the merge: " +
+               out, code == 2 and "would merge" in out)
+        # The user configuration is in force for git.
+        hostile_on = subprocess.run(
+            ["git", "-C", root, "config", "--get", "color.ui"],
+            stdout=subprocess.PIPE).stdout.decode().strip() == "always"
+        expect("the self-test runs under the hostile git configuration",
+               hostile_on)
+        # Develop brings in another thing under the branch's new name: the
+        # branch's row stays checked and is refused.
+        run_git(root, "checkout", "-q", "-f", "dev")
+        gitc("checkout", "-q", "-b", "dev-other", "HEAD~1")
+        put("beers/c/C.cpp", "OldTok c;\n")
+        put("beers/c/N.cpp", "struct NewTok {};\n")
+        run_git(root, "add", ".")
+        gitc("commit", "-q", "-m", "develop: another NewTok")
+        run_git(root, "update-ref", "refs/remotes/" + DEVELOP_REF, "HEAD")
+        gitc("checkout", "-q", "-b", "feature-other", "feature~1")
+        gitc("merge", "-q", "--no-edit", "dev-other")
+        code, out = run("names", "--check")
+        expect("a new name develop brings in as another thing is refused: " +
+               out, code == 2 and "would merge" in out)
+        # A row committed and then applied by hand onto a name that existed
+        # before the branch: the other side has the name, the row is checked.
+        run_git(root, "checkout", "-q", "-f", "dev-other")
+        gitc("checkout", "-q", "-b", "base-new", "HEAD~1")
+        put("beers/c/E.cpp", "struct NewTok {};\n")
+        run_git(root, "add", ".")
+        gitc("commit", "-q", "-m", "a NewTok before the branch")
+        gitc("checkout", "-q", "-b", "dev-hand")
+        put("beers/c/C.cpp", "OldTok c;\n")
+        run_git(root, "add", ".")
+        gitc("commit", "-q", "-m", "develop spells the old name")
+        run_git(root, "update-ref", "refs/remotes/" + DEVELOP_REF, "HEAD")
+        gitc("checkout", "-q", "-b", "feature-hand", "base-new")
+        put(RENAME_MAP, SELFTEST_TREE[RENAME_MAP] + "token\tOldTok\tNewTok\n")
+        put("beers/c/A.cpp", "NewTok a;\n")
+        run_git(root, "add", ".")
+        gitc("commit", "-q", "-m", "row, applied by hand onto NewTok")
+        gitc("merge", "-q", "--no-edit", "dev-hand")
+        code, out = run("names", "--check")
+        expect("a row applied by hand onto an existing name is refused at "
+               "the merge: " + out, code == 2 and "would merge" in out)
+        # Outside a merge a branch row does not count as applied.
+        run_git(root, "checkout", "-q", "-f", "feature-hand~1")
+        put("beers/c/C.cpp", "OldTok c;\n")
+        run_git(root, "add", ".")
+        code, out = run("names", "--check")
+        expect("outside a merge a branch row is checked: " + out,
+               code == 2 and "would merge" in out)
+        # The same outside a merge where develop does not have the new name
+        # (only the guard on a merge refuses it).
+        run_git(root, "checkout", "-q", "-f", "feature-merging")
+        run_git(root, "update-ref", "refs/remotes/" + DEVELOP_REF, "dev")
+        put("beers/c/G.cpp", "OldTok g;\n")
+        run_git(root, "add", ".")
+        code, out = run("names", "--check")
+        expect("outside a merge a branch row is checked, develop without "
+               "the new name: " + out, code == 2 and "would merge" in out)
+        run_git(root, "reset", "-q", "--hard")
+        # Two branches carrying one rename: develop applied the same row; a
+        # line of the branch that spells the old name is carried over while
+        # the merge is still open.
+        run_git(root, "checkout", "-q", "-f", "dev")
+        gitc("checkout", "-q", "-b", "dev-same", "dev~1")
+        put(RENAME_MAP, SELFTEST_TREE[RENAME_MAP] + "token\tOldTok\tNewTok\n")
+        run("names")
+        run_git(root, "add", ".")
+        gitc("commit", "-q", "-m", "develop applies the row")
+        run_git(root, "update-ref", "refs/remotes/" + DEVELOP_REF, "HEAD")
+        gitc("checkout", "-q", "-b", "feature-same", "dev~1")
+        put(RENAME_MAP, SELFTEST_TREE[RENAME_MAP] + "token\tOldTok\tNewTok\n")
+        run("names")
+        run_git(root, "add", ".")
+        gitc("commit", "-q", "-m", "the branch applies the same row")
+        put("beers/c/F.cpp", "OldTok f;\n")
+        run_git(root, "add", ".")
+        gitc("commit", "-q", "-m", "a line with the old name")
+        gitc("merge", "-q", "--no-commit", "--no-ff", "dev-same")
+        code, out = run("names")
+        expect("a row both sides applied is settled while the merge is "
+               "open: " + out,
+               code == 0 and text("beers/c/F.cpp") == "NewTok f;\n")
+        gitc("reset", "-q", "--hard")
+        # The same row on a sibling branch that is no part of develop, applied
+        # on neither side, onto a name that exists: refused, open and
+        # committed.
+        run_git(root, "update-ref", "refs/remotes/" + DEVELOP_REF, "dev")
+        for b in ("sib-y", "sib-x"):
+            gitc("checkout", "-q", "-f", "-b", b, "base-new")
+            put(RENAME_MAP,
+                SELFTEST_TREE[RENAME_MAP] + "token\tOldTok\tNewTok\n")
+            run_git(root, "add", ".")
+            gitc("commit", "-q", "-m", "the row, not applied, on " + b)
+        gitc("merge", "-q", "--no-commit", "--no-ff", "sib-y")
+        code, out = run("names", "--check")
+        expect("a row a sibling branch shares is checked while the merge is "
+               "open: " + out, code == 2 and "would merge" in out)
+        gitc("reset", "-q", "--hard")
+        gitc("merge", "-q", "--no-edit", "--no-ff", "sib-y")
+        code, out = run("names", "--check")
+        expect("a row a sibling branch shares is checked after the merge: " +
+               out, code == 2 and "would merge" in out)
+        run_git(root, "checkout", "-q", "-f", "dev")
+        # What spelled_at counts as a spelling of an old name.
+        put("beers/s/S.cpp", 'const char* s = "OldA"; const char* t = "OldD";\n'
+            "OldE e;\n")
+        put("beers/d/T.cpp", "OldB b; OldC c;\n")
+        run_git(root, "add", ".")
+        gitc("commit", "-q", "-m", "spellings")
+        got = spelled_at(root, "HEAD", {
+            "OldA": frozenset(), "OldB": frozenset({"scope=beers/s/"}),
+            "OldC": frozenset({"outside=beers/d/"}),
+            "OldD": frozenset({"strings"}), "OldE": frozenset()})
+        expect("spelled_at: a string literal spells only a strings row",
+               "OldA" not in got and "OldD" in got)
+        expect("spelled_at: scope= and outside= flags limit the files",
+               "OldB" not in got and "OldC" not in got and "OldE" in got)
+        expect("spelled_at: a failing git grep counts every row as spelled",
+               spelled_at(root, "no-such-commit", {"OldZ": frozenset()}) ==
+               {"OldZ"})
+        root = os.path.join(tmp, "tree")
+
         # Forwarding headers made before the move: one names run converges.
         root = os.path.join(tmp, "fwdtree")
         for p, t in (
@@ -2855,8 +3408,19 @@ def self_test():
             put(RENAME_MAP, SELFTEST_TREE[RENAME_MAP] + SELFTEST_ROWS + bad)
             expect("a bad row is refused: " + bad.strip(),
                    run("names", "--check")[0] == 2)
+        for bad in SELFTEST_BAD_FORK_ROWS:
+            put(RENAME_MAP, SELFTEST_TREE[RENAME_MAP] + SELFTEST_ROWS + bad)
+            code, out = run("names", "--check")
+            expect("a fork row of the wrong shape is refused: " + bad.strip()
+                   + ": " + out, code == 2 and
+                   "a fork row takes a file of" in out)
     finally:
         globals().update(saved)
+        for k, v in saved_env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
         shutil.rmtree(tmp, ignore_errors=True)
     for f in fails:
         print("selftest: FAILED: " + f)
@@ -2895,6 +3459,7 @@ def main(argv=None):
         print("not a git work tree: %s" % root)
         return 77
     try:
+        globals()["MAP_FORKED"] = fork_sources(root)
         if args.command == "manifest":
             return cmd_manifest(root, args)
         if args.command == "records":

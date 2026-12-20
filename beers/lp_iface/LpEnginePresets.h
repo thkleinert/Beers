@@ -62,7 +62,7 @@ inline void applyCleanupLanePreset(beers::lp::DualSimplex& ds, double primal_tol
   // not a node-LP status but a subtree prune (kInfeasiblePrune, on the
   // feastol-widened rows of the correctness contract), so it must survive
   // the tolP relaxation; and the lane's unproven declines are rare
-  // (2026-11-15 panel: 8 / 19 per 5 enigma-0.9 runs, none elsewhere), so
+  // (measured: 8 / 19 per 5 enigma-0.9 runs, none elsewhere), so
   // the certified rule costs nothing.  The rays it refuses are claimed
   // by the recovery chain's tolerance claim only in the re-solve at the
   // standard tolerance (BeersLpCleanupLane).
@@ -74,7 +74,7 @@ inline void applyCleanupLanePreset(beers::lp::DualSimplex& ds, double primal_tol
   // logicals up to tolP outside their (feastol-widened) rows, and these
   // LPs are badly conditioned (huge row duals), so the objective could
   // fall visibly below the true optimum.  Infeasible claims keep the
-  // rounding margin plus the (now 1e-9) relaxation.  DSE weights by the
+  // rounding margin plus the (1e-9) relaxation.  DSE weights by the
   // approximate update (no tau FTRAN), which is cheaper per call.
   ds.tolerances().primal = std::min(primal_tolerance, 1e-9);
   cfg.weightUpdate = 2;

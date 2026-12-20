@@ -13,7 +13,7 @@
 #ifndef BEERS_CHECK_SOLVE_TEST_SUPPORT_HPP
 #define BEERS_CHECK_SOLVE_TEST_SUPPORT_HPP 1
 
-#include <beers/core/options.hpp>
+#include <beers/core/solver.h>
 #include <beers/util/env_flag.hpp>
 
 #include <cstdio>
@@ -54,17 +54,17 @@ namespace beers_test
   }
 
   // The options of kMipLpTreeHeuristicsOff, in their order.
-  inline void add_mip_lp_tree_heuristics_off(beers::core::Options& options)
+  inline void add_mip_lp_tree_heuristics_off(beers::core::Solver::Options& options)
   {
     for (const auto& kv : kMipLpTreeHeuristicsOff)
-      options.add_highs_option(kv[0], kv[1]);
+      beers_test::set_option(options, kv[0], kv[1]);
   }
 
   // The pair tree under -r mip-lp: no exact strong-duality formulation
   // (bilevel_sd_exact_row=off), then kMipLpTreeHeuristicsOff.
-  inline void add_pair_tree_options(beers::core::Options& options)
+  inline void add_pair_tree_options(beers::core::Solver::Options& options)
   {
-    options.add_highs_option("bilevel_sd_exact_row", "off");
+    beers_test::set_option(options, "bilevel_sd_exact_row", "off");
     add_mip_lp_tree_heuristics_off(options);
   }
 

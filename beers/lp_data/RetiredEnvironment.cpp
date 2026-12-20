@@ -243,6 +243,31 @@ namespace beers
     return msg;
   }
 
+  std::string
+  optionSettingError(const std::string& name, const std::string& value)
+  {
+    // The options Beers added under the mip_ prefix carry the bilevel_
+    // prefix; the mip_ spelling names its bilevel_ one.
+    static const char* const kBilevelPrefixed[] = {
+        "complementarity_branching_policy",
+        "complementarity_branching_point",
+        "complementarity_cut_limit", "complementarity_cut_frequency",
+        "best_bound_node_interval", "max_tree_memory",
+        "min_free_memory"};
+    for (const char* rest : kBilevelPrefixed)
+      if (name == std::string("mip_") + rest)
+        return "Error: option: " + name + " was removed; use bilevel_" +
+               rest + ".\n";
+    // It only selected one of the four built-in policies by number.
+    if (name == "mip_complementarity_branching_rule")
+      return "Error: option: mip_complementarity_branching_rule was "
+             "removed; use bilevel_complementarity_branching_policy="
+             "max-product | pseudocost | probe | maxminviolation "
+             "(rules 0 to 3), or -b.\n";
+    return "Error: option: unknown option name or invalid value in '" +
+           name + "=" + value + "'.\n";
+  }
+
   const std::vector<std::string>&
   removed_environment_names()
   {

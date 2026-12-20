@@ -4,7 +4,7 @@ Changes Beers makes to HiGHS code **below** the MIP layer — in `Highs`, `HEkk`
 NLA, the build, the MPS reader and the LP relaxation's cut handling. Most are active on
 **every** model the solver builds, including its LPs and MIPs without complementarity pairs.
 
-The in-tree LP solver (`simplex/`, `lp_data/` and `util/` of `third_party/highs/highs/`, with the forked `Highs.h`, `Highs.cpp`, `HighsInterface.cpp`, `HighsLp.h` and `HighsOptions.{h,cpp}` of `beers/lp_data/`) is
+The in-tree LP solver (`simplex/`, `lp_data/` and `util/` of `third_party/highs/highs/`, with the forked `Highs.h`, `Highs.cpp`, `HighsInterface.cpp`, `HighsLp.h` and `BeersOptions.{h,cpp}` of `beers/lp_data/`) is
 pristine HiGHS 1.15.1 plus work counters, three correctness fixes, a debug-level gate and the
 bilevel/MIP functionality. [untuned_lp_side.md](untuned_lp_side.md) lists every one of those
 changes and the agreement check against pristine 1.15.1; it is the file to read when auditing

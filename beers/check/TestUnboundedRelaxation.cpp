@@ -3,10 +3,9 @@
 /// @brief  An unbounded relaxation (complementarity and integrality relaxed)
 ///         is reported as "Unbounded relaxation", exit 10, dual bound -inf,
 ///         with a Reason row saying the bilevel problem is not decided --
-///         through the Solver API and the command line (issue #156).  main
-///         reported HiGHS's "infeasible or unbounded" verdict as Infeasible,
-///         exit 2, so an unbounded bilevel problem and one with a finite
-///         optimum were both called infeasible.  A model that solves as a
+///         through the Solver API and the command line (issue #156), not
+///         as Infeasible, exit 2, which would call an unbounded bilevel
+///         problem and one with a finite optimum both infeasible.  A model that solves as a
 ///         plain LP is the exception: that LP is the whole problem, so its
 ///         ray proves the problem unbounded, "Unbounded", exit 11.
 ///
@@ -180,10 +179,10 @@ void apiCase(const std::string& stem, const std::string& presolve,
       mip_lp ? beers::core::RelaxationMode::MIP_LP
              : beers::core::RelaxationMode::LP_LP);
   beers::core::Solver solver(problem);
-  beers::core::Options options;
-  options.time_limit(60);
-  options.threads(1);
-  options.add_highs_option("presolve", presolve);
+  beers::core::Solver::Options options;
+  beers_test::set_option(options, "time_limit", 60.0);
+  beers_test::set_option(options, "threads", HighsInt(1));
+  beers_test::set_option(options, "presolve", presolve);
   solver.solve(options);
   const StatusCode want = expect == Expect::kUnboundedRelaxation
                               ? StatusCode::UNBOUNDED_RELAXATION

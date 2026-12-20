@@ -76,8 +76,8 @@ namespace beers
       // record its result and package the point for the manager.  The duals
       // arrive in the KKT sign convention already -- package_duals builds
       // them that way -- so nothing is resolved here.  (A strong-duality
-      // sign-flip used to live here; deleted under backlog 4.3, where it is
-      // shown it could only ever have produced an inadmissible lambda.)
+      // sign flip here could only produce an inadmissible lambda; see
+      // greedy_candidate's body.)
       HeurCandidate
       greedy_candidate(bool found, const char* tag = "[greedy-root]",
                         const char* row = "greedy-root");
@@ -107,23 +107,16 @@ namespace beers
       // candidate set.  Main thread, after all compute futures.
       // Polish ONE candidate -- `src`, which the caller has just produced.
       //
-      // This scanned the whole `cands` vector until 2026-09-19, because it
-      // originally ran ONCE at the end of the chain, where scanning was the
-      // only way to see everything.  Moving it ahead of PADM kept that shape
-      // and then needed two pieces of scaffolding to constrain it: index
-      // WINDOWS, so a later call would not re-polish an earlier call's
-      // candidates, and a PRODUCER GATE, so it would not polish PADM's.
-      // Both were artifacts of scanning a vector instead of being handed the
-      // point to work on -- and the windows coupled correctness to push
-      // ORDER, which is how padm-root landed in a window that never opened on
-      // instances with no SD alternate seed, silently voiding an ablation.
+      // It is handed the point to work on rather than scanning `cands`, so
+      // it needs no index windows against re-polishing and no producer gate
+      // against PADM's candidates, and its correctness does not depend on
+      // push order.
       //
       // Called where a greedy candidate is built, on that candidate -- from
       // the primary completion and the alternate-seed completion.
       //
       // NOT from the sepa lane, which also builds [greedy-sepa] candidates
-      // with producer == kGreedy and has never polished them.  That predates
-      // this design and is left alone deliberately: the lane is load-bearing
+      // with producer == kGreedy and does not polish them, deliberately: the lane is load-bearing
       // on biella1_0_100 (deleting it cost 18x there) and wiring a polish
       // into a per-separation-round lane is a behaviour change that wants its
       // own measurement, not a drive-by.
@@ -149,7 +142,7 @@ namespace beers
 
 
       // The completion lane of kRootSepaRound (KktHeuristics::
-      // sepa_round_heuristics; Options::builtin_root_heuristics): when the
+      // sepa_round_heuristics; the option bilevel_root_heuristics): when the
       // completion is on, a point is published and its face (the pair
       // sides it decodes to) is new, the completion from the published
       // point, admitted on this round's incumbent and bound; its candidate

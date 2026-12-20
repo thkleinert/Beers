@@ -102,7 +102,7 @@ void BranchAndBoundData::remapComplementarityPairs() {
   // model); "removed" means the side no longer exists so nothing could be
   // checked.  Keeping them apart matters: on OR30x100-0.75_4.dat-0 all 100
   // releases land in the removed bucket while the pre-presolve dual upper
-  // bound was +inf, and reporting those as "dual fixed" hid that entirely.
+  // bound was +inf, and reporting those as "dual fixed" would hide that.
   HighsInt col_kept = 0, col_primal_fixed = 0, col_dual_fixed = 0;
   HighsInt col_primal_removed = 0, col_dual_removed = 0;
   HighsInt zero_set_changed = 0;
@@ -120,7 +120,7 @@ void BranchAndBoundData::remapComplementarityPairs() {
     // such reductions are guarded off for members (convertImpliedInteger,
     // dup-col merge), so this should never fire -- it is the last line of
     // defence the sibling remaps (remapSdTemplate etc.) already have via
-    // origColTransformed and this remap historically lacked.  Dropping the
+    // origColTransformed.  Dropping the
     // pair relaxes the model; the final solve re-checks all pairs in the
     // original space and reports any residual violation.
     if ((ps >= 0 && postSolveStack.origColZeroSetChanged(s)) ||
@@ -133,7 +133,8 @@ void BranchAndBoundData::remapComplementarityPairs() {
     // -- including pure scalings, which the zero-set defence above ignores
     // by design (they preserve x == 0 but not x == bound_val).  Presolver
     // skips scaling such members (colBoundPairPrimal), so this is the
-    // last-line defence the zero-set check is for the historic pairs.
+    // last-line defence the zero-set check is for the lower-side pairs at
+    // bound 0.
     // Dropping the pair relaxes the model; the final solve re-checks all
     // pairs in the original space.  Only a pair whose dual column SURVIVES
     // can be relaxed: a member's pair vanishes from the presolve only
@@ -154,7 +155,7 @@ void BranchAndBoundData::remapComplementarityPairs() {
       // e.g. at a reduction limit) still satisfies the pair trivially -- do
       // not register it for branching.  "Pinned" for the primal side means
       // AT the pair's reference bound (bound_val == 0 with lower side
-      // reduces to the historic at-zero test); for the dual side it stays
+      // reduces to the at-zero test); for the dual side it stays
       // at zero.  A primal member whose presolved bound moved STRICTLY
       // INSIDE the reference bound can never be tight, which forces the
       // dual to zero -- commit that instead of keeping a pair whose
@@ -184,7 +185,7 @@ void BranchAndBoundData::remapComplementarityPairs() {
       // only releases a pair once complSideFixedAtZero() holds, and member
       // columns are protected from substitution.  But that is an invariant
       // maintained elsewhere, NOT something verified at this site, so count
-      // it separately instead of asserting "fixed" the way this line used to.
+      // it separately instead of asserting "fixed".
       ++col_dual_removed;
     } else {
       ++col_primal_removed;  // primal side gone; same caveat as above
@@ -261,13 +262,13 @@ void BranchAndBoundData::remapComplementarityPairs() {
           ++row_kept;
         }
       } else {
-        // Row and/or dual column gone.  A "model may be relaxed" warning
-        // here was retired: once the row is gone, the sound equality-pin
-        // case is indistinguishable from a genuine relaxation, so it fired
-        // on sound reductions.  The check now lives in
+        // Row and/or dual column gone.  No "model may be relaxed" warning
+        // here: once the row is gone, the sound equality-pin case is
+        // indistinguishable from a genuine relaxation, so it would fire on
+        // sound reductions.  The check lives in
         // Presolver::dropResolvedComplementarityPairs, which sees all three
         // release reasons at the moment of release.  What is left here is
-        // bookkeeping. (retired-warning history: docs/internal/misc.md)
+        // bookkeeping. (details: docs/internal/misc.md)
         if (pl >= 0) {
           // Dual column survives and is pinned at zero: verified.
           ++row_dual_fixed;
@@ -325,11 +326,11 @@ void BranchAndBoundData::remapCapBoundLinks() {
   const auto& src = mipsolver.orig_model_->bilevel_.sd_capbound;
   auto& dst = presolvedModel.bilevel_.sd_capbound;
   // Copy-then-overwrite: naming the carried fields one by one silently
-  // dropped obj_ratio when that field was added later, making M' tighter
-  // than justified -- which could remove the optimum.  A full copy makes a
+  // drops a field added later (obj_ratio was lost that way, making M'
+  // tighter than justified -- which could remove the optimum).  A full copy makes a
   // newly added field carry by default; every field HOLDING AN INDEX must be
   // cleared and rebuilt below -- here exactly `links`.
-  // (incident history: docs/presolve_raw_index_contract.md)
+  // (details: docs/presolve_raw_index_contract.md)
   dst = src;
   dst.links.clear();
   dst.orig_first_dual_col = -1;  // original-space only, see HighsLp.h
@@ -906,11 +907,9 @@ void SdTemplateRemapper::mapRowChannel() {
     }
     if (ue.lin.size() != 1) {
       // Multi-column affine lambda recovery: exactly representable via
-      // the link's u-form vectors, but only the aggregate-root consumer
-      // (SdRootAggregate) reads them -- the projected-cuts
-      // separator is single-column.  The separator is never armed for
-      // aggregate_root templates (CutSeparation/BranchAndBound gate),
-      // so store the composed form there and fail closed elsewhere.
+      // the link's u-form vectors, which the aggregate-root consumer
+      // (SdRootAggregate) reads; store the composed form for an
+      // aggregate_root template and fail closed elsewhere.
       if (!src.aggregate_root) {
         fail.where = "u_col";
         fail.link = (HighsInt)li;
@@ -968,9 +967,11 @@ void SdTemplateRemapper::mapRowChannel() {
 //   base(v) >= -base_const
 // over presolved columns -- valid outright, no z, no block, no EF.
 // Keep the template with EMPTY links as the carrier; the rows delivery
-// appends the base row and nothing else arms (separator and gate both
-// key on links).  Measured population: most of the 21 formerly
-// DISABLED instances (neos-1109824 809/809 zero, sorrell3 126k/126k).
+// appends the base row and nothing else (the z-block, its coverage gate
+// and the corner rows are built from links only; the root-round gate reads
+// orig_model_'s links, see BranchAndBoundData.cpp).  Measured population
+// includes neos-1109824 (809/809
+// zero) and sorrell3 (126k/126k).
 // ... and the same case one more time: `src.links.empty()` means the template
 // was BUILT with no bilinear terms (no lower-level row mentions a leader
 // variable), so lin_sd is the purely linear base row from the outset --
@@ -1036,11 +1037,9 @@ void SdTemplateRemapper::report(const HighsLogOptions& log_options,
                  "degenerates to a LINEAR row\n",
                  (int)(links_zero + links_folded + links_expr_folded),
                  (int)links_zero, (int)links_folded, (int)links_expr_folded);
-  // PARTIAL collapse was previously invisible: the line above fires only
-  // when EVERY link vanishes (and the [sd-remap] stderr breakdown that once
-  // showed it went with its log switch in the knob cull).
-  // That is why a whole class of foldable links went unnoticed.  Report it
-  // whenever anything collapsed.
+  // PARTIAL collapse: the line above fires only when EVERY link vanishes,
+  // so without this line a whole class of foldable links goes unnoticed.
+  // Report it whenever anything collapsed.
   else if (src.aggregate_root && links_kept > 0 &&
            links_zero + links_folded + links_expr_folded > 0)
     highsLogUser(log_options, HighsLogType::kInfo,
@@ -1107,8 +1106,8 @@ void BranchAndBoundData::remapSdTemplate() {
     return;
   }
 
-  // Fell through: a template with neither links nor a base form (the -R
-  // carrier before anything is filled in).  There is nothing to map, so the
+  // Fell through: a template with neither links nor a base form (an
+  // aggregate_root template before anything is filled in).  There is nothing to map, so the
   // presolved copy is empty.  (A failed affine transform above also leaves
   // it empty: nothing sound can be salvaged per-link -- dropping a link
   // whose columns were transformed drops a bilinear TERM, and an incomplete

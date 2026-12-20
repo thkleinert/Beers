@@ -4,21 +4,21 @@
 ///         whatever SdRootAggregate CLAIMS to have appended must
 ///         actually be in the model that gets solved.
 ///
-///         THE BUG THIS PINS.  addSdRootAggregateModelRows has a
+///         WHAT THIS PINS.  addSdRootAggregateModelRows has a
 ///         DEGENERATE-LINEAR branch for a template with no links: lin_sd is
 ///         then the plain linear row base(v) >= -base_const, appended on its
-///         own.  That branch used to
+///         own.  That branch must not
 ///           * set sd_root_agg_rows_done BEFORE the append,
 ///           * ignore addRow's return value,
-///           * call postSolveStack.appendCutsToModel(1) unconditionally, and
+///           * call postSolveStack.appendCutsToModel(1) unconditionally, or
 ///           * log "appended 1 PERMANENT row"
-///         regardless of whether addRow had accepted the row.  It was fed an
-///         UNMAPPED template -- remapSdTemplate was gated on the template
-///         having links, so a template with a base form and zero links kept
-///         ORIGINAL KKT column indices and those were handed to the
-///         PRESOLVED model.  On synth_nolink the stale indices run past the
-///         presolved column count, addRow rejects the row, and the solver
-///         proceeds convinced it delivered a row it never added.
+///         regardless of whether addRow accepted the row.  It must also get
+///         the REMAPPED template: a template with a base form and zero links
+///         left unmapped keeps ORIGINAL KKT column indices, which would be
+///         handed to the PRESOLVED model.  On synth_nolink such stale
+///         indices run past the presolved column count, addRow rejects the
+///         row, and a solver that ignored the rejection would proceed
+///         convinced it delivered a row it never added.
 ///
 ///         The same stale indices are the more dangerous half: had presolve
 ///         removed fewer columns, they would still be IN RANGE, addRow
@@ -139,9 +139,8 @@ main(int argc, char** argv)
   const std::string binary = argv[2];
   const double reference = argc > 3 ? std::strtod(argv[3], nullptr) : -1.0;
 
-  // No -R: the root-aggregated SD block is unconditional on this tree (the
-  // flag decayed to a no-op and was then dropped from the option string
-  // entirely, so passing it is now an ERROR, not a compatibility nicety).
+  // No flag selects the root-aggregated SD block: it is on by default
+  // (bilevel_sd_root_block).
   //
   // -V is REQUIRED, not decoration: the "[sd-root-agg] appended N PERMANENT
   // row(s)" line this test counts is a diagnostic, and the default log carries

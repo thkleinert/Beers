@@ -31,7 +31,7 @@
 #include <vector>
 
 #include "lp_data/HConst.h"
-#include "mip/HighsDomainChange.h"
+#include "beers/bnb/DomainChange.h"
 #include "util/HighsInt.h"
 
 class VariableDomain;
@@ -97,7 +97,7 @@ struct PairRestartState {
   // of compl_probe_.total_time, which the report's root line shows: the
   // passes run in the tree.
   double check_wall = 0.0;
-  std::vector<HighsDomainChange> check_decisions;
+  std::vector<DomainChange> check_decisions;
 
   // Reset what the last check found, at the start of a check.
   void clearCheck();

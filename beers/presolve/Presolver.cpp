@@ -175,7 +175,7 @@ struct ParallelRCStats {
 ParallelRCStats prcStats;
 }  // namespace
 
-bool Presolver::okSetInput(HighsLp& model_, const HighsOptions& options_,
+bool Presolver::okSetInput(HighsLp& model_, const BeersOptions& options_,
                            const HighsInt presolve_reduction_limit,
                            HighsTimer* timer) {
   model = &model_;
@@ -601,8 +601,8 @@ Presolver::StatusResult Presolver::isImpliedInteger(HighsInt col) const {
   }
 
   // The dual detection below only shows that SOME optimal solution has the
-  // column integral (an existence argument); the capacity guard (#182)
-  // refuses it.
+  // column integral (an existence argument); the capacity guard
+  // (capacityGuard()) refuses it.
   if (capacityGuard()) return StatusResult(false);
 
   if (!runDualDetection) return StatusResult(false);
@@ -895,7 +895,8 @@ bool Presolver::checkUpdateColImpliedBounds(HighsInt row, double* rowLower,
   // is tight, which need not hold at the true optimum.  Gating it here leaves
   // the honest row bounds in place; callers then derive implied column bounds
   // only from sides the primal actually guarantees.
-  // (exposure path + measurements: docs/internal/misc.md)
+  // (exposure path + measurements: docs/internal/misc.md, "Substituted
+  // row side: exposure path and measurement")
   const bool dual_implied_ok = !dualReductionsBanned();
   double myRowLower = (dual_implied_ok && isImpliedEquationAtUpper(row))
                           ? model->row_upper_[row]
@@ -3245,8 +3246,8 @@ Presolver::Result Presolver::transformColumn(
   if (mipsolver != nullptr)
     mipsolver->mipdata_->implications.columnTransformed(col, scale, constant);
 
-  // Record template-support transforms for the merge veto (review finding
-  // C1): a duplicate-column merge AFTER this transform is unrescuable by
+  // Record template-support transforms for the merge veto: a
+  // duplicate-column merge AFTER this transform is unrescuable by
   // the pair rewrite (the captured merged variable lives in transformed
   // space).  Only tracked once the veto index is built and active, so the
   // set stays empty on non-template instances.
@@ -4122,7 +4123,8 @@ Presolver::Result Presolver::rowPresolve(PostsolveStack& postsolve_stack,
   // unsound ("dual-implied bound tightening").  Gated on hasComplementarity()
   // rather than isComplRow(row): the argument rests on the LP optimum, so it
   // is invalid for ANY row of such a model, not only rows carrying a pair.
-  // (sibling-site catalog + measurements: docs/internal/misc.md)
+  // (sibling-site catalog + measurements: docs/internal/misc.md,
+  // "Implied-equation conversion: sibling sites and measurement")
   if (!isEquation(row) && !dualReductionsBanned()) {
     if (isImpliedEquationAtLower(row)) {
       // Convert to equality constraint (note that currently postsolve will not
@@ -5386,9 +5388,8 @@ Presolver::Result Presolver::dualFixing(PostsolveStack& postsolve_stack,
   // no pair row's residual, so every complementarity condition still holds,
   // and the objective does not get worse -- an optimal solution survives.
   // For the bilevel KKT model this covers the leader columns that are
-  // decoupled from the follower, which the upper-level presolve used to fix
-  // in the front end.  Substitution, the single-equation extension and bound
-  // strengthening stay banned under complementarity.
+  // decoupled from the follower.  Substitution, the single-equation
+  // extension and bound strengthening stay banned under complementarity.
   //
   // The capacity guard (see capacityGuard()) keeps the same lock-based
   // fixing for untransformed primal columns only (capacityGuardKeepsCol):
@@ -6781,7 +6782,7 @@ Presolver::Result Presolver::presolve(PostsolveStack& postsolve_stack) {
     // if the LP is reduced to empty, the basis must not be formed in
     // the case of IPM without crossover
     //
-    // HighsOptions::lp_presolve_requires_basis_postsolve is true by
+    // BeersOptions::lp_presolve_requires_basis_postsolve is true by
     // default, and only switched to false if the solver is IPM
     // without crossover
 #if ENABLE_SPARSIFY_FOR_LP
@@ -7938,7 +7939,8 @@ void Presolver::removeRow(HighsInt row) {
   // Record WHY a complementarity row is being deleted, while the answer is
   // still knowable.  dropResolvedComplementarityPairs cannot re-derive it: it
   // runs after a batch of reductions, by which point the row's bounds no
-  // longer describe its state here.  (measurement: docs/internal/misc.md)
+  // longer describe its state here.  (measurement: docs/internal/misc.md,
+  // "removeRow deletion-verdict recording measurement")
   if (hasComplementarity() && isComplRow(row)) {
     if (complRowDeletedResolved.size() < static_cast<size_t>(model->num_row_))
       complRowDeletedResolved.resize(model->num_row_, 0);
@@ -9815,6 +9817,134 @@ HighsInt Presolver::debugGetCheckRow() const {
     }
   }
   return check_row;
+}
+
+// "Bound redundant" for DUAL consumers.  isLowerImplied/isUpperImplied answer
+// a primal question ("is the column bound implied by the rows?"), but
+// modifyImpliedRowDualBound turns the answer into a statement about the SIGN
+// OF A ROW DUAL by LP complementary slackness -- a dual reduction, unsound
+// while complementarity is enforced by branching rather than by the LP (see
+// hasComplementarity()).  A complementarity MEMBER must therefore never be
+// reported redundant on the strength of a recorded implied bound; only a
+// genuinely infinite hard bound counts.
+//
+// KEEP THIS GUARD EXPLICIT even though it is currently equivalent to the
+// plain predicates (changeImplColLower/Upper refuse to record for members):
+// the exclusion is the soundness statement; the recording block is merely
+// why it costs nothing today.
+// (rationale + measurements: docs/internal/misc.md, "Dual-redundancy guard
+// history: implied bounds on members")
+bool Presolver::isLowerImpliedForDual(HighsInt col) const {
+  if (hasComplementarity() && isComplMember(col))
+    return model->col_lower_[col] == -kHighsInf;
+  return isLowerImplied(col);
+}
+
+bool Presolver::isUpperImpliedForDual(HighsInt col) const {
+  if (hasComplementarity() && isComplMember(col))
+    return model->col_upper_[col] == kHighsInf;
+  return isUpperImplied(col);
+}
+
+bool Presolver::capacityGuard() const {
+  return mipsolver != nullptr && !mipsolver->submip &&
+         mipsolver->orig_model_ != nullptr &&
+         !mipsolver->orig_model_->bilevel_.sd_capbound.links.empty();
+}
+
+bool Presolver::capacityGuardKeepsCol(
+    const PostsolveStack& postsolve_stack, HighsInt col) const {
+  if (!capacityGuard()) return false;
+  const HighsInt orig = postsolve_stack.getOrigColIndex(col);
+  const HighsInt firstDual =
+      mipsolver->orig_model_->bilevel_.sd_capbound.orig_first_dual_col;
+  // Only an untransformed PRIMAL column (leader or follower primal) may be
+  // fixed by an objective argument: fixing it restricts primal columns only
+  // (docs/sd_capacity_bound.md, class (P)).  A dual-block column (which
+  // includes every link's h and u), a transformed column (shifted, scaled
+  // or a merge of parallel columns, possibly of both blocks) and any column
+  // when the block boundary is unknown are kept.
+  return firstDual < 0 || orig < 0 || orig >= firstDual ||
+         postsolve_stack.origColTransformed(orig);
+}
+
+void Presolver::resetRowDualImpliedBoundsDerivedFromRowCols(HighsInt row) {
+  // a row that gains a finite side loosens its dual bound from zero to
+  // infinity; implied row dual bounds derived from the dual constraints of
+  // the row's columns used the old dual bound and are reset
+  for (const HighsSliceNonzero& nz : getRowVector(row))
+    resetRowDualImpliedBoundsDerivedFromCol(nz.index());
+}
+
+void Presolver::flushEquationReinserts() {
+  if (pendingEqReinsert.empty()) return;
+  for (HighsInt row : pendingEqReinsert) {
+    if (row < 0 || row >= (HighsInt)eqReinsertPending.size()) continue;
+    eqReinsertPending[row] = 0;
+    // Replay the queued key, NOT the current rowsize, and do not re-test
+    // isEquation/rowDeleted: those are properties of flush time, whereas the
+    // eager path decided at re-key time.  A row deleted since it was queued
+    // was erased from the set by markRowDeleted, which also reset its
+    // iterator to end(), so the first test covers deletion; a row re-keyed
+    // back to its stored size is caught by the second.  Both are no-ops here
+    // exactly as they would be for the eager version.
+    if (eqiters[row] == equations.end()) continue;
+    if (eqiters[row]->first == pendingEqKey[row]) continue;
+    if (complTimingEnabled) ++complTiming.nReinsertEqDone;
+    equations.erase(eqiters[row]);
+    eqiters[row] = equations.emplace(pendingEqKey[row], row).first;
+  }
+  pendingEqReinsert.clear();
+}
+
+void Presolver::buildColPairIndex() {
+  // Counting sort of the pair positions by member column: each list is
+  // walked in order, so every column's positions come out ascending.  A pair
+  // whose two members are the same column is listed once.
+  const HighsInt numCol = model->num_col_;
+  const auto& pairs = model->bilevel_.pairs;
+  const auto& rowPairs = model->bilevel_.row_pairs;
+  auto inRange = [&](HighsInt c) { return c >= 0 && c < numCol; };
+  colPairStart.assign(numCol + 1, 0);
+  for (const auto& pr : pairs) {
+    if (inRange(pr.first)) ++colPairStart[pr.first + 1];
+    if (pr.second != pr.first && inRange(pr.second))
+      ++colPairStart[pr.second + 1];
+  }
+  for (HighsInt c = 0; c < numCol; ++c) colPairStart[c + 1] += colPairStart[c];
+  colPairIndex.resize(colPairStart[numCol]);
+  std::vector<HighsInt> next(colPairStart.begin(), colPairStart.end() - 1);
+  for (HighsInt k = 0; k < (HighsInt)pairs.size(); ++k) {
+    const auto& pr = pairs[k];
+    if (inRange(pr.first)) colPairIndex[next[pr.first]++] = k;
+    if (pr.second != pr.first && inRange(pr.second))
+      colPairIndex[next[pr.second]++] = k;
+  }
+  colRowPairCount.assign(numCol, 0);
+  for (const auto& pr : rowPairs)
+    if (inRange(pr.second)) ++colRowPairCount[pr.second];
+  colPairIndexValid = true;
+}
+
+// The dualFixing exemption under complementarity (see there): a column that
+// is no pair member and appears in no pair row.
+bool Presolver::complDualFixExempt(HighsInt col) const {
+  if (!options->bilevel_presolve_compl_dual_fixing || isComplMember(col))
+    return false;
+  for (HighsInt pos = colhead[col]; pos != -1; pos = Anext[pos])
+    if (isComplRow(Arow[pos])) return false;
+  return true;
+}
+
+Presolver::Result Presolver::checkLoopTimeLimit(size_t iteration,
+                                                size_t interval,
+                                                const char* loop) {
+  assert(interval > 0 && (interval & (interval - 1)) == 0);
+  if ((iteration & (interval - 1)) != 0) return Result::kOk;
+  if (checkTimeLimit() == Result::kOk) return Result::kOk;
+  highsLogDev(options->log_options, HighsLogType::kInfo,
+              "Presolve stopped at the time limit in %s\n", loop);
+  return Result::kStopped;
 }
 
 }  // namespace presolve

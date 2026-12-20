@@ -5,13 +5,13 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of Highs written for Beers: the bilevel annotations of the model
+// Members of Highs for the bilevel annotations of the model
 // (complementarity pairs, strong-duality template and capacity bound,
 // follower objective and free duals, preparation time, driver model) and
 // the MIP heuristic hook; and the remap of the annotations through a column
-// or row deletion (beers/lp_data/BilevelAnnotationDeletion.h).  The forked
-// beers/lp_data/Highs.cpp and HighsInterface.cpp keep the upstream
-// members.
+// or row deletion (beers/lp_data/BilevelAnnotationDeletion.h).  The other
+// members of Highs are in beers/lp_data/Highs.cpp, HighsInterface.cpp and
+// HighsResolve.cpp.
 #include "beers/lp_data/Highs.h"
 
 #include <cmath>
@@ -59,7 +59,7 @@ HighsStatus Highs::addComplementarityPair(HighsInt s_col, HighsInt lam_col,
   // Snap a negligible reference bound to exactly zero: the residual differs
   // by <= 1e-12 (far below any feasibility tolerance), and every consumer
   // that special-cases bound-aware pairs tests `at_upper || bound_val != 0`
-  // -- a 1e-13 lower bound must not flip a semantically-historic pair into
+  // -- a 1e-13 lower bound must not flip a pair at bound 0 into
   // the bound-aware regime (which quarantines restarts and globalization).
   if (std::fabs(s_bound) <= 1e-12) s_bound = 0.0;
   // Pairs on integer columns are not supported: integer-only presolve

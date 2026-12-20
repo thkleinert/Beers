@@ -25,7 +25,7 @@
 #include "lp_data/HConst.h"
 #include "beers/lp_data/HighsLp.h"
 #include "beers/bnb/LpRelaxation.h"
-#include "mip/HighsDomainChange.h"
+#include "beers/bnb/DomainChange.h"
 #include "util/HighsInt.h"
 
 class VariableDomain;
@@ -55,7 +55,7 @@ struct ProbeProof {
 // root closure and doubles as the workers' cancel flag.
 struct ProbeShare {
   std::mutex m;
-  std::vector<HighsDomainChange> decisions;
+  std::vector<DomainChange> decisions;
   std::atomic<bool> proved{false};
   // Pass-level effort gates.  A parallel pass lasts as long as its slowest
   // worker, so one worker stopping alone saves no wall time and only drops
@@ -204,7 +204,7 @@ class ProbePass {
   ProbePass(BranchAndBoundData& mipdata, VariableDomain& dom,
             LpRelaxation* lp, double cutoff,
             const std::vector<size_t>& order, size_t stall_limit,
-            std::atomic<bool>& cancel, std::vector<HighsDomainChange>& out,
+            std::atomic<bool>& cancel, std::vector<DomainChange>& out,
             const ProbePassConfig& config, const ProbePassOutputs& outputs);
   bool run();
 
@@ -272,16 +272,16 @@ class ProbePass {
   bool pickNextColumnPair(size_t& i);
   void scanColumnPairs();
   void scanRowPairs();
-  double evalSide(const HighsDomainChange& force, bool lp_allowed = true);
+  double evalSide(const DomainChange& force, bool lp_allowed = true);
   void resolveBaseIfDue(bool lp_allowed);
-  double solveForcedSide(const HighsDomainChange& force);
+  double solveForcedSide(const DomainChange& force);
   void updateCapoutPause(LpRelaxation::Status st, double capout_e0);
   void backtrackForce(bool lp_allowed);
   void recordSideA(double zA, bool doB);
   void recordSideB();
 
   // --- Decisions: own, from the peers, and by reduced cost.
-  void applyDecision(const HighsDomainChange& side);
+  void applyDecision(const DomainChange& side);
   void drainPeerDecisions();
   void harvestPairDecision(bool rA, bool rB);
   void redcostFix(const std::vector<LpBasisStatus>& cst,
@@ -328,7 +328,7 @@ class ProbePass {
   const std::vector<size_t>& order;
   const size_t stall_limit;
   std::atomic<bool>& cancel;
-  std::vector<HighsDomainChange>& out;
+  std::vector<DomainChange>& out;
   const ProbePassConfig& config;
   const ProbePassOutputs& outputs;
 
@@ -375,8 +375,8 @@ class ProbePass {
   // Futility-gate effort meter (used by futileAbort). Deterministic by
   // default: elapsed effort is denominated in the probe LP's synthetic ticks
   // converted at det_ticks_per_sec(), so the abort point is a fixed amount of
-  // WORK (BEERS_DETERMINISTIC=0 restores wall clock).  Default 30
-  // effort-seconds, set by calibration 2026-08-06.
+  // WORK (BEERS_DETERMINISTIC=0 selects wall clock).  Default 30
+  // effort-seconds, set by calibration.
   // (calibration + neos futility analysis: docs/compl_probe.md)
   const double futility_secs;
   bool futility_det = false;
@@ -430,8 +430,8 @@ class ProbePass {
   bool last_lp_genuine = false;          // see lpGenuineOptimal
   LpRelaxation::Status last_lp_status = LpRelaxation::Status::kNotSet;
 
-  // --- Effort-aware dead-tail abort (kProbeTailMin / kProbeTailFrac,
-  // experiment 2026-09-11).  The yield-stall counts MISSES and is blind to
+  // --- Effort-aware dead-tail abort (kProbeTailMin / kProbeTailFrac).
+  // The yield-stall counts MISSES and is blind to
   // what a miss costs: on nw04-0.100000 the 4 fixings land in the first ~20
   // evals and the 320-miss floor then burns 29 s of 90 ms solves.  This
   // bounds the effort since the last decision (own or peer) by
@@ -447,7 +447,7 @@ class ProbePass {
   // rather than inheriting the column loop's total, dead tail included).
   double tail_loop_start = 0.0;
 
-  // --- Cap-out fallback (kProbeCapout, experiment 2026-09-11).  On
+  // --- Cap-out fallback (kProbeCapout).  On
   // co-100_0_100 (26k rows, 3.0M nz) EVERY forced solve ground to the
   // 1000-iteration cap: 51 solves, ~2 s each, 100 s of a 120 s run, z=-inf
   // throughout, while all 50 decisions came from propagation.  A limited-out
@@ -537,7 +537,7 @@ class ProbePass {
 
   // --- Decision bus of the parallel pass: drain position and scratch.
   size_t share_cursor = 0;
-  std::vector<HighsDomainChange> share_fresh;
+  std::vector<DomainChange> share_fresh;
   bool seen_peer_decision = false;  // a parallel peer found a fixing
 
   // --- Per-side explore-then-commit (always on): each

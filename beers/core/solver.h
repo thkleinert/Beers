@@ -15,7 +15,7 @@
 #include <vector>
 
 #include <beers/core/status_codes.hpp>
-#include <beers/core/options.hpp>
+#include <beers/lp_data/BeersOptions.h>
 #include <beers/padm/relaxation_mode.h>
 
 namespace beers
@@ -39,7 +39,7 @@ namespace beers
      * Lower-level presolve
      * --------------------
      * Before the KKT reformulation is built, a follower-only presolve
-     * (LLPresolve, beers/core/ll_presolve.hpp) applies C1.a duality
+     * (LLPresolve, beers/core/ll_presolve.h) applies C1.a duality
      * fixing, C1.b interval-FBBT dead/forced rows + bound releases, C1.c
      * elastic-chain lambda pins.  (C3, the lambda-ub FBBT on the dual
      * columns, runs in Presolver's complementarity tighten.)
@@ -56,7 +56,11 @@ namespace beers
     {
     public:
       using Problem = KktReformulation;
-      using Options = core::Options;
+      // The run's settings: the registered options, set through
+      // BeersOptions::setOptionValue (its settings history is what the
+      // solve reads; solver_options.md, "The options object").  A solve
+      // that sets neither runs on one thread with a time limit of 3600 s.
+      using Options = BeersOptions;
 
       // The types of KktReformulation::Real, ::Index and ::Count
       // (checked in solver.cpp).
@@ -73,6 +77,9 @@ namespace beers
       Solver() = delete;
       Solver(const Solver&) = delete;
 
+      // Throws std::invalid_argument for a usage error (usage_error): a
+      // refused setting, an option written directly instead of through
+      // setOptionValue, or a setting the run cannot take.
       void
       solve(const Options& options);
 
@@ -126,8 +133,7 @@ namespace beers
       build_reformulation(const Options& options,
                   std::vector<std::pair<std::string, Real>>& prep_phases);
 
-      // Phase 2: -R / lazy-SD / SD-exact cut configuration + strategy-value
-      // root cuts.
+      // Phase 2: strategy-value root cuts.
       void
       add_root_cuts(const Options& options,
                      std::vector<std::pair<std::string, Real>>& prep_phases);
@@ -160,13 +166,20 @@ namespace beers
       // until SIGKILL). Everything below it in the log (structure report,
       // presolve, tree, solving report) comes from HiGHS internals.
       // ------------------------------------------------------------------
+      // `preset_label` names the --preset the run started from ("" for
+      // none), with " (overridden: ...)" for the names the command line set
+      // again.
       static void
-      print_config_banner(const Options& options, RelaxationMode relaxation);
+      print_config_banner(const Options& options, RelaxationMode relaxation,
+                          const std::string& preset_label = "");
 
-      // A usage error in the option settings ("" if none): a setting HiGHS
-      // rejects (an unknown name, a bad bool, a mask out of range), or an
-      // explicit `on` of a parallel feature control in a run with one
-      // thread.  The app checks it before the banner; solve() throws it.
+      // A usage error in the option settings ("" if none): every setting
+      // the options refused (an unknown name, a refused value, a NaN), in
+      // the command line's wording, an option whose value no
+      // setOptionValue call set (a field written directly), an infinite
+      // follower budget, or an explicit `on` of a parallel feature control
+      // in a run with one thread.  The app checks it before the banner;
+      // solve() throws it.
       static std::string
       usage_error(const Options& options);
 

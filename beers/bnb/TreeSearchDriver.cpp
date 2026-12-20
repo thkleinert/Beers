@@ -65,7 +65,8 @@ void TreeSearchDriver::runTask(F&& f, highs::parallel::TaskGroup& tg,
 // stays inf so the serial phase does full plunges.  Once every worker
 // exists, the per-dive node limit doubles until it exceeds 100, which
 // restores full plunges (nodeLim = inf).  `parallelArmed` is invoked lazily,
-// exactly as the old inline short-circuit did (it latches internally).
+// only when nodeLim is inf and workers are still missing (it latches
+// internally).
 template <typename ArmedFn>
 static void updateWorkerRampUp(HighsInt& nodeLim, const HighsInt num_workers,
                                const HighsInt max_num_workers,
@@ -317,7 +318,7 @@ void TreeSearchDriver::syncGlobalDomain(std::vector<HighsInt>& indices) {
     for (const HighsInt i : indices) {
       TreeWorker& worker = mipdata_->workers[i];
       const auto& domchgstack = worker.getGlobalDomain().getDomainChangeStack();
-      for (const HighsDomainChange& domchg : domchgstack) {
+      for (const DomainChange& domchg : domchgstack) {
         // Complementarity propagation pushes ROW-bound entries (isRow) whose
         // .column is a row index: compare against the global domain's ROW
         // bounds for those (changeBound itself is already isRow-aware).
@@ -338,7 +339,7 @@ void TreeSearchDriver::syncGlobalDomain(std::vector<HighsInt>& indices) {
 }
 void TreeSearchDriver::doResetWorkerDomain(HighsInt i) {
     TreeWorker& worker = mipdata_->workers[i];
-    for (const HighsDomainChange& domchg :
+    for (const DomainChange& domchg :
          mipdata_->getDomain().getDomainChangeStack()) {
       worker.getGlobalDomain().changeBound(domchg,
                                            VariableDomain::Reason::unspecified());
@@ -352,7 +353,7 @@ void TreeSearchDriver::doResetWorkerDomain(HighsInt i) {
     }
 #endif
     worker.getGlobalDomain().setDomainChangeStack(
-        std::vector<HighsDomainChange>());
+        std::vector<DomainChange>());
     // Warning: Resetting local domain cannot be done in parallel (changes
     // propagationDomains of main pool)
     worker.search_ptr_->resetLocalDomain();
@@ -376,7 +377,7 @@ void TreeSearchDriver::resetGlobalDomain(bool force, bool resetWorkers) {
         mipdata_->implications.cleanupVarbounds(col);
 
       mipdata_->getDomain().setDomainChangeStack(
-          std::vector<HighsDomainChange>());
+          std::vector<DomainChange>());
       if (!mipdata_->hasMultipleWorkers())
         master_worker.search_ptr_->resetLocalDomain();
       mipdata_->getDomain().clearChangedCols();
@@ -889,7 +890,7 @@ bool TreeSearchDriver::run() {
   // Frontier gate for the asynchronous loop: ramp only once the serial
   // search has opened at least async_min_open nodes (8 per thread).  Until
   // then the loop below IS the -j 1 search
-  // (one worker, full plunges).  Measured 2026-09-22 without the gate: trees
+  // (one worker, full plunges).  Measured without the gate: trees
   // the serial search closes in 100-400 nodes by finding one incumbent early
   // (xuLarge1000-1, air04-0.1) grew 1.6-2.7x under four workers diving in
   // four subtrees before that incumbent appeared -- xu1000 4.6 s -> 6.1 s.

@@ -81,9 +81,7 @@ namespace beers
     /// throws std::runtime_error when `strict`, else it is skipped (the
     /// banner path: usage_error() reports it).
     TreeScheduling
-    apply_run_options(Highs& highs,
-                      const std::vector<std::pair<std::string, std::string>>&
-                        highs_options,
+    apply_run_options(Highs& highs, const std::vector<OptionSetting>& settings,
                       bool strict);
 
     struct KktView;
@@ -207,7 +205,7 @@ namespace beers
       // at every KKT dual holds at the shifted one, which is itself a KKT
       // dual), so the audit only counts the pins whose witness ub is
       // REPRESENTATIVE-valid -- i.e. supplied by the closed form
-      // (lambda_bound_derivation.hpp, "SOME optimal dual satisfies it") and
+      // (lambda_bound_derivation.h, "SOME optimal dual satisfies it") and
       // not undercut by a globally valid source.  For those it also counts
       // the two configurations in which the composition proof fails:
       // lb_j == ub_j (both bound duals may be positive at once, so the
@@ -287,7 +285,7 @@ namespace beers
       void
       declare_linking_binary(const sd_exact::LinkingBinarity& binarity);
 
-      // Lower-level presolve results (stats printing lives in solver.hpp,
+      // Lower-level presolve results (stats printing lives in solver.h,
       // next to report_structure()).
       const LLPresolve& ll_presolve() const { return ll_presolve_; }
       const ULPresolve& ul_presolve() const { return ul_presolve_; }
@@ -317,7 +315,7 @@ namespace beers
       void publish_follower_objective();
 
       // ---------------------------------------------------------------------
-      // Strategy-value root cuts (family-structural; see strategy_cuts.hpp).
+      // Strategy-value root cuts (family-structural; see strategy_cuts.h).
       //
       // Strict structural detection of the consensus-interdiction (KNP
       // tree-*) family, then a Kelley closure loop on a fresh HPR LP whose
@@ -333,7 +331,7 @@ namespace beers
                                    Real wall_cap = kHighsInf);
 
       // ---------------------------------------------------------------------
-      // Strong-duality valid inequality: the -R root-aggregation template
+      // Strong-duality valid inequality: the root-aggregation template
       // ---------------------------------------------------------------------
 
       // Base linear form of the SD row:
@@ -342,8 +340,7 @@ namespace beers
       void
       build_sd_base_form(IndexVector& base_idx, RealVector& base_val);
 
-      // Root-aggregation mode (the ONLY -R semantics; the former static
-      // z-block and the pre-presolve aggregate-and-drop mode are deleted):
+      // Root-aggregation mode (the root SD aggregation, bilevel_sd_root_block):
       // install the mapped SD template as PURE BOOKKEEPING -- no z column,
       // no lin_sd row, no overestimator touches model_.  remapSdTemplate
       // pushes the forms through the affine postsolve map, and
@@ -364,17 +361,12 @@ namespace beers
       // First pass of prepare_sd_corners: max(C_i x) as an INTERVAL bound
       // over the model's committed column box.  Zero LPs.
       //
-      // This used to be an OBBT sweep -- one bound LP per lower-level row
-      // over a dedicated presolved HPR separation model, thread-chunked.
-      // The box reading replaced it in 2026-08 (first opt-in, then the
-      // default); the sweep lost on every axis measured (nodes,
-      // tree time with setup excluded, wall time, completion rate --
-      // hard-killed on 140/434 vs 9) and on SOUNDNESS, proving an invalid
-      // optimum on general30-30-30-20-20-9.  The sweep and its separation
-      // models are deleted (2026-09), so the box reading is unconditional.
-      // (the box bounds are
-      // only ever LOOSER than OBBT's, so every facet built from them stays
-      // valid)
+      // An OBBT sweep (one bound LP per lower-level row over a presolved
+      // HPR separation model) measured worse on every axis (nodes, tree
+      // time, wall time, completion rate: hard-killed on 140/434 vs 9) and
+      // proved an invalid optimum on general30-30-30-20-20-9.  The box
+      // bounds are only ever LOOSER than OBBT's, so every facet built from
+      // them stays valid.
       void
       first_oes_cix_plus_pass(Index n_ll);
 
@@ -400,26 +392,24 @@ namespace beers
       void
       prepare_sd_corners();
 
+      // Turns the model's output on or off and applies `settings` in
+      // order (strict: a refused setting throws), with the derived thread
+      // count and tree switch of apply_run_options: the run's settings as
+      // the solver resolved them.
       void
-      configure(Count threads, bool output,
-                const std::string& presolve = "choose",
-                int random_seed = 0,
-                const std::vector<std::pair<std::string, std::string>>&
-                  highs_options = {});
+      configure(bool output, const std::vector<OptionSetting>& settings);
 
-      // Opens the run's log file (the last log_file of `highs_options`) on
+      // Opens the run's log file (the last log_file of `settings`) on
       // the model's solver object at the start of a solve, so the run log
       // of the Beers layers reaches it from there on (Solver::solve); the
       // model writes nothing to it before configure() turns its output on,
       // and configure() sets the same file again, which keeps it open.
-      void open_log_file(const std::vector<std::pair<std::string,
-                                                     std::string>>&
-                           highs_options);
+      void open_log_file(const std::vector<OptionSetting>& settings);
 
       // Accessors
       const InstanceData& instance_data()  const { return data_; }
       // Structural leader-integrality certificate; the logic lives in
-      // core/sd_exact_row.hpp, this forwarder supplies the consensus cache.
+      // core/sd_exact_row.h, this forwarder supplies the consensus cache.
       bool leader_binarization_certified();
       RelaxationMode        relaxation_mode() const { return relaxation_mode_; }
       // Read-only view of the built KKT model (columns, rows, bilevel_
@@ -430,7 +420,7 @@ namespace beers
       // or row pairs).  When ll_presolve fully resolves the lower level, ALL
       // pairs are removed and HiGHS solves model_ as a plain LP -- which emits
       // HiGHS's LP report, NOT the bilevel "Solving report"; the solver then
-      // synthesizes one (see solver.hpp run_native_bnb).  Query BEFORE run_mip:
+      // synthesizes one (see solver.h run_native_bnb).  Query BEFORE run_mip:
       // HiGHS presolve may clear the pairs during the solve.
       bool model_has_pairs() const;
 
@@ -482,7 +472,7 @@ namespace beers
       //  * Variable lower bounds with lb == 0 are registered directly as
       //    (y_j, lambda_lb_j); nonzero lb and upper bounds use an explicit
       //    slack column plus its defining row.
-      // All complementarity bound tightening now happens inside HiGHS presolve
+      // All complementarity bound tightening happens inside presolve
       // (Presolver::complementarityBoundTighten); there is no outer presolve.
       void
       add_complementarity_pairs();
@@ -501,7 +491,7 @@ namespace beers
       // function instead of four calls in build_model:
       //
       //  1. EVERY writer here precedes add_complementarity_pairs() -- by
-      //     construction now, since the columns are created with the final
+      //     construction, since the columns are created with the final
       //     boxes.  A dual column whose ub lands at <= 1e-8 makes its pair
       //     trivially satisfied, and registration SKIPS it -- the pair is
       //     never created (Delta k).  Committed afterwards the pair would
@@ -513,8 +503,8 @@ namespace beers
       //     its validity class from the table.
       //
       // Each writer is one line in the body, so dropping a source is a
-      // one-line change (C3, the stationarity FBBT, left this way for
-      // Presolver::complementarityBoundTighten).
+      // one-line change.  C3, the stationarity FBBT, is not a writer here:
+      // it runs in Presolver::complementarityBoundTighten.
       //
       // PRIVATE, and not idempotent, deliberately: both exist to own an
       // ordering, so a second call would violate it silently -- in
@@ -525,10 +515,7 @@ namespace beers
       // The consumers are still pre-run -- the SD corners and template
       // facets, and the heuristics' dual spaces, all read these bounds off
       // the built model before Highs::run().  (open items: the backlog in
-      // docs/ll_presolve_spec.md, section 8; the rest of the extension list
-      // of the old architecture_flow.html went to the backlogs of
-      // sd_architecture.md, compl_probe.md and branching_policies.md,
-      // issue #106)
+      // docs/ll_presolve_spec.md, section 8)
       // ---------------------------------------------------------------------
       void
       derive_dual_facts();
@@ -564,13 +551,14 @@ namespace beers
       // Wall time of the constructor (instance parsing); charged to the
       // "instance load" preparation phase by the solver's timing report.
       double construction_time_ = 0.0;
-      // Per-LL-row corner data for the -R root-aggregation template, read
+      // Per-LL-row corner data for the root-aggregation template, read
       // from model_'s committed column box: Cix+/-, lambda-/+ (infinity =
       // absent).
       RealVector vi_cix_plus_, vi_cix_minus_, vi_lam_lo_, vi_lam_hi_;
       InstanceData   data_;
-      // Lower-level presolve (spec C1): runs at the top of
-      // build_model(), owns the reduction records/stats consumed by the
+      // Lower-level presolve (spec C1): runs once, in
+      // run_bilevel_presolve() (called by the solver before build_model()
+      // and again at its top), owns the reduction records/stats consumed by the
       // solver's report and by add_complementarity_pairs' fixed-var query.
       LLPresolve     ll_presolve_;
       ULPresolve     ul_presolve_;

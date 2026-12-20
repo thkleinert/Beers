@@ -24,7 +24,7 @@
 #include "lp_data/HConst.h"
 #include "lp_data/HStruct.h"
 #include "beers/lp_data/HighsLp.h"
-#include "beers/lp_data/HighsOptions.h"
+#include "beers/lp_data/BeersOptions.h"
 #include "beers/bnb/BranchAndBound.h"
 #include "presolve/HPresolveAnalysis.h"
 #include "util/HighsCDouble.h"
@@ -43,7 +43,7 @@ class PostsolveStack;
 class Presolver {
   // pointer to model and options that where presolved
   HighsLp* model;
-  const HighsOptions* options;
+  const BeersOptions* options;
   HighsTimer* timer;
   BranchAndBound* mipsolver = nullptr;
   // The postsolve stack of the running presolve (set in run()), used to map
@@ -234,7 +234,7 @@ class Presolver {
   // original template-support cols that a transformColumn (scale/shift)
   // touched: a LATER merge on them composes the transform under the pair
   // rewrite's original-space substitution, which no pairwise identity
-  // rescues (review finding C1) -- veto, mirroring the map builder's
+  // rescues -- veto, mirroring the map builder's
   // pre-merge-transform guard.
   std::set<HighsInt> sdTplTransformedCol;
   // Build the veto index once (idempotent); shared by the merge veto and
@@ -587,7 +587,7 @@ class Presolver {
   // Residual-based twins for the PRIMAL side of a (possibly bound-aware)
   // pair: the residual is `first`'s distance from the pair's reference
   // bound (see HighsLp::ComplementarityPair), and these test that
-  // residual where the col-based twins test the value.  For a historic
+  // residual where the col-based twins test the value.  For a
   // lower-side pair with bound_val == 0 they reduce to the twins exactly.
   bool complPrimalSideResolved(
       const HighsLp::ComplementarityPair& pair) const;
@@ -629,10 +629,9 @@ class Presolver {
   // Named because the plain `isComplRow(row)` skip is NOT the same test and
   // is not interchangeable with it: this one still permits deletion once the
   // dual is fixed at 0, which is what keeps ordinary redundant-row removal
-  // working on solved pairs.  Getting that distinction wrong is not
-  // hypothetical -- backlog 1.3 was a row-deleting path that had NEITHER
-  // test, was wrongly refuted on a single-mode measurement, and turned out to
-  // remove 31 model relaxations under -r mip-lp once guarded.  Use this
+  // working on solved pairs.  A row-deleting path guarded by neither test
+  // relaxes the model: guarding one removed 31 model relaxations under
+  // -r mip-lp.  Use this
   // predicate at any new site that removes a row, so "which deleting paths
   // are guarded?" is one grep rather than an audit.
   bool complDeletionRelaxesModel(HighsInt row) const {
@@ -660,8 +659,8 @@ class Presolver {
   // the cuts is not shown safe (the dual reductions that dualReductionsBanned()
   // gates, the dominance cases of the parallel columns, the dual detection
   // of implied integers, the objective-based fixing of any column but
-  // an untransformed primal one, and, since issue #417, the C5 redundant-pair
-  // release in complRedundancyRelease).  The reductions valid for every feasible
+  // an untransformed primal one, and the C5 redundant-pair release in
+  // complRedundancyRelease, issue #417).  The reductions valid for every feasible
   // point and the lock-based fixing of untransformed primal columns stay.
   // Lifting for probing (mip_lifting_for_probing >= 0, off by default) is
   // neither switched off nor covered.  Proof, under the assumptions stated
@@ -747,7 +746,7 @@ class Presolver {
   void setMatrixEditLimit(double limit) { matrix_edit_limit_ = limit; }
 
   // for LP presolve
-  bool okSetInput(HighsLp& model_, const HighsOptions& options_,
+  bool okSetInput(HighsLp& model_, const BeersOptions& options_,
                   const HighsInt presolve_reduction_limit,
                   HighsTimer* timer = nullptr);
 

@@ -73,8 +73,7 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 |---|---|
 | `kkt_reformulation.h` | The public problem type `KktReformulation`: the constructor from the instance files and the relaxation mode, the relaxation gate, and the instance. It holds its `KktModel` by pointer. |
 | **`kkt_model.h`** | The centre of the solver (`KktModel`, internal, not installed). Builds the KKT LP relaxation from the instance, derives the dual-column facts the dual block is created with, registers the complementarity pairs, owns the SD template, and owns the solve: `run_mip()` is what reaches `Highs::run()`. Start here. |
-| `solver.h` | Thin driver (`Solver::solve`): sequences the phases, owns option plumbing and phase timing, and calls `KktModel::run_mip()`. Holds no model state of its own; owns the heuristic state through `SolverHeuristics`. |
-| `options.hpp` | Solver options struct (CLI-facing). |
+| `solver.h` | Thin driver (`Solver::solve`, taking the registered options `BeersOptions` with their settings history): sequences the phases, resolves the run's settings once, owns phase timing, and calls `KktModel::run_mip()`. Holds no model state of its own; owns the heuristic state through `SolverHeuristics`. |
 | `status_codes.hpp` | Exit statuses. |
 | **Presolve** | |
 | `ll_presolve.h` | Lower-level (follower) presolve: duality fixing, follower-row FBBT, the elastic chain, dominated bounds and empty-D duals. The reduction layer stock HiGHS presolve cannot reproduce, because it exploits *follower optimality*. Results land in the dual-facts table, not on a built model. Spec: [`docs/ll_presolve_spec.md`](docs/ll_presolve_spec.md). |
@@ -108,7 +107,7 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 | `heuristic_latches.h` | `HeuristicLatches`: which engines are on, which root passes and once-per-solve lanes have run, the node kill switch. |
 | `heuristic_results.h` | `HeuristicResults`: the root heuristics table, the live row of running engines, the injected row. |
 | `heuristic_engine_state.h` | The state each engine keeps between runs: `PadmState`, `GreedyState`, `RoundingState`, `DvsState`, `UserHeuristicState` (registered user heuristics and their services), plus `NodeCadence` and `ServiceThread`. |
-| `bilevel_heuristic.h` | **Public interface for user-defined heuristics**: derive from `BilevelHeuristic`, register with `Solver::add_heuristic` before `solve()`. A read-only call-scoped context (instance with minimize-convention helpers, KKT layout, LP seeds, search state, budget, `follower_response`) and a sink whose every submission goes through the solver's certification gate. Root slots `kFirst`/`kLast`, node dispatch, own per-call cap. `Options::builtin_root_heuristics(false)` (`--no-builtin-root-heur`) leaves only user and HiGHS heuristics at the root. Guide: [`docs/heuristics.md`](docs/heuristics.md#user-defined-heuristics-issue-3-2026-10); example: [`examples/bilevel_user_heuristic.cpp`](examples/bilevel_user_heuristic.cpp). |
+| `bilevel_heuristic.h` | **Public interface for user-defined heuristics**: derive from `BilevelHeuristic`, register with `Solver::add_heuristic` before `solve()`. A read-only call-scoped context (instance with minimize-convention helpers, KKT layout, LP seeds, search state, budget, `follower_response`) and a sink whose every submission goes through the solver's certification gate. Root slots `kFirst`/`kLast`, node dispatch, own per-call cap. The option `bilevel_root_heuristics=off` (`--no-builtin-root-heur`) leaves only user and HiGHS heuristics at the root. Guide: [`docs/heuristics.md`](docs/heuristics.md#user-defined-heuristics-issue-3-2026-10); example: [`examples/bilevel_user_heuristic.cpp`](examples/bilevel_user_heuristic.cpp). |
 | `sd_exact_row.h` | Who says the linking leader columns are binary, for the exact strong-duality rows: the per-column binarity answer (declared types, implied-binary certificate) and the gated-network facts. |
 
 ## `data/` — instance representation and model construction
@@ -177,20 +176,20 @@ includes; the library builds the `.cpp` files here as C++17, like `core/`, `data
 
 The complementarity machinery sits in the fork's own MIP-layer units under `bnb/` (the
 branch-and-bound layer) and `lp_iface/` here, and in the upstream files Beers owns under
-`bnb/`, `presolve/` and `lp_data/`. The member
-functions written for Beers of the forked node queue, search, separation, worker, debug solution, MIP
-solver, MIP solver data, domain and LP relaxation are defined in Beers files under `bnb/`
-(`NodeQueueMembers.cpp`, `SearchMembers.cpp`, `SeparationMembers.cpp`, `MipWorkerMembers.cpp`, `DebugSolMembers.cpp`,
-`MipSolverMembers.cpp`, `BranchAndBoundDataPairs.cpp`, `BranchAndBoundDataRestart.cpp`,
-`BranchAndBoundDataRoot.cpp`, `BranchAndBoundDataMemory.cpp`, `BranchAndBoundDataExternal.cpp`,
-`BranchAndBoundDataCertify.cpp`, `BranchAndBoundDataTreeSnapshot.cpp`, `BranchAndBoundDataProbe.cpp`,
-`BranchAndBoundDataRemap.cpp`, `RootPrimal.cpp`, `DomainMembers.cpp`, `LpRelaxationMembers.cpp`,
-`LpRelaxationFace.cpp`, `LpRelaxationRootRace.cpp`), and those of the forked presolve and
-postsolve stack under `presolve/` (`PresolveMembers.cpp`, `PresolveComplTighten.cpp`, `PresolveComplRelease.cpp`,
-`PresolveComplProbing.cpp`, `PresolveSdTemplateVeto.cpp`, `PostsolveAffineMap.cpp`), and
-those of the forked solver object under `lp_data/` (`SolverSimplexMembers.cpp`,
-`SolverBilevelMembers.cpp`); those forked files keep the
-upstream members and the calls. The table of the feature controls, from which the solver options register
+`bnb/`, `presolve/` and `lp_data/`. The classes of HiGHS origin under `bnb/` (the node
+queue, search, separation, worker, debug solution, MIP solver, MIP solver data, domain and LP
+relaxation) define their member functions, those written for Beers included, in their own source
+files and in files named after a concern beside them (`BranchAndBoundReport.cpp`,
+`BranchAndBoundDataPairs.cpp`, `BranchAndBoundDataRestart.cpp`, `BranchAndBoundDataRoot.cpp`,
+`BranchAndBoundDataMemory.cpp`, `BranchAndBoundDataExternal.cpp`, `BranchAndBoundDataCertify.cpp`,
+`BranchAndBoundDataTreeSnapshot.cpp`, `BranchAndBoundDataProbe.cpp`, `BranchAndBoundDataRemap.cpp`,
+`BranchAndBoundDataWork.cpp`, `RootPrimal.cpp`, `VariableDomainComplementarity.cpp`,
+`VariableDomainRows.cpp`, `LpRelaxationFace.cpp`, `LpRelaxationRootRace.cpp`). So do presolve
+and the postsolve stack under `presolve/` (`PresolveComplTighten.cpp`, `PresolveComplRelease.cpp`,
+`PresolveComplProbing.cpp` and `PresolveSdTemplateVeto.cpp` beside `Presolver.cpp`, with the
+header they share, `PresolverInternal.h`; `PostsolveAffineMap.cpp` beside `PostsolveStack.cpp`)
+and the solver object under `lp_data/` (`HighsResolve.cpp` and `HighsBilevel.cpp` beside
+`Highs.cpp` and `HighsInterface.cpp`). The table of the feature controls, from which the solver options register
 the `bilevel_*` option records, is `lp_data/FeatureControlTable.{h,cpp}`; the check of the environment at the solver object's entries and the other entry points is `lp_data/EnvironmentCheck.{h,cpp}`. The free Beers helpers that the forked MIP files call are declared in `bnb/SeparationHelpers.h`,
 `bnb/BranchAndBoundHelpers.h`, `bnb/RepairLp.h` (also the state of the certification repair LP) and `bnb/PropagationPreTests.h`. The Beers types and
 declarations that the forked headers need outside their classes are in `bnb/ComplementarityPairCheck.h`,
@@ -209,9 +208,9 @@ for it, it is here:
 
 | Concern | Files |
 |---|---|
-| **The annotations** that carry bilevel structure into the solver | `beers/lp_data/BilevelAnnotations.h` — `BilevelAnnotations`, held by `HighsLp` (`beers/lp_data/HighsLp.h`) as `bilevel_`; set on the solver object in `beers/lp_data/SolverBilevelMembers.cpp` |
-| **Complementarity presolve** | `beers/presolve/PresolveComplTighten.cpp` (bound tightening), `PresolveComplRelease.cpp` (pair releases), `PresolveComplProbing.cpp` (probing) — the `Presolver::compl*` routines, called from `beers/presolve/Presolver.cpp`; their state in `beers/presolve/ComplPresolveState.h`, their counters in `PresolveMembers.cpp`; the shared presolve timing in `beers/presolve/PresolveTiming.h` |
-| **Propagation and row-active branching** | `beers/bnb/VariableDomain.{h,cpp}`, `third_party/highs/highs/mip/HighsDomainChange.h`; complementarity propagation and row-bound changes in `beers/bnb/DomainMembers.cpp`, its queue of pairs to examine in `beers/bnb/ComplPropagationQueue.h` |
+| **The annotations** that carry bilevel structure into the solver | `beers/lp_data/BilevelAnnotations.h` — `BilevelAnnotations`, held by `HighsLp` (`beers/lp_data/HighsLp.h`) as `bilevel_`; set on the solver object in `beers/lp_data/HighsBilevel.cpp` |
+| **Complementarity presolve** | `beers/presolve/PresolveComplTighten.cpp` (bound tightening), `PresolveComplRelease.cpp` (pair releases), `PresolveComplProbing.cpp` (probing) — the `Presolver::compl*` routines, called from `beers/presolve/Presolver.cpp`; their state in `beers/presolve/ComplPresolveState.h`, their counters in `PresolveComplTighten.cpp`; the shared presolve timing in `beers/presolve/PresolveTiming.h` |
+| **Propagation and row-active branching** | `beers/bnb/VariableDomain.{h,cpp}`, `beers/bnb/DomainChange.h` (`DomainChange`); complementarity propagation in `beers/bnb/VariableDomainComplementarity.cpp`, row-bound changes and the row scans of propagation in `beers/bnb/VariableDomainRows.cpp`, its queue of pairs to examine in `beers/bnb/ComplPropagationQueue.h` |
 | **Pair branching** | `beers/bnb/ComplementarityBranching.{h,cpp}` — the engine step, the `ComplementarityBranchingPolicy` registry and the `ComplementarityBranchingPointStrategy` registry (`node` / `face` / `auto`, option `bilevel_complementarity_branching_point`; how to add either: [`docs/branching_policies.md`](docs/branching_policies.md)); `NodeSearch.cpp` only calls it; the face LP is `LpRelaxation::faceCanonicalPoint` |
 | **Cuts** | `beers/bnb/ComplementarityCuts`, `SdCapBoundCuts`, `SdRootAggregate`; the cut helpers `beers/bnb/CutSafety.{h,cpp}` and `CutSense.h` |
 | **Tree search** after the root | `beers/bnb/TreeSearchDriver.{h,cpp}` — `TreeSearchDriver`: the workers, the per-node steps, the synchronisation steps, the restart vote and the serial (barrier) loop; `beers/bnb/AsyncTreeSearch.{h,cpp}` — `AsyncTreeSearch`, the asynchronous tree of a model with complementarity pairs at two or more threads, with the threads statement of its members — see [`docs/parallel_tree_search.md`](docs/parallel_tree_search.md) |
@@ -262,7 +261,7 @@ briefs, plans and records of removed code are in [`docs/internal/`](docs/interna
 
 | Doc | Covers |
 |---|---|
-| [`presolve_paper_analysis.md`](docs/presolve_paper_analysis.md) | Kleinert–Manns–Schmidt–Weninger (EJCO 2021) mapped onto this solver: which bilevel presolve techniques carry over |
+| [`internal/presolve_paper_analysis.md`](docs/internal/presolve_paper_analysis.md) | A study of an earlier code state: Kleinert–Manns–Schmidt–Weninger (EJCO 2021) mapped onto that code; which of its techniques the solver has is in `ll_presolve_spec.md` |
 | [`lambda_bound_tightening.md`](docs/lambda_bound_tightening.md) | Finite λ bounds: the closed form, the oracle and the presolve tightenings |
 | [`propagation_hardening.md`](docs/propagation_hardening.md) | Soundness of complementarity propagation and presolve: audit findings, fixed bugs, rules for working on the code |
 
@@ -395,6 +394,10 @@ and `ctest -L beers_timing` select by them.
   feature switch is a solver option (`-o bilevel_*=...`, 54 of them), and so is the verbosity
   of a run (`bilevel_verbose`, `-V`); the solver reads 78 `BEERS_*` environment variables:
   10 settings (among them the determinism controls), 65 diagnostics and 3 test hooks.
-  Both are documented in `solver_options.md`. An unknown option name stops the run with an
-  error, and so does a `BEERS_*` environment variable the solver does not read (a misspelled
-  or retired name) or a value its kind does not accept.
+  Both are documented in `solver_options.md`. A program sets the options with
+  `setOptionValue(name, value)` on `Solver::Options` (the class `BeersOptions`; section "The options object") or the C
+  API's `beers_set_option`; a number given as text takes a decimal point whatever the
+  program's locale. An unknown option name stops the run with an error, for a program
+  too (the options remember a refused setting and the solve names it), and so does a
+  `BEERS_*` environment variable the solver does not read (a misspelled or retired name) or
+  a value its kind does not accept.

@@ -185,16 +185,16 @@ static DualSideVerdict dualSideRulesOut(const HighsLp& model, HighsInt i,
 
 // The pin of pair i: its primal member at the reference bound (the
 // primal-tight child of pair branching).
-static HighsDomainChange primalPin(const HighsLp& model, HighsInt i) {
+static DomainChange primalPin(const HighsLp& model, HighsInt i) {
   const auto& pairs = model.bilevel_.pairs;
   if (i < (HighsInt)pairs.size()) {
     const auto& p = pairs[i];
-    return HighsDomainChange(
+    return DomainChange(
         p.bound_val, p.first,
         p.at_upper ? HighsBoundType::kLower : HighsBoundType::kUpper);
   }
   const auto& p = model.bilevel_.row_pairs[i - pairs.size()];
-  return HighsDomainChange(
+  return DomainChange(
       p.bound_val, p.first,
       p.at_upper ? HighsBoundType::kLower : HighsBoundType::kUpper,
       /*isRow=*/true);
@@ -205,7 +205,7 @@ static HighsDomainChange primalPin(const HighsLp& model, HighsInt i) {
 // the node that set them (its stack extends theirs) and clears them
 // otherwise; returns whether it descends.
 static bool survivorPrepare(LambdaProbeWorker& worker, HighsInt np,
-                            const std::vector<HighsDomainChange>& stack) {
+                            const std::vector<DomainChange>& stack) {
   if (worker.surv_mark.size() != (size_t)np) {
     worker.surv_mark.assign(np, 0);
     worker.surv_marked.clear();
@@ -216,8 +216,8 @@ static bool survivorPrepare(LambdaProbeWorker& worker, HighsInt np,
       stack.size() >= worker.surv_stack.size()) {
     desc = true;
     for (size_t q = 0; q < worker.surv_stack.size(); ++q) {
-      const HighsDomainChange& a = worker.surv_stack[q];
-      const HighsDomainChange& b = stack[q];
+      const DomainChange& a = worker.surv_stack[q];
+      const DomainChange& b = stack[q];
       if (a.column != b.column || a.boundval != b.boundval ||
           a.boundtype != b.boundtype || a.isRow != b.isRow) {
         desc = false;
@@ -245,7 +245,7 @@ static bool survivorsCostly(const LambdaProbeWorker& worker) {
 static void survivorCommit(
     LambdaProbeWorker& worker,
     const std::vector<std::pair<HighsInt, uint8_t>>& next,
-    const std::vector<HighsDomainChange>& stack, bool infeasible) {
+    const std::vector<DomainChange>& stack, bool infeasible) {
   for (HighsInt i : worker.surv_marked) worker.surv_mark[i] = 0;
   worker.surv_marked.clear();
   if (infeasible) return;
@@ -273,7 +273,7 @@ HighsInt lambdaProbeNode(const LambdaProbe& probe, const PairModelView& view,
   const auto& stack = localdom.getDomainChangeStack();
   if (worker.last_pos == node_pos && node_pos > 0 &&
       node_pos <= (HighsInt)stack.size()) {
-    const HighsDomainChange& c = stack[node_pos - 1];
+    const DomainChange& c = stack[node_pos - 1];
     if (c.column == worker.last_chg.column &&
         c.boundval == worker.last_chg.boundval &&
         c.boundtype == worker.last_chg.boundtype &&
@@ -414,7 +414,7 @@ HighsInt lambdaProbeNode(const LambdaProbe& probe, const PairModelView& view,
   };
   // Tentatively apply chg, propagate, undo; true when the propagation proved
   // the domain infeasible.
-  auto refuted = [&](const HighsDomainChange& chg) {
+  auto refuted = [&](const DomainChange& chg) {
     localdom.changeBound(chg, VariableDomain::Reason::branching());
     if (!localdom.infeasible()) localdom.propagate();
     if (!localdom.infeasible() && deepNow()) {
@@ -480,7 +480,7 @@ HighsInt lambdaProbeNode(const LambdaProbe& probe, const PairModelView& view,
     } else {
       if (stats) stats->shallow.fetch_add(1, std::memory_order_relaxed);
       const bool ref =
-          refuted(HighsDomainChange(0.0, dc, HighsBoundType::kUpper));
+          refuted(DomainChange(0.0, dc, HighsBoundType::kUpper));
       if (ref) {
         ++tr_ref;
         if (stats) stats->refuted.fetch_add(1, std::memory_order_relaxed);
@@ -497,7 +497,7 @@ HighsInt lambdaProbeNode(const LambdaProbe& probe, const PairModelView& view,
   for (HighsInt i : topin) {
     if (localdom.infeasible()) break;
     // only a pin that tightens the local domain counts
-    const HighsDomainChange chg = primalPin(model, i);
+    const DomainChange chg = primalPin(model, i);
     const bool lower = chg.boundtype == HighsBoundType::kLower;
     const double cur = lower ? (chg.isRow ? localdom.row_lower_[chg.column]
                                           : localdom.col_lower_[chg.column])

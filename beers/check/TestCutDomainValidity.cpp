@@ -9,8 +9,8 @@
 // column could be substituted with different bounds in different rows of
 // the path.  issue-3171.mps has the minimum 42215.5250005.
 //
-// Part 3 (#3220): an equality clique left with one free member was removed
-// without fixing that member.  The clique table is driven directly: after
+// Part 3 (#3220): an equality clique left with one free member must not be
+// removed without fixing that member.  The clique table is driven directly: after
 // four members of x0 + ... + x4 = 1 are fixed to their inactive value, the
 // fifth must be fixed to its active value.
 //
@@ -23,8 +23,8 @@
 //
 // Part 6 (#3241, #3474, #3481): root reduced-cost lurking bounds on integer
 // columns with huge or infinite bounds: no stall, no cast outside the
-// HighsInt range, and the bounds stay in range.  Before the fix the call
-// with the upper bound 1e19 did not return.
+// HighsInt range, and the bounds stay in range.  Without these guards the
+// call with the upper bound 1e19 does not return.
 #include <cmath>
 #include <memory>
 #include <string>
@@ -206,7 +206,7 @@ void checkDuplicateSizeTwoCliques() {
   }
 }
 
-std::vector<std::pair<double, HighsDomainChange>> lurkingBounds(
+std::vector<std::pair<double, DomainChange>> lurkingBounds(
     double lower, double upper, double redcost) {
   HighsLp lp;
   lp.num_col_ = 1;

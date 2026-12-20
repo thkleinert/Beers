@@ -11,9 +11,9 @@
  * (BEERS_LP_NODE_LP_REPORT), one field list per line.
  *
  * Every line is "NAME key=value ...".  The keys are the ones the evaluation
- * parsers (report.py, the identity scripts) and the ctests read; a key is
- * written once, next to the value it prints.  Formats: counts %lld,
- * seconds %.6f, MB %.1f, giga-cycles and mem_s %.3f.
+ * repository's parsers (report.py, the identity scripts) and the ctests
+ * read; a key is written once, next to the value it prints.  Formats:
+ * counts %lld, seconds %.6f, MB %.1f, giga-cycles and mem_s %.3f.
  */
 #include <cstdarg>
 #include <cstdio>

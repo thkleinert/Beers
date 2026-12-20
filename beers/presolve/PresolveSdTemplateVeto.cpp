@@ -42,7 +42,7 @@
 #include "util/HighsSplay.h"
 #include "util/HighsUtils.h"
 #include "beers/presolve/PresolveTiming.h"
-#include "beers/presolve/PresolveMembers.h"
+#include "beers/presolve/PresolverInternal.h"
 
 using namespace beers::bnb;
 
@@ -120,7 +120,7 @@ bool Presolver::sdTemplateVetoesMerge(
   if (sdTplMergedSurvivor.count(oc) || sdTplMergedSurvivor.count(od)) {
     return true;
   }
-  // PRE-MERGE TRANSFORM rule (review finding C1): a member that a
+  // PRE-MERGE TRANSFORM rule: a member that a
   // transformColumn already scaled/shifted makes the pair unrescuable --
   // the rewrite's captured merged variable would live in transformed
   // space while the substitution uses original-space coefficients.

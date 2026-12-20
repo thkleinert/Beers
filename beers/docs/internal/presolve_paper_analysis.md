@@ -1,5 +1,14 @@
 # Presolve for the HiGHS LP-LP bilevel solver
 
+**A study of an earlier code state.** This gap analysis was written against an
+earlier code base. Its names, code pointers and the "what our solver builds"
+statements (for example the slack columns and the three pair kinds of §2.2)
+describe that state, not the present solver. The present design is specified
+in [ll_presolve_spec.md](../ll_presolve_spec.md) (the follower and
+complementarity presolve, and which of the techniques below the solver has)
+and [compl_probe.md](../compl_probe.md) (complementarity probing and its
+pair-safe guard).
+
 ### Carrying over, strengthening, and extending Kleinert, Manns, Schmidt & Weninger (2021)
 
 **Paper.** *Presolving Linear Bilevel Optimization Problems*, T. Kleinert, J. Manns, M. Schmidt,
@@ -7,10 +16,12 @@ D. Weninger. EURO Journal on Computational Optimization 9 (2021) 100020.
 Preprint: <https://optimization-online.org/2021/03/8286/> ·
 Journal: <https://www.sciencedirect.com/science/article/pii/S2192440621001477>
 
-**Scope of this document.** This analysis targets **only** the HiGHS-submodule LP-LP complementarity
-solver: the KKT reformulation built in `incl/highs_bilevel/` + `incl/util/model_builder.hpp`, solved
-by the native HiGHS complementarity branch-and-bound with Balas intersection cuts (see
-`docs/intersection_cuts.md`). It deliberately ignores the other bilevel backends in the repository.
+**Scope of this document.** This analysis targets the solver's KKT reformulation
+(`beers/core/kkt_model.*`, `beers/data/model_builder.*`), solved by the complementarity
+branch-and-bound with Balas intersection cuts (see `docs/intersection_cuts.md`). The code
+touch-points in sections 2.2, 4, 6 and 7 (`mps_aux_problem.hpp`, `incl/...`, line numbers) name the
+code the analysis was written against; the rules the solver implements, with their present code
+locations, are specified in [ll_presolve_spec.md](../ll_presolve_spec.md).
 
 **Companion doc.** Read alongside `docs/intersection_cuts.md`, which describes the cut machinery this
 report proposes to strengthen (see §5, E3).
@@ -36,12 +47,13 @@ report proposes to strengthen (see §5, E3).
 **Question 1 — can we carry techniques over?** Yes. Several of the paper's methods map cleanly onto
 our KKT/complementarity solver. The two with the highest payoff — **duality fixing** (Thm 2) and
 **bound moving** (Obs. 1 / §3.1) — are exactly the ones that reduce the number of complementarity
-pairs, which is the quantity that governs our branch-and-bound cost. Neither is currently done at the
-bilevel-model level. Duality fixing is nearly free to implement.
+pairs, which is the quantity that governs our branch-and-bound cost. The solver does duality fixing at
+the bilevel-model level (rule C1.a of [ll_presolve_spec.md](../ll_presolve_spec.md)); it does not move
+bounds to the leader.
 
 **Question 2 — can we strengthen / extend / invent?** Yes, and this is where our solver can go *past*
-the 2021 paper. The paper predates the complementarity-B&B-with-intersection-cuts machinery now living
-in our HiGHS fork. That machinery is the lever for several new techniques with no analogue in the
+the 2021 paper. The paper predates the complementarity-B&B-with-intersection-cuts machinery of the
+solver. That machinery is the lever for several new techniques with no analogue in the
 paper — notably **complementarity implication/conflict probing** (E2) and **dual OBBT to obtain finite
 λ bounds that unlock strengthened intersection cuts** (E3).
 
@@ -49,6 +61,18 @@ paper — notably **complementarity implication/conflict probing** (E2) and **du
 *rows and columns removed*. Our solver's search is a branch-and-bound over `k` complementarity pairs
 with worst-case cost `~2^k`. So for us the right currency is **complementarity pairs removed, `Δk`**.
 Every technique below is judged by that yardstick.
+
+**What the solver has of this analysis.** Duality fixing (§4.1) is rule C1.a of the follower presolve,
+and the never-tight special case of Theorem 3 (§4.6) is rule C1.b (dead rows, bound releases) plus
+the primal-direction rule of the complementarity presolve; bound releases drop the pair of a bound
+that can never be active, but no bound is moved to the leader (§4.2). Leader bounds are propagated by
+the upper-level presolve (`ul_presolve.h`, §4.3); there is no LP-based OBBT. Complementarity probing
+(E2) is `Presolver::complementarityProbing`. Finite λ bounds (E3) come from interval FBBT on the
+stationarity system (rule C3) and from closed forms, not from a dual OBBT LP
+([lambda_bound_tightening.md](../lambda_bound_tightening.md), "Why there is no lambda-OBBT LP"). The
+follower presolve reports `Δk` as `pairs_removed` (E6). Parallel rows and columns (§4.4, §4.5) are
+not built: they measured ≈0 relevance on the solver's families (ll_presolve_spec.md, section 7). The
+adaptive policy E1, reduced-cost duality fixing E4 and the tie handling E5 are not built.
 
 ---
 
@@ -121,12 +145,12 @@ is worst-case `2^k`. **`k` is the master cost driver.**
 
 | Layer | Where it acts | In the paper | In our code |
 |---|---|---|---|
-| **Model-level** | the bilevel model `(1)` *before* reformulation | the entire paper | **not yet done** |
+| **Model-level** | the bilevel model `(1)` *before* reformulation | the entire paper | follower presolve C1 ([ll_presolve_spec.md](../ll_presolve_spec.md)) and the upper-level presolve |
 | **Reformulation-level** | the complementarity system *after* KKT is built | — (paper predates it) | `Presolver::complementarityBoundTighten`, Phases 1 & 2 (both directions) |
 
 These compose: model-level reductions shrink `k` before the pairs exist; reformulation-level presolve
-then resolves the sides of the pairs that remain. **The paper lives entirely in the empty top row of
-this table** — that is the opportunity.
+then resolves the sides of the pairs that remain. **The paper lives entirely in the top row of this
+table.**
 
 Our current reformulation-level presolve, for reference:
 
@@ -134,28 +158,26 @@ Our current reformulation-level presolve, for reference:
   each LL row. If the slack `s_i` is provably `> 0` for all feasible points
   (`b_i − max activity(Cx+Dy) > ε`), the row can never be tight, so fix `λ_i = 0`. This resolves and
   removes that `CONSTRAINT` pair. It is a *safe, computable special case of Theorem 3* (see §4.6).
-- **Phase 2** (dual direction, in `Presolver::complementarityBoundTighten`): the intended mirror of
+- **Phase 2** (dual direction, in `Presolver::complementarityBoundTighten`): the mirror of
   Phase 1 — when `λ_i` is provably strictly positive, complementarity forces the complementary side to
   0, so a row pair is pinned active (`row_lower = row_upper = b_i`) and a column pair has its slack
-  fixed to its lower bound. **DISABLED by default (gated behind an environment switch, since removed): the
-  implementation is unsound as written.**
+  fixed to its lower bound (the `col-dual-pos` rule). The certificate is an implied bound freshly
+  computed from committed hard bounds (ll_presolve_spec.md, "Complementarity bound tightening:
+  motivating instances").
 
-  > **Why it is disabled (measured).** The trigger is `implColLower[λ_i] > ε`. `implColLower` is
-  > HiGHS's *implied/soft* column bound used for reasoning, **not** a committed global lower bound on
-  > `λ`, so hard-fixing the complementary primal side from it is invalid. Enabling Phase 2 turns
-  > *every* instance where it fires — the entire bmilplib family, and it acts on ~145 column pairs of
-  > `bmilplib_410_8` alone — from `Optimal` into **spurious `Infeasible`**. It is kept, gated off, for
-  > future work: a sound variant must gate on a *committed hard* bound (`col_lower_[λ_i] > ε`, which
-  > is safe but essentially never positive without finite `λ` bounds) or on derived finite `λ` bounds
-  > (E3). Phase 1 is unaffected and always on.
+  > **Why the soft implied bound is not a valid trigger (measured).** With the trigger
+  > `implColLower[λ_i] > ε` — `implColLower` is HiGHS's *implied/soft* column bound used for
+  > reasoning, **not** a committed global lower bound on `λ` — hard-fixing the complementary primal
+  > side is invalid. That trigger turns *every* instance where it fires — the entire bmilplib family,
+  > and it acts on ~145 column pairs of `bmilplib_410_8` alone — from `Optimal` into **spurious
+  > `Infeasible`**.
   >
-  > A now-retracted earlier version of this note claimed Phase 2 was "correct but empirically
-  > subsumed / byte-identical to baseline." That was a **measurement error**: the two comparison
-  > binaries dynamically linked the same `libhighs.so` (all presolve logic lives in the lib, not the
-  > solver binary), so the two presolve versions were never actually compared; and the `beers_` ctests
-  > pass on `Infeasible` (`check_kkt_bounds.py`), hiding the regression. The lesson — *rebuild and
-  > diff the library, and never let the test harness treat `Infeasible` as success* — is recorded in
-  > `docs/measured_negatives.md`.
+  > A comparison that reports such a change as "byte-identical to baseline" is a **measurement
+  > error** when the two binaries dynamically link the same `libhighs.so` (all presolve logic lives
+  > in the library, not the solver binary): the two presolve versions are never compared. The
+  > lesson: rebuild and diff the library, and never let the test harness treat `Infeasible` as
+  > success; `beers/check/check_kkt_bounds.py` fails an `Infeasible` claim against a known
+  > optimum.
 
 ---
 
@@ -176,7 +198,7 @@ optimum. The paper (Def. 1, and the discussion around Fig. 1) shows this **fails
   bound *tightening* applied directly to follower variables is unsafe — Fig. 1 in the paper shows the
   optimum moving when a lower-level bound is tightened.
 
-**Why our current presolve is safe.** `M_presolve_complementarity_pairs()` runs *after* the KKT
+**Why the complementarity presolve is safe.** `Presolver::complementarityBoundTighten` runs *after* the KKT
 conditions are already encoded. It never deletes a follower constraint on HPR-feasibility grounds; it
 only deduces which side of an already-present complementarity is forced. It therefore cannot violate
 IIC. **Any new model-level pass we add (§4, §5) must clear the same bar** — see the checklist in §8.
@@ -242,12 +264,12 @@ Per-technique verdict:
 
 | # | Technique (paper §) | Reduces `k`? | Already done by HiGHS? | Effort | Status |
 |---|---|---|---|---|---|
-| 4.1 | Duality fixing (Thm 2, §3.4) | **yes** (removes VAR_LB+VAR_UB pairs + column) | **No** — cols are compl. members (L7362 skip); HiGHS uses leader obj, not `f=dl` | low | missing |
-| 4.2 | Bound moving (Obs. 1, §3.1) | **yes** (removes a bound pair) | **No** — moving a bound *out of the follower* is a bilevel-model act HiGHS can't infer | medium | partial (Tier-1) |
+| 4.1 | Duality fixing (Thm 2, §3.4) | **yes** (removes VAR_LB+VAR_UB pairs + column) | **No** — cols are compl. members (L7362 skip); HiGHS uses leader obj, not `f=dl` | low | built (C1.a) |
+| 4.2 | Bound moving (Obs. 1, §3.1) | **yes** (removes a bound pair) | **No** — moving a bound *out of the follower* is a bilevel-model act HiGHS can't infer | medium | partial (Tier-1, C1.b bound releases) |
 | 4.3 | Leader bound strengthening (§3.1) | no (tightens LP / McCormick) | **Mostly yes** — leader vars are *not* compl. members, so HiGHS propagates them. Additive only for (a) full LP-based OBBT and (b) tightening *before* McCormick constants are baked in | medium | see 4.3 |
-| 4.4 | Parallel columns (§3.2) | **yes** (fewer LL vars ⇒ fewer bound pairs) | **No** for the follower block — masked by stationarity + skipped by L7362 | medium | missing |
-| 4.5 | Parallel rows (§3.3) | **yes** (fewer LL rows ⇒ fewer constraint pairs) | **No** for the follower block — slacks break parallelism | medium | missing |
-| 4.6 | Move inactive follower constr. → leader (Thm 3) | **yes** | Partial — Phase 1 is the safe computable special case | — | partial (Phase 1) |
+| 4.4 | Parallel columns (§3.2) | **yes** (fewer LL vars ⇒ fewer bound pairs) | **No** for the follower block — masked by stationarity + skipped by L7362 | medium | not built |
+| 4.5 | Parallel rows (§3.3) | **yes** (fewer LL rows ⇒ fewer constraint pairs) | **No** for the follower block — slacks break parallelism | medium | not built |
+| 4.6 | Move inactive follower constr. → leader (Thm 3) | **yes** | Partial — Phase 1 is the safe computable special case | — | partial (Phase 1, C1.b dead rows) |
 
 ### 4.1 Duality fixing (Theorem 2) — *lowest effort, safe, removes pairs*
 
@@ -444,24 +466,28 @@ artifact in its own right.
 
 ## 6. Implementation roadmap
 
-Ordered for compounding value and risk control:
+Ordered for compounding value and risk control. What the solver has of each step is stated at the
+end of the step.
 
 1. **Duality fixing (4.1 / E4).** Lowest effort, safe, removes pairs. Sign test over `Instance_Data.dl`
    and columns of `D`; fix the variable and skip its pairs in `add_complementarity_slacks()`
    (`mps_aux_problem.hpp:125`). **Use the `≤`-convention signs in §4.1, not the paper's.** Guard
-   `|dl_j| ≤ ε` (defer to E5). *First concrete PR.*
+   `|dl_j| ≤ ε` (defer to E5). *Built: rule C1.a.*
 2. **`Δk` instrumentation (E6).** Extend the complementarity-pair breakdown reporting
-   (its print gate was deleted 2026-09-11; re-add one)
    (`mps_aux_problem.hpp:255`) to log pairs removed per technique; surface in the compare scripts.
-   Do this second so every later change is measured.
+   Do this second so every later change is measured. *Built for the follower presolve: its report
+   prints the pairs removed.*
 3. **Bound moving (4.2) + leader/follower OBBT (4.3).** OBBT over `Ω`; move implied follower bounds to
-   the leader by extending the Tier-1 path and `M_original_ubs` bookkeeping.
+   the leader by extending the Tier-1 path and `M_original_ubs` bookkeeping. *Not built (no OBBT;
+   bound releases only).*
 4. **Complementarity probing (E2).** The novel centerpiece; reuse the Phase-1/2 propagators as the
-   probing kernel. Emit fixings + implications + conflict clauses.
+   probing kernel. Emit fixings + implications + conflict clauses. *Built as
+   `Presolver::complementarityProbing`.*
 5. **Dual OBBT for finite λ bounds (E3).** Pairs with the intersection-cut work in the fork; feed
-   `docs/intersection_cuts.md` strengthening.
+   `docs/intersection_cuts.md` strengthening. *Built without OBBT: interval FBBT (C3) and closed
+   forms.*
 6. **Parallel rows/columns (4.4/4.5)** and **optimistic tie handling (E5)** as follow-ups, gated by the
-   E1 "apply only if `Δk` improves" policy.
+   E1 "apply only if `Δk` improves" policy. *Not built.*
 
 Each step is independently shippable and independently measurable via step 2.
 
@@ -541,7 +567,11 @@ Instance_Data  ──►  LowerLevelPresolver  ──►  ReducedBilevelModel + 
                                      BilevelPostsolve.recover(solution)  ──► report / verification
 ```
 
-- **`LowerLevelPresolver`** (new, e.g. `incl/highs_bilevel/lower_level_presolve.hpp`): builds the
+The solver implements the pass differently: `LLPresolve` applies its reductions by bound pinning and
+pair-registration skipping on the instance data, with no reduced model and no postsolve
+(ll_presolve_spec.md, section 1). The layout below is the alternative it was compared with.
+
+- **`LowerLevelPresolver`** (proposed, e.g. `incl/highs_bilevel/lower_level_presolve.hpp`): builds the
   standalone follower model (§7.2, obj = `f` per §7.3), runs whitelisted detection, applies the policy
   table (§7.4), and emits a `ReducedBilevelModel` (removed cols/rows + a list of leader-side
   constraints to append) plus a `BilevelPostsolve` record.
@@ -559,7 +589,8 @@ for the parts that genuinely need an LP solver: the OBBT / redundancy certificat
 row or bound implied over `X`?"). This avoids the impedance mismatch of translating HiGHS's internal
 postsolve into our bookkeeping — the part most likely to be buggy.
 
-**Stage 2 — inside the main model: the deep reuse.** Add bilevel structure to `HighsModel` —
+**Stage 2 — inside the main model: the deep reuse** (not built; the bilevel annotations the solver
+has live in `HighsLp::bilevel_`, `beers/lp_data/BilevelAnnotations.h`). Add bilevel structure to `HighsModel` —
 `HighsBilevelData { follower_cols, follower_objective, lower_level_rows }`, mirroring the existing
 `complementarity_pairs_` member — add the `isLeaderVar` guard, and run a follower-objective-aware pass
 as the first phase of `Presolver`, reusing `dualFixing` / `detectParallelRowsAndCols` natively. This is
@@ -567,9 +598,8 @@ where reusing the implementations actually pays off.
 
 **Keep it additive and gated, not a hard fork.** Guard every bilevel reduction on
 `if (model->bilevel_.has_value())`. It costs nothing, it is the pattern the fork already uses for
-`complementarity_pairs_`, it preserves re-baselining against upstream HiGHS, and it matches commit
-`24134c7` ("only highs_bilevel_solver uses the fork"). The result is a full bilevel solver that still
-leaves vanilla HiGHS working.
+`complementarity_pairs_`, and it preserves re-baselining against upstream HiGHS. The result is a full
+bilevel solver that still leaves vanilla HiGHS working.
 
 ### 7.7 Tests to pin down first
 
@@ -636,55 +666,18 @@ statements are preserved in §9 for traceability.*
 
 ---
 
-# Migrated from source comments (2026-08-14)
+# Measurements kept beside the code
 
-# Staged: presolve paper analysis (from source comments)
+## Pure-leader column prevalence
 
-## Pure-leader column prevalence (from ul_presolve.h, file header)
+The code: `ul_presolve.h`.
 
 Measured prevalence of pure-leader columns on the curated set: ~28% of
 instances carry pure-leader columns, ~18% are >=50% pure-leader (e.g. the
 MIPLIB-split family, atlanta-ip_50_50 at 91%).
-# presolve_paper_analysis narrative moved from core presolve source comments
 
-## Pair-safe probing guard: OR30 catastrophe and mode history (from beers/presolve/Presolver.cpp, complementarityProbing)
+## Pair-safe probing guard: the OR30 measurement
 
-commitIntersection may pin a complementarity MEMBER at zero.  That RESOLVES
-the pair: releaseResolvedComplementarityPairs drops it, both members lose
-colComplMember protection, and the generic reductions then substitute away the
-KKT rows they live in.
-
-The deduction itself is sound -- it is the union of the two probe branches,
-and it does not cut off the optimum (verified on OR30x100-0.75_4.dat-0 and
-OR30x250-0.75_2.dat-50: after every restart presolve the model still admits
-the known optimum; no bound, row or pair is violated).  It is nevertheless
-catastrophic there.  With the derived lambda upper bounds in place
-(derive_and_apply_lambda_bounds, default on) the FIRST RESTART presolve
-resolves 100 of the 200 column pairs; the model goes 600 -> 400 cols /
-330 -> 230 rows / 300 -> 200 pairs, and the search then makes no progress at
-all:
-
-    OR30x100  dual 2193 after 1.45M nodes / 300s   vs  optimal, 2441 nodes, 0.7s
-    OR30x250  dual  745 after  834k nodes / 300s   vs  optimal, 12288 nodes, 7.4s
-
-(the "vs" column is the guard on).  Without the lambda bounds probing resolves
-nothing here and the instances solve, which is why the regression only shows
-up together with them.  Declining a valid tightening is always sound, so the
-guard is safe by construction.
-
-Mode history (the former pair-safety mode knob; mode 3 is the only
-rule since 2026-11-19):
-
-- 2 = decline only on RESTART presolve rounds -- that is where the damage was
-  measured, and the root pass has already banked its non-resolving
-  tightenings by then;
-- 1 = decline always -- also fixes the two instances but costs
-  weish10.dat-100 30960 -> 74138 nodes, hence not the default;
-- 0 = old behaviour.
-- 3 (default, mechanism-based, round-independent): decline a zero pin on a
-  member whose CURRENT upper bound is already FINITE.  Measured root cause:
-  what hurts is not the pin's strength but that ub=0 KILLS the pair -- it is
-  satisfied at every LP point, so it is never branched on and never yields a
-  complementarity cut again.  A member still carrying +inf is exempt: pinning
-  it is a genuine strengthening (weish10's single beneficial pin is exactly
-  that case, and mode 1 loses it).
+The measurement and the guard are specified in
+[compl_probe.md](../compl_probe.md), "Presolve complementarity probing: the
+pair-safe guard".

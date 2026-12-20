@@ -35,7 +35,7 @@ HighsStatus solveLpIpx(HighsLpSolverObject& solver_object) {
                     solver_object.ipx_work_);
 }
 
-HighsStatus solveLpIpx(const HighsOptions& options, HighsTimer& timer,
+HighsStatus solveLpIpx(const BeersOptions& options, HighsTimer& timer,
                        const HighsLp& lp, HighsBasis& highs_basis,
                        HighsSolution& highs_solution,
                        HighsModelStatus& model_status, HighsInfo& highs_info,
@@ -569,7 +569,7 @@ void fillInRhsAndConstraints(const HighsLp& lp, std::vector<double>& rhs,
   }
 }
 
-HighsStatus reportIpxSolveStatus(const HighsOptions& options,
+HighsStatus reportIpxSolveStatus(const BeersOptions& options,
                                  const ipx::Int solve_status,
                                  const ipx::Int error_flag) {
   if (solve_status == IPX_STATUS_solved) {
@@ -613,7 +613,7 @@ HighsStatus reportIpxSolveStatus(const HighsOptions& options,
   return HighsStatus::kError;
 }
 
-HighsStatus reportIpxIpmCrossoverStatus(const HighsOptions& options,
+HighsStatus reportIpxIpmCrossoverStatus(const BeersOptions& options,
                                         const ipx::Int status,
                                         const bool ipm_status) {
   std::string method_name;
@@ -680,7 +680,7 @@ HighsStatus reportIpxIpmCrossoverStatus(const HighsOptions& options,
   return HighsStatus::kError;
 }
 
-bool ipxStatusError(const bool status_error, const HighsOptions& options,
+bool ipxStatusError(const bool status_error, const BeersOptions& options,
                     const std::string& solver, const std::string& message,
                     const int value) {
   if (status_error) {
@@ -698,7 +698,7 @@ bool ipxStatusError(const bool status_error, const HighsOptions& options,
 }
 
 bool illegalIpxSolvedStatus(const ipx::Info& ipx_info,
-                            const HighsOptions& options) {
+                            const BeersOptions& options) {
   bool found_illegal_status = false;
   //========
   // For IPX
@@ -786,7 +786,7 @@ bool illegalIpxSolvedStatus(const ipx::Info& ipx_info,
 }
 
 bool illegalIpxStoppedIpmStatus(const ipx::Info& ipx_info,
-                                const HighsOptions& options) {
+                                const BeersOptions& options) {
   bool found_illegal_status = false;
   // Cannot stop and be optimal
   found_illegal_status =
@@ -828,7 +828,7 @@ bool illegalIpxStoppedIpmStatus(const ipx::Info& ipx_info,
 }
 
 bool illegalIpxStoppedCrossoverStatus(const ipx::Info& ipx_info,
-                                      const HighsOptions& options) {
+                                      const BeersOptions& options) {
   bool found_illegal_status = false;
   // Cannot stop and be optimal
   found_illegal_status =
@@ -882,7 +882,7 @@ bool illegalIpxStoppedCrossoverStatus(const ipx::Info& ipx_info,
   return found_illegal_status;
 }
 
-void reportIpmNoProgress(const HighsOptions& options,
+void reportIpmNoProgress(const BeersOptions& options,
                          const ipx::Info& ipx_info) {
   highsLogUser(options.log_options, HighsLogType::kWarning,
                "No progress: primal objective value       = %11.4g\n",
@@ -895,7 +895,7 @@ void reportIpmNoProgress(const HighsOptions& options,
                ipx_info.abs_dresidual);
 }
 
-void getHighsNonVertexSolution(const HighsOptions& options, const HighsLp& lp,
+void getHighsNonVertexSolution(const BeersOptions& options, const HighsLp& lp,
                                const ipx::Int num_col, const ipx::Int num_row,
                                const std::vector<double>& rhs,
                                const std::vector<char>& constraint_type,

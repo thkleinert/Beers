@@ -36,12 +36,11 @@ struct DebugSolution {
   // Activity of the debug solution on every row of the CURRENT model, so that
   // row-typed domain changes (the row-active complementarity branchings) can
   // be judged exactly like column ones.  Without it those changes could not be
-  // evaluated at all, which is why they used to be skipped wholesale -- and
-  // that in turn forced the hasRowChangeOnStack() amnesties that disabled this
-  // whole instrument for every node below the first row branch.
+  // evaluated at all and would have to be skipped wholesale, which would
+  // disable this whole instrument for every node below the first row branch.
   std::vector<double> debugSolRowActivity;
   bool debugSolActive;
-  std::unordered_map<const VariableDomain*, std::multiset<HighsDomainChange>>
+  std::unordered_map<const VariableDomain*, std::multiset<DomainChange>>
       conflictingBounds;
 
   DebugSolution(BranchAndBound& mipsolver);
@@ -63,11 +62,11 @@ struct DebugSolution {
   void registerDomain(const VariableDomain& domain);
 
   void boundChangeAdded(const VariableDomain& domain,
-                        const HighsDomainChange& domchg,
+                        const DomainChange& domchg,
                         bool branching = false);
 
   void boundChangeRemoved(const VariableDomain& domain,
-                          const HighsDomainChange& domchg);
+                          const DomainChange& domchg);
 
   void resetDomain(const VariableDomain& domain);
 
@@ -92,28 +91,27 @@ struct DebugSolution {
 
   void checkConflictReasonFrontier(
       const std::set<VariableDomain::ConflictSet::LocalDomChg>& reasonSideFrontier,
-      const std::vector<HighsDomainChange>& domchgstack) const;
+      const std::vector<DomainChange>& domchgstack) const;
 
   void checkConflictReconvergenceFrontier(
       const std::set<VariableDomain::ConflictSet::LocalDomChg>&
           reconvergenceFrontier,
       const VariableDomain::ConflictSet::LocalDomChg& reconvDomchgPos,
-      const std::vector<HighsDomainChange>& domchgstack) const;
+      const std::vector<DomainChange>& domchgstack) const;
 
   // Checks the conflict as it is actually STORED, which the frontier checks
   // above cannot: they run in computeCuts BEFORE HighsConflictPool rewrites
   // the bound values (the +-feastol weakening for continuous columns).  A
   // clause is valid only if the reference solution violates at least one of
   // its entries; if every entry is satisfied, the clause excludes the
-  // optimum.  Without this nothing in the codebase ever inspected a stored
-  // clause -- `grep debugSolution HighsConflictPool.cpp` had no hits.
+  // optimum.  Nothing else in the codebase inspects a stored clause.
   // numUnweakenedLeading: how many LEADING entries must be compared EXACTLY,
   // because flip() has already moved them by feastol (1 for a reconvergence
   // cut's flipped head, 0 otherwise).  Deliberately not phrased as "entries
   // the pool did not weaken": integral entries are not weakened either, yet
   // they still want the feastol slack, which matches
   // checkConflictReasonFrontier and absorbs rounding in a solution file.
-  void checkStoredConflict(const HighsDomainChange* entries, HighsInt len,
+  void checkStoredConflict(const DomainChange* entries, HighsInt len,
                            HighsInt numUnweakenedLeading = 0) const;
 };
 
@@ -133,10 +131,10 @@ struct DebugSolution {
 
   void registerDomain(const VariableDomain&) const {}
 
-  void boundChangeAdded(const VariableDomain&, const HighsDomainChange&,
+  void boundChangeAdded(const VariableDomain&, const DomainChange&,
                         bool = false) const {}
 
-  void boundChangeRemoved(const VariableDomain&, const HighsDomainChange&) const {}
+  void boundChangeRemoved(const VariableDomain&, const DomainChange&) const {}
 
   void resetDomain(const VariableDomain&) const {}
 
@@ -158,14 +156,14 @@ struct DebugSolution {
 
   void checkConflictReasonFrontier(
       const std::set<VariableDomain::ConflictSet::LocalDomChg>&,
-      const std::vector<HighsDomainChange>&) const {}
+      const std::vector<DomainChange>&) const {}
 
   void checkConflictReconvergenceFrontier(
       const std::set<VariableDomain::ConflictSet::LocalDomChg>&,
       const VariableDomain::ConflictSet::LocalDomChg&,
-      const std::vector<HighsDomainChange>&) const {}
+      const std::vector<DomainChange>&) const {}
 
-  void checkStoredConflict(const HighsDomainChange*, HighsInt,
+  void checkStoredConflict(const DomainChange*, HighsInt,
                            HighsInt = 0) const {}
 };
 #endif

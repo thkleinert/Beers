@@ -527,7 +527,8 @@ builds only; release builds call `wait_for` unchanged.
   driver set after the environment passthrough for raw HiGHS options was
   culled on 2026-09-11 (`af3c2e732`).  `-j N` alone sets `threads` only.  From
   2026-09-21 a driver flag set it at `-j N` (since 2026-11-19 the option
-  `bilevel_parallel_tree`, on by default at `-j >= 2` in wall mode); `--seed <n>` and
+  `bilevel_parallel_tree`, on by default at `-j >= 2`: in wall mode only until
+  2026-11-20, since then with either tick or wall budgets); `--seed <n>` and
   `-o k=v` were added alongside.
   The throughput numbers quoted below predate the cull and are
   **unreproduced** until re-measured through the flag.

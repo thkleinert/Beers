@@ -22,7 +22,6 @@
 #include "beers/lp_data/Highs.h"
 #include <beers/core/kkt_model.h>
 #include <beers/core/kkt_reformulation.h>
-#include <beers/core/options.hpp>
 #include <beers/core/solver.h>
 #include <beers/data/instance_loader.h>
 #include <beers/util/log_layout.hpp>
@@ -273,17 +272,22 @@ int beers_solve(BeersProblem* problem)
     clear_results(*problem);
     if (!problem->has_model) fail("no model was passed");
 
-    beers::core::Options options;
+    beers::core::Solver::Options options;
     // Without beers_set_time_limit the solve has no limit, written as 1e9
     // seconds; the option time_limit set by name wins over it (and may be
     // inf, which the solver handles like 1e9).
-    options.time_limit(std::min(problem->time_limit, 1e9))
-           .threads(problem->threads)
-           .verbose(problem->output);
-    if (!problem->output)
-      options.add_highs_option("output_flag", "false");
+    const OptionSource dedicated = OptionSource::kDedicated;
+    // A setting the options refuse fails the solve: the options remember
+    // it, and usage_error() names every one.
+    (void)options.setOptionValue(
+      "time_limit", std::min(problem->time_limit, 1e9), dedicated);
+    (void)options.setOptionValue("threads", HighsInt(problem->threads),
+                                 dedicated);
+    (void)options.setOptionValue("bilevel_verbose", problem->output,
+                                 dedicated);
+    if (!problem->output) (void)options.setOptionValue("output_flag", "false");
     for (const auto& [name, value] : problem->options)
-      options.add_highs_option(name, value);
+      (void)options.setOptionValue(name, value);
     const std::string usage_error = beers::core::Solver::usage_error(options);
     if (!usage_error.empty()) fail(usage_error);
 

@@ -30,7 +30,7 @@ class Highs;
 class HighsLpSolverObject;
 class HighsLp;
 class HighsInfo;
-class HighsOptions;
+class BeersOptions;
 class HighsTimer;
 struct HighsBasis;
 struct HighsCallback;
@@ -220,7 +220,7 @@ struct BeersSimplexClass {
 struct BeersSimplexObject {
   Highs& highs;
   const HighsLp& lp;
-  const HighsOptions& options;
+  const BeersOptions& options;
   HighsModelStatus& model_status;
   HighsSolution& solution;
   HighsBasis& basis;
@@ -250,7 +250,7 @@ enum BeersSimplexPart : uint8_t {
 struct BeersSimplexResolveState {
   Highs& highs;
   HighsLp& lp;
-  const HighsOptions& options;
+  const BeersOptions& options;
   HighsTimer& timer;
   HighsCallback& callback;
   HighsModelStatus& model_status;
@@ -270,7 +270,7 @@ struct BeersSimplexResolveState {
   // but solve the incumbent LP by simplex (with or without presolve and
   // a basis) and check the answer, so an implementation that solves it
   // by its own means, from its retained states or behind its own LP
-  // presolve, answers in its place (ownPathAdmissible). Implied by
+  // presolve, answers in its place (Highs::ownSimplexPathAdmissible). Implied by
   // direct_path_admissible.
   const bool own_path_admissible;
   // The request as the caller passed it, before the object completed its

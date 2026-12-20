@@ -16,7 +16,7 @@
 
 #include "lp_data/HighsCallback.h"
 
-class HighsOptions;
+class BeersOptions;
 
 const HighsInt kIoBufferSize = 1024;  // 65536;
 
@@ -102,7 +102,7 @@ void highsFprintfString(FILE* file, const HighsLogOptions& log_options_,
 void highsReportDevInfo(const HighsLogOptions* log_options,
                         const std::string& line);
 
-void highsOpenLogFile(HighsOptions& options, const std::string& log_file);
+void highsOpenLogFile(BeersOptions& options, const std::string& log_file);
 
 std::string highsFormatToString(const char* format, ...);
 

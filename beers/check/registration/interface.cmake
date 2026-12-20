@@ -169,6 +169,31 @@ if(UNIX)
              TIMEOUT 120)
 endif()
 
+# The settings history of the options object and how a solve reads it
+# (sources, refusals, copies, the direct-write refusal).
+beers_test_executable(beers-test-options-history TestOptionsHistory.cpp)
+beers_test(NAME beers_unit_options_history COMMAND beers-test-options-history)
+
+# Option text with a number is parsed in the classic locale: the same
+# results as atof there, and a decimal point under a comma-decimal C
+# locale (skipped when none is installed; CI generates de_DE.UTF-8).
+beers_test_executable(beers-test-option-text TestOptionText.cpp)
+beers_test(NAME beers_unit_option_text COMMAND beers-test-option-text classic)
+beers_test(NAME beers_unit_option_text_comma_locale
+  COMMAND beers-test-option-text comma
+  SKIP_RETURN_CODE 77)
+
+# The numbers of model, solution and auxiliary files are read and written in
+# the classic locale: the free and fixed MPS readers, the LP reader, the
+# solution file reader, the auxiliary file parser and the MPS, LP and
+# solution writers, under a comma-decimal C locale too (skipped when none
+# is installed; CI generates de_DE.UTF-8).
+beers_test_executable(beers-test-file-locale TestFileLocale.cpp)
+beers_test(NAME beers_unit_file_locale COMMAND beers-test-file-locale classic)
+beers_test(NAME beers_unit_file_locale_comma_locale
+  COMMAND beers-test-file-locale comma
+  SKIP_RETURN_CODE 77)
+
 # The feature controls (beers/util/feature_controls.h,
 # beers/lp_data/FeatureControlTable.h): option records
 # bound to their own object's fields, the retired-environment errors, the
@@ -281,9 +306,9 @@ endif()
 # .aux parser: malformed input must be REFUSED, not silently reinterpreted.
 #
 # Both stems are byte-identical to synthetic/synth_deadrow except for one
-# mangled token.  Before 2026-09-09 std::stoll / std::stod stopped at the
-# first unusable character and reported success, so "1abc" parsed to 1 and
-# "1.0xyz" to 1.0 -- and BOTH files below solved to completion, reporting an
+# mangled token.  std::stoll / std::stod alone stop at the first unusable
+# character and report success, so "1abc" would parse to 1 and "1.0xyz" to
+# 1.0 -- and BOTH files below would solve to completion, reporting an
 # optimum for a problem the file does not describe.  The coefficient case is
 # the dangerous one: nothing downstream cross-checks it (the counts at least
 # get compared against the actual name counts).

@@ -81,7 +81,7 @@ static void mipLevel() {
   owner.setOptionValue("threads", 1);
   check(owner.initializeMultiThreading() == HighsStatus::kOk, "scheduler");
   check(owner.readModel(BEERS_E226_MPS) == HighsStatus::kOk, "read e226");
-  HighsOptions options = owner.getOptions();
+  BeersOptions options = owner.getOptions();
   options.presolve = "off";
   HighsCallback callback(nullptr);
   HighsSolution solution;

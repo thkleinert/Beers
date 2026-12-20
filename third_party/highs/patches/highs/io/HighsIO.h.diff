@@ -2,7 +2,7 @@
 +++ b/highs/io/HighsIO.h
 @@ -104,15 +104,11 @@
  
- void highsOpenLogFile(HighsOptions& options, const std::string& log_file);
+ void highsOpenLogFile(BeersOptions& options, const std::string& log_file);
  
 -void highsReportLogOptions(const HighsLogOptions& log_options_);
 -

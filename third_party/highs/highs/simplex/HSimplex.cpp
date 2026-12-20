@@ -154,7 +154,7 @@ void appendBasicRowsToBasis(HighsLp& lp, SimplexBasis& basis,
   }
 }
 
-void getUnscaledInfeasibilities(const HighsOptions& options,
+void getUnscaledInfeasibilities(const BeersOptions& options,
                                 const HighsScale& scale,
                                 const SimplexBasis& basis,
                                 const HighsSimplexInfo& info,
@@ -271,7 +271,7 @@ void setSolutionStatus(HighsInfo& highs_info) {
 }
 // SCALING
 
-void scaleSimplexCost(const HighsOptions& options, HighsLp& lp,
+void scaleSimplexCost(const BeersOptions& options, HighsLp& lp,
                       double& cost_scale) {
   // Scale the costs by no less than minAlwCostScale
   double max_allowed_cost_scale = pow(2.0, options.allowed_cost_scale_factor);

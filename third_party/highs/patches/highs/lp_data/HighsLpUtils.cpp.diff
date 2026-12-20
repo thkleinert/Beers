@@ -1,6 +1,14 @@
 --- a/highs/lp_data/HighsLpUtils.cpp
 +++ b/highs/lp_data/HighsLpUtils.cpp
-@@ -563,7 +563,12 @@
+@@ -12,6 +12,7 @@
+ 
+ #include <algorithm>
+ #include <cassert>
++#include <locale>
+ 
+ #include "HConfig.h"
+ #include "io/Filereader.h"
+@@ -563,7 +564,12 @@
                   num_non_semi);
      return_status = HighsStatus::kWarning;
    }
@@ -14,7 +22,7 @@
      highsLogUser(options.log_options, HighsLogType::kWarning,
                   "No semi-integer/integer variables in model with non-empty "
                   "integrality\n");
-@@ -946,13 +951,9 @@
+@@ -946,13 +952,9 @@
    if (try_scaling) {
      // Scaling will be tried, so ensure that any previous scaling is not applied
      lp.unapplyScale();
@@ -28,7 +36,7 @@
    } else if (lp.scale_.has_scaling) {
      // Scaling factors are known, so ensure that they are applied
      lp.applyScale();
-@@ -1859,27 +1860,6 @@
+@@ -1859,27 +1861,6 @@
    return num_int;
  }
  
@@ -56,7 +64,7 @@
  void getLpRowBounds(const HighsLp& lp, const HighsInt from_row,
                      const HighsInt to_row, double* XrowLower,
                      double* XrowUpper) {
-@@ -1889,27 +1869,6 @@
+@@ -1889,27 +1870,6 @@
    for (HighsInt row = from_row; row < to_row + 1; row++) {
      if (XrowLower != nullptr) XrowLower[row - from_row] = lp.row_lower_[row];
      if (XrowUpper != nullptr) XrowUpper[row - from_row] = lp.row_upper_[row];
@@ -84,12 +92,10 @@
    }
  }
  
-@@ -2108,71 +2067,6 @@
-   }
-   highsLogUser(log_options, HighsLogType::kInfo,
+@@ -2110,71 +2070,6 @@
                 "             Start   %10" HIGHSINT_FORMAT "\n", num_nz);
--}
--
+ }
+ 
 -void analyseLp(const HighsLogOptions& log_options, const HighsLp& lp) {
 -  /*
 -  vector<double> min_colBound;
@@ -153,10 +159,20 @@
 -                     lp.col_upper_);
 -  analyseModelBounds(log_options, "Row", lp.num_row_, lp.row_lower_,
 -                     lp.row_upper_);
- }
- 
+-}
+-
  HighsStatus readSolutionFile(const std::string& filename,
-@@ -2839,24 +2733,6 @@
+                              const BeersOptions& options, HighsLp& lp,
+                              HighsBasis& basis, HighsSolution& solution,
+@@ -2188,6 +2083,7 @@
+     return HighsStatus::kError;
+   }
+   std::ifstream in_file(filename);
++  in_file.imbue(std::locale::classic());
+   if (in_file.fail()) {
+     highsLogUser(log_options, HighsLogType::kError,
+                  "readSolutionFile: Cannot open readable file \"%s\"\n",
+@@ -2839,24 +2735,6 @@
    return HighsStatus::kOk;
  }
  
@@ -181,7 +197,7 @@
  HighsStatus readBasisStream(const HighsLogOptions& log_options, HighsLp& lp,
                              HighsBasis& basis, std::ifstream& in_file) {
    // Reads a basis as an ifstream, returning an error if what's read is
-@@ -3100,6 +2976,11 @@
+@@ -3100,6 +2978,11 @@
  void reportPresolveReductions(const HighsLogOptions& log_options,
                                HighsPresolveStatus presolve_status,
                                const HighsLp& lp, const HighsLp& presolved_lp) {
@@ -193,7 +209,7 @@
    const HighsInt num_col_from = lp.num_col_;
    const HighsInt num_row_from = lp.num_row_;
    const HighsInt num_nz_from = lp.a_matrix_.numNz();
-@@ -3362,110 +3243,6 @@
+@@ -3362,110 +3245,6 @@
    // Clear any modifications inherited from lp_
    lp.mods_.clear();
    return lp;

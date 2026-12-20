@@ -24,6 +24,7 @@
 #include "beers/util/env_flag.hpp"
 #include "beers/util/log_layout.hpp"
 #include "catch.hpp"
+#include "TestUtil.hpp"
 
 namespace {
 #if defined(_WIN32)
@@ -91,9 +92,9 @@ class StdoutToFile {
   bool active_ = false;
 };
 
-// Everything one solve writes to stdout; `by_name`: the option set by its
-// name instead of the shorthand Options::verbose.
-std::string solveOutput(bool verbose, bool by_name = false) {
+// Everything one solve writes to stdout; `as_text`: the option set as text
+// ("on"/"off") instead of as a bool.
+std::string solveOutput(bool verbose, bool as_text = false) {
   const std::string instance =
       std::string(BEERS_INSTANCE_ROOT) +
       "/benchmark-interdiction/general20-20-10-20-20-4";
@@ -102,12 +103,13 @@ std::string solveOutput(bool verbose, bool by_name = false) {
       beers::util::FileHandling::get_aux_filename(instance),
       beers::core::RelaxationMode::LP_LP);
   beers::core::Solver solver(problem);
-  beers::core::Options options;
-  options.time_limit(60).threads(1);
-  if (by_name)
-    options.add_highs_option("bilevel_verbose", verbose ? "on" : "off");
+  beers::core::Solver::Options options;
+  beers_test::set_option(options, "time_limit", 60.0);
+  beers_test::set_option(options, "threads", HighsInt(1));
+  if (as_text)
+    beers_test::set_option(options, "bilevel_verbose", verbose ? "on" : "off");
   else
-    options.verbose(verbose);
+    beers_test::set_option(options, "bilevel_verbose", bool(verbose));
   StdoutToFile capture("verbosity-solve-output.txt");
   REQUIRE(capture.active());
   solver.solve(options);
@@ -135,10 +137,11 @@ CouplingRun couplingStats(const std::string& name,
       beers::util::FileHandling::get_mps_filename(instance),
       beers::util::FileHandling::get_aux_filename(instance), mode);
   beers::core::Solver solver(problem);
-  beers::core::Options options;
-  options.time_limit(60).threads(1);
+  beers::core::Solver::Options options;
+  beers_test::set_option(options, "time_limit", 60.0);
+  beers_test::set_option(options, "threads", HighsInt(1));
   if (max_nodes > 0)
-    options.add_highs_option("mip_max_nodes", std::to_string(max_nodes));
+    beers_test::set_option(options, "mip_max_nodes", std::to_string(max_nodes));
   std::string err, out;
   {
     StdoutToFile capture_out("coupling-stats-stdout.txt");
@@ -247,12 +250,12 @@ TEST_CASE("verbose-readers-per-scope", "[verbosity]") {
   }
 }
 
-// A library caller: the option bilevel_verbose, by its name or through the
-// shorthand Options::verbose(true), gives the verbose log.
+// A library caller: the option bilevel_verbose, set as a bool or as text,
+// gives the verbose log.
 TEST_CASE("verbose-option-library-solve", "[verbosity]") {
   REQUIRE(hasVerboseLines(solveOutput(true)));
-  REQUIRE(hasVerboseLines(solveOutput(true, /*by_name=*/true)));
-  REQUIRE(hasNoVerboseLines(solveOutput(false, /*by_name=*/true)));
+  REQUIRE(hasVerboseLines(solveOutput(true, /*as_text=*/true)));
+  REQUIRE(hasNoVerboseLines(solveOutput(false, /*as_text=*/true)));
 }
 
 // The removed environment variable BEERS_VERBOSE stops a library solve with
@@ -266,8 +269,9 @@ TEST_CASE("verbose-environment-removed", "[verbosity]") {
       beers::util::FileHandling::get_aux_filename(instance),
       beers::core::RelaxationMode::LP_LP);
   beers::core::Solver solver(problem);
-  beers::core::Options options;
-  options.time_limit(60).threads(1);
+  beers::core::Solver::Options options;
+  beers_test::set_option(options, "time_limit", 60.0);
+  beers_test::set_option(options, "threads", HighsInt(1));
   const ScopedEnvironment env("BEERS_VERBOSE", "1");
   std::string error;
   try {

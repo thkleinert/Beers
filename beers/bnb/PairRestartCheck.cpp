@@ -14,7 +14,7 @@
 #include <cstdio>
 
 #include "lp_data/HConst.h"
-#include "beers/lp_data/HighsOptions.h"
+#include "beers/lp_data/BeersOptions.h"
 #include "beers/bnb/VariableDomain.h"
 #include "beers/bnb/BranchAndBound.h"
 #include "beers/bnb/BranchAndBoundData.h"
@@ -115,7 +115,7 @@ bool PairRestartCheck::cutoffDecides(const char* trigger) {
   // pins stay out: the global domain takes row bounds only at the root.
   // (measurements: restart_policy.md)
   VariableDomain& gdom = mipdata_->getDomain();
-  for (const HighsDomainChange& d :
+  for (const DomainChange& d :
        mipdata_->pair_restart_.check_decisions) {
     if (gdom.infeasible()) break;
     if (!d.isRow) gdom.changeBound(d, VariableDomain::Reason::unspecified());

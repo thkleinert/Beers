@@ -63,8 +63,19 @@ enum BeersExitCode : int {
 // The exit status to return from main, or nothing: the run goes on.
 using StepResult = std::optional<int>;
 
-// The settings of one run, as the command line and the preset leave them
-// (and a test driver's settings, run_main).
+// One option setting of the command line, in command-line order.
+// `dedicated`: written by a dedicated flag (-V), which the banner shows in
+// its own row (OptionSource::kDedicated).
+struct CommandLineSetting
+{
+  CommandLineSetting(std::string name, std::string value, bool dedicated = false)
+    : first(std::move(name)), second(std::move(value)), dedicated(dedicated) {}
+  std::string first;   // the option's name
+  std::string second;  // its value
+  bool dedicated;
+};
+
+// The settings of one run, as the command line and the preset leave them.
 struct RunSettings
 {
   // The usage text for the program name argv[0].
@@ -85,7 +96,7 @@ struct RunSettings
   std::string preset_name;
   // -o / --option name=value and --options-file, in command
   // line order; applied to the KKT model last, after the preset's settings.
-  std::vector<std::pair<std::string, std::string>> highs_options;
+  std::vector<CommandLineSetting> highs_options;
   core::RelaxationMode relaxation = core::RelaxationMode::LP_LP;
   std::string relaxation_arg;     // the last -r value
   bool        relaxation_given = false;  // -r appeared (`-r ""` is an error)
@@ -125,10 +136,10 @@ StepResult check_instance_given(const RunSettings& run);
 
 // The solver options of the run, and their usage check.
 StepResult build_solver_options(const RunSettings& run,
-                                core::Options& options);
+                                core::Solver::Options& options);
 
 // The configuration banner.
-void print_banner(const core::Options& options, const RunSettings& run);
+void print_banner(const core::Solver::Options& options, const RunSettings& run);
 
 // The instance's title block and the parse.
 core::KktReformulation load_model(const RunSettings& run);
@@ -139,7 +150,7 @@ void report_model(const core::KktReformulation& problem,
 
 // The solve and its report; the solve's status.
 core::StatusCode solve_model(core::KktReformulation& problem,
-                             const core::Options& options);
+                             const core::Solver::Options& options);
 
 // The exit status of a solve's status.
 int exit_code_of(core::StatusCode status);

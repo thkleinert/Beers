@@ -828,7 +828,7 @@
    HighsSimplexInfo& info = ekk_instance_.info_;
 -  HighsSimplexAnalysis& analysis = ekk_instance_.analysis_;
    HighsRandom& random = ekk_instance_.random_;
-   HighsOptions* options = ekk_instance_.options_;
+   BeersOptions* options = ekk_instance_.options_;
  
 @@ -2503,12 +2301,6 @@
                  "Move %s: cost shift = %g; objective change = %g\n",

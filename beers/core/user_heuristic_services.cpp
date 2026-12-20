@@ -226,9 +226,9 @@ namespace beers
         // the time actually left -- no floor: below a usable minimum the
         // LP is not started at all.  TICK mode (BEERS_DETERMINISTIC):
         // `wall_cap` is the call's remaining EFFORT budget, enforced in
-        // simplex ticks on every LP the response solves; the wall limit is
-        // only the safety net the built-ins use (the -t deadline, and
-        // kHeurWallFactor x the budget, floored at 1 s).
+        // simplex ticks on every LP the response solves, and the wall limit
+        // is only a safety net: the -t wall left.  Wall mode: the smaller
+        // of the budget and the -t wall left.
         Real cap = wall_cap;
         double tick_budget = 0.0;
         if (tick_mode)

@@ -43,6 +43,7 @@
 #include "mip/MipTimer.h"
 #include "parallel/HighsParallel.h"
 #include "beers/presolve/Presolver.h"
+#include "util/ClassicLocale.h"
 #include "util/HighsIntegers.h"
 
 using namespace beers::bnb;
@@ -914,10 +915,9 @@ void BranchAndBoundData::runMipPresolve(
     presolvedModel.bilevel_.follower_free_duals.clear();
     // The template is pushed through the affine postsolve map, which keeps
     // it usable WITH presolve on, at the root and at tree nodes.
-    // LIVENESS, NOT LINK COUNT.  This gate used to read
-    //   !links.empty()
-    // which silently skipped the remap for a template that is live but has
-    // ZERO links -- and a 0-link template is legitimate, not degenerate:
+    // LIVENESS, NOT LINK COUNT.  A gate on  !links.empty()  would skip the
+    // remap for a template that is live but has ZERO links -- and a 0-link
+    // template is legitimate, not degenerate:
     // setup_sd_aggregate_root_template emits one link per lower-level row
     // that contains a leader variable, so a model whose lower level has no
     // coupling row installs a template with a full base form and no links at
@@ -927,8 +927,8 @@ void BranchAndBoundData::runMipPresolve(
     // removed few enough columns that the stale indices stay in range --
     // silently attached to the wrong columns.
     // So key it on the template being PRESENT: a base form is the thing the
-    // consumers actually read, and `aggregate_root` marks the -R carrier
-    // even before anything else is filled in.
+    // consumers actually read, and `aggregate_root` marks the template of
+    // the root SD aggregation even before anything else is filled in.
     const HighsLp::SdTemplate& orig_sd_template =
         mipsolver.orig_model_->bilevel_.sd_template;
     if (!orig_sd_template.links.empty() ||
@@ -953,8 +953,8 @@ void BranchAndBoundData::runMipPresolve(
                              *mipsolver.model_);
   // finalizeRootModel() is NOT called here: the caller invokes it after it has
   // printed the presolve wall-clock line, so the log reads presolve (with its
-  // total) -> extended formulation, and the SD/EF solve is no longer charged
-  // to the presolve figure it printed underneath itself.
+  // total) -> extended formulation, and the SD/EF solve is not charged to
+  // the presolve figure.
 }
 
 // The stored solution (a MIP start, or the incumbent kept over a restart)
@@ -2505,10 +2505,9 @@ bool BranchAndBoundData::runRootHeuristicsPass(
 // One round of the root separation loop of evaluateRootNode.  The loop
 // condition, the surrounding kMipClockRootSeparation clock and the two exits
 // that cannot cross a function boundary stay with the caller: this returns
-// kContinue for a normal round, kBreak where the inline body used to `break`,
-// and kReturn where it used to stop the separation clock and leave the root
-// evaluation.  Every local below is an alias into the per-pass loop state, so
-// the body is unchanged from when it was inline.
+// kContinue for a normal round, kBreak to leave the loop, and kReturn to stop
+// the separation clock and leave the root evaluation.  Every local below is
+// an alias into the per-pass loop state.
 BranchAndBoundData::RootSepaStep BranchAndBoundData::rootSeparationLoopStep(
     TreeWorker& worker, CutSeparation& sepa,
     highs::parallel::TaskGroup& tg, HighsProfiling* profiling,
@@ -2783,7 +2782,7 @@ restart:
                  beers::util::log_title("Root").c_str());
     beers::util::log_phase_begin();
     display_.bnb_block_open_ = true;
-    const HighsOptions& mo = *mipsolver.options_mip_;
+    const BeersOptions& mo = *mipsolver.options_mip_;
     if (beers::util::live_rows_enabled() && mo.output_flag &&
         mo.log_to_console) {
       std::string what;
@@ -2941,7 +2940,8 @@ restart:
   // separation -- the same timing as the native heuristics above.  This is
   // the hook call point that guarantees the (bilevel) heuristics their root
   // shot even when the separation loop goes on to consume the whole budget:
-  // the legacy end-of-root query only fires after the loop terminates.
+  // the end-of-root query (origin EvaluateRootNode4) only fires after the
+  // loop terminates.
   if (!mipsolver.submip)
     queryExternalSolution(mipsolver.solution_objective_,
                           kExternalMipSolutionQueryOriginRootFirstLp);
@@ -3002,24 +3002,17 @@ restart:
                   *mipsolver.options_mip_)
           ? 25
           : 3;
-  // HISTORY, and why this reads orig_model_ on purpose.  This clause was
-  // added for the SD projected-cut separator, which lived in the generic
-  // `separators` vector: without it an LP-LP model (no fractional integers)
-  // whose complementarity pairs happen to be root-satisfied never entered
-  // the loop and the SD cut never got its root shot.  That separator is
-  // GONE -- `separators` now holds tableau / path / mod-k /
-  // ComplementarityCuts / SdCapBoundCuts, and the only remaining
-  // sd_template consumer is addSdRootAggregateModelRows, which has already
-  // run (inside finalizeRootModel) by the time we get here.  So this is no
-  // longer a gate in front of a template consumer; it is a plain "take root
-  // rounds on SD-template instances" knob, and the review finding that it
-  // must therefore read the PRESOLVED template does not follow.
+  // Why this reads orig_model_ on purpose.  No sd_template consumer runs in
+  // this loop: `separators` holds tableau / path / mod-k /
+  // ComplementarityCuts / SdCapBoundCuts, and the only sd_template consumer,
+  // addSdRootAggregateModelRows, has already run (inside finalizeRootModel)
+  // by the time we get here.  So this is not a gate in front of a template
+  // consumer; it is a plain "take root rounds on SD-template instances"
+  // knob, and it need not read the PRESOLVED template.
   //
   // The index spaces differ in COUNT -- remapSdTemplate can drop links
   // (measured e.g. orig=320 -> solving=59) and can clear the presolved copy
-  // outright -- and the BOOLEAN DOES diverge.  (An earlier revision of this
-  // comment claimed "0 divergences over ~90 root evaluations"; that was
-  // measured without reaching a restart and is RETRACTED.)  Reproduced:
+  // outright -- and the BOOLEAN DOES diverge.  Reproduced:
   // K5040W06.KNP under -r mip-lp restarts, and the restart's remapSdTemplate
   // reports "all 40 link(s) vanished under presolve (0 zero, 40 folded)", so
   // the presolved template is empty while orig_model_ still carries 40 links
@@ -3030,7 +3023,7 @@ restart:
   // Left reading orig_model_ anyway: the consequence is COST ONLY (extra root
   // separation rounds plus the raised stall allowance), never a wrong answer,
   // and switching the read is not obviously better -- it would also stop
-  // taking rounds on instances whose template survives. Backlog 6.3.
+  // taking rounds on instances whose template survives.
   //
   // Same PROTECTION POLICY as Presolver's template veto: the extra rounds
   // are a cost spent only where the template's stored boxes already prove
@@ -3248,7 +3241,7 @@ restart:
 
     // add the root node to the nodequeue to initialize the search
     nodequeue.emplaceNode(
-        std::vector<HighsDomainChange>(), std::vector<HighsInt>(), lower_bound,
+        std::vector<DomainChange>(), std::vector<HighsInt>(), lower_bound,
         getLp().computeBestEstimate(worker.getPseudocost()), 1);
   }
   // End of BranchAndBoundData::evaluateRootNode()
@@ -3256,7 +3249,7 @@ restart:
 }
 
 bool BranchAndBoundData::checkLimits(int64_t nodeOffset) const {
-  const HighsOptions& options = *mipsolver.options_mip_;
+  const BeersOptions& options = *mipsolver.options_mip_;
 
   // This MIP instance may have been terminated
   if (terminatorActive())
@@ -3441,6 +3434,8 @@ void BranchAndBoundData::saveReportMipSolution(const double new_upper_limit) {
   }
   FILE* file = mipsolver.improving_solution_file_;
   if (file) {
+    // The file prints its numbers in the classic locale.
+    const ClassicNumericLocale classic_numbers;
     writeLpObjective(file, mipsolver.options_mip_->log_options,
                      *(mipsolver.orig_model_), mipsolver.solution_);
     writePrimalSolution(
@@ -3556,13 +3551,13 @@ void BranchAndBoundData::queryExternalSolution(
                                              "MIP User solution");
       }
     }
-    // NO header re-print here.  A root-call-point invocation may write its own
-    // log block (the bilevel root heuristics table) between two tree display
-    // lines, and this used to reset num_disp_lines so the header came back as
-    // a section break.  In practice that is the ONLY thing that duplicated the
-    // header -- a solve rarely reaches the 20-row cadence -- so the table
-    // header appeared twice for no information gain.  The heuristics table is
-    // self-labelling; the tree columns do not need re-announcing after it.
+    // NO header re-print here (num_disp_lines is not reset).  A
+    // root-call-point invocation may write its own log block (the bilevel
+    // root heuristics table) between two tree display lines; a reset would
+    // bring the header back as a section break, and since a solve rarely
+    // reaches the 20-row cadence the table header would appear twice for no
+    // information gain.  The heuristics table is self-labelling; the tree
+    // columns do not need re-announcing after it.
     // (user_printed_log still carries the signal for anything else that wants
     // to know the callback printed.)
     assert(!interrupt);

@@ -8,9 +8,8 @@ CTest helper: which tree a -j 2 run gets.
     Its tree (about 4 s and 100,000 nodes at -j 1) reached a second worker
     in 30 of 30 runs at -j 2 on a loaded machine; the 0.2 s tree of
     hp1.dat-100 stays on one worker at some seeds (issue #258), so it does
-    not serve here.  Until 2026-11-27 such a
-    model kept the serial tree by default, because the asynchronous tree
-    had no tree restarts (issue #82, parallel_tree_search.md);
+    not serve here.  The asynchronous tree has tree restarts (issue #82,
+    parallel_tree_search.md), so such a model needs no serial tree;
   * so does a pure-pair model (OR10x100-0.50_10.dat-50 under -r lp-lp);
   * --serial-tree keeps the serial tree.
 

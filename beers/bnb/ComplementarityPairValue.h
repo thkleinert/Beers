@@ -11,7 +11,7 @@
 #ifndef BEERS_BNB_COMPLEMENTARITY_PAIR_VALUE_H_
 #define BEERS_BNB_COMPLEMENTARITY_PAIR_VALUE_H_
 
-#include "mip/HighsDomainChange.h"
+#include "beers/bnb/DomainChange.h"
 #include "util/HighsInt.h"
 
 namespace beers {
@@ -20,8 +20,8 @@ namespace bnb {
 // One complementarity pair evaluated at a column solution.  The primal side
 // is the column's RESIDUAL from the pair's reference bound (column pairs --
 // value - bound_val for a lower-side pair, bound_val - value for an
-// upper-side one; every historic pair has bound_val == 0 and lower side, so
-// this is the plain column value there) or the residual of the inequality
+// upper-side one; for a lower-side pair with bound_val == 0 this is the
+// plain column value) or the residual of the inequality
 // row to its active bound (row pairs); the dual side is always a column
 // value.  The violation is min(|primal|, |dual|) -- a PER-PART test,
 // deliberately not the product s*lambda, which is scale-sensitive: a tiny
@@ -42,15 +42,16 @@ struct ComplementarityPairValue {
   double violation = 0.0;
   // Column pairs: the bound change the primal-tight child imposes to pin
   // primal_col AT the pair's reference bound (mirror of row_* below).  For
-  // a lower-side pair that is {kUpper, bound_val} -- historically
-  // {kUpper, 0} -- and for an upper-side pair {kLower, bound_val}.
+  // a lower-side pair that is {kUpper, bound_val} -- {kUpper, 0} at
+  // bound 0 -- and for an upper-side pair {kLower, bound_val}.
   double col_boundval = 0.0;
   HighsBoundType col_boundtype = HighsBoundType::kUpper;
   // Column pairs: the (clamped) column VALUE of the primal member --
   // distinct from `primal`, which is its residual from the reference
   // bound.  Branching points and pseudocost deltas need the value (delta =
   // boundval - value is then automatically signed by side); violation
-  // tests need the residual.  They coincided historically (bound_val 0).
+  // tests need the residual.  They coincide for a lower-side pair at
+  // bound_val 0.
   double col_value = 0.0;
   // Row pairs only: the row activity, and the bound that the primal-tight
   // child imposes to force the row to equality.

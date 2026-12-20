@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
 CTest helper: tree restarts in the asynchronous parallel tree (issue #82;
-parallel_tree_search.md, "Tree restarts in the asynchronous tree").
+parallel_tree_search.md, "The asynchronous loop", the paragraph on tree
+restarts).
 
   stock  K5050W12.KNP under -r mip-lp at -j 2 (the asynchronous tree, the
          default): the stock huge-tree vote, cast at worker 0's dive ends,

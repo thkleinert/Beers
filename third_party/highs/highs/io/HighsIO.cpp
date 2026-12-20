@@ -267,7 +267,7 @@ void highsReportDevInfo(const HighsLogOptions* log_options,
   }
 }
 
-void highsOpenLogFile(HighsOptions& options, const std::string& log_file) {
+void highsOpenLogFile(BeersOptions& options, const std::string& log_file) {
   highsOpenLogFile(options.log_options, options.records, log_file);
 }
 

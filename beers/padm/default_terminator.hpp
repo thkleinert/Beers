@@ -26,7 +26,7 @@ namespace beers
 {
   namespace padm_heuristic
   {
-    class PadmHeuristic;   // definition: padm_heuristic.hpp
+    class PadmHeuristic;   // definition: padm_heuristic.h
     class Parameters;      // definition: parameters.hpp
 
     struct DefaultTerminator
@@ -39,9 +39,9 @@ namespace beers
       /**
        * @brief  Checking the termination criterion.
        */
-      // Concrete since the de-templatization: PadmHeuristic is incomplete
+      // Concrete: PadmHeuristic is incomplete
       // where this header is included, so the definition lives at the bottom
-      // of padm_heuristic.hpp.
+      // of padm_heuristic.h.
       bool
       terminate(StatusCode& status_code,
 		const PadmHeuristic& heuristic,
