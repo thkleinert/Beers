@@ -267,7 +267,7 @@ also a one-infinity side whose cached infinite entry cannot tighten) is
 trajectory-identical but gains nothing outside the batch drift, and its
 companion that changes the trajectory, the stale capacity cap, was negative
 at campaign scale.  The propagation has neither; numbers in
-[measured negatives](measured_negatives.md#lambda-probe-propagation-behaviour-levers-2026-10-25).
+[measured negatives](measured_negatives.md#lambda-probe-propagation-behaviour-levers).
 
 ### Applying and undoing deductions (measured, not adopted)
 
