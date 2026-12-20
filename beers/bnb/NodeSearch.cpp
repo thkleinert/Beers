@@ -881,10 +881,10 @@ NodeSearch::NodeResult NodeSearch::evaluateNode() {
   // so that any further recursion solves at the ordinary tolerance.
   const bool tight_retry = tightLeafRetry_;
   tightLeafRetry_ = false;
-  // One upper limit per node evaluation: in the asynchronous
-  // tree, the limits other workers publish are read once, here, and used
-  // until this call returns -- for the solve's cutoff, the prunes, the
-  // reduced-cost step and the conflicts.
+  // One upper limit per node evaluation: in the asynchronous tree, the limits
+  // other workers publish are read once, here, and used until this call
+  // returns -- for the solve's cutoff, the prunes, the reduced-cost step and
+  // the conflicts.
   const EvalLimitPin eval_limit_pin(*this);
   if (!inheuristic && currnode.lower_bound > getOptimalityLimit())
     return NodeResult::kSubOptimal;
@@ -1091,8 +1091,8 @@ NodeSearch::NodeResult NodeSearch::evaluateNode() {
             // The prune above and the context below read one limit, and a
             // relaxation's bound never exceeds the node's lower bound: a
             // node whose bound is its objective cannot reach the reductions
-            // past the limit.  Only a bound weaker than the
-            // objective lets one through.
+            // past the limit.  Only a bound weaker than the objective lets one
+            // through.
             assert(!(outcome.bound >= outcome.objective) ||
                    outcome.objective <= getUpperLimit());
             const double _rc_t0 = _prof_eval ? mipsolver.timer_.read() : 0.0;
@@ -2559,12 +2559,11 @@ NodeSearch::LeafExit NodeSearch::evaluateLeaf(
     // A point rejected by the original-space check does not bound
     // this subtree: closing the node would discard it together with
     // every feasible point below it.  The presolved test passed only
-    // because presolve scaling amplifies the tolerance,
-    // so keep the node open and let complementarityBranch branch on
-    // the pairs the point violates in the original space; a branch
-    // pins a member exactly, which no tolerance can undo.  With no
-    // such pair (the violation is elsewhere) nothing can be branched
-    // on, and the node is closed like an accepted leaf.
+    // because presolve scaling amplifies the tolerance, so keep the node open
+    // and let complementarityBranch branch on the pairs the point violates in
+    // the original space; a branch pins a member exactly, which no tolerance
+    // can undo.  With no such pair (the violation is elsewhere) nothing can be
+    // branched on, and the node is closed like an accepted leaf.
     // Pair models only: without pairs a rejected leaf is closed at once,
     // with no retry and no extra work.
     if (!mipsolver.model_->bilevel_.hasComplementarityPairs())

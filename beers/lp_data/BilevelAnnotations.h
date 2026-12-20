@@ -404,9 +404,8 @@ struct BilevelAnnotations {
   // produce keeps the MIP solver's own log.
   //
   // Inferring this from `pairs` would get the last two cases wrong, and
-  // get them wrong MID-RUN: a restart
-  // rebuilds the model from the LP relaxation, so anything not explicitly
-  // restored is silently lost.
+  // get them wrong MID-RUN: a restart rebuilds the model from the LP
+  // relaxation, so anything not explicitly restored is silently lost.
   //
   // REPORTING ONLY.  Anything that manipulates pairs must keep asking for
   // pairs.  It carries no indices, so like prep_time it is deliberately NOT

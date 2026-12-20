@@ -17,10 +17,10 @@
  * hyperplane of Q at the vertex, obtained by intersecting each extreme ray
  * of the basis cone with the boundary of Q.
  *
- * Ray/step derivation.  The simplex of the LP's solver object works on
- * [A I][x; s_log] = 0 with
- * logical s_log(k) = -activity(k) in [-U_k, -L_k], so for a basic variable
- * at basis position p and a nonbasic entity moved by δ >= 0 into its
+ * Ray/step derivation.  The solver object's basis convention (HEkk's; the
+ * Beers LP adapter converts to it, LpEngineConventions.h) is [A I][x; s_log] =
+ * 0 with logical s_log(k) = -activity(k) in [-U_k, -L_k], so for a basic
+ * variable at basis position p and a nonbasic entity moved by δ >= 0 into its
  * feasible direction the basic value changes by
  *   structural j at lower  (x_j += δ):  Δbasic_p = -δ (B^{-1}A)_{p,j}
  *   structural j at upper  (x_j -= δ):  Δbasic_p = +δ (B^{-1}A)_{p,j}
@@ -1292,11 +1292,10 @@ bool ComplementarityCuts::buildCutForPair(SepCtx& ctx, double alpha,
 
   // Normalize for LP numerical conditioning by the power of two that puts
   // the largest magnitude in [0.5, 1), as HighsCutGeneration scales its
-  // cuts: the
-  // scaling is exact, so the side stays exact for the coefficients the cut
-  // carries.  `unit` is the largest magnitude after it (1 when the
-  // coefficients are too small to normalize); the gates below measure
-  // against it, so they read as they would for a largest magnitude of 1.
+  // cuts: the scaling is exact, so the side stays exact for the coefficients
+  // the cut carries.  `unit` is the largest magnitude after it (1 when the
+  // coefficients are too small to normalize); the gates below measure against
+  // it, so they read as they would for a largest magnitude of 1.
   double maxc = 0.0;
   for (double v : out.vals) maxc = std::max(maxc, std::abs(v));
   double unit = 1.0;

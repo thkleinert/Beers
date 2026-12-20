@@ -269,7 +269,8 @@ void DefaultNodeRelaxation::reduceDomainWithDuals(
   }
   // Reduced-cost fixing needs gap = upper limit - LP objective >= 0.  The
   // search prunes on the reported bound and runs this only after the prune
-  // lower_bound > cutoff bound.
+  // lower_bound > cutoff bound (NodeSearch::evaluateNode: the prune, then
+  // reduceDomainWithDuals, which reaches propagateRedCost here).
   // A node can still arrive here with its LP objective past the limit, and
   // so with a negative gap, which the fixing formulas are not written for,
   // when a wrapper reports a bound weaker than the LP objective.  With

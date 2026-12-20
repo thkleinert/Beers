@@ -895,9 +895,8 @@ class LpRelaxation {
   // LP.
   static LpSettings relaxationSettings(const BeersOptions& mip_options);
   // The part outside the neutral settings, on the LP's solver object: it
-  // forwards the MIP's
-  // simplex_update_limit and simplex_scale_strategy to the LP, each after
-  // dropping the simplex solver's retained states.
+  // forwards the MIP's simplex_update_limit and simplex_scale_strategy to the
+  // LP, each after dropping the simplex solver's retained states.
   static void applyRelaxationTuning(Highs& lp, const BeersOptions& mip_options);
 
   Status run(bool resolve_on_error = true);

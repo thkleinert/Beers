@@ -160,8 +160,7 @@ class BeersObjectLp {
   void setRunEntry(bool run) { run_entry_ = run; }
   bool runEntry() const { return run_entry_; }
   // An option of the solver object set from outside: the simplex solver's
-  // retained states
-  // go first.
+  // retained states go first.
   // infinite_bound is refused (kError): it stays at kLpInfiniteBound.
   HighsStatus setOption(const std::string& name, bool value);
   HighsStatus setOption(const std::string& name, HighsInt value);

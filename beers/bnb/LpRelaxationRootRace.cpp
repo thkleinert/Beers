@@ -237,9 +237,8 @@ LpRelaxation::RaceOutcome LpRelaxation::raceLp(
   // limit against 73 s) -- with no lanes at all, so the restart alone.
   // The LP is copied here, before the dual starts: during a simplex solve
   // the LP may hold the model inside its solver (the solver object moves
-  // it), so
-  // it cannot be read from another thread later.  Each lane loads the copy
-  // on its own thread once the grace has passed.
+  // it), so it cannot be read from another thread later.  Each lane loads the
+  // copy on its own thread once the grace has passed.
   auto shared = std::make_shared<RootRaceShared>();
   // With the node-LP engine a barrier lane runs no simplex clean-up of its
   // own: its crossover basis, when the LP cannot confirm it optimal,

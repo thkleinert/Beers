@@ -653,9 +653,8 @@ void BranchAndBoundData::finishSymmetryDetection(
 
   // A model the driver did not produce closes this block with a blank line,
   // because a tree display ROW follows it.  In a bilevel run the next thing
-  // is the tree HEADER, which
-  // opens with its own blank line -- so the block closes with a single
-  // newline and the reader gets one separator, not two.
+  // is the tree HEADER, which opens with its own blank line -- so the block
+  // closes with a single newline and the reader gets one separator, not two.
   const char* sym_tail =
       mipsolver.model_->bilevel_.from_bilevel_driver() ? "\n" : "\n\n";
   if (symmetries.numGenerators == 0) {
@@ -1961,9 +1960,8 @@ void BranchAndBoundData::printSolutionSourceKey() const {
   //
   // GENERATED, not written out; differs from printSolutionSourceKey in
   // HiGHS's highs/mip/HighsMipSolverData.cpp, whose fixed
-  // {4, 9, 14, last_enum} puts every source past the 14th on one line,
-  // which the bilevel letters G/O/A/D would make four times the width of
-  // the others.
+  // {4, 9, 14, last_enum} puts every source past the 14th on one line, which
+  // the bilevel letters G/O/A/D would make four times the width of the others.
   std::vector<int> limits;
   for (int k = 4; k < last_enum; k += 5) limits.push_back(k);
   if (limits.empty() || limits.back() != last_enum) limits.push_back(last_enum);
@@ -3025,8 +3023,8 @@ restart:
   // root cut lane flag set:    25 rounds (aggressive root cutting).
   // root cut lane flag clear:   3 rounds (standard, but complementarity
   //   root separation is disabled via hasViolatedComplementarityPairs anyway).
-  // A plain MIP keeps 3: the lane is a bilevel setting whose
-  // default is the driver's (root cuts on).
+  // A model the driver did not produce keeps 3: the lane is a bilevel
+  // setting whose default is the driver's (root cuts on).
   const HighsInt rootStallLimit =
       mipsolver.model_->bilevel_.from_bilevel_driver() &&
               beers::util::compl_root_cuts_lane(
@@ -3320,8 +3318,8 @@ bool BranchAndBoundData::checkLimits(int64_t nodeOffset) const {
   // Bilevel models stop only on an ACCEPTED incumbent (finite upper_bound):
   // solution_objective_ can hold a rejected candidate or an infeasible
   // start, which cleanupSolve withholds from a pair model, and the run would
-  // then report "Objective target reached" without a solution.  A plain MIP
-  // tests solution_objective_ alone.
+  // then report "Objective target reached" without a solution.  A model the
+  // driver did not produce tests solution_objective_ alone.
   const bool target_needs_incumbent =
       mipsolver.orig_model_->bilevel_.from_bilevel_driver();
   if (!mipsolver.submip && mipsolver.solution_objective_ < kHighsInf &&

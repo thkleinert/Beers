@@ -27,11 +27,10 @@ namespace bnb {
 // (incumbentCutoffDecides).  The serial tree checks it for pure-pair and
 // mixed models alike.  The asynchronous tree checks it for mixed models
 // only (bilevel_mixed_pair_restarts): in its single-worker pre-phase and at
-// each pause, on the synced incumbent.  A mixed model whose rebuild by a
-// general trigger came back unchanged (the stall flag) has no other restart
-// left, and
-// without this trigger a later, far better incumbent could never restart
-// it.  Pure-pair models stay without it in the asynchronous tree
+// each pause, on the synced incumbent.  A mixed model whose restart
+// rebuild came back unchanged (the stall flag) has no general trigger
+// left, and without this trigger a later, far better incumbent could never
+// restart it.  Pure-pair models stay without it in the asynchronous tree
 // (measured_negatives.md).
 //
 // TreeSearchDriver owns one per tree search and calls start() when its

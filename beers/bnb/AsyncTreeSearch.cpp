@@ -207,21 +207,20 @@ void AsyncTreeSearch::wakeQueuedWorkers() {
 // --- the worker loop ---------------------------------------------------
 // A worker loop runs for the whole tree.  It is spawned as a scheduler
 // task, and the scheduler's deque (HighsSplitDeque) runs stolen tasks
-// INLINE while a thread waits
-// on a nested TaskGroup -- so any code inside a plunge that spawned tasks
-// (parallel simplex, the clique table's for_each) could start a second
-// worker loop on a thread already running one, double-counting `running`
-// and deadlocking the pause.  Nothing under the parallel lock spawns
-// (the built-in simplex, HEkk, keeps the MIP's LPs on its serial dual
-// strategy, the clique for_each is lock-gated, sub-MIPs run one worker);
-// this guard turns a future
-// violation into an assert instead of a hang.  The pause itself runs
-// with the lock off and may spawn nested tasks (the clique table's
-// for_each, for one).  That is fine: the main thread's taskWait on such
-// a nested group pops only tasks above the group's deque head, never an
-// older, still queued worker-loop task; an idle thread may steal such a
-// task during the pause, and that worker increments `running`, sees
-// `pausing` and parks before it touches shared state.
+// INLINE while a thread waits on a nested TaskGroup -- so any code inside
+// a plunge that spawned tasks (parallel simplex, the clique table's
+// for_each) could start a second worker loop on a thread already running
+// one, double-counting `running` and deadlocking the pause.  Nothing under
+// the parallel lock spawns (after the root LP the MIP's LPs run with
+// parallel off, LpRelaxation::setSerialNodeLps, so neither simplex spawns;
+// the clique for_each is lock-gated, sub-MIPs run one worker); this guard
+// turns a future violation into an assert instead of a hang.  The pause
+// itself runs with the lock off and may spawn nested tasks (the clique table's
+// for_each, for one).  That is fine: the main thread's taskWait on such a
+// nested group pops only tasks above the group's deque head, never an older,
+// still queued worker-loop task; an idle thread may steal such a task during
+// the pause, and that worker increments `running`, sees `pausing` and parks
+// before it touches shared state.
 static thread_local bool in_worker_loop = false;
 void AsyncTreeSearch::workerLoop(HighsInt i) {
   assert(!in_worker_loop);

@@ -652,13 +652,13 @@ Presolver::Result Presolver::checkOriginalModelBounds() {
   // and before the call to HPresolveInitialSweep::run and
   // Presolver::initialRowAndColPresolve
   //
-  // Port of HiGHS PR 3272 (HiGHS issue 3271).  Here the
-  // row activity bounds are summed from the column bounds when okSetInput
-  // builds the matrix, so okSetInput calls this first to round the bounds
-  // before that build; the call in Presolver::presolve then only reports a
-  // crossing.  A fractional bound on an integer column breaks reductions
-  // that assume an integral bound: the coefficient strengthening shifts the
-  // row side by delta * col_lower and so cuts off integer points.
+  // Port of HiGHS PR 3272 (HiGHS issue 3271).  Here the row activity bounds
+  // are summed from the column bounds when okSetInput builds the matrix, so
+  // okSetInput calls this first to round the bounds before that build; the
+  // call in Presolver::presolve then only reports a crossing.  A fractional
+  // bound on an integer column breaks reductions that assume an integral
+  // bound: the coefficient strengthening shifts the row side by delta *
+  // col_lower and so cuts off integer points.
   const bool is_mip = mipsolver != nullptr;
   // A model with complementarity pairs and no integer column reaches the
   // MIP solver with an empty integrality vector: nothing to round.

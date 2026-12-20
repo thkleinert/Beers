@@ -448,8 +448,8 @@ restart:
   // owner of the root incumbent is unrecoverable from the log.
   // A model the driver did not produce keeps the handover row without a
   // source: there every lane prints its own line as it fires, so the letter
-  // is already in the table and
-  // repeating it here would restate a solution that is not new.
+  // is already in the table and repeating it here would restate a solution
+  // that is not new.
   mipdata_->printDisplayLine(model_->bilevel_.from_bilevel_driver()
                                  ? mipdata_->display_.incumbent_source_
                                  : kSolutionSourceNone);
@@ -1255,11 +1255,11 @@ void BranchAndBound::markIncompleteSearch(bool feasible, bool havesolution) {
 // that the root LP was unbounded before any incumbent existed.  It decides
 // nothing: reading it as "Infeasible" would call an unbounded bilevel
 // problem, and one with a finite optimum behind an unbounded relaxation,
-// infeasible.  Solving the relaxation
-// once more, without presolve and with the run's simplex, tells the two
-// apart.  The request asks for the primal simplex from the slack basis; the
-// Beers LP engine answers a cold primal request on its own path (kAuto, see
-// methodFor in BeersSimplexOwnEngine.cpp), which may be the dual path.
+// infeasible.  Solving the relaxation once more, without presolve and with the
+// run's simplex, tells the two apart.  The request asks for the primal simplex
+// from the slack basis; the Beers LP engine answers a cold primal request on
+// its own path (kAuto, see methodFor in BeersSimplexOwnEngine.cpp), which may
+// be the dual path.
 // Either way the answer is Infeasible only with the simplex's
 // infeasibility proof, and
 // then the bilevel problem is infeasible too, and Unbounded only with an

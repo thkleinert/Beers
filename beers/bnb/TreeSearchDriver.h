@@ -30,7 +30,8 @@ namespace bnb {
 //     AsyncTreeSearch, to which run() hands the tree after its serial
 //     pre-phase,
 //
-// kept out of BranchAndBound::run() so that the run() body stays thin.
+// kept out of BranchAndBound::run() so that run() stays close to the
+// function it derives from, for porting.
 // One driver instance serves one
 // root evaluation: run() returns true when the search restarted and the
 // caller must re-evaluate the root and construct a fresh driver.

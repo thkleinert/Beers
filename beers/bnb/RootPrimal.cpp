@@ -6,8 +6,8 @@
 // Root primal stack, MIP side (beers/bnb/root_primal.hpp,
 // beers/docs/heuristics.md "Root primal stack"): complementarity RINS
 // (bilevel_clns) and the lambda overlay on the root LP point (bilevel_root_dual_overlay).
-// Kept out of the BranchAndBoundData / HighsPrimalHeuristics
-// translation units, which only carry the call sites.
+// Kept out of the BranchAndBoundData / HighsPrimalHeuristics translation
+// units, which only carry the call sites.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>

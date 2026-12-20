@@ -984,9 +984,8 @@ HighsInt addSdRootAggregateModelRows(BranchAndBoundData& mipdata) {
     const double blo = -tmpl.base_const;
     // Guard BEFORE any Highs object is built: a stale (unmapped) template is
     // a bug in an earlier step, not a condition to recover from, so refuse
-    // cheaply and
-    // say so.  See sdRootAggIndicesDeliverable for why addRow's own range
-    // check is not a substitute.
+    // cheaply and say so.  See sdRootAggIndicesDeliverable for why addRow's
+    // own range check is not a substitute.
     if (!sdRootAggIndicesDeliverable(log_options, mipdata.presolvedModel, bi,
                                      "the degenerate LINEAR lin_sd")) {
       reportRoot("linear SD row REFUSED (unmapped indices)");
@@ -1191,8 +1190,7 @@ HighsInt addSdRootAggregateModelRows(BranchAndBoundData& mipdata) {
     // solve took 62 s for an LP the root then solved in 19 s.  The neutral
     // part (log off, the MIP's seed and feasibility tolerances) goes to
     // every LP; the simplex tuning is set on the solver object.  Serial on
-    // the
-    // calling thread: a pinned threads=1 made this solve fail on every
+    // the calling thread: a pinned threads=1 made this solve fail on every
     // -j >= 2 run -- no EF row, a weaker root bound (interKP-500-100-4-3:
     // 2415 vs 4212) and a 5x larger tree.
     // With the cold route on (bilevel_node_lp_cold_solves), both LPs of

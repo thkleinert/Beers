@@ -353,8 +353,7 @@ void LpRelaxation::loadModel() {
   HighsInt num_col = lpmodel.num_col_;
   lpsolver.clearSolver();
   // The solver object keeps the HighsLp as it is (names, the bilevel_
-  // residue); passModel
-  // clears the incumbent model first.
+  // residue); passModel clears the incumbent model first.
   lpsolver.passModel(std::move(lpmodel));
   colLbBuffer.resize(num_col);
   colUbBuffer.resize(num_col);
@@ -1352,8 +1351,7 @@ void LpRelaxation::setWorkTally(beers::bnb::LpWorkTally* tally) {
 LpRelaxation::Status LpRelaxation::run(bool resolve_on_error) {
   // Every solve below carries makeRequest()'s per-solve fields: the time the
   // MIP has left (the solver object adds its run clock to it), the
-  // objective cutoff and
-  // the work deadline.
+  // objective cutoff and the work deadline.
   const bool valid_basis = lpsolver.basisValid();
   // Diagnostic (BEERS_LP_DUMP): the first solve of the main MIP's root LP
   // is the request class "root".
@@ -1520,9 +1518,8 @@ LpRelaxation::Status LpRelaxation::run(bool resolve_on_error) {
 
   // An LP without columns (the solver object: kModelEmpty after any solve)
   // took the unexpected-status branch, whatever its rows say; keep that.
-  // The status kObjectiveTarget (merged into kUnknown) needs
-  // objective_target, which
-  // no relaxation sets.
+  // The status kObjectiveTarget (merged into kUnknown) needs objective_target,
+  // which no relaxation sets.
   const bool model_empty = lpsolver.getNumCol() == 0;
 
   // An answer with a non-finite value in a vector its consumers read is

@@ -487,8 +487,8 @@ bool BranchAndBoundData::runCertificationRepair(HighsSolution& solution,
     // Recomputed for every pair model, not only after a snap: the LP's
     // row_value differs from calculateRowValuesQuad by ulps on long rows,
     // and verifyComplementarityInOriginalSpace re-judges the stored point
-    // on calculateRowValuesQuad activities.  Plain MIP keeps
-    // the LP's row values.
+    // on calculateRowValuesQuad activities.  Plain MIP keeps the LP's row
+    // values.
     for (const auto& cp : complementarity_zero_cols)
       if (cp.first >= 0 && cp.first < (HighsInt)solution.col_value.size())
         solution.col_value[cp.first] = cp.second;
@@ -520,8 +520,8 @@ static LpSettings repairLpSettings(const BranchAndBound& mipsolver) {
     // its residual is whatever slack the LP's own tolerance allows. Give
     // it headroom under mip_feasibility_tolerance by keeping the default
     // primal feasibility tolerance (1e-7, tighter) here instead of
-    // loosening to match, so the
-    // residual lands well clear of the edge instead of right on it.
+    // loosening to match, so the residual lands well clear of the edge instead
+    // of right on it.
     mip_primal_feasibility_tolerance =
         std::min(mip_primal_feasibility_tolerance, 1e-7);
   settings.primal_feasibility_tolerance = mip_primal_feasibility_tolerance;

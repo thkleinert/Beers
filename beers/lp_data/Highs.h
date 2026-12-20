@@ -1385,18 +1385,18 @@ class Highs {
                           void* user_callback_data = nullptr);
 
   /**
-   * @brief Install (or, with nullptr, remove) the
-   * solver-driven external heuristic hook the MIP core invokes at its
-   * own heuristic call points (see beers/bnb/MipHeuristicHook.h).  The
-   * hook is not owned and must outlive every subsequent run() call.
+   * @brief Install (or, with nullptr, remove) the solver-driven external
+   * heuristic hook the MIP core invokes at its own heuristic call points (see
+   * beers/bnb/MipHeuristicHook.h).  The hook is not owned and must outlive
+   * every subsequent run() call.
    */
   HighsStatus setMipHeuristicHook(MipHeuristicHook* hook);
 
   /**
-   * @brief The node query frequency K of MIP solves (0 =
-   * none, the default): the MIP core publishes the node LP point at every
-   * K-th evaluated open node, to the installed heuristic hook's kNode call
-   * point or, without a hook, to the kCallbackMipUserSolution callback.
+   * @brief The node query frequency K of MIP solves (0 = none, the default):
+   * the MIP core publishes the node LP point at every K-th evaluated open
+   * node, to the installed heuristic hook's kNode call point or, without a
+   * hook, to the kCallbackMipUserSolution callback.
    * Read when a MIP solve is set up; a negative value is an error.
    */
   HighsStatus setMipNodeQueryFrequency(int64_t frequency);
@@ -1614,10 +1614,9 @@ class Highs {
    * output is on, which for an embedder that builds its model in stages puts
    * "Running HiGHS ..." wherever that first call happens to sit -- for the
    * bilevel driver, in the middle of the strategy-cut pass.  That driver
-   * prints its own header ("Beers <version>",
-   * Solver::print_config_banner), so the library one is noise in an
-   * arbitrary place.  Suppressing it this way rather
-   * than by toggling output_flag keeps genuine warnings from those same
+   * prints its own header ("Beers <version>", Solver::print_config_banner), so
+   * the library one is noise in an arbitrary place.  Suppressing it this way
+   * rather than by toggling output_flag keeps genuine warnings from those same
    * calls visible.
    */
   void suppressLogHeader() { written_log_header_ = true; }

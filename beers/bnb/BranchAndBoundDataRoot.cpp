@@ -338,11 +338,12 @@ void BranchAndBoundData::countRootBoundStall(HighsInt& bound_stall) const {
 //
 // SCOPE: armed for a bilevel model whenever the root cut lane is on
 // (compl_root_cuts_lane: root cuts on, or node cuts off), which includes the
-// default -C root; a plain MIP has only the general stall test.  When armed, it
-// ends root separation after the round in which the fifth consecutive round
-// without objective improvement is counted -- at the earliest round 5, as on
-// 2AP05-1 at default settings -- unless an earlier exit (no cuts in the
-// round, the general stall test, the round limit) ends the loop first.
+// default -C root; a model the driver did not produce has only the general
+// stall test.  When armed, it ends root separation after the round in which
+// the fifth consecutive round without objective improvement is counted -- at
+// the earliest round 5, as on 2AP05-1 at default settings -- unless an earlier
+// exit (no cuts in the round, the general stall test, the round limit) ends
+// the loop first.
 bool BranchAndBoundData::rootCutLaneTailedOff(HighsInt bound_stall) const {
   constexpr HighsInt bound_stall_k = 5;
   return mipsolver.model_->bilevel_.from_bilevel_driver() &&

@@ -30,9 +30,8 @@ namespace beers {
   /// unless a test harness pins its whole process to another value before
   /// it creates any (the vendored HiGHS unit tests pin "highs" in
   /// third_party/highs/check/TestMain.cpp, so that they test the built-in
-  /// simplex).  Not an
-  /// option: no solver entry or environment sets it, and the documented
-  /// default (feature_control_default) stays the built-in one.
+  /// simplex).  Not an option: no solver entry or environment sets it, and the
+  /// documented default (feature_control_default) stays the built-in one.
   void set_simplex_solver_process_default(const std::string& value);
 
   enum class FeatureControlType

@@ -1023,10 +1023,10 @@ void complementarityBranchingPointRoot(BranchAndBound& mipsolver,
 
 namespace {
 
-// Rejected-leaf branching.  Both children must strictly
-// tighten, as for the violated loop: the dual-zero child and the
-// primal-tight child (no side flip here -- a pair whose pin side is already
-// at the reference is not branchable).
+// Rejected-leaf branching.  Both children must strictly tighten, as for the
+// violated loop: the dual-zero child and the primal-tight child (no side flip
+// here -- a pair whose pin side is already at the reference is not
+// branchable).
 bool rejectedPairBranchable(
     const VariableDomain& localdom,
     const ComplementarityPairValue& pv) {

@@ -94,8 +94,8 @@ enum MipSolutionSource : int {
   // own.  Letters are chosen from the free ones: "C" is taken by central
   // rounding (and fires: 82 occurrences in the 62k-log archive) and "P" by
   // the empty-MIP source, so the mnemonic pair is unavailable.  Root and
-  // node runs of a lane share a letter -- the
-  // tree table's node count already separates them.
+  // node runs of a lane share a letter -- the tree table's node count already
+  // separates them.
   kSolutionSourceBilevelCompletion,   // G -- greedy follower completion
   kSolutionSourceBilevelPolish,       // O -- polish of a completion point
   kSolutionSourceBilevelPadm,         // A -- PADM (ADM alternation)
@@ -601,8 +601,8 @@ struct BranchAndBoundData {
   // gates.
   bool isPurePairModel() const;
   // Permission for the GENERAL restart triggers (root fixing rate, the
-  // huge-tree vote): mip_allow_restart, minus
-  // pure-pair models, which restart only via pairIncumbentRestartDue.
+  // huge-tree vote): mip_allow_restart, minus pure-pair models, which restart
+  // only via pairIncumbentRestartDue.
   bool restartAllowed() const;
   // bilevel_mixed_pair_restarts (default on): the restart policy of a pair
   // model WITH integer columns (`-r mip-lp`).  The incumbent trigger

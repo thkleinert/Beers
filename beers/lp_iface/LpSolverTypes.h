@@ -104,7 +104,7 @@ enum class LpStart { kWarm = 0, kCold };
 // Thread policy, applied at solve time (an instance may be built on one
 // thread and solved on another).
 //  kInherit  the instance's own setting: nothing is touched (the solve
-//            runs on the calling thread's fork scheduler)
+//            runs on the calling thread's fork-join scheduler)
 //  kSerial   one thread, on the calling thread
 //  kFixed    LpSettings::num_threads threads
 enum class LpThreads { kInherit = 0, kSerial, kFixed };

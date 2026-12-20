@@ -62,8 +62,8 @@ bool beers::bnb::incumbentTriggerDue(const IncumbentTriggerInput& in) {
   // later finds a far better incumbent: the new cutoff is new material for
   // the root probe (it runs on any strictly better cutoff), and the cap
   // below bounds the restarts, so the mixed policy passes the flag here
-  // (interKP-400-100-4-4 -r mip-lp); the tree driver then
-  // restarts only if the cutoff decides something (incumbentCutoffDecides).
+  // (interKP-400-100-4-4 -r mip-lp); the tree driver then restarts only if the
+  // cutoff decides something (incumbentCutoffDecides).
   if (!in.allow_restart || (in.rebuild_stalled && !mixed)) return false;
   if (in.presolve_off) return false;
   // kIncumbentRestartGapShare: share of the gap at tree start, ref_ub -
@@ -149,8 +149,8 @@ CutoffCheckVerdict beers::bnb::cutoffCheckVerdict(const CutoffCheckInput& in) {
   return CutoffCheckVerdict::kProbe;
 }
 
-// The incumbent trigger fires on a share of the gap; whether
-// the better incumbent's cutoff changes the model is a separate question.
+// The incumbent trigger fires on a share of the gap; whether the better
+// incumbent's cutoff changes the model is a separate question.
 // Once a rebuild has come back byte-identical and the global domain has not
 // moved past the model's bounds since (cutoffCheckApplies), what a restart
 // can bring is what the incumbent's cutoff resolves: the root probe under

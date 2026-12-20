@@ -172,8 +172,7 @@ class MipHeuristicHook {
   // default: cap < 0) admits everything: the CLNS ladder then runs on
   // root_primal_config().clns_time, a stock call on the rule of a solve
   // without a ledger (BranchAndBoundData::moreHeuristicsAllowed).  Called on
-  // the solving
-  // thread, and at -j >= 2 for stock calls on tree workers too.
+  // the solving thread, and at -j >= 2 for stock calls on tree workers too.
   virtual MipHeuristicGrant admitHeuristic(MipHeuristicEngine engine,
                                            bool point_in_hand) {
     MipHeuristicGrant g;

@@ -236,9 +236,8 @@ class BranchAndBound {
     const HighsInt nthreads =
         static_cast<HighsInt>(highs::parallel::num_threads());
     // The barrier loop oversubscribes the threads (1.7 workers per
-    // thread).  A pair model runs
-    // the asynchronous tree, which takes one worker per thread
-    // (getNumTreeWorkers).
+    // thread).  A pair model runs the asynchronous tree, which takes one
+    // worker per thread (getNumTreeWorkers).
     return static_cast<HighsInt>(std::ceil(1.7 * nthreads));
   }
 

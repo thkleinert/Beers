@@ -674,8 +674,7 @@ void BeersObjectLp::mapResult(const ResultInputs& in, LpSolveResult& result) {
   result.dual_status = lpSolutionStatusOf(info.dual_solution_status);
   result.basis_valid = info.basis_validity == kBasisValidityValid;
   // The solver object reports an unknown measure as
-  // kHighsIllegalInfeasibilityMeasure,
-  // which is +infinity: the neutral kLpInf.
+  // kHighsIllegalInfeasibilityMeasure, which is +infinity: the neutral kLpInf.
   result.max_primal_infeasibility = info.max_primal_infeasibility;
   result.max_dual_infeasibility = info.max_dual_infeasibility;
   result.simplex_iterations = info.simplex_iteration_count;
@@ -1036,8 +1035,8 @@ bool BeersObjectLp::validAddVectors(const HighsInt num, const HighsInt num_nz,
                                     const HighsInt* start,
                                     const HighsInt* index,
                                     const double* value, const HighsInt dim) {
-  // Checked before the add: the solver object can
-  // refuse a bad call after appending part of it.
+  // Checked before the add: the solver object can refuse a bad call after
+  // appending part of it.
   if (num < 0 || num_nz < 0) return false;
   if (num_nz == 0) return true;
   if (start == nullptr || index == nullptr || value == nullptr || num == 0)
