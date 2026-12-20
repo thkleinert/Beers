@@ -211,11 +211,13 @@ BEERS_IN_VENDOR = {
     "highs/util/ClassicLocale.cpp": (
         VENDOR + "/highs/util/ClassicLocale.cpp",
         "numbers in text in the classic locale for the file readers and "
-        "writers and the option text"),
+        "writers and the option text, and the strict number grammar of the "
+        "readers"),
     "highs/util/ClassicLocale.h": (
         VENDOR + "/highs/util/ClassicLocale.h",
         "numbers in text in the classic locale for the file readers and "
-        "writers and the option text"),
+        "writers and the option text, and the strict number grammar of the "
+        "readers"),
 }
 
 # Includes of beers/ headers a vendored file may have, literal or reached

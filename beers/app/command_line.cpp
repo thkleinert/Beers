@@ -278,7 +278,7 @@ parse_arguments(int argc, char** argv, RunSettings& run)
           break;
         case kOptMemoryLimit:
           run.memory_limit_gb = parse_double(optarg, "memory limit in GB (--memory-limit)");
-          if (run.memory_limit_gb < 0.0) { std::cerr << "--memory-limit must be >= 0\n" << usage_string << std::endl; return kExitError; }
+          if (!(run.memory_limit_gb >= 0.0)) { std::cerr << "--memory-limit must be >= 0\n" << usage_string << std::endl; return kExitError; }
           break;
         case kOptSeed:
           run.random_seed = parse_int(optarg, "random seed (--seed)");

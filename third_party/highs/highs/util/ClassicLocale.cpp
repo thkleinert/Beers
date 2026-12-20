@@ -4,6 +4,7 @@
 
 #include <clocale>
 #include <cstdlib>
+#include <string>
 #if defined(_WIN32)
 #include <locale.h>
 #define BEERS_HAVE_STRTOD_L 1
@@ -30,6 +31,82 @@ double classicStrtod(const char* text, char** end) {
 }
 
 double classicAtof(const char* text) { return classicStrtod(text, nullptr); }
+
+namespace {
+
+bool isDecimalDigit(char c) { return c >= '0' && c <= '9'; }
+
+bool isWordCharacter(char c) {
+  return isDecimalDigit(c) || (c >= 'a' && c <= 'z') ||
+         (c >= 'A' && c <= 'Z') || c == '_';
+}
+
+// Whether the size characters of text start with the lower-case word,
+// ignoring case, as a whole word
+bool startsWithWord(const char* text, size_t size, const char* word) {
+  size_t pos = 0;
+  for (; word[pos] != '\0'; pos++) {
+    if (pos >= size) return false;
+    char c = text[pos];
+    if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    if (c != word[pos]) return false;
+  }
+  return pos == size || !isWordCharacter(text[pos]);
+}
+
+}  // namespace
+
+size_t classicNumberLength(const char* text, size_t size, unsigned forms) {
+  size_t pos = 0;
+  if (pos < size && (text[pos] == '+' || text[pos] == '-')) pos++;
+  if (forms & kClassicNumberInfinity) {
+    if (startsWithWord(text + pos, size - pos, "infinity")) return pos + 8;
+    if (startsWithWord(text + pos, size - pos, "inf")) return pos + 3;
+  }
+  size_t num_digit = 0;
+  while (pos < size && isDecimalDigit(text[pos])) {
+    pos++;
+    num_digit++;
+  }
+  if (pos < size && text[pos] == '.') {
+    pos++;
+    while (pos < size && isDecimalDigit(text[pos])) {
+      pos++;
+      num_digit++;
+    }
+  }
+  if (num_digit == 0) return 0;
+  if (pos < size) {
+    const char c = text[pos];
+    const bool exponent =
+        c == 'e' || c == 'E' ||
+        ((forms & kClassicNumberFortranExponent) && (c == 'd' || c == 'D'));
+    if (exponent) {
+      size_t exponent_pos = pos + 1;
+      if (exponent_pos < size &&
+          (text[exponent_pos] == '+' || text[exponent_pos] == '-'))
+        exponent_pos++;
+      if (exponent_pos < size && isDecimalDigit(text[exponent_pos])) {
+        pos = exponent_pos;
+        while (pos < size && isDecimalDigit(text[pos])) pos++;
+      }
+    }
+  }
+  return pos;
+}
+
+bool classicStrictNumber(const char* text, size_t size, unsigned forms,
+                         double& value) {
+  if (size == 0 || classicNumberLength(text, size, forms) != size)
+    return false;
+  std::string number(text, size);
+  if (forms & kClassicNumberFortranExponent) {
+    for (char& c : number)
+      if (c == 'd' || c == 'D') c = 'e';
+  }
+  value = classicStrtod(number.c_str(), nullptr);
+  return true;
+}
 
 ClassicNumericLocale::ClassicNumericLocale() {
 #if defined(BEERS_HAVE_USELOCALE)

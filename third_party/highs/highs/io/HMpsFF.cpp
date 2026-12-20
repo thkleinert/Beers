@@ -235,6 +235,7 @@ bool HMpsFF::timeout() {
 bool HMpsFF::getMpsLine(std::istream& file, std::string& strline, bool& skip) {
   skip = false;
   if (!getline(file, strline)) return false;
+  line_number_++;
   if (is_empty(strline) || strline[0] == '*') {
     skip = true;
   } else {
@@ -265,6 +266,7 @@ FreeFormatParserReturnCode HMpsFF::parse(const HighsLogOptions& log_options,
   if (f.is_open()) {
     start_time = getWallTime();
     num_call_before_clock_read = 0;
+    line_number_ = 0;
     num_row = 0;
     num_col = 0;
     num_nz = 0;
@@ -962,13 +964,9 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
         report_ignored_row_name_frequency *= 2;
       }
     } else {
-      bool is_nan = false;
-      double value = getValue(word, is_nan);  // atof(word.c_str());
-      if (is_nan) {
-        highsLogUser(log_options, HighsLogType::kError,
-                     "Coefficient for column \"%s\" is NaN\n", marker.c_str());
+      double value;
+      if (!getValue(log_options, word, "COLUMNS", value))
         return HMpsFF::Parsekey::kFail;
-      }
       if (value) {
         setRowIdx(mit->second);  // rowidx set and num_nz incremented
         if (rowidx >= 0) {
@@ -1042,13 +1040,9 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
         }
         continue;
       };
-      bool is_nan = false;
-      double value = getValue(word, is_nan);  // atof(word.c_str());
-      if (is_nan) {
-        highsLogUser(log_options, HighsLogType::kError,
-                     "Coefficient for column \"%s\" is NaN\n", marker.c_str());
+      double value;
+      if (!getValue(log_options, word, "COLUMNS", value))
         return HMpsFF::Parsekey::kFail;
-      }
       if (value) {
         setRowIdx(mit->second);  // rowidx set and num_nz incremented
         if (rowidx >= 0) {
@@ -1220,8 +1214,9 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
         report_ignored_row_name_frequency *= 2;
       }
     } else {
-      bool is_nan = false;
-      double value = getValue(word, is_nan);  // atof(word.c_str());
+      double value;
+      if (!getValue(log_options, word, "RHS", value))
+        return HMpsFF::Parsekey::kFail;
       parseName(marker, rowidx, has_entry);
       if (has_entry) {
         num_ignored_duplicate_rhs++;
@@ -1235,11 +1230,6 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
           report_ignored_duplicate_rhs_frequency *= 2;
         }
       } else {
-        if (is_nan) {
-          highsLogUser(log_options, HighsLogType::kError,
-                       "RHS for row \"%s\" is NaN\n", marker.c_str());
-          return HMpsFF::Parsekey::kFail;
-        }
         addRhs(value, rowidx);
       }
     }
@@ -1276,8 +1266,9 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
       };
 
       parseName(marker, rowidx, has_entry);
-      bool is_nan = false;
-      double value = getValue(word, is_nan);  // atof(word.c_str());
+      double value;
+      if (!getValue(log_options, word, "RHS", value))
+        return HMpsFF::Parsekey::kFail;
       if (has_entry) {
         num_ignored_duplicate_rhs++;
         if (num_ignored_duplicate_rhs %
@@ -1290,11 +1281,6 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
           report_ignored_duplicate_rhs_frequency *= 2;
         }
       } else {
-        if (is_nan) {
-          highsLogUser(log_options, HighsLogType::kError,
-                       "RHS for row \"%s\" is NaN\n", marker.c_str());
-          return HMpsFF::Parsekey::kFail;
-        }
         addRhs(value, rowidx);
       }
     }
@@ -1532,13 +1518,9 @@ HMpsFF::Parsekey HMpsFF::parseBounds(const HighsLogOptions& log_options,
                    marker.c_str());
       return HMpsFF::Parsekey::kFail;
     }
-    bool is_nan = false;
-    double value = getValue(word, is_nan);  // atof(word.c_str());
-    if (is_nan) {
-      highsLogUser(log_options, HighsLogType::kError,
-                   "Bound for column \"%s\" is NaN\n", marker.c_str());
+    double value;
+    if (!getValue(log_options, word, "BOUNDS", value))
       return HMpsFF::Parsekey::kFail;
-    }
     if (is_integral) {
       assert(is_lb || is_ub || is_semi);
       // Must be LI, UI or SI, and value should be integer
@@ -1674,8 +1656,9 @@ HMpsFF::Parsekey HMpsFF::parseRanges(const HighsLogOptions& log_options,
           report_ignored_row_name_frequency *= 2;
         }
       } else {
-        bool is_nan = false;
-        double value = getValue(word, is_nan);  // atof(word.c_str());
+        double value;
+        if (!getValue(log_options, word, "RANGES", value))
+          return HMpsFF::Parsekey::kFail;
         if (has_row_entry_[rowidx]) {
           num_ignored_duplicate_range++;
           if (num_ignored_duplicate_range %
@@ -1688,11 +1671,6 @@ HMpsFF::Parsekey HMpsFF::parseRanges(const HighsLogOptions& log_options,
             report_ignored_duplicate_range_frequency *= 2;
           }
         } else {
-          if (is_nan) {
-            highsLogUser(log_options, HighsLogType::kError,
-                         "Range for row \"%s\" is NaN\n", marker.c_str());
-            return HMpsFF::Parsekey::kFail;
-          }
           addRhs(value, rowidx);
         }
       }
@@ -1734,8 +1712,9 @@ HMpsFF::Parsekey HMpsFF::parseRanges(const HighsLogOptions& log_options,
             report_ignored_row_name_frequency *= 2;
           }
         } else {
-          bool is_nan = false;
-          double value = getValue(word, is_nan);  // atof(word.c_str());
+          double value;
+          if (!getValue(log_options, word, "RANGES", value))
+            return HMpsFF::Parsekey::kFail;
           if (has_row_entry_[rowidx]) {
             num_ignored_duplicate_range++;
             if (num_ignored_duplicate_range %
@@ -1748,11 +1727,6 @@ HMpsFF::Parsekey HMpsFF::parseRanges(const HighsLogOptions& log_options,
               report_ignored_duplicate_range_frequency *= 2;
             }
           } else {
-            if (is_nan) {
-              highsLogUser(log_options, HighsLogType::kError,
-                           "Range for row \"%s\" is NaN\n", marker.c_str());
-              return HMpsFF::Parsekey::kFail;
-            }
             addRhs(value, rowidx);
           }
         }
@@ -1898,15 +1872,9 @@ typename HMpsFF::Parsekey HMpsFF::parseQuadMatrix(
       rowidx = getColIdx(row_name);
       assert(rowidx >= 0 && rowidx < num_col);
 
-      bool is_nan = false;
-      double coeff = getValue(coeff_name, is_nan);  // atof(word.c_str());
-      if (is_nan) {
-        highsLogUser(
-            log_options, HighsLogType::kError,
-            "Hessian coefficient for entry \"%s\" in column \"%s\" is NaN\n",
-            row_name.c_str(), col_name.c_str());
+      double coeff;
+      if (!getValue(log_options, coeff_name, section_name.c_str(), coeff))
         return HMpsFF::Parsekey::kFail;
-      }
       if (coeff) {
         q_entries.push_back(std::make_tuple(rowidx, colidx, coeff));
         // For a triangular section (QUADOBJ/QSECTION), make a
@@ -1985,7 +1953,10 @@ typename HMpsFF::Parsekey HMpsFF::parseCones(const HighsLogOptions& log_options,
 
   cone_name.push_back(conename);
   cone_type.push_back(conetype);
-  cone_param.push_back(classicAtof(coneparam.c_str()));
+  double cone_parameter;
+  if (!getValue(log_options, coneparam, "CSECTION", cone_parameter))
+    return HMpsFF::Parsekey::kFail;
+  cone_param.push_back(cone_parameter);
   cone_entries.push_back(std::vector<HighsInt>());
 
   // now parse the cone entries: one column per line
@@ -2099,13 +2070,10 @@ typename HMpsFF::Parsekey HMpsFF::parseSos(const HighsLogOptions& log_options,
     double weight = 0.0;
     if (!is_end(strline, end)) {
       word = first_word(strline, end);
-      bool is_nan = false;
-      weight = getValue(word, is_nan);  // atof(word.c_str());
-      if (is_nan) {
-        highsLogUser(log_options, HighsLogType::kError,
-                     "Weight for column \"%s\" is NaN\n", colname.c_str());
+      if (!getValue(log_options, word,
+                    keyword == HMpsFF::Parsekey::kSets ? "SETS" : "SOS",
+                    weight))
         return HMpsFF::Parsekey::kFail;
-      }
     }
 
     sos_entries.back().push_back(std::make_pair(colidx, weight));
@@ -2114,29 +2082,17 @@ typename HMpsFF::Parsekey HMpsFF::parseSos(const HighsLogOptions& log_options,
   return HMpsFF::Parsekey::kFail;
 }
 
-double HMpsFF::getValue(const std::string& word, bool& is_nan,
-                        const HighsInt id) const {
-  // Lambda to replace any d or D by E
-  auto dD2e = [&](std::string& word) {
-    size_t ix = word.find("D");
-    if (ix != std::string::npos) {
-      word.replace(ix, 1, "E");
-    } else {
-      ix = word.find("d");
-      if (ix != std::string::npos) word.replace(ix, 1, "E");
-    }
-  };
-
-  std::string local_word = word;
-  dD2e(local_word);
-  const double value = classicAtof(local_word.c_str());
-  is_nan = false;
-  //  printf("value(%d) = %g\n", int(id), value);
-  //  if (std::isnan(value)) return true;
-  //  // atof('nan') yields 0 with some Windows compilers, so try a string
-  //  // comparison
-  //  std::string lower_word = word;
-  //  if (str_tolower(lower_word) == "nan") return true;
-  return value;
+bool HMpsFF::getValue(const HighsLogOptions& log_options,
+                      const std::string& word, const char* section,
+                      double& value) const {
+  if (classicStrictNumber(
+          word.data(), word.size(),
+          kClassicNumberFortranExponent | kClassicNumberInfinity, value))
+    return true;
+  highsLogUser(log_options, HighsLogType::kError,
+               "MPS file line %d, %s section: cannot convert \"%s\" to a "
+               "number\n",
+               int(line_number_), section, word.c_str());
+  return false;
 }
 }  // namespace free_format_parser

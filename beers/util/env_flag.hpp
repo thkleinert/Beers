@@ -22,6 +22,7 @@
 #include <cerrno>
 #include <climits>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 
 #include "util/ClassicLocale.h"
@@ -97,20 +98,10 @@ namespace beers { namespace util {
   }
 
   /// The number syntax: a decimal number with an optional sign and
-  /// exponent, nothing before or after it (no whitespace, no hexadecimal
-  /// form); "inf" and "nan" parse, and the validation's range refuses them
-  /// where they are not accepted.
+  /// exponent (ClassicLocale.h), nothing before or after it.
   inline bool beers_env_parse_number(const char* v, double& out)
   {
-    const char* digits = (*v == '+' || *v == '-') ? v + 1 : v;
-    if (std::isspace((unsigned char)*v) ||
-        (digits[0] == '0' && (digits[1] == 'x' || digits[1] == 'X')))
-      return false;
-    char* end = nullptr;
-    const double x = classicStrtod(v, &end);
-    if (end == v || *end != '\0') return false;
-    out = x;
-    return true;
+    return classicStrictNumber(v, std::strlen(v), kClassicNumberDecimal, out);
   }
 
   /// A switch: unset means `default_on`.

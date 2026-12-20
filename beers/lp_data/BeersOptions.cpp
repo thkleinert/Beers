@@ -490,8 +490,9 @@ OptionStatus setLocalOptionValue(const HighsLogOptions& report_log_options,
     // Check that the string only contains legitimate characters
     if (value_trim.find_first_not_of("+-0123456789eE") != std::string::npos)
       return OptionStatus::kIllegalValue;
-    HighsInt value_int;
-    int scanned_num_char;
+    HighsInt value_int = 0;
+    // Stays negative if sscanf converts nothing
+    int scanned_num_char = -1;
     const char* value_char = value_trim.c_str();
     sscanf(value_char, "%" HIGHSINT_FORMAT "%n", &value_int, &scanned_num_char);
     const int value_num_char = strlen(value_char);
@@ -521,10 +522,12 @@ OptionStatus setLocalOptionValue(const HighsLogOptions& report_log_options,
     } else if (value_trim == "-inf") {
       value_double = -kHighsInf;
     } else {
-      if (value_trim.find_first_not_of("+-.0123456789eE") != std::string::npos)
+      // A decimal number with an optional sign and exponent, nothing
+      // before or after it (ClassicLocale.h)
+      if (!classicStrictNumber(value_trim.data(), value_trim.size(),
+                               kClassicNumberDecimal, value_double))
         return OptionStatus::kIllegalValue;
       HighsInt value_int = atoi(value_trim.c_str());
-      value_double = classicAtof(value_trim.c_str());
       double value_int_double = value_int;
       if (value_double == value_int_double) {
         highsLogDev(report_log_options, HighsLogType::kInfo,

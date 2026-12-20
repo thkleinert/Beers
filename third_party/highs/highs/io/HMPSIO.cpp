@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <stdexcept>
 
 #include "lp_data/HConst.h"
 #include "lp_data/HighsLp.h"
@@ -476,6 +477,31 @@ FilereaderRetcode readMps(
   return FilereaderRetcode::kOk;
 }
 
+// The number in the columns of line from start to end (or to the end of
+// line), between white space: a decimal number with an optional sign, or inf or
+// infinity in any case with an optional sign.  Throws std::invalid_argument
+// naming the text and line if the text is not such a number.
+static double fixedFieldValue(const char* line, HighsInt start, HighsInt end) {
+  const HighsInt length = strlen(line);
+  if (end > length) end = length;
+  if (end < start) end = start;
+  HighsInt first = start;
+  while (first < end && isspace(line[first])) first++;
+  HighsInt last = end;
+  while (last > first && isspace(line[last - 1])) last--;
+  double value;
+  if (!classicStrictNumber(line + first, last - first, kClassicNumberInfinity,
+                           value)) {
+    std::string line_text(line);
+    while (!line_text.empty() && isspace(line_text.back()))
+      line_text.pop_back();
+    throw std::invalid_argument(
+        "Fixed-format MPS line \"" + line_text + "\": cannot convert \"" +
+        std::string(line + first, last - first) + "\" to a number");
+  }
+  return value;
+}
+
 bool load_mpsLine(std::istream& file, HighsVarType& integerVar, HighsInt lmax,
                   char* line, char* flag, double* data) {
   HighsInt F1 = 1, F2 = 4, F3 = 14, F4 = 24, F5 = 39, F6 = 49;
@@ -484,7 +510,7 @@ bool load_mpsLine(std::istream& file, HighsVarType& integerVar, HighsInt lmax,
   if (flag[1]) {
     flag[1] = 0;
     memcpy(&data[2], &line[F5], 8);
-    data[0] = classicAtof(&line[F6]);
+    data[0] = fixedFieldValue(line, F6, lmax);
     return true;
   }
 
@@ -539,10 +565,11 @@ bool load_mpsLine(std::istream& file, HighsVarType& integerVar, HighsInt lmax,
     memcpy(&data[1], &line[F2], 8);
     // Read 1st minor name & value to output
     memcpy(&data[2], &line[F3], 8);
-    data[0] = classicAtof(&line[F4]);
-
     // Keep 2nd minor name & value for future
     if (lcnt > F5) flag[1] = 1;
+    // A value that reaches the column of the 2nd minor name is glued to it
+    data[0] = fixedFieldValue(line, F4,
+                              flag[1] && !isspace(line[F5 - 1]) ? lmax : F5);
     break;
   }
 

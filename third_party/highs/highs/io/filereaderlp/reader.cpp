@@ -259,6 +259,8 @@ class Reader {
 #endif
   std::string linebuffer;
   std::size_t linebufferpos;
+  // number of the line in linebuffer
+  std::size_t linenumber = 0;
   std::array<RawToken, NRAWTOKEN> rawtokens;
   std::vector<ProcessedToken> processedtokens;
   // store for each section a pointer to its begin and end (pointer to element
@@ -1230,6 +1232,7 @@ bool Reader::readnexttoken(RawToken& t) {
       return true;
     }
     std::getline(this->file, linebuffer);
+    this->linenumber++;
 
     // drop \r
     if (!linebuffer.empty() && linebuffer.back() == '\r') linebuffer.pop_back();
@@ -1330,18 +1333,35 @@ bool Reader::readnexttoken(RawToken& t) {
       return false;
   }
 
-  // check for double value
-  const char* startptr = this->linebuffer.data() + this->linebufferpos;
-  char* endptr;
-  double constant = classicStrtod(startptr, &endptr);
-  if (endptr != startptr) {
+  // check for double value: a decimal number, inf or infinity; a
+  // letter after a number starts the name of a variable
+  const size_t double_len = classicNumberLength(
+      this->linebuffer.data() + this->linebufferpos,
+      this->linebuffer.size() - this->linebufferpos, kClassicNumberInfinity);
+  if (double_len > 0) {
+    const size_t endpos = this->linebufferpos + double_len;
+    if (endpos < this->linebuffer.size() &&
+        (this->linebuffer[endpos] == '.' || this->linebuffer[endpos] == ',')) {
+      // A period or comma directly after a number makes it malformed
+      size_t textend = this->linebuffer.find_first_of(
+          "\t\n\\:+<>^= /-*[]", this->linebufferpos);
+      if (textend == std::string::npos) textend = this->linebuffer.size();
+      throw std::invalid_argument(
+          "LP file line " + std::to_string(this->linenumber) +
+          ": cannot convert \"" +
+          this->linebuffer.substr(this->linebufferpos,
+                                  textend - this->linebufferpos) +
+          "\" to a number");
+    }
     // Extract the string corresponding to the double, in case the
     // double is a constraint name
-    size_t double_len = endptr - startptr;
-    std::string double_name = this->linebuffer.substr(this->linebufferpos, double_len);
-    // t = constant;
+    std::string double_name =
+        this->linebuffer.substr(this->linebufferpos, double_len);
+    double constant = 0;
+    classicStrictNumber(double_name.data(), double_len,
+                        kClassicNumberInfinity, constant);
     t = std::make_pair(constant, double_name);
-    this->linebufferpos += endptr - startptr;
+    this->linebufferpos = endpos;
     return true;
   }
 

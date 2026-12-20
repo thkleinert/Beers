@@ -259,12 +259,14 @@ literally or through a relative path.  The exceptions, kept by the check:
 | `extern/README.md` | 5 | 184 | rewritten for the remaining third-party code: dropped the app, highs_extras and GPU entries, names the users of Catch |
 | `highs/HConfig.h.in` | 0 | 4 | removed the PDLP, HiPO and extras-library configuration macros |
 | `highs/HighsRun.md` | 6 | 26 | describes the run actions without the removed `highs` executable, IIS writing and multiple objectives |
-| `highs/io/HMPSIO.cpp` | 3 | 2 | the fixed-format MPS reader reads its numbers in the classic locale (classicAtof) |
-| `highs/io/HMpsFF.cpp` | 111 | 82 | speedup of the free-format MPS reader; reads the clock only every 1024th timeout check; removed allZeroed (no caller); removed the comment stripping behind a switch fixed to false; reads its numbers in the classic locale (classicAtof) |
-| `highs/io/HMpsFF.h` | 3 | 5 | speedup of the free-format MPS reader: clock-read counter member; removed allZeroed (no caller) and the declaration of parseFile, which has no definition; removed mps_comment_chars, read only by that stripping |
+| `highs/io/FilereaderLp.cpp` | 2 | 0 | logs the message of the LP reader's error |
+| `highs/io/FilereaderMps.cpp` | 18 | 8 | the fixed-format MPS reader's error on a value field that is not a number is logged and returned as a parser error |
+| `highs/io/HMPSIO.cpp` | 31 | 3 | the fixed-format MPS reader reads its numbers in the classic locale and refuses a value field that is not a number, or one glued to the next field (classicStrictNumber) |
+| `highs/io/HMpsFF.cpp` | 150 | 165 | speedup of the free-format MPS reader; reads the clock only every 1024th timeout check; removed allZeroed (no caller); removed the comment stripping behind a switch fixed to false; reads its numbers in the classic locale and refuses a word that is not a number, naming the line, the section and the word (classicStrictNumber) |
+| `highs/io/HMpsFF.h` | 11 | 7 | speedup of the free-format MPS reader: clock-read counter member; removed allZeroed (no caller) and the declaration of parseFile, which has no definition; removed mps_comment_chars, read only by that stripping; getValue reports whether the word is a number; line count member |
 | `highs/io/HighsIO.cpp` | 3 | 54 | removed external-API and BLAS banner; plain third-party notice line; removed highsReportLogOptions (no caller); removed highsInsertMdEscapes and highsInsertMdId, used only by the removed Markdown writers of options, info and run data |
 | `highs/io/HighsIO.h` | 0 | 4 | removed highsReportLogOptions (no caller); removed highsInsertMdEscapes and highsInsertMdId |
-| `highs/io/filereaderlp/reader.cpp` | 2 | 1 | the LP reader reads its numbers in the classic locale (classicStrtod) |
+| `highs/io/filereaderlp/reader.cpp` | 30 | 9 | the LP reader reads its numbers in the classic locale; a number is a decimal number, or inf or infinity as a whole word (classicNumberLength), and a number directly followed by a period or a comma is an error naming the line |
 | `highs/ipm/IpxWrapper.cpp` | 23 | 408 | removed the HiPO wrapper; records the IPX centring status; 1.16 port: free-row index bound check and slack columns on the reduced row indices; prices each IPX solve in simplex ticks (ipxWork) and hands it to the solver object (#560) |
 | `highs/ipm/IpxWrapper.h` | 11 | 27 | removed the HiPO wrapper declarations; declares ipxWork and its constants and the work out-parameter (#560) |
 | `highs/ipm/basiclu/basiclu.h` | 10 | 5 | equal to v1.16.0 (port); removed the includes of basiclu_solve_sparse and of the object solve and update functions (no caller) |
@@ -310,8 +312,8 @@ literally or through a relative path.  The exceptions, kept by the check:
 | `highs/lp_data/HighsInfoDebug.cpp` | 1 | 0 | handles the memory-stop model status |
 | `highs/lp_data/HighsLp.cpp` | 3 | 15 | bilevel pair data counted in emptiness and cleared with the LP; removed HighsLpMods::isClear (no caller) |
 | `highs/lp_data/HighsLpSolverObject.h` | 15 | 2 | solver object carries the Beers simplex solver, the solve kind, the IPM basis clean-up flag and the IPX work of the solve (#560) |
-| `highs/lp_data/HighsLpUtils.cpp` | 13 | 234 | accepts all-continuous integrality with complementarity pairs; no presolve reduction summary for bilevel models; removed the LP analysis (analyseLp); removed getLpCosts, getLpColBounds and getLpMatrixCoefficient (no caller); removed removeRowsOfCountOne, called only behind a switch fixed to false; removed readBasisFile (its caller Highs::readBasis is removed); the solution file reader reads its numbers in the classic locale |
-| `highs/lp_data/HighsLpUtils.h` | 0 | 16 | removed analyseLp; removed getLpCosts, getLpColBounds and getLpMatrixCoefficient (no caller); removed removeRowsOfCountOne; removed readBasisFile |
+| `highs/lp_data/HighsLpUtils.cpp` | 51 | 248 | accepts all-continuous integrality with complementarity pairs; no presolve reduction summary for bilevel models; removed the LP analysis (analyseLp); removed getLpCosts, getLpColBounds and getLpMatrixCoefficient (no caller); removed removeRowsOfCountOne, called only behind a switch fixed to false; removed readBasisFile (its caller Highs::readBasis is removed); the solution file reader reads its numbers in the classic locale and refuses a value that is not a number |
+| `highs/lp_data/HighsLpUtils.h` | 4 | 18 | removed analyseLp; removed getLpCosts, getLpColBounds and getLpMatrixCoefficient (no caller); removed removeRowsOfCountOne; removed readBasisFile; the solution line readers take the log options |
 | `highs/lp_data/HighsModelUtils.cpp` | 5 | 104 | memory-stop model status text and return status; removed analyseModelBounds; removed checkedVarHighsNonbasicStatus (no caller) |
 | `highs/lp_data/HighsModelUtils.h` | 0 | 8 | removed analyseModelBounds; removed checkedVarHighsNonbasicStatus (no caller) |
 | `highs/lp_data/HighsRunData.cpp` | 0 | 83 | removed writeRunDataToFile and reportRunData (the run data file writer) |
@@ -433,9 +435,7 @@ Files verbatim up to the rename map (class R in the manifest):
 - `check/TestLpModification.cpp`
 - `check/TestLpValidation.cpp`
 - `highs/io/Filereader.h`
-- `highs/io/FilereaderLp.cpp`
 - `highs/io/FilereaderLp.h`
-- `highs/io/FilereaderMps.cpp`
 - `highs/io/FilereaderMps.h`
 - `highs/io/HMPSIO.h`
 - `highs/lp_data/HighsInfoDebug.h`
@@ -466,8 +466,8 @@ Files at the upstream path of a forked file whose whole content is one include o
 
 Beers files that live in this block, because they are generic utilities.
 
-- `highs/util/ClassicLocale.cpp`: numbers in text in the classic locale for the file readers and writers and the option text
-- `highs/util/ClassicLocale.h`: numbers in text in the classic locale for the file readers and writers and the option text
+- `highs/util/ClassicLocale.cpp`: numbers in text in the classic locale for the file readers and writers and the option text, and the strict number grammar of the readers
+- `highs/util/ClassicLocale.h`: numbers in text in the classic locale for the file readers and writers and the option text, and the strict number grammar of the readers
 
 ## Files from v1.16.0
 

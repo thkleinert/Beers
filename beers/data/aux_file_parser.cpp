@@ -52,23 +52,27 @@ AUXFileParser::Real
 AUXFileParser::parse_real(const std::string& text, const char* what)
       {
 	std::string e_where("AUX_FILE_PARSER");
-	// strtod in the classic locale, refused as std::stod refuses: no
-	// number at the start, or a value out of the range of double.
-	const char* begin = text.c_str();
-	char* end = nullptr;
-	const int saved_errno = errno;
-	errno = 0;
-	const double value = classicStrtod(begin, &end);
-	const bool out_of_range = errno == ERANGE;
-	errno = saved_errno;
-	if (end == begin || out_of_range)
+	// A decimal number (ClassicLocale.h), read in the classic locale;
+	// refused if no number starts the text, if characters follow it, or if
+	// its value is out of the range of double.
+	const std::size_t length =
+	  classicNumberLength(text.data(), text.size(), kClassicNumberDecimal);
+	if (length == 0)
 	  throw beers::util::DefaultException(
 	    e_where, std::string("Invalid ") + what + ": '" + text + "'.");
-	const std::size_t consumed = static_cast<std::size_t>(end - begin);
-	if (consumed != text.size())
+	if (length != text.size())
 	  throw beers::util::DefaultException(
 	    e_where, std::string("Trailing characters in ") + what + ": '"
 	               + text + "'.");
+	double value = 0;
+	const int saved_errno = errno;
+	errno = 0;
+	classicStrictNumber(text.data(), length, kClassicNumberDecimal, value);
+	const bool out_of_range = errno == ERANGE;
+	errno = saved_errno;
+	if (out_of_range)
+	  throw beers::util::DefaultException(
+	    e_where, std::string("Invalid ") + what + ": '" + text + "'.");
 	return static_cast<Real>(value);
       }
 
