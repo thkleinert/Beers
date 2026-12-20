@@ -191,8 +191,8 @@ produced no answer.
   s, ex10_0_100 29.7 s (20.2 s crossover), n3seq24_50_50 26.9 s,
   neos-934278_50_50 6.5 s, tbfp-network_0_100 1.1 s, 0.6-1.7x the W those
   lp-lp runs reported.
-- *Effect* (without -> with the IPX work: 64a773b45b against the change,
-  motherbase, seed 0, `-t 300`, two jobs at a time). `-j 1`: the 89 mip-lp and 96 lp-lp panel lists solve
+- *Effect* (without -> with the IPX work: 64a773b45b against that commit
+  plus the IPX booking; one development machine, seed 0, `-t 300`, two jobs at a time). `-j 1`: the 89 mip-lp and 96 lp-lp panel lists solve
   58 / 58 and 96 / 96, no solve gained or lost, no objective differs, every
   run solved by both arms has the same nodes and LP iterations, shifted
   geometric mean of wall (shift 1 s) 0.999 (mip-lp) and 1.004 (lp-lp), every
@@ -328,10 +328,12 @@ mode. So reproducibility here is free, not a trade.
 KNOWN LIMITATION: the conversion constants are calibrated on the machine
 that measured them. A budget is a fixed amount of WORK, so on slower
 hardware it takes proportionally more wall clock -- i.e. a larger share of a
-wall-clock time limit than it was tuned for. The wall-clock caps on top of
-the work budgets are truncate-only (they may shorten a budget but never
-extend it, leaving runs reproducible wherever they do not bite): the global
-`-t` deadline and PADM's hard wall stop (next section).
+wall-clock time limit than it was tuned for. No per-budget wall cap exists:
+a truncate-only one (that may shorten a budget but never extend it, leaving
+runs reproducible wherever it does not bite) would change behaviour on the
+reference machine too and needs its own validation. The wall-clock caps
+that do sit on top of the work budgets are the global `-t` deadline and
+PADM's hard wall stop (next section).
 
 ## PADM's hard wall stop
 
@@ -444,8 +446,8 @@ those sites stop on the `-t` wall left:
 | Site | Wall net |
 |---|---|
 | DVS (`dvs_budget_mode`, `DualVertexSearch::run_lp`) | per call: min(`-t` left, max(1, kHeurWallFactor x cap) + 0.05 s) |
-| user dual completion (`user_complete_duals`) | per solve: min(`-t` deadline left, max(1, kHeurWallFactor x budget) + 0.05 s) |
-| user follower response | per call: min(`-t` left, max(1, kHeurWallFactor x cap) + 0.05 s) |
+| user dual completion (`user_complete_duals`) | per solve: the `-t` deadline left; in wall mode min(`-t` left, the budget) |
+| user follower response (`user_follower_response`) | per call: the `-t` wall left; in wall mode min(`-t` left, the cap) |
 | PADM (`padm_run_root`) | max(1, `-t` left): the `-t` deadline only, floored at 1 s, no factor x cap; in deterministic mode every LP block solve is tick-clamped at 1x the remaining budget (see "Root-PADM work budget") |
 | node PADM (`padm_run_node`) | per run: the `-t` deadline only; in deterministic mode every LP block solve is tick-clamped at 1x the run's remaining budget (the ledger's grant), with or without an incumbent; see "Node-PADM work budget" |
 | PADM lane (`padm_run_lane`; default on at `-j` >= 2, `bilevel_padm_lanes=on`) | min(max(1, `-t` left), max(1, kLaneWallFactor x time_cap) - time spent since the lane's t0); kLaneWallFactor = 2 (`padm_driver.h`) |
@@ -668,7 +670,7 @@ Without -> with the clamp and the INVERT term:
   budget`) runs neos-1337307_0_100 with a tiny policy rate
   (`BEERS_TICKS_PER_SEC`), with and without an incumbent.  Unclamped, the
   first run used 4.0e7 ticks of a 1e6 budget with an incumbent (2.14e7
-  without one); with the clamp, 1.0006e6.  The test requires the clamp to
+  without one); with the clamp, 1.0006e6 in the run with an incumbent.  The test requires the clamp to
   stop the first block solve within one simplex iteration or
   refactorization of its cap, at 1x with or without an incumbent.
 - **`-t 120` A/B** (285b30db0a without, against with) on ten instances.
