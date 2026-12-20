@@ -55,7 +55,8 @@ struct MipLimits {
   mutable std::atomic<bool> async_memory_reached_{false};
   mutable std::atomic<int64_t> async_memory_reached_bytes_{0};
   // Memory stop (checkLimits): sticky once raised; the live reading is
-  // rate-limited to one per memory_check_interval seconds of solve time.
+  // rate-limited to one per kCheckIntervalSeconds (0.25) seconds of solve
+  // time (BranchAndBoundDataMemory.cpp).
   mutable std::atomic<bool> memory_stop_{false};
   mutable std::atomic<double> memory_next_check_{0.0};
   // The free-memory floor (bilevel_min_free_memory), read by memoryStop and

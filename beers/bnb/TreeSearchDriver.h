@@ -32,10 +32,9 @@ namespace bnb {
 //     AsyncTreeSearch, to which run() hands the tree after its serial
 //     pre-phase,
 //
-// extracted from BranchAndBound::run() so that the upstream-volatile run()
+// kept out of BranchAndBound::run() so that the upstream-volatile run()
 // body stays thin and the fork's loop lives in a file upstream never edits.
-// Every method below is the former lambda of the same name; the captured
-// locals are the members of the same name.  One driver instance serves one
+// One driver instance serves one
 // root evaluation: run() returns true when the search restarted and the
 // caller must re-evaluate the root and construct a fresh driver.
 class TreeSearchDriver {
@@ -53,8 +52,7 @@ class TreeSearchDriver {
   enum class RestartVote { kNoCheck, kNoHugeTree, kHugeTree, kWouldRestart };
 
   BranchAndBound& mip_;
-  // Same names as the BranchAndBound members the moved code reads, so the
-  // moved statements are byte-for-byte the old ones.
+  // Same names as the BranchAndBound members the driver's code reads.
   BranchAndBoundData* mipdata_;
   const HighsOptions* options_mip_;
   const HighsLp* model_;
@@ -73,7 +71,7 @@ class TreeSearchDriver {
   HighsInt num_workers = 1;
   bool async_tree = false;
   bool async_started = false;
-  // Barrier-loop bookkeeping (the former locals of run()).
+  // Barrier-loop bookkeeping.
   int64_t numStallNodes = 0;
   int64_t lastLbLeave = 0;
   int64_t numQueueLeaves = 0;

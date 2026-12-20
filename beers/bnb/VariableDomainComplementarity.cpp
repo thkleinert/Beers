@@ -166,7 +166,8 @@ bool VariableDomain::propagateComplementarity() {
   // Default 5 (1+4).  With the scale-aware trigger margins below every
   // PAIRWISE combination (masks 3, 5, 6) is sound; mask 7 (all three) still
   // churns -- the three-way cascade exceeds the pairwise margins -- and is
-  // not recommended. (mask history + measurements: docs/propagation_hardening.md)
+  // not recommended. (measurements: docs/propagation_hardening.md,
+  // "Complementarity propagation masks")
   const int prop_mask = (int)mipsolver->options_mip_->bilevel_compl_propagation;
   if (prop_mask == 0) return false;
 
@@ -317,7 +318,7 @@ bool VariableDomain::propagateComplementarity() {
     }
   }
 
-  // Row pairs (2026-09-15): dirty-set filtered like the column pairs.  A row
+  // Row pairs: dirty-set filtered like the column pairs.  A row
   // pair's rules read the row's activity bounds, lam's bounds and the row's
   // own bounds; doChangeBound marks the pairs of every row a changed column
   // appears in plus the pairs where the column is lam, doChangeRowBound marks

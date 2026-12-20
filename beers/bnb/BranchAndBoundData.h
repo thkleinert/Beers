@@ -104,13 +104,13 @@ enum MipSolutionSource : int {
   kSolutionSourceBilevelVertex,  // W
   // Complementarity RINS (bilevel_clns, RootPrimal.cpp): pins the pairs the
   // incumbent and the root LP agree on and searches the restricted pair tree.
-  // It publishes through a NodeSearch dive, so before this letter existed it
-  // arrived as upstream's generic kSolutionSourceHeuristic ("H") and was
-  // indistinguishable from a stock HiGHS heuristic -- on the 434-instance
-  // rpv2-300 run "H" owned the node-0 incumbent on 45 instances, 33 of them
-  // CLNS and 12 upstream, so neither the tree table nor a log parser could
-  // attribute it.  "N" for LNS; every other bilevel lane already has a letter
-  // (G/O/A/W/D) and this was the only one left sharing.
+  // It publishes through a NodeSearch dive, so without its own letter it
+  // would arrive as upstream's generic kSolutionSourceHeuristic ("H") and be
+  // indistinguishable from a stock HiGHS heuristic -- measured on the
+  // 434-instance set, "H" owned the node-0 incumbent on 45 instances, 33 of
+  // them CLNS and 12 upstream, so neither the tree table nor a log parser
+  // could attribute it.  "N" for LNS; every other bilevel lane has a letter
+  // (G/O/A/W/D) too.
   kSolutionSourceBilevelComplRins,  // N
   kSolutionSourceCleanup,
   // A user-registered bilevel heuristic (beers/core/
@@ -299,8 +299,8 @@ struct BranchAndBoundData {
   // RUNS: after the chain's table, before the complementarity probe.
   void printComplementarityLnsRow(double ub_before, double secs) const;
   // Runs the certification gate on a candidate user solution and returns
-  // whether it passed; a rejection is reported (once per candidate) exactly
-  // where the old single-shot path reported it.  Result cached in
+  // whether it passed; a rejection is reported once per candidate.  Result
+  // cached in
   // user_solutions_.user_solution_cert_ for the arming pass that follows.
   bool certifyUserSolution(const std::vector<double>& user_solution);
   // Trampoline for HighsCallbackInput::user_solution_certifier (the callback
@@ -540,9 +540,9 @@ struct BranchAndBoundData {
   // space after presolve.  Pairs where either side was eliminated are dropped.
   void remapComplementarityPairs();
 
-  // Map the SD projected-cut template into the presolved column space so the
-  // separator can run with presolve on; drops the template if presolve broke
-  // the base form.  See remapSdTemplate.
+  // Map the SD template into the presolved column space so the root SD
+  // aggregation can run with presolve on; empties the template if presolve
+  // broke the base form.  See remapSdTemplate.
   void remapSdTemplate();
   // Push the ORIGINAL-space capacity-bound links through the cumulative
   // postsolve map into presolved space, so SdCapBoundCuts can run WITH

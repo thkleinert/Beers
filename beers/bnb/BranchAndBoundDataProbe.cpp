@@ -227,11 +227,9 @@ void BranchAndBoundData::complementarityAddRootRedcost(
 
 // The root probe (option bilevel_root_probing) probes the column pairs (the
 // column loop, its pre-sniff, its fallback and its share of the propagation
-// sweep) and the row pins, LP-backed.  Its former bit mask selected subsets
-// of these; they were parameterizations of the one feature and are gone.
-// Passes run only while the tree is empty (the mid-search bits 3/4 and the
-// background side-probe were removed 2026-09-29, measured neutral).
-// (measurements: docs/compl_probe.md)
+// sweep) and the row pins, LP-backed.  Passes run only while the tree is
+// empty (in-tree probing measured neutral: solver_options.md, Removed
+// options).  (measurements: docs/compl_probe.md)
 
 void BranchAndBoundData::complementarityProbeSeedLp(
     LpRelaxation& lprelax) {
@@ -252,8 +250,7 @@ void BranchAndBoundData::complementarityProbeSeedLp(
   // The probe LPs are the solve's own work (SolveWork.h).
   compl_probe_.lp->setWorkTally(&counters_.solve_work.probe);
   // Per-solve simplex iteration cap of the probe LP (a limited-out solve
-  // returns no bound: kError -> z=-inf, no decision); kProbeIterLimit
-  // replaces the historical 1000.
+  // returns no bound: kError -> z=-inf, no decision).
   compl_probe_.lp->setIterationLimit(kProbeIterLimit);
   if (probeEnv().trace)
     fprintf(stderr, "[probe] per-solve iteration limit %d\n",
@@ -269,8 +266,7 @@ void BranchAndBoundData::complementarityProbeSeedLp(
   // Cost perturbation stays ON for probe LPs -- it is LOAD-BEARING, not just
   // anti-cycling: the PERTURBED dual objective crossing the cutoff triggers
   // the objective-bound bailout (confirmed by the exact Lagrangian check).
-  // (measurements: docs/compl_probe.md; the perturbation used to have an
-  // off switch)
+  // (measurements: docs/compl_probe.md)
   if (probeEnv().trace)
     fprintf(stderr,
             "[probe] seed complprobelp: lp_rows=%d model_rows=%d cuts_in_pool=%d "
@@ -396,7 +392,7 @@ std::vector<size_t> BranchAndBoundData::complementarityProbeOrder() const {
       return (c >= 0 && c < num_col) ? std::fabs(compl_root_.value[c]) : 0.0;
     };
     // s side ranked by |residual from its reference bound|, not |value|
-    // (they coincide for the historic lower-side-at-zero pairs)
+    // (they coincide for the lower-side pairs at bound 0)
     const HighsInt s = pairs[k].first;
     const double s_res =
         (s >= 0 && s < num_col)
@@ -406,7 +402,7 @@ std::vector<size_t> BranchAndBoundData::complementarityProbeOrder() const {
             : 0.0;
     return std::max(s_res, v(pairs[k].second));
   };
-  // Ascending |value| order.  The historical largest-first order put the
+  // Ascending |value| order.  A largest-first order puts the
   // refuting pairs LAST on the xu / bmilplib / interKP families (half the
   // fixings only after 76-97 % of the pass effort).  Scan-order experiments
   // 1-11 were measured and dropped; their yield curves are in

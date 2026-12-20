@@ -26,13 +26,13 @@ using namespace beers::bnb;
 // runMipPresolve, so the pipeline reads presolve -> SD/EF finalization ->
 // root.
 void BranchAndBoundData::finalizeRootModel() {
-  // Root SD aggregation, permanent-row delivery (the -R default, with
-  // bilevel_sd_root_block=on): derive on the freshly presolved model and
-  // append the rows BEFORE runSetup builds any row-indexed structure, so
-  // they are ordinary model rows everywhere (node LPs, propagation,
-  // conflicts).  Self-gates on the aggregate_root template and fires once
-  // per solve (sd_root_agg_rows_done); the root cut-path delivery in
-  // evaluateRootNode is the fallback when this did not run.
+  // Root SD aggregation (bilevel_sd_root_block, default on): derive on the
+  // freshly presolved model and append the rows BEFORE runSetup builds any
+  // row-indexed structure, so they are ordinary model rows everywhere (node
+  // LPs, propagation, conflicts).  Self-gates on the aggregate_root template
+  // and fires once per solve (sd_root_agg_rows_done).  The corner rows and
+  // the aggregated row reach the solve only here, as permanent model rows;
+  // there is no cut-pool delivery of them (SdRootAggregate.h).
   if (mipsolver.modelstatus_ == HighsModelStatus::kNotset)
     addSdRootAggregateModelRows(*this);
 }
@@ -99,7 +99,7 @@ void BranchAndBoundData::resetComplementaritySetupState() {
   // post-restart probe pass is load-bearing -- it drives the root
   // complementarity separation to a fixpoint; skipping it leaves the LP at a
   // degenerate vertex where root separation grinds all maxSepaRounds without
-  // lifting the bound. (eil33 history: docs/compl_probe.md)
+  // lifting the bound. (eil33 case: docs/compl_probe.md)
   // The *_time_ timing accumulators are NOT reset here -- they are read via
   // deltas in the [root-timing] block and a mid-eval reset would clobber a
   // live delta.
