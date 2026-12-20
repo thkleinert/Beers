@@ -2143,8 +2143,9 @@ def committed_tokens(root):
         other side's lines bring in.  The other side cannot know the
         branch's new name, so a new name there is another thing, and the
         row stays checked;
-      * in such a merge, the rows that both sides' committed maps hold with
-        the same new name: both have applied one rename.
+      * in such a merge with a side that is part of origin/develop, the
+        rows that both sides' committed maps hold alike (old name, new name
+        and flags): develop has applied the same rename.
     Every other row is checked.  Without origin/develop (a shallow clone)
     only the second kind can count."""
     out = set()
@@ -2159,11 +2160,13 @@ def committed_tokens(root):
         return out
     rows = {o: nf for o, nf in token_rows_at(root, side).items()
             if o not in out}
-    # The other side applied the same row (two branches carrying one
-    # rename): it is settled, as it is once the merge is committed.
-    theirs = token_rows_at(root, other)
-    same = {o for o, nf in rows.items()
-            if o in theirs and theirs[o][0] == nf[0]}
+    # The other side is part of develop and holds the same row (two
+    # branches carrying one rename, develop first): it is settled, as it is
+    # once the merge is committed and develop's map is at the merge base.
+    same = set()
+    if run_git_ok(root, "merge-base", "--is-ancestor", other, DEVELOP_REF):
+        theirs = token_rows_at(root, other)
+        same = {o for o, nf in rows.items() if theirs.get(o) == nf}
     out |= same
     rows = {o: nf for o, nf in rows.items() if o not in same}
     applied = set(rows) - spelled_at(
@@ -2172,6 +2175,14 @@ def committed_tokens(root):
     present = new_names_at(root, other, news)
     out |= {o for o in applied if rows[o][0] not in present}
     return out
+
+
+def run_git_ok(root, *args):
+    """Whether a git command exits with 0 (false when git fails or a name
+    such as origin/develop cannot be resolved)."""
+    p = subprocess.run(["git", "-C", root] + list(GIT_PINNED) + list(args),
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    return p.returncode == 0
 
 
 def git_out(root, *args):
@@ -3328,6 +3339,25 @@ def self_test():
                "open: " + out,
                code == 0 and text("beers/c/F.cpp") == "NewTok f;\n")
         gitc("reset", "-q", "--hard")
+        # The same row on a sibling branch that is no part of develop, applied
+        # on neither side, onto a name that exists: refused, open and
+        # committed.
+        run_git(root, "update-ref", "refs/remotes/" + DEVELOP_REF, "dev")
+        for b in ("sib-y", "sib-x"):
+            gitc("checkout", "-q", "-f", "-b", b, "base-new")
+            put(RENAME_MAP,
+                SELFTEST_TREE[RENAME_MAP] + "token\tOldTok\tNewTok\n")
+            run_git(root, "add", ".")
+            gitc("commit", "-q", "-m", "the row, not applied, on " + b)
+        gitc("merge", "-q", "--no-commit", "--no-ff", "sib-y")
+        code, out = run("names", "--check")
+        expect("a row a sibling branch shares is checked while the merge is "
+               "open: " + out, code == 2 and "would merge" in out)
+        gitc("reset", "-q", "--hard")
+        gitc("merge", "-q", "--no-edit", "--no-ff", "sib-y")
+        code, out = run("names", "--check")
+        expect("a row a sibling branch shares is checked after the merge: " +
+               out, code == 2 and "would merge" in out)
         run_git(root, "checkout", "-q", "-f", "dev")
         # What spelled_at counts as a spelling of an old name.
         put("beers/s/S.cpp", 'const char* s = "OldA"; const char* t = "OldD";\n'
