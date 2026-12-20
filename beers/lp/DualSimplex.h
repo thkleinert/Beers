@@ -1201,8 +1201,8 @@ class DualSimplex {
     double thetaD = 0, logThetaP = 0;
   };
   // The steps are inlined into iterate() (BEERS_LP_LOOP_STEP): as separate
-  // functions each iteration passed its state through IterLoop / Pivot in
-  // memory, +0.6-0.9 % of a run on ic97 / sento1 (2026-11-13).  Defined, and
+  // functions each iteration passes its state through IterLoop / Pivot in
+  // memory, measured +0.6-0.9 % of a run on ic97 / sento1.  Defined, and
   // called only, in DualSimplex.cpp.
   BEERS_LP_LOOP_STEP void iterateEntry(const Request& req);
   BEERS_LP_LOOP_STEP LoopStep passChecks(IterLoop& L);
