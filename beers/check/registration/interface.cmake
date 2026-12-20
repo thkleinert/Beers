@@ -335,9 +335,12 @@ foreach(_quadratic quadratic_objective quadratic_qmatrix quadratic_qsection)
 endforeach()
 
 # The installed package: install this build into a fresh prefix, check
-# that every include of an installed header resolves in the install tree,
-# and build and run the example against it through find_package(beers)
-# (check_install_consumer.cmake).
+# that the licence and notice files are installed (BEERS_INSTALLED_NOTICES
+# of the top-level CMakeLists.txt) and that every include of an installed
+# header resolves in the install tree, and build and run the example
+# against it through find_package(beers) (check_install_consumer.cmake).
+list(JOIN BEERS_INSTALLED_NOTICES "," _beers_installed_notices)
+list(JOIN BEERS_TEST_ONLY_LICENCES "," _beers_test_only_licences)
 beers_test(NAME beers_install_consumer
            COMMAND ${CMAKE_COMMAND}
              "-DBUILD_DIR=${PROJECT_BINARY_DIR}"
@@ -347,6 +350,9 @@ beers_test(NAME beers_install_consumer
              "-DCXX_COMPILER=${CMAKE_CXX_COMPILER}"
              "-DGENERATOR=${CMAKE_GENERATOR}"
              "-DINSTANCE=${BEERS_UH_HP1}"
+             "-DDOC_DIR=${CMAKE_INSTALL_DOCDIR}"
+             "-DNOTICES=${_beers_installed_notices}"
+             "-DTEST_ONLY_LICENCES=${_beers_test_only_licences}"
              -P "${CMAKE_CURRENT_SOURCE_DIR}/check_install_consumer.cmake"
   TIMEOUT 600)
 
