@@ -4,6 +4,7 @@
 #include <array>
 #include <cassert>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <fstream>
 #include <iostream>
@@ -366,6 +367,15 @@ void Reader::processnonesec() {
   lpassert(sectiontokens.count(LpSectionKeyword::NONE) == 0);
 }
 
+// A coefficient or constant of an expression is finite: inf and infinity
+// are numbers of bounds and right-hand sides only
+static void lpassertfinite(double value, const std::string& name) {
+  if (std::isinf(value))
+    throw std::invalid_argument("LP file: infinite coefficient" +
+                                (name.empty() ? std::string(" in an expression")
+                                              : " of \"" + name + "\""));
+}
+
 void Reader::parseexpression(std::vector<ProcessedToken>::iterator& it,
                              std::vector<ProcessedToken>::iterator end,
                              std::shared_ptr<Expression> expr, bool isobj) {
@@ -384,6 +394,7 @@ void Reader::parseexpression(std::vector<ProcessedToken>::iterator& it,
 
       std::shared_ptr<LinTerm> linterm =
           std::shared_ptr<LinTerm>(new LinTerm());
+      lpassertfinite(it->value, name);
       linterm->coef = it->value;
       linterm->var = builder.getvarbyname(name);
       expr->linterms.push_back(linterm);
@@ -395,6 +406,7 @@ void Reader::parseexpression(std::vector<ProcessedToken>::iterator& it,
 
     // const
     if (it->type == ProcessedTokenType::CONST) {
+      lpassertfinite(it->value, "");
       expr->offset += it->value;
       ++it;
       continue;
@@ -441,6 +453,7 @@ void Reader::parseexpression(std::vector<ProcessedToken>::iterator& it,
 
           std::shared_ptr<QuadTerm> quadterm =
               std::shared_ptr<QuadTerm>(new QuadTerm());
+          lpassertfinite(it->value, name);
           quadterm->coef = it->value;
           quadterm->var1 = builder.getvarbyname(name);
           quadterm->var2 = builder.getvarbyname(name);
@@ -479,6 +492,7 @@ void Reader::parseexpression(std::vector<ProcessedToken>::iterator& it,
 
           std::shared_ptr<QuadTerm> quadterm =
               std::shared_ptr<QuadTerm>(new QuadTerm());
+          lpassertfinite(it->value, name1);
           quadterm->coef = it->value;
           quadterm->var1 = builder.getvarbyname(name1);
           quadterm->var2 = builder.getvarbyname(name2);

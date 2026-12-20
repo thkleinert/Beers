@@ -965,7 +965,7 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
       }
     } else {
       double value;
-      if (!getValue(log_options, word, "COLUMNS", value))
+      if (!getValue(log_options, word, "COLUMNS", true, value))
         return HMpsFF::Parsekey::kFail;
       if (value) {
         setRowIdx(mit->second);  // rowidx set and num_nz incremented
@@ -1041,7 +1041,7 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
         continue;
       };
       double value;
-      if (!getValue(log_options, word, "COLUMNS", value))
+      if (!getValue(log_options, word, "COLUMNS", true, value))
         return HMpsFF::Parsekey::kFail;
       if (value) {
         setRowIdx(mit->second);  // rowidx set and num_nz incremented
@@ -1215,7 +1215,7 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
       }
     } else {
       double value;
-      if (!getValue(log_options, word, "RHS", value))
+      if (!getValue(log_options, word, "RHS", false, value))
         return HMpsFF::Parsekey::kFail;
       parseName(marker, rowidx, has_entry);
       if (has_entry) {
@@ -1267,7 +1267,7 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
 
       parseName(marker, rowidx, has_entry);
       double value;
-      if (!getValue(log_options, word, "RHS", value))
+      if (!getValue(log_options, word, "RHS", false, value))
         return HMpsFF::Parsekey::kFail;
       if (has_entry) {
         num_ignored_duplicate_rhs++;
@@ -1519,7 +1519,7 @@ HMpsFF::Parsekey HMpsFF::parseBounds(const HighsLogOptions& log_options,
       return HMpsFF::Parsekey::kFail;
     }
     double value;
-    if (!getValue(log_options, word, "BOUNDS", value))
+    if (!getValue(log_options, word, "BOUNDS", false, value))
       return HMpsFF::Parsekey::kFail;
     if (is_integral) {
       assert(is_lb || is_ub || is_semi);
@@ -1657,7 +1657,7 @@ HMpsFF::Parsekey HMpsFF::parseRanges(const HighsLogOptions& log_options,
         }
       } else {
         double value;
-        if (!getValue(log_options, word, "RANGES", value))
+        if (!getValue(log_options, word, "RANGES", false, value))
           return HMpsFF::Parsekey::kFail;
         if (has_row_entry_[rowidx]) {
           num_ignored_duplicate_range++;
@@ -1713,7 +1713,7 @@ HMpsFF::Parsekey HMpsFF::parseRanges(const HighsLogOptions& log_options,
           }
         } else {
           double value;
-          if (!getValue(log_options, word, "RANGES", value))
+          if (!getValue(log_options, word, "RANGES", false, value))
             return HMpsFF::Parsekey::kFail;
           if (has_row_entry_[rowidx]) {
             num_ignored_duplicate_range++;
@@ -1873,7 +1873,8 @@ typename HMpsFF::Parsekey HMpsFF::parseQuadMatrix(
       assert(rowidx >= 0 && rowidx < num_col);
 
       double coeff;
-      if (!getValue(log_options, coeff_name, section_name.c_str(), coeff))
+      if (!getValue(log_options, coeff_name, section_name.c_str(), true,
+                    coeff))
         return HMpsFF::Parsekey::kFail;
       if (coeff) {
         q_entries.push_back(std::make_tuple(rowidx, colidx, coeff));
@@ -1954,7 +1955,7 @@ typename HMpsFF::Parsekey HMpsFF::parseCones(const HighsLogOptions& log_options,
   cone_name.push_back(conename);
   cone_type.push_back(conetype);
   double cone_parameter;
-  if (!getValue(log_options, coneparam, "CSECTION", cone_parameter))
+  if (!getValue(log_options, coneparam, "CSECTION", true, cone_parameter))
     return HMpsFF::Parsekey::kFail;
   cone_param.push_back(cone_parameter);
   cone_entries.push_back(std::vector<HighsInt>());
@@ -2071,7 +2072,7 @@ typename HMpsFF::Parsekey HMpsFF::parseSos(const HighsLogOptions& log_options,
     if (!is_end(strline, end)) {
       word = first_word(strline, end);
       if (!getValue(log_options, word,
-                    keyword == HMpsFF::Parsekey::kSets ? "SETS" : "SOS",
+                    keyword == HMpsFF::Parsekey::kSets ? "SETS" : "SOS", true,
                     weight))
         return HMpsFF::Parsekey::kFail;
     }
@@ -2084,15 +2085,23 @@ typename HMpsFF::Parsekey HMpsFF::parseSos(const HighsLogOptions& log_options,
 
 bool HMpsFF::getValue(const HighsLogOptions& log_options,
                       const std::string& word, const char* section,
-                      double& value) const {
-  if (classicStrictNumber(
+                      const bool finite, double& value) const {
+  if (!classicStrictNumber(
           word.data(), word.size(),
-          kClassicNumberFortranExponent | kClassicNumberInfinity, value))
-    return true;
-  highsLogUser(log_options, HighsLogType::kError,
-               "MPS file line %d, %s section: cannot convert \"%s\" to a "
-               "number\n",
-               int(line_number_), section, word.c_str());
-  return false;
+          kClassicNumberFortranExponent | kClassicNumberInfinity, value)) {
+    highsLogUser(log_options, HighsLogType::kError,
+                 "MPS file line %d, %s section: cannot convert \"%s\" to a "
+                 "number\n",
+                 int(line_number_), section, word.c_str());
+    return false;
+  }
+  if (finite && std::isinf(value)) {
+    highsLogUser(log_options, HighsLogType::kError,
+                 "MPS file line %d, %s section: \"%s\" is not a finite "
+                 "number\n",
+                 int(line_number_), section, word.c_str());
+    return false;
+  }
+  return true;
 }
 }  // namespace free_format_parser

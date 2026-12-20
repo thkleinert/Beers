@@ -240,9 +240,10 @@ class HMpsFF {
   // The number that word spells, in value; false, after an error message
   // naming the line, the section and word, if word is not a number: a
   // decimal number with an optional sign and an exponent letter e, E, d or
-  // D, or inf or infinity in any case with an optional sign
+  // D, or inf or infinity in any case with an optional sign; or, with
+  // finite, if the number is infinite
   bool getValue(const HighsLogOptions& log_options, const std::string& word,
-                const char* section, double& value) const;
+                const char* section, const bool finite, double& value) const;
 };
 
 }  // namespace free_format_parser

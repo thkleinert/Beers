@@ -184,7 +184,7 @@
 -        highsLogUser(log_options, HighsLogType::kError,
 -                     "Coefficient for column \"%s\" is NaN\n", marker.c_str());
 +      double value;
-+      if (!getValue(log_options, word, "COLUMNS", value))
++      if (!getValue(log_options, word, "COLUMNS", true, value))
          return HMpsFF::Parsekey::kFail;
 -      }
        if (value) {
@@ -234,7 +234,7 @@
 -        highsLogUser(log_options, HighsLogType::kError,
 -                     "Coefficient for column \"%s\" is NaN\n", marker.c_str());
 +      double value;
-+      if (!getValue(log_options, word, "COLUMNS", value))
++      if (!getValue(log_options, word, "COLUMNS", true, value))
          return HMpsFF::Parsekey::kFail;
 -      }
        if (value) {
@@ -278,7 +278,7 @@
 -      bool is_nan = false;
 -      double value = getValue(word, is_nan);  // atof(word.c_str());
 +      double value;
-+      if (!getValue(log_options, word, "RHS", value))
++      if (!getValue(log_options, word, "RHS", false, value))
 +        return HMpsFF::Parsekey::kFail;
        parseName(marker, rowidx, has_entry);
        if (has_entry) {
@@ -329,7 +329,7 @@
 -      bool is_nan = false;
 -      double value = getValue(word, is_nan);  // atof(word.c_str());
 +      double value;
-+      if (!getValue(log_options, word, "RHS", value))
++      if (!getValue(log_options, word, "RHS", false, value))
 +        return HMpsFF::Parsekey::kFail;
        if (has_entry) {
          num_ignored_duplicate_rhs++;
@@ -388,7 +388,7 @@
 -      highsLogUser(log_options, HighsLogType::kError,
 -                   "Bound for column \"%s\" is NaN\n", marker.c_str());
 +    double value;
-+    if (!getValue(log_options, word, "BOUNDS", value))
++    if (!getValue(log_options, word, "BOUNDS", false, value))
        return HMpsFF::Parsekey::kFail;
 -    }
      if (is_integral) {
@@ -418,7 +418,7 @@
 -        bool is_nan = false;
 -        double value = getValue(word, is_nan);  // atof(word.c_str());
 +        double value;
-+        if (!getValue(log_options, word, "RANGES", value))
++        if (!getValue(log_options, word, "RANGES", false, value))
 +          return HMpsFF::Parsekey::kFail;
          if (has_row_entry_[rowidx]) {
            num_ignored_duplicate_range++;
@@ -458,7 +458,7 @@
 -          bool is_nan = false;
 -          double value = getValue(word, is_nan);  // atof(word.c_str());
 +          double value;
-+          if (!getValue(log_options, word, "RANGES", value))
++          if (!getValue(log_options, word, "RANGES", false, value))
 +            return HMpsFF::Parsekey::kFail;
            if (has_row_entry_[rowidx]) {
              num_ignored_duplicate_range++;
@@ -493,7 +493,7 @@
  
        if (coeff_name == "") {
          trim(row_name);
-@@ -1863,15 +1872,9 @@
+@@ -1863,15 +1872,10 @@
        rowidx = getColIdx(row_name);
        assert(rowidx >= 0 && rowidx < num_col);
  
@@ -505,25 +505,26 @@
 -            "Hessian coefficient for entry \"%s\" in column \"%s\" is NaN\n",
 -            row_name.c_str(), col_name.c_str());
 +      double coeff;
-+      if (!getValue(log_options, coeff_name, section_name.c_str(), coeff))
++      if (!getValue(log_options, coeff_name, section_name.c_str(), true,
++                    coeff))
          return HMpsFF::Parsekey::kFail;
 -      }
        if (coeff) {
          q_entries.push_back(std::make_tuple(rowidx, colidx, coeff));
          // For a triangular section (QUADOBJ/QSECTION), make a
-@@ -1950,7 +1953,10 @@
+@@ -1950,7 +1954,10 @@
  
    cone_name.push_back(conename);
    cone_type.push_back(conetype);
 -  cone_param.push_back(atof(coneparam.c_str()));
 +  double cone_parameter;
-+  if (!getValue(log_options, coneparam, "CSECTION", cone_parameter))
++  if (!getValue(log_options, coneparam, "CSECTION", true, cone_parameter))
 +    return HMpsFF::Parsekey::kFail;
 +  cone_param.push_back(cone_parameter);
    cone_entries.push_back(std::vector<HighsInt>());
  
    // now parse the cone entries: one column per line
-@@ -2064,13 +2070,10 @@
+@@ -2064,13 +2071,10 @@
      double weight = 0.0;
      if (!is_end(strline, end)) {
        word = first_word(strline, end);
@@ -533,22 +534,41 @@
 -        highsLogUser(log_options, HighsLogType::kError,
 -                     "Weight for column \"%s\" is NaN\n", colname.c_str());
 +      if (!getValue(log_options, word,
-+                    keyword == HMpsFF::Parsekey::kSets ? "SETS" : "SOS",
++                    keyword == HMpsFF::Parsekey::kSets ? "SETS" : "SOS", true,
 +                    weight))
          return HMpsFF::Parsekey::kFail;
 -      }
      }
  
      sos_entries.back().push_back(std::make_pair(colidx, weight));
-@@ -2079,35 +2082,17 @@
+@@ -2079,35 +2083,25 @@
    return HMpsFF::Parsekey::kFail;
  }
  
 -bool HMpsFF::allZeroed(const std::vector<double>& value) {
 -  for (HighsInt iRow = 0; iRow < num_row; iRow++)
 -    if (value[iRow]) return false;
--  return true;
--}
++bool HMpsFF::getValue(const HighsLogOptions& log_options,
++                      const std::string& word, const char* section,
++                      const bool finite, double& value) const {
++  if (!classicStrictNumber(
++          word.data(), word.size(),
++          kClassicNumberFortranExponent | kClassicNumberInfinity, value)) {
++    highsLogUser(log_options, HighsLogType::kError,
++                 "MPS file line %d, %s section: cannot convert \"%s\" to a "
++                 "number\n",
++                 int(line_number_), section, word.c_str());
++    return false;
++  }
++  if (finite && std::isinf(value)) {
++    highsLogUser(log_options, HighsLogType::kError,
++                 "MPS file line %d, %s section: \"%s\" is not a finite "
++                 "number\n",
++                 int(line_number_), section, word.c_str());
++    return false;
++  }
+   return true;
+ }
 -
 -double HMpsFF::getValue(const std::string& word, bool& is_nan,
 -                        const HighsInt id) const {
@@ -574,17 +594,5 @@
 -  //  std::string lower_word = word;
 -  //  if (str_tolower(lower_word) == "nan") return true;
 -  return value;
-+bool HMpsFF::getValue(const HighsLogOptions& log_options,
-+                      const std::string& word, const char* section,
-+                      double& value) const {
-+  if (classicStrictNumber(
-+          word.data(), word.size(),
-+          kClassicNumberFortranExponent | kClassicNumberInfinity, value))
-+    return true;
-+  highsLogUser(log_options, HighsLogType::kError,
-+               "MPS file line %d, %s section: cannot convert \"%s\" to a "
-+               "number\n",
-+               int(line_number_), section, word.c_str());
-+  return false;
- }
+-}
  }  // namespace free_format_parser

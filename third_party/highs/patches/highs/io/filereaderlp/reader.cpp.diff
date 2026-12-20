@@ -1,6 +1,14 @@
 --- a/highs/io/filereaderlp/reader.cpp
 +++ b/highs/io/filereaderlp/reader.cpp
-@@ -16,6 +16,7 @@
+@@ -4,6 +4,7 @@
+ #include <array>
+ #include <cassert>
+ #include <cctype>
++#include <cmath>
+ #include <cstring>
+ #include <fstream>
+ #include <iostream>
+@@ -16,6 +17,7 @@
  #include "HConfig.h"  // for ZLIB_FOUND
  #include "builder.hpp"
  #include "def.hpp"
@@ -8,7 +16,7 @@
  #ifdef ZLIB_FOUND
  #include "../extern/zstr/zstr.hpp"
  #endif
-@@ -258,6 +259,8 @@
+@@ -258,6 +260,8 @@
  #endif
    std::string linebuffer;
    std::size_t linebufferpos;
@@ -17,7 +25,55 @@
    std::array<RawToken, NRAWTOKEN> rawtokens;
    std::vector<ProcessedToken> processedtokens;
    // store for each section a pointer to its begin and end (pointer to element
-@@ -1229,6 +1232,7 @@
+@@ -363,6 +367,15 @@
+   lpassert(sectiontokens.count(LpSectionKeyword::NONE) == 0);
+ }
+ 
++// A coefficient or constant of an expression is finite: inf and infinity
++// are numbers of bounds and right-hand sides only
++static void lpassertfinite(double value, const std::string& name) {
++  if (std::isinf(value))
++    throw std::invalid_argument("LP file: infinite coefficient" +
++                                (name.empty() ? std::string(" in an expression")
++                                              : " of \"" + name + "\""));
++}
++
+ void Reader::parseexpression(std::vector<ProcessedToken>::iterator& it,
+                              std::vector<ProcessedToken>::iterator end,
+                              std::shared_ptr<Expression> expr, bool isobj) {
+@@ -381,6 +394,7 @@
+ 
+       std::shared_ptr<LinTerm> linterm =
+           std::shared_ptr<LinTerm>(new LinTerm());
++      lpassertfinite(it->value, name);
+       linterm->coef = it->value;
+       linterm->var = builder.getvarbyname(name);
+       expr->linterms.push_back(linterm);
+@@ -392,6 +406,7 @@
+ 
+     // const
+     if (it->type == ProcessedTokenType::CONST) {
++      lpassertfinite(it->value, "");
+       expr->offset += it->value;
+       ++it;
+       continue;
+@@ -438,6 +453,7 @@
+ 
+           std::shared_ptr<QuadTerm> quadterm =
+               std::shared_ptr<QuadTerm>(new QuadTerm());
++          lpassertfinite(it->value, name);
+           quadterm->coef = it->value;
+           quadterm->var1 = builder.getvarbyname(name);
+           quadterm->var2 = builder.getvarbyname(name);
+@@ -476,6 +492,7 @@
+ 
+           std::shared_ptr<QuadTerm> quadterm =
+               std::shared_ptr<QuadTerm>(new QuadTerm());
++          lpassertfinite(it->value, name1);
+           quadterm->coef = it->value;
+           quadterm->var1 = builder.getvarbyname(name1);
+           quadterm->var2 = builder.getvarbyname(name2);
+@@ -1229,6 +1246,7 @@
        return true;
      }
      std::getline(this->file, linebuffer);
@@ -25,7 +81,7 @@
  
      // drop \r
      if (!linebuffer.empty() && linebuffer.back() == '\r') linebuffer.pop_back();
-@@ -1329,18 +1333,35 @@
+@@ -1329,18 +1347,35 @@
        return false;
    }
  
