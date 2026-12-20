@@ -424,7 +424,7 @@ const std::vector<CostRegression>& costRegressions() {
 // improving ray.  seed 11: an empty column with cost -1.8 (native: Unknown);
 // the ray e_j is exact, the claim stands.  seed 15: native Optimal -188.24,
 // but the exact ray (rational arithmetic) is unblocked with c^T r = -2.2e-3
-// per unit of x_3 while x_45 moves by 5e4 (the HiGHS simplex's dual tolerance hides
+// per unit of x_3 while x_45 moves by 5e4 (the reference's dual tolerance hides
 // it); the float ray leaves rounding residue on equality rows, so the claim
 // is declined.  Either way: Unbounded only with an exact certificate.
 const std::vector<CostRegression>& unboundedRegressions() {

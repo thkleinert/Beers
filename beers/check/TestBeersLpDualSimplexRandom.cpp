@@ -29,8 +29,8 @@ namespace beers_lp_dual_simplex_test {
 // pivot, its Optimal must pass KKT at 1e-7 and its Infeasible the
 // tolerance-relaxed Farkas check, it must agree with the default engine
 // (no window override) where that one is definitive, and on the
-// well-scaled trials with the HiGHS simplex where that one is definitive
-// (on the scaled ones the HiGHS simplex often ends Unknown or takes another
+// well-scaled trials with the reference solve where that one is definitive
+// (on the scaled ones the reference often ends Unknown or takes another
 // point within the tolerances).  A standalone engine with its entry
 // perturbation (every structural) and the default window must give the
 // same statuses, and the same objectives on the well-scaled trials (on a

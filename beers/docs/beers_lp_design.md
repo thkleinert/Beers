@@ -822,7 +822,7 @@ those object sizes moves every bound that reads it. The bounds themselves
 
 ## 13. Files
 
-Engine (`beers/lp/`, no HiGHS names):
+Engine (`beers/lp/`: no HiGHS name in code; its comments and this document name the HiGHS simplex only by that phrase):
 
 | file | contents |
 |---|---|

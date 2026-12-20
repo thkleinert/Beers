@@ -83,9 +83,9 @@ Rules of the layering:
 
 - The engine (`beers/lp/`, namespace `beers::lp`) reads and writes
   only the neutral types of `beers/lp/LpTypes.h` and includes nothing
-  outside `beers/lp/`. It carries no HiGHS name in code or its design
-  document; a comment may name the HiGHS simplex by that phrase, where a
-  rule reproduces it or the work units are fitted against it.
+  outside `beers/lp/`. It carries no HiGHS name in code; its comments and
+  design document name the HiGHS simplex only by that phrase, where a rule
+  reproduces it or the work units are fitted against it.
 - The routes (`lp_iface/BeersLpRoutes.{h,cpp}` and their private units)
   name no HiGHS type, function or option: they read the object's model
   through the zero-copy views of their host, its tolerances, limits and
@@ -266,7 +266,7 @@ this section gives the choice behind each and the number that decided it.
   steps. s250r10_0_100's dual selection LP of the completion (reduced
   129250 x 136737, 129135 single-entry columns, 116644 rows infeasible at
   slack): 112776 swaps, then 13055 iterations, 18 s, against 610891
-  iterations, 873 s without the crash (the standard dual simplex behind
+  iterations, 873 s without the crash (the HiGHS simplex behind
   its presolve 121732, 67 s). An LP with a cost keeps the
   slack start.
 
@@ -379,7 +379,7 @@ this section gives the choice behind each and the number that decided it.
   2946 dual infeasibilities to the primal cleanup and the solve to two
   stall declines and the recovery chain (58094 iterations, 9.9 s, in the
   node configuration); phase 1 answers it in 3097 iterations, 0.37 s (the
-  standard dual simplex from the same basis 3570, 0.58 s).
+  HiGHS simplex from the same basis 3570, 0.58 s).
 - The phase-1 side is the auxiliary problem (Fourer 1994; Koberstein,
   section 4.2.1, free box F = 1e4, `kPhase1FreeBound`) by default
   and the artificial box (M = 1000 max|x|) on the pair-tree node workspace
@@ -673,6 +673,13 @@ Mechanisms: [beers_lp_design.md, sections 3-5](beers_lp_design.md#3-basis-repres
 
 ## 4. Adapter routes
 
+Terms. A *native* or *standard* solve is the solver object's own solve,
+the one a request gets that no route answers: it runs by the object's
+selected simplex solver, the engine as the object's simplex under
+`bilevel_simplex_solver=beers-lp` and the HiGHS simplex under `highs`. The
+*native* or *standard* basis is the solver object's basis. *Native ticks*
+are the HiGHS simplex's synthetic ticks (section 4.8).
+
 ### 4.1 Node lane (pair tree)
 
 - **Shape.** The node engine accepts a request only if it is warm, dual
@@ -963,7 +970,7 @@ called by the node route's `coldSolve`) answers it in stages:
    request's iteration limit, time limit and interrupt flag, with the
    dual simplex whatever the requested method. A request asks for the
    primal simplex for a start it holds primal feasible (PADM's
-   alternation) or because the standard dual simplex has no descent
+   alternation) or because the HiGHS simplex's dual has no descent
    measure on a cold zero-cost root; the slack basis is no such start, and
    the standalone entry perturbation gives every structural a cost. From
    the slack basis the engine's primal simplex took a multiple of the
@@ -1885,7 +1892,7 @@ b_j the bound each z_j pairs with,
     (the feasible LP above: slack 1e4 on the leaving row at x1 = 1e7). With mu = 0
     (a finite ray: on a workspace with the certified rule) it is the
     absolute rule's exact proof.
-  - *The standard dual simplex* claims from a fresh rebuild with the
+  - *The HiGHS simplex* claims from a fresh rebuild with the
     same kind of test: row multipliers below 1e-9 and those on infinite row
     sides dropped, the coefficient mass on infinite column sides at most
     1e-9 (`small_matrix_value`), gap > tolP, no rounding charged, no (4).
@@ -2412,10 +2419,10 @@ one, from the slack basis (counted apart), `setBasis` misses (cold restores),
 structural drops of a loaded workspace. `recovery`: node-route solves whose
 first attempt would have declined and that a restart of the engine answered,
 from the basis the attempt reached or from the basis the solve started from
-(they count as `answered`). `standard`: every other solve of
-the solver object's own solve on a route-carrying LP, i.e. an LP that was offered at
-least one hinted request (unhinted requests such as the root LP's first
-solve and the face LP's first solve, unshaped requests); an LP
+(they count as `answered`). `standard`: every other solve on a
+route-carrying LP (an LP that was offered at least one hinted request),
+made by the solver object's own solve: unhinted requests such as the root
+LP's first solve and the face LP's first solve, and unshaped requests; an LP
 never offered one, such as
 a heuristic's check LP, contributes nothing. `not taken by rule` breaks the
 `unshaped` counts down by class and by the first shape rule the request
@@ -2429,14 +2436,14 @@ them: continuous blocks are solved outside the routes by the standard
 solver; a MIP block (a binarized leader) is a solver of its own that takes
 the host's node-LP engine controls, and `padm block LPs` repeats, per
 class, the route decisions of the LPs inside those MIP solves (they are
-part of the class rows too) and every solve of the solver object's own solve inside
+part of the class rows too) and the solver object's own solves inside
 them on a backend with an engine: unhinted requests such as a block MIP's
 root LP and unshaped ones. LPs a MIP block
 solves on worker threads (wall-clock mode with several threads) are in the
 class rows only. `HiGHS simplex`: every solve of the HiGHS simplex
 in the process during the solve, counted where that solver is entered
 (`solveLp` in `third_party/highs/highs/lp_data/HighsSolve.cpp`), on any solver object: the
-solver object's own solve's solves on a route-carrying LP (requests no route takes;
+solver object's own solves on a route-carrying LP (requests no route takes;
 with `bilevel_simplex_solver=beers-lp` a declined request does not reach
 it, so the row reads 0 wherever every simplex request is routed), the LPs created without
 the engine (a heuristic's unrouted LP), the simplex clean-up after an LP

@@ -337,7 +337,7 @@ bool BeersLpColdRoute::reducedStart(Call& call, LpCount iteration_limit,
       // dual simplex whatever the requested method: a request asks for
       // the primal simplex for a start it holds primal feasible (the
       // alternation of PADM, which only changes costs) or because the
-      // standard dual simplex has no descent measure on a cold zero-cost
+      // HiGHS simplex's dual has no descent measure on a cold zero-cost
       // root, and neither holds here: the slack basis is no primal
       // feasible start, and the standalone engine perturbs every
       // structural at entry.  The answer is the same LP optimum.  From
