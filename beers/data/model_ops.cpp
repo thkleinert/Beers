@@ -34,43 +34,64 @@ hgs_shell_quote(const std::string& s)
 
 namespace
 {
+// While an object lives, the error messages logged by m reach errors through
+// m's logging callback, with m's console output unchanged.  The destructor,
+// on every path out of a read, restores m's output setting and clears the
+// callback (m is the loader's own model, which has no callback of its own).
+class ReadErrorCollector
+{
+public:
+  ReadErrorCollector(Highs& m)
+    : m_(m), collected_(std::make_shared<std::string>())
+  {
+    (void)m_.getOptionValue("output_flag", output_flag_);
+    auto collected = collected_;
+    (void)m_.setCallback(
+      [collected](int callback_type, const std::string& message,
+                  const HighsCallbackOutput* data_out, HighsCallbackInput*,
+                  void*)
+        {
+          if (callback_type != kCallbackLogging || data_out == nullptr
+              || data_out->log_type != HighsLogType::kError)
+            return;
+          std::string text = message;
+          const std::size_t begin =
+            text.find_first_not_of(' ', text.find(':') + 1);
+          if (text.compare(0, 6, "ERROR:") == 0 && begin != std::string::npos)
+            text = text.substr(begin);
+          while (!text.empty() && (text.back() == '\n' || text.back() == ' '))
+            text.pop_back();
+          if (!collected->empty()) *collected += "; ";
+          *collected += text;
+        },
+      nullptr);
+    (void)m_.startCallback(kCallbackLogging);
+    (void)m_.setOptionValue("output_flag", true);
+  }
+  ~ReadErrorCollector()
+  {
+    (void)m_.setOptionValue("output_flag", output_flag_);
+    (void)m_.stopCallback(kCallbackLogging);
+    (void)m_.setCallback(HighsCallbackFunctionType(), nullptr);
+  }
+  ReadErrorCollector(const ReadErrorCollector&) = delete;
+  ReadErrorCollector& operator=(const ReadErrorCollector&) = delete;
+  const std::string& errors() const { return *collected_; }
+
+private:
+  Highs& m_;
+  std::shared_ptr<std::string> collected_;
+  bool output_flag_ = false;
+};
+
 // Reads filename into m: the status, and in errors the error messages of
 // the read (a malformed number names its line, section and text there).
-// The messages reach a logging callback only; m's output settings are
-// restored after the read.
 HighsStatus
 read_model(Highs& m, const std::string& filename, std::string& errors)
     {
-      bool output_flag = false;
-      bool log_to_console = false;
-      (void)m.getOptionValue("output_flag", output_flag);
-      (void)m.getOptionValue("log_to_console", log_to_console);
-      auto collected = std::make_shared<std::string>();
-      (void)m.setCallback(
-        [collected](int callback_type, const std::string& message,
-                    const HighsCallbackOutput* data_out, HighsCallbackInput*,
-                    void*)
-          {
-            if (callback_type != kCallbackLogging || data_out == nullptr
-                || data_out->log_type != HighsLogType::kError)
-              return;
-            std::string text = message;
-            const std::size_t begin = text.find_first_not_of(' ', text.find(':') + 1);
-            if (text.compare(0, 6, "ERROR:") == 0 && begin != std::string::npos)
-              text = text.substr(begin);
-            while (!text.empty() && (text.back() == '\n' || text.back() == ' '))
-              text.pop_back();
-            if (!collected->empty()) *collected += "; ";
-            *collected += text;
-          },
-        nullptr);
-      (void)m.startCallback(kCallbackLogging);
-      (void)m.setOptionValue("log_to_console", log_to_console);
-      (void)m.setOptionValue("output_flag", true);
+      ReadErrorCollector collector(m);
       const HighsStatus status = m.readModel(filename);
-      (void)m.setOptionValue("output_flag", output_flag);
-      (void)m.stopCallback(kCallbackLogging);
-      errors = *collected;
+      errors = collector.errors();
       return status;
     }
 
@@ -81,6 +102,16 @@ check_read(HighsStatus status, const std::string& errors)
       if (status != HighsStatus::kError) return;
       if (errors.empty()) hgs_check(status, "read");
       throw beers::util::DefaultException("HGS_MODEL_OPS::read", errors);
+    }
+
+// errors with every occurrence of from replaced by to
+std::string
+replace_all(std::string errors, const std::string& from, const std::string& to)
+    {
+      for (std::size_t at = errors.find(from); at != std::string::npos;
+           at = errors.find(from, at + to.size()))
+        errors.replace(at, from.size(), to);
+      return errors;
     }
 } // namespace
 
@@ -112,7 +143,8 @@ hgs_read(Highs& m, std::string filename)
           const HighsStatus gunzipped_status = read_model(m, tmp_file, errors);
           std::remove(tmp_base);
           std::remove(tmp_file.c_str());
-          check_read(gunzipped_status, errors);
+          // The messages name the file the user gave, not the copy
+          check_read(gunzipped_status, replace_all(errors, tmp_file, filename));
         }
       else
         {
