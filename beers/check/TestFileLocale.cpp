@@ -2,8 +2,10 @@
 // in the classic "C" locale, whatever locale the program sets.
 //   beers-test-file-locale classic: in the classic locale, the free and the
 //     fixed MPS file, the LP file, the solution file and the auxiliary file
-//     give the numbers they spell, and a written MPS file, LP file and
-//     solution file read back with the same numbers.
+//     give the numbers they spell, a written MPS file, LP file and solution
+//     file read back with the same numbers, a numeric BEERS_* value takes a
+//     decimal point, and a bilevel solve through the library reads its
+//     instance and writes its solution dump (BEERS_WRITE_SOL).
 //   beers-test-file-locale comma: the same under a comma-decimal C locale (a
 //     named one, de_DE or fr_FR, set as the C locale and the global C++
 //     locale): every number read equals the classic-locale read, and the
@@ -25,8 +27,11 @@
 
 #include <unistd.h>
 
+#include <beers/core/kkt_reformulation.h>
+#include <beers/core/solver.h>
 #include <beers/data/aux_file_parser.h>
 #include <beers/lp_data/Highs.h>
+#include <beers/util/env_flag.hpp>
 
 #include "TestUtil.hpp"
 
@@ -231,6 +236,50 @@ void readAndWrite(const std::string& d, const std::string& label,
   check(x.size() == 2 && x[0] == 0.0 && x[1] == 0.5,
         label + ": the solution file gives 0 and 0.5");
   reads.push_back(x);
+
+  // A numeric BEERS_* value.
+  double env = 0;
+  check(beers::util::beers_env_parse_number("0.25", env) && env == 0.25 &&
+            !beers::util::beers_env_parse_number("0,25", env),
+        label + ": a numeric environment value takes a decimal point");
+  reads.push_back({env});
+
+  // The instance through the library, and the solution dump.
+  const BilevelRun run = solveBilevel(d, label);
+  check(run.status >= 0 && !run.dump.empty() &&
+            run.dump.find(',') == std::string::npos,
+        label + ": the bilevel solve ran and its dump prints decimal points");
+  texts.push_back(run.dump);
+  reads.push_back({double(run.status), run.objective});
+}
+
+// A bilevel solve through the library on test.mps and test.aux, with its
+// solution dump (BEERS_WRITE_SOL): status, objective and the dump's text.
+struct BilevelRun {
+  int status = -1;
+  double objective = 0;
+  std::string dump;
+};
+
+BilevelRun solveBilevel(const std::string& d, const std::string& label) {
+  BilevelRun r;
+  const std::string dump = d + "/" + label + "-kkt.sol";
+  ::setenv("BEERS_WRITE_SOL", dump.c_str(), 1);
+  try {
+    beers::core::KktReformulation problem(d + "/test.mps", d + "/test.aux",
+                                          beers::core::RelaxationMode::LP_LP);
+    beers::core::Solver solver(problem);
+    beers::core::Solver::Options options;
+    beers_test::set_option(options, "time_limit", 30.0);
+    solver.solve(options);
+    r.status = static_cast<int>(solver.status());
+    r.objective = solver.incumbent();
+  } catch (const std::exception& e) {
+    std::printf("%s: the bilevel solve threw: %s\n", label.c_str(), e.what());
+  }
+  ::unsetenv("BEERS_WRITE_SOL");
+  r.dump = slurp(dump);
+  return r;
 }
 
 std::string setCommaLocale() {
@@ -265,6 +314,7 @@ int main(int argc, char** argv) {
   put(d + "/fixed.mps", kFixedMps);
   put(d + "/model.lp", kLp);
   put(d + "/test.aux", kAux);
+  put(d + "/test.mps", kFreeMps);
 
   std::vector<std::vector<double>> classic;
   std::vector<std::string> classic_texts;

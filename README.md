@@ -59,7 +59,8 @@ cmake --build build -j
 An instance is an `.mps.gz` model plus an `.aux` file (the MibS/BOBILib convention, which names
 the follower's rows, columns and objective); pass the path **without** the extension. Numbers
 in these files, and in the model and solution files the solver writes, use a decimal point,
-whatever locale a program that links `libbeers` sets. Sample instances are vendored in [`beers/check/instances`](beers/check/instances).
+whatever locale a program that links `libbeers` sets (on Windows the files the solver writes
+follow the program's C locale). Sample instances are vendored in [`beers/check/instances`](beers/check/instances).
 
 `beers --help` lists the flags — instance, time limit, thread count,
 branching rule, cut mode, PADM on or off, presolve mode, random seed, tree memory limit, the

@@ -9,8 +9,9 @@ Each failure names its rule in brackets.
                directories (a directory is beers/<dir> or the vendored
                block third_party/highs; the files of UNITS are units of
                their own apart from their directory), or is one of
-               KNOWN_EXCEPTIONS, listed one by one.  An include inside one
-               directory is always allowed.  Between the layers of LAYERS
+               KNOWN_EXCEPTIONS, listed one by one, or is beers/data's
+               include of the one vendored header of DATA_VENDORED.  An
+               include inside one directory is always allowed.  Between the layers of LAYERS
                the table follows the layer order; inside the kernel, whose
                directories include each other both ways, the table itself
                is the rule: an edge not in it fails.
@@ -177,9 +178,7 @@ ALLOWED = {
                    BNB_FORKED, "beers/lp_data", "beers/lp_iface",
                    "beers/bnb", "beers/node", "beers/padm", "beers/util",
                    VENDORED},
-    # beers/data reaches the vendored block for util/ClassicLocale.h: the
-    # auxiliary file's numbers are read in the classic locale.
-    "beers/data": {SOLVER_HEADER, "beers/lp_iface", "beers/util", VENDORED},
+    "beers/data": {SOLVER_HEADER, "beers/lp_iface", "beers/util"},
     "beers/examples": {"beers/core", "beers/data"},
     SOLVER_HEADER: {LP_DATA_FORKED, VENDORED},
     LP_DATA_FORKED: {SOLVER_HEADER, BNB_FORKED, "beers/lp_data",
@@ -306,6 +305,9 @@ time.h uchar.h wchar.h wctype.h
 # System headers beyond the standard library, per rule.
 LP_SYSTEM = {"emmintrin.h"}
 UTIL_SYSTEM = {"sys/resource.h", "sys/stat.h", "unistd.h"}
+# The one vendored header beers/data includes: the auxiliary file's numbers
+# are read in the classic locale.
+DATA_VENDORED = {VENDORED + "/highs/util/ClassicLocale.h"}
 UTIL_VENDORED = {VENDORED + "/highs/util/HighsInt.h",
                  VENDORED + "/highs/lp_data/HConst.h",
                  VENDORED + "/highs/util/ClassicLocale.h"}
@@ -482,6 +484,8 @@ def check(files, roots):
                               f"{target}")
                 continue
             if src is None or dst is None or dst == src:
+                continue
+            if src == "beers/data" and target in DATA_VENDORED:
                 continue
             if dst not in ALLOWED.get(src, ()):
                 errors.append(f"[edge] {where}: {src} -> {dst} is not an "
@@ -695,8 +699,11 @@ def self_test(files, roots):
         ("a listed non-neutral unit missing", "neutral",
          {k: v for k, v in files.items()
           if k != "beers/lp_iface/AuxiliarySolve.h"}),
-        ("a beers/util header including a vendored header beyond the two",
+        ("a beers/util header including a vendored header beyond the three",
          "util", add(util, '#include "lp_data/HighsLp.h"')),
+        ("beers/data including a vendored header beyond util/ClassicLocale.h",
+         "edge", add("beers/data/aux_file_parser.cpp",
+                     '#include "lp_data/HighsLp.h"')),
         ("a beers/util header including a non-standard system header",
          "util", add(util, "#include <omp.h>")),
         ("a beers/util header including another beers/ directory", "util",

@@ -18,7 +18,6 @@
 #include <locale>
 #include <iomanip>
 #include <cmath>
-#include <clocale>
 #include <cstdio>
 #include <cstdlib>
 
