@@ -20,7 +20,7 @@
 ///         declare the linking leader columns binary (implied binarity) and
 ///         in MIP-LP mode (integer upper level); the polish LP fixes them
 ///         at rounded integral values.
-///         (LPCC framing: docs/heuristics.md, "Rounding: integer columns")
+///         (LPCC framing: docs/heuristics.md, "Rounding: integer")
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_BILEVEL_ROUNDING_H

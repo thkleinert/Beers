@@ -512,8 +512,7 @@ PadmHeuristic::begin_improvement_round()
 	// one (set_external_incumbent).  No localization layer (relative x
 	// box / fixed complementarity pattern): measured no-op-or-loss, and
 	// without one the eps-optimality certificate is unconditional.
-	// (measurements + rationale: docs/heuristics.md, "PADM improvement
-	// rounds do not localize")
+	// (measurements + rationale: docs/heuristics.md, "PADM improvement")
 	Real cut_base = best_upper_bound_;
 	if (external_incumbent_ < cut_base)
 	  cut_base = external_incumbent_;
