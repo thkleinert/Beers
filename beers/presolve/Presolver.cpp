@@ -9839,8 +9839,8 @@ HighsInt Presolver::debugGetCheckRow() const {
 // plain predicates (changeImplColLower/Upper refuse to record for members):
 // the exclusion is the soundness statement; the recording block is merely
 // why it costs nothing today.
-// (rationale + measurements: docs/internal/misc.md, "Dual-redundancy guard
-// history: implied bounds on members")
+// (rationale: docs/internal/misc.md, "Dual-redundancy guard: implied
+// bounds on members")
 bool Presolver::isLowerImpliedForDual(HighsInt col) const {
   if (hasComplementarity() && isComplMember(col))
     return model->col_lower_[col] == -kHighsInf;
