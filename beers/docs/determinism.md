@@ -203,7 +203,7 @@ produced no answer.
   `-j 2` (every participant's work booked -> the winner-only rule,
   `-t 300`, two runs per arm, 10 race-firing configurations and 10
   others): an IPX lane won 15 of the 20 races of
-  the branch runs (ex10_0_100 lp-lp, n3seq24_50_50, neos-934278_50_50 first
+  the winner-only runs (ex10_0_100 lp-lp, n3seq24_50_50, neos-934278_50_50 first
   LP and EF, tbfp-network_0_100; ex10_0_100 mip-lp once of two), the dual
   simplex 5 (bab2_0_100, ex10_0_100 mip-lp once). W at the end of the root:
   where the dual wins, unchanged (bab2_0_100 lp-lp 14.754 in all four runs);
