@@ -20,11 +20,35 @@ certificates, 3 BOBILib sets):
   `general*` 27/30 instances with dead rows + elastic bound releases + λ pins;
   tree/rndgraph/K/interdiction: clean zero (do not expect firing there).
 
+### What the solver has of the presolve paper's techniques
+
+The gap analysis of Kleinert, Manns, Schmidt & Weninger (EJCO 2021) against
+an earlier code state is kept as a study in
+[internal/presolve_paper_analysis.md](internal/presolve_paper_analysis.md).
+Of the techniques it maps, the solver has: duality fixing (the paper's
+Theorem 2) as rule C1.a; the never-tight special case of Theorem 3 as rule
+C1.b (dead rows, bound releases) plus the primal-direction rule of the
+complementarity presolve. Bound releases drop the pair of a bound that can
+never be active, but no bound is moved to the leader (the paper's bound
+moving). Leader bounds are propagated by the upper-level presolve
+(`beers/core/ul_presolve.h`); there is no LP-based OBBT. Complementarity
+probing is `Presolver::complementarityProbing`. Finite λ bounds come from
+interval FBBT on the stationarity system (rule C3) and from closed forms,
+not from a dual OBBT LP
+([lambda_bound_tightening.md](lambda_bound_tightening.md), "Why there is no
+lambda-OBBT LP"). The follower presolve reports the number of pairs removed
+as `pairs_removed`. Parallel rows and columns are not built: they measured
+≈0 relevance on the solver's families (section 7). The adaptive presolve
+objective, reduced-cost duality fixing and the handling of the optimistic
+tie case that the analysis proposes are not built.
+
 ### Why not stock Presolver as the oracle
 
 The natural "build a standalone LL LP, run Presolver, read back reductions"
-architecture is blocked by two facts: (i) `PostsolveStack`
-reduction records are private — callers can only `undo()`, not enumerate
+architecture is blocked by two facts: (i) `PostsolveStack` answers
+per-column questions about the original columns (`getOrigColsIndex`,
+`origColTransformed`, the affine primal map `buildAffinePrimalMap`), but
+its reduction records are private — a caller cannot enumerate them as
 "col fixed at value / row deleted"; (ii) the always-on rule block
 (`kPresolveRuleSingletonRow`, `kPresolveRuleDominatedCol`, …, all before
 `kPresolveRuleFirstAllowOff`) cannot be disabled via `presolve_rule_off`,
@@ -243,7 +267,7 @@ scratch FBBT pass (all rows, members included) derives on the pairs' DUAL
 members as hard bounds, with C3's cap (1e14) and no margin,
 tighten-only, leaving the <= eps band to the existing λ := 0 rule.
 
-Scope: C3 bounds every dual column, in two places.  The pairs' dual members get their ubs from the
+Scope: C3 bounds the pairs' dual members and the free row duals, in two places.  The pairs' dual members get their ubs from the
 tighten call as above.  The FREE duals of '=' rows -- no pair, so no member
 commit -- get theirs from `Presolver::complFreeDualUbPass`, which runs
 before `initialRowAndColPresolve`, next to the infeasibility prescan: the
@@ -442,7 +466,7 @@ The constants are in `ll_presolve.h`.
 
 ## C1.b fixpoint necessity + regime-1 proof
 
-The code: `fbbt_rows_and_bounds()` in `ll_presolve.h`.
+The code: `LLPresolve::fbbt_rows_and_bounds()` in `beers/core/ll_presolve.cpp`.
 
 The model's follower bounds are never tightened because a derived y-bound
 would change follower data consumed by greedy / fathoming / PADM -- the
@@ -461,7 +485,7 @@ preserved the follower optimal set).
 
 ## C1.c flip-verification argument
 
-The code: `elastic_chain()` in `ll_presolve.h`.
+The code: `LLPresolve::elastic_chain()` in `beers/core/ll_presolve.cpp`.
 
 The C1.b results (released mu := 0, dead lambda := 0, fixed vars'
 opposite-side mu := 0) all become COMMITTED model facts in apply_dual_side,
@@ -484,10 +508,13 @@ feasible sets coincide, so any dual sign is certified.)
 The code: `Presolver::complementarityBoundTighten`
 (`beers/presolve/PresolveComplTighten.cpp`).
 
-Certificate freshness: fixing the complementary side from the soft bound
-`implColLower` measurably produces spurious infeasibility
-([presolve_paper_analysis.md](presolve_paper_analysis.md), section 2.3);
-the rule reads a freshly computed hard-bound certificate instead.
+Certificate freshness: the rule reads a freshly computed hard-bound
+certificate, never HiGHS's soft implied bound `implColLower`, which is a
+reasoning bound and not a committed global lower bound on `λ`. With the
+trigger `implColLower[λ_i] > ε`, hard-fixing the complementary primal side
+turns every instance where it fires from `Optimal` into a spurious
+`Infeasible`: the whole bmilplib family, with about 145 column pairs acted
+on in `bmilplib_410_8` alone.
 
 The chained fixpoint propagation (every fixing shrinks a hard bound, which
 strengthens the residual bounds of the remaining pairs) is what an SOS-aware
@@ -637,7 +664,7 @@ skipped, never half-checked.
   interdiction35-6, K5030W09.KNP, fast0507_0_100, vpphard_50_50,
   bmilplib_310_10, general20-20-20-20-20-10, xuLarge500-1,
   OR10x250-0.75_4.dat-100, tree-80_2-2-2_002): all statuses/objectives match
-  the sweep2-defaults-300 baselines.
+  the baselines run at the default settings with a 300 s time limit.
   Where duals are genuinely needed the rule stays quiet: bound-dual pairs
   make the stationarity mus members, so no absorber exists and no release
   fires.
@@ -646,7 +673,7 @@ skipped, never half-checked.
 
 The 12-instance cross-family sweep exercises mostly the DECLINE path (the
 rule fires 0 times on 10 of 12).  The firing-path evidence, all
-objective-exact vs sweep2-defaults-300: sorrell3_0_100 (126,684 releases),
+objective-exact against the default settings at a 300 s time limit: sorrell3_0_100 (126,684 releases),
 sorrell3_50_50 (63,265), neos-873061_0_100 (87,420), neos-873061_50_50
 (46,568), neos8_50_50 (10,342), neos-933966_50_50 (3,059; TL with identical
 incumbent 12320).

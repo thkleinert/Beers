@@ -1,5 +1,14 @@
 # Presolve for the HiGHS LP-LP bilevel solver
 
+**A study of an earlier code state.** This gap analysis was written against an
+earlier code base. Its names, code pointers and the "what our solver builds"
+statements (for example the slack columns and the three pair kinds of §2.2)
+describe that state, not the present solver. The present design is specified
+in [ll_presolve_spec.md](../ll_presolve_spec.md) (the follower and
+complementarity presolve, and which of the techniques below the solver has)
+and [compl_probe.md](../compl_probe.md) (complementarity probing and its
+pair-safe guard).
+
 ### Carrying over, strengthening, and extending Kleinert, Manns, Schmidt & Weninger (2021)
 
 **Paper.** *Presolving Linear Bilevel Optimization Problems*, T. Kleinert, J. Manns, M. Schmidt,
@@ -12,7 +21,7 @@ Journal: <https://www.sciencedirect.com/science/article/pii/S2192440621001477>
 branch-and-bound with Balas intersection cuts (see `docs/intersection_cuts.md`). The code
 touch-points in sections 2.2, 4, 6 and 7 (`mps_aux_problem.hpp`, `incl/...`, line numbers) name the
 code the analysis was written against; the rules the solver implements, with their present code
-locations, are specified in [ll_presolve_spec.md](ll_presolve_spec.md).
+locations, are specified in [ll_presolve_spec.md](../ll_presolve_spec.md).
 
 **Companion doc.** Read alongside `docs/intersection_cuts.md`, which describes the cut machinery this
 report proposes to strengthen (see §5, E3).
@@ -39,7 +48,7 @@ report proposes to strengthen (see §5, E3).
 our KKT/complementarity solver. The two with the highest payoff — **duality fixing** (Thm 2) and
 **bound moving** (Obs. 1 / §3.1) — are exactly the ones that reduce the number of complementarity
 pairs, which is the quantity that governs our branch-and-bound cost. The solver does duality fixing at
-the bilevel-model level (rule C1.a of [ll_presolve_spec.md](ll_presolve_spec.md)); it does not move
+the bilevel-model level (rule C1.a of [ll_presolve_spec.md](../ll_presolve_spec.md)); it does not move
 bounds to the leader.
 
 **Question 2 — can we strengthen / extend / invent?** Yes, and this is where our solver can go *past*
@@ -60,7 +69,7 @@ that can never be active, but no bound is moved to the leader (§4.2). Leader bo
 the upper-level presolve (`ul_presolve.h`, §4.3); there is no LP-based OBBT. Complementarity probing
 (E2) is `Presolver::complementarityProbing`. Finite λ bounds (E3) come from interval FBBT on the
 stationarity system (rule C3) and from closed forms, not from a dual OBBT LP
-([lambda_bound_tightening.md](lambda_bound_tightening.md), "Why there is no lambda-OBBT LP"). The
+([lambda_bound_tightening.md](../lambda_bound_tightening.md), "Why there is no lambda-OBBT LP"). The
 follower presolve reports `Δk` as `pairs_removed` (E6). Parallel rows and columns (§4.4, §4.5) are
 not built: they measured ≈0 relevance on the solver's families (ll_presolve_spec.md, section 7). The
 adaptive policy E1, reduced-cost duality fixing E4 and the tie handling E5 are not built.
@@ -136,7 +145,7 @@ is worst-case `2^k`. **`k` is the master cost driver.**
 
 | Layer | Where it acts | In the paper | In our code |
 |---|---|---|---|
-| **Model-level** | the bilevel model `(1)` *before* reformulation | the entire paper | follower presolve C1 ([ll_presolve_spec.md](ll_presolve_spec.md)) and the upper-level presolve |
+| **Model-level** | the bilevel model `(1)` *before* reformulation | the entire paper | follower presolve C1 ([ll_presolve_spec.md](../ll_presolve_spec.md)) and the upper-level presolve |
 | **Reformulation-level** | the complementarity system *after* KKT is built | — (paper predates it) | `Presolver::complementarityBoundTighten`, Phases 1 & 2 (both directions) |
 
 These compose: model-level reductions shrink `k` before the pairs exist; reformulation-level presolve
@@ -166,9 +175,9 @@ Our current reformulation-level presolve, for reference:
   > A comparison that reports such a change as "byte-identical to baseline" is a **measurement
   > error** when the two binaries dynamically link the same `libhighs.so` (all presolve logic lives
   > in the library, not the solver binary): the two presolve versions are never compared. The
-  > lesson — *rebuild and diff the library, and never let the test harness treat `Infeasible` as
-  > success* — is recorded in `docs/measured_negatives.md`; `check_kkt_bounds.py` fails an
-  > `Infeasible` claim against a known optimum.
+  > lesson: rebuild and diff the library, and never let the test harness treat `Infeasible` as
+  > success; `beers/check/check_kkt_bounds.py` fails an `Infeasible` claim against a known
+  > optimum.
 
 ---
 
@@ -669,45 +678,6 @@ MIPLIB-split family, atlanta-ip_50_50 at 91%).
 
 ## Pair-safe probing guard: the OR30 measurement
 
-The code: `Presolver::complementarityProbing` (`beers/presolve/PresolveComplProbing.cpp`).
-
-commitIntersection may pin a complementarity MEMBER at zero.  That RESOLVES
-the pair: releaseResolvedComplementarityPairs drops it, both members lose
-colComplMember protection, and the generic reductions then substitute away the
-KKT rows they live in.
-
-The deduction itself is sound -- it is the union of the two probe branches,
-and it does not cut off the optimum (verified on OR30x100-0.75_4.dat-0 and
-OR30x250-0.75_2.dat-50: after every restart presolve the model still admits
-the known optimum; no bound, row or pair is violated).  It is nevertheless
-catastrophic there.  With the derived lambda upper bounds in place
-(derive_and_apply_lambda_bounds, default on) the FIRST RESTART presolve
-resolves 100 of the 200 column pairs; the model goes 600 -> 400 cols /
-330 -> 230 rows / 300 -> 200 pairs, and the search then makes no progress at
-all:
-
-    OR30x100  dual 2193 after 1.45M nodes / 300s   vs  optimal, 2441 nodes, 0.7s
-    OR30x250  dual  745 after  834k nodes / 300s   vs  optimal, 12288 nodes, 7.4s
-
-(the "vs" column is the guard on).  Without the lambda bounds probing resolves
-nothing here and the instances solve, which is why the regression only shows
-up together with them.  Declining a valid tightening is always sound, so the
-guard is safe by construction.
-
-The guard (mechanism-based, round-independent) declines a zero pin on a
-member whose CURRENT upper bound is already FINITE.  Three other rules were
-measured:
-
-- decline only on RESTART presolve rounds -- that is where the damage was
-  measured, and the root pass has already banked its non-resolving
-  tightenings by then;
-- decline always -- also fixes the two instances but costs
-  weish10.dat-100 30960 -> 74138 nodes;
-- no guard (the measurement above).
-
-Measured root cause behind the mechanism-based rule: what hurts is not the
-pin's strength but that ub=0 KILLS the pair -- it is satisfied at every LP
-point, so it is never branched on and never yields a complementarity cut
-again.  A member still carrying +inf is exempt: pinning it is a genuine
-strengthening (weish10's single beneficial pin is exactly that case, and
-declining always loses it).
+The measurement and the guard are specified in
+[compl_probe.md](../compl_probe.md), "Presolve complementarity probing: the
+pair-safe guard".

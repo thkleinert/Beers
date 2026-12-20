@@ -1438,6 +1438,52 @@ only its violation and age.  interKP-500-100-4-2 is a clean reproducer and
 nursesched-sprint02 is the control where the same mechanism is strongly
 positive.
 
+# Presolve complementarity probing: the pair-safe guard
+
+The code: `Presolver::complementarityProbing`
+(`beers/presolve/PresolveComplProbing.cpp`). This is the probing inside
+presolve (`bilevel_presolve_compl_probing`), not the root probe above.
+
+Committing the intersection of the two probe branches may pin a
+complementarity MEMBER at its resolving level (0 for a dual). That RESOLVES
+the pair: `Presolver::dropResolvedComplementarityPairs` drops it, both
+members lose `colComplMember` protection, and the generic reductions then
+substitute away the KKT rows they live in.
+
+The deduction itself is sound -- it is the union of the two probe branches,
+and it does not cut off the optimum (checked on OR30x100-0.75_4.dat-0 and
+OR30x250-0.75_2.dat-50: after every restart presolve the model still admits
+the known optimum; no bound, row or pair is violated). Without the guard it
+is nevertheless catastrophic there. With the derived lambda upper bounds in
+place (`KktModel::derive_and_apply_lambda_bounds`) the first restart
+presolve resolves 100 of the 200 column pairs; the model goes 600 -> 400
+cols / 330 -> 230 rows / 300 -> 200 pairs, and the search then makes no
+progress at all (300 s time limit; the right-hand column is the guard on):
+
+    OR30x100  dual 2193 after 1.45M nodes / 300s   vs  optimal, 2441 nodes, 0.7s
+    OR30x250  dual  745 after  834k nodes / 300s   vs  optimal, 12288 nodes, 7.4s
+
+Without the lambda bounds probing resolves nothing on these instances and
+they solve, which is why the loss only shows together with the bounds.
+Declining a valid tightening is always sound, so the guard is safe by
+construction.
+
+The guard is mechanism-based and the same in every presolve round: it
+declines a pin to the resolving level on a member whose CURRENT bound on
+that side is already finite (and mirrors it for an upper-side member whose
+lower bound would be raised onto its reference bound). What hurts is not
+the pin's strength but that the pin KILLS the pair: the pair is satisfied
+at every LP point, so it is never branched on and never yields a
+complementarity cut again. A member still carrying an infinite bound is
+exempt: pinning it is a genuine strengthening. Two other rules were
+measured against it:
+
+- decline only in restart presolve rounds, where the loss above shows (the
+  root pass has banked its non-resolving tightenings by then);
+- decline always: also fixes the two OR30 instances, but costs
+  weish10.dat-100 30960 -> 74138 nodes, because weish10's single beneficial
+  pin is exactly a pin on a member with an infinite bound.
+
 # Backlog
 
 Not built or measured.
