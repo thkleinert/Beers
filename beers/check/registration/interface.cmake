@@ -244,6 +244,18 @@ beers_test(
             --root "${PROJECT_SOURCE_DIR}" --self-test
 )
 
+# Every source file Beers owns opens with the Beers banner, a file derived
+# from a HiGHS file with its derivation notice, and no file has a Doxygen
+# author tag (check_banners.py lists the files in scope).  Outside a git
+# work tree the test is reported as skipped.
+beers_test(
+  NAME beers_banners
+  COMMAND ${Python3_EXECUTABLE}
+            "${CMAKE_CURRENT_SOURCE_DIR}/check_banners.py"
+            --root "${PROJECT_SOURCE_DIR}" --self-test
+  SKIP_RETURN_CODE 77
+)
+
 # The split between the vendored HiGHS block (third_party/highs) and the
 # Beers tree: the manifest covers the tree, no vendored file includes a
 # beers/ header outside the documented exceptions, and every vendored file
