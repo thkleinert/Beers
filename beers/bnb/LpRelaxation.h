@@ -175,9 +175,10 @@ class LpRelaxation {
   // it did: the refusal is counted (lpRouteTallyNonFiniteAnswer), the
   // solver is cleared as after a failed solve (clearSolver: no basis, no
   // valid solution) and the answer's vectors read as those of an
-  // unanswered solve, zeros at their sizes.  Every solve of the relaxation
-  // passes it: run() then takes its error path, the re-solve after a row
-  // deletion (removeCuts) leaves the next solve to start without a basis.
+  // unanswered solve, zeros at their sizes.  run() calls it for the
+  // statuses whose vectors are read and then takes its error path; the
+  // re-solve after a row deletion (removeCuts) calls it after every solve
+  // and leaves the next solve to start without a basis.
   bool refuseNonFiniteAnswer();
 
   double dualFeasibilityTolerance() const {
