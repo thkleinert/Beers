@@ -27,7 +27,8 @@
 ///         Without the guards each variant gives a wrong proven-"Optimal"
 ///         or a false "Infeasible".  Positive twin:
 ///         TestSdBruteForce.cpp.  (details: docs/sd_capacity_bound.md,
-///         "TestSdCertRefusal variants")
+///         "Binarization certificate: the guards and their
+///         counterexamples")
 // -----------------------------------------------------------------------------
 
 #include <cmath>

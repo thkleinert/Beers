@@ -160,11 +160,11 @@ void SdCapBoundCuts::separateLpSolution(LpRelaxation& lpRelaxation,
     // the capacity derivation needs every budget-row unit to be available
     // to the gates; gated_network::detect() enforces that (idle columns
     // only with lb 0, LL weight <= 0 and the budget row as their only LL
-    // row).  At the default
-    // mip_lifting_for_probing=-1, the cut composed with HiGHS presolve and
+    // row).  With lifting for probing off (mip_lifting_for_probing stays
+    // at -1), the cut composed with HiGHS presolve and
     // restarts is proven for the reductions that the capacity-cut guard
     // leaves on, under the assumptions of docs/sd_capacity_bound.md,
-    // "Status for the paper"; symmetry handling is off under the guard
+    // "Proof status and assumptions"; symmetry handling is off under the guard
     // (Presolver::capacityGuard; "The capacity cut composed with HiGHS
     // reductions").
     const double m_new = std::min(lk.m_installed, cap);
