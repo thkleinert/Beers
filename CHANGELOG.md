@@ -113,6 +113,22 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- Presolve and the solver object keep their member functions in their own
+  source files and in files named by concern: the members of
+  `PresolveMembers.cpp` merge into `Presolver.cpp` and
+  `PresolveComplTighten.cpp`, the internal header `PresolveMembers.h` is
+  `PresolverInternal.h`, `SolverBilevelMembers.cpp` is `HighsBilevel.cpp`
+  and `SolverSimplexMembers.cpp` is `HighsResolve.cpp`. The function
+  bodies are unchanged.
+- The branch-and-bound classes of HiGHS origin keep their member functions
+  in their own source files and in files named by concern: the member files
+  `MipWorkerMembers.cpp`, `SearchMembers.cpp`, `NodeQueueMembers.cpp`,
+  `LpRelaxationMembers.cpp`, `SeparationMembers.cpp` and `DebugSolMembers.cpp`
+  merge into their class files; `MipSolverMembers.cpp` is
+  `BranchAndBoundReport.cpp` (its status members merge into
+  `BranchAndBound.cpp`) and `DomainMembers.cpp` is
+  `VariableDomainComplementarity.cpp` (its row members are in
+  `VariableDomainRows.cpp`). The function bodies are unchanged.
 - `Solver::solve`, `usage_error`, `run_verbose` and `print_config_banner`
   take `HighsOptions` (`print_config_banner` with the preset's banner text
   as an optional third argument); an option written directly to a field

@@ -310,3 +310,13 @@ token	HPRESOLVE_CHECKED_CALL	PRESOLVER_CHECKED_CALL
 token	PRESOLVE_HIGHS_PRESOLVE_H_	BEERS_PRESOLVE_PRESOLVER_H_
 token	PRESOLVE_HIGHS_POSTSOLVE_STACK_H_	BEERS_PRESOLVE_POSTSOLVE_STACK_H_
 token	hpresolve_compl_time_global	presolver_compl_time_global
+# Files of the branch-and-bound classes of HiGHS origin named after the
+# concern of their members.
+file	beers/bnb/MipSolverMembers.cpp	beers/bnb/BranchAndBoundReport.cpp
+file	beers/bnb/DomainMembers.cpp	beers/bnb/VariableDomainComplementarity.cpp
+# Files of the solver object and of presolve named after the concern of
+# their members, and the header the source files of Presolver share.
+file	beers/lp_data/SolverBilevelMembers.cpp	beers/lp_data/HighsBilevel.cpp
+file	beers/lp_data/SolverSimplexMembers.cpp	beers/lp_data/HighsResolve.cpp
+file	beers/presolve/PresolveMembers.h	beers/presolve/PresolverInternal.h
+token	BEERS_PRESOLVE_PRESOLVE_MEMBERS_H_	BEERS_PRESOLVE_PRESOLVER_INTERNAL_H_

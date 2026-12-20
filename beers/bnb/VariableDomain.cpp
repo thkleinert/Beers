@@ -4523,3 +4523,25 @@ void VariableDomain::ConflictSet::conflictAnalysis(const HighsInt* proofinds,
   if (currDepth == lastDepth)
     conflictPool.addConflictCut(localdom, reasonSideFrontier);
 }
+
+void VariableDomain::clearPropagationQueues() {
+  for (HighsInt row : propagateinds_) propagateflags_[row] = 0;
+  propagateinds_.clear();
+  for (auto& cutpoolprop : cutpoolpropagation) {
+    for (HighsInt cut : cutpoolprop.propagatecutinds_)
+      cutpoolprop.propagatecutflags_[cut] &= 2;
+    cutpoolprop.propagatecutinds_.clear();
+  }
+  for (auto& conflictprop : conflictPoolPropagation) {
+    for (HighsInt conflict : conflictprop.propagateConflictInds_)
+      conflictprop.conflictFlag_[conflict] &= (3 | 8);
+    conflictprop.propagateConflictInds_.clear();
+  }
+}
+
+void VariableDomain::debugCheckStoredConflict(
+    const HighsDomainChange* entries, HighsInt len,
+    HighsInt numUnweakenedLeading) const {
+  mipsolver->mipdata_->debugSolution.checkStoredConflict(entries, len,
+                                                        numUnweakenedLeading);
+}
