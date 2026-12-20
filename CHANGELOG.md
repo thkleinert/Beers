@@ -209,6 +209,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   sections about removed code reduced to their measured findings, stated
   as why the present design does not do that, and names checked against
   the code.
+- `solver_options.md` describes the options as they are: dates, "added
+  on" notes, audit labels, run labels, campaign ids and change narration
+  are gone, measured findings keep their setup, the `Removed options`
+  section keeps the rows with a measured result (without a "when" column),
+  and the links into `measured_negatives.md`, `heuristics.md` and
+  `beers_lp.md` use the real heading anchors, so those files drop their
+  kept old anchors.
 - The option `time_limit` is the limit of the whole bilevel run: `-o
   time_limit=X` (an options file, the C API's `beers_set_option`) limits the
   run like `-t X` and wins over `-t` and `beers_set_time_limit`; before, it
