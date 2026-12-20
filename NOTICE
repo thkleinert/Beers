@@ -8,3 +8,9 @@ permission notice is in third_party/highs/LICENSE.txt (installed as
 LICENSE_HiGHS.txt) and must be kept with any copy of that code. Third-party
 code that HiGHS includes is listed in third_party/highs/THIRD_PARTY_NOTICES.md
 (installed as THIRD_PARTY_NOTICES_HiGHS.md).
+
+The LP file reader in third_party/highs/highs/io/filereaderlp/ is
+Copyright (c) 2020 Michael Feldmeier, distributed under the MIT License. Its
+copyright and permission notice is in that directory's LICENSE (installed as
+LICENSE_filereaderlp.txt) and must be kept with any copy of that code; it is
+also listed in third_party/highs/THIRD_PARTY_NOTICES.md.

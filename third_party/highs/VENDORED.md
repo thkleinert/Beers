@@ -230,7 +230,7 @@ literally or through a relative path.  The exceptions, kept by the check:
 | file | + | - | why |
 |---|---:|---:|---|
 | `README.md` | 16 | 212 | retitled with a note that it describes upstream HiGHS, not Beers; badges, Meson and Nix builds, the `highs` executable and the Python, C, C# and Fortran interface sections removed |
-| `THIRD_PARTY_NOTICES.md` | 0 | 50 | removed the notices of AMD, CLI11, METIS and RCM, which the tree does not contain |
+| `THIRD_PARTY_NOTICES.md` | 6 | 49 | removed the notices of AMD, CLI11, METIS and RCM, which the tree does not contain; added the notice of the LP file reader in `highs/io/filereaderlp`, which has its own licence |
 | `check/CMakeLists.txt` | 48 | 452 | a working directory of its own for unit_tests_all, its pthread link under LTO; every test in the directory depends on unit-test-build; its tests carry the label upstream; removed the instance tests, the Fortran and C API tests and the GPU PDLP branch; removed TestRanging and TestModelProperties with the ranging and ill-conditioning analysis; removed TestCrossover with Highs::crossover; removed the extra unit test build (`BUILD_EXTRA_UNIT_TESTS`), whose `check/highs-unit-tests` is not part of the tree; removed TestDualize with the option it tested (`simplex_dualize_strategy`), which Beers does not register |
 | `check/SpecialLps.h` | 0 | 10 | removed blendingMaxLp, used only by the removed ranging test |
 | `check/TestBasis.cpp` | 12 | 150 | removed the Basis-file and Basis-read cases with the basis file reader and writer they tested; the restart helpers load the saved basis with setBasis only |
