@@ -15,7 +15,9 @@
 //     inf or nan is a name, a coefficient written against its variable reads;
 //   - the solution file reader: a malformed value is an error;
 //   - the .aux parser refuses the malformed forms;
-//   - integer option text refuses an empty value and a lone sign.
+//   - double option text is a whole number in the same grammar (scientific
+//     notation, inf and infinity accepted; 12e, e12, nan refused); integer
+//     option text refuses an empty value and a lone sign.
 // Available under the MIT License; see LICENSE.
 
 #include <cmath>
@@ -43,6 +45,10 @@ namespace {
 const char* const kMalformed[] = {"1.5abc", "1,5", "1.5.2", "--1", "1e",
                                   "1e+",    "0x10", "1_000", "NaN", "nan",
                                   "-nan",   "1.5D+3x", "infx", "."};
+
+// Numbers that are not finite: refused as a cost, matrix or quadratic
+// coefficient
+const char* const kInfinite[] = {"inf", "-Infinity", "1e999", "-1D999"};
 
 std::string dir() {
   const char* d = std::getenv("TMPDIR");
@@ -214,6 +220,36 @@ void checkFreeMps(const std::string& d) {
             inf.lp.row_upper_[0] == kHighsInf &&
             inf.lp.col_upper_[0] == kHighsInf,
         "free MPS reads +inf and INF");
+  // A cost, matrix or quadratic coefficient is finite; inf and a number
+  // beyond the range of double are refused there
+  for (const char* big : kInfinite) {
+    put(path, freeMps(big, "0.25", "3.75", "2", "4.5", "-1"));
+    Read r = readModel(d, path);
+    check(r.status == HighsStatus::kError &&
+              contains(r.log, std::string("MPS file line 7, COLUMNS section: \"") +
+                                  big + "\" is not a finite number"),
+          std::string("free MPS refuses the cost \"") + big + "\"");
+    put(path, freeMps("1", big, "3.75", "2", "4.5", "-1"));
+    r = readModel(d, path);
+    check(r.status == HighsStatus::kError &&
+              contains(r.log, std::string("MPS file line 9, COLUMNS section: \"") +
+                                  big + "\" is not a finite number"),
+          std::string("free MPS refuses the coefficient \"") + big + "\"");
+    put(path, "NAME test\nROWS\n N obj\nCOLUMNS\n x obj 1\nQUADOBJ\n x x " +
+                  std::string(big) + "\nENDATA\n");
+    r = readModel(d, path);
+    check(r.status == HighsStatus::kError &&
+              contains(r.log, std::string("MPS file line 7, QUADOBJ section: \"") +
+                                  big + "\" is not a finite number"),
+          std::string("free MPS refuses the quadratic coefficient \"") + big +
+              "\"");
+  }
+  put(path, freeMps("1", "1", "1e999", "1", "1e999", "0"));
+  Read big = readModel(d, path);
+  check(big.status != HighsStatus::kError && big.lp.row_upper_.size() == 2 &&
+            big.lp.row_upper_[0] == kHighsInf &&
+            big.lp.col_upper_[0] == kHighsInf,
+        "free MPS reads 1e999 as an infinite right-hand side and bound");
   // The cone parameter of a CSECTION header
   put(path,
       "NAME test\nROWS\n N obj\nCOLUMNS\n x obj 1\nCSECTION k 1,5 PPOW\n"
@@ -263,11 +299,53 @@ void checkFixedMps(const std::string& d) {
   put(path, model("1", "    y         obj       -0.500000000001c1        2\n"));
   Read glued = readModel(d, path, false);
   check(glued.status == HighsStatus::kError &&
-            contains(glued.log, "cannot convert \"-0.500000000001c1"),
+            contains(glued.log, "cannot convert \"-0.500000000001c1\""),
         "fixed MPS refuses a value glued to the next field");
-  put(path, model("1.5D+3", pair));
+  // A value written right-aligned beyond column 40, or longer than field 4,
+  // is the line's one value
+  put(path, model("1", "    y         obj                           945\n"));
+  Read right = readModel(d, path, false);
+  check(right.status == HighsStatus::kOk && right.lp.col_cost_.size() == 2 &&
+            right.lp.col_cost_[1] == 945,
+        "fixed MPS reads a right-aligned value beyond column 40");
+  put(path, model("-0.123456789012345", pair));
+  Read longer = readModel(d, path, false);
+  check(longer.status == HighsStatus::kOk &&
+            longer.lp.col_cost_[0] == -0.123456789012345,
+        "fixed MPS reads a value longer than field 4");
+  put(path, model("1", "    y         obj       -0.5           c1\n"));
+  Read empty = readModel(d, path, false);
+  check(empty.status == HighsStatus::kError &&
+            contains(empty.log, "no value in field 6"),
+        "fixed MPS names an empty field 6");
+  put(path, model("1", "    y         obj       -0.5                     2\n"));
   check(readModel(d, path, false).status == HighsStatus::kError,
-        "fixed MPS refuses a Fortran exponent");
+        "fixed MPS refuses text after field 4 without a name in field 5");
+  put(path, model("1.5D+3", "    y         obj       -5d-1          c1        2D0\n"));
+  Read fortran = readModel(d, path, false);
+  check(fortran.status == HighsStatus::kOk &&
+            fortran.lp.col_cost_.size() == 2 &&
+            fortran.lp.col_cost_[0] == 1500 && fortran.lp.col_cost_[1] == -0.5,
+        "fixed MPS reads a Fortran exponent");
+  for (const char* big : kInfinite) {
+    put(path, model(big, pair));
+    Read r = readModel(d, path, false);
+    check(r.status == HighsStatus::kError &&
+              contains(r.log, "infinite value in the COLUMNS section"),
+          std::string("fixed MPS refuses the cost \"") + big + "\"");
+  }
+  // Names with spaces: the free reader hands the file to the fixed reader
+  const std::string spaces = d + "/spaces.mps";
+  put(spaces,
+      "NAME        test\nROWS\n N  obj     \n L  c 1     \nCOLUMNS\n"
+      "    x         obj       -0.123456789012345\n"
+      "    x         c 1       1\nRHS\n    RHS_V     c 1       10\n"
+      "BOUNDS\n UP BOUND     x         5\nENDATA\n");
+  Read named = readModel(d, spaces);
+  check(named.status != HighsStatus::kError && named.lp.num_col_ == 1 &&
+            named.lp.col_cost_[0] == -0.123456789012345 &&
+            named.lp.row_upper_[0] == 10 && named.lp.col_upper_[0] == 5,
+        "a file with spaces in names reads through the fixed reader");
 }
 
 void checkLp(const std::string& d) {
@@ -311,6 +389,18 @@ void checkLp(const std::string& d) {
   put(path, model("1", "nan"));
   check(readModel(d, path).status == HighsStatus::kError,
         "LP refuses nan as a bound");
+  for (const char* big : {"inf", "infinity", "1e999"}) {
+    put(path, model(big, "4"));
+    Read r = readModel(d, path);
+    check(r.status == HighsStatus::kError &&
+              contains(r.log, "LP file: infinite coefficient of \"x\""),
+          std::string("LP refuses the coefficient ") + big);
+  }
+  put(path, model("1", "1e999"));
+  Read big = readModel(d, path);
+  check(big.status != HighsStatus::kError && big.lp.num_col_ == 3 &&
+            big.lp.col_upper_[0] == kHighsInf,
+        "LP reads 1e999 as an infinite bound");
 }
 
 void checkSolutionFile(const std::string& d) {
@@ -376,9 +466,43 @@ void checkAux(const std::string& d) {
         "the .aux parser names trailing characters");
 }
 
-void checkIntegerOptionText() {
+void checkOptionText() {
   Highs highs;
   highs.setOptionValue("output_flag", false);
+  for (const char* bad : kMalformed)
+    check(highs.setOptionValue("objective_bound", std::string(bad)) ==
+              HighsStatus::kError,
+          std::string("double option text refuses \"") + bad + "\"");
+  for (const char* bad : {"12e", "e12", "1d2", "5-3", "1.5 x"})
+    check(highs.setOptionValue("objective_bound", std::string(bad)) ==
+              HighsStatus::kError,
+          std::string("double option text refuses \"") + bad + "\"");
+  struct Good {
+    const char* name;
+    const char* text;
+    double value;
+  };
+  const Good good[] = {{"primal_feasibility_tolerance", "1e-6", 1e-6},
+                       {"objective_bound", "1.5E+3", 1500},
+                       {"objective_bound", "-2.5e10", -2.5e10},
+                       {"objective_bound", ".5e3", 500},
+                       {"objective_bound", " -infinity ", -kHighsInf},
+                       {"objective_bound", "Inf", kHighsInf},
+                       {"time_limit", "inf", kHighsInf},
+                       {"time_limit", "infinity", kHighsInf},
+                       {"time_limit", "+INF", kHighsInf}};
+  for (const Good& g : good) {
+    double value = 0;
+    const bool ok =
+        highs.setOptionValue(g.name, std::string(g.text)) == HighsStatus::kOk &&
+        highs.getOptionValue(g.name, value) == HighsStatus::kOk &&
+        value == g.value;
+    check(ok, std::string("double option text takes ") + g.name + "=\"" +
+                  g.text + "\"");
+  }
+  check(highs.setOptionValue("time_limit", std::string("nan")) ==
+            HighsStatus::kError,
+        "double option text refuses time_limit=nan");
   check(highs.setOptionValue("simplex_iteration_limit", std::string("")) ==
                 HighsStatus::kError &&
             highs.setOptionValue("simplex_iteration_limit",
@@ -397,7 +521,7 @@ int main() {
   checkLp(d);
   checkSolutionFile(d);
   checkAux(d);
-  checkIntegerOptionText();
+  checkOptionText();
   std::system(("rm -rf '" + d + "'").c_str());
   return beers_test::failures ? 1 : 0;
 }

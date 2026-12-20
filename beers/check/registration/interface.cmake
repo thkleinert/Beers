@@ -337,6 +337,12 @@ add_beers_aux_reject(aux_bad_coeff
 # names the line, the section and the text, and the run exits with 1.
 add_beers_aux_reject(mps_decimal_comma
                    "MPS file line 10, COLUMNS section: cannot convert \"-1,0\" to a number")
+# A file whose names contain spaces is read by the fixed-format reader,
+# with values longer than field 4 as the solver's MPS writer prints them.
+beers_check_command_test(NAME beers_fixed_format_names
+  EXPECT_EXIT 0 REQUIRE "Optimal"
+  COMMAND $<TARGET_FILE:beers>
+          -i "${BEERS_INSTANCE_ROOT}/synthetic/synth_fixed_names" -t 5)
 add_beers_aux_reject(mps_trailing_text
                    "MPS file line 14, RHS section: cannot convert \"100.0abc\" to a number")
 # A quadratic objective (synth_deadrow with a QUADOBJ, QMATRIX or
