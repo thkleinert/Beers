@@ -502,11 +502,14 @@ log routing of the one that started first: the second writes its run log to
 the first's log (silenced with it), and once the first returns, to stdout,
 not to its own log.
 
-The normal header prints `Deterministic yes` or `no` and the effective thread
-count; if deterministic scheduling reduces a request to one thread, the
-Threads row explains it. `-V` adds the backend-work budget policy. Repeatability
-retains the scope in [determinism.md](determinism.md), including the global
-wall deadline; the shorter label is not a stronger guarantee.
+The normal header prints the thread count (`Threads`: the requested count,
+marked `(automatic)` when resolved from `threads = 0`; work budgets never
+change it) and `Deterministic yes` or `no` (`yes` exactly when work budgets
+are on and the run has one thread). `-V` adds the budget policy (`LP work
+budgets` or `wall time budgets`, serial or parallel scheduling).
+Repeatability retains the scope in [determinism.md](determinism.md),
+including the global wall deadline; the shorter label is not a stronger
+guarantee.
 
 The default follower-unboundedness budget is omitted from the normal header.
 Disabling the check or choosing a nondefault budget is reported; `-V` also
@@ -533,8 +536,8 @@ count. The root heuristic objective/time table remains in normal output.
 Ordinary HiGHS reporting is preserved.
 
 **Parallel controls in a one-thread run.**  An explicit `on` of a parallel
-control when the run has one thread (`-j 1`, or deterministic mode, the
-default) is a usage error (exit 1) that names what would enable it; `off`
+control when the run has one thread (`-j 1`, the default) is a usage error
+(exit 1) that names what would enable it; `off`
 is always accepted, so the literature preset's `bilevel_padm_lanes=off` is
 fine.  The test hook `BEERS_TEST_PADM_LANES_SEQUENTIAL=1` runs the lanes at
 one thread and accepts an explicit `bilevel_padm_lanes=on`.
@@ -860,7 +863,7 @@ columns ([heuristics.md](heuristics.md#mip-lp-heuristics)).
 
 | Variable | Gate | Verdict | Values | Meaning |
 |---|---|---|---|---|
-| `BEERS_DETERMINISTIC` | bilevel driver and budgets | Backend-local repeatability; no cross-backend budget calibration or new performance claim | `0` uses wall budgets, **default 1 at every thread count** | Selects LP work budgets independently of thread count. Single-thread runs use serial scheduling; parallel runs retain work budgets but are not deterministic. Backend work caps and pools independent of preparation/phase wall time. Single-thread runs with fixed build/backend/seed/settings repeat before the global hard wall deadline binds. User callbacks must themselves be deterministic. [Contract and history](determinism.md) |
+| `BEERS_DETERMINISTIC` | bilevel driver and budgets | Backend-local repeatability; no cross-backend budget calibration or new performance claim | `0` uses wall budgets, **default 1 at every thread count** | Selects LP work budgets independently of thread count. Single-thread runs use serial scheduling; parallel runs retain work budgets but are not deterministic. Backend work caps and the heuristic ledger's accounts independent of preparation/phase wall time. Single-thread runs with fixed build/backend/seed/settings repeat before the global hard wall deadline binds. User callbacks must themselves be deterministic. [Contract](determinism.md#current-contract) |
 | `BEERS_TICKS_PER_SEC` | deterministic budgets | the default is a calibration on the HiGHS simplex (HEkk); cross-backend comparability is deferred | finite positive float, **default 2.1e8** | Policy work units per nominal budget second, in HiGHS ticks. |
 
 ### Root complementarity probe internals (`beers/bnb/BranchAndBoundData.cpp`, `ProbeEnvConfig`)
