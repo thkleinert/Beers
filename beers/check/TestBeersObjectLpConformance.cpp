@@ -1633,7 +1633,7 @@ TEST_CASE("LpIfaceConformanceCrossedBoundsWarm", "[lp_iface]") {
   // The optimizeLp entry of the solver object, plus a crossing that a deletion
   // and an addition carry.
   for (int what = 0; what < 2; what++) {
-    INFO("HiGHS optimizeLp entry" << (what ? " row" : " column"));
+    INFO("optimizeLp entry" << (what ? " row" : " column"));
     std::unique_ptr<BeersTestLp> be = makeEntryLp(BeersTestEntry::kOptimizeLp);
     REQUIRE(be->loadModel(model) == LpReturn::kOk);
     requireWarmCrossedVerdict(*be, what);

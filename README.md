@@ -81,8 +81,8 @@ version (from the `beers-vX.Y.Z` and `beers-vX.Y.Z-rcN` git tags, falling back t
 Every feature switch is a solver option named `bilevel_<feature>`, set with `-o name=value`,
 an `--options-file` or a `--preset`; they are documented with their defaults and
 verdicts in [`beers/docs/solver_options.md`](beers/docs/solver_options.md); the other Beers
-settings with a value are in its table "HiGHS options added by the fork" and the built-in solver
-options in "Built-in solver options"; the website's [Tap list](https://beers-solver.com/tap-list/)
+settings with a value are in its table "Beers options" and the general solver
+options in "Solver options"; the website's [Tap list](https://beers-solver.com/tap-list/)
 shows all three lists.
 A program that links `libbeers` sets the same options on one object, `Solver::Options` (the class
 `BeersOptions`, header `beers/lp_data/BeersOptions.h`), with `setOptionValue(name, value)` (a number

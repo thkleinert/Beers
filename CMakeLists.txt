@@ -245,7 +245,7 @@ if (BUILD_CXX)
     #
     # If you are writing a CLR program and want to link to libbeers, you'll want
     # to turn this on by invoking CMake with the "-DSTDCALL=ON" argument.
-    option(STDCALL "Build highs with the __stdcall convention" OFF)
+    option(STDCALL "Build libbeers with the __stdcall convention" OFF)
   endif()
 
   if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
@@ -295,7 +295,7 @@ if (BUILD_CXX)
     #
     # TODO Figure out and fix the root cause of that, then remove this section.
     set(ipo_supported NO)
-    message(STATUS "IPO / LTO not currently supported building HiGHS on MinGW")
+    message(STATUS "IPO / LTO not currently supported building Beers on MinGW")
   else()
     if(CMAKE_VERSION VERSION_GREATER_EQUAL  "3.24.0")
       cmake_policy(SET CMP0138 NEW)

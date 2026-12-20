@@ -357,7 +357,7 @@ quiet = run(["--preset", "literature"], verbose=False)
 assert preset_row(quiet) == "literature", quiet
 assert "Features" not in quiet and "no effect" not in quiet, quiet
 assert re.search(r"^  Branching +max-product, node solution$", quiet, re.M), quiet
-assert "HiGHS option" not in quiet and "bilevel_complementarity_branching_point=" not in quiet, quiet
+assert "Overrides" not in quiet and "bilevel_complementarity_branching_point=" not in quiet, quiet
 quiet = run(["--preset", "literature", "-o", "bilevel_lambda_probing=on"], verbose=False)
 assert re.search(r"^  Overrides +bilevel_lambda_probing=on$", quiet, re.M), quiet
 quiet = run(["-o", "bilevel_lambda_probing=off", "-o", "bilevel_lambda_probing=on"], verbose=False)

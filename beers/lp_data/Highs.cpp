@@ -4551,7 +4551,7 @@ HighsStatus Highs::returnFromHighs(HighsStatus highs_return_status) {
   if (!consistent) {
     highsLogUser(
         options_.log_options, HighsLogType::kError,
-        "returnFromHighs: Supposed to be a HiGHS basis, but not consistent\n");
+        "returnFromHighs: Supposed to be a valid basis, but not consistent\n");
     assert(consistent);
     return_status = HighsStatus::kError;
   }
@@ -4626,7 +4626,7 @@ void Highs::reportSolvedLpQpStats() {
   if (!options_.timeless_log) {
     double run_time = timer_.read();
     highsLogUser(log_options, HighsLogType::kInfo,
-                 "HiGHS run time      : %13.2f\n", run_time);
+                 "Beers run time      : %13.2f\n", run_time);
   }
 }
 

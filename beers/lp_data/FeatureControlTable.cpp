@@ -243,7 +243,7 @@ namespace beers
              "pair models with integer columns (-r mip-lp, or exact "
              "strong-duality rows), "
              "while under 0.1 of the tree weight is pruned (cap chosen on "
-             "the issue #87 panel)",
+             "a multi-seed panel)",
              ""),
       on_off("bilevel_candidate_one_opt", &F::bilevel_candidate_one_opt,
              "Before a candidate point is offered, move every costed integer "
@@ -263,8 +263,7 @@ namespace beers
              "Simplex solver: \"beers-lp\" (the Beers LP engine, a sparse "
              "dual simplex, answers every simplex solve, with the routes of "
              "the node, root, probe, cleanup, dive, heuristic and PADM-block "
-             "LPs) or \"highs\" (every LP goes to the built-in HiGHS "
-             "simplex alone)",
+             "LPs) or \"highs\" (every LP goes to the HiGHS simplex alone)",
              &simplex_solvers),
       on_off("bilevel_node_lp_cold_solves",
              &F::bilevel_node_lp_cold_solves,

@@ -38,7 +38,7 @@ export const flags = [
   ["-V", "off", "Verbose log; shorthand for -o bilevel_verbose=on"],
   ["-P <mode>", "improve", "PADM: improve (root and node PADM on) or off (options bilevel_padm_root and bilevel_padm_node)"],
   ["--simplex <s>", "beers-lp", "Simplex solver (option bilevel_simplex_solver): beers-lp, the project's own dual simplex, or highs, the built-in HiGHS simplex"],
-  ["-o name=value", "", "Any option of the lists below: a switch on tap, a setting with a value, or a built-in solver option"],
+  ["-o name=value", "", "Any option of the lists below: a switch on tap, a setting with a value, or a general solver option"],
   ["--preset <name>", "none", "A house blend, applied before your own settings"],
 ];
 

@@ -223,7 +223,7 @@ int main() {
   expect(empty_d, Outcome::kImprovingDirection, true,
          "leader-only follower rows impose zero homogeneous direction rows");
   expect(instance({-inf * 2}, {inf * 2}, {1}), Outcome::kImprovingDirection, true,
-         "HiGHS infinity threshold rather than IEEE finiteness defines free bounds");
+         "the infinite_bound threshold rather than IEEE finiteness defines free bounds");
 
   auto tiny_objective = run(instance({0}, {inf}, {1e-12}));
   check(tiny_objective.lp_solved && tiny_objective.outcome != Outcome::kZeroBoxObjective,

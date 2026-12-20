@@ -30,7 +30,7 @@
 //            solver_options.md, and that table names no other option; the
 //            list of removed variables after it is the registry's.  Every
 //            other bilevel_* option has one row, with its type, default and
-//            range, in the table "HiGHS options added by the fork", and that
+//            range, in the table "Beers options", and that
 //            table names no other option.  Each old spelling of an
 //            environment variable that the "Old prefixes" paragraph gives
 //            maps to the BEERS_ spelling it gives, and each old prefix and
@@ -492,10 +492,10 @@ static std::string joined(const std::set<std::string>& names) {
 // The rows of the "## Feature controls" table:
 //   | `name` | type | default | literature | replaces | ...
 // and the "**Removed, no replacement.** These N variables" paragraph.
-// The tables of solver_options.md that list the options with a value: "HiGHS
-// options added by the fork" (every bilevel_* record that is not a feature
-// control) and "Built-in solver options" (every other record that is not a
-// feature control).  A row gives the record's type, default and range.
+// The tables of solver_options.md that list the options with a value:
+// "Beers options" (every bilevel_* record that is not a feature control)
+// and "Solver options" (every other record that is not a feature control).
+// A row gives the record's type, default and range.
 static std::string record_number(double v) {
   if (v >= kHighsInf) return "inf";
   if (v <= -kHighsInf) return "-inf";
@@ -593,10 +593,10 @@ static void test_value_options(const std::string& path,
           path + ": " + name + " is a feature control, its row belongs to "
                  "the feature-control table");
     check((name.rfind("bilevel_", 0) == 0) == bilevel,
-          path + ": " + name + (bilevel ? " is a built-in option, its row "
-                                          "belongs to \"Built-in solver options\""
+          path + ": " + name + (bilevel ? " is a general solver option, its "
+                                          "row belongs to \"Solver options\""
                                         : " is a Beers option, its row belongs "
-                                          "to \"HiGHS options added by the fork\""));
+                                          "to \"Beers options\""));
     const RecordRow want = record_row(record);
     check(m[2] == want.type, path + ": " + name + " has type '" + m[2].str() +
                                  "', the option is '" + want.type + "'");
@@ -758,8 +758,8 @@ static void test_docs(const std::string& path) {
           path + ": no row for the option " + std::string(c.name));
   std::cout << "docs: " << seen.size()
             << " rows, the removed list and the old prefixes OK\n";
-  test_value_options(path, "HiGHS options added by the fork", true);
-  test_value_options(path, "Built-in solver options", false);
+  test_value_options(path, "Beers options", true);
+  test_value_options(path, "Solver options", false);
   // Every record is listed in exactly one table: the feature controls in
   // theirs, the others by prefix in the two tables above.
   {
