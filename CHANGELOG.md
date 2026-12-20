@@ -148,6 +148,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   they name neither) for the banner, the usage errors, the model and the
   limits; `KktModel::configure` takes the resolved settings. Runs and
   their logs are unchanged.
+- The strong-duality and follower-presolve docs (sd_capacity_bound.md,
+  sd_architecture.md, sd_aggregation.md, follower_unboundedness.md,
+  ll_presolve_spec.md, presolve_paper_analysis.md,
+  presolve_raw_index_contract.md) describe the solver as it is: dates,
+  change narration and provenance tags removed, statements the code no
+  longer bears out corrected, measured findings kept with their setup.
 - The presolve classes of HiGHS origin drop their HiGHS prefix, with no
   compatibility alias: `presolve::HPresolve` is `presolve::Presolver`
   (`beers/presolve/Presolver.h`, was `HPresolve.h`) and
