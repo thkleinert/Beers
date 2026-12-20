@@ -216,8 +216,8 @@ answered by the heuristic ledger ([heuristics.md](heuristics.md), "The heuristic
 
 ### Cheaper and fewer PADM MIP block solves
 
-Root PADM on MIP blocks under `-r mip-lp` costs 1831 s over the 434, against 167 s without the
-bilevel heuristics for integer leaders (PR #420; bmilplib 4.06x, xuLarge 1.21x). A census of the block solves
+Root PADM on MIP blocks under `-r mip-lp` costs 1831 s over the 434, against 167 s on the build without the
+bilevel heuristics for integer leaders (bmilplib 4.06x, xuLarge 1.21x). A census of the block solves
 (`-r mip-lp -t 300 -j 1`, seed 0, 14 instances, a temporary per-solve split of the block MIP's
 wall time) found where a block solve goes: presolve 23-58 % (bmilplib 23-49 %, xuLarge500-4
 54 %), separation 23-44 % (cvs16r128-89_50_50 78 %, 56 % of it mod-k), the root LP 2-6 %, the
@@ -986,7 +986,7 @@ This is a performance decision, not a claim that re-derived rows are invalid
 or that a different trigger cannot help.
 
 The [baseline](https://github.com/thkleinert/Beers/commit/d6a08f292e30547472d7c8f31bf8ff7db6cd8196)
-was PR #75: existing SD rows remain
+keeps existing SD rows as
 model rows across restart presolve, and a skipped initial derivation can be
 retried. Both experimental arms kept those rows. The
 unconditional arm
@@ -1303,11 +1303,16 @@ x 0.59, `kBeersLpTickScale`, beers_lp.md section 4.8). Three variants were measu
   no floor). Panel (nursesched-medium cap 1550, co-100 cap 150, supportcase6
   cap 3, h80x6320d cap 33000; seeds 0-4, against the capped build): B&B 0.997,
   trees identical on the first three, h80x 0.990 as with the cap (the cap
-  never cuts there). Neutral in B&B because no tick budget binds on those
-  trees, so the more honest clock (the cap) decides.
+  never cuts there). Dropping the cap is neutral (no tick budget binds on
+  those trees), and the solver's charge has none (a cap scaled by native
+  ticks per iteration has nothing to sample when no routed request reaches
+  the solver object's simplex; [beers_lp.md, section 4.8](beers_lp.md#48-effort-charge)).
 - **PRICE work on the native clock** (`cumulativeScanWork` x 0.25, PADM's
   weight, added to the adapter's native effort and to the clamp's native
-  rate sample). Motive: cap6000-0.9's engine charge runs 12.2x native's
+  rate sample). The native clock is the built-in simplex's
+  (`bilevel_simplex_solver=highs`); under the default the solver object's
+  own solves are charged in the engine's units and count no scan work.
+  Motive: cap6000-0.9's engine charge runs 12.2x native's
   ticks per wall second. But cap6000's native node LPs average 1.41
   iterations and 206 us per LP (engine 45 us): per-call overhead that no
   tick counts. Native's scan entries there (10127 per iteration, 1.3e10 in
@@ -1322,7 +1327,8 @@ x 0.59, `kBeersLpTickScale`, beers_lp.md section 4.8). Three variants were measu
   construction (every native tick budget moves, plain MIP included), so the
   native clock stays as it is.
 - **Charging the cleanup lane's uncounted solve classes** (flip solves,
-  `kOther`, installs). They add 0.17-0.36 of the lane's charge in units
+  `kOther`, installs); native here is the built-in simplex's clock
+  (`bilevel_simplex_solver=highs`). They add 0.17-0.36 of the lane's charge in units
   (0.83 plus 0.72 installs on nursesched-medium) and take 6-14 % of its
   wall; the uncounted rest (PRICE, ratio test, updates, edit application)
   takes 35-59 % and the lane skips native's DSE tau FTRAN (approximate
@@ -1429,21 +1435,24 @@ Forrest-Tomlin U-solve rework below), so they carry no tree.
 
 ### A cheaper unproven-infeasibility decline path
 
+In the measured build a declined node LP was answered by the solver object's own simplex
+(the built-in one); the solver returns a declined request unanswered
+([beers_lp.md, section 4.6](beers_lp.md#46-decline-the-request-is-returned-unanswered)).
 Under the relaxed Farkas rule (the λ-cleanup lane keeps it; the node lanes claim by the
-absolute rule, below) the engine declines about
+absolute rule, below) the engine declined about
 3500 enigma-0.5 node LPs per
-run; native then answers Infeasible 99 % of the time, and the decline path
-(engine attempt, basis sync, native re-solve) is 22 % of enigma-0.5's B&B
+run; native then answered Infeasible 99 % of the time, and the decline path
+(engine attempt, basis sync, native re-solve) was 22 % of enigma-0.5's B&B
 and about 1 % of enigma-0.9's at a fixed node cap per instance.
 Two levers:
 
-- **Native re-solve from the engine's basis**: already in the tree.
-  `BeersLpRoute::abandon()` hands the engine's final statuses to the native
-  solver on every decline, and the native proof then takes 0.08 iterations
-  per decline on enigma-0.5 and 0.17 on enigma-0.9. Without the sync
-  (counterfactual, print-only) native needs 12.8 and 23.9 iterations and
-  1.9-2.1x the wall per decline (sento1 82 iterations, 5x). There is
-  nothing left to build.
+- **Native re-solve from the engine's basis**: `BeersLpRoute::abandon()`
+  hands the engine's final statuses to the solver object's basis store on
+  every decline; in the measured build the native proof then took 0.08
+  iterations per decline on enigma-0.5 and 0.17 on enigma-0.9. Without the
+  sync (counterfactual, print-only) native needed 12.8 and 23.9 iterations
+  and 1.9-2.1x the wall per decline (sento1 82 iterations, 5x). The solver
+  runs no re-solve; the next solve starts the engine from that basis.
 - **A second ray before declining**, i.e. the ray of every row rejected at
   an earlier basis recomputed at the final one: sound and cheap, but it
   proves 1.3 % of enigma-0.5's unproven declines and 0.7 % of
@@ -1452,7 +1461,7 @@ Two levers:
   and on, seeds 0-4 paired inside one L3 group: enigma-0.5 1.003 / 1.000 /
   1.011 on the three seeds whose tree stayed, 0.772 and 0.975 on the two
   whose tree changed (the engine's ray replaces native's as the stored
-  dual proof); enigma-0.9 0.990-1.006. Reverted.
+  dual proof); enigma-0.9 0.990-1.006. Not kept.
 
 Why nothing can work at the rule: by LP duality a ray passing the relaxed
 test exists exactly when the node LP stays infeasible with every bound,
@@ -1766,8 +1775,8 @@ single-child domain reduction on refuted sides, not from re-picking — strong b
 *agrees* with max-product's ranking, which is a confirmation of the rule. On tree/rndgraph it
 is null outright: dual bounds bit-identical with and without, in 8 of 8 runs. Separately, a
 rerun on tree-heavy instances found node throughput down 3–10× for an exit gap equal or worse
-on every instance. The solver has no pair strong-branching option (the measured code is
-commit `b6a414cd2b`). The one untried refinement is an *adaptive* trigger (fire when
+on every instance. The solver has no pair strong-branching option; the measurement is
+recorded in the time-limit triage note of commit `b6a414cd2b`. The one untried refinement is an *adaptive* trigger (fire when
 the tree explodes or the gap stagnates) rather than a static depth gate.
 
 **Anchored strong-branching trials: do not re-propose.** Reusing an anchor basis across trials
@@ -1814,7 +1823,7 @@ and 1.1 carries the campaign-scale measurements (`lambda_cleanup.md`).
 
 ### Probing and propagation
 
-**The probe dual-side LP skip has no sound win under the SD block.** It is worth ~14–16% on
+**The probe dual-side LP skip has no sound win under the SD block.** It was worth ~14–16% on
 one family without the root-aggregated SD block. The block's McCormick rows
 are structural coupling rows and trip the skip's soundness gate on 100% of dual forces, so it
 never fires; the solver has no such skip. One gotcha worth keeping if anything
@@ -1927,11 +1936,7 @@ if anything revisits the structure gate: HiGHS post-presolve reports all-bounded
 set of instances where the reformulation-side gate still sees unbounded ones, so presolve
 derives dual bounds the gate never imports.
 
-**Slater-type aggregate dual bounds measured negative** on the curated set in both their apply
-and certificate-row forms (the row form inert, identical on every common instance). The
-solver has no Slater-type bounds ("Opt-in paths without measured value: third set", below; `solver_options.md` lists them
-under Removed options). The measurement was taken before a deadline fix and a default change
-of that code.
+**Slater-type aggregate dual bounds measured negative**: see [Opt-in paths without measured value: third set](#opt-in-paths-without-measured-value-third-set).
 
 ### Heuristics
 
@@ -1963,16 +1968,16 @@ all three solves ended with no incumbent. Putting the supplied leader first alon
 but doubled the worst case (neos-5049753-cuanza_0_100: greedy-root 42.4 s -> 84.4 s, still
 nothing). Uncapping the follower solve is not an option either: without the per-solve budget
 greedy ran past the solver time limit (cuanza and jarama still inside greedy at 400 s on a
-`-t 300` run). Every argument for the corner is an argument for a bound-move sweep
-whose hill climb starts there, which the solver does not have; a completion is one follower LP with no moves. So the
+`-t 300` run). Every argument for the corner is an argument for a bound-move sweep (which the solver does not have)
+whose hill climb starts there; a completion is one follower LP with no moves. So the
 completion has one seed, the supplied leader, with the whole cap; the HPR fallback seed
 (`try_hpr_fallback`) is solved for and runs only when that seed found nothing.
 
-**A per-iteration pricing floor on PADM block work loses on the native node-LP tree.** The
-floor charges every PADM LP block solve max(factor work,
-iterations x 0.5 x nnz(A)) because native ticks leave PRICE/CHUZC free and a wide block
+**A per-iteration pricing floor on PADM block work loses.** A floor charging every PADM LP
+block solve max(factor work, iterations x 0.5 x nnz(A)) was measured on a build without the
+Beers LP engine; its motive was that native ticks leave PRICE/CHUZC free and a wide block
 (nw04-0.100000, 37 x 87482) ran 165 s on a 14.5 s node budget under an early node-LP engine build.
-Without the Beers LP engine, the floor overcharged ordinary blocks: the
+The floor overcharged ordinary blocks: the
 nursesched-sprint02_0_100 root PADM 1st block (211k nonzeros) costs 0.30 wall-ticks per
 nonzero per iteration, the floor charged 0.5, the first-alternation probe clamp interrupted
 the solve, root PADM lost the optimum it finds without the floor, and the run took 1375 nodes / 81 s
@@ -1981,16 +1986,18 @@ nw04 the floor drained the node-PADM pool (2 successful runs instead of 18 on se
 the 300 s gap was 1.94 / 1.38 / 5.76x the build without them on 3 of 5 seeds (all changes minus the floor 0.96x
 geomean). It moved no OR, interKP or control result. A pricing charge must track wall
 on wide blocks without exceeding it on ordinary ones; a fixed per-nonzero floor does not.
-Why the floor is wrong: it charges every iteration as if PRICE touched all of A at a
+Why such a floor is wrong: it charges every iteration as if PRICE touched all of A at a
 fixed 0.5 ticks per nonzero, but row-wise PRICE touches only the support rows, so a
 hyper-sparse block is billed for work it never does, and the 0.5 itself is above the
-measured 0.25-0.31 policy ticks per visited entry. PADM's measure counts instead the
-entries PRICE, CHUZC and CHUZR actually visit (HEkk scan work, x 0.25); see
-docs/determinism.md, "PADM block solves: PRICE/CHUZC/CHUZR scan work".
+measured 0.25-0.31 policy ticks per visited entry. The solver's PADM measure counts the
+entries PRICE, CHUZC and CHUZR visit (HEkk scan work, x 0.25;
+[determinism.md, "PADM block solves: PRICE/CHUZC/CHUZR scan work"](determinism.md#padm-block-solves-pricechuzcchuzr-scan-work))
+on the built-in simplex (`bilevel_simplex_solver=highs`); a block solve the engine answers
+is charged the engine's work ([beers_lp.md, "PADM blocks"](beers_lp.md#padm-blocks)).
 
-**The honest PADM measure costs nw04-0.100000 gap; accepted.** With scan work charged,
-node PADM on nw04 (37 x 87482 1st block) spends what its 2 % node pool (6 s at `-t 300`)
-allows, 18-28 s of block wall per run instead of 20-71 s, and the clamp stops its largest
+**The honest PADM measure costs nw04-0.100000 gap.** Measured with
+node PADM under a 2 % node pool (6 s at `-t 300`): with scan work charged, node PADM on nw04
+(37 x 87482 1st block) spends what the pool allows, 18-28 s of block wall per run instead of 20-71 s, and the clamp stops its largest
 solve at 15 s. The over-budget node runs were what found the 16595.3 incumbent, so the 300 s
 gap is 1.13x the build without the scan term, seed-paired (2 of 5 seeds lose it), and up to 1.5x across
 panels: the same binary and seed gave 1.42 and 1.93 % on seed 2 in different panels (within
@@ -2755,8 +2762,8 @@ would give the same order): 0.29 / 0.38 s (0.2-0.3 %); **the queue
 predicate `markPropagate`** (left open by "Per-call bookkeeping of the probe's apply / undo"):
 0.08 / 0.14 s on these
 models (it is an OR item); **the tier-1 test**: 0.12 / 0.34 s.
-The window lever removes 72M HighsCDouble evaluations per run on
-sp98ic (1.0 % of B&B in sampler samples) and leaves B&B unchanged on 20
+The window lever removed 72M HighsCDouble evaluations per run on
+sp98ic (1.0 % of B&B in sampler samples) and left B&B unchanged on 20
 paired seeds (1.000; sp97ar 1.005 on 10): with the anchored scans the
 scans are bound
 by the loads of the entries they visit, so every arithmetic-only item
@@ -3213,7 +3220,7 @@ instrument) -- the per-variable predicate work, not memory, bounds these
 scans, so fusing three predicates saves little over three block scans
 (microbenchmark).  **The fused exit scan with the
 measure on the cleanup lane** (which reads none): lane zero-pivot scans
-+35-55 % until the measure was made optional.  **Drift-mark reset modes 1 /
++35-55 % with the measure computed on every scan.  **Drift-mark reset modes 1 /
 2** (clear the drift mark after a clean measurement): 5 seeds x 16
 instances B&B 0.993 / 0.995 but enigma-0.5 1.10 (nodes 1.14, 4 of 5 seeds
 worse), lseu 1.06 / 1.03 (nodes 1.11) against general30 0.96, ic97 0.93,
@@ -3420,6 +3427,11 @@ is the one in determinism.md.
 
 ### Lambda-cleanup residuals: first calls on huge LPs, refactor interval
 
+The cleanup lane has no iteration cap and finishes every solve itself. The findings below
+were measured in a build where a lane solve past its iteration cap was finished by the
+HiGHS solver object's own simplex (the native finish), as in
+[Lambda-cleanup lane after its iteration cap](#lambda-cleanup-lane-after-its-iteration-cap).
+
 **A size-relative per-call iteration limit** (a limit relative to the row count,
 limit = 1e8 / cleanup rows): s250r10 cleanup 137.7 -> 6.4 s, but co-100
 never reaches its first optimal cleanup basis (it needs 2 x 10000 + 8767
@@ -3428,7 +3440,7 @@ loses the gap-zero overlay incumbent (gap 0.0645 % -> 0.208 %, seed 0). A
 node-relative budget fails the same way ("Lambda-cleanup lane on the time-limited set": medium-LP
 Optimal calls reach
 1394-8136x the node LP's iterations). **Counting the lane's iterations
-against the native continuation's limit** (lane and continuation sharing one limit):
+against the native finish's limit** (lane and finish sharing one limit):
 saves 9 % of a futile call but moves where long progress calls stop
 (co-100 nodes 217 -> 105, trees change on irp and air04_0_100).
 **A fixed larger update cap on the cleanup lane** (256): h80x replay
@@ -3442,8 +3454,7 @@ panel; the solver does not give up. **The lane extension floor as a default**
 (the lane's epoch-extension gate at 0): pooled gap 0.927 but air04-0.1 B&B 1.15x (4 of 5 seeds
 slower). The relative extension rule of "Refactor trigger on large LPs" (every
 engine) takes the h80x lane gain by default and leaves air04-0.1 on the
-cap, so the solver has no such knob.  The incremental pair values
-(`BEERS_LAMBDA_CLEANUP_PV_INCR`) are on by default.
+cap, so the solver has no such knob.
 
 ### Wall-calibrated work clock for the heuristics
 

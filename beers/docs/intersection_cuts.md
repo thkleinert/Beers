@@ -617,6 +617,12 @@ efficacy score explodes the tree -- node cuts must target the most-violated
 pairs, the same disjunctions branching resolves; geometrically deeper cuts
 elsewhere leave those pairs open.  The scoring then only orders the set and
 feeds the parallelism/dynamism filters.
+The parallelism filter (`kMaxParallelism` = 0.9 in `ComplementarityCuts.cpp`,
+`selectNodeCuts`) takes a node round's candidates by decreasing score and
+drops a candidate whose cosine with a cut already accepted in that round
+exceeds 0.9 (|a·b| > 0.9 ‖a‖ ‖b‖ over the node cuts' coefficients); a
+dropped candidate does not count against the round's cut limit, and its
+globally valid variant is not pooled.
 
 ## Pooling gate: the family split
 
