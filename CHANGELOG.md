@@ -1486,7 +1486,8 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   λ-cleanup keeps the raw values, the face lane and the two repair LPs
   count a failed solve, and a Farkas proof that is not finite is dropped;
   `-V` prints `Refused LP answers` when there is one. The incumbent store
-  refuses a point whose objective is not finite. The violated-pair scans
+  and the tree workers' limits refuse a point that holds a value or yields
+  an objective that is not finite. The violated-pair scans
   of the separation trigger and the complementarity cuts use the shared
   both-sides-positive verdict.
 - Component installs and component packages are complete: every install

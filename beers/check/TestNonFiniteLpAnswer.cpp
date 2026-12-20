@@ -13,7 +13,8 @@
 // passes untouched.  The incumbent store refuses a point whose objective is
 // not finite: after a solve of flugpl, a point with a NaN entry and a point
 // offered with a NaN objective leave the incumbent and the upper bound as
-// they are.
+// they are, as does a NaN in a column without cost.  After an iteration
+// limit the point is scanned and the duals are not.
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -164,6 +165,78 @@ void solve(Inject inject, bool recovery) {
   }
   owner.resetGlobalScheduler(true);
 }
+// The root LP stopped at its iteration limit (no recovery re-solve): the
+// answer's column values and row activities stay readable after
+// Status::kError and are scanned; its duals are not read after such an
+// answer and are not scanned.
+void solveToIterationLimit(Inject inject) {
+  const std::string tag =
+      std::string("iteration limit, ") +
+      (inject == Inject::kNone          ? "finite"
+       : inject == Inject::kColValueNaN ? "NaN value"
+                                        : "infinite dual");
+  Highs owner;
+  owner.setOptionValue("output_flag", false);
+  owner.setOptionValue("threads", 1);
+  check(owner.initializeMultiThreading() == HighsStatus::kOk, "scheduler");
+  check(owner.readModel(BEERS_E226_MPS) == HighsStatus::kOk, "read e226");
+  BeersOptions options = owner.getOptions();
+  options.presolve = "off";
+  options.mip_root_presolve_only = true;
+  options.time_limit = 30;
+  HighsCallback callback(nullptr);
+  HighsSolution solution;
+  BranchAndBound mip(callback, options, owner.getLp(), solution);
+  HighsProfiling profiling;
+  profiling.multi_threaded = false;
+  profiling.initialize(mip.timer_, false);
+  mip.setProfiling(&profiling);
+  mip.mipdata_.reset(new BranchAndBoundData(mip));
+  mip.mipdata_->feastol = options.mip_feasibility_tolerance;
+  auto& lp = mip.mipdata_->getLp();
+  lp.setProfiling(&profiling);
+  lp.loadModel();
+  lp.setPresolve(false);
+  lp.setNoRecoveryResolve();
+  lp.setIterationLimit(1);
+  lpRouteTallyReset();
+  bool hook = false;
+  bool injected = false;
+  lp.setRootLpDoneHook([&] {
+    hook = true;
+    check(lp.currentLpStatus() == LpStatus::kIterationLimit,
+          tag + ": the answer stopped at the iteration limit");
+    if (inject == Inject::kNone) return;
+    if (inject == Inject::kColValueNaN) {
+      check(lp.getSolution().value_valid, tag + ": a valid primal point");
+      std::vector<double>& x = lp.mutableColValues();
+      if (!x.empty()) {
+        x[0] = kNaN;
+        injected = true;
+      }
+    } else {
+      std::vector<double>& d = lp.mutableColDuals();
+      if (d.size() > 1) {
+        d[1] = kInf;
+        injected = true;
+      }
+    }
+  });
+  const auto status = lp.run();
+  std::printf("%s: status=%d refused=%lld\n", tag.c_str(), int(status),
+              (long long)refusedAnswers());
+  check(hook, tag + ": root completion hook fired");
+  check(inject == Inject::kNone || injected, tag + ": value injected");
+  check(status == LpRelaxation::Status::kError, tag + ": Status::kError");
+  check(lpValuesFinite(lp.colValues()) && lpValuesFinite(lp.rowValues()),
+        tag + ": the point read after run() is finite");
+  check(refusedAnswers() == (inject == Inject::kColValueNaN ? 1 : 0),
+        tag + (inject == Inject::kColValueNaN
+                   ? ": one refused answer counted"
+                   : ": nothing refused (the duals are not scanned)"));
+  owner.resetGlobalScheduler(true);
+}
+
 void testIncumbentObjective() {
   Highs owner;
   owner.setOptionValue("output_flag", false);
@@ -218,10 +291,65 @@ void testIncumbentObjective() {
   unchanged("NaN objective");
   owner.resetGlobalScheduler(true);
 }
+// A NaN in a column without cost: min x0 subject to x0 + x1 >= 1, x0 in
+// {0, 1}, x1 in [0, 0.5] without cost.  The incumbent is x0 = 1; a point
+// with x1 = NaN offered with an improving objective, and through
+// trySolution, is refused.
+void testZeroCostColumn() {
+  Highs owner;
+  owner.setOptionValue("output_flag", false);
+  owner.setOptionValue("threads", 1);
+  check(owner.initializeMultiThreading() == HighsStatus::kOk, "scheduler");
+  HighsLp model;
+  model.num_col_ = 2;
+  model.num_row_ = 1;
+  model.col_cost_ = {1.0, 0.0};
+  model.col_lower_ = {0.0, 0.0};
+  model.col_upper_ = {1.0, 0.5};
+  model.row_lower_ = {1.0};
+  model.row_upper_ = {kInf};
+  model.a_matrix_.format_ = MatrixFormat::kColwise;
+  model.a_matrix_.start_ = {0, 1, 2};
+  model.a_matrix_.index_ = {0, 0};
+  model.a_matrix_.value_ = {1.0, 1.0};
+  model.integrality_ = {HighsVarType::kInteger, HighsVarType::kContinuous};
+  BeersOptions options = owner.getOptions();
+  options.presolve = "off";
+  options.time_limit = 30;
+  HighsCallback callback(nullptr);
+  HighsSolution start;
+  BranchAndBound mip(callback, options, model, start);
+  HighsProfiling profiling;
+  profiling.multi_threaded = false;
+  profiling.initialize(mip.timer_, false);
+  mip.setProfiling(&profiling);
+  mip.run();
+  check(mip.modelstatus_ == HighsModelStatus::kOptimal,
+        "zero-cost column: solved");
+  BranchAndBoundData& data = *mip.mipdata_;
+  const double upper_bound = data.upper_bound;
+  const std::vector<double> incumbent = data.incumbent;
+  check(incumbent.size() == 2 && std::isfinite(upper_bound),
+        "zero-cost column: a finite incumbent to keep");
+  if (incumbent.size() != 2) return;
+  std::vector<double> nan_point = {1.0, kNaN};
+  check(!data.addIncumbent(nan_point, upper_bound - 1.0,
+                           kSolutionSourceUserSolution),
+        "zero-cost column: a NaN entry without cost is refused");
+  check(!data.trySolution(nan_point, kSolutionSourceUserSolution),
+        "zero-cost column: trySolution refuses it");
+  check(!(data.upper_bound != upper_bound) && data.incumbent == incumbent,
+        "zero-cost column: upper bound and incumbent unchanged");
+  owner.resetGlobalScheduler(true);
+}
 }  // namespace
 
 int main() {
   testIncumbentObjective();
+  testZeroCostColumn();
+  solveToIterationLimit(Inject::kNone);
+  solveToIterationLimit(Inject::kColValueNaN);
+  solveToIterationLimit(Inject::kColDualInf);
   testValuesFinite();
   solve(Inject::kNone, true);
   solve(Inject::kNone, false);

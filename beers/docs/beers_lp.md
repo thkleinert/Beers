@@ -1644,15 +1644,17 @@ carries the cleanup hint and `kLpHintFaceLp`.
 - An answer of any simplex or interior point solve that holds a NaN or an
   infinity in a vector its consumers read is refused where the
   branch-and-bound layer takes it in, the same way: the node LP
-  (`LpRelaxation::run`, every vector its validity flags offer, for the
-  statuses whose vectors are read: optimal, unknown, objective cutoff,
-  unbounded) takes the error path above with its vectors reading as zeros,
+  (`LpRelaxation::run`: every vector its validity flags offer for an
+  optimal, unknown, objective-cutoff or unbounded answer, the column values
+  and row activities alone for every other outcome but an infeasible one)
+  takes the error path above with its vectors reading as zeros,
   the λ-cleanup keeps the raw values, the face lane counts a failed solve,
   and the certification repair LP and the λ-cleanup's dual repair count a
   failed repair. A Farkas proof whose right-hand side or coefficients are
   not finite is no proof. `-V` prints the number of refused answers as
-  `Refused LP answers` when there is one. The incumbent store takes no
-  point whose objective is not finite.
+  `Refused LP answers` when there is one. The incumbent store, and a
+  tree worker's limits at `-j >= 2`, take no point that holds a value or
+  yields an objective that is not finite.
 - Finite simplex iteration limits are honoured: a finite request overrides
   the sticky configured limit (tree LPs normally carry one of 10000 or
   more); interrupts and wall limits are checked during preparation and
