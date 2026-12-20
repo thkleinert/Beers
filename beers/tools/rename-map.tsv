@@ -93,6 +93,19 @@
 #        git am -3 /tmp/carry/*.patch
 #      apply-to rewrites the file paths of each patch and the lines of its
 #      hunks.
+#   3. A class F file of the branch that still opens with the HiGHS banner
+#      and the line "// Forked from HiGHS 1.15.1 <upstream path>; modified
+#      for Beers." takes the notice of a derived file after the merge
+#      (check names the first line that differs, with the wanted text):
+#      replace those 8 lines by the 15 lines that
+#        python3 -c "import sys; sys.path.insert(0, 'beers/tools'); \
+#          import standalone_split as s; p, u = sys.argv[1:]; \
+#          print('\n'.join(s.derived_head(p, s.DERIVED % (s.F_RELEASE, u), \
+#          True)))" <Beers path> <upstream path>
+#      prints (the Beers banner, a blank comment line, "// Derived from
+#      HiGHS 1.15.1 <upstream path>; modified for Beers.", HiGHS's copyright
+#      notice, the HiGHS banner); the upstream path is the file's row in
+#      beers/tools/split-manifest.tsv.
 # A fix ported from upstream HiGHS goes the same way: names --apply-to
 # turns the paths of upstream's layout (highs/mip/X.cpp) into their
 # manifest destinations and applies the rows to the hunks; then git apply -3.

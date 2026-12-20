@@ -1367,8 +1367,9 @@ F_RELEASE = "1.15.1"
 
 # The derived files outside class F.  "portions": the file holds a
 # contiguous run of about 20 or more non-blank lines of a HiGHS file (code,
-# test code or build code; include lists not counted); "whole": the file
-# is the HiGHS file with changes.  Each entry: the Beers file, the kind, the
+# test code or build code; include lists not counted), or 60 or more such
+# lines scattered over the file; "whole": the file is the HiGHS file with
+# changes.  Each entry: the Beers file, the kind, the
 # HiGHS release and the file of that release, and whether the file keeps
 # the HiGHS banner below its notice.  The names command does not rewrite
 # this table: a file row that renames one of these files updates its entry
@@ -1387,6 +1388,10 @@ DERIVED_FILES = (
      "highs/mip/HighsCliqueTable.cpp", False),
     ("beers/check/TestCutDomainValidity.cpp", "portions", "1.16.0",
      "check/TestMipSolver.cpp", False),
+    ("beers/check/TestPresolveWrongResults.cpp", "portions", "1.16.0",
+     "check/TestMipSolver.cpp", False),
+    ("beers/check/TestSearchStartIpx.cpp", "portions", "1.16.0",
+     "check/TestCallbacks.cpp", False),
     ("beers/check/TestSquareHessian.cpp", "portions", "1.15.1",
      "check/TestQpSolver.cpp", False),
     ("beers/check/UpstreamTestHelpers.cpp", "portions", "1.15.1",
@@ -1433,9 +1438,14 @@ def derived_head(path, derivation, box):
     return lines + (HIGHS_BOX if box else ())
 
 
-# A derivation line in any file: check wants it only in the derived files.
+# A derivation line in any file, in any comment form and any case: check
+# wants one, the one of the notice, in each derived file and none anywhere
+# else.
 DERIVATION_RE = re.compile(
-    r"^[ \t]*(?://|#)[ \t]*(?:Portions derived|Derived) from HiGHS\b", re.M)
+    r"^[ \t]*(?://+|#+|/\*+|\*+)[ \t]*(?:portions[ \t]+)?derived[ \t]+from"
+    r"[ \t]+highs\b", re.M | re.I)
+# The releases a DERIVED_FILES entry may name, with the tag that holds it.
+RELEASE_TAGS = {F_RELEASE: BASE_TAG, PORT_TAG[1:]: PORT_TAG}
 DERIVATION_SCAN_EXT = (".c", ".cc", ".cpp", ".h", ".hh", ".hpp", ".py",
                        ".sh", ".cmake", ".in")
 
@@ -1445,12 +1455,29 @@ def head_finding(root, path, want):
     if not os.path.isfile(os.path.join(root, path)):
         return "%s: a derived file that does not exist" % path
     have = read_bytes(root, path).decode("utf-8", "replace").split("\n")
+    # A script's "#!" line stays at line 1, above the notice.
+    start = 1 if have[0].startswith("#!") else 0
     for i, w in enumerate(want):
-        h = have[i] if i < len(have) else None
+        h = have[start + i] if start + i < len(have) else None
         if h != w:
             return ("%s: line %d of its licence notice is %r, want %r"
-                    % (path, i + 1, h, w))
+                    % (path, start + i + 1, h, w))
     return None
+
+
+def release_has(root, release, path, base):
+    """Whether HiGHS release holds path: True or False, None when its files
+    are not available (no --upstream tree or tag for 1.15.1, no v1.16.0
+    tag for 1.16.0; the path then goes unchecked, as manifest and the
+    patch records go unchecked without their tags)."""
+    if release == F_RELEASE:
+        return None if base is None else base.has(path)
+    tag = RELEASE_TAGS.get(release)
+    if tag is None or not run_git(root, "rev-parse", "-q", "--verify",
+                                  "refs/tags/" + tag, check=False).strip():
+        return None
+    return bool(run_git(root, "ls-tree", "--name-only", tag, "--", path,
+                        check=False).strip())
 
 
 def provenance_findings(root, rows, done, base=None):
@@ -1475,8 +1502,10 @@ def provenance_findings(root, rows, done, base=None):
         f = head_finding(root, path, derived_head(path, line, box))
         if f:
             out.append(f)
-        if release == F_RELEASE and base is not None and \
-                not base.has(upstream):
+        if release not in RELEASE_TAGS:
+            out.append("%s: DERIVED_FILES names HiGHS %s; the releases are "
+                       "%s" % (path, release, ", ".join(sorted(RELEASE_TAGS))))
+        elif release_has(root, release, upstream, base) is False:
             out.append("%s: DERIVED_FILES names %s, which is not a file of "
                        "HiGHS %s" % (path, upstream, release))
     for path, upstream, _, _ in UNMODIFIED_FILES:
@@ -1490,12 +1519,18 @@ def provenance_findings(root, rows, done, base=None):
             out.append("%s differs from HiGHS %s %s but is listed in "
                        "UNMODIFIED_FILES" % (path, F_RELEASE, upstream))
     for p in tracked(root):
-        if p in marked or p.startswith(VENDOR + "/") or not (
+        if p.startswith(VENDOR + "/") or not (
                 p.endswith(DERIVATION_SCAN_EXT)
                 or posixpath.basename(p) == "CMakeLists.txt"):
             continue
-        if DERIVATION_RE.search(read_bytes(root, p).decode("utf-8",
-                                                           "replace")):
+        if not os.path.isfile(os.path.join(root, p)):
+            continue
+        n = len(DERIVATION_RE.findall(read_bytes(root, p).decode(
+            "utf-8", "replace")))
+        if p in marked and n > 1:
+            out.append("%s has a derivation line besides the one of its "
+                       "notice" % p)
+        elif p not in marked and n:
             out.append("%s has a derivation line but is neither class F nor "
                        "in DERIVED_FILES" % p)
     return out
@@ -3316,10 +3351,10 @@ def self_test():
                    "%s: line %d of its licence notice" % (fork_dst, line)
                    in out and "want %r" % (want,) in out)
 
-        # The notice without the Beers banner, the earlier form of the
-        # derivation line, a line that only contains the derivation line,
-        # a release other than 1.15.1, a missing or altered HiGHS line, a
-        # missing, altered or misplaced HiGHS banner, the CMake marker.
+        # The notice without the Beers banner, the line "Forked from", a
+        # line that only contains the derivation line, a release other than
+        # 1.15.1, a missing or altered HiGHS line, a missing, altered or
+        # misplaced HiGHS banner, the CMake marker.
         der = DERIVED % (F_RELEASE, "highs/oldsub/Vend.cpp")
         box = HIGHS_BOX
         top = BANNER + ("//",)
@@ -3395,6 +3430,82 @@ def self_test():
         code, out = run("check", "--require-base", *upa)
         expect("check passes a portions file with its notice: " + out,
                code == 0)
+        # More derivation lines in a listed file, in any comment form or
+        # case: refused.
+        for extra in ("// Derived from HiGHS 1.15.1 highs/oldsub/Same.h.",
+                      "/* Derived from HiGHS 1.15.1 highs/oldsub/Same.h */",
+                      "// portions derived from HiGHS, see above"):
+            put(helper, "\n".join(part) + "\n" + plain + extra + "\n")
+            code, out = run("check", "--require-base", *upa)
+            expect("check refuses a second derivation line %r: %s"
+                   % (extra, out), code == 1 and "%s has a derivation line "
+                   "besides the one of its notice" % helper in out)
+        put(helper, "\n".join(part) + "\n" + plain)
+        # A release is checked against its tag when the tag is there: the
+        # scratch tree has no v1.16.0 tag first (the path goes unchecked),
+        # then a tag whose tree holds check/Port.cpp.
+        port = derived_head(helper, PORTIONS % ("1.16.0", "check/Port.cpp"),
+                            False)
+        globals()["DERIVED_FILES"] = (
+            (helper, "portions", "1.16.0", "check/Port.cpp", False),)
+        put(helper, "\n".join(port) + "\n" + plain)
+        code, out = run("check", "--require-base", *upa)
+        expect("check without the v1.16.0 tag leaves a 1.16.0 path "
+               "unchecked: " + out, code == 0)
+        tagged = os.path.join(tmp, "port-index")
+        genv = dict(os.environ, GIT_INDEX_FILE=tagged)
+
+        def tag_git(*args, data=None):
+            return subprocess.run(
+                ["git", "-C", root, "-c", "user.name=selftest", "-c",
+                 "user.email=selftest@invalid"] + list(args), input=data,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=genv,
+                check=True).stdout.decode().strip()
+        blob = tag_git("hash-object", "-w", "--stdin", data=b"int port;\n")
+        tag_git("update-index", "--add", "--cacheinfo",
+                "100644,%s,check/Port.cpp" % blob)
+        commit = tag_git("commit-tree", tag_git("write-tree"), "-m", "port")
+        tag_git("tag", PORT_TAG, commit)
+        code, out = run("check", "--require-base", *upa)
+        expect("check passes a 1.16.0 path of the v1.16.0 tag: " + out,
+               code == 0)
+        globals()["DERIVED_FILES"] = (
+            (helper, "portions", "1.16.0", "check/TestNoSuch.cpp", False),)
+        put(helper, "\n".join(derived_head(helper, PORTIONS % (
+            "1.16.0", "check/TestNoSuch.cpp"), False)) + "\n" + plain)
+        code, out = run("check", "--require-base", *upa)
+        expect("check refuses a 1.16.0 path the v1.16.0 tag lacks: " + out,
+               code == 1 and "check/TestNoSuch.cpp, which is not a file of "
+               "HiGHS 1.16.0" in out)
+        globals()["DERIVED_FILES"] = (
+            (helper, "portions", "1.14.0", "check/Port.cpp", False),)
+        put(helper, "\n".join(derived_head(helper, PORTIONS % (
+            "1.14.0", "check/Port.cpp"), False)) + "\n" + plain)
+        code, out = run("check", "--require-base", *upa)
+        expect("check refuses a release it has no tag for: " + out,
+               code == 1 and "names HiGHS 1.14.0; the releases are" in out)
+        tag_git("tag", "-d", PORT_TAG)
+        put(helper, plain)
+        # A script keeps its "#!" line at line 1, above the notice.
+        script = "beers/newsub/tool.py"
+        globals()["DERIVED_FILES"] = (
+            (script, "whole", F_RELEASE, "highs/oldsub/Same.h", False),)
+        put(script, "#!/usr/bin/env python3\n" + "\n".join(derived_head(
+            script, DERIVED % (F_RELEASE, "highs/oldsub/Same.h"), False))
+            + "\nprint(1)\n")
+        run_git(root, "add", script)
+        code, out = run("check", "--require-base", *upa)
+        expect("check passes a derived script with its #! line: " + out,
+               code == 0)
+        put(script, "#!/usr/bin/env python3\nprint(1)\n")
+        code, out = run("check", "--require-base", *upa)
+        expect("check refuses a derived script without its notice: " + out,
+               code == 1 and "%s: line 2 of its licence notice" % script
+               in out)
+        run_git(root, "rm", "-q", "-f", script)
+        put(helper, "\n".join(part) + "\n" + plain)
+        globals()["DERIVED_FILES"] = (
+            (helper, "portions", F_RELEASE, "highs/oldsub/Same.h", False),)
         globals()["DERIVED_FILES"] = (
             (helper, "portions", F_RELEASE, "highs/oldsub/Gone.h", False),)
         put(helper, "\n".join(derived_head(helper, PORTIONS % (
@@ -3411,6 +3522,14 @@ def self_test():
         expect("check refuses a derivation line outside the tables: " + out,
                code == 1 and "%s has a derivation line but is neither" %
                helper in out)
+        for stray in ("/* Derived from HiGHS 1.15.1 highs/oldsub/Same.h */",
+                      " * derived from HiGHS 1.15.1 highs/oldsub/Same.h",
+                      "// derived from highs, with changes"):
+            put(helper, plain + stray + "\n")
+            code, out = run("check", "--require-base", *upa)
+            expect("check refuses the stray derivation line %r: %s"
+                   % (stray, out), code == 1 and "%s has a derivation line "
+                   "but is neither" % helper in out)
         put(helper, plain)
         globals()["DERIVED_FILES"] = (
             (helper, "portions", F_RELEASE, "highs/oldsub/Same.h", False),)
