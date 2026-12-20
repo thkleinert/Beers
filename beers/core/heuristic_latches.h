@@ -68,7 +68,7 @@ namespace beers { namespace core {
       // the solve.  Conservative: never fires
       // before a run has had its chance.  The limit is the resolved
       // HeuristicOptions::node_heur_dry_max (BEERS_NODE_HEUR_DRY_MAX; 0 opts
-      // out).  (motivating measurement: docs/heuristics.md)
+      // out).  (docs/heuristics.md, "Node cadence")
       bool  node_heur_off_ = false;             // latched off for the solve
       Count node_heur_dry_streak_ = Count(0);   // consecutive dry Dive passes
       bool  node_heur_ran_this_call_ = false;   // any heuristic ran this call

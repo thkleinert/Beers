@@ -575,7 +575,8 @@ namespace beers
             // apart, and on a model too large to complete a single ADM
             // iteration inside the cap the rescue rebuilds the whole PADM
             // instance and burns a second full cap for nothing.
-            // (measurements: docs/heuristics.md)
+            // (measurements: docs/measured_negatives.md, "Root heuristics:
+            // variants not kept")
             if (spec.rescue && padm_up->best_upper_bound() >= Real(1e40) &&
                 padm_up->status_code() ==
                   ::beers::padm_heuristic::StatusCode::
