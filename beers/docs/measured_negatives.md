@@ -2010,6 +2010,100 @@ heuristic pool recovered 1 of 5 seeds (gap 0.95x). The cost is the budget bindin
 written, not a measurement error. The solver has no 2 % node pool: node PADM spends from the
 heuristic ledger's accounts ([heuristics.md](heuristics.md), "The heuristic ledger").
 
+### Root heuristics: variants not kept
+
+The root engines of [heuristics.md](heuristics.md) were measured against
+these variants. Hit counts "a / b" on the root-miss panel are the root
+optimum and a root point within 1 % over 99 instances whose node-0 incumbent
+missed the optimum; the dual vertex search with complementarity RINS reached
+64 / 79 there.
+
+- **Completion: a tie-break over the follower's optimal face.** A second LP
+  over the follower's optimal face (elastic, with uniqueness and
+  value-function tolerances, the leader objective and a warm start) fired 9
+  times over 19 instances and changed no candidate; on by default it fired
+  on none of 29 completion traces. A second follower solve for the duals can
+  land on another optimal vertex of a degenerate follower that then needs
+  repair; the duals come from the one solve.
+- **Completion: PADM first instead of the coupling gate.** A second
+  threshold (0.15) above which the completion runs after PADM is unreachable
+  behind the gate at 0.10. On neos-933966_50_50 (coupling 0.259): without a
+  completion padm-alt finds 12320 in 25.45 s; with the completion first and
+  an existence-only point test PADM is cut at the completion's 484405, stops
+  near 7 s, and 484405 ships; with PADM first and the quality test PADM runs
+  unseeded and finds 12320. Over 19 instances the order with the quality
+  test was one better than the build without a completion
+  (neos-934278: none -> 468435) and lost nothing. The gate disables the
+  completion there instead, which also gives 12320.
+- **Root chain budget of 1.5 x the root LP's work.** It ties the budget to
+  the root LP's difficulty instead of protecting the tree, with tails of
+  39 % of a `-t 300` limit (jarama) and 28 % (cuanza) at the top and a 2 s
+  floor on most instances.
+- **Completion: releasing the dominated bound instead of aggregating C1.d's
+  duals.** The release is sound but changes the completion's LP. On the
+  lower side it moves the vertex: ex9_0_100 29.5 s -> 62.9 s (the completion
+  finds nothing in 30.7 s), ex10_0_100 106.1 s -> 177.3 s. On the upper side
+  (122 instances, release -> aggregation, `-t 300`): 0 objective or status
+  changes, 121 of 122 node counts identical, 0 of 122 completion candidates
+  changed, timing within the controls' noise; the aggregation leaves the LP
+  untouched and is kept for both sides. On sing326_0_100 the lower-side
+  pins without either treatment reject the completion's exact optimum
+  (151.1 s, 15 nodes, against 12.1 s at the root).
+- **PADM localization.** A relative box on the leader and the incumbent's
+  decisive pattern fixed into both blocks (each relaxed, then dropped when
+  infeasible), in improvement rounds and in node runs: on 188 instances
+  (95 mixed-integer, 69 interdiction, 24 assignment interdiction) the
+  pattern was byte-identical to the plain run, and the box won nothing and
+  lost on several, worst on interdiction.
+- **Low-open rescue on any attempt without a point.** With the bare trigger
+  (no point found) and a cap of 0.1 x the limit, bab2_0_100's first attempt
+  times out after 0 iterations and the rescue runs 29.7 s for zero
+  iterations (59.5 s of root heuristics for nothing; bab6_0_100 59.0 s,
+  atlanta-ip_0_100 58.4 s). The rescue requires the penalty stall.
+- **A rule skipping a MIP first-block solve whose quadratic size estimate
+  exceeds the clamp.** It leaves PADM without its MIP block on 15 of 63
+  `mip-lp` panel instances and on both neos-950242 instances, where root PADM
+  finds the only point.
+- **Skipping the dual vertex search on a broken leader row under `mip-lp`.**
+  13 of the 14 walks whose rounded start broke a row without a dual column
+  found nothing (16.8 s of the panel's walk time); a skip would save that
+  and lose one point. Not built.
+- **Pair-aware feasibility jump and a parallel PADM portfolio.** The jump
+  walked the continuous KKT coordinates (upstream feasibility jump relaxes
+  them away), so every point carried a pattern adjacent to its seed's. On
+  22 instances x 3 arms at `-j 2` it changed no incumbent that mattered; its
+  two wins duplicated complementarity RINS at 30-100x the time; it was dry
+  or negative on all 11 instances of a `-j 1` study. The portfolio and the
+  completion side lanes were not benchmarked at `-j >= 2`.
+- **Other root primal engines.** A complementarity dive (with dive
+  ordering, a feasibility lane, a lambda-overlay dive): 43 / 57 at best, +10 s
+  own time on a 60-instance control set, 0 points on the instances without a
+  primal point. A PADM post pass with path relinking: 32 / 49. A PADM
+  basin-escape retry: a better root point on 28 of 89 instances for 2-3 s on
+  xuLarge. A 1e-4 PADM cut step does not fix the sub-1 % misses (the
+  partial-minimum stall binds first). A 1-flip pattern search finds nothing
+  (PADM's points are 1-opt).
+- **Dual vertex search variants.** A pinned LP over the primal block only
+  (1.8x cheaper LPs, other trajectories, 62-63 / 77-78); an objective cutoff
+  on candidate LPs (66 / 80); keeping a dual that leaves at a nonzero bound
+  (hit-neutral, +6 s); dual-simplex option variants (no change per LP); the
+  root-LP lane on every model (+2 root optima for +15 s of lane time); the
+  lane point as PADM's cut (lost xuLarge600-7); best improvement instead of
+  first improvement (67 / 79 against 68 / 80, about 30 pinned LPs per move,
+  more effort); the seeded dry clock started after the start LPs (no hit,
+  +0.3 s).
+- **Complementarity RINS variants.** A RENS lane pinning the root LP's
+  satisfied sides (40 / 55 against 38 / 55 for +5 s), a re-centred iterated
+  RINS without the ladder (21 against 20), no-good reuse, a pseudocost merge
+  and conflict statistics across calls: no gain. A ladder budget of 0.4
+  effort seconds stops on the xuLarge root misses at about 10 sub-MIP nodes,
+  where the optimum appears at node 16-92; budget 2 adds one more root
+  optimum for about twice the cost.
+- **Last-resort wall clamp factors 2 and 3.** The work model is about 3x low
+  on some xuLarge rungs; at these factors the clamp fires in normal
+  operation and cut a publishing rung in one repeat and not the next, which
+  makes root hits load-dependent. The factor is 5 (`kHeurWallFactor`).
+
 ---
 
 ### Node LP matrix bookkeeping
