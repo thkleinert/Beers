@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <unordered_map>
 #include <cstdint>
 #include <cstdio>
@@ -1395,6 +1396,12 @@ try_again:
     beers::util::log_printf("%s certified=%d objective=%.17g\n", repair_trace, int(feasible),
            transformed_solobj);
 
+  // A point whose objective is not finite (a NaN or an infinite entry, or a
+  // repair that produced one) goes neither to the solution callback nor to
+  // the store: no comparison rejects a NaN.
+  if (!std::isfinite(transformed_solobj) && !sol.empty())
+    return transformed_solobj;
+
   // Possible MIP solution callback
   if (!mipsolver.submip && feasible && mipsolver.callback_->user_callback &&
       mipsolver.callback_->active[kCallbackMipSolution]) {
@@ -1725,6 +1732,10 @@ bool BranchAndBoundData::addIncumbent(const std::vector<double>& sol,
       if (on) md.counters_.addinc_time_ += md.mipsolver.timer_.read() - t0;
     }
   } addinc_timer{*this, mipsolver.timer_.read(), !moved_offer};
+  // Never a point that holds or yields a value that is not finite: a NaN
+  // fails every comparison below, and without an incumbent the point would
+  // be stored as one without a transform.
+  if (!std::isfinite(solobj) || !lpValuesFinite(sol)) return false;
   // Reject solutions that violate complementarity, column pairs and row pairs
   // alike (for a row pair the residual of the inequality row must be
   // complementary to its dual column).
@@ -1784,7 +1795,9 @@ bool BranchAndBoundData::addIncumbent(const std::vector<double>& sol,
   counters_.transform_time_ += mipsolver.timer_.read() - t_transform0;
   if (possibly_store_as_new_incumbent) {
     solobj = transformed_solobj;
-    if (solobj >= upper_bound) return false;
+    // Never an incumbent whose objective is not finite: a NaN fails every
+    // comparison and would become the upper bound.
+    if (!std::isfinite(solobj) || solobj >= upper_bound) return false;
 
     double prev_upper_bound = upper_bound;
 
