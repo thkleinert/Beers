@@ -337,6 +337,9 @@ add_beers_aux_reject(aux_bad_coeff
 # names the line, the section and the text, and the run exits with 1.
 add_beers_aux_reject(mps_decimal_comma
                    "MPS file line 10, COLUMNS section: cannot convert \"-1,0\" to a number")
+# The same in a gzipped MPS file: the message names the file given.
+add_beers_aux_reject(mps_gz_decimal_comma
+                   "MPS file line 10, COLUMNS section: cannot convert \"-1,0\" to a number; Parser error reading [^ ]*malformed/mps_gz_decimal_comma.mps.gz")
 # A file whose names contain spaces is read by the fixed-format reader,
 # with values longer than field 4 as the solver's MPS writer prints them.
 beers_check_command_test(NAME beers_fixed_format_names
