@@ -369,7 +369,7 @@ float. Repointed pairs therefore drop out of cleanup *semantically*, not just
 mechanically: exclude their carrier support from the float set and neither
 seed nor score them. Cleanup keeps operating on the surviving concrete-dual
 pairs. Since cleanup's measured value is tree-shaping on pair *branching*
-(`docs/lambda_cleanup.md`: 328 vs 320 solved, −63% nodes), and substitution
+(`docs/lambda_cleanup.md`: eight time-outs turned into proofs, −63% nodes), and substitution
 removes exactly those pairs from the branching population, this is coherent —
 but it must be measured (§5), because it means the cascade trades away some of
 cleanup's win.

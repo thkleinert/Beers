@@ -60,8 +60,8 @@ in [measured negatives](measured_negatives.md#re-deriving-sd-rows-at-mip-restart
 
 Pre-presolve SD rows change the presolve trajectory itself, and net
 negatively on interKP/OR — an intrinsic, coefficient-independent effect,
-not a tuning issue (434-instance sweep: solved parity 347 = 347, but a
-~5–6% geomean time tax).  Presolve is also already bilevel-aware
+not a tuning issue (on the benchmark set they solve the same instances and
+cost time).  Presolve is also already bilevel-aware
 (LL-presolve duality fixing; C3's λ-FBBT, which runs inside Presolver
 itself), so corner content fed into
 presolve is largely redundant with what it derives itself.  Therefore:

@@ -22,14 +22,8 @@ solve" is the object's own solve, which the routes leave a request to. The
 routes block's row `engine simplex in solver objects` counts the object's own
 engine solves.
 
-Whole-solver effect against the built-in simplex of the tree (untuned
-HiGHS 1.15.1, [untuned_lp_side.md](untuned_lp_side.md)), the engine off
-against on in the same binary, 434 instances, 300 s, `-j 1`, seed 0
-(shifted geometric means, shift 1 s, time-limited runs at the cap): total
-1.194, B&B 1.143; solved 351 against 356; no wrong result. That
-measurement is of an engine build whose routes covered the pair-tree node
-LPs and the λ-cleanup LPs, fewer solve classes than section 4.2 lists. A
-change of the size of a tallied object moves memory-bound runs (ic97 seed
+The built-in simplex of the tree is untuned HiGHS 1.15.1
+([untuned_lp_side.md](untuned_lp_side.md)). A change of the size of a tallied object moves memory-bound runs (ic97 seed
 0), since the memory tally counts `sizeof` of the objects. The split of the
 adapter and the engine into their units keeps every tree on 60 cells; with
 out-of-line calls it costs 0.9 % B&B (36 cell-seeds, geomean 1.0088, no
@@ -710,10 +704,10 @@ Mechanisms: [beers_lp_design.md, sections 3-5](beers_lp_design.md#3-basis-repres
   unperturbed (replays of the first tree solves and the
   probe copies' first solves end at the native solver's primal point and
   multiplier mass without it, and the perturbation adds pivots). The
-  report counts `native_starts` and `slack_starts`. On the 434 set at
-  300 s the starts change 18 of the 355 trees solved by both sides (16
-  general instances, air04-0.1 and interKP-500-100-1-6); total time 0.997,
-  B&B 0.998, no family above 1.001, 356 against 355 solved (mod010-0.5).
+  report counts `native_starts` and `slack_starts`. On the benchmark set
+  (300 s) the starts change 18 trees (16 general instances, air04-0.1 and
+  interKP-500-100-1-6) and no instance family's B&B time by more than
+  0.1 %.
 - **Edit log.** Bound edits fill a `DirtySet`, so a warm solve touches only
   the edited indices; a state reached by a restore takes the edits since its
   epoch from the edit history, else (older than the log, a native solve in
@@ -1659,10 +1653,9 @@ carries the cleanup hint and `kLpHintFaceLp`.
   kSpecialised`, no standard solve, the state stays live); only a solve
   no step answers declines as above, from the basis the last
   step reached. Measured with the first two steps alone (the other
-  reasons declining at once) on the 434 set at 300 s: the restarts cut
-  the declines from 1634 to 1083 of 17.5 M node LPs and change 22 of the
-  356 trees solved by both sides; total time 1.001, B&B 1.000, no family
-  above 1.003, 356 against 356 solved.
+  reasons declining at once) on the benchmark set at 300 s: the restarts
+  cut the declines from 1634 to 1083 of 17.5 M node LPs, change 22 trees
+  and no instance family's B&B time by more than 0.3 %.
   The restarts answered 734 solves (645 from the reached basis, 89 from
   the entry basis). Of the remaining declines 701 are drift (the mine
   instances), 245 unproven infeasibility, 144 pivot rejected and 10 dual

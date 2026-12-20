@@ -16,17 +16,12 @@ library, with workers of their own.
 
 ## Default on: the full-corpus measurement
 
-bilevel_dual_cleanup is on by default. Measured on the full curated set (434
-instances, -t 300, -j 1) against the same binary with the flag off:
-
-- 328 solved vs 320, ZERO instances lost;
-- geomean time 0.70 vs 0.80 (-11.8%);
-- shifted geomean (+10) 3.15 vs 3.72 (-15.4%);
-- 756k nodes against 2035k -- the search tree is cut by 63%.
-
-The eight gains are bab2_0_100, bab6_0_100, ex10_0_100, ex10_50_50,
-lseu-0.900000, mod010-0.500000, nursesched-sprint02_0_100 and
-satellites2-40_0_100, every one of them a 300s timeout turned into a proof.
+bilevel_dual_cleanup is on by default. Measured on the benchmark set
+(-t 300, -j 1) against the same binary with the flag off, it loses no
+instance and cuts the summed node count of the search trees by 63 %. Eight
+instances gain, every one of them a 300 s timeout turned into a proof:
+bab2_0_100, bab6_0_100, ex10_0_100, ex10_50_50, lseu-0.900000,
+mod010-0.500000, nursesched-sprint02_0_100 and satellites2-40_0_100.
 
 ## Uniform vs gap weighting
 
@@ -39,7 +34,7 @@ reading -- but an optimum of 0 still means every violated pair's dual can be
 driven to zero, which is the property the incumbent overlay and the
 load-bearing test actually use, so the soundness contract survives.
 
-Measured over 434 instances at -t 300, uniform is the better weighting under
+Measured over the benchmark set at -t 300, uniform is the better weighting under
 BOTH ranks, and the effect is independent of the rank:
 
 - veto:    geomean 0.976, nodes 0.963, 73 faster / 47 slower, +1 solved
@@ -68,18 +63,18 @@ cleaned).
   ones stationarity actually forces (load-bearing) -- the property the
   incremental root basis lineage selects for implicitly.
 
-MEASURED, 434 curated instances, -t 300 (a 10-seed paired sweep on the
+MEASURED, benchmark set, -t 300 (a 10-seed paired sweep on the
 slack encoding of column pairs showed interKP-1/interKP-2/general20-4
 regressions that do not reproduce with bound pairs).
 
 Under the DEFAULT uniform weights product beats veto on every metric with NO
 flips in either direction: geomean 0.965, shifted geomean (+10) 0.959, 15%
-fewer nodes, 66 faster / 40 slower, both at 328 solved. That is what makes
-it defaultable.
+fewer nodes, 66 faster / 40 slower, at equal solved count. That is what
+makes it defaultable.
 
 Under the gap weights it was a wash and NOT safe to default: 3.5-4.3%
-faster on the geomeans with 11% fewer nodes, but at EQUAL solved count (327
-each), because its one win (mod010-0.500000, 257s of a 300s budget) was paid
+faster on the geomeans with 11% fewer nodes, but at EQUAL solved count,
+because its one win (mod010-0.500000, 257s of a 300s budget) was paid
 for by one decisive loss -- biella1_0_100, which veto closes in 479 nodes /
 33.7s and product did not close in 300s / 16295 nodes, never finding a
 primal solution at all. Verified a rank effect and not a build artifact:

@@ -211,19 +211,9 @@ Arguments against:
 
 ## Why "discretionary": the measured trade
 
-`bilevel_derived_dual_bounds` governs a genuine two-sided trade. Full
-434-instance paired study, same binary, `-r lp-lp -V -t 600 -j 1`:
-
-| | opt | infeas | TL | other | solved | common-geo | common-sgeo |
-|---|---|---|---|---|---|---|---|
-| OFF | 258 | 51 | 107 | 18 | **309** | 1.85 | 6.41 |
-| ON | 253 | 51 | 112 | 18 | 304 | 1.68 | 6.21 |
-
-10 instances OFF solves and ON does not; 5 the reverse. Objective checks clean
-(0 disagreements, 0 primal-beats-proven-dual). The 18 "other" instances per
-run were SIGKILLed at 720s (600s limit + grace) and yield no result at all,
-not even a dual bound; 17 are common to both arms, so this is not a lambda
-effect.
+`bilevel_derived_dual_bounds` governs a genuine two-sided trade. In a paired
+study on the benchmark set (same binary, `-r lp-lp -V -t 600 -j 1`) each
+setting solves instances the other does not, with no objective disagreement.
 
 Among instances both solve, 82-87% are neutral, but the tails are large and
 asymmetric: 29 helped >=1.25x (best 292.8x on interKP-200-100-1-4), 11 hurt
@@ -268,9 +258,9 @@ over the 434-instance curated set it committed **601,302** tightenings on
 newly finite, so `committed == derived == newly_finite` on every
 instance -- the pass only ever turns `+inf` finite, never sharpens a finite ub.
 
-It is nonetheless **inert**: geomean time ratio 0.988 / 1.004 across two full
-sweeps (sign flipping), median delta exactly 0s, and identical
-opt/infeas/TL splits.  The reason is structural, not statistical:
+It is nonetheless **inert**: across two full sweeps the time ratio flips
+sign around 1, the median delta is exactly 0 s, and the opt/infeas/TL splits
+are identical.  The reason is structural, not statistical:
 
 * **Every tightening is a `mu` (bound-dual), never a `lambda` (row dual).**
   Measured: `mu` ubs 4,229 -> 479,327 with the flag on, `lambda` ubs 156,105 in
