@@ -107,7 +107,8 @@ namespace beers
       // Each region gives an INDEPENDENTLY valid minorant (shielding R is one
       // feasible follower strategy costing cut(R) <= budget gates), so the
       // Kelley loop adds every violated one (order-independent closure).
-      // (why this replaced the per-round HiGHS MIP: docs/sd_capacity_bound.md)
+      // (why enumeration and not a per-round MIP: docs/sd_capacity_bound.md,
+      // "Cyclic-component enumeration")
       // -----------------------------------------------------------------
       std::vector<std::vector<int>>
       build_cyclic_candidates(const Consensus& S);

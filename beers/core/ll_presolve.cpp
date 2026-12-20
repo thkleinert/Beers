@@ -248,14 +248,13 @@ LLPresolve::apply_dominated(DualColumnFacts& facts, const InstanceData& data)
                 continue;
               }
             // Anything left is a witness ub that is +inf or GLOBALLY valid
-            // (apply_dual_side's zero pins; the stationarity FBBT that used
-            // to commit interval bounds here now runs in Presolver, after
-            // C1.d, where it is valid at every point of the model C1.d left
-            // bounds).  Neither needs an argument: the shifted dual is itself a
+            // (apply_dual_side's zero pins; the stationarity FBBT runs in
+            // Presolver, after C1.d, where it is valid at every point of the
+            // model C1.d left).  Neither needs an argument: the shifted dual is itself a
             // KKT dual, so a bound holding at every KKT dual holds at it too.
             // gv_witness is deliberately NOT counted here -- on the ub side it
-            // measures the pins the old finiteness test used to refuse, which
-            // is a ub-side artefact with no lb counterpart.
+            // measures the pins a witness-finiteness test would refuse, a
+            // ub-side quantity with no lb counterpart.
             facts.pin_ub_zero(k, Source::kDominated);
             record_pin(k);
             if (var_idx < (Index)dom_lb_pinned_.size())
@@ -296,8 +295,8 @@ LLPresolve::apply_dominated(DualColumnFacts& facts, const InstanceData& data)
               {
                 // Kept: the guards fail, but the ub they would protect is
                 // globally valid and needs no absorption argument.  Counted
-                // because this is exactly the set the old finiteness test
-                // refused.
+                // because this is exactly the set a witness-finiteness test
+                // would refuse.
                 ++stats_.dominated_ub.gv_witness;
               }
             facts.pin_ub_zero(k, Source::kDominated);
@@ -830,7 +829,7 @@ LLPresolve::fbbt_rows_and_bounds(InstanceData& data)
                 // when act_lo >= b: the '<=' and '=' feasible sets must
                 // coincide, otherwise the free-dual argument certifies
                 // optimality over a strict subset.  Hence the tighter,
-                // fp-dust-only margin here (review finding 1).
+                // fp-dust-only margin here.
                 data.constraint_sense[ul_rows + r] =
                   ::beers::util::hgs_equal();
                 ll_rows_[r].eq = true;  // keep the cached system in sync
@@ -1058,8 +1057,8 @@ LLPresolve::elastic_chain(InstanceData& data)
               {
                 // C1.b already killed this row primally, so its lambda is
                 // COMMITTED to [0,0] -- trivially pinned at 0 in the
-                // stationarity system.  Counted as a pin (value 0) to match
-                // the certificate-ceiling sweep's lam_pinned accounting; the
+                // stationarity system.  Counted as a pin (value 0), as the
+                // verified pins above are; the
                 // pair removal was already booked by the dead-row record.
                 pin_values_.push_back(0.0);
                 ++stats_.lambda_pinned;

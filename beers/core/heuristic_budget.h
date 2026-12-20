@@ -166,9 +166,8 @@ namespace beers { namespace core {
       // heuristic cap is written in.  ALWAYS via heur_clock, never via
       // d->running_time: under BEERS_DETERMINISTIC (default on) the caps are
       // tick-denominated, and a wall read here lets machine speed decide
-      // whether a heuristic fires and thus reshapes the tree.  That is not
-      // hypothetical -- backlog 3.3 is a wall-clock quantity clamping a tick
-      // budget, and the xu coin-flip was a wall race in exactly this spot.
+      // whether a heuristic fires and thus reshapes the tree (measured: a
+      // wall race in exactly this spot flipped the tree on an xu instance).
       Real bnb_time_left(const HighsCallbackOutput* d) const
       { return bnb_time_limit - heur_clock(d); }
 

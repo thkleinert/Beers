@@ -13,7 +13,7 @@
 ///         model alike: with it off the closed form is not registered, and
 ///         the exact strong-duality rows are built from the remaining boxes
 ///         or not at all.
-///         (history + measurements: docs/lambda_bound_tightening.md)
+///         (measurements: docs/lambda_bound_tightening.md)
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -94,7 +94,7 @@ namespace beers
     // THE MIN OF TWO REPRESENTATIVE SOURCES NEEDS A JOINT ARGUMENT: one
     // optimal dual must meet both.  The two registered today have one (the
     // reachability bound is the seed, the closed form only lowers duals
-    // from it; #182, docs/sd_capacity_bound.md, "Joint validity of the
+    // from it; docs/sd_capacity_bound.md, "Joint validity of the
     // representative dual bounds").  A NEW source must bring its own joint
     // argument with every existing one before it is registered here.
     // -------------------------------------------------------------------

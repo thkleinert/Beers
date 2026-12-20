@@ -331,7 +331,7 @@ namespace beers
                                    Real wall_cap = kHighsInf);
 
       // ---------------------------------------------------------------------
-      // Strong-duality valid inequality: the -R root-aggregation template
+      // Strong-duality valid inequality: the root-aggregation template
       // ---------------------------------------------------------------------
 
       // Base linear form of the SD row:
@@ -340,8 +340,7 @@ namespace beers
       void
       build_sd_base_form(IndexVector& base_idx, RealVector& base_val);
 
-      // Root-aggregation mode (the ONLY -R semantics; the former static
-      // z-block and the pre-presolve aggregate-and-drop mode are deleted):
+      // Root-aggregation mode (the root SD aggregation, bilevel_sd_root_block):
       // install the mapped SD template as PURE BOOKKEEPING -- no z column,
       // no lin_sd row, no overestimator touches model_.  remapSdTemplate
       // pushes the forms through the affine postsolve map, and
@@ -362,17 +361,12 @@ namespace beers
       // First pass of prepare_sd_corners: max(C_i x) as an INTERVAL bound
       // over the model's committed column box.  Zero LPs.
       //
-      // This used to be an OBBT sweep -- one bound LP per lower-level row
-      // over a dedicated presolved HPR separation model, thread-chunked.
-      // The box reading replaced it in 2026-08 (first opt-in, then the
-      // default); the sweep lost on every axis measured (nodes,
-      // tree time with setup excluded, wall time, completion rate --
-      // hard-killed on 140/434 vs 9) and on SOUNDNESS, proving an invalid
-      // optimum on general30-30-30-20-20-9.  The sweep and its separation
-      // models are deleted (2026-09), so the box reading is unconditional.
-      // (the box bounds are
-      // only ever LOOSER than OBBT's, so every facet built from them stays
-      // valid)
+      // An OBBT sweep (one bound LP per lower-level row over a presolved
+      // HPR separation model) measured worse on every axis (nodes, tree
+      // time, wall time, completion rate: hard-killed on 140/434 vs 9) and
+      // proved an invalid optimum on general30-30-30-20-20-9.  The box
+      // bounds are only ever LOOSER than OBBT's, so every facet built from
+      // them stays valid.
       void
       first_oes_cix_plus_pass(Index n_ll);
 
@@ -478,7 +472,7 @@ namespace beers
       //  * Variable lower bounds with lb == 0 are registered directly as
       //    (y_j, lambda_lb_j); nonzero lb and upper bounds use an explicit
       //    slack column plus its defining row.
-      // All complementarity bound tightening now happens inside HiGHS presolve
+      // All complementarity bound tightening happens inside presolve
       // (Presolver::complementarityBoundTighten); there is no outer presolve.
       void
       add_complementarity_pairs();
@@ -497,7 +491,7 @@ namespace beers
       // function instead of four calls in build_model:
       //
       //  1. EVERY writer here precedes add_complementarity_pairs() -- by
-      //     construction now, since the columns are created with the final
+      //     construction, since the columns are created with the final
       //     boxes.  A dual column whose ub lands at <= 1e-8 makes its pair
       //     trivially satisfied, and registration SKIPS it -- the pair is
       //     never created (Delta k).  Committed afterwards the pair would
@@ -509,8 +503,8 @@ namespace beers
       //     its validity class from the table.
       //
       // Each writer is one line in the body, so dropping a source is a
-      // one-line change (C3, the stationarity FBBT, left this way for
-      // Presolver::complementarityBoundTighten).
+      // one-line change.  C3, the stationarity FBBT, is not a writer here:
+      // it runs in Presolver::complementarityBoundTighten.
       //
       // PRIVATE, and not idempotent, deliberately: both exist to own an
       // ordering, so a second call would violate it silently -- in
@@ -521,10 +515,7 @@ namespace beers
       // The consumers are still pre-run -- the SD corners and template
       // facets, and the heuristics' dual spaces, all read these bounds off
       // the built model before Highs::run().  (open items: the backlog in
-      // docs/ll_presolve_spec.md, section 8; the rest of the extension list
-      // of the old architecture_flow.html went to the backlogs of
-      // sd_architecture.md, compl_probe.md and branching_policies.md,
-      // issue #106)
+      // docs/ll_presolve_spec.md, section 8)
       // ---------------------------------------------------------------------
       void
       derive_dual_facts();
@@ -560,13 +551,14 @@ namespace beers
       // Wall time of the constructor (instance parsing); charged to the
       // "instance load" preparation phase by the solver's timing report.
       double construction_time_ = 0.0;
-      // Per-LL-row corner data for the -R root-aggregation template, read
+      // Per-LL-row corner data for the root-aggregation template, read
       // from model_'s committed column box: Cix+/-, lambda-/+ (infinity =
       // absent).
       RealVector vi_cix_plus_, vi_cix_minus_, vi_lam_lo_, vi_lam_hi_;
       InstanceData   data_;
-      // Lower-level presolve (spec C1): runs at the top of
-      // build_model(), owns the reduction records/stats consumed by the
+      // Lower-level presolve (spec C1): runs once, in
+      // run_bilevel_presolve() (called by the solver before build_model()
+      // and again at its top), owns the reduction records/stats consumed by the
       // solver's report and by add_complementarity_pairs' fixed-var query.
       LLPresolve     ll_presolve_;
       ULPresolve     ul_presolve_;

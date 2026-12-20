@@ -15,7 +15,7 @@
 ///         has no inner optimization to exploit, so every other leader-side
 ///         reduction is a single-level one and belongs to Presolver on the KKT
 ///         model -- including the dominated-column fixing of leader columns
-///         decoupled from the follower, which used to live here and is now
+///         decoupled from the follower, which is
 ///         Presolver::complDualFixExempt (bilevel_presolve_compl_dual_fixing).
 ///
 /// @author  Thomas Kleinert

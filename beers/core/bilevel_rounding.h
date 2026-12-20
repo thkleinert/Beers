@@ -20,7 +20,7 @@
 ///         declare the linking leader columns binary (implied binarity) and
 ///         in MIP-LP mode (integer upper level); the polish LP fixes them
 ///         at rounded integral values.
-///         (bug history + LPCC framing: docs/heuristics.md)
+///         (LPCC framing: docs/heuristics.md, "Rounding: integer columns")
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_BILEVEL_ROUNDING_H
@@ -208,11 +208,10 @@ namespace beers
         // row-activity scratch for decode(); member so the buffer's
         // allocation is reused across per-node fires
         std::vector<Real> act_;
-        // BEERS_ROUND_DEBUG, latched ONCE per process.  Previously run()
-        // re-read getenv on every fire while build_polish() -- which can
-        // also be reached first through decode_key() -- consumed a stale
-        // default-false debug_, so the env var only half-controlled the
-        // polish model's output flag.
+        // BEERS_ROUND_DEBUG, latched ONCE per process, so run() and
+        // build_polish() -- which can also be reached first through
+        // decode_key() -- read the same value for the polish model's output
+        // flag.
         static bool debug_env();
         const bool debug_ = debug_env();
       };

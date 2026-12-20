@@ -36,11 +36,6 @@ namespace beers
   {
       // ---------------------------------------------------------------------
       // RootHeuristicPass -- ONE heuristic round (see root_heuristic_pass.h).
-      //
-      // Nothing here is new behaviour: these are the bodies the single
-      // 892-line root_portfolio_pass held as fifteen capture-all lambdas
-      // over ten mutable locals, with the locals now members and the
-      // lambdas now methods, in the same order, under the same gates.
       // ---------------------------------------------------------------------
 
       const RootHeuristicPass::LaneDef RootHeuristicPass::lane_defs_[2] = {
@@ -243,14 +238,13 @@ namespace beers
         if (!(std::fabs(round_.dual_bound) < Real(1e30)))
           return false;   // no usable bound: never short-circuit
         // RoundPoints::at_bound IS the solver's own stop (mip_rel_gap
-        // against |obj|, floored by mip_abs_gap).  This used to test
-        // `opt_gap_tol_ * max(1, |obj|)` instead -- the very form
-        // RoundPoints::at_bound's comment argues against, because below
-        // |obj| = 1 it is an absolute 1e-4 the solver does not grant.  On such a root it
-        // latched stopped_at_bound_ and skipped the remaining engines on a
-        // bound the tree still had to close, contradicting this function's
-        // own claim to "only skip work the solver was going to declare
-        // finished anyway".
+        // against |obj|, floored by mip_abs_gap), not
+        // `opt_gap_tol() * max(1, |obj|)` -- the form RoundPoints::at_bound's
+        // comment argues against, because below |obj| = 1 it is an absolute
+        // 1e-4 the solver does not grant: it would latch stopped_at_bound_
+        // and skip the remaining engines on a bound the tree still has to
+        // close.  This function only skips work the solver was going to
+        // declare finished anyway.
         for (HeurCandidate& c : cands_)
           if (RoundPoints::in_hand(c) && injector_.candidate_integral(c)
               && round_.at_bound(c.obj, options_)
@@ -267,13 +261,13 @@ namespace beers
       // engines is the wall deadline only (budget_check).
       //
       // "Holding a point" is QUALITY-aware, not only EXISTENCE-aware.
-      // MEASURED on neos-933966_50_50 (under the earlier root pool):
-      // greedy's completion produced a point whose relative gap to the root
-      // dual bound was 99.93%, and on the strength of that the chain both
-      // latched its stop and denied PADM the "no point yet" cap override --
-      // padm-alt fell from 25.45 s (finding 12320) to 3.37 s (finding
-      // nothing) and the 99.93%-gap point shipped.  A point that bad is not
-      // a reason to stop searching; it is barely better than no point.
+      // MEASURED on neos-933966_50_50: greedy's completion produced a point
+      // whose relative gap to the root dual bound was 99.93%; counted as a
+      // point in hand, it latched the chain's stop and moved PADM off the
+      // no-point budget -- padm-alt fell from 25.45 s (finding 12320) to
+      // 3.37 s (finding nothing) and the 99.93%-gap point shipped.  A point
+      // that bad is not a reason to stop searching; it is barely better
+      // than no point.
       //
       // So the predicate is "holding a point GOOD ENOUGH to stop on":
       //
@@ -284,14 +278,14 @@ namespace beers
       // the same sense inject_best sorts in) and the bound the root dual
       // bound this callback published.  Denominator `max(1, |best|)` --
       // absolute below 1, relative above -- guards `best == 0` and errs
-      // toward the OLD answer (a smaller gap is more likely to count as
+      // toward "good enough" (a smaller gap is more likely to count as
       // good enough).  Deliberately NOT the solver's gap: this is a
       // "is the point in hand worth stopping the pass for" bar, not a
       // claim about optimality, so RoundPoints::at_bound (which rejects the
       // max(1, ...) form for that purpose) is the wrong tool here.
       //
-      // One case cannot be judged and therefore keeps the old answer,
-      // "good enough": no usable root dual bound.  `best` itself is never
+      // One case cannot be judged and therefore counts as "good enough":
+      // no usable root dual bound.  `best` itself is never
       // inf here -- the existence test comes first.  The bar kHeuristicPointGap
       // = 0.50 was measured and isolated on 19 instances.
 
@@ -470,23 +464,19 @@ namespace beers
           lanes_.stop.store(true);
       }
 
-      // The polish is the only chain member that can sit OUTSIDE the soft
+      // The polish is the only chain member that sits OUTSIDE the soft
       // budget.  It is an IMPROVER -- it can only match or beat the
       // candidate it polishes -- so suppressing it is the hardest half
-      // of a blanket stop to justify, and the knob ships OFF.
-      // (This comment previously described the lane as sitting AFTER the
-      // final budget_check(); the polish now runs FIRST, ahead of
-      // PADM.)
+      // of a blanket stop to justify.
       // POLISH SITS WITH GREEDY, AHEAD OF PADM.
       //
       // round-cand only ever improves greedy points (331 of 461; 0 of
-      // 384 PADM candidates, ever -- PADM's primal block already
+      // 384 PADM candidates -- PADM's primal block already
       // optimises the leader objective over its own pattern), so its
       // natural place is next to its only producer rather than at the
       // end of the chain.
       //
-      // Running it here, not after PADM, is a DELIBERATE behaviour
-      // change and not merely a tidy-up: the polished point is now what
+      // Running it here, not after PADM, makes the polished point what
       // PADM sees.  Two consequences, both wanted:
       //   * PADM runs in objective-cut improvement mode, so a better
       //     incumbent is a tighter cut.  On 33 of 130 instances the
@@ -500,27 +490,16 @@ namespace beers
       //     models where PADM is the only producer.
       // Polish the greedy candidate we just produced, before PADM sees
       // it.  One call per candidate, at the point of production.
-      // GUARD BLOCK.  This wrapper replaced `run_polish`, and the first
-      // version of it inherited only two of that lambda's SIX
-      // responsibilities -- call the polish, push the result -- silently
-      // dropping four that each had a comment saying why they were there.
-      // All four were live at the defaults:
+      // GUARD BLOCK.  Besides calling the polish and pushing the result,
+      // the wrapper keeps two guards:
       //
-      //   bilevel_rounding=off stopped disabling the root polish entirely (a
-      //     shipped, documented configuration, set by the six ctg-paper-*
-      //     all-heuristics-off baselines, which were then running a
-      //     polish LP per greedy candidate);
-      //   stopped_at_bound stopped suppressing it, so a candidate already
-      //     sitting ON the root bound -- ex9_0_100's 81, greedy's own win
-      //     case -- got a full-cap polish it cannot improve;
-      //   budget_check() was never called, so BEERS_HEUR_ROUND_BUDGETED
-      //     lost its suppression arm while its row still documented one;
-      //   and the cost accrual moved under `if (pol.found)`, so a polish
-      //     that burned its whole cap and found NOTHING charged zero --
-      //     the budget instrument going blind to exactly the spend it
-      //     exists to catch.
-      // The last two served the budgeted-polish arm, since removed with
-      // its environment variable: the polish now runs outside the budget.
+      //   bilevel_rounding=off disables the root polish entirely (the
+      //     all-heuristics-off configurations rely on it);
+      //   stopped_at_bound suppresses it, so a candidate already sitting
+      //     ON the root bound -- ex9_0_100's 81, greedy's own win case --
+      //     gets no full-cap polish it cannot improve.
+      // The polish's cost is charged by the ledger whether or not it
+      // finds a point (polish_candidate).
       //
       // The producer test uses HeurCandidate::Producer, not the display
       // tag.  That is what the enum is for, and it keeps the four call
@@ -529,24 +508,12 @@ namespace beers
       RootHeuristicPass::polish_and_push(HeurCandidate&& c, const char* tag)
       {
         // PUSH FIRST.  Every predicate below reads `cands`, and the
-        // candidate being judged has to be IN it.
-        //
-        // The previous version tested before pushing and hoisted
-        // `stopped_at_bound = heur_proves_optimal()` above the call to
-        // keep the flag fresh.  Fresh it was; meaningful it was not --
-        // heur_proves_optimal() iterates `cands`, which on the primary
-        // pass is EMPTY at that point, so the call returned false
-        // unconditionally and the !stopped_at_bound term was dead on the
-        // pass it was added for.  Measured on ex9_0_100, the instance the
-        // guard names: greedy-root produced 81 = the root bound, and the
-        // polish still ran 5.12 s on it -- more than twice greedy's own
-        // 2.40 s -- before "(root bound 81 attained)" printed.
-        //
-        // The lesson is not about ordering.  Placing a guard by POSITION
-        // ("before the reader") answers a control-flow question; what
-        // matters is whether the STATE it reads is populated.  Moving it
-        // earlier made it strictly more likely to be wrong, because
-        // `cands` is emptiest at the start.
+        // candidate being judged has to be IN it: heur_proves_optimal()
+        // iterates `cands`, which on the primary pass is EMPTY before the
+        // push, so tested before it the guard would never fire (on
+        // ex9_0_100 greedy-root produces 81 = the root bound, and an
+        // unguarded polish runs 5.12 s on it -- more than twice greedy's
+        // own 2.40 s).
         const bool is_greedy =
           c.found && c.producer == HeurCandidate::Producer::kGreedy;
         cands_.push_back(std::move(c));
@@ -575,7 +542,7 @@ namespace beers
       void
       RootHeuristicPass::hand_greedy_seed(const HeurCandidate& gc)
       {
-        // `found` means A POINT WAS PRODUCED (B9), so it can be a
+        // `found` means A POINT WAS PRODUCED, so it can be a
         // DOMINATED point.  Right for attribution and right for
         // round-cand -- a dominated point is exactly what the polish
         // turns into a winning one -- but the SEED has three consumers
@@ -587,7 +554,7 @@ namespace beers
         // The bar is best_point_obj(), NOT data_out->mip_primal_bound.
         // At the root pass the MIP bound is inf, so a bar built from it
         // degenerates to "any real objective passes" -- a guard in name
-        // only, which is exactly what the first attempt at this shipped.
+        // only.
         // best_point_obj() takes the min over the MIP incumbent AND every
         // candidate already in `cands`, and this candidate has not been
         // pushed yet, so it reads as "best in hand, excluding me".
@@ -637,12 +604,10 @@ namespace beers
             return;
           }
         hand_greedy_seed(gc);
-        // The alternate seed used to be a TWIN of this call with its
-        // own copy of the bar above, and that is how the first fix for the
-        // dominated-seed defect came to patch only one of them.  Measured
-        // on interKP-100-100-2-1: greedy-alt 578.3797 against 539.1208 in
-        // hand, loosening PADM's cut from 562.64 to 578.32.  One method,
-        // one bar.
+        // The alternate seed runs through this same method, so both seeds
+        // meet the one bar above (without it, on interKP-100-100-2-1
+        // greedy-alt's 578.3797 against 539.1208 in hand loosens PADM's cut
+        // from 562.64 to 578.32).
         polish_and_push(std::move(gc), polish_tag);
       }
 
@@ -653,9 +618,7 @@ namespace beers
       {
         // The polish runs between greedy and here and can set
         // stopped_at_bound_ (its point may attain the root bound), so the
-        // guard is re-taken on BOTH seeds.  It used to be duplicated into
-        // two twins, and the second one had to be told about the first's
-        // guard by hand.
+        // guard is re-taken on BOTH seeds.
         if (!options_.padm_root.root || stopped_at_bound_ || stop_)
           return;
         // The ledger admits the run on its account (padm_run_root): with
@@ -720,8 +683,8 @@ namespace beers
       // relaxation.  greedy's completion and the PADM warm start
       // both read that vertex, and the displacement costs the root
       // incumbent on whole families (interKP: padm-root = the
-      // optimum on 21 of 23 with the old static z-block, 1-28%
-      // above it with the aggregated rows).  When the publisher
+      // optimum on 21 of 23 without the aggregated rows, 1-28%
+      // above it with them).  When the publisher
       // supplies a second, SD-free root point, re-run the two
       // SEED-DEPENDENT producers -- greedy completion and PADM --
       // from it too and let inject_best keep the better OBJECTIVE
@@ -756,9 +719,8 @@ namespace beers
             greedy_seed_.reset();
             // Same order decision as the primary pass, for the same
             // reason: the alternate pass is the primary pass on a second
-            // root point, and it is where the 933966 loss was actually
-            // measured (padm-alt 25.45 s -> 3.37 s once greedy had gone
-            // first and drawn the earlier root pool down).
+            // root point, and it is where the 933966 loss was measured
+            // (padm-alt 25.45 s -> 3.37 s once greedy had gone first).
             run_greedy(&alt, "[greedy-alt]", "greedy-alt",
                        "[round-cand-alt]");
             run_padm(&alt, "[padm-alt]", "padm-alt", true);

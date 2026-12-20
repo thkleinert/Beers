@@ -129,13 +129,11 @@ namespace beers
       try_candidate(HeurCandidate& c, HighsCallbackInput* data_in);
 
       // Manager injection: try candidates best-objective-first until one is
-      // ACCEPTED.  A candidate the gate turns down no longer consumes the
-      // injection -- before trySolution existed, "recorded" was read as
-      // "accepted", so the first candidate offered spent the slot even when
-      // the MIP side went on to discard it, and every better candidate
-      // behind it was lost with no signal back here.  Fractional candidates
-      // are skipped up front (candidate_integral).  The injected lane is
-      // recorded for the report table's "used" star, which now means the
+      // ACCEPTED.  A candidate the gate turns down does not consume the
+      // injection: trySolution returns the MIP side's verdict, so a
+      // discarded candidate lets the next one be offered.  Fractional
+      // candidates are skipped up front (candidate_integral).  The injected
+      // lane is recorded for the report table's "used" star, which marks the
       // point that was actually taken.
       void
       inject_best(std::vector<HeurCandidate>& cands,

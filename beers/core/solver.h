@@ -133,8 +133,7 @@ namespace beers
       build_reformulation(const Options& options,
                   std::vector<std::pair<std::string, Real>>& prep_phases);
 
-      // Phase 2: -R / lazy-SD / SD-exact cut configuration + strategy-value
-      // root cuts.
+      // Phase 2: strategy-value root cuts.
       void
       add_root_cuts(const Options& options,
                      std::vector<std::pair<std::string, Real>>& prep_phases);

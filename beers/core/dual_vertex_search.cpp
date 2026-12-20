@@ -42,7 +42,7 @@ namespace beers
       // the per-solve overhead (computeDual, matrix update, setup) scales
       // with the model and dominates (xuLarge1000: 6-11 ms per ~10-iteration
       // re-solve).  Least-squares fit of the call wall on the M2 laptop
-      // (2026-09-25, 64 DVS calls / 24k solves over 50 instances, the
+      // (64 DVS calls / 24k solves over 50 instances, the
       // recommended stack in wall mode), relative-error weighted, with
       // sz = nnz + rows + cols of the solved LP:
       //   per solve   kTick * ticks + kSolve * sz + kIterRow * iters * rows
@@ -56,13 +56,14 @@ namespace beers
       // (cold, time-capped start LPs are under-predicted) -- the ~3x
       // tolerance det_effort.hpp documents for ticks alone.  So on this
       // machine an effort second is ~ a wall second, as the caps were tuned.
-      // kTick was 0.26 against the synthetic ticks.  Since 2026-11-16 the LP
+      // The fit gave kTick 0.26 against the synthetic ticks alone.  The LP
       // effort also carries the PRICE / CHUZC / CHUZR scans, which the
-      // per-solve and per-iteration terms had absorbed: over the 191 root DVS
-      // calls of the 2026-11-16 census the honest booking ran a median 1.108x
-      // the tick-only one (p10 1.033, p90 1.150).  0.23 centres it back:
-      // all-call median honest / old 1.00 at 0.227, and on the calls over 50 ms
-      // the old median booked work per wall second (0.921) at 0.231.
+      // per-solve and per-iteration terms absorb in that fit: over 191 root
+      // DVS calls the booking with the scans ran a median 1.108x the
+      // tick-only one (p10 1.033, p90 1.150).  0.23 centres it back: the
+      // all-call median ratio to the tick-only booking is 1.00 at 0.227, and
+      // on the calls over 50 ms the tick-only median booked work per wall
+      // second (0.921) is met at 0.231.
       const double kTick = 0.23;
       const double kSolve = 0.85;
       const double kIterRow = 0.2;

@@ -24,9 +24,8 @@ namespace beers
       // A HiGHS search limit stopped the solve: mip_max_nodes,
       // mip_max_leaves, mip_max_improving_sols or mip_max_stall_nodes
       // (all reported as kSolutionLimit).  Incumbent and bound are valid,
-      // as for TIME_LIMIT.  4 and 5 are left free: they were the retired
-      // INFEASIBLE_OR_UNBOUNDED and UNBOUNDED (the second came back as 12,
-      // with the narrower meaning given there).
+      // as for TIME_LIMIT.  4 and 5 are left free (exit codes that no
+      // status uses; UNBOUNDED is 12, with the meaning given there).
       SOLUTION_LIMIT       = 9,
       // The HiGHS option objective_target stopped the solve at an incumbent
       // at least as good as the target (kObjectiveTarget).  Incumbent and
