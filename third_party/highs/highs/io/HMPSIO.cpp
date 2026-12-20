@@ -17,6 +17,7 @@
 #include "lp_data/HighsLp.h"
 #include "lp_data/HighsModelUtils.h"
 #include "lp_data/HighsOptions.h"
+#include "util/ClassicLocale.h"
 #include "util/HighsUtils.h"
 #include "util/stringutil.h"
 
@@ -483,7 +484,7 @@ bool load_mpsLine(std::istream& file, HighsVarType& integerVar, HighsInt lmax,
   if (flag[1]) {
     flag[1] = 0;
     memcpy(&data[2], &line[F5], 8);
-    data[0] = atof(&line[F6]);
+    data[0] = classicAtof(&line[F6]);
     return true;
   }
 
@@ -538,7 +539,7 @@ bool load_mpsLine(std::istream& file, HighsVarType& integerVar, HighsInt lmax,
     memcpy(&data[1], &line[F2], 8);
     // Read 1st minor name & value to output
     memcpy(&data[2], &line[F3], 8);
-    data[0] = atof(&line[F4]);
+    data[0] = classicAtof(&line[F4]);
 
     // Keep 2nd minor name & value for future
     if (lcnt > F5) flag[1] = 1;

@@ -11,6 +11,7 @@
 
 #include <cassert>
 #include <fstream>
+#include <locale>
 #include <map>
 #include <stdexcept>
 
@@ -940,6 +941,7 @@ KktModel::run_mip(Real time_limit)
               ::beers::util::beers_env_value("BEERS_WRITE_SOL"))
           {
             std::ofstream out(sp);
+            out.imbue(std::locale::classic());
             // Full precision: default 6 digits leaves ~1e-5 residuals
             // that get the solution rejected when re-loaded as a MIP
             // start.

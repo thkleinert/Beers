@@ -18,41 +18,11 @@
 #include <locale>
 #include <iomanip>
 #include <cmath>
-#include <clocale>
 #include <cstdio>
 #include <cstdlib>
-#if defined(_WIN32)
-#include <locale.h>
-#define BEERS_HAVE_STRTOD_L 1
-#elif defined(__APPLE__) || defined(__FreeBSD__)
-#include <xlocale.h>
-#define BEERS_HAVE_STRTOD_L 1
-#elif defined(__GLIBC__)
-#define BEERS_HAVE_STRTOD_L 1
-#endif
 
+#include "util/ClassicLocale.h"
 #include "util/stringutil.h"
-
-namespace {
-// The value atof gives for the text in the classic "C" locale, whatever
-// locale the program has set: strtod with a "C" locale object, so a
-// decimal point is a point under a comma-decimal locale too.  Where the C
-// library has no strtod_l, or the "C" locale object cannot be made, the
-// text is read with plain strtod: the reading then follows the program's
-// C locale.
-double classicAtof(const char* text) {
-#if defined(_WIN32)
-  static const _locale_t c_locale = _create_locale(LC_NUMERIC, "C");
-  if (c_locale != nullptr) return _strtod_l(text, nullptr, c_locale);
-#elif defined(BEERS_HAVE_STRTOD_L)
-  static const locale_t c_locale =
-      newlocale(LC_NUMERIC_MASK, "C", static_cast<locale_t>(0));
-  if (c_locale != static_cast<locale_t>(0))
-    return strtod_l(text, nullptr, c_locale);
-#endif
-  return std::strtod(text, nullptr);
-}
-}  // namespace
 
 void highsOpenLogFile(HighsLogOptions& log_options,
                       std::vector<OptionRecord*>& option_records,
