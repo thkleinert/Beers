@@ -337,7 +337,7 @@ assert "bilevel_complementarity_branching_policy=" not in quiet, quiet
 # An option name the options do not know stops the run with the error of
 # an unknown name, also where the name is the bilevel_ option's with mip_.
 for bad_setting in ("mip_complementarity_branching_rule=1",
-                    "mip_max_tree_memory=1"):
+                    "mip_" + "max_tree_memory=1"):
     bad = run(["-o", bad_setting], code=1)
     assert ("Error: option: unknown option name or invalid value in '" +
             bad_setting + "'.") in bad, bad
