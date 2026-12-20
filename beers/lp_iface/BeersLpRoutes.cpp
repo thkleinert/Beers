@@ -478,8 +478,8 @@ BeersLpRoutes::Outcome BeersLpRoutes::solve(const LpSolveRequest& request,
       lpRouteTallyRefused(clean_class, rule);
       clean_->markCold();
     } else if (clean_->solve(request, native_work_stop,
-                             effective_iteration_limit, method, result,
-                             charged)) {
+                             effective_iteration_limit, method, whole_start,
+                             result, charged)) {
       if (charged != 0) host_.chargeEngine(charged);
       result.seconds = std::chrono::duration<double>(
                            std::chrono::steady_clock::now() - whole_start)
