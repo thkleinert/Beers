@@ -768,6 +768,7 @@ libbeers with its headers, CMake package and pkg-config files, and the \
 licence, notice and documentation files")
 if(BUILD_SHARED_LIBS)
   # The executable loads the shared libbeers of the libs component.
+  string(APPEND CPACK_COMPONENT_CLI_DESCRIPTION "; needs the libs component")
   set(CPACK_COMPONENT_CLI_DEPENDS libs)
 endif()
 

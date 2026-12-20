@@ -79,6 +79,15 @@ cmake --build build --parallel
 cmake --install build
 ```
 
+The install has two components: `cli` (the `beers` executable) and `libs`
+(libbeers, its headers, the CMake package and `beers.pc`); each carries the
+documentation and the licence and notice files. One component is installed
+with `cmake --install build --component cli` (or `libs`), and
+`cpack -G TGZ -D CPACK_ARCHIVE_COMPONENT_INSTALL=ON` packages them one
+archive each. The executable finds the shared libbeers through its RUNPATH
+`$ORIGIN:$ORIGIN/../lib`, so install `cli` together with `libs` unless the
+build is static (a static build gives a self-contained `cli`).
+
 ## Windows
 
 By default, CMake builds the debug version of the binaries. These are generated in a directory `Debug`. To build a release version, add the option `--config Release`
