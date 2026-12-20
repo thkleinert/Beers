@@ -2,6 +2,14 @@
 
 Code keeps the contracts; this file keeps the why.
 
+The file runs in this order: the contract (what repeats exactly, and when);
+the solve's own work W, which the heuristic ledger reads; why budgets are
+work and not wall, and how work is measured (ticks, PADM's scan term, the
+engine's charge); the auxiliary LPs' stops and their clock; PADM's work
+measure and its per-solve clamps at the nodes and at the root; and the
+controls and tests that guard all of it. Where a part has known gaps,
+they close it.
+
 ## Current contract
 
 Budget units and execution scheduling are independent. `BEERS_DETERMINISTIC=1`
@@ -78,8 +86,7 @@ a read of W sums a handful of doubles (`BranchAndBoundData::solveWork`,
 account, so an LP is in W only where its owner attaches it; the LP copies of
 the heuristics never are.
 
-**Inventory of the booked work** (by file and function; line numbers
-drift):
+**Inventory of the booked work** (by file and function):
 
 | Work | Where it is booked | Unit | Deterministic at `-j 1` | In W |
 |---|---|---|---|---|
@@ -298,65 +305,60 @@ line saying so.
 
 Heuristic effort budgeted in wall clock -- allowances measured in seconds
 and per-run deadlines checked against steady_clock -- makes the whole solve
-irreproducible, because machine speed decides how often a heuristic runs and how much it does per
-run, and every such run can move the incumbent and re-shape the tree.
-Deterministic mode keeps all of those budgets and constants but denominates
-them in WORK rather than time.
+irreproducible: machine speed decides how often a heuristic runs and how much
+it does per run, every such run can move the incumbent, and the tree diverges
+from there. With ASLR disabled, a pinned CPU and an idle machine, 2AP05-1 in
+wall mode explores 2-3 distinct trees; without the node PADM heuristic it is
+bit-reproducible. Deterministic mode keeps all of those budgets and constants
+but denominates them in WORK rather than time: cumulative simplex work,
+`HighsCallbackOutput::synthetic_ticks` (HFactor's count_pivot\*20 +
+count_entry\*10), converted to second-equivalents so every constant keeps its
+meaning. Deterministic mode is the default; on the benchmark set (`-t 300`,
+`-j 1`) it changes no instance's solved status against wall mode and costs
+no time.
 
 ## Unit choice measurement: ticks vs LP iterations
 
-Unit choice is measured, not assumed. Over 8 instances spanning 100..1800
-rows the candidate units tracked wall time as:
+Work, not iteration count, because per-iteration cost varies hugely with
+model size. Over 8 instances spanning 100..1800 rows the candidate units
+tracked wall time as:
 
     LP iterations / s    max/min 39.5x   (CV 0.65)
     synthetic ticks / s  max/min  3.0x   (CV 0.40)
 
-so ticks (HFactor's count_pivot\*20 + count_entry\*10, i.e. work rather than
-events) are about 13x the better proxy. A raw iteration count fails because
-a 1800-row LP grinds through iterations ~35x slower than a 100-row one. The
-residual 3x spread is a documented tolerance: a budget calibrated to T
-seconds lands within roughly that factor of T.
+so ticks are about 13x the better proxy: a 1800-row LP grinds through
+iterations ~35x slower than a 100-row one. The residual 3x spread is a
+documented tolerance: a budget calibrated to T seconds lands within roughly
+that factor of T across model classes. A flat nominal charge per run instead
+of measured work (1 s per node-PADM run, whose real cost is ~5e-4 s) drains a
+budget after a handful of runs and changes the search far more than the
+nondeterminism it removes.
 
-## BEERS_DETERMINISTIC default-flip measurement
+## Calibration is per machine
 
-Deterministic mode is the default.  Measured on the full curated set (434
-instances, TL 300, -j 1, four images on a per-instance barrier): the same
-binary with the flag toggled solved 250 instances either way -- none gained,
-none lost -- at -0.7% geomean time and -0.3% geomean nodes in deterministic
-mode. So reproducibility here is free, not a trade.
-
-KNOWN LIMITATION: the conversion constants are calibrated on the machine
-that measured them. A budget is a fixed amount of WORK, so on slower
-hardware it takes proportionally more wall clock -- i.e. a larger share of a
-wall-clock time limit than it was tuned for. No per-budget wall cap exists:
-a truncate-only one (that may shorten a budget but never extend it, leaving
-runs reproducible wherever it does not bite) would change behaviour on the
-reference machine too and needs its own validation. The wall-clock caps
-that do sit on top of the work budgets are the global `-t` deadline and
-PADM's hard wall stop (next section).
+The conversion constants are calibrated on the machine that measured them.
+A budget is a fixed amount of WORK, so on slower hardware it takes
+proportionally more wall clock -- a larger share of a wall-clock time limit
+than it was tuned for. No per-budget wall cap exists: a truncate-only one
+(that may shorten a budget but never extend it, leaving runs reproducible
+wherever it does not bite) would change behaviour on the reference machine
+too and needs its own validation. The wall-clock caps that do sit on top of
+the work budgets are the global `-t` deadline and PADM's hard wall stop
+(next section).
 
 ## PADM's hard wall stop
 
 PADM's wall-clock limit is a hard stop, checked whether or not a tick budget
 is set (`DefaultTerminator::terminate`, `beers/padm/padm_heuristic.h`): it is
-the deadline of the solve the heuristic runs inside.  As the `else` branch
-of the tick check, a tick budget would disable it and PADM could run
-unbounded in wall time (the tick<->seconds constants are calibrated on one
-machine, see util/det_effort.hpp, so a tick budget systematically overshoots
-wall time wherever that calibration is optimistic). Two failures came from
-that form:
-
-- neos-3754224-navua_0_100 reported "Time limit reached" at Timing 396.63
-  against -t 300 and was SIGKILLed by the benchmark harness's time-limit +
-  120s grace;
-- neos-3754480-nidda_0_100 threw out of the node heuristic -- ticks remained
-  while the wall budget was spent, so the loop ran on and handed solve_1st a
-  ~0 time limit, which HiGHS aborts at iteration 0 with model status kNotset
-  => HighsStatus::kError.
-
-The stop is truncate-only: it may only SHORTEN a budget, so runs stay
-reproducible wherever it does not bite, and where it does bite the
-alternative is violating the caller's time limit.
+the deadline of the solve the heuristic runs inside. If a tick budget
+disabled it, PADM could run unbounded in wall time wherever the tick
+calibration (`util/det_effort.hpp`) is optimistic: a run then overshoots the
+caller's `-t` (neos-3754224-navua_0_100 reports "Time limit reached" at
+396.63 s against `-t 300`), or hands a block solve a time limit of about 0,
+which aborts at iteration 0 (neos-3754480-nidda_0_100). The stop is
+truncate-only: it may only SHORTEN a budget, so runs stay reproducible
+wherever it does not bite, and where it does bite the alternative is
+violating the caller's time limit.
 
 ## Why deterministic mode replaces (not drops) the node-PADM time limit
 
@@ -390,24 +392,11 @@ At the policy rate (`det_ticks_per_sec()` = 2.1e8) the scan-bound nw04 block cos
 
 A per-iteration floor instead of the scan term, max(factor work, iterations x 0.5 x nnz(A)), overcharges ordinary blocks (sprint02's 211k-nonzero 1st block: 5.75e8 charged against 3.4e8 wall-equivalent); see measured_negatives.md and "PADM work measure" below.
 
-## Flat nominal charge per node-PADM run: dead end
-
-A flat nominal charge per node-PADM run is badly wrong: real node-PADM runs cost ~5e-4 s, so charging 1 s each drained the 15 s pool after a handful of runs (6 runs instead of 10) and changed the search far more than the nondeterminism it was meant to remove. ticks_used() is measured, proportional to real cost, and reproducible.
-
-## Deterministic effort accounting rationale
-
-In wall mode node-heuristic admission is driven by the wall clock, which makes the whole solve irreproducible: how often a heuristic gets to run depends on machine speed, each run can change the incumbent, and the tree diverges from there. Measured: with ASLR disabled, a pinned CPU and an idle machine, 2AP05-1 still explored 2-3 distinct trees; disabling the node PADM heuristic made it bit-reproducible.
-
-In deterministic mode the same budgets are driven by cumulative simplex WORK -- HighsCallbackOutput::synthetic_ticks, i.e. HFactor's count_pivot*20 + count_entry*10 -- converted to second-equivalents so every existing constant keeps its meaning. Work, not iteration count, because per-iteration cost varies hugely with model size. Measured over 8 instances spanning 100..1800 rows:
-
-    LP iterations/s   max/min 39.5x   (CV 0.65)
-    synthetic ticks/s max/min  3.0x   (CV 0.40)
-
-so ticks track wall time about 13x better. The residual 3x is a documented tolerance, not exactness: a budget calibrated to T seconds is T within roughly that factor across model classes.
+## The engine's charge
 
 With the independent engine as the simplex solver (the default, `bilevel_simplex_solver=beers-lp`; `bilevel_simplex_solver=highs` selects the built-in HiGHS simplex instead) the pair-tree node LPs are solved by the own engine (`beers_lp.md`), which adds its own work to the same clock in native tick units. Over 13 recorded node-LP traces the engine's charge is 0.46-2.43 of native's ticks on the same records. Native's tick counts only update (eta) work and hyper-sparse reach, so it is no exact work measure either: over those traces native ticks per native second range 18x (cap6000 3.6e7/s .. OR30 6.6e8/s). A charge of iterations x native ticks per iteration of the adapter's own native solves measured 0.03-1.3 and left node PADM unclamped on neos-1337307_0_100.
 
-**Wall calibration of the engine's charge.** On the same tree and box the clamped charge ran 1.03-2.41x native's ticks per wall second on the λ-probe's 13 cells (median 1.70; 0.70 pg5_34_50_50 .. 3.86 h80x6320d, whose tick floor bound on 99 % of its charges, 17.6 cap6000 whose native node LPs run at 1.1e7 ticks/s): the work units match native's ticks per iteration, but the engine runs those iterations 1.3-2.1x faster. The charge is scaled by the constant `kBeersLpTickScale` (0.59 = 1 / 1.70, `lp_iface/BeersLpEditLog.h`) after the clamp, so one engine tick costs about the wall of one native tick on the median tree (OR and general30 cells 0.95-1.06x after the scale). The residual per-family spread is native's: no deterministic engine counter (the work-unit parts, PRICE entries, BFRT flips, refactor fill, solves, iterations, m x iterations, (m + n) x solves, subsets of up to four) predicts native's per-cell rate (leave-one-out 6.1x over 28 cells), so the factor is one constant. Native routes are unchanged by construction (engine off: identical trees). The λ-cleanup lane's charge (same work units, no clamp) stays unscaled: against the cleanup lane switched off on the same binary its rate is 0.72-1.01x native's on the OR30x100 / sento1 / OR30x250 / nursesched trees and 1.27-1.70x on cmflsp50 / air05-0.5 / co-100 (geomean 1.03 over 10 cells), because there the work units cover only 0.26-0.52 of native's ticks per iteration, which cancels the lane's 2.8-3.4x per-iteration speed; the scale would move six of the ten cells to 0.4-0.6x.
+**Wall calibration of the engine's charge.** On the same tree and box the engine's charge, measured with a floor and a cap it does not have (next paragraph), ran 1.03-2.41x native's ticks per wall second on the λ-probe's 13 cells (median 1.70; 0.70 pg5_34_50_50 .. 3.86 h80x6320d, whose tick floor bound on 99 % of its charges, 17.6 cap6000 whose native node LPs run at 1.1e7 ticks/s): the work units match native's ticks per iteration, but the engine runs those iterations 1.3-2.1x faster. The charge is scaled by the constant `kBeersLpTickScale` (0.59 = 1 / 1.70, `lp_iface/BeersLpEditLog.h`; `BeersLpRoute::chargeWork`), so one engine tick costs about the wall of one native tick on the median tree (OR and general30 cells 0.95-1.06x after the scale). The residual per-family spread is native's: no deterministic engine counter (the work-unit parts, PRICE entries, BFRT flips, refactor fill, solves, iterations, m x iterations, (m + n) x solves, subsets of up to four) predicts native's per-cell rate (leave-one-out 6.1x over 28 cells), so the factor is one constant. Native routes are unchanged by construction (engine off: identical trees). The λ-cleanup lane's charge (same work units) stays unscaled: against the cleanup lane switched off on the same binary its rate is 0.72-1.01x native's on the OR30x100 / sento1 / OR30x250 / nursesched trees and 1.27-1.70x on cmflsp50 / air05-0.5 / co-100 (geomean 1.03 over 10 cells), because there the work units cover only 0.26-0.52 of native's ticks per iteration, which cancels the lane's 2.8-3.4x per-iteration speed; the scale would move six of the ten cells to 0.4-0.6x.
 
 **Tick-clock floor and cap.** The engine charge has no floor: a floor of 0.7 x the adapter's native ticks per iteration held h80x6320d at 2.29x native's ticks per wall second (1.14x without it; panel B&B 0.999 over 20 cells, trees identical on 19). Nor has it a cap: the charge is the engine's iteration work times `kBeersLpTickScale` (0.59) and nothing else (`BeersLpRoute::chargeWork`). Without a cap co-100 / supportcase6 run 1.85x / 3.39x native's ticks per wall second, and dropping the cap was neutral in B&B (0.997, no tick budget binds on those trees; measured_negatives.md, "Engine tick clock: no clamp, a native PRICE term, a charged cleanup lane"). cap6000-0.9 runs at 12x: its native node LPs take 206 us per LP at 1.41 iterations per LP, per-call overhead that native's clock does not count, and its PRICE / CHUZC / CHUZR entries (`cumulativeScanWork`, 10127 per iteration) cover about 16 s of native's 194 s node-LP wall at PADM's 1.23 ns per entry; adding them to the native clock at PADM's weight 0.25 would bring cap6000 only to 4.2x and lower every other cell's engine / native rate (geomean 0.996 -> 0.868 over 28 cells, OFF arm's ticks 2.6x on cap6000 itself), so the native clock does not count them. The λ-cleanup lane's charge counts iteration classes only, unscaled; charging its flip / other / install solves with the scale would move it to 0.81x.
 
@@ -1086,3 +1075,26 @@ the confirming alternation"). The decision compares the 1st block's costs exactl
 the 2nd block's point and the penalty, never a clock, so it is deterministic. A counted
 confirmation solves nothing and charges no work: every budget the run reads is reached later or
 not at all, which is how trees can change.
+
+# Controls and tests
+
+| Control | Effect |
+|---|---|
+| `BEERS_DETERMINISTIC` | `1` (default): work budgets at every thread count; `0`: wall budgets |
+| `BEERS_TICKS_PER_SEC` | the policy conversion of a nominal budget into work units (2.1e8) |
+| `BEERS_PADM_PROBE` | the root PADM probe fraction of the PADM cap (0.4) |
+| `BEERS_PADM_SUBSOLVE_TRACE` | one `[padm-sub]` line per PADM LP block solve ("PADM work measure") |
+
+Their full rows are in [solver_options.md](solver_options.md). The ctest
+cases that guard this file's statements:
+
+| Case | What it checks |
+|---|---|
+| `beers_unit_solve_work`, `beers_work_report` | the booking of W, its report rows, two `-j 1` runs printing the same W, the worker parts at `-j 2` ("The solve's own work") |
+| `beers_heuristic_ledger_time_limits` | a solved tree does not depend on `-t` while no grant reaches the deadline clamp |
+| `beers_aux_lp_work` | the auxiliary-LP clock: presolve, postsolve and scans booked on a marked instance, a work stop inside the presolve |
+| `beers_dvs_nopoint_repro` | the no-point DVS fallback repeats exactly |
+| `beers_padm_work_measure`, `beers_padm_scan_work`, `beers_padm_work_wall` | PADM's work measure, its scan term and wall mode |
+| `beers_node_padm_work_budget`, `beers_node_padm_load_independent` | the node-PADM clamp, and a node-PADM run that does not depend on machine load |
+| `beers_padm_root_work_budget` | the root-PADM clamp |
+| `LpIfaceIpxWorkBooked` | an IPX solve books the same non-zero work in two runs |
