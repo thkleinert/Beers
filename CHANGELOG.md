@@ -1475,10 +1475,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - An LP answer with a NaN or an infinity in a vector its consumers read
   is refused where the branch-and-bound layer takes it in: the node LP
   takes the error path of a failed solve (its vectors read as zeros), the
-  λ-cleanup keeps the raw values and the face lane counts a failed solve;
-  `-V` prints `Refused LP answers` when there is one. The violated-pair
-  scans of the separation trigger and the complementarity cuts use the
-  shared both-sides-positive verdict.
+  λ-cleanup keeps the raw values, the face lane and the two repair LPs
+  count a failed solve, and a Farkas proof that is not finite is dropped;
+  `-V` prints `Refused LP answers` when there is one. The incumbent store
+  refuses a point whose objective is not finite. The violated-pair scans
+  of the separation trigger and the complementarity cuts use the shared
+  both-sides-positive verdict.
 - Component installs and component packages are complete: every install
   rule names its component (`cli`: the `beers` executable; `libs`:
   libbeers with its soname link and namelink, the headers, the CMake

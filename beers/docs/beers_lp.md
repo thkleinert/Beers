@@ -1644,10 +1644,15 @@ carries the cleanup hint and `kLpHintFaceLp`.
 - An answer of any simplex or interior point solve that holds a NaN or an
   infinity in a vector its consumers read is refused where the
   branch-and-bound layer takes it in, the same way: the node LP
-  (`LpRelaxation::run`, every vector its validity flags offer) takes the
-  error path above with its vectors reading as zeros, the λ-cleanup keeps
-  the raw values and the face lane counts a failed solve, and `-V` prints
-  the number of refused answers as `Refused LP answers` when there is one.
+  (`LpRelaxation::run`, every vector its validity flags offer, for the
+  statuses whose vectors are read: optimal, unknown, objective cutoff,
+  unbounded) takes the error path above with its vectors reading as zeros,
+  the λ-cleanup keeps the raw values, the face lane counts a failed solve,
+  and the certification repair LP and the λ-cleanup's dual repair count a
+  failed repair. A Farkas proof whose right-hand side or coefficients are
+  not finite is no proof. `-V` prints the number of refused answers as
+  `Refused LP answers` when there is one. The incumbent store takes no
+  point whose objective is not finite.
 - Finite simplex iteration limits are honoured: a finite request overrides
   the sticky configured limit (tree LPs normally carry one of 10000 or
   more); interrupts and wall limits are checked during preparation and
@@ -2382,6 +2387,11 @@ through a pivot small only in the scaled LP (M answered)`, and after the
 <it> it` row and, when the engine solved in a solver object, `engine
 simplex in solver objects: <solves> solves (<n> unanswered), <it> it,
 <installs> basis installs`.)
+
+The same tally counts the LP answers refused for a NaN or an infinity in a
+vector their readers take (section 4.6); under `-V` the solving report
+prints the count as `Refused LP answers  N (non-finite value)` after
+`Synthetic ticks`, on every bilevel run, and only when N is above zero.
 
 Per class (`tree`, `probe`, `cleanup`, `face`, `root`, `mip`, `dive`; the root row is the
 root LP's re-solves, the dive row the heuristic searches' node LPs,
