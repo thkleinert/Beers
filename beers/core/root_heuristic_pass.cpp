@@ -368,8 +368,9 @@ namespace beers
       // -j >= 2, both at -j >= 3.  The chain is lane 0: the lanes never
       // write its state, and its engines and their order are unchanged
       // (what the lanes can still move is listed in the design record).
-      // The lanes join after the chain's seeded DVS and are appended
-      // to `cands` after the chain's candidates, in this fixed order, so
+      // The lanes join before the chain's seeded DVS; their candidates are
+      // appended to `cands` after its first walk, after the chain's
+      // candidates, in this fixed order, so
       // inject_best's stable sort hands an objective tie to the chain,
       // then to the first lane.  Budget: each lane is admitted by the
       // heuristic ledger at its launch (its account left as its cap, plus
@@ -733,7 +734,8 @@ namespace beers
 
       // Join the PADM lanes, in fixed lane order whatever their finish
       // order (the table rows and BEERS_HEUR_ATTR list them that way),
-      // after the chain's own seeded DVS.
+      // before the chain's own seeded DVS, which appends the joined
+      // candidates after its first walk.
       void
       RootHeuristicPass::join_padm_lanes()
       {

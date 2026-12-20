@@ -584,10 +584,12 @@ namespace beers
               {
                 // The failed attempt poisoned the instance (re-solving on it
                 // reproduces the stall or hits numerical trouble), so rebuild
-                // the problem outright; the rescue gets the FULL original
-                // cap, clamped against the remaining B&B budget.  On the
-                // persistent instance the rebuild also hands node-level PADM
-                // a clean instance.  (measured dead ends: docs/heuristics.md)
+                // the problem outright; in wall mode the serial rescue gets
+                // the FULL original cap, clamped against the remaining B&B
+                // budget.  On the persistent instance the rebuild also hands
+                // node-level PADM a clean instance.  (measured dead ends:
+                // docs/measured_negatives.md, "Root heuristics: variants not
+                // kept")
                 const Real elapsed = since(t0);
                 // A lane (clamp_every) has ONE tick budget: the rescue gets
                 // what the first attempt left of it, in ticks, so whether

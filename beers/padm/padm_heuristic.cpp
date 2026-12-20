@@ -240,7 +240,8 @@ PadmHeuristic::resume(const Parameters& parameters)
 	    //    (a node bound fixing, a heuristic-only cut) silently invalidates
 	    //    this bound;
 	    // 3. a cut is actually in force (improvement_rounds_ > 0).
-	    // (full argument + fire-rate measurement: docs/heuristics.md)
+	    // (full argument: docs/heuristics.md, "PADM improvement rounds do
+	    // not localize")
 	    if (status_code_ == StatusCode::INFEASIBILITY_DETECTED
 	    	&& infeasible_from_1st_
 	    	&& improvement_rounds_ > Count(0))
@@ -515,7 +516,8 @@ PadmHeuristic::begin_improvement_round()
 	// one (set_external_incumbent).  No localization layer (relative x
 	// box / fixed complementarity pattern): measured no-op-or-loss, and
 	// without one the eps-optimality certificate is unconditional.
-	// (measurements + rationale: docs/heuristics.md, "PADM improvement")
+	// (rationale: docs/heuristics.md, "PADM improvement"; measurements:
+	// docs/measured_negatives.md, "Root heuristics: variants not kept")
 	Real cut_base = best_upper_bound_;
 	if (external_incumbent_ < cut_base)
 	  cut_base = external_incumbent_;

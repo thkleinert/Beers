@@ -60,7 +60,7 @@ public:
     hb::HeuristicSchedule s;
     s.call_points = hb::HeuristicCallPoint::kRoot | hb::HeuristicCallPoint::kNode;
     s.root_slot = hb::RootSlot::kLast;  // after the built-ins
-    s.time_cap = 2.0;                   // wall seconds per call
+    s.time_cap = 2.0;                   // budget seconds per call
     s.source_letter = 'K';
     s.node_freq = 4;                    // every 4th published node point
     return s;
