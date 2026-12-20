@@ -334,13 +334,17 @@ foreach(_quadratic quadratic_objective quadratic_qmatrix quadratic_qsection)
                      "the instance has a quadratic objective, and Beers solves linear bilevel problems only")
 endforeach()
 
-# The installed package: install this build into a fresh prefix, check
-# that the licence and notice files are installed (BEERS_INSTALLED_NOTICES
-# of the top-level CMakeLists.txt) and that every include of an installed
-# header resolves in the install tree, and build and run the example
-# against it through find_package(beers) (check_install_consumer.cmake).
+# The installed package: install this build into a fresh prefix and each
+# install component (BEERS_INSTALL_COMPONENTS) into a prefix of its own,
+# check that the components together hold exactly the full install and
+# that each of them holds the licence and notice files
+# (BEERS_INSTALLED_NOTICES of the top-level CMakeLists.txt), check that
+# every include of an installed header resolves in the libs prefix, and
+# build and run the example against the libs prefix through
+# find_package(beers) (check_install_consumer.cmake).
 list(JOIN BEERS_INSTALLED_NOTICES "," _beers_installed_notices)
 list(JOIN BEERS_TEST_ONLY_LICENCES "," _beers_test_only_licences)
+list(JOIN BEERS_INSTALL_COMPONENTS "," _beers_install_components)
 beers_test(NAME beers_install_consumer
            COMMAND ${CMAKE_COMMAND}
              "-DBUILD_DIR=${PROJECT_BINARY_DIR}"
@@ -353,6 +357,7 @@ beers_test(NAME beers_install_consumer
              "-DDOC_DIR=${CMAKE_INSTALL_DOCDIR}"
              "-DNOTICES=${_beers_installed_notices}"
              "-DTEST_ONLY_LICENCES=${_beers_test_only_licences}"
+             "-DCOMPONENTS=${_beers_install_components}"
              -P "${CMAKE_CURRENT_SOURCE_DIR}/check_install_consumer.cmake"
   TIMEOUT 600)
 
