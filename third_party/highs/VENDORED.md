@@ -278,6 +278,21 @@ HiGHS origin a file defines under a Beers name.
 | 1.15.1 | `highs/mip/HighsSearch.h` | `beers/bnb/NodeSearch.h` | `HighsSearch` -> `NodeSearch` | whole file |
 | 1.15.1 | `highs/mip/HighsSeparation.cpp` | `beers/bnb/CutSeparation.cpp` | `HighsSeparation` -> `CutSeparation` | whole file |
 | 1.15.1 | `highs/mip/HighsSeparation.h` | `beers/bnb/CutSeparation.h` | `HighsSeparation` -> `CutSeparation` | whole file |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveAggregator.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveColStuffing.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveDependent.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveDominatedCols.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveDualFixing.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveEnumeration.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveImpliedBounds.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveImpliedInts.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveMatrix.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveParallelRowsAndCols.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveProbing.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveRowColReductions.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveSparsify.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveStrengthenIneq.cpp` |  | portions |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/PresolveVarBounds.cpp` |  | portions |
 | 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/Presolver.cpp` | `HPresolve` -> `Presolver` | whole file |
 | 1.15.1 | `highs/presolve/HPresolve.h` | `beers/presolve/Presolver.h` | `HPresolve` -> `Presolver` | whole file |
 | 1.15.1 | `highs/presolve/HighsPostsolveStack.cpp` | `beers/presolve/PostsolveStack.cpp` | `HighsPostsolveStack` -> `PostsolveStack` | whole file |
