@@ -216,8 +216,9 @@ warm solve.  The j = 1 table under Measurements shows the outcome.
 `-j N`; baseline = the solver without the race and without the root
 details above.
 
-**j = 1 outcome** -- objective, dual bound and node count equal on every
-instance measured here (the same outcome, not a byte-identical run; see
+**j = 1 outcome** -- objective and dual bound equal on every instance
+measured here; node count equal on all but opm2-z10-s4_0_100, which runs to
+its limit from a different root vertex (the same outcome, not a byte-identical run; see
 "Root details at every thread count" above):
 
 | instance | nodes without / with | total without / with | note |

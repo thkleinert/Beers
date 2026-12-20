@@ -235,7 +235,8 @@ to one pause interval old (its node may have branched or been pruned since:
 a warm start only).  The pauses come with a buffered worker solution or the
 5 s wall heartbeat, so an asynchronous tree that ends before its first
 pause replays nothing (2AP05-6 at `-j 2`: 207 points deferred, 0
-replayed).  Kept as a known limit.
+replayed).  Kept as a known limit: an earlier replay needs a pause the
+tree does not otherwise take.
 
 Rejected: mapping `BeforeDive` to the node call point at the pause.  There
 is no node LP point at a pause (the master LP holds worker 0's last
@@ -525,7 +526,8 @@ subtree's local dual or complementarity proofs into the global domain.  The
 wrong-optimal result once cited for that is `3ebda5916e`, a SERIAL bug
 (dual proofs built under node-local row pins pooled globally), guarded by
 `rowBoundsLocallyModified`.  Nodes move between workers through the global
-queue at every barrier.  The real requirement for any transfer is that
+queue at every barrier, safely, because `resetGlobalDomain` first makes
+every worker's global-domain copy identical (`TreeSearchDriver::run`).  The real requirement for any transfer is that
 every fact in every worker's global-domain copy is globally cutoff-valid;
 then two copies that differ decode a moved node into a subproblem that is
 larger or smaller by a region containing no improving solution -- wasted
@@ -539,7 +541,8 @@ stays serial (one worker, full plunges) until the frontier gate arms ("The
 asynchronous loop" above: 8 open nodes per thread; `TreeSearchDriver::
 parallelArmed`).  Deferral is a pair-model tuning: the barrier loop of a
 model without pairs ramps at once, as upstream.  Both loops plunge 100
-nodes (`TreeSearchDriver::run`).
+nodes (the barrier loop in `TreeSearchDriver::run`, the asynchronous one
+by `async_plunge` in `AsyncTreeSearch.cpp`).
 
 ## Why pair models leave the barrier loop: its measured cost structure
 
