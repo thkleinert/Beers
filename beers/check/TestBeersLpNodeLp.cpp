@@ -1681,7 +1681,7 @@ void neutralRoutes() {
 // columns replaced by logicals), and the next solve is the engine's again.
 // Random LPs, every other one degenerate (most costs zero, equality rows,
 // duplicated columns), sequences of mixed edits with bound edits, basis
-// restores and cutoffs.  Every answer is compared with the built-in solver
+// restores and cutoffs.  Every answer is compared with the HiGHS simplex
 // through the neutral interface (compareSparse) and, when the engine
 // answered, with a cold engine solve of the edited model.
 void freshCompare(BeersLpKernel& kernel,const std::string& label) {

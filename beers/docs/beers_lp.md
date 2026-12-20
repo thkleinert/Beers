@@ -14,15 +14,15 @@ per-solve recipe `BeersObjectLp`, and every request of it goes through
 of the run (the simplex clean-up after an interior point solve, the solves
 inside the object's presolve flow, sub-MIPs, auxiliary objects), is
 answered by the engine as the object's own simplex solver, or left
-unanswered; no solve enters the built-in simplex. The engine is the
+unanswered; no solve enters the HiGHS simplex. The engine is the
 default simplex solver (`bilevel_simplex_solver=beers-lp`;
 `bilevel_simplex_solver=highs` builds every LP without a class and the
-built-in simplex in every object). In this document "solver object's own
+HiGHS simplex in every object). In this document "solver object's own
 solve" is the object's own solve, which the routes leave a request to. The
 routes block's row `engine simplex in solver objects` counts the object's own
 engine solves.
 
-The built-in simplex of the tree is untuned HiGHS 1.15.1
+The HiGHS simplex of the tree is untuned HiGHS 1.15.1
 ([untuned_lp_side.md](untuned_lp_side.md)). A change of the size of a tallied object moves memory-bound runs (ic97 seed
 0), since the memory tally counts `sizeof` of the objects. The split of the
 adapter and the engine into their units keeps every tree on 60 cells; with
@@ -96,7 +96,7 @@ Rules of the layering:
   other non-neutral `lp_iface` units use are those of
   `lp_iface/BeersHighsConversions.h`. The object LP's set-up sets their class where the option
   `bilevel_simplex_solver` is `beers-lp` (the default; `--simplex highs`
-  selects the built-in HiGHS simplex instead).
+  selects the HiGHS simplex instead).
 - The routes do not have the object repair a basis their
   engine state produced. Such a basis (`engineBasisForHost`: the
   carried basis after a column or coefficient event, the postsolved basis
@@ -1334,7 +1334,7 @@ Off, the block is the solver object alone and no request carries the hint.
 - **MIP start of a MIP block.** The previous solve's point seeds the next
   MIP solve. When an edit made it infeasible while its discrete values stay
   integral, the solver object would complete it by an LP over the
-  continuous columns with the discrete ones fixed, on the built-in simplex
+  continuous columns with the discrete ones fixed, on the HiGHS simplex
   inside its own run. With the control on that LP is built here instead
   (`complete_mip_start` in `padm_block.cpp`: `make_lp_from` with the fixed
   model, tally class `padm block`, a cold request with the block's time
@@ -1586,7 +1586,7 @@ carries the cleanup hint and `kLpHintFaceLp`.
 - **No hand-over to the solver object's own solve.** Every probe pass runs on the
   engine route, whatever the LP's size and in either clock mode: the
   engine answers every solve class, and no rule routes a class to the
-  built-in simplex. Two such rules were measured: a size gate (passes on
+  HiGHS simplex. Two such rules were measured: a size gate (passes on
   LPs with at least 500000 nonzeros and 10000 rows run as the native pass:
   square47, co-100, s250r10, supportcase6, nursesched-medium-hint03 probe
   0.69-1.10 of the engine's, every gated instance time-limited either way)
@@ -1686,7 +1686,7 @@ carries the cleanup hint and `kLpHintFaceLp`.
   block. They act only inside the step, so trees without a solve that
   reaches it are unchanged. On the 32 instances whose integer-tree, tree,
   probe and root solves the chain without these resorts left to the
-  built-in solver (434 campaigns, 300 s, seed 0), those solves fall from
+  HiGHS simplex (434 campaigns, 300 s, seed 0), those solves fall from
   330 to 83, and
   from 271 to 10 without enigma-0.900000 `-r lp-lp`, whose remaining ones
   are cleanup-lane LPs the certified rule leaves unproven (section 4.7).
@@ -1827,7 +1827,7 @@ b_j the bound each z_j pairs with,
     t in the leaving row's; read in original units the same vector has
     R = 1e6 against tolP / u = 9e8 and is refused, but so is the
     infeasible enigma-0.500000 seed 7 node LP above (R = 1.4e8 against
-    9e9; 1.4e11 against 7.2e10 scaled), which the built-in simplex
+    9e9; 1.4e11 against 7.2e10 scaled), which the HiGHS simplex
     calls infeasible as well. The radius alone does not tell the two
     apart, so (4) stays; the restart answers the feasible LP Optimal
     before the claim is reached.
@@ -2370,7 +2370,7 @@ count and `<s>` for seconds:
                      bootstrap: <n> loads, <n> cold starts (<n> from slack), <n> cold restores, <n> drops
                      recovery: <n> solves restarted from the reached basis, <n> from the entry basis, <n> as a standalone solve; <n> through a pivot small only in the scaled LP (<n> answered)
                      standard: <n> solves, <n> it, <s>s
-                     built-in simplex: <n> solves, <n> it
+                     HiGHS simplex: <n> solves, <n> it
                      engine simplex in solver objects: <n> solves (<n> unanswered), <n> it, <n> basis installs
 ```
 
@@ -2428,7 +2428,7 @@ part of the class rows too) and every solve of the solver object's own solve ins
 them on a backend with an engine: unhinted requests such as a block MIP's
 root LP and unshaped ones. LPs a MIP block
 solves on worker threads (wall-clock mode with several threads) are in the
-class rows only. `built-in simplex`: every solve of the built-in simplex
+class rows only. `HiGHS simplex`: every solve of the HiGHS simplex
 in the process during the solve, counted where that solver is entered
 (`solveLp` in `third_party/highs/highs/lp_data/HighsSolve.cpp`), on any solver object: the
 solver object's own solve's solves on a route-carrying LP (requests no route takes;

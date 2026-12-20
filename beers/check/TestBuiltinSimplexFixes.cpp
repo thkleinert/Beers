@@ -3,7 +3,7 @@
 // Available under the MIT License; see the top-level LICENSE.txt.
 // SPDX-License-Identifier: MIT
 
-// Built-in simplex and HFactor fixes (HiGHS #3353, #3352 + #3354),
+// HiGHS simplex and HFactor fixes (HiGHS #3353, #3352 + #3354),
 // run under bilevel_simplex_solver=highs, the simplex the literature preset
 // uses.
 //
@@ -17,7 +17,7 @@
 // got a minimum pivot below the absolute pivot tolerance, so an entry below
 // the tolerance was chosen, deferred as singular, and zeroCol discarded a
 // larger acceptable entry.  On HiGHS's four-column model (presolve
-// off) the built-in simplex ended in a solve error; it is feasible.
+// off) the HiGHS simplex ended in a solve error; it is feasible.
 #include <cmath>
 #include <string>
 

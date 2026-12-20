@@ -28,7 +28,7 @@
    HighsBasis& basis_;
    HighsSolution& solution_;
    HighsInfo& highs_info_;
-+  // The built-in simplex's instance; solves reach it only through
++  // The HiGHS simplex's instance; solves reach it only through
 +  // simplex_
    HEkk& ekk_instance_;
 +  // The object's simplex solver: every simplex solve goes through it

@@ -945,7 +945,7 @@ pending phase 1, a constant Harris tolerance (0.5 tolD) in standalone solves. Me
 kept, all on the standalone (cold) configuration:
 
 - *No cost shift of Harris wrong signs, ramp kept* (0.5 -> 0.99 tolD after each refactor):
-  geometric-mean iterations 0.968 -> 0.932 of the built-in solver's behind the LP presolve,
+  geometric-mean iterations 0.968 -> 0.932 of the HiGHS simplex's behind the LP presolve,
   but ex9 and neos-934278 run to the 120 s limit (105k and 190k iterations against 14k and
   22k). The wrong signs made at 0.99 tolD give negative relaxed ratios once the ramp restarts
   at 0.5: zero steps.
@@ -957,7 +957,7 @@ kept, all on the standalone (cold) configuration:
   shift): neos-933966 63.0k, neos-934278 32.0k, ex9 11.2k iterations; between the variants
   above, not better than the constant 0.5 tolD.
 - *The constant 0.5 tolD tolerance also on slack starts of the node workspace* (not
-  standalone): geometric-mean seconds 0.820 -> 0.838 of the built-in solver's, ex9 still at
+  standalone): geometric-mean seconds 0.820 -> 0.838 of the HiGHS simplex's, ex9 still at
   the limit there (its cause there is not the ramp); not kept.
 - *Exact-to-approximate DSE switch of cold solves*, in the solver with a costly-iteration gate and a
   unit-weight restart. Variants: a work-unit rule (tau FTRAN work above 3x the column and
@@ -1309,7 +1309,7 @@ x 0.59, `kBeersLpTickScale`, beers_lp.md section 4.8). Three variants were measu
   the solver object's simplex; [beers_lp.md, section 4.8](beers_lp.md#48-effort-charge)).
 - **PRICE work on the native clock** (`cumulativeScanWork` x 0.25, PADM's
   weight, added to the adapter's native effort and to the clamp's native
-  rate sample). The native clock is the built-in simplex's
+  rate sample). The native clock is the HiGHS simplex's
   (`bilevel_simplex_solver=highs`); under the default the solver object's
   own solves are charged in the engine's units and count no scan work.
   Motive: cap6000-0.9's engine charge runs 12.2x native's
@@ -1327,7 +1327,7 @@ x 0.59, `kBeersLpTickScale`, beers_lp.md section 4.8). Three variants were measu
   construction (every native tick budget moves, plain MIP included), so the
   native clock stays as it is.
 - **Charging the cleanup lane's uncounted solve classes** (flip solves,
-  `kOther`, installs); native here is the built-in simplex's clock
+  `kOther`, installs); native here is the HiGHS simplex's clock
   (`bilevel_simplex_solver=highs`). They add 0.17-0.36 of the lane's charge in units
   (0.83 plus 0.72 installs on nursesched-medium) and take 6-14 % of its
   wall; the uncounted rest (PRICE, ratio test, updates, edit application)
@@ -1436,7 +1436,7 @@ Forrest-Tomlin U-solve rework below), so they carry no tree.
 ### A cheaper unproven-infeasibility decline path
 
 In the measured build a declined node LP was answered by the solver object's own simplex
-(the built-in one); the solver returns a declined request unanswered
+(the HiGHS simplex); the solver returns a declined request unanswered
 ([beers_lp.md, section 4.6](beers_lp.md#46-decline-the-request-is-returned-unanswered)).
 Under the relaxed Farkas rule (the λ-cleanup lane keeps it; the node lanes claim by the
 absolute rule, below) the engine declined about
@@ -1997,7 +1997,7 @@ hyper-sparse block is billed for work it never does, and the 0.5 itself is above
 measured 0.25-0.31 policy ticks per visited entry. The solver's PADM measure counts the
 entries PRICE, CHUZC and CHUZR visit (HEkk scan work, x 0.25;
 [determinism.md, "PADM block solves: PRICE/CHUZC/CHUZR scan work"](determinism.md#padm-block-solves-pricechuzcchuzr-scan-work))
-on the built-in simplex (`bilevel_simplex_solver=highs`); a block solve the engine answers
+on the HiGHS simplex (`bilevel_simplex_solver=highs`); a block solve the engine answers
 is charged the engine's work ([beers_lp.md, "PADM blocks"](beers_lp.md#padm-blocks)).
 
 **The honest PADM measure costs nw04-0.100000 gap.** Measured with

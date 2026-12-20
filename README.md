@@ -18,7 +18,7 @@ HiGHS's presolve, its MIP framework (domain propagation, cuts, the search infras
 the IPX interior point solver run underneath Beers; they are HiGHS's work, extended for
 complementarity. Beers' own are the bilevel layer in `beers/` (reformulation, bilevel presolve,
 complementarity branching and cuts, heuristics) and Beers LP, its dual simplex, which solves
-every simplex LP by default; the built-in HiGHS simplex is the alternative
+every simplex LP by default; the HiGHS simplex is the alternative
 `bilevel_simplex_solver=highs`, which the literature preset selects.
 
 The build produces the library `libbeers` and the executable `beers`. Beers is not a general

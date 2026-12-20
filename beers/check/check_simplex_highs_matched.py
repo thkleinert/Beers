@@ -6,8 +6,8 @@
 
 """
 CTest helper: the same instance solved with each simplex solver, the Beers LP
-engine (bilevel_simplex_solver=beers-lp, the default) and the built-in HiGHS
-simplex (bilevel_simplex_solver=highs), must end with the same status and
+engine (bilevel_simplex_solver=beers-lp, the default) and the HiGHS simplex
+(bilevel_simplex_solver=highs), must end with the same status and
 objective, and the BEERS-LP arm must have answered node LPs on the engine (BEERS_LP_NODE_LP_REPORT=1, BEERS_LP_NODE_SPARSE status=opt:<k> with
 k > 0).  When
 reference_optima.txt knows the instance under the relaxation, both arms

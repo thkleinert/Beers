@@ -1406,7 +1406,7 @@ LpRelaxation::Status LpRelaxation::run(bool resolve_on_error) {
   // Solve a COLD main-MIP LP that has NO OBJECTIVE with the PRIMAL simplex.
   //
   // WHY.  Presolve absorbs every nonzero cost into the objective offset on some
-  // KKT models (neos-873061: the built-in simplex reports "Initially have 0
+  // KKT models (neos-873061: the HiGHS simplex reports "Initially have 0
   // nonzero costs ( 0%) but perturb as if max cost was 1", and the whole bound
   // 258644.419889 IS the offset).  With c == 0 the LP is a pure FEASIBILITY
   // problem and every primal-feasible basis is optimal.

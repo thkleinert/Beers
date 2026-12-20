@@ -1518,7 +1518,7 @@ namespace
         check(result(out, "bogus") == "Queued", "bogus: queued at the root");
         // The gate's dual repair LP of the rejected point is the engine's
         // (tally row `user duals`): its solves answered, none on the
-        // built-in simplex (the log comparison below keeps that row).
+        // HiGHS simplex (the log comparison below keeps that row).
         const std::string ud = result(out, "user_duals");
         const std::size_t slash = ud.find('/');
         check(slash != std::string::npos
@@ -1526,8 +1526,8 @@ namespace
                 && num(ud.substr(0, slash)) >= 1,
               "bogus: the engine answers the repair LP (" + ud + ")");
         check(std::regex_search(out,
-                                std::regex(R"(\n +built-in simplex: 0 solves, 0 it\n)")),
-              "bogus: no built-in simplex solve");
+                                std::regex(R"(\n +HiGHS simplex: 0 solves, 0 it\n)")),
+              "bogus: no HiGHS simplex solve");
         const std::string ref = beers_test::run_capture(
           "\"" + binary + "\" -i \"" + inst + "\" -t 60 2>&1");
         const std::vector<std::string> a = normalized(ref, true);

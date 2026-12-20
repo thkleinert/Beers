@@ -302,7 +302,7 @@ double lagrangeCheck(const LpModel& md, const std::vector<double>& cl, const std
 }
 
 
-// builtin: the built-in simplex (bilevel_simplex_solver = highs), not the
+// builtin: the HiGHS simplex (bilevel_simplex_solver = highs), not the
 // engine behind the solver object.
 Reference referenceSolve(const LpModel& md, bool builtin) {
   Highs h;

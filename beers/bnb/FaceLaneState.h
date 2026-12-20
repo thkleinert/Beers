@@ -28,7 +28,7 @@ struct FaceLaneState {
   // node-LP engine options, BeersObjectLp::setUpRouted), created on first
   // use and kept across nodes.  Solved under kLpHintBilevelCleanup, so the
   // solver object's resident Beers LP cleanup lane answers it
-  // (bilevel_simplex_solver=beers-lp); the built-in simplex solves it
+  // (bilevel_simplex_solver=beers-lp); the HiGHS simplex solves it
   // otherwise.  No raw solver is involved.
   std::unique_ptr<BeersObjectLp> lp;
   std::vector<LpIndex> edit_index, redit_index;

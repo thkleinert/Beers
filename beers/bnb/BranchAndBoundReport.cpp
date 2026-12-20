@@ -960,8 +960,8 @@ void BranchAndBound::reportLpRoutes(const ReportRows& report) const {
                   (long long)rc.standard_solves,
                   (long long)rc.standard_iterations, rc.standard_us * 1e-6);
     report.cont(line);
-    // Every built-in simplex solve of the run, on any solver object.
-    std::snprintf(line, sizeof(line), "built-in simplex: %lld solves, %lld it",
+    // Every HiGHS simplex solve of the run, on any solver object.
+    std::snprintf(line, sizeof(line), "HiGHS simplex: %lld solves, %lld it",
                   (long long)rc.builtin_simplex_solves,
                   (long long)rc.builtin_simplex_iterations);
     report.cont(line);

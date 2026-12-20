@@ -517,7 +517,7 @@ change the pick on 97-98 % of them; the lane does them at 0.4-0.5x the
 native cost per iteration.  That is why the floor for warm λ-cleanup
 solves is 5000: seed panel air05-0.5 nodes 1.16 with the gap 8.27 -> 7.90 %,
 cmflsp50 nodes 1.33, co-100's overlay incumbent kept on 5 / 5 seeds
-(measured where a solve past the count was finished by the built-in
+(measured where a solve past the count was finished by the HiGHS simplex
 simplex).
 
 In that configuration, on the huge LPs (nursesched-medium, s250r10,

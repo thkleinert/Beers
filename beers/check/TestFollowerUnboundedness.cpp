@@ -59,7 +59,7 @@ void entry(Data& d, int row, int col, double value) {
 }
 
 // Every check runs twice: with the run's default controls (the node-LP
-// engine answers the direction LP) and with the built-in simplex
+// engine answers the direction LP) and with the HiGHS simplex
 // (bilevel_simplex_solver=highs); both must reach the same verdict.
 Result run(const Data& d) {
   beers::util::FeatureControlFields standard;

@@ -1161,7 +1161,7 @@ void testFarkasUndroppedTolerance() {
     if (std::string(name).find("seed4") != std::string::npos)
       check(ds.counters().toleranceMixed > 0, tag + ": no candidate after moving the mass");
     check(referenceSolve(md, true).status == HighsModelStatus::kInfeasible,
-          tag + ": the built-in simplex does not prune");
+          tag + ": the HiGHS simplex does not prune");
     if (r.status != Status::kInfeasible) continue;
     // Independent check of the exported ray w (original units): z = w^T A,
     // long double; infinite-side entries above their rounding bound summed
@@ -1223,11 +1223,11 @@ void testFarkasUndroppedTolerance() {
     const std::string tag = "undropped-tolerance feasible control x_108 >= " + fmt(lower) + ": " +
                             statusName(r.status) + " (" + declineName(r.reason) + ", " + proofName(r.proof) + ")";
     std::cout << tag << '\n';
-    check(ref.status == HighsModelStatus::kOptimal, tag + ": the built-in simplex does not find the control feasible");
+    check(ref.status == HighsModelStatus::kOptimal, tag + ": the HiGHS simplex does not find the control feasible");
     check(r.status != Status::kInfeasible, tag + ": claimed Infeasible");
     if (r.status == Status::kOptimal)
       check(std::fabs(r.objective - ref.objective) <= 1e-6 * std::max(1.0, std::fabs(ref.objective)),
-            tag + ": objective " + fmt(r.objective) + " vs the built-in simplex " + fmt(ref.objective));
+            tag + ": objective " + fmt(r.objective) + " vs the HiGHS simplex " + fmt(ref.objective));
   }
 #endif
 }

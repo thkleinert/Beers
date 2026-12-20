@@ -102,7 +102,7 @@ headers, and some wholly Beers functions in the class's source files. A
 state object per class would only separate code by who wrote it and would
 touch every access site. `Highs::selectSimplexSolver` stays a member of the
 solver object: it builds the simplex solver that `bilevel_simplex_solver`
-selects on the object's built-in simplex instance (`ekk_instance_`), and the
+selects on the object's HiGHS simplex instance (`ekk_instance_`), and the
 test `beers_simplex_interface_access` allows that construction only in the
 solver object's source file.
 

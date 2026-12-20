@@ -17,7 +17,7 @@
 ///
 ///         Cases (ctest beers_unresolved_node_<case>):
 ///           branch  every node with an open pair is reported unsolved, with
-///                   the built-in simplex and with the Beers LP engine.  The
+///                   the HiGHS simplex and with the Beers LP engine.  The
 ///                   search must branch each of them on an open pair and
 ///                   never close one: the node after an unsolved node is its
 ///                   child by one branching on a pair member, no node is

@@ -256,7 +256,7 @@ weish11.dat-50                       mip-lp      595.905882353
 
 # The Optimal values of the beers executable from two builds, at commits
 # 646cb1ea40 and 56f58f647b (-t 3600 -j 1 --seed 0), equal in both, and
-# equal again with presolve off (-p off) and with the built-in simplex
+# equal again with presolve off (-p off) and with the HiGHS simplex
 # (--simplex highs).
 # These are regression anchors, not an independent solver's answer.
 #

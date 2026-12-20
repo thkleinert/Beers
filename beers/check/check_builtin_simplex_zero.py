@@ -6,9 +6,9 @@
 
 """
 CTest helper: under bilevel_simplex_solver=beers-lp no simplex solve of the
-run enters the built-in HiGHS simplex.  The solving report's LP routes
-block (BEERS_LP_NODE_LP_REPORT=1) counts every built-in simplex solve of the
-process ("built-in simplex: N solves") and every solve of the engine as a
+run enters the HiGHS simplex.  The solving report's LP routes
+block (BEERS_LP_NODE_LP_REPORT=1) counts every HiGHS simplex solve of the
+process ("HiGHS simplex: N solves") and every solve of the engine as a
 solver object's own simplex solver ("engine simplex in solver objects: N
 solves").  Each case must report 0 built-in solves; a case marked `seam`
 must also report engine solves in solver objects, which shows that the
@@ -68,7 +68,7 @@ def main():
         cout = q.stdout + q.stderr
         answered = re.search(r"(\d+) of (\d+) hinted solves answered by the "
                              r"engine", cout)
-        if (re.search(r"built-in simplex: 0 solves", cout) is None or
+        if (re.search(r"HiGHS simplex: 0 solves", cout) is None or
                 answered is None or int(answered.group(1)) == 0):
             print(cout[-3000:])
             print("FAIL: positive control: under beers-lp the routes block "
@@ -78,7 +78,7 @@ def main():
     p = subprocess.run(cmd, capture_output=True, text=True, env=env,
                        timeout=args.time_limit * 4 + 60)
     out = p.stdout + p.stderr
-    builtin = re.search(r"built-in simplex: (\d+) solves", out)
+    builtin = re.search(r"HiGHS simplex: (\d+) solves", out)
     seam = re.search(r"engine simplex in solver objects: (\d+) solves "
                      r"\((\d+) unanswered\)", out)
     status = re.search(r"^\s+Status\s+(.+)$", out, re.M)
@@ -99,10 +99,10 @@ def main():
         print("OK")
         return 0
     if builtin is None:
-        print("FAIL: no LP routes block (built-in simplex row)")
+        print("FAIL: no LP routes block (HiGHS simplex row)")
         return 1
     if int(builtin.group(1)) != 0:
-        print("FAIL: built-in simplex solves under beers-lp")
+        print("FAIL: HiGHS simplex solves under beers-lp")
         return 1
     for cls in args.answered_class:
         m = re.search(r"^\s+" + re.escape(cls) +

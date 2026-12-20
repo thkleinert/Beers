@@ -66,8 +66,8 @@ namespace beers::app
           // litbase-300).
           {"bilevel_compl_root_cuts",         "off"},
           {"bilevel_compl_node_cuts",         "off"},
-          // The built-in HiGHS simplex: every interface LP is solved by the
-          // built-in simplex alone, so the literature arm measures none of
+          // The HiGHS simplex: every interface LP is solved by the
+          // HiGHS simplex alone, so the literature arm measures none of
           // the Beers LP engine's work.
           {"bilevel_simplex_solver",          "highs"},
         },

@@ -93,7 +93,7 @@ add_beers_test_pscost(beers_bmilplib_410_8_tl  "benchmark-mixed-integer/bmilplib
 # --preset literature (beers/app/presets.cpp): the reference optimum, the banner
 # rows, and a root heuristics table holding PADM alone.  On this instance
 # the defaults also run DVS (root LP), PADM (alt) and CLNS, so the --forbid
-# is not vacuous.  The preset selects the built-in HiGHS simplex
+# is not vacuous.  The preset selects the HiGHS simplex
 # (bilevel_simplex_solver=highs): the summary has no LP routes block,
 # which the engine prints whenever it took a solve.
 beers_instance_test(beers_general20-20-10-20-20-4_preset_literature

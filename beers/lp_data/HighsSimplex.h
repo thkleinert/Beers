@@ -3,7 +3,7 @@
 // Available under the MIT License; see the top-level LICENSE.txt.
 // SPDX-License-Identifier: MIT
 
-// The built-in simplex (HEkk) behind BeersSimplexSolver
+// The HiGHS simplex (HEkk) behind BeersSimplexSolver
 #ifndef LP_DATA_HIGHS_SIMPLEX_H_
 #define LP_DATA_HIGHS_SIMPLEX_H_
 
@@ -24,7 +24,7 @@ class HighsSimplex : public BeersSimplexSolver {
   // Exactly the object's run() or optimizeLp(), as request.entry says
   HighsStatus resolve(BeersSimplexResolveState& state,
                       const BeersSimplexRequest& request) override;
-  // Never called: the built-in holds no part back (counted, so that a
+  // Never called: the HiGHS simplex holds no part back (counted, so that a
   // test sees a hook that fires wrongly)
   void exportParts(uint8_t parts, HighsSolution& solution,
                    HighsBasis& basis) override;
@@ -116,7 +116,7 @@ class HighsSimplex : public BeersSimplexSolver {
 // The simplex solver of an object whose bilevel_simplex_solver selects
 // the engine while no engine factory is registered: every solve, resolve
 // and basis install fails with an error and a log line, so that no solve
-// silently goes to the built-in simplex. The object replaces it with the
+// silently goes to the HiGHS simplex. The object replaces it with the
 // engine at its next solve once a factory is registered.
 class BeersSimplexUnregistered : public HighsSimplex {
  public:
