@@ -362,7 +362,7 @@ double lagrangeCheck(const LpModel& md, const std::vector<double>& cl, const std
 }
 
 
-int64_t mislabelledClaims = 0;
+int64_t mislabelledClaims = 0, labelledClaims = 0;
 
 namespace {
 // The engine's count of absolute-rule claims when checkResult last saw an
@@ -592,6 +592,7 @@ bool farkasForClaim(const LpModel& md, const DualSimplex& ds, const Result& r, s
         relax = 0.0;
       }
   }
+  if (!skip) ++labelledClaims;
   std::string w;
   bool mislabel = false;
   const bool ok =

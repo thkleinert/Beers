@@ -194,8 +194,9 @@ void checkResult(const std::string& tag, const LpModel& md, const DualSimplex& d
 // answers by kind.
 bool farkasForClaim(const LpModel& md, const DualSimplex& ds, const Result& r, std::string* why,
                     RandomStats* st = nullptr);
-// The label findings of farkasForClaim in the process (main bounds them).
-extern int64_t mislabelledClaims;
+// The label findings of farkasForClaim in the process, and the certified
+// and exact claims it checked (main bounds the findings).
+extern int64_t mislabelledClaims, labelledClaims;
 Edits randomEdits(std::mt19937& rng, LpModel& md, const DualSimplex& ds,
                      const std::vector<double>& cl0, const std::vector<double>& cu0);
 Edits fullEdits(const LpModel& md);
