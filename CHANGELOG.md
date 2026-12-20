@@ -1276,7 +1276,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   condition certifies: the domain's bounds on the pair duals are implied by
   the LP on the models where the face point is chosen, so the condition is
   a sufficient test for a face bounded in the pair duals, not a family
-  proxy (#PRNUM).
+  proxy (#679).
 
 ### Removed
 
