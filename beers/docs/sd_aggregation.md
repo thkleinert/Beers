@@ -1,19 +1,22 @@
 # Replacing the static SD block by its dual-aggregated rows
 
-The `-R` block (`lin_sd` + one FREE zero-cost `z_p` per link + 2·m_C
-overestimator rows) is a net win on the curated set but harmful on 20 of the
-270 instances where it builds, and a net drag outside the 59 it helps.
-Mechanism, measured previously: `lin_sd` is one aggregated row over free
+The static strong-duality block (`lin_sd` + one FREE zero-cost `z_p` per
+link + 2·m_C overestimator rows, built into the model before presolve; the
+measurements below ran it with the `-R` flag, which the command line rejects,
+`beers/app/command_line.cpp`) is a net win on the curated set but harmful on
+20 of the 270 instances where it builds, and a net drag outside the 59 it
+helps. Mechanism (measured): `lin_sd` is one aggregated row over free
 zero-cost columns, so the LP optimum is a face the simplex wanders, branching
 scores become pivot noise, and an 80%-dense row rides in every node LP.
 
 The aggregation extracts what the block PROVES into a handful of ordinary rows
 over the original KKT columns; no `z` column reaches the MIP search.
 
-## Root aggregation is the only -R semantics (the aggregation mode knob retired)
+## Root aggregation
 
-`-R` now means exactly one thing — **root aggregation**: nothing is built
-into `model_` pre-presolve; `setup_sd_aggregate_root_template` installs the
+The solver delivers the block by **root aggregation** (option
+`bilevel_sd_root_block`, on by default): nothing is built into `model_`
+pre-presolve; `setup_sd_aggregate_root_template` installs the
 mapped SD template as pure bookkeeping, and `SdRootAggregate` rebuilds
 the z-block in PRESOLVED space at the MIP root.  The order there
 ([sd_architecture.md](sd_architecture.md#the-order-at-the-root)): the
@@ -22,17 +25,13 @@ its optimum a closed-form test decides whether the aggregated row could add
 anything; only then is the extended formulation (EF) of the strong-duality
 condition — a throwaway SIDE LP, never the solved model — solved once, cold
 with its own LP presolve, and its dual-aggregated row appended.  Corners and
-aggregated row are permanent model rows.  The original root-aggregation
-certification (over three 434-instance sweeps: 347 solved vs
-aggregate-and-drop's 346, leading on all metrics) predates this order.
+aggregated row are permanent model rows.  Root aggregation was certified
+over three 434-instance sweeps (347 solved against aggregate-and-drop's 346,
+ahead on every metric) with an earlier root order than the one above.
 
-The aggregation mode knob is retired: the historical modes were
-`0` (the static z-block kept as model rows/columns — DELETED together with
-the whole model-resident z machinery: `add_linearized_sd`, the OE row
-builders, the product-triple stack), `1` ("aggregate-and-drop", the former
-default — DELETED earlier, measurements preserved below) and `2` (root
-aggregation, now the only path). Setting the env prints a one-line
-retirement notice and changes nothing.
+Two other deliveries were measured and are not in the solver: the static
+block kept as model rows and columns (the `-R` block above), and
+aggregate-and-drop (its record is below).
 
 ## The rows
 
@@ -40,7 +39,7 @@ Write the block as `base(v) + Σ_p z_p ≥ 0` with `z_p ≤ OE_{p,k}(v)` for eac
 facet `k` of link `p`. Substituting any valid upper estimate of `z_p` for
 `z_p` weakens the row and keeps it valid, so **every per-link facet selection
 gives a valid row**. The projection is the intersection of all `2^m` of them;
-we ship a handful.
+the solver adds a handful.
 
 1. **Dual-optimal row.** Solve the LP relaxation once with the block in
    place. Each `z_p` is free and zero-cost, so LP dual feasibility prices it
@@ -56,8 +55,8 @@ we ship a handful.
 
 The corners do NOT depend on the duals, so they are emitted even when the
 aggregation is vacuous (no block row carries a dual). That case was 137 of
-the 270 in the mode-1 sweep, and emitting them there was worth 2AP going
-1.55 → 0.94.
+the 270 in the aggregate-and-drop sweep, and emitting them there was worth
+2AP going 1.55 → 0.94.
 
 ### The block-coverage gate accepts ANY covering family per link
 
@@ -65,19 +64,19 @@ Distinct from the per-corner "one family covers all links" rule above: whether
 the block is installed AT ALL is decided per link, and a link is covered when
 ANY of the four families gives it a facet. Classic OE1/OE2 need a finite `C_p x`
 box; the compl-substituted C1/C2 (always carried by the template) need a
-finite `D_p y` box instead. The gate used to demand a classic OE1/OE2 of every
-link, so it discarded the whole block whenever a link's `C_p x` box was open but
-its `D_p y` box closed — even though the template already carries and the
-builder already emits C1/C2 for exactly that link. `BEERS_SD_GATE_MIX` (default
-on) accepts C1/C2 coverage; `=0` restores the classic-only gate. The fix lives
-on both sides so they agree term for term — the build-time
-`first_uncovered_sd_link` and the presolved-space gate in
-`deriveSdBlockAndCorners` — so every accepted link really gets an emitted facet
-and no term is silently dropped. It is inert on the curated 434 (without a
-lambda range the newly-acceptable links have free duals, which C1/C2 decline
+finite `D_p y` box instead. A classic-only rule would discard the whole block
+whenever a link's `C_p x` box is open but its `D_p y` box closed, even though
+the template carries and the builder emits C1/C2 for exactly that link.
+`BEERS_SD_GATE_MIX` (default on) accepts C1/C2 coverage; `=0` applies the
+classic-only rule. One rule (`sdLinkCovered` in `beers/bnb/SdRootAggregate.cpp`)
+serves the root gate in `deriveSdBlockAndCorners` and the stored-box check
+`sdTemplateCoveredOnStoredBoxes`, and it mirrors the facet emission term for
+term, so every accepted link really gets an emitted facet and no term is
+silently dropped. Accepting C1/C2 coverage is inert on the curated 434 (without
+a lambda range the newly-acceptable links have free duals, which C1/C2 decline
 too); it bites only where a link has an open `C_p x` box, a closed `D_p y` box
-and a finite lambda corner. The coverage census was taken with a gate-screen
-diagnostic since removed; `beers/check/instances/synthetic/synth_gatemix`
+and a finite lambda corner. The coverage census was taken with a temporary
+gate-screen diagnostic; `beers/check/instances/synthetic/synth_gatemix`
 is a worked one-link case.
 
 ## Why the corners are needed, and why these
@@ -87,7 +86,7 @@ Ablating the block's facet families on interKP, where it wins biggest:
 | interKP-500-100-3-1 | time | nodes | root LP |
 |---|---|---|---|
 | full block | 4.08 | 178 | 2769.87 |
-| first McCormick only (the deleted `-F` flag) | 300 (TL) | 253013 | **0** |
+| first McCormick only (the `-F` flag of the measured code) | 300 (TL) | 253013 | **0** |
 | no complementarity overestimators | 4.13 | 178 | 2769.87 |
 
 The families do DIFFERENT jobs. **OE2 carries the root level** — drop it and
@@ -108,48 +107,39 @@ corners supply both regimes as standing rows.
 
 - `bilevel_sd_root_corners=off` — dual-optimal row only (no regime corners).
 - `bilevel_sd_root_block=off` — skip the whole presolve-end derivation.
-  (It no longer means "deliver as pooled cuts": there is no cut path any
-  more.)
-- The cold root start — retired 2026-08.  Since the root order of
-  [sd_architecture.md](sd_architecture.md#the-order-at-the-root) the root LP
-  starts from the first root LP's basis; an appended aggregated row enters
-  basic and the root is a warm re-solve across it.
-- The root-gate arm and its unprotected-cut variant — **DELETED
-  2026-09**, together with `addSdRootAggregateCuts`.  The root-gate arm
-  deferred the vacuity gate to the root LP and delivered the aggregate as
-  a protected pool cut; it measured 1.65-3x tree inflation on interKP/OR
-  against the permanent-model-row default (the same model-row-vs-pool-cut
-  channel effect the corner rows show at 1.8-2.3x), so it never had a path
-  to becoming the default.  The cut-pool "protected cut" machinery that
-  existed only to serve it (`HighsCutPool::setProtected`/`isProtected`, the
-  aging exemptions in `HighsCutPool::performAging` /
-  `LpRelaxation::performAging` / `removeObsoleteRows`, and the
-  force-selection pre-loop in `HighsCutPool::separate`) was removed with it.
-  See `beers/bnb/SdRootAggregate.cpp`.
+  There is no path that delivers the rows as pool cuts.
+- `bilevel_sd_root_ef=off` — corners only: neither the block's first root LP
+  nor the extended formulation is solved.
+- The root LP starts from the first root LP's basis (the root order of
+  [sd_architecture.md](sd_architecture.md#the-order-at-the-root)); an
+  appended aggregated row enters basic and the root is a warm re-solve
+  across it.
+- Delivering the aggregate as a protected pool cut, with the vacuity gate
+  deferred to the root LP, measured 1.65-3x tree inflation on interKP/OR
+  against the permanent model row (the same model-row-vs-pool-cut channel
+  effect the corner rows show at 1.8-2.3x); the rows are therefore permanent
+  model rows.
 - The root-block LP deliberately has NO time cap: it is solved cold,
-  with its own LP presolve, on the presolved model, where the mode-1 budget
-  pathology (below) does not arise.
+  with its own LP presolve, on the presolved model, where the
+  aggregate-and-drop budget pathology (below) does not arise.
 
-## Historical: mode 1, "aggregate-and-drop" (DELETED, was the default)
+## Aggregate-and-drop (measured, not in the solver)
 
-(All mode numbers below are historical values of the aggregation mode knob;
-the knob itself is retired.)
-
-Mode 1 built the full block into `model_` pre-presolve, solved a full-model
-EF LP copy, dual-aggregated the block rows, and deleted the block
-again (`aggregate_and_drop_sd_block` + `drop_sd_block`). Its measured record,
-kept as the baseline the current default was certified against:
+Aggregate-and-drop builds the full block into `model_` pre-presolve, solves a
+full-model EF LP copy, dual-aggregates the block rows, and deletes the block
+again. Its measured record is the baseline root aggregation was certified
+against:
 
 **Full curated set, 434 instances, `-t 300`, `-j 1`, `--jobs 3`**
 (`sdagg-C-434` vs `greedy-unify-300`):
 
 | | solved | geo | sgm10 |
 |---|---|---|---|
-| static `-R` block (default before mode 1; DELETED) | 343 | 1.000 | 1.000 |
-| mode 1 (aggregate-and-drop) | **346** | **0.952** | **0.977** |
+| static block (`-R`) | 343 | 1.000 | 1.000 |
+| aggregate-and-drop | **346** | **0.952** | **0.977** |
 
-**0 objective disagreements over 434.** Three gains, no losses, all previously
-timing out: `OR5x250-0.50_9` 300 → 2.3 s, `OR10x100-0.50_1` 300 → 1.8 s,
+**0 objective disagreements over 434.** Three gains, no losses, all three timing
+out with the static block: `OR5x250-0.50_9` 300 → 2.3 s, `OR10x100-0.50_1` 300 → 1.8 s,
 `OR10x500-0.50_6` 300 → 5.2 s.
 
 Confined to where the block builds, verified rather than assumed:
@@ -167,24 +157,22 @@ By label on the 270: harmful (20) **0.25**, helpful (59) **1.17**, neutral
 (191) **0.97**. Per family vs the block: OR 0.22, general 0.74, KNP 0.80,
 neos 1.13, miplib-dm 1.20, interKP 1.35, 2AP 0.94.
 
-Mode 1 carried two knobs that died with it: an EF LP time cap (default 0.01
-of the time limit; median cost 0.015 s but exceeding 5 s on 15 of the 270,
-where the block was simply kept) and a switch to solve the EF LP without
-presolve.
+Aggregate-and-drop needs a time cap on its full-model EF LP (0.01 of the
+time limit in the measured runs; median cost 0.015 s but above 5 s on 15 of
+the 270, where the block was then kept).
 
-Mode 1 also carried the **contiguity wart**: the block was built into
-`model_` and then deleted (`drop_sd_block`), whose correctness rested on its
-rows and columns being contiguous at the end of the model. Deleting the mode
-resolved the wart; mode 2 never touches `model_`.
+It also rests on a **contiguity** condition: deleting the block from
+`model_` is correct only while its rows and columns are contiguous at the end
+of the model. Root aggregation never builds the block into `model_`.
 
-Mode 2 superseded mode 1 with content parity of the derived rows proven
-(post-presolve derivation) and 347 vs 346 solved over three 434-instance
-sweeps.
+Root aggregation derives rows of the same content after presolve and solved
+347 against 346 over three 434-instance sweeps.
 
 ## Measured and rejected
 
-Each of these was implemented, swept over the 270, and removed (all against
-the mode-1 pipeline; the arguments carry over to mode 2 unchanged).
+Each of these was implemented and swept over the 270 on the
+aggregate-and-drop pipeline; the arguments carry over to root aggregation
+unchanged.
 
 - **Corners without the dual-optimal row** (no LP at all): 241 solved, geo
   1.081. Loses 3 solves and 14% geomean, concentrated in the helpful bucket
@@ -227,40 +215,38 @@ the mode-1 pipeline; the arguments carry over to mode 2 unchanged).
   instances above 0.5 s the dive's win bucket straddles the entire loss bucket,
   and every threshold in the discriminating range costs solved instances.
 
-## Template mapping under presolve: the residual disabled classes (closed)
+## Template mapping under presolve
 
-The mode-2 template maps through MIP presolve via the affine primal map;
-any link support with non-affine recovery used to disable the WHOLE
-template (fail-closed).  After the duplicate-pair proportional rewrite and
-the degenerate-linear keep, 5 of 434 remained disabled.  Instrumented
-(every `DISABLED` line now names the form, the mechanism and the first
-offending original column) and closed on branch `sd-template-soundness`:
+The template maps through MIP presolve via the affine primal map; a link
+support whose recovery is not affine disables the WHOLE template
+(fail-closed), and every `DISABLED` line names the form, the mechanism and
+the first offending original column.  With the duplicate-pair proportional
+rewrite and the degenerate-linear keep alone, 5 of 434 templates are
+disabled; the following rules make all five map:
 
 - **exp-1-500-5-5_50_50** — `multi-column-u-recovery`: lambda recovers as
-  an affine form over several presolved columns.  Closed by the link
-  u-form vectors (`u_form_index`/`u_form_value`, aggregate_root consumers
-  only; the projected-cuts separator stays single-column and is never
-  armed for these templates).
+  an affine form over several presolved columns.  The link u-form vectors
+  (`u_form_index`/`u_form_value`) carry that form to the root aggregation.
 - **neos-5052403-cygnet_0_100 / _50_50, neos-787933_50_50, mas76_0_100** —
   `dup-chained-merge`: a merged duplicate-column slot re-merged, poisoning
   the captured merged-variable recovery that the pairwise rewrite
   substitutes.  No pairwise identity rescues a chain, so these merges are
-  now VETOED at the presolve site (`sdTemplateVetoesMerge`), along with
+  VETOED at the presolve site (`sdTemplateVetoesMerge`), along with
   form-non-proportional pairs and multiplier merges that violate the
   link-merge closing condition `C_q == s*C_p` — exactly the merges the
   rescue paths cannot undo.  Skipping a reduction is always sound.
-- Two links whose u_cols merged as a proportional duplicate pair now merge
+- Two links whose u_cols merged as a proportional duplicate pair merge
   into ONE link on `zeta = lambda_p + s*lambda_q` when `C_q == s*C_p`
   (checked; identity, no preimage selection); compl candidates merge only
   under the additional checked `b_q == s*b_p`, `D_q == s*D_p` and are
   dropped otherwise (candidate-dropping is sound, term-dropping is not).
-- **ForcingColumn protection was NOT implemented**: the instrumented
-  measurement showed ForcingColumn as the binding poison on NONE of the 5
-  (4x dup-chained-merge, 1x multi-column-u).  If a future instance
-  reports `forcing-column` / `dup-then-forcing-column`, the planned fix
-  is to skip the ForcingColumn reduction on template-support columns.
+- **ForcingColumn is not protected**: the instrumented measurement showed
+  ForcingColumn as the binding poison on NONE of the 5 (4x
+  dup-chained-merge, 1x multi-column-u).  If an instance reports
+  `forcing-column` / `dup-then-forcing-column`, the fix is to skip the
+  ForcingColumn reduction on template-support columns.
 
-All 5 now map USABLE; the no-regression set (interKP-500-100-3-1,
+All 5 map USABLE; the no-regression set (interKP-500-100-3-1,
 OR5x250-0.50_9.dat-50, 2AP05-1, lseu-0.900000, neos-1109824_50_50,
 sorrell3_0_100, xuLarge900-9) reproduces its objectives exactly.  Known
 conservative edge: cross-restart chains are not tracked by the veto; they
@@ -276,28 +262,28 @@ linear row `base(v) >= -base_const` from the outset — the same delivered
 object the all-links-vanished-under-presolve case produces, reached without
 presolve having to remove anything.
 
-Three guards keyed on `links` being non-empty rather than on the template
-being live, and together they let such a template reach the root delivery
-UNMAPPED, i.e. still carrying ORIGINAL KKT column indices:
+Three sites decide whether the template is mapped:
 
 - the `remapSdTemplate()` call gate in `runMipPresolve`,
 - the mapped-path branch inside `remapSdTemplate()`, and
 - `SdTemplateRemapper::publish`, which writes the mapped result back.
 
-All three now test liveness (`base_index` non-empty / `aggregate_root`), so a
-base-only template maps like any other.  The hazard this closes is not the
+All three test liveness (`base_index` non-empty / `aggregate_root`), not a
+non-empty `links`, so a base-only template maps like any other; keyed on
+`links`, they would let such a template reach the root delivery UNMAPPED,
+i.e. still carrying ORIGINAL KKT column indices.  The hazard is not the
 visible one: an out-of-range stale index merely makes `addRow` fail, but a
 stale index that is still IN RANGE (presolve removed few enough columns)
 passes `addRow`'s range-only validation and silently attaches the base
 coefficients to unrelated presolved columns — a permanent invalid model row,
 i.e. a wrong optimum or a false Infeasible with no error anywhere.  The
-delivery sites therefore also check `addRow`'s return, validate indices
+delivery sites therefore check `addRow`'s return, validate indices
 against `presolvedModel.num_col_` first, and set `sd_root_agg_rows_done` /
 register with the postsolve stack / log a successful append only once a row
-has actually landed.  The block/corner path needed the same treatment for a
-second reason: `nnew` is what `appendRowsToModel` is told, and it used to
-count append *attempts*, so a rejected `addRow` would desynchronise
-`origRowIndex` for every subsequent row.
+has actually landed.  The block/corner path does the same for a second
+reason: `nnew` is what `appendRowsToModel` is told, so it counts rows that
+landed; counting append *attempts* would let a rejected `addRow`
+desynchronise `origRowIndex` for every subsequent row.
 
 Regression: `beers/check/TestSdRootAggDelivery.cpp` on `synth_nolink`,
 which asserts `rows(append on) == rows(append off) + rows claimed`.  No
