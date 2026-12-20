@@ -162,12 +162,16 @@ class LpRelaxation {
 
   // Every vector of the last answer that its validity flag offers to the
   // consumers (column and row values, column and row duals) is finite
-  // (lpValuesFinite).  run() refuses an answer that fails it.
+  // (lpValuesFinite).
   bool answerFinite() const;
-  // A refused answer's vectors read as those of an unanswered solve:
-  // zeros at their sizes, after the error path's clearSolver has marked
-  // them not valid.
-  void clearRefusedAnswer();
+  // Refuses the last answer when answerFinite() fails, and returns whether
+  // it did: the refusal is counted (lpRouteTallyNonFiniteAnswer), the
+  // solver is cleared as after a failed solve (clearSolver: no basis, no
+  // valid solution) and the answer's vectors read as those of an
+  // unanswered solve, zeros at their sizes.  Every solve of the relaxation
+  // passes it: run() then takes its error path, the re-solve after a row
+  // deletion (removeCuts) leaves the next solve to start without a basis.
+  bool refuseNonFiniteAnswer();
 
   double dualFeasibilityTolerance() const {
     return lpsolver.getOptions().dual_feasibility_tolerance;

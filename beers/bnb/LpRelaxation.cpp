@@ -758,6 +758,7 @@ void LpRelaxation::removeCuts(HighsInt ndelcuts,
     if (allDeletedBasic) setBasis(basis);
     sharedProfilingSolveCall("LP0");
     solveLpWith(solve_settings_.simplex_method);
+    refuseNonFiniteAnswer();
   }
 }
 
@@ -1500,17 +1501,13 @@ LpRelaxation::Status LpRelaxation::run(bool resolve_on_error) {
   }
 
   // An answer with a non-finite value in a vector its consumers read is
-  // one the LP could not give reliably: it is refused and takes the error
-  // path of a failed solve.
-  const bool refused = callstatus != LpReturn::kError && !answerFinite();
-  if (refused) {
-    lpRouteTallyNonFiniteAnswer();
+  // one the LP could not give reliably: refused, it takes the error path
+  // of a failed solve.
+  if (callstatus != LpReturn::kError && refuseNonFiniteAnswer())
     callstatus = LpReturn::kError;
-  }
 
   if (callstatus == LpReturn::kError) {
     lpsolver.clearSolver();
-    if (refused) clearRefusedAnswer();
 
     if (resolve_on_error && solve_settings_.recovery_resolve) {
       // still an error: now try to solve with presolve from scratch
@@ -1710,13 +1707,19 @@ bool LpRelaxation::answerFinite() const {
   return true;
 }
 
-void LpRelaxation::clearRefusedAnswer() {
+bool LpRelaxation::refuseNonFiniteAnswer() {
+  if (answerFinite()) return false;
+  lpRouteTallyNonFiniteAnswer();
+  // (cleared first: the clear hands the answer the simplex solver still
+  // holds over to the vectors)
+  lpsolver.clearSolver();
   for (const BeersSimplexVector which :
        {BeersSimplexVector::kColValue, BeersSimplexVector::kColDual,
         BeersSimplexVector::kRowValue, BeersSimplexVector::kRowDual}) {
     std::vector<double>& values = lpsolver.mutableSolutionVector(which);
     std::fill(values.begin(), values.end(), 0.0);
   }
+  return true;
 }
 
 LpRelaxation::Status LpRelaxation::resolveLp(VariableDomain* domain) {
