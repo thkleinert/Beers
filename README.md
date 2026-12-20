@@ -60,7 +60,8 @@ An instance is an `.mps.gz` model plus an `.aux` file (the MibS/BOBILib conventi
 the follower's rows, columns and objective); pass the path **without** the extension. Numbers
 in these files, and in the model and solution files the solver writes, use a decimal point,
 whatever locale a program that links `libbeers` sets (on Windows the files the solver writes
-follow the program's C locale). Sample instances are vendored in [`beers/check/instances`](beers/check/instances).
+follow the program's C locale). A number that is not one (`1,5`, `1.5abc`, `NaN`, `1e+`) is an
+error that names the line, the section and the text, and the run exits with code 1. Sample instances are vendored in [`beers/check/instances`](beers/check/instances).
 
 `beers --help` lists the flags — instance, time limit, thread count,
 branching rule, cut mode, PADM on or off, presolve mode, random seed, tree memory limit, the
@@ -85,7 +86,9 @@ options in "Built-in solver options"; the website's [Tap list](https://beers-sol
 shows all three lists.
 A program that links `libbeers` sets the same options on one object, `Solver::Options` (the class
 `BeersOptions`, header `beers/lp_data/BeersOptions.h`), with `setOptionValue(name, value)` (a number
-given as text takes a decimal point, whatever the program's locale); [The options object](beers/docs/solver_options.md#the-options-object-c-library)
+given as text takes a decimal point, whatever the program's locale, and is a whole number such as
+`1e-6` or `inf`: `12e` or `1.5.2` is refused, and an integer is digits with an optional sign in the
+integer range); [The options object](beers/docs/solver_options.md#the-options-object-c-library)
 shows the calls.
 The solver reads 78 `BEERS_*` environment variables: 65 diagnostics and reports, 10 settings
 (the determinism controls, the gate of the internal `-r mip-lp`, heuristic budgets and a few search
@@ -113,7 +116,7 @@ Beers LP, the parallel tree) plus end-to-end solves checked against
 an answer per instance and relaxation (an optimum, or `infeasible` or `unbounded`): benchmark instances, whose values are regression
 anchors computed by Beers itself, and hand-built synthetic ones whose optima are *derived* in
 that file's and the tests' comments. Plus
-malformed `.aux` files that must be *refused* rather than silently reinterpreted. Most cases
+malformed `.aux` and `.mps` files that must be *refused* rather than silently reinterpreted. Most cases
 run a second arm with the reduction under test switched off, so a reduction is proven to change
 no optimum rather than merely not to crash.
 

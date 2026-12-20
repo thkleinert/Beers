@@ -397,7 +397,13 @@ settings.  A `bool`, integer or `double` is kept as given and replayed as
 given, so a number never passes through text and the program's locale
 plays no part; text is parsed as the command line parses it, with a
 decimal point (`0.5`) whatever locale the program sets: a decimal comma
-(`0,5`) is refused under every locale.  A
+(`0,5`) is refused under every locale.  A `double` value is, as a whole, a
+decimal number with an optional sign and exponent (`1e-6`, `1.5E+3`,
+`.5e3`), or `inf` or `infinity` in any case with an optional sign where
+the option's range admits it (`time_limit=inf`); `12e`, `e12`, `1.5.2`,
+`nan` and trailing characters are refused.  An integer value is an optional
+sign and decimal digits; `3.0`, `1e3` and `0x10` are refused, and so is a
+value outside the integer range.  A
 `log_file` setting is recorded and opened by the solve.
 
 A setting the options refuse (an unknown name, a value out of range, a
