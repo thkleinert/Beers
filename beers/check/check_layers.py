@@ -39,8 +39,9 @@ Each failure names its rule in brackets.
   [util]       The files of beers/util include only the standard library,
                the POSIX headers of the memory probe and of the dump
                selection's directory test, other beers/util
-               files and the two vendored leaf headers util/HighsInt.h and
-               lp_data/HConst.h.
+               files and three vendored leaf headers: util/HighsInt.h,
+               lp_data/HConst.h and util/ClassicLocale.h (the environment
+               values are numbers in the classic locale).
   [util-body]  A function a beers/util header declares without a body is
                defined in beers/util: no file outside it defines one (a
                member function counts when it is defined as Class::name).  The
@@ -176,7 +177,9 @@ ALLOWED = {
                    BNB_FORKED, "beers/lp_data", "beers/lp_iface",
                    "beers/bnb", "beers/node", "beers/padm", "beers/util",
                    VENDORED},
-    "beers/data": {SOLVER_HEADER, "beers/lp_iface", "beers/util"},
+    # beers/data reaches the vendored block for util/ClassicLocale.h: the
+    # auxiliary file's numbers are read in the classic locale.
+    "beers/data": {SOLVER_HEADER, "beers/lp_iface", "beers/util", VENDORED},
     "beers/examples": {"beers/core", "beers/data"},
     SOLVER_HEADER: {LP_DATA_FORKED, VENDORED},
     LP_DATA_FORKED: {SOLVER_HEADER, BNB_FORKED, "beers/lp_data",
@@ -304,7 +307,8 @@ time.h uchar.h wchar.h wctype.h
 LP_SYSTEM = {"emmintrin.h"}
 UTIL_SYSTEM = {"sys/resource.h", "sys/stat.h", "unistd.h"}
 UTIL_VENDORED = {VENDORED + "/highs/util/HighsInt.h",
-                 VENDORED + "/highs/lp_data/HConst.h"}
+                 VENDORED + "/highs/lp_data/HConst.h",
+                 VENDORED + "/highs/util/ClassicLocale.h"}
 
 INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*([<"])([^">\n]+)[">]', re.M)
 

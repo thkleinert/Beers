@@ -183,6 +183,17 @@ beers_test(NAME beers_unit_option_text_comma_locale
   COMMAND beers-test-option-text comma
   SKIP_RETURN_CODE 77)
 
+# The numbers of model, solution and auxiliary files are read and written in
+# the classic locale: the free and fixed MPS readers, the LP reader, the
+# solution file reader, the auxiliary file parser and the MPS, LP and
+# solution writers, under a comma-decimal C locale too (skipped when none
+# is installed; CI generates de_DE.UTF-8).
+beers_test_executable(beers-test-file-locale TestFileLocale.cpp)
+beers_test(NAME beers_unit_file_locale COMMAND beers-test-file-locale classic)
+beers_test(NAME beers_unit_file_locale_comma_locale
+  COMMAND beers-test-file-locale comma
+  SKIP_RETURN_CODE 77)
+
 # The feature controls (beers/util/feature_controls.h,
 # beers/lp_data/FeatureControlTable.h): option records
 # bound to their own object's fields, the retired-environment errors, the

@@ -1378,6 +1378,17 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- The readers and writers of model, solution and auxiliary files read and
+  print numbers in the classic "C" locale whatever locale the program sets:
+  under a comma-decimal C locale (`de_DE.UTF-8`) the MPS readers read a
+  cost of 1.5 as 1 and a bound of 4.5 as 4 and reported success, the LP
+  reader, the `.aux` parser and numeric `BEERS_*` values refused numbers
+  with a decimal point, the solution file reader and the debug solution
+  reader followed the global C++ locale, and the MPS, LP and solution
+  writers printed decimal commas that no reader accepts. One helper,
+  `util/ClassicLocale.h`, serves them and the option text parser. The
+  `beers` executable never sets a locale, so its runs are unchanged.
+
 - Option text with a fractional number, such as
   `setOptionValue("mip_rel_gap", "0.5")` or the C API's
   `beers_set_option(p, "mip_rel_gap", "0.5")`, is read with a decimal point

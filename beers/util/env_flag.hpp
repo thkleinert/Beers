@@ -24,6 +24,8 @@
 #include <cstdlib>
 #include <string>
 
+#include "util/ClassicLocale.h"
+
 namespace beers { namespace util {
   /// The value of the environment variable `name`, nullptr when it is
   /// unset.  Every read of a BEERS_* variable by the library and the
@@ -105,7 +107,7 @@ namespace beers { namespace util {
         (digits[0] == '0' && (digits[1] == 'x' || digits[1] == 'X')))
       return false;
     char* end = nullptr;
-    const double x = std::strtod(v, &end);
+    const double x = classicStrtod(v, &end);
     if (end == v || *end != '\0') return false;
     out = x;
     return true;

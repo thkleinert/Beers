@@ -9,6 +9,7 @@
 #include "io/HMpsFF.h"
 
 #include "lp_data/HighsModelUtils.h"
+#include "util/ClassicLocale.h"
 
 #ifdef ZLIB_FOUND
 #include "../extern/zstr/zstr.hpp"
@@ -1984,7 +1985,7 @@ typename HMpsFF::Parsekey HMpsFF::parseCones(const HighsLogOptions& log_options,
 
   cone_name.push_back(conename);
   cone_type.push_back(conetype);
-  cone_param.push_back(atof(coneparam.c_str()));
+  cone_param.push_back(classicAtof(coneparam.c_str()));
   cone_entries.push_back(std::vector<HighsInt>());
 
   // now parse the cone entries: one column per line
@@ -2128,7 +2129,7 @@ double HMpsFF::getValue(const std::string& word, bool& is_nan,
 
   std::string local_word = word;
   dD2e(local_word);
-  const double value = atof(local_word.c_str());
+  const double value = classicAtof(local_word.c_str());
   is_nan = false;
   //  printf("value(%d) = %g\n", int(id), value);
   //  if (std::isnan(value)) return true;

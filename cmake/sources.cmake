@@ -354,6 +354,7 @@ set(highs_sources
     ../third_party/highs/highs/simplex/HSimplexNlaFreeze.cpp
     ../third_party/highs/highs/simplex/HSimplexNlaProductForm.cpp
     ../third_party/highs/highs/simplex/HSimplexReport.cpp
+    ../third_party/highs/highs/util/ClassicLocale.cpp
     ../third_party/highs/highs/util/HFactor.cpp
     ../third_party/highs/highs/util/HFactorDebug.cpp
     ../third_party/highs/highs/util/HFactorUtils.cpp
@@ -624,6 +625,7 @@ set(highs_headers
     ../third_party/highs/highs/simplex/HSimplexReport.h
     ../third_party/highs/highs/simplex/SimplexConst.h
     ../third_party/highs/highs/simplex/SimplexStruct.h
+    ../third_party/highs/highs/util/ClassicLocale.h
     ../third_party/highs/highs/util/HFactor.h
     ../third_party/highs/highs/util/HFactorConst.h
     ../third_party/highs/highs/util/HFactorDebug.h

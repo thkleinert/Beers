@@ -34,6 +34,7 @@
 #include "parallel/HighsParallel.h"
 #include "simplex/HSimplex.h"
 #include "simplex/HSimplexDebug.h"
+#include "util/ClassicLocale.h"
 #include "util/HighsSort.h"
 
 #define STRINGFY(s) STRINGFY0(s)
@@ -769,6 +770,8 @@ HighsStatus Highs::writeModel(const std::string& filename) {
 
 HighsStatus Highs::writeLocalModel(HighsModel& model,
                                    const std::string& filename) {
+  // The model file prints its numbers in the classic locale.
+  const ClassicNumericLocale classic_numbers;
   HighsStatus return_status = HighsStatus::kOk;
   HighsStatus call_status;
   HighsLp& lp = model.lp_;
@@ -3309,6 +3312,8 @@ HighsStatus Highs::postsolve(const HighsSolution& solution,
 HighsStatus Highs::writeSolution(const std::string& filename,
                                  const HighsInt style) {
   materialiseSimplexAnswer(kBeersSimplexPartAll);
+  // The solution file prints its numbers in the classic locale.
+  const ClassicNumericLocale classic_numbers;
   HighsStatus return_status = HighsStatus::kOk;
   HighsStatus call_status;
   FILE* file;

@@ -95,6 +95,7 @@
 #include <cstdlib>
 #include <atomic>
 #include <fstream>
+#include <locale>
 #include <mutex>
 #include <utility>
 #include <vector>
@@ -247,6 +248,7 @@ static const std::vector<double>& debugCheckSolution() {
     if (const char* p =
             beers::util::beers_env_value("BEERS_COMPL_CUT_CHECK_SOL")) {
       std::ifstream in(p);
+      in.imbue(std::locale::classic());
       double v;
       while (in >> v) s.push_back(v);
       std::fprintf(stderr, "[compl-cut-check] loaded %zu values from %s\n",

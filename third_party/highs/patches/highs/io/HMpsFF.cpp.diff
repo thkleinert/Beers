@@ -1,6 +1,14 @@
 --- a/highs/io/HMpsFF.cpp
 +++ b/highs/io/HMpsFF.cpp
-@@ -216,27 +216,27 @@
+@@ -9,6 +9,7 @@
+ #include "io/HMpsFF.h"
+ 
+ #include "lp_data/HighsModelUtils.h"
++#include "util/ClassicLocale.h"
+ 
+ #ifdef ZLIB_FOUND
+ #include "../extern/zstr/zstr.hpp"
+@@ -216,27 +217,27 @@
  }
  
  bool HMpsFF::timeout() {
@@ -41,7 +49,7 @@
      strline = trim(strline);
      skip = is_empty(strline);
    }
-@@ -263,6 +263,7 @@
+@@ -263,6 +264,7 @@
  #endif
    if (f.is_open()) {
      start_time = getWallTime();
@@ -49,7 +57,7 @@
      num_row = 0;
      num_col = 0;
      num_nz = 0;
-@@ -395,6 +396,52 @@
+@@ -395,6 +397,52 @@
    return true;
  }
  
@@ -102,7 +110,7 @@
  // Assuming string is not empty.
  HMpsFF::Parsekey HMpsFF::checkFirstWord(std::string& strline, size_t& start,
                                          size_t& end, std::string& word) const {
-@@ -408,6 +455,12 @@
+@@ -408,6 +456,12 @@
    end = first_word_end(strline, start + 1);
  
    word = strline.substr(start, end - start);
@@ -115,7 +123,7 @@
  
    // Create an upper-case version of WORD, so that keywords are
    // read as if they were in lower or mixed case
-@@ -657,8 +710,8 @@
+@@ -657,8 +711,8 @@
        return HMpsFF::Parsekey::kFail;
      }
  
@@ -126,7 +134,7 @@
  
      // Detect if file is in fixed format.
      if (!is_end(strline, rowname_end)) {
-@@ -728,11 +781,10 @@
+@@ -728,11 +782,10 @@
    col_value.assign(num_row, 0);
    col_index.resize(num_row);
  
@@ -142,7 +150,7 @@
  
      if (rowidx >= 0)
        this->num_nz++;
-@@ -786,8 +838,8 @@
+@@ -786,8 +839,8 @@
      }
  
      // check for integrality marker
@@ -153,7 +161,7 @@
  
      if (marker == "'MARKER'") {
        marker = first_word(strline, end_marker);
-@@ -889,9 +941,7 @@
+@@ -889,9 +942,7 @@
      assert(num_col > 0);
  
      // here marker is the row name and end marks its end
@@ -164,7 +172,7 @@
  
      if (word == "") {
        trim(marker);
-@@ -919,7 +969,7 @@
+@@ -919,7 +970,7 @@
          return HMpsFF::Parsekey::kFail;
        }
        if (value) {
@@ -173,7 +181,7 @@
          if (rowidx >= 0) {
            if (col_value[rowidx]) {
              // Ignore duplicate entry
-@@ -960,7 +1010,15 @@
+@@ -960,7 +1011,15 @@
  
      if (!is_end(strline, end)) {
        // parse second coefficient
@@ -190,7 +198,7 @@
        if (word == "") {
          trim(marker);
          highsLogUser(log_options, HighsLogType::kError,
-@@ -968,13 +1026,6 @@
+@@ -968,13 +1027,6 @@
                       marker.c_str());
          return HMpsFF::Parsekey::kFail;
        }
@@ -204,7 +212,7 @@
  
        assert(is_end(strline, end));
  
-@@ -998,7 +1049,7 @@
+@@ -998,7 +1050,7 @@
          return HMpsFF::Parsekey::kFail;
        }
        if (value) {
@@ -213,7 +221,7 @@
          if (rowidx >= 0) {
            if (col_value[rowidx]) {
              // Ignore duplicate entry
-@@ -1125,13 +1176,11 @@
+@@ -1125,13 +1177,11 @@
  
      HighsInt rowidx;
  
@@ -230,7 +238,7 @@
  
      if (word == "") {
        trim(marker);
-@@ -1150,9 +1199,7 @@
+@@ -1150,9 +1200,7 @@
        if (marker == mps_name) {
          marker = word;
          end_marker = end;
@@ -241,7 +249,7 @@
          if (word == "") {
            trim(marker);
            highsLogUser(log_options, HighsLogType::kError,
-@@ -1198,7 +1245,12 @@
+@@ -1198,7 +1246,12 @@
  
      if (!is_end(strline, end)) {
        // parse second coefficient
@@ -255,7 +263,7 @@
        if (word == "") {
          trim(marker);
          highsLogUser(log_options, HighsLogType::kError,
-@@ -1206,13 +1258,6 @@
+@@ -1206,13 +1259,6 @@
                       marker.c_str());
          return HMpsFF::Parsekey::kFail;
        }
@@ -269,7 +277,7 @@
  
        assert(is_end(strline, end));
  
-@@ -1402,8 +1447,8 @@
+@@ -1402,8 +1448,8 @@
        return HMpsFF::Parsekey::kFail;
      }
  
@@ -280,7 +288,7 @@
  
      std::string marker;
      size_t end_marker;
-@@ -1414,8 +1459,7 @@
+@@ -1414,8 +1460,7 @@
        end_marker = end_bound_name;
      } else {
        // The first word is the bound name, which should be ignored.
@@ -290,7 +298,7 @@
      }
  
      // BOUNDS: get column index from name, without adding new column
-@@ -1478,9 +1522,7 @@
+@@ -1478,9 +1523,7 @@
      }
      // Bounds now are UP, LO, FX, LI, UI, SI or SC
      // here marker is the col name and end marks its end
@@ -301,7 +309,7 @@
  
      if (word == "") {
        trim(marker);
-@@ -1596,13 +1638,11 @@
+@@ -1596,13 +1639,11 @@
  
      HighsInt rowidx;
  
@@ -318,7 +326,7 @@
  
      if (word == "") {
        trim(marker);
-@@ -1658,13 +1698,11 @@
+@@ -1658,13 +1699,11 @@
      }
  
      if (!is_end(strline, end)) {
@@ -335,7 +343,7 @@
  
        if (word == "") {
          trim(marker);
-@@ -1840,15 +1878,11 @@
+@@ -1840,15 +1879,11 @@
      // Loop over the maximum of two entries per row of the file
      for (int entry = 0; entry < 2; entry++) {
        // Get the row name
@@ -353,7 +361,16 @@
  
        if (coeff_name == "") {
          trim(row_name);
-@@ -2079,12 +2113,6 @@
+@@ -1950,7 +1985,7 @@
+ 
+   cone_name.push_back(conename);
+   cone_type.push_back(conetype);
+-  cone_param.push_back(atof(coneparam.c_str()));
++  cone_param.push_back(classicAtof(coneparam.c_str()));
+   cone_entries.push_back(std::vector<HighsInt>());
+ 
+   // now parse the cone entries: one column per line
+@@ -2079,12 +2114,6 @@
    return HMpsFF::Parsekey::kFail;
  }
  
@@ -366,3 +383,12 @@
  double HMpsFF::getValue(const std::string& word, bool& is_nan,
                          const HighsInt id) const {
    // Lambda to replace any d or D by E
+@@ -2100,7 +2129,7 @@
+ 
+   std::string local_word = word;
+   dD2e(local_word);
+-  const double value = atof(local_word.c_str());
++  const double value = classicAtof(local_word.c_str());
+   is_nan = false;
+   //  printf("value(%d) = %g\n", int(id), value);
+   //  if (std::isnan(value)) return true;

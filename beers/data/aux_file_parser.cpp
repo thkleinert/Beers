@@ -9,6 +9,10 @@
 
 #include <beers/data/aux_file_parser.h>
 
+#include <cerrno>
+
+#include "util/ClassicLocale.h"
+
 namespace beers
 {
   namespace util
@@ -48,17 +52,19 @@ AUXFileParser::Real
 AUXFileParser::parse_real(const std::string& text, const char* what)
       {
 	std::string e_where("AUX_FILE_PARSER");
-	double value = 0.0;
-	std::size_t consumed = 0;
-	try
-	  {
-	    value = std::stod(text, &consumed);
-	  }
-	catch (...)
-	  {
-	    throw beers::util::DefaultException(
-	      e_where, std::string("Invalid ") + what + ": '" + text + "'.");
-	  }
+	// strtod in the classic locale, refused as std::stod refuses: no
+	// number at the start, or a value out of the range of double.
+	const char* begin = text.c_str();
+	char* end = nullptr;
+	const int saved_errno = errno;
+	errno = 0;
+	const double value = classicStrtod(begin, &end);
+	const bool out_of_range = errno == ERANGE;
+	errno = saved_errno;
+	if (end == begin || out_of_range)
+	  throw beers::util::DefaultException(
+	    e_where, std::string("Invalid ") + what + ": '" + text + "'.");
+	const std::size_t consumed = static_cast<std::size_t>(end - begin);
 	if (consumed != text.size())
 	  throw beers::util::DefaultException(
 	    e_where, std::string("Trailing characters in ") + what + ": '"

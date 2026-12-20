@@ -13,9 +13,11 @@
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
+#include <locale>
 
 #include "io/FilereaderMps.h"
 #include "lp_data/HighsLpUtils.h"
+#include "util/ClassicLocale.h"
 #include "beers/bnb/VariableDomain.h"
 #include "beers/bnb/LpRelaxation.h"
 #include "beers/bnb/BranchAndBound.h"
@@ -107,6 +109,7 @@ void DebugSolution::activate() {
         if (line.find("# Columns") != std::string::npos) {
           incolsection = true;
           std::istringstream header(line.substr(line.find("# Columns") + 9));
+          header.imbue(std::locale::classic());
           have_header_count = static_cast<bool>(header >> header_num_col);
           continue;
         }
@@ -116,6 +119,7 @@ void DebugSolution::activate() {
         if (!incolsection) continue;
 
         std::istringstream linestream(line);
+        linestream.imbue(std::locale::classic());
         // Reset per line: a blank line leaves `varname` holding the PREVIOUS
         // line's name, which would be counted (and matched) twice.
         varname.clear();
@@ -243,6 +247,7 @@ void DebugSolution::activate() {
       model.lp_.row_names_.clear();
       model.lp_.col_lower_ = mipsolver->mipdata_->getDomain().col_lower_;
       model.lp_.col_upper_ = mipsolver->mipdata_->getDomain().col_upper_;
+      const ClassicNumericLocale classic_numbers;
       FilereaderMps().writeModelToFile(*mipsolver->options_mip_,
                                        "debug_mip.mps", model);
     }
