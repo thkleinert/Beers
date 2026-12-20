@@ -512,7 +512,9 @@ settings history (`settings()`), which is what the solve reads, in order,
 the later setting of a name winning, exactly as the command line's `-o`
 settings.  A `bool`, integer or `double` is kept as given and replayed as
 given, so a number never passes through text and the program's locale
-plays no part; text is parsed as the command line parses it.  A
+plays no part; text is parsed as the command line parses it, with a
+decimal point (`0.5`) whatever locale the program sets: a decimal comma
+(`0,5`) is refused under every locale.  A
 `log_file` setting is recorded and opened by the solve.
 
 A setting the options refuse (an unknown name, a value out of range, a

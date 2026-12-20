@@ -185,6 +185,11 @@ jobs:
       - name: Install ccache
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ccache
 
+      # beers_unit_option_text reads option text under a comma-decimal C
+      # locale, which the runner does not have installed.
+      - name: Comma-decimal locale
+        run: sudo locale-gen de_DE.UTF-8
+
       # Restores the most recent cache through the prefix and, after the
       # build, writes a fresh one (the key carries the sha) -- the standard
       # ccache pattern.  A PR reads the cache of its base branch, which is
