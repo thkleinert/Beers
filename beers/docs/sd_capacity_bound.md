@@ -539,447 +539,332 @@ capacity bound.
 ## The capacity cut composed with HiGHS reductions
 
 The capacity cut is optimality-valid: at a leader point with `phi(x) <= Z`
-it holds at SOME optimal follower dual (the one step (i) produces), not at
-every one. HiGHS reductions that keep only some optimal points by an
-objective or dual argument could, in principle, keep only points at which
-no such dual exists. This section proves that the composition holds when
-every reduction belongs to one of the classes below, lists which HiGHS
-reductions belong to them, and states what is not covered. Arithmetic is
-exact throughout; HiGHS's tolerances are not modelled.
+it holds at some optimal follower dual (the one step (i) produces), not at
+every one. A HiGHS reduction that keeps only some optimal points by an
+objective or dual argument could keep only points at which no such dual
+exists. This section proves that the composition holds when every
+reduction belongs to one of the classes below, lists which reductions
+belong to them, and states what the guard switches off. Arithmetic is
+exact throughout; HiGHS's tolerances are not modelled. The argument is
+stated for the model without the pair conditions;
+[the rows next to the pairs](#the-rows-next-to-the-pairs) shows that it
+carries over to the model the solver builds, which keeps its pairs.
 
 ### Setting
 
 `M` is the exact-SD KKT model as the bilevel layer builds it (after the
-bilevel presolve, with every dual restriction of the previous sections, the
-static McCormick rows, the SD row and, with `bilevel_strategy_value_cuts`
-on, the strategy-value cuts). A point of
-`M` is a tuple `t = (x, z, d)`: the leader columns `x` (with the linking `y`
-binary), the follower primal columns `z`, and the dual block `d` (every
-`lambda` and `mu` column and the McCormick columns `u_v`, `u_sd_v` in
-`enable_sd_exact_mode`). Its primal part is `pi(t) = (x, z)`. `Opt` is the set
-of primal parts of the bilevel optima: `x` an optimal leader point and `z`
-an optimal follower response; `phi*` is the follower value at an optimal
-leader point (the same at every one, see (C1)). For a link `v` let `m_v` be
-its installed McCormick coefficient (`m_installed`) and
+bilevel presolve, with every dual restriction of the previous section, the
+static McCormick rows, the strong-duality row and, when
+`bilevel_strategy_value_cuts` is on, the strategy-value rows). A point of
+`M` is `t = (x, z, d)`: leader columns `x` (linking `y` binary), follower
+primal columns `z`, and the dual block `d` (every `lambda` and `mu` column
+and the product columns). Its primal part is `pi(t) = (x, z)`. `Opt` is
+the set of primal parts of the bilevel optima, and `phi*` the follower
+value at an optimal leader point (the same at every one, by (C1)). For a
+link `v`, `m_v` is its `m_installed` and
 `cap_v(phi) = w_v + phi max(outdeg_v/Lambda, 1)`. For `p` in `Opt` and a
 set `L` of links
 
     Q(p) = { t in M : pi(t) = p,  h_v <= min(m_v, cap_v(phi*)) for every link v in L }.
 
-`L` is the set of links on which the separator can still emit cuts: at the
-start every published link, after a presolve round the links that
-`remapCapBoundLinks` keeps (all three columns identity-mapped). Links are
-only dropped (the transformed flags of the postsolve stack are never
-cleared), and dropping a link only enlarges `Q(p)`.
+`L` is the set of links on which the separator can still emit cuts: every
+published link, after a presolve the links `remapCapBoundLinks` keeps.
+Links are only dropped (the transformed flags of the postsolve stack are
+never cleared), and dropping a link only enlarges `Q(p)`.
 
-**(C1) Certificate (proven).** In the exact-SD model every point at a
-binary `y` is an optimal primal-dual pair: `h_v <= M_v` (column bound)
-gives `u_v >= h_v (1 - y_v)`, so the SD row gives `dl'z >= ` (dual
-objective of `d`) `>= val P(x) >= dl'z`, by weak duality for the follower
-LP as the model writes it, which has the value of `P(x)`. Hence `z` is an
-optimal response, `d` is an optimal dual of that LP, and
-`u_v = h_v (1 - y_v)` at every node. The capacity path is published only
-for zero-sum models without leader objective terms (`publish_capbound_links`
-needs `zero_sum_interdiction_certificate().ok` with a positive ratio and no
-`cu`), so the objective of every point of `M` is `obj_ratio * phi(x)`. A
-point of `M` is therefore optimal for `M` exactly when its primal part lies
-in `Opt`.
+**(C1) Certificate (proven).** In `M` every point at a binary `y` is an
+optimal primal-dual pair of the follower LP: each product column is at
+least its product ([validity](#exact-sd-row-validity)), so the
+strong-duality row gives `dl'z >=` (dual objective of `d`) `>= val P(x)
+>= dl'z` by weak duality. Hence `z` is an optimal response, `d` an optimal
+dual, and every product column equals its product. The capacity path is
+published only for zero-sum models without leader objective terms, so the
+objective of every point of `M` is `obj_ratio * phi(x)`, and a point of
+`M` is optimal for `M` exactly when its primal part lies in `Opt`.
 
 **(C2) Every optimal primal part has a representative (proven).** For `p`
-in `Opt`, `Q(p)` is nonempty, for every `L`. At the optimal leader point `x` of `p` the
-previous sections give one optimal dual in `L*(x)` that satisfies every
-dual restriction of `M` and, by steps (i)-(iv) at `phi(x) = phi*`,
-`h_v <= min(m_v, cap_v(phi*))`. With `u_v = h_v (1 - y_v)` and the `z` of
-`p` this is a point of `M`: the primal rows involve `(x, z)` only and hold
-because `p` is bilevel feasible; the stationarity rows, sign constraints
-and dual pins involve `d` only; the McCormick rows involve `u, h, y` only
-and hold because `h_v <= M_v`; the SD row has no leader column (its
-leader dependence is carried by the `u_v`, and the other LL rows have no
-leader entry, `gated_network_covers_lower_level`) and holds with equality because
-`dl'z = phi*` equals the dual objective of an optimal dual.
+in `Opt`, `Q(p)` is nonempty for every `L`. At the leader point of `p` the
+previous section gives one optimal dual in `L*(x)` that meets every dual
+restriction of `M` and, by steps (i)-(iv) at `phi(x) = phi*`,
+`h_v <= min(m_v, cap_v(phi*))`. With every product column at its product
+and the `z` of `p` this is a point of `M`: the primal rows hold because `p`
+is bilevel feasible; the stationarity rows, sign constraints and pins
+involve `d` only; the McCormick rows hold because `h_v <= M_v`; the
+strong-duality row has no leader column outside the products (the other
+follower rows have no leader entry, `gated_network_covers_lower_level`)
+and holds with equality because `dl'z = phi*` equals the optimal dual
+objective.
 
 **(C3) Every capacity cut holds on every `Q(p)` (proven).** A cut emitted
 at incumbent value `Z` reads `u_v - h_v + m y_v >= 0` with
 `m = min(m_v, cap_v(Z))`. `Z` is the follower value of the incumbent, a
-point of `M`, so `Z >= phi*` by (C1), and `cap_v` grows with its argument. At a point of `Q(p)`, `u_v = h_v (1 - y_v)` (C1), so the cut reads
-`y_v (m - h_v) >= 0`, which holds because `h_v <= min(m_v, cap_v(phi*)) <= m`.
-After a presolve the separator emits the cut only on links whose three
-columns are identity-mapped (`remapCapBoundLinks`), so the cut constrains the
-same original columns.
+point of `M`, so `Z >= phi*` by (C1), and `cap_v` grows with its argument.
+At a point of `Q(p)`, `u_v = h_v (1 - y_v)`, so the cut reads
+`y_v (m - h_v) >= 0`, which holds because `h_v <= min(m_v, cap_v(phi*)) <=
+m`. After a presolve the cut is emitted only on links whose three columns
+are identity-mapped, so it constrains the same original columns.
 
 ### Reductions as restrictions
 
-Each presolve step either transforms the model without changing the set of
+A presolve step either transforms the model without changing the set of
 original points it represents (substitution through an equation, the
 probing substitution of a column by an affine function of a binary,
-aggregation, column merges, scaling, removal of a redundant row; the
-postsolve stack maps back) or imposes a restriction, a constraint on the
-original columns (a bound, a fixing, a changed row). Let `S` be the set of
-points of `M` that the current model represents, and let `W` be a set of
-tracked points, `W` inside `S` and inside the union of the sets `Q(p)`,
-`p` in `Opt`. The property that carries the argument is
+aggregation, column merges, scaling, removal of a redundant row) or imposes
+a restriction, a constraint on the original columns. Let `S` be the set of
+points of `M` that the current model represents, and `W` a set of tracked
+points inside `S` and inside the union of the `Q(p)`. The property that
+carries the argument is
 
-* **(E)** for every `p` in `Opt` with a point of `S` above it
-  (`pi(t) = p` for some `t` in `S`), `Q(p)` meets `W`, and
+* **(E)** every `p` in `Opt` with a point of `S` above it has a point of
+  `Q(p)` in `W`, and
 * **(N)** `W` is nonempty.
 
-(E) is the precise form of "the kept optimum's primal part still admits the
-representative dual". `M` with `W` = every `Q(p)` satisfies (E) and (N) by
-(C2). The tracked set is needed because a presolve reads more than its
-model: the clique table and the implications (at a restart, those of the
-round before, which may derive from cuts that have left the LP) and the
-cutoff (`extractObjCliques` under the upper limit). The search prunes
-against a limit (`optimality_limit`, `upper_limit`; see
-`computeNewUpperLimit`) that lies below the incumbent value: by the
-feasibility tolerance (for an integral objective, by rounding to the next
-smaller objective value), or by the MIP gap tolerances `mip_rel_gap` and
-`mip_abs_gap`, whichever gives the smaller limit. "While the limit is above the optimum"
-below means: while this limit exceeds the optimal objective value. A
-presolve restriction is **safe** if it belongs to one of two classes:
+`M` with `W` = every `Q(p)` has (E) and (N) by (C2). The tracked set is
+needed because a presolve reads more than its model: the clique table and
+the implications (at a restart, those of the round before, which may derive
+from cuts that have left the LP) and the cutoff (`extractObjCliques` under
+the upper limit). The search prunes against a limit (`upper_limit`,
+`optimality_limit`, `computeNewUpperLimit`) below the incumbent value by
+the feasibility tolerance (for an integral objective, by rounding) or by
+the gap tolerances `mip_rel_gap` and `mip_abs_gap`. "While the limit is
+above the optimum" means: while this limit exceeds the optimal objective
+value. A presolve restriction is **safe** if it is of class
 
-* **(V)** it removes no point of `W`: a reduction valid for every point
-  that satisfies what it reads (rows, bounds, cliques, implications) when
-  the points of `W` satisfy all of that, and a cutoff-based reduction
-  while the limit is above the optimum (the points of `W` have the optimal
-  objective by (C1)).
-* **(P)** it is a constraint on primal columns only, and the reduced model
-  still contains an optimal point of the model it read. Any justification
-  qualifies, existence-based ones included.
+* **(V)**: it removes no point of `W`: a reduction valid for every point
+  that satisfies what it reads (rows, bounds, cliques, implications), when
+  the points of `W` satisfy all of that, and a cutoff-based reduction while
+  the limit is above the optimum (the points of `W` have the optimal
+  objective by (C1));
+* **(P)**: a constraint on primal columns only, after which the reduced
+  model still contains an optimal point of the model it read, whatever the
+  justification (existence-based ones included).
 
-**Lemma 1 (proven).** Let `S` and `W` satisfy (E) and (N). A safe
-restriction gives `S'` and `W'` = the points of `W` that satisfy the
-restriction, with (E) and (N), and `W'` contains every point of `W` whose
-primal part satisfies the restriction. (Within a presolve round `L` is the
-set of links kept at the end of the round; (E) for the links at the start
-implies (E) for this smaller set.)
+**Lemma 1 (proven).** If `S`, `W` have (E) and (N), a safe restriction
+gives `S'` and `W'` (the points of `W` that satisfy it) with (E) and (N),
+and `W'` contains every point of `W` whose primal part satisfies the
+restriction. (Within a presolve round `L` is the set of links kept at its
+end; (E) for a larger set implies (E) for a smaller one.)
 
-*Proof.* (V): `W' = W`, and `S'` lies in `S`, so (E) and (N) carry over.
-(P): `S' = S` intersected with a set of primal parts `K`, and `W'` is `W`
-intersected with the same set, so a point of `W` whose primal part lies in
-`K` lies in `W'`. If `p` in `Opt` has a point of `S'` above it, then `p`
-lies in `K` and has a point of `S` above it; (E) gives a point of `Q(p)` in
-`W`, whose primal part `p` lies in `K`, so it lies in `W'`. For (N): by (N)
-and (C1) the optimal points of `S` are the points of `S` above `Opt`; the
-reduced model keeps one of them, above some `p` in `Opt` and `K`, and (E)
-for `S'` gives a point of `W'`. ∎
+*Proof.* (V): `W' = W` and `S'` lies in `S`. (P): `S'` is `S` intersected
+with a set `K` of primal parts, and `W'` is `W` intersected with `K`. If
+`p` in `Opt` has a point of `S'` above it, `p` lies in `K` and has a point
+of `S` above it; (E) gives a point of `Q(p)` in `W` with primal part `p`,
+which lies in `W'`. For (N): the optimal points of `S` are its points above
+`Opt` (by (N) and (C1)); the reduced model keeps one of them, above some
+`p` in `Opt` and `K`, and (E) for `S'` gives a point of `W'`. ∎
 
 **Lemma 2 (one round of the search, proven).** Let `B` be the model at the
-start of a search round (its rows and global bounds, without cuts), and let
-`W` be a set of points of the sets `Q(p)`, `p` in `Opt`, that satisfy every
-constraint in force at the start of the round: the rows and bounds of `B`,
-the cuts and conflicts in the pools, the clique table and the implications.
-If every restriction the round applies is of a kind listed in "Tree-side
-restrictions" below, then, while the limit is above the optimum, no
-restriction of the round removes a point of `W`: the capacity cuts by
-(C3); the strategy-value cuts because they hold at every bilevel-feasible
-point (given the idle-column conditions of `detect`), which every point of `M` is by (C1); the restrictions
-valid for every point of the system they are derived from because the
-points of `W` satisfy that system (induction over the round, which also
-covers the cliques, implications and conflicts the round adds); the
-cutoff-based ones because the points of `W` have the optimal objective.
-Hence a node that contains a point of `W` is not pruned while the limit is
-above the optimum. ∎
+start of a search round (rows and global bounds, without cuts), and `W` a
+set of points of the sets `Q(p)` that satisfy every constraint in force at
+the start of the round: the rows and bounds of `B`, the cuts and conflicts
+in the pools, the clique table and the implications. If every restriction
+of the round is of a kind listed in [Tree-side
+restrictions](#tree-side-restrictions), then, while the limit is above the
+optimum, no restriction of the round removes a point of `W`: the capacity
+cuts by (C3); the strategy-value rows because they hold at every
+bilevel-feasible point, which every point of `M` is by (C1); the
+restrictions valid for every point of the system they read because the
+points of `W` satisfy that system (induction over the round, which covers
+the cliques, implications and conflicts the round adds); the cutoff-based
+ones because the points of `W` have the optimal objective. Hence a node
+that holds a point of `W` is not pruned while the limit is above the
+optimum. ∎
 
 No closure condition inside the reduced model is needed: a cut row that a
 restart presolve transformed, and every row derived from it, holds on the
-points tracked by the Theorem below because it is a row of the presolved
-model that contains them, so no step (i) move of the reduced model is
-required.
+tracked points because it is a row of the presolved model that contains
+them.
 
-**Theorem (proven, under the assumptions listed in "Status for the
-paper").** If every presolve reduction (initial and at every restart) is
-safe and every tree-side restriction is of a kind listed below, then the
-search keeps a point of some `Q(p)`, `p` in `Opt`, in an open node while
-the limit is above the optimum. So the search does not end before its
-incumbent is within the gap tolerances (and the feasibility tolerance) of
-the bilevel optimum: the solver's usual guarantee, not exact optimality
-when the gap tolerances are positive. This holds with the capacity cuts in
-both orders at a restart. The limit never increases, because the incumbent
-only improves; so a restriction valid under an earlier limit stays valid
-under every later one. Once the limit is at or below the optimum, the
-incumbent is already within the tolerances; nothing more is claimed.
+**Theorem (proven, under the assumptions of [Proof status and
+assumptions](#proof-status-and-assumptions)).** If every presolve
+reduction (initial and at every restart) is safe and every tree-side
+restriction is of a listed kind, the search keeps a point of some `Q(p)`,
+`p` in `Opt`, in an open node while the limit is above the optimum. So it
+does not end before its incumbent is within the gap tolerances and the
+feasibility tolerance of the bilevel optimum: the solver's usual guarantee,
+not exact optimality when the gap tolerances are positive. This holds with
+the capacity cuts in both orders at a restart. The limit never increases
+(the incumbent only improves), so a restriction valid under an earlier
+limit stays valid; once the limit is at or below the optimum, the incumbent
+is already within the tolerances.
 
-*Proof.* Write `B_k`, `W_k` for `B`, `W` of round `k`. The claim is that
-every round starts with (N') `W_k` nonempty and (E') every `p` in `Opt` with
-a point of `B_k` above it has a point of `Q(p)` in `W_k`.
+*Proof.* Write `B_k`, `W_k` for `B`, `W` of round `k`. Claim: every round
+starts with (N') `W_k` nonempty and (E') every `p` in `Opt` with a point of
+`B_k` above it has a point of `Q(p)` in `W_k`.
 
-Round 0: the initial presolve reads `M` with `W` = every `Q(p)` (C2); what
-else it reads (the clique table and implications it builds from the rows,
-and a cutoff if an incumbent exists already) is covered by (V). Lemma 1
-gives `B_0` and `W_0` with (E) and (N). The constraints in force at the
-start of the round besides `B_0` are the clique table and implications of
-that presolve, which `W_0` satisfies because they are derived from what the
-presolve read while the limit is above the optimum, and the
-strategy-value root cuts, which hold on every `Q(p)`; so (N') and (E')
-hold.
+Round 0: the initial presolve reads `M` with `W` = every `Q(p)` (C2); its
+other inputs (the clique table and implications it builds from the rows,
+and a cutoff if an incumbent exists) are covered by (V). Lemma 1 gives
+`B_0`, `W_0` with (E) and (N). The constraints in force besides `B_0` are
+that presolve's cliques and implications, derived from what it read while
+the limit is above the optimum, and the strategy-value rows; so (N') and
+(E') hold.
 
 Round `k` to `k+1`: by Lemma 2, `W_k` survives the round while the limit is
 above the optimum. At a restart (`BranchAndBoundData::performRestart`) the
 restart presolve reads `T_r`: `B_k` with the round's global bound changes
-and the cuts in the LP appended as rows (`appendCutsToModel`), together
-with the carried clique table and implications and the cutoff. Every one
-of these was in force at the start of the round or was applied during it,
-so `W_k` lies in `T_r` and satisfies all of them. `(T_r, W_k)` has (E): a
-`p` in `Opt` with a point of `T_r` above it has one in `B_k`, hence by (E')
-a point of `Q(p)` in `W_k`; and (N). Lemma 1 carries (E) and (N) through
-the restart presolve, which acts on the cut rows like on any row (cut
-before reduction), to its result `T''` with `W''`, and `W''` contains every
-point of `W_k` whose primal part satisfies the presolve's (P)
-restrictions. At the end of the presolve the surviving cut rows leave the
-matrix and go to the new cut pool as ordinary cuts, in presolved form
-(`Presolver::run`, `PostsolveStack::removeCutsFromModel`); the model
-of round `k+1` is `B_{k+1}`, which contains `T''` and may be larger. Now
-let `p` in `Opt` have a point of `B_{k+1}` above it. `B_{k+1}` lies in
-`B_k` (assumption (A4)), so `p` has a point of `B_k` above it and, by
-(E'), a point `q` of `Q(p)` in `W_k`. `p` satisfies the (P) restrictions of
-the restart presolve, because they are bounds of `B_{k+1}` and `p` has a
-point there; so `q` lies in `W''`. Hence `q` satisfies the rows and bounds
-of `B_{k+1}`, the returned cuts (rows of `T''`), every constraint
-carried over from round `k`, and the cliques and implications that the
-restart presolve adds itself, which are derived from what it read (class
-(V) on `W''`; the cutoff-based ones while the limit is above the optimum,
-as in round 0); so `q` lies in `W_{k+1}` (the points of the
-sets `Q(p)` that satisfy what is in force at the start of round `k+1`),
-which gives (E') for round `k+1`. (N') follows from (E') and the optimal
-point that `T''`, and hence `B_{k+1}`, contains. After the restart the
-separator re-emits its cuts on the remapped links (reduction before cut),
-and (C3) covers them in round `k+1`. ∎
+and the cuts in the LP appended as rows (`appendCutsToModel`), with the
+carried cliques, implications and cutoff. Each was in force at the start of
+the round or applied during it, so `W_k` lies in `T_r` and satisfies all of
+them, and `(T_r, W_k)` has (E) (a point of `T_r` above `p` is one of `B_k`)
+and (N). Lemma 1 carries (E) and (N) through the restart presolve, which
+treats cut rows like any row (cut before reduction), to its result `T''`
+with `W''`, and `W''` holds every point of `W_k` whose primal part meets the
+presolve's (P) restrictions. The surviving cut rows then leave the matrix
+for the new cut pool, in presolved form (`Presolver::run`,
+`PostsolveStack::removeCutsFromModel`); the model `B_{k+1}` contains `T''`
+and may be larger. Let `p` in `Opt` have a point of `B_{k+1}` above it.
+`B_{k+1}` lies in `B_k` (assumption (A4)), so (E') gives a point `q` of
+`Q(p)` in `W_k`; `p` meets the (P) restrictions of the restart presolve
+(they are bounds of `B_{k+1}`), so `q` lies in `W''`. Hence `q` satisfies
+the rows and bounds of `B_{k+1}`, the returned cuts, every constraint
+carried over, and the cliques and implications the restart presolve adds
+(class (V) on `W''`; the cutoff-based ones while the limit is above the
+optimum), so `q` lies in `W_{k+1}`: (E') for round `k+1`. (N') follows from
+(E') and the optimal point `T''`, hence `B_{k+1}`, contains. After the
+restart the separator re-emits its cuts on the remapped links (reduction
+before cut), and (C3) covers them. ∎
 
 ### Tree-side restrictions
 
-The Theorem needs every restriction of a search round to be of one of the
-kinds Lemma 2 uses. The list below is taken from the code paths that can
-act on an exact-SD model with published links; it was assembled by reading
-the main components, not by tracing every call site, so its completeness is
-assumption (A5) below. The table covers the restrictions that act without
-complementarity pairs. The exact-SD model registers pairs next to the rows;
-the pair features that then act are classified in "The rows next to the
-pairs" below, which this list must be read together with.
+The restrictions of a search round, taken from the code paths that act on
+an exact-SD model with published links (a reading of the main components,
+not a trace of every call site: assumption (A5)). The table lists those
+that act without pairs; the pair features are classified in [The pair
+features next to the capacity cut](#the-pair-features-next-to-the-capacity-cut).
 
 | restriction | where | kind |
 |---|---|---|
-| branching | `NodeSearch` | on integer columns only (the leader's); pair and row branching need pairs. A partition, not a restriction |
+| branching | `NodeSearch` | on integer columns (the leader's); a partition, not a restriction |
 | node and global domain propagation over rows, cut pool, conflict pool, cliques and implications | `VariableDomain`, `HighsCliqueTable`, `HighsImplications` | valid for every point of the system it reads |
 | conflict analysis on infeasibility | `HighsConflictPool` | valid for every point |
 | objective propagation, reduced-cost fixing, conflicts from the cutoff | `VariableDomain`, `HighsRedcostFixing` | cutoff-based |
 | root probing and clique-table work | `BranchAndBoundData` | valid for every point |
-| analytic-centre fixing (a column whose analytic centre of the LP relaxation lies on a bound is fixed there) | `BranchAndBoundData::finishAnalyticCenterComputation` | valid for every point of that LP relaxation in exact arithmetic (the analytic centre lies in the relative interior); it uses a tolerance |
-| tableau, path-aggregation and mod-k cuts, clique and implied-bound cuts | `CutSeparation`, `HighsCliqueTable`, `HighsImplications` | valid for every point of the system they read (the generic separators run under the annotation `sd_exact_rows`). The tableau, path-aggregation and mod-k separators all build their cut from a homogeneous aggregation `sum_i w_i (a_i x - s_i) = 0` of LP rows with their slack columns (`HighsLpAggregator::addRow`) and pass it with right-hand side 0 to `HighsCutGeneration::generateCut`, which substitutes every slack through `HighsTransformedLp` with its GLOBAL bounds (`LpRelaxation::slackLower` / `slackUpper` read the global domain's row bounds) and every column through global bounds and global variable bounds. The path and mod-k separators also read the LP's own row bounds, which carry node-local row pins (`HighsPathSeparator::separateLpSolution` to classify rows, `HighsModkSeparator::separateLpSolution` to set up the mod-k system that chooses the weights), but those reads only choose WHICH aggregation is tried; the cut's validity rests on the global slack bounds alone. Checked: not a gap. The slack readers are load-bearing for all three |
+| analytic-centre fixing (a column whose analytic centre lies on a bound is fixed there) | `BranchAndBoundData::finishAnalyticCenterComputation` | valid for every point of the LP relaxation in exact arithmetic (the centre lies in the relative interior); it uses a tolerance |
+| tableau, path-aggregation and mod-k cuts, clique and implied-bound cuts | `CutSeparation`, `HighsCliqueTable`, `HighsImplications` | valid for every point of the system they read. The three aggregation separators build each cut from a homogeneous aggregation `sum_i w_i (a_i x - s_i) = 0` of LP rows with their slacks (`HighsLpAggregator::addRow`), passed with right-hand side 0 to `HighsCutGeneration::generateCut`, which substitutes every slack through `HighsTransformedLp` with its global bounds (`LpRelaxation::slackLower` / `slackUpper` read the global domain's row bounds) and every column through global bounds. The path and mod-k separators also read the LP's own row bounds, which carry node-local row pins, but only to choose which aggregation to try ([Separators and propagators](#separators-and-propagators-on-sd_exact_rows-models)) |
 | capacity cuts | `SdCapBoundCuts` | (C3) |
-| strategy-value cuts | root cuts of the bilevel layer | valid at every bilevel-feasible point |
-| complementarity cuts, bound-product cuts, node-cut globalization, lambda probing, pair probing and pair reduced-cost tightening, complementarity propagation, dual clean-up, pair restarts | `bilevel_*` features | act on this model; classified one by one in "The pair features next to the capacity cut (#417)" |
+| strategy-value rows | model rows of the bilevel layer | valid at every bilevel-feasible point |
+| primal heuristics (HiGHS's rounding, diving, RENS/RINS sub-MIPs; the bilevel completion, rounding, PADM, dual vertex search, root overlay) | `HighsPrimalHeuristics`, `beers/core` | submit solutions through `trySolution`, which lowers the limit; dives and neighbourhood searches add conflicts from infeasible local domains (valid for every point); `rootReducedCost` applies lurking reduced-cost bounds in a local copy of the global domain and, when propagation refutes them at cutoff value `c`, adds the conflict and raises the global objective lower bound to `c` (valid for every point of the system read; cutoff-based where propagation uses the limit); no heuristic changes a global column bound |
+| sub-MIPs | `HighsPrimalHeuristics::solveSubMip` | see [Sub-MIPs](#sub-mips) |
 | symmetry handling | `HighsSymmetries` | off on this class (guard) |
-| primal heuristics (HiGHS's rounding, diving, feasibility jump, RENS/RINS sub-MIPs; the bilevel greedy, rounding, PADM, dual-vertex searches, root overlay) | `HighsPrimalHeuristics`, `beers/core` | submit solutions through `trySolution`, which change the incumbent and so the limit; the dives and neighbourhood searches also add conflicts from infeasible local domains to the worker conflict pool (conflict analysis, valid for every point); `rootReducedCost` applies lurking reduced-cost bounds in a local copy of the global domain and, when propagation refutes the lurking bounds applied so far at cutoff value `c`, adds the conflict and raises the global lower bound on the objective to `c`: every point with objective below `c` satisfies those bounds, so no such point exists (valid for every point of the system read; cutoff-based where propagation uses the limit). It changes no global column bound. A search for global-domain bound changes in `beers/bnb`, `third_party/highs/highs/mip` (where `HighsPrimalHeuristics` lives) and `beers` found no other in the heuristics |
-| sub-MIPs | `HighsPrimalHeuristics::solveSubMip` | see "Sub-MIPs" below |
-| parallel tree (`-j > 1`): worker global-domain changes merged into the global domain, and every other exchange between workers | `TreeSearchDriver::syncGlobalDomain` and the channels of "The parallel tree next to the capacity cut (#434)" | **proven** (see that section): each change comes from one of the kinds above in a worker, and the argument holds for every point of `W`, so facts from different workers merge |
+| pair features | `bilevel_*` features | [classified one by one](#the-pair-features-next-to-the-capacity-cut) |
+| parallel tree (`-j > 1`) | `TreeSearchDriver::syncGlobalDomain` and the other channels | **proven** in [The parallel tree next to the capacity cut](#the-parallel-tree-next-to-the-capacity-cut) |
 
 ### Which HiGHS presolve reductions are safe
 
-Without complementarity pairs the fork's blanket ban of dual reductions does
-not act on its own (with the pairs registered it does,
-and the guard's ban adds nothing to it at those sites). The classification, by the support of the restriction
-and not by the reasoning behind it:
+Classified by the support of the restriction, not by the reasoning behind
+it:
 
 * **Valid for every point (V)**, the reductions Presolver also runs under
-  complementarity, where it relies on the same property: empty, singleton,
-  redundant and forcing rows; doubleton and singleton handling of genuine
-  equations; bound tightening from the honest row sides (at a restart also
-  explicit bounds from cut rows); substitution of an implied free column
-  through an equation (`singletonCol`, `aggregator`); the probing
-  substitutions (`applyConflictGraphSubstitutions`: a column fixed on both
-  branches of a binary is replaced by an affine function of that binary,
-  and clique substitutions of binaries); slack removal (`removeSlacks`);
-  dependent equations; parallel rows; the merge of parallel columns;
-  sparsification and equality-row addition; coefficient strengthening
-  (`strengthenInequalities`); rounding of integer bounds and of the sides
-  of all-integer rows; implied integrality from an equation; probing
-  and enumeration. (Lifting for probing is off, as `mip_lifting_for_probing`
-  is fixed at -1; it is not covered: a lifted row is
-  equivalent to the original one only together with the clique table.)
-  A probing substitution of a dual column writes the binary into the dual
-  rows, and a parallel-row merge can make an equation of two inequalities
-  over both blocks; neither removes a point, and the argument below does
-  not need equations to stay within one block.
+  complementarity: empty, singleton, redundant and forcing rows; doubleton
+  and singleton handling of genuine equations; bound tightening from the
+  row sides (at a restart also explicit bounds from cut rows); substitution
+  of an implied free column through an equation (`singletonCol`,
+  `aggregator`); the probing substitutions
+  (`applyConflictGraphSubstitutions`) and clique substitutions of
+  binaries; slack removal (`removeSlacks`); dependent equations; parallel
+  rows; the merge of parallel columns; sparsification and equality-row
+  addition; coefficient strengthening (`strengthenInequalities`); rounding
+  of integer bounds and of the sides of all-integer rows; implied
+  integrality from an equation; probing and enumeration. A probing
+  substitution can write a binary into the dual rows, and a parallel-row
+  merge can turn two inequalities over both blocks into an equation;
+  neither removes a point. Lifting for probing is not in the list: it
+  never runs, because `mip_lifting_for_probing` is not an option and stays
+  at -1 (a lifted row is equivalent to the original only together with the
+  clique table).
 * **Lock-based fixing of an untransformed primal column (P)**: the
   lock-based part of `dualFixing` at a finite bound, and `emptyCol`, for a
-  column of the current model that presolve has not transformed
-  (`origColTransformed`: shifted, scaled or a merge of parallel columns) and
-  whose original column is primal (below `orig_first_dual_col`). Its
-  current value is the value of that one original primal column, so the
-  fixing is a constraint on a primal column, whatever presolve has
-  substituted in terms of it; the lock-free move keeps every row of the
-  current model satisfied without raising the objective, so the reduced
-  model keeps an optimal point.
+  column that presolve has not transformed (`origColTransformed`: shifted,
+  scaled or merged) and whose original column is primal (below
+  `orig_first_dual_col`). Its value is that one original column's, so the
+  fixing constrains a primal column whatever has been substituted in terms
+  of it; the lock-free move keeps every row satisfied without raising the
+  objective, so an optimal point stays.
 * **Existence-based on primal columns only (P)**: every other Presolver
   reduction (dominated and weakly dominated columns, dual fixing with
-  substitution or bound strengthening, stuffing, parallel-column dominance,
-  implied equations, dual-implied bound tightening, dual detection of
-  implied integers) at an application whose restriction, in original
-  columns, involves primal columns only. Safe by Lemma 1 whatever the
-  argument. Whether a given application is of this kind depends on the
-  reductions before it (substitutions can bring columns of both blocks into
-  one row); it is not decided per rule here. On models with capacity links
-  the guard below switches all of these rules off, the (P) applications
-  included.
-* **Not shown safe**: the same existence-based rules at an application
-  whose restriction involves a dual-block column (`lambda`, `mu`, `u`): a
-  dominated or forcing dual column, an implied equation of a row that
-  contains a dual column (the McCormick rows, the SD row, a cut row at a
-  restart), free-column substitution through such an inequality, dependent
-  free columns, the dual detection of an implied integer on a dual column,
-  the dominance cases of parallel dual columns; and the lock-based or
-  empty-column fixing of a dual-block or transformed column. Such a
-  restriction may cut into `Q(p)`; whether some point of `Q(p)` always
-  survives it is open. An implied equation of a McCormick row would be
-  harmful: written as `u_v = h_v - m_v y_v` it forces `h_v >= m_v` at
-  `y_v = 1`, against a capacity cut with `m < m_v`. Whether Presolver can
-  derive that equation on this model was not decided; the fuzzing below
-  never produced a wrong optimum.
-* **Symmetry handling: not shown safe.** Detection runs on the cut-free
-  presolved model (at the root and after every restart), and the generators
-  are automorphisms of that model. HiGHS fixes, in every orbit of the node's
-  stabilizer, all binaries once one of them is fixed in the local domain,
-  whether by branching or by propagation (`StabilizerOrbits::orbitalFixing`),
-  and propagates orbitopes. These keep an optimum by an argument over the
-  whole tree that HiGHS does not state; they are not single restrictions
-  that keep an optimal point of the model they act on, so Lemma 1 does not
-  cover them. What holds: the generators map binaries to binaries and keep
-  the objective, so the set of optimal binary parts is invariant under
-  them, and by Lemma 2 no other restriction of a round removes an optimal
-  binary part. A proof would need HiGHS's symmetry argument restated on the
-  projection to the binaries; that is not done here. The generators need
-  not map the cut of one link to the cut of another (`cap_v` depends on
-  `(w_v, outdeg_v, M_v, Z, Lambda)`, and nothing forces a generator to
-  respect it).
+  substitution, stuffing, parallel-column dominance, implied equations,
+  dual-implied bound tightening, dual detection of implied integers) at an
+  application whose restriction, in original columns, involves primal
+  columns only. Whether an application is of this kind depends on the
+  substitutions before it, so it is not decided per rule; the guard
+  switches these rules off, the (P) applications included.
+* **Not shown safe**: the same existence-based rules where the restriction
+  involves a dual-block column (`lambda`, `mu`, `u`): a dominated or
+  forcing dual column, an implied equation of a row with a dual column
+  (the McCormick rows, the strong-duality row, a cut row at a restart),
+  free-column substitution through such an inequality, dependent free
+  columns, dual detection of an implied integer on a dual column, the
+  dominance cases of parallel dual columns; and the objective-based fixing
+  of a dual-block or transformed column. Such a restriction may cut into
+  `Q(p)`, and whether a point of `Q(p)` always survives is open. One is a
+  concrete risk: an implied equation of a McCormick row,
+  `u_v = h_v - m_v y_v`, forces `h_v >= m_v` at `y_v = 1`, against every
+  capacity cut with `m < m_v`.
+* **Symmetry handling: not shown safe.** Orbital fixing
+  (`StabilizerOrbits::orbitalFixing`) and orbitopes keep an optimum by an
+  argument over the whole tree that HiGHS does not state; they are not
+  single restrictions that keep an optimal point of the model they act on,
+  so Lemma 1 does not cover them. The generators keep the objective and map
+  binaries to binaries, so the set of optimal binary parts is invariant,
+  but they need not map one link's cut to another's (`cap_v` depends on
+  `w_v`, `outdeg_v`, `M_v`).
 
 ### The capacity-cut guard
 
-Where capacity links are published, the guard (`Presolver::capacityGuard`
-and a gate in `BranchAndBoundData::runSetup`; always on, there is no
-option) switches off every reduction of the "not shown safe" items and
-symmetry detection, on the main MIP. Lifting for probing is off
-(`mip_lifting_for_probing` is fixed at -1), so what remains is (V) and the
-lock-based (P), and the Theorem applies; lifting for probing is not
-covered (see "Status for the paper"). In the code:
+Where capacity links are published, the guard switches off every item of
+"not shown safe" and symmetry detection on the main MIP, so what remains is
+(V) and the lock-based (P), and the Theorem applies. It is always on (no
+option): `Presolver::capacityGuard` (the main MIP of a model whose original
+carries links; never a sub-MIP) and `BranchAndBoundData::bilevelRulesOutSymmetry`
+(read by `runSetup`). In the code:
 
-* the fork's dual-reduction ban (`Presolver::dualReductionsBanned`, the
-  sites the complementarity ban uses): `detectDominatedCol` (dominated,
-  weakly dominated and forcing columns), `dominatedColumns`, the implied
-  equations in `rowPresolve`, the implied-equation sides in
-  `checkUpdateColImpliedBounds`, `isImpliedIntegral` and `isImpliedInteger`,
-  free-column substitution through an inequality (`singletonCol`,
-  `aggregator`), `removeDependentFreeCols`, `singletonColStuffing`, and
-  `dualFixing` beyond its lock-based part (via `complDualFixExempt`, so
-  `bilevel_presolve_compl_dual_fixing=off` also stops the lock-based part);
-* additionally: the dominance cases of `detectParallelRowsAndCols` (the
-  merge stays), the dual detection of `isImpliedInteger`, and the lock-based
-  and empty-column fixing of every column but an untransformed primal one
-  (`capacityGuardKeepsCol`, which reads the block boundary
-  `orig_first_dual_col` that `publish_capbound_links` publishes);
+* the dual-reduction ban (`Presolver::dualReductionsBanned`, the sites the
+  complementarity ban uses): `detectDominatedCol`, `dominatedColumns`, the
+  implied equations in `rowPresolve`, the implied-equation sides in
+  `checkUpdateColImpliedBounds`, `isImpliedIntegral` and
+  `isImpliedInteger`, free-column substitution through an inequality
+  (`singletonCol`, `aggregator`), `removeDependentFreeCols`,
+  `singletonColStuffing`, and `dualFixing` beyond its lock-based part (via
+  `complDualFixExempt`, so `bilevel_presolve_compl_dual_fixing=off` also
+  stops the lock-based part);
+* the dominance cases of `detectParallelRowsAndCols` (the merge stays),
+  the dual detection in `isImpliedInteger`, and the lock-based and
+  empty-column fixing of every column but an untransformed primal one
+  (`capacityGuardKeepsCol`, which reads `orig_first_dual_col`);
 * in a restart presolve, the parallel-row reduction whose surviving row
   would be a cut row (`detectParallelRowsAndCols` skips a cut-row
-  candidate), so that a cut row never absorbs a model row and never becomes
-  an equation (see (A4));
-* symmetry detection (`BranchAndBoundData::runSetup`);
+  candidate), so a cut row never absorbs a model row or becomes an
+  equation (assumption (A4));
+* symmetry detection;
 * the C5 redundant-pair release (`Presolver::complRedundancyRelease`,
-  option `bilevel_presolve_compl_redundancy`): it is an
-  existence-based reduction on a dual-block column, the kind the "not shown
-  safe" list collects, and it acts because the pairs are registered next to
-  the rows (see "The pair features next to the capacity cut (#417)").
+  [below](#the-pair-features-next-to-the-capacity-cut)).
 
-The guard is coarser than the open items: it also switches off
-applications of class (P), which are proven safe, because the ban sites do
-not distinguish primal from dual columns. The parallel-row item is not a
-reduction of the "not shown safe" list; it serves (A4).
+The guard is coarser than the open items: the ban sites do not tell primal
+from dual columns, so it also stops (P) applications, which are proven
+safe. Models without published links (every plain MIP, every pair model
+outside this class, an exact-SD model with
+`bilevel_sd_capacity_bounds=off`) are not affected. A `-V` run prints
+`[sd-capbound-guard] on: presolve without existence-based reductions (C5
+pair release off), symmetry detection off` at the first setup. With the
+pairs registered next to the rows the complementarity ban already covers
+most of these sites and symmetry detection, so what the guard adds on this
+class is its own items ([the rows next to the
+pairs](#the-rows-next-to-the-pairs)); on `synth_sd_capguard` the presolved
+model keeps one row and two columns more with the guard
+(`beers_synth_sd_capguard_lplp_guard_on` / `_guard_off`).
 
-Why these and not more: the "not shown safe" items are the reductions the
-proof does not cover. One of them is a concrete risk direction, the implied
-equation of a McCormick row (see above); whether Presolver can derive it on
-this model is not decided. Models without published capacity links (every
-plain MIP, every pair model, an exact-SD model with
-`bilevel_sd_capacity_bounds=off`) are not affected: `capacityGuard` and the
-symmetry gate test `orig_model_->bilevel_.sd_capbound.links`, which only
-`publish_capbound_links` fills.
+### Sub-MIPs
 
-**Sub-MIPs.** The guard is off in sub-MIPs (`mipsolver->submip`), which
-receive the links with their model (the remap runs there) but refuse the
-separator. This is sound because nothing a sub-MIP decides reaches the main
-search except its solution: `solveSubMip` passes the sub-MIP's solution to
-`trySolution` on the main model, so it enters only as an incumbent, a point
-of `M` (C1); the clique table and the implications are copied into the
-sub-MIP (`clqtableinit`, `implicinit`) and not written back; the pseudocost
-initialisation is read only; the sub-MIP's return value only steers the
-fixing rate of the next sub-MIP. No other export path was found in
+The guard is off in sub-MIPs (`mipsolver->submip`), which receive the links
+with their model (the remap runs there) but refuse the separator. Nothing a
+sub-MIP decides reaches the main search except its solution:
+`solveSubMip` hands the solution to `trySolution` on the main model, so it
+enters only as an incumbent, a point of `M` (C1); the clique table and the
+implications are copied in (`clqtableinit`, `implicinit`) and not written
+back; the pseudocost initialisation is read only; the return value only
+steers the fixing rate of the next sub-MIP. No other export path exists in
 `HighsPrimalHeuristics.cpp`.
-
-### Cost of the guard (a 48-core machine)
-
-Panel, two binaries built the same day, each copied with its libraries into
-its own directory and run with `LD_LIBRARY_PATH` on it: "off" is commit
-`ab409767a2` (no guard), "on" is commit `9b79ec382a` (the guard without its
-parallel-row item, see below).
-Instances: 9 gated networks (the vendored `tree-25_1-3-3_001` and
-`rndgraph-25_1-3-3_002`, and the seven curated-espresso instances where the
-capacity path publishes links). Runs: `-r lp-lp` and `-r mip-lp`
-(`BEERS_ALLOW_MIP_LP=1`), `-o random_seed=` 0-5, `-t 300 -j 1 -V`, the
-strategy-value cuts on (their default in those binaries),
-`BEERS_SD_CAPBOUND_DEBUG=1`, each under `timeout 400`; 216 runs. Six runs at a time, each
-pinned with `taskset` to one of the CPUs 0, 3, 6, 9, 12, 18, with the off
-and on runs of one cell started next to each other. AGENTS.md allows at
-most three concurrent jobs for timing comparisons, so the times are coarse;
-node counts and solved status are the evidence. Nodes and time are shifted
-geometric means over the six seeds (shift 10 nodes, 1 s, the shift
-subtracted again); "generators" is the number HiGHS's symmetry detection
-reports in the off arm at seed 0 (in the on arm detection does not run, and
-no on-arm log reports generators).
-
-| instance | mode | solved off/on | obj agree | nodes sgm off/on | time sgm off/on (s) | generators (off, seed 0) |
-|---|---|---|---|---|---|---|
-| rndgraph-25_1-3-3_002 | lp-lp | 6/6 , 6/6 | yes | 10 / 11 | 0.40 / 0.50 | 6 |
-| rndgraph-25_1-3-3_002 | mip-lp | 6/6 , 6/6 | yes | 10 / 11 | 0.32 / 0.43 | 6 |
-| rndgraph-50_1-3-3_002 | lp-lp | 6/6 , 6/6 | yes | 266 / 371 | 3.25 / 3.56 | 1 |
-| rndgraph-50_1-3-3_002 | mip-lp | 6/6 , 6/6 | yes | 367 / 444 | 3.54 / 3.70 | 1 |
-| rndgraph-50_1-3-3_007 | lp-lp | 6/6 , 6/6 | yes | 723 / 681 | 4.89 / 4.23 | 4 |
-| rndgraph-50_1-3-3_007 | mip-lp | 6/6 , 6/6 | yes | 723 / 681 | 4.62 / 3.98 | 4 |
-| rndgraph-50_1-3-3_012 | lp-lp | 6/6 , 6/6 | yes | 284 / 344 | 4.62 / 4.71 | 2 |
-| rndgraph-50_1-3-3_012 | mip-lp | 6/6 , 6/6 | yes | 568 / 547 | 5.38 / 5.23 | 2 |
-| rndgraph-80_1-3-3_007 | lp-lp | 6/6 , 6/6 | yes | 814 / 812 | 16.67 / 15.59 | 0 |
-| rndgraph-80_1-3-3_007 | mip-lp | 6/6 , 6/6 | yes | 754 / 754 | 14.25 / 14.60 | 0 |
-| rndgraph-80_3-3-3_002 | lp-lp | 6/6 , 6/6 | yes | 1368 / 1372 | 26.96 / 27.44 | 0 |
-| rndgraph-80_3-3-3_002 | mip-lp | 6/6 , 6/6 | yes | 1589 / 1591 | 30.39 / 30.46 | 0 |
-| tree-25_1-3-3_001 | lp-lp | 6/6 , 6/6 | yes | 49 / 70 | 0.51 / 0.49 | 5 |
-| tree-25_1-3-3_001 | mip-lp | 6/6 , 6/6 | yes | 52 / 70 | 0.45 / 0.42 | 5 |
-| tree-50_1-5-5_007 | lp-lp | 6/6 , 6/6 | yes | 227 / 236 | 2.10 / 2.11 | 6 |
-| tree-50_1-5-5_007 | mip-lp | 6/6 , 6/6 | yes | 251 / 230 | 1.80 / 1.78 | 6 |
-| tree-80_2-2-2_002 | lp-lp | 6/6 , 6/6 | yes | 6 / 5 | 4.03 / 3.87 | 8 |
-| tree-80_2-2-2_002 | mip-lp | 6/6 , 6/6 | yes | 6 / 5 | 3.84 / 3.64 | 8 |
-
-Every one of the 216 runs ends Optimal, and within each instance all runs
-of both arms report the same objective. Over all 108 cells per arm the
-shifted geometric mean is 191.6 nodes off and 204.0 on (ratio 1.065), and
-4.05 s off and 4.02 s on (ratio 0.992). The largest per-instance change is
-`rndgraph-50_1-3-3_002` under `lp-lp`, 266 to 371 nodes. All runs take at
-most about 30 s. Restarts are exercised: 32 on-arm runs (on five of the
-nine instances) and 28 off-arm runs restart at least once
-(`[root-timing] restart=1`).
-
-With the parallel-row item of the guard, a rerun at seed 0 on all 18
-instance-mode cells gives every cell the same node count and LP iteration
-count as the panel's on arm, so the panel stands for the guard with all its
-items.
-
-What the guard switches off on these instances, from the seed-0 `lp-lp`
-logs (there is no cheap per-rule counter for the MIP presolve:
-`presolve_rule_logging` reports only on LP presolve): symmetry detection
-finds generators on 7 of the 9 instances in the off arm (1 to 8; none on
-the two `rndgraph-80` instances); the presolved model of the on arm is
-larger on 6 of the 9 instances, by 2 to 6 rows and 4 to 12 columns (for
-example `tree-25_1-3-3_001`, 149 rows / 213 cols off, 152 / 219 on; with
-the strategy-value cuts off, the default, 128 / 213 and 131 / 219), and
-identical on `rndgraph-80_1-3-3_007`, `rndgraph-80_3-3-3_002` and
-`tree-50_1-5-5_007`. So the switched-off reductions fire on these
-instances; the panel does not show whether any of them would have removed
-every representative optimum.
 
 ## The rows next to the pairs
 
