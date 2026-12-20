@@ -217,9 +217,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   `beers_lp.md` use the real heading anchors, so those files drop their
   kept old anchors.
 - The knob tables of `solver_options.md` drop the `Exercised?` column (the
-  audit of 157 benchmark runs, not a property of the solver); where it held
-  a measured result or the setup of the Verdict's measurement, that moved
-  into the Verdict. The website's option list reads the shorter rows
+  audit of 157 benchmark runs, not a property of the solver), and the file
+  drops the audit's other uses (the table of the CLI configurations of the
+  recorded runs and the run counts in the text and in the `Removed options`
+  rows); where the column held a measured result or the setup of the
+  Verdict's measurement, that moved into the Verdict. The website's option list reads the shorter rows
   unchanged, and `beers_unit_feature_controls_docs` also checks the old
   environment spellings of the **Old prefixes** paragraph against the code.
 - The option `time_limit` is the limit of the whole bilevel run: `-o
