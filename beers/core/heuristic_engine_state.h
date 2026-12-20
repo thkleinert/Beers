@@ -187,7 +187,7 @@ namespace beers { namespace core {
       // and at nodes a backoff.  Nothing here is charged to the built-in
       // ledger, user runs never count toward the node dry streak, and
       // neither the root pass's stop nor node_heur_off_ suppresses one
-      // (design record: docs/internal/user_heuristics_plan.md).
+      // (docs/heuristics.md, "Budget").
       struct UserHeuristic
       {
         std::shared_ptr<BilevelHeuristic> h;
