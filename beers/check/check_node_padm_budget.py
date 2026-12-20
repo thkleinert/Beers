@@ -76,8 +76,12 @@ largest one-iteration charge, engine_max_step).
 Mode `wall`: wall mode (BEERS_DETERMINISTIC=0) PADM block solves: no tick
 clamp, the same charged measure, and every block solve's wall limit is
 relative to its own start on the persistent model (Highs reads time_limit
-against its cumulative run clock): no solve stops on its time limit before
-that limit has elapsed in its own wall time.  Three cases:
+against its cumulative run clock): the limit set on the solver object
+(time_limit_set) is run_time0 + time_limit less the call's time before the
+set-up (time_limit_set_ok), and no solve stops on its time limit before
+that limit has elapsed in its own wall time.  A MIP block's bare limit (the
+MIP solver's clock starts at zero in every solve) is TestPadmBlock's
+mipTimeLimit; these lp-lp runs solve no MIP block.  Three cases:
   * root: root PADM and its stall rescue run their block solves in wall
     mode (no tick limit or clamp on the run or on any solve, repeated
     solves on its persistent model); node runs are not needed and not
@@ -398,6 +402,19 @@ N_ROOT_SPENT_RE = re.compile(r'ledger at the end of the root: P \S+ / spent \S+,
                              r'N \S+ / spent 0\.000000;')
 
 
+def time_limit_set_ok(s):
+    """An LP block solve's time limit as set on its persistent solver object
+    (time_limit_set) is its own limit offset by the run clock its earlier
+    solves accumulated (run_time0), less the call's time before the set-up,
+    which is part of the solve's wall: run_time0 + time_limit - wall <=
+    time_limit_set <= run_time0 + time_limit.  The fields print with %.17g
+    (exact doubles), so the tolerance covers only the sum's rounding.  A bare
+    limit (no offset) falls below the lower bound wherever run_time0 > wall."""
+    expect = s['run_time0'] + s['time_limit']
+    tol = 1e-9 * max(1.0, abs(expect))
+    return expect - s['wall'] - tol <= s['time_limit_set'] <= expect + tol
+
+
 def wall_mode():
     env = {'BEERS_DETERMINISTIC': '0', 'BEERS_PADM_SUBSOLVE_TRACE': '1'}
     for label, freq, args, rate in (
@@ -436,10 +453,18 @@ def wall_mode():
         for s in subs:
             assert s['clamp'] == 0, (label, 'tick clamp in wall mode', s)
             assert s['time_limit'] > 0, (label, s)
+            assert time_limit_set_ok(s), \
+                (label, 'LP block time limit is not run_time0 + time_limit: '
+                 'set %.17g, run_time0 %.17g, time_limit %.17g, wall %.17g'
+                 % (s['time_limit_set'], s['run_time0'], s['time_limit'],
+                    s['wall']), s)
             if s['status'] == K_TIME_LIMIT:
                 assert s['wall'] >= 0.9 * s['time_limit'], \
                     (label, 'stopped before its own wall limit', s)
         assert any(s['run_time0'] > 0 for s in subs), (label, 'no repeated solve')
+        # a solve whose run clock exceeds its wall tells the offset apart
+        assert any(s['run_time0'] > s['wall'] for s in subs), \
+            (label, 'no solve with run_time0 > wall to check the offset on')
         print('PADM wall mode (%s): %d node runs, %d block solves%s'
               % (label, len(runs), len(subs),
                  ', %d of root PADM' % len(root_subs) if label == 'root' else ''))

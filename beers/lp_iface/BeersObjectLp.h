@@ -205,6 +205,10 @@ class BeersObjectLp {
   // flag for one that does not poll it, or a cutoff when maximising.
   LpReturn solve(const LpSolveRequest& request, LpSolveResult& result);
   const LpSolveResult& lastResult() const { return last_result_; }
+  // The time limit the last solve set on the solver object: its run clock
+  // plus the request's limit (kLpInf when the request set none).
+  // Diagnostics: the PADM block trace.
+  double timeLimitSet() const { return time_limit_set_; }
   // The last solve's outcome as the object reports it now
   // (an edit or basis change may have invalidated it: kNotSolved).
   LpReturn solveState(LpSolveResult& state) const;
@@ -412,6 +416,7 @@ class BeersObjectLp {
   std::string barrier_solver_ = kIpmString;
   bool run_entry_ = false;
   LpSolveResult last_result_;
+  double time_limit_set_ = kLpInf;
   SolveSetUp set_up_;
   double stop_work_ = kHighsInf;
   const std::atomic<bool>* stop_flag_ = nullptr;

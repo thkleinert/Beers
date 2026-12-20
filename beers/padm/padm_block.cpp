@@ -550,7 +550,8 @@ PadmBlock::solve_model(Real time_limit, double tick_clamp,
         || (mip_ && m.getModelStatus() == HighsModelStatus::kIterationLimit));
   // not on a MIP block: its work is invisible here (see clamp)
   if (tracing && !mip_)
-    trace(tag, start, work0, time_limit, int(m.getModelStatus()),
+    trace(tag, start, work0, time_limit, m.getOptions().time_limit,
+          int(m.getModelStatus()),
           double(std::max<HighsInt>(0, m.getInfo().simplex_iteration_count)),
           std::chrono::duration<double>(
             std::chrono::steady_clock::now() - wall0).count(),
@@ -642,7 +643,8 @@ PadmBlock::solve_lp(Real time_limit, double tick_clamp,
       LpSolveResult state;
       if (solve_error) lp_->solveState(state);
       const LpSolveResult& counted = solve_error ? state : result;
-      trace(tag, start, work0, time_limit, result.native_status,
+      trace(tag, start, work0, time_limit, lp_->timeLimitSet(),
+            result.native_status,
             double(std::max<LpCount>(0, counted.simplex_iterations)),
             wall_secs, clamp, tick_clamp, result.max_step_work);
     }
@@ -733,7 +735,8 @@ PadmBlock::observe(double iterations, double work_since_start)
 
 void
 PadmBlock::trace(const TraceTag& tag, const Counters& start, double work0,
-                 double time_limit, int native_status, double iterations,
+                 double time_limit, double time_limit_set,
+                 int native_status, double iterations,
                  double wall_secs, bool clamped, double tick_clamp,
                  double engine_max_step) const
 {
@@ -745,7 +748,10 @@ PadmBlock::trace(const TraceTag& tag, const Counters& start, double work0,
   // scan, presolve and postsolve (raw units) and the engine's charge are
   // printed apart; engine_max_step is the largest charge of one engine
   // iteration (0 when no engine answered).  (A per-iteration pricing floor in place of the scan term was
-  // measured and dropped: docs/measured_negatives.md.)
+  // measured and dropped: docs/measured_negatives.md.)  time_limit is the
+  // solve's own limit, time_limit_set the value its solver object was given:
+  // run_time0 (the run clock its earlier solves accumulated) + time_limit,
+  // less the call's time before the set-up.
   const Counters now = counters();
   // What the solver object's counters account for, and the rest: the
   // charge of the engine on a routed block (0 on any other).
@@ -765,7 +771,7 @@ PadmBlock::trace(const TraceTag& tag, const Counters& start, double work0,
       "update=%.17g build=%.17g scan=%.17g presolve=%.17g "
       "postsolve=%.17g engine=%.17g work=%.17g clamp=%.17g "
       "cb_it=%.17g cb_work=%.17g cb_max_step=%.17g engine_max_step=%.17g "
-      "time_limit=%.17g "
+      "time_limit=%.17g time_limit_set=%.17g "
       "run_time0=%.17g "
       "wall=%.17g inst=%p total=%.17g\n", tag.block,
       int(num_constrs()), int(num_vars()), nz, native_status, iterations,
@@ -777,7 +783,8 @@ PadmBlock::trace(const TraceTag& tag, const Counters& start, double work0,
       solve_work - standard_work, solve_work, clamped ? tick_clamp : 0.0,
       clamped ? seen_.iterations : -1.0,
       clamped ? seen_.work : -1.0,
-      clamped ? seen_.max_step : -1.0, engine_max_step, time_limit, start.run_time,
+      clamped ? seen_.max_step : -1.0, engine_max_step, time_limit, time_limit_set,
+      start.run_time,
       wall_secs, tag.owner, tag.other_work + work());
 }
 

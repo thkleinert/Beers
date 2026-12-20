@@ -408,7 +408,11 @@ follow. A continuous linear block is an LP on its own solver object
 refactorization) of its cap; on a block the engine answered it can pass
 the cap by up to one engine iteration's charge (`engine_max_step`).
 `BEERS_PADM_SUBSOLVE_TRACE` prints one `[padm-sub]` line per LP block
-solve with every term, the clamp and the time limit.
+solve with every term, the clamp, the solve's own time limit
+(`time_limit`) and the limit set on the block's persistent solver object
+(`time_limit_set`): its run clock before the solve (`run_time0`) plus
+`time_limit`, less the call's time before the set-up
+(`BeersObjectLp::applyRequest`).
 
 ### PADM block solves: PRICE/CHUZC/CHUZR scan work
 

@@ -432,9 +432,9 @@ LpReturn BeersObjectLp::applyRequest(const LpSolveRequest& request,
     saved.time_limit = options.time_limit;
     saved.time_limit_set = true;
     // Never negative: IPX reads a negative limit as "none".
-    status = worseStatus(
-        status, lp_.setOptionValue(
-                    "time_limit", std::max(lp_.getRunTime() + request.time_limit, 0.0)));
+    time_limit_set_ = std::max(lp_.getRunTime() + request.time_limit, 0.0);
+    status = worseStatus(status,
+                         lp_.setOptionValue("time_limit", time_limit_set_));
   }
   if (request.objective_cutoff < kLpInf) {
     saved.objective_bound = options.objective_bound;
@@ -807,6 +807,7 @@ LpReturn BeersObjectLp::solve(const LpSolveRequest& request,
   LpRequestDumpTicket dump;
   if (lpRequestDumpActive()) lpRequestDumpBefore(*this, request, dump);
   result = LpSolveResult();
+  time_limit_set_ = kLpInf;
   // Refused before any work, with no side effect: a work limit for a
   // method that counts none of its work, an interrupt flag for one that
   // polls none, a cutoff when maximising.

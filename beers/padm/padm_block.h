@@ -170,7 +170,8 @@ namespace beers
       };
       void observe(double iterations, double work_since_start);
       void trace(const TraceTag& tag, const Counters& start, double work0,
-                 double time_limit, int native_status, double iterations,
+                 double time_limit, double time_limit_set,
+                 int native_status, double iterations,
                  double wall_secs, bool clamped, double tick_clamp,
                  double engine_max_step = 0.0) const;
 
