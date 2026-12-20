@@ -516,15 +516,18 @@ TEST_CASE("BeersObjectLp-routes-wall-on-time-limit", "[beers_object_lp]") {
 namespace {
 // A warm dual simplex solve of adlittle with the pair tree's hint, which
 // the engine takes and answers from the slack basis (more than the 16
-// iterations after which it first reads its clock).
-LpSolveResult engineSolve(Fixture& f) {
+// iterations after which it first reads its clock); `wall` is the call's.
+LpSolveResult engineSolve(Fixture& f, double& wall) {
   LpSolveRequest request;
   request.method = LpMethod::kDualSimplex;
   request.presolve = LpToggle::kOff;
   request.hints = kLpHintBilevelPairTree;
   request.time_limit = kRequestTimeLimit;
   LpSolveResult result;
+  const auto start = std::chrono::steady_clock::now();
   f.lp.solve(request, result);
+  wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - start)
+             .count();
   return result;
 }
 }  // namespace
@@ -536,23 +539,24 @@ TEST_CASE("BeersObjectLp-engine-takes-time-limit", "[beers_object_lp]") {
   // Control: without the routes' wall the engine reaches the optimum well
   // within the time limit
   Fixture control_fixture("beers-lp");
-  const LpSolveResult control = engineSolve(control_fixture);
+  double control_wall = 0, wall = 0;
+  const LpSolveResult control = engineSolve(control_fixture, control_wall);
   REQUIRE(control.route == LpSolveRoute::kSpecialised);
   REQUIRE(control.status == LpStatus::kOptimal);
   REQUIRE(control.simplex_iterations > 16);
-  REQUIRE(control.seconds < 0.5 * kRequestTimeLimit);
+  REQUIRE(control_wall < 0.5 * kRequestTimeLimit);
   // The routes spend more than the time limit before the engine's solve
   // (the hook is the fixture's routes' own and ends with them)
   Fixture f("beers-lp");
   BeersLpRoutes* routes = routesOf(&f.lp);
   REQUIRE(routes != nullptr);
   routes->beforeRoutesForTesting(&routesSpendWall);
-  const LpSolveResult result = engineSolve(f);
+  const LpSolveResult result = engineSolve(f, wall);
   REQUIRE(result.route == LpSolveRoute::kSpecialised);
   CHECK(result.status == LpStatus::kTimeLimit);
   CHECK(result.simplex_iterations < control.simplex_iterations);
   // Bounded overrun: the routes' wall and the iterations before the
   // engine's first clock read, less than the control's whole solve
-  CHECK(result.seconds >= kRoutesWall);
-  CHECK(result.seconds < kRoutesWall + 0.5 * kRequestTimeLimit);
+  CHECK(wall >= kRoutesWall);
+  CHECK(wall < kRoutesWall + 0.5 * kRequestTimeLimit);
 }
