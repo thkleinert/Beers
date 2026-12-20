@@ -230,7 +230,7 @@ place that names removed options, for the measured results that explain why
 the solver does not have them.  The maintained counts of the options and
 environment variables are in [What the code reads](#what-the-code-reads).
 
-**Kept although no benchmark sets them:** `BEERS_DEBUGSOL_FILE` (the
+**Soundness, mutation and ablation instruments:** `BEERS_DEBUGSOL_FILE` (the
 executable's only route to the debug-solution machinery), `BEERS_COMPL_CUT_CHECK_SOL`
 (cut-validity checking, works in a normal build), `BEERS_SD_CAPBOUND_MUT` and the
 `BEERS_SDTEST_*` probes (a bound that cannot be scaled cannot be proven binding),
@@ -238,8 +238,7 @@ executable's only route to the debug-solution machinery), `BEERS_COMPL_CUT_CHECK
 way to A/B wall clock against work budgets), and the upper- and lower-level
 presolve rule switches (the only ablation that layer has: the options
 `bilevel_presolve_upper_level`, `bilevel_presolve_lower_level` and
-`bilevel_ll_*`).  These are soundness, mutation and ablation instruments; that
-no benchmark sets them is expected and is no argument for deleting them.
+`bilevel_ll_*`).  They stay for that use.
 
 ## Engine choice vs search policy
 
@@ -818,7 +817,7 @@ deep probe is at least 700 work units, for up to 250 generations; `kSurvivorMaxA
 | Variable | Gate | Verdict | Values | Meaning |
 |---|---|---|---|---|
 | `BEERS_BNB_TRACE` | default path | assertion channel, not a perf lever | switch | **It is not a trace.** All three uses (in `NodeSearch.cpp`) print one anomaly warning, `[bnb] !!! int-flip cont col ...`, when a branching integrality flip lands on a continuous column. It is an integrality-flip assertion channel and prints nothing on a healthy run |
-| `BEERS_NODE_STACK_CHECK`, `BEERS_NODE_STACK_STATS` | default path, every node queue (`beers/bnb/NodeQueue.*`; plain MIP and sub-MIPs included) | diagnostics, not performance levers; the self-check is clean on the beers ctest suite and on node-limited trees of 25+ instances | `BEERS_NODE_STACK_CHECK`: an on word or nonzero number enables, unset or `0` / `off` / `no` / `false` leave it off (the shared parser); `BEERS_NODE_STACK_STATS`: switch | An open node's domain-change stack is stored in the queue's path tree: the search's raw stack goes into a tree of segments (compacted stretches of the stack, split where a later stack leaves one), a queued node references only its last segment, siblings share every common segment, and the reduced stack is materialised on pop. The per-column index keeps one record per stored entry; the counts (`numNodesUp`/`numNodesDown`), the global-bound prune and the global-bound deduction read it exactly. The solving report's `Open nodes` line counts the distinct stored entries, their index records as keys, and segment headers in its bytes. `BEERS_NODE_STACK_CHECK=1` compares every node the search queues against `VariableDomain::getReducedDomainChangeStack`, every pop against the stack the node was queued with, and, on every emplace while fewer than 256 nodes are queued and on every 256th after, the per-column index (counts, histograms, record sums) against the open nodes' materialised stacks; it aborts on a mismatch. It is a runtime check (no assert build needed) and costs O(stack) per emplace plus the index scans; ctest `beers_node_queue_self_check` runs it on a 1,400-node tree. `BEERS_NODE_STACK_STATS` prints the queue's heap bytes per open node when a non-empty queue is destroyed. |
+| `BEERS_NODE_STACK_CHECK`, `BEERS_NODE_STACK_STATS` | default path, every node queue (`beers/bnb/NodeQueue.*`; plain MIP and sub-MIPs included) | diagnostics, not performance levers; the study of the shared-prefix node queue ran the self-check on the beers ctest suite and on node-limited trees of 25+ instances, and no check failed | `BEERS_NODE_STACK_CHECK`: an on word or nonzero number enables, unset or `0` / `off` / `no` / `false` leave it off (the shared parser); `BEERS_NODE_STACK_STATS`: switch | An open node's domain-change stack is stored in the queue's path tree: the search's raw stack goes into a tree of segments (compacted stretches of the stack, split where a later stack leaves one), a queued node references only its last segment, siblings share every common segment, and the reduced stack is materialised on pop. The per-column index keeps one record per stored entry; the counts (`numNodesUp`/`numNodesDown`), the global-bound prune and the global-bound deduction read it exactly. The solving report's `Open nodes` line counts the distinct stored entries, their index records as keys, and segment headers in its bytes. `BEERS_NODE_STACK_CHECK=1` compares every node the search queues against `VariableDomain::getReducedDomainChangeStack`, every pop against the stack the node was queued with, and, on every emplace while fewer than 256 nodes are queued and on every 256th after, the per-column index (counts, histograms, record sums) against the open nodes' materialised stacks; it aborts on a mismatch. It is a runtime check (no assert build needed) and costs O(stack) per emplace plus the index scans; ctest `beers_node_queue_self_check` runs it on a 1,400-node tree. `BEERS_NODE_STACK_STATS` prints the queue's heap bytes per open node when a non-empty queue is destroyed. |
 | `BEERS_PRESOLVE_TIMING` | default path, `-j 1` (file-static) | print-only, but it is the instrument the whole presolve-perf front was measured with (the curated 434 with the presolve performance changes: supportcase19 presolve 50.8 → 7.9 s) | switch | Per-phase presolve timing to stderr after each `Presolver::presolve` call, reported as DELTAS since the previous report so the upper-level / lower-level / KKT / restart presolves read independently (`presolve/Presolver.cpp`). Five lines: `compl-timing` (whole call, tighten fixpoint, C2 scratch FBBT, pair release, complementarity probing), `c5-timing` (vacuous-dual release: scans / certificate tries / dirty-set memo skips / releases), `generic-timing` (fastPresolveLoop with call+iteration counts, aggregator, parallel rows/cols, sparsify, strengthen), `fastloop-timing` (the loop's own generic sub-passes) and `maploop-timing` (everything else, including `initialRowCol` and `mainLoop`, which together account for the whole call). Two further lines: `work-counters` (per-primitive totals -- `link`/`unlink`, `storeRow` calls and nonzeros walked, `updateColImpliedBounds` rows and nonzeros, `findNonzero`, and `reinsertEquation` calls vs re-keys actually performed) and one `phase-yield` line per phase that consumed measurable time, giving its wall clock, call count and the rows/columns/nonzeros it actually removed -- the column that shows which families are doing no work at all. `set-input` and `shrink+CSC` print `-` for the yield columns: the first reduces nothing by construction and the second resets the deleted counters inside its own scope |
 | `BEERS_PRC_STATS` | default path, `-j 1` (file-static) | print-only; found the hash-zero degeneracy (one 25.9k-row bucket doing 335.8M all-pairs comparisons, 100% refused) | switch | Per-call `detectParallelRowsAndCols` statistics to stderr: time split (hash build, itself split into alloc / step-1 scan / index-power table / step-2 mixing, then column side / row side), live and member counts, candidates visited, largest bucket, refusals by rule, parallel checks and reductions achieved, for each of the up-to-5 calls. A third `CHANGE` line gives the nonzero count (and how much of it sits in complementarity rows / member columns) plus a change witness against the previous call on the same `Presolver` object: how many live rows/columns have a bit-identical hash, how many nonzeros sit in the rows that changed, and how many rows/columns the call as a whole deleted. Used to find the hash-zero degeneracy (every row whose nonzeros all sit in singleton columns hashed to 0, giving one 25.9k-row bucket doing 335.8M all-pairs comparisons, 100% refused) and to establish that repeat calls re-hash an essentially unchanged matrix. File-static like `BEERS_PRESOLVE_TIMING`, so only meaningful at `-j 1`; the witness keeps two hash vectors alive across calls, so it also costs memory |
 | `BEERS_PROBING_TRACE` | default path | print-only | switch | Presolve probing trace (`presolve/Presolver.cpp`) |
@@ -956,10 +955,12 @@ IPM, CLNS strict pinning and its 100-node dry stop, the overlay clamp
 (`kHeurWallFactor` = 5, `root_primal.hpp`).  The measurements behind them
 are in `heuristics.md`.
 
-### Node complementarity-cut tuning (`-C node`/`both` only)
+### Complementarity-cut diagnostics
 
-At the default `-C root` nothing reaches these knobs; they act only under
-`-C node` or `-C both`.  The mechanism they tune carries an explicit negative: on the
+`BEERS_CANDSTAT` and `BEERS_FLOORSTAT` count node separation only, so under
+the default `-C root` they print zeros; `BEERS_CUT_DIAG`, the round and loop
+histograms of `BEERS_DEPTHSTAT` and `BEERS_DBGSOL_LPSCAN` also act at the
+root.  The mechanism they tune carries an explicit negative: on the
 curated 434, `-C none` against root and node separation is a small aggregate
 WIN (351 = 351 solved, sgeo(10) 2.68 v 2.75), and delivering the node cuts
 only as pooled global variants (curated 434) measured the local rows at
@@ -972,7 +973,7 @@ clock not following, i.e. the cuts cost what they save.
 | `BEERS_CANDSTAT` | `-C node`/`both` — **every increment is `!atRoot`** | print-only, and under the default it prints an all-zero line | switch | `[candstat]` candidate accounting (`ComplementarityCuts.cpp`) |
 | `BEERS_FLOORSTAT` | `-C node`/`both` — incremented only inside `selectNodeCuts` | print-only; nothing prints under the default | switch | `[floorstat]` score-floor accounting at the end of the solve: node rounds, candidates, the share that cleared the floor, rounds where all passed |
 | `BEERS_DEPTHSTAT` | `[depthstat-cut]` is node-only; **`[depthstat-round]`/`[depthstat-loop]` DO fill on the default path** (`CutSeparation.cpp`) | print-only | switch | Two histograms: `[depthstat-cut]` (`ComplementarityCuts.cpp`) per top-level solve of a model with pairs, at the end of that solve; `[depthstat-round]`/`[depthstat-loop]` (`CutSeparation.cpp`) of the same solve, after it; the variable is read when a solve starts |
-| `BEERS_DBGSOL_LPSCAN` | **`HIGHS_DEBUGSOL` build** AND `debugSolActive` | soundness instrument | `0`/`off` disables, **default off** (shared word parser, latched once in a `static`) | Scans all LP cut rows against the DebugSol reference (`ComplementarityCuts.cpp`) |
+| `BEERS_DBGSOL_LPSCAN` | **`HIGHS_DEBUGSOL` build** AND `debugSolActive`; root and node separation (`separateLpSolution`) | soundness instrument | `0`/`off` disables, **default off** (shared word parser, latched once in a `static`) | Scans all LP cut rows against the DebugSol reference (`ComplementarityCuts.cpp`) |
 
 ### Node LP, propagation and simplex (`beers/bnb/LpRelaxation.cpp`, `VariableDomain.cpp`, `simplex/`)
 
@@ -1327,15 +1328,6 @@ contains the reference point.
    inert at the default -- one kills node cut generation, already off; the other
    shortens the plunge limit only at `max_num_workers > 1`.  It could not be
    ruled out **by reading** that a sub-MIP or restart path re-reads the phase.
-2. **Three sweeps without a written conclusion.**  Two
-   sweeps (`-t 300 -j 1`, node separation on) -- node-cut candidates built
-   for 2/4/8 times the cut limit, and a node-cut limit of 5 with a cut
-   parallelism threshold of 0.7 -- and the globalization audit arms (about
-   100 instances) carry empty `notes`.  The per-instance results are on
-   disk, so the verdicts for those settings are recoverable but are not on
-   record.  The candidate multiple and the parallelism threshold are
-   constants (`kCandidateMult` = 1, `kMaxParallelism` = 0.9 in
-   `ComplementarityCuts.cpp`).
 
 ## The static strong-duality block and the retired flags `-R` and `-X`
 
