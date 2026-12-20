@@ -188,6 +188,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   describe the solver as it is: dates, change narration and provenance tags
   removed, measured findings kept with their setup, and passages that no
   longer held for the code corrected or removed.
+- The heuristics docs (`heuristics.md`, `determinism.md`,
+  `parallel_tree_search.md`, `root_lp_racing.md`) describe the solver as it
+  is: dates, change narration and provenance tags removed, measured
+  findings kept with their setup, and passages that no longer held for the
+  code corrected or removed.
 - `solver_options.md` lists every option a run can set: the table "HiGHS
   options added by the fork" every Beers setting with a value and the new
   table "Built-in solver options" the 56 built-in options, each with type,
@@ -247,6 +252,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   untuned_lp_side.md, lp_groundwork.md, lp_request_dump.md, node_relaxation.md,
   solver_flow.md) describe the solver as it is: dates, change narration and
   provenance stamps removed, measured findings kept with their setup.
+- `measured_negatives.md` states each measured negative as a finding: dates,
+  change narration, round labels and report pointers removed, measured results
+  kept with their setup, and entries whose code the solver no longer has say so.
 - The branch-and-bound classes of HiGHS origin drop "Highs" from their
   names, with no compatibility alias: `HighsMipSolver` is `BranchAndBound`
   (header `beers/bnb/BranchAndBound.h`, was `beers/bnb/HighsMipSolver.h`),
