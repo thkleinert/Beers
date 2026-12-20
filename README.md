@@ -86,7 +86,8 @@ options in "Built-in solver options"; the website's [Tap list](https://beers-sol
 shows all three lists.
 A program that links `libbeers` sets the same options on one object, `Solver::Options` (the class
 `BeersOptions`, header `beers/lp_data/BeersOptions.h`), with `setOptionValue(name, value)` (a number
-given as text takes a decimal point, whatever the program's locale); [The options object](beers/docs/solver_options.md#the-options-object-c-library)
+given as text takes a decimal point, whatever the program's locale, and is a whole number such as
+`1e-6` or `inf`: `12e` or `1.5.2` is refused); [The options object](beers/docs/solver_options.md#the-options-object-c-library)
 shows the calls.
 The solver reads 78 `BEERS_*` environment variables: 65 diagnostics and reports, 10 settings
 (the determinism controls, the gate of the internal `-r mip-lp`, heuristic budgets and a few search
