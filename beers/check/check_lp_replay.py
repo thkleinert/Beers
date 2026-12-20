@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 """LP request dumps (BEERS_LP_DUMP) and their replay (beers-lp-replay).
 
 1. A malformed BEERS_LP_DUMP value is a usage error (exit 1, before the

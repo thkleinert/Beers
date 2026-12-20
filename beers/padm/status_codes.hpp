@@ -1,9 +1,11 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // ------------------------------------------------------------------------------
 /// @file
 /// @brief  Exit codes of MIQP-QP bilevel heuristics
-///
-/// @author  Martin Schmidt
-/// @author  Thomas Kleinert
 // ------------------------------------------------------------------------------
 
 #ifndef PADM_HEURISTIC_EXIT_CODES_CCT

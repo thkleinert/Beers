@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  User-defined bilevel primal heuristics: the public C++ interface.
@@ -68,8 +73,6 @@
 ///         long as no wall cap (the per-call cap, -t) binds.  For
 ///         reproducible runs, bound your own work by iteration counts and
 ///         treat the cap as a safety net.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_BILEVEL_HEURISTIC_H

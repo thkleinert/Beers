@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  UserHeuristicHost scheduling (see user_heuristic_host.h and
@@ -6,8 +11,6 @@
 ///         separation-round and node schedules.  The call's context and
 ///         sink are in user_heuristic_call.h, the services in
 ///         user_heuristic_services.cpp.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 

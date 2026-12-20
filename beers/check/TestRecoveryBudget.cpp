@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Exercise the real iteration-limit -> IPX recovery path. No timing threshold:
 // the existing root-completion hook expires the MIP budget after simplex,
 // and the resident LP status proves that no subsequent solve overwrote it.

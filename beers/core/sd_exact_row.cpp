@@ -1,11 +1,14 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Out-of-line bodies for the exact strong-duality row helpers (see
 ///         sd_exact_row.h): the linking-binarity sources, the network facts,
 ///         leader_binarization_certified and
 ///         gated_network_covers_lower_level.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <beers/core/sd_exact_row.h>

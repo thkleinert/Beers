@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Deterministic LP solve sequence on a raw Highs object, printing one line
 // per solve: status, objective (17 digits), simplex iterations, and hashes
 // of the basis statuses and of the primal and dual values (bitwise).
@@ -15,7 +20,6 @@
 // Pristine HiGHS has no such option and only the built-in simplex.
 //
 // Usage: driver run|optimizelp <model.mps>...
-// Available under the MIT License.
 #include <algorithm>
 #include <cinttypes>
 #include <cmath>

@@ -1,11 +1,14 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  PadmDriver bodies (see padm_driver.h): the bounds and
 ///         integrality a PADM instance takes from the KKT model, instance
 ///         build, options, the root and lane runs, the node run and its
 ///         scaffold.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 

@@ -1,10 +1,8 @@
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/*                                                                       */
-/*    This file is part of the HiGHS linear optimization suite           */
-/*                                                                       */
-/*    Available as open-source under the MIT License                     */
-/*                                                                       */
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 /// @file TestSdLinkFormRemap.cpp
 /// @brief A strong-duality link form that presolve composes into
 /// coefficients that are not doubles keeps its template, and the corner rows
@@ -29,7 +27,6 @@
 /// corners can be written down here: OE1 (z <= Eu*u + Ul*e - Ul*Eu) and OE2
 /// (z <= Uh*e + El*u - Uh*El) substituted into  base + z >= -base_const.
 ///
-/// @author  Thomas Kleinert
 
 #include <cstdio>
 #include <map>

@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Lower-level (follower) presolve for the KKT reformulation.
@@ -35,8 +40,6 @@
 ///         All duality-fixing signs below are therefore the MAX-convention
 ///         mirror of the paper's min-convention Theorem 2, and the sign
 ///         convention is pinned by beers/check/TestLLPresolve.cpp.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_LL_PRESOLVE_H

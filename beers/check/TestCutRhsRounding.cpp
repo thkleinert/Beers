@@ -1,10 +1,8 @@
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/*                                                                       */
-/*    This file is part of the HiGHS linear optimization suite           */
-/*                                                                       */
-/*    Available as open-source under the MIT License                     */
-/*                                                                       */
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 /// @file TestCutRhsRounding.cpp
 /// @brief Right-hand sides built from large bound products stay valid.
 ///
@@ -32,7 +30,6 @@
 /// A last case checks roundCutRhs's direction for both senses, also on
 /// a double-double whose low part exceeds half an ulp of its high part.
 ///
-/// @author  Thomas Kleinert
 
 #include <cmath>
 #include <cstdio>

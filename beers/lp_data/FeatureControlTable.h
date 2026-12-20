@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The table of the feature controls (beers/util/feature_controls.h),
@@ -5,8 +10,6 @@
 ///         option records of the solver options (BeersOptions::initRecords),
 ///         the values and defaults as option strings and the check of a
 ///         closed control's values (defined in FeatureControlTable.cpp).
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_LP_DATA_FEATURE_CONTROL_TABLE_H_

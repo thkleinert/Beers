@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 """Small random bilevel instances, scored against an exact brute force.
 
 The tool generates tiny bilevel instances from a seed, computes their exact

@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // The hand part of beers-test-lp-dual-simplex: small hand LPs (optimal,
 // infeasible with a certified ray, cutoff with a verified bound, boxed flips,
 // fixed and free columns, ranged rows, degenerate pairs; KKT check in

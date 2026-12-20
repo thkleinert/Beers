@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Tests of the auxiliary LPs of the model build on the node-LP engine
 // composite (kLpHintAuxiliary): the Kelley LP of the strategy-value root
 // cuts, the direction LP of the follower unboundedness check and the dual
@@ -5,7 +10,6 @@
 // sequence of its site on the engine and on the object's own solve (an LP
 // built without routes) and compares the answers, and checks the factory
 // and the tally row of the owner.
-// Available under the MIT License; see LICENSE.
 #include <algorithm>
 #include <cmath>
 #include <future>

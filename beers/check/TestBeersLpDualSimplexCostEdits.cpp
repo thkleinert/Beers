@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // The cost part of beers-test-lp-dual-simplex: cost edits and primal phase
 // 2.  Hand cases (Unbounded, reversal, raw costs on a cold solve) and random
 // cost-edit sequences (mixed with bound edits, iteration limits, methods

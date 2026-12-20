@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  HeuristicOptions: the options the KKT heuristics run with,
@@ -8,8 +13,6 @@
 ///         heuristics read from the environment.  The heuristics
 ///         read these settings here only.  One member of HeuristicManager
 ///         (`options`).
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_HEURISTIC_OPTIONS_H

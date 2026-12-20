@@ -1,11 +1,14 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Shared micro-harness for the beers-test-* binaries: the pass/fail
 ///         counter with its four check styles, the tolerance compares, the
 ///         checked model hand-over and the popen capture.  Test-side
 ///         only -- never include from the library.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_CHECK_BILEVEL_TEST_UTIL_HPP

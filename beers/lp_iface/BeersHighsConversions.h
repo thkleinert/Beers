@@ -1,4 +1,8 @@
-// Available under the MIT License; see LICENSE.
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // The conversions between the solver object's LP types (HighsLp,
 // HighsBasis, HighsBasisStatus, ObjSense) and the engine's neutral ones
 // (beers/lp/LpTypes.h: LpModel, LpBasis, LpBasisStatus, LpSense), the

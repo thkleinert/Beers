@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  One block of the PADM reformulation (padm_reformulation.h): the
@@ -10,9 +15,6 @@
 ///         its re-solves warm solves of it.  A block with integer columns
 ///         is solved in its solver object; a block handed a quadratic
 ///         objective is refused.
-///
-/// @author  Martin Schmidt
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef PADM_HEURISTIC_PADM_BLOCK_H

@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // The simplex solver of a Highs object, as abstract interfaces: the
 // solve interface BeersSimplexSolver, which every implementation answers,
 // and the retained-state interface BeersSimplexRetainedState of an
@@ -9,7 +14,6 @@
 // simplex keeps between solves (factor, its own basis representation,
 // edge weights and so on). The built-in implementation is
 // HighsSimplex. See beers/docs/simplex_interface.md.
-// Available under the MIT License; see LICENSE.
 #ifndef LP_DATA_BEERS_SIMPLEX_SOLVER_H_
 #define LP_DATA_BEERS_SIMPLEX_SOLVER_H_
 

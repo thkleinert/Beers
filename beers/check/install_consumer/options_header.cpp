@@ -1,7 +1,11 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // A program against the installed package that includes the options class
 // by its Beers path, sets an option through setOptionValue and reads it back
 // (ctest beers_install_consumer).
-// Available under the MIT License; see LICENSE.
 
 #include "beers/lp_data/BeersOptions.h"
 

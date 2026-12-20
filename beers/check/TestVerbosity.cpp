@@ -1,8 +1,12 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // The verbosity of a run: VerboseScope sets what beers_verbose() returns,
 // Solver::solve sets it from the option bilevel_verbose, and the readers
 // that gate a log on it give each solve of a process its own value.  The coupling
 // diagnostic (BEERS_COUPLING_STATS) is one solve's as well.
-// Available under the MIT License; see LICENSE.
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>

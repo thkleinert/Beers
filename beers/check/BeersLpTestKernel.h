@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Tests of the engine's routes at the seam: an LP on its own solver object
 // whose class takes the routes (as BeersObjectLp::setUpRouted builds it),
 // with the routes' switches, counters and engines reachable by name.

@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Shared support of the tests of the engine's routes on test LPs:
@@ -5,8 +10,6 @@
 ///         and the tally row of a route class with the difference of two
 ///         reads.  Needs BEERS_CHECK_LP_DIR (the directory of the check
 ///         LPs).  Test-side only -- never include from the library.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_CHECK_LP_ROUTE_TEST_SUPPORT_HPP

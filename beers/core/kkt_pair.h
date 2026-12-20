@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The record of one column-based complementarity pair of the KKT
@@ -5,8 +10,6 @@
 ///         that bound's dual.  KktModel builds one record per pair in
 ///         add_complementarity_pairs and states there whether it handed the
 ///         pair to the MIP; the heuristics read the records through KktView.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_CORE_KKT_PAIR_H

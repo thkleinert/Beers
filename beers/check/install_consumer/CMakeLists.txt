@@ -1,3 +1,8 @@
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 # A consumer of the installed package: builds one example, a program that
 # includes headers by upstream HiGHS's spellings, a program that includes
 # the options class by its Beers path and a program that includes the

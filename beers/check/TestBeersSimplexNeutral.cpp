@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Implementation-neutral forms of HiGHS unit cases that assert what only
 // the built-in simplex does (its vertex among optimal ones, its iteration
 // counts, a ray known at once or only on demand, a ray that is a row of
@@ -6,7 +11,6 @@
 // the part of the upstream case that holds for any correct simplex: the
 // answer's status and objective, a ray that proves what it claims. See
 // beers/docs/simplex_interface.md, "Selection".
-// Available under the MIT License; see LICENSE.
 #include <cmath>
 #include <cstdio>
 #include <string>

@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Original-space check consistency at large row magnitudes (#38).
@@ -33,8 +38,6 @@
 ///         recompute in transformNewIntegerFeasibleSolution is not reached
 ///         here.  On the pre-fix code the |k| = 1 rows fail the first
 ///         equality and the |k| = 2 rows the second.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <cmath>

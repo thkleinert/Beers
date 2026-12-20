@@ -1,9 +1,13 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // A program against the installed package that includes the headers of the
 // branch-and-bound layer a user extension includes, by their paths below
 // include/beers/bnb, with the domain header the policy context names,
 // registers a complementarity branching policy and creates it through the
 // registry (ctest beers_install_consumer).
-// Available under the MIT License; see LICENSE.
 
 #include <memory>
 #include <string>

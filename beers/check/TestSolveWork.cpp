@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // The work account of an LP (BeersObjectLp::setWorkAccount), the booking the
 // solve's own work clock W is built on (beers/bnb/SolveWork.h): an attached
 // LP books exactly the growth of its effort() at the end of every solve, the

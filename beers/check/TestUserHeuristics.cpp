@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  User-defined bilevel heuristics (beers/core/
@@ -46,8 +51,6 @@
 ///           invalid    wrong sizes / NaN never reach the MIP (kInvalid)
 ///           portfolio  two no-op registrations leave the built-in log
 ///                      unchanged against beers with none
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <chrono>

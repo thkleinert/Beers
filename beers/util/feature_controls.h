@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The solver's feature controls: one on/off option (or bit mask,
@@ -19,8 +24,6 @@
 ///         Adding a control: one field here, one row in the table, one row
 ///         in the feature-control table of
 ///         beers/docs/solver_options.md.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_UTIL_FEATURE_CONTROLS_H

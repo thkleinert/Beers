@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The node-relaxation seam (beers/node/node_relaxation.h) with a
@@ -46,8 +51,6 @@
 ///                         generation checks; control: the same run with
 ///                         mip_allow_restart=false fans out and never
 ///                         restarts (one root generation)
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <atomic>

@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // The Beers LP engine as a Highs object's simplex solver (BeersSimplex):
 //  - the lazy-export contract: an object whose engine holds every part of
 //    a direct answer back gives, getter by getter and after every edit,
@@ -10,7 +15,6 @@
 //  - the built-in simplex is never entered under beers-lp (route tally),
 //    with presolve on, after an interior point solve and on an unhinted
 //    solve.
-// Available under the MIT License; see LICENSE.
 #include <cmath>
 #include <fstream>
 #include <functional>

@@ -1,3 +1,8 @@
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 # Test fixture, not a solver component: pristine HiGHS 1.15.1 (04024d701f),
 # fetched by its archive hash and built as a separate CMake project, with
 # only the LP solve sequence driver linked against it.  The agreement tests

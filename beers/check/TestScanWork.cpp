@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // VariableDomain::getScanWork, the lambda-probe gates' work unit: one
 // propagate() over a known row raises it by the getPropWork delta plus the
 // row's entries, and a complementarity pair examined counts

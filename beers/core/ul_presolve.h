@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Upper-level (leader) presolve for the KKT reformulation.
@@ -17,8 +22,6 @@
 ///         model -- including the dominated-column fixing of leader columns
 ///         decoupled from the follower, which is
 ///         Presolver::complDualFixExempt (bilevel_presolve_compl_dual_fixing).
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_UL_PRESOLVE_H

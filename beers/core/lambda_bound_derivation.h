@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Closed-form upper bounds on LL row duals (lambda), derived from the
@@ -43,8 +48,6 @@
 ///         column compose the same way.
 ///         (proof, trap families + validation:
 ///         docs/lambda_bound_tightening.md)
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_LAMBDA_BOUND_DERIVATION_H

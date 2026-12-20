@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // The library's live display hook (beers/util/log_layout.hpp) with stdout on
 // a terminal: the tree view's end-of-solve output and the start/stop
 // protocol of an installed display.

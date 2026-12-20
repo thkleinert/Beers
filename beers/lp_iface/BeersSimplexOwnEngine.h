@@ -1,6 +1,10 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // The own-engine part of the engine implementation of the simplex solver
 // (BeersSimplex.h)
-// Available under the MIT License; see LICENSE.
 //
 // The engine implementation's own engine (beers::lp::DualSimplex) over the
 // solver object's LP: the solves of every kind of the object's skeleton

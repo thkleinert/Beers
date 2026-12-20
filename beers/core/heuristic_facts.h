@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  HeuristicFacts: what every KKT heuristic engine knows about the
@@ -8,8 +13,6 @@
 ///         root-bound tests on them.  One member of HeuristicManager
 ///         (`facts`); the drivers get it by reference.  Each value has one
 ///         writer, named at the value.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_HEURISTIC_FACTS_H
