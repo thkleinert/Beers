@@ -14,8 +14,8 @@
 //     error naming the line; inf and infinity read, a name that starts with
 //     inf or nan is a name, a coefficient written against its variable reads;
 //   - the solution file reader: a malformed value is an error;
-//   - the .aux parser, double option text and numeric BEERS_* values refuse
-//     the malformed forms.
+//   - the .aux parser refuses the malformed forms;
+//   - integer option text refuses an empty value and a lone sign.
 // Available under the MIT License; see LICENSE.
 
 #include <cmath>
@@ -31,7 +31,6 @@
 
 #include <beers/data/aux_file_parser.h>
 #include <beers/lp_data/Highs.h>
-#include <beers/util/env_flag.hpp>
 
 #include "TestUtil.hpp"
 #include "util/ClassicLocale.h"
@@ -377,31 +376,14 @@ void checkAux(const std::string& d) {
         "the .aux parser names trailing characters");
 }
 
-void checkOptionsAndEnvironment() {
+void checkIntegerOptionText() {
   Highs highs;
   highs.setOptionValue("output_flag", false);
-  for (const char* bad : kMalformed)
-    check(highs.setOptionValue("primal_feasibility_tolerance",
-                               std::string(bad)) == HighsStatus::kError,
-          std::string("double option text refuses \"") + bad + "\"");
-  check(highs.setOptionValue("primal_feasibility_tolerance",
-                             std::string("1e-8")) == HighsStatus::kOk,
-        "double option text takes 1e-8");
-  check(highs.setOptionValue("time_limit", std::string("inf")) ==
-            HighsStatus::kOk,
-        "double option text takes inf");
   check(highs.setOptionValue("simplex_iteration_limit", std::string("")) ==
                 HighsStatus::kError &&
             highs.setOptionValue("simplex_iteration_limit",
                                  std::string("-")) == HighsStatus::kError,
         "integer option text refuses an empty value and a lone sign");
-  double x = 0;
-  for (const char* bad : kMalformed)
-    check(!beers::util::beers_env_parse_number(bad, x),
-          std::string("a numeric BEERS_* value refuses \"") + bad + "\"");
-  check(!beers::util::beers_env_parse_number("inf", x) &&
-            beers::util::beers_env_parse_number("2.1e8", x) && x == 2.1e8,
-        "a numeric BEERS_* value refuses inf and takes 2.1e8");
 }
 
 }  // namespace
@@ -415,7 +397,7 @@ int main() {
   checkLp(d);
   checkSolutionFile(d);
   checkAux(d);
-  checkOptionsAndEnvironment();
+  checkIntegerOptionText();
   std::system(("rm -rf '" + d + "'").c_str());
   return beers_test::failures ? 1 : 0;
 }

@@ -123,9 +123,8 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   directly followed by a period or a comma (`1.5.2`, `1,5`) is an error,
   `nan` and a name that starts with `inf` or `nan` are names, and `0x10`
   is 0 times `x10`; in `.aux` files `inf`, `nan` and `0x10`; in solution
-  files any malformed value; in double option text trailing characters
-  (`1.5.2`, `1e`), and in numeric `BEERS_*` values `inf` and `nan`.
-  `--memory-limit nan` is refused.
+  files any malformed value.  `--memory-limit nan` and an empty or
+  sign-only integer option value are refused.
 - `measured_negatives.md` states its remaining entries as findings about
   the present solver: entries measured with a code path the solver no
   longer has (the decline fallback to the built-in simplex, the λ-cleanup

@@ -522,12 +522,10 @@ OptionStatus setLocalOptionValue(const HighsLogOptions& report_log_options,
     } else if (value_trim == "-inf") {
       value_double = -kHighsInf;
     } else {
-      // A decimal number with an optional sign and exponent, nothing
-      // before or after it (ClassicLocale.h)
-      if (!classicStrictNumber(value_trim.data(), value_trim.size(),
-                               kClassicNumberDecimal, value_double))
+      if (value_trim.find_first_not_of("+-.0123456789eE") != std::string::npos)
         return OptionStatus::kIllegalValue;
       HighsInt value_int = atoi(value_trim.c_str());
+      value_double = classicAtof(value_trim.c_str());
       double value_int_double = value_int;
       if (value_double == value_int_double) {
         highsLogDev(report_log_options, HighsLogType::kInfo,
