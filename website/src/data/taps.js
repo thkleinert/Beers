@@ -27,7 +27,7 @@ export const taps = {
     group: "Presolve",
     what: "Pair-aware bound tightening in HiGHS presolve: finite member bounds and the pair-rule fixpoint.",
   },
-  bilevel_derived_dual_bounds: { group: "Bounds", what: "Closed-form upper bounds on the follower duals λ." },
+  bilevel_derived_dual_bounds: { group: "Bounds", what: "Closed-form upper bounds on the duals λ of singleton follower rows coupled to the leader." },
   bilevel_sd_root_block: { group: "Bounds", what: "Strong-duality aggregate rows added at the root." },
   bilevel_sd_root_ef: {
     group: "Bounds",
@@ -48,7 +48,7 @@ export const taps = {
   },
   bilevel_lambda_probing: {
     group: "Propagation",
-    what: "At each node, probes the dual-side child of every violated pair by propagation alone and pins what it refutes.",
+    what: "At tree nodes, probes the dual-side child of the pairs the node LP violates by propagation alone and pins what it refutes.",
   },
   bilevel_root_probing: {
     group: "Propagation",
@@ -85,7 +85,7 @@ export const taps = {
     group: "Tree",
     what: "Restarts a pure-pair model once the incumbent has improved by a quarter of the gap at tree start; at most twice, serial tree only.",
   },
-  bilevel_parallel_tree: { group: "Tree", what: "Asynchronous parallel tree search at -j ≥ 2." },
+  bilevel_parallel_tree: { group: "Tree", what: "Parallel tree search on the -j threads (asynchronous on models with complementarity pairs), on by default at -j ≥ 2." },
   bilevel_root_lp_race: {
     group: "Tree",
     what: "From two threads up, races dual simplex against the IPX interior point solver on the root's LPs: the first LP, the extended formulation and the root LP.",
@@ -98,7 +98,7 @@ export const taps = {
   bilevel_ll_elastic_chain: { group: "Presolve", what: "Follower presolve: the elastic-chain rule." },
   bilevel_ll_dominated_bounds: {
     group: "Presolve",
-    what: "Follower presolve: drops follower bounds that a single row already dominates.",
+    what: "Follower presolve: drops the complementarity pair of a follower bound that a single row already implies.",
   },
   bilevel_ll_empty_d_rows: {
     group: "Presolve",
@@ -129,7 +129,7 @@ export const taps = {
   },
   bilevel_cut_use_detector: {
     group: "Cuts",
-    what: "Watches node separation rounds and stops them once cuts no longer lift the bound often enough.",
+    what: "Watches the node separation rounds and stops the node cuts once they do not lift the bound often enough.",
   },
   bilevel_parallel_root_probe: { group: "Propagation", what: "Spreads the root probe over all threads." },
   bilevel_root_heuristics: { group: "Heuristics", what: "Master switch for every built-in root heuristic." },
@@ -159,7 +159,7 @@ export const taps = {
   },
   bilevel_user_solution_dual_repair: {
     group: "Heuristics",
-    what: "Re-derives the duals of a rejected user solution at its primal part and certifies it again.",
+    what: "Re-derives the duals of a heuristic point that was rejected only for its dual part, at its fixed primal part, and certifies the point again.",
   },
   bilevel_simplex_solver: {
     group: "Beers LP",

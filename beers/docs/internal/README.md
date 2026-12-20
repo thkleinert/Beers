@@ -20,4 +20,5 @@ and measured worse, read [`../measured_negatives.md`](../measured_negatives.md).
 | [`sd_row_sparsification.md`](sd_row_sparsification.md) | A screen of three ways to make the SD root row sparser; all negative |
 | [`refactoring_backlog.md`](refactoring_backlog.md) | Open structural work by area and the decisions that wait for the owner; a working list, not a record |
 | [`history_squash.md`](history_squash.md) | The 2026-12-16 squash of the HiGHS history: what changed, where old commit ids still resolve, and the old-to-new id map |
+| [`presolve_paper_analysis.md`](presolve_paper_analysis.md) | A study of an earlier code state: Kleinert–Manns–Schmidt–Weninger (EJCO 2021) mapped onto that code; which of its techniques the solver has is in `ll_presolve_spec.md` |
 | [`misc.md`](misc.md) | Bug histories and measurements moved out of source comments (data layer, presolve, MIP) |

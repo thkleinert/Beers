@@ -209,6 +209,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   sections about removed code reduced to their measured findings, stated
   as why the present design does not do that, and names checked against
   the code.
+- `solver_options.md` describes the options as they are: dates, "added
+  on" notes, audit labels, run labels, campaign ids and change narration
+  are gone, measured findings keep their setup, the `Removed options`
+  section keeps the rows with a measured result (without a "when" column),
+  and the links into `measured_negatives.md`, `heuristics.md` and
+  `beers_lp.md` use the real heading anchors, so those files drop their
+  kept old anchors.
 - The option `time_limit` is the limit of the whole bilevel run: `-o
   time_limit=X` (an options file, the C API's `beers_set_option`) limits the
   run like `-t X` and wins over `-t` and `beers_set_time_limit`; before, it
@@ -1195,16 +1202,29 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - The class `beers::core::Options` and its installed header
   `beers/core/options.hpp`: a solve takes the registered options
   (`Solver::Options` is `HighsOptions`), set through
-  `HighsOptions::setOptionValue`. Each former call has its replacement in
-  `solver_options.md`, "The options object (C++ library)": the setters
-  `time_limit`, `threads`, `presolve`, `random_seed`, `branching_policy`,
-  `memory_limit_gb` (as `bilevel_max_tree_memory` in MB),
-  `follower_unboundedness_time_limit`, `check_follower_unboundedness`,
-  `builtin_root_heuristics`, `verbose`, `add_highs_option` and
-  `add_preset_option` become `setOptionValue` calls, `preset` the third
-  argument of `Solver::print_config_banner`, the getters the option
-  fields, `highs_options()` and `highs_option_from_preset()` the settings
-  history `settings()`.
+  `HighsOptions::setOptionValue`. Setup code changes as follows:
+
+  | before | after |
+  |---|---|
+  | `beers::core::Options options;` | `beers::core::Solver::Options options;` |
+  | the options class as upstream HiGHS code names it (header `include/highs/lp_data/HighsOptions.h`) | `BeersOptions` (the same header reaches it) |
+  | `options.time_limit(60)` | `options.setOptionValue("time_limit", 60.0)` |
+  | `options.threads(4)` | `options.setOptionValue("threads", HighsInt(4))` |
+  | `options.presolve("off")` | `options.setOptionValue("presolve", "off")` |
+  | `options.random_seed(5)` | `options.setOptionValue("random_seed", HighsInt(5))` |
+  | `options.branching_policy("pseudocost")` | `options.setOptionValue("bilevel_complementarity_branching_policy", "pseudocost")` |
+  | `options.memory_limit_gb(2)` | `options.setOptionValue("bilevel_max_tree_memory", 2048.0)` (the value is in MB) |
+  | `options.follower_unboundedness_time_limit(0.5)` | `options.setOptionValue("bilevel_follower_unboundedness_time_limit", 0.5)` |
+  | `options.check_follower_unboundedness(false)` | `options.setOptionValue("bilevel_follower_unboundedness_check", false)` |
+  | `options.builtin_root_heuristics(false)` | `options.setOptionValue("bilevel_root_heuristics", false)` |
+  | `options.verbose(true)` | `options.setOptionValue("bilevel_verbose", true)` |
+  | `options.add_highs_option(n, v)` | `options.setOptionValue(n, v)` |
+  | `options.add_preset_option(n, v)` | `options.setOptionValue(n, v, OptionSource::kPreset)` |
+  | `options.preset(label)` | third argument of `Solver::print_config_banner` |
+  | the getters `options.time_limit()`, `threads()`, `memory_limit_gb()` | the fields `options.time_limit`, `options.threads`, `options.bilevel_max_tree_memory` (MB); a field holds the value set, else the registered default `inf`, `0` and `inf`, where the getters returned the effective defaults 3600 s, 1 thread and 0 (no cap); a solve whose settings name neither `threads` nor `time_limit` still runs on one thread with 3600 s |
+  | `beers::core::Options::Real`, `Options::Count` | `beers::core::Solver::Real` (`double`), `Solver::Count` (`int`) |
+  | `options.highs_options()`, `highs_option_from_preset(i)` | `options.settings()` (each with `name`, `value`, `source`) |
+  | a chained `options.time_limit(60).threads(1)` | one `setOptionValue` call per setting; check each status, a refused setting fails the solve |
 - The environment variable `BEERS_VERBOSE`: setting it stops the run with
   an error that names the option `bilevel_verbose`. Code outside a solve's
   verbosity scope (a model built before `Solver::solve`, a solver object
