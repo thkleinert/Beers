@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Option text with a number, set through setOptionValue(name, text), is
 // parsed with the classic "C" locale whatever locale the program sets.
 //   beers-test-option-text classic: in the classic locale every text gives
@@ -11,7 +16,6 @@
 //     gives its classic-locale result, and integer text is read as
 //     before.  Exit 77 (skipped) when no comma-decimal C locale is
 //     installed.
-// Available under the MIT License; see LICENSE.
 
 #include <cctype>
 #include <clocale>

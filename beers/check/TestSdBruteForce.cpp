@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Brute-force acceptance test for the SD-bounding work: on a small
@@ -29,8 +34,6 @@
 ///           y = (0,0,1):  phi = 2  (symmetric to (0,1,0))
 ///         so the leader's optimum is y=(1,0,0) (interdict the shared root),
 ///         true bilevel optimum = 1.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <array>

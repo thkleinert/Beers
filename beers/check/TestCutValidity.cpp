@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Cut-validity acceptance test.
@@ -47,8 +52,6 @@
 ///            the incumbent equals the optimum, cutoff reductions may
 ///            legitimately exclude THIS optimal point while keeping
 ///            another (the DebugSolution caveat).
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <cmath>

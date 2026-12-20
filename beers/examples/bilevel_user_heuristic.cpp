@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Example: a tailored primal heuristic registered on the bilevel
@@ -27,8 +32,6 @@
 ///         --no-builtin switches the built-in ROOT heuristics off
 ///         (the option bilevel_root_heuristics=false), so the root pass runs
 ///         this heuristic alone.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <cmath>

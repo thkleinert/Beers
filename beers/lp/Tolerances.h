@@ -1,5 +1,9 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Tolerances and kernel parameters of the Beers LP sparse dual simplex.
-// Available under the MIT License; see LICENSE.
 //
 // See beers_lp_design.md, sections 3-6.  All tolerances are absolute and
 // in original (unscaled) units.  The parameters are plain members so a test

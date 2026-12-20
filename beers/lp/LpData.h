@@ -1,5 +1,9 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Immutable LP data of Beers LP: CSC and CSR of A, costs, bounds, norms.
-// Available under the MIT License; see LICENSE.
 //
 // Spec sections 2 and 7.  Form: min c^T x + offset s.t. A x - s = 0,
 // rowLower <= s <= rowUpper, colLower <= x <= colUpper; s is the row

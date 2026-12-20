@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Tree nodes without an LP verdict (NodeSolveStatus::kNotSolved).
@@ -28,8 +33,6 @@
 ///                   selection whose answers a test can withhold.  The
 ///                   closed nodes keep their bounds, so the exhausted tree
 ///                   ends Unknown, not Optimal.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <cmath>

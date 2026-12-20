@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 """
 CTest helper: the dive route.  The instance is solved with the given
 reformulation and extra options.  The run must prove an optimum (the

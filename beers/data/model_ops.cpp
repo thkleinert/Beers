@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Out-of-line bodies for the two non-trivial MPS roundtrip helpers
@@ -5,8 +10,6 @@
 ///         fallback for .mps.gz -- and its hgs_shell_quote helper).  Every
 ///         other hgs_* operation is a small inline util and stays in the
 ///         header (vanilla util-header style).
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <beers/data/model_ops.h>

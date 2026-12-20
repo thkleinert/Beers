@@ -1,3 +1,8 @@
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 """Shared support of the Python checkers in this directory.
 
 The checkers import it by name: Python puts the directory of the script it

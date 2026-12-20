@@ -1,7 +1,12 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Private to BeersLpRoutes: one node-engine (Beers LP) state.
 // It names the engine and the interface conventions it is mapped to.
 // Included by the routes' own translation units and by tests of the
-// route only.  MIT License.
+// route only.
 #ifndef LP_IFACE_BEERS_LP_NODE_STATE_H_
 #define LP_IFACE_BEERS_LP_NODE_STATE_H_
 

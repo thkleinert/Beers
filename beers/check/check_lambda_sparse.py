@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 """Require cleanup sparse updates to fire on every call of a finished search.
 
 Every cleanup call must take the sparse update route and both skip and send

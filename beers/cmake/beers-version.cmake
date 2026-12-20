@@ -1,3 +1,8 @@
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 # Writes the Beers version header at build time (cmake -P).
 #
 #   -DSOURCE_DIR=<repository root>  -DOUTPUT=<header to write>

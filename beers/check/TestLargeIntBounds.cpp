@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Upstream HiGHS's large-int-bounds model: a plain MIP whose general integer
 // columns have bounds up to 4.41e18, with the minimum 9.
 //

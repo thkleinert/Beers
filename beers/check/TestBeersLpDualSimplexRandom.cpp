@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // The random part of beers-test-lp-dual-simplex: random bounded LPs (mixed
 // column/row bound types, badly scaled rows/columns) vs a native reference
 // solve.  Soundness is decided by independent certificates: rigorous Farkas

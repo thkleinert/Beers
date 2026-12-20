@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // beers-lp-replay: solves LP request dumps (BEERS_LP_DUMP, format in
 // beers/docs/lp_request_dump.md) with the native solver and with Beers LP.
 //

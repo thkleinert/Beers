@@ -1,4 +1,8 @@
-// Available under the MIT License; see LICENSE.
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // BasisFactor: Forrest-Tomlin epochs (MinorUpdate on the minor factor), the
 // mode rule between FT and PFI, the spike, updates and solves.
 #include <algorithm>

@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The steps of the executable's main (RunBeers.cpp): the command
@@ -9,8 +14,6 @@
 ///         to return from main, or nothing to go on.  run_main runs the
 ///         steps in the order of their side effects; the order of the error
 ///         checks decides which error a user sees.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_APP_RUN_STEPS_H

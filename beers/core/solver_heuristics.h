@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  SolverHeuristics: the heuristics a Solver runs on a
@@ -8,8 +13,6 @@
 ///         KktView; the two settings they make on the KKT model (the node
 ///         query frequency and the hook) go through the reformulation's
 ///         public setters.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_SOLVER_HEURISTICS_H

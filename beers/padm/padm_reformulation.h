@@ -1,10 +1,12 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  PADM penalty-split reformulation: builds the two alternating models
 ///         from the shared bilevel instance for the PADM heuristic solver.
-///
-/// @author  Martin Schmidt
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef PADM_HEURISTIC_PADM_REFORMULATION_H

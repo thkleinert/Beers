@@ -113,6 +113,14 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- Every source file Beers owns opens with the Beers banner (project,
+  copyright holders, MIT License with a pointer to the top-level
+  `LICENSE.txt`, SPDX identifier); it replaces the HiGHS banner that
+  Beers-written files carried, the Beers banner boxes and the one-line
+  licence notes, and the files carry no `@author` tags (the authors are
+  in `AUTHORS`). ctest `beers_banners` (`beers/check/check_banners.py`)
+  checks the banner, the notices of the derived files and the absence of
+  author tags; `CONTRIBUTING.md` states the headers.
 - Code comments on the LP route's declines, the presolve pair release and the
   probe route outcomes say that a declined request is returned unanswered and
   name the functions that release resolved pairs.

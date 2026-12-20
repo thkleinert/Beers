@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  HeuristicBudget: the time and effort budget of the KKT heuristics.
@@ -6,8 +11,6 @@
 ///         the caps are clamped to, the hard wall allowance after
 ///         preparation with its callback-entry anchor, and the cap formula
 ///         every engine uses.  One member of HeuristicManager (`budget`).
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_HEURISTIC_BUDGET_H

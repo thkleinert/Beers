@@ -186,9 +186,7 @@ derives from HiGHS and where its licence is. Beers is by Thomas Kleinert,
 Henri Lefebvre and Martin Schmidt ([`AUTHORS`](AUTHORS)). HiGHS is by Julian Hall,
 Ivet Galabova, Qi Huangfu, Leona Gottwald, Michael Feldmeier and contributors — see
 [`third_party/highs/AUTHORS`](third_party/highs/AUTHORS) and
-[`third_party/highs/README.md`](third_party/highs/README.md). Parts of the bilevel solver, notably the PADM heuristic
-and several instance and container types, carry Martin Schmidt as co-author in their file
-headers. Upstream's licence and third-party notices are in
+[`third_party/highs/README.md`](third_party/highs/README.md). Upstream's licence and third-party notices are in
 [`third_party/highs/LICENSE.txt`](third_party/highs/LICENSE.txt) and
 [`third_party/highs/THIRD_PARTY_NOTICES.md`](third_party/highs/THIRD_PARTY_NOTICES.md);
 the LP file reader inside HiGHS has its own licence in

@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  HeuristicLatches: the one-shot state that decides whether a KKT
@@ -8,8 +13,6 @@
 ///         off.  A latch that concerns one engine only is held by that
 ///         engine's state (heuristic_engine_state.h).  One member of
 ///         HeuristicManager (`latches`).
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_HEURISTIC_LATCHES_H

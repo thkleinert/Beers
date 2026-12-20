@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // The auxiliary-LP clock (BeersLpWorkClock::kAuxiliary, make_aux_lp):
 // an LP that presolve reduces to empty books its presolve and postsolve
 // work, an LP on the tick clock keeps the synthetic ticks only, a work limit

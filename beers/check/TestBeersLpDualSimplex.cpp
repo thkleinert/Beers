@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Unit tests of the Beers LP dual simplex: main runs the parts that
 // BEERS_TEST_LP_PARTS selects (default hand,random,cost,rows,cols; limits
 // also runs with hand).  Each part is a file of its own:

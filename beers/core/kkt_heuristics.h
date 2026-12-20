@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  KktHeuristics: the dispatcher of the KKT heuristics, driven by
@@ -24,8 +29,6 @@
 ///         heuristic ROUND does have state -- the candidate vector, the
 ///         stop flags, the PADM cut rhs.  It is an object with the round's
 ///         lifetime, not state on the view.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_KKT_HEURISTICS_H

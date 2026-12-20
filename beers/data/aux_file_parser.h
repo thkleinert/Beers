@@ -1,11 +1,13 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Parser for .aux files (bilevel instance auxiliary data).
 ///         Format: @NUMVARS / @NUMCONSTRS, @VARSBEGIN..@VARSEND (name coeff),
 ///         @CONSTRSBEGIN..@CONSTRSEND (name per line), @MPS or @LP, optional @NAME.
-///
-/// @author  Martin Schmidt
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef UTIL_AUX_FILE_PARSER_H

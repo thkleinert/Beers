@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // The cols part of beers-test-lp-dual-simplex: column and coefficient edits.
 // The basis of a solved state carried onto the edited model (appended
 // columns at a bound, deleted basic columns replaced by

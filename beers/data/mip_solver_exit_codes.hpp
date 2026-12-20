@@ -1,11 +1,13 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // ------------------------------------------------------------------------------
 /// @file
 /// @brief  Normalized solve-status codes for the bilevel solver (produced from
 ///         HiGHS's HighsModelStatus by the hgs_status() wrapper)
 ///
-/// @author  Martin Schmidt
-/// @author  Thomas Kleinert
-/// @author  Fränk Plein
 ///
 /// Language standard: the library builds beers/data/ as C++17 and beers/bnb/
 /// as C++11, and beers/bnb/LambdaCleanup.cpp reaches this header through

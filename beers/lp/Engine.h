@@ -1,5 +1,9 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Engine objects of Beers LP over one resident workspace.
-// Available under the MIT License; see LICENSE.
 //
 // One resident DualSimplex (the workspace) serves many engine objects.  An
 // engine is one of

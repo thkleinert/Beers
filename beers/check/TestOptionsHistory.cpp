@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // The settings history of the options object (BeersOptions::setOptionValue,
 // settings()) and how a bilevel solve reads it (beers::core::Solver):
 //   * every accepted setting is appended in order with its value and
@@ -13,7 +18,6 @@
 //     it, its value and setOptionValue;
 //   * the source of a setting changes how the banner lists it, not the
 //     value the solve resolves.
-// Available under the MIT License; see LICENSE.
 
 #include <clocale>
 #include <cmath>

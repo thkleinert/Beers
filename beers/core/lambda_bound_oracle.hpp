@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  ONE place that answers "what is the tightest CERTIFIED upper bound
@@ -14,8 +19,6 @@
 ///         the exact strong-duality rows are built from the remaining boxes
 ///         or not at all.
 ///         (measurements: docs/lambda_bound_tightening.md)
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_LAMBDA_BOUND_ORACLE_CCT

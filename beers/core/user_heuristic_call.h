@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The context and the sink of ONE user heuristic call
@@ -12,8 +17,6 @@
 ///         reformulation through its view and hands them pointers): they
 ///         die with the call, which is the "do not retain" contract of the
 ///         public header.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_USER_HEURISTIC_CALL_H

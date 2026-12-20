@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Strong-duality (SD) unit test for the analytic dual bound:
@@ -22,8 +27,6 @@
 ///         whose a_v columns carry a redundant explicit upper bound).
 ///
 ///         Usage: TestSdBound <instance-stem> [num-samples (default 100)]
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <algorithm>

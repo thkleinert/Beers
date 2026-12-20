@@ -1,10 +1,14 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // The object's warm re-solve entry (Highs::resolve) under the built-in
 // simplex: an edit / re-solve sequence gives exactly what run() or
 // optimizeLp() give on a twin object, field by field, including the
 // work clocks, and the request's own limits do not reach the built-in;
 // the request the built-in receives is completed with the options, the
 // direct path is never offered to it, and no export hook fires.
-// Available under the MIT License; see LICENSE.
 #include <algorithm>
 #include <cmath>
 #include <string>

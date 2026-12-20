@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Named configurations for `beers --preset <name>`.
@@ -11,8 +16,6 @@
 ///         beers_presets_documented checks this, so a renamed or deleted
 ///         option fails the build's tests instead of silently measuring the
 ///         defaults (an unknown option name also stops the run).
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_APP_PRESETS_H

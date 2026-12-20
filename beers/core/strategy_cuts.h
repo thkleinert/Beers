@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Strategy-value root cuts for the gated-network structure (KNP
@@ -8,8 +13,6 @@
 ///         find_leader_budget_row) is in gated_network_structure.h -- a
 ///         general-purpose detector consumed by unrelated features
 ///         (bilevel_sd_exact_row), not just these cuts.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_STRATEGY_CUTS_H

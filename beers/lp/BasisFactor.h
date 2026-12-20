@@ -1,6 +1,10 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Basis factorization of Beers LP: structural minor LU + analytic logicals +
 // update epochs, with checkpoint marks (beers_lp_design.md, sections 3-5).
-// Available under the MIT License; see LICENSE.
 //
 // Basis header head[r], r = 0..m-1: variable j < n is structural, n + i is
 // the logical of row i (column -e_i, value = row activity).  A refactor

@@ -22,6 +22,27 @@ and with wrong answers checked against known optima. Where trees are noisy, as o
 models, compare several seeds: a single seed can change node counts a lot. Put the ratios
 and the instance set in the pull request.
 
+## File headers
+
+Every source file Beers owns opens with the Beers banner (C and C++ form;
+`#` in place of `//` for Python, shell and CMake, below a `#!` line):
+
+```
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+```
+
+A file derived from a HiGHS file adds, after a blank comment line, the line
+`// Derived from HiGHS <release> <file>; modified for Beers.` (or
+`// Portions derived from ...`) and HiGHS's copyright notice; such a file is
+of class F in `beers/tools/split-manifest.tsv` or listed in `DERIVED_FILES`
+of `beers/tools/standalone_split.py`, and `third_party/highs/VENDORED.md`
+("Derived files") lists them all.  Files carry no `@author` tags; the
+authors are in [`AUTHORS`](AUTHORS).  ctest `beers_banners`
+(`beers/check/check_banners.py`) checks this.
+
 ## Branches, commits and pull requests
 
 - Branch off `develop` and open the pull request against `develop`. The repository opens on

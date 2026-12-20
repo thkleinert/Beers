@@ -1,4 +1,9 @@
 #!/bin/sh
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 # Fails when HEAD carries a beers-vX.Y.Z or beers-vX.Y.Z-rcN tag whose X.Y.Z
 # is not the one in beers/VERSION (the fallback version of builds outside
 # git), or a beers-v* tag of neither form.  N is a positive integer without

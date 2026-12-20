@@ -1,7 +1,12 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Private to BeersLpRoutes: the edit bookkeeping both engine lanes
 // share -- the node route (cols, rows) and the cleanup lane (cols, rows,
 // costs) -- and the engine implementation's own engine (BeersSimplex:
-// cols, rows, costs) uses.  MIT License.
+// cols, rows, costs) uses.
 #ifndef LP_IFACE_BEERS_LP_EDIT_LOG_H_
 #define LP_IFACE_BEERS_LP_EDIT_LOG_H_
 

@@ -1,8 +1,8 @@
-/*                                                                       */
-/*    This file is part of the HiGHS linear optimization suite           */
-/*                                                                       */
-/*    Available as open-source under the MIT License                     */
-/*                                                                       */
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 /// @file TestSdSingleFacetProjection.cpp
 /// @brief The closed-form row of a strong-duality block with one facet per
 ///        link (sdSingleFacetProjection) is the extended formulation's
@@ -20,7 +20,6 @@
 ///    min c'w over the box and the extended formulation (z free, zero
 ///    cost): the row is the exact projection, neither weaker nor stronger.
 ///
-/// @author  Thomas Kleinert
 
 #include <cmath>
 #include <cstdio>
