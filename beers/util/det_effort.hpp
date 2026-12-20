@@ -82,7 +82,7 @@ effort_secs(double ticks_since_start,
 // 72 965, bmilplib_360_4 1.3e-3 s at 189 338, xuLarge1000-3 4.7e-3 s at
 // 1 454 686).  The fit max(2e-4 s, 6e-9 s x nonzeros), at the calibrated
 // 2.1e8 ticks per second, lies within 0.4x to 2.6x of the wall time on all
-// ten; on the stock sub-MIPs of the issue #559 census it
+// ten; on the stock sub-MIPs of the heuristic-ledger census it
 // lay within 0.05x (presolve-heavy sub-MIPs) and 10x (sub-MIPs of a few
 // hundred rows, 0.1 s each) of their wall.  It reads only counts the MIP
 // solver reports and the model's size, so it is deterministic.  The

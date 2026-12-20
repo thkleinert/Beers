@@ -39,7 +39,7 @@ beers_test(NAME beers_unit_root_solve_limits COMMAND beers-test-root-solve-limit
 # A MIP solve with output_flag=false writes nothing to std::cout, also
 # in the verbose log: the PADM lanes solve their MIP blocks silenced on
 # their own threads, and two of them writing the [root-timing] block at
-# once would corrupt the heap (issue #445).  Control: output_flag=true prints
+# once would corrupt the heap.  Control: output_flag=true prints
 # the block.
 beers_test_executable(beers-test-silent-mip-stdout TestSilentMipStdout.cpp
   THREADS)
@@ -47,13 +47,13 @@ beers_test(NAME beers_unit_silent_mip_stdout
   COMMAND beers-test-silent-mip-stdout
   TIMEOUT 120)
 
-# Stock mip-lp restarts after SD delivery exercise the postsolve row map
-# when rebuilding an incumbent. The optimum was verified with restarts off.
-# Require restart #2 so a solve with only one restart cannot pass.
-# miblp_20_20_50_0110_15_5 restarts four times under the default
-# configuration, with the standard solver's root vertex as with the cold
-# route's (bilevel_node_lp_cold_solves).  (miblp_20_15_50_0110_10_10, used
-# before, restarts twice from the standard solver's root and not at all
+# General-trigger restarts under mip-lp after SD delivery exercise the
+# postsolve row map when rebuilding an incumbent. The optimum was verified
+# with restarts off.  Require restart #2 so a solve with only one restart
+# cannot pass.  miblp_20_20_50_0110_15_5 restarts four times under the
+# default configuration, with the standard solver's root vertex as with the
+# cold route's (bilevel_node_lp_cold_solves).  (miblp_20_15_50_0110_10_10
+# restarts twice from the standard solver's root and not at all
 # from the cold route's, for every seed: the cold route's tree does not
 # depend on the seed there.)  -274.985580 is the -r mip-lp optimum (the
 # -r lp-lp optimum is -285.819983).
@@ -81,7 +81,7 @@ beers_instance_test(beers_K5050W12.KNP_miplp_sd_restart
   --require "^  SD root block .*aggregated row derived.*[1-9] corner rows? appended"
   --require "^.pair-restart. #1 "
   --require "^  Solution status +feasible")
-# The bilevel heuristics under -r mip-lp (issue #104; heuristics.md,
+# The bilevel heuristics under -r mip-lp (heuristics.md,
 # "mip-lp heuristics"): they run whether or not the leader has integer
 # columns.  h80x6320d has a continuous leader (the mip-lp model is the
 # lp-lp model); the cases below it each prove one engine's incumbent on
@@ -128,7 +128,7 @@ beers_instance_test(beers_bmilplib_410_8_miplp_heuristic_dvs
   --require "^[[]dvs-rootlp[]] .* int_fixed=410 int_row_viol=[0-9]+$"
   --require "^ +[*] +DVS [(]root LP[)] +-?[0-9]")
 # The integer-column walk also runs on an exact strong-duality model
-# under -r lp-lp (binarized linking columns; issue #104).  The seeded walk starts
+# under -r lp-lp (binarized linking columns).  The seeded walk starts
 # from the completion's point (21) with its 24 binary columns fixed, finds
 # its start vertex's pinned LP feasible there (start=21) and pivots on the
 # follower's dual polyhedron (205 moves measured).
@@ -137,18 +137,18 @@ beers_instance_test(beers_tree-25_1-3-3_001_dvs_integer_walk
   --threads 1 --solver-arg=-V --require-optimal
   --require "^[[]dvs-seeded[]] src=[^ ]+ src_obj=21 start=21 .* moves=[1-9][0-9]* .* int_fixed=24 int_row_viol=0$")
 # Incumbent restarts of pair models with integer columns
-# (bilevel_mixed_pair_restarts, restart_policy.md, issue #87).  On
-# interKP-400-100-4-3 at seed 1 the second stock restart's rebuild is
+# (bilevel_mixed_pair_restarts, restart_policy.md).  On
+# interKP-400-100-4-3 at seed 1 the second general restart's rebuild is
 # unchanged (the stall flag is set), and the incumbent trigger still fires
-# after it, because the incumbent's cutoff decides something (issue
-# #271): 205 of the 801 open pairs are resolved, 139 of them only by the
+# after it, because the incumbent's cutoff decides something: 205 of the
+# 801 open pairs are resolved, 139 of them only by the
 # check's probe pass, so the global domain alone (66, under a tenth) would
 # not restart.  The first --require checks that order and the probe's
 # share on the trigger line.  The seed is chosen for the tree: seeds 0, 1,
 # 4, 6, 8, 11, 15, 18 and 19 show the order, seeds 13 and 16 trigger
 # before any unchanged rebuild, seed 17 after the probe budget is spent,
 # and the other seeds of 0-19 have no trigger within the node limit.  The
-# control turns the option off: no trigger, and the stock restarts still
+# control turns the option off: no trigger, and the general restarts still
 # happen, so the --forbid is not vacuous.  Restarts follow node counts, so
 # the lines do not depend on the machine's speed: the trigger comes at
 # node 21 300, and a node limit of 30 000 ends the run (about 6 s in a
@@ -201,9 +201,9 @@ beers_instance_test(beers_interKP-400-100-4-3_miplp_restart_free_sides
   NODE_LIMIT 15000
   --require "^[[]lp-free-sides[]] restart #1: LP columns with a free side kept: 0 [(]first round: [1-9][0-9]*[)]$"
   --forbid  "^[[]lp-free-sides[]] restart #[0-9]+: LP columns with a free side kept: [1-9]")
-# The incumbent check without a restart (issue #271), on an incumbent the
+# The incumbent check without a restart, on an incumbent the
 # test hands the tree (TestInjectedIncumbent.cpp): on
-# general20-20-20-20-20-2 the second stock rebuild comes back unchanged
+# general20-20-20-20-20-2 the second general rebuild comes back unchanged
 # (the stall flag is set) at every seed, and at the first tree round
 # after it the test offers a point that relaxes two leader rows
 # (199 941; the candidate one-opt is off, or it would offer that point
@@ -233,7 +233,7 @@ beers_test(NAME beers_general20-20-20-20-20-2_miplp_incumbent_check
     "^\\[pair-restart\\] incumbent check at node [0-9]+: incumbent 199941, .*, 0 of 76 open pairs resolved, 0 of them by the probe pass under the cutoff.* no restart$"
     "!incumbent trigger")
 # A check that keeps the tree on pairs its probe pass resolves, then the
-# stale stall flag (issue #271): weish11.dat-50 (vendored from BOBILib) at
+# stale stall flag: weish11.dat-50 (vendored from BOBILib) at
 # seed 7.  After an unchanged rebuild the incumbent at node 29 843
 # resolves 6 of the 80 open pairs, all of them only by the check's probe
 # pass, under a tenth: the tree is kept and takes the pass's column
@@ -258,9 +258,10 @@ beers_instance_test(beers_weish11.dat-50_miplp_incumbent_check_probe
 # interdiction45-3 at seed 5 (TestAsyncTreeIncumbentPause.cpp): the three
 # other scheduler threads are held by the test, so worker 0 processes
 # every node of the four-worker tree, and the run does not depend on
-# thread timing (the test also turns the root probe's parallel pass off,
-# issue #491; with 45 column pairs, under the 64 the pass needs, this
-# model runs the serial pass either way).  A stock rebuild comes back unchanged, and the incumbent
+# thread timing (the test also turns the root probe's parallel pass off;
+# with 45 column pairs, under the 64 the pass needs, this
+# model runs the serial pass either way).  A general rebuild comes back
+# unchanged, and the incumbent
 # at node 29 124 resolves 1 of the 66 open pairs, by the check's probe
 # pass, so the tree is kept at the pause that checks it.  An
 # Optimal claim must match 558.691176471, the -r mip-lp optimum; the node
@@ -339,21 +340,21 @@ foreach(_ctl off literature)
       "!one-opt")
 endforeach()
 
-# The same trigger restarts the asynchronous tree at four threads (issue
-# #192): decided at each pause on the synced incumbent.  On
+# The same trigger restarts the asynchronous tree at four threads:
+# decided at each pause on the synced incumbent.  On
 # interKP-400-100-5-5 at seed 17 (TestAsyncTreeIncumbentPause.cpp, the
 # setting of the check above: four threads, the three other scheduler
 # threads held, worker 0 processes every node of the four-worker tree,
 # and the root probe's parallel pass, whose own threads are not held, is
-# off, so the run does not depend on thread timing; issue #491) two
-# asynchronous trees end in stock restarts, at nodes 1 515 and 3 274.  The
+# off, so the run does not depend on thread timing) two
+# asynchronous trees end in general restarts, at nodes 1 515 and 3 274.  The
 # third tree starts with the incumbent 10 366, its pre-phase ends at node
 # 3 676 without one that closes a quarter of the gap, and worker 0 finds
 # 7 917 at node 4 000, 51.3 % of the tree-start gap.  The pause that syncs
 # it fires the trigger and ends the asynchronous tree in a restart (-V:
 # [async-tree] ... restart).  A trigger in the single-worker pre-phase
 # restarts before the fan-out and has no such report: seed 3 fires only
-# there (at node 13 164, after four stock restarts), and the test fails on
+# there (at node 13 164, after four general restarts), and the test fails on
 # it, a live control.  The run ends Optimal at 5593, the -r mip-lp
 # optimum, in 4 101 nodes (about 4 s in a release build).
 beers_test(NAME beers_interKP-400-100-5-5_miplp_j4_incumbent_restart
@@ -372,7 +373,7 @@ beers_test(NAME beers_interKP-400-100-5-5_miplp_j4_incumbent_restart
 # least two coupled follower rows.  Under -r lp-lp it has no integer
 # column; the root heuristics find an incumbent (Polish, on each of the
 # seeds 0 to 9) and the rule turns on (140 violated pairs at the canonical
-# point, at least 30 needed).  With the bilevel heuristics of issue #104
+# point, at least 30 needed).  With the bilevel heuristics
 # off it has no incumbent at the root, so the incumbent condition alone
 # keeps the rule off.  general20-20-10-20-20-4 (generalized interdiction)
 # has no integer column under -r lp-lp, an incumbent, no free column and 19
@@ -422,7 +423,7 @@ beers_instance_test(beers_branching_point_auto_integer_columns
   --require "^ +[1-9][0-9]* Complementarity [(]"
   --forbid  "Face-canonical branching [(]auto[)]: on")
 
-# The face point takes the root's complementarity cuts off (issue #435,
+# The face point takes the root's complementarity cuts off (
 # branching_policies.md section 7).  OR10x500-0.50_6.dat-0 under -r lp-lp:
 # the rule decides for the face point before the root separation loop (the
 # decision line precedes the Separation row) and the whole run, with node
@@ -531,18 +532,18 @@ beers_test(NAME beers_parallel_tree_rule
                    "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
   PROCESSORS 2)
 
-# Tree restarts in the asynchronous tree (issue #82;
+# Tree restarts in the asynchronous tree (
 # parallel_tree_search.md, "The asynchronous loop", its paragraph on tree
 # restarts):
-# the stock huge-tree vote restarts a fanned-out tree, with a
+# the general huge-tree vote restarts a fanned-out tree, with a
 # restarts-off control.
 beers_test(NAME beers_async_tree_restart_stock
            COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_async_tree_restart.py"
                    stock "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
   PROCESSORS 2)
 
-# The asynchronous tree's worker queues in the tree memory accounting
-# (issue #188): at -j 2 the report's "Open nodes" line shows the frontier
+# The asynchronous tree's worker queues in the tree memory accounting:
+# at -j 2 the report's "Open nodes" line shows the frontier
 # the queues hold at a node limit, and bilevel_max_tree_memory counts them
 # (the -j 1 run is the control of the memory stop).
 beers_test(NAME beers_async_tree_memory
@@ -571,23 +572,23 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 
-# The heuristic hook's node call point under the parallel tree (issue
-# #102; parallel_tree_search.md, "The asynchronous loop", its paragraph on
+# The heuristic hook's node call point under the parallel tree
+# (parallel_tree_search.md, "The asynchronous loop", its paragraph on
 # the node-heuristic hook): with more than one worker the workers defer
 # their cadence points and the main thread replays them at the
 # asynchronous loop's pauses and at the barrier loop's round tops.  Each
 # mode has a -j 1 control (node calls, nothing deferred).
 # Neither mode depends on wall time: both end on a node limit, and
 # BEERS_TICKS_PER_SEC=1e6 makes the async run's pauses come from the
-# incumbents its workers find (issue #116; the 5 s wall heartbeat only
+# incumbents its workers find (the 5 s wall heartbeat only
 # adds pauses on a slow machine).  So the async case need not run
 # alone: a loaded machine slows it down but cannot fail it.  PROCESSORS 2
 # tells ctest -j that its -j 2 run keeps two threads busy; it schedules,
 # it does not reserve CPUs against other processes.
 # The barrier loop runs a model whose PRESOLVED form has no pairs:
 # synth_barrier_mkp under -r mip-lp, a binary leader over a follower the
-# bilevel presolve resolves; such a leader gets the node heuristics
-# (issue #104), so the hook is installed (parallel_tree_search.md, "The
+# bilevel presolve resolves; such a leader gets the node heuristics,
+# so the hook is installed (parallel_tree_search.md, "The
 # asynchronous loop").
 foreach(_mode IN ITEMS async barrier)
   beers_test(NAME "beers_node_hook_parallel_${_mode}"
@@ -620,14 +621,14 @@ beers_instance_test(beers_bmilplib_410_8_j2_parallel_probe_off
   --forbid  "[[]probe-par[]]"
   --solver-arg=-o --solver-arg=bilevel_parallel_root_probe=off
   ENVIRONMENT "BEERS_DETERMINISTIC=0;BEERS_PROBE_TRACE=1")
-# The parallel pass's side workers must not touch shared MIP state (issue
-# #125; compl_probe.md, "Side workers never touch shared MIP state"): every
+# The parallel pass's side workers must not touch shared MIP state
+# (compl_probe.md, "Side workers never touch shared MIP state"): every
 # access on a side thread (clique extraction, global-domain bound change,
 # addIncumbent, trySolution, the shared profiler) is counted, and the
 # pass's BEERS_PROBE_TRACE line prints the count, which must be 0 on every
 # pass.  Each arm also requires the path that could touch it:
 # -r lp-lp: the side workers' proofs (2-7 per pass at -j 4: dual proofs
-#   keep tiny terms on unbounded columns and refuse those proofs, upstream
+#   keep tiny terms on unbounded columns and refuse those proofs,
 #   HiGHS #3223; the pre-sniff copies on the side threads would run the
 #   shared profiler);
 # -r mip-lp: the incumbent candidates of the side workers' pre-sniff
@@ -690,8 +691,8 @@ beers_test(NAME beers_unit_compl_branching_promotion
 # (TestMechanismModels.cpp): the model puts the solver into the state the
 # mechanism reacts to before any search, so the cases do not depend on a
 # seed's tree; each runs seeds 0 to 39.  The singleton complementarity
-# equation case is the guard of issue #279 (a build without the d != 0
-# skip in rowPresolve stops on SIGFPE at seed 0); its benchmark run
+# equation case guards the d != 0 skip in rowPresolve (a build without
+# that skip stops on SIGFPE at seed 0); its benchmark run
 # reached the guard only after a pair restart, at 1 of seeds 0 to 39.
 beers_test_executable(beers-test-mechanism-models TestMechanismModels.cpp
   INCLUDE_DIRECTORIES
@@ -729,11 +730,11 @@ foreach(_case transparency correctness parallel restart)
       standard-root
     TIMEOUT 900)
 endforeach()
-# One upper limit per evaluation at four threads (issue #155) needs a tree
+# One upper limit per evaluation at four threads needs a tree
 # that always fans out, also on a loaded runner, and a limit published by
 # another worker during an evaluation.  On hp1.dat-100 (the parallel
 # case's instance) the mask-0 tree is 118-128 nodes at some seeds and
-# stayed on one worker in 5 of 30 runs under load (issue #258);
+# stayed on one worker in 5 of 30 runs under load;
 # miblp_20_20_50_0110_15_5 (-r mip-lp, about 4 s of tree at -j 1, about
 # 100,000 nodes) fanned out in 30 of 30 seeds under load and published
 # during an evaluation in every one.  It is the <parallel> argument; the
@@ -747,7 +748,7 @@ beers_test(NAME beers_node_relaxation_seam_limit_snapshot
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/hp1.dat-100"
     standard-root
   TIMEOUT 900 PROCESSORS 4)
-# The restart case at two threads (issue #82): the asynchronous tree
+# The restart case at two threads: the asynchronous tree
 # restarts through the seam on K5050W12.KNP (-r mip-lp), with a
 # restarts-off control.
 beers_test(NAME beers_node_relaxation_seam_restart_parallel
@@ -760,12 +761,12 @@ beers_test(NAME beers_node_relaxation_seam_restart_parallel
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/K5050W12.KNP"
   TIMEOUT 150 PROCESSORS 2)
 
-# A search limit is a limit (issue #136): mip_max_nodes and
+# A search limit is a limit: mip_max_nodes and
 # mip_max_improving_sols end the solve with "Solution limit reached",
 # exit code 8 and both bounds around the optimum, through the Solver API
 # and the command line, not as "Numerical trouble", exit 4, without
 # bounds.  objective_target ends it with "Objective target reached", exit
-# code 9 and both bounds (issue #156), under lp-lp and mip-lp.
+# code 9 and both bounds, under lp-lp and mip-lp.
 beers_test_executable(beers-test-search-limits TestSearchLimits.cpp)
 beers_test(NAME beers_search_limits
   COMMAND beers-test-search-limits $<TARGET_FILE:beers>
@@ -778,8 +779,8 @@ beers_test(NAME beers_search_limits_miplp
     -165.947368 -100 mip-lp
   TIMEOUT 300)
 
-# An unbounded relaxation is not a verdict on the bilevel problem (issue
-# #156): "Unbounded relaxation", exit code 10, dual bound -inf and a
+# An unbounded relaxation is not a verdict on the bilevel problem:
+# "Unbounded relaxation", exit code 10, dual bound -inf and a
 # Reason row, for a bilevel problem that is unbounded, one with a finite
 # optimum and one that is infeasible, each behind an unbounded relaxation.
 # main reported the presolve and root-LP "infeasible or unbounded" verdict
@@ -794,8 +795,8 @@ beers_test(NAME beers_unbounded_relaxation
     "${BEERS_INSTANCE_ROOT}/synthetic"
   TIMEOUT 300)
 
-# The asynchronous tree ends when a spawned worker task never starts
-# (issue #151): the other scheduler thread is held by a task of its own for
+# The asynchronous tree ends when a spawned worker task never starts:
+# the other scheduler thread is held by a task of its own for
 # the whole -j 2 solve of hp1.dat-100 (mip-lp), so worker 1 cannot enter
 # the loop; the solve must still end Optimal instead of polling until its
 # time limit.
@@ -807,7 +808,7 @@ beers_test(NAME beers_async_tree_unstarted_worker
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/hp1.dat-100" mip-lp 1536
   ENVIRONMENT "BEERS_ALLOW_MIP_LP=1" TIMEOUT 420 PROCESSORS 2)
 
-# Original-space check consistency (issue #38): solutionFeasible and
+# Original-space check consistency: solutionFeasible and
 # verifyComplementarityInOriginalSpace judge a trento1-type row (b = 1e10,
 # activity 0, 1 and 2 ulps from b) on the same activities, and the row-bound
 # and row-/column-pair tests round alike (TestComplCheckConsistency.cpp).
@@ -816,7 +817,7 @@ beers_test_executable(beers-test-compl-check-consistency
 beers_test(NAME beers_unit_compl_check_consistency
            COMMAND beers-test-compl-check-consistency)
 
-# ThreadSanitizer smoke run (issue #130), only in a DEBUG_MEMORY=Thread
+# ThreadSanitizer smoke run, only in a DEBUG_MEMORY=Thread
 # build: the root LP race, the PADM lanes and the asynchronous tree with
 # its restarts on K5050W12.KNP (mip-lp, -j 4).  Any report fails the test:
 # the run halts at the first one, before the status line the test
@@ -825,7 +826,7 @@ beers_test(NAME beers_unit_compl_check_consistency
 # sanitizer (31,000 to 37,000 nodes took 312 to 381 s), so a node limit
 # ends the run; the races are checked while it runs, the optimum is not
 # needed.  See docs/parallel_tree_search.md, "Checking for data races".
-# check_tsan_smoke.py judges the run (issue #154): exit code 0 or 8 (node
+# check_tsan_smoke.py judges the run: exit code 0 or 8 (node
 # limit), the status line, and no ThreadSanitizer in stdout or stderr.
 # A PASS_REGULAR_EXPRESSION would make CTest ignore the exit code, so a
 # run that printed the status line and then crashed would pass.  The

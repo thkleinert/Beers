@@ -9,8 +9,8 @@
 //
 // The process pins bilevel_simplex_solver to "highs" for every option set
 // it creates; "--simplex-solver beers-lp" (anywhere on the command line)
-// runs the cases against the Beers LP engine instead, as the upstream
-// suite's runner does (third_party/highs/check/TestMain.cpp).
+// runs the cases against the Beers LP engine instead, as the vendored
+// HiGHS suite's runner does (third_party/highs/check/TestMain.cpp).
 #define CATCH_CONFIG_RUNNER
 #include <cstring>
 #include <string>

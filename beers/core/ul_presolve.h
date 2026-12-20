@@ -98,7 +98,7 @@ namespace beers
       //
       // INTEGER LEADERS. With integer_leaders an integer leader column gets
       // ceil(lb - tol) / floor(ub + tol): Presolver's coefficient
-      // strengthening is valid only for integral bounds (issue #165), and a
+      // strengthening is valid only for integral bounds, and a
       // box such as [2/11, 1] is the point 1.  A rounded box that crosses
       // proves the instance infeasible; the pass then stops without writing
       // it and leaves the claim to Presolver, which rounds the same bounds.

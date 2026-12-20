@@ -645,13 +645,13 @@ TEST_CASE("LpIfaceLimits", "[lp_iface]") {
     REQUIRE(result.native_status ==
             static_cast<HighsInt>(HighsModelStatus::kIterationLimit));
   }
-  // Cutoff below the optimum, cold.  The cutoff is advisory: HiGHS applies
-  // it in dual simplex phase 2 of the LP it solves, and clears it while
-  // solving a presolved LP (Highs.cpp, "Don't try dual cut-off when solving
-  // the presolved LP"), so with presolve on the built-in runs to Optimal;
-  // the engine (bilevel_simplex_solver = beers-lp) may apply it in the
-  // clean-up solve of the original LP after postsolve and answer Cutoff,
-  // which is as correct.
+  // Cutoff below the optimum, cold.  The cutoff is advisory: the built-in
+  // simplex applies it in dual simplex phase 2 of the LP it solves, and the
+  // solver object clears it while solving a presolved LP (Highs.cpp, "Don't
+  // try dual cut-off when solving the presolved LP"), so with presolve on the
+  // built-in runs to Optimal; the engine (bilevel_simplex_solver = beers-lp)
+  // may apply it in the clean-up solve of the original LP after postsolve and
+  // answer Cutoff, which is as correct.
   {
     double optimum = 0;
     {
@@ -1640,7 +1640,7 @@ TEST_CASE("LpIfaceIpxWorkBooked", "[lp_iface]") {
   parameters.display = 0;
   parameters.run_crossover = 1;
   // IPX's default -1 stops at once on its own clock; solveLpIpx passes the
-  // HiGHS time limit
+  // solver object's time limit
   parameters.time_limit = kHighsInf;
   lps.SetParameters(parameters);
   REQUIRE(lps.LoadModel(num_col, offset, obj.data(), col_lb.data(),

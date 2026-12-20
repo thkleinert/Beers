@@ -6,13 +6,13 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The asynchronous tree ends when a spawned worker task never
-///         starts (issue #151).
+///         starts.
 ///
 ///         beers-test-async-tree-unstarted-worker <instance> <lp-lp|mip-lp>
 ///                                                <optimum>
 ///
 ///         The main thread runs worker 0 itself and joins the other worker
-///         tasks only after the loop.  HiGHS's scheduler hands a spawned
+///         tasks only after the loop.  The task scheduler hands a spawned
 ///         task to an idle thread only if the push finds that thread on the
 ///         sleeper stack, so under load a worker task can stay queued for
 ///         the whole tree.  The loop therefore ends without waiting for all

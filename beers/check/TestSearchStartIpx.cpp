@@ -7,8 +7,8 @@
 // HiGHS: Copyright (c) 2026 HiGHS. Available under the MIT License;
 // see third_party/highs/LICENSE.txt.
 
-// Search, MIP start and option fixes (upstream HiGHS #3135, #3523, #3492,
-// #3456, #3375, #3428), on upstream's regression cases.
+// Search, MIP start and option fixes (HiGHS #3135, #3523, #3492,
+// #3456, #3375, #3428), on HiGHS's regression cases.
 //
 // Part 1 (#3135): issue-3118.  Presolve calls min x + y, x + 1e10 y = 1,
 // 1e10 x + y = 1, x, y binary infeasible, but the start x = y = 1e-10 is
@@ -26,10 +26,10 @@
 // the optimum is handed in at the first user-solution query; it must be
 // the incumbent at every later query.
 //
-// Part 4 (#3456): issue-3451.mps (minimum -135.865250363).  Upstream, IPX
-// stopped before centring when it computed the analytic centre, and fixing
-// columns at bounds of that point made the model infeasible.  The fork
-// reaches the optimum without the fix as well, so this part guards the
+// Part 4 (#3456): issue-3451.mps (minimum -135.865250363).  In HiGHS without
+// the fix, IPX stops before centring when it computes the analytic centre,
+// and fixing columns at bounds of that point makes the model infeasible.
+// Beers reaches the optimum without the fix as well, so this part guards the
 // behaviour.
 //
 // Part 5 (#3375): a moved BeersOptions object's records refer to its own

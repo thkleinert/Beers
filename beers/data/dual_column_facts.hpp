@@ -30,7 +30,7 @@
 ///
 ///         Index space: LOCAL dual ids k in [0, data.num_ll_duals()), i.e.
 ///         offsets from first_dual_var_idx.  Bounds are stored exactly as
-///         HiGHS stores them (hgs_infinity() for an absent bound), so the
+///         the model stores them (hgs_infinity() for an absent bound), so the
 ///         model built from the table is bit-identical to building the
 ///         columns first and writing the bounds after.
 // -----------------------------------------------------------------------------

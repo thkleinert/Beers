@@ -67,8 +67,8 @@ namespace beers::app
           {"bilevel_compl_root_cuts",         "off"},
           {"bilevel_compl_node_cuts",         "off"},
           // The built-in HiGHS simplex: every interface LP is solved by the
-          // in-tree HiGHS LP solver alone, so the literature arm measures
-          // none of the fork's Beers LP work.
+          // built-in simplex alone, so the literature arm measures none of
+          // the Beers LP engine's work.
           {"bilevel_simplex_solver",          "highs"},
         },
       },

@@ -3,7 +3,7 @@
 // Available under the MIT License; see the top-level LICENSE.txt.
 // SPDX-License-Identifier: MIT
 
-// Two presolve loops stop at the time limit (issue #131).  Presolver reads
+// Two presolve loops stop at the time limit.  Presolver reads
 // the clock in checkLimits only once per 1024 reductions, so a loop whose
 // iterations are long but reduce nothing would run on past the limit.  Each
 // loop therefore asks Presolver::checkLoopTimeLimit, which at the limit writes the
@@ -43,8 +43,8 @@
 // model.  Presolve makes no reduction before the enumeration, so the
 // reduction count is 0 when finaliseProbing applies them, a multiple of
 // 1024: checkLimits reads the clock there, and a stop at that read would
-// end the fixing loop after its first column (an x), with no w_k fixed
-// (issue #153).  After a time-limit stop finaliseProbing applies everything
+// end the fixing loop after its first column (an x), with no w_k fixed.
+// After a time-limit stop finaliseProbing applies everything
 // without reading the clock again.
 //
 // What each assertion guards:

@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: MIT
 
 // Tests of the cold route of the node-LP engine composite (BeersLpKernel
-// over the HiGHS solver object): a first solve without a basis, behind the LP
+// over the solver object): a first solve without a basis, behind the LP
 // presolve when the solve runs with it (reduction, reduced LP on the
 // engine, postsolved basis, clean-up on the original LP) and from the
 // slack basis otherwise; each compared with the native solver on the same

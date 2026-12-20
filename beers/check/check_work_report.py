@@ -59,7 +59,7 @@ WORKERS = re.compile(r"tree workers: ([0-9.]+) master, ([0-9.]+) others, "
 TREES = re.compile(r"^\[async-tree\] workers=(\d+) steals=(\d+) .*\)( restart)?$",
                    re.M)
 BUILTIN = ("Completion", "Polish", "PADM", "DVS", "CLNS",
-           # the stock HiGHS heuristics (issue #559)
+           # the stock heuristics
            "Randomized rounding", "Shifting", "ZI round", "Root reduced cost",
            "RENS", "RINS", "Feasibility pump", "Central rounding",
            "Feasibility jump")
@@ -141,7 +141,7 @@ cases = (
     # the completion and its polish ahead of PADM, DVS
     ("benchmark-interdiction/general20-20-10-20-20-4", "lp-lp", 300),
     # exact strong-duality rows: the stock heuristics run and charge the
-    # ledger (issue #559)
+    # ledger
     ("benchmark-network-interdiction/rndgraph-50_1-3-3_002", "lp-lp", 300),
 )
 STOCK = ("Randomized rounding", "Shifting", "ZI round", "Root reduced cost",
@@ -165,8 +165,8 @@ assert any(split_seen), "no case had a PADM run that found a point without one"
 
 # -j 2: the other workers and the destroyed ones (TreeSearchDriver::
 # destroyOldWorkers retires their tallies at a restart).  Which of the two
-# holds worker 1's work, and whether it did any, depends on the schedule
-# (issue #575): worker 1 is a scheduler task that enters its loop when a
+# holds worker 1's work, and whether it did any, depends on the schedule:
+# worker 1 is a scheduler task that enters its loop when a
 # thread picks it up, and a tree can restart or close before then.  Its
 # tally is "others" from the end of its tree until the next tree is built,
 # and "retired" after that; a run whose trees all ended before worker 1
@@ -224,7 +224,7 @@ if trees[-1][1] > 0:
     assert others + retired > 0.0, (
         f"the last tree's other workers' work missing: {trees}, "
         f"{m.group(0)}")
-# the ledger line at -j 2 (issue #559: the tree workers' stock calls draw
+# the ledger line at -j 2 (the tree workers' stock calls draw
 # it beside the solving thread): the charging rows add up to its spend
 ledger = LEDGER.search(out)
 assert ledger, out[-3000:]

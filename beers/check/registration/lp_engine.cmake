@@ -378,9 +378,9 @@ beers_test(NAME beers_lp_dives_j3_rndgraph-25_1-3-3_002
 # PADM's block solvers take the simplex solver controls of their host
 # (check_padm_blocks.py).  rndgraph-50_1-3-3_012 has a binarized leader,
 # so PADM's first block is a MIP with LPs of its own, mostly cold solves
-# (MIP blocks run without sub-MIPs, probing and enumeration; issue #104).
+# (MIP blocks run without sub-MIPs, probing and enumeration).
 # The block MIPs of rndgraph-25_1-3-3_002 and tree-25_1-3-3_001 close
-# before the root LP (feasibility jump minimises the objective, upstream
+# before the root LP (feasibility jump minimises the objective,
 # HiGHS #3310), so they have no such LPs.  The default run
 # must show them attempted by the engine in the LP routes block (`padm
 # block LPs`, none refused); with
@@ -585,7 +585,7 @@ endforeach()
 # directory of its own, since cases write files there by fixed names.
 # TestAuxiliarySolve.cpp and TestBeersObjectLpCalls.cpp construct
 # std::thread themselves (see beers-test-lp-node-lp for the link rule).
-# The cases include upstream's test helpers as check/<file>.
+# The cases include HiGHS's test helpers as check/<file>.
 beers_test_executable(beers-unit-tests BeersTestMain.cpp
   TestAuxiliarySolve.cpp TestBeersObjectLp.cpp TestBeersObjectLpCalls.cpp
   TestBeersObjectLpNodeQueries.cpp TestBeersObjectLpViews.cpp

@@ -699,7 +699,7 @@ if(BUILD_TESTING)
   enable_testing()
   add_subdirectory(third_party/highs/check check)
   # The Beers test cases (guarded by BUILD_BEERS internally), after
-  # upstream's suite, whose program unit_tests they also run.
+  # the vendored HiGHS suite, whose program unit_tests they also run.
   add_subdirectory(beers/check beers/check)
 endif()
 

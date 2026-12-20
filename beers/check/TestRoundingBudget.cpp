@@ -111,7 +111,7 @@ int main(int argc, char** argv) {
       // for one cold solve of this LP, measured on an independent instance;
       // the fire gets half of it.  The polish must stop on work, and the
       // fire then reports no point.  A 0.05 s floor renewed in remaining()
-      // would solve it (issue #28).
+      // would solve it.
       const double rate = 2.1e8;
       Rounding probe(source, empty_col_pairs, empty_pairs);
       check(probe.run(point, 1e9), "cold control solve failed");

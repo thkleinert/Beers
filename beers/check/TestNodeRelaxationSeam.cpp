@@ -18,7 +18,7 @@
 ///         a bit mask taken away, and solves with it.
 ///
 ///         Every solve runs in a CHILD process (this binary, `child ...`):
-///         the HiGHS thread scheduler is per process, and the parent reads
+///         the task scheduler is per process, and the parent reads
 ///         the solving report and the child's RESULT lines.
 ///
 ///         Cases (ctest beers_node_relaxation_seam_<case>):
@@ -44,7 +44,7 @@
 ///                         from every root generation, none called after
 ///                         its generation ended
 ///           restart_parallel  all handicaps at two threads on a model whose
-///                         asynchronous tree restarts (issue #82): an
+///                         asynchronous tree restarts: an
 ///                         asynchronous tree that fanned out ends in a
 ///                         restart, the default's optimum, clones made for
 ///                         a restarted root, the restart case's factory and
@@ -144,11 +144,11 @@ struct Counters {
   // Dual reductions asked for at a node whose joint LP objective already
   // passes the upper limit (a bound weaker than the LP objective lets it
   // through the prune), the bound changes they made, and how many left the
-  // domain infeasible (the node cut off; issue #128).
+  // domain infeasible (the node cut off).
   std::atomic<long long> reductions_past_limit{0};
   std::atomic<long long> reductions_past_limit_changes{0};
   std::atomic<long long> reductions_past_limit_cutoffs{0};
-  // One upper limit per node evaluation (issue #155).  Dual reductions
+  // One upper limit per node evaluation.  Dual reductions
   // asked for with no incumbent of this worker's own since the node's
   // solve: those after another worker published a better limit (the
   // asynchronous tree's shared limit moved during the evaluation), and
@@ -705,7 +705,7 @@ bool sameObjective(double a, double b) {
   return std::fabs(a - b) <= 1e-6 * (1.0 + std::fabs(b));
 }
 
-// One upper limit per node evaluation (issue #155): without an incumbent of
+// One upper limit per node evaluation: without an incumbent of
 // the worker's own in between, the dual reductions get the limit the node's
 // solve was given, even when another worker published a better one.
 void checkOneLimit(const Run& r, const std::string& what) {
@@ -717,7 +717,7 @@ void checkOneLimit(const Run& r, const std::string& what) {
 }
 
 // A bound weaker than the joint LP objective lets nodes whose LP objective
-// passes the upper limit reach the dual reductions (issue #128).  The default
+// passes the upper limit reach the dual reductions.  The default
 // relaxation must cut each one off (its dual feasible LP proves it) and make
 // no bound change from the negative redcost gap.
 void checkPastLimit(const Run& r, const std::string& what,
@@ -844,8 +844,8 @@ void caseCorrectness() {
                           k.result["status"] + " " + k.result["objective"]);
     // The rule each handicap stands for must have run.  A weak bound alone
     // leaves the joint LP to the default's dual reductions, which cut off
-    // every node, leaf or not, whose LP objective passes the upper limit
-    // (issue #128): those runs must show the cut-offs instead of recoveries.
+    // every node, leaf or not, whose LP objective passes the upper limit:
+    // those runs must show the cut-offs instead of recoveries.
     const bool weak = (c.mask & (kWeakBound | kVeryWeakBound)) != 0;
     const bool weak_only = weak && !(c.mask & ~(kWeakBound | kVeryWeakBound));
     if (weak && !weak_only)
@@ -877,7 +877,7 @@ void caseCorrectness() {
   // recovered at once, never branched on an unfixed integer column: the
   // knapsack model, whose integral node points are leaves with z unfixed.
   // With the joint LP visible, its dual reductions cut such a leaf off
-  // first (issue #128), so the recovery runs without it.
+  // first, so the recovery runs without it.
   {
     const Run d = runChild("leaf default 12");
     for (unsigned mask : {(unsigned)kVeryWeakBound | kHideJoint,
@@ -1028,7 +1028,7 @@ void caseParallel() {
   }
 }
 
-// One upper limit per node evaluation (issue #155), with the default's bound
+// One upper limit per node evaluation, with the default's bound
 // (mask 0: the bound is the joint LP objective) in the asynchronous tree at
 // four threads.  Another worker's incumbent published while a node is being
 // evaluated must not reach that node's reductions; with the bound equal to
@@ -1106,7 +1106,7 @@ void caseRestart() {
   }
 }
 
-// The asynchronous tree's restart (issue #82) through the seam, at two
+// The asynchronous tree's restart through the seam, at two
 // threads.  bmilplib_110_10 (the serial restart case) restarts in the
 // asynchronous tree on some seeds only (2 of 3 at -j 2); K5050W12.KNP under
 // -r mip-lp restarted it at least twice in each of 60 runs of

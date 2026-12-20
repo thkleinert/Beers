@@ -101,7 +101,7 @@ namespace beers
         // `catch (...) {}`, it would leave greedy_secs_ at its initial 0 and
         // print EXACTLY like an honest "ran, found nothing".
         // Hard wall deadline for greedy's LPs: whatever the solver itself has
-        // left.  `cap` is tick-denominated and HiGHS enforces against a wall
+        // left.  `cap` is tick-denominated and the LP enforces against a wall
         // clock, so without this the LPs are never bounded by the real
         // remaining time (see BilevelGreedy::set_wall_deadline).
         greedy_.engine->set_wall_deadline(

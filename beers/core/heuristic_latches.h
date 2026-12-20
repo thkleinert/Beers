@@ -51,8 +51,9 @@ namespace beers { namespace core {
       // engines off (RootHeuristicPass engines, the sepa-round lane, the
       // kRootDone re-run and DVS-nopoint).  Node heuristics are unaffected.
       bool builtin_root_ = true;
-      // Greedy follower-response heuristic (root, peer of PADM).  HiGHS owns
-      // the incumbent; greedy proposes through the same user-solution channel.
+      // Greedy follower-response heuristic (root, peer of PADM).  The MIP
+      // solver owns the incumbent; greedy proposes through the same
+      // user-solution channel.
       bool greedy_enabled_ = false;
       // LP-point rounding heuristic (side-fix + polish), peer of PADM and
       // greedy.

@@ -32,7 +32,7 @@
 // With the cutoff at the LP optimum + 1 only the refute gadgets' side A is
 // refuted: the decision is h <= 0, which the LP optimum (a complementary
 // point below the cutoff) satisfies.  The refutation takes two pivots in the
-// first run.  A second run (issue #170) puts a one-pivot refute gadget at
+// first run.  A second run puts a one-pivot refute gadget at
 // the retry instead:
 //   quick refute gadget: k = 1, cz = 1.0, side A rises by 1.02 after its
 //                  single pivot: refuted at the objective bound.
@@ -236,7 +236,7 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
   // The cutoff is also the MIP's upper limit, as for every production call
   // (the root probe passes upper_limit itself): a solve stopped at the
   // objective bound builds its dual proof against upper_limit
-  // (LpRelaxation::storeDualUBProof), which must be finite (#176).
+  // (LpRelaxation::storeDualUBProof), which must be finite.
   const double cutoff = opt_obj + 1.0;
   data.upper_limit = cutoff;
   std::vector<size_t> order(num_pairs);
@@ -360,7 +360,7 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
   check(no_pause_after,
         "a refuting retry ends the pause: the LP solves every later eval");
   // The refuting retry needed the gadget's k pivots (one for the quick
-  // gadget: the case of issue #170).
+  // gadget).
   check(reset_it == retry_refute.first,
         "the refuting retry took the gadget's pivot count");
   owner.resetGlobalScheduler(true);

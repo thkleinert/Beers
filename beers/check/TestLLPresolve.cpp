@@ -25,7 +25,7 @@
 ///         BOBILib MINIMIZE convention) and asserts, in order:
 ///
 ///          1. the loader convention: InstanceData.dl stores the follower
-///             objective NEGATED, i.e. in MAXIMIZE convention (the fork's
+///             objective NEGATED, i.e. in MAXIMIZE convention (the solver's
 ///             internal convention -- ModelBuilder::lower_level() maximizes
 ///             and the stationarity rhs is -dl);
 ///          2. the duality-fixing decisions on all five follower variables:

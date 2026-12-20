@@ -5,7 +5,7 @@
 
 // -----------------------------------------------------------------------------
 /// @file
-/// @brief  The C++ side of the relaxation gate (issue #105): the
+/// @brief  The C++ side of the relaxation gate: the
 ///         KktReformulation constructor admits RelaxationMode::LP_LP, admits
 ///         MIP_LP only when BEERS_ALLOW_MIP_LP holds an explicit on-value
 ///         (the gate fails closed: unset, an off-value, the empty string and

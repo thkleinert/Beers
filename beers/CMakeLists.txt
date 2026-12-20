@@ -54,7 +54,7 @@ endif()
 add_library(libbeers)
 set_target_properties(libbeers PROPERTIES OUTPUT_NAME beers EXPORT_NAME beers)
 add_library(beers::beers ALIAS libbeers)
-# The vendored tests and example link the library by its upstream names.
+# The vendored tests and example link the library by its HiGHS names.
 add_library(highs ALIAS libbeers)
 add_library(${PROJECT_NAMESPACE}::highs ALIAS libbeers)
 add_dependencies(libbeers beers-version)

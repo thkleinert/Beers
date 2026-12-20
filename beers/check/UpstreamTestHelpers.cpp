@@ -7,11 +7,11 @@
 // HiGHS: Copyright (c) 2026 HiGHS. Available under the MIT License;
 // see third_party/highs/LICENSE.txt.
 
-// One of upstream's test helpers, used as an oracle by the Beers cases:
+// One of HiGHS's test helpers, used as an oracle by the Beers cases:
 // checkPrimalRayValue, which checks a direction of unboundedness
 // (check/TestRays.cpp of HiGHS 1.15.1).  The function below the includes
-// and constants is copied verbatim; upstream's file keeps its own copy for
-// upstream's cases.
+// and constants is copied verbatim; HiGHS's file keeps its own copy for
+// its cases.
 #include <cassert>
 #include <cmath>
 #include <cstdio>

@@ -5,9 +5,9 @@
 
 // -----------------------------------------------------------------------------
 /// @file
-/// @brief  Free-function operations on a fork-native Highs / HighsLp.
+/// @brief  Free-function operations on a Highs / HighsLp.
 ///
-///         Each hgs_* free function is one native Highs/HighsLp operation;
+///         Each hgs_* free function is one Highs/HighsLp operation;
 ///         overloads are keyed by arity.
 ///
 ///         Constraint sense ('<', '>', '=') and RHS are RECONSTRUCTED on demand
@@ -44,8 +44,8 @@ namespace beers
 {
   namespace util
   {
-    // Several helpers below pass std::vector<int>::data() to HiGHS as
-    // HighsInt*.  That is only sound while the two types have identical
+    // Several helpers below pass std::vector<int>::data() to the solver object
+    // as HighsInt*.  That is only sound while the two types have identical
     // layout; under HIGHSINT64=ON it would silently read 8 bytes per index
     // from a 4-byte-stride array.  Fail the build instead.
     static_assert(sizeof(HighsInt) == sizeof(int),
@@ -101,7 +101,7 @@ namespace beers
     }
 
     // Set output flags on a fresh Highs model (default: off).  Every Highs
-    // keeps the upstream per-solve simplex behaviour.
+    // keeps the default per-solve simplex behaviour.
     inline void hgs_init(Highs& m, bool output = false)
     {
       m.setOptionValue("output_flag", output);
@@ -355,9 +355,10 @@ namespace beers
 
     // Batched variant over a contiguous range [from, to]: ONE
     // changeColsIntegrality call. The per-column setter above is O(num_col)
-    // PER CALL inside HiGHS (a full BeersOptions copy plus an isMip() scan
-    // of the whole integrality vector), so a loop over it is O(num_col^2)
-    // -- 400+ s of the supportcase19_0_100 build went into exactly that.
+    // PER CALL inside the solver object (a full BeersOptions copy plus an
+    // isMip() scan of the whole integrality vector), so a loop over it is
+    // O(num_col^2) -- 400+ s of the supportcase19_0_100 build went into
+    // exactly that.
     //
     // PRECONDITION: only for models built by ModelBuilder (i.e. through
     // hgs_add_var/hgs_add_vars, whose hgs_char_to_vartype yields ONLY
@@ -437,8 +438,8 @@ namespace beers
                           0, nullptr, nullptr, nullptr), "addVars");
       HighsInt base = m.getNumCol() - numvars;
       // Integrality in ONE batched call: the per-column setter is
-      // O(num_col) inside HiGHS, so a per-column loop over a large block
-      // is quadratic (see hgs_vtype_range).
+      // O(num_col) inside the solver object, so a per-column loop over a large
+      // block is quadratic (see hgs_vtype_range).
       bool any_integer = false;
       std::vector<HighsVarType> vtypes(numvars, HighsVarType::kContinuous);
       for (int i = 0; i < numvars; ++i)
@@ -575,7 +576,8 @@ namespace beers
 
 
     // ------------------------------------------------------------------
-    // solve / io  (update() is a wrapper no-op: HiGHS updates lazily)
+    // solve / io  (update() is a wrapper no-op: the solver object updates
+    // lazily)
     // ------------------------------------------------------------------
     inline void hgs_update(Highs&) {}
 
@@ -647,7 +649,7 @@ namespace beers
         // solver only uses it as a cutoff); objective_target stops the MIP
         // at a good enough incumbent.  Kept apart: the solver reports the
         // target as "Objective target reached" with its bounds, which a
-        // bound stop is not (issue #156).
+        // bound stop is not.
         case HighsModelStatus::kObjectiveBound:        return MIPSolverExitCode::CUTOFF;
         case HighsModelStatus::kObjectiveTarget:       return MIPSolverExitCode::USER_OBJ_LIMIT;
         case HighsModelStatus::kTimeLimit:             return MIPSolverExitCode::TIME_LIMIT;
@@ -688,11 +690,11 @@ namespace beers
     // returns no candidate: an incumbent already standing in
     // best_upper_bound_ reaches only the pass best.
     //
-    // Seven enumerators reach it today: kLoadError, kModelError,
+    // Seven enumerators reach it: kLoadError, kModelError,
     // kPresolveError, kPostsolveError, kModelEmpty, kMemoryLimit and
     // kHighsInterrupt.  (kInterrupt IS mapped -- it is our own tick clamp --
     // but kHighsInterrupt is a distinct, later enumerator and is not.)
-    // Written as a catch rather than a seven-case list so a future upstream
+    // Written as a catch rather than a seven-case list so a future
     // enumerator cannot cost an incumbent either.
     inline MIPSolverExitCode hgs_status_or(const Highs& m,
                                            MIPSolverExitCode fallback) noexcept
@@ -714,7 +716,7 @@ namespace beers
     }
 
     // ------------------------------------------------------------------
-    // complementarity registration (fork-native)
+    // complementarity registration
     // ------------------------------------------------------------------
     // at_upper selects which of s_col's own model bounds the s-side residual
     // is measured from (see Highs::addComplementarityPair): false reads

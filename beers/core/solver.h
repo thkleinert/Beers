@@ -5,7 +5,7 @@
 
 // -----------------------------------------------------------------------------
 /// @file
-/// @brief  LP-LP bilevel solver using HiGHS native complementarity branching.
+/// @brief  LP-LP bilevel solver using native complementarity branching.
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_SOLVER_H
@@ -37,7 +37,7 @@ namespace beers
 
     /**
      * @class Solver
-     * @brief Delegates complementarity B&B entirely to HiGHS's MIP engine.
+     * @brief Delegates complementarity B&B entirely to the MIP solver.
      *
      * Lower-level presolve
      * --------------------
@@ -107,7 +107,7 @@ namespace beers
     private:
 
       // ------------------------------------------------------------------
-      // Everything before HiGHS starts its MIP clock.  Private on purpose:
+      // Everything before the MIP solver starts its clock.  Private on purpose:
       // see the definition for why there is no public two-phase API.
       enum class PreparationOutcome { kReady, kInfeasible, kTimeLimit };
       struct PreparationResult {
@@ -119,7 +119,7 @@ namespace beers
       PreparationResult prepare(const Options& options);
       void report_preparation_exit(const PreparationResult& preparation);
 
-      // Available after configure(); raw HiGHS overrides have been applied.
+      // Available after configure(); raw option overrides have been applied.
       Count configured_threads() const;
 
       // prepare() phases, in call order.  Purely mechanical split of the
@@ -167,7 +167,7 @@ namespace beers
       // BEFORE the instance load, so a multi-minute MPS/aux parse on a large
       // instance is not indistinguishable from a hang (no output at all
       // until SIGKILL). Everything below it in the log (structure report,
-      // presolve, tree, solving report) comes from HiGHS internals.
+      // presolve, tree, solving report) comes from the MIP solver.
       // ------------------------------------------------------------------
       // `preset_label` names the --preset the run started from ("" for
       // none), with " (overridden: ...)" for the names the command line set
@@ -197,7 +197,7 @@ namespace beers
     private:
 
       // ------------------------------------------------------------------
-      // Native HiGHS MIP B&B (complementarity branching inside HiGHS)
+      // Native MIP B&B (complementarity branching inside the MIP solver)
       // ------------------------------------------------------------------
 
       void

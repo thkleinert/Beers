@@ -65,10 +65,10 @@ namespace beers
     /// apply_run_options() derived it.
     struct TreeScheduling
     {
-      /// The list set the HiGHS option `parallel` itself; it then decides
+      /// The list set the option `parallel` itself; it then decides
       /// the tree over bilevel_parallel_tree.
       bool raw_parallel = false;
-      /// The run asked for threads = 0, HiGHS's automatic count; the
+      /// The run asked for threads = 0, the automatic count; the
       /// `threads` option now holds the count the scheduler will have.
       bool threads_automatic = false;
     };
@@ -80,7 +80,7 @@ namespace beers
     /// more threads unless the list set `parallel` itself, and a one-thread
     /// run under work budgets keeps `parallel` off.  The KKT model
     /// (configure), the preparation phase and the banner all resolve the
-    /// options here, so they cannot disagree.  A setting HiGHS rejects
+    /// options here, so they cannot disagree.  A setting the options reject
     /// throws std::runtime_error when `strict`, else it is skipped (the
     /// banner path: usage_error() reports it).
     TreeScheduling
@@ -168,8 +168,8 @@ namespace beers
 
       // The Single-level Reformulation block's content rows: the size of the
       // reformulation as built (with the build's wall time) and the
-      // coefficient ranges HiGHS would otherwise print in a geometry of its
-      // own.  The caller owns the block title.
+      // coefficient ranges the solver object would otherwise print in a
+      // geometry of its own.  The caller owns the block title.
       void
       print_kkt_model_rows(Real build_secs) const;
 
@@ -293,9 +293,9 @@ namespace beers
       const LLPresolve& ll_presolve() const { return ll_presolve_; }
       const ULPresolve& ul_presolve() const { return ul_presolve_; }
 
-      // Run HiGHS native MIP B&B (complementarity branching inside HiGHS)
-      // with the options configure() set: the time limit is the only one
-      // written here.  (The heuristics section of the solving report comes
+      // Run the native MIP B&B (complementarity branching inside the MIP
+      // solver) with the options configure() set: the time limit is the only
+      // one written here.  (The heuristics section of the solving report comes
       // through the heuristic hook, MipHeuristicHook::reportHeuristics.)
       MIPSolverExitCode
       run_mip(Real time_limit);
@@ -421,17 +421,17 @@ namespace beers
       const Highs& kkt_model() const { return model_; }
       // True iff the KKT model still carries complementarity structure (column
       // or row pairs).  When ll_presolve fully resolves the lower level, ALL
-      // pairs are removed and HiGHS solves model_ as a plain LP -- which emits
-      // HiGHS's LP report, NOT the bilevel "Solving report"; the solver then
-      // synthesizes one (see solver.h run_native_bnb).  Query BEFORE run_mip:
-      // HiGHS presolve may clear the pairs during the solve.
+      // pairs are removed and the solver object solves model_ as a plain LP --
+      // which emits the LP report, NOT the bilevel "Solving report"; the
+      // solver then synthesizes one (see solver.h run_native_bnb).  Query
+      // BEFORE run_mip: presolve may clear the pairs during the solve.
       bool model_has_pairs() const;
 
-      // True iff run_mip will solve model_ as a MIP and hence HiGHS itself
-      // prints the bilevel "Solving report": complementarity pairs OR integer
-      // columns.  The latter matters for a model that keeps integer columns
-      // after the bilevel presolve resolved every pair -- pairs-only
-      // detection classified that as "plain LP" and appended a second,
+      // True iff run_mip will solve model_ as a MIP and hence the MIP solver
+      // itself prints the bilevel "Solving report": complementarity pairs OR
+      // integer columns.  The latter matters for a model that keeps integer
+      // columns after the bilevel presolve resolved every pair -- pairs-only
+      // detection would classify that as "plain LP" and append a second,
       // contradictory synthesized report after the real one.
       bool model_is_mip() const;
 
@@ -466,9 +466,9 @@ namespace beers
 
     private:
 
-      // Register complementarity conditions with HiGHS for native branching.
-      // build_model's closing step, and NOT idempotent (it appends), so it
-      // has exactly one caller and stays private.
+      // Register complementarity conditions with the MIP solver for native
+      // branching. build_model's closing step, and NOT idempotent (it
+      // appends), so it has exactly one caller and stays private.
       //  * LL inequality constraints stay inequalities and are registered as
       //    row-based pairs (row_i, lambda_i) -- no slack column is created;
       //    branching forces the row active or fixes lambda_i to zero.

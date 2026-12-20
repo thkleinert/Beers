@@ -34,23 +34,23 @@ beers_test(NAME "beers_deterministic_backend"
     "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
   # its solves run at up to four threads
   PROCESSORS 4)
-# The solve's own work W and the heuristics report (issue #461;
+# The solve's own work W and the heuristics report (
 # docs/determinism.md, "The solve's own work"; docs/heuristics.md,
 # "Heuristics report"): W positive, the root's part no larger, its joint
 # part equal to the master LP's own counter; the ledger-charging rows adding up
 # to the ledger's charges; two -j 1 runs printing the same W and the same
 # effort columns; at -j 2 the workers' split adding up to W's tree parts and
-# the second worker's work in W wherever it took a node (issue #575).
+# the second worker's work in W wherever it took a node.
 beers_test(NAME beers_work_report
   COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_work_report.py"
     "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
   # its -j 2 case runs two threads
   PROCESSORS 2)
-# The heuristic ledger (issue #461; docs/heuristics.md, "The heuristic
+# The heuristic ledger (docs/heuristics.md, "The heuristic
 # ledger"): a solved instance has the same tree at two time limits in
 # deterministic mode, on a bilevel-infeasible instance the no-point
 # runs stop at the no-point total N, and the stock heuristics are charged
-# and can be refused (issue #559).
+# and can be refused.
 foreach(_mode limits nopoint stock)
   if(_mode STREQUAL "limits")
     set(_test beers_heuristic_ledger_time_limits)
@@ -321,7 +321,7 @@ add_beers_user_heur(nodeindep "${BEERS_UH_GEN}"  # own budget past the kill swit
 add_beers_user_heur(cap     "${BEERS_UH_GEN}" ${_wall_lock}) # per-call cap, should_stop
 add_beers_user_heur(throw   "${BEERS_UH_GEN}" ${_wall_lock}) # isolation + disable
 add_beers_user_heur(accept  "${BEERS_UH_MIBLP}") # injected point, Src letter
-# the same under -r mip-lp, integer leader (issue #104)
+# the same under -r mip-lp, integer leader
 add_beers_user_heur(accept_miplp "${BEERS_UH_MIBLP}"
   ENVIRONMENT "BEERS_ALLOW_MIP_LP=1")
 add_beers_user_heur(reject  "${BEERS_UH_GEN}")   # not follower-optimal -> refused

@@ -978,7 +978,8 @@ namespace beers
           ++stall;
           // take the move on D
           // the pivoted basis, inexact: the LP repairs it if needed
-          // (an alien HighsBasis on HiGHS, as the fresh one built here was)
+          // (an alien HighsBasis on the solver object, as the fresh one built
+          // here was)
           LpBasis b;
           b.valid = true;
           b.exact = false;

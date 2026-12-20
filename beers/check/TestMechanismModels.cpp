@@ -25,8 +25,7 @@
 ///            equation with one column, which the singleton-row rule keeps
 ///            for the pair.  It reaches the gcd substitution of all-integer
 ///            equations in rowPresolve (Presolver.cpp) with no other integer
-///            entry (gcd 0); without the skip there the run stops on SIGFPE
-///            (issue #279).
+///            entry (gcd 0); without the skip there the run stops on SIGFPE.
 // -----------------------------------------------------------------------------
 
 #define CATCH_CONFIG_MAIN

@@ -8,7 +8,7 @@
 /// @brief  An unbounded relaxation (complementarity and integrality relaxed)
 ///         is reported as "Unbounded relaxation", exit 10, dual bound -inf,
 ///         with a Reason row saying the bilevel problem is not decided --
-///         through the Solver API and the command line (issue #156), not
+///         through the Solver API and the command line, not
 ///         as Infeasible, exit 2, which would call an unbounded bilevel
 ///         problem and one with a finite optimum both infeasible.  A model that solves as a
 ///         plain LP is the exception: that LP is the whole problem, so its
@@ -263,8 +263,8 @@ int main(int argc, char** argv) {
   cliCase("synth_unbrel_infctrl", "", Expect::kInfeasible, none);
   cliCase("synth_unbrel_infctrl", off, Expect::kInfeasible, none);
 
-  // The plain-LP path (lower level resolved by presolve): HiGHS decides the
-  // LP itself, unbounded (main: numerical trouble, exit 4).  That LP is the
+  // The plain-LP path (lower level resolved by presolve): the solver object
+  // decides the LP itself, unbounded.  That LP is the
   // whole problem, so "Unbounded", exit 11, no incumbent, dual bound -inf,
   // with presolve on and off and under both relaxation modes.  An iteration
   // limit stops it as a solution limit, exit 8, with no bound claimed: the

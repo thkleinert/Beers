@@ -16,7 +16,7 @@ endif()
 add_subdirectory(beers highs)
 
 # ALIAS
-# The aliases beers::beers and the upstream names are in beers/CMakeLists.txt.
+# The aliases beers::beers and the HiGHS names are in beers/CMakeLists.txt.
 
 set(CMAKE_CXX_STANDARD 11)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

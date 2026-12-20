@@ -67,7 +67,7 @@ def root_incumbent(log):
                 return float(m.group(1))
             except ValueError:
                 return None
-    # HiGHS's own tree table (-V): the node-0 row's BestSol
+    # The MIP solver's own tree table (-V): the node-0 row's BestSol
     for ln in log.splitlines():
         m = re.match(r"^\s*[A-Z]?\s+0\s+\d+\s+\d+\s+[\d.]+%\s+(\S+)\s+(\S+)", ln)
         if m:

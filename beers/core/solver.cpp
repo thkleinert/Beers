@@ -58,7 +58,7 @@ namespace beers
     {
       using SettingList = std::vector<OptionSetting>;
 
-      // The value of a bool option of `settings` as HiGHS reads it (the
+      // The value of a bool option of `settings` as the options read it (the
       // last setting; `fallback` when the list does not set it).
       bool listed_bool(const SettingList& settings, const char* name,
                        bool fallback)
@@ -301,7 +301,7 @@ Solver::solve(const Options& options)
           report_preparation_exit(preparation);
       }
 
-// Everything that happens BEFORE HiGHS starts its MIP clock: the
+// Everything that happens BEFORE the MIP solver starts its clock: the
 // bilevel presolve, reformulation, root cuts, heuristic wiring, and
 // preparation timing. Private, and called only from solve() -- a
 // public two-phase API would buy an invalid intermediate state, a second
@@ -479,9 +479,9 @@ Solver::build_reformulation(const Options& options,
         // model-shaped, in one place.
         problem_.model().build_model();
 
-        // Configure HiGHS for LP solving (must happen before any optimization,
-        // including VI separation solves, so the global thread scheduler is
-        // initialized with the correct thread count).
+        // Configure the solver object for LP solving (must happen before any
+        // optimization, including VI separation solves, so the global thread
+        // scheduler is initialized with the correct thread count).
         //
         // The MAIN model always logs (presolve + B&B tree + solving report):
         // that is the primary user-facing output and is independent of -V.
@@ -532,9 +532,9 @@ Solver::build_reformulation(const Options& options,
               /*budget_polytope_integral=*/problem_.model().leader_binarization_certified());
         }
 
-        // The Single-level Reformulation block stays open: HiGHS appends its
-        // Presolve / Compl. presolve / SD root block rows to it as those
-        // phases finish (BranchAndBound, SdRootAggregate), and the Root
+        // The Single-level Reformulation block stays open: the MIP solver
+        // appends its Presolve / Compl. presolve / SD root block rows to it as
+        // those phases finish (BranchAndBound, SdRootAggregate), and the Root
         // block's title closes it.
         problem_.model().print_kkt_model_rows(kkt_build_secs_);
         // The SD root-aggregation template: model content, but installed
@@ -662,7 +662,7 @@ Solver::algorithm_info()
       }
 
 // The run's options as configure() will apply them: the thread count and
-// the option list on a fresh Highs.  A setting HiGHS rejects is skipped
+// the option list on a fresh Highs.  A setting the options reject is skipped
 // here; usage_error() reports it before the run starts.  `tree`, if given,
 // receives what the list said about the tree search.
 static BeersOptions
@@ -767,10 +767,10 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation,
                             const std::string& preset_label)
       {
         // The Configuration block -- first phase block of the run log (shape:
-        // beers/util/log_layout.hpp).  ONE block, not the former five
-        // sub-headings (Model / Search / Cuts / Heuristics / Overrides):
-        // every row is a knob, and five headings for eight rows was the worst
-        // offender in a log that mixed four indent levels.
+        // beers/util/log_layout.hpp).  ONE block, not five sub-headings
+        // (Model / Search / Cuts / Heuristics / Overrides): every row is a
+        // knob, and five headings for eight rows would be the worst offender
+        // in a log of four indent levels.
         namespace lg = ::beers::util;
         const lg::VerboseScope verbose_scope(run_verbose(options));
         // Cheers (U+1F37B, UTF-8 bytes) on a terminal only: piped logs stay
@@ -887,8 +887,9 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation,
         // Restarts are NOT a CLI option: pure-pair models restart only on a
         // large tree improvement of the incumbent (bilevel_pair_restarts, logged
         // as "[pair-restart] incumbent trigger"); a pair model with integer
-        // columns also restarts on the stock rule
-        // (bilevel_mixed_pair_restarts).  (docs/restart_policy.md)
+        // columns restarts on the general triggers and, under
+        // bilevel_mixed_pair_restarts, on the incumbent trigger too.
+        // (docs/restart_policy.md)
         {
           // The face point takes the root's cuts off (rootComplementarity
           // Cuts, branching_policies.md section 7): with "face" the row says
@@ -1076,9 +1077,9 @@ Solver::run_native_bnb(const Options& options, Real prep_total)
         const Real inf = std::numeric_limits<Real>::infinity();
 
         // Wall time since process start (constructor + solve so far), for
-        // the Timing line of the synthesized reports below -- HiGHS prints
-        // no bilevel "Solving report" on those paths, so no other timing
-        // reaches the log.
+        // the Timing line of the synthesized reports below -- the solver
+        // object prints no bilevel "Solving report" on those paths, so no
+        // other timing reaches the log.
         auto wall_now = [&] {
           return problem_.model().construction_time() +
                  Real(std::chrono::duration<double>(
@@ -1090,9 +1091,9 @@ Solver::run_native_bnb(const Options& options, Real prep_total)
         // OR integer columns). When ll_presolve fully resolves the lower
         // level (every pair removed -- e.g. glass-sc_50_50: all follower
         // vars duality-fixed, all LL rows dead), model_ is a plain LP and
-        // run_mip's HiGHS solve emits an LP report, NOT the bilevel "Solving
+        // run_mip's solve emits an LP report, NOT the bilevel "Solving
         // report" -- so we synthesize one below. Captured BEFORE run_mip,
-        // since HiGHS presolve clears pairs.
+        // since presolve clears pairs.
         const bool solves_as_mip = problem_.model().model_is_mip();
 
         // -t bounds TOTAL wall clock: the B&B gets whatever preparation left
@@ -1100,7 +1101,7 @@ Solver::run_native_bnb(const Options& options, Real prep_total)
         const Real bnb_budget =
           std::max(Real(0), time_limit_ - prep_total);
         // The heuristic wall caps must measure against the SAME reduced
-        // budget: they subtract the HiGHS MIP timer (which starts after
+        // budget: they subtract the MIP solver's timer (which starts after
         // prep) from bnb_time_limit, so leaving the full -t there would let
         // a root-callback heuristic overshoot the wall-clock contract by up
         // to its own cap on prep-heavy runs.
@@ -1113,7 +1114,7 @@ Solver::run_native_bnb(const Options& options, Real prep_total)
         if (!solves_as_mip)
           beers::util::log_out() << ::beers::util::log_phase_close() << "\n";
 
-        // The heuristics report is part of the solving report the HiGHS
+        // The heuristics report is part of the solving report the MIP
         // solve emits (the hook's reportHeuristics, -V).
         MIPSolverExitCode rc = problem_.model().run_mip(bnb_budget);
 
@@ -1125,12 +1126,12 @@ Solver::run_native_bnb(const Options& options, Real prep_total)
             best_bound_    = problem_.model().mip_dual_bound();
             nodes_explored_ = Count(problem_.model().mip_node_count());
             break;
-          // INFEASIBLE_OR_UNBOUNDED is NOT a proof of infeasibility: HiGHS
-          // returns it when presolve finds a dual infeasibility or the root
-          // LP is unbounded before any incumbent exists.  Reported as
+          // INFEASIBLE_OR_UNBOUNDED is NOT a proof of infeasibility: the MIP
+          // solver returns it when presolve finds a dual infeasibility or the
+          // root LP is unbounded before any incumbent exists.  Reported as
           // INFEASIBLE, a bilevel problem that is unbounded, or has a finite
           // optimum behind an unbounded relaxation, would be called
-          // infeasible (issue #156).  The MIP solver decides the
+          // infeasible.  The MIP solver decides the
           // verdict on the relaxation before its report
           // (BranchAndBound::decideUnboundedOrInfeasible); one that stays
           // undecided is numerical trouble, see below.
@@ -1144,11 +1145,11 @@ Solver::run_native_bnb(const Options& options, Real prep_total)
           // is claimed.  An incumbent the solve found stays valid.  A model
           // that solves as a plain LP is the exception: that LP is the whole
           // (presolved) problem and every point of it is feasible for the
-          // problem, so HiGHS's ray from a feasible point (kUnbounded, also
-          // after the settle solve of an undecided presolve) proves the
-          // problem unbounded.  An LP ray of a MIP proves nothing of the kind
-          // (the MIP may be infeasible), so integer columns keep the
-          // relaxation status.
+          // problem, so the solver object's ray from a feasible point
+          // (kUnbounded, also after the settle solve of an undecided presolve)
+          // proves the problem unbounded.  An LP ray of a MIP proves nothing
+          // of the kind (the MIP may be infeasible), so integer columns keep
+          // the relaxation status.
           case MIPSolverExitCode::UNBOUNDED:
             status_     = solves_as_mip ? StatusCode::UNBOUNDED_RELAXATION
                                         : StatusCode::UNBOUNDED;
@@ -1184,11 +1185,11 @@ Solver::run_native_bnb(const Options& options, Real prep_total)
             best_bound_ = problem_.model().mip_dual_bound();
             nodes_explored_ = Count(problem_.model().mip_node_count());
             break;
-          // HiGHS stops on mip_max_nodes, mip_max_leaves,
+          // The MIP solver stops on mip_max_nodes, mip_max_leaves,
           // mip_max_improving_sols and mip_max_stall_nodes with one status,
           // kSolutionLimit (the report says "Solution limit reached" for
           // all of them); NODE_LIMIT
-          // has no HiGHS status of its own and is mapped for completeness.
+          // has no model status of its own and is mapped for completeness.
           // A search limit, like the clock: incumbent and bound stay valid.
           case MIPSolverExitCode::NODE_LIMIT:
           case MIPSolverExitCode::SOLUTION_LIMIT:
@@ -1197,7 +1198,7 @@ Solver::run_native_bnb(const Options& options, Real prep_total)
             best_bound_ = problem_.model().mip_dual_bound();
             nodes_explored_ = Count(problem_.model().mip_node_count());
             break;
-          // A work limit of a model that solves as a plain LP: the HiGHS
+          // A work limit of a model that solves as a plain LP: the
           // options simplex_iteration_limit (ITERATION_LIMIT) and
           // objective_bound (kObjectiveBound -> CUTOFF; the MIP solver uses
           // objective_bound as a cutoff and never stops on it).  A search
@@ -1232,8 +1233,8 @@ Solver::run_native_bnb(const Options& options, Real prep_total)
 
         // Lower level fully resolved by ll_presolve -> model_ had no
         // complementarity pairs and no integer columns -> run_mip solved a
-        // plain LP and HiGHS did NOT print the bilevel "Solving report".
-        // Synthesize one (same shape as the empty-HPR case above) so
+        // plain LP and the solver object did NOT print the bilevel "Solving
+        // report".  Synthesize one (same shape as the empty-HPR case above) so
         // downstream log parsing and the user see a clean Status/objective
         // instead of a bare LP dump.
         if (!solves_as_mip)
@@ -1247,9 +1248,9 @@ Solver::run_native_bnb(const Options& options, Real prep_total)
                 best_bound_     = incumbent_;
                 nodes_explored_ = 0;
               }
-            // An unbounded LP: the objective HiGHS reports is that of the
-            // point the ray starts from, not a bound worth claiming, and no
-            // point is returned, so no incumbent is claimed either (the
+            // An unbounded LP: the objective the solver object reports is that
+            // of the point the ray starts from, not a bound worth claiming,
+            // and no point is returned, so no incumbent is claimed either (the
             // primal bound stays inf, as the API's incumbent()); the dual
             // bound -inf below is the problem's exact value.
             if (status_ == StatusCode::UNBOUNDED)

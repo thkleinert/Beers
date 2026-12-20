@@ -103,7 +103,7 @@ struct RunSettings
   core::RelaxationMode relaxation = core::RelaxationMode::LP_LP;
   std::string relaxation_arg;     // the last -r value
   bool        relaxation_given = false;  // -r appeared (`-r ""` is an error)
-  // HiGHS presolve for the main KKT model; "off" is the
+  // The presolve option for the main KKT model; "off" is the
   // original-column-space debugging route (BEERS_COMPL_CUT_CHECK_SOL,
   // presolve A/B).
   std::string presolve = "choose";

@@ -119,8 +119,8 @@ TEST_CASE("LpIfaceAuxiliaryPattern", "[lp_iface]") {
 
   // 5. The load.  The cleanup assembles its closure row-wise and
   // transposes it into the column-wise LpModel, each column listing its
-  // rows in increasing order.  That must be exactly the matrix HiGHS
-  // builds from the row-wise HighsLp, and solve the same.
+  // rows in increasing order.  That must be exactly the matrix the solver
+  // object builds from the row-wise HighsLp, and solve the same.
   {
     HighsLp rowwise = lp;
     rowwise.ensureRowwise();
@@ -221,8 +221,8 @@ TEST_CASE("LpIfaceLoadHighsLpInto", "[lp_iface]") {
   REQUIRE(native->numCols() == a.num_col);
   REQUIRE(foreign.numCols() == b.num_col);
 
-  // The HiGHS path is loadHighsLp: annotation channels are forwarded (the
-  // copy keeps the caller's model, the rvalue overload moves it).
+  // The solver object's path is loadHighsLp: annotation channels are forwarded
+  // (the copy keeps the caller's model, the rvalue overload moves it).
   HighsLp annotated = lp;
   annotated.bilevel_.pairs.emplace_back(0, 1);
   std::unique_ptr<BeersTestLp> copied =
@@ -574,7 +574,8 @@ TEST_CASE("LpIfaceDualVertexPattern", "[lp_iface]") {
 }
 
 // The primal start (kLpCapabilityPrimalStart), greedy's
-// opt-in follower warm start.  On HiGHS it is exactly Highs::setSolution
+// opt-in follower warm start.  On the solver object it is exactly
+// Highs::setSolution
 // with the column values: a cold solve from the point is bitwise the raw
 // recipe, for a point off the optimum and at it, with presolve off (the
 // warm start's case) and on.  A wrong size or null pointer is refused with

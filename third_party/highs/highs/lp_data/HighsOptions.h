@@ -3,6 +3,6 @@
 // Available under the MIT License; see the top-level LICENSE.txt.
 // SPDX-License-Identifier: MIT
 
-// Upstream include path of BeersOptions, the solver options: a Beers file
+// HiGHS's include path of the solver options (BeersOptions): a Beers file
 // that forwards to beers/lp_data/BeersOptions.h.
 #include "beers/lp_data/BeersOptions.h"

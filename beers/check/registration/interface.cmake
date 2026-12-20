@@ -305,7 +305,7 @@ beers_test(
 )
 
 # Preset feature controls match the documented table; the literature
-# branching-point HiGHS option is checked separately by the same script.
+# branching-point option is checked separately by the same script.
 beers_test(
   NAME beers_presets_documented
   COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_presets.py"

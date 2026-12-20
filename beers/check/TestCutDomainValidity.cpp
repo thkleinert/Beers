@@ -7,7 +7,7 @@
 // HiGHS: Copyright (c) 2026 HiGHS. Available under the MIT License;
 // see third_party/highs/LICENSE.txt.
 
-// Validity of cuts and domain reductions (upstream HiGHS #3177, #3179,
+// Validity of cuts and domain reductions (HiGHS #3177, #3179,
 // #3220, #3320, #3540, #3241 with #3474 and #3481).
 //
 // Part 1 (#3177): the cut transformation went on substituting a variable
@@ -24,7 +24,7 @@
 // fifth must be fixed to its active value.
 //
 // Part 4 (#3320): new bounds of integer columns are rounded.  The model of
-// upstream's implied-integer-bound-rounding test has the minimum
+// HiGHS's implied-integer-bound-rounding test has the minimum
 // -48401/1614 with and without presolve.
 //
 // Part 5 (#3540): removing one of two size-two cliques on the same edge
@@ -83,7 +83,7 @@ void solveFile(const char* path, const char* name, double optimum,
 }
 
 // A mipsolver over n binaries without rows, with its clique table and
-// domain set up, as upstream's clique tests build it.
+// domain set up, as HiGHS's clique tests build it.
 struct CliqueHarness {
   HighsLp lp;
   Highs highs;

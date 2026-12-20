@@ -3,13 +3,13 @@
 // Available under the MIT License; see the top-level LICENSE.txt.
 // SPDX-License-Identifier: MIT
 
-// Upstream HiGHS's large-int-bounds model: a plain MIP whose general integer
+// HiGHS's large-int-bounds model: a plain MIP whose general integer
 // columns have bounds up to 4.41e18, with the minimum 9.
 //
 // Row and cut activities are kept incrementally with the bound-change deltas
 // formed in double-double precision, and a full recomputation forms each
 // contribution (coefficient times bound) in double-double precision as well
-// (upstream HiGHS #3184).  Rounded to double, a contribution is off by
+// (HiGHS #3184).  Rounded to double, a contribution is off by
 // hundreds of units on these bounds, the error stays in the activity after
 // the bound is tightened, and cut-pool propagation declares nodes infeasible
 // that hold the optimum: Optimal with 1499 (default simplex) or 2903
@@ -20,7 +20,7 @@
 // then about 9.2e9, and rounding it to double between the bound substitution
 // and its reversal leaves an error of up to 9.5e-7 in the cut's final
 // right-hand side, which cuts off the optimum: Optimal with 16 or 12 instead
-// of 9 (issue #233).  The right-hand side is therefore kept in double-double
+// of 9.  The right-hand side is therefore kept in double-double
 // from the substitution to its reversal.  usage: beers-test-large-int-bounds
 // [on|off] (presolve, default on).
 #include <cmath>

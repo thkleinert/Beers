@@ -193,9 +193,10 @@ namespace beers
         const std::vector<Pair>& row_pairs_;
         std::unique_ptr<BeersObjectLp> polish_;
         // Seconds polish_ has solved for.  Each polish solve's time_cap was
-        // written as an absolute HiGHS time_limit on this persistent
-        // instance, read against its accumulated run clock; the per-solve
-        // limit that keeps that reading is time_cap minus these seconds.
+        // written as an absolute time_limit of the solver object on this
+        // persistent instance, read against its accumulated run clock; the
+        // per-solve limit that keeps that reading is time_cap minus these
+        // seconds.
         double polish_secs_ = 0.0;
         // build_polish() could not build the LP (a failed load): no later
         // fire retries it (run() returns false).

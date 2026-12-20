@@ -3,15 +3,15 @@
 // Available under the MIT License; see the top-level LICENSE.txt.
 // SPDX-License-Identifier: MIT
 
-// Presolve robustness fixes (upstream HiGHS #3261, #3270, #3367,
+// Presolve robustness fixes (HiGHS #3261, #3270, #3367,
 // #3385, #3392, #3472, #3566, #3580).
 //
-// Each case is a model from upstream's regression tests on which presolve
+// Each case is a model from HiGHS's regression tests on which presolve
 // missed a reduction, reached a wrong status, read stale data or (in builds
 // with assertions) aborted. Only pr-3261 and dual-bound-relaxation-unbounded
 // fail on the unfixed sources in a release build; the comments say why the
 // others do not. Models without integers run as LPs; the others
-// run with presolve on (and off where upstream checks both) under both
+// run with presolve on (and off where HiGHS's test checks both) under both
 // simplex solvers.
 #include <cmath>
 #include <cstdio>
@@ -63,7 +63,7 @@ Verdict optimal(double optimum) {
 }  // namespace
 
 int main() {
-  // Upstream's model for #3232 (single-equation dual fixing not retried
+  // HiGHS's model for #3232 (single-equation dual fixing not retried
   // after a column of the row changed). That change is not ported; the
   // model presolves to empty without it here.
   {
@@ -174,8 +174,8 @@ int main() {
       });
 
   // #3392: row presolve did not see that a free singleton column forces a
-  // positive dual on a row without a lower side (upstream issue 3391).
-  // The fork's presolve reaches the same status without the fix.
+  // positive dual on a row without a lower side (HiGHS issue 3391).
+  // Presolve reaches the same status without the fix.
   {
     HighsLp lp;
     lp.model_name_ = "issue-3391";
@@ -215,7 +215,7 @@ int main() {
       {"on"}, optimal(2.0));
 
   // #3566: the doubleton-equation pass incremented the iterator of an
-  // equation that row presolve had re-keyed (upstream issue 3557). The
+  // equation that row presolve had re-keyed (HiGHS issue 3557). The
   // undefined behaviour has no visible effect in a release build.
   runCase(
       "doubleton-equations-reinserted-row",
@@ -244,7 +244,7 @@ int main() {
 
   // #3580: basis postsolve of a merged duplicate column hit an always-false
   // assertion when the column ends nonbasic at zero with a finite upper
-  // bound (upstream issue 3565). Only builds with assertions abort.
+  // bound (HiGHS issue 3565). Only builds with assertions abort.
   runCase(
       "issue-3565",
       [](Highs& h) {
@@ -268,7 +268,7 @@ int main() {
         return h.getModelStatus() == HighsModelStatus::kOptimal;
       });
 
-  // #3367: upstream issue 3359 (parallel rows on a larger model) must run;
+  // #3367: HiGHS issue 3359 (parallel rows on a larger model) must run;
   // it also runs without the fix here.
   runCase(
       "issue-3359",

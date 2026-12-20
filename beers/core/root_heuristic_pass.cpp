@@ -396,8 +396,8 @@ namespace beers
           n_lanes_ = host_threads >= 3 ? 2 : (host_threads >= 2 ? 1 : 0);
         if (n_lanes_ > 0)
           {
-            // Each lane instance is a full InstanceData copy plus two HiGHS
-            // models, so a model above the nnz gate gets none (memory gate).
+            // Each lane instance is a full InstanceData copy plus two solver
+            // objects, so a model above the nnz gate gets none (memory gate).
             constexpr double max_nnz = 5e6;
             const double nnz = double(model_.getLp().a_matrix_.numNz());
             std::string skip;

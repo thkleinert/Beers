@@ -6,7 +6,7 @@
 # Test fixture: the LP solve sequence driver (beers/check/LpSequenceDriver.cpp)
 # built against pristine HiGHS 1.15.1.  A separate CMake project, so the
 # pristine target names, configuration and include paths never enter the
-# fork's build.  ctest beers_untuned_lp_agreement_* compares its output with
+# Beers build.  ctest beers_untuned_lp_agreement_* compares its output with
 # the same driver built against the in-tree HiGHS.
 cmake_minimum_required(VERSION 3.15)
 project(BeersPristineLpReference LANGUAGES C CXX)

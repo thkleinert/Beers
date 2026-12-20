@@ -13,8 +13,8 @@
 TEST_CASE("LpIfaceLiveSolveState", "[lp_iface]") {
   std::unique_ptr<BeersTestLp> be = makeEntryLp(BeersTestEntry::kOptimizeLp);
   LpSolveResult state;
-  // Nothing loaded (HiGHS's HighsInfo::valid is uninitialised until the
-  // first load; the LP must not read it), then loaded and unsolved:
+  // Nothing loaded (the LP must not read the object's HighsInfo before a
+  // solve fills it), then loaded and unsolved:
   // no current information either way.
   REQUIRE(be->currentSolveState(state) == LpReturn::kWarning);
   REQUIRE(state.status == LpStatus::kNotSolved);
@@ -45,7 +45,8 @@ TEST_CASE("LpIfaceLiveSolveState", "[lp_iface]") {
   // The duals' tolerance is the option.
   REQUIRE(be->dualFeasibilityTolerance() ==
           be->highs().getOptions().dual_feasibility_tolerance);
-  // An edit invalidates the live state (HiGHS: model status and info), not
+  // An edit invalidates the live state (the object's model status and
+  // info), not
   // the snapshot.
   const double lower = 0.0, upper = 1.0;
   REQUIRE(be->changeColBoundsRange(0, 0, &lower, &upper) == LpReturn::kOk);

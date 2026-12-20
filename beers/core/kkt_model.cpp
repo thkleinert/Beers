@@ -157,8 +157,8 @@ KktModel::derive_dual_facts()
 // assessExcessiveObjectiveBoundScaling -- those print a semicolon-separated
 // sentence and a four-line sub-table in a geometry of their own, and they
 // report the model TWICE with the "Solving MIP model with:" block that
-// follows presolve.  All three are suppressed for a bilevel model and a
-// vanilla MIP still gets them verbatim.
+// follows presolve.  All three are suppressed for a bilevel model; any
+// other model gets them verbatim.
 void
 KktModel::print_kkt_model_rows(Real build_secs) const
       {
@@ -173,7 +173,8 @@ KktModel::print_kkt_model_rows(Real build_secs) const
              << " nonzeros";
         if (pairs) size << ", " << pairs << " compl. pairs";
 
-        // Ranges over FINITE NONZERO magnitudes, the convention HiGHS uses: a
+        // Ranges over FINITE NONZERO magnitudes, the convention of the solver
+        // object's model statistics: a
         // zero cost or an infinite bound says nothing about scaling.
         auto range = [](const std::vector<double>& v) {
           double lo = std::numeric_limits<double>::infinity(), hi = 0.0;
@@ -220,8 +221,8 @@ KktModel::build_model()
         // formula below stays valid.  bilevel_presolve_lower_level=off disables.
         // Upper-level presolve (see ul_presolve.h): dominated-column fixing
         // of pure-leader columns (decoupled from the follower, so sound under
-        // complementarity where HiGHS disables dual reductions wholesale). Runs
-        // BEFORE ll_presolve so any future leader-box tightening feeds the
+        // complementarity where presolve disables dual reductions wholesale).
+        // Runs BEFORE ll_presolve so any future leader-box tightening feeds the
         // follower certificates. Pins bounds in data_ only; bilevel_presolve_upper_level=off
         // disables.
         if (run_bilevel_presolve() != BilevelPresolveOutcome::kReady)
@@ -253,7 +254,7 @@ KktModel::build_model()
         enable_sd_exact_mode();
 
         // Register the complementarity conditions (column- and row-based)
-        // with HiGHS for native complementarity branching.  Closes the
+        // with the MIP solver for native complementarity branching.  Closes the
         // build: every dual bound the facts table carries is already on the
         // model, and a dual ub at <= 1e-8 makes its pair trivially satisfied
         // so registration skips it -- the pair is never created (Delta k).
@@ -815,8 +816,8 @@ void
 KktModel::declare_linking_binary(
     const sd_exact::LinkingBinarity& binarity)
       {
-        // batched: the per-column setter is O(num_col) inside HiGHS, and
-        // linking_vars_idxs scales with the leader block
+        // batched: the per-column setter is O(num_col) inside the solver
+        // object, and linking_vars_idxs scales with the leader block
         IndexVector cols;
         for (std::size_t k = 0; k < binarity.declare_binary.size(); ++k)
           if (binarity.declare_binary[k])
@@ -886,9 +887,9 @@ KktModel::add_complementarity_pairs()
 
         ::beers::util::hgs_update(model_);
 
-        // Register column- and row-based complementarity pairs with HiGHS.
-        // Skip trivially satisfied pairs: dual side fixed at 0, or primal
-        // side whose RESIDUAL RANGE from its reference bound is empty --
+        // Register column- and row-based complementarity pairs with the MIP
+        // solver.  Skip trivially satisfied pairs: dual side fixed at 0, or
+        // primal side whose RESIDUAL RANGE from its reference bound is empty --
         // for a lower-side pair at bound 0 that is the ub <= eps test, for a
         // direct bound pair it is the far model bound sitting on the
         // reference bound (which also covers ll_presolve's duality fixings,
@@ -1001,7 +1002,7 @@ KktModel::add_strategy_value_root_cuts(Real bnb_time_limit, Count threads,
         Highs hpr;
         ::beers::util::hgs_init(hpr);
         ModelBuilder::hpr(hpr, data_);
-        // batched: the per-column setter is O(num_col) inside HiGHS
+        // batched: the per-column setter is O(num_col) inside the solver object
         ::beers::util::hgs_vtype_range(
             hpr, Index(0), data_.num_primal_vars - 1,
             ::beers::util::hgs_continuous());
@@ -1330,7 +1331,7 @@ apply_run_options(Highs& highs, const std::vector<OptionSetting>& settings,
             tree.raw_parallel |= s.name == "parallel";
           }
         const BeersOptions& options = highs.getOptions();
-        // threads = 0 is HiGHS's automatic count.  Every decision below and
+        // threads = 0 is the automatic count.  Every decision below and
         // the banner need the count the run really gets: the size of the
         // scheduler this thread already belongs to, else the size a new
         // one gets for 0.  Neither looks at the CPU affinity.
@@ -1355,7 +1356,7 @@ apply_run_options(Highs& highs, const std::vector<OptionSetting>& settings,
 void
 KktModel::configure(bool output, const std::vector<OptionSetting>& settings)
       {
-        // The app already printed a header naming this HiGHS version; the
+        // The app already printed its own header ("Beers <version>"); the
         // library's own one-shot header would otherwise land at the first
         // model mutation made with output on, which is the strategy-cut pass.
         model_.suppressLogHeader();
@@ -1444,7 +1445,8 @@ KktModel::relax_all_vars()
         const Index end = data_.num_primal_vars;
         // One batched range call (setting an already-continuous column to
         // continuous is a no-op): the per-column setter is O(num_col)
-        // inside HiGHS, and this loop was one of the O(num_col^2) walls on
+        // inside the solver object, and such a loop is one of the O(num_col^2)
+        // walls on
         // supportcase19_0_100 (1.43M columns).
         ::beers::util::hgs_vtype_range(
             model_, start, end - 1, ::beers::util::hgs_continuous());

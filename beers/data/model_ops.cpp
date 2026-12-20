@@ -9,7 +9,7 @@
 ///         declared in model_ops.h (hgs_read -- the gunzip/temp-file
 ///         fallback for .mps.gz -- and its hgs_shell_quote helper).  Every
 ///         other hgs_* operation is a small inline util and stays in the
-///         header (vanilla util-header style).
+///         header (plain util-header style).
 // -----------------------------------------------------------------------------
 
 #include <beers/data/model_ops.h>
@@ -124,7 +124,7 @@ hgs_read(Highs& m, std::string filename)
       std::string errors;
       if (filename.size() >= 3 && filename.substr(filename.size() - 3) == ".gz")
         {
-          // HiGHS reads .mps.gz natively when built with zlib; only fall
+          // The MPS reader reads .mps.gz itself when built with zlib; only fall
           // back to an external gunzip when that fails.
           const HighsStatus status = read_model(m, filename, errors);
           if (status == HighsStatus::kOk) return;

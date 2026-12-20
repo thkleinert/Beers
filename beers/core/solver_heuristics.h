@@ -75,7 +75,7 @@ namespace beers
       // minus preparation).  The budget's bnb_time_limit is captured at
       // setup_root_heuristics time -- before prep_total exists -- and every
       // heuristic cap of the form bnb_time_limit - running_time measures
-      // against the HiGHS MIP timer, which only starts after prep; left
+      // against the MIP solver's timer, which only starts after prep; left
       // unadjusted, a prep-heavy run lets a root-callback heuristic
       // overshoot the -t contract by up to its own cap.  Call right before
       // run_mip, alongside publish_prep_time.
@@ -94,7 +94,7 @@ namespace beers
       install_greedy(const PadmRootOptions& opts);
 
       // Adapter the MIP core calls back through (Highs::setMipHeuristicHook,
-      // installed by setup_root_heuristics).  Not owned by HiGHS; the
+      // installed by setup_root_heuristics).  Not owned by the model; the
       // destructor takes it off the model again.
       struct HookAdapter final : MipHeuristicHook
       {

@@ -185,8 +185,8 @@ namespace beers
         double accepted_obj() const { return accepted_obj_; }
 
       private:
-        // Finite AND below the model's infinite_bound: HiGHS reads a value
-        // at or beyond it as an infinite bound, so it is never a point.
+        // Finite AND below the model's infinite_bound: the solver object reads
+        // a value at or beyond it as an infinite bound, so it is never a point.
         bool values_ok(const std::vector<double>& v) const;
         std::string bad_value_text() const;
 

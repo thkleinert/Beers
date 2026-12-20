@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: MIT
 
 // Conflict propagation through the watched literals of
-// VariableDomain::ConflictPoolPropagation (upstream HiGHS #3571).  A stored
+// VariableDomain::ConflictPoolPropagation (HiGHS #3571).  A stored
 // conflict {l1, ..., lk} forbids all of its literals at once; it watches two
 // literals that are not yet active, and a bound change that activates a
 // watched literal queues the conflict so that it fixes the last open

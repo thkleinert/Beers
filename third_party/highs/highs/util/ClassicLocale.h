@@ -8,7 +8,7 @@
 // locale, so under a comma-decimal locale "1.5" reads as 1 and 1.5 prints
 // as "1,5".  The readers and writers of model, solution and auxiliary
 // files read and print numbers in the classic "C" locale through these.
-// A Beers file kept in the vendored block beside upstream's utilities.
+// A Beers file kept in the vendored block beside the HiGHS utilities.
 #ifndef UTIL_CLASSIC_LOCALE_H_
 #define UTIL_CLASSIC_LOCALE_H_
 

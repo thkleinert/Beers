@@ -959,7 +959,7 @@ TEST_CASE("beers-simplex-ray-is-no-basis-row", "[beers_simplex]") {
   }
 }
 
-// A feasible, badly scaled LP (issue #223; entries from 1 to 1e13, every
+// A feasible, badly scaled LP (entries from 1 to 1e13, every
 // feasible point has x1 >= 1e6) is answered Optimal by the engine, with
 // presolve off and on; the engine's own test has the mechanism
 // (TestBeersLpDualSimplex, testScaledNearDependentFeasible)

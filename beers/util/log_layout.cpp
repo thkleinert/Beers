@@ -897,7 +897,7 @@ namespace beers::util
   }
 
   // The tree view replaces the tree table everywhere but under -V (which
-  // keeps HiGHS's table as the diagnostic view): live and pinned on a
+  // keeps the MIP solver's table as the diagnostic view): live and pinned on a
   // terminal, and as the final table in a piped log.
   bool log_tree_view()
   {

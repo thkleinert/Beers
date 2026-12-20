@@ -7,14 +7,14 @@
 // HiGHS: Copyright (c) 2026 HiGHS. Available under the MIT License;
 // see third_party/highs/LICENSE.txt.
 
-// Presolve and postsolve fixes for wrong results (upstream HiGHS #3234,
+// Presolve and postsolve fixes for wrong results (HiGHS #3234,
 // #3260, #3268, #3276, #3285, #3290, #3332, #3411, #3468, #3248, #3313).
 //
-// Each case is a model from upstream's regression tests, or one of the same
+// Each case is a model from HiGHS's regression tests, or one of the same
 // defect found on Beers' own instances (simple-probing-implied-bounds), on
 // which presolve or postsolve produced a wrong status, a wrong objective or
 // wrong duals.
-// The MIP cases run with presolve on (and off where upstream checks both)
+// The MIP cases run with presolve on (and off where HiGHS's test checks both)
 // under both simplex solvers.
 #include <cmath>
 #include <functional>
@@ -173,7 +173,7 @@ int main() {
                    nullptr});
 
   // #3276: a new implied-integer column kept a weaker bound than its
-  // fractional implied bound (upstream issue 3274).
+  // fractional implied bound (HiGHS issue 3274).
   cases.push_back({"issue-3274-1",
                    [](Highs& h) {
                      HighsLp lp;
@@ -249,7 +249,7 @@ int main() {
                    nullptr});
 
   // #3290: dominated-column analysis tested the second bound of a column it
-  // had already fixed. Upstream's model; it is solved correctly without the
+  // had already fixed. HiGHS's model; it is solved correctly without the
   // fix too, so it only guards against a regression here.
   cases.push_back(
       {"dominated-column-double-fixing",
@@ -324,7 +324,7 @@ int main() {
   for (const MipCase& c : cases) runMip(c);
 
   // #3411: worst-case integer bounds rounded with the unscaled tolerance
-  // fixed a column where the row is violated (upstream issue 3389). Either
+  // fixed a column where the row is violated (HiGHS issue 3389). Either
   // optimum is valid within the MIP feasibility tolerance.
   {
     const double tol = 1.0 / (1 << 20);

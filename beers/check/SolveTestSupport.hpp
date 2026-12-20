@@ -5,7 +5,7 @@
 
 // -----------------------------------------------------------------------------
 /// @file
-/// @brief  Shared support of the test programs that drive HiGHS models or
+/// @brief  Shared support of the test programs that drive solver objects or
 ///         the bilevel solver in-process: the global scheduler attached
 ///         with a thread count, the solver options of a pair-tree test
 ///         under -r mip-lp, and the solve's output captured with -V in a

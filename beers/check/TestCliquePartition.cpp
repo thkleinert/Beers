@@ -10,7 +10,7 @@
 // The objective clique partition (HighsCliqueTable::cliquePartition with an
 // objective) is a greedy partition in the order of the objective weight.  It
 // finds each pivot's neighbours through an index of the pivot's cliques when
-// that is cheaper than querying every remaining variable (issue #86), and it
+// that is cheaper than querying every remaining variable, and it
 // keeps the variables not yet in a partition in the sorted order instead of
 // re-sorting them after each partition (a re-sort is quadratic on chains of
 // small cliques).  Without the re-sort, ties in the weight keep the order of
@@ -40,7 +40,7 @@
 // are distinct.  Sparse tables make the index answer most pivots, dense ones
 // the queries.
 //
-// The second part guards the routine's time-limit check (issue #85): with a mipsolver whose
+// The second part guards the routine's time-limit check: with a mipsolver whose
 // time limit has run out, the partition is the trivial one (every variable
 // on its own), while the same table without a mipsolver or with no limit
 // gives a nontrivial one (the control); a limit that runs out after the
@@ -410,8 +410,8 @@ CaseResult compareCase(const Case& c, HighsUInt seed) {
 }
 // Two literals that share exactly one clique whose id has the same top 16
 // hash bits as the id of another clique of one of them, so that
-// HighsHashTree::find_common without the fix of upstream HiGHS PR #3327
-// misses the shared id (issue #118).  Every other id is a triple on fresh columns.
+// HighsHashTree::find_common without the fix of HiGHS PR #3327
+// misses the shared id.  Every other id is a triple on fresh columns.
 // Checks that the query finds the shared id and that the partition of the
 // two literals equals the reference routine's.
 void checkHashChunkCollision() {
@@ -638,7 +638,7 @@ int main() {
       // almost no cliques
       {500, 20, 5, 0.5, 0.0, 1.0},
       // more than 34k clique ids: HighsHashTree::find_common without the
-      // fix of upstream PR #3327 misses some common ids there (issue #118)
+      // fix of HiGHS PR #3327 misses some common ids there
       {4000, 40000, 6, 0.3, 0.1, 1.0, 3, 300},
       {6000, 70000, 5, 0.3, 0.0, 1.0, 2, 500},
       {3000, 90000, 4, 0.2, 0.0, 1.0, 2, 200},

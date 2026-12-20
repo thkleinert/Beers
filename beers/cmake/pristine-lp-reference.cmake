@@ -69,7 +69,7 @@ if(BEERS_PRISTINE_LP_REFERENCE)
       "-DCMAKE_OSX_SYSROOT=${CMAKE_OSX_SYSROOT}"
       "-DCMAKE_OSX_ARCHITECTURES=${CMAKE_OSX_ARCHITECTURES}"
     BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR> --parallel 3
-    # The driver source lives in the fork: let the inner build decide.
+    # The driver source lives in this repository: let the inner build decide.
     BUILD_ALWAYS ON
     BUILD_BYPRODUCTS "${BEERS_PRISTINE_SEQUENCE_DRIVER}"
     INSTALL_COMMAND "")

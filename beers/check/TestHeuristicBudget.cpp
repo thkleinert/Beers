@@ -127,7 +127,7 @@ namespace {
     std::cout << "heuristic ledger: allowances, admission, N -> P, lapse\n";
   }
 
-  // The ledger is drawn from several threads at -j >= 2 (issue #559: the
+  // The ledger is drawn from several threads at -j >= 2 (the
   // stock heuristics of the tree workers beside the bilevel engines on the
   // solving thread): concurrent admissions and charges lose no charge.
   void ledger_thread_checks() {

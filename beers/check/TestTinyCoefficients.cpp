@@ -3,14 +3,14 @@
 // Available under the MIT License; see the top-level LICENSE.txt.
 // SPDX-License-Identifier: MIT
 
-// Tiny coefficients on big domains in the LP aggregator (upstream HiGHS
+// Tiny coefficients on big domains in the LP aggregator (HiGHS
 // #3507, with the termIsZero rule of #3223).
 //
 // HighsLpAggregator drops an aggregated column coefficient only when it is
 // negligible over the column's global domain.  Dropping coefficients at or
 // below small_matrix_value without accounting for their contribution
 // |coefficient| * bound to the aggregated row makes cuts built from the
-// aggregation invalid: on issue-3478.lp (tolls.lp of upstream issue 3478,
+// aggregation invalid: on issue-3478.lp (tolls.lp of HiGHS issue 3478,
 // optimum -6254.734457) the solver then returns "Optimal" with
 // -6016.354106 under both simplex solvers.
 #include <cmath>

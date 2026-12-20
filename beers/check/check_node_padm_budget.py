@@ -119,7 +119,7 @@ solver = instance = None
 # Node PADM at every evaluated open node.
 EVERY_NODE = 1
 
-# No incumbent before node PADM: root heuristics, HiGHS heuristics and the
+# No incumbent before node PADM: root heuristics, stock heuristics and the
 # lambda overlay off, and node PADM at every published node from the start
 # (no warm-up, run with freq=EVERY_NODE), so it runs before the tree's first
 # feasible leaf (Linux CI found an incumbent first at the default cadence).
@@ -362,14 +362,14 @@ WALL_INC_ARGS = ['-o', 'bilevel_padm_root=off', '-o', 'bilevel_rounding=off',
 # The policy rate of the incumbent case.  The root's work outside the
 # complementarity probe on neos-1337307_0_100 is 3.64e8 ticks in every run
 # (root LP, lambda clean-up, SD root block; measured idle and with 3, 6 and
-# 12 busy loops on three CPUs, before and after PR #603), and the probe only
+# 12 busy loops on three CPUs), and the probe only
 # adds to W.  At 1e7 ticks per effort-second q W at the first node is
 # therefore at least 0.05 x 36.4 = 1.82 effort-s, above PADM's floor of 1
 # however little the probe did.  At the default 2.1e8 it was 0.09 plus the
 # probe's share: node PADM was admitted only once the tree's work and an
 # idle machine's probe added up to W = 20 effort-s, which a loaded or slower
-# machine missed within 200 nodes (CI after PR #603, whose tree reaches
-# that W later).  The rate is what carries the case: with these options at
+# machine missed within 200 nodes (a CI run whose tree reaches that W
+# later).  The rate is what carries the case: with these options at
 # the default rate only one node run is admitted, on an idle machine.
 # What else the rate changes, which no assertion depends on: the root
 # lambda overlay fires at the first root LP (its gate, an LP of >= 4

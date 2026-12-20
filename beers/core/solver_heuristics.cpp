@@ -164,13 +164,13 @@ SolverHeuristics::setup_root_heuristics(const PadmRootOptions& opts)
 
         // With no bilevel engine on, the hook is still installed: it
         // carries the heuristic ledger, which the engines the MIP solver
-        // runs itself draw (CLNS and the stock heuristics; issue #559),
+        // runs itself draw (CLNS and the stock heuristics),
         // and runs no bilevel engine at the call points (runsEngines: the
         // MIP solver then treats them as without a hook).
         hook_.run_engines = opts.root || opts.node_freq != 0 ||
                             heur_.latches.greedy_enabled_ ||
                             heur_.latches.rounding_enabled_ || user_heurs;
-        // The same heuristics run in both relaxations (issue #104): under
+        // The same heuristics run in both relaxations: under
         // mip-lp each engine keeps the integer leader columns integral on
         // its own -- the completion rounds its leader seed, the polish fixes
         // integer columns at rounded values, the dual vertex search walks
@@ -205,8 +205,8 @@ SolverHeuristics::setup_root_heuristics(const PadmRootOptions& opts)
         install_greedy(opts);
 
         // the MIP core publishes the node LP point at every K-th evaluated
-        // open node, K the model's node query frequency (read in the fork's
-        // runSetup), whichever hook is installed
+        // open node, K the model's node query frequency (read in
+        // BranchAndBoundData::runSetup), whichever hook is installed
         // Node PADM (bilevel_padm_node) does not depend on root PADM: with
         // the root run off it builds its instance at its first node run.
         if (opts.node_freq > 0)

@@ -191,8 +191,8 @@ namespace beers
       padm_build_inputs() const;
 
     private:
-      // A fresh, fully built PADM instance on `threads` HiGHS threads, output
-      // off unless BEERS_PADM_SOLVER_LOG.  `in` == nullptr reads the KKT
+      // A fresh, fully built PADM instance on `threads` scheduler threads,
+      // output off unless BEERS_PADM_SOLVER_LOG.  `in` == nullptr reads the KKT
       // model directly (apply_padm_integrality / apply_padm_dual_bounds,
       // calling thread only); otherwise the prepared inputs are applied,
       // which is safe on any thread.
@@ -350,7 +350,7 @@ namespace beers
       // Thread-safe by construction: reads data_ and the options (both fixed
       // during the pass) and the spec, builds and destroys its own
       // instance on the calling thread (threads = 1: run it on a fresh
-      // thread, whose HiGHS scheduler is its own), prints nothing to
+      // thread, whose task scheduler is its own), prints nothing to
       // std::cout, and touches no manager state -- no PadmState::problem, no
       // ledger, no heuristics-table row, no injection.  Every failure,
       // bad_alloc included, returns an empty candidate.
@@ -370,8 +370,8 @@ namespace beers
                      const PadmBuildInputs& build) const;
 
       // Node-level PADM: re-invoked on the persistent instance from the LP
-      // point the fork publishes every node_freq-th open node (Dive origin).
-      // Budgeted: the heuristic ledger's admission per run, tight
+      // point the MIP solver publishes every node_freq-th open node (Dive
+      // origin).  Budgeted: the heuristic ledger's admission per run, tight
       // iteration cap, exponential backoff after non-improving runs.  The
       // run itself is a PadmRunSpec handed to padm_run_core; admission
       // (the scaffold's gates), the cap and the ledger charge stay here.

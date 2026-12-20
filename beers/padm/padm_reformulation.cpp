@@ -475,8 +475,8 @@ PadmReformulation::solution_2nd()
 void
 PadmReformulation::impose_integrality(const std::vector<Index>& cols)
       {
-	// batched: the per-column setter is O(num_col) inside HiGHS, and this
-	// runs right after the (batched) relax_integer_vars above -- leaving
+	// batched: the per-column setter is O(num_col) inside the solver object, and
+	// this runs right after the (batched) relax_integer_vars above -- leaving
 	// it per-column would put the O(num_col^2) build back on the default
 	// PADM path, once per portfolio member.
 	block_1st_.impose_integrality(cols);
@@ -514,7 +514,7 @@ void
 PadmReformulation::relax_integer_vars()
       {
 	const Index end = data_.ul_num_primal_vars + data_.ll_num_primal_vars;
-	// batched: the per-column setter is O(num_col) inside HiGHS
+	// batched: the per-column setter is O(num_col) inside the solver object
 	::beers::util::hgs_vtype_range(
 	    block_1st_.model(), Index(0), end - 1,
 	    ::beers::util::hgs_continuous());

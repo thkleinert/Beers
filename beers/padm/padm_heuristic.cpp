@@ -348,7 +348,7 @@ PadmHeuristic::padm_1st_exit_code_to_status_code(MIPSolverExitCode exit_code)
 	    return StatusCode::NUMERIC;
 	  case MIPSolverExitCode::SUBOPTIMAL: // suboptimal termination, this is not too much of a problem
 	    out() << "[padm] WARNING: 1st PADM only solved to suboptimality!" << std::endl;
-	    // HiGHS did not certify this point: eval_bilevel_feasible must
+	    // The solver did not certify this point: eval_bilevel_feasible must
 	    // verify primal feasibility before believing the gap (3.4)
 	    last_solve_uncertified_ = true;
 	    return StatusCode::INPROGRESS;
@@ -472,8 +472,8 @@ PadmHeuristic::eval_bilevel_feasible()
 	// high-point relaxation with every UL and LL primal row HARD: that is
 	// what makes each lambda_i * slack_i term non-negative, so a zero gap
 	// forces every term to zero rather than letting a positive and a
-	// negative one cancel.  A sub-solve that returned SUBOPTIMAL (HiGHS
-	// kUnknown) hands back a point HiGHS did not certify, which is exactly
+	// negative one cancel.  A sub-solve that returned SUBOPTIMAL
+	// (kUnknown) hands back a point the solver did not certify, which is exactly
 	// where that premise can fail -- so check it there instead of assuming
 	// it.  Only on the SUBOPTIMAL path: this costs a getInfo() read and
 	// must not become a per-iteration tax on the healthy loop.
