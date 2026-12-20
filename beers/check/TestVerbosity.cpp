@@ -262,9 +262,9 @@ TEST_CASE("verbose-option-library-solve", "[verbosity]") {
   REQUIRE(hasNoVerboseLines(solveOutput(false, /*as_text=*/true)));
 }
 
-// The removed environment variable BEERS_VERBOSE stops a library solve with
-// an error that names the option.
-TEST_CASE("verbose-environment-removed", "[verbosity]") {
+// BEERS_VERBOSE is not a setting: it stops a library solve with the error
+// of an unknown BEERS_* name.
+TEST_CASE("verbose-environment-not-a-setting", "[verbosity]") {
   const std::string instance =
       std::string(BEERS_INSTANCE_ROOT) +
       "/benchmark-interdiction/general20-20-10-20-20-4";
@@ -283,8 +283,8 @@ TEST_CASE("verbose-environment-removed", "[verbosity]") {
   } catch (const std::invalid_argument& e) {
     error = e.what();
   }
-  REQUIRE(error.find("BEERS_VERBOSE was removed") != std::string::npos);
-  REQUIRE(error.find("bilevel_verbose") != std::string::npos);
+  REQUIRE(error.find("the environment variable BEERS_VERBOSE is not a "
+                     "setting of Beers") != std::string::npos);
 }
 
 // Three solves in one process, verbose, quiet, verbose: each has its own
