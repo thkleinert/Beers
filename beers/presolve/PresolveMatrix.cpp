@@ -548,7 +548,7 @@ void Presolver::scaleRow(HighsInt row, double scale, bool integral) {
 
 void Presolver::scaleStoredRow(HighsInt row, double scale, bool integral) {
   // A row residual in presolved units is `scale` times the original one;
-  // the MIP keeps the product per original row (issue #36: tolerances the
+  // the MIP keeps the product per original row (tolerances the
   // MIP applies in presolved units mean |1/scale| times more originally).
   if (mipsolver != nullptr && runPostsolveStack != nullptr &&
       model->bilevel_.hasComplementarityPairs())

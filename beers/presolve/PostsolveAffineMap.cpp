@@ -4,8 +4,8 @@
 // SPDX-License-Identifier: MIT
 
 // Members of PostsolveStack written for Beers: the affine map from the
-// presolved columns back to the original ones.  The forked
-// beers/presolve/PostsolveStack.cpp keeps the upstream members.
+// presolved columns back to the original ones.  The members of HiGHS
+// origin are in beers/presolve/PostsolveStack.cpp.
 #include "beers/presolve/PostsolveStack.h"
 
 #include <numeric>

@@ -137,7 +137,7 @@ bool Presolver::okSetInput(HighsLp& model_, const BeersOptions& options_,
     primal_feastol = options->mip_feasibility_tolerance;
 
   // Round the integer column bounds before the matrix build below sums them
-  // into the row activity bounds (upstream HiGHS PR 3272).  A crossing it
+  // into the row activity bounds (HiGHS PR 3272).  A crossing it
   // finds is reported by the second call in Presolver::presolve.
   checkOriginalModelBounds();
 
@@ -652,7 +652,7 @@ Presolver::Result Presolver::checkOriginalModelBounds() {
   // and before the call to HPresolveInitialSweep::run and
   // Presolver::initialRowAndColPresolve
   //
-  // Backport of upstream HiGHS PR 3272 (issue 3271).  In this version the
+  // Port of HiGHS PR 3272 (HiGHS issue 3271).  Here the
   // row activity bounds are summed from the column bounds when okSetInput
   // builds the matrix, so okSetInput calls this first to round the bounds
   // before that build; the call in Presolver::presolve then only reports a
@@ -848,7 +848,8 @@ Presolver::Result Presolver::presolve(PostsolveStack& postsolve_stack) {
     // neither this heading nor the per-round progress lines below belong in
     // the default view -- the heading names a phase the block already names,
     // and "202 rows, 401 cols, 698 nonzeros 0s" is an unlabelled repetition
-    // of that row.  Both come back under -V.  A vanilla MIP is untouched.
+    // of that row.  Both come back under -V.  A MIP the driver did not
+    // produce keeps both.
     if (!silent && (!model->bilevel_.from_bilevel_driver() ||
                     beers::util::beers_verbose()))
       highsLogUser(options->log_options, HighsLogType::kInfo,
@@ -1457,8 +1458,8 @@ HighsModelStatus Presolver::run(PostsolveStack& postsolve_stack) {
 }
 
 // The loop tests i < size(): a nested reduction can clear singletonRows
-// while the loop runs, and i != size() then runs off its end (upstream
-// HiGHS PR 3139).
+// while the loop runs, and i != size() then runs off its end (HiGHS PR
+// 3139).
 Presolver::Result Presolver::removeRowSingletons(
     PostsolveStack& postsolve_stack) {
   for (size_t i = 0; i < singletonRows.size(); ++i) {
@@ -1474,8 +1475,7 @@ Presolver::Result Presolver::removeRowSingletons(
   return Result::kOk;
 }
 
-// The loop tests i < size(), as removeRowSingletons does (upstream HiGHS
-// PR 3139).
+// The loop tests i < size(), as removeRowSingletons does (HiGHS PR 3139).
 Presolver::Result Presolver::presolveColSingletons(
     PostsolveStack& postsolve_stack) {
   for (size_t i = 0; i < singletonColumns.size(); ++i) {

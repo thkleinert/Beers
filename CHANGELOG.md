@@ -196,8 +196,8 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - Code comments in the Beers sources state what the code does: they cite
   docs and headings that exist, name files, classes and functions that
   exist, and carry no dates, history wording or internal labels.
-- Code comments in the branch-and-bound, the solver object and the LP
-  interface describe the code without origin narration ("stock", "upstream",
+- Code comments in the branch-and-bound, presolve, the solver object and the
+  LP interface describe the code without origin narration ("stock", "upstream",
   "the fork", "vanilla") and without issue numbers; references to real HiGHS
   components and functions stay.
 - `heuristics.md` is consolidated: the schedule, the heuristic ledger, one
