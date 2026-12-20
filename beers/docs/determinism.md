@@ -10,8 +10,9 @@ The sections follow the order in which a solve meets them:
 
 1. [Current contract](#current-contract): what repeats, where.
 2. [Why budgets are work](#why-budgets-are-work).
-3. [How work is counted](#how-work-is-counted): W, the auxiliary-LP
-   clock, the engine's charge, the heuristics' work models.
+3. [How work is counted](#how-work-is-counted): W, IPX and crossover
+   work, the auxiliary-LP clock, the engine's charge, the heuristics' work
+   models.
 4. [Stops on work and on the wall](#stops-on-work-and-on-the-wall).
 5. [PADM work measure](#padm-work-measure), with the node and root clamps.
 6. [Calibration](#calibration): what each constant is fitted against.
@@ -102,8 +103,8 @@ Two consequences shape every budget below:
   after a handful of runs and changes the search far more than the
   nondeterminism it removes.
 - A time limit is replaced by its work equivalent, not dropped: node PADM's
-  `max_iteration(20)` alone is not the binding stop, and removing the time
-  limit cost interdiction45-3 24 % time and 72 % nodes.
+  `max_iteration(20)` alone is not the binding stop; without the time
+  limit, interdiction45-3 takes 24 % more time and 72 % more nodes.
 
 ## How work is counted
 
@@ -318,7 +319,8 @@ exact verification also keep the global deadline.
 Under work budgets a site that can run into its budget stops on work, its
 solver object's `effort()` against a per-solve stop. Its wall limit is a
 safety net, and every site clamps it to the `-t` wall left
-(`HeuristicBudget::wall_left`, the one definition of the wall left). The
+(`HeuristicBudget::wall_left` where the site reads a callback snapshot;
+CLNS reads the MIP timer against `-t`, the greedy its own deadline). The
 relative nets (a factor x cap) act in wall mode only:
 
 | Site | Work stop (`BEERS_DETERMINISTIC=1`) | Wall stop, work budgets | Wall stop, wall mode |
@@ -331,6 +333,7 @@ relative nets (a factor x cap) act in wall mode only:
 | Root PADM, serial (`padm_run_root`) | the run's budget; every LP block solve clamped ("Root-PADM work budget") | the `-t` wall left | the budget in wall s |
 | PADM lanes (`padm_run_lane`, `bilevel_padm_lanes`) | the run's budget; every LP block solve clamped | the `-t` wall left | min(budget, max(1, `kLaneWallFactor` x budget) - time since the lane's start, build and stall rescue included) |
 | Node PADM (`padm_run_node`) | the ledger's grant; every LP block solve clamped ("Node-PADM work budget") | the `-t` wall left | the budget in wall s |
+| Strategy cuts (the Kelley loop, `strategy_cuts.cpp`) | `work_deadline` = the Kelley LP's `effort()` at the start + cap x `BEERS_TICKS_PER_SEC` (auxiliary clock) | the `-t` wall left | min(`-t` left, the cap in wall s) |
 | LP presolve of an auxiliary LP | the request's work stop (`Highs::setPresolveWorkLimit`) | the site's net | the site's net |
 | CLNS (`complementarityLns`) | its work model; each dive's LPs carry a work deadline | the `-t` deadline | its budget in wall s, checked between dives, and the `-t` deadline |
 
@@ -358,25 +361,22 @@ stop of its last LP moves with them. Sized from it in wall mode:
 `bnb_time_left()` (every `heur_budget()` clamp near the end of the effort
 budget) and the greedy completion's uncapped budget. The no-point DVS cap
 is a constant (30), not a share of the time limit; a cap sized from the
-wall preparation time made mine-90-10_50_50's no-point DVS stop its last
+wall preparation time makes mine-90-10_50_50's no-point DVS stop its last
 LP at a load-dependent iteration (`beers_dvs_nopoint_repro`).
 
 A budget is sized against one clock. When the clock changes, a cap keeps
 its meaning only if it is rescaled by what the change does to the work it
-caps, measured once, as one constant, never per instance. The
-auxiliary-LP clock moved one cap that way, the polish's: 5 x 1.086 effort
-seconds ([heuristics.md](heuristics.md), "The polish cap on the honest
-clock"). It moved no other budget's decision, and node PADM is charged in
-PADM's own measure, which the auxiliary-LP clock does not touch; one
+caps, measured once, as one constant, never per instance. One cap is
+rescaled this way for the auxiliary-LP clock, the polish's: 5 x 1.086
+effort seconds ([heuristics.md](heuristics.md), "The polish cap on the
+honest clock"). No other budget's decision depends on the clock; node
+PADM is charged in PADM's own measure, which the auxiliary-LP clock does
+not touch; one
 global factor on all budgets measures worse
 ([measured_negatives.md](measured_negatives.md#pools-on-the-honest-auxiliary-lp-clock-what-was-measured-and-not-kept)).
 
-A polish that runs into its cap stops after cap x `BEERS_TICKS_PER_SEC`
-work units, not after a number of wall seconds, so its wall time and
-iteration count differ from a wall stop wherever it reaches the cap (a
-5 effort-s polish takes 1.8-5.6 s of wall across eilA101-2, nw04-0.5,
-tbfp-network, s250r10 and square41). A wall-stopped result depends on how
-much LP work fits into the wall seconds of the machine at hand.
+A polish at its 5 effort-s cap takes 1.8-5.6 s of wall across eilA101-2,
+nw04-0.5, tbfp-network, s250r10 and square41.
 
 ### PADM's hard wall stop
 
@@ -417,21 +417,10 @@ without a scan term a wide block is almost uncharged (nw04-0.100000's 1st
 block, 37 rows by 87482 columns, books 2950 ticks per primal iteration
 against 1.65 ms of wall). HEkk keeps a third monotone counter,
 `cumulative_scan_work_` (`Highs::cumulativeScanWork()`), of the matrix and
-vector entries the simplex kernels visit, charged once per kernel call
-from counts the call already holds (no timer, no per-entry increment):
-
-- PRICE (`tableauRowPrice`, `fullPrice`, the PRICE in `computeDual`, the
-  phase-1 feasibility-change PRICE, the dual exact-bound checks and the
-  sliced PRICE, summed after the join): column-wise every matrix entry
-  plus two passes over the columns; row-wise the support rows' entries plus
-  support and result counts (`HEkk::priceScanWork`).
-- Dual simplex: CHUZR (the infeasibility list, or every row), CHUZC pack /
-  possible / final (pack and work counts), the dual update (pack count),
-  the primal and edge-weight update (2 x column count).
-- Primal simplex: the full CHUZC scan (nonbasic free set plus every
-  variable; it also runs as the check of hyper-sparse CHUZC), CHUZR
-  (2 x column count), the update (column count + 3 x (row_ap + row_ep
-  counts)), computePrimal (one pass over the variables).
+vector entries the simplex kernels visit (PRICE, `HEkk::priceScanWork`;
+CHUZR, CHUZC and the updates of the dual and primal simplex), charged once
+per kernel call from counts the call already holds (no timer, no
+per-entry increment).
 
 The counter feeds no reinversion decision, so plain HiGHS behaves bitwise
 as without it. The block measure weighs it by `kPolicyTicksPerScanEntry` =
@@ -533,7 +522,7 @@ The wall caps on top of the work budgets are the global `-t` deadline and
 PADM's hard wall stop.
 
 Each work term is priced so that one effort second is about one wall
-second of the work it counts, on the benchmark machine:
+second of the work it counts, on the reference machine:
 
 | Constant (where) | Calibrated against |
 |---|---|
@@ -576,6 +565,8 @@ wall fit of whole calls, builds included.
 | `-j` / `threads` | the thread count; only a one-thread run under work budgets is deterministic (`Deterministic yes`) |
 | `--serial-tree` / `bilevel_parallel_tree=off` | the serial tree at `-j >= 2`; the parallel root phases still run |
 | `bilevel_parallel_root_probe`, `bilevel_root_lp_race`, `bilevel_padm_lanes` | the parallel root phases at `-j >= 2` (`off`: the probe runs serially, no race, no lanes) |
+| `-t` / `time_limit` | the global hard wall deadline, the one wall stop under work budgets |
+| `bilevel_follower_unboundedness_time_limit` | the follower recession check's budget: nominal work seconds under work budgets, wall seconds otherwise (the banner prints `nominal work s` or `s wall time`) |
 | `BEERS_DVS_TIME` | DVS's per-call cap in effort seconds (1.0), the ledger's DVS cap C; a test hook |
 | `BEERS_PADM_PROBE` | the root PADM probe fraction (0.4; `0` disarms) |
 | `BEERS_TEST_PADM_LANES_SEQUENTIAL` | test hook: the PADM lanes run one after the other at any `-j`, with their parallel budgets, so a one-thread run exercises them deterministically |
@@ -592,6 +583,8 @@ cases that guard this file's statements:
 | `beers_heuristic_nominal_budget` | nominal allowances do not depend on measured preparation time; INVERT work is counted apart from the update ticks |
 | `beers_aux_lp_work` | presolve, postsolve and scans booked on an auxiliary-clock instance and only ticks elsewhere; a work stop inside the presolve; scans booked without presolve |
 | `beers_rounding_budget_*` | the polish's per-call budgets: work stops, retry budget, deadline, invalid policy rates, wall mode |
+| `beers_unit_root_race` | with a grace of 0: a lane's win installs its basis, a dual that reaches its optimum after a lane's win keeps its answer |
+| `beers_user_heur_flooddet` | user certification in deterministic mode: the per-call certification limit |
 | `beers_dvs_nopoint_repro` | four runs of mine-90-10_50_50 at `-t 12` with `BEERS_DVS_TIME=0.005` give the same no-point DVS fingerprint (LP iterations, ticks, effort) while its last LP stops on work |
 | `beers_rootprimal_alive` | two runs of the root primal stack give the same fingerprint |
 | `beers_user_service_budget`, `beers_user_heur_det` | user services under work budgets: same admission and verdict counts on repeat, independent of load |
