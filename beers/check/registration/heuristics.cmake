@@ -126,21 +126,21 @@ beers_instance_test(beers_rootprimal_off
 #    no point exists and the no-point DVS fallback runs its feasibility
 #    phase to its cap (result=time-nofeas), stopping its last elastic LP on
 #    work.  Four runs must give the same fingerprint (lp_iters, ticks,
-#    effort): the cap used to be sized from -t minus the WALL preparation
-#    time, which moved that last LP's stop with machine load (#27).
+#    effort): a cap sized from -t minus the WALL preparation time would
+#    move that last LP's stop with machine load (#27).
 #    BEERS_DVS_TIME=0.005 makes the root LP "too expensive" for the
 #    root-LP DVS lane (> 4 x its cap, 0.02 effort s), so the lane is
 #    skipped and the EARLY no-point fallback runs on every platform.  The
 #    root LP costs 0.036 effort s from the cold route
 #    (bilevel_node_lp_cold_solves, the default) and ~0.1 from the standard
-#    solver; the 0.02 used before (threshold 0.08) let the lane run on the
-#    cold route's root, and no fallback ran.  Without it the
-#    fallback ran only where the lane ended on gap-lp-fail (macOS arm64);
+#    solver; BEERS_DVS_TIME=0.02 (threshold 0.08) lets the lane run on the
+#    cold route's root, and no fallback runs.  Without the setting the
+#    fallback runs only where the lane ends on gap-lp-fail (macOS arm64);
 #    on Linux x86-64 the lane ends time-nofeas, the root then proves
 #    infeasibility and no fallback runs at all.  The expect-tag makes a
 #    missing fallback a FAILURE, never a skip.  -t 12 (cap 1.2 effort s,
-#    ~2 s a run) is a limit where the old cap stopped the last LP mid-solve
-#    on both platforms (ccbc00dc6e, repeated runs: lp_iters 11,942-11,972
+#    ~2 s a run) is a limit where the cap stops the last LP mid-solve
+#    on both platforms (repeated runs: lp_iters 11,942-11,972
 #    on macOS arm64, 11,310-11,312 on Linux x86-64); at other limits it
 #    can end between LPs and reproduce by luck.
 beers_test(
@@ -272,7 +272,8 @@ endforeach()
 # each case's solve in a child process and asserts on what its heuristics
 # observed AND on the log (table row order, injection star, Src letter).
 # ---------------------------------------------------------------------------
-# The test starts std::threads itself; see unit_tests in ../CMakeLists.txt.
+# The test starts std::threads itself (THREADS links Threads::Threads;
+# helpers.cmake).
 beers_test_executable(beers-test-user-heur TestUserHeuristics.cpp THREADS)
 function(add_beers_user_heur CASE INSTANCE)
   beers_test(NAME beers_user_heur_${CASE}

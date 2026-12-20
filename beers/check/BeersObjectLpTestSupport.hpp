@@ -29,8 +29,8 @@ namespace {
 // The entry a test LP solves through (BeersObjectLp::setRunEntry).
 enum class BeersTestEntry { kRun = 0, kOptimizeLp };
 
-// The raw recipe LpThreads::kSerial stands for on the solver object (the
-// former runAuxiliary): `threads` fitted to the calling thread's scheduler,
+// The raw recipe LpThreads::kSerial stands for on the solver object:
+// `threads` fitted to the calling thread's scheduler,
 // no intra-solve parallelism, then Highs::run().
 HighsStatus rawSerialRun(Highs& h) {
   h.setOptionValue("threads", beers::bnb::auxiliarySolveThreads());

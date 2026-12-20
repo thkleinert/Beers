@@ -2,10 +2,10 @@
 /// @file
 /// @brief  A HiGHS search limit (mip_max_nodes, mip_max_improving_sols) ends
 ///         a solve as a limit with its bounds, through the Solver API and the
-///         command line (issue #136: both used to report "Numerical
-///         trouble", exit 4, incumbent inf and bound -inf).  A stop on
-///         objective_target is reported as "Objective target reached", exit
-///         9, with its bounds (issue #156: the same numerical trouble).
+///         command line, not as "Numerical trouble", exit 4, incumbent inf
+///         and bound -inf (issue #136).  A stop on objective_target is
+///         reported as "Objective target reached", exit 9, with its bounds
+///         (issue #156).
 ///
 ///         beers-test-search-limits <beers binary> <instance> <optimum>
 ///                                  <target> [mip-lp]

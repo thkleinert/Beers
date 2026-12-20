@@ -1,7 +1,7 @@
 // Two presolve loops stop at the time limit (issue #131).  Presolver reads
 // the clock in checkLimits only once per 1024 reductions, so a loop whose
-// iterations are long but reduce nothing ran on past the limit.  Each loop
-// now asks Presolver::checkLoopTimeLimit, which at the limit writes the
+// iterations are long but reduce nothing would run on past the limit.  Each
+// loop therefore asks Presolver::checkLoopTimeLimit, which at the limit writes the
 // dev-level line "Presolve stopped at the time limit in <loop>".
 //
 // Part "columns": the column loops that call colPresolve (singletonCol).
@@ -37,10 +37,10 @@
 // w_k are gone" shows that the finished rows' fixings reach the presolved
 // model.  Presolve makes no reduction before the enumeration, so the
 // reduction count is 0 when finaliseProbing applies them, a multiple of
-// 1024: checkLimits reads the clock there, and before issue #153 it stopped
-// the fixing loop after its first column (an x), so no w_k was fixed.
-// After a time-limit stop finaliseProbing now applies everything without
-// reading the clock again.
+// 1024: checkLimits reads the clock there, and a stop at that read would
+// end the fixing loop after its first column (an x), with no w_k fixed
+// (issue #153).  After a time-limit stop finaliseProbing applies everything
+// without reading the clock again.
 //
 // What each assertion guards:
 // - the log has the stop line of the loop under test: the stop came from
@@ -61,9 +61,9 @@
 // smaller in a Debug build (NDEBUG not defined), with the same limits and
 // bounds; the Debug enumeration model is small enough that a few rows
 // finish within the limit, which the dropped-row check needs.  Measured on
-// the reference machine, an i7-11700K (2026-11-27, with other jobs on it, so
+// the reference machine, an i7-11700K (with other jobs on it, so
 // coarse); "unchecked" is the wall time of the run() solve against a
-// library whose check of the loop is disabled, or main's library (without
+// library whose check of the loop is disabled (without
 // the check the next step after the loop stops the solve: for the
 // enumeration that is after one call, which works through all its rows);
 // "(n rows)" is the number of enumeration rows finished at the stop:

@@ -38,7 +38,7 @@ published; each run's banner must say so (assert_padm_node_freq).
            five correlated knapsack rows over a follower without rows,
            which the bilevel presolve resolves; the root heuristics are
            off (root PADM would solve the leader problem at the root).  Under -r mip-lp a leader with
-           integer columns gets the node heuristics since issue #104, so
+           integer columns gets the node heuristics (issue #104), so
            the hook is installed.  The loop ramps its workers at once.
 
 Each mode has a -j 1 control: node calls, and nothing deferred.
@@ -121,8 +121,8 @@ if mode == "async":
     pauses = re.search(r"^\[async-tree\] .* pauses=(\d+)", out2, re.M)
     assert pauses and int(pauses.group(1)) >= 1, out2
     # A pause after the ramp replays a full queue (observed: 32-64 replayed
-    # over 3-5 syncs, 24 serial calls; before the fix the -j 2 run made only
-    # the serial phase's calls and printed no [node-hook] line).
+    # over 3-5 syncs, 24 serial calls; without the replay the -j 2 run makes
+    # only the serial phase's calls and prints no [node-hook] line).
     assert d["replayed"] >= CAP, d
     print(f"async: -j 1 {calls(out1)} node calls; -j 2 {calls(out2)} node "
           f"calls, {pauses.group(1)} pauses, {d}")

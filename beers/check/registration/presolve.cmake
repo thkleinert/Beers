@@ -27,11 +27,11 @@ beers_instance_test(beers_synth_intbound_fbbt_lplp
 
 # Dual reductions after the last complementarity pair is released (issue
 # #367).  Presolve resolves every pair of these small binary-leader
-# instances, which opens the dual reductions; the implied row-dual bounds
-# recorded before a complementarity pin fixed y0 = 0 (_inf) made y4 look
-# weakly dominated, and fixing it at 0 emptied the row 3 y0 + 5 y2 +
-# 3 y4 = 4: Presolve reported Infeasible.  On _opt the same stale bounds cut
-# off the optimum and the run ended Optimal at 60.33.  The optima are the
+# instances, which opens the dual reductions.  The implied row-dual bounds
+# recorded before a complementarity pin fixed y0 = 0 (_inf) are stale: used,
+# they make y4 look weakly dominated, and fixing it at 0 empties the row
+# 3 y0 + 5 y2 + 3 y4 = 4, so Presolve reports Infeasible.  On _opt the same
+# stale bounds cut off the optimum (Optimal at 60.33).  The optima are the
 # brute-force values (leader enumeration, follower LP, optimistic leader
 # LP); presolve off gives the same values under both relaxations.
 foreach(_relax miplp lplp)
@@ -378,9 +378,9 @@ beers_instance_test(beers_synth_dualfix_inf "synthetic/synth_dualfix_inf" 30
 
 # SD link-gate C1/C2 coverage: the one link is covered ONLY by the compl-
 # substituted family C1 (open C_p x box, closed D_p y box, finite lambda
-# corner), so the classic-only gate discards the whole -R block while the
-# default gate keeps it.  The gate is the ROOT one (SdRootAggregate;
-# the build-time gate is deleted).  The default arm exercises it AND the
+# corner), so the classic-only gate discards the whole root SD aggregation
+# block while the default gate keeps it.  The gate is the ROOT one
+# (SdRootAggregate).  The default arm exercises it AND the
 # builder's C1 emission; the _classicgate arm (BEERS_SD_GATE_MIX=0) exercises
 # the root's "skipped: link N has no overestimator" path.  BOTH must return
 # 2.0 -- i.e. the C1 acceptance changes no optimum.  (Derivation:
@@ -396,8 +396,8 @@ beers_instance_test(beers_synth_gatemix_classicgate "synthetic/synth_gatemix" 30
 # cuts must fire.  _attract, _forced and _lb each put an idle column into
 # the budget row that takes budget from the gates at a follower optimum
 # (positive follower weight, forced up by a leader-coupled follower row,
-# lower bound 1).  The detector must refuse those rows; before the fix each
-# run returned a wrong Optimal (1, 1, 3 against 0, 0, 1), and the --forbid
+# lower bound 1).  The detector must refuse those rows; accepting them
+# gives a wrong Optimal (1, 1, 3 against 0, 0, 1), and the --forbid
 # keeps a refused structure from passing through the cuts again.
 beers_instance_test(beers_synth_gatebud_clean "synthetic/synth_gatebud_clean" 30
   --require-optimal --solver-arg=-V
@@ -437,9 +437,9 @@ beers_test(
   NAME beers_unit_ll_presolve_forced
   COMMAND beers-test-ll-presolve "${BEERS_INSTANCE_ROOT}/synthetic/synth_forced"
 )
-# The dual block C3 used to tighten in the front end: no front-end writer
-# commits lambda_R1's ub (the FBBT is Presolver's now) or clamps the
-# fixed-side mu (fast0507 wrong-infeasible bug class); elastic gated off.
+# The dual block C3 tightens in Presolver: no front-end writer commits
+# lambda_R1's ub or clamps the fixed-side mu (fast0507 wrong-infeasible
+# bug class); elastic gated off.
 beers_test(
   NAME beers_unit_ll_presolve_c3
   COMMAND beers-test-ll-presolve "${BEERS_INSTANCE_ROOT}/synthetic/synth_c3"

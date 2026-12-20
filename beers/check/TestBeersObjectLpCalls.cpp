@@ -1038,7 +1038,7 @@ TEST_CASE("LpIfaceTableau", "[lp_iface]") {
       REQUIRE(column.dim == num_row);
       for (HighsInt i = 0; i < num_row; i++)
         REQUIRE(std::fabs(column.array[i] - (i == p ? 1.0 : 0.0)) < 1e-9);
-      // Bitwise the raw indexed getReducedColumn, in its order (stage 4b).
+      // Bitwise the raw indexed getReducedColumn, in its order.
       std::vector<double> raw_column(num_row);
       std::vector<HighsInt> raw_column_index(num_row);
       HighsInt raw_column_nz = -1;
@@ -1516,8 +1516,8 @@ TEST_CASE("LpIfaceMethodLimits", "[lp_iface]") {
   }
   // Barrier with crossover under a work limit: not refused, and bitwise the
   // raw recipe -- IPX with a tick clamp callback that only the simplex
-  // clean-up after crossover polls (the dual-vertex search's IPM dual start,
-  // stage 4b).  A clamp of one tick stops a clean-up that does any work:
+  // clean-up after crossover polls (the dual-vertex search's IPM dual start).
+  // A clamp of one tick stops a clean-up that does any work:
   // adlittle needs none, gas11's takes hundreds of simplex iterations.
   int clamped = 0;
   for (int pass = 0; pass < 4; pass++) {

@@ -184,7 +184,7 @@ void scenarios() {
     compare(kernel,reference,"recover from sticky time limit");
   }
 }
-// ---- engine `sparse` (Beers LP, M3) --------------------------------------
+// ---- engine `sparse` (Beers LP) ------------------------------------------
 // Outcomes that prune the same node: Cutoff, Infeasible, Optimal above cutoff.
 bool pruned(const LpSolveResult& r,double cutoff) {
   return r.status==LpStatus::kObjectiveCutoff || r.status==LpStatus::kInfeasible ||
@@ -380,7 +380,7 @@ void sparseScenarios() {
     check(kernel.nodeStats().hit_tag==tags+1,"tagged checkpoint hit");
     compareSparse(kernel,reference,"sparse restored parent");
     check(std::abs(kernel.objectiveValue()-parent)<1e-9*(1+std::abs(parent)),"restored parent objective");
-    // M4e: the restore replays the edits since the parent's epoch from the
+    // The restore replays the edits since the parent's epoch from the
     // edit history instead of a full diff.
     // (a parent whose state is a shared base after zero-pivot solves has no
     // epoch: full diff).
@@ -561,7 +561,7 @@ void sparseRandomSequences() {
   }
 }
 
-// Shared checkpoints (M4): states reached by zero-pivot solves share their
+// Shared checkpoints: states reached by zero-pivot solves share their
 // base checkpoint instead of copying it; restoring such a state (its tag)
 // diffs the requested bounds against the base.  Chains of small bound
 // edits with a getBasis after every solve and restores of random earlier
@@ -608,13 +608,13 @@ void sparseSharedSnapshots() {
   check(shared>0,"zero-pivot states shared their base checkpoint");
 }
 
-// Deterministic work clock (M4f): engine solves charge the engine's own
+// Deterministic work clock: engine solves charge the engine's own
 // iteration solve work (BasisFactor::iterationWork, in native tick units),
 // so effort() grows with every pivoting engine solve and stays comparable
-// to native's ticks on the same sequence (the M4 per-iteration native rate
+// to native's ticks on the same sequence (a flat per-iteration native rate
 // charged neos-1337307 ~35x less).  The band is loose on purpose: a small
 // LP does not calibrate anything, it only catches a clock that stands still
-// or is off by orders of magnitude.  Also checks the M4 rate mode knob.
+// or is off by orders of magnitude.
 void sparseWorkCharge() {
   std::mt19937 rng(20261019);
   const int rows=40, cols=120;
@@ -662,7 +662,7 @@ void sparseWorkCharge() {
         "sparse_ticks reports the charged engine work, part of the clock");
 }
 
-// Checkpoint cache policy (M4d): the root checkpoint (first of its
+// Checkpoint cache policy: the root checkpoint (first of its
 // generation) and a checkpoint requested twice survive hundreds of younger
 // records nobody requests (the lambda-probe pattern that evicted the root
 // on OR5x500).  Every answer is checked against native.
@@ -703,7 +703,7 @@ void sparseCacheTiers() {
   check(s.hit_tag==tag+2 && s.cold_restores==cold,"root and hot checkpoints protected");
 }
 
-// Plunge tier (M4d): the first record after a far restore (a checkpoint
+// Plunge tier: the first record after a far restore (a checkpoint
 // more than 64 records old, or a cold start) is the plunge start the tree
 // reinstalls when the plunge ends; it survives a 200-record dive.
 // Answers checked against native.
@@ -1111,8 +1111,7 @@ void denseSequence(int rows,int repetitions,bool benchmark) {
 // l1 + l2 - l3 = 1, l2 - l4 = 0 (feastol-widened, as the cleanup builds
 // them), l >= 0, l3 <= 5.  The start basis (l2, l4 basic) is min-gap optimal
 // at the lambda-heavy vertex (0, 1, 0, 1) of the face l1 + l2 = 1, l3 = 0;
-// the lane answers it and keeps that vertex (the minimum-mass second
-// stage that moved it to (1, 0, 0, 0) is in Removed options).
+// the lane answers it and keeps that vertex.
 void cleanupStartVertex() {
   BeersLpKernel b;
   b.enableNodeLp(true);

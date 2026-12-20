@@ -9,16 +9,16 @@ must say so (assert_padm_node_freq).
 
 Mode `budget`: the work budget binds inside an LP block solve, not only
 between solves: at 1x the remaining budget, with or without an incumbent
-(the heuristic ledger's grant; the safety factor 5 for a run without one is
-gone since issue #461).  A tiny policy rate (BEERS_TICKS_PER_SEC) makes every node-PADM
+(the heuristic ledger's grant, with no safety factor for a run without
+one).  A tiny policy rate (BEERS_TICKS_PER_SEC) makes every node-PADM
 budget far smaller than the first block solve on neos-1337307_0_100:
 unclamped, that solve overshoots it 17-40x; the clamp stops it within one
 simplex iteration or refactorization of the cap.
 
 Mode `load`: at the default policy rate a node-PADM 1st block on
 neos-1337307_0_100 refactorizes every few iterations, so its update ticks
-alone stay far below its budget and the per-call wall cap used to end it:
-how much work it did depended on machine speed and load.  Counting the
+alone stay far below its budget, and a per-call wall cap would end it, with
+the work done depending on machine speed and load.  Counting the
 INVERT work makes the tick budget end it.  Two runs, one with every core
 busy, must agree on every node-PADM run's work (budget digits excepted,
 docs/determinism.md) and on the final tree.
@@ -44,12 +44,12 @@ docs/measured_negatives.md.)
 
 Mode `root`: the serial root PADM (padm-root, padm-alt) tick-clamps every
 LP block solve at 1x the remaining budget under BEERS_DETERMINISTIC, and a
-stalled run stops at the penalty stall (until 2026-11-16 it jumped to
-the maximum penalty; the stop now also covers runs holding a point, which
-this instance's root runs do not).  On neos-1337307_0_100 seed 1 (Linux
-x86-64) the 1st block re-solve after that jump stalled in a possibly-singular-basis
-refactorization loop; unclamped it ran to the -t deadline (12x its 15 s
-pool in work), clamped it spent the whole budget for no point.  At the
+stalled run stops at the penalty stall (also a run holding a point, which
+this instance's root runs do not).  A jump to the maximum penalty instead
+puts the 1st block re-solve on neos-1337307_0_100 seed 1 (Linux x86-64)
+into a possibly-singular-basis refactorization loop; unclamped it runs to
+the -t deadline (12x its 15 s pool in work), clamped it spends the whole
+budget for no point.  At the
 default rate every root run must end within one block-solve step of its
 tick limit, the stalled attempt must stop on the stall well below it
 (neos-1337307_0_100 seed 1, standard backend), and the alternate-seed
@@ -154,9 +154,8 @@ def clamp_step(s):
     # full PRICE of computeDual (every entry and column) and computePrimal,
     # twice for the rebuild after the interrupt.  The iteration is the
     # larger of the solve's mean and the largest step the interrupt
-    # callback saw: the untuned simplex's per-iteration work is lumpier
-    # than the former tuned kernels', so the last step before the
-    # interrupt can exceed the mean.  An engine-answered solve stops at the
+    # callback saw: the simplex's per-iteration work is lumpy, so the last
+    # step before the interrupt can exceed the mean.  An engine-answered solve stops at the
     # first iteration that starts with its limit spent (Request::workLimit),
     # so its last iteration can pass the clamp by its own charge: the
     # largest one-iteration charge the engine measured (engine_max_step).

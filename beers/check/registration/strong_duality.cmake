@@ -9,9 +9,8 @@
 
 # ---------------------------------------------------------------------------
 # Strong-duality (SD) bounding work: bilevel_sd_exact_row
-# (the lazy SD separator and its switch were deleted 2026-09.  NOTE: these
-# _sdoff arms only switch off bilevel_sd_exact_row; the -R root aggregation
-# is controlled separately by bilevel_sd_root_block.)
+# (NOTE: these _sdoff arms only switch off bilevel_sd_exact_row; the root
+# SD aggregation is controlled separately by bilevel_sd_root_block.)
 # (beers/core/dual_bound_provider.h's DualBoundProvider
 # interface, wired into KktModel::enable_sd_exact_mode through
 # the LambdaBoundOracle). Both flags run through the
@@ -20,9 +19,9 @@
 
 # Unit test: strong duality (primal==dual) + M-validity, on two real
 # gated-network instances VENDORED under instances/ (proven optima in
-# reference_optima.txt) so the regression net is unconditional -- an
-# external-checkout dependency silently skipped them before.
-# (history: docs/sd_capacity_bound.md)
+# reference_optima.txt) so the regression net does not depend on an
+# external checkout.
+# (details: docs/sd_capacity_bound.md, "Why the SD-bound test instances")
 set(BEERS_INTERFIRE_DIR "${BEERS_INSTANCE_ROOT}/benchmark-network-interdiction")
 
 beers_test_executable(beers-test-sd-bound TestSdBound.cpp)
@@ -143,8 +142,8 @@ beers_instance_test(beers_tree25_lplp_sd_exact_implied_binary_no_closed_form
   --require "^Detected implied-binary leader with bounded follower duals: adding the exact strong-duality rows [(]24 linking vars, 24 products, complementarity kept[)]$")
 
 # The reachability bound without network coverage, binarity from the
-# declared types (-r mip-lp).  Two instances of the second review of
-# PR #370 (generator gen6.py, seeds 206 and 375): a gated network whose
+# declared types (-r mip-lp).  Two generated instances of a brute-force
+# panel (seeds 206 and 375): a gated network whose
 # capped nodes include arc tails, plus a follower block OUTSIDE the
 # network (a column z_1 with follower objective, rows with leader entries
 # and rhs != 0) and leader objective terms on y, so the network is not
@@ -262,16 +261,14 @@ beers_instance_test(beers_synth_sdcover_free_miplp_sd_exact_capacity_links
   --solver-arg=-V
   --require "^[[]sd-capbound-lazy[]] published 3 links")
 
-# The exact rows next to the pairs on the structural class, where the
-# pair-free form used to run the barrier loop: rndgraph-50_1-3-3_002
+# The exact rows next to the pairs on the structural class:
+# rndgraph-50_1-3-3_002
 # (implied binarity, reachability bound, 49 capacity links, optimum 9).
 #   _j2       two workers run the asynchronous tree, with the lazy
 #             capacity cuts.  Some runs restart, some do not (the trigger
 #             depends on worker timing); the optimum must hold either way.
-#   _restart  one thread at seed 0 restarts once from the tree (seed 2
-#             until PADM's MIP first blocks lost their sub-MIPs, probing
-#             and enumeration, issue #104; seeds 0, 8 and 9 restart and
-#             separate after it now), so the capacity links and the product columns
+#   _restart  one thread at seed 0 restarts once from the tree (so do
+#             seeds 8 and 9), so the capacity links and the product columns
 #             go through the restart presolve's column remap.  The run
 #             must separate capacity cuts AFTER the restart:
 #             BEERS_SD_CAPBOUND_DEBUG prints the remap of the links per
@@ -350,8 +347,8 @@ beers_instance_test(beers_general20-20-10-20-20-4_miplp_sd_exact_declared_binary
 # without leader entries (a free dual next to the exact rows).  The
 # reference optima -15.5 and -14 are independent of the solver: brute
 # force over the binary leader points, a follower LP and a leader LP on
-# the follower-optimal face per point (scipy linprog; generator and
-# enumeration of the PR #332 review, seeds 0 and 24).  The _off controls
+# the follower-optimal face per point (scipy linprog; generated instances,
+# seeds 0 and 24).  The _off controls
 # reach the same values through the pair tree.
 # synth_sd_exact_general_int is mixed_b with the box of the linking
 # column x0 widened to [0, 2]: an integer linking column that is not
@@ -392,12 +389,10 @@ beers_instance_test(beers_interdiction45-3_miplp_sd_exact_declared_binary_j2
 # so the guard is active and says so.  The optimum is 13.
 # Control: the same instance with bilevel_sd_capacity_bounds=off publishes
 # no links, so the guard stays off.
-# (While the exact row replaced the pairs, the two runs also differed in
-# the presolved size and in symmetry detection.  With the pairs next to
-# the rows the complementarity ban already switches the same reductions
-# and symmetry detection off, so both runs presolve to 152 rows / 222
-# cols and neither finds generators; the guard line is what is left to
-# tell them apart.)
+# (With the pairs next to the rows the complementarity ban already
+# switches the same reductions and symmetry detection off, so both runs
+# presolve to 152 rows / 222 cols and neither finds generators; the guard
+# line is what tells them apart.)
 beers_instance_test(beers_sd_capacity_guard_tree25
   "benchmark-network-interdiction/tree-25_1-3-3_001" 60
   --threads 1 --solver-arg=-V
@@ -411,9 +406,9 @@ beers_instance_test(beers_sd_capacity_guard_tree25_nolinks
   --expect-exit 0
   --require "(?s)Status +Optimal$. +Primal bound +13$."
   --forbid  "sd-capbound-guard")
-# An effect of the guard on the presolved size: synth_sd_capguard (gated
-# network g0023 of the PR #370 brute-force panel, generator gen2.py seed
-# 23; brute-force optimum 1 over the binary leader points) presolves to
+# An effect of the guard on the presolved size: synth_sd_capguard (the
+# generated gated network g0023 of a brute-force panel; brute-force
+# optimum 1 over the binary leader points) presolves to
 # 23 rows / 43 cols with the guard and to 22 rows / 41 cols without the
 # links (bilevel_sd_capacity_bounds=off), same optimum.
 beers_instance_test(beers_synth_sd_capguard_lplp_guard_on
@@ -451,9 +446,9 @@ beers_instance_test(beers_synth_sd_capguard_lplp_c5_runs
   --require "^[[]c5-timing[]] redundancy [0-9.]+s [(][1-9][0-9]* calls"
   ENVIRONMENT "BEERS_PRESOLVE_TIMING=1")
 # The same guard in a restart presolve, where C5 would release a pair:
-# synth_sd_capguard_c5 (gated network of the issue #417 brute-force panel,
-# generator gen7.py seed 448, gen2.py's network plus a decoupled follower
-# side block; brute-force optimum 1.5) restarts once under mip-lp, and the
+# synth_sd_capguard_c5 (a generated gated network of the issue #417
+# brute-force panel plus a decoupled follower side block; brute-force
+# optimum 1.5) restarts once under mip-lp, and the
 # restart presolve of the build without the C5 guard released one pair
 # next to the capacity links.  Guarded, no presolve report shows a C5
 # call (so none a release; the build without the guard reports 8 calls in
@@ -487,9 +482,9 @@ beers_instance_test(beers_synth_sd_capguard_c5_miplp_runs
 # lb02104, under -r mip-lp with the literature preset): the family-3
 # corner keeps a 4.4e-16 coefficient whose drop it cannot pay for over
 # the column's box, so the delivery refuses the row instead of letting
-# addRow drop the coefficient (sdRootDeliverRow).  Before, addRow dropped
-# it, the row landed uncounted, and the stock restart that follows the
-# root PADM incumbent threw in its presolve (vector::_M_default_append).
+# addRow drop the coefficient (sdRootDeliverRow).  A row that addRow
+# trims lands uncounted, and the stock restart that follows the root PADM
+# incumbent then throws in its presolve (vector::_M_default_append).
 # The run must restart and prove the reference optimum 67/5.
 beers_instance_test(beers_synth_sd_rowwise_lb02104_miplp_literature_tiny_coefficient
   "synthetic/synth_sd_rowwise_lb02104" 30
@@ -498,14 +493,14 @@ beers_instance_test(beers_synth_sd_rowwise_lb02104_miplp_literature_tiny_coeffic
   --require "REFUSED an SD corner row [(]family 3, 4 nonzeros[)]: a coefficient below the delivery threshold"
   --require "inactive integer columns, restarting")
 
-# Brute force (brief Section 6, test 2): small hand-built synthetic
+# Brute force: small hand-built synthetic
 # instance (n<=15), enumerate every binary leader assignment, and check
 # the real B&C solver (both sd_cut and the exact bilevel_sd_exact_row row)
 # reproduces the enumerated optimum. Soundness guard
 # only -- baseline already solves this instance at 0 nodes, so it cannot
 # show the feature helping; see TestSdBruteForce.cpp's SCOPE note and the
 # instance derivation.
-# Cut-validity acceptance test (review backlog par.8's top item): construct
+# Cut-validity acceptance test: construct
 # verified bilevel-feasible points of the KKT model, run the solver with
 # the per-cut checker (BEERS_COMPL_CUT_CHECK_SOL) armed on each, assert
 # cuts were generated (vacuity guard via the checker's own tally) and none
@@ -617,10 +612,10 @@ beers_test(
 # mentioning a leader variable, so setup_sd_aggregate_root_template
 # installs a template with a full base form and ZERO links -- the
 # degenerate-linear delivery branch of SdRootAggregate, which no
-# curated instance reaches.  That branch used to set its one-shot latch and
-# log a successful append without checking addRow's return, while being fed
-# an UNMAPPED (original-KKT-space) template, because remapSdTemplate was
-# gated on the template having links.  The test asserts the claim matches
+# curated instance reaches.  The branch must check addRow's return before
+# it sets its one-shot latch and logs a successful append, and it must be
+# fed the remapped template (remapSdTemplate runs for a template without
+# links as well), not an UNMAPPED (original-KKT-space) one.  The test asserts the claim matches
 # the model: rows(append on) == rows(append off) + rows claimed.
 beers_test_executable(beers-test-sd-rootagg-delivery TestSdRootAggDelivery.cpp
   NO_LIBRARY)

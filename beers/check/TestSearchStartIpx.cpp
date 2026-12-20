@@ -3,9 +3,9 @@
 //
 // Part 1 (#3135): issue-3118.  Presolve calls min x + y, x + 1e10 y = 1,
 // 1e10 x + y = 1, x, y binary infeasible, but the start x = y = 1e-10 is
-// feasible within the tolerances.  The solve ended Optimal with the
-// objective 2e-10 but a dual bound of -inf and an infinite gap; the start
-// now becomes the incumbent and the gap closes at it.
+// feasible within the tolerances.  The start becomes the incumbent and the
+// gap closes at it, not an Optimal end with the objective 2e-10 but a dual
+// bound of -inf and an infinite gap.
 //
 // Part 2 (#3523): issue-3510.  The objective of a MIP start is taken from
 // the incumbent in the presolved model; with the start (1, 1, 0) on the

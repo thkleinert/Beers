@@ -155,7 +155,7 @@ struct FreshCompare {
 // A nonbasic variable (column or row activity) whose dual is wrong-signed
 // within the 1e-7 tolerance on a side without a bound: an Optimal answer
 // that is KKT-clean at 1e-7 may then lie arbitrarily far above the true
-// optimum (the M9 fuzz found y = 5.6e-10 on a row whose activity can move by
+// optimum (a fuzz run found y = 5.6e-10 on a row whose activity can move by
 // 7e9: a 2% objective gap; native and a fresh seed find the lower point).
 // A dual-tolerance property of the base engine, not of row events.
 bool subTolUnboundedWrongSign(const LpModel& md, const DualSimplex& ds) {
@@ -330,7 +330,8 @@ struct RowEventStats {
   int weightChecks = 0, activityChecks = 0;
 };
 
-// G5 tests 1-5 on one random LP in one eta mode.
+// The row-event sequence on one random LP in one eta mode: appends,
+// deletes, bitwise truncation, ghost checkpoints and reconciling restores.
 void rowEventTrial(std::mt19937& rng, const EtaConfig& cfg, const std::string& tag, RandomStats& st,
                    FreshCompare& fc, RowEventStats& rs) {
   std::uniform_real_distribution<double> U(0, 1);
@@ -475,7 +476,7 @@ void rowEventTrial(std::mt19937& rng, const EtaConfig& cfg, const std::string& t
   }
 }
 
-// G5 test 6: random interleavings of appends, deletes (basic and active),
+// Random interleavings of appends, deletes (basic and active),
 // bound edits, checkpoints, restores (same and foreign row sets) and
 // refactors; every solve is certified and compared with a fresh seed.
 void rowEventFuzzTrial(std::mt19937& rng, const EtaConfig& cfg, const std::string& tag, RandomStats& st,
@@ -486,9 +487,9 @@ void rowEventFuzzTrial(std::mt19937& rng, const EtaConfig& cfg, const std::strin
   RowModel M{R.A, R.md};
   DualSimplex ds;
   loadWithConfig(ds, M.md, cfg);
-  // Compaction refactors after deletes (G2 trigger) in 30% of the trials
-  // (BEERS_TEST_LP_ROW_NO_GHOST_DRAW: none, and the random sequence of the runs
-  // before the trigger existed).
+  // Compaction refactors after deletes (the ghost-row trigger) in 30% of the trials
+  // (BEERS_TEST_LP_ROW_NO_GHOST_DRAW: none, and the random sequence without
+  // this draw).
   static const bool noDraw = std::getenv("BEERS_TEST_LP_ROW_NO_GHOST_DRAW") != nullptr;
   if (!noDraw && U(rng) < 0.3) ds.testHooks().overrides.ghostRefactorMin = 0;
   Request req;

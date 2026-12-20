@@ -27,10 +27,10 @@
  * asynchronous tree's workers at each pass of their loop at two or more.
  *
  * No memory is allocated: the verdict does not depend on how fast, or
- * whether, the machine makes a large block resident (an earlier version
- * touched 1 GB and wrote its report afterwards; on a slow runner the floor
- * saw the block half touched, the solve stopped and exited, and the report
- * was never written).  At exit the helper appends "reads below <n> held <m>",
+ * whether, the machine makes a large block resident (a helper that touches
+ * 1 GB and writes its report afterwards lets the floor see the block half
+ * touched on a slow runner, so the solve stops and exits before the report
+ * is written).  At exit the helper appends "reads below <n> held <m>",
  * the number of statm opens it answered with each value.
  *
  * It sees the line through the output functions the library calls: fwrite,

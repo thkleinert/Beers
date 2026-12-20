@@ -1,13 +1,13 @@
 // Tiny coefficients on big domains in the LP aggregator (upstream HiGHS
 // #3507, with the termIsZero rule of #3223).
 //
-// HighsLpAggregator dropped aggregated column coefficients at or below
-// small_matrix_value without accounting for their contribution
-// |coefficient| * bound to the aggregated row, so cuts built from the
-// aggregation could be invalid.  On issue-3478.lp (tolls.lp of upstream
-// issue 3478, optimum -6254.734457) the solver returned "Optimal" with
-// -6016.354106 under both simplex solvers.  A term is now dropped only when
-// it is negligible over the column's global domain.
+// HighsLpAggregator drops an aggregated column coefficient only when it is
+// negligible over the column's global domain.  Dropping coefficients at or
+// below small_matrix_value without accounting for their contribution
+// |coefficient| * bound to the aggregated row makes cuts built from the
+// aggregation invalid: on issue-3478.lp (tolls.lp of upstream issue 3478,
+// optimum -6254.734457) the solver then returns "Optimal" with
+// -6016.354106 under both simplex solvers.
 #include <cmath>
 #include <string>
 
