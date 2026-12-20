@@ -246,15 +246,14 @@ bool BranchAndBoundData::hasViolatedComplementarityPair(
   if ((HighsInt)sol.row_value.size() == lp_num_row) {
     for (const auto& pair : row_pairs) {
       if (pair.first < 0 || pair.first >= lp_num_row) continue;
-      // A NaN dual counts as positive here; complBothSidesPositive does not.
-      if (sol.col_value[pair.second] <= feastol) continue;
       // row residual from the pair's stored reference bound (a row pinned
       // active by branching has its activity forced there, so res ~ 0 --
       // the verdict a bound-structure reading gives via its nearest-side
       // arm)
       const double act = sol.row_value[pair.first];
       const double res = complPairResidual(pair.at_upper, pair.bound_val, act);
-      if (res > feastol) return true;
+      if (complBothSidesPositive(res, sol.col_value[pair.second], feastol))
+        return true;
     }
   }
   return false;

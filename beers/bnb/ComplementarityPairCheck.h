@@ -91,8 +91,9 @@ inline bool complPairBranchable(double value, double bound, bool at_upper,
 
 // Both sides of the pair are positive beyond tol: residual > tol and
 // dual > tol.  The separation trigger on an LP solution
-// (hasViolatedComplementarityPair), signed, so a side on the wrong side of
-// zero does not count.
+// (hasViolatedComplementarityPair) and the pairs the complementarity cuts
+// separate (ComplementarityCuts::collectViolatedPairs), signed, so a side
+// on the wrong side of zero does not count.
 inline bool complBothSidesPositive(double residual, double dual, double tol) {
   return residual > tol && dual > tol;
 }
