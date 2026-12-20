@@ -18,7 +18,7 @@ library, with workers of their own.
 
 bilevel_dual_cleanup is on by default. Measured on the benchmark set
 (-t 300, -j 1) against the same binary with the flag off, it loses no
-instance and cuts the summed node count of the search trees by 63 %. Eight
+instance and cuts the search trees substantially. Eight
 instances gain, every one of them a 300 s timeout turned into a proof:
 bab2_0_100, bab6_0_100, ex10_0_100, ex10_50_50, lseu-0.900000,
 mod010-0.500000, nursesched-sprint02_0_100 and satellites2-40_0_100.

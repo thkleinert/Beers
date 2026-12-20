@@ -1295,7 +1295,7 @@ Both numbers are measured on the probe-heavy subset, where every instance
 runs a probe pass.  Roughly half the curated 434 never does (see the family
 note in `solver_options.md`), so the aggregate effect is expected to be
 much smaller -- exactly as the recommended configuration itself diluted from
-a 0.68 probe ratio to a flat 352 = 352.
+a 0.68 probe ratio to no change in solved instances on the whole set.
 
 ### The scan the probe runs
 

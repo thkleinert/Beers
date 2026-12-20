@@ -449,10 +449,10 @@ limitations become load-bearing and must be finished first:
   pins the victim side; the row-pin path exists, the dual-side pin
   gains a row case.
 - **Heuristics**: the stock primal heuristics do not run on a pair model
-  (`BranchAndBoundData::stockHeuristicsApply`; feasibility jump in
-  `BranchAndBound::runRootRestartPhase`) except under the exact
-  strong-duality rows, where they do not read the pairs; so nothing to do
-  there. The wrapper-side rounding/PADM heuristics consume the
+  except under the exact strong-duality rows, where they do not read the
+  pairs (`BranchAndBoundData::stockHeuristicsApply`); feasibility jump is
+  off on every pair model (`BranchAndBound::runRootRestartPhase`); so
+  nothing to do there. The wrapper-side rounding/PADM heuristics consume the
   reformulation's own original-space lists (`compl_col_pairs_` /
   `compl_row_pairs_`, read by `bilevel_rounding.h`), which this design
   leaves untouched (§2.4).
@@ -655,8 +655,7 @@ The pragmatic alternatives and what they cover:
   presolve infrastructure the fork already owns. The wrapper's LL presolve
   already matches CPLEX's redundant-SOS phase exactly (43,502 = 512+42,990 on
   sorrell3); the remaining 126,684 are precisely the aggregator's share.
-- **Do nothing**: hb already leads the corpus baseline (317 vs 286 solved,
-  `docs/perf_benchmarking_playbook.md`), and CPLEX's win rests on more than
+- **Do nothing**: hb already leads the corpus baseline, and CPLEX's win rests on more than
   aggregation (node throughput, dual reductions we must keep off).
 
 **Evidence that would justify NOT building expression pairs:**

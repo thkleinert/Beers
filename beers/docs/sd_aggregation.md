@@ -25,9 +25,7 @@ its optimum a closed-form test decides whether the aggregated row could add
 anything; only then is the extended formulation (EF) of the strong-duality
 condition — a throwaway SIDE LP, never the solved model — solved once, cold
 with its own LP presolve, and its dual-aggregated row appended.  Corners and
-aggregated row are permanent model rows.  Root aggregation was certified
-against aggregate-and-drop over three sweeps of the benchmark set, ahead on
-every metric, with an earlier root order than the one above.
+aggregated row are permanent model rows.
 
 Two other deliveries were measured and are not in the solver: the static
 block kept as model rows and columns (the `-R` block above), and
@@ -154,7 +152,8 @@ It also rests on a **contiguity** condition: deleting the block from
 of the model. Root aggregation never builds the block into `model_`.
 
 Root aggregation derives rows of the same content after presolve, and it
-is ahead of aggregate-and-drop over three sweeps of the benchmark set.
+is ahead of aggregate-and-drop on every metric over three sweeps of the
+benchmark set.
 
 ## Measured and rejected
 

@@ -706,8 +706,8 @@ Mechanisms: [beers_lp_design.md, sections 3-5](beers_lp_design.md#3-basis-repres
   multiplier mass without it, and the perturbation adds pivots). The
   report counts `native_starts` and `slack_starts`. On the benchmark set
   (300 s) the starts change 18 trees (16 general instances, air04-0.1 and
-  interKP-500-100-1-6) and no instance family's B&B time by more than
-  0.1 %.
+  interKP-500-100-1-6), and no instance family's B&B time grows by more
+  than 0.1 %.
 - **Edit log.** Bound edits fill a `DirtySet`, so a warm solve touches only
   the edited indices; a state reached by a restore takes the edits since its
   epoch from the edit history, else (older than the log, a native solve in
@@ -1654,8 +1654,8 @@ carries the cleanup hint and `kLpHintFaceLp`.
   no step answers declines as above, from the basis the last
   step reached. Measured with the first two steps alone (the other
   reasons declining at once) on the benchmark set at 300 s: the restarts
-  cut the declines from 1634 to 1083 of 17.5 M node LPs, change 22 trees
-  and no instance family's B&B time by more than 0.3 %.
+  cut the declines from 1634 to 1083 of 17.5 M node LPs, change 22 trees,
+  and no instance family's B&B time grows by more than 0.3 %.
   The restarts answered 734 solves (645 from the reached basis, 89 from
   the entry basis). Of the remaining declines 701 are drift (the mine
   instances), 245 unproven infeasibility, 144 pivot rejected and 10 dual
@@ -2364,6 +2364,12 @@ The `<class>` line repeats for every class with an offered request. The
 `not taken by rule`, `cold declines`, `heuristic ...`, `padm ...` and
 `engine simplex in solver objects` lines appear only when they have
 something to count; the others always.
+`cold declines` counts the cold route's declines by stage (`reduced`,
+`clean-up`, `direct`) and engine reason. `heuristic declines` counts the
+declines of the auxiliary classes by class and engine reason. `heuristic
+solves answered by a primal second attempt` gives, per auxiliary class, how
+many warm solves the dual path gave up on that the primal simplex then
+answered, out of those it tried again.
 
 Per class (`tree`, `probe`, `cleanup`, `face`, `root`, `mip`, `dive`,
 `cold`, and the auxiliary classes `dvs`, `completion`, `polish`, `padm

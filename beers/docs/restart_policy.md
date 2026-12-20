@@ -32,7 +32,7 @@ serial-tree only: in the asynchronous tree, its pre-phase and its pauses it
 measured mixed on six `-r lp-lp` instances (see measured_negatives.md), so a
 pure-pair model at `-j >= 2` never restarts.
 
-Why, measured on branch `pair-restart-eval` (`-j 1`, `-t 300`; wall times
+Why, measured with `-j 1`, `-t 300` (wall times
 were taken on a loaded box, node counts are deterministic and are the
 metric):
 
@@ -43,8 +43,9 @@ metric):
   Restarted solved instances: node sgeo(10) 0.938 (16 better,
   7 worse by >1.2x: OR10x500-0.50_6 x5.2, OR5x500-0.25_2 x4.9, air04-0.1 x1.8,
   lseu-0.9 x1.7, interKP-500 x1.2-1.26). Time-limit duals 4 better / 2 worse.
-  The blow-up measured on the August 2026 code (see "Restart
-  dose-response on pure pair models" below) does not occur, but root
+  The blow-up of "Restart dose-response on pure pair models" below
+  (measured with the stock triggers and the static SD block on) does not
+  occur, but root
   restarts do not pay: we usually already hold the optimum at the root, so
   a root rebuild has nothing new to work with.
 * **Stock tree trigger only (same subset):** fires on 3 of the 155
