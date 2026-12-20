@@ -629,8 +629,9 @@ class Presolver {
   // Named because the plain `isComplRow(row)` skip is NOT the same test and
   // is not interchangeable with it: this one still permits deletion once the
   // dual is fixed at 0, which is what keeps ordinary redundant-row removal
-  // working on solved pairs.  A row-deleting path with NEITHER test
-  // measured 31 model relaxations under -r mip-lp.  Use this
+  // working on solved pairs.  A row-deleting path guarded by neither test
+  // relaxes the model: guarding one removed 31 model relaxations under
+  // -r mip-lp.  Use this
   // predicate at any new site that removes a row, so "which deleting paths
   // are guarded?" is one grep rather than an audit.
   bool complDeletionRelaxesModel(HighsInt row) const {

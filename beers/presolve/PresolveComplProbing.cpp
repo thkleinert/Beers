@@ -589,7 +589,8 @@ Presolver::Result Presolver::complementarityProbing(HighsInt& numCommits) {
   // last commit) and stop once it exceeds a generous cap.  Truncating probing
   // is always sound -- it only forgoes optional tightenings -- and productive
   // instances reset the streak on every commit, so they are never truncated.
-  // (rationale + measurements: docs/internal/misc.md)
+  // (rationale + measurements: docs/internal/misc.md, "Complementarity-probing
+  // productivity budget")
   constexpr int64_t kMaxFruitlessPairs = 2000;
 
   // Shared two-sided probe skeleton of the column-pair and row-pair loops

@@ -895,7 +895,8 @@ bool Presolver::checkUpdateColImpliedBounds(HighsInt row, double* rowLower,
   // is tight, which need not hold at the true optimum.  Gating it here leaves
   // the honest row bounds in place; callers then derive implied column bounds
   // only from sides the primal actually guarantees.
-  // (exposure path + measurements: docs/internal/misc.md)
+  // (exposure path + measurements: docs/internal/misc.md, "Substituted
+  // row side: exposure path and measurement")
   const bool dual_implied_ok = !dualReductionsBanned();
   double myRowLower = (dual_implied_ok && isImpliedEquationAtUpper(row))
                           ? model->row_upper_[row]
@@ -4122,7 +4123,8 @@ Presolver::Result Presolver::rowPresolve(PostsolveStack& postsolve_stack,
   // unsound ("dual-implied bound tightening").  Gated on hasComplementarity()
   // rather than isComplRow(row): the argument rests on the LP optimum, so it
   // is invalid for ANY row of such a model, not only rows carrying a pair.
-  // (sibling-site catalog + measurements: docs/internal/misc.md)
+  // (sibling-site catalog + measurements: docs/internal/misc.md,
+  // "Implied-equation conversion: sibling sites and measurement")
   if (!isEquation(row) && !dualReductionsBanned()) {
     if (isImpliedEquationAtLower(row)) {
       // Convert to equality constraint (note that currently postsolve will not
@@ -7937,7 +7939,8 @@ void Presolver::removeRow(HighsInt row) {
   // Record WHY a complementarity row is being deleted, while the answer is
   // still knowable.  dropResolvedComplementarityPairs cannot re-derive it: it
   // runs after a batch of reductions, by which point the row's bounds no
-  // longer describe its state here.  (measurement: docs/internal/misc.md)
+  // longer describe its state here.  (measurement: docs/internal/misc.md,
+  // "removeRow deletion-verdict recording measurement")
   if (hasComplementarity() && isComplRow(row)) {
     if (complRowDeletedResolved.size() < static_cast<size_t>(model->num_row_))
       complRowDeletedResolved.resize(model->num_row_, 0);
@@ -9829,7 +9832,8 @@ HighsInt Presolver::debugGetCheckRow() const {
 // plain predicates (changeImplColLower/Upper refuse to record for members):
 // the exclusion is the soundness statement; the recording block is merely
 // why it costs nothing today.
-// (rationale + measurements: docs/internal/misc.md)
+// (rationale + measurements: docs/internal/misc.md, "Dual-redundancy guard
+// history: implied bounds on members")
 bool Presolver::isLowerImpliedForDual(HighsInt col) const {
   if (hasComplementarity() && isComplMember(col))
     return model->col_lower_[col] == -kHighsInf;
