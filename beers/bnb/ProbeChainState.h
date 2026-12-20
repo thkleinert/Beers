@@ -8,7 +8,7 @@
 /**@file beers/bnb/ProbeChainState.h
  * @brief The probe route's state on an LP relaxation (LpRelaxation::
  * beersLpProbeCheckpoint / beersLpProbeRestore / beersLpProbeAfterSolve,
- * beers/bnb/LpRelaxationMembers.cpp): the last probe solve's engine outcome,
+ * beers/bnb/LpRelaxation.cpp): the last probe solve's engine outcome,
  * whether an engine checkpoint of the pass base is held, and the base point
  * a capped side chains against.
  */

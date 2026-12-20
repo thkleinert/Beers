@@ -419,7 +419,7 @@ does not have.  Items 4 to 7 describe `propagateComplementarity` as it is.
 4. **Dynamism guard on `propagateComplementarity`.**  Refusing rows with
    extreme `max/min |a|` is the standard big-M defence.
    `propagateComplementarity`'s row-pairs classes 2/4 refuse a row exceeding
-   dynamism 1e8 (`max_dynamism`, `beers/bnb/DomainMembers.cpp`), using
+   dynamism 1e8 (`max_dynamism`, `beers/bnb/VariableDomainComplementarity.cpp`), using
    `BranchAndBoundData::minAbsRowCoef` tracked alongside `maxAbsRowCoef` (no
    row rescan -- see "Row-scale reuse" below).
 
@@ -714,7 +714,7 @@ spurious Infeasible results (e.g. general20-20-10-20-20-4).
 
 ## Complementarity propagation masks
 
-`VariableDomain::propagateComplementarity` (`beers/bnb/DomainMembers.cpp`).
+`VariableDomain::propagateComplementarity` (`beers/bnb/VariableDomainComplementarity.cpp`).
 
 Deduction classes (bilevel_compl_propagation): 1 = column pairs, 2 = row residual
 nonbinding -> dual zero, 4 = dual positive -> pin row active. Default 5
@@ -732,7 +732,7 @@ same instance.
 
 ## Row-scale reuse
 
-`VariableDomain::propagateComplementarity` (`beers/bnb/DomainMembers.cpp`).
+`VariableDomain::propagateComplementarity` (`beers/bnb/VariableDomainComplementarity.cpp`).
 
 The row inf-norm used in the margins is maintained per model as
 maxAbsRowCoef; rescanning the row per certificate repeats that work on every

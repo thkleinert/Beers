@@ -80,21 +80,23 @@ The Beers share is (A + M) / (L + M): A is the number of lines added or
 rewritten in the class's own files against their v1.15.1 files (the added
 lines of `git diff --numstat`), L the number of lines of its own files, and
 M the number of lines of its member files, the Beers files that hold its
-member functions, each counted whole with its file-local helpers.  The
+member functions, each counted whole with its file-local helpers.  A
+member function written for Beers counts in A when it is in an own file and
+in M when it is in a member file.  The
 shares were measured at develop `ad2df4d5b0` against v1.15.1; the tables name
 the files by their names in this tree.
 
 | HiGHS name | Beers name | own files | member files | share |
 |---|---|---|---|---:|
-| `HighsMipSolver` | `BranchAndBound` | `beers/bnb/BranchAndBound.{h,cpp}` | `MipSolverMembers.cpp` | 77 % |
+| `HighsMipSolver` | `BranchAndBound` | `beers/bnb/BranchAndBound.{h,cpp}` | `BranchAndBoundReport.cpp` | 77 % |
 | `HighsMipSolverData` | `BranchAndBoundData` | `beers/bnb/BranchAndBoundData.{h,cpp}` | the ten `BranchAndBoundData{Certify,External,Memory,Pairs,Probe,Remap,Restart,Root,TreeSnapshot,Work}.cpp` | 69 % |
-| `HighsMipWorker` | `TreeWorker` | `beers/bnb/TreeWorker.{h,cpp}` | `MipWorkerMembers.cpp` | 27 % |
-| `HighsSearch` | `NodeSearch` | `beers/bnb/NodeSearch.{h,cpp}` | `SearchMembers.cpp` | 39 % |
-| `HighsNodeQueue` | `NodeQueue` | `beers/bnb/NodeQueue.{h,cpp}` | `NodeQueueMembers.cpp` | 79 % |
-| `HighsDomain` | `VariableDomain` | `beers/bnb/VariableDomain.{h,cpp}` | `DomainMembers.cpp` | 35 % |
-| `HighsLpRelaxation` | `LpRelaxation` | `beers/bnb/LpRelaxation.{h,cpp}` | `LpRelaxationMembers.cpp`, `LpRelaxationFace.cpp`, `LpRelaxationRootRace.cpp` | 69 % |
-| `HighsSeparation` | `CutSeparation` | `beers/bnb/CutSeparation.{h,cpp}` | `SeparationMembers.cpp` | 50 % |
-| `HighsDebugSol` | `DebugSolution` | `beers/bnb/DebugSolution.{h,cpp}` | `DebugSolMembers.cpp` | 54 % |
+| `HighsMipWorker` | `TreeWorker` | `beers/bnb/TreeWorker.{h,cpp}` | none | 27 % |
+| `HighsSearch` | `NodeSearch` | `beers/bnb/NodeSearch.{h,cpp}` | none | 39 % |
+| `HighsNodeQueue` | `NodeQueue` | `beers/bnb/NodeQueue.{h,cpp}` | none | 79 % |
+| `HighsDomain` | `VariableDomain` | `beers/bnb/VariableDomain.{h,cpp}` | `VariableDomainComplementarity.cpp`, `VariableDomainRows.cpp` | 35 % |
+| `HighsLpRelaxation` | `LpRelaxation` | `beers/bnb/LpRelaxation.{h,cpp}` | `LpRelaxationFace.cpp`, `LpRelaxationRootRace.cpp` | 69 % |
+| `HighsSeparation` | `CutSeparation` | `beers/bnb/CutSeparation.{h,cpp}` | none | 50 % |
+| `HighsDebugSol` | `DebugSolution` | `beers/bnb/DebugSolution.{h,cpp}` | none | 54 % |
 | `presolve::HPresolve` | `presolve::Presolver` | `beers/presolve/Presolver.{h,cpp}` | `PresolveMembers.{h,cpp}`, `PresolveComplTighten.cpp`, `PresolveComplRelease.cpp`, `PresolveComplProbing.cpp`, `PresolveSdTemplateVeto.cpp` | 38 % |
 | `presolve::HighsPostsolveStack` | `presolve::PostsolveStack` | `beers/presolve/PostsolveStack.{h,cpp}` | `PostsolveAffineMap.cpp` | 24 % |
 
