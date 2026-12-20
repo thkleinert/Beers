@@ -2347,38 +2347,36 @@ every route decision also feeds a process-wide tally
 (`lp_iface/LpRouteTally.{h,cpp}`: relaxed atomics, reset when a bilevel
 solve starts), so the counts cover the main relaxation, its worker and probe
 clones, the λ-cleanup and face LPs and sub-MIPs together. The main MIP's
-solving report prints them after `Synthetic ticks` when any LP carried a
-route:
+solving report prints them after the `Work` row when any LP carried a
+route (`BranchAndBound::reportLpRoutes`). Its lines, with `<n>` for a
+count and `<s>` for seconds:
 
 ```
-  LP routes          55620 of 55687 hinted solves answered by the engine, 0 unanswered
-                     tree: 38890 offered, 38890 answered, 0 unanswered, 0 unshaped, 0 clamped; it 130148 engine, 0 unanswered, 0 standard; 1.39s engine, 0.00s standard
-                     probe: 202 offered, 202 answered, 0 unanswered, 0 unshaped, 0 clamped; it 329 engine, 0 unanswered, 0 standard; 0.00s engine, 0.00s standard
-                     cleanup: 16588 offered, 16521 answered, 0 unanswered, 0 unshaped, 67 clamped; it 93334 engine, 0 unanswered, 0 standard; 0.43s engine, 0.00s standard
-                     root: 7 offered, 7 answered, 0 unanswered, 0 unshaped, 0 clamped; it 70 engine, 0 unanswered, 0 standard; 0.00s engine, 0.00s standard
-                     not taken by rule: tree time limit 1
-                     padm block: 15 offered, 15 answered, 0 unanswered, 0 unshaped, 0 clamped; it 94 engine, 0 unanswered, 0 standard; 0.00s engine, 0.00s standard
-                     padm blocks: 15 continuous solves (94 it, 0.00s), 14 MIP solves (0.09s)
-                     padm block LPs: dive 14 offered, 14 answered, 0 unanswered, 0 unshaped, 0 clamped; standard 1 solves, 0 it
-                     bootstrap: 6 loads, 4 cold starts (0 from slack), 0 cold restores, 0 drops
-                     recovery: 0 solves restarted from the reached basis, 0 from the entry basis, 0 as a standalone solve
-                     standard: 68 solves, 316 it, 0.01s
+  LP routes          <n> of <n> hinted solves answered by the engine, <n> unanswered
+                     <class>: <n> offered, <n> answered, <n> unanswered, <n> unshaped, <n> clamped; it <n> engine, <n> unanswered, <n> standard; <s>s engine, <s>s standard
+                     not taken by rule: <class> <rule> <n>, ...
+                     cold declines: <stage> <reason> <n>, ...
+                     heuristic declines: <class> <reason> <n>, ...
+                     heuristic solves answered by a primal second attempt: <class> <n> of <n>, ...
+                     padm blocks: <n> continuous solves (<n> it, <s>s), <n> MIP solves (<s>s)
+                     padm block LPs: <class> <n> offered, <n> answered, <n> unanswered, <n> unshaped, <n> clamped; ... standard <n> solves, <n> it
+                     bootstrap: <n> loads, <n> cold starts (<n> from slack), <n> cold restores, <n> drops
+                     recovery: <n> solves restarted from the reached basis, <n> from the entry basis, <n> as a standalone solve; <n> through a pivot small only in the scaled LP (<n> answered)
+                     standard: <n> solves, <n> it, <s>s
+                     built-in simplex: <n> solves, <n> it
+                     engine simplex in solver objects: <n> solves (<n> unanswered), <n> it, <n> basis installs
 ```
 
-(Format illustration from an older build: lseu-0.900000, `-r lp-lp -t 60
--j 1`, from a build whose cleanup lane did not take work-limited requests,
-hence its `clamped` count; the `not taken by rule` and `padm` lines are
-from other runs and appear only when they have something to count. The
-present report differs in two lines: the `recovery:` line ends with `; N
-through a pivot small only in the scaled LP (M answered)`, and after the
-`standard:` row the block ends with a `built-in simplex: <solves> solves,
-<it> it` row and, when the engine solved in a solver object, `engine
-simplex in solver objects: <solves> solves (<n> unanswered), <it> it,
-<installs> basis installs`.)
+The `<class>` line repeats for every class with an offered request. The
+`not taken by rule`, `cold declines`, `heuristic ...`, `padm ...` and
+`engine simplex in solver objects` lines appear only when they have
+something to count; the others always.
 
-Per class (`tree`, `probe`, `cleanup`, `face`, `root`, `mip`, `dive`; the root row is the
-root LP's re-solves, the dive row the heuristic searches' node LPs,
-section 4.2): `offered` (hinted requests
+Per class (`tree`, `probe`, `cleanup`, `face`, `root`, `mip`, `dive`,
+`cold`, and the auxiliary classes `dvs`, `completion`, `polish`, `padm
+block`, `strategy cuts`, `follower check`, `user duals`, `repair`,
+`rounding`; the root row is the root LP's re-solves, the dive row the
+heuristic searches' node LPs, section 4.2): `offered` (hinted requests
 on an LP whose route is on) = `answered` (the engine's result returned) +
 `unanswered` (the engine declined; the request is returned without an
 answer, section 4.6) +
@@ -2398,7 +2396,7 @@ solve and the face LP's first solve, unshaped requests); an LP
 never offered one, such as
 a heuristic's check LP, contributes nothing. `not taken by rule` breaks the
 `unshaped` counts down by class and by the first shape rule the request
-failed: `presolve`, `method`, `start` (not warm, node route), `backend`
+failed: `presolve`, `method`, `start` (not warm, node route), `object solve`
 (the solver object's own solve must run: trace, callback chain, crossed bound, or the
 lane could not load the model), `iteration limit` (none left), `time limit`
 (none left, or a configured time limit the request does not carry) and
