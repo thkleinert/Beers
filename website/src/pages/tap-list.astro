@@ -21,7 +21,7 @@ rows.sort((a, b) => used.indexOf(a.group) - used.indexOf(b.group));
       <div class="sec-head">
         <div class="eyebrow">Options</div>
         <h1 class="page-title">Tap list</h1>
-        <p class="lede">Every feature has a switch named <code>bilevel_&lt;feature&gt;</code>. Set it with <code>-o name=value</code>, an options file or a preset. Defaults are what we pour. This list is generated from <code>beers/docs/solver_options.md</code>, which has the full detail.</p>
+        <p class="lede">Every feature has a switch named <code>bilevel_&lt;feature&gt;</code>. Set it with <code>-o name=value</code>, an options file or a preset; a program sets it with <code>setOptionValue(name, value)</code> on <code>Solver::Options</code> or the C API's <code>beers_set_option</code>. Defaults are what we pour. This list is generated from <code>beers/docs/solver_options.md</code>, which has the full detail.</p>
       </div>
 
       <div class="problem-block" id="pour-your-own">

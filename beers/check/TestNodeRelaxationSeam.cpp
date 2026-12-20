@@ -603,37 +603,37 @@ int childKkt(const std::string& mask, const std::string& path,
   using Problem = beers::core::KktReformulation;
   using Solver = beers::core::Solver;
   Solver::Options options;
-  options.time_limit(300);
-  options.threads(threads);
+  beers_test::set_option(options, "time_limit", 300.0);
+  beers_test::set_option(options, "threads", HighsInt(threads));
   // The seam belongs to the pair tree: without this a mip-lp instance with a
   // declared-binary leader and bounded duals gets the exact strong-duality
   // rows, and its tree ends before the seam's rules are reached.
   // (Under lp-lp the structural exact mode stays as the solver sets it.)
-  if (mode == "mip-lp") options.add_highs_option("bilevel_sd_exact_row", "off");
+  if (mode == "mip-lp") beers_test::set_option(options, "bilevel_sd_exact_row", "off");
   // The same for the mip-lp heuristics: their early incumbents end the tree
   // before the seam's rules are reached.
   if (mode == "mip-lp") beers_test::add_mip_lp_tree_heuristics_off(options);
   // The leaf-recovery scenario is pinned on the tree that follows the
   // solver object's root vertex.
-  if (standardRoot) options.add_highs_option("bilevel_node_lp_cold_solves", "off");
+  if (standardRoot) beers_test::set_option(options, "bilevel_node_lp_cold_solves", "off");
   // The restarted runs of restart_parallel: a node cap ends the rare long
   // final tree (see caseRestartParallel), a wall limit backs it up.
   if (variant == "capped") {
-    options.add_highs_option("mip_max_nodes", std::to_string(kRestartNodeCap));
-    options.time_limit(60);
+    beers_test::set_option(options, "mip_max_nodes", std::to_string(kRestartNodeCap));
+    beers_test::set_option(options, "time_limit", 60.0);
   }
   // The restarts-off control of restart_parallel: without restarts that
   // tree does not finish in 300 s, and 10 s show it never restarts.
   if (!restarts) {
-    options.add_highs_option("mip_allow_restart", "false");
-    options.time_limit(10);
+    beers_test::set_option(options, "mip_allow_restart", "false");
+    beers_test::set_option(options, "time_limit", 10.0);
   }
   // The repeated runs of limit_snapshot: one random seed per run.
   if (variant.rfind("seed", 0) == 0)
-    options.random_seed(std::stoi(variant.substr(4)));
+    beers_test::set_option(options, "random_seed", HighsInt(std::stoi(variant.substr(4))));
   if (mask != "default") {
     g_handicaps = (unsigned)std::stoul(mask);
-    options.add_highs_option("bilevel_node_relaxation", "test-handicapped");
+    beers_test::set_option(options, "bilevel_node_relaxation", "test-handicapped");
   }
   // mip-lp is internal: KktReformulation refuses it without the switch.
   if (mode == "mip-lp") setenv("BEERS_ALLOW_MIP_LP", "1", 1);

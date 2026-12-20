@@ -86,7 +86,7 @@ namespace beers
         ::beers::util::LiveRow live_row(
           "Heuristics", [this] { return results_.heur_progress_text(); });
         note_entry_state();
-        // Options::builtin_root_heuristics(false): no built-in engine runs
+        // bilevel_root_heuristics=false: no built-in engine runs
         // and none is built -- the round is the user heuristics' slots.
         const bool builtin = latches_.builtin_root_;
         // The leader-lifted root point, the second seed of the completion,
