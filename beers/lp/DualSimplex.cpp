@@ -511,8 +511,8 @@ void DualSimplex::finish(Result& res, Status status, Decline reason) {
   }
   res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - solveStart_).count();
   if (status == Status::kUnreliable) {
-    // The fallback answers this solve; our state is no longer a valid warm
-    // start (it may be dual infeasible without shifts).  The caller reseeds.
+    // This solve is declined; our state is no longer a valid warm start
+    // (it may be dual infeasible without shifts).  The caller reseeds.
     state_.valid = false;
     invalidateVerifyBase();
   }
