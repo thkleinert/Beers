@@ -111,8 +111,8 @@ RootTimingBaseline BranchAndBound::rootTimingBaseline() const {
 
 // The handover from the root phase to the tree, stated once: everything
 // above is preparation reported in blocks, everything below is the tree
-// table and the report, at column 0.  Only for a bilevel model -- a
-// vanilla MIP has no root block to hand over from.
+// table and the report, at column 0.  Only for a bilevel model -- a MIP
+// the driver did not produce has no root block to hand over from.
 // The block closes whatever the root's outcome, a time limit or an optimal
 // root inside it included, so the block keeps its time line and its probe
 // row and the tree row that follows does not sit under the Root title.
@@ -203,7 +203,8 @@ if (!submip && options_mip_->output_flag &&
     // The run log (log_out()) does not follow what the embedder set
     // log_to_console / log_stream / the user log callback to.  This block
     // is not behind a BEERS_* gate (the [node-profile] one below is), so it
-    // is on the default path and belongs in the HiGHS log.  Assembled into
+    // is on the default path and belongs in the solver object's log
+    // (highsLogUser).  Assembled into
     // one string so the line stays atomic, and emitted at kInfo, which
     // carries no prefix -- the bytes are unchanged for the default
     // output_flag=true runs.
@@ -457,7 +458,7 @@ void reportRootTimingBlock(const BranchAndBound& solver,
   // Honor output_flag, as reportRunBanner does: the block goes to the run
   // log (log_out()), and a silenced solve can run off the main thread.  The
   // PADM lanes solve their MIP blocks (output_flag=false) on their own
-  // threads, and a silenced solve must not write the run log (issue #445).
+  // threads, and a silenced solve must not write the run log.
   if (solver.submip || !solver.options_mip_->output_flag ||
       !beers::util::beers_verbose())
     return;
@@ -471,7 +472,7 @@ void reportRootTimingBlock(const BranchAndBound& solver,
   const double rt_pr = mipdata.compl_probe_.total_time - base.pr0;
   const double rt_lp = std::max(0.0, rt_lp_phase - rt_rc - rt_pr);
   // The root heuristics (PADM + greedy) run inside the user-solution
-  // callback, which the fork invokes during root evaluation; time them
+  // callback, which the MIP solver invokes during root evaluation; time them
   // there and break them out here.
   const double rt_heur = mipdata.counters_.user_solution_cb_time_ - base.heur0;
   // "other" = trivial/feasibility-jump + root heuristics + propagation +
@@ -533,8 +534,8 @@ std::string ReportRows::num(double v) {
 // The solving report's line shapes.  On a bilevel run the report is the
 // log's last block and takes the same geometry as the blocks before it:
 // label column 17, values at column 19, continuations aligned under the
-// value.  Upstream's own width is 18, and a vanilla MIP keeps it -- this is
-// the wrapper's log, not HiGHS's.
+// value.  Any other model keeps the MIP report's label width 18: only the
+// bilevel driver's log has the block geometry.
 ReportRows BranchAndBound::reportRows() const {
   const bool bl = orig_model_->bilevel_.from_bilevel_driver();
   const int lw = bl ? beers::util::kLogLabel : 18;
@@ -610,11 +611,11 @@ void BranchAndBound::reportLogFooter() const {
 // The solving report's Timing rows of a bilevel run without -V: total is the
 // solve timer's reading, to which the preparation time before run() is
 // added.
-// FLAT, and in the phases the log already reported live.  The stock
-// tree is four levels deep (Timing -> phase -> sub-phase -> MIP/subMIP
-// call counts) and splits the solve across two of them, so reading off
-// "what did the root cost" meant adding five lines in your head.  The
-// whole breakdown is one -V away.
+// FLAT, and in the phases the log already reported live.  The full
+// Timing tree is four levels deep (Timing -> phase -> sub-phase ->
+// MIP/subMIP call counts) and splits the solve across two of them, so
+// reading off "what did the root cost" would mean adding five lines in
+// your head.  The whole breakdown is one -V away.
 void BranchAndBound::reportFlatTiming(const ReportRows& report,
                                       const double total) const {
   const auto& prep = orig_model_->bilevel_.prep_time;
@@ -727,7 +728,7 @@ void BranchAndBound::reportOpenNodes(const ReportRows& report,
   }
 }
 
-// Candidate points the original-space check rejected (issue #36): without
+// Candidate points the original-space check rejected: without
 // this row a run that rejected every point it found looks as if it found
 // none.  Printed only on pair models and only when something was
 // rejected, so ordinary logs keep their shape.

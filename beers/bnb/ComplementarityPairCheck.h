@@ -30,10 +30,10 @@ inline double complMinViolation(double primal, double dual) {
   return std::min(std::fabs(primal), std::fabs(dual));
 }
 
-// ORIGINAL-SPACE complementarity pair judgement (issue #38).  A pair's
+// ORIGINAL-SPACE complementarity pair judgement.  A pair's
 // residual side is "zero" when `value` (a column value, or a row activity
 // from calculateRowValuesQuad) lies within `tol` of the pair's reference
-// bound `bound`.  That is tested in exactly the rounded form of the stock
+// bound `bound`.  That is tested in exactly the rounded form of the
 // bound tests in BranchAndBound::solutionFeasible (`value < lower - tol`,
 // `value > upper + tol`), NOT as fabs(bound - value) <= tol: where ulp(bound)
 // exceeds tol (|bound| ~ 1e10 with tol = 1e-6) `bound - tol` rounds to

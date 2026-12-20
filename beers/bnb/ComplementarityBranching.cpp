@@ -1023,7 +1023,7 @@ void complementarityBranchingPointRoot(BranchAndBound& mipsolver,
 
 namespace {
 
-// Rejected-leaf branching (issue #36).  Both children must strictly
+// Rejected-leaf branching.  Both children must strictly
 // tighten, as for the violated loop: the dual-zero child and the
 // primal-tight child (no side flip here -- a pair whose pin side is already
 // at the reference is not branchable).
@@ -1264,7 +1264,7 @@ bool NodeSearch::complementarityBranch(NodeData& currnode, double childLb,
 
   // ---- Rejected leaf: pairs violated in the original space --------------
   // evaluateNode kept this node open because its LP point passed the
-  // presolved test but failed the original-space check (issue #36), and it
+  // presolved test but failed the original-space check, and it
   // already filtered rejectedLeafPairs_ to branchable pairs
   // (filterBranchableRejectedPairs).  The presolved test finds no candidate
   // here, so branch on those pairs instead.

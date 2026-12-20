@@ -168,8 +168,9 @@ class BeersSimplexRoutesHost {
   // hold the object's basis.
   const HighsBasis& storeBasis() const;
   LpReturn setStoreBasis(const LpBasis& basis);
-  // The HiGHS rules an edit applies to a basis, applied to store_ while it
-  // is kept apart (the object applies them to its own basis).
+  // The rules by which the solver object's edits change a basis, applied
+  // to store_ while it is kept apart (the object applies them to its own
+  // basis).
   void storeBoundEdit(const HighsIndexCollection& changed, bool cols);
   // The object's skeleton or direct path for a request the routes did not
   // take (the host's own solve), with its tallies.

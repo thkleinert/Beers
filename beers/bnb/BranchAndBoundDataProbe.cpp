@@ -241,9 +241,10 @@ void BranchAndBoundData::complementarityProbeSeedLp(
   compl_probe_.lp =
       std::unique_ptr<LpRelaxation>(new LpRelaxation(lprelax));
   // The copy constructor does not propagate the profiling pointer to the
-  // inner LP solver; HiGHS 1.15's solveLp dereferences it unconditionally,
-  // so it must be re-attached on every copied relaxation (matches the
-  // setProfiling calls upstream makes for feasibilityPump/shifting copies).
+  // inner LP solver; solveLp (lp_data/HighsSolve.cpp) dereferences it
+  // unconditionally, so it must be re-attached on every copied relaxation
+  // (as HighsPrimalHeuristics does for its feasibility-pump and shifting
+  // copies).
   compl_probe_.lp->setProfiling(mipsolver.profiling_);
   // The probe LPs are the solve's own work (SolveWork.h).
   compl_probe_.lp->setWorkTally(&counters_.solve_work.probe);

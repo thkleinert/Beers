@@ -17,7 +17,8 @@
  * hyperplane of Q at the vertex, obtained by intersecting each extreme ray
  * of the basis cone with the boundary of Q.
  *
- * Ray/step derivation.  HiGHS's simplex works on [A I][x; s_log] = 0 with
+ * Ray/step derivation.  The simplex of the LP's solver object works on
+ * [A I][x; s_log] = 0 with
  * logical s_log(k) = -activity(k) in [-U_k, -L_k], so for a basic variable
  * at basis position p and a nonbasic entity moved by δ >= 0 into its
  * feasible direction the basic value changes by
@@ -1290,7 +1291,8 @@ bool ComplementarityCuts::buildCutForPair(SepCtx& ctx, double alpha,
   }
 
   // Normalize for LP numerical conditioning by the power of two that puts
-  // the largest magnitude in [0.5, 1), as the stock cut scaling does: the
+  // the largest magnitude in [0.5, 1), as HighsCutGeneration scales its
+  // cuts: the
   // scaling is exact, so the side stays exact for the coefficients the cut
   // carries.  `unit` is the largest magnitude after it (1 when the
   // coefficients are too small to normalize); the gates below measure
@@ -2023,11 +2025,11 @@ void ComplementarityCuts::buildCutCandidates(
 
     if (atRoot) {
       // Root cuts go through HighsCutGeneration::finalizeAndAddCut -- the
-      // entry vanilla HiGHS provides for externally generated cuts (its other
-      // caller is HighsPathSeparator).  That buys the coefficient cleanup,
-      // the 10*feastol violation check, tightenCoefficients and duplicate
-      // rejection that every upstream separator passes through and a direct
-      // cutpool.addCut call would skip.
+      // entry the cut generator provides for externally generated cuts (its
+      // other caller is HighsPathSeparator).  That buys the coefficient
+      // cleanup, the 10*feastol violation check, tightenCoefficients and
+      // duplicate rejection that every HiGHS separator passes through and a
+      // direct cutpool.addCut call would skip.
       //
       // finalizeAndAddCut works in the a'x <= rhs form, so negate the kGe
       // intersection cut -- exactly the transform addCut applied internally.
@@ -2049,8 +2051,8 @@ void ComplementarityCuts::buildCutCandidates(
       // this sink is not a plain addCut call.
       // extractCliques = false: these are continuous cuts over KKT variables
       // (slacks and multipliers), so there is no clique structure to find and
-      // the extraction is pure cost.  Every cut sink in this fork passes
-      // false; only vanilla HiGHS's own binary-row separators want it.
+      // the extraction is pure cost.  Every cut sink of the bilevel layer
+      // passes false; only the HiGHS separators, on binary rows, want it.
       if (cutGen.finalizeAndAddCut(ctx.gdom, cut_inds, cut_vals, le_rhs,
                                    /*skipTinyDrop=*/true,
                                    /*propagate=*/true,

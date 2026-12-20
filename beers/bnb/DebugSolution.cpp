@@ -39,9 +39,9 @@ DebugSolution::DebugSolution(BranchAndBound& mipsolver)
 }
 
 void DebugSolution::activate() {
-  // `mip_debug_solution_file` is a HiGHS option, and the fork's own
-  // `beers` driver has no plumbing to set one, so the instrument was
-  // unreachable from the binary this fork is actually developed against.
+  // `mip_debug_solution_file` is an option of the solver object, and the
+  // `beers` driver has no plumbing to set one, so without it the
+  // instrument would be unreachable from the beers binary.
   // BEERS_DEBUGSOL_FILE is that plumbing; it exists only in HIGHS_DEBUGSOL
   // builds (this whole file is inside the #ifdef) and never overrides an
   // explicitly set option.
@@ -300,7 +300,7 @@ void DebugSolution::registerDomain(const VariableDomain& domain) {
            debugSolution[i] - mipsolver->mipdata_->feastol);
   }
 
-  // The fork's domains also carry ROW bounds, which a row-active
+  // The domains (VariableDomain) also carry ROW bounds, which a row-active
   // complementarity pin tightens.  A domain registered with a row bound that
   // already excludes the debug solution is exactly as wrong as one with a
   // column bound that does, so it is checked too.
@@ -361,7 +361,7 @@ void DebugSolution::boundChangeAdded(const VariableDomain& domain,
 
   // Say WHICH bound change excluded the debug solution before dying: the bare
   // assert leaves no trace, and reconstructing the culprit column from a core
-  // dump is the slowest part of every soundness investigation in this fork.
+  // dump is the slowest part of every soundness investigation.
   if (domchg.isRow) {
     const bool have_bounds =
         domchg.column < (HighsInt)domain.row_lower_.size() &&
@@ -602,12 +602,12 @@ bool DebugSolution::rowActivity(HighsInt row, double& activity) {
 // inspecting: an entry stored exactly at 0 counts as satisfied iff x <=
 // feastol, and the weakened form at -feastol iff x <= 0, so the two differ
 // only for x in (0, feastol] and reference solutions do not land there.
-// Measured on a fork feature that varied precisely that weakening: the stored
+// Measured on a feature that varied precisely that weakening: the stored
 // clauses changed while the margin histogram over 534 live checks was
 // byte-identical.
 //
 // Validated non-vacuous and false-positive-free: it provably
-// fires on widened entries, and over stock non-pair MIPs solved through the
+// fires on widened entries, and over plain (non-pair) MIPs solved through the
 // library it stays silent (flugpl alone: 771 live checks).
 void DebugSolution::checkStoredConflict(const DomainChange* entries,
                                         HighsInt len,
@@ -656,7 +656,8 @@ void DebugSolution::checkStoredConflict(const DomainChange* entries,
     // Turning either into an assert would put an assert on a path no call
     // site can reach.  The bilevel binary reaches this function ZERO times in
     // both -r lp-lp and -r mip-lp (conflict analysis bails out on pair
-    // models), so stock MIPs through `highs` are the whole live population.
+    // models), so plain MIPs solved through the library are the whole live
+    // population.
     if (entries[i].isRow) continue;
     const HighsInt col = entries[i].column;
     if (col < 0 || col >= (HighsInt)debugSolution.size()) continue;

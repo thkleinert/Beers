@@ -30,7 +30,7 @@ struct SharedWriteState {
   // together with the proof context below: a copy of a side-thread LP is
   // made and solved on that same thread (the pre-sniff copy in ProbePass),
   // so it must keep the same rules.  The copy of a main-thread LP stays a
-  // main-thread LP.  (issue #125)
+  // main-thread LP.
   bool side_thread = false;
   // Race-free dual-proof context for side-thread copies: a PRISTINE baseline
   // domain (the worker's pass-start snapshot -- thread-private, without
@@ -46,7 +46,7 @@ struct SharedWriteState {
   // extraction.  Not kept by a copy; the owner sets it per LP.
   std::vector<DeferredSolution>* deferred_solutions = nullptr;
   // Dual proofs this LP built whose clique extraction was skipped because
-  // shared writes are deferred (issue #125).  Mutable: computeDualProof is
+  // shared writes are deferred.  Mutable: computeDualProof is
   // const.  Read by the parallel probe's trace.  Not kept by a copy.
   mutable int64_t deferred_proofs = 0;
 

@@ -88,23 +88,23 @@ enum MipSolutionSource : int {
   kSolutionSourceTrivialP,            // p
   kSolutionSourceTrivialU,            // u
   kSolutionSourceTrivialZ,            // z
-  // Fork additions: the bilevel heuristic lanes.  Upstream routes every
-  // injected point through kSolutionSourceUserSolution ("X"), which answers
+  // The bilevel heuristic lanes.  kSolutionSourceUserSolution ("X") answers
   // "a callback supplied this" but not WHICH lane -- and the lanes are the
-  // question a bilevel log has to answer.  Letters are chosen from the free
-  // ones: "C" is taken by central rounding (and fires: 82 occurrences in the
-  // 62k-log archive) and "P" by the empty-MIP source, so the mnemonic pair
-  // was unavailable.  Root and node runs of a lane share a letter -- the
+  // question a bilevel log has to answer, so each lane has a letter of its
+  // own.  Letters are chosen from the free ones: "C" is taken by central
+  // rounding (and fires: 82 occurrences in the 62k-log archive) and "P" by
+  // the empty-MIP source, so the mnemonic pair is unavailable.  Root and
+  // node runs of a lane share a letter -- the
   // tree table's node count already separates them.
   kSolutionSourceBilevelCompletion,   // G -- greedy follower completion
   kSolutionSourceBilevelPolish,       // O -- polish of a completion point
   kSolutionSourceBilevelPadm,         // A -- PADM (ADM alternation)
   // Not a heuristic lane: the lambda-cleanup overlay accepted at a gap-zero
-  // node (NodeSearch::branch, via LambdaCleanup).  It shared "B" with
-  // upstream's strong-branching byproduct, which made the fork's own
-  // contribution unmeasurable -- "B" owns the final primal on 76 of 434
-  // instances and improves on the root by a median 6.3%, with no way to say
-  // how much of that is ours.  "D" because lambda are the duals it repairs.
+  // node (NodeSearch::branch, via LambdaCleanup).  Its own letter keeps it
+  // apart from "B", the strong-branching byproduct, so the log can measure
+  // the overlay's contribution (it owns the final primal on 76 of 434
+  // instances and improves on the root by a median 6.3%).  "D" because
+  // lambda are the duals it repairs.
   kSolutionSourceBilevelLambdaOverlay,  // D
   // Dual-vertex search (bilevel_dvs_seeded, beers/core/dual_vertex_search): walks
   // pivots of the follower's dual polyhedron from a root point.
@@ -112,12 +112,11 @@ enum MipSolutionSource : int {
   // Complementarity RINS (bilevel_clns, RootPrimal.cpp): pins the pairs the
   // incumbent and the root LP agree on and searches the restricted pair tree.
   // It publishes through a NodeSearch dive, so without its own letter it
-  // would arrive as upstream's generic kSolutionSourceHeuristic ("H") and be
-  // indistinguishable from a stock HiGHS heuristic -- measured on the
-  // 434-instance set, "H" owned the node-0 incumbent on 45 instances, 33 of
-  // them CLNS and 12 upstream, so neither the tree table nor a log parser
-  // could attribute it.  "N" for LNS; every other bilevel lane has a letter
-  // (G/O/A/W/D) too.
+  // would arrive as the generic kSolutionSourceHeuristic ("H") and be
+  // indistinguishable from a stock heuristic -- on the 434-instance set "H"
+  // would own the node-0 incumbent on 45 instances, 33 of them CLNS's -- and
+  // neither the tree table nor a log parser could attribute it.  "N" for
+  // LNS; every other bilevel lane has a letter (G/O/A/W/D) too.
   kSolutionSourceBilevelComplRins,  // N
   kSolutionSourceCleanup,
   // A user-registered bilevel heuristic (beers/core/
@@ -584,7 +583,7 @@ struct BranchAndBoundData {
   // feastol or lambda < -feastol, measured on the original pair's reference
   // bound.  Used to
   // branch on a leaf whose LP point passed the presolved test but was
-  // rejected after postsolve (scaleMIP amplifies the tolerance, issue #36).
+  // rejected after postsolve (scaleMIP amplifies the tolerance).
   // Thread-safe postsolve; rejection is rare, so the O(nnz) cost is
   // acceptable.
   void originalSpaceViolatedPairs(const std::vector<double>& sol,
@@ -598,19 +597,20 @@ struct BranchAndBoundData {
   std::vector<double> orig_row_scale_;
   void notePresolveRowScale(HighsInt orig_row, double scale);
   // No integer columns, complementarity pairs present: the regime where
-  // restart policy diverges from stock MIP. One definition for the restart
+  // restart policy differs from that of a MIP. One definition for the restart
   // gates.
   bool isPurePairModel() const;
-  // Permission for the STOCK restart triggers: mip_allow_restart, minus
+  // Permission for the GENERAL restart triggers (root fixing rate, the
+  // huge-tree vote): mip_allow_restart, minus
   // pure-pair models, which restart only via pairIncumbentRestartDue.
   bool restartAllowed() const;
   // bilevel_mixed_pair_restarts (default on): the restart policy of a pair
   // model WITH integer columns (`-r mip-lp`).  The incumbent trigger
-  // (pairIncumbentRestartDue) fires on these models too, next to the stock
+  // (pairIncumbentRestartDue) fires on these models too, next to the general
   // triggers, so the restarted root's complementarity probe runs under the
   // new cutoff.  Checked in the serial tree and in the asynchronous tree
   // (its single-worker pre-phase and each pause).
-  // (measurements: docs/restart_policy.md, issue #87)
+  // (measurements: docs/restart_policy.md)
   bool mixedPairRestartsApply() const;
   // Restart a pure-pair model once the tree has improved the incumbent by a
   // large share of the gap since this tree started, so presolve and the
@@ -629,7 +629,7 @@ struct BranchAndBoundData {
   // PairRestartState::kDecidedPercent of them, or the global domain has
   // fixed that share of the integer columns (percentageInactiveIntegers).
   // Sets the check results of pair_restart_.
-  // (measurements: docs/restart_policy.md, issue #271)
+  // (measurements: docs/restart_policy.md)
   bool incumbentCutoffDecides();
   // Cumulative admission budget of the complementarity probe passes
   // (complementarityRootProbe) and of the check passes of

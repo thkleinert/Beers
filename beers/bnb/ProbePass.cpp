@@ -353,7 +353,7 @@ void ProbePass::runPreSniff() {
     // and gets a private profiler: binding a profiler to a Highs object
     // re-initializes it against that object's timer, so the worker's own
     // one cannot be shared with a copy that dies first, and the MIP's
-    // shared one is main-thread state (issue #125).
+    // shared one is main-thread state.
     if (sniff_lp->sideThreadMode()) {
       sniff_prof.reset(new HighsProfiling());
       sniff_lp->setSingleThreadedProfiling(sniff_prof.get());
@@ -860,7 +860,7 @@ void ProbePass::updateCapoutPause(LpRelaxation::Status st,
       // the forced basic column leaves and the rest of the checkpoint
       // basis stays optimal.  A side the LP refutes is no no-op, however
       // few pivots it took: the refutation is tested first and resets
-      // the run and the pause below (issue #170).
+      // the run and the pause below.
     } else if (capout_missrun && capout_run > 0 && !lp_refuted) {
       // The cap-out miss run (capout_missrun): a converged miss keeps
       // the run (and its effort) going; as a retry it pauses again.

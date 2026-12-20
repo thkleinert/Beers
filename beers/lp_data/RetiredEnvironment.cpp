@@ -112,7 +112,7 @@ namespace beers
       // the wall deadline and the effort left.
       "BEERS_HEUR_COMPLETION_UNCAPPED",
       // The root pool's fraction of the time limit and the node
-      // heuristics' warm-up: the heuristic ledger (#461) sizes every
+      // heuristics' warm-up: the heuristic ledger sizes every
       // engine's effort from the solve's work.
       "BEERS_HEUR_POOL_FRAC", "BEERS_NODE_HEUR_START",
       // The node query frequency under its environment names: the solver

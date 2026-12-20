@@ -235,7 +235,8 @@ class BranchAndBound {
     }
     const HighsInt nthreads =
         static_cast<HighsInt>(highs::parallel::num_threads());
-    // Upstream's oversubscription for the barrier loop.  A pair model runs
+    // The barrier loop oversubscribes the threads (1.7 workers per
+    // thread).  A pair model runs
     // the asynchronous tree, which takes one worker per thread
     // (getNumTreeWorkers).
     return static_cast<HighsInt>(std::ceil(1.7 * nthreads));
@@ -276,8 +277,8 @@ class BranchAndBound {
   beers::bnb::RootTimingBaseline rootTimingBaseline() const;
   void noteRootEndWork();
   void logRootHandover();
-  // The bilevel status rules of finalizeModelStatus, applied before
-  // upstream's status decision (see their definitions).
+  // The bilevel status rules of finalizeModelStatus, applied before its
+  // general status decision (see their definitions).
   void withdrawUnacceptedPairOptimum(bool feasible, bool search_incumbent);
   void markIncompleteSearch(bool feasible, bool havesolution);
   // The tree search (workers, per-node steps, sync, restart votes, the

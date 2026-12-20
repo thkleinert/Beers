@@ -722,7 +722,7 @@ void LambdaCleanup::build(const PairModelView& view) {
   built = true;
   build_status = BuildStatus::kOk;
   // The run log (log_out()): a silenced solve (output_flag=false) prints
-  // nothing (issue #445).
+  // nothing.
   if (view.options->output_flag &&
       beers::util::beers_env_on("BEERS_LAMBDA_CLEANUP_DIAG", false)) {
     size_t fixed_rows = 0, fixed_nnz = 0;
@@ -1449,7 +1449,7 @@ LambdaCleanup::Result LambdaCleanup::run(
   // The mixed-row probe below errored: this fallback is a failed solve, not
   // an infeasible system, and is counted as one.
   bool probe_errored = false;
-  // A prune must not rest on the narrowed widening (issue #36): rows scaled
+  // A prune must not rest on the narrowed widening: rows scaled
   // by presolve are widened by far less than feastol in presolved units, so
   // an LP that is infeasible only for lack of that slack proves nothing.
   // Before declaring a prune, re-solve with every row widened by feastol in

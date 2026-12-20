@@ -228,7 +228,7 @@ struct MipCounters {
 
   // The heuristics report (MipHeuristicHook::reportHeuristics): one row per
   // engine the MIP solver runs itself (CLNS, the root lambda overlay, the
-  // stock HiGHS heuristics), and the improving
+  // stock heuristics), and the improving
   // incumbents by solution source.  The stock heuristics run on tree
   // workers, so the rows are taken under heuristic_rows_mutex;
   // incumbents_by_source is written by addIncumbent on the solving thread.
@@ -285,7 +285,7 @@ struct MipCounters {
   }
 };
 
-// One call of a stock HiGHS heuristic (issue #559; beers/docs/heuristics.md,
+// One call of a stock heuristic (beers/docs/heuristics.md,
 // "The heuristic ledger").  The scope admits the call through the heuristic ledger at its start
 // (MipHeuristicHook::admitHeuristic, MipHeuristicEngine::kStock): the
 // caller runs the heuristic only if admitted().  The grant's cap bounds the

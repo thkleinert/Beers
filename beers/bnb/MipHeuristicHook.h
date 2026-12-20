@@ -4,9 +4,9 @@
 // SPDX-License-Identifier: MIT
 
 /**@file beers/bnb/MipHeuristicHook.h
- * @brief Fork addition: the solver-driven external-heuristic interface.
+ * @brief The solver-driven external-heuristic interface.
  *
- * The MIP core invokes an installed hook at the same timings its native
+ * The MIP core invokes an installed hook at the same timings its stock
  * primal heuristics use, publishing an LP relaxation point (postsolved to
  * the original model space) as the warm-start seed for each call.  The
  * implementation lives OUTSIDE the MIP core -- the bilevel layer implements
@@ -42,17 +42,17 @@
 #include "lp_data/HighsCallback.h"
 
 // The solver-chosen call points, mirroring where evaluateRootNode runs the
-// native heuristics (see BranchAndBoundData::evaluateRootNode /
+// stock heuristics (see BranchAndBoundData::evaluateRootNode /
 // rootSeparationRound):
 enum class MipHeuristicCallPoint {
   // The plain root LP optimum (firstlpsol), BEFORE any root cut
-  // separation -- the timing at which the native ziRound / randomized
+  // separation -- the timing at which the stock ziRound / randomized
   // rounding / shifting run.  Seed: firstlpsol, plus the alternate
   // SD-free root point in mip_solution_alt when one exists.
   kFirstRootLp = 0,
   // After a root separation round's LP re-solve, on the current
   // (cut-moved) LP point.  Fired ONLY while no incumbent exists -- the
-  // native pattern's gate is the throttle; there is no cadence.
+  // stock heuristics' gate is the throttle; there is no cadence.
   kRootSepaRound,
   // End of root processing, on the cut-strengthened root point
   // (rootlpsol, plus the alternate seed).  Query origin EvaluateRootNode4.
@@ -130,7 +130,7 @@ struct MipHeuristicReport {
 };
 
 // The engines the MIP solver runs itself that the heuristic ledger admits:
-// the CLNS ladder, and every call of a stock HiGHS heuristic (one floor and
+// the CLNS ladder, and every call of a stock heuristic (one floor and
 // cap for all of them).
 enum class MipHeuristicEngine { kClns = 0, kStock };
 
@@ -161,8 +161,8 @@ class MipHeuristicHook {
   // that only carries the ledger (every bilevel engine off) does not: the
   // MIP solver then treats its call points as if no hook were installed.
   virtual bool runsEngines() const { return true; }
-  // The hook keeps a heuristic ledger (admitHeuristic decides): the stock
-  // rule (moreHeuristicsAllowed) then does not apply.
+  // The hook keeps a heuristic ledger (admitHeuristic decides): the rule
+  // of a solve without one (moreHeuristicsAllowed) then does not apply.
   virtual bool hasLedger() const { return false; }
   // Admission and charge of the engines the MIP solver runs itself (the
   // CLNS ladder, its row and the stock rows are the MIP solver's,
@@ -170,8 +170,9 @@ class MipHeuristicHook {
   // account; the engine's floor and cap are the ledger's
   // (HeuristicOptions::LedgerLimits).  A hook without a ledger (this
   // default: cap < 0) admits everything: the CLNS ladder then runs on
-  // root_primal_config().clns_time, a stock call on the stock rule
-  // (BranchAndBoundData::moreHeuristicsAllowed).  Called on the solving
+  // root_primal_config().clns_time, a stock call on the rule of a solve
+  // without a ledger (BranchAndBoundData::moreHeuristicsAllowed).  Called on
+  // the solving
   // thread, and at -j >= 2 for stock calls on tree workers too.
   virtual MipHeuristicGrant admitHeuristic(MipHeuristicEngine engine,
                                            bool point_in_hand) {

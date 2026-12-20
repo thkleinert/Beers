@@ -24,14 +24,13 @@ namespace bnb {
 // backtrack, heuristics), the cross-worker synchronisation primitives, the
 // restart vote, and the two search loops that compose them --
 //
-//   * the barrier loop (upstream HiGHS's fork-join rounds; every model), and
+//   * the barrier loop (fork-join rounds; every model), and
 //   * the asynchronous loop for models with complementarity pairs
 //     (bilevel_parallel_tree; docs/parallel_tree_search.md), the class
 //     AsyncTreeSearch, to which run() hands the tree after its serial
 //     pre-phase,
 //
-// kept out of BranchAndBound::run() so that the upstream-volatile run()
-// body stays thin and the fork's loop lives in a file upstream never edits.
+// kept out of BranchAndBound::run() so that the run() body stays thin.
 // One driver instance serves one
 // root evaluation: run() returns true when the search restarted and the
 // caller must re-evaluate the root and construct a fresh driver.

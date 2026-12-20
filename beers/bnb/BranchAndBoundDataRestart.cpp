@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: MIT
 
 // Members of BranchAndBoundData written for Beers: the restart policy of
-// pair models (the incumbent trigger, the stock trigger gate) and the
+// pair models (the incumbent trigger, the gate of the general triggers) and the
 // incumbent cutoff check that decides whether a restart can bring anything.  Their state is pair_restart_
 // (beers/bnb/PairRestartState.h).  Also the Beers steps of performRestart:
 // the bilevel annotations carried across the rebuild and the comparison of
@@ -37,14 +37,14 @@ bool BranchAndBoundData::mixedPairRestartsApply() const {
 }
 
 // A tree of a model with integer columns holds more than a pair tree does
-// (integer fixings, pseudocosts).  Issue #87: the 0.5-cap losses on
+// (integer fixings, pseudocosts).  Measured: the 0.5-cap losses on
 // interdiction45-3 fired at 0.20-0.24 of the tree weight pruned; with 0.1 it
 // solves 11 of 18 seeds against 8 (both-parts arm), and its remaining losses
 // fire as early as the wins (0.006-0.055 against up to 0.097).  Chosen
 // in-sample.
 static constexpr double kMaxTreeWeightMixedRestart = 0.1;
 
-// Pure-pair models never take the stock restart triggers (restartAllowed);
+// Pure-pair models never take the general restart triggers (restartAllowed);
 // their one restart path is this incumbent trigger.  We usually find the
 // optimum at the root, so a ROOT restart has nothing new to work with; a
 // large improvement found in the TREE gives presolve and the cutoff-driven
@@ -56,15 +56,14 @@ bool beers::bnb::incumbentTriggerDue(const IncumbentTriggerInput& in) {
   const bool mixed = in.mixed;
   if (in.submip) return false;
   if (!(mixed || (in.pair_restarts && in.pure_pair))) return false;
-  // The stall flag (a byte-identical rebuild) guards the level-based stock
+  // The stall flag (a byte-identical rebuild) guards the level-based general
   // triggers, which would re-fire on the unchanged state.  On a model with
-  // integer columns the stock rebuild can come back unchanged while the tree
+  // integer columns a rebuild can come back unchanged while the tree
   // later finds a far better incumbent: the new cutoff is new material for
   // the root probe (it runs on any strictly better cutoff), and the cap
   // below bounds the restarts, so the mixed policy passes the flag here
-  // (interKP-400-100-4-4 -r mip-lp, issue #87); the tree driver then
-  // restarts only if the cutoff decides something (incumbentCutoffDecides,
-  // issue #271).
+  // (interKP-400-100-4-4 -r mip-lp); the tree driver then
+  // restarts only if the cutoff decides something (incumbentCutoffDecides).
   if (!in.allow_restart || (in.rebuild_stalled && !mixed)) return false;
   if (in.presolve_off) return false;
   // kIncumbentRestartGapShare: share of the gap at tree start, ref_ub -
@@ -150,7 +149,7 @@ CutoffCheckVerdict beers::bnb::cutoffCheckVerdict(const CutoffCheckInput& in) {
   return CutoffCheckVerdict::kProbe;
 }
 
-// Issue #271.  The incumbent trigger fires on a share of the gap; whether
+// The incumbent trigger fires on a share of the gap; whether
 // the better incumbent's cutoff changes the model is a separate question.
 // Once a rebuild has come back byte-identical and the global domain has not
 // moved past the model's bounds since (cutoffCheckApplies), what a restart
@@ -251,12 +250,12 @@ bool BranchAndBoundData::restartAllowed() const {
   // and the level-based trigger would re-fire them forever.  See
   // PairRestartState::rebuild_stalled.
   if (pair_restart_.rebuild_stalled) return false;
-  // Pure complementarity model: no stock restart triggers (root fixing-rate
-  // or tree huge-tree / vote).  Measured on the current code they almost
-  // only fire at the root, where we usually already hold the optimum, and
-  // do not pay; the one restart path for these models is the incumbent
-  // trigger, pairIncumbentRestartDue.  MIP-LP models (numintegercols > 0)
-  // keep stock behavior.  (measurements: docs/restart_policy.md)
+  // Pure complementarity model: no general restart triggers (root
+  // fixing-rate or tree huge-tree / vote).  Measured, they almost only fire
+  // at the root, where we usually already hold the optimum, and do not pay;
+  // the one restart path for these models is the incumbent trigger,
+  // pairIncumbentRestartDue.  MIP-LP models (numintegercols > 0) keep the
+  // general triggers.  (measurements: docs/restart_policy.md)
   if (isPurePairModel()) return false;
   // Bound-aware column pairs do not block restarts: the unsound stored
   // bound seen with them came from implication RECORDING (row-bound stack entries
@@ -270,7 +269,7 @@ namespace beers {
 namespace bnb {
 
 // The driver marker rides along for the same reason as the pairs: losing
-// it would flip the log back to stock HiGHS shape mid-run on exactly the
+// it would flip the log back to the plain MIP shape mid-run on exactly the
 // models that restart most -- the binarized exact-SD ones.
 RestartAnnotations::RestartAnnotations(HighsLp& model)
     : pairs(std::move(model.bilevel_.pairs)),
@@ -358,8 +357,8 @@ void BranchAndBoundData::concludeRestartRebuild(
   // rebuild, so the next check re-fires on the same state, forever (see
   // PairRestartState::rebuild_stalled).  Scoped to pair-carrying models:
   // the churn is driven by pair machinery (pair resolutions and pinned
-  // members that presolve cannot bake into the rebuild), and stock MIP
-  // behavior must not change on pair-free models.
+  // members that presolve cannot bake into the rebuild), and the behavior
+  // of pair-free models must not change.
   if (rebuild_unchanged &&
       mipsolver.model_->bilevel_.hasComplementarityPairs())
     pair_restart_.rebuild_stalled = true;

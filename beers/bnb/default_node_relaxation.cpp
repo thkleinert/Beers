@@ -269,13 +269,13 @@ void DefaultNodeRelaxation::reduceDomainWithDuals(
   }
   // Reduced-cost fixing needs gap = upper limit - LP objective >= 0.  The
   // search prunes on the reported bound and runs this only after the prune
-  // lower_bound > cutoff bound, as stock HiGHS does before propagateRedCost.
+  // lower_bound > cutoff bound.
   // A node can still arrive here with its LP objective past the limit, and
   // so with a negative gap, which the fixing formulas are not written for,
-  // when a wrapper reports a bound weaker than the LP objective (issue
-  // #128).  With this relaxation's own bound (= LP objective) it cannot:
+  // when a wrapper reports a bound weaker than the LP objective.  With
+  // this relaxation's own bound (= LP objective) it cannot:
   // the prune and this context read one limit per evaluation, also in the
-  // asynchronous tree (issue #155; NodeSearch::evaluateNode asserts it).
+  // asynchronous tree (NodeSearch::evaluateNode asserts it).
   // The guard stays for relaxations that wrap this one.
   // A dual feasible LP's objective bounds every point of the node, so an
   // objective past the limit proves that no point better than the limit is

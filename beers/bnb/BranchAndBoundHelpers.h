@@ -19,10 +19,11 @@
 namespace beers {
 namespace bnb {
 
-// A bilevel run names two statuses its own way (issue #156): the target
+// A bilevel run names two statuses its own way: the target
 // stop as the solver reports it (Solver::exit_msg), and a ray as one of the
 // relaxation, which does not decide the bilevel problem (the report's
-// Reason row says so).  Every other status keeps HiGHS's name.
+// Reason row says so).  Every other status keeps its name
+// (utilModelStatusToString).
 std::string bilevelStatusText(HighsModelStatus status);
 
 // The solving report's two line shapes: a row, its label padded to lw

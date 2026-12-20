@@ -400,11 +400,11 @@ struct BilevelAnnotations {
   // binarizes the leader and DROPS every pair, and a lower level that
   // ll_presolve resolves completely leaves a plain LP with neither.  All
   // three are bilevel runs and are reported alike (blocks, sentence-style
-  // root phase, the bilevel Timing breakdown); a vanilla MIP keeps stock
-  // HiGHS logging.
+  // root phase, the bilevel Timing breakdown); a MIP the driver did not
+  // produce keeps the MIP solver's own log.
   //
-  // Inferring this from `pairs` -- which is what the first version did --
-  // gets the last two cases wrong, and gets them wrong MID-RUN: a restart
+  // Inferring this from `pairs` would get the last two cases wrong, and
+  // get them wrong MID-RUN: a restart
   // rebuilds the model from the LP relaxation, so anything not explicitly
   // restored is silently lost.
   //

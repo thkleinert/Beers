@@ -27,10 +27,11 @@ namespace bnb {
 // (incumbentCutoffDecides).  The serial tree checks it for pure-pair and
 // mixed models alike.  The asynchronous tree checks it for mixed models
 // only (bilevel_mixed_pair_restarts): in its single-worker pre-phase and at
-// each pause, on the synced incumbent.  A mixed model whose stock rebuild
-// came back unchanged (the stall flag) has no other restart left, and
-// without this trigger a later, far better incumbent could never restart it
-// (issue #192).  Pure-pair models stay without it in the asynchronous tree
+// each pause, on the synced incumbent.  A mixed model whose rebuild by a
+// general trigger came back unchanged (the stall flag) has no other restart
+// left, and
+// without this trigger a later, far better incumbent could never restart
+// it.  Pure-pair models stay without it in the asynchronous tree
 // (measured_negatives.md).
 //
 // TreeSearchDriver owns one per tree search and calls start() when its
@@ -60,8 +61,8 @@ class PairRestartCheck {
  private:
   // On a model with integer columns whose rebuild has already come back
   // byte-identical (the stall flag), both restarts also need the better
-  // incumbent's cutoff to decide something (incumbentCutoffDecides, issue
-  // #271).  A check that finds it does not keeps the tree and spends no
+  // incumbent's cutoff to decide something (incumbentCutoffDecides).  A
+  // check that finds it does not keeps the tree and spends no
   // restart of the cap; the incumbent it checked is recorded, so only a
   // better one checks again.  `trigger` names the restart in the log lines.
   bool cutoffDecides(const char* trigger);

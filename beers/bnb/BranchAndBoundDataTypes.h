@@ -53,7 +53,7 @@ struct ComplBranchPointSolveState {
   // A cut that stays tight on a degenerate optimal face makes that point
   // depend on the vertex the LP returned, so the root separation loop then
   // separates no complementarity cuts (BranchAndBoundData::
-  // rootComplementarityCuts; issue #435).
+  // rootComplementarityCuts).
   bool face_point = false;
   // A decision taken in the root hook, for the run log: the value of its
   // "Branching point" row, which the engine prints in the root report after
@@ -89,8 +89,8 @@ struct AsyncIncumbentLimits {
   mutable std::atomic<double> optimality_{kHighsInf};
   // Whether the atomics above are in use: only the ASYNCHRONOUS tree search
   // shares incumbent limits between workers mid-round.  The barrier loop
-  // (models without pairs) keeps
-  // upstream's semantics -- each worker prunes against its own copy until
+  // (models without pairs) keeps per-worker limits -- each worker prunes
+  // against its own copy until
   // the round's sync -- which is what makes its per-seed node counts
   // reproducible and equal to the simulated replay.  Set by the tree driver
   // before any worker runs.

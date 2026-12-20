@@ -38,7 +38,7 @@ void BranchAndBoundData::possiblyQueryExternalSolutionAtNode(
   // The callback machinery is main-thread-only (addIncumbent asserts
   // !parallelLockActive()); dive() also runs on parallel workers, so the
   // query never runs there.  A plain user callback is skipped under the
-  // lock, as upstream does.  The heuristic hook keeps its node cadence: the
+  // lock.  The heuristic hook keeps its node cadence: the
   // cadence counts the evaluated open nodes of all workers, and a worker
   // that hits it defers the point to the main thread's next sync
   // (runDeferredNodeQueries).  With more than one worker every dive runs

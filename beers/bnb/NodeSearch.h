@@ -165,7 +165,7 @@ class NodeSearch {
   // by the current node's LP point, filled by evaluateNode when a leaf that
   // passed the presolved complementarity test was rejected after postsolve.
   // complementarityBranch branches on them when the presolved test finds no
-  // candidate, so the leaf is not pruned with its point (issue #36).
+  // candidate, so the leaf is not pruned with its point.
   std::vector<HighsInt> rejectedLeafPairs_;
   // Set by evaluateNode on a rejected leaf: the next evaluation of the same
   // node re-solves its LP once at a tighter primal feasibility tolerance.
@@ -176,7 +176,7 @@ class NodeSearch {
   bool leafNeedsRecovery_ = false;
   // True while recoverWithJointRelaxation evaluates and branches the node.
   bool recoveryEvaluation_ = false;
-  // One upper limit per node evaluation (issue #155).  In the asynchronous
+  // One upper limit per node evaluation.  In the asynchronous
   // tree the shared limits another worker publishes are read once, at the
   // start of evaluateNode, and getUpperLimit / getOptimalityLimit use these
   // copies until it returns: the node's solve, its prune, its reductions
@@ -207,7 +207,7 @@ class NodeSearch {
   // Turn a complementarity node's remaining child into the sibling child
   // (dual column fixed to 0).  Returns false for any other node.
   bool openComplementaritySibling(NodeData& currnode);
-  // Rejected-leaf branching (issue #36): filters rejectedLeafPairs_ in place
+  // Rejected-leaf branching: filters rejectedLeafPairs_ in place
   // to pairs whose two children both strictly tighten the local domain at
   // the leaf point `sol`.
   void filterBranchableRejectedPairs(const std::vector<double>& sol);
@@ -344,8 +344,8 @@ class NodeSearch {
   }
 
   // Which source letter this search's incumbents carry while inheuristic.
-  // Default kSolutionSourceHeuristic ("H", upstream's generic heuristic
-  // source); a named bilevel lane that publishes through a dive sets its own
+  // Default kSolutionSourceHeuristic ("H", the generic heuristic source); a
+  // named bilevel lane that publishes through a dive sets its own
   // so the tree table and log parsers can attribute the point.  Only read on
   // the inheuristic branches -- a tree search keeps Branching/EvaluateNode.
   void setHeuristicSource(int source) { heuristic_source = source; }
