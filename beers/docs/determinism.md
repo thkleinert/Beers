@@ -575,6 +575,7 @@ wall fit of whole calls, builds included.
 | `BEERS_TICKS_PER_SEC` | the policy conversion of a nominal budget second into work units (2.1e8) |
 | `-j` / `threads` | the thread count; only a one-thread run under work budgets is deterministic (`Deterministic yes`) |
 | `--serial-tree` / `bilevel_parallel_tree=off` | the serial tree at `-j >= 2`; the parallel root phases still run |
+| `bilevel_parallel_root_probe`, `bilevel_root_lp_race`, `bilevel_padm_lanes` | the parallel root phases at `-j >= 2` (`off`: the probe runs serially, no race, no lanes) |
 | `BEERS_DVS_TIME` | DVS's per-call cap in effort seconds (1.0), the ledger's DVS cap C; a test hook |
 | `BEERS_PADM_PROBE` | the root PADM probe fraction (0.4; `0` disarms) |
 | `BEERS_TEST_PADM_LANES_SEQUENTIAL` | test hook: the PADM lanes run one after the other at any `-j`, with their parallel budgets, so a one-thread run exercises them deterministically |
