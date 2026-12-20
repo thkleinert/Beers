@@ -4,7 +4,7 @@
 //      src/generated/options.json and checks that every curated note in
 //      src/data/taps.js still names an existing option; parses its tables of
 //      the Beers settings with a value ("Beers options")
-//      and of the general solver options ("Solver options") into src/generated/settings.json
+//      and of the general solver options ("General solver options") into src/generated/settings.json
 //      and src/generated/builtin.json.
 //   2. Checks the hand-written exit codes and flags of src/data/site.js against
 //      the executable's sources: the live exit codes of the BeersExitCode enum
@@ -122,7 +122,7 @@ writeFileSync(join(gen, "options.json"), JSON.stringify(options, null, 1));
 
 // The options with a value: the tables "Beers options"
 // (the Beers settings: numeric limits, named strategies, the verbose log)
-// and "Solver options", which TestFeatureControls checks against
+// and "General solver options", which TestFeatureControls checks against
 // the option records.
 function valueTable(section, prefix, file, minimum) {
   const head = `\n## ${section}`;
@@ -149,7 +149,7 @@ function valueTable(section, prefix, file, minimum) {
   return rows;
 }
 const settings = valueTable("Beers options", "bilevel_", "settings.json", 5);
-const builtin = valueTable("Solver options", "", "builtin.json", 40);
+const builtin = valueTable("General solver options", "", "builtin.json", 40);
 
 /* ---------- 2. exit codes and flags ---------- */
 // The Tap list's flag and exit-code tables are hand-written; the solver's source is the truth:

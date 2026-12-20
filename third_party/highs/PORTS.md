@@ -1,10 +1,10 @@
 # Upstream ports
 
-Beers is a hard fork of HiGHS 1.15.1 since 2026-11-30 (owner decision in #158). Upstream
+Beers is a hard fork of HiGHS 1.15.1 since 2026-11-30 (owner decision). Upstream
 releases are no longer merged. An upstream change that Beers wants is ported on its own: one
 upstream pull request (or one tightly coupled group) per Beers pull request, each with its own
 measurement. Ports of HiGHS 1.16 land on the collection branch `feat/upstream-1.16-ports`
-(#210) through their own pull requests, and reach `develop` together after an acceptance
+through their own pull requests, and reach `develop` together after an acceptance
 campaign.
 
 Ports are rewritten against the fork's sources, not cherry-picked, so git cannot tell which
@@ -51,20 +51,20 @@ heuristics, symmetry handling and several presolve rules run only there.
 Measured effects of the ports as a whole that are not decided yet. Figures are 10-seed shifted geometric means of
 the total time against develop, `-t 300 -j 1`.
 
-- **general30-20-10-20-20-7 under mip-lp** is 4.35x develop on 10 seeds (#274). The MIP presolve uses the tree's
+- **general30-20-10-20-20-7 under mip-lp** is 4.35x develop on 10 seeds. The MIP presolve uses the tree's
   bound range, derives the pair primals' and pair duals' bounds, and its follow-on reductions change the first tree:
   it finds a 5-unit incumbent instead of a 3-unit one, and the root CLNS reaches the optimum only from the 3-unit
   point. With that point as a start, or with the optimal cutoff, the tree has develop's size. The generalized
-  interdiction family is 1.087 with it and 0.997 without it, and solves 148 of 170 against develop's 154 (#261: 157).
+  interdiction family is 1.087 with it and 0.997 without it, and solves 148 of 170 against develop's 154 (the alternative below: 157).
   The solve deficit is not this instance (10 of 10 in every arm) but general20-30-20-20-20-8 (1 of 10 against
   develop's 7) and general30-30-30-20-20-5 (1 against 2), both at the time limit with the gap at 0.03-0.09 %; with
-  the optimal cutoff from the start both solve in 0.43M-0.49M nodes, no more than with #261 (0.41M-0.77M), so the
+  the optimal cutoff from the start both solve in 0.43M-0.49M nodes, no more than with that alternative (0.41M-0.77M), so the
   deficit is when the optimum is found, not the bound. Knapsack interdiction 0.948, 196 against 195 solved. The
   alternative that keeps
   the NaN range of HiGHS 1.15.1 inside presolve and propagates the strong-duality box separately is in
   `beers/docs/measured_negatives.md`.
 - **lseu-0.900000 under mip-lp**, measured with the NaN range inside presolve and the strong-duality box propagated
-  separately (#261), is 1.16x develop on 30 seeds (95 % interval [0.90, 1.50], 29 vs 30 solved; on
+  separately (that alternative), is 1.16x develop on 30 seeds (95 % interval [0.90, 1.50], 29 vs 30 solved; on
   10 seeds 1.6x, one seed at the time limit). The tree changes at the tiny-coefficients merge (#3507 with #3223) and
   again at the cut and domain validity merge (#3525 among others), while each tiny-coefficients commit alone keeps
   develop's tree; without the #3525 port it is 1.27x on 10 seeds. Within seed noise on 30 seeds; not pursued

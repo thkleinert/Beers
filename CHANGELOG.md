@@ -123,11 +123,15 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   run time`; the descriptions of `threads`, `random_seed` and
   `highs_debug_level` say Beers; the description of `bilevel_simplex_solver`
   and the `--help` text say "the HiGHS simplex"; the basis error texts name
-  no HiGHS; the options tables of `solver_options.md` are "Beers options"
-  and "Solver options"; option descriptions, test messages and docs carry
-  no issue or pull request numbers.  `check_layers.py` lets a comment of
-  `beers/lp` and the neutral `beers/lp_iface` units name the HiGHS simplex
-  by that phrase.
+  no HiGHS; the CMake option `STDCALL` reads "Build libbeers with the
+  __stdcall convention" and the MinGW message "IPO / LTO not currently
+  supported building Beers on MinGW"; the options tables of
+  `solver_options.md` are "Beers options" and "General solver options"
+  (the website's anchor `#general-solver-options`); option descriptions,
+  test messages and docs carry no issue or pull request numbers.
+  `check_layers.py` lets a comment of `beers/lp` and the neutral
+  `beers/lp_iface` units name the HiGHS simplex by that phrase, and lexes
+  raw strings and digit separators.
 - The model, solution and auxiliary file readers refuse a number that is
   not one, with an error naming the line (where the reader counts lines),
   the section and the text: in MPS files `1,5`, `1.5abc`, `1.5.2`, `--1`,

@@ -10,7 +10,7 @@ run enters the HiGHS simplex.  The solving report's LP routes
 block (BEERS_LP_NODE_LP_REPORT=1) counts every HiGHS simplex solve of the
 process ("HiGHS simplex: N solves") and every solve of the engine as a
 solver object's own simplex solver ("engine simplex in solver objects: N
-solves").  Each case must report 0 built-in solves; a case marked `seam`
+solves").  Each case must report 0 HiGHS simplex solves; a case marked `seam`
 must also report engine solves in solver objects, which shows that the
 path it exercises (the simplex clean-up after an interior point solve)
 reached the object's simplex solver and so that the count is live.
@@ -21,7 +21,7 @@ workspace load and engine solve in a solver object, and it is printed
 only when one of them is nonzero, so the run must finish with a solving
 report and no routes block.  The positive control is the same run under
 beers-lp first: it must print the routes block with its engine answers
-and its built-in row, so a renamed or lost block cannot pass as "0".
+and its HiGHS simplex row, so a renamed or lost block cannot pass as "0".
 
 Usage:
   check_builtin_simplex_zero.py --solver <beers> --instance <path>
@@ -84,7 +84,7 @@ def main():
     status = re.search(r"^\s+Status\s+(.+)$", out, re.M)
     print("command:", " ".join(cmd))
     print("status:", status.group(1).strip() if status else None)
-    print("built-in:", builtin.group(0) if builtin else None)
+    print("HiGHS simplex:", builtin.group(0) if builtin else None)
     print("seam:", seam.group(0) if seam else None)
     if p.returncode not in (0, 1) or status is None:
         print(out[-3000:])

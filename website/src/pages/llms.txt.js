@@ -51,7 +51,7 @@ export function GET() {
     "",
     ...settings.map((s) => `- \`${s.name}\` (${s.type}, default ${s.default}${s.range ? `, ${s.range}` : ""}): ${s.summary}`),
     "",
-    "## Solver options",
+    "## General solver options",
     "",
     "The general solver options a run can set (limits, tolerances, logging and output files), the same way.",
     "",

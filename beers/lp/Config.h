@@ -53,9 +53,9 @@ constexpr double kPhase1FreeBound = 1e4;
 // On LPs with at least TestOverrides::phase1LargeRows rows, when an iteration /
 // time limit cuts a solve's phase 1 (its leftover wrong signs are
 // cost-shifted at the exit), the next warm solve on that state removes
-// every shift and repairs afresh, so phase 1 runs again, as
-// the HiGHS simplex re-enters its dual phase 1.  Installs, restores and loads drop the
-// mark (phase1Resume_).
+// every shift and repairs afresh, so phase 1 runs again, as the
+// HiGHS simplex re-enters its dual phase 1.  Installs, restores and
+// loads drop the mark (phase1Resume_).
 // The Harris ratio-test tolerance ramps 0.5 -> 0.99 tolD over the first
 // 100 updates after a refactor (a standalone solve keeps 0.5 tolD).
 // Wrong-signed reduced costs created by the entry perturbation (basic

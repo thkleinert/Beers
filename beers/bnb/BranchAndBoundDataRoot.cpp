@@ -189,8 +189,8 @@ void BranchAndBoundData::traceSetupInfeasibility() {
 // the presolve side): orbital fixing keeps only some
 // optimal points, and its composition with the lazy capacity cuts, which
 // hold only at one representative follower dual, is not proven
-// (docs/sd_capacity_bound.md, "The capacity cut composed with HiGHS
-// reductions").  The first setup of a -V run says so.
+// (docs/sd_capacity_bound.md, "The capacity cut composed with the
+// solver's reductions").  The first setup of a -V run says so.
 bool BranchAndBoundData::bilevelRulesOutSymmetry() const {
   const bool capacityGuard =
       !mipsolver.submip &&

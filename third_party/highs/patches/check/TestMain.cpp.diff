@@ -10,7 +10,7 @@
 +// file; do not define CATCH_CONFIG_MAIN or CATCH_CONFIG_RUNNER anywhere
 +// else. See correct-print-options in TestSetup.cpp.
 +//
-+// The HiGHS suite tests the built-in simplex, so this process pins
++// The HiGHS suite tests the HiGHS simplex, so this process pins
 +// bilevel_simplex_solver to "highs" for every option set it creates.
 +// "--simplex-solver beers-lp" (first on the command line) runs the same
 +// tests against the Beers LP engine instead: the conformance subset

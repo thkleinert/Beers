@@ -911,8 +911,8 @@ class DualSimplex {
   // update column is long enough; long exact-update columns take a single
   // update + mark pass.  Inside a carried run of ordinary iterations posX_
   // is the only store of the basic values (x[head[r]] stale, written back
-  // by flushPositionX before anything else reads x), as
-  // the HiGHS simplex keeps its basic values by position.
+  // by flushPositionX before anything else reads x), as the HiGHS simplex
+  // keeps its basic values by position.
   // Setup / recompute.
   // Sizes every row-dimensioned member for the live LP (between
   // solves; scratch is reset, per-variable data of the structurals kept).

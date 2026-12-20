@@ -494,8 +494,8 @@ static std::string joined(const std::set<std::string>& names) {
 // and the "**Removed, no replacement.** These N variables" paragraph.
 // The tables of solver_options.md that list the options with a value:
 // "Beers options" (every bilevel_* record that is not a feature control)
-// and "Solver options" (every other record that is not a feature control).
-// A row gives the record's type, default and range.
+// and "General solver options" (every other record that is not a feature
+// control).  A row gives the record's type, default and range.
 static std::string record_number(double v) {
   if (v >= kHighsInf) return "inf";
   if (v <= -kHighsInf) return "-inf";
@@ -594,7 +594,8 @@ static void test_value_options(const std::string& path,
                  "the feature-control table");
     check((name.rfind("bilevel_", 0) == 0) == bilevel,
           path + ": " + name + (bilevel ? " is a general solver option, its "
-                                          "row belongs to \"Solver options\""
+                                          "row belongs to \"General solver "
+                                          "options\""
                                         : " is a Beers option, its row belongs "
                                           "to \"Beers options\""));
     const RecordRow want = record_row(record);
@@ -759,7 +760,7 @@ static void test_docs(const std::string& path) {
   std::cout << "docs: " << seen.size()
             << " rows, the removed list and the old prefixes OK\n";
   test_value_options(path, "Beers options", true);
-  test_value_options(path, "Solver options", false);
+  test_value_options(path, "General solver options", false);
   // Every record is listed in exactly one table: the feature controls in
   // theirs, the others by prefix in the two tables above.
   {
