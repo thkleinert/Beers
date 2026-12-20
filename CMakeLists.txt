@@ -476,8 +476,10 @@ endif()
 # code and of the third-party code inside it (pdqsort, zstr, the LP file
 # reader in third_party/highs/highs/io/filereaderlp), which libbeers and
 # its installed headers contain.  ctest beers_install_consumer checks that
-# each of them is installed and that every licence file of third_party/ is
-# here or in BEERS_TEST_ONLY_LICENCES (check_install_consumer.cmake).
+# each of them is installed unchanged and that every separately named
+# licence or notice file of the source tree (LICENSE*, LICENCE*, COPYING*,
+# NOTICE*, COPYRIGHT*) is here or in BEERS_TEST_ONLY_LICENCES
+# (check_install_consumer.cmake).
 set(BEERS_INSTALLED_NOTICES
     LICENSE.txt=LICENSE.txt
     NOTICE=NOTICE

@@ -1,7 +1,7 @@
 # ctest beers_install_consumer: install the build tree into a fresh prefix,
 # check that the licence and notice files are installed and that every
-# licence file of third_party/ is one of them, check that the installed
-# headers are self-contained (check_installed_headers.py), build
+# licence or notice file of the source tree is listed, check that the
+# installed headers are self-contained (check_installed_headers.py), build
 # beers/examples/bilevel_user_heuristic.cpp,
 # install_consumer/highs_spellings.cpp, install_consumer/options_header.cpp
 # and install_consumer/bnb_extension.cpp against the install tree through
@@ -11,6 +11,16 @@
 # (<source path>=<installed name> entries) and TEST_ONLY_LICENCES is
 # BEERS_TEST_ONLY_LICENCES (licence files of code that only the tests
 # use), both joined with ","; DOC_DIR is CMAKE_INSTALL_DOCDIR.
+#
+# The scan of the source tree finds separately named licence and notice
+# files: a file whose name starts with LICENSE, LICENCE, COPYING, NOTICE or
+# COPYRIGHT (any case), followed by nothing or by ".", "_" or "-".  It
+# walks the whole source tree except .git, node_modules (the website's
+# build dependencies) and every CMake build tree (a directory holding a
+# CMakeCache.txt, BUILD_DIR among them, with the pristine HiGHS copy that
+# a build fetches for the tests under _deps/).  A notice that lives only
+# in the header of a source file, or in a file named otherwise (such as
+# THIRD_PARTY_NOTICES.md), is not found.
 #
 # cmake -DBUILD_DIR=... -DSOURCE_DIR=... -DWORK_DIR=... -DPYTHON=...
 #       -DCXX_COMPILER=... -DGENERATOR=... -DINSTANCE=... -DDOC_DIR=...
@@ -40,7 +50,7 @@ file(REMOVE_RECURSE "${WORK_DIR}")
 _run("install" ${CMAKE_COMMAND} --install "${BUILD_DIR}" --prefix "${_prefix}")
 
 # The licence and notice files: each one of NOTICES is installed into the
-# documentation directory and is not empty.
+# documentation directory, byte-identical to its source.
 if(DOC_DIR STREQUAL "")
   message(FATAL_ERROR "CMAKE_INSTALL_DOCDIR is empty, so the licence and "
                       "notice files are not installed")
@@ -62,9 +72,11 @@ foreach(_notice ${_notices})
   if(NOT EXISTS "${_installed}")
     list(APPEND _notice_missing "${_notice_name} (missing)")
   else()
-    file(SIZE "${_installed}" _size)
-    if(_size EQUAL 0)
-      list(APPEND _notice_missing "${_notice_name} (empty)")
+    file(SHA256 "${_installed}" _installed_hash)
+    file(SHA256 "${SOURCE_DIR}/${_notice_source}" _source_hash)
+    if(NOT _installed_hash STREQUAL _source_hash)
+      list(APPEND _notice_missing
+           "${_notice_name} (differs from ${_notice_source})")
     endif()
   endif()
 endforeach()
@@ -74,18 +86,39 @@ if(_notice_missing)
                       "${_docdir}:\n  ${_notice_missing}")
 endif()
 
-# Every licence file of the vendored and third-party code is one of
-# NOTICES, or one of TEST_ONLY_LICENCES: code added with its own licence
-# fails here until its licence is in BEERS_INSTALLED_NOTICES.
+# Every licence or notice file of the source tree (the scan described at
+# the top) is one of NOTICES or one of TEST_ONLY_LICENCES: code added with
+# its own licence file fails here until that file is in
+# BEERS_INSTALLED_NOTICES.
+set(_notice_name_regex
+    "^([Ll][Ii][Cc][Ee][Nn][CcSs][Ee]|[Cc][Oo][Pp][Yy][Ii][Nn][Gg]|[Nn][Oo][Tt][Ii][Cc][Ee]|[Cc][Oo][Pp][Yy][Rr][Ii][Gg][Hh][Tt])([._-].*)?$")
+get_filename_component(_build_dir_real "${BUILD_DIR}" REALPATH)
+function(_scan_notice_files dir out)
+  set(_found)
+  file(GLOB _children LIST_DIRECTORIES true "${dir}/*")
+  foreach(_child ${_children})
+    get_filename_component(_name "${_child}" NAME)
+    if(IS_DIRECTORY "${_child}")
+      get_filename_component(_child_real "${_child}" REALPATH)
+      if(IS_SYMLINK "${_child}" OR _name STREQUAL ".git"
+         OR _name STREQUAL "node_modules"
+         OR _child_real STREQUAL _build_dir_real
+         OR EXISTS "${_child}/CMakeCache.txt")
+        continue()
+      endif()
+      _scan_notice_files("${_child}" _below)
+      list(APPEND _found ${_below})
+    elseif(_name MATCHES "${_notice_name_regex}")
+      list(APPEND _found "${_child}")
+    endif()
+  endforeach()
+  set(${out} ${_found} PARENT_SCOPE)
+endfunction()
 string(REPLACE "," ";" _test_only "${TEST_ONLY_LICENCES}")
-file(GLOB_RECURSE _tree_files RELATIVE "${SOURCE_DIR}"
-     "${SOURCE_DIR}/third_party/*")
+_scan_notice_files("${SOURCE_DIR}" _tree_notices)
 set(_unlisted)
-foreach(_file ${_tree_files})
-  get_filename_component(_name "${_file}" NAME)
-  if(NOT _name MATCHES "^([Ll][Ii][Cc][Ee][Nn][CcSs][Ee]|[Cc][Oo][Pp][Yy][Ii][Nn][Gg])([._-].*)?$")
-    continue()
-  endif()
+foreach(_path ${_tree_notices})
+  file(RELATIVE_PATH _file "${SOURCE_DIR}" "${_path}")
   list(FIND _notice_sources "${_file}" _installed_at)
   list(FIND _test_only "${_file}" _test_only_at)
   if(_installed_at EQUAL -1 AND _test_only_at EQUAL -1)
@@ -94,9 +127,10 @@ foreach(_file ${_tree_files})
 endforeach()
 if(_unlisted)
   string(REPLACE ";" "\n  " _unlisted "${_unlisted}")
-  message(FATAL_ERROR "licence files of the source tree that are neither "
-                      "installed (BEERS_INSTALLED_NOTICES) nor used by the "
-                      "tests only (BEERS_TEST_ONLY_LICENCES):\n  ${_unlisted}")
+  message(FATAL_ERROR "licence and notice files of the source tree that are "
+                      "neither installed (BEERS_INSTALLED_NOTICES) nor used "
+                      "by the tests only (BEERS_TEST_ONLY_LICENCES):\n  "
+                      "${_unlisted}")
 endif()
 list(LENGTH _notices _notice_count)
 message("install consumer: ${_notice_count} licence and notice files in ${_docdir}")
