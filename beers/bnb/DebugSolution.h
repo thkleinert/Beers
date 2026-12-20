@@ -41,7 +41,7 @@ struct DebugSolution {
   // whole instrument for every node below the first row branch.
   std::vector<double> debugSolRowActivity;
   bool debugSolActive;
-  std::unordered_map<const VariableDomain*, std::multiset<HighsDomainChange>>
+  std::unordered_map<const VariableDomain*, std::multiset<DomainChange>>
       conflictingBounds;
 
   DebugSolution(BranchAndBound& mipsolver);
@@ -63,11 +63,11 @@ struct DebugSolution {
   void registerDomain(const VariableDomain& domain);
 
   void boundChangeAdded(const VariableDomain& domain,
-                        const HighsDomainChange& domchg,
+                        const DomainChange& domchg,
                         bool branching = false);
 
   void boundChangeRemoved(const VariableDomain& domain,
-                          const HighsDomainChange& domchg);
+                          const DomainChange& domchg);
 
   void resetDomain(const VariableDomain& domain);
 
@@ -92,13 +92,13 @@ struct DebugSolution {
 
   void checkConflictReasonFrontier(
       const std::set<VariableDomain::ConflictSet::LocalDomChg>& reasonSideFrontier,
-      const std::vector<HighsDomainChange>& domchgstack) const;
+      const std::vector<DomainChange>& domchgstack) const;
 
   void checkConflictReconvergenceFrontier(
       const std::set<VariableDomain::ConflictSet::LocalDomChg>&
           reconvergenceFrontier,
       const VariableDomain::ConflictSet::LocalDomChg& reconvDomchgPos,
-      const std::vector<HighsDomainChange>& domchgstack) const;
+      const std::vector<DomainChange>& domchgstack) const;
 
   // Checks the conflict as it is actually STORED, which the frontier checks
   // above cannot: they run in computeCuts BEFORE HighsConflictPool rewrites
@@ -113,7 +113,7 @@ struct DebugSolution {
   // the pool did not weaken": integral entries are not weakened either, yet
   // they still want the feastol slack, which matches
   // checkConflictReasonFrontier and absorbs rounding in a solution file.
-  void checkStoredConflict(const HighsDomainChange* entries, HighsInt len,
+  void checkStoredConflict(const DomainChange* entries, HighsInt len,
                            HighsInt numUnweakenedLeading = 0) const;
 };
 
@@ -133,10 +133,10 @@ struct DebugSolution {
 
   void registerDomain(const VariableDomain&) const {}
 
-  void boundChangeAdded(const VariableDomain&, const HighsDomainChange&,
+  void boundChangeAdded(const VariableDomain&, const DomainChange&,
                         bool = false) const {}
 
-  void boundChangeRemoved(const VariableDomain&, const HighsDomainChange&) const {}
+  void boundChangeRemoved(const VariableDomain&, const DomainChange&) const {}
 
   void resetDomain(const VariableDomain&) const {}
 
@@ -158,14 +158,14 @@ struct DebugSolution {
 
   void checkConflictReasonFrontier(
       const std::set<VariableDomain::ConflictSet::LocalDomChg>&,
-      const std::vector<HighsDomainChange>&) const {}
+      const std::vector<DomainChange>&) const {}
 
   void checkConflictReconvergenceFrontier(
       const std::set<VariableDomain::ConflictSet::LocalDomChg>&,
       const VariableDomain::ConflictSet::LocalDomChg&,
-      const std::vector<HighsDomainChange>&) const {}
+      const std::vector<DomainChange>&) const {}
 
-  void checkStoredConflict(const HighsDomainChange*, HighsInt,
+  void checkStoredConflict(const DomainChange*, HighsInt,
                            HighsInt = 0) const {}
 };
 #endif

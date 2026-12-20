@@ -38,7 +38,9 @@ move that carries it there and its class:
   R  verbatim up to the rename map: equal to the v1.15.1 file once the rows
      of beers/tools/rename-map.tsv are applied to that file
   F  forked: an upstream file Beers owns, at the destination the manifest
-     names (beers/forked/ by default)
+     names (beers/forked/ by default): a file of FORKED_FILES, or one a
+     fork row of beers/tools/rename-map.tsv takes from the vendored block
+     (MAP_FORKED); its first lines name the upstream file (PROVENANCE)
   N  written for Beers, kept beside the forked files (the simplex interface
      of the Highs object, the cut helpers)
   H  forwarding header: a file at the upstream path of a forked file under
@@ -84,7 +86,8 @@ Commands
                             is complete or absent, no vendored file includes
                             a beers/ header outside INCLUDE_ALLOWLIST, every
                             recorded patch turns the v1.15.1 file into the
-                            vendored file and no patch is left over
+                            vendored file, no patch is left over, and every
+                            F file has its provenance line
 
 The v1.15.1 files come from --upstream DIR (an unpacked HiGHS 1.15.1 tree,
 such as the one the pristine LP reference build fetches) or from the git tag.
@@ -173,6 +176,12 @@ FORKED_FILES = (
     "highs/presolve/HighsPostsolveStack.cpp",
     "highs/presolve/HighsPostsolveStack.h",
 )
+
+# Upstream files a fork row of beers/tools/rename-map.tsv takes from the
+# vendored block into the files Beers owns (class F): source path in
+# upstream's layout -> the row's new path.  Read from the map by main()
+# (fork_sources); FORKED_FILES stays the list of the split plan.
+MAP_FORKED = {}
 
 # Files written for Beers that sit beside the forked files: the simplex
 # interface of the Highs object and its adapter of the built-in simplex (in
@@ -274,12 +283,15 @@ def rule(src, dests=None):
     """(destination, move, class without content) of a source path, or None.
 
     dests maps the source of an F or N file to the destination the manifest
-    names; without an entry the file goes below beers/forked/."""
+    names; without an entry the file goes below beers/forked/, a file of a
+    fork row of the rename map (MAP_FORKED) to the row's new path."""
     if forwarding_source(src):
         return src, "vendored", "H"
-    if src in FORKED_FILES:
+    if src in FORKED_FILES or src in MAP_FORKED:
         if dests and src in dests:
             return dests[src], "beers", "F"
+        if src in MAP_FORKED:
+            return MAP_FORKED[src], "beers", "F"
         return FORKED + src[len("highs"):], "beers", "F"
     if src in NEW_FORKED:
         if dests and src in dests:
@@ -302,8 +314,8 @@ def rule(src, dests=None):
 
 def explicit_sources(dests=None):
     out = {}
-    for src in list(FORKED_FILES) + list(NEW_FORKED) + list(BUILD_FILES) \
-            + list(BEERS_IN_VENDOR) + list(TOP_FILES):
+    for src in list(FORKED_FILES) + list(MAP_FORKED) + list(NEW_FORKED) \
+            + list(BUILD_FILES) + list(BEERS_IN_VENDOR) + list(TOP_FILES):
         out[rule(src, dests)[0]] = src
     return out
 
@@ -785,9 +797,15 @@ HiGHS prefix ("Highs", or the "H" of `HPresolve`) and takes a name that says
 what it is.  A class below the threshold keeps its HiGHS name unless a
 decision of its own renames it; the second table records such a rename with
 its reason.  The classes of the vendored block keep their upstream names,
-patched ones too (`HighsDomainChange`, `HighsCallback`, `HighsSeparator`,
-...).  The rename map carries the renames (file, token and include-guard
-rows), so the vendored files and the patch records follow it.
+patched ones too.  Three of them are at 20 % or more by the same measure
+and keep their names by a decision of their own, because each belongs to a
+family of HiGHS classes that keeps its names: `HighsCallback`, the callback
+type of class `Highs`; `HighsSeparator`, the base class of the HiGHS
+separators, which stay in the vendored block under their upstream names;
+and `HighsLpSolverObject`, the argument struct of the HiGHS simplex and
+interior-point entry points.  The rename map carries the renames (file,
+token and include-guard rows), so the vendored files and the patch records
+follow it.
 
 The Beers share is (A + M) / (L + M): A is the number of lines added or
 rewritten in the class's own files against their v1.15.1 files (the added
@@ -795,9 +813,10 @@ lines of `git diff --numstat`), L the number of lines of its own files, and
 M the number of lines of its member files, the Beers files that hold its
 member functions, each counted whole with its file-local helpers.  A
 member function written for Beers counts in A when it is in an own file and
-in M when it is in a member file.  The
-shares were measured at develop `ad2df4d5b0` against v1.15.1; the tables name
-the files by their names in this tree.
+in M when it is in a member file.  The shares were measured at develop
+`ad2df4d5b0` against v1.15.1 (that of `HighsDomainChange` at develop
+`c986623dce`: 22 of 68 lines); the tables name the files by their names in
+this tree.
 
 | HiGHS name | Beers name | own files | member files | share |
 |---|---|---|---|---:|
@@ -807,6 +826,7 @@ the files by their names in this tree.
 | `HighsSearch` | `NodeSearch` | `beers/bnb/NodeSearch.{h,cpp}` | none | 39 % |
 | `HighsNodeQueue` | `NodeQueue` | `beers/bnb/NodeQueue.{h,cpp}` | none | 79 % |
 | `HighsDomain` | `VariableDomain` | `beers/bnb/VariableDomain.{h,cpp}` | `VariableDomainComplementarity.cpp`, `VariableDomainRows.cpp` | 35 % |
+| `HighsDomainChange` | `DomainChange` | `beers/bnb/DomainChange.h` | none | 32 % |
 | `HighsLpRelaxation` | `LpRelaxation` | `beers/bnb/LpRelaxation.{h,cpp}` | `LpRelaxationFace.cpp`, `LpRelaxationRootRace.cpp` | 69 % |
 | `HighsSeparation` | `CutSeparation` | `beers/bnb/CutSeparation.{h,cpp}` | none | 50 % |
 | `HighsDebugSol` | `DebugSolution` | `beers/bnb/DebugSolution.{h,cpp}` | none | 54 % |
@@ -833,8 +853,8 @@ helpers, counted whole like every member file (without it the share of
 The value types (`HighsInt`, `HighsStatus`, `HighsModelStatus`,
 `HighsSolution`, `HighsBasis`, `HighsInfo`, ...) keep their names, and so do
 the unchanged upstream types declared beside a renamed class
-(`HighsTerminator`, `HighsPrimaDualIntegral`), the vendored and patched
-`HighsDomainChange` that `VariableDomain` uses, and the provenance lines of
+(`HighsTerminator`, `HighsPrimaDualIntegral`, and `HighsBoundType` and
+`HighsSubstitution` beside `DomainChange`), and the provenance lines of
 the renamed files, which name the upstream file
 (`highs/mip/HighsMipSolver.cpp`).
 
@@ -1232,6 +1252,28 @@ def forward_include_findings(root, headers):
     return out
 
 
+PROVENANCE = "// Forked from HiGHS 1.15.1 %s; modified for Beers."
+PROVENANCE_LINES = 12
+
+
+def provenance_findings(root, rows, done):
+    """An F file at its destination names its upstream file in its first
+    lines: one of them is the provenance line PROVENANCE, the comment
+    marker and that text alone (blank space around it aside), the path
+    being the manifest's upstream column."""
+    out = []
+    if "beers" not in done:
+        return out
+    for r in rows:
+        head = read_bytes(root, r.destination).decode(
+            "utf-8", "replace").split("\n")[:PROVENANCE_LINES]
+        if not any(ln.strip() == PROVENANCE % r.upstream for ln in head):
+            out.append("%s: no provenance line in its first %d lines (%s)"
+                       % (r.destination, PROVENANCE_LINES,
+                          PROVENANCE % r.upstream))
+    return out
+
+
 def cmd_check(root, args):
     failures = []
     try:
@@ -1297,6 +1339,8 @@ def cmd_check(root, args):
     failures += forward_include_findings(
         root, {r.destination for r in rows
                if r.klass == "H" and r.source in srcs})
+    failures += provenance_findings(
+        root, [r for r in rows if r.klass == "F" and r.source in srcs], done)
     if base is not None:
         n = 0
         norm = Normalizer(root)
@@ -1377,7 +1421,7 @@ NAMES_TEXT_EXT = NAMES_CODE_EXT + (
 NAMES_TEXT_NAMES = {"CMakeLists.txt", ".gitignore"}
 
 
-MAP_KINDS = ("file", "move", "dir", "include", "token")
+MAP_KINDS = ("file", "move", "fork", "dir", "include", "token")
 # The end of a token: no identifier character follows, and no source
 # suffix (or a brace list of them), which makes it a file name that the
 # file rows rename.
@@ -1434,6 +1478,13 @@ def read_rename_map(root, missing_ok=False):
                   moves (git mv), every include line that reaches it is
                   spelled with the new path from the repository root, and
                   every mention of the old path follows.
+    kind fork:    old is a file of the vendored block's solver sources
+                  (third_party/highs/highs/...), new a path below beers/;
+                  the file moves as with a move row, and its upstream file
+                  becomes one Beers owns: manifest makes its row an F row
+                  at new (rule, MAP_FORKED), records drops its patch record,
+                  and check wants its provenance line.  Move, file and dir
+                  rows stay outside the vendored block.
     kind dir:     old and new are directories; every file below old moves
                   to the same place below new, as a move row each, and
                   every mention of the old directory follows.
@@ -1491,7 +1542,7 @@ def read_rename_map(root, missing_ok=False):
     seen = set()
     news = set()
     for kind, old, new, _ in rows:
-        group = "path" if kind in ("file", "move", "dir") else kind
+        group = "path" if kind in ("file", "move", "fork", "dir") else kind
         if (group, old) in seen:
             raise SplitError("%s: two rows for %s" % (RENAME_MAP, old))
         seen.add((group, old))
@@ -1504,9 +1555,16 @@ def read_rename_map(root, missing_ok=False):
         if kind == "token" and not QUALIFIED_RE.match(new):
             raise SplitError("token row %s: the new name %r is no "
                              "identifier" % (old, new))
-        if kind in ("file", "move", "dir"):
+        if kind == "fork" and not (
+                old.startswith(VENDOR + "/highs/")
+                and new.startswith("beers/")):
+            raise SplitError("fork row %s -> %s: a fork row takes a file of "
+                             "%s/highs/ to beers/" % (old, new, VENDOR))
+        if kind in ("file", "move", "fork", "dir"):
             for p in (old, new):
-                if p.startswith(VENDOR + "/") or p == VENDOR:
+                if kind == "fork" and p == old:
+                    pass
+                elif p.startswith(VENDOR + "/") or p == VENDOR:
                     raise SplitError("%s row inside %s: %s" % (kind, VENDOR, p))
                 if p.startswith("/") or ".." in p.split("/"):
                     raise SplitError("%s row with a relative path: %s"
@@ -1523,7 +1581,8 @@ def read_rename_map(root, missing_ok=False):
     # run.
     olds = {old for kind, old, _, _ in rows if kind == "token"}
     incs = {old for kind, old, _, _ in rows if kind == "include"}
-    moved = [old for kind, old, _, _ in rows if kind in ("move", "dir")]
+    moved = [old for kind, old, _, _ in rows
+             if kind in ("move", "fork", "dir")]
     for kind, old, new, _ in rows:
         if kind == "token" and new in olds:
             raise SplitError("token row %s -> %s: %s is the old name of "
@@ -1531,7 +1590,7 @@ def read_rename_map(root, missing_ok=False):
         if kind == "include" and new in incs:
             raise SplitError("include row %s -> %s: %s is the old spelling "
                              "of another row" % (old, new, new))
-        if kind in ("move", "dir"):
+        if kind in ("move", "fork", "dir"):
             for o in moved:
                 if new == o or new.startswith(o + "/"):
                     raise SplitError("%s row %s -> %s: %s is or lies below "
@@ -1732,7 +1791,7 @@ class RenameMap:
         self.token_of = {o: (n, f) for o, n, f in self.tokens}
         self.includes = {o: (n, f) for k, o, n, f in rows if k == "include"}
         self.file_rows = [(o, n, f) for k, o, n, f in rows if k == "file"]
-        moved = [(o, n, f) for k, o, n, f in rows if k == "move"]
+        moved = [(o, n, f) for k, o, n, f in rows if k in ("move", "fork")]
         dirs = sorted([(o, n, f) for k, o, n, f in rows if k == "dir"],
                       key=lambda r: -len(r[0]))
         self.exact = {o: (n, f) for o, n, f in moved}
@@ -1984,6 +2043,16 @@ def rename_text(path, text, rmap, src=None):
     return rmap.rewrite_tokens(path, text, code, python)
 
 
+def fork_sources(root):
+    """MAP_FORKED of the rename map of root: the source in upstream's layout
+    of each fork row's file -> where the row puts it (a file row that
+    renames it there gives the name)."""
+    rows = read_rename_map(root, missing_ok=True)
+    renamed = {o: n for k, o, n, _ in rows if k == "file"}
+    return {old[len(VENDOR) + 1:]: renamed.get(new, new)
+            for kind, old, new, _ in rows if kind == "fork"}
+
+
 def load_rename_map(root, files=None, missing_ok=False):
     rows = read_rename_map(root, missing_ok)
     if files is None:
@@ -2064,7 +2133,7 @@ def names_plan(root):
     have = set(tracked(root))
     rmap = load_rename_map(root, have)
     for kind, old, new, _ in rmap.rows:
-        if kind in ("file", "move"):
+        if kind in ("file", "move", "fork"):
             if kind == "file":
                 # Through the move and dir rows: a file row may name the
                 # place before or after its directory moved.
@@ -2293,6 +2362,7 @@ def cmd_apply_to(root, args, rmap, have):
 # newsub) that no row of the real map uses.
 SELFTEST_RULES = {
     "FORKED_FILES": ("highs/oldsub/HighsThing.cpp", "highs/oldsub/HighsThing.h"),
+    "MAP_FORKED": {},
     "NEW_FORKED": (),
     "BUILD_FILES": {},
     "BEERS_IN_VENDOR": {},
@@ -2324,9 +2394,11 @@ SELFTEST_TREE = {
         "    ../beers/forked/oldsub/HighsThing.cpp\n"
         "    ../beers/oldsub/Helper.cpp)\n",
     "beers/forked/oldsub/HighsThing.h":
-        "class HighsThing {};\nclass HighsThingData {};\n",
+        "// Forked from HiGHS 1.15.1 highs/oldsub/HighsThing.h; modified for "
+        "Beers.\nclass HighsThing {};\nclass HighsThingData {};\n",
     "beers/forked/oldsub/HighsThing.cpp":
-        '#include "HighsThing.h"\n#include "beers/oldsub/Helper.h"\n',
+        "// Forked from HiGHS 1.15.1 highs/oldsub/HighsThing.cpp; modified for "
+        'Beers.\n#include "HighsThing.h"\n#include "beers/oldsub/Helper.h"\n',
     "beers/oldsub/Helper.h": "class Item;\n",
     "beers/oldsub/HighsAid.h": "",
     "beers/oldsub/Helper.cpp":
@@ -2359,6 +2431,13 @@ SELFTEST_ROWS = (
     "token\tHighsThing\tThing\n"
     "token\tHighsThingData\tThingData\n"
     "token\tHighsThingLog\tThingLog\tstrings\n")
+
+# Fork rows of the wrong shape, refused with the fork row's own message.
+SELFTEST_BAD_FORK_ROWS = (
+    "fork\tbeers/oldsub/Helper.h\tbeers/b/Helper.h\n",
+    "fork\tthird_party/highs/highs/oldsub/Same.h\tthird_party/highs/highs/b/Same.h\n",
+    "fork\tthird_party/highs/check/X.h\tbeers/X.h\n",
+)
 
 SELFTEST_BAD_ROWS = (
     "file\tbeers/a/X.h\tbeers/b/X.h\n",
@@ -2581,6 +2660,8 @@ def self_test():
                "beers/newsub/Aid.h" in have)
         expect("a moved file's relative include follows",
                text("beers/newsub/HighsThing.cpp") ==
+               "// Forked from HiGHS 1.15.1 highs/oldsub/HighsThing.cpp; "
+               "modified for Beers.\n"
                '#include "beers/newsub/HighsThing.h"\n'
                '#include "beers/newsub/Helper.h"\n')
         helper = text("beers/newsub/Helper.cpp")
@@ -2705,6 +2786,60 @@ def self_test():
         expect("check fails on an unused forwarding allowlist entry",
                code == 1 and "allowlist entry not used" in out)
         globals()["FORWARD_INCLUDE_ALLOWLIST"] = ()
+
+        # A fork row takes a patched vendored file into the files Beers
+        # owns: names moves it, manifest makes its row an F row at the new
+        # place, records drops its patch record, check wants its provenance
+        # line; then nothing is left to do.
+        fork_src = "third_party/highs/highs/oldsub/Vend.cpp"
+        fork_dst = "beers/newsub/Vend.cpp"
+        fork_patch = PATCH_DIR + "/highs/oldsub/Vend.cpp.diff"
+        code, out = run("check", "--require-base", *upa)
+        expect("check before the fork row: " + out, code == 0 and
+               "highs/oldsub/Vend.cpp\t%s\tvendored\tP\t" % fork_src
+               in text(MANIFEST) and text(fork_patch) is not None)
+        unforked = text(RENAME_MAP)
+        put(RENAME_MAP, unforked + "fork\t%s\t%s\n" % (fork_src, fork_dst))
+        code, out = run("manifest", *upa)
+        expect("manifest refuses a fork row before names: " + out,
+               code == 2 and "run the names command first" in out)
+        code, out = run("names")
+        have = set(tracked(root))
+        expect("names moves the forked file: " + out, code == 0 and
+               fork_dst in have and fork_src not in have and
+               "highs/oldsub/Vend.cpp\t%s\t" % fork_dst in text(MANIFEST))
+        code, out = run("manifest", *upa)
+        expect("manifest: the forked file is F at its new place: " + out,
+               code == 0 and "highs/oldsub/Vend.cpp\t%s\tbeers\tF\t"
+               "highs/oldsub/Vend.cpp\tmv" % fork_dst in text(MANIFEST))
+        code, out = run("records", *upa)
+        expect("records drops the patch record of the forked file: " + out,
+               code == 0 and text(fork_patch) is None and
+               "highs/oldsub/Vend.cpp" not in text(VENDORED_MD))
+        run_git(root, "add", "-A")
+        code, out = run("check", "--require-base", *upa)
+        expect("check wants the provenance line of the forked file: " + out,
+               code == 1 and "%s: no provenance line" % fork_dst in out)
+        unmarked = text(fork_dst) or ""
+        put(fork_dst, "// NOT Forked from HiGHS 1.15.1 highs/oldsub/Vend.cpp; "
+            "modified for Beers.\n" + unmarked)
+        code, out = run("check", "--require-base", *upa)
+        expect("check wants the provenance line as the whole comment: " +
+               out, code == 1 and "%s: no provenance line" % fork_dst in out)
+        put(fork_dst, "// Forked from HiGHS 1.15.1 highs/oldsub/Vend.cpp; "
+            "modified for Beers.\n" + unmarked)
+        code, out = run("check", "--require-base", *upa)
+        expect("check after the fork: " + out, code == 0)
+        expect("a fork is done once: names, manifest and records have "
+               "nothing left", run("names", "--check")[0] == 0 and
+               run("manifest", "--check", *upa)[0] == 0 and
+               run("records", "--check", *upa)[0] == 0)
+        run_git(root, "mv", fork_dst, "beers/newsub/Elsewhere.cpp")
+        code, out = run("names", "--check")
+        expect("a fork row whose file is at neither place is refused: " + out,
+               code == 2 and "neither %s nor %s exists" % (fork_src, fork_dst)
+               in out)
+        run_git(root, "mv", "beers/newsub/Elsewhere.cpp", fork_dst)
         put(fwd, text(fwd) + "int x;\n")
         code, out = run("check", "--require-base", *upa)
         expect("check fails on a forwarding header with more content",
@@ -2857,6 +2992,12 @@ def self_test():
             put(RENAME_MAP, SELFTEST_TREE[RENAME_MAP] + SELFTEST_ROWS + bad)
             expect("a bad row is refused: " + bad.strip(),
                    run("names", "--check")[0] == 2)
+        for bad in SELFTEST_BAD_FORK_ROWS:
+            put(RENAME_MAP, SELFTEST_TREE[RENAME_MAP] + SELFTEST_ROWS + bad)
+            code, out = run("names", "--check")
+            expect("a fork row of the wrong shape is refused: " + bad.strip()
+                   + ": " + out, code == 2 and
+                   "a fork row takes a file of" in out)
     finally:
         globals().update(saved)
         shutil.rmtree(tmp, ignore_errors=True)
@@ -2897,6 +3038,7 @@ def main(argv=None):
         print("not a git work tree: %s" % root)
         return 77
     try:
+        globals()["MAP_FORKED"] = fork_sources(root)
         if args.command == "manifest":
             return cmd_manifest(root, args)
         if args.command == "records":

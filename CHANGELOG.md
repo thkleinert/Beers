@@ -113,6 +113,16 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The domain change type of HiGHS origin, the companion type of
+  `VariableDomain`, is a file Beers owns and drops its HiGHS prefix, with no
+  compatibility header or alias: `HighsDomainChange` is `DomainChange`, its
+  header `third_party/highs/highs/mip/HighsDomainChange.h` is
+  `beers/bnb/DomainChange.h`, installed as `include/beers/bnb/DomainChange.h`
+  (was `include/highs/mip/HighsDomainChange.h`); `HighsBoundType` and
+  `HighsSubstitution` in the same header keep their names. An install over
+  an older prefix leaves `include/highs/mip/HighsDomainChange.h` in place;
+  remove it. The naming rule of `third_party/highs/VENDORED.md` records why
+  `HighsCallback`, `HighsSeparator` and `HighsLpSolverObject` keep theirs.
 - Presolve and the solver object keep their member functions in their own
   source files and in files named by concern: the members of
   `PresolveMembers.cpp` merge into `Presolver.cpp` and
@@ -207,7 +217,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   follow (`VariableDomain::ConflictSet`, `NodeSearch::NodeData`, ...). The
   installed headers under `include/beers/bnb/` carry the new names; an
   install over an older prefix leaves the old copies in place. Log messages
-  that name a class use the new names. `HighsDomainChange` keeps its name.
+  that name a class use the new names.
 - `core::Options::verbose(bool)` appends the option `bilevel_verbose` to
   the settings list (`verbose(false)` appends `off`), so a later setting of
   the option by name wins; `-V` takes its place in the command line's
