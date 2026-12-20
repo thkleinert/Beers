@@ -240,7 +240,9 @@ HiGHS origin a file defines under a Beers name.
 | HiGHS | HiGHS file | Beers file | class | derived |
 |---|---|---|---|---|
 | 1.15.1 | `CMakeLists.txt` | `CMakeLists.txt` |  | portions |
+| 1.16.0 | `check/TestCallbacks.cpp` | `beers/check/TestSearchStartIpx.cpp` |  | portions |
 | 1.16.0 | `check/TestMipSolver.cpp` | `beers/check/TestCutDomainValidity.cpp` |  | portions |
+| 1.16.0 | `check/TestMipSolver.cpp` | `beers/check/TestPresolveWrongResults.cpp` |  | portions |
 | 1.15.1 | `check/TestQpSolver.cpp` | `beers/check/TestSquareHessian.cpp` |  | portions |
 | 1.15.1 | `check/TestRays.cpp` | `beers/check/UpstreamTestHelpers.cpp` |  | portions |
 | 1.15.1 | `cmake/cpp-highs.cmake` | `cmake/cpp-highs.cmake` |  | portions |

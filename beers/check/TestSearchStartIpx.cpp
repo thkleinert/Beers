@@ -2,6 +2,10 @@
 // Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
 // Available under the MIT License; see the top-level LICENSE.txt.
 // SPDX-License-Identifier: MIT
+//
+// Portions derived from HiGHS 1.16.0 check/TestCallbacks.cpp; modified for Beers.
+// HiGHS: Copyright (c) 2026 HiGHS. Available under the MIT License;
+// see third_party/highs/LICENSE.txt.
 
 // Search, MIP start and option fixes (upstream HiGHS #3135, #3523, #3492,
 // #3456, #3375, #3428), on upstream's regression cases.
