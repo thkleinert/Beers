@@ -194,6 +194,12 @@ beers_test(NAME beers_unit_file_locale_comma_locale
   COMMAND beers-test-file-locale comma
   SKIP_RETURN_CODE 77)
 
+# A number in a model, solution or auxiliary file that is not one is an
+# error naming the line, the section and the text; well-formed numbers,
+# with each reader's special forms, read as before.
+beers_test_executable(beers-test-file-numbers TestFileNumbers.cpp)
+beers_test(NAME beers_unit_file_numbers COMMAND beers-test-file-numbers)
+
 # The feature controls (beers/util/feature_controls.h,
 # beers/lp_data/FeatureControlTable.h): option records
 # bound to their own object's fields, the retired-environment errors, the
@@ -327,6 +333,12 @@ add_beers_aux_reject(aux_bad_count
                    "AUX_FILE_PARSER: Trailing characters after the @NUMVARS")
 add_beers_aux_reject(aux_bad_coeff
                    "AUX_FILE_PARSER: Trailing characters in objective coefficient")
+# A malformed number in the MPS file of an instance: the reader's error
+# names the line, the section and the text, and the run exits with 1.
+add_beers_aux_reject(mps_decimal_comma
+                   "MPS file line 10, COLUMNS section: cannot convert \"-1,0\" to a number")
+add_beers_aux_reject(mps_trailing_text
+                   "MPS file line 14, RHS section: cannot convert \"100.0abc\" to a number")
 # A quadratic objective (synth_deadrow with a QUADOBJ, QMATRIX or
 # QSECTION section) is refused with one message: Beers solves linear
 # bilevel problems.
