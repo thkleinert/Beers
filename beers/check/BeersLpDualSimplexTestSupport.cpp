@@ -39,18 +39,34 @@ LpModel toModel(Dense& A, const std::vector<double>& c, const std::vector<double
   return md;
 }
 
+Answer exportAnswer(const DualSimplex& ds) {
+  Answer a;
+  ds.getColValues(a.x);
+  ds.getRowValues(a.s);
+  ds.getRowDuals(a.y);
+  ds.getColDuals(a.d);
+  ds.getBasis(a.basis);
+  return a;
+}
+
 Kkt kktCheck(const LpModel& md, const std::vector<double>& cl, const std::vector<double>& cu,
              const std::vector<double>& rl, const std::vector<double>& ru,
              const DualSimplex& ds) {
+  return kktCheck(md, cl, cu, rl, ru, exportAnswer(ds));
+}
+
+Kkt kktCheck(const LpModel& md, const std::vector<double>& cl, const std::vector<double>& cu,
+             const std::vector<double>& rl, const std::vector<double>& ru,
+             const Answer& ans) {
   Kkt k;
-  std::vector<double> x, s, y, d;
-  ds.getColValues(x);
-  ds.getRowValues(s);
-  ds.getRowDuals(y);
-  ds.getColDuals(d);
-  LpBasis b;
-  ds.getBasis(b);
+  const std::vector<double>&x = ans.x, &s = ans.s, &y = ans.y, &d = ans.d;
+  const LpBasis& b = ans.basis;
   const int n = md.num_col, m = md.num_row;
+  if (int(x.size()) != n || int(s.size()) != m || int(y.size()) != m || int(d.size()) != n ||
+      int(b.col_status.size()) != n || int(b.row_status.size()) != m) {
+    k.primal = k.dual = k.residual = k.redcost = k.atBound = inf;
+    return k;
+  }
   std::vector<long double> act(static_cast<size_t>(m), 0.0L);
   std::vector<double> actAbs(static_cast<size_t>(m), 0.0);
   std::vector<int> rowNnz(static_cast<size_t>(m), 0);
@@ -80,6 +96,17 @@ Kkt kktCheck(const LpModel& md, const std::vector<double>& cl, const std::vector
     const double l = cl[size_t(j)], u = cu[size_t(j)];
     k.primal = std::max(k.primal, std::max(l - x[size_t(j)], x[size_t(j)] - u));
     const LpBasisStatus st = b.col_status[size_t(j)];
+    // Complementary slackness: a nonbasic column sits at the bound its
+    // status names (a fixed column at its value, a free one at zero),
+    // beyond the resolution of the bound.
+    {
+      const double named = st == LpBasisStatus::kLower   ? l
+                           : st == LpBasisStatus::kUpper ? u
+                           : st == LpBasisStatus::kZero  ? 0.0
+                                                         : x[size_t(j)];
+      const double gap = std::isinf(named) ? inf : std::fabs(x[size_t(j)] - named);
+      k.atBound = std::max(k.atBound, beyond(gap, 64 * kU * std::max(1.0, std::fabs(named))));
+    }
     double viol = 0;
     if (st == LpBasisStatus::kBasic)
       viol = std::fabs(djd);
@@ -98,6 +125,13 @@ Kkt kktCheck(const LpModel& md, const std::vector<double>& cl, const std::vector
     k.residual = std::max(k.residual, beyond(std::fabs(a - s[size_t(i)]), allow) / (1 + std::fabs(a)));
     k.primal = std::max(k.primal, beyond(std::max(rl[size_t(i)] - a, a - ru[size_t(i)]), allow));
     const LpBasisStatus st = b.row_status[size_t(i)];
+    // Complementary slackness of the row: a nonbasic row's activity at the
+    // bound its status names, within the rounding of the activity.
+    if (st == LpBasisStatus::kLower || st == LpBasisStatus::kUpper) {
+      const double named = st == LpBasisStatus::kLower ? rl[size_t(i)] : ru[size_t(i)];
+      const double gap = std::isinf(named) ? inf : std::fabs(a - named);
+      k.atBound = std::max(k.atBound, beyond(gap, allow + 64 * kU * std::fabs(named)));
+    }
     const double yi = y[size_t(i)];
     if (st == LpBasisStatus::kBasic)
       k.dual = std::max(k.dual, std::fabs(yi));
@@ -120,157 +154,34 @@ Kkt kktCheck(const LpModel& md, const std::vector<double>& cl, const std::vector
 // long double; an entry on an infinite side is tolerated only below
 // 2 (nnz_j + 1) 2^-53 sum_i |w_i a_ij| (the agreed rounding bound, no
 // relative skip); the rounding of the sums is charged to the margin.
-// Exact sign of sum_k a_k b_k, independently of the engine's ExactSign:
-// each product split exactly (fma), then error-free vector-sum passes
-// (two-sum, ascending magnitude) until the pass's sum is exact or dominates
-// its rounding errors.  2: undetermined (range or no convergence).
-int exactDotSign(const std::vector<std::pair<double, double>>& prods) {
-  std::vector<double> t;
-  for (const auto& pr : prods) {
-    const double p = pr.first * pr.second;
-    if (p == 0 && pr.first != 0 && pr.second != 0) return 2;
-    if (p == 0) continue;
-    if (!(std::fabs(p) >= 1.2e-271 && std::fabs(p) <= 1e301)) return 2;
-    t.push_back(p);
-    t.push_back(std::fma(pr.first, pr.second, -p));
-  }
-  for (int pass = 0; pass < 200; ++pass) {
-    std::sort(t.begin(), t.end(), [](double a, double b) { return std::fabs(a) < std::fabs(b); });
-    double sum = 0;
-    std::vector<double> err;
-    for (double x : t) {
-      const double ns = sum + x;
-      const double bv = ns - sum;
-      const double e = (sum - (ns - bv)) + (x - bv);
-      sum = ns;
-      if (e != 0) err.push_back(e);
-    }
-    if (err.empty()) return sum > 0 ? 1 : sum < 0 ? -1 : 0;
-    // The pass preserved the exact total sum + sum(err); the sum decides
-    // its sign once it dominates the errors by a margin far above the
-    // rounding of their magnitude sum.
-    double errAbs = 0;
-    for (double e : err) errAbs += std::fabs(e);
-    if (std::fabs(sum) > 2 * errAbs) return sum > 0 ? 1 : -1;
-    err.push_back(sum);
-    t.swap(err);
-  }
-  return 2;
-}
-
 // Unbounded certificate, checked exactly on the original data: the
 // exported point is feasible within 1e-7 (KKT primal part), the exported
 // ray r moves every structural towards an infinite bound, every row
 // activity (A r)_i towards an infinite row bound, and c^T r < 0.
 bool unboundedCheck(const LpModel& md, const DualSimplex& ds, std::string* why) {
   std::vector<double> r;
-  if (!ds.primalRay(r) || int(r.size()) != md.num_col) {
+  if (!ds.primalRay(r)) r.clear();
+  return unboundedCheck(md, exportAnswer(ds), r, why);
+}
+
+bool unboundedCheck(const LpModel& md, const Answer& ans, const std::vector<double>& r, std::string* why) {
+  if (int(r.size()) != md.num_col) {
     *why = "no primal ray";
     return false;
   }
-  const Kkt k = kktCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds);
+  const Kkt k = kktCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ans);
   if (k.primal > 1e-7) {
     *why = "point not feasible " + fmt(k.primal);
     return false;
   }
-  std::vector<std::pair<double, double>> cost;
-  std::vector<std::vector<std::pair<double, double>>> rows(size_t(md.num_row));
-  for (int j = 0; j < md.num_col; ++j) {
-    const double rj = r[size_t(j)];
-    if (rj == 0) continue;
-    if ((rj > 0 && md.col_upper[size_t(j)] < inf) || (rj < 0 && md.col_lower[size_t(j)] > -inf)) {
-      *why = "column " + std::to_string(j) + " blocked";
-      return false;
-    }
-    cost.push_back({md.col_cost[size_t(j)], rj});
-    for (LpIndex e = md.a_start[size_t(j)]; e < md.a_start[size_t(j) + 1]; ++e)
-      rows[size_t(md.a_index[size_t(e)])].push_back({md.a_value[size_t(e)], rj});
-  }
-  if (exactDotSign(cost) != -1) {
-    *why = "c^T r not negative";
-    return false;
-  }
-  for (int i = 0; i < md.num_row; ++i) {
-    const int sg = exactDotSign(rows[size_t(i)]);
-    if (sg == 2 || (sg > 0 && md.row_upper[size_t(i)] < inf) || (sg < 0 && md.row_lower[size_t(i)] > -inf)) {
-      *why = "row " + std::to_string(i) + " blocked (sign " + std::to_string(sg) + ")";
-      return false;
-    }
-  }
-  return true;
+  return beers_test::unboundedRayExact(md, r, why);
 }
 
-// Unbounded at tolerance, for the ray of a tolerance claim (beers_lp.md,
-// section 2.7), on the original data.  With x the exported point and r the
-// exported ray, it holds when
-//  - x is within 1e-7 of every column bound and 1e-6 of every row bound
-//    (the point the ray starts from; the KKT primal tolerance, and a row
-//    allowance for its activity summed over many terms);
-//  - r_j moves no column towards a finite bound (r_j > 0 needs u_j
-//    infinite, r_j < 0 needs l_j infinite);
-//  - every row's activity a_i^T r, summed in long double, moves only
-//    towards infinite sides: a_i^T r > tau_i needs an infinite upper
-//    bound, a_i^T r < -tau_i an infinite lower one, with
-//    tau_i = 1e-13 sum_j |a_ij r_j|;
-//  - c^T r < -1e-12 sum_j |c_j r_j| (improving beyond rounding, in the
-//    model's sense).
-// tau_i is the scale of a residue that is rounding, not direction: r is
-// computed in double through the factor, so an entry carries a relative
-// error of a few units in the last place, 2^-53 = 1.1e-16, and a row of
-// n_i entries sums them to at most about n_i 2^-53 sum_j |a_ij r_j|.
-// 1e-13 is that bound for rows of up to 900 entries, and it is relative to
-// the row's own magnitude, so it holds whatever the scale of the LP's
-// data.  An exact ray passes it; a residue from a direction error is
-// orders above it (the instances part checks that gas11's ray with one
-// entry moved by a relative 1e-9, and the negated ray, fail it).  The
-// primal tests check gas11's ray by the same rule.
+// Unbounded at tolerance, for the ray of a tolerance claim: the rule and
+// its tolerance are at beers_test::unboundedRayAtTolerance.
 bool unboundedToleranceCheck(const LpModel& md, const std::vector<double>& x, const std::vector<double>& r,
                              std::string* why) {
-  if (int(r.size()) != md.num_col || int(x.size()) != md.num_col) {
-    *why = "no primal ray";
-    return false;
-  }
-  long double cr = 0;
-  double crAbs = 0;
-  std::vector<long double> ar(size_t(md.num_row), 0.0L);
-  std::vector<double> arAbs(size_t(md.num_row), 0.0), act(size_t(md.num_row), 0.0);
-  for (int j = 0; j < md.num_col; ++j) {
-    const double rj = r[size_t(j)], xj = x[size_t(j)];
-    if (xj < md.col_lower[size_t(j)] - 1e-7 || xj > md.col_upper[size_t(j)] + 1e-7) {
-      *why = "point outside column " + std::to_string(j);
-      return false;
-    }
-    if ((rj > 0 && md.col_upper[size_t(j)] < inf) || (rj < 0 && md.col_lower[size_t(j)] > -inf)) {
-      *why = "column " + std::to_string(j) + " blocked";
-      return false;
-    }
-    cr += static_cast<long double>(md.col_cost[size_t(j)]) * rj;
-    crAbs += std::fabs(md.col_cost[size_t(j)] * rj);
-    for (LpIndex e = md.a_start[size_t(j)]; e < md.a_start[size_t(j) + 1]; ++e) {
-      const size_t i = size_t(md.a_index[size_t(e)]);
-      ar[i] += static_cast<long double>(md.a_value[size_t(e)]) * rj;
-      arAbs[i] += std::fabs(md.a_value[size_t(e)] * rj);
-      act[i] += md.a_value[size_t(e)] * xj;
-    }
-  }
-  for (int i = 0; i < md.num_row; ++i) {
-    const double a = double(ar[size_t(i)]);
-    const double tau = 1e-13 * arAbs[size_t(i)];
-    if (act[size_t(i)] < md.row_lower[size_t(i)] - 1e-6 || act[size_t(i)] > md.row_upper[size_t(i)] + 1e-6) {
-      *why = "point outside row " + std::to_string(i);
-      return false;
-    }
-    if ((a > tau && md.row_upper[size_t(i)] < inf) || (a < -tau && md.row_lower[size_t(i)] > -inf)) {
-      *why = "row " + std::to_string(i) + " blocked";
-      return false;
-    }
-  }
-  const double c = double(cr) * (md.sense == LpSense::kMaximize ? -1.0 : 1.0);
-  if (!(c < -1e-12 * crAbs)) {
-    *why = "ray not improving";
-    return false;
-  }
-  return true;
+  return beers_test::unboundedRayAtTolerance(md, x, r, why);
 }
 
 bool unboundedToleranceCheck(const LpModel& md, const DualSimplex& ds, std::string* why) {
@@ -297,6 +208,22 @@ bool farkasCheck(const LpModel& md, const std::vector<double>& cl, const std::ve
   std::vector<double> w(size_t(md.num_row), 0.0);
   for (LpIndex k = 0; k < ray.count; ++k)
     w[size_t(ray.index[size_t(k)])] = ray.array[size_t(ray.index[size_t(k)])];
+  return farkasCheck(md, cl, cu, rl, ru, w, why, relax);
+}
+
+bool farkasCheck(const LpModel& md, const std::vector<double>& cl, const std::vector<double>& cu,
+                 const std::vector<double>& rl, const std::vector<double>& ru,
+                 const std::vector<double>& w, std::string* why, double relax) {
+  if (int(w.size()) != md.num_row) {
+    if (why) *why = "no ray";
+    return false;
+  }
+  bool any = false;
+  for (double v : w) any = any || v != 0;
+  if (!any) {
+    if (why) *why = "zero ray";
+    return false;
+  }
   long double minAx = 0, maxS = 0;
   double err = 0, absSum = 0;
   for (int j = 0; j < md.num_col; ++j) {
@@ -351,6 +278,12 @@ double lagrangeCheck(const LpModel& md, const std::vector<double>& cl, const std
                      const DualSimplex& ds) {
   std::vector<double> y;
   ds.getRowDuals(y);
+  return lagrangeCheck(md, cl, cu, rl, ru, y);
+}
+
+double lagrangeCheck(const LpModel& md, const std::vector<double>& cl, const std::vector<double>& cu,
+                     const std::vector<double>& rl, const std::vector<double>& ru,
+                     const std::vector<double>& y) {
   long double L = md.offset;
   double err = 0;
   for (int j = 0; j < md.num_col; ++j) {
@@ -385,16 +318,30 @@ double lagrangeCheck(const LpModel& md, const std::vector<double>& cl, const std
 }
 
 
+bool objectiveIsCx(const Kkt& k, double objective) {
+  return std::fabs(k.objective - objective) <= 1e-9 * (1 + std::fabs(objective));
+}
+
+bool boundWithinLagrange(double bound, double L) { return bound <= L + 1e-9 * (1 + std::fabs(L)); }
+
 namespace {
 // The tally when the current part started (all zero at the program's start).
 LpRouteCounts partStart;
 }  // namespace
 
+ObjectSolves objectSolvesSince(const LpRouteCounts& from) {
+  LpRouteCounts now;
+  lpRouteTallyRead(now);
+  return {now.builtin_simplex_solves - from.builtin_simplex_solves, now.seam_simplex_solves - from.seam_simplex_solves};
+}
+
+void restartPartGuard() { lpRouteTallyRead(partStart); }
+
 void checkSelfContainedPart(const std::string& part) {
   LpRouteCounts now;
   lpRouteTallyRead(now);
-  const int64_t highs = now.builtin_simplex_solves - partStart.builtin_simplex_solves;
-  const int64_t object = now.seam_simplex_solves - partStart.seam_simplex_solves;
+  const ObjectSolves c = objectSolvesSince(partStart);
+  const int64_t highs = c.highs, object = c.engine;
   std::cout << "part " << part << ": solver-object solves " << object << ", HiGHS simplex solves " << highs
             << '\n';
   check(highs == 0, part + ": no solve by the HiGHS simplex");
@@ -536,8 +483,8 @@ void dumpFailure(const LpModel& md, const DualSimplex& ds, const Result& r, doub
 }
 
 // Checks one result against the independent certificates: Infeasible
-// needs a Farkas proof with every bound loosened by 1e-7 (the certified
-// rule), Cutoff an independent L(y) > cutoff from the exported duals and an
+// needs a Farkas proof of what its proof kind claims (certified: every
+// bound loosened by 1e-7; exact: the LP as given), Cutoff an independent L(y) > cutoff from the exported duals and an
 // exported bound no larger than L(y) (L is a valid lower bound, so the
 // bound is no larger than the optimum), Optimal KKT at 1e-7 with the
 // objective equal to c^T x, Unbounded an exact ray.  Unreliable has no
@@ -551,8 +498,21 @@ void checkResult(const std::string& tag, const LpModel& md, const DualSimplex& d
   switch (r.status) {
     case Status::kInfeasible: {
       ++st.infeasible;
+      // The ray proves what the claim's proof kind states (beers/lp/Decline.h):
+      // a certified claim the LP with every bound loosened by tolP, an
+      // exact (absolute rule) claim the LP as given, in exact arithmetic.
+      // A tolerance claim (entries on infinite sides within their rounding
+      // bound, or the recovery chain's claim) is held to the exact rule as
+      // well, and counted.  The absolute rule claims a violation beyond
+      // tolP of the row it selects, not infeasibility of the LP with every
+      // bound loosened by tolP: a ray of such a claim can fail the
+      // tolP-relaxed test (the fuzz runs meet such rays with relax * sum
+      // |z| up to 171 against an exact margin of 93).
+      if (r.proof == ProofKind::kTolerance) ++st.toleranceInfeasible;
+      const double relax = r.proof == ProofKind::kCertified ? 1e-7 : 0.0;
       std::string why;
-      check(farkasCheck(md, cl, cu, rl, ru, ds, &why), tag + " farkas certificate: " + why);
+      const bool ok_ = farkasCheck(md, cl, cu, rl, ru, ds, &why, relax);
+      check(ok_, tag + " farkas certificate (" + proofName(r.proof) + "): " + why);
       break;
     }
     case Status::kCutoff: {
@@ -562,7 +522,7 @@ void checkResult(const std::string& tag, const LpModel& md, const DualSimplex& d
             tag + " cutoff export " + fmt(r.objective) + " cutoff " + fmt(cutoff));
       check(L > cutoff, tag + " cutoff not certified: independent L(y)=" + fmt(L) + " cutoff " +
                             fmt(cutoff) + " engine " + fmt(r.objective));
-      check(r.objective <= L + 1e-9 * (1 + std::fabs(L)),
+      check(boundWithinLagrange(r.objective, L),
             tag + " cutoff bound " + fmt(r.objective) + " above its independent L(y) " + fmt(L));
       break;
     }
@@ -570,14 +530,16 @@ void checkResult(const std::string& tag, const LpModel& md, const DualSimplex& d
       ++st.optimal;
       const Kkt k = kktCheck(md, cl, cu, rl, ru, ds);
       check(k.ok(1e-7), tag + " kkt " + k.str());
-      check(std::fabs(k.objective - r.objective) <= 1e-9 * (1 + std::fabs(r.objective)),
-            tag + " objective " + fmt(r.objective) + " vs c^T x " + fmt(k.objective));
+      check(objectiveIsCx(k, r.objective), tag + " objective " + fmt(r.objective) + " vs c^T x " + fmt(k.objective));
       break;
     }
     case Status::kUnbounded: {
       ++st.unbounded;
       std::string why;
-      check(unboundedCheck(md, ds, &why), tag + " unbounded certificate: " + why);
+      {
+        const bool ok_ = unboundedCheck(md, ds, &why);
+        check(ok_, tag + " unbounded certificate: " + why);
+      }
       check(!r.objectiveIsBound && r.objective == -inf, tag + " unbounded export " + fmt(r.objective));
       break;
     }

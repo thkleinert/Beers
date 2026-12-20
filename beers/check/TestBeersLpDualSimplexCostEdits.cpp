@@ -604,7 +604,7 @@ void testCostEdits() {
     const int before = beers_test::failures;
     testCostEditSeed(seed, trials, st, cs);
     std::cout << "costedit seed " << seed << " trials=" << trials << ": solves=" << st.solves
-              << " optimal=" << st.optimal << " infeasible=" << st.infeasible << " unbounded=" << st.unbounded
+              << " optimal=" << st.optimal << " infeasible=" << st.infeasible << " (tolerance " << st.toleranceInfeasible << ")" << " unbounded=" << st.unbounded
               << " unreliable=" << st.unreliable << " limits=" << st.limits << " (bounded "
               << st.limitBounds << ") primal_entries=" << cs.primalEntries << " primal_it=" << cs.primalIterations
               << " dual_it=" << cs.dualIterations << " cleanup_runs=" << cs.cleanupRuns

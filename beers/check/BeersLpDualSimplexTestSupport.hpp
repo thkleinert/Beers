@@ -36,6 +36,7 @@
 #include "beers/lp_iface/LpRequestDump.h"
 #include "beers/lp_iface/LpRouteTally.h"
 
+#include "LpRayChecks.hpp"
 #include "TestUtil.hpp"
 
 namespace beers_lp_dual_simplex_test {
@@ -68,24 +69,39 @@ constexpr double kU = 1.1102230246251565e-16;  // 2^-53
 // the quantity, (nnz + 64) 2^-53 sum |terms|, the same allowance the
 // engine's own verification uses.  residual / redcost: consistency of the
 // exported row values and reduced costs (relative).
+// atBound: complementary slackness, the largest distance of a nonbasic
+// variable (column value, row activity) from the bound its status names
+// (a free nonbasic column from zero), beyond the resolution of the bound.
 struct Kkt {
-  double primal = 0, dual = 0, residual = 0, redcost = 0, objective = 0;
+  double primal = 0, dual = 0, residual = 0, redcost = 0, atBound = 0, objective = 0;
   bool ok(double tol = 1e-7) const {
-    return primal <= tol && dual <= tol && residual <= tol && redcost <= tol;
+    return primal <= tol && dual <= tol && residual <= tol && redcost <= tol && atBound <= tol;
   }
   std::string str() const {
     return "primal=" + fmt(primal) + " dual=" + fmt(dual) + " residual=" + fmt(residual) +
-           " redcost=" + fmt(redcost);
+           " redcost=" + fmt(redcost) + " at_bound=" + fmt(atBound);
   }
 };
+
+// An answer as the engine exports it: column values, row activities, row
+// duals, reduced costs and the basis statuses.
+struct Answer {
+  std::vector<double> x, s, y, d;
+  LpBasis basis;
+};
+Answer exportAnswer(const DualSimplex& ds);
 
 Kkt kktCheck(const LpModel& md, const std::vector<double>& cl, const std::vector<double>& cu,
              const std::vector<double>& rl, const std::vector<double>& ru,
              const DualSimplex& ds);
+Kkt kktCheck(const LpModel& md, const std::vector<double>& cl, const std::vector<double>& cu,
+             const std::vector<double>& rl, const std::vector<double>& ru,
+             const Answer& answer);
 
 // The certificate checks (comments at the definitions): Unbounded,
 // Farkas (Infeasible) and the Lagrangian bound (Cutoff and limits).
 bool unboundedCheck(const LpModel& md, const DualSimplex& ds, std::string* why);
+bool unboundedCheck(const LpModel& md, const Answer& answer, const std::vector<double>& ray, std::string* why);
 // Unbounded at tolerance, for a tolerance claim's ray (the rule at the
 // definition); the second form checks a given point x and ray r.
 bool unboundedToleranceCheck(const LpModel& md, const DualSimplex& ds, std::string* why);
@@ -94,15 +110,38 @@ bool unboundedToleranceCheck(const LpModel& md, const std::vector<double>& x, co
 bool farkasCheck(const LpModel& md, const std::vector<double>& cl, const std::vector<double>& cu,
                  const std::vector<double>& rl, const std::vector<double>& ru,
                  const DualSimplex& ds, std::string* why = nullptr, double relax = 1e-7);
+bool farkasCheck(const LpModel& md, const std::vector<double>& cl, const std::vector<double>& cu,
+                 const std::vector<double>& rl, const std::vector<double>& ru,
+                 const std::vector<double>& ray, std::string* why = nullptr, double relax = 1e-7);
 double lagrangeCheck(const LpModel& md, const std::vector<double>& cl, const std::vector<double>& cu,
                      const std::vector<double>& rl, const std::vector<double>& ru,
                      const DualSimplex& ds);
+double lagrangeCheck(const LpModel& md, const std::vector<double>& cl, const std::vector<double>& cu,
+                     const std::vector<double>& rl, const std::vector<double>& ru,
+                     const std::vector<double>& rowDuals);
 
 // The guard of a part: no solve of the part ran on a solver object (no
 // HiGHS simplex solve, no engine solve as an object's simplex solver):
 // the tests check the engine against certificates and known values, not
-// against a second solver.  Resets the counts for the next part.
+// against a second solver.  Resets the counts for the next part.  It
+// counts the solves that reach a simplex solver (the route tally's HiGHS
+// simplex and engine-as-object rows): an object solve that ends without
+// one, such as an interior point solve without crossover or a solve
+// presolve decides alone, is not counted.
 void checkSelfContainedPart(const std::string& part);
+// The solver-object solves since `from` by simplex solver, and a restart
+// of the part guard's count (the checker self-test runs such solves on
+// purpose and then restarts it).
+struct ObjectSolves {
+  int64_t highs = 0, engine = 0;
+};
+ObjectSolves objectSolvesSince(const LpRouteCounts& from);
+void restartPartGuard();
+// The objective an Optimal answer reports is c^T x of its point (1e-9
+// relative); a cutoff or limit bound is no larger than the Lagrangian
+// bound L(y) of its own duals (1e-9 relative).
+bool objectiveIsCx(const Kkt& k, double objective);
+bool boundWithinLagrange(double bound, double L);
 
 // The optimum of `md` by a fresh engine solve from the slack basis, for
 // placing cutoffs near it (status Optimal or not; the answer is checked by
@@ -132,6 +171,7 @@ struct RandomStats {
   int shiftCutoffRestores = 0;  // checkpoint/restore tests at Cutoff with shifts
   int tightCutoffs = 0;
   int unbounded = 0;            // Unbounded claims (primal phase 2), certified
+  int toleranceInfeasible = 0;  // Infeasible by the tolerance claim (no Farkas certificate)
 };
 
 void checkResult(const std::string& tag, const LpModel& md, const DualSimplex& ds, const Result& r,
@@ -212,6 +252,9 @@ void testColumnEdits();
 
 // TestBeersLpDualSimplexInstances.cpp
 void testKnownOptima();
+
+// TestBeersLpDualSimplexCheckers.cpp
+void testCheckers();
 
 }  // namespace beers_lp_dual_simplex_test
 

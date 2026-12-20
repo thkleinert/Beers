@@ -150,8 +150,14 @@ void testMaximizeTwin() {
     const std::string tag = "max-twin " + std::to_string(trial);
     DualSimplex lo, hi;
     std::string why;
-    check(lo.load(md, &why), tag + ": load min " + why);
-    check(hi.load(mx, &why) && hi.maximize() && !lo.maximize(), tag + ": load max " + why);
+    {
+      const bool ok_ = lo.load(md, &why);
+      check(ok_, tag + ": load min " + why);
+    }
+    {
+      const bool ok_ = hi.load(mx, &why) && hi.maximize() && !lo.maximize();
+      check(ok_, tag + ": load max " + why);
+    }
     LpBasis slack;
     Request req;
     const Result rl = lo.solveFromBasis(slack, req);
@@ -167,7 +173,10 @@ void testMaximizeTwin() {
     // LP (the objective is the twin's negated, KKT-checked above).
     {
       std::string why;
-      check(maximizeDualsHold(mx, hi, &why), tag + ": duals in the maximize sense: " + why);
+      {
+        const bool ok_ = maximizeDualsHold(mx, hi, &why);
+        check(ok_, tag + ": duals in the maximize sense: " + why);
+      }
       ++senseDuals;
     }
     // Cutoff in the caller's sense: min stops above C, max below -C.
@@ -688,7 +697,10 @@ void testTimeLimitOverrun() {
   for (int i = 0; i < m; ++i) md.row_upper[size_t(i)] = 10 * n * (0.5 + U(rng));
   DualSimplex ds;
   std::string why;
-  check(ds.load(md, &why), "time limit: load " + why);
+  {
+    const bool ok_ = ds.load(md, &why);
+    check(ok_, "time limit: load " + why);
+  }
   Request req;
   req.timeLimit = 0.1;
   const auto t0 = std::chrono::steady_clock::now();

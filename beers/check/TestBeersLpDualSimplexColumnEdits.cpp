@@ -144,7 +144,10 @@ void columnEditTrial(std::mt19937& rng, const std::string& tag, ColumnEditStats&
   }
   std::unique_ptr<DualSimplex> ds(new DualSimplex());
   std::string why;
-  check(ds->load(md, &why), tag + ": load " + why);
+  {
+    const bool ok_ = ds->load(md, &why);
+    check(ok_, tag + ": load " + why);
+  }
   Result r = ds->solveFromBasis(LpBasis(), Request());
   for (int round = 0; round < 8; ++round) {
     if (!ds->hasState()) return;
@@ -225,7 +228,10 @@ void columnEditTrial(std::mt19937& rng, const std::string& tag, ColumnEditStats&
     }
     ++st.rounds;
     std::unique_ptr<DualSimplex> next(new DualSimplex());
-    check(next->load(md, &why), rt + ": load edited " + why);
+    {
+      const bool ok_ = next->load(md, &why);
+      check(ok_, rt + ": load edited " + why);
+    }
     if (singleRepair) {
       // The repaired basis installs as it is: no column was singular.
       DualSimplex probe;

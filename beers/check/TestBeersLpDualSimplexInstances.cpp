@@ -58,13 +58,17 @@ void testKnownOptima() {
       ++optimal;
       const Kkt kkt = kktCheck(md, cl, cu, rl, ru, ds);
       check(kkt.ok(1e-7), tag + ": kkt " + kkt.str());
+      check(objectiveIsCx(kkt, r.objective), tag + ": objective vs c^T x " + fmt(kkt.objective));
       check(std::fabs(r.objective - k.objective) <= 1e-9 * std::max(1.0, std::fabs(k.objective)), tag + ": objective");
     } else if (k.status == "infeasible") {
       check(r.status == Status::kInfeasible, tag + ": status");
       if (r.status != Status::kInfeasible) continue;
       ++infeasible;
       std::string w;
-      check(farkasCheck(md, cl, cu, rl, ru, ds, &w), tag + ": farkas certificate " + w);
+      {
+        const bool ok_ = farkasCheck(md, cl, cu, rl, ru, ds, &w);
+        check(ok_, tag + ": farkas certificate " + w);
+      }
     } else {
       check(r.status == Status::kUnbounded, tag + ": status");
       if (r.status != Status::kUnbounded) continue;
@@ -73,7 +77,10 @@ void testKnownOptima() {
       // any other exactly.
       std::string w;
       if (r.proof == ProofKind::kTolerance) {
-        check(unboundedToleranceCheck(md, ds, &w), tag + ": unbounded ray at tolerance " + w);
+        {
+          const bool ok_ = unboundedToleranceCheck(md, ds, &w);
+          check(ok_, tag + ": unbounded ray at tolerance " + w);
+        }
         // The check refuses a wrong ray: one entry moved by a relative 1e-9
         // on a column with an entry in a row with a finite side, and the
         // negated ray.
@@ -101,7 +108,10 @@ void testKnownOptima() {
         for (double& v : negated) v = -v;
         check(!unboundedToleranceCheck(md, x, negated, &w), tag + ": the check accepts the negated ray");
       } else {
-        check(unboundedCheck(md, ds, &w), tag + ": unbounded certificate " + w);
+        {
+          const bool ok_ = unboundedCheck(md, ds, &w);
+          check(ok_, tag + ": unbounded certificate " + w);
+        }
       }
     }
   }

@@ -24,7 +24,8 @@ namespace beers_test
 // A x) within theirs, d = c - A^T y, the objective c^T x plus the offset,
 // and, with a basis, the dual signs the basis statuses need in the model's
 // sense (a basic variable has a zero reduced cost, a nonbasic one sits at
-// the bound its status names and its dual does not improve).  Primal and
+// the bound its status names and its dual does not improve, a free
+// nonbasic one has a zero dual).  The answer needs a basis.  Primal and
 // dual feasibility with complementary slackness make the point optimal
 // within the tolerance.  Returns "" when it holds, else what fails.
 inline std::string optimalityCertificate(const BeersObjectLp& lp, double tol)
@@ -76,7 +77,9 @@ inline std::string optimalityCertificate(const BeersObjectLp& lp, double tol)
         return "row " + std::to_string(i) + " outside its bounds";
     }
   if (!close(lp.objectiveValue(), cx, tol)) return "objective != c^T x";
-  if (!lp.highs().basisValid()) return "";
+  // The dual signs are read against the basis statuses: a certificate
+  // needs the basis (every caller's answer is a simplex vertex).
+  if (!lp.highs().basisValid()) return "no basis";
   const double s = model.sense == LpSense::kMinimize ? 1.0 : -1.0;
   LpIndex basic = 0;
   for (LpIndex j = 0; j < n; j++)
@@ -126,6 +129,8 @@ inline std::string optimalityCertificate(const BeersObjectLp& lp, double tol)
           if (!close(r[q], model.row_upper[q], tol) || (!fixed && s * y[q] > yt))
             return "row " + std::to_string(i) + ": at its upper bound";
         }
+      else if (std::fabs(y[q]) > yt)
+        return "row " + std::to_string(i) + ": free nonbasic with a dual";
     }
   if (basic != m) return "basis with " + std::to_string(basic) + " basic variables";
   return "";

@@ -20,7 +20,10 @@ void runHand(const std::string& name, Dense A, std::vector<double> c, std::vecto
   LpModel md = toModel(A, c, cl, cu, rl, ru);
   DualSimplex ds;
   std::string why;
-  check(ds.load(md, &why), name + ": load " + why);
+  {
+    const bool ok_ = ds.load(md, &why);
+    check(ok_, name + ": load " + why);
+  }
   Request req;
   req.cutoff = cutoff;
   LpBasis none;
@@ -32,6 +35,7 @@ void runHand(const std::string& name, Dense A, std::vector<double> c, std::vecto
           name + ": objective " + fmt(r.objective) + " known optimum " + fmt(knownOptimum));
     const Kkt k = kktCheck(md, cl, cu, rl, ru, ds);
     check(k.ok(1e-9), name + ": kkt " + k.str());
+    check(objectiveIsCx(k, r.objective), name + ": objective " + fmt(r.objective) + " vs c^T x " + fmt(k.objective));
   }
   if (r.status == Status::kInfeasible)
     check(farkasCheck(md, cl, cu, rl, ru, ds), name + ": farkas certificate");
@@ -39,6 +43,9 @@ void runHand(const std::string& name, Dense A, std::vector<double> c, std::vecto
     check(knownOptimum > cutoff, name + ": cutoff but known optimum " + fmt(knownOptimum));
     check(r.objective > cutoff && r.objective <= knownOptimum + 1e-9 * std::max(1.0, std::fabs(knownOptimum)),
           name + ": cutoff bound " + fmt(r.objective) + " known optimum " + fmt(knownOptimum));
+    const double L = lagrangeCheck(md, cl, cu, rl, ru, ds);
+    check(L > cutoff && boundWithinLagrange(r.objective, L),
+          name + ": cutoff bound " + fmt(r.objective) + " against its independent L(y) " + fmt(L));
   }
 }
 

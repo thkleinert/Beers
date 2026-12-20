@@ -37,7 +37,10 @@ void testNoiseColumn() {
           md.a_value = {1, colScale, -(1 - eps) * colScale, -1, 1};
           DualSimplex ds;
           std::string why;
-          check(ds.load(md, &why), "noise-column load " + why);
+          {
+            const bool ok_ = ds.load(md, &why);
+            check(ok_, "noise-column load " + why);
+          }
           LpBasis bs;
           if (start == 1) {
             bs.valid = true;
@@ -97,7 +100,10 @@ void testResiduePairFeasible() {
           }
           DualSimplex ds;
           std::string why;
-          check(ds.load(md, &why), "residue-pair load " + why);
+          {
+            const bool ok_ = ds.load(md, &why);
+            check(ok_, "residue-pair load " + why);
+          }
           LpBasis bs;
           if (start > 0) {
             bs.valid = true;
@@ -155,7 +161,10 @@ void testScaledNearDependentFeasible() {
     ds.config().recoverDeclines = true;
     ds.config().seed = uint64_t(seed);
     std::string why;
-    check(ds.load(md, &why), tag + ": load " + why);
+    {
+      const bool ok_ = ds.load(md, &why);
+      check(ok_, tag + ": load " + why);
+    }
     LpBasis none;
     Request req;
     const Result r = ds.solveFromBasis(none, req);
@@ -247,7 +256,10 @@ void testLargeCostVerification() {
     }
     DualSimplex ds;
     std::string why;
-    check(ds.load(md, &why), "large-cost load " + why);
+    {
+      const bool ok_ = ds.load(md, &why);
+      check(ok_, "large-cost load " + why);
+    }
     const Result r = ds.solveFromBasis(LpBasis(), Request());
     ++solves;
     refined += ds.counters().verifyRefines;
@@ -906,8 +918,10 @@ void testToleranceEdges() {
           check(delta > 0 && (delta > 1e-7 || delta / a > 1e-7), tag + ": Infeasible within tolP");
           check(r.hasRay, tag + ": no ray exported");
           std::string why;
-          check(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why, 0.0),
-                tag + ": farkas (exact) " + why);
+          {
+            const bool ok_ = farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why, 0.0);
+            check(ok_, tag + ": farkas (exact) " + why);
+          }
         }
         if (r.status == Status::kOptimal) {
           const Kkt k = kktCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds);
@@ -992,8 +1006,10 @@ void testInfeasibleAtTolerance() {
           if (r.status == Status::kInfeasible) {
             std::string why;
             check(r.hasRay, tag + ": no ray exported");
-            check(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why, 0.0),
-                  tag + ": farkas (exact) " + why);
+            {
+              const bool ok_ = farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why, 0.0);
+              check(ok_, tag + ": farkas (exact) " + why);
+            }
             ++claims;
           }
           if (either) {
@@ -1070,14 +1086,20 @@ void testFarkasRayRepair() {
     LpRequestDumpFile d;
     std::string why;
     const std::string path = std::string(BEERS_CHECK_LP_DUMP_DIR) + "/" + name;
-    check(lpRequestDumpRead(path, d, &why), "ray-repair: read " + path + ": " + why);
+    {
+      const bool ok_ = lpRequestDumpRead(path, d, &why);
+      check(ok_, "ray-repair: read " + path + ": " + why);
+    }
     const LpModel& md = d.model;
     DualSimplex ds;
     ds.tolerances().primal = d.defaults.primal_feasibility_tolerance > 0 ? d.defaults.primal_feasibility_tolerance : 1e-7;
     ds.tolerances().dual = d.defaults.dual_feasibility_tolerance > 0 ? d.defaults.dual_feasibility_tolerance : 1e-7;
     ds.config().entryPerturb = false;
     ds.config().recoverDeclines = true;
-    check(ds.load(md, &why), "ray-repair load " + why);
+    {
+      const bool ok_ = ds.load(md, &why);
+      check(ok_, "ray-repair load " + why);
+    }
     Edits bounds;
     bounds.full = true;
     bounds.colLower = md.col_lower.data();
@@ -1088,8 +1110,10 @@ void testFarkasRayRepair() {
     const Result r = ds.solveFromBasis(d.basis, req, WeightMode::kExactIfSmall, &bounds);
     check(r.status == Status::kInfeasible, std::string("ray-repair ") + name + ": " + statusName(r.status));
     check(ds.counters().farkasRepairs > 0, std::string("ray-repair ") + name + ": no ray entry repaired");
-    check(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why, 0.0),
-          std::string("ray-repair ") + name + ": exported ray does not prove the LP infeasible: " + why);
+    {
+      const bool ok_ = farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why, 0.0);
+      check(ok_, std::string("ray-repair ") + name + ": exported ray does not prove the LP infeasible: " + why);
+    }
     std::cout << "ray-repair " << name << ": Infeasible in " << r.iterations << " iterations, "
               << ds.counters().farkasRepairs << " repairs, ray exact\n";
   }
@@ -1121,7 +1145,10 @@ void testFarkasUndroppedTolerance() {
     ds.config().entryPerturb = false;
     ds.config().recoverDeclines = true;
     std::string why;
-    check(ds.load(md, &why), "undropped-tolerance load " + why);
+    {
+      const bool ok_ = ds.load(md, &why);
+      check(ok_, "undropped-tolerance load " + why);
+    }
     Edits bounds;
     bounds.full = true;
     bounds.colLower = md.col_lower.data();
@@ -1135,7 +1162,10 @@ void testFarkasUndroppedTolerance() {
     LpRequestDumpFile d;
     std::string why;
     const std::string path = std::string(BEERS_CHECK_LP_DUMP_DIR) + "/" + name;
-    check(lpRequestDumpRead(path, d, &why), "undropped-tolerance: read " + path + ": " + why);
+    {
+      const bool ok_ = lpRequestDumpRead(path, d, &why);
+      check(ok_, "undropped-tolerance: read " + path + ": " + why);
+    }
     const LpModel& md = d.model;
     DualSimplex ds;
     const Result r = solve(d, md, ds);
@@ -1216,7 +1246,10 @@ void testFarkasUndroppedTolerance() {
     const std::string path = std::string(BEERS_CHECK_LP_DUMP_DIR) + "/integer-tree-enigma-0.500000-seed7.blpd";
     LpRequestDumpFile d;
     std::string why;
-    check(lpRequestDumpRead(path, d, &why), "undropped-tolerance: read " + path + ": " + why);
+    {
+      const bool ok_ = lpRequestDumpRead(path, d, &why);
+      check(ok_, "undropped-tolerance: read " + path + ": " + why);
+    }
     LpModel md = d.model;
     md.col_lower[108] = lower;
     DualSimplex ds;
@@ -1280,9 +1313,11 @@ void testFarkasMassMove() {
     check(ds.counters().toleranceMixed > 0, tag + ": not answered by a moved vector");
     check(ds.counters().toleranceUndropped == 0, tag + ": answered without moving mass");
     std::string why;
-    check(r.status != Status::kInfeasible ||
-              farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why, 0.0),
-          tag + ": exported ray refused: " + why);
+    {
+      const bool ok_ = r.status != Status::kInfeasible ||
+              farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why, 0.0);
+      check(ok_, tag + ": exported ray refused: " + why);
+    }
   }
 }
 
@@ -1302,14 +1337,20 @@ void testWarmCostEditPhase1() {
   LpRequestDumpFile d;
   std::string why;
   const std::string path = std::string(BEERS_CHECK_LP_DUMP_DIR) + "/" + name;
-  check(lpRequestDumpRead(path, d, &why), "cost-edit phase 1: read " + path + ": " + why);
+  {
+    const bool ok_ = lpRequestDumpRead(path, d, &why);
+    check(ok_, "cost-edit phase 1: read " + path + ": " + why);
+  }
   const LpModel& md = d.model;
   DualSimplex ds;
   ds.tolerances().primal = d.defaults.primal_feasibility_tolerance > 0 ? d.defaults.primal_feasibility_tolerance : 1e-7;
   ds.tolerances().dual = d.defaults.dual_feasibility_tolerance > 0 ? d.defaults.dual_feasibility_tolerance : 1e-7;
   ds.config().entryPerturb = false;
   ds.config().recoverDeclines = true;
-  check(ds.load(md, &why), "cost-edit phase 1: load " + why);
+  {
+    const bool ok_ = ds.load(md, &why);
+    check(ok_, "cost-edit phase 1: load " + why);
+  }
   Edits bounds;
   bounds.full = true;
   bounds.colLower = md.col_lower.data();
@@ -1368,9 +1409,11 @@ void testFarkasRoundingSkip() {
       } else {
         check(r.proof == ProofKind::kCertified || r.proof == ProofKind::kExact, tag + ": expected an exact proof");
         std::string why;
-        check(r.status == Status::kInfeasible &&
-                  farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why, 0.0),
-              tag + ": farkas (exact) " + why);
+        {
+          const bool ok_ = r.status == Status::kInfeasible &&
+                  farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why, 0.0);
+          check(ok_, tag + ": farkas (exact) " + why);
+        }
       }
       if (r.status == Status::kInfeasible)
         check(ds.counters().proofs[0][int(r.proof)] == 1, tag + ": proof not counted");
@@ -1407,9 +1450,11 @@ void testFarkasZeroEntryCharge() {
       check(r.status == Status::kInfeasible && r.hasRay && r.proof == ProofKind::kCertified,
             tag + ": expected a certified proof");
       std::string why;
-      check(r.status == Status::kInfeasible &&
-                farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why, 0.0),
-            tag + ": farkas (exact) " + why);
+      {
+        const bool ok_ = r.status == Status::kInfeasible &&
+                farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why, 0.0);
+        check(ok_, tag + ": farkas (exact) " + why);
+      }
     } else {
       // Unanswered or a proof of a weaker kind, never a certified one.
       check(r.status == Status::kUnreliable || (r.status == Status::kInfeasible && r.proof != ProofKind::kCertified),
@@ -1461,9 +1506,11 @@ void testFarkasSignUncertainEntry() {
       check(r.status == Status::kInfeasible && r.hasRay && r.proof == ProofKind::kCertified,
             tag + ": expected a certified proof");
       std::string why;
-      check(r.status == Status::kInfeasible &&
-                farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why, 0.0),
-            tag + ": farkas (exact) " + why);
+      {
+        const bool ok_ = r.status == Status::kInfeasible &&
+                farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why, 0.0);
+        check(ok_, tag + ": farkas (exact) " + why);
+      }
     }
     else if (c.expect == 1)
       check(r.status == Status::kInfeasible && r.hasRay && r.proof == ProofKind::kTolerance,
@@ -1524,9 +1571,11 @@ void testFarkasWithinTolerance() {
         if (r.status == Status::kInfeasible) {
           // The certified rays pass the relaxed test, the others only the
           // exact one.
-          check(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why,
-                            c.certified ? 1e-7 : 0.0),
-                tag + ": farkas " + why);
+          {
+            const bool ok_ = farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why,
+                            c.certified ? 1e-7 : 0.0);
+            check(ok_, tag + ": farkas " + why);
+          }
         }
         check(ds.counters().absoluteClaims == (c.certified ? 0 : 1), tag + ": absolute claims counted");
         check(r.proof == (c.certified ? ProofKind::kCertified : ProofKind::kExact),
@@ -1580,8 +1629,10 @@ void testFarkasWithinTolerance() {
                 r.recovery == Recovery::kStandalone && ds.counters().toleranceClaims == 1,
             tag + ": not claimed after the chain");
       if (r.status == Status::kInfeasible)
-        check(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why, 0.0),
-              tag + ": farkas " + why);
+        {
+          const bool ok_ = farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why, 0.0);
+          check(ok_, tag + ": farkas " + why);
+        }
       check(ds.hasState(), tag + ": no live state after the claim");
     }
   }

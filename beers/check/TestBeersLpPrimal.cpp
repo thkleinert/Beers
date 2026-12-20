@@ -43,6 +43,7 @@
 #include "beers/lp/DualSimplex.h"
 #include "beers/lp_iface/LpRouteTally.h"
 
+#include "LpRayChecks.hpp"
 #include "TestUtil.hpp"
 
 using namespace beers::lp;
@@ -230,44 +231,28 @@ std::string farkasCheck(const LpModel& md, const DualSimplex& ds) {
   return "";
 }
 
-// The exported point is feasible and the exported primal ray moves every
-// structural and every row activity towards an infinite bound (rows bounded
-// on both sides: activity change zero up to rounding) and improves the
-// objective in the model's sense.  "" when certified.
-std::string unboundedCheck(const LpModel& md, const DualSimplex& ds) {
-  std::vector<double> r;
+// The exported point is feasible (columns within 1e-7, rows within 1e-6)
+// and the exported primal ray proves unboundedness: exactly
+// (beers_test::unboundedRayExact), or, for a tolerance claim, at the
+// rounding of its rows (beers_test::unboundedRayAtTolerance, which checks
+// the point itself).  "" when certified.
+std::string unboundedCheck(const LpModel& md, const DualSimplex& ds, ProofKind proof) {
+  std::vector<double> r, x;
   if (!ds.primalRay(r) || int(r.size()) != md.num_col) return "no primal ray";
-  std::vector<double> x;
   ds.getColValues(x);
-  long double cr = 0;
-  double crAbs = 0;
-  std::vector<long double> ar(size_t(md.num_row), 0.0L);
-  std::vector<double> arAbs(size_t(md.num_row), 0.0), act(size_t(md.num_row), 0.0);
+  std::string why;
+  if (proof == ProofKind::kTolerance) return beers_test::unboundedRayAtTolerance(md, x, r, &why) ? "" : why;
+  std::vector<double> act(size_t(md.num_row), 0.0);
   for (int j = 0; j < md.num_col; ++j) {
-    const double rj = r[size_t(j)], xj = x[size_t(j)];
+    const double xj = x[size_t(j)];
     if (xj < md.col_lower[size_t(j)] - 1e-7 || xj > md.col_upper[size_t(j)] + 1e-7) return "point outside";
-    if ((rj > 0 && md.col_upper[size_t(j)] < inf) || (rj < 0 && md.col_lower[size_t(j)] > -inf))
-      return "col " + std::to_string(j) + " blocked";
-    cr += static_cast<long double>(md.col_cost[size_t(j)]) * rj;
-    crAbs += std::fabs(md.col_cost[size_t(j)] * rj);
-    for (LpIndex e = md.a_start[size_t(j)]; e < md.a_start[size_t(j) + 1]; ++e) {
-      const size_t i = size_t(md.a_index[size_t(e)]);
-      ar[i] += static_cast<long double>(md.a_value[size_t(e)]) * rj;
-      arAbs[i] += std::fabs(md.a_value[size_t(e)] * rj);
-      act[i] += md.a_value[size_t(e)] * xj;
-    }
+    for (LpIndex e = md.a_start[size_t(j)]; e < md.a_start[size_t(j) + 1]; ++e)
+      act[size_t(md.a_index[size_t(e)])] += md.a_value[size_t(e)] * xj;
   }
-  for (int i = 0; i < md.num_row; ++i) {
-    const double a = double(ar[size_t(i)]);
-    const double noise = 1e-13 * arAbs[size_t(i)];
+  for (int i = 0; i < md.num_row; ++i)
     if (act[size_t(i)] < md.row_lower[size_t(i)] - 1e-6 || act[size_t(i)] > md.row_upper[size_t(i)] + 1e-6)
       return "row " + std::to_string(i) + " point outside";
-    if ((a > noise && md.row_upper[size_t(i)] < inf) || (a < -noise && md.row_lower[size_t(i)] > -inf))
-      return "row " + std::to_string(i) + " blocked";
-  }
-  const double c = double(cr) * (md.sense == LpSense::kMaximize ? -1.0 : 1.0);
-  if (!(c < -1e-12 * crAbs)) return "ray not improving";
-  return "";
+  return beers_test::unboundedRayExact(md, r, &why) ? "" : why;
 }
 
 // ---- running one engine solve against the reference -------------------------------------
@@ -338,7 +323,7 @@ Status checkAnswer(const std::string& tag, const LpModel& md, const DualSimplex&
     const std::string why = farkasCheck(md, ds);
     check(why.empty(), tag + ": Farkas ray " + why);
   } else if (r.status == Status::kUnbounded) {
-    const std::string why = unboundedCheck(md, ds);
+    const std::string why = unboundedCheck(md, ds, r.proof);
     check(why.empty(), tag + ": primal ray " + why);
   }
   return r.status;
@@ -825,7 +810,7 @@ void testGas11() {
       check(r.recovery == Recovery::kStandalone, tag + ": not the chain's claim");
       // The ray on the original data: unblocked, improving, residues below
       // 1e-13 of their rows' magnitude.
-      const std::string why = unboundedCheck(md, ds);
+      const std::string why = unboundedCheck(md, ds, r.proof);
       check(why.empty(), tag + ": primal ray " + why);
     } else {
       check(r.status == Status::kUnreliable && r.reason == Decline::kUnprovenUnbounded,

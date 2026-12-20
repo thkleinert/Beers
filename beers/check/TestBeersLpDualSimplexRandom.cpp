@@ -504,7 +504,7 @@ void testPhase1Restores() {
     if (mode >= 4) check(freeBoxRuns > 0, "phase1 mode " + std::to_string(mode) + ": no free-box phase-1 run");
     if (mode == 5) check(resumes > 0, "phase1 mode 5: no phase-1 resume after a limit");
     std::cout << "phase1 restores mode " << mode << ": trials=" << trials << " phase1_solves=" << phase1
-              << " solves=" << st.solves << " optimal=" << st.optimal << " infeasible=" << st.infeasible
+              << " solves=" << st.solves << " optimal=" << st.optimal << " infeasible=" << st.infeasible << " (tolerance " << st.toleranceInfeasible << ")"
               << " cutoff=" << st.cutoffs << " unreliable=" << st.unreliable << " limits=" << st.limits
               << " (bounded " << st.limitBounds << ") freeBoxRuns=" << freeBoxRuns << " resumes=" << resumes
               << " iterations=" << iterations
@@ -611,11 +611,13 @@ void testPriceRowsBitwise() {
     Result ra = a.solveFromBasis(none, req), rb = b.solveFromBasis(none, req);
     const std::string tag = "price-rows trial " + std::to_string(trial);
     auto same = [&](const Result& x, const Result& y, const std::string& t) {
-      check(x.status == y.status && x.iterations == y.iterations &&
-                std::memcmp(&x.objective, &y.objective, sizeof(double)) == 0,
-            t + ": " + statusName(x.status) + "/" + statusName(y.status) + " it " +
+      {
+        const bool ok_ = x.status == y.status && x.iterations == y.iterations &&
+                std::memcmp(&x.objective, &y.objective, sizeof(double)) == 0;
+        check(ok_, t + ": " + statusName(x.status) + "/" + statusName(y.status) + " it " +
                 std::to_string(x.iterations) + "/" + std::to_string(y.iterations) + " obj " +
                 fmt(x.objective) + "/" + fmt(y.objective));
+      }
       // The updated reduced costs carry every PRICE result of the solve.
       if (a.hasState() && b.hasState()) {
         const size_t nv = size_t(a.numCol() + a.numRow());
@@ -693,8 +695,10 @@ void testExportRowwiseBitwise() {
           }
           ref = dj / lp.positionScale(j);
         }
-        check(std::memcmp(&ref, &cd[size_t(j)], sizeof(double)) == 0,
-              t + ": column " + std::to_string(j) + " " + fmt(cd[size_t(j)]) + " vs " + fmt(ref));
+        {
+          const bool ok_ = std::memcmp(&ref, &cd[size_t(j)], sizeof(double)) == 0;
+          check(ok_, t + ": column " + std::to_string(j) + " " + fmt(cd[size_t(j)]) + " vs " + fmt(ref));
+        }
       }
       for (int i = 0; i < mr; ++i) {
         const size_t v = size_t(nc + i);
@@ -874,7 +878,7 @@ void testRandom() {
     const int before = beers_test::failures;
     testRandomSeed(seed, trials, st);
     std::cout << "random seed " << seed << " trials=" << trials << ": solves=" << st.solves
-              << " optimal=" << st.optimal << " infeasible=" << st.infeasible << " cutoff=" << st.cutoffs
+              << " optimal=" << st.optimal << " infeasible=" << st.infeasible << " (tolerance " << st.toleranceInfeasible << ")" << " cutoff=" << st.cutoffs
               << " unreliable=" << st.unreliable << " limits=" << st.limits
               << " (bounded " << st.limitBounds << ") tight_cutoffs=" << st.tightCutoffs
               << " shift_cutoff_restores=" << st.shiftCutoffRestores << " restores=" << st.restores
