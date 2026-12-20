@@ -3077,9 +3077,15 @@ def self_test():
             fails.append(what)
 
     def run(*argv):
+        # An exception counts as exit 3 with its text, so that an
+        # expectation fails by name and the later ones still run.
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            code = main(list(argv) + ["--root", root])
+            try:
+                code = main(list(argv) + ["--root", root])
+            except Exception as e:  # noqa: BLE001
+                code = 3
+                print("exception: %r" % e)
         return code, buf.getvalue()
 
     def text(p):
