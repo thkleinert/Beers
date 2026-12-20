@@ -7,6 +7,7 @@
 // and every vector a consumer reads afterwards is finite.  A finite answer
 // passes untouched.
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <limits>
 #include <vector>
@@ -37,6 +38,20 @@ void testValuesFinite() {
   check(!lpValuesFinite({1.0, kNaN, 2.0}), "finite: NaN");
   check(!lpValuesFinite({1.0, 2.0, kInf}), "finite: +infinity");
   check(!lpValuesFinite({-kInf}), "finite: -infinity");
+  // Every position of vectors of 1 to 11 entries (the four-entry steps and
+  // the tail), for each non-finite value.
+  bool positions = true;
+  for (size_t n = 1; n <= 11; ++n) {
+    std::vector<double> values(n, -2.5);
+    positions &= lpValuesFinite(values);
+    for (const double bad : {kNaN, kInf, -kInf})
+      for (size_t k = 0; k < n; ++k) {
+        values[k] = bad;
+        positions &= !lpValuesFinite(values);
+        values[k] = -2.5;
+      }
+  }
+  check(positions, "finite: a non-finite value at every position");
 }
 
 int64_t refusedAnswers() {
