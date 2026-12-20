@@ -335,6 +335,21 @@ set(highs_sources
     ../beers/presolve/PostsolveAffineMap.cpp
     ../third_party/highs/highs/presolve/HighsSymmetry.cpp
     ../beers/presolve/Presolver.cpp
+    ../beers/presolve/PresolveMatrix.cpp
+    ../beers/presolve/PresolveImpliedBounds.cpp
+    ../beers/presolve/PresolveImpliedInts.cpp
+    ../beers/presolve/PresolveRowColReductions.cpp
+    ../beers/presolve/PresolveAggregator.cpp
+    ../beers/presolve/PresolveDominatedCols.cpp
+    ../beers/presolve/PresolveDualFixing.cpp
+    ../beers/presolve/PresolveColStuffing.cpp
+    ../beers/presolve/PresolveEnumeration.cpp
+    ../beers/presolve/PresolveProbing.cpp
+    ../beers/presolve/PresolveDependent.cpp
+    ../beers/presolve/PresolveStrengthenIneq.cpp
+    ../beers/presolve/PresolveParallelRowsAndCols.cpp
+    ../beers/presolve/PresolveVarBounds.cpp
+    ../beers/presolve/PresolveSparsify.cpp
     ../beers/presolve/PresolveComplTighten.cpp
     ../beers/presolve/PresolveComplRelease.cpp
     ../beers/presolve/PresolveComplProbing.cpp
