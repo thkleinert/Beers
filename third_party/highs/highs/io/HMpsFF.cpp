@@ -1230,6 +1230,14 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
           report_ignored_duplicate_rhs_frequency *= 2;
         }
       } else {
+        if (rowidx == -1 && std::isinf(value)) {
+          highsLogUser(log_options, HighsLogType::kError,
+                       "MPS file line %d, RHS section: \"%s\" for the "
+                       "objective row is the objective constant and must be "
+                       "finite\n",
+                       int(line_number_), word.c_str());
+          return HMpsFF::Parsekey::kFail;
+        }
         addRhs(value, rowidx);
       }
     }
@@ -1281,6 +1289,14 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
           report_ignored_duplicate_rhs_frequency *= 2;
         }
       } else {
+        if (rowidx == -1 && std::isinf(value)) {
+          highsLogUser(log_options, HighsLogType::kError,
+                       "MPS file line %d, RHS section: \"%s\" for the "
+                       "objective row is the objective constant and must be "
+                       "finite\n",
+                       int(line_number_), word.c_str());
+          return HMpsFF::Parsekey::kFail;
+        }
         addRhs(value, rowidx);
       }
     }
