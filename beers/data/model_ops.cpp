@@ -52,7 +52,7 @@ read_model(Highs& m, const std::string& filename, std::string& errors)
                     void*)
           {
             if (callback_type != kCallbackLogging || data_out == nullptr
-                || data_out->log_type != int(HighsLogType::kError))
+                || data_out->log_type != HighsLogType::kError)
               return;
             std::string text = message;
             const std::size_t begin = text.find_first_not_of(' ', text.find(':') + 1);
