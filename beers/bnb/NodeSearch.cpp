@@ -62,9 +62,9 @@ NodeSearch::NodeSearch(TreeWorker& mipworker, HighsPseudocost& pseudocost)
                                   : ChildSelectionRule::kRootSol;
   // setDomainChangeStack overwrites the infeasibility flag, so a global domain
   // that is ALREADY infeasible would silently become feasible here.  This
-  // differs from HiGHS's HighsSearch constructor, which asserts
-  // `!localdom.infeasible()`, i.e. assumes the case never arises -- but it
-  // does: BranchAndBound::run calls resetSearch()
+  // differs from the constructor in HiGHS's highs/mip/HighsSearch.cpp,
+  // which asserts `!localdom.infeasible()`, i.e. assumes the case never
+  // arises -- but it does: BranchAndBound::run calls resetSearch()
   // on the master worker after the root phase, and root propagation against
   // the objective cutoff can prove that nothing better than the incumbent
   // exists, which IS an infeasible global domain.  (hp1.dat-100 reaches here

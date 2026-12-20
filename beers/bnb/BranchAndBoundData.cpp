@@ -1959,11 +1959,11 @@ void BranchAndBoundData::printSolutionSourceKey() const {
   // line of the key. Four or five can be printed, depending on the
   // lengths of the solution source strings in that line.
   //
-  // GENERATED, not written out; differs from HiGHS's
-  // HighsMipSolverData::printSolutionSourceKey,
-  // whose fixed {4, 9, 14, last_enum} puts every source past the 14th on one
-  // line, which the bilevel letters G/O/A/D would make four times the width
-  // of the others.
+  // GENERATED, not written out; differs from printSolutionSourceKey in
+  // HiGHS's highs/mip/HighsMipSolverData.cpp, whose fixed
+  // {4, 9, 14, last_enum} puts every source past the 14th on one line,
+  // which the bilevel letters G/O/A/D would make four times the width of
+  // the others.
   std::vector<int> limits;
   for (int k = 4; k < last_enum; k += 5) limits.push_back(k);
   if (limits.empty() || limits.back() != last_enum) limits.push_back(last_enum);
