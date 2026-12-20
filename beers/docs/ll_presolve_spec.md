@@ -282,7 +282,7 @@ initial sweep (without -> with the early placement: square47_50_50 25.0 ->
 17 -> 37 on the _0_100 variants).  The
 fixed-side μ stays unbounded by construction: it is a bound dual, never
 listed.  Espresso: identical status, objective and nodes on 155/155; the
-pass fires on 8 instances (159 bounds).  (internal/presolve_ownership_brief.md)
+pass fires on 8 instances (159 bounds).
 
 
 ### Committed dual bounds carry no margin
