@@ -3,8 +3,8 @@
 /// @brief  The bilevel layer's auxiliary LPs, each on its own solver object
 ///         (BeersObjectLp, beers/lp_iface/): the preset every auxiliary LP
 ///         is built with, and the few model edits and result reads the
-///         sites share.  Replaces hgs_aux_lp and, for the auxiliary LPs,
-///         the thread swap and status mapping of hgs_optimize / hgs_status.
+///         sites share, including, for the auxiliary LPs, the thread swap
+///         and the status mapping.
 ///
 ///         The edit helpers mirror the hgs_* model operations of
 ///         model_ops.h one to one (they reach the very same Highs
@@ -47,7 +47,7 @@ namespace beers
     //                scheduler and must create it at the run's size.
     void aux_lp_threads(LpSettings& settings, int threads);
 
-    // The hgs_aux_lp preset: log output (off unless `output`), presolve off
+    // The auxiliary-LP preset: log output (off unless `output`), presolve off
     // (or left at the LP's default), the thread policy above.  Solves
     // start warm from whatever basis the instance holds.
     LpSettings aux_lp_settings(int threads, bool presolve_off,
@@ -131,10 +131,8 @@ namespace beers
     // hgs_x: column value of the last solve; out of range throws.
     double aux_lp_x(const BeersObjectLp& lp, int col);
     // hgs_status for an LP outcome of `lp`.  A work stop or interrupt is
-    // TIME_LIMIT (the old tick clamp's kInterrupt).  A failed solve is
-    // NUMERIC, which the sites handle as "not optimal" (the old kSolveError;
-    // the other error statuses used to throw out of hgs_optimize /
-    // hgs_status) -- but not silently: the first failed solve of each
+    // TIME_LIMIT.  A failed solve is NUMERIC, which the sites handle as
+    // "not optimal" -- but not silently: the first failed solve of each
     // instance prints the LP's native status on stderr, tagged `site`.
     MIPSolverExitCode aux_lp_exit_code(const BeersObjectLp& lp,
                                        const LpSolveResult& result,

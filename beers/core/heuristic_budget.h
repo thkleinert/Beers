@@ -166,9 +166,8 @@ namespace beers { namespace core {
       // heuristic cap is written in.  ALWAYS via heur_clock, never via
       // d->running_time: under BEERS_DETERMINISTIC (default on) the caps are
       // tick-denominated, and a wall read here lets machine speed decide
-      // whether a heuristic fires and thus reshapes the tree.  That is not
-      // hypothetical -- backlog 3.3 is a wall-clock quantity clamping a tick
-      // budget, and the xu coin-flip was a wall race in exactly this spot.
+      // whether a heuristic fires and thus reshapes the tree (measured: a
+      // wall race in exactly this spot flipped the tree on an xu instance).
       Real bnb_time_left(const HighsCallbackOutput* d) const
       { return bnb_time_limit - heur_clock(d); }
 
@@ -181,26 +180,19 @@ namespace beers { namespace core {
       //   bnb_time_limit - d->running_time
       // is therefore correct for the FIRST engine and stale for every engine
       // after it: the subtrahend is time already spent, so the clamp stops
-      // binding exactly when it is needed.
+      // binding exactly when it is needed: with the callback entered at
+      // 20 s of -t 300 and a completion that spends 150 s, PADM would start
+      // at 170 s holding a 280 s deadline; the worst-case overrun of such a
+      // stale read is one whole bnb_time_limit.
       //
-      // Measured shape of the bug (-t 300, callback entry at running_time
-      // 20 s): the completion burns 150 s and finds nothing, so nothing
-      // latches; padm_run_root is then handed min_cap = bnb_time_left and a
-      // wall_cap of 300 - 20 = 280 s, counted from when PADM STARTS -- i.e.
-      // PADM begins at wall 170 s holding a 280 s deadline.  Worst-case
-      // overrun is one whole bnb_time_limit.
-      //
-      // The correction already existed as a lambda local to
-      // RootHeuristicPass::run and could not be reached from padm_run_root,
-      // greedy_compute_root or heur_budget (different function, different
-      // class), which is exactly why it was applied once and never
-      // propagated.  It lives here now and there is ONE of it.
+      // wall_left therefore adds the steady-clock time elapsed since
+      // note_callback_entry to the running_time read there; padm_run_root,
+      // greedy_compute_root and heur_budget all read this one definition.
       //
       // FRAME OF REFERENCE (checked, not assumed): bnb_time_limit is re-based
       // to `-t minus preparation` by set_heuristic_time_budget, and
       // running_time is the HiGHS MIP timer, which starts after prep.  Both
-      // sides measure from the same origin, so the subtraction is sound --
-      // the defect was only ever the stale read.
+      // sides measure from the same origin, so the subtraction is sound.
       //
       // WALL, deliberately, and NOT via heur_clock: this is the user's
       // -t contract, which is a wall-clock promise.  It is a CLAMP on top of
@@ -213,9 +205,9 @@ namespace beers { namespace core {
 
       // The heuristic cap formula: an engine's own cap, clamped against the
       // effort left, floored so a nearly-exhausted budget still buys one
-      // usable attempt rather than a degenerate zero-length run.  Written out
-      // by hand at seven sites before this; the floor is the part that varies
-      // (1s everywhere except DVS's 0), so it is a parameter.
+      // usable attempt rather than a degenerate zero-length run.  The floor
+      // differs by caller (1s everywhere except DVS's 0), so it is a
+      // parameter.
       Real heur_budget(Real cap, Real floor,
                        const HighsCallbackOutput* d) const;
 

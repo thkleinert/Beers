@@ -7,10 +7,9 @@
 ///         One assembly for the four consumers (ll_presolve,
 ///         gated_network_structure, bilevel_greedy, lambda_bound_derivation).
 ///         Entries whose remapped row index falls outside [0, n_ll) are
-///         SKIPPED -- the guarded variant of the former hand copies, a pure
-///         robustness upgrade.  Within a row, entries keep the matrix scan
-///         order (the loader's matrices are row-sorted, so this preserves the
-///         exact per-row order the copies produced).  The rhs scatter
+///         SKIPPED.  Within a row, entries keep the matrix scan
+///         order (the loader's matrices are row-sorted, so each row's
+///         entries come in column order).  The rhs scatter
 ///         accumulates (identical to assignment for the duplicate-free rhs
 ///         the loader produces).
 ///

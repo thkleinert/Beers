@@ -76,11 +76,10 @@ namespace beers
         // the mistake RoundPoints::at_bound's own comment exists to warn
         // about.
         //
-        // NOT monotone in the old form's direction, despite an earlier claim
-        // here that it "can only make greedy sweep longer".  At the defaults
+        // Against `rel * max(1, |lb|)` it is NOT monotone: at the defaults
         // it is identical for |lb| >= 1 and tighter below, but with
-        // mip_rel_gap = 0 (prove exact optimality) the old threshold was lb
-        // itself while this one is lb + mip_abs_gap, and whenever
+        // mip_rel_gap = 0 (prove exact optimality) that form's threshold is
+        // lb itself while this one is lb + mip_abs_gap, and whenever
         // mip_abs_gap > rel * |lb| this one is looser -- greedy then stops
         // EARLIER.  Sound either way, and that is the point of using the
         // solver's own two constants: a point inside them is one
@@ -94,12 +93,10 @@ namespace beers
                                 options_.abs_gap_tol()))
             : -std::numeric_limits<Real>::infinity();
         const auto t0 = std::chrono::steady_clock::now();
-        // A throw out of run() used to unwind across the std::async and get
-        // discarded by the caller's `catch (...) {}`, leaving greedy_secs_ at
-        // its initial 0 -- so a hard exception printed EXACTLY like an honest
-        // "ran, found nothing": `greedy-root -- 0.0000`.  That is what hid
-        // the -inf seed bug on satellites2-40_0_100.  Catch it where the
-        // timing lives, and say so on stderr.
+        // A throw out of run() is caught where the timing lives and reported
+        // on stderr: unwound across the std::async into the caller's
+        // `catch (...) {}`, it would leave greedy_secs_ at its initial 0 and
+        // print EXACTLY like an honest "ran, found nothing".
         // Hard wall deadline for greedy's LPs: whatever the solver itself has
         // left.  `cap` is tick-denominated and HiGHS enforces against a wall
         // clock, so without this the LPs are never bounded by the real
@@ -224,8 +221,8 @@ namespace beers
                       greedy_.engine->best_primal().end());
         RealVector duals(greedy_.engine->best_duals().begin(),
                          greedy_.engine->best_duals().end());
-        // NO SIGN GUESS.  This used to negate the whole dual vector and keep
-        // whichever sign gave the smaller |strong-duality residual|.  That is
+        // NO SIGN GUESS: the dual vector is never negated to whichever sign
+        // gives the smaller |strong-duality residual|.  That would be
         // self-defeating three times over:
         //
         //  - it can only fire when the duals are NOT SD-consistent, i.e. on
@@ -240,10 +237,9 @@ namespace beers
         //    deliberately applied.
         //
         // Measured over 62 curated instances at TL 60 (50 greedy candidates):
-        // the flip fired 0 times, and every one of the 50 dual vectors had a
-        // strictly positive entry -- so the flipped vector would have been
-        // inadmissible in all 50.  The guess was dead code carrying a live
-        // hazard.  (backlog 4.3)
+        // a sign guess would fire 0 times, and every one of the 50 dual
+        // vectors had a strictly positive entry -- so a flipped vector would
+        // be inadmissible in all 50.
         c.found = true;
         c.obj   = obj;
         c.xy    = std::move(xy);
@@ -293,27 +289,27 @@ namespace beers
             best_obj = std::min(best_obj, c.obj);
         ensure_rounding();
 
-        // 5 s.  The cap was cut to 2 s on 2026-09-18 to contain round-cand's
-        // cost after round-relax was removed; that was the wrong axis and it
-        // is reverted here together with the producer gate below.
+        // 5 s.  A smaller global cap is the wrong axis to contain the
+        // polish's cost; the producer test at the call site
+        // (RootHeuristicPass::polish_and_push polishes greedy candidates
+        // only) removes the futile work.
         //
-        // What the cut cost: opm2-z7-s2_0_100 is the ONE instance in 434
+        // What a cut to 2 s or 1 s costs: opm2-z7-s2_0_100 is the ONE instance in 434
         // where this lane changes the reported answer, and it runs
         // 1.73 / 1.80 / 1.08 s at caps 5 / 2 / 1 -- reporting
         // -11259.2248389 at 5 s and 2 s but -11026.9913784 at 1 s, i.e. back
         // to greedy-root's raw point.  A global cap taxes the lane that WORKS
         // in order to shorten the lane that cannot, and leaves the shipped
-        // value one sample point from the cliff.  The producer gate removes
-        // the futile work instead, so the cap no longer has to.
+        // value one sample point from the cliff.
         //
         // The 5 s are effort seconds of the clock the cap was sized on.
-        // Since 2026-11-16 the polish LP (presolve off) also books its PRICE /
-        // CHUZC / CHUZR scans, so the same solve books more work:
-        // honest / old = 1.086, the median over the 189 root polish runs of
-        // the 2026-11-16 root census (326 cells, p10 1.038, p90 1.150).  The
-        // cap keeps its allowance at that one measured ratio.  At 5 x 1 the
-        // scan term cut air04_0_100's polish 5 of 5 seeds (old work 4.66-4.98
-        // of 5.0) and its root incumbent with it (docs/determinism.md, "Size
+        // The polish LP (presolve off) also books its PRICE / CHUZC / CHUZR
+        // scans, so the same solve books more work than on that clock:
+        // 1.086x, the median over 189 root polish runs (326 cells, p10
+        // 1.038, p90 1.150).  The cap keeps its allowance at that one
+        // measured ratio.  At 5 x 1 the scan term cut air04_0_100's polish
+        // 5 of 5 seeds (work without the scans 4.66-4.98 of 5.0) and its
+        // root incumbent with it (docs/determinism.md, "Size
         // effort budgets from deterministic quantities only").
         // (The cap and the floor: HeuristicOptions::LedgerLimits.)
         const HeuristicLedger::Grant grant = budget_.ledger.admit(
@@ -379,13 +375,12 @@ namespace beers
                         << " src_obj=" << double(c.obj) << "\n";
             if (!ok)
               {
-                // Record the FAILURE too.  The loop form this replaced used
-                // `continue` and fell through to the accounting below; an
-                // early return here skipped pc.secs AND the heur_results_ row,
-                // so the expensive failure -- cap spent, nothing found --
-                // vanished from both channels.  Measured on co-100_0_100: a
-                // greedy candidate produced, the polish run, and no
-                // round-cand line in the table or the attribution.
+                // Record the FAILURE too: a bare early return here would skip
+                // pc.secs AND the heur_results_ row, so the expensive failure
+                // -- cap spent, nothing found -- would vanish from both
+                // channels (co-100_0_100: a greedy candidate produced, the
+                // polish run, and no round-cand line in the table or the
+                // attribution).
                 pc.effort = Real(rounding_.engine->effort_used()
                                  / util::det_ticks_per_sec());
                 pc.secs = std::chrono::duration<Real>(
@@ -443,13 +438,12 @@ namespace beers
       GreedyDriver::sepa_round_builtin(const HighsCallbackOutput* data_out,
                                        std::vector<HeurCandidate>& cands)
       {
-        // greedy is this lane's ONLY producer (round-relax, the other one,
-        // was deleted), so rounding_enabled_ cannot keep it useful.  With
-        // the second disjunct still in, the 103 coupling-gated instances
-        // -- greedy off, rounding on by default -- passed this guard on
-        // EVERY separation round and paid ensure_rounding(), an O(nnz)
-        // decode_key and a sepa_round_sigmas_ insert, to then inject_best
-        // over an empty vector.
+        // greedy is this lane's ONLY producer, so rounding_enabled_ cannot
+        // keep it useful.  Gated on rounding as well, the 103
+        // coupling-gated instances -- greedy off, rounding on by default --
+        // would pass this guard on EVERY separation round and pay
+        // ensure_rounding(), an O(nnz) decode_key and a sepa_round_sigmas_
+        // insert, to then inject_best over an empty vector.
         if (!latches_.greedy_enabled_)
           return false;
         if (Dimension(data_out->mip_solution.size())

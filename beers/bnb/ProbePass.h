@@ -375,8 +375,8 @@ class ProbePass {
   // Futility-gate effort meter (used by futileAbort). Deterministic by
   // default: elapsed effort is denominated in the probe LP's synthetic ticks
   // converted at det_ticks_per_sec(), so the abort point is a fixed amount of
-  // WORK (BEERS_DETERMINISTIC=0 restores wall clock).  Default 30
-  // effort-seconds, set by calibration 2026-08-06.
+  // WORK (BEERS_DETERMINISTIC=0 selects wall clock).  Default 30
+  // effort-seconds, set by calibration.
   // (calibration + neos futility analysis: docs/compl_probe.md)
   const double futility_secs;
   bool futility_det = false;
@@ -430,8 +430,8 @@ class ProbePass {
   bool last_lp_genuine = false;          // see lpGenuineOptimal
   LpRelaxation::Status last_lp_status = LpRelaxation::Status::kNotSet;
 
-  // --- Effort-aware dead-tail abort (kProbeTailMin / kProbeTailFrac,
-  // experiment 2026-09-11).  The yield-stall counts MISSES and is blind to
+  // --- Effort-aware dead-tail abort (kProbeTailMin / kProbeTailFrac).
+  // The yield-stall counts MISSES and is blind to
   // what a miss costs: on nw04-0.100000 the 4 fixings land in the first ~20
   // evals and the 320-miss floor then burns 29 s of 90 ms solves.  This
   // bounds the effort since the last decision (own or peer) by
@@ -447,7 +447,7 @@ class ProbePass {
   // rather than inheriting the column loop's total, dead tail included).
   double tail_loop_start = 0.0;
 
-  // --- Cap-out fallback (kProbeCapout, experiment 2026-09-11).  On
+  // --- Cap-out fallback (kProbeCapout).  On
   // co-100_0_100 (26k rows, 3.0M nz) EVERY forced solve ground to the
   // 1000-iteration cap: 51 solves, ~2 s each, 100 s of a 120 s run, z=-inf
   // throughout, while all 50 decisions came from propagation.  A limited-out

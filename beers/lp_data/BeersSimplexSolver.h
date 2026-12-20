@@ -270,7 +270,7 @@ struct BeersSimplexResolveState {
   // but solve the incumbent LP by simplex (with or without presolve and
   // a basis) and check the answer, so an implementation that solves it
   // by its own means, from its retained states or behind its own LP
-  // presolve, answers in its place (ownPathAdmissible). Implied by
+  // presolve, answers in its place (Highs::ownSimplexPathAdmissible). Implied by
   // direct_path_admissible.
   const bool own_path_admissible;
   // The request as the caller passed it, before the object completed its

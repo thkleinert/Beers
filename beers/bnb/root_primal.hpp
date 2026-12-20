@@ -41,11 +41,11 @@ struct RootPrimalConfig
   // options' (HeuristicOptions::LedgerLimits and HeuristicOptions::DvsWalk,
   // beers/core/heuristic_options.h).  The values here and there are
   // the shipped configuration, certified on the 434-instance curated set
-  // (run rpv2-300: 352 = 352 solved, 0 objective disagreements, -1.28% wall,
+  // (352 = 352 solved, 0 objective disagreements, -1.28% wall,
   // node-0 incumbent equal to the best known on 294 of 359 scored against
-  // 219; clns_time 1.0 by run repairwarm-clns1-300: 352 = 352, root
+  // 219; clns_time 1.0: 352 = 352, root
   // optimum 272 -> 277 of 299, sgeo(1) 1.37 v 1.36).  There is no umbrella
-  // switch: it existed only while the stack was opt-in.
+  // switch.
   int64_t clns_nodes = 2000;        // node limit per rung
   // Budget of the whole ladder without a heuristic ledger (a hook that has
   // none); with one, the ledger's HeuristicOptions::LedgerLimits::clns_cap

@@ -242,7 +242,7 @@ void RootProbe::runParallelPass() {
   // Round-robin slices of BOTH pair families.  The row pairs must be
   // sliced too: on the xu / interKP / bmilplib families every refutation
   // is a row pin, so a column-only fan-out leaves the whole productive
-  // loop on worker 0 (measured 2026-09-22: kp500 266/0, xu1000 347/0
+  // loop on worker 0 (measured: kp500 266/0, xu1000 347/0
   // decisions worker 0 / side workers, pass wall unchanged).
   std::vector<std::vector<size_t>> slices(num_workers);
   std::vector<std::vector<size_t>> row_slices(num_workers);
@@ -451,7 +451,7 @@ void RootProbe::seedPseudocosts() {
       const double deg = mipdata.compl_probe_.force0_degradation[col];
       if (deg < 0.0) continue;              // unprobed / no LP bound
       // signed move from the root LP value to the recorded pin target
-      // (target 0 for duals and lower-side members reproduces the historic
+      // (target 0 for duals and lower-side members at bound 0 gives
       // "down to 0"; an upper-side member seeds an UP observation)
       const double delta = mipdata.compl_probe_.force0_target[col] -
                            mipdata.compl_root_.value[col];

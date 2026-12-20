@@ -104,12 +104,12 @@ namespace beers
        *  @param  tick_clamp  if > 0, deterministic work cap for THIS solve
        *                      (not on a MIP block)
        *
-       *  The tick clamp.  The progress probe used to clamp early
-       *  sub-solves by WALL seconds (probe ticks converted at the reference
-       *  rate), which made the truncate-or-finish verdict on a cold
-       *  sub-solve a race against machine speed: on a machine slower than
-       *  the reference rate the clamp under-allocates and the whole PADM
-       *  run lives or dies on scheduler noise (measured: xuLarge1000-1
+       *  The tick clamp.  Clamping early sub-solves by WALL seconds (probe
+       *  ticks converted at the reference rate) would make the
+       *  truncate-or-finish verdict on a cold sub-solve a race against
+       *  machine speed: on a machine slower than the reference rate the
+       *  clamp under-allocates and the whole PADM run lives or dies on
+       *  scheduler noise (measured: xuLarge1000-1
        *  flips 119 <-> 557 B&B nodes under load / MALLOC_PERTURB_ / binary
        *  relink).  The work a block solve is charged (update, INVERT and
        *  PRICE/CHUZC/CHUZR scan work, LP presolve and postsolve, as
@@ -317,8 +317,8 @@ namespace beers
        *
        */
       // Returned by const reference: the ADM loop fetches these every
-      // iteration, and the old by-value form materialized a fresh
-      // num_vars-sized vector (one hgs_x call per entry) per fetch.  The
+      // iteration, and a by-value form would materialize a fresh
+      // num_vars-sized vector per fetch.  The
       // model's own col_value vector has identical content after a solve;
       // callers that must survive the next solve keep their own copy.
       const RealVector&
@@ -428,7 +428,7 @@ namespace beers
        *  term to zero instead of letting them cancel.  A sub-solve that came
        *  back SUBOPTIMAL (HiGHS kUnknown) is exactly the case where that
        *  premise is not guaranteed, so PadmHeuristic checks it rather than
-       *  assuming it.  (backlog 3.4)
+       *  assuming it.
        */
       Real
       first_model_primal_infeasibility() const

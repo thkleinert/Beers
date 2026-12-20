@@ -36,10 +36,10 @@ separate(const Consensus& S, const std::vector<double>& yhat)
         auto knap_combine = [B](std::vector<Cell>& cur,
                                 const std::vector<Cell>& add)
         {
-          // Argmin first on the VALUES (same scan order and strict 1e-12
-          // improvement as before, so ties break identically), then build
-          // each region list once -- the old form deep-copied the
-          // vector-of-vectors on every improving (j, jc) pair.
+          // Argmin first on the VALUES (one scan order and a strict 1e-12
+          // improvement, so ties break deterministically), then build
+          // each region list once, instead of copying the vector-of-vectors
+          // on every improving (j, jc) pair.
           std::vector<Cell> nxt(B + 1);
           std::vector<int> best_jc(B + 1, -1);   // -1: keep the empty cell
           for (int j = 0; j <= B; ++j)

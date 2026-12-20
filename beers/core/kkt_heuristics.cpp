@@ -148,8 +148,8 @@ namespace beers
         // the lane is what produced the incumbent there.
         //
         // heur_root_done_ is set AFTER the pass and gates re-running the
-        // portfolio.  The hook adapter now catches, so a throw no longer
-        // unwinds the search; leaving this clear on a throw gives
+        // portfolio.  The hook adapter catches, so a throw does not
+        // unwind the search; leaving this clear on a throw gives
         // root_done_heuristics exactly one more attempt, from the
         // cut-strengthened end-of-root vertex.  Bounded (both call points
         // fire at most once per root) and free on the success path.
@@ -273,11 +273,11 @@ namespace beers
             //
             // NO-INCUMBENT EXEMPTION.  "No improvement" presupposes an
             // incumbent to improve: with best-sol = inf the test is
-            // vacuously true on every pass, so the streak filled up and
-            // permanently disabled the only remaining primal effort on
-            // exactly the instances that never found a point (measured:
+            // vacuously true on every pass, so the streak would fill up and
+            // permanently disable the only remaining primal effort on
+            // exactly the instances that never find a point (measured:
             // nidda_50_50 / mine-166-5_50_50, total heuristic time 0.07s of
-            // 300s -- see the unsolved census in the review backlog).
+            // 300s).
             // Passes without an incumbent neither count nor reset; the
             // streak only runs once there is a solution to improve on.
             const bool have_incumbent =

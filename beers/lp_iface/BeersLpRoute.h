@@ -87,8 +87,9 @@ struct BeersLpNodeStats {
   int64_t post_decline = 0, post_decline_cold = 0, post_decline_refactors = 0;
   double post_decline_seconds = 0;
   // Infeasible claims by the absolute rule whose ray fails the
-  // tolP-relaxed Farkas test (declined before 2026-11-15), and failing rays the
-  // absolute rule refused as well (engine counters, all workspaces).
+  // tolP-relaxed Farkas test (the relaxed rule would decline them), and
+  // failing rays the absolute rule refused as well (engine counters, all
+  // workspaces).
   int64_t strict_failed = 0, absolute_refused = 0;
   // Infeasible answers of the recovery chain's tolerance claim (engine
   // counters, all workspaces; beers_lp.md, section 4.7).
@@ -284,9 +285,9 @@ class BeersLpRoutes::BeersLpRoute {
   void makeUnique();
 
   // ---- Solves ----
-  // One solveNative request on the route: whether it was engine-shaped and a
-  // probe re-solve, whether the engine declined it (and its pivots), and
-  // whether an accepted probe solve answered.
+  // One BeersLpRoutes::solve request on the route: whether it was
+  // engine-shaped and a probe re-solve, whether the engine declined it (and
+  // its pivots), and whether an accepted probe solve answered.
   struct Attempt {
     bool shape = false, probe = false, declined = false, probe_accepted = false;
     bool root = false, mip = false, trial = false, dive = false;
@@ -307,11 +308,11 @@ class BeersLpRoutes::BeersLpRoute {
            : attempt.mip  ? LpRouteClass::kMipTree
                           : LpRouteClass::kTree;
   }
-  // Before the native path of solveNative: true if the engine answered
-  // `result` (route kSpecialised).  Otherwise the live engine is abandoned
-  // (its basis goes to the solver object) and `attempt` says what the standard solve
-  // follows.  `work_stop` is the request's work limit and deadline as a
-  // stop on the LP's effort (kLpInf: none).
+  // Before the native path of BeersLpRoutes::solve: true if the engine
+  // answered `result` (route kSpecialised).  Otherwise the live engine is
+  // abandoned (its basis goes to the solver object) and `attempt` says what
+  // the standard solve follows.  `work_stop` is the request's work limit and
+  // deadline as a stop on the LP's effort (kLpInf: none).
   bool trySolve(const LpSolveRequest& request, LpCount iteration_limit,
                 double work_stop,
                 std::chrono::steady_clock::time_point whole_start,
@@ -613,7 +614,7 @@ class BeersLpRoutes::BeersLpRoute {
   // while the engine serves the tree.  Ticks = the engine's iteration solve
   // work (BasisFactor::iterationWork) since the last charge, scaled by
   // kBeersLpTickScale (BeersLpEditLog.h) so that a charged tick costs about
-  // the wall of a native tick (2026-11-15).
+  // the wall of a native tick.
   WorkMeter work;
   // The solver object's primal feasibility tolerance changed since the
   // workspace last took it (BeersLpRoutes::noteTolerances): the next engine

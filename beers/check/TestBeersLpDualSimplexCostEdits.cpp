@@ -367,10 +367,8 @@ void testZeroCostRay() {
 // whose dual was wrong-signed within tolD (row 13 y = 2.1e-8, range 3.2e4;
 // row 7 y = -3.3e-8, range 4.9e4).  Primal phase 2 prices boxed variables at
 // tolD and the verification hands only structurals to the flip cleanup, so
-// nothing flipped the logical.  Fixed by the Optimal-exit boxed scan
-// (every Optimal exit since the PR #49 review fixes; before them, modes 0
-// and 1 were both checked here and the scan-off mode was printed for
-// information).
+// nothing flipped the logical.  Fixed by the boxed scan that runs at every
+// Optimal exit.
 struct CostRegression {
   const char* name;
   int primalExactWeights, primalPerturb, primalPerturbAfter, entryPerturb, method, m;
@@ -612,7 +610,7 @@ void testCostEdits() {
   }
 }
 
-// Proposed test 4, deterministic: the release LP of the cleanup test leaves
+// The checkpoint test with shifts, deterministic: the release LP of the cleanup test leaves
 // cost shifts outstanding at an iteration limit of 0 and 1; checkpoint
 // there, 3 edit rounds, activate, compare the whole state, then the next
 // solve at the checkpoint's bounds must match a cold solve.

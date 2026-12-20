@@ -1830,8 +1830,7 @@ void VariableDomain::updateActivityLbChange(HighsInt col, double oldbound,
       //
       // Found on mushroom-best, whose KKT stationarity chain runs through the
       // free equality-row duals: without this, forcing even all 8466 dual
-      // literals produced zero deductions.  (docs: reported in the
-      // mushroom-best FBBT investigation, 2026-09-03.)
+      // literals produced zero deductions.
       const HighsInt ninf_before_a = activitymininf_[mip->a_matrix_.index_[i]];
       HighsCDouble deltamin = movedelta(
           mip->a_matrix_.value_[i], activitymininf_[mip->a_matrix_.index_[i]]);

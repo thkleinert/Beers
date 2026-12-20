@@ -138,8 +138,8 @@ class LpRelaxation {
   beers::bnb::LpSolvePurpose purpose_;
   // The probe route's checkpoint chain (beers/bnb/ProbeChainState.h).
   beers::bnb::ProbeChainState probe_chain_;
-  // solveRequest.  Nothing records the solve here: the node-LP trace
-  // that did was removed with the fork's simplex tuning.
+  // Solves `request` on the LP object (lp_object_.solve); nothing records
+  // the solve here.
   LpReturn solveTraced(const LpSolveRequest& request, LpSolveResult& result);
   // The solver object's set-up of the main constructor.
   void setUpSolver();
@@ -445,8 +445,7 @@ class LpRelaxation {
   MatrixView getMatrixView() const;
   // The LP as a HighsLp: structure from the interface, the metadata the
   // LP does not carry (names, model name, the bilevel_ residue of
-  // loadModel's clear) from the model the LP was loaded from -- the copy
-  // getLp() used to return.
+  // loadModel's clear) from the model the LP was loaded from.
   void exportLp(HighsLp& lp) const;
 
   // ---- Solution reads ------------------------------------------------------
@@ -564,8 +563,8 @@ class LpRelaxation {
 
   // Defer shared writes (parallel root probe): incumbent candidates are
   // appended to `sink` (nullptr ends the deferral) and dual proofs skip the
-  // clique extraction.  A side-thread LP without a sink keeps its historic
-  // rule (no fractionality scan, so no candidates); with one, and with a
+  // clique extraction.  A side-thread LP without a sink has no
+  // fractionality scan, so no candidates; with one, and with a
   // proof context, it scans against the pristine baseline domain.
   void setDeferredSharedWrites(std::vector<DeferredSolution>* sink) {
     shared_writes_.deferred_solutions = sink;

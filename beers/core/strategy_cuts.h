@@ -5,10 +5,9 @@
 ///         separated by exact tree DP -- no LPs.
 ///
 ///         The structural fingerprint (Consensus/detect/reachability_bounds/
-///         find_leader_budget_row) this used to define locally now lives in
-///         gated_network_structure.hpp -- it's a general-purpose detector
-///         consumed by unrelated features (bilevel_sd_exact_row), not just these
-///         cuts.
+///         find_leader_budget_row) is in gated_network_structure.h -- a
+///         general-purpose detector consumed by unrelated features
+///         (bilevel_sd_exact_row), not just these cuts.
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -108,7 +107,8 @@ namespace beers
       // Each region gives an INDEPENDENTLY valid minorant (shielding R is one
       // feasible follower strategy costing cut(R) <= budget gates), so the
       // Kelley loop adds every violated one (order-independent closure).
-      // (why this replaced the per-round HiGHS MIP: docs/sd_capacity_bound.md)
+      // (why enumeration and not a per-round MIP: docs/sd_capacity_bound.md,
+      // "Cyclic-component enumeration")
       // -----------------------------------------------------------------
       std::vector<std::vector<int>>
       build_cyclic_candidates(const Consensus& S);

@@ -218,15 +218,13 @@ namespace beers
                       << " LL-presolve pins), max " << max_viol << "\n";
           }
 
-        // No report on a negative verdict.  trySolution now runs the full
+        // No report on a negative verdict.  trySolution runs the full
         // certification gate, and that gate already emits the ONLY useful
         // description of the failure -- the "User-supplied solution has ...
         // violations: bound / integrality / row / complementarity (dual
         // re-derivation: ...)" warning, with the actual numbers, from
-        // BranchAndBoundData.  A second line here says less than that one and
-        // describes a condition that no longer exists: it read "HiGHS rejected
-        // the solution vector" back when this call was setSolution, which
-        // merely RECORDED the point and could only fail on a malformed vector.
+        // BranchAndBoundData.  A second line here would say less than that
+        // one.
         return data_in->trySolution(HighsInt(sol.size()), sol.data());
       }
 
@@ -262,9 +260,8 @@ namespace beers
                         * (pr.complemented ? Real(1) - xy[pr.x_col]
                                            : xy[pr.x_col]);
         // No other auxiliary column exists: bound pairs sit on y directly
-        // and the model carries no z auxiliaries (the static lin_sd block is
-        // deleted), so the primal and dual copies above and the products are
-        // the whole point.
+        // and the model carries no z auxiliaries, so the primal and dual
+        // copies above and the products are the whole point.
 
         return sol;
       }

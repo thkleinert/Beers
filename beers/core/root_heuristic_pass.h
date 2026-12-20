@@ -263,8 +263,8 @@ namespace beers
       // A candidate attained the root dual bound and the MIP side took it:
       // every remaining engine is pure wall clock.
       bool stopped_at_bound_ = false;
-      // The soft budget (or the wall deadline) latched the round.  Was
-      // `chain_stop`, and the closing log line still calls it that.
+      // The soft budget (or the wall deadline) latched the round; the
+      // closing log line calls it "chain stopped at the deadline".
       bool stop_ = false;
       bool dvs_rootlp_ran_ = false;   // bilevel_dvs_root_lp ran this round
       // The leader-lifted root point as a callback snapshot (null: none).

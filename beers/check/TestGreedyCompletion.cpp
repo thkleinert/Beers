@@ -518,7 +518,7 @@ TEST_CASE("driver-completion-on-the-ledger", "[greedy][driver]") {
 
 TEST_CASE("driver-polish-cap-is-the-grant", "[greedy][driver]") {
   // The polish's cap is min(C, account left): a grant below 1 stays below 1
-  // (the engine floor 1 used to lift 0.3 left to a cap of 1).
+  // (no floor lifts 0.3 left to a cap of 1).
   using A = beers::core::HeuristicLedger::Account;
   GreedyHarness h(bard());
   h.budget.ledger.charge(h.budget.ledger.admit(false, 0.0, kHighsInf),

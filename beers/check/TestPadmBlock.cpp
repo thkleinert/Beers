@@ -738,8 +738,8 @@ static void partialMinimumRule(const std::string& stem) {
 // The time limit of a MIP block is per solve on the MIP solver's own
 // clock, which starts at zero in every solve: the block's solver object
 // must hold the bare limit, not the limit plus the run clock its earlier
-// solves accumulated (an LP block's offset; on a MIP block it let a solve
-// run past its caller's deadline by the block's whole solve history).
+// solves accumulated (an LP block's offset; on a MIP block it would let a
+// solve run past its caller's deadline by the block's whole solve history).
 static void mipTimeLimit() {
   const Model d = model(30, 20, 7u);
   PadmBlock::TraceTag tag;

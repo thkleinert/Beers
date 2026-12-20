@@ -283,7 +283,8 @@ BilevelGreedy::run(const std::vector<Real>& leader0, Real time_cap,
           // solved LP over all the primal rows, so a follower completion
           // exists there by construction, and it gets the whole cap.  Why
           // the all-lb corner is not a second seed, and why the cap is not
-          // split: docs/measured_negatives.md, "Greedy completion seeds".
+          // split: docs/measured_negatives.md, "Heuristics" (the entry
+          // "Greedy completion seeds").
           const std::vector<Real> seed_relax = leader_seed(leader0);
 
           Attempt a;
@@ -419,7 +420,7 @@ BilevelGreedy::build_follower(const Highs& src)
           // Follower columns verbatim from the KKT model.  NEITHER C1.d side
           // touches this LP: the dominated bounds stay in, and package_duals()
           // moves the DUALS onto the representative the model kept.  See the
-          // derivation there, and the note on the released variant it replaced.
+          // derivation there, and the note on the released variant.
           for (Index v = 0; v < data_.num_primal_vars; ++v)
             ::beers::util::aux_lp_add_var(*foll_, ::beers::util::hgs_lb(src, v), ::beers::util::hgs_ub(src, v), obj[v]);
 
@@ -623,13 +624,13 @@ BilevelGreedy::hpr_leader(Real time_limit, std::vector<Real>& out)
                      LpToggle::kDefault, time_limit);
           fc_hpr_secs_ = std::chrono::duration<Real>(
             std::chrono::steady_clock::now() - t0).count();
-          // LATCH ON A VERDICT, NOT ON AN ATTEMPT.  fc_hpr_done_ used to be
-          // set BEFORE the solve, so a single TIME_LIMIT left
-          // fc_hpr_leader_ empty and the cached early return disabled the
-          // HPR fallback for the whole rest of the solve -- including later
-          // sepa fires and the alternate-seed pass, which may have had the
-          // budget this call lacked.  Latch only when the LP actually
-          // decided something; a timeout is retryable.
+          // LATCH ON A VERDICT, NOT ON AN ATTEMPT.  Latched before the
+          // solve, a single TIME_LIMIT would leave fc_hpr_leader_ empty and
+          // the cached early return would disable the HPR fallback for the
+          // whole rest of the solve -- including later sepa fires and the
+          // alternate-seed pass, which may have the budget this call lacked.
+          // Latch only when the LP actually decided something; a timeout is
+          // retryable.
           if (hpr_status != MIPSolverExitCode::TIME_LIMIT)
             fc_hpr_done_ = true;
           if (hpr_status != MIPSolverExitCode::OPTIMAL)
@@ -692,15 +693,11 @@ BilevelGreedy::solve_follower_on(BeersObjectLp& m, const std::vector<Real>& lead
                          std::vector<Real>& foll_out, Real& F_out, bool& feas,
                          Real time_limit)
         {
-          // The caller's cap used to bound only the SWEEP: it was polled
-          // between candidate moves while each individual solve ran
-          // unbounded.  On the largest models that let greedy run past the
-          // whole solver time limit (measured: neos-5049753-cuanza and
-          // neos-5104907-jarama at -t 300 were still inside greedy when the
-          // harness killed them at 400s; ex10_0_100 took 33.99s against a
-          // 15s cap; on ex9_0_100 the two completions cost ~12.3s whatever
-          // the cap was set to).  Every solve now carries the remaining
-          // budget.
+          // Every solve carries the remaining budget, not only the sweep
+          // between candidate moves: with unbounded individual solves greedy
+          // ran past the whole solver time limit on the largest models
+          // (neos-5049753-cuanza and neos-5104907-jarama at -t 300 were still
+          // inside greedy at 400s; ex10_0_100 took 33.99s against a 15s cap).
           //
           // The floor mirrors PadmReformulation::solve_1st: HiGHS aborts at
           // iteration 0 with model status kNotset for a ~0 limit, which
@@ -1213,8 +1210,8 @@ BilevelGreedy::package_duals(const BeersObjectLp& m, std::vector<Real>& out) con
           // refuses representative-valid lb witnesses outright instead of
           // reusing it.  Either way every entry reaching this loop has room.
           //
-          // NOT by opening the dominated bound in the LP, which is how the ub
-          // side used to do it.  That works and is sound, but it changes what
+          // NOT by opening the dominated bound in the LP.  That works and is
+          // sound, but it changes what
           // this LP COMPUTES -- the simplex can land on a different vertex, so
           // greedy can return a different primal candidate -- whereas the
           // aggregation leaves the LP alone and moves only the duals.  On the

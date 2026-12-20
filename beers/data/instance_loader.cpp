@@ -19,8 +19,7 @@ namespace beers
 InstanceLoader::InstanceData
 InstanceLoader::get_instance_data()
       {
-	// Per-step wall times of the load phase (BEERS_LOAD_TIMING=1), the
-	// same idiom as the deleted value-iteration timing switch: the
+	// Per-step wall times of the load phase (BEERS_LOAD_TIMING=1): the
 	// "instance load" figure hides whether a slow load is the MPS parse, the aux parse or our own
 	// post-processing.
 	load_timing_ = ::beers::util::beers_env_on("BEERS_LOAD_TIMING", false);
@@ -191,7 +190,7 @@ InstanceLoader::get_mps_data()
 	/// Fetch every row's sparsity pattern in one bulk call (not one
 	/// Highs::getRows call per row -- see hgs_all_constrs_lhs). mps_model_
 	/// is never mutated after this point (get_constraint_index_conversion_map
-	/// no longer removes rows), so a single fetch here is valid for both
+	/// does not remove rows), so a single fetch here is valid for both
 	/// that function and constraints() below.
 	const ::beers::util::HgsAllConstrsLhs all_constrs_lhs =
 	  ::beers::util::hgs_all_constrs_lhs(mps_model_);
@@ -326,7 +325,7 @@ InstanceLoader::get_constraint_index_conversion_map(const ::beers::util::HgsAllC
 	// deleting rows desyncs both this function's later num_nz lookups and
 	// every ORIGINAL-index consumer downstream.  Skipping empty rows is
 	// sufficient: constraints() independently re-checks num_nz==0.
-	// (bug history: docs/internal/misc.md)
+	// (details: docs/internal/misc.md, "Loader: never remove empty rows")
 	const Index original_num_constrs = num_constrs_;
 	IndexVector orig_constraint_idxs_to_ordered_constraint_idxs(original_num_constrs);
 
@@ -360,7 +359,7 @@ InstanceLoader::get_constraint_index_conversion_map(const ::beers::util::HgsAllC
 	// start after ALL valid UL rows, and UL rows can appear both before
 	// and after a given LL row in original order, so the final UL count
 	// is unknown until the whole range is scanned once.
-	// (bug history: docs/internal/misc.md)
+	// (details: docs/internal/misc.md, "Loader: two-pass ordered-index")
 	for_each_original_index([&](Index orig_idx, bool is_ll)
 	  {
 	    if (all_constrs_lhs.num_nz(orig_idx) == 0)
@@ -584,9 +583,8 @@ InstanceLoader::cu_du()
 	IntValue ul_obj_sense = ::beers::util::hgs_model_sense(mps_model_);
 	RealVector coeffs = ::beers::util::hgs_obj_coeffs(mps_model_, num_vars_);
 	// The objective CONSTANT gets the same sense treatment as the
-	// coefficients below.  It was previously never read, so any instance
-	// whose .mps puts an RHS entry on the objective row had its optimum
-	// reported off by exactly this amount.
+	// coefficients below: an instance whose .mps puts an RHS entry on the
+	// objective row has its optimum shifted by exactly this amount.
 	ul_obj_const_ = ul_obj_sense
 	  * ::beers::util::hgs_obj_offset(mps_model_);
 	for (Index orig_var_idx = 0; orig_var_idx < num_vars_; ++orig_var_idx)

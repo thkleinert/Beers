@@ -197,7 +197,8 @@ void AsyncTreeSearch::runWorkers() {
 // thread on the sleeper stack by then, so until every worker has entered,
 // worker 0 pushes an empty task at the top of each pass of its loop and
 // joins it at once.  The empty task is the newest, so a sleeper gets a
-// worker task first (parallel_tree_search.md, "Worker start").
+// worker task first (parallel_tree_search.md, "The asynchronous loop",
+// paragraph "Worker start").
 void AsyncTreeSearch::wakeQueuedWorkers() {
   highs::parallel::TaskGroup wake;
   wake.spawn([] {});
@@ -692,7 +693,7 @@ bool AsyncTreeSearch::finish() {
   // and nothing would process them anyway.  Their LOWER BOUNDS still count:
   // the barrier loop leaves such nodes in the global queue and reports a
   // dual bound below the incumbent; dropping them here would report gap 0
-  // where the true residual is the gap tolerance (review 2026-09-22, S2).
+  // where the true residual is the gap tolerance.
   double lb_pub = st.abandoned_lb;
   int64_t open_pub = st.abandoned_open;
   for (HighsInt i = 0; i < k; ++i) {

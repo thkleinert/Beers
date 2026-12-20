@@ -13,8 +13,9 @@
  *
  *     u_v - h_v + M_v * y_v  >=  0
  *
- * with M_v a valid upper bound on the dual multiplier h_v. The globally
- * valid reachability bound M_v = W(R(v)) is typically so large the whole
+ * with M_v a valid upper bound on the dual multiplier h_v. The
+ * reachability bound M_v = W(R(v)), which needs no incumbent, is
+ * typically so large the whole
  * block is vacuous (why + the vacuity criterion:
  * docs/sd_capacity_bound.md). The follower dual's flow structure gives a
  * sharper, phi-aware bound:

@@ -302,7 +302,8 @@ struct LambdaCleanup {
   RelaxedStat<int64_t> fallback_error_ = 0;
   RelaxedStat<int64_t> retries_cold_ = 0;
   RelaxedStat<int64_t> infeas_prunes_ = 0;
-  // Prune verdicts re-checked at the full (pre-#36) widening.
+  // Prune verdicts re-checked at the full widening (every row by feastol in
+  // presolved units).
   RelaxedStat<int64_t> prune_rechecks_ = 0;
   RelaxedStat<int64_t> refused_ = 0;
   RelaxedStat<int64_t> gapzero_nodes_ = 0;
@@ -313,9 +314,9 @@ struct LambdaCleanup {
   RelaxedStat<int64_t> pairs_violated_ = 0;
   // repairAtFixedPrimal (user-solution dual re-derivation) -- kept apart from
   // the SEARCH-side counters above so the two paths never blur.  That means
-  // ALL of them, effort included: the repair used to add its simplex
-  // iterations, cold retries and wall time to run()'s, and to bump fallbacks_
-  // from two of its four failure exits but not the other two.  repair_lp_failed_
+  // ALL of them, effort included: the repair's simplex iterations, cold
+  // retries and wall time are not added to run()'s, and none of its four
+  // failure exits bumps fallbacks_.  repair_lp_failed_
   // is the repair's own "no usable verdict" counter and covers all four.
   // Relaxed atomics too: the search's lambda completion of leaf points
   // calls repairAtFixedPrimal from every worker of the parallel tree.
