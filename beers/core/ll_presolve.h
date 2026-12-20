@@ -290,7 +290,7 @@ namespace beers
       // The one PRE-C1.d source that is only REPRESENTATIVE-valid ("SOME
       // optimal dual satisfies it") -- the one the facts table classes
       // Validity::kRepresentative -- is the closed form
-      // M_r = dl_j/a (lambda_bound_derivation.hpp), and it lands on exactly
+      // M_r = dl_j/a (lambda_bound_derivation.h), and it lands on exactly
       // the rows C1.d uses as witnesses -- both rules need r to be a
       // singleton in the follower columns, so they meet on the same (r, j).
       // For those, stationarity for column j after the shift reads
@@ -361,7 +361,7 @@ namespace beers
       // constraint removed, and any certificate proved by a PRIMAL argument
       // over that feasible set re-derives verbatim on P'.  The reachability
       // bound M_v = W(R(v)) is exactly such a certificate: its proof shrinks a
-      // primal solution's a_w on the reachable set (gated_network_structure.hpp,
+      // primal solution's a_w on the reachable set (gated_network_structure.h,
       // reachability_bounds), which is untouched by dropping a redundant
       // bound.  So "dual optimal face of P' intersect {h_v <= M_v}" is
       // non-empty -- the composition holds.  (NB the reachability bound is

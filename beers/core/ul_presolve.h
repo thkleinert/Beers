@@ -4,7 +4,7 @@
 ///
 ///         Model-level presolve of the leader block BEFORE the KKT
 ///         reformulation, symmetric to ll_presolve (beers/core/
-///         ll_presolve.hpp) but on the leader side. Reductions are applied by
+///         ll_presolve.h) but on the leader side. Reductions are applied by
 ///         bound PINNING in data_.primal_vars only -- InstanceData is never
 ///         shrunk structurally, so every downstream index formula stays valid
 ///         and no bilevel postsolve is needed.

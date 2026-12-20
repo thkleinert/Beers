@@ -117,7 +117,7 @@ KktModel::derive_dual_facts()
         // Presolver::complementarityBoundTighten: it commits the same finite
         // member upper bounds from its scratch FBBT pass.)
         // Closed-form lambda upper bounds for singleton leader-coupled rows
-        // (lambda_bound_derivation.hpp -- no LPs, no fingerprint).
+        // (lambda_bound_derivation.h -- no LPs, no fingerprint).
         // REPRESENTATIVE-valid, TIGHTEN ONLY: the dual zeroing above may
         // already be stronger on a given column.  Stamps the validity
         // class C1.d decides on.  bilevel_derived_dual_bounds=off disables.
@@ -136,7 +136,7 @@ KktModel::derive_dual_facts()
         // witness rows -- and that is safe because their certificates
         // re-derive on the follower LP C1.d reduces (which has the SAME
         // feasible set: the dropped ub was redundant).
-        // (full statement of the invariant: ll_presolve.hpp apply_dominated)
+        // (full statement of the invariant: ll_presolve.h apply_dominated)
         // The witness ubs' validity class (stamped by the closed form above)
         // decides whether a finite witness ub needs the absorption argument
         // at all.  No stamp when the closed form never ran, which correctly
@@ -208,14 +208,14 @@ KktModel::print_kkt_model_rows(Real build_secs) const
 void
 KktModel::build_model()
       {
-        // Lower-level presolve (C1, see ll_presolve.hpp / the spec in
+        // Lower-level presolve (C1, see ll_presolve.h / the spec in
         // beers/docs/ll_presolve_spec.md): duality fixing + LL-row
         // FBBT (dead/forced rows, bound releases) + elastic lambda pinning.
         // Must run BEFORE hpr: it applies its reductions by pinning bounds
         // in data_.primal_vars and flipping LL row senses in
         // data_.constraint_sense -- no structural change, so every index
         // formula below stays valid.  bilevel_presolve_lower_level=off disables.
-        // Upper-level presolve (see ul_presolve.hpp): dominated-column fixing
+        // Upper-level presolve (see ul_presolve.h): dominated-column fixing
         // of pure-leader columns (decoupled from the follower, so sound under
         // complementarity where HiGHS disables dual reductions wholesale). Runs
         // BEFORE ll_presolve so any future leader-box tightening feeds the

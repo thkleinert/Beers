@@ -39,7 +39,7 @@ namespace beers
      * Lower-level presolve
      * --------------------
      * Before the KKT reformulation is built, a follower-only presolve
-     * (LLPresolve, beers/core/ll_presolve.hpp) applies C1.a duality
+     * (LLPresolve, beers/core/ll_presolve.h) applies C1.a duality
      * fixing, C1.b interval-FBBT dead/forced rows + bound releases, C1.c
      * elastic-chain lambda pins.  (C3, the lambda-ub FBBT on the dual
      * columns, runs in Presolver's complementarity tighten.)

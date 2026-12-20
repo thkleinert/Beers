@@ -148,8 +148,8 @@ HeuristicBudget::wall_left(const HighsCallbackOutput* d) const
         const Real limit = wall_budget_ >= Real(0)
           ? wall_budget_ : bnb_time_limit;
         if (!heur_wall_valid_)              // no entry recorded: fall back to
-          return limit                      // the snapshot, never worse than
-                 - Real(d->running_time);   // the old behaviour
+          return limit                      // the callback's running_time
+                 - Real(d->running_time);   // snapshot
         return limit - heur_wall_at_entry_
           - std::chrono::duration<Real>(
               std::chrono::steady_clock::now() - heur_wall_anchor_).count();

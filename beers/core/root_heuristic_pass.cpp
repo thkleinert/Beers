@@ -334,9 +334,7 @@ namespace beers
       // allowance is already spent is not truncation -- it is the same
       // between-engine decision, made against the deadline.
       // Forwards to the ONE definition (HeuristicBudget::wall_left,
-      // anchored at note_callback_entry).  This used to be the only live
-      // wall read in the chain; the other three sites read the stale
-      // snapshot.
+      // anchored at note_callback_entry).
       RootHeuristicPass::Real
       RootHeuristicPass::wall_left_now() const
       {
@@ -385,7 +383,7 @@ namespace beers
       // runs with the same budgets one after the other on the pass's
       // timeline after the alternate pass, at any -j (ctest
       // beers_deterministic_backend); it is no feature control.
-      // (design record: docs/heuristics.md, "PADM twin lanes (2026-09-29)")
+      // (design record: docs/heuristics.md, "PADM twin lanes")
       void
       RootHeuristicPass::start_padm_lanes()
       {

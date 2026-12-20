@@ -35,12 +35,9 @@ HeuristicManager::configure_root_engines(const InstanceData& data,
         // follower LP, and its point opens PADM warm-started with its
         // objective already cut off.
         //
-        // Running it CONCURRENTLY with PADM instead was measured and is
-        // gone: PADM then starts with no point in hand, so padm_run_root's
-        // "no point exists yet" override hands it the whole remaining -t
-        // budget (min_cap = bnb_time_left) without the greedy seed cut.  On
-        // air04-0.1 at -j 4 that was 396 s of a 400 s limit in root PADM,
-        // 31 tree nodes, time limit -- against 11.5 s with greedy first.
+        // Running it CONCURRENTLY with PADM measured worse: PADM then
+        // starts with no point in hand, draws the no-point budget and opens
+        // without the greedy seed's objective cut.
         // bilevel_greedy=off opts out.
         latches.greedy_enabled_ = features.bilevel_greedy;
 

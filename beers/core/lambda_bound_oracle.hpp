@@ -3,8 +3,8 @@
 /// @brief  ONE place that answers "what is the tightest CERTIFIED upper bound
 ///         on lambda_r, valid over the whole branch-and-bound tree?".
 ///
-///         The closed form (lambda_bound_derivation.hpp) and the structural
-///         providers (dual_bound_provider.hpp) deliver the SAME CONTRACT --
+///         The closed form (lambda_bound_derivation.h) and the structural
+///         providers (dual_bound_provider.h) deliver the SAME CONTRACT --
 ///         "some optimal follower dual satisfies lambda_r <= M at every
 ///         leader point of the source's scope" -- so combining them is just
 ///         a min over the sources whose scope the consumer meets.
@@ -87,7 +87,7 @@ namespace beers
     //
     // VALIDITY IS THE SOURCE'S CLAIM, NOT THIS CLASS'S: e.g. the reachability
     // bound holds at SOME optimal dual for every leader point
-    // (gated_network_structure.hpp).  A consumer that needs a bound valid at
+    // (gated_network_structure.h).  A consumer that needs a bound valid at
     // every bilevel-feasible point must qualify the sources itself; this
     // class only combines what it is given.
     //

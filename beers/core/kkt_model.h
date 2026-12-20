@@ -205,7 +205,7 @@ namespace beers
       // at every KKT dual holds at the shifted one, which is itself a KKT
       // dual), so the audit only counts the pins whose witness ub is
       // REPRESENTATIVE-valid -- i.e. supplied by the closed form
-      // (lambda_bound_derivation.hpp, "SOME optimal dual satisfies it") and
+      // (lambda_bound_derivation.h, "SOME optimal dual satisfies it") and
       // not undercut by a globally valid source.  For those it also counts
       // the two configurations in which the composition proof fails:
       // lb_j == ub_j (both bound duals may be positive at once, so the
@@ -285,7 +285,7 @@ namespace beers
       void
       declare_linking_binary(const sd_exact::LinkingBinarity& binarity);
 
-      // Lower-level presolve results (stats printing lives in solver.hpp,
+      // Lower-level presolve results (stats printing lives in solver.h,
       // next to report_structure()).
       const LLPresolve& ll_presolve() const { return ll_presolve_; }
       const ULPresolve& ul_presolve() const { return ul_presolve_; }
@@ -315,7 +315,7 @@ namespace beers
       void publish_follower_objective();
 
       // ---------------------------------------------------------------------
-      // Strategy-value root cuts (family-structural; see strategy_cuts.hpp).
+      // Strategy-value root cuts (family-structural; see strategy_cuts.h).
       //
       // Strict structural detection of the consensus-interdiction (KNP
       // tree-*) family, then a Kelley closure loop on a fresh HPR LP whose
@@ -415,7 +415,7 @@ namespace beers
       // Accessors
       const InstanceData& instance_data()  const { return data_; }
       // Structural leader-integrality certificate; the logic lives in
-      // core/sd_exact_row.hpp, this forwarder supplies the consensus cache.
+      // core/sd_exact_row.h, this forwarder supplies the consensus cache.
       bool leader_binarization_certified();
       RelaxationMode        relaxation_mode() const { return relaxation_mode_; }
       // Read-only view of the built KKT model (columns, rows, bilevel_
@@ -426,7 +426,7 @@ namespace beers
       // or row pairs).  When ll_presolve fully resolves the lower level, ALL
       // pairs are removed and HiGHS solves model_ as a plain LP -- which emits
       // HiGHS's LP report, NOT the bilevel "Solving report"; the solver then
-      // synthesizes one (see solver.hpp run_native_bnb).  Query BEFORE run_mip:
+      // synthesizes one (see solver.h run_native_bnb).  Query BEFORE run_mip:
       // HiGHS presolve may clear the pairs during the solve.
       bool model_has_pairs() const;
 
