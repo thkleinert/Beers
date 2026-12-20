@@ -513,19 +513,15 @@ OptionStatus setLocalOptionValue(const HighsLogOptions& report_log_options,
                                ((OptionRecordInt*)option_records[index])[0],
                                value_int);
   } else if (type == HighsOptionType::kDouble) {
-    // Check that the string only contains legitimate characters -
-    // after handling +/- inf
+    // The whole text is a number in the readers' grammar: a decimal number
+    // with an optional sign and exponent, or inf or infinity in any case
+    // with an optional sign (ClassicLocale.h)
     double value_double = 0;
-    tolower(value_trim);
-    if (value_trim == "inf" || value_trim == "+inf") {
-      value_double = kHighsInf;
-    } else if (value_trim == "-inf") {
-      value_double = -kHighsInf;
-    } else {
-      if (value_trim.find_first_not_of("+-.0123456789eE") != std::string::npos)
-        return OptionStatus::kIllegalValue;
+    if (!classicStrictNumber(value_trim.data(), value_trim.size(),
+                             kClassicNumberInfinity, value_double))
+      return OptionStatus::kIllegalValue;
+    if (std::isfinite(value_double)) {
       HighsInt value_int = atoi(value_trim.c_str());
-      value_double = classicAtof(value_trim.c_str());
       double value_int_double = value_int;
       if (value_double == value_int_double) {
         highsLogDev(report_log_options, HighsLogType::kInfo,

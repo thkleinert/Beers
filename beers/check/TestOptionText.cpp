@@ -1,10 +1,12 @@
 // Option text with a number, set through setOptionValue(name, text), is
 // parsed with the classic "C" locale whatever locale the program sets.
 //   beers-test-option-text classic: in the classic locale every text gives
-//     the status and the value that the parser with atof gives (the
-//     reference below: trim the spaces, lower case, "inf" / "+inf" /
-//     "-inf", only the characters +-.0123456789eE, then atof); the grammar
-//     is the same.
+//     the status and the value of the reference below: the text without
+//     its surrounding spaces is accepted only if it is, as a whole, a
+//     decimal number with an optional sign and exponent (1e-6, 1.5E+3,
+//     -2.5e10, .5e3) or inf or infinity in any case with an optional sign,
+//     and then has the value atof gives; 12e, e12, 1.5.2, 1,5, nan and
+//     trailing characters are refused.
 //   beers-test-option-text comma: under a comma-decimal C locale (a named
 //     one, de_DE or fr_FR) "0.5" is 0.5 (atof reads 0 there), for the
 //     options object and for a solver object, every text of the table
@@ -39,18 +41,45 @@ struct Parsed {
   double value;
 };
 
-// The text parser of a double option with atof, in the C locale in force.
+// Whether text is a decimal number: [+|-] (digits [. [digits]] | . digits)
+// [(e|E) [+|-] digits], nothing before or after it.
+bool isDecimalNumber(const std::string& text) {
+  size_t pos = 0;
+  auto digits = [&]() {
+    const size_t start = pos;
+    while (pos < text.size() && std::isdigit(static_cast<unsigned char>(text[pos])))
+      pos++;
+    return pos - start;
+  };
+  if (pos < text.size() && (text[pos] == '+' || text[pos] == '-')) pos++;
+  size_t mantissa = digits();
+  if (pos < text.size() && text[pos] == '.') {
+    pos++;
+    mantissa += digits();
+  }
+  if (mantissa == 0) return false;
+  if (pos < text.size() && (text[pos] == 'e' || text[pos] == 'E')) {
+    pos++;
+    if (pos < text.size() && (text[pos] == '+' || text[pos] == '-')) pos++;
+    if (digits() == 0) return false;
+  }
+  return pos == text.size();
+}
+
+// The text parser of a double option, in the C locale in force.
 Parsed referenceParse(std::string text) {
   const auto first = text.find_first_not_of(' ');
   text = first == std::string::npos
              ? std::string()
              : text.substr(first, text.find_last_not_of(' ') - first + 1);
-  for (char& c : text)
+  std::string lower = text;
+  for (char& c : lower)
     c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-  if (text == "inf" || text == "+inf") return {true, kHighsInf};
-  if (text == "-inf") return {true, -kHighsInf};
-  if (text.find_first_not_of("+-.0123456789eE") != std::string::npos)
-    return {false, 0.0};
+  if (lower == "inf" || lower == "+inf" || lower == "infinity" ||
+      lower == "+infinity")
+    return {true, kHighsInf};
+  if (lower == "-inf" || lower == "-infinity") return {true, -kHighsInf};
+  if (!isDecimalNumber(text)) return {false, 0.0};
   return {true, std::atof(text.c_str())};
 }
 
@@ -77,7 +106,9 @@ const char* const kNumberTexts[] = {
     "0.30000000000000004", "0.1000000000000000055511151231257827",
     "1.7976931348623157e308", "1e309", "-1e309", "2.2250738585072014e-308",
     "4.9406564584124654e-324", "1e-320", "1e-400", "-1e-400",
-    "9007199254740993", "1e22", "123456.789e-3"};
+    "9007199254740993", "1e22", "123456.789e-3", "1e-6", "1.5E+3",
+    "-2.5e10", ".5e3", "-INFINITY", "+Inf", "12e", "e12", "1.5.2", "1,5",
+    "1.5abc", "1d2", "infinit", "infx", "NaN"};
 
 }  // namespace
 

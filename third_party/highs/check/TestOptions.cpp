@@ -301,11 +301,11 @@ TEST_CASE("highs-options", "[highs_options]") {
   REQUIRE(return_status == HighsStatus::kOk);
 
   return_status = highs.setOptionValue("objective_bound", "e12");
-  REQUIRE(return_status == HighsStatus::kOk);
+  REQUIRE(return_status == HighsStatus::kError);
   return_status = highs.setOptionValue("objective_bound", "1e2");
   REQUIRE(return_status == HighsStatus::kOk);
   return_status = highs.setOptionValue("objective_bound", "12e");
-  REQUIRE(return_status == HighsStatus::kOk);
+  REQUIRE(return_status == HighsStatus::kError);
   return_status = highs.setOptionValue("objective_bound", "1.1e2");
   REQUIRE(return_status == HighsStatus::kOk);
   // Illegal
