@@ -45,6 +45,11 @@ size_t classicNumberLength(const char* text, size_t size, unsigned forms);
 bool classicStrictNumber(const char* text, size_t size, unsigned forms,
                          double& value);
 
+// Whether the size characters of text are, as a whole, an integer: an
+// optional sign and decimal digits, in the range of long long; if they
+// are, its value is in value.
+bool classicStrictInteger(const char* text, size_t size, long long& value);
+
 // While an object lives, the C functions that read and print numbers
 // (printf, strtod, ...) work in the classic "C" locale in the calling
 // thread; the other categories of the thread's locale stay, and the

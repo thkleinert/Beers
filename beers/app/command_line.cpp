@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <string>
 #include <utility>
@@ -195,12 +196,12 @@ parse_arguments(int argc, char** argv, RunSettings& run)
   const std::string& usage_string = run.usage_string;
   auto& highs_options = run.highs_options;
 
-  // strict numeric parse: atoi/atof silently return 0 on garbage, which
-  // turns "-t abc" into an instant timeout instead of a diagnostic
+  // an integer: the whole text an optional sign and decimal digits, in the
+  // range of int (util/ClassicLocale.h)
   auto parse_int = [&usage_string](const char* s, const char* what) {
-    char* end = nullptr;
-    const long v = std::strtol(s, &end, 10);
-    if (end == s || *end != '\0')
+    long long v = 0;
+    if (!classicStrictInteger(s, std::strlen(s), v) || v < INT_MIN ||
+        v > INT_MAX)
       {
         std::cerr << "Invalid " << what << ": '" << s << "'\n"
                   << usage_string << std::endl;

@@ -2,6 +2,7 @@
 // Available under the MIT License; see LICENSE.
 #include "util/ClassicLocale.h"
 
+#include <cerrno>
 #include <clocale>
 #include <cstdlib>
 #include <string>
@@ -105,6 +106,22 @@ bool classicStrictNumber(const char* text, size_t size, unsigned forms,
       if (c == 'd' || c == 'D') c = 'e';
   }
   value = classicStrtod(number.c_str(), nullptr);
+  return true;
+}
+
+bool classicStrictInteger(const char* text, size_t size, long long& value) {
+  size_t pos = size > 0 && (text[0] == '+' || text[0] == '-') ? 1 : 0;
+  if (pos == size) return false;
+  for (size_t i = pos; i < size; i++)
+    if (!isDecimalDigit(text[i])) return false;
+  const std::string number(text, size);
+  const int saved_errno = errno;
+  errno = 0;
+  const long long result = std::strtoll(number.c_str(), nullptr, 10);
+  const bool out_of_range = errno == ERANGE;
+  errno = saved_errno;
+  if (out_of_range) return false;
+  value = result;
   return true;
 }
 

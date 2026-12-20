@@ -25,6 +25,7 @@
 #include <locale>
 #include <iomanip>
 #include <cmath>
+#include <limits>
 #include <cstdio>
 #include <cstdlib>
 
@@ -494,28 +495,20 @@ OptionStatus setLocalOptionValue(const HighsLogOptions& report_log_options,
     return setLocalOptionValue(((OptionRecordBool*)option_records[index])[0],
                                value_bool);
   } else if (type == HighsOptionType::kInt) {
-    // Check that the string only contains legitimate characters
-    if (value_trim.find_first_not_of("+-0123456789eE") != std::string::npos)
-      return OptionStatus::kIllegalValue;
-    HighsInt value_int = 0;
-    // Stays negative if sscanf converts nothing
-    int scanned_num_char = -1;
-    const char* value_char = value_trim.c_str();
-    sscanf(value_char, "%" HIGHSINT_FORMAT "%n", &value_int, &scanned_num_char);
-    const int value_num_char = strlen(value_char);
-    // Check that all characters in value_char are scanned by the format
-    const bool converted_ok = scanned_num_char == value_num_char;
-    if (!converted_ok) {
+    // The whole text is an integer: an optional sign and decimal digits,
+    // in the range of HighsInt (ClassicLocale.h)
+    long long value_long = 0;
+    if (!classicStrictInteger(value_trim.data(), value_trim.size(),
+                              value_long) ||
+        value_long < std::numeric_limits<HighsInt>::min() ||
+        value_long > std::numeric_limits<HighsInt>::max()) {
       highsLogDev(report_log_options, HighsLogType::kError,
-                  "setLocalOptionValue: Value = \"%s\" converts via sscanf as "
-                  "%" HIGHSINT_FORMAT
-                  " "
-                  "by scanning %" HIGHSINT_FORMAT " of %" HIGHSINT_FORMAT
-                  " characters\n",
-                  value_trim.c_str(), value_int, scanned_num_char,
-                  value_num_char);
+                  "setLocalOptionValue: Value = \"%s\" is not an integer of "
+                  "the range of HighsInt\n",
+                  value_trim.c_str());
       return OptionStatus::kIllegalValue;
     }
+    const HighsInt value_int = static_cast<HighsInt>(value_long);
     return setLocalOptionValue(report_log_options,
                                ((OptionRecordInt*)option_records[index])[0],
                                value_int);

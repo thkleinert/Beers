@@ -12,8 +12,6 @@
 
 #include <algorithm>
 #include <cassert>
-#include <cerrno>
-#include <cstdlib>
 #include <limits>
 #include <locale>
 
@@ -2440,14 +2438,9 @@ bool readSolutionFileKeywordLineOk(std::string& keyword,
 // optional sign
 static bool readSolutionFileIntegerOk(const std::string& text,
                                       HighsInt& value) {
-  size_t pos = text.size() > 0 && (text[0] == '-' || text[0] == '+') ? 1 : 0;
-  if (pos == text.size() ||
-      text.find_first_not_of("0123456789", pos) != std::string::npos)
-    return false;
-  errno = 0;
-  char* end = nullptr;
-  const long long number = std::strtoll(text.c_str(), &end, 10);
-  if (errno == ERANGE || number < std::numeric_limits<HighsInt>::min() ||
+  long long number = 0;
+  if (!classicStrictInteger(text.data(), text.size(), number) ||
+      number < std::numeric_limits<HighsInt>::min() ||
       number > std::numeric_limits<HighsInt>::max())
     return false;
   value = static_cast<HighsInt>(number);
