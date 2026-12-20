@@ -45,7 +45,7 @@ bool sameBasisUpToFixed(const LpModel& md, const LpBasis& a, const LpBasis& b) {
   return true;
 }
 
-// Native reference of a model in its own sense, with duals and basis;
+// Reference of a model in its own sense, with duals and basis;
 // start (optional): the basis the native solve starts from.
 struct SenseReference {
   HighsModelStatus status = HighsModelStatus::kNotset;
@@ -53,10 +53,10 @@ struct SenseReference {
   std::vector<double> colDual, rowDual;
   LpBasis basis;
 };
-// The reference: a fresh solver object solved by its default simplex
-// solver, the engine (beers-lp) unless the process default says otherwise.
+// The reference: a fresh solver object solved by the HiGHS simplex.
 SenseReference senseReference(const LpModel& md, const LpBasis* start = nullptr) {
   Highs h;
+  h.setOptionValue("bilevel_simplex_solver", simplexSolverName(ObjectSimplex::kHighs));
   h.setOptionValue("output_flag", false);
   h.setOptionValue("presolve", "off");
   h.setOptionValue("solver", "simplex");
@@ -97,7 +97,7 @@ SenseReference senseReference(const LpModel& md, const LpBasis* start = nullptr)
     hb.valid = true;
     h.setBasis(hb);
   }
-  h.run();
+  runCounted(h, ObjectSimplex::kHighs);
   SenseReference r;
   r.status = h.getModelStatus();
   r.objective = h.getInfo().objective_function_value;

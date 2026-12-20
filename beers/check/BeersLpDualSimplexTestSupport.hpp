@@ -6,7 +6,8 @@
 // The helpers shared by the parts of the Beers LP dual simplex unit tests
 // (beers-test-lp-dual-simplex: TestBeersLpDualSimplex.cpp with main, and
 // the part files TestBeersLpDualSimplex*.cpp): model building, the
-// independent certificate checks, the native reference solve, random LPs
+// independent certificate checks, the reference solve by the HiGHS
+// simplex and the solver-object path solve, random LPs
 // with their edits and result checks, and the test functions main calls.
 // The functions are defined in BeersLpDualSimplexTestSupport.cpp.
 #ifndef BEERS_CHECK_BEERS_LP_DUAL_SIMPLEX_TEST_SUPPORT_HPP
@@ -35,6 +36,7 @@
 #include "beers/lp/Timers.h"
 #include "beers/lp/DualSimplex.h"
 #include "beers/lp_iface/LpRequestDump.h"
+#include "beers/lp_iface/LpRouteTally.h"
 
 #include "TestUtil.hpp"
 
@@ -93,12 +95,31 @@ double lagrangeCheck(const LpModel& md, const std::vector<double>& cl, const std
                      const std::vector<double>& rl, const std::vector<double>& ru,
                      const DualSimplex& ds);
 
-// Native reference solve (presolve off, dual simplex, serial).
+// Solves by a fresh solver object (presolve off, simplex, one thread).
 struct Reference {
   HighsModelStatus status;
   double objective;
 };
-Reference referenceSolve(const LpModel& md, bool builtin = false);
+// The simplex solver a test's solver object runs, set on the object
+// (bilevel_simplex_solver), never left to the option's default.
+enum class ObjectSimplex { kHighs, kEngine };
+// The option value of `simplex` ("highs", "beers-lp").
+const char* simplexSolverName(ObjectSimplex simplex);
+// The reference of the agreement checks: the HiGHS simplex, an
+// implementation independent of the engine.
+Reference referenceSolve(const LpModel& md);
+// The solver-object path: the engine as the object's simplex solver
+// (beers-lp), the path the solver runs.  Its checks compare the engine
+// through the solver object with the engine called directly.
+Reference objectPathSolve(const LpModel& md);
+// Runs `h`, whose simplex solver the caller set to `simplex` before
+// loading the model, and counts the solve
+// for the part's guard: a reference solve the engine answers fails.
+void runCounted(Highs& h, ObjectSimplex simplex);
+// The guard of a part: its reference solves ran, the HiGHS simplex
+// answered them and the engine none; its solver-object path solves ran on
+// the engine.  Resets the counts for the next part.
+void checkReferencePart(const std::string& part);
 
 // ---- random LPs ------------------------------------------------------------
 

@@ -74,6 +74,7 @@ int main(int argc, char** argv) {
     testWarmCostEditPhase1();
     testTightCutoff();
     testPrimalToleranceInPlace();
+    checkReferencePart("hand");
   }
   if (sel.find("limits") != std::string::npos || sel.find("hand") != std::string::npos) {
     testMaximizeTwin();
@@ -82,21 +83,32 @@ int main(int argc, char** argv) {
     testExactWeightsAfter();
     testRecoveryChain();
     testTimeLimitOverrun();
+    checkReferencePart("limits");
   }
   if (sel.find("random") != std::string::npos) {
     testShiftCheckpoint();
     testSeedAndExchange();
     testPhase1Restores();
     testRandom();
+    checkReferencePart("random");
   }
   {
     std::set<std::string> tokens;
     std::stringstream ss(sel);
     std::string item;
     while (std::getline(ss, item, ',')) tokens.insert(item);
-    if (tokens.count("cost")) testCostEdits();
-    if (tokens.count("rows")) testRowEvents();
-    if (tokens.count("cols")) testColumnEdits();
+    if (tokens.count("cost")) {
+      testCostEdits();
+      checkReferencePart("cost");
+    }
+    if (tokens.count("rows")) {
+      testRowEvents();
+      checkReferencePart("rows");
+    }
+    if (tokens.count("cols")) {
+      testColumnEdits();
+      checkReferencePart("cols");
+    }
   }
   if (crossCheck) {
     const beers::lp::VerifyCrossCheckTotals t = beers::lp::verifyCrossCheckTotals();

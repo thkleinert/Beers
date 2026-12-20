@@ -1160,7 +1160,7 @@ void testFarkasUndroppedTolerance() {
     // one claimed.
     if (std::string(name).find("seed4") != std::string::npos)
       check(ds.counters().toleranceMixed > 0, tag + ": no candidate after moving the mass");
-    check(referenceSolve(md, true).status == HighsModelStatus::kInfeasible,
+    check(referenceSolve(md).status == HighsModelStatus::kInfeasible,
           tag + ": the HiGHS simplex does not prune");
     if (r.status != Status::kInfeasible) continue;
     // Independent check of the exported ray w (original units): z = w^T A,
@@ -1219,7 +1219,7 @@ void testFarkasUndroppedTolerance() {
     md.col_lower[108] = lower;
     DualSimplex ds;
     const Result r = solve(d, md, ds);
-    const Reference ref = referenceSolve(md, true);
+    const Reference ref = referenceSolve(md);
     const std::string tag = "undropped-tolerance feasible control x_108 >= " + fmt(lower) + ": " +
                             statusName(r.status) + " (" + declineName(r.reason) + ", " + proofName(r.proof) + ")";
     std::cout << tag << '\n';

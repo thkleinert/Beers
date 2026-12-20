@@ -302,13 +302,18 @@ double lagrangeCheck(const LpModel& md, const std::vector<double>& cl, const std
 }
 
 
-// A solve by a fresh solver object (presolve off, simplex, one thread).
-// builtin: by the HiGHS simplex (bilevel_simplex_solver = highs); without
-// it the object's default simplex solver answers, which is the engine
-// (beers-lp) unless the process default says otherwise.
-Reference referenceSolve(const LpModel& md, bool builtin) {
+namespace {
+// The solves of the current part by the simplex their object ran, and by
+// what the route tally saw answer them.
+struct PartCounts {
+  int64_t referenceSolves = 0, referenceHighs = 0, referenceEngine = 0;
+  int64_t pathSolves = 0, pathEngine = 0, pathHighs = 0;
+};
+PartCounts partCounts;
+
+Reference objectSolve(const LpModel& md, ObjectSimplex simplex) {
   Highs h;
-  if (builtin) h.setOptionValue("bilevel_simplex_solver", "highs");
+  h.setOptionValue("bilevel_simplex_solver", simplexSolverName(simplex));
   h.setOptionValue("output_flag", false);
   h.setOptionValue("presolve", "off");
   h.setOptionValue("solver", "simplex");
@@ -329,9 +334,56 @@ Reference referenceSolve(const LpModel& md, bool builtin) {
   lp.a_matrix_.index_.assign(md.a_index.begin(), md.a_index.end());
   lp.a_matrix_.value_ = md.a_value;
   h.passModel(lp);
-  h.run();
+  runCounted(h, simplex);
   return {h.getModelStatus(), h.getInfo().objective_function_value};
 }
+}  // namespace
+
+const char* simplexSolverName(ObjectSimplex simplex) {
+  return simplex == ObjectSimplex::kHighs ? "highs" : "beers-lp";
+}
+
+void runCounted(Highs& h, ObjectSimplex simplex) {
+  const bool highs = simplex == ObjectSimplex::kHighs;
+  check(h.getOptions().bilevel_simplex_solver == simplexSolverName(simplex),
+        "the solver object's simplex solver is the one the solve names");
+  LpRouteCounts before, after;
+  lpRouteTallyRead(before);
+  h.run();
+  lpRouteTallyRead(after);
+  const int64_t byHighs = after.builtin_simplex_solves - before.builtin_simplex_solves;
+  const int64_t byEngine = after.seam_simplex_solves - before.seam_simplex_solves;
+  if (highs) {
+    ++partCounts.referenceSolves;
+    partCounts.referenceHighs += byHighs;
+    partCounts.referenceEngine += byEngine;
+    check(byEngine == 0, "a reference solve answered by the engine");
+  } else {
+    ++partCounts.pathSolves;
+    partCounts.pathEngine += byEngine;
+    partCounts.pathHighs += byHighs;
+    check(byHighs == 0, "a solver-object path solve answered by the HiGHS simplex");
+  }
+}
+
+void checkReferencePart(const std::string& part) {
+  const PartCounts c = partCounts;
+  std::cout << "part " << part << ": reference solves " << c.referenceSolves
+            << " (HiGHS simplex " << c.referenceHighs << ", engine " << c.referenceEngine
+            << "), solver-object path solves " << c.pathSolves << " (engine " << c.pathEngine
+            << ", HiGHS simplex " << c.pathHighs << ")\n";
+  check(c.referenceSolves > 0 && c.referenceHighs > 0,
+        part + ": the reference solves ran on the HiGHS simplex");
+  check(c.referenceEngine == 0, part + ": no reference solve answered by the engine");
+  check(c.pathHighs == 0, part + ": no solver-object path solve answered by the HiGHS simplex");
+  check(c.pathSolves == 0 || c.pathEngine > 0,
+        part + ": the solver-object path solves ran on the engine");
+  partCounts = PartCounts();
+}
+
+Reference referenceSolve(const LpModel& md) { return objectSolve(md, ObjectSimplex::kHighs); }
+
+Reference objectPathSolve(const LpModel& md) { return objectSolve(md, ObjectSimplex::kEngine); }
 
 RandomLp makeRandom(std::mt19937& rng, int m, int n, double density, bool badScale) {
   std::uniform_real_distribution<double> U(0, 1);
