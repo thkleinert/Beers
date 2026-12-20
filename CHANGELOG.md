@@ -1403,6 +1403,17 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   Windows the writers still follow the program's C locale. The `beers`
   executable never sets a locale, so its runs are unchanged.
 
+- `standalone_split.py names` carries a branch across a develop merge that
+  brings in lines spelling the old name of a token row the branch added and
+  applied itself: while the merge is open or committed, such a row counts
+  as applied (no file that `names` rewrites spells its old name on the
+  branch's side, and the other side has its new name in no code) and the
+  merge check skips it, where it refused with "the two names would merge".
+  A row committed but not applied, and a row whose new name develop brings
+  in as another thing, stay checked. Every git call of the tool pins the
+  settings of a user's git configuration that change the text it reads
+  (colour, line numbers, path quoting, pager).
+
 - Option text with a fractional number, such as
   `setOptionValue("mip_rel_gap", "0.5")` or the C API's
   `beers_set_option(p, "mip_rel_gap", "0.5")`, is read with a decimal point
