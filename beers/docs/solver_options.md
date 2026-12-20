@@ -507,7 +507,7 @@ registered options, `beers::core::Solver::Options` (the class
 `BeersOptions`, header `beers/lp_data/BeersOptions.h`, which
 `beers/core/solver.h` includes; the upstream spelling of the header,
 installed as `include/highs/lp_data/HighsOptions.h`, forwards to it).  No
-other name of the class exists: code written against HiGHS spells its
+other name of the class exists: code ported from HiGHS spells its
 options class `BeersOptions` or `Solver::Options`.  Every setting goes through
 `setOptionValue(name, value)` (overloads for text, `bool`, `HighsInt` and
 `double`): it writes the option and appends the setting to the object's
@@ -567,6 +567,7 @@ are removed.  Setup code changes as follows:
 | before | after |
 |---|---|
 | `beers::core::Options options;` | `beers::core::Solver::Options options;` |
+| the options class as upstream HiGHS code names it (type name; header `include/highs/lp_data/HighsOptions.h`) | `BeersOptions` (type name; the same header reaches it) |
 | `options.time_limit(60)` | `options.setOptionValue("time_limit", 60.0)` |
 | `options.threads(4)` | `options.setOptionValue("threads", HighsInt(4))` |
 | `options.presolve("off")` | `options.setOptionValue("presolve", "off")` |
