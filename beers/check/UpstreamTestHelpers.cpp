@@ -1,9 +1,17 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+//
+// Portions derived from HiGHS 1.15.1 check/TestRays.cpp; modified for Beers.
+// HiGHS: Copyright (c) 2026 HiGHS. Available under the MIT License;
+// see third_party/highs/LICENSE.txt.
+
 // One of upstream's test helpers, used as an oracle by the Beers cases:
 // checkPrimalRayValue, which checks a direction of unboundedness
 // (check/TestRays.cpp of HiGHS 1.15.1).  The function below the includes
 // and constants is copied verbatim; upstream's file keeps its own copy for
 // upstream's cases.
-// Available under the MIT License; see LICENSE.
 #include <cassert>
 #include <cmath>
 #include <cstdio>
