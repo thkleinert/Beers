@@ -2213,13 +2213,13 @@ bool LpRelaxation::beersLpProbeEnabled() const {
 
 // Rebase mode only: on LPs with at least kProbeChainCappedRows rows, a
 // forced side after an engine side that hit its iteration cap starts from
-// that capped end state (as native's warm chain does) instead of the base
+// that capped end state (as the HiGHS simplex's warm chain does) instead of the base
 // checkpoint, when the base point violates one of the side's new bounds on
 // a row or on a column nonbasic at the base.  From the base, such a side
 // shifts the basic values by a dense B^-1 a_j and its pivots leave on rows
 // through the dense part of B^-1 (dense rho, PRICE over the whole matrix);
 // each capped side restored there pays that again, while from the capped
-// state the leaving rows are sparse logicals (as on native's chained
+// state the leaving rows are sparse logicals (as on the HiGHS simplex's chained
 // sides).  The base stays the start of the no-op sides: a base point that
 // satisfies the new bounds is optimal at once, and a basic forced column
 // leaves in about one pivot.  Pure chaining loses where the sides converge

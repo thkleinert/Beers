@@ -10,7 +10,7 @@
 //           one-sided, free and fixed columns and rows; degenerate and badly
 //           scaled; both senses) solved cold by kPrimal from the slack basis,
 //           cold from a random factorable basis, warm after bound edits, and
-//           by kDual, against the native solver (dual and primal simplex):
+//           by kDual, against the HiGHS simplex (dual and primal simplex):
 //           status, objective at 1e-9 relative, an independent KKT check of
 //           the exports and the basis, the Farkas ray of every Infeasible
 //           answer and the primal ray of every Unbounded one, each checked
@@ -390,7 +390,7 @@ Status checkAnswer(const std::string& tag, const LpModel& md, const DualSimplex&
     if (why.empty())
       check(sameValue(r.objective, obj, 1e-9), tag + ": objective export " + fmt(r.objective) + " vs " + fmt(obj));
     // A point feasible within 1e-7 in original units (the engine's
-    // contract; the native solver applies its tolerance to the scaled LP)
+    // contract; the HiGHS simplex applies its tolerance to the scaled LP)
     // can be better than the native optimum on badly scaled rows: KKT
     // clean and better in the model's sense is counted, not failed.
     const double better = (md.sense == LpSense::kMaximize ? 1.0 : -1.0) * (r.objective - ref.objective);

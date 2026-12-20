@@ -7,7 +7,7 @@
 // over the solver object): a first solve without a basis, behind the LP
 // presolve when the solve runs with it (reduction, reduced LP on the
 // engine, postsolved basis, clean-up on the original LP) and from the
-// slack basis otherwise; each compared with the native solver on the same
+// slack basis otherwise; each compared with the HiGHS simplex on the same
 // LP.  Also the reduction service of the solver object on its own.
 #include <algorithm>
 #include <atomic>
@@ -161,7 +161,7 @@ void reductionService() {
 
 // With LP presolve on: the reduction removes rows and columns, the engine
 // solves the reduced LP, the postsolved basis is cleaned up on the original
-// LP by the engine, and the answer is the native solver's.
+// LP by the engine, and the answer is the HiGHS simplex's.
 void presolvedColdSolves() {
   const char* names[] = {"adlittle", "afiro",    "25fv47",  "e226",
                          "etamacro", "israel",   "perold",  "scrs8",
@@ -288,7 +288,7 @@ void maximisation() {
     check(engine.coldStats().reduced_optimal == 1,
           std::string(name) + ": max through the reduced LP");
     checkVertex(engine, a, std::string(name) + " max");
-    // Duals in the model's sense, as the native solver reports them.
+    // Duals in the model's sense, as the HiGHS simplex reports them.
     double la = max.offset, lb = max.offset;
     std::vector<double> lower(size_t(m.num_row)), upper(size_t(m.num_row));
     lower.assign(engine.highs().getLp().row_lower_.begin(), engine.highs().getLp().row_lower_.end());

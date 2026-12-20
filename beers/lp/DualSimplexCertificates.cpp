@@ -822,7 +822,7 @@ bool DualSimplex::exemptSmallPivot(int q) {
   // lambda-cleanup LPs of neos-3754480-nidda two lambda columns are
   // negatives of each other to 3e-11, so B^-1 a_q has entries of 5e-9 and
   // d_q = -1.35e-9 (0.027 tolD).  Pivoting there needs x_q ~ 1e7 and gains
-  // objective only through that rounding residue; the HiGHS simplex
+  // objective only through that rounding residue; the standard solver
   // stops at the same point (objective equal to 1e-12 on 60 of 60 dumped
   // declines).  Within tolD the point is optimal by the solver's own
   // criterion, so the tighter unboxed rule stops asking for q.

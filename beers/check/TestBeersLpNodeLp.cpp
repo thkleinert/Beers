@@ -6,7 +6,7 @@
 // Tests of the node-LP engine composite (BeersLpKernel over the solver
 // object's LP): the composite's routes and fallbacks, the neutral route
 // surface (hints, kept starts, retained bytes), the checkpoint cache and the
-// cleanup lane, each compared with the native solver on the same LPs.
+// cleanup lane, each compared with the HiGHS simplex on the same LPs.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -231,7 +231,7 @@ void checkFarkas(BeersLpKernel& b,const char* label,bool strict=true) {
   for (int j=0;j<model.num_col;++j) {
     // An entry on an infinite side within the rounding of its sum,
     // 2 (nnz_j + 1) 2^-53 sum_i |w_i a_ij|, is zero (the engine's Farkas
-    // rule; free columns meet it); native's rays within 1e-9 of it, as the
+    // rule; free columns meet it); the HiGHS simplex's rays within 1e-9 of it, as the
     // tree's consumer skips their small multipliers.
     double round=2.0*(model.a_start[j+1]-model.a_start[j]+1)*1.1102230246251565e-16*mag[j];
     if (!strict) round=std::max(round,1e-9*mag[j]);
@@ -295,7 +295,7 @@ void compareSparse(BeersLpKernel& kernel,BeersLpKernel& reference,const char* la
   check(std::abs(obj-a.objective)<1e-7*(1+std::abs(obj)),l+": objective of exported point");
   LpBasis basis; kernel.getBasis(basis); check(basis.valid && basis.exact,l+": valid basis");
 }
-// Basis-matrix exports of the sparse engine equal native's on the same basis.
+// Basis-matrix exports of the sparse engine equal the HiGHS simplex's on the same basis.
 void compareExports(BeersLpKernel& kernel,BeersLpKernel& reference,const char* label) {
   LpBasis basis; kernel.getBasis(basis);
   LpBasis plain=basis; plain.payload_source=BeersLpSource::kNone;
@@ -458,7 +458,7 @@ void sparseScenarios() {
     check(kernel.nodeStats().loads==loads+1,"workspace reloaded after structural edit");
   }
   // Maximize: answered by the engine in the model's sense (objective,
-  // duals and reduced costs as native's), and an infeasible node with its
+  // duals and reduced costs as the HiGHS simplex's), and an infeasible node with its
   // ray.
   {
     BeersLpKernel kmax,rmax;
@@ -488,7 +488,7 @@ void sparseScenarios() {
 // more than tolP on one row but feasible once every bound is loosened by
 // tolP (enigma's shape: the ray (1, -1e6) charges 1e6 tolP = 0.1 against a
 // violation of 1e-2) is answered Infeasible by the engine, not declined,
-// with a ray the tree's proof builder accepts and the native solver's
+// with a ray the tree's proof builder accepts and the HiGHS simplex's
 // agreement; a node violated by less than tolP is not claimed.
 void sparseScaledInfeasible() {
   // min -y, y - 1e6 x = 0, y + z <= 3, y in [1, 2], x in [0, 1e-5], z in [0, 1].
@@ -615,7 +615,7 @@ void sparseSharedSnapshots() {
 // Deterministic work clock: engine solves charge the engine's own
 // iteration solve work (BasisFactor::iterationWork, in native tick units),
 // so effort() grows with every pivoting engine solve and stays comparable
-// to native's ticks on the same sequence (a flat per-iteration native rate
+// to the HiGHS simplex's ticks on the same sequence (a flat per-iteration native rate
 // charged neos-1337307 ~35x less).  The band is loose on purpose: a small
 // LP does not calibrate anything, it only catches a clock that stands still
 // or is off by orders of magnitude.
@@ -1147,7 +1147,7 @@ void cleanupStartVertex() {
   check(std::fabs(x[1]-1)<=2e-6 && std::fabs(x[3]-1)<=3e-6,"cleanup: start vertex kept");
 }
 // Cleanup lane on a maximize model: the lane answers in the model's sense
-// (objective as native's, and the objective of its exported point; the
+// (objective as the HiGHS simplex's, and the objective of its exported point; the
 // lane exports column values only), also after cost edits in that sense,
 // warm.
 void cleanupMaximize() {
@@ -1461,7 +1461,7 @@ LpModel boxedModel(std::mt19937& rng,int rows,int cols) {
 
 // The integer-tree route (kLpHintMipTree): branching bound edits on boxed
 // columns, cut rows appended and deleted in place, every solve compared
-// with the native solver; the tally's mip row counts them, the pair-tree
+// with the HiGHS simplex; the tally's mip row counts them, the pair-tree
 // row none.
 void mipTreeRoute() {
   std::mt19937 rng(20261121);
@@ -1562,7 +1562,7 @@ void integerTreeParentStart() {
 
 // Strong-branching trials on the integer-tree route: the node's engine
 // state is saved, each trial (a child's bounds, kLpHintTrial) agrees with
-// the native solver, and the re-solve after the session restores the
+// the HiGHS simplex, and the re-solve after the session restores the
 // node's point, duals and objective exactly.
 void mipTrials() {
   std::mt19937 rng(11);
@@ -1881,7 +1881,7 @@ bool readCheckLp(const std::string& name,LpModel& m) {
   m.a_value=lp.a_matrix_.value_;
   return true;
 }
-// Same outcome as the native solver: status, and at Optimal the objective
+// Same outcome as the HiGHS simplex: status, and at Optimal the objective
 // within 1e-6 relative and the reported residuals within the tolerances.
 void checkAgainst(const LpSolveResult& a,const LpSolveResult& b,const std::string& l) {
   check(a.status==b.status,l+": status");
@@ -2044,8 +2044,8 @@ void reseedAfterDecline() {
 // The engine's recovery chain on the node route: a node solve whose first
 // attempt declines (forced through the engine's decline hook) is answered
 // by the engine's restart from the basis it reached, or from the basis it
-// started from, or by its standalone solve from that basis, with the native
-// solver's outcome and without a decline or a native solve; only when all
+// started from, or by its standalone solve from that basis, with the HiGHS
+// simplex's outcome and without a decline or a native solve; only when all
 // three decline does the route decline (the request is returned
 // unanswered), and the next solve is the engine's again.
 void recoveryChain() {

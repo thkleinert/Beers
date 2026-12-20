@@ -29,7 +29,7 @@ namespace beers {
   /// from now on in this process: the built-in default ("beers-lp")
   /// unless a test harness pins its whole process to another value before
   /// it creates any (the vendored HiGHS unit tests pin "highs" in
-  /// third_party/highs/check/TestMain.cpp, so that they test the built-in
+  /// third_party/highs/check/TestMain.cpp, so that they test the HiGHS
   /// simplex).  Not an option: no solver entry or environment sets it, and the
   /// documented default (feature_control_default) stays the built-in one.
   void set_simplex_solver_process_default(const std::string& value);

@@ -581,7 +581,7 @@ void testRefinePrimal() {
 
 // Free-column rule (perturbFreeAbort 0, 5): with the rule (one free column
 // of three counts here) the LP runs without entry perturbation from the
-// load on (the reference solver's found-free -> phase-1-unbounded ->
+// load on (the HiGHS simplex's found-free -> phase-1-unbounded ->
 // cleanup outcome); without it the solve is perturbed and the wrong sign
 // the perturbation of the basic column x1 creates is repaired by a cost
 // shift.  Both reach the optimum.
@@ -869,7 +869,7 @@ void testFarkasHooks() {
 
 // Tolerance edges: min x1 + x2, a x1 + a x2 >= 2 a cu +
 // delta, x in [0, cu], at coefficient scale a in {1, 1e6, 1e-6}.  The
-// infeasibility rule is the native solver's absolute one:
+// infeasibility rule is the HiGHS simplex's absolute one:
 // a claim needs a leaving variable violated by more than tolP = 1e-7 (its
 // original units) with no ratio-test candidate, and a ray whose gap exceeds
 // tolP as well and is resolved beyond rounding (the rounding bound of the
@@ -883,7 +883,7 @@ void testFarkasHooks() {
 //    by about 1e-12 only, below the rounding of its bounds: native calls
 //    it feasible, the engine must not claim);
 // and every claim is infeasible in exact arithmetic (an exported ray with
-// a positive unrelaxed margin) and Infeasible for the native solver too.
+// a positive unrelaxed margin) and Infeasible for the HiGHS simplex too.
 void testToleranceEdges() {
   int runs = 0, claimed = 0;
   for (double a : {1.0, 1e6, 1e-6}) {
@@ -931,7 +931,7 @@ void testToleranceEdges() {
 //  - beyond: four doubles past the first bound the selection calls
 //    violated (a violation of tolP (1 + 1e-9 .. 1e-7)).  The engine must
 //    answer by itself, never Unreliable.  On the unit shape (a = 1) the
-//    answer is Infeasible by the absolute rule, as the native solver's; on
+//    answer is Infeasible by the absolute rule, as the HiGHS simplex's; on
 //    every shape an Infeasible answer exports a ray that proves
 //    infeasibility in exact arithmetic;
 //  - within: the bound with the largest violation not above tolP (v - u
@@ -945,7 +945,7 @@ void testToleranceEdges() {
 // tolerance of x in the engine's scaled units is tolP / 8: a violation of
 // tolP in original units is selected there and must be answerable.
 void testInfeasibleAtTolerance() {
-  const double tolP = 1e-7;  // the engine's default, and the native solver's
+  const double tolP = 1e-7;  // the engine's default, and the HiGHS simplex's
   int beyond = 0, within = 0, writtenBeyond = 0, writtenWithin = 0, writtenEither = 0, claims = 0, nativeAgrees = 0;
   for (double a : {1.0, 0.125}) {
     for (double v : {0.5, 1.0, 0.75, 3.0, 0.3, 7.0}) {
@@ -1048,7 +1048,7 @@ void testInfeasibleAtTolerance() {
 //    1e6 tolP = 0.1 > 1e-2 in the relaxed test.
 // Absolute rule (the default, node LPs): every LP whose violation exceeds
 // tolP is claimed Infeasible with an exported ray that proves it in exact
-// arithmetic (a positive unrelaxed margin), and the native solver agrees;
+// arithmetic (a positive unrelaxed margin), and the HiGHS simplex agrees;
 // the ones within tolP are never claimed.  Certified rule
 // (certifiedInfeasible, the cleanup lane): only rays passing the relaxed
 // test claim; the others end Unreliable(kUnprovenInfeasible).
@@ -1401,7 +1401,7 @@ void testFarkasZeroEntryCharge() {
       check(r.status == Status::kInfeasible && r.hasRay && r.proof == ProofKind::kCertified,
             tag + ": expected a certified proof");
     } else {
-      // The native solver does not decide this badly scaled LP either.
+      // The HiGHS simplex does not decide this badly scaled LP either.
       // Unanswered or a proof of a weaker kind, never a certified one.
       check(r.status == Status::kUnreliable || (r.status == Status::kInfeasible && r.proof != ProofKind::kCertified),
             tag + ": the charge of the zero entry is missing");
@@ -1446,7 +1446,7 @@ void testFarkasSignUncertainEntry() {
     const std::string tag = std::string("farkas-sign-uncertain ") + c.name + ": " + statusName(r.status) + " (" +
                             declineName(r.reason) + ", " + proofName(r.proof) + ")";
     std::cout << tag << '\n';
-    // The native solver does not decide the badly scaled case either.
+    // The HiGHS simplex does not decide the badly scaled case either.
     if (c.expect != 2)
       check(referenceSolve(md).status == HighsModelStatus::kInfeasible, tag + ": native does not prune");
     if (c.expect == 0)

@@ -101,7 +101,7 @@ struct LambdaProbeWorker {
   // scanned for candidates; a node LP's work is its simplex synthetic ticks
   // (HEkk's cumulative tick count, the unit of BEERS_DETERMINISTIC; on the
   // node-LP engine route its charge, scaled by kBeersLpTickScale 0.59
-  // (BeersLpEditLog.h) so an engine tick costs native's wall)
+  // (BeersLpEditLog.h) so an engine tick costs the HiGHS simplex's wall)
   // times kWorkPerTick.  kWorkPerTick = 0.4 is the median over the deep-gate
   // study's 13 probe cells of probe work per wall second over native node-LP
   // ticks per wall second (a 48-core machine, seed 0,

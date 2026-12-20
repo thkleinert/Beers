@@ -1292,13 +1292,13 @@ Census: seed 0, the
 same binary with
 the Beers LP engine and the HiGHS simplex (`bilevel_simplex_solver=highs`) (28 cells) or the cleanup lane off
 (10 lane cells); rate = charged ticks per wall second of the node-LP (or
-cleanup) solves over native's on the same cell. In the measured arms the node route's
+cleanup) solves over the HiGHS simplex's on the same cell. In the measured arms the node route's
 charge has no tick floor and a constant cap; the solver's charge has neither (the raw charge
 x 0.59, `kBeersLpTickScale`, beers_lp.md section 4.8). Three variants were measured:
 
 - **No clamp at all** (floor and cap gone, the raw charge x 0.59: the present charge). The cap
   arms only on large-LP trees and clips 65-82 % of the raw charge on co-100
-  and supportcase6; without it they run 1.85x / 3.39x native's ticks per
+  and supportcase6; without it they run 1.85x / 3.39x the HiGHS simplex's ticks per
   wall second (0.64x / 0.61x capped), nursesched-medium 0.61x (0.49x capped,
   no floor). Panel (nursesched-medium cap 1550, co-100 cap 150, supportcase6
   cap 3, h80x6320d cap 33000; seeds 0-4, against the capped build): B&B 0.997,
@@ -1312,10 +1312,10 @@ x 0.59, `kBeersLpTickScale`, beers_lp.md section 4.8). Three variants were measu
   rate sample). The native clock is the HiGHS simplex's
   (`bilevel_simplex_solver=highs`); under the default the solver object's
   own solves are charged in the engine's units and count no scan work.
-  Motive: cap6000-0.9's engine charge runs 12.2x native's
+  Motive: cap6000-0.9's engine charge runs 12.2x the HiGHS simplex's
   ticks per wall second. But cap6000's native node LPs average 1.41
   iterations and 206 us per LP (engine 45 us): per-call overhead that no
-  tick counts. Native's scan entries there (10127 per iteration, 1.3e10 in
+  tick counts. The HiGHS simplex's scan entries there (10127 per iteration, 1.3e10 in
   the run) cover about 16 s of its 194 s node-LP wall at PADM's 1.23 ns per
   entry. With the term cap6000 comes only to 4.2x, while every other
   cell's engine / native rate drops by 3-37 % (geomean 0.996 -> 0.868 over
@@ -1331,8 +1331,8 @@ x 0.59, `kBeersLpTickScale`, beers_lp.md section 4.8). Three variants were measu
   (`bilevel_simplex_solver=highs`). They add 0.17-0.36 of the lane's charge in units
   (0.83 plus 0.72 installs on nursesched-medium) and take 6-14 % of its
   wall; the uncounted rest (PRICE, ratio test, updates, edit application)
-  takes 35-59 % and the lane skips native's DSE tau FTRAN (approximate
-  weights), which is where its units fall short of native's ticks per
+  takes 35-59 % and the lane skips the HiGHS simplex's DSE tau FTRAN (approximate
+  weights), which is where its units fall short of the HiGHS simplex's ticks per
   iteration. Counterfactual rates over the 10 lane cells (geomean, median):
   as charged 1.03 / 0.96; 0.59 x (iteration + flip + other) 0.81 / 0.73 (OR30x100
   0.69-0.73, sento1 0.58); the same with installs 0.81; unscaled
@@ -1465,7 +1465,7 @@ Two levers:
   the same ray (4 instead of 1) prove none. Same binary with the retest off
   and on, seeds 0-4 paired inside one L3 group: enigma-0.5 1.003 / 1.000 /
   1.011 on the three seeds whose tree stayed, 0.772 and 0.975 on the two
-  whose tree changed (the engine's ray replaces native's as the stored
+  whose tree changed (the engine's ray replaces the HiGHS simplex's as the stored
   dual proof); enigma-0.9 0.990-1.006. Not kept.
 
 Why nothing can work at the rule: by LP duality a ray passing the relaxed
@@ -1475,10 +1475,10 @@ structural and row, relaxed by tolP. Solving that relaxed LP per decline
 enigma-0.5's unproven declines, 93 % of enigma-0.9's, 41 / 41 on lseu-0.9,
 20 / 20 on lseu-0.5 and 18 / 20 on sento1. Their rays have row
 violations of 0.01-0.1 but a tolP term sum |z_j| tolP of the same size
-(ray norms around 1e6); native's own gate (gap > tolP, independent of the
+(ray norms around 1e6); the HiGHS simplex's own gate (gap > tolP, independent of the
 ray's norm) accepts them.
 
-**The node lanes claim by the absolute rule.** The engine claims there by native's standard: an absolute violation
+**The node lanes claim by the absolute rule.** The engine claims there by the HiGHS simplex's standard: an absolute violation
 and ray gap above tolP, in original and scaled units, after the artificial
 bounds are released and a fresh factor retried
 ([beers_lp.md 4.7](beers_lp.md#47-the-infeasibility-rule)). Why:
@@ -1495,7 +1495,7 @@ solves after a claim start (a different engine state than after a
 decline, so degenerate LPs end at another basis), not from the stored dual
 proof as guessed above: no conflict cuts are generated on these pair
 models, and suppressing the Infeasible proofs leaves the trees
-bit-identical. The remaining decline cost is native's per-solve
+bit-identical. The remaining decline cost is the HiGHS simplex's per-solve
 fixed cost (90-150 us with no iteration) and the sync (30-50 us).
 
 ### λ-probe work unit: row entries without a pair weight, and gate-constant variants
@@ -1596,18 +1596,18 @@ refutations 24-67 % on the OR10x / OR5x 0.50 cells.
 ### Per-family work measure for the engine's tick charge
 
 Goal: an engine charge that
-runs at native's ticks per wall second on every tree (the engine/native rate spread of the
+runs at the HiGHS simplex's ticks per wall second on every tree (the engine/native rate spread of the
 deep-gate entry below is
 1.0-1.9x). Census (seed 0, 28 cells, engine on vs engine off, same
 binary): unscaled rate 0.70 (pg5_34_50_50) .. 3.86 (h80x6320d) .. 17.6
 (cap6000-0.9, native PRICE-bound at 1.1e7 ticks/s). **No deterministic
-engine counter predicts native's per-cell rate**: least squares over every
+engine counter predicts the HiGHS simplex's per-cell rate**: least squares over every
 subset of up to four of the work-unit parts (factor lines, etas, live eta
 entries, result entries), PRICE entries (the row entries an iteration
 touches), BFRT flip solves, refactor fill, solve calls, iterations, solves,
 m x iterations and (m + n) x solves is at best 6.1x leave-one-out over the
 28 cells. PRICE entries alone: 1.74x leave-one-out on the 13 probe cells.
-The probe-only best (flips + m x iterations, 1.20x) is fitted to native's
+The probe-only best (flips + m x iterations, 1.20x) is fitted to the HiGHS simplex's
 quirks and fails off the panel. The solver has instead: one constant
 (`kBeersLpTickScale` 0.59 = 1 / the probe-cell median), which leaves
 sento1 / pb6 / interKP-500-100-4-1 at 0.55-0.70x and lseu-0.9 at 1.41x.
@@ -2158,7 +2158,7 @@ ns1688347. **An adaptive entry perturbation** for LPs above the size gate,
 triggered by the share of zero dual steps, costs neos-933966 1.4-1.65x
 iterations; there the tie ladder's magnitude (100 tolD) was the problem, not
 missing perturbation. **Dropping the perturbation per solve when it turns a
-nonbasic free column dual infeasible** (the reference solver's outcome on
+nonbasic free column dual infeasible** (the HiGHS simplex's outcome on
 air04/air05) is iteration-neutral on the other traces but, made sticky per
 LP, changed enigma's whole-solver trees (26-33k -> 36-51k nodes, outside the
 reference range); the solver's rule is structural (free-column density) only.
@@ -2240,7 +2240,7 @@ costs ns1688347's near-feasible tree warm solves 1.5x iterations (replay
 ladder** (after 10 / 30 / 100 zero steps instead of 3) keeps interKP-1-4's
 slow mode; **a logicals-only ladder** keeps it as well. On ns1688347 the
 ON root loss (probe 3.1 s vs OFF 1.0 s, seeds 0-9) is not an engine
-per-iteration cost (49 vs 52 us per capped iteration): native's chained
+per-iteration cost (49 vs 52 us per capped iteration): the HiGHS simplex's chained
 sides cap out between evals 638 and 686 and the yield gate stops the pass at
 686 of 1376 evals with 7 decisions, while the engine refutes sides there and
 scans all 1376 (27-33 decisions, which leave the native-tree run identical
@@ -2727,7 +2727,7 @@ native finish succeeds right after a streak of 2-3 futile ones).
 **Raising the cap floor for every solve** (3000 / 10000): 10000 (lane only) wins the medium LPs and nursesched / s250r10 (lane
 iterations are cheaper than native ones) but co-100 loses its incumbent
 2 / 2 -- the lane does not reach Optimal in 10000 iterations after a cold
-start where the native solver needs 5-7k; 3000 costs nursesched 8 %
+start where the HiGHS simplex needs 5-7k; 3000 costs nursesched 8 %
 nodes (0 / 2: 3000 lane + 10000 native iterations per futile call).
 **Warm floors 2000 / 3000 / 10000** (5-seed panel for 3000): smaller medium-LP
 gains (3000: air05 nodes 1.12, cmflsp 1.36, but eilB101 B&B 1.063 and
@@ -3505,11 +3505,11 @@ to the time limit at 3.5 / 3.1 % gap. The two-capout stop
 (`kRebaseCapoutStop`) stays.
 **mushroom-best per-iteration gap**: not a phase / leaving-row lever. The
 engine's sides cost 241-282 us per iteration whether chained from a capped
-state or restored from the base, and native's converged sides cost 249-374;
-only native's capped chained sides are cheap (68-127 us, dual phase 1),
+state or restored from the base, and the HiGHS simplex's converged sides cost 249-374;
+only the HiGHS simplex's capped chained sides are cheap (68-127 us, dual phase 1),
 and those decide nothing in either arm. Both passes end at the dead-tail
 gate after 2 effort-s with the same single (propagation) decision; the
-engine charges 75-92k ticks per iteration against native's 155-173k, so
+engine charges 75-92k ticks per iteration against the HiGHS simplex's 155-173k, so
 its tail lasts longer in wall. The tick clamp's floor never
 arms on the probe copy (no native iterations sampled there).
 
@@ -3737,9 +3737,9 @@ first 50 evals then refute nothing by propagation and the adaptive
 per-eval propagation switches itself off for the rest of the pass. The
 solver's gate keeps the 8-decision cadence and withholds the verdict until
 the group has propagated. **An engine tick floor per row** (to align the
-probe gates' wall with native's): over 31 probe passes native's ticks per
-iteration range 3.4-331 per row and native's ticks per wall-microsecond
-222-1408, so no per-row or per-wall rule reproduces native's clock; the
+probe gates' wall with the HiGHS simplex's): over 31 probe passes the HiGHS simplex's ticks per
+iteration range 3.4-331 per row and the HiGHS simplex's ticks per wall-microsecond
+222-1408, so no per-row or per-wall rule reproduces the HiGHS simplex's clock; the
 engine/native tick ratio spans 0.01-2.7 on the same panel. **Ratio-test
 knobs on mushroom-best's probe sides** (no tie ladder: 7.2k ->
 35.6k iterations; tie-break mode 2, the pinned gate at 10000 rows:
@@ -3762,13 +3762,13 @@ Measured on that panel with gate mode 1 on (idle refutations do not revive the
 yield stall): **The dead-tail clock alone (bit 2)** stops ns1688347 at
 eval 1190 of 1376 instead of ~730: with no moving decision the allowance is
 the 2 effort-s floor, and the engine's probe solves are charged ~8k ticks
-per iteration against native's 43-58k on this LP (equal wall per
+per iteration against the HiGHS simplex's 43-58k on this LP (equal wall per
 iteration), so 2 effort-s is most of the pass. **Fixing the tick charge**
 does not stop the pass on its own: the tail allowance scales with the
 charge (decisions every 0.2 effort-s at any uniform scale 1-10x; census
 simulation), the probe copy has no native iteration sample on ns1688347
 (warm solve 0 iterations; native zero-iteration solves charge 0 ticks, so
-no per-solve calibration exists), and native's own rate on the same LP is
+no per-solve calibration exists), and the HiGHS simplex's own rate on the same LP is
 15.6k/it on the cold root vs 43-58k/it on probe sides. **The base
 objective** is not a value signal: it is constant over every base
 re-solve of the pass on ns1688347 (decisions worthless for the tree),
@@ -3936,7 +3936,7 @@ the untuned HiGHS 1.15.1 simplex ([beers_lp.md](beers_lp.md)). The numbers:
   by the plunge tier.
 - **The cleanup lane's clamp** (work-deadline
   cleanup requests on the lane engine under a derived iteration cap): on
-  eilB101 the engine ran 2.9x native's iterations per clamped call and
+  eilB101 the engine ran 2.9x the HiGHS simplex's iterations per clamped call and
   stopped short of Optimal on 174 of 191 solves (11.3 s vs native 2.1 s);
   B&B 21.5 s vs 12.2 s geo (4 seeds) with native routing. The negative is the
   derived iteration cap, not the
@@ -4004,7 +4004,7 @@ tuned HiGHS simplex of the measured builds. The numbers:
   cleanup lane use primal phase 2.
 - **Strict Farkas certificates and exact cutoff checks** (stricter Infeasible
   certificate on node LPs, exact-LP cutoff bound): never run as arms. The node
-  lanes claim Infeasible by the native solver's absolute standard; the λ-cleanup
+  lanes claim Infeasible by the HiGHS simplex's absolute standard; the λ-cleanup
   lane keeps the tolP-relaxed test
   (see [beers_lp.md](beers_lp.md#47-the-infeasibility-rule) and
   "A cheaper unproven-infeasibility decline path" above).
@@ -4040,7 +4040,7 @@ tuned HiGHS simplex of the measured builds. The numbers:
   (min / median / max, 8 seeds) against the default mode 1 5068 / 5105 / 5424
   and 19337 / 20406 / 29455.
 - **The `rate` tick charge** (a per-iteration native-rate charge of the
-  engine): 0.03-1.30 of native's ticks on replay records against
+  engine): 0.03-1.30 of the HiGHS simplex's ticks on replay records against
   0.46-2.43 for the work model; it under-charged neos-1337307 so that node
   PADM kept its full budget; trees inside the default's band on the OR trees.
 - **No BTRAN reuse in the cut separator** (complementarity cuts: no reuse of the
@@ -4605,7 +4605,7 @@ the ratio test has no candidate and the ray leans on an infinite side (unproven 
 it the pivot fails the threshold (pivot rejected). A prototype treated such an entry as noise: a
 structural ray entry on an infinite side of at most 1e-9 of the sum of the magnitudes of its terms
 was boxed at 1e6 beyond the column's current value, and the absolute rule then claimed. It ended
-52 of 52 dumped declines Infeasible and agreed with the native solver wherever that had an answer.
+52 of 52 dumped declines Infeasible and agreed with the HiGHS simplex wherever that had an answer.
 It is wrong on the LPs as given:
 
 - The entries are data. The instance holds 32.306376529 in one row and -32.30637653 in its mirror
@@ -4614,7 +4614,7 @@ It is wrong on the LPs as given:
 - For 31 of the 52 dumped node LPs a point was computed in exact rational arithmetic that satisfies
   every row and every bound of the dumped LP exactly, with one pair at 7.7e8 to 2.0e13. Six more
   have a point within 3e-10. The other 15 stay infeasible when the pairs are rescaled; nothing is
-  proven for them. The native solver calls 27 of the 31 Infeasible and 4 Unknown.
+  proven for them. The HiGHS simplex calls 27 of the 31 Infeasible and 4 Unknown.
 - A two-row LP of the same shape is feasible in exact arithmetic and the prototype claimed 36 of
   48 variants Infeasible (`testResiduePairFeasible` in `TestBeersLpDualSimplexSoundness.cpp` pins that no
   ending is Infeasible).
@@ -4624,9 +4624,9 @@ It is wrong on the LPs as given:
 
 Replays and in-solver counts did not show this: on 74 instances under `-r lp-lp` and `-r mip-lp`
 (30 s each) the rule would have claimed in 20 solves of three instances and none of them ended
-Optimal without it, and of 9,100 sampled and 321 declined node LPs replayed against the native
-solver with and without its presolve it would have claimed on 13, all Infeasible for the native
-solver. Agreement with a second floating-point solver that ignores the same entries is not
+Optimal without it, and of 9,100 sampled and 321 declined node LPs replayed against the HiGHS
+simplex with and without its presolve it would have claimed on 13, all Infeasible for the HiGHS
+simplex. Agreement with a second floating-point solver that ignores the same entries is not
 evidence here; the exact check is.
 
 What a sound answer needs is a decision outside the LP solver: either the model states a finite

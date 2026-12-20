@@ -115,7 +115,7 @@ void randomColumn(std::mt19937& rng, LpModel& md, bool degenerate) {
 // basis unchanged for a changed coefficient), and an engine loaded with
 // the edited model starts from it with kPrimalIfFeasible, as the route's
 // first solve after an event does.  Each answer must agree with a cold
-// engine solve of the edited model and with the native solver.  A single
+// engine solve of the edited model and with the HiGHS simplex.  A single
 // basic column deleted and repaired on the live factor must install
 // without a singular column.  Random LPs, every other one degenerate (most
 // costs zero, duplicated columns), rounds of one to four mixed edits.

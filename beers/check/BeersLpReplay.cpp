@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: MIT
 
 // beers-lp-replay: solves LP request dumps (BEERS_LP_DUMP, format in
-// beers/docs/lp_request_dump.md) with the native solver and with Beers LP.
+// beers/docs/lp_request_dump.md) with the solver object and with Beers LP.
 //
 //   beers-lp-replay DUMP... [--arms A,B,...] [--time-limit S] [--agree]
 //                   [--tolerance T] [--beers-config auto|cold|node|lane]
@@ -14,7 +14,7 @@
 //                   [--expect-captured]
 //
 // Arms (one solve each, one thread):
-//   native             the native solver (the LP interface's standard
+//   native             the solver object (the LP interface's standard
 //                      LP), dual simplex, LP presolve off, from the
 //                      dumped basis or from slack
 //   native-presolve    the same with its LP presolve on (cold)
@@ -268,7 +268,7 @@ bool readFile(const std::string& path, std::string& out) {
   return true;
 }
 
-// Reload, rewrite and compare; then load the model into the native solver
+// Reload, rewrite and compare; then load the model into the solver object
 // and read it back.
 bool roundtrip(const std::string& path, const LpRequestDumpFile& d) {
   std::string why;
@@ -286,7 +286,7 @@ bool roundtrip(const std::string& path, const LpRequestDumpFile& d) {
                 sameBits(again.request.objective_cutoff, d.request.objective_cutoff) &&
                 again.request.hints == d.request.hints &&
                 again.has_outcome == d.has_outcome;
-  // The native solver holds exactly the dumped model.
+  // The solver object holds exactly the dumped model.
   bool native = false;
   {
     std::unique_ptr<BeersTestLp> lp = makeTestLp(false);

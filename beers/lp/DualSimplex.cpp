@@ -562,7 +562,7 @@ void DualSimplex::perturbMagEntry(int j) {
   // in a KKT model they are multipliers (the dual of a bound, of a row
   // with one follower column), and left unperturbed they keep whatever
   // mass the pivot order gave them.  The cold route's root vertex then
-  // carried 12 to 20 % more multiplier mass than the HiGHS simplex's on
+  // carried 12 to 20 % more multiplier mass than the standard solver's on
   // the bmilplib models and violated a quarter fewer pairs, which moves
   // every rule that reads the root vertex (the size bound is the one of
   // the entry perturbation of the warm solves: the vertex decides trees on
@@ -626,7 +626,7 @@ void DualSimplex::perturbAtEntry(bool repair) {
   // whose optimal face is degenerate in the costed columns the lower-bound
   // sign led the dual path to a vertex with many basic integer columns at
   // fractional values (trento1_0_100 under -r mip-lp: about 400 against 0
-  // to 5 with the cost sign, the HiGHS simplex's rule for boxed columns).
+  // to 5 with the cost sign, the standard solver's rule for boxed columns).
   // Applied as cost shifts: nonbasic ones move their own d_j,
   // basic ones move y (one BTRAN of dc_B + PRICE).  Dual infeasibility this
   // creates is repaired as at install (boxed columns move to their other
@@ -922,7 +922,7 @@ DualSimplex::LoopStep DualSimplex::chooseRow(IterLoop& L, Pivot& P) {
 // (5545 rows, feastol-widened equality rows, tolP 1e-9) each round removes
 // a part of the wrong signs: of 16 dumped declined requests one finish
 // answers 6, three 10, ten 12 (a hundred no more), every answer at the
-// HiGHS simplex's objective (1e-10 relative).
+// standard solver's objective (1e-10 relative).
 // false: not applicable or used up (the caller declines); true:
 // `done` says whether the solve ended inside (a limit, a failure) or the
 // loop continues to the exit checks.

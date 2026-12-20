@@ -83,8 +83,9 @@ Rules of the layering:
 
 - The engine (`beers/lp/`, namespace `beers::lp`) reads and writes
   only the neutral types of `beers/lp/LpTypes.h` and includes nothing
-  outside `beers/lp/`. It carries no native-solver name in code, comments
-  or its design document.
+  outside `beers/lp/`. It carries no HiGHS name in code or its design
+  document; a comment may name the HiGHS simplex by that phrase, where a
+  rule reproduces it or the work units are fitted against it.
 - The routes (`lp_iface/BeersLpRoutes.{h,cpp}` and their private units)
   name no HiGHS type, function or option: they read the object's model
   through the zero-copy views of their host, its tolerances, limits and
@@ -296,7 +297,7 @@ this section gives the choice behind each and the number that decided it.
   finite lower bound. The full entry perturbation is what keeps the pair
   trees small: the lazy, nonbasic-only and infeasibility-gated forms grow
   them (12-instance panel B&B 1.10-1.36, general30 / lseu / ic97 nodes
-  1.3-4x). Against a native-derived recipe (14 instances x
+  1.3-4x). Against a recipe derived from the HiGHS simplex (14 instances x
   5 seeds) this engine's form is B&B 1.056, Koberstein's published sign
   with his density weights 1.316, this engine's sign with density weights
   1.128.
@@ -314,8 +315,8 @@ this section gives the choice behind each and the number that decided it.
   tie-break and the engine's random draws (repair margin, tie ladder, stall
   perturbation) on every engine the adapter builds (node-route workspace,
   cold route, cleanup lane). Seed 0 keeps the fixed sequences, so a seed
-  panel samples the engine's vertex choice as it samples the native
-  solver's.
+  panel samples the engine's vertex choice as it samples the HiGHS
+  simplex's.
 - **Size gate**: no entry perturbation on LPs with at least 5000 rows
   (`Config::perturbMaxRows`): node solves 33-45 % faster on sp97ar /
   sp98ic / h80x6320d, panels B&B 0.945-0.969, neos-686190 0.626 on 5 / 5
@@ -425,7 +426,7 @@ this section gives the choice behind each and the number that decided it.
   declines ([design, section 9.1](beers_lp_design.md#91-optimal)). On 92
   dumped node LPs of mine-166-5_0_100 that the pair tree declined with
   drift, a fresh engine without the switch declines 27 and with it none, with all 92
-  objectives within 2e-14 relative of the native solver's.
+  objectives within 2e-14 relative of the HiGHS simplex's.
 - Full reduced-cost passes run row-wise when the rows with y_i != 0 hold at
   most 0.3 of nnz(A) (`kRowwiseDualFraction`).
 - The O(n + m) scans (exit scan, shift removal, repairs, `dualFeasible`)
@@ -434,7 +435,7 @@ this section gives the choice behind each and the number that decided it.
 
 ### 2.7 Certificates
 
-- **Infeasible**: node lanes, the native solver's absolute rule; the
+- **Infeasible**: node lanes, the HiGHS simplex's absolute rule; the
   λ-cleanup lane, the tolP-relaxed Farkas test (section 4.7).
 - **Cutoff**: L(y) of the current duals, every bound relaxed by tolP. A
   check against a finite target takes L(y) of the BTRAN y unrefined and
@@ -535,9 +536,9 @@ iterations, bounds, probe fingerprint) on seed panels:
 
 ### 2.9 Sources
 
-No native-solver source, type or member naming is used in the engine. It is
+No source, type or member naming of the HiGHS simplex is used in the engine. It is
 a statement of sources, not a clean-room claim: the engine was tuned by
-comparing its pivot paths with the native solver on the same records.
+comparing its pivot paths with the HiGHS simplex on the same records.
 
 - **Textbook and literature methods.** Bounded dual simplex with logical
   columns; DSE (Forrest and Goldfarb 1992); Harris two-pass ratio test
@@ -555,19 +556,19 @@ comparing its pivot paths with the native solver on the same records.
   `100 eps_D + psi |c_j|` (psi = 1e-5), randomised `0.5 (1 + mu_j)`, clamped
   by powers of 10 (Koberstein 2005, eq. 6.36, 6.39, 6.40); the auxiliary
   phase 1's free-variable weight 1e4 (eq. 4.8). Measured against a
-  native-derived recipe: B&B 1.056 on 14 instances x 5 seeds, of which
+  recipe derived from the HiGHS simplex: B&B 1.056 on 14 instances x 5 seeds, of which
   1.03-1.05 is re-seeding alone.
 - **Own measured choices.** The perturbation's sign (towards the finite
   lower bound: the perturbed optimum selects the optimal-face vertex with
   least multiplier mass), what and when to perturb (above), the shift
   margin, the adaptive phase 1, the Harris ramp, the refactor cost rule.
-- **Modelled on the native solver's observed outcome (no code or
+- **Modelled on the HiGHS simplex's observed outcome (no code or
   constant).** Shift-only repair of perturbation wrong signs, the
   free-column rule, phase-1 re-entry after a limit.
-- **Native reproductions not used**: the native cost-perturbation base and
-  sign, the large-alpha fallback, the candidate threshold ramp, a six-pass
-  2^±20 scaling replica, the phase-1 free box 1000 (the native-derived
-  recipe measured above).
+- **Reproductions of the HiGHS simplex not used**: its cost-perturbation
+  base and sign, the large-alpha fallback, the candidate threshold ramp, a
+  six-pass 2^±20 scaling replica, the phase-1 free box 1000 (the recipe
+  derived from it, measured above).
 
 ## 3. The factor
 
@@ -701,7 +702,7 @@ Mechanisms: [beers_lp_design.md, sections 3-5](beers_lp_design.md#3-basis-repres
   perturbation from the slack basis and on root requests; the other starts
   from the native basis, the one after a decline included, stay
   unperturbed (replays of the first tree solves and the
-  probe copies' first solves end at the native solver's primal point and
+  probe copies' first solves end at the HiGHS simplex's primal point and
   multiplier mass without it, and the perturbation adds pivots). The
   report counts `native_starts` and `slack_starts`. On the benchmark set
   (300 s) the starts change 18 trees (16 general instances, air04-0.1 and
@@ -730,10 +731,10 @@ Mechanisms: [beers_lp_design.md, sections 3-5](beers_lp_design.md#3-basis-repres
   (`Result::internalCap`) is not answered: it is booked as a stall decline
   and the request is returned unanswered (section 4.6). A maximize model is routed like a
   minimize one (the engine exports in the model's sense; a result without
-  a bound reports +inf). Status mapping equals native's (a fixed nonbasic reports
+  a bound reports +inf). Status mapping equals the HiGHS simplex's (a fixed nonbasic reports
   lower / upper by its dual sign), so bases from either side hash alike.
   `basicHeader`, `basisInverseRow`, `tableauRow`, `tableauColumn` are served
-  from the engine's factor with native's logical sign; the dual
+  from the engine's factor with the HiGHS simplex's logical sign; the dual
   steepest-edge weights of the live state are exported by basis position,
   in the engine's own scaled units.
 - **Exports.** `resolveLp` reads the primal vectors and owes the dual export
@@ -887,7 +888,7 @@ Two rules keep the root's outcome the one the native re-solves give:
   the root's largest re-solve. Unperturbed, the dual ratio test lets the
   zero-cost multipliers of the KKT model enter on ties: on the knapsack
   interdiction family the root vertex carried 4-110 times the multiplier
-  mass of the native solver's (same objective, same leader and follower
+  mass of the HiGHS simplex's (same objective, same leader and follower
   primal), its intersection cuts bit where the native vertex's did not, the
   cut loop ran up to 7 times the rounds, and the trees grew (interKP-500-100-4-3
   425 -> 39229 nodes; family 1.15x nodes).
@@ -1072,7 +1073,7 @@ probes and side workers get no hint, heuristic searches the dive route's.
 - **Shape and workspace.** The shape test is the tree route's. The first
   shaped request builds the workspace with the settings of the probe
   re-solves of such models (no entry perturbation, which moves
-  integer-branching trees off the native solver's); the
+  integer-branching trees off the HiGHS simplex's); the
   first solve starts from the native basis of the root. Cut rows are appended
   and deleted in place (section 4.1), and engine answers charge their effort
   as every node solve (section 4.8).
@@ -1591,8 +1592,8 @@ carries the cleanup hint and `kLpHintFaceLp`.
   0.69-1.10 of the engine's, every gated instance time-limited either way)
   and a wall-mode rate guard (after a capped engine side, native capped
   sides are sampled and the LP stays native when the engine's wall per
-  capped iteration exceeds 1.2x native's: capped engine sides 1.4-6.5x
-  native's on square47 / supportcase6 / co-100 / irp / nursesched). Both
+  capped iteration exceeds 1.2x the HiGHS simplex's: capped engine sides 1.4-6.5x
+  the HiGHS simplex's on square47 / supportcase6 / co-100 / irp / nursesched). Both
   guard against the engine's cost on very large probe LPs (sides restarted
   from the pass base with dense first pivots and column-wise PRICE over
   the whole matrix, capped base re-solves, per-copy load and weight
@@ -1705,7 +1706,7 @@ carries the cleanup hint and `kLpHintFaceLp`.
   iterations per decline on enigma-0.5, 12.8 without that start (the
   decline-path study); the routes run no such fallback: a declined request
   is returned without an answer (`BeersLpRoutes::answerDeclined`).
-- The node lanes claim by the native solver's absolute rule (section 4.7),
+- The node lanes claim by the HiGHS simplex's absolute rule (section 4.7),
   so there are no unproven declines where native would prune anyway:
   against the tolP-relaxed rule, over five seeds enigma-0.5 17582 -> 9, enigma-0.9 25457 ->
   666 (the rays the absolute rule refuses, plus other reasons), lseu 153 ->
@@ -1729,7 +1730,7 @@ b_j the bound each z_j pairs with,
 - **Certified** (every lane): M + errM + tolP sum_j |z_j| / scale_j < 0,
   i.e. infeasible with every bound, structural and row, moved by tolP in
   original units, as in the cutoff bound. Infeasible with this ray.
-- **Absolute** (node lanes; the native dual simplex's standard): if the
+- **Absolute** (node lanes; the HiGHS simplex's standard): if the
   certified test fails, the artificial bounds are released and a fresh
   factor is retried (x_B and d recomputed, no update since); then, with
   t = tolP / scale_p the tolerance by which the row was selected, the claim
@@ -1756,7 +1757,7 @@ b_j the bound each z_j pairs with,
     v - tolP that the LP holds at v: it is violated by tolP (1 + 1e-10)
     after rounding and errM (1e-14) exceeds that sliver (measured: 97 % of
     the integer-tree declines of the 434 under `-r mip-lp`, 1.23 M, on
-    clique interdiction; the native solver claims the same LPs). Under that
+    clique interdiction; the HiGHS simplex claims the same LPs). Under that
     comparison a column scaled by more than 1 has t < tolP and a band
     (t, tolP] that is selected but never claimable. (3) keeps the comparison with t exact where the gap is
     resolved to rounding and refuses where it is not: a row of 1e6
@@ -1972,14 +1973,14 @@ Why: the relaxed test declines node LPs that native then prunes anyway.
 The decline-path study: 86-93 % of enigma's
 declined LPs are
 feasible once every bound is loosened by tolP, so no ray could pass, while
-native's absolute gap prunes them; the decline path was 22 % of enigma-0.5's
+the HiGHS simplex's absolute gap prunes them; the decline path was 22 % of enigma-0.5's
 B&B. The census of the absolute infeasibility rule (8 cells x 5 seeds, 46457
 claims the relaxed rule
 declined): native warm from the engine's basis (a decline's fallback
 solve in that study) answers Infeasible on 46309, Unknown 144, Optimal 4 (0.009 %); a cold native
 solve answers Optimal on 87 (0.19 %). All 91 are infeasible in exact
 arithmetic (at 1e-9) and feasible with every bound loosened by tolP: the
-epsilon-ambiguous residue where native's own verdict depends on its start.
+epsilon-ambiguous residue where the HiGHS simplex's own verdict depends on its start.
 The rule's panel (12 cells x 5 seeds): 0 stop-the-line; enigma-0.5 B&B per node
 1.14-1.25x cheaper on every seed, base / new 0.979, 0.946, 1.165, 1.087,
 1.419 (geomean 1.107) with the tree moving both ways (nodes 29710 -> 35793,
@@ -2003,10 +2004,12 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
 
 ### 4.8 Effort charge
 
-- `effort()` is native ticks plus the engine's charged work: its own
+- `effort()` is native ticks (the HiGHS simplex's synthetic ticks, which
+  the solver object counts in `cumulativeSyntheticTick`; the unit of the
+  deterministic work clock) plus the engine's charged work: its own
   iteration work (`BasisFactor::iterationWork`: 2.5 per factor line entry
   reached, 7.5 per eta, 1.25 per live eta entry, 3.75 per result entry, over
-  the column, DSE and row solves; installs are not charged, as native's
+  the column, DSE and row solves; installs are not charged, as the HiGHS simplex's
   INVERT is not), scaled by the constant 0.59 (`kBeersLpTickScale`,
   `lp_iface/BeersLpEditLog.h`). The charge has no cap. A cap scaled by the
   native ticks per iteration of the solver object's own solves of the same
@@ -2023,41 +2026,41 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
   it, so the auxiliary and block clocks, which weigh those counters, see
   the charge once.
 - No floor. A floor at 0.7 x the same unit (against a work counter that
-  under-charges native's ticks per iteration 2-3x) aims at native's ticks
+  under-charges the HiGHS simplex's ticks per iteration 2-3x) aims at the HiGHS simplex's ticks
   per iteration, which is no wall measure once the engine runs those
   iterations faster: on h80x6320d it binds on 99 % of the charges, doubles
-  them and holds the clock at 2.29x native's ticks per wall second (1.14x
+  them and holds the clock at 2.29x the HiGHS simplex's ticks per wall second (1.14x
   without it); on nursesched-medium it adds 13 % (0.56x -> 0.49x without).
   Panel without it against with it (20 cells x seeds 0-4, node caps): B&B 0.999, trees
   identical on every cell but h80x6320d, where the λ-probe gates see the
   lower charge and pin less (89 -> 47 pins per run, probe 2.5 -> 1.3 % of
   B&B, B&B 0.989; at 300 s without the node cap nodes +0.3-1.5 % and gap
   0.625 -> 0.622 % on every seed).
-- The scale: the work units match native's ticks per iteration
+- The scale: the work units match the HiGHS simplex's ticks per iteration
   (0.5-1.2x), but the engine runs those iterations 1.3-2.1x faster, so the
-  unscaled charge runs 1.03-2.41x native's ticks per wall second on the
+  unscaled charge runs 1.03-2.41x the HiGHS simplex's ticks per wall second on the
   probe cells (median 1.70). Scaled, a charged tick costs about the wall of
   a native tick on the OR / general30 trees (0.95-1.06x); sento1, pb6 and
   interKP-500-100-4-1 sit at 0.55-0.70x, lseu-0.9 at 1.41x. No engine
-  counter predicts native's per-cell rate, hence one constant. The
-  cleanup lane is not scaled: its charge runs 0.72-1.70x native's
+  counter predicts the HiGHS simplex's per-cell rate, hence one constant. The
+  cleanup lane is not scaled: its charge runs 0.72-1.70x the HiGHS simplex's
   (geomean 1.03, 10 lane cells), since its units cover only 0.26-0.52 of
-  native's ticks per iteration on the small cleanup LPs. Panel (21
+  the HiGHS simplex's ticks per iteration on the small cleanup LPs. Panel (21
   cells x seeds 0-4, 300 s): B&B 0.961, no seed-robust loss, wins
   interKP-500-100-4-1 0.50 (root probe decides more sides) and h80x6320d
   0.96. The λ-probe's yield and deep gates price node LPs in these ticks
   (`LambdaProbeWorker::kWorkPerTick`, 0.4 probe work units per tick,
   calibrated on native rates): the engine route's probe work
-  per charged tick is 0.95-1.08x native's on the OR / general30 probe
+  per charged tick is 0.95-1.08x the HiGHS simplex's on the OR / general30 probe
   cells, with the four outliers above at 0.79-1.82x.
 - Measured and left as they are (measured_negatives.md): the
   cleanup lane's flip / `kOther` / install solves stay uncharged (charged
-  with the scale they would move the lane to 0.81x native's rate; they add
+  with the scale they would move the lane to 0.81x the HiGHS simplex's rate; they add
   0.17-0.36 of its units but 6-14 % of its wall, and the lane's shortfall
   in units is its skipped DSE tau FTRAN and the uncounted PRICE / ratio /
-  update work); cap6000-0.9 stays at 12x native's rate, because its native
+  update work); cap6000-0.9 stays at 12x the HiGHS simplex's rate, because its native
   node LPs cost 206 us per LP at 1.41 iterations per LP, per-call overhead
-  no tick sees, which native's PRICE entries (`cumulativeScanWork`) cover
+  no tick sees, which the HiGHS simplex's PRICE entries (`cumulativeScanWork`) cover
   only to about 9 %: a scan term at PADM's weight 0.25 on the native clock
   would bring cap6000 to 4.2x and shift every other native tick budget by
   3-37 %.
@@ -2550,7 +2553,7 @@ named.
 |---|---|
 | repairs and refusals agree with native controls (bootstrap, cached parents, snapshots, crossed bounds, structural edits, sticky and request iteration caps, fixed-variable releases, hints, raw access), cache tiers, the neutral route surface, the parent start (`parentStartWrongSign`), the kept-budget growth rule (`keptBudgetGrowth`), maximize models on the node route and the cleanup lane against native (`cleanupMaximize`), the reads after a solve without the cleanup hint that follows a lane answer with no edit in between, answered by the node route and by the solver object (`cleanupThenOtherSolve`), cost, column and coefficient edits on node-route LPs in mixed sequences against native and a cold engine solve of the edited model, no drop, a restored state from before a cost edit at the current costs (`columnAndCostEdits`), the engine's own starts: first solves from the slack basis on the 27 check LPs of the agreement test against native (`firstSolveWithoutBasis`), a model reload (`restartReload`), the start after a decline (`reseedAfterDecline`), a primal tolerance tightened for one solve and restored without a drop, with the answer readable after the restore, and the answer of the node route and of the cleanup lane readable after a dual tolerance change until the next solve drops and reloads the engines (`tightenedSolve`) | `beers_unit_lp_node_lp` (`beers-test-lp-node-lp`) |
 | minor LU, epochs, marks, restores, the epoch pool, hyper-sparse vs dense paths (backward difference <= 2e-14, forward <= 1e-13 max(1, kappa_est)) | `beers_unit_lp_factor` |
-| dual simplex contract: certificates (`testFarkasWithinTolerance`, `testToleranceEdges`, `testInfeasibleAtTolerance`: absolute and certified rule), row-wise exports bitwise (`testExportRowwiseBitwise`, 1350 forced exports with c_j = -0 entries), checkpoint round trips after cost edits and in the row-event fuzz, limits and sense (`testMaximizeTwin`: maximize against its negated twin bit for bit and against native's duals; `testInterruptStatus`; `testIterationCap`: the engine's cap through the `testHooks().iterationCap` hook, dual loop and primal phase 2; `testTimeLimitOverrun`: a 0.1 s limit on a 150 x 20000 dense LP), column and coefficient edits (`testColumnEdits`: a solved basis carried onto the edited model and solved from with kPrimalIfFeasible, against a cold solve and native; a deleted basic column repaired by `replacementLogicals` installs without a singular column), the primal tolerance changed in place on a state and across checkpoints (`testPrimalToleranceInPlace`), the dual phase 1 of a warm re-solve after new costs for every column (`testWarmCostEditPhase1`: the dumped PADM block LP of mushroom-best_0_100, `lp_dumps/padm-block-mushroom-best_0_100.blpd`, Optimal at the solver object's objective within 1.5 times its iterations), the singleton crash of a zero-cost LP (`testSingletonCrash`: the swaps, the iterations left, no crash with a cost) | `beers_unit_lp_dual_simplex` |
+| dual simplex contract: certificates (`testFarkasWithinTolerance`, `testToleranceEdges`, `testInfeasibleAtTolerance`: absolute and certified rule), row-wise exports bitwise (`testExportRowwiseBitwise`, 1350 forced exports with c_j = -0 entries), checkpoint round trips after cost edits and in the row-event fuzz, limits and sense (`testMaximizeTwin`: maximize against its negated twin bit for bit and against the HiGHS simplex's duals; `testInterruptStatus`; `testIterationCap`: the engine's cap through the `testHooks().iterationCap` hook, dual loop and primal phase 2; `testTimeLimitOverrun`: a 0.1 s limit on a 150 x 20000 dense LP), column and coefficient edits (`testColumnEdits`: a solved basis carried onto the edited model and solved from with kPrimalIfFeasible, against a cold solve and native; a deleted basic column repaired by `replacementLogicals` installs without a singular column), the primal tolerance changed in place on a state and across checkpoints (`testPrimalToleranceInPlace`), the dual phase 1 of a warm re-solve after new costs for every column (`testWarmCostEditPhase1`: the dumped PADM block LP of mushroom-best_0_100, `lp_dumps/padm-block-mushroom-best_0_100.blpd`, Optimal at the solver object's objective within 1.5 times its iterations), the singleton crash of a zero-cost LP (`testSingletonCrash`: the swaps, the iterations left, no crash with a cost) | `beers_unit_lp_dual_simplex` |
 | primal simplex from any basis (`Method::kPrimal`, primal phase 1): 240 generated LPs (feasible, infeasible, unbounded; every bound type, degenerate, scaled, both senses) from the slack basis, a random basis and warm after bound edits against the native dual and primal simplex, with independent KKT, Farkas and primal-ray checks; targeted cases (infeasible slack basis, given infeasible basis, degenerate end, free columns, equality rows, infeasible, unbounded after phase 1, `kPrimalIfFeasible`, limits inside phase 1 and their continuation); gas11 by kPrimal in the solver object's configuration answered Unbounded by the tolerance claim with an independently checked ray, and its controls (tolerance claim off, recovery off: `unproven_unbounded`, no ray); a 3000 x 4000 LP by kPrimal and kDual | `beers_unit_lp_primal` |
 | no incremental verification accepts what the full pass rejects (cross-check on synthetic sequences) | `beers_unit_lp_verify_cache` |
 | no engine state shared across threads | `beers_unit_lp_threads` |
