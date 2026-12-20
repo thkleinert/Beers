@@ -212,6 +212,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   `measured_negatives.md`, the PADM probe fraction in `heuristics.md`, and
   `solver_options.md` no longer says that work budgets reduce a request to
   one thread.
+- `sd_capacity_bound.md` is consolidated to the present-tense structure,
+  derivations and soundness proofs of the exact strong-duality rows, the
+  capacity bound and its lazy separator, in code order, with the controls,
+  reports, ctest cases and validity evidence in one place; the measurement
+  panels of the guards are removed, and the eager capacity bound is linked
+  from `measured_negatives.md`.
 - The automatic branching point (`bilevel_complementarity_branching_point`
   `auto`) decides once, on the root LP before the root separation loop, and
   chooses the node point on a model with integer columns (implied-integer
