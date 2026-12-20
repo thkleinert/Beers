@@ -1,0 +1,42 @@
+--- a/highs/io/FilereaderMps.cpp
++++ b/highs/io/FilereaderMps.cpp
+@@ -9,6 +9,8 @@
+  * @brief
+  */
+ #include "io/FilereaderMps.h"
++
++#include <stdexcept>
+ 
+ #include "io/HMPSIO.h"
+ #include "io/HMpsFF.h"
+@@ -60,14 +62,22 @@
+   // If the fixed format parser has had to be used, then a warning was
+   // issued, otherwise no warning has yet been issued
+   bool warning_issued = options.mps_parser_type_free;
+-  FilereaderRetcode return_code =
+-      readMps(options.log_options, filename, -1, -1, lp.num_row_, lp.num_col_,
+-              lp.sense_, lp.offset_, lp.a_matrix_.start_, lp.a_matrix_.index_,
+-              lp.a_matrix_.value_, lp.col_cost_, lp.col_lower_, lp.col_upper_,
+-              lp.row_lower_, lp.row_upper_, lp.integrality_, lp.objective_name_,
+-              lp.col_names_, lp.row_names_, hessian.dim_, hessian.start_,
+-              hessian.index_, hessian.value_, lp.cost_row_location_,
+-              warning_issued, options.keep_n_rows);
++  FilereaderRetcode return_code;
++  try {
++    return_code = readMps(
++        options.log_options, filename, -1, -1, lp.num_row_, lp.num_col_,
++        lp.sense_, lp.offset_, lp.a_matrix_.start_, lp.a_matrix_.index_,
++        lp.a_matrix_.value_, lp.col_cost_, lp.col_lower_, lp.col_upper_,
++        lp.row_lower_, lp.row_upper_, lp.integrality_, lp.objective_name_,
++        lp.col_names_, lp.row_names_, hessian.dim_, hessian.start_,
++        hessian.index_, hessian.value_, lp.cost_row_location_, warning_issued,
++        options.keep_n_rows);
++  } catch (const std::invalid_argument& error) {
++    // A value field that is not a number
++    highsLogUser(options.log_options, HighsLogType::kError, "%s\n",
++                 error.what());
++    return FilereaderRetcode::kParserError;
++  }
+   if (return_code == FilereaderRetcode::kOk) lp.ensureColwise();
+   // Comment on existence of names with spaces
+   hasNamesWithSpaces(options.log_options, lp);

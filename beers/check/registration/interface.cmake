@@ -199,6 +199,13 @@ beers_test(NAME beers_unit_file_locale_comma_locale
   COMMAND beers-test-file-locale comma
   SKIP_RETURN_CODE 77)
 
+# A number in a model, solution or auxiliary file that is not one is an
+# error naming the line, the section and the text; well-formed numbers,
+# with each reader's special forms, read as before.
+beers_test_executable(beers-test-file-numbers TestFileNumbers.cpp)
+beers_test(NAME beers_unit_file_numbers COMMAND beers-test-file-numbers
+  TIMEOUT 120)
+
 # The feature controls (beers/util/feature_controls.h,
 # beers/lp_data/FeatureControlTable.h): option records
 # bound to their own object's fields, the retired-environment errors, the
@@ -344,6 +351,27 @@ add_beers_aux_reject(aux_bad_count
                    "AUX_FILE_PARSER: Trailing characters after the @NUMVARS")
 add_beers_aux_reject(aux_bad_coeff
                    "AUX_FILE_PARSER: Trailing characters in objective coefficient")
+# A malformed number in the MPS file of an instance: the reader's error
+# names the line, the section and the text, and the run exits with 1.
+add_beers_aux_reject(mps_decimal_comma
+                   "MPS file line 10, COLUMNS section: cannot convert \"-1,0\" to a number")
+# The same in a gzipped MPS file: the message names the file given.
+add_beers_aux_reject(mps_gz_decimal_comma
+                   "MPS file line 10, COLUMNS section: cannot convert \"-1,0\" to a number; Parser error reading [^ ]*malformed/mps_gz_decimal_comma.mps.gz")
+# A file whose names contain spaces is read by the fixed-format reader,
+# with values longer than field 4 as the solver's MPS writer prints them.
+beers_check_command_test(NAME beers_fixed_format_names
+  EXPECT_EXIT 0 REQUIRE "Optimal"
+  COMMAND $<TARGET_FILE:beers>
+          -i "${BEERS_INSTANCE_ROOT}/synthetic/synth_fixed_names" -t 5)
+# The same with a blank line before COLUMNS: the fixed reader skips it (the
+# time-out fails the test should the reader loop on it).
+beers_check_command_test(NAME beers_fixed_format_blank_line
+  EXPECT_EXIT 0 REQUIRE "Optimal" TIMEOUT 60
+  COMMAND $<TARGET_FILE:beers>
+          -i "${BEERS_INSTANCE_ROOT}/synthetic/synth_fixed_names_blank" -t 5)
+add_beers_aux_reject(mps_trailing_text
+                   "MPS file line 14, RHS section: cannot convert \"100.0abc\" to a number")
 # A quadratic objective (synth_deadrow with a QUADOBJ, QMATRIX or
 # QSECTION section) is refused with one message: Beers solves linear
 # bilevel problems.

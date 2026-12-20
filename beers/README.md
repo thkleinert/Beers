@@ -316,7 +316,9 @@ cmake --build build -j
 ```
 
 The instance path is given **without** file extension; the solver reads
-`<path>.mps.gz` and `<path>.aux`.
+`<path>.mps.gz` and `<path>.aux`. A number in either file that is not one
+(`1,5`, `1.5abc`, `NaN`) is an error naming the line, the section and the
+text; the run exits with code 1.
 
 CMake is the only build system; there is no Bazel or Meson build.
 
@@ -373,8 +375,8 @@ and `ctest -L beers_timing` select by them.
   interdiction, pure-integer, mixed-integer) and on hand-built synthetic ones. Every solve's
   bounds are checked for consistency; where `reference_optima.txt` holds the instance's
   optimum, the objective must match it (the synthetic optima are *derived* in that file's and
-  the tests' comments). Plus malformed `.aux` files that must be refused rather than silently
-  reinterpreted.
+  the tests' comments). Plus malformed `.aux` and `.mps` files that must be refused rather than
+  silently reinterpreted.
 - **Off-arms.** Most reductions run a second time with their gate off (`_llpoff`, `_sdoff`,
   `_classicgate`, `rootprimal_off`), so a reduction is proven to change no optimum rather than
   merely to not crash. Several arms also `--require` a log pattern, so they cannot pass
@@ -399,7 +401,7 @@ and `ctest -L beers_timing` select by them.
   Both are documented in `solver_options.md`. A program sets the options with
   `setOptionValue(name, value)` on `Solver::Options` (the class `BeersOptions`; section "The options object") or the C
   API's `beers_set_option`; a number given as text takes a decimal point whatever the
-  program's locale. An unknown option name stops the run with an error, for a program
+  program's locale and is a whole number (`1e-6`, `inf`; `12e` and `1.5.2` are refused; an integer is digits with an optional sign in the integer range). An unknown option name stops the run with an error, for a program
   too (the options remember a refused setting and the solve names it), and so does a
   `BEERS_*` environment variable the solver does not read (a misspelled or retired name) or
   a value its kind does not accept.

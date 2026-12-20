@@ -255,7 +255,8 @@ namespace beers
         // mushroom-best, neos-950242, nexp-150-20-8-5,
         // nursesched-medium-hint03, supportcase6, plus jarama) 0.4 changes
         // no incumbent (B&B 0.98-1.01, nodes 0.97-1.01); the dead runs pay
-        // 1.0-2.0 s more wall.  (docs/determinism.md)
+        // 1.0-2.0 s more wall.  (docs/heuristics.md, "PADM root stopping
+        // rule (measured)")
         //
         // The question the probe asks is "has the first alternation closed",
         // i.e. have two block LPs been solved.  That is a property of the

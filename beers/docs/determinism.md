@@ -1,1088 +1,646 @@
 # Determinism
 
-Code keeps the contracts; this file keeps the why.
+Code keeps the contracts; this file keeps the why. It owns the
+determinism contract and the work measures the budgets are written in;
+[heuristics.md](heuristics.md) owns the heuristic budgets themselves (the
+heuristic ledger, its floors and caps) and
+[beers_lp.md](beers_lp.md) the engine's own charge.
+
+The sections follow the order in which a solve meets them:
+
+1. [Current contract](#current-contract): what repeats, where.
+2. [Why budgets are work](#why-budgets-are-work).
+3. [How work is counted](#how-work-is-counted): W, IPX and crossover
+   work, the auxiliary-LP clock, the engine's charge, the heuristics' work
+   models.
+4. [Stops on work and on the wall](#stops-on-work-and-on-the-wall).
+5. [PADM work measure](#padm-work-measure), with the node and root clamps.
+6. [Calibration](#calibration): what each constant is fitted against.
+7. [Controls and tests](#controls-and-tests).
+8. [Known limits](#known-limits).
 
 ## Current contract
 
-Budget units and execution scheduling are independent. `BEERS_DETERMINISTIC=1`
-(default) selects LP work budgets at every thread count; `=0` explicitly
-selects wall budgets. Neither setting overrides the requested number of threads.
-This applies both to the standalone driver and library callers, including raw
-thread-option overrides.
+Budget units and execution scheduling are independent.
+`BEERS_DETERMINISTIC=1` (the default) selects LP work budgets at every
+thread count; `=0` selects wall budgets. Neither setting changes the
+requested number of threads (`-j`, the option `threads`); this holds for
+the standalone driver and for library callers, raw `threads` overrides
+included.
 
-A one-thread run with work budgets uses a serial algorithm schedule and reports
-`Deterministic yes`. At `-j >= 2`, the existing parallel phases are enabled and
-work budgets remain on by default, but the banner reports `Deterministic no`.
-Worker completion and incumbent injection order can change the search trajectory;
-tick budgets do not make parallel execution repeatable. `--serial-tree` only
-serializes the tree, so it does not establish determinism for a multithreaded run:
-the tree search is serial, but the parallel root phases still run and can
-change the trajectory.  Where a tree restart fires in the asynchronous tree depends on timing too.
-Ordinary HiGHS outside the bilevel driver keeps its existing options and behavior.
+**One thread.** A run at `-j 1` with work budgets runs a serial schedule
+and its banner reports `Deterministic yes` (`solver.cpp`: work budgets and
+one thread). For a fixed binary, instance, settings and seed such a run is
+repeatable until the **global hard wall deadline** (`-t`) binds; where that
+deadline truncates the run depends on machine speed and load. Preparation
+(reading, bilevel presolve) reduces only that hard wall allowance; the
+nominal budgets do not depend on measured preparation time
+(`HeuristicBudget::set_budget_after_preparation`).
 
-For a fixed backend, build, seed and settings, single-thread work/node-limited
-runs are repeatable before the **global hard wall deadline** binds. Global truncation
-can occur at different points under different load. No cross-backend tree,
-work-unit or wall-performance equivalence is claimed. External heuristic
-callbacks must themselves be deterministic and cooperate with the supplied
-budget/deadline services; arbitrary wall-dependent user code is outside this
-contract.
+**Two or more threads.** At `-j >= 2` the parallel phases run (the
+parallel tree, the parallel root probe, the root LP race, the PADM lanes)
+and work budgets stay on, but the banner reports `Deterministic no`:
+worker completion and incumbent injection order can change the
+trajectory, and where a restart fires in the asynchronous tree depends on
+timing. `--serial-tree` (`bilevel_parallel_tree=off`) serializes only the
+tree; the parallel root phases still run, so it does not make a
+multithreaded run deterministic. Under `-j >= 2` the work budgets bound
+how much each heuristic may do, not the order in which results arrive.
 
-The work unit is the HEkk tick.
-`BEERS_TICKS_PER_SEC` is the policy conversion from a nominal budget to work
-units.
+**Another machine, same binary.** No budget reads a clock: every work
+measure below counts operations, so a single-thread run on another machine
+takes the same budget decisions as long as the binary computes the same
+floating-point results there and the global deadline does not bind. The
+build does not use `-march=native` (`beers/CMakeLists.txt`). Beers neither
+claims nor tests identity across machines. The wall time a budget takes
+does change with the machine ([Calibration](#calibration)), and with it
+where the global deadline cuts.
 
-Nominal budgets are independent of measured preparation time. Preparation
-reduces only the global hard wall allowance. Greedy, rounding, the heuristic
-ledger, PADM rescue, DVS, CLNS, strategy closure and probe-pass admission use work
-rather than phase wall reads. Native work may omit parts of an LP solve; the
-capability contract distinguishes this from counting all work. The
-auxiliary LPs (`make_aux_lp`) also book their PRICE / CHUZC /
-CHUZR scans, their LP presolve and postsolve, and their model loads, and a
-work stop bounds the presolve too ("Auxiliary-LP clock" below);
-PADM's block solves book their presolve and postsolve in PADM's own measure;
-the node-LP route and the λ-cleanup lane book the synthetic ticks
-only. Follower
-recession checking charges deterministic structural admission (1 + 8 times
-follower columns, rows, matrix/objective entries) and caps the remaining LP
-work; structural exhaustion is inconclusive, never a certificate. Its scans
-and exact verification also retain the global deadline. User service and
-callback admissions charge a fixed 5000 policy work units so zero-pivot calls
-still advance their accounts.
+**Another build.** A different compiler, flags or standard library can
+change floating-point results and with them the tree. Object layout enters
+too: the LP start store bounds its kept states and checkpoint cache by
+byte budgets (`BeersLpStartStore::trimKept`, `cacheByteLimit`) that count
+`sizeof` of the engine objects and the capacities of their buffers
+(`lp::Engine::startBytes`, `BasisFactor`, `EtaFile`, `LpData`), so a
+change of a struct's layout alone can change which starts are kept and
+move trees on long runs. No identity across builds is claimed.
 
-The relative wall safety nets below (`kHeurWallFactor`, `kLaneWallFactor`)
-act in wall mode only; they are not exceptions to this contract.
+**Wall mode.** Under `BEERS_DETERMINISTIC=0` the heuristic budgets are
+wall seconds and no run is claimed repeatable. The relative wall safety
+nets (`kHeurWallFactor`, `kLaneWallFactor`; "Auxiliary-LP stops" below)
+act in wall mode only; under work budgets the only wall stop of a budgeted
+site is the `-t` deadline.
 
-Match jobs, threads, limits and membership when measuring performance, using
-the evaluation repository's benchmark skill.
+**User heuristics.** A callback is inside the contract only when it is
+itself deterministic and stops through the supplied services
+(`ctx.should_stop()`, work-limited LP services); wall-dependent user code
+is outside it ([heuristics.md](heuristics.md), "Budget"). Ordinary HiGHS
+outside the bilevel driver keeps its own options and behaviour.
 
-## The solve's own work
+## Why budgets are work
 
-W is the solve's own work so far with every heuristic's work excluded, in LP
-work units (`BeersObjectLp::effort()`, the simplex ticks, plus the IPX and
-crossover work, "IPX and crossover work" below; `BEERS_TICKS_PER_SEC`
-of them make one effort second). It is the reference of the heuristic ledger:
-the ledger's allowances contain the share q W ([heuristics.md](heuristics.md),
-"The heuristic ledger"), and the solving report prints it (its `Work` row, its
-parts under `-V`). The
+A heuristic budget in wall clock -- allowances in seconds, deadlines
+against `steady_clock` -- makes the solve irreproducible: machine speed
+decides how often a heuristic runs and how much it does per run, every run
+can move the incumbent, and the tree diverges from there. With ASLR off, a
+pinned CPU and an idle machine, 2AP05-1 in wall mode explores 2-3 distinct
+trees; without node PADM it is bit-reproducible. Work budgets keep every
+budget constant and denominate it in work: one effort second is
+`BEERS_TICKS_PER_SEC` work units (2.1e8), so each constant keeps its
+meaning on the machine that calibrated it.
+
+The unit is the simplex's synthetic tick (`HighsCallbackOutput::synthetic_ticks`;
+HFactor counts `count_pivot*20 + count_entry*10` per solve), not the LP
+iteration: over 8 instances of 100 to 1800 rows the wall time per LP
+iteration spans 39.5x (CV 0.65), per tick 3.0x (CV 0.40), so ticks are
+about 13x the better proxy. The residual spread is a tolerance: a budget
+calibrated to T seconds lands within roughly 3x of T across model classes.
+
+Two consequences shape every budget below:
+
+- A budget charges measured work, never a flat amount per run: a nominal
+  1 s per node-PADM run (whose real cost is about 5e-4 s) drains a budget
+  after a handful of runs and changes the search far more than the
+  nondeterminism it removes.
+- A time limit is replaced by its work equivalent, not dropped: node PADM's
+  `max_iteration(20)` alone is not the binding stop; without the time
+  limit, interdiction45-3 takes 24 % more time and 72 % more nodes.
+
+## How work is counted
+
+Every clock below is a cumulative count on a solver object, read in LP
+work units. `BeersObjectLp::effort()` chooses the clock by the object's
+`BeersLpWorkClock`: `kTicks` (the synthetic ticks, which include the
+engine's charge where the engine answered), `kAuxiliary` (the auxiliary-LP
+clock) or `kBlock` (PADM's block measure).
+
+### The solve's own work
+
+W is the solve's own work so far, every heuristic's work excluded, in LP
+work units: `BeersObjectLp::effort()` (the simplex ticks) plus the IPX and
+crossover work ("IPX and crossover work" below). It is the reference of
+the heuristic ledger, whose allowances contain the share q W
+([heuristics.md](heuristics.md), "The heuristic ledger"), and the solving
+report prints it (its `Work` row, its parts under `-V`). The heuristic
 budgets' clock `heur_clock()` reads `HighsCallbackOutput::synthetic_ticks`,
 the master joint LP alone (`BranchAndBoundData::setCallbackDataOut`).
 
 **How it is booked.** An LP that counts as the solve's own work has a work
-account (`BeersObjectLp::setWorkAccount`); at the end of each solve and before
-each model load it adds the growth of its `accountWork()` (`effort()` plus
-the object's IPX work, `Highs::cumulativeIpxWork`) since its last booking
-(`BeersObjectLp.cpp`, `bookWork`). Nothing is added per simplex iteration, and
-a read of W sums a handful of doubles (`BranchAndBoundData::solveWork`,
-`beers/bnb/BranchAndBoundDataWork.cpp`). A new LP and an LP copy start without an
-account, so an LP is in W only where its owner attaches it; the LP copies of
-the heuristics never are.
+account (`BeersObjectLp::setWorkAccount`); at the end of each solve and
+before each model load it adds the growth of its `accountWork()`
+(`effort()` plus the object's IPX work, `Highs::cumulativeIpxWork`) since
+its last booking (`BeersObjectLp::bookWork`). Nothing is added per simplex
+iteration, and a read of W sums a handful of doubles
+(`BranchAndBoundData::solveWork`, `beers/bnb/BranchAndBoundDataWork.cpp`).
+A new LP and an LP copy start without an account, so an LP is in W only
+where its owner attaches it; the heuristics' LP copies never are.
 
-**Inventory of the booked work** (by file and function; line numbers
-drift):
+**Inventory** (by file and function):
 
 | Work | Where it is booked | Unit | Deterministic at `-j 1` | In W |
 |---|---|---|---|---|
-| Joint LP of the master worker: root LP, separation re-solves, strong branching, node LPs, lambda-probe re-solves | `lps[0]`, attached in the `BranchAndBoundData` constructor; its effort is also `synthetic_ticks` (`BranchAndBoundData::setCallbackDataOut`) and the `-V` row `Synthetic ticks` | ticks | yes | yes, `joint` |
+| Joint LP of the master worker: root LP, separation re-solves, strong branching, node LPs, lambda-probe re-solves | `lps[0]`, attached in the `BranchAndBoundData` constructor; its effort is also `synthetic_ticks` and the `-V` row `Synthetic ticks` | ticks | yes | yes, `joint` |
 | Joint LPs of the other tree workers | `TreeSearchDriver::createNewWorkers` | ticks | (`-j >= 2` only) | yes, `joint` |
-| Face LPs | `LpRelaxation` face lane (`LpRelaxationFace.cpp`, where `face_.lp` is created); report-only `stats.ticks` there | ticks | yes | yes, `face` |
-| Node lambda clean-up LPs | `DefaultNodeRelaxation::branchingDuals` (attach), `buildWorkerLp` (`LambdaCleanup.cpp`); the lane's report-only `stats_.ticks` (`BeersLpCleanupLane.cpp`) | ticks | yes | yes, `cleanup` |
+| Face LPs | `LpRelaxation` face lane (`LpRelaxationFace.cpp`, where `face_.lp` is created) | ticks | yes | yes, `face` |
+| Node lambda clean-up LPs | `DefaultNodeRelaxation::branchingDuals` (attach), `buildWorkerLp` (`LambdaCleanup.cpp`) | ticks | yes | yes, `cleanup` |
 | Leaf lambda completions (relaxations without joint duals) | `NodeSearch::completeLeafLambda` | ticks | yes | yes, `completion` |
-| Fallback node LPs (unsolved node, recovery evaluation) | `NodeSearch::branch`'s fresh-LP fallback for an unsolved node, `NodeSearch::recoverWithJointRelaxation` | ticks | yes | yes, `joint` |
+| Fallback node LPs (unsolved node, recovery evaluation) | `NodeSearch::branch`'s fresh-LP fallback, `NodeSearch::recoverWithJointRelaxation` | ticks | yes | yes, `joint` |
 | Recovery IPM of an iteration-limited LP | `LpRelaxation::run`'s IPM recovery | ticks and IPX work | yes | yes, `joint` |
-| Analytic centre (a MIP whose model has no complementarity pairs; in the driver's MIP only when presolve or a restart removed them all) | `BranchAndBoundData::finishAnalyticCenterComputation` adds the solve's IPX work to the master worker's tally | IPX work | yes | yes, `joint` |
-| Complementarity probe LPs (serial, restart check, sniff copies, parallel side workers) | `compl_probe_.lp` where it is created (`BranchAndBoundDataProbe.cpp`), the side workers' tallies added after their join (`RootProbe::runParallelPass`), the sniff copy in `ProbePass`; the probe's admission meter `compl_probe_.total_effort` (`RootProbe::bookEffortAndTime`, the restart check in `BranchAndBoundDataRestart.cpp`) adds propagation work, deterministic mode only | ticks | yes | yes, `probe` |
-| Strong-duality root block LPs (first LP, EF, plain optimum) | `addSdRootAggregateModelRows`; `sd_first_lp_ticks` / `root_seed_ticks_` (`BranchAndBoundDataRoot.cpp`) feed `root_lp_.firstlp_ticks_` | ticks | yes | yes, `sd_root` |
-| Root LP race | `LpRelaxation::raceLp`: in the root LP race only the work of the participant whose answer is used is booked. The dual simplex books its race work into a race-local tally, each lane into its own; the caller that chooses the answer books one of them (`bookRaceWork`, called by `runRootRace` and `addSdRootAggregateModelRows`): the winning lane's (its IPX, crossover and the LP that finishes its basis) to `root_race` when its basis is the answer, else the dual's to its account (`joint` for the root LP, `sd_root` for the first LP and the EF); the other tallies are booked nowhere | ticks and IPX work | (raced at `-j >= 2`; the winner depends on timing) | the used answer's only: `root_race` holds the work of lanes whose basis was used |
+| Analytic centre (a MIP without complementarity pairs; in the driver's MIP only when presolve or a restart removed them all) | `BranchAndBoundData::finishAnalyticCenterComputation`, `bookAnalyticCenterWork` | IPX work | yes | yes, `joint` |
+| Complementarity probe LPs (serial, restart check, sniff copies, parallel side workers) | `compl_probe_.lp` (`BranchAndBoundDataProbe.cpp`), the side workers' tallies after their join (`RootProbe::runParallelPass`), the sniff copy in `ProbePass`; the probe's admission meter `compl_probe_.total_effort` (`RootProbe::bookEffortAndTime`) adds propagation work, under work budgets only | ticks | yes | yes, `probe` |
+| Strong-duality root block LPs (first LP, EF, plain optimum) | `addSdRootAggregateModelRows`; `sd_first_lp_ticks` / `root_seed_ticks_` (`BranchAndBoundDataRoot.cpp`) | ticks | yes | yes, `sd_root` |
+| Root LP race | `LpRelaxation::raceLp`, `bookRaceWork` (called by `runRootRace` and `addSdRootAggregateModelRows`): only the participant whose answer is used is booked, the winning lane's work to `root_race`, the dual's to its own account | ticks and IPX work | (raced at `-j >= 2`) | the used answer's only |
 | Completion (greedy) | `BilevelGreedy::ticks_used` | auxiliary clock | yes | no (heuristic) |
 | Polish | `BilevelRounding::effort_used` | auxiliary clock | yes | no |
 | PADM blocks | the block clock (`padm_block.cpp`, `BeersLpWorkClock::kBlock`) | block measure | yes | no |
 | DVS | its work model (`DualVertexSearch::effort`) | model | yes | no |
 | CLNS | its work model (`HighsPrimalHeuristics::complementarityLns`, `clns_effort_`) | model | yes | no |
 | User heuristics and their services | their accounts, `kUserCertFixedTicks` (`user_heuristic_host.h`) | ticks + fixed | when the callback is | no |
-| Root lambda overlay | its clean-up worker's ticks and the repair LP's (`BranchAndBoundData::rootLambdaOverlay`) | ticks, booked nowhere | yes | no |
+| Root lambda overlay | its clean-up worker's and repair LP's ticks (`BranchAndBoundData::rootLambdaOverlay`) | ticks, booked nowhere | yes | no |
 | Stock dives (RENS/RINS dives, CLNS's search) on LP copies | the dive route's `dive_work_charged` (`BeersLpRoute.cpp`) | ticks | yes | no |
-| Stock heuristics | the heuristic ledger's charge of each call (`StockHeuristicScope`, `MipCounters.h`): each sub-MIP's `mip_solve_work` (`beers/util/det_effort.hpp`; the larger of its joint-LP ticks and its LP iterations, repair LPs included, at max(42 000, 1.26 nnz) ticks each) and the call's other LP iterations (dives, rounding LPs) at the same rate; the heuristic LP iteration counter `heuristic_lp_iterations` is reported beside it | ticks (a fit) | at `-j 1` | no |
+| Stock heuristics | the ledger's charge per call (`StockHeuristicScope`, `MipCounters.h`): each sub-MIP's `mip_solve_work` (`beers/util/det_effort.hpp`) and the call's other LP iterations at the same rate | ticks (a fit) | yes | no |
 | Repair LPs of the acceptance gate | `repair_.ticks_` (`BranchAndBoundData::runCertificationRepair`) | ticks | yes | no |
 
-**IPX and crossover work.** IPX counts its work, and every IPX solve on an
-LP with a work account books it: at `-j >= 2` each IPX lane of the root LP
-race runs beside the dual simplex for the whole race, and without it W
-would miss the work of an IPX lane that won. In the root LP race only the
-work of the participant whose answer is used is booked: the others' work
-would otherwise grow the heuristic ledger's allowance q W with work that
-produced no answer.
+**Outside W by design.** The repair LPs of the acceptance gate and the
+user-solution dual repair serve whichever producer offered the point,
+heuristics above all. The bilevel presolve's LPs run before the MIP solve,
+where W starts. The relaxation verdict LP of `decideUnboundedOrInfeasible`
+runs after the search. A node relaxation without a joint LP books only the
+LPs it attaches (the interface's `cumulativeWork()` is not added).
 
-- *Measure* (`ipxWork`, `third_party/highs/highs/ipm/IpxWrapper.cpp`), in
-  simplex ticks: 0.37 per linear solver iteration (`kktiter1 + kktiter2`)
-  and per entry, row and column of the model IPX solves, 0.30 per entry
-  visited computing a tableau row (`ipx::Basis::TableauRow`: crossover's
-  pushes, the maxvolume basis updates and the basis preconditioner), 1.2 per
-  LU operation (`ipx::BasicLu`: BASICLU's flops of each factorization plus
-  the matrix entries, its flops in sparse solves, and nnz(L) + nnz(U) +
-  nnz(R) + dim per dense solve, where BASICLU counts none). The last two are
-  counters added to IPX (`ipx::Info::work_tableau_row`, `work_lu`), filled
-  at the end of every solve, stopped or not. `Highs::cumulativeIpxWork`
-  sums the solves of an instance; `BeersObjectLp::accountWork` adds it to
-  `effort()` for the work account. `effort()` itself stays the simplex
-  clock: work limits stop on it, IPX does not poll it, and the heuristics
-  that run IPX price it in their own work models (DVS's `kIpm`).
-- *Determinism.* The counts are deterministic: two IPX solves of the same
-  LP book the same work. At `-j 1` the IPX solves inside W (the analytic
-  centre of a MIP without pairs, the recovery IPM, a root solved with
-  `mip_lp_solver=ipm`) run to their own end, so W stays deterministic; at
-  `-j 1` no race runs. At `-j >= 2` a
-  dual that ends inside the grace (no lane started) books the same amount
-  as without a race, added in a different order. At `-j >= 2` the winner runs to its end, so
-  the amount booked for a given winner does not depend on the schedule, but
-  which approach wins does: W at `-j >= 2` is schedule-dependent. The
-  stopped dual's race work is not booked when a lane wins, and a lane that
-  wins books its whole solve (of the order of the root LP). The others' work is
-  printed under `-V` on the `[root-race] ... answer used; others' work ...
-  not in W` line. In the late case of the strong-duality block's first LP
-  and EF a lane is declared winner but the dual reaches its optimum before
-  it polls the stop flag; `sdBlockLpRaceAnswer` keeps the dual's answer, so
-  W holds the dual's race work and not the lane's. In the main root LP
-  (`runRootRace`) a winning lane's basis is always installed, so there the
-  lane's work is booked and the dual's is not.
-  The analytic centre's work is booked when the
-  root waits for it and, on an earlier return of the root evaluation, when
-  that evaluation's task group has waited for the task
-  (`bookAnalyticCenterWork`).
-- *Stock heuristics at `-j >= 2`.* The tree workers' stock
-  heuristic calls are admitted and charged by the heuristic ledger on their
-  own threads. A worker other than the master is admitted on the W of the
-  last hand-over, which may be stale, and the order in which the workers'
-  admissions and charges reach the ledger depends on the schedule: a
-  wall-dependent order at `-j >= 2`, beside the schedule-dependent W above.
-  At `-j 1` every call runs on the solving thread in a fixed order.
-- *Why these counts.* IPX's iteration counts alone do not track its time.
-  On the calibration panel below, (linear solver iterations x size) alone
-  ranges 0.5-5.4x of wall on the solves over 0.1 s, and crossover's pushes
-  and pivots (x rows, x nonzeros or x size) leave a log-sd of 1.4-2.3:
-  ex10_0_100's crossover takes 20.5 s for 29k pushes and pivots on a
-  15.9k-row basis, where those counts predict 1.4 s. Its time goes into
-  tableau rows that are dense (`TableauRow` computes them column-wise over
-  1.06e6 nonzeros, 1.38e10 entries visited) while the same counts on
-  n3seq24_50_50 are hypersparse rows (1.3e8 entries, 0.15 s); and
-  satellites2-40_0_100's 2.3 s crossover is LU solves (3.4e8 flops) that
-  the counts put at 0.09 s.
-- *Calibration.* The method of the auxiliary-LP clock: price each term so
-  that one effort second is one wall second of the IPX solve, here at the
-  policy rate (2.1e8 ticks per second) on the benchmark machine, where the
-  simplex books 1.1-2.8e8 ticks per second of root LP (four census runs with
-  a root LP over 1 s). Panel: every IPX solve of 70 census runs with
-  `mip_lp_solver=ipm` and `-t 60` (58 root LPs solved by IPX with
-  crossover, a recovery IPM, and the analytic centres), the counters and
-  the wall of `lps.Solve()`
-  logged by a temporary instrument; least squares on the relative error of
-  the 73 solves over 50 ms. Effort / wall on them: median 0.99, p10-p90
-  0.79-1.27, range 0.56-1.64; on all 406 solves over 5 ms median 0.78,
-  p10-p90 0.62-1.05; the crossover part alone (21 solves) 0.37-1.27,
-  ex10_0_100 21.9 effort-s for 20.5 s. bab2_0_100's root IPX (40.2 s) books
-  61.4 effort-s, the largest overcharge (1.53).
-- *Census* (`-j 1` and `-j 2`, build cce9a1b150, 36 lp-lp and 43 mip-lp
-  instances, `-t 120`). At `-j 1` every IPX solve was an
-  analytic centre and none ran crossover: 0.76 % (lp-lp) and 0.44 % (mip-lp)
-  of the solve wall, 13 s in all, of it 0.0008 s in the driver's MIP
-  (seymour1_0_100, whose model has no pairs); the rest belongs to
-  heuristic sub-MIPs and other pair-free MIP solves, whose LPs book on no
-  account. At `-j 2` the race lanes ran IPX on 5 of 34 runs: bab2_0_100 24.6
-  s, ex10_0_100 29.7 s (20.2 s crossover), n3seq24_50_50 26.9 s,
-  neos-934278_50_50 6.5 s, tbfp-network_0_100 1.1 s, 0.6-1.7x the W those
-  lp-lp runs reported.
-- *Effect* (without -> with the IPX work: 64a773b45b against that commit
-  plus the IPX booking; one development machine, seed 0, `-t 300`, two jobs at a time). `-j 1`: the 89 mip-lp and 96 lp-lp panel lists solve
-  58 / 58 and 96 / 96, no solve gained or lost, no objective differs, every
-  run solved by both arms has the same nodes and LP iterations, shifted
-  geometric mean of wall (shift 1 s) 0.999 (mip-lp) and 1.004 (lp-lp), every
-  family within 0.990-1.009. W moved on one solved run (sorrell3_0_100,
-  +0.004 effort-s: an analytic centre after its pairs were removed). Every
-  participant's work booked (8621f8c8b9) against the winner-only rule, 20
-  instances per mode at `-j 1`: same nodes, LP iterations and W on all 40.
-  `-j 2` (every participant's work booked -> the winner-only rule,
-  `-t 300`, two runs per arm, 10 race-firing configurations and 10
-  others): an IPX lane won 15 of the 20 races of
-  the winner-only runs (ex10_0_100 lp-lp, n3seq24_50_50, neos-934278_50_50 first
-  LP and EF, tbfp-network_0_100; ex10_0_100 mip-lp once of two), the dual
-  simplex 5 (bab2_0_100, ex10_0_100 mip-lp once). W at the end of the root:
-  where the dual wins, unchanged (bab2_0_100 lp-lp 14.754 in all four runs);
-  where IPX wins, the winner's booked work replaces the stopped dual's
-  (ex10_0_100 lp-lp 46.954 / 44.673 -> 33.748 / 33.748, n3seq24_50_50 lp-lp
-  22.56 / 22.52 -> 30.433 / 30.433, neos-934278_50_50 mip-lp 14.65 / 14.10
-  -> 7.632 / 7.632, tbfp-network_0_100 mip-lp 0.68 / 0.63 -> 1.638 / 1.638),
-  so for a given winner it does not depend on where the dual was stopped.
-  Solved, incumbents and heuristic calls stay within the run-to-run spread
-  of `-j 2`.
-  Determinism: two runs of ex10_0_100 with `mip_lp_solver=ipm` book 33.748
-  effort-s each, with the same tree; the ctest case `LpIfaceIpxWorkBooked`
-  checks that a barrier solve books non-zero work, the same in two runs.
+**Units.** W is LP work in both modes: the report prints it divided by
+`BEERS_TICKS_PER_SEC`, in effort seconds, also under
+`BEERS_DETERMINISTIC=0`. Only the heuristics' own charges change unit in
+wall mode (the Heuristics table's `budget-s` column;
+[heuristics.md](heuristics.md), "Heuristics report").
 
-**Units in both modes.** W is LP work in ticks under `BEERS_DETERMINISTIC=1`
-and under `=0` alike: the report prints it divided by `BEERS_TICKS_PER_SEC`,
-in effort seconds, in both modes. Wall mode does not turn W into wall
-seconds; only the heuristics' own charges change unit there (the Heuristics
-table's `budget-s` column, heuristics.md, "Heuristics report").
+**One solve per `Solver`.** W starts at zero with each MIP solve (its
+accounts live in the MIP solver's data). The heuristics report's tallies
+and the heuristic ledgers live in `SolverHeuristics` as long as the
+`Solver`; the ledgers start fresh at every `Solver::solve`
+(`setup_root_heuristics`), the report rows are not reset, so a second
+solve on one object adds to the first one's rows.
 
-**What W does not cover, and why.** MIP presolve and the separators' own work
-(cut generation, aggregation, tableau rows outside a solve) book no work
-anywhere, so there is nothing to add; the LP re-solves between separation
-rounds are in `joint`. Domain propagation counts its own units
-(`VariableDomain::getPropWork`, `getScanWork`) that no calibration ties to ticks;
-W stays LP work. The repair LPs of the acceptance gate and the user-solution
-dual repair serve whichever producer offered the point, heuristics above all,
-and stay out. The bilevel presolve's LPs run before the MIP solve (W starts
-there). The relaxation verdict LP of `decideUnboundedOrInfeasible` runs after
-the search. A node relaxation without a joint LP (none in the tree; the
-interface's `cumulativeWork()`) is not added: such a relaxation's LPs book
-nothing unless it attaches them.
+**The ledger reads W.** The MIP solver hands W to the heuristics before
+every heuristic call. At `-j 1` under work budgets W is deterministic at
+every read, so the ledger's decisions are too; the ledger's constants do
+not involve `-t`, so a solved instance's tree does not depend on the time
+limit as long as no grant reaches the deadline clamp.
 
-**One solve per `Solver`.** W starts at zero with each MIP solve (its accounts
-live in the MIP solver's data). The heuristics report's tallies and the
-heuristic ledger live in `SolverHeuristics`, as long as the `Solver`, like
-the rest of the heuristic budget state (the latches). The ledgers start
-fresh at every `Solver::solve` (`setup_root_heuristics`); the rest is not
-reset between two solves on one object, so a second solve adds to the
-first one's report rows.
+**When the workers' work becomes visible.** The master worker's tally and
+the solving thread's accounts are current at every read. The other tree
+workers' tallies are copied at sync points
+(`BranchAndBoundData::syncSolveWork`): at each pause of the asynchronous
+tree, before the deferred node heuristics run
+(`AsyncTreeSearch::pauseAndSync`), at its end (`AsyncTreeSearch::finish`),
+at the end of each round of the parallel round loop
+(`TreeSearchDriver::runTask`) and before workers are destroyed
+(`TreeSearchDriver::destroyOldWorkers`, where their tallies retire). Under
+`-V` the Work rows split the tree workers' part into master, others (as of
+the last sync point) and retired. The probe's side workers and the race
+lanes are added after their join. At `-j 1` there are no other workers,
+so W at a read is exact.
 
-**The heuristic ledger reads W.** Every built-in engine's effort is admitted
-against the solve's work W ([heuristics.md](heuristics.md), "The heuristic
-ledger"): the MIP solver hands W over before every heuristic call. At `-j 1`
-under `BEERS_DETERMINISTIC` W is deterministic at every read, so the
-ledger's decisions are too; the ledger's constants do not involve `-t`, so a
-solved instance's tree does not depend on the time limit as long as no
-grant reaches the deadline clamp (`beers_heuristic_ledger_time_limits`).
-Both accounts change form once, at the end of the first root evaluation
-(`noteRootEnd`, where W's root mark is taken): from their root offsets to
-the root's spend of them (for N at least O) plus q W.
+### IPX and crossover work
 
-**When the workers' work becomes visible.** The master worker's tally and the
-solving thread's accounts are current at every read. The other tree workers'
-tallies are copied at sync points (`BranchAndBoundData::syncSolveWork`): at
-each pause of the asynchronous tree, before the deferred node heuristics run
-(`AsyncTreeSearch::pauseAndSync`), at its end (`AsyncTreeSearch::finish`), at
-the end of each round of the parallel round loop (`TreeSearchDriver::runTask`),
-and before workers are destroyed (their tallies retire,
-`TreeSearchDriver::destroyOldWorkers`). Under `-V` the Work rows split the
-tree workers' part into master, others (as of the last sync point) and
-retired. The probe's side
-workers and the race lanes are added after their join. At `-j 1` there are no
-other workers, so W at a read is exact and repeatable for a fixed build, seed
-and settings, before the global wall deadline binds; at `-j >= 2` it is what
-the last sync point saw, which is as reproducible as the search (not).
+IPX counts its work, and every IPX solve on an LP with a work account
+books it. `ipxWork` (`third_party/highs/highs/ipm/IpxWrapper.cpp`), in
+simplex ticks:
 
-`beers_unit_solve_work` checks the booking of one LP, that `copyFrom` keeps
-the target's account, that the master joint LP books exactly its effort into W
-and that a copied relaxation books nothing. `beers_work_report` checks W > 0,
-the root's W no larger than the end's, W's joint part against the master LP's
-own counter (`Synthetic ticks`) at `-j 1`, two `-j 1` runs printing the same W,
-and at `-j 2` on a restarting asynchronous tree that master, others and
-retired add up to W's four tree parts and that the second worker's work is
-in W once it took a node. The sum is a readout consistency check: both
-sides come from the same tallies in one `solveWork()`, so it does not prove
-that no worker work is lost or counted twice. The worker checks are per
-solve, since retired is cumulative: a tree before the last one in which
-worker 1 took a node makes retired positive, and the last tree's makes
-others plus retired positive. Whether others or retired is positive
-depends on the schedule, for two reasons: worker 1 is a
-scheduler task, and a tree can restart or close before it enters, so it
-did no work in that tree; and a later serial driver (a tree that restarts
-again before it goes parallel) retires the last parallel tree's workers,
-so others is 0 although worker 1 worked. A run in which worker 1 took no
-node in any tree passes without the worker checks, and the test prints a
-line saying so.
+- 0.37 per linear solver iteration (`kktiter1 + kktiter2`) times the
+  entries, rows and columns of the model IPX solves
+  (`kIpxTicksPerKktEntry`);
+- 0.30 per entry visited computing a tableau row (`ipx::Basis::TableauRow`:
+  crossover's pushes, the maxvolume basis updates, the basis
+  preconditioner; `kIpxTicksPerTableauRowEntry`);
+- 1.2 per LU operation (`ipx::BasicLu`: BASICLU's flops per factorization
+  plus the matrix entries, its flops in sparse solves, and nnz(L) + nnz(U)
+  + nnz(R) + dim per dense solve; `kIpxTicksPerLuOperation`).
 
-# Work budgets: why and how
+The last two are counters added to IPX (`ipx::Info::work_tableau_row`,
+`work_lu`), filled at the end of every solve, stopped or not.
+`Highs::cumulativeIpxWork` sums an instance's solves and
+`BeersObjectLp::accountWork` adds it for the work account; `effort()`
+itself stays the simplex clock: work limits stop on it, IPX does not poll
+it, and the heuristics that run IPX price it in their own work models
+(DVS's `kIpm`).
 
-## Why wall-clock budgets are irreproducible
+The counts are deterministic: two IPX solves of the same LP book the same
+work. At `-j 1` no race runs and the IPX solves inside W (the analytic
+centre, the recovery IPM, a root solved with `mip_lp_solver=ipm`) run to
+their end. At `-j >= 2` each IPX lane of the root LP race runs beside the
+dual simplex, and only the participant whose answer is used is booked:
+the others' work would grow the ledger's allowance q W with work that
+produced no answer (`-V` prints it on the `[root-race] ... answer used;
+others' work ... not in W` line). The winner runs to its end, so the
+amount booked for a given winner does not depend on the schedule, but
+which approach wins does. In the strong-duality block's first LP and EF a
+lane can be declared winner while the dual reaches its optimum before it
+polls the stop flag; `sdBlockLpRaceAnswer` then keeps the dual's answer
+and W holds the dual's work. In the main root LP (`runRootRace`) a
+winning lane's basis is always installed.
 
-Heuristic effort budgeted in wall clock -- allowances measured in seconds
-and per-run deadlines checked against steady_clock -- makes the whole solve
-irreproducible, because machine speed decides how often a heuristic runs and how much it does per
-run, and every such run can move the incumbent and re-shape the tree.
-Deterministic mode keeps all of those budgets and constants but denominates
-them in WORK rather than time.
+### Auxiliary-LP clock: presolve, postsolve, scans and model loads
 
-## Unit choice measurement: ticks vs LP iterations
+The auxiliary LPs (the greedy completion, DVS, the polish, strategy cuts,
+the user dual completion: everything `make_aux_lp` builds, on the
+`BeersLpWorkClock::kAuxiliary` clock, `BeersObjectLp::setWorkClock`)
+are budgeted in their `effort()`. The synthetic ticks count FTRAN / BTRAN /
+DSE update work only; presolve, postsolve, PRICE / CHUZC / CHUZR and model
+loads book nothing on them, and on the follower LPs of square47 and
+square41 they are most of the wall. The clock adds:
 
-Unit choice is measured, not assumed. Over 8 instances spanning 100..1800
-rows the candidate units tracked wall time as:
+- **Scans:** `kAuxTicksPerScanEntry` = 0.36 per entry the simplex kernels
+  visit (`Highs::cumulativeScanWork`, the counter of
+  "PADM block solves: PRICE/CHUZC/CHUZR scan work" below).
+- **Presolve:** `kAuxTicksPerPresolveWork` = 39 per presolve unit
+  (`Highs::cumulativePresolveWork`: per LP presolve run the matrix edits,
+  every link / unlink of an entry into presolve's row and column
+  structures, the loading included, plus the incoming nonzeros and 4 per
+  row and column).
+- **Postsolve:** `kAuxTicksPerPostsolveWork` = 0.85 per postsolve unit
+  (`Highs::cumulativePostsolveWork`: the reductions undone, the 8-byte
+  words of reduction data read back and the nonzeros of the row-activity
+  recompute).
+- **Model loads:** `kAuxTicksPerLoadEntry` = 15 per nonzero, row and
+  column handed over and `kAuxTicksPerLoadCall` = 980 per call, for every
+  `passModel`, `addRows`, `addCols` and `clone` (`BeersObjectLp::noteLoad`,
+  `loadWork()`).
 
-    LP iterations / s    max/min 39.5x   (CV 0.65)
-    synthetic ticks / s  max/min  3.0x   (CV 0.40)
+The counters are counted, never timed, and no HiGHS decision reads them:
+`cumulativeSyntheticTick()` contains none of them, so a consumer sees them
+only where its clock reads them. A request with a work stop hands the
+presolve what is left of it (`Highs::setPresolveWorkLimit`); the presolve
+stops at its next limit check past it and the partially reduced LP then
+stops on work in the simplex.
 
-so ticks (HFactor's count_pivot\*20 + count_entry\*10, i.e. work rather than
-events) are about 13x the better proxy. A raw iteration count fails because
-a 1800-row LP grinds through iterations ~35x slower than a 100-row one. The
-residual 3x spread is a documented tolerance: a budget calibrated to T
-seconds lands within roughly that factor of T.
+A load happens between solves, so no solve's own work changes; a budget
+sees a load where its baseline predates it: the polish (its first fire's
+baseline is 0, before the lazy build), the root completion (`BilevelGreedy`
+builds the follower LP in its constructor and the HPR and dual-selection
+LPs lazily; under a tick budget the first `run()` books the follower LP's
+load and each lazy build its own, `charge_build`), and strategy cuts (the
+Kelley loop's cut rows). DVS reads only its solve windows, and the user
+dual completion's single build is outside its fixed admission charge.
 
-## BEERS_DETERMINISTIC default-flip measurement
+Instances not built by `make_aux_lp` -- the MIP's node-LP route, the
+λ-cleanup lane, setup LPs -- keep the synthetic ticks: a PRICE term on the
+node route would move every node budget.
 
-Deterministic mode is the default.  Measured on the full curated set (434
-instances, TL 300, -j 1, four images on a per-instance barrier): the same
-binary with the flag toggled solved 250 instances either way -- none gained,
-none lost -- at -0.7% geomean time and -0.3% geomean nodes in deterministic
-mode. So reproducibility here is free, not a trade.
+### The engine's charge
 
-KNOWN LIMITATION: the conversion constants are calibrated on the machine
-that measured them. A budget is a fixed amount of WORK, so on slower
-hardware it takes proportionally more wall clock -- i.e. a larger share of a
-wall-clock time limit than it was tuned for. No per-budget wall cap exists:
-a truncate-only one (that may shorten a budget but never extend it, leaving
-runs reproducible wherever it does not bite) would change behaviour on the
-reference machine too and needs its own validation. The wall-clock caps
-that do sit on top of the work budgets are the global `-t` deadline and
-PADM's hard wall stop (next section).
+Where the Beers LP engine answers a solve (`bilevel_simplex_solver=beers-lp`,
+the default), it adds its own iteration work, scaled by `kBeersLpTickScale`,
+to the object's synthetic tick counter; every clock above reads it there
+once. The charge, its scale and why it has no floor and no cap:
+[beers_lp.md](beers_lp.md), "4.8 Effort charge".
 
-## PADM's hard wall stop
+### The heuristics' own work models
 
-PADM's wall-clock limit is a hard stop, checked whether or not a tick budget
-is set (`DefaultTerminator::terminate`, `beers/padm/padm_heuristic.h`): it is
-the deadline of the solve the heuristic runs inside.  As the `else` branch
-of the tick check, a tick budget would disable it and PADM could run
-unbounded in wall time (the tick<->seconds constants are calibrated on one
-machine, see util/det_effort.hpp, so a tick budget systematically overshoots
-wall time wherever that calibration is optimistic). Two failures came from
-that form:
+DVS prices its LPs with a fitted model (`dual_vertex_search.cpp`: `kTick`
+x the LP's effort + per-solve size + iterations x rows + presolved size;
+"DVS tick weight" below). CLNS counts its own model (`clns_effort_`). A
+MIP solve a heuristic runs (a PADM MIP block, a stock sub-MIP) is charged
+`mip_solve_work`: the larger of its joint-LP work and its LP iterations at
+max(`kMipTicksPerIterationFloor` = 42 000, `kMipTicksPerIterationNnz` =
+1.26 x nonzeros) ticks each ([heuristics.md](heuristics.md), "PADM with
+MIP blocks", has the fit). User services and callback admissions charge a
+fixed `kUserCertFixedTicks` = 5000 units, so zero-pivot calls still
+advance their accounts. The follower recession check charges a structural
+admission of 1 + 8 x (follower columns, rows and matrix and objective
+entries) (`follower_unboundedness.cpp`) and caps the remaining LP work;
+running out of it is inconclusive, never a certificate, and its scans and
+exact verification also keep the global deadline.
 
-- neos-3754224-navua_0_100 reported "Time limit reached" at Timing 396.63
-  against -t 300 and was SIGKILLed by the benchmark harness's time-limit +
-  120s grace;
-- neos-3754480-nidda_0_100 threw out of the node heuristic -- ticks remained
-  while the wall budget was spent, so the loop ran on and handed solve_1st a
-  ~0 time limit, which HiGHS aborts at iteration 0 with model status kNotset
-  => HighsStatus::kError.
+## Stops on work and on the wall
 
-The stop is truncate-only: it may only SHORTEN a budget, so runs stay
-reproducible wherever it does not bite, and where it does bite the
-alternative is violating the caller's time limit.
+### Auxiliary-LP stops and budget sizing
 
-## Why deterministic mode replaces (not drops) the node-PADM time limit
+Under work budgets a site that can run into its budget stops on work, its
+solver object's `effort()` against a per-solve stop. Its wall limit is a
+safety net, and every site clamps it to the `-t` wall left
+(`HeuristicBudget::wall_left` where the site reads a callback snapshot;
+CLNS reads the MIP timer against `-t`, the greedy its own deadline). The
+relative nets (a factor x cap) act in wall mode only:
 
-max_iteration(20) bounds the alternations, but the time limit is frequently the binding stop: simply removing it cost interdiction45-3 +24% time and +72% nodes. Deterministic mode therefore replaces it with an equivalent budget in work, which is what PADM then stops on.
+| Site | Work stop (`BEERS_DETERMINISTIC=1`) | Wall stop, work budgets | Wall stop, wall mode |
+|---|---|---|---|
+| DVS (`dvs_budget_mode`, `DualVertexSearch::run_lp`) | its work model's cap; without a point the ledger's fixed no-point cap (`LedgerLimits::dvs_nopoint_cap`, 30) | the `-t` wall left | per call min(`-t` left, max(1, `kHeurWallFactor` x cap) + 0.05 s) |
+| Polish (`BilevelRounding::run`) | each solve: `work_deadline` = the polish LP's `effort()` + max(1, the fire's remaining effort x `BEERS_TICKS_PER_SEC`) | one deadline per fire, the `-t` wall left, shared by its solves | per solve min(fire deadline, effort left in wall s) |
+| Greedy follower LPs (`BilevelGreedy::solve_time_limit`) | the tick budget | the `-t` wall left | min(budget, `-t` left) |
+| User dual completion (`user_complete_duals`) | the service's account | the `-t` wall left | min(`-t` left, the budget) |
+| User follower response (`user_follower_response`) | the service's account | the `-t` wall left | min(`-t` left, the cap) |
+| Root PADM, serial (`padm_run_root`) | the run's budget; every LP block solve clamped ("Root-PADM work budget") | the `-t` wall left | the budget in wall s |
+| PADM lanes (`padm_run_lane`, `bilevel_padm_lanes`) | the run's budget; every LP block solve clamped | the `-t` wall left | min(budget, max(1, `kLaneWallFactor` x budget) - time since the lane's start, build and stall rescue included) |
+| Node PADM (`padm_run_node`) | the ledger's grant; every LP block solve clamped ("Node-PADM work budget") | the `-t` wall left | the budget in wall s |
+| Strategy cuts (the Kelley loop, `strategy_cuts.cpp`) | `work_deadline` = the Kelley LP's `effort()` at the start + cap x `BEERS_TICKS_PER_SEC` (auxiliary clock) | the `-t` wall left | min(`-t` left, the cap in wall s) |
+| LP presolve of an auxiliary LP | the request's work stop (`Highs::setPresolveWorkLimit`) | the site's net | the site's net |
+| CLNS (`complementarityLns`) | its work model; each dive's LPs carry a work deadline | the `-t` deadline | its budget in wall s, checked between dives, and the `-t` deadline |
 
-## PADM block solves: PRICE/CHUZC/CHUZR scan work
+`kHeurWallFactor` is 5 (`root_primal.hpp`), `kLaneWallFactor` 2
+(`padm_driver.h`). A wall-stopped solve ends at a different point from run
+to run (neos-933966_0_100's first wall-stopped polish ends at 8,282 or
+8,368 iterations).
 
-Native ticks count factor solves only; PRICE and CHUZC are free, so without a scan term a wide PADM block is almost uncharged: nw04-0.100000's 1st block (37 rows, 87482 columns, 724k nonzeros) charged 2950 ticks per primal iteration against 1.65 ms of wall (Mac), and with the node-LP engine on, one node-PADM run let a block LP run 109618 iterations (165 s wall, charged 0.33 s).
+Every `LpSolveRequest` limit is relative to that solve: `Highs::time_limit`
+is read against the instance's cumulative run clock, and the solver object
+offsets it by `getRunTime()` and restores it, so a persistent auxiliary LP
+cannot turn one solve's cap into a budget over all its solves. PADM's
+persistent block models do the same (`padm_block.cpp`); without the offset,
+once a model's solves add up to the per-call budget every later solve is
+refused near iteration 0.
 
-**Measure.** HEkk keeps a third monotone counter, `cumulative_scan_work_` (`Highs::cumulativeScanWork()`), of the matrix and vector entries the simplex kernels visit, charged once per kernel call from counts the call already holds (no timer, no per-entry increment):
+### Size effort budgets from deterministic quantities only
 
-- PRICE (`tableauRowPrice`, `fullPrice`, the PRICE in `computeDual`, the phase-1 feasibility-change PRICE, the dual exact-bound checks and the sliced PRICE, summed after the join): column-wise every matrix entry plus two passes over the columns; row-wise the support rows' entries (partition prefix) plus support and result counts (`HEkk::priceScanWork`).
-- Dual simplex: CHUZR (the infeasibility list, or every row), CHUZC pack/possible/final (pack and work counts), the dual update (pack count), the primal and edge-weight update (2 x column count).
-- Primal simplex: the full CHUZC scan (nonbasic free set plus every variable; it also runs as the check of hyper-sparse CHUZC), CHUZR (2 x column count), the update (column count + 3 x (row_ap + row_ep counts)), computePrimal (one pass over the variables).
-
-The counter feeds no reinversion decision, and `cumulativeSyntheticTick()` and the build ticks do not contain it, so a tick consumer sees it only where it reads it (PADM's block work here, the auxiliary-LP clock below), and plain HiGHS behaves bitwise as without it (9 MIPLIB/netlib models, `threads=1`: identical status, objective, nodes, LP iterations and synthetic ticks). The block work (`BeersObjectLp::blockWorkOf`, the `BeersLpWorkClock::kBlock` clock of a block LP) = update + build / 64 + 0.25 x scan + 26 x presolve units + 0.73 x postsolve units ("PADM block presolve and postsolve" below), in `PadmReformulation::synthetic_ticks()` and in the per-solve clamp alike.
-
-**Calibration (0.25 policy ticks per entry).** Every PADM block solve of seven instances (nw04-0.1, nursesched-sprint02, mod010-0.5, cap6000-0.9, OR10x500-0.50_2-50, interKP-300-100-2-2, neos-1337307; a 48-core machine, `-t 120`, `BEERS_PADM_SUBSOLVE_TRACE`):
-
-| block | m x n | scan / factor | ns per entry | work/wall, factor only | work/wall, w = 0.25 |
-|---|---|---|---|---|---|
-| nw04 1st | 37 x 87482 | 568 | 1.23 (pure scan) | 1.4e6 | 2.05e8 |
-| mod010 1st | 147 x 2655 | 1.9 | ~1.9 | 2.0e8 | 2.9e8 |
-| sprint02 1st | 3523 x 10250 | 2.5 | ~2.0 | 1.3e8 | 2.1e8 |
-| OR10x500 1st | 511 x 1000 | 1.1 | ~1.3 | 3.8e8 | 4.5e8 |
-| typical 2nd blocks | | 0.08-0.5 | | 3.3e7-5.6e8 | +2-13 % |
-
-At the policy rate (`det_ticks_per_sec()` = 2.1e8) the scan-bound nw04 block costs 0.26 ticks per entry; two other development-machine measurements give 0.28 (nw04) and 0.31 (sprint02). Over all blocks the work/wall log-sd falls from 1.71 (factor only) to 0.91 and is flat for 0.25-0.5. One constant, 0.25, is used (`kPolicyTicksPerScanEntry`). Ordinary blocks get +2-50 % (scan/factor 0.1-1.9 x 0.25); the sprint02 root 1st block is charged 2.3e8 per wall second, about its measured Mac wall equivalent, below its probe clamp.
-
-**Effect** (without -> with the scan term, seeds 0-4, both launch orders, same L3 group, `-t 300`, the root progress probe at 0.25 of the PADM cap). The clamp stops the wide nw04 block (largest single node-PADM solve 28 s -> 15 s; PADM block wall per 300 s run 20-71 s -> 18-28 s, against a 6 s node pool), and the honest charge moves the two instances whose PADM success relied on uncharged work: nursesched-sprint02's root first-alternation probe clamp (0.25 x cap, 7.85e8) interrupts the 1st block (15450 iterations, 4.1 s with the 2nd block; without the scan term it passes with 11 % to spare only because the factor measure counts 4.9e8 of its 8.3e8), so B&B is 5.2x the run without the scan term (8 of 10 runs worse), and nw04's 300 s gap is 1.13x (2 of 5 seeds lose the 16595.3 incumbent that the over-budget node runs found). mod010, cap6000, OR10x500 and interKP are unchanged (nodes 1.000-1.002, same primal on 10/10). Diagnostics (same binary): `BEERS_PADM_PROBE=0.4` restores the result without the scan term on sprint02 exactly (nodes 1/1/286/1/176 on seeds 0-4, B&B 0.195x of the probe at 0.25) and leaves OR10x500 and interKP identical; a node heuristic pool of 5 % of the B&B time limit instead of the measured build's 2 % recovers nw04 only partly (gap 0.95x, 1 of 5 seeds). nw04's gap with the scan term also varies across panels for the same binary and seed (seed 2: 1.42 vs 1.93), so its cost is 1.13-1.5x. **Probe fraction.** With the scan-charged measure the root probe fraction is **0.4** of the PADM cap (`padm_root_options`, `HeuristicOptions::padm_probe`); 0.25 was sized while scan work was free. Panel (`-t 300`, seeds 0-4, both launch orders, same binary, `BEERS_PADM_PROBE` 0.25/0.33/0.4/0.5): sprint02 nodes per seed 767/45/632/1/289 at 0.25, 1/45/286/1/176 at 0.33, 1/1/286/1/176 at 0.4 and 0.5 (= the run without the scan term). On every espresso instance whose root probe fires (`-t 60` trace screen: air04-0.1, co-100, irp, mushroom-best, neos-950242, nexp-150-20-8-5, nursesched-medium-hint03, supportcase6; plus neos-5104907-jarama) 0.4 keeps every incumbent; B&B 0.98-1.01, nodes 0.97-1.01. The dead runs pay more root-PADM wall (probe 0.25 -> 0.4): air04 2.3 -> 3.8 s, co-100 2.0 -> 3.0 s, nursesched-medium 2.5 -> 3.8 s, supportcase6 3.5 -> 5.5 s; jarama, mushroom and neos-950242 are unchanged (their probe binds below the fraction or the ceiling). The probe keeps a 10 s ceiling. nw04's gap cost is accepted (measured_negatives.md).
-
-A per-iteration floor instead of the scan term, max(factor work, iterations x 0.5 x nnz(A)), overcharges ordinary blocks (sprint02's 211k-nonzero 1st block: 5.75e8 charged against 3.4e8 wall-equivalent); see measured_negatives.md and "PADM work measure" below.
-
-## Flat nominal charge per node-PADM run: dead end
-
-A flat nominal charge per node-PADM run is badly wrong: real node-PADM runs cost ~5e-4 s, so charging 1 s each drained the 15 s pool after a handful of runs (6 runs instead of 10) and changed the search far more than the nondeterminism it was meant to remove. ticks_used() is measured, proportional to real cost, and reproducible.
-
-## Deterministic effort accounting rationale
-
-In wall mode node-heuristic admission is driven by the wall clock, which makes the whole solve irreproducible: how often a heuristic gets to run depends on machine speed, each run can change the incumbent, and the tree diverges from there. Measured: with ASLR disabled, a pinned CPU and an idle machine, 2AP05-1 still explored 2-3 distinct trees; disabling the node PADM heuristic made it bit-reproducible.
-
-In deterministic mode the same budgets are driven by cumulative simplex WORK -- HighsCallbackOutput::synthetic_ticks, i.e. HFactor's count_pivot*20 + count_entry*10 -- converted to second-equivalents so every existing constant keeps its meaning. Work, not iteration count, because per-iteration cost varies hugely with model size. Measured over 8 instances spanning 100..1800 rows:
-
-    LP iterations/s   max/min 39.5x   (CV 0.65)
-    synthetic ticks/s max/min  3.0x   (CV 0.40)
-
-so ticks track wall time about 13x better. The residual 3x is a documented tolerance, not exactness: a budget calibrated to T seconds is T within roughly that factor across model classes.
-
-With the independent engine as the simplex solver (the default, `bilevel_simplex_solver=beers-lp`; `bilevel_simplex_solver=highs` selects the built-in HiGHS simplex instead) the pair-tree node LPs are solved by the own engine (`beers_lp.md`), which adds its own work to the same clock in native tick units. Over 13 recorded node-LP traces the engine's charge is 0.46-2.43 of native's ticks on the same records. Native's tick counts only update (eta) work and hyper-sparse reach, so it is no exact work measure either: over those traces native ticks per native second range 18x (cap6000 3.6e7/s .. OR30 6.6e8/s). A charge of iterations x native ticks per iteration of the adapter's own native solves measured 0.03-1.3 and left node PADM unclamped on neos-1337307_0_100.
-
-**Wall calibration of the engine's charge.** On the same tree and box the clamped charge ran 1.03-2.41x native's ticks per wall second on the λ-probe's 13 cells (median 1.70; 0.70 pg5_34_50_50 .. 3.86 h80x6320d, whose tick floor bound on 99 % of its charges, 17.6 cap6000 whose native node LPs run at 1.1e7 ticks/s): the work units match native's ticks per iteration, but the engine runs those iterations 1.3-2.1x faster. The charge is scaled by the constant `kBeersLpTickScale` (0.59 = 1 / 1.70, `lp_iface/BeersLpEditLog.h`) after the clamp, so one engine tick costs about the wall of one native tick on the median tree (OR and general30 cells 0.95-1.06x after the scale). The residual per-family spread is native's: no deterministic engine counter (the work-unit parts, PRICE entries, BFRT flips, refactor fill, solves, iterations, m x iterations, (m + n) x solves, subsets of up to four) predicts native's per-cell rate (leave-one-out 6.1x over 28 cells), so the factor is one constant. Native routes are unchanged by construction (engine off: identical trees). The λ-cleanup lane's charge (same work units, no clamp) stays unscaled: against the cleanup lane switched off on the same binary its rate is 0.72-1.01x native's on the OR30x100 / sento1 / OR30x250 / nursesched trees and 1.27-1.70x on cmflsp50 / air05-0.5 / co-100 (geomean 1.03 over 10 cells), because there the work units cover only 0.26-0.52 of native's ticks per iteration, which cancels the lane's 2.8-3.4x per-iteration speed; the scale would move six of the ten cells to 0.4-0.6x.
-
-**Tick-clock floor and cap.** The engine charge has no floor: a floor of 0.7 x the adapter's native ticks per iteration held h80x6320d at 2.29x native's ticks per wall second (1.14x without it; panel B&B 0.999 over 20 cells, trees identical on 19). Nor has it a cap: the charge is the engine's iteration work times `kBeersLpTickScale` (0.59) and nothing else (`BeersLpRoute::chargeWork`). Without a cap co-100 / supportcase6 run 1.85x / 3.39x native's ticks per wall second, and dropping the cap was neutral in B&B (0.997, no tick budget binds on those trees; measured_negatives.md, "Engine tick clock: no clamp, a native PRICE term, a charged cleanup lane"). cap6000-0.9 runs at 12x: its native node LPs take 206 us per LP at 1.41 iterations per LP, per-call overhead that native's clock does not count, and its PRICE / CHUZC / CHUZR entries (`cumulativeScanWork`, 10127 per iteration) cover about 16 s of native's 194 s node-LP wall at PADM's 1.23 ns per entry; adding them to the native clock at PADM's weight 0.25 would bring cap6000 only to 4.2x and lower every other cell's engine / native rate (geomean 0.996 -> 0.868 over 28 cells, OFF arm's ticks 2.6x on cap6000 itself), so the native clock does not count them. The λ-cleanup lane's charge counts iteration classes only, unscaled; charging its flip / other / install solves with the scale would move it to 0.81x.
-
-A wall-calibrated engine model and a separate gate clock for the probe's gates measured negative / neutral; see [measured negatives](measured_negatives.md#wall-calibrated-work-clock-for-the-heuristics).
-
-# Auxiliary-LP stops and budget sizing
-
-An auxiliary LP (the greedy completion, DVS, the polish, strategy cuts, the
-user dual completion: everything `make_aux_lp` builds) is an LP on its own solver
-object, and it stops as follows:
-
-- every `LpSolveRequest` limit is relative to that solve (the solver object
-  offsets `time_limit` by the instance's run clock and restores it), so a
-  persistent auxiliary LP cannot turn one solve's cap into a budget over all
-  its solves;
-- under `BEERS_DETERMINISTIC` each polish solve stops on work
-  (`work_deadline` = the polish LP's current `effort()` + max(1, the
-  fire's remaining effort x `BEERS_TICKS_PER_SEC`)), not on a simplex
-  callback;
-- one wall deadline per FIRE (`BilevelRounding::run`'s `wall_left`, from
-  `HeuristicBudget::wall_left`) is shared by all the polish's solves; it is
-  the `-t` wall left, with no relative net in either mode;
-- `build_polish()` clears its bookkeeping before a rebuild;
-- the no-point DVS cap is a fixed 30 per call, under the heuristic ledger's
-  no-point account.
-
-## Contract
-
-Under `BEERS_DETERMINISTIC` an auxiliary LP that can run into its budget stops
-on WORK, its backend's `effort()` against a per-solve stop.  Its wall limit
-is only a safety net, and every site clamps that net to the `-t` wall left
-(`HeuristicBudget::wall_left`).  The nets are NOT uniform; the relative
-parts (a factor x cap) apply in wall mode only, and in deterministic mode
-those sites stop on the `-t` wall left:
-
-| Site | Wall net |
-|---|---|
-| DVS (`dvs_budget_mode`, `DualVertexSearch::run_lp`) | per call: min(`-t` left, max(1, kHeurWallFactor x cap) + 0.05 s) |
-| user dual completion (`user_complete_duals`) | per solve: the `-t` deadline left; in wall mode min(`-t` left, the budget) |
-| user follower response (`user_follower_response`) | per call: the `-t` wall left; in wall mode min(`-t` left, the cap) |
-| PADM (`padm_run_root`) | max(1, `-t` left): the `-t` deadline only, floored at 1 s, no factor x cap; in deterministic mode every LP block solve is tick-clamped at 1x the remaining budget (see "Root-PADM work budget") |
-| node PADM (`padm_run_node`) | per run: the `-t` deadline only; in deterministic mode every LP block solve is tick-clamped at 1x the run's remaining budget (the ledger's grant), with or without an incumbent; see "Node-PADM work budget" |
-| PADM lane (`padm_run_lane`; default on at `-j` >= 2, `bilevel_padm_lanes=on`) | min(max(1, `-t` left), max(1, kLaneWallFactor x time_cap) - time spent since the lane's t0); kLaneWallFactor = 2 (`padm_driver.h`) |
-| greedy follower LP (`BilevelGreedy::solve_time_limit`) | the `-t` deadline only (no factor x cap) |
-| rounding polish (`BilevelRounding::run`) | per FIRE: the `-t` wall left, shared by its solves (no factor x cap) |
-| LP presolve of an auxiliary LP | none needed: the presolve's work is counted and stops on the request's work stop (`Highs::setPresolveWorkLimit`); the site's net above still applies |
-
-`kHeurWallFactor` is 5 (`root_primal.hpp`).  A wall-stopped polish ends at
-different points from run to run: neos-933966_0_100's first polish ended at
-8,282 or 8,368 iterations.
-
-`Highs::time_limit` is read against the instance's CUMULATIVE run clock.
-Every model that persists across solves must offset it by `getRunTime()`;
-an absolute cap makes one fire's cap a budget over all fires together.  The
-solver object does this offset for every request.
-
-## Size effort budgets from deterministic quantities only
-
-`HeuristicBudget::bnb_time_limit` is `-t` minus the WALL preparation time
-(`set_heuristic_time_budget`), so any budget sized from it moves with machine
-load in its last digits.  That is invisible until a heuristic runs to the
-cap: then the stop tick of its last LP moves with it.  mine-90-10_50_50 at
-`-j 1 -t 60` showed exactly that in the no-point DVS fallback (lp_iters
-82,068-82,084, `result=time-nofeas`); the wall safety net never bound.
-`dvs_nopoint_cap()` is a constant (30), not a share of the time limit, and
-`beers_dvs_nopoint_repro` repeats that run three times.
-
-Still sized from `bnb_time_limit` (effort budgets that can carry load-dependent
-digits when they bind exactly; wall mode only, since deterministic mode
-keeps `bnb_time_limit` nominal and charges the ledger in work):
-
-- `bnb_time_left()`, and so every `heur_budget()` clamp near the end of the
-  effort budget;
-- the greedy completion's uncapped budget.
-
-The heuristic ledger's accounts are sized from W, not from
-`bnb_time_limit`. In wall mode the ledger is charged the engines' wall seconds against W in effort
-seconds, so its decisions carry their wall time there.
+A budget is sized from deterministic quantities: W, the ledger's
+constants, fixed caps. `HeuristicBudget::bnb_time_limit` is `-t` under
+work budgets; in wall mode it is `-t` minus the wall preparation time
+(`set_budget_after_preparation`), so a budget sized from it carries
+load-dependent digits, visible where a heuristic runs to the cap and the
+stop of its last LP moves with them. Sized from it in wall mode:
+`bnb_time_left()` (every `heur_budget()` clamp near the end of the effort
+budget) and the greedy completion's uncapped budget. The no-point DVS cap
+is a constant (30), not a share of the time limit; a cap sized from the
+wall preparation time makes mine-90-10_50_50's no-point DVS stop its last
+LP at a load-dependent iteration (`beers_dvs_nopoint_repro`).
 
 A budget is sized against one clock. When the clock changes, a cap keeps
 its meaning only if it is rescaled by what the change does to the work it
-caps, measured once, as one constant: never per instance, never to rescue
-one cell. The pool study of the auxiliary-LP clock did that
-("Auxiliary-LP clock" below). Census of the root heuristics, 326 campaign cells, seed 0,
-without and with the auxiliary-LP clock:
+caps, measured once, as one constant, never per instance. One cap is
+rescaled this way for the auxiliary-LP clock, the polish's: 5 x 1.086
+effort seconds ([heuristics.md](heuristics.md), "The polish cap on the
+honest clock"). No other budget's decision depends on the clock; node
+PADM is charged in PADM's own measure, which the auxiliary-LP clock does
+not touch; one
+global factor on all budgets measures worse
+([measured_negatives.md](measured_negatives.md#pools-on-the-honest-auxiliary-lp-clock-what-was-measured-and-not-kept)).
 
-| what the auxiliary-LP clock adds | where it binds a decision | booked with / without the clock, median per run |
-|---|---|---|
-| scans on the polish LP (presolve off) | the polish cap: air04_0_100 and irp_0_100 cut at 5.0 work-s (4.61 / 4.64 without the clock) | polish 1.086 (189 runs, p10 1.038, p90 1.150) |
-| presolve on the follower LP | nowhere: the completion is uncapped and the root budget was read only between engines | completion 8.0 (171 runs) |
-| scans on DVS's LPs | bmilplib_360_3's DVS walk (DVS's own work model, see "Known remaining wall stops") | DVS 1.146 (190 runs) |
+A polish at its 5 effort-s cap takes 1.8-5.6 s of wall across eilA101-2,
+nw04-0.5, tbfp-network, s250r10 and square41.
 
-So the polish cap is 5 x 1.086 effort seconds
-(`HeuristicOptions::LedgerLimits::polish_cap`), and nothing else moved: the
-root chain's budget decided no root differently on any of the 326 cells,
-and node PADM is charged in PADM's own measure, which the auxiliary-LP clock
-does not touch (air05-0.5 and air03-0.1 node PADM runs identical on 10 of
-10 paired runs). One global factor on all the budgets (the median 1.150
-over every auxiliary run, or 8.1 over the runs that presolve) was measured
-and rejected: it hands the polish more than the clock takes (nw04-0.1's
-polish then runs to an unused 38489 on 5 of 5 seeds, root heuristics 15.0
--> 17.0 s) and moves budgets whose decisions the clock never moved.
+### PADM's hard wall stop
 
-## The polish stops on work, not on wall seconds
+PADM's wall limit is a hard stop, checked whether or not a work budget is
+set (`DefaultTerminator::terminate`, `beers/padm/padm_heuristic.h`): it is
+the deadline of the solve the heuristic runs inside. Disabling it under a
+work budget would let PADM run unbounded in wall time wherever the
+calibration is optimistic: the run overshoots the caller's `-t`, or hands
+a block solve a time limit of about 0, which aborts at iteration 0
+(`PadmReformulation` returns `TIME_LIMIT` on such an input). The stop is
+truncate-only: it only shortens a budget, so runs stay repeatable wherever
+it does not bite.
 
-A polish that runs into its cap stops after cap x `BEERS_TICKS_PER_SEC`
-ticks (a cap of 5 effort seconds = 1.05e9 ticks at the defaults), not after
-a number of wall seconds.  Ticks match wall seconds only on the machine
-that calibrated `BEERS_TICKS_PER_SEC`, and per model class only within the
-~3x tolerance above, so the polish's wall time and iteration count differ
-from a wall stop wherever it reaches its cap.  Measured on a development
-machine (loaded; `-t 120`, root polish, a 5 s cap):
+## PADM work measure
 
-| Instance | Wall stop | Tick stop |
-|---|---|---|
-| eilA101-2_0_100 | 5.13 s | 1.79 s, 1,151 iterations |
-| nw04-0.500000 | 5.15 s | 2.0 s, 1,812 iterations |
-| tbfp-network_0_100 | 5.15 s | 3.1 s, 4,682 iterations |
-| s250r10_0_100 | 5.6 s | 3.1 s, 16,944 iterations |
-| square41_0_100 | 6.0-6.7 s | 5.6 s, 405 iterations |
-| neos-933966_0_100 | 5.07 s (8,282-8,368 it.) + alt 0.05 s (0 it.) | 5.97 s (9,030 it.) + alt 4.04 s (9,379 it.) |
+Every LP block solve of PADM, root and node, is charged ONE quantity, by
+the per-solve clamp callback and by `PadmReformulation::synthetic_ticks()`
+(the run budgets) alike (`BeersObjectLp::blockWorkOf`, the
+`BeersLpWorkClock::kBlock` clock of a block LP):
 
-No status, incumbent or bound changed on these runs; neos-933966's alt
-polish runs at all only because each solve's limits are relative to that
-solve.
+    work = update + build / 64 + 0.25 x scan
+           + 26 x presolve units + 0.73 x postsolve units
 
-One incumbent is lost on the reference machine (Linux x86-64, a lungo
-campaign run, `-t 300`): nursesched-medium-hint03_0_100.  The wall-stopped
-root polish (4.7 s) found 43609.13 in both runs of the wall-stop build and
-in an older studies run; the tick-stopped polish ends earlier on that
-machine and finds nothing, so the time-limit incumbent is 44254.53.  The
-dual bound is 43317 in both arms.  That is the price of a deterministic
-polish: a wall-stopped result depends on how much LP work fits into 5 wall
-seconds on the machine at hand.
+`update` is the synthetic ticks (with the engine's charge where the engine
+answered the block, `bilevel_node_lp_padm_blocks`); the other terms
+follow. A continuous linear block is an LP on its own solver object
+(`make_lp_from`); a MIP block is a raw `Highs` model charged
+`mip_solve_work`. The clamp stops within one iteration (or one
+refactorization) of its cap; on a block the engine answered it can pass
+the cap by up to one engine iteration's charge (`engine_max_step`).
+`BEERS_PADM_SUBSOLVE_TRACE` prints one `[padm-sub]` line per LP block
+solve with every term, the clamp and the time limit.
 
-## Known remaining wall stops
+### PADM block solves: PRICE/CHUZC/CHUZR scan work
 
-In wall mode (`BEERS_DETERMINISTIC=0`) a DVS call whose work model
-underestimates its LPs by more than `kHeurWallFactor` still ends on the
-wall net, max(1, 5 x cap) + 0.05 s (archived `-t 300` logs:
-`DVS (no point)` 150.05 s on neos-5049753-cuanza_50_50, i.e. exactly
-5 x 30 + 0.05), and is load-dependent there by construction.  In
-deterministic mode, the default, that net is not applied
-(`dvs_budget_mode`): a DVS call stops on its work model's cap or on the
-`-t` deadline only, and CLNS checks only the `-t` deadline
-(`complementarityLns`).  A mis-rated work model therefore overruns its cap
-in wall time without bound: a 434 campaign (`-t 300`, one thread) shows
-`DVS (no point)` running 217 s on kasavu_50_50, 187 s on cuanza_50_50 and
-141 s on cygnet_50_50 against a 30 effort-s cap.
+Native ticks count factor solves only; PRICE and CHUZC are free, so
+without a scan term a wide block is almost uncharged (nw04-0.100000's 1st
+block, 37 rows by 87482 columns, books 2950 ticks per primal iteration
+against 1.65 ms of wall). HEkk keeps a third monotone counter,
+`cumulative_scan_work_` (`Highs::cumulativeScanWork()`), of the matrix and
+vector entries the simplex kernels visit (PRICE, `HEkk::priceScanWork`;
+CHUZR, CHUZC and the updates of the dual and primal simplex), charged once
+per kernel call from counts the call already holds (no timer, no
+per-entry increment).
 
-The root Completion is uncapped (bounded by the wall deadline and the
-effort left): a cap bounds it but costs square47, jarama and supportcase12
-their only incumbent on every seed (root greedy completion study,
-re-measured under the auxiliary-LP clock).
+The counter feeds no reinversion decision, so plain HiGHS behaves bitwise
+as without it. The block measure weighs it by `kPolicyTicksPerScanEntry` =
+0.25.
 
-Work an auxiliary LP does not count runs outside every tick clamp. With
-HEkk's synthetic ticks alone, square47_0_100's root greedy completion (one
-follower LP that presolve reduces to empty) books 0 iterations and 0 ticks
-for 17-33 s of wall at `-t 300` (completion-budget census). The
-auxiliary-LP clock counts presolve, postsolve, scans and model loads on the
-auxiliary LPs ("Auxiliary-LP clock" below), and PADM's block measure counts
-its block presolves. Still uncounted: the per-iteration simplex overhead
-the ticks miss on some LPs (neos-5049753-cuanza's follower LP books 1.1e8 work
-units per wall second with the scan term, a third of the census median).
+### PADM block presolve and postsolve
 
-DVS prices its LPs with its own fitted model (`dual_vertex_search.cpp`:
-kTick x the LP's effort + per-solve size + iterations x rows + presolved
-size), fitted against ticks only. The effort also carries the scans, which
-the fit's per-solve and per-iteration terms had absorbed: with them DVS
-books a median 1.108x the tick-only work per call (191 root DVS calls), so
-kTick is 0.23 rather than the tick-only fit's 0.26 ("Auxiliary-LP clock",
-"DVS tick weight"). DVS's own model loads stay outside its work
-model (its fit was a wall fit of whole calls, builds included).
+A block's cold first solve presolves (nw04-0.1's 1st block spends 0.46 s
+of its 0.96 s there). The block measure adds `kPolicyTicksPerPresolveWork`
+= 26 per presolve unit and `kPolicyTicksPerPostsolveWork` = 0.73 per
+postsolve unit (the auxiliary-LP clock's units, priced at the policy
+rate), and a clamped block hands its presolve the clamp as a presolve work
+limit (`Highs::setPresolveWorkLimit`, reset on disarm).
 
-# Node-PADM work budget inside block solves
+### The INVERT term
 
-## The case
+HEkk keeps the factorization work apart, `cumulative_build_synthetic_tick_`
+(the sum of `HFactor::build_synthetic_tick`); the tick counter itself does
+not include it. The block measure adds it divided by
+`kBuildTicksPerPolicyTick` = 64: eight node-PADM instances with measurable
+INVERT time book 0.7-2.0e10 build ticks per second of INVERT, against the
+policy rate of 2.1e8. Ordinary runs have about equal build and update
+ticks (HiGHS reinverts when the two balance), so the term adds about 1.5 %
+to their work; a solve stuck in a refactorization loop is charged its
+INVERT at about the policy rate.
 
-With two λ-cleanup LP settings that move the tree (a simplex-variant choice
-and a path basis, both measured and not kept), neos-1337307_0_100 at
-`-t 300 -j 1 -r lp-lp` drops from 9494 to 202 nodes without the clamp
-below: 287.8 s of node heuristics in two node-PADM runs. The settings only
-move the tree to a node where node PADM is expensive; the budget has to
-stop those runs.
+### Node-PADM work budget inside block solves
 
-## Why the budget alone misses it
+Node PADM's budget is the heuristic ledger's grant, converted to work
+units. Three things together make a budget alone miss an expensive run:
 
-Three things together:
+1. Under work budgets node PADM's wall limit is the global deadline.
+2. The terminator (`DefaultTerminator`) reads the run's work budget only
+   between ADM block solves, so without a per-solve clamp one solve can
+   run until the deadline.
+3. The update ticks miss INVERT: neos-1337307_0_100's node-PADM 1st block
+   is a primal simplex that refactorizes every ~3.4 iterations
+   (`kRebuildReasonPossiblySingularBasis`); one such solve spends about
+   half its wall in INVERT and its update ticks cover a few percent of
+   its wall.
 
-1. In deterministic mode node PADM's wall limit is the global deadline.
-2. The terminator (`DefaultTerminator`) checks the run's tick budget only
-   between ADM block solves.  Without a per-solve tick clamp
-   (`clamp_every_solve`) a single solve can run until the deadline.
-3. HEkk synthetic ticks count FTRAN/BTRAN/DSE updates only. The expensive
-   1st-block solve was a primal simplex that refactorized every ~3.4
-   iterations (`kRebuildReasonPossiblySingularBasis` caused 102468 of the
-   run's 102654 primal PADM rebuilds). On a development machine it ran 296k iterations in 86 s, 42 s of it in
-   INVERT. That solve produced 4.0e8 ticks, i.e. 2 s of policy work, and
-   7.6e11 HFactor build ticks that the update ticks do not count. On a
-   48-core machine the second run took 164 s and was charged 3.3 s. Its
-   14.7 s tick budget would have lasted about 750 s, so the per-solve
-   clamp alone does not fix the case.
+So under work budgets node PADM clamps every LP block solve
+(`clamp_every_solve`) at 1x the run's remaining budget, for every block
+type, with or without an incumbent, and the measure counts INVERT. A run
+without a point draws the ledger's no-point account, which bounds such
+runs together. A safety factor above 1 buys nothing for a normal solve: no
+node-PADM block solve uses more than 0.066 of its run's remaining budget,
+so a factor 5 sits about 75x above any normal solve, and on the
+pathological solve it lets the solve run 5x its budget. A MIP 1st block
+(`-r mip-lp` with integer leader columns, or the exact strong-duality rows)
+is clamped through the block MIP's LP iteration limit
+([heuristics.md](heuristics.md), "PADM with MIP blocks"). Wall mode has no
+tick clamp: the run's wall limit is its budget.
 
-## The clamp and the INVERT term
+### Root-PADM work budget inside block solves
 
-- HEkk keeps a separate `cumulative_build_synthetic_tick_` (the sum of
-  `HFactor::build_synthetic_tick` over factorizations). PADM's work measure
-  (`PadmReformulation::synthetic_ticks()`, and the per-solve clamp of
-  `PadmBlock::solve`) adds it divided by `kBuildTicksPerPolicyTick = 64`.
-  The HEkk tick counter itself does not include it.
-- In deterministic mode node PADM tick-clamps every LP block solve
-  (`clamp_every_solve`) at the run's remaining budget (factor 1) for every
-  block type, with or without an incumbent: a run without a point draws
-  the heuristic ledger's no-point account, which bounds such runs
-  together.  A safety factor for runs without an incumbent (the point is
-  worth finishing, and a hard PADM LP does not mean the tree's LPs are
-  hard: on neos-1337307 the node LPs were normal while the PADM 1st block
-  spent 42 s of 86 s refactorizing in a possibly-singular-basis loop) costs
-  a MIP 1st block (`-r mip-lp` with integer leader columns, or the exact
-  strong-duality rows) five budgets per run, since a MIP block solve
-  reaches any budget it is given ([heuristics.md](heuristics.md), "PADM
-  with MIP blocks").
-- PADM's block models persist across solves and node-PADM runs, so each
-  solve's `time_limit` is offset by the run clock (`getRunTime()`,
-  "Auxiliary-LP stops" above).  Without the offset, once a model's block
-  solves add up to the per-call budget, every later solve is refused near
-  iteration 0 (measured: node-PADM runs ending `limit=wall` after
-  0.03-0.08 s).
-- Wall mode (`BEERS_DETERMINISTIC=0`): wall time limit = the run budget, no
-  tick clamp. The root lanes and the serial root runs clamp at factor 1 in
-  deterministic mode too (see "Root-PADM work budget").
+Under work budgets `padm_run_root` sets `clamp_every_solve` too: every LP
+block solve of padm-root, padm-alt and their stall rescues is clamped at
+1x the run's remaining budget, as on the lanes. A solve that finishes
+inside the budget finishes exactly as without the clamp; only a solve that
+crosses the budget is cut, and that run is over budget anyway. The
+serial root path otherwise has only the `-t` deadline as its wall limit,
+and the terminator reads the budget only between solves: a 1st-block
+re-solve at extreme penalty costs (7e6-2e10) can stay in a
+possibly-singular-basis refactorization loop, one refactorization per 2.3
+pivots, for the rest of the time limit. In such a solve INVERT is charged
+at about the policy rate; the rest of each rebuild and the failed
+iterations are what the measure misses (0.58 of the wall), which the
+clamp bounds without a per-rebuild charge
+([measured_negatives.md](measured_negatives.md#root-padm-clamp-a-2x-safety-factor-a-per-rebuild-charge)).
+A stalled run stops when its iterate ignores three penalty updates
+([heuristics.md](heuristics.md), "PADM penalty stall"), and PADM (alt)
+starts from the main run's state after its first ADM iteration
+([heuristics.md](heuristics.md), "PADM (alt) warm start"); both read the
+iterate and a fixed iteration count, never a clock.
 
-The conversion 64 is measured. The eight node-PADM instances with measurable
-INVERT time (OR10x250-0.50_1, air03-0.1, h80x6320d, l152lav-0.5,
-mod010-0.5, nw04-0.1, pb6, neos-1337307; Apple M-series) gave 0.7-2.0e10
-build ticks per second of INVERT time. `det_ticks_per_sec()` is 2.1e8
-policy ticks per second. So 64 charges the neos solve 57 policy-seconds for
-86 s of wall. Ordinary runs have about equal build and update ticks (HiGHS
-reinverts when the two balance), so the factor adds ~1.5% to their
-measured work.
+The root progress probe, which aborts a root run that has closed no ADM
+alternation, is a budget fraction ([heuristics.md](heuristics.md), "PADM
+root stopping rule (measured)").
 
-Factor 1 against a safety factor 5, measured: over every node-PADM block
-solve in the ten-instance A/B below (`-t 120`), no single solve used more
-than 0.066 of the run's remaining budget (h80x6320d; most stay below
-0.007), so a factor 5 sits about 75x above any normal solve.  On the case
-above with a node pool of 5 % of the B&B time limit, so that the
-pathological run happens (`-t 300`), the 1x clamp stopped that solve after
-13.8 s of wall and the 5x clamp after 76.5 s (charged 43 s, 4.97x its
-budget); without a per-solve clamp it ran to the deadline.
+### Partial minimum without the confirming alternation
 
-## Measured
-
-Without -> with the clamp and the INVERT term:
-
-- **The case above** (Mac, `-t 300`, a node pool of 2 % of the limit).
-  Node PADM ran once, charged 6.3 s of work in 8.9 s of wall, with no clamp
-  hit. The counted INVERT work exhausted the node pool, so the pathological
-  second run never started. B&B reached 18354 nodes (202 without).
-- **ctest `beers_node_padm_work_budget`** (`check_node_padm_budget.py
-  budget`) runs neos-1337307_0_100 with a tiny policy rate
-  (`BEERS_TICKS_PER_SEC`), with and without an incumbent.  Unclamped, the
-  first run used 4.0e7 ticks of a 1e6 budget with an incumbent (2.14e7
-  without one); with the clamp, 1.0006e6 in the run with an incumbent.  The test requires the clamp to
-  stop the first block solve within one simplex iteration or
-  refactorization of its cap, at 1x with or without an incumbent.
-- **`-t 120` A/B** (285b30db0a without, against with) on ten instances.
-  Every node-PADM run had an incumbent. The clamp fired on irp_0_100 (one
-  run) and neos-1337307_0_100 (one run at its full 6 s budget instead of 8
-  short runs).
-  - Incumbent events agree at identical node numbers on all ten instances.
-  - Final incumbents match except l152lav-0.5. There the run with the
-    clamp, slowed by trace output, missed the improvement at node 21317
-    before the deadline.
-  - Node counts differ only by deadline truncation.
-  - Root PADM on neos-1337307 ends at its tick limit. Trees that reach
-    INVERT-heavy PADM LPs change by design.
-
-- **ctest `beers_node_padm_load_independent`** (`check_node_padm_budget.py
-  load`) runs neos-1337307_0_100 with node PADM at every evaluated open
-  node and no incumbent before it (`bilevel_padm_node_frequency=1`,
-  `bilevel_dual_cleanup=off`, root and HiGHS heuristics off) at the default
-  rate twice, once with every core busy: the node-PADM runs, their work and
-  the tree must agree. Linux x86-64 does not reach the INVERT-heavy solve
-  in those 100 nodes, so there it is a plain reproducibility check.
-
-## Remaining gaps
-
-> **Internal relaxation.** `mip-lp` (`-r mip-lp`) here is internal and
-> experimental: it runs only with `BEERS_ALLOW_MIP_LP=1`
-> ([solver_options.md](solver_options.md#diagnostics-and-internal-transport)).
-> To repeat a run of it recorded in this file, set it.
-
-- Only PADM counts INVERT work. The other tick-stopped LPs (DVS, rounding
-  polish, greedy follower LPs, user dual completion, lambda-cleanup,
-  root-primal workers, the tree's own work clocks) do not add the term,
-  deliberately: adding it would move every one of their budgets, and none
-  has shown a refactorization-heavy solve. A temporary per-site instrument
-  measured it (build ticks / 64 against update ticks, per solve; 16
-  instances, `-t 60 -j 1 lp-lp`, Mac): the INVERT share of DVS, greedy,
-  rounding polish and the lambda-cleanup / SD-aggregation auxiliary LPs is
-  0.3-3% of their work, and no single solve reaches 0.13x. The tree LP's
-  share is 1.4-4.3% (ic97_potential 11%). Only PADM's 1st block on
-  neos-1337307_0_100 is heavy: 8 of 24 solves, up to 327x.
-- PRICE/CHUZC work: PADM counts it ("PADM block solves: PRICE/CHUZC/CHUZR
-  scan work" above; without it nw04-0.100000, 87k columns, books 1 s for 24
-  s of node-PADM wall at `-t 120`), and so does the auxiliary-LP clock
-  ("Auxiliary-LP clock" below); the node-LP route and the λ-cleanup lane
-  book the synthetic ticks only.
-- A MIP 1st block (`mip-lp` with certified integrality): its clamp is read
-  at the MIP solver's limit checks and binds inside the block's LPs as an
-  LP iteration limit ([heuristics.md](heuristics.md), "PADM with MIP
-  blocks").
-
-# Root-PADM work budget inside block solves
-
-## The case
-
-Without a per-solve clamp on the serial root path, neos-1337307_0_100 at
-`-t 300 -j 1 -r lp-lp`, seeds 1 and 2 (a 48-core machine): root PADM ran
-298 s of the 300 s and the log said `heuristic budget 15s spent (179.1s)`.
-The search never left the root. Seeds 0, 3 and 4 finish their block
-solves; seed 4 spends 7 s twice in the same loop.
-
-## Why the budget alone misses it
-
-Without a per-solve clamp the serial root path (padm-root, padm-alt) has
-the `-t` deadline as its wall limit in deterministic mode, and the
-terminator reads the tick budget only between block solves. After the fourth penalty update the 1st block's costs reach
-7e6-2e10. The primal re-solve then stays at objective
-2.0129192591e11 with 300-700 dual infeasibilities for the whole solve.
-
-Census counters in `HEkkPrimal` on seed 1:
-
-| phase | wall | counted work | work per wall second |
-|---|---|---|---|
-| INVERT, 188967 refactorizations | 180 s (60 %) | build/64 3.3e10 | 1.8e8 |
-| rest of rebuild | 61 s (21 %) | none | 0 |
-| iterate, 433221 pivots in 901090 calls | 56 s (19 %) | 0.25 x scan + update 3.2e9 | 5.7e7 |
-| whole solve | 297 s | 3.6e10 | 1.2e8 (0.58 x 2.1e8) |
-
-All but one of the 188968 rebuilds are `kRebuildReasonPossiblySingularBasis`,
-one refactorization per 2.3 pivots. This is the same loop that the
-node-PADM fix found on this instance.
-
-The work measure itself is not the problem. The solve was charged 178
-policy seconds, 12 times its budget. The INVERT term charges the
-refactorizations at about the policy rate. What is missed is the rebuild's
-other passes and the failed iterations: 0.58 of the wall overall. A clamp is
-enough. A per-rebuild charge would be a model of native overhead, which
-the tick calibration measured negative as a wall-fitted clock
-(measured_negatives.md).
-
-## The clamp
-
-In deterministic mode `padm_run_root` sets `clamp_every_solve`. Every LP
-block solve of padm-root, padm-alt and their stall rescues is tick-clamped
-at 1x the run's remaining budget, as on the lanes. A solve that finishes
-inside the budget finishes exactly as without the clamp. Only a solve that
-crosses the budget is cut, and that run is over budget anyway. A safety
-factor is not used: a run without a point draws the heuristic ledger's
-no-point account, which is already the generosity for such a run. A 2x
-screen on the same seeds stopped at 28-29 s of work (47-50 s of wall) with
-the same incumbent and the same 300 s gap as 1x. Wall mode has no tick
-clamp. A MIP 1st block is clamped through the MIP's LP iteration limit
-([heuristics.md](heuristics.md), "PADM with MIP blocks").
-
-## Measured
-
-Panel, `-t 300 -j 1`, seeds 0-4, paired without and with the clamp, 14
-cells (neos-1337307, cap6000-0.9, nursesched-medium, h80x6320d, pg5_34,
-OR30x100-0.50_5, sento1-50, nw04-0.1, square47, s250r10, opm2-z10-s4,
-neos-933966, supportcase6, co-100; node caps as in the campaign panels):
-
-- The clamp binds on 2 of 70 runs, neos-1337307 seeds 1 and 2. There root
-  PADM spends 15.0 s of work in 23.9 / 23.1 s of wall instead of 298 s. B&B
-  then runs 47043 / 28532 nodes, and the 300 s gap goes from 0.92 % to
-  0.862 / 0.874 %, with the same incumbent -201272.
-- On the other 68 runs the root PADM debug lines are identical. On 65 runs
-  the tree is identical (nodes, LP iterations, ticks, bounds). The
-  differences on square47, s250r10 and opm2 are deadline truncation of
-  time-limited runs. Controls B&B geomean 0.999. h80x6320d (1.007 on 5 of
-  5 seeds) and cap6000 (1.008) have identical trees. Builds with
-  `-falign-functions=64 -falign-loops=32` put them at 1.003 / 1.006,
-  against a same-binary floor of 0.998 / 1.006 (cap6000 seeds
-  0.991-1.027): code layout, not work.
-- On neos-1337307 seed 1, `-t 120`, one node, the root run ends within one
-  block-solve step of its tick limit (1.2593e9 of 1.2592e9); without the
-  clamp, root heuristics take 118.7 s of the 120 s.
-
-**The stall itself does not reach the clamp on this instance.** A PADM
-run stops when its iterate ignores three penalty updates (heuristics.md,
-"PADM penalty stall") instead of jumping to the maximum penalty, so the
-1st-block re-solve at costs 1.6e10 does not happen: neos-1337307_0_100
-seeds 1 and 2 spend 1.1 s of root PADM, not 15 work-s. The clamp is the
-bound for any other block solve that crosses the budget; ctest
-`beers_padm_root_work_budget` (`check_node_padm_budget.py root`) provokes it with a tiny policy rate (`BEERS_TICKS_PER_SEC=1000000`, progress
-probe disarmed) on neos-1337307_0_100 seed 1.  It also checks the stall
-stop, on neos-1337307_0_100 seed 1 with the standard backend, where the root
-run without a point stalls, and the alternate-seed run.  The alternate seed
-exists only where an aggregated row is appended, so those checks run on
-OR10x100-0.50_10.dat-50 at seed 3.
-
-**Every stalled run stops**, with or without a point, and PADM (alt)
-starts from the main run's state after its first ADM iteration, not from
-its end state (heuristics.md, "PADM (alt) warm start"). Both are deterministic: the stop reads the iterate, the record is
-taken at a fixed iteration count. The test's trigger is unchanged: the
-neos-1337307 seed-1 root runs hold no point when they stall.
-
-# Auxiliary-LP clock: presolve, postsolve and scans
-
-## What the synthetic ticks miss
-
-The auxiliary LPs (greedy completion, DVS, polish, strategy cuts, the user
-dual completion: everything `make_aux_lp` builds) are clamped and budgeted
-in their `effort()`.  HEkk's synthetic ticks count the FTRAN / BTRAN / DSE
-update work only. Census with the ticks alone (seed 0, `-t 300`, 3 jobs on
-one L3 group):
-
-| phase | booked by the ticks | wall where it mattered |
-|---|---|---|
-| LP presolve | 0 | square47 completion 17.8 s, square41 5.4 + 1.4 s, supportcase12 0.9 + 2.2 s, jarama 1.0 s |
-| postsolve | 0 | 0.02-0.15 s per solve |
-| PRICE / CHUZC / CHUZR | 0 | square47 / square41 follower LP without presolve: 7.6 / 10 s of 8.4 / 11 s |
-| simplex updates | ticks | 0.3-3.0 wall s per booked work-s over the census cells |
-| model load | 0 ("Model load" below) | 0.55-0.77 s (square41 / square47 polish) |
-
-## The clock
-
-- HiGHS counts presolve work (`Highs::cumulativePresolveWork`): per LP
-  presolve run the matrix edits (every link / unlink of an entry into
-  presolve's row and column structures, the loading included), the incoming
-  nonzeros and 4 per row and column. Postsolve
-  (`cumulativePostsolveWork`): the reductions undone, the 8-byte words of
-  reduction data read back and the nonzeros of the row-activity recompute.
-  Counted, never timed; no HiGHS decision reads them.
-- `BeersLpWorkClock::kAuxiliary` (`BeersObjectLp::setWorkClock`, set by `make_aux_lp`): `effort()` adds
-  0.36 ticks per scan entry (`Highs::cumulativeScanWork`, the counter PADM's scan term reads),
-  39 per presolve unit and 0.85 per postsolve unit
-  (`kAuxTicksPerScanEntry`, `kAuxTicksPerPresolveWork`,
-  `kAuxTicksPerPostsolveWork`). A request with a work stop hands the
-  presolve what is left of it (`Highs::setPresolveWorkLimit`); the
-  presolve stops at its next limit check past it, as the reduction limit
-  stops it, and the partially reduced LP then stops on work in the simplex.
-- Unmarked instances (the MIP's node-LP route, the λ-cleanup lane, the setup
-  LPs created elsewhere) keep the synthetic ticks: a PRICE term on the node
-  route moves every node budget ("Tick-clock floor and cap" above).
-- ctest `beers_aux_lp_work` (`TestAuxLpWork.cpp`): an LP that presolve
-  reduces to empty books its presolve and postsolve on a marked instance and
-  only its ticks on an unmarked one; a work limit inside the presolve stops
-  it (status work limit, a quarter of its edits done); without presolve the
-  scans are booked.
+The PADM loop declares a partial minimum without the confirming
+alternation once the 1st block's next costs equal its last ones
+([heuristics.md](heuristics.md), "Partial minimum without the confirming
+alternation"). The decision compares the 1st block's costs exactly, built
+from the 2nd block's point and the penalty, never a clock, so it is
+deterministic. The confirmation it counts without solving charges no
+work, so every budget the run reads is reached later or not at all.
 
 ## Calibration
 
-The method of the engine charge's wall calibration ("Wall calibration of
-the engine's charge" above): each new term is priced at the rate the auxiliary simplex
-ticks already book, the median over the census cells, 3.6e8 ticks per wall
-second (8 cells, 0.74e8-6.9e8; the policy conversion `BEERS_TICKS_PER_SEC`
-stays 2.1e8).
+The conversion constants are calibrated on the machine that measured
+them. A budget is a fixed amount of work, so on slower hardware it takes
+proportionally more wall clock -- a larger share of a wall-clock time
+limit than it is sized for. No per-budget wall cap exists: even a
+truncate-only one would change behaviour on the reference machine too.
+The wall caps on top of the work budgets are the global `-t` deadline and
+PADM's hard wall stop.
 
-- Presolve: 109 ns per unit, median of the 9 auxiliary presolves (0.71-1.97x
-  of it; 27 LP presolves of all kinds 0.38-1.79x). Without the 4 per row
-  and column the spread is 0.68-2.86x. The entries the row / column
-  accessors hand out were measured first and rejected: 0.05-96 ns per entry.
-  -> 3.6e8 x 109e-9 = 39.
-- Postsolve: 2.35 ns per unit (2.0-4.3 over 8 solves) -> 0.85.
-- Scans: square41 / square47's follower LP without presolve
-  (the follower presolve switched off): 0.95 / 1.09 ns per entry after the booked
-  ticks at the median rate -> 0.34 / 0.39, geometric mean 0.36 (PADM's 0.25
-  is priced at the policy rate). On the default runs the term adds 2-40 %.
+Each work term is priced so that one effort second is about one wall
+second of the work it counts, on the reference machine:
 
-## Effect
+| Constant (where) | Calibrated against |
+|---|---|
+| `BEERS_TICKS_PER_SEC` (`det_ticks_per_sec()`) | the policy rate: the nominal budgets' seconds in simplex ticks of the HEkk simplex |
+| `kIpxTicksPer*` (`IpxWrapper.h`) | least squares on the relative error of every IPX solve over 50 ms of 70 runs with `mip_lp_solver=ipm` (root LPs with crossover, recovery IPMs, analytic centres) at the policy rate; effort / wall median 0.99, p10-p90 0.79-1.27. Iteration counts alone do not track IPX: crossover's time goes into dense tableau rows on one instance and into LU solves on another, which the per-entry and per-flop counters see |
+| `kAuxTicksPer*` (`BeersObjectLp.h`) | the rate the auxiliary simplex ticks already book, 3.6e8 per wall second (median over the measured auxiliary LPs): presolve 109 ns per unit, postsolve 2.35 ns, scans 0.95-1.09 ns per entry (follower LPs without presolve), loads 41.45 ns per entry and 2.715 us per call (fit over 178 builds of at least 2 ms, predicted / wall median 1.01, p10-p90 0.82-1.09) |
+| `kPolicyTicksPerScanEntry` (`BeersObjectLp.h`) | the policy rate: the scan-bound nw04 block costs 0.26-0.28 and sprint02's 1st block 0.31 policy ticks per entry; over all blocks of seven instances the work / wall log-sd falls from 1.71 (factor only) to 0.91 and is flat for 0.25-0.5 |
+| `kPolicyTicksPerPresolveWork`, `kPolicyTicksPerPostsolveWork` | 126 ns per presolve unit over 68 presolving block solves, 3.5 ns per postsolve unit over 48, at the policy rate |
+| `kBuildTicksPerPolicyTick` | build ticks per second of INVERT time ("The INVERT term") |
+| `kTick` (`dual_vertex_search.cpp`) | "DVS tick weight" below |
+| `kMipTicksPerIteration*` (`det_effort.hpp`) | wall per LP iteration of PADM MIP block solves on ten instances ([heuristics.md](heuristics.md), "PADM with MIP blocks") |
+| `kBeersLpTickScale` (`BeersLpEditLog.h`) | native ticks per wall second on the same trees ([beers_lp.md](beers_lp.md), "4.8 Effort charge") |
 
-Panel, `-t 300 -j 1`, seeds 0-4, paired without -> with the clock,
-18 cells (90 pairs; 6 jobs on one L3 group):
+The tick-based measures hold within a tolerance per model class, not
+exactly: the ticks per wall second of the simplex span 3.0x over the unit
+choice's eight instances and 18x over the node-LP traces (cap6000
+3.6e7/s, OR30 6.6e8/s), since the ticks count update and hyper-sparse
+work only. A wall-calibrated work model in place of the ticks tracks wall
+better per instance but loses at seed-panel scale
+([measured_negatives.md](measured_negatives.md#wall-calibrated-work-clock-for-the-heuristics),
+[tick calibration](measured_negatives.md#tick-calibration-engine-work-model-and-padm-floor)).
 
-- No decision moved: the root Heuristics tables are identical on 89 of 90
-  runs (supportcase12 seed 3: CLNS skipped at the root deadline) and the
-  primal bound is equal on 90 of 90. Trees identical on all 65 control runs
-  (the 13 cells that leave the root), B&B geomean 0.9995; the 25 runs on the
-  five root-bound cells are deadline-truncated.
-- The completion's booked work tracks its wall: square47 0 -> 15.6
-  work-s (21.8-35.6 s of wall under the panel's load, 17.8 s in the census),
-  square41 0 -> 10.3 (8.3-12.6 s), cuanza 22-151 -> 37-193 work-s
-  (wall per work-s 1.42-3.20 -> 1.11-1.99), nursesched-medium 1.46-1.76 ->
-  0.69-0.76. jarama stays at 0.25-0.29 wall s per work-s: its follower LP's
-  simplex ticks run 3.5x the policy rate, which this change does not touch.
-- No other budget needed a new constant on these cells: the root chain's
-  budget was read only between engines, and on these cells the completion
-  either has no good-enough point or is the last engine that matters.
-- The pool study found the cap that did: the polish's. Over the 326 campaign cells the
-  scan term cut two root polishes at the 5 work-s cap (air04_0_100, its
-  root incumbent on 5 of 5 seeds; irp_0_100), so the cap is 5 x 1.086,
-  the polish's median ratio of work booked with / without the clock ("Size effort budgets from
-  deterministic quantities only" above).
+### DVS tick weight
 
-## Model load
+DVS's work model is a fit against the synthetic ticks; the scan term of
+the auxiliary-LP clock adds to every DVS LP's effort, which the model's
+per-solve and per-iteration terms had absorbed: over 191 root DVS calls
+the booking with the scans runs a median 1.108x the tick-only one (p10
+1.033, p90 1.150). `kTick` = 0.23 instead of the tick-only fit's 0.26
+centres it back (the all-call median of with-scans / tick-only is 1.00 at
+0.227). DVS's own model loads stay outside its work model, whose fit is a
+wall fit of whole calls, builds included.
 
-Every load into an auxiliary LP (`passModel` of a whole model, `addRows`,
-`addCols`, `clone`) books `kAuxTicksPerLoadEntry` = 15 ticks per
-nonzero, row and column handed over plus `kAuxTicksPerLoadCall` = 980 per
-call (`BeersObjectLp::noteLoad`, `loadWork()`). A load happens between
-solves, so no solve's own work changes; a budget sees it where its
-baseline predates the load:
+## Controls and tests
 
-- the polish (its first fire's baseline is 0, before the lazy build);
-- the root completion: `BilevelGreedy` builds the follower LP in its
-  constructor, the HPR and dual-selection LPs lazily in a run, all outside
-  the per-solve windows its tick count read; under a tick budget the first
-  `run()` books the follower LP's load and each lazy build its own
-  (`charge_build`);
-- strategy cuts (the Kelley loop's cut rows, read through `effort()`).
+| Control | What it sets |
+|---|---|
+| `BEERS_DETERMINISTIC` | `1` (default): work budgets at every thread count; `0`: wall budgets |
+| `BEERS_TICKS_PER_SEC` | the policy conversion of a nominal budget second into work units (2.1e8) |
+| `-j` / `threads` | the thread count; only a one-thread run under work budgets is deterministic (`Deterministic yes`) |
+| `--serial-tree` / `bilevel_parallel_tree=off` | the serial tree at `-j >= 2`; the parallel root phases still run |
+| `bilevel_parallel_root_probe`, `bilevel_root_lp_race`, `bilevel_padm_lanes` | the parallel root phases at `-j >= 2` (`off`: the probe runs serially, no race, no lanes) |
+| `-t` / `time_limit` | the global hard wall deadline, the one wall stop under work budgets |
+| `bilevel_follower_unboundedness_time_limit` | the follower recession check's budget: nominal work seconds under work budgets, wall seconds otherwise (the banner prints `nominal work s` or `s wall time`) |
+| `BEERS_DVS_TIME` | DVS's per-call cap in effort seconds (1.0), the ledger's DVS cap C; a test hook |
+| `BEERS_PADM_PROBE` | the root PADM probe fraction (0.4; `0` disarms) |
+| `BEERS_TEST_PADM_LANES_SEQUENTIAL` | test hook: the PADM lanes run one after the other at any `-j`, with their parallel budgets, so a one-thread run exercises them deterministically |
+| `BEERS_PADM_SUBSOLVE_TRACE` | one `[padm-sub]` line per PADM LP block solve ("PADM work measure") |
 
-DVS reads only its solve windows (left: its wall-fitted model covers whole
-calls), and the user dual completion's single build is outside its fixed
-admission charge.
+Their full rows are in [solver_options.md](solver_options.md). The ctest
+cases that guard this file's statements:
 
-**Census** (seed 0, a build with print-only lines; 32 cells
-on 3 CPUs plus 190 root-only DVS cells): wall of each auxiliary LP's build (the site's model copy
-plus the backend loads) against its size. Fitted on the 178 builds of at
-least 2 ms, relative-error weighted:
+| Case | What it checks |
+|---|---|
+| `beers_deterministic_backend` (`check_deterministic_backend.py`) | the core contract: four `-j 1` runs per relaxation (`lp-lp` with a binding work budget, `mip-lp`) give the same status, bounds, nodes, LP iterations, synthetic ticks, repair LPs and cuts, also with the sequential PADM lanes; `Threads`, `Deterministic` and the budget policy rows at `-j` 1, 2, 4 with `BEERS_DETERMINISTIC` unset, `0` and `1`; work budgets binding at `-j 2`; `-j 2` finds the `-j 1` optimum |
+| `beers_unit_solve_work`, `beers_work_report` | the booking of one LP, `copyFrom` keeping the target's account, a copied relaxation booking nothing; W > 0, the root's W no larger than the end's, W's joint part equal to `Synthetic ticks` at `-j 1`, two `-j 1` runs printing the same W, at `-j 2` master, others and retired adding up to W's tree parts |
+| `beers_heuristic_ledger_time_limits` | a solved tree does not depend on `-t` while no grant reaches the deadline clamp |
+| `beers_heuristic_nominal_budget` | nominal allowances do not depend on measured preparation time; INVERT work is counted apart from the update ticks |
+| `beers_aux_lp_work` | presolve, postsolve and scans booked on an auxiliary-clock instance and only ticks elsewhere; a work stop inside the presolve; scans booked without presolve |
+| `beers_rounding_budget_*` | the polish's per-call budgets: work stops, retry budget, deadline, invalid policy rates, wall mode |
+| `beers_unit_root_race` | with a grace of 0: a lane's win installs its basis, a dual that reaches its optimum after a lane's win keeps its answer |
+| `beers_user_heur_flooddet` | user certification in deterministic mode: the per-call certification limit |
+| `beers_dvs_nopoint_repro` | four runs of mine-90-10_50_50 at `-t 12` with `BEERS_DVS_TIME=0.005` give the same no-point DVS fingerprint (LP iterations, ticks, effort) while its last LP stops on work |
+| `beers_rootprimal_alive` | two runs of the root primal stack give the same fingerprint |
+| `beers_user_service_budget`, `beers_user_heur_det` | user services under work budgets: same admission and verdict counts on repeat, independent of load |
+| `beers_padm_work_measure`, `beers_padm_scan_work`, `beers_padm_work_wall` | PADM's one measure (every traced solve obeys the formula, callback and charge agree, an INVERT-bound solve occurs), a pricing-dominated solve charged and stopped by its scan work, wall mode without a clamp |
+| `beers_node_padm_work_budget`, `beers_node_padm_load_independent` | the node-PADM clamp at 1x with and without an incumbent at a tiny policy rate; two runs, one with every core busy, agree on every node-PADM run's work and the tree (on Linux x86-64 the run's 100 nodes do not reach the INVERT-heavy solve, so there it checks plain repeatability) |
+| `beers_padm_root_work_budget` | every root run ends within one block-solve step of its limit, the stall stop, the alternate seed, and the clamp at a tiny policy rate |
+| `LpIfaceIpxWorkBooked` (in `beers_unit_tests`) | a barrier solve books the same non-zero work in two runs |
 
-| term | fit | ticks at 3.6e8 per wall s |
-|---|---|---|
-| per nonzero, row and column loaded | 41.45 ns | 15 |
-| per load / addRows / addCols call | 2.715 us | 980 |
+## Known limits
 
-Predicted / wall median 1.01 (p10 0.82, p90 1.09, 0.35-1.50). The large
-builds are the completion's follower LP (one `addRows` / `addCols` per
-row and column: jarama 2.27 s, supportcase12 2.47 s, square47 1.78 s,
-cuanza 1.56 s, square41 1.03 s) and the polish (square47 1.01 s,
-supportcase12 0.64 s, square41 0.50 s, jarama 0.44 s; 6-15 % of the
-polish's solve wall where it solves). Per-call cost dominates the
-completion's builds (jarama 836k calls), entries the polish's.
+**`-j >= 2`.** Not deterministic (see the contract). W itself is
+schedule-dependent there: the root race's winner, and the other workers'
+work as of the last sync point. A worker other than the master is admitted
+by the ledger on the W of the last hand-over, which may be stale, and the
+order in which the workers' admissions and charges reach the ledger
+depends on the schedule. The `-V` split of W into master, others and
+retired is a readout consistency check: both sides come from the same
+tallies in one `solveWork()`, so it does not prove that no worker work is
+lost or counted twice, and whether others or retired is positive depends
+on the schedule (a worker can start after its tree closed or restarted).
 
-**Effect** (without -> with the load term, 9 cells x seeds 0-4, paired on
-CPUs 6-11): root Heuristics tables identical 45 of 45, primal bounds equal
-45 of 45, trees identical on all 20 control runs (nw04, air03, cap6000,
-nursesched-medium; B&B geomean 1.003). The completion's booked work rises
-by its load (square47 15.64 -> 18.34 work-s, jarama +4.1, supportcase12
-+4.9, cuanza +1.2-4.6, nw04 0.43 -> 0.89); census build wall per booked
-load work-s 0.53-0.71 (0.42-1.30 on cuanza, whose lazy builds vary by
-seed).
+**The global deadline.** Every work-budgeted run can be truncated by `-t`,
+and where it is depends on the machine and its load.
 
-## PADM block presolve and postsolve
+### Known remaining wall stops
 
-PADM's blocks are outside `make_aux_lp` (a continuous linear block is an
-LP on its own solver object from `make_lp_from` with `BeersLpWorkClock::kBlock`, a MIP block a raw `Highs`
-model); their measure
-is the block work (`BeersObjectLp::blockWorkOf`: update + build / 64 +
-0.25 x scan entries, priced at the policy rate), read by
-`synthetic_ticks()` (the root and node run budgets) and by the per-solve
-clamp. A block's cold first solve presolves: nw04-0.1's 1st block spends
-0.46 s of its 0.96 s in presolve; the clamped 2nd blocks of square47 /
-jarama / supportcase12 / square41 spend 3.3 / 1.7 / 2.5 / 1.5 s there. The
-block work adds 26 policy ticks per presolve unit and 0.73 per postsolve unit
-(`kPolicyTicksPerPresolveWork`, `kPolicyTicksPerPostsolveWork`; the auxiliary-LP
-clock's units), and a clamped block hands its presolve the clamp as a presolve
-work limit (`Highs::setPresolveWorkLimit`, reset on disarm). Census: the
-68 presolving PADM block solves (all cold first solves) cost 126 ns per
-presolve unit (p10 85, p90 226) and 3.5 ns per postsolve unit (48 solves;
-p10 2.6, p90 5.4), i.e. 26 and 0.73 at 2.1e8.
-The node-LP route is untouched.
+In wall mode a DVS call whose work model underestimates its LPs by more
+than `kHeurWallFactor` ends on the wall net, max(1, 5 x cap) + 0.05 s
+(`DVS (no point)` ends at 150.05 s = 5 x 30 + 0.05 on
+neos-5049753-cuanza_50_50), and is load-dependent there by construction.
+Under work budgets that net is not applied: a DVS call stops on its work
+model's cap or on the `-t` deadline, and CLNS checks only the `-t`
+deadline. A mis-rated work model therefore overruns its cap in wall time
+without bound: `DVS (no point)` runs 141-217 s of wall against its 30
+effort-s cap on kasavu_50_50, cuanza_50_50 and cygnet_50_50 at `-t 300`.
 
-**Effect** (without -> with the presolve and postsolve terms, 12 root-PADM
-cells x seeds 0-4, `-t 300`, campaign node caps): trees identical 60 of 60, PADM rows and
-primal bounds identical 60 of 60, B&B geomean 0.998; root PADM work moves
-by the presolves only (nw04 15.27 -> 15.53 work-s in 12.2-12.5 s of
-wall). On the five root-bound cells (root only, seeds 0-4): Heuristics
-tables and primal bounds identical 25 of 25; root PADM ends at its
-10 work-s in less wall, because the clamped 2nd block's presolve stops
-on work (square47 11.2-14.0 -> 8.9-11.2 s, square41 6.8-9.0 -> 6.2-8.0 s,
-supportcase12 19.2-21.0 -> 18.0-18.6 s, jarama 17.6-46.4 -> 16.5-39.9 s).
-jarama stays outside 2x (1.6-4.0 wall s per work-s): its block simplex
-books HEkk ticks below the policy rate, the per-iteration overhead listed
-under "Known remaining wall stops".
+The root completion is uncapped (bounded by the wall deadline and the
+effort left): a cap costs square47, jarama and supportcase12 their only
+incumbent on every seed.
 
-## DVS tick weight
+### Work no clock counts
 
-DVS's work model was fitted against the synthetic ticks. The scan term
-the auxiliary-LP clock adds to every auxiliary LP's effort double-counts inside it: over
-191 root DVS calls the booking with the scans runs a median 1.108x the
-tick-only one (p10 1.033, p90 1.150). `kTick` = 0.23 instead of the
-tick-only fit's 0.26 centres it back: the all-call median of
-with-scans / tick-only is 1.00 at 0.227, and the tick-only median booked work
-per wall second on calls over 50 ms (0.921) returns at 0.231. On the 86
-root calls that take the same path in both arms the booking at 0.23 is
-0.924x the booking with the scans at 0.26 (p10 0.867, p90 1.000).
-
-**Effect** (`kTick` 0.26 -> 0.23). Root census (190 campaign cells with a
-DVS row, seed 0, root only): one root decision moves, 2AP05-16's DVS
-(seeded) walk runs on (its dry window is in work units) to -37 instead of
--34.94. On 23 DVS cells x seeds 0-4: Heuristics tables identical on 110 of 115 runs, the
-other five are 2AP05-16, which finds -37 (its optimum) at the root on 5 of
-5 seeds (B&B 0.845); the other 22 cells' trees are identical on 110 of
-110; B&B geomean 0.993 over the 90 runs with B&B above 0.05 s.
-
-# PADM work measure
-
-Every LP block solve is charged ONE quantity, update + build / 64 + 0.25 x
-scan entries + 26 x presolve units + 0.73 x postsolve units ("PADM block
-solves: PRICE/CHUZC/CHUZR scan work", "PADM block presolve and postsolve"
-above), by the clamp callback and by `synthetic_ticks()` alike.  The clamp
-stops within one iteration (or one refactorization) of its cap.
-
-`BEERS_PADM_SUBSOLVE_TRACE` prints one `[padm-sub]` line per LP block solve
-(update, build and scan terms, the charge, the callback's last reading, the
-clamp, the per-call time limit and the run clock at its start; on a block
-the engine answered, `engine_max_step`, the largest charge of one engine
-iteration: the engine stops at the first iteration that starts with its work
-limit spent, so it can pass a clamp by up to that much).
-ctest: `beers_padm_work_measure` (deterministic; every
-traced solve obeys the formula, callback and charge agree,
-`synthetic_ticks()` grows by the charge, per-solve iteration counts; an
-INVERT-bound solve must occur; on OR10x500-0.50_6.dat-0), `beers_padm_scan_work` (mod010-0.500000: a
-pricing-dominated solve is charged its scan work, and a clamp between the
-factor work and the full work stops the root 1st block) and `beers_padm_work_wall` (wall mode with and
-without an incumbent: no clamp, same measure, no block solve stops on its
-time limit before that limit elapsed in its own wall time);
-`beers_node_padm_work_budget` checks the same measure in its clamped runs.
-
-## A pricing floor instead of the scan term: measured out
-
-A pricing floor charges every LP block solve
-
-    work = max(update ticks + build ticks / 64,
-               iterations x ticks_per_nz x nnz(A))
-
-The first term is the factor work ("Node-PADM work budget" above:
-FTRAN/BTRAN/DSE updates plus INVERT). The second is the floor: native ticks
-leave PRICE and CHUZC free, and on a wide block with a tiny basis they are
-nearly all of an iteration. nw04-0.100000's node-PADM 1st block (37 rows,
-87482 columns, 724k nonzeros) charged 2950 ticks per primal iteration
-against 1.65 ms of wall (3.5e5 ticks at the 2.1e8/s policy rate); one
-node-PADM run with a 14.5 s budget ran a 109618-iteration LP for 165 s and
-was charged 0.33 s.  With the node-LP engine on that one run cost 64% of
-the B&B wall and left 1025 nodes against 3056 with native node LPs. Over
-the PADM blocks of 16 instances wall per iteration measured 0.47-1.55 ticks
-per nonzero wherever the matrix term dominates; a floor of 0.5 is the
-conservative end (nw04 `-t 300`: 3571 / 4843 nodes native / Beers LP node
-LPs with the floor, 3056-3240 / 971-1025 without; node-PADM effort/wall
-1.0-1.3; trees unchanged on drayage, neos-1337307, cap6000, xuLarge1000-1,
-bmilplib_410, general30 and interKP).
-
-Why the maximum, not the sum: the floor is calibrated against the whole
-wall of an iteration, factor solves included, so adding it to the factor
-work would charge those twice wherever it binds. Where the factor work binds
-(an INVERT-heavy solve) the floor adds nothing, and the build work is charged
-in full (neos-1337307_0_100 at `-t 60`, Linux: one 1st-block solve 3.76e8
-build / 64 against a 1.42e8 floor and 4.9e6 update ticks, stopped by the 1x
-clamp at its budget; ns1688347, mine-90 and bmilplib_110 have 7-9
-pricing-bound solves each).
-
-Iteration scope: the floor reads `simplex_iteration_count`, the per-run
-counter (`Highs::run` zeroes it at entry), on the persistent block models
-too, so the floor never accumulates over earlier solves.
-
-What the floor cannot see: a MIP 1st block (its iterations run on internal
-LPs with other matrices, which the outer model can neither see nor clamp)
-and barrier iterations (crossover's simplex iterations are not in
-`simplex_iteration_count`).  Some primal solves have a per-iteration cost
-the nonzero count does not explain (neos-1337307_0_100: one block LP at
-531 us/iteration against 128 us normally).  A fixed per-nonzero charge
-overcharges ordinary blocks ("PADM block solves: PRICE/CHUZC/CHUZR scan
-work" above), which is why the counted scan work replaces it.
-
-A floor from the simplex's counted PRICE / sweep work tracked wall better
-but added nothing at seed-panel scale; see
-[measured negatives](measured_negatives.md#tick-calibration-engine-work-model-and-padm-floor).
-
-# PADM: partial minimum without the confirming alternation
-
-The PADM loop declares a partial minimum without the confirming alternation once the 1st
-block's next costs equal its last ones ([heuristics](heuristics.md), "Partial minimum without
-the confirming alternation"). The decision compares the 1st block's costs exactly, built from
-the 2nd block's point and the penalty, never a clock, so it is deterministic. A counted
-confirmation solves nothing and charges no work: every budget the run reads is reached later or
-not at all, which is how trees can change.
+- Per-iteration simplex overhead the ticks miss on some LPs:
+  neos-5049753-cuanza's follower LP books 1.1e8 work units per wall second
+  with the scan term, a third of the median auxiliary LP's rate; jarama's
+  PADM block simplex runs 1.6-4.0 wall seconds per work second.
+- INVERT is counted only by PADM. The other tick-stopped LPs (DVS, the
+  polish, greedy follower LPs, the user dual completion, λ-cleanup, the
+  tree's own clocks) do not add the term: it would move every one of their
+  budgets, and their INVERT share is 0.3-3 % (the tree LP 1.4-4.3 %), no
+  single solve above 0.13x.
+- The node-LP route and the λ-cleanup lane book the synthetic ticks (and
+  the engine's charge) only, no scans.
+- MIP presolve and the separators' own work (cut generation, aggregation,
+  tableau rows outside a solve) book nothing anywhere; domain propagation
+  counts its own units (`VariableDomain::getPropWork`, `getScanWork`),
+  which no calibration ties to ticks.
+- A MIP 1st block of PADM is bounded through its LP iteration limit, a
+  fitted charge per iteration, not a count of its work.

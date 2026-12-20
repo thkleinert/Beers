@@ -4,6 +4,7 @@
 #include <array>
 #include <cassert>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <fstream>
 #include <iostream>
@@ -102,6 +103,8 @@ struct RawToken {
   RawTokenType type = RawTokenType::NONE;
   std::string svalue;
   double dvalue = 0.0;
+  // number of the line of the token
+  std::size_t line = 0;
 
   inline bool istype(RawTokenType t) const { return this->type == t; }
 
@@ -185,6 +188,8 @@ enum class LpComparisonType { LEQ, L, EQ, G, GEQ };
 
 struct ProcessedToken {
   ProcessedTokenType type;
+  // number of the line of a CONST token
+  std::size_t line = 0;
   union {
     LpSectionKeyword keyword;
     SosType sostype;
@@ -194,7 +199,7 @@ struct ProcessedToken {
   };
 
   ProcessedToken(const ProcessedToken&) = delete;
-  ProcessedToken(ProcessedToken&& t) : type(t.type) {
+  ProcessedToken(ProcessedToken&& t) : type(t.type), line(t.line) {
     switch (type) {
       case ProcessedTokenType::SECID:
         keyword = t.keyword;
@@ -259,6 +264,8 @@ class Reader {
 #endif
   std::string linebuffer;
   std::size_t linebufferpos;
+  // number of the line in linebuffer
+  std::size_t linenumber = 0;
   std::array<RawToken, NRAWTOKEN> rawtokens;
   std::vector<ProcessedToken> processedtokens;
   // store for each section a pointer to its begin and end (pointer to element
@@ -364,6 +371,17 @@ void Reader::processnonesec() {
   lpassert(sectiontokens.count(LpSectionKeyword::NONE) == 0);
 }
 
+// A coefficient or constant of an expression is finite: inf and infinity
+// are numbers of bounds and right-hand sides only
+static void lpassertfinite(double value, const std::string& name,
+                           std::size_t line) {
+  if (std::isinf(value))
+    throw std::invalid_argument(
+        "LP file line " + std::to_string(line) + ": infinite coefficient" +
+        (name.empty() ? std::string(" in an expression")
+                      : " of \"" + name + "\""));
+}
+
 void Reader::parseexpression(std::vector<ProcessedToken>::iterator& it,
                              std::vector<ProcessedToken>::iterator end,
                              std::shared_ptr<Expression> expr, bool isobj) {
@@ -382,6 +400,7 @@ void Reader::parseexpression(std::vector<ProcessedToken>::iterator& it,
 
       std::shared_ptr<LinTerm> linterm =
           std::shared_ptr<LinTerm>(new LinTerm());
+      lpassertfinite(it->value, name, it->line);
       linterm->coef = it->value;
       linterm->var = builder.getvarbyname(name);
       expr->linterms.push_back(linterm);
@@ -393,6 +412,7 @@ void Reader::parseexpression(std::vector<ProcessedToken>::iterator& it,
 
     // const
     if (it->type == ProcessedTokenType::CONST) {
+      lpassertfinite(it->value, "", it->line);
       expr->offset += it->value;
       ++it;
       continue;
@@ -439,6 +459,7 @@ void Reader::parseexpression(std::vector<ProcessedToken>::iterator& it,
 
           std::shared_ptr<QuadTerm> quadterm =
               std::shared_ptr<QuadTerm>(new QuadTerm());
+          lpassertfinite(it->value, name, it->line);
           quadterm->coef = it->value;
           quadterm->var1 = builder.getvarbyname(name);
           quadterm->var2 = builder.getvarbyname(name);
@@ -477,6 +498,7 @@ void Reader::parseexpression(std::vector<ProcessedToken>::iterator& it,
 
           std::shared_ptr<QuadTerm> quadterm =
               std::shared_ptr<QuadTerm>(new QuadTerm());
+          lpassertfinite(it->value, name1, it->line);
           quadterm->coef = it->value;
           quadterm->var1 = builder.getvarbyname(name1);
           quadterm->var2 = builder.getvarbyname(name2);
@@ -1020,6 +1042,7 @@ void Reader::processtokens() {
     if (rawtokens[0].istype(RawTokenType::STR) &&
         iskeyword(svalue_lc, LP_KEYWORD_INF, LP_KEYWORD_INF_N)) {
       processedtokens.emplace_back(kHighsInf);
+      processedtokens.back().line = rawtokens[0].line;
       nextrawtoken();
       continue;
     }
@@ -1048,6 +1071,7 @@ void Reader::processtokens() {
       // +/- Constant
       if (rawtokens[0].istype(RawTokenType::CONS)) {
         processedtokens.emplace_back(sign * rawtokens[0].dvalue);
+        processedtokens.back().line = rawtokens[0].line;
         nextrawtoken();
         continue;
       }
@@ -1088,6 +1112,7 @@ void Reader::processtokens() {
     // constant
     if (rawtokens[0].istype(RawTokenType::CONS)) {
       processedtokens.emplace_back(rawtokens[0].dvalue);
+      processedtokens.back().line = rawtokens[0].line;
       nextrawtoken();
       continue;
     }
@@ -1230,6 +1255,7 @@ bool Reader::readnexttoken(RawToken& t) {
       return true;
     }
     std::getline(this->file, linebuffer);
+    this->linenumber++;
 
     // drop \r
     if (!linebuffer.empty() && linebuffer.back() == '\r') linebuffer.pop_back();
@@ -1237,6 +1263,7 @@ bool Reader::readnexttoken(RawToken& t) {
     // reset linebufferpos
     this->linebufferpos = 0;
   }
+  t.line = this->linenumber;
 
   // check single character tokens
   char nextchar = this->linebuffer[this->linebufferpos];
@@ -1330,18 +1357,35 @@ bool Reader::readnexttoken(RawToken& t) {
       return false;
   }
 
-  // check for double value
-  const char* startptr = this->linebuffer.data() + this->linebufferpos;
-  char* endptr;
-  double constant = classicStrtod(startptr, &endptr);
-  if (endptr != startptr) {
+  // check for double value: a decimal number, inf or infinity; a
+  // letter after a number starts the name of a variable
+  const size_t double_len = classicNumberLength(
+      this->linebuffer.data() + this->linebufferpos,
+      this->linebuffer.size() - this->linebufferpos, kClassicNumberInfinity);
+  if (double_len > 0) {
+    const size_t endpos = this->linebufferpos + double_len;
+    if (endpos < this->linebuffer.size() &&
+        (this->linebuffer[endpos] == '.' || this->linebuffer[endpos] == ',')) {
+      // A period or comma directly after a number makes it malformed
+      size_t textend = this->linebuffer.find_first_of(
+          "\t\n\\:+<>^= /-*[]", this->linebufferpos);
+      if (textend == std::string::npos) textend = this->linebuffer.size();
+      throw std::invalid_argument(
+          "LP file line " + std::to_string(this->linenumber) +
+          ": cannot convert \"" +
+          this->linebuffer.substr(this->linebufferpos,
+                                  textend - this->linebufferpos) +
+          "\" to a number");
+    }
     // Extract the string corresponding to the double, in case the
     // double is a constraint name
-    size_t double_len = endptr - startptr;
-    std::string double_name = this->linebuffer.substr(this->linebufferpos, double_len);
-    // t = constant;
+    std::string double_name =
+        this->linebuffer.substr(this->linebufferpos, double_len);
+    double constant = 0;
+    classicStrictNumber(double_name.data(), double_len,
+                        kClassicNumberInfinity, constant);
     t = std::make_pair(constant, double_name);
-    this->linebufferpos += endptr - startptr;
+    this->linebufferpos = endpos;
     return true;
   }
 

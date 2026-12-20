@@ -1986,6 +1986,10 @@ nw04 the floor drained the node-PADM pool (2 successful runs instead of 18 on se
 the 300 s gap was 1.94 / 1.38 / 5.76x the build without them on 3 of 5 seeds (all changes minus the floor 0.96x
 geomean). It moved no OR, interKP or control result. A pricing charge must track wall
 on wide blocks without exceeding it on ordinary ones; a fixed per-nonzero floor does not.
+The floor was the maximum with the factor work, not a sum, because its rate was taken from
+the whole wall of an iteration, factor solves included (0.47-1.55 ticks per nonzero over the
+PADM blocks of 16 instances where the matrix term dominates); it reads the per-run
+`simplex_iteration_count`, so it cannot see a MIP 1st block's inner LPs or barrier iterations.
 Why such a floor is wrong: it charges every iteration as if PRICE touched all of A at a
 fixed 0.5 ticks per nonzero, but row-wise PRICE touches only the support rows, so a
 hyper-sparse block is billed for work it never does, and the 0.5 itself is above the
