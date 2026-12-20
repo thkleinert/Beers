@@ -37,8 +37,8 @@ from beers_check_lib import SOLVE_FIELDS, environ_without, last_values
 
 def solve(instance, env=None, args=(), time_limit=60):
     # Only the arms' own variables: none of the caller's solver variables
-    # (diagnostic knobs, old names that would stop the run) reaches a run.
-    full_env = environ_without(("BEERS_", "HIGHS_", "PADM_", "HBS_"))
+    # (diagnostic knobs) reaches a run.
+    full_env = environ_without(("BEERS_", "HIGHS_"))
     full_env.update(env or {})
     proc = subprocess.run([solver, "-i", str(instance), "-r", "lp-lp", "-j", "1",
                            "-t", str(time_limit), "-V", *args],

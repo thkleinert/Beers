@@ -208,14 +208,12 @@ beers_test(NAME beers_unit_file_numbers COMMAND beers-test-file-numbers
 
 # The feature controls (beers/util/feature_controls.h,
 # beers/lp_data/FeatureControlTable.h): option records
-# bound to their own object's fields, the retired-environment errors, the
-# documentation table checked against the registry, and the command line
+# bound to their own object's fields, the environment check of a direct
+# Highs solve, the documentation table checked against the registry, and the command line
 # (sources in the banner, preset order, options files, usage errors).
 beers_test_executable(beers-test-feature-controls TestFeatureControls.cpp)
 beers_test(NAME beers_unit_feature_controls_options
            COMMAND beers-test-feature-controls options)
-beers_test(NAME beers_unit_feature_controls_retired
-           COMMAND beers-test-feature-controls retired)
 beers_test(NAME beers_unit_feature_controls_highs
            COMMAND beers-test-feature-controls highs)
 beers_test(NAME beers_unit_feature_controls_docs
@@ -226,7 +224,6 @@ beers_test(NAME beers_feature_controls_cli
                    "$<TARGET_FILE:beers>"
                    "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/general20-20-20-20-20-2"
                    "${CMAKE_CURRENT_BINARY_DIR}/feature_controls"
-                   "${PROJECT_SOURCE_DIR}/beers/docs/solver_options.md"
   # its solves run at up to two threads
   PROCESSORS 2)
 

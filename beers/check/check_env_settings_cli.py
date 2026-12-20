@@ -10,12 +10,15 @@ instance load (environment_error, beers/lp_data/EnvironmentCheck.h).
 
   * a malformed switch, a malformed number, a number out of its range, an
     empty file name, a malformed dump selection and an unknown BEERS_* name
-    (BEERS_HOME among them)
+    (BEERS_HOME and BEERS_VERBOSE among them)
     each stop the run with exit status 1, one `Error:` line naming the
     variable and its value (or, for an unknown name, the name), and no
     instance load;
   * the same command with a well-formed value of each kind runs to Optimal,
     and so does one with the CMake package hint BEERS_ROOT;
+  * a name outside BEERS_* (HBS_LAMBDA_PROBE, HIGHS_COMPL_PROP, a foreign
+    name) is not checked: the run ends as the run without it, with the same
+    status, bounds, node count and LP iterations;
   * the switch words of every case (on/off/true/false/yes/no, any case, or
     an integer) are accepted, and a report switch set to 0 is off.
 
@@ -64,6 +67,9 @@ refused = [
      "of Beers"),
     ({"BEERS_HOME": "/opt/beers"},
      "Error: the environment variable BEERS_HOME is not a setting of Beers"),
+    ({"BEERS_VERBOSE": "1"},
+     "Error: the environment variable BEERS_VERBOSE is not a setting of "
+     "Beers; unset it (solver_options.md lists the settings)."),
 ]
 for settings, line in refused:
     code, out = run(settings)
@@ -93,6 +99,29 @@ for settings in accepted:
     assert "Error" not in out, (settings, out)
 assert os.path.isfile(model), "BEERS_WRITE_MODEL wrote no file"
 
+
+
+def result(out):
+    """The report rows a name outside BEERS_* must leave unchanged."""
+    rows = []
+    for label in ("Status", "Primal bound", "Dual bound", "Nodes",
+                  "LP iterations"):
+        m = re.search(r"^  " + label + r" +(.*)$", out, re.M)
+        assert m, (label, out)
+        rows.append(m.group(1))
+    return rows
+
+
+code, plain = run({})
+assert code == 0, (code, plain)
+ignored = [{"HBS_LAMBDA_PROBE": "0"}, {"HIGHS_COMPL_PROP": "0"},
+           {"ENV_SETTINGS_CLI_FOREIGN": "garbage"}]
+for settings in ignored:
+    code, out = run(settings)
+    assert code == 0, (settings, code, out)
+    assert "Error" not in out, (settings, out)
+    assert result(out) == result(plain), (settings, out, plain)
+
 # A report switch set to 0 is off: BEERS_LP_NODE_LP_REPORT prints
 # the engine's BEERS_LP_NODE_* report lines when on.
 code, on = run({"BEERS_LP_NODE_LP_REPORT": "1"})
@@ -101,4 +130,5 @@ assert code == 0 and code0 == 0, (code, code0)
 assert re.search(r"^BEERS_LP_NODE_", on, re.M), on
 assert not re.search(r"^BEERS_LP_NODE_", off, re.M), off
 print("environment at the command line: %d refused with one error line each, "
-      "%d well-formed settings run, =0 is off" % (len(refused), len(accepted)))
+      "%d well-formed settings run, %d names outside BEERS_ ignored, =0 is "
+      "off" % (len(refused), len(accepted), len(ignored)))

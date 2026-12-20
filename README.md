@@ -93,11 +93,10 @@ shows the calls.
 The solver reads 78 `BEERS_*` environment variables: 65 diagnostics and reports, 10 settings
 (the determinism controls, the gate of the internal `-r mip-lp`, heuristic budgets and a few search
 numbers) and 3 test hooks; the test programs read 22 more. The verbosity of a run is the option `bilevel_verbose`
-(the executable's `-V`). A retired
-variable stops the run with an error that names its replacement option or says it was removed,
-and so does any variable under an old name (`HBS_*`, `HIGHS_COMPL_*`,
-`PADM_DUAL_RESOLVE`, `PADM_SOLVER_LOG`), naming its `BEERS_` spelling; any other misspelled name is silently ignored, so check spelling against that
-document when a variable appears to do nothing.
+(the executable's `-V`). A `BEERS_*` variable that is not one of them stops the run with an
+error that names it, and so does a value its kind does not accept; a name without the `BEERS_`
+prefix is not checked, so check spelling against that document when a variable appears to do
+nothing.
 
 > **Note on the build:** CMake is the only build system; there is no Bazel or Meson build.
 

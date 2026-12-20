@@ -6,9 +6,9 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The validation of the whole environment against the table of the
-///         BEERS_* variables (beers/util/env_settings.h) and the retired
-///         names (RetiredEnvironment.h), and the check each entry point
-///         holds for its call (beers/lp_data/EnvironmentCheck.cpp).
+///         BEERS_* variables (beers/util/env_settings.h), and the check
+///         each entry point holds for its call
+///         (beers/lp_data/EnvironmentCheck.cpp).
 ///
 ///         Language standard: Highs.cpp and HighsInterface.cpp, C++11
 ///         units, include this header for the entry check, so it must stay
@@ -30,8 +30,7 @@ namespace beers {
                                   const char* value);
 
   /// The whole environment checked against the table of the BEERS_*
-  /// variables (env_settings.h), after retired_environment_error()'s lines:
-  /// one line per variable whose value its kind does not accept, a number
+  /// variables (env_settings.h): one line per variable whose value its kind does not accept, a number
   /// out of its range included, and per BEERS_* name the table does not
   /// know.  Empty when the environment is valid.  Each entry point calls it
   /// before any solve and stops on a non-empty result: the executable's

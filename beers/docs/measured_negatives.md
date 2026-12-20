@@ -1859,7 +1859,7 @@ bmilplib_410_8, interKP-400-100-8-3 and eil33 found no open pair side that is no
 zero dual: every open side is either already satisfied by the LP point (no reduced-cost argument
 exists for any dual) or basic. Dual columns carry zero cost, so the λ := 0 side is never
 nonbasic at its far bound. Opportunity appeared only on nursesched-sprint02, weish10 and
-K5020W20. The census instrument (`HBS_PROBE_RCDIAG`) is not in the solver.
+K5020W20. The census instrument is not in the solver.
 Measure the opportunity before building the mechanism.
 
 **Node-LP block decomposition: rejected.** Warm dual simplex already reclaims the benefit, and

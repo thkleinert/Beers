@@ -20,7 +20,6 @@
 #include <beers/lp_data/EnvironmentCheck.h>
 #include <beers/core/feature_control_banner.h>
 #include <beers/lp_data/FeatureControlTable.h>
-#include <beers/lp_data/RetiredEnvironment.h>
 #include <beers/lp_data/SolverLogSink.h>
 
 #include <algorithm>
@@ -151,7 +150,8 @@ namespace beers
       {
         std::string msg;
         for (const RefusedOptionSetting& r : options.refusedSettings())
-          msg += optionSettingError(r.name, r.value);
+          msg += "Error: option: unknown option name or invalid value in '" +
+                 r.name + "=" + r.value + "'.\n";
         BeersOptions replayed;
         // Accepted once already: the history holds only accepted settings.
         for (const OptionSetting& s : options.settings())
