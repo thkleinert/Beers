@@ -9,8 +9,9 @@ A caller can add its own primal heuristic to the bilevel solver without touching
 (`core/bilevel_heuristic.h`), register it with `Solver::add_heuristic` before
 `solve()`, and the solver runs it at the call points its schedule names, next to the built-in
 portfolio. C++ library only. A complete program is
-[`examples/bilevel_user_heuristic.cpp`](../examples/bilevel_user_heuristic.cpp); the design
-record (with every decision and why) is [`user_heuristics_plan.md`](internal/user_heuristics_plan.md).
+[`examples/bilevel_user_heuristic.cpp`](../examples/bilevel_user_heuristic.cpp); the
+interface's reference comments are in `core/bilevel_heuristic.h`, and the files that run it
+are listed in the [module map](../README.md).
 
 ```cpp
 class MyHeuristic : public beers::BilevelHeuristic {
@@ -42,6 +43,11 @@ solver.solve(options);
 | `kRootDone` | inside the end-of-root **second** pass, which only runs when root separation moved the root point and no incumbent exists (same slots). If the first-LP call point never fired, the late first pass takes both bits. | off |
 | `kRootSepaRound` | after a root separation round, while no incumbent exists, sharing the round's ONE candidate vector and ONE `inject_best` with the built-in completion lane (so neither can overwrite or disarm the other's point); each call is admitted and charged by the user ledger ("Budget"), and none starts once the `-t` wall deadline has passed. | off |
 | `kNode` | at published node LP points, after node PADM, on the heuristic's **own** node budget (see below): `node_freq`, `node_min_depth`, optional exponential `backoff` after two dry runs, its own warm-up `node_start`. | off |
+
+At `-j >= 2` the PADM lanes start before the `kFirst` slot and run concurrently with it
+(`RootHeuristicPass::run`). After a `kFirst` slot that ran, the pass takes its budget check;
+since the user heuristics are not charged to the built-ins' ledger, that check can stop the
+pass only on the wall deadline.
 
 **Node cadence.** The MIP publishes a node LP point every K-th evaluated open node
 (the node query frequency, `Highs::setMipNodeQueryFrequency`). *Built-in cadence:* when the built-in node engines are on
@@ -135,7 +141,11 @@ accepted point stays armed for the MIP. The node's certification has its own rul
 that does not beat the incumbent and the armed point by 1e-9 relative is rejected before it
 is certified; the per-call count is the root's; the budget is the call's own time or, under
 `BEERS_DETERMINISTIC`, effort account (no first-point exemption, no separate allowance); and a
-rejection that re-arms the earlier point is charged a second certification floor.
+rejection that re-arms the earlier point is charged a second certification floor. Under
+`BEERS_DETERMINISTIC` a certification is charged its repair LP's ticks plus that floor,
+5000 + (nonzeros + columns + rows of the KKT model) ticks (`UserHeuristicHost::user_cert_floor`),
+so points that never reach a repair LP still use up the account. A candidate's objective is
+the KKT model's linear objective plus its offset.
 
 `ctx.follower_response(x)` is the greedy completion's follower LP on a private
 `BilevelGreedy` (built on the first request; its HPR fallback seed, which would answer with a
@@ -159,7 +169,10 @@ is `[x | y]`, leader first; these are also the first KKT columns. Also: the KKT 
 (`first_dual_col()`, `num_duals()`, the column and row complementarity pairs, original
 indices only), the published LP point split into `lp_leader()` / `lp_follower()` /
 `lp_duals()` and the alternate SD-free root point, the incumbent, the dual bound, and the
-effective column bounds when the MIP published them (`has_valid_bounds()`).
+effective column bounds when the MIP published them (`has_valid_bounds()`). `call_point()` and
+`node_depth()` (0 at the root) say where the call is; `effort_budget()` is the call's budget in
+the solver's budget seconds (effort seconds when `deterministic()`), for a heuristic that sizes
+its own work reproducibly.
 
 ## Reporting
 
@@ -187,7 +200,8 @@ PADM root, the alternate-seed pass, the PADM lanes, DVS seeded), the separation-
 completion lane, the end-of-root re-run, DVS no-point, and the MIP-side complementarity RINS
 and root λ-overlay (through the HiGHS option `bilevel_root_heuristics`, so no environment
 is mutated). None of their engine instances is built. Untouched: upstream HiGHS heuristics,
-node PADM (which then builds its persistent instance at its first node run) and node rounding,
+node PADM (which then builds its persistent instance at its first node run; a build that
+fails is not tried again) and node rounding,
 and user heuristics. The env knobs (`bilevel_greedy`, `bilevel_clns`, ...) keep working on top (AND).
 The banner shows a `Root heuristics  built-in off` row.
 
@@ -211,6 +225,18 @@ output with default options -- objective, nodes, the heuristics table, the whole
 timing figures -- is identical to a build without the registry on all 36 vendored instances,
 with and without `-V`; ctest `beers_user_heur_portfolio_*` re-checks that two no-op
 registrations leave the built-in log unchanged.
+
+## Tests
+
+The ctest cases `beers_user_heur_*` (`beers/check/registration/heuristics.cmake`, driver
+`TestUserHeuristics.cpp`) run each solve in a child process and check what the heuristics
+observed and the log: registration order and slots, the node, separation-round and
+end-of-root call points, node verdicts and re-arming, the per-call cap and `should_stop`,
+failure isolation, accepted, rejected and invalid submissions, the dual completion of
+`submit_primal` and its deadline, `follower_response` against an independently solved
+follower LP, the certification limits in both modes (`flood`, `flooddet`), the node budget
+and cadence, the load independence of the deterministic services (`det`), and runs with the
+built-in root heuristics off (`*_nobuiltin`).
 
 # The heuristic ledger
 
@@ -1358,7 +1384,16 @@ polish build from that EFFECTIVE box.
   retired pair's mu, emptied of its row and fixed at 0 by cost sign) is NOT a
   bound of the original feasible set and keeps the original bound.  Getting
   this wrong produced 12795 false dual pins on sing44_0_100, violated by up to
-  3.1e5 by gate-accepted points (internal/presolve_ownership_brief.md).
+  3.1e5 by gate-accepted points. An expression composed from a chosen column is
+  chosen too (`AffinePrimalMap::Expr::chosen`), and so is a column with an
+  optimality-based fixing the postsolve stack records (`markOptimalityFix`, the
+  C5 release's λ := 0). A forcing row's fixings are recorded like chosen ones
+  and lose their pins: conservative, nothing measurable is lost. Bounds
+  propagated from an optimality-based fixing, including parallel-column
+  dominance fixings of non-members, and implied-integer rounding are still
+  published; every candidate is re-certified, so they can cost a heuristic a
+  point but never a wrong answer (the comment above
+  `BranchAndBoundData::computeEffectiveOrigBounds`).
 * Greedy ships its own follower LP's reduced costs as KKT duals.  With the
   effective follower bounds in that LP those reduced costs can leave the
   effective dual box, so `BilevelGreedy::finish_duals` checks them (beyond the

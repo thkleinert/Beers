@@ -710,6 +710,11 @@ struct BranchAndBoundData {
   // Root-separation gate: are any complementarity pairs violated at the
   // current root LP solution, with root complementarity cutting enabled?
   bool hasViolatedComplementarityPairs();
+  // Whether the root separation loop separates complementarity cuts: the
+  // root cut lane and the cut controls select them, and the branching-point
+  // strategy does not branch on a face point (ComplBranchPointSolveState::
+  // face_point).
+  bool rootComplementarityCuts();
 
   // Per-pass state of the root separation loop in evaluateRootNode.  Reset on
   // every root pass -- an in-root restart re-enters the pass from the top and
