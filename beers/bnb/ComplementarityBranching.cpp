@@ -450,7 +450,7 @@ void tryAddCandidate(const VariableDomain& localdom, HighsInt i,
     // AT the pair's reference bound (col_boundval/col_boundtype), so
     // it only tightens when the local domain is not already there.
     if (!primalChildTightens(localdom, pairval)) {
-      // Backlog 2.4, the REAL fix.  This guard's own scenario is a
+      // This guard's own scenario is a
       // primal side that can sit BELOW its reference bound (the pair
       // is violated with the pin side already at the reference), and
       // there the standard one-sided pin never enforced s == 0 in the
