@@ -1,9 +1,9 @@
 # Heuristics
 
-Design rationale, experiment results, and decision records migrated from
-source comments (2026-08-14). Code keeps the contracts; this file keeps the why.
+Code keeps the contracts; this file keeps the why.
 
-# User-defined heuristics (issue #3, 2026-10)
+<a id="user-defined-heuristics-issue-3-2026-10"></a>
+# User-defined heuristics
 
 A caller can add its own primal heuristic to the bilevel solver without touching
 `KktHeuristics` or the MIP search: derive from `BilevelHeuristic`
@@ -41,7 +41,7 @@ solver.solve(options);
 |---|---|---|
 | `kRoot` | inside the root heuristic pass (`RootHeuristicPass::run`) on the first root LP point, once per solve. `RootSlot::kFirst` runs **before every built-in engine** (ahead of the completion); `kLast` runs **after the alternate-seed pass and its budget check, before the PADM lanes join** (and so before DVS seeded). Several heuristics in one slot run in **registration order**. | on |
 | `kRootDone` | inside the end-of-root **second** pass, which only runs when root separation moved the root point and no incumbent exists (same slots). If the first-LP call point never fired, the late first pass takes both bits. | off |
-| `kRootSepaRound` | after a root separation round, while no incumbent exists, sharing the round's ONE candidate vector and ONE `inject_best` with the built-in completion lane (so neither can overwrite or disarm the other's point); skipped once the shared root pool is spent (read, never charged). Each heuristic has a cumulative sepa pool of one call cap (`time_cap`) over all rounds. | off |
+| `kRootSepaRound` | after a root separation round, while no incumbent exists, sharing the round's ONE candidate vector and ONE `inject_best` with the built-in completion lane (so neither can overwrite or disarm the other's point); each call is admitted and charged by the user ledger ("Budget"), and none starts once the `-t` wall deadline has passed. | off |
 | `kNode` | at published node LP points, after node PADM, on the heuristic's **own** node budget (see below): `node_freq`, `node_min_depth`, optional exponential `backoff` after two dry runs, its own warm-up `node_start`. | off |
 
 **Node cadence.** The MIP publishes a node LP point every K-th evaluated open node
@@ -86,11 +86,9 @@ bound or the wall deadline has passed.
 
 The cap is cooperative: the solver cannot preempt user code, so poll
 `ctx.should_stop()`. In deterministic mode, `ctx.time_left()` returns remaining
-backend work seconds, not elapsed wall seconds (on the HiGHS backend an
-auxiliary LP's work includes its scans, presolve and postsolve since 2026-11-16
-and its model loads since the auxiliary-LP clock follow-up (also
-2026-11-16);
-docs/determinism.md, "Auxiliary-LP clock"). Solver LP/certification services
+work seconds, not elapsed wall seconds (an auxiliary LP's work includes its
+scans, presolve, postsolve and model loads; docs/determinism.md,
+"Auxiliary-LP clock"). Solver LP/certification services
 debit this allowance, with a fixed admission charge for zero-pivot calls. `should_stop()` also checks the
 global hard wall deadline. Callbacks must use deterministic own iteration limits
 for computation outside those services. Single-thread, fixed-backend reproducibility assumes
@@ -100,8 +98,7 @@ the callback itself is deterministic and the global deadline does not bind.
 threads still enable the parallel tree/root probe/root race/PADM lanes; their
 completion and injection order can change the search, so parallel runs are not
 deterministic. `=0` explicitly selects wall budgets without changing the thread
-count. See [determinism.md](determinism.md) for backend-local work units, limits
-and the superseded historical wall-pool compromise.
+count. See [determinism.md](determinism.md) for the work units and limits.
 
 The context and sink are **not thread-safe**: call services and submissions
 only from the thread running `run()`. In wall mode, `follower_response` uses
@@ -126,8 +123,8 @@ ones are left to `inject_best`, which re-offers the accepted one first, and cert
 limit, both modes), and once the certification's own allowance is spent -- one cap of wall
 time measured from the end of `run()` (so a call takes at most ~2x its cap), or the call's
 effort account under `BEERS_DETERMINISTIC` -- or the `-t` deadline has passed (the best point
-is always tried unless the deadline is gone; points not reached are dropped). The certification time is the heuristic's own (row
-time, sepa pool). Verdicts are memoised. Only ACCEPTED user points count in the round's decisions
+is always tried unless the deadline is gone; points not reached are dropped). The certification time is the heuristic's own (its table
+row's time, its user-ledger charge). Verdicts are memoised. Only ACCEPTED user points count in the round's decisions
 -- the stop rules (`have_point`, the at-bound short-circuit, the budget latch, the PADM
 no-point cap, the pass-found flag that gates DVS no-point) -- and a rejected one stays out of
 everything; accepted ones then compete in the one `inject_best` (best objective first). The
@@ -206,15 +203,14 @@ adapter is installed). User heuristics run in both relaxations, as the built-ins
 internal `mip-lp` (`BEERS_ALLOW_MIP_LP=1`, [solver_options.md](solver_options.md)) the KKT
 layout is the same, `follower_response` rounds the integer leader columns, and a point with a
 fractional integer column is refused by the integrality pre-gate
-([`mip-lp` heuristics](#mip-lp-heuristics-issue-104)).
+([`mip-lp` heuristics](#mip-lp-heuristics)).
 
-## `mip-lp` heuristics (issue #104)
+<a id="mip-lp-heuristics-issue-104"></a>
+## `mip-lp` heuristics
 
 Under the internal `-r mip-lp` (`BEERS_ALLOW_MIP_LP=1`) the follower is continuous too, so the
 two models differ only in the leader columns `mip-lp` keeps integer. The built-in and user
-heuristics run in both relaxations (since issue #104; until then `setup_root_heuristics` switched
-completion, rounding, root and node PADM, DVS, the heuristic hook and user heuristics off under
-`mip-lp` whenever the leader had integer columns). Each engine keeps the integer columns
+heuristics run in both relaxations. Each engine keeps the integer columns
 integral itself:
 
 - **Completion (greedy).** It fixes a leader point and solves the follower LP. Both of its
@@ -222,14 +218,13 @@ integral itself:
   the nearest integer and clamp to the box (`BilevelGreedy::leader_seed`); the follower response
   at an integral leader is checked against the leader rows.
 - **Rounding (the polish).** It fixes the pair sides of a candidate and every integer column at
-  its rounded value, then solves the KKT LP under the leader objective; it already did so for
-  the binarized linking columns of the exact strong-duality rows.
+  its rounded value, then solves the KKT LP under the leader objective, as for the binarized
+  linking columns of the exact strong-duality rows.
 - **Dual vertex search.** The walk moves on the follower's dual polyhedron, which does not read
   the leader. Each run fixes every integer column of the KKT model at the start point's value
   rounded into its box (`DualVertexSearch::fix_integers`; a seeded start is an incumbent and
-  integral already), so every pinned LP optimum is integral there. Until issue #104 the search
-  refused every model with an integer column, in both relaxations, so it never ran on a model
-  with the exact strong-duality rows. The `-V` line of a call ends in `int_fixed=<n>`.
+  integral already), so every pinned LP optimum is integral there. The `-V` line of a call
+  ends in `int_fixed=<n>`.
 - **PADM.** The first block keeps the integrality of the certified integer primal columns, the
   integer leader included, so it is a MIP. Such a block solve is bounded deterministically: the
   run's tick clamp is the MIP's LP iteration limit (the clamp over the charge per iteration
@@ -264,18 +259,19 @@ Every candidate ends in the MIP's acceptance (`trySolution`), which checks integ
 full KKT vector after the integrality pre-gate of `inject_best`. Under `-V` the solve prints
 `[heuristics] enabled under mip-lp: <n> integer leader columns`.
 
-**Measured (issue #104, 2026-12-12/13).** `-r mip-lp -j 1 -t 120`, seed 0, a stratified panel of
+**Measured.** `-r mip-lp -j 1 -t 120`, seed 0, a stratified panel of
 63 instances with integer leader columns (interKP 8, xuLarge 5, OR 6, K50xx 4, general 5, weish 2,
-rndgraph 4, tree 2, 2AP05 4, bmilplib 3, interdiction 2, miblp 2, MIPLIB-derived 16), the build
-before issue #104 (68a27cb95f, heuristics off by the gate) against this branch. The base, PADM
-and all-engine arms of an instance ran at the same time on three cores of an otherwise idle
+rndgraph 4, tree 2, 2AP05 4, bmilplib 3, interdiction 2, miblp 2, MIPLIB-derived 16): a gate that
+switches completion, rounding, root and node PADM, DVS, the heuristic hook and the user
+heuristics off under `mip-lp` whenever the leader has integer columns (ca24b79f70) against the
+heuristics on. The gate, PADM and all-engine arms of an instance ran at the same time on three cores of an otherwise idle
 machine, on the final build; the completion and dual vertex search arms (the other engines'
 controls off) come from a first campaign whose runs shared the machine with up to two more of
 these runs, so their times are coarser.
 
 | arm | solved | time (sgm, shift 1) | root incumbent | mean root primal gap | engine time (s, all runs) |
 |---|---|---|---|---|---|
-| gate (before) | 32 | 1.000 | 26 | 0.570 | -- |
+| gate (heuristics off) | 32 | 1.000 | 26 | 0.570 | -- |
 | completion (first campaign) | 33 | 0.930 | 39 | 0.380 | 6.1 |
 | completion + polish (first campaign) | 33 | 0.929 | 39 | 0.380 | 6.3 |
 | dual vertex search (first campaign) | 34 | 0.935 | 46 | 0.340 | 28.5 |
@@ -283,7 +279,7 @@ these runs, so their times are coarser.
 | all | 34 | 0.952 | 53 | 0.177 | 240.1 |
 
 The root primal gap is |root incumbent - best known| / max(|.|), 1 without a root incumbent. The
-two instances that only the new arms solve are general20-30-20-20-20-8 (101 s) and
+two instances that only the arms with heuristics solve are general20-30-20-20-20-8 (101 s) and
 biella1_0_100 (1.1 s); xuLarge1000-1 solved at 118 s in the first campaign and is at the limit
 in the paired run, so it is not counted. No run of any arm reports an optimum that differs from
 another arm's by more than the gap tolerance, and no Optimal/Infeasible disagreement. On the 29
@@ -292,55 +288,56 @@ instances no arm solves, the incumbent at the limit with all engines on is bette
 -96, xuLarge1000-3 -94.78 against -99), equal or absent on 15; in the first campaign two other
 "worse" cases (eil33-2_0_100, cap6000) were machine load, the paired runs show eil33-2 equal.
 On xuLarge1000-10 the root-LP dual vertex search point triggers the first pair restart at node 0
-(columns 2454 -> 1654) where the base restarts at node 505 (-> 1475); the restart sequences differ
-and the base's -96 is never found. neos-950242_50_50 (`-t 300`; no incumbent in 300 s before):
+(columns 2454 -> 1654) where the gate arm restarts at node 505 (-> 1475); the restart sequences
+differ and the gate arm's -96 is never found. neos-950242_50_50 (`-t 300`; no incumbent in 300 s
+with the gate):
 root PADM finds the optimum 24 in 0.7 s and the run is Optimal in 1.7 s; neos-950242_0_100 stays
 without an incumbent.
 
-What PADM costs with MIP blocks. Its budgets were sized for LP blocks: the root run without an
-incumbent gets the no-point cap (45 effort seconds at `-t 120`), and node PADM a clamp of 5x its
-remaining budget without an incumbent. Under `mip-lp` root PADM without an incumbent spends the
+What PADM costs with MIP blocks, measured with budgets sized for LP blocks (the root run without
+an incumbent got a no-point cap of 45 effort seconds at `-t 120`, node PADM a clamp of 5x its
+remaining budget without an incumbent). Under `mip-lp` root PADM without an incumbent spent the
 cap on about 30 first-block MIP solves of 1-2 s each, which the work charge counts close to their
-wall time (32.6 effort seconds for 37 s on bmilplib_360_4): bmilplib_210_2 2.5 -> 13.6 s,
-bmilplib_310_10 3.2 -> 20.7 s, bmilplib_360_4 20.2 -> 65.7 s, where the base's tree finds the
+wall time (32.6 effort seconds for 37 s on bmilplib_360_4); gate -> PADM arm: bmilplib_210_2 2.5 -> 13.6 s,
+bmilplib_310_10 3.2 -> 20.7 s, bmilplib_360_4 20.2 -> 65.7 s, where the gate arm's tree finds the
 incumbent quickly; on the bmilplib instances 67-92 % of the run is PADM. Over the 65
-all-engine runs (the panel and both neos-950242) PADM takes 9.0 % of the run time. Issue #428
-removed the margins sized for LP blocks; see [PADM with MIP blocks](#padm-with-mip-blocks-issue-428). Its gains are the root incumbents (47 against
+all-engine runs (the panel and both neos-950242) PADM takes 9.0 % of the run time. The solver
+has no margins sized for LP blocks; see [PADM with MIP blocks](#padm-with-mip-blocks). Its gains are the root incumbents (47 against
 26), the generalized-interdiction family (general20-20-10-20-20-3 32.5 -> 3.8 s,
 general20-30-20-20-20-8 solved) and neos-950242_50_50. No run of the PADM or all-engine arms
-ends more than 2 s past `-t`; bab2_0_100 ends 98-102 s past it in all three arms, the base
-included, outside the heuristics (issue #429). Before the MIP-block repair the rule "skip a
-first-block solve whose quadratic size estimate exceeds the clamp" left PADM without its MIP
-block on 15 of the 63 instances and on both neos-950242; it skips none now.
+ends more than 2 s past `-t`; bab2_0_100 ends 98-102 s past it in all three arms, the gate arm
+included, outside the heuristics. A rule "skip a first-block solve whose quadratic size
+estimate exceeds the clamp" leaves PADM without its MIP block on 15 of the 63 instances and on
+both neos-950242; PADM has no such rule.
 
 The dual vertex search from a fractional start (the root-LP and no-point lanes) fixes the integer
 columns at rounded values: in 14 of 21 such runs on the panel that broke a row without a dual
 column (`int_row_viol` > 0), and 13 of those 14 found nothing, for 16.8 s of the panel's DVS time;
 of the 7 runs whose rounded start broke no row, 6 found a point. A check that skips the walk on
-a broken row would save that time and lose one point; it is not built. tree-50_1-5-5_007 (0.6 ->
-1.6 s): with PADM's root point (28) the root's stock sub-MIP finds 25 where the base's finds the
-optimum 24, which the tree then reaches only at node 297. The polish never improved a root point
+a broken row would save that time and lose one point; it is not built. tree-50_1-5-5_007
+(1.6 s with the heuristics against 0.6 s with the gate): with PADM's root point (28) the root's
+stock sub-MIP finds 25 where the gate arm's finds the optimum 24, which the tree then reaches only at node 297. The polish never improved a root point
 under `mip-lp` (about 25 runs): with the integer leader columns fixed at the candidate's values it
 re-optimizes only the follower's face and the continuous leader columns, and the completion's
 point is already the follower's response there, so it measured neutral at negligible cost and
 runs as under `lp-lp`. interKP on a three-seed same-binary panel (8 instances, seeds 0-2, first
 campaign): 12 of 24 solved in both arms, time 0.911.
 
-Under `-r lp-lp` a model without integer columns keeps an identical tree: every solved vendored
-test instance outside the gated networks keeps status, nodes and objective against the base tip
-(1c89d04b86; time-limited runs differ in the nodes reached). The trees of models with binarized
-linking columns change: their exact strong-duality rows make PADM's first block a MIP, which
-now runs without sub-MIPs, probing and enumeration and under the work charge, and the dual vertex
-search now walks on them (2.2 s on the 72 gated networks in total, the seeded walk pivoting until
-its dry window, without an improvement). On the 72 gated networks (`tree-*`, `rndgraph-*`,
-`-r lp-lp -t 120`) all 72 stay solved with the same optima, and 46 have other node counts; time
-0.965 of the base tip in the review's rerun (0.947 in this branch's run).
+Under `-r lp-lp` a model without integer columns has the same tree with and without the
+heuristics on integer leaders: every solved vendored test instance outside the gated networks
+keeps status, nodes and objective against 5ad81a86d6 (time-limited runs differ in the nodes
+reached). The trees of models with binarized linking columns differ: their exact strong-duality
+rows make PADM's first block a MIP, which runs without sub-MIPs, probing and enumeration and
+under the work charge, and the dual vertex search walks on them (2.2 s on the 72 gated networks
+in total, the seeded walk pivoting until its dry window, without an improvement). On the 72
+gated networks (`tree-*`, `rndgraph-*`, `-r lp-lp -t 120`) all 72 stay solved with the same
+optima, and 46 have other node counts; time 0.965 against 5ad81a86d6 (0.947 in a second run).
 
-The whole-model sub-MIP under a cutoff guess between the dual bound and the incumbent (issue
-#275) was removed with issue #559 ([measured_negatives.md](measured_negatives.md)).
+A whole-model sub-MIP under a cutoff guess between the dual bound and the incumbent is a
+measured negative ([measured_negatives.md](measured_negatives.md)).
 
 **Candidate one-opt** (`bilevel_candidate_one_opt`, `setupCandidateOneOpt`, `candidateOneOpt`,
-`beers/bnb/RootPrimal.cpp`, issue #281). On the generalized-interdiction family each leader
+`beers/bnb/RootPrimal.cpp`). On the generalized-interdiction family each leader
 row has its own binary that relaxes it (coefficient -1e5 in the row, objective cost 1e5), so the
 objective counts relaxed leader rows in units of 1e5 plus a fine part far below one unit. The
 incumbents keep the same set of relaxed rows; a point that relaxes one row of that set fewer is
@@ -367,9 +364,9 @@ high, or is discarded when it does not beat the incumbent.
   presolved model, which can hold such columns where the files do not (weish11.dat-100). Every
   `-r lp-lp` model, and every run with the option off or under the literature preset, gets an
   empty list and keeps its tree.
-- **Measured** (`-r mip-lp -j 1 -t 300`, seeds 0-9, against develop d90cd54252, nine
+- **Measured** (`-r mip-lp -j 1 -t 300`, seeds 0-9, against af91dda383 without the step, nine
   generalized-interdiction instances that carry the seed swing): 81 of 90 solved against 76,
-  shifted geometric mean 0.955 of develop (0.890 without general20-30-10-20-20-7);
+  shifted geometric mean 0.955 of the run without it (0.890 without general20-30-10-20-20-7);
   general30-30-20-20-20-8 0.72 with 10 instead of 6 solved, general20-20-20-20-20-8 0.84. One
   known cost, general20-30-10-20-20-7 1.67: at node 0 the step moves a fine leader binary, which
   frees a relaxing binary, so every seed holds a 3-unit incumbent from node 0 and the
@@ -378,30 +375,30 @@ high, or is discarded when it does not beat the incumbent.
   (0.58M-0.92M nodes in all; with the option off, the dive after the triggered restart on 5 of 10
   seeds) or only once the dual bound reaches the 3-unit band (1.09M-1.82M). With the step no seed
   draws the early dive. A restart for the root point does not bring it back
-  ([measured_negatives.md](measured_negatives.md), issue #285). 20 controls from other families at three
+  ([measured_negatives.md](measured_negatives.md)). 20 controls from other families at three
   seeds: it moves points on weish11.dat-100 (2 of 3 seeds, 0.79); the other runs keep the trees
   of the option off. On the 33
   MIPLIB-derived instances, seeds 0-2, `-t 120`, it moves points only on cvs16r128-89 (same
   primal bound at the time limit); every run that ends solved keeps the tree of the option off.
 
 
-## PADM with MIP blocks (issue #428)
+## PADM with MIP blocks
 
-A PADM run's budgets were sized for LP blocks, whose solves are cheap and stop long before a
-budget. A MIP 1st block (integer leader columns under `-r mip-lp`, or the exact strong-duality
-rows in either relaxation) reaches whatever it is given, so three margins that LP blocks never
-touched became spend. The 2026-12-12 `-r mip-lp` campaign (434 instances, 300 s, seed 0) had
-root PADM at 2477 s in total against 167 s before #420, 112 instances above 5 s, bmilplib 4.24x
-and xuLarge 1.24x; root PADM runs that found no point took 1480 s of it. The ten instances #420
-newly solves need little PADM (root at most 1.6 s, node at most 4.2 s each; their points come
-after the first block solve). Three rules remove the margins; none adds a constant or an
-option.
+LP blocks solve cheaply and stop long before a budget. A MIP 1st block (integer leader columns
+under `-r mip-lp`, or the exact strong-duality rows in either relaxation) reaches whatever it is
+given, so margins that LP blocks never touch become spend. A `-r mip-lp` campaign (434
+instances, 300 s, seed 0) with such margins had root PADM at 2477 s in total against 167 s with
+the heuristics gated off on integer leaders ("`mip-lp` heuristics"), 112 instances above 5 s,
+bmilplib 4.24x and xuLarge 1.24x; root PADM runs that found no point took 1480 s of it. The ten
+instances the heuristics newly solve under `mip-lp` need little PADM (root at most 1.6 s, node at
+most 4.2 s each; their points come after the first block solve). Three rules remove the
+margins; none adds a constant or an option.
 
-- **The work clamp binds inside the block.** It used to be read only in the MIP interrupt
-  callback, at the MIP solver's limit checks, so a block's root LP ran through it
+- **The work clamp binds inside the block.** Read only in the MIP interrupt callback, at the
+  MIP solver's limit checks, it lets a block's root LP run through it
   (neos-934278_50_50: a node block's root LP of 407 393 iterations, 193 s, 4.1x its clamp;
   netdiversion_0_100: one root block solve of 222 s, charged 583 effort seconds against a clamp
-  of 4.1). The clamp is now also the block MIP's LP iteration limit, the clamp over the charge
+  of 4.1). So the clamp is also the block MIP's LP iteration limit, the clamp over the charge
   per LP iteration (`mip_iteration_limit` in `beers/util/det_effort.hpp`), so the iterations the charge
   counts are the ones the limit stops. The MIP caps each simplex solve at the iterations left,
   as a budgeted sub-MIP does (`Highs::setMipLpIterationLimit`), and at the limit it stops instead
@@ -410,58 +407,60 @@ option.
   The limit is exact at the block's root, where the runaway solves were. After node 0 the
   count of iterations left reads a counter that tree, separation and dive iterations reach
   only later, so a block solve with nodes can pass the limit (22 of 1281 clamped block solves
-  on the panel below, by 1.05x to 3.62x); there the interrupt callback is the stop, as before.
-- **No node safety margin.** Node PADM without an incumbent clamps a block solve at 5x the
-  remaining budget, which normal LP block solves never reach. A MIP block reached it in every
-  such run, so each run spent five node budgets (neos-950242_0_100, air04-0.1, bab5, co-100,
-  loue, rahue, toguru: about 75 effort seconds per run without a point). A MIP 1st block gets
-  factor 1 with or without an incumbent.
+  on the panel below, by 1.05x to 3.62x); there the interrupt callback is the stop.
+- **No node safety margin.** A clamp of 5x the remaining budget for node PADM without an
+  incumbent, which normal LP block solves never reach, is reached by a MIP block in every such
+  run, so each run spends five node budgets (neos-950242_0_100, air04-0.1, bab5, co-100, loue,
+  rahue, toguru: about 75 effort seconds per run without a point). Node PADM clamps a block
+  solve at factor 1 with or without an incumbent.
 - **The no-point allowance buys the first point.** A root run that starts without any point
-  gets `padm_nopoint_cap` (45 effort seconds) instead of the pool left. With MIP blocks it spent
-  the allowance on improvement rounds after its first point: on the panel below the 40 root
-  runs that found a point spent 114 effort seconds before it and 385 after it, and the rounds
-  improved the point in 5 of them (three within 0.65 effort seconds; neos-1109824 after 6.2 and
-  pg5_34 after 35.6). Once such a run holds a point of its own, its budget falls to what a run
-  with a point in hand gets, the pool left, floored at 1 s (`Parameters::point_tick_limit`). The
-  rule acts in deterministic mode only, the default.
+  draws the no-point account N (45 effort seconds during the root). With MIP blocks such a run
+  spent the allowance on improvement rounds after its first point: on the panel below the 40
+  root runs that found a point spent 114 effort seconds before it and 385 after it, and the
+  rounds improved the point in 5 of them (three within 0.65 effort seconds; neos-1109824 after
+  6.2 and pg5_34 after 35.6). Once such a run holds a point of its own, it continues on what
+  the point account has left (`Parameters::point_tick_limit` in deterministic mode,
+  `point_time_limit` in wall mode; "The heuristic ledger").
 
-LP blocks keep every rule they had; `-r lp-lp` trees are identical on 26 of 26 instances
+The rules leave LP blocks as they are; `-r lp-lp` trees are identical with and without them on
+26 of 26 instances
 (OR, air04, atlanta-ip, bab2, core2536, eil33, enigma, ex10, general, highschool, interKP, lseu,
 momentum1, mushroom, n3seq24, neos-950242, nursesched, rndgraph, s250r10, satellites2, sing326,
 sorrell3, square41, tree, vpphard, xuLarge; the rndgraph and tree instances have exact rows and
 MIP blocks).
 
 **Measured** (`-r mip-lp -t 300 -j 1`, seed 0, 64 instances: the bmilplib and xuLarge instances
-slowed by #420, the ten #420 gains, 25 instances above 5 s of root PADM across families, and
-8 controls). Charged PADM work (deterministic, effort seconds summed over the panel):
+the heuristics slow under `mip-lp`, the ten instances they newly solve, 25 instances above 5 s of
+root PADM across families, and 8 controls). Charged PADM work (deterministic, effort seconds
+summed over the panel):
 
-| arm | root PADM | node PADM | gains solved, same tree |
+| arm | root PADM | node PADM | newly solved, same tree |
 |---|---|---|---|
-| before (#420 + #432) | 1756 | 1361 | 10 |
+| with the margins | 1756 | 1361 | 10 |
 | clamp inside the block + node factor 1 | 1179 | 524 | 10 |
-| + allowance ends at the first point (shipped) | 926 | 531 | 10 |
+| + allowance ends at the first point (the solver's rules) | 926 | 531 | 10 |
 
 Wall time on an otherwise idle machine (the three arms of an instance at the same time, one core
-each): 41 of 64 solved in both arms, shifted geometric mean 0.956 on the 41 (bmilplib 0.957,
-xuLarge 0.914), root PADM 1166 -> 689 s summed over the panel. The ten #420 gains keep their
-trees (seed 0, and seeds 1 and 2 on the nine generalized-interdiction instances). Two primal
+each), with the margins -> the solver's rules: 41 of 64 solved in both arms, shifted geometric
+mean 0.956 on the 41 (bmilplib 0.957, xuLarge 0.914), root PADM 1166 -> 689 s summed over the
+panel. The ten newly solved instances keep their trees (seed 0, and seeds 1 and 2 on the nine generalized-interdiction instances). Two primal
 bounds at the time limit move: pg5_34_0_100 -11759 -> -11527 (its improvement came 35.6 effort
 seconds after the first point) and nursesched-sprint02_0_100 1114 -> 1121 (its node point comes
 from a block solve that the root's clamped solves start differently); netdiversion_0_100,
 neos-934278_50_50 and the other runs without a point stay without one, at a fraction of the
 PADM work.
 
-What remains is PADM inside its ordinary budgets: the 15 s root pool and the node pool of 5 %
-of the time limit, which MIP blocks spend where LP blocks did not (bmilplib_310_10: 12.6
-effort seconds of root PADM inside the pool, against 0.1 s under `-r lp-lp`). The charge per
+What remains is PADM inside its ordinary budgets, which MIP blocks spend where LP blocks do
+not (bmilplib_310_10: 12.6 effort seconds of root PADM inside a 15 s root pool, against 0.1 s
+under `-r lp-lp`). The charge per
 LP iteration is a fit within about 0.4x to 2.6x of the wall time; it does not see the root
 restarts inside a block MIP (xuLarge500-4: eleven per block solve, presolve 0.84 s of 2.27 s)
 or the separators' own work (cvs16r128-89_50_50: 40-50 % of a block's wall time in the mod-k
 separator's GF(k) solve, which counts no ticks). Candidates that also cut the ordinary
-budgets were measured and not shipped ([measured_negatives.md](measured_negatives.md),
+budgets measured negative ([measured_negatives.md](measured_negatives.md),
 "PADM budgets for MIP blocks").
 
-### Partial minimum without the confirming alternation (issue #448)
+### Partial minimum without the confirming alternation
 
 PADM declares a partial minimum, and updates the penalty (or, on a bilevel feasible point,
 starts an improvement round or ends), when two alternations at one penalty end at the same
@@ -475,7 +474,7 @@ solved on and return what is known. On a census of 14 `-r mip-lp` instances 4 to
 root run were such confirmations.
 
 After a pass in which both blocks were solved (certified) and the loop did not act, the loop
-now checks that equality (`PadmReformulation::first_costs_repeat`, the next costs built as
+checks that equality (`PadmReformulation::first_costs_repeat`, the next costs built as
 `update_1st` builds them and compared exactly: within a tolerance the next model differs by
 the penalty times the dual change, up to a penalty of 1e6, and the loop solves it as before).
 Costs rather than the 2nd block's point: a change in duals that do not enter the 1st block's
@@ -484,7 +483,7 @@ root run; a test on the 2nd block's point missed them, and the re-solves did not
 the run took another path, 5 alternations and 1 penalty update instead of 8 and 3, so a re-solve
 of the same MIP from another start returned another point). With a MIP 1st block a real
 confirming solve starts from another MIP start and could return another of several optima; the
-rule takes the last one, as the memory of #460 did. If it holds, the loop runs the checks it runs before an alternation
+rule takes the last one. If it holds, the loop runs the checks it runs before an alternation
 (`terminator_`: maximum iterations, stop, tick and wall limits), counts the confirming
 alternation as made (iteration and inner iteration, one more unimproved objective, the partial
 minimum) without solving it, and acts on the partial minimum at once
@@ -495,23 +494,23 @@ is declared in that pass. One code path for LP and MIP blocks, root and node PAD
 both relaxations and both modes. An improvement round edits the cut and resets the penalty to
 its initial value; it is the loop acting, after which the next pass builds a new 1st model.
 A counted confirmation solves nothing and charges no work, so the run reaches its budgets (the
-no-point allowance, the pool, the clamp per block solve, the node pool) later.
+heuristic ledger's grant, the clamp per block solve) later.
 `BEERS_PADM_DEBUG` prints the count at the end of the `[padm-root-dbg]` and `[padm-node-dbg]`
 lines.
 
-It replaces the MIP block memory of #460 (a MIP block returned its last solution when its
-model was unchanged). Inside a run the memory fired exactly when the 1st block's costs repeated,
-which is what the rule tests one step earlier, so the rule saves the same solves and the memory
-is gone.
+A MIP block memory (a MIP block returns its last solution when its model is unchanged) fires
+inside a run exactly when the 1st block's costs repeat, which is what the rule tests one step
+earlier, so the rule saves the same solves and no memory is kept.
 
-**Measured.** The effect against the base before #460 is that of #460 (`-r mip-lp -t 300 -j 1`,
-seed 0, the 89-instance panel of #428 and #447, base fd1a5f1736): 59 of 89 solved in both arms,
+**Measured.** Without -> with the rule (or the memory, which saves the same solves;
+`-r mip-lp -t 300 -j 1`, seed 0, an 89-instance panel of `mip-lp` PADM instances, without =
+cc396e30af): 59 of 89 solved in both arms,
 no flip, 57 of 59 on their trees (bmilplib_460_1 reaches a point inside its tick budget,
 general30-20-20-20-20-3's node PADM runs see another remaining budget); root PADM charged 1126
 -> 965 effort seconds, node PADM 718 -> 677; wall time from paired runs on an otherwise idle
 machine 0.941 (shift 10), bmilplib 0.770, xuLarge 0.954.
 
-Against ports 4f14495eab, which had the memory of #460 (seed 0): `-r mip-lp -t 300 -j 1`, the
+The rule against the memory (658b216cff, seed 0): `-r mip-lp -t 300 -j 1`, the
 same panel run deterministically on one machine: 59 of 89 solved in both arms, all 59 on the
 same tree, the same root and node PADM charge (965 and 677 effort seconds), the same primal
 bound on all 30 unsolved runs. Paired wall times on an otherwise idle machine, on the 60
@@ -527,19 +526,19 @@ identical); the rule fired in 19 runs, 7 of them among the 12.
 
 ## Zero registrations change nothing
 
-Every new path is guarded on a registration (or on the option being off). Checked when this
-landed: `beers` output with default options -- objective, nodes, the heuristics table,
-the whole log up to timing figures -- is identical to the pre-feature build on all 36 vendored
-instances, with and without `-V`; ctest `beers_user_heur_portfolio_*` re-checks that two no-op
+Every user-heuristic path is guarded on a registration (or on the option being off): `beers`
+output with default options -- objective, nodes, the heuristics table, the whole log up to
+timing figures -- is identical to a build without the registry on all 36 vendored instances,
+with and without `-V`; ctest `beers_user_heur_portfolio_*` re-checks that two no-op
 registrations leave the built-in log unchanged.
 
-# The heuristic ledger (issue #461, 2026-12)
+<a id="the-heuristic-ledger-issue-461-2026-12"></a>
+# The heuristic ledger
 
 Every built-in heuristic engine draws its effort from ONE ledger per solve
-(`HeuristicLedger`, `beers/core/heuristic_budget.h`). It replaced the root
-pool (5 % of `-t`, re-sized per pass), the two node pools (2 % gate, 5 % per
-run), the node warm-up and the separate no-point caps of PADM and DVS. The
-same rule holds for `lp-lp` and `mip-lp`, for the exact strong-duality rows
+(`HeuristicLedger`, `beers/core/heuristic_budget.h`). It is the only budget:
+no root pool re-sized per pass, no node pool, no node warm-up, no separate
+no-point cap per engine. The same rule holds for `lp-lp` and `mip-lp`, for the exact strong-duality rows
 and for every block type. Nothing in it depends on the time limit (only the
 final clamp of a grant to the effort and wall left does), so under
 `BEERS_DETERMINISTIC` a solved instance's tree is the same at two `-t`
@@ -578,8 +577,8 @@ the share q W.
   no-point DVS walks, node PADM before a good incumbent, a completion or
   polish without a point). The root keeps the whole N for the run that finds
   the first point; a node run without a point gets the tree's share, as a
-  run with one does. Measured against a constant N for the whole solve (PR
-  #532): node PADM without a good point drew what the root had left of 45
+  run with one does. Measured against a constant N for the whole solve:
+  node PADM without a good point drew what the root had left of 45
   (xuLarge500-4 1.35x over five seeds, bmilplib_160_4 1.28x, and the early
   dry node runs that latch node heuristics off on
   general20-20-10-20-20-9 1.23x); with the lapse 0.75x, 1.00x and 1.08x.
@@ -618,16 +617,16 @@ the settings the heuristics read from the environment (`BEERS_DVS_TIME`,
 `BEERS_TEST_PADM_LANES_SEQUENTIAL`) reach the heuristics through
 `HeuristicOptions::resolve` only (the option check before the solve also
 looks at `BEERS_TEST_PADM_LANES_SEQUENTIAL`); the rule's own constants O, q and N are `HeuristicLedger`'s. Every grant is then
-clamped like before to the effort and the `-t` wall left (`heur_budget`).
+clamped to the effort and the `-t` wall left (`heur_budget`).
 The root pass's own stop between engines is the `-t` wall deadline only.
 
 **What stays outside.** The root lambda overlay keeps its own clamp and
-books nothing. Kept as before: the polish's cap, DVS's dry windows and its
-root-LP-cost skip, CLNS's 100 dry nodes and node limit, PADM's progress
-probe, `bilevel_padm_node_frequency`, the node dry-streak latch, and the per-block-type
-PADM parameters of issue #433 except the clamp factor.
+books nothing. Outside the ledger as well: the polish's cap, DVS's dry
+windows and its root-LP-cost skip, CLNS's 100 dry nodes and node limit,
+PADM's progress probe, `bilevel_padm_node_frequency`, the node dry-streak
+latch, and the per-block-type PADM parameters except the clamp factor.
 
-**Stock heuristics** (issue #559). Every call of a stock HiGHS heuristic
+**Stock heuristics.** Every call of a stock HiGHS heuristic
 (randomized rounding, shifting, ZI round, root reduced cost, RENS, RINS,
 feasibility pump, central rounding, feasibility jump) is admitted at its
 start and charged at its end
@@ -641,7 +640,7 @@ point in hand is the incumbent against the dual bound at the call.
   `beers/util/det_effort.hpp`: the larger of its joint-LP ticks and its LP
   iterations at max(42 000, 1.26 nnz) ticks each), and the call's own LP
   iterations outside a sub-MIP (the RINS and RENS dives) at the same rate on
-  the model's size. Measured on the census of issue #559 the price is 0.3x
+  the model's size. On a census of the stock calls the price is 0.3x
   to 10x of the calls' wall: about 10x on sub-MIPs of a few hundred rows
   (0.1 s, 0.98 effort-s), 2-3x on the network sub-MIPs, and 0.05x where a
   sub-MIP's presolve dominates (neos-686190, 9-17 s per call), since a MIP's
@@ -675,15 +674,15 @@ point in hand is the incumbent against the dual bound at the call.
   on a model without pairs, a point worker 0 finds waits in its buffer until
   the next sync, so the call that found it reports `found` 0.
 - **`mip_heuristic_effort` = 0** switches the stock heuristics off in a
-  solve with the ledger (before, 0 still let them run on the first 10 000
-  heuristic LP iterations). Without a ledger it keeps its meaning in the
-  stock rule.
+  solve with the ledger. Without a ledger it keeps its meaning in the
+  stock rule, where 0 still lets them run on the first 10 000 heuristic LP
+  iterations.
   Feasibility jump does not run on any pair model, exact strong-duality rows
   or not: it is blind to the pairs and every point it found was rejected.
-- **What is gone.** In a solve with a ledger the stock rule
+- **The stock rule in a solve with a ledger.** There the stock rule
   `moreHeuristicsAllowed` (an LP-iteration share of 5 % with an offset of
-  10 000 iterations and an extrapolation by the pruned tree weight) no
-  longer decides anything: it returns true, so the root pass's re-solve
+  10 000 iterations and an extrapolation by the pruned tree weight)
+  decides nothing: it returns true, so the root pass's re-solve
   and second separation round after the root heuristics, which the rule
   also guarded, run whenever the root's bounds changed, and in the tree
   the first node of each plunge goes through the heuristic step (where on
@@ -698,17 +697,15 @@ point in hand is the incumbent against the dual bound at the call.
   always has one: with every bilevel engine off the hook carries only the
   ledger (`MipHeuristicHook::runsEngines` false), and the MIP solver treats
   its call points as if no hook were installed. Since the hook is always
-  installed, a bilevel solve with every bilevel engine off now admits CLNS
-  through the ledger (before: on `clns_time`) and prints the Heuristics
-  table. Inside a RENS or RINS call
+  installed, a bilevel solve with every bilevel engine off admits CLNS
+  through the ledger and prints the Heuristics table. Inside a RENS or RINS call
   the stock rule's own retry stop (its heuristic LP iterations against
   100 000 plus half the node LP iterations) stays as the heuristic's own
   end; a call that has used up its cap starts no further sub-MIP.
 - **Pair models.** The stock heuristics are blind to complementarity pairs
   and return at once on a pair model without exact strong-duality rows
-  (`BranchAndBoundData::stockHeuristicsApply`, the one pair test: the
-  heuristics' own early returns are gone); they are no longer invoked there, so
-  their rows are absent from those reports. A model without pairs solved
+  (`BranchAndBoundData::stockHeuristicsApply`, the one pair test); they are
+  not invoked there, so their rows are absent from those reports. A model without pairs solved
   by Beers has the hook and draws the ledger like an exact-SD model.
 - **Threads.** At `-j` >= 2 the stock heuristics of the tree workers draw the
   ledger while the bilevel engines draw it on the solving thread; the
@@ -717,22 +714,22 @@ point in hand is the incumbent against the dual bound at the call.
   bound (a point in hand whenever it has one): the solve's bounds and W
   are read on the solving thread only.
 
-Census before the change (issue #559, develop d6e0ef35c, `-j 1 -t 300`,
-seed 0): the stock heuristics did work only on exact-SD models, 0.3 % of
+Census of the stock heuristics under the stock rule (d6e0ef35c, `-j 1 -t 300`,
+seed 0): they did work only on exact-SD models, 0.3 % of
 the mip-lp wall and 10.7 % of the wall of the 72 lp-lp networks, where
 they gave the final incumbent on 35 of 72. A replay against the ledger's
 accounts never refused a root call and refused most tree RINS calls (45 of
 49 at the floor 0.1).
 
-Measured (PR #603, final code against develop 30d18a8803, motherbase,
-`-j 1 -t 300`, seed 0, three jobs at a time; time ratio develop over
-branch, shifted geometric mean with shift 1 s; the branch also no longer
-has the cutoff-guess sub-MIP of issue #275): mip-lp 89 instances 58 against
+Measured (the stock rule, 30d18a8803, against the ledger's admission,
+motherbase, `-j 1 -t 300`, seed 0, three jobs at a time; time ratio stock
+rule over ledger, shifted geometric mean with shift 1 s; the ledger arm
+also without the cutoff-guess sub-MIP): mip-lp 89 instances 58 against
 59 solved (neos-686190_0_100 gained, none lost), 1.017, 53 trees differ, at
 the limit 2 better incumbents and none worse; lp-lp 96 instances 96 = 96
 solved, 1.028, 63 trees differ (59 of the 72 networks, 1.040 on them). In
 the tree the stock calls are mostly refused, as the census predicted (lp-lp:
-61 RINS calls and 2 165 refusals where develop invoked RINS 4 802 times),
+61 RINS calls and 2 165 refusals where the stock rule invoked RINS 4 802 times),
 and the networks' first incumbent comes slightly later (1.25 s against
 1.18 s in shifted geometric mean); the refusals cost no solve. The mip-lp
 families beyond 1.05 with other trees, on the same two binaries over seeds
@@ -745,17 +742,18 @@ charged at its end. Its point-in-hand test measures the incumbent against
 the dual bound of the node call, the tree's global dual bound, which rises
 during the search: a run is charged to P once the incumbent is within
 `kHeuristicPointGap` of it, and to N before (the user node entries the
-same, on the user ledger). Known cost (PR #532): where a node run needs more than
+same, on the user ledger). Known cost: where a node run needs more than
 the tree's account holds, it is admitted on a sliver and stops on its
 clamp, and the next run starts on a sliver again. nursesched-sprint02 under
 mip-lp pays it: its root spends 11.2 of N, so its tree's no-point account is
 11.2 + q W; with node runs of about 1 effort-s it has no incumbent on one
-seed of five, and loses one solve of develop's two (1.40x over seeds). A
+seed of five, and loses one of the two solves it had under per-pass pools
+(1.40x over seeds). A
 node-PADM floor of 5 repaired it but stopped the cheap node runs everywhere
 else ([measured_negatives.md](measured_negatives.md)). The 434 campaign
 (mip-lp, -t 300) shows the same mechanism on four instances whose only
-first point comes from the first no-point node run (6-15 effort-s on
-develop, out of its node pool): nursesched-sprint02_0_100,
+first point comes from the first no-point node run (6-15 effort-s under a
+node pool): nursesched-sprint02_0_100,
 neos-4722843-widden_0_100, neos-4722843-widden_50_50 and
 satellites2-40_50_50 end without an incumbent. Their roots spend 11-24 of N
 on no-point PADM runs that find nothing, so the tree's no-point account
@@ -764,16 +762,15 @@ floor 1, or clamped before the first alternation). Holding one such run in
 the tree needs either a constant sized for it (9-15 effort-s) or the root's
 unused N carried into the tree (the constant N, measured with its own
 losses above). Its block solves are tick-clamped at the run's budget
-(clamp factor 1) for every block type, with or without an incumbent; the
-safety factor 5 for a run without one (`kNodePadmSafetyClampFactor`) is
-gone, since the ledger's N account bounds such runs now. Node PADM has no
-warm-up: the tree's accounts grow with W, so an easy instance finishes
+(clamp factor 1) for every block type, with or without an incumbent; there
+is no safety factor for a run without one, since the ledger's N account
+bounds such runs. Node PADM has no warm-up: the tree's accounts grow with W, so an easy instance finishes
 before q W buys a run.
 
-Open in issue #558: whether node PADM adds value under `mip-lp` at all, a
-node admission by the measured cost of the instance's first block solve,
-and a warm start of the block's root LP; the second block-solve census
-behind it is in [measured_negatives.md](measured_negatives.md).
+Whether node PADM adds value under `mip-lp` at all, a node admission by
+the measured cost of the instance's first block solve, and a warm start of
+the block's root LP are measured in issue #558; the second block-solve
+census behind them is in [measured_negatives.md](measured_negatives.md).
 
 **PADM lanes** (`-j` >= 2) are admitted at their launch on the account the
 pass is on then, and charged at the join in their fixed order; at `-j` >= 2
@@ -789,8 +786,8 @@ checks; mine-90-10_50_50: 45.007), and only that overshoot is forgiven.
 **User heuristics** have a ledger of their own (`HeuristicBudget::
 user_ledger`) with the same rule and the same W. A call's cap is its
 schedule's `time_cap` when set, else the account left; the floor is 0.05.
-The user ledger replaced the default `time_cap` share of the limit and the
-user separation-round and node pools. `node_start` stays a schedule setting
+There is no default `time_cap` share of the limit and no user
+separation-round or node pool. `node_start` is a schedule setting
 with no built-in default.
 
 **What a call charges when it fails.** An engine that throws is charged
@@ -804,8 +801,7 @@ give-up path). Two costs are not charged, stated as limitations: a PADM
 lane that throws while building its own instance (the lane's outer catch:
 no instance, no ticks to read), and node PADM's lazy build of the
 persistent instance when no root PADM run built it (`prepare()` after
-admission; its LP work is the instance build, booked nowhere, as before the
-ledger).
+admission; its LP work is the instance build, booked nowhere).
 
 **No reset.** Nothing in the ledger is reset per pass or at a restart: the
 alternate-seed pass draws it after the primary one, the end-of-root pass
@@ -820,14 +816,14 @@ N), so that left = max(0, allowance - spent + forgiven) holds on the line
 for both accounts (P has nothing forgiven). A call its account refused
 counts under `skipped` on its row.
 
-# Heuristics report (issue #461, 2026-12-15)
+# Heuristics report
 
 The solving report carries what a heuristic budget per solve has to be judged
 against. At default verbosity it adds one row, `Work`: the solve's own work W
 at the end of the solve and of the first root evaluation, in effort seconds
 ([determinism.md](determinism.md), "The solve's own work"). Under `-V` the
-parts of W follow, and at the end of the report one Heuristics table replaces
-the old fire-count summary (rndgraph-80_3-3-3_002, `-r lp-lp -t 300 -j 1 -V`,
+parts of W follow, and at the end of the report one Heuristics table
+(rndgraph-80_3-3-3_002, `-r lp-lp -t 300 -j 1 -V`,
 a network with exact strong-duality rows, where the stock heuristics run):
 
 ```
@@ -918,9 +914,9 @@ What the engines do not book, reported as such and not modelled here:
 - A lane's stall rescue is inside its lane row (the serial runs' rescue has
   its own row).
 
-# Staged: root/node heuristics (from source comments)
+# Root and node heuristics: design and measurements
 
-## PADM twin lanes (2026-09-29)
+## PADM twin lanes
 
 At `-j >= 2` the root portfolio pass runs cold PADM **lanes** beside the
 serial chain (`bilevel_padm_lanes`, default 1).  The chain -- completion, polish,
@@ -946,37 +942,35 @@ Mechanism:
   cannot remove an objective cut, and a reused instance would carry warm
   bases, so a lane stays cold on the second (`root_done_heuristics`) pass
   only by rebuilding.  `padm_run_lane` touches no manager state -- no
-  `PadmState::problem`, no pool draw, no table row, no injection; the MIP thread
+  `PadmState::problem`, no ledger charge, no table row, no injection; the MIP thread
   records the rows at the join.  By default a lane writes nothing to
   `std::cout` (block output off; PADM's progress lines go to stderr only
   under `BEERS_PADM_DEBUG`); every exception (bad_alloc on a giant
   included) becomes an empty candidate.
-* Budget: the pass-entry soft pool (`heur_pool_`), through `heur_budget`
-  and the -t wall clamp like every engine; no no-point override, and never
-  charged to `heur_spent_`, whose `heur_pool_left() <= 0` gates the sepa
-  lane's completion.  **A lane's result is a function of its tick budget
-  only; the wall cap is a safety net at 2x the budget and a lane it cuts
-  contributes nothing.**  MIP 1st blocks (certified integer leader
-  columns) count no ticks;
-  such a lane is bounded by the wall safety net only; if it completes on
-  its own its point is kept (deterministic), if the net cuts it the point
-  is dropped (rndgraph-80_1-3-3_007, a binary SD-exact leader: the lane
-  completes in 0.17 s and takes node 0 from 7.125 to 6.514).  The stall
-  rescue gets what the first attempt left of the ONE tick budget, gated
-  on at least one effort-second of it (never on wall).  Every LP block
-  solve of a lane is tick-clamped to the run's remaining budget (`Parameters::clamp_every_solve`; the serial
-  padm-root and padm-alt do the same in deterministic mode since 2026-11-15,
-  after a stalled 1st-block re-solve ran 298 s on a 15 s pool, see
-  determinism.md, "Root-PADM work budget"; node PADM in
-  deterministic mode clamps at 1x too, since the heuristic ledger for every
-  block type, see determinism.md, "Node-PADM work budget"),
-  so the tick budget ends the run.  In wall mode (`BEERS_DETERMINISTIC=0`)
+* Budget: each lane is admitted by the heuristic ledger at its launch, on
+  the account the pass is on then (what the account has left is its cap),
+  and charged at the join, in the fixed lane order ("The heuristic
+  ledger", PADM lanes); the -t wall clamp applies as to every engine.
+  **A lane's result is a function of its tick budget only; the wall cap is
+  a safety net at 2x the budget and a lane it cuts contributes nothing.**
+  A MIP 1st block (certified integer leader columns, or the exact
+  strong-duality rows) is bounded by the run's tick clamp through the
+  block MIP's LP iteration limit ("PADM with MIP blocks"; rndgraph-80_1-3-3_007,
+  a binary SD-exact leader: the lane completes in 0.17 s and takes node 0
+  from 7.125 to 6.514).  The stall rescue gets what the first attempt left
+  of the ONE tick budget, gated on at least one effort-second of it (never
+  on wall).  Every LP block solve of a lane is tick-clamped to the run's
+  remaining budget (`Parameters::clamp_every_solve`; the serial padm-root
+  and padm-alt do the same in deterministic mode, see determinism.md,
+  "Root-PADM work budget"; node PADM clamps at 1x too, for every block
+  type, see determinism.md, "Node-PADM work budget"), so the tick budget
+  ends the run.  In wall mode (`BEERS_DETERMINISTIC=0`)
   the wall cap, `kLaneWallFactor` = 2 x the budget from lane
   start (build and stall rescue included; the rescue gets what is left of
   it), within the -t wall, fires only when the tick calibration mis-rates
   the lane's work by more than 2x.  In deterministic mode (the default) a
   lane has no wall cap of its own: only the `-t` deadline can cut it
-  (`padm_run_lane`; checked 2026-12-15).  PADM records which limit ended the run
+  (`padm_run_lane`).  PADM records which limit ended the run
   (`PadmHeuristic::stop_limit`: ticks / wall / stop flag / other -- other =
   a sub-solve's iteration limit, cutoff, out of memory or unflagged
   interrupt with ticks left, whose point -- one from a completed,
@@ -984,8 +978,8 @@ Mechanism:
   non-deterministic member of that list); a wall-cut lane -- by the safety
   net or by the -t deadline -- keeps its table row without objective and
   its candidate is dropped, exactly like the at-bound stop below.
-  Measured (espresso `padmlanes-j4-esp-300`, before any wall cap):
-  OR30x250-0.25_9.dat-0 lanes of 299.9 s and 56.6 s against a 15 s pool --
+  Measured without any wall cap (espresso, `-j 4`, `-t 300`, a 15 s root
+  pool): OR30x250-0.25_9.dat-0 lanes of 299.9 s and 56.6 s --
   its 1st block is an LP, and ONE of its solves ran 1.3e9 ticks in 30 s at
   `-t 120`, ~5x slower than the calibration; s250r10_0_100 62.5 s,
   s100_0_100 53.2 s, supportcase6_0_100 17.1 s.  With the safety net:
@@ -994,7 +988,7 @@ Mechanism:
   dual-seed lane wall-cut at 29.9 s (its cold 1st-block solve spends the
   wall outside simplex ticks: 1.06 effort-s), the penalty lane ended by the
   progress probe at 12.8 s.  The MIP thread waits at the join, so a lane
-  that runs to its cap adds up to 2 pools to the root: OR30x250 at `-t 120`
+  that runs to its cap adds up to 2 budgets to the root: OR30x250 at `-t 120`
   root 0.79 s without lanes, 12.85 s with.
 * At-bound stop: no lanes when the pre-pass check already has an incumbent at
   the root bound; once the chain attains the bound, a stop flag on each lane
@@ -1030,19 +1024,19 @@ What the code GUARANTEES: the lanes never write chain state, and the serial
 chain's engines, their order and their budget rules are unchanged.  What it
 does NOT guarantee is the chain's OUTCOME.  The lanes can move it through:
 
-* padm-root's (and padm-alt's) cap, through the completion's WALL draw on
-  the pool: lane contention for memory bandwidth can slow the completion,
-  and padm-root is capped by `heur_pool_left()`.  Same mechanism as machine
-  load at `-j 1`; accepted, and the nnz gate keeps lanes off the giants
-  where the completion is heavy.  (A tick-denominated completion draw was
-  considered and rejected: it would put effort seconds into the wall-charged
-  `heur_spent_` that `budget_check` and the sepa gate also read.)
-* `chain_stop`, the between-engine stop, through the same wall draws.
+* in wall mode, padm-root's (and padm-alt's) grant, through the
+  completion's wall charge: lane contention for memory bandwidth can slow
+  the completion, and the ledger charges it its wall time.  Same mechanism
+  as machine load at `-j 1`; accepted, and the nnz gate keeps lanes off the
+  giants where the completion is heavy.  In deterministic mode the chain's
+  charges are work, and the lanes are charged only at the join.
+* the pass's between-engine stop on the wall deadline (`budget_check`),
+  through the same wall time.
 * DVS (lane) and CLNS after the pass, which start from the best lane point
   or the best incumbent (DVS (seeded) always starts from the chain's own
   source).
 
-Measured before the lanes (the twin experiment, `-t 60 -j 1`, the 81
+Measured without the lanes (the twin experiment, `-t 60 -j 1`, the 81
 instances whose node-0 incumbent misses the optimum): the greedy seed is
 neutral for PADM's basin -- a cold twin from the same seed side ties the
 seeded padm-root on 21 of 23 and never wins; the duals-first and the
@@ -1062,16 +1056,13 @@ incumbents.  `ex9_0_100 -j 4 -t 120` (the completion attains the root
 bound): root block 10.04 s without lanes, 10.09 s with; both lanes stopped
 at 1.5 / 1.3 s, next to the completion's 1.5 s.
 
-## FJ and the PADM portfolio removed 2026-09-29
+## Pair-aware feasibility jump and a PADM portfolio: measured out
 
-Deleted: the pair-aware Feasibility Jump engine (`bilevel_fj.*`: root run,
-`-j >= 2` bus lane, node bursts, the FJ/PADM ladder and the per-pair PADM
-penalty weights fed by its bump profile), the parallel PADM portfolio
-(`padm_portfolio.hpp` and its switch), the cross-heuristic bus built
-for the two, and the greedy side lanes of the `-j >= 2` lane plan.  All of it
-was default-OFF; the removal is byte-identical at the defaults.
-
-Why, measured:
+The solver has no pair-aware feasibility jump engine (a root run, a
+`-j >= 2` lane, node bursts, an FJ/PADM ladder and per-pair PADM penalty
+weights fed by its bump profile), no parallel PADM portfolio, no
+cross-heuristic bus between the two, and no greedy side lanes at
+`-j >= 2`.  Why, measured:
 
 * The engine was not FJ.  Upstream FJ relaxes continuous columns away and
   jumps on the integer ones; this one walked the continuous KKT coordinates
@@ -1080,34 +1071,31 @@ Why, measured:
   barren on these models.  On 22 instances x 3 arms at `-j 2` it changed no
   incumbent that mattered.
 * Its two wins duplicated CLNS, 30-100x slower.
-* It was dry or negative on all 11 instances of the 2026-07-30 `-j 1`
-  study, which is why it had been default-OFF since.
-* The portfolio was never benchmarked at `-j >= 2`, and a perfect root
-  incumbent is worth +0 solved / ~2% wall (root-primal potential study,
-  2026-09), so no root-incumbent lever of this kind can pay for itself.
+* It was dry or negative on all 11 instances of a `-j 1` study.
+* A perfect root incumbent is worth +0 solved / ~2% wall (root-primal
+  potential study), so no root-incumbent lever of this kind can pay for
+  itself.
 
-What stayed: the serial chain (greedy completion + polish, PADM, the
-alternate-seed pass, DVS, CLNS) at every thread count.  One piece of the bus
-had a live consumer and survives as a plain value: padm-alt's improvement
+The serial chain (greedy completion + polish, PADM, the alternate-seed
+pass, DVS, CLNS) runs at every thread count, and padm-alt's improvement
 rounds cut below padm-root's best (`PadmHeuristic::set_external_incumbent`,
 fed by `padm_run_root`'s `pass_best`).
 
-## Rounding: integer-column bug history + LPCC framing (from bilevel_rounding.h, file header)
+## Rounding: integer columns and the LPCC framing
 
-Before integer columns were handled, the polish LP silently relaxed them
-and "rounding" returned the fractional root LP point itself, which the MIP
-solver then rejected -- wasting the manager's single injection.
+The polish LP fixes the integer columns ("`mip-lp` heuristics"): with them
+relaxed, "rounding" returns the fractional root LP point itself, which the
+MIP solver rejects -- wasting the single injection.
 
 The heuristic is the relaxation-driven recovery step of LPCC
 branch-and-cut (Yu-Mitchell-Pang) recast as a root heuristic, and the
 control any side-pattern generator has to beat.
 
-## Rounding: one-sided pin detail (from bilevel_rounding.h, decode/apply)
+## Rounding: one-sided pin detail
 
-bv == 0 on the lower side reproduces the historic [0,0] fix: lb is
-already 0.
+bv == 0 on the lower side is the [0,0] fix: lb is already 0.
 
-## PADM eps-optimality certificate: full argument + fire rate (from padm_heuristic.h, improvement phase)
+## PADM eps-optimality certificate: full argument + fire rate
 
 1. The infeasibility must come from the 1st solve. The 2nd (dual) solve
    can also set INFEASIBILITY_DETECTED and break the loop, and that says
@@ -1116,15 +1104,15 @@ already 0.
    no dual columns at all (ModelBuilder::hpr builds exactly
    num_primal_vars x num_primal_constraints), so the KKT model's static
    SD / VI block -- whose rows live in the [primal|dual] space -- cannot
-   appear here, and the lambda-derived localization layers that once could
-   shrink it are gone. What DOES still restrict it is
+   appear here, and no lambda-derived localization layer shrinks it. What
+   DOES restrict it is
    apply_padm_integrality, which imposes integrality on the certified
    integer columns for embedded instances. That is sound
    only because those columns are integral at every bilevel feasible
    point, so none is removed. Any FUTURE 1st-block restriction must meet
    the same standard: one that merely helps the heuristic (a node bound
    fixing, a heuristic-only cut) would silently invalidate this bound.
-   The bound is report-only today (the PADM log line); the phase itself
+   The bound is report-only (the PADM log line); the phase itself
    stops because the 1st model is infeasible, not because of the bound.
 3. A cut must actually be in force (improvement_rounds_ > 0).
 
@@ -1137,14 +1125,13 @@ other 23 would have needed eps between 4% and 217% (median 75%). A real
 certificate, but one that appears only when the relaxation is already
 tight.
 
-## PADM improvement-round localization removal (from padm_heuristic.h, begin_improvement_round())
+## PADM improvement rounds do not localize
 
-The round used to also LOCALIZE around the incumbent -- a relative box on
-the upper-level x, or the incumbent's decisive complementarity pattern
-fixed into both models, each relaxed and finally dropped by a recovery
-path when it made a model infeasible. Both were removed 2026-08-10 after
-the full-set benchmark the option's own docs had been asking for: on 188
-instances (95 mixed-integer + 69 interdiction + 24
+An improvement round does not LOCALIZE around the incumbent.  Two
+localizations were measured -- a relative box on the upper-level x, and
+the incumbent's decisive complementarity pattern fixed into both models,
+each relaxed and finally dropped by a recovery path when it made a model
+infeasible -- on the full set: on 188 instances (95 mixed-integer + 69 interdiction + 24
 assignment-interdiction, root node only) the pattern was byte-identical to
 plain on every instance measured -- a pure no-op -- and the box won
 nothing while losing on several, worst on interdiction.
@@ -1158,11 +1145,11 @@ struggles to move at all. The recovery machinery -- expand x10 twice,
 then drop -- was itself the tell: a neighbourhood that has to be
 dismantled to make progress is not buying locality.
 
-Removing them also makes the eps-optimality certificate unconditional:
-nothing can shrink the 1st model any more, so its feasible set is the HPR
-plus the objective cut, by construction.
+Without them the eps-optimality certificate is unconditional: nothing
+shrinks the 1st model, so its feasible set is the HPR plus the objective
+cut, by construction.
 
-## PADM MIP-start feasibility elaboration (from padm_reformulation.h, impose_integrality())
+## PADM MIP-start feasibility
 
 The LP alternation re-solves warm off the basis the Highs instance retains
 between calls, but a MIP solve cannot reuse a basis or a tree -- each
@@ -1175,19 +1162,20 @@ under it -- every re-solve therefore opens with an incumbent for pruning.
 ## Low-open rescue fires only on a genuine stall, not on a time-out
 
 The low-open fallback re-runs PADM once from the scale-aware start when the
-first attempt produced no point. Its old trigger was
-`best_upper_bound() >= 1e40` alone, which cannot distinguish the two ways an
+first attempt produced no point. A trigger of
+`best_upper_bound() >= 1e40` alone cannot distinguish the two ways an
 attempt can produce nothing:
 
 * `MAX_PENALTY_PARAM_REACHED` -- the penalty ladder stalled. Restarting from a
   different start is exactly the remedy, and this is the case the rescue was
   written for (xuLarge).
-* the attempt simply ran out of its `0.1 * TL` cap mid-solve. Here the rescue
-  rebuilds the whole PADM instance and burns a SECOND full cap.
+* the attempt simply ran out of its budget mid-solve. Here the rescue
+  rebuilds the whole PADM instance and burns a SECOND full budget.
 
-The trigger now also requires `MAX_PENALTY_PARAM_REACHED`.
+So the trigger also requires `MAX_PENALTY_PARAM_REACHED`.
 
-Measured on `bab2_0_100` (`BEERS_PADM_DEBUG`): `attempt1 iters=0 exit=Time limit
+Measured with the bare trigger and a cap of 0.1 x the time limit on
+`bab2_0_100` (`BEERS_PADM_DEBUG`): `attempt1 iters=0 exit=Time limit
 reached`, then the rescue runs 29.7 s and also completes **zero** ADM
 iterations. 59.5 s of root heuristics for nothing. Same on `bab6_0_100`
 (59.0 s) and `atlanta-ip_0_100` (58.4 s). The failure is structural rather than
@@ -1197,20 +1185,17 @@ will not complete one at a different penalty parameter either.
 Risk scan (11 instances): a no-op wherever attempt 1 succeeds or genuinely
 stalls -- xuLarge, the family the rescue exists for, is untouched. The only
 behaviour change observed anywhere is `atlanta-ip_0_100`, which times out with
-no incumbent either way but now explores 1223 nodes instead of 1041, spending
-the returned time on search.
+no incumbent either way but explores 1223 nodes with the stall trigger
+instead of 1041, spending the returned time on search.
 
-## PADM penalty stall (2026-11-16)
+## PADM penalty stall
 
 When the 1st-block iterate ignores `kStalledPenaltyStop` (3) consecutive
-penalty updates, PADM used to jump the penalty straight to its maximum
-(1e6) and run one confirmation phase there. Since the penalty-stall study (2026-11-16) a run that holds
-no point of its own stops at the stall instead (`PadmHeuristic::stalled_out`,
+penalty updates, the run stops at the stall (`PadmHeuristic::stalled_out`,
 reported as `MAX_PENALTY_PARAM_REACHED`, so the low-open rescue still
-fires); since the PADM (alt) decoupling every stalled run stops, and the jump is gone (section
-"PADM (alt) warm start" below). Reports: the pin-node-lp reports on the PADM
-penalty stall and on decoupling PADM (alt) from the main run's end state
-(both 2026-11-16).
+fires), with or without a point of its own.  The alternative, jumping the
+penalty straight to its maximum (1e6) and running one confirmation phase
+there, is measured below and in "PADM (alt) warm start".
 
 **Why the alternation stalls (a documented limitation).** The 1st block
 minimises F + mu x (strong-duality gap) with the 2nd-block duals fixed. When
@@ -1236,53 +1221,54 @@ cleanup on the unscaled LP (max cost 1.57e10) chases noise. Updated and
 recomputed duals disagree by up to 1e-2..1 (census print-only counters in
 `HEkkPrimal::useVariableIn`), every disagreement in sign forces a
 reinversion (`kRebuildReasonPossiblySingularBasis`): 14855 sign errors in
-34604 iterations on seed 1, one per 2.3 pivots, as the 2026-11-15 study of the root PADM budget overrun measured. The
+34604 iterations on seed 1, one per 2.3 pivots, as a study of the root PADM budget overrun measured. The
 alpha cross-check (`updateVerify`) never fired. On seed 0 the basis from
 mu = 8 is still optimal after the rescale (0 iterations); seed 3 needs 9436
 iterations (1.5 s) and seed 4 11191 (7.1 s, in the attempt and again in the
 rescue); seeds 1 and 2 never finish (35862 and 30154 iterations when the
-clamp stops them). Since 2026-11-15 the tick clamp ends that solve at the budget
-(15 work-s for nothing); before, it ran to the deadline.
+clamp stops them). The tick clamp ends that solve at the budget
+(15 work-s for nothing); without it, it ran to the deadline.
 
-**Measured.** Root census over the 326 campaign cells at `-t 300`, one
-node, seeds 0-2 (`BEERS_PADM_DEBUG` plus print-only counters): the jump fired
+**Measured** (jump -> stop for runs without a point). Root census over the
+326 campaign cells at `-t 300`, one node, seeds 0-2 (`BEERS_PADM_DEBUG` plus
+print-only counters): the jump fired
 in 1234 of 1374 root PADM run segments on 216 cells and was followed by a
 new point in none. 232 of the segments held no point (64 cells). With the
 stop, every root heuristic row and the root incumbent are identical on
 976 of 978 cell-seeds; the exceptions are neos-1337307 seeds 1 and 2, where
 root PADM ends in 1.1 s instead of the budget and the alternate-seed run,
-which the spent pool used to skip, finds -201272. Panel (12 PADM cells,
-seeds 0-4, paired; penalty-stall report): B&B geomean 0.994 on the 11 node-capped
+which the spent budget skips after the jump, finds -201272. Panel (12 PADM
+cells, seeds 0-4, paired): B&B geomean 0.994 on the 11 node-capped
 or solved cells, no PADM row and no node-0 incumbent worse in 60 pairs,
 neos root PADM 2.0-2.3 s instead of 17-26 s on seeds 1, 2 and 4 with the
 300 s gap equal or better. Node PADM uses the same rule; on nw04-0.1 its
 cheaper runs fit 10-20 node PADM runs into the pool instead of 5-9, with
 the same incumbents (B&B 0.977).
 
-**Why the penalty-stall study kept the jump for runs with a point.** Stopping every stalled
-run left the persistent instance on a different warm basis. The
-alternate-seed run started from it, and on OR30x250-0.25_9.dat-0 its point
-was worse on 3 of 5 seeds (49280 vs 48486 on seed 1). The PADM (alt) decoupling removed that
-coupling first and then the jump (next section). Scaling the penalised
-costs and a dual re-solve after the jump are measured negatives
-(measured_negatives.md, "PADM penalty stall").
+**Why stopping every stalled run needs the PADM (alt) warm start.**
+Stopping every stalled run leaves the persistent instance on a different
+warm basis.  An alternate-seed run that starts from it got a worse point on
+OR30x250-0.25_9.dat-0 on 3 of 5 seeds (49280 vs 48486 on seed 1).  PADM
+(alt) starts from a recorded state instead (next section), and with that
+every stalled run stops. Scaling the penalised costs and a dual re-solve
+after the jump are measured negatives (measured_negatives.md, "PADM penalty
+stall").
 
-## PADM (alt) warm start (2026-11-16)
+## PADM (alt) warm start
 
 PADM (alt), the root run from the alternate root point (the optimum of
 the plain LP, the presolved model without the strong-duality rows), runs on
-the same persistent PADM instance as the main root run. Until this change it
-inherited whatever that run left: both blocks' bases (and the MIP start
-of a MIP 1st block), the objective-cut row with its rhs, and the primal
-simplex setting. Nothing of the penalty state carries over (each run is a
-fresh `PadmSolver`), and the cut rhs moves only when a point is found. So
-the only part of the main run's tail that reached PADM (alt) was the
-bases. Now the main run records both bases after its first ADM iteration
+the same persistent PADM instance as the main root run. Without a start of
+its own it inherits whatever that run leaves: both blocks' bases (and the
+MIP start of a MIP 1st block), the objective-cut row with its rhs, and the
+primal simplex setting. Nothing of the penalty state carries over (each run
+is a fresh `PadmSolver`), and the cut rhs moves only when a point is found,
+so the only part of the main run's tail that reaches PADM (alt) is the
+bases. The main run records both bases after its first ADM iteration
 (`Parameters::record_warm_state`, `PadmReformulation::save_warm_state`) and
 PADM (alt) reinstalls that record before it starts (rows added since the
-record, the objective cut, enter basic). Where PADM (alt) never runs
-nothing changes; node PADM still inherits the instance as PADM (alt)
-leaves it.
+record, the objective cut, enter basic). Node PADM inherits the instance as
+PADM (alt) leaves it.
 
 **Census** (root heuristics table, 134 campaign cells where PADM (alt)
 runs, seeds 0-4, 670 cell-seeds; start candidates against the inherited
@@ -1290,7 +1276,7 @@ end state):
 
 | start | PADM (alt) objective changed | cells that move | OR30x250-0.25_9 worse / better (s0-4) | PADM (alt) wall |
 |---|---|---|---|---|
-| main run's state after its 1st ADM iteration (**shipped**) | 7 | 2 | 3 / 2 | 60.4 vs 56.4 s |
+| main run's state after its 1st ADM iteration (**the solver's start**) | 7 | 2 | 3 / 2 | 60.4 vs 56.4 s |
 | state at the main run's last new point | 9 | 2 | 3 / 2 | 60.0 s |
 | state at the main run's start (cold on a fresh instance) | 5 of 134 (seed 0) | 5 | 1 / 0 (seed 0) | 27.6 vs 12.2 s (seed 0) |
 | the end state reinstalled (refactor only, noise floor) | 5 of 20 (10 seeds, 2 cells) | 1 | 2 / 0 | - |
@@ -1298,23 +1284,23 @@ end state):
 Only OR30x250-0.25_9.dat-0 and OR30x100-0.50_7.dat-50 move at all. Both
 land on one of a few partial minima depending on the basis, and even
 reinstalling the identical end basis (a fresh factorisation) moves
-OR30x250's point on 5 of 10 seeds. Over 10 seeds the shipped start gives
+OR30x250's point on 5 of 10 seeds. Over 10 seeds the recorded start gives
 OR30x250 mean 48759 against 48760 (4 worse, 5 better) and OR30x100_7
 27204 on 9 seeds against 5 (4 better, 0 worse). No start kept OR30x250 on
-4 of 5 seeds; the shipped one is the start that reads nothing past the
+4 of 5 seeds; the recorded one is the start that reads nothing past the
 main run's first iteration.
 
-**Effect.** Panel base vs the start (10 cells, seeds 0-4, `-t 300`,
+**Effect** (inherited end state -> the recorded start; 10 cells, seeds 0-4, `-t 300`,
 campaign node caps): B&B geomean 0.996, non-alt controls (nw04, cap6000,
 air04) identical trees 15/15, neos-1337307 PADM (alt) -201272 on 5/5,
 OR30x250 node-0 incumbent worse on 3 and better on 2 seeds, final primal
 worse on 2 and better on 3.
 
-**Then the jump went.** With PADM (alt) decoupled, stopping every stalled
-run leaves every PADM (alt) row identical (670/670 cell-seeds of the
-census). Panel against the decoupled start (15 cells, seeds 0-4): B&B
+**Stopping every stalled run** (jump -> stop for runs with a point, with
+the recorded start): every PADM (alt) row identical (670/670 cell-seeds of
+the census). Panel (15 cells, seeds 0-4): B&B
 geomean 0.993, no PADM row and no node-0 incumbent worse in 75 pairs.
-nw04-0.100000's root PADM falls from 12.2-14.8 s to 3.9-4.8 s (work
+nw04-0.100000's root PADM 12.2-14.8 s -> 3.9-4.8 s (work
 3.21e9 -> 1.45e9 ticks) with the same point. air05-0.500000 does 2
 iterations less per root run; its 300 s primal and gap move both ways
 (worse on 3 of 5 seeds). square47 and square41 never stall (their root
@@ -1327,17 +1313,16 @@ other stopping rules: points at the first feasible iterate are barely
 feasible and rarely prune; stopping at the partial minimum lands
 within a few percent of the optimum for ~2 extra ADM iterations; the
 improvement rounds re-solve off warm bases and get within a fraction of a
-percent at the same wall cost -- see the sweeps in the padm-root commits.
-# Staged from kkt_reformulation.h -> heuristics.md
+percent at the same wall cost.
 
-## PADM 1st-block integrality: default, no knob (decision 2026-08-04) (from kkt_reformulation.h, apply_padm_integrality)
+## PADM 1st-block integrality: always on
 
-User decision 2026-08-04: a heuristic exists to produce FEASIBLE points, and implied binarity of the leader BUDGET polytope does not survive into PADM's 1st-block polytope (the HPR couples x to the follower rows, plus objective cuts / trust regions cut it further), so explicit integrality is the only mechanism that delivers integer-feasible linking vars -- at the price of a small MIP per 1st-block solve, warm-seeded with the previous iterate (see impose_integrality).
+A heuristic exists to produce FEASIBLE points, and implied binarity of the leader BUDGET polytope does not survive into PADM's 1st-block polytope (the HPR couples x to the follower rows, plus objective cuts / trust regions cut it further), so explicit integrality is the only mechanism that delivers integer-feasible linking vars -- at the price of a small MIP per 1st-block solve, warm-seeded with the previous iterate (see impose_integrality).
 
-## Effective KKT bounds for every heuristic LP; greedy dual selection (2026-10)
+## Effective KKT bounds for every heuristic LP; greedy dual selection
 
-The heuristics build their LPs in the ORIGINAL KKT space, so they never saw
-anything presolve proved.  Now, at the first hook call of a solve, the MIP
+The heuristics build their LPs in the ORIGINAL KKT space, which knows
+nothing presolve proved.  At the first hook call of a solve, the MIP
 core maps the presolved column boxes back to every original column through
 the affine postsolve map (`BranchAndBoundData::computeEffectiveOrigBounds`)
 and publishes them (`HighsCallbackOutput::effective_col_lower/upper`) while
@@ -1360,13 +1345,15 @@ polish build from that EFFECTIVE box.
   complementarity-restricted, zero objective, guarded by an exact value check
   against the follower LP's optimum.  Any follower-optimal y and any optimal
   dual are complementary, so the selected dual ships with LP1's y.  Measured
-  on espresso at HEAD: 4 candidates violate, 3 selected, 1 numerical fallback
+  on espresso: 4 candidates violate, 3 selected, 1 numerical fallback
   (atlanta-ip, 2.3e-5), 0.25 s of selection LPs in total.
 * The M_v caveat below still binds: the effective box intersects with
   `model_`'s bounds, which may carry the optimality-valid M_v; every
   heuristic output stays a candidate that the gate re-certifies.
 
-## PADM's 2nd block adopts the KKT model's dual column bounds (2026-08-25) (from padm_driver.h, apply_padm_dual_bounds)
+## PADM's 2nd block adopts the KKT model's dual column bounds
+
+`PadmDriver::apply_padm_dual_bounds` (`beers/core/padm_driver.h`) does it.
 
 PADM's 2nd block IS the lower-level dual block -- `dual_lower_level_native`,
 same `InstanceData`, offset 0 -- but it is built FREE-RANGED, while `model_`
@@ -1395,20 +1382,20 @@ a bound -- in particular never clamps an `=`-row lambda the KKT model leaves
 free. Ordering is safe by construction: every source runs in `build_model()`
 (the facts table of `derive_dual_facts()`, which the dual block is created
 from) or the solver setup phases, all before `Highs::run()`, hence before any
-PADM instance is built in the root callback.  (The C3 stationarity ubs used to
-be one more source; they now live in Presolver, so they reach the heuristics
-only through the effective KKT bounds below.)
+PADM instance is built in the root callback.  (The C3 stationarity ubs live
+in Presolver, so they reach the heuristics only through the effective KKT
+bounds above.)
 
 SOUNDNESS SCOPE: the capacity/SD-exact `M_v` is optimality-valid, not
 globally valid -- it retains an optimum, not every KKT point. Acceptable here
 ONLY because PADM's output is a candidate `addIncumbent` re-certifies. Do not
 reuse this copy where the duals must be valid at every KKT point.
 
-Measured (`BEERS_DETERMINISTIC=1`, sequential, pinned binary + .so, TL 300):
+Measured (without -> with the bound copy; `BEERS_DETERMINISTIC=1`, sequential, pinned binary + .so, TL 300):
 
-* `OR30x250-0.25_9.dat-0`: 7 injections carried a pin violation and each one
-  had to be rescued by the repair LP; now 0 violations and `usersol-repair`
-  7 -> 0. Primal 48445.55 -> 48438.70.
+* `OR30x250-0.25_9.dat-0`: without the copy 7 injections carried a pin
+  violation and each one had to be rescued by the repair LP; with it 0
+  violations and `usersol-repair` 7 -> 0. Primal 48445.55 -> 48438.70.
 * `OR30x500-0.25_2.dat-50`: 6 -> 0 violations, `usersol-repair` 1 -> 0, same
   primal.
 * `tree-50_1-5-5_007` -- the case the GENERALIZATION exists for: the miss is
@@ -1422,8 +1409,8 @@ Measured (`BEERS_DETERMINISTIC=1`, sequential, pinned binary + .so, TL 300):
 
 Known cost, and the reason this is an empirical question rather than a free
 win: restricting the dual block CAN cost PADM a point. On
-`neos-4722843-widden_50_50` node run 3 used to produce an incumbent of 9997
-and now produces nothing. Net zero there -- that candidate was rejected by
+`neos-4722843-widden_50_50` node run 3 produces an incumbent of 9997
+without the copy and nothing with it. Net zero there -- that candidate was rejected by
 the gate anyway (`bound = 200`, `no dual completion within the tolerance`) --
 but the mechanism is real.
 
@@ -1433,7 +1420,9 @@ the GREEDY side. Greedy's dual shift aggregates the C1.d dominated
 multipliers onto their witness lambdas but nothing tells greedy about the
 finite bounds. Open.
 
-## C1.d in greedy: ONE dual aggregation, both sides (2026-08-27) (from bilevel_greedy.h, package_duals)
+## C1.d in greedy: ONE dual aggregation, both sides
+
+The aggregation is `BilevelGreedy::package_duals` (`beers/core/bilevel_greedy.cpp`).
 
 LL presolve rule C1.d is **dual-variable AGGREGATION**. A dominated follower
 bound and its witness row both constrain `y_j` from the same side, and because
@@ -1508,9 +1497,9 @@ certificate's derivation yields the OPPOSITE inequality, so `apply_dominated`
 refuses representative-valid lb witnesses outright instead of reusing it. Every
 entry that reaches this loop therefore has room, by one route or the other.
 
-### What the ub side used to do, and why it stopped
+### Releasing the dominated bound instead
 
-Until 2026-08-27 the ub side was the dominated-bound release: open the
+The alternative on the ub side is the dominated-bound release: open the
 dominated bound to `+inf` in greedy's private LP, which makes the discarded
 multiplier structurally unreachable. That is sound -- the witness row is in the
 LP and `solve_follower` fixes every leader column inside the box the
@@ -1526,14 +1515,14 @@ reason to prefer one:
 * the aggregation leaves the LP untouched and changes only the duals it hands
   back.
 
-The lb side never used the release, and the reason is a measurement, not a
+On the lb side the release is ruled out by a measurement, not by a
 symmetry judgement. Opening the dominated LOWER bound is equally SOUND -- with
 `a < 0`, `t(x)/a >= t_hi/a >= lb_j` at every leader point in the box, so the
 row keeps `y_j >= lb_j` by itself and the minimisation stays bounded. It is
 what a variable SITS ON that makes it expensive: a follower variable normally
 sits at its lower bound, so removing it moves the vertex.
 
-| open the lb instead | before | after |
+| open the lb instead | without | with the lb release |
 |---|---|---|
 | `ex9_0_100` | 29.5s, greedy-root 81.0 accepted, 0 nodes | 62.9s, **greedy-root finds nothing in 30.7s**, 1 node |
 | `ex10_0_100` | 106.1s, 0 nodes | 177.3s, 1 node |
@@ -1541,12 +1530,12 @@ sits at its lower bound, so removing it moves the vertex.
 An upper bound on a follower column is usually PRESOLVE-DERIVED (the
 model-intrinsic ub is `+inf`), so releasing it restores the modeller's own
 formulation and `y_j` at its UPPER bound is the rare case -- which is why the
-ub release cost so much less than the lb one would have. But "less" is not
+ub release costs so much less than the lb one would. But "less" is not
 "nothing", and the release was ALSO measured to be the coarser perturbation on
 the channel where both were available: on the `round-cand` channel below it
 re-rolled node counts the aggregation left identical to the do-nothing arm.
 
-### MEASURED, when the ub side switched (2026-08-27)
+### MEASURED: release against aggregation on the ub side
 
 `atlanta-ip_0_100` is the case the ub side exists for, and the aggregation
 covers it exactly as the release did -- the duals are corrected BEFORE
@@ -1555,14 +1544,14 @@ injection, so the user-solution repair LP never fires:
 | `atlanta-ip_0_100` | `usersol-repair` | repair LP iters | time | nodes | greedy-root |
 |---|---|---|---|---|---|
 | alignment OFF | 1 | 7581 | 11.01s | 0 | 81.2482 accepted |
-| ub RELEASE (old) | 0 | 0 | 10.96s | 0 | 81.2482 accepted |
+| ub RELEASE | 0 | 0 | 10.96s | 0 | 81.2482 accepted |
 | ub AGGREGATION | 0 | 0 | 10.96s | 0 | 81.2482 accepted |
 
 (`BEERS_LAMBDA_CLEANUP_STATS=1`, pinned binary + `.so`. The two OFF arms agree to
 the iteration, which is what shows the mechanism is the thing being measured.)
 
-122-instance check against `lb-shift-300` (`--jobs 3`, `-t 300`, same setting as
-the baseline; restricted to instances that RAN TO COMPLETION there, so
+122-instance check, release -> aggregation (`--jobs 3`, `-t 300`, the same
+setting in both arms; restricted to instances that RAN TO COMPLETION there, so
 wall-clock load cannot change the result) -- 92 ub-only, 9 both-sides, 11
 lb-only, 10 non-firing controls:
 
@@ -1576,7 +1565,7 @@ lb-only, 10 non-firing controls:
   restoring the presolve-derived ub into greedy's LP did NOT move the vertex
   the simplex lands on, on any instance where it fires.
 * Timing is flat and the residual is measurement noise, established by
-  components the change CANNOT touch. Geomean new/base of the solver's own
+  components the change CANNOT touch. Geomean aggregation / release of the solver's own
   `Timing`: ub-only 1.011, both 1.045, lb-only 0.995, **controls 1.016** --
   the controls, where C1.d never fires, move as much as the ub group. Medians
   are 1.000 everywhere except the controls (1.011). The root-LP time ratio over
@@ -1594,7 +1583,7 @@ invariant (`a < 0` on every lb witness, `a > 0` on every ub witness) holds
 universally in practice. The other 7 are `[greedy-root] disabled` by the
 UL-rows-containing-LL-variables gate, so greedy never runs there at all.
 
-### The lb side, when it landed (2026-08-26)
+### The lb side
 
 MEASURED (`BEERS_DETERMINISTIC=1`, sequential, pinned binary + `.so`, TL 300,
 `-r lp-lp -j 1`), the case this exists for:
@@ -1659,24 +1648,25 @@ right-hand columns (`378`/`378`, `2812`/`2812`, to the node) is the check that
 this change has exactly ONE channel: greedy's duals. Nothing else in it is
 observable.
 
-## Injection acceptance: the verdict, not the receipt (2026-08-26) (from kkt_heuristics.h, inject_best / heur_proves_optimal)
+## Injection acceptance: the verdict, not the receipt
 
+`CandidateInjector::inject_best` (`beers/core/candidate_injector.cpp`) and `RootHeuristicPass::heur_proves_optimal` (`beers/core/root_heuristic_pass.cpp`) act on the verdict.
 `setSolution` only RECORDS a point. The verdict -- `solutionFeasible`, then
 `repairAtFixedPrimal` if only the dual block is wrong, then `addIncumbent` --
-used to run in `BranchAndBoundData` AFTER the callback had returned, with no
-signal back. Reading its `kOk` as "accepted" cost two things:
+runs in `BranchAndBoundData` AFTER the callback has returned, with no
+signal back. Reading `setSolution`'s `kOk` as "accepted" costs two things:
 
-* `inject_best` stopped at the first candidate it offered. If that one was
-  later discarded, the single injection was spent and every better candidate
-  behind it was lost -- and the report table's `*` claimed it had been used.
-* `heur_proves_optimal` short-circuited the remaining root heuristics on a
+* `inject_best` stops at the first candidate it offered. If that one is
+  later discarded, the single injection is spent and every better candidate
+  behind it is lost -- and the report table's `*` claims it was used.
+* `heur_proves_optimal` short-circuits the remaining root heuristics on a
   candidate that merely REPORTED an objective at the root dual bound. On
   `biella1_0_100` the "(root bound attained: remaining root heuristics
   skipped)" line printed immediately before the rejection warning for that
   very point: PADM, the greedy sweep and the polish were abandoned for a
   point that was then thrown away.
 
-Fix: `HighsCallbackInput::trySolution` -- the solver installs a certification
+So the callback asks for the verdict: `HighsCallbackInput::trySolution` -- the solver installs a certification
 hook for the duration of a user-solution query, so the callback can put a
 candidate to the REAL gate while it can still act on the answer. A rejected
 point is disarmed and costs nothing; the next candidate still gets its turn.
@@ -1692,50 +1682,61 @@ respect this model's dual-side pins, and is accepted after re-derivation.
 The two gates that ARE applied up front -- integrality and the `lin_sd`
 exactness check -- are primal, out of any repair's reach.
 
-Measured (`BEERS_DETERMINISTIC=1`, sequential, pinned binary + .so):
+Measured (receipt -> verdict; `BEERS_DETERMINISTIC=1`, sequential, pinned binary + .so):
 
-* `biella1_0_100`: baseline skipped padm/greedy-sweep/round-cand and starred
-  a `greedy-root` point it then rejected. Now the rejection is seen first, the
-  short-circuit does not fire, all five lanes run, and no lane is starred --
-  because none was taken. Same optimum, same 489 nodes, 7.3 s -> 8.1 s (the
-  cost of the work that used to be skipped for nothing).
-* `tree-50_1-5-5_007` with PADM's 2nd block left free-ranged (a setting
-  removed 2026-11-19; the block's dual bounds are always applied now), so
-  PADM's duals violate the model and
-  the closure guard refuses the repair): baseline starred the rejected
-  `padm-root` 30.0 and stopped. Now `padm-root` is rejected and `round-relax`
-  49.0 is offered and certified -- the second candidate gets the turn the
-  burned slot used to deny it. Same optimum 24, same 547 nodes.
-* Exposure is small by design: on the 434-instance baseline only
+* `biella1_0_100`: reading the receipt skipped padm/greedy-sweep/round-cand
+  and starred a `greedy-root` point the gate then rejected. With the verdict
+  the rejection is seen first, the short-circuit does not fire, all five
+  lanes run, and no lane is starred -- because none was taken. Same optimum,
+  same 489 nodes, 7.3 s -> 8.1 s (the cost of the work the receipt skipped
+  for nothing).
+* `tree-50_1-5-5_007` with PADM's 2nd block left free-ranged (a
+  measurement setting; the solver always applies the block's dual bounds),
+  so PADM's duals violate the model and the closure guard refuses the
+  repair: the receipt starred the rejected `padm-root` 30.0 and stopped.
+  With the verdict `padm-root` is rejected and `round-relax` 49.0 is
+  offered and certified -- the second candidate gets the turn a burned slot
+  denies it. Same optimum 24, same 547 nodes.
+* Exposure is small by design: on the 434-instance curated set only
   `biella1_0_100` produces a user-solution rejection at all, the repair having
   absorbed the rest. This is graceful degradation for a bug class that has
-  now bitten four times, not throughput.
+  bitten four times, not throughput.
 
-## Root PADM opens LOW; scale-aware is the fallback (2026-08-09) (from kkt_reformulation.h, padm_run_root)
+## Root PADM opens LOW; scale-aware is the fallback
 
-The scale-aware penalty (several doublings above the standalone start, balanced against the objective scales) buys fast feasibility -- it crushes the complementarity products immediately -- at the cost of freezing the first basin the warm seed sits in. Measured 2026-08-09 (root-only probes, 95 mixed-integer + 45 interdiction-family instances): opening LOW instead reaches far better basins on interdiction-type models (rndgraph root gaps 411% -> 0.7%, 1338% -> 13.5%) and is neutral-to-better on 93/95 mixed-integer instances; its one failure mode is a cheap, detectable stall. So the root run opens at the standalone value 1 and keeps the scale-aware value as the fallback. Node runs keep the scale-aware start (node LP re-seeds are genuinely near-complementary, where the low-penalty ramp would only stall).
+The penalty policy is in `PadmDriver::padm_penalty` and `padm_run_root` (`beers/core/padm_driver.cpp`).
+The scale-aware penalty (several doublings above the standalone start, balanced against the objective scales) buys fast feasibility -- it crushes the complementarity products immediately -- at the cost of freezing the first basin the warm seed sits in. Measured (root-only probes, 95 mixed-integer + 45 interdiction-family instances): opening LOW instead reaches far better basins on interdiction-type models (rndgraph root gaps 411% -> 0.7%, 1338% -> 13.5%) and is neutral-to-better on 93/95 mixed-integer instances; its one failure mode is a cheap, detectable stall. So the root run opens at the standalone value 1 and keeps the scale-aware value as the fallback. Node runs keep the scale-aware start (node LP re-seeds are genuinely near-complementary, where the low-penalty ramp would only stall).
 
-## Low-open stall rescue: measurements (from kkt_reformulation.h, padm_run_root)
+## Low-open stall rescue: measurements
 
-At the low opening penalty the warm-seeded iterate can fail to move at all; the stall escalation then gives up after ~8 iterations without a point (until 2026-11-16 it first jumped to the max penalty for a confirmation phase, ~10 iterations; see "PADM penalty stall") (measured: xuLarge1000-2/-10; MAX_PENALTY_PARAM_REACHED is the measured signature, but any no-incumbent exit gets the retry). The failed attempt poisons the persistent instance: re-solving on it at the scale-aware penalty reproduces the stall (warm simplex) or hits numerical trouble (barrier, or after clearSolver) -- all measured -- so the problem is rebuilt outright. The rescue gets the FULL original cap: rebuild + first cold MIP solve already exceed typical leftovers on the largest instances (measured: half-cap rescues finished 0 iterations). Only stall instances pay the overrun (~1.5x cap total), clamped against the remaining B&B budget.
+At the low opening penalty the warm-seeded iterate can fail to move at all; the stall stop then ends the run after ~8 iterations without a point (see "PADM penalty stall") (measured: xuLarge1000-2/-10). The failed attempt poisons the persistent instance: re-solving on it at the scale-aware penalty reproduces the stall (warm simplex) or hits numerical trouble (barrier, or after clearSolver) -- all measured -- so the problem is rebuilt outright. In deterministic mode, and on a lane, the rescue gets what the first attempt left of the run's budget, gated on at least one effort-second (`padm_run_core`). In wall mode the serial rescue gets the FULL original cap, clamped against the remaining B&B budget: rebuild + first cold MIP solve already exceed typical leftovers on the largest instances (measured: half-cap rescues finished 0 iterations), and only stall instances pay the overrun (~1.5x cap total).
 
-## Node-PADM localization removed 2026-08-10 (from kkt_reformulation.h, padm_run_node)
+## Node PADM does not localize
 
-The node-pattern localization that used to fix the node point's complementarity pattern was removed 2026-08-10 after a 188-instance A/B measured it byte-identical to plain. With it went the never-recover policy and the catch-block unrestrict, so nothing a node run does can leave the shared persistent instance restricted -- the invariant retained in the code comment.
+Node PADM does not fix the node point's complementarity pattern: a 188-instance A/B measured that localization byte-identical to plain. Without it nothing a node run does can leave the shared persistent instance restricted -- the invariant the code comment in `padm_run_node` keeps.
 
-## Node-heuristic dry-streak latch and combined pool (from kkt_reformulation.h, node_heur_* members)
+## Node-heuristic dry-streak latch
 
-The two node pools are gone since the heuristic ledger (issue #461): node PADM is admitted by the ledger ("The heuristic ledger"). Until then (checked 2026-12-15) node PADM, the only built-in node heuristic, had two node budgets: its own cumulative pool of 5 % of the B&B limit, of which each run got what was left, and the combined gate `kNodeHeurPoolFrac` = 2 % of the limit on node PADM's spend, after which no run started. The dry-streak latch below stays.
+Node PADM, the only built-in node heuristic, is admitted by the heuristic ledger ("The heuristic ledger"); on top of it a latch switches the built-in node heuristics off after a number of consecutive dry Dive passes (`BEERS_NODE_HEUR_DRY_MAX`).
 
-On most instances the node heuristics never improve the incumbent (repo measurement: +1 solve in a 59-instance family) yet each kept burning its 5%-of-TL wall pool, adding several seconds of pure overhead (historically mis-charged to "root heuristics") -- hence the latch after a configurable number of consecutive dry Dive passes. The combined pool: on interKP the node PADM finds the optimal incumbent in its first ~1 ms run, so a small shared pool keeps that early win while capping the dry-run tax.
+On most instances the node heuristics never improve the incumbent (+1 solve in a 59-instance family), yet each run costs: under a node pool of 5 % of the time limit they added several seconds of pure overhead per instance -- hence the latch. On interKP node PADM finds the optimal incumbent in its first ~1 ms run, before any dry streak.
 
-## ONE completion engine (2026-09-15; LP2 and the SWEEP deleted 2026-09-18) (from bilevel_greedy.h)
+## ONE completion engine
 
-There used to be two engines doing the same LP. `greedy_compute_root(COMPLETION)` called `solve_follower` on the persistent follower model at the root leader; the follower completion's LP1 called the SAME `solve_follower` on the SAME model at the SAME leader. The only thing the second added was LP2, a tie-break over the follower's optimal face. They were merged into one engine: one follower LP, with LP2 conditional.
+The completion (`beers/core/bilevel_greedy.h`) is one engine with one follower LP: `solve_follower`
+on the persistent follower model at the root leader.  Primal and duals come from that one solve.
 
-**LP2 shipped OFF (2026-09-15) and is now DELETED (2026-09-18).** Over 19 instances the counters totalled `lp2_fired=9, lp2_rescued=0, lp2_improved=0`: nine fires, no candidate changed (re-measured after the default flipped: 29 completion traces, `lp2_fired=0` throughout, and no objective anywhere in the set moved) -- neither a UL-infeasible vertex rescued nor a feasible one improved. What the merge bought is the paragraph above (one engine, one follower LP) and the deleted re-solve below; LP2 was never measured to be worth its LP, so the switch and its whole elastic-model machinery (uniqueness and value-function tolerances, the leader objective and the warm start of LP2) are gone. The lazily-built HPR fallback seed is what survives from that family (always on; its switch was removed 2026-11-19).
+**No tie-break over the follower's optimal face, measured.** A second LP over the follower's
+optimal face (LP2: an elastic model with uniqueness and value-function tolerances, the leader
+objective and a warm start) fired 9 times over 19 instances (`lp2_fired=9, lp2_rescued=0,
+lp2_improved=0`) and changed no candidate; on by default it fired on none of 29 completion
+traces and no objective in the set moved -- neither a UL-infeasible vertex rescued nor a
+feasible one improved.  The lazily-built HPR fallback seed is always on.
 
-**What the merge removed.** A whole engine (`run_follower_completion` / `try_leader` / `fc_compute_root` / `fc_candidate`, the `fc-root` report row and its enable, gated-only and minimum-time switches) and, on every completion, a follower RE-SOLVE: the old code certified its duals with a second `extract_duals` solve at the same leader, which on a degenerate follower could land on a different optimal vertex and then had to be detected and repaired. The duals now come from LP1 directly, so primal and dual provably come from one solve.
+**No follower re-solve for the duals.** Certifying the duals with a second solve at the same
+leader can, on a degenerate follower, land on a different optimal vertex that then has to be
+detected and repaired.  The duals come from LP1 directly, so primal and dual provably come from
+one solve.
 
 **The coupling gate DISABLES greedy above its threshold.** The coupling threshold (0.10, `coupling_max`) is the
 share of all rows that are upper-level rows containing lower-level variables; above it, greedy-root
@@ -1744,29 +1745,29 @@ rows", and the 434-instance attribution priced it: above 0.10, across 103 instan
 cost **1007.2 s** for 81 points found, **1 survival and 0 proven optima**, while `padm-root` took
 284.6 s for 75 survivals and 35 optima.
 
-**HISTORICAL (the path is DELETED, 2026-09-18).** There was briefly a second threshold
-(0.15), which only ORDERED: above it the completion still ran but
-PADM went first. It became unreachable the moment the gate at 0.10 disabled greedy outright --
-greedy cannot be ordered after PADM above 0.15 if it is off above 0.10 -- and was removed. The
-chain now has ONE order. The isolation that justified the ordering is kept below because it is
-still the clearest record of how the quality gate and the chain order interact, and of the
-`neos-933966_50_50` mechanism; it is NOT a description of shipped behaviour.
+**Ordering PADM first instead, measured.** A second threshold (0.15) that only ORDERS --
+above it the completion still runs but PADM goes first -- is unreachable behind the gate at
+0.10 (greedy cannot be ordered after PADM above 0.15 if it is off above 0.10), so the chain has
+ONE order.  The isolation below records how the quality gate and the chain order interact, and
+the `neos-933966_50_50` mechanism; it is NOT a description of the solver's behaviour.
 
 | arm | `padm-root` | `padm-alt` | objective |
 |---|---|---|---|
-| pre-merge tip (no completion at all) | 7.10 s | **25.45 s -> 12320** | 12320 |
+| no completion at all | 7.10 s | **25.45 s -> 12320** | 12320 |
 | greedy first, existence-only point test | 3.11 s | 3.37 s | 484405 |
 | greedy first, QUALITY point test | 6.82 s | 6.95 s | 484405 |
 | PADM first, existence-only point test | 7.13 s | 17.46 s | 484405 |
 | PADM first, QUALITY point test | 7.14 s | **25.63 s -> 12320** | 12320 |
 
-Read down the third column. The quality gate is what lifts PADM's CAP -- 3.11 to 6.82 and 3.37 to 6.95 -- but a PADM warm-started off greedy's 484405 (and objective-cut at it) then stops on its own around 7 s having found nothing, so the extra allowance buys nothing. The ordering is what lets PADM run with NO greedy seed, and that cold run is the one that works; it reproduces the pre-merge tip's timings almost exactly, which is the point -- the shipped configuration gives PADM back the run it used to have and keeps greedy's point as a fallback. Reverting the order gate to a disable would recover 933966 and throw 934278 away.
+Read down the third column. The quality gate is what lifts PADM's CAP -- 3.11 to 6.82 and 3.37 to 6.95 -- but a PADM warm-started off greedy's 484405 (and objective-cut at it) then stops on its own around 7 s having found nothing, so the extra allowance buys nothing. The ordering is what lets PADM run with NO greedy seed, and that cold run is the one that works; it reproduces the no-completion timings almost exactly: PADM first gets its unseeded run and keeps greedy's point as a fallback. A disable instead of the order recovers 933966 and throws 934278 away.
 
-Today neither arm applies to `neos-933966_50_50`: its coupling is 0.259, so the gate disables greedy outright and PADM runs with no seed at all -- which is what produced 12320 in the first place, and it still ships 12320 (verified 2026-09-19, TIME LIMIT, 241 nodes). The ordering was solving a problem the gate now prevents.
+Neither arm applies to `neos-933966_50_50` in the solver: its coupling is 0.259, so the gate disables greedy outright and PADM runs with no seed at all, which produces 12320 (time limit, 241 nodes). The gate prevents the problem the ordering solved.
 
-Over the 19-instance set the pair was **+1 against the pre-merge tip (934278, `inf` -> 468435) and +6 against `origin/bilevel`, with 0 losses**; every other objective and every other node count is identical to the tip's.
+Over the 19-instance set the order with the quality test was **+1 against the build without a completion (934278, `inf` -> 468435) and +6 against the solver's main line of that time, with 0 losses**; every other objective and every other node count is identical to the no-completion build's.
 
-## The polish sits with greedy, ahead of PADM (2026-09-19) (from root_heuristic_pass.cpp, RootHeuristicPass)
+## The polish sits with greedy, ahead of PADM
+
+The order is `RootHeuristicPass`'s (`beers/core/root_heuristic_pass.cpp`).
 
 `round-cand` re-optimises the leader objective over a candidate's own
 complementarity pattern. Measured over the full curated set, by producer:
@@ -1780,12 +1781,11 @@ So the polish runs immediately after greedy's completion, on the candidate
 just produced, at every site that produces one -- the primary pass and the
 alternate-seed pass. There is no end-of-chain polish.
 
-**This is a behaviour change, not a tidy-up: the polished point is what PADM
-sees.** Two consequences, both intended:
+**The polished point is what PADM sees.** Two consequences, both intended:
 
-* `have_point()` sees the polished objective, so `min_cap` hands PADM the
-  pool leftovers rather than the whole remaining budget when greedy plus
-  polish is already good enough.
+* `have_point()` sees the polished objective, so PADM draws the point
+  account P rather than the no-point account N ("The heuristic ledger")
+  when greedy plus polish is already good enough.
 
   **NOT the objective cut, and not the warm start.** Both are built from
   the round's greedy seed (`GreedySeed::obj` / `GreedySeed::xy`), which is
@@ -1798,77 +1798,66 @@ sees.** Two consequences, both intended:
   warm start needs a `full` -> `(xy, duals)` split, because
   `polish_candidate` fills only `full`.
 * a polished point has a SMALLER gap to the root dual bound, so `have_point()`
-  is likelier to hold, and `min_cap` then hands PADM the pool leftovers rather
-  than the whole remaining budget. That is the design: **if greedy plus polish
+  is likelier to hold, and PADM then draws P rather than N. That is the
+  design: **if greedy plus polish
   is already good enough, PADM gets less effort.** Greedy only runs at coupling
   <= 0.10, so this cannot fire on the coupling-heavy models where PADM is the
   only producer.
 
 Visible on `eil33-2_0_100`: the polish turns greedy's 1105.4181 into
-817.2629 -- the value `padm-root` independently finds, and which it previously
-never got to see, because the polish ran after it and only ever received an
-already-better point.
+817.2629 -- the value `padm-root` independently finds; with the polish after
+PADM it would only ever receive an already-better point.
 
-**PADM is never SKIPPED by this.** `run_padm_primary` returns early only on
-`stopped_at_bound || chain_stop`, and `chain_stop` needs `heur_spent_ >=
-heur_pool_` AND `have_point()` -- while the polish does not charge
-`heur_spent_` at the default. So the polish can flip `have_point()` without
-contributing to the over-budget half: its only reachable effect is to SHRINK
-PADM's cap through `min_cap`. On `eil33-2_0_100` `padm-root` runs anyway and
-re-derives the polish's own 817.2628784 to `d_best=3.4e-12`.
+**PADM is not stopped by the polish's point.** The pass stops between
+engines at the root bound (`stopped_at_bound_`) or on the wall deadline
+only; the polish's point decides which account PADM draws, and PADM is
+refused only when that account is below its floor. On `eil33-2_0_100`
+`padm-root` runs anyway and re-derives the polish's own 817.2628784 to
+`d_best=3.4e-12`.
 
 **One call per candidate, at the point of production.** The polish is handed
 the greedy candidate that was just built, rather than scanning the candidate
-vector. That removes the two pieces of scaffolding the reorder originally
-needed -- index windows, so a later call would not re-polish an earlier one's
-candidates, and a producer gate, so it would not polish PADM's. Both were
-artifacts of scanning; PADM's candidates are simply never passed, and nothing
-is ever seen twice.
-
-It also removes the class of bug the windows created: they coupled
-correctness to push ORDER, which is how `padm-root` came to sit in a window
-that never opened on instances with no SD alternate seed, silently voiding
-the ablation that polished every candidate, not only greedy's. That switch is deleted -- with the
-call sites choosing what to polish, there is nothing to gate.
+vector, so it needs no index windows (to keep a later call from
+re-polishing an earlier one's candidates) and no producer gate (to keep it
+off PADM's): PADM's candidates are never passed, and nothing is seen twice.
+Index windows couple correctness to push ORDER: with them `padm-root` sat
+in a window that never opened on instances with no SD alternate seed,
+silently voiding an ablation that polished every candidate, not only
+greedy's.
 
 Call sites: the primary greedy completion and the alternate-seed completion.
 
-Expect `round-cand`'s `found` count to RISE in attribution without `survived`
-moving much. That is not the lane improving; it is the lane finally being
-measured against its real input.
+## The polish cap on the honest clock
 
-## The polish cap on the honest clock (2026-11-16)
+The polish cap is 5 effort seconds of the clock it was sized on, times
+1.086: 5.43 (`HeuristicOptions::LedgerLimits::polish_cap`). On the
+auxiliary-LP clock the polish LP (presolve off) books its PRICE / CHUZC /
+CHUZR scans too, so the same solve books more work than on the ticks
+alone. 1.086 is the polish's median ratio of the two over 189 root polish
+runs (root census, 326 campaign cells, seed 0; p10 1.038, p90 1.150).
 
-The polish cap is 5 effort seconds of the clock it was sized on, now
-5 x 1.086 (`kPolishScanRatio` in `polish_candidate`). Since the auxiliary-LP clock change the
-polish LP (presolve off) books its PRICE / CHUZC / CHUZR scans too, so the
-same solve books more work. 1.086 is the polish's median honest / old
-ratio over 189 root polish runs (2026-11-16 root census, 326 campaign cells,
-seed 0; p10 1.038, p90 1.150).
-
-Why it moved: air04_0_100's polish needed 4.66-4.98 old-measure work-s of
-its 5; with the scans (x1.080-1.084 on that LP) it stopped at 5.0 on 5 of
-5 seeds and lost the root incumbent (56628-56643 -> none), and with it the
-time-limit incumbent (gap 1.42-1.95 % -> 2.07-5.95 %). irp_0_100 lost its
+Why the factor: air04_0_100's polish needs 4.66-4.98 work-s on the ticks
+alone; with the scans (x1.080-1.084 on that LP) a cap of 5.0 stopped it on
+5 of 5 seeds and lost the root incumbent (56628-56643 -> none), and with
+it the time-limit incumbent (gap 1.42-1.95 % -> 2.07-5.95 %). irp_0_100 lost its
 polish row too (no effect on its incumbent, PADM's point is better). The
 polish LP books 4.85e8 ticks per wall second (median, 19 runs over 0.2 s),
 so the 5 work-s cap is 1.7-2.5 s of wall on these LPs.
 
-With 5 x 1.086 (2026-11-16, `-t 300`, seeds 0-4; P2 17 cells with the factor
-as a screen knob, P3 the shipped build on 10 of them): air04's polish and
-root incumbent are back on seeds 1-4 (gap 1.42-1.95 % again); seed 0 needs
+With 5 x 1.086 (`-t 300`, seeds 0-4; 17 cells with the factor as a screen
+setting, then the build with it on 10 of them): air04's polish and root
+incumbent are found on seeds 1-4 (gap 1.42-1.95 %); seed 0 needs
 5.447 honest work-s and still stops, 13 iterations short. No incumbent at
 the root or the limit is worse on any run; the control trees are identical
 (35 of 35, B&B 1.005, layout) and no polish runs longer than 2.1 s of wall
-outside the three cells whose polish already ran 4.4-14.3 s at its cap
-before (jarama, supportcase12, square41: 4.5-15.3 s now, the 8.6 % more
-work it is allowed). The other pools keep
-their constants: the root chain pool decided no root differently on any of
-the 326 cells, and node PADM is charged in PADM's own measure, which the
+outside the three cells whose polish runs 4.4-14.3 s at a cap of 5
+(jarama, supportcase12, square41: 4.5-15.3 s at 5.43, the 8.6 % more work
+it is allowed). No other budget needed the factor: the root chain's
+budget decided no root differently on any of the 326 cells, and node PADM is charged in PADM's own measure, which the
 auxiliary-LP clock does not touch (determinism.md, "Size effort budgets
 from deterministic quantities only").
 
-## Leader-lifted second seed (2026-12-01)
+## Leader-lifted second seed
 
 **Twins.** A leader primal column x and a follower primal column y are
 twins when their KKT columns are identical (the same rows, bitwise the same
@@ -1912,8 +1901,8 @@ minimises the sum of the `s` columns that the leader maximises: with the
 twins' value on the follower side the completion's follower sets y and with
 it s to 0, and the point is worth -1 or -2 against the optimum -20 or -30.
 Which twin carries the value is decided by the LP presolve of the cold root
-LP: weak domination removes one of the two from the root LP, and since the
-port of upstream HiGHS #3332 it removes the leader twin.
+LP: weak domination removes one of the two from the root LP, and with the
+presolve rule of upstream HiGHS #3332 it removes the leader twin.
 
 **Second seed, not a replacement.** The completion and the DVS runs from
 the root LP point run first, unchanged. Only when they miss the root bound
@@ -1940,18 +1929,18 @@ do they run again from the lifted point:
   completion in hand PADM is seeded at the completion on both runs, so the
   second run would repeat the first and does not happen. The lifted run
   starts from the root run's recorded warm state, as the alternate seed
-  does, and leaves the record to the alternate seed. It shares the root
-  run's allowance: when the root run started with no point in hand, the
-  lifted run gets what the root run left of the no-point allowance
-  (`padm_nopoint_cap` stays a total over the root, lifted and alternate
-  runs) and does not start when nothing is left; otherwise it gets the pool
-  left. With only the pool's leftovers after a root run that found a point
-  short of the bound (satellites1-25_0_100: -18 against -20), the lifted run
-  had 0.4 s and found nothing. Under the literature preset PADM is the only
+  does, and leaves the record to the alternate seed. It draws the ledger
+  as the root run does: when the root run started with no point in hand,
+  the lifted run gets what is left of the no-point account N (one total
+  over the root, lifted and alternate runs) and does not start below
+  PADM's floor; otherwise it draws the point account P. With only a
+  leftover budget after a root run that found a point short of the bound
+  (satellites1-25_0_100: -18 against -20), the lifted run had 0.4 s and
+  found nothing. Under the literature preset PADM is the only
   root heuristic, so this is the only lifted run there.
 
 So a model without twins, and a root where the first attempt reaches the
-root bound, run exactly as before. The table shows the lifted runs as
+root bound, run exactly as without the lift. The table shows the lifted runs as
 `Completion (lift)`, `DVS (lifted LP)`, `DVS (lift, no pt)` and
 `PADM (lift)`; with `BEERS_ROOT_PRIMAL_LOG=1` (or `-V`) a `[leader-lift]`
 line reports the twin classes and the number of moves. CLNS, the
@@ -1963,10 +1952,10 @@ on eight: the six satellites instances (200 to 820 follower twins each),
 neos-787933_50_50 (41, all in one row) and supportcase12_0_100 (1). On every
 other instance the lift is a no-op by construction.
 
-**Measured** (2026-12-01, `-r lp-lp -j 1 -t 120`, seeds 0-4, the six
-satellites instances; ports branch tip after the slow presolve port was
-taken out, and an earlier tip with that port and the infinite-bound-range
-port reverted). Completion or DVS reach
+**Measured** (`-r lp-lp -j 1 -t 120`, seeds 0-4, the six satellites
+instances; two builds of the upstream-ports line: "tip", without a slow
+presolve port, and "reverted build", an earlier build with that port and
+the infinite-bound-range port reverted). Completion or DVS reach
 the root bound on 29 of 30 runs at the tip and 30 of 30 on the reverted
 build, against 0 of 30 on both builds without the second seed. Solved at the
 root (1 node): 29 of 30 and 30 of 30, against 8 of 30 and 12 of 30 without.
@@ -1992,13 +1981,13 @@ then 0.04-0.19 s), and on satellites2-60-fs_50_50 the root-point DVS runs
 took 15-47 s on three seeds before the lifted run closed the root in under
 1 s.
 
-**The lifted PADM run, measured** (2026-12-02, #247; `--preset
-literature -r lp-lp -j 1 -t 300`, seeds 0-9, the six satellites instances,
-on the ports branch with the pair-dual LP rule and the presolve range rule
-of the same pull request). Solved at the root (1 node), with the lifted
-PADM run, develop, and the ports branch before it:
+**The lifted PADM run, measured** (`--preset literature -r lp-lp -j 1
+-t 300`, seeds 0-9, the six satellites instances, on the upstream-ports
+line with the pair-dual LP rule and the presolve range rule). Solved at the
+root (1 node), with the lifted PADM run, without the ports ("no ports"),
+and on the ports line without the lifted run:
 
-| instance | with the lifted run | PADM (lift) injected | develop | ports branch without it |
+| instance | with the lifted run | PADM (lift) injected | no ports | ports, no lifted run |
 |---|---|---|---|---|
 | satellites1-25_0_100 | 9/10 | 5/10 | 7/10 | 4/10 |
 | satellites1-25_50_50 | 10/10 | 10/10 | 10/10 | 0/10 |
@@ -2009,16 +1998,16 @@ PADM run, develop, and the ports branch before it:
 With the LP rule that also keeps the free sides of non-pair continuous
 columns unboxed, and the lifted run sharing the root run's allowance
 (same panel form): satellites1-25_0_100 10/10 at the root, all by
-PADM (lift), 0.45x develop's time; satellites1-25_50_50 and
-satellites2-60-fs_50_50 10/10 by PADM (lift), 1.35x and 1.45x develop's
-time; satellites2-60-fs_0_100 0/10 (time limit, as develop).
+PADM (lift), 0.45x the time without the ports; satellites1-25_50_50 and
+satellites2-60-fs_50_50 10/10 by PADM (lift), 1.35x and 1.45x that time;
+satellites2-60-fs_0_100 0/10 (time limit, as without the ports).
 
 The satellites2-40 instances and satellites2-60-fs_0_100 hit the time
 limit under the literature preset in every arm (PADM finds nothing from
-either point there). The root closes again where develop closes it, but
-later: the lifted run comes after a full PADM run from the root point
-(satellites1-25_50_50 2.4 s against develop's 1.5 s, satellites2-60-fs_50_50
-34 s against 22 s, shifted geometric means). Under the default preset the
+either point there). The root closes where the build without the ports
+closes it, but later: the lifted run comes after a full PADM run from the
+root point (satellites1-25_50_50 2.4 s against 1.5 s,
+satellites2-60-fs_50_50 34 s against 22 s, shifted geometric means). Under the default preset the
 lifted PADM run happened on 2 of 60 satellites runs (Completion or DVS
 reach the bound first), and on none of the 370 interKP, 120 clique and 170
 generalized-interdiction runs of the same panels.
@@ -2030,27 +2019,24 @@ iterations are identical with and without the second seed.
 supportcase12_0_100 finds its one twin pair, but the lift moves nothing at
 its root point; neos-787933_50_50 closes before the root heuristics run.
 
-## Root-heuristic chain budget: soft, and checked BETWEEN engines (2026-09-15) (from root_heuristic_pass.cpp, RootHeuristicPass)
+## Root-heuristic chain: engines are never truncated, and a point must be good enough
 
-Superseded by the heuristic ledger (issue #461, "The heuristic ledger"): the ledger admits each engine at its start, so an engine is still never truncated mid-run, and the point-quality test below now picks the account. The pass stops between engines on the wall deadline only. The record as it stood:
+The root heuristics run as one consecutive chain -- greedy's completion (one follower LP), the candidate polish, PADM -- in `RootHeuristicPass` (`beers/core/root_heuristic_pass.cpp`). The heuristic ledger admits each engine at its start ("The heuristic ledger"), and the pass stops between engines on the wall deadline only. Two properties, in order of importance:
 
-The root heuristics run as one consecutive chain -- greedy's completion (one follower LP), the candidate polish, PADM -- under ONE soft budget (`BEERS_HEUR_POOL_FRAC`, 5% of the B&B limit, floored at 2 s). Who charges it (checked against the code 2026-12-15): the completions (`greedy-root`, `-alt`, `-lift`, the separation-round `greedy-sepa`) and the serial PADM runs (`padm-root`, `-alt`, `-lift` with the stall rescue), in effort under `BEERS_DETERMINISTIC` and in wall seconds otherwise. The polish, DVS, CLNS, the PADM lanes and the root lambda overlay charge nothing. The pool is sized and `heur_spent_` reset at the start of EVERY pass (the first-root-LP pass and, without a point, the end-of-root pass), so a solve can draw two pools; the alternate seed pass rewinds the counter and then charges both passes. The Heuristics table of the solving report (`-V`) checks the charging rows against the total charged ("Heuristics report"). Three properties, in order of importance:
+**An engine is never truncated mid-run.** A budget is checked between engines only. Truncating wastes work: a partial follower LP yields nothing at all, and the trace on the zero-upper-level-row models is literally `follower status 8` followed by `greedy-root --` and a solve that ends with no incumbent. The completions are therefore UNCAPPED -- bounded only by the wall deadline and the effort left -- and their cost accrues to the ledger (including the follower LP's presolve and the build of its LPs: square47_0_100's completion books 18.3 work-s), it just cannot cut them off. This is what makes `eilA101-2_0_100`, `tbfp-network_0_100` and `supportcase6_0_100` produce a point from greedy's own completion, and what lets `neos-5104907-jarama_0_100` find 54500.8814088 where a capped completion finds nothing at all.
 
-**An engine is never truncated mid-run.** The budget is checked between engines only. Truncating is what made the old design waste work: a partial follower LP yields nothing at all, and the trace on the zero-upper-level-row models is literally `follower status 8` followed by `greedy-root --` and a solve that ends with no incumbent. The completions are therefore UNCAPPED -- bounded only by the wall deadline and the effort left -- and their cost still accrues to `heur_spent_` (since 2026-11-16 including the follower LP's presolve, which booked nothing before: square47_0_100's completion 0 -> 15.6 work-s; since the auxiliary-LP clock follow-up (also 2026-11-16) the build of its LPs, booked on the first run: 15.6 -> 18.3 work-s), it just cannot cut them off. This is what makes `eilA101-2_0_100`, `tbfp-network_0_100` and `supportcase6_0_100` produce a point from greedy's own completion, and what lets `neos-5104907-jarama_0_100` find 54500.8814088 where the shipped code found nothing at all.
+**Without a good point the chain keeps going.** A stop on the budget alone quits the chain empty-handed exactly where the remaining engines are the only thing that can still produce a primal; so a run without a point in hand draws the no-point account N, which holds far more than the point account: a point is worth far more than the budget.
 
-**The stop rule is a CONJUNCTION: over budget AND holding a point.** The old check was `heur_pool_left() <= 0` with no point condition, which is the wrong half -- it quit the chain empty-handed exactly where the remaining engines were the only thing that could still produce a primal. With no point in hand the chain keeps going and padm-root is handed the whole remaining effort instead of the pool leftovers: a point is worth far more than the budget.
+**...and the point has to be GOOD ENOUGH, not merely present** (`kHeuristicPointGap`, 0.50, `heuristicPointInHand`, `MipHeuristicHook.h`). Existence alone is the other wrong half. On `neos-933966_50_50` greedy's completion produced a point at a 99.93% relative gap, and on the strength of that, with an existence test, the chain both latched its stop and denied PADM the "no point yet" allowance: `padm-alt` fell from 25.45 s finding 12320 to 3.37 s finding nothing, and the 99.93% point shipped. So a point counts only when `(best - root_dual_bound) / max(1, |best|) <= 0.50`, where `best` is the smallest objective in hand (tree incumbent and every found candidate; the KKT MIP is a minimisation). The denominator is absolute below 1 and relative above, matching the root-bound short-circuit, and it errs toward counting a point. Where the quality cannot be judged -- no finite root dual bound -- a point counts by its existence.
 
-**...and the point has to be GOOD ENOUGH, not merely present** (`kHeuristicPointGap`, 0.50, `MipHeuristicHook.h`; `kHeurSkipGap` before 2026-12-15). Existence alone is the other wrong half. On `neos-933966_50_50` greedy's completion produced a point at a 99.93% relative gap, and on the strength of that the chain both latched its stop and denied PADM the "no point yet" cap override: `padm-alt` fell from 25.45 s finding 12320 to 3.37 s finding nothing, and the 99.93% point shipped. So a point counts only when `(best - root_dual_bound) / max(1, |best|) <= 0.50`, where `best` is the smallest objective in hand (tree incumbent and every found candidate; the KKT MIP is a minimisation). The denominator is absolute below 1 and relative above, matching the root-bound short-circuit in the same function, and it errs toward the old answer. Where the quality cannot be judged -- no finite root dual bound -- the old answer stands.
+A budget of `1.5 * root_work` ties the budget to how hard the root LP was, which is backwards -- the budget exists to protect the TREE. It also has two tails: 39% of a `-t 300` limit on jarama and 28% on cuanza at the top, a 2 s floor on most of the set at the bottom.
 
-**Sizing is about the tree, not about the root.** `1.5 * root_work` ties the budget to how hard the root LP was, which is backwards -- the budget exists to protect the TREE. It also has two tails: 39% of a `-t 300` limit on jarama and 28% on cuanza at the top, its 2 s floor on most of the set at the bottom. A fraction of the limit has neither. The measured payoff is the one-node instances: on `neos-5104907-jarama_0_100` the chain stops after the completion, skipping a padm-root that closes zero alternations and (before it was deleted) a bound-move sweep that with a large pool spent 156.58 s re-deriving the completion's OWN objective; the tree gets ~155 s instead of 1.5 s and the solve lands at the stated limit instead of 15-60% over it.
-
-## Root primal stack: DVS + complementarity RINS (2026-09-25, branch root-primal)
+## Root primal stack: DVS + complementarity RINS
 
 Goal: hold the primal OPTIMUM at the root (99 instances of the curated set
-miss it in the baseline, primal-lab `miss99.txt`) and reduce the instances
-without any primal point, without regressing runtime.  Knob table:
-`solver_options.md`, "Root primal stack".  The work was done on the
-pa-* / rev-* experiment branches; this is the kept subset, re-measured.
+miss it without the stack: the miss99 list) and reduce the instances
+without any primal point, without regressing runtime.  Options:
+`solver_options.md`, "Root primal stack".
 
 **Why PADM's point is stuck.** The root incumbent is mostly PADM's
 (70 of the 99 misses) and it is 1-opt optimal over its own complementarity
@@ -2076,10 +2062,10 @@ node LP with degenerate duals.  Two ways around the 1-opt wall:
   fallback (`bilevel_dvs_no_point`, with start presolve and dual-start IPM).
   The seeded walk is skipped above 10 000 presolved nonzeros
   (`HeuristicOptions::DvsWalk::max_nnz`, fixed): there it did 0 pivots and 1 LP in 97 of 97 calls
-  over rpb-lean-434 / rpb-mid-434 (74.9 s, 91% of the seeded lane's cost).
+  over two 434 runs (74.9 s, 91% of the seeded lane's cost).
 * **Complementarity RINS (CLNS, `HighsPrimalHeuristics::complementarityLns`).**
   The optimum differs from the root incumbent in 1-15 pairs and from the
-  root LP's satisfied sides in 0-9 (a since-removed CLNS diagnostic over miss99).  Pin
+  root LP's satisfied sides in 0-9 (a CLNS diagnostic over miss99).  Pin
   every pair both points decide the same way on exactly one side (strict:
   a doubly-zero pair is degenerate and its pin is the usual wrong one),
   search the rest with `NodeSearch` in heuristic mode (pair branching,
@@ -2089,20 +2075,21 @@ node LP with degenerate duals.  Two ways around the 1-opt wall:
   restart root too: the complementarity intersection cuts cut off that
   vertex, and the re-solved point agrees with the incumbent on fewer pairs,
   so the neighbourhood grows and ends at the dry-node stop instead of being
-  searched out (issue #324).  The search LP keeps the cuts.  Its
+  searched out.  The search LP keeps the cuts.  Its
   publishes must not trigger the nested probe pass nor the node-cadence
-  user-solution query (2AP05-5 fired the node heuristics 44 times from
-  inside the root before this was suppressed).  On xuLarge most of its cost
-  was the original-space repair LP of each publish (fresh Highs + presolve
-  per publish); see "Persistent certification repair LP" below.
+  user-solution query (unsuppressed, 2AP05-5 fires the node heuristics 44
+  times from inside the root).  On xuLarge a fresh original-space repair LP
+  per publish (fresh LP + presolve) is most of its cost; see "Persistent
+  certification repair LP" below.
 
 **Persistent certification repair LP**
 (`transformNewIntegerFeasibleSolution`).  A publish that fails
 `solutionFeasible` on the raw point (heuristic points meet rows only to
 feastol, so nearly every heuristic publish) gets a repair LP: `orig_model_`
 as a pure LP, one side of every complementarity pair pinned, integers fixed
-to their rounded values.  Each `BranchAndBoundData` keeps ONE such `Highs`
-object (`repair_.lp_`), built on the first repair; each later repair sets
+to their rounded values.  Each `BranchAndBoundData` keeps ONE such LP on
+its own solver object (`repair_.lp_`, `beers/bnb/RepairLp.h`), built on the
+first repair; each later repair sets
 all column and row bounds (`changeColsBounds` / `changeRowsBounds` over the
 full range, O(n) like the pin loops themselves) and re-solves warm from the
 held basis.  Safe to keep for the object's lifetime: `orig_model_` is set
@@ -2122,10 +2109,10 @@ repair that finds the held LP without a basis (a presolved solve that ends
 infeasible, interrupted or at the time limit clears it, `Highs.cpp`
 `no_incumbent_lp_solution_or_basis`).  HiGHS skips presolve whenever the LP
 holds a basis, so warm solves never presolve.  An unpresolved cold solve is
-rejected: 0.14 vs 0.77 s on xuLarge1000-1, but at -t 300 (2026-09-30) it
-fails supportcase12_0_100's repair after 101 863 iterations where the
-presolved solve certifies in 64 491 (the warm-repair switch, removed
-2026-09-28, failed the same way).  A warm solve is tick-clamped at 2x the last OPTIMAL
+faster on xuLarge1000-1 (0.14 vs 0.77 s), but at -t 300 it fails
+supportcase12_0_100's repair after 101 863 iterations where the presolved
+solve certifies in 64 491 (an unpresolved warm-repair mode failed the same
+way).  A warm solve is tick-clamped at 2x the last OPTIMAL
 cold solve's ticks (floor 1e6): neos-4722843-widden_0_100's successive
 incumbents are far apart and its warm repairs ran 40-84x the cold ticks
 (3.1 s against 1.4 s cold), while every other warm repair over xu6 / real28
@@ -2142,8 +2129,7 @@ A warm solve can end on another optimal vertex, so the repaired objective
 may differ in the last bits (2AP05-1: -37.999999999999993 vs -38), which
 moves the tree (19 801 -> 19 853 nodes) but not the optimum.
 
-Measured (-t 60, -j 1, 3 jobs, 2026-09-30, knob on vs the pre-change
-binary; knob off is identical to it): identical status / primal / dual /
+Measured (fresh -> persistent repair LP; -t 60, -j 1, 3 jobs): identical status / primal / dual /
 repair counts / heuristic objectives on xu6 + real28 + hitdvs + ident12 (195
 instances) except the 2AP05-1/-15 node counts above; repair iterations
 29 142 -> 15 840; xu6 wall 71.5 -> 64.1 s (xuLarge1000-1 16.7 -> 15.2 s:
@@ -2155,18 +2141,19 @@ is lost on every repair of neos-4722843-widden_0_100 / _50_50 (4 of 5, 12
 of 13): 0.47-0.51 s per repair against 0.32-0.36 s cold.  The remaining
 cost is the cold first repair's presolve (0.75 s on xuLarge1000, invisible
 to ticks); at a 0.4 ladder budget that first repair is CLNS's single
-publish.  The saving grows with the CLNS budget: at the shipped
+publish.  The saving grows with the CLNS budget: at the
 ladder budget of 1 effort s CLNS's `t_cert` over real28 is 10.4 -> 4.8 s and root_opt
 4 -> 5 of 28 (xuLarge1000-8), at 2 s 12.9 -> 4.9 s (root_opt 6 = 6).
 
-**CLNS ladder budget 0.4 -> 1.0 (2026-09-30; now fixed at 1.0, `RootPrimalConfig::clns_time`).**  On the
+**CLNS ladder budget 1.0** (`RootPrimalConfig::clns_time`, the ledger's
+`HeuristicOptions::LedgerLimits::clns_cap`).  On the
 xuLarge root misses CLNS is budget-limited, not mechanism-limited: 0.4 effort
 s buys ~10 sub-MIP nodes on those 1.3M-nonzero models and the optimum
 appears at node 16-92 (0.4-2.8 effort s); at 8 effort s it hits all six
-exactly.  Its cost was the cold repair LP per intermediate publish (~1.1 s
-each, 4-6 publishes), which the persistent repair LP removes.  434 run
-`repairwarm-clns1-300` (persistent repair LP + budget 1, -t 300, -j 1,
---jobs 3) vs `rpv2-defaults-300`: SOUND, 352 = 352 solved, root optimum
+exactly.  With a cold repair LP per intermediate publish (~1.1 s each, 4-6
+publishes) that budget is expensive; the persistent repair LP removes that
+cost.  A 434 run, budget 0.4 and a fresh repair LP -> budget 1 and the
+persistent repair LP (-t 300, -j 1, --jobs 3): SOUND, 352 = 352 solved, root optimum
 272 -> 277 of 299 (eil33-2_0_100, xuLarge1000-3, xuLarge1000-8,
 xuLarge500-1, xuLarge600-7; 0 losses), common sgeo(1) 1.37 v 1.36,
 sgeo(10) 2.43 v 2.42, median wall delta 0.000 s, 8 faster / 14 slower by
@@ -2175,13 +2162,12 @@ line; over the solved-by-both instances +0.4%
 sgeo at both shifts, concentrated on the 1-10 s bin (root-optimal xuLarge
 searching bigger neighbourhoods), flat above 10 s.  CLNS own time 143 ->
 189 s over the 434.  Budget 2 adds xuLarge1000-10 (5 of the 6 xuLarge
-root misses) for about twice the cost and was not taken; xuLarge1000-1
-(optimum at node 92) needs budget 8.  The arm also carries the
-probe-knob-cull, heur-cleanup and parallel-cleanup merges, which have no
--j 1 434 run of their own.
+root misses) for about twice the cost; xuLarge1000-1 (optimum at node 92)
+needs budget 8.  The budget-1 arm also carries other changes of that time
+without a `-j 1` 434 run of their own.
 
-**History of the stack** (Mac, -j 1, 2 jobs, pa-* branches; miss99
-root_opt/root1, rest60 root_opt; base 1/30, 163):
+**The stack's parts, measured** (Mac, -j 1, 2 jobs; miss99 root_opt/root1,
+rest60 root_opt; without the stack 1/30, 163):
 
 | arm | miss99 | rest60 | own time rest60 |
 |---|---|---|---|
@@ -2189,19 +2175,19 @@ root_opt/root1, rest60 root_opt; base 1/30, 163):
 | CLNS alone (2000 nodes, 0.5 s, ladder) | 50 / 65 | 161 | 23.0 s |
 | DVS + CLNS | 64 / 79 | 160 | 37 s |
 | + lane + fallback + no-point cap | 63-66 / 78-82 | 160 | -- |
-| + bound stop, lane-seed skip, warm repair, seeded dry 0.15, early fallback (pa-final) | 65-68 / 79-82 | 160 | 51.8 s (lane 11.9, seeded 8.0, PADM 11.7, CLNS 20.2) |
+| + bound stop, lane-seed skip, warm repair, seeded dry 0.15, early fallback (the full stack) | 65-68 / 79-82 | 160 | 51.8 s (lane 11.9, seeded 8.0, PADM 11.7, CLNS 20.2) |
 
 rest60 "losses" are scorer artefacts: xuLarge1000-6, xuLarge900-5 and
 interKP-500-100-3-1 get root points BETTER than the reference optimum (the
 reference runs stopped inside the 0.01% gap), nursesched-sprint02 is 1091.5
-at the root in the base too.  noprim24 (-t 300): no_primal 19 -> 16 from the
+at the root without the stack too.  noprim24 (-t 300): no_primal 19 -> 16 from the
 fallback (neos-934278_50_50, sing326_50_50, supportcase6_50_50) and the lane
 (neos-631710_50_50).
 
-**Determinism.**  The stack as first built stopped on WALL time (DVS caps
-and LP time limits, CLNS budget and ladder deadline, PADM no-point charge),
-so identical runs diverged under load.  Under `BEERS_DETERMINISTIC` all of it
-is now budgeted by deterministic work: DVS by simplex ticks plus per-solve,
+**Determinism.**  Stopped on WALL time (DVS caps and LP time limits, CLNS
+budget and ladder deadline, PADM no-point charge), identical runs of the
+stack diverge under load.  Under `BEERS_DETERMINISTIC` all of it is
+budgeted by deterministic work: DVS by simplex ticks plus per-solve,
 per-iteration-row, per-FTRAN, per-presolve and per-IPM-iteration charges
 scaled by the model size (a warm pinned LP is ~10 iterations; its cost is
 the per-solve overhead ticks do not see), every DVS LP tick-clamped by a
@@ -2211,27 +2197,27 @@ LPs tick-clamped; the no-point cap by PADM's ticks.  The work models were
 fitted to the per-call wall on the M2 (DVS: predicted/actual median 0.93,
 p10 0.40, p90 1.34; CLNS: rms log error 0.75, 0.8 on xuLarge where its
 budget binds), so the tuned caps keep their wall meaning on that machine.
-DVS's tick weight is 0.23 since 2026-11-16 (0.26 before): the auxiliary-LP
-clock added the scans to the LP effort it weighs, which its per-solve and
-per-iteration terms had absorbed (determinism.md, "DVS tick weight"). PADM's
-ticks include its block presolves and postsolves since 2026-11-16.
+DVS's tick weight is 0.23 (0.26 in the fit on ticks alone): the
+auxiliary-LP clock adds the scans to the LP effort it weighs, which its
+per-solve and per-iteration terms had absorbed (determinism.md, "DVS tick
+weight"). PADM's ticks include its block presolves and postsolves.
 Evidence: the recommended stack on 14 instances run alone, with 3 parallel
 jobs, and with 3 jobs plus 4 busy loops (wall up to 2x) gives identical
 nodes, LP iterations, heuristic LP iterations, root incumbents and primal
 bounds (14/14); the same binary with `BEERS_DETERMINISTIC=0` diverges on 5 of
 14 between the idle and the 3-job run (air04's root incumbent and node
-count among them).  Side effect of the clamp: CLNS on sing326_50_50 spent
+count among them).  Side effect of the clamp: CLNS on sing326_50_50 spends
 86-90 s in ONE dive in wall mode (lambda-cleanup LPs of 700k-nonzero node
-LPs), now 3 s.  Two traps met on the way: HiGHS keeps the callback input
+LPs), 3 s with the clamp.  Two traps met on the way: HiGHS keeps the callback input
 across runs, so a clamp callback must assign `user_interrupt` both ways
 (a flag left set stopped the next solve at iteration 0); and an
 interrupted node LP must not enter NodeSearch's all-fixed recovery (fresh
-LP with presolve, primal simplex, IPM), which it now skips for kInterrupt.
+LP with presolve, primal simplex, IPM), which it skips for kInterrupt.
 
-**Re-measured on branch root-primal** (M2, -j 1, 3 parallel jobs,
-`runs/rpc-*`; same binary knobs off vs the recommended stack):
+**Re-measured** (M2, -j 1, 3 parallel jobs; same binary, knobs off against
+the recommended stack):
 
-| | knobs off | recommended stack | pa-final (2 jobs, 1e-2 PADM step as here) |
+| | knobs off | recommended stack | the full stack above (2 jobs, 1e-2 PADM step as here) |
 |---|---|---|---|
 | miss99 (-t 60) root_opt / root1 | 1 / 31 | **67 / 80** | 65-68 / 79-82 |
 | rest60 (-t 120) root_opt | 163 | 160 (the same three better-than-reference points) | 160 |
@@ -2240,9 +2226,9 @@ LP with presolve, primal simplex, IPM), which it now skips for kInterrupt.
 | own time miss99: lane / seeded / fallback / PADM+alt / CLNS | -- | 24.5 / 9.5 / 10.8 / 20.3 / 21.5 s | 17.9 / 7.9 / 7.5 / 17.9 / 17.8 s |
 | own time rest60: lane / seeded / PADM+alt / CLNS | -- | 12.3 / 9.4 / 13.0 / 19.1 = 53.8 s | 11.9 / 8.0 / 11.7 / 20.2 = 51.8 s |
 
-Root-hit differences to pa-final's best run are xuLarge1000-3, eil33-2
+Root-hit differences to the full stack's best run are xuLarge1000-3, eil33-2
 (miss here) and xuLarge700-9 (hit here) -- the instances that already moved
-between pa-final's own repeats.  Own time is higher mostly through load
+between its own repeats.  Own time is higher mostly through load
 (3 parallel jobs here vs 2; PADM, whose code is unchanged, is +11%) and
 through the lane's cold starts: a clamp can only stop a simplex at an
 iteration, so an uninterruptible cold factorization is not bounded by the
@@ -2250,11 +2236,11 @@ effort budget (ex9_50_50 lane: 1.2 effort s, 4.9 s wall).  A clamped
 candidate LP ends the walk as "move-infeasible"/"gap-lp-fail" rather than
 "time".
 
-**Runtime budget pass (2026-09-26, branch root-primal-budget).**  On the
-full curated set (the reference machine, 434, `-j 1`) the stack took root_opt 200 ->
+**Runtime budget pass.**  On the full curated set (the reference machine,
+434, `-j 1`, without -> with the stack) the stack took root_opt 200 ->
 265 and no_primal 21 -> 18 at 352 = 352 solved, but common-solved sgeo(1)
 1.34 -> 1.50 (+12%), all of it on instances solved in 0.1-10 s.  On those
-279 instances (primal-lab `easy.txt`) the regression is exactly the stack's
+279 instances (the easy.txt list) the regression is exactly the stack's
 OWN time: wall minus own time is 0.984 x the baseline's.  So the pass cut
 own time where it buys nothing, without touching what the hits need:
 
@@ -2264,9 +2250,9 @@ own time where it buys nothing, without touching what the hits need:
   dive).  Correct and cheap, but it rarely fires (3 CLNS stops, 1 seeded
   skip, 6 lane bound stops on easy.txt): root gaps are wide.
 * *Dry windows where the cost was* (sized offline from the per-call lines,
-  which now carry `max_dry` / `max_dry_nodes`, then re-measured).  DVS
-  checked its dry window only between iterations of up to 30 LPs, so a
-  0.3 s window ran to 0.7 s on xuLarge; now per candidate.  The lane's
+  which carry `max_dry` / `max_dry_nodes`, then re-measured).  DVS
+  checks its dry window per candidate: checked only between iterations of
+  up to 30 LPs, a 0.3 s window ran to 0.7 s on xuLarge.  The lane's
   window is relative, min(0.3, max(0.1, time of the last new best)): the
   general* lane wins improve last at ~0.01 s.  The seeded dry window
   (95% of improvements within 0.07 s) is 0.03 in the configs below: no
@@ -2278,10 +2264,11 @@ own time where it buys nothing, without touching what the hits need:
   (the lane's cold start costs about a root LP; ex9_50_50 spent 4.9 s in
   a 1 s lane); with no point the early fallback then runs at once
   (satellites2-40_50_50).  Behind every deterministic DVS call and CLNS
-  ladder sits a last-resort wall clamp (max(1 s, 5 x the cap) + 0.05 s).  It was
-  tried at 2 and 3 first: the work model is ~3x low on some xuLarge CLNS
-  rungs, and under 3 parallel jobs the clamp then cut xuLarge700-9's
-  publishing rung in one repeat and not in the next -- a safety net that
+  ladder sits a last-resort wall clamp (max(1 s, 5 x the cap) + 0.05 s; in
+  wall mode only, determinism.md, "Known remaining wall stops").  At
+  factors 2 and 3 it fires in normal operation: the work model is ~3x low
+  on some xuLarge CLNS rungs, and under 3 parallel jobs the clamp then cut
+  xuLarge700-9's publishing rung in one repeat and not in the next -- a safety net that
   fires in normal operation makes the root hits load-dependent.  (With the
   root-LP skip and the overlay off, ex9_50_50's lane stops at 2.2 s wall
   at factor 2 and at 3.4 s at 5, for 1 s of cap; the skip makes it moot.)
@@ -2298,27 +2285,25 @@ own time where it buys nothing, without touching what the hits need:
   first repair 7 s on neos-2746589-doon_0_100; the cap covers the warm
   solve and any cold redo of the persistent repair LP; at 0.1 the clamped
   cleanups of noprim24's huge models still summed to 95 s for nothing).  At the first root LP it only runs after a root LP
-  of >= 4 effort seconds (2026-11-24; 20 before).  The gate was 20
-  because below it the portfolio found such points cheaply and the
-  overlay was cost (5.1 s own time on easy.txt, 10.1 s on rest60, e.g.
-  +2 s on bab2_0_100 for a root the completion closes).  4 effort s is
+  of >= 4 effort seconds.  Below such a gate the portfolio finds such
+  points cheaply and the overlay is cost (5.1 s own time on easy.txt,
+  10.1 s on rest60 without a gate, e.g. +2 s on bab2_0_100 for a root the
+  completion closes).  4 effort s is
   the root LP above which the root pass, where its root-LP DVS lane can
   run, skips that lane and, with no point in hand, runs the no-point
   fallback early (the overlay runs before the pass, so its point
   suppresses the fallback; 4 x the
   lane's default 1 s cap; the two numbers are separate and agree at the
   default); where the completion runs the pass does not change at 4.
-  434 campaigns of 2026-11-24 (300 s, one thread): no solved tree changes
+  434 campaigns (300 s, one thread), gate 20 -> 4: no solved tree changes
   (`-r lp-lp` 351 of 351, `-r mip-lp` 220 of 220 identical in nodes and
   LP iterations).  Under `-r lp-lp` the root heuristic time moves both
   ways: +1 to +2 s on bab2, sing326, sing44_0_100 and neos-934278_0_100,
   -6 to -10 s on neos-957323_0_100 and neos-631710, -40 s summed over
-  the set.  The lower gate is for root LPs that are answered faster: a
-  root that drops from above 20 to between 4 and 20 effort s lost the
-  overlay and paid the fallback or the completion instead.
+  the set.  A gate of 20 leaves a root LP between 4 and 20 effort s
+  without the overlay, paying the fallback or the completion instead.
 
-Measured on the M2 (`-j 1`, 3 parallel jobs, nothing else running;
-primal-lab `runs/bud-*`, scored with `bud_score.py` / `bud_pair.py`).
+Measured on the M2 (`-j 1`, 3 parallel jobs, nothing else running).
 "orig" is the stack as it was (seeded DVS dry window 0.15, no overlay, the
 new defaults switched off: no DVS candidate dry window, no relative lane dry
 window, no CLNS dry node count, no heuristic wall factor, no root-LP DVS
@@ -2326,9 +2311,9 @@ lane).  The other arms share the root dual overlay and a seeded dry window
 of 0.03; LEAN (the recommended configuration) runs a CLNS ladder budget of
 0.3 with the default lane dry floor 0.05, MID a CLNS budget of 0.4 and a
 root-LP dry-window floor of 0.1, FULL a CLNS budget of 0.5 and the same
-floor.  These parameters are fixed in `beers/bnb/root_primal.hpp` now
-(seeded dry window 0.03, root-LP dry floor 0.1, CLNS budget 1.0,
-`kHeurWallFactor` 5).  Wall ratios are
+floor.  The solver's values: seeded dry window 0.03 and root-LP dry floor
+0.1 (`HeuristicOptions::DvsWalk`), CLNS budget 1.0 and `kHeurWallFactor` 5
+(`beers/bnb/root_primal.hpp`).  Wall ratios are
 common-solved sgeo(1) against a knobs-off run of the same binary,
 interleaved, two repeats; knobs-off repeats agree to 0.985-1.012, so read
 +-1%.  Nodes, LP iterations and root hits are identical between repeats.
@@ -2346,10 +2331,8 @@ interleaved, two repeats; knobs-off repeats agree to 0.985-1.012, so read
 | own time rest60 (+ fallback, overlay) | 18.3 / 11.2 / 8.3 = 37.8 s | 8.5 / 6.2 / 3.9 + 0.5 = 19.0 s | 7.6 / 6.1 / 3.7 + 0.2 = 17.6 s | **6.6 / 5.2 / 3.7 + 0.2 = 15.7 s** |
 | own time miss99 (+ fallback, overlay) | 20.2 / 22.3 / 9.3 + 7.7 = 59.5 s | 14.2 / 10.7 / 3.6 + 0.3 = 28.8 s | 12.2 / 11.1 / 3.7 + 0.8 = 27.8 s | **10.2 / 8.9 / 3.6 + 0.6 = 23.2 s** |
 
-(FULL: branch state 72c238fe69 -- wall factor 2, per-call CLNS clamp --
-for easy/rest, b924c36876 for miss99; MID: b924c36876; LEAN:
-a8205cad92.  The later commits change nothing on these lists but the
-clamp's load-dependent cuts.  The MID miss99 run lost ex10_50_50 to the
+(FULL ran with wall factor 2 and a per-call CLNS clamp on easy/rest.  The
+MID miss99 run lost ex10_50_50 to the
 -t 60 limit -- its root LP alone takes 54-58 s -- so its 67 / 79 there is
 68 / 80 with ex10 counted as in FULL.)
 
@@ -2382,31 +2365,22 @@ regression (x1.028; the 1-10 s bin is x1.004).
   time), the lane point as PADM's cut (lost xuLarge600-7).
 * CLNS: RENS lane (pin root-LP-satisfied sides; 40/55 vs 38/55 for +5 s),
   re-centred iterated RINS without the ladder (21 vs 20), no-good reuse,
-  pseudocost merge and conflict statistics across calls (pa-clnsreuse):
-  dead knobs, dropped.
+  pseudocost merge and conflict statistics across calls: no gain.
 
-**Review pass (2026-09-26, branch rev2-design).**  One umbrella
-switch replaced the 13-knob configuration (values: the MID
-arm above; `beers/bnb/root_primal.hpp`), settled A/B knobs became
-constants, and CLNS / the root overlay moved into `beers/bnb/RootPrimal.cpp`
-(knob table: `solver_options.md`).  Measured changes (M2, `-j 1`, 2 jobs,
-MID config, primal-lab `runs/rv-*`):
+**On by default.**  The stack is on with the MID values; each part has its
+own switch (`bilevel_clns`, `bilevel_dvs_seeded`, ...), and CLNS and the
+root overlay live in `beers/bnb/RootPrimal.cpp` (options:
+`solver_options.md`).  Measured on the 434-instance curated set, stack off
+-> on: 352 = 352 solved, identical 299 opt / 53 infeas / 82 TL, 0
+objective disagreements, 0 primal-beats-dual, wall on the 352 common
+1549.2 -> 1529.4 s (-1.28%), and the node-0 incumbent equal to the best
+known on 219 -> 294 of 359 scored (61.0% -> 81.9%).
 
-**Default flip (2026-09-28).**  The umbrella is gone and the stack ships
-ON: every knob in `root_primal.hpp` now carries the MID value as its own
-default and acts purely as a DISABLE switch (`bilevel_clns=off`, `bilevel_dvs_seeded=off`,
-...).  Certified by `rpv2-300` on the 434-instance curated set -- 352 = 352
-solved, identical 299 opt / 53 infeas / 82 TL, 0 objective disagreements,
-0 primal-beats-dual, wall on the 352 common 1549.2 -> 1529.4 s (-1.28%),
-and the node-0 incumbent equal to the best known on 294 of 359 scored
-against 219 (61.0% -> 81.9%).  Dropping the umbrella also ends its name
-collision with `LpRelaxation`'s cold-root primal-simplex gate, which
-then read the same variable: switching the umbrella off used to disable
-that too.
+**DVS first improvement, measured** (M2, `-j 1`, 2 jobs, the MID configuration):
 
 | change | miss99 root_opt/root1 | easy root_opt/root1 | rest60 root_opt | stack effort miss / easy / rest |
 |---|---|---|---|---|
-| before (best-improvement DVS) | 67 / 79 | 211 / 221 | 160 | 26.5 / 31.3 / 19.4 s |
+| best-improvement DVS | 67 / 79 | 211 / 221 | 160 | 26.5 / 31.3 / 19.4 s |
 | **DVS first improvement** (kept) | **68 / 80** | **212 / 222** | 160 | **22.2 / 28.0 / 18.7 s** (lane 11.2 -> 6.8 / 13.8 -> 10.4 / 6.8 -> 6.1) |
 | + seeded dry clock started after the start LPs (dead) | 68 / 80 (DVS hits unchanged) | -- | -- | seeded +0.3 s on miss99 |
 
