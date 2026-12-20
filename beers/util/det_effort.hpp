@@ -32,8 +32,8 @@ namespace beers { namespace util {
 /// clock, at every thread count. This does not serialize parallel scheduling.
 /// BEERS_DETERMINISTIC=0 budgets them in wall-clock seconds.  Read once
 /// per solve (env_snapshot.h).
-/// (default-flip measurement + known calibration limitation:
-/// docs/determinism.md)
+/// (why work, and the calibration's limits: docs/determinism.md, "Why
+/// budgets are work" and "Calibration")
 inline bool
 det_effort()
 {
@@ -88,8 +88,8 @@ effort_secs(double ticks_since_start,
 // solver reports and the model's size, so it is deterministic.  The
 // constants are a fit: they hold for the LP engine, the MIP solver's
 // internals and the machine they were measured on, and move with any of
-// them (docs/determinism.md, "BEERS_DETERMINISTIC default-flip
-// measurement": the tick constants are calibrated on one machine).
+// them (docs/determinism.md, "Calibration": the tick constants are
+// calibrated on one machine).
 constexpr double kMipTicksPerIterationFloor = 42000.0;
 constexpr double kMipTicksPerIterationNnz = 1.26;
 inline double
