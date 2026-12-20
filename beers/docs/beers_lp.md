@@ -229,7 +229,7 @@ engine answers.
 **Engine versus search policy.** Two search-policy rules act on the
 engine route only: the probe's decision-value gate and its converged-miss
 cap-out. The inventory of both classes and the evidence are in
-[solver_options.md](solver_options.md#engine-choice-vs-search-policy-audit-item-7-2026-10-23).
+[solver_options.md](solver_options.md#engine-choice-vs-search-policy).
 An engine-only comparison is the default with and without
 `bilevel_simplex_solver=highs` (the two probe-route rules are inert with the
 HiGHS simplex).
@@ -844,8 +844,6 @@ Mechanisms: [beers_lp_design.md, sections 3-5](beers_lp_design.md#3-basis-repres
   change or checkpoint call, which applies the drop first
   (`BeersLpRoutes::applyPendingDrop`). The next solve reloads the
   workspace at the new tolerance. Pinned by `tightenedSolve`.
-
-<a id="42-separation-and-root-routes"></a>
 
 ### 4.2 Root, cold, tree, dive and auxiliary routes
 
@@ -2479,8 +2477,6 @@ constants, not knobs (section 10).
 - `-j 3 --parallel-tree` runs end at the `-j 1` objective with engine
   answers on every worker's backend (`beers_general20-20-20-20-20-2_j3_engine`).
 
-<a id="9-mip-side-changes-shipped-with-the-engine"></a>
-
 ## 9. MIP-side code the engine relies on
 
 These changes are not engine code; their contracts are in the documents
@@ -2561,6 +2557,6 @@ Platform notes:
   the inlined loop steps it is worth B&B 0.991 (36 cell-seeds; the
   flag alone 0.997). Protected visibility does not link with GNU ld 2.34
   under LTO and hidden visibility cannot cover the symbols the tests import
-  ([measured_negatives.md](measured_negatives.md#call-path-cost-of-the-engine-split-2026-11-13)).
+  ([measured_negatives.md](measured_negatives.md#call-path-cost-of-the-engine-split)).
   Meson, Bazel, macOS (two-level namespace) and static builds do not set it.
 - Meson, Bazel and MSVC builds of the engine are not verified.

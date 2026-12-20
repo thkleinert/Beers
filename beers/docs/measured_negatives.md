@@ -1623,8 +1623,6 @@ wall drops 20-30 % on OR5x100 / OR30x100 and the dropped refutations come
 back as nodes (OR30x100 up to 1.10-1.15x at 1). Acceptance rule (OR < 0.95) not
 reached; constants unchanged.
 
-<a id="call-path-cost-of-the-engine-split-2026-11-13"></a>
-
 ### Call-path cost of the engine split
 
 Splitting the adapter and the engine into their structure (bitwise) cost 0.9 % B&B,
@@ -2149,8 +2147,6 @@ them needs basis lifetimes the backend does not see, and is not bitwise
 anyway (an untagged `setBasis` can hit any cached entry by status hash);
 not built.
 
-<a id="adapter-exports-checkpoint-cache-and-enigma-declines-2026-10-25"></a>
-
 ### Adapter exports, checkpoint cache and enigma declines
 
 In the solver (bitwise, no knob): the node resolve's deferred dual export and
@@ -2203,7 +2199,7 @@ bits only), a second compare pass; net ceiling about 0.3 %.  Not built.
 
 In the solver (bitwise, no knob): the empty-name-hash guard, the node queue's
 per-value buckets and the degenerate-dual candidates before mutable duals
-(see [beers_lp.md](beers_lp.md#9-mip-side-changes-shipped-with-the-engine)).
+(see [beers_lp.md](beers_lp.md#9-mip-side-code-the-engine-relies-on)).
 Measured and dropped (seed 0, anatomy buckets in two pairs per arm, PC-sampling profiles split by
 anatomy bucket): **Two-pass activity update for long columns** (all entries'
 HighsCDouble products and sums first, then the checks and marks in entry
@@ -2239,7 +2235,7 @@ cache line per row for activities, counts, capacity, flags): measured in
 
 In the solver (bitwise, no knob): unordered per-column key sides and per-entry
 domain-stack flags for the reduced stack (see
-[beers_lp.md](beers_lp.md#9-mip-side-changes-shipped-with-the-engine)).
+[beers_lp.md](beers_lp.md#9-mip-side-code-the-engine-relies-on)).
 Measured and dropped:
 **One struct per column side** (keys, prune-end bound and extreme key in one
 48-byte record instead of four parallel arrays): bitwise;
@@ -2274,7 +2270,7 @@ the 2 % noise floor.
 In the solver (bitwise, no knob): the global-bound deduction of
 `NodeQueue::pruneInfeasibleNodes` from one open node's sides with a
 hold position per side (see `NodeQueue::deduceGlobalBounds` and
-[beers_lp.md](beers_lp.md#9-mip-side-changes-shipped-with-the-engine)). Measured and dropped:
+[beers_lp.md](beers_lp.md#9-mip-side-code-the-engine-relies-on)). Measured and dropped:
 **The finiteness pass of `LpRelaxation::lpObjectiveSum` as a
 vectorisable bit test** (or of exponent field + one over the columns, the
 carry reaches the sign bit exactly for inf / NaN): bitwise, 2.3x cheaper in
@@ -2876,8 +2872,6 @@ the paired pass build moved `HEkkPrimal::chooseColumn` (h80x node PADM:
 and the OR10x500 control (no lane bookkeeping) reads 1.011 on 5 / 5 seeds;
 none of this code runs there.
 
-<a id="lambda-probe-propagation-behaviour-levers-2026-10-25"></a>
-
 ### Lambda-probe propagation: behaviour levers
 
 The solver has neither of these two levers (both measured opt-in):
@@ -3053,8 +3047,6 @@ tree-neutral.  **The dense lane inverse** (on LPs of at most 200 rows, see
 solver has neither knob, nor the tie-break's replay mirror and agreement test
 (no opt-in path without a default use).
 
-<a id="engine-iteration-cost-on-small-lps-2026-10-25"></a>
-
 ### Engine iteration cost on small LPs
 
 **Dense inverse cache on the node route** (a prototype, not committed): B0^{-1} per epoch, etas
@@ -3211,8 +3203,6 @@ verification from the pivot's PRICE** (alphaRow times the step is not the
 y difference the certificate charges; a coarser error bound would refresh
 more columns fresh).
 
-<a id="engine-per-solve-fixed-costs-2026-10-25"></a>
-
 ### Engine per-solve fixed costs
 
 **The exit scan as branch-free 64-blocks with a filtered dual measure**
@@ -3232,8 +3222,6 @@ was set, so the saving is not seed-robust (the solver does not have them).
 Not retried: the perturbation forms of "Small-LP entry perturbation cost and the
 eilB101 cleanup" (the entry perturbation and its removal are the
 largest per-solve fixed cost on sp9x, 190-300 us each).
-
-<a id="lambda-cleanup-lane-on-small-lp-trees-2026-10-25"></a>
 
 ### Lambda-cleanup lane on small-LP trees
 
@@ -3264,7 +3252,7 @@ them.
 ### Small-LP per-node overhead
 
 In the solver: the bitwise per-node changes listed in
-[beers_lp.md](beers_lp.md#9-mip-side-changes-shipped-with-the-engine).
+[beers_lp.md](beers_lp.md#9-mip-side-code-the-engine-relies-on).
 Measured and dropped:
 **A branch-free `DualSimplex::infeasibilities`** (primal side by the
 violation bit masks, dual side as 64-variable blocks flagged branch-free
@@ -3349,8 +3337,6 @@ optimum" by a pricing pass (the returned point equals the node point on
 solves with no bound edit (none exist apart from the selector duplicate),
 a direct bound path into the lane (~5 us of 36 us per dive, <= 0.6 %).
 
-<a id="probe-policy-on-the-engine-route-2026-10-24"></a>
-
 ### Probe policy on the engine route
 
 A prototype, never committed.
@@ -3388,8 +3374,6 @@ gate after 2 effort-s with the same single (propagation) decision; the
 engine charges 75-92k ticks per iteration against native's 155-173k, so
 its tail lasts longer in wall. The tick clamp's floor never
 arms on the probe copy (no native iterations sampled there).
-
-<a id="tick-calibration-engine-work-model-and-padm-floor-2026-10-24"></a>
 
 ### Tick calibration: engine work model and PADM floor
 
@@ -3434,8 +3418,6 @@ PADM completes, total 15.0 -> 25.8 s and 15.7 -> 43.4 s) and sp97ar's root
 clamp stops 5 -> 0 (no wall change). The solver has no such floor knob; PADM's measure
 is the one in determinism.md.
 
-<a id="lambda-cleanup-residuals-w1-first-calls-refactor-interval-2026-10-24"></a>
-
 ### Lambda-cleanup residuals: first calls on huge LPs, refactor interval
 
 **A size-relative per-call iteration limit** (a limit relative to the row count,
@@ -3462,8 +3444,6 @@ slower). The relative extension rule of "Refactor trigger on large LPs" (every
 engine) takes the h80x lane gain by default and leaves air04-0.1 on the
 cap, so the solver has no such knob.  The incremental pair values
 (`BEERS_LAMBDA_CLEANUP_PV_INCR`) are on by default.
-
-<a id="wall-calibrated-work-clock-for-the-heuristics-2026-10-24"></a>
 
 ### Wall-calibrated work clock for the heuristics
 
@@ -3686,8 +3666,6 @@ under PERT5K (Optimal 115 vs 184 s).  The row gate at 5000 is the engine's defau
 (`Config::perturbMaxRows` in `beers/lp/Config.h`; setting `BEERS_LP_PERTURB_MAX_ROWS` stops
 the run with an error); the solver has no `SR` (below).
 
-<a id="shadow-duals-response-reuse-and-their-gates-2026-10-25-code-removed"></a>
-
 ### Shadow duals, response reuse and their gates
 
 `DualSimplex` has neither the shadow dual (a copy of d
@@ -3748,8 +3726,6 @@ need more iterations (node-capped 1.85x, lane 3.3x); at 300 s it reaches
 1.10x the nodes with gap 0.863 -> 0.886 % (seed 0; seed 1's root PADM runs
 past the budget in every arm, unrelated to the gate).
 
-<a id="opt-in-paths-removed-in-the-second-pruning-pass-2026-10-25"></a>
-
 ### Opt-in paths without measured value: second set
 
 The solver keeps no opt-in path without measured value; the paths below are not in it
@@ -3807,8 +3783,6 @@ the untuned HiGHS 1.15.1 simplex ([beers_lp.md](beers_lp.md)). The numbers:
   the default deep share 0.1 reaches 92 on the same case;
   deep probing until a hit at 0.2 reproduced a deep share of 0.2 (OR10x500_6 92 nodes both).
   None was measured on top of the 0.1 default or campaigned.
-
-<a id="opt-in-paths-removed-in-the-third-pruning-pass-2026-10-25"></a>
 
 ### Opt-in paths without measured value: third set
 
@@ -4038,8 +4012,6 @@ thread per run, three runs at a time, pinned binaries).
   node columns only), and the restriction cost 37 of 700 small gated
   networks their rows under `-r mip-lp`. Coverage is a precondition of
   the implied-binarity source and of the capacity links.
-
-<a id="exact-strong-duality-rows-a-per-term-mix-considered-not-built-2026-12-10"></a>
 
 ### Exact strong-duality rows: a per-term mix (considered, not built)
 
