@@ -223,17 +223,31 @@ beers -i model -o bilevel_complementarity_branching_point=face \
 |---|---|---|
 | `node` | the node LP point; no auxiliary LP | ordinary |
 | `face` | the face-canonical point at every pair-branching node with an Optimal node LP outside heuristic dives | skipped |
-| `auto` | decides once per solve, at the first tree branching, between `node` and `face` | skipped when on |
+| `auto` | decides once per solve, on the root LP before the root separation loop, between `node` and `face`; `node` on a model with integer columns | skipped when on |
 
 The option `bilevel_complementarity_branching_point` is empty by default, which means `auto`. The `literature` preset sets it to `node` so paper 1 does not use the Beers face-canonical selector.
 [solver_options.md](solver_options.md) lists the selector's rules (constants). With `node`, every policy receives exactly the
 inputs it would receive without a strategy.
 
-**When `auto` chooses `face`.** All of: the model has row pairs, no free column, at least two
-coupled follower rows (row pairs with at least three nonzeros), a finite bound on both sides of
-every pair's dual column in the node's domain, an incumbent at the first tree branching, and at least 30 violated
-pairs at that node's canonical point. No input depends on which optimal vertex the node LP
-returned: the gates read the model and the bounds presolve and propagation derived for it, and
+**When `auto` decides.** Once, on the root LP, after the heuristics on the first root LP
+and before the root separation loop, in the strategy's root hook (`root()`, below). The
+decision holds for the rest of the solve; a restart re-enters the root and keeps it. Nothing
+in the tree decides: a root LP that is not Optimal at the hook gives `node`, and a sub-MIP,
+whose root does not call the hook, branches on the node point.
+
+**Node relaxations.** The face point is the minimiser of a face LP over the joint LP, so a
+node gives one only where its node relaxation returns the joint LP (`NodeRelaxation::jointLp`).
+The default node relaxation does at every node. Another one (`bilevel_node_relaxation`) is
+built only after the root and may return no joint LP at some or all nodes, so the root hook
+gets no LP service under it: `auto` chooses `node` and `face` records no face point, and the
+root keeps its complementarity cuts (`complementarityBranchingPointRoot`). With `face`, the
+tree nodes where such a relaxation returns the joint LP still branch on the face point.
+
+**When `auto` chooses `face`.** All of: the model has no integer columns, row pairs, no free
+column, at least two coupled follower rows (row pairs with at least three nonzeros), a finite
+bound on both sides of every pair's dual column in the global domain, an Optimal root LP, an
+incumbent, and at least 30 violated pairs at the canonical point of the root LP. No
+input depends on which optimal vertex the LP returned: the gates read the model and the bounds presolve and propagation derived for it, and
 the canonical point minimises a fixed objective over the
 optimal face, which any optimal dual identifies in full. The vertex's own violated pairs are
 logged but not used. On multidimensional knapsack interdiction the vertex's count moves with
@@ -241,6 +255,18 @@ the vertex the LP returns while the canonical count stays put (OR5x500-0.25_8.da
 238 at the vertex against 182 to 185 at the canonical point over five seeds; OR30x250-0.50
 instances: canonical to vertex ratios from 0.96 to 1.12 between the seeds of one instance), and a run's tree with `face` on
 does not follow that ratio, so a test on the ratio decides by the LP's pivot path.
+
+The integer condition reads the column types of the presolved model at the root and counts
+every column that is not continuous: implied-integer columns that presolve detected count,
+and an implied-binary leader column is already declared integer there (also under
+`-r lp-lp`). On a model
+with integer columns the tree branches on an integer column first and on a pair only where
+none is fractional, so the face point is used at few nodes, and there is no reason to take
+the root complementarity cuts off for it. On the 434 set under `-r mip-lp`, a decision taken
+at the first pair branching chose `node` on every one of the 171 models with integer columns
+that reached one. Network interdiction under `-r lp-lp` (implied-binary leader columns) and
+every model under `-r mip-lp` with an integer leader branch on the node point and keep the
+root cuts.
 
 The bounded-dual condition separates the two kinds of models on which `face` was measured.
 Where a pair dual has no finite bound (the general bilevel models derived from MIPLIB: ic97,
@@ -252,20 +278,87 @@ interdiction: the derived dual bounds box the link duals, propagation through st
 knapsack-row duals), it wins. The coupled-row condition keeps `face` off knapsack
 interdiction, whose duals are boxed too: with one follower knapsack row the face rule loses.
 
+What the condition reads is not what the face LP sees, and the condition acts as a family
+proxy. It counts a pair dual as unbounded when one of its bounds in the domain is infinite.
+The face LP takes the LP's column bounds (`LpRelaxation::faceCanonicalPoint`), and until the
+first restart the LP keeps every side of a pair dual that is infinite in the model infinite,
+whatever the domain derived for it (`LpRelaxation::keepModelFreeSides`); after a restart it
+takes the domain's bounds. On multidimensional knapsack interdiction the domain boxes every
+pair dual while the LP leaves many of them free on one side: on all 323 OR instances
+(`-r lp-lp`) on which `auto` chooses `face`, the domain count is 0 and the LP's count is
+between 102 and 529, and a condition that counted the LP's free sides would choose `node` on
+every one of them (a throw-away variant, 20-node runs). So the face LP of a node
+before the first restart optimises over the LP's polytope, where duals the domain bounds are
+free, and after a restart over the domain's; both are valid relaxations of the node, and the
+results stay sound. The condition separates the families on which `face` was measured to win
+and to lose; it does not certify that the face LP is bounded in the dual directions it reads.
+Changing what it reads would change the tree on every instance where `face` is chosen; issue
+#435 records it, and it is not part of the rule above.
+
 The incumbent condition is there because
 `face` skips the λ-cleanup and with it the overlay incumbent of a node whose cleaned duals
 resolve every pair; on models whose incumbents come from that overlay, `face` without an
 incumbent finds none. "An incumbent" is read as a finite upper limit, so an objective cutoff
 set by the user counts as one. The decision is taken once per solve: an incumbent found later
-does not turn `face` on. So a model whose root heuristics find nothing branches on the node
-point for the whole solve, even if the overlay delivers an incumbent at that very node, and
-on models whose root heuristics succeed only on some seeds the choice varies with the seed.
-Deferring the decision until an incumbent exists is the alternative; it is not measured.
-The measurements are in [solver_options.md](solver_options.md); ctests
-`beers_branching_point_auto_no_incumbent`, `beers_branching_point_auto_incumbent` and
-`beers_branching_point_auto_unbounded_duals`.
+does not turn `face` on. So a model whose root heuristics on the first root LP find nothing
+branches on the node point for the whole solve, even if the overlay delivers an incumbent at
+the first branching node, and on models whose root heuristics succeed only on some seeds the
+choice varies with the seed. Deferring the decision until an incumbent exists is the
+alternative; it is not measured.
 
-**What the strategy decides and what it does not.** `prepare()` returns a point (or none)
+**No root cuts under the face point.** While the face point is in use (`face`, or `auto`
+when it chose it; `ComplBranchPointSolveState::face_point`), the root separation loop of the
+main solve separates no complementarity intersection cuts. A sub-MIP does not run the root
+hook: with `face` it keeps its root complementarity cuts and still branches on the face
+point (with `auto` it branches on the node point). Under a node relaxation other than the
+default, no face point is recorded and the root keeps its cuts (above). The root then behaves as with `-C none`:
+the separator returns at the root, a violated pair does not keep the loop open, and the
+root cut lane keeps the loop's 25-round stall limit and its bound-stall exit
+(`BranchAndBoundData::rootComplementarityCuts`). The other separators run as before. The
+reason (issue #435): on the dual-degenerate root LPs of multidimensional knapsack
+interdiction, each intersection cut removes the returned vertex and leaves the bound
+unchanged, and the re-solve moves to another vertex of the same optimal face. The cuts stay
+tight on that face, so cut ageing does not remove them, and they stay in the LP and the pool
+for the whole tree. Every node's optimal face, and with it the canonical point, then depends
+on the vertex the root LP returned, and the trees split into seed-dependent modes
+(OR5x250-0.25_1 with λ-probing off: 151,556 nodes on every seed without the cuts, 236k to
+641k with them). Without the cuts the canonical point is a function of the face again. With
+`node` the cuts cost about 4 %: its ranking does not depend on the shape of the face. That
+is why `auto` decides before the root separation loop.
+
+Measured on one binary (prototype panel: the 71 OR instances on which `auto` chooses `face`,
+seeds 0 to 2, 120 s, `-r lp-lp`, one thread; shifted geometric mean of the seconds over the
+runs some arm solves, geometric mean of the nodes over the runs every arm solves, geometric
+mean of the final gap over the runs no arm solves):
+
+| arm | seconds | nodes | final gap |
+|---|---|---|---|
+| `face` with root cuts | 2.99 | 608 | 18.35 % |
+| `face`, `-C none` | 2.37 (0.79) | 492 | 16.29 % |
+| `node` with root cuts | 3.20 (1.07) | 678 | 18.69 % |
+| `node`, `-C none` | 3.08 | 684 | 18.47 % |
+| decision before root separation, no root cuts under `face` (the rule) | 2.37 (0.79) | 507 | 16.28 % |
+
+On the OR instances under `-r lp-lp` (810, of which 531 branch), the decision on the root LP
+equals one taken at the first pair branching on 526; five tiny OR5x100-0.50 instances get
+`node` on the root LP and `face` at the first branching.
+
+Node cuts (`bilevel_compl_node_cuts`, off by default) are not changed by the face point. The
+argument above applies to any cut that stays tight on a degenerate face, but node cuts are
+an explicit opt-in whose effect with the face point was not measured, and a node cut acts
+only on the subtree it was separated in unless it is globalized.
+
+The measurements of the selector are in [solver_options.md](solver_options.md); ctests
+`beers_branching_point_auto_no_incumbent`, `beers_branching_point_auto_incumbent`,
+`beers_branching_point_auto_unbounded_duals`, `beers_branching_point_auto_integer_columns`
+(the integer condition, with `beers_branching_point_face_no_root_cuts` as its control), and
+for the root cuts
+`beers_branching_point_face_no_root_cuts` with its control
+`beers_branching_point_node_root_cuts`.
+
+**What the strategy decides and what it does not.** `root()` runs on the root LP before the
+root separation loop and may record a per-solve decision (for `auto`, its choice; for
+`face`, that the face point is in use). `prepare()` returns a point (or none)
 and the cleanup behaviour for it (`kRun`, `kSkip`). The engine keeps the
 rest:
 
@@ -317,15 +410,18 @@ the identified face, not uniqueness.
 **Writing one.** Register a factory with `ComplementarityBranchingPointRegistry::
 registerStrategy(name, description, factory)` (same naming rules as policies; the built-ins
 cannot be replaced) and select it by name. One instance exists per `NodeSearch`, alongside
-the policy. A strategy's per-solve state belongs in `ctx.solve_state`, which every search of
+the policy. The root hook `root()` is optional (the default does nothing) and runs on an
+instance the engine creates for that call, with the root LP as the context's point and LP
+service (no LP service under a node relaxation other than the default) and the global domain; a strategy that branches on a point of the optimal face sets
+`ctx.solve_state.face_point` there to take the root's complementarity cuts off. A strategy's
+per-solve state belongs in `ctx.solve_state`, which every search of
 the solve shares. The searches of the parallel tree (the default at `-j >= 2`) run
 concurrently, so a strategy reads and writes that state only while holding
-`ctx.solve_state.mutex`. The built-in `auto` takes its decision under it: the first search to
-reach an eligible branching node decides (at `-j 1` and in the async tree's serial pre-phase
-that node is fixed; between racing workers it depends on timing, like the async tree itself).
-Statistics are the engine's: `outcome()` is informative only, and the face-LP counters are
+`ctx.solve_state.mutex`. The built-in `auto` takes its decision under it, at the root, and
+its `prepare()` only reads it. Statistics are the engine's: `outcome()` is informative only, and the face-LP counters are
 tallied per node and summed per solve (`BranchAndBoundData::compl_branch_point_stats_`). `beers/check/TestComplementarityBranching.cpp` (`compl-branching-point-*`)
-wraps the built-ins to check activation, the point the policy sees, and the fallbacks: a
+wraps the built-ins to check activation, the root hook (`compl-branching-point-root-hook`),
+the point the policy sees, and the fallbacks: a
 wrong-size point, a non-finite point, a false "resolves every pair" claim and a failing
 (unbounded) face LP.
 

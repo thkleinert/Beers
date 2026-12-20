@@ -22,6 +22,7 @@
 #include <mutex>
 
 #include "beers/util/env_flag.hpp"
+#include "beers/util/feature_controls.h"
 #include "beers/util/log_layout.hpp"
 #include "io/HighsIO.h"
 #include "beers/lp_data/BeersOptions.h"
@@ -586,39 +587,48 @@ class NodePointStrategy : public ComplementarityBranchingPointStrategy {
 //
 // "face": the face-canonical point at every pair-branching node with an
 // Optimal node LP outside heuristic dives, dual-side objective, cleanup
-// skipped while the point is used (what "auto" does once it is on).
+// skipped while the point is used (what "auto" does once it is on).  Its
+// root hook records the face point, so the root takes no complementarity
+// cuts.
 //
-// "auto": decided once per solve at the first tree branching (the selector
-// below); on: as "face"; off: as "node".  The decision is taken under the
-// solve state's mutex by the first search that reaches an eligible
-// branching node: at -j 1 and in the parallel tree's serial pre-phase that
-// node is fixed; when worker searches race for it, which node decides
-// depends on timing, as does the async tree itself.
+// "auto": decided once per solve (the selector below), in the root hook on
+// the root LP before the root separation loop; on: as "face"; off: as
+// "node".  Nothing decides in the tree: a solve whose root hook did not
+// decide (a sub-MIP, which does not call it) branches on the node point.
 class FaceCanonicalStrategy : public ComplementarityBranchingPointStrategy {
  public:
   explicit FaceCanonicalStrategy(bool auto_select)
       : auto_select_(auto_select) {}
   const char* name() const override { return auto_select_ ? "auto" : "face"; }
+  void root(const ComplBranchPointContext& ctx) override;
   ComplBranchPoint prepare(const ComplBranchPointContext& ctx) override;
 
  private:
-  // Called with ctx.solve_state.mutex held.
+  // Called with ctx.solve_state.mutex held, from the root hook.
   void decide(const ComplBranchPointContext& ctx);
   bool auto_select_;
   std::vector<double> point_;
   FaceCostCache cost_cache_;
-  bool decided_point_ = false;
 };
 
 // The "auto" selector (measured as one rule; no knobs): on when the model
-// has inequality lower-level rows (row pairs), no free columns (no
-// equality-row duals), at least kAutoMinCoupledRows coupled follower rows,
-// a finite bound on both sides of every pair's dual column in the node's
-// domain, an incumbent at the first tree branching, and at least kAutoMinCandidates violated
-// pairs at that node's canonical point; off otherwise.  "An incumbent" is
-// read as a finite upper limit, which an objective cutoff set by the user
-// also gives.  The decision is taken once: an incumbent found later does
-// not turn the face rule on.
+// has no integer columns, inequality lower-level rows (row pairs), no free
+// columns (no equality-row duals), at least kAutoMinCoupledRows coupled
+// follower rows, a finite bound on both sides of every pair's dual column
+// in the domain, an Optimal root LP with the LP service (the default node
+// relaxation, complementarityBranchingPointRoot), an incumbent, and at least
+// kAutoMinCandidates violated pairs at the canonical point of the root LP
+// before root separation; off otherwise.  "An incumbent" is read as a
+// finite upper limit, which an objective cutoff set by the user also gives.
+// The decision is taken once: an incumbent found later does not turn the
+// face rule on.
+//
+// No integer columns: on a model with integer columns the tree branches on
+// an integer column first and on a pair only where none is fractional, so
+// the face point serves few branchings, and taking the root complementarity
+// cuts off for it buys nothing.  The test reads the column types of the
+// presolved model at the root: implied-integer columns that presolve
+// detected count, and implied-binary leader columns are integer there.
 //
 // Every input is independent of which optimal vertex the node LP returned:
 // the gates read the model and the bounds that presolve and propagation
@@ -645,6 +655,14 @@ constexpr HighsInt kAutoMinCandidates = 30;
 // least 3 nonzeros, i.e. not a single-item linking row.  With one such row
 // (knapsack interdiction: one follower knapsack) the face rule loses.
 constexpr HighsInt kAutoMinCoupledRows = 2;
+// Integer columns of the model (any type but continuous, so implied-integer
+// columns count).
+HighsInt countIntegerColumns(const BranchAndBound& mipsolver) {
+  HighsInt n = 0;
+  for (HighsVarType t : mipsolver.model_->integrality_)
+    n += t != HighsVarType::kContinuous;
+  return n;
+}
 // Bounded duals: the face objective minimises a generic dual mass over the
 // optimal face.  Where a pair dual has no finite bound (the general bilevel
 // models derived from MIPLIB), the optimal face reaches along dual directions
@@ -680,7 +698,10 @@ void FaceCanonicalStrategy::decide(const ComplBranchPointContext& ctx) {
   for (size_t j = 0; j < glb.size(); ++j)
     nfree += glb[j] == -kHighsInf && gub[j] == kHighsInf;
   const HighsInt nviol = countViolatedPairs(mipdata, ctx.node_point, ctx.localdom);
-  bool on = !mipsolver.model_->bilevel_.row_pairs.empty() && nfree == 0;
+  const HighsInt nint = countIntegerColumns(mipsolver);
+  const bool lp_optimal = ctx.lp != nullptr && ctx.lp->optimal();
+  bool on = nint == 0 && lp_optimal &&
+            !mipsolver.model_->bilevel_.row_pairs.empty() && nfree == 0;
   HighsInt ndense = 0;
   for (const auto& rp : mipsolver.model_->bilevel_.row_pairs) {
     const HighsInt r = rp.first;
@@ -694,32 +715,52 @@ void FaceCanonicalStrategy::decide(const ComplBranchPointContext& ctx) {
   const bool incumbent = ctx.upper_limit < kHighsInf;
   if (!incumbent) on = false;
   HighsInt nviol_face = -1;
-  decided_point_ = false;
   if (on) {
     if (faceCanonPoint(mipsolver, *ctx.lp, (HighsInt)ctx.node_point.size(),
-                       point_, cost_cache_)) {
+                       point_, cost_cache_))
       nviol_face = countViolatedPairs(mipdata, point_, ctx.localdom);
-      decided_point_ = true;
-    }
     if (nviol_face < kAutoMinCandidates) on = false;
   }
   ss.decision = on ? 1 : 0;
+  ss.face_point = on;
+  // With root cuts selected the face point takes them off, which the log
+  // says beside the decision.
+  const BeersOptions& options = *mipsolver.options_mip_;
+  const bool root_cuts_off = on && beers::util::compl_cuts_enabled(options) &&
+                             beers::util::compl_root_cuts_lane(options);
   if (mipsolver.orig_model_->bilevel_.from_bilevel_driver() &&
       !beers::util::beers_verbose()) {
-    highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
-                 "%s", beers::util::log_row("Branching point",
-                     on ? "face solution (automatic)" : "node solution (automatic)").c_str());
+    // The engine prints the row in the root report.
+    ss.root_row = !on ? "node solution (automatic)"
+                  : root_cuts_off
+                      ? "face solution (automatic), no root compl. cuts"
+                      : "face solution (automatic)";
     return;
   }
-  highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
-               "Face-canonical branching (auto): %s (row pairs %d, free "
-               "columns %d, coupled follower rows %d, unbounded pair duals "
-               "%d, incumbent %s, violated pairs at first branching %d, at "
-               "its canonical point %d)\n",
-               on ? "on" : "off",
+  highsLogUser(options.log_options, HighsLogType::kInfo,
+               "Face-canonical branching (auto): %s (integer columns %d, "
+               "root LP %s, row pairs %d, free columns %d, coupled follower "
+               "rows %d, unbounded pair duals %d, incumbent %s, violated "
+               "pairs at the root LP %d, at its canonical point %d)%s\n",
+               on ? "on" : "off", (int)nint,
+               ctx.lp == nullptr ? "without LP service"
+               : lp_optimal      ? "optimal"
+                                 : "not optimal",
                (int)mipsolver.model_->bilevel_.row_pairs.size(), (int)nfree,
                (int)ndense, (int)nunbounded, incumbent ? "yes" : "no",
-               (int)nviol, (int)nviol_face);
+               (int)nviol, (int)nviol_face,
+               root_cuts_off ? ", no root complementarity cuts" : "");
+}
+
+void FaceCanonicalStrategy::root(const ComplBranchPointContext& ctx) {
+  ComplBranchPointSolveState& ss = ctx.solve_state;
+  std::lock_guard<std::mutex> lock(ss.mutex);
+  if (!auto_select_) {
+    // Without the LP service the tree's nodes branch on the node point.
+    ss.face_point = ctx.lp != nullptr;
+    return;
+  }
+  if (ss.decision < 0) decide(ctx);
 }
 
 ComplBranchPoint FaceCanonicalStrategy::prepare(
@@ -729,23 +770,13 @@ ComplBranchPoint FaceCanonicalStrategy::prepare(
   const BranchAndBound& mipsolver = ctx.mipsolver;
   const BranchAndBoundData& mipdata = *mipsolver.mipdata_;
   ComplBranchPointSolveState& ss = ctx.solve_state;
-  const bool lp_optimal = ctx.lp->optimal();
-  bool decided_here = false;
   if (auto_select_) {
-    int decision;
-    {
-      std::lock_guard<std::mutex> lock(ss.mutex);
-      if (ss.decision < 0 && !ctx.in_heuristic && lp_optimal) {
-        decide(ctx);
-        decided_here = decided_point_;
-      }
-      decision = ss.decision;
-    }
-    if (decision <= 0) return bp;
+    // Undecided (a sub-MIP) or decided for the node point.
+    std::lock_guard<std::mutex> lock(ss.mutex);
+    if (ss.decision <= 0) return bp;
   }
-  if (ctx.in_heuristic || !lp_optimal) return bp;
-  if (!decided_here &&
-      !faceCanonPoint(mipsolver, *ctx.lp, (HighsInt)ctx.node_point.size(),
+  if (ctx.in_heuristic || !ctx.lp->optimal()) return bp;
+  if (!faceCanonPoint(mipsolver, *ctx.lp, (HighsInt)ctx.node_point.size(),
                       point_, cost_cache_))
     return bp;
   // Early exit: only "is any pair violated" decides.  This repeats part of
@@ -799,8 +830,8 @@ PointRegistry& pointRegistry() {
         "pair-branching node (lambda-cleanup skipped while it is used)",
         makeFaceStrategy};
     r->entries["auto"] = {
-        "decides once per solve between node and face (the selector rules "
-        "in branching_policies.md)",
+        "decides once per solve, on the root LP, between node and face (the "
+        "selector rules in branching_policies.md)",
         [] {
           return std::unique_ptr<ComplementarityBranchingPointStrategy>(
               new FaceCanonicalStrategy(true));
@@ -968,6 +999,27 @@ bool usableBranchPoint(const std::vector<double>* point, size_t ncol) {
 }
 
 }  // namespace
+
+void complementarityBranchingPointRoot(BranchAndBound& mipsolver,
+                                       LpRelaxation& lp) {
+  BranchAndBoundData& mipdata = *mipsolver.mipdata_;
+  std::unique_ptr<ComplementarityBranchingPointStrategy> strategy =
+      createConfiguredStrategy(*mipsolver.options_mip_);
+  BranchPointTally point_tally(mipdata.compl_branch_point_stats_, *strategy);
+  // The strategy gets the LP service only where the tree's nodes will give
+  // it one (prepare() above: the node relaxation's jointLp()).  The default
+  // node relaxation solves the joint LP at every node; another one is built
+  // only after the root (createNodeRelaxation) and may return no joint LP,
+  // so its root hook gets no LP service either.
+  std::unique_ptr<JointLpPointService> point_lp;
+  if (mipsolver.options_mip_->bilevel_node_relaxation == "default")
+    point_lp.reset(new JointLpPointService(lp, 0, point_tally.lp));
+  const ComplBranchPointContext pctx{
+      mipsolver, lp.getSolution().col_value, mipdata.getDomain(),
+      0,         false,
+      point_lp.get(), mipdata.compl_branch_point_, mipdata.upper_limit};
+  strategy->root(pctx);
+}
 
 namespace {
 
