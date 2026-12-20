@@ -462,10 +462,10 @@ void BranchAndBoundData::rootLambdaOverlayAtHook(
   // lane decides, so the fallback does not run.
   //
   // Where the completion runs, the pass does not change at min_root and
-  // the overlay is cost when the completion closes the root anyway.  The
-  // gate was 20 effort s for that reason (roots of 1-17 effort s:
+  // the overlay is cost when the completion closes the root anyway; a gate
+  // of 20 effort s would avoid that cost (roots of 1-17 effort s:
   // neos-2746589-doon_0_100 +1.1 s, sing326/sing44_0_100 +0.8/+1.0 s).
-  // At 4, the 434 set under -r lp-lp (2026-11-24) keeps every solved tree
+  // At 4, the gate in force, the 434 set under -r lp-lp keeps every solved tree
   // and moves the root heuristic time both ways: +1 to +2 s on bab2,
   // sing326, sing44_0_100 and neos-934278_0_100, -6 to -10 s on
   // neos-957323_0_100 and neos-631710, -40 s summed over the set.  A root
@@ -512,7 +512,7 @@ void BranchAndBoundData::rootLambdaOverlay(const std::vector<double>& sol,
   // gets 5x that (presolved, ticks exclude the presolve).  Measured
   // unclamped: the cleanup LP of sing326_0_100 / sing44_0_100 ran 11 s
   // (root LP 3.8 s) for nothing.  The cleanups that produced an incumbent
-  // on easy.txt + rest60 + miss99 used 0.005% (ex9/ex10_50_50) to 5% of
+  // on the development instance sets used 0.005% (ex9/ex10_50_50) to 5% of
   // the root LP's ticks (ns1830653_0_100: 39%, dropped), their presolved
   // repairs 4-10% (neos-2746589-doon_0_100: 157%, dropped -- its root
   // closes anyway).  At 0.1 the clamped cleanups on noprim24's huge models
@@ -720,7 +720,7 @@ int HighsPrimalHeuristics::complementarityLns(
   // of them): k_tick * search-LP ticks + k_rtick * repair-LP ticks
   // + k_node * nodes * sqrt(sz) + k_publish * addIncumbent calls * sz, with
   // sz = nnz + rows + cols of the search LP.  Fit of the call wall on the M2
-  // laptop (2026-09-25, ~150 CLNS calls over 50 instances, least squares on
+  // laptop (~150 CLNS calls over 50 instances, least squares on
   // log(predicted/actual)); rms log error 0.75, i.e. within the ~3x
   // tolerance det_effort.hpp documents.  Per family the median
   // predicted/actual is 0.8 on xuLarge -- the family where the budget binds

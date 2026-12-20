@@ -263,7 +263,7 @@ HighsStatus formSimplexLpBasisAndFactor(HighsLpSolverObject& solver_object,
   HighsStatus call_status;
   HighsLp& lp = solver_object.lp_;
   HighsBasis& basis = solver_object.basis_;
-  HighsOptions& options = solver_object.options_;
+  BeersOptions& options = solver_object.options_;
   HEkk& ekk_instance = solver_object.ekk_instance_;
   HighsSimplexStatus& ekk_status = ekk_instance.status_;
   lp.ensureColwise();
@@ -423,7 +423,7 @@ void HighsSimplex::dualRaySparse(const HighsLp& lp, HVector& row_ep) {
 }
 
 namespace {
-HighsStatus engineUnregistered(const HighsOptions& options) {
+HighsStatus engineUnregistered(const BeersOptions& options) {
   highsLogUser(options.log_options, HighsLogType::kError,
                "bilevel_simplex_solver = beers-lp, but no Beers LP engine is "
                "registered with this library: no simplex solve\n");

@@ -24,12 +24,12 @@
 
 #include "lp_data/HConst.h"
 #include "lp_data/HStruct.h"
-#include "beers/lp_data/HighsOptions.h"
+#include "beers/lp_data/BeersOptions.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsDataStack.h"
 #include "util/HighsMatrixSlice.h"
 
-// class HighsOptions;
+// class BeersOptions;
 namespace presolve {
 class PostsolveStack {
   // now a section of individual classes for each type of each transformation
@@ -74,7 +74,7 @@ class PostsolveStack {
     double constant;
     HighsInt col;
 
-    void undo(const HighsOptions& options, HighsSolution& solution) const;
+    void undo(const BeersOptions& options, HighsSolution& solution) const;
 
     void transformToPresolvedSpace(std::vector<double>& primalSol) const;
   };
@@ -86,7 +86,7 @@ class PostsolveStack {
     HighsInt col;
     RowType rowType;
 
-    void undo(const HighsOptions& options,
+    void undo(const BeersOptions& options,
               const std::vector<Nonzero>& rowValues,
               const std::vector<Nonzero>& colValues, HighsSolution& solution,
               HighsBasis& basis);
@@ -106,7 +106,7 @@ class PostsolveStack {
     bool upperTightened;
     RowType rowType;
 
-    void undo(const HighsOptions& options,
+    void undo(const BeersOptions& options,
               const std::vector<Nonzero>& colValues, HighsSolution& solution,
               HighsBasis& basis) const;
   };
@@ -116,7 +116,7 @@ class PostsolveStack {
     HighsInt addedEqRow;
     double eqRowScale;
 
-    void undo(const HighsOptions& options,
+    void undo(const BeersOptions& options,
               const std::vector<Nonzero>& eqRowValues, HighsSolution& solution,
               HighsBasis& basis) const;
   };
@@ -124,7 +124,7 @@ class PostsolveStack {
   struct EqualityRowAdditions {
     HighsInt addedEqRow;
 
-    void undo(const HighsOptions& options,
+    void undo(const BeersOptions& options,
               const std::vector<Nonzero>& eqRowValues,
               const std::vector<Nonzero>& targetRows, HighsSolution& solution,
               HighsBasis& basis) const;
@@ -136,7 +136,7 @@ class PostsolveStack {
     bool colLowerTightened;
     bool colUpperTightened;
 
-    void undo(const HighsOptions& options, HighsSolution& solution,
+    void undo(const BeersOptions& options, HighsSolution& solution,
               HighsBasis& basis) const;
   };
 
@@ -147,7 +147,7 @@ class PostsolveStack {
     HighsInt col;
     HighsBasisStatus fixType;
 
-    void undo(const HighsOptions& options,
+    void undo(const BeersOptions& options,
               const std::vector<Nonzero>& colValues, HighsSolution& solution,
               HighsBasis& basis) const;
   };
@@ -155,7 +155,7 @@ class PostsolveStack {
   struct RedundantRow {
     HighsInt row;
 
-    void undo(const HighsOptions& options, HighsSolution& solution,
+    void undo(const BeersOptions& options, HighsSolution& solution,
               HighsBasis& basis) const;
   };
 
@@ -164,7 +164,7 @@ class PostsolveStack {
     HighsInt row;
     RowType rowType;
 
-    void undo(const HighsOptions& options,
+    void undo(const BeersOptions& options,
               const std::vector<Nonzero>& rowValues, HighsSolution& solution,
               HighsBasis& basis) const;
   };
@@ -176,7 +176,7 @@ class PostsolveStack {
     bool atInfiniteUpper;
     bool colIntegral;
 
-    void undo(const HighsOptions& options,
+    void undo(const BeersOptions& options,
               const std::vector<Nonzero>& colValues, HighsSolution& solution,
               HighsBasis& basis) const;
   };
@@ -184,7 +184,7 @@ class PostsolveStack {
   struct ForcingColumnRemovedRow {
     double rhs;
     HighsInt row;
-    void undo(const HighsOptions& options,
+    void undo(const BeersOptions& options,
               const std::vector<Nonzero>& rowValues, HighsSolution& solution,
               HighsBasis& basis) const;
   };
@@ -196,7 +196,7 @@ class PostsolveStack {
     bool rowLowerTightened;
     bool rowUpperTightened;
 
-    void undo(const HighsOptions& options, HighsSolution& solution,
+    void undo(const BeersOptions& options, HighsSolution& solution,
               HighsBasis& basis) const;
   };
 
@@ -211,10 +211,10 @@ class PostsolveStack {
     bool colIntegral;
     bool duplicateColIntegral;
 
-    void undo(const HighsOptions& options, HighsSolution& solution,
+    void undo(const BeersOptions& options, HighsSolution& solution,
               HighsBasis& basis) const;
     bool okMerge(const double tolerance) const;
-    void undoFix(const HighsOptions& options, HighsSolution& solution,
+    void undoFix(const BeersOptions& options, HighsSolution& solution,
                  const double mergeValue) const;
     void transformToPresolvedSpace(std::vector<double>& primalSol) const;
   };
@@ -253,7 +253,7 @@ class PostsolveStack {
     HighsInt row;
     HighsInt col;
 
-    void undo(const HighsOptions& options,
+    void undo(const BeersOptions& options,
               const std::vector<Nonzero>& rowValues, HighsSolution& solution,
               HighsBasis& basis);
   };
@@ -744,7 +744,7 @@ class PostsolveStack {
   }
 
   /// undo presolve steps for primal dual solution and basis
-  void undo(const HighsOptions& options, HighsSolution& solution,
+  void undo(const BeersOptions& options, HighsSolution& solution,
             HighsBasis& basis, const HighsInt report_col = -1,
             const bool thread_safe = false) {
     HighsDataStack reductionValuesCopy;
@@ -1012,7 +1012,7 @@ class PostsolveStack {
                             AffinePrimalMap& out);
 
   /// undo presolve steps for primal solution
-  void undoPrimal(const HighsOptions& options, HighsSolution& solution,
+  void undoPrimal(const BeersOptions& options, HighsSolution& solution,
                   const HighsInt report_col = -1,
                   const bool thread_safe = false) {
     // Call to reductionValues.resetPosition(); seems unnecessary as

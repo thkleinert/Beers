@@ -223,11 +223,11 @@ namespace beers
       /**
        *  @brief  Convert exit code of the first PADM problem to algorithm's status code.
        *
-       *  TOTAL by construction.  These mappers used to throw out of resume()
-       *  on any code they did not name, and every in-tree caller catches that
-       *  throw by returning an EMPTY candidate -- so an incumbent already
-       *  standing in best_upper_bound_ was silently discarded because the LAST
-       *  sub-solve came back with an unlisted status.  hgs_status can produce
+       *  TOTAL by construction: a throw out of resume() on an unnamed code
+       *  would be caught by every in-tree caller as an EMPTY candidate, so
+       *  an incumbent already standing in best_upper_bound_ would be
+       *  discarded because the LAST sub-solve came back with an unlisted
+       *  status.  hgs_status can produce
        *  LOADED (kNotset), ITERATION_LIMIT, SOLUTION_LIMIT, CUTOFF
        *  (kObjectiveBound) and USER_OBJ_LIMIT (kObjectiveTarget) in addition to the codes named
        *  below, and none of those is a fault: they all mean "the sub-solver
@@ -306,11 +306,10 @@ namespace beers
        *
        *  If the iterate has not responded to several consecutive penalty
        *  updates, the run stops (stalled_out()) instead of ramping through
-       *  the remaining doublings.  It used to jump to the maximum penalty
-       *  and run one confirmation phase there: that phase never found a
-       *  point, and on costs scaled by the maximum penalty its 1st-block
-       *  re-solve can stall for the whole budget (docs/heuristics.md,
-       *  "PADM penalty stall").
+       *  the remaining doublings.  A confirmation phase at the maximum
+       *  penalty never found a point, and on costs scaled by the maximum
+       *  penalty its 1st-block re-solve can stall for the whole budget
+       *  (docs/heuristics.md, "PADM penalty stall").
        */
       void
       update_penalty_parameter();
@@ -375,7 +374,7 @@ namespace beers
       bool        infeasible_from_1st_;    //< Infeasibility came from the 1st model
       /// Set when the LAST sub-solve returned SUBOPTIMAL (HiGHS kUnknown),
       /// i.e. handed back a point it did not certify.  Cleared by the next
-      /// OPTIMAL 1st solve.  Read by eval_bilevel_feasible (backlog 3.4).
+      /// OPTIMAL 1st solve.  Read by eval_bilevel_feasible.
       bool        last_solve_uncertified_ = false;
       Real        initial_penalty_parameter_;  //< Penalty parameter of the PADM
       Real        penalty_parameter_;    //< Penalty parameter of the PADM
@@ -426,8 +425,7 @@ namespace beers
     }; // class PadmHeuristic
 
   // DefaultTerminator::terminate -- declared in default_terminator.hpp,
-  // defined here where PadmHeuristic is complete (de-templatization note
-  // there).
+  // defined here where PadmHeuristic is complete.
   inline bool
   DefaultTerminator::terminate(StatusCode& status_code,
                                const PadmHeuristic& heuristic,
@@ -448,12 +446,11 @@ namespace beers
 	    return true;
 	  }
 
-	// A NUMERIC status arriving from a sub-solve must stop the loop too.
-	// It was not in the terminal list below, so a numerically failed
-	// solve_1st left the loop running -- update_2nd() then built the next
-	// dual block on top of a solution HiGHS had disowned.  (This became
-	// reachable from BOTH blocks when the exit-code mappers were made
-	// total; see backlog 3.1.)
+	// A NUMERIC status arriving from a sub-solve must stop the loop too:
+	// it is not in the terminal list below, so a numerically failed
+	// solve_1st would leave the loop running -- update_2nd() would then
+	// build the next dual block on top of a solution HiGHS had disowned.
+	// Both blocks can report it (the exit-code mappers are total).
 	if (status_code == StatusCode::NUMERIC)
 	  {
 	    return true;
@@ -518,7 +515,7 @@ namespace beers
 	// a tick budget is set: it is the deadline of the SOLVE this heuristic
 	// runs inside, not a budget we may trade work against.  Truncate-only,
 	// so runs stay reproducible wherever it does not bite.
-	// (bug history + failure cases: docs/determinism.md)
+	// (failure cases: docs/determinism.md, on PADM's hard wall stop)
 	if (std::chrono::steady_clock::now() - heuristic.time_resume()
 	    > parameters.time_limit())
 	  {

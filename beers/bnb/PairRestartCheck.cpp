@@ -14,7 +14,7 @@
 #include <cstdio>
 
 #include "lp_data/HConst.h"
-#include "beers/lp_data/HighsOptions.h"
+#include "beers/lp_data/BeersOptions.h"
 #include "beers/bnb/VariableDomain.h"
 #include "beers/bnb/BranchAndBound.h"
 #include "beers/bnb/BranchAndBoundData.h"

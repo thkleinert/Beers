@@ -13,7 +13,7 @@
 //           every method are printed.
 //  targeted slack basis primal infeasible; a given infeasible basis; a
 //           degenerate feasible point; free columns; equality rows; an
-//           infeasible LP; an LP unbounded only after phase 1; the old
+//           infeasible LP; an LP unbounded only after phase 1; the
 //           kPrimalIfFeasible behaviour; iteration limit, interrupt and the
 //           engine's cap inside phase 1 with a continued solve.
 //  large    a generated LP with a few thousand rows, cold kPrimal against

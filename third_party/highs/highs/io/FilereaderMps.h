@@ -16,10 +16,10 @@
 
 class FilereaderMps : public Filereader {
  public:
-  FilereaderRetcode readModelFromFile(const HighsOptions& options,
+  FilereaderRetcode readModelFromFile(const BeersOptions& options,
                                       const std::string filename,
                                       HighsModel& model);
-  HighsStatus writeModelToFile(const HighsOptions& options,
+  HighsStatus writeModelToFile(const BeersOptions& options,
                                const std::string filename,
                                const HighsModel& model);
 };

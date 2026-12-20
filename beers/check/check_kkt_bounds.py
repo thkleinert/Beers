@@ -122,8 +122,8 @@ def run_solver(kkt_solver, instance, time_limit, relaxation,
 
 def parse_output(output: str) -> dict:
     # The solver leans on HiGHS's own "Solving report" as the single solve
-    # summary (Status / Primal bound / Dual bound); the wrapper no longer prints
-    # its own copy. The older "Status:/Objective:/Best Bound:" block is accepted
+    # summary (Status / Primal bound / Dual bound); the wrapper prints no copy
+    # of its own. A "Status:/Objective:/Best Bound:" block is accepted
     # as a fallback so the check works against either output style.
     result = {}
     for key, patterns in [

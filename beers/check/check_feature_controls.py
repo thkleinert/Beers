@@ -228,7 +228,7 @@ assert re.search(r"^  Threads +2$", out, re.M), out
 assert re.search(r"^  Deterministic +no$", out, re.M), out
 # Raw thread settings reach the actual MIP scheduling policy, including when
 # they override -j. Compare the runtime diagnostic with the banner; checking
-# only the latter previously missed a serial tree behind a parallel header.
+# only the latter would miss a serial tree behind a parallel header.
 # The Tree search row names the setting that decided the tree.
 for args, threads, parallel, row in (
     (["-j", "2"], 2, True, "parallel"),

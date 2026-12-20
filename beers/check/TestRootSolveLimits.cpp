@@ -89,7 +89,7 @@ struct CentreRun {
 
 CentreRun runCentre(HighsProfiling& profiling, const HighsLp& lp,
                     double time_limit) {
-  HighsOptions options;
+  BeersOptions options;
   options.output_flag = false;
   options.threads = 1;
   options.presolve = "off";
@@ -188,7 +188,7 @@ struct SeedRun {
 
 SeedRun runSeed(HighsProfiling& profiling, bool interrupt) {
   const HighsLp lp = twoLinkModel();
-  HighsOptions options;
+  BeersOptions options;
   options.output_flag = false;
   options.threads = 1;
   options.presolve = "off";
@@ -258,7 +258,7 @@ void checkRestart(HighsProfiling& profiling) {
   original.setMatrixDimensions();
   original.bilevel_.pairs.emplace_back(0, 1);
 
-  HighsOptions options;
+  BeersOptions options;
   options.output_flag = false;
   options.threads = 1;
   options.presolve = "off";

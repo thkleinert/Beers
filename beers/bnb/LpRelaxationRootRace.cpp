@@ -46,14 +46,14 @@
 // ---------------------------------------------------------------------------
 // Root LP racing (docs/root_lp_racing.md)
 //
-// Measured 2026-09-23 on the ten heaviest-root curated instances: no single
+// Measured on the ten heaviest-root curated instances: no single
 // algorithm wins even half of them, with 2-10x margins.  The race picks the
 // winner per instance without a rule.  Only the main MIP's FIRST basis-less
 // root solve races (node LPs and re-solves are warm dual simplex); the
 // bilevel gate keeps the plain-MIP path byte-identical; j = 1 never enters
-// this code, so -j 1 behaviour is today's.
+// this code, so -j 1 behaviour is unaffected.
 //
-// Static grace period (user decision 2026-09-23): the extra lanes start only
+// Static grace period: the extra lanes start only
 // after dual simplex has run kRootRaceGraceSecs (1.0) without finishing.  On the curated set ~400 of 434 root LPs finish inside
 // it and pay nothing; the heavy ones lose at most the grace.  Wall-clock
 // based, hence nondeterministic; to be moved to ticks later.
@@ -128,7 +128,7 @@ bool rootRaceLaneAvailable(const std::string& name) { return name == "ipx"; }
 
 const char* LpRelaxation::raceGateReason(const BranchAndBound& mipsolver,
                                               double num_nz) {
-  const HighsOptions& mo = *mipsolver.options_mip_;
+  const BeersOptions& mo = *mipsolver.options_mip_;
   const auto& bl = mipsolver.model_->bilevel_;
   const HighsInt nthreads =
       mo.threads > 0 ? mo.threads : (HighsInt)highs::parallel::num_threads();
@@ -184,7 +184,7 @@ bool LpRelaxation::rootRaceWillArm() const {
 }
 
 std::vector<std::string> LpRelaxation::rootLpMethods(
-    const HighsOptions& options, HighsInt threads) {
+    const BeersOptions& options, HighsInt threads) {
   std::vector<std::string> out{"Dual simplex"};
   if (threads <= 0) threads = (HighsInt)std::thread::hardware_concurrency();
   if (!options.bilevel_root_lp_race || threads < 2) return out;
@@ -219,7 +219,7 @@ uint32_t LpRelaxation::rootRaceFinishHints(
 }
 
 LpRelaxation::RaceOutcome LpRelaxation::raceLp(
-    const HighsOptions& mo, const HighsTimer& timer, uint32_t lane_finish_hints,
+    const BeersOptions& mo, const HighsTimer& timer, uint32_t lane_finish_hints,
     const HighsLp& lp, const LpSettings& lane_settings, double objective_cutoff,
     const std::function<LpSolveResult(const std::atomic<bool>*)>& dual_solve,
     const std::string& what, const std::string& dual_label, double grace,
@@ -652,7 +652,7 @@ LpRelaxation::RaceOutcome LpRelaxation::raceLp(
   return out;
 }
 
-void LpRelaxation::bookRaceWork(const HighsOptions& mo,
+void LpRelaxation::bookRaceWork(const BeersOptions& mo,
                                      const RaceOutcome& race,
                                      bool lane_answer_used,
                                      double* lane_account,
@@ -678,7 +678,7 @@ void LpRelaxation::bookRaceWork(const HighsOptions& mo,
 
 const LpSolveResult& LpRelaxation::runRootRace(
     const LpSolveRequest& request, bool warm_start) {
-  const HighsOptions& mo = *mipsolver.options_mip_;
+  const BeersOptions& mo = *mipsolver.options_mip_;
   const double race_t0 = mipsolver.timer_.read();
   // The dual simplex solve is the root's first solve.  Without a basis it
   // carries the cold hint (the node-LP engine's cold route where
@@ -745,7 +745,7 @@ const LpSolveResult& LpRelaxation::runRootRace(
 bool LpRelaxation::blockLpRaceEligible(const BranchAndBound& mipsolver,
                                             const HighsLp& lp,
                                             const char* what) {
-  const HighsOptions& mo = *mipsolver.options_mip_;
+  const BeersOptions& mo = *mipsolver.options_mip_;
   const HighsInt nthreads =
       mo.threads > 0 ? mo.threads : (HighsInt)highs::parallel::num_threads();
   const char* why = raceGateReason(mipsolver, (double)lp.a_matrix_.numNz());

@@ -72,4 +72,4 @@
 -    start[iCol + 1] = start[iCol] + length[iCol];
  }
  
- HighsStatus normaliseHessian(const HighsOptions& options,
+ HighsStatus normaliseHessian(const BeersOptions& options,

@@ -148,17 +148,15 @@ Presolver::Result Presolver::complRedundancyRelease(
   ComplRedundancyMemo& memo = complState_.redundancy;
 
   // lambda must be the dual (second) side of exactly one pair and never a
-  // primal (first) side.  Dense per-column counts: the hash containers this
-  // replaces were rebuilt from scratch on every pass, i.e. O(#pairs) hash
-  // inserts per fastPresolveLoop iteration.
+  // primal (first) side.  Dense per-column counts, held in the memo so
+  // their storage is reused across passes.
   std::vector<HighsInt>& secondCount = memo.secondCount;
   std::vector<uint8_t>& firstCols = memo.isFirst;
   secondCount.assign(model->num_col_, 0);
   firstCols.assign(model->num_col_, 0);
   // Range-guarded exactly like okSetInput's member-flag loops: these are
   // DENSE arrays indexed by raw pair column indices, so an out-of-range
-  // index would be a silent heap write here (the unordered_map/set this
-  // replaced merely stored a garbage key).  The codebase does not assume
+  // index would be a silent heap write here.  The codebase does not assume
   // pair indices are in range -- do not assume it here either.
   const HighsInt nCol = model->num_col_;
   auto validCol = [nCol](HighsInt c) { return c >= 0 && c < nCol; };
@@ -569,8 +567,8 @@ Presolver::Result Presolver::releaseResolvedComplementarityPairs() {
   // Before dropping, commit the forced side of half-decided pairs: a side
   // bounded away from zero by a *committed hard* bound (or removed at a
   // strictly positive fix value) forces the partner to zero.  Soft/implied
-  // bounds must not trigger this (see the Phase-2 note above): they are not
-  // committed statements about the feasible set.
+  // bounds must not trigger this (see complementarityBoundTighten): they are
+  // not committed statements about the feasible set.
   for (const auto& pair : model->bilevel_.pairs) {
     const HighsInt s_col = pair.first, lam_col = pair.second;
     // s side measured as its residual from the pair's reference bound; the
@@ -591,9 +589,8 @@ Presolver::Result Presolver::releaseResolvedComplementarityPairs() {
   }
 
   // Row pairs: a dual bounded away from zero pins the row active at the
-  // pair's reference side (the sound, hard-bound version of the disabled
-  // Phase 2) -- the residual is then identically zero and the pair is
-  // resolved.
+  // pair's reference side (committed hard bounds only) -- the residual is
+  // then identically zero and the pair is resolved.
   for (const auto& pair : model->bilevel_.row_pairs) {
     const HighsInt row = pair.first;
     if (rowDeleted[row]) continue;
@@ -605,7 +602,7 @@ Presolver::Result Presolver::releaseResolvedComplementarityPairs() {
                                     : model->row_lower_[row];
     if (bv <= -kHighsInf || bv >= kHighsInf) continue;
     // Already pinned at THIS pair's side: nothing to do (the per-pair form
-    // of the historic isEquation skip; see the fixpoint pass).
+    // of the isEquation skip; see the fixpoint pass).
     if (pair.at_upper ? model->row_lower_[row] >= bv - primal_feastol
                       : model->row_upper_[row] <= bv + primal_feastol)
       continue;
@@ -665,11 +662,12 @@ void Presolver::dropResolvedComplementarityPairs() {
     // that can tell them apart: removeRow leaves row_lower_/row_upper_ intact,
     // so isEquation still reads the bounds the row had when it was removed;
     // once presolve has finished that information is unrecoverable.
-    // (post-hoc-check false-alarm history: docs/internal/misc.md)
+    // (post-hoc-check false alarms: docs/internal/misc.md, "Row-pair
+    // release")
     const bool dual_pinned = complSideFixedAtZero(lam);
     // Residual zero means the row is pinned active AT THIS PAIR'S reference
     // side: its far bound has reached the pair's side bound.  For a
-    // one-sided row that is exactly isEquation(row) (the historic test); a
+    // one-sided row that is exactly isEquation(row); a
     // ranged row pinned at its OTHER side keeps a positive residual here and
     // must NOT be released.  removeRow leaves the bounds readable, so this
     // still evaluates correctly for a removed row.

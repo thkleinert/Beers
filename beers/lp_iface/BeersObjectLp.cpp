@@ -37,7 +37,7 @@ HighsInt countToHighs(const LpCount count) {
 // Whether a solve with this method and these options runs the simplex,
 // which goes through the object's per-solve entry (Highs::resolve);
 // interior point and centring solves keep the skeleton's entries.
-bool solvesBySimplex(const LpMethod method, const HighsOptions& options) {
+bool solvesBySimplex(const LpMethod method, const BeersOptions& options) {
   if (options.run_centring) return false;
   if (method == LpMethod::kDualSimplex || method == LpMethod::kPrimalSimplex)
     return true;
@@ -101,7 +101,7 @@ bool loadableLp(const HighsLp& lp) {
 
 // ---- Mappings ----------------------------------------------------------------------
 
-LpMethod BeersObjectLp::effectiveMethodOf(const HighsOptions& options,
+LpMethod BeersObjectLp::effectiveMethodOf(const BeersOptions& options,
                                           const LpMethod method) {
   // Options that override any method choice, explicit ones included (a
   // request's method only sets `solver`):
@@ -118,7 +118,7 @@ LpMethod BeersObjectLp::effectiveMethodOf(const HighsOptions& options,
   return LpMethod::kDefault;  // unknown: honours nothing
 }
 
-LpSolveDefaults BeersObjectLp::solveDefaultsOf(const HighsOptions& options) {
+LpSolveDefaults BeersObjectLp::solveDefaultsOf(const BeersOptions& options) {
   LpSolveDefaults defaults;
   defaults.primal_feasibility_tolerance = options.primal_feasibility_tolerance;
   defaults.dual_feasibility_tolerance = options.dual_feasibility_tolerance;
@@ -166,7 +166,7 @@ BeersObjectLp::BeersObjectLp() : owned_(new Highs()), lp_(*owned_) {
 
 // ---- Set-up --------------------------------------------------------------------
 
-void BeersObjectLp::setUpRouted(const HighsOptions& host) {
+void BeersObjectLp::setUpRouted(const BeersOptions& host) {
   lp_.setOptionValue("output_flag", false);
   if (lp_.getOptions().infinite_bound != kLpInfiniteBound)
     lp_.setOptionValue("infinite_bound", kLpInfiniteBound);
@@ -239,7 +239,7 @@ HighsStatus BeersObjectLp::setOption(const std::string& name,
   return lp_.setOptionValue(name, value);
 }
 
-HighsStatus BeersObjectLp::passOptions(const HighsOptions& options) {
+HighsStatus BeersObjectLp::passOptions(const BeersOptions& options) {
   lp_.dropSimplexRetainedStates();
   HighsStatus status = lp_.passOptions(options);
   if (lp_.getOptions().infinite_bound != kLpInfiniteBound) {
@@ -406,7 +406,7 @@ LpMethod BeersObjectLp::effectiveMethod(const LpMethod method) const {
 
 bool BeersObjectLp::honoursWorkLimit(const LpMethod method,
                                      const LpToggle crossover) const {
-  const HighsOptions& options = lp_.getOptions();
+  const BeersOptions& options = lp_.getOptions();
   if (options.run_centring) return false;
   const LpMethod m = effectiveMethod(method);
   if (m == LpMethod::kDualSimplex || m == LpMethod::kPrimalSimplex) return true;
@@ -427,7 +427,7 @@ bool BeersObjectLp::honoursInterrupt(const LpMethod method) const {
 
 LpReturn BeersObjectLp::applyRequest(const LpSolveRequest& request,
                                      SavedOptions& saved) {
-  const HighsOptions& options = lp_.getOptions();
+  const BeersOptions& options = lp_.getOptions();
   HighsStatus status = HighsStatus::kOk;
   saved = SavedOptions();
   if (request.time_limit < kLpInf) {
@@ -523,7 +523,7 @@ void BeersObjectLp::restoreRequest(const SavedOptions& saved) {
 }
 
 LpReturn BeersObjectLp::applyThreadPolicy() {
-  const HighsOptions& options = lp_.getOptions();
+  const BeersOptions& options = lp_.getOptions();
   HighsStatus status = HighsStatus::kOk;
   // Applied at solve time, not restored; only an actual change is written.
   if (settings_.threads == LpThreads::kSerial) {

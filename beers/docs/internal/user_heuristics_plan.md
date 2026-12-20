@@ -228,7 +228,7 @@ Lazy PADM/greedy/rounding instances are never built when off. Banner row shows i
 | `add_user_heuristic`, node publication for kNode entries | `core/kkt_reformulation.{h,cpp}` |
 | `Solver::add_heuristic`, option `bilevel_root_heuristics`, banner row, `User heuristics` row | `core/solver.{h,cpp}` |
 | CLI `--no-builtin-root-heur` | `beers/app/command_line.cpp` |
-| `kSolutionSourceBilevelUser` + per-point letter, `HighsCallbackOutput::mip_node_depth`, option `bilevel_root_heuristics` | `beers/bnb/BranchAndBoundData.{h,cpp}`, `beers/bnb/RootPrimal.cpp`, `lp_data/HighsCallback.{h,cpp}`, `lp_data/HighsOptions.h` |
+| `kSolutionSourceBilevelUser` + per-point letter, `HighsCallbackOutput::mip_node_depth`, option `bilevel_root_heuristics` | `beers/bnb/BranchAndBoundData.{h,cpp}`, `beers/bnb/RootPrimal.cpp`, `lp_data/HighsCallback.{h,cpp}`, `lp_data/BeersOptions.h` |
 | Tests | `beers/check/TestUserHeuristics.cpp` (ctest `beers_user_heur_*`) |
 
 ### Decisions the plan left open

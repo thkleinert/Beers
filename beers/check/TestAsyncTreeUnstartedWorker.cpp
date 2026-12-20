@@ -10,9 +10,9 @@
 ///         tasks only after the loop.  HiGHS's scheduler hands a spawned
 ///         task to an idle thread only if the push finds that thread on the
 ///         sleeper stack, so under load a worker task can stay queued for
-///         the whole tree.  The loop used to end only once all k workers had
-///         reported idle, and such a run polled until its time limit with
-///         the tree long finished.
+///         the whole tree.  The loop therefore ends without waiting for all
+///         k workers to report idle; a loop that waited for them would poll
+///         until its time limit with the tree long finished.
 ///
 ///         The test forces that state deterministically: the only other
 ///         scheduler thread is kept busy by a task of its own for the whole

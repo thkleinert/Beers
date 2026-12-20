@@ -366,7 +366,7 @@ void HEkk::moveLp(HighsLpSolverObject& solver_object) {
   this->simplex_in_scaled_space_ = this->lp_.is_scaled_;
   //
   // Update other EKK pointers. Currently just pointers to the
-  // HighsOptions and HighsTimer members of the Highs class that are
+  // BeersOptions and HighsTimer members of the Highs class that are
   // communicated by reference via the HighsLpSolverObject instance.
   this->setPointers(&solver_object.callback_, &solver_object.options_,
                     &solver_object.timer_);
@@ -376,7 +376,7 @@ void HEkk::moveLp(HighsLpSolverObject& solver_object) {
   this->initialiseEkk();
 }
 
-void HEkk::setPointers(HighsCallback* callback, HighsOptions* options,
+void HEkk::setPointers(HighsCallback* callback, BeersOptions* options,
                        HighsTimer* timer) {
   this->callback_ = callback;
   this->options_ = options;
@@ -1118,7 +1118,7 @@ HighsStatus HEkk::setBasis(const HighsBasis& highs_basis) {
   // internal call, but it may be a basis that's set up internally
   // with errors :-) ...
   //
-  HighsOptions& options = *options_;
+  BeersOptions& options = *options_;
   if (debugHighsBasisConsistent(options, lp_, highs_basis) ==
       HighsDebugStatus::kLogicalError) {
     highsLogDev(options_->log_options, HighsLogType::kError,
@@ -1511,7 +1511,7 @@ void HEkk::initialiseForSolve() {
 }
 
 void HEkk::setSimplexOptions() {
-  // Copy values of HighsOptions for the simplex solver
+  // Copy values of BeersOptions for the simplex solver
   // Currently most of these options are straight copies, but they
   // will become valuable when "choose" becomes a HiGHS strategy value
   // that will need converting into a specific simplex strategy value.
@@ -1533,7 +1533,7 @@ void HEkk::setSimplexOptions() {
 }
 
 void HEkk::updateSimplexOptions() {
-  // Update some simplex option values from HighsOptions when
+  // Update some simplex option values from BeersOptions when
   // (re-)solving an LP. Others aren't changed because better values
   // may have been learned due to solving this LP (possibly with some
   // modification) before.
@@ -1582,7 +1582,7 @@ void HEkk::initialiseSimplexLpRandomVectors() {
   }
 }
 
-void HEkk::chooseSimplexStrategyThreads(const HighsOptions& options,
+void HEkk::chooseSimplexStrategyThreads(const BeersOptions& options,
                                         HighsSimplexInfo& info) {
   // Ensure that this is not called with an optimal basis
   assert(info.num_dual_infeasibilities > 0 ||
@@ -1590,7 +1590,7 @@ void HEkk::chooseSimplexStrategyThreads(const HighsOptions& options,
   // Set the internal simplex strategy and number of threads for dual
   // simplex
   HighsInt& simplex_strategy = info.simplex_strategy;
-  // By default, use the HighsOptions strategy. If this is
+  // By default, use the BeersOptions strategy. If this is
   // kSimplexStrategyChoose, then the strategy used will depend on
   // whether the current basis is primal feasible.
   simplex_strategy = options.simplex_strategy;

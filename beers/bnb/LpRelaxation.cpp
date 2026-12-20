@@ -338,13 +338,13 @@ void LpRelaxation::loadModel() {
   // re-derives presolved-space copies from orig_model_ in runMipPresolve, and
   // a sub-MIP must not use them at all (its incumbent is only a LOCAL bound).
   // Clearing is the safe direction: a sub-MIP that does not separate SD cuts
-  // is weaker, never wrong; submip_calls/submip_cuts counters detect the case.
+  // is weaker, never wrong.
   // (rationale + measurements: docs/presolve_raw_index_contract.md)
   lpmodel.bilevel_.clear();
   HighsInt num_col = lpmodel.num_col_;
   lpsolver.clearSolver();
   // HiGHS keeps the HighsLp as it is (names, the bilevel_ residue); passModel
-  // clears the incumbent model first, as clearModel did.
+  // clears the incumbent model first.
   lpsolver.passModel(std::move(lpmodel));
   colLbBuffer.resize(num_col);
   colUbBuffer.resize(num_col);
@@ -1333,8 +1333,8 @@ void LpRelaxation::setWorkTally(beers::bnb::LpWorkTally* tally) {
 
 LpRelaxation::Status LpRelaxation::run(bool resolve_on_error) {
   // Every solve below carries makeRequest()'s per-solve fields: the time the
-  // MIP has left (HiGHS adds its run clock, as the cumulative time_limit
-  // this replaced did), the objective cutoff and the work deadline.
+  // MIP has left (HiGHS adds its run clock to it), the objective cutoff and
+  // the work deadline.
   const bool valid_basis = lpsolver.basisValid();
   // Diagnostic (BEERS_LP_DUMP): the first solve of the main MIP's root LP
   // is the request class "root".
@@ -1605,7 +1605,7 @@ LpRelaxation::Status LpRelaxation::run(bool resolve_on_error) {
                             std::numeric_limits<int64_t>::max();
       if (!mipsolver.submip && !budgeted && resolve_on_error &&
           solve_settings_.recovery_resolve) {
-        // M7: recover from the iteration limit with an interior point solve
+        // Recover from the iteration limit with an interior point solve
         // of the same LP on a second instance of the same kind, then
         // re-solve from its basis.
         std::unique_ptr<BeersObjectLp> ipm(new BeersObjectLp());
@@ -2226,9 +2226,8 @@ void LpRelaxation::beersLpProbeRestore(const VariableDomain* dom) {
 LpSolveRequest LpRelaxation::makeRequest(LpMethod method) const {
   LpSolveRequest request;
   request.method = method;
-  // Per solve: the time the MIP has left (HiGHS adds its run clock, as the
-  // cumulative time_limit this replaced did).
-  // Clamped at 0 (stop at once), as the absolute limit it replaced was.
+  // Per solve: the time the MIP has left (HiGHS adds its run clock to it).
+  // Clamped at 0 (stop at once).
   request.time_limit = std::max(
       mipsolver.options_mip_->time_limit - mipsolver.timer_.read(), 0.0);
   request.objective_cutoff = solve_settings_.objective_cutoff;
@@ -2361,7 +2360,7 @@ const LpSolveResult& LpRelaxation::solveLpWith(
 // neutral meaning (log output, seed, feasibility tolerances) are not written
 // here: they reach every LP through LpSettings (relaxationSettings).
 void LpRelaxation::applyRelaxationTuning(Highs& lp,
-                                              const HighsOptions& mo) {
+                                              const BeersOptions& mo) {
   // Each option set from outside drops the simplex solver's retained
   // states first (BeersObjectLp::setOption).
   lp.dropSimplexRetainedStates();
@@ -2370,7 +2369,7 @@ void LpRelaxation::applyRelaxationTuning(Highs& lp,
   lp.setOptionValue("simplex_scale_strategy", mo.simplex_scale_strategy);
 }
 
-LpSettings LpRelaxation::relaxationSettings(const HighsOptions& mo) {
+LpSettings LpRelaxation::relaxationSettings(const BeersOptions& mo) {
   LpSettings settings;
   settings.output = LpToggle::kOff;
   settings.random_seed = mo.random_seed;
@@ -2383,7 +2382,7 @@ LpSettings LpRelaxation::relaxationSettings(const HighsOptions& mo) {
 }
 
 void LpRelaxation::setUpSolver() {
-  const HighsOptions& mo = *mipsolver.options_mip_;
+  const BeersOptions& mo = *mipsolver.options_mip_;
   // Silent, the MIP's infinite bound, the engine's routes and the MIP's
   // simplex solver.
   lp_object_.setUpRouted(mo);

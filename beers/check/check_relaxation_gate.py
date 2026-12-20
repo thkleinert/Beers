@@ -11,7 +11,7 @@ CTest helper: the relaxation gate of the beers command line (issue #105).
     the mip-lp relaxation to Optimal;
   * an explicit `-r lp-lp` (the evaluation harness passes it) still runs;
   * an unknown `-r` value, the empty one included, is a usage error, with
-    and without the switch (it used to mean lp-lp silently);
+    and without the switch (it does not fall back to lp-lp);
   * the help text does not list -r, and --help wins over a refused -r.
 
 usage: check_relaxation_gate.py <beers> <instance>

@@ -966,7 +966,7 @@ void caseCorrectness() {
 
 void caseParallel() {
   // Both budget policies must actually enter the parallel tree. In work mode,
-  // worker clones prove that tick budgets no longer force serial scheduling.
+  // worker clones prove that tick budgets do not force serial scheduling.
   // Seed 3: at seed 0 the handicapped tree of the trials mask closes
   // before its frontier arms the parallel tree (rows holding a column
   // with an infinite bound propagate, and the tree starts warm from the
@@ -1111,7 +1111,7 @@ void caseRestart() {
 // (kAllWithTrials) weakens the bounds, and on this instance at -j 2 its
 // trees took 92-212 s (0.4-0.8M nodes) against the 300 s limit.  With all
 // handicaps a run finishes in 6-13k nodes when the restarts find the
-// optimum early; otherwise (2 in 10 in one review, up to 196 s, and more
+// optimum early; otherwise (2 in 10 runs measured, up to 196 s, and more
 // often on a loaded machine) the restarts stop once a rebuild comes back
 // unchanged and a final tree of ~0.9M nodes follows.  Every seam check is
 // settled once a restarted tree has fanned out, which happens in the first

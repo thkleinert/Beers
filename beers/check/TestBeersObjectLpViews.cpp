@@ -11,7 +11,7 @@
 // off, presolve off, a sticky iteration limit), edited and re-solved warm,
 // with a cumulative work deadline on every solve and a cold retry.  The
 // factory instance with LpThreads::kSerial and work_deadline must match,
-// bitwise, a raw Highs solved through runAuxiliary() (rawSerialRun() here)
+// bitwise, a raw Highs solved through rawSerialRun()
 // with a tick-clamp callback installed once.  Run on a thread of a -j 2 scheduler, where a
 // hard-coded threads=1 would be refused.
 TEST_CASE("LpIfaceAuxiliaryPattern", "[lp_iface]") {
@@ -342,7 +342,7 @@ TEST_CASE("LpIfaceRepairPattern", "[lp_iface]") {
 // model, zero-cost free columns appended without nonzeros, rows appended one
 // at a time over old and new columns, one cold solve, row duals read.
 // The reference: a raw default Highs with presolve on, addCols with null
-// index arrays, addRow per row and runAuxiliary.  Bitwise equal.
+// index arrays, addRow per row and rawSerialRun.  Bitwise equal.
 TEST_CASE("LpIfaceExtendedFormulationPattern", "[lp_iface]") {
   const HighsLp lp = ifaceAvgasLp();
   const HighsInt n0 = lp.num_col_;
@@ -411,7 +411,7 @@ TEST_CASE("LpIfaceDualVertexPattern", "[lp_iface]") {
     const HighsLp lp = ifaceMpsLp(name);
     const HighsInt num_col = lp.num_col_, num_row = lp.num_row_;
 
-    // The reference: hgs_aux_lp's preamble plus the walk's scale strategy.
+    // The reference: the auxiliary LP's preamble (presolve off) plus the walk's scale strategy.
     RawHighs raw;
     raw.setOptionValue("presolve", kHighsOffString);
     raw.setOptionValue("simplex_scale_strategy", HighsInt{0});

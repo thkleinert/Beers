@@ -206,10 +206,10 @@ void DebugSolution::activate() {
       // prevent: the facility would then run against something that is not a
       // solution, and every exclusion of it -- by a correct cut or a correct
       // prune -- would be reported as a soundness abort.  Checking only the
-      // complementarity term made the guard a PROXY for feasibility rather
-      // than a test of it; measured reachable with the repo's own
+      // complementarity term would make the guard a PROXY for feasibility
+      // rather than a test of it; measured reachable with the repo's own
       // check/instances/flugpl_integer.sol, which is infeasible for
-      // flugpl.mps (7 row violations) and used to activate.
+      // flugpl.mps (7 row violations) and passes a complementarity-only check.
       const double dbg_tol = mipsolver->options_mip_->mip_feasibility_tolerance;
       const char* dbg_worst = nullptr;
       double dbg_worst_val = 0.0;
@@ -296,7 +296,7 @@ void DebugSolution::registerDomain(const VariableDomain& domain) {
   // The fork's domains also carry ROW bounds, which a row-active
   // complementarity pin tightens.  A domain registered with a row bound that
   // already excludes the debug solution is exactly as wrong as one with a
-  // column bound that does, and used to go unchecked.
+  // column bound that does, so it is checked too.
   ensureRowActivities();
   const HighsInt num_row =
       std::min((HighsInt)debugSolRowActivity.size(),
@@ -327,10 +327,11 @@ void DebugSolution::boundChangeAdded(const VariableDomain& domain,
   // Row-bound changes (row-active complementarity branchings) carry a ROW
   // index in domchg.column, so they are judged against the debug solution's
   // ACTIVITY on that row rather than against a column value.  Tracking them
-  // here is what lets the hasRowChangeOnStack() amnesties below and in
-  // nodePruned go away: those turned "we cannot evaluate this change" into
-  // "no change anywhere in this subtree can be wrong", which switched the
-  // instrument off for most of the tree on any model with row pairs.
+  // here is what keeps this check and nodePruned free of an early return on
+  // hasRowChangeOnStack(): such a return turns "we cannot evaluate this
+  // change" into "no change anywhere in this subtree can be wrong", which
+  // switches the instrument off for most of the tree on any model with row
+  // pairs.
   double refval;
   if (domchg.isRow) {
     // Genuinely inevaluable (dimensions out of step, or a row index past the
@@ -387,7 +388,7 @@ void DebugSolution::boundChangeRemoved(const VariableDomain& domain,
 
   if (conflictingBounds.count(&domain) == 0) return;
 
-  // Row changes are tracked now (see boundChangeAdded), so they must also be
+  // Row changes are tracked (see boundChangeAdded), so they must also be
   // untracked on backtrack -- DomainChange::operator< orders on isRow
   // first, so a row entry can never be confused with a column entry that
   // happens to share its index.
@@ -459,10 +460,9 @@ void DebugSolution::nodePruned(const VariableDomain& localdomain) {
   if (conflictingBounds.count(&localdomain) == 0) return;
 
   // Row-active complementarity branchings ARE registered in conflictingBounds
-  // now (see boundChangeAdded), so an empty set is once again real evidence
-  // that this node still contained the debug solution and was pruned anyway.
-  // The former hasRowChangeOnStack() early return made this check vacuous for
-  // every node below the first row branch.
+  // (see boundChangeAdded), so an empty set is real evidence that this node
+  // still contained the debug solution and was pruned anyway, also below the
+  // first row branch.
   assert(!conflictingBounds[&localdomain].empty());
 }
 
@@ -599,7 +599,7 @@ bool DebugSolution::rowActivity(HighsInt row, double& activity) {
 // clauses changed while the margin histogram over 534 live checks was
 // byte-identical.
 //
-// Validated non-vacuous and false-positive-free before landing: it provably
+// Validated non-vacuous and false-positive-free: it provably
 // fires on widened entries, and over stock non-pair MIPs solved through the
 // library it stays silent (flugpl alone: 771 live checks).
 void DebugSolution::checkStoredConflict(const DomainChange* entries,
@@ -611,7 +611,7 @@ void DebugSolution::checkStoredConflict(const DomainChange* entries,
   // unconditionally, pruning everything.  It also excludes the reference
   // solution by construction, so `numSatisfied < len` firing on it is right.
   //
-  // It is UNREACHABLE from today's call sites, and the reason is worth
+  // It is UNREACHABLE from the current call sites, and the reason is worth
   // recording so nobody "simplifies" this back: the `currDepth == lastDepth`
   // tail call in ConflictSet::conflictAnalysis does have a preceding
   // checkConflictReasonFrontier on the same reasonSideFrontier, and that set
@@ -633,7 +633,7 @@ void DebugSolution::checkStoredConflict(const DomainChange* entries,
     // A row-typed entry carries a ROW index in .column and is not comparable
     // against the column-indexed debug solution.
     //
-    // BOTH skips are UNREACHABLE, and were re-checked 2026-09-09 because
+    // BOTH skips are UNREACHABLE, and were re-checked because
     // "skipping makes numSatisfied < len unfalsifiable, so the check silently
     // passes" is a fair reading that would otherwise get acted on:
     //   * isRow -- statically impossible at both (only) call sites.

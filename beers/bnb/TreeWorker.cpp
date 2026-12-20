@@ -77,7 +77,7 @@ bool TreeWorker::addIncumbent(const std::vector<double>& sol, double solobj,
   // infeasible if it was the first point.  The serial test runs on the
   // presolved vector with feastol and fails closed on unevaluable pairs; the
   // postsolved-space check in transformNewIntegerFeasibleSolution is not the
-  // same test (review 2026-09-22 S1b; its fix gated only the shared atomics).
+  // same test.
   // Candidate one-opt (BranchAndBoundData::candidateOneOpt): the moved
   // point lowers this worker's limits, and only the point as given is
   // buffered.  The serial acceptance at the sync rebuilds the same moved

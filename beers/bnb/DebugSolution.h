@@ -36,9 +36,8 @@ struct DebugSolution {
   // Activity of the debug solution on every row of the CURRENT model, so that
   // row-typed domain changes (the row-active complementarity branchings) can
   // be judged exactly like column ones.  Without it those changes could not be
-  // evaluated at all, which is why they used to be skipped wholesale -- and
-  // that in turn forced the hasRowChangeOnStack() amnesties that disabled this
-  // whole instrument for every node below the first row branch.
+  // evaluated at all and would have to be skipped wholesale, which would
+  // disable this whole instrument for every node below the first row branch.
   std::vector<double> debugSolRowActivity;
   bool debugSolActive;
   std::unordered_map<const VariableDomain*, std::multiset<DomainChange>>
@@ -105,8 +104,7 @@ struct DebugSolution {
   // the bound values (the +-feastol weakening for continuous columns).  A
   // clause is valid only if the reference solution violates at least one of
   // its entries; if every entry is satisfied, the clause excludes the
-  // optimum.  Without this nothing in the codebase ever inspected a stored
-  // clause -- `grep debugSolution HighsConflictPool.cpp` had no hits.
+  // optimum.  Nothing else in the codebase inspects a stored clause.
   // numUnweakenedLeading: how many LEADING entries must be compared EXACTLY,
   // because flip() has already moved them by feastol (1 for a reconvergence
   // cut's flipped head, 0 otherwise).  Deliberately not phrased as "entries

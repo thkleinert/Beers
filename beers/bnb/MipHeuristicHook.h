@@ -18,11 +18,11 @@
  * greedy follower response, pair-aware FJ) stays where its problem
  * representation lives.
  *
- * This replaces driving those heuristics through the
- * kCallbackMipUserSolution user callback, whose only seeded call points
- * were the END of root processing and the node-dive cadence: a root
- * separation loop that consumed the whole time budget starved the
- * heuristics of their one root shot (the motivating failure:
+ * The heuristics are not driven through the kCallbackMipUserSolution user
+ * callback, whose only seeded call points are the END of root processing
+ * and the node-dive cadence: a root separation loop that consumes the whole
+ * time budget would starve the heuristics of their one root shot (the
+ * motivating failure:
  * neos-934278_0_100 with root cuts held the optimal DUAL bound from its
  * first root LP for 300s without ever producing an incumbent).  The
  * user-solution callback remains available for external API consumers;
@@ -57,11 +57,11 @@ enum class MipHeuristicCallPoint {
   // native pattern's gate is the throttle; there is no cadence.
   kRootSepaRound,
   // End of root processing, on the cut-strengthened root point
-  // (rootlpsol, plus the alternate seed).  The legacy origin-4 timing.
+  // (rootlpsol, plus the alternate seed).  Query origin EvaluateRootNode4.
   kRootDone,
   // Node LP point, every K-th evaluated open node, K the node query
-  // frequency of the solver object (Highs::setMipNodeQueryFrequency; the
-  // legacy Dive-origin timing).
+  // frequency of the solver object (Highs::setMipNodeQueryFrequency; query
+  // origin Dive).
   kNode,
 };
 

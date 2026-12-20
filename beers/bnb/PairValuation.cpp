@@ -60,7 +60,7 @@ ComplementarityPairValue PairValuation::value(
       return value;
     // The primal side is the column's residual from the pair's reference
     // bound (see ComplementarityPair); bound_val == 0 with lower side
-    // reproduces the historic "residual = value" exactly.  The pin the
+    // gives "residual = value" exactly.  The pin the
     // primal-tight child imposes is recorded alongside, mirroring the
     // row-pair fields below.
     value.col_value = colVal(pair.first);

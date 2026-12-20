@@ -1151,7 +1151,7 @@ NodeSearch::NodeResult NodeSearch::evaluateNode() {
           // exceeding and propagate the local domain again. The lp relaxation
           // class will take care to consider the dual multipliers with an
           // increased zero tolerance due to the dual infeasibility when
-          // computing the proof conBoundExceedingstraint.
+          // computing the proof constraint.
           addBoundExceedingConflict();
           localdom.propagate();
           if (localdom.infeasible()) {
@@ -1547,13 +1547,11 @@ NodeSearch::NodeResult NodeSearch::branch() {
       // original space, otherwise the node would not be open. Hence we prune
       // this particular assignment
       //
-      // NOTE (backlog 2.4, FIXED upstream of here): the candidate loop now
-      // flips the pin side when the standard primal-tight child is a no-op,
-      // so a violated pair always yields a branchable disjunction and this
-      // prune can no longer swallow one.  (The earlier attempt to repair it
-      // HERE by returning kOpen was reverted -- it left opensubtrees == 2
-      // with column == -1 and corrupted the backtrack; the loop-side fix
-      // supplies a real disjunction instead.)
+      // NOTE: the candidate loop flips the pin side when the standard
+      // primal-tight child is a no-op, so a violated pair always yields a
+      // branchable disjunction and this prune cannot swallow one.  Do not
+      // return kOpen HERE instead: it leaves opensubtrees == 2 with
+      // column == -1 and corrupts the backtrack.
       currnode.opensubtrees = 0;
       result = NodeResult::kLpInfeasible;
       return result;

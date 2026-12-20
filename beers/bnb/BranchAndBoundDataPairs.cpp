@@ -220,7 +220,7 @@ bool BranchAndBoundData::hasViolatedComplementarityPair(
   const LpRelaxation::Solution sol = lp.getSolution();
   // The column loop indexes col_value unguarded while the row loop below
   // checks row_value's length, and that asymmetry looks like an oversight.
-  // It was measured 2026-09-09 and it is not one -- do not "harmonise" them
+  // It was measured and it is not one -- do not "harmonise" them
   // by adding a size guard here.  Over ~87 000 live calls on 4 curated
   // instances x {-r lp-lp, -r mip-lp}, plus a 40-instance sweep:
   //   * col_value.size() == num_col_ at EVERY call (never empty, never
@@ -236,7 +236,7 @@ bool BranchAndBoundData::hasViolatedComplementarityPair(
   // remapComplementarityPairs only pushes under `ps >= 0 && pl >= 0`.
   for (const auto& pair : pairs) {
     // s side violated when its RESIDUAL from the pair's reference bound is
-    // positive (== value for the historic lower-side-at-zero pairs)
+    // positive (== value for the lower-side pairs at bound 0)
     const double s_res = complPairResidual(pair.at_upper, pair.bound_val,
                                            sol.col_value[pair.first]);
     if (complBothSidesPositive(s_res, sol.col_value[pair.second], feastol))
@@ -250,8 +250,8 @@ bool BranchAndBoundData::hasViolatedComplementarityPair(
       if (sol.col_value[pair.second] <= feastol) continue;
       // row residual from the pair's stored reference bound (a row pinned
       // active by branching has its activity forced there, so res ~ 0 --
-      // the verdict the old bound-structure reading produced via its
-      // nearest-side arm)
+      // the verdict a bound-structure reading gives via its nearest-side
+      // arm)
       const double act = sol.row_value[pair.first];
       const double res = complPairResidual(pair.at_upper, pair.bound_val, act);
       if (res > feastol) return true;

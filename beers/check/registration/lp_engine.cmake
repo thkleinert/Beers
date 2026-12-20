@@ -59,7 +59,7 @@ beers_test_executable(beers-test-lp-primal TestBeersLpPrimal.cpp
     BEERS_CHECK_LP_DIR="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances")
 beers_test(NAME beers_unit_lp_primal COMMAND beers-test-lp-primal
   TIMEOUT 600)
-# From the PR #49 review fixes (review item S9): the incremental
+# The incremental
 # verification (verifyIncremental, the verify cache) cross-checked against
 # the full pass on the same state (beers::lp::setVerifyCrossCheck; state and
 # counters restored, so the trajectory is the unchecked one): no incremental
@@ -68,7 +68,7 @@ beers_test(NAME beers_unit_lp_primal COMMAND beers-test-lp-primal
 beers_test(NAME beers_unit_lp_verify_cache COMMAND beers-test-lp-dual-simplex
   TIMEOUT 120 TIMING
   ENVIRONMENT "BEERS_TEST_LP_PARTS=hand,random,cost,rows;BEERS_TEST_LP_VERIFY_CROSSCHECK=1")
-# M11b: engines on concurrent threads share no state (bitwise traces).
+# Engines on concurrent threads share no state (bitwise traces).
 beers_test_executable(beers-test-lp-threads TestBeersLpThreads.cpp THREADS)
 beers_test(NAME beers_unit_lp_threads COMMAND beers-test-lp-threads)
 # beers-lp-cleanup-replay (beers/tools/) replays a lambda-cleanup trace
@@ -116,7 +116,7 @@ beers_test_executable(beers-test-solve-work TestSolveWork.cpp
     BEERS_E226_MPS="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances/e226.mps")
 beers_test(NAME beers_unit_solve_work COMMAND beers-test-solve-work)
 
-# The probe route (M11): the complementarity probe's warm re-solves
+# The probe route: the complementarity probe's warm re-solves
 # (its private LP copy past the first, native solve) on Beers LP,
 # checkpointed at the pass base.  Proven optimum, and the probe backend's
 # report must show engine-accepted probe solves (knobs explicit so every
@@ -362,11 +362,11 @@ beers_test(NAME beers_lp_dives_j3_rndgraph-25_1-3-3_002
 
 # PADM's block solvers take the simplex solver controls of their host
 # (check_padm_blocks.py).  rndgraph-50_1-3-3_012 has a binarized leader,
-# so PADM's first block is a MIP with LPs of its own (since issue #104,
-# which runs MIP blocks without sub-MIPs, probing and enumeration, mostly
-# its cold solves).  rndgraph-25_1-3-3_002 had them until feasibility jump minimised
-# the objective (upstream HiGHS #3310); its block MIPs now close before
-# the root LP, as do those of tree-25_1-3-3_001.  The default run
+# so PADM's first block is a MIP with LPs of its own, mostly cold solves
+# (MIP blocks run without sub-MIPs, probing and enumeration; issue #104).
+# The block MIPs of rndgraph-25_1-3-3_002 and tree-25_1-3-3_001 close
+# before the root LP (feasibility jump minimises the objective, upstream
+# HiGHS #3310), so they have no such LPs.  The default run
 # must show them attempted by the engine in the LP routes block (`padm
 # block LPs`, none refused); with
 # bilevel_simplex_solver=highs the run has no LP routes block.  The second
@@ -380,7 +380,7 @@ beers_test(NAME beers_lp_padm_blocks_rndgraph-50_1-3-3_012
             --time-limit 60
   TIMEOUT 400)
 
-# M11c: the route's base re-solve (rebase) keeps its progress across a
+# The route's base re-solve (rebase) keeps its progress across a
 # capped-out solve.  Without it interKP-400-100-4-3 re-solved the base
 # 474 times at the 200-iteration cap, every side then capped out too and
 # the probe decided 1 side instead of 224 (tree 333 -> 445 nodes, 2.6x

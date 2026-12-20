@@ -3,20 +3,20 @@
 // conflict {l1, ..., lk} forbids all of its literals at once; it watches two
 // literals that are not yet active, and a bound change that activates a
 // watched literal queues the conflict so that it fixes the last open
-// literal's complement.  Before the fix, linkWatchedLiteral set the head of a
-// watch list only when that list was already non-empty, so every list stayed
-// empty and a stored conflict propagated only at the moment it was added.
+// literal's complement.  A linkWatchedLiteral that sets the head of a watch
+// list only when that list is already non-empty leaves every list empty,
+// and a stored conflict then propagates only at the moment it is added.
 //
 // Part 1: the conflict {x0 >= 1, x1 >= 1} is added while both literals are
 // open; raising x0's lower bound to 1 afterwards must fix x1 <= 0.  The
 // control adds {x0 >= 1, x2 >= 1} while x0 >= 1 is already active, which
-// propagates at addition on both versions.
+// propagates at addition either way.
 //
 // Part 2: the second watch of a conflict added with one open literal must be
 // an active literal.  With x0 >= 1, y >= 1 and y <= 2 on the stack, the
 // conflict {x0 >= 1, y >= 3} watches y >= 3 and must watch x0 >= 1 as its
-// second literal; before the fix it took the literal with the latest
-// position among all of them, here y >= 3 again (y's lower bound moved
+// second literal; taking the literal with the latest position among all
+// of them would pick y >= 3 again (y's lower bound moved
 // after x0's).  The conflict deduces nothing at addition (y <= 2 holds
 // already), so no bound change carries it as a reason and nothing re-queues
 // it on the backtrack, which would repair the watches; after a backtrack to
@@ -60,7 +60,7 @@ DomainChange atLeast(HighsInt col, double val) {
 int main() {
   using beers_test::check;
   HighsCallback callback(nullptr);
-  HighsOptions options;
+  BeersOptions options;
   options.output_flag = false;
   HighsLp lp = model();
   HighsSolution solution;

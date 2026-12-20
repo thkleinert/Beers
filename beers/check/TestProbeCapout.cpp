@@ -34,8 +34,8 @@
 // A forced side that ends after at most one pivot on the engine is classed
 // as a no-op force and touches neither the run nor the pause, unless the LP
 // refutes it: the refutation is tested first, so the quick refute gadget
-// ends the pause like the two-pivot one.  Before #170 it was taken for a
-// no-op, the LP stayed paused and the next converged miss paused it again.
+// ends the pause like the two-pivot one.  Taken for a no-op, it would leave
+// the LP paused, and the next converged miss would pause it again.
 //
 // The effort floor of the run (kProbeCapoutSecs) is met by setting the
 // existing work-rate setting BEERS_TICKS_PER_SEC to one tick per effort
@@ -190,7 +190,7 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
   owner.setOptionValue("output_flag", false);
   owner.setOptionValue("threads", 1);
   check(owner.initializeMultiThreading() == HighsStatus::kOk, "scheduler");
-  HighsOptions options = owner.getOptions();
+  BeersOptions options = owner.getOptions();
   options.presolve = "off";
   HighsCallback callback(nullptr);
   HighsSolution solution;

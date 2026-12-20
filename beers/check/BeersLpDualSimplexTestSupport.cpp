@@ -68,7 +68,7 @@ Kkt kktCheck(const LpModel& md, const std::vector<double>& cl, const std::vector
     const double djd = double(dj);
     const double allow = double(b1 - b0 + 64) * kU * mag;
     // Consistency beyond the floating-point resolution of c_j - a_j^T y
-    // (M9: a basic column of an LP with duals ~1e7 showed |c_j - a_j^T y|
+    // (a fuzz run found a basic column of an LP with duals ~1e7 at |c_j - a_j^T y|
     // = 4.3e-7 against an allowance of ~1e-6 after a long warm sequence).
     const double rc = beyond(std::fabs(djd - d[size_t(j)]), allow) / (1 + std::fabs(djd));
     k.redcost = std::max(k.redcost, rc);
@@ -110,8 +110,8 @@ Kkt kktCheck(const LpModel& md, const std::vector<double>& cl, const std::vector
 
 // Rigorous Farkas certificate check in original units, independent of the
 // engine's code path: w = exported ray proves min_x w^T A x > max_s w^T s
-// over the boxes RELAXED by tolP = 1e-7 (C5, the engine's only Farkas
-// rule since 2026-11-10; w_i > 0 pairs with ru).  z = w^T A in
+// over the boxes RELAXED by tolP = 1e-7 (the engine's only Farkas
+// rule; w_i > 0 pairs with ru).  z = w^T A in
 // long double; an entry on an infinite side is tolerated only below
 // 2 (nnz_j + 1) 2^-53 sum_i |w_i a_ij| (the agreed rounding bound, no
 // relative skip); the rounding of the sums is charged to the margin.
@@ -591,7 +591,7 @@ Edits fullEdits(const LpModel& md) {
   return full;
 }
 
-// Proposed test 4: at a Cutoff (or limit) with shifts still active,
+// At a Cutoff (or limit) with shifts still active,
 // checkpoint, run 3 edit rounds, activate.  The whole DualState (lists included) must equal
 // the checkpoint, the eligible partition must match, and the next solve at
 // the checkpoint's bounds must match a cold solve (status, or a

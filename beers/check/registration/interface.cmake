@@ -306,9 +306,9 @@ endif()
 # .aux parser: malformed input must be REFUSED, not silently reinterpreted.
 #
 # Both stems are byte-identical to synthetic/synth_deadrow except for one
-# mangled token.  Before 2026-09-09 std::stoll / std::stod stopped at the
-# first unusable character and reported success, so "1abc" parsed to 1 and
-# "1.0xyz" to 1.0 -- and BOTH files below solved to completion, reporting an
+# mangled token.  std::stoll / std::stod alone stop at the first unusable
+# character and report success, so "1abc" would parse to 1 and "1.0xyz" to
+# 1.0 -- and BOTH files below would solve to completion, reporting an
 # optimum for a problem the file does not describe.  The coefficient case is
 # the dangerous one: nothing downstream cross-checks it (the counts at least
 # get compared against the actual name counts).

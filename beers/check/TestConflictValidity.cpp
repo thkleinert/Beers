@@ -2,20 +2,21 @@
 //
 // Part 1 (#3443): conflict analysis keeps one frontier entry per stack
 // position.  When two resolved reasons relax the same bound change to
-// different bounds, the initial frontier insert kept whichever came first,
-// possibly the weaker one; the stored conflict is then not implied and
-// prunes optimal solutions.  On issue-3433.mps (optimum 19) this returned
+// different bounds, an initial frontier insert that keeps whichever came
+// first may keep the weaker one; the stored conflict is then not implied
+// and prunes optimal solutions.  On issue-3433.mps (optimum 19) that gives
 // "Optimal" with a worse objective for the seeds below, for both simplex
-// solvers; every seed must now reach 19.
+// solvers; every seed must reach 19.
 //
-// Part 2 (#3275): an objective explanation was built from the finite part
-// of the minimum activity when two or more contributions were infinite
-// (the assert that rules it out compiles away in release builds).  The
-// issue-3273 model (maximum 12) returned 11 without presolve.
+// Part 2 (#3275): an objective explanation must not be built from the
+// finite part of the minimum activity when two or more contributions are
+// infinite (the assert that rules it out compiles away in release builds).
+// Built that way, it makes the issue-3273 model (maximum 12) return 11
+// without presolve.
 //
 // Part 3 (#3439): synchronising a conflict pool whose last conflict is
-// empty indexed the entry vector one past its end.  Release builds do not
-// fault on it, so this part guards the behaviour, not the fault.
+// empty must not index the entry vector one past its end.  Release builds
+// do not fault on it, so this part guards the behaviour, not the fault.
 #include <string>
 #include <vector>
 

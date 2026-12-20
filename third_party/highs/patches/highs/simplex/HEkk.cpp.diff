@@ -131,7 +131,7 @@
 -  } else {
 -    assert(!debug_dual_feasible);
 -  }
-   HighsOptions& options = *options_;
+   BeersOptions& options = *options_;
    if (debugHighsBasisConsistent(options, lp_, highs_basis) ==
        HighsDebugStatus::kLogicalError) {
 @@ -1217,7 +1152,14 @@

@@ -225,10 +225,10 @@ namespace beers
         // the BUDGET is time_cap converted to synthetic ticks, and the
         // wall-clock limit is only the truncate-only OUTER deadline of the
         // solve (remaining -t budget), exactly like the node-level PADM run.
-        // Handing time_cap itself to .time_limit made padm-root a race: on
-        // a machine slower than the tick calibration the wall stop fires
-        // first, and whether the run lands its feasible point before the
-        // deadline depends on load / binary code layout (measured flip:
+        // Handing time_cap itself to .time_limit would make padm-root a
+        // race: on a machine slower than the tick calibration the wall stop
+        // fires first, and whether the run lands its feasible point before
+        // the deadline depends on load / binary code layout (measured flip:
         // xuLarge1000-1, 119 vs 557 B&B nodes).
         const double budget_ticks = util::det_effort()
           ? double(time_cap) * util::det_ticks_per_sec()
@@ -238,16 +238,16 @@ namespace beers
         // 0.4 of what PADM is about to be given, AND an absolute ceiling --
         // the fraction alone is the wrong shape.
         //
-        // The fraction was 0.25 while PADM work counted only factor ticks.
-        // Since 2026-11 the measure also charges PRICE/CHUZC/CHUZR scan work
-        // (the block clock of the block LPs), so a policy second is a wall second on
-        // scan-heavy blocks too, and 0.25 no longer bought the wall the
-        // probe was sized for: nursesched-sprint02_0_100's first
-        // alternation (a 3523 x 10250 1st block, 15450 iterations) was cut
-        // and root PADM lost 1089.5 / 1090.5 (B&B 5.2x).  A panel
+        // The fraction 0.25 was sized while PADM work counted only factor
+        // ticks.  The measure also charges PRICE/CHUZC/CHUZR scan work (the
+        // block clock of the block LPs), so a policy second is a wall second
+        // on scan-heavy blocks too, and at 0.25 the probe cuts
+        // nursesched-sprint02_0_100's first alternation (a 3523 x 10250 1st
+        // block, 15450 iterations) and root PADM loses 1089.5 / 1090.5
+        // (B&B 5.2x).  A panel
         // (-t 300, seeds 0-4, both orders, fractions 0.25/0.33/0.4/0.5):
         // 0.33 restores 3 of 4 sprint02 seeds, 0.4 all of them (nodes
-        // 1/1/286/1/176, the branch before), and on every espresso
+        // 1/1/286/1/176, as at 0.25 without the scan work), and on every espresso
         // instance whose root probe fires (air04-0.1, co-100, irp,
         // mushroom-best, neos-950242, nexp-150-20-8-5,
         // nursesched-medium-hint03, supportcase6, plus jarama) 0.4 changes
@@ -263,12 +263,11 @@ namespace beers
         // MEASURED on neos-5104907-jarama_0_100 (-t 300, second PADM block =
         // 672266 dual columns): iters=0 penalty_updates=0
         // improvement_rounds=0 either way -- 4.37 s from a small pool, 49.29 s
-        // from a large one.  Identical verdict, 11x the price, and the new
-        // soft pool would have made every large-budget run pay it.
+        // from a large one.  Identical verdict, 11x the price, which every
+        // large-budget run would pay without the ceiling.
         //
-        // The ceiling only ever binds where the fraction was going to exceed
-        // it, so on every instance whose old probe was under 10 s this is
-        // bit-identical.  BEERS_PADM_PROBE=0 disarms the probe
+        // The ceiling only ever binds where the fraction would exceed it.
+        // BEERS_PADM_PROBE=0 disarms the probe
         // (HeuristicOptions::padm_probe).
         const Real probe_frac = options_.padm_probe;
         constexpr Real probe_max = Real(10);
@@ -322,7 +321,7 @@ namespace beers
         // basins) and keeps the scale-aware value as the stall fallback.
         // The scale-aware value buys fast feasibility at the cost of
         // freezing the first basin.
-        // (2026-08-09 measurements: docs/heuristics.md)
+        // (measurements: docs/heuristics.md, "Root PADM opens LOW")
         const PadmPenalty pen = padm_penalty(false);
         const Real penalty_auto = pen.fallback;
         const Real penalty0 = pen.open;
@@ -785,8 +784,7 @@ namespace beers
                 // Under work budgets a lane has no wall cap of its own,
                 // whether it runs beside the chain at -j >= 2 or as the
                 // opt-in sequential lane at -j 1: only the global deadline
-                // can truncate it.  Wall mode keeps the historical relative
-                // wall guard.
+                // can truncate it.  Wall mode keeps a relative wall guard.
                 const Real lane_cap = util::det_effort()
                   ? std::numeric_limits<Real>::infinity()
                   : std::max(Real(1), kLaneWallFactor * L.time_cap);
@@ -931,7 +929,7 @@ namespace beers
             // block solve ran to the deadline (neos-1337307_0_100: 288 s of
             // node heuristics in 2 runs).  The clamp is the remaining
             // budget itself for every block type, with or without
-            // an incumbent (#461; docs/determinism.md, "Node-PADM work
+            // an incumbent (docs/determinism.md, "Node-PADM work
             // budget").
             const double padm_budget_ticks = util::det_effort()
               ? double(padm_budget_secs) * util::det_ticks_per_sec() : 0.0;

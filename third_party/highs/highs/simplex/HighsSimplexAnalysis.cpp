@@ -16,7 +16,7 @@
 #include "simplex/HighsSimplexAnalysis.h"
 
 void HighsSimplexAnalysis::setup(const std::string lp_name, const HighsLp& lp,
-                                 const HighsOptions& options) {
+                                 const BeersOptions& options) {
   // Copy Problem size
   numRow = lp.num_row_;
   numCol = lp.num_col_;

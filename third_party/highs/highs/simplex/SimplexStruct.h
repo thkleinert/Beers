@@ -133,7 +133,7 @@ struct HighsSimplexInfo {
   std::vector<double> backtracking_basis_workUpperShift_;
   std::vector<double> backtracking_basis_edge_weight_;
 
-  // Options from HighsOptions for the simplex solver
+  // Options from BeersOptions for the simplex solver
   HighsInt simplex_strategy;
   HighsInt dual_edge_weight_strategy;
   HighsInt primal_edge_weight_strategy;

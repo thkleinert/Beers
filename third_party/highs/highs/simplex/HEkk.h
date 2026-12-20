@@ -79,7 +79,7 @@ class HEkk {
   void ftran(HVector& rhs, const double expected_density);
 
   void moveLp(HighsLpSolverObject& solver_object);
-  void setPointers(HighsCallback* callback, HighsOptions* options,
+  void setPointers(HighsCallback* callback, BeersOptions* options,
                    HighsTimer* timer);
   HighsSparseMatrix* getScaledAMatrixPointer();
 
@@ -154,7 +154,7 @@ class HEkk {
   }
 
   // Make this private later
-  void chooseSimplexStrategyThreads(const HighsOptions& options,
+  void chooseSimplexStrategyThreads(const BeersOptions& options,
                                     HighsSimplexInfo& info);
   // Debug methods
   void debugInitialise();
@@ -165,7 +165,7 @@ class HEkk {
 
   // Data members
   HighsCallback* callback_;
-  HighsOptions* options_;
+  BeersOptions* options_;
   HighsTimer* timer_;
   HighsSimplexAnalysis analysis_;
 

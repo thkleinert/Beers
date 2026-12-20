@@ -138,8 +138,8 @@ class LpRelaxation {
   beers::bnb::LpSolvePurpose purpose_;
   // The probe route's checkpoint chain (beers/bnb/ProbeChainState.h).
   beers::bnb::ProbeChainState probe_chain_;
-  // solveRequest.  Nothing records the solve here: the node-LP trace
-  // that did was removed with the fork's simplex tuning.
+  // Solves `request` on the LP object (lp_object_.solve); nothing records
+  // the solve here.
   LpReturn solveTraced(const LpSolveRequest& request, LpSolveResult& result);
   // The solver object's set-up of the main constructor.
   void setUpSolver();
@@ -445,8 +445,7 @@ class LpRelaxation {
   MatrixView getMatrixView() const;
   // The LP as a HighsLp: structure from the interface, the metadata the
   // LP does not carry (names, model name, the bilevel_ residue of
-  // loadModel's clear) from the model the LP was loaded from -- the copy
-  // getLp() used to return.
+  // loadModel's clear) from the model the LP was loaded from.
   void exportLp(HighsLp& lp) const;
 
   // ---- Solution reads ------------------------------------------------------
@@ -564,8 +563,8 @@ class LpRelaxation {
 
   // Defer shared writes (parallel root probe): incumbent candidates are
   // appended to `sink` (nullptr ends the deferral) and dual proofs skip the
-  // clique extraction.  A side-thread LP without a sink keeps its historic
-  // rule (no fractionality scan, so no candidates); with one, and with a
+  // clique extraction.  A side-thread LP without a sink has no
+  // fractionality scan, so no candidates; with one, and with a
   // proof context, it scans against the pristine baseline domain.
   void setDeferredSharedWrites(std::vector<DeferredSolution>* sink) {
     shared_writes_.deferred_solutions = sink;
@@ -870,11 +869,11 @@ class LpRelaxation {
   // LP 19 s on the same LP under a default Highs).
   // The neutral part (output off, seed, feasibility tolerances), for any
   // LP.
-  static LpSettings relaxationSettings(const HighsOptions& mip_options);
+  static LpSettings relaxationSettings(const BeersOptions& mip_options);
   // The HiGHS-only part, on the LP's solver object: it forwards the MIP's
   // simplex_update_limit and simplex_scale_strategy to the LP, each after
   // dropping the simplex solver's retained states.
-  static void applyRelaxationTuning(Highs& lp, const HighsOptions& mip_options);
+  static void applyRelaxationTuning(Highs& lp, const BeersOptions& mip_options);
 
   Status run(bool resolve_on_error = true);
 
@@ -926,7 +925,7 @@ class LpRelaxation {
   // options and the clock it is given.
   static constexpr double kRootRaceGraceSecs = 1.0;
   static RaceOutcome raceLp(
-      const HighsOptions& options, const HighsTimer& timer,
+      const BeersOptions& options, const HighsTimer& timer,
       uint32_t lane_finish_hints, const HighsLp& lp,
       const LpSettings& lane_settings, double objective_cutoff,
       const std::function<LpSolveResult(const std::atomic<bool>*)>& dual_solve,
@@ -937,7 +936,7 @@ class LpRelaxation {
   // `lane_account` (root_race), else the dual's into its own account.  The
   // caller that chose the answer calls it once per race; the others' work
   // is reported under -V and booked nowhere.
-  static void bookRaceWork(const HighsOptions& options, const RaceOutcome& race,
+  static void bookRaceWork(const BeersOptions& options, const RaceOutcome& race,
                            bool lane_answer_used, double* lane_account,
                            const std::string& what);
   static uint32_t rootRaceFinishHints(const BranchAndBound& mipsolver);
@@ -958,7 +957,7 @@ class LpRelaxation {
   bool rootRaceWillArm() const;
   // Root LP methods at `threads`, in display order, "Dual simplex" first;
   // one entry means no race.
-  static std::vector<std::string> rootLpMethods(const HighsOptions& options,
+  static std::vector<std::string> rootLpMethods(const BeersOptions& options,
                                                 HighsInt threads);
   // What solved the root LP, for the Root block's Relaxation row: the race
   // winner, else dual simplex (or the IPM mip_lp_solver asks for).

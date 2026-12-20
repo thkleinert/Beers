@@ -10,8 +10,8 @@
 # against the Beers LP engine (the solver objects' simplex solver under
 # bilevel_simplex_solver=beers-lp, TestMain.cpp), without the cases that
 # check what only the built-in simplex does
-# (beers/docs/simplex_interface.md, "The HiGHS third_party/highs/check/
-# suite"): the densities of the simplex statistics, which the engine does
+# (beers/docs/simplex_interface.md, "Selection"): the densities of the
+# simplex statistics, which the engine does
 # not measure, the built-in's own iteration counts and vertex, and its ray
 # construction. Their implementation-neutral forms run under both simplex
 # solvers (TestBeersSimplexNeutral.cpp).  Many cases write and delete

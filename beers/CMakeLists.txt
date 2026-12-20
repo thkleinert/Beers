@@ -99,11 +99,10 @@ endif()
 
 target_sources(libbeers PRIVATE ${sources} ${headers} ${win_version_file})
 
-# The bilevel/ layer is C++17 (generic lambdas, std::make_unique, structured
-# bindings, ...), while the rest of libbeers builds at C++11 (see
-# CMAKE_CXX_STANDARD).  These translation units used to compile only into the
-# C++17 beers app; now that their bodies live in libbeers, raise just
-# their standard.  Object files of different standards link fine within one
+# The sources under beers/core, data, padm, c_api and util are C++17 (generic
+# lambdas, std::make_unique, structured bindings, ...), while the rest of
+# libbeers builds at C++11 (see CMAKE_CXX_STANDARD), so raise just the
+# standard of these translation units.  Object files of different standards link fine within one
 # compiler/libstdc++.  A header of these directories that a C++11 unit includes
 # says so at its top.  MSVC selects the standard with /std:, every other
 # compiler with -std=.
@@ -129,7 +128,7 @@ endif()
 # (HVector/HFactor method calls across TUs), so allowing intra-library inlining
 # is the right-shaped win -- FP-safe (inlining, not fast-math; no FMA
 # contraction without -march) => BIT-IDENTICAL results, unlike -march=native.
-# Measured on the 434-instance set (300 s, one thread, 2026-11-19): building
+# Measured on the 434-instance set (300 s, one thread): building
 # without it costs 2.0 % of total time at default settings and 2.5 % under
 # the literature preset, with identical trees. GCC-specific; Clang accepts
 # it as a no-op (no default interposition). Apple Clang warns that the flag

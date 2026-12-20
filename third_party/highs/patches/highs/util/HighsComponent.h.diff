@@ -4,7 +4,7 @@
   public:
    virtual void clear() = 0;
    HighsStatus run();
--  HighsStatus setOptions(const HighsOptions& options);
+-  HighsStatus setOptions(const BeersOptions& options);
  
    const HighsComponentInfo& getInfo() { return info_; }
 -  const HighsComponentData& getData() { return data_; }

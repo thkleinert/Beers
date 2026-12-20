@@ -11,8 +11,8 @@
 ///         derived before the reformulation exists: LL presolve's dual-side
 ///         zero pins (C1), the closed form (lambda_bound_derivation.h) and
 ///         the C1.d dominated-bound pins.  (The stationarity interval FBBT,
-///         C3, used to be one more writer; it is a model presolve and now
-///         lives in Presolver::complementarityBoundTighten.)
+///         C3, is not a writer: it is a model presolve, in
+///         Presolver::complementarityBoundTighten.)
 ///         ModelBuilder::dual_lower_level creates the dual columns WITH these
 ///         bounds, so the KKT model is never "built, then presolved" by the
 ///         front end -- presolving the reformulated model is Presolver's job.
@@ -26,8 +26,8 @@
 ///         Index space: LOCAL dual ids k in [0, data.num_ll_duals()), i.e.
 ///         offsets from first_dual_var_idx.  Bounds are stored exactly as
 ///         HiGHS stores them (hgs_infinity() for an absent bound), so the
-///         model built from the table is bit-identical to the old
-///         build-then-write sequence.
+///         model built from the table is bit-identical to building the
+///         columns first and writing the bounds after.
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------

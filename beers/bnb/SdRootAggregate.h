@@ -5,14 +5,14 @@
 /*                                                                       */
 /**@file beers/bnb/SdRootAggregate.h
  * @brief One-shot root aggregation of the strong-duality z-block, derived
- * in PRESOLVED space (the -R default; the former mode switch is retired,
- * on/off is bilevel_sd_root_block).
+ * in PRESOLVED space (the root SD aggregation; on/off is
+ * bilevel_sd_root_block, default on).
  *
  * The bilevel wrapper installs the mapped SD template as pure bookkeeping
  * (SdTemplate::aggregate_root); remapSdTemplate pushes it through the
  * affine postsolve map.  At the MIP root, AFTER the first root LP solve,
- * this routine rebuilds the block the pre-presolve mode-1 path would have
- * built -- one free zero-cost z column per link, the lin_sd row
+ * this routine rebuilds the static strong-duality block -- one free
+ * zero-cost z column per link, the lin_sd row
  * base'v + sum z >= 0, and the OE1/OE2/C1/C2 overestimator facets -- but
  * over the PRESOLVED columns, on a side copy of the presolved model.
  * Model + z-block together form the EXTENDED FORMULATION (EF) of the
@@ -22,8 +22,9 @@
  * rows, as PERMANENT MODEL ROWS.  Cut-pool delivery of the same rows was
  * measured at 1.65-3x tree inflation on interKP/OR and is gone.
  *
- * Against mode 1 this pays presolve and the root-scale LP once instead of
- * twice; the certificate differs (derived on the presolved model), which
+ * Against the static block built into the model before presolve (measured,
+ * not in the solver) this pays presolve and the root-scale LP once instead
+ * of twice; the certificate differs (derived on the presolved model), which
  * is the measured trade.  Design + measurements: beers/docs/sd_aggregation.md.
  */
 #ifndef BEERS_BNB_SD_ROOT_AGGREGATE_H_

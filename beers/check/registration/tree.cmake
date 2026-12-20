@@ -34,7 +34,7 @@ beers_test(NAME beers_unit_root_solve_limits COMMAND beers-test-root-solve-limit
 # A MIP solve with output_flag=false writes nothing to std::cout, also
 # in the verbose log: the PADM lanes solve their MIP blocks silenced on
 # their own threads, and two of them writing the [root-timing] block at
-# once corrupted the heap (issue #445).  Control: output_flag=true prints
+# once would corrupt the heap (issue #445).  Control: output_flag=true prints
 # the block.
 beers_test_executable(beers-test-silent-mip-stdout TestSilentMipStdout.cpp
   THREADS)
@@ -123,8 +123,7 @@ beers_instance_test(beers_bmilplib_410_8_miplp_heuristic_dvs
   --require "^[[]dvs-rootlp[]] .* int_fixed=410 int_row_viol=[0-9]+$"
   --require "^ +[*] +DVS [(]root LP[)] +-?[0-9]")
 # The integer-column walk also runs on an exact strong-duality model
-# under -r lp-lp (binarized linking columns): the search refused every
-# model with an integer column before issue #104.  The seeded walk starts
+# under -r lp-lp (binarized linking columns; issue #104).  The seeded walk starts
 # from the completion's point (21) with its 24 binary columns fixed, finds
 # its start vertex's pinned LP feasible there (start=21) and pivots on the
 # follower's dual polyhedron (205 moves measured).
@@ -479,8 +478,7 @@ beers_instance_test(beers_general20-20-20-20-20-2_j3_engine
   --forbid  "error=[1-9]"
   ENVIRONMENT "BEERS_DETERMINISTIC=0;BEERS_LP_NODE_LP_REPORT=1")
 # The tree a -j 2 run gets: the asynchronous tree on a model with pairs
-# and integer columns (until 2026-11-27 the serial tree, while the
-# asynchronous tree had no restarts) and on a pure-pair model, the serial
+# and integer columns and on a pure-pair model, the serial
 # tree with --serial-tree.  Worker 1's busy time in the [worker-profile]
 # line proves that the tree really fanned out.
 beers_test(NAME beers_parallel_tree_rule
@@ -489,7 +487,8 @@ beers_test(NAME beers_parallel_tree_rule
   PROCESSORS 2)
 
 # Tree restarts in the asynchronous tree (issue #82;
-# parallel_tree_search.md, "Tree restarts in the asynchronous tree"):
+# parallel_tree_search.md, "The asynchronous loop", its paragraph on tree
+# restarts):
 # the stock huge-tree vote restarts a fanned-out tree, with a
 # restarts-off control.
 beers_test(NAME beers_async_tree_restart_stock
@@ -528,11 +527,11 @@ endif()
 
 
 # The heuristic hook's node call point under the parallel tree (issue
-# #102; parallel_tree_search.md, "The node-heuristic hook"): with more
-# than one worker the workers defer their cadence points and the main
-# thread replays them at the asynchronous loop's pauses and at the barrier
-# loop's round tops.  Before, the hook saw only the serial pre-phase's
-# points.  Each mode has a -j 1 control (node calls, nothing deferred).
+# #102; parallel_tree_search.md, "The asynchronous loop", its paragraph on
+# the node-heuristic hook): with more than one worker the workers defer
+# their cadence points and the main thread replays them at the
+# asynchronous loop's pauses and at the barrier loop's round tops.  Each
+# mode has a -j 1 control (node calls, nothing deferred).
 # Neither mode depends on wall time: both end on a node limit, and
 # BEERS_TICKS_PER_SEC=1e6 makes the async run's pauses come from the
 # incumbents its workers find (issue #116; the 5 s wall heartbeat only
@@ -542,9 +541,9 @@ endif()
 # it does not reserve CPUs against other processes.
 # The barrier loop runs a model whose PRESOLVED form has no pairs:
 # synth_barrier_mkp under -r mip-lp, a binary leader over a follower the
-# bilevel presolve resolves; since issue #104 such a leader gets the node
-# heuristics, so the hook is installed (parallel_tree_search.md, "The
-# node-heuristic hook").
+# bilevel presolve resolves; such a leader gets the node heuristics
+# (issue #104), so the hook is installed (parallel_tree_search.md, "The
+# asynchronous loop").
 foreach(_mode IN ITEMS async barrier)
   beers_test(NAME "beers_node_hook_parallel_${_mode}"
     COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_node_hook_parallel.py"
@@ -581,16 +580,16 @@ beers_instance_test(beers_bmilplib_410_8_j2_parallel_probe_off
 # access on a side thread (clique extraction, global-domain bound change,
 # addIncumbent, trySolution, the shared profiler) is counted, and the
 # pass's BEERS_PROBE_TRACE line prints the count, which must be 0 on every
-# pass.  Each arm also requires the path that used to touch it:
-# -r lp-lp: the side workers' proofs (2-7 per pass at -j 4 since dual
-#   proofs keep tiny terms on unbounded columns and refuse those proofs,
-#   upstream HiGHS #3223; 7-15 before; the pre-sniff copies on the side
-#   threads ran the shared profiler);
+# pass.  Each arm also requires the path that could touch it:
+# -r lp-lp: the side workers' proofs (2-7 per pass at -j 4: dual proofs
+#   keep tiny terms on unbounded columns and refuse those proofs, upstream
+#   HiGHS #3223; the pre-sniff copies on the side threads would run the
+#   shared profiler);
 # -r mip-lp: the incumbent candidates of the side workers' pre-sniff
-#   copies, now buffered for the main thread (180 at the first root on
+#   copies, buffered for the main thread (180 at the first root on
 #   every run), and the pass after the restart at node 723 (serial tree,
-#   node limit), where the side workers' proofs used to extract cliques
-#   into the shared table and corrupted the heap on eilB101_0_100.
+#   node limit), where side workers' proofs that extract cliques into the
+#   shared table would corrupt the heap on eilB101_0_100.
 # The race itself needs a sanitizer; the count is the Release-visible guard.
 # The mip-lp arm runs in wall mode and ends on its node limit (48 to 76 s
 # on four idle CPUs); -t 600 only guards against a hang.
@@ -719,10 +718,9 @@ beers_test(NAME beers_node_relaxation_seam_restart_parallel
 # A search limit is a limit (issue #136): mip_max_nodes and
 # mip_max_improving_sols end the solve with "Solution limit reached",
 # exit code 8 and both bounds around the optimum, through the Solver API
-# and the command line (they used to report "Numerical trouble", exit 4,
-# and no bounds).  objective_target ends it with "Objective target
-# reached", exit code 9 and both bounds (issue #156: numerical trouble
-# too), under lp-lp and mip-lp.
+# and the command line, not as "Numerical trouble", exit 4, without
+# bounds.  objective_target ends it with "Objective target reached", exit
+# code 9 and both bounds (issue #156), under lp-lp and mip-lp.
 beers_test_executable(beers-test-search-limits TestSearchLimits.cpp)
 beers_test(NAME beers_search_limits
   COMMAND beers-test-search-limits $<TARGET_FILE:beers>

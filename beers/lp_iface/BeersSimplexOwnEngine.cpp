@@ -41,7 +41,7 @@ struct BeersSimplexOwnEngine::PollContext {
 namespace {
 
 // Method values of beers::lp::Method, passed as int through the header.
-int methodFor(const BeersSimplexSolveKind kind, const HighsOptions& options,
+int methodFor(const BeersSimplexSolveKind kind, const BeersOptions& options,
               const bool has_start) {
   switch (kind) {
     case BeersSimplexSolveKind::kPrimalSettle:
@@ -104,7 +104,7 @@ void BeersSimplexOwnEngine::clearRayRecords() {
   primal_ray_.clear();
 }
 
-bool BeersSimplexOwnEngine::prepare(const HighsLp& lp, const HighsOptions& options,
+bool BeersSimplexOwnEngine::prepare(const HighsLp& lp, const BeersOptions& options,
                                     const bool foreign) {
   const bool same =
       ds_ && !stale_ && !foreign && !foreign_ && loaded_lp_ == &lp &&
@@ -340,7 +340,7 @@ void BeersSimplexOwnEngine::exportAnswer(const HighsLp& lp, const Outcome& outco
 HighsStatus BeersSimplexOwnEngine::solve(HighsLpSolverObject& solver_object,
                                          const BeersSimplexSolveKind kind) {
   HighsLp& lp = solver_object.lp_;
-  const HighsOptions& options = solver_object.options_;
+  const BeersOptions& options = solver_object.options_;
   HighsBasis& basis = solver_object.basis_;
   HighsSolution& solution = solver_object.solution_;
   HighsInfo& info = solver_object.highs_info_;
@@ -429,7 +429,7 @@ HighsStatus BeersSimplexOwnEngine::directResolve(BeersSimplexResolveState& state
   state.answered_directly = true;
   if (!state.timer.running()) state.timer.start();
   const HighsLp& lp = state.lp;
-  const HighsOptions& options = state.options;
+  const BeersOptions& options = state.options;
   state.info.invalidate();
   Outcome outcome;
   // The object's basis statuses as they are now: the held ones while the
@@ -621,7 +621,7 @@ void BeersSimplexOwnEngine::lpRewritten() {
 }
 
 HighsStatus BeersSimplexOwnEngine::installBasis(const HighsLp& lp,
-                                                const HighsOptions& options,
+                                                const BeersOptions& options,
                                                 HighsBasis& basis) {
   if (!prepare(lp, options, false)) return HighsStatus::kError;
   const bool repair = basis.alien || !basis.valid;

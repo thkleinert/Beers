@@ -55,7 +55,7 @@ using namespace beers::bnb;
 using std::fabs;
 
 BranchAndBound::BranchAndBound(HighsCallback& callback,
-                               const HighsOptions& options, const HighsLp& lp,
+                               const BeersOptions& options, const HighsLp& lp,
                                const HighsSolution& solution, bool submip,
                                HighsInt submip_level)
     : callback_(&callback),
@@ -285,7 +285,7 @@ void BranchAndBound::run() {
                                        ub_commits, ub_suppressed);
       std::string skips;
       // Finite dual-member upper bounds committed from the scratch pass
-      // (the stationarity FBBT the front end used to run as "C3").
+      // (C3, the stationarity FBBT).
       if (ub_commits > 0)
         skips += ", " + std::to_string((long long)ub_commits) +
                  " member ub" + (ub_commits == 1 ? "" : "s") + " committed";
@@ -676,7 +676,8 @@ void BranchAndBound::solvingReport(const std::string& solutionstatus) const {
   // the block), then the Branch-and-bound block closes on its time line (a
   // no-op when the root ended the solve).
   if (bl) reportLogFooter();
-  // "Solving report" is NOT retitled: compare_runs.py locates the report with
+  // "Solving report" is NOT retitled: the evaluation repository's
+  // compare_runs.py locates the report with
   // rfind('Solving report'), so the string is an interface.  Styling only
   // adds escapes on a terminal, where no script reads.
   highsLogUser(options_mip_->log_options, HighsLogType::kInfo, "\n%s\n",
@@ -861,7 +862,7 @@ void BranchAndBound::callbackGetCutPool() const {
 
 std::array<char, 128> getGapString(const double gap_,
                                    const double primal_bound_,
-                                   const HighsOptions* options_mip_) {
+                                   const BeersOptions* options_mip_) {
   std::array<char, 128> gapString = {};
   if (gap_ == kHighsInf)
     std::strcpy(gapString.data(), "inf");
@@ -1004,7 +1005,7 @@ bool BranchAndBound::solutionFeasible(const HighsLp* lp,
         pair.second >= (HighsInt)col_value.size())
       continue;
     // s side measured as its residual from the pair's reference bound
-    // (== value for the historic lower-side-at-zero pairs), judged in the
+    // (== value for the lower-side pairs at bound 0), judged in the
     // rounded form of the column-bound test above
     const double viol = complPairViolation(
         col_value[pair.first], pair.bound_val, pair.at_upper,
@@ -1073,7 +1074,7 @@ void BranchAndBound::noteRootEndWork() {
 // that, exactly as on a real violation.
 bool BranchAndBound::verifyComplementarityInOriginalSpace(bool havesolution) {
 // Cleared before the check below so the values can never be stale from an
-// earlier cleanupSolve on this object -- they now feed the model status,
+// earlier cleanupSolve on this object -- they feed the model status,
 // not just a log line.
 complementarity_num_violated_ = 0;
 complementarity_violation_ = 0.0;
@@ -1162,7 +1163,7 @@ if (havesolution && (HighsInt)solution_.size() == orig_model_->num_col_ &&
   };
   // The verdict is solutionFeasible's (complPairViolation); `a` is the
   // pair's primal side, the residual from its reference bound (== value for
-  // the historic lower-side-at-zero pairs).
+  // the lower-side pairs at bound 0).
   forEachOriginalSpacePair(
       orig_pairs.size(), num_row_pairs_checked, solution_.data(),
       activity.data(), locateCol, locateRow,
@@ -1243,9 +1244,9 @@ void BranchAndBound::markIncompleteSearch(bool feasible, bool havesolution) {
 
 // kUnboundedOrInfeasible says that presolve found a dual infeasibility, or
 // that the root LP was unbounded before any incumbent existed.  It decides
-// nothing: the bilevel solver used to read it as "Infeasible" and so called
-// an unbounded bilevel problem, and one with a finite optimum behind an
-// unbounded relaxation, infeasible (issue #156).  Solving the relaxation
+// nothing: reading it as "Infeasible" would call an unbounded bilevel
+// problem, and one with a finite optimum behind an unbounded relaxation,
+// infeasible (issue #156).  Solving the relaxation
 // once more, without presolve and with the run's simplex, tells the two
 // apart.  The request asks for the primal simplex from the slack basis; the
 // Beers LP engine answers a cold primal request on its own path (kAuto, see

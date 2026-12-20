@@ -4,7 +4,7 @@
 ///
 ///         Model-level presolve of the bilevel instance BEFORE the KKT
 ///         reformulation (spec: beers/docs/ll_presolve_spec.md,
-///         component C1; C3 now lives in Presolver).  Reductions are
+///         component C1; C3 is in Presolver).  Reductions are
 ///         applied by bound PINNING and pair-registration SKIPPING only --
 ///         InstanceData is never shrunk structurally, so every downstream
 ///         index formula stays valid and no bilevel postsolve is needed.
@@ -164,8 +164,8 @@ namespace beers
      *      vars, so add_complementarity_pairs' existing "ub <= 1e-8" guard
      *      skips the corresponding pairs.
      *   3. apply_dominated(facts)   -- C1.d, after the closed form.
-     * (C3, the stationarity interval FBBT over the dual boxes, is no longer
-     * here: Presolver::complementarityBoundTighten commits the same finite
+     * (C3, the stationarity interval FBBT over the dual boxes, is not
+     * here: Presolver::complementarityBoundTighten commits the finite
      * member upper bounds from its scratch FBBT pass.)
      * These reductions do not mutate the main KKT model: ModelBuilder
      * creates its dual columns with the table's final boxes. The optional
@@ -261,7 +261,7 @@ namespace beers
       // Deliberately NOT done inside apply_dual_side: committing once, last,
       // when the witness bounds are final, means no decision is ever taken
       // against a witness that a later writer pins.  (The stationarity FBBT
-      // that used to run in between -- C3 -- now runs in Presolver, on the
+      // -- C3 -- runs in Presolver, on the
       // model C1.d left, where every bound it derives holds at every point of
       // that model; it can neither invalidate nor be justified by a C1.d
       // pin.)
@@ -290,7 +290,7 @@ namespace beers
       // The one PRE-C1.d source that is only REPRESENTATIVE-valid ("SOME
       // optimal dual satisfies it") -- the one the facts table classes
       // Validity::kRepresentative -- is the closed form
-      // M_r = dl_j/a (lambda_bound_derivation.hpp), and it lands on exactly
+      // M_r = dl_j/a (lambda_bound_derivation.h), and it lands on exactly
       // the rows C1.d uses as witnesses -- both rules need r to be a
       // singleton in the follower columns, so they meet on the same (r, j).
       // For those, stationarity for column j after the shift reads
@@ -361,7 +361,7 @@ namespace beers
       // constraint removed, and any certificate proved by a PRIMAL argument
       // over that feasible set re-derives verbatim on P'.  The reachability
       // bound M_v = W(R(v)) is exactly such a certificate: its proof shrinks a
-      // primal solution's a_w on the reachable set (gated_network_structure.hpp,
+      // primal solution's a_w on the reachable set (gated_network_structure.h,
       // reachability_bounds), which is untouched by dropping a redundant
       // bound.  So "dual optimal face of P' intersect {h_v <= M_v}" is
       // non-empty -- the composition holds.  (NB the reachability bound is
@@ -378,14 +378,13 @@ namespace beers
       //
       // THE LAZY CAPACITY BOUND.  bilevel_sd_capacity_bounds is default ON and emits
       // the optimality-valid capacity bound as node cuts, and C1.d is NOT
-      // stood down there.  The composition is PROVEN (#182): the capacity
+      // stood down there.  The composition is PROVEN: the capacity
       // derivation's only dual choice (step (i)) lowers h_v and mu_lb(a_v)
       // together and never touches the pinned mu_ub(a_v); steps (ii)-(iv)
       // hold at every optimal dual.  (docs/sd_capacity_bound.md, "Joint
-      // validity of the representative dual bounds", which also closes the
-      // former "OPEN (2026-08-26)" record.)
+      // validity of the representative dual bounds".)
       //
-      // THE ABSORPTION TEST IS SUFFICIENT, NOT NECESSARY (#182).  Applying
+      // THE ABSORPTION TEST IS SUFFICIENT, NOT NECESSARY.  Applying
       // every C1.d shift first and the closed form's lowering step after it
       // gives one optimal dual meeting both, whenever the closed form's own
       // guards hold.  absorption_certified() asks for more (that the SHIFTED
@@ -504,15 +503,10 @@ namespace beers
       //      row_sense_flipped), so the sign argument survives -- a WEAKER
       //      mark that the absorption audit reports separately
       //
-      // Three copies of this predicate existed, disagreeing about the mark:
-      // dominated_bounds' col_free_dual_ (binary, from the cached ll_rows_),
-      // lambda_bound_derivation's col_free_dual (binary, from
-      // data.constraint_sense plus a marshalled `presolve_flipped` vector) and
-      // report_c1d_absorption's in_eq_row (tri-state).  They are equivalent --
-      // both flip sites keep ll_rows_[r].eq, data.constraint_sense and
-      // flipped_row_ in step -- but "equivalent by inspection" is what item 2
-      // of the review turned out to be about.  One source now, with the
-      // tri-state, and each consumer says which marks it treats as free.
+      // The one source of this predicate for dominated_bounds, the closed
+      // form (lambda_bound_derivation) and report_c1d_absorption: each
+      // consumer says which marks it treats as free.  Both flip sites keep
+      // ll_rows_[r].eq, data.constraint_sense and flipped_row_ in step.
       //
       // Computed on first use rather than in run(): run() returns early when
       // the master gate is off, and the closed form still needs the marks
@@ -571,11 +565,10 @@ namespace beers
       // the KKT model committed has its whole candidate rejected at the
       // user-solution gate.
       //
-      // NB the PADM 2nd block no longer replays this record: 603903eb2
-      // replaced PadmReformulation::pin_dual_columns with a wholesale copy of
-      // the KKT model's dual column bounds (restrict_dual_columns), which
-      // subsumes the pins.  The accessor stays live, but its only remaining
-      // consumers are the BEERS_PADM_DEBUG diagnostics of padm_driver.cpp
+      // NB the PADM 2nd block does not replay this record: it copies the
+      // KKT model's dual column bounds wholesale (restrict_dual_columns),
+      // which subsumes the pins.  The accessor's only consumers are the
+      // BEERS_PADM_DEBUG diagnostics of padm_driver.cpp
       // and candidate_injector.cpp.
       // --------------------------------------------------------------------
       // Replaying the record writes column bounds only -- no statistics, no

@@ -260,11 +260,11 @@ bool BranchAndBoundData::restartAllowed() const {
   // trigger, pairIncumbentRestartDue.  MIP-LP models (numintegercols > 0)
   // keep stock behavior.  (measurements: docs/restart_policy.md)
   if (isPurePairModel()) return false;
-  // The former bound-pair soundness quarantine (no restarts while bound-aware
-  // column pairs are present) is retired: its trigger was root-caused to
-  // implication RECORDING (row-bound stack entries harvested as column
-  // bounds, now filtered in computeImplications), not the restart machinery.
-  // (incident history: docs/restart_policy.md)
+  // Bound-aware column pairs do not block restarts: the unsound stored
+  // bound seen with them came from implication RECORDING (row-bound stack entries
+  // harvested as column bounds, filtered in computeImplications), not from
+  // the restart machinery.
+  // (details: docs/restart_policy.md, "Restarts with bound-aware column pairs")
   return true;
 }
 

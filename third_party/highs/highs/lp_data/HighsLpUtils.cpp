@@ -31,7 +31,7 @@ using std::min;
 
 const HighsInt kMaxLineLength = 80;
 
-HighsStatus assessLp(HighsLp& lp, const HighsOptions& options) {
+HighsStatus assessLp(HighsLp& lp, const BeersOptions& options) {
   HighsStatus return_status = HighsStatus::kOk;
   HighsStatus call_status = lpDimensionsOk("assessLp", lp, options.log_options)
                                 ? HighsStatus::kOk
@@ -268,7 +268,7 @@ bool lpDimensionsOk(const std::string& message, const HighsLp& lp,
   return ok;
 }
 
-HighsStatus assessCosts(const HighsOptions& options, const HighsInt ml_col_os,
+HighsStatus assessCosts(const BeersOptions& options, const HighsInt ml_col_os,
                         const HighsIndexCollection& index_collection,
                         vector<double>& cost, bool& has_infinite_cost,
                         const double infinite_cost) {
@@ -336,7 +336,7 @@ HighsStatus assessCosts(const HighsOptions& options, const HighsInt ml_col_os,
   return return_status;
 }
 
-HighsStatus assessBounds(const HighsOptions& options, const char* type,
+HighsStatus assessBounds(const BeersOptions& options, const char* type,
                          const HighsInt ml_ix_os,
                          const HighsIndexCollection& index_collection,
                          vector<double>& lower, vector<double>& upper,
@@ -470,7 +470,7 @@ HighsStatus assessBounds(const HighsOptions& options, const char* type,
   return return_status;
 }
 
-HighsStatus assessSemiVariables(HighsLp& lp, const HighsOptions& options,
+HighsStatus assessSemiVariables(HighsLp& lp, const BeersOptions& options,
                                 bool& made_semi_variable_mods) {
   made_semi_variable_mods = false;
   HighsStatus return_status = HighsStatus::kOk;
@@ -690,7 +690,7 @@ void relaxSemiVariables(HighsLp& lp, bool& made_semi_variable_mods) {
   made_semi_variable_mods = relaxed_semi_variable_lower_index.size() > 0;
 }
 
-bool activeModifiedUpperBounds(const HighsOptions& options, const HighsLp& lp,
+bool activeModifiedUpperBounds(const BeersOptions& options, const HighsLp& lp,
                                const std::vector<double>& col_value) {
   const std::vector<HighsInt>& tightened_semi_variable_upper_bound_index =
       lp.mods_.save_tightened_semi_variable_upper_bound_index;
@@ -727,7 +727,7 @@ bool activeModifiedUpperBounds(const HighsOptions& options, const HighsLp& lp,
   return (num_active_modified_upper != 0);
 }
 
-HighsStatus cleanBounds(const HighsOptions& options, HighsLp& lp) {
+HighsStatus cleanBounds(const BeersOptions& options, HighsLp& lp) {
   double max_residual = 0;
   HighsInt num_change = 0;
   for (HighsInt iCol = 0; iCol < lp.num_col_; iCol++) {
@@ -929,7 +929,7 @@ HighsStatus userScaleStatus(const HighsLogOptions& log_options,
   return return_status;
 }
 
-bool considerScaling(const HighsOptions& options, HighsLp& lp) {
+bool considerScaling(const BeersOptions& options, HighsLp& lp) {
   // Indicate whether new scaling has been determined in the return value.
   bool new_scaling = false;
   // Consider scaling the LP - either by finding new factors or by
@@ -965,7 +965,7 @@ bool considerScaling(const HighsOptions& options, HighsLp& lp) {
   return new_scaling;
 }
 
-void scaleLp(const HighsOptions& options, HighsLp& lp,
+void scaleLp(const BeersOptions& options, HighsLp& lp,
              const bool force_scaling) {
   lp.clearScaling();
   HighsInt numCol = lp.num_col_;
@@ -1063,7 +1063,7 @@ void scaleLp(const HighsOptions& options, HighsLp& lp,
   //  if (!scaled_matrix) lp.is_scaled_ = scale.cost != 1;
 }
 
-bool equilibrationScaleMatrix(const HighsOptions& options, HighsLp& lp,
+bool equilibrationScaleMatrix(const BeersOptions& options, HighsLp& lp,
                               const HighsInt use_scale_strategy) {
   HighsInt numCol = lp.num_col_;
   HighsInt numRow = lp.num_row_;
@@ -1386,7 +1386,7 @@ bool equilibrationScaleMatrix(const HighsOptions& options, HighsLp& lp,
   return true;
 }
 
-bool maxValueScaleMatrix(const HighsOptions& options, HighsLp& lp,
+bool maxValueScaleMatrix(const BeersOptions& options, HighsLp& lp,
                          const HighsInt use_scale_strategy) {
   HighsInt numCol = lp.num_col_;
   HighsInt numRow = lp.num_row_;
@@ -1717,7 +1717,7 @@ void changeLpMatrixCoefficient(HighsLp& lp, const HighsInt row,
 HighsStatus changeLpIntegrality(HighsLp& lp,
                                 const HighsIndexCollection& index_collection,
                                 const vector<HighsVarType>& new_integrality,
-                                const HighsOptions options) {
+                                const BeersOptions options) {
   HighsStatus return_status = HighsStatus::kOk;
   assert(ok(index_collection));
   HighsInt from_k;
@@ -2071,7 +2071,7 @@ void reportMatrix(const HighsLogOptions& log_options,
 }
 
 HighsStatus readSolutionFile(const std::string& filename,
-                             const HighsOptions& options, HighsLp& lp,
+                             const BeersOptions& options, HighsLp& lp,
                              HighsBasis& basis, HighsSolution& solution,
                              const HighsInt style) {
   HighsStatus return_status = HighsStatus::kOk;
@@ -2484,7 +2484,7 @@ bool readSolutionFileIdDoubleIntLineOk(std::string& id, double& value,
   return true;
 }
 
-void assessColPrimalSolution(const HighsOptions& options, const double primal,
+void assessColPrimalSolution(const BeersOptions& options, const double primal,
                              const double lower, const double upper,
                              const HighsVarType type, double& col_infeasibility,
                              double& integer_infeasibility) {
@@ -2517,7 +2517,7 @@ void assessColPrimalSolution(const HighsOptions& options, const double primal,
 // Determine validity, primal feasibility and (when relevant) integer
 // feasibility of a solution
 HighsStatus assessLpPrimalSolution(const std::string& message,
-                                   const HighsOptions& options,
+                                   const BeersOptions& options,
                                    const HighsLp& lp,
                                    const HighsSolution& solution, bool& valid,
                                    bool& integral, bool& feasible) {
@@ -2664,7 +2664,7 @@ HighsStatus assessLpPrimalSolution(const std::string& message,
   return HighsStatus::kOk;
 }
 
-void writeBasisFile(FILE*& file, const HighsOptions& options, const HighsLp& lp,
+void writeBasisFile(FILE*& file, const BeersOptions& options, const HighsLp& lp,
                     const HighsBasis& basis) {
   const HighsLogOptions& log_options = options.log_options;
   std::stringstream ss;
@@ -3465,7 +3465,7 @@ std::string highsVarTypeToString(const HighsInt type) {
   return highsVarTypeToString(type_);
 }
 
-void initialiseUserScaleData(const HighsOptions& options,
+void initialiseUserScaleData(const BeersOptions& options,
                              HighsUserScaleData& user_scale_data) {
   user_scale_data.initialise(options.user_objective_scale,
                              options.user_bound_scale, options.infinite_cost,

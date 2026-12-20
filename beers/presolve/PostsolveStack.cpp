@@ -14,7 +14,7 @@
 
 #include "lp_data/HConst.h"
 #include "lp_data/HighsModelUtils.h"  // For debugging #2001
-#include "beers/lp_data/HighsOptions.h"
+#include "beers/lp_data/BeersOptions.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsUtils.h"
 
@@ -64,7 +64,7 @@ void PostsolveStack::compressIndexMaps(
   origColIndex.resize(numCol);
 }
 
-void PostsolveStack::LinearTransform::undo(const HighsOptions& options,
+void PostsolveStack::LinearTransform::undo(const BeersOptions& options,
                                                 HighsSolution& solution) const {
   solution.col_value[col] *= scale;
   solution.col_value[col] += constant;
@@ -89,7 +89,7 @@ static HighsBasisStatus computeRowStatus(double dual,
 }
 
 void PostsolveStack::FreeColSubstitution::undo(
-    const HighsOptions& options, const std::vector<Nonzero>& rowValues,
+    const BeersOptions& options, const std::vector<Nonzero>& rowValues,
     const std::vector<Nonzero>& colValues, HighsSolution& solution,
     HighsBasis& basis) {
   // compute primal values
@@ -154,7 +154,7 @@ static HighsBasisStatus computeStatus(double dual,
 }
 
 void PostsolveStack::DoubletonEquation::undo(
-    const HighsOptions& options, const std::vector<Nonzero>& colValues,
+    const BeersOptions& options, const std::vector<Nonzero>& colValues,
     HighsSolution& solution, HighsBasis& basis) const {
   // retrieve the row and column index, the row side and the two
   // coefficients then compute the primal values
@@ -236,7 +236,7 @@ void PostsolveStack::DoubletonEquation::undo(
 }
 
 void PostsolveStack::EqualityRowAddition::undo(
-    const HighsOptions& options, const std::vector<Nonzero>& eqRowValues,
+    const BeersOptions& options, const std::vector<Nonzero>& eqRowValues,
     HighsSolution& solution, HighsBasis& basis) const {
   // (removed) cuts may have been used in this reduction.
   if (!solution.isModelRow(row) || !solution.isModelRow(addedEqRow)) return;
@@ -255,7 +255,7 @@ void PostsolveStack::EqualityRowAddition::undo(
 }
 
 void PostsolveStack::EqualityRowAdditions::undo(
-    const HighsOptions& options, const std::vector<Nonzero>& eqRowValues,
+    const BeersOptions& options, const std::vector<Nonzero>& eqRowValues,
     const std::vector<Nonzero>& targetRows, HighsSolution& solution,
     HighsBasis& basis) const {
   // a (removed) cut may have been used in this reduction.
@@ -280,7 +280,7 @@ void PostsolveStack::EqualityRowAdditions::undo(
 }
 
 void PostsolveStack::ForcingColumn::undo(
-    const HighsOptions& options, const std::vector<Nonzero>& colValues,
+    const BeersOptions& options, const std::vector<Nonzero>& colValues,
     HighsSolution& solution, HighsBasis& basis) const {
   HighsInt nonbasicRow = -1;
   HighsBasisStatus nonbasicRowStatus = HighsBasisStatus::kNonbasic;
@@ -333,7 +333,7 @@ void PostsolveStack::ForcingColumn::undo(
 }
 
 void PostsolveStack::ForcingColumnRemovedRow::undo(
-    const HighsOptions& options, const std::vector<Nonzero>& rowValues,
+    const BeersOptions& options, const std::vector<Nonzero>& rowValues,
     HighsSolution& solution, HighsBasis& basis) const {
   // a (removed) cut may have been used in this reduction.
   if (!solution.isModelRow(row)) return;
@@ -351,7 +351,7 @@ void PostsolveStack::ForcingColumnRemovedRow::undo(
   if (basis.valid) basis.row_status[row] = HighsBasisStatus::kBasic;
 }
 
-void PostsolveStack::SingletonRow::undo(const HighsOptions& options,
+void PostsolveStack::SingletonRow::undo(const BeersOptions& options,
                                              HighsSolution& solution,
                                              HighsBasis& basis) const {
   // nothing to do if the rows dual value is zero in the dual solution or
@@ -414,7 +414,7 @@ void PostsolveStack::SingletonRow::undo(const HighsOptions& options,
 }
 
 // column fixed to lower or upper bound
-void PostsolveStack::FixedCol::undo(const HighsOptions& options,
+void PostsolveStack::FixedCol::undo(const BeersOptions& options,
                                          const std::vector<Nonzero>& colValues,
                                          HighsSolution& solution,
                                          HighsBasis& basis) const {
@@ -443,7 +443,7 @@ void PostsolveStack::FixedCol::undo(const HighsOptions& options,
   }
 }
 
-void PostsolveStack::RedundantRow::undo(const HighsOptions& options,
+void PostsolveStack::RedundantRow::undo(const BeersOptions& options,
                                              HighsSolution& solution,
                                              HighsBasis& basis) const {
   // a (removed) cut may have been used in this reduction.
@@ -458,7 +458,7 @@ void PostsolveStack::RedundantRow::undo(const HighsOptions& options,
 }
 
 void PostsolveStack::ForcingRow::undo(
-    const HighsOptions& options, const std::vector<Nonzero>& rowValues,
+    const BeersOptions& options, const std::vector<Nonzero>& rowValues,
     HighsSolution& solution, HighsBasis& basis) const {
   if (!solution.dual_valid) return;
 
@@ -498,7 +498,7 @@ void PostsolveStack::ForcingRow::undo(
   }
 }
 
-void PostsolveStack::DuplicateRow::undo(const HighsOptions& options,
+void PostsolveStack::DuplicateRow::undo(const BeersOptions& options,
                                              HighsSolution& solution,
                                              HighsBasis& basis) const {
   // (removed) cuts may have been used in this reduction.
@@ -571,7 +571,7 @@ void PostsolveStack::DuplicateRow::undo(const HighsOptions& options,
   }
 }
 
-void PostsolveStack::DuplicateColumn::undo(const HighsOptions& options,
+void PostsolveStack::DuplicateColumn::undo(const BeersOptions& options,
                                                 HighsSolution& solution,
                                                 HighsBasis& basis) const {
   const double mergeVal = solution.col_value[col];
@@ -950,7 +950,7 @@ bool PostsolveStack::DuplicateColumn::okMerge(
 }
 
 void PostsolveStack::DuplicateColumn::undoFix(
-    const HighsOptions& options, HighsSolution& solution,
+    const BeersOptions& options, HighsSolution& solution,
     const double mergeValue) const {
   const double mip_feasibility_tolerance = options.mip_feasibility_tolerance;
   const double primal_feasibility_tolerance =
@@ -1181,7 +1181,7 @@ void PostsolveStack::DuplicateColumn::transformToPresolvedSpace(
 }
 
 void PostsolveStack::SlackColSubstitution::undo(
-    const HighsOptions& options, const std::vector<Nonzero>& rowValues,
+    const BeersOptions& options, const std::vector<Nonzero>& rowValues,
     HighsSolution& solution, HighsBasis& basis) {
   bool debug_print = false;
   // May have to determine row dual and basis status unless doing
