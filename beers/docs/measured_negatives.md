@@ -1435,6 +1435,11 @@ Neither reaches 0.95; both stay unbuilt. neos-1337307 seeds 1 and 2 spend
 the whole 300 s in the root PADM heuristic in every arm (also on the build without the
 Forrest-Tomlin U-solve rework below), so they carry no tree.
 
+**The cost-rule extension on other epoch kinds** (the large-base kernel cost
+study): extending compact PFI epochs as well took mushroom 0.88x -> 1.19x;
+extending Forrest-Tomlin epochs only (with no build-cost gate) was screened in
+the engine mode choice study and not adopted.
+
 ### A cheaper unproven-infeasibility decline path
 
 In the measured build a declined node LP was answered by the solver object's own simplex
@@ -2179,6 +2184,16 @@ re-seeding) and ic97 (time-limited at 3 of 5 seeds in both arms). Scaling
 the magnitude by 0.1 (a perturbation multiplier of 0.1) was equal overall
 (1.056x) with a different family profile.
 
+### Beers LP entry perturbation: which columns, what magnitudes
+
+In the solver: zero-cost structurals only, random factor, magnitudes in the
+costs as stored. The vertex study: zero-cost-only general30 5131-5466 nodes
+and replay interKP 1.08x iterations against 1.27x for **all structurals**
+(the engine kernel study: ~2x iterations, no node gain); **uniform
+magnitudes** (no random factor) 5260-5468. **Column-scaled magnitudes** (the
+checkpoint-cache and perturbation study): more nodes than the costs as stored
+on general30, OR5x250 and interKP (fewer only on enigma), equal objectives.
+
 ### Beers LP dual phase 1 on large LPs and the pinned gate
 
 Measured and not kept: **the auxiliary phase 1 forced on large LPs
@@ -2233,7 +2248,23 @@ sides cap out between evals 638 and 686 and the yield gate stops the pass at
 scans all 1376 (27-33 decisions, which leave the native-tree run identical
 to OFF). **Floor the probe copy's tick charge from its parent's native
 sample**, **probe restore modes chain / base / optimal**: no change to the
-pass length.
+pass length on ns1688347; elsewhere those restore modes lose
+([probe restore policies](#beers-lp-probe-route-restore-policies)).
+
+### Beers LP probe route: restore policies
+
+In the solver: `rebase` (every side from the pass-base checkpoint, the base
+re-solved and re-taken once sides were decided). The probe-route study
+(xuLarge1000-1 / OR5x250, probe LP s, iterations, fixings): native 3.9-5.5 s /
+7894 it / 349 and 0.72 s / 30871 it / 43; **`chain`** (each side warm from
+the previous side's end state) 5.4-8.7 s / 26722 it / 336 and 0.60 s / 29889
+it / 42 (4-5x the iterations from solve ~320, 28 limit-outs, fixings lost);
+**`base`** (every side from the pass-base checkpoint, decisions replayed)
+6.7-7.0 s / 49718 it (112 it/side on xu); **`optimal`** (checkpoint at every
+Optimal side) 1.7-1.8 s / 9977 it / 348 and 1.0-1.6 s / 50852 it / 36 (200
+limit-outs on OR5); `rebase` 1.0 s / 4505 it / 349 and 0.21 s / 9379 it / 43
+(every fixing kept). Pure chaining also lost on nursesched-medium-hint03,
+neos-950242 and opm2-z10-s4 (the supportcase6 overrun and large-LP probe study).
 
 ### Adapter per-node costs
 
@@ -3643,6 +3674,18 @@ not kept. Exact cleanup-lane weights on small LPs and
 the cleanup basis pool measured neutral in a campaign;
 the solver has neither ("Opt-in paths without measured value: second set", below).
 
+### Cleanup-lane perturbation modes
+
+In the solver: the entry perturbation on cleanup-lane LPs with at least
+`kLanePerturbRows` (1000) rows. The cleanup-lane study of the air05 /
+eilB101 pathology: air05's cleanup LPs (3578 near-equality rows, 95 %
+zero-cost lambdas) **unperturbed**: a cold solve from the slack basis left
+2750 of 3578 rows infeasible after 10000 iterations (native 5195 to
+optimal), replay 5.8x native per call against 0.49x perturbed with the lane
+cap. **The node lane's form** (warm solves only, off with many free
+structurals) is inert there: the free-structural rule switches it off (378
+free multipliers).
+
 ### Lambda-probe and lambda-cleanup lanes
 
 In the solver: the λ-probe survivor skip and the shared cleanup pair values
@@ -3669,6 +3712,19 @@ columns): bitwise but no measurable time on ic97 / 2AP05 / lseu.
 **Skipping the cleanup when the ranking cannot change the pick** (one
 candidate): 0.1-6 % of calls except lseu (13 %), and the skipped solve
 changes the next call's warm start, so it is not trajectory-neutral.
+
+### In-tree probing: a background side-probe
+
+In the solver: root probe passes run only while the tree is empty. A
+side-probe that re-swept the root probe on its own thread after every
+incumbent improvement measured neutral: the 434 at `-j 4` 354 = 354 solved;
+espresso at `-j 4` 140 = 140, sgeo s10 4.80 against 4.75; on the time-limit
+instances final gaps and dual bounds moved within single-seed noise (nw04-0.1
++3.7 pp in one run, -6.5 pp in the other). Both runs gave the probe a core
+beyond `-j`, so they bound its value from above. Mid-search serial passes and
+mid-search row pins neither hurt nor pay (identical solved sets). Standard
+MIP solvers re-probe through restarts, not in the tree: that is the route to
+revisit.
 
 ### Probe decision-value gate refinement
 
@@ -4340,6 +4396,16 @@ Under the pair formulation (`bilevel_sd_exact_row=off`) they do raise it:
 
 **Why it is off.** The exact strong-duality rows reach the root bound the
 cuts would give, so the cuts only add rows and time.
+
+### Value-function / dual-Benders root cuts
+
+They never fire: at every HPR optimum `dl'y < phi(x)`, and a
+conflicting-objective bilevel relaxation violates the value function on its
+concave side, which linear (x, y)-cuts cannot validly express; that
+nonconvexity is what complementarity branching enumerates. The strategy-value
+cuts of the entry above are a different family: value-function minorants
+built by exact tree dynamic programming on the gated-network instances,
+which do fire there.
 
 ### The lazy strong-duality separator
 

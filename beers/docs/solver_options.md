@@ -281,7 +281,7 @@ from).
 
 ### Search-policy rules that act on every LP
 
-Seven of these rules are constants.
+Six of these rules are constants.
 
 | rule | control, value | class | alternative | evidence | why it is on |
 |---|---|---|---|---|---|

@@ -215,7 +215,7 @@ engine answers.
   neighbourhood search have one (section 4.2, dive route), and so do the
   root re-solves (section 4.2).
 - Two other engine designs (a dense tableau and a LAPACK-anchored revised
-  simplex) measured slower than this engine.
+  simplex) were prototyped and are not in the solver.
 - `kLpHintNoQualityMeasures` lets a lane skip its O(n + m) infeasibility
   measures (bitwise).
 
@@ -2092,6 +2092,9 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
   or a hit more than 64 records old, 4). Measured access pattern: DFS
   backtracks re-request at LRU distance <= 128 (mostly <= 32); every
   evicted miss was a plunge start re-requested after a 130-250-record dive.
+  The root and plunge tiers keep those starts, which a plain 128-entry LRU
+  cache evicts, so their restores are warm instead of cold: OR5x500 240 cold
+  restores -> 0 at the same 483 nodes, OR30 474 -> 24, trees identical.
 - Byte bound max(64 MiB, min(1 GiB, 256 x the largest entry's bytes)),
   on the honest bytes of the entries;
   eviction order recent, frequent, plunge, root.
