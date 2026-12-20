@@ -699,15 +699,14 @@ Mechanisms: [beers_lp_design.md, sections 3-5](beers_lp_design.md#3-basis-repres
 - **Starts.** The engine needs no native solve to start. A shaped request
   with no engine state (the first solve of a workspace, the first after a
   decline or another native solve) starts the engine cold from the standard
-  backend's basis, or from the slack basis when the solver object has
-  none (a freshly loaded model), and the engine answers it; the native
-  solver stands behind it only through a decline (section 4.6). No engine
-  state follows a native solve: a native answer is not re-solved by the
-  engine and not checked against it. The cold entry takes the entry
-  perturbation from the slack basis and after a decline whose native solve
-  ended Optimal (that start stands for the native optimum followed by a
-  perturbed warm solve of the next request); the other starts from the
-  native basis stay unperturbed (replays of the first tree solves and the
+  backend's basis (after a decline the basis the declined attempt reached),
+  or from the slack basis when the solver object has none (a freshly
+  loaded model), and the engine answers it; no other simplex stands behind
+  it: a request the engine declines is returned unanswered (section 4.6).
+  No engine state follows a native solve: a native answer is not re-solved
+  by the engine and not checked against it. The cold entry takes the entry
+  perturbation from the slack basis and on root requests; the other starts
+  from the native basis, the one after a decline included, stay unperturbed (replays of the first tree solves and the
   probe copies' first solves end at the native solver's primal point and
   multiplier mass without it, and the perturbation adds pivots). The
   report counts `native_starts` and `slack_starts`. On the 434 set at
@@ -1173,6 +1172,12 @@ and the accessors are those of that tree route; the tally class is `dive`.
   full. The slot serves every route's loads, not only the dive copies': the
   probe copies and the tree's reload after the root hand-over take the root
   LP's table too.
+- **Measured.** An earlier dive route, measured against the tuned HiGHS
+  simplex, gained on 18 general-bilevel instances (total 0.965) but lost
+  clique interdiction 1.17 / 1.08 at campaign scale, because each CLNS LP
+  copy paid a full workspace load that sub-second instances never earned
+  back; the present route shares the LP table of that load (above) and has
+  no campaign measurement of its own.
 
 `BEERS_LP_NODE_DIVE` reports the route per LP copy (section 6); the tally
 row `dive` sums it over the run. The λ-cleanup LPs of a CLNS node carry the
