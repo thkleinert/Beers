@@ -439,7 +439,13 @@ finite bounds and the λ-bound magnitudes.
 The options `bilevel_compl_root_cuts` (default on) and
 `bilevel_compl_node_cuts` (default off) select where the cuts are
 separated; `--cut-mode none|root|node|both` (`-C`) is the shorthand for the
-pair (`solver_options.md`, feature controls).  The parameters
+pair (`solver_options.md`, feature controls).  While pair branching
+uses the face-canonical point (`bilevel_complementarity_branching_point`
+`face`, or `auto` when it chose it on the root LP), the root separates no
+intersection cuts and behaves as with `-C none`
+(`BranchAndBoundData::rootComplementarityCuts`;
+[branching_policies.md](branching_policies.md#7-branching-point-strategies),
+issue #435).  The parameters
 `bilevel_complementarity_cut_limit` and `bilevel_complementarity_cut_frequency`
 stay HiGHS options.
 
@@ -471,7 +477,9 @@ is the extreme case: 83 rounds / 230 cut rows take the root LP from
 In aggregate on this set (sgm wall, shift 1 s, relative to `--cut-mode
 node`, with the node-separation path of that code): `both` 1.084, `root`
 1.031.  Two costs dominate.  `hasViolatedComplementarityPairs()`
-(`BranchAndBoundDataPairs.cpp`) returns true only with the root cut lane on,
+(`BranchAndBoundDataPairs.cpp`) returns true only when the root takes
+complementarity cuts (`rootComplementarityCuts`: the root cut lane on, cuts
+on, no face branching point),
 so only then does a violated pair keep the root separation loop open; on
 LP-LP models the loop allows up to `2*sqrt(#pairs)` rounds, and the lane
 raises the stall limit from 3 to 25.  The bound-stall exit

@@ -39,7 +39,7 @@ export const taps = {
   },
   bilevel_compl_root_cuts: {
     group: "Cuts",
-    what: "Complementarity intersection cuts at the root. The -C flag sets this and the next one together.",
+    what: "Complementarity intersection cuts at the root, skipped while pair branching uses the face-canonical point (the automatic branching point chooses it only on models without integer columns). The -C flag sets this and the next one together.",
   },
   bilevel_compl_node_cuts: { group: "Cuts", what: "Locally valid intersection cuts at tree nodes." },
   bilevel_compl_propagation: {
