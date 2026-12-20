@@ -43,7 +43,7 @@
 #include "util/HighsSplay.h"
 #include "util/HighsUtils.h"
 #include "beers/presolve/PresolveTiming.h"
-#include "beers/presolve/PresolveMembers.h"
+#include "beers/presolve/PresolverInternal.h"
 
 using namespace beers::bnb;
 

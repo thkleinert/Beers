@@ -964,8 +964,8 @@ grouped by subsystem below and follow the same column convention.
 | Variable | Gate | Exercised? | Verdict | Values | Meaning |
 |---|---|---|---|---|---|
 | `BEERS_DEBUG_PRESCAN` | whenever the C6 prescan fires | never set | print-only | switch | Prints the prescan's infeasibility certificate |
-| `BEERS_COMPL_FBBT_ROUNDS` | default path | never set in `runs.db`; **ctest sets `BEERS_COMPL_FBBT_ROUNDS=0`** | no aggregate A/B; `propagation_hardening.md` records that sweeping it did NOT implicate it in the known wrong answers | int, **default 2**; `0` restores one-level certificates | Scratch (C2) FBBT rounds run before the pair rules of each tighten call (`complFbbtRounds` in `Presolver.cpp`) |
-| `BEERS_COMPL_FBBT_LOG` | default path | never set in any of the 157 recorded runs | print-only | switch | Per-fixing evidence log, in ORIGINAL indices, for the complementarity tighten rules (`complFbbtLog` in `Presolver.cpp`) |
+| `BEERS_COMPL_FBBT_ROUNDS` | default path | never set in `runs.db`; **ctest sets `BEERS_COMPL_FBBT_ROUNDS=0`** | no aggregate A/B; `propagation_hardening.md` records that sweeping it did NOT implicate it in the known wrong answers | int, **default 2**; `0` restores one-level certificates | Scratch (C2) FBBT rounds run before the pair rules of each tighten call (`complFbbtRounds` in `PresolveComplTighten.cpp`) |
+| `BEERS_COMPL_FBBT_LOG` | default path | never set in any of the 157 recorded runs | print-only | switch | Per-fixing evidence log, in ORIGINAL indices, for the complementarity tighten rules (`complFbbtLog` in `PresolveComplTighten.cpp`) |
 
 ### Heuristics: greedy, rounding, node budgets (`beers/core/*`, `kkt_heuristics.h` and the drivers)
 

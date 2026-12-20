@@ -56,7 +56,7 @@ struct PhaseAcc {
   int64_t rows = 0, cols = 0, nnz = 0, calls = 0;
 };
 
-// Read once at load time (defined in beers/presolve/PresolveMembers.cpp).
+// Read once at load time (defined in beers/presolve/PresolveComplTighten.cpp).
 extern const bool complTimingEnabled;
 
 struct ComplPresolveTiming {
@@ -188,7 +188,7 @@ struct ComplPresolveTiming {
 };
 
 // One set of counters per thread (defined in
-// beers/presolve/PresolveMembers.cpp).
+// beers/presolve/PresolveComplTighten.cpp).
 extern thread_local ComplPresolveTiming complTiming;
 
 // Time a presolve component into an accumulator (no-op unless

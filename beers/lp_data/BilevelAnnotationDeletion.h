@@ -8,7 +8,7 @@
 /**@file beers/lp_data/BilevelAnnotationDeletion.h
  * @brief The remap of the bilevel annotations through a column or row
  * deletion of the solver object's model (defined in
- * beers/lp_data/SolverBilevelMembers.cpp).
+ * beers/lp_data/HighsBilevel.cpp).
  */
 #ifndef BEERS_LP_DATA_BILEVEL_ANNOTATION_DELETION_H_
 #define BEERS_LP_DATA_BILEVEL_ANNOTATION_DELETION_H_

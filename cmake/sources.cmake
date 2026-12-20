@@ -151,9 +151,9 @@ set(highs_sources
     ../beers/lp_data/EnvironmentCheck.cpp
     ../beers/lp_data/FeatureControlTable.cpp
     ../beers/lp_data/RetiredEnvironment.cpp
-    ../beers/lp_data/SolverBilevelMembers.cpp
+    ../beers/lp_data/HighsBilevel.cpp
     ../beers/lp_data/SolverLogSink.cpp
-    ../beers/lp_data/SolverSimplexMembers.cpp
+    ../beers/lp_data/HighsResolve.cpp
     ../third_party/highs/highs/lp_data/HighsCallback.cpp
     ../third_party/highs/highs/lp_data/HighsDebug.cpp
     ../third_party/highs/highs/lp_data/HighsInfo.cpp
@@ -330,7 +330,6 @@ set(highs_sources
     ../beers/presolve/PostsolveAffineMap.cpp
     ../third_party/highs/highs/presolve/HighsSymmetry.cpp
     ../beers/presolve/Presolver.cpp
-    ../beers/presolve/PresolveMembers.cpp
     ../beers/presolve/PresolveComplTighten.cpp
     ../beers/presolve/PresolveComplRelease.cpp
     ../beers/presolve/PresolveComplProbing.cpp
@@ -609,7 +608,7 @@ set(highs_headers
     ../beers/presolve/Presolver.h
     ../beers/presolve/ComplementarityPresolveCounts.h
     ../beers/presolve/ComplPresolveState.h
-    ../beers/presolve/PresolveMembers.h
+    ../beers/presolve/PresolverInternal.h
     ../third_party/highs/highs/presolve/HPresolveAnalysis.h
     ../third_party/highs/highs/presolve/PresolveComponent.h
     ../third_party/highs/highs/simplex/HApp.h
