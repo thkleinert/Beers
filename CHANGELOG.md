@@ -1369,6 +1369,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   (`run_time0 + time_limit`, less the call's time before the set-up). The
   unreachable LP path of the PADM block's solver-object solve is removed:
   that solve is a MIP block's only (#689).
+- The unit test case `BeersObjectLp-engine-takes-time-limit` covers the
+  time limit of an LP request the engine answers: the engine's limit is the
+  request's, less the time the call spent before the engine's solve (#695).
 
 ### Removed
 
