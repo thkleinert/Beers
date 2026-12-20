@@ -168,6 +168,16 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - Code comments in the Beers sources state what the code does: they cite
   docs and headings that exist, name files, classes and functions that
   exist, and carry no dates, history wording or internal labels.
+- `determinism.md` is consolidated to the present-tense contract and work
+  measures in the order a solve meets them: what repeats at which thread
+  count, on another machine and in another build; how work is counted; one
+  table of the work and wall stops; one home for PADM's work measure; what
+  each constant is calibrated against; the complete list of controls and
+  ctest cases; and one section of known limits. The engine's charge is
+  linked from `beers_lp.md`, the rejected pricing floor lives in
+  `measured_negatives.md`, the PADM probe fraction in `heuristics.md`, and
+  `solver_options.md` no longer says that work budgets reduce a request to
+  one thread.
 - The automatic branching point (`bilevel_complementarity_branching_point`
   `auto`) decides once, on the root LP before the root separation loop, and
   chooses the node point on a model with integer columns (implied-integer

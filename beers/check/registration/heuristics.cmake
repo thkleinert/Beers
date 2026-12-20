@@ -205,14 +205,12 @@ beers_test(
 # budget").  neos-1337307_0_100's node-PADM 1st block refactorizes every
 # few iterations, so update ticks alone miss most of its work.
 #  * work_budget: with BEERS_TICKS_PER_SEC=1e6 the clamp binds inside the
-#    first block solve, at 1x the budget with an incumbent and at the 5x
-#    safety clamp without one (both overshot 17-40x before).
+#    first block solve, at 1x the remaining budget with and without an
+#    incumbent.
 #  * load: at the default rate, two runs, one with every core busy, give
 #    the same node-PADM runs, work and tree, and no run ends on its wall
-#    cap (before, on macOS arm64: the per-call wall cap ended the
-#    INVERT-heavy run, and its work and the run count moved with load).
-#    Linux x86-64 does not reach that solve in these 100 nodes, so there
-#    it is a plain reproducibility check.
+#    cap.  Linux x86-64 does not reach the INVERT-heavy solve in these 100
+#    nodes, so there it is a plain reproducibility check.
 beers_test(NAME beers_node_padm_work_budget
   COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_node_padm_budget.py"
     budget "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}")
