@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+//
 // The readers of model, solution and auxiliary files refuse a number that is
 // not one, with an error naming the line (where the reader counts lines), the
 // section and the offending text, and read every well-formed number as the
@@ -18,7 +23,6 @@
 //   - double option text is a whole number in the same grammar (scientific
 //     notation, inf and infinity accepted; 12e, e12, nan refused); integer
 //     option text refuses an empty value and a lone sign.
-// Available under the MIT License; see LICENSE.
 
 #include <cmath>
 #include <cstdio>
