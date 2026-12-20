@@ -1,16 +1,27 @@
-# ctest beers_install_consumer: install the build tree into a fresh prefix,
-# check that the licence and notice files are installed and that every
-# licence or notice file of the source tree is listed, check that the
-# installed headers are self-contained (check_installed_headers.py), build
+# ctest beers_install_consumer: install the build tree into a fresh prefix
+# and each install component into a prefix of its own, check that the
+# components together hold exactly the files of the full install, that no
+# component is empty and that each component holds the licence and notice
+# files, check that every licence or notice file of the source tree is
+# listed, check that the headers installed by the libs component are
+# self-contained (check_installed_headers.py), build
 # beers/examples/bilevel_user_heuristic.cpp,
 # install_consumer/highs_spellings.cpp, install_consumer/options_header.cpp
-# and install_consumer/bnb_extension.cpp against the install tree through
-# find_package(beers) and run all four.
+# and install_consumer/bnb_extension.cpp against the libs prefix alone
+# through find_package(beers) and run all four.
 #
 # NOTICES is BEERS_INSTALLED_NOTICES of the top-level CMakeLists.txt
-# (<source path>=<installed name> entries) and TEST_ONLY_LICENCES is
+# (<source path>=<installed name> entries), TEST_ONLY_LICENCES is
 # BEERS_TEST_ONLY_LICENCES (licence files of code that only the tests
-# use), both joined with ","; DOC_DIR is CMAKE_INSTALL_DOCDIR.
+# use) and COMPONENTS is BEERS_INSTALL_COMPONENTS, all joined with ",";
+# DOC_DIR is CMAKE_INSTALL_DOCDIR, which must be relative so that each
+# prefix holds its own documentation directory.
+#
+# The component check: a file of the full install that no component
+# installs comes from an install() rule without a COMPONENT (CMake puts it
+# into the component "Unspecified"), and fails the test.  Each component,
+# the libs component with its HiGHS-derived headers as much as the
+# component with an executable or a library, holds every file of NOTICES.
 #
 # The scan of the source tree finds separately named licence and notice
 # files: a file whose name starts with LICENSE, LICENCE, COPYING, NOTICE or
@@ -24,10 +35,11 @@
 #
 # cmake -DBUILD_DIR=... -DSOURCE_DIR=... -DWORK_DIR=... -DPYTHON=...
 #       -DCXX_COMPILER=... -DGENERATOR=... -DINSTANCE=... -DDOC_DIR=...
-#       -DNOTICES=... -DTEST_ONLY_LICENCES=... -P <this file>
+#       -DNOTICES=... -DTEST_ONLY_LICENCES=... -DCOMPONENTS=...
+#       -P <this file>
 
 foreach(_var BUILD_DIR SOURCE_DIR WORK_DIR PYTHON CXX_COMPILER GENERATOR INSTANCE
-             DOC_DIR NOTICES TEST_ONLY_LICENCES)
+             DOC_DIR NOTICES TEST_ONLY_LICENCES COMPONENTS)
   if(NOT DEFINED ${_var})
     message(FATAL_ERROR "check_install_consumer.cmake: ${_var} is not set")
   endif()
@@ -47,44 +59,107 @@ set(_prefix "${WORK_DIR}/prefix")
 set(_consumer "${WORK_DIR}/consumer")
 file(REMOVE_RECURSE "${WORK_DIR}")
 
-_run("install" ${CMAKE_COMMAND} --install "${BUILD_DIR}" --prefix "${_prefix}")
-
-# The licence and notice files: each one of NOTICES is installed into the
-# documentation directory, byte-identical to its source.
 if(DOC_DIR STREQUAL "")
   message(FATAL_ERROR "CMAKE_INSTALL_DOCDIR is empty, so the licence and "
                       "notice files are not installed")
 endif()
 if(IS_ABSOLUTE "${DOC_DIR}")
-  set(_docdir "${DOC_DIR}")
-else()
-  set(_docdir "${_prefix}/${DOC_DIR}")
+  message(FATAL_ERROR "CMAKE_INSTALL_DOCDIR is absolute (${DOC_DIR}), so the "
+                      "install prefixes of the components share one "
+                      "documentation directory outside them")
 endif()
+
+# The files below a prefix (symbolic links included), relative to it.
+function(_installed_files prefix out)
+  file(GLOB_RECURSE _files LIST_DIRECTORIES false RELATIVE "${prefix}"
+       "${prefix}/*")
+  list(SORT _files)
+  set(${out} ${_files} PARENT_SCOPE)
+endfunction()
+
+# The licence and notice files: each one of NOTICES is installed into the
+# documentation directory below prefix, byte-identical to its source.
 string(REPLACE "," ";" _notices "${NOTICES}")
 set(_notice_sources)
-set(_notice_missing)
 foreach(_notice ${_notices})
   string(REPLACE "=" ";" _notice "${_notice}")
   list(GET _notice 0 _notice_source)
-  list(GET _notice 1 _notice_name)
   list(APPEND _notice_sources "${_notice_source}")
-  set(_installed "${_docdir}/${_notice_name}")
-  if(NOT EXISTS "${_installed}")
-    list(APPEND _notice_missing "${_notice_name} (missing)")
-  else()
-    file(SHA256 "${_installed}" _installed_hash)
-    file(SHA256 "${SOURCE_DIR}/${_notice_source}" _source_hash)
-    if(NOT _installed_hash STREQUAL _source_hash)
-      list(APPEND _notice_missing
-           "${_notice_name} (differs from ${_notice_source})")
-    endif()
-  endif()
 endforeach()
-if(_notice_missing)
-  string(REPLACE ";" "\n  " _notice_missing "${_notice_missing}")
-  message(FATAL_ERROR "licence and notice files not installed in "
-                      "${_docdir}:\n  ${_notice_missing}")
+function(_check_notices prefix what)
+  set(_docdir "${prefix}/${DOC_DIR}")
+  set(_notice_missing)
+  foreach(_notice ${_notices})
+    string(REPLACE "=" ";" _notice "${_notice}")
+    list(GET _notice 0 _notice_source)
+    list(GET _notice 1 _notice_name)
+    set(_installed "${_docdir}/${_notice_name}")
+    if(NOT EXISTS "${_installed}")
+      list(APPEND _notice_missing "${_notice_name} (missing)")
+    else()
+      file(SHA256 "${_installed}" _installed_hash)
+      file(SHA256 "${SOURCE_DIR}/${_notice_source}" _source_hash)
+      if(NOT _installed_hash STREQUAL _source_hash)
+        list(APPEND _notice_missing
+             "${_notice_name} (differs from ${_notice_source})")
+      endif()
+    endif()
+  endforeach()
+  if(_notice_missing)
+    string(REPLACE ";" "\n  " _notice_missing "${_notice_missing}")
+    message(FATAL_ERROR "licence and notice files not installed by ${what} "
+                        "in ${_docdir}:\n  ${_notice_missing}")
+  endif()
+endfunction()
+
+_run("install" ${CMAKE_COMMAND} --install "${BUILD_DIR}" --prefix "${_prefix}")
+_check_notices("${_prefix}" "the full install")
+_installed_files("${_prefix}" _full_files)
+
+# The install components: each one installed into a prefix of its own is
+# not empty and holds the licence and notice files; together they hold
+# exactly the files of the full install.
+string(REPLACE "," ";" _components "${COMPONENTS}")
+if(NOT "libs" IN_LIST _components)
+  message(FATAL_ERROR "the install components (${COMPONENTS}) have no libs")
 endif()
+set(_component_files)
+foreach(_component ${_components})
+  set(_component_prefix "${WORK_DIR}/component-${_component}")
+  _run("install of component ${_component}" ${CMAKE_COMMAND}
+       --install "${BUILD_DIR}" --component "${_component}"
+       --prefix "${_component_prefix}")
+  _installed_files("${_component_prefix}" _files)
+  if(NOT _files)
+    message(FATAL_ERROR "the install component ${_component} is empty")
+  endif()
+  _check_notices("${_component_prefix}" "component ${_component}")
+  list(LENGTH _files _count)
+  message("install consumer: component ${_component}: ${_count} files")
+  list(APPEND _component_files ${_files})
+endforeach()
+list(REMOVE_DUPLICATES _component_files)
+set(_in_no_component ${_full_files})
+list(REMOVE_ITEM _in_no_component ${_component_files})
+set(_in_component_only ${_component_files})
+list(REMOVE_ITEM _in_component_only ${_full_files})
+if(_in_no_component)
+  string(REPLACE ";" "\n  " _in_no_component "${_in_no_component}")
+  message(FATAL_ERROR "files of the full install that no install component "
+                      "(${COMPONENTS}) holds; their install() rule names no "
+                      "COMPONENT:\n  ${_in_no_component}")
+endif()
+if(_in_component_only)
+  string(REPLACE ";" "\n  " _in_component_only "${_in_component_only}")
+  message(FATAL_ERROR "files of an install component that the full install "
+                      "lacks:\n  ${_in_component_only}")
+endif()
+list(LENGTH _full_files _full_count)
+list(LENGTH _notices _notice_count)
+message("install consumer: ${_full_count} files in the full install, each in "
+        "a component; ${_notice_count} licence and notice files in every "
+        "component")
+set(_libs_prefix "${WORK_DIR}/component-libs")
 
 # Every licence or notice file of the source tree (the scan described at
 # the top) is one of NOTICES or one of TEST_ONLY_LICENCES: code added with
@@ -132,12 +207,10 @@ if(_unlisted)
                       "by the tests only (BEERS_TEST_ONLY_LICENCES):\n  "
                       "${_unlisted}")
 endif()
-list(LENGTH _notices _notice_count)
-message("install consumer: ${_notice_count} licence and notice files in ${_docdir}")
 
 _run("installed header check" ${PYTHON}
      "${SOURCE_DIR}/beers/check/check_installed_headers.py"
-     --prefix "${_prefix}" --source "${SOURCE_DIR}" --build "${BUILD_DIR}")
+     --prefix "${_libs_prefix}" --source "${SOURCE_DIR}" --build "${BUILD_DIR}")
 message("${_last_output}")
 
 _run("consumer configure" ${CMAKE_COMMAND}
@@ -145,7 +218,7 @@ _run("consumer configure" ${CMAKE_COMMAND}
      -G "${GENERATOR}"
      -DCMAKE_BUILD_TYPE=Release
      "-DCMAKE_CXX_COMPILER=${CXX_COMPILER}"
-     "-DCMAKE_PREFIX_PATH=${_prefix}"
+     "-DCMAKE_PREFIX_PATH=${_libs_prefix}"
      "-DBEERS_EXAMPLE_SOURCE=${SOURCE_DIR}/beers/examples/bilevel_user_heuristic.cpp")
 _run("consumer build" ${CMAKE_COMMAND} --build "${_consumer}")
 
@@ -177,4 +250,4 @@ if(NOT _bnb_extension)
   message(FATAL_ERROR "the consumer build made no bnb_extension")
 endif()
 _run("branch-and-bound extension run" "${_bnb_extension}")
-message("install consumer: built and ran against ${_prefix}")
+message("install consumer: built and ran against ${_libs_prefix}")

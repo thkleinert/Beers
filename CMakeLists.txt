@@ -388,8 +388,15 @@ set(CMAKE_SKIP_BUILD_RPATH FALSE)
 set(CMAKE_BUILD_WITH_INSTALL_RPATH FALSE)
 set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
 
-# In your CMakeLists.txt
-set(CMAKE_INSTALL_DEFAULT_COMPONENT_NAME "cli;libs")
+# The install components: cli holds the beers executable, libs holds
+# libbeers, its headers, the CMake package files and beers.pc, and each of
+# them holds the licence, notice and documentation files.  With a shared
+# libbeers the executable loads it from the libs component (its RUNPATH
+# names ../lib), so cli is installed together with libs.  Every install()
+# rule names its component; ctest beers_install_consumer installs each
+# component into a prefix of its own and fails when a file of the full
+# install is in none of them.
+set(BEERS_INSTALL_COMPONENTS cli libs)
 
 
 include(CheckCXXCompilerFlag)
@@ -493,21 +500,29 @@ set(BEERS_INSTALLED_NOTICES
 set(BEERS_TEST_ONLY_LICENCES
     third_party/highs/extern/catch/LICENCE_1_0.txt)
 
+# Each install component carries the documentation and the licence and
+# notice files, so that every archive of one component has the licences of
+# the code it contains.
 if (NOT CMAKE_INSTALL_DOCDIR STREQUAL "" AND BUILD_CXX)
-  install(FILES
-      README.md
-      AUTHORS
-      CITATION.cff
-      CODE_OF_CONDUCT.md
-      DESTINATION ${CMAKE_INSTALL_DOCDIR})
-  install(FILES third_party/highs/README.md
-      DESTINATION ${CMAKE_INSTALL_DOCDIR} RENAME README_HiGHS.md)
-  foreach(_notice ${BEERS_INSTALLED_NOTICES})
-    string(REPLACE "=" ";" _notice "${_notice}")
-    list(GET _notice 0 _notice_source)
-    list(GET _notice 1 _notice_name)
-    install(FILES ${_notice_source}
-        DESTINATION ${CMAKE_INSTALL_DOCDIR} RENAME ${_notice_name})
+  foreach(_component ${BEERS_INSTALL_COMPONENTS})
+    install(FILES
+        README.md
+        AUTHORS
+        CITATION.cff
+        CODE_OF_CONDUCT.md
+        DESTINATION ${CMAKE_INSTALL_DOCDIR}
+        COMPONENT ${_component})
+    install(FILES third_party/highs/README.md
+        DESTINATION ${CMAKE_INSTALL_DOCDIR} RENAME README_HiGHS.md
+        COMPONENT ${_component})
+    foreach(_notice ${BEERS_INSTALLED_NOTICES})
+      string(REPLACE "=" ";" _notice "${_notice}")
+      list(GET _notice 0 _notice_source)
+      list(GET _notice 1 _notice_name)
+      install(FILES ${_notice_source}
+          DESTINATION ${CMAKE_INSTALL_DOCDIR} RENAME ${_notice_name}
+          COMPONENT ${_component})
+    endforeach()
   endforeach()
 endif()
 
@@ -743,9 +758,18 @@ Beers, a solver for linear bilevel optimization problems: the beers \
 executable and the libbeers library with its headers; libbeers contains \
 a fork of HiGHS 1.15.1")
 
-set(CPACK_COMPONENTS_ALL cli libs)
+set(CPACK_COMPONENTS_ALL ${BEERS_INSTALL_COMPONENTS})
 set(CPACK_COMPONENT_CLI_DISPLAY_NAME "Beers executable")
 set(CPACK_COMPONENT_LIBS_DISPLAY_NAME "Beers library")
+set(CPACK_COMPONENT_CLI_DESCRIPTION
+    "The beers executable with the licence, notice and documentation files")
+set(CPACK_COMPONENT_LIBS_DESCRIPTION "\
+libbeers with its headers, CMake package and pkg-config files, and the \
+licence, notice and documentation files")
+if(BUILD_SHARED_LIBS)
+  # The executable loads the shared libbeers of the libs component.
+  set(CPACK_COMPONENT_CLI_DEPENDS libs)
+endif()
 
 if(NOT CPack_CMake_INCLUDED)
   include(CPack)
