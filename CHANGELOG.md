@@ -114,6 +114,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   hook under a node relaxation other than `default`: no face point is
   recorded, `auto` chooses the node point and the root keeps its
   complementarity cuts (#677).
+- The tests `beers_mas76_50_50_infeasible*` pin the Infeasible verdict on
+  `mas76_50_50`, which follower optimality alone makes infeasible, under
+  both relaxations, with the lower-level presolve off and with every
+  presolve off (#690).
 
 ### Changed
 
