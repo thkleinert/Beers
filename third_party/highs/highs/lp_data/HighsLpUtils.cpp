@@ -12,6 +12,9 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cerrno>
+#include <cstdlib>
+#include <limits>
 #include <locale>
 
 #include "HConfig.h"
@@ -2433,6 +2436,24 @@ bool readSolutionFileKeywordLineOk(std::string& keyword,
   return true;
 }
 
+// Whether text, as a whole, is an integer of HighsInt range: digits with an
+// optional sign
+static bool readSolutionFileIntegerOk(const std::string& text,
+                                      HighsInt& value) {
+  size_t pos = text.size() > 0 && (text[0] == '-' || text[0] == '+') ? 1 : 0;
+  if (pos == text.size() ||
+      text.find_first_not_of("0123456789", pos) != std::string::npos)
+    return false;
+  errno = 0;
+  char* end = nullptr;
+  const long long number = std::strtoll(text.c_str(), &end, 10);
+  if (errno == ERANGE || number < std::numeric_limits<HighsInt>::min() ||
+      number > std::numeric_limits<HighsInt>::max())
+    return false;
+  value = static_cast<HighsInt>(number);
+  return true;
+}
+
 bool readSolutionFileHashKeywordIntLineOk(std::string& hash,
                                           std::string& keyword,
                                           std::string& value_string,
@@ -2452,12 +2473,9 @@ bool readSolutionFileHashKeywordIntLineOk(std::string& hash,
 
   // Read the value
   if (in_file.eof()) return false;
-  // Read as a string, and then check it only contains digits
+  // Read as a string, and then check it is an integer
   in_file >> value_string;
-  if (value_string[std::strspn(value_string.c_str(), "-0123456789")])
-    return false;
-  value = std::stoi(value_string);  // integer value
-  return true;
+  return readSolutionFileIntegerOk(value_string, value);
 }
 
 bool readSolutionFileIdIgnoreLineOk(std::string& id, std::ifstream& in_file) {
@@ -2504,7 +2522,15 @@ bool readSolutionFileIdDoubleIntLineOk(const HighsLogOptions& log_options,
   if (in_file.eof()) return false;
   if (!readSolutionFileValueOk(log_options, id, value, in_file)) return false;
   if (in_file.eof()) return false;
-  in_file >> index;  // double value
+  std::string index_text;
+  in_file >> index_text;
+  if (!readSolutionFileIntegerOk(index_text, index)) {
+    highsLogUser(log_options, HighsLogType::kError,
+                 "readSolutionFile: cannot convert \"%s\" to an index in the "
+                 "line of \"%s\"\n",
+                 index_text.c_str(), id.c_str());
+    return false;
+  }
   return true;
 }
 

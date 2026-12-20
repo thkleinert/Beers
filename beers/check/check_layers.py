@@ -10,7 +10,8 @@ Each failure names its rule in brackets.
                block third_party/highs; the files of UNITS are units of
                their own apart from their directory), or is one of
                KNOWN_EXCEPTIONS, listed one by one, or is beers/data's
-               include of the one vendored header of DATA_VENDORED.  An
+               or beers/app's include of the one vendored header of
+               DATA_VENDORED.  An
                include inside one directory is always allowed.  Between the layers of LAYERS
                the table follows the layer order; inside the kernel, whose
                directories include each other both ways, the table itself
@@ -305,8 +306,9 @@ time.h uchar.h wchar.h wctype.h
 # System headers beyond the standard library, per rule.
 LP_SYSTEM = {"emmintrin.h"}
 UTIL_SYSTEM = {"sys/resource.h", "sys/stat.h", "unistd.h"}
-# The one vendored header beers/data includes: the auxiliary file's numbers
-# are read in the classic locale.
+# The one vendored header beers/data and beers/app include: the auxiliary
+# file's numbers and the command line's numbers are read in the classic
+# locale, in the readers' number grammar.
 DATA_VENDORED = {VENDORED + "/highs/util/ClassicLocale.h"}
 UTIL_VENDORED = {VENDORED + "/highs/util/HighsInt.h",
                  VENDORED + "/highs/lp_data/HConst.h",
@@ -485,7 +487,7 @@ def check(files, roots):
                 continue
             if src is None or dst is None or dst == src:
                 continue
-            if src == "beers/data" and target in DATA_VENDORED:
+            if src in ("beers/data", "beers/app") and target in DATA_VENDORED:
                 continue
             if dst not in ALLOWED.get(src, ()):
                 errors.append(f"[edge] {where}: {src} -> {dst} is not an "

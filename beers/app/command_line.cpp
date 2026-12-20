@@ -11,6 +11,7 @@
 #include <iostream>
 #include <getopt.h>
 #include <cstdlib>
+#include <cstring>
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -19,6 +20,8 @@
 
 #include <beers/lp_data/FeatureControlTable.h>
 #include <beers/util/log_layout.hpp>
+
+#include "util/ClassicLocale.h"
 
 #include "presets.h"
 #include "run_steps.h"
@@ -205,10 +208,11 @@ parse_arguments(int argc, char** argv, RunSettings& run)
       }
     return (int)v;
   };
+  // a double: the whole text a decimal number, inf or infinity
+  // (util/ClassicLocale.h); the flag checks its range
   auto parse_double = [&usage_string](const char* s, const char* what) {
-    char* end = nullptr;
-    const double v = std::strtod(s, &end);
-    if (end == s || *end != '\0')
+    double v = 0;
+    if (!classicStrictNumber(s, std::strlen(s), kClassicNumberInfinity, v))
       {
         std::cerr << "Invalid " << what << ": '" << s << "'\n"
                   << usage_string << std::endl;
