@@ -1391,6 +1391,15 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- `standalone_split.py names` settles a token row of a branch when the
+  same row (old name, new name and flags) is applied on develop and the
+  merge with develop is still open (two branches carrying one rename),
+  where it refused a line of the branch spelling the old name; a branch
+  merging another branch that holds the same row stays checked;
+  the self-test's git configuration also colours the file names of `git
+  grep -l`, and an expectation covers a branch row outside a merge where
+  develop does not have the new name.
+
 - The readers and writers of model, solution and auxiliary files read and
   print numbers in the classic "C" locale whatever locale the program sets:
   under a comma-decimal C locale (`de_DE.UTF-8`) the MPS readers read a
