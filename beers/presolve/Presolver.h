@@ -670,8 +670,8 @@ class Presolver {
   // an untransformed primal one, and the C5 redundant-pair release in
   // complRedundancyRelease, issue #417).  The reductions valid for every feasible
   // point and the lock-based fixing of untransformed primal columns stay.
-  // Lifting for probing (mip_lifting_for_probing >= 0, off by default) is
-  // neither switched off nor covered.  Proof, under the assumptions stated
+  // Lifting for probing is not covered; it never runs
+  // (mip_lifting_for_probing stays at -1).  Proof, under the assumptions stated
   // there: docs/sd_capacity_bound.md, "The capacity cut composed with HiGHS
   // reductions".
   bool capacityGuard() const;

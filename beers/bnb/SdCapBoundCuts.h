@@ -18,7 +18,7 @@
  * docs/sd_capacity_bound.md). The follower dual's flow structure gives a
  * sharper, phi-aware bound:
  *
- *     h_v <= 1 + phi(y) * max( outdeg(v) / Lambda, 1 )
+ *     h_v <= w_v + phi(y) * max( outdeg(v) / Lambda, 1 )
  *
  * Substituting an incumbent objective Z for phi(y) makes it
  * OPTIMALITY-valid: it holds at every y with phi(y) <= Z, in particular at

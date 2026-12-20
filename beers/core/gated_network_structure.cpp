@@ -196,7 +196,7 @@ detect(const Highs& model, const InstanceData& data)
             // lb > 0, a positive weight or a further LL row (one that can
             // force it up, e.g. through a leader column) can take budget
             // units away from the gates at a follower optimum, and the cut
-            // then removes bilevel-feasible points (issue #181; ctests
+            // then removes bilevel-feasible points (ctests
             // beers_synth_gatebud_*).  Under the three conditions, setting
             // c = 0 in any follower point keeps it feasible (c sits in no
             // other LL row, and lowering it only frees budget) and does

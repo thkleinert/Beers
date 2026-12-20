@@ -144,7 +144,7 @@ synth_nolink                 lp-lp          -1.0
 synth_gatemix                lp-lp           2.0
 
 # Gated network where the exact SD row, the reachability and closed-form dual
-# bounds, the C1.d pins and the lazy capacity cuts all fire (#182).  Optimum by
+# bounds, the C1.d pins and the lazy capacity cuts all fire.  Optimum by
 # brute force: every binary leader point within the leader budget, follower LP
 # solved exactly; leader objective = follower value (zero-sum).
 synth_sdjoint                lp-lp           0.5
