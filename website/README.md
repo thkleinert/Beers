@@ -68,15 +68,19 @@ pick this repository, then:
 | Root directory | `website` |
 | Build command | `npm run build` |
 | Build output directory | `dist` |
-| Build watch paths, include | `website/*`, `beers/docs/*`, `CHANGELOG.md`, `beers/app/presets.cpp` |
+| Build watch paths, include | `website/*`, `beers/docs/solver_options.md`, `beers/app/presets.cpp`, `beers/app/command_line.cpp`, `beers/app/run_steps.h` |
 | Environment variable (production and preview) | `NODE_VERSION` = an exact version ≥ 22.23.4, e.g. `22.23.5` |
 
 `.node-version` says only `22`; without `NODE_VERSION` the build image may pick an
 older 22.x than `package.json` allows.
 
-The build reads `beers/docs/` and `CHANGELOG.md` from outside the root directory; Cloudflare checks
-out the whole repository, so this works. The watch paths keep solver-only commits
-from triggering site builds. Every other branch gets a preview URL.
+The build reads `beers/docs/solver_options.md`, three files of `beers/app/` and `CHANGELOG.md` from
+outside the root directory; Cloudflare checks out the whole repository, so this works. The watch
+paths are the files the build reads, so a commit that changes none of them triggers no site build.
+`CHANGELOG.md` is left out on purpose: every pull request adds a line under `Unreleased`, which the
+site does not show, and a release also changes files under `website/`
+([RELEASING.md](../RELEASING.md)), so the released section still reaches the site. Every other
+branch gets a preview URL when it changes a watched file.
 
 To keep the site private until the paper is submitted, put
 a self-hosted *Zero Trust → Access → Applications* app in front of both
