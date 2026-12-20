@@ -980,161 +980,125 @@ evaluates its direction conditions in floating point. The table was
 assembled by reading the code paths that write bounds, cuts or prunes on
 pair models; its completeness is part of (A5).
 
-## The parallel tree next to the capacity cut (#434)
+## The parallel tree next to the capacity cut
 
-At `-j >= 2` the tree search runs several
-workers (`beers/bnb/TreeSearchDriver.cpp`,
-`beers/bnb/AsyncTreeSearch.cpp`): the asynchronous loop on a model with
-complementarity pairs, which includes every model with capacity links, and
-upstream's barrier loop on a model whose presolve (at the root or at a
-restart) left no pair. This section proves that the Theorem above holds for
-both loops, under the same assumptions
-(A1)-(A5), and lists every channel through which workers exchange state.
+At `-j >= 2` the tree search runs several workers
+(`beers/bnb/TreeSearchDriver.cpp`, `beers/bnb/AsyncTreeSearch.cpp`): the
+asynchronous loop on a model with complementarity pairs, which includes
+every model with capacity links, and the barrier loop on a model whose
+presolve left no pair. The Theorem holds for both loops under the same
+assumptions (A1)-(A5); this section lists every channel through which
+workers exchange state.
 
 ### What the proof quantifies over
 
-The question for a parallel search is whether facts that different workers
-derive can be merged. If the argument chose one representative optimum per
-derivation, worker A could keep representative `R1` and worker B
-representative `R2`, and a fact of A could remove `R2` while a fact of B
-removes `R1`. The argument above does not work that way. It fixes, for a
-search round, the set `W` of tracked points: every point of every `Q(p)`,
-`p` in `Opt`, that satisfies what is in force at the start of the round.
-Lemma 2 shows that no restriction of the round removes ANY point of `W`
-(while the limit is above the optimum): each tree-side restriction is
-valid for every point of the system it reads, or cutoff-based, or a
-capacity cut, which holds on every `Q(p)` by (C3). None of them selects a
-representative. A choice between optima happens in one place only, the
-class (P) restrictions of a presolve (Lemma 1), and there the choice is
-absorbed by property (E), which again speaks of every `p` that still has a
-point above it, not of a chosen one.
+If the argument chose one representative optimum per derivation, worker A
+could keep representative `R1` and worker B `R2`, and a fact of A could
+remove `R2` while a fact of B removes `R1`. The argument does not work that
+way. It fixes, per round, the set `W` of every point of every `Q(p)` that
+satisfies what is in force at the start of the round, and Lemma 2 shows
+that no tree-side restriction removes any point of `W` (each is valid for
+every point of the system it reads, cutoff-based, or a capacity cut, which
+holds on every `Q(p)` by (C3)). A choice between optima happens only in the
+(P) restrictions of a presolve, where property (E) absorbs it, again for
+every `p` that still has a point above it. So the tree side is universal:
+restrictions that each preserve every point of `W` preserve it together,
+in any order and from any thread. Merging is sound once four things hold:
 
-So the tree side is universal: each restriction preserves every point of
-`W`, and a family of restrictions that each preserve every point of `W`
-preserves every point of `W` together, in whatever order and from whatever
-thread they come. Merging is sound as soon as four things hold, which the
-rest of this section shows:
-
-* **(P0)** the master domain, the master cut and conflict pools, the
-  clique table, the implications and mipdata's limits are written only
-  while every worker is parked or joined (at a pause, between barrier
-  rounds, before the workers exist and after they are joined); the
-  workers read them without a lock between pauses (node-cut
-  globalization reads the master domain, `ComplementarityCuts::separateLpSolution`;
-  clique separation reads it, `HighsCliqueTable::separateCliques`; a worker's
-  domain propagates over the master pools registered with it; objective
-  propagation reads mipdata's limit), and those reads are sound only
-  because nothing writes these structures meanwhile. A main-thread write
-  between pauses would break (P1) silently; a temporary node LP without a
-  worker would be such a write (below);
+* **(P0)** the master domain, the master cut and conflict pools, the clique
+  table, the implications and mipdata's limits are written only while every
+  worker is parked or joined (at a pause, between barrier rounds, before
+  the workers exist, after they are joined). The workers read them without
+  a lock between pauses (node-cut globalization reads the master domain,
+  `ComplementarityCuts::separateLpSolution`; clique separation,
+  `HighsCliqueTable::separateCliques`; a worker's domain propagates over the
+  master pools registered with it; objective propagation reads mipdata's
+  limit), which is sound only because nothing writes them meanwhile;
 * **(P1)** every fact a worker publishes (into its copy of the global
-  domain, its cut pool, its conflict pool, the lock-free limits, its
-  solution buffer) is of one of the kinds of Lemma 2 and was derived from
-  inputs that every point of `W` satisfies;
-* **(P2)** every presolve, and every other existence-based reduction, runs
+  domain, its pools, the lock-free limits, its solution buffer) is of a
+  kind of Lemma 2 and derived from inputs every point of `W` satisfies;
+* **(P2)** every presolve and every other existence-based reduction runs
   on the main thread with no worker running;
 * **(P3)** every limit a worker prunes against is the objective of a point
-  of `M` that the serial acceptance records (or beats) by the end of the
+  of `M` that the serial acceptance records, or beats, by the end of the
   search.
 
 ### (P2): existence-based reductions never run beside the workers
 
 Workers run no presolve of the main MIP. The root presolve runs before any
-worker exists. A restart is decided either at a pause of the asynchronous
-loop (the workers are parked; a confirmed restart sets the stop flag before
-they are released, so they leave their loops without another plunge, and
-`tg.taskWait()` joins them before `performRestart`) or between two rounds of
-the barrier loop (after the round's `taskWait`). The restart presolve and
-`runSetup` therefore run on the main thread alone, and the capacity-cut
-guard (`Presolver::capacityGuard`, the symmetry gate in `runSetup`) acts
-there exactly as at `-j 1`. The next driver's constructor destroys the old
-workers (`destroyOldWorkers`) and builds new ones from the restarted model.
-Symmetry detection being off, no worker holds orbits. A worker's sub-MIPs
-(RENS, RINS) run their own presolve
-with the guard off, as at `-j 1`; they return only solutions ("Sub-MIPs"
-above). The C5 release and the other guarded rules therefore never act on
-the main model while workers run (inside a sub-MIP they act on the
-sub-MIP's own model, which reaches the search only through its solutions),
-and no existence-based tree-side restriction exists on this class (the
-inventory of "The pair features next to the capacity cut (#417)" lists none besides
-C5, which is off here).
+worker exists. A restart is decided at a pause of the asynchronous loop
+(the workers are parked; a confirmed restart sets the stop flag before they
+are released, and `tg.taskWait()` joins them before `performRestart`) or
+between two rounds of the barrier loop. The restart presolve and
+`runSetup` therefore run on the main thread alone, with the guard acting as
+at `-j 1`; the next driver destroys the old workers (`destroyOldWorkers`)
+and builds new ones. Symmetry detection being off, no worker holds orbits.
+A worker's sub-MIPs presolve their own model with the guard off and return
+only solutions ([Sub-MIPs](#sub-mips)). No existence-based tree-side
+restriction exists on this class (the pair inventory lists none besides
+C5, which is off).
 
 ### (P3): the limits of the workers
 
 A worker prunes against the minimum of its own limit copy and the lock-free
-limits `async_limits_.upper_` / `async_limits_.optimality_` (asynchronous loop;
-`NodeSearch::getUpperLimit`, read once per node evaluation), or against its
+limits `async_limits_.upper_` / `async_limits_.optimality_` (asynchronous
+loop; `NodeSearch::getUpperLimit`, read once per node evaluation), or its
 own copy alone (barrier loop). A few steps read mipdata's limit instead
-(objective propagation in `VariableDomain`, the complementarity reduced-cost
-tightening); mipdata's limit is that of an accepted incumbent, written only
-at syncs, so it is a value of the same kind and never below the worker's.
-These values change in three ways.
+(objective propagation, the complementarity reduced-cost tightening); that
+limit belongs to an accepted incumbent, written only at syncs, so it is of
+the same kind and never below the worker's. The values change in three
+ways:
 
 1. `TreeWorker::lowerLimits` lowers the worker's copies, and in the
    asynchronous loop CAS-mins the lock-free limits, only for a point that
    passes `complementarityFeasible` on the presolved vector and
-   `solutionFeasible` on the postsolved vector in the original space (the
-   KKT model `M`). These are the two tests the serial acceptance
-   (`BranchAndBoundData::addIncumbent`) applies first, with the same
-   postsolve map; under (A1) a point that passes them is a point of `M`,
-   so its objective is at least the optimum by (C1), and the serial
-   acceptance takes it unless its upper bound is already at or below the
-   point's objective. (The serial gate compares the point's objective in
-   the presolved model with its upper bound before it transforms the
-   point, while the worker sets its limit from the objective recomputed
-   in the original space; the two values agree up to roundoff, which lies
-   inside the feasibility tolerance that the Theorem already allows.) The point itself is buffered (`solutions_`) whenever
-   it improves the worker's bound. With candidate one-opt, the moved point
-   lowers the limits and the point as given is buffered; the serial
-   acceptance rebuilds the same moved point from it (the step depends on the
-   point and the model only, and its gate passes whenever the serial upper
-   bound is above the moved objective), so again the serial upper bound
-   ends at or below the value that set the limit.
+   `solutionFeasible` on the postsolved vector in the original space: the
+   two tests the serial acceptance (`BranchAndBoundData::addIncumbent`)
+   applies first, with the same postsolve map. Under (A1) such a point is a
+   point of `M`, its objective is at least the optimum by (C1), and the
+   serial acceptance takes it unless its upper bound is already at or below
+   it. (The serial gate compares the presolved objective before it
+   transforms the point; the worker uses the objective recomputed in the
+   original space; they agree up to roundoff inside the feasibility
+   tolerance.) The point is buffered (`solutions_`) whenever it improves
+   the worker's bound. With candidate one-opt, the moved point lowers the
+   limits and the point as given is buffered; the serial acceptance
+   rebuilds the same moved point (the step depends on the point and the
+   model only).
 2. The serial acceptance at a sync writes mipdata's limits and every worker
    copy, and `rebaseWorkerLimits` sets the lock-free limits from them.
 3. A restart sets the lock-free limits to `+inf` and switches them off
    (`TreeSearchDriver::performRestart`) before the restart presolve; the
    next driver re-bases them.
 
-The buffered solutions are synced at every pause and every barrier round,
-after the asynchronous loop ends (also before a restart), and once more at
-the end of `run`. Hence (P3): every limit value `L` that any thread uses is
-`computeNewUpperLimit` of the objective `U` of a point of `M`, and the final
-incumbent has objective at most `U`.
-
-Timing follows from (P3). A cutoff-based fact that a worker derives under
-`L` removes only points with objective at or above `L` (for the reduced-cost
-and dual-proof steps: only points whose objective would exceed the limit).
-If `L` is above the optimum, the points of `W`, which have the optimal
-objective (C1), survive it, whatever another worker's limit is at that
-moment; a later rise of a worker's copy (a rebase) does not invalidate
-it, because the fact never depended on the limit staying low. If `L` is at
-or below the optimum, the point that set it is within the tolerances of the
-optimum and is recorded by the end of the search: the case "once the limit is at or below the optimum, the incumbent
-is already within the tolerances" of the Theorem, with "already" replaced by
-"by the end of the search".
+The buffered solutions are synced at every pause and barrier round, after
+the asynchronous loop ends, and at the end of `run`. Hence every limit `L`
+any thread uses is `computeNewUpperLimit` of the objective `U` of a point
+of `M`, and the final incumbent has objective at most `U`. A cutoff-based
+fact derived under `L` removes only points with objective at or above `L`;
+if `L` is above the optimum, the points of `W` survive it whatever another
+worker's limit is, and a later rebase upward does not invalidate it. If
+`L` is at or below the optimum, the point that set it is within the
+tolerances of the optimum and is recorded by the end of the search.
 
 ### (P1): the channels
 
-Each worker `i` owns a copy `G_i` of the global domain (`mipdata_->domains`),
-a cut pool and a conflict pool attached to `G_i`, a pseudocost object, an LP
-copy and its node relaxation, a live node queue and, in the asynchronous
-loop, a public node queue. Worker 0 is the main thread; once the tree goes
-parallel it works on its own copy too (`constructAdditionalWorkerData`), so
-the master domain changes only at syncs. The table lists every channel
-found, from a read of `TreeSearchDriver.cpp`, `TreeWorker.cpp`,
-`NodeSearch.cpp`, `CutSeparation.cpp`, `LpRelaxation.cpp`,
-`VariableDomain.cpp`, `HighsCliqueTable.cpp`, `HighsImplications.cpp`,
-`HighsPrimalHeuristics.cpp`, `HighsCutPool.cpp`, `HighsConflictPool.cpp`,
-`NodeQueue.cpp`, `ComplementarityCuts.cpp`,
-`SdCapBoundCuts.cpp`, `RootPrimal.cpp`, `BranchAndBoundDataProbe.cpp` and the
-node relaxation (`beers/node`). Line numbers are those of commit
-`66b6b62ffb`.
+Each worker `i` owns a copy `G_i` of the global domain
+(`mipdata_->domains`), a cut pool and a conflict pool attached to `G_i`, a
+pseudocost object, an LP copy and its node relaxation, a live node queue
+and, in the asynchronous loop, a public node queue. Worker 0 is the main
+thread; once the tree goes parallel it works on its own copy too
+(`constructAdditionalWorkerData`), so the master domain changes only at
+syncs. The channels, from a read of the tree driver, the worker, node
+search, cut separation, the LP relaxation, the domain, the clique table,
+the implications, the heuristics, both pools, the node queue, the
+complementarity and capacity separators, the root primal and probe code,
+and the node relaxation (`beers/node`):
 
 | channel | where | what moves, in which column space | removes points? | verdict |
 |---|---|---|---|---|
 | worker global-domain changes up | `TreeSearchDriver::syncGlobalDomain`, at each pause and after each barrier round | the change stack of `G_i` (column bounds, and row bounds that complementarity propagation pushes as `isRow` entries), presolved space of the current model; only tightenings are applied to the master | yes | **proven**: `G_i` changes only by propagation of `G_i` (over its rows, the worker and master cut and conflict pools, cliques and implications; `pruneNode`, conflict analysis) and by the master's changes pushed down; by induction each entry holds at every point of `W` (Lemma 2), so their union does |
-| master domain down | `resetGlobalDomain` / `doResetWorkerDomain` (`:323-370`) | the master's change stack replayed into every `G_i`, workers parked or joined | yes | **proven**: copies of facts that hold on `W` |
+| master domain down | `resetGlobalDomain` / `doResetWorkerDomain` | the master's change stack replayed into every `G_i`, workers parked or joined | yes | **proven**: copies of facts that hold on `W` |
 | cut pools | `TreeSearchDriver::syncPools`, `HighsCutPool::syncCutPool` | worker cuts that entered an LP, added to the master pool with propagation and clique extraction on | yes | **proven**: every cut a worker pools is global by construction (the generic separators generate every cut from an aggregation with slacks that `HighsTransformedLp` substitutes through global bounds, `slackLower`/`slackUpper`; their reads of the LP's node-local row bounds only choose the aggregation, see the mod-k item below; complementarity and bound-product cuts are globalized against the master domain; conflict cuts from dual proofs are refused when the LP's row bounds differ from `G_i`'s, `rowBoundsLocallyModified`); capacity cuts hold on every `Q(p)` by (C3), see the next row. Propagation and clique extraction from a valid cut are valid for every point that satisfies it |
 | capacity cuts in a worker | `SdCapBoundCuts::separateLpSolution` | rows `u - h + m y >= 0` over the remapped link columns, `m` from `Z` = the worker's `upper_bound` | yes | **proven**: the worker's `upper_bound` is set only by (P3) item 1 (a point of `M`) or by a rebase from mipdata (an accepted point), so `Z >= phi*` and (C3) holds; the per-worker caches (`last_Z_`, `emitted_M_`) only suppress emissions; links are remapped only at a restart, on the main thread |
 | conflict pools | `syncPools`, `HighsConflictPool::syncConflictPool` | conflicts | yes | **proven**: conflict analysis returns early on pair models (`VariableDomain::conflictAnalysis`, both overloads, and `VariableDomain::conflictAnalyzeReconvergence`), so in the asynchronous loop the pools stay empty; in the barrier loop the model has no pairs, hence no row pins, and a conflict is valid for every point of the system read, or cutoff-based |
@@ -1147,7 +1111,7 @@ node relaxation (`beers/node`). Line numbers are those of commit
 | lambda probe pins, dual clean-up, pair branching, node complementarity cuts | per-worker objects (`LambdaProbe.cpp`, `LambdaCleanup.cpp`, `ComplementarityBranching.cpp`) | local domain, subtree prunes | yes (subtree) | **proven**: local only, as at `-j 1`; no pin is stored globally |
 | primal heuristics in a worker (randomized rounding, RENS, RINS, dives) | `TreeSearchDriver::runHeuristics`, `HighsPrimalHeuristics` | solutions to the worker's buffer; dual-proof conflict cuts of dives to the worker's cut pool | prunes via limits | **proven**: solutions under (P3); proof cuts against `G_i` under the worker's limit (cutoff-based); a sub-MIP copies the clique table, implications and pseudocosts in (`const`) and writes back none of them |
 | node-heuristic hook (node PADM, user `kNode` heuristics) | deferred node points, replayed at the pause (`runDeferredNodeQueries`) | points to the serial acceptance | prunes via limits | **proven**: runs on the main thread with the lock off, as at `-j 1` |
-| restart vote, incumbent restart check | worker 0's vote, the pause (`incumbentCutoffDecides`) | a restart decision; the check's probe decisions into the master domain | yes | **proven**: a restart decision removes no point by itself, and the restart runs as at `-j 1` (P2); the probe decisions are cutoff-based ("root complementarity probe" in the table of "The pair features next to the capacity cut (#417)") and are applied on the main thread with the workers parked |
+| restart vote, incumbent restart check | worker 0's vote, the pause (`incumbentCutoffDecides`) | a restart decision; the check's probe decisions into the master domain | yes | **proven**: a restart decision removes no point by itself, and the restart runs as at `-j 1` (P2); the probe decisions are cutoff-based (the root probe row of [the pair features](#the-pair-features-next-to-the-capacity-cut)) and are applied on the main thread with the workers parked |
 | statistics and steering state | pseudocosts (`syncGlobalPseudoCost`), node, leaf and LP counters, `pruned_treeweight` (under `stats_mx`), the cut-use and globalization phases, the branching-point decision (atomics, a mutex), the node-relaxation counters (`node_recoveries_` and its neighbours are `std::atomic`, `beers/bnb/MipCounters.h`), the parallel capacity-cut counts of the `[async-tree]` line (atomics) | numbers | no | **proven**: they choose what to branch on, which heuristics to run and when to restart, never which points to remove; several counters are read without the lock (`checkLocalLimits`), which affects only those choices |
 | warm-start tag of a stolen node | `NodeSearch::installNode` (the node's `LpStartTag`), `BeersLpRoutes::BeersLpRoute::startSerial` | the donor's start tags and a liveness holder into the donor's start store; the recipient matches a tag by payload kind and engine generation, not by store, so a foreign tag can select one of the recipient's own kept starts | no | **proven**: it chooses the starting basis of the node LP only; the LP is solved to its own status whatever the start (the holder is an atomic `shared_ptr` count, `BeersLpStartStore::keep`) |
 | dual bound | `updateLowerBound` at pauses and rounds: the minimum over the public queues, the global queue and the bounds of stacks abandoned at a limit; `unsolved_node_lb_` | the reported dual bound | ends the search at the gap tolerance | **proven**: a node's lower bound is valid for every point of `W` in it, and at a pause every worker is parked with its nodes drained into its public queue |
@@ -1159,42 +1123,31 @@ Two points need care; neither is specific to the capacity cut.
 
 * **Temporary node LPs carry a worker.** The fallback LP of an
   all-integer-fixed node (`NodeSearch::branch`) and the recovery LP
-  (`recoverWithJointRelaxation`) carry the search's worker, like every other
-  worker LP; a point they find goes to the worker's buffer. Built without a
-  worker, under the parallel lock such an LP would send the point to the
-  serial `addIncumbent` from a worker thread, which writes the master
-  domain, the incumbent and the node queue while the other workers run (a
-  data race on the master state, outside every argument above). The routes
-  are rare (the recovery LP serves node relaxations other than the default
-  only).
-* **Mod-k cuts from node-local row pins: checked, not a gap.** The mod-k separator reads the LP's own row bounds, which carry
-  the node-local pins of row-active branching, and for a row pair whose
-  presolved row is one-sided at its lower side the pin would become the
-  `<=` side of its mod-k system. That system only chooses the weights
-  `w`. The cut itself is generated from the homogeneous aggregation
-  `sum_i w_i (a_i x - s_i) = 0` with right-hand side 0
-  (`HighsModkSeparator.cpp`, `foundCut`: `rhs = 0.0` before each
-  `generateCut`), and `HighsTransformedLp` substitutes each slack `s_i`
-  through its global bounds (`slackLower` / `slackUpper`) and each column
-  through global bounds, so the cut holds at every point of the model's
-  rows and global bounds whatever the pins are; a pin can only make mod-k
-  try a combination whose cut then turns out not violated. A census with
-  a temporary counter (`-j 1`, all 72 gated networks in both relaxations
-  and 30 further interdiction instances in both, 15 of which get the exact
-  rows under `-r mip-lp`; on these 159 runs with the exact rows 45 850
-  mod-k system rows over 22 168 separation calls and 2 409 mod-k cuts)
-  found no system row whose side differed from the global one: all
-  160 locally modified rows had a raised lower bound on a `<=` row (an
-  upper-side pin), whose `<=` side is the global one, and no lower-side
-  pin occurred. So no mod-k cut was even built from a pinned side, and the
-  argument above, not the census, is what rules out a leak.
+  (`recoverWithJointRelaxation`) carry the search's worker, like every
+  other worker LP, and a point they find goes to the worker's buffer.
+  Without a worker, under the parallel lock such an LP would send the
+  point to the serial `addIncumbent` from a worker thread, which writes
+  the master domain, the incumbent and the node queue while the other
+  workers run: a data race outside every argument here.
+* **Mod-k cuts from node-local row pins: not a gap.** The mod-k separator
+  reads the LP's own row bounds, which carry the node-local pins of
+  row-active branching, and for a row pair one-sided at its lower side a
+  pin would become the `<=` side of its mod-k system. That system only
+  chooses the weights `w`; the cut is generated from the homogeneous
+  aggregation with right-hand side 0 (`HighsModkSeparator.cpp`,
+  `foundCut`: `rhs = 0.0` before each `generateCut`) through
+  `HighsTransformedLp`'s global slack and column bounds, so it holds at
+  every point of the model's rows and global bounds whatever the pins
+  are. A census over the gated networks and further interdiction
+  instances found no system row whose side differed from the global one;
+  the argument, not the census, rules a leak out.
 
 ### Separators and propagators on `sd_exact_rows` models
 
-Every component below runs on a model with the exact rows, at `-j 1` and in
-every worker. The question for each is whether a GLOBAL cut or fact can
+Every component below runs on a model with the exact rows, at `-j 1` and
+in every worker. The question for each is whether a global cut or fact can
 depend on a node-local bound (a branching bound, a row pin pushed into the
-LP by `flushDomain`, a local propagation result). Line numbers as above.
+LP by `flushDomain`, a local propagation result).
 
 | component | where | node-local input | global output | why the output is global |
 |---|---|---|---|---|
@@ -1262,54 +1215,6 @@ asynchronous loop (one worker, until the frontier gate opens) is the serial
 round loop. Hence the Theorem, and with it the solver's usual guarantee,
 holds at every thread count.
 
-### Evidence for the parallel tree
-
-Evidence, not proof. Binary of commit `66b6b62ffb` (Release), copied with its library into its own directory and run with
-`LD_LIBRARY_PATH` on it. All 72 instances of BOBILib
-network-interdiction/inter-fire (36 `tree-*`, 36 `rndgraph-*`), `-r lp-lp`
-and `-r mip-lp` (`BEERS_ALLOW_MIP_LP=1`), `-t 300 -V` (the verbose log
-carries the `[async-tree]` line). `-j 1` runs three at a time, each on one
-CPU; `-j 4` runs one at a time on four CPUs, on a 48-core machine.
-
-| arm | runs | asynchronous tree ran | capacity cuts separated | both | Optimal | objective equal to `-j 1` |
-|---|---|---|---|---|---|---|
-| `-j 1`, seed 0, all 72 | 144 | 0 | 70 | 0 | 144 | reference |
-| `-j 4`, seed 0, all 72 | 144 | 36 | 70 | 32 | 144 | 144 |
-| `-j 4`, seeds 1-4, 12 instances | 96 | 86 | 80 | 74 | 96 | 96 |
-| `-j 4`, gate forced open, seed 0, all 72 | 144 | 88 | 70 | 64 | 144 | 144 |
-| `-j 4`, gate forced open, seeds 1-3, 12 instances | 72 | 71 | 59 | 59 | 71 | 71 |
-
-The twelve instances are the nine `rndgraph-*` with the largest `-j 1`
-trees (1 400 to 6 200 nodes) and the three largest `tree-*` trees. Most
-trees of this family are small: at `-j 4` the frontier gate (8 open nodes
-per thread) opens on 18 of the 72 instances per relaxation, so the
-default arm alone exercises the asynchronous tree on a quarter of the
-family. The "gate forced open" arms use a test-only build that sets the
-gate to 2 open nodes (an environment override of `async_min_open` in
-`TreeSearchDriver::run`, not committed), so the workers start as soon as
-the tree has two open nodes; the asynchronous tree then runs wherever the
-root does not close the tree. The capacity-cut counts are the solving
-report's `SD capacity bound` row (cuts separated over all workers).
-
-Every one of the 599 runs that finished reports the `-j 1` optimum; no
-run ends at a limit. One run of the 600 aborted: `tree-50_1-5-5_007`, `lp-lp`, seed 3
-with the gate forced open, at the root, before the tree started (glibc
-heap-corruption abort, issue #445); 60 reruns of the same command ran
-clean. This is a crash at the root, not a wrong answer.
-
-ctest `beers_sd_capbound_async_j2_rndgraph50_012_{lplp,miplp}` runs
-`rndgraph-50_1-3-3_012` at `-j 2` in both relaxations against its optimum
-69/7 and requires the capacity-cut guard and the `[async-tree] workers=2`
-line with positive counts `capcuts-parallel` (capacity cuts added under
-the parallel lock) and `capcuts-side-workers` (those added by a worker
-other than worker 0, the main thread): a worker separated a capacity cut
-with its own incumbent bound, the step of the row "capacity cuts in a
-worker" (47 of 94 at seeds 0-4; each worker's separator emits every link
-once at its first separation with an incumbent). The gate opens in the
-deterministic serial pre-phase, so the asynchronous tree runs on every
-run. The control `beers_sd_capbound_async_j2_rndgraph50_012_capoff`
-(`bilevel_sd_capacity_bounds=off`) requires both counts to be 0 and the
-guard line to be absent, so the counts are not vacuously positive.
 
 ## Status for the paper
 
