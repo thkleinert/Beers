@@ -658,7 +658,7 @@ class Presolver {
     return model != nullptr && model->bilevel_.hasComplementarityPairs();
   }
 
-  // Capacity-cut guard (issue #182): true on the main MIP of a model whose
+  // Capacity-cut guard: true on the main MIP of a model whose
   // capacity-cut links are published; there is no switch.
   // The lazy capacity cuts are valid only at one representative optimal
   // follower dual, so a reduction that keeps only SOME optimal points by an
@@ -668,7 +668,7 @@ class Presolver {
   // gates, the dominance cases of the parallel columns, the dual detection
   // of implied integers, the objective-based fixing of any column but
   // an untransformed primal one, and the C5 redundant-pair release in
-  // complRedundancyRelease, issue #417).  The reductions valid for every feasible
+  // complRedundancyRelease).  The reductions valid for every feasible
   // point and the lock-based fixing of untransformed primal columns stay.
   // Lifting for probing is not covered; it never runs
   // (mip_lifting_for_probing stays at -1).  Proof, under the assumptions stated
