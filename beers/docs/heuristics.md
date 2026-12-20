@@ -67,7 +67,7 @@ The MIP solver runs its own primal heuristics around them.
 
 | call point | when | what runs |
 |---|---|---|
-| before the root | after setup, before the root evaluation (`runRootRestartPhase`) | the trivial heuristics and feasibility jump, on a model without complementarity pairs only |
+| before the root | after setup, before the root evaluation (`runRootRestartPhase`) | feasibility jump, on a model without complementarity pairs only; the trivial heuristics, on a model without continuous columns only (`trivialHeuristics`) |
 | `kFirstRootLp` | the first root LP point, before separation; once per solve | the root lambda overlay (after a root LP of at least 4 effort seconds), then the root pass |
 | `kRootSepaRound` | after a root separation round, while no incumbent exists | the completion on the round's point (a pattern already tried is skipped) and the user heuristics of that call point, with one candidate vector and one `inject_best` |
 | root heuristics pass of `evaluateRootNode` | after separation, at every root (also a restarted one) | complementarity RINS when an incumbent exists, then the stock root heuristics (`runRootHeuristicsPass`) |
