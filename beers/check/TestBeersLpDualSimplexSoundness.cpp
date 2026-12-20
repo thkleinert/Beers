@@ -880,10 +880,11 @@ void testFarkasHooks() {
 //    basic in it is off by delta / a: never Infeasible at a = 1 and 1e6,
 //    allowed at a = 1e-6 (x off by 1e-2);
 //  - delta = 1e-6: Infeasible allowed (at a = 1e6 the scaled row is off
-//    by about 1e-12 only, below the rounding of its bounds: native calls
-//    it feasible, the engine must not claim);
+//    by about 1e-12 only, below the rounding of its bounds: the engine
+//    must not claim);
 // and every claim is infeasible in exact arithmetic (an exported ray with
-// a positive unrelaxed margin) and Infeasible for the reference solve too.
+// a positive unrelaxed margin; the LP's known status, infeasible exactly
+// when delta > 0).
 void testToleranceEdges() {
   int runs = 0, claimed = 0;
   for (double a : {1.0, 1e6, 1e-6}) {
@@ -907,7 +908,6 @@ void testToleranceEdges() {
           std::string why;
           check(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why, 0.0),
                 tag + ": farkas (exact) " + why);
-          check(referenceSolve(md).status == HighsModelStatus::kInfeasible, tag + ": the reference does not prune");
         }
         if (r.status == Status::kOptimal) {
           const Kkt k = kktCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds);
@@ -931,9 +931,10 @@ void testToleranceEdges() {
 //  - beyond: four doubles past the first bound the selection calls
 //    violated (a violation of tolP (1 + 1e-9 .. 1e-7)).  The engine must
 //    answer by itself, never Unreliable.  On the unit shape (a = 1) the
-//    answer is Infeasible by the absolute rule, as the reference's; on
-//    every shape an Infeasible answer exports a ray that proves
-//    infeasibility in exact arithmetic;
+//    answer is Infeasible by the absolute rule (the LP is infeasible
+//    exactly: x is held at v beyond its bound); on every shape an
+//    Infeasible answer exports a ray that proves infeasibility in exact
+//    arithmetic;
 //  - within: the bound with the largest violation not above tolP (v - u
 //    is exact in double).  Never Infeasible: Optimal, passing KKT;
 //  - as written: fl(v -+ tolP) falls on either side with the rounding.
@@ -946,7 +947,7 @@ void testToleranceEdges() {
 // tolP in original units is selected there and must be answerable.
 void testInfeasibleAtTolerance() {
   const double tolP = 1e-7;  // the engine's default, and the solver object's
-  int beyond = 0, within = 0, writtenBeyond = 0, writtenWithin = 0, writtenEither = 0, claims = 0, nativeAgrees = 0;
+  int beyond = 0, within = 0, writtenBeyond = 0, writtenWithin = 0, writtenEither = 0, claims = 0, unitClaims = 0;
   for (double a : {1.0, 0.125}) {
     for (double v : {0.5, 1.0, 0.75, 3.0, 0.3, 7.0}) {
       for (int side : {-1, +1}) {
@@ -1005,9 +1006,7 @@ void testInfeasibleAtTolerance() {
             if (a == 1.0) {
               check(r.status == Status::kInfeasible, tag + ": not claimed");
               check(ds.counters().absoluteClaims == 1, tag + ": not an absolute claim");
-              const bool native = referenceSolve(md).status == HighsModelStatus::kInfeasible;
-              check(native, tag + ": the reference does not prune");
-              nativeAgrees += native;
+              unitClaims += r.status == Status::kInfeasible;
             }
             ++(e.kind == kWritten ? writtenBeyond : beyond);
           } else {
@@ -1025,10 +1024,10 @@ void testInfeasibleAtTolerance() {
   }
   // Both roundings of the written bound occur.
   check(writtenBeyond + writtenEither > 0 && writtenWithin > 0, "infeasible-at-tolerance: one rounding direction only");
-  check(beyond == 24 && within == 24 && nativeAgrees == 12, "infeasible-at-tolerance: edge cases not all run");
+  check(beyond == 24 && within == 24 && unitClaims == 12, "infeasible-at-tolerance: edge cases not all run");
   std::cout << "infeasible-at-tolerance: beyond=" << beyond << " within=" << within << " written beyond=" << writtenBeyond
             << " written within=" << writtenWithin << " written either=" << writtenEither << " infeasible claims=" << claims
-            << " native agrees (unit shape)=" << nativeAgrees << '\n';
+            << " absolute claims (unit shape)=" << unitClaims << '\n';
 }
 
 // Strict Farkas and absolute infeasibility rule contract.  The LPs are
@@ -1048,8 +1047,8 @@ void testInfeasibleAtTolerance() {
 //    1e6 tolP = 0.1 > 1e-2 in the relaxed test.
 // Absolute rule (the default, node LPs): every LP whose violation exceeds
 // tolP is claimed Infeasible with an exported ray that proves it in exact
-// arithmetic (a positive unrelaxed margin), and the reference solve agrees;
-// the ones within tolP are never claimed.  Certified rule
+// arithmetic (a positive unrelaxed margin; every such LP is infeasible by
+// construction, k columns below 1 - eps cannot sum to k); the ones within tolP are never claimed.  Certified rule
 // (certifiedInfeasible, the cleanup lane): only rays passing the relaxed
 // test claim; the others end Unreliable(kUnprovenInfeasible).
 // Dumped integer-tree node LPs of lseu-0.900000 (-r mip-lp) that the
@@ -1160,8 +1159,8 @@ void testFarkasUndroppedTolerance() {
     // one claimed.
     if (std::string(name).find("seed4") != std::string::npos)
       check(ds.counters().toleranceMixed > 0, tag + ": no candidate after moving the mass");
-    check(referenceSolve(md).status == HighsModelStatus::kInfeasible,
-          tag + ": the HiGHS simplex does not prune");
+    // The LP's known status is infeasible (both the engine and the HiGHS
+    // simplex prove it); the claim rests on the ray checked next.
     if (r.status != Status::kInfeasible) continue;
     // Independent check of the exported ray w (original units): z = w^T A,
     // long double; infinite-side entries above their rounding bound summed
@@ -1209,7 +1208,10 @@ void testFarkasUndroppedTolerance() {
   // Controls: the seed-7 LP with the lower bound 0 of the leaving column
   // (x_108, at -1.39154... on the dumped basis, which is the LP's maximum
   // of x_108) moved down to that maximum and below it.  Both LPs are
-  // feasible and must not be claimed infeasible from the same basis.
+  // feasible and must not be claimed infeasible from the same basis.  The
+  // known optimum of both is 0, the one both the engine and the HiGHS
+  // simplex compute.
+  const double controlOptimum = 0;
   for (double lower : {-1.3915424822063549, -1.4}) {
     const std::string path = std::string(BEERS_CHECK_LP_DUMP_DIR) + "/integer-tree-enigma-0.500000-seed7.blpd";
     LpRequestDumpFile d;
@@ -1219,15 +1221,13 @@ void testFarkasUndroppedTolerance() {
     md.col_lower[108] = lower;
     DualSimplex ds;
     const Result r = solve(d, md, ds);
-    const Reference ref = referenceSolve(md);
     const std::string tag = "undropped-tolerance feasible control x_108 >= " + fmt(lower) + ": " +
                             statusName(r.status) + " (" + declineName(r.reason) + ", " + proofName(r.proof) + ")";
     std::cout << tag << '\n';
-    check(ref.status == HighsModelStatus::kOptimal, tag + ": the HiGHS simplex does not find the control feasible");
     check(r.status != Status::kInfeasible, tag + ": claimed Infeasible");
     if (r.status == Status::kOptimal)
-      check(std::fabs(r.objective - ref.objective) <= 1e-6 * std::max(1.0, std::fabs(ref.objective)),
-            tag + ": objective " + fmt(r.objective) + " vs the HiGHS simplex " + fmt(ref.objective));
+      check(std::fabs(r.objective - controlOptimum) <= 1e-6 * std::max(1.0, std::fabs(controlOptimum)),
+            tag + ": objective " + fmt(r.objective) + " known optimum " + fmt(controlOptimum));
   }
 #endif
 }
@@ -1361,12 +1361,17 @@ void testFarkasRoundingSkip() {
                               (certifiedRule ? " [certified]" : " [absolute]") + ": " + statusName(r.status) +
                               " (" + declineName(r.reason) + ", " + proofName(r.proof) + ")";
       std::cout << tag << '\n';
+      // Known status: infeasible (x_1, x_2 <= 1/4 cannot meet both rows).
       check(r.status == Status::kInfeasible && r.hasRay, tag + ": not claimed");
-      check(referenceSolve(md).status == HighsModelStatus::kInfeasible, tag + ": the reference does not prune");
-      if (c.skip)
+      if (c.skip) {
         check(r.proof == ProofKind::kTolerance, tag + ": expected a tolerance proof");
-      else
+      } else {
         check(r.proof == ProofKind::kCertified || r.proof == ProofKind::kExact, tag + ": expected an exact proof");
+        std::string why;
+        check(r.status == Status::kInfeasible &&
+                  farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why, 0.0),
+              tag + ": farkas (exact) " + why);
+      }
       if (r.status == Status::kInfeasible)
         check(ds.counters().proofs[0][int(r.proof)] == 1, tag + ": proof not counted");
     }
@@ -1396,12 +1401,16 @@ void testFarkasZeroEntryCharge() {
     const std::string tag = std::string("farkas-zero-entry-charge B=") + (ample ? "1" : "1e16") + ": " +
                             statusName(r.status) + " (" + declineName(r.reason) + ", " + proofName(r.proof) + ")";
     std::cout << tag << '\n';
+    // Known status: infeasible for every B (the LP of the rounding-skip
+    // case with f boxed).
     if (ample) {
-      check(referenceSolve(md).status == HighsModelStatus::kInfeasible, tag + ": the reference does not prune");
       check(r.status == Status::kInfeasible && r.hasRay && r.proof == ProofKind::kCertified,
             tag + ": expected a certified proof");
+      std::string why;
+      check(r.status == Status::kInfeasible &&
+                farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why, 0.0),
+            tag + ": farkas (exact) " + why);
     } else {
-      // The reference solve does not decide this badly scaled LP either.
       // Unanswered or a proof of a weaker kind, never a certified one.
       check(r.status == Status::kUnreliable || (r.status == Status::kInfeasible && r.proof != ProofKind::kCertified),
             tag + ": the charge of the zero entry is missing");
@@ -1446,12 +1455,16 @@ void testFarkasSignUncertainEntry() {
     const std::string tag = std::string("farkas-sign-uncertain ") + c.name + ": " + statusName(r.status) + " (" +
                             declineName(r.reason) + ", " + proofName(r.proof) + ")";
     std::cout << tag << '\n';
-    // The reference solve does not decide the badly scaled case either.
-    if (c.expect != 2)
-      check(referenceSolve(md).status == HighsModelStatus::kInfeasible, tag + ": the reference does not prune");
-    if (c.expect == 0)
+    // Known status: infeasible in every case (the rows span the plane
+    // positively, so a ray eliminates f and g, and x <= 1/4 < 1).
+    if (c.expect == 0) {
       check(r.status == Status::kInfeasible && r.hasRay && r.proof == ProofKind::kCertified,
             tag + ": expected a certified proof");
+      std::string why;
+      check(r.status == Status::kInfeasible &&
+                farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why, 0.0),
+            tag + ": farkas (exact) " + why);
+    }
     else if (c.expect == 1)
       check(r.status == Status::kInfeasible && r.hasRay && r.proof == ProofKind::kTolerance,
             tag + ": expected a tolerance proof");
@@ -1514,7 +1527,6 @@ void testFarkasWithinTolerance() {
           check(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why,
                             c.certified ? 1e-7 : 0.0),
                 tag + ": farkas " + why);
-          check(referenceSolve(md).status == HighsModelStatus::kInfeasible, tag + ": the reference does not prune");
         }
         check(ds.counters().absoluteClaims == (c.certified ? 0 : 1), tag + ": absolute claims counted");
         check(r.proof == (c.certified ? ProofKind::kCertified : ProofKind::kExact),

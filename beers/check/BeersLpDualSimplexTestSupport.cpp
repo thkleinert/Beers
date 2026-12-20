@@ -200,6 +200,62 @@ bool unboundedCheck(const LpModel& md, const DualSimplex& ds, std::string* why) 
   return true;
 }
 
+// Unbounded at tolerance, for a tolerance claim's ray (beers_lp.md,
+// section 2.7): the exported point within 1e-7 of its column bounds and
+// 1e-6 of its rows, the ray unblocked on every column, every row's
+// activity A r towards an infinite side or within 1e-13 of the row's
+// magnitude sum |a_ij r_j| (its rounding), and c^T r < 0 beyond
+// 1e-12 sum |c_j r_j|.
+bool unboundedToleranceCheck(const LpModel& md, const DualSimplex& ds, std::string* why) {
+  std::vector<double> r, x;
+  if (!ds.primalRay(r) || int(r.size()) != md.num_col) {
+    *why = "no primal ray";
+    return false;
+  }
+  ds.getColValues(x);
+  long double cr = 0;
+  double crAbs = 0;
+  std::vector<long double> ar(size_t(md.num_row), 0.0L);
+  std::vector<double> arAbs(size_t(md.num_row), 0.0), act(size_t(md.num_row), 0.0);
+  for (int j = 0; j < md.num_col; ++j) {
+    const double rj = r[size_t(j)], xj = x[size_t(j)];
+    if (xj < md.col_lower[size_t(j)] - 1e-7 || xj > md.col_upper[size_t(j)] + 1e-7) {
+      *why = "point outside column " + std::to_string(j);
+      return false;
+    }
+    if ((rj > 0 && md.col_upper[size_t(j)] < inf) || (rj < 0 && md.col_lower[size_t(j)] > -inf)) {
+      *why = "column " + std::to_string(j) + " blocked";
+      return false;
+    }
+    cr += static_cast<long double>(md.col_cost[size_t(j)]) * rj;
+    crAbs += std::fabs(md.col_cost[size_t(j)] * rj);
+    for (LpIndex e = md.a_start[size_t(j)]; e < md.a_start[size_t(j) + 1]; ++e) {
+      const size_t i = size_t(md.a_index[size_t(e)]);
+      ar[i] += static_cast<long double>(md.a_value[size_t(e)]) * rj;
+      arAbs[i] += std::fabs(md.a_value[size_t(e)] * rj);
+      act[i] += md.a_value[size_t(e)] * xj;
+    }
+  }
+  for (int i = 0; i < md.num_row; ++i) {
+    const double a = double(ar[size_t(i)]);
+    const double noise = 1e-13 * arAbs[size_t(i)];
+    if (act[size_t(i)] < md.row_lower[size_t(i)] - 1e-6 || act[size_t(i)] > md.row_upper[size_t(i)] + 1e-6) {
+      *why = "point outside row " + std::to_string(i);
+      return false;
+    }
+    if ((a > noise && md.row_upper[size_t(i)] < inf) || (a < -noise && md.row_lower[size_t(i)] > -inf)) {
+      *why = "row " + std::to_string(i) + " blocked";
+      return false;
+    }
+  }
+  const double c = double(cr) * (md.sense == LpSense::kMaximize ? -1.0 : 1.0);
+  if (!(c < -1e-12 * crAbs)) {
+    *why = "ray not improving";
+    return false;
+  }
+  return true;
+}
+
 // relax: every bound loosened by relax (1e-7 = tolP: the certified rule;
 // 0: infeasible in exact arithmetic, what an absolute-rule claim's ray
 // must still prove).
@@ -303,87 +359,32 @@ double lagrangeCheck(const LpModel& md, const std::vector<double>& cl, const std
 
 
 namespace {
-// The solves of the current part by the simplex their object ran, and by
-// what the route tally saw answer them.
-struct PartCounts {
-  int64_t referenceSolves = 0, referenceHighs = 0, referenceEngine = 0;
-  int64_t pathSolves = 0, pathEngine = 0, pathHighs = 0;
-};
-PartCounts partCounts;
-
-Reference objectSolve(const LpModel& md, ObjectSimplex simplex) {
-  Highs h;
-  h.setOptionValue("bilevel_simplex_solver", simplexSolverName(simplex));
-  h.setOptionValue("output_flag", false);
-  h.setOptionValue("presolve", "off");
-  h.setOptionValue("solver", "simplex");
-  h.setOptionValue("threads", 1);
-  HighsLp lp;
-  lp.num_col_ = md.num_col;
-  lp.num_row_ = md.num_row;
-  lp.offset_ = md.offset;
-  lp.col_cost_ = md.col_cost;
-  lp.col_lower_ = md.col_lower;
-  lp.col_upper_ = md.col_upper;
-  lp.row_lower_ = md.row_lower;
-  lp.row_upper_ = md.row_upper;
-  lp.a_matrix_.format_ = MatrixFormat::kColwise;
-  lp.a_matrix_.num_col_ = md.num_col;
-  lp.a_matrix_.num_row_ = md.num_row;
-  lp.a_matrix_.start_.assign(md.a_start.begin(), md.a_start.end());
-  lp.a_matrix_.index_.assign(md.a_index.begin(), md.a_index.end());
-  lp.a_matrix_.value_ = md.a_value;
-  h.passModel(lp);
-  runCounted(h, simplex);
-  return {h.getModelStatus(), h.getInfo().objective_function_value};
-}
+// The tally when the current part started (all zero at the program's start).
+LpRouteCounts partStart;
 }  // namespace
 
-const char* simplexSolverName(ObjectSimplex simplex) {
-  return simplex == ObjectSimplex::kHighs ? "highs" : "beers-lp";
+void checkSelfContainedPart(const std::string& part) {
+  LpRouteCounts now;
+  lpRouteTallyRead(now);
+  const int64_t highs = now.builtin_simplex_solves - partStart.builtin_simplex_solves;
+  const int64_t object = now.seam_simplex_solves - partStart.seam_simplex_solves;
+  std::cout << "part " << part << ": solver-object solves " << object << ", HiGHS simplex solves " << highs
+            << '\n';
+  check(highs == 0, part + ": no solve by the HiGHS simplex");
+  check(object == 0, part + ": no solve on a solver object");
+  partStart = now;
 }
 
-void runCounted(Highs& h, ObjectSimplex simplex) {
-  const bool highs = simplex == ObjectSimplex::kHighs;
-  check(h.getOptions().bilevel_simplex_solver == simplexSolverName(simplex),
-        "the solver object's simplex solver is the one the solve names");
-  LpRouteCounts before, after;
-  lpRouteTallyRead(before);
-  h.run();
-  lpRouteTallyRead(after);
-  const int64_t byHighs = after.builtin_simplex_solves - before.builtin_simplex_solves;
-  const int64_t byEngine = after.seam_simplex_solves - before.seam_simplex_solves;
-  if (highs) {
-    ++partCounts.referenceSolves;
-    partCounts.referenceHighs += byHighs;
-    partCounts.referenceEngine += byEngine;
-    check(byEngine == 0, "a reference solve answered by the engine");
-  } else {
-    ++partCounts.pathSolves;
-    partCounts.pathEngine += byEngine;
-    partCounts.pathHighs += byHighs;
-    check(byHighs == 0, "a solver-object path solve answered by the HiGHS simplex");
-  }
+EngineOptimum engineOptimum(const LpModel& md) {
+  DualSimplex ds;
+  ds.config().standalone = true;
+  EngineOptimum out;
+  if (!ds.load(md)) return out;
+  const Result r = ds.solveFromBasis(LpBasis(), Request());
+  out.optimal = r.status == Status::kOptimal;
+  out.objective = r.objective;
+  return out;
 }
-
-void checkReferencePart(const std::string& part) {
-  const PartCounts c = partCounts;
-  std::cout << "part " << part << ": reference solves " << c.referenceSolves
-            << " (HiGHS simplex " << c.referenceHighs << ", engine " << c.referenceEngine
-            << "), solver-object path solves " << c.pathSolves << " (engine " << c.pathEngine
-            << ", HiGHS simplex " << c.pathHighs << ")\n";
-  check(c.referenceSolves > 0 && c.referenceHighs > 0,
-        part + ": the reference solves ran on the HiGHS simplex");
-  check(c.referenceEngine == 0, part + ": no reference solve answered by the engine");
-  check(c.pathHighs == 0, part + ": no solver-object path solve answered by the HiGHS simplex");
-  check(c.pathSolves == 0 || c.pathEngine > 0,
-        part + ": the solver-object path solves ran on the engine");
-  partCounts = PartCounts();
-}
-
-Reference referenceSolve(const LpModel& md) { return objectSolve(md, ObjectSimplex::kHighs); }
-
-Reference objectPathSolve(const LpModel& md) { return objectSolve(md, ObjectSimplex::kEngine); }
 
 RandomLp makeRandom(std::mt19937& rng, int m, int n, double density, bool badScale) {
   std::uniform_real_distribution<double> U(0, 1);
@@ -474,27 +475,57 @@ bool statesEqual(const DualState& a, const DualState& b) {
          a.shifted == b.shifted && a.valid == b.valid;
 }
 
-// Checks one result against the independent certificates and the native
-// reference.  The certificates decide soundness: Infeasible needs a
-// rigorous Farkas proof, Cutoff an independent L(y) > cutoff from the
-// exported duals, Optimal KKT at 1e-7.  Native is the tie-breaker for
-// Optimal objectives: agreement within 1e-7 relative, or "tolerance level"
-// (KKT-clean, and below native or within 1e-6 relative above it; a lower
-// objective is the safe direction for a bound).
+// BEERS_TEST_LP_DUMP_FAIL=<path>: the LP of a failed checkResult check
+// (columns with cost, bounds and entries, the row bounds, and the exported
+// point, duals and basis statuses) written to <path>.
+void dumpFailure(const LpModel& md, const DualSimplex& ds, const Result& r, double cutoff) {
+  const char* path = std::getenv("BEERS_TEST_LP_DUMP_FAIL");
+  if (!path) return;
+  FILE* f = std::fopen(path, "w");
+  if (!f) return;
+  std::vector<double> x, srow, y, d;
+  ds.getColValues(x);
+  ds.getRowValues(srow);
+  ds.getRowDuals(y);
+  ds.getColDuals(d);
+  LpBasis b;
+  ds.getBasis(b);
+  const bool basis = b.col_status.size() == size_t(md.num_col) && b.row_status.size() == size_t(md.num_row);
+  std::fprintf(f, "n %d m %d offset %.17g status %s objective %.17g cutoff %.17g\n", md.num_col, md.num_row,
+               md.offset, statusName(r.status), r.objective, cutoff);
+  for (int j = 0; j < md.num_col; ++j) {
+    std::fprintf(f, "col %d %.17g %.17g %.17g x %.17g d %.17g st %d :", j, md.col_cost[size_t(j)],
+                 md.col_lower[size_t(j)], md.col_upper[size_t(j)], j < int(x.size()) ? x[size_t(j)] : 0.0,
+                 j < int(d.size()) ? d[size_t(j)] : 0.0, basis ? int(b.col_status[size_t(j)]) : -1);
+    for (LpIndex e = md.a_start[size_t(j)]; e < md.a_start[size_t(j) + 1]; ++e)
+      std::fprintf(f, " %d:%.17g", int(md.a_index[size_t(e)]), md.a_value[size_t(e)]);
+    std::fprintf(f, "\n");
+  }
+  for (int i = 0; i < md.num_row; ++i)
+    std::fprintf(f, "row %d %.17g %.17g s %.17g y %.17g st %d\n", i, md.row_lower[size_t(i)],
+                 md.row_upper[size_t(i)], i < int(srow.size()) ? srow[size_t(i)] : 0.0,
+                 i < int(y.size()) ? y[size_t(i)] : 0.0, basis ? int(b.row_status[size_t(i)]) : -1);
+  std::fclose(f);
+}
+
+// Checks one result against the independent certificates: Infeasible
+// needs a Farkas proof with every bound loosened by 1e-7 (the certified
+// rule), Cutoff an independent L(y) > cutoff from the exported duals and an
+// exported bound no larger than L(y) (L is a valid lower bound, so the
+// bound is no larger than the optimum), Optimal KKT at 1e-7 with the
+// objective equal to c^T x, Unbounded an exact ray.  Unreliable has no
+// certificate; it is counted.
 void checkResult(const std::string& tag, const LpModel& md, const DualSimplex& ds, const Result& r,
-                 const Reference& ref, double cutoff, RandomStats& st) {
+                 double cutoff, RandomStats& st) {
   const std::vector<double>&cl = md.col_lower, &cu = md.col_upper, &rl = md.row_lower,
                      &ru = md.row_upper;
-  const bool refOpt = ref.status == HighsModelStatus::kOptimal;
-  const bool refInf = ref.status == HighsModelStatus::kInfeasible;
-  const double refTol = 1e-7 * std::max(1.0, std::fabs(ref.objective));
   ++st.solves;
+  const int failuresBefore = beers_test::failures;
   switch (r.status) {
     case Status::kInfeasible: {
       ++st.infeasible;
       std::string why;
       check(farkasCheck(md, cl, cu, rl, ru, ds, &why), tag + " farkas certificate: " + why);
-      if (refOpt) ++st.nativeContradicted;
       break;
     }
     case Status::kCutoff: {
@@ -504,27 +535,8 @@ void checkResult(const std::string& tag, const LpModel& md, const DualSimplex& d
             tag + " cutoff export " + fmt(r.objective) + " cutoff " + fmt(cutoff));
       check(L > cutoff, tag + " cutoff not certified: independent L(y)=" + fmt(L) + " cutoff " +
                             fmt(cutoff) + " engine " + fmt(r.objective));
-      if (refOpt && r.objective > ref.objective + refTol) {
-        check(false, tag + " cutoff bound " + fmt(r.objective) + " above native optimum " + fmt(ref.objective));
-        if (const char* path = std::getenv("BEERS_TEST_LP_DUMP_FAIL")) {
-          FILE* f = std::fopen(path, "w");
-          if (f) {
-            std::fprintf(f, "n %d m %d offset %.17g cutoff %.17g L %.17g\n", md.num_col, md.num_row, md.offset, cutoff, L);
-            for (int j = 0; j < md.num_col; ++j) {
-              std::fprintf(f, "col %d %.17g %.17g %.17g", j, md.col_cost[size_t(j)], cl[size_t(j)], cu[size_t(j)]);
-              for (LpIndex e = md.a_start[size_t(j)]; e < md.a_start[size_t(j) + 1]; ++e)
-                std::fprintf(f, " %d:%.17g", int(md.a_index[size_t(e)]), md.a_value[size_t(e)]);
-              std::fprintf(f, "\n");
-            }
-            for (int i = 0; i < md.num_row; ++i) std::fprintf(f, "row %d %.17g %.17g\n", i, rl[size_t(i)], ru[size_t(i)]);
-            std::vector<double> y;
-            ds.getRowDuals(y);
-            for (int i = 0; i < md.num_row; ++i) std::fprintf(f, "y %d %.17g\n", i, y[size_t(i)]);
-            std::fclose(f);
-          }
-        }
-      }
-      if (refOpt && !(ref.objective > cutoff - 1e-9)) ++st.nativeContradicted;
+      check(r.objective <= L + 1e-9 * (1 + std::fabs(L)),
+            tag + " cutoff bound " + fmt(r.objective) + " above its independent L(y) " + fmt(L));
       break;
     }
     case Status::kOptimal: {
@@ -533,58 +545,12 @@ void checkResult(const std::string& tag, const LpModel& md, const DualSimplex& d
       check(k.ok(1e-7), tag + " kkt " + k.str());
       check(std::fabs(k.objective - r.objective) <= 1e-9 * (1 + std::fabs(r.objective)),
             tag + " objective " + fmt(r.objective) + " vs c^T x " + fmt(k.objective));
-      check(ref.status != HighsModelStatus::kUnbounded, tag + " optimal " + fmt(r.objective) + " on an LP native calls unbounded");
-      if (refInf) {
-        ++st.nativeContradicted;  // KKT-clean point: the reference's claim is the tolerance artefact
-      } else if (refOpt && std::fabs(r.objective - ref.objective) > refTol) {
-        const bool tolLevel =
-            k.ok(1e-7) && (r.objective < ref.objective ||
-                           r.objective - ref.objective <= 1e-6 * std::max(1.0, std::fabs(ref.objective)));
-        if (tolLevel)
-          ++st.toleranceLevel;
-        else {
-          check(false, tag + " optimal " + fmt(r.objective) + " native " + fmt(ref.objective));
-          if (const char* path = std::getenv("BEERS_TEST_LP_DUMP_FAIL")) {
-            FILE* f = std::fopen(path, "w");
-            if (f) {
-              std::vector<double> x, srow, y, d;
-              ds.getColValues(x);
-              ds.getRowValues(srow);
-              ds.getRowDuals(y);
-              ds.getColDuals(d);
-              LpBasis b;
-              ds.getBasis(b);
-              std::fprintf(f, "n %d m %d offset %.17g ours %.17g native %.17g\n", md.num_col, md.num_row, md.offset,
-                           r.objective, ref.objective);
-              for (int j = 0; j < md.num_col; ++j) {
-                std::fprintf(f, "col %d %.17g %.17g %.17g x %.17g d %.17g st %d :", j, md.col_cost[size_t(j)], cl[size_t(j)],
-                             cu[size_t(j)], x[size_t(j)], d[size_t(j)], int(b.col_status[size_t(j)]));
-                for (LpIndex e = md.a_start[size_t(j)]; e < md.a_start[size_t(j) + 1]; ++e)
-                  std::fprintf(f, " %d:%.17g", int(md.a_index[size_t(e)]), md.a_value[size_t(e)]);
-                std::fprintf(f, "\n");
-              }
-              for (int i = 0; i < md.num_row; ++i)
-                std::fprintf(f, "row %d %.17g %.17g s %.17g y %.17g st %d\n", i, rl[size_t(i)], ru[size_t(i)], srow[size_t(i)],
-                             y[size_t(i)], int(b.row_status[size_t(i)]));
-              std::fclose(f);
-            }
-          }
-        }
-      }
       break;
     }
     case Status::kUnbounded: {
       ++st.unbounded;
-      // The claim is certified exactly (unboundedCheck); the reference's
-      // Optimal / Unknown on such an LP is its dual-tolerance artefact (e.g.
-      // a ray improving by 4e-8 per unit of its largest component), counted
-      // as nativeContradicted.
       std::string why;
-      const bool certified = unboundedCheck(md, ds, &why);
-      check(certified, tag + " unbounded certificate: " + why + ", native status " +
-                                              std::to_string(int(ref.status)) + " " + fmt(ref.objective));
-      if (ref.status != HighsModelStatus::kUnbounded && ref.status != HighsModelStatus::kUnboundedOrInfeasible)
-        ++st.nativeContradicted;
+      check(unboundedCheck(md, ds, &why), tag + " unbounded certificate: " + why);
       check(!r.objectiveIsBound && r.objective == -inf, tag + " unbounded export " + fmt(r.objective));
       break;
     }
@@ -594,6 +560,7 @@ void checkResult(const std::string& tag, const LpModel& md, const DualSimplex& d
     default:
       check(false, tag + " unexpected status " + statusName(r.status));
   }
+  if (beers_test::failures > failuresBefore) dumpFailure(md, ds, r, cutoff);
 }
 
 // Random bound edits of one warm round (branch-like pins, tightenings,

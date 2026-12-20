@@ -1,0 +1,36 @@
+# Known statuses and optimal objectives of check LPs
+# (third_party/highs/check/instances/<name>.mps, read as continuous LPs).
+#
+# One line per LP: name, status (optimal, infeasible, unbounded) and, for
+# an optimal LP, its optimal objective with the objective constant the MPS
+# file carries.  Sources: the optimal values are the Netlib LP library's
+# (lp/data/readme); e226's Netlib value excludes the constant 7.113 its RHS
+# on the objective row gives (-18.751929066 + 7.113); avgas's is the one
+# the HiGHS tests pin (TestLpOrientation.cpp, TestLpValidation.cpp).  The
+# statuses of the infeasible and unbounded LPs are the ones the HiGHS tests
+# pin (TestRays.cpp).  The values carry the digits the readme gives (eight
+# for etamacro, eleven for the others).  Each value is also the optimum both the engine and
+# the HiGHS simplex compute, and each optimal answer is confirmed by the
+# certificate checks of the test that reads this file.
+#
+# name       status      objective
+afiro        optimal     -4.6475314286e+02
+adlittle     optimal     2.2549496316e+05
+avgas        optimal     -7.75
+25fv47       optimal     5.5018458883e+03
+80bau3b      optimal     9.8722419241e+05
+e226         optimal     -1.1638929066e+01
+etamacro     optimal     -7.5571523e+02
+israel       optimal     -8.9664482186e+05
+scrs8        optimal     9.0429695380e+02
+shell        optimal     1.2088253460e+09
+stair        optimal     -2.5126695119e+02
+standata     optimal     1.2576995000e+03
+standmps     optimal     1.4060175000e+03
+perold       optimal     -9.3807552782e+03
+greenbea     optimal     -7.2555248130e+07
+galenet      infeasible
+woodinfe     infeasible
+klein1       infeasible
+forest6      infeasible
+gas11        unbounded

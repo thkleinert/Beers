@@ -6,8 +6,7 @@
 // The helpers shared by the parts of the Beers LP dual simplex unit tests
 // (beers-test-lp-dual-simplex: TestBeersLpDualSimplex.cpp with main, and
 // the part files TestBeersLpDualSimplex*.cpp): model building, the
-// independent certificate checks, the reference solve by the HiGHS
-// simplex and the solver-object path solve, random LPs
+// independent certificate checks, the part guard, random LPs
 // with their edits and result checks, and the test functions main calls.
 // The functions are defined in BeersLpDualSimplexTestSupport.cpp.
 #ifndef BEERS_CHECK_BEERS_LP_DUAL_SIMPLEX_TEST_SUPPORT_HPP
@@ -31,7 +30,6 @@
 #include <unordered_map>
 #include <vector>
 
-#include "beers/lp_data/Highs.h"
 #include "beers/lp/Env.h"
 #include "beers/lp/Timers.h"
 #include "beers/lp/DualSimplex.h"
@@ -88,6 +86,7 @@ Kkt kktCheck(const LpModel& md, const std::vector<double>& cl, const std::vector
 // The certificate checks (comments at the definitions): Unbounded,
 // Farkas (Infeasible) and the Lagrangian bound (Cutoff and limits).
 bool unboundedCheck(const LpModel& md, const DualSimplex& ds, std::string* why);
+bool unboundedToleranceCheck(const LpModel& md, const DualSimplex& ds, std::string* why);
 bool farkasCheck(const LpModel& md, const std::vector<double>& cl, const std::vector<double>& cu,
                  const std::vector<double>& rl, const std::vector<double>& ru,
                  const DualSimplex& ds, std::string* why = nullptr, double relax = 1e-7);
@@ -95,31 +94,20 @@ double lagrangeCheck(const LpModel& md, const std::vector<double>& cl, const std
                      const std::vector<double>& rl, const std::vector<double>& ru,
                      const DualSimplex& ds);
 
-// Solves by a fresh solver object (presolve off, simplex, one thread).
-struct Reference {
-  HighsModelStatus status;
-  double objective;
+// The guard of a part: no solve of the part ran on a solver object (no
+// HiGHS simplex solve, no engine solve as an object's simplex solver):
+// the tests check the engine against certificates and known values, not
+// against a second solver.  Resets the counts for the next part.
+void checkSelfContainedPart(const std::string& part);
+
+// The optimum of `md` by a fresh engine solve from the slack basis, for
+// placing cutoffs near it (status Optimal or not; the answer is checked by
+// the caller's certificates where it matters).
+struct EngineOptimum {
+  bool optimal = false;
+  double objective = 0;
 };
-// The simplex solver a test's solver object runs, set on the object
-// (bilevel_simplex_solver), never left to the option's default.
-enum class ObjectSimplex { kHighs, kEngine };
-// The option value of `simplex` ("highs", "beers-lp").
-const char* simplexSolverName(ObjectSimplex simplex);
-// The reference of the agreement checks: the HiGHS simplex, an
-// implementation independent of the engine.
-Reference referenceSolve(const LpModel& md);
-// The solver-object path: the engine as the object's simplex solver
-// (beers-lp), the path the solver runs.  Its checks compare the engine
-// through the solver object with the engine called directly.
-Reference objectPathSolve(const LpModel& md);
-// Runs `h`, whose simplex solver the caller set to `simplex` before
-// loading the model, and counts the solve
-// for the part's guard: a reference solve the engine answers fails.
-void runCounted(Highs& h, ObjectSimplex simplex);
-// The guard of a part: its reference solves ran, the HiGHS simplex
-// answered them and the engine none; its solver-object path solves ran on
-// the engine.  Resets the counts for the next part.
-void checkReferencePart(const std::string& part);
+EngineOptimum engineOptimum(const LpModel& md);
 
 // ---- random LPs ------------------------------------------------------------
 
@@ -136,16 +124,14 @@ bool statesEqual(const DualState& a, const DualState& b);
 // Outcome classes of one checked solve.
 struct RandomStats {
   int solves = 0, optimal = 0, infeasible = 0, cutoffs = 0, unreliable = 0, restores = 0;
-  int toleranceLevel = 0;       // Optimal, KKT-clean at 1e-7, objective off native (see below)
-  int nativeContradicted = 0;   // our certified claim stands against native
   int limits = 0, limitBounds = 0;
   int shiftCutoffRestores = 0;  // checkpoint/restore tests at Cutoff with shifts
   int tightCutoffs = 0;
-  int unbounded = 0;            // Unbounded claims (primal phase 2), native agrees
+  int unbounded = 0;            // Unbounded claims (primal phase 2), certified
 };
 
 void checkResult(const std::string& tag, const LpModel& md, const DualSimplex& ds, const Result& r,
-                 const Reference& ref, double cutoff, RandomStats& st);
+                 double cutoff, RandomStats& st);
 Edits randomEdits(std::mt19937& rng, LpModel& md, const DualSimplex& ds,
                      const std::vector<double>& cl0, const std::vector<double>& cu0);
 Edits fullEdits(const LpModel& md);
@@ -219,6 +205,9 @@ void testRowEvents();
 
 // TestBeersLpDualSimplexColumnEdits.cpp
 void testColumnEdits();
+
+// TestBeersLpDualSimplexInstances.cpp
+void testKnownOptima();
 
 }  // namespace beers_lp_dual_simplex_test
 

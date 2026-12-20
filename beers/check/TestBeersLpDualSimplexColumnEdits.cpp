@@ -7,7 +7,7 @@
 // The basis of a solved state carried onto the edited model (appended
 // columns at a bound, deleted basic columns replaced by
 // replacementLogicals' logicals) and solved from with kPrimalIfFeasible,
-// against a cold solve of the edited model and native; random and
+// against the certificates and a cold solve of the edited model; random and
 // degenerate LPs, mixed edit rounds.
 #include "BeersLpDualSimplexTestSupport.hpp"
 
@@ -114,9 +114,9 @@ void randomColumn(std::mt19937& rng, LpModel& md, bool degenerate) {
 // columns' positions given to the logicals replacementLogicals names, the
 // basis unchanged for a changed coefficient), and an engine loaded with
 // the edited model starts from it with kPrimalIfFeasible, as the route's
-// first solve after an event does.  Each answer must agree with a cold
-// engine solve of the edited model and with the reference solve
-// (referenceSolve: the solver object's default simplex).  A single
+// first solve after an event does.  Each answer passes the certificate
+// checks (KKT at 1e-7, Farkas) and agrees with a cold engine solve of the
+// edited model.  A single
 // basic column deleted and repaired on the live factor must install
 // without a singular column.  Random LPs, every other one degenerate (most
 // costs zero, duplicated columns), rounds of one to four mixed edits.
@@ -254,7 +254,6 @@ void columnEditTrial(std::mt19937& rng, const std::string& tag, ColumnEditStats&
     DualSimplex fresh;
     check(fresh.load(md, &why), rt + ": load fresh");
     const Result f = fresh.solveFromBasis(LpBasis(), Request());
-    const Reference ref = referenceSolve(md);
     if (r.status == Status::kUnreliable || f.status == Status::kUnreliable) {
       ++st.unreliable;
       check(r.status == f.status || r.status == Status::kUnreliable || f.status == Status::kUnreliable,
@@ -269,14 +268,10 @@ void columnEditTrial(std::mt19937& rng, const std::string& tag, ColumnEditStats&
       if (f.status == Status::kOptimal)
         check(std::fabs(r.objective - f.objective) <= 1e-7 * (1 + std::fabs(f.objective)),
               rt + ": objective " + fmt(r.objective) + " vs fresh " + fmt(f.objective));
-      check(ref.status == HighsModelStatus::kOptimal &&
-                std::fabs(r.objective - ref.objective) <= 1e-7 * (1 + std::fabs(ref.objective)),
-            rt + ": objective " + fmt(r.objective) + " vs native " + fmt(ref.objective));
     } else if (r.status == Status::kInfeasible) {
       ++st.infeasible;
       check(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, *next),
             rt + ": farkas certificate");
-      check(ref.status != HighsModelStatus::kOptimal, rt + ": infeasible but native optimal");
     }
     ds = std::move(next);
   }

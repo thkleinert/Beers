@@ -6,14 +6,17 @@
 // The hand part of beers-test-lp-dual-simplex: small hand LPs (optimal,
 // infeasible with a certified ray, cutoff with a verified bound, boxed flips,
 // fixed and free columns, ranged rows, degenerate pairs; KKT check in
-// original units) and the engine's seed on an all-ties assignment LP.
+// original units) and the engine's seed on an all-ties assignment LP.  Each
+// LP has a known status and, unless infeasible, a known optimal objective
+// (worked out next to the case): an Optimal answer matches it, a Cutoff
+// answer's bound does not exceed it.
 #include "BeersLpDualSimplexTestSupport.hpp"
 
 namespace beers_lp_dual_simplex_test {
 
 void runHand(const std::string& name, Dense A, std::vector<double> c, std::vector<double> cl,
              std::vector<double> cu, std::vector<double> rl, std::vector<double> ru,
-             Status expect, double expectObj, double cutoff = inf) {
+             Status expect, double knownOptimum, double cutoff = inf) {
   LpModel md = toModel(A, c, cl, cu, rl, ru);
   DualSimplex ds;
   std::string why;
@@ -25,20 +28,17 @@ void runHand(const std::string& name, Dense A, std::vector<double> c, std::vecto
   check(r.status == expect, name + ": status " + statusName(r.status) + " (" +
                                 declineName(r.reason) + ") expected " + statusName(expect));
   if (expect == Status::kOptimal && r.status == Status::kOptimal) {
-    check(std::fabs(r.objective - expectObj) <= 1e-9 * std::max(1.0, std::fabs(expectObj)),
-          name + ": objective " + fmt(r.objective) + " expected " + fmt(expectObj));
+    check(std::fabs(r.objective - knownOptimum) <= 1e-9 * std::max(1.0, std::fabs(knownOptimum)),
+          name + ": objective " + fmt(r.objective) + " known optimum " + fmt(knownOptimum));
     const Kkt k = kktCheck(md, cl, cu, rl, ru, ds);
     check(k.ok(1e-9), name + ": kkt " + k.str());
   }
   if (r.status == Status::kInfeasible)
     check(farkasCheck(md, cl, cu, rl, ru, ds), name + ": farkas certificate");
-  if (expect != Status::kInfeasible) {
-    const Reference ref = referenceSolve(md);
-    if (ref.status == HighsModelStatus::kOptimal && r.status == Status::kOptimal)
-      check(std::fabs(ref.objective - r.objective) <= 1e-9 * std::max(1.0, std::fabs(ref.objective)),
-            name + ": native objective " + fmt(ref.objective));
-    if (r.status == Status::kCutoff)
-      check(ref.objective > cutoff, name + ": cutoff but native optimum " + fmt(ref.objective));
+  if (r.status == Status::kCutoff) {
+    check(knownOptimum > cutoff, name + ": cutoff but known optimum " + fmt(knownOptimum));
+    check(r.objective > cutoff && r.objective <= knownOptimum + 1e-9 * std::max(1.0, std::fabs(knownOptimum)),
+          name + ": cutoff bound " + fmt(r.objective) + " known optimum " + fmt(knownOptimum));
   }
 }
 
@@ -46,7 +46,7 @@ void testHand() {
   {  // min -x1 - x2, x1 + x2 <= 1, boxed
     Dense A{1, 2, {1, 1}};
     runHand("simple", A, {-1, -1}, {0, 0}, {1, 1}, {-inf}, {1}, Status::kOptimal, -1);
-    runHand("simple-cutoff", A, {-1, -1}, {0, 0}, {1, 1}, {-inf}, {1}, Status::kCutoff, 0,
+    runHand("simple-cutoff", A, {-1, -1}, {0, 0}, {1, 1}, {-inf}, {1}, Status::kCutoff, -1,
             -1.5);
   }
   {  // infeasible: x1 + x2 >= 3 with x <= 1
@@ -82,12 +82,12 @@ void testHand() {
   {  // free and fixed columns, equality and ranged rows
     // min x0 + 2 x1 - x2 + 0 x3; x0 free, x3 fixed at 2
     // r0: x0 + x1 + x2 = 4 ; r1: 1 <= x0 - x2 + x3 <= 3 ; r2: x1 + x3 >= 2.5
+    // Eliminating x0 = 4 - x1 - x2 (x3 = 2): min 4 + x1 - 2 x2 with
+    // x1 >= 0.5 and 3 <= x1 + 2 x2 <= 5, so 4 + x1 - 2 x2 >= -1 + 2 x1 >= 0,
+    // attained at x1 = 0.5, x2 = 2.25: optimum 0.
     Dense A{3, 4, {1, 1, 1, 0, 1, 0, -1, 1, 0, 1, 0, 1}};
-    LpModel md = toModel(A, {1, 2, -1, 0}, {-inf, 0, 0, 2}, {inf, 10, 3, 2}, {4, 1, 2.5},
-                         {4, 3, inf});
-    const Reference ref = referenceSolve(md);
     runHand("free-fixed-ranged", A, {1, 2, -1, 0}, {-inf, 0, 0, 2}, {inf, 10, 3, 2}, {4, 1, 2.5},
-            {4, 3, inf}, Status::kOptimal, ref.objective);
+            {4, 3, inf}, Status::kOptimal, 0);
   }
   {  // degenerate pairs: complementarity-like structure with many ties
     const int k = 6;
@@ -105,17 +105,15 @@ void testHand() {
     }
     rl[size_t(k)] = 2;
     ru[size_t(k)] = 2;
-    LpModel md = toModel(A, c, cl, cu, rl, ru);
-    const Reference ref = referenceSolve(md);
-    runHand("degenerate-pairs", A, c, cl, cu, rl, ru, Status::kOptimal, ref.objective);
+    // Every pair sums to 1 at cost 1 each: optimum k = 6.
+    runHand("degenerate-pairs", A, c, cl, cu, rl, ru, Status::kOptimal, k);
   }
   {  // badly scaled rows/columns (scaling and original-unit tolerances)
+    // r1 reads 1 <= 3 x1 + x2 <= 2: x1 <= 2/3 with x2 = 0 (cost 5e3) and
+    // x0 = 0 (r0: 2 x1 >= 1 holds), optimum -2 * 2/3 = -4/3.
     Dense A{2, 3, {1e6, 2e6, 0, 0, 3e-5, 1e-5}};
-    LpModel md = toModel(A, {1e-3, -2, 5e3}, {0, 0, 0}, {10, 1e3, 4}, {1e6, 1e-5},
-                         {inf, 2e-5});
-    const Reference ref = referenceSolve(md);
     runHand("badly-scaled", A, {1e-3, -2, 5e3}, {0, 0, 0}, {10, 1e3, 4}, {1e6, 1e-5},
-            {inf, 2e-5}, Status::kOptimal, ref.objective);
+            {inf, 2e-5}, Status::kOptimal, -4.0 / 3.0);
   }
 }
 

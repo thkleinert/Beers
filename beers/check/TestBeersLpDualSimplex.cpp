@@ -4,8 +4,8 @@
 // SPDX-License-Identifier: MIT
 
 // Unit tests of the Beers LP dual simplex: main runs the parts that
-// BEERS_TEST_LP_PARTS selects (default hand,random,cost,rows,cols; limits
-// also runs with hand).  Each part is a file of its own:
+// BEERS_TEST_LP_PARTS selects (default hand,random,cost,rows,cols,instances;
+// limits also runs with hand).  Each part is a file of its own:
 //
 //  hand      TestBeersLpDualSimplexHand.cpp, TestBeersLpDualSimplexSoundness.cpp
 //  random    TestBeersLpDualSimplexRandom.cpp
@@ -13,7 +13,11 @@
 //  limits    TestBeersLpDualSimplexLimits.cpp
 //  rows      TestBeersLpDualSimplexRowEvents.cpp
 //  cols      TestBeersLpDualSimplexColumnEdits.cpp
+//  instances TestBeersLpDualSimplexInstances.cpp
 //
+// The checks are certificates (KKT, Farkas rays, unbounded rays,
+// Lagrangian bounds) and known statuses and optima; no part solves on a
+// solver object (checkSelfContainedPart asserts it per part).
 // The hand part also runs tests of the random and cost files (the calls
 // below); the helpers the parts share are in BeersLpDualSimplexTestSupport.
 #include "BeersLpDualSimplexTestSupport.hpp"
@@ -34,7 +38,7 @@ int main(int argc, char** argv) {
   const bool crossCheck = std::getenv("BEERS_TEST_LP_VERIFY_CROSSCHECK") != nullptr;
   beers::lp::setVerifyCrossCheck(crossCheck);
   const char* parts = std::getenv("BEERS_TEST_LP_PARTS");
-  const std::string sel = parts ? parts : "hand,random,cost,rows,cols";
+  const std::string sel = parts ? parts : "hand,random,cost,rows,cols,instances";
   if (sel.find("hand") != std::string::npos) {
     testHand();
     testNoiseColumn();
@@ -74,7 +78,7 @@ int main(int argc, char** argv) {
     testWarmCostEditPhase1();
     testTightCutoff();
     testPrimalToleranceInPlace();
-    checkReferencePart("hand");
+    checkSelfContainedPart("hand");
   }
   if (sel.find("limits") != std::string::npos || sel.find("hand") != std::string::npos) {
     testMaximizeTwin();
@@ -83,14 +87,14 @@ int main(int argc, char** argv) {
     testExactWeightsAfter();
     testRecoveryChain();
     testTimeLimitOverrun();
-    checkReferencePart("limits");
+    checkSelfContainedPart("limits");
   }
   if (sel.find("random") != std::string::npos) {
     testShiftCheckpoint();
     testSeedAndExchange();
     testPhase1Restores();
     testRandom();
-    checkReferencePart("random");
+    checkSelfContainedPart("random");
   }
   {
     std::set<std::string> tokens;
@@ -99,15 +103,19 @@ int main(int argc, char** argv) {
     while (std::getline(ss, item, ',')) tokens.insert(item);
     if (tokens.count("cost")) {
       testCostEdits();
-      checkReferencePart("cost");
+      checkSelfContainedPart("cost");
     }
     if (tokens.count("rows")) {
       testRowEvents();
-      checkReferencePart("rows");
+      checkSelfContainedPart("rows");
     }
     if (tokens.count("cols")) {
       testColumnEdits();
-      checkReferencePart("cols");
+      checkSelfContainedPart("cols");
+    }
+    if (tokens.count("instances")) {
+      testKnownOptima();
+      checkSelfContainedPart("instances");
     }
   }
   if (crossCheck) {

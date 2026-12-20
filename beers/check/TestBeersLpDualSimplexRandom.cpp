@@ -4,11 +4,11 @@
 // SPDX-License-Identifier: MIT
 
 // The random part of beers-test-lp-dual-simplex: random bounded LPs (mixed
-// column/row bound types, badly scaled rows/columns) vs a native reference
-// solve.  Soundness is decided by independent certificates: rigorous Farkas
-// check (long double, rounding bound, tolP relaxation), Lagrangian bound
-// recomputed from the exported duals for Cutoff and limits, KKT at 1e-7 for
-// Optimal; native decides objective agreement.  Warm re-solves after random
+// column/row bound types, badly scaled rows/columns) checked by
+// independent certificates: rigorous Farkas check (long double, rounding
+// bound, tolP relaxation), Lagrangian bound recomputed from the exported
+// duals for Cutoff and limits, KKT at 1e-7 for Optimal.  Cutoffs are placed
+// around the optimum of a fresh engine solve (engineOptimum).  Warm re-solves after random
 // edits, tight cutoffs, iteration limits 1..5 that must warm-start to the
 // answer.  Default 160 trials of one seed; BEERS_TEST_LP_FUZZ=1 runs 2000
 // trials x seeds 1..6 (BEERS_TEST_LP_FUZZ_TRIALS / BEERS_TEST_LP_FUZZ_SEEDS
@@ -27,11 +27,8 @@ namespace beers_lp_dual_simplex_test {
 // cannot pivot on.  The non-standalone engine declines many of these
 // LPs; the standalone one must not decline for a stall or a rejected
 // pivot, its Optimal must pass KKT at 1e-7 and its Infeasible the
-// tolerance-relaxed Farkas check, it must agree with the default engine
-// (no window override) where that one is definitive, and on the
-// well-scaled trials with the reference solve where that one is definitive
-// (on the scaled ones the reference often ends Unknown or takes another
-// point within the tolerances).  A standalone engine with its entry
+// tolerance-relaxed Farkas check, and it must agree with the default
+// engine (no window override) where that one is definitive.  A standalone engine with its entry
 // perturbation (every structural) and the default window must give the
 // same statuses, and the same objectives on the well-scaled trials (on a
 // scaled one, both Optimal points can pass KKT at 1e-7 with objectives
@@ -115,16 +112,6 @@ void testStandaloneRecovery() {
           check(std::fabs(re.objective - rb.objective) <= 1e-7 * std::max(1.0, std::fabs(rb.objective)),
                 tag + ": perturbed objective " + fmt(re.objective) + " / " + fmt(rb.objective));
       }
-    }
-    if (scaled) continue;
-    const Reference ref = referenceSolve(md);
-    if (ref.status == HighsModelStatus::kOptimal) {
-      check(rb.status == Status::kOptimal, tag + ": native Optimal, standalone " + statusName(rb.status));
-      if (rb.status == Status::kOptimal)
-        check(std::fabs(ref.objective - rb.objective) <= 1e-7 * std::max(1.0, std::fabs(ref.objective)),
-              tag + ": objective " + fmt(rb.objective) + " native " + fmt(ref.objective));
-    } else if (ref.status == HighsModelStatus::kInfeasible) {
-      check(rb.status == Status::kInfeasible, tag + ": native Infeasible, standalone " + statusName(rb.status));
     }
   }
   check(declinedA > 0, "standalone: the engine with a fallback never declined");
@@ -335,10 +322,9 @@ void testRandomSeed(uint32_t seed, int trials, RandomStats& st) {
     Request req;
     LpBasis none;
     Result r = ds.solveFromBasis(none, req);
-    Reference ref = referenceSolve(md);
     const std::string tag = "random seed " + std::to_string(seed) + " trial " + std::to_string(trial) +
                             " m=" + std::to_string(m) + " n=" + std::to_string(n);
-    checkResult(tag + " cold", md, ds, r, ref, inf, st);
+    checkResult(tag + " cold", md, ds, r, inf, st);
     if (r.status != Status::kOptimal) continue;
     // Checkpoint the optimum, then warm edits.
     Checkpoint cp;
@@ -351,16 +337,16 @@ void testRandomSeed(uint32_t seed, int trials, RandomStats& st) {
       const std::string rtag = tag + " warm round " + std::to_string(round);
       Edits ed = randomEdits(rng, md, ds, cl0, cu0);
       Request wreq;
-      Reference wref = referenceSolve(md);
+      const EngineOptimum anchor = engineOptimum(md);
       const double cu = U(rng);
-      if (cu < 0.3 && wref.status == HighsModelStatus::kOptimal) {
+      if (cu < 0.3 && anchor.optimal) {
         // Far below the optimum (cutoff claims) or tight around it: the
         // minus side may prune, the plus side never may (proposed test 3).
         if (U(rng) < 0.5) {
-          wreq.cutoff = wref.objective - 0.5 * std::max(1.0, std::fabs(wref.objective)) * U(rng);
+          wreq.cutoff = anchor.objective - 0.5 * std::max(1.0, std::fabs(anchor.objective)) * U(rng);
         } else {
           ++st.tightCutoffs;
-          wreq.cutoff = wref.objective + (U(rng) < 0.5 ? -1 : 1) * 1e-9 * (1 + std::fabs(wref.objective));
+          wreq.cutoff = anchor.objective + (U(rng) < 0.5 ? -1 : 1) * 1e-9 * (1 + std::fabs(anchor.objective));
         }
       }
       Result wr;
@@ -379,9 +365,6 @@ void testRandomSeed(uint32_t seed, int trials, RandomStats& st) {
             check(wr.objective == wr.dualBound &&
                       L >= wr.objective - 1e-9 * (1 + std::fabs(wr.objective)),
                   rtag + " limit bound " + fmt(wr.objective) + " independent L " + fmt(L));
-            if (wref.status == HighsModelStatus::kOptimal)
-              check(wr.objective <= wref.objective + 1e-7 * (1 + std::fabs(wref.objective)),
-                    rtag + " limit bound " + fmt(wr.objective) + " above native " + fmt(wref.objective));
           } else {
             check(wr.objective == -inf, rtag + " limit without bound exports " + fmt(wr.objective));
           }
@@ -393,7 +376,7 @@ void testRandomSeed(uint32_t seed, int trials, RandomStats& st) {
       } else {
         wr = ds.solve(ed, wreq);
       }
-      checkResult(rtag, md, ds, wr, wref, wreq.cutoff, st);
+      checkResult(rtag, md, ds, wr, wreq.cutoff, st);
       if (wr.status == Status::kUnreliable) {
         valid = false;  // the engine state is invalid after a decline
         break;
@@ -423,7 +406,7 @@ void testRandomSeed(uint32_t seed, int trials, RandomStats& st) {
 // released, the tree's dual-infeasible starts) under each dual phase-1
 // mode (0 shifts, 1 artificial bounds, 2 auxiliary problem, 3 adaptive), with random
 // cutoffs and iteration limits (the limit state must export a valid bound
-// or none and warm-start to the reference answer).  Every certificate is
+// or none and warm-start to a certified answer).  Every certificate is
 // checked independently against the true bounds.
 void testPhase1Restores() {
   std::uniform_real_distribution<double> U(0, 1);
@@ -487,10 +470,10 @@ void testPhase1Restores() {
       // Node B: the original bounds (releases) plus a few random edits.
       const std::vector<double> cl0 = md.col_lower, cu0 = md.col_upper;
       if (U(rng) < 0.5) randomEdits(rng, md, ds, cl0, cu0);
-      const Reference ref = referenceSolve(md);
+      const EngineOptimum anchor = engineOptimum(md);
       Request q;
-      if (ref.status == HighsModelStatus::kOptimal && U(rng) < 0.5)
-        q.cutoff = ref.objective + (U(rng) < 0.7 ? -1.0 : 1.0) * U(rng) * 0.3 * std::max(1.0, std::fabs(ref.objective));
+      if (anchor.optimal && U(rng) < 0.5)
+        q.cutoff = anchor.objective + (U(rng) < 0.7 ? -1.0 : 1.0) * U(rng) * 0.3 * std::max(1.0, std::fabs(anchor.objective));
       const bool limit = U(rng) < (mode == 5 ? 0.6 : 0.3);
       if (limit) q.iterationLimit = 1 + int(U(rng) * 6);
       const std::string tag = "phase1 mode " + std::to_string(mode) + " trial " + std::to_string(trial);
@@ -505,9 +488,6 @@ void testPhase1Restores() {
           const double L = lagrangeCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds);
           check(L >= r.objective - 1e-9 * (1 + std::fabs(r.objective)),
                 tag + " limit bound " + fmt(r.objective) + " independent L " + fmt(L));
-          if (ref.status == HighsModelStatus::kOptimal)
-            check(r.objective <= ref.objective + 1e-7 * (1 + std::fabs(ref.objective)),
-                  tag + " limit bound " + fmt(r.objective) + " above native " + fmt(ref.objective));
         } else {
           check(r.objective == -inf, tag + " limit without bound exports " + fmt(r.objective));
         }
@@ -516,7 +496,7 @@ void testPhase1Restores() {
         Edits nothing;
         r = ds.solve(nothing, q2);
       }
-      checkResult(tag, md, ds, r, ref, q.cutoff, st);
+      checkResult(tag, md, ds, r, q.cutoff, st);
       freeBoxRuns += ds.counters().phase1FreeBoxRuns;
       resumes += ds.counters().phase1Resumes;
       iterations += ds.counters().iterations;
@@ -895,8 +875,7 @@ void testRandom() {
     testRandomSeed(seed, trials, st);
     std::cout << "random seed " << seed << " trials=" << trials << ": solves=" << st.solves
               << " optimal=" << st.optimal << " infeasible=" << st.infeasible << " cutoff=" << st.cutoffs
-              << " unreliable=" << st.unreliable << " tolerance_level=" << st.toleranceLevel
-              << " native_contradicted=" << st.nativeContradicted << " limits=" << st.limits
+              << " unreliable=" << st.unreliable << " limits=" << st.limits
               << " (bounded " << st.limitBounds << ") tight_cutoffs=" << st.tightCutoffs
               << " shift_cutoff_restores=" << st.shiftCutoffRestores << " restores=" << st.restores
               << " failures=" << beers_test::failures - before << '\n';

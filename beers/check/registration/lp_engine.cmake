@@ -16,7 +16,8 @@
 # The check LPs of the agreement test (first solves without a basis).
 beers_test_executable(beers-test-lp-node-lp TestBeersLpNodeLp.cpp THREADS
   DEFINITIONS
-    BEERS_CHECK_LP_DIR="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances")
+    BEERS_CHECK_LP_DIR="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances"
+    BEERS_CHECK_KNOWN_OPTIMA="${CMAKE_CURRENT_SOURCE_DIR}/lp_known_optima.txt")
 beers_test(NAME beers_unit_lp_node_lp COMMAND beers-test-lp-node-lp)
 # The cold route: first solves without a basis, behind the LP presolve.
 beers_test_executable(beers-test-lp-cold-route TestBeersLpColdRoute.cpp
@@ -53,8 +54,11 @@ beers_test_executable(beers-test-lp-dual-simplex TestBeersLpDualSimplex.cpp
   TestBeersLpDualSimplexSoundness.cpp TestBeersLpDualSimplexRandom.cpp
   TestBeersLpDualSimplexLimits.cpp TestBeersLpDualSimplexCostEdits.cpp
   TestBeersLpDualSimplexRowEvents.cpp TestBeersLpDualSimplexColumnEdits.cpp
+  TestBeersLpDualSimplexInstances.cpp
   DEFINITIONS
-    BEERS_CHECK_LP_DUMP_DIR="${CMAKE_CURRENT_SOURCE_DIR}/lp_dumps")
+    BEERS_CHECK_LP_DUMP_DIR="${CMAKE_CURRENT_SOURCE_DIR}/lp_dumps"
+    BEERS_CHECK_LP_DIR="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances"
+    BEERS_CHECK_KNOWN_OPTIMA="${CMAKE_CURRENT_SOURCE_DIR}/lp_known_optima.txt")
 # The limits part (also run by "hand") bounds a time limit's overrun on
 # the wall clock (testTimeLimitOverrun: 0.1 s plus 0.5 s).
 beers_test(NAME beers_unit_lp_dual_simplex COMMAND beers-test-lp-dual-simplex
