@@ -29,8 +29,12 @@ shapes, all `<=` in the model the detector reads:
 
 Every follower row that touches a node or gate column has one of these
 shapes, every gate is in the budget row, and a column is never both node
-and gate. `Lambda`, the code's budget (`Consensus::budget`), is
-`min(64, floor(LAM))`. `R(v)` is the set of nodes reachable from `v` along
+and gate. Besides the columns of the edge rows, a positive-weight column in
+`[0, 1]` whose every follower row is a cap row is a node too (its own
+component, without gates). The weights need only be positive (above 1e-9),
+not at least 1. The budget row's right-hand side must exceed `1 - 1e-9`,
+and `Lambda`, the code's budget (`Consensus::budget`), is
+`min(64, floor(LAM + 1e-9))`, so `Lambda >= 1`. `R(v)` is the set of nodes reachable from `v` along
 arcs (including `v`), `W(R) = sum_{v in R} w_v`, and `outdeg(v)` counts the
 arcs leaving `v`.
 
@@ -62,7 +66,8 @@ it to 0 then keeps every follower point feasible (lowering it only frees
 budget) without lowering the follower objective, so the shield point is
 feasible with every idle column at 0 and the minorant holds at every
 follower optimum. Leader rows holding an idle column do not matter: the
-minorant uses follower optimality only. Each condition is needed: an idle
+minorant uses follower optimality only. Each condition is needed (the
+refusal is conservative: a refused column can be harmless): an idle
 column with a positive lower bound, a positive weight, or a further
 follower row that forces it up can take budget units from the gates at a
 follower optimum. The ctests `beers_synth_gatebud_attract`, `_forced` and
@@ -241,6 +246,9 @@ In outline: at an optimal dual with `h_v > 0` the lower-bound dual of
 `a_v` is 0, so `h_v <= w_v + out_v`, the sum of the duals of `v`'s leaving
 arcs; each leaving arc's dual is at most `p + t_g` (budget dual plus the
 gate's bound dual); and `Lambda p + sum_g t_g <= phi(x)` at optimality.
+`w_v` is the follower weight of the node, which `detect` requires to be
+positive, not at least 1; the unit-weight form `h_v <= 1 + ...` is the
+special case `w_v = 1`.
 
 ### Why the capacity bound is applied lazily
 
@@ -270,11 +278,10 @@ after the rows exist, publishes one link per capacity row
 - the cap row carries exactly one product, complemented, with `lo = 0`.
 
 A link holds the columns `u`, `h`, `y`, the installed `M_v` (`m_installed`,
-the `hi` of the static row), `outdeg(v)` and `w_v`; the data holds `Lambda`
-(1 if the budget is 0), `obj_ratio`, the model width it was published for
-(`published_num_col`) and the first dual column (`orig_first_dual_col`,
-which the [guard](#the-capacity-cut-guard) reads). A run with `-V` prints
-`[sd-capbound-lazy] published N links (Lambda=L)`.
+the `hi` of the static row), `outdeg(v)` and `w_v`; the data holds `Lambda`,
+`obj_ratio`, the model width it was published for (`published_num_col`)
+and the first dual column (`orig_first_dual_col`, which the
+[guard](#the-capacity-cut-guard) reads).
 
 **Registration and remap.** `CutSeparation` registers `SdCapBoundCuts`
 when the model has links. `BranchAndBoundData::remapCapBoundLinks` carries
@@ -309,10 +316,8 @@ meets the reachability bound, the capacity bound and the C1.d pins at once
 
 The links are raw column indices. A refusal on the width check disables the
 separator for the whole solve, which would look exactly like "the feature
-never helped". So `reportCapBoundRefusal` prints
-`[sd-capbound] REFUSED: model has N columns but the links were
-published/remapped against M -- separator disabled for this solve` once per
-process under `BEERS_SD_CAPBOUND_DEBUG`. Comparing `model_` with
+never helped". So `reportCapBoundRefusal` reports it once per process
+under `BEERS_SD_CAPBOUND_DEBUG` ([What the run reports](#what-the-run-reports)). Comparing `model_` with
 `orig_model_` would not work as the check: `Presolver::okSetInput` repoints
 `model_` at the presolved model even for a no-op presolve
 ([presolve_raw_index_contract.md](presolve_raw_index_contract.md)).
@@ -375,7 +380,9 @@ test.
 
 ### Four kinds of restriction
 
-* **Universal (G)**: holds at every dual in `L*(x)`: C1.b dead rows and
+* **Universal (G)**: holds at every dual in `L*(x)` (or in `L*(x)`
+  intersected with the other restrictions of this list that hold at the
+  final certificate): C1.b dead rows and
   bound releases (slack at every feasible point, so complementary slackness
   forces 0); the C1.c zero pins (interval FBBT on the stationarity system,
   given the committed pins); steps (ii)-(iv) of the capacity bound.
@@ -415,7 +422,7 @@ operator may need a coordinate that a U pin fixes to be positive.
 For a closed-form row `r` (singleton on column `j`, coefficient `a > 0`,
 the guards of `lambda_bound_derivation.h`) and `d` in `L*(x)` with
 `a lambda_r > dl_j`: stationarity of `j` and the guards (`D_ij >= 0` on
-every row of `j`, no free dual among them) give
+every row of `j`, no free dual among them, `mu_ub_j >= 0`) give
 `mu_lb_j >= a lambda_r - dl_j > 0`. Lower `lambda_r` by
 `delta = lambda_r - dl_j/a` and `mu_lb_j` by `a delta`: stationarity of `j`
 holds, no other stationarity row holds `lambda_r`, `mu_lb_j` stays `>= 0`,
@@ -436,22 +443,27 @@ the sums of the edge-row duals where `v` is head or tail.
   touches `mu_ub(a_v)`, the coordinate C1.d pins. Neither column has a
   lower bound above 0 to cross: `detect` refuses a structure whose node or
   gate rows are not `<=` in the model it reads, which carries the follower
-  presolve's flips, so no cap row was flipped by C1.b or C1.c.
+  presolve's flips, so no cap row was flipped by C1.b or C1.c, and the
+  lower bound of every dual column is its sign constraint, except the C1.e
+  pin, which needs a row without follower columns.
 * **(ii)-(iii) (proven, G).** A gate `g` occurs only in its edge rows and
   the budget row, so its stationarity gives
   `sum_{e gated by g} q_e <= p + t_g` (`p` the budget dual, `t_g` the gate's
   upper-bound dual). Hence `out_v <= outdeg(v) p + sum_g t_g`, also when
   several arcs of `v` share a gate.
-* **(iv) (proven, G).** Every optimal dual has
+* **(iv) (proven, G).** The budget row's term of the dual objective is
+  `LAM p`, and `Lambda <= LAM` (the code's `floor(LAM + 1e-9)` can exceed
+  `LAM` by at most 1e-9, which (A1) covers), so every optimal dual has
   `Lambda p + sum_g u_g t_g <= phi(x)`, because every other term of the
   dual objective is `>= 0`: cap rows `h_v (1 - y_v)`, edge rows have
   right-hand side 0, node and gate lower bounds are 0, upper-bound terms
-  are `>= 0` (a gate with `u_g = inf` has no `t_g`), an idle column
+  are `>= 0` (a gate with `u_g = inf` has no `t_g`, so `t_g = 0` in
+  (ii)-(iii)), an idle column
   contributes `u_c mu_ub_c >= 0`, and the follower rows outside the network
   (right-hand side 0, no leader entry, objective only on node columns:
   `gated_network_covers_lower_level`, which `publish_capbound_links`
   requires) form a separate block whose optimal dual value is its primal
-  value 0. With `u_g >= 1` and `Lambda = min(64, floor(LAM)) <= LAM`,
+  value 0. With `u_g >= 1`,
   `out_v <= outdeg(v) p + phi - Lambda p <= max(outdeg(v)/Lambda, 1) phi(x)`.
 
 So at every leader point some optimal dual has
@@ -462,9 +474,9 @@ So at every leader point some optimal dual has
 An idle column `c` with `l_c > 0` would add `-l_c mu_lb_c` to the dual
 objective, and its stationarity (its only follower row is the budget row)
 gives `mu_lb_c = p + mu_ub_c - dl_c`. The coefficient of `p` is then
-`Lambda - l_c`, not `Lambda`, and (iv) fails: the capacity cut removes
-optima on its own, and the strategy-value cuts give a wrong optimum on the
-same instance. `detect` accepts an idle column only with `l_c = 0`, a
+`Lambda - l_c`, not `Lambda`, and (iv) fails; such an instance gives a
+wrong optimum through the capacity cut and through the strategy-value
+cuts. `detect` accepts an idle column only with `l_c = 0`, a
 weight `<= 0` and the budget row as its only follower row; step (iv) uses
 the first and the last, the strategy-value cuts the weight. The fuzz
 instances on which the capacity cut gave a wrong optimum without these
@@ -483,7 +495,8 @@ unchanged. Then:
 * edge row `a_h <= a_t + x_g`: an arc `t -> h` puts `h` in every `R(v)`
   that contains `t`, so `S_h >= S_t` and
   `a'_h <= max(0, a_t - S_t) + x_g = a'_t + x_g`;
-* cap row of `w`: `S_w >= s_w`, so `a'_w <= 1 - y_w`;
+* cap row of `w`: `S_w >= s_w`, so `a'_w <= max(0, 1 - y_w) = 1 - y_w`
+  (as `y_w <= 1`);
 * budget and other rows hold no node column, and `0 <= a' <= a`;
 * objective loss `sum_w w_w (a_w - a'_w) <= sum_w w_w S_w = sum_v s_v M_v`.
 
@@ -509,7 +522,7 @@ objective loss charges.
 | any + C1.a, C1.b, C1.c, C1.e pins | facts table | **proven** (universal, downward or independent, given each rule's certificate) |
 | any + lambda-probe pins, C3 and C5 in Presolver, HiGHS propagation | tree, presolve | **proven**: the lambda-probe pins, C3 and propagation hold at every feasible point of the current model, so at the constructed certificate; C5 maps every feasible point of the model it runs on to one with the released `lambda` at 0, and it runs on a model that already carries every restriction above, so the image of a certificate still satisfies them. Next to the capacity cut no proof covers C5, and the guard switches it off ([pair features](#the-pair-features-next-to-the-capacity-cut)) |
 | any + strategy-value cuts | root rows | **proven**: primal columns only, valid at every bilevel-feasible point (given the idle-column conditions) |
-| capacity cut + HiGHS reductions (presolve, symmetry, restarts) | presolve, tree, restarts | **proven** for every reduction that runs on this class; the rest is switched off: [next section](#the-capacity-cut-composed-with-highs-reductions) |
+| capacity cut + HiGHS reductions (presolve, symmetry, restarts) | presolve, tree, restarts | **proven** for every reduction that runs on this class, under the assumptions of [Proof status and assumptions](#proof-status-and-assumptions); the rest is switched off: [next section](#the-capacity-cut-composed-with-highs-reductions) |
 
 The verdicts rest on each rule's own certificate (C1.a-C1.e in
 `ll_presolve.h` and [ll_presolve_spec.md](ll_presolve_spec.md)), which this
@@ -556,7 +569,8 @@ never cleared), and dropping a link only enlarges `Q(p)`.
 optimal primal-dual pair of the follower LP: each product column is at
 least its product ([validity](#exact-sd-row-validity)), so the
 strong-duality row gives `dl'z >=` (dual objective of `d`) `>= val P(x)
->= dl'z` by weak duality. Hence `z` is an optimal response, `d` an optimal
+>= dl'z` by weak duality for the follower LP as the model writes it (with
+the C1.b/C1.c flips), which has the value of `P(x)`. Hence `z` is an optimal response, `d` an optimal
 dual, and every product column equals its product. The capacity path is
 published only for zero-sum models without leader objective terms, so the
 objective of every point of `M` is `obj_ratio * phi(x)`, and a point of
@@ -642,7 +656,8 @@ of the round is of a kind listed in [Tree-side
 restrictions](#tree-side-restrictions), then, while the limit is above the
 optimum, no restriction of the round removes a point of `W`: the capacity
 cuts by (C3); the strategy-value rows because they hold at every
-bilevel-feasible point, which every point of `M` is by (C1); the
+bilevel-feasible point (given the idle-column conditions of `detect`),
+which every point of `M` is by (C1); the
 restrictions valid for every point of the system they read because the
 points of `W` satisfy that system (induction over the round, which covers
 the cliques, implications and conflicts the round adds); the cutoff-based
@@ -677,7 +692,8 @@ other inputs (the clique table and implications it builds from the rows,
 and a cutoff if an incumbent exists) are covered by (V). Lemma 1 gives
 `B_0`, `W_0` with (E) and (N). The constraints in force besides `B_0` are
 that presolve's cliques and implications, derived from what it read while
-the limit is above the optimum, and the strategy-value rows; so (N') and
+the limit is above the optimum, and the strategy-value rows, which hold on
+every `Q(p)`; so (N') and
 (E') hold.
 
 Round `k` to `k+1`: by Lemma 2, `W_k` survives the round while the limit is
@@ -771,7 +787,8 @@ it:
   restriction may cut into `Q(p)`, and whether a point of `Q(p)` always
   survives is open. One is a concrete risk: an implied equation of a
   McCormick row, `u_v = h_v - m_v y_v`, forces `h_v >= m_v` at `y_v = 1`,
-  against every capacity cut with `m < m_v`.
+  against every capacity cut with `m < m_v`; whether Presolver can derive
+  that equation on this model is not decided.
 * **Symmetry handling: not shown safe.** Orbital fixing
   (`StabilizerOrbits::orbitalFixing`) and orbitopes keep an optimum by an
   argument over the whole tree that HiGHS does not state; they are not
@@ -811,9 +828,7 @@ links; never a sub-MIP) and `BranchAndBoundData::bilevelRulesOutSymmetry`
 
 Models without published links (an exact-SD model with
 `bilevel_sd_capacity_bounds=off`, and every other model) are not affected.
-A `-V` run prints `[sd-capbound-guard] on: presolve without existence-based
-reductions (C5 pair release off), symmetry detection off` at the first
-setup. With the pairs registered the complementarity ban already covers the
+A `-V` run says when the guard is on ([What the run reports](#what-the-run-reports)). With the pairs registered the complementarity ban already covers the
 shared sites and symmetry detection, so what the guard adds on this class
 is its own items ([the rows next to the pairs](#the-rows-next-to-the-pairs));
 on `synth_sd_capguard` the presolved model keeps one row and two columns
@@ -851,17 +866,12 @@ this kind is settled feature by feature below.
 **Presolve.** With pairs registered, the ban of dual reductions under
 complementarity acts at the sites the guard also uses, and symmetry
 detection is off while the model has pairs (`bilevelRulesOutSymmetry`).
-The guard adds its own items (the dominance cases of parallel rows and
-columns, the dual detection of implied integers, lock-based and
-empty-column fixing outside the untransformed primal columns, the cut-row
-candidate in a restart presolve) and keeps the ban when the last pair is
-released. On `tree-25_1-3-3_001` the presolved model is the same with and
+The guard adds its own items ([the guard](#the-capacity-cut-guard)) and
+keeps the ban when the last pair is released. On `tree-25_1-3-3_001` the presolved model is the same with and
 without the guard (152 rows, 222 columns).
 
-**(A4) and the complementarity-row pins.** Besides the sites (A4) lists,
-only the complementarity-row pins give a one-sided row a second side. A
-pair sits on a follower row or bound, never on a cut row, so a cut row
-still never becomes an equation; a pinned model row is a model row, and
+**The complementarity-row pins** give a one-sided row a second side, but
+never a cut row's, so (A4) holds; a pinned model row is a model row, and
 using it as a pivot is of class (V).
 
 ## The pair features next to the capacity cut
@@ -1166,28 +1176,12 @@ holds at every thread count.
 
 ## Proof status and assumptions
 
-* **Proven, under (A1)-(A5):** every combination of representative dual
-  bounds the code builds ([the table](#the-combinations-the-code-builds));
-  the capacity bound's steps (i)-(iv) on the class `detect` accepts; and
-  the capacity cut composed with every presolve reduction of classes (V)
-  and (P), every tree-side restriction of the listed kinds (Lemmas 1 and 2
-  and the Theorem, in both orders at a restart and including cut rows a
-  restart presolve transformed), every pair feature that runs on this class
-  ([the inventory](#the-pair-features-next-to-the-capacity-cut)), and the
-  parallel tree at every thread count. While the pruning limit is above the
-  optimum a point of some `Q(p)` stays in an open node, so the solver ends
-  with an incumbent within the gap tolerances (`mip_rel_gap`,
-  `mip_abs_gap`) and the feasibility tolerance of the bilevel optimum, its
-  usual guarantee. Sub-MIPs act on the main search only through their
-  solutions.
-* **Switched off, not proven:** on models with published capacity links,
-  the existence-based presolve reductions whose restriction involves a
-  dual-block column, the objective-based fixing of a dual-block or
-  transformed column, symmetry handling, the C5 redundant-pair release, and
-  the stock existence-based reductions after the last pair is released
-  ([the guard](#the-capacity-cut-guard)). They are off because the proof
-  does not cover them, and one of them, the implied equation of a
-  McCormick row, would contradict every capacity cut with `m < m_v`.
+* **Proven, under (A1)-(A5):** [the combinations of dual bounds](#the-combinations-the-code-builds),
+  [steps (i)-(iv)](#the-capacity-bound-step-i-is-a-downward-operator-steps-ii-iv-are-universal),
+  and the capacity cut next to [HiGHS reductions](#the-capacity-cut-composed-with-highs-reductions)
+  (the Theorem: the solver's usual guarantee), [the pair features](#the-pair-features-next-to-the-capacity-cut)
+  and [the parallel tree](#the-parallel-tree-next-to-the-capacity-cut).
+* **Switched off, not proven:** what [the guard](#the-capacity-cut-guard) lists.
 
 Assumptions, none re-proven here:
 
@@ -1247,13 +1241,16 @@ There is no option for the guard.
   the follower row whose dual has no finite box);
   `[sd-capbound-lazy] published N links (Lambda=L)`, or `[sd-capbound-lazy]
   declined: leader objective has own (cu) terms, ...`;
-  `[sd-capbound-guard] on: ...` at the first setup; and, at `-j >= 2`, the
+  `[sd-capbound-guard] on: presolve without existence-based reductions (C5
+  pair release off), symmetry detection off` at the first setup; and, at `-j >= 2`, the
   `[async-tree]` line with `capcuts-parallel` (capacity cuts added under
   the parallel lock) and `capcuts-side-workers` (those added by a worker
   other than worker 0).
 - The solving report's separator table has the row `SD capacity bound`
   (cuts separated over all workers).
-- `BEERS_SD_CAPBOUND_DEBUG`: `[sd-capbound] REFUSED: ...`,
+- `BEERS_SD_CAPBOUND_DEBUG`: `[sd-capbound] REFUSED: model has N columns
+  but the links were published/remapped against M -- separator disabled
+  for this solve`,
   `[sd-capbound-remap] k/n links survive presolve (...)` and
   `[sd-capbound-lazy] Z=... lambda=... -> N tightened McCormick rows`.
 
@@ -1292,9 +1289,8 @@ code base.
   cut). Multiplying every finite dual bound by 0.7 produces violations on
   15 of the 20 census instances with checkable points and on both synthetic
   instances tried, so the check bites. On the 18 models of the curated
-  subset where two or more representative sources fire (7 exact-SD gated
-  networks with reachability, capacity and C1.d, 11 pair models with the
-  closed form and C1.d) and 4 closed-form-only ones, 30 leader points each:
+  subset where two or more representative sources fire and 4
+  closed-form-only ones, 30 leader points each:
   0 violations. Switching each source off (`bilevel_sd_capacity_bounds`,
   `bilevel_ll_dominated_bounds`, `bilevel_sd_exact_row`,
   `bilevel_derived_dual_bounds`) gives the same optimum wherever two arms
@@ -1303,8 +1299,7 @@ code base.
   115, every source together on 57, `synth_sdjoint` among them) and 300
   knapsack interdictions with closed-form rows and C1.d pins: every optimum
   equals the brute force, 0 harness violations. 700 small gated networks
-  in both relaxations with the pairs registered (591 with implied binarity
-  and capacity links), 300 more with every heuristic off, and 24 runs at
+  in both relaxations with the pairs registered, 300 more with every heuristic off, and 24 runs at
   `-j 2`: every optimum equal. With `detect` accepting idle columns at a
   positive value, 8 of 150 optima are wrong with the capacity cut on and
   right with it off: the gap of step (iv) that the idle-column conditions
@@ -1317,13 +1312,13 @@ code base.
 * **C5 next to the links.** Unguarded, C5 releases no pair on the
   network-interdiction/inter-fire instances in either relaxation, restarts
   included. On 1200 generated networks with a decoupled follower block
-  that gives C5 columns to release (2400 runs, 1422 with capacity links) it
+  that gives C5 columns to release (2400 runs) it
   releases a pair next to the links once (`synth_sd_capguard_c5`, in its
   restart presolve), with no wrong optimum. The guard does not rest on this
   panel.
 * **Parallel tree.** All network-interdiction/inter-fire instances in both
   relaxations at `-j 4`, also with seeds 1-4 on the twelve largest trees
-  and with the frontier gate forced open by a build-local override (so the
+  and with the frontier gate forced open (so the
   asynchronous tree runs wherever the root does not close the tree): every
   finished run reports the `-j 1` optimum.
 
