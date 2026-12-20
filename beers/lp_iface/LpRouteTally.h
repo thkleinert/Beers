@@ -72,10 +72,9 @@ constexpr int kLpColdReasonCount = 16;
 // on is `offered`; it is either `answered` by the specialised solver,
 // `declined` (attempted, then returned unanswered; printed as unanswered),
 // or solved by the solver object without an attempt (`unshaped`:
-// the request is not the route's shape).  `clamped` counted requests
-// refused for their work limit; every route answers those under an engine
-// work limit now, so the column stays 0 and is kept for the report's
-// format.
+// the request is not the route's shape).  `clamped` stays 0: every route
+// answers a request with a work limit under an engine work limit; the
+// column is kept for the report's format.
 struct LpRouteClassCounts {
   int64_t offered = 0, answered = 0, declined = 0, unshaped = 0, clamped = 0;
   int64_t engine_iterations = 0;    // iterations of answered solves
