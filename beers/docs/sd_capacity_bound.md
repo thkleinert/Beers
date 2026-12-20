@@ -1,303 +1,349 @@
 # SD capacity bound
 
-Design rationale and experiment results for gated networks, the capacity
-bound and the exact strong-duality rows. Code keeps the contracts; this file
-keeps the why.
-
-# Gated networks: structure and bounds
-
-## Why the HPR bound is weak on gated networks + shield-point proof
-
-The code: `Consensus` in `beers/core/gated_network_structure.h`.
-
-Why the HPR bound is weak here: all rows only UPPER-bound a, so the
-relaxation plays an LL-suboptimal a (typically 0). Lower-level optimality
-yields linear minorants of the follower value function: the follower can
-always shield a region R whose entering edge rows are covered by gates (a
-one-boundary-edge subtree costs one unit gate at the head of its entering
-row; a whole component costs none), which keeps a_v >= 1 - y(R) on R
-feasible. Hence for disjoint regions R_i with total gate cost <=
-floor(LAM), at EVERY bilevel-feasible point
-
-    sum_v w_v a_v  >=  sum_i W(R_i) (1 - sum_{v in R_i} y_{p(v)}),
-
-W(R) = sum_{v in R} w_v. (Constructive feasibility of the shield point
-a = 1 - y(R_i) on R_i, 0 elsewhere, x = gates; uses y_p <= 1. Idle
-columns of the budget row are set to 0; every other LL column keeps its
-actual value -- no matched row mixes it with a/gate columns.)
-
-Idle columns of the budget row. The detector accepts a
-budget-row column that is neither a node nor a gate only if it is dominated
-by 0: lower bound 0, LL weight <= 0 (MAX convention) and no LL row other
-than the budget row. Then setting it to 0 keeps any follower point
-feasible (lowering it only frees budget) and does not lower the follower
-objective, so the shield point above, with every idle column at 0, is a
-feasible follower point of value sum_i W(R_i) (1 - y(R_i)) and the minorant
-holds at every follower optimum. UL rows containing an idle column do not
-matter: the minorant uses only follower optimality, and every
-bilevel-feasible point carries a follower-optimal response, so such a row
-can only remove points. None of the three conditions can be dropped (the
-rule is conservative, though: a column it refuses can still be harmless):
-an idle column with lb > 0, with a positive weight or forced
-up by a further LL row can take budget units away from the gates at a
-follower optimum, and the cut then removes bilevel-feasible points. The
-ctests `beers_synth_gatebud_attract`, `_forced` and `_lb` are one
-counterexample each; without these conditions the solver returns Optimal
-1, 1 and 3 on them, against the true optima 0, 0 and 1. On the vendored instances
-`tree-25_1-3-3_001` and `rndgraph-25_1-3-3_002` the budget row holds 3 and
-6 idle columns, all of them dominated by 0.
-
-## Reachability bound M_v = W(R(v)): domination proof
-
-The code: `reachability_bounds()` in `beers/core/gated_network_structure.h`.
-
-Weights, not a count: detect() accepts any dl[c] > eps as a node weight
-(there is no w == 1 check). Every inter-fire instance of the benchmark set
-has w == 1, so a count would happen to be correct there; that is a property
-of the benchmark set, not of the derivation.
-
-Validity: h_v <= M corresponds to a primal elastic s_v >= 0 on the relaxed
-cap row a_v <= 1 - y_v + s_v with an M\*s_v penalty in a dualized objective.
-Any solution with s_v > 0 is weakly dominated by setting s_v = 0 and
-instead reducing every a_w with w in R(v) by min(a_w, s_v): each such w
-only ever upper-bounds itself via edges whose tail is reachable from v
-(that is what "reachable" means here), so shrinking a_v (and everything it
-feeds forward into) by s_v never violates an edge row
-a_w <= a_{tail(w)} + x_gate for tail(w) in R(v), and cap/budget rows only
-upper-bound a_w, never require it to be large. The reduction touches
-exactly R(v), so the penalty is dominated by M_v = W(R(v)) (worst case
-every reachable node loses a full unit of its own weight) -- hence
-M_v = W(R(v)) is a valid upper bound on h_v at SOME optimal dual solution,
-for every y in the tree.
-
-## Capacity bound: why it matters (vacuity measurement)
-
-The SD block is neutralisable at the root exactly when the leader can buy
-off every McCormick term inside its budget: concealing one unit of h_v
-costs 1/M_v of leader budget, so the whole block is VACUOUS iff
-sum_v 1/M_v <= Phi. With M_v = W(R(v)) -- which on these (symmetric) graphs
-is the whole connected component -- that sum measures 2.000 against Phi = 3
-on rndgraph-80_3-3-3_001: the McCormick block contributes literally
-nothing, which is why the dual bound there does not move even at 16k nodes.
-The capacity bound takes the same sum to 5.414 > 3, so the root row bites.
-
-## Cyclic-component enumeration instead of a per-round MIP
-
-The code: `build_cyclic_candidates()` in `beers/core/strategy_cuts.cpp`.
-
-The enumerated closure is used instead of a per-round HiGHS MIP, whose cost
-is fixed per-run() overhead, not search; it is deterministic and dominates the MIP's
-greedy bound (it also covers non-connected regions the MIP found but a
-connected-only enumeration would miss). Only SMALL regions (|R| <= 3) or
-NEAR-WHOLE regions (exclude <= 3) can have entering-cut <= budget
-(measured: mid-size needs a large multi-edge cut).
-
-## TestSdBruteForce scope
-
-SCOPE -- what this test does and does not prove. The synthetic instance is
-trivially easy: baseline (all flags OFF) already solves it to the correct
-optimum at 0 nodes, so every config reaches Status Optimal whether or not
-bilevel_sd_exact_row does anything at all. The test is therefore a SOUNDNESS
-regression guard, not a demonstration that the feature helps: it catches a
-future change that makes the exact SD row cut off the true optimum (the
-bounds would move off the brute-forced value), which is the failure mode
-that would otherwise be silent. For evidence that the feature actually
-improves the bound/node count, see the real 25-80 node inter-fire
-instances (baseline does not finish within the time limit there); nothing
-in that file measures that.
-
-Config (b) also asserts the certificate FIRED on both the binary and the
-continuous variant: the certificate gating bilevel_sd_exact_row is purely
-structural -- declared types in data_ are meaningless under -r lp-lp,
-which relaxes only model_ -- and the continuous twin guards against ever
-reintroducing a declared-type check.
-
-## TestSdCertRefusal variants
-
-- synth_sdcert_ulrow: a second UL row Y1+Y2+Y3 <= 0.5 beside LEADBUD <= 1
-  -- a fractional touching row cuts the box+cardinality polytope; contrast
-  synth_sdbrute_twobud, where a nested INTEGER second budget must keep the
-  certificate firing. True optimum 2.5 at y = (0.5, 0, 0).
-- synth_sdcert_fracphi: true optimum 2.5 at y = (0.5, 0, 0).
-- synth_sdcert_lbbox: binarizing a [0.4, 1] var manufactures inconsistent
-  bounds and a false "Infeasible" verdict.
-- synth_sdcert_nonlam: the overlapping-interval structure happens to be TU,
-  so the refusal is conservative -- the test pins the conservatism, and
-  both arms agree on the optimum of 1.
-
-Without the guards each of these fires the certificate and produces a wrong
-proven-"Optimal" or a false "Infeasible" (found by an adversarial review of
-the structure-only certificate). Two of the variants have a
-fractional-leader LP-LP optimum, so a wrongly-fired binarization visibly
-moves the proven bounds.
-
-## TestSdBound probe rationales
-
-TIGHTNESS PROBE (BEERS_SDTEST_MCAP): the certified bound M_v = |R(v)| is only
-known to be VALID; nobody has measured how loose it is. The LP floor of
-the SD block behaves like n - Phi*M, so the gap between the true dual
-requirement (smallest passing cap) and |R(v)| is exactly the headroom
-available to the whole M avenue.
-
-PAYOFF PROBE (BEERS_SDTEST_ZPAYOFF): printing sum_v 1/M_v for |R(v)| against
-the capacity bound at incumbent Z is the whole case for switching bounds.
-
-CAPACITY-BOUND PROBE (BEERS_SDTEST_CAPBOUND): |R(v)| is the connected-
-component size, which on these (symmetric) graphs is the whole component --
-large enough that the McCormick block is neutralisable at the root. The
-per-sample flow-structure form h_v <= 1 + phi(y) * max(deg+(v)/Lambda, 1)
-comes from: h_v <= 1 + out_v; each out-arc q_vw <= in_w <= p + t_w; and
-Lambda*p + sum_j t_j <= phi(y) at optimality.
-
-## Why the SD-bound test instances are vendored
-
-The two real gated-network instances are vendored. Read from a sibling
-BOBILib checkout named by a CMake/environment path, these tests would
-silently vanish on any machine without that checkout, and the only remaining
-bilevel_sd_exact_row coverage would be beers_unit_sd_bruteforce -- an instance
-baseline already solves at 0 nodes, i.e. no real coverage at all. Vendoring
-costs ~6 KB and makes the regression net unconditional.
-
-# Lazy capacity-bound tightening
-
-## Why the static reachability bound is vacuous
-
-The code: `beers/bnb/SdCapBoundCuts.h` (file header).
-
-The SD reformulation installs, per capped follower row, the static McCormick
-row u_v - h_v + M_v * y_v >= 0 with M_v a valid upper bound on the dual
-multiplier h_v.  The choice that needs no incumbent is the reachability bound
-M_v = W(R(v)) (valid at some optimal follower dual at every leader point,
-see "Why the reachability bound composes"), which on these (symmetric) graphs is the whole connected
-component -- large enough that the whole block is inert: concealing one unit
-of h_v costs the leader only 1/M_v of budget, so the block is VACUOUS
-whenever sum_v 1/M_v <= Phi.  That is measurably the case on the open
-instances, which is why their dual bound does not move under the static
-rows alone.
-
-Derivation of the phi-aware replacement h_v <= 1 + phi(y) * max(outdeg(v) /
-Lambda, 1): h_v <= 1 + out_v; each leaving arc dual q_vw <= in_w <= p + t_w;
-and Lambda*p + sum_j t_j <= phi(y) at optimality.
-
-## Why a column-space refusal is reported
-
-The code: `reportCapBoundRefusal` in `beers/bnb/SdCapBoundCuts.cpp`.
-
-A column-space refusal disables the separator for the WHOLE solve; done
-silently, that is the failure mode of a `model_ != orig_model_` guard
-([presolve_raw_index_contract.md](presolve_raw_index_contract.md)), and it
-costs real debugging time precisely because nothing announces it --
-indistinguishable from "the feature simply never helped".  Hence the
-once-per-process report under BEERS_SD_CAPBOUND_DEBUG.
-
-## Cache keyed on mapping generation
-
-The code: `SdCapBoundCuts::separateLpSolution` in `beers/bnb/SdCapBoundCuts.cpp`.
-
-The emitted_M_ cache must be keyed on the mapping generation, not just the
-link count: the presolve remap drops a VARIABLE subset each round, so after
-a restart position i can denote a different node while the count
-coincidentally matches, leaving the cache misaligned.  Bounded damage --
-m_new is always recomputed from the current link, so no wrong row is emitted
--- but it silently suppresses useful emissions.
-# The exact strong-duality rows
-
-## Why the sd-exact gates are what they are
-
-The code: `KktModel::enable_sd_exact_mode` (`beers/core/kkt_model.cpp`) and
-`beers/core/sd_exact_row.h/.cpp`.
-
-The exact rows have one builder (`KktModel::enable_sd_exact_mode`). It needs two facts and does not care where they come from: the linking leader columns are binary, and every follower row dual that multiplies one has a finite box.
-
-Binarity is a per-column answer (`sd_exact::linking_binarity`), and the builder reads the answer, not its source.
-
-- **Binarity, declared** (`-r mip-lp` only, since `-r lp-lp` relaxes the model): the linking column is an integer column with a box inside `[0, 1]`. No certificate is needed.
-- **Binarity, implied** (both modes, for all linking columns or none): `leader_binarization_certified()`, the zero-sum certificate, and a network that is the whole lower level (`sd_exact::gated_network_covers_lower_level`). The structural fingerprint matched and the leader's own cardinality budget is `Phi <= n`, so the leader polytope projected to the linking columns is integral; the zero-sum certificate says the leader's objective is a positive multiple of the follower's value, which is concave in the leader (the follower value of an LP is concave in its right-hand side), so the leader minimizes a concave function over an integral polytope and a binary optimum exists, PROVIDED the follower is feasible at every point of that polytope: only then is the leader's feasible set on the linking columns the polytope itself. The certificate reads leader rows only, and the fingerprint accepts follower rows that touch no node or gate column; such a row with a leader entry makes follower feasibility depend on the leader point. Hence the third condition. Counterexample without it (`synth_sdcover_llrow`): three capacity nodes with continuous `y_1, y_2, y_5`, leader row `sum y <= 2`, follower value `8 - 2 sum y`, and a follower row `sum y <= 1.5`; the optimum is 5 at `sum y = 1.5`, the best binary point gives 6. The builder then declares binary the linking columns that are not binary columns already. Declared types in `data_` are deliberately NOT consulted here: under `-r lp-lp` only `model_` is relaxed while `data_` keeps the source declarations, so they say nothing about the relaxation actually solved, and a genuinely continuous source instance can still be implied binary. The zero-sum certificate belongs to this source of binarity and to nothing else: the rows themselves are exact at every binary leader point whatever the leader's objective is ((C1) below).
-- **Dual boxes**: the dual columns of the model as the bilevel presolve and the closed form left them, lowered by the sources of the oracle (`sd_dual_box`, `LambdaBoundOracle`). The reachability bound of the gated-network fingerprint is one more `DualBoundProvider`. Its preconditions are its own: the fingerprint (`certified()`), and a model with binary linking columns (`needs_binary_linking()`: its joint validity with the other representative bounds is proven for the class of the exact rows only), so the oracle hands it out to this builder alone and it reaches the dual columns only when the rows are built. It does NOT need the network to be the whole lower level: the seed proof below changes node columns only, and a follower row outside the network holds none. Coverage is a condition of implied binarity, not of this bound.
-
-The complementarity pairs are always registered next to the rows: `BilevelAnnotations::sd_exact_rows` keeps the generic MIP separators and the stock primal heuristics on beside them, so there is no reason to drop the pairs, and the zero-sum gate sits where its argument is: in the implied-binarity source. See "The rows next to the pairs" below for what this means for the capacity cut.
-
-## Why the capacity bound is applied lazily
-
-No incumbent exists at BUILD time, and rather than stand up a second heuristic just to invent one, the tightening is done by SdCapBoundCuts during the search -- it reads mipdata.upper_bound, exactly the incumbent the existing heuristic stack (PADM, greedy, rounding) already produces, and re-emits a stronger row on every improvement. Measured: the lazy path alone closes 23 of 24 rndgraph-50/80 stems at 60 s, against 21 with the capacity bound built eagerly into the static rows from a hand-supplied Z (an option of the measured code; a Z that undershoots silently removes the optimum).
-
-## Binarization certificate: the guards and their counterexamples
-
-The code: `sd_exact::leader_binarization_certified` (`beers/core/sd_exact_row.cpp`), called by `KktModel::leader_binarization_certified`.
-
-Each guard has a concrete counterexample (regression tests in beers/check/TestSdCertRefusal.cpp): a second UL row `sum y <= 0.5`, a fractional Phi = 0.5, and a linking box [0.4, 1] each let a check without that guard fire and produce a wrong proven-"Optimal" or a false "Infeasible" on the default path.
-
-Phi (the leader's cardinality budget, via find_leader_budget_row) is not Consensus::budget = floor(gate budget rhs), which is the FOLLOWER's resource budget (Lambda). The two quantities are unrelated but look similar; confusing them is masked on every tested instance because Lambda is always small relative to num_linking_variables, so the guard passes either way.
-
-## Laminar/TU essay behind the UL-row checks
-
-Integrality must hold over the WHOLE UL block on the linking vars, not just the one budget row: any touching row can cut the box+cardinality polytope and make every attainable vertex fractional (a second `sum y <= 0.5` beside `sum y <= 1` does exactly that -- binarizing then cuts off the true optimum while still reporting "Optimal"). But refusing on the mere EXISTENCE of further rows would be too blunt: nested integer budgets (`sum y <= 1` and `sum y <= 2`, or a global budget plus per-region budgets) keep every vertex integral. The certified class is totally unimodular by the standard laminar-family argument. Overlapping non-nested supports may still be TU (interval matrices), but laminar is the class certifiable cheaply -- refusing there is conservative, never wrong. A row mixing linking with pure-leader or follower columns couples y to coordinates whose vertex values need not be integral in y, hence the only-linking-vars leg.
-
-Why the coefficient/rhs comparisons are exact (==), not eps-tolerant: data_.A/data_.a come straight from the MPS parse and no presolve rewrites them, so genuine unit rows compare exactly. An eps window would admit rows perturbed by up to nnz*eps in aggregate, and once that outgrows HiGHS's MIP feasibility tolerance (1e-6 -- reachable around 1000 nonzeros at a 1e-9 eps) a binding budget row silently loses one interdiction unit while still reporting "Optimal". Refusing the perturbed row costs only the sd-exact speedup. The [0,1] box check keeps its eps because an integer-typed column's bounds are rounded at the MIP feasibility tolerance, which absorbs a 1e-9 perturbation instead of accumulating it.
-
-## Exact-SD-row validity
-
-For a capacity row, with dual box `[0, M]` and coupling entry `+1`, the builder `enable_sd_exact_mode` emits the complemented product column `u_r = h_r (1 - x_r) >= 0` with the row `u_r - h_r + M x_r >= 0`: the columns and rows this section is about. `M` is the oracle's bound, the minimum of the reachability bound and the closed form.
-
-The row is a persistent model row. Validity: at binary x_r, u_r = max(0, h_r - M_r*x_r) equals the true bilinear term h_r*(1-x_r) EXACTLY for any dual-feasible h_r <= M_r (not just the optimal one). The leader objective (unchanged by the method) is proportional to sum w_v*a_v at the true follower optimum (zero-sum certificate); the row provides the floor that keeps the LP relaxation from reporting an artificially small sum, which is the "~HPR, nearly vacuous" weakness the whole effort targets. Never add a McCormick term for a row the provider left uncertified: an invalid M would cut off bilevel-feasible points silently ("never prune with an uncertified M"). Row direction/signs were verified empirically by random binary-x sampling against the brute-force/strong-duality tests (beers/check/TestSdBound.cpp, TestSdBruteForce.cpp).
-
-Two more retained observations:
-
-- The a_v coefficient is its LL objective weight w_v, not a hardcoded 1: phi(x) = sum_v w_v*a_v by definition. Every gated-network instance tested has w_v = 1 uniformly, so a hardcoded 1 would not be caught empirically.
-- The bound-dual terms (+ sum lb_k*lambda_lb_k - sum ub_k*lambda_ub_k) are load-bearing: omitting them lets the LP satisfy stationarity "for free" through an untaxed slack (e.g. a_v's own redundant explicit upper bound, separate from its linking row), making the floor too weak to certify anything -- verified empirically (TestSdBound.cpp).
-
-## McCormick coefficient vs column bound
-
-The column bound and the McCormick coefficient are the same number: the upper end of the oracle's box (`sd_dual_box` in `beers/core/kkt_model.cpp`, the minimum of the column's own bound and every certified source). The column bound is committed first (tighten only) and the row is built from it; the lazy capacity cuts read that value as `m_installed` and only ever emit a stronger row.
-
-## The capacity bound composes with LL presolve's C1.d
-
-The proof is in
-[Joint validity of the representative dual bounds](#joint-validity-of-the-representative-dual-bounds)
-below: the step-(i) exchange of the capacity derivation only lowers `h_v` and
-`mu_lb(a_v)`, so it never touches the C1.d pin `mu_ub(a_v) = 0`, and steps
-(ii)-(iv) hold at every optimal dual. `bilevel_sd_capacity_bounds` (default
-on) therefore runs next to C1.d; standing C1.d down would forfeit its
-`pairs_removed` on every interdiction instance, the largest measured win of
-this line of work (+9 solved).
-
-### The question
-
-LL presolve rule C1.d (`ll_presolve.h`, `apply_dominated`) pins a follower
-bound's multiplier to 0 -- EITHER side, `mu_ub_j` for a dominated upper bound
-and `mu_lb_j` for a dominated lower one -- when the bound is already implied by
-a SINGLETON lower-level row, on the strength of a DUAL SHIFT: whenever the
-bound is active the witness row `r` is tight, so `lambda_r' = lambda_r + mu/|a|`
-with the multiplier at 0 is an equally optimal dual. That is an "there EXISTS an
-optimal dual with property P" claim. Everything below applies to both sides.
-
-The capacity bound is also an existential claim, of a
-different shape: for every `y` with `phi(y) <= Z` there is an optimal follower
-dual with `h_v <= w_v + phi(y)*max(outdeg(v)/Lambda, 1)`.
-
-Two independent "SOME optimal dual satisfies ..." claims do not compose into
-"SOME optimal dual satisfies BOTH" for free. And they DO meet in practice: on
-the gated-network family C1.d's witness rows ARE the node cap rows the capacity
-bound tightens -- measured 22 of 22 pins on `rndgraph-25_3-3-3_001`.
-
-### Why the reachability bound composes
-
-The reachability bound `M_v = W(R(v))` composes with C1.d for a specific
-reason, not by luck: its certificate is a PRIMAL DOMINANCE argument (shrink
-`a_w` on the reachable set), and C1.d does not change the follower's feasible
-set at all -- the ub it drops is implied by the witness row at every leader
-point, so the reduced follower LP `P'` is `P` minus a redundant constraint.
-A primal argument over an unchanged feasible set re-derives on `P'` verbatim,
-which gives "dual optimal face of `P'` intersect `{h_v <= M_v}` non-empty"
-("The reachability bound is a seed that survives C1.d" below).
-
-The reachability bound is therefore not "globally valid":
-`gated_network_structure.h` states it at SOME optimal dual, for every `y` in
-the tree, and the re-derivation is what does the work.
-
-The `bilevel_sd_capacity_bounds` path is mutation-checked end to end
-(`BEERS_SD_CAPBOUND_MUT`, bites at 0.7/0.5), and no objective disagreement
-has been observed on the family.
+This file covers one model class, the gated networks, and what the solver
+builds on it: the exact strong-duality rows with their binarization
+certificate, the capacity bound on the follower duals those rows multiply,
+and the lazy cuts that apply that bound from the incumbent
+(`SdCapBoundCuts`). The capacity bound holds only at a representative
+follower dual, not at every one, so most of the file is the soundness
+argument: the bound composes with the other representative dual bounds,
+with HiGHS presolve and the tree, with the complementarity-pair features and
+with the parallel tree, under the assumptions stated at the end.
+
+How the exact rows are built is in [solver_flow.md](solver_flow.md#16-kkt-model)
+(1.6, item 5), the dual-bound oracle that supplies their boxes in
+[lambda_bound_tightening.md](lambda_bound_tightening.md), the follower
+presolve rules C1.a-C1.e in [ll_presolve_spec.md](ll_presolve_spec.md), and
+each control's verdict in [solver_options.md](solver_options.md).
+
+Reading map:
+
+1. [Gated networks](#gated-networks): the structure, why the high-point
+   relaxation is weak on it, and the minorant behind the strategy-value cuts.
+2. [The exact strong-duality rows](#the-exact-strong-duality-rows): when
+   they are built, why they are exact, and the certificate of implied
+   binarity.
+3. [The capacity bound](#the-capacity-bound) and
+   [the lazy separator](#the-lazy-separator).
+4. The proofs: [joint validity of the representative dual
+   bounds](#joint-validity-of-the-representative-dual-bounds),
+   [composition with HiGHS reductions](#the-capacity-cut-composed-with-highs-reductions),
+   [the rows next to the pairs](#the-rows-next-to-the-pairs),
+   [the pair features](#the-pair-features-next-to-the-capacity-cut),
+   [the parallel tree](#the-parallel-tree-next-to-the-capacity-cut), and
+   [what is proven and what is assumed](#proof-status-and-assumptions).
+5. [Controls, reports and tests](#controls-reports-and-tests),
+   [Evidence](#evidence), [Variants not kept](#variants-not-kept).
+
+## Gated networks
+
+`gated_network::detect` (`beers/core/gated_network_structure.h`) returns the
+structure (`Consensus`) or refuses. The lower level holds node columns
+`a_v` in `[0, 1]` with follower weight `w_v > 0` (MAX convention) and gate
+columns `x_g` in `[0, u_g]`, `u_g >= 1`, without weight, tied by three row
+shapes, all `<=` in the model the detector reads:
+
+    edge rows    a_h - a_t - x_g <= 0     (arc t -> h; no leader entry)
+    cap rows     a_v + y_v <= 1           (y_v a leader column in [0, 1])
+    budget row   sum_g x_g (+ idle columns) <= LAM   (unit coefficients)
+
+Every follower row that touches a node or gate column has one of these
+shapes, every gate is in the budget row, and a column is never both node
+and gate. `Lambda`, the code's budget (`Consensus::budget`), is
+`min(64, floor(LAM))`. `R(v)` is the set of nodes reachable from `v` along
+arcs (including `v`), `W(R) = sum_{v in R} w_v`, and `outdeg(v)` counts the
+arcs leaving `v`.
+
+### Why the HPR bound is weak: the shield-point minorant
+
+Every row only bounds `a` from above, so the high-point relaxation lets the
+follower play an LL-suboptimal `a` (typically 0). Follower optimality gives
+linear minorants of the follower value: the follower can shield a region
+`R` whose entering arcs are covered by gates (a one-boundary-edge subtree
+costs one gate at the head of its entering row; a whole component costs
+none), which keeps `a_v = 1 - y(R)` on `R` feasible. Hence for disjoint
+regions `R_i` with total gate cost `<= floor(LAM)`, at every
+bilevel-feasible point
+
+    sum_v w_v a_v  >=  sum_i W(R_i) (1 - sum_{v in R_i} y_v).
+
+The shield point (`a = 1 - y(R_i)` on `R_i`, 0 elsewhere, gates as needed,
+idle columns of the budget row at 0, every other follower column at its
+value) is follower-feasible because `y_v <= 1` and no matched row mixes the
+other columns with node or gate columns. The strategy-value cuts
+(`bilevel_strategy_value_cuts`, off by default,
+[solver_flow.md](solver_flow.md#18-strategy-value-root-cuts-bilevel_strategy_value_cuts-off-by-default-gated-network-instances))
+are these minorants.
+
+**Idle columns of the budget row.** `detect` accepts a budget-row column
+that is neither node nor gate only if it is dominated by 0: lower bound 0,
+follower weight `<= 0`, and no follower row besides the budget row. Setting
+it to 0 then keeps every follower point feasible (lowering it only frees
+budget) without lowering the follower objective, so the shield point is
+feasible with every idle column at 0 and the minorant holds at every
+follower optimum. Leader rows holding an idle column do not matter: the
+minorant uses follower optimality only. Each condition is needed: an idle
+column with a positive lower bound, a positive weight, or a further
+follower row that forces it up can take budget units from the gates at a
+follower optimum. The ctests `beers_synth_gatebud_attract`, `_forced` and
+`_lb` are one counterexample each (the cuts then return 1, 1 and 3 against
+the optima 0, 0 and 1); `beers_synth_gatebud_clean` is the positive
+control. The same conditions carry step (iv) of the capacity bound
+([below](#why-iv-needs-the-idle-column-conditions)).
+
+### Cyclic-component enumeration instead of a per-round MIP
+
+On a cyclic component the tree dynamic program yields only the whole
+component. `build_cyclic_candidates` (`beers/core/strategy_cuts.cpp`)
+enumerates instead every region whose entering cut fits the gate budget:
+only small regions (`|R| <= 3`) and near-whole ones (at most 3 nodes
+excluded) can, so the size-3 subsets and their complements, connected or
+not, cover the whole set in `O(N^3)`. Each region is an independently valid
+minorant, so the Kelley loop adds every violated one. The enumeration is
+deterministic and dominates a per-round HiGHS MIP, whose cost is the fixed
+overhead of each run.
+
+## The exact strong-duality rows
+
+`KktModel::enable_sd_exact_mode` (`beers/core/kkt_model.cpp`) is the one
+builder. It needs two facts and does not care where they come from: every
+linking leader column is binary, and every follower row dual that
+multiplies one has a finite box. Each product `lambda_p x_j` (coupling
+entry `c = C_pj`, dual box `[lo, hi]`, `range = hi - lo`) gets one column
+and one McCormick row:
+
+    c > 0:  u = (lambda_p - lo)(1 - x_j),  u in [0, range],  u - lambda_p + range x_j >= -lo
+    c < 0:  w = (lambda_p - lo) x_j,       w in [0, range],  w - lambda_p - range x_j >= -hi
+
+and the strong-duality row `sd_exact_row` is the base form
+(`build_sd_base_form`: follower primal objective minus the dual objective
+without the coupling terms, bound-dual terms included) plus the coupling
+terms with each product replaced through its column. The builder commits
+`hi` to the dual column first (tighten only), so the box the row is exact
+on is the box the model enforces.
+
+### Why the sd-exact gates are what they are
+
+Binarity is a per-column answer (`sd_exact::linking_binarity`):
+
+- **Declared** (`-r mip-lp` only, since `-r lp-lp` relaxes the model): an
+  integer column with a box inside `[0, 1]`.
+- **Implied** (either relaxation, for all linking columns or none):
+  `leader_binarization_certified()`, the zero-sum certificate, and a gated
+  network that is the whole lower level
+  (`sd_exact::gated_network_covers_lower_level`). The certificate makes the
+  leader polytope projected to the linking columns integral; the zero-sum
+  certificate makes the leader's objective a positive multiple of the
+  follower value, which is concave in the leader (the value of an LP is
+  concave in its right-hand side); so the leader minimizes a concave
+  function over an integral polytope and a binary optimum exists, provided
+  the follower is feasible at every point of that polytope. A follower row
+  outside the network with a leader entry breaks that proviso, hence the
+  coverage condition: in `synth_sdcover_llrow` (three nodes, continuous
+  `y`, leader row `sum y <= 2`, follower value `8 - 2 sum y`, follower row
+  `sum y <= 1.5`) the optimum is 5 at `sum y = 1.5` and the best binary
+  point gives 6 (ctests `beers_synth_sdcover_llrow_*`). The builder then
+  declares binary the columns that are binary by argument only. Declared
+  types in `data_` are never read: under `-r lp-lp` only `model_` is
+  relaxed, so they say nothing about the relaxation solved.
+- **Dual boxes**: the model's dual columns after the bilevel presolve,
+  lowered by the oracle's sources (`sd_dual_box`, `LambdaBoundOracle`).
+  The reachability bound `M_v = W(R(v))` is one source (`DualBoundProvider`);
+  it needs the fingerprint and binary linking columns (`needs_binary_linking()`:
+  its joint validity is proven for this class only), so the oracle hands it
+  to this builder alone. It does not need coverage: its proof changes node
+  columns only.
+
+The zero-sum certificate belongs to implied binarity only: the rows are
+exact at every binary leader point whatever the leader's objective is
+((C1) below). The complementarity pairs stay registered next to the rows
+([below](#the-rows-next-to-the-pairs)).
+
+### Exact-SD-row validity
+
+At a binary `x_j` and `lambda_p` in `[lo, hi]`, the two lower bounds of a
+product column meet the product (`c > 0`: at `x_j = 0` the row gives
+`u >= lambda_p - lo`, at `x_j = 1` the bound `u >= 0`), so its least
+feasible value is the product exactly, for every dual-feasible
+`lambda_p`, not only the optimal one. The replaced coupling term never
+exceeds the true term, so the row implies `primal objective >= dual
+objective`, which with weak duality is strong duality. For a cap row
+(`c = +1`, `lo = 0`, `hi = M_v`) this is the column `u_v = h_v (1 - y_v)`
+with the row `u_v - h_v + M_v y_v >= 0`; `M_v` is the oracle's bound, the
+minimum of the reachability bound and the closed form. An `M_v` that no
+certified source supplies would cut off bilevel-feasible points silently,
+so the builder never builds a row on an uncertified box.
+
+Two details are load-bearing:
+
+- The node term of the base form carries the follower weight `w_v`, not 1;
+  every tested gated network has unit weights, so a hard-coded 1 would pass
+  the tests.
+- The bound-dual terms (`+ sum lb_k mu_lb_k - sum ub_k mu_ub_k`) must be in
+  the row; without them the LP meets stationarity through an untaxed slack
+  (for example a node column's redundant explicit upper bound), and the
+  floor certifies nothing (`beers/check/TestSdBound.cpp`).
+
+### Binarization certificate: the guards and their counterexamples
+
+`sd_exact::leader_binarization_certified` (`beers/core/sd_exact_row.cpp`,
+called by `KktModel::leader_binarization_certified`) requires:
+
+- every linking column is the cap-row partner of a node (otherwise the
+  fingerprint says nothing about it);
+- every linking column has the exact box `[0, 1]` (within 1e-9);
+- every leader row touching a linking column holds linking columns only,
+  with coefficients of magnitude exactly 1 and one sign, and an exactly
+  integral right-hand side, and the supports of these rows form a laminar
+  family (pairwise nested or disjoint);
+- the leader's own budget row `sum y <= Phi` over exactly the linking
+  columns (`gated_network::find_leader_budget_row`) exists, with integral
+  `Phi <= n`.
+
+A laminar family of unit rows with integral right-hand sides is totally
+unimodular, so the projected leader polytope has integral vertices. Any
+touching row counts, not only the budget row: a second `sum y <= 0.5` cuts
+the box-and-cardinality polytope to fractional vertices, while nested
+integer budgets (`sum y <= 1` with `sum y <= 2`) keep them integral.
+Overlapping non-nested supports can still be TU (interval matrices);
+laminar is the class certifiable cheaply, and refusing outside it is
+conservative. A row that mixes in pure-leader or follower columns couples
+`y` to coordinates whose vertex values need not be integral.
+
+The coefficient and right-hand-side comparisons are exact: `data_.A` and
+`data_.a` come from the MPS parse untouched, and an eps window would admit
+rows perturbed by up to `nnz * eps` in aggregate, which past the MIP
+feasibility tolerance lets a binding budget row lose one interdiction unit
+under a reported Optimal. The box check keeps its eps, because an integer
+column's bounds are rounded at the feasibility tolerance.
+
+`Phi` is the leader's budget, not `Consensus::budget` (`Lambda`, the
+follower's resource budget); on every tested instance `Lambda` is small
+against the number of linking columns, so confusing them would pass the
+tests.
+
+Each guard has a counterexample (`beers/check/TestSdCertRefusal.cpp`;
+variants of `synth_sdbrute_cont`, each breaking one leg, each a wrong
+proven Optimal or a false Infeasible without its guard):
+`synth_sdcert_ulrow` (a second leader row `Y1+Y2+Y3 <= 0.5`; optimum 2.5 at
+`y = (0.5, 0, 0)`), `synth_sdcert_fracphi` (`Phi = 0.5`; optimum 2.5),
+`synth_sdcert_lbbox` (a linking box `[0.4, 1]`: binarizing it makes the
+bounds inconsistent and the run reports Infeasible), `synth_sdcert_mixrow`
+(a leader row `W1 + Y1 <= 1` with a pure-leader column), and
+`synth_sdcert_nonlam` (overlapping supports that happen to be TU: the
+refusal is conservative, both arms reach the optimum 1).
+`synth_sdbrute_twobud` (nested integer budgets) is the positive twin that
+must keep the certificate firing.
+
+## The capacity bound
+
+### Why the static reachability bound is vacuous
+
+The static McCormick row `u_v - h_v + M_v y_v >= 0` uses the bound that
+needs no incumbent, the reachability bound `M_v = W(R(v))` (valid at some
+optimal follower dual at every leader point, for all nodes at once:
+[the seed proof](#the-reachability-bound-is-a-seed-that-survives-c1d-proven)).
+It is a weight, not a count: `detect` accepts any positive weight. On the
+symmetric graphs of the benchmark family `R(v)` is the whole connected
+component, and that makes the block inert: concealing one unit of `h_v`
+costs the leader `1/M_v` of budget, so the block is vacuous whenever
+`sum_v 1/M_v <= Phi`. On `rndgraph-80_3-3-3_001` that sum is 2.000 against
+`Phi = 3`, and the dual bound does not move from the static rows alone; the
+capacity bound below takes the sum to 5.414.
+
+The follower dual's flow structure gives the sharper bound
+
+    h_v  <=  w_v + phi(x) max(outdeg(v) / Lambda, 1)
+
+at some optimal follower dual, at every leader point (steps (i)-(iv) of
+[the proof](#the-capacity-bound-step-i-is-a-downward-operator-steps-ii-iv-are-universal)).
+In outline: at an optimal dual with `h_v > 0` the lower-bound dual of
+`a_v` is 0, so `h_v <= w_v + out_v`, the sum of the duals of `v`'s leaving
+arcs; each leaving arc's dual is at most `p + t_g` (budget dual plus the
+gate's bound dual); and `Lambda p + sum_g t_g <= phi(x)` at optimality.
+
+### Why the capacity bound is applied lazily
+
+Substituting an incumbent's follower value `Z` for `phi(x)` makes the bound
+optimality-valid: it holds at every leader point with `phi(x) <= Z`, in
+particular at every optimum. No incumbent exists when the model is built,
+and `Z` keeps improving, so the separator re-derives the bound at every
+improvement and emits a new, strictly stronger row. It never changes the
+installed row, whose validity is tied to the `M_v` it was built with; the
+cut pool ages and re-selects rows on its own. Building the bound into the
+static rows from a hand-supplied `Z` loses to the lazy path and removes the
+optimum when `Z` undershoots
+([measured_negatives.md](measured_negatives.md#opt-in-paths-without-measured-value-third-set)).
+
+### The lazy separator
+
+**Publication.** `KktModel::publish_capbound_links`, called by the builder
+after the rows exist, publishes one link per capacity row
+(`BilevelAnnotations::sd_capbound`) when `bilevel_sd_capacity_bounds` is on
+(default) and:
+
+- the zero-sum certificate holds with a positive ratio, and the leader
+  objective has no own (`cu`) terms, so the MIP objective is exactly
+  `obj_ratio * phi` (an overstated `phi` only weakens the bound, an
+  understated one removes the optimum);
+- the gated network is the whole lower level (step (iv) needs it);
+- the cap row carries exactly one product, complemented, with `lo = 0`.
+
+A link holds the columns `u`, `h`, `y`, the installed `M_v` (`m_installed`,
+the `hi` of the static row), `outdeg(v)` and `w_v`; the data holds `Lambda`
+(1 if the budget is 0), `obj_ratio`, the model width it was published for
+(`published_num_col`) and the first dual column (`orig_first_dual_col`,
+which the [guard](#the-capacity-cut-guard) reads). A run with `-V` prints
+`[sd-capbound-lazy] published N links (Lambda=L)`.
+
+**Registration and remap.** `CutSeparation` registers `SdCapBoundCuts`
+when the model has links. `BranchAndBoundData::remapCapBoundLinks` carries
+them through the initial presolve and every restart presolve, keeping a
+link only when its three columns are identity-mapped, and stamps the
+mapping generation (`mapped_generation`, the restart count plus one).
+
+**Separation** (`SdCapBoundCuts::separateLpSolution`), in code order:
+
+1. Return in a sub-MIP (its model and its incumbent are local), and refuse
+   when the model width differs from the width the links were published or
+   remapped for ([below](#why-a-column-space-refusal-is-reported)).
+2. Return without an incumbent.
+3. `Z = (upper_bound + offset) / obj_ratio`, from the worker's own copy of
+   the upper bound (a coherent read: `addIncumbent` pushes each new bound
+   to every worker under the lock, while the shared field is written
+   during separation), with the presolve offset added back. Return unless
+   `0 <= Z < inf` and the leader objective is not below the global lower
+   bound minus the feasibility tolerance.
+4. Return unless `Z` improves on the last emission's by a relative 1e-9.
+5. Per link: `cap = w_v + Z max(outdeg / Lambda, 1)`,
+   `m = min(m_installed, cap)`; emit `u - h + m y >= 0` into the cut pool
+   (global, no propagation, no clique extraction) when `m` is below both
+   the smallest `m` already emitted for the link and `m_installed` by a
+   relative 1e-9.
+
+Taking the minimum with `m_installed` is sound because one optimal dual
+meets the reachability bound, the capacity bound and the C1.d pins at once
+([joint validity](#joint-validity-of-the-representative-dual-bounds)).
+
+### Why a column-space refusal is reported
+
+The links are raw column indices. A refusal on the width check disables the
+separator for the whole solve, which would look exactly like "the feature
+never helped". So `reportCapBoundRefusal` prints
+`[sd-capbound] REFUSED: model has N columns but the links were
+published/remapped against M -- separator disabled for this solve` once per
+process under `BEERS_SD_CAPBOUND_DEBUG`. Comparing `model_` with
+`orig_model_` would not work as the check: `Presolver::okSetInput` repoints
+`model_` at the presolved model even for a no-op presolve
+([presolve_raw_index_contract.md](presolve_raw_index_contract.md)).
+
+### Cache keyed on mapping generation
+
+`emitted_M_` (the smallest `m` per link) and `last_Z_` are reset when the
+link count or the mapping generation changes: a restart drops a subset of
+the links, so position `i` can denote another node while the count happens
+to match. The damage would be bounded (`m` is recomputed from the current
+link, so no wrong row is emitted), but useful rows would be suppressed.
 
 # Joint validity of the representative dual bounds
 
