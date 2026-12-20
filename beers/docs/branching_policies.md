@@ -278,6 +278,23 @@ interdiction: the derived dual bounds box the link duals, propagation through st
 knapsack-row duals), it wins. The coupled-row condition keeps `face` off knapsack
 interdiction, whose duals are boxed too: with one follower knapsack row the face rule loses.
 
+What the condition reads is not what the face LP sees, and the condition acts as a family
+proxy. It counts a pair dual as unbounded when one of its bounds in the domain is infinite.
+The face LP takes the LP's column bounds (`LpRelaxation::faceCanonicalPoint`), and until the
+first restart the LP keeps every side of a pair dual that is infinite in the model infinite,
+whatever the domain derived for it (`LpRelaxation::keepModelFreeSides`); after a restart it
+takes the domain's bounds. On multidimensional knapsack interdiction the domain boxes every
+pair dual while the LP leaves many of them free on one side: on all 323 OR instances
+(`-r lp-lp`) on which `auto` chooses `face`, the domain count is 0 and the LP's count is
+between 102 and 529, and a condition that counted the LP's free sides would choose `node` on
+every one of them (a throw-away variant, 20-node runs). So the face LP of a node
+before the first restart optimises over the LP's polytope, where duals the domain bounds are
+free, and after a restart over the domain's; both are valid relaxations of the node, and the
+results stay sound. The condition separates the families on which `face` was measured to win
+and to lose; it does not certify that the face LP is bounded in the dual directions it reads.
+Changing what it reads would change the tree on every instance where `face` is chosen; issue
+#435 records it, and it is not part of the rule above.
+
 The incumbent condition is there because
 `face` skips the λ-cleanup and with it the overlay incumbent of a node whose cleaned duals
 resolve every pair; on models whose incumbents come from that overlay, `face` without an
