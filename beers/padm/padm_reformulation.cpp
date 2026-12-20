@@ -80,7 +80,7 @@ PadmReformulation::solve_1st(Real time_limit, double tick_clamp)
 	// the terminator checks the wall deadline only at the TOP of the ADM
 	// loop.  A pre-check on the INPUT, never a reclassification of the
 	// output -- mapping a real error to TIME_LIMIT would silently swallow
-	// genuine faults.  (bug history: docs/determinism.md)
+	// genuine faults.  (docs/determinism.md, "PADM's hard wall stop")
 	if (time_limit <= kMinSolveSecs) return MIPSolverExitCode::TIME_LIMIT;
 	// a real solve supersedes an externally seeded 1st-block solution
 	seeded_1st_.clear();
@@ -450,9 +450,8 @@ PadmReformulation::solution_1st()
 	  {
 	    return seeded_1st_;
 	  }
-	// The old per-entry hgs_x copy THREW on an unseeded pre-solve access;
-	// a ref to a short col_value would instead hand callers silent OOB.
-	// Keep the loud failure mode.
+	// A ref to a short col_value would hand callers a silent OOB on an
+	// unseeded pre-solve access; keep the loud failure mode.
 	const RealVector& x = block_1st_.solution();
 	require((Index)x.size() >= block_1st_.num_vars());
 	return x;
