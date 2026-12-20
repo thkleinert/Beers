@@ -278,22 +278,31 @@ interdiction: the derived dual bounds box the link duals, propagation through st
 knapsack-row duals), it wins. The coupled-row condition keeps `face` off knapsack
 interdiction, whose duals are boxed too: with one follower knapsack row the face rule loses.
 
-What the condition reads is not what the face LP sees, and the condition acts as a family
-proxy. It counts a pair dual as unbounded when one of its bounds in the domain is infinite.
-The face LP takes the LP's column bounds (`LpRelaxation::faceCanonicalPoint`), and until the
-first restart the LP keeps every side of a pair dual that is infinite in the model infinite,
-whatever the domain derived for it (`LpRelaxation::keepModelFreeSides`); after a restart it
-takes the domain's bounds. On multidimensional knapsack interdiction the domain boxes every
-pair dual while the LP leaves many of them free on one side: on all 323 OR instances
-(`-r lp-lp`) on which `auto` chooses `face`, the domain count is 0 and the LP's count is
-between 102 and 529, and a condition that counted the LP's free sides would choose `node` on
-every one of them (a throw-away variant, 20-node runs). So the face LP of a node
-before the first restart optimises over the LP's polytope, where duals the domain bounds are
-free, and after a restart over the domain's; both are valid relaxations of the node, and the
-results stay sound. The condition separates the families on which `face` was measured to win
-and to lose; it does not certify that the face LP is bounded in the dual directions it reads.
-Changing what it reads would change the tree on every instance where `face` is chosen; issue
-#435 records it, and it is not part of the rule above.
+The condition reads the domain, not the LP's column bounds, and on the models where `auto`
+chooses `face` it is true of the set the face LP optimises over. It counts a pair dual as
+unbounded when one of its bounds in the domain is infinite. The face LP takes the LP's column
+bounds (`LpRelaxation::faceCanonicalPoint`), and until the first restart the LP keeps every
+side of a pair dual that is infinite in the model infinite, whatever the domain derived for
+it (`LpRelaxation::keepModelFreeSides`); after a restart it takes the domain's bounds. On
+multidimensional knapsack interdiction the domain boxes every pair dual while the LP's column
+bounds leave many of them free on one side: on all 323 OR instances (`-r lp-lp`) on which
+`auto` chooses `face`, the domain count is 0 and the count on the LP's column bounds is
+between 102 and 529, so the LP's column bounds cannot serve as the test. The sides are free
+in the LP only as column bounds: the LP's rows bound them. On 10 OR and 3 knapsack
+interdiction instances (seed 0, root LP before and after root separation, every such side
+maximised over the LP polytope and over its optimal face), each of the 101 to 509 sides per
+instance is implied by the LP, with the domain's bound at least 35 % above the LP's maximum
+of the dual on the polytope and at least 76 % above it on the optimal face; the root LP
+value, the face LP's objective, the canonical point (difference at most 3e-13) and its count
+of violated pairs are the same with the domain's bounds passed to the LP. The domain's bounds
+come from propagation through the stationarity rows and, on some instances, from
+cutoff-dependent tightening; neither kind binds in the LP. So the face LP optimises over the
+same set before and after a restart, and a finite domain bound on every pair dual is a
+sufficient test for a face that is bounded in the pair duals. It is not a necessary one: on
+lseu-0.900000 the domain leaves 152 pair duals unbounded and the LP bounds all of them on the
+optimal face, while on ic97, p0548, pg5 and p2756 every pair dual the domain leaves unbounded
+is unbounded on the LP's optimal face. Bounds that a node's local domain derives on pair
+duals are not covered by the measurement (issue #676).
 
 The incumbent condition is there because
 `face` skips the λ-cleanup and with it the overlay incumbent of a node whose cleaned duals

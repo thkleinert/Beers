@@ -1272,6 +1272,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   `beers/app/run_steps.h`), so a pull request that changes none of them
   triggers no site build, and name `develop` as the only preview branch
   (#671).
+- `branching_policies.md` states what the face rule's bounded-dual
+  condition certifies: the domain's bounds on the pair duals are implied by
+  the LP on the models where the face point is chosen, so the condition is
+  a sufficient test for a face bounded in the pair duals, not a family
+  proxy (#PRNUM).
 
 ### Removed
 
