@@ -687,7 +687,9 @@ are the HiGHS simplex's synthetic ticks (section 4.8).
   crossed bound and no node-LP trace armed. Anything else is native. A
   request whose time is used up (time limit 0, the last solves of a run at
   its time limit) is the engine's: it answers the time limit at its first
-  time check, or the optimum when the solve ends before it. A work limit or work deadline is no shape rule: the engine
+  time check, or the optimum when the solve ends before it. The engine's
+  time limit is the request's, less the time the call spent before the
+  engine's solve. A work limit or work deadline is no shape rule: the engine
   answers such a request under a work limit of its own (section 4.2, dive
   route, "Work deadline"; the same rule for every class).
 - **Workspace and states.** One resident workspace per adapter (the model
@@ -1444,7 +1446,10 @@ engine of its own.
   the cold primal start from a basis the caller just set), no presolve, no
   crossed bound, no trace or callback chain, a positive iteration limit,
   no raised interrupt (a request whose time is used up runs into the
-  engine's first time check).
+  engine's first time check). The engine's time limit is the request's,
+  less the time the call spent before the engine's solve (the routes before
+  the lane, the lane's workspace load), also in the re-solve at the
+  standard tolerance.
 - **Work limit.** A request with a work limit or work deadline (the root
   overlay's cleanup LP, the cleanup LPs of a deterministic neighbourhood
   search, the face LP under its relaxation's deadline) is answered by the

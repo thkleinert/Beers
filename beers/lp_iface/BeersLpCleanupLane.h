@@ -32,6 +32,7 @@
 #ifndef LP_IFACE_BEERS_LP_CLEANUP_LANE_H_
 #define LP_IFACE_BEERS_LP_CLEANUP_LANE_H_
 
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -133,10 +134,12 @@ class BeersLpCleanupLane {
   // true: `result` is the engine's answer.  false: declined, and the
   // request is returned unanswered (the solver object's basis is then the
   // engine's, when it has one).  The engine's work is added to `effort`
-  // (synthetic ticks of the HiGHS simplex).
+  // (synthetic ticks of the HiGHS simplex).  The request's time limit
+  // counts from `whole_start`, the start of the call the lane serves.
   bool solve(const LpSolveRequest& request, double native_work_stop,
-             LpCount iteration_limit, LpMethod method, LpSolveResult& result,
-             double& effort);
+             LpCount iteration_limit, LpMethod method,
+             std::chrono::steady_clock::time_point whole_start,
+             LpSolveResult& result, double& effort);
   // BEERS_LP_CLEANUP and BEERS_LP_CLEANUP_KERNEL report lines.
   void report() const;
   // Test hook: answerOf on the lane's engine (required).

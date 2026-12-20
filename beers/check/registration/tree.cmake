@@ -25,6 +25,21 @@ beers_test_executable(beers-test-pair-restart-decisions
     "${PROJECT_SOURCE_DIR}/third_party/highs/extern/catch")
 beers_test(NAME beers_unit_pair_restart_decisions
   COMMAND beers-test-pair-restart-decisions)
+# The incumbent cutoff check on a hand-built pair model
+# (TestIncumbentCutoffCheck.cpp): the test sets the stall flag and the
+# incumbent, and the model decides what the check's probe pass resolves, so
+# no tree is searched; each case runs seeds 0 to 39.  The cases: the
+# trigger on the pass's share of the open pairs (control: without the probe
+# LP the pass resolves nothing), the check that keeps the
+# tree and takes the pass's column decisions, the stale stall flag after
+# them (with its control), the trigger without the flag, and the pass that
+# closes the tree on a proof.
+beers_test_executable(beers-test-incumbent-cutoff-check
+  TestIncumbentCutoffCheck.cpp
+  INCLUDE_DIRECTORIES
+    "${PROJECT_SOURCE_DIR}/third_party/highs/extern/catch")
+beers_test(NAME beers_unit_incumbent_cutoff_check
+  COMMAND beers-test-incumbent-cutoff-check)
 # Two root solves keep to the solve's limits (TestRootSolveLimits.cpp):
 # the analytic centre's interior point solve on a random LP with 600000
 # columns (52 s without a limit) ends within its 2 s limit plus 5 s with
@@ -158,7 +173,9 @@ beers_instance_test(beers_tree-25_1-3-3_001_dvs_integer_walk
 # incumbent arrives.  A point handed to the tree
 # (TestInjectedIncumbent.cpp) is checked only at the end of the round it
 # starts, and that round's propagation under its cutoff resolves the
-# pairs first, so the pass resolves none of them.
+# pairs first, so the pass resolves none of them.  The check itself does
+# not depend on the seed: beers_unit_incumbent_cutoff_check drives it on a
+# hand-built model; this case shows it in a tree.
 beers_instance_test(beers_interKP-400-100-4-3_miplp_restart_policy
   "benchmark-interdiction/interKP-400-100-4-3" 300
   --relaxation mip-lp --threads 1
@@ -246,7 +263,8 @@ beers_test(NAME beers_general20-20-20-20-20-2_miplp_incumbent_check
 # is chosen for the tree: of seeds 0-19, 7, 9, 12, 14 and 19 show the
 # order, all without a restart between the two lines.
 # The case keeps its seed for the reason the restart policy case above
-# does: a handed point leaves the probe pass nothing to resolve.
+# does: a handed point leaves the probe pass nothing to resolve; the kept
+# decisions and the stale flag are also in beers_unit_incumbent_cutoff_check.
 beers_instance_test(beers_weish11.dat-50_miplp_incumbent_check_probe
   "benchmark-interdiction/weish11.dat-50" 300
   --relaxation mip-lp --threads 1
@@ -656,6 +674,18 @@ beers_instance_test(beers_bmilplib_410_8_miplp_j4_probe_side_threads
   --solver-arg=--serial-tree
   NODE_LIMIT 1000
   ENVIRONMENT "BEERS_ALLOW_MIP_LP=1;BEERS_DETERMINISTIC=0;BEERS_PROBE_TRACE=1")
+# The lp-lp arm's guard on a hand-built model (TestParallelProbeSideWorkers.cpp,
+# RootProbe run directly at four threads, seeds 0 to 39): every third of
+# its 96 pairs is refutable by the probe LP only, so every side worker's
+# slice holds refutable pairs and the side workers must build at least one
+# proof per such pair, with no shared access on a side thread.  The proof
+# count of the lp-lp arm above depends on the run.
+beers_test_executable(beers-test-parallel-probe-side-workers
+  TestParallelProbeSideWorkers.cpp
+  INCLUDE_DIRECTORIES
+    "${PROJECT_SOURCE_DIR}/third_party/highs/extern/catch")
+beers_test(NAME beers_unit_parallel_probe_side_workers
+  COMMAND beers-test-parallel-probe-side-workers PROCESSORS 4)
 beers_instance_test(beers_general20-20-10-20-20-4_cut_use_detector_off
   "benchmark-interdiction/general20-20-10-20-20-4" 60
   --solver-arg=-C --solver-arg=both
