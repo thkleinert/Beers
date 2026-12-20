@@ -838,7 +838,7 @@ deep probe is at least 700 work units, for up to 250 generations; `kSurvivorMaxA
 The variables below are grouped by subsystem and follow the same column
 convention.
 
-### Complementarity presolve rules (`presolve/Presolver.cpp`)
+### Complementarity presolve rules (`presolve/PresolveComplTighten.cpp`)
 
 | Variable | Gate | Verdict | Values | Meaning |
 |---|---|---|---|---|
