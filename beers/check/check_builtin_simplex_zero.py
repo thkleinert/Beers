@@ -72,7 +72,7 @@ def main():
                 answered is None or int(answered.group(1)) == 0):
             print(cout[-3000:])
             print("FAIL: positive control: under beers-lp the routes block "
-                  "with engine answers and the built-in row is missing")
+                  "with engine answers and the HiGHS simplex row is missing")
             return 1
         print("control:", answered.group(0))
     p = subprocess.run(cmd, capture_output=True, text=True, env=env,

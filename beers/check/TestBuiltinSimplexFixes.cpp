@@ -41,8 +41,8 @@ int main() {
                 obj);
     beers_test::check(highs.getModelStatus() == HighsModelStatus::kOptimal &&
                           std::fabs(obj - 4.0735475989e-04) < 1e-12,
-                      "issue-2300 is solved to its optimum by the built-in "
-                      "dual simplex");
+                      "issue-2300 is solved to its optimum by the HiGHS "
+                      "simplex");
     highs.resetGlobalScheduler(true);
   }
   {
@@ -73,7 +73,7 @@ int main() {
     std::printf("near-dependent columns: %s\n",
                 highs.modelStatusToString(highs.getModelStatus()).c_str());
     beers_test::check(highs.getModelStatus() == HighsModelStatus::kOptimal,
-                      "the near-dependent model is solved by the built-in "
+                      "the near-dependent model is solved by the HiGHS "
                       "simplex without a false rank deficiency");
     highs.resetGlobalScheduler(true);
   }
