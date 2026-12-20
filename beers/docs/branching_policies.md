@@ -181,9 +181,7 @@ highs.setOptionValue("bilevel_complementarity_branching_policy", "smallest-index
 beers -i model -o bilevel_complementarity_branching_policy=smallest-index
 ```
 
-- **Empty value (the default):** `max-product`. (Setting the integer option
-  `mip_complementarity_branching_rule` stops the run with an error that names this
-  option and the four built-ins it numbered 0–3.)
+- **Empty value (the default):** `max-product`.
 - **Unknown name:** a warning at MIP set-up, once per solve, then `max-product` is used.
 - **Checking it took effect:** with `-V`, the `[config]` line prints the resolved
   `policy=`.

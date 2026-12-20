@@ -40,7 +40,6 @@ namespace {
 // every character in short_opts_ext.
 enum BeersLongOpt : int {
   kOptSeed         = 1002,  // --seed <n>
-  kOptHighsOption  = 1003,  // --highs-option: removed, a usage error naming -o
   kOptSerialTree   = 1004,  // --serial-tree (force serial tree at j >= 2)
   kOptPreset       = 1005,  // --preset <name> (beers/app/presets.cpp)
   kOptNoBuiltinRootHeur = 1006, // --no-builtin-root-heur
@@ -132,9 +131,9 @@ RunSettings::RunSettings(const char* program)
 bool
 environment_valid(const EnvironmentCheck& check)
 {
-  // The environment is checked before anything else: a retired variable,
-  // a value its kind does not accept and an unknown BEERS_* name stop the
-  // run (environment_error, beers/lp_data/EnvironmentCheck.h).
+  // The environment is checked before anything else: a value its kind does
+  // not accept and an unknown BEERS_* name stop the run (environment_error,
+  // beers/lp_data/EnvironmentCheck.h).
   if (!check.error().empty())
     {
       std::cerr << check.error();
@@ -170,14 +169,12 @@ parse_arguments(int argc, char** argv, RunSettings& run)
     { "verbose",              no_argument,       nullptr, 'V' },
     { "cut-mode",             required_argument, nullptr, 'C' },
     { "padm",                 required_argument, nullptr, 'P' },
-    { "padm-penalty",         required_argument, nullptr, 'Q' },
     { "presolve",             required_argument, nullptr, 'p' },
     // long-only options (no short letter): values above the char range
     { "serial-tree",          no_argument,       nullptr, kOptSerialTree },
     { "parallel-tree",        no_argument,       nullptr, kOptParallelTree },
     { "seed",                 required_argument, nullptr, kOptSeed },
     { "option",               required_argument, nullptr, 'o' },
-    { "highs-option",         optional_argument, nullptr, kOptHighsOption },
     { "simplex",              required_argument, nullptr, kOptSimplex },
     { "options-file",         required_argument, nullptr, kOptOptionsFile },
     { "preset",               required_argument, nullptr, kOptPreset },
@@ -190,11 +187,7 @@ parse_arguments(int argc, char** argv, RunSettings& run)
     { "version",              no_argument,       nullptr, kOptVersion },
     { nullptr, no_argument, nullptr, 0 }
   };
-  // The root-aggregated SD block has no flag (the option
-  // bilevel_sd_root_block switches it; bilevel_sd_exact_row pre-empts it);
-  // -R and -X are not short options and are rejected with "invalid option".
-  // Lowercase `-r` (relaxation mode, e.g. `-r lp-lp`) is unrelated.
-  const char* const short_opts_ext = "i:t:r:b:j:VC:P:Q:p:o:h";
+  const char* const short_opts_ext = "i:t:r:b:j:VC:P:p:o:h";
 
   const std::string& usage_string = run.usage_string;
   auto& highs_options = run.highs_options;
@@ -313,9 +306,6 @@ parse_arguments(int argc, char** argv, RunSettings& run)
             highs_options.emplace_back("bilevel_simplex_solver", optarg);
           }
           break;
-        case kOptHighsOption:
-          std::cerr << "Error: --highs-option was removed; use -o.\n";
-          return kExitError;
         case 'o':
           {
             const std::string kv(optarg);
@@ -422,14 +412,6 @@ parse_arguments(int argc, char** argv, RunSettings& run)
               highs_options.emplace_back("bilevel_padm_root", "on");
               highs_options.emplace_back("bilevel_padm_node", "on");
             }
-          else if (std::string(optarg) == "first"
-                   || std::string(optarg) == "stationary")
-            {
-              std::cerr << "Error: -P (--padm) " << optarg << " was removed; "
-                           "PADM always runs the objective-cut improvement "
-                           "rounds (-P improve).\n";
-              return kExitError;
-            }
           else
             {
               std::cerr << "Invalid -P '" << optarg
@@ -438,10 +420,6 @@ parse_arguments(int argc, char** argv, RunSettings& run)
               return kExitError;
             }
           break;
-        case 'Q':
-          std::cerr << "Error: -Q (--padm-penalty) was removed; the PADM "
-                       "opening penalty is automatic.\n";
-          return kExitError;
         case 'p':
           run.presolve = optarg;
           if (run.presolve != "on" && run.presolve != "off" && run.presolve != "choose")

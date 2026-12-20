@@ -18,7 +18,9 @@
 ///         validate  environment_error() is empty for a valid environment
 ///                   and has one line naming the variable, its value and
 ///                   what is accepted for a malformed value, a value out of
-///                   range and an unknown BEERS_* name;
+///                   range and an unknown BEERS_* name (the same line for
+///                   every name the table does not know, BEERS_VERBOSE
+///                   among them); a name outside BEERS_* is not checked;
 ///         solve     Solver::solve throws std::invalid_argument with that
 ///                   line before any work, the same solve runs once the
 ///                   variable is unset, and a malformed BEERS_LP_DUMP is
@@ -149,6 +151,34 @@ void testValidate() {
     check(msg.find('\n') == msg.size() - 1,
           std::string(c.name) + ": one line, got '" + msg + "'");
   }
+  // A BEERS_* name the table does not know gets the one line of an unknown
+  // name, whatever the name.
+  for (const char* name :
+       {"BEERS_VERBOSE", "BEERS_TEST_PADM_NODE_FREQ", "BEERS_USERSOL_NODE_FREQ",
+        "BEERS_PADM_DUAL_RESOLVE", "BEERS_LP_CACHE_MB",
+        "BEERS_LP_PERTURB_MAX_ROWS", "BEERS_LP_PROBE_GUARD_RATIO",
+        "BEERS_LP_PROBE_GUARD_ITERS", "BEERS_LP_PROBE_GUARD_FLOOR_US",
+        "BEERS_HEUR_ROUND_BUDGETED", "BEERS_HEUR_COMPLETION_UNCAPPED",
+        "BEERS_HEUR_POOL_FRAC", "BEERS_NODE_HEUR_START", "BEERS_CUTUSE_WINDOW",
+        "BEERS_CUTUSE_MINFRAC", "BEERS_FACE_CANON_ITERS"}) {
+    check(beers::util::find_env_setting(name) == nullptr,
+          std::string(name) + " is a setting");
+    setenv(name, "1", 1);
+    const std::string msg = beers::environment_error();
+    unsetenv(name);
+    check(msg == std::string("Error: the environment variable ") + name +
+                     " is not a setting of Beers; unset it (solver_options.md "
+                     "lists the settings).\n",
+          std::string(name) + ": got '" + msg + "'");
+  }
+  // A name outside BEERS_* is not checked, whatever its value.
+  for (const char* name : {"HBS_LAMBDA_PROBE", "HIGHS_COMPL_PROP",
+                           "PADM_SOLVER_LOG", "ENV_SETTINGS_TEST_FOREIGN"}) {
+    setenv(name, "garbage", 1);
+    const std::string msg = beers::environment_error();
+    unsetenv(name);
+    check(msg.empty(), std::string(name) + ": refused, got '" + msg + "'");
+  }
   // The echoed value: control characters masked, a long value keeps both
   // ends.
   {
@@ -191,8 +221,8 @@ void testSolve(const std::string& path) {
     const char* value;
   };
   // After a valid solve: the environment counts as validated only during an
-  // entry call, so a removed variable (BEERS_VERBOSE), an unknown name or a
-  // malformed value set before the next solve is that solve's exception,
+  // entry call, so an unknown name (BEERS_VERBOSE, BEERS_NO_SUCH_SETTING) or
+  // a malformed value set before the next solve is that solve's exception,
   // not an internal error (an assert in an assert build).
   for (const Case c : {Case{"BEERS_VERBOSE", "garbage"},
                        Case{"BEERS_NO_SUCH_SETTING", "1"},

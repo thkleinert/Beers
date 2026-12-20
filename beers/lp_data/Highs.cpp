@@ -848,8 +848,8 @@ HighsStatus Highs::writeLocalModel(HighsModel& model,
 }
 
 HighsStatus Highs::presolve() {
-  // A retired variable, a malformed value or an unknown BEERS_* name stops
-  // the presolve, as it stops a solve (run).
+  // A malformed value or an unknown BEERS_* name stops the presolve, as it
+  // stops a solve (run).
   std::unique_ptr<beers::EnvironmentCheck> env_check;
   if (checkEnvironmentAtEntry(env_check) == HighsStatus::kError)
     return HighsStatus::kError;
@@ -959,8 +959,8 @@ HighsStatus Highs::presolve() {
 HighsStatus Highs::run() {
   // The environment is checked as the beers executable and Solver::solve
   // check it, for an LP, a MIP and a model with complementarity pairs
-  // alike: a retired variable, a malformed value or an unknown BEERS_* name
-  // stops the solve with a solve error.  Sub-MIPs do not come through here.
+  // alike: a malformed value or an unknown BEERS_* name stops the solve
+  // with a solve error.  Sub-MIPs do not come through here.
   // The basis stays: it does not depend on the environment.
   std::unique_ptr<beers::EnvironmentCheck> env_check;
   if (checkEnvironmentAtEntry(env_check) == HighsStatus::kError) {

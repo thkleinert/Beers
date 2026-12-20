@@ -15,8 +15,7 @@
 ///         and a read site uses the plain form `options_mip_->bilevel_x`.
 ///         The table in beers/lp_data/FeatureControlTable.cpp lists every
 ///         control once: its option record, the banner rows
-///         (beers/core/feature_control_banner.cpp), the retired-environment
-///         check (beers/lp_data/RetiredEnvironment.cpp) and the documentation
+///         (beers/core/feature_control_banner.cpp) and the documentation
 ///         check (ctest beers_unit_feature_controls_docs) are all derived
 ///         from it.  The default of a control is the member initializer below
 ///         and nothing else.
