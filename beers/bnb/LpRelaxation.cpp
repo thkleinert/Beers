@@ -193,7 +193,8 @@ double LpRelaxation::LpRow::getMaxAbsVal(
 // classification, the mod-k system that picks the weights); every cut is
 // generated from a homogeneous aggregation of rows with their slacks and
 // right-hand side 0, whose slacks HighsTransformedLp substitutes through
-// slackLower/slackUpper (issue #436, sd_capacity_bound.md).
+// slackLower/slackUpper (sd_capacity_bound.md, "Separators and
+// propagators on `sd_exact_rows` models").
 //
 // Load-bearing on models with the exact strong-duality rows
 // (BilevelAnnotations::sd_exact_rows): there CutSeparation registers the

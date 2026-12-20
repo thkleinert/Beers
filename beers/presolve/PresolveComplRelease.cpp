@@ -129,8 +129,8 @@ Presolver::Result Presolver::complRedundancyRelease(
   // SOME optimal point, and nothing shows that it keeps one at which the
   // representative follower dual of the lazy capacity cuts exists; the
   // helper and absorber columns it moves may be primal columns, so the kept
-  // optimum may have a different primal part (issue #417,
-  // docs/sd_capacity_bound.md, "The pair features next to the capacity
+  // optimum may have a different primal part
+  // (docs/sd_capacity_bound.md, "The pair features next to the capacity
   // cut").
   if (capacityGuard()) return Result::kOk;
   ++complTiming.redundancyCalls;

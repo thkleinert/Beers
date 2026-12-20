@@ -389,7 +389,7 @@ beers_instance_test(beers_interdiction45-3_miplp_sd_exact_declared_binary_j2
   --require "^Detected declared-binary leader with bounded follower duals"
   --require "^  Nodes +([2-9]|[0-9][0-9]+)$")
 
-# The capacity-cut composition guard (Presolver::capacityGuard, issue #182,
+# The capacity-cut composition guard (Presolver::capacityGuard,
 # docs/sd_capacity_bound.md): on tree-25 the capacity links are published,
 # so the guard is active and says so.  The optimum is 13.
 # Control: the same instance with bilevel_sd_capacity_bounds=off publishes
@@ -429,8 +429,7 @@ beers_instance_test(beers_synth_sd_capguard_lplp_guard_off
   --solver-arg=-o --solver-arg=bilevel_sd_capacity_bounds=off
   --forbid "sd-capbound-guard"
   --require "^  Presolve +22 rows, 41 cols, ")
-# The C5 redundant-pair release is off under the capacity guard (issue
-# #417): with the capacity links no presolve report (BEERS_PRESOLVE_TIMING,
+# The C5 redundant-pair release is off under the capacity guard: with the capacity links no presolve report (BEERS_PRESOLVE_TIMING,
 # on stderr) shows a C5 call, and in the matched control without them the
 # main presolve calls it.  The instance starts no sub-MIP that reaches
 # the release, so every report of the guarded run reads 0 calls.
@@ -451,7 +450,7 @@ beers_instance_test(beers_synth_sd_capguard_lplp_c5_runs
   --require "^[[]c5-timing[]] redundancy [0-9.]+s [(][1-9][0-9]* calls"
   ENVIRONMENT "BEERS_PRESOLVE_TIMING=1")
 # The same guard in a restart presolve, where C5 would release a pair:
-# synth_sd_capguard_c5 (a generated gated network of the issue #417
+# synth_sd_capguard_c5 (a generated gated network of a
 # brute-force panel plus a decoupled follower side block; brute-force
 # optimum 1.5) restarts once under mip-lp, and the
 # restart presolve of the build without the C5 guard released one pair
@@ -661,8 +660,8 @@ beers_test(NAME beers_unit_sd_link_form_remap
 # onto the wrong columns, which is the in-range variant of the same defect.
 beers_instance_test(beers_synth_nolink "synthetic/synth_nolink" 30)
 
-# Joint validity of the representative dual bounds (#182,
-# docs/sd_capacity_bound.md): a gated network with weights 1-3 where the
+# Joint validity of the representative dual bounds
+# (docs/sd_capacity_bound.md): a gated network with weights 1-3 where the
 # exact SD rows, the reachability bound, the closed form (2 rows), the C1.d
 # pins (7) and the lazy capacity cuts all fire on one model.  Optimum 0.5
 # by brute force over every leader point.  The _capcuts case requires that
