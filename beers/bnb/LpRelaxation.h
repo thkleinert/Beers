@@ -168,18 +168,19 @@ class LpRelaxation {
       const std::atomic<bool>* interrupt = nullptr);
 
   // Every vector of the last answer that its validity flag offers to the
-  // consumers (column and row values, column and row duals) is finite
-  // (lpValuesFinite).
-  bool answerFinite() const;
-  // Refuses the last answer when answerFinite() fails, and returns whether
+  // consumers (column values and row activities; with `duals` also the
+  // column and row duals) is finite (lpValuesFinite).
+  bool answerFinite(bool duals) const;
+  // Refuses the last answer when answerFinite(duals) fails, and returns whether
   // it did: the refusal is counted (lpRouteTallyNonFiniteAnswer), the
   // solver is cleared as after a failed solve (clearSolver: no basis, no
   // valid solution) and the answer's vectors read as those of an
-  // unanswered solve, zeros at their sizes.  run() calls it for the
-  // statuses whose vectors are read and then takes its error path; the
-  // re-solve after a row deletion (removeCuts) calls it after every solve
-  // and leaves the next solve to start without a basis.
-  bool refuseNonFiniteAnswer();
+  // unanswered solve, zeros at their sizes.  run() calls it after every
+  // solve but an infeasible one (the duals with the statuses whose duals
+  // are read) and then takes its error path; the re-solve after a row
+  // deletion (removeCuts) calls it after every solve and leaves the next
+  // solve to start without a basis.
+  bool refuseNonFiniteAnswer(bool duals);
 
   double dualFeasibilityTolerance() const {
     return lpsolver.getOptions().dual_feasibility_tolerance;

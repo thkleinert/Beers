@@ -765,7 +765,7 @@ void LpRelaxation::removeCuts(HighsInt ndelcuts,
     if (allDeletedBasic) setBasis(basis);
     sharedProfilingSolveCall("LP0");
     solveLpWith(solve_settings_.simplex_method);
-    refuseNonFiniteAnswer();
+    refuseNonFiniteAnswer(/*duals=*/true);
   }
 }
 
@@ -1521,29 +1521,37 @@ LpRelaxation::Status LpRelaxation::run(bool resolve_on_error) {
 
   // An answer with a non-finite value in a vector its consumers read is
   // one the LP could not give reliably: refused, it takes the error path
-  // of a failed solve.  Scanned are the statuses whose vectors are read:
-  // Optimal and Unknown (every consumer of the point and the duals), the
-  // objective cutoff (the duals build the bound proof, computeDualProof)
-  // and Unbounded (the primal point goes to trySolution).  An infeasible
-  // answer is pruned on its status and its Farkas ray (storeDualInfProof
-  // refuses a non-finite proof itself), and the limit and interrupt
-  // statuses end in Status::kError or in a recovery solve that is scanned
-  // when it ends here, so no reader takes their vectors; a scan there
-  // would only bring the deferred dual export forward.
-  bool answer_read = false;
-  if (callstatus != LpReturn::kError && !model_empty) {
+  // of a failed solve.  Every vector is scanned for the statuses that hand
+  // the point and the duals to readers: optimal and unknown (every
+  // consumer), the objective cutoff (the duals build the bound proof,
+  // computeDualProof) and unbounded (the primal point goes to
+  // trySolution).  Every other outcome, a failed call included, gets the
+  // primal scan alone: its column values and row activities stay readable
+  // after Status::kError (the root's first LP point and root LP point feed
+  // the root heuristics, a dive reads the point of a node it did not
+  // prune), while the duals are read only after an answer of the first
+  // kind, so their deferred export stays deferred.  An infeasible answer is
+  // pruned on its status and its Farkas ray (storeDualInfProof refuses a
+  // non-finite proof itself) and is not scanned.
+  bool scan_primal = true;
+  bool scan_duals = false;
+  if (callstatus != LpReturn::kError) {
     switch (info.status) {
       case LpStatus::kOptimal:
       case LpStatus::kUnknown:
       case LpStatus::kObjectiveCutoff:
       case LpStatus::kUnbounded:
-        answer_read = true;
+        scan_duals = true;
+        break;
+      case LpStatus::kInfeasible:
+        scan_primal = false;
         break;
       default:
         break;
     }
   }
-  if (answer_read && refuseNonFiniteAnswer()) callstatus = LpReturn::kError;
+  if (scan_primal && refuseNonFiniteAnswer(scan_duals))
+    callstatus = LpReturn::kError;
 
   if (callstatus == LpReturn::kError) {
     lpsolver.clearSolver();
@@ -1731,11 +1739,11 @@ LpRelaxation::Status LpRelaxation::run(bool resolve_on_error) {
   }
 }
 
-bool LpRelaxation::answerFinite() const {
+bool LpRelaxation::answerFinite(bool duals) const {
   if (lpsolver.primalValuesValid() &&
       !(lpValuesFinite(colValues()) && lpValuesFinite(rowValues())))
     return false;
-  if (lpsolver.dualValuesValid() &&
+  if (duals && lpsolver.dualValuesValid() &&
       !(lpValuesFinite(colDuals()) && lpValuesFinite(rowDuals())))
     return false;
   return true;
@@ -1746,8 +1754,8 @@ bool LpRelaxation::answerFinite() const {
 // vectors, among them +-infinity for a column dual of a basic degenerate
 // column that no row limits (computeBasicDegenerateDuals without a dual
 // proof; findLurkingBounds reads redCost == kHighsInf as no bound).
-bool LpRelaxation::refuseNonFiniteAnswer() {
-  if (answerFinite()) return false;
+bool LpRelaxation::refuseNonFiniteAnswer(bool duals) {
+  if (answerFinite(duals)) return false;
   lpRouteTallyNonFiniteAnswer();
   // (cleared first: the clear hands the answer the simplex solver still
   // holds over to the vectors)
