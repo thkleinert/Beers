@@ -1942,6 +1942,44 @@ if anything revisits the structure gate: HiGHS post-presolve reports all-bounded
 set of instances where the reformulation-side gate still sees unbounded ones, so presolve
 derives dual bounds the gate never imports.
 
+**The SD protection paid on every template buys nothing.** The protection policy
+([sd_architecture.md](sd_architecture.md#where-coverage-is-decided-at-the-root-after-a-constant-fold))
+spends Presolver's mappability veto and the template-driven root separation rounds only on
+templates whose stored boxes prove coverage (`protected` on the SD template row). An arm that
+pays both on every installed template (a measurement patch, not in the solver) was measured
+against the default, one build, `-j 1`, default relaxation (`lp-lp`).
+
+- *The two instances once cited against it.* `atlanta-ip_0_100` and
+  `nursesched-sprint02_0_100`, seeds 0-9, `-t 600`: all 40 runs are Optimal at 81.2482 and
+  1089.5; none reaches the limit. Both templates are unprotected. The default presolve
+  disables them (a duplicate-column merge); the protected arm keeps them mappable, and the
+  root skips them as vacuous (a link without an overestimator in presolved space).
+  `atlanta-ip_0_100` closes at one node on every seed in both arms, before any separation
+  round (the completion heuristic attains the root bound): time 1.01, LP iterations 1.00
+  (shifted geometric means, protected over default). `nursesched-sprint02_0_100`: nodes
+  1.20, time 0.97, LP iterations 0.98; six seeds close at the root in both arms, the others
+  spread from 29 to 2761 nodes in either arm.
+- *The root on every unprotected template of espresso.* Seed 0, node limit 1, `-t 120`: 46 of
+  the 155 instances carry an unprotected template. The veto changes presolve on 13 of them;
+  there the kept template is skipped at the root as vacuous on 11, still disabled by another
+  presolve step on `air04-0.1`, and appended on `momentum1_50_50`, which closes at the root in
+  both arms (1.38 s default, 2.04 s protected). The status, the root dual bound and the root
+  separation round count are the default's on all 46.
+- *The tree on the five of these 13 that branch.* Seeds 0-4 (`supportcase6_0_100` 0-2);
+  `air04-0.1` to completion, `nw04-0.1`, `co-100_0_100` and
+  `nursesched-medium-hint03_0_100` at 500 nodes, `supportcase6_0_100` at 50 nodes. The dual
+  bound at the limit is the default's on every run. Time, protected over default: `air04-0.1`
+  0.93 (nodes 0.94), `nw04-0.1` 1.03, `nursesched-medium-hint03_0_100` 0.99,
+  `supportcase6_0_100` 0.99, `co-100_0_100` 1.33. On `co-100_0_100` the protected arm takes an
+  incumbent-triggered pair restart on 4 of 5 seeds (default: 1 of 5), and each restart repeats
+  the root separation; its presolve is slower (6.1 s against 4.3 s on seed 0).
+
+The mechanism: an unprotected template has a link its stored boxes do not cover, and on these
+instances the presolved boxes do not cover it either. The template the veto keeps mappable
+therefore reaches the root only to be skipped as vacuous, and the veto's effect is the
+reductions it forgoes. The extra root rounds are bounded: a round that runs only for the
+template and adds no cut ends the loop (`templateOnlyRoundAddedNoCut`).
+
 **Slater-type aggregate dual bounds measured negative**: see [Opt-in paths without measured value: third set](#opt-in-paths-without-measured-value-third-set).
 
 ### Heuristics
