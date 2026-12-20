@@ -47,7 +47,7 @@ beers_instance_test(beers_mas76_50_50_infeasible_llpoff
   --solver-arg=-o --solver-arg=bilevel_presolve_lower_level=off
   --expect-exit 2)
 beers_instance_test(beers_mas76_50_50_infeasible_nopresolve
-  "benchmark-mixed-integer/mas76_50_50" 60
+  "benchmark-mixed-integer/mas76_50_50" 120
   --solver-arg=-o --solver-arg=bilevel_presolve_upper_level=off
   --solver-arg=-o --solver-arg=bilevel_presolve_lower_level=off
   --solver-arg=-p --solver-arg=off

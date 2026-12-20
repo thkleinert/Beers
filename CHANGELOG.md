@@ -117,7 +117,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - The tests `beers_mas76_50_50_infeasible*` pin the Infeasible verdict on
   `mas76_50_50`, which follower optimality alone makes infeasible, under
   both relaxations, with the lower-level presolve off and with every
-  presolve off (#675).
+  presolve off (#690).
 
 ### Changed
 
