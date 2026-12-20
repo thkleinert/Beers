@@ -535,6 +535,7 @@ second of the work it counts, on the reference machine:
 | `kTick` (`dual_vertex_search.cpp`) | "DVS tick weight" below |
 | `kMipTicksPerIteration*` (`det_effort.hpp`) | wall per LP iteration of PADM MIP block solves on ten instances ([heuristics.md](heuristics.md), "PADM with MIP blocks") |
 | `kBeersLpTickScale` (`BeersLpEditLog.h`) | native ticks per wall second on the same trees ([beers_lp.md](beers_lp.md), "4.8 Effort charge") |
+| `LambdaProbeWorker::kWorkPerTick` (`LambdaProbe.h`) | probe scan work per wall second over native node-LP ticks per wall second: 0.4 is the median over the deep-gate study's 13 probe cells, per cell 0.22-0.88 |
 
 The tick-based measures hold within a tolerance per model class, not
 exactly: the ticks per wall second of the simplex span 3.0x over the unit

@@ -70,7 +70,7 @@ The template is model content but is evaluated only after the MIP presolve, on p
 
 ### 1.8 Strategy-value root cuts (`bilevel_strategy_value_cuts`, off by default, gated-network instances)
 
-Value-function minorants of the follower, added as rows of the KKT model before it goes to the MIP solver. The step runs only when `bilevel_strategy_value_cuts` is on and the gated-network structure is detected on the instance. It is off by default: on the network-interdiction instances it fires on (`tree-*`, `rndgraph-*`), the exact strong-duality formulation reaches about the same root bound after cut separation without these rows, and the runs are faster without them ([solver_options.md](solver_options.md), the option's row).
+Value-function minorants of the follower, added as rows of the KKT model before it goes to the MIP solver. The step runs only when `bilevel_strategy_value_cuts` is on and the gated-network structure is detected on the instance. It is off by default: on the network-interdiction instances it fires on (`tree-*`, `rndgraph-*`), the exact strong-duality formulation reaches about the same root bound after cut separation without these rows, and the runs are faster without them ([measured_negatives.md](measured_negatives.md#strategy-value-root-cuts-as-a-default)).
 
 1. **Relaxation.** A separate LP: the high-point relaxation with integrality relaxed, that is, the leader's and the follower's primal columns and rows, without the dual block, the strong-duality rows or the pairs.
 2. **Separation.** The family is separated exactly at the LP optimum: a dynamic program per tree component with a knapsack over the components for the gate budget, and an enumeration of the admissible regions of cyclic components. No LP is solved to separate.
@@ -361,7 +361,7 @@ The time limit is wall clock for the whole run; the MIP solver gets it minus the
 
 | Topic | Document |
 |---|---|
-| Every option, its default and its evidence | [solver_options.md](solver_options.md) |
+| Every option, its default and its verdict | [solver_options.md](solver_options.md) |
 | Follower presolve rules | [ll_presolve_spec.md](ll_presolve_spec.md) |
 | Strong-duality rows | [sd_architecture.md](sd_architecture.md) |
 | Primal heuristics (PADM, greedy, DVS, user heuristics) | [heuristics.md](heuristics.md) |

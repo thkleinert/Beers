@@ -501,7 +501,7 @@ Two attribution traps recorded so they are not repeated:
 
 The solver's default `root` (root cuts on, node cuts off) rests on later
 measurements with the first-LP heuristics and the bound-stall exit of the
-root loop ([solver_options.md](solver_options.md), `bilevel_compl_root_cuts`).
+root loop ([measured_negatives.md](measured_negatives.md#node-complementarity-cuts-their-globalization-and-root-bound-product-cuts)).
 
 On this set, general20 + general30 + lotsize is exactly the set where the
 `[cutuse]` detector already latches node cuts off as bound-neutral churn,

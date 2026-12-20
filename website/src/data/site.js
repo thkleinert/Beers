@@ -70,7 +70,7 @@ export const contactEmail = "cheers@beers-solver.com";
 export const readingList = [
   ["AGENTS.md", `${docs}AGENTS.md`, "how to build, test and change the code"],
   ["solver_flow.md", `${docs}beers/docs/solver_flow.md`, "what runs, in order, with every rule and threshold"],
-  ["solver_options.md", `${docs}beers/docs/solver_options.md`, "every option, its default and the evidence behind it"],
+  ["solver_options.md", `${docs}beers/docs/solver_options.md`, "every option, its default and its verdict"],
   ["heuristics.md", `${docs}beers/docs/heuristics.md`, "the primal heuristics, and writing your own"],
   ["node_relaxation.md", `${docs}beers/docs/node_relaxation.md`, "plugging in your own node relaxation"],
   ["determinism.md", `${docs}beers/docs/determinism.md`, "work budgets and what repeats exactly"],
