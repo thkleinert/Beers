@@ -43,8 +43,8 @@ by a region containing no improving solution -- wasted work at worst, never
 a lost optimum.  Pauses re-equalise the copies.  Next to the SD capacity
 cut, whose bound holds only at a representative follower dual, the same
 invariant carries over: every channel between workers is listed and proven
-in [sd_capacity_bound.md](sd_capacity_bound.md), "The parallel tree next to
-the capacity cut (#434)".
+in [sd_capacity_bound.md](sd_capacity_bound.md#the-parallel-tree-next-to-the-capacity-cut),
+"The parallel tree next to the capacity cut".
 
 **Frontier gate.** The workers spawn only once the serial search has
 opened 8 nodes per thread; until then the

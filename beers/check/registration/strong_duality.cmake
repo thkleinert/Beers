@@ -77,7 +77,7 @@ beers_instance_test(beers_root_closed_by_clns_rndgraph25_015
   --forbid "Max sub-MIP depth +[1-9]")
 
 # The capacity cut in the parallel tree (sd_capacity_bound.md, "The
-# parallel tree next to the capacity cut (#434)").  rndgraph-50_1-3-3_012
+# parallel tree next to the capacity cut").  rndgraph-50_1-3-3_012
 # publishes capacity links and, at two threads, opens the frontier gate
 # (16 open nodes) in its serial pre-phase, which is deterministic, so the
 # asynchronous tree runs on every run.  Optimum 69/7, both relaxations.
