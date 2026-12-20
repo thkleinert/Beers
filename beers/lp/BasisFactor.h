@@ -315,13 +315,13 @@ class BasisFactor {
     int64_t result = 0, etas = 0;
     double lines = 0, etaEntries = 0;
   };
-  // Work units of solve work w, in native synthetic-tick units.
-  // Fitted on replay traces against the native solver's cumulative ticks
+  // Work units of solve work w, in the HiGHS simplex's synthetic ticks.
+  // Fitted on replay traces against the HiGHS simplex's cumulative ticks
   // over the same records (one global set): 2.5 per factor line entry
   // reached, 7.5 per eta in the file, 1.25 per live eta entry, 3.75 per
-  // result entry.  The native count charges only update (eta) work and
-  // hyper-sparse reach, not base-factor passes, so no linear model of real
-  // work matches it closely across solve classes.
+  // result entry.  The HiGHS simplex's count charges only update (eta)
+  // work and hyper-sparse reach, not base-factor passes, so no linear model
+  // of real work matches it closely across solve classes.
   static double workUnits(const SolveWork& w) {
     return 2.5 * w.lines + 7.5 * double(w.etas) + 1.25 * w.etaEntries + 3.75 * double(w.result);
   }

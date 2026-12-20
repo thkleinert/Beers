@@ -5,7 +5,7 @@
 # SPDX-License-Identifier: MIT
 
 """
-CTest helper: the relaxation gate of the beers command line (issue #105).
+CTest helper: the relaxation gate of the beers command line.
 
   * `-r mip-lp` without BEERS_ALLOW_MIP_LP (unset, and set to 0) is a usage
     error: exit 1, the refusal message, and no instance load;

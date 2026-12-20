@@ -485,7 +485,7 @@ class ProbePass {
   // native passes unchanged): the cap-out run is a run of MISSES, not of
   // consecutive cap-outs.  A forced side that converges without refuting
   // neither ends the run nor (as a retry) lifts the pause -- it re-pauses at
-  // the same length; only an LP refutation resets both.  Native's chained
+  // the same length; only an LP refutation resets both.  The HiGHS simplex's chained
   // sides start from the previous capped state, so after the first cap-out
   // its retries cap again and the pause doubles to the end of the loop; the
   // engine restores every side from the base checkpoint, its sides

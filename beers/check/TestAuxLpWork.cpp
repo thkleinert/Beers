@@ -70,7 +70,7 @@ static std::unique_ptr<BeersObjectLp> make(bool aux, bool presolve_off,
 }
 
 int main() {
-  // The built-in simplex is this test's reference (its solver objects'
+  // The HiGHS simplex is this test's reference (its solver objects'
   // own answers, clocks and clean-ups): every option set of the process
   // selects it, the routes above it are those of beers-lp as configured.
   beers::set_simplex_solver_process_default("highs");

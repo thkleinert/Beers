@@ -1,4 +1,4 @@
-# ThreadSanitizer suppressions for Beers (issue #130).  Use with
+# ThreadSanitizer suppressions for Beers.  Use with
 #   TSAN_OPTIONS="suppressions=<repo>/beers/check/tsan.supp"
 # How to build and run the check: beers/docs/parallel_tree_search.md,
 # "Checking for data races".  Every entry is a known false positive of the

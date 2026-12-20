@@ -269,7 +269,7 @@ TEST_CASE("BeersObjectLp-own-basis", "[beers_object_lp]") {
   REQUIRE(result.status == LpStatus::kOptimal);
 }
 
-// A simplex solver without retained states (the built-in) never takes or
+// A simplex solver without retained states (the HiGHS simplex) never takes or
 // hands out a basis in the own form.
 TEST_CASE("BeersObjectLp-own-basis-builtin", "[beers_object_lp]") {
   Fixture f("highs");

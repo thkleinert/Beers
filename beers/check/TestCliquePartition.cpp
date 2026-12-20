@@ -396,7 +396,7 @@ CaseResult compareCase(const Case& c, HighsUInt seed) {
   r.numPartitions = fastStart.size() - 1;
   r.numOldPartitions = oldStart.size() - 1;
   r.what = std::to_string(fastVars.size()) + " vars, " +
-           std::to_string(r.numPartitions) + " partitions (before #86: " +
+           std::to_string(r.numPartitions) + " partitions (re-sorting reference: " +
            std::to_string(r.numOldPartitions) + "), " +
            std::to_string(fastQueries) + " queries";
   if (!r.valid) r.what += ", invalid: " + invalid;
@@ -692,14 +692,15 @@ int main() {
   std::printf("%d of %d random tables give a valid partition\n",
               int(numValid), int(numCases));
   std::printf("%d of %d tables with distinct weights give the partition "
-              "before #86\n",
+              "of the re-sorting reference\n",
               int(numOld), int(numDistinct));
   std::printf("%d of %d tables with ties keep the partition count within "
-              "%.0f%% + 1 of the one before #86 (largest shift %.1f%%; %d "
-              "give the same partition)\n",
+              "%.0f%% + 1 of the re-sorting reference's (largest shift "
+              "%.1f%%; %d give the same partition)\n",
               int(numCountOk), int(numTies), 100 * kMaxCountShift,
               100 * maxShift, int(numTiesSameAsOld));
-  std::printf("tables with ties: %lld partitions in total, %lld before #86\n",
+  std::printf("tables with ties: %lld partitions in total, %lld in the "
+              "re-sorting reference\n",
               (long long)totalTies, (long long)totalOldTies);
   if (!firstMismatch.empty())
     std::printf("first mismatch: %s\n", firstMismatch.c_str());
@@ -707,11 +708,13 @@ int main() {
         "the partition equals the greedy reference on every table");
   check(numValid == numCases, "every partition is a valid clique partition");
   check(numOld == numDistinct,
-        "with distinct weights the partition equals the one before #86");
+        "with distinct weights the partition equals the re-sorting "
+        "reference's");
   check(numCountOk == numTies &&
             std::abs(double(totalTies - totalOldTies)) <=
                 kMaxTotalShift * totalOldTies,
-        "with ties the partition count stays close to the one before #86");
+        "with ties the partition count stays close to the re-sorting "
+        "reference's");
   checkHashChunkCollision();
   checkTimeLimit();
   return beers_test::failures ? 1 : 0;

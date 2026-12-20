@@ -235,7 +235,7 @@ HighsStatus Highs::resolve(const BeersSimplexRequest& request) {
 BeersSimplexRequest Highs::effectiveSimplexRequest(
     const BeersSimplexRequest& request) const {
   BeersSimplexRequest effective = request;
-  // time_limit is on the object's run time (the built-in's bailout test)
+  // time_limit is on the object's run time (the HiGHS simplex's bailout test)
   if (options_.time_limit < kHighsInf)
     effective.time_limit = std::min(
         effective.time_limit, std::max(0.0, options_.time_limit - timer_.read()));

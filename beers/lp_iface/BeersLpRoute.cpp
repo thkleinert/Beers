@@ -182,8 +182,9 @@ void BeersLpRoutes::BeersLpRoute::abandon() {
   live->getBasis(basis, b.payloadKind());
   LpBasis native_basis;
   host().getBasis(native_basis);
-  // A prepared-but-unmodified tableau must not invalidate a native invert
-  // or alter its warm-start trajectory merely because a caller reconfigures.
+  // A prepared-but-unmodified tableau must not invalidate the solver
+  // object's invert or alter its warm-start trajectory merely because a
+  // caller reconfigures.
   if (!live->sameBasis(native_basis)) {
     // The engine tag rides on under the solver object's payload kind
     // (a pending engine's inexact statuses go over square,
@@ -484,9 +485,9 @@ bool BeersLpRoutes::BeersLpRoute::workspace() {
 // (the engine's own certificate rules decide it), Unbounded only for cold
 // and auxiliary solves (solveOnce declines the others), the dual status
 // Feasible except for Unbounded (none), the default branch kError with
-// native code -1, and the trivial bound whenever the engine's objective is
-// no bound.  solveOnce adds the work stop (kWorkLimit) and declines the
-// engine's internal iteration cap.
+// the solver object's code -1, and the trivial bound whenever the engine's
+// objective is no bound.  solveOnce adds the work stop (kWorkLimit) and
+// declines the engine's internal iteration cap.
 void BeersLpRoutes::BeersLpRoute::fillResult(const beers::lp::Result& res,
                                           LpSolveResult& result) const {
   const beers::lp::Engine& engine = *live->engine();
@@ -797,14 +798,14 @@ bool BeersLpRoutes::BeersLpRoute::solveOnce(
 
 void BeersLpRoutes::BeersLpRoute::chargeEffort() {
   // The engine's own iteration solve work since the last charge
-  // (work units of BasisFactor::iterationWork, calibrated to native
-  // synthetic ticks).
+  // (work units of BasisFactor::iterationWork, calibrated to the synthetic
+  // ticks of the HiGHS simplex).
   chargeWork(work.charge(ws ? ws->ds.factor().iterationWork() : work.seen));
 }
 
 void BeersLpRoutes::BeersLpRoute::chargeWork(double ticks) {
   // Wall calibration (kBeersLpTickScale): every tick budget sees the
-  // wall it was tuned for on native.
+  // wall it was tuned for on the HiGHS simplex.
   ticks *= kBeersLpTickScale;
   host().chargeEngine(ticks);
   stats.ticks += ticks;
@@ -1404,8 +1405,8 @@ bool BeersLpRoutes::BeersLpRoute::restore(const LpBasis& basis) {
     ++stats.cache_hits;
     return true;
   }
-  // Miss: install with a cold start at the next solve.  The native basis
-  // follows on abandon (which syncs from the engine's statuses).
+  // Miss: install with a cold start at the next solve.  The solver object's
+  // basis follows on abandon (which syncs from the engine's statuses).
   live = std::make_shared<BeersLpNodeState>(
       std::unique_ptr<beers::lp::Engine>(new beers::lp::Engine(ws, basis)));
   store.setPlungeNext(true);

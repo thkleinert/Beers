@@ -165,7 +165,7 @@ void SdCapBoundCuts::separateLpSolution(LpRelaxation& lpRelaxation,
     // reductions that the capacity-cut guard leaves on, under the assumptions
     // of docs/sd_capacity_bound.md, "Proof status and assumptions"; symmetry
     // handling is off under the guard (Presolver::capacityGuard; "The capacity
-    // cut composed with HiGHS reductions").
+    // cut composed with the solver's reductions").
     const double m_new = std::min(lk.m_installed, cap);
     if (!(m_new < emitted_M_[i] - 1e-9 * std::max(1.0, m_new))) continue;
     // A bound at or above the one already in the model buys nothing.

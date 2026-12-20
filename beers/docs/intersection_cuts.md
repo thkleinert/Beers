@@ -444,8 +444,8 @@ uses the face-canonical point (`bilevel_complementarity_branching_point`
 `face`, or `auto` when it chose it on the root LP), the root separates no
 intersection cuts and behaves as with `-C none`
 (`BranchAndBoundData::rootComplementarityCuts`;
-[branching_policies.md](branching_policies.md#7-branching-point-strategies),
-issue #435).  The parameters
+[branching_policies.md](branching_policies.md#7-branching-point-strategies)).
+The parameters
 `bilevel_complementarity_cut_limit` and `bilevel_complementarity_cut_frequency`
 stay HiGHS options.
 

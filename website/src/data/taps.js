@@ -163,7 +163,7 @@ export const taps = {
   },
   bilevel_simplex_solver: {
     group: "Beers LP",
-    what: "Which simplex solver answers the LPs: beers-lp, the project's own dual simplex, or highs, the built-in HiGHS simplex.",
+    what: "Which simplex solver answers the LPs: beers-lp, the project's own dual simplex, or highs, the HiGHS simplex.",
   },
   bilevel_node_lp_cold_solves: {
     group: "Beers LP",

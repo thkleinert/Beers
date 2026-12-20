@@ -22,8 +22,8 @@ Read `AGENTS.md` first. In addition:
 
 ## Heuristics (`beers/core`)
 
-The heuristics' budget is one ledger per solve (`heuristic_budget.*`,
-#532): the drivers admit and charge each run at its call site, and
+The heuristics' budget is one ledger per solve (`heuristic_budget.*`):
+the drivers admit and charge each run at its call site, and
 `heuristic_report` prints its rows. The root heuristic pass holds the
 drivers and the state it reads, not the whole `HeuristicManager`. No structural item is open.
 
@@ -96,19 +96,19 @@ from `ProbePass::testHooks()`; the sequence of solves behind them exists
 only as census lines (`BEERS_LP_PROBE_LOG`), which the test reads, since an
 in-memory record would be pass state kept for a test.
 
-The Beers members of the classes of HiGHS origin (issue #453) stay
+The Beers members of the classes of HiGHS origin stay
 members: about 5,000 lines of declarations and data members in the class
 headers, and some wholly Beers functions in the class's source files. A
 state object per class would only separate code by who wrote it and would
 touch every access site. `Highs::selectSimplexSolver` stays a member of the
 solver object: it builds the simplex solver that `bilevel_simplex_solver`
-selects on the object's built-in simplex instance (`ekk_instance_`), and the
+selects on the object's HiGHS simplex instance (`ekk_instance_`), and the
 test `beers_simplex_interface_access` allows that construction only in the
 solver object's source file.
 
 Inside the upstream functions of the MIP layer and of the solver object's
-LP solve, these Beers lines stay woven into upstream statements (issue
-#453); each is one statement or a condition on one, so a function would
+LP solve, these Beers lines stay woven into upstream statements; each
+is one statement or a condition on one, so a function would
 hold a single line or would have to take upstream's statement with it:
 
 - `BranchAndBound::solvingReport`: the bilevel flag `bl` that the rows

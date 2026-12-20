@@ -5,8 +5,8 @@
 # SPDX-License-Identifier: MIT
 
 """
-CTest helper: a start solution through the HiGHS option read_solution_file
-on a bilevel model (issue #273), under -r lp-lp and -r mip-lp.
+CTest helper: a start solution through the option read_solution_file on a
+bilevel model, under -r lp-lp and -r mip-lp.
 
   * the solver writes its optimal point (solution_file); handed back
     through read_solution_file, the MIP solver takes it as a feasible start

@@ -857,7 +857,7 @@ void ProbePass::updateCapoutPause(LpRelaxation::Status st,
                lp->lastProbeEngineOutcome() == 1) {
       // An engine side restored from the pass-base checkpoint
       // that needed no pivot (a no-op force) is neither a cap-out nor a
-      // converging solve.  Native's warm chain starts such a side from
+      // converging solve.  The HiGHS simplex's warm chain starts such a side from
       // the previous capped state and caps again; counting the no-op as
       // convergence disarms the pause.  One pivot is the same no-op --
       // the forced basic column leaves and the rest of the checkpoint

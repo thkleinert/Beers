@@ -126,11 +126,11 @@ struct LpRouteCounts {
   // restore), structural drops.
   int64_t workspace_loads = 0, cold_starts = 0, slack_starts = 0;
   int64_t cold_restores = 0, drops = 0;
-  // Standard-solver solves on instances that carry a route: unhinted or
-  // unshaped requests and bootstrap solves (a declined request is returned
-  // unanswered, with no standard solve).
+  // Standard solves (the solver object's own solve) on instances that
+  // carry a route: unhinted or unshaped requests and bootstrap solves (a
+  // declined request is returned unanswered, with no standard solve).
   int64_t standard_solves = 0, standard_iterations = 0, standard_us = 0;
-  // Every solve of the built-in simplex in the process, on any solver
+  // Every solve of the HiGHS simplex in the process, on any solver
   // object (route-carrying or not): the solver object's unrouted LPs,
   // the simplex clean-up after LP postsolve or after an
   // interior point solve, the auxiliary solver objects; with iterations.
@@ -195,7 +195,7 @@ void lpRouteTallyRecovered(int step);
 // run, nothing counted).
 void lpRouteTallySmallPivotRestart(int outcome);
 void lpRouteTallyStandard(int64_t iterations, double seconds);
-// One solve of the built-in simplex (counted where that solver is entered,
+// One solve of the HiGHS simplex (counted where that solver is entered,
 // whichever solver object runs it).
 void lpRouteTallyBuiltinSimplex(int64_t iterations);
 // One LP answer refused because a vector its consumers read holds a

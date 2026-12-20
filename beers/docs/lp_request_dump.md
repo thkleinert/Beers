@@ -2,7 +2,7 @@
 
 `BEERS_LP_DUMP` writes selected LP solve requests to self-contained files;
 `beers-lp-replay` (built from `beers/check/BeersLpReplay.cpp`) solves them
-again with the native solver and with Beers LP. Together they let one LP the
+again with the solver object and with Beers LP. Together they let one LP the
 solver met be studied outside the solver: the cold root LP after MIP presolve
 and complementarity presolve, a pair-tree node LP, a lambda-cleanup LP, a
 face LP.
@@ -179,10 +179,10 @@ One solve per arm and dump, on the calling thread. Arms:
 
 | arm | what runs |
 |---|---|
-| `native` | a fresh LP on its own solver object (no route class, full-run entry) with the dumped native options (output, threads, time limit, presolve, solver, cutoff and iteration-limit options excepted: the arm sets those), the dumped feasibility tolerances, LP presolve off, dual simplex, warm from the dumped basis when there is one and the request was warm, else from slack. |
+| `native` | a fresh LP on its own solver object (no route class, full-run entry), solved by that object's simplex solver: the engine as the object's simplex under the default `bilevel_simplex_solver=beers-lp`, the HiGHS simplex only for a dump captured under `highs` (the dump records only options that differ from their default; none of the committed dumps records `bilevel_simplex_solver`). It runs with the dumped native options (output, threads, time limit, presolve, solver, cutoff and iteration-limit options excepted: the arm sets those), the dumped feasibility tolerances, LP presolve off, dual simplex, warm from the dumped basis when there is one and the request was warm, else from slack. |
 | `native-presolve` | the same with LP presolve on, always cold (presolve ignores a basis). Its iteration count includes the postsolve clean-up. |
 | `beers-lp` | a fresh `beers::lp::DualSimplex`, configured (below), loaded with the dumped model, `solveFromBasis` from the dumped basis or from slack, with the bounds as a full diff (what the node route's pending engine passes). |
-| `presolve-beers-lp` | a native `Highs` with the dumped options: `presolve()`; Beers LP (cold configuration) from slack on the reduced LP; `postsolve()` with the engine's primal and dual values and basis, which runs the native clean-up simplex from the postsolved basis. `engine_iterations` are the engine's, `cleanup_iterations` the native clean-up's: what Beers LP would have to take over to do without the native solver. If presolve decides the LP, or the reduced LP has no rows or columns, the arm reports that and runs no engine. If the engine does not end Optimal the arm stops before postsolve and reports the engine's ending. |
+| `presolve-beers-lp` | a native `Highs` with the dumped options: `presolve()`; Beers LP (cold configuration) from slack on the reduced LP; `postsolve()` with the engine's primal and dual values and basis, which runs the object's clean-up simplex solve from the postsolved basis (by the object's simplex solver: the engine under the default, the HiGHS simplex for a dump captured under `highs`). `engine_iterations` are the engine's, `cleanup_iterations` the clean-up's. If presolve decides the LP, or the reduced LP has no rows or columns, the arm reports that and runs no engine. If the engine does not end Optimal the arm stops before postsolve and reports the engine's ending. |
 
 Beers LP configurations (`--beers-config`, default `auto`: `node` for tree
 and probe dumps, `lane` for cleanup and face dumps, `cold` otherwise):
@@ -237,7 +237,7 @@ LPREPLAY dump= class= occurrence= arm= status= objective= iterations=
 - `work`: native effort units (synthetic ticks) for the native arms, the
   engine's iteration work units (`BasisFactor::iterationWork`) for the
   engine; the two are different clocks.
-- `refactors`: engine refactorizations; -1 where the native solver does not
+- `refactors`: engine refactorizations; -1 where the solver object does not
   report them.
 - `wall`: the solve, including the engine's load (`load_s` alone); for
   `presolve-beers-lp` presolve, engine and postsolve (`presolve_s` alone).

@@ -384,8 +384,8 @@ struct LpSolveDefaults {
 //           model.
 //  changed  the reduction removed something (false: `model` is the LP as
 //           loaded, in minimisation form).
-//  work     deterministic work of the reduction, in the LP's native
-//           effort (0: not counted).
+//  work     deterministic work of the reduction, in the LP's own effort
+//           units (0: not counted).
 struct LpReduction {
   LpStatus decided = LpStatus::kNotSolved;
   bool changed = false;

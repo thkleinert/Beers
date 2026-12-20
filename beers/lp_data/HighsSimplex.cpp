@@ -7,7 +7,7 @@
 // HiGHS: Copyright (c) 2026 HiGHS. Available under the MIT License;
 // see third_party/highs/LICENSE.txt.
 
-// The built-in simplex (HEkk) behind BeersSimplexSolver
+// The HiGHS simplex (HEkk) behind BeersSimplexSolver
 #include "beers/lp_data/HighsSimplex.h"
 
 #include "beers/lp_data/Highs.h"
@@ -42,8 +42,8 @@ int8_t nonbasicMove(const double lower, const double upper,
 HighsStatus HighsSimplex::solve(HighsLpSolverObject& solver_object,
                                 BeersSimplexSolveKind /*kind*/) {
   assert(&solver_object.ekk_instance_ == &ekk_instance_);
-  // Every built-in simplex solve is counted in the route tally (the
-  // solving report's built-in simplex row).
+  // Every HiGHS simplex solve is counted in the route tally (the
+  // solving report's HiGHS simplex row).
   const HighsInt iterations_before =
       solver_object.highs_info_.simplex_iteration_count;
   const HighsStatus call_status = solveLpSimplex(solver_object);
@@ -54,7 +54,7 @@ HighsStatus HighsSimplex::solve(HighsLpSolverObject& solver_object,
 
 HighsStatus HighsSimplex::resolve(BeersSimplexResolveState& state,
                                   const BeersSimplexRequest& request) {
-  // The built-in's wrapper is the object's own skeleton: its limits are
+  // The HiGHS simplex's wrapper is the object's own skeleton: its limits are
   // in the options, and every part of its answer is written.
   resolve_count_++;
   last_request_ = request;
@@ -244,7 +244,7 @@ void HighsSimplex::setNonbasicMoves(const HighsLp& lp,
   }
 }
 
-// The built-in's basis install and factor (declared in HighsSolution.h,
+// The HiGHS simplex's basis install and factor (declared in HighsSolution.h,
 // where solveLpSimplex finds it)
 HighsStatus formSimplexLpBasisAndFactorReturn(
     const HighsStatus return_status, HighsLpSolverObject& solver_object) {
@@ -448,7 +448,7 @@ HighsStatus BeersSimplexUnregistered::solve(HighsLpSolverObject& solver_object,
 HighsStatus BeersSimplexUnregistered::resolve(
     BeersSimplexResolveState& state, const BeersSimplexRequest& request) {
   // The skeleton reaches solve(), which fails; a direct answer is never
-  // offered (mayAnswerDirectly is the built-in's: false)
+  // offered (mayAnswerDirectly is the HiGHS simplex's: false)
   return HighsSimplex::resolve(state, request);
 }
 

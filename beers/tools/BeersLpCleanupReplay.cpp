@@ -5,7 +5,7 @@
 
 // beers-lp-cleanup-replay: open-loop replay of a lambda-cleanup LP trace
 // (BEERS_LAMBDA_CLEANUP_TRACE, format in beers/bnb/LambdaCleanup.cpp)
-// against the resident native solver and the Beers LP cleanup lane.
+// against the resident solver object and the Beers LP cleanup lane.
 //
 //   beers-lp-cleanup-replay FILE.trace [--cpu C] [--arms native,beers-lp] [--reps R]
 //                      [--tsv FILE] [--max-calls N]

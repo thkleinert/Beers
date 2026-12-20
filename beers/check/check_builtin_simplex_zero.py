@@ -6,11 +6,11 @@
 
 """
 CTest helper: under bilevel_simplex_solver=beers-lp no simplex solve of the
-run enters the built-in HiGHS simplex.  The solving report's LP routes
-block (BEERS_LP_NODE_LP_REPORT=1) counts every built-in simplex solve of the
-process ("built-in simplex: N solves") and every solve of the engine as a
+run enters the HiGHS simplex.  The solving report's LP routes
+block (BEERS_LP_NODE_LP_REPORT=1) counts every HiGHS simplex solve of the
+process ("HiGHS simplex: N solves") and every solve of the engine as a
 solver object's own simplex solver ("engine simplex in solver objects: N
-solves").  Each case must report 0 built-in solves; a case marked `seam`
+solves").  Each case must report 0 HiGHS simplex solves; a case marked `seam`
 must also report engine solves in solver objects, which shows that the
 path it exercises (the simplex clean-up after an interior point solve)
 reached the object's simplex solver and so that the count is live.
@@ -21,7 +21,7 @@ workspace load and engine solve in a solver object, and it is printed
 only when one of them is nonzero, so the run must finish with a solving
 report and no routes block.  The positive control is the same run under
 beers-lp first: it must print the routes block with its engine answers
-and its built-in row, so a renamed or lost block cannot pass as "0".
+and its HiGHS simplex row, so a renamed or lost block cannot pass as "0".
 
 Usage:
   check_builtin_simplex_zero.py --solver <beers> --instance <path>
@@ -68,23 +68,23 @@ def main():
         cout = q.stdout + q.stderr
         answered = re.search(r"(\d+) of (\d+) hinted solves answered by the "
                              r"engine", cout)
-        if (re.search(r"built-in simplex: 0 solves", cout) is None or
+        if (re.search(r"HiGHS simplex: 0 solves", cout) is None or
                 answered is None or int(answered.group(1)) == 0):
             print(cout[-3000:])
             print("FAIL: positive control: under beers-lp the routes block "
-                  "with engine answers and the built-in row is missing")
+                  "with engine answers and the HiGHS simplex row is missing")
             return 1
         print("control:", answered.group(0))
     p = subprocess.run(cmd, capture_output=True, text=True, env=env,
                        timeout=args.time_limit * 4 + 60)
     out = p.stdout + p.stderr
-    builtin = re.search(r"built-in simplex: (\d+) solves", out)
+    builtin = re.search(r"HiGHS simplex: (\d+) solves", out)
     seam = re.search(r"engine simplex in solver objects: (\d+) solves "
                      r"\((\d+) unanswered\)", out)
     status = re.search(r"^\s+Status\s+(.+)$", out, re.M)
     print("command:", " ".join(cmd))
     print("status:", status.group(1).strip() if status else None)
-    print("built-in:", builtin.group(0) if builtin else None)
+    print("HiGHS simplex:", builtin.group(0) if builtin else None)
     print("seam:", seam.group(0) if seam else None)
     if p.returncode not in (0, 1) or status is None:
         print(out[-3000:])
@@ -99,10 +99,10 @@ def main():
         print("OK")
         return 0
     if builtin is None:
-        print("FAIL: no LP routes block (built-in simplex row)")
+        print("FAIL: no LP routes block (HiGHS simplex row)")
         return 1
     if int(builtin.group(1)) != 0:
-        print("FAIL: built-in simplex solves under beers-lp")
+        print("FAIL: HiGHS simplex solves under beers-lp")
         return 1
     for cls in args.answered_class:
         m = re.search(r"^\s+" + re.escape(cls) +

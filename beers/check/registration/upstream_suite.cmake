@@ -14,10 +14,10 @@
 # Upstream's unit tests (third_party/highs/check, program unit_tests)
 # against the Beers LP engine (the solver objects' simplex solver under
 # bilevel_simplex_solver=beers-lp, TestMain.cpp), without the cases that
-# check what only the built-in simplex does
+# check what only the HiGHS simplex does
 # (beers/docs/simplex_interface.md, "Selection"): the densities of the
 # simplex statistics, which the engine does
-# not measure, the built-in's own iteration counts and vertex, and its ray
+# not measure, the HiGHS simplex's own iteration counts and vertex, and its ray
 # construction. Their implementation-neutral forms run under both simplex
 # solvers (TestBeersSimplexNeutral.cpp).  Many cases write and delete
 # fixed file names in the working directory, so the run has its own.
@@ -47,7 +47,7 @@ if(BEERS_PRISTINE_LP_REFERENCE)
   # identical.  The agreement runs are in the slow tier.
   add_executable(beers-lp-sequence-driver LpSequenceDriver.cpp)
   target_link_libraries(beers-lp-sequence-driver PRIVATE highs)
-  # Selects the built-in simplex, the solver the reference checks.
+  # Selects the HiGHS simplex, the solver the reference checks.
   target_compile_definitions(beers-lp-sequence-driver PRIVATE
     BEERS_LP_SEQUENCE_IN_TREE)
   # pthread_create after LTO before glibc 2.34 (see unit_tests in

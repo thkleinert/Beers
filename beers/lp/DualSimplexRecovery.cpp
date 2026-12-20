@@ -567,7 +567,7 @@ Result DualSimplex::solveFromBasisMin(const LpBasis& basis, const Request& reque
 // s250r10_0_100's dual selection LP (reduced: 129250 rows, 136737 columns,
 // 129135 of them single-entry, 116644 rows infeasible at slack): 112776
 // swaps, then 13055 dual iterations, 19 s, against 610891 iterations,
-// 873 s from the slack basis (the standard dual simplex: 121732, 67 s).
+// 873 s from the slack basis (the HiGHS simplex: 121732, 67 s).
 // false: costs, no swap, or no structural with a single entry.
 bool DualSimplex::singletonCrash(LpBasis& out) {
   const DualState& s = state_;
@@ -744,7 +744,7 @@ Result DualSimplex::solveMin(const Edits& edits, const Request& request) {
     // The previous solve's limit cut its phase 1 (large LP): its
     // leftover wrong signs were shifted at the exit; take every shift out
     // and repair afresh (phase 1 again for the large ones), as the
-    // reference solver re-enters its dual phase 1.
+    // HiGHS simplex re-enters its dual phase 1.
     phase1Resume_ = false;
     ++counters_.phase1Resumes;
     if (!state_.shifted.empty()) removeShifts();

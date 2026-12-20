@@ -157,7 +157,7 @@ class BeersSimplexOwnEngine {
   // dimensions) and the ray records.
   void exportAnswer(const HighsLp& lp, const Outcome& outcome,
                     HighsSolution& solution, HighsBasis& basis);
-  // The engine's statuses of the loaded LP as a HighsBasis (the built-in's
+  // The engine's statuses of the loaded LP as a HighsBasis (the HiGHS simplex's
   // convention for fixed variables: by the dual's sign).
   void engineBasis(HighsBasis& basis) const;
   // Whether basis has exactly the engine state's statuses.

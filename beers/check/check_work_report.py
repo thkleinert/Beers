@@ -4,7 +4,7 @@
 # Available under the MIT License; see the top-level LICENSE.txt.
 # SPDX-License-Identifier: MIT
 
-"""The solve's own work W and the heuristics report (issue #461).
+"""The solve's own work W and the heuristics report.
 
 Each case solves one instance twice at -j 1 with -V, node-limited, and
 checks:
@@ -15,14 +15,14 @@ checks:
     report prints as "Synthetic ticks" (LpRelaxation::effort, read
     directly, not through the work accounts);
   * the Heuristics table: every built-in engine's row charges the heuristic
-    ledger, the stock heuristics' included (issue #559), the rows add up
+    ledger, the stock heuristics' included, the rows add up
     to what its two accounts were charged (the "ledger" line), what the
     line prints as left is the allowance less the spend plus the forgiven
     root N excess (at least 0), and node PADM ran in at least one case;
   * determinism: both runs print the same Work rows and the same table
     except for the wall column;
   * a stock heuristic ran in one case (a network with exact strong-duality
-    rows, issue #559).
+    rows).
 
 The -j 2 cases: rndgraph-50_1-3-3_002 under -r lp-lp (exact strong-duality
 rows), where a stock heuristic must run and the ledger rows add up to its
@@ -33,7 +33,7 @@ consistency check of the readout), that the rows charging the ledger
 add up to its spend, and that the second worker's work reaches W once
 that worker took a node (not repeatable at -j 2: no
 two-run comparison).  Whether and in which tree it takes one is
-up to the scheduler (issue #575).
+up to the scheduler.
 """
 import os
 import re

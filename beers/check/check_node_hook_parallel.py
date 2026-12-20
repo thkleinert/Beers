@@ -6,7 +6,7 @@
 
 """
 CTest helper: the heuristic hook's node call point keeps firing once the
-parallel tree has more than one worker (issue #102).
+parallel tree has more than one worker.
 
 With more than one worker every dive runs under the parallel lock, where the
 hook cannot run; the workers defer their cadence points (the newest 16 are
@@ -36,7 +36,7 @@ published; each run's banner must say so (assert_padm_node_freq).
            replays, still at most 16 per sync; observed 48 replayed idle,
            32-64 busy).  The -t limit is a hang guard only.  Before, a 20 s
            wall limit ended the run: on a busy machine the root used it up
-           and the tree got less than one heartbeat (issue #116).
+           and the tree got less than one heartbeat.
   The mode uses mod010-0.500000 (a pure-pair model).
   barrier  -j 2: the barrier loop, which runs a model whose presolved KKT
            model has no complementarity pairs, under a node limit:
@@ -44,7 +44,7 @@ published; each run's banner must say so (assert_padm_node_freq).
            five correlated knapsack rows over a follower without rows,
            which the bilevel presolve resolves; the root heuristics are
            off (root PADM would solve the leader problem at the root).  Under -r mip-lp a leader with
-           integer columns gets the node heuristics (issue #104), so
+           integer columns gets the node heuristics, so
            the hook is installed.  The loop ramps its workers at once.
 
 Each mode has a -j 1 control: node calls, and nothing deferred.

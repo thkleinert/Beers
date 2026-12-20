@@ -240,7 +240,8 @@ beers_test(
 # The include edges between the directories of beers/ follow the layer
 # order, with the back edges listed one by one; beers/lp includes only
 # itself and the standard library; beers/lp and the neutral units of
-# beers/lp_iface name nothing of the built-in solver; the beers/util headers
+# beers/lp_iface name nothing of HiGHS (a comment may name the HiGHS
+# simplex by that phrase); the beers/util headers
 # include only the standard library and two vendored leaf headers.
 beers_test(
   NAME beers_layers

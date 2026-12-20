@@ -522,14 +522,14 @@ objective loss charges.
 | any + C1.a, C1.b, C1.c, C1.e pins | facts table | **proven** (universal, downward or independent, given each rule's certificate) |
 | any + lambda-probe pins, C3 and C5 in Presolver, HiGHS propagation | tree, presolve | **proven**: the lambda-probe pins, C3 and propagation hold at every feasible point of the current model, so at the constructed certificate; C5 maps every feasible point of the model it runs on to one with the released `lambda` at 0, and it runs on a model that already carries every restriction above, so the image of a certificate still satisfies them. Next to the capacity cut no proof covers C5, and the guard switches it off ([pair features](#the-pair-features-next-to-the-capacity-cut)) |
 | any + strategy-value cuts | root rows | **proven**: primal columns only, valid at every bilevel-feasible point (given the idle-column conditions) |
-| capacity cut + HiGHS reductions (presolve, symmetry, restarts) | presolve, tree, restarts | **proven** for every reduction that runs on this class, under the assumptions of [Proof status and assumptions](#proof-status-and-assumptions); the rest is switched off: [next section](#the-capacity-cut-composed-with-highs-reductions) |
+| capacity cut + the solver's reductions (presolve, symmetry, restarts) | presolve, tree, restarts | **proven** for every reduction that runs on this class, under the assumptions of [Proof status and assumptions](#proof-status-and-assumptions); the rest is switched off: [next section](#the-capacity-cut-composed-with-the-solvers-reductions) |
 
 The verdicts rest on each rule's own certificate (C1.a-C1.e in
 `ll_presolve.h` and [ll_presolve_spec.md](ll_presolve_spec.md)), which this
 section re-proves only for the closed form, the reachability bound and the
 capacity bound.
 
-## The capacity cut composed with HiGHS reductions
+## The capacity cut composed with the solver's reductions
 
 The capacity cut is optimality-valid: at a leader point with `phi(x) <= Z`
 it holds at some optimal follower dual (the one step (i) produces), not at
@@ -1178,7 +1178,7 @@ holds at every thread count.
 
 * **Proven, under (A1)-(A5):** [the combinations of dual bounds](#the-combinations-the-code-builds),
   [steps (i)-(iv)](#the-capacity-bound-step-i-is-a-downward-operator-steps-ii-iv-are-universal),
-  and the capacity cut next to [HiGHS reductions](#the-capacity-cut-composed-with-highs-reductions)
+  and the capacity cut next to [the solver's reductions](#the-capacity-cut-composed-with-the-solvers-reductions)
   (the Theorem: the solver's usual guarantee), [the pair features](#the-pair-features-next-to-the-capacity-cut)
   and [the parallel tree](#the-parallel-tree-next-to-the-capacity-cut).
 * **Switched off, not proven:** what [the guard](#the-capacity-cut-guard) lists.

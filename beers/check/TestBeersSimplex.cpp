@@ -8,11 +8,11 @@
 //    a direct answer back gives, getter by getter and after every edit,
 //    basis or solution set from outside, exactly what the same object
 //    gives when its getters are read right after each solve;
-//  - agreement with the built-in simplex on status and objective for
+//  - agreement with the HiGHS simplex on status and objective for
 //    every solve kind of the object's skeleton (incumbent, presolved,
 //    postsolve and interior point clean-up, primal settle) and the direct
 //    path, on LPs of check/instances;
-//  - the built-in simplex is never entered under beers-lp (route tally),
+//  - the HiGHS simplex is never entered under beers-lp (route tally),
 //    with presolve on, after an interior point solve and on an unhinted
 //    solve.
 #include <cmath>
@@ -97,7 +97,7 @@ void requireSameAnswer(const Highs& late, const Highs& early,
   REQUIRE(p.row_status == q.row_status);
 }
 
-// Three objects get the same calls: `builtin` under the built-in simplex,
+// Three objects get the same calls: `builtin` under the HiGHS simplex,
 // `late` and `early` under the engine. `early` reads its solution and
 // basis right after every solve (nothing stays pending); `late` is read
 // only at the checks, after the next edit or set, so its parts are still
@@ -140,7 +140,7 @@ struct Lazy {
       REQUIRE(early.getLp().objectiveValue(early.getSolution().col_value) ==
               info.objective_function_value);
     }
-    // The engine and the built-in agree on the outcome
+    // The engine and the HiGHS simplex agree on the outcome
     REQUIRE(builtin.getModelStatus() == late.getModelStatus());
     (void)b;
     if (late.getModelStatus() == HighsModelStatus::kOptimal)
@@ -292,7 +292,7 @@ void runLazySequence(const std::string& model) {
   REQUIRE(direct_answers > 0);
   REQUIRE(engineOf(t.late).counts().exports > 0);
   REQUIRE(engineOf(t.late).counts().direct > 0);
-  // The built-in never held a part back
+  // The HiGHS simplex never held a part back
   REQUIRE(dynamic_cast<const HighsSimplex&>(t.builtin.simplexSolver())
               .exportCount() == 0);
 }
@@ -512,7 +512,7 @@ TEST_CASE("beers-simplex-never-builtin", "[beers_simplex]") {
   lpRouteTallyRead(after);
   REQUIRE(after.builtin_simplex_solves == before.builtin_simplex_solves);
   REQUIRE(after.seam_simplex_solves > before.seam_simplex_solves);
-  // The control: the same under the built-in is counted
+  // The control: the same under the HiGHS simplex is counted
   {
     Highs h;
     select(h, "highs");
@@ -525,11 +525,11 @@ TEST_CASE("beers-simplex-never-builtin", "[beers_simplex]") {
 }
 
 // ---------------------------------------------------------------------------
-// The lazy-export contract against the built-in simplex: LazyBuiltin is the
-// built-in (its own HEkk) behind the interface, which answers a direct
+// The lazy-export contract against the HiGHS simplex: LazyBuiltin is the
+// HiGHS simplex (its own HEkk) behind the interface, which answers a direct
 // path as the object's skeleton would and holds every part of that answer
 // back. An object over it must give, getter by getter, exactly what an
-// object over the built-in gives with every part written.
+// object over the HiGHS simplex gives with every part written.
 
 namespace {
 
@@ -632,7 +632,7 @@ class LazyBuiltin : public BeersSimplexSolver {
   }
   // A basis held back is this implementation's to keep current across
   // bound edits (the object leaves it pending): the object's nonbasic
-  // status rule on the held statuses, which the built-in then reads.
+  // status rule on the held statuses, which the HiGHS simplex then reads.
   void onChangeColBounds(const HighsLp& lp, const HighsBasis& b,
                          const HighsIndexCollection& c,
                          const HighsInt* order) override {
@@ -1105,7 +1105,7 @@ TEST_CASE("beers-simplex-install-booked", "[beers_simplex]") {
 }
 
 // Added rows are appended to the engine's copy: no reload, and the answer
-// agrees with the built-in
+// agrees with the HiGHS simplex
 TEST_CASE("beers-simplex-add-rows-in-place", "[beers_simplex]") {
   Highs builtin, engine;
   select(builtin, "highs");
@@ -1134,7 +1134,7 @@ TEST_CASE("beers-simplex-add-rows-in-place", "[beers_simplex]") {
   REQUIRE(engineOf(engine).counts().loads == loads);
 }
 
-// Duals, rays and their signs under maximisation agree with the built-in
+// Duals, rays and their signs under maximisation agree with the HiGHS simplex
 TEST_CASE("beers-simplex-maximisation-signs", "[beers_simplex]") {
   for (const char* model : {"afiro", "adlittle", "box1", "ex72a", "forest6"}) {
     INFO("model " << model);
@@ -1179,7 +1179,7 @@ TEST_CASE("beers-simplex-maximisation-signs", "[beers_simplex]") {
       REQUIRE(has_e);
       if (has_b) {
         // Same direction (a Farkas ray of these LPs is unique up to scale
-        // on the rows both use): the sign convention is the built-in's
+        // on the rows both use): the sign convention is the HiGHS simplex's
         double nb = 0, ne = 0, dot = 0;
         for (HighsInt i = 0; i < m; ++i) {
           nb += rb[i] * rb[i];

@@ -569,7 +569,7 @@ TEST_CASE("LpIfaceDualVertexPattern", "[lp_iface]") {
     REQUIRE(pivots > 0);
   }
   // The order is exercised: some column's nonzeros are not in position
-  // order (the built-in's FTRAN order).
+  // order (the HiGHS simplex's FTRAN order).
   if (builtin_order) REQUIRE(unsorted_columns > 0);
 }
 

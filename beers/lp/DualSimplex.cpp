@@ -686,7 +686,7 @@ void DualSimplex::perturbAtEntry(bool repair) {
   }
   rowRhs_.clear();
   if (repair) {
-    // As the reference solver after its cost perturbation (it forces phase
+    // As the HiGHS simplex after its cost perturbation (it forces phase
     // 2 and corrects the first duals by cost shifts, never by flipping a
     // boxed variable): every wrong sign the perturbation created through
     // y (basic perturbed costs move all d_j) becomes a cost shift, removed
@@ -1280,7 +1280,7 @@ void DualSimplex::tieLadder(Pivot& P) {
                          : cfg_.standalone    ? kHarrisStandalone
                                               : 0.5 + 0.49 * std::min(itersSinceRefactor_, 100) / 100.0;
   // The free-column rule drops the tie ladder with the entry perturbation
-  // (the reference solver's tree outcome on such LPs); a standalone solve
+  // (the HiGHS simplex's tree outcome on such LPs); a standalone solve
   // keeps the ladder: without both it runs wholly unperturbed (93 % zero
   // steps on a measured root LP with many free columns).
   // No ladder after a primal finish (primalFinish): its shifts are the
@@ -1520,7 +1520,7 @@ DualSimplex::LoopStep DualSimplex::chooseColumn(IterLoop& L, Pivot& P) {
       noteSmallPivotStart(p, sign);
     rho_.clear();
     alphaRow_.clear();
-    // The absolute rule (the native dual simplex's infeasibility proof
+    // The absolute rule (the HiGHS simplex's infeasibility proof
     // after a fresh rebuild).  Once the artificial bounds are released and
     // a fresh factor has been retried (below), the leaving row r with
     // basic variable p has no ratio-test candidate (|ahat_j| <= the

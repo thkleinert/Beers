@@ -5,8 +5,8 @@
 # SPDX-License-Identifier: MIT
 
 """
-CTest helper: the ThreadSanitizer smoke test (issue #154;
-parallel_tree_search.md, "Checking for data races").
+CTest helper: the ThreadSanitizer smoke test (parallel_tree_search.md,
+"Checking for data races").
 
   run       K5050W12.KNP under -r mip-lp at -j 4 with the parallel tree and
             a node limit (mip_max_nodes=8000).  The run passes only if all
@@ -20,9 +20,9 @@ parallel_tree_search.md, "Checking for data races").
             a hang still leaves a log, the script stops the run itself after
             570 s, below the test's TIMEOUT of 600 s, and fails it with the
             tails of both streams; killed by CTest, it would print nothing.
-            Until issue #154 the test was judged by a PASS_REGULAR_EXPRESSION,
-            which makes CTest ignore the exit code: a run that printed the
-            status line and then crashed or aborted passed.
+            A PASS_REGULAR_EXPRESSION would make CTest ignore the exit
+            code: a run that printed the status line and then crashed or
+            aborted would pass.
             The environment (BEERS_ALLOW_MIP_LP, TSAN_OPTIONS) comes from
             the test's ENVIRONMENT property.
   selftest  The same judge on stand-in commands that print a canned log

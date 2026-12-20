@@ -12,7 +12,7 @@
 // through this interface. The object owns the model, basis, solution,
 // info, options and the presolve flow; the implementation owns what a
 // simplex keeps between solves (factor, its own basis representation,
-// edge weights and so on). The built-in implementation is
+// edge weights and so on). The HiGHS simplex implementation is
 // HighsSimplex. See beers/docs/simplex_interface.md.
 #ifndef LP_DATA_BEERS_SIMPLEX_SOLVER_H_
 #define LP_DATA_BEERS_SIMPLEX_SOLVER_H_
@@ -49,7 +49,7 @@ struct LpBasis;
 
 // What a simplex solve is for, as the object knows it at the call
 // site. An implementation may use it to choose its start and method;
-// the built-in simplex ignores it.
+// the HiGHS simplex ignores it.
 enum class BeersSimplexSolveKind {
   // The object's incumbent LP (with or without a basis)
   kIncumbent = 0,
@@ -100,10 +100,10 @@ struct BeersSimplexRequest {
   // The caller's class and context bits, opaque to the object: an
   // implementation may choose its start and method by the kind of LP
   // (answer hinted requests from retained states of its own); the
-  // built-in ignores them.
+  // HiGHS simplex ignores them.
   uint32_t hints = 0;
   // The start, the explicit presolve choice and the method the caller
-  // asks for. Under the built-in they act through the options the caller
+  // asks for. Under the HiGHS simplex they act through the options the caller
   // sets (they are ignored here); an implementation that answers by its
   // own path reads them from the request.
   BeersSimplexStart start = BeersSimplexStart::kWarm;
@@ -125,7 +125,7 @@ struct BeersSimplexRequest {
   // what the object's work counters book during the solve included. An
   // implementation that answers by its own path stops at the first
   // iteration that starts with work_stop reached; the skeleton and the
-  // built-in ignore it (the caller's simplex interrupt callback acts
+  // HiGHS simplex ignore it (the caller's simplex interrupt callback acts
   // there). Not completed by the object.
   double work_stop = kHighsInf;
   double (*work_clock)(const void* data) = nullptr;
@@ -150,7 +150,7 @@ struct BeersSimplexRequest {
 
 // How the last solve was answered, beyond the object's model status and
 // info, for a caller that reads the implementation's own paths
-// (Highs::simplexAnswerNote). Under the built-in the path is always
+// (Highs::simplexAnswerNote). Under the HiGHS simplex the path is always
 // kGeneric.
 struct BeersSimplexAnswerNote {
   enum Path : uint8_t {
@@ -296,7 +296,7 @@ struct BeersSimplexResolveState {
 // it keeps beyond its factor for later starts and hinted requests, its
 // own basis form, the services it answers from those states, and its own
 // paths for hinted requests. An implementation that has them returns
-// this interface from BeersSimplexSolver::retained(); the built-in keeps
+// this interface from BeersSimplexSolver::retained(); the HiGHS simplex keeps
 // no such state and returns nullptr, and every caller in the object
 // states what it does then.
 class BeersSimplexRetainedState {
@@ -437,7 +437,7 @@ class BeersSimplexSolver {
   virtual ~BeersSimplexSolver() = default;
 
   // The retained-state interface of this implementation; nullptr: it has
-  // none (the built-in), and the object answers as the interface's
+  // none (the HiGHS simplex), and the object answers as the interface's
   // comments say for that case
   virtual BeersSimplexRetainedState* retained() { return nullptr; }
 
@@ -449,7 +449,7 @@ class BeersSimplexSolver {
   // Model edits. After each edit of its LP that changes columns, rows,
   // bounds, costs, a coefficient or scaling, the object calls one of
   // these, once the LP and the object's basis are edited, so lp has
-  // the new dimensions and data. Not notified (the built-in reads them
+  // the new dimensions and data. Not notified (the HiGHS simplex reads them
   // from the LP when it is moved in for the next solve): objective sense
   // and offset changes and integrality changes; passHessian clears the
   // solver through clear(). An implementation keeping an incremental
@@ -509,13 +509,13 @@ class BeersSimplexSolver {
   // discrete columns of a solution's completion and their restore, the
   // dual-ray re-solve's costs restored, a sense
   // or offset change). An implementation keeping a copy of the LP treats
-  // it as stale; the built-in reads the LP at every solve.
+  // it as stale; the HiGHS simplex reads the LP at every solve.
   virtual void onLpRewritten() = 0;
   // The object rectified crossings below the primal feasibility tolerance
   // in place (infeasibleBoundsOk): the columns and rows listed, in
   // ascending order, have new bounds. A bound repair, not a new LP: an
   // implementation that follows bound edits may treat it as such. The
-  // default is the rewrite notice (the built-in does nothing on either).
+  // default is the rewrite notice (the HiGHS simplex does nothing on either).
   virtual void onBoundsRepaired(const HighsLp& /*lp*/,
                                 const HighsBasis& /*basis*/,
                                 const std::vector<HighsInt>& /*cols*/,
@@ -548,7 +548,7 @@ class BeersSimplexSolver {
   virtual void basisInverseRow(const HighsLp& lp, HighsInt row, double value,
                                HVector& row_ep) = 0;
   // row_ep := the dual ray of the record (dualRayRecord), sparse; only
-  // called when the record holds a ray. The built-in computes it as
+  // called when the record holds a ray. The HiGHS simplex computes it as
   // basisInverseRow(lp, index, sign, row_ep); an implementation whose ray
   // is not a row of B^-1 answers its own ray.
   virtual void dualRaySparse(const HighsLp& lp, HVector& row_ep) = 0;
@@ -559,7 +559,7 @@ class BeersSimplexSolver {
   // The saved iterate (basis, factor and edge weights) of the
   // implementation: putIterate saves the current one, getIterate makes
   // the saved one current and sets basis to it. hasIterateToGet() means
-  // "initialised for a new LP" (the built-in's condition for trying
+  // "initialised for a new LP" (the HiGHS simplex's condition for trying
   // getIterate), not "an iterate was put"; getIterate reports an error
   // when there is none.
   virtual bool hasIterateToGet() const = 0;
@@ -576,25 +576,25 @@ class BeersSimplexSolver {
 
 
   // Solve solver_object.lp_. On return the object's model_status_,
-  // basis_, solution_ and highs_info_ are set as the built-in simplex
+  // basis_, solution_ and highs_info_ are set as the HiGHS simplex
   // sets them.
   //
   // solve and formBasisAndFactor take the HighsLpSolverObject, which
-  // also carries the built-in's instance (ekk_instance_): the built-in
+  // also carries the HiGHS simplex's instance (ekk_instance_): the HiGHS simplex
   // solves on it (solveLpSimplex), the engine implementation never
   // reads it.
   virtual HighsStatus solve(HighsLpSolverObject& solver_object,
                             BeersSimplexSolveKind kind) = 0;
 
   // Whether this implementation can ever answer a warm re-solve
-  // without the object's skeleton. The built-in cannot; for it the
+  // without the object's skeleton. The HiGHS simplex cannot; for it the
   // object does not even evaluate whether the direct path is
   // admissible.
   virtual bool mayAnswerDirectly() const = 0;
 
   // Warm re-solve of the object's incumbent LP (state.lp, as edited
   // since the last solve), reached through Highs::resolve: the
-  // implementation's whole per-solve wrapper. The built-in runs the
+  // implementation's whole per-solve wrapper. The HiGHS simplex runs the
   // object's skeleton for request.entry (state.highs.run() or
   // optimizeLp()), so its results, info, logs and clocks are those of
   // that call. Any implementation may do the same for any request, and
@@ -624,8 +624,8 @@ class BeersSimplexSolver {
   //  - the validity flags of solution (value_valid, dual_valid) and of
   //    basis (valid, alien = false, useful, was_alien), and the basis's
   //    debug fields: debug_origin_name non-empty (setBasis and the
-  //    built-in assert it when the basis is handed back), debug_id and
-  //    debug_update_count free (only dev logs, prints and the built-in's
+  //    HiGHS simplex assert it when the basis is handed back), debug_id and
+  //    debug_update_count free (only dev logs, prints and the HiGHS simplex's
   //    own debug report read them, and none compares them across
   //    implementations); all written eagerly;
   //  - each part (BeersSimplexPart) either written into solution and
@@ -639,12 +639,12 @@ class BeersSimplexSolver {
   //    wall time, started and stopped as the skeleton does;
   //  - the completed request's limits honoured;
   //  - the object's callback polled at kCallbackSimplexInterrupt at the
-  //    built-in's cadence (once per simplex iteration, with
+  //    HiGHS simplex's cadence (once per simplex iteration, with
   //    data_out.simplex_iteration_count set), with the work
   //    counters this interface reports (cumulativeSyntheticTick,
   //    cumulativeBuildSyntheticTick, cumulativeScanWork) current at each
   //    poll: a caller's work stop and interrupt flag act through that
-  //    callback, as under the built-in; a user interrupt ends the solve
+  //    callback, as under the HiGHS simplex; a user interrupt ends the solve
   //    with kInterrupt.
   // The object does the rest of the skeleton's duties on a direct
   // answer, after the call: run data invalidated (valid after the kRun
@@ -660,7 +660,7 @@ class BeersSimplexSolver {
 
   // Lazy export. Only a direct answer may leave parts pending; the
   // skeleton's answers (run, optimizeLp and every solve inside them) are
-  // always written, so the built-in never holds a part back and this is
+  // always written, so the HiGHS simplex never holds a part back and this is
   // never called on it. The object calls exportParts(parts, solution,
   // basis) before any of its code reads, or rewrites in place, a pending
   // part (each getter of the solution or the basis included). It writes
@@ -693,7 +693,7 @@ class BeersSimplexSolver {
   // is the current answer only as of the getter call. A holder that
   // keeps the reference across a later solve and reads it without
   // calling the getter again may see an older answer while parts are
-  // pending (under the built-in it sees the new one), so it calls the
+  // pending (under the HiGHS simplex it sees the new one), so it calls the
   // getter again after each solve.
   //
   // (a) Model edits keep what the object keeps: the validity flags fall as
@@ -732,14 +732,14 @@ class BeersSimplexSolver {
   // once computed by the object, the ray's values. They are returned as
   // mutable references the object writes into (the computed values;
   // around the cost change of its dual ray re-solve it saves and
-  // restores the primal ray record, because the built-in clears its ray
-  // records on new costs). HighsRayRecord is the built-in's structure.
+  // restores the primal ray record, because the HiGHS simplex clears its ray
+  // records on new costs). HighsRayRecord is the HiGHS simplex's structure.
   virtual HighsRayRecord& dualRayRecord() = 0;
   virtual HighsRayRecord& primalRayRecord() = 0;
   virtual void clearRayRecords() = 0;
 
   // Work clocks (cumulative over the object's life) and statistics
-  // (HighsSimplexStats is the built-in's structure)
+  // (HighsSimplexStats is the HiGHS simplex's structure)
   virtual double cumulativeSyntheticTick() const = 0;
   virtual double cumulativeBuildSyntheticTick() const = 0;
   virtual double cumulativeScanWork() const = 0;
@@ -749,7 +749,7 @@ class BeersSimplexSolver {
 
   // The object's members, handed once right after construction, for an
   // implementation that answers by its own paths or holds parts of an
-  // answer back (the built-in keeps no reference to them). An
+  // answer back (the HiGHS simplex keeps no reference to them). An
   // implementation may read them at any time; it writes them only inside
   // its own calls (resolve, exportParts, the edit hooks, onNewBasis,
   // formBasisAndFactor, getIterate, and those of its retained-state
@@ -773,12 +773,12 @@ BeersSimplexSolver* createBeersSimplex();
 
 // The factory a Highs object builds its simplex solver with under
 // bilevel_simplex_solver = "beers-lp" (Highs::selectSimplexSolver; the
-// built-in HighsSimplex for "highs"). It is createBeersSimplex from the
+// HighsSimplex (the HiGHS simplex) for "highs"). It is createBeersSimplex from the
 // start of the program: the hook is constant-initialised with it
 // (BeersSimplexSolver.cpp), so it holds before any code runs, and every
 // link that has the solver object has the engine. A test may set another
 // factory, or none: without a factory "beers-lp" builds no simplex at all,
-// every solve fails with an error (never a silent built-in solve), and an
+// every solve fails with an error (never a silent HiGHS simplex solve), and an
 // object built meanwhile takes the factory set again at its next solve.
 using BeersSimplexFactory = BeersSimplexSolver* (*)();
 void setBeersSimplexFactory(BeersSimplexFactory factory);

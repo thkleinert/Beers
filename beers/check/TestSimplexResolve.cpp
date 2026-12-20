@@ -3,11 +3,11 @@
 // Available under the MIT License; see the top-level LICENSE.txt.
 // SPDX-License-Identifier: MIT
 
-// The object's warm re-solve entry (Highs::resolve) under the built-in
+// The object's warm re-solve entry (Highs::resolve) under the HiGHS simplex
 // simplex: an edit / re-solve sequence gives exactly what run() or
 // optimizeLp() give on a twin object, field by field, including the
-// work clocks, and the request's own limits do not reach the built-in;
-// the request the built-in receives is completed with the options, the
+// work clocks, and the request's own limits do not reach the HiGHS simplex;
+// the request the HiGHS simplex receives is completed with the options, the
 // direct path is never offered to it, and no export hook fires.
 #include <algorithm>
 #include <cmath>
@@ -177,7 +177,7 @@ void runSequence(const std::string& model, const BeersSimplexEntry entry,
   twin.request.entry = entry;
   if (request_limits) {
     // Limits a lean implementation would take from the request; the
-    // built-in takes its limits from the options only
+    // HiGHS simplex takes its limits from the options only
     twin.request.iteration_limit = 1;
     twin.request.time_limit = 0;
     twin.request.objective_cutoff = -kHighsInf;

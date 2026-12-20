@@ -130,8 +130,8 @@ TEST_CASE("LpIfaceSimplexSolverOption", "[lp_iface]") {
 }
 
 // A routed LP (BeersObjectLp::setUpRouted) solves by the engine alone under
-// beers-lp and by the built-in alone under highs: the process tally's
-// built-in count stays 0 under the first, its engine counts (route offers,
+// beers-lp and by the HiGHS simplex alone under highs: the process tally's
+// HiGHS simplex count stays 0 under the first, its engine counts (route offers,
 // engine workspaces, engine solves in solver objects) stay 0 under the
 // second.  A routed request leaves the options as they were.
 TEST_CASE("LpIfaceRoutedSolveCounts", "[lp_iface]") {
@@ -218,7 +218,7 @@ TEST_CASE("LpIfaceRoutedSolveCounts", "[lp_iface]") {
 
 // After a routed answer the engine's routes may drop their states without
 // a new solve (an in-place rewrite of the LP, an option change, an
-// external change).  What a reader then sees must be what the built-in's
+// external change).  What a reader then sees must be what the HiGHS simplex's
 // reader sees: the answer of the last solve with its validity and status,
 // never an older solve's vectors under the last answer's flags.
 TEST_CASE("LpIfaceRoutedAnswerSurvivesDrop", "[lp_iface]") {
@@ -280,7 +280,7 @@ TEST_CASE("LpIfaceRoutedAnswerSurvivesDrop", "[lp_iface]") {
     REQUIRE(engine.dual == builtin.dual);
     REQUIRE(engine.status == builtin.status);
     REQUIRE(engine.x.size() == builtin.x.size());
-    // where the built-in still reads its answer, the engine's reader reads
+    // where the HiGHS simplex still reads its answer, the engine's reader reads
     // the answer of the same solve (the two may be different optimal
     // vertices)
     if (builtin.primal) {
@@ -645,11 +645,11 @@ TEST_CASE("LpIfaceLimits", "[lp_iface]") {
     REQUIRE(result.native_status ==
             static_cast<HighsInt>(HighsModelStatus::kIterationLimit));
   }
-  // Cutoff below the optimum, cold.  The cutoff is advisory: the built-in
+  // Cutoff below the optimum, cold.  The cutoff is advisory: the HiGHS simplex
   // simplex applies it in dual simplex phase 2 of the LP it solves, and the
   // solver object clears it while solving a presolved LP (Highs.cpp, "Don't
   // try dual cut-off when solving the presolved LP"), so with presolve on the
-  // built-in runs to Optimal; the engine (bilevel_simplex_solver = beers-lp)
+  // HiGHS simplex runs to Optimal; the engine (bilevel_simplex_solver = beers-lp)
   // may apply it in the clean-up solve of the original LP after postsolve and
   // answer Cutoff, which is as correct.
   {

@@ -51,7 +51,7 @@ class BeersLpKernel : public BeersTestLp {
  public:
   // Both lanes on, as BeersObjectLp::takeEngineRoutes gives them.  The
   // engine as the solver object's simplex solver whatever the process
-  // default (a test may make the built-in its references').
+  // default (a test may make the HiGHS simplex its references').
   BeersLpKernel() {
     setOption("bilevel_simplex_solver", "beers-lp");
     enableNodeLp(true);

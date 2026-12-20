@@ -16,9 +16,10 @@
 #include "beers/lp_iface/LpSolverTypes.h"
 #include "beers/lp/Engine.h"
 
-// FNV-1a over native basis statuses, columns then rows: the checkpoint
-// cache's basis key.  The one definition for an LpBasis and for an engine
-// state (BeersLpNodeState::basisHash), so both sides hash alike.
+// FNV-1a over interface basis statuses (LpBasisStatus), columns then rows:
+// the checkpoint cache's basis key.  The one definition for an LpBasis and
+// for an engine state (BeersLpNodeState::basisHash), so both sides hash
+// alike.
 struct LpStatusHash {
   uint64_t value = 1469598103934665603ULL;
   void add(LpBasisStatus status) {
@@ -39,9 +40,9 @@ inline uint64_t lpBasisStatusHash(const LpBasis& basis) {
 // interface's (LpEngineConventions.h: a fixed nonbasic reports kLower/kUpper
 // by the sign of its dual, rows with the flipped row-dual sign, as a dual
 // simplex that reports row duals with the interface's sign does), so bases
-// from either side hash alike.  Basis-matrix exports use the native logical
-// column +e_i: rows and entries of logical positions are negated relative
-// to Beers LP's -e_i (LpEngineConventions.h).
+// from either side hash alike.  Basis-matrix exports use the interface's
+// logical column +e_i: rows and entries of logical positions are negated
+// relative to Beers LP's -e_i (LpEngineConventions.h).
 class BeersLpNodeState {
  public:
   explicit BeersLpNodeState(std::unique_ptr<beers::lp::Engine> engine)
@@ -142,7 +143,7 @@ class BeersLpNodeState {
     }
     return engine_->state()->status[size_t(v)] == beers::lp::kVarBasic;
   }
-  // Native status of variable v (v >= numCols(): row v - numCols()).
+  // Interface status of variable v (v >= numCols(): row v - numCols()).
   LpBasisStatus statusOf(int v) const {
     const int n = numCols();
     if (engine_->kind() == beers::lp::Engine::kPending) {

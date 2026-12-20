@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: MIT
 
 // The services of the Beers LP engine as a Highs object's simplex solver
-// (BeersSimplex) beyond its solves, against the built-in simplex:
+// (BeersSimplex) beyond its solves, against the HiGHS simplex:
 //  - the basis condition estimate and its exact value;
 //  - the statistics record the report reads;
 //  - the services the engine leaves unavailable answer as documented.
@@ -53,7 +53,7 @@ void load(Highs& h, const std::string& model, const bool maximise) {
 }  // namespace
 
 // The basis condition (getKappa) on the same basis: the exact value
-// ||B^-1||_1 ||B||_1 equals the built-in's within rounding, and Hager's
+// ||B^-1||_1 ||B||_1 equals the HiGHS simplex's within rounding, and Hager's
 // estimate is at most the exact value. The routes' live factor (a routed
 // LP after a hinted solve) gives the exact value of its basis.
 TEST_CASE("beers-simplex-basis-condition", "[beers_simplex_services]") {
@@ -69,7 +69,7 @@ TEST_CASE("beers-simplex-basis-condition", "[beers_simplex_services]") {
     REQUIRE(engine.setOptionValue("presolve", "off") == HighsStatus::kOk);
     builtin.run();
     REQUIRE(builtin.getModelStatus() == HighsModelStatus::kOptimal);
-    // The engine factors the built-in's optimal basis
+    // The engine factors the HiGHS simplex's optimal basis
     REQUIRE(engine.setBasis(builtin.getBasis()) == HighsStatus::kOk);
     engine.run();
     REQUIRE(engine.getModelStatus() == HighsModelStatus::kOptimal);
@@ -157,7 +157,7 @@ TEST_CASE("beers-simplex-stats", "[beers_simplex_services]") {
   REQUIRE(h.run() == HighsStatus::kOk);
   REQUIRE(stats.valid);
   REQUIRE(stats.iteration_count == h.getInfo().simplex_iteration_count);
-  // Cleared with the solver data, as the built-in's record
+  // Cleared with the solver data, as the HiGHS simplex's record
   for (const char* selector : {"highs", "beers-lp"}) {
     INFO("selector " << selector);
     Highs c;
@@ -275,7 +275,7 @@ TEST_CASE("beers-simplex-dual-edge-weights", "[beers_simplex_services]") {
     Highs h;
     select(h, "beers-lp");
     REQUIRE(h.passModel(lp) == HighsStatus::kOk);
-    // The installed basis (the built-in's optimal one): exact weights
+    // The installed basis (the HiGHS simplex's optimal one): exact weights
     REQUIRE(h.setBasis(builtin.getBasis()) == HighsStatus::kOk);
     std::vector<HighsInt> basic(size_t(lp.num_row_));
     REQUIRE(h.getBasicVariables(basic.data()) == HighsStatus::kOk);

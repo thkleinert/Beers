@@ -59,7 +59,7 @@ void entry(Data& d, int row, int col, double value) {
 }
 
 // Every check runs twice: with the run's default controls (the node-LP
-// engine answers the direction LP) and with the built-in simplex
+// engine answers the direction LP) and with the HiGHS simplex
 // (bilevel_simplex_solver=highs); both must reach the same verdict.
 Result run(const Data& d) {
   beers::util::FeatureControlFields standard;
@@ -223,7 +223,7 @@ int main() {
   expect(empty_d, Outcome::kImprovingDirection, true,
          "leader-only follower rows impose zero homogeneous direction rows");
   expect(instance({-inf * 2}, {inf * 2}, {1}), Outcome::kImprovingDirection, true,
-         "HiGHS infinity threshold rather than IEEE finiteness defines free bounds");
+         "the infinite_bound threshold rather than IEEE finiteness defines free bounds");
 
   auto tiny_objective = run(instance({0}, {inf}, {1e-12}));
   check(tiny_objective.lp_solved && tiny_objective.outcome != Outcome::kZeroBoxObjective,

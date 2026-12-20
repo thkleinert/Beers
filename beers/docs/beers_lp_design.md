@@ -16,7 +16,7 @@ The engine has no dependency on any other LP solver: it reads and writes
 only the neutral types of `beers/lp/LpTypes.h` (`LpModel`, `LpBasis`). The
 adapter that owns it decides which solves reach it. A solve no route takes
 goes to the solver object's own solve, whose simplex is this engine under
-the default `bilevel_simplex_solver=beers-lp` and the built-in simplex
+the default `bilevel_simplex_solver=beers-lp` and the HiGHS simplex
 under `bilevel_simplex_solver=highs` (which builds no routes, so no solve
 reaches the engine). A solve that a route declines comes back unanswered
 (status unknown, no solution: `BeersLpRoutes::answerDeclined`), and so does
@@ -34,7 +34,7 @@ A solve returns one of:
 
 - **Optimal**: primal and dual feasible within tolP / tolD in original
   units, verified (section 9.1) before it is returned.
-- **Infeasible**: with a Farkas ray, by the native solver's absolute rule
+- **Infeasible**: with a Farkas ray, by the HiGHS simplex's absolute rule
   on node LPs and by the tolP-relaxed test on the λ-cleanup lane
   (section 9.2); a claim of primal phase 1 always by the tolP-relaxed
   test (section 7.1).
@@ -167,7 +167,7 @@ the charge in units (0.83 on nursesched-medium, plus 0.72 in installs) and
 take 6-14 % of the lane's wall (33 % with installs on nursesched-medium),
 while the charged classes take 20-41 % and the uncounted rest (PRICE,
 ratio test, updates, edit application) 35-59 %; charged with
-`kBeersLpTickScale` they would move the lane from 1.03x to 0.81x native's
+`kBeersLpTickScale` they would move the lane from 1.03x to 0.81x the HiGHS simplex's
 ticks per wall second (geomean over 10 cells), so they stay uncharged.
 
 ## 5. Updates, epochs and refactors
@@ -244,7 +244,7 @@ round, 115 pivots per declined attempt on a 103-row LP). The smallest-ratio
 step turns no reduced cost wrong-signed. Replays of 498 dumped LPs of that
 instance that declined for this reason: 427 still declined before, 247
 with the standalone step of the recovery chain (section 7.2), 50 with this
-rule as well; every answer has the native solver's status and objective.
+rule as well; every answer has the HiGHS simplex's status and objective.
 
 DSE weights are exact at a cold install (blocked BTRANs) and carried by
 variable across restores; on the cleanup lane an approximate update
@@ -433,12 +433,12 @@ again on the iterations and the time the request has left:
      values of that size); a pivot the factor does not resolve to that
      agreement rejects the row as the ratio test would have, without an
      accuracy failure (three of those declined satellites1-25_50_50 node
-     LPs for accuracy). The native dual simplex accepts candidates down
+     LPs for accuracy). The HiGHS simplex accepts candidates down
      to 1e-9 at a fresh factor as well. Measured on general30-20-20-20-20-6
      `-r mip-lp`: the leaving row's only candidate was a free difference
      column reached through cut rows with coefficients near 1e-6, |alpha|
      = 2e-8; the declined node LPs end Infeasible two pivots later, as the
-     native solver's (replay of 47 dumped declines: 25 of them declined in
+     HiGHS simplex's (replay of 47 dumped declines: 25 of them declined in
      every step from the dumped basis, all 47 are answered).
      The step's ratio test passes candidates below the threshold
      (`Input::passSmall`) and goes on flipping. A passed candidate with an
@@ -459,7 +459,7 @@ again on the iterations and the time the request has left:
      cmflsp50-24-8-8_0_100 `-r mip-lp` (11166 rows): gaps of 64 to 560
      against tolerances of 1e-6 to 4e-6, rounding bounds below 4e-7, every
      row met 2 to 5 updates after its refactor; with the recheck all 18
-     dumped declines end Infeasible (the native solver: Infeasible on 6,
+     dumped declines end Infeasible (the HiGHS simplex: Infeasible on 6,
      Unknown on 12).
    - **The absolute rule's guarantee as the claim.** The absolute rule
      claims with (2) gap > t and (3) errM <= 1e-6 gap, two sufficient
@@ -470,7 +470,7 @@ again on the iterations and the time the request has left:
      `-r mip-lp`: x = 2 + 2e-6 against the bound 2, x = 8 + 8.97e-6 against
      8), and (3) on a gap far above t whose rounding bound exceeds the share
      (satellites1-25_50_50: gap 3.75, errM 2.9e-5, tolerance 1e-6). Each LP
-     is infeasible in exact arithmetic; the native solver claims them.
+     is infeasible in exact arithmetic; the HiGHS simplex claims them.
    - **Primal ratio-test entries below the pivot tolerance do not block**
      (the primal cleanup after a shift removal, primal phase 2). An
      entering column blocked only by such a row ended the cleanup (|alpha|
@@ -479,7 +479,7 @@ again on the iterations and the time the request has left:
      times its tiny rate, the cleanup returns to the dual loop (code 2),
      which pivots it out. general30-30-30-20-20-3 `-r mip-lp`: the entering
      column was blocked by a row with |alpha| = 3.3e-8 at a primal slack of
-     2.7e-5; the two reproducing dumps end Optimal at the native solver's
+     2.7e-5; the two reproducing dumps end Optimal at the HiGHS simplex's
      objective. Taking the small pivot instead (as in the dual loop) also
      answered them, but on dumped cleanup-lane LPs replayed in the node
      configuration it reached a verified Optimal 4e-4 below the native
@@ -535,7 +535,7 @@ again on the iterations and the time the request has left:
      own sides; a third solve restores the sides from the basis it reached
      and answers. Otherwise the claim answers as without the attempt, from
      the basis step 3 reached.
-   - *Measured.* The LP of issue #223 (4 columns, 5 rows, entries 1 to
+   - *Measured.* A feasible LP the radius does not exclude (4 columns, 5 rows, entries 1 to
      1e13, every feasible point has x1 >= 1e6): x1 is scaled by 2^-6, its
      row by 2^-26, so its entry 1.0 is 2.3e-10 scaled; x0 and x1 are
      near-dependent in three rows and every feasible basis holds both, so
@@ -605,7 +605,7 @@ accuracy after 2767 pivots, the standalone solve from the entry basis ends
 Optimal in 1574; of 498 small LPs declined for dual infeasibility after
 the shift removal it answers 180, of 44 declined for a rejected pivot or
 that reason 15 (replays of dumped declined requests, every answer the
-native solver's status and objective). On the measured node LPs (30 runs of six
+HiGHS simplex's status and objective). On the measured node LPs (30 runs of six
 decline-heavy instances, 5.2 million node-route solves, 1424 declines
 without the chain) the reached basis answered 1319 of the 1505 solves that
 entered the chain and the entry basis 141 of the other 186; 45 declined.
@@ -613,7 +613,7 @@ Left out, by measurement:
 
 - **Unproven infeasibility**: the reason is a property of the LP at its
   tolerances, not of the path. The two steps answered 3 of 89 such solves;
-  the native solver ends them Infeasible in 0 to 2 iterations.
+  the HiGHS simplex ends them Infeasible in 0 to 2 iterations.
 - **A raised Markowitz threshold** in the restarts (the accuracy path's
   step, section 3): no more answers than the ordinary threshold. The
   measured declines are not factor error; a rejected pivot or a wrong sign
@@ -651,7 +651,7 @@ after the shift removal and costs the cleanup at least one pivot, so the
 count alone predicts a cleanup above the switch level (a warm re-solve
 after new costs for every column). The entry perturbation of a solve that enters with the
 auxiliary phase 1 pending is applied when that phase 1 ends: its repair
-would shift the pending wrong signs away (the reference solver also
+would shift the pending wrong signs away (the HiGHS simplex also
 perturbs only in phase 2). Pair-tree node LPs take the artificial box as
 the phase-1 side below that size. Artificial bounds are released before any return and
 never checkpointed.
@@ -663,7 +663,7 @@ inserted logical moves. Phase 1 prices exactly those, pivots the removed
 column back into the basis the repair found singular, and the next
 refactor removes it again; on LPs with near-parallel columns this
 alternation can restart phase 1, which moves every nonbasic to its
-auxiliary bound, dozens of times within one solve. The reference solver
+auxiliary bound, dozens of times within one solve. The HiGHS simplex
 likewise restores dual feasibility after a rebuild in phase 2 by bound
 flips and cost shifts.
 
@@ -721,7 +721,7 @@ released and a fresh factor retried, the claim needs the leaving variable's
 violation and the gap -M both above the tolerance the row was selected
 with (tolP in the variable's original units), absolute, and the rounding
 bound errM of M within 1e-6 of the gap, so the ray proves infeasibility of
-the LP as given beyond rounding (the native dual simplex's standard, at
+the LP as given beyond rounding (the HiGHS simplex's standard, at
 the row selection's threshold); the λ-cleanup lane
 (`certifiedInfeasible`) and every ray this refuses decline (unproven
 infeasibility), unless the recovery chain's tolerance claim answers them
@@ -822,7 +822,7 @@ those object sizes moves every bound that reads it. The bounds themselves
 
 ## 13. Files
 
-Engine (`beers/lp/`, no native-solver names):
+Engine (`beers/lp/`: no HiGHS name in code; its comments and this document name the HiGHS simplex only by that phrase):
 
 | file | contents |
 |---|---|
