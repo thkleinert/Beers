@@ -226,7 +226,7 @@ BilevelRounding::decode(const std::vector<Real>& point, bool apply)
               const bool up = c.at_upper();
               const Real bv = c.bound_val;
               // a = |primal RESIDUAL from the pair's reference bound|
-              // (== |value| for the historic slack encoding, bv 0 lower)
+              // (== |value| for a lower-side pair at bound 0)
               const Real a = std::fabs(up ? bv - point[p.first]
                                           : point[p.first] - bv);
               const Real b = std::fabs(point[p.second]);

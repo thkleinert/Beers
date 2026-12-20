@@ -914,7 +914,7 @@ LLPresolve::dominated_bounds(const InstanceData& data)
             //  * DIRECTION.  The absorption argument above needs the witness
             //    row TIGHT whenever the multiplier is positive, and it is
             //    tight only because y_j <= t(x)/a <= t_hi/a <= bound
-            //    collapses to equality.  A permissive margin (the historic
+            //    collapses to equality.  A permissive margin (such as
             //    `t_hi/a <= ub + kCertEps`) breaks that chain: the witness
             //    row may then carry a slack of up to a*kCertEps, its lambda
             //    is forced to 0 by complementarity, and the multiplier this

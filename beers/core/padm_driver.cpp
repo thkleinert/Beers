@@ -784,8 +784,7 @@ namespace beers
                 // Under work budgets a lane has no wall cap of its own,
                 // whether it runs beside the chain at -j >= 2 or as the
                 // opt-in sequential lane at -j 1: only the global deadline
-                // can truncate it.  Wall mode keeps the historical relative
-                // wall guard.
+                // can truncate it.  Wall mode keeps a relative wall guard.
                 const Real lane_cap = util::det_effort()
                   ? std::numeric_limits<Real>::infinity()
                   : std::max(Real(1), kLaneWallFactor * L.time_cap);

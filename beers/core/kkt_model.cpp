@@ -885,7 +885,7 @@ KktModel::add_complementarity_pairs()
         // Register column- and row-based complementarity pairs with HiGHS.
         // Skip trivially satisfied pairs: dual side fixed at 0, or primal
         // side whose RESIDUAL RANGE from its reference bound is empty --
-        // for a slack that is the historic ub <= eps test (bound 0), for a
+        // for a lower-side pair at bound 0 that is the ub <= eps test, for a
         // direct bound pair it is the far model bound sitting on the
         // reference bound (which also covers ll_presolve's duality fixings,
         // whose bound pinning lands in the model via hpr).  Belt and
