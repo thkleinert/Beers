@@ -62,8 +62,9 @@ namespace bnb {
 // (NodeSearch::evaluateNode), so the pseudocosts see each node once.
 
 // BEERS_LAMBDA_PROBE_STATS: whether the stats are on, and one node-LP solve
-// of the gates' yardstick (route 0 native, 1 node-LP engine, 2 native after
-// an engine decline; first = not a re-solve after a pin round); print-only.
+// of the gates' yardstick (route 0 the solver object's own solve, 1 node-LP
+// engine, 2 an engine decline, returned unanswered; first = not a re-solve
+// after a pin round); print-only.
 bool lambdaProbeStatsOn();
 void lambdaProbeStatsLp(int route, bool first, double ticks, double secs);
 

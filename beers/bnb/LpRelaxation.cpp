@@ -2356,7 +2356,7 @@ const LpSolveResult& LpRelaxation::solveLpWith(
     switch (lp_object_.lastResult().route) {
       case LpSolveRoute::kSpecialised: probe_chain_.engine_outcome = 1; break;
       case LpSolveRoute::kUnanswered: probe_chain_.engine_outcome = -1; break;
-      default: probe_chain_.engine_outcome = 2;  // routed, not engine-shaped (native)
+      default: probe_chain_.engine_outcome = 2;  // routed, not engine-shaped (object's own solve)
     }
   }
   return lp_object_.lastResult();

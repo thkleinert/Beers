@@ -241,7 +241,7 @@ struct Config {
   // cleanup.  The cleanup lane keeps the auxiliary problem.
   bool phase1ArtificialBox = false;
   // Infeasibility rule (no environment knob; set by the consumer).  false
-  // (node LPs): the native solver's absolute rule -- after the artificial
+  // (node LPs): the absolute rule -- after the artificial
   // bounds are released and a fresh factor retried, a leaving row with no
   // ratio-test candidate whose violation of its true bounds and whose
   // ray's gap both exceed tolP (absolute, not scaled by the ray's norm;
@@ -257,11 +257,11 @@ struct Config {
   // recoverDeclines and toleranceClaim, what either rule leaves unproven
   // may still be answered by the recovery chain's tolerance claim.
   bool certifiedInfeasible = false;
-  // The engine answers the LP on its own: no fallback solver re-solves a
-  // declined solve (a cold LP solved to the end, as the replay driver's
-  // cold configuration does).  The node route and the cleanup lane leave it
-  // off: there a decline costs one native re-solve, so the engine gives up
-  // early.  With it on, the dual loop recovers where it would otherwise
+  // The engine answers the LP on its own (a cold LP solved to the end, as
+  // the replay driver's cold configuration does).  The node route and the
+  // cleanup lane leave it off: there a decline returns the request
+  // unanswered and the next solve starts from the basis it reached.  With
+  // it on, the dual loop recovers where it would otherwise
   // decline (beers_lp_design.md, sections 6 and 7).
   bool standalone = false;
   // A solve that would end Unreliable restarts by itself first (no

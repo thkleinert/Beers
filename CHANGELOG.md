@@ -121,6 +121,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   in `AUTHORS`). ctest `beers_banners` (`beers/check/check_banners.py`)
   checks the banner, the notices of the derived files and the absence of
   author tags; `CONTRIBUTING.md` states the headers.
+- Code comments on the LP route's declines, the presolve pair release and the
+  probe route outcomes say that a declined request is returned unanswered and
+  name the functions that release resolved pairs.
 - Every Beers file derived from a HiGHS file opens with the Beers
   banner, a line "Derived from HiGHS <release> <file>; modified for
   Beers." or "Portions derived from ..." and HiGHS's copyright notice:
@@ -1244,6 +1247,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   `beers::lp::Config` for `beers::lp::TestOverrides`, reached through
   `DualSimplex::testHooks().overrides`; `Config` holds what the adapter
   sets. Defaults, trees and logs are unchanged (#557).
+- The website's deploy instructions list as build watch paths the files
+  the site build reads, except `CHANGELOG.md` (`website/*`, `beers/docs/solver_options.md`,
+  `beers/app/presets.cpp`, `beers/app/command_line.cpp`,
+  `beers/app/run_steps.h`), so a pull request that changes none of them
+  triggers no site build, and name `develop` as the only preview branch
+  (#671).
 
 ### Removed
 

@@ -50,9 +50,13 @@ Presolver::Result Presolver::complementarityProbing(HighsInt& numCommits) {
   numCommits = 0;
   const double eps = primal_feastol;
   // Pair-safe guard.  commitIntersection below may pin a complementarity
-  // MEMBER at zero.  That RESOLVES the pair: dropResolvedComplementarityPairs
-  // drops it, both members lose colComplMember protection, and the generic
-  // reductions then substitute away the KKT rows they live in.  The deduction
+  // MEMBER at zero.  That RESOLVES the pair: the next
+  // complementarityBoundTighten releases it (releaseResolvedComplementarityPairs
+  // forces the partner of a side bounded away from zero to zero, then calls
+  // dropResolvedComplementarityPairs, which erases every pair with a side
+  // pinned at zero), its members lose colComplMember protection unless
+  // another live pair holds them, and the generic reductions then
+  // substitute away the KKT rows they live in.  The deduction
   // itself is sound (union of the two probe branches) but resolving pairs
   // this way can be catastrophic for the search; declining a valid tightening
   // is always sound, so the guard is safe by construction.
