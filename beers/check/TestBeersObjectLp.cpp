@@ -11,7 +11,8 @@
 // bases; a basis the cleanup lane holds; a form id the solver does not
 // have), the checked row add, the copy recipe, and the time the routes
 // spend before they leave a request: it comes off the request's time
-// limit for a request set up before the call and for a deferred set-up.
+// limit for a request set up before the call and for a deferred set-up,
+// and off the limit the engine takes for a request it answers.
 #include <chrono>
 #include <cmath>
 #include <string>
@@ -510,4 +511,48 @@ TEST_CASE("BeersObjectLp-routes-wall-on-time-limit", "[beers_object_lp]") {
     if (set_up != SetUp::kDeferred)
       CHECK(f.highs.getRunTime() - run_time_before >= kRoutesWall);
   }
+}
+
+namespace {
+// A warm dual simplex solve of adlittle with the pair tree's hint, which
+// the engine takes and answers from the slack basis (more than the 16
+// iterations after which it first reads its clock).
+LpSolveResult engineSolve(Fixture& f) {
+  LpSolveRequest request;
+  request.method = LpMethod::kDualSimplex;
+  request.presolve = LpToggle::kOff;
+  request.hints = kLpHintBilevelPairTree;
+  request.time_limit = kRequestTimeLimit;
+  LpSolveResult result;
+  f.lp.solve(request, result);
+  return result;
+}
+}  // namespace
+
+// The engine's time limit is the request's, less the time the call spent
+// before the engine's solve: a request whose limit the routes' wall used up
+// gets the time-limit answer from the engine at its first clock read.
+TEST_CASE("BeersObjectLp-engine-takes-time-limit", "[beers_object_lp]") {
+  // Control: without the routes' wall the engine reaches the optimum well
+  // within the time limit
+  Fixture control_fixture("beers-lp");
+  const LpSolveResult control = engineSolve(control_fixture);
+  REQUIRE(control.route == LpSolveRoute::kSpecialised);
+  REQUIRE(control.status == LpStatus::kOptimal);
+  REQUIRE(control.simplex_iterations > 16);
+  REQUIRE(control.seconds < 0.5 * kRequestTimeLimit);
+  // The routes spend more than the time limit before the engine's solve
+  // (the hook is the fixture's routes' own and ends with them)
+  Fixture f("beers-lp");
+  BeersLpRoutes* routes = routesOf(&f.lp);
+  REQUIRE(routes != nullptr);
+  routes->beforeRoutesForTesting(&routesSpendWall);
+  const LpSolveResult result = engineSolve(f);
+  REQUIRE(result.route == LpSolveRoute::kSpecialised);
+  CHECK(result.status == LpStatus::kTimeLimit);
+  CHECK(result.simplex_iterations < control.simplex_iterations);
+  // Bounded overrun: the routes' wall and the iterations before the
+  // engine's first clock read, less than the control's whole solve
+  CHECK(result.seconds >= kRoutesWall);
+  CHECK(result.seconds < kRoutesWall + 0.5 * kRequestTimeLimit);
 }
