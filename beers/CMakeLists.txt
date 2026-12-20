@@ -217,9 +217,11 @@ foreach(file ${_highs_side_headers} ${beers_public_headers}
     string(REGEX REPLACE "^\\.\\./(third_party/highs/highs|third_party/highs/extern)(/|$)" "" dir ${dir})
   endif()
 
-  install(FILES ${file} DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/highs/${dir})
+  install(FILES ${file} DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/highs/${dir}
+          COMPONENT libs)
 endforeach()
-install(FILES ${HIGHS_BINARY_DIR}/HConfig.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/highs)
+install(FILES ${HIGHS_BINARY_DIR}/HConfig.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/highs
+        COMPONENT libs)
 
 # target_compile_options(libbeers PRIVATE "-Wall")
 # target_compile_options(libbeers PRIVATE "-Wunused")

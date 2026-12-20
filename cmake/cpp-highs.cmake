@@ -56,14 +56,20 @@ include(GNUInstallDirs)
 #     DESTINATION ${CMAKE_INSTALL_BINDIR}
 # )
 
+# Every artefact of libbeers (the shared library with its soname link and
+# namelink, the static library or import library, the DLL) belongs to the
+# libs component.
 install(TARGETS libbeers
     EXPORT beers-targets
     INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+      COMPONENT libs
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+      COMPONENT libs
+      NAMELINK_COMPONENT libs
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-    # RUNTIME_DEPENDENCY_SET highs_runtime_deps
-    COMPONENT libs)
+      # RUNTIME_DEPENDENCY_SET highs_runtime_deps
+      COMPONENT libs)
 
 if (NOT HIGHS_COVERAGE)
   # Add library targets to the build-tree export set
@@ -76,7 +82,8 @@ if (NOT HIGHS_COVERAGE)
   install(EXPORT beers-targets
     NAMESPACE beers::
     FILE beers-targets.cmake
-    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/beers)
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/beers
+    COMPONENT libs)
 endif()
 
 
@@ -107,14 +114,15 @@ install(
   "${PROJECT_BINARY_DIR}/${PACKAGE_PREFIX_L}-config.cmake"
   "${PROJECT_BINARY_DIR}/${PACKAGE_PREFIX_L}-config-version.cmake"
   DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/beers"
-  COMPONENT Devel)
+  COMPONENT libs)
 
 # Configure the pkg-config file for the install
 configure_file(${PROJECT_SOURCE_DIR}/beers.pc.in
   "${HIGHS_BINARY_DIR}${CMAKE_FILES_DIRECTORY}/beers.pc" @ONLY)
 
 install(FILES "${HIGHS_BINARY_DIR}${CMAKE_FILES_DIRECTORY}/beers.pc"
-  DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig)
+  DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig
+  COMPONENT libs)
 
 # highs_cxx_test()
 # CMake function to generate and build C++ test.

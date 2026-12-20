@@ -1435,6 +1435,21 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- Component installs and component packages are complete: every install
+  rule names its component (`cli`: the `beers` executable; `libs`:
+  libbeers with its soname link and namelink, the headers, the CMake
+  package files and `beers.pc`), the documentation and the licence and
+  notice files go into both components, and
+  `cmake --install <build> --component <name>` and
+  `cpack -D CPACK_ARCHIVE_COMPONENT_INSTALL=ON` give a `libs` archive with
+  the library, headers and licences in place of an empty one (the default
+  install component was the single name `cli;libs`, and the library,
+  headers, package and documentation files were in no packaged
+  component); the full install and the monolithic archive hold the same
+  files as before, and ctest `beers_install_consumer` installs each
+  component on its own, fails when a file of the full install is in no
+  component or a component lacks a licence or notice file, and builds and
+  runs its consumers against the `libs` prefix alone.
 - The installed package carries the licence of the LP file reader inside
   HiGHS (`third_party/highs/highs/io/filereaderlp/LICENSE`, Copyright (c)
   2020 Michael Feldmeier, MIT) as `LICENSE_filereaderlp.txt`, and `NOTICE`
