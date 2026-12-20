@@ -869,209 +869,116 @@ steers the fixing rate of the next sub-MIP. No other export path exists in
 ## The rows next to the pairs
 
 A model with the exact rows also registers its complementarity pairs, and
-the pair machinery runs on it. The sections above argue on the model without
-pairs. What carries over, and what does not:
+the pair machinery runs on it. What carries over from the argument above:
 
 **The pairs remove no point of `M` at a binary `y` (proven).** By (C1)
-every point of `M` at a binary `y` is an optimal primal-dual pair of the
-follower LP, and an optimal primal-dual pair is complementary. So the pair
-conditions hold at every such point; in particular every `Q(p)` is
-unchanged, and (C2) and (C3) hold as stated. (C1) does not use the
-zero-sum certificate; that certificate is needed for the capacity path's
-objective conversion, as before, and for implied binarity.
+every such point is an optimal primal-dual pair of the follower LP, hence
+complementary. So every `Q(p)` is unchanged, and (C2) and (C3) hold as
+stated. (C1) does not use the zero-sum certificate; the capacity path needs
+it for the objective conversion, and implied binarity needs it.
 
-**Restrictions derived from pairs.** A restriction that is valid for every
-point of the system it reads *and that satisfies the pair conditions* is,
-by the statement above, valid for every point of `M` at a binary `y`:
-kind (V) for presolve, "valid for every point" on the tree side. Which
-pair features are of this kind, which are cutoff-based and which are
-existence-based is settled feature by feature in "The pair features next
-to the capacity cut" below, from the code paths.
+**Restrictions derived from pairs.** A restriction valid for every point of
+the system it reads *that satisfies the pair conditions* is, by the
+statement above, valid for every point of `M` at a binary `y`: class (V) in
+presolve, "valid for every point" in the tree. Which pair features are of
+this kind is settled feature by feature below.
 
-**Presolve.** With pairs registered, the fork's ban of dual reductions
-under complementarity is on at the sites the guard also uses, and symmetry
-detection reported no generators on the pair model with the guard off
-(`tree-25_1-3-3_001`, `bilevel_sd_capacity_bounds=off`; it found 11 on the
-pair-free model). The guard still adds its own
-items (the dominance cases of the parallel-row and parallel-column
-detection, the dual detection of implied integers, lock-based and
+**Presolve.** With pairs registered, the ban of dual reductions under
+complementarity acts at the sites the guard also uses, and symmetry
+detection is off while the model has pairs (`bilevelRulesOutSymmetry`).
+The guard adds its own items (the dominance cases of parallel rows and
+columns, the dual detection of implied integers, lock-based and
 empty-column fixing outside the untransformed primal columns, the cut-row
-candidate in a restart presolve). On `tree-25_1-3-3_001` the presolved
-model is the same with and without the guard (152 rows, 222 columns).
+candidate in a restart presolve) and keeps the ban when the last pair is
+released. On `tree-25_1-3-3_001` the presolved model is the same with and
+without the guard (152 rows, 222 columns).
 
-**(A4) and the complementarity-row pins.** (A4) noted that, besides the
-sites it lists, only the complementarity-row pins give a one-sided row a
-second side, and that they need pairs. They act on this model. A pair is registered
-on a lower-level row or on a follower bound, never on a cut row, so a cut
-row still never becomes an equation; a pinned model row is a model row,
-and using it as a pivot is of class (V).
+**(A4) and the complementarity-row pins.** Besides the sites (A4) lists,
+only the complementarity-row pins give a one-sided row a second side. A
+pair sits on a follower row or bound, never on a cut row, so a cut row
+still never becomes an equation; a pinned model row is a model row, and
+using it as a pivot is of class (V).
 
-**(A6).** Every pair feature is classified from its code path in the
-table below instead of being assumed to keep its documented contract. The
-assumption does not vanish: it moves into (A5), which also states that the
-table below is complete.
+## The pair features next to the capacity cut
 
-## The pair features next to the capacity cut (#417)
+Every pair feature runs on the model that carries the capacity cuts. The
+rule, soundness first: a reduction that cannot be shown to keep an optimum
+that the capacity cut also keeps is switched off on models with capacity
+links. Each feature removes points for one of three reasons:
 
-The complementarity pairs are registered next to the exact rows, so every
-pair feature runs on the model that carries the capacity cuts. The rule,
-soundness first: a reduction that cannot be shown to keep an optimum that
-the capacity cut also keeps is switched off on models with capacity links,
-unless that guarantee is proven.
-
-**Three classes.** Each feature below removes points of the current model
-for one of three reasons.
-
-* *Valid for every point of the system it reads* (rows, bounds, the
-  domain, pools, the pair conditions). Such a restriction composes with the
-  cut: the points of `W` satisfy that system (Lemma 2; in presolve, class
-  (V) of Lemma 1), and they satisfy the pair conditions by "The pairs
-  remove no point of `M` at a binary `y`". When the system read contains
-  cutoff-based bounds, the restriction inherits the next class.
+* *Valid for every point of the system it reads* (rows, bounds, the domain,
+  pools, the pair conditions). It composes with the cut: the points of `W`
+  satisfy that system (Lemma 2; in presolve, class (V)) and the pair
+  conditions. When the system read holds cutoff-based bounds, it inherits
+  the next class.
 * *Cutoff-based*: it removes only points whose objective is not below the
-  pruning limit. It composes with the cut while the limit is above the
-  optimum, because every point of `W` has the optimal objective (C1).
+  pruning limit. It composes while the limit is above the optimum, because
+  every point of `W` has the optimal objective (C1).
 * *Existence-based*: it keeps only some feasible or optimal point (a
-  dominance, a dual shift, a map of every feasible point to another one).
-  Two existence arguments do not compose by themselves. Such a feature is
+  dominance, a dual shift, a map of every feasible point to another). Two
+  existence arguments do not compose by themselves, so such a feature is
   either proven to keep a point of some `Q(p)` or switched off by the guard.
 
-**The inventory.** File references are to functions; the front-end rules
-are those of `ll_presolve_spec.md`.
+The inventory (front-end rules as in [ll_presolve_spec.md](ll_presolve_spec.md)):
 
 | feature | where | removes | class | verdict next to the cut |
 |---|---|---|---|---|
-| C1.a duality fixing, C1.b dead rows and bound releases, elastic chain (C1.c), C1.e empty-D pins | `LLPresolve` (front end) | follower bounds pinned, duals pinned to 0, rows flipped to `=` | universal or downward on the dual (see "Four kinds of restriction"); C1.e removes only duals | **proven** (part of the definition of `M`; the composition lemma; single-rule certificates (A3)) |
-| upper-level presolve: interval bound tightening on the leader rows, rounded for integer leader columns | `ULPresolve::fbbt_leader_boxes` (front end, `bilevel_presolve_upper_level`) | leader values that no point satisfying the leader rows takes | valid for every leader-feasible point; follower boxes are read, never written | **proven**: it acts before `M` is built and removes no bilevel-feasible point, so every `Q(p)` is unchanged (dominated-column fixing is the lock-based fixing in Presolver, row below) |
-| C1.d dominated bounds, closed form `M_r`, reachability bound `M_v` | `LLPresolve::apply_dominated`, `lambda_bound_derivation.h`, `gated_network_structure.h` | dual values above the bound | existence-based (representative dual) | **proven** (upward shift, downward operator and seed; "The combinations the code builds") |
-| complementarity bound tightening: C2 scratch FBBT, C3 member upper bounds, the free-dual pass, the pair rules `col-dual-zero`, `col-slack-zero`, `col-slack-pos`, `col-dual-pos`, `row-dual-zero`, `row-nonbinding`, `row-pin-active` | `Presolver::complementarityBoundTighten`, `complFreeDualUbPass` | dual values above an interval bound; the side of a pair whose partner is provably positive; a row pinned active | valid for every point of the system read (interval arithmetic on rows and hard bounds, then the pair condition) | **proven** (class (V)) |
-| C6 infeasibility prescan | `Presolver::complInfeasiblePrescan` | the whole model, when both sides of a pair are provably positive | valid for every point (read-only) | **proven** (class (V)) |
-| release of resolved pairs and pair drop | `Presolver::releaseResolvedComplementarityPairs`, `dropResolvedComplementarityPairs` | the partner side of a decided pair; a pair that holds for every value | valid for every point; the drop removes no point | **proven** (class (V)); the drop of a removed row with a possibly positive residual would relax the model and is logged as an error (never seen on the 434 curated instances); it is a defect detector, not a reduction |
-| complementarity probing in presolve | `Presolver::complementarityProbing` | the union of the bounds of both sides of a pair; a refuted side | valid for every point (reads no objective) | **proven** (class (V)) |
-| **C5 redundant-pair release** | `Presolver::complRedundancyRelease` (`bilevel_presolve_compl_redundancy`) | the released dual above 0 | existence-based | **guarded**: off on models with capacity links (see below) |
-| lock-based fixing of a non-member column outside the pair rows | `Presolver::dualFixing` via `complDualFixExempt` (`bilevel_presolve_compl_dual_fixing`) | the column away from its lock-free bound | existence-based | **proven** where the guard lets it run: only untransformed primal columns (`capacityGuardKeepsCol`), class (P); on every other column it is off |
-| stock dual reductions once the last pair is released | `Presolver::dualReductionsBanned` | dominated columns, dual fixing and the other existence-based HiGHS rules | existence-based | **guarded**: `dualReductionsBanned()` stays true under the capacity guard when no pair is left, so the stale implied row-dual bounds of a model whose last pair is gone cannot arise on this class either |
-| complementarity propagation (member pins, row pins, nonbinding rows) | `VariableDomain` members in `beers/bnb/VariableDomainComplementarity.cpp` (`bilevel_compl_propagation`) | pair sides, row slack | valid for every point of the domain read | **proven** (Lemma 2) |
+| C1.a duality fixing, C1.b dead rows and bound releases, elastic chain (C1.c), C1.e empty-D pins | `LLPresolve` (front end) | follower bounds pinned, duals pinned to 0, rows flipped to `=` | universal or downward on the dual ([Four kinds of restriction](#four-kinds-of-restriction)) | **proven** (part of the definition of `M`; the composition lemma; single-rule certificates (A3)) |
+| upper-level presolve: interval bound tightening on the leader rows, rounded for integer leader columns | `ULPresolve::fbbt_leader_boxes` (`bilevel_presolve_upper_level`) | leader values that no point satisfying the leader rows takes | valid for every leader-feasible point; follower boxes are read, never written | **proven**: it acts before `M` is built and removes no bilevel-feasible point |
+| C1.d dominated bounds, closed form `M_r`, reachability bound `M_v` | `LLPresolve::apply_dominated`, `lambda_bound_derivation.h`, `gated_network_structure.h` | dual values above the bound | existence-based (representative dual) | **proven** ([The combinations the code builds](#the-combinations-the-code-builds)) |
+| complementarity bound tightening: C2 scratch FBBT, C3 member upper bounds, the free-dual pass, the pair rules `col-dual-zero`, `col-slack-zero`, `col-slack-pos`, `col-dual-pos`, `row-dual-zero`, `row-nonbinding`, `row-pin-active` | `Presolver::complementarityBoundTighten`, `complFreeDualUbPass` | dual values above an interval bound; the side of a pair whose partner is provably positive; a row pinned active | valid for every point of the system read | **proven** (V) |
+| C6 infeasibility prescan | `Presolver::complInfeasiblePrescan` | the whole model, when both sides of a pair are provably positive | valid for every point (read-only) | **proven** (V) |
+| release of resolved pairs and pair drop | `Presolver::releaseResolvedComplementarityPairs`, `dropResolvedComplementarityPairs` | the partner side of a decided pair; a pair that holds for every value | valid for every point; the drop removes no point | **proven** (V); dropping a removed row with a possibly positive residual would relax the model and is logged as an error: a defect detector, not a reduction |
+| complementarity probing in presolve | `Presolver::complementarityProbing` | the union of the bounds of both sides of a pair; a refuted side | valid for every point (reads no objective) | **proven** (V) |
+| **C5 redundant-pair release** | `Presolver::complRedundancyRelease` (`bilevel_presolve_compl_redundancy`) | the released dual above 0 | existence-based | **guarded**: off on models with capacity links (below) |
+| lock-based fixing of a non-member column outside the pair rows | `Presolver::dualFixing` via `complDualFixExempt` (`bilevel_presolve_compl_dual_fixing`) | the column away from its lock-free bound | existence-based | **proven** where the guard lets it run: untransformed primal columns only (`capacityGuardKeepsCol`), class (P) |
+| stock dual reductions once the last pair is released | `Presolver::dualReductionsBanned` | dominated columns, dual fixing and the other existence-based HiGHS rules | existence-based | **guarded**: the ban stays true under the guard with no pair left |
+| complementarity propagation (member pins, row pins, nonbinding rows) | `VariableDomain`, `beers/bnb/VariableDomainComplementarity.cpp` (`bilevel_compl_propagation`) | pair sides, row slack | valid for every point of the domain read | **proven** (Lemma 2) |
 | lambda probe pins | `beers/bnb/LambdaProbe.cpp` (`bilevel_lambda_probing`) | a pinned primal side in the local domain | valid for every point of the local domain (which may hold cutoff-based bounds) | **proven** (Lemma 2) |
-| root complementarity probe and its decisions, pair-restart check decisions | `beers/bnb/RootProbe.cpp`, `beers/bnb/BranchAndBoundDataProbe.cpp`, `BranchAndBoundData::incumbentCutoffDecides` (`bilevel_root_probing`, `bilevel_mixed_pair_restarts`) | refuted sides, the whole tree when no improving point exists | cutoff-based ("no solution below the limit") | **proven** while the limit is above the optimum |
-| root reduced-cost caps inside the probe pass: `x <= max(value, lower) + (cutoff - root LP value) / d` on pair members, then propagation | `BranchAndBoundData::applyRootRedcostCaps` | member values above the cap, in the probe's domain (the decisions it leads to reach the global domain) | cutoff-based (reduced-cost fixing against the root LP under the cutoff) | **proven** |
-| FBBT of harvested probe dual proofs on the global domain | `BranchAndBoundData::applyProbeProofFBBT` | column values that violate a dual proof `sum vals x <= rhs` of a refuted probe LP (Farkas or objective-bound exit, globalized against the pristine domain) | cutoff-based: each proof holds for every point of the global domain with objective below the cutoff, and the step is single-row interval arithmetic on it | **proven** |
-| improving-solution lower bound of the root probe: the maximum over probed pairs of `min(zA, zB)`, recorded only below the cutoff and folded into the global lower bound | `beers::bnb::ComplProbeState::updateImprovingLb`, `updateLowerBound` | no column value; it raises the global dual bound, which ends the search earlier | cutoff-based: an improving point takes one side of each pair, so its objective is at least the LP bound of that side; the points of `W` have the optimal objective, so the bound does not exceed it while the limit is above the optimum | **proven** |
-| global bounds from the open nodes: a column bound becomes the loosest bound of that side over all open nodes | `NodeQueue` (`beers/bnb/NodeQueue.cpp`) | values that no open node admits | valid for every point that lies in an open node | **proven**: by Lemma 2 a point of `W` lies in an open node while the limit is above the optimum, so it satisfies the deduced bounds |
+| root complementarity probe and its decisions, pair-restart check decisions | `beers/bnb/RootProbe.cpp`, `beers/bnb/BranchAndBoundDataProbe.cpp`, `BranchAndBoundData::incumbentCutoffDecides` (`bilevel_root_probing`, `bilevel_mixed_pair_restarts`) | refuted sides; the whole tree when no improving point exists | cutoff-based | **proven** while the limit is above the optimum |
+| root reduced-cost caps in the probe pass: `x <= max(value, lower) + (cutoff - root LP value) / d` on pair members, then propagation | `BranchAndBoundData::applyRootRedcostCaps` | member values above the cap, in the probe's domain | cutoff-based | **proven** |
+| FBBT of harvested probe dual proofs on the global domain | `BranchAndBoundData::applyProbeProofFBBT` | column values that violate a dual proof `sum vals x <= rhs` of a refuted probe LP (globalized against the pristine domain) | cutoff-based: each proof holds for every point of the global domain with objective below the cutoff | **proven** |
+| improving-solution lower bound of the root probe: the maximum over probed pairs of `min(zA, zB)`, recorded only below the cutoff | `beers::bnb::ComplProbeState::updateImprovingLb`, `updateLowerBound` | no column value; it raises the global dual bound | cutoff-based: an improving point takes one side of each pair, so its objective is at least that side's LP bound | **proven** |
+| global bounds from the open nodes: a column bound becomes the loosest bound of that side over all open nodes | `NodeQueue` (`beers/bnb/NodeQueue.cpp`) | values that no open node admits | valid for every point in an open node | **proven**: by Lemma 2 a point of `W` lies in an open node while the limit is above the optimum |
 | reduced-cost tightening on pair columns (root replay, node) | `beers/bnb/BranchAndBoundDataProbe.cpp` (`bilevel_reduced_cost_tightening`) | member upper bounds | cutoff-based | **proven** |
-| dual clean-up | `beers/bnb/LambdaCleanup.cpp` (`bilevel_dual_cleanup`) | a subtree, when the stationarity system has no dual point in the local domain; otherwise it only changes which dual the branching rule scores | valid for every point of the local domain (which may hold cutoff-based bounds) | **proven** (Lemma 2) |
+| dual clean-up | `beers/bnb/LambdaCleanup.cpp` (`bilevel_dual_cleanup`) | a subtree, when the stationarity system has no dual point in the local domain; otherwise only the dual the branching rule scores | valid for every point of the local domain | **proven** (Lemma 2) |
 | branching-point prune at a gap of zero | `beers/bnb/ComplementarityBranching.cpp` | a node whose bound reaches the limit | cutoff-based | **proven** |
 | pair branching | `ComplementarityBranching.cpp` | nothing (a partition) | — | **proven** |
 | complementarity (intersection) cuts at the root and in the tree, node-cut globalization, bound-product cuts | `beers/bnb/ComplementarityCuts.cpp` (`bilevel_compl_root_cuts`, `bilevel_compl_node_cuts`, `bilevel_node_cut_globalization`, `bilevel_bound_product_cuts`) | points that violate a pair within the domain read | valid for every point of that domain; "optimality-valid" in [intersection_cuts.md](intersection_cuts.md) means they inherit the cutoff-based bounds of the global domain | **proven** (Lemma 2) |
 | conflicts | `VariableDomain` conflict analysis returns early on pair models; dual-proof conflicts of the node relaxation | — / points above the limit | cutoff-based | **proven** |
-| pair restarts | `BranchAndBoundData::performRestart` | the global domain becomes model bounds; Presolver runs again | the classes of the reductions that run | **proven** for what runs: the guard holds in every restart presolve of the main MIP, so C5 and the other guarded rules stay off there too, and no C5 release exists whose implications a restart could carry over |
-| primal heuristics (CLNS, complementarity RINS, PADM, greedy, the stock sub-MIP heuristics) | `beers/bnb/RootPrimal.cpp`, `HighsPrimalHeuristics` | nothing beyond submitted solutions (sub-MIPs keep their reductions private) | — | **proven** (as in "Sub-MIPs") |
-| parallel tree at `-j >= 2` (asynchronous loop and barrier loop): merge of worker global-domain changes, cut and conflict pools, limits, node transfer | `TreeSearchDriver::syncGlobalDomain` and the channels of "The parallel tree next to the capacity cut (#434)" | each change comes from one of the features above in a worker | inherits; the argument is universal in `W`, so facts of different workers merge | **proven** (see that section) |
+| pair restarts | `BranchAndBoundData::performRestart` | the global domain becomes model bounds; Presolver runs again | the classes of the reductions that run | **proven**: the guard holds in every restart presolve of the main MIP, so C5 stays off there too |
+| primal heuristics (CLNS, complementarity RINS, PADM, completion, the stock sub-MIP heuristics) | `beers/bnb/RootPrimal.cpp`, `HighsPrimalHeuristics` | nothing beyond submitted solutions | — | **proven** (as in [Sub-MIPs](#sub-mips)) |
+| parallel tree at `-j >= 2` | `TreeSearchDriver::syncGlobalDomain` and the other channels | each change comes from a feature above in a worker | inherits | **proven** ([The parallel tree next to the capacity cut](#the-parallel-tree-next-to-the-capacity-cut)) |
 
 **C5: no composition argument.** C5 fixes a pair's dual `lambda` to 0 when
-a certificate shows a map `T` of every feasible point of the current
-model to a feasible point with `lambda = 0`: `T` lowers `lambda` to 0,
-shifts one free cost-0 non-member helper column `z` by `-t lambda`, and
-moves one cost-0 non-member column-singleton absorber per equality row of
-`lambda`. Lemma 1 would need, for every `p` in `Opt` with a point of the
-reduced model above it, a point of `Q(p)` that satisfies `lambda = 0`.
-The natural candidate is `T(q)` for a point `q` of `Q(p)`. It keeps the
-objective and every `h_v` of a link (each is a pair member, so it is moved
-only when it is the released `lambda`, and then lowered to 0). But it does
-not keep the primal part: nothing in the certificate checks the block of
-the helper and the absorbers. On the KKT model as built they are
-dual-block columns (the rows of `lambda` are stationarity rows and rows of
-the strong-duality block, and a primal follower column sits in pair rows,
-which the certificate refuses), but presolve substitutions can bring
-columns of both blocks into one row (see "Which HiGHS presolve reductions
-are safe"), and a column that presolve eliminated earlier is
-reconstructed from the moved columns by the postsolve stack, whatever
-block it belongs to. So `T(q)` can lie above another optimal primal part
-`p'`, and then nothing gives a point of `Q(p)` with `lambda = 0`:
-property (E) can fail for `p`. (E) is what lets a later class
-(P) restriction (the lock-based fixing that the guard keeps) choose its
-optimum freely; without it, a C5 release followed by such a fixing can, as
-far as the proof goes, keep only optima without a representative dual.
-Restricting C5 to dual-block helpers and absorbers with no eliminated
-column depending on them might close this gap; that was not worked out,
-it would be a second form of the rule for one class, and C5 released no
-pair on the 72 benchmark instances of this class and one pair on 2400
-small networks (below). By the rule above,
-C5 is switched off on models with capacity links instead. With C5 off,
-the question of the implications a restart carries over from a C5 release
-does not arise.
-
-**Measured cost of the C5 guard.** See "Cost of the C5 guard" below.
+a certificate shows a map `T` of every feasible point of the current model
+to a feasible point with `lambda = 0`: `T` lowers `lambda` to 0, shifts one
+free cost-0 non-member helper column by `-t lambda`, and moves one cost-0
+non-member column-singleton absorber per equality row of `lambda`. Lemma 1
+would need, for every `p` in `Opt` with a point of the reduced model above
+it, a point of `Q(p)` with `lambda = 0`. The candidate `T(q)` for `q` in
+`Q(p)` keeps the objective and every link's `h_v` (each is a pair member,
+moved only when it is the released `lambda`, and then to 0), but not the
+primal part: the certificate does not check the block of the helper and
+the absorbers. On the KKT model as built they are dual-block columns, but
+presolve substitutions can bring columns of both blocks into one row, and a
+column presolve eliminated is reconstructed from the moved columns by the
+postsolve stack, whatever its block. So `T(q)` can lie above another optimum
+`p'`, and (E) can fail for `p`; a later (P) restriction (the lock-based
+fixing the guard keeps) could then keep only optima without a
+representative dual. Restricting C5 to dual-block helpers and absorbers
+with no eliminated column depending on them might close the gap; it would
+be a second form of the rule for one class, and C5 releases next to the
+capacity links almost never ([Evidence](#evidence)). So C5 is off on
+models with capacity links, and the implications a restart could carry
+over from a C5 release do not arise.
 
 **What remains assumed.** (A1) exact arithmetic: the C2 scratch bounds
-carry no outward margin (a documented gap of order `1e-13`,
-`ll_presolve_spec.md`), and the C5 certificate, off on this class,
-evaluates its direction conditions in floating point. The list above was
-assembled by reading the code paths that write bounds, cuts or prunes for
-pair models; its completeness is part of (A5). The parallel tree's merge of
-worker domain changes is proven in "The parallel tree next to the capacity
-cut (#434)".
-
-### Evidence for the pair form
-
-All 72 instances of BOBILib network-interdiction/inter-fire
-(36 `tree-*`, 36 `rndgraph-*`), `-r lp-lp` and `-r mip-lp`, one thread:
-every run ends Optimal with the objective of the pair-free form, in every
-form measured (the numbers are in [measured_negatives.md](measured_negatives.md#exact-strong-duality-rows-forms-tried),
-"Exact strong-duality rows: forms tried"). Against brute force: 700
-small gated networks in both relaxations (591 with implied binarity and
-the reachability bound, all with capacity links), 300 more with every
-heuristic off, 24 runs at `-j 2`: every optimum equal.
-
-The cut is live: ctest `beers_synth_sdjoint_capcuts` requires separated
-capacity cuts, and the mutation control `beers_synth_sdjoint_capmut0.1`
-(the capacity bound scaled to a tenth) returns the wrong optimum 1. That
-control bites only at a factor of 0.2 or below on its instance: a too
-small bound shows only when the cut removes the optimum before an
-incumbent holds it. On the panel the factor 0.5 gave a wrong optimum on 23
-of 164 fired instances with the heuristics on and on 10 of 164 with them
-off, so the heuristics do not mask the cut and the panel, not the single
-control, is the instrument with power.
-
-### Cost of the C5 guard
-
-Two binaries built from the same tree, each copied with its
-library into its own directory and run with `LD_LIBRARY_PATH` on it:
-"base" is commit `ca24b79f70` (no C5 guard), "guard" is the same code with
-C5 off under the capacity guard. Instances: all 72 of
-BOBILib network-interdiction/inter-fire (36 `tree-*`, 36 `rndgraph-*`),
-`-r lp-lp` and `-r mip-lp` (`BEERS_ALLOW_MIP_LP=1`), `-t 300 -j 1 -V`,
-`BEERS_PRESOLVE_TIMING=1`, the two arms of one cell side by side on two
-pinned CPUs, one further single-thread job on the machine.
-
-| mode | solved guard / base | objectives equal | node counts equal | total time guard / base | shifted geometric mean (1 s) |
-|---|---|---|---|---|---|
-| `lp-lp` | 72 / 72 | 72 of 72 | 72 of 72 | 378.7 s / 378.1 s | 2.269 s / 2.270 s |
-| `mip-lp` | 72 / 72 | 72 of 72 | 72 of 72 | 325.2 s / 325.8 s | 2.022 s / 2.030 s |
-
-Every instance publishes capacity links. Without the guard C5 is called in
-the main presolve (7 calls per run) and releases no pair on any of the 144
-runs, also not in the 22 runs per mode that restart; with the guard it
-is not called in the main presolve. The trees are identical, so the guard
-costs nothing measurable on this class; the time differences are noise.
-(C5 is still called in sub-MIPs, where the guard is off by design.)
-
-**Brute force.** The generator of an earlier brute-force panel (`gen2.py`: tiny
-gated networks, every binary leader point enumerated) was extended by a
-decoupled follower side block (`gen7.py`: rows with right-hand side 0 and
-no leader entry over fixed, free and boxed cost-0 columns, some of them
-tight at every point, an idle budget column fixed at 0, a gate with upper
-bound 0), so that C5 has columns to release next to the capacity links.
-1200 instances (seeds 0-1199), both relaxations, `-t 30 -j 1`, with the
-base binary (C5 unguarded): 2400 runs, 1422 of them with capacity links;
-C5 released a pair in 396 runs, in one of them next to capacity links
-(seed 448 under `mip-lp`, in its restart presolve; vendored as
-`synth_sd_capguard_c5`). No run returned a wrong optimum; 4 runs on
-instances without links reached the time limit. Most instances whose side
-block gives C5 something to release fail the gated-network fingerprint,
-so the panel exercises C5 next to the cut only once. Finding no wrong
-optimum is not a proof that the unguarded C5 is safe; the guard does not
-rest on this panel.
+carry no outward margin (a gap of order `1e-13`,
+[ll_presolve_spec.md](ll_presolve_spec.md)), and C5, off on this class,
+evaluates its direction conditions in floating point. The table was
+assembled by reading the code paths that write bounds, cuts or prunes on
+pair models; its completeness is part of (A5).
 
 ## The parallel tree next to the capacity cut (#434)
 
