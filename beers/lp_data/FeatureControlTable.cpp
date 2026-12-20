@@ -293,9 +293,8 @@ namespace beers
              "-C"),
       // No declared dependency: the detector measures every node
       // separation round, which runs with node cuts off too (the global
-      // pool's root cuts), and its "yes" acts on the parallel plunge
-      // without node cuts; at one thread without node cuts it has no
-      // consumer, which the registry cannot express.
+      // pool's root cuts); its one consumer, the node-cut stop in
+      // ComplementarityCuts.cpp, has no effect with node cuts off.
       on_off("bilevel_cut_use_detector", &F::bilevel_cut_use_detector,
              "Cut-usefulness detector: decides once from the node separation "
              "rounds whether they lift the bound; no stops the node cuts",

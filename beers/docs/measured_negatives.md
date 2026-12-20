@@ -448,8 +448,7 @@ Variants measured or ruled out alongside:
   (1.70x) and one solve fewer: the tree uses pool cuts that are slack at the root.
 * **A stricter efficacy floor** was not run: efficacy measures the distance of the cut from the
   root vertex, and on a dual degenerate face a deep cut moves the vertex without moving the
-  objective, so it cannot see the case the gate is about. A bound-stall exit after one round
-  instead of five is measured in solver_options.md (it loses lotsize).
+  objective, so it cannot see the case the gate is about.
 
 
 ### Guessed-cutoff allowance divided by the asynchronous tree's workers
@@ -3971,7 +3970,7 @@ The numbers that decided them:
 ### Exact strong-duality rows: forms tried
 
 Two forms of `bilevel_sd_exact_row` measured against the single builder
-(solver_options.md, the option's row; benchmark machine, `-t 300`, one
+(benchmark machine, `-t 300`, one
 thread per run, three runs at a time, pinned binaries).
 
 - **The structural mode without pairs.** Implied binarity and the
@@ -4017,6 +4016,46 @@ thread per run, three runs at a time, pinned binaries).
   node columns only), and the restriction cost 37 of 700 small gated
   networks their rows under `-r mip-lp`. Coverage is a precondition of
   the implied-binarity source and of the capacity links.
+
+### Exact strong-duality rows: the option off, and the cost per node
+
+`bilevel_sd_exact_row` (default on) measured with the heuristics and the dual vertex search off
+on these models (`-t 300`, one thread per run, three runs at a time, pinned binaries; reference:
+the build before the single builder). The rows are kept for their gains; this entry records
+where they lose.
+
+- *Declared-binary class*, the 80 instances of the 434 where the gate fires under `-r mip-lp`
+  (interKP 37, OR 17, K5050 16, interdiction 7, weish 3): 56 solved, against 53 with two rows
+  per product and 40 with the option off; nothing lost against either. On the 53 both forms
+  solve, total time 530 s against 1157 s, shifted geometric mean (1 s) 1.34 s against 2.12 s.
+  On the 40 all three arms solve, 127 s against 173 s (two rows) and 123 s (option off), mean
+  0.47 s against 0.66 s and 1.17 s: by total time the option off is slightly faster there. On
+  the 24 neither form solves, median gap 3.5 % against 4.1 %, smaller on 20. No optimum
+  differs. `interKP-500-100-2-4` stays slower than with the option off (75 s against 33 s).
+  One seed.
+- *Inter-fire* (36 `tree-*`, 36 `rndgraph-*`), against the builder without pairs, by family over
+  three seeds: `tree-50` under `-r lp-lp` is faster on every seed (0.92 / 0.85 / 1.04 s against
+  1.18 / 1.21 / 1.21 s); `rndgraph-50` is slower, under `-r mip-lp` on every seed (9.43 / 8.80 /
+  9.77 s against 6.98 / 6.90 / 7.29 s) and under `-r lp-lp` on two of three (7.81 / 9.27 /
+  9.61 s against 8.12 / 6.48 / 7.14 s); `rndgraph-80` under `-r mip-lp` is slower on every seed
+  (12.60 / 11.38 / 13.62 s against 11.58 / 10.27 / 12.87 s). The `rndgraph` cost is work per
+  node, not tree size: over the 36 `rndgraph-50` runs under `-r mip-lp` 145 050 nodes against
+  149 213, 9.6 M LP iterations against 7.8 M, 3.4 ms per node against 2.3 ms.
+- *Unchanged elsewhere*: 37 instances outside both classes under `-r lp-lp` have identical
+  status, nodes and LP iterations.
+
+### Neutral censuses behind two presolve defaults
+
+- **`bilevel_presolve_compl_dual_fixing`** (presolve only, on the 80 instances of the 434 set
+  where the upper-level pure-leader dual fixing fires, 285 761 fixings): with that front-end
+  rule off and this rule on, the presolved model is identical on 73 and smaller on 7
+  (lectsched x4 about 15 % fewer rows and columns at equal pairs; co-100 x2 1-2 columns;
+  neos-787933_50_50 2152 fewer columns but 277 more pairs); with this rule on, the front-end
+  rule makes no difference; presolve time 78.3 against 78.7 s.
+- **The soundness guard of `bilevel_derived_dual_bounds`** (it declines closed-form λ bounds
+  it cannot prove): on the 434 set it changes no solved status (342 = 342, no objective
+  disagreement) while it declines 63 % of the derived λ bounds on 9 instances. The option off
+  has no measurement of its own.
 
 ### Exact strong-duality rows: a per-term mix (considered, not built)
 
@@ -4209,11 +4248,9 @@ cuts would give, so the cuts only add rows and time.
 
 ### The lazy strong-duality separator
 
-The root strong-duality block (`bilevel_sd_root_block`) is the static block that the retired
-flag `-R` selected; the retired flag `-X` switched to a lazy separator of strong-duality rows
-instead. Against that lazy separator, on the 434 set at 300 s (`-r lp-lp -j 1`, seed 0), the
-static block solves 5 more instances and is about 1.3x faster. The solver has no lazy
-strong-duality separator.
+The root strong-duality block (`bilevel_sd_root_block`) is a static block. A lazy separator
+of strong-duality rows in its place, on the 434 set at 300 s (`-r lp-lp -j 1`, seed 0), solves
+5 fewer instances and is about 1.3x slower. The solver has no lazy strong-duality separator.
 
 ### Node complementarity cuts, their globalization and root bound-product cuts
 
@@ -4273,11 +4310,9 @@ structural conditions listed there.
   selector does not fire.
 - **Without the coupled-row and ratio tests**: the selector makes interKP
   1.85x slower.
-- **A decision at the first branching, with root cuts**, against the
-  decision before root separation without root cuts: on the 71 OR instances
-  on which `auto` chooses `face` (seeds 0 to 2, 120 s, `-r lp-lp`), 2.99 s
-  shifted geometric mean, 608 nodes and 18.35 % final gap against 2.37 s,
-  507 nodes and 16.28 %.
+- **A decision at the first branching, with root cuts**, loses against the
+  decision before root separation without root cuts; the numbers are in
+  [branching_policies.md](branching_policies.md#7-branching-point-strategies).
 - **Without the incumbent condition** (measured with a decision at the first
   pair branching; these models have integer columns and get `node` from the
   integer condition as well): `face` skips the λ-cleanup and its overlay
@@ -4372,8 +4407,10 @@ launch orders, fractions 0.25, 0.33, 0.4 and 0.5): 0.4 is the smallest
 fraction that restores nursesched-sprint02's root incumbent 1089.5 /
 1090.5 on every seed; 0.25 loses it (B&B 5.2x), 0.33 keeps it on 3 of 4
 seeds. On the espresso instances whose probe fires the fraction is neutral
-(same incumbents, B&B 0.98-1.01); a run the probe does not abort costs
-1.0-2.0 s more wall time. On the 434 set the probe is part of a
+(same incumbents, B&B 0.98-1.01); a dead run (no alternation closed) runs
+1.0-2.0 s longer before the probe aborts it. A smaller fraction, 0.2, as part
+of a re-tune of the heuristic clock is recorded in
+[Wall-calibrated work clock for the heuristics](#wall-calibrated-work-clock-for-the-heuristics). On the 434 set the probe is part of a
 heuristic-budget bundle (332 against 329 solved for the bundle), so its own
 share is not separable.
 
