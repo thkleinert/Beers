@@ -4,9 +4,9 @@
 // SPDX-License-Identifier: MIT
 
 /**@file beers/presolve/PresolveTiming.h
- * @brief The BEERS_PRESOLVE_TIMING accounting that the forked presolve and
- * the complementarity presolve share: phase clocks with their yield, the
- * per-thread counters and the timing scopes.
+ * @brief The BEERS_PRESOLVE_TIMING accounting that the presolve rounds
+ * (Presolver) and the complementarity presolve share: phase clocks with their
+ * yield, the per-thread counters and the timing scopes.
  */
 #ifndef BEERS_PRESOLVE_PRESOLVE_TIMING_H_
 #define BEERS_PRESOLVE_PRESOLVE_TIMING_H_

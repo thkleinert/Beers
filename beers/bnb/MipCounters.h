@@ -228,9 +228,9 @@ struct MipCounters {
 
   // The heuristics report (MipHeuristicHook::reportHeuristics): one row per
   // engine the MIP solver runs itself (CLNS, the root lambda overlay, the
-  // stock HiGHS heuristics), and the improving
-  // incumbents by solution source.  The stock heuristics run on tree
-  // workers, so the rows are taken under heuristic_rows_mutex;
+  // stock heuristics), and the improving incumbents by solution source.  The
+  // stock heuristics run on tree workers, so the rows are taken under
+  // heuristic_rows_mutex;
   // incumbents_by_source is written by addIncumbent on the solving thread.
   std::mutex heuristic_rows_mutex;
   std::vector<MipHeuristicTally> heuristic_rows;
@@ -285,18 +285,18 @@ struct MipCounters {
   }
 };
 
-// One call of a stock HiGHS heuristic (issue #559; beers/docs/heuristics.md,
-// "The heuristic ledger").  The scope admits the call through the heuristic ledger at its start
-// (MipHeuristicHook::admitHeuristic, MipHeuristicEngine::kStock): the
+// One call of a stock heuristic (beers/docs/heuristics.md, "The heuristic
+// ledger").  The scope admits the call through the heuristic ledger at its
+// start (MipHeuristicHook::admitHeuristic, MipHeuristicEngine::kStock): the
 // caller runs the heuristic only if admitted().  The grant's cap bounds the
-// call's sub-MIPs (TreeWorker::heurCallIterationLimit); when the scope
-// ends the call is charged its price -- each sub-MIP's mip_solve_work and
-// every other LP iteration of the call at the same per-iteration rate, in
-// effort seconds (wall seconds in wall mode) -- and booked into `name`'s
-// row of the heuristics report.  A solve without a ledger (a sub-MIP, a
-// PADM block, a solve without the bilevel hook) admits every call and
-// books its row with no account.  The scope is not admitted and books
-// nothing where the stock heuristics do not apply (BranchAndBoundData::
+// call's sub-MIPs (TreeWorker::heurCallIterationLimit); when the scope ends
+// the call is charged its price -- each sub-MIP's mip_solve_work and every
+// other LP iteration of the call at the same per-iteration rate, in effort
+// seconds (wall seconds in wall mode) -- and booked into `name`'s row of the
+// heuristics report.  A solve without a ledger (a sub-MIP, a PADM block, a
+// solve without the bilevel hook) admits every call and books its row with no
+// account.  The scope is not admitted and books nothing where the stock
+// heuristics do not apply (BranchAndBoundData::
 // stockHeuristicsApply), and with the ledger while mip_heuristic_effort is
 // 0.  Out of line in RootPrimal.cpp.
 class StockHeuristicScope {

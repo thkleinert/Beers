@@ -601,8 +601,8 @@ void BranchAndBoundData::startSymmetryDetection(
   symData->symDetection.loadModelAsGraph(
       mipsolver.mipdata_->presolvedModel,
       mipsolver.options_mip_->small_matrix_value);
-  // The refinement, here and in the task below, stops at the time limit
-  // (issue #127), the same wall-clock check as checkLimits; the clock is read
+  // The refinement, here and in the task below, stops at the time limit,
+  // the same wall-clock check as checkLimits; the clock is read
   // only when a limit is set.  A stopped detection counts as no symmetry.
   if (mipsolver.options_mip_->time_limit < kHighsInf) {
     const BranchAndBound* mip = &mipsolver;
@@ -651,10 +651,10 @@ void BranchAndBoundData::finishSymmetryDetection(
   highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
                "\nSymmetry detection completed in%s\n", symmetry_time.c_str());
 
-  // Upstream closes this block with a blank line because a tree display ROW
-  // follows it.  In a bilevel run the next thing is the tree HEADER, which
-  // opens with its own blank line -- so the block closes with a single
-  // newline and the reader gets one separator, not two.
+  // A model the driver did not produce closes this block with a blank line,
+  // because a tree display ROW follows it.  In a bilevel run the next thing
+  // is the tree HEADER, which opens with its own blank line -- so the block
+  // closes with a single newline and the reader gets one separator, not two.
   const char* sym_tail =
       mipsolver.model_->bilevel_.from_bilevel_driver() ? "\n" : "\n\n";
   if (symmetries.numGenerators == 0) {
@@ -753,7 +753,7 @@ double BranchAndBoundData::computeNewUpperLimit(double ub, double mip_abs_gap,
 }
 
 bool BranchAndBoundData::moreHeuristicsAllowed() const {
-  // With the heuristic ledger (issue #559) every stock call is admitted and
+  // With the heuristic ledger every stock heuristic call is admitted and
   // charged by it (beers::bnb::StockHeuristicScope), so this rule applies
   // only to a MIP solve without one: a heuristic sub-MIP (a plain MIP,
   // whose whole work is one charge of its caller, capped by the caller's
@@ -997,7 +997,7 @@ void BranchAndBoundData::checkAddSolution() {
                    feasible ? "feasible" : "infeasible",
                    mipsolver.solution_objective_);
       // The supplied solution need not be the postsolve of the incumbent
-      // taken from it (upstream HiGHS #3510), so the bounds use the
+      // taken from it (HiGHS #3510), so the bounds use the
       // objective of the incumbent in the current model, and the stored
       // objective follows it.
       const double previous_solution_objective = mipsolver.solution_objective_;
@@ -1487,7 +1487,7 @@ try_again:
 
 double BranchAndBoundData::percentageInactiveIntegers() const {
   // No integer columns: nothing to fix.  A pure-pair model never reaches
-  // here from a restart trigger (restartAllowed() bans the stock triggers
+  // here from a restart trigger (restartAllowed() bans the general triggers
   // on it); a model without integer columns and without pairs (the last
   // pair removed by a restart's presolve) reports 0 rather than 0 / 0.
   if (numintegercols == 0) return 0.0;
@@ -1950,7 +1950,7 @@ static std::array<char, 22> convertToPrintString(double val,
 void BranchAndBoundData::printSolutionSourceKey() const {
   std::stringstream ss;
   // kSolutionSourceCleanup - which is not a solution source, but used to
-  // force the last logging line to be printed - ends the key.  The fork's
+  // force the last logging line to be printed - ends the key.
   // kSolutionSourceBilevelUser sits after it on purpose: its letter belongs
   // to a user heuristic, not to the solver, so the key does not list it.
   const int last_enum = kSolutionSourceCleanup;
@@ -1958,9 +1958,10 @@ void BranchAndBoundData::printSolutionSourceKey() const {
   // line of the key. Four or five can be printed, depending on the
   // lengths of the solution source strings in that line.
   //
-  // GENERATED, not written out: upstream's {4, 9, 14, last_enum} put every
-  // source past the 14th on one line, so each letter the fork adds made that
-  // line longer -- with G/O/A/D it ran to four times the width of the others.
+  // GENERATED, not written out; differs from printSolutionSourceKey in
+  // HiGHS's highs/mip/HighsMipSolverData.cpp, whose fixed
+  // {4, 9, 14, last_enum} puts every source past the 14th on one line, which
+  // the bilevel letters G/O/A/D would make four times the width of the others.
   std::vector<int> limits;
   for (int k = 4; k < last_enum; k += 5) limits.push_back(k);
   if (limits.empty() || limits.back() != last_enum) limits.push_back(last_enum);
@@ -2023,7 +2024,7 @@ void BranchAndBoundData::printDisplayLine(const int solution_source) {
   // heuristics query -- during root evaluation the tree columns carry no
   // information (0 nodes, static bounds). Plain MIP output is unchanged.
   // Placed AFTER the min-interval gate so the MIP-logging callback below
-  // keeps its stock cadence: monitoring must not go dark for the whole root
+  // keeps its cadence: monitoring must not go dark for the whole root
   // phase just because the table row is suppressed.
   if (root_eval_active_ && mipsolver.model_->bilevel_.from_bilevel_driver()) {
     mipsolver.callback_->clearHighsCallbackOutput();
@@ -2218,7 +2219,7 @@ bool BranchAndBoundData::rootSeparationRound(
       }
     heuristics.flushStatistics(mipsolver, worker);
     // External heuristics on the round's re-solved LP point, mirroring the
-    // native per-round rounding/shifting above: fired only while no
+    // stock per-round rounding/shifting above: fired only while no
     // incumbent exists -- the gate is the throttle, there is no cadence.
     if (!mipsolver.submip && incumbent.empty())
       queryExternalSolution(mipsolver.solution_objective_,
@@ -2957,7 +2958,7 @@ restart:
   heuristics.flushStatistics(mipsolver, worker);
 
   // External heuristics on the FIRST root LP solution, before any root cut
-  // separation -- the same timing as the native heuristics above.  This is
+  // separation -- the same timing as the stock heuristics above.  This is
   // the hook call point that guarantees the (bilevel) heuristics their root
   // shot even when the separation loop goes on to consume the whole budget:
   // the end-of-root query (origin EvaluateRootNode4) only fires after the
@@ -3022,8 +3023,8 @@ restart:
   // root cut lane flag set:    25 rounds (aggressive root cutting).
   // root cut lane flag clear:   3 rounds (standard, but complementarity
   //   root separation is disabled via hasViolatedComplementarityPairs anyway).
-  // A plain MIP keeps the stock 3: the lane is a bilevel setting whose
-  // default is the driver's (root cuts on).
+  // A model the driver did not produce keeps 3: the lane is a bilevel
+  // setting whose default is the driver's (root cuts on).
   const HighsInt rootStallLimit =
       mipsolver.model_->bilevel_.from_bilevel_driver() &&
               beers::util::compl_root_cuts_lane(
@@ -3317,8 +3318,8 @@ bool BranchAndBoundData::checkLimits(int64_t nodeOffset) const {
   // Bilevel models stop only on an ACCEPTED incumbent (finite upper_bound):
   // solution_objective_ can hold a rejected candidate or an infeasible
   // start, which cleanupSolve withholds from a pair model, and the run would
-  // then report "Objective target reached" without a solution (issue #156).
-  // Plain MIP keeps the stock test.
+  // then report "Objective target reached" without a solution.  A model the
+  // driver did not produce tests solution_objective_ alone.
   const bool target_needs_incumbent =
       mipsolver.orig_model_->bilevel_.from_bilevel_driver();
   if (!mipsolver.submip && mipsolver.solution_objective_ < kHighsInf &&

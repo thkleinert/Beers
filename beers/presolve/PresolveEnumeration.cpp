@@ -407,7 +407,7 @@ Presolver::Result Presolver::enumerateSolutions(
     size_t numIterations = 0;
     while (true) {
       // One row's enumeration propagates the domain at up to 2^maxRowSize
-      // leaves, and each propagation can walk a long row (issue #131).  At
+      // leaves, and each propagation can walk a long row.  At
       // the limit, undo every branch of this row and drop what it found so
       // far: the domain is then as before the row, and finaliseProbing below
       // applies only what the finished rows found
@@ -533,8 +533,8 @@ Presolver::Result Presolver::enumerateSolutions(
 
   // finalise probing.  After a time-limit stop the clock is past the limit,
   // so checkLimits would end finaliseProbing at its first clock read, which
-  // comes at once when the reduction count is a multiple of 1024 (issue
-  // #153).  finaliseProbing therefore runs without reading the clock and
+  // comes at once when the reduction count is a multiple of 1024.
+  // finaliseProbing therefore runs without reading the clock and
   // applies all that the finished rows found; the stop is returned below
   HighsInt numVarsFixed = 0;
   HighsInt numBndsTightened = 0;

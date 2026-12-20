@@ -12,13 +12,13 @@
 
 #include <cstdint>
 
-// Guard for the parallel root probe's side workers (issue #125).  A side
-// worker runs a ProbePass on its own std::thread beside the main thread; it
-// must not touch shared MIP state (clique table, live global domain,
-// incumbent, shared profiler).  ProbeSideThreadScope marks the thread for
-// the worker's lifetime; probeSideThreadNote() at the shared-state entry
-// points counts every access made on such a thread (Release) and asserts
-// (Debug).  The parallel pass prints the count under BEERS_PROBE_TRACE.
+// Guard for the parallel root probe's side workers.  A side worker runs a
+// ProbePass on its own std::thread beside the main thread; it must not touch
+// shared MIP state (clique table, live global domain, incumbent, shared
+// profiler).  ProbeSideThreadScope marks the thread for the worker's lifetime;
+// probeSideThreadNote() at the shared-state entry points counts every access
+// made on such a thread (Release) and asserts (Debug).  The parallel pass
+// prints the count under BEERS_PROBE_TRACE.
 extern thread_local bool tl_probe_side_thread;
 void probeSideThreadHit(const char* what);
 inline void probeSideThreadNote(const char* what) {

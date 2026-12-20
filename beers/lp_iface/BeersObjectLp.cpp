@@ -667,14 +667,14 @@ void BeersObjectLp::mapResult(const ResultInputs& in, LpSolveResult& result) {
       !in.interrupt_fired)
     result.status = LpStatus::kWorkLimit;
   result.objective = info.objective_function_value;
-  // An LP without columns: its objective is the offset (HiGHS invalidates
-  // its info and reports 0).
+  // An LP without columns: its objective is the offset (the solver object
+  // invalidates its info and reports 0).
   if (model_status == HighsModelStatus::kModelEmpty) result.objective = lp.offset_;
   result.primal_status = lpSolutionStatusOf(info.primal_solution_status);
   result.dual_status = lpSolutionStatusOf(info.dual_solution_status);
   result.basis_valid = info.basis_validity == kBasisValidityValid;
-  // HiGHS reports an unknown measure as kHighsIllegalInfeasibilityMeasure,
-  // which is +infinity: the neutral kLpInf.
+  // The solver object reports an unknown measure as
+  // kHighsIllegalInfeasibilityMeasure, which is +infinity: the neutral kLpInf.
   result.max_primal_infeasibility = info.max_primal_infeasibility;
   result.max_dual_infeasibility = info.max_dual_infeasibility;
   result.simplex_iterations = info.simplex_iteration_count;
@@ -729,8 +729,8 @@ LpReturn BeersObjectLp::solveState(LpSolveResult& state) const {
     return LpReturn::kOk;
   }
   // No solve outcome (nothing loaded, never solved, or invalidated by an
-  // edit): report nothing.  This also avoids HighsInfo::valid, which HiGHS
-  // leaves uninitialised until the first model load.
+  // edit): report nothing.  This also avoids reading the object's
+  // HighsInfo before a solve has filled it.
   if (lp_.getModelStatus() == HighsModelStatus::kNotset) {
     state.native_status = static_cast<int>(HighsModelStatus::kNotset);
     state.status = LpStatus::kNotSolved;
@@ -977,8 +977,8 @@ void BeersObjectLp::getBasis(HighsBasis& basis) const {
   basis.was_alien = from.alien;
   basis.col_status = from.col_status;
   basis.row_status = from.row_status;
-  // A valid HiGHS basis is always "useful" (setBasis and the solves set
-  // both).
+  // A valid basis of the solver object is always "useful" (setBasis and
+  // the solves set both).
   basis.useful = basis.valid;
   // (read as the basis is handed out: the simplex solver may remember the
   // state it came from)
@@ -1035,8 +1035,8 @@ bool BeersObjectLp::validAddVectors(const HighsInt num, const HighsInt num_nz,
                                     const HighsInt* start,
                                     const HighsInt* index,
                                     const double* value, const HighsInt dim) {
-  // Checked before the add: HiGHS can
-  // refuse a bad call after appending part of it.
+  // Checked before the add: the solver object can refuse a bad call after
+  // appending part of it.
   if (num < 0 || num_nz < 0) return false;
   if (num_nz == 0) return true;
   if (start == nullptr || index == nullptr || value == nullptr || num == 0)

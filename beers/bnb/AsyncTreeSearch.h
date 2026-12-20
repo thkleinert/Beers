@@ -65,8 +65,8 @@ namespace bnb {
 //     incremented under st.gmx.
 //   * st.stats_mx guards st.pending_nbh_queries and the statistics each
 //     plunge flushes into mipdata_ (with mipdata_'s pruned_treeweight, which
-//     heuristicsAllowed reads under it); worker 0 casts its stock vote under
-//     it.
+//     heuristicsAllowed reads under it); worker 0 casts its huge-tree
+//     restart vote under it.
 //   * st.park_mx with st.park_cv: a worker parks under st.park_mx until
 //     st.epoch moves or st.stop is set; worker 0 clears st.pausing and
 //     advances st.epoch under st.park_mx at the end of a pause and notifies,
@@ -173,7 +173,7 @@ class AsyncTreeSearch {
     double abandoned_lb = kHighsInf;
     int64_t abandoned_open = 0;
     // Tree restart (main thread only: worker 0 votes, the pause decides).
-    // restart_due: worker 0's stock vote said restart, the next pause
+    // restart_due: worker 0's huge-tree vote said restart, the next pause
     // confirms; restart: confirmed, the loop stops and the driver
     // restarts.
     bool restart_due = false;
@@ -195,7 +195,8 @@ class AsyncTreeSearch {
   NodeQueue::SharedTally& tally;
   // Footprint of the serial tree's queue at the hand-over.
   double prephase_peak = 0.0;
-  // Whether worker 0 casts the stock restart vote.
+  // Whether worker 0 casts the huge-tree restart vote (the general restart
+  // triggers apply: restartAllowed()).
   const bool stock_votes;
   // Best-bound cadence of the node refills (bilevel_best_bound_node_interval).
   const HighsInt async_bb_interval;

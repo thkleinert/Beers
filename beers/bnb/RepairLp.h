@@ -24,12 +24,12 @@ namespace beers {
 namespace bnb {
 
 // One persistent certification repair LP per BranchAndBoundData, re-solved
-// warm (the CLNS budget relies on it).  A cold solve presolves unless mip_root_presolve_only: HiGHS
-// skips presolve whenever the LP holds a basis, so the warm re-solves of the
-// persistent LP never presolve.  An unpresolved cold solve is cheaper on
-// xuLarge1000-1 (0.14 vs 0.77 s) but fails supportcase12_0_100's repair
-// after 101 863 iterations at -t 300, where the presolved solve certifies in
-// 64 491.
+// warm (the CLNS budget relies on it).  A cold solve presolves unless
+// mip_root_presolve_only: the solver object skips presolve whenever the LP
+// holds a basis, so the warm re-solves of the persistent LP never presolve.
+// An unpresolved cold solve is cheaper on xuLarge1000-1 (0.14 vs 0.77 s) but
+// fails supportcase12_0_100's repair after 101 863 iterations at -t 300, where
+// the presolved solve certifies in 64 491.
 // A warm repair solve may spend this many times the persistent LP's last
 // optimal cold solve's ticks, and at least the floor (see
 // transformNewIntegerFeasibleSolution).

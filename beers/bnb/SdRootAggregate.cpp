@@ -45,7 +45,7 @@ namespace {
 // HighsLogType::kInfo carries no prefix, so the bytes on stdout are unchanged
 // for the default output_flag=true runs that the benchmark tooling greps.  The
 // BEERS_*-gated debug dumps deliberately go to the run log (log_printf): they
-// are opt-in and are wanted regardless of the HiGHS log settings.
+// are opt-in and are wanted regardless of the solver object's log settings.
 //
 // A block row in local storage:  for the lin_sd row  coeffs >= lo
 // (up = +inf), for a facet row  coeffs <= up  (lo = -inf).  Coefficients
@@ -983,9 +983,9 @@ HighsInt addSdRootAggregateModelRows(BranchAndBoundData& mipdata) {
     std::vector<double> bv(tmpl.base_value.begin(), tmpl.base_value.end());
     const double blo = -tmpl.base_const;
     // Guard BEFORE any Highs object is built: a stale (unmapped) template is
-    // a bug upstream, not a condition to recover from, so refuse cheaply and
-    // say so.  See sdRootAggIndicesDeliverable for why addRow's own range
-    // check is not a substitute.
+    // a bug in an earlier step, not a condition to recover from, so refuse
+    // cheaply and say so.  See sdRootAggIndicesDeliverable for why addRow's
+    // own range check is not a substitute.
     if (!sdRootAggIndicesDeliverable(log_options, mipdata.presolvedModel, bi,
                                      "the degenerate LINEAR lin_sd")) {
       reportRoot("linear SD row REFUSED (unmapped indices)");
@@ -1189,8 +1189,8 @@ HighsInt addSdRootAggregateModelRows(BranchAndBoundData& mipdata) {
     // settings), not with a solver's defaults: on opm2-z10-s4 the default
     // solve took 62 s for an LP the root then solved in 19 s.  The neutral
     // part (log off, the MIP's seed and feasibility tolerances) goes to
-    // every LP; the simplex tuning is HiGHS set-up.  Serial on the
-    // calling thread: a pinned threads=1 made this solve fail on every
+    // every LP; the simplex tuning is set on the solver object.  Serial on
+    // the calling thread: a pinned threads=1 made this solve fail on every
     // -j >= 2 run -- no EF row, a weaker root bound (interKP-500-100-4-3:
     // 2415 vs 4212) and a 5x larger tree.
     // With the cold route on (bilevel_node_lp_cold_solves), both LPs of
@@ -1294,14 +1294,15 @@ HighsInt addSdRootAggregateModelRows(BranchAndBoundData& mipdata) {
       gate_violated = margin < -1e-6 * scale;
       // Keep the basis; whether it seeds the root LP is decided once the
       // model rows are known (below).  The MIP keeps it as a HighsBasis
-      // (the restart code edits it in HiGHS's index space); the conversion
+      // (the restart code edits it in the solver object's index space); the
+      // conversion
       // works for any LP.
       if (first->highs().basisValid()) {
         LpBasis basis;
         first->getBasis(basis);
         lp_iface_conversions::basisToObject(
             basis, mipdata.sd_root_.sd_first_lp_basis);
-        // A valid HiGHS basis is always "useful"; the neutral basis has no
+        // A valid HighsBasis is always "useful"; the neutral basis has no
         // such flag (as LpRelaxation::getBasis).
         mipdata.sd_root_.sd_first_lp_basis.useful = mipdata.sd_root_.sd_first_lp_basis.valid;
         mipdata.sd_root_.sd_first_lp_iters =

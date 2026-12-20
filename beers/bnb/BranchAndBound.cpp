@@ -249,7 +249,7 @@ void BranchAndBound::run() {
   profiling_->stop(kMipClockRunPresolve);
   profiling_->stop(kPresolveTime);
   // Presolve timing split: total wall time and the complementarity-presolve
-  // portion (the rest is the generic HiGHS presolve rounds). Only when the
+  // portion (the rest is the generic presolve rounds). Only when the
   // model has complementarity pairs, and not for sub-MIPs / timeless logging
   // (keeps the reference test output deterministic).
   if (!submip && !options_mip_->timeless_log &&
@@ -446,9 +446,10 @@ restart:
   // would have emitted is suppressed for a bilevel model, so this is the only
   // place that letter can appear; without it the row's Src is blank and the
   // owner of the root incumbent is unrecoverable from the log.
-  // Vanilla keeps upstream's sourceless handover row: there every lane prints
-  // its own line as it fires, so the letter is already in the table and
-  // repeating it here would restate a solution that is not new.
+  // A model the driver did not produce keeps the handover row without a
+  // source: there every lane prints its own line as it fires, so the letter
+  // is already in the table and repeating it here would restate a solution
+  // that is not new.
   mipdata_->printDisplayLine(model_->bilevel_.from_bilevel_driver()
                                  ? mipdata_->display_.incumbent_source_
                                  : kSolutionSourceNone);
@@ -485,7 +486,7 @@ void BranchAndBound::finalizeModelStatus(bool feasible, bool havesolution,
   node_count_ = mipdata_->num_nodes;
   total_lp_iterations_ = mipdata_->total_lp_iterations;
   dual_bound_ = std::min(dual_bound_, primal_bound_);
-  // A ray of a bilevel model's relaxation bounds nothing (issue #156).
+  // A ray of a bilevel model's relaxation bounds nothing.
   if (modelstatus_ == HighsModelStatus::kUnbounded &&
       orig_model_->bilevel_.from_bilevel_driver())
     dual_bound_ = -kHighsInf;
@@ -526,7 +527,7 @@ void BranchAndBound::finalizeModelStatus(bool feasible, bool havesolution,
     // found no feasible point and its status stands.  See cleanupSolve, which
     // also withholds such a candidate from the caller.  kOptimal is the
     // exception: a status that claims a solution must not survive one that
-    // fails (stock paths set it from a stored point without an incumbent,
+    // fails (other paths set it from a stored point without an incumbent,
     // e.g. the restart presolve and the objective_bound cutoff).
     modelstatus_ = HighsModelStatus::kSolveError;
   }
@@ -654,9 +655,9 @@ void BranchAndBound::cleanupSolve() {
   // withhold it, or Highs::callSolveMip would export its objective and
   // values as the incumbent of a run that found none (a time-limit stop with
   // only a 3.5e-6-infeasible candidate, atlanta-ip under --preset literature).
-  // Bilevel (pair) models only, and never in a sub-MIP: stock HiGHS keeps
-  // and exports its best infeasible point (an infeasible start included),
-  // and a parent heuristic reads a sub-MIP's stored point.
+  // Bilevel (pair) models only, and never in a sub-MIP: any other model
+  // keeps and exports its best infeasible point (an infeasible start
+  // included), and a parent heuristic reads a sub-MIP's stored point.
   const bool pair_model = orig_model_->bilevel_.hasComplementarityPairs();
   // A FEASIBLE stored point is kept: a start presolve stopped before runSetup
   // could accept it is not a rejected candidate.
@@ -776,7 +777,8 @@ void BranchAndBound::solvingReport(const std::string& solutionstatus) const {
   reportNodeRelaxationRules(rows);
   rows.row("LP iterations",
            std::to_string((long long unsigned)mipdata_->total_lp_iterations));
-  // Preserve ordinary HiGHS reporting; Beers details are verbose-only.
+  // A model the driver did not produce keeps the MIP report; the bilevel
+  // details are verbose-only.
   if (bl && beers::util::beers_verbose()) reportVerboseLpIterations(rows);
   if (!bl) {
     reportSyntheticTicks(rows);
@@ -1124,7 +1126,7 @@ if (havesolution && (HighsInt)solution_.size() == orig_model_->num_col_ &&
   // plain-double product drifts by several ulps on a long row with large
   // terms, and at |b| ~ 1e10 one ulp exceeds the 1e-6 tolerance, so the
   // final check could otherwise overturn a point the incumbent gate
-  // accepted, or pass one it rejected (issue #38).
+  // accepted, or pass one it rejected.
   std::vector<double> activity;
   size_t num_row_pairs_checked = 0;
   if (!orig_row_pairs.empty() &&
@@ -1253,11 +1255,11 @@ void BranchAndBound::markIncompleteSearch(bool feasible, bool havesolution) {
 // that the root LP was unbounded before any incumbent existed.  It decides
 // nothing: reading it as "Infeasible" would call an unbounded bilevel
 // problem, and one with a finite optimum behind an unbounded relaxation,
-// infeasible (issue #156).  Solving the relaxation
-// once more, without presolve and with the run's simplex, tells the two
-// apart.  The request asks for the primal simplex from the slack basis; the
-// Beers LP engine answers a cold primal request on its own path (kAuto, see
-// methodFor in BeersSimplexOwnEngine.cpp), which may be the dual path.
+// infeasible.  Solving the relaxation once more, without presolve and with the
+// run's simplex, tells the two apart.  The request asks for the primal simplex
+// from the slack basis; the Beers LP engine answers a cold primal request on
+// its own path (kAuto, see methodFor in BeersSimplexOwnEngine.cpp), which may
+// be the dual path.
 // Either way the answer is Infeasible only with the simplex's
 // infeasibility proof, and
 // then the bilevel problem is infeasible too, and Unbounded only with an
@@ -1268,7 +1270,7 @@ void BranchAndBound::markIncompleteSearch(bool feasible, bool havesolution) {
 // the MIP could accept lies in it.  A stop on the clock reports the time
 // limit; any other outcome leaves the verdict undecided.
 //
-// Bilevel models only, and never in a sub-MIP: stock HiGHS keeps its
+// Bilevel models only, and never in a sub-MIP: any other model keeps the
 // verdict.  The solve happens only on this (rare) status, so it costs
 // nothing elsewhere.
 void BranchAndBound::decideUnboundedOrInfeasible() {

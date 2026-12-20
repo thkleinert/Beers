@@ -75,7 +75,7 @@ bool BranchAndBoundData::seedRootLpFromFirstLp() {
   getLp().creditRootWork(sd_root_.sd_first_lp_iters);
   sd_root_.sd_first_lp_iters = 0;
   // ... and its ticks to root_lp_.firstlp_ticks_, the root primal stack's
-  // yardstick for the root LP's cost (issue #46).
+  // yardstick for the root LP's cost.
   sd_root_.root_seed_ticks_ += sd_root_.sd_first_lp_ticks;
   sd_root_.sd_first_lp_ticks = 0.0;
   if (beers::util::beers_verbose())
@@ -176,7 +176,7 @@ void BranchAndBoundData::traceSetupInfeasibility() {
 }
 
 // runSetup's symmetry gate, the bilevel part: whether symmetry detection is
-// off for this model whatever upstream's own gate says.
+// off for this model whatever runSetup's general gate says.
 // Off on complementarity: the symmetry graph does not encode (s,lambda)
 // pairs, so detected generators need not map pairs to pairs -- orbital
 // fixing derived from them is invalid for the true problem.  The stabilizer
@@ -325,7 +325,7 @@ void BranchAndBoundData::countRootBoundStall(HighsInt& bound_stall) const {
 // Bound-based tailing-off exit for the COMPLEMENTARITY root-cut
 // configuration: k = 5 consecutive rounds without LP OBJECTIVE improvement
 // end root separation, regardless of whether separators still produce cuts.
-// The stock stall test requires the smoothed DIRECTION progress to stagnate
+// The general stall test requires the smoothed DIRECTION progress to stagnate
 // as well, and a loop whose cuts keep displacing the vertex without lifting
 // the bound resets it every round -- on xuLarge under -C root that ran
 // 34-60 rounds with the bound frozen bit-for-bit from round 1 (76s over 23
@@ -338,11 +338,12 @@ void BranchAndBoundData::countRootBoundStall(HighsInt& bound_stall) const {
 //
 // SCOPE: armed for a bilevel model whenever the root cut lane is on
 // (compl_root_cuts_lane: root cuts on, or node cuts off), which includes the
-// default -C root; a plain MIP keeps the stock exit.  When armed, it ends
-// root separation after the round in which the fifth consecutive round
-// without objective improvement is counted -- at the earliest round 5, as on
-// 2AP05-1 at default settings -- unless an earlier exit (no cuts in the
-// round, the stock stall test, the round limit) ends the loop first.
+// default -C root; a model the driver did not produce has only the general
+// stall test.  When armed, it ends root separation after the round in which
+// the fifth consecutive round without objective improvement is counted -- at
+// the earliest round 5, as on 2AP05-1 at default settings -- unless an earlier
+// exit (no cuts in the round, the general stall test, the round limit) ends
+// the loop first.
 bool BranchAndBoundData::rootCutLaneTailedOff(HighsInt bound_stall) const {
   constexpr HighsInt bound_stall_k = 5;
   return mipsolver.model_->bilevel_.from_bilevel_driver() &&

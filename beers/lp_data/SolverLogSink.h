@@ -7,7 +7,7 @@
 /// @file
 /// @brief  The run log of the Beers layers (beers::util::log_out) on the log
 ///         of a solver object: what its log options say, as the blocks the
-///         MIP layer writes through the HiGHS log (output_flag,
+///         MIP layer writes through the solver object's log (output_flag,
 ///         log_to_console, log_file, the log callbacks).  A solve entry
 ///         installs one for its call (Solver::solve, Highs::run,
 ///         Highs::presolve) with SolverLogScope.

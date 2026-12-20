@@ -64,8 +64,8 @@ void BranchAndBoundData::publishTreeSnapshot(const int solution_source,
                     convertToPrintString(shown_nodes).data());
     beers::util::log_footer_detail(b);
     // The source letter marks the incumbent's step on the chart and its row
-    // in the chart's table -- only for a STRICT improvement: HiGHS also
-    // reports solutions that merely tie the incumbent.
+    // in the chart's table -- only for a STRICT improvement: the MIP solver
+    // also reports solutions that merely tie the incumbent.
     // "Strict" beyond round-off: a tie can come back smaller in the last
     // digits, below what the table shows (1e-9 relative).
     const bool improving =

@@ -175,7 +175,7 @@ namespace beers
              "Re-derive the duals of a rejected heuristic point at its fixed "
              "primal part and certify it again",
              "HBS_USERSOL_DUAL_REPAIR"),
-      // Complementarity rules inside HiGHS presolve.
+      // Complementarity rules inside presolve (Presolver).
       on_off("bilevel_presolve_compl_tightening",
              &F::bilevel_presolve_compl_tightening,
              "Presolve: complementarity bound tightening (the scratch FBBT "

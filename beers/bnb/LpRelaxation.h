@@ -710,7 +710,8 @@ class LpRelaxation {
   LpReturn setBasis(const LpBasis& basis) { return lp_object_.setBasis(basis); }
   LpReturn setBasis(const HighsBasis& basis);
   static void toLpBasis(const HighsBasis& from, LpBasis& to);
-  // The HiGHS isBasisConsistent test: right dimensions, num_row basics.
+  // The isBasisConsistent test (lp_data/HighsSolution.h): right dimensions,
+  // num_row basics.
   bool basisConsistent(const LpBasis& basis) const;
   // Drop basis, factorization and solution: the next solve is cold.
   void clearSolverState() { lpsolver.clearSolver(); }
@@ -825,8 +826,9 @@ class LpRelaxation {
   // No intra-solve parallelism for the node LPs after the root LP
   // (LpSettings::parallel off, sticky).
   void setSerialNodeLps();
-  // HiGHS-only, path and performance only: no bound perturbation in primal
-  // simplex (the feasibility pump's LP).  A no-op on other LPs.
+  // An option of the solver object outside the neutral settings, path and
+  // performance only: no bound perturbation in primal simplex (the
+  // feasibility pump's LP).  A no-op on other LPs.
   void disablePrimalBoundPerturbation();
   // Absolute stop on effort() for the following simplex solves (sticky);
   // kHighsInf = none.  A stopped solve has status kWorkLimit (run() returns
@@ -892,9 +894,9 @@ class LpRelaxation {
   // The neutral part (output off, seed, feasibility tolerances), for any
   // LP.
   static LpSettings relaxationSettings(const BeersOptions& mip_options);
-  // The HiGHS-only part, on the LP's solver object: it forwards the MIP's
-  // simplex_update_limit and simplex_scale_strategy to the LP, each after
-  // dropping the simplex solver's retained states.
+  // The part outside the neutral settings, on the LP's solver object: it
+  // forwards the MIP's simplex_update_limit and simplex_scale_strategy to the
+  // LP, each after dropping the simplex solver's retained states.
   static void applyRelaxationTuning(Highs& lp, const BeersOptions& mip_options);
 
   Status run(bool resolve_on_error = true);

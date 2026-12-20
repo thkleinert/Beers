@@ -6,9 +6,10 @@
 /**@file beers/bnb/CutSafety.h
  * @brief Shared numerical-hygiene helpers for cut coefficient lists.
  *
- * HighsCutGeneration::postprocessCut and the bilevel fork's injected-cut
- * paths (seeded cuts, the SD root rows, ...) share these, so the native cut
- * generator and the fork apply exactly the same tiny-coefficient cleanup.
+ * HighsCutGeneration::postprocessCut and the bilevel layer's injected-cut
+ * paths (seeded cuts, the SD root rows, ...) share these, so the cut
+ * generator and the bilevel layer apply exactly the same tiny-coefficient
+ * cleanup.
  */
 
 #ifndef BEERS_BNB_CUT_SAFETY_H_

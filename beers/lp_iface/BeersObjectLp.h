@@ -6,8 +6,8 @@
 /**@file beers/lp_iface/BeersObjectLp.h
  * @brief An LP that is a solver object itself, with the per-solve recipe.
  *
- * The owner holds the Highs object (the MIP's LP relaxation holds it as a
- * member, as upstream does) or lets this class own one, and solves it
+ * The owner holds the Highs object (the MIP's LP relaxation, LpRelaxation,
+ * holds it as a member) or lets this class own one, and solves it
  * through this class, which carries what is done around each solve: the
  * request's option overrides and their restore, the callback for its work
  * stop, interrupt flag and an owner's callback chain, the deferred set-up
@@ -159,8 +159,8 @@ class BeersObjectLp {
   // run() instead of optimizeLp() as the solve entry.
   void setRunEntry(bool run) { run_entry_ = run; }
   bool runEntry() const { return run_entry_; }
-  // A HiGHS option set from outside: the simplex solver's retained states
-  // go first.
+  // An option of the solver object set from outside: the simplex solver's
+  // retained states go first.
   // infinite_bound is refused (kError): it stays at kLpInfiniteBound.
   HighsStatus setOption(const std::string& name, bool value);
   HighsStatus setOption(const std::string& name, HighsInt value);

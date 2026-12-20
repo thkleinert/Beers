@@ -50,9 +50,9 @@ namespace bnb {
 // pre-phase) or at a pause of the asynchronous tree with the workers parked;
 // complementarityRootProbe reads `check_wall` while the tree is empty.  Tree
 // worker tasks only read `rebuild_stalled`, through restartAllowed in the
-// stock restart vote of the barrier loop at -j >= 2.
+// huge-tree restart vote of the barrier loop at -j >= 2.
 struct PairRestartState {
-  // The stock root restart's fixing rate, in percent
+  // The root restart trigger's fixing rate, in percent
   // (percentageInactiveIntegers), applied to the pairs as well: the share of
   // the open pairs the cutoff check must find resolved, and the share of the
   // columns past whose tightening the check does not apply.
@@ -65,7 +65,7 @@ struct PairRestartState {
   // trigger of pair models with integer columns restarts past it when the
   // better incumbent's cutoff decides something (incumbentCutoffDecides,
   // bilevel_mixed_pair_restarts).
-  // Pair-free models keep stock behavior.  Never reset within a solve.
+  // Pair-free models never set it.  Never reset within a solve.
   // (rationale + measurements: docs/restart_policy.md)
   bool rebuild_stalled = false;
   // Incumbent-triggered restarts this solve, pure-pair and (under
