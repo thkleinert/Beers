@@ -1216,139 +1216,180 @@ round loop. Hence the Theorem, and with it the solver's usual guarantee,
 holds at every thread count.
 
 
-## Status for the paper
+## Proof status and assumptions
 
-For the solver:
-
-* **Proven, under the assumptions below:** every combination in the table
-  of representative dual bounds (penalty characterisation, composition
-  lemma, closed form as a downward operator, reachability as a seed that
-  survives C1.d); the capacity cut's own steps (i)-(iv) on the
-  gated-network class that `detect` accepts; and the capacity
-  cut composed with every presolve reduction of the classes (V) and (P)
-  and every tree-side restriction of the kinds listed in "Tree-side
-  restrictions" (Lemmas 1 and 2 and the Theorem), in both orders at a
-  restart and including the cut rows that a restart presolve transformed:
-  while the pruning limit is above the optimum, a point of some `Q(p)`
-  stays in an open node, so the solver ends with an incumbent within the
-  MIP gap tolerances (`mip_rel_gap`, `mip_abs_gap`) and the feasibility
-  tolerance of the bilevel optimum, its usual guarantee. On a model with
-  published capacity links, with lifting for probing off (fixed at -1),
-  the capacity-cut guard leaves only presolve reductions of these classes
-  and switches symmetry handling off on the main MIP; sub-MIPs act on the
-  main search only through their solutions.
-* **Proven under (A5), pair features:** with the pairs registered next to the
-  rows, every pair feature that runs on this class is valid for every
-  point of the system it reads, cutoff-based, or one of the representative
-  dual bounds of "Joint validity of the representative dual bounds"; per
-  feature in the table of "The pair features next to the capacity cut (#417)": the front-end rules C1.a-C1.e, C1.d, the
-  closed form and the reachability bound; the complementarity bound
-  tightening (C2, C3, the free-dual pass, the pair rules and row pins), the
-  prescan C6, the release and drop of resolved pairs and complementarity
-  probing in presolve; the lock-based fixing of untransformed primal
-  columns outside the pair rows; complementarity propagation, lambda probe
-  pins, the root probe and the pair-restart decisions, reduced-cost
-  tightening on pairs, the dual clean-up's prune, the branching-point
-  prune, pair branching, complementarity and bound-product cuts and their
-  globalization, conflicts, pair restarts and the primal heuristics; the
-  probe's reduced-cost caps, proof FBBT and improving-solution lower bound,
-  the global bounds from the open nodes and the upper-level presolve. This
-  is conditional on (A5): the table must list every feature that removes
-  points on this class.
-* **Switched off, not proven:** on this class, the existence-based HiGHS
-  presolve reductions at applications whose restriction involves a
+* **Proven, under (A1)-(A5):** every combination of representative dual
+  bounds the code builds ([the table](#the-combinations-the-code-builds));
+  the capacity bound's steps (i)-(iv) on the class `detect` accepts; and
+  the capacity cut composed with every presolve reduction of classes (V)
+  and (P), every tree-side restriction of the listed kinds (Lemmas 1 and 2
+  and the Theorem, in both orders at a restart and including cut rows a
+  restart presolve transformed), every pair feature that runs on this class
+  ([the inventory](#the-pair-features-next-to-the-capacity-cut)), and the
+  parallel tree at every thread count. While the pruning limit is above the
+  optimum a point of some `Q(p)` stays in an open node, so the solver ends
+  with an incumbent within the gap tolerances (`mip_rel_gap`,
+  `mip_abs_gap`) and the feasibility tolerance of the bilevel optimum, its
+  usual guarantee. Sub-MIPs act on the main search only through their
+  solutions.
+* **Switched off, not proven:** on models with published capacity links,
+  the existence-based presolve reductions whose restriction involves a
   dual-block column, the objective-based fixing of a dual-block or
-  transformed column, and symmetry handling (see "Which HiGHS presolve
-  reductions are safe"). The reason they are off rather than kept: the
-  proof does not cover them, and one of them, the implied equation of a
-  McCormick row, would contradict every capacity cut with `m < m_v` at
-  `y_v = 1`; whether Presolver can derive that equation on this model is
-  not decided. The cost is in "Cost of the guard" above.
-* **Switched off, not proven, pair features:** the C5
-  redundant-pair release (no composition argument: its map can change the
-  primal part of the kept optimum, see "The pair features next to the
-  capacity cut"), and the stock existence-based reductions after the
-  last pair is released (they were already behind the guard's ban). Cost
-  in "Cost of the C5 guard".
-* **Proven under (A1)-(A5), parallel tree:** at `-j >= 2`, the
-  asynchronous loop and the barrier loop: every channel through which
-  workers exchange state keeps every tracked point, because the argument
-  is universal in the tracked set `W` (no tree-side restriction chooses a
-  representative), every existence-based reduction runs on the main thread
-  with no worker running, and every limit a worker prunes against comes
-  from a point of `M` that the serial acceptance records or beats (see
-  "The parallel tree next to the capacity cut (#434)").
-* **Not covered, not switched off:** lifting for probing
-  (`mip_lifting_for_probing >= 0`; the setting is fixed at -1, so it
-  does not run). The guard does not disable it.
-* **Assumptions** (none re-proven here):
-  * (A1) exact arithmetic; HiGHS's tolerances are not modelled;
-  * (A2) HiGHS's presolve contract: each (V) reduction keeps every point of
-    the model it reads, and each (P) reduction keeps an optimal point;
-  * (A3) the single-rule certificates of C1.a-C1.e as stated in
-    `ll_presolve.h` and `ll_presolve_spec.md`;
-  * (A4) a restart presolve drops no constraint of the model rows when the
-    cut rows leave the matrix: the model after the restart, without its
-    cut rows, represents no point that the model before it excluded. This
-    is shown, for the guarded models, for the sites found by reading
-    Presolver that could let a cut row change or remove a model row: a cut
-    row
-    is never a substitution pivot or an added equation, because it never
-    becomes an equation (the implied-equation conversion is off under the
-    guard, and the parallel-row reduction skips a cut-row candidate, the
-    only other site found that gives a one-sided row a second side, the
-    complementarity-row pins aside, which need pairs); so
-    `equalityRowAddition`, `sparsify`, `removeDependentEquations` and the
-    doubleton and singleton substitutions never use one. A cut row may
-    tighten a model row (a parallel-row merge into a model-row candidate),
-    which only shrinks the model. Implied column bounds derived from a cut
-    row are not used to call a column implied free (`useImplBound`,
-    `Presolver::updateColImpliedBounds`), and explicit bounds derived from
-    it stay in the model. That no other Presolver rule lets a cut row
-    remove or loosen a model row is an assumption: the list rests on a
-    reading of Presolver, not on an audit of every rule;
-  * (A5) the list in "Tree-side restrictions" and the table of "The pair
-    features next to the capacity cut" are complete: they were
-    assembled from the main components and the code paths that write
-    bounds, cuts or prunes on pair models, not by tracing every call site
-    (the channels of the parallel tree are enumerated separately in "The
-    parallel tree next to the capacity cut (#434)", which also checks the
-    generic separators' reads of node-local row bounds);
-  * (A6) is folded into (A5): the pair features are classified
-    from their code paths, and the one existence-based pair rule without a
-    proof (C5) is switched off on this class; what remains assumed is that
-    that table is complete, which (A5) states.
+  transformed column, symmetry handling, the C5 redundant-pair release, and
+  the stock existence-based reductions after the last pair is released
+  ([the guard](#the-capacity-cut-guard)). They are off because the proof
+  does not cover them, and one of them, the implied equation of a
+  McCormick row, would contradict every capacity cut with `m < m_v`.
 
-## Evidence (temporary instruments, not committed)
+Assumptions, none re-proven here:
 
-* Harness: a dump of the follower LP after the bilevel presolve, the final
-  dual column box of the KKT model and the capacity links, checked with the
-  penalty characterisation at sampled leader points (`Z = phi(x)`, the
-  tightest admissible incumbent, for the capacity cut). Multiplying every finite
-  dual bound by 0.7 produces violations on 15 of the 20 census instances with
-  checkable points and on both synthetic instances tried, so the check bites.
-* Census on curated-espresso (155 instances, `-t 10 -j 1 -V`): two or more
-  representative sources fire on 18 models -- 7 exact-SD gated networks
-  (reachability + capacity + C1.d, plus the closed form on 4) and 11 pair
-  models (closed form + C1.d). Another 22 carry the closed form alone. Harness
-  at 30 leader points on these 18 plus 4 closed-form-only ones: 0 violations
-  on the 20 instances with checkable points (`neos-950242_50_50`: every
-  sampled point follower-infeasible; `s100_0_100`: no dump within the
-  limit). Switching each source off (`bilevel_sd_capacity_bounds`,
+* (A1) exact arithmetic; HiGHS's tolerances are not modelled.
+* (A2) HiGHS's presolve contract: each (V) reduction keeps every point of
+  the model it reads, and each (P) reduction keeps an optimal point.
+* (A3) the single-rule certificates of C1.a-C1.e as stated in
+  `ll_presolve.h` and [ll_presolve_spec.md](ll_presolve_spec.md).
+* (A4) a restart presolve drops no constraint of the model rows when the
+  cut rows leave the matrix: the model after the restart, without its cut
+  rows, represents no point the model before it excluded. Shown for the
+  guarded models at the sites a reading of Presolver finds: a cut row never
+  becomes an equation (the implied-equation conversion is off under the
+  guard, and the parallel-row reduction skips a cut-row candidate; the
+  complementarity-row pins never sit on a cut row), so
+  `equalityRowAddition`, `sparsify`, `removeDependentEquations` and the
+  doubleton and singleton substitutions never use one as a pivot; a cut row
+  may tighten a model row (a parallel-row merge into a model-row
+  candidate), which only shrinks the model; implied column bounds from a
+  cut row never make a column implied free (`useImplBound` in
+  `Presolver::updateColImpliedBounds`), and explicit bounds from it stay.
+  That no other rule lets a cut row remove or loosen a model row rests on
+  that reading, not on an audit of every rule.
+* (A5) the list of [tree-side restrictions](#tree-side-restrictions), the
+  [pair inventory](#the-pair-features-next-to-the-capacity-cut) and the
+  [channels of the parallel tree](#p1-the-channels) are complete: they were
+  assembled from the main components and the code paths that write bounds,
+  cuts or prunes, not by tracing every call site.
+
+## Controls, reports and tests
+
+### Controls
+
+Verdicts and reasons are in [solver_options.md](solver_options.md).
+
+| control | default | role here |
+|---|---|---|
+| `bilevel_sd_exact_row` | on | builds the exact strong-duality rows |
+| `bilevel_sd_capacity_bounds` | on | publishes the capacity links (needs `bilevel_sd_exact_row`); off: no links, no separator, no guard |
+| `bilevel_derived_dual_bounds` | on | the closed form, one source of the dual boxes |
+| `bilevel_ll_dominated_bounds` | on | C1.d, which runs next to the capacity bound |
+| `bilevel_strategy_value_cuts` | off | the shield-point minorants as root rows |
+| `bilevel_presolve_compl_redundancy` | on | C5; off under the guard whatever its value |
+| `BEERS_SD_CAPBOUND_DEBUG` | off | prints the refusal, the remap survival counts and each emission |
+| `BEERS_SD_CAPBOUND_MUT` | 1 | scales the emitted bound; below 1 deliberately unsound, testing only |
+| `BEERS_SDTEST_*` | unset | probes of `beers-test-sd-bound` |
+
+There is no option for the guard.
+
+### What the run reports
+
+- Default view, when the rows are built: `Detected implied-binary leader
+  with bounded follower duals: adding the exact strong-duality rows (N
+  linking vars, P products, complementarity kept)`, or `declared-binary`.
+- `-V`: `[sd-exact] not built: ...` with the reason (the first linking
+  column without an answer and which leg of the implied source refused, or
+  the follower row whose dual has no finite box);
+  `[sd-capbound-lazy] published N links (Lambda=L)`, or `[sd-capbound-lazy]
+  declined: leader objective has own (cu) terms, ...`;
+  `[sd-capbound-guard] on: ...` at the first setup; and, at `-j >= 2`, the
+  `[async-tree]` line with `capcuts-parallel` (capacity cuts added under
+  the parallel lock) and `capcuts-side-workers` (those added by a worker
+  other than worker 0).
+- The solving report's separator table has the row `SD capacity bound`
+  (cuts separated over all workers).
+- `BEERS_SD_CAPBOUND_DEBUG`: `[sd-capbound] REFUSED: ...`,
+  `[sd-capbound-remap] k/n links survive presolve (...)` and
+  `[sd-capbound-lazy] Z=... lambda=... -> N tightened McCormick rows`.
+
+### Tests
+
+| test | what it pins |
+|---|---|
+| `beers_unit_sd_bound_tree25`, `beers_unit_sd_bound_rndgraph25` (`TestSdBound.cpp`) | strong duality (primal = dual) and the validity of `M_v` at sampled leader points of the two vendored gated networks; the probes `BEERS_SDTEST_MCAP` (smallest uniform cap that still passes: how loose `W(R(v))` is), `BEERS_SDTEST_ZPAYOFF` (`sum_v 1/M_v` for the reachability against the capacity bound at a given `Z`), `BEERS_SDTEST_CAPBOUND` / `_CAPSCALE` (the capacity bound in its per-sample form, scalable for mutation) |
+| `beers_unit_gated_network_structure` | `detect`: one model per accepted structure, one per refusal condition |
+| `beers_unit_sd_bruteforce`, `_cont`, `_twobud` (`TestSdBruteForce.cpp`) | the rows never cut off the brute-forced optimum; the certificate fires on a continuous leader (no declared-type check) and on nested integer budgets. The instance is easy (the run solves it at 0 nodes without the rows), so this is a soundness guard, not evidence that the rows help |
+| `beers_unit_sd_cert_refusal_*` (`TestSdCertRefusal.cpp`) | one test per certificate leg ([above](#binarization-certificate-the-guards-and-their-counterexamples)) |
+| `beers_sd_exact_tree25`, `beers_sd_exact_rndgraph25` | end to end: the rows prove optimality within the limit, which the run without them does not |
+| `beers_synth_sdcover_*`, `beers_tree25_*_sd_exact_*`, `beers_K5050W12.KNP_*_sd_exact_*` | which binarity source and which dual box answers, the coverage counterexample, the option-off arms |
+| `beers_synth_gatebud_clean`, `_attract`, `_forced`, `_lb` | the idle-column conditions of `detect` |
+| `beers_synth_sdjoint`, `_capcuts`, `_capmut0.1` | every representative source fires on one model (optimum 0.5 by brute force); capacity cuts are separated; at a tenth of the bound the run proves the wrong optimum 1, so the case reaches the cut (on this instance only factors up to 0.2 bite: a too-small bound shows only when the cut removes the optimum before an incumbent holds it) |
+| `beers_sd_capacity_guard_tree25`, `_nolinks`; `beers_synth_sd_capguard_lplp_guard_on`, `_guard_off` | the guard is on exactly where links are published, and its effect on the presolved size |
+| `beers_synth_sd_capguard_lplp_c5_guarded`, `_c5_runs`; `beers_synth_sd_capguard_c5_miplp_guarded`, `_runs` | C5 is never called under the guard, also in a restart presolve where it would release a pair, and is called without the links |
+| `beers_sd_capbound_async_j2_rndgraph50_012_lplp`, `_miplp`, `_capoff` | at `-j 2` a worker other than the main thread separates capacity cuts with its own incumbent bound (the channel "capacity cuts in a worker"); the frontier gate opens in the deterministic serial pre-phase, so the asynchronous tree runs every time; the control requires both counts to be 0 |
+
+#### Why the SD-bound test instances are vendored
+
+`tree-25_1-3-3_001` and `rndgraph-25_1-3-3_002` are vendored (about 6 KB).
+Read from an external BOBILib checkout, these tests would vanish on a
+machine without it, and the only remaining coverage of the rows would be
+`beers_unit_sd_bruteforce`, an instance the solver closes at the root
+without them.
+
+## Evidence
+
+The validity panels behind the proofs; the instruments are not part of the
+code base.
+
+* **Harness.** A dump of the follower LP after the bilevel presolve, the
+  final dual column box and the capacity links, checked with the penalty
+  characterisation at sampled leader points (`Z = phi(x)` for the capacity
+  cut). Multiplying every finite dual bound by 0.7 produces violations on
+  15 of the 20 census instances with checkable points and on both synthetic
+  instances tried, so the check bites. On the 18 models of the curated
+  subset where two or more representative sources fire (7 exact-SD gated
+  networks with reachability, capacity and C1.d, 11 pair models with the
+  closed form and C1.d) and 4 closed-form-only ones, 30 leader points each:
+  0 violations. Switching each source off (`bilevel_sd_capacity_bounds`,
   `bilevel_ll_dominated_bounds`, `bilevel_sd_exact_row`,
-  `bilevel_derived_dual_bounds`; `-t 120 -j 1`) gives the same optimum
-  wherever two arms solve, and no arm's primal bound beats another arm's
-  proven dual bound.
-* Random synthetic instances: 300 gated networks (exact SD on 244, closed
-  form on 196, capacity cuts emitted on 115, all of them together on 57) and
-  300 knapsack interdictions with up to two closed-form rows per column and
-  C1.d pins: 600 of 600 optima equal the brute force, 0 harness violations.
-* The same generator with an idle budget column fixed at a positive value
-  (strategy-value cuts off, to separate the two defects), with `detect`
-  accepting such columns: 8 of 150 optima wrong with the capacity cut on,
-  all 8 right with `bilevel_sd_capacity_bounds=off` -- the single-source gap
-  of step (iv) above. With the idle-column conditions `detect` refuses these
-  structures and all 8 solve to the brute-force optimum.
-* `synth_sdjoint` (ctest `beers_synth_sdjoint`) is one of the 57 instances
-  where everything fires; its control arm halves the capacity bound and
-  moves the optimum from 0.5 to 0.667.
+  `bilevel_derived_dual_bounds`) gives the same optimum wherever two arms
+  solve, and no arm's primal bound beats another arm's dual bound.
+* **Brute force.** 300 generated gated networks (capacity cuts emitted on
+  115, every source together on 57, `synth_sdjoint` among them) and 300
+  knapsack interdictions with closed-form rows and C1.d pins: every optimum
+  equals the brute force, 0 harness violations. 700 small gated networks
+  in both relaxations with the pairs registered (591 with implied binarity
+  and capacity links), 300 more with every heuristic off, and 24 runs at
+  `-j 2`: every optimum equal. With `detect` accepting idle columns at a
+  positive value, 8 of 150 optima are wrong with the capacity cut on and
+  right with it off: the gap of step (iv) that the idle-column conditions
+  close.
+* **Mutation.** `BEERS_SD_CAPBOUND_MUT` bites at 0.7 and 0.5. At 0.5 the
+  brute-force panel returns a wrong optimum on 23 of 164 instances with
+  the heuristics on and on 10 of 164 with them off, so the heuristics do
+  not mask the cut, and the panel, not the single `_capmut0.1` control, is
+  the instrument with power.
+* **C5 next to the links.** Unguarded, C5 releases no pair on the
+  network-interdiction/inter-fire instances in either relaxation, restarts
+  included. On 1200 generated networks with a decoupled follower block
+  that gives C5 columns to release (2400 runs, 1422 with capacity links) it
+  releases a pair next to the links once (`synth_sd_capguard_c5`, in its
+  restart presolve), with no wrong optimum. The guard does not rest on this
+  panel.
+* **Parallel tree.** All network-interdiction/inter-fire instances in both
+  relaxations at `-j 4`, also with seeds 1-4 on the twelve largest trees
+  and with the frontier gate forced open by a build-local override (so the
+  asynchronous tree runs wherever the root does not close the tree): every
+  finished run reports the `-j 1` optimum.
+
+## Variants not kept
+
+- The capacity bound built eagerly into the static rows from a
+  hand-supplied incumbent: dominated by the lazy separator and unsafe when
+  `Z` undershoots
+  ([measured_negatives.md](measured_negatives.md#opt-in-paths-without-measured-value-third-set)).
+- A separate builder for the structural case without the pairs, two
+  McCormick rows per product, and coverage asked of the reachability bound
+  instead of implied binarity
+  ([measured_negatives.md](measured_negatives.md#exact-strong-duality-rows-forms-tried)).
+- The strategy-value cuts as a default
+  ([measured_negatives.md](measured_negatives.md#strategy-value-root-cuts-as-a-default)).
+- A form of C5 restricted to dual-block helpers and absorbers, which might
+  compose with the capacity cut: not worked out ([C5](#the-pair-features-next-to-the-capacity-cut)).
