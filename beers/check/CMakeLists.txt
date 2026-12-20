@@ -103,6 +103,9 @@ set(_beers_slow_tests
   # Every node relaxation through the seam on five instances.
   beers_node_relaxation_seam_correctness
   beers_policy_gate_anchor
+  # The dual simplex's fuzz mode: every answer of 2000 trials per seed
+  # (its check is the long run of generated LPs).
+  beers_unit_lp_dual_simplex_fuzz
   # Serial (RUN_SERIAL) wall-clock races.
   beers_node_padm_load_independent)
 foreach(_test IN LISTS _beers_slow_tests)

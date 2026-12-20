@@ -15,6 +15,9 @@
 //  cols      TestBeersLpDualSimplexColumnEdits.cpp
 //  instances TestBeersLpDualSimplexInstances.cpp
 //
+// The checkers part (TestBeersLpDualSimplexCheckers.cpp: the certificate
+// checks refuse corrupted answers, the part guard counts solver-object
+// solves) runs first, whatever the selection.
 // The checks are certificates (KKT, Farkas rays, unbounded rays,
 // Lagrangian bounds) and known statuses and optima; no part solves on a
 // solver object (checkSelfContainedPart asserts it per part).
@@ -39,6 +42,8 @@ int main(int argc, char** argv) {
   beers::lp::setVerifyCrossCheck(crossCheck);
   const char* parts = std::getenv("BEERS_TEST_LP_PARTS");
   const std::string sel = parts ? parts : "hand,random,cost,rows,cols,instances";
+  testCheckers();
+  checkSelfContainedPart("checkers");
   if (sel.find("hand") != std::string::npos) {
     testHand();
     testNoiseColumn();

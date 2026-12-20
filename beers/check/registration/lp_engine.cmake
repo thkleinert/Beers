@@ -55,7 +55,7 @@ beers_test_executable(beers-test-lp-dual-simplex TestBeersLpDualSimplex.cpp
   TestBeersLpDualSimplexSoundness.cpp TestBeersLpDualSimplexRandom.cpp
   TestBeersLpDualSimplexLimits.cpp TestBeersLpDualSimplexCostEdits.cpp
   TestBeersLpDualSimplexRowEvents.cpp TestBeersLpDualSimplexColumnEdits.cpp
-  TestBeersLpDualSimplexInstances.cpp
+  TestBeersLpDualSimplexInstances.cpp TestBeersLpDualSimplexCheckers.cpp
   DEFINITIONS
     BEERS_CHECK_LP_DUMP_DIR="${CMAKE_CURRENT_SOURCE_DIR}/lp_dumps"
     BEERS_CHECK_LP_DIR="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances"
@@ -78,6 +78,12 @@ beers_test(NAME beers_unit_lp_primal COMMAND beers-test-lp-primal
 beers_test(NAME beers_unit_lp_verify_cache COMMAND beers-test-lp-dual-simplex
   TIMEOUT 120 TIMING
   ENVIRONMENT "BEERS_TEST_LP_PARTS=hand,random,cost,rows;BEERS_TEST_LP_VERIFY_CROSSCHECK=1")
+# The fuzz mode of the random, row-event and column-edit parts: 2000 trials
+# of seeds 1..6 (random), the row-event and column-edit fuzz, every answer
+# checked by the certificates (about 30 s); in the slow tier.
+beers_test(NAME beers_unit_lp_dual_simplex_fuzz COMMAND beers-test-lp-dual-simplex
+  TIMEOUT 600
+  ENVIRONMENT "BEERS_TEST_LP_PARTS=random,rows,cols;BEERS_TEST_LP_FUZZ=1")
 # Engines on concurrent threads share no state (bitwise traces).
 beers_test_executable(beers-test-lp-threads TestBeersLpThreads.cpp THREADS)
 beers_test(NAME beers_unit_lp_threads COMMAND beers-test-lp-threads)
