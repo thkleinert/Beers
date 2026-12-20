@@ -74,6 +74,11 @@ Free-format MPS parsing, unrelated to bilevel except that large instances made i
   line. The time limit can be overrun by the time to read 1024 lines, which for the largest
   files seen so far is under a millisecond.
 - A character-membership table for whitespace scanning (`stringutil.cpp`).
+- A number is a whole word in the grammar of `util/ClassicLocale.h` (a decimal number with an
+  optional sign and exponent, the Fortran exponent letter `d`/`D`, `inf` and `infinity`); any
+  other word where the reader takes a number (`1,5`, `1.5abc`, `NaN`) is an error naming the
+  line, the section and the word.  The fixed-format MPS reader, the LP reader, the solution
+  file reader and the `.aux` parser read their numbers through the same grammar.
 
 ---
 
