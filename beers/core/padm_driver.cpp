@@ -575,7 +575,8 @@ namespace beers
             // apart, and on a model too large to complete a single ADM
             // iteration inside the cap the rescue rebuilds the whole PADM
             // instance and burns a second full cap for nothing.
-            // (measurements: docs/heuristics.md)
+            // (measurements: docs/measured_negatives.md, "Root heuristics:
+            // variants not kept")
             if (spec.rescue && padm_up->best_upper_bound() >= Real(1e40) &&
                 padm_up->status_code() ==
                   ::beers::padm_heuristic::StatusCode::
@@ -583,10 +584,12 @@ namespace beers
               {
                 // The failed attempt poisoned the instance (re-solving on it
                 // reproduces the stall or hits numerical trouble), so rebuild
-                // the problem outright; the rescue gets the FULL original
-                // cap, clamped against the remaining B&B budget.  On the
-                // persistent instance the rebuild also hands node-level PADM
-                // a clean instance.  (measured dead ends: docs/heuristics.md)
+                // the problem outright; in wall mode the serial rescue gets
+                // the FULL original cap, clamped against the remaining B&B
+                // budget.  On the persistent instance the rebuild also hands
+                // node-level PADM a clean instance.  (measured dead ends:
+                // docs/measured_negatives.md, "Root heuristics: variants not
+                // kept")
                 const Real elapsed = since(t0);
                 // A lane (clamp_every) has ONE tick budget: the rescue gets
                 // what the first attempt left of it, in ticks, so whether

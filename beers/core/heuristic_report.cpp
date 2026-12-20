@@ -114,7 +114,6 @@ namespace beers
         if (tag == "greedy-sepa")     return suffix("Completion", "sepa");
         if (tag == "round-cand")      return suffix("Polish", "");
         if (tag == "round-cand-alt")  return suffix("Polish", "alt");
-        if (tag == "round-node")      return suffix("Polish", "nodes");
         if (tag == "padm-root")       return suffix("PADM", "");
         if (tag == "padm-alt")        return suffix("PADM", "alt");
         if (tag == "padm-node")       return suffix("PADM", "nodes");
