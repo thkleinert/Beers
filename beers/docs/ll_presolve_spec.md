@@ -698,7 +698,7 @@ reach the *same* verdict, but only after the full scan (21.3s presolve in
 
 The reason is placement, not capability.  Without the prescan the verdict
 comes from the row infeasibility check inside `rowPresolve`
-(`Presolver.cpp`), reached only after `complementarityBoundTighten` has committed `lambda := 0` on a pair
+(`PresolveRowColReductions.cpp`), reached only after `complementarityBoundTighten` has committed `lambda := 0` on a pair
 whose primal residual is provably positive, and after that commit has
 propagated into some row's activity bounds.  `complementarityBoundTighten`
 runs inside `fastPresolveLoop`, i.e. **after** `initialRowAndColPresolve` —

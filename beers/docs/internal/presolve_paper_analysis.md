@@ -221,9 +221,10 @@ These are stated verbatim in §9.
 
 ### 4.0 "Doesn't HiGHS presolve already do this?" — the decisive question
 
-HiGHS's own presolve (`incl/highs_bilevel/highs/highs/presolve/Presolver.cpp`) **does** implement
-dominated columns (`dominatedColumns`), dual fixing (`dualFixing`), parallel
-rows/columns (`detectParallelRowsAndCols`), substitution and aggregation. So the question is
+HiGHS's own presolve (`beers/presolve/`) **does** implement
+dominated columns (`dominatedColumns`, `PresolveDominatedCols.cpp`), dual fixing (`dualFixing`,
+`PresolveDualFixing.cpp`), parallel rows/columns (`detectParallelRowsAndCols`,
+`PresolveParallelRowsAndCols.cpp`), substitution and aggregation (`PresolveAggregator.cpp`). So the question is
 sharp and correct. The answer is **no for two of these techniques and mostly-yes for one**, and the
 fork's source shows exactly why:
 
