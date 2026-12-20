@@ -394,7 +394,7 @@ contract change.
 | set / replace (4) | `setSolution`, `readSolution` (export all), `setBasis`, `getIterate` (drop the basis) | as listed |
 | skeleton entry (1) | `calledOptimizeModel` (also `run`, `presolve`, `postsolve`, which touch the parts only through it) | export all |
 | return checks (2) | `forceHighsSolutionBasisSize` (leaves pending parts alone), `returnFromHighs` (exports the basis before its debug consistency check; everything before `clear()`) | as listed |
-| inside an entry (12) | `runPresolve`, `completeSolutionFromDiscreteAssignment`, `basisForSolution`, `callSolveLp`, `callSolveQp`, `callSolveMip`, `callRunPostsolve`, `returnFromOptimizeModel`, `reportSolvedLpQpStats`, `callLpKktCheck`, `restoreInfCost`, `userScaleSolution` | none: their entry exported everything |
+| inside an entry (11) | `runPresolve`, `completeSolutionFromDiscreteAssignment`, `basisForSolution`, `callSolveLp`, `callSolveMip`, `callRunPostsolve`, `returnFromOptimizeModel`, `reportSolvedLpQpStats`, `callLpKktCheck`, `restoreInfCost`, `userScaleSolution` | none: their entry exported everything |
 | through a hooked caller (4) | `setNonbasicStatusInterface` (bound edits), `appendNonbasicColsToBasisInterface`, `appendBasicRowsToBasisInterface` (adds), `releaseMemory` (`clearModel` drops first) | none |
 | flags only (2) | `invalidateSolution`, `invalidateBasis` | none |
 
@@ -738,14 +738,17 @@ option set of its process to `highs` through
 `beers::set_simplex_solver_process_default`. The same unit
 tests run against the engine with `unit_tests --simplex-solver beers-lp`
 (ctest `beers_lp_conformance_highs_suite`, label `beers_lp_conformance`):
-of the 253 cases of `unit_tests`, 245 conform (the 15 ray cases: 12). The
+of the 253 cases of `unit_tests` (the count a CI run reports), the 245
+that the registration does not exclude by name
+(`beers/check/registration/upstream_suite.cmake`) conform (the 15 ray
+cases: 12). The
 project's own Catch cases (the object-LP cases, the engine's services and
 implementation-neutral forms, `[beers_simplex_services]`,
-`[beers_simplex_neutral]`) are the 100 cases of `beers-unit-tests`
+`[beers_simplex_neutral]`) are the 111 cases of `beers-unit-tests`
 (`beers/check/`), whose runner `beers/check/BeersTestMain.cpp` pins the
 simplex solver the same way; ctest `beers_unit_tests` runs them under
-`highs`, `beers_unit_tests_beers_lp` (label `beers_lp_conformance`) 98 of
-them under the engine. The 10 left out of the two engine runs assert what
+`highs`, `beers_unit_tests_beers_lp` (label `beers_lp_conformance`) 109 of
+them under the engine (all but the two `[highs_simplex_resolve]` cases). The 10 left out of the two engine runs assert what
 only the built-in does, each with the assertion that fails under the
 engine:
 

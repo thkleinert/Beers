@@ -71,7 +71,7 @@ option the two tests are not registered.
   breaks the interdiction budget row on this side's root vertex); the PADM
   clamp tests bound the last step by the largest callback step as well as
   the mean, since per-iteration work is lumpier than the tuned kernels'.
-  The auto face selector does not turn on on any shipped instance here, so
+  The auto face selector does not turn on on any instance of the test set here, so
   there is no policy-gate case for it.
 
 ## Start tags without a HighsBasis payload
