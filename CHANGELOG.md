@@ -121,18 +121,26 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   in both MPS readers, and `inf`, `infinity` and a number beyond the
   range of double (`1e999`) read only in RHS, RANGES and BOUNDS: as a
   cost, matrix or quadratic coefficient they are errors in the MPS and
-  LP readers.  The fixed-format reader also refuses a value glued to the
-  next field, an empty value field and text after field 4 without a name
-  in field 5 (old card-image sequence numbers in columns 73-80), and
-  reads a value that reaches column 40 as the line's one value.  In LP
+  LP readers.  The objective row's right-hand side (the objective constant) must be
+  finite.  The fixed-format reader also refuses a value glued to the
+  next field, a missing value (except for FR, MI, PL and BV bounds, where
+  it read as 0 before), text between the fields (a value starting one or
+  two columns early lost its first characters), a tab, a line longer than
+  127 characters and text after field 4 without a name in field 5 (old
+  card-image sequence numbers in columns 73-80); it reads a value that
+  reaches column 40 as the line's one value and skips a blank line, on
+  which it looped before.  In LP
   files a number directly followed by a period or a comma (`1.5.2`,
   `1,5`) is an error, `nan` and a name that starts with `inf` or `nan`
   are names, and `0x10` is 0 times `x10`; in `.aux` files `inf`, `nan`
   and `0x10`; in solution files any malformed value, count or index.
   Double option text is a whole number: `12e`, `e12`, `1.5.2`, `1,5` and
-  `nan` are refused (scientific notation and `inf` stay valid); an empty
-  or sign-only integer option value and a malformed or `nan` double flag
-  value on the command line (`--memory-limit 0x10`) are refused.
+  `nan` are refused (scientific notation and `inf` stay valid); integer
+  option text and integer flags (`-t`, `-j`, `--seed`) are digits with an
+  optional sign in the integer range (`random_seed=4294967296` wrapped to
+  0 before; `3.0`, `1e3`, empty or sign-only values are refused); a
+  malformed or `nan` double flag value (`--memory-limit 0x10`) is
+  refused.
 - Code comments on the LP route's declines, the presolve pair release and the
   probe route outcomes say that a declined request is returned unanswered and
   name the functions that release resolved pairs.

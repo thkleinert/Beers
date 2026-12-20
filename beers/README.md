@@ -399,7 +399,7 @@ and `ctest -L beers_timing` select by them.
   Both are documented in `solver_options.md`. A program sets the options with
   `setOptionValue(name, value)` on `Solver::Options` (the class `BeersOptions`; section "The options object") or the C
   API's `beers_set_option`; a number given as text takes a decimal point whatever the
-  program's locale and is a whole number (`1e-6`, `inf`; `12e` and `1.5.2` are refused). An unknown option name stops the run with an error, for a program
+  program's locale and is a whole number (`1e-6`, `inf`; `12e` and `1.5.2` are refused; an integer is digits with an optional sign in the integer range). An unknown option name stops the run with an error, for a program
   too (the options remember a refused setting and the solve names it), and so does a
   `BEERS_*` environment variable the solver does not read (a misspelled or retired name) or
   a value its kind does not accept.

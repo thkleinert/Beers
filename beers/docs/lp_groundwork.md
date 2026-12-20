@@ -79,12 +79,15 @@ Free-format MPS parsing, unrelated to bilevel except that large instances made i
   other word where the reader takes a number (`1,5`, `1.5abc`, `NaN`) is an error naming the
   line, the section and the word.  A cost, matrix or quadratic coefficient is finite: `inf`
   and a number beyond the range of double are refused there and are numbers of the
-  right-hand side, the ranges and the bounds only.  A word the reader does not read (the
-  entry of an undefined row, the value field of an MI, PL, FR or BV bound) is not checked;
-  the reader warns about the ignored entries.  The fixed-format MPS reader, the LP reader,
+  right-hand side, the ranges and the bounds only; the objective row's right-hand side is
+  the objective constant and must be finite.  The free reader does not check a word it
+  does not read (the entry of an undefined row, the value field of an MI, PL, FR or BV
+  bound) and warns about the ignored entries.  The fixed-format MPS reader, the LP reader,
   the solution file reader and the `.aux` parser read their numbers through the same
-  grammar; the fixed reader takes a value that reaches the column of field 5 as the line's
-  one value.
+  grammar.  The fixed reader takes a value that reaches the column of field 5 as the line's
+  one value, checks every value field it finds, needs a value in field 4 except for an FR,
+  MI, PL or BV bound, refuses text in the columns between the fields (13-14, 23-24, 48-49),
+  a tab and a line longer than 127 characters, and skips blank lines.
 
 ---
 
