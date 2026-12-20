@@ -23,10 +23,10 @@ reaches the engine). A solve that a route declines comes back unanswered
 a solve that the engine declines inside the object's own solve
 (`BeersSimplex`); no other solver re-solves either.
 
-> **Internal relaxation.** `mip-lp` (`-r mip-lp`) here is internal and experimental: since
-> 2026-11-26 (issue #105) it runs only with `BEERS_ALLOW_MIP_LP=1`
-> ([solver_options.md](solver_options.md#diagnostics-and-internal-transport)). The
-> runs of it recorded in this file predate the switch; to repeat one, set it.
+> **Internal relaxation.** `mip-lp` (`-r mip-lp`) here is internal and experimental: it
+> runs only with `BEERS_ALLOW_MIP_LP=1`
+> ([solver_options.md](solver_options.md#diagnostics-and-internal-transport)); to repeat
+> a run of it recorded in this file, set it.
 
 ## 1. Result contract
 
@@ -159,9 +159,8 @@ classes in native-tick units; it is the figure the adapter charges to the
 effort clock (`beers_lp.md`, section 4.8). Flip solves, the `kOther`
 class (fresh primal / dual values, weight checks, shift removal, cost
 edits, tableau queries) and solves inside a `WorkPause` (basis installs)
-are counted but not part of it. The tick-clock follow-up (2026-11-15)
-measured what charging them would
-do on the λ-cleanup lane (10 cells): flips and `kOther` add 0.17-0.36 of
+are counted but not part of it. What charging them would do, measured on
+the λ-cleanup lane (10 cells): flips and `kOther` add 0.17-0.36 of
 the charge in units (0.83 on nursesched-medium, plus 0.72 in installs) and
 take 6-14 % of the lane's wall (33 % with installs on nursesched-medium),
 while the charged classes take 20-41 % and the uncounted rest (PRICE,
@@ -715,7 +714,7 @@ M = sum_j max(z_j l_j, z_j u_j) over all variables (an infinite side with
 z_j != 0 means no claim). Infeasible iff
 M + tolP (sum |z_j| + sum |ybar_i|) < 0 with compensated summation and a
 rigorous rounding margin, i.e. infeasible with every bound relaxed by tolP
-(certified). Otherwise (node LPs, since 2026-11-15), after the artificial bounds are
+(certified). Otherwise (node LPs), after the artificial bounds are
 released and a fresh factor retried, the claim needs the leaving variable's
 violation and the gap -M both above the tolerance the row was selected
 with (tolP in the variable's original units), absolute, and the rounding
@@ -805,7 +804,7 @@ stored at checkpoint time (`Checkpoint::heldBytes`). The tally is const: the
 epoch sleep of section 11 (`Engine::sleepRetiredEpochs`, `SleepStats`)
 runs on each state just before the tally counts it, in the same walk, so an
 epoch's resident bytes are read after its sleep as when all sleeps ran
-first (2026-11-15: one walk over the kept states instead of two). An incremental
+first (one walk over the kept states instead of two). An incremental
 tally can keep a snapshot's figures without walking it: `SnapshotPart`
 (`Engine::snapshotPart`: own bytes, checkpoint and its holder count and
 bytes, the epoch it pins, its row set) holds until a call on the snapshot
@@ -828,7 +827,7 @@ Engine (`beers/lp/`, no native-solver names):
 | `Config.{h,cpp}` | `Config`: every `DualSimplex` setting with its default; `Config::defaults()` parses the `BEERS_LP_*` environment once per process, each engine copies it (`DualSimplex::config()`) |
 | `Env.{h,cpp}` | the process-wide snapshot of the `BEERS_LP_*` variables |
 | `PrimalPhase1.cpp` | primal phase 1 and the `Method::kPrimal` entry from a primal infeasible state (section 7.1; `DualSimplex` members) |
-| `DualSimplex.{h,cpp}` | the dual simplex (sections 6-10): `iterate()` runs a pass as `passChecks`, `chooseRow` (CHUZR), `optimalityExit`, `prepareRow` (BTRAN, PRICE), `tieLadder`, `chooseColumn` (CHUZC), `ftranColumn`, `prepareUpdate`, `flipBounds` (BFRT), `updateIterate`, `changeBasis`, `checkStall` (forced inline into `iterate()`, `BEERS_LP_LOOP_STEP`: out of line they cost 0.6-0.9 % of a run, 2026-11-13); `DualSimplex.cpp` holds the loop with the steps, CHUZR and PRICE, the shifts the loop makes, the entry perturbation and `finish`; `Counters` with enum-indexed arrays |
+| `DualSimplex.{h,cpp}` | the dual simplex (sections 6-10): `iterate()` runs a pass as `passChecks`, `chooseRow` (CHUZR), `optimalityExit`, `prepareRow` (BTRAN, PRICE), `tieLadder`, `chooseColumn` (CHUZC), `ftranColumn`, `prepareUpdate`, `flipBounds` (BFRT), `updateIterate`, `changeBasis`, `checkStall` (forced inline into `iterate()`, `BEERS_LP_LOOP_STEP`: out of line they cost 0.6-0.9 % of a run); `DualSimplex.cpp` holds the loop with the steps, CHUZR and PRICE, the shifts the loop makes, the entry perturbation and `finish`; `Counters` with enum-indexed arrays |
 | `DualSimplexModel.cpp`, `DualSimplexBasis.cpp`, `DualSimplexShifts.cpp`, `DualSimplexVerify.cpp`, `DualSimplexRecovery.cpp`, `DualSimplexCheckpoint.cpp`, `DualSimplexBound.cpp`, `DualSimplexCertificates.cpp`, `DualSimplexExports.cpp` | `DualSimplex` members by concern: load, sizing, row events and layout; refactor, fresh values, DSE weights, dual infeasibility repair, basis install and bound edits; unboxed shifts, dual phase 1 and shift removal; Optimal verification and the exit scan; solve entry points, the recovery chain and the crash; checkpoints and activation; the Lagrangian bound and the cutoff; Farkas, tolerance and ray certificates; exports and basis queries |
 | `PrimalPhase2.cpp` | primal clean-up, cost edits and primal phase 2 (sections 7, 7.1; `DualSimplex` members): `primalPhase2()` as `primalChecks`, `primalPrice`, `primalRatio`, `primalFlipOrRay`, `primalPivotRow`, `primalUpdate`, `primalEndIteration`, `primalExit` |
 | `DualSimplexInternal.h` | the helpers the `DualSimplex` units share (not installed) |
@@ -843,10 +842,10 @@ Engine (`beers/lp/`, no native-solver names):
 Build: the loop steps of `iterate()` are declared `BEERS_LP_LOOP_STEP`
 (`inline __attribute__((always_inline))`, `__forceinline` on MSVC) in
 `DualSimplex.h` and defined only in `DualSimplex.cpp`, so `iterate()`
-compiles to one function as before the split; the shared library is linked
+compiles to one function; the shared library is linked
 with `-Bsymbolic-functions` on Linux so the engine's cross-unit calls are
 direct. Both change the call path only (bitwise); together B&B 0.991
-against the out-of-line form (2026-11-13). The `primalPhase2()` and
+against the out-of-line form. The `primalPhase2()` and
 `MinorBuilder::run` steps stay out of line: they measured no cost.
 
 Route units (`beers/lp_iface/`, private to `BeersLpRoutes`, the routes

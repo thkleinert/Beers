@@ -10,12 +10,6 @@ bilevel/MIP functionality. [untuned_lp_side.md](untuned_lp_side.md) lists every 
 changes and the agreement check against pristine 1.15.1; it is the file to read when auditing
 the LP solver for divergence from upstream. This note covers the pieces around it.
 
-The fork's former simplex tuning (the node re-solve fast lane `optimizeLpNodeResolve`,
-carried density estimates and DSE weights, partitioned row-matrix reuse, fresh-dual reuse,
-frozen random vectors with their adaptive guard, and the dual phase 2 proof-noise and
-same-state objective-bound rules) was removed. Its narratives remain in the `node_lp_*.md`
-notes, which are records of removed code, and in git history.
-
 ---
 
 ## 1. Work counters
@@ -32,7 +26,7 @@ notes, which are records of removed code, and in git history.
 
 `HSimplexNla::debugCheckData` deep-copies the LP (`O(nnz)`) and compares the whole matrix
 against the factor's copy. It is called from every `HEkk::solve()`, which for a MIP means
-every node re-solve, so it now returns immediately below `kHighsDebugLevelCheap`. In
+every node re-solve, so it returns immediately below `kHighsDebugLevelCheap`. In
 pristine 1.15.1 a failed check makes `HEkk::solve` return an error; at the default debug
 level 0 the gate skips that exit too
 ([untuned_lp_side.md](untuned_lp_side.md)).
@@ -42,9 +36,8 @@ level 0 the gate skips that exit too
 The complementarity separators add and retract cuts far more dynamically than upstream
 separators do, which exposed lifetime gaps:
 
-- **Node-local cuts — REMOVED.** `addLocalCut` / `removeLocalCutsAfter` installed cuts owned by
-  a subtree and unwound them on backtrack; the mechanism was deleted after measuring parity with
-  it switched off.
+- **No node-local cuts.** The relaxation holds no cuts owned by a subtree and unwound on
+  backtrack: such a mechanism measured at parity with it switched off.
 - **Deferred retraction** (`HighsCutPool`). A separator may retract a cut that is still in the
   LP. An in-LP cut has age `-1` and is never selected, so marking it takes it out of
   circulation immediately; the actual deletion is deferred to `lpCutRemoved` or
@@ -56,7 +49,7 @@ separators do, which exposed lifetime gaps:
 
 ## 4. Build-level: `-fno-semantic-interposition`
 
-**`beers/CMakeLists.txt`**, applied to the `highs` target under GCC/Clang on Unix.
+**`beers/CMakeLists.txt`**, applied to the `libbeers` target under GCC/Clang on Unix other than macOS.
 
 Shared `libbeers` defaults to semantic interposition on GCC, which forces calls to exported
 functions through the PLT and blocks inlining and optimizing them — LTO respects it too. The
@@ -65,7 +58,7 @@ translation units), so allowing intra-library inlining is the right-shaped win.
 
 This is **FP-safe**: it enables inlining, not fast-math, and produces no FMA contraction
 without `-march`, so results are **bit-identical** — unlike `-march=native`. Measured on the
-434-instance set (300 s, one thread, 2026-11-19): building without it costs 2.0 % of total time
+434-instance set (300 s, one thread): building without it costs 2.0 % of total time
 at default settings and 2.5 % under the literature preset, and every instance solved in both
 builds has the same node and LP iteration counts. Clang accepts it as a no-op.
 

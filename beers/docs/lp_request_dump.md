@@ -67,10 +67,7 @@ occurrence= serial= cols= rows= nnz= basis=`.
 it, [simplex_interface.md](simplex_interface.md#lps-on-their-solver-objects)):
 an LP with the engine's routes is one too (the routes sit behind its
 solver object and see every request, routed or not, inside the object's
-`resolve`), so a request is dumped once. (Until 2026-11-25 a composite LP
-backend held the routes and only the outermost LP dumped; until
-2026-11-26 the LPs other than the relaxation went through the LP
-interface's HiGHS adapter, whose `solve()` called the hook.) The hook
+`resolve`), so a request is dumped once. The hook
 (`lpRequestDumpBefore` / `lpRequestDumpAfter` taking the `BeersObjectLp`)
 reads the solver object (model, basis, options), the object LP's entry
 and its clock. It reads the basis without changing what the object or its
@@ -80,18 +77,14 @@ as handed out), so a dumping run solves as a plain one; the object's own
 basis is dumped without its tag. Before the solve the hook writes the
 request part; after it, it appends the outcome.
 
-**Since 2026-11-26** this holds for every LP, not only the relaxation.
-Until then the dump of an LP behind the adapter read its basis through the
-adapter's `getBasis`, which read the basis tag and with it could mark a
-retained state as handed out, so turning the dump on could change a later
-basis install of that LP; and its basis block was the adapter's view. Now
-every dump is written by the same entry: the basis block holds the
-statuses as the object or its simplex solver holds them, without a payload
-or tag (the block never stored one), and a dump-on run solves exactly as a
-dump-off run. The file format (version 1) is unchanged: `beers-lp-replay`
-reads dumps written before and after the change alike. Only the free-text
-provenance string names its field `source=` (was `backend=`), and the
-replay's `LPREPLAY_DUMP` line prints `source=` likewise.
+This holds for every LP: every dump is written by the same entry, the
+basis block holds the statuses as the object or its simplex solver holds
+them, without a payload or tag, and a dump-on run solves exactly as a
+dump-off run. Reading the basis through `getBasis` would read the basis
+tag, could mark a retained state as handed out and so change a later basis
+install of that LP; the hook does not read it that way. The file
+format is version 1; its free-text provenance string names the field
+`source=`, and the replay's `LPREPLAY_DUMP` line prints `source=` likewise.
 
 Unset, the hook costs one load and branch per solve (a function-local
 static); the root marker costs the same per `run()`. Nothing else changes:
@@ -286,7 +279,7 @@ node-route solve continues from engine state that is not part of a request
 kept state of another node; `--sequence` replays a run's dumps of one LP in
 order and continues the previous replayed state wherever the in-solver
 answer was a warm engine solve, which reproduces the continuations but not
-the restores (measured on three check instances, 2026-11-20: 150 of 367,
+the restores (measured on three check instances: 150 of 367,
 19 of 28 and 224 of 680 warm tree solves exact). Other dumps report
 `comparable=0` with the reason.
 

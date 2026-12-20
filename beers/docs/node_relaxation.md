@@ -147,8 +147,7 @@ implementation the search stays correct through these rules:
   `DualReductionContext` and the one in `ConflictContext` are the same value. The one
   exception lowers it: when the evaluation itself installs an incumbent (an accepted leaf),
   every later read of that evaluation sees the new limit. In the asynchronous parallel tree,
-  an incumbent another worker publishes during the evaluation reaches the next one (issue
-  #155); a limit looser than the newest only prunes less. So a relaxation whose bound is its
+  an incumbent another worker publishes during the evaluation reaches the next one; a limit looser than the newest only prunes less. So a relaxation whose bound is its
   own objective never gets dual reductions past the limit.
 - **Proof scope.** `boundConflict` and `infeasibilityConflict` may add only globally valid
   cuts and conflicts. A proof over rows that depend on node-local bounds must not enter a
@@ -354,8 +353,8 @@ its own fresh LP. Only then does the search run the rules of section 3 for you.
 
 ## 8. Tests
 
-> **Internal relaxation.** `mip-lp` (`-r mip-lp`) here is internal and experimental: since
-> 2026-11-26 (issue #105) it runs only with `BEERS_ALLOW_MIP_LP=1`
+> **Internal relaxation.** `mip-lp` (`-r mip-lp`) here is internal and experimental: it
+> runs only with `BEERS_ALLOW_MIP_LP=1`
 > ([solver_options.md](solver_options.md#diagnostics-and-internal-transport)). The
 > seam's mip-lp children set it themselves.
 
@@ -378,7 +377,7 @@ changed lists left set after a solve):
 - **restart**: the same two handicap sets through tree restarts give the default's optimum,
   the factory runs only from a solved root, instances come from at least two root
   generations, and none is called after its generation ended;
-- **restart_parallel** (issue #82): all handicaps at two threads on K5050W12.KNP under
+- **restart_parallel**: all handicaps at two threads on K5050W12.KNP under
   `-r mip-lp`, where the asynchronous tree restarts: a fanned-out asynchronous tree ends in
   a restart (`[async-tree] ... restart`), clones made after a restart (any restart, a root
   restart included: a tree after it fanned out through the seam again), the restart case's

@@ -2,7 +2,7 @@
 
 The in-tree HiGHS LP solver (`simplex/`, `lp_data/` and `util/` of `third_party/highs/highs/`,
 with the forked `Highs.h`, `Highs.cpp`, `HighsInterface.cpp`, `HighsLp.h` and `BeersOptions.{h,cpp}` of `beers/lp_data/`) is pristine HiGHS 1.15.1 (`04024d701f`) plus exactly the
-fork code below. It carries none of the fork's former simplex tuning. Every
+fork code below. It carries no simplex tuning. Every
 LP of the solver is a solver object of its own, solved through the
 per-solve recipe `BeersObjectLp`; the
 LPs that carry routed hints are by default answered in part by Beers LP, the
@@ -28,8 +28,8 @@ the same LP without it, a cost edit, an appended cut, a re-installed basis,
 a primal-simplex solve, a row deletion, a cold re-solve) against the
 in-tree HiGHS and against pristine 1.15.1, over 27 LPs and LP relaxations
 of `third_party/highs/check/instances`, and requires identical output lines: status,
-objective to 17 digits, iterations, basis and value hashes. The tuned fork
-failed it (control). The driver sets no time limit, so the time-limit fix
+objective to 17 digits, iterations, basis and value hashes. A tuned build
+of the simplex fails it (control). The driver sets no time limit, so the time-limit fix
 cannot act in it. The pristine side is a test fixture only: CMake
 `BEERS_PRISTINE_LP_REFERENCE=ON` fetches the 1.15.1 archive by its SHA-256
 (or reads `BEERS_PRISTINE_LP_REFERENCE_ARCHIVE`) and builds it as a separate
@@ -57,12 +57,12 @@ option the two tests are not registered.
   (`beers/CMakeLists.txt`, `libbeers` target, Unix, GCC or Clang).
   It is a setting of the library build as a whole and names no HiGHS source
   file. Building without it costs 2.0 % of total time at default settings
-  and 2.5 % under the literature preset (434 instances, 300 s, one thread,
-  2026-11-19; identical trees). The loop alignment the fork once set on
-  `util/HighsSparseMatrix.cpp` (`-falign-loops=32`) is removed: it tuned
-  the code layout of one HiGHS source file. Its removal changed total time
-  by 0.5 % and 0.3 % on the same set, inside the run-to-run noise, and no
-  tree. With the node-LP engine the library link also carries
+  and 2.5 % under the literature preset (434 instances, 300 s, one thread;
+  identical trees). The build sets no loop alignment on
+  `util/HighsSparseMatrix.cpp`: `-falign-loops=32` there would tune the
+  code layout of one HiGHS source file, and its effect on total time is
+  0.5 % and 0.3 % on the same set, inside the run-to-run noise, with no
+  tree changed. With the node-LP engine the library link also carries
   `-Bsymbolic-functions` (Linux, GCC or Clang): it binds the library's own
   function calls locally for the engine's cross-unit calls and changes no
   arithmetic ([beers_lp_design.md](beers_lp_design.md)).
@@ -71,17 +71,16 @@ option the two tests are not registered.
   breaks the interdiction budget row on this side's root vertex); the PADM
   clamp tests bound the last step by the largest callback step as well as
   the mean, since per-iteration work is lumpier than the tuned kernels'.
-  The auto face selector does not turn on on any shipped instance here, so
+  The auto face selector does not turn on on any instance of the test set here, so
   there is no policy-gate case for it.
 
 ## Start tags without a HighsBasis payload
 
-The tuned `HighsBasis` carried the engine's checkpoint tags in its DSE
-slots, both in the MIP's `HighsBasis` store and across the standard
-backend's own basis (abandon hands the engine basis to the standard
-backend; a later `getBasis` returns it). Here `HighsBasis` has no payload,
-so the engine's routes (then the composite `BeersLpBackend`, now
-`BeersLpRoutes`) keep the tag themselves (`rememberHanded` /
+`HighsBasis` has no payload slot for the engine's checkpoint tags, neither
+in the MIP's `HighsBasis` store nor across the standard backend's own basis
+(abandon hands the engine basis to the standard backend; a later
+`getBasis` returns it). So the engine's routes (`BeersLpRoutes`) keep the
+tag themselves (`rememberHanded` /
 `restampHanded`): it remembers the statuses and tag of the last tagged basis
 it handed to the standard backend and stamps the tag back on what
 `getBasis` returns while the standard basis still has exactly those
@@ -90,7 +89,7 @@ MIP's `HighsBasis` store (`firstrootbasis` and the other `HighsBasis`
 copies) is still lost there, and those restores go by status hash. A
 standard backend that keeps payloads returns its own and is left alone.
 
-## Calibrations fitted on the former tuned trajectories
+## Calibrations fitted on tuned trajectories
 
 These constants were fitted while the simplex was tuned and are kept as
 they are; a refit is a measured change of its own.
@@ -98,7 +97,6 @@ they are; a refit is a measured change of its own.
 | constant | value | read at | fitted on |
 |---|---|---|---|
 | `kBeersLpTickScale` | 0.59 | `lp_iface/BeersLpEditLog.h`, `BeersLpRoute.cpp` `chargeEffort` | native wall per tick |
-| `kBeersLpTickCap`, `kBeersLpTickCapMinIterations` | see header | `BeersLpEditLog.h`, `BeersLpRoute.cpp` `chargeEffort` (cap against the backend's observed native ticks per iteration) | tuned native ticks per iteration |
 | cleanup-lane charge (`WorkMeter`, unscaled) | -- | `BeersLpCleanupLane.cpp` | tuned native ticks per wall second on the median cleanup tree |
 | `kAuxTicksPerScanEntry`, `kAuxTicksPerPresolveWork`, `kAuxTicksPerPostsolveWork`, `kAuxTicksPerLoadEntry`, `kAuxTicksPerLoadCall` | 0.36, 39, 0.85, 15, 980 | `BeersObjectLp.h` (`effort`, `noteLoad`) | tuned ticks the auxiliary LPs book per wall second |
 | PADM policy weights (`kBuildTicksPerPolicyTick`, `kPolicyTicksPerScanEntry`, `kPolicyTicksPerPresolveWork`, `kPolicyTicksPerPostsolveWork`) | 64, 0.25, 26, 0.73 | `beers/lp_iface/BeersObjectLp.h` (`blockWorkOf`) | tuned PADM block-solve wall |
