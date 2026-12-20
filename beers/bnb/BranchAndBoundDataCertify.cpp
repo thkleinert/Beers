@@ -459,9 +459,10 @@ bool BranchAndBoundData::runCertificationRepair(HighsSolution& solution,
   if (repair && repair->lastResult().primal_status ==
                     LpSolutionStatus::kFeasible &&
       !(lpValuesFinite(repair->colValues()) &&
-        lpValuesFinite(repair->colDuals()) &&
         lpValuesFinite(repair->rowValues()) &&
-        lpValuesFinite(repair->rowDuals()))) {
+        (!repair->highs().dualValuesValid() ||
+         (lpValuesFinite(repair->colDuals()) &&
+          lpValuesFinite(repair->rowDuals()))))) {
     lpRouteTallyNonFiniteAnswer();
     return false;
   }
