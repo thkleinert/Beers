@@ -30,7 +30,7 @@ class Highs;
 class HighsLpSolverObject;
 class HighsLp;
 class HighsInfo;
-class HighsOptions;
+class BeersOptions;
 class HighsTimer;
 struct HighsBasis;
 struct HighsCallback;
@@ -220,7 +220,7 @@ struct BeersSimplexClass {
 struct BeersSimplexObject {
   Highs& highs;
   const HighsLp& lp;
-  const HighsOptions& options;
+  const BeersOptions& options;
   HighsModelStatus& model_status;
   HighsSolution& solution;
   HighsBasis& basis;
@@ -250,7 +250,7 @@ enum BeersSimplexPart : uint8_t {
 struct BeersSimplexResolveState {
   Highs& highs;
   HighsLp& lp;
-  const HighsOptions& options;
+  const BeersOptions& options;
   HighsTimer& timer;
   HighsCallback& callback;
   HighsModelStatus& model_status;

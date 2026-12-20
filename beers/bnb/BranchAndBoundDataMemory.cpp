@@ -17,7 +17,7 @@
 #include "beers/bnb/BranchAndBoundData.h"
 
 bool BranchAndBoundData::memoryStop() const {
-  const HighsOptions& options = *mipsolver.options_mip_;
+  const BeersOptions& options = *mipsolver.options_mip_;
   if (limits_.memoryStopRaised()) return true;
 
   // (1) Explicit cap on the open-node storage estimate.  Depends only on the

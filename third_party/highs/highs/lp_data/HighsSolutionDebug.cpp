@@ -42,7 +42,7 @@ HighsDebugStatus debugHighsLpSolution(
 }
 
 HighsDebugStatus debugHighsSolution(const string message,
-                                    const HighsOptions& options,
+                                    const BeersOptions& options,
                                     const HighsModel& model,
                                     const HighsSolution& solution,
                                     const HighsBasis& basis) {
@@ -68,7 +68,7 @@ HighsDebugStatus debugHighsSolution(const string message,
 }
 
 HighsDebugStatus debugHighsSolution(
-    const string message, const HighsOptions& options, const HighsModel& model,
+    const string message, const BeersOptions& options, const HighsModel& model,
     const HighsSolution& solution, const HighsBasis& basis,
     const HighsModelStatus model_status, const HighsInfo& info) {
   // Non-trivially expensive analysis of a solution to a model
@@ -85,7 +85,7 @@ HighsDebugStatus debugHighsSolution(
 }
 
 HighsDebugStatus debugHighsSolution(
-    const std::string& message, const HighsOptions& options, const HighsLp& lp,
+    const std::string& message, const BeersOptions& options, const HighsLp& lp,
     const HighsHessian& hessian, const HighsSolution& solution,
     const HighsBasis& basis, const HighsModelStatus model_status,
     const HighsInfo& highs_info, const bool check_model_status_and_highs_info) {
@@ -203,7 +203,7 @@ void debugReportHighsSolution(const string message,
               utilModelStatusToString(model_status).c_str());
 }
 
-HighsDebugStatus debugHighsBasisConsistent(const HighsOptions& options,
+HighsDebugStatus debugHighsBasisConsistent(const BeersOptions& options,
                                            const HighsLp& lp,
                                            const HighsBasis& basis) {
   // Cheap analysis of a HiGHS basis, checking vector sizes, numbers
@@ -222,7 +222,7 @@ HighsDebugStatus debugHighsBasisConsistent(const HighsOptions& options,
   return return_status;
 }
 
-HighsDebugStatus debugBasisRightSize(const HighsOptions& options,
+HighsDebugStatus debugBasisRightSize(const BeersOptions& options,
                                      const HighsLp& lp,
                                      const HighsBasis& basis) {
   if (options.highs_debug_level < kHighsDebugLevelCheap)
@@ -238,7 +238,7 @@ HighsDebugStatus debugBasisRightSize(const HighsOptions& options,
   return return_status;
 }
 
-HighsDebugStatus debugPrimalSolutionRightSize(const HighsOptions& options,
+HighsDebugStatus debugPrimalSolutionRightSize(const BeersOptions& options,
                                               const HighsLp& lp,
                                               const HighsSolution& solution) {
   if (options.highs_debug_level < kHighsDebugLevelCheap)
@@ -254,7 +254,7 @@ HighsDebugStatus debugPrimalSolutionRightSize(const HighsOptions& options,
   return return_status;
 }
 
-HighsDebugStatus debugDualSolutionRightSize(const HighsOptions& options,
+HighsDebugStatus debugDualSolutionRightSize(const BeersOptions& options,
                                             const HighsLp& lp,
                                             const HighsSolution& solution) {
   if (options.highs_debug_level < kHighsDebugLevelCheap)
@@ -273,7 +273,7 @@ HighsDebugStatus debugDualSolutionRightSize(const HighsOptions& options,
 // Methods below are not called externally
 
 HighsDebugStatus debugAnalysePrimalDualErrors(
-    const HighsOptions& options, HighsPrimalDualErrors& primal_dual_errors) {
+    const BeersOptions& options, HighsPrimalDualErrors& primal_dual_errors) {
   std::string value_adjective;
   HighsLogType report_level;
   HighsDebugStatus return_status = HighsDebugStatus::kOk;
@@ -373,7 +373,7 @@ HighsDebugStatus debugAnalysePrimalDualErrors(
   return return_status;
 }
 
-HighsDebugStatus debugCompareHighsInfo(const HighsOptions& options,
+HighsDebugStatus debugCompareHighsInfo(const BeersOptions& options,
                                        const HighsInfo& highs_info0,
                                        const HighsInfo& highs_info1) {
   HighsDebugStatus return_status = HighsDebugStatus::kOk;
@@ -389,7 +389,7 @@ HighsDebugStatus debugCompareHighsInfo(const HighsOptions& options,
   return return_status;
 }
 
-HighsDebugStatus debugCompareHighsInfoObjective(const HighsOptions& options,
+HighsDebugStatus debugCompareHighsInfoObjective(const BeersOptions& options,
                                                 const HighsInfo& highs_info0,
                                                 const HighsInfo& highs_info1) {
   return debugCompareHighsInfoDouble("objective_function_value", options,
@@ -397,7 +397,7 @@ HighsDebugStatus debugCompareHighsInfoObjective(const HighsOptions& options,
                                      highs_info1.objective_function_value);
 }
 
-HighsDebugStatus debugCompareHighsInfoStatus(const HighsOptions& options,
+HighsDebugStatus debugCompareHighsInfoStatus(const BeersOptions& options,
                                              const HighsInfo& highs_info0,
                                              const HighsInfo& highs_info1) {
   HighsDebugStatus return_status = HighsDebugStatus::kOk;
@@ -415,7 +415,7 @@ HighsDebugStatus debugCompareHighsInfoStatus(const HighsOptions& options,
 }
 
 HighsDebugStatus debugCompareHighsInfoInfeasibility(
-    const HighsOptions& options, const HighsInfo& highs_info0,
+    const BeersOptions& options, const HighsInfo& highs_info0,
     const HighsInfo& highs_info1) {
   HighsDebugStatus return_status = HighsDebugStatus::kOk;
   return_status = debugWorseStatus(
@@ -453,7 +453,7 @@ HighsDebugStatus debugCompareHighsInfoInfeasibility(
 }
 
 HighsDebugStatus debugCompareHighsInfoDouble(const string name,
-                                             const HighsOptions& options,
+                                             const BeersOptions& options,
                                              const double v0, const double v1) {
   if (v0 == v1) return HighsDebugStatus::kOk;
   double delta = highsRelativeDifference(v0, v1);
@@ -479,7 +479,7 @@ HighsDebugStatus debugCompareHighsInfoDouble(const string name,
 }
 
 HighsDebugStatus debugCompareHighsInfoInteger(const string name,
-                                              const HighsOptions& options,
+                                              const BeersOptions& options,
                                               const HighsInt v0,
                                               const HighsInt v1) {
   if (v0 == v1) return HighsDebugStatus::kOk;

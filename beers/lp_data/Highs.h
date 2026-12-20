@@ -437,14 +437,14 @@ class Highs {
   HighsStatus setOptionValue(const std::string& option, const char* value);
 
   /**
-   * @brief Pass a HighsOptions instance to Highs
+   * @brief Pass a BeersOptions instance to Highs
    */
-  HighsStatus passOptions(const HighsOptions& options);
+  HighsStatus passOptions(const BeersOptions& options);
 
   /**
    * @brief Get a const reference to the internal option values
    */
-  const HighsOptions& getOptions() const { return options_; }
+  const BeersOptions& getOptions() const { return options_; }
 
   /**
    * @brief Gets an option value as bool/HighsInt/double/string and, for
@@ -1624,7 +1624,7 @@ class Highs {
   HighsTimer timer_;
 
   HighsCallback callback_;
-  HighsOptions options_;
+  BeersOptions options_;
   HighsInfo info_;
   HighsRunData run_data_;
   std::vector<HighsObjectiveSolution> saved_objective_and_solution_;

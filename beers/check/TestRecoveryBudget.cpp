@@ -17,7 +17,7 @@ void recovery(bool expire) {
   owner.setOptionValue("threads", 1);
   check(owner.initializeMultiThreading() == HighsStatus::kOk, "scheduler");
   check(owner.readModel(BEERS_E226_MPS) == HighsStatus::kOk, "read e226");
-  HighsOptions options = owner.getOptions();
+  BeersOptions options = owner.getOptions();
   options.presolve = "off";
   options.mip_root_presolve_only = true;
   options.time_limit = 30;

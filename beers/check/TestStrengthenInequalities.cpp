@@ -77,7 +77,7 @@
 
 #include "beers/presolve/Presolver.h"
 #include "beers/presolve/PostsolveStack.h"
-#include "beers/lp_data/HighsOptions.h"
+#include "beers/lp_data/BeersOptions.h"
 #include "TestUtil.hpp"
 
 using beers_test::check;
@@ -440,7 +440,7 @@ namespace
     lp.a_matrix_.start_[n] = (HighsInt)lp.a_matrix_.index_.size();
 
     Outcome out;
-    HighsOptions options;
+    BeersOptions options;
     options.output_flag = false;
     presolve::Presolver presolve;
     const std::vector<HighsVarType> integrality = lp.integrality_;

@@ -39,7 +39,7 @@
 #include <vector>
 
 #include "beers/core/lambda_bound_derivation.h"
-#include "beers/lp_data/HighsOptions.h"
+#include "beers/lp_data/BeersOptions.h"
 #include "beers/bnb/CutSafety.h"
 #include "beers/bnb/SdRootAggregate.h"
 #include "util/HighsCDouble.h"
@@ -99,7 +99,7 @@ void aggregationCase() {
   double rhs = 0.0;
   const bool ok = sdAggregateExtendedFormulationRow(
       log_options, idx, val, lo, up, n, /*nl=*/0, /*nrow_base=*/0, duals,
-      box_lower, box_upper, HighsOptions().mip_feasibility_tolerance, inds,
+      box_lower, box_upper, BeersOptions().mip_feasibility_tolerance, inds,
       vals, rhs);
   bool coef_ok = ok && (HighsInt)inds.size() == n;
   for (HighsInt r = 0; coef_ok && r < n; ++r)
@@ -109,7 +109,7 @@ void aggregationCase() {
   // At this point the plain sum would cut the tight point off by more than
   // the feasibility tolerance.
   check(double(HighsCDouble(plain) - ref) >
-            HighsOptions().mip_feasibility_tolerance,
+            BeersOptions().mip_feasibility_tolerance,
         "aggregation: the plain sum's violation exceeds the feasibility "
         "tolerance");
 }
@@ -151,7 +151,7 @@ void aggregationCoefficientCase() {
                 "sides cut the tight point off by %.3g",
                 double(side_down - nearest_act));
   check(double(side_down - nearest_act) >
-            HighsOptions().mip_feasibility_tolerance,
+            BeersOptions().mip_feasibility_tolerance,
         what);
   const std::vector<double> box_lower(2, -std::ldexp(1.0, 34)),
       box_upper(2, std::ldexp(1.0, 34));
@@ -161,7 +161,7 @@ void aggregationCoefficientCase() {
   double rhs = 0.0;
   const bool ok = sdAggregateExtendedFormulationRow(
       log_options, idx, val, lo, up, /*ncol0=*/2, /*nl=*/0, /*nrow_base=*/0,
-      duals, box_lower, box_upper, HighsOptions().mip_feasibility_tolerance,
+      duals, box_lower, box_upper, BeersOptions().mip_feasibility_tolerance,
       inds, vals, rhs);
   check(ok && inds.size() == 2, "aggregated coefficients: row over x_0, x_1");
   if (!ok || inds.size() != 2) return;
@@ -216,7 +216,7 @@ TwoColumnRow aggregateTwoColumns(const std::vector<double>& box_lower,
   double rhs = 0.0;
   out.built = sdAggregateExtendedFormulationRow(
       log_options, idx, val, lo, up, /*ncol0=*/2, /*nl=*/0, /*nrow_base=*/0,
-      duals, box_lower, box_upper, HighsOptions().mip_feasibility_tolerance,
+      duals, box_lower, box_upper, BeersOptions().mip_feasibility_tolerance,
       inds, out.vals, rhs);
   if (!out.built || inds.size() != 2 || inds[0] != 0 || inds[1] != 1) {
     out.built = false;

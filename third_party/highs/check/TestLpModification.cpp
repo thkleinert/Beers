@@ -426,7 +426,7 @@ TEST_CASE("LP-modification", "[highs_data]") {
   if (dev_run) printf("testAllDeleteKeep\n");
   testAllDeleteKeep(10);
 
-  HighsOptions options;
+  BeersOptions options;
   //  options.log_dev_level = kHighsLogDevLevelVerbose;
 
   Avgas avgas;
@@ -1142,7 +1142,7 @@ TEST_CASE("LP-getrows", "[highs_data]") {
 TEST_CASE("LP-interval-changes", "[highs_data]") {
   Highs highs;
   highs.setOptionValue("output_flag", dev_run);
-  const HighsOptions& options = highs.getOptions();
+  const BeersOptions& options = highs.getOptions();
   const HighsInfo& info = highs.getInfo();
 
   if (dev_run) {
@@ -1283,7 +1283,7 @@ TEST_CASE("LP-interval-changes", "[highs_data]") {
 TEST_CASE("LP-delete", "[highs_data]") {
   // Rather better testing of deleteCols() and deleteRows()
   Highs highs;
-  HighsOptions options;
+  BeersOptions options;
   HighsLogOptions& log_options = options.log_options;
 
   if (!dev_run) {

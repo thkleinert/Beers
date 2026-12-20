@@ -23,7 +23,7 @@
 // reaches the optimum without the fix as well, so this part guards the
 // behaviour.
 //
-// Part 5 (#3375): a moved HighsOptions object's records refer to its own
+// Part 5 (#3375): a moved BeersOptions object's records refer to its own
 // members.
 //
 // Part 6 (#3428): highsSparseTranspose with spare capacity in the index
@@ -213,7 +213,7 @@ void checkIssue3451() {
 }
 
 void checkOptionsMove() {
-  auto check = [](HighsOptions& options, HighsOptions& source,
+  auto check = [](BeersOptions& options, BeersOptions& source,
                   const std::string& what) {
     const HighsInt source_strategy = source.simplex_strategy;
     const bool set =
@@ -227,17 +227,17 @@ void checkOptionsMove() {
                       what + ": the records refer to the object's own members");
   };
   {
-    HighsOptions source;
+    BeersOptions source;
     source.output_flag = false;
     source.simplex_strategy = kSimplexStrategyDual;
-    HighsOptions options(std::move(source));
+    BeersOptions options(std::move(source));
     check(options, source, "move construction");
   }
   {
-    HighsOptions source;
+    BeersOptions source;
     source.output_flag = false;
     source.simplex_strategy = kSimplexStrategyDual;
-    HighsOptions options;
+    BeersOptions options;
     options = std::move(source);
     check(options, source, "move assignment");
   }

@@ -140,7 +140,7 @@ TEST_CASE("LpIfaceRoutedSolveCounts", "[lp_iface]") {
     std::unique_ptr<BeersTestLp> lp =
         makeRoutedTestLp(host.getOptions());
     REQUIRE(lp->loadModel(toModel(ifaceAdlittle())) == LpReturn::kOk);
-    const HighsOptions before = lp->highs().getOptions();
+    const BeersOptions before = lp->highs().getOptions();
     LpRouteCounts c0, c1;
     lpRouteTallyRead(c0);
     LpSolveResult result;
@@ -201,7 +201,7 @@ TEST_CASE("LpIfaceRoutedSolveCounts", "[lp_iface]") {
       REQUIRE(loads == 0);
     }
     // The request's limits, method and cutoff never reached the options
-    const HighsOptions& after = lp->highs().getOptions();
+    const BeersOptions& after = lp->highs().getOptions();
     REQUIRE(after.time_limit == before.time_limit);
     REQUIRE(after.objective_bound == before.objective_bound);
     REQUIRE(after.simplex_iteration_limit == before.simplex_iteration_limit);
@@ -450,7 +450,7 @@ TEST_CASE("LpIfaceRequestRestores", "[lp_iface]") {
     h.setOptionValue("run_crossover", kHighsChooseString);
     h.setOptionValue("simplex_strategy", HighsInt{kSimplexStrategyChoose});
     h.setOptionValue("solver", kHighsChooseString);
-    const HighsOptions before = h.getOptions();
+    const BeersOptions before = h.getOptions();
 
     std::atomic<bool> flag(false);
     LpSolveRequest request;
@@ -471,7 +471,7 @@ TEST_CASE("LpIfaceRequestRestores", "[lp_iface]") {
     be.solve(request, result);
     REQUIRE(result.status == LpStatus::kOptimal);
 
-    const HighsOptions& after = h.getOptions();
+    const BeersOptions& after = h.getOptions();
     REQUIRE(after.time_limit == before.time_limit);
     REQUIRE(after.objective_bound == before.objective_bound);
     REQUIRE(after.simplex_iteration_limit == before.simplex_iteration_limit);
@@ -587,7 +587,7 @@ TEST_CASE("LpIfaceRequestFailureHygiene", "[lp_iface]") {
   // An option that cannot be applied (threads = -5) fails the next request
   // after other overrides went in: they are restored, the kCold clear does
   // not happen, and nothing was solved.
-  const HighsOptions before = be.highs().getOptions();
+  const BeersOptions before = be.highs().getOptions();
   LpSettings bad;
   bad.threads = LpThreads::kFixed;
   bad.num_threads = -5;
@@ -603,7 +603,7 @@ TEST_CASE("LpIfaceRequestFailureHygiene", "[lp_iface]") {
   REQUIRE(result.native_status == -1);
   REQUIRE(be.basisValid());
   REQUIRE(be.effort() == effort_before);
-  const HighsOptions& after = be.highs().getOptions();
+  const BeersOptions& after = be.highs().getOptions();
   REQUIRE(after.time_limit == before.time_limit);
   REQUIRE(after.presolve == before.presolve);
   REQUIRE(after.simplex_iteration_limit == before.simplex_iteration_limit);
@@ -1687,7 +1687,7 @@ TEST_CASE("LpIfaceInfiniteBound", "[lp_iface]") {
 TEST_CASE("LpIfaceInfiniteBoundOption", "[lp_iface]") {
   // Options that change infinite_bound are corrected back to
   // kLpInfiniteBound, with a warning, at construction and on a later pass.
-  HighsOptions options;
+  BeersOptions options;
   options.infinite_bound = 1e15;
   options.output_flag = false;
   {

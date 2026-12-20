@@ -116,7 +116,7 @@ struct Verdicts {
   double compl_violation;
 };
 
-Verdicts judge(const HighsOptions& options, const HighsLp& lp,
+Verdicts judge(const BeersOptions& options, const HighsLp& lp,
                const std::vector<double>& x) {
   HighsCallback callback(nullptr);
   HighsSolution no_solution;
@@ -139,7 +139,7 @@ std::string label(const char* what, int k) {
          std::to_string(std::abs(k)) + " ulp";
 }
 
-void rowPairCase(const HighsOptions& options, int k) {
+void rowPairCase(const BeersOptions& options, int k) {
   const std::vector<double> x = rowPoint(k);
   const bool expected = std::abs(k) <= 1;
 
@@ -208,7 +208,7 @@ void rowPairCase(const HighsOptions& options, int k) {
 // Column pair at reference bound 1e10: s in [0, 1e10 + 1] with an at_upper
 // pair (the +1 keeps the column-bound test out of the k = +2 verdict) against
 // its column-bound twin s in [1e10, 1e10] with no pair.
-void colPairCase(const HighsOptions& options, int k) {
+void colPairCase(const BeersOptions& options, int k) {
   const bool expected = std::abs(k) <= 1;
   const double s = kBound + k * 2 * kHalfUlp;
   auto model = [](bool with_pair) {
@@ -238,7 +238,7 @@ void colPairCase(const HighsOptions& options, int k) {
 }  // namespace
 
 int main() {
-  HighsOptions options;
+  BeersOptions options;
   options.output_flag = false;
   if (options.mip_feasibility_tolerance != 1e-6) {
     std::printf("FAIL: expected the default 1e-6 mip_feasibility_tolerance\n");

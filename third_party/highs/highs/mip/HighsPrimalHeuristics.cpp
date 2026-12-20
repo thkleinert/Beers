@@ -80,7 +80,7 @@ bool HighsPrimalHeuristics::solveSubMip(
     double fixingRate, std::vector<double> colLower,
     std::vector<double> colUpper, HighsInt maxleaves, HighsInt maxnodes,
     HighsInt stallnodes) {
-  HighsOptions submipoptions = *mipsolver.options_mip_;
+  BeersOptions submipoptions = *mipsolver.options_mip_;
   HighsLp submip = std::move(lp);
 
   // set bounds and restore integrality of the lp relaxation copy

@@ -111,11 +111,11 @@
    HighsTimer* timer_;
  
    void setup(const std::string lp_name, const HighsLp& lp,
--             const HighsOptions& options,
+-             const BeersOptions& options,
 -             const HighsInt simplex_iteration_count);
--  void setupSimplexTime(const HighsOptions& options);
--  void setupFactorTime(const HighsOptions& options);
-+             const HighsOptions& options);
+-  void setupSimplexTime(const BeersOptions& options);
+-  void setupFactorTime(const BeersOptions& options);
++             const BeersOptions& options);
    void messaging(const HighsLogOptions& log_options_);
    void iterationReport();
    void invertReport();

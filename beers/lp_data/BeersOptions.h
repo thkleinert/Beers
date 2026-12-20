@@ -6,11 +6,11 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/lp_data/HighsOptions.h; modified for Beers.
-/**@file lp_data/HighsOptions.h
+/**@file lp_data/BeersOptions.h
  * @brief
  */
-#ifndef LP_DATA_HIGHS_OPTIONS_H_
-#define LP_DATA_HIGHS_OPTIONS_H_
+#ifndef BEERS_LP_DATA_BEERS_OPTIONS_H_
+#define BEERS_LP_DATA_BEERS_OPTIONS_H_
 
 #include <cstring>  // For strlen
 #include <memory>
@@ -208,8 +208,8 @@ OptionStatus setLocalOptionValue(const HighsLogOptions& report_log_options,
 void possibleLowerCaseOptionValue(const std::string& name, std::string& value);
 
 OptionStatus passLocalOptions(const HighsLogOptions& report_log_options,
-                              const HighsOptions& from_options,
-                              HighsOptions& to_options);
+                              const BeersOptions& from_options,
+                              BeersOptions& to_options);
 
 OptionStatus getLocalOptionValues(
     const HighsLogOptions& report_log_options, const std::string& name,
@@ -270,7 +270,7 @@ const string kMipDebugSolutionFileString = "mip_debug_solution_file";
 // Strings for MIP LP/IPM options
 const string kMipLpSolverString = "mip_lp_solver";
 
-struct HighsOptionsStruct : public beers::util::FeatureControlFields {
+struct BeersOptionsStruct : public beers::util::FeatureControlFields {
   // Run-time options read from the command line
   std::string presolve;
   std::string solver;
@@ -417,9 +417,9 @@ struct HighsOptionsStruct : public beers::util::FeatureControlFields {
 
   // Logging callback identifiers
   HighsLogOptions log_options;
-  virtual ~HighsOptionsStruct() {}
+  virtual ~BeersOptionsStruct() {}
 
-  HighsOptionsStruct()
+  BeersOptionsStruct()
       : presolve(""),
         solver(""),
         parallel(""),
@@ -557,7 +557,7 @@ struct HighsOptionsStruct : public beers::util::FeatureControlFields {
 // are just what has been used to parse options from argv.
 // todo: when creating the new options don't forget underscores for class
 // variables but no underscores for struct
-// Where a setting in the settings history of HighsOptions came from.
+// Where a setting in the settings history of BeersOptions came from.
 // Which setting of a name wins is decided by its position in the history
 // alone (the later one); the source only decides how the configuration
 // banner of a bilevel solve lists the setting.
@@ -617,25 +617,25 @@ struct RefusedOptionSetting {
   std::string reason;
 };
 
-class HighsOptions : public HighsOptionsStruct {
+class BeersOptions : public BeersOptionsStruct {
  public:
-  HighsOptions() {
+  BeersOptions() {
     initRecords();
     setLogOptions();
   }
 
-  HighsOptions(const HighsOptions& options) {
+  BeersOptions(const BeersOptions& options) {
     initRecords();
-    HighsOptionsStruct::operator=(options);
+    BeersOptionsStruct::operator=(options);
     settings_ = options.settings_;
     refused_ = options.refused_;
     setLogOptions();
   }
 
-  const HighsOptions& operator=(const HighsOptions& other) {
+  const BeersOptions& operator=(const BeersOptions& other) {
     if (&other != this) {
       if ((HighsInt)records.size() == 0) initRecords();
-      HighsOptionsStruct::operator=(other);
+      BeersOptionsStruct::operator=(other);
       settings_ = other.settings_;
       refused_ = other.refused_;
       this->log_options.log_stream = other.log_options.log_stream;
@@ -706,7 +706,7 @@ class HighsOptions : public HighsOptionsStruct {
   // not declare the move operations as deleted, since this would make moving
   // (e.g. via std::move or returning by value) fail to compile.
 
-  virtual ~HighsOptions() {
+  virtual ~BeersOptions() {
     if (records.size() > 0) deleteRecords();
   }
 
@@ -1182,7 +1182,7 @@ class HighsOptions : public HighsOptionsStruct {
   std::vector<RefusedOptionSetting> refused_;
 };
 
-void warnSolverInvalid(const HighsOptions& options,
+void warnSolverInvalid(const BeersOptions& options,
                        const std::string& problem_type);
 
 bool solverValidForLp(const std::string& solver);

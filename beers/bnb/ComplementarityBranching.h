@@ -133,7 +133,7 @@
 class VariableDomain;
 class BranchAndBound;
 class HighsPseudocost;
-class HighsOptions;
+class BeersOptions;
 
 namespace beers {
 namespace bnb {
@@ -475,21 +475,21 @@ class ComplementarityBranchingPointRegistry {
 // The strategy the options select: bilevel_complementarity_branching_point when
 // it names a registered strategy; when it is empty, "auto"; an unknown name
 // resolves the same way as empty, with `unknown` set.
-std::string complementarityBranchingPointName(const HighsOptions& options,
+std::string complementarityBranchingPointName(const BeersOptions& options,
                                               bool* unknown = nullptr);
 
 // The policy the options select (see SELECTION OF THE ACTIVE POLICY).  An
 // unknown bilevel_complementarity_branching_policy resolves to "max-product";
 // `unknown`, when given, is set in that case.
-std::string complementarityBranchingPolicyName(const HighsOptions& options,
+std::string complementarityBranchingPolicyName(const BeersOptions& options,
                                                bool* unknown = nullptr);
 // Whether the root probe should seed pseudocosts for the selected policy.
-bool complementarityBranchingSeedsPseudocost(const HighsOptions& options);
+bool complementarityBranchingSeedsPseudocost(const BeersOptions& options);
 // Resolve the configured policy once at solve set-up: logs a warning for an
 // unknown bilevel_complementarity_branching_policy or
 // bilevel_complementarity_branching_point and returns the policy name that will
 // be used.
-std::string complementarityBranchingCheckOptions(const HighsOptions& options);
+std::string complementarityBranchingCheckOptions(const BeersOptions& options);
 
 // Engine-side state a NodeSearch keeps for complementarity branching: the
 // strategy and policy instances and reusable candidate buffers.  Not part of

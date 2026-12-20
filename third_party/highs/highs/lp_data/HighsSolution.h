@@ -23,7 +23,7 @@
 
 class HighsLp;
 struct IpxSolution;
-class HighsOptions;
+class BeersOptions;
 
 using std::string;
 
@@ -56,28 +56,28 @@ struct HighsPrimalDualErrors {
   HighsError glpsol_max_dual_infeasibility;
 };
 
-void getKktFailures(const HighsOptions& options, const HighsModel& model,
+void getKktFailures(const BeersOptions& options, const HighsModel& model,
                     const HighsSolution& solution, const HighsBasis& basis,
                     HighsInfo& highs_info);
 
-void getKktFailures(const HighsOptions& options, const HighsModel& model,
+void getKktFailures(const BeersOptions& options, const HighsModel& model,
                     const HighsSolution& solution, const HighsBasis& basis,
                     HighsInfo& highs_info,
                     HighsPrimalDualErrors& primal_dual_errors,
                     const bool get_residuals = false);
 
-void getLpKktFailures(const HighsOptions& options, const HighsLp& lp,
+void getLpKktFailures(const BeersOptions& options, const HighsLp& lp,
                       const HighsSolution& solution, const HighsBasis& basis,
                       HighsInfo& highs_info);
 
-void getLpKktFailures(const HighsOptions& options, const HighsLp& lp,
+void getLpKktFailures(const BeersOptions& options, const HighsLp& lp,
                       const HighsSolution& solution, const HighsBasis& basis,
                       HighsInfo& highs_info,
                       HighsPrimalDualErrors& primal_dual_errors,
                       const bool get_residuals = false);
 
 // Inner getKktFailures
-void getKktFailures(const HighsOptions& options, const bool is_qp,
+void getKktFailures(const BeersOptions& options, const bool is_qp,
                     const HighsLp& lp, const std::vector<double>& gradient,
                     const HighsSolution& solution, HighsInfo& highs_info,
                     const bool get_residuals = false);
@@ -95,15 +95,15 @@ void getVariableKktFailures(const double primal_feasibility_tolerance,
 
 void lpKktCheck(HighsModelStatus& model_status, HighsInfo& info,
                 const HighsLp& lp, const HighsSolution& solution,
-                const HighsBasis& basis, const HighsOptions& options,
+                const HighsBasis& basis, const BeersOptions& options,
                 const std::string& message);
 
-void getPrimalDualGlpsolErrors(const HighsOptions& options, const HighsLp& lp,
+void getPrimalDualGlpsolErrors(const BeersOptions& options, const HighsLp& lp,
                                const std::vector<double>& gradient,
                                const HighsSolution& solution,
                                HighsPrimalDualErrors& primal_dual_errors);
 
-void getPrimalDualBasisErrors(const HighsOptions& options, const HighsLp& lp,
+void getPrimalDualBasisErrors(const BeersOptions& options, const HighsLp& lp,
                               const HighsSolution& solution,
                               const HighsBasis& basis,
                               HighsPrimalDualErrors& primal_dual_errors);
@@ -128,7 +128,7 @@ void refineBasis(const HighsLp& lp, const HighsSolution& solution,
                  HighsBasis& basis);
 
 HighsStatus ipxSolutionToHighsSolution(
-    const HighsOptions& options, const HighsLp& lp,
+    const BeersOptions& options, const HighsLp& lp,
     const std::vector<double>& rhs, const std::vector<char>& constraint_type,
     const HighsInt ipx_num_col, const HighsInt ipx_num_row,
     const std::vector<double>& ipx_x, const std::vector<double>& ipx_slack_vars,
@@ -170,7 +170,7 @@ bool isDualSolutionRightSize(const HighsLp& lp, const HighsSolution& solution);
 bool isSolutionRightSize(const HighsLp& lp, const HighsSolution& solution);
 bool isBasisRightSize(const HighsLp& lp, const HighsBasis& basis);
 
-bool reportKktFailures(const HighsLp& lp, const HighsOptions& options,
+bool reportKktFailures(const HighsLp& lp, const BeersOptions& options,
                        const HighsInfo& highs_info,
                        const std::string& message = "");
 

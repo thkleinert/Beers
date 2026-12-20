@@ -7,7 +7,7 @@
 -
 -const bool printf_kkt = false;  // true;  //
  
- void getKktFailures(const HighsOptions& options, const HighsModel& model,
+ void getKktFailures(const BeersOptions& options, const HighsModel& model,
                      const HighsSolution& solution, const HighsBasis& basis,
 @@ -227,9 +225,6 @@
    // to their bounds are marginal in driving the algorithm so, by
@@ -58,7 +58,7 @@
  
 -void lpNoBasisKktCheck(HighsModelStatus& model_status, HighsInfo& info,
 -                       const HighsLp& lp, const HighsSolution& solution,
--                       const HighsOptions& options,
+-                       const BeersOptions& options,
 -                       const std::string& message) {
 -  HighsBasis basis;
 -  lpKktCheck(model_status, info, lp, solution, basis, options, message);
@@ -66,7 +66,7 @@
 -
  void lpKktCheck(HighsModelStatus& model_status, HighsInfo& info,
                  const HighsLp& lp, const HighsSolution& solution,
-                 const HighsBasis& basis, const HighsOptions& options,
+                 const HighsBasis& basis, const BeersOptions& options,
 @@ -1519,7 +1504,7 @@
    const bool get_row_activities = ipx_num_row < lp.num_row_;
    if (get_row_activities) row_activity.assign(lp.num_row_, 0);
@@ -105,7 +105,7 @@
 -  HighsStatus call_status;
 -  HighsLp& lp = solver_object.lp_;
 -  HighsBasis& basis = solver_object.basis_;
--  HighsOptions& options = solver_object.options_;
+-  BeersOptions& options = solver_object.options_;
 -  HEkk& ekk_instance = solver_object.ekk_instance_;
 -  HighsSimplexStatus& ekk_status = ekk_instance.status_;
 -  lp.ensureColwise();

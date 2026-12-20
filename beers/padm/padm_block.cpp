@@ -74,7 +74,7 @@ inline std::vector<double>
 complete_mip_start(const Highs& m, const std::vector<double>& start,
                    double time_limit, const std::atomic<bool>* stop)
 {
-  const HighsOptions& options = m.getOptions();
+  const BeersOptions& options = m.getOptions();
   const HighsLp& lp = m.getLp();
   if (!::beers::util::beers_lp_selected(options)
       || !options.bilevel_node_lp_padm_blocks

@@ -72,7 +72,7 @@ Layer A — **member protection** (what expression pairs remove):
   `:8653`).
 - "Every follower variable, its bound slacks, and every constraint slack are
   complementarity members, so generic HiGHS presolve does not touch them"
-  (`docs/presolve_paper_analysis.md`). On sorrell3 that is 126,684 protected
+  (`docs/internal/presolve_paper_analysis.md`). On sorrell3 that is 126,684 protected
   rows plus their 169k+ protected dual columns.
 
 Layer B — **global dual-reduction shutdown** (`hasComplementarity()`,

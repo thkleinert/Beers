@@ -173,7 +173,7 @@ inline std::unique_ptr<BeersTestLp> makeTestLp(bool engine_routes) {
 
 // A new test LP set up as the MIP sets up its routed LPs
 // (BeersObjectLp::setUpRouted with the host's options).
-inline std::unique_ptr<BeersTestLp> makeRoutedTestLp(const HighsOptions& host) {
+inline std::unique_ptr<BeersTestLp> makeRoutedTestLp(const BeersOptions& host) {
   std::unique_ptr<BeersTestLp> lp(new BeersTestLp());
   lp->setUpRouted(host);
   return lp;

@@ -6,8 +6,8 @@
  
 -void lpNoBasisKktCheck(HighsModelStatus& model_status, HighsInfo& info,
 -                       const HighsLp& lp, const HighsSolution& solution,
--                       const HighsOptions& options, const std::string& message);
+-                       const BeersOptions& options, const std::string& message);
 -
  void lpKktCheck(HighsModelStatus& model_status, HighsInfo& info,
                  const HighsLp& lp, const HighsSolution& solution,
-                 const HighsBasis& basis, const HighsOptions& options,
+                 const HighsBasis& basis, const BeersOptions& options,

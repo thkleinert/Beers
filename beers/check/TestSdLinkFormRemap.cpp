@@ -106,7 +106,7 @@ struct Presolved {
 
 Presolved presolveModel(HighsProfiling& profiling, const HighsLp& original,
                    bool root_block) {
-  HighsOptions options;
+  BeersOptions options;
   options.output_flag = false;
   options.threads = 1;
   options.bilevel_sd_root_block = root_block;

@@ -102,7 +102,7 @@ class BeersSimplexOwnEngine {
   // A basis installed on the engine for the object: an alien or inexact
   // one completed and repaired by the engine's factor (statuses written
   // back), an exact one factored as it is.
-  HighsStatus installBasis(const HighsLp& lp, const HighsOptions& options,
+  HighsStatus installBasis(const HighsLp& lp, const BeersOptions& options,
                            HighsBasis& basis);
   // The engine's own factor of the object's incumbent LP.
   bool ownInvert() const;
@@ -140,7 +140,7 @@ class BeersSimplexOwnEngine {
   // no structural edit, same sense, offset and tolerances). foreign: lp is
   // not the object's incumbent LP (the presolved LP). false: the engine
   // refused the LP (no state).
-  bool prepare(const HighsLp& lp, const HighsOptions& options, bool foreign);
+  bool prepare(const HighsLp& lp, const BeersOptions& options, bool foreign);
   // One engine solve of the loaded LP from its own state (warm), from
   // start (when valid) or from the slack basis, with the given limits and
   // poll, then once more by the primal simplex when a dual path gave up.

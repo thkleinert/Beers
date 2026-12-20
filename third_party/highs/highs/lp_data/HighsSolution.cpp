@@ -25,7 +25,7 @@ const uint8_t kHighsSolutionLo = -1;
 const uint8_t kHighsSolutionNo = 0;
 const uint8_t kHighsSolutionUp = 1;
 
-void getKktFailures(const HighsOptions& options, const HighsModel& model,
+void getKktFailures(const BeersOptions& options, const HighsModel& model,
                     const HighsSolution& solution, const HighsBasis& basis,
                     HighsInfo& highs_info) {
   HighsPrimalDualErrors primal_dual_errors;
@@ -33,7 +33,7 @@ void getKktFailures(const HighsOptions& options, const HighsModel& model,
                  primal_dual_errors);
 }
 
-void getKktFailures(const HighsOptions& options, const HighsModel& model,
+void getKktFailures(const BeersOptions& options, const HighsModel& model,
                     const HighsSolution& solution, const HighsBasis& basis,
                     HighsInfo& highs_info,
                     HighsPrimalDualErrors& primal_dual_errors,
@@ -48,7 +48,7 @@ void getKktFailures(const HighsOptions& options, const HighsModel& model,
                             primal_dual_errors);
 }
 
-void getLpKktFailures(const HighsOptions& options, const HighsLp& lp,
+void getLpKktFailures(const BeersOptions& options, const HighsLp& lp,
                       const HighsSolution& solution, const HighsBasis& basis,
                       HighsInfo& highs_info) {
   HighsPrimalDualErrors primal_dual_errors;
@@ -56,7 +56,7 @@ void getLpKktFailures(const HighsOptions& options, const HighsLp& lp,
                    primal_dual_errors);
 }
 
-void getLpKktFailures(const HighsOptions& options, const HighsLp& lp,
+void getLpKktFailures(const BeersOptions& options, const HighsLp& lp,
                       const HighsSolution& solution, const HighsBasis& basis,
                       HighsInfo& highs_info,
                       HighsPrimalDualErrors& primal_dual_errors,
@@ -68,7 +68,7 @@ void getLpKktFailures(const HighsOptions& options, const HighsLp& lp,
                             primal_dual_errors);
 }
 
-void getKktFailures(const HighsOptions& options, const bool is_qp,
+void getKktFailures(const BeersOptions& options, const bool is_qp,
                     const HighsLp& lp, const std::vector<double>& gradient,
                     const HighsSolution& solution, HighsInfo& highs_info,
                     const bool get_residuals) {
@@ -653,7 +653,7 @@ void getVariableKktFailures(const double primal_feasibility_tolerance,
   }
 }
 
-void getPrimalDualGlpsolErrors(const HighsOptions& options, const HighsLp& lp,
+void getPrimalDualGlpsolErrors(const BeersOptions& options, const HighsLp& lp,
                                const std::vector<double>& gradient,
                                const HighsSolution& solution,
                                HighsPrimalDualErrors& primal_dual_errors) {
@@ -864,7 +864,7 @@ void getPrimalDualGlpsolErrors(const HighsOptions& options, const HighsLp& lp,
       primal_dual_errors.glpsol_max_dual_infeasibility.absolute_index;
 }
 
-void getPrimalDualBasisErrors(const HighsOptions& options, const HighsLp& lp,
+void getPrimalDualBasisErrors(const BeersOptions& options, const HighsLp& lp,
                               const HighsSolution& solution,
                               const HighsBasis& basis,
                               HighsPrimalDualErrors& primal_dual_errors) {
@@ -1027,7 +1027,7 @@ bool getComplementarityViolations(const HighsLp& lp,
 
 void lpKktCheck(HighsModelStatus& model_status, HighsInfo& info,
                 const HighsLp& lp, const HighsSolution& solution,
-                const HighsBasis& basis, const HighsOptions& options,
+                const HighsBasis& basis, const BeersOptions& options,
                 const std::string& message) {
   if (!solution.value_valid) return;
   const bool has_dual_values = solution.dual_valid;
@@ -1483,7 +1483,7 @@ void refineBasis(const HighsLp& lp, const HighsSolution& solution,
 }
 
 HighsStatus ipxSolutionToHighsSolution(
-    const HighsOptions& options, const HighsLp& lp,
+    const BeersOptions& options, const HighsLp& lp,
     const std::vector<double>& rhs, const std::vector<char>& constraint_type,
     const HighsInt ipx_num_col, const HighsInt ipx_num_row,
     const std::vector<double>& ipx_x, const std::vector<double>& ipx_slack_vars,
@@ -1827,7 +1827,7 @@ HighsStatus ipxBasicSolutionToHighsBasicSolution(
 void accommodateAlienBasis(HighsLpSolverObject& solver_object) {
   HighsLp& lp = solver_object.lp_;
   HighsBasis& basis = solver_object.basis_;
-  HighsOptions& options = solver_object.options_;
+  BeersOptions& options = solver_object.options_;
   assert(basis.alien);
   HighsInt num_row = lp.num_row_;
   HighsInt num_col = lp.num_col_;
@@ -1955,7 +1955,7 @@ bool isBasisRightSize(const HighsLp& lp, const HighsBasis& basis) {
          basis.row_status.size() == static_cast<size_t>(lp.num_row_);
 }
 
-bool reportKktFailures(const HighsLp& lp, const HighsOptions& options,
+bool reportKktFailures(const HighsLp& lp, const BeersOptions& options,
                        const HighsInfo& info, const std::string& message) {
   const HighsLogOptions& log_options = options.log_options;
   double mip_feasibility_tolerance = options.mip_feasibility_tolerance;

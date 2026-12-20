@@ -19,7 +19,7 @@
 #include "io/filereaderlp/reader.hpp"
 #include "lp_data/HighsLpUtils.h"
 
-FilereaderRetcode FilereaderLp::readModelFromFile(const HighsOptions& options,
+FilereaderRetcode FilereaderLp::readModelFromFile(const BeersOptions& options,
                                                   const std::string filename,
                                                   HighsModel& model) {
   bool warning_issued = false;
@@ -356,7 +356,7 @@ void FilereaderLp::writeToFileMatrixRow(FILE* file, const HighsInt iRow,
   }
 }
 
-HighsStatus FilereaderLp::writeModelToFile(const HighsOptions& options,
+HighsStatus FilereaderLp::writeModelToFile(const BeersOptions& options,
                                            const std::string filename,
                                            const HighsModel& model) {
   const HighsLp& lp = model.lp_;
