@@ -1,6 +1,7 @@
 // A program against the installed package that includes the solver object,
-// its model type and options by upstream HiGHS's spellings and presolve by
-// its Beers path, and constructs a solver object (ctest
+// its model type and options by upstream HiGHS's spellings (the forwarding
+// headers: include/highs/lp_data/HighsOptions.h reaches BeersOptions) and
+// presolve by its Beers path, and constructs a solver object (ctest
 // beers_install_consumer).
 // Available under the MIT License; see LICENSE.
 
@@ -12,7 +13,7 @@
 int main() {
   Highs highs;
   HighsLp lp;
-  HighsOptions options;
+  BeersOptions options;
   presolve::Presolver presolve;
   (void)options;
   (void)presolve;

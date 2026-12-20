@@ -839,7 +839,7 @@ Below the threshold:
 |---|---|---|---:|---|
 | `Highs` | `beers/lp_data/Highs.h`, `Highs.cpp`, `HighsInterface.cpp` | `HighsBilevel.cpp`, `HighsResolve.cpp` | 19 % | keeps `Highs` |
 | `HighsLp` | `beers/lp_data/HighsLp.h` | none | 14 % | keeps `HighsLp` |
-| `HighsOptions` (with `OptionRecord*`) | `beers/lp_data/HighsOptions.{h,cpp}` | none | 5 % | becomes `BeersOptions` by a decision of its own: the solver has one options class, which takes in the settings of `beers::core::Options`; until that change is made the class carries its HiGHS name |
+| `HighsOptions` (with `OptionRecord*`) | `beers/lp_data/BeersOptions.{h,cpp}` | none | 5 % | `BeersOptions`, with its base `BeersOptionsStruct`, by a decision of its own: it is the solver's one options class, the registered options with the settings history a bilevel solve reads (`Solver::Options`) |
 
 Two notes on the measure: member functions that sit in a file of another
 concern are not counted (the five `HighsSearch` members in
@@ -854,7 +854,9 @@ The value types (`HighsInt`, `HighsStatus`, `HighsModelStatus`,
 `HighsSolution`, `HighsBasis`, `HighsInfo`, ...) keep their names, and so do
 the unchanged upstream types declared beside a renamed class
 (`HighsTerminator`, `HighsPrimaDualIntegral`, and `HighsBoundType` and
-`HighsSubstitution` beside `DomainChange`), and the provenance lines of
+`HighsSubstitution` beside `DomainChange`), the option records beside
+`BeersOptions` (`OptionRecord`, `OptionRecordBool`, `OptionRecordInt`,
+`OptionRecordDouble`, `OptionRecordString`), and the provenance lines of
 the renamed files, which name the upstream file
 (`highs/mip/HighsMipSolver.cpp`).
 
@@ -1473,7 +1475,11 @@ def read_rename_map(root, missing_ok=False):
                   renamed (git mv) and every mention of its base name
                   follows, inside strings too (include lines are strings),
                   apart from a mention of an upstream path of the manifest
-                  (highs/mip/X.cpp names the upstream file).
+                  (highs/mip/X.cpp names the upstream file) and a mention
+                  of a forwarding header: a path that ends in its upstream
+                  path, and an include line that reaches it.  A
+                  forwarding header's include of the renamed file follows,
+                  whatever the row's scope.
     kind move:    old and new are paths in different directories; the file
                   moves (git mv), every include line that reaches it is
                   spelled with the new path from the repository root, and
@@ -1811,9 +1817,12 @@ class RenameMap:
         self.post = {self.moves[p][0] if p in self.moves else p
                      for p in self.files}
         # A forwarding header counts when its Beers header exists, now or
-        # after the pending moves (headers made before the move).
+        # after the pending moves (headers made before the move), or when a
+        # row has renamed it already (the forwarding header still to be
+        # rewritten).
         self.forward = {p: t for p, t in (forward or {}).items()
-                        if t in self.files or t in self.post}
+                        if t in self.files or t in self.post or
+                        self.map_path(t) in self.files}
         # Old path -> (new path, flags) of every file a move or dir row
         # moves or has moved, for the spellings of lines met after the move
         # (file rows keep the directory; their base names are text).  After
@@ -1872,14 +1881,35 @@ class RenameMap:
         # checks skip them.
         self.established = set()
 
-    def upstream_spans(self, text, base):
-        """Spans of the base name inside the mentions of upstream paths."""
-        if not self.upstream:
-            return []
-        pat = re.compile(r"(?<![A-Za-z0-9_./\-])((?:[A-Za-z0-9_\-]+/)+)(" +
-                         re.escape(base) + r")(?![A-Za-z0-9_])")
-        return [(m.start(2), m.end(2)) for m in pat.finditer(text)
-                if m.group(1) + m.group(2) in self.upstream]
+    def kept_spans(self, path, src, text, base):
+        """Spans of the base name that a file row keeps: inside the mentions
+        of upstream paths, inside a path that ends in the upstream path of a
+        forwarding header (third_party/highs/highs/lp_data/X.h, the installed
+        include/highs/lp_data/X.h), and in the include lines that reach a
+        forwarding header, which name the upstream file and not the Beers
+        file."""
+        spans = []
+        if self.upstream:
+            pat = re.compile(r"(?<![A-Za-z0-9_./\-])((?:[A-Za-z0-9_\-]+/)+)(" +
+                             re.escape(base) + r")(?![A-Za-z0-9_])")
+            spans += [(m.start(2), m.end(2)) for m in pat.finditer(text)
+                      if m.group(1) + m.group(2) in self.upstream]
+        fwd = [p[len(VENDOR) + 1:] for p in self.forward
+               if posixpath.basename(p) == base]
+        if fwd:
+            pat = re.compile(r"(?<![A-Za-z0-9_./\-])((?:[A-Za-z0-9_.\-]*/)+)(" +
+                             re.escape(base) + r")(?![A-Za-z0-9_])")
+            spans += [(m.start(2), m.end(2)) for m in pat.finditer(text)
+                      if any(m.group(1) + m.group(2) == p or
+                             (m.group(1) + m.group(2)).endswith("/" + p)
+                             for p in fwd)]
+            if path.endswith(CXX_SUFFIXES):
+                for m in INCLUDE_LINE_RE.finditer(text):
+                    if posixpath.basename(m.group(3)) == base and resolve_in(
+                            self.files, self.roots, src, m.group(2),
+                            m.group(3)) in self.forward:
+                        spans.append((m.start(3), m.end(3)))
+        return sorted(spans)
 
     def relocate(self, p):
         """p moved by the move and dir rows (not the file rows)."""
@@ -2025,14 +2055,18 @@ def rename_text(path, text, rmap, src=None):
     code = path.endswith(NAMES_CODE_EXT)
     python = path.endswith(".py")
     for old, new, flags in rmap.file_rows:
-        if not in_scope(path, flags):
+        # A forwarding header follows the Beers header it includes, whatever
+        # the row's scope.
+        if not in_scope(path, flags) and \
+                rmap.forward.get(path) not in (old, rmap.relocate(old)):
             continue
         a, b = posixpath.basename(old), posixpath.basename(new)
         if a not in text:
             continue
         pat = re.compile(r"(?<![A-Za-z0-9_.])" + re.escape(a) +
                          r"(?![A-Za-z0-9_])")
-        text = replace_outside(text, pat, b, rmap.upstream_spans(text, a))
+        text = replace_outside(text, pat, b,
+                               rmap.kept_spans(path, src, text, a))
     if rmap.includes and "include" in text:
         text = rmap.rewrite_include_rows(path, text)
     if rmap.has_path_rows():
@@ -2573,6 +2607,30 @@ def self_test_units(expect):
                        rm) ==
            "// From highs/q/HighsA.cpp; see beers/q/A.cpp, "
            "A.cpp and third_party/highs/highs/q/A.cpp\n")
+    fwd = "third_party/highs/highs/q/HighsC.h"
+    row = [("file", "beers/q/HighsC.h", "beers/q/C.h",
+            frozenset({"outside=third_party/"}))]
+    roots = ["", "third_party/highs/highs"]
+    rm = RenameMap(row, {fwd, "beers/q/HighsC.h"}, roots,
+                   forward={fwd: "beers/q/HighsC.h"})
+    expect("a file row keeps the spellings of a forwarding header",
+           rename_text("beers/q/U.cpp",
+                       '#include "q/HighsC.h"\n#include "beers/q/HighsC.h"\n'
+                       "// ../third_party/highs/highs/q/HighsC.h, "
+                       "include/highs/q/HighsC.h, q/HighsC.h\n", rm) ==
+           '#include "q/HighsC.h"\n#include "beers/q/C.h"\n'
+           "// ../third_party/highs/highs/q/HighsC.h, "
+           "include/highs/q/HighsC.h, q/C.h\n")
+    line = '#include "beers/q/HighsC.h"\n'
+    expect("a forwarding header follows its Beers header out of the scope",
+           rename_text(fwd, line, rm) == '#include "beers/q/C.h"\n' and
+           rename_text("third_party/highs/highs/q/U.cpp",
+                       '#include "q/HighsC.h"\n', rm) ==
+           '#include "q/HighsC.h"\n')
+    rm = RenameMap(row, {fwd, "beers/q/C.h"}, roots,
+                   forward={fwd: "beers/q/HighsC.h"})
+    expect("a forwarding header follows a Beers header renamed already",
+           rename_text(fwd, line, rm) == '#include "beers/q/C.h"\n')
 
 
 def self_test():

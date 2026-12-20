@@ -97,7 +97,7 @@ namespace beers
       // The run's settings in the order the solver applies them: one
       // thread and a time limit of 3600 s in front where the history names
       // neither, then the history.
-      SettingList run_settings(const HighsOptions& options)
+      SettingList run_settings(const BeersOptions& options)
       {
         SettingList list;
         bool threads = false, time_limit = false;
@@ -120,7 +120,7 @@ namespace beers
       // The history without the settings of dedicated flags and setters:
       // the settings the banner lists (Options and Overrides rows) and the
       // explicit and preset tests read.
-      std::vector<const OptionSetting*> listed_settings(const HighsOptions& options)
+      std::vector<const OptionSetting*> listed_settings(const BeersOptions& options)
       {
         std::vector<const OptionSetting*> list;
         for (const OptionSetting& s : options.settings())
@@ -144,12 +144,12 @@ namespace beers
       // no setting of the history gives (a field written directly, an
       // object reset or copied from a solver object).  "" when there are
       // none.
-      std::string settings_error(const HighsOptions& options)
+      std::string settings_error(const BeersOptions& options)
       {
         std::string msg;
         for (const RefusedOptionSetting& r : options.refusedSettings())
           msg += optionSettingError(r.name, r.value);
-        HighsOptions replayed;
+        BeersOptions replayed;
         // Accepted once already: the history holds only accepted settings.
         for (const OptionSetting& s : options.settings())
           (void)replaySetting(replayed, s);
@@ -194,10 +194,10 @@ namespace beers
             if (!same)
               msg += "Error: option: " + a->name + " has the value " + value +
                      ", which no setOptionValue call of this object set (the "
-                     "field HighsOptions::" + a->name + " was written "
+                     "field BeersOptions::" + a->name + " was written "
                      "directly, or the object was reset or copied from a "
                      "solver object); set options with "
-                     "HighsOptions::setOptionValue.\n";
+                     "BeersOptions::setOptionValue.\n";
           }
         return msg;
       }
@@ -225,7 +225,7 @@ Solver::~Solver() = default;
 // limits all read it.  `strict` refuses a setting the object refuses
 // (std::runtime_error); `tree`, if given, receives what the settings said
 // about the tree search.
-static HighsOptions
+static BeersOptions
 resolved_options(const Solver::Options& options, TreeScheduling* tree = nullptr,
                  bool strict = false);
 
@@ -273,7 +273,7 @@ Solver::solve(const Options& options)
         if (!usage.empty())
           throw std::invalid_argument(usage);
         {
-          const HighsOptions run = resolved_options(options);
+          const BeersOptions run = resolved_options(options);
           time_limit_ = Real(run.time_limit);
           follower_budget_ = Real(run.bilevel_follower_unboundedness_time_limit);
         }
@@ -425,7 +425,7 @@ Solver::build_reformulation(const Options& options,
         // them: the thread count and the tree switch.  No optimization
         // starts here.  Done before any LP is built, so a rejected option is
         // a clean error up front.
-        const HighsOptions resolved = resolved_options(options, nullptr,
+        const BeersOptions resolved = resolved_options(options, nullptr,
                                                        /*strict=*/true);
         // The feature controls of this run, from the same settings: the
         // presolve and the model build below read them before configure()
@@ -662,7 +662,7 @@ Solver::algorithm_info()
 // the option list on a fresh Highs.  A setting HiGHS rejects is skipped
 // here; usage_error() reports it before the run starts.  `tree`, if given,
 // receives what the list said about the tree search.
-static HighsOptions
+static BeersOptions
 resolved_options(const Solver::Options& options, TreeScheduling* tree,
                  bool strict)
       {
@@ -701,7 +701,7 @@ same_option_value(const Highs& a, const Highs& b, const std::string& name)
 // Thread selection is independent of the work-budget policy.  An automatic
 // request (threads = 0) is already resolved to the scheduler's size.
 static int
-run_threads(const HighsOptions& resolved)
+run_threads(const BeersOptions& resolved)
       {
         return int(resolved.threads);
       }
@@ -711,7 +711,7 @@ run_threads(const HighsOptions& resolved)
 static bool
 set_by_preset(const std::string& name, const void* ctx)
       {
-        const HighsOptions& options = *static_cast<const HighsOptions*>(ctx);
+        const BeersOptions& options = *static_cast<const BeersOptions*>(ctx);
         bool from_preset = false;
         for (const OptionSetting* s : listed_settings(options))
           if (s->name == name)
@@ -725,7 +725,7 @@ set_by_preset(const std::string& name, const void* ctx)
 static bool
 set_explicitly(const std::string& name, const void* ctx)
       {
-        const HighsOptions& options = *static_cast<const HighsOptions*>(ctx);
+        const BeersOptions& options = *static_cast<const BeersOptions*>(ctx);
         if (name == "bilevel_padm_lanes" &&
             ::beers::util::env_snapshot().test_padm_lanes_sequential)
           return false;
@@ -748,7 +748,7 @@ Solver::usage_error(const Options& options)
         // history the solve reads.
         const std::string msg = settings_error(options);
         if (!msg.empty()) return msg;
-        const HighsOptions resolved = resolved_options(options);
+        const BeersOptions resolved = resolved_options(options);
         // The follower budget is finite (its record admits +inf).
         if (!std::isfinite(resolved.bilevel_follower_unboundedness_time_limit))
           return "Error: option: invalid value in "
@@ -777,7 +777,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation,
                   << copyright() << "\n\n";
 
         TreeScheduling scheduling;
-        const HighsOptions resolved = resolved_options(options, &scheduling);
+        const BeersOptions resolved = resolved_options(options, &scheduling);
         const bool verbose = lg::beers_verbose();
         lg::log_footer_time_limit(double(resolved.time_limit));
         beers::util::log_out() << lg::log_title("Configuration");

@@ -60,7 +60,7 @@ HighsDebugStatus HEkk::debugSimplex(const std::string message,
   const HighsLp& lp = this->lp_;
   const HighsSimplexInfo& info = this->info_;
   const SimplexBasis& basis = this->basis_;
-  const HighsOptions& options = *(this->options_);
+  const BeersOptions& options = *(this->options_);
 
   const HighsInt num_col = lp.num_col_;
   const HighsInt num_row = lp.num_row_;
@@ -558,7 +558,7 @@ void HEkk::debugReportReinvertOnNumericalTrouble(
 
 HighsDebugStatus HEkk::debugUpdatedDual(const double updated_dual,
                                         const double computed_dual) const {
-  const HighsOptions& options = *(this->options_);
+  const BeersOptions& options = *(this->options_);
   if (options.highs_debug_level < kHighsDebugLevelCheap)
     return HighsDebugStatus::kNotChecked;
   HighsDebugStatus return_status = HighsDebugStatus::kOk;
@@ -615,7 +615,7 @@ HighsDebugStatus HEkk::debugRetainedDataOk(const HighsLp& lp) const {
     return HighsDebugStatus::kNotChecked;
   HighsDebugStatus return_status = HighsDebugStatus::kOk;
 
-  const HighsOptions& options = *(this->options_);
+  const BeersOptions& options = *(this->options_);
   if (this->status_.has_basis) {
     HighsDebugStatus call_status = this->debugBasisCorrect(&lp);
     const bool basis_correct =
@@ -647,7 +647,7 @@ HighsDebugStatus HEkk::debugRetainedDataOk(const HighsLp& lp) const {
 HighsDebugStatus HEkk::debugBasisCorrect(const HighsLp* lp) const {
   // Nontrivially expensive analysis of a Simplex basis, checking
   // consistency, and then correctness of nonbasicMove
-  const HighsOptions& options = *(this->options_);
+  const BeersOptions& options = *(this->options_);
   if (options.highs_debug_level < kHighsDebugLevelCheap)
     return HighsDebugStatus::kNotChecked;
   HighsDebugStatus return_status = HighsDebugStatus::kOk;
@@ -678,7 +678,7 @@ HighsDebugStatus HEkk::debugBasisConsistent() const {
   if (this->options_->highs_debug_level < kHighsDebugLevelCheap)
     return HighsDebugStatus::kNotChecked;
   HighsDebugStatus return_status = HighsDebugStatus::kOk;
-  const HighsOptions& options = *(this->options_);
+  const BeersOptions& options = *(this->options_);
   const HighsLp& lp = this->lp_;
   const SimplexBasis& basis = this->basis_;
   // Check consistency of nonbasicFlag
@@ -730,7 +730,7 @@ HighsDebugStatus HEkk::debugNonbasicFlagConsistent() const {
   if (this->options_->highs_debug_level < kHighsDebugLevelCheap)
     return HighsDebugStatus::kNotChecked;
   HighsDebugStatus return_status = HighsDebugStatus::kOk;
-  const HighsOptions& options = *(this->options_);
+  const BeersOptions& options = *(this->options_);
   const HighsLp& lp = this->lp_;
   const SimplexBasis& basis = this->basis_;
   HighsInt numTot = lp.num_col_ + lp.num_row_;
@@ -766,7 +766,7 @@ HighsDebugStatus HEkk::debugNonbasicMove(const HighsLp* pass_lp) const {
   if (this->options_->highs_debug_level < kHighsDebugLevelCostly)
     return HighsDebugStatus::kNotChecked;
   HighsDebugStatus return_status = HighsDebugStatus::kOk;
-  const HighsOptions& options = *(this->options_);
+  const BeersOptions& options = *(this->options_);
   const SimplexBasis& basis = this->basis_;
   HighsInt num_free_variable_move_errors = 0;
   HighsInt num_lower_bounded_variable_move_errors = 0;
@@ -907,7 +907,7 @@ HighsDebugStatus HEkk::debugOkForSolve(const SimplexAlgorithm algorithm,
   const HighsLp& lp = this->lp_;
   const HighsSimplexStatus& status = this->status_;
   const SimplexBasis& basis = this->basis_;
-  const HighsOptions& options = *this->options_;
+  const BeersOptions& options = *this->options_;
   bool ok;
   // Minimal check - just look at flags. This means we trust them!
   ok = status.has_basis && status.has_ar_matrix && status.has_nla &&
@@ -965,7 +965,7 @@ bool HEkk::debugWorkArraysOk(const SimplexAlgorithm algorithm,
                              const HighsInt phase) const {
   const HighsLp& lp = this->lp_;
   const HighsSimplexInfo& info = this->info_;
-  const HighsOptions& options = *(this->options_);
+  const BeersOptions& options = *(this->options_);
   bool ok = true;
   // Don't check dual simplex phase 1 bounds or perturbed bounds
   const bool dual_phase1 = algorithm == SimplexAlgorithm::kDual && phase == 1;
@@ -1078,7 +1078,7 @@ bool HEkk::debugOneNonbasicMoveVsWorkArraysOk(const HighsInt var) const {
   const HighsLp& lp = this->lp_;
   const HighsSimplexInfo& info = this->info_;
   const SimplexBasis& basis = this->basis_;
-  const HighsOptions& options = *(this->options_);
+  const BeersOptions& options = *(this->options_);
   assert(var >= 0);
   assert(var < lp.num_col_ + lp.num_row_);
   // Make sure we're not checking a basic variable
@@ -1257,7 +1257,7 @@ bool HEkk::debugOneNonbasicMoveVsWorkArraysOk(const HighsInt var) const {
 
 HighsDebugStatus HEkk::debugNonbasicFreeColumnSet(
     const HighsInt num_free_col, const HSet nonbasic_free_col_set) const {
-  const HighsOptions& options = *(this->options_);
+  const BeersOptions& options = *(this->options_);
   if (options.highs_debug_level < kHighsDebugLevelCheap)
     return HighsDebugStatus::kNotChecked;
   const HighsLp& lp = this->lp_;

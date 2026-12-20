@@ -173,6 +173,16 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   20 % or more), how the share is measured, at which commit and over which
   files, and the tables of names; `Highs`, `HighsLp` and `HighsOptions` are
   below the threshold.
+- The options class `HighsOptions` is `BeersOptions`, its base
+  `HighsOptionsStruct` is `BeersOptionsStruct`, with no compatibility
+  alias: the header `beers/lp_data/HighsOptions.h` is
+  `beers/lp_data/BeersOptions.h` (installed under `include/beers/lp_data/`),
+  and the upstream spelling `lp_data/HighsOptions.h`
+  (`include/highs/lp_data/HighsOptions.h`) forwards to it. C++ code that
+  names the type spells `BeersOptions` or `Solver::Options`; an install
+  over an older prefix leaves `include/beers/lp_data/HighsOptions.h` in
+  place. The usage error for a field written directly and the other
+  messages that name the class use the new name. The C API is unchanged.
 - The pair-search docs (`compl_probe.md`, `propagation_hardening.md`,
   `restart_policy.md`, `branching_policies.md`, `intersection_cuts.md`)
   describe the solver as it is: dates, change narration and provenance tags

@@ -567,7 +567,7 @@ class LazyBuiltin : public BeersSimplexSolver {
     state.info.simplex_iteration_count = 0;
     state.info.ipm_iteration_count = 0;
     state.info.crossover_iteration_count = 0;
-    HighsOptions& options = const_cast<HighsOptions&>(state.options);
+    BeersOptions& options = const_cast<BeersOptions&>(state.options);
     HighsLpSolverObject own(state.lp, basis, solution, state.info, ekk_, inner_,
                             state.callback, options, state.timer);
     own.setProfiling(&profiling_);
@@ -1072,7 +1072,7 @@ TEST_CASE("beers-simplex-no-foreign-factor", "[beers_simplex]") {
   HEkk ekk;
   BeersSimplex engine;
   HighsCallback callback(nullptr);
-  HighsOptions options;
+  BeersOptions options;
   options.output_flag = false;
   HighsTimer timer;
   HighsLpSolverObject o(lp, basis, solution, info, ekk, engine, callback,

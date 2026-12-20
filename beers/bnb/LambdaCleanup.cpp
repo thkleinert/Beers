@@ -27,7 +27,7 @@
 #include "beers/bnb/VariableDomain.h"
 #include "beers/bnb/LambdaCleanupTrace.h"
 #include "beers/bnb/PairModelView.h"
-#include "beers/lp_data/HighsOptions.h"
+#include "beers/lp_data/BeersOptions.h"
 #include "util/HighsTimer.h"
 
 namespace beers {

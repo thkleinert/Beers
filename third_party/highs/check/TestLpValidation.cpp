@@ -153,7 +153,7 @@ TEST_CASE("LP-dimension-validation", "[highs_data]") {
 TEST_CASE("LP-validation", "[highs_data]") {
   // Create an empty LP
   HighsLp lp;
-  HighsOptions options;
+  BeersOptions options;
   HighsStatus return_status;
   options.log_dev_level = kHighsLogDevLevelVerbose;
   if (!dev_run) options.output_flag = false;

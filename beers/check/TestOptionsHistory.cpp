@@ -1,4 +1,4 @@
-// The settings history of the options object (HighsOptions::setOptionValue,
+// The settings history of the options object (BeersOptions::setOptionValue,
 // settings()) and how a bilevel solve reads it (beers::core::Solver):
 //   * every accepted setting is appended in order with its value and
 //     source, and writes the option; a typed number is kept and replayed
@@ -267,7 +267,7 @@ int main() {
     const std::string error = beers::core::Solver::usage_error(direct);
     check(error.find("Error: option: time_limit has the value 5, which no "
                      "setOptionValue call of this object set") == 0 &&
-              error.find("HighsOptions::time_limit") != std::string::npos,
+              error.find("BeersOptions::time_limit") != std::string::npos,
           "a directly written field is a usage error naming it, its value "
           "and the field: " + error);
   }

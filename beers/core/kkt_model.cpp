@@ -1324,7 +1324,7 @@ apply_run_options(Highs& highs, const std::vector<OptionSetting>& settings,
               }
             tree.raw_parallel |= s.name == "parallel";
           }
-        const HighsOptions& options = highs.getOptions();
+        const BeersOptions& options = highs.getOptions();
         // threads = 0 is HiGHS's automatic count.  Every decision below and
         // the banner need the count the run really gets: the size of the
         // scheduler this thread already belongs to, else the size a new

@@ -2360,7 +2360,7 @@ const LpSolveResult& LpRelaxation::solveLpWith(
 // neutral meaning (log output, seed, feasibility tolerances) are not written
 // here: they reach every LP through LpSettings (relaxationSettings).
 void LpRelaxation::applyRelaxationTuning(Highs& lp,
-                                              const HighsOptions& mo) {
+                                              const BeersOptions& mo) {
   // Each option set from outside drops the simplex solver's retained
   // states first (BeersObjectLp::setOption).
   lp.dropSimplexRetainedStates();
@@ -2369,7 +2369,7 @@ void LpRelaxation::applyRelaxationTuning(Highs& lp,
   lp.setOptionValue("simplex_scale_strategy", mo.simplex_scale_strategy);
 }
 
-LpSettings LpRelaxation::relaxationSettings(const HighsOptions& mo) {
+LpSettings LpRelaxation::relaxationSettings(const BeersOptions& mo) {
   LpSettings settings;
   settings.output = LpToggle::kOff;
   settings.random_seed = mo.random_seed;
@@ -2382,7 +2382,7 @@ LpSettings LpRelaxation::relaxationSettings(const HighsOptions& mo) {
 }
 
 void LpRelaxation::setUpSolver() {
-  const HighsOptions& mo = *mipsolver.options_mip_;
+  const BeersOptions& mo = *mipsolver.options_mip_;
   // Silent, the MIP's infinite bound, the engine's routes and the MIP's
   // simplex solver.
   lp_object_.setUpRouted(mo);

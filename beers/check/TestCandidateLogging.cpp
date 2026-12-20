@@ -25,7 +25,7 @@ int main() {
   lp.integrality_ = {HighsVarType::kContinuous};
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.a_matrix_.start_ = {0, 0};
-  HighsOptions options;
+  BeersOptions options;
   options.bilevel_user_solution_dual_repair = false;
   options.log_to_console = false;
   std::string log;

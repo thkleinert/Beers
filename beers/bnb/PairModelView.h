@@ -24,7 +24,7 @@
 #include "beers/lp_data/HighsLp.h"
 #include "util/HighsInt.h"
 
-class HighsOptions;
+class BeersOptions;
 class HighsTimer;
 struct HighsProfiling;
 namespace presolve {
@@ -48,7 +48,7 @@ struct PairModelView {
   // is read only when `orig_row_scale` is not empty.
   const std::vector<double>* orig_row_scale;
   const presolve::PostsolveStack* postsolve;
-  const HighsOptions* options;
+  const BeersOptions* options;
   const HighsTimer* timer;
   HighsProfiling* profiling;
 

@@ -364,7 +364,7 @@ static void decodeOutcome(In& in, LpRequestDumpOutcome& r) {
 }
 
 
-static void captureOptions(const HighsOptions& options, const bool optimize_lp,
+static void captureOptions(const BeersOptions& options, const bool optimize_lp,
                            LpRequestDumpFile& d) {
   d.has_native_options = true;
   d.native_entry = optimize_lp ? 1 : 0;

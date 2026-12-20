@@ -26,7 +26,7 @@
 #include "beers/util/env_flag.hpp"
 #include "beers/util/log_layout.hpp"
 #include "io/HighsIO.h"
-#include "beers/lp_data/HighsOptions.h"
+#include "beers/lp_data/BeersOptions.h"
 #include "beers/bnb/VariableDomain.h"
 #include "beers/bnb/LambdaCleanup.h"
 #include "beers/bnb/BranchAndBound.h"
@@ -205,7 +205,7 @@ struct Registry {
 
 // Registry key of a policy name.  Highs::setOptionValue trims and lowercases
 // every non-file-name string option (possibleLowerCaseOptionValue in
-// HighsOptions.cpp), so bilevel_complementarity_branching_policy always arrives
+// BeersOptions.cpp), so bilevel_complementarity_branching_policy always arrives
 // normalised; normalising registration and every lookup the same way makes
 // names case-insensitive instead of silently unselectable when registered
 // with upper case.
@@ -316,7 +316,7 @@ bool ComplementarityBranchingPolicyRegistry::seedsPseudocostFromProbe(
   return it != reg.entries.end() && it->second.seeds_pseudocost_from_probe;
 }
 
-std::string complementarityBranchingPolicyName(const HighsOptions& options,
+std::string complementarityBranchingPolicyName(const BeersOptions& options,
                                                bool* unknown) {
   if (unknown) *unknown = false;
   const std::string& name = options.bilevel_complementarity_branching_policy;
@@ -328,12 +328,12 @@ std::string complementarityBranchingPolicyName(const HighsOptions& options,
   return "max-product";
 }
 
-bool complementarityBranchingSeedsPseudocost(const HighsOptions& options) {
+bool complementarityBranchingSeedsPseudocost(const BeersOptions& options) {
   return ComplementarityBranchingPolicyRegistry::seedsPseudocostFromProbe(
       complementarityBranchingPolicyName(options));
 }
 
-std::string complementarityBranchingCheckOptions(const HighsOptions& options) {
+std::string complementarityBranchingCheckOptions(const BeersOptions& options) {
   bool unknown = false;
   std::string name = complementarityBranchingPolicyName(options, &unknown);
   if (unknown)
@@ -363,7 +363,7 @@ namespace {
 // the configured name is unknown (reported once per solve by
 // complementarityBranchingCheckOptions) or its factory returns nullptr.
 std::unique_ptr<ComplementarityBranchingPolicy> createConfiguredPolicy(
-    const HighsOptions& options) {
+    const BeersOptions& options) {
   const std::string name = complementarityBranchingPolicyName(options);
   std::unique_ptr<ComplementarityBranchingPolicy> policy =
       ComplementarityBranchingPolicyRegistry::create(name);
@@ -863,7 +863,7 @@ std::string ComplementarityBranchingPointRegistry::description(
   return it == reg.entries.end() ? std::string() : it->second.description;
 }
 
-std::string complementarityBranchingPointName(const HighsOptions& options,
+std::string complementarityBranchingPointName(const BeersOptions& options,
                                               bool* unknown) {
   if (unknown) *unknown = false;
   const std::string& name = options.bilevel_complementarity_branching_point;
@@ -878,7 +878,7 @@ std::string complementarityBranchingPointName(const HighsOptions& options,
 namespace {
 
 std::unique_ptr<ComplementarityBranchingPointStrategy> createConfiguredStrategy(
-    const HighsOptions& options) {
+    const BeersOptions& options) {
   const std::string name = complementarityBranchingPointName(options);
   std::unique_ptr<ComplementarityBranchingPointStrategy> strategy =
       ComplementarityBranchingPointRegistry::create(name);

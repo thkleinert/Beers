@@ -9,7 +9,7 @@
 #include "beers/presolve/Presolver.h"
 
 void HPresolveAnalysis::setup(const HighsLp* model_,
-                              const HighsOptions* options_,
+                              const BeersOptions* options_,
                               const HighsInt& numDeletedRows_,
                               const HighsInt& numDeletedCols_,
                               const bool silent) {

@@ -17,7 +17,7 @@
 HighsStatus solveLp(HighsLpSolverObject& solver_object, const string message) {
   HighsStatus return_status = HighsStatus::kOk;
   HighsStatus call_status;
-  HighsOptions& options = solver_object.options_;
+  BeersOptions& options = solver_object.options_;
   HighsProfiling* profiling = solver_object.profiling_;
   // Reset unscaled model status and solution params - except for
   // iteration counts
@@ -143,7 +143,7 @@ HighsStatus solveUnconstrainedLp(HighsLpSolverObject& solver_object) {
 
 // Solves an unconstrained LP without scaling, setting HighsBasis, HighsSolution
 // and HighsInfo
-HighsStatus solveUnconstrainedLp(const HighsOptions& options, const HighsLp& lp,
+HighsStatus solveUnconstrainedLp(const BeersOptions& options, const HighsLp& lp,
                                  HighsModelStatus& model_status,
                                  HighsInfo& highs_info, HighsSolution& solution,
                                  HighsBasis& basis) {

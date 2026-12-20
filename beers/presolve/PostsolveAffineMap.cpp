@@ -15,7 +15,7 @@
 
 #include "lp_data/HConst.h"
 #include "lp_data/HighsModelUtils.h"
-#include "beers/lp_data/HighsOptions.h"
+#include "beers/lp_data/BeersOptions.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsUtils.h"
 

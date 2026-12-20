@@ -311,7 +311,7 @@ TEST_CASE("compl-branching-registry", "[compl_branching]") {
 }
 
 TEST_CASE("compl-branching-option-resolution", "[compl_branching]") {
-  HighsOptions options;
+  BeersOptions options;
   REQUIRE(options.bilevel_complementarity_branching_policy.empty());
   // empty selects max-product
   REQUIRE(complementarityBranchingPolicyName(options) == "max-product");
@@ -422,7 +422,7 @@ TEST_CASE("compl-branching-pseudocost-fallback", "[compl_branching]") {
 
   // A real pseudocost store with zero average pseudocost: still the product.
   HighsCallback callback(nullptr);
-  HighsOptions options;
+  BeersOptions options;
   HighsLp lp;
   lp.num_col_ = 8;
   lp.num_row_ = 0;
@@ -1080,7 +1080,7 @@ TEST_CASE("compl-branching-point-registry", "[compl_branching]") {
   }
   // option resolution: empty is "auto"
   const std::string legacy = "auto";
-  HighsOptions options;
+  BeersOptions options;
   REQUIRE(options.bilevel_complementarity_branching_point.empty());
   bool unknown = true;
   REQUIRE(complementarityBranchingPointName(options, &unknown) == legacy);

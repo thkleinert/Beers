@@ -110,7 +110,7 @@ void BranchAndBoundData::resetComplementaritySetupState() {
 // lambda clean-up when one of its three consumers is on, and the lambda
 // probe on a pair model with lambda probing on.
 void BranchAndBoundData::buildLambdaStructures() {
-  const HighsOptions& lc_options = *mipsolver.options_mip_;
+  const BeersOptions& lc_options = *mipsolver.options_mip_;
   if (lc_options.bilevel_dual_cleanup ||
       lc_options.bilevel_root_dual_overlay ||
       lc_options.bilevel_user_solution_dual_repair)

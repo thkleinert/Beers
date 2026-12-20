@@ -486,7 +486,7 @@ const HighsBasis& BeersSimplexRoutesHost::storeBasis() const {
 // the options and the clock it ran with.
 struct BeersSimplexRoutesHost::Reduction {
   PresolveComponent component;
-  HighsOptions options;
+  BeersOptions options;
   HighsTimer timer;
 };
 
@@ -523,7 +523,7 @@ class BeersSimplexRoutesHost::Host final : public BeersLpRouteHost {
     return LpReturn::kOk;
   }
   LpSolveDefaults solveDefaults() const override {
-    const HighsOptions& options = *s_.s_.options_;
+    const BeersOptions& options = *s_.s_.options_;
     LpSolveDefaults defaults;
     defaults.primal_feasibility_tolerance =
         options.primal_feasibility_tolerance;
@@ -540,7 +540,7 @@ class BeersSimplexRoutesHost::Host final : public BeersLpRouteHost {
     return defaults;
   }
   LpMethod resolvedMethod(LpMethod method) const override {
-    const HighsOptions& options = *s_.s_.options_;
+    const BeersOptions& options = *s_.s_.options_;
     // The option that overrides any method choice (centring), then the
     // request's, then the one solver / simplex_strategy select.
     if (options.run_centring) return LpMethod::kBarrier;

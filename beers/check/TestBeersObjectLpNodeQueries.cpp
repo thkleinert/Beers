@@ -110,7 +110,7 @@ TEST_CASE("LpIfaceDenseTableau", "[lp_iface]") {
 
 TEST_CASE("LpIfaceSettingsIterationLimit", "[lp_iface]") {
   BeersTestLp be;
-  const HighsOptions& options = be.highs().getOptions();
+  const BeersOptions& options = be.highs().getOptions();
   const HighsInt default_limit = options.simplex_iteration_limit;
   LpSettings settings;
   REQUIRE(be.configure(settings) == LpReturn::kOk);  // leave alone
@@ -141,7 +141,7 @@ TEST_CASE("LpIfaceSettingsIterationLimit", "[lp_iface]") {
 
 TEST_CASE("LpIfaceHighsSetup", "[lp_iface]") {
   BeersTestLp be;
-  const HighsOptions& options = be.highs().getOptions();
+  const BeersOptions& options = be.highs().getOptions();
   REQUIRE(be.setHighsOptionValue("simplex_update_limit", HighsInt{123}) ==
           HighsStatus::kOk);
   REQUIRE(options.simplex_update_limit == 123);
@@ -179,7 +179,7 @@ TEST_CASE("LpIfaceHighsSetup", "[lp_iface]") {
 
 TEST_CASE("LpIfaceSettingsParallel", "[lp_iface]") {
   BeersTestLp be;
-  const HighsOptions& options = be.highs().getOptions();
+  const BeersOptions& options = be.highs().getOptions();
   const std::string initial = options.parallel;
   LpSettings settings;
   REQUIRE(be.configure(settings) == LpReturn::kOk);  // leave alone

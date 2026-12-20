@@ -245,7 +245,7 @@ HighsStatus Highs::setOptionValue(const std::string& option,
   return HighsStatus::kError;
 }
 
-HighsStatus Highs::passOptions(const HighsOptions& options) {
+HighsStatus Highs::passOptions(const BeersOptions& options) {
   if (passLocalOptions(options_.log_options, options, options_) ==
       OptionStatus::kOk)
     return optionChangeAction();
@@ -1506,7 +1506,7 @@ HighsStatus Highs::calledOptimizeModel() {
         // Presolve has returned kUnboundedOrInfeasible, but HiGHS
         // can't return this. Use primal simplex solver on the original
         // LP
-        HighsOptions save_options = options_;
+        BeersOptions save_options = options_;
         options_.solver = "simplex";
         options_.simplex_strategy = kSimplexStrategyPrimal;
         solveLp(incumbent_lp,
@@ -1664,7 +1664,7 @@ HighsStatus Highs::calledOptimizeModel() {
           } else {
             // Save the options to allow the best simplex strategy to
             // be used
-            HighsOptions save_options = options_;
+            BeersOptions save_options = options_;
             // Force the use of simplex to clean up
             options_.solver = kSimplexString;
             options_.simplex_strategy = kSimplexStrategyChoose;
@@ -4140,7 +4140,7 @@ HighsStatus Highs::callRunPostsolve(const HighsSolution& solution,
       if (basis_.valid) {
         // Save the options to allow the best simplex strategy to be
         // used
-        HighsOptions save_options = options_;
+        BeersOptions save_options = options_;
         options_.simplex_strategy = kSimplexStrategyChoose;
         // Ensure that the parallel solver isn't used
         options_.simplex_min_concurrency = 1;

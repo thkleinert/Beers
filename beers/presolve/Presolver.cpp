@@ -175,7 +175,7 @@ struct ParallelRCStats {
 ParallelRCStats prcStats;
 }  // namespace
 
-bool Presolver::okSetInput(HighsLp& model_, const HighsOptions& options_,
+bool Presolver::okSetInput(HighsLp& model_, const BeersOptions& options_,
                            const HighsInt presolve_reduction_limit,
                            HighsTimer* timer) {
   model = &model_;
@@ -6780,7 +6780,7 @@ Presolver::Result Presolver::presolve(PostsolveStack& postsolve_stack) {
     // if the LP is reduced to empty, the basis must not be formed in
     // the case of IPM without crossover
     //
-    // HighsOptions::lp_presolve_requires_basis_postsolve is true by
+    // BeersOptions::lp_presolve_requires_basis_postsolve is true by
     // default, and only switched to false if the solver is IPM
     // without crossover
 #if ENABLE_SPARSIFY_FOR_LP

@@ -31,7 +31,7 @@ double ipxWork(const ipx::Info& info);
 HighsStatus solveLpIpx(HighsLpSolverObject& solver_object);
 
 // Adds the solve's work (ipxWork) to `ipx_work`.
-HighsStatus solveLpIpx(const HighsOptions& options, HighsTimer& timer,
+HighsStatus solveLpIpx(const BeersOptions& options, HighsTimer& timer,
                        const HighsLp& lp, HighsBasis& highs_basis,
                        HighsSolution& highs_solution,
                        HighsModelStatus& model_status, HighsInfo& highs_info,
@@ -47,31 +47,31 @@ void fillInIpxData(const HighsLp& lp, ipx::Int& num_col, ipx::Int& num_row,
 void fillInRhsAndConstraints(const HighsLp& lp, std::vector<double>& rhs,
                              std::vector<char>& constraint_type);
 
-HighsStatus reportIpxSolveStatus(const HighsOptions& options,
+HighsStatus reportIpxSolveStatus(const BeersOptions& options,
                                  const ipx::Int solve_status,
                                  const ipx::Int error_flag);
 
-HighsStatus reportIpxIpmCrossoverStatus(const HighsOptions& options,
+HighsStatus reportIpxIpmCrossoverStatus(const BeersOptions& options,
                                         const ipx::Int status,
                                         const bool ipm_status);
 
-bool ipxStatusError(const bool status_error, const HighsOptions& options,
+bool ipxStatusError(const bool status_error, const BeersOptions& options,
                     const std::string& solver, const std::string& message,
                     const int value = -1);
 
 bool illegalIpxSolvedStatus(const ipx::Info& ipx_info,
-                            const HighsOptions& options);
+                            const BeersOptions& options);
 
 bool illegalIpxStoppedIpmStatus(const ipx::Info& ipx_info,
-                                const HighsOptions& options);
+                                const BeersOptions& options);
 
 bool illegalIpxStoppedCrossoverStatus(const ipx::Info& ipx_info,
-                                      const HighsOptions& options);
+                                      const BeersOptions& options);
 
-void reportIpmNoProgress(const HighsOptions& options,
+void reportIpmNoProgress(const BeersOptions& options,
                          const ipx::Info& ipx_info);
 
-void getHighsNonVertexSolution(const HighsOptions& options, const HighsLp& lp,
+void getHighsNonVertexSolution(const BeersOptions& options, const HighsLp& lp,
                                const ipx::Int num_col, const ipx::Int num_row,
                                const std::vector<double>& rhs,
                                const std::vector<char>& constraint_type,

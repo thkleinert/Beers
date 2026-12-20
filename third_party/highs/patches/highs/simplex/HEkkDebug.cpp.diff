@@ -226,7 +226,7 @@
 -    previous_dual = info.workDual_;
 -    return HighsDebugStatus::kOk;
 -  }
--  const HighsOptions& options = *(this->options_);
+-  const BeersOptions& options = *(this->options_);
 -  //  if (options.highs_debug_level < kHighsDebugLevelCheap) return
 -  //  HighsDebugStatus::kNotChecked;
 -  const HighsLp& lp = this->lp_;

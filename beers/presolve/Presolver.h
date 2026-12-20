@@ -24,7 +24,7 @@
 #include "lp_data/HConst.h"
 #include "lp_data/HStruct.h"
 #include "beers/lp_data/HighsLp.h"
-#include "beers/lp_data/HighsOptions.h"
+#include "beers/lp_data/BeersOptions.h"
 #include "beers/bnb/BranchAndBound.h"
 #include "presolve/HPresolveAnalysis.h"
 #include "util/HighsCDouble.h"
@@ -43,7 +43,7 @@ class PostsolveStack;
 class Presolver {
   // pointer to model and options that where presolved
   HighsLp* model;
-  const HighsOptions* options;
+  const BeersOptions* options;
   HighsTimer* timer;
   BranchAndBound* mipsolver = nullptr;
   // The postsolve stack of the running presolve (set in run()), used to map
@@ -745,7 +745,7 @@ class Presolver {
   void setMatrixEditLimit(double limit) { matrix_edit_limit_ = limit; }
 
   // for LP presolve
-  bool okSetInput(HighsLp& model_, const HighsOptions& options_,
+  bool okSetInput(HighsLp& model_, const BeersOptions& options_,
                   const HighsInt presolve_reduction_limit,
                   HighsTimer* timer = nullptr);
 

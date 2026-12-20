@@ -6,10 +6,10 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/lp_data/HighsOptions.cpp; modified for Beers.
-/**@file lp_data/HighsOptions.cpp
+/**@file lp_data/BeersOptions.cpp
  * @brief
  */
-#include "beers/lp_data/HighsOptions.h"
+#include "beers/lp_data/BeersOptions.h"
 
 #include <algorithm>
 #include <cassert>
@@ -660,9 +660,9 @@ void possibleLowerCaseOptionValue(const std::string& name, std::string& value) {
 }
 
 OptionStatus passLocalOptions(const HighsLogOptions& report_log_options,
-                              const HighsOptions& from_options,
-                              HighsOptions& to_options) {
-  // (Attempt to) set option value from the HighsOptions passed in
+                              const BeersOptions& from_options,
+                              BeersOptions& to_options) {
+  // (Attempt to) set option value from the BeersOptions passed in
   OptionStatus return_status;
   //  std::string empty_file = "";
   //  std::string from_log_file = from_options.log_file;
@@ -881,7 +881,7 @@ void resetLocalOptions(std::vector<OptionRecord*>& option_records) {
   }
 }
 
-void HighsOptions::setLogOptions() {
+void BeersOptions::setLogOptions() {
   this->log_options.output_flag = &this->output_flag;
   this->log_options.log_to_console = &this->log_to_console;
   this->log_options.log_dev_level = &this->log_dev_level;
@@ -926,19 +926,19 @@ std::string exactDecimal(double value) {
 }
 }  // namespace
 
-const std::vector<OptionSetting>& HighsOptions::settings() const {
+const std::vector<OptionSetting>& BeersOptions::settings() const {
   static const std::vector<OptionSetting> kNone;
   return settings_ ? *settings_ : kNone;
 }
 
-void HighsOptions::appendSetting(OptionSetting setting) {
+void BeersOptions::appendSetting(OptionSetting setting) {
   auto next = settings_ ? std::make_shared<std::vector<OptionSetting>>(*settings_)
                         : std::make_shared<std::vector<OptionSetting>>();
   next->push_back(std::move(setting));
   settings_ = std::move(next);
 }
 
-HighsStatus HighsOptions::refuse(const std::string& name, std::string value,
+HighsStatus BeersOptions::refuse(const std::string& name, std::string value,
                                  std::string reason) {
   refused_.push_back(
       RefusedOptionSetting{name, std::move(value), std::move(reason)});
@@ -946,7 +946,7 @@ HighsStatus HighsOptions::refuse(const std::string& name, std::string value,
 }
 
 namespace {
-std::string refusalReason(const HighsOptions& options,
+std::string refusalReason(const BeersOptions& options,
                           const std::string& name) {
   HighsInt index;
   return getOptionIndex(quietLogOptions(), name, options.records, index) ==
@@ -956,7 +956,7 @@ std::string refusalReason(const HighsOptions& options,
 }
 }  // namespace
 
-HighsStatus HighsOptions::setOptionValue(const std::string& name,
+HighsStatus BeersOptions::setOptionValue(const std::string& name,
                                          const std::string& value,
                                          OptionSource source) {
   const HighsLogOptions& quiet = quietLogOptions();
@@ -982,13 +982,13 @@ HighsStatus HighsOptions::setOptionValue(const std::string& name,
   return HighsStatus::kOk;
 }
 
-HighsStatus HighsOptions::setOptionValue(const std::string& name,
+HighsStatus BeersOptions::setOptionValue(const std::string& name,
                                          const char* value,
                                          OptionSource source) {
   return setOptionValue(name, std::string(value), source);
 }
 
-HighsStatus HighsOptions::setOptionValue(const std::string& name, bool value,
+HighsStatus BeersOptions::setOptionValue(const std::string& name, bool value,
                                          OptionSource source) {
   const std::string text = value ? "true" : "false";
   if (setLocalOptionValue(quietLogOptions(), name, records, value) !=
@@ -1004,7 +1004,7 @@ HighsStatus HighsOptions::setOptionValue(const std::string& name, bool value,
   return HighsStatus::kOk;
 }
 
-HighsStatus HighsOptions::setOptionValue(const std::string& name,
+HighsStatus BeersOptions::setOptionValue(const std::string& name,
                                          HighsInt value, OptionSource source) {
   const std::string text = std::to_string((long long)value);
   if (setLocalOptionValue(quietLogOptions(), name, records, value) !=
@@ -1020,7 +1020,7 @@ HighsStatus HighsOptions::setOptionValue(const std::string& name,
   return HighsStatus::kOk;
 }
 
-HighsStatus HighsOptions::setOptionValue(const std::string& name, double value,
+HighsStatus BeersOptions::setOptionValue(const std::string& name, double value,
                                          OptionSource source) {
   const std::string text = exactDecimal(value);
   if (std::isnan(value)) return refuse(name, text, "the value is not a number");
@@ -1037,7 +1037,7 @@ HighsStatus HighsOptions::setOptionValue(const std::string& name, double value,
   return HighsStatus::kOk;
 }
 
-void warnSolverInvalid(const HighsOptions& options,
+void warnSolverInvalid(const BeersOptions& options,
                        const std::string& problem_type) {
   highsLogUser(options.log_options, HighsLogType::kWarning,
                "Solver \"%s\" is not available for %s. Option \"%s\" ignored\n",

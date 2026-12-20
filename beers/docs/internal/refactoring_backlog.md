@@ -56,10 +56,7 @@ No structural item is open.
 
 ## Architecture and library
 
-- **The options class's name.** The registered options, with the settings
-  history a solve reads, are the one options class (`HighsOptions`,
-  `Solver::Options`); its name becomes `BeersOptions` through the rename
-  map.
+No structural item is open.
 
 ## Tests (`beers/check`)
 

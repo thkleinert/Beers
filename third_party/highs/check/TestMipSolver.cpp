@@ -239,7 +239,7 @@ TEST_CASE("MIP-maximize", "[highs_test_mip_solver]") {
   Highs highs;
   if (!dev_run) highs.setOptionValue("output_flag", false);
   const HighsInfo& info = highs.getInfo();
-  const HighsOptions& options = highs.getOptions();
+  const BeersOptions& options = highs.getOptions();
   REQUIRE(highs.passModel(lp) == HighsStatus::kOk);
   REQUIRE(highs.run() == HighsStatus::kOk);
   REQUIRE(std::abs(info.objective_function_value - optimal_objective) <

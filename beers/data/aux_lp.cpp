@@ -125,7 +125,7 @@ make_lp_from(const Highs& source, const HighsLp& model, BeersLpWorkClock work)
       // hands its simplex solver controls to the block's solver object):
       // the LP takes the engine's routes, and every solve of it carries
       // aux_lp_hints.
-      const HighsOptions& options = source.getOptions();
+      const BeersOptions& options = source.getOptions();
       const bool routed = work == BeersLpWorkClock::kBlock &&
                           ::beers::util::beers_lp_selected(options) &&
                           options.bilevel_node_lp_padm_blocks;
