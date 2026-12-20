@@ -46,7 +46,10 @@
 #include "ComplTestModels.hpp"
 #include "beers/bnb/ComplementarityBranching.h"
 #include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "beers/bnb/BranchAndBoundDataTypes.h"
+#include "beers/node/default_node_relaxation.h"
+#include "beers/node/node_relaxation_registry.h"
 #include "mip/HighsPseudocost.h"
 
 using namespace beers::bnb;
@@ -802,6 +805,9 @@ struct PointStats {
   int roots = 0, roots_after_prepare = 0, roots_optimal = 0;
   int root_decision = -2;
   bool root_face_point = false;
+  // BranchAndBoundData::rootComplementarityCuts() after the last call: the
+  // gate the root separation loop reads for complementarity cuts.
+  bool root_cuts_gate = false;
   int decision_changes = 0;
 };
 PointStats& pointStats() {
@@ -871,6 +877,8 @@ class WrapStrategy : public ComplementarityBranchingPointStrategy {
       st.roots_optimal += ctx.lp != nullptr && ctx.lp->optimal();
       inner_->root(ctx);
     }
+    // Before the lock below: the gate takes the solve state's mutex.
+    st.root_cuts_gate = ctx.mipsolver.mipdata_->rootComplementarityCuts();
     std::lock_guard<std::mutex> lock(ctx.solve_state.mutex);
     st.root_decision = ctx.solve_state.decision;
     st.root_face_point = ctx.solve_state.face_point;
@@ -1329,6 +1337,87 @@ TEST_CASE("compl-branching-point-root-hook-lp-status", "[compl_branching]") {
     REQUIRE(st.roots_optimal == (optimal ? st.roots : 0));
     REQUIRE(st.root_decision == (optimal ? 1 : 0));
     REQUIRE(st.root_face_point == optimal);
+    REQUIRE(st.decision_changes == 0);
+  }
+}
+
+// A node relaxation other than "default" that builds the default one: a
+// registered name, so the tree uses it, with the joint LP at every node.
+namespace {
+int& forwardingRelaxationCreates() {
+  static int n = 0;
+  return n;
+}
+std::unique_ptr<beers::NodeRelaxation> createForwardingRelaxation(
+    const beers::NodeRelaxationSetup& setup) {
+  ++forwardingRelaxationCreates();
+  return std::unique_ptr<beers::NodeRelaxation>(
+      new beers::DefaultNodeRelaxation(*setup.joint_lp));
+}
+}  // namespace
+
+// The root hook gets the LP service only under the default node relaxation
+// (complementarityBranchingPointRoot; branching_policies.md, section 7).
+// On buildAutoFaceModel(32), where "auto" chooses the face point (see
+// compl-branching-point-root-hook-lp-status), the default relaxation
+// records the face point at the root for "face" and "auto", and the root
+// takes no complementarity cuts.  Under another registered node relaxation
+// (a forwarding one, which still gives the joint LP at every node) the
+// hook gets no LP service: "face" records no face point, "auto" chooses the
+// node point, and the root keeps its complementarity cuts.
+TEST_CASE("compl-branching-point-root-hook-node-relaxation",
+          "[compl_branching]") {
+  registerTestStrategies();
+  ComplementarityBranchingPointRegistry::registerStrategy(
+      "test-wrap-auto", "test", [] {
+        return std::unique_ptr<ComplementarityBranchingPointStrategy>(
+            new WrapStrategy("auto"));
+      });
+  static const bool registered = beers::registerNodeRelaxation(
+      "test-forwarding", "the default node relaxation under another name",
+      &createForwardingRelaxation);
+  REQUIRE(registered);
+  const ComplModel m = buildAutoFaceModel(32);
+  struct Case {
+    const char* point;
+    const char* relaxation;
+    int decision;
+    bool face_point;
+  };
+  for (const Case c : {Case{"test-wrap-face", "default", -1, true},
+                       Case{"test-wrap-auto", "default", 1, true},
+                       Case{"test-wrap-face", "test-forwarding", -1, false},
+                       Case{"test-wrap-auto", "test-forwarding", 0, false}}) {
+    const bool is_default = std::string(c.relaxation) == "default";
+    INFO(c.point << " under node relaxation " << c.relaxation);
+    pointStats() = PointStats();
+    forwardingRelaxationCreates() = 0;
+    Highs h;
+    h.setOptionValue("output_flag", false);
+    h.setOptionValue("presolve", "off");
+    REQUIRE(h.setOptionValue("mip_max_nodes", 20) == HighsStatus::kOk);
+    REQUIRE(h.setOptionValue("objective_bound", 0.0) == HighsStatus::kOk);
+    REQUIRE(h.setOptionValue("bilevel_complementarity_branching_point",
+                             c.point) == HighsStatus::kOk);
+    REQUIRE(h.setOptionValue("bilevel_node_relaxation", c.relaxation) ==
+            HighsStatus::kOk);
+    REQUIRE(h.passModel(m.lp) == HighsStatus::kOk);
+    for (const PairSpec& p : m.pairs)
+      REQUIRE(h.addComplementarityPair(p.s, p.lam, p.at_upper) ==
+              HighsStatus::kOk);
+    for (const RowPairSpec& r : m.row_pairs)
+      REQUIRE(h.addComplementarityRowPair(r.row, r.lam, 1) ==
+              HighsStatus::kOk);
+    h.run();
+    const PointStats st = pointStats();
+    // the tree search started under the selected relaxation
+    REQUIRE((forwardingRelaxationCreates() > 0) == !is_default);
+    REQUIRE(st.roots >= 1);
+    REQUIRE(st.roots_after_prepare == 0);
+    REQUIRE(st.roots_optimal == (is_default ? st.roots : 0));
+    REQUIRE(st.root_decision == c.decision);
+    REQUIRE(st.root_face_point == c.face_point);
+    REQUIRE(st.root_cuts_gate == !c.face_point);
     REQUIRE(st.decision_changes == 0);
   }
 }

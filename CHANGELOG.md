@@ -110,6 +110,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   and of the solve, in effort seconds) and, under `-V`, a Heuristics table
   per engine with calls, effort charged, wall time, points, injections and
   stop reasons; no search decision reads either (#461).
+- The test `beers_unit_compl_branching` covers the branching-point root
+  hook under a node relaxation other than `default`: no face point is
+  recorded, `auto` chooses the node point and the root keeps its
+  complementarity cuts (#677).
 
 ### Changed
 
