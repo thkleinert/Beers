@@ -2,18 +2,14 @@
 /// @file
 /// @brief  Free-function operations on a fork-native Highs / HighsLp.
 ///
-///         These replace the (now deleted) beers::util::BilevelModel
-///         facade.  Each hgs_* free function is the exact native Highs/HighsLp
-///         operation the old wrapper method performed; overloads are keyed by
-///         arity so a uniform `recv.Method(...)` -> `hgs_method(recv, ...)`
-///         rewrite is behaviour preserving.
+///         Each hgs_* free function is one native Highs/HighsLp operation;
+///         overloads are keyed by arity.
 ///
 ///         Constraint sense ('<', '>', '=') and RHS are RECONSTRUCTED on demand
-///         from the HighsLp row bounds (the same reconstruction the wrapper ran
-///         once after read()).  For rows created with a single sense in
+///         from the HighsLp row bounds.  For rows created with a single sense in
 ///         {<,>,=} -- the only rows this solver ever builds or reads -- the
-///         reconstruction is bijective, so it is identical to the wrapper's
-///         cached senses/RHS without any per-model cache.
+///         reconstruction is bijective, so no per-model cache of senses/RHS
+///         is needed.
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_DATA_MODEL_OPS_H
@@ -99,10 +95,8 @@ namespace beers
         }
     }
 
-    // Set output flags on a fresh Highs model (wrapper ctor default: off).
-    // (On the untuned LP side the three cross-solve simplex carries this
-    // used to opt into do not exist: every Highs keeps the upstream
-    // per-solve behaviour.)
+    // Set output flags on a fresh Highs model (default: off).  Every Highs
+    // keeps the upstream per-solve simplex behaviour.
     inline void hgs_init(Highs& m, bool output = false)
     {
       m.setOptionValue("output_flag", output);
@@ -219,7 +213,6 @@ namespace beers
     // O(num_row). Fetching the full [0, num_row-1] range in a single call
     // pays that O(num_row) setup cost exactly once; num_nz(idx) and the
     // per-row slice are then O(1)/O(row nnz) lookups into the result below.
-    // (The per-row hgs_constr_num_nz/hgs_lhs helpers this replaced are gone.)
     struct HgsAllConstrsLhs
     {
       std::vector<int> row_start; // size num_row + 1
@@ -323,7 +316,7 @@ namespace beers
     // model, when given a set (as opposed to an interval or mask). Used to
     // re-point a re-solved LP's objective at a new sparse row/column vector
     // without resetting -- and re-validating -- every other column's cost
-    // on every call (the pattern the deleted optimize_over used).
+    // on every call.
     inline std::vector<double> hgs_obj_coeffs(Highs& m, int num_vars)
     {
       std::vector<double> coeffs(num_vars, 0.0);
@@ -364,8 +357,7 @@ namespace beers
     // PRECONDITION: only for models built by ModelBuilder (i.e. through
     // hgs_add_var/hgs_add_vars, whose hgs_char_to_vartype yields ONLY
     // kContinuous or kInteger). This writes `vtype` unconditionally over
-    // the whole range, whereas the per-column loops it replaced read the
-    // current type first and rewrote only integer/binary columns -- so on
+    // the whole range, without reading the current type first -- so on
     // a model that can hold kSemiContinuous or kImplicitInteger (e.g. one
     // filled by Highs::passModel or read from MPS) this would silently
     // clobber those types instead of preserving them.
@@ -563,7 +555,7 @@ namespace beers
         beers::util::log_out() << "Set parameter " << param << " to " << val << "." << std::endl;
     }
 
-    // The auxiliary LPs' preamble (formerly hgs_aux_lp) is aux_lp.h's
+    // The auxiliary LPs' preamble is aux_lp.h's
     // aux_lp_settings / make_aux_lp: they run on the solver-neutral LP
     // interface.
 
@@ -686,11 +678,10 @@ namespace beers
     // native status, so an error never turns silently into "not optimal".
     //
     // On the PADM path the throw is wrong for a different reason: it unwinds
-    // out of solve_1st/solve_2nd, out of resume(), and is caught by
-    // padm_root_giveup, which returns an EMPTY candidate -- discarding an
-    // incumbent already standing in best_upper_bound_.  That is exactly the
-    // lost-incumbent failure 3.1 fixed at the mapper level, one frame further
-    // up (backlog 3.11).
+    // out of solve_1st/solve_2nd, out of resume(), and is caught by the
+    // PADM driver's give-up path (padm_giveup in padm_driver.cpp), which
+    // returns no candidate: an incumbent already standing in
+    // best_upper_bound_ reaches only the pass best.
     //
     // Seven enumerators reach it today: kLoadError, kModelError,
     // kPresolveError, kPostsolveError, kModelEmpty, kMemoryLimit and

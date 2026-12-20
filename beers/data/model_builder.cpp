@@ -247,7 +247,7 @@ ModelBuilder::linear_objective(Highs& model,
         ::beers::util::hgs_obj_coeffs(model, coeffs);
       }
 
-// The dual SIGN (lambda >= 0 for '<=', free for '=') is no longer decided
+// The dual SIGN (lambda >= 0 for '<=', free for '=') is not decided
 // here: it is the default of the facts table
 // (DualColumnFacts::sign_constraints), which every caller starts from.
 void

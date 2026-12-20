@@ -1190,9 +1190,8 @@ class Highs {
    * @brief Install a strong-duality projected-cut template (see
    * HighsLp::bilevel_.sd_template): the base linear form + per-link data
    * describing the z-free strong-duality inequality.  Consumed by
-   * SdRootAggregate (the -R default) and the exact-SD build; the
-   * on-demand McCormick separator that also read it is deleted.  Indices
-   * are this model's columns.
+   * SdRootAggregate (the root SD aggregation, option bilevel_sd_root_block,
+   * default on) and the exact-SD build.  Indices are this model's columns.
    */
   HighsStatus setSdTemplate(const HighsLp::SdTemplate& tmpl);
 
@@ -1703,7 +1702,7 @@ class Highs {
   BeersSimplexRequest effectiveSimplexRequest(
       const BeersSimplexRequest& request) const;
   // Whether the skeleton of entry would only solve the incumbent LP
-  // by simplex and check the answer (ownPathAdmissible), and in addition
+  // by simplex and check the answer (ownSimplexPathAdmissible), and in addition
   // from its useful basis without presolve (directSimplexPathAdmissible)
   bool ownSimplexPathAdmissible(const BeersSimplexEntry entry) const;
   // Forget pending parts that the object's code replaces as a whole

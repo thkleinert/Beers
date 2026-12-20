@@ -112,8 +112,7 @@ struct SdCapBoundData {
 // dominates its term).  Only the base linear form and the per-link data
 // are stored -- no z columns, no lin_sd row, no product links -- so the
 // model and presolve are untouched.  Consumed by SdRootAggregate
-// and the exact-SD build; the on-demand McCormick separator that also
-// read it is deleted.
+// and the exact-SD build.
 struct SdLink {
   HighsInt u_col;                 // the multiplier column (lambda_i)
   // expr_i = a'x.  The expr and expr2 forms and their shifts are kept in
@@ -143,7 +142,7 @@ struct SdLink {
   // ON the link (instead of folding c*expr into the base) means u IS the
   // original multiplier, so the lambda-space bounds (u_lb/u_ub) merge into
   // the McCormick box without any offset; the consumer adds
-  // u_coeff*u_shift to the row constant at assembly.
+  // u's coefficient times u_shift to the row constant at assembly.
   // 1.0 / 0.0 for all other modes.
   double u_scale = 1.0;
   double u_shift = 0.0;
@@ -162,7 +161,8 @@ struct SdLink {
   // bilevel-feasible point,  z_i = lambda_i*(C_i x) = b_i*lambda_i -
   // lambda_i*(D_i y)  THERE -- which is where cut validity is claimed.
   // Overestimating z_i then means UNDERestimating lambda_i*(D_i y), giving
-  // two extra McCormick candidates per link that chooseEst mixes freely
+  // two extra McCormick candidates per link that the root aggregation
+  // (SdRootAggregate, families C1/C2) mixes freely
   // with the classic facets (candidate-dropping is always sound; only
   // TERM-dropping is not).  expr2 = D_i y; empty expr2 with
   // has_compl_form=true is the D_i=0 case, where z_i = b_i*lambda_i
@@ -185,15 +185,15 @@ struct SdTemplate {
   // base_const / expr_shift.  No carrier rows, no presolve interference --
   // links supported on non-affine recoveries (ForcingColumn/DuplicateColumn)
   // are dropped conservatively.
-  // Root-aggregation carrier (the -R default): the template is
+  // Root-aggregation carrier (the root SD aggregation, option
+  // bilevel_sd_root_block, default on): the template is
   // installed purely as post-presolve bookkeeping for the one-shot root
   // EF-LP aggregation (SdRootAggregate; EF = the extended
   // formulation of the strong-duality condition) -- the z-block and its
   // overestimators are rebuilt in PRESOLVED space at the root, solved
   // once warm from the root basis, and replaced by their dual-aggregated
-  // cut.  This is the only consumer of the template left (root
-  // separation on top of the EF row measured harmful:
-  // docs/sd_aggregation.md, and the separator is deleted).
+  // cut.  No root separation runs on top of the EF row (measured
+  // harmful: docs/sd_aggregation.md, "Measured and rejected").
   bool aggregate_root = false;
   // CONTRACT (restarts): remapSdTemplate rebuilds the solving model's
   // template from the immutable ORIGINAL template on every (re)presolve
@@ -204,7 +204,7 @@ struct SdTemplate {
   // links.size() or any per-link index across performRestart; re-read
   // the solving model's template after every remap.  The one deliberate
   // divergence is the root-loop hasSdTemplate gate, which reads
-  // orig_model_ and whose failure mode is cost-only (review backlog 6.3).
+  // orig_model_ and whose failure mode is cost-only.
   std::vector<SdLink> links;
 };
 

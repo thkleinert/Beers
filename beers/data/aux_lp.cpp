@@ -297,8 +297,7 @@ aux_lp_exit_code(const BeersObjectLp& lp, const LpSolveResult& result,
         case LpStatus::kObjectiveCutoff:        return MIPSolverExitCode::USER_OBJ_LIMIT;
         case LpStatus::kIterationLimit:         return MIPSolverExitCode::ITERATION_LIMIT;
         case LpStatus::kTimeLimit:              return MIPSolverExitCode::TIME_LIMIT;
-        // the old tick clamp's kInterrupt mapped to TIME_LIMIT too: a budget
-        // stop in work units instead of wall seconds
+        // a budget stop in work units instead of wall seconds
         case LpStatus::kWorkLimit:              return MIPSolverExitCode::TIME_LIMIT;
         case LpStatus::kInterrupted:            return MIPSolverExitCode::TIME_LIMIT;
         case LpStatus::kUnknown:                return MIPSolverExitCode::SUBOPTIMAL;
