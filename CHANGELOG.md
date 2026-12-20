@@ -196,6 +196,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - Code comments in the Beers sources state what the code does: they cite
   docs and headings that exist, name files, classes and functions that
   exist, and carry no dates, history wording or internal labels.
+- `heuristics.md` is consolidated: the schedule, the heuristic ledger, one
+  section per engine, the acceptance path, user-defined heuristics, the
+  report, controls, tests and known limits, in present tense; campaign
+  tables and history are removed, and rejected variants it alone recorded
+  move to `measured_negatives.md`.
 - The Verdict cells of `solver_options.md` state each control's verdict in
   words (positive, negative, neutral, mixed, not measured in isolation,
   required for correctness) with its reason and a link to the evidence,

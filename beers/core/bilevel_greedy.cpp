@@ -1220,7 +1220,8 @@ BilevelGreedy::package_duals(const BeersObjectLp& m, std::vector<Real>& out) con
           // aggregation leaves the LP alone and moves only the duals.  On the
           // lb side the release was measured to be the coarser of the two
           // (ex9_0_100 29.5s -> 62.9s with greedy-root finding nothing);
-          // docs/heuristics.md has the numbers for both sides.
+          // docs/measured_negatives.md ("Root heuristics: variants not
+          // kept") has the numbers for both sides.
           apply_dom_shift(out);
         }
 

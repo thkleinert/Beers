@@ -379,7 +379,8 @@ namespace beers
       // restriction a node run applies -- nothing here may leave the shared
       // persistent instance restricted; anything added that CAN restrict it
       // must restore that property itself.
-      // (node-pattern localization removal record: docs/heuristics.md)
+      // (node-pattern localization: docs/measured_negatives.md, "Root
+      // heuristics: variants not kept")
       void
       padm_run_node(const HighsCallbackOutput* data_out,
                       HighsCallbackInput* data_in);
