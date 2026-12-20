@@ -120,7 +120,8 @@ _installed_files("${_prefix}" _full_files)
 # not empty and holds the licence and notice files; together they hold
 # exactly the files of the full install.
 string(REPLACE "," ";" _components "${COMPONENTS}")
-if(NOT "libs" IN_LIST _components)
+list(FIND _components "libs" _libs_at)
+if(_libs_at EQUAL -1)
   message(FATAL_ERROR "the install components (${COMPONENTS}) have no libs")
 endif()
 set(_component_files)
