@@ -1,5 +1,9 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Per-state (checkpointable) data of the Beers LP dual simplex.
-// Available under the MIT License; see LICENSE.
 //
 // See beers_lp_design.md, section 11.  Values and duals are stored
 // per VARIABLE (index v < n structural, v = n + i logical of row i), not per

@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // The library's run log stream (beers/util/log_layout.hpp): a host program
 // that sets a stream with set_log_stream gets the run log of a solve there,
 // and stdout gets none of it.

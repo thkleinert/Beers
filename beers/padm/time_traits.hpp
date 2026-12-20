@@ -1,9 +1,11 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Traits for the time measurement of the bilevel solver.
-///
-/// @author  Martin Schmidt
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef TIME_TRAITS_CCT

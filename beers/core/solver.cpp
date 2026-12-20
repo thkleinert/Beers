@@ -1,11 +1,14 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Out-of-line bodies for Solver (see solver.h): the
 ///         end-to-end driver -- model setup, cut/heuristic configuration, the
 ///         config banner, and the native complementarity branch-and-bound run.
 ///         Trivial result accessors stay inline in the header.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <beers/core/solver.h>

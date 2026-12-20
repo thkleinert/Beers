@@ -1,5 +1,9 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Private part of BeersLpRoutes: the node-engine (Beers LP) route.
-// MIT License.
 //
 // It names the engine and the conventions the engine is mapped to (the
 // host's basis statuses and logical columns, as the neutral interface

@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The follower-dual FACTS TABLE: per lower-level dual column (lambda
@@ -28,8 +33,6 @@
 ///         HiGHS stores them (hgs_infinity() for an absent bound), so the
 ///         model built from the table is bit-identical to building the
 ///         columns first and writing the bounds after.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_DUAL_COLUMN_FACTS_HPP

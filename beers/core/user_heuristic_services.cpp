@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The services a user heuristic call uses (see
@@ -5,8 +10,6 @@
 ///         BilevelGreedy, submit_primal's dual completion through its own
 ///         LP, and the model facts the sink and the certification read
 ///         (objective, column count, value limit, certification floor).
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 

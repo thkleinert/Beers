@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // A PADM block (beers/padm/padm_block.h): a continuous linear block moves
 // onto its LP at its first solve and from then on behaves as the
 // solver object it was built in did -- same optimum, same point, same

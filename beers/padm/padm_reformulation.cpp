@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Out-of-line bodies for PadmReformulation (see padm_reformulation.h):
@@ -5,8 +10,6 @@
 ///         (build/update of the 1st and 2nd block models, strong-duality error
 ///         evaluation, objective cut, penalty weights).  Trivial accessors stay
 ///         inline in the header.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <algorithm>

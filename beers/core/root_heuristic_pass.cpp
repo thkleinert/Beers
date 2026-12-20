@@ -1,9 +1,12 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  RootHeuristicPass bodies -- one root heuristic round (see
 ///         root_heuristic_pass.h).
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 

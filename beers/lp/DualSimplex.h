@@ -1,6 +1,10 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Sparse dual simplex of Beers LP: resident engine with structure-aware warm
 // solves and copy checkpoints.
-// Available under the MIT License; see LICENSE.
 //
 // Design: beers_lp_design.md in the bilevel docs (sections 1, 6-11).
 //

@@ -1,8 +1,12 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // The services of BeersSimplex beyond its solves (see BeersSimplex.h):
 // what the object reads of an optimal basis after a solve. Each is the
 // routes-host part's while the routes hold the live factor, else the
 // own-engine part's.
-// Available under the MIT License; see LICENSE.
 #include <cstdint>
 #include <vector>
 

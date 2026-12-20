@@ -1,6 +1,10 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Primal phase 1 of Beers LP: a primal feasible basis from any factored
 // basis, or a verified proof that none exists.
-// Available under the MIT License; see LICENSE.
 //
 // Design: beers_lp_design.md, section 7.1.
 //

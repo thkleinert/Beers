@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  HeurCandidate, a point a KKT heuristic engine produced, and
@@ -7,8 +12,6 @@
 ///         (inject_best), and the assembly of a full KKT vector from a
 ///         (primal, dual) pair and back.  Every engine and the user
 ///         heuristics inject through it.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_CANDIDATE_INJECTOR_H

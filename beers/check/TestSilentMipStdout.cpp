@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // A MIP solve with output_flag=false writes nothing to std::cout, also
 // in the verbose log and under BEERS_NODE_PROFILE (issue #445).
 //

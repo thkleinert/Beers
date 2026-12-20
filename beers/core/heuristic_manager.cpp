@@ -1,10 +1,13 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Out-of-line body of HeuristicManager::configure_root_engines (see
 ///         heuristic_manager.h).  The budget, the engine state and the
 ///         results table have their own files.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <set>

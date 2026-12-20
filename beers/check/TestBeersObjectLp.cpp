@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // BeersObjectLp: the per-solve recipe of an LP that is a solver object
 // itself (the MIP's LP relaxation): the request's option set-up and its
 // restore, the refusals, the status mapping (empty LP, work limit,
@@ -7,7 +12,6 @@
 // have), the checked row add, the copy recipe, and the time the routes
 // spend before they leave a request: it comes off the request's time
 // limit for a request set up before the call and for a deferred set-up.
-// Available under the MIT License; see LICENSE.
 #include <chrono>
 #include <cmath>
 #include <string>

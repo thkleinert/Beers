@@ -1,5 +1,9 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Platform shims for the Beers LP benchmark / replay tools (beers/check).
-// Available under the MIT License; see LICENSE.
 //
 // CPU affinity is Linux-only (sched_setaffinity); elsewhere the requests are
 // no-ops and the tools say so.  cycleCounter() reads the x86-64 TSC, the

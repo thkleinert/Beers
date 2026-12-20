@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  RootHeuristicPass: ONE root heuristic round of the KKT
@@ -8,8 +13,6 @@
 ///         round's table.  KktHeuristics builds one per round and runs it;
 ///         the round calls the drivers (greedy_driver.h, padm_driver.h,
 ///         dvs_driver.h, user_heuristic_host.h).
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_ROOT_HEURISTIC_PASS_H

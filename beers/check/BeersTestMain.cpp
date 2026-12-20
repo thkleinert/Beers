@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Runner of the Beers Catch cases (beers-unit-tests).  Define the cases in
 // their own files; do not define CATCH_CONFIG_MAIN or CATCH_CONFIG_RUNNER
 // anywhere else in this binary.
@@ -6,7 +11,6 @@
 // it creates; "--simplex-solver beers-lp" (anywhere on the command line)
 // runs the cases against the Beers LP engine instead, as the upstream
 // suite's runner does (third_party/highs/check/TestMain.cpp).
-// Available under the MIT License; see LICENSE.
 #define CATCH_CONFIG_RUNNER
 #include <cstring>
 #include <string>

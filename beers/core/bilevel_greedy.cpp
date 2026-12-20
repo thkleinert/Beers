@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Out-of-line bodies for BilevelGreedy (see bilevel_greedy.h): the
@@ -5,8 +10,6 @@
 ///         detection, the HPR leader model, the follower solve, dual
 ///         extraction/packaging and the search driver.  Small accessors and
 ///         the nested shift/row structs stay in the header.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <beers/core/bilevel_greedy.h>

@@ -1,5 +1,9 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Kernel cycle counters of Beers LP: runtime switch.
-// Available under the MIT License; see LICENSE.
 //
 // The rdtsc reads behind Counters::cycles / extraCycles / primalCycles and
 // the BasisFactor profiles cost a few percent of the LP wall, and no

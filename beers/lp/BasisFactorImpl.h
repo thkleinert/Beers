@@ -1,4 +1,8 @@
-// Available under the MIT License; see LICENSE.
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Private to the BasisFactor translation units (BasisFactor.cpp,
 // BasisFactorCompact.cpp, BasisFactorFt.cpp, BasisFactorLayout.cpp): the
 // bounds-check macros and the timer helpers they share.

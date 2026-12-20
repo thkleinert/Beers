@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Generic dual-bound-provider interface for the strong-duality (SD)
@@ -14,8 +19,6 @@
 ///         (KktModel::register_dual_bound_sources), not touching
 ///         the consuming code. Names describe the BOUNDING MECHANISM
 ///         (reachability), never a specific benchmark family.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_DUAL_BOUND_PROVIDER_H

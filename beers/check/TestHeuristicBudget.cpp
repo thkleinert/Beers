@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Deterministic allowances must not depend on measured preparation time;
 // the heuristic ledger's arithmetic and admission (heuristic_budget.h).
 #include <cmath>

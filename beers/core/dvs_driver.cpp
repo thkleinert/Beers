@@ -1,10 +1,13 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  DvsDriver bodies (see dvs_driver.h): budget mode, the DVS
 ///         calls at the root and from the root LP, and the no-point
 ///         fallback.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 

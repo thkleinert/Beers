@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // The limits part of beers-test-lp-dual-simplex (also run with hand): the
 // objective sense and the limit statuses.  A maximize LP against its
 // negated minimize twin (every export bit for bit, duals against native's

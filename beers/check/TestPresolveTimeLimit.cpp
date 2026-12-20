@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Two presolve loops stop at the time limit (issue #131).  Presolver reads
 // the clock in checkLimits only once per 1024 reductions, so a loop whose
 // iterations are long but reduce nothing would run on past the limit.  Each

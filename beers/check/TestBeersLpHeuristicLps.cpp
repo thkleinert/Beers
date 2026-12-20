@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Tests of the auxiliary LPs of the primal heuristics on the node-LP engine
 // composite (kLpHintAuxiliary): the first
 // solve without a basis (with and without LP presolve), warm re-solves
@@ -5,7 +10,6 @@
 // basis with tableau reads, work limits, an unbounded answer, a crossed
 // bound, the tally class of the LP's owner and the factory.
 // Each answer is compared with the object's own solve on the same LP.
-// Available under the MIT License; see LICENSE.
 #include <algorithm>
 #include <cmath>
 #include <iostream>

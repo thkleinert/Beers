@@ -1,8 +1,8 @@
-/*                                                                       */
-/*    This file is part of the HiGHS linear optimization suite           */
-/*                                                                       */
-/*    Available as open-source under the MIT License                     */
-/*                                                                       */
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 /// @file TestRootRace.cpp
 /// @brief The root LP race on an LP object of its own, as the
 ///        strong-duality block's first root LP uses it
@@ -38,7 +38,6 @@
 ///           ends inside the grace, here an hour) the dual books as without
 ///           a race.
 ///
-/// @author  Thomas Kleinert
 
 #include <atomic>
 #include <chrono>

@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Out-of-line bodies for KktModel (see kkt_model.h):
@@ -5,8 +10,6 @@
 ///         Complementarity is enforced by branch-and-bound, not by binary
 ///         indicator variables.  Only the substantial method bodies live here;
 ///         trivial accessors, nested types and member data stay in the header.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <cassert>

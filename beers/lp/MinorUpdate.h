@@ -1,6 +1,10 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Forrest-Tomlin update of the structural minor, append-only and
 // truncatable (beers_lp_design.md, section 5).
-// Available under the MIT License; see LICENSE.
 //
 // The base factor M0 = L U (MinorFactor, pivot space 0..k0-1) is never
 // modified.  Slot j (1..t) of an epoch appends pivot id n_j = k0 + j - 1:

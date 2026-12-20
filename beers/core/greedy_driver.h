@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  GreedyDriver: the greedy follower-response completion and the
@@ -9,8 +14,6 @@
 ///         (heuristic_driver_context.h): the budget, latches, results,
 ///         options and facts, and the candidate injector for the KKT point
 ///         assembly.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_GREEDY_DRIVER_H

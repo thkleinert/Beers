@@ -1,10 +1,13 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The run of the executable `beers` (run_steps.h): the steps of
 ///         command_line.cpp and solve_run.cpp in order, from the
 ///         environment check to the solve's exit status.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <iostream>

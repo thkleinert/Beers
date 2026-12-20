@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Out-of-line bodies for InstanceLoader (see instance_loader.h): MPS
@@ -5,8 +10,6 @@
 ///         index conversion maps, the C/D/H matrix splits, the refusal of a
 ///         quadratic objective).  The small constructors stay inline in the
 ///         header.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <beers/data/instance_loader.h>

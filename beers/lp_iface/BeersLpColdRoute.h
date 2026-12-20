@@ -1,5 +1,9 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Private part of BeersLpRoutes: the cold route of the node route.
-// MIT License.
 //
 // The cold route answers a first solve of an LP without a basis
 // (kLpHintColdStart), and the first solve of a heuristic's auxiliary LP

@@ -1,11 +1,14 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  KktHeuristics bodies (see kkt_heuristics.h): run_heuristics,
 ///         the adoption of the effective bounds, and the root-LP,
 ///         root-done, separation-round and node entries.
 ///         SolverHeuristics (solver_heuristics.cpp) constructs it.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 

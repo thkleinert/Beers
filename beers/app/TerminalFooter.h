@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The beers executable's live terminal footer: a status line pinned
@@ -10,8 +15,6 @@
 ///         thread, an exit handler and handlers for SIGINT, SIGTERM, SIGHUP
 ///         and SIGQUIT that give the terminal back before the signal's
 ///         default action ends the process.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_APP_TERMINAL_FOOTER_H

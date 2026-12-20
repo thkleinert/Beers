@@ -1,4 +1,8 @@
-// Available under the MIT License; see LICENSE.
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // The engine's environment overrides (BEERS_LP_*), captured once per
 // process, at the first read: when the first engine (Config::defaults())
 // or the first LP of the engine's adapter is built.  Every engine instance

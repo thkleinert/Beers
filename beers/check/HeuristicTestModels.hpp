@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Small bilevel LP models for the unit tests of the primal
@@ -11,8 +16,6 @@
 ///         follower rows | follower lower bounds | follower upper bounds,
 ///         one stationarity row per follower column after the primal rows.
 ///         Test-side only.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_CHECK_HEURISTIC_TEST_MODELS_HPP

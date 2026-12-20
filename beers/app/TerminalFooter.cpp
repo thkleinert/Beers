@@ -1,8 +1,11 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The beers executable's live terminal footer (see TerminalFooter.h).
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 #include "TerminalFooter.h"
 

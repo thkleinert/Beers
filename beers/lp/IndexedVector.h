@@ -1,5 +1,9 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Index-list vectors, generation-stamped sets and aligned arrays of Beers LP.
-// Available under the MIT License; see LICENSE.
 //
 // IndexedVector.  A full-length value array that is all
 // zero at rest plus an index list of the touched positions.  Invariant while
