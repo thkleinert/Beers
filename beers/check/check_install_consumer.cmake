@@ -1,14 +1,23 @@
 # ctest beers_install_consumer: install the build tree into a fresh prefix,
-# check that the installed headers are self-contained
-# (check_installed_headers.py), build beers/examples/bilevel_user_heuristic.cpp,
+# check that the licence and notice files are installed and that every
+# licence file of third_party/ is one of them, check that the installed
+# headers are self-contained (check_installed_headers.py), build
+# beers/examples/bilevel_user_heuristic.cpp,
 # install_consumer/highs_spellings.cpp, install_consumer/options_header.cpp
 # and install_consumer/bnb_extension.cpp against the install tree through
 # find_package(beers) and run all four.
 #
+# NOTICES is BEERS_INSTALLED_NOTICES of the top-level CMakeLists.txt
+# (<source path>=<installed name> entries) and TEST_ONLY_LICENCES is
+# BEERS_TEST_ONLY_LICENCES (licence files of code that only the tests
+# use), both joined with ","; DOC_DIR is CMAKE_INSTALL_DOCDIR.
+#
 # cmake -DBUILD_DIR=... -DSOURCE_DIR=... -DWORK_DIR=... -DPYTHON=...
-#       -DCXX_COMPILER=... -DGENERATOR=... -DINSTANCE=... -P <this file>
+#       -DCXX_COMPILER=... -DGENERATOR=... -DINSTANCE=... -DDOC_DIR=...
+#       -DNOTICES=... -DTEST_ONLY_LICENCES=... -P <this file>
 
-foreach(_var BUILD_DIR SOURCE_DIR WORK_DIR PYTHON CXX_COMPILER GENERATOR INSTANCE)
+foreach(_var BUILD_DIR SOURCE_DIR WORK_DIR PYTHON CXX_COMPILER GENERATOR INSTANCE
+             DOC_DIR NOTICES TEST_ONLY_LICENCES)
   if(NOT DEFINED ${_var})
     message(FATAL_ERROR "check_install_consumer.cmake: ${_var} is not set")
   endif()
@@ -29,6 +38,68 @@ set(_consumer "${WORK_DIR}/consumer")
 file(REMOVE_RECURSE "${WORK_DIR}")
 
 _run("install" ${CMAKE_COMMAND} --install "${BUILD_DIR}" --prefix "${_prefix}")
+
+# The licence and notice files: each one of NOTICES is installed into the
+# documentation directory and is not empty.
+if(DOC_DIR STREQUAL "")
+  message(FATAL_ERROR "CMAKE_INSTALL_DOCDIR is empty, so the licence and "
+                      "notice files are not installed")
+endif()
+if(IS_ABSOLUTE "${DOC_DIR}")
+  set(_docdir "${DOC_DIR}")
+else()
+  set(_docdir "${_prefix}/${DOC_DIR}")
+endif()
+string(REPLACE "," ";" _notices "${NOTICES}")
+set(_notice_sources)
+set(_notice_missing)
+foreach(_notice ${_notices})
+  string(REPLACE "=" ";" _notice "${_notice}")
+  list(GET _notice 0 _notice_source)
+  list(GET _notice 1 _notice_name)
+  list(APPEND _notice_sources "${_notice_source}")
+  set(_installed "${_docdir}/${_notice_name}")
+  if(NOT EXISTS "${_installed}")
+    list(APPEND _notice_missing "${_notice_name} (missing)")
+  else()
+    file(SIZE "${_installed}" _size)
+    if(_size EQUAL 0)
+      list(APPEND _notice_missing "${_notice_name} (empty)")
+    endif()
+  endif()
+endforeach()
+if(_notice_missing)
+  string(REPLACE ";" "\n  " _notice_missing "${_notice_missing}")
+  message(FATAL_ERROR "licence and notice files not installed in "
+                      "${_docdir}:\n  ${_notice_missing}")
+endif()
+
+# Every licence file of the vendored and third-party code is one of
+# NOTICES, or one of TEST_ONLY_LICENCES: code added with its own licence
+# fails here until its licence is in BEERS_INSTALLED_NOTICES.
+string(REPLACE "," ";" _test_only "${TEST_ONLY_LICENCES}")
+file(GLOB_RECURSE _tree_files RELATIVE "${SOURCE_DIR}"
+     "${SOURCE_DIR}/third_party/*")
+set(_unlisted)
+foreach(_file ${_tree_files})
+  get_filename_component(_name "${_file}" NAME)
+  if(NOT _name MATCHES "^([Ll][Ii][Cc][Ee][Nn][CcSs][Ee]|[Cc][Oo][Pp][Yy][Ii][Nn][Gg])([._-].*)?$")
+    continue()
+  endif()
+  list(FIND _notice_sources "${_file}" _installed_at)
+  list(FIND _test_only "${_file}" _test_only_at)
+  if(_installed_at EQUAL -1 AND _test_only_at EQUAL -1)
+    list(APPEND _unlisted "${_file}")
+  endif()
+endforeach()
+if(_unlisted)
+  string(REPLACE ";" "\n  " _unlisted "${_unlisted}")
+  message(FATAL_ERROR "licence files of the source tree that are neither "
+                      "installed (BEERS_INSTALLED_NOTICES) nor used by the "
+                      "tests only (BEERS_TEST_ONLY_LICENCES):\n  ${_unlisted}")
+endif()
+list(LENGTH _notices _notice_count)
+message("install consumer: ${_notice_count} licence and notice files in ${_docdir}")
 
 _run("installed header check" ${PYTHON}
      "${SOURCE_DIR}/beers/check/check_installed_headers.py"
