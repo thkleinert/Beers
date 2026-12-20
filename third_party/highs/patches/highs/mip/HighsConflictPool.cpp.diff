@@ -52,7 +52,7 @@
 @@ -87,6 +119,10 @@
      const std::set<VariableDomain::ConflictSet::LocalDomChg>&
          reconvergenceFrontier,
-     const HighsDomainChange& reconvergenceDomchg) {
+     const DomainChange& reconvergenceDomchg) {
 +  // Same net as addConflictCut, plus the cut's head, which is stored as
 +  // flip(reconvergenceDomchg) and is meaningless for a row change.
 +  if (reconvergenceDomchg.isRow || conflictHasRowEntry(reconvergenceFrontier))
@@ -75,7 +75,7 @@
 @@ -211,6 +252,10 @@
  
  void HighsConflictPool::addConflictFromOtherPool(
-     const HighsDomainChange* conflictEntries, const HighsInt conflictLen) {
+     const DomainChange* conflictEntries, const HighsInt conflictLen) {
 +  // Worker sync copies entries verbatim, so it would carry a row entry across
 +  // pools untouched; same net as addConflictCut.
 +  for (HighsInt i = 0; i != conflictLen; ++i)

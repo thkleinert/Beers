@@ -101,7 +101,7 @@ void checkIssue3273() {
 void checkEmptyConflictSync() {
   HighsConflictPool workerPool(10, 100);
   HighsConflictPool globalPool(10, 100);
-  HighsDomainChange domchg{1.0, 0, HighsBoundType::kLower};
+  DomainChange domchg{1.0, 0, HighsBoundType::kLower};
   workerPool.addConflictFromOtherPool(&domchg, 1);
   workerPool.addConflictFromOtherPool(nullptr, 0);
   beers_test::check(workerPool.getNumConflicts() == 2,

@@ -11,7 +11,7 @@
 #ifndef BEERS_BNB_COMPLEMENTARITY_PAIR_VALUE_H_
 #define BEERS_BNB_COMPLEMENTARITY_PAIR_VALUE_H_
 
-#include "mip/HighsDomainChange.h"
+#include "beers/bnb/DomainChange.h"
 #include "util/HighsInt.h"
 
 namespace beers {
