@@ -2562,9 +2562,11 @@ named.
 
 The engine's tests check its answers against certificates and known
 values, not against a second solver: an Optimal answer passes a KKT check
-in original units and its objective is c^T x, an Infeasible answer exports
-a Farkas ray that proves it (with every bound loosened by tolP, or
-exactly), an Unbounded answer an improving ray (exactly, or at the
+in original units (primal and dual feasibility, and complementary
+slackness: every nonbasic variable at the bound its status names) and its
+objective is c^T x, an Infeasible answer exports a Farkas ray that proves
+what its proof kind claims (a certified claim with every bound loosened by
+tolP, an absolute-rule or tolerance claim the LP as given, exactly), an Unbounded answer an improving ray (exactly, or at the
 rounding of its rows for a tolerance claim), a cutoff or limit answer a
 bound no larger than the Lagrangian bound of its exported duals. Fixed LPs
 carry their known status and optimum: the hand-written, soundness and
@@ -2575,6 +2577,14 @@ certificates and the statuses their generators build.
 
 - `beers-test-lp-dual-simplex` and `beers-test-lp-primal` call the engine
   directly and assert that none of their solves ran on a solver object.
+  The checks are tested themselves: the checkers part of
+  `beers-test-lp-dual-simplex` takes correct answers and requires each
+  corruption refused (negated duals, a column beyond its bound, an
+  objective off c^T x, negated or perturbed rays, an Infeasible claim
+  without a ray, a cutoff bound above its L(y), a nonbasic column moved
+  into its interior) and the part guard to count solver-object solves on
+  either simplex solver. `beers_unit_lp_dual_simplex_fuzz` (slow tier)
+  runs the program's fuzz mode.
 - `beers-test-lp-node-lp` compares the routes with the solver-object path,
   the solver object's own solve whose simplex solver is the engine (both
   sides the engine), and asserts that the HiGHS simplex answered none of

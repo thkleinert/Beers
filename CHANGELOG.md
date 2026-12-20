@@ -132,7 +132,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   their comparison the solver-object path and check known optima and
   certificates in place of the HiGHS simplex's answers; the interface
   conformance cases and the root race test check known optima and
-  optimality certificates in place of a reference solve.
+  optimality certificates in place of a reference solve. The dual simplex
+  program's KKT check covers complementary slackness, its Farkas check
+  follows each claim's proof kind, a checkers part tests the checks on
+  corrupted answers, and its fuzz mode runs as
+  `beers_unit_lp_dual_simplex_fuzz` in the slow tier.
 - Texts name Beers and the HiGHS simplex: the solving report's LP routes
   row `built-in simplex: <n> solves, <n> it` reads `HiGHS simplex: <n>
   solves, <n> it`; the plain-LP report line `HiGHS run time` reads `Beers
