@@ -105,7 +105,9 @@
 #      prints (the Beers banner, a blank comment line, "// Derived from
 #      HiGHS 1.15.1 <upstream path>; modified for Beers.", HiGHS's copyright
 #      notice, the HiGHS banner); the upstream path is the file's row in
-#      beers/tools/split-manifest.tsv.
+#      beers/tools/split-manifest.tsv.  A file the branch adds opens with
+#      the Beers banner and has no @author tag (CONTRIBUTING.md, "File
+#      headers"; ctest beers_banners).
 # A fix ported from upstream HiGHS goes the same way: names --apply-to
 # turns the paths of upstream's layout (highs/mip/X.cpp) into their
 # manifest destinations and applies the rows to the hunks; then git apply -3.
