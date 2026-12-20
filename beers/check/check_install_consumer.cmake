@@ -1,5 +1,7 @@
-# ctest beers_install_consumer: install the build tree into a fresh prefix
-# and each install component into a prefix of its own, check that the
+# ctest beers_install_consumer: install the build tree below a fresh root
+# and each install component below a root of its own (DESTDIR installs
+# with the prefix /beers, so that absolute install directories stay inside
+# the root), check that the
 # components together hold exactly the files of the full install, that no
 # component is empty and that each component holds the licence and notice
 # files, check that every licence or notice file of the source tree is
@@ -14,12 +16,12 @@
 # (<source path>=<installed name> entries), TEST_ONLY_LICENCES is
 # BEERS_TEST_ONLY_LICENCES (licence files of code that only the tests
 # use) and COMPONENTS is BEERS_INSTALL_COMPONENTS, all joined with ",";
-# DOC_DIR is CMAKE_INSTALL_DOCDIR, which must be relative so that each
-# prefix holds its own documentation directory.
+# DOC_DIR is CMAKE_INSTALL_DOCDIR, relative to the prefix or absolute.
 #
 # The component check: a file of the full install that no component
 # installs comes from an install() rule without a COMPONENT (CMake puts it
-# into the component "Unspecified"), and fails the test.  Each component,
+# into the component "Unspecified") or with a component outside
+# COMPONENTS, and fails the test.  Each component,
 # the libs component with its HiGHS-derived headers as much as the
 # component with an executable or a library, holds every file of NOTICES.
 #
@@ -55,7 +57,10 @@ function(_run what)
   set(_last_output "${_out}" PARENT_SCOPE)
 endfunction()
 
-set(_prefix "${WORK_DIR}/prefix")
+# Every install goes below a root of its own through DESTDIR, with the
+# install prefix _prefix: an absolute install directory (such as an
+# absolute CMAKE_INSTALL_DOCDIR) stays inside the root as well.
+set(_prefix "/beers")
 set(_consumer "${WORK_DIR}/consumer")
 file(REMOVE_RECURSE "${WORK_DIR}")
 
@@ -63,22 +68,32 @@ if(DOC_DIR STREQUAL "")
   message(FATAL_ERROR "CMAKE_INSTALL_DOCDIR is empty, so the licence and "
                       "notice files are not installed")
 endif()
-if(IS_ABSOLUTE "${DOC_DIR}")
-  message(FATAL_ERROR "CMAKE_INSTALL_DOCDIR is absolute (${DOC_DIR}), so the "
-                      "install prefixes of the components share one "
-                      "documentation directory outside them")
-endif()
 
-# The files below a prefix (symbolic links included), relative to it.
-function(_installed_files prefix out)
-  file(GLOB_RECURSE _files LIST_DIRECTORIES false RELATIVE "${prefix}"
-       "${prefix}/*")
+# The place of an absolute install path below the root of a DESTDIR
+# install (DESTDIR drops a drive letter).
+function(_in_root root path out)
+  if(path MATCHES "^[A-Za-z]:(.*)$")
+    set(path "${CMAKE_MATCH_1}")
+  endif()
+  set(${out} "${root}${path}" PARENT_SCOPE)
+endfunction()
+
+# Install the build (all components, or the one named) below root.
+function(_install_into root what)
+  _run("${what}" ${CMAKE_COMMAND} -E env "DESTDIR=${root}"
+       ${CMAKE_COMMAND} --install "${BUILD_DIR}" --prefix "${_prefix}" ${ARGN})
+endfunction()
+
+# The files below a root (symbolic links included), relative to it.
+function(_installed_files root out)
+  file(GLOB_RECURSE _files LIST_DIRECTORIES false RELATIVE "${root}"
+       "${root}/*")
   list(SORT _files)
   set(${out} ${_files} PARENT_SCOPE)
 endfunction()
 
 # The licence and notice files: each one of NOTICES is installed into the
-# documentation directory below prefix, byte-identical to its source.
+# documentation directory below root, byte-identical to its source.
 string(REPLACE "," ";" _notices "${NOTICES}")
 set(_notice_sources)
 foreach(_notice ${_notices})
@@ -86,8 +101,12 @@ foreach(_notice ${_notices})
   list(GET _notice 0 _notice_source)
   list(APPEND _notice_sources "${_notice_source}")
 endforeach()
-function(_check_notices prefix what)
-  set(_docdir "${prefix}/${DOC_DIR}")
+function(_check_notices root what)
+  if(IS_ABSOLUTE "${DOC_DIR}")
+    _in_root("${root}" "${DOC_DIR}" _docdir)
+  else()
+    _in_root("${root}" "${_prefix}/${DOC_DIR}" _docdir)
+  endif()
   set(_notice_missing)
   foreach(_notice ${_notices})
     string(REPLACE "=" ";" _notice "${_notice}")
@@ -112,11 +131,12 @@ function(_check_notices prefix what)
   endif()
 endfunction()
 
-_run("install" ${CMAKE_COMMAND} --install "${BUILD_DIR}" --prefix "${_prefix}")
-_check_notices("${_prefix}" "the full install")
-_installed_files("${_prefix}" _full_files)
+set(_full_root "${WORK_DIR}/full")
+_install_into("${_full_root}" "install")
+_check_notices("${_full_root}" "the full install")
+_installed_files("${_full_root}" _full_files)
 
-# The install components: each one installed into a prefix of its own is
+# The install components: each one installed below a root of its own is
 # not empty and holds the licence and notice files; together they hold
 # exactly the files of the full install.
 string(REPLACE "," ";" _components "${COMPONENTS}")
@@ -126,15 +146,14 @@ if(_libs_at EQUAL -1)
 endif()
 set(_component_files)
 foreach(_component ${_components})
-  set(_component_prefix "${WORK_DIR}/component-${_component}")
-  _run("install of component ${_component}" ${CMAKE_COMMAND}
-       --install "${BUILD_DIR}" --component "${_component}"
-       --prefix "${_component_prefix}")
-  _installed_files("${_component_prefix}" _files)
+  set(_component_root "${WORK_DIR}/component-${_component}")
+  _install_into("${_component_root}" "install of component ${_component}"
+                --component "${_component}")
+  _installed_files("${_component_root}" _files)
   if(NOT _files)
     message(FATAL_ERROR "the install component ${_component} is empty")
   endif()
-  _check_notices("${_component_prefix}" "component ${_component}")
+  _check_notices("${_component_root}" "component ${_component}")
   list(LENGTH _files _count)
   message("install consumer: component ${_component}: ${_count} files")
   list(APPEND _component_files ${_files})
@@ -148,7 +167,8 @@ if(_in_no_component)
   string(REPLACE ";" "\n  " _in_no_component "${_in_no_component}")
   message(FATAL_ERROR "files of the full install that no install component "
                       "(${COMPONENTS}) holds; their install() rule names no "
-                      "COMPONENT:\n  ${_in_no_component}")
+                      "COMPONENT or one outside (${COMPONENTS}):\n  "
+                      "${_in_no_component}")
 endif()
 if(_in_component_only)
   string(REPLACE ";" "\n  " _in_component_only "${_in_component_only}")
@@ -160,7 +180,7 @@ list(LENGTH _notices _notice_count)
 message("install consumer: ${_full_count} files in the full install, each in "
         "a component; ${_notice_count} licence and notice files in every "
         "component")
-set(_libs_prefix "${WORK_DIR}/component-libs")
+_in_root("${WORK_DIR}/component-libs" "${_prefix}" _libs_prefix)
 
 # Every licence or notice file of the source tree (the scan described at
 # the top) is one of NOTICES or one of TEST_ONLY_LICENCES: code added with
