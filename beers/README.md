@@ -157,12 +157,12 @@ includes; the library builds the `.cpp` files here as C++17, like `core/`, `data
 | Module | What it owns |
 |---|---|
 | `env_flag.hpp` | The one parser for boolean `BEERS_*` environment gates. |
-| `env_settings.h` | The table of the `BEERS_*` environment variables (kind, accepted values, default, when the solver reads each), and the count of the entry calls whose check of the environment passed, with the snapshot they share; the check itself is `lp_data/EnvironmentCheck.{h,cpp}`, which also reads the feature-control table's retired names (`lp_data/RetiredEnvironment.{h,cpp}`) and the LP dump selection's grammar (`lp_dump_selection.h`). |
+| `env_settings.h` | The table of the `BEERS_*` environment variables (kind, accepted values, default, when the solver reads each), and the count of the entry calls whose check of the environment passed, with the snapshot they share; the check itself is `lp_data/EnvironmentCheck.{h,cpp}`, which also reads the LP dump selection's grammar (`lp_dump_selection.h`). |
 | `lp_dump_selection.h` | The grammar of a `BEERS_LP_DUMP` selection, which the entry check validates and the request dumps (`lp_iface/LpRequestDump.cpp`) select with. |
 | `env_snapshot.h` | The settings that change the search, read once per solve at its entry (`env_snapshot()`; built and held in `env_settings.cpp`). |
 | `log_layout.hpp` | The report block/row layout shared by every phase's output; also used by the MIP layer's reports. The run's progress state for a host program's live display (`LiveDisplay`, `live_frame`); the library draws nothing itself. The stream of the library's run log (`log_out`, `log_printf`): the stream a host program sets (`set_log_stream`; the executable sets `std::cout`), else, while a solve runs, the log of the solve's solver object (`RunLogSink`, installed by `Solver::solve`, `Highs::run` and `Highs::presolve` through `lp_data/SolverLogSink.h`), so its HiGHS log options (`log_to_console`, `log_file`, `output_flag`, the log callbacks) direct the whole run log, else `std::cout`; process-wide (two solves running at once in one process share it); with a stream other than `std::cout` set, styling is off, also for the rows written through the HiGHS log and the live display's frame; warnings and errors go to `stderr`. |
 | `det_effort.hpp` | Deterministic effort accounting (`BEERS_DETERMINISTIC`, default on): budgets denominated in simplex ticks rather than wall clock. |
-| `feature_controls.h` | The feature controls: one `bilevel_*` option per feature, a base of the solver options (the table and its option records are in `lp_data/FeatureControlTable.cpp`, the banner rows in `core/feature_control_banner.cpp`, the retired-environment check in `lp_data/RetiredEnvironment.cpp`). |
+| `feature_controls.h` | The feature controls: one `bilevel_*` option per feature, a base of the solver options (the table and its option records are in `lp_data/FeatureControlTable.cpp`, the banner rows in `core/feature_control_banner.cpp`). |
 | `CondVarWait.h` · `MemoryProbe.h` | A `condition_variable::wait_for` that ThreadSanitizer can follow, and the memory readings of the MIP memory stop. |
 
 ---
@@ -403,5 +403,5 @@ and `ctest -L beers_timing` select by them.
   API's `beers_set_option`; a number given as text takes a decimal point whatever the
   program's locale and is a whole number (`1e-6`, `inf`; `12e` and `1.5.2` are refused; an integer is digits with an optional sign in the integer range). An unknown option name stops the run with an error, for a program
   too (the options remember a refused setting and the solve names it), and so does a
-  `BEERS_*` environment variable the solver does not read (a misspelled or retired name) or
-  a value its kind does not accept.
+  `BEERS_*` environment variable the solver does not read or a value its kind does not
+  accept.

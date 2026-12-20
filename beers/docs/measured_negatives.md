@@ -1862,7 +1862,7 @@ bmilplib_410_8, interKP-400-100-8-3 and eil33 found no open pair side that is no
 zero dual: every open side is either already satisfied by the LP point (no reduced-cost argument
 exists for any dual) or basic. Dual columns carry zero cost, so the λ := 0 side is never
 nonbasic at its far bound. Opportunity appeared only on nursesched-sprint02, weish10 and
-K5020W20. The census instrument (`HBS_PROBE_RCDIAG`) is not in the solver.
+K5020W20. The census instrument is not in the solver.
 Measure the opportunity before building the mechanism.
 
 **Node-LP block decomposition: rejected.** Warm dual simplex already reclaims the benefit, and
@@ -1884,7 +1884,7 @@ columns are already presolve's cheapest reduction, so the change was not worth i
 
 ### Strong duality, cuts, and the root strong-duality block
 
-**Reduced-cost fixing cannot rescue a vacuous root strong-duality block (`bilevel_sd_root_block`, the block the retired flag `-R` named; the flag is rejected) — closed negative, structurally.** Of
+**Reduced-cost fixing cannot rescue a vacuous root strong-duality block (`bilevel_sd_root_block`) — closed negative, structurally.** Of
 the instances where the coverage gate refuses the block, the overwhelming majority are blocked
 by lower-level *equality*-row duals, which are created free (`[-inf, +inf]`). Reduced-cost
 fixing cannot reach them for two independent reasons: equality rows are never registered as
@@ -4082,8 +4082,8 @@ tuned HiGHS simplex of the measured builds. The numbers:
 - **The node-PADM minimum depth** (depth gate of the
   node-PADM cadence and its transport): within noise, losing 2 TL-edge
   solves in a sweep.
-- **The PADM penalty variable**: an environment alias of `-Q`; passing `-Q`
-  stops the run with an error saying the opening penalty is automatic.
+- **A pinned PADM opening penalty** (a flag and an environment variable that
+  fixed it): the opening penalty is automatic.
 
 ### Engine refactor policies and cutoff-trigger modes not in the solver
 

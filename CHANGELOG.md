@@ -114,6 +114,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   hook under a node relaxation other than `default`: no face point is
   recorded, `auto` chooses the node point and the root keeps its
   complementarity cuts (#677).
+- The tests `beers_mas76_50_50_infeasible*` pin the Infeasible verdict on
+  `mas76_50_50`, which follower optimality alone makes infeasible, under
+  both relaxations, with the lower-level presolve off and with every
+  presolve off (#690).
 
 ### Changed
 
@@ -1600,6 +1604,22 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   presolve-slacks keeps only its part that does not set
   `presolve_remove_slacks`, and other tests drop their setting of one of the
   options.
+- The special treatment of retired names: the environment check keeps one
+  rule for names, a `BEERS_*` name that is not a setting stops the run with
+  the error of an unknown name (`BEERS_VERBOSE` and the other retired
+  `BEERS_*` names included), and a value its kind does not accept stops it
+  as before; a name without the `BEERS_` prefix, such as one under `HBS_`
+  or `HIGHS_COMPL_`, is ignored and no longer stops the run. The list of
+  retired environment names (`beers/lp_data/RetiredEnvironment.{h,cpp}`),
+  the feature controls' replaced names (the `Replaces` column of
+  `solver_options.md`) and the old-prefix rule are deleted. The former
+  `mip_` spellings of the `bilevel_` options get the error of an unknown
+  option, and `--highs-option`, `-Q` / `--padm-penalty` and `-P first` /
+  `-P stationary` the usage error of an unknown flag or value; none of them
+  names a replacement. Installed headers: `FeatureControl`
+  (`beers/lp_data/FeatureControlTable.h`) loses its `replaces` member, and
+  `beers/lp_data/RetiredEnvironment.h` is no longer installed. The verbose
+  `Env knobs` row lists the `BEERS_*` variables only.
 
 ### Fixed
 

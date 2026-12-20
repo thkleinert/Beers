@@ -14,7 +14,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -27,7 +26,6 @@
 #include <unistd.h>       // environ
 #endif
 
-#include "beers/lp_data/RetiredEnvironment.h"
 #include "beers/util/env_flag.hpp"
 #include "beers/util/env_settings.h"
 #include "beers/util/lp_dump_selection.h"
@@ -105,8 +103,7 @@ namespace beers {
   std::string
   environment_error()
   {
-    std::set<std::string> retired;
-    std::string msg = retired_environment_error(retired);
+    std::string msg;
 #if defined(_WIN32)
     char** env = _environ;
 #elif defined(__APPLE__)
@@ -127,8 +124,6 @@ namespace beers {
     for (const auto& kv : set)
       {
         const std::string& name = kv.first;
-        // A retired name has its own line above.
-        if (retired.count(name)) continue;
         const util::EnvSetting* s = util::find_env_setting(name);
         if (!s)
           {

@@ -20,7 +20,6 @@
 #include <beers/lp_data/EnvironmentCheck.h>
 #include <beers/core/feature_control_banner.h>
 #include <beers/lp_data/FeatureControlTable.h>
-#include <beers/lp_data/RetiredEnvironment.h>
 #include <beers/lp_data/SolverLogSink.h>
 
 #include <algorithm>
@@ -151,7 +150,8 @@ namespace beers
       {
         std::string msg;
         for (const RefusedOptionSetting& r : options.refusedSettings())
-          msg += optionSettingError(r.name, r.value);
+          msg += "Error: option: unknown option name or invalid value in '" +
+                 r.name + "=" + r.value + "'.\n";
         BeersOptions replayed;
         // Accepted once already: the history holds only accepted settings.
         for (const OptionSetting& s : options.settings())
@@ -1038,8 +1038,8 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation,
               }
           }
 
-        // Env knobs: the BEERS_*/HIGHS_*/PADM_* variables set for this run --
-        // diagnostics, test hooks and the run mode -- with their values.
+        // Env knobs: the BEERS_* variables set for this run -- diagnostics,
+        // test hooks and the run mode -- with their values.
         if (verbose)
           {
             std::vector<std::string> knobs;
@@ -1053,9 +1053,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation,
               {
                 const std::string kv(*e);
                 const std::string name = kv.substr(0, kv.find('='));
-                if (name.rfind("BEERS_", 0) == 0 || name.rfind("HIGHS_", 0) == 0 ||
-                    name.rfind("PADM_", 0) == 0)
-                  knobs.push_back(kv);
+                if (name.rfind("BEERS_", 0) == 0) knobs.push_back(kv);
               }
             std::sort(knobs.begin(), knobs.end());
             if (knobs.empty())

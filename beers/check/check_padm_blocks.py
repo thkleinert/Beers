@@ -48,7 +48,7 @@ REF_TOL = 1e-4
 
 
 def run(args, options):
-    env = environ_without(("BEERS_", "HIGHS_", "HBS_"))
+    env = environ_without(("BEERS_", "HIGHS_"))
     env.update(OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1")
     cmd = [args.solver, "-i", args.instance, "-r", "lp-lp",
            "-t", str(args.time_limit), "-j", "1"]

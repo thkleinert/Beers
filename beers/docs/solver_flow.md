@@ -17,7 +17,7 @@ Equality rows carry no pair, because their duals are free. With k pairs the tree
 
 Flags, `-o` settings, options files and the preset become one ordered list; the last setting of a name wins. Every name and value is checked before anything is loaded.
 
-The preset's settings go first, so anything set explicitly overrides them. A retired environment variable stops the run with a message naming its replacement, so an old script cannot silently measure the defaults. The configuration banner is printed before the instance is read.
+The preset's settings go first, so anything set explicitly overrides them. A `BEERS_*` environment variable that is not a setting, or a value its kind does not accept, stops the run before anything is loaded. The configuration banner is printed before the instance is read.
 
 ### 1.2 Instance load
 

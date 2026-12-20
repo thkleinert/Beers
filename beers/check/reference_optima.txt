@@ -112,6 +112,17 @@ synth_unbrel_infeasible      lp-lp    infeasible
 synth_unbrel_plainlp         lp-lp     unbounded
 synth_unbrel_plainlp         mip-lp    unbounded
 
+# mas76_50_50 (BOBILib, status infeasible): bilevel infeasible under either
+# relaxation, while its high-point relaxation is feasible (the MIPLIB mas76
+# optimum 40005.05).  The follower minimizes -1e-5 * sum(x77..x150) - x151;
+# it has only >= rows c7..c12, where each of its columns has a positive
+# coefficient, so raising a column keeps it feasible and lowers its
+# objective: every follower optimum is x77..x150 = 1, x151 = 1e12, for any
+# leader decision.  The leader row c1 caps the sum of all 150 binaries at
+# 15 with coefficients 1, and the follower alone puts 74 into it.
+mas76_50_50                  lp-lp    infeasible
+mas76_50_50                  mip-lp   infeasible
+
 # Zero-link SD-template carrier (root SD aggregation delivery contract; see
 # TestSdRootAggDelivery.cpp and the CMake comment).  Derivation by hand:
 #   UL  min -2*X + Y1 + Y2   s.t.  RU1: X + Y1 <= 2,  X in [0,2] (leader)

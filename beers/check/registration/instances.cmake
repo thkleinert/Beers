@@ -32,6 +32,26 @@ beers_instance_test(beers_synth_unbrel_plainlp
   "synthetic/synth_unbrel_plainlp" 60 --expect-exit 11)
 beers_instance_test(beers_synth_unbrel_plainlp_miplp
   "synthetic/synth_unbrel_plainlp" 60 --relaxation mip-lp --expect-exit 11)
+# mas76_50_50 is bilevel infeasible because of follower optimality alone
+# (reference_optima.txt): its high-point relaxation is feasible, so a run
+# that loses follower optimality ends with a point.  Default runs prove it
+# in presolve; with the lower-level presolve off the KKT presolve proves it;
+# with every presolve off the tree search does (about 7300 nodes, 18 s).
+beers_instance_test(beers_mas76_50_50_infeasible
+  "benchmark-mixed-integer/mas76_50_50" 60 --expect-exit 2)
+beers_instance_test(beers_mas76_50_50_infeasible_miplp
+  "benchmark-mixed-integer/mas76_50_50" 60 --relaxation mip-lp
+  --expect-exit 2)
+beers_instance_test(beers_mas76_50_50_infeasible_llpoff
+  "benchmark-mixed-integer/mas76_50_50" 60
+  --solver-arg=-o --solver-arg=bilevel_presolve_lower_level=off
+  --expect-exit 2)
+beers_instance_test(beers_mas76_50_50_infeasible_nopresolve
+  "benchmark-mixed-integer/mas76_50_50" 120
+  --solver-arg=-o --solver-arg=bilevel_presolve_upper_level=off
+  --solver-arg=-o --solver-arg=bilevel_presolve_lower_level=off
+  --solver-arg=-p --solver-arg=off
+  --expect-exit 2)
 # The checker's verdicts on those answers, on made-up reports: a limit stop
 # passes only with a report that does not contradict the answer, and a
 # missing report, an unknown status, a finite dual bound of an unbounded

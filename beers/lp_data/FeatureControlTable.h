@@ -50,10 +50,6 @@ namespace beers {
     std::string util::FeatureControlFields::*string_field;
     HighsInt mask_max;        //< kMask only: the largest valid value
     const char* description;  //< option record text
-    /// The environment variable(s) or flag(s) this control replaces,
-    /// space-separated.  An environment name listed here is retired: setting
-    /// it is an error that names this control (retired_environment_error).
-    const char* replaces;
     /// Controls this one needs on (nonzero), space-separated: with one of
     /// them off it has no effect, and the banner says so.  A string control
     /// is named with the value it needs (`name=value`).

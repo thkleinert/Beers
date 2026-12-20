@@ -13,28 +13,22 @@
 //            refused (any value outside the list of a closed string
 //            control too); every dependency names another control, and a
 //            `name=value` dependency one of its values.
-//   retired  a retired environment variable produces the error that names
-//            its replacement option; a removed one says it was removed.
 //   highs    a model with complementarity pairs, a plain LP and a plain MIP
 //            solved directly through Highs::run, and Highs::presolve of
-//            the plain MIP, refuse a retired variable, an unknown BEERS_*
-//            name, a malformed value and a value out of range with an error
-//            status (a solve error for the model); a well-formed value
-//            solves; a refused second solve of one object leaves no
-//            solution (an LP keeps its basis); a refused presolve,
-//            postsolve and ray request keep the model status; inside an
-//            entry call that has passed its check, a solve does not check
-//            again.
-//   docs     every control has one row, with its type, default and the
-//            names it replaces, in the feature-control table of
-//            solver_options.md, and that table names no other option; the
-//            list of removed variables after it is the registry's.  Every
-//            other bilevel_* option has one row, with its type, default and
-//            range, in the table "Beers options", and that
-//            table names no other option.  Each old spelling of an
-//            environment variable that the "Old prefixes" paragraph gives
-//            maps to the BEERS_ spelling it gives, and each old prefix and
-//            old name it lists is one the code renames.
+//            the plain MIP, refuse an unknown BEERS_* name (BEERS_VERBOSE
+//            among them), a malformed value and a value out of range with an
+//            error status (a solve error for the model); a well-formed value
+//            and a name outside BEERS_* (HBS_LAMBDA_PROBE, a foreign name)
+//            solve to the objective of the run without them; a refused
+//            second solve of one object leaves no solution (an LP keeps its
+//            basis); a refused presolve, postsolve and ray request keep the
+//            model status; inside an entry call that has passed its check, a
+//            solve does not check again.
+//   docs     every control has one row, with its type and default, in the
+//            feature-control table of solver_options.md, and that table
+//            names no other option.  Every other bilevel_* option has one
+//            row, with its type, default and range, in the table "Beers
+//            options", and that table names no other option.
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -47,7 +41,6 @@
 
 #include "beers/lp_data/Highs.h"
 #include "beers/lp_data/EnvironmentCheck.h"
-#include "beers/lp_data/RetiredEnvironment.h"
 #include "beers/core/feature_control_banner.h"
 #include "beers/lp_data/FeatureControlTable.h"
 #include "TestUtil.hpp"
@@ -170,106 +163,6 @@ static void test_options() {
             << " controls OK\n";
 }
 
-static void test_retired() {
-  check(beers::retired_environment_error().empty(),
-        "a retired variable is set in the test environment: " +
-            beers::retired_environment_error());
-  for (const beers::FeatureControl& c : beers::feature_controls()) {
-    std::istringstream names(c.replaces);
-    std::string env;
-    while (names >> env) {
-      if (env[0] == '-') continue;
-      setenv(env.c_str(), "0", 1);
-      const std::string msg = beers::retired_environment_error();
-      unsetenv(env.c_str());
-      check(msg.find(env) != std::string::npos &&
-                msg.find(std::string("option ") + c.name) != std::string::npos,
-            env + ": the error does not name the option " + c.name + ": " +
-                msg);
-    }
-  }
-  // Variables whose value was more than on/off say where the rest went.
-  for (const auto& hint : {std::pair<const char*, const char*>{
-                               "HBS_PADM", "-P off switches root and node PADM off"},
-                           {"HBS_PADM_NODE", "bilevel_padm_node_frequency"}}) {
-    setenv(hint.first, "2", 1);
-    const std::string msg = beers::retired_environment_error();
-    unsetenv(hint.first);
-    check(msg.find(hint.second) != std::string::npos,
-          std::string(hint.first) + ": the error does not mention " +
-              hint.second + ": " + msg);
-  }
-  setenv("HBS_PLUNGE", "100", 1);
-  const std::string msg = beers::retired_environment_error();
-  unsetenv("HBS_PLUNGE");
-  check(msg.find("HBS_PLUNGE was removed") != std::string::npos,
-        "a removed variable is not reported as removed: " + msg);
-  check(beers::retired_environment_error().empty(), "unset did not clear it");
-
-  // A retired name reports its replacement only, not its new spelling.
-  setenv("HBS_LAMBDA_PROBE", "0", 1);
-  const std::string retired = beers::retired_environment_error();
-  unsetenv("HBS_LAMBDA_PROBE");
-  check(retired.find("use the solver option bilevel_lambda_probing") !=
-                std::string::npos &&
-            retired.find("would be") == std::string::npos,
-        "a retired name is not reported by its option alone: " + retired);
-
-  // The node query frequency under either environment name stops the run
-  // as a name that is not a setting, without pointing to another name.
-  for (const char* name : {"BEERS_USERSOL_NODE_FREQ", "HIGHS_USERSOL_NODE_FREQ"}) {
-    setenv(name, "50", 1);
-    const std::string m = beers::retired_environment_error();
-    unsetenv(name);
-    check(m.find(std::string(name) + " is not a setting") != std::string::npos &&
-              m.find("would be") == std::string::npos,
-          std::string(name) + ": not reported as a name that is not a setting: " +
-              m);
-  }
-  // The node-PADM frequency's former test variable names its option.
-  {
-    setenv("BEERS_TEST_PADM_NODE_FREQ", "1", 1);
-    const std::string m = beers::retired_environment_error();
-    unsetenv("BEERS_TEST_PADM_NODE_FREQ");
-    check(m.find("BEERS_TEST_PADM_NODE_FREQ was removed; use the solver "
-                 "option bilevel_padm_node_frequency") != std::string::npos,
-          "BEERS_TEST_PADM_NODE_FREQ: the error does not name the option: " +
-              m);
-  }
-  check(beers::renamed_environment_name("HIGHS_USERSOL_NODE_FREQ").empty(),
-        "HIGHS_USERSOL_NODE_FREQ is given a new spelling");
-
-  // Any other name under an old prefix gives its BEERS_ spelling.
-  const char* const kRenamed[][2] = {
-      {"HBS_DETERMINISTIC", "BEERS_DETERMINISTIC"},
-      {"HBS_PIN_TIMERS", "BEERS_LP_TIMERS"},
-      {"HIGHS_COMPL_CUT_CHECK_SOL", "BEERS_COMPL_CUT_CHECK_SOL"},
-      {"PADM_DUAL_RESOLVE", "BEERS_PADM_DUAL_RESOLVE"},
-      {"PADM_SOLVER_LOG", "BEERS_PADM_SOLVER_LOG"}};
-  for (const auto& r : kRenamed) {
-    setenv(r[0], "0", 1);
-    const std::string m = beers::retired_environment_error();
-    unsetenv(r[0]);
-    check(m.find(std::string(r[0]) + " is no longer read") !=
-                  std::string::npos &&
-              m.find(std::string(r[0]) + " would be " + r[1]) !=
-                  std::string::npos,
-          std::string(r[0]) + ": no rename message: " + m);
-    check(beers::renamed_environment_name(r[0]) == r[1],
-          std::string(r[0]) + ": renamed_environment_name gives " +
-              beers::renamed_environment_name(r[0]));
-  }
-  // The new spellings, and names of other families, are accepted.
-  for (const char* ok : {"BEERS_DETERMINISTIC", "HIGHS_DEBUGSOL", "PADM_X",
-                         "BEERS_PADM_SOLVER_LOG", "BEERS_LP_TIMERS"}) {
-    setenv(ok, "0", 1);
-    const std::string m = beers::retired_environment_error();
-    unsetenv(ok);
-    check(m.empty(), std::string(ok) + " is refused: " + m);
-  }
-  std::cout << "retired: OK\n";
-}
-
 // min -x - y over the box [0, 1]^2 with x + y <= 1.5: a pair (x, y) gives
 // -1, integrality on x gives -1.5, neither gives -1.5.
 enum class SmallModel { kLp, kMip, kPair };
@@ -308,21 +201,21 @@ static HighsStatus solve_small(SmallModel kind, double& objective,
 }
 
 static void test_highs() {
-  check(beers::retired_environment_error().empty(),
-        "a retired variable is set in the test environment");
+  check(beers::environment_error().empty(),
+        "the test environment is not valid: " + beers::environment_error());
   double objective = 0;
   check(solve_small(SmallModel::kPair, objective) == HighsStatus::kOk &&
             objective == -1,
-        "the pair model does not solve to -1 without a retired variable");
-  // A retired variable, an unknown BEERS_* name, a malformed switch and a
-  // number out of its range stop every solve and the presolve
-  // (environment_error).
+        "the pair model does not solve to -1");
+  // An unknown BEERS_* name (one that is not a setting, BEERS_VERBOSE
+  // included), a malformed switch and a number out of its range stop every
+  // solve and the presolve (environment_error).
   struct Setting {
     const char* env;
     const char* value;
   };
   for (const Setting setting :
-       {Setting{"HIGHS_COMPL_PROP", "0"}, Setting{"HBS_PLUNGE", "0"},
+       {Setting{"BEERS_VERBOSE", "1"},
         Setting{"BEERS_NO_SUCH_SETTING", "1"},
         Setting{"BEERS_PADM_DEBUG", "garbage"},
         Setting{"BEERS_DVS_TIME", "-1"}}) {
@@ -342,6 +235,29 @@ static void test_highs() {
     check(solve_small(SmallModel::kMip, objective, nullptr,
                       /*presolve_only=*/true) == HighsStatus::kError,
           env + ": the plain MIP was presolved");
+    unsetenv(setting.env);
+  }
+  // A name outside BEERS_* is not checked: an old-style name and a foreign
+  // one solve every model to the objective of the run without them.
+  for (const Setting setting :
+       {Setting{"HBS_LAMBDA_PROBE", "0"}, Setting{"HIGHS_COMPL_PROP", "0"},
+        Setting{"FEATURE_CONTROLS_TEST_FOREIGN", "garbage"}}) {
+    const std::string env = setting.env;
+    setenv(setting.env, setting.value, 1);
+    check(beers::environment_error().empty(),
+          env + ": refused by the check: " + beers::environment_error());
+    check(solve_small(SmallModel::kPair, objective) == HighsStatus::kOk &&
+              objective == -1,
+          env + ": the pair model does not solve to -1");
+    check(solve_small(SmallModel::kLp, objective) == HighsStatus::kOk &&
+              objective == -1.5,
+          env + ": the plain LP does not solve to -1.5");
+    check(solve_small(SmallModel::kMip, objective) == HighsStatus::kOk &&
+              objective == -1.5,
+          env + ": the plain MIP does not solve to -1.5");
+    check(solve_small(SmallModel::kMip, objective, nullptr,
+                      /*presolve_only=*/true) == HighsStatus::kOk,
+          env + ": the plain MIP was not presolved");
     unsetenv(setting.env);
   }
   // A well-formed value solves every model.
@@ -470,28 +386,6 @@ static void test_highs() {
   std::cout << "highs: OK\n";
 }
 
-// The `backticked` words of `text` that match `word`.
-static std::set<std::string> backticked(const std::string& text,
-                                        const std::regex& word) {
-  std::set<std::string> out;
-  const std::regex tick("`([^`]*)`");
-  for (auto it = std::sregex_iterator(text.begin(), text.end(), tick);
-       it != std::sregex_iterator(); ++it) {
-    const std::string w = (*it)[1];
-    if (std::regex_match(w, word)) out.insert(w);
-  }
-  return out;
-}
-
-static std::string joined(const std::set<std::string>& names) {
-  std::string out;
-  for (const std::string& n : names) out += (out.empty() ? "" : " ") + n;
-  return out.empty() ? "(none)" : out;
-}
-
-// The rows of the "## Feature controls" table:
-//   | `name` | type | default | literature | replaces | ...
-// and the "**Removed, no replacement.** These N variables" paragraph.
 // The tables of solver_options.md that list the options with a value:
 // "Beers options" (every bilevel_* record that is not a feature control)
 // and "General solver options" (every other record that is not a feature
@@ -629,6 +523,8 @@ static void print_records() {
     }
 }
 
+// The rows of the "## Feature controls" table:
+//   | `name` | type | default | literature | ...
 static void test_docs(const std::string& path) {
   std::ifstream in(path);
   check(bool(in), "cannot read " + path);
@@ -636,42 +532,16 @@ static void test_docs(const std::string& path) {
   bool in_section = false;
   std::set<std::string> seen;
   const std::regex row(
-      R"(^\|\s*`([a-z0-9_]+)`\s*\|\s*([^|]*?)\s*\|\s*([^|]*?)\s*\|)"
-      R"(\s*[^|]*?\s*\|\s*([^|]*?)\s*\|)");
-  const std::regex any_name("[-A-Za-z0-9_]+");
-  const std::regex env_name("[A-Z][A-Z0-9_]*");
-  std::string removed_text;
-  bool in_removed = false;
-  std::string old_prefix_text;
-  bool in_old_prefix = false;
+      R"(^\|\s*`([a-z0-9_]+)`\s*\|\s*([^|]*?)\s*\|\s*([^|]*?)\s*\|)");
   while (std::getline(in, line)) {
     if (line.rfind("## ", 0) == 0) in_section = line == "## Feature controls";
-    if (in_section && line.rfind("**Removed, no replacement.**", 0) == 0)
-      in_removed = true;
-    if (in_removed) {
-      if (line.empty()) {
-        in_removed = false;
-      } else {
-        removed_text += line + "\n";
-        continue;
-      }
-    }
-    if (in_section && line.rfind("**Old prefixes.**", 0) == 0)
-      in_old_prefix = true;
-    if (in_old_prefix) {
-      if (line.empty()) {
-        in_old_prefix = false;
-      } else {
-        old_prefix_text += line + " ";
-        continue;
-      }
-    }
     std::smatch m;
     if (!in_section || !std::regex_search(line, m, row)) continue;
     const std::string name = m[1];
     const beers::FeatureControl* c = beers::find_feature_control(name);
     check(c != nullptr, path + ": row for " + name + ", which is no option");
     check(seen.insert(name).second, path + ": two rows for " + name);
+    if (!c) continue;
     const std::string type =
         c->type == beers::FeatureControlType::kBool     ? "bool"
         : c->type == beers::FeatureControlType::kString ? "string"
@@ -681,84 +551,11 @@ static void test_docs(const std::string& path) {
     check(m[3] == beers::feature_control_default(*c),
           path + ": " + name + " has default '" + m[3].str() +
               "', the option has '" + beers::feature_control_default(*c) + "'");
-    std::set<std::string> registry;
-    {
-      std::istringstream names(c->replaces);
-      std::string n;
-      while (names >> n) registry.insert(n);
-    }
-    const std::set<std::string> documented = backticked(m[4], any_name);
-    check(documented == registry,
-          path + ": " + name + " replaces '" + joined(documented) +
-              "', the registry says '" + joined(registry) + "'");
-  }
-  {
-    const std::set<std::string> documented =
-        backticked(removed_text, env_name);
-    const std::set<std::string> registry(
-        beers::removed_environment_names().begin(),
-        beers::removed_environment_names().end());
-    check(!removed_text.empty(), path + ": no list of removed variables");
-    check(documented == registry,
-          path + ": the removed variables are '" + joined(documented) +
-              "', the registry has '" + joined(registry) + "'");
-    const std::string count =
-        "These " + std::to_string(registry.size()) + " variables";
-    check(removed_text.find(count) != std::string::npos,
-          path + ": the removed list does not say '" + count + "'");
-    check(registry.size() == beers::removed_environment_names().size(),
-          "the registry lists a removed variable twice");
-  }
-  {
-    // "The old prefixes are `HBS_*` (...) ... (`HBS_X` is `BEERS_X`, ...)."
-    // An X at the end of a name stands for any rest of the name.
-    const std::string& text = old_prefix_text;
-    const std::size_t at = text.find("The old prefixes are");
-    check(at != std::string::npos,
-          path + ": the old prefixes paragraph lists no old prefixes");
-    const std::string sentence = text.substr(at, text.find(". ", at) - at);
-    const std::string listed = sentence.substr(0, sentence.find("(`"));
-    const std::string rest = "SOME_NAME";
-    const auto spelled = [&](std::string name) {
-      if (name.size() > 2 && name.compare(name.size() - 2, 2, "_X") == 0)
-        name.replace(name.size() - 1, 1, rest);
-      return name;
-    };
-    int pairs = 0;
-    const std::regex pair("`([A-Z_]+)` is `([A-Z_]+)`");
-    for (auto it =
-             std::sregex_iterator(sentence.begin(), sentence.end(), pair);
-         it != std::sregex_iterator(); ++it, ++pairs) {
-      const std::string from = spelled((*it)[1]), to = spelled((*it)[2]);
-      check(beers::renamed_environment_name(from) == to,
-            path + ": " + from + " is documented as " + to +
-                ", renamed_environment_name gives '" +
-                beers::renamed_environment_name(from) + "'");
-    }
-    check(pairs >= 4, path + ": the old prefixes paragraph gives " +
-                          std::to_string(pairs) +
-                          " spellings, expected at least 4");
-    const std::set<std::string> prefixes =
-        backticked(listed, std::regex("[A-Z][A-Z_]*_\\*"));
-    const std::set<std::string> names =
-        backticked(listed, std::regex("[A-Z][A-Z0-9_]*"));
-    check(prefixes.size() + names.size() >= 4,
-          path + ": the old prefixes paragraph lists '" + joined(prefixes) +
-              "' and '" + joined(names) + "'");
-    for (const std::string& p : prefixes) {
-      const std::string name = p.substr(0, p.size() - 1) + rest;
-      check(!beers::renamed_environment_name(name).empty(),
-            path + ": the documented old prefix " + p + " is not renamed");
-    }
-    for (const std::string& n : names)
-      check(!beers::renamed_environment_name(n).empty(),
-            path + ": the documented old name " + n + " is not renamed");
   }
   for (const beers::FeatureControl& c : beers::feature_controls())
     check(seen.count(c.name) == 1,
           path + ": no row for the option " + std::string(c.name));
-  std::cout << "docs: " << seen.size()
-            << " rows, the removed list and the old prefixes OK\n";
+  std::cout << "docs: " << seen.size() << " rows OK\n";
   test_value_options(path, "Beers options", true);
   test_value_options(path, "General solver options", false);
   // Every record is listed in exactly one table: the feature controls in
@@ -778,8 +575,6 @@ int main(int argc, char** argv) {
     const std::string mode = argc > 1 ? argv[1] : "";
     if (mode == "options")
       test_options();
-    else if (mode == "retired")
-      test_retired();
     else if (mode == "highs")
       test_highs();
     else if (mode == "docs" && argc > 2)
@@ -788,7 +583,7 @@ int main(int argc, char** argv) {
       print_records();
     else {
       std::cerr << "usage: " << argv[0]
-                << " options | retired | highs | docs <md> | records\n";
+                << " options | highs | docs <md> | records\n";
       return 2;
     }
   } catch (const std::exception& e) {
