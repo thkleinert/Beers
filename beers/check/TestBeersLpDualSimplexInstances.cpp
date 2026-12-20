@@ -11,7 +11,7 @@
 // where it gives up, the primal simplex from the slack basis, as the
 // solver object's own solve does.  The status must be the known one; an
 // Optimal answer passes the KKT check at 1e-7 and its objective agrees
-// with the known value to 1e-8 relative (the values carry eight to eleven
+// with the known value to 1e-8 relative (the values carry eleven
 // significant digits); an Infeasible answer's ray passes the Farkas check,
 // an Unbounded answer's ray the exact unboundedness check, or, for a
 // tolerance claim, the check at the rounding of its rows.
@@ -72,10 +72,37 @@ void testKnownOptima() {
       // A tolerance claim's ray is checked at the rounding of its rows,
       // any other exactly.
       std::string w;
-      if (r.proof == ProofKind::kTolerance)
+      if (r.proof == ProofKind::kTolerance) {
         check(unboundedToleranceCheck(md, ds, &w), tag + ": unbounded ray at tolerance " + w);
-      else
+        // The check refuses a wrong ray: one entry moved by a relative 1e-9
+        // on a column with an entry in a row with a finite side, and the
+        // negated ray.
+        std::vector<double> ray, x;
+        ds.primalRay(ray);
+        ds.getColValues(x);
+        int moved = -1;
+        for (int j = 0; j < md.num_col && moved < 0; ++j) {
+          if (ray[size_t(j)] == 0) continue;
+          for (LpIndex e = md.a_start[size_t(j)]; e < md.a_start[size_t(j) + 1]; ++e) {
+            const int i = int(md.a_index[size_t(e)]);
+            if (md.a_value[size_t(e)] != 0 && (md.row_lower[size_t(i)] > -inf || md.row_upper[size_t(i)] < inf)) {
+              moved = j;
+              break;
+            }
+          }
+        }
+        check(moved >= 0, tag + ": a ray entry on a finite-sided row");
+        if (moved >= 0) {
+          std::vector<double> wrong = ray;
+          wrong[size_t(moved)] *= 1 + 1e-9;
+          check(!unboundedToleranceCheck(md, x, wrong, &w), tag + ": the check accepts a moved ray entry");
+        }
+        std::vector<double> negated = ray;
+        for (double& v : negated) v = -v;
+        check(!unboundedToleranceCheck(md, x, negated, &w), tag + ": the check accepts the negated ray");
+      } else {
         check(unboundedCheck(md, ds, &w), tag + ": unbounded certificate " + w);
+      }
     }
   }
   std::cout << "known optima: lps=" << known.size() << " optimal=" << optimal << " infeasible=" << infeasible

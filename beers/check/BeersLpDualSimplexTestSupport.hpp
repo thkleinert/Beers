@@ -86,7 +86,11 @@ Kkt kktCheck(const LpModel& md, const std::vector<double>& cl, const std::vector
 // The certificate checks (comments at the definitions): Unbounded,
 // Farkas (Infeasible) and the Lagrangian bound (Cutoff and limits).
 bool unboundedCheck(const LpModel& md, const DualSimplex& ds, std::string* why);
+// Unbounded at tolerance, for a tolerance claim's ray (the rule at the
+// definition); the second form checks a given point x and ray r.
 bool unboundedToleranceCheck(const LpModel& md, const DualSimplex& ds, std::string* why);
+bool unboundedToleranceCheck(const LpModel& md, const std::vector<double>& x, const std::vector<double>& r,
+                             std::string* why);
 bool farkasCheck(const LpModel& md, const std::vector<double>& cl, const std::vector<double>& cu,
                  const std::vector<double>& rl, const std::vector<double>& ru,
                  const DualSimplex& ds, std::string* why = nullptr, double relax = 1e-7);

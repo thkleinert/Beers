@@ -200,19 +200,36 @@ bool unboundedCheck(const LpModel& md, const DualSimplex& ds, std::string* why) 
   return true;
 }
 
-// Unbounded at tolerance, for a tolerance claim's ray (beers_lp.md,
-// section 2.7): the exported point within 1e-7 of its column bounds and
-// 1e-6 of its rows, the ray unblocked on every column, every row's
-// activity A r towards an infinite side or within 1e-13 of the row's
-// magnitude sum |a_ij r_j| (its rounding), and c^T r < 0 beyond
-// 1e-12 sum |c_j r_j|.
-bool unboundedToleranceCheck(const LpModel& md, const DualSimplex& ds, std::string* why) {
-  std::vector<double> r, x;
-  if (!ds.primalRay(r) || int(r.size()) != md.num_col) {
+// Unbounded at tolerance, for the ray of a tolerance claim (beers_lp.md,
+// section 2.7), on the original data.  With x the exported point and r the
+// exported ray, it holds when
+//  - x is within 1e-7 of every column bound and 1e-6 of every row bound
+//    (the point the ray starts from; the KKT primal tolerance, and a row
+//    allowance for its activity summed over many terms);
+//  - r_j moves no column towards a finite bound (r_j > 0 needs u_j
+//    infinite, r_j < 0 needs l_j infinite);
+//  - every row's activity a_i^T r, summed in long double, moves only
+//    towards infinite sides: a_i^T r > tau_i needs an infinite upper
+//    bound, a_i^T r < -tau_i an infinite lower one, with
+//    tau_i = 1e-13 sum_j |a_ij r_j|;
+//  - c^T r < -1e-12 sum_j |c_j r_j| (improving beyond rounding, in the
+//    model's sense).
+// tau_i is the scale of a residue that is rounding, not direction: r is
+// computed in double through the factor, so an entry carries a relative
+// error of a few units in the last place, 2^-53 = 1.1e-16, and a row of
+// n_i entries sums them to at most about n_i 2^-53 sum_j |a_ij r_j|.
+// 1e-13 is that bound for rows of up to 900 entries, and it is relative to
+// the row's own magnitude, so it holds whatever the scale of the LP's
+// data.  An exact ray passes it; a residue from a direction error is
+// orders above it (the instances part checks that gas11's ray with one
+// entry moved by a relative 1e-9, and the negated ray, fail it).  The
+// primal tests check gas11's ray by the same rule.
+bool unboundedToleranceCheck(const LpModel& md, const std::vector<double>& x, const std::vector<double>& r,
+                             std::string* why) {
+  if (int(r.size()) != md.num_col || int(x.size()) != md.num_col) {
     *why = "no primal ray";
     return false;
   }
-  ds.getColValues(x);
   long double cr = 0;
   double crAbs = 0;
   std::vector<long double> ar(size_t(md.num_row), 0.0L);
@@ -238,12 +255,12 @@ bool unboundedToleranceCheck(const LpModel& md, const DualSimplex& ds, std::stri
   }
   for (int i = 0; i < md.num_row; ++i) {
     const double a = double(ar[size_t(i)]);
-    const double noise = 1e-13 * arAbs[size_t(i)];
+    const double tau = 1e-13 * arAbs[size_t(i)];
     if (act[size_t(i)] < md.row_lower[size_t(i)] - 1e-6 || act[size_t(i)] > md.row_upper[size_t(i)] + 1e-6) {
       *why = "point outside row " + std::to_string(i);
       return false;
     }
-    if ((a > noise && md.row_upper[size_t(i)] < inf) || (a < -noise && md.row_lower[size_t(i)] > -inf)) {
+    if ((a > tau && md.row_upper[size_t(i)] < inf) || (a < -tau && md.row_lower[size_t(i)] > -inf)) {
       *why = "row " + std::to_string(i) + " blocked";
       return false;
     }
@@ -254,6 +271,16 @@ bool unboundedToleranceCheck(const LpModel& md, const DualSimplex& ds, std::stri
     return false;
   }
   return true;
+}
+
+bool unboundedToleranceCheck(const LpModel& md, const DualSimplex& ds, std::string* why) {
+  std::vector<double> r, x;
+  if (!ds.primalRay(r)) {
+    *why = "no primal ray";
+    return false;
+  }
+  ds.getColValues(x);
+  return unboundedToleranceCheck(md, x, r, why);
 }
 
 // relax: every bound loosened by relax (1e-7 = tolP: the certified rule;
