@@ -198,7 +198,8 @@ beers_test(NAME beers_unit_file_locale_comma_locale
 # error naming the line, the section and the text; well-formed numbers,
 # with each reader's special forms, read as before.
 beers_test_executable(beers-test-file-numbers TestFileNumbers.cpp)
-beers_test(NAME beers_unit_file_numbers COMMAND beers-test-file-numbers)
+beers_test(NAME beers_unit_file_numbers COMMAND beers-test-file-numbers
+  TIMEOUT 120)
 
 # The feature controls (beers/util/feature_controls.h,
 # beers/lp_data/FeatureControlTable.h): option records
@@ -346,6 +347,12 @@ beers_check_command_test(NAME beers_fixed_format_names
   EXPECT_EXIT 0 REQUIRE "Optimal"
   COMMAND $<TARGET_FILE:beers>
           -i "${BEERS_INSTANCE_ROOT}/synthetic/synth_fixed_names" -t 5)
+# The same with a blank line before COLUMNS: the fixed reader skips it (the
+# time-out fails the test should the reader loop on it).
+beers_check_command_test(NAME beers_fixed_format_blank_line
+  EXPECT_EXIT 0 REQUIRE "Optimal" TIMEOUT 60
+  COMMAND $<TARGET_FILE:beers>
+          -i "${BEERS_INSTANCE_ROOT}/synthetic/synth_fixed_names_blank" -t 5)
 add_beers_aux_reject(mps_trailing_text
                    "MPS file line 14, RHS section: cannot convert \"100.0abc\" to a number")
 # A quadratic objective (synth_deadrow with a QUADOBJ, QMATRIX or

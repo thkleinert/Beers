@@ -248,6 +248,15 @@ void checkFreeMps(const std::string& d) {
           std::string("free MPS refuses the quadratic coefficient \"") + big +
               "\"");
   }
+  for (const char* big : {"-inf", "1e999"}) {
+    put(path, freeMps("1", "1", "3", "1", "4", big));
+    Read r = readModel(d, path);
+    check(r.status == HighsStatus::kError &&
+              contains(r.log, std::string("MPS file line 12, RHS section: \"") +
+                                  big + "\" for the objective row is the "
+                                        "objective constant and must be finite"),
+          std::string("free MPS refuses the objective constant ") + big);
+  }
   put(path, freeMps("1", "1", "1e999", "1", "1e999", "0"));
   Read big = readModel(d, path);
   check(big.status != HighsStatus::kError && big.lp.row_upper_.size() == 2 &&
@@ -350,6 +359,91 @@ void checkFixedMps(const std::string& d) {
             named.lp.col_cost_[0] == -0.123456789012345 &&
             named.lp.row_upper_[0] == 10 && named.lp.col_upper_[0] == 5,
         "a file with spaces in names reads through the fixed reader");
+  // A blank line is skipped
+  put(path, std::string("NAME          test\nROWS\n N  obj\n L  c1\n\n"
+                        "COLUMNS\n    x         obj       1.5\n\n") +
+                pair + "RHS\n    rhs       c1        3.75\nENDATA\n");
+  Read blank = readModel(d, path, false);
+  check(blank.status == HighsStatus::kOk && blank.lp.col_cost_.size() == 2 &&
+            blank.lp.col_cost_[0] == 1.5,
+        "fixed MPS skips a blank line");
+  // A line of 127 characters reads; a longer one is an error
+  const std::string field6_127 = "2." + std::string(76, '0');
+  put(path, model("1", "    y         obj       -0.5           c1        " +
+                           field6_127 + "\n"));
+  Read line127 = readModel(d, path, false);
+  check(line127.status == HighsStatus::kOk &&
+            line127.lp.col_cost_.size() == 2,
+        "fixed MPS reads a line of 127 characters");
+  put(path, model("1", "    y         obj       -0.5           c1        " +
+                           field6_127 + "0\n"));
+  Read line128 = readModel(d, path, false);
+  check(line128.status == HighsStatus::kError &&
+            contains(line128.log, "longer than 127 characters"),
+        "fixed MPS refuses a line longer than 127 characters");
+  // Text between the fields: a value that starts early, a long name
+  put(path, model("1", "    y         obj     12.5\n"));
+  Read gap23 = readModel(d, path, false);
+  check(gap23.status == HighsStatus::kError &&
+            contains(gap23.log, "text in columns 23-24"),
+        "fixed MPS refuses a value starting in column 23");
+  put(path, model("1", "    y         obj      12.5\n"));
+  check(readModel(d, path, false).status == HighsStatus::kError,
+        "fixed MPS refuses a value starting in column 24");
+  put(path, model("1", "    y         obj       -0.5           c1      12.5\n"));
+  Read gap48 = readModel(d, path, false);
+  check(gap48.status == HighsStatus::kError &&
+            contains(gap48.log, "text in columns 48-49"),
+        "fixed MPS refuses a field 6 value starting in column 48");
+  put(path, model("1", "    yyyyyyyyyyobj       -0.5\n"));
+  check(readModel(d, path, false).status == HighsStatus::kError,
+        "fixed MPS refuses a name running into columns 13-14");
+  put(path, model("1", " y\tobj\t-0.5\n"));
+  Read tab = readModel(d, path, false);
+  check(tab.status == HighsStatus::kError &&
+            contains(tab.log, "a tab character"),
+        "fixed MPS refuses a tab in a data line");
+  // A missing value is an error, except for the bounds without one
+  put(path, model("1", "    y         obj\n"));
+  Read novalue = readModel(d, path, false);
+  check(novalue.status == HighsStatus::kError &&
+            contains(novalue.log, "no value in field 4"),
+        "fixed MPS refuses a COLUMNS line without a value");
+  auto bounds = [](const std::string& line) {
+    return std::string("NAME          test\nROWS\n N  obj\n L  c1\nCOLUMNS\n"
+                       "    x         obj       1              c1        1\n"
+                       "RHS\n    rhs       c1        3\nBOUNDS\n") +
+           line + "\nENDATA\n";
+  };
+  for (const char* bad : {" UP bnd       x", " LO bnd       x", " FX bnd       x"}) {
+    put(path, bounds(bad));
+    Read r = readModel(d, path, false);
+    check(r.status == HighsStatus::kError &&
+              contains(r.log, "no value in field 4"),
+          std::string("fixed MPS refuses the bound \"") + bad + "\" without a value");
+  }
+  for (const char* good : {" FR bnd       x", " MI bnd       x", " PL bnd       x"}) {
+    put(path, bounds(good));
+    check(readModel(d, path, false).status != HighsStatus::kError,
+          std::string("fixed MPS reads the bound \"") + good + "\"");
+  }
+  put(path, std::string("NAME          test\nROWS\n N  obj\n L  c1\nCOLUMNS\n"
+                        "    x         obj       1              c1        1\n"
+                        "RHS\n    rhs       c1        3\n") +
+                "    rhs       c1\nENDATA\n");
+  check(readModel(d, path, false).status == HighsStatus::kError,
+        "fixed MPS refuses an RHS line without a value");
+  // The right-hand side of the objective row is the objective constant
+  for (const char* big : {"-inf", "1e999"}) {
+    put(path, std::string("NAME          test\nROWS\n N  obj\n L  c1\nCOLUMNS\n"
+                          "    x         obj       1              c1        1\n"
+                          "RHS\n    rhs       obj       ") +
+                  big + "\nENDATA\n");
+    Read r = readModel(d, path, false);
+    check(r.status == HighsStatus::kError &&
+              contains(r.log, "objective constant and must be finite"),
+          std::string("fixed MPS refuses the objective constant ") + big);
+  }
 }
 
 void checkLp(const std::string& d) {
@@ -397,7 +491,7 @@ void checkLp(const std::string& d) {
     put(path, model(big, "4"));
     Read r = readModel(d, path);
     check(r.status == HighsStatus::kError &&
-              contains(r.log, "LP file: infinite coefficient of \"x\""),
+              contains(r.log, "LP file line 2: infinite coefficient of \"x\""),
           std::string("LP refuses the coefficient ") + big);
   }
   put(path, model("1", "1e999"));
@@ -512,6 +606,17 @@ void checkOptionText() {
             highs.setOptionValue("simplex_iteration_limit",
                                  std::string("-")) == HighsStatus::kError,
         "integer option text refuses an empty value and a lone sign");
+  for (const char* bad : {"4294967296", "-9999999999", "3.0", "1e3", "0x10",
+                          "1_000", "--1", "1 0"})
+    check(highs.setOptionValue("random_seed", std::string(bad)) ==
+              HighsStatus::kError,
+          std::string("integer option text refuses \"") + bad + "\"");
+  HighsInt seed = 0;
+  check(highs.setOptionValue("random_seed", std::string("+42")) ==
+                HighsStatus::kOk &&
+            highs.getOptionValue("random_seed", seed) == HighsStatus::kOk &&
+            seed == 42,
+        "integer option text takes +42");
 }
 
 }  // namespace
