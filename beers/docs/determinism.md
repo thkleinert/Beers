@@ -595,7 +595,7 @@ cases that guard this file's statements:
 | `beers_rootprimal_alive` | two runs of the root primal stack give the same fingerprint |
 | `beers_user_service_budget`, `beers_user_heur_det` | user services under work budgets: same admission and verdict counts on repeat, independent of load |
 | `beers_padm_work_measure`, `beers_padm_scan_work`, `beers_padm_work_wall` | PADM's one measure (every traced solve obeys the formula, callback and charge agree, an INVERT-bound solve occurs), a pricing-dominated solve charged and stopped by its scan work, wall mode without a clamp |
-| `beers_node_padm_work_budget`, `beers_node_padm_load_independent` | the node-PADM clamp at 1x with and without an incumbent at a tiny policy rate; two runs, one with every core busy, agree on every node-PADM run's work and the tree |
+| `beers_node_padm_work_budget`, `beers_node_padm_load_independent` | the node-PADM clamp at 1x with and without an incumbent at a tiny policy rate; two runs, one with every core busy, agree on every node-PADM run's work and the tree (on Linux x86-64 the run's 100 nodes do not reach the INVERT-heavy solve, so there it checks plain repeatability) |
 | `beers_padm_root_work_budget` | every root run ends within one block-solve step of its limit, the stall stop, the alternate seed, and the clamp at a tiny policy rate |
 | `LpIfaceIpxWorkBooked` (in `beers_unit_tests`) | a barrier solve books the same non-zero work in two runs |
 
