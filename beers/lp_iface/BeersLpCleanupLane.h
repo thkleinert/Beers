@@ -126,9 +126,10 @@ class BeersLpCleanupLane {
   // not, `rule` is the first rule it fails.
   bool shaped(const LpSolveRequest& request, LpCount iteration_limit,
               LpMethod method, bool object_ok, LpRouteRefusal& rule) const;
-  // true: `result` is the engine's answer.  false: solve natively (the
-  // native basis is then the engine's, when it has one).  The engine's work
-  // is added to `effort` (native synthetic ticks).
+  // true: `result` is the engine's answer.  false: declined, and the
+  // request is returned unanswered (the solver object's basis is then the
+  // engine's, when it has one).  The engine's work is added to `effort`
+  // (native synthetic ticks).
   bool solve(const LpSolveRequest& request, double native_work_stop,
              LpCount iteration_limit, LpMethod method, LpSolveResult& result,
              double& effort);

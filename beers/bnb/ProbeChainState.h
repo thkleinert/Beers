@@ -23,8 +23,8 @@ namespace bnb {
 
 struct ProbeChainState {
   // The last solve's engine outcome under kLpHintComplProbe: 0 not
-  // routed, 1 engine accepted, -1 declined to native, 2 routed but not
-  // engine-shaped (native).
+  // routed, 1 engine accepted, -1 declined (returned unanswered), 2 routed
+  // but not engine-shaped (the solver object's own solve).
   int engine_outcome = 0;
   bool checkpoint = false;  // beersLpProbeCheckpoint holds an engine checkpoint
   // kProbeChainCappedRows: the last probe side was an engine solve
