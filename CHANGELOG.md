@@ -1362,6 +1362,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   chosen, the domain's bounds on the pair duals are implied by the LP, so
   the condition acts there as a sufficient test for a face bounded in the
   pair duals, not as a family proxy (#679).
+- The `[padm-sub]` trace line prints the time limit set on the block's
+  solver object (`time_limit_set`; `inf` where the engine answered by its
+  own path or no limit was set), and `beers_padm_work_wall` asserts that a
+  host-solved LP block's limit is offset by its solver object's run clock
+  (`run_time0 + time_limit`, less the call's time before the set-up). The
+  unreachable LP path of the PADM block's solver-object solve is removed:
+  that solve is a MIP block's only (#689).
 
 ### Removed
 

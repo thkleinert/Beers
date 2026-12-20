@@ -158,7 +158,7 @@ namespace beers
                                  const std::atomic<bool>* stop,
                                  const TraceTag& tag);
 
-      /// Raw work counters, for the trace line.
+      /// Raw work counters of the block's LP, for the trace line.
       using Counters = BeersLpWorkCounters;
       Counters counters() const;
       /// The readings of the stop callback during a traced solve.
@@ -170,7 +170,8 @@ namespace beers
       };
       void observe(double iterations, double work_since_start);
       void trace(const TraceTag& tag, const Counters& start, double work0,
-                 double time_limit, int native_status, double iterations,
+                 double time_limit, double time_limit_set,
+                 int native_status, double iterations,
                  double wall_secs, bool clamped, double tick_clamp,
                  double engine_max_step = 0.0) const;
 
