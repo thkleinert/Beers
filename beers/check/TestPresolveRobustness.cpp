@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Presolve robustness fixes (upstream HiGHS #3261, #3270, #3367,
 // #3385, #3392, #3472, #3566, #3580).
 //

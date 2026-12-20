@@ -1,10 +1,8 @@
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/*                                                                       */
-/*    This file is part of the HiGHS linear optimization suite           */
-/*                                                                       */
-/*    Available as open-source under the MIT License                     */
-/*                                                                       */
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 /**@file beers/bnb/BranchAndBoundDataTypes.h
  * @brief Beers types of BranchAndBoundData: the per-solve state and
  * statistics of the complementarity branching-point strategies, the shared
@@ -20,6 +18,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
+#include <string>
 #include <tuple>
 #include <vector>
 
@@ -36,16 +35,33 @@ namespace bnb {
 // Per-solve state of the complementarity branching-point strategy
 // (beers/bnb/ComplementarityBranching.h,
 // ComplementarityBranchingPointStrategy).
-// Written only by the strategy; shared by every search (worker, dive) of one
-// solve and kept across restarts, so a decision taken once holds for the
-// whole solve.  The searches of the parallel tree (the default at -j >= 2)
-// run concurrently: a strategy reads and writes this state only while
-// holding `mutex`.
+// The strategy writes `decision`, `face_point` and `root_row`; the engine
+// reads `face_point` (BranchAndBoundData::rootComplementarityCuts) and
+// prints and clears `root_row`.  Shared by every search (worker, dive) of
+// one solve and kept across restarts, so a decision taken once holds for
+// the whole solve.  The searches of the parallel tree (the default at
+// -j >= 2) run concurrently: every reader and writer holds `mutex`.
 struct ComplBranchPointSolveState {
   std::mutex mutex;
   // Strategy-defined decision, -1 undecided.  The built-in "auto" strategy:
   // 0 node point, 1 face-canonical point.
   int decision = -1;
+  // The strategy builds its candidates from a point of the node LP's
+  // optimal face (set in the root hook by "face" and, once it chooses that
+  // point, "auto"; only with the default node relaxation, whose nodes all
+  // give the joint LP).
+  // A cut that stays tight on a degenerate optimal face makes that point
+  // depend on the vertex the LP returned, so the root separation loop then
+  // separates no complementarity cuts (BranchAndBoundData::
+  // rootComplementarityCuts; issue #435).
+  bool face_point = false;
+  // A decision taken in the root hook, for the run log: the value of its
+  // "Branching point" row, which the engine prints in the root report after
+  // the heuristics and before the separation summary, then clears.  Empty:
+  // no row.  A root evaluation that returns before that report (a limit, or
+  // a root separation step that returns, RootSepaStep::kReturn) prints no
+  // row.
+  std::string root_row;
 };
 
 // Engine-side statistics of the branching-point strategies of one solve:

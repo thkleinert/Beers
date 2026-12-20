@@ -1,11 +1,14 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Out-of-line bodies for BilevelRounding (see bilevel_rounding.h): the
 ///         LP-point rounding/polish heuristic -- sigma decode, the polish model
 ///         build/solve, bound save/restore.  Small accessors and the bound
 ///         structs stay in the header.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <beers/core/bilevel_rounding.h>

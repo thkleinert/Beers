@@ -57,10 +57,10 @@ node-LP hot path is call- and branch-bound (`HVector`/`HFactor` method calls acr
 translation units), so allowing intra-library inlining is the right-shaped win.
 
 This is **FP-safe**: it enables inlining, not fast-math, and produces no FMA contraction
-without `-march`, so results are **bit-identical** — unlike `-march=native`. Measured on the
-434-instance set (300 s, one thread): building without it costs 2.0 % of total time
-at default settings and 2.5 % under the literature preset, and every instance solved in both
-builds has the same node and LP iteration counts. Clang accepts it as a no-op.
+without `-march`, so results are **bit-identical** — unlike `-march=native`. On the
+benchmark set (300 s, one thread) a build without it is slower at default settings and
+under the literature preset, and every instance solved in both builds has the same node
+and LP iteration counts. Clang accepts it as a no-op.
 
 ## 5. MPS reading — `third_party/highs/highs/io/HMpsFF.cpp`, `third_party/highs/highs/util/stringutil.cpp`
 

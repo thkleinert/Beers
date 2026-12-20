@@ -1,9 +1,13 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // The services of the Beers LP engine as a Highs object's simplex solver
 // (BeersSimplex) beyond its solves, against the built-in simplex:
 //  - the basis condition estimate and its exact value;
 //  - the statistics record the report reads;
 //  - the services the engine leaves unavailable answer as documented.
-// Available under the MIT License; see LICENSE.
 #include <cmath>
 #include <cstdio>
 #include <string>

@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Follower-response ("bilevel greedy") primal heuristic for LP-LP
@@ -13,8 +18,6 @@
 ///         leader.  ONE follower LP, whose duals complete the KKT point.
 ///         A fallback leader seed off the high-point relaxation is tried when
 ///         the supplied one yields nothing (see hpr_leader).
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_BILEVEL_GREEDY_H

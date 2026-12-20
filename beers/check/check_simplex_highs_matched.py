@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 """
 CTest helper: the same instance solved with each simplex solver, the Beers LP
 engine (bilevel_simplex_solver=beers-lp, the default) and the built-in HiGHS

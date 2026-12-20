@@ -1,10 +1,13 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  HeuristicFacts bodies (see heuristic_facts.h): the effective
 ///         bounds, the round of a run with its point-in-hand and root-bound
 ///         tests, and the leader twins with the leader-lifted root point.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <beers/core/heuristic_facts.h>

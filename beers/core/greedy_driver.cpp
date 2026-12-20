@@ -1,10 +1,13 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  GreedyDriver bodies (see greedy_driver.h): the completion's
 ///         compute and candidate steps, the polish, the rounding instance,
 ///         the per-separation-round lane and the effective-bound update.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 

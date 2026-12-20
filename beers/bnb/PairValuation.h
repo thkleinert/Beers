@@ -1,10 +1,8 @@
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/*                                                                       */
-/*    This file is part of the HiGHS linear optimization suite           */
-/*                                                                       */
-/*    Available as open-source under the MIT License                     */
-/*                                                                       */
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 /**@file beers/bnb/PairValuation.h
  * @brief The complementarity pairs of a model valued at a column point, and
  * the row-wise matrix view the row pairs' activities are summed over.
@@ -66,7 +64,7 @@ class PairValuation {
   // every value read out of `colvalue` into that domain's column bounds, and
   // the row activity into its row bounds.  This is the complementarity
   // analogue of what stock HiGHS does to the integer branching point at
-  // `LpRelaxation.cpp:2043` ("for the fractionality we assume that LP
+  // `LpRelaxation::resolveLp` ("for the fractionality we assume that LP
   // bounds are not violated"): a node LP with Status::kUnscaledDualFeasible
   // returns a point that violates the node's own bounds, and measuring a
   // disjunction on such a point reports violations that no feasible point of

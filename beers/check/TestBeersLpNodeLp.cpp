@@ -1,8 +1,12 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Tests of the node-LP engine composite (BeersLpKernel over the HiGHS LP
 // LP): the composite's routes and fallbacks, the neutral route surface (hints, kept
 // starts, retained bytes), the checkpoint cache and the cleanup lane, each
 // compared with the native solver on the same LPs.
-// Available under the MIT License; see LICENSE.
 #include <algorithm>
 #include <chrono>
 #include <cmath>

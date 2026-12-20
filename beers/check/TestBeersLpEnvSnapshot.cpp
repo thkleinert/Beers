@@ -1,9 +1,13 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // The engine's snapshot of the environment (beers/lp/Env.h) is taken when
 // the first engine is built, not when the library loads: values a program
 // sets with setenv before it builds its first engine are the ones the
 // engine and its adapter read (the cycle counters' switch, the probe LP
 // census path), and a later change is not seen.
-// Available under the MIT License; see LICENSE.
 #include <cstdlib>
 #include <cstring>
 #include <iostream>

@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // A rejected built-in heuristic candidate is routine; an external user's
 // rejected point still needs a warning. The certification verdict is equal.
 #include <cstdlib>

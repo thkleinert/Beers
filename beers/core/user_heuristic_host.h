@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  UserHeuristicHost: the host of the user-defined heuristics
@@ -14,8 +19,6 @@
 ///         state (UserHeuristicState) and, of the driver context
 ///         (heuristic_driver_context.h), the budget, results, options,
 ///         facts and candidate injector.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_USER_HEURISTIC_HOST_H

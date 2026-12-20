@@ -1,11 +1,14 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The bilevel problem a Solver solves: the instance read from its
 ///         MPS/aux pair and the relaxation mode of its KKT reformulation.
 ///         The KKT model itself (KktModel, kkt_model.h) is internal to the
 ///         library; this header names it only.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_KKT_REFORMULATION_H

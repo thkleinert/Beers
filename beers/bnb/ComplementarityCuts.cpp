@@ -1,10 +1,8 @@
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/*                                                                       */
-/*    This file is part of the HiGHS linear optimization suite           */
-/*                                                                       */
-/*    Available as open-source under the MIT License                     */
-/*                                                                       */
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 /**@file beers/bnb/ComplementarityCuts.cpp
  * @brief Balas (1971) intersection cuts from complementarity disjunctions.
  *
@@ -2125,9 +2123,7 @@ void ComplementarityCuts::separateLpSolution(
   // plunge) into the GLOBAL cutpool -- an invalid globalization whenever
   // local != global.
   const bool atRoot = mip.mipdata_->root_eval_active_;
-  if (atRoot &&
-      !beers::util::compl_root_cuts_lane(*mip.options_mip_))
-    return;
+  if (atRoot && !mip.mipdata_->rootComplementarityCuts()) return;
   if (!atRoot &&
       !beers::util::compl_node_cuts_lane(*mip.options_mip_))
     return;

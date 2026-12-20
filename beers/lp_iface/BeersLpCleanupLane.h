@@ -1,5 +1,9 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Private to BeersLpRoutes: the cleanup lane.
-// MIT License.
 //
 // Solves carrying kLpHintBilevelCleanup (the lambda-cleanup auxiliary LP)
 // are answered by a resident Beers LP instance of the lane's own (a

@@ -1,9 +1,13 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Neutral LP value types of Beers LP: the model, the basis and the sparse
 // vector the engine reads and writes, with their index, count and infinity
 // conventions.  beers/lp_iface/LpSolverTypes.h includes this header and adds
 // the request, result and route vocabulary of the LP interface.  This header
 // depends on the standard library only.
-// Available under the MIT License; see LICENSE.
 #ifndef BEERS_LP_LP_TYPES_H_
 #define BEERS_LP_LP_TYPES_H_
 

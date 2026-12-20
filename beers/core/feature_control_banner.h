@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The feature controls in the configuration banner and the usage
@@ -5,8 +10,6 @@
 ///         have no effect in it, and the usage error of a parallel control
 ///         switched on in a single-threaded run (derived from the table of
 ///         beers/lp_data/FeatureControlTable.h).
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_CORE_FEATURE_CONTROL_BANNER_H

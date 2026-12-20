@@ -1,3 +1,8 @@
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 # ---------------------------------------------------------------------------
 # Beers tests of upstream's unit test program and of the in-tree LP side
 # against pristine HiGHS 1.15.1.  Included by beers/check/CMakeLists.txt

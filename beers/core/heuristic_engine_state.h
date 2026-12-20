@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The state each KKT heuristic engine keeps between its runs: one
@@ -9,8 +14,6 @@
 ///         engine's own one-shot latches; the latches that concern the root
 ///         pass as a whole and the on/off switches are in
 ///         HeuristicLatches (heuristic_latches.h).
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_HEURISTIC_ENGINE_STATE_H
@@ -184,7 +187,7 @@ namespace beers { namespace core {
       // and at nodes a backoff.  Nothing here is charged to the built-in
       // ledger, user runs never count toward the node dry streak, and
       // neither the root pass's stop nor node_heur_off_ suppresses one
-      // (design record: docs/internal/user_heuristics_plan.md).
+      // (docs/heuristics.md, "Budget").
       struct UserHeuristic
       {
         std::shared_ptr<BilevelHeuristic> h;

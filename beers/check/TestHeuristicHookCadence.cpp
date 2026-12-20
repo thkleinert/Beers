@@ -1,8 +1,12 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // A heuristic hook installed in place of the bilevel adapter, written
 // against MipHeuristicHook with runHeuristics only, receives the kNode call
 // at the node query frequency the solve set on the KKT model: node PADM's
 // frequency, or the cadence of the registered kNode user heuristics.
-// Available under the MIT License; see LICENSE.
 #include <cstdlib>
 #include <memory>
 #include <string>

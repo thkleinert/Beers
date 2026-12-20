@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Structural fingerprint for the "gated network" bilevel shape (the
@@ -11,8 +16,6 @@
 ///         has nothing to do with strategy cuts specifically. Named for
 ///         the STRUCTURE it detects (a gated network), not for any one
 ///         benchmark family's instance names.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_GATED_NETWORK_STRUCTURE_H

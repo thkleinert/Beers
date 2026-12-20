@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  ONE geometry for the bilevel run log.
@@ -14,8 +19,6 @@
 ///         goes through these helpers so there is exactly one place to change
 ///         the shape -- including the MIP-side sites, which cannot share a
 ///         stream with the wrapper but can share the formatting.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_UTIL_LOG_LAYOUT_HPP

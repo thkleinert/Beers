@@ -1,10 +1,13 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The bilevel annotations of a model (HighsLp::bilevel_) and the
 ///         types they hold.  HighsLp names each type as a member type as well
 ///         (HighsLp::ComplementarityPair and so on).
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 #ifndef BEERS_LP_DATA_BILEVEL_ANNOTATIONS_H_
 #define BEERS_LP_DATA_BILEVEL_ANNOTATIONS_H_

@@ -1,10 +1,14 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Numbers in text independent of the program's locale: the C functions
 // that read and print numbers (strtod, printf, ...) follow the program's C
 // locale, so under a comma-decimal locale "1.5" reads as 1 and 1.5 prints
 // as "1,5".  The readers and writers of model, solution and auxiliary
 // files read and print numbers in the classic "C" locale through these.
 // A Beers file kept in the vendored block beside upstream's utilities.
-// Available under the MIT License; see LICENSE.
 #ifndef UTIL_CLASSIC_LOCALE_H_
 #define UTIL_CLASSIC_LOCALE_H_
 

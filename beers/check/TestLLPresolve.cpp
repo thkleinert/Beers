@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Unit tests pinning lower-level-presolve conventions (ll_presolve_spec.md, section 6,
@@ -48,8 +53,6 @@
 ///         Usage:  TestLLPresolve <instance-stem (synth_signs)>
 ///                 TestLLPresolve --emptyd <instance-stem (synth_emptyd)>
 ///         (paths without the .mps/.aux extension).
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <cmath>

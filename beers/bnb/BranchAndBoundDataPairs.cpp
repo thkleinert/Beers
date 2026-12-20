@@ -1,10 +1,8 @@
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/*                                                                       */
-/*    This file is part of the HiGHS linear optimization suite           */
-/*                                                                       */
-/*    Available as open-source under the MIT License                     */
-/*                                                                       */
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Members of BranchAndBoundData written for Beers: complementarity pair
 // values and verdicts (the addIncumbent acceptance gate, the original-space
 // pair check, the LP-solution scans that trigger root separation, the
@@ -260,15 +258,30 @@ bool BranchAndBoundData::hasViolatedComplementarityPair(
   return false;
 }
 
+// The root takes complementarity cuts when the root cut lane and the cut
+// controls select them (-C none: lane set, cuts off) and the branching-point
+// strategy does not branch on a face point.  A face point decided before
+// the root separation loop turns them off in the same way as -C none: the
+// separator returns at the root and the loop is not entered for violated
+// pairs, while the lane flag keeps the 25-round stall limit and the
+// bound-stall exit (issue #435: the root cuts stay tight on the degenerate
+// optimal face without moving the bound, and the face point then depends
+// on the root vertex).
+bool BranchAndBoundData::rootComplementarityCuts() {
+  if (!beers::util::compl_root_cuts_lane(*mipsolver.options_mip_) ||
+      !beers::util::compl_cuts_enabled(*mipsolver.options_mip_))
+    return false;
+  std::lock_guard<std::mutex> lock(compl_branch_point_.mutex);
+  return !compl_branch_point_.face_point;
+}
+
 // For LP-LP bilevel: no integer vars → getFractionalIntegers() is always empty.
 // Also trigger root separation when complementarity pairs are violated.
-// Root separation only fires with the root cut lane on (bilevel_compl_root_cuts;
-// the lane flag also raises the stall limit to 25, see compl_root_cuts_lane).
+// Root separation only fires when the root takes complementarity cuts
+// (rootComplementarityCuts; the lane flag also raises the stall limit to 25,
+// see compl_root_cuts_lane).
 bool BranchAndBoundData::hasViolatedComplementarityPairs() {
-  if (!beers::util::compl_root_cuts_lane(*mipsolver.options_mip_))
-    return false;
-  if (!beers::util::compl_cuts_enabled(*mipsolver.options_mip_))
-    return false;
+  if (!rootComplementarityCuts()) return false;
   // The scan itself (signed residual-vs-dual test on the LP solution) is
   // the canonical member; see its header comment for the semantics.
   return hasViolatedComplementarityPair(getLp());

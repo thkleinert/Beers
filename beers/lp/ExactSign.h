@@ -1,5 +1,9 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Exact sign of a sum of products of doubles.
-// Available under the MIT License; see LICENSE.
 //
 // Each product a*b is split exactly into p + e (p = fl(a*b), e = fma(a, b,
 // -p)) and accumulated into a nonoverlapping floating-point expansion

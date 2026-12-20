@@ -1,11 +1,14 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Out-of-line bodies for Solver (see solver.h): the
 ///         end-to-end driver -- model setup, cut/heuristic configuration, the
 ///         config banner, and the native complementarity branch-and-bound run.
 ///         Trivial result accessors stay inline in the header.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <beers/core/solver.h>
@@ -887,19 +890,31 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation,
         // columns also restarts on the stock rule
         // (bilevel_mixed_pair_restarts).  (docs/restart_policy.md)
         {
-          const bool root = compl_root_cuts_lane(resolved);
+          // The face point takes the root's cuts off (rootComplementarity
+          // Cuts, branching_policies.md section 7): with "face" the row says
+          // so; "auto" says it in its Branching point row once it decides.
+          // Only the default node relaxation records the face point there
+          // (complementarityBranchingPointRoot).
+          const bool face_root_off =
+              compl_cuts_enabled(resolved) && compl_root_cuts_lane(resolved) &&
+              point == "face solution" &&
+              resolved.bilevel_node_relaxation == "default";
+          const bool root =
+              compl_root_cuts_lane(resolved) && !face_root_off;
           const bool node = compl_node_cuts_lane(resolved);
           // Frequency 0 adds no complementarity separator (CutSeparation);
           // any other limits node separation only (the node count is 0 at
           // the root), so the row shows it with node cuts on.
           const HighsInt freq = resolved.bilevel_complementarity_cut_frequency;
+          const bool any = compl_cuts_enabled(resolved) && freq > 0;
           beers::util::log_out() << lg::log_row(
             "Compl. cuts",
-            compl_cuts_enabled(resolved) && freq > 0
-                ? (std::string(root ? "root" : "") + (root && node ? " + " : "")
-                   + (node ? "node" : "") + ", freq "
-                   + std::to_string((long long)(node ? freq : 1)))
-                : "off");
+            (any && (root || node)
+                 ? (std::string(root ? "root" : "") +
+                    (root && node ? " + " : "") + (node ? "node" : "") +
+                    ", freq " + std::to_string((long long)(node ? freq : 1)))
+                 : std::string("off")) +
+                (any && face_root_off ? " (no root cuts: face point)" : ""));
         }
         // Root aggregation is the ONLY surviving SD cut mechanism.
         // bilevel_sd_exact_row outranks it where its certificate holds, but that is

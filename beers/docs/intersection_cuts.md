@@ -439,7 +439,13 @@ finite bounds and the λ-bound magnitudes.
 The options `bilevel_compl_root_cuts` (default on) and
 `bilevel_compl_node_cuts` (default off) select where the cuts are
 separated; `--cut-mode none|root|node|both` (`-C`) is the shorthand for the
-pair (`solver_options.md`, feature controls).  The parameters
+pair (`solver_options.md`, feature controls).  While pair branching
+uses the face-canonical point (`bilevel_complementarity_branching_point`
+`face`, or `auto` when it chose it on the root LP), the root separates no
+intersection cuts and behaves as with `-C none`
+(`BranchAndBoundData::rootComplementarityCuts`;
+[branching_policies.md](branching_policies.md#7-branching-point-strategies),
+issue #435).  The parameters
 `bilevel_complementarity_cut_limit` and `bilevel_complementarity_cut_frequency`
 stay HiGHS options.
 
@@ -468,13 +474,16 @@ is the extreme case: 83 rounds / 230 cut rows take the root LP from
 4,870,215 -- and the tree goes 227,683 nodes / timeout (`-C none`) ->
 1,579 nodes / 3.2 s (`-C node`) -> **69 nodes / 1.0 s** (`-C root`).
 
-In aggregate on this set (sgm wall, shift 1 s, relative to `--cut-mode
-node`, with the node-separation path of that code): `both` 1.084, `root`
-1.031.  Two costs dominate.  `hasViolatedComplementarityPairs()`
-(`BranchAndBoundDataPairs.cpp`) returns true only with the root cut lane on,
+On this set both arms cost wall time against `--cut-mode node`.  Two
+costs of the root loop dominate.  `hasViolatedComplementarityPairs()`
+(`BranchAndBoundDataPairs.cpp`) returns true only when the root takes
+complementarity cuts (`rootComplementarityCuts`: the root cut lane on, cuts
+on, no face branching point),
 so only then does a violated pair keep the root separation loop open; on
-LP-LP models the loop allows up to `2*sqrt(#pairs)` rounds, and the lane
-raises the stall limit from 3 to 25.  The bound-stall exit
+LP-LP models the loop allows up to `2*sqrt(n)` rounds, n the number of
+pairs and row pairs (`BranchAndBoundData::evaluateRootNode`), and the lane
+raises the stall limit from 3 to 25 (`rootStallLimit` in
+`BranchAndBoundData.cpp`).  The bound-stall exit
 (`rootCutLaneTailedOff`: five consecutive rounds without LP objective
 improvement) ends the loop earlier.  Median root rounds went 1 -> 17 in
 this measurement.  And `--cut-mode both` seeds the node-cut cascade on families whose

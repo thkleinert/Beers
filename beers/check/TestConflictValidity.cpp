@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Validity of learned conflicts (upstream HiGHS #3443, #3275, #3439).
 //
 // Part 1 (#3443): conflict analysis keeps one frontier entry per stack

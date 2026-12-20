@@ -234,13 +234,15 @@ The stock restart fires when at least 10 % of the integer columns have become in
 
 ### 3.7 Separation rounds
 
+Before the first round the branching point is decided on the root LP (`bilevel_complementarity_branching_point`, default `auto`; [branching_policies.md](branching_policies.md#7-branching-point-strategies)). With the face-canonical point the rounds separate no complementarity intersection cuts, as with `-C none`: such cuts leave the bound of the degenerate root LPs unmoved but stay tight on the optimal face, and the face point would then depend on the root vertex.
+
 Complementarity intersection cuts, round by round, until the bound stops moving.
 
 A round propagates, re-solves the LP, propagates reduced costs, runs the separators, and re-evaluates the root (which may probe). While no incumbent exists, the heuristic hook then fires on the re-solved point.
 
 The loop ends when a round finds no cut, finds only template rows, after five rounds without bound movement, or at the round limit: 2√(log₂ of the maximum tree size), which is 2√k for a pure-pair model with k pairs. The generic separators (tableau, path aggregation, mod-k, implied bounds, cliques) are not registered on models with pairs, except in the main MIP of a model with the exact strong-duality rows of 1.6, where they run next to the complementarity cuts; its sub-MIPs run without them.
 
-1. **Intersection cuts** on violated pairs, at most 30 per call (`-C root`, the default).
+1. **Intersection cuts** on violated pairs, at most 30 per call (`-C root`, the default; none with the face point).
 2. **Capacity-bound cuts** on the exact strong-duality path, inert until an incumbent exists.
 
 These cuts and the strong-duality root rows are rounded so that each row stays valid: the right-hand side is summed in double-double and rounded once, on the side that keeps the row valid, and the rounding residual of each coefficient is paid over the column box, or the coefficient is rounded toward the weaker row. A row whose residual no bound can pay is not built.
@@ -311,7 +313,7 @@ The dual columns carry zero cost and are held only by stationarity rows, so the 
 
 Conflict analysis and symmetry handling are off for models with pairs, row-pin branches record no pseudocosts, and dual proofs under row pins are never stored globally.
 
-1. **Branching point.** Decided once per solve by default: the node LP point or the face-canonical point (`bilevel_complementarity_branching_point`).
+1. **Branching point.** Decided once per solve by default, on the root LP before the root separation loop: the node LP point or the face-canonical point (`bilevel_complementarity_branching_point`; the node point on a model with integer columns). With the face point the root separates no complementarity cuts.
 2. **λ-cleanup.** A small LP finds the λ of minimum complementarity gap at the node solution (`bilevel_dual_cleanup`). If that system is empty, the node is pruned as bound-exceeding. If the cleaned λ resolves every pair, the node point with it is offered as an incumbent.
 3. **Candidates.** Pairs violated on both parts, min(|s|, |λ|) above the feasibility tolerance; pairs a rejected leaf violated; and pairs the LP satisfies but whose split unlocks a large propagation cascade (`bilevel_leverage_branching`), offered only when some violated pair exists.
 4. **Pick.** Max-product |s| · |λ| by default (`-b`: pseudocost, probe and max-min violation are the alternatives), with a safety net back to max-product.

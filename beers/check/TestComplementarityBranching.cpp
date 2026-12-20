@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  ComplementarityBranchingPolicy: registry, built-in rules, engine
@@ -31,6 +36,7 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -40,6 +46,7 @@
 #include "ComplTestModels.hpp"
 #include "beers/bnb/ComplementarityBranching.h"
 #include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundDataTypes.h"
 #include "mip/HighsPseudocost.h"
 
 using namespace beers::bnb;
@@ -789,6 +796,13 @@ struct PointStats {
   int resolves = 0;      // ... resolving every pair
   int used = 0, fallback = 0, incumbents = 0, pruned = 0;  // engine outcomes
   std::vector<double> last;  // the last proposed point
+  // The root hook: calls, calls after a prepare, calls on an Optimal root
+  // LP, and the solve state after the last call; prepares after it that
+  // found a different decision in the solve state.
+  int roots = 0, roots_after_prepare = 0, roots_optimal = 0;
+  int root_decision = -2;
+  bool root_face_point = false;
+  int decision_changes = 0;
 };
 PointStats& pointStats() {
   static PointStats s;
@@ -816,15 +830,51 @@ class ZeroIterationFaceLp : public ComplBranchPointLp {
   ComplBranchPointLp& lp_;
 };
 
+// The engine's LP service, reporting the LP as not Optimal.
+class NotOptimalLp : public ComplBranchPointLp {
+ public:
+  explicit NotOptimalLp(ComplBranchPointLp& lp) : lp_(lp) {}
+  bool optimal() const override { return false; }
+  double effort() const override { return lp_.effort(); }
+  bool faceOptimum(const std::vector<double>& cost, double dual_tolerance,
+                   HighsInt iteration_limit,
+                   std::vector<double>& out) override {
+    return lp_.faceOptimum(cost, dual_tolerance, iteration_limit, out);
+  }
+
+ private:
+  ComplBranchPointLp& lp_;
+};
+
 // Wraps a built-in strategy and records what it proposes and what the
 // engine did with it.  zero_face_iterations: the wrapped strategy sees the
-// engine's LP service through ZeroIterationFaceLp.
+// engine's LP service through ZeroIterationFaceLp.  root_not_optimal: its
+// root hook sees the root LP as not Optimal (NotOptimalLp).
 class WrapStrategy : public ComplementarityBranchingPointStrategy {
  public:
-  explicit WrapStrategy(const char* inner, bool zero_face_iterations = false)
+  explicit WrapStrategy(const char* inner, bool zero_face_iterations = false,
+                        bool root_not_optimal = false)
       : inner_(ComplementarityBranchingPointRegistry::create(inner)),
-        zero_face_iterations_(zero_face_iterations) {}
+        zero_face_iterations_(zero_face_iterations),
+        root_not_optimal_(root_not_optimal) {}
   const char* name() const override { return "test-wrap"; }
+  void root(const ComplBranchPointContext& ctx) override {
+    PointStats& st = pointStats();
+    ++st.roots;
+    st.roots_after_prepare += st.prepares > 0;
+    if (root_not_optimal_ && ctx.lp != nullptr) {
+      NotOptimalLp lp(*ctx.lp);
+      ComplBranchPointContext not_optimal = ctx;
+      not_optimal.lp = &lp;
+      inner_->root(not_optimal);
+    } else {
+      st.roots_optimal += ctx.lp != nullptr && ctx.lp->optimal();
+      inner_->root(ctx);
+    }
+    std::lock_guard<std::mutex> lock(ctx.solve_state.mutex);
+    st.root_decision = ctx.solve_state.decision;
+    st.root_face_point = ctx.solve_state.face_point;
+  }
   ComplBranchPoint prepare(
       const ComplBranchPointContext& ctx) override {
     PointStats& st = pointStats();
@@ -837,6 +887,10 @@ class WrapStrategy : public ComplementarityBranchingPointStrategy {
       bp = inner_->prepare(capped);
     } else {
       bp = inner_->prepare(ctx);
+    }
+    if (st.roots > 0) {
+      std::lock_guard<std::mutex> lock(ctx.solve_state.mutex);
+      st.decision_changes += ctx.solve_state.decision != st.root_decision;
     }
     if (bp.point) {
       ++st.points;
@@ -864,6 +918,7 @@ class WrapStrategy : public ComplementarityBranchingPointStrategy {
  private:
   std::unique_ptr<ComplementarityBranchingPointStrategy> inner_;
   bool zero_face_iterations_;
+  bool root_not_optimal_;
 };
 
 // Misbehaving strategies the engine must absorb: a point of the wrong
@@ -1160,6 +1215,122 @@ TEST_CASE("compl-branching-point-end-to-end", "[compl_branching]") {
   pointPolicyStats() = PointPolicyStats();
   solveWithPoint(m, "test-point-recording", "test-wrap-node");
   REQUIRE(pointPolicyStats().calls == node_calls);
+}
+
+// The root hook runs on the root LP before any pair branching.  "face"
+// records the face point there, "node" does nothing, and "auto" decides
+// there, once: on this model (one row pair, so fewer than two coupled
+// follower rows) for the node point, and no tree node changes the
+// decision.  A strategy without a root hook (the default, as in the
+// test-point-* strategies) solves as before.
+TEST_CASE("compl-branching-point-root-hook", "[compl_branching]") {
+  registerTestPolicies();
+  registerTestStrategies();
+  ComplementarityBranchingPointRegistry::registerStrategy(
+      "test-wrap-auto", "test", [] {
+        return std::unique_ptr<ComplementarityBranchingPointStrategy>(
+            new WrapStrategy("auto"));
+      });
+  const ComplModel m = buildFaceModel(3);
+  const double expected = enumerateOptimum(m);
+  const double tol = 1e-6 * (1.0 + std::fabs(expected));
+  struct Case {
+    const char* point;
+    int decision;
+    bool face_point;
+  };
+  for (const Case c : {Case{"test-wrap-face", -1, true},
+                       Case{"test-wrap-node", -1, false},
+                       Case{"test-wrap-auto", 0, false}}) {
+    INFO(c.point);
+    pointStats() = PointStats();
+    REQUIRE(std::fabs(solveWithPoint(m, "max-product", c.point) - expected) <=
+            tol);
+    const PointStats st = pointStats();
+    REQUIRE(st.roots >= 1);
+    REQUIRE(st.roots_after_prepare == 0);
+    REQUIRE(st.roots_optimal == st.roots);
+    REQUIRE(st.prepares > 0);
+    REQUIRE(st.root_decision == c.decision);
+    REQUIRE(st.root_face_point == c.face_point);
+    REQUIRE(st.decision_changes == 0);
+  }
+  pointStats() = PointStats();
+  REQUIRE(std::fabs(solveWithPoint(m, "max-product", "test-point-size") -
+                    expected) <= tol);
+  REQUIRE(pointStats().roots == 0);
+  REQUIRE(pointStats().prepares > 0);
+}
+
+// buildModel(n) with its knapsack row as a second row pair (dual column
+// w2 in [0, 1]): two coupled follower rows, every pair dual boxed, no
+// integer or free column.  The v_i are made the best items of the knapsack
+// (cost -10 - 0.17 i), so the LP takes every v_i at 1 with u_i at 0, and
+// the n pairs (u_i, v_i) are violated at the LP point.
+ComplModel buildAutoFaceModel(HighsInt n) {
+  ComplModel m = buildModel(n);
+  HighsLp& lp = m.lp;
+  for (HighsInt i = 0; i < n; ++i) lp.col_cost_[3 * n + i] = -(10.0 + 0.17 * i);
+  const HighsInt w2 = lp.num_col_;
+  lp.col_cost_.push_back(-1.3);
+  lp.col_lower_.push_back(0.0);
+  lp.col_upper_.push_back(1.0);
+  lp.a_matrix_.start_.push_back((HighsInt)lp.a_matrix_.index_.size());
+  lp.num_col_ += 1;
+  m.row_pairs.push_back({1, w2});
+  return m;
+}
+
+// The Optimal-root-LP condition of "auto", on a model where every other
+// condition holds (buildAutoFaceModel(32): 32 violated pairs at the
+// canonical point, at least 30 needed; the root heuristics find an
+// incumbent).  With the root LP Optimal at the hook "auto" chooses the
+// face point; with the same LP reported as not Optimal (NotOptimalLp) it
+// chooses the node point, and no tree node decides later.  The solves stop
+// on a node limit.
+TEST_CASE("compl-branching-point-root-hook-lp-status", "[compl_branching]") {
+  registerTestStrategies();
+  ComplementarityBranchingPointRegistry::registerStrategy(
+      "test-wrap-auto", "test", [] {
+        return std::unique_ptr<ComplementarityBranchingPointStrategy>(
+            new WrapStrategy("auto"));
+      });
+  ComplementarityBranchingPointRegistry::registerStrategy(
+      "test-wrap-auto-root-not-optimal", "test", [] {
+        return std::unique_ptr<ComplementarityBranchingPointStrategy>(
+            new WrapStrategy("auto", false, true));
+      });
+  const ComplModel m = buildAutoFaceModel(32);
+  for (const bool optimal : {true, false}) {
+    const char* point =
+        optimal ? "test-wrap-auto" : "test-wrap-auto-root-not-optimal";
+    INFO(point);
+    pointStats() = PointStats();
+    Highs h;
+    h.setOptionValue("output_flag", false);
+    h.setOptionValue("presolve", "off");
+    REQUIRE(h.setOptionValue("mip_max_nodes", 20) == HighsStatus::kOk);
+    // The incumbent condition reads a finite upper limit, which this
+    // objective cutoff gives (the zero point is feasible with objective 0).
+    REQUIRE(h.setOptionValue("objective_bound", 0.0) == HighsStatus::kOk);
+    REQUIRE(h.setOptionValue("bilevel_complementarity_branching_point",
+                             point) == HighsStatus::kOk);
+    REQUIRE(h.passModel(m.lp) == HighsStatus::kOk);
+    for (const PairSpec& p : m.pairs)
+      REQUIRE(h.addComplementarityPair(p.s, p.lam, p.at_upper) ==
+              HighsStatus::kOk);
+    for (const RowPairSpec& r : m.row_pairs)
+      REQUIRE(h.addComplementarityRowPair(r.row, r.lam, 1) ==
+              HighsStatus::kOk);
+    h.run();
+    const PointStats st = pointStats();
+    REQUIRE(st.roots >= 1);
+    REQUIRE(st.roots_after_prepare == 0);
+    REQUIRE(st.roots_optimal == (optimal ? st.roots : 0));
+    REQUIRE(st.root_decision == (optimal ? 1 : 0));
+    REQUIRE(st.root_face_point == optimal);
+    REQUIRE(st.decision_changes == 0);
+  }
 }
 
 TEST_CASE("compl-branching-point-fallback", "[compl_branching]") {

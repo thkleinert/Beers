@@ -1,4 +1,9 @@
 #!/bin/bash
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 # Bit-identity A/B for complementarity branching (beers/bnb/ComplementarityBranching).
 #
 # Runs one beers binary over the vendored benchmark instances for every
@@ -18,7 +23,7 @@
 #
 # usage: compl_branching_ab.sh <beers binary> <outdir>
 BIN=$1; OUT=$2
-[ -n "$BIN" ] && [ -n "$OUT" ] || { sed -n 2,19p "$0"; exit 1; }
+[ -n "$BIN" ] && [ -n "$OUT" ] || { sed -n '/^# Bit-identity/,/^# usage:/p' "$0"; exit 1; }
 mkdir -p "$OUT"
 I="$(cd "$(dirname "$0")" && pwd)/instances"
 INST="benchmark-pure-integer/T1-6-2 benchmark-interdiction/hp1.dat-100 benchmark-interdiction/interdiction55-10 benchmark-mixed-integer/bmilplib_110_10 benchmark-mixed-integer/bmilplib_410_8 benchmark-pure-integer/miblp_20_20_50_0110_15_5 benchmark-interdiction/general20-20-20-20-20-2 benchmark-interdiction/general20-20-10-20-20-4 benchmark-network-interdiction/tree-25_1-3-3_001 benchmark-network-interdiction/rndgraph-25_1-3-3_002"

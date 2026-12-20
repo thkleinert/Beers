@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  DvsDriver: the dual-vertex search (dual_vertex_search.h) as a
@@ -10,8 +15,6 @@
 ///         context (heuristic_driver_context.h: budget, latches, results,
 ///         options, facts, candidate injector) and the report (the
 ///         fallback injects and prints its table itself).
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_DVS_DRIVER_H

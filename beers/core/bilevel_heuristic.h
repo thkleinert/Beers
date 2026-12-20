@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  User-defined bilevel primal heuristics: the public C++ interface.
@@ -20,7 +25,7 @@
 ///         rows, integrality AND complementarity on the full KKT vector,
 ///         with dual re-derivation at fixed primal), so a heuristic can
 ///         never make the solver accept a point that is not bilevel
-///         feasible.  Design record: docs/internal/user_heuristics_plan.md.
+///         feasible.  Guide: docs/heuristics.md, "User-defined heuristics".
 ///
 ///         CONVENTIONS (the ones that bite; see beers/README.md):
 ///           * Variables: the instance's primal vector is [x | y], leader
@@ -68,8 +73,6 @@
 ///         long as no wall cap (the per-call cap, -t) binds.  For
 ///         reproducible runs, bound your own work by iteration counts and
 ///         treat the cap as a safety net.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_BILEVEL_HEURISTIC_H

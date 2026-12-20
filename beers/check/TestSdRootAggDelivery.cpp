@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Delivery contract for the root SD aggregation's PERMANENT rows:
@@ -55,8 +60,6 @@
 ///         separate the two builds on this instance: the missing row is
 ///         redundant here, both return -1.  The row-count invariant is the
 ///         load-bearing assertion.)
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <cctype>

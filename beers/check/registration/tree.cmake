@@ -1,3 +1,8 @@
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 # ---------------------------------------------------------------------------
 # Tree search
 #
@@ -360,47 +365,87 @@ beers_test(NAME beers_interKP-400-100-5-5_miplp_j4_incumbent_restart
   ENVIRONMENT "BEERS_ALLOW_MIP_LP=1" PROCESSORS 4)
 
 # The automatic branching-point rule (branching_policies.md, section 7)
-# needs boxed pair duals and an incumbent at the first tree branching
-# before it may choose the face point, and decides both before the face
+# decides once, on the root LP before the root separation loop; it needs a
+# model without integer columns, boxed pair duals and an incumbent there
+# before it may choose the face point, and decides those before the face
 # LP (canonical point -1).  OR10x500-0.50_6.dat-0 has boxed duals and at
-# least two coupled follower rows; under -r mip-lp it has no incumbent at
-# its first pair branching (reached after a few hundred nodes of integer
-# branching), so the incumbent condition alone keeps the rule off.  Under
-# -r lp-lp it has an incumbent and the rule turns on (140 violated pairs at
-# the canonical point, at least 30 needed).  general20-20-10-20-20-4
-# (generalized interdiction) has an incumbent, no free column and 19
-# coupled follower rows, but 20 pair duals without a finite bound: the bounded-dual condition alone keeps the
-# rule off.  The no-incumbent and unbounded-duals runs stop on a node
-# limit (exit code 8); the incumbent run ends by its proof of optimality
-# (exit code 0), which at one thread takes a fixed number of nodes (427).
-# The time limit of 300 s only guards against a hang.  The mip-lp case runs with the exact strong-duality rows off and the bilevel
-# heuristics of issue #104 off: OR10x500 has a declared-binary leader, so
-# the exact rows would be built, and both they (through the sub-MIP
-# heuristic they admit, which finds a point at the root) and the bilevel
-# heuristics give an incumbent before the first pair branching, which
-# removes the no-incumbent premise.
-# Exit code 8 where the node limit ends the run.
+# least two coupled follower rows.  Under -r lp-lp it has no integer
+# column; the root heuristics find an incumbent (Polish, on each of the
+# seeds 0 to 9) and the rule turns on (140 violated pairs at the canonical
+# point, at least 30 needed).  With the bilevel heuristics of issue #104
+# off it has no incumbent at the root, so the incumbent condition alone
+# keeps the rule off.  general20-20-10-20-20-4 (generalized interdiction)
+# has no integer column under -r lp-lp, an incumbent, no free column and 19
+# coupled follower rows, but 20 pair duals without a finite bound: the
+# bounded-dual condition alone keeps the rule off.  The no-incumbent and
+# unbounded-duals runs stop on a node limit (exit code 8); the incumbent
+# run ends by its proof of optimality (exit code 0).  The time limit of
+# 300 s only guards against a hang.
 beers_instance_test(beers_branching_point_auto_no_incumbent
   "benchmark-interdiction/OR10x500-0.50_6.dat-0" 300
-  --relaxation mip-lp --threads 1 --solver-arg=-V
+  --threads 1 --solver-arg=-V
   NODE_LIMIT 500
-  --solver-arg=-o --solver-arg=bilevel_sd_exact_row=off
   ${BEERS_MIPLP_TREE_HEUR_OFF_SA}
   --expect-exit 8
-  --require "Face-canonical branching [(]auto[)]: off [(].*free columns 0, coupled follower rows [1-9][0-9]*, unbounded pair duals 0, incumbent no, violated pairs at first branching [0-9]+, at its canonical point -1[)]"
+  --require "Face-canonical branching [(]auto[)]: off [(]integer columns 0, root LP optimal, .*free columns 0, coupled follower rows [1-9][0-9]*, unbounded pair duals 0, incumbent no, violated pairs at the root LP [0-9]+, at its canonical point -1[)]"
   --forbid  "Face-canonical branching [(]auto[)]: on")
 beers_instance_test(beers_branching_point_auto_incumbent
   "benchmark-interdiction/OR10x500-0.50_6.dat-0" 300
   --threads 1 --solver-arg=-V
   --expect-exit 0
-  --require "Face-canonical branching [(]auto[)]: on [(].*unbounded pair duals 0, incumbent yes, violated pairs at first branching [0-9]+, at its canonical point [0-9]+[)]")
+  --require "Face-canonical branching [(]auto[)]: on [(]integer columns 0, .*unbounded pair duals 0, incumbent yes, violated pairs at the root LP [0-9]+, at its canonical point [0-9]+[)]")
 beers_instance_test(beers_branching_point_auto_unbounded_duals
   "benchmark-interdiction/general20-20-10-20-20-4" 300
   --threads 1 --solver-arg=-V
   NODE_LIMIT 50
   --expect-exit 8
-  --require "Face-canonical branching [(]auto[)]: off [(].*free columns 0, coupled follower rows [1-9][0-9]*, unbounded pair duals [1-9][0-9]*, incumbent yes, violated pairs at first branching [0-9]+, at its canonical point -1[)]"
+  --require "Face-canonical branching [(]auto[)]: off [(]integer columns 0, root LP optimal, .*free columns 0, coupled follower rows [1-9][0-9]*, unbounded pair duals [1-9][0-9]*, incumbent yes, violated pairs at the root LP [0-9]+, at its canonical point -1[)]"
   --forbid  "Face-canonical branching [(]auto[)]: on")
+
+# The integer condition: on a model with integer columns the rule keeps
+# the node point, and the root keeps its complementarity cuts.
+# OR10x500-0.50_6.dat-0 under -r mip-lp keeps its 500 binary leader
+# columns; with the exact strong-duality rows off (they satisfy the pairs
+# the root cuts would cut) every other condition holds (an incumbent from
+# the root heuristics, boxed duals, 125 violated pairs at the root LP), the
+# rule stays off before the face LP, and the root separates 34 cuts.  The
+# matched control under -r lp-lp with the same options
+# (beers_branching_point_face_no_root_cuts; the exact rows are not built
+# there) has no integer column, chooses the face point and separates none.
+beers_instance_test(beers_branching_point_auto_integer_columns
+  "benchmark-interdiction/OR10x500-0.50_6.dat-0" 300
+  --relaxation mip-lp --threads 1 --solver-arg=-V
+  NODE_LIMIT 20
+  --solver-arg=-o --solver-arg=bilevel_sd_exact_row=off
+  --expect-exit 8
+  --require "Face-canonical branching [(]auto[)]: off [(]integer columns [1-9][0-9]*, root LP optimal, .*free columns 0, coupled follower rows [1-9][0-9]*, unbounded pair duals 0, incumbent yes, violated pairs at the root LP [0-9]+, at its canonical point -1[)]$"
+  --require "^ +[1-9][0-9]* Complementarity [(]"
+  --forbid  "Face-canonical branching [(]auto[)]: on")
+
+# The face point takes the root's complementarity cuts off (issue #435,
+# branching_policies.md section 7).  OR10x500-0.50_6.dat-0 under -r lp-lp:
+# the rule decides for the face point before the root separation loop (the
+# decision line precedes the Separation row) and the whole run, with node
+# cuts off by default, separates no complementarity cut.  The matched
+# control with the node point and the same options separates 32 or 33 root cuts in five rounds
+# (seeds 0 to 9) and takes no decision.  Both stop on the node limit.
+beers_instance_test(beers_branching_point_face_no_root_cuts
+  "benchmark-interdiction/OR10x500-0.50_6.dat-0" 300
+  --threads 1 --solver-arg=-V
+  NODE_LIMIT 20
+  --solver-arg=-o --solver-arg=bilevel_sd_exact_row=off
+  --expect-exit 8
+  --require "Face-canonical branching [(]auto[)]: on [(]integer columns 0, [^)]*violated pairs at the root LP [0-9]+, at its canonical point [0-9]+[)], no root complementarity cuts$(?s:.*)^  Separation "
+  --require "^ +0 Complementarity [(]")
+beers_instance_test(beers_branching_point_node_root_cuts
+  "benchmark-interdiction/OR10x500-0.50_6.dat-0" 300
+  --threads 1 --solver-arg=-V
+  NODE_LIMIT 20
+  --solver-arg=-o --solver-arg=bilevel_sd_exact_row=off
+  --solver-arg=-o --solver-arg=bilevel_complementarity_branching_point=node
+  --expect-exit 8
+  --require "^ +[1-9][0-9]* Complementarity [(]"
+  --forbid  "Face-canonical branching")
 
 # The node queue's self-check on a 1,400-node tree: every queued stack
 # against the domain's reduction, every pop against the stack queued, and

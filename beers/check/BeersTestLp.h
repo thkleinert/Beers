@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // A test's LP on its own solver object: BeersObjectLp (silent, run() as
 // entry, the infinite bound enforced, the tick clock) with the call forms
 // the LP tests were written in -- edits, views and state queries that

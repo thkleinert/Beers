@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Conflict propagation through the watched literals of
 // VariableDomain::ConflictPoolPropagation (upstream HiGHS #3571).  A stored
 // conflict {l1, ..., lk} forbids all of its literals at once; it watches two

@@ -1,6 +1,10 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Beers LP dual simplex: Optimal verification (incremental and full pass)
 // and the exit scan (DualSimplex members).
-// Available under the MIT License; see LICENSE.
 #include "beers/lp/DualSimplex.h"
 
 #include <algorithm>
