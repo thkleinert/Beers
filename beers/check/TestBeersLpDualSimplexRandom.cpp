@@ -14,12 +14,12 @@
 
 namespace beers_lp_dual_simplex_test {
 
-// Standalone engines (Config::standalone, no fallback behind a decline)
+// Standalone engines (Config::standalone on)
 // on random dual-degenerate LPs (most costs zero) with a stall window of
 // one iteration, so the stall rule fires constantly.  Odd trials also
 // scale some entries of the free columns to 1e-8 (between the candidate
 // and the pivot tolerance), which makes the ratio test meet groups it
-// cannot pivot on.  The engine with a fallback declines many of these
+// cannot pivot on.  The non-standalone engine declines many of these
 // LPs; the standalone one must not decline for a stall or a rejected
 // pivot, its Optimal must pass KKT at 1e-7 and its Infeasible the
 // tolerance-relaxed Farkas check, it must agree with the default engine

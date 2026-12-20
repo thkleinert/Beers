@@ -372,7 +372,7 @@ class BeersLpRoutes::BeersLpRoute {
   };
   // Engine solve of a shaped request: true if the engine answered `result`;
   // false with `attempted` = the declined pivots (the request is returned
-  // unanswered; the next solve starts from the basis the engine reached).
+  // unanswered; the solver object holds the basis the engine reached).
   bool solve(const LpSolveRequest& request, const SolveMode& mode,
              LpCount iteration_limit,
              std::chrono::steady_clock::time_point whole_start,

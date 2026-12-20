@@ -659,17 +659,16 @@ bool BeersLpRoutes::BeersLpRoute::solveOnce(
   // Root requests and a cold start from the slack basis take the entry
   // perturbation of the warm solves also on their cold entry.  Unperturbed,
   // the dual ratio test lets the zero-cost multipliers of a KKT model enter
-  // on ties, and the vertex it returns carries several times the multiplier
-  // mass of a cost-perturbed solve's vertex at the same objective (more
-  // violated pairs, other branching, larger trees).  Root re-solves
+  // on ties, and the vertex it returns carries more multiplier mass than
+  // the perturbed solve's at the same objective (more violated pairs,
+  // other branching, larger trees).  Root re-solves
   // continue the root LP's solve sequence: the first one after a load is a
   // cold entry after the root's reduced-cost fixing and propagation,
   // typically the largest re-solve of the root.  Cold starts from the
   // solver object's basis (the first solve of a workspace, of a probe copy,
   // the tree's first node after the root, the first start after a decline,
   // from the basis the declined attempt reached) stay unperturbed, as do
-  // cold restores of the tree's own bases (Config::perturbColdSolves): they
-  // need few pivots from that basis.
+  // cold restores of the tree's own bases (Config::perturbColdSolves).
   engine_request.perturbColdEntry =
       (cold && perturb_start) || (request.hints & kLpHintBilevelRoot) != 0;
   // The first start from a basis carried across a column or coefficient
