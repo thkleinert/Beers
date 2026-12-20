@@ -209,9 +209,12 @@ void checkFreeMps(const std::string& d) {
               special.lp.row_upper_[0] == 0.5,
           "free MPS gives the values of the special forms");
   }
-  put(path, freeMps("1", "1", "-inf", "1", "-INF", "0"));
-  check(readModel(d, path).status != HighsStatus::kError,
-        "free MPS reads -inf and -INF");
+  put(path, freeMps("1", "1", "+inf", "1", "INF", "-0"));
+  Read inf = readModel(d, path);
+  check(inf.status != HighsStatus::kError && inf.lp.row_upper_.size() == 2 &&
+            inf.lp.row_upper_[0] == kHighsInf &&
+            inf.lp.col_upper_[0] == kHighsInf,
+        "free MPS reads +inf and INF");
   // The cone parameter of a CSECTION header
   put(path,
       "NAME test\nROWS\n N obj\nCOLUMNS\n x obj 1\nCSECTION k 1,5 PPOW\n"
