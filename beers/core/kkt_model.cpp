@@ -174,8 +174,8 @@ KktModel::print_kkt_model_rows(Real build_secs) const
         if (pairs) size << ", " << pairs << " compl. pairs";
 
         // Ranges over FINITE NONZERO magnitudes, the convention of the solver
-        // object's model statistics: a
-        // zero cost or an infinite bound says nothing about scaling.
+        // object's model statistics: a zero cost or an infinite bound says
+        // nothing about scaling.
         auto range = [](const std::vector<double>& v) {
           double lo = std::numeric_limits<double>::infinity(), hi = 0.0;
           for (double x : v)
@@ -1446,8 +1446,7 @@ KktModel::relax_all_vars()
         // One batched range call (setting an already-continuous column to
         // continuous is a no-op): the per-column setter is O(num_col)
         // inside the solver object, and such a loop is one of the O(num_col^2)
-        // walls on
-        // supportcase19_0_100 (1.43M columns).
+        // walls on supportcase19_0_100 (1.43M columns).
         ::beers::util::hgs_vtype_range(
             model_, start, end - 1, ::beers::util::hgs_continuous());
       }

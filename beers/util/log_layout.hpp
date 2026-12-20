@@ -110,8 +110,9 @@ namespace beers { namespace util {
   constexpr int kLogWidth = 64;
   /// Width of the label column in a row (value starts at kLogIndent + this).
   ///
-  /// 19, not 17 or the MIP report's 18, so that BOTH levels clear their longest
-  /// label with a separating space and put their values in the SAME column:
+  /// 19, not 17 or the 18 the MIP report keeps for a model the driver did
+  /// not produce, so that BOTH levels clear their longest label with a
+  /// separating space and put their values in the SAME column:
   /// "Max sub-MIP depth" is 17 at the row level, and "Completion (alt)" is 16
   /// at the sub-row level, whose width is kLogLabel - kLogIndent.  At 17 the
   /// first exactly filled the column, at 18 the second did, and in each case

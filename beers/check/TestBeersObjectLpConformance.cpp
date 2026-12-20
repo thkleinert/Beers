@@ -12,7 +12,8 @@
 // compiled into the build.
 // It asserts LP-independent truths -- optima, statuses, sign
 // conventions, basis and tableau identities, limits -- not bitwise equality
-// (the bitwise cases above run on the solver object only).
+// (bitwise equality with a raw Highs is tested in
+// TestBeersObjectLpCalls.cpp and TestBeersObjectLpViews.cpp).
 
 std::vector<BeersLpSource> conformanceBackends() {
   return {BeersLpSource::kDefault};
@@ -245,7 +246,7 @@ TEST_CASE("LpIfaceConformanceDualSigns", "[lp_iface]") {
         REQUIRE(std::fabs(be->rowDuals()[i] - ref.row_dual[i]) < 1e-9);
       }
       // Both ranged rows are nonbasic, one at each end: the status mapping
-      // of ranged rows ('R' on CPLEX) in both directions.
+      // of ranged rows in both directions.
       REQUIRE(be->rowBasisStatus(0) == LpBasisStatus::kUpper);
       REQUIRE(be->rowBasisStatus(1) == LpBasisStatus::kLower);
       REQUIRE(be->colBasisStatus(0) == LpBasisStatus::kUpper);
@@ -1712,9 +1713,10 @@ TEST_CASE("LpIfaceConformanceRowwiseHighsLp", "[lp_iface]") {
 
 // An infeasible LP whose barrier iterates diverge: 20 random rows
 // a_i x <= b_i on a box and their sum >= sum b_i + 1.  With no cutoff in
-// the request, no LP may report kObjectiveCutoff.  CPLEX's barrier
-// stops with CPX_STAT_ABORT_DUAL_OBJ_LIM when its objective leaves
-// CPX_PARAM_BAROBJRNG; that is no certificate and maps to kUnknown.
+// the request, no LP may report kObjectiveCutoff: the barrier solve (with
+// and without crossover and presolve) answers kInfeasible,
+// kUnboundedOrInfeasible or kUnknown, and dual simplex then proves
+// infeasibility.
 static LpModel divergingInfeasibleLp() {
   const LpIndex n = 20, m = 20;
   LpModel model;

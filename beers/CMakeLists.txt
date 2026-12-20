@@ -200,7 +200,7 @@ if(ZLIB AND ZLIB_FOUND)
   target_link_libraries(libbeers PRIVATE ZLIB::ZLIB)
 endif()
 
-# allow consumers of highs to be aware of potential external dependencies
+# allow consumers of libbeers to be aware of potential external dependencies
 # without forcing them to explicitly call target_include_directories
 target_include_directories(libbeers PUBLIC
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/extern>

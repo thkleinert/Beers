@@ -575,11 +575,10 @@ TEST_CASE("LpIfaceDualVertexPattern", "[lp_iface]") {
 
 // The primal start (kLpCapabilityPrimalStart), greedy's
 // opt-in follower warm start.  On the solver object it is exactly
-// Highs::setSolution
-// with the column values: a cold solve from the point is bitwise the raw
-// recipe, for a point off the optimum and at it, with presolve off (the
-// warm start's case) and on.  A wrong size or null pointer is refused with
-// the instance untouched.
+// Highs::setSolution with the column values: a cold solve from the point is
+// bitwise the raw recipe, for a point off the optimum and at it, with presolve
+// off (the warm start's case) and on.  A wrong size or null pointer is refused
+// with the instance untouched.
 TEST_CASE("LpIfacePrimalStart", "[lp_iface]") {
   ensureScheduler();
   for (const char* name : {"adlittle", "avgas"}) {

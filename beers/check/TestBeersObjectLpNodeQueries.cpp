@@ -46,8 +46,7 @@ TEST_CASE("LpIfaceLiveSolveState", "[lp_iface]") {
   REQUIRE(be->dualFeasibilityTolerance() ==
           be->highs().getOptions().dual_feasibility_tolerance);
   // An edit invalidates the live state (the object's model status and
-  // info), not
-  // the snapshot.
+  // info), not the snapshot.
   const double lower = 0.0, upper = 1.0;
   REQUIRE(be->changeColBoundsRange(0, 0, &lower, &upper) == LpReturn::kOk);
   REQUIRE(be->currentSolveState(state) == LpReturn::kWarning);

@@ -21,8 +21,8 @@
 ///         step back to b (ties to even).  ulp(1e10) = 2^-19 = 1.9e-6 exceeds
 ///         the 1e-6 tolerance, so:
 ///          - the row-bound test of solutionFeasible (`value < lower - tol`)
-///          accepts
-///            |k| = 1 (b -/+ tol rounds to b -/+ 1 ulp) and rejects |k| = 2;
+///            accepts |k| = 1 (b -/+ tol rounds to b -/+ 1 ulp) and rejects
+///            |k| = 2;
 ///          - a residual-form pair test (fabs(b - a) <= tol) rejects |k| = 1;
 ///          - a plain-double final check sees residual 0 for every k.
 ///

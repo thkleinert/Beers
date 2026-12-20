@@ -163,8 +163,8 @@ beers_instance_test(beers_tree25_lplp_sd_exact_implied_binary_no_closed_form
 # again: those duals would have no finite box, the rows would not be
 # built and the "Detected" line would be missing (checked by mutation:
 # with the reachability source registered only under coverage, the runs
-# print "[sd-exact] not built: the dual of follower row lower_3"
-# (V2) and "... lower_2" (V1) "... has the box [0, inf]" under -V
+# print "[sd-exact] not built: the dual of follower row lower_3 (#3)"
+# (V2) and "... lower_2 (#2)" (V1) "... has the box [0, inf]" under -V
 # and fall back to the pair tree).  On b the closed form is needed as
 # well: with bilevel_derived_dual_bounds=off the dual of X0 has no box.
 # The _off controls reach the same optima through the pair tree.

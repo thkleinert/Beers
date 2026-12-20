@@ -423,8 +423,8 @@ beers_instance_test(beers_branching_point_auto_integer_columns
   --require "^ +[1-9][0-9]* Complementarity [(]"
   --forbid  "Face-canonical branching [(]auto[)]: on")
 
-# The face point takes the root's complementarity cuts off (
-# branching_policies.md section 7).  OR10x500-0.50_6.dat-0 under -r lp-lp:
+# The face point takes the root's complementarity cuts off
+# (branching_policies.md section 7).  OR10x500-0.50_6.dat-0 under -r lp-lp:
 # the rule decides for the face point before the root separation loop (the
 # decision line precedes the Separation row) and the whole run, with node
 # cuts off by default, separates no complementarity cut.  The matched
@@ -532,8 +532,8 @@ beers_test(NAME beers_parallel_tree_rule
                    "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
   PROCESSORS 2)
 
-# Tree restarts in the asynchronous tree (
-# parallel_tree_search.md, "The asynchronous loop", its paragraph on tree
+# Tree restarts in the asynchronous tree
+# (parallel_tree_search.md, "The asynchronous loop", its paragraph on tree
 # restarts):
 # the general huge-tree vote restarts a fanned-out tree, with a
 # restarts-off control.

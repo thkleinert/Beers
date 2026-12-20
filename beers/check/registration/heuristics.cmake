@@ -34,8 +34,8 @@ beers_test(NAME "beers_deterministic_backend"
     "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
   # its solves run at up to four threads
   PROCESSORS 4)
-# The solve's own work W and the heuristics report (
-# docs/determinism.md, "The solve's own work"; docs/heuristics.md,
+# The solve's own work W and the heuristics report
+# (docs/determinism.md, "The solve's own work"; docs/heuristics.md,
 # "Heuristics report"): W positive, the root's part no larger, its joint
 # part equal to the master LP's own counter; the ledger-charging rows adding up
 # to the ledger's charges; two -j 1 runs printing the same W and the same

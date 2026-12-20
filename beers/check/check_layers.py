@@ -90,7 +90,7 @@ SOURCES_CMAKE = "cmake/sources.cmake"
 VENDORED = "third_party/highs"
 
 # Include roots of the test, example and tool targets beyond the library's:
-# upstream's test helpers (check/Avgas.h), Catch, the executable's headers
+# HiGHS's test helpers (check/Avgas.h), Catch, the executable's headers
 # and the test helpers a tool includes by bare name.
 EXTRA_ROOTS = (VENDORED, VENDORED + "/extern/catch", "beers/app", "beers/check")
 # Headers the build generates (not in the source tree).
