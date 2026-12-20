@@ -52,7 +52,7 @@ Presolver::Result Presolver::complementarityProbing(HighsInt& numCommits) {
   numCommits = 0;
   const double eps = primal_feastol;
   // Pair-safe guard.  commitIntersection below may pin a complementarity
-  // MEMBER at zero.  That RESOLVES the pair: releaseResolvedComplementarityPairs
+  // MEMBER at zero.  That RESOLVES the pair: dropResolvedComplementarityPairs
   // drops it, both members lose colComplMember protection, and the generic
   // reductions then substitute away the KKT rows they live in.  The deduction
   // itself is sound (union of the two probe branches) but resolving pairs
@@ -64,15 +64,15 @@ Presolver::Result Presolver::complementarityProbing(HighsInt& numCommits) {
   // not the pin's strength but that ub=0 KILLS the pair (never branched on,
   // never yields a complementarity cut again).  A member still carrying +inf
   // is exempt: pinning it is a genuine strengthening.  Declining always
-  // costs weish10 2.4x the nodes (OR30/weish10 measurements and the history
-  // of the rejected modes: docs/presolve_paper_analysis.md).
+  // costs weish10 2.4x the nodes (OR30/weish10 measurements and the rejected
+  // rules: docs/compl_probe.md, "Presolve complementarity probing: the
+  // pair-safe guard").
   HighsInt numPairSafeSkips = 0;
   // Resolving-pin levels per member column, for the pair-safe guard below:
   // committing col_upper down to ubPinLevel[c] (dual members and lower-side
-  // s members -- level 0 for every historic pair) or col_lower up to
-  // lbPinLevel[c] (upper-side s members) RESOLVES a pair, which is exactly
-  // what pair-safe mode declines.  The lb direction had no guard before
-  // because no pair could be resolved by raising a lower bound.
+  // s members -- level 0 for every pair whose reference bound is 0) or
+  // col_lower up to lbPinLevel[c] (upper-side s members) RESOLVES a pair,
+  // which is exactly what pair-safe mode declines.
   // emplace is first-wins: a column serving as the dual of one pair AND the
   // nonzero-bound primal of another would keep only one level.  KKT models
   // cannot produce that (primal and dual index ranges are disjoint), and the
@@ -159,10 +159,9 @@ Presolver::Result Presolver::complementarityProbing(HighsInt& numCommits) {
   {
     // Range-guarded like okSetInput's member-flag loops: pairAdjStart is a
     // DENSE array indexed by raw pair column indices, so an out-of-range
-    // index would be a silent heap write (the probing code this replaced
-    // never indexed by column at all).  A pair with an invalid column
+    // index would be a silent heap write.  A pair with an invalid column
     // simply gets no adjacency entry -- it can then only be visited via
-    // staticPairs, which is what the pre-change full scan did for it too.
+    // staticPairs.
     const HighsInt nCol = model->num_col_;
     auto validCol = [nCol](HighsInt c) { return c >= 0 && c < nCol; };
     for (const auto& pr : cpairs) {
@@ -287,9 +286,8 @@ Presolver::Result Presolver::complementarityProbing(HighsInt& numCommits) {
   // pinnedRow >= 0 additionally pins that row to [pinnedVal, pinnedVal].
   // Returns false if the assumption is provably infeasible.
   // seedLb/seedUb: the assumed overlay interval of seedCol.  Fixing at zero
-  // (the historic single sides) is (col_lower, 0); pinning an upper-side
-  // pair member AT its reference bound is (bound_val, col_upper) -- a raised
-  // LOWER bound, which the old seedUb-only shape could not express.
+  // is (col_lower, 0); pinning an upper-side pair member AT its reference
+  // bound is (bound_val, col_upper) -- a raised LOWER bound.
   auto probe = [&](HighsInt seedCol, double seedLb, double seedUb,
                    HighsInt pinnedRow, double pinnedVal) -> bool {
     ++complTiming.probes;
@@ -453,8 +451,8 @@ Presolver::Result Presolver::complementarityProbing(HighsInt& numCommits) {
 
       // complementarity-pair rules under the overlay.  The s side is
       // measured as its residual from the pair's reference bound (see
-      // ComplementarityPair); for the historic lower-side bv == 0
-      // pairs both directions reduce to the old symmetric value rule.
+      // ComplementarityPair); for lower-side bv == 0 pairs both
+      // directions reduce to the symmetric value rule.
       rowScope.stop();
       ComplTimeScope pairScope(complTiming.probePairT);
       pairRulesPending = false;
@@ -561,7 +559,7 @@ Presolver::Result Presolver::complementarityProbing(HighsInt& numCommits) {
             pin != ubPinLevel.end() && newUb <= pin->second + eps &&
             model->col_lower_[c] >= pin->second - eps) {
           ++numPairSafeSkips;
-          continue;  // historic flow: a declined pin skips the whole column
+          continue;  // a declined pin skips the whole column
         }
         PRESOLVER_CHECKED_CALL(changeColUpper(c, newUb));
         markProbeDirty(c);
@@ -635,7 +633,7 @@ Presolver::Result Presolver::complementarityProbing(HighsInt& numCommits) {
     const HighsInt commitsBefore = numCommits;
     // The s-side assumption pins the column AT the pair's reference bound:
     // (bv, col_upper) for an upper-side pair, (col_lower, bv) otherwise --
-    // the historic (col_lower, 0) for bound_val == 0.
+    // (col_lower, 0) for bound_val == 0.
     const double bv = cpair.bound_val;
     const double sPinLb = cpair.at_upper ? bv : model->col_lower_[s_col];
     const double sPinUb = cpair.at_upper ? model->col_upper_[s_col] : bv;
@@ -673,7 +671,7 @@ Presolver::Result Presolver::complementarityProbing(HighsInt& numCommits) {
                                             : model->row_lower_[row];
     if (pinnedVal <= -kHighsInf || pinnedVal >= kHighsInf) continue;
     // Already pinned at this pair's side: resolved, nothing to probe (the
-    // per-pair form of the historic isEquation skip).
+    // per-pair form of the isEquation skip).
     if (rpair.at_upper ? model->row_lower_[row] >= pinnedVal - eps
                        : model->row_upper_[row] <= pinnedVal + eps)
       continue;

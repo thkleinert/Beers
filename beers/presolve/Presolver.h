@@ -234,7 +234,7 @@ class Presolver {
   // original template-support cols that a transformColumn (scale/shift)
   // touched: a LATER merge on them composes the transform under the pair
   // rewrite's original-space substitution, which no pairwise identity
-  // rescues (review finding C1) -- veto, mirroring the map builder's
+  // rescues -- veto, mirroring the map builder's
   // pre-merge-transform guard.
   std::set<HighsInt> sdTplTransformedCol;
   // Build the veto index once (idempotent); shared by the merge veto and
@@ -587,7 +587,7 @@ class Presolver {
   // Residual-based twins for the PRIMAL side of a (possibly bound-aware)
   // pair: the residual is `first`'s distance from the pair's reference
   // bound (see HighsLp::ComplementarityPair), and these test that
-  // residual where the col-based twins test the value.  For a historic
+  // residual where the col-based twins test the value.  For a
   // lower-side pair with bound_val == 0 they reduce to the twins exactly.
   bool complPrimalSideResolved(
       const HighsLp::ComplementarityPair& pair) const;
@@ -660,8 +660,8 @@ class Presolver {
   // the cuts is not shown safe (the dual reductions that dualReductionsBanned()
   // gates, the dominance cases of the parallel columns, the dual detection
   // of implied integers, the objective-based fixing of any column but
-  // an untransformed primal one, and, since issue #417, the C5 redundant-pair
-  // release in complRedundancyRelease).  The reductions valid for every feasible
+  // an untransformed primal one, and the C5 redundant-pair release in
+  // complRedundancyRelease, issue #417).  The reductions valid for every feasible
   // point and the lock-based fixing of untransformed primal columns stay.
   // Lifting for probing (mip_lifting_for_probing >= 0, off by default) is
   // neither switched off nor covered.  Proof, under the assumptions stated

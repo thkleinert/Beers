@@ -601,8 +601,8 @@ Presolver::StatusResult Presolver::isImpliedInteger(HighsInt col) const {
   }
 
   // The dual detection below only shows that SOME optimal solution has the
-  // column integral (an existence argument); the capacity guard (#182)
-  // refuses it.
+  // column integral (an existence argument); the capacity guard
+  // (capacityGuard()) refuses it.
   if (capacityGuard()) return StatusResult(false);
 
   if (!runDualDetection) return StatusResult(false);
@@ -3245,8 +3245,8 @@ Presolver::Result Presolver::transformColumn(
   if (mipsolver != nullptr)
     mipsolver->mipdata_->implications.columnTransformed(col, scale, constant);
 
-  // Record template-support transforms for the merge veto (review finding
-  // C1): a duplicate-column merge AFTER this transform is unrescuable by
+  // Record template-support transforms for the merge veto: a
+  // duplicate-column merge AFTER this transform is unrescuable by
   // the pair rewrite (the captured merged variable lives in transformed
   // space).  Only tracked once the veto index is built and active, so the
   // set stays empty on non-template instances.
@@ -5386,9 +5386,8 @@ Presolver::Result Presolver::dualFixing(PostsolveStack& postsolve_stack,
   // no pair row's residual, so every complementarity condition still holds,
   // and the objective does not get worse -- an optimal solution survives.
   // For the bilevel KKT model this covers the leader columns that are
-  // decoupled from the follower, which the upper-level presolve used to fix
-  // in the front end.  Substitution, the single-equation extension and bound
-  // strengthening stay banned under complementarity.
+  // decoupled from the follower.  Substitution, the single-equation
+  // extension and bound strengthening stay banned under complementarity.
   //
   // The capacity guard (see capacityGuard()) keeps the same lock-based
   // fixing for untransformed primal columns only (capacityGuardKeepsCol):
