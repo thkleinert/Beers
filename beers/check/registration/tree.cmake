@@ -28,7 +28,7 @@ beers_test(NAME beers_unit_pair_restart_decisions
 # The incumbent cutoff check on a hand-built pair model
 # (TestIncumbentCutoffCheck.cpp): the test sets the stall flag and the
 # incumbent, and the model decides what the check's probe pass resolves, so
-# no tree is searched and each case runs seeds 0 to 39.  The cases: the
+# no tree is searched; each case runs seeds 0 to 39.  The cases: the
 # trigger on the pass's share of the open pairs (control: without the probe
 # LP the pass resolves nothing), the check that keeps the
 # tree and takes the pass's column decisions, the stale stall flag after
@@ -674,7 +674,7 @@ beers_instance_test(beers_bmilplib_410_8_miplp_j4_probe_side_threads
   --solver-arg=--serial-tree
   NODE_LIMIT 1000
   ENVIRONMENT "BEERS_ALLOW_MIP_LP=1;BEERS_DETERMINISTIC=0;BEERS_PROBE_TRACE=1")
-# The same guard on a hand-built model (TestParallelProbeSideWorkers.cpp,
+# The lp-lp arm's guard on a hand-built model (TestParallelProbeSideWorkers.cpp,
 # RootProbe run directly at four threads, seeds 0 to 39): every third of
 # its 96 pairs is refutable by the probe LP only, so every side worker's
 # slice holds refutable pairs and the side workers must build at least one

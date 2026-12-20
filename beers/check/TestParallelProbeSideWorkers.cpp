@@ -113,12 +113,14 @@ Model buildModel() {
 class StderrCapture {
  public:
   StderrCapture() {
-    std::fflush(stderr);
-    saved_ = dup(STDERR_FILENO);
     FILE* f = std::fopen(kTracePath, "w");
     REQUIRE(f != nullptr);
-    dup2(fileno(f), STDERR_FILENO);
+    std::fflush(stderr);
+    saved_ = dup(STDERR_FILENO);
+    const bool redirected =
+        saved_ >= 0 && dup2(fileno(f), STDERR_FILENO) >= 0;
     std::fclose(f);
+    REQUIRE(redirected);
   }
   ~StderrCapture() { restore(); }
   std::string restore() {

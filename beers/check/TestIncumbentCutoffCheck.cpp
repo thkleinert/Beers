@@ -37,7 +37,7 @@
 ///                  decision h <= 0 propagates to w_j <= 0;
 ///           closed gadget: two more rows u_i - h - v_i <= 0 with u and v
 ///                  as x and z (cz = 0.6) and h at cost -0.01, so both
-///                  sides rise by more than 1: no point of the model lies
+///                  sides rise by more than 1: no complementary point lies
 ///                  under the cutoff.
 ///         One integer column without entries makes the model a pair model
 ///         with integer columns, the only kind that takes the check.
@@ -294,7 +294,7 @@ TEST_CASE("declined-check-keeps-its-decisions-then-the-flag-is-stale",
     REQUIRE_FALSE(dom.infeasible());
     REQUIRE(dom.col_upper_[g.h] == 0.0);
     for (HighsInt w : g.tail) REQUIRE(dom.col_upper_[w] == 0.0);
-    // h and its tail, 15 of the 136 columns.
+    // h and its tail, 15 of the 135 columns.
     REQUIRE(h.tightenedCols() == 15);
 
     // The incumbent already checked: no second check.
@@ -323,6 +323,9 @@ TEST_CASE("few-tightened-columns-keep-the-check",
     REQUIRE_FALSE(h.check->due());
     REQUIRE(h.tightenedCols() == 1);
     h.data().pair_restart_.check_time = -2.0;
+    // The second pass is admitted whatever the first took of the probes'
+    // wall budget.
+    h.data().pair_restart_.check_wall = 0.0;
     h.setIncumbent(0.5);
     REQUIRE_FALSE(h.check->due());
     const beers::bnb::PairRestartState& st = h.data().pair_restart_;

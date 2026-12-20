@@ -118,11 +118,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   `mas76_50_50`, which follower optimality alone makes infeasible, under
   both relaxations, with the lower-level presolve off and with every
   presolve off (#690).
-
-- Tests: the incumbent cutoff check of the restart policy and the parallel
-  root probe's side workers run on constructed models
-  (`TestIncumbentCutoffCheck.cpp`, `TestParallelProbeSideWorkers.cpp`), so
-  the paths no longer depend on a seed's tree.
+- The tests `beers_unit_incumbent_cutoff_check` and
+  `beers_unit_parallel_probe_side_workers` drive the restart policy's
+  incumbent cutoff check and the parallel root probe's side workers on
+  constructed models, at every seed of 0 to 39 (#697).
 
 ### Changed
 
