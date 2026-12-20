@@ -311,7 +311,8 @@ when it chose it; `ComplBranchPointSolveState::face_point`), the root separation
 main solve separates no complementarity intersection cuts. A sub-MIP does not run the root
 hook: with `face` it keeps its root complementarity cuts and still branches on the face
 point (with `auto` it branches on the node point). Under a node relaxation other than the
-default, no face point is recorded and the root keeps its cuts (above). The root then behaves as with `-C none`:
+default, no face point is recorded and the root keeps its cuts (above). With the face point in
+use, the root behaves as with `-C none`:
 the separator returns at the root, a violated pair does not keep the loop open, and the
 root cut lane keeps the loop's 25-round stall limit and its bound-stall exit
 (`BranchAndBoundData::rootComplementarityCuts`). The other separators run as before. The

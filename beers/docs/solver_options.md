@@ -527,7 +527,9 @@ are verbose-only; the normal SD row shows total remap/derivation wall time.
 The final normal report keeps LP iterations, cuts, the solve outcome and the
 solve's own work (`Work`: W at the end of the solve and of the first root
 evaluation, in effort seconds; determinism.md, "The solve's own work").
-Synthetic ticks, nonzero LP-iteration categories, the parts of W and the
+Synthetic ticks, nonzero LP-iteration categories, `Refused LP answers` (the
+LP answers refused for a NaN or an infinity, printed only when there is
+one; beers_lp.md, section 4.6), the parts of W and the
 per-engine Heuristics table (calls, effort, wall, points, stop reasons, for the
 root, node and user heuristics and the MIP solver's own; heuristics.md,
 "Heuristics report") are verbose-only for Beers. Iteration categories follow

@@ -20,25 +20,6 @@ Read `AGENTS.md` first. In addition:
   include edges between the directories of `beers/`; a new edge needs a line
   there.
 
-## Decisions waiting for the owner
-
-- **Pairs the user interface returns.** `column_pairs()` and `row_pairs()` of
-  `beers/core/bilevel_heuristic.h` return every pair of the reformulation,
-  the tree branches on the registered subset. A panel of 40 instances showed
-  no difference when the built-in rounding polish read the subset, so the
-  built-in side stays on the full lists.
-- **A NaN in three "both sides positive" loops.** The row loop of
-  `hasViolatedComplementarityPair` (`beers/bnb/BranchAndBoundDataPairs.cpp`)
-  counts a pair with a NaN dual and a positive residual as violated, and
-  both loops of `ComplementarityCuts::collectViolatedPairs` collect a pair
-  with a NaN side; the shared verdict `complBothSidesPositive` counts no
-  pair with a NaN side. A comment at each loop says so. The values come from
-  the node LP's solution, which nothing checks for finite values, and the
-  pairs' reference bounds, which are finite. Moving the loops to the shared
-  verdict changes what they report on a NaN point. The choices: keep the
-  three loops (a NaN counts as violated), move them to the shared verdict,
-  or check the node LP's solution for finite values where it is read.
-
 ## Heuristics (`beers/core`)
 
 The heuristics' budget is one ledger per solve (`heuristic_budget.*`,
@@ -72,6 +53,12 @@ the unchanged HiGHS files in `third_party/highs`, the user-heuristic API,
 the MIP data's Beers members into files by concern
 (`BranchAndBoundData*.cpp`), the display seam, `solver.h`, the test
 registration helpers.
+
+The user interface's pair lists stay complete: `column_pairs()` and
+`row_pairs()` of `beers/core/bilevel_heuristic.h` return every pair of the
+reformulation, while the tree branches on the registered subset. A panel
+of 40 instances showed no difference when the built-in rounding polish
+read the subset, so the built-in side keeps the full lists.
 
 The tree search keeps a queued node's warm start only under the default
 node relaxation: `NodeSearch::queuedStart` and the kept start of a

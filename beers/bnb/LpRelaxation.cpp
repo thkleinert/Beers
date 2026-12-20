@@ -38,6 +38,7 @@
 #include "beers/util/feature_controls.h"
 #include "beers/lp_iface/BeersHighsConversions.h"
 #include "beers/lp_iface/LpRequestDump.h"
+#include "beers/lp_iface/LpRouteTally.h"
 #include "parallel/HighsParallel.h"
 #include "mip/HighsCutPool.h"
 #include "beers/bnb/VariableDomain.h"
@@ -764,6 +765,7 @@ void LpRelaxation::removeCuts(HighsInt ndelcuts,
     if (allDeletedBasic) setBasis(basis);
     sharedProfilingSolveCall("LP0");
     solveLpWith(solve_settings_.simplex_method);
+    refuseNonFiniteAnswer(/*duals=*/true);
   }
 }
 
@@ -1216,6 +1218,12 @@ void LpRelaxation::storeDualInfProof() {
   }
 
   dualproofrhs = double(upper);
+  // A ray weight that is not finite (or a product that overflows) leaves a
+  // proof that proves nothing: no proof, the prune rests on the status.
+  if (!std::isfinite(dualproofrhs) || !lpValuesFinite(dualproofvals)) {
+    hasdualproof = false;
+    return;
+  }
   globaldomain.tightenCoefficients(dualproofinds.data(), dualproofvals.data(),
                                    dualproofinds.size(), dualproofrhs);
 
@@ -1505,6 +1513,46 @@ LpRelaxation::Status LpRelaxation::run(bool resolve_on_error) {
 
   }
 
+  // An LP without columns (HiGHS: kModelEmpty after any solve) took the
+  // unexpected-status branch, whatever its rows say; keep that.  HiGHS's
+  // kObjectiveTarget (merged into kUnknown) needs objective_target, which
+  // no relaxation sets.
+  const bool model_empty = lpsolver.getNumCol() == 0;
+
+  // An answer with a non-finite value in a vector its consumers read is
+  // one the LP could not give reliably: refused, it takes the error path
+  // of a failed solve.  Every vector is scanned for the statuses that hand
+  // the point and the duals to readers: optimal and unknown (every
+  // consumer), the objective cutoff (the duals build the bound proof,
+  // computeDualProof) and unbounded (the primal point goes to
+  // trySolution).  Every other outcome, a failed call included, gets the
+  // primal scan alone: its column values and row activities stay readable
+  // after Status::kError (the root's first LP point and root LP point feed
+  // the root heuristics, a dive reads the point of a node it did not
+  // prune), while the duals are read only after an answer of the first
+  // kind, so their deferred export stays deferred.  An infeasible answer is
+  // pruned on its status and its Farkas ray (storeDualInfProof refuses a
+  // non-finite proof itself) and is not scanned.
+  bool scan_primal = true;
+  bool scan_duals = false;
+  if (callstatus != LpReturn::kError) {
+    switch (info.status) {
+      case LpStatus::kOptimal:
+      case LpStatus::kUnknown:
+      case LpStatus::kObjectiveCutoff:
+      case LpStatus::kUnbounded:
+        scan_duals = true;
+        break;
+      case LpStatus::kInfeasible:
+        scan_primal = false;
+        break;
+      default:
+        break;
+    }
+  }
+  if (scan_primal && refuseNonFiniteAnswer(scan_duals))
+    callstatus = LpReturn::kError;
+
   if (callstatus == LpReturn::kError) {
     lpsolver.clearSolver();
 
@@ -1523,11 +1571,6 @@ LpRelaxation::Status LpRelaxation::run(bool resolve_on_error) {
     return Status::kError;
   }
 
-  // An LP without columns (HiGHS: kModelEmpty after any solve) took the
-  // unexpected-status branch, whatever its rows say; keep that.  HiGHS's
-  // kObjectiveTarget (merged into kUnknown) needs objective_target, which
-  // no relaxation sets.
-  const bool model_empty = lpsolver.getNumCol() == 0;
   switch (model_empty ? LpStatus::kError : info.status) {
     case LpStatus::kObjectiveCutoff:
       ++numSolved;
@@ -1694,6 +1737,36 @@ LpRelaxation::Status LpRelaxation::run(bool resolve_on_error) {
                    model_empty ? "Empty" : lpStatusToString(info.status));
       return Status::kError;
   }
+}
+
+bool LpRelaxation::answerFinite(bool duals) const {
+  if (lpsolver.primalValuesValid() &&
+      !(lpValuesFinite(colValues()) && lpValuesFinite(rowValues())))
+    return false;
+  if (duals && lpsolver.dualValuesValid() &&
+      !(lpValuesFinite(colDuals()) && lpValuesFinite(rowDuals())))
+    return false;
+  return true;
+}
+
+// The scan runs when a solve's answer is taken in, not when a vector is
+// read: after the solve the relaxation writes values of its own into the
+// vectors, among them +-infinity for a column dual of a basic degenerate
+// column that no row limits (computeBasicDegenerateDuals without a dual
+// proof; findLurkingBounds reads redCost == kHighsInf as no bound).
+bool LpRelaxation::refuseNonFiniteAnswer(bool duals) {
+  if (answerFinite(duals)) return false;
+  lpRouteTallyNonFiniteAnswer();
+  // (cleared first: the clear hands the answer the simplex solver still
+  // holds over to the vectors)
+  lpsolver.clearSolver();
+  for (const BeersSimplexVector which :
+       {BeersSimplexVector::kColValue, BeersSimplexVector::kColDual,
+        BeersSimplexVector::kRowValue, BeersSimplexVector::kRowDual}) {
+    std::vector<double>& values = lpsolver.mutableSolutionVector(which);
+    std::fill(values.begin(), values.end(), 0.0);
+  }
+  return true;
 }
 
 LpRelaxation::Status LpRelaxation::resolveLp(VariableDomain* domain) {

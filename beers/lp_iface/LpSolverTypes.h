@@ -44,6 +44,10 @@ enum class LpReturn { kOk = 0, kWarning, kError };
 bool lpBoundsValid(double lower, double upper);
 // Every pair of the two arrays (num entries) is valid.
 bool lpBoundsValid(LpIndex num, const double* lower, const double* upper);
+// Every entry of an answer vector is finite (no NaN, no infinity).  An
+// answer with a non-finite value in a vector its consumers read is
+// refused where it is taken in (beers/docs/beers_lp.md, section 4.6).
+bool lpValuesFinite(const std::vector<double>& values);
 
 // Outcome of one solve.  The mapping from the solver object's model status
 // is BeersObjectLp::mapResult (beers/docs/simplex_interface.md).
