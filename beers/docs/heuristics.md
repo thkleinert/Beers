@@ -185,7 +185,7 @@ heuristic is disabled for the rest of the solve.
 
 ## Running only user heuristics at the root
 
-`Options::builtin_root_heuristics(false)` (CLI `--no-builtin-root-heur`) switches off every
+The option `bilevel_root_heuristics=off` (CLI `--no-builtin-root-heur`) switches off every
 built-in bilevel **root** heuristic: the root pass engines (completion + polish, DVS root-LP,
 PADM root, the alternate-seed pass, the PADM lanes, DVS seeded), the separation-round
 completion lane, the end-of-root re-run, DVS no-point, and the MIP-side complementarity RINS

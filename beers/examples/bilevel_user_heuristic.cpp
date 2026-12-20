@@ -25,7 +25,7 @@
 ///                   beers/check/instances/benchmark-interdiction/general20-20-10-20-20-4
 ///
 ///         --no-builtin switches the built-in ROOT heuristics off
-///         (Options::builtin_root_heuristics(false)), so the root pass runs
+///         (the option bilevel_root_heuristics=false), so the root pass runs
 ///         this heuristic alone.
 ///
 /// @author  Thomas Kleinert
@@ -156,8 +156,16 @@ main(int argc, char** argv)
   using Solver = hb::core::Solver;
   using hb::util::FileHandling;
 
+  // setOptionValue returns kError for an unknown name or a refused value
+  // (a negative time limit, say); usage_error() names every such setting.
   Solver::Options options;
-  options.time_limit(secs).builtin_root_heuristics(builtin);
+  if (options.setOptionValue("time_limit", secs) != HighsStatus::kOk ||
+      options.setOptionValue("bilevel_root_heuristics", builtin) !=
+        HighsStatus::kOk)
+    {
+      std::cerr << Solver::usage_error(options);
+      return 1;
+    }
   Solver::print_config_banner(options, hb::core::RelaxationMode::LP_LP);
 
   Problem problem(FileHandling::get_mps_filename(path),

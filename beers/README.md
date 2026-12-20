@@ -73,8 +73,7 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 |---|---|
 | `kkt_reformulation.h` | The public problem type `KktReformulation`: the constructor from the instance files and the relaxation mode, the relaxation gate, and the instance. It holds its `KktModel` by pointer. |
 | **`kkt_model.h`** | The centre of the solver (`KktModel`, internal, not installed). Builds the KKT LP relaxation from the instance, derives the dual-column facts the dual block is created with, registers the complementarity pairs, owns the SD template, and owns the solve: `run_mip()` is what reaches `Highs::run()`. Start here. |
-| `solver.h` | Thin driver (`Solver::solve`): sequences the phases, owns option plumbing and phase timing, and calls `KktModel::run_mip()`. Holds no model state of its own; owns the heuristic state through `SolverHeuristics`. |
-| `options.hpp` | Solver options struct (CLI-facing). |
+| `solver.h` | Thin driver (`Solver::solve`, taking the registered options `HighsOptions` with their settings history): sequences the phases, resolves the run's settings once, owns phase timing, and calls `KktModel::run_mip()`. Holds no model state of its own; owns the heuristic state through `SolverHeuristics`. |
 | `status_codes.hpp` | Exit statuses. |
 | **Presolve** | |
 | `ll_presolve.h` | Lower-level (follower) presolve: duality fixing, follower-row FBBT, the elastic chain, dominated bounds and empty-D duals. The reduction layer stock HiGHS presolve cannot reproduce, because it exploits *follower optimality*. Results land in the dual-facts table, not on a built model. Spec: [`docs/ll_presolve_spec.md`](docs/ll_presolve_spec.md). |
@@ -108,7 +107,7 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 | `heuristic_latches.h` | `HeuristicLatches`: which engines are on, which root passes and once-per-solve lanes have run, the node kill switch. |
 | `heuristic_results.h` | `HeuristicResults`: the root heuristics table, the live row of running engines, the injected row. |
 | `heuristic_engine_state.h` | The state each engine keeps between runs: `PadmState`, `GreedyState`, `RoundingState`, `DvsState`, `UserHeuristicState` (registered user heuristics and their services), plus `NodeCadence` and `ServiceThread`. |
-| `bilevel_heuristic.h` | **Public interface for user-defined heuristics**: derive from `BilevelHeuristic`, register with `Solver::add_heuristic` before `solve()`. A read-only call-scoped context (instance with minimize-convention helpers, KKT layout, LP seeds, search state, budget, `follower_response`) and a sink whose every submission goes through the solver's certification gate. Root slots `kFirst`/`kLast`, node dispatch, own per-call cap. `Options::builtin_root_heuristics(false)` (`--no-builtin-root-heur`) leaves only user and HiGHS heuristics at the root. Guide: [`docs/heuristics.md`](docs/heuristics.md#user-defined-heuristics-issue-3-2026-10); example: [`examples/bilevel_user_heuristic.cpp`](examples/bilevel_user_heuristic.cpp). |
+| `bilevel_heuristic.h` | **Public interface for user-defined heuristics**: derive from `BilevelHeuristic`, register with `Solver::add_heuristic` before `solve()`. A read-only call-scoped context (instance with minimize-convention helpers, KKT layout, LP seeds, search state, budget, `follower_response`) and a sink whose every submission goes through the solver's certification gate. Root slots `kFirst`/`kLast`, node dispatch, own per-call cap. The option `bilevel_root_heuristics=off` (`--no-builtin-root-heur`) leaves only user and HiGHS heuristics at the root. Guide: [`docs/heuristics.md`](docs/heuristics.md#user-defined-heuristics-issue-3-2026-10); example: [`examples/bilevel_user_heuristic.cpp`](examples/bilevel_user_heuristic.cpp). |
 | `sd_exact_row.h` | Who says the linking leader columns are binary, for the exact strong-duality rows: the per-column binarity answer (declared types, implied-binary certificate) and the gated-network facts. |
 
 ## `data/` — instance representation and model construction
@@ -395,6 +394,9 @@ and `ctest -L beers_timing` select by them.
   feature switch is a solver option (`-o bilevel_*=...`, 54 of them), and so is the verbosity
   of a run (`bilevel_verbose`, `-V`); the solver reads 78 `BEERS_*` environment variables:
   10 settings (among them the determinism controls), 65 diagnostics and 3 test hooks.
-  Both are documented in `solver_options.md`. An unknown option name stops the run with an
-  error, and so does a `BEERS_*` environment variable the solver does not read (a misspelled
-  or retired name) or a value its kind does not accept.
+  Both are documented in `solver_options.md`. A program sets the options with
+  `setOptionValue(name, value)` on `Solver::Options` (section "The options object") or the C
+  API's `beers_set_option`. An unknown option name stops the run with an error, for a program
+  too (the options remember a refused setting and the solve names it), and so does a
+  `BEERS_*` environment variable the solver does not read (a misspelled or retired name) or
+  a value its kind does not accept.

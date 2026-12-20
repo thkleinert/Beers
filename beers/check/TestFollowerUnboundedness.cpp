@@ -104,12 +104,12 @@ void unlimited_api_budget() {
       for (const bool enabled : {true, false}) {
         beers::core::KktReformulation problem(stem.string() + ".mps", stem.string() + ".aux");
         beers::core::Solver solver(problem);
-        beers::core::Options options;
+        beers::core::Solver::Options options;
         check(HighsOptions().bilevel_follower_unboundedness_check &&
-              options.follower_unboundedness_time_limit() == 1.0,
+              options.bilevel_follower_unboundedness_time_limit == 1.0,
               "API defaults enable the check with a one-second cap");
-        options.time_limit(limit);
-        if (!enabled) options.check_follower_unboundedness(false);
+        beers_test::set_option(options, "time_limit", double(limit));
+        if (!enabled) beers_test::set_option(options, "bilevel_follower_unboundedness_check", false);
         solver.solve(options);
         check(solver.status() == (unbounded ? beers::core::StatusCode::INFEASIBLE
                                            : beers::core::StatusCode::OPTIMAL),

@@ -84,10 +84,10 @@ void apiCase(const std::string& option, const std::string& value) {
       g_mip_lp ? beers::core::RelaxationMode::MIP_LP
                : beers::core::RelaxationMode::LP_LP);
   beers::core::Solver solver(problem);
-  beers::core::Options options;
-  options.time_limit(120);
-  options.threads(1);
-  options.add_highs_option(option, value);
+  beers::core::Solver::Options options;
+  beers_test::set_option(options, "time_limit", 120.0);
+  beers_test::set_option(options, "threads", HighsInt(1));
+  beers_test::set_option(options, option, value);
   // the target must be reached before the root proves the optimum
   if (g_mip_lp) beers_test::add_mip_lp_tree_heuristics_off(options);
   solver.solve(options);

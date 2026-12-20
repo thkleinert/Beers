@@ -56,10 +56,10 @@ No structural item is open.
 
 ## Architecture and library
 
-- **One options class.** `beers::core::Options` holds the bilevel solver's
-  typed settings and forwards a list of `name=value` settings to
-  `HighsOptions`. The typed settings become registered options, and the one
-  class is `BeersOptions`.
+- **The options class's name.** The registered options, with the settings
+  history a solve reads, are the one options class (`HighsOptions`,
+  `Solver::Options`); its name becomes `BeersOptions` through the rename
+  map.
 
 ## Tests (`beers/check`)
 

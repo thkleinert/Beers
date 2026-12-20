@@ -325,7 +325,7 @@ beers_test(NAME beers_user_heur_portfolio_general20
 beers_test(NAME beers_user_heur_portfolio_hp1
            COMMAND beers-test-user-heur portfolio "${BEERS_UH_HP1}"
                    "$<TARGET_FILE:beers>")
-# Options::builtin_root_heuristics(false) (--no-builtin-root-heur): the
+# bilevel_root_heuristics=false (--no-builtin-root-heur): the
 # reference optima still, with no built-in root engine in the table.
 function(add_beers_test_nobuiltin TEST_NAME INSTANCE_RELPATH TIME_LIMIT)
   beers_instance_test("${TEST_NAME}_nobuiltin" "${INSTANCE_RELPATH}" ${TIME_LIMIT}

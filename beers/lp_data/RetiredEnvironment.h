@@ -38,6 +38,14 @@ namespace beers {
   /// variables (one with an old prefix, or one of PADM's two old names),
   /// "" for any other name.
   std::string renamed_environment_name(const std::string& name);
+
+  /// The usage-error line of an option setting the options refuse
+  /// (HighsOptions::setOptionValue returned kError): for an option that
+  /// Beers added under the mip_ prefix, the name of its bilevel_ option;
+  /// otherwise "Error: option: unknown option name or invalid value in
+  /// 'name=value'.".  Ends with a newline.
+  std::string optionSettingError(const std::string& name,
+                                 const std::string& value);
 } // namespace beers
 
 #endif // BEERS_LP_DATA_RETIRED_ENVIRONMENT_H

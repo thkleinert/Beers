@@ -13,6 +13,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <algorithm>
 #include <stdexcept>
 #include <string>
@@ -32,6 +33,20 @@ namespace beers_test
     {"bilevel_greedy", "off"},      {"bilevel_padm_root", "off"},
     {"bilevel_padm_node", "off"},   {"bilevel_dvs_seeded", "off"},
     {"bilevel_dvs_root_lp", "off"}, {"bilevel_dvs_no_point", "off"}};
+
+  // Sets an option of a bilevel solver's options object and stops the
+  // test when the object refuses it (a misspelt name or a refused value).
+  template <class Options, class Value>
+  void set_option(Options& options, const std::string& name,
+                  const Value& value)
+  {
+    const auto status = options.setOptionValue(name, value);
+    if (status != decltype(status)::kOk)
+      {
+        std::fprintf(stderr, "FAIL: the options refuse %s\n", name.c_str());
+        std::exit(1);
+      }
+  }
 
   inline void check(bool ok, const std::string& what)
   {
