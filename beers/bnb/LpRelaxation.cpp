@@ -1,3 +1,11 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+//
+// Derived from HiGHS 1.15.1 highs/mip/HighsLpRelaxation.cpp; modified for Beers.
+// HiGHS: Copyright (c) 2026 HiGHS. Available under the MIT License;
+// see third_party/highs/LICENSE.txt.
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /*                                                                       */
 /*    This file is part of the HiGHS linear optimization suite           */
@@ -5,7 +13,6 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Forked from HiGHS 1.15.1 highs/mip/HighsLpRelaxation.cpp; modified for Beers.
 #include "beers/bnb/LpRelaxation.h"
 #include "beers/util/det_effort.hpp"
 
@@ -2382,7 +2389,7 @@ const LpSolveResult& LpRelaxation::solveLpWith(
     switch (lp_object_.lastResult().route) {
       case LpSolveRoute::kSpecialised: probe_chain_.engine_outcome = 1; break;
       case LpSolveRoute::kUnanswered: probe_chain_.engine_outcome = -1; break;
-      default: probe_chain_.engine_outcome = 2;  // routed, not engine-shaped (native)
+      default: probe_chain_.engine_outcome = 2;  // routed, not engine-shaped (object's own solve)
     }
   }
   return lp_object_.lastResult();

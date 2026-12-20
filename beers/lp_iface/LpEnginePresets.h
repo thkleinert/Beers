@@ -58,7 +58,7 @@ inline void applyCleanupLanePreset(beers::lp::DualSimplex& ds, double primal_tol
   ds.tolerances().dual = dual_tolerance;
   beers::lp::Config& cfg = ds.config();
   // The lane keeps the certified infeasibility rule (the node LPs use the
-  // native solver's absolute rule): an Infeasible answer here is
+  // absolute rule): an Infeasible answer here is
   // not a node-LP status but a subtree prune (kInfeasiblePrune, on the
   // feastol-widened rows of the correctness contract), so it must survive
   // the tolP relaxation; and the lane's unproven declines are rare

@@ -554,7 +554,8 @@ bool ProbePass::pastDeadline() {
 
 // One PROBELP line: kind, LpRelaxation status, LP status, iterations,
 // wall, the bound it gave (z), refuted, dual proof harvested, engine
-// outcome (0 native, 1 engine, -1 declined, 2 routed but not shaped).
+// outcome (0 not routed, 1 engine, -1 declined and returned unanswered,
+// 2 routed but not shaped: the solver object's own solve).
 void ProbePass::logCensusSolve(LpRelaxation* l, const char* kind,
                                LpRelaxation::Status st, int64_t iters,
                                double secs, double z, bool proof) {

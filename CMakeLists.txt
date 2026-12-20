@@ -1,3 +1,12 @@
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+#
+# Portions derived from HiGHS 1.15.1 CMakeLists.txt; modified for Beers.
+# HiGHS: Copyright (c) 2026 HiGHS. Available under the MIT License;
+# see third_party/highs/LICENSE.txt.
+
 # The top-level CMake file is there to bring all modules into scope. That
 # means, adding the subdirectories for all CMake projects in this tree, and
 # finding external libraries and turning them into imported targets.

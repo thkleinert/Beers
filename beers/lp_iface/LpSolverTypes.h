@@ -345,8 +345,7 @@ struct LpSolveResult {
   LpCount ipm_iterations = -1;
   LpCount crossover_iterations = -1;
   // Work of this solve in LP work units, and wall seconds.  Both include
-  // every route the LP tried (a declined specialised attempt and its
-  // fallback alike).
+  // every route the LP tried (a declined specialised attempt included).
   double work = 0.0;
   double seconds = 0.0;
   // The largest work (LP work units) one iteration of this solve was

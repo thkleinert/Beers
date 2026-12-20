@@ -39,7 +39,8 @@ move that carries it there and its class:
   F  forked: an upstream file Beers owns, at the destination the manifest
      names (beers/forked/ by default): a file of FORKED_FILES, or one a
      fork row of beers/tools/rename-map.tsv takes from the vendored block
-     (MAP_FORKED); its first lines name the upstream file (PROVENANCE)
+     (MAP_FORKED); it opens with the licence notice of a derived file
+     (derived_head), which names the upstream file
   N  written for Beers, kept beside the forked files (the simplex interface
      of the Highs object, the cut helpers)
   H  forwarding header: a file at the upstream path of a forked file under
@@ -85,8 +86,11 @@ Commands
                             is complete or absent, no vendored file includes
                             a beers/ header outside INCLUDE_ALLOWLIST, every
                             recorded patch turns the v1.15.1 file into the
-                            vendored file, no patch is left over, and every
-                            F file has its provenance line
+                            vendored file, no patch is left over, every
+                            derived file (class F, DERIVED_FILES) opens with
+                            its licence notice, no other file has a
+                            derivation line, and every file of
+                            UNMODIFIED_FILES equals its v1.15.1 file
 
 The v1.15.1 files come from --upstream DIR (an unpacked HiGHS 1.15.1 tree,
 such as the one the pristine LP reference build fetches) or from the git tag.
@@ -765,7 +769,7 @@ every patched upstream file.
 | **Base** | HiGHS v1.15.1, `04024d701` (ERGO-Code/HiGHS, merge of PR #3127) |
 | **Last upstream sync** | `608932cfb`; every commit after it is fork work |
 | **Ports** | single fixes ported from later releases, recorded in [`PORTS.md`](PORTS.md) |
-| **Forked files** | the upstream files Beers changed most live in [`beers/lp_data/`](../../beers/lp_data), [`beers/presolve/`](../../beers/presolve) and [`beers/bnb/`](../../beers/bnb) and are Beers code, not patches |
+| **Forked files** | the upstream files Beers changed most live in [`beers/lp_data/`](../../beers/lp_data), [`beers/presolve/`](../../beers/presolve) and [`beers/bnb/`](../../beers/bnb) and are Beers code, not patches; "Derived files" below lists them with the other Beers files derived from HiGHS files |
 
 ```bash
 git diff 04024d701 HEAD      # the fork, exactly: the base is an ancestor of HEAD
@@ -875,7 +879,7 @@ the unchanged upstream types declared beside a renamed class
 (`HighsTerminator`, `HighsPrimaDualIntegral`, and `HighsBoundType` and
 `HighsSubstitution` beside `DomainChange`), the option records beside
 `BeersOptions` (`OptionRecord`, `OptionRecordBool`, `OptionRecordInt`,
-`OptionRecordDouble`, `OptionRecordString`), and the provenance lines of
+`OptionRecordDouble`, `OptionRecordString`), and the derivation lines of
 the renamed files, which name the upstream file
 (`highs/mip/HighsMipSolver.cpp`).
 
@@ -968,6 +972,54 @@ headers of the manifest (classes F and N), never another `beers/` header,
 literally or through a relative path.  The exceptions, kept by the check:
 
 """
+
+DERIVED_HEAD = """
+## Derived files
+
+The Beers files derived from a HiGHS file: the files of HiGHS origin that
+Beers owns (class F in the manifest; "whole file") and, outside class F,
+the files that hold portions of a HiGHS file or are a HiGHS file with
+changes (`DERIVED_FILES` in `beers/tools/standalone_split.py`).  Each
+opens with the Beers banner, the line "Derived from HiGHS ..." or
+"Portions derived from HiGHS ..." that names the HiGHS release and file,
+and HiGHS's copyright notice; a class F file keeps the HiGHS banner below
+them.  `check` compares these lines.  The class column names the class of
+HiGHS origin a file defines under a Beers name.
+
+| HiGHS | HiGHS file | Beers file | class | derived |
+|---|---|---|---|---|
+"""
+
+UNMODIFIED_HEAD = """
+### Unmodified HiGHS files
+
+HiGHS files outside this block that Beers uses unmodified
+(`UNMODIFIED_FILES` in `beers/tools/standalone_split.py`).  They carry no
+Beers banner; `check` compares each with its HiGHS 1.15.1 file.
+
+"""
+
+
+def derived_lines(root, rows):
+    """The rows of the "Derived files" table of VENDORED.md."""
+    renamed = {o: n for k, o, n, _ in read_rename_map(root, missing_ok=True)
+               if k == "token"}
+    out = []
+    for r in rows:
+        if r.klass != "F":
+            continue
+        stem = posixpath.splitext(posixpath.basename(r.upstream))[0]
+        klass = ("`%s` -> `%s`" % (stem, renamed[stem])
+                 if stem in renamed else "")
+        out.append((r.upstream, r.destination,
+                    "| %s | `%s` | `%s` | %s | whole file |\n"
+                    % (F_RELEASE, r.upstream, r.destination, klass)))
+    for path, kind, release, upstream, _ in DERIVED_FILES:
+        out.append((upstream, path, "| %s | `%s` | `%s` |  | %s |\n" % (
+            release, upstream, path,
+            "whole file" if kind == "whole" else "portions")))
+    return [ln for _, _, ln in sorted(out)]
+
 
 VENDORED_TABLE_HEAD = """
 ## Patched files
@@ -1089,6 +1141,12 @@ def render_records(root, rows, base, old_md):
         table.append("| `%s` | %d | %d | %s |" % (r.upstream, add, rem, why))
     md = VENDORED_HEAD
     md += "\n".join(allowlist_lines(done)) + "\n"
+    md += DERIVED_HEAD + "".join(derived_lines(root, rows))
+    if UNMODIFIED_FILES:
+        md += UNMODIFIED_HEAD + "".join(
+            "- `%s`: byte-identical to HiGHS %s `%s`; used by %s.  %s\n"
+            % (path, F_RELEASE, upstream, use, note)
+            for path, upstream, use, note in UNMODIFIED_FILES)
     md += VENDORED_TABLE_HEAD + "\n".join(table) + "\n"
     counts = norm.row_counts(renamed)
     if counts:
@@ -1273,25 +1331,208 @@ def forward_include_findings(root, headers):
     return out
 
 
-PROVENANCE = "// Forked from HiGHS 1.15.1 %s; modified for Beers."
-PROVENANCE_LINES = 12
+# The licence notices of the Beers files derived from HiGHS files.  Every
+# such file opens with the Beers banner (BANNER), a blank comment line, its
+# derivation line and the two lines of HiGHS's notice (HIGHS_NOTICE).  A
+# class F file at its destination has the derivation line DERIVED with
+# HiGHS 1.15.1 and the manifest's upstream path, and below the notice the
+# HiGHS banner HIGHS_BOX, line for line.  The other derived files are
+# listed in DERIVED_FILES.  The check compares these lines exactly
+# (derived_head), so a line that only resembles one of them fails.  The
+# lines are written for C and C++; a file whose comments start with "#"
+# (comment_marker) has "#" in place of "//".
+BANNER = (
+    "// Beers: Bilevel Exact and Extensible Research Solver",
+    "// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt",
+    "// Available under the MIT License; see the top-level LICENSE.txt.",
+    "// SPDX-License-Identifier: MIT",
+)
+DERIVED = "// Derived from HiGHS %s %s; modified for Beers."
+PORTIONS = "// Portions derived from HiGHS %s %s; modified for Beers."
+HIGHS_NOTICE = (
+    "// HiGHS: Copyright (c) 2026 HiGHS. Available under the MIT License;",
+    "// see third_party/highs/LICENSE.txt.",
+)
+HIGHS_BOX = (
+    "/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */",
+    "/*                                                                       */",
+    "/*    This file is part of the HiGHS linear optimization suite           */",
+    "/*                                                                       */",
+    "/*    Available as open-source under the MIT License                     */",
+    "/*                                                                       */",
+    "/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */",
+)
+# The release of HiGHS whose files the class F files derive from.
+F_RELEASE = "1.15.1"
+
+# The derived files outside class F.  "portions": the file holds a
+# contiguous run of about 20 or more non-blank lines of a HiGHS file (code,
+# test code or build code; include lists not counted), or 60 or more such
+# lines scattered over the file; "whole": the file is the HiGHS file with
+# changes.  Each entry: the Beers file, the kind, the
+# HiGHS release and the file of that release, and whether the file keeps
+# the HiGHS banner below its notice.  The names command does not rewrite
+# this table: a file row that renames one of these files updates its entry
+# by hand (check names the missing file).
+DERIVED_FILES = (
+    ("CMakeLists.txt", "portions", "1.15.1", "CMakeLists.txt", False),
+    ("beers/CMakeLists.txt", "portions", "1.15.1", "highs/CMakeLists.txt",
+     False),
+    ("beers/bnb/BranchAndBoundDataCertify.cpp", "portions", "1.15.1",
+     "highs/mip/HighsMipSolverData.cpp", True),
+    ("beers/bnb/BranchAndBoundDataRoot.cpp", "portions", "1.15.1",
+     "highs/mip/HighsMipSolverData.cpp", True),
+    ("beers/bnb/TreeSearchDriver.cpp", "portions", "1.15.1",
+     "highs/mip/HighsMipSolver.cpp", True),
+    ("beers/check/TestCliquePartition.cpp", "portions", "1.15.1",
+     "highs/mip/HighsCliqueTable.cpp", False),
+    ("beers/check/TestCutDomainValidity.cpp", "portions", "1.16.0",
+     "check/TestMipSolver.cpp", False),
+    ("beers/check/TestPresolveWrongResults.cpp", "portions", "1.16.0",
+     "check/TestMipSolver.cpp", False),
+    ("beers/check/TestSearchStartIpx.cpp", "portions", "1.16.0",
+     "check/TestCallbacks.cpp", False),
+    ("beers/check/TestSquareHessian.cpp", "portions", "1.15.1",
+     "check/TestQpSolver.cpp", False),
+    ("beers/check/UpstreamTestHelpers.cpp", "portions", "1.15.1",
+     "check/TestRays.cpp", False),
+    ("beers/lp_data/HighsSimplex.cpp", "portions", "1.15.1",
+     "highs/lp_data/HighsSolution.cpp", False),
+    ("cmake/cpp-highs.cmake", "portions", "1.15.1", "cmake/cpp-highs.cmake",
+     False),
+    ("cmake/set-version.cmake", "whole", "1.15.1", "cmake/set-version.cmake",
+     False),
+    ("version.rc.in", "portions", "1.15.1", "version.rc.in", False),
+)
+
+# HiGHS files outside the vendored block that Beers uses unmodified: they
+# carry no Beers banner and no derivation line, and check wants each
+# byte-identical to its HiGHS 1.15.1 file.  Each entry: the file, the
+# HiGHS file, what uses it, and what the record says of its notices.
+UNMODIFIED_FILES = (
+    ("cmake/CheckAtomic.cmake", "cmake/CheckAtomic.cmake",
+     "`include(CheckAtomic)` in `beers/CMakeLists.txt`, a build script that "
+     "is not installed", "HiGHS's copy carries no notice of its own."),
+)
 
 
-def provenance_findings(root, rows, done):
-    """An F file at its destination names its upstream file in its first
-    lines: one of them is the provenance line PROVENANCE, the comment
-    marker and that text alone (blank space around it aside), the path
-    being the manifest's upstream column."""
+def comment_marker(path):
+    """The line comment of path's language: "#" for CMake, Python, shell
+    and the pkg-config template, "//" for C, C++ and the resource
+    template."""
+    base = posixpath.basename(path)
+    if base == "CMakeLists.txt" or base.endswith(
+            (".cmake", ".cmake.in", ".py", ".sh", ".pc.in")):
+        return "#"
+    return "//"
+
+
+def derived_head(path, derivation, box):
+    """The opening lines of the derived file path: the Beers banner, a blank
+    comment line, the derivation line, HiGHS's notice and, with box, the
+    HiGHS banner."""
+    lines = BANNER + ("//", derivation) + HIGHS_NOTICE
+    marker = comment_marker(path)
+    if marker != "//":
+        lines = tuple(marker + ln[2:] for ln in lines)
+    return lines + (HIGHS_BOX if box else ())
+
+
+# A derivation line in any file, in any comment form and any case: check
+# wants one, the one of the notice, in each derived file and none anywhere
+# else.
+DERIVATION_RE = re.compile(
+    r"^[ \t]*(?://+|#+|/\*+|\*+)[ \t]*(?:portions[ \t]+)?derived[ \t]+from"
+    r"[ \t]+highs\b", re.M | re.I)
+# The releases a DERIVED_FILES entry may name, with the tag that holds it.
+RELEASE_TAGS = {F_RELEASE: BASE_TAG, PORT_TAG[1:]: PORT_TAG}
+DERIVATION_SCAN_EXT = (".c", ".cc", ".cpp", ".h", ".hh", ".hpp", ".py",
+                       ".sh", ".cmake", ".in")
+
+
+def head_finding(root, path, want):
+    """None when path opens with the lines of want, else what differs."""
+    if not os.path.isfile(os.path.join(root, path)):
+        return "%s: a derived file that does not exist" % path
+    have = read_bytes(root, path).decode("utf-8", "replace").split("\n")
+    # A script's "#!" line stays at line 1, above the notice.
+    start = 1 if have[0].startswith("#!") else 0
+    for i, w in enumerate(want):
+        h = have[start + i] if start + i < len(have) else None
+        if h != w:
+            return ("%s: line %d of its licence notice is %r, want %r"
+                    % (path, start + i + 1, h, w))
+    return None
+
+
+def release_has(root, release, path, base):
+    """Whether HiGHS release holds path: True or False, None when its files
+    are not available (no --upstream tree or tag for 1.15.1, no v1.16.0
+    tag for 1.16.0; the path then goes unchecked, as manifest and the
+    patch records go unchecked without their tags)."""
+    if release == F_RELEASE:
+        return None if base is None else base.has(path)
+    tag = RELEASE_TAGS.get(release)
+    if tag is None or not run_git(root, "rev-parse", "-q", "--verify",
+                                  "refs/tags/" + tag, check=False).strip():
+        return None
+    return bool(run_git(root, "ls-tree", "--name-only", tag, "--", path,
+                        check=False).strip())
+
+
+def provenance_findings(root, rows, done, base=None):
+    """The notices of the derived files: an F file at its destination
+    opens with derived_head for DERIVED, HiGHS 1.15.1 and its manifest
+    upstream path, with the HiGHS banner; a file of DERIVED_FILES with
+    derived_head for its entry; and no other file has a derivation line."""
     out = []
     if "beers" not in done:
         return out
+    marked = set()
     for r in rows:
-        head = read_bytes(root, r.destination).decode(
-            "utf-8", "replace").split("\n")[:PROVENANCE_LINES]
-        if not any(ln.strip() == PROVENANCE % r.upstream for ln in head):
-            out.append("%s: no provenance line in its first %d lines (%s)"
-                       % (r.destination, PROVENANCE_LINES,
-                          PROVENANCE % r.upstream))
+        marked.add(r.destination)
+        f = head_finding(root, r.destination, derived_head(
+            r.destination, DERIVED % (F_RELEASE, r.upstream), True))
+        if f:
+            out.append(f)
+    for path, kind, release, upstream, box in DERIVED_FILES:
+        marked.add(path)
+        line = (DERIVED if kind == "whole" else PORTIONS) % (release,
+                                                             upstream)
+        f = head_finding(root, path, derived_head(path, line, box))
+        if f:
+            out.append(f)
+        if release not in RELEASE_TAGS:
+            out.append("%s: DERIVED_FILES names HiGHS %s; the releases are "
+                       "%s" % (path, release, ", ".join(sorted(RELEASE_TAGS))))
+        elif release_has(root, release, upstream, base) is False:
+            out.append("%s: DERIVED_FILES names %s, which is not a file of "
+                       "HiGHS %s" % (path, upstream, release))
+    for path, upstream, _, _ in UNMODIFIED_FILES:
+        marked.add(path)
+        if not os.path.isfile(os.path.join(root, path)):
+            out.append("%s: an unmodified HiGHS file that does not exist"
+                       % path)
+        elif base is not None and not (
+                base.has(upstream) and base.same(upstream,
+                                                 read_bytes(root, path))):
+            out.append("%s differs from HiGHS %s %s but is listed in "
+                       "UNMODIFIED_FILES" % (path, F_RELEASE, upstream))
+    for p in tracked(root):
+        if p.startswith(VENDOR + "/") or not (
+                p.endswith(DERIVATION_SCAN_EXT)
+                or posixpath.basename(p) == "CMakeLists.txt"):
+            continue
+        if not os.path.isfile(os.path.join(root, p)):
+            continue
+        n = len(DERIVATION_RE.findall(read_bytes(root, p).decode(
+            "utf-8", "replace")))
+        if p in marked and n > 1:
+            out.append("%s has a derivation line besides the one of its "
+                       "notice" % p)
+        elif p not in marked and n:
+            out.append("%s has a derivation line but is neither class F nor "
+                       "in DERIVED_FILES" % p)
     return out
 
 
@@ -1361,7 +1602,8 @@ def cmd_check(root, args):
         root, {r.destination for r in rows
                if r.klass == "H" and r.source in srcs})
     failures += provenance_findings(
-        root, [r for r in rows if r.klass == "F" and r.source in srcs], done)
+        root, [r for r in rows if r.klass == "F" and r.source in srcs], done,
+        base)
     if base is not None:
         n = 0
         norm = Normalizer(root)
@@ -1510,7 +1752,8 @@ def read_rename_map(root, missing_ok=False):
                   the file moves as with a move row, and its upstream file
                   becomes one Beers owns: manifest makes its row an F row
                   at new (rule, MAP_FORKED), records drops its patch record,
-                  and check wants its provenance line.  Move, file and dir
+                  and check wants the licence notice of a derived file
+                  (derived_head).  Move, file and dir
                   rows stay outside the vendored block.
     kind dir:     old and new are directories; every file below old moves
                   to the same place below new, as a move row each, and
@@ -2575,6 +2818,8 @@ SELFTEST_RULES = {
     "COPIES": {},
     "INCLUDE_ALLOWLIST": (),
     "FORWARD_INCLUDE_ALLOWLIST": (),
+    "DERIVED_FILES": (),
+    "UNMODIFIED_FILES": (),
 }
 
 SELFTEST_UPSTREAM = {
@@ -2585,7 +2830,15 @@ SELFTEST_UPSTREAM = {
     "highs/oldsub/Verb.h": '#include "oldsub/HighsThing.h"\nHighsThing* p;\n',
     "highs/oldsub/Vend.cpp": '#include "oldsub/HighsThing.h"\n'
                              'int f() { return 1; }\nHighsThingData d;\n',
+    "cmake/Tool.cmake": "set(TOOL 1)\n",
 }
+
+
+def selftest_head(path, upstream):
+    """The licence notice of a class F fixture, as text."""
+    return "\n".join(derived_head(
+        path, DERIVED % (F_RELEASE, upstream), True)) + "\n"
+
 
 # The user configuration the self-test runs under (self_test).
 SELFTEST_GITCONFIG = (
@@ -2612,11 +2865,13 @@ SELFTEST_TREE = {
         "    ../beers/forked/oldsub/HighsThing.cpp\n"
         "    ../beers/oldsub/Helper.cpp)\n",
     "beers/forked/oldsub/HighsThing.h":
-        "// Forked from HiGHS 1.15.1 highs/oldsub/HighsThing.h; modified for "
-        "Beers.\nclass HighsThing {};\nclass HighsThingData {};\n",
+        selftest_head("beers/forked/oldsub/HighsThing.h",
+                      "highs/oldsub/HighsThing.h") +
+        "class HighsThing {};\nclass HighsThingData {};\n",
     "beers/forked/oldsub/HighsThing.cpp":
-        "// Forked from HiGHS 1.15.1 highs/oldsub/HighsThing.cpp; modified for "
-        'Beers.\n#include "HighsThing.h"\n#include "beers/oldsub/Helper.h"\n',
+        selftest_head("beers/forked/oldsub/HighsThing.cpp",
+                      "highs/oldsub/HighsThing.cpp") +
+        '#include "HighsThing.h"\n#include "beers/oldsub/Helper.h"\n',
     "beers/oldsub/Helper.h": "class Item;\n",
     "beers/oldsub/HighsAid.h": "",
     "beers/oldsub/Helper.cpp":
@@ -2852,9 +3107,15 @@ def self_test():
             fails.append(what)
 
     def run(*argv):
+        # An exception counts as exit 3 with its text, so that an
+        # expectation fails by name and the later ones still run.
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            code = main(list(argv) + ["--root", root])
+            try:
+                code = main(list(argv) + ["--root", root])
+            except Exception as e:  # noqa: BLE001
+                code = 3
+                print("exception: %r" % e)
         return code, buf.getvalue()
 
     def text(p):
@@ -2912,8 +3173,8 @@ def self_test():
                "beers/newsub/Aid.h" in have)
         expect("a moved file's relative include follows",
                text("beers/newsub/HighsThing.cpp") ==
-               "// Forked from HiGHS 1.15.1 highs/oldsub/HighsThing.cpp; "
-               "modified for Beers.\n"
+               selftest_head("beers/newsub/HighsThing.cpp",
+                             "highs/oldsub/HighsThing.cpp") +
                '#include "beers/newsub/HighsThing.h"\n'
                '#include "beers/newsub/Helper.h"\n')
         helper = text("beers/newsub/Helper.cpp")
@@ -3067,19 +3328,61 @@ def self_test():
         code, out = run("records", *upa)
         expect("records drops the patch record of the forked file: " + out,
                code == 0 and text(fork_patch) is None and
-               "highs/oldsub/Vend.cpp" not in text(VENDORED_MD))
+               "highs/oldsub/Vend.cpp" not in parse_whys(text(VENDORED_MD)))
+        expect("records lists the forked file as derived: " + out,
+               "| 1.15.1 | `highs/oldsub/Vend.cpp` | `%s` |  | whole file |"
+               % fork_dst in text(VENDORED_MD))
         run_git(root, "add", "-A")
         code, out = run("check", "--require-base", *upa)
-        expect("check wants the provenance line of the forked file: " + out,
-               code == 1 and "%s: no provenance line" % fork_dst in out)
+        expect("check wants the licence notice of the forked file: " + out,
+               code == 1 and "%s: line 1 of its licence notice" % fork_dst
+               in out)
         unmarked = text(fork_dst) or ""
-        put(fork_dst, "// NOT Forked from HiGHS 1.15.1 highs/oldsub/Vend.cpp; "
-            "modified for Beers.\n" + unmarked)
-        code, out = run("check", "--require-base", *upa)
-        expect("check wants the provenance line as the whole comment: " +
-               out, code == 1 and "%s: no provenance line" % fork_dst in out)
-        put(fork_dst, "// Forked from HiGHS 1.15.1 highs/oldsub/Vend.cpp; "
-            "modified for Beers.\n" + unmarked)
+        notice = derived_head(fork_dst, DERIVED % (
+            F_RELEASE, "highs/oldsub/Vend.cpp"), True)
+
+        def marked(lines):
+            put(fork_dst, "\n".join(lines) + "\n" + unmarked)
+            return run("check", "--require-base", *upa)
+
+        def refused(what, lines, line, want):
+            code, out = marked(lines)
+            expect("check refuses %s: %s" % (what, out), code == 1 and
+                   "%s: line %d of its licence notice" % (fork_dst, line)
+                   in out and "want %r" % (want,) in out)
+
+        # The notice without the Beers banner, the line "Forked from", a
+        # line that only contains the derivation line, a release other than
+        # 1.15.1, a missing or altered HiGHS line, a missing, altered or
+        # misplaced HiGHS banner, the CMake marker.
+        der = DERIVED % (F_RELEASE, "highs/oldsub/Vend.cpp")
+        box = HIGHS_BOX
+        top = BANNER + ("//",)
+        refused("a notice without the Beers banner",
+                (der,) + HIGHS_NOTICE + box, 1, BANNER[0])
+        refused("the line \"Forked from\"", top + (
+            "// Forked from HiGHS 1.15.1 highs/oldsub/Vend.cpp; modified "
+            "for Beers.",) + HIGHS_NOTICE + box, 6, der)
+        refused("a derivation line inside another comment",
+                top + ("// NOT " + der[3:],) + HIGHS_NOTICE + box, 6, der)
+        refused("a derivation line of another release",
+                top + (der.replace(F_RELEASE, "1.16.0"),) + HIGHS_NOTICE
+                + box, 6, der)
+        refused("a notice without HiGHS's copyright line",
+                top + (der,) + HIGHS_NOTICE[1:] + box, 7, HIGHS_NOTICE[0])
+        refused("an altered licence pointer", top + (der, HIGHS_NOTICE[0],
+                "// see LICENSE.txt.") + box, 8, HIGHS_NOTICE[1])
+        refused("a notice without the HiGHS banner",
+                top + (der,) + HIGHS_NOTICE, 9, box[0])
+        refused("an altered HiGHS banner", top + (der,) + HIGHS_NOTICE +
+                box[:4] + (box[4].replace("open-source", "open source"),)
+                + box[5:], 13, box[4])
+        refused("the HiGHS banner above the notice",
+                box + top + (der,) + HIGHS_NOTICE, 1, BANNER[0])
+        refused("a C++ notice with the CMake marker",
+                tuple("#" + ln[2:] for ln in top + (der,) + HIGHS_NOTICE)
+                + box, 1, BANNER[0])
+        put(fork_dst, "\n".join(notice) + "\n" + unmarked)
         code, out = run("check", "--require-base", *upa)
         expect("check after the fork: " + out, code == 0)
         expect("a fork is done once: names, manifest and records have "
@@ -3092,6 +3395,197 @@ def self_test():
                code == 2 and "neither %s nor %s exists" % (fork_src, fork_dst)
                in out)
         run_git(root, "mv", "beers/newsub/Elsewhere.cpp", fork_dst)
+
+        # The derived files outside class F and the unmodified HiGHS files:
+        # each table entry needs its notice (or its identity), and a
+        # derivation line outside the tables fails.
+        helper = "beers/newsub/Helper.cpp"
+        build = "beers/newsub/Tool.cmake"
+        plain = text(helper)
+        pline = PORTIONS % (F_RELEASE, "highs/oldsub/Same.h")
+        part = derived_head(helper, pline, False)
+        globals()["DERIVED_FILES"] = (
+            (helper, "portions", F_RELEASE, "highs/oldsub/Same.h", False),)
+        code, out = run("check", "--require-base", *upa)
+        expect("check wants the notice of a file of DERIVED_FILES: " + out,
+               code == 1 and "%s: line 1 of its licence notice" % helper
+               in out)
+        put(helper, "\n".join(BANNER + ("//", DERIVED % (
+            F_RELEASE, "highs/oldsub/Same.h")) + HIGHS_NOTICE) + "\n" + plain)
+        code, out = run("check", "--require-base", *upa)
+        expect("check refuses \"Derived\" for a portions entry: " + out,
+               code == 1 and "%s: line 6 of its licence notice" % helper
+               in out)
+        put(helper, "\n".join(BANNER + ("//", pline)) + "\n" + plain)
+        code, out = run("check", "--require-base", *upa)
+        expect("check refuses a portions file without HiGHS's notice: " +
+               out, code == 1 and "%s: line 7 of its licence notice" % helper
+               in out and "want %r" % (HIGHS_NOTICE[0],) in out)
+        put(helper, "\n".join(("//", pline) + HIGHS_NOTICE) + "\n" + plain)
+        code, out = run("check", "--require-base", *upa)
+        expect("check refuses a portions file without the Beers banner: " +
+               out, code == 1 and "%s: line 1 of its licence notice" % helper
+               in out and "want %r" % (BANNER[0],) in out)
+        put(helper, "\n".join(part) + "\n" + plain)
+        code, out = run("check", "--require-base", *upa)
+        expect("check passes a portions file with its notice: " + out,
+               code == 0)
+        # More derivation lines in a listed file, in any comment form or
+        # case: refused.
+        for extra in ("// Derived from HiGHS 1.15.1 highs/oldsub/Same.h.",
+                      "/* Derived from HiGHS 1.15.1 highs/oldsub/Same.h */",
+                      "// portions derived from HiGHS, see above"):
+            put(helper, "\n".join(part) + "\n" + plain + extra + "\n")
+            code, out = run("check", "--require-base", *upa)
+            expect("check refuses a second derivation line %r: %s"
+                   % (extra, out), code == 1 and "%s has a derivation line "
+                   "besides the one of its notice" % helper in out)
+        put(helper, "\n".join(part) + "\n" + plain)
+        # A release is checked against its tag when the tag is there: the
+        # scratch tree has no v1.16.0 tag first (the path goes unchecked),
+        # then a tag whose tree holds check/Port.cpp.
+        port = derived_head(helper, PORTIONS % ("1.16.0", "check/Port.cpp"),
+                            False)
+        globals()["DERIVED_FILES"] = (
+            (helper, "portions", "1.16.0", "check/Port.cpp", False),)
+        put(helper, "\n".join(port) + "\n" + plain)
+        code, out = run("check", "--require-base", *upa)
+        expect("check without the v1.16.0 tag leaves a 1.16.0 path "
+               "unchecked: " + out, code == 0)
+        tagged = os.path.join(tmp, "port-index")
+        genv = dict(os.environ, GIT_INDEX_FILE=tagged)
+
+        def tag_git(*args, data=None):
+            return subprocess.run(
+                ["git", "-C", root, "-c", "user.name=selftest", "-c",
+                 "user.email=selftest@invalid"] + list(args), input=data,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=genv,
+                check=True).stdout.decode().strip()
+        blob = tag_git("hash-object", "-w", "--stdin", data=b"int port;\n")
+        tag_git("update-index", "--add", "--cacheinfo",
+                "100644,%s,check/Port.cpp" % blob)
+        commit = tag_git("commit-tree", tag_git("write-tree"), "-m", "port")
+        tag_git("tag", PORT_TAG, commit)
+        code, out = run("check", "--require-base", *upa)
+        expect("check passes a 1.16.0 path of the v1.16.0 tag: " + out,
+               code == 0)
+        globals()["DERIVED_FILES"] = (
+            (helper, "portions", "1.16.0", "check/TestNoSuch.cpp", False),)
+        put(helper, "\n".join(derived_head(helper, PORTIONS % (
+            "1.16.0", "check/TestNoSuch.cpp"), False)) + "\n" + plain)
+        code, out = run("check", "--require-base", *upa)
+        expect("check refuses a 1.16.0 path the v1.16.0 tag lacks: " + out,
+               code == 1 and "check/TestNoSuch.cpp, which is not a file of "
+               "HiGHS 1.16.0" in out)
+        globals()["DERIVED_FILES"] = (
+            (helper, "portions", "1.14.0", "check/Port.cpp", False),)
+        put(helper, "\n".join(derived_head(helper, PORTIONS % (
+            "1.14.0", "check/Port.cpp"), False)) + "\n" + plain)
+        code, out = run("check", "--require-base", *upa)
+        expect("check refuses a release it has no tag for: " + out,
+               code == 1 and "names HiGHS 1.14.0; the releases are" in out)
+        tag_git("tag", "-d", PORT_TAG)
+        put(helper, plain)
+        # A script keeps its "#!" line at line 1, above the notice.
+        script = "beers/newsub/tool.py"
+        globals()["DERIVED_FILES"] = (
+            (script, "whole", F_RELEASE, "highs/oldsub/Same.h", False),)
+        put(script, "#!/usr/bin/env python3\n" + "\n".join(derived_head(
+            script, DERIVED % (F_RELEASE, "highs/oldsub/Same.h"), False))
+            + "\nprint(1)\n")
+        run_git(root, "add", script)
+        code, out = run("check", "--require-base", *upa)
+        expect("check passes a derived script with its #! line: " + out,
+               code == 0)
+        put(script, "#!/usr/bin/env python3\nprint(1)\n")
+        code, out = run("check", "--require-base", *upa)
+        expect("check refuses a derived script without its notice: " + out,
+               code == 1 and "%s: line 2 of its licence notice" % script
+               in out)
+        run_git(root, "rm", "-q", "-f", script)
+        put(helper, "\n".join(part) + "\n" + plain)
+        globals()["DERIVED_FILES"] = (
+            (helper, "portions", F_RELEASE, "highs/oldsub/Same.h", False),)
+        globals()["DERIVED_FILES"] = (
+            (helper, "portions", F_RELEASE, "highs/oldsub/Gone.h", False),)
+        put(helper, "\n".join(derived_head(helper, PORTIONS % (
+            F_RELEASE, "highs/oldsub/Gone.h"), False)) + "\n" + plain)
+        code, out = run("check", "--require-base", *upa)
+        expect("check refuses an entry whose HiGHS file is not in v1.15.1: "
+               + out, code == 1 and "highs/oldsub/Gone.h, which is not a "
+               "file of HiGHS" in out)
+        globals()["DERIVED_FILES"] = (
+            (helper, "portions", F_RELEASE, "highs/oldsub/Same.h", False),)
+        put(helper, "\n".join(part) + "\n" + plain)
+        globals()["DERIVED_FILES"] = ()
+        code, out = run("check", "--require-base", *upa)
+        expect("check refuses a derivation line outside the tables: " + out,
+               code == 1 and "%s has a derivation line but is neither" %
+               helper in out)
+        for stray in ("/* Derived from HiGHS 1.15.1 highs/oldsub/Same.h */",
+                      " * derived from HiGHS 1.15.1 highs/oldsub/Same.h",
+                      "// derived from highs, with changes"):
+            put(helper, plain + stray + "\n")
+            code, out = run("check", "--require-base", *upa)
+            expect("check refuses the stray derivation line %r: %s"
+                   % (stray, out), code == 1 and "%s has a derivation line "
+                   "but is neither" % helper in out)
+        put(helper, plain)
+        globals()["DERIVED_FILES"] = (
+            (helper, "portions", F_RELEASE, "highs/oldsub/Same.h", False),)
+        code, out = run("check", "--require-base", *upa)
+        expect("check refuses an entry without its notice once more: " + out,
+               code == 1 and "%s: line 1 of its licence notice" % helper
+               in out)
+        globals()["DERIVED_FILES"] = (
+            (build, "whole", F_RELEASE, "cmake/Tool.cmake", False),)
+        whole = derived_head(build, DERIVED % (F_RELEASE, "cmake/Tool.cmake"),
+                             False)
+        expect("a CMake file's notice uses \"#\"", whole[0] ==
+               "# " + BANNER[0][3:] and whole[4] == "#" and
+               whole[5].startswith("# Derived from HiGHS"))
+        code, out = run("check", "--require-base", *upa)
+        expect("check refuses an entry whose file does not exist: " + out,
+               code == 1 and "%s: a derived file that does not exist" % build
+               in out)
+        put(build, "\n".join(derived_head(
+            build, DERIVED % (F_RELEASE, "cmake/Tool.cmake"),
+            False)).replace("# ", "// ") + "\nset(TOOL 2)\n")
+        code, out = run("check", "--require-base", *upa)
+        expect("check refuses a CMake notice with the C++ marker: " + out,
+               code == 1 and "%s: line 1 of its licence notice" % build
+               in out)
+        put(build, "\n".join(whole) + "\nset(TOOL 2)\n")
+        run_git(root, "add", build)
+        code, out = run("check", "--require-base", *upa)
+        expect("check passes a whole derived CMake file: " + out, code == 0)
+        globals()["DERIVED_FILES"] = ()
+        code, out = run("check", "--require-base", *upa)
+        expect("check scans CMake files for derivation lines: " + out,
+               code == 1 and "%s has a derivation line" % build in out)
+        run_git(root, "rm", "-q", "-f", build)
+        unmod = "cmake/Tool.cmake"
+        globals()["UNMODIFIED_FILES"] = ((unmod, unmod, "a test", ""),)
+        code, out = run("check")
+        expect("check without the v1.15.1 files refuses a missing "
+               "unmodified file: " + out, code == 1 and "%s: an unmodified "
+               "HiGHS file that does not exist" % unmod in out)
+        code, out = run("check", "--require-base", *upa)
+        expect("check refuses a missing unmodified file: " + out,
+               code == 1 and "%s: an unmodified HiGHS file that does not "
+               "exist" % unmod in out)
+        put(unmod, SELFTEST_UPSTREAM[unmod])
+        code, out = run("check", "--require-base", *upa)
+        expect("check passes an unmodified file equal to v1.15.1: " + out,
+               code == 0)
+        put(unmod, SELFTEST_UPSTREAM[unmod] + "# a Beers line\n")
+        code, out = run("check", "--require-base", *upa)
+        expect("check refuses an edited unmodified file: " + out,
+               code == 1 and "%s differs from HiGHS 1.15.1" % unmod in out)
+        os.remove(os.path.join(root, unmod))
+        globals()["UNMODIFIED_FILES"] = ()
+        code, out = run("check", "--require-base", *upa)
+        expect("check after the derived-file cases: " + out, code == 0)
         put(fwd, text(fwd) + "int x;\n")
         code, out = run("check", "--require-base", *upa)
         expect("check fails on a forwarding header with more content",

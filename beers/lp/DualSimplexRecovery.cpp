@@ -116,8 +116,9 @@ bool DualSimplex::recoverable(Decline reason) {
 //     rejected rows are cleared after pivots, a second stall perturbs
 //     again, a constant Harris tolerance).  The workspace's
 //     infeasibility rule and tolerances stay.
-// A step that ends Unreliable itself leaves the next step, or the caller's
-// fallback, the basis it reached.  Steps 1 and 2 take the reasons of
+// A step that ends Unreliable itself leaves the next step, or the caller
+// (which returns the request unanswered), the basis it reached.  Steps 1
+// and 2 take the reasons of
 // recoverable() only: the others are not properties of the attempt's
 // bookkeeping (an unproven infeasibility returns from either basis, an
 // accuracy failure is the path's conditioning).  Step 3 takes every reason
