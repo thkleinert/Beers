@@ -3429,7 +3429,7 @@ is the one in determinism.md.
 
 The cleanup lane has no iteration cap and finishes every solve itself. The findings below
 were measured in a build where a lane solve past its iteration cap was finished by the
-HiGHS solver object's own simplex (the native continuation), as in
+HiGHS solver object's own simplex (the native finish), as in
 [Lambda-cleanup lane after its iteration cap](#lambda-cleanup-lane-after-its-iteration-cap).
 
 **A size-relative per-call iteration limit** (a limit relative to the row count,
@@ -3440,7 +3440,7 @@ loses the gap-zero overlay incumbent (gap 0.0645 % -> 0.208 %, seed 0). A
 node-relative budget fails the same way ("Lambda-cleanup lane on the time-limited set": medium-LP
 Optimal calls reach
 1394-8136x the node LP's iterations). **Counting the lane's iterations
-against the native continuation's limit** (lane and continuation sharing one limit):
+against the native finish's limit** (lane and finish sharing one limit):
 saves 9 % of a futile call but moves where long progress calls stop
 (co-100 nodes 217 -> 105, trees change on irp and air04_0_100).
 **A fixed larger update cap on the cleanup lane** (256): h80x replay

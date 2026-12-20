@@ -355,8 +355,9 @@ the pick change (23-92 % of calls), with 0-1 gap-zero overlays and no
 infeasibility prune per run.  The per-call update works from the
 incremental pair pass (weights, violated count, extraction, row sides),
 bitwise (`BEERS_LAMBDA_CLEANUP_PV_INCR`, on by default; off is the
-full-pass reference of `check_lambda_sparse.py`); it matters on the dense-pair instances sp97ar and sp98ic (lane
-0.76-0.78x) and is noise on the tiny LPs.  A fresh worker's first
+full-pass reference of `check_lambda_sparse.py`); it matters on the
+dense-pair instances sp97ar and sp98ic (lane 0.76-0.78x) and is noise on
+the tiny LPs.  A fresh worker's first
 call is one cold solve from the slack basis (< 0.5 ms on these trees); on
 the huge-LP instances, whose first calls are long cold starts, no donor
 basis exists (the root overlay worker is

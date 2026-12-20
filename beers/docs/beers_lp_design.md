@@ -60,8 +60,10 @@ A solve returns one of:
   comes from the request's interrupt flag, read every 16 iterations
   together with the clock of the time limit, so one stop overruns by at
   most 16 iterations and the exit's L(y) pass.
-- **Unreliable(reason)**: no claim. The adapter re-solves natively, warm
-  from the engine's basis; the engine's state is dropped. The reasons are
+- **Unreliable(reason)**: no claim. The adapter returns the request
+  unanswered ([beers_lp.md, section 4.6](beers_lp.md#46-decline-the-request-is-returned-unanswered));
+  the basis the attempt reached goes to the solver object's basis store,
+  from which the engine starts cold at the next solve. The reasons are
   `Decline` (accuracy, stall, unproven infeasibility, unverified
   Unbounded, bad edit, ...). On the node route the engine restarts by
   itself before it returns one (section 7.2).

@@ -116,12 +116,16 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - `measured_negatives.md` states its remaining entries as findings about
   the present solver: entries measured with a code path the solver no
   longer has (the decline fallback to the built-in simplex, the λ-cleanup
-  lane's native continuation, the 2 % node pool of node PADM, the PADM
+  lane's native finish, the 2 % node pool of node PADM, the PADM
   pricing floor) name that setup, the tick-clock entry no longer
   recommends the dropped cap, a wrong commit attribution and the
-  duplicate Slater entry are fixed. `beers_lp.md` states that a declined
-  request has no simplex behind it and when a cold entry is perturbed, as
-  the code does, and gives the dive route's earlier measurement;
+  duplicate Slater entry are fixed. `beers_lp.md` and `beers_lp_design.md`
+  state that a declined request (an internal iteration cap and an
+  unverified Unbounded included) has no simplex behind it and when a cold
+  entry is perturbed, as the code does; `beers_lp.md` gives the dive
+  route's earlier measurement and the strict proof-noise finding;
+  `determinism.md` states that the engine charge has no cap;
+  `intersection_cuts.md` describes the node cuts' parallelism filter;
   `lambda_cleanup.md` names the incremental pair pass's switch.
 - Code comments in the Beers sources state what the code does: they cite
   docs and headings that exist, name files, classes and functions that
