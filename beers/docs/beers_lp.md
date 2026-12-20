@@ -22,9 +22,13 @@ solve" is the object's own solve, which the routes leave a request to. The
 routes block's row `engine simplex in solver objects` counts the object's own
 engine solves.
 
-Whole-solver effect, campaign `f90c65149` (300 s, `-j 1`):
-HiGHS simplex / Beers LP total 1.214 espresso (155 instances), 1.277 lungo (264);
-B&B 1.202 / 1.252; solved 140 / 155 and 244 / 264; 0 wrong results. A
+Whole-solver effect against the built-in simplex of the tree (untuned
+HiGHS 1.15.1, [untuned_lp_side.md](untuned_lp_side.md)), the engine off
+against on in the same binary, 434 instances, 300 s, `-j 1`, seed 0
+(shifted geometric means, shift 1 s, time-limited runs at the cap): total
+1.194, B&B 1.143; solved 351 against 356; no wrong result. That
+measurement is of an engine build whose routes covered the pair-tree node
+LPs and the λ-cleanup LPs, fewer solve classes than section 4.2 lists. A
 change of the size of a tallied object moves memory-bound runs (ic97 seed
 0), since the memory tally counts `sizeof` of the objects. The split of the
 adapter and the engine into their units keeps every tree on 60 cells; with
@@ -100,7 +104,7 @@ Rules of the layering:
   `bilevel_simplex_solver` is `beers-lp` (the default; `--simplex highs`
   selects the built-in HiGHS simplex instead).
 - The routes do not have the object repair a basis their
-  engine state produced. Such a basis (`engineBasisForStandard`: the
+  engine state produced. Such a basis (`engineBasisForHost`: the
   carried basis after a column or coefficient event, the postsolved basis
   of the cold route, a pending engine's statuses) goes over as statuses
   with exactly `num_row` basic variables, marked exact: the first
@@ -164,11 +168,14 @@ MIP-side units that drive the routes: `LpRelaxation` (`setBeersLp*Context`,
 `LambdaCleanup` and `LambdaCleanupTrace` (the cleanup trace for
 `beers-lp-cleanup-replay`).
 
-Configuration: `beers::lp::Config` (`lp/Config.h`) holds the engine's 70
-settings with their defaults; `Config::defaults()` parses the `BEERS_LP_*`
-overrides once per process (`Env` snapshot) and every `DualSimplex`
+Configuration: `beers::lp::Config` (`lp/Config.h`) holds the engine's
+settings (17, of which five are diagnostics) with their defaults;
+`Config::defaults()` reads the diagnostic `BEERS_LP_*` variables once per
+process (`Env` snapshot) and every `DualSimplex`
 copies it at construction (`DualSimplex::config()`), so no engine reads the
-environment afterwards and the lanes and tests edit their engine's copy.
+environment afterwards and the lanes and tests edit their engine's copy;
+the switches only tests change are in `TestOverrides`
+(`DualSimplex::testHooks()`).
 `BeersLpAdapterConfig::get()` does the same for the adapter's knobs. Both
 read the one `Env` snapshot, taken at its first read (the first engine or
 adapter LP built), so the environment must be set before then.
@@ -212,10 +219,7 @@ engine answers.
 - Integer-branching trees, sub-MIP trees and their strong branching have
   a route (section 4.2, integer-tree route), heuristic dives and the
   neighbourhood search have one (section 4.2, dive route), and so do the
-  root re-solves (section 4.2). Against a tuned HiGHS LP solver, an
-  integer-tree route measured neutral at campaign scale (campaign
-  `64a9de5ec`: within 1 % on both families) and a root re-solve route
-  measured root seconds geomean 1.002.
+  root re-solves (section 4.2).
 - Two other engine designs (a dense tableau and a LAPACK-anchored revised
   simplex) measured slower than this engine (solver_options' Removed
   options).
@@ -300,8 +304,8 @@ this section gives the choice behind each and the number that decided it.
   trees small: the lazy, nonbasic-only and infeasibility-gated forms grow
   them (12-instance panel B&B 1.10-1.36, general30 / lseu / ic97 nodes
   1.3-4x). Against a native-derived recipe (14 instances x
-  5 seeds) the shipped form is B&B 1.056, Koberstein's published sign
-  with his density weights 1.316, the shipped sign with density weights
+  5 seeds) this engine's form is B&B 1.056, Koberstein's published sign
+  with his density weights 1.316, this engine's sign with density weights
   1.128.
 - **Sign on costed boxed columns**: a boxed column with a negative cost
   is perturbed towards its upper bound (-1), every other column keeps +1
@@ -829,9 +833,8 @@ Mechanisms: [beers_lp_design.md, sections 3-5](beers_lp_design.md#3-basis-repres
   holds stays readable, and the drop is applied before the next solve, edit
   or basis change. Pinned by
   `tightenedSolve` and `testPrimalToleranceInPlace` (section 10).
-- **Drops.** Objective sense and offset, option changes, model loads,
-  mutable raw `Highs` access and `notifyExternalChange` drop the engines
-  and the workspace. Const raw access synchronises the native state and
+- **Drops.** Objective sense and offset, option changes, model loads and
+  mutable raw `Highs` access drop the engines and the workspace. Const raw access synchronises the native state and
   keeps the checkpoints. A drop invalidates the answer of the last engine
   solve: values read after it are the solver object's.
 - **Dual tolerance changes.** A changed dual feasibility tolerance
@@ -842,7 +845,9 @@ Mechanisms: [beers_lp_design.md, sections 3-5](beers_lp_design.md#3-basis-repres
   (`BeersLpRoutes::applyPendingDrop`). The next solve reloads the
   workspace at the new tolerance. Pinned by `tightenedSolve`.
 
-### 4.2 Separation and root routes
+<a id="42-separation-and-root-routes"></a>
+
+### 4.2 Root, cold, tree, dive and auxiliary routes
 
 The re-solves of a tree node's separation rounds and of cut aging carry the
 tree hint and run on the engine with the row events
@@ -1138,8 +1143,7 @@ and the accessors are those of that tree route; the tally class is `dive`.
   the deadline into the work the request may still
   be charged, and the engine gets it as `Request::workLimit` in the units of
   its iteration work, divided by `kBeersLpTickScale`, the rate at which the
-  effort charge books that work (section 4.8; where the charge cap binds the
-  charge is lower, so the limit stays on the safe side). The engine stops at
+  effort charge books that work (section 4.8). The engine stops at
   the first iteration that starts with the limit spent (`Result::workStop`;
   a deterministic stop, no clock), and the route answers
   `LpStatus::kWorkLimit` with the native status the solver object reports
@@ -1315,7 +1319,7 @@ Off, the block is the solver object alone and no request carries the hint.
   the objective cut tightened). Requests of the pair-tree and integer-tree
   routes keep the dual-only shape rule.
 - **Work.** A block's clock is the block work of the solver object
-  (`HighsLpWork::kBlock`: policy ticks, the unit of PADM's run
+  (`BeersLpWorkClock::kBlock`: policy ticks, the unit of PADM's run
   budgets and of its per-solve clamp). The engine's charge (section 4.8) is
   booked into that clock unchanged, and the reduction reports its work at
   the block clock's presolve price. A request's clamp is the engine's work
@@ -1595,8 +1599,7 @@ carries the cleanup hint and `kLpHintFaceLp`.
   from the pass base with dense first pivots and column-wise PRICE over
   the whole matrix, capped base re-solves, per-copy load and weight
   seeding, refactoring every ~60 updates on dense bases), not against a
-  wrong answer; those numbers were taken on an earlier state of the engine
-  and are to be measured again.
+  wrong answer; those numbers predate the present engine.
 - The probe workspace takes no zero-cost entry perturbation outside the
   pure-pair case (MIP-node workspace settings).
 
@@ -1680,14 +1683,17 @@ carries the cleanup hint and `kLpHintFaceLp`.
   the tolerance claim (section 4.7, `Result::recovery = kStandalone`,
   `Result::proof = tolerance`, or `exact` for a finite ray a certified
   workspace refused); only the rest declines.
-- Declines are rare: campaign `e27aef395` had 157 of 4.78 M node LPs
-  (espresso) and 161 of 8.23 M (lungo). The tolP-relaxed Farkas rule on
-  the node lanes raises the unproven-infeasibility declines (338 ->
+- Declines are rare: with the engine on, one run of each instance set
+  (300 s, `-j 1`, seed 0) declined 157 of 4.78 M node LPs (espresso, 155
+  instances) and 161 of 8.23 M (lungo, 264), on an earlier engine build.
+  Applied on the node lanes, the tolP-relaxed Farkas rule raises the unproven-infeasibility declines (338 ->
   297125 on the strict Farkas study's panel, 99.4 % native Infeasible); the
   cost sits on enigma-0.5 (B&B 1.199, the decline path 22 % of B&B in the
   decline-path study).
-- The native start from the engine's basis keeps the native solve at 0.08
-  iterations per decline on enigma-0.5 (12.8 without it; the decline-path study).
+- A native fallback started from the engine's basis takes 0.08
+  iterations per decline on enigma-0.5, 12.8 without that start (the
+  decline-path study); the routes run no such fallback: a declined request
+  is returned without an answer (`BeersLpRoutes::answerDeclined`).
 - The node lanes claim by the native solver's absolute rule (section 4.7),
   so there are no unproven declines where native would prune anyway:
   against the tolP-relaxed rule, over five seeds enigma-0.5 17582 -> 9, enigma-0.9 25457 ->
@@ -1848,7 +1854,7 @@ b_j the bound each z_j pairs with,
     Each t goes into the right-hand side of ybar^T B = e_r^T + t^T, ybar
     is refined towards it, and the result is tested as above; the one with
     the least mass seeds the next round (at most 4). Every vector is only
-    proposed (`Counters::toleranceMixed`, `toleranceMixes`). A candidate
+    proposed (`DualSimplex::toleranceMix`, counted in `Counters::toleranceMixed`). A candidate
     of the default vector is preferred to those of the further vectors
     whatever the radii, so a step that had one claims the same ray. enigma-0.500000
     `-r mip-lp` seed 10 (in the solver; the dump does not replay it): the
@@ -1983,11 +1989,11 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
   reached, 7.5 per eta, 1.25 per live eta entry, 3.75 per result entry, over
   the column, DSE and row solves; installs are not charged, as native's
   INVERT is not), scaled by the constant 0.59 (`kBeersLpTickScale`,
-  `lp_iface/BeersLpEditLog.h`). The charge has no cap: a cap at 1.5 x
-  (iterations + 1) x the native ticks per iteration of the solver object's
-  own solves on the same instance would arm only after 2000 such solves,
-  and in the 434 campaigns only neos-3754480-nidda_0_100 and sing44_0_100
-  under `-r mip-lp` have that many.
+  `lp_iface/BeersLpEditLog.h`). The charge has no cap. A cap scaled by the
+  native ticks per iteration of the solver object's own solves of the same
+  instance (1.5 x (iterations + 1) x that rate, after 2000 sampled solves)
+  has nothing to sample: with `bilevel_simplex_solver=beers-lp` a routed
+  request is never handed to the solver object's own solve.
 - The routes book the charge (the node and cold routes', the cleanup
   lane's) through their host into the object's synthetic tick counter
   (`cumulativeSyntheticTick`), and the cold route's presolve work into its
@@ -2045,7 +2051,7 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
   work divided by the scale; cleanup lane: the remaining work), so a
   deterministic budget binds on the charged quantity itself.
 - The node route's clock is the synthetic ticks plus this charge only. The
-  auxiliary-LP terms (scans, presolve, postsolve; `HighsLpWork::kAuxiliary`,
+  auxiliary-LP terms (scans, presolve, postsolve; `BeersLpWorkClock::kAuxiliary`,
   determinism.md "Auxiliary-LP clock") are set by `make_aux_lp` on the
   bilevel heuristics' LPs and are off on the node-LP backend and the
   λ-cleanup lane's instance.
@@ -2157,7 +2163,8 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
   - 256 MiB evicts live parents on four of seven OR cells (B&B 4-10 % worse
     on 18 of 20 seeds) and worsens the h80x6320d gap on 5 / 5 seeds (fixed
     budget).
-  - campaign `34249b18b` (against `21e4f061c`): OR5x100-0.25_5
+  - on the espresso and lungo instance sets (300 s, `-j 1`, seed 0), B&B
+    with the 512 MiB cap / with the 1024 MiB cap: OR5x100-0.25_5
     1.102 (live evictions 40603 -> 0), _7 1.029, OR30x100 cells 0.97-1.00,
     sento1-50 and pb6-50 neutral; honest retained peak up to 1974 MB
     (neos-1337307), the cells without parent triggers 300-1000 MB lower
@@ -2189,11 +2196,11 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
     380000 nodes 0.983 (worse on 4 / 10, better on none, same LP
     iterations; the 512 MiB cap runs fastest there, 0.963 against the
     gate), its 300 s gap 2.974 -> 2.968 % (512 MiB: 2.928).
-  - campaign `b625180db` (against `34249b18b`, the 1024 MiB cap): the seven
+  - on the espresso and lungo instance sets (300 s, `-j 1`, seed 0), the
+    gate against the 1024 MiB cap: the seven
     cells that never evict return to 512 MiB (OR30x100 _5 / _6 / _7 / _9
     1016-1062 -> 548-578 MB, sento1-50 1062 -> 555, pb6-50 799 -> 532;
-    about 3.3 GB less across the lungo run) with their B&B gains of the
-    same campaign untouched; the evicting cells keep the 1024 MiB cap;
+    about 3.3 GB less across the lungo run) without a B&B loss on them; the evicting cells keep the 1024 MiB cap;
     pg5_34 unchanged (gap 2.95 -> 2.96 %, nodes -2 %).
 - Over the byte bound the oldest kept states first give up their factor
   marks and export buffers (`Engine::releaseForStart`, cursor-ordered);
@@ -2201,8 +2208,11 @@ rules on the same LPs, plus an enigma-shaped badly scaled LP), adapter test
   path (refactor from the checkpoint's basis, its values kept), so it is
   still the parent's vertex. Only then is the oldest keep evicted. On LPs of
   a few hundred rows a kept state is about 90 % factor epoch (sento1 228
-  KiB per state); with this rule campaign `1f54cae28` measures the OR
-  family at 1.024 under honest-byte counting.
+  KiB per state). Under the honest byte bound, B&B without this rule /
+  with it is 1.024 on the OR family (OR30x100-0.50 and OR5x100-0.25 cells
+  1.09-1.20, sento1 1.075, pb6 1.066; espresso and lungo instance sets,
+  300 s, `-j 1`, seed 0): without it the byte bound evicts parents on these
+  small-LP cells, which costs them 4-7 % per node.
 - Liveness is the holders alone: `keepStart` sets the tag's
   holder (`LpStartTag::holder`); every copy of the tag keeps it;
   `NodeQueue` drops the tag of a pruned node. There is no keep count:
@@ -2342,11 +2352,16 @@ route:
                      standard: 68 solves, 316 it, 0.01s
 ```
 
-(lseu-0.900000, `-r lp-lp -t 60 -j 1`, from a build whose cleanup lane
-did not take work-limited requests, hence its `clamped` count; the `not
-taken by rule` and `padm` lines are from other runs and appear only when
-they have something to count; the block ends with a `built-in simplex:
-<solves> solves, <it> it` row, not shown.)
+(Format illustration from an older build: lseu-0.900000, `-r lp-lp -t 60
+-j 1`, from a build whose cleanup lane did not take work-limited requests,
+hence its `clamped` count; the `not taken by rule` and `padm` lines are
+from other runs and appear only when they have something to count. The
+present report differs in two lines: the `recovery:` line ends with `; N
+through a pivot small only in the scaled LP (M answered)`, and after the
+`standard:` row the block ends with a `built-in simplex: <solves> solves,
+<it> it` row and, when the engine solved in a solver object, `engine
+simplex in solver objects: <solves> solves (<n> unanswered), <it> it,
+<installs> basis installs`.)
 
 Per class (`tree`, `probe`, `cleanup`, `face`, `root`, `mip`, `dive`; the root row is the
 root LP's re-solves, the dive row the heuristic searches' node LPs,
@@ -2432,7 +2447,7 @@ Removed options with their numbers. By kind:
 | kind | names | contract |
 |---|---|---|
 | route controls (options) | `bilevel_simplex_solver` (every route: `beers-lp` / `highs`), `bilevel_node_lp_cold_solves` (the cold route), `bilevel_node_lp_padm_blocks` (the PADM block route) | select the native path (section 1.3); default `beers-lp` and on |
-| diagnostics | `BEERS_LP_NODE_LP_REPORT`, `_TIMERS`, `_SOLVE_LOG`, `_ITLOG`, `_ITLOG_VARS`, `_DRIFT_LOG`, `_PERTURB_LOG`, `_PROBE_LOG`, `BEERS_LP_DUMP`, `BEERS_LP_SLOW_LOG` | print or capture only; never change a result |
+| diagnostics | `BEERS_LP_NODE_LP_REPORT`, `BEERS_LP_TIMERS`, `BEERS_LP_SOLVE_LOG`, `BEERS_LP_ITLOG`, `BEERS_LP_ITLOG_VARS`, `BEERS_LP_DRIFT_LOG`, `BEERS_LP_PERTURB_LOG`, `BEERS_LP_PROBE_LOG`, `BEERS_LP_DUMP`, `BEERS_LP_SLOW_LOG` | print or capture only; never change a result |
 
 The trace variables of the other subsystems that the engine's reports sit
 next to (`BEERS_LAMBDA_PROBE_TRACE`, `BEERS_PADM_NODE_TRACE`,
@@ -2464,7 +2479,9 @@ constants, not knobs (section 10).
 - `-j 3 --parallel-tree` runs end at the `-j 1` objective with engine
   answers on every worker's backend (`beers_general20-20-20-20-20-2_j3_engine`).
 
-## 9. MIP-side changes shipped with the engine
+<a id="9-mip-side-changes-shipped-with-the-engine"></a>
+
+## 9. MIP-side code the engine relies on
 
 These changes are not engine code; their contracts are in the documents
 named.
@@ -2474,8 +2491,10 @@ named.
   exact key at the other, and every domain-stack entry carries
   superseded / branch-in-chain bits so `getReducedDomainChangeStack` reads
   them sequentially (B&B 0.917 on ten instances, nw04 0.734, trees
-  identical). No query of the keys needs order; `estimatedBytes` keeps its
-  72 B per change, so `bilevel_max_tree_memory` stops at the same queue.
+  identical). No query of the keys needs order; `NodeQueue::estimatedBytes`
+  counts entries, segments and nodes (56 B per entry, 160 per segment,
+  plus a per-node term), not the key layout, so `bilevel_max_tree_memory`
+  stops at the same queue.
   `HighsNameHash::clear()` leaves an empty map alone. The per-round
   global-bound deduction (`pruneInfeasibleNodes`) looks only at the sides of
   one open node (a side with a key of every open node is one of them, since
@@ -2519,8 +2538,9 @@ named.
 
 The simplex solver is the option `bilevel_simplex_solver` and the node
 branching point is `-o bilevel_complementarity_branching_point=node`; an
-option cannot be set for the whole suite from the environment, so the
-suite runs at the defaults.
+option cannot be set for the whole suite from the environment; the tests
+that need another simplex solver or branching point set it in their own
+registration.
 
 Platform notes:
 
