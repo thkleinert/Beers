@@ -160,6 +160,15 @@ class LpRelaxation {
       LpMethod method, uint32_t hints = 0, bool trace = false,
       const std::atomic<bool>* interrupt = nullptr);
 
+  // Every vector of the last answer that its validity flag offers to the
+  // consumers (column and row values, column and row duals) is finite
+  // (lpValuesFinite).  run() refuses an answer that fails it.
+  bool answerFinite() const;
+  // A refused answer's vectors read as those of an unanswered solve:
+  // zeros at their sizes, after the error path's clearSolver has marked
+  // them not valid.
+  void clearRefusedAnswer();
+
   double dualFeasibilityTolerance() const {
     return lpsolver.getOptions().dual_feasibility_tolerance;
   }

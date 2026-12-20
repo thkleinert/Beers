@@ -10,6 +10,8 @@
  */
 #include "beers/lp_iface/LpSolverTypes.h"
 
+#include <cmath>
+
 bool lpBoundsValid(double lower, double upper) {
   return lower < kLpInfiniteBound && upper > -kLpInfiniteBound;
 }
@@ -20,6 +22,15 @@ bool lpBoundsValid(LpIndex num, const double* lower, const double* upper) {
   for (LpIndex k = 0; k < num; k++)
     if (!lpBoundsValid(lower[k], upper[k])) return false;
   return true;
+}
+
+bool lpValuesFinite(const std::vector<double>& values) {
+  // Branch-free, so the loop vectorizes: |v| <= max is false for NaN and
+  // for an infinity.
+  bool finite = true;
+  for (const double v : values)
+    finite &= std::fabs(v) <= std::numeric_limits<double>::max();
+  return finite;
 }
 
 const char* lpStatusToString(LpStatus status) {

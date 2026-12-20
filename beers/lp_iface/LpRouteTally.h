@@ -164,6 +164,9 @@ struct LpRouteCounts {
   // specialised solver tried again with the primal simplex ([0]), and the
   // ones that second attempt answered ([1]).
   int64_t heuristic_retries[kLpRouteHeuristicCount][2] = {};
+  // LP answers refused for a non-finite value in a vector a consumer
+  // reads (lpRouteTallyNonFiniteAnswer), on any LP of the process.
+  int64_t nonfinite_answers = 0;
   bool any() const;
 };
 
@@ -197,6 +200,9 @@ void lpRouteTallyStandard(int64_t iterations, double seconds);
 // One solve of the built-in simplex (counted where that solver is entered,
 // whichever solver object runs it).
 void lpRouteTallyBuiltinSimplex(int64_t iterations);
+// One LP answer refused because a vector its consumers read holds a
+// non-finite value (counted where the answer is refused).
+void lpRouteTallyNonFiniteAnswer();
 // One solve of the engine as a solver object's simplex solver, and
 // whether it was answered; one basis it installed or repaired for the
 // object.

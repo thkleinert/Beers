@@ -1,0 +1,153 @@
+// An LP answer with a non-finite value is refused where the relaxation
+// takes it in (LpRelaxation::run): the root LP's completion hook, which runs
+// after the solve and before run() maps its outcome, writes a NaN or an
+// infinity into the answer; run() takes the error path of a failed solve
+// (with the recovery re-solve: the LP's optimum; without it: Status::kError
+// and vectors that read as zeros, not valid), the tally counts the refusal,
+// and every vector a consumer reads afterwards is finite.  A finite answer
+// passes untouched.
+#include <cmath>
+#include <cstdio>
+#include <limits>
+#include <vector>
+
+#include "beers/lp_data/Highs.h"
+#include "TestUtil.hpp"
+#include "beers/bnb/LpRelaxation.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
+#include "beers/lp_iface/LpRouteTally.h"
+#include "beers/lp_iface/LpSolverTypes.h"
+
+namespace {
+using beers_test::check;
+
+const double kNaN = std::numeric_limits<double>::quiet_NaN();
+const double kInf = std::numeric_limits<double>::infinity();
+// The independent reference also pinned by check/TestLpSolvers.cpp.
+const double kE226Objective = -11.638929066;
+
+void testValuesFinite() {
+  check(lpValuesFinite({}), "finite: empty vector");
+  check(lpValuesFinite({0.0, -0.0, 1.0, -1e308,
+                        std::numeric_limits<double>::max(),
+                        -std::numeric_limits<double>::max(),
+                        std::numeric_limits<double>::denorm_min()}),
+        "finite: finite values");
+  check(!lpValuesFinite({1.0, kNaN, 2.0}), "finite: NaN");
+  check(!lpValuesFinite({1.0, 2.0, kInf}), "finite: +infinity");
+  check(!lpValuesFinite({-kInf}), "finite: -infinity");
+}
+
+int64_t refusedAnswers() {
+  LpRouteCounts counts;
+  lpRouteTallyRead(counts);
+  return counts.nonfinite_answers;
+}
+
+bool answerFinite(const LpRelaxation& lp) {
+  return lpValuesFinite(lp.colValues()) && lpValuesFinite(lp.rowValues()) &&
+         lpValuesFinite(lp.colDuals()) && lpValuesFinite(lp.rowDuals());
+}
+
+enum class Inject { kNone, kColValueNaN, kColDualInf };
+
+void solve(Inject inject, bool recovery) {
+  const std::string tag =
+      std::string(inject == Inject::kNone          ? "finite"
+                  : inject == Inject::kColValueNaN ? "NaN value"
+                                                   : "infinite dual") +
+      (recovery ? ", recovery" : ", no recovery");
+  Highs owner;
+  owner.setOptionValue("output_flag", false);
+  owner.setOptionValue("threads", 1);
+  check(owner.initializeMultiThreading() == HighsStatus::kOk, "scheduler");
+  check(owner.readModel(BEERS_E226_MPS) == HighsStatus::kOk, "read e226");
+  BeersOptions options = owner.getOptions();
+  options.presolve = "off";
+  options.mip_root_presolve_only = true;
+  options.time_limit = 30;
+  HighsCallback callback(nullptr);
+  HighsSolution solution;
+  BranchAndBound mip(callback, options, owner.getLp(), solution);
+  HighsProfiling profiling;
+  profiling.multi_threaded = false;
+  profiling.initialize(mip.timer_, false);
+  mip.setProfiling(&profiling);
+  mip.mipdata_.reset(new BranchAndBoundData(mip));
+  mip.mipdata_->feastol = options.mip_feasibility_tolerance;
+  auto& lp = mip.mipdata_->getLp();
+  lp.setProfiling(&profiling);
+  lp.loadModel();
+  lp.setPresolve(false);
+  if (!recovery) lp.setNoRecoveryResolve();
+  lpRouteTallyReset();
+  bool hook = false;
+  bool injected = false;
+  lp.setRootLpDoneHook([&] {
+    hook = true;
+    if (inject == Inject::kNone) return;
+    check(lp.currentLpStatus() == LpStatus::kOptimal,
+          tag + ": the injected answer is an optimal one");
+    if (inject == Inject::kColValueNaN) {
+      std::vector<double>& x = lp.mutableColValues();
+      if (!x.empty()) {
+        x[0] = kNaN;
+        injected = true;
+      }
+    } else {
+      std::vector<double>& d = lp.mutableColDuals();
+      if (d.size() > 1) {
+        d[1] = kInf;
+        injected = true;
+      }
+    }
+  });
+  const auto status = lp.run();
+  std::printf("%s: status=%d refused=%lld\n", tag.c_str(), int(status),
+              (long long)refusedAnswers());
+  check(hook, tag + ": root completion hook fired");
+  check(inject == Inject::kNone || injected, tag + ": value injected");
+  // No consumer reads a non-finite value after run().
+  check(answerFinite(lp), tag + ": every vector read after run() is finite");
+  if (inject == Inject::kNone) {
+    check(refusedAnswers() == 0, tag + ": nothing refused");
+  } else {
+    check(refusedAnswers() == 1, tag + ": one refused answer counted");
+  }
+  if (inject == Inject::kNone || recovery) {
+    check(status == LpRelaxation::Status::kOptimal,
+          tag + ": the LP's optimum");
+    const LpRelaxation::Solution sol = lp.getSolution();
+    check(sol.value_valid && sol.dual_valid, tag + ": a valid answer");
+    double objective = owner.getLp().offset_;
+    for (HighsInt j = 0; j < owner.getLp().num_col_; ++j)
+      objective += owner.getLp().col_cost_[j] * sol.col_value[j];
+    check(std::fabs(objective - kE226Objective) < 1e-6,
+          tag + ": e226 objective");
+  } else {
+    // The error path without the recovery re-solve.
+    check(status == LpRelaxation::Status::kError,
+          tag + ": refused as a failed solve");
+    const LpRelaxation::Solution sol = lp.getSolution();
+    check(!sol.value_valid && !sol.dual_valid,
+          tag + ": the refused answer is not valid");
+    bool zeros = true;
+    for (const std::vector<double>* v :
+         {&sol.col_value, &sol.col_dual, &sol.row_value, &sol.row_dual})
+      for (const double value : *v) zeros &= value == 0.0;
+    check(zeros, tag + ": the refused answer's vectors read as zeros");
+  }
+  owner.resetGlobalScheduler(true);
+}
+}  // namespace
+
+int main() {
+  testValuesFinite();
+  solve(Inject::kNone, true);
+  solve(Inject::kNone, false);
+  solve(Inject::kColValueNaN, true);
+  solve(Inject::kColValueNaN, false);
+  solve(Inject::kColDualInf, false);
+  return beers_test::failures ? 1 : 0;
+}

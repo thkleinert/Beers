@@ -31,6 +31,7 @@
 #include "beers/util/feature_controls.h"
 #include "beers/lp_iface/BeersHighsConversions.h"
 #include "beers/lp_iface/LpRequestDump.h"
+#include "beers/lp_iface/LpRouteTally.h"
 #include "parallel/HighsParallel.h"
 #include "mip/HighsCutPool.h"
 #include "beers/bnb/VariableDomain.h"
@@ -1498,8 +1499,18 @@ LpRelaxation::Status LpRelaxation::run(bool resolve_on_error) {
 
   }
 
+  // An answer with a non-finite value in a vector its consumers read is
+  // one the LP could not give reliably: it is refused and takes the error
+  // path of a failed solve.
+  const bool refused = callstatus != LpReturn::kError && !answerFinite();
+  if (refused) {
+    lpRouteTallyNonFiniteAnswer();
+    callstatus = LpReturn::kError;
+  }
+
   if (callstatus == LpReturn::kError) {
     lpsolver.clearSolver();
+    if (refused) clearRefusedAnswer();
 
     if (resolve_on_error && solve_settings_.recovery_resolve) {
       // still an error: now try to solve with presolve from scratch
@@ -1686,6 +1697,25 @@ LpRelaxation::Status LpRelaxation::run(bool resolve_on_error) {
                    "LP solved to unexpected status: %s\n",
                    model_empty ? "Empty" : lpStatusToString(info.status));
       return Status::kError;
+  }
+}
+
+bool LpRelaxation::answerFinite() const {
+  if (lpsolver.primalValuesValid() &&
+      !(lpValuesFinite(colValues()) && lpValuesFinite(rowValues())))
+    return false;
+  if (lpsolver.dualValuesValid() &&
+      !(lpValuesFinite(colDuals()) && lpValuesFinite(rowDuals())))
+    return false;
+  return true;
+}
+
+void LpRelaxation::clearRefusedAnswer() {
+  for (const BeersSimplexVector which :
+       {BeersSimplexVector::kColValue, BeersSimplexVector::kColDual,
+        BeersSimplexVector::kRowValue, BeersSimplexVector::kRowDual}) {
+    std::vector<double>& values = lpsolver.mutableSolutionVector(which);
+    std::fill(values.begin(), values.end(), 0.0);
   }
 }
 

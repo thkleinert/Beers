@@ -24,6 +24,7 @@
 #include "beers/util/env_snapshot.h"
 #include "beers/util/log_layout.hpp"
 #include "beers/lp_iface/BeersObjectLp.h"
+#include "beers/lp_iface/LpRouteTally.h"
 #include "beers/bnb/VariableDomain.h"
 #include "beers/bnb/LambdaCleanupTrace.h"
 #include "beers/bnb/PairModelView.h"
@@ -1591,6 +1592,15 @@ LambdaCleanup::Result LambdaCleanup::run(
   // the pair records only for pairs without a dual column, and the
   // violated flags from the incremental pass when it ran.
   const std::vector<double>& cf = lp.colValues();
+  // An answer with a non-finite value is refused: the caller keeps the
+  // raw values, as after a failed solve.
+  if (!lpValuesFinite(cf)) {
+    lpRouteTallyNonFiniteAnswer();
+    ++fallbacks_;
+    ++fallback_error_;
+    time_ += view.timer->read() - t0;
+    return Result::kFallback;
+  }
   if (cleaned_float) *cleaned_float = cf;
   trace.result = 1;
   if (trace.on) {

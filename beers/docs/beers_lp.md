@@ -1641,6 +1641,13 @@ carries the cleanup hint and `kLpHintFaceLp`.
   values; the heuristics' auxiliary LPs (DVS, completion, polish, repair),
   PADM blocks (a solve error: `NUMERIC`), probing and strong branching treat
   it as not solved and give up or score nothing.
+- An answer of any simplex or interior point solve that holds a NaN or an
+  infinity in a vector its consumers read is refused where the
+  branch-and-bound layer takes it in, the same way: the node LP
+  (`LpRelaxation::run`, every vector its validity flags offer) takes the
+  error path above with its vectors reading as zeros, the λ-cleanup keeps
+  the raw values and the face lane counts a failed solve, and `-V` prints
+  the number of refused answers as `Refused LP answers` when there is one.
 - Finite simplex iteration limits are honoured: a finite request overrides
   the sticky configured limit (tree LPs normally carry one of 10000 or
   more); interrupts and wall limits are checked during preparation and
