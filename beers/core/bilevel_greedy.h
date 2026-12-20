@@ -14,12 +14,6 @@
 ///         A fallback leader seed off the high-point relaxation is tried when
 ///         the supplied one yields nothing (see hpr_leader).
 ///
-///         It used to carry a second half -- a bound-move hill climb that
-///         repeatedly moved the single finitely-bounded leader variable most
-///         improving the upper-level objective -- and a conditional second LP
-///         over the follower's optimal face (the "LP2 tie-break").  Both were
-///         measured and neither paid; both are deleted.
-///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
@@ -213,8 +207,7 @@ namespace beers
         {
           std::vector<Real> best_leader;
           std::vector<Real> best_foll;
-          // 1e300, NOT infinity: the value the local this replaces carried, and
-      // it acts as a crude sanity ceiling -- a seed whose search_from returns
+          // 1e300, NOT infinity: it acts as a crude sanity ceiling -- a seed whose search_from returns
       // a finite but astronomical F (a degenerate/near-unbounded follower
       // objective can) is rejected by `F < best_F` rather than packaged as a
       // candidate.  Matches the companion sentinel in search_from.
@@ -351,7 +344,7 @@ namespace beers
         // the C1.d dual aggregation applied.  A function of its own so
         // the optimal-follower completion can pair THESE duals (from its
         // LP1) with a follower primal that came from a DIFFERENT LP; see the
-        // soundness note on run_follower_completion.  The caller owns the
+        // note on the duals in finish().  The caller owns the
         // contract that foll_ currently holds the solve whose duals it wants.
         void
         package_duals(const BeersObjectLp& m, std::vector<Real>& out) const;

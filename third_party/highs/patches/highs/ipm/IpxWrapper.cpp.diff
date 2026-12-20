@@ -28,7 +28,7 @@
 +                    solver_object.ipx_work_);
  }
  
- HighsStatus solveLpIpx(const HighsOptions& options, HighsTimer& timer,
+ HighsStatus solveLpIpx(const BeersOptions& options, HighsTimer& timer,
                         const HighsLp& lp, HighsBasis& highs_basis,
                         HighsSolution& highs_solution,
                         HighsModelStatus& model_status, HighsInfo& highs_info,
@@ -63,7 +63,7 @@
 -                   solver_object.highs_info_, solver_object.callback_);
 -}
 -
--HighsStatus solveHipo(const HighsOptions& options, HighsTimer& timer,
+-HighsStatus solveHipo(const BeersOptions& options, HighsTimer& timer,
 -                      const HighsLp& lp, const HighsHessian& Q,
 -                      HighsBasis& highs_basis, HighsSolution& highs_solution,
 -                      HighsModelStatus& model_status, HighsInfo& highs_info,
@@ -334,7 +334,7 @@
                 ipx_info.abs_dresidual);
  }
  
--void reportHipoNoProgress(const HighsOptions& options,
+-void reportHipoNoProgress(const BeersOptions& options,
 -                          const hipo::Info& hipo_info) {
 -  highsLogUser(options.log_options, HighsLogType::kWarning,
 -               "No progress: primal objective value       = %11.4g\n",
@@ -347,14 +347,14 @@
 -               hipo_info.d_res_abs);
 -}
 -
- void getHighsNonVertexSolution(const HighsOptions& options, const HighsLp& lp,
+ void getHighsNonVertexSolution(const BeersOptions& options, const HighsLp& lp,
                                 const ipx::Int num_col, const ipx::Int num_row,
                                 const std::vector<double>& rhs,
 @@ -1167,26 +921,6 @@
                               num_row, x, slack, y, zl, zu, highs_solution);
  }
  
--void getHipoNonVertexSolution(const HighsOptions& options, const HighsLp& lp,
+-void getHipoNonVertexSolution(const BeersOptions& options, const HighsLp& lp,
 -                              const hipo::Int num_col, const hipo::Int num_row,
 -                              const std::vector<double>& rhs,
 -                              const std::vector<char>& constraint_type,
@@ -381,7 +381,7 @@
                ipx_info.volume_increase);
  }
  
--HighsStatus reportHipoStatus(const HighsOptions& options,
+-HighsStatus reportHipoStatus(const BeersOptions& options,
 -                             const hipo::Int status, const hipo::Solver& hipo) {
 -  if (hipo.solved()) {
 -    highsLogUser(options.log_options, HighsLogType::kInfo, "Hipo: Solved\n");
@@ -437,7 +437,7 @@
 -  return HighsStatus::kError;
 -}
 -
--HighsStatus reportHipoCrossoverStatus(const HighsOptions& options,
+-HighsStatus reportHipoCrossoverStatus(const BeersOptions& options,
 -                                      const ipx::Int status, bool is_qp) {
 -  if (is_qp && options.run_crossover == kHighsOnString) {
 -    highsLogUser(options.log_options, HighsLogType::kWarning,

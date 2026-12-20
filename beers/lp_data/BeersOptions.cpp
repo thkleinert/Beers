@@ -6,15 +6,22 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 // Forked from HiGHS 1.15.1 highs/lp_data/HighsOptions.cpp; modified for Beers.
-/**@file lp_data/HighsOptions.cpp
+/**@file lp_data/BeersOptions.cpp
  * @brief
  */
-#include "beers/lp_data/HighsOptions.h"
+#include "beers/lp_data/BeersOptions.h"
 
 #include <algorithm>
 #include <cassert>
 #include <cctype>
+#include <sstream>
+#include <locale>
+#include <iomanip>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
 
+#include "util/ClassicLocale.h"
 #include "util/stringutil.h"
 
 void highsOpenLogFile(HighsLogOptions& log_options,
@@ -517,7 +524,7 @@ OptionStatus setLocalOptionValue(const HighsLogOptions& report_log_options,
       if (value_trim.find_first_not_of("+-.0123456789eE") != std::string::npos)
         return OptionStatus::kIllegalValue;
       HighsInt value_int = atoi(value_trim.c_str());
-      value_double = atof(value_trim.c_str());
+      value_double = classicAtof(value_trim.c_str());
       double value_int_double = value_int;
       if (value_double == value_int_double) {
         highsLogDev(report_log_options, HighsLogType::kInfo,
@@ -623,9 +630,9 @@ void possibleLowerCaseOptionValue(const std::string& name, std::string& value) {
 }
 
 OptionStatus passLocalOptions(const HighsLogOptions& report_log_options,
-                              const HighsOptions& from_options,
-                              HighsOptions& to_options) {
-  // (Attempt to) set option value from the HighsOptions passed in
+                              const BeersOptions& from_options,
+                              BeersOptions& to_options) {
+  // (Attempt to) set option value from the BeersOptions passed in
   OptionStatus return_status;
   //  std::string empty_file = "";
   //  std::string from_log_file = from_options.log_file;
@@ -844,13 +851,163 @@ void resetLocalOptions(std::vector<OptionRecord*>& option_records) {
   }
 }
 
-void HighsOptions::setLogOptions() {
+void BeersOptions::setLogOptions() {
   this->log_options.output_flag = &this->output_flag;
   this->log_options.log_to_console = &this->log_to_console;
   this->log_options.log_dev_level = &this->log_dev_level;
 }
 
-void warnSolverInvalid(const HighsOptions& options,
+namespace {
+// A log that writes nothing: the history setters report through their
+// status, not the log.
+const HighsLogOptions& quietLogOptions() {
+  static bool off = false;
+  static HighsInt dev = 0;
+  static const HighsLogOptions quiet = [] {
+    HighsLogOptions o;
+    o.output_flag = &off;
+    o.log_to_console = &off;
+    o.log_dev_level = &dev;
+    return o;
+  }();
+  return quiet;
+}
+
+// A double in the general format with the fewest digits, at least six,
+// that reads back as the same value, in the classic locale whatever the
+// program's locale ("60", "0.1", "inf"): the text the banner shows.
+std::string exactDecimal(double value) {
+  if (std::isnan(value)) return "nan";
+  if (value >= kHighsInf) return "inf";
+  if (value <= -kHighsInf) return "-inf";
+  std::string text;
+  for (int digits = 6; digits <= 17; ++digits) {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::setprecision(digits) << value;
+    text = out.str();
+    std::istringstream in(text);
+    in.imbue(std::locale::classic());
+    double back = 0.0;
+    in >> back;
+    if (back == value) break;
+  }
+  return text;
+}
+}  // namespace
+
+const std::vector<OptionSetting>& BeersOptions::settings() const {
+  static const std::vector<OptionSetting> kNone;
+  return settings_ ? *settings_ : kNone;
+}
+
+void BeersOptions::appendSetting(OptionSetting setting) {
+  auto next = settings_ ? std::make_shared<std::vector<OptionSetting>>(*settings_)
+                        : std::make_shared<std::vector<OptionSetting>>();
+  next->push_back(std::move(setting));
+  settings_ = std::move(next);
+}
+
+HighsStatus BeersOptions::refuse(const std::string& name, std::string value,
+                                 std::string reason) {
+  refused_.push_back(
+      RefusedOptionSetting{name, std::move(value), std::move(reason)});
+  return HighsStatus::kError;
+}
+
+namespace {
+std::string refusalReason(const BeersOptions& options,
+                          const std::string& name) {
+  HighsInt index;
+  return getOptionIndex(quietLogOptions(), name, options.records, index) ==
+                 OptionStatus::kOk
+             ? "the option refuses the value"
+             : "no option has this name";
+}
+}  // namespace
+
+HighsStatus BeersOptions::setOptionValue(const std::string& name,
+                                         const std::string& value,
+                                         OptionSource source) {
+  const HighsLogOptions& quiet = quietLogOptions();
+  OptionStatus status;
+  if (name == kLogFileString) {
+    // Recorded, not opened: the solve opens the run's log file.
+    HighsInt index;
+    status = getOptionIndex(quiet, name, records, index);
+    if (status == OptionStatus::kOk)
+      ((OptionRecordString*)records[index])->assignvalue(value);
+  } else {
+    HighsLogOptions scratch = quiet;
+    status = setLocalOptionValue(quiet, name, scratch, records, value);
+  }
+  if (status != OptionStatus::kOk)
+    return refuse(name, value, refusalReason(*this, name));
+  OptionSetting setting;
+  setting.name = name;
+  setting.value = value;
+  setting.source = source;
+  setting.kind = OptionSetting::Kind::kText;
+  appendSetting(std::move(setting));
+  return HighsStatus::kOk;
+}
+
+HighsStatus BeersOptions::setOptionValue(const std::string& name,
+                                         const char* value,
+                                         OptionSource source) {
+  return setOptionValue(name, std::string(value), source);
+}
+
+HighsStatus BeersOptions::setOptionValue(const std::string& name, bool value,
+                                         OptionSource source) {
+  const std::string text = value ? "true" : "false";
+  if (setLocalOptionValue(quietLogOptions(), name, records, value) !=
+      OptionStatus::kOk)
+    return refuse(name, text, refusalReason(*this, name));
+  OptionSetting setting;
+  setting.name = name;
+  setting.value = text;
+  setting.source = source;
+  setting.kind = OptionSetting::Kind::kBool;
+  setting.bool_value = value;
+  appendSetting(std::move(setting));
+  return HighsStatus::kOk;
+}
+
+HighsStatus BeersOptions::setOptionValue(const std::string& name,
+                                         HighsInt value, OptionSource source) {
+  const std::string text = std::to_string((long long)value);
+  if (setLocalOptionValue(quietLogOptions(), name, records, value) !=
+      OptionStatus::kOk)
+    return refuse(name, text, refusalReason(*this, name));
+  OptionSetting setting;
+  setting.name = name;
+  setting.value = text;
+  setting.source = source;
+  setting.kind = OptionSetting::Kind::kInt;
+  setting.int_value = value;
+  appendSetting(std::move(setting));
+  return HighsStatus::kOk;
+}
+
+HighsStatus BeersOptions::setOptionValue(const std::string& name, double value,
+                                         OptionSource source) {
+  const std::string text = exactDecimal(value);
+  if (std::isnan(value)) return refuse(name, text, "the value is not a number");
+  if (setLocalOptionValue(quietLogOptions(), name, records, value) !=
+      OptionStatus::kOk)
+    return refuse(name, text, refusalReason(*this, name));
+  OptionSetting setting;
+  setting.name = name;
+  setting.value = text;
+  setting.source = source;
+  setting.kind = OptionSetting::Kind::kDouble;
+  setting.double_value = value;
+  appendSetting(std::move(setting));
+  return HighsStatus::kOk;
+}
+
+void warnSolverInvalid(const BeersOptions& options,
                        const std::string& problem_type) {
   highsLogUser(options.log_options, HighsLogType::kWarning,
                "Solver \"%s\" is not available for %s. Option \"%s\" ignored\n",

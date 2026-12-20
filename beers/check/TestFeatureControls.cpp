@@ -62,7 +62,7 @@ static std::string other_value(const beers::FeatureControl& c) {
 
 static void test_options() {
   check(!beers::feature_controls().empty(), "no feature control registered");
-  const HighsOptions defaults;
+  const BeersOptions defaults;
   for (const beers::FeatureControl& c : beers::feature_controls()) {
     const std::string name = c.name;
     check(beers::find_feature_control(name) == &c, name + ": not found by name");
@@ -87,7 +87,7 @@ static void test_options() {
     }
     check(beers::feature_control_value(defaults, c) ==
               beers::feature_control_default(c),
-          name + ": a fresh HighsOptions is not at the default");
+          name + ": a fresh BeersOptions is not at the default");
 
     Highs highs;
     highs.setOptionValue("output_flag", false);
@@ -100,8 +100,8 @@ static void test_options() {
           name + ": feature_controls_equal missed the change");
 
     // Copy construction is the sub-MIP's form
-    // (HighsPrimalHeuristics: HighsOptions submipoptions = *options_mip_).
-    HighsOptions copy = highs.getOptions();
+    // (HighsPrimalHeuristics: BeersOptions submipoptions = *options_mip_).
+    BeersOptions copy = highs.getOptions();
     check(beers::feature_control_value(copy, c) == value,
           name + ": the copy lost the value");
     // The copy's record writes the copy, not the original.
@@ -116,7 +116,7 @@ static void test_options() {
     check(beers::feature_control_value(highs.getOptions(), c) == value,
           name + ": the copy's record wrote the original");
 
-    HighsOptions assigned;
+    BeersOptions assigned;
     assigned = highs.getOptions();
     check(beers::feature_control_value(assigned, c) == value,
           name + ": copy assignment lost the value");
@@ -568,7 +568,7 @@ static void test_value_options(const std::string& path,
       R"(^\|\s*`([a-zA-Z0-9_]+)`\s*\|\s*([^|]*?)\s*\|\s*`([^`]*)`\s*\|\s*([^|]*?)\s*\|)");
   std::set<std::string> seen;
   bool in_section = false;
-  const HighsOptions defaults;
+  const BeersOptions defaults;
   std::string line;
   while (std::getline(in, line)) {
     if (line.rfind("## ", 0) == 0) in_section = line == "## " + section;
@@ -610,7 +610,7 @@ static void test_value_options(const std::string& path,
 // The rows every table of options with a value expects (name, type,
 // default, range), for writing a table: `records` mode.
 static void print_records() {
-  const HighsOptions defaults;
+  const BeersOptions defaults;
   for (const OptionRecord* r : defaults.records)
     if (listed_in(r, false) || listed_in(r, true)) {
       const RecordRow row = record_row(r);
@@ -698,7 +698,7 @@ static void test_docs(const std::string& path) {
   // Every record is listed in exactly one table: the feature controls in
   // theirs, the others by prefix in the two tables above.
   {
-    const HighsOptions defaults;
+    const BeersOptions defaults;
     for (const OptionRecord* r : defaults.records)
       check(beers::find_feature_control(r->name) != nullptr ||
                 build_dependent(r->name) || listed_in(r, true) ||

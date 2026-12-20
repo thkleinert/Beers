@@ -74,7 +74,7 @@ inline std::vector<double>
 complete_mip_start(const Highs& m, const std::vector<double>& start,
                    double time_limit, const std::atomic<bool>* stop)
 {
-  const HighsOptions& options = m.getOptions();
+  const BeersOptions& options = m.getOptions();
   const HighsLp& lp = m.getLp();
   if (!::beers::util::beers_lp_selected(options)
       || !options.bilevel_node_lp_padm_blocks
@@ -368,16 +368,16 @@ PadmBlock::solve_model(Real time_limit, double tick_clamp,
   Highs& m = model_;
   const auto wall_entry = std::chrono::steady_clock::now();
   // An LP solve reads time_limit against the model's CUMULATIVE run clock
-  // (determinism.md, #27), and this model persists across solves and
+  // (determinism.md, "Auxiliary-LP stops"), and this model persists across solves and
   // node-PADM runs: a bare per-solve limit refuses every solve once the
   // solves so far add up to it.  Offset it to mean this solve.  A MIP
   // block's solve is different: the MIP solver reads time_limit against
   // its OWN clock, which starts at zero in every solve, and passes what is
   // left of it to every LP it solves (root LP, separation, dives) and to its
-  // presolve.  There the offset added the block's whole solve history to
-  // the limit: a block MIP ran past the caller's deadline by that much
-  // (neos-934278_50_50: a 206 s cold root LP in a node PADM block, the run
-  // ended 14.8 s past -t 300).  Its limit is set bare below, after the
+  // presolve.  There the offset would add the block's whole solve history
+  // to the limit, and a block MIP would run past the caller's deadline by
+  // that much (neos-934278_50_50: a 206 s cold root LP in a node PADM
+  // block, the run ended 14.8 s past -t 300).  Its limit is set bare below, after the
   // start completion, so that it is also net of the completion's LP.
   if (!mip_)
     ::beers::util::hgs_param(m, util::SolverRealParam::TIME_LIMIT,

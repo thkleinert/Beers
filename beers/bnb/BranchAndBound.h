@@ -17,7 +17,7 @@
 
 #include "beers/lp_data/Highs.h"
 #include "lp_data/HighsCallback.h"
-#include "beers/lp_data/HighsOptions.h"
+#include "beers/lp_data/BeersOptions.h"
 #include "parallel/HighsParallel.h"
 
 struct BranchAndBoundData;
@@ -46,7 +46,7 @@ struct HighsTerminator {
 class BranchAndBound {
  public:
   HighsCallback* callback_;
-  const HighsOptions* options_mip_;
+  const BeersOptions* options_mip_;
   const HighsLp* model_;
   const HighsLp* orig_model_;
   HighsModelStatus modelstatus_;
@@ -150,7 +150,7 @@ class BranchAndBound {
     return variableType(col) == HighsVarType::kContinuous;
   }
 
-  BranchAndBound(HighsCallback& callback, const HighsOptions& options,
+  BranchAndBound(HighsCallback& callback, const BeersOptions& options,
                  const HighsLp& lp, const HighsSolution& solution,
                  bool submip = false, HighsInt submip_level = 0);
 
@@ -283,5 +283,5 @@ class BranchAndBound {
 
 std::array<char, 128> getGapString(const double gap_,
                                    const double primal_bound_,
-                                   const HighsOptions* options_mip_);
+                                   const BeersOptions* options_mip_);
 #endif

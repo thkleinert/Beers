@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "beers/bnb/PairModelView.h"
-#include "mip/HighsDomainChange.h"
+#include "beers/bnb/DomainChange.h"
 #include "util/HighsInt.h"
 
 class VariableDomain;
@@ -86,7 +86,7 @@ struct LambdaProbeWorker {
   // pin, a capped gated one included; last_pos = -1 when it pinned (the
   // node is re-evaluated and re-probed)
   HighsInt last_pos = -1;
-  HighsDomainChange last_chg;
+  DomainChange last_chg;
   int64_t evals = 0;
   // The yield gate and the deep gate both keep measuring on every
   // kExplore-th evaluation while they are closed.
@@ -105,7 +105,7 @@ struct LambdaProbeWorker {
   // (BeersLpEditLog.h) so an engine tick costs native's wall)
   // times kWorkPerTick.  kWorkPerTick = 0.4 is the median over the deep-gate
   // study's 13 probe cells of probe work per wall second over native node-LP
-  // ticks per wall second (2026-11-15, a 48-core machine, seed 0,
+  // ticks per wall second (a 48-core machine, seed 0,
   // node-LP engine off: 0.41; per cell 0.22-0.88, OR 0.25-0.45).  The engine
   // route reads 0.40, engine / native 0.95-1.08 on the OR and general30
   // cells; sento1 / pb6 / interKP-500-100-4-1 sit at 1.44-1.82 and lseu-0.9
@@ -130,7 +130,7 @@ struct LambdaProbeWorker {
   // Yield gate: the decayed probes and pins of the whole probe.  Once
   // kYieldWarmup probes are in, pins per probe are below kYieldMin and the
   // probe's work exceeds kYieldShare of the node LPs' work, only every
-  // explore_every-th evaluation is probed.  In the phase-2 sweep every instance
+  // explore_every-th evaluation is probed.  In a sweep every instance
   // with pins/probe < 0.01 had wall >= 1.0; the OR time-limit instances
   // spent 33-54 % of the wall on probes that pinned nothing.  2000 probes
   // of warmup gated interKP-300-2-1 before its first pins (nodes 1.12x);
@@ -161,7 +161,7 @@ struct LambdaProbeWorker {
   // kGatedCandCap candidates: the window from the first candidate at or
   // after gated_cursor in pair order, wrapping, and the cursor moves past
   // it, so successive gated evaluations cover the pairs in turn.  Measured
-  // 2026-11-15: on h80x6320d each gated evaluation had ~1440 candidates
+  // on h80x6320d: each gated evaluation had ~1440 candidates
   // (91-97 % of its probe wall) and its few refutations sit at positions
   // 1024-4096, which a prefix cap would never reach; the OR cells' gated
   // evaluations have 23-38 candidates, OR10x500 / pg5 100-140 (the cap
@@ -188,28 +188,26 @@ struct LambdaProbeWorker {
   //   most kDeepLpsPerHit mean node LPs (decay kDeepDecay per deep probe), or
   // - it is cheap: all deep work so far is below kDeepShare of the node
   //   LPs' work;
-  // an exploring evaluation may also spend kDeepExploreLps node LPs (1.5 since
-  // 2026-11-15: the scan unit counts deep work up to 8x getPropWork on OR, all
-  // probe work 2-4x, and 1.5 keeps the mean share of exploring decisions it
-  // allows on the deep-gate study's 13 probe cells at the old 1.0's, 80 % over
-  // both routes).  With no node-LP work yet (a warm root re-solve takes 0
+  // an exploring evaluation may also spend kDeepExploreLps node LPs (1.5:
+  // the scan unit counts deep work up to 8x getPropWork on OR, all probe
+  // work 2-4x, and 1.5 keeps the mean share of exploring decisions it allows
+  // on the deep-gate study's 13 probe cells at the share 1.0 allows in the
+  // getPropWork unit, 80 % over both routes).  With no node-LP work yet (a warm root re-solve takes 0
   // ticks) the gate is closed.  A deep refutation costs 0.4-1.5 node LPs on
   // OR / general and is worth it (shallow only: OR nodes 1.87x); on interKP and
   // mushroom-best it costs ~40 (interKP refutes 1 in 19300 deep probes,
   // mushroom-best's ~7000-change cascades refute nothing in thousands).
-  // The cheap clause replaces a fixed warmup: a warmup counted in node LPs
+  // The cheap clause, not a fixed warmup: a warmup counted in node LPs
   // let mushroom-best (4 nodes, ~2100 candidates per evaluation) spend
   // 3.5 s in 4232 deep probes before the gate had evidence; tied to the
   // LP work actually done it spends 2 per run.  kDeepLpsPerHit = 8 and the
   // 0.9998 decay (window ~5000 deep probes) carry over from the time gate's
   // dev-set tuning (with 4 and 0.999 a refutation-free stretch switched
-  // OR5x250 off: nodes 1.14x).  kDeepShare = 0.1 since 2026-11 (raised
-  // from 0.05 with the cleanup-weight / backoff / survivor bundle, a
-  // constant since, no knob): the eight-seed bisect of that bundle showed
-  // no robust effect of the raise alone on any probe-on instance; measured
-  // with the PR #49 node-LP engine only.  Earlier, 0.02 instead of 0.05
-  // moved OR / general / interKP nodes by under 3 % on the dev set.
-  // The deep-gate study (node-LP engine, 2026-11-14): on the OR 0.50 /
+  // OR5x250 off: nodes 1.14x).  kDeepShare = 0.1: against 0.05, an
+  // eight-seed bisect showed no robust effect on any probe-on instance
+  // (measured on the node-LP engine route only); 0.02 against 0.05 moved
+  // OR / general / interKP nodes by under 3 % on the dev set.
+  // The deep-gate study (node-LP engine route): on the OR 0.50 /
   // sento / pb6 / general30 cells a deep refutation still costs 0.1-1.0 mean
   // node LPs of work (OR5x100 2.5; 0.1-1.6 in wall), so the paying clause
   // holds far below 8 and the gate stays open under any calibration; deep
@@ -219,7 +217,7 @@ struct LambdaProbeWorker {
   // nodes (up to 1.10-1.15x): OR B&B 1.009 / 1.005 / 1.009 (seeds 0-1, vs
   // the base build), 2 against the same binary over seeds 0-4 0.996
   // (OR30x100 0.96-0.99, none seed-robust).  These deep-gate study figures
-  // are in the getPropWork unit; in the scan unit (2026-11-15, seed 0,
+  // are in the getPropWork unit; in the scan unit (seed 0,
   // native) deep work is 53-72 % of the probe's on the 13 probe cells (wall
   // 53-66 %; interKP 7 / 9 %).
   double deep_work = 0.0, deep_hits = 0.0, deep_spent = 0.0;
@@ -251,24 +249,24 @@ struct LambdaProbeWorker {
   // probe >= kSurvivorMinDeepWork); it keeps its mark, aged by one.  surv_stack
   // is the domain-change stack the marks were set at, and a node is a
   // descendant iff its stack extends it.  Measured as one setting (age 250,
-  // work 128), a constant since 2026-11.  A census of the shallow round
-  // (2026-11-14): an exact form (skip only while no stack entry since the
+  // work 128 in the getPropWork unit).  A census of the shallow round: an
+  // exact form (skip only while no stack entry since the
   // ancestor touches a row of the recorded cascade, replaying its work into the
   // gates) covers 30 % of the probe wall on OR30x100 and 0-15 % elsewhere; OR
-  // B&B 0.992 (seeds 0-1), not kept.  In wall the probe is deep-bound (deep
+  // B&B 0.992 (seeds 0-1), not used.  In wall the probe is deep-bound (deep
   // continuation 55-70 %, undo 16-20 %, first round 11-26 %), not shallow-bound
-  // as the work units suggest.  Since 2026-11-15: 700 scan units, in the gap of
+  // as the work units suggest.  The threshold is 700 scan units, in the gap of
   // the per-run means (seed 0, both routes: OR5x100 / general30 / pb6 / lseu
-  // below 610, OR30x100 / sento1 / h80x6320d above 790).  The unit conversion's
-  // 980 (the old 128 getPropWork units: the same mean costly share on the
-  // deep-gate study's 13 probe cells) sat on OR30x100's mode (940-1020), as 128
-  // did in the old unit, where the skip switched on and off every few
+  // below 610, OR30x100 / sento1 / h80x6320d above 790).  The unit conversion
+  // of 128 getPropWork units, 980 (the same mean costly share on the
+  // deep-gate study's 13 probe cells), sits on OR30x100's mode (940-1020), as
+  // 128 does in the getPropWork unit, where the skip switches on and off every few
   // evaluations (12-24k flips per run).  Against 980, seeds 0-4, paired:
   // OR30x100 B&B 0.87-0.91 (all four cells, 4-5 / 5 seeds), sento1 0.915
   // (5 / 5), elsewhere 0.99-1.01.
   static constexpr int kSurvivorMaxAge = 250;
   static constexpr double kSurvivorMinDeepWork = 700.0;
-  std::vector<HighsDomainChange> surv_stack;
+  std::vector<DomainChange> surv_stack;
   std::vector<uint8_t> surv_mark;
   std::vector<HighsInt> surv_marked;
   // BEERS_LAMBDA_PROBE_STATS deep-gate trace only (no decision reads them)

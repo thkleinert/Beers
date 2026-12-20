@@ -189,7 +189,7 @@ void BeersLpRoutes::BeersLpRoute::abandon() {
   if (!live->sameBasis(native_basis)) {
     // The engine tag rides on under the solver object's payload kind
     // (a pending engine's inexact statuses go over square,
-    // engineBasisForStandard).
+    // engineBasisForHost).
     basis.payload_source = host().kind();
     b.rememberHanded(basis);
     host().setBasis(b.engineBasisForHost(basis));

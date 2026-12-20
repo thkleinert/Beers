@@ -33,7 +33,7 @@
 -void analyseLp(const HighsLogOptions& log_options, const HighsLp& lp);
  
  HighsStatus readSolutionFile(const std::string& filename,
-                              const HighsOptions& options, HighsLp& lp,
+                              const BeersOptions& options, HighsLp& lp,
 @@ -286,8 +272,6 @@
  
  HighsLp withoutSemiVariables(const HighsLp& lp, HighsSolution& solution,

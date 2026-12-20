@@ -12,12 +12,25 @@
 #   file     beers/mip/HighsRootPrimal.cpp  beers/mip/RootPrimal.cpp
 #            rename in place; every mention of the base name follows,
 #            apart from one in an upstream path of the manifest's source
-#            column (highs/mip/X.cpp names the upstream file)
+#            column (highs/mip/X.cpp names the upstream file) and one of a
+#            forwarding header (a path that ends in its upstream path, such
+#            as include/highs/lp_data/X.h, and an include line that reaches
+#            it)
 #   move     beers/forked/presolve/HighsPostsolveStack.h  beers/presolve/HighsPostsolveStack.h
 #            move across directories; every include line that reaches the
 #            file is spelled "beers/presolve/HighsPostsolveStack.h", every
 #            mention of the old path follows, and so does the destination
 #            column of beers/tools/split-manifest.tsv
+#   fork     third_party/highs/highs/mip/HighsDomainChange.h  beers/bnb/DomainChange.h
+#            a file of the vendored block becomes a file Beers owns: it
+#            moves as with a move row, manifest makes its row class F at
+#            the new path, records drops its patch record, and check wants
+#            the provenance line "// Forked from HiGHS 1.15.1 <upstream
+#            path>; modified for Beers." in its first lines (add it by hand).
+#            A commit that applies a fork row edits the forked file only by
+#            what the map's rows produce and the provenance line: the tool
+#            cannot check the fork step, a reviewer compares the forked file
+#            with the vendored one.
 #   dir      beers/forked/mip  beers/bnb
 #            a move row for every file below the directory, and every
 #            mention of the old directory follows
@@ -36,10 +49,12 @@
 #
 # A header kept reachable at its upstream path through a forwarding header
 # (class H in the manifest: third_party/highs/highs/<path> holding only
-# the include of the Beers header) is moved with outside=third_party/ on its
-# move rows: the vendored files keep upstream's spelling, every other file
-# spells the Beers header, also one whose include reaches the forwarding
-# header.  check fails on a file outside third_party/ that includes a
+# the include of the Beers header) is moved and renamed with
+# outside=third_party/ on its move and file rows: the vendored files keep
+# upstream's spelling, every other file spells the Beers header, also one
+# whose include reaches the forwarding header; the forwarding header stays
+# at its upstream path and includes the Beers header by its new name.
+# check fails on a file outside third_party/ that includes a
 # forwarding header, apart from the entries of FORWARD_INCLUDE_ALLOWLIST in
 # standalone_split.py (a file that also compiles against pristine HiGHS).
 #
@@ -56,14 +71,22 @@
 #        python3 beers/tools/standalone_split.py manifest
 #        python3 beers/tools/standalone_split.py records
 #      and commit the result: names renames and moves what the branch's own
-#      lines and files still spell the old way.  A token row may not bring
-#      in a name the code has already (the two names would merge); the check
-#      skips the rows of the map at the merge base of HEAD and origin/develop,
-#      which develop has applied, so after the merge is committed the names
-#      develop carries do not count.  A row added on the branch is always
-#      checked; without origin/develop every row is (git fetch updates it).
+#      lines and files and the lines the merge brought in still spell the
+#      old way.  A token row may not bring in a name the code has already
+#      (the two names would merge); the check skips the rows that count as
+#      applied: the rows of the map at the merge base of HEAD and
+#      origin/develop, which develop has applied, and, while a merge is
+#      open or committed, the rows of the branch's committed map (HEAD while
+#      the merge is open, HEAD^1 once it is committed) whose old name no
+#      file that names rewrites spells there and whose new name the other
+#      side of the merge (MERGE_HEAD or HEAD^2) has in no code: the branch
+#      has applied them in its own commits.  Every other row is checked, a
+#      row added on the branch and not yet applied too, and a row whose new
+#      name develop brings in as another thing; without origin/develop only
+#      the branch's applied rows are skipped (git fetch updates it).
 #   2. Or carry the commits as patches: on the renamed develop,
-#        git format-patch -o /tmp/carry <base>..<branch>
+#        git -c diff.noprefix=false -c diff.mnemonicPrefix=false \
+#            format-patch -o /tmp/carry <base>..<branch>
 #        python3 beers/tools/standalone_split.py names --apply-to /tmp/carry/*.patch
 #        git am -3 /tmp/carry/*.patch
 #      apply-to rewrites the file paths of each patch and the lines of its
@@ -310,3 +333,27 @@ token	HPRESOLVE_CHECKED_CALL	PRESOLVER_CHECKED_CALL
 token	PRESOLVE_HIGHS_PRESOLVE_H_	BEERS_PRESOLVE_PRESOLVER_H_
 token	PRESOLVE_HIGHS_POSTSOLVE_STACK_H_	BEERS_PRESOLVE_POSTSOLVE_STACK_H_
 token	hpresolve_compl_time_global	presolver_compl_time_global
+# Files of the branch-and-bound classes of HiGHS origin named after the
+# concern of their members.
+file	beers/bnb/MipSolverMembers.cpp	beers/bnb/BranchAndBoundReport.cpp
+file	beers/bnb/DomainMembers.cpp	beers/bnb/VariableDomainComplementarity.cpp
+# Files of the solver object and of presolve named after the concern of
+# their members, and the header the source files of Presolver share.
+file	beers/lp_data/SolverBilevelMembers.cpp	beers/lp_data/HighsBilevel.cpp
+file	beers/lp_data/SolverSimplexMembers.cpp	beers/lp_data/HighsResolve.cpp
+file	beers/presolve/PresolveMembers.h	beers/presolve/PresolverInternal.h
+token	BEERS_PRESOLVE_PRESOLVE_MEMBERS_H_	BEERS_PRESOLVE_PRESOLVER_INTERNAL_H_
+# The domain change type of HiGHS origin, the companion type of
+# VariableDomain: a file Beers owns, with its name and include guard.
+fork	third_party/highs/highs/mip/HighsDomainChange.h	beers/bnb/DomainChange.h
+token	HighsDomainChange	DomainChange	strings
+token	HIGHS_DOMAIN_CHANGE_H_	BEERS_BNB_DOMAIN_CHANGE_H_
+# The options class of the solver (third_party/highs/VENDORED.md, "Names of
+# the classes of HiGHS origin").  The vendored block keeps the spelling
+# lp_data/HighsOptions.h, which reaches the class through the forwarding
+# header at that upstream path.
+file	beers/lp_data/HighsOptions.h	beers/lp_data/BeersOptions.h	outside=third_party/
+file	beers/lp_data/HighsOptions.cpp	beers/lp_data/BeersOptions.cpp
+token	HighsOptionsStruct	BeersOptionsStruct
+token	HighsOptions	BeersOptions	strings
+token	LP_DATA_HIGHS_OPTIONS_H_	BEERS_LP_DATA_BEERS_OPTIONS_H_

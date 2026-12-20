@@ -311,7 +311,7 @@ TEST_CASE("compl-branching-registry", "[compl_branching]") {
 }
 
 TEST_CASE("compl-branching-option-resolution", "[compl_branching]") {
-  HighsOptions options;
+  BeersOptions options;
   REQUIRE(options.bilevel_complementarity_branching_policy.empty());
   // empty selects max-product
   REQUIRE(complementarityBranchingPolicyName(options) == "max-product");
@@ -422,7 +422,7 @@ TEST_CASE("compl-branching-pseudocost-fallback", "[compl_branching]") {
 
   // A real pseudocost store with zero average pseudocost: still the product.
   HighsCallback callback(nullptr);
-  HighsOptions options;
+  BeersOptions options;
   HighsLp lp;
   lp.num_col_ = 8;
   lp.num_row_ = 0;
@@ -510,9 +510,7 @@ namespace {
 using namespace compl_test_models;
 
 // These cases exercise pair BRANCHING, so the solve must branch: node cuts
-// only, no root cuts (the cut defaults of the pair API before the cut
-// options became the bilevel driver's, root on and node off, which close
-// these small models at the root).
+// only, no root cuts (root cuts close these small models at the root).
 void branchWithNodeCuts(Highs& h) {
   REQUIRE(h.setOptionValue("bilevel_compl_root_cuts", false) ==
           HighsStatus::kOk);
@@ -1082,7 +1080,7 @@ TEST_CASE("compl-branching-point-registry", "[compl_branching]") {
   }
   // option resolution: empty is "auto"
   const std::string legacy = "auto";
-  HighsOptions options;
+  BeersOptions options;
   REQUIRE(options.bilevel_complementarity_branching_point.empty());
   bool unknown = true;
   REQUIRE(complementarityBranchingPointName(options, &unknown) == legacy);

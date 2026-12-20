@@ -3,20 +3,20 @@
 // conflict {l1, ..., lk} forbids all of its literals at once; it watches two
 // literals that are not yet active, and a bound change that activates a
 // watched literal queues the conflict so that it fixes the last open
-// literal's complement.  Before the fix, linkWatchedLiteral set the head of a
-// watch list only when that list was already non-empty, so every list stayed
-// empty and a stored conflict propagated only at the moment it was added.
+// literal's complement.  A linkWatchedLiteral that sets the head of a watch
+// list only when that list is already non-empty leaves every list empty,
+// and a stored conflict then propagates only at the moment it is added.
 //
 // Part 1: the conflict {x0 >= 1, x1 >= 1} is added while both literals are
 // open; raising x0's lower bound to 1 afterwards must fix x1 <= 0.  The
 // control adds {x0 >= 1, x2 >= 1} while x0 >= 1 is already active, which
-// propagates at addition on both versions.
+// propagates at addition either way.
 //
 // Part 2: the second watch of a conflict added with one open literal must be
 // an active literal.  With x0 >= 1, y >= 1 and y <= 2 on the stack, the
 // conflict {x0 >= 1, y >= 3} watches y >= 3 and must watch x0 >= 1 as its
-// second literal; before the fix it took the literal with the latest
-// position among all of them, here y >= 3 again (y's lower bound moved
+// second literal; taking the literal with the latest position among all
+// of them would pick y >= 3 again (y's lower bound moved
 // after x0's).  The conflict deduces nothing at addition (y <= 2 holds
 // already), so no bound change carries it as a reason and nothing re-queues
 // it on the backtrack, which would repair the watches; after a backtrack to
@@ -52,15 +52,15 @@ HighsLp model() {
   return lp;
 }
 
-HighsDomainChange atLeast(HighsInt col, double val) {
-  return HighsDomainChange{val, col, HighsBoundType::kLower};
+DomainChange atLeast(HighsInt col, double val) {
+  return DomainChange{val, col, HighsBoundType::kLower};
 }
 }  // namespace
 
 int main() {
   using beers_test::check;
   HighsCallback callback(nullptr);
-  HighsOptions options;
+  BeersOptions options;
   options.output_flag = false;
   HighsLp lp = model();
   HighsSolution solution;
@@ -77,7 +77,7 @@ int main() {
   VariableDomain local = mip.mipdata_->getDomain();
 
   // Part 1
-  const std::vector<HighsDomainChange> later = {atLeast(0, 1), atLeast(1, 1)};
+  const std::vector<DomainChange> later = {atLeast(0, 1), atLeast(1, 1)};
   pool.addConflictFromOtherPool(later.data(), HighsInt(later.size()));
   local.propagate();
   check(!local.infeasible() && local.col_upper_[1] == 1,
@@ -90,7 +90,7 @@ int main() {
   check(local.col_upper_[1] == 0,
         "the stored conflict {x0 >= 1, x1 >= 1} fixes x1 <= 0 once x0 >= 1");
 
-  const std::vector<HighsDomainChange> now = {atLeast(0, 1), atLeast(2, 1)};
+  const std::vector<DomainChange> now = {atLeast(0, 1), atLeast(2, 1)};
   pool.addConflictFromOtherPool(now.data(), HighsInt(now.size()));
   local.propagate();
   check(!local.infeasible() && local.col_upper_[2] == 0,
@@ -104,10 +104,10 @@ int main() {
         "the backtrack restores the global bounds");
   local.changeBound(atLeast(0, 1), VariableDomain::Reason::branching());
   local.changeBound(atLeast(3, 1), VariableDomain::Reason::branching());
-  local.changeBound(HighsDomainChange{2.0, 3, HighsBoundType::kUpper},
+  local.changeBound(DomainChange{2.0, 3, HighsBoundType::kUpper},
                     VariableDomain::Reason::branching());
   local.propagate();
-  const std::vector<HighsDomainChange> mixed = {atLeast(0, 1), atLeast(3, 3)};
+  const std::vector<DomainChange> mixed = {atLeast(0, 1), atLeast(3, 3)};
   pool.addConflictFromOtherPool(mixed.data(), HighsInt(mixed.size()));
   local.propagate();
   check(!local.infeasible() && local.col_upper_[3] == 2,

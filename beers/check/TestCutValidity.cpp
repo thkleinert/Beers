@@ -1,10 +1,10 @@
 // -----------------------------------------------------------------------------
 /// @file
-/// @brief  Cut-validity acceptance test (review backlog §8's top item).
+/// @brief  Cut-validity acceptance test.
 ///
 ///         Every separator in the fork claims its cuts hold at all
 ///         BILEVEL-FEASIBLE points (complementarity-feasible points of the
-///         KKT model) -- a claim no test exercised before this one.  The
+///         KKT model).  The
 ///         test constructs a set of provably bilevel-feasible points and
 ///         asserts that a full solver run, with the per-cut checker
 ///         (BEERS_COMPL_CUT_CHECK_SOL) armed on each point, generates at
@@ -156,9 +156,9 @@ namespace
     m.setOptionValue("output_flag", false);
     m.setOptionValue("time_limit", 60.0);
     // A run() error fails outright; anything short of a proven Optimal
-    // fails too.  (The old compound `run() != kOk && status != kOptimal`
-    // was vacuous: the second test subsumed it, and an errored run with a
-    // stale-Optimal status would have slipped through -- review finding.)
+    // fails too.  (A compound `run() != kOk && status != kOptimal` would be
+    // vacuous: the second test subsumes it, and an errored run with a
+    // stale-Optimal status would slip through.)
     if (m.run() == HighsStatus::kError) return false;
     if (m.getModelStatus() != HighsModelStatus::kOptimal) return false;
     sol = m.getSolution().col_value;
@@ -212,7 +212,7 @@ main(int argc, char** argv)
   // runs below, so the column spaces match).
   Problem problem(mps, aux);
   problem.model().build_model();   // registers the complementarity pairs too
-  problem.model().configure(/*threads=*/1, /*output=*/false, /*presolve=*/"off");
+  problem.model().configure(/*output=*/false, {{"threads", "1"}, {"presolve", "off"}});
 
   // Local copy with a guaranteed COLUMN-WISE matrix: activities() below
   // walks a_matrix_ column by column, and the built model may be row-wise.

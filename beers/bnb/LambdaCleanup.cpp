@@ -27,7 +27,7 @@
 #include "beers/bnb/VariableDomain.h"
 #include "beers/bnb/LambdaCleanupTrace.h"
 #include "beers/bnb/PairModelView.h"
-#include "beers/lp_data/HighsOptions.h"
+#include "beers/lp_data/BeersOptions.h"
 #include "util/HighsTimer.h"
 
 namespace beers {
@@ -1120,14 +1120,13 @@ LambdaCleanup::Result LambdaCleanup::run(
     std::vector<double>& w = worker.scratch->w;
     // Pairs the node solution does NOT violate (raw dual <= feastol, so
     // not branching candidates) weigh BEERS_LAMBDA_CLEANUP_NONCAND_W
-    // (default 1.1; 1 = the old uniform objective): the min-gap face is
+    // (default 1.1; 1 = a uniform objective): the min-gap face is
     // usually not a point, and with equal weights its residual gap could
     // sit on candidates or on satisfied pairs at no cost difference.  The
     // weight keeps the residual on candidates.  W > 1 is a trade: the
     // cleaned point may carry up to (W - 1) more total gap; at 1.1 that buys
-    // air04 / air05 / ic97 and costs pg5 a ~1.1x gap on every seed (owner
-    // decision 2026-11-10: 1.1 kept, pg5 the recorded cost;
-    // docs/lambda_cleanup.md).
+    // air04 / air05 / ic97 and costs pg5 a ~1.1x gap on every seed (1.1
+    // kept with pg5 as the recorded cost; docs/lambda_cleanup.md).
     const double noncand_w =
         beers::util::env_snapshot().lambda_cleanup_noncand_w;
     // Incremental weight pass (bitwise): with the incremental pair values,
@@ -1235,7 +1234,7 @@ LambdaCleanup::Result LambdaCleanup::run(
   // tolerance, so a feastol-relaxed cleaned point is no worse a witness.
   // Row widening is feastol * row.widen (feastol in ORIGINAL units, see
   // Row::widen).  `full_widen` instead widens every row by feastol in
-  // presolved units, as before issue #36, and also rewrites the constant
+  // presolved units, ignoring presolve's row scaling, and also rewrites the constant
   // rows; `all_rows` rewrites the constant rows at their own widening (to
   // restore them after a full-widen solve).  Only the per-call update
   // (neither flag) uses the skip-unchanged path; the re-check
@@ -1453,10 +1452,10 @@ LambdaCleanup::Result LambdaCleanup::run(
   bool probe_errored = false;
   // A prune must not rest on the narrowed widening (issue #36): rows scaled
   // by presolve are widened by far less than feastol in presolved units, so
-  // an LP that is infeasible only for lack of that slack proves nothing the
-  // pre-#36 system would not have refuted.  Before declaring a prune,
-  // re-solve with every row widened by feastol as before, and prune only if
-  // that is infeasible too.  The constant rows are restored afterwards.
+  // an LP that is infeasible only for lack of that slack proves nothing.
+  // Before declaring a prune, re-solve with every row widened by feastol in
+  // presolved units, and prune only if that is infeasible too.  The
+  // constant rows are restored afterwards.
   auto infeasibleAtFullWidening = [&]() {
     if (!has_narrowed_rows) return true;
     ++prune_rechecks_;
@@ -1493,7 +1492,7 @@ LambdaCleanup::Result LambdaCleanup::run(
       return Result::kInfeasiblePrune;
     }
     if (!rows_self_contained && st_real == LpStatus::kInfeasible) {
-      // Mixed rows (e.g. the now-default -R lin_sd row) carry node-valued
+      // Mixed rows (e.g. the rows of the root SD aggregation) carry node-valued
       // fixed entries, so infeasibility of the FULL system proves nothing
       // about the subtree.  But the pure-dual row subset alone still does:
       // dropping rows only weakens the system, so if the subsystem without

@@ -562,8 +562,8 @@ Result DualSimplex::solveFromBasisMin(const LpBasis& basis, const Request& reque
 // s250r10_0_100's dual selection LP (reduced: 129250 rows, 136737 columns,
 // 129135 of them single-entry, 116644 rows infeasible at slack): 112776
 // swaps, then 13055 dual iterations, 19 s, against 610891 iterations,
-// 873 s from the slack basis (the standard dual simplex: 121732, 67 s;
-// 2026-11-24).  false: costs, no swap, or no structural with a single entry.
+// 873 s from the slack basis (the standard dual simplex: 121732, 67 s).
+// false: costs, no swap, or no structural with a single entry.
 bool DualSimplex::singletonCrash(LpBasis& out) {
   const DualState& s = state_;
   for (int j = 0; j < n_; ++j)

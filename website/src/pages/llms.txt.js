@@ -24,7 +24,7 @@ export function GET() {
     "```",
     "",
     "Instances: an .mps or .mps.gz model plus an .aux file (BOBILib format, https://bobilib.org) naming the follower's rows,",
-    "columns and objective. Pass the path without the extension.",
+    "columns and objective. Pass the path without the extension. Numbers in these files, and in the model and solution files the solver writes, use a decimal point, whatever the program's locale (on Windows the files the solver writes follow the program's C locale).",
     "",
     "## Flags",
     "",
@@ -37,6 +37,7 @@ export function GET() {
     "## Options",
     "",
     "Set with `-o name=value`, `--options-file <path>` or `--preset <name>` (presets: `literature`).",
+    "A program sets them with `setOptionValue(name, value)` on `beers::core::Solver::Options` (C++; the class `BeersOptions`, header `beers/lp_data/BeersOptions.h`) or `beers_set_option` (C); a number given as text takes a decimal point whatever the program's locale; a refused setting fails the solve.",
     "Format: name (type, default; value under --preset literature if it differs): description.",
     "",
     ...options.map((o) => {

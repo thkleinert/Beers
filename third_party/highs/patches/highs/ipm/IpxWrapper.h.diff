@@ -21,7 +21,7 @@
  HighsStatus solveLpIpx(HighsLpSolverObject& solver_object);
  
 +// Adds the solve's work (ipxWork) to `ipx_work`.
- HighsStatus solveLpIpx(const HighsOptions& options, HighsTimer& timer,
+ HighsStatus solveLpIpx(const BeersOptions& options, HighsTimer& timer,
                         const HighsLp& lp, HighsBasis& highs_basis,
                         HighsSolution& highs_solution,
                         HighsModelStatus& model_status, HighsInfo& highs_info,
@@ -29,22 +29,22 @@
 -
 -HighsStatus solveLpHipo(HighsLpSolverObject& solver_object);
 -
--HighsStatus solveHipo(const HighsOptions& options, HighsTimer& timer,
+-HighsStatus solveHipo(const BeersOptions& options, HighsTimer& timer,
 -                      const HighsLp& lp, const HighsHessian& H,
 -                      HighsBasis& highs_basis, HighsSolution& highs_solution,
 -                      HighsModelStatus& model_status, HighsInfo& highs_info,
 -                      HighsCallback& callback);
 -
--HighsStatus reportHipoStatus(const HighsOptions& options,
+-HighsStatus reportHipoStatus(const BeersOptions& options,
 -                             const hipo::Int status, const hipo::Solver& hipo);
 -
--HighsStatus reportHipoCrossoverStatus(const HighsOptions& options,
+-HighsStatus reportHipoCrossoverStatus(const BeersOptions& options,
 -                                      const ipx::Int status, bool is_qp);
 -
--void reportHipoNoProgress(const HighsOptions& options,
+-void reportHipoNoProgress(const BeersOptions& options,
 -                          const hipo::Info& hipo_info);
 -
--void getHipoNonVertexSolution(const HighsOptions& options, const HighsLp& lp,
+-void getHipoNonVertexSolution(const BeersOptions& options, const HighsLp& lp,
 -                              const hipo::Int num_col, const hipo::Int num_row,
 -                              const std::vector<double>& rhs,
 -                              const std::vector<char>& constraint_type,

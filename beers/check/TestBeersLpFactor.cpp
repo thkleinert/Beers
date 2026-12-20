@@ -1,5 +1,5 @@
-// Unit tests of the Beers LP sparse basis factorization (milestone M1).
-// Spec: reports/N-sparse-nla-design.md section 8 (M1-a, M1-b, M1-c).
+// Unit tests of the Beers LP sparse basis factorization (BasisFactor;
+// beers_lp_design.md, sections 3-5).
 //
 //  random   LU vs a dense partial-pivoting reference on random sparse bases
 //           (sizes 1..600, densities 1-40%, planted singletons / dense tails
@@ -9,8 +9,8 @@
 //  update   64 exchanges with marks; truncation restores bitwise-identical
 //           solves; mark invalidation; old-epoch marks; row-index BTRAN vs
 //           dense-dot BTRAN.
-//  triggers refactor triggers of spec 5.4.
-//  deferred Addendum B row tags: non-deferred components stay exact.
+//  triggers refactor triggers (beers_lp_design.md, section 5).
+//  deferred deferred-row tags: non-deferred components stay exact.
 //  etarows  row-index BTRAN of the eta file (flat pool): random appends
 //           and truncations; a file whose generation counter wraps (row
 //           lists rebuilt) gives bitwise the results and work counts of
@@ -318,9 +318,9 @@ ResidualStats checkSolves(BasisFactor& f, const LpData& lp,
 // max(1, ||x||_inf) is reported with full precision and checked against
 // 1e-13 * max(1, kappa_est), kappa_est = ||B||_inf ||x||_inf / ||b||_inf, a
 // lower bound on cond_inf(B) from the solve itself: on well-conditioned
-// bases this is the old 1e-13 bound; it widens only where the basis is
-// demonstrably ill-conditioned.  (macOS ARM64 measured 1.08e-13 against the
-// old fixed 1e-13; x86-64 measures 8.9e-14 without and 5.8e-14 with FMA
+// bases this is 1e-13; it widens only where the basis is
+// demonstrably ill-conditioned.  (macOS ARM64 measured 1.08e-13, above a
+// fixed 1e-13; x86-64 measures 8.9e-14 without and 5.8e-14 with FMA
 // contraction (-mfma -ffp-contract=fast), every case above 4e-14 with
 // kappa_est >= 166: summation-order noise amplified by conditioning, not a
 // path defect.  BEERS_TEST_LP_PATH_DIAG=1 prints every case.)
@@ -1046,7 +1046,7 @@ void testTriggers() {
   std::printf("triggers: ok\n");
 }
 
-// ---- refactor cost rule (Addendum E) ----------------------------------------
+// ---- refactor cost rule (beers_lp_design.md, section 5) ---------------------
 
 // Eta with pivot value pv at position p and the given off-pivot entries
 // (position, value); not a true B^{-1} a_q, which the rule never needs.
@@ -1126,12 +1126,11 @@ void testEtaRows() {
   }
 }
 
-// The cost rule kappa (t S_t - P_t) >= R (Addendum E1; costDue): it ends
-// the epochs that the build gate and the relative extension run past the
-// update cap.  Sections 1-3 check the rule itself (costDue()) and its slot
-// arithmetic; section 4 the extension through refactorReason().  (Before
-// the PR #49 review fixes sections 1-3 ran under the removed cost policy,
-// where the rule drove every epoch.)
+// The cost rule kappa (t S_t - P_t) >= R (beers_lp_design.md, section 5;
+// costDue): it ends the epochs that the build gate and the relative
+// extension run past the update cap.  Sections 1-3 check the rule itself
+// (costDue()) and its slot arithmetic; section 4 the extension through
+// refactorReason().
 void testRefactorRule() {
   std::mt19937 rng(23);
   RandomBasis rb = makeRandom(200, 100, 0.05, Plant::kNone, rng);
@@ -1421,7 +1420,7 @@ void testDeferred() {
   std::printf("deferred: %d deferred rows, max deviation %.2e\n", numDeferred, worst);
 }
 
-// ---- scaling (Addendum C2) --------------------------------------------------
+// ---- scaling ----------------------------------------------------------------
 
 void testScaling() {
   std::mt19937 rng(29);
@@ -1518,7 +1517,7 @@ void testScaling() {
               sc.scalePasses(), before, after, worstF, worstB);
 }
 
-// ---- cold-restore exchange primitive (Addendum C1) ---------------------------
+// ---- cold-restore exchange primitive -----------------------------------------
 
 void testExchange() {
   std::mt19937 rng(31);
@@ -1580,7 +1579,7 @@ void testEligibleRows() {
   std::printf("eligible rows: ok\n");
 }
 
-// ---- compact etas (Addendum D: T1-T4) ---------------------------------------
+// ---- compact etas (beers_lp_design.md, section 5) ---------------------------
 
 double relDiff(const IndexedVector& a, const IndexedVector& b) {
   const double scale = std::max(1.0, std::max(normInf(a), normInf(b)));
@@ -1606,7 +1605,7 @@ struct CompactRun {
   }
 };
 
-// Compact vs full results and the transpose identity (T1, T3).
+// Compact vs full results and the transpose identity.
 void compareModes(BasisFactor& f, BasisFactor& c, const LpData& lp, std::mt19937& rng,
                   CompactRun& run) {
   const int m = lp.numRow(), n = lp.numCol();
@@ -1646,7 +1645,7 @@ void compareModes(BasisFactor& f, BasisFactor& c, const LpData& lp, std::mt19937
     check(indexCovers(y2), "compact BTRAN index covers result");
     run.diffB = std::max(run.diffB, relDiff(y1, y2));
   }
-  // T3: random dense b (by row) and u (by position).
+  // Transpose identity: random dense b (by row) and u (by position).
   std::vector<double> bb(static_cast<size_t>(m)), uu(static_cast<size_t>(m));
   for (auto& x : bb) x = uni(rng);
   for (auto& x : uu) x = uni(rng);
@@ -1693,8 +1692,9 @@ bool chooseExchange(BasisFactor& c, int n, int m, const std::vector<int32_t>& he
   return false;
 }
 
-// T1 + T2 + T3 on one basis: full and compact factors through the same
-// exchange sequence mixing the four kinds; marks and bitwise restores.
+// Results, marks and the transpose identity on one basis: full and compact
+// factors through the same exchange sequence mixing the four kinds; marks
+// and bitwise restores.
 CompactRun runCompactSequence(const LpData& lp, std::vector<int32_t> head, int maxUpdates,
                               SolvePath path, std::mt19937& rng, const std::string& label,
                               double resTol) {
@@ -1757,7 +1757,7 @@ CompactRun runCompactSequence(const LpData& lp, std::vector<int32_t> head, int m
     snaps.push_back(snapshot(c, m, rhsSet));
     heads.push_back(head);
   }
-  // T2: an old epoch kept alive by a mark (pointer swap back, header
+  // An old epoch kept alive by a mark (pointer swap back, header
   // rebuilt by replay).
   const int t = run.updates;
   {
@@ -1809,7 +1809,8 @@ CompactRun runCompactSequence(const LpData& lp, std::vector<int32_t> head, int m
   return run;
 }
 
-// T4: deferred rows activated without refactor in a compact epoch.
+// Deferred rows activated without refactor in a compact epoch (the checks
+// tagged "T4").
 void testCompactActivation() {
   std::mt19937 rng(41);
   RandomBasis rb = makeRandom(150, 60, 0.05, Plant::kNone, rng);
@@ -2033,9 +2034,9 @@ void testCompact() {
   testMixedEpochs();
 }
 
-// ---- Forrest-Tomlin epochs (Addendum F6) -------------------------------------
+// ---- Forrest-Tomlin epochs (beers_lp_design.md, section 5) ------------------
 
-// F6-1/2/3 on one basis: full-eta reference and an FT factor through the
+// On one basis: a full-eta reference and an FT factor through the
 // same exchange sequence of the four kinds; residuals vs the explicit B_t,
 // FT vs full, transpose identity; marks, bitwise truncation, stale marks,
 // mixed FT / compact / full epochs with pointer swaps.
@@ -2104,7 +2105,7 @@ CompactRun runFtSequence(const LpData& lp, std::vector<int32_t> head, int maxUpd
   }
   const int t = run.updates;
   {
-    // F6-3: FT epoch, refactor, a compact epoch with updates, then the FT
+    // FT epoch, refactor, a compact epoch with updates, then the FT
     // epoch's mark by pointer swap (bitwise); also over a full epoch.
     FactorMark old = c.mark();
     std::vector<int32_t> h0 = heads[0];
@@ -2133,7 +2134,7 @@ CompactRun runFtSequence(const LpData& lp, std::vector<int32_t> head, int maxUpd
           label + ": ft restore over a full epoch is bitwise identical");
     c.setFtMode(FtMode::kOn);
   }
-  // F6-2: truncation to random marks is bitwise identical.
+  // Truncation to random marks is bitwise identical.
   for (int rep = 0; rep < 8 && t > 0; ++rep) {
     const int s = int(rng() % unsigned(t + 1));
     if (s > c.numUpdates()) continue;
@@ -2165,7 +2166,7 @@ CompactRun runFtSequence(const LpData& lp, std::vector<int32_t> head, int maxUpd
   return run;
 }
 
-// F6-4: adversarial updates.  Tiny pivots, and triggers forced by
+// Adversarial updates.  Tiny pivots, and triggers forced by
 // tolerances, must lead to a refused update or a refactor request; solves
 // of every accepted state stay accurate.
 void testFtStability() {
@@ -2269,7 +2270,7 @@ void testFtStability() {
   }
 }
 
-// F5: kAuto selection follows the thresholds (forced extremes) and is
+// The kAuto selection follows the thresholds (forced extremes) and is
 // deterministic.
 void testFtAuto() {
   for (int mode = 0; mode < 2; ++mode) {

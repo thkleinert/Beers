@@ -40,7 +40,7 @@ HighsLp model(bool pair) {
 void propagateOnce(bool pair) {
   using beers_test::check;
   HighsCallback callback(nullptr);
-  HighsOptions options;
+  BeersOptions options;
   options.output_flag = false;
   HighsLp lp = model(pair);
   HighsSolution solution;

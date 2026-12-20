@@ -21,7 +21,7 @@ class HighsLpSolverObject {
   HighsLpSolverObject(HighsLp& lp, HighsBasis& basis, HighsSolution& solution,
                       HighsInfo& highs_info, HEkk& ekk_instance,
                       BeersSimplexSolver& simplex, HighsCallback& callback,
-                      HighsOptions& options, HighsTimer& timer)
+                      BeersOptions& options, HighsTimer& timer)
       : lp_(lp),
         basis_(basis),
         solution_(solution),
@@ -42,7 +42,7 @@ class HighsLpSolverObject {
   // The object's simplex solver: every simplex solve goes through it
   BeersSimplexSolver& simplex_;
   HighsCallback& callback_;
-  HighsOptions& options_;
+  BeersOptions& options_;
   HighsTimer& timer_;
   HighsProfiling* profiling_ = nullptr;
   HighsModelStatus model_status_ = HighsModelStatus::kNotset;

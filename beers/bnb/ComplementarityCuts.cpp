@@ -95,6 +95,7 @@
 #include <cstdlib>
 #include <atomic>
 #include <fstream>
+#include <locale>
 #include <mutex>
 #include <utility>
 #include <vector>
@@ -162,7 +163,7 @@ static constexpr double kTiltFraction = 0.5;
 // and without it (the tableau work is shared) and keeps the better-scored
 // variant.
 static constexpr double kTiltLambdaFraction = 0.5;
-// Best-of-three tilt selection (since 2026-07-31): build the untilted
+// Best-of-three tilt selection: build the untilted
 // variant alongside the alpha-tilted one and keep the best score -- this
 // only ever keeps the better of two candidate cuts, so it cannot lose
 // ground.  (rationale + measurements: docs/intersection_cuts.md)
@@ -176,8 +177,7 @@ static constexpr HighsInt kCandidateMult = 1;
 // Shifted-apex globalization of node cuts (see file header), the option
 // bilevel_node_cut_globalization: the globally valid variant is pooled only
 // for candidates the node-cut selection accepts (keeps the pool aligned with
-// the most-violated-pair targeting; see kCandidateMult).  Pooling the variant
-// of every built candidate was a second mode, deleted.
+// the most-violated-pair targeting; see kCandidateMult).
 // Pooling gate: the global variant is pooled only when its efficacy
 // score at the deriving vertex is at least this fraction of the node
 // build's -- a far-shifted (weak) global cut only churns the tree.
@@ -199,7 +199,7 @@ static constexpr HighsInt kGlobalizeMinAttempts = 50;
 // cutoff-driven redcost tightening flips l bounds from inf to finite on
 // incumbent improvements -- so the cuts are emitted from the separator whenever a
 // violated pair has both bounds, and re-emitted when a bound improves.
-// Anchor-side choice for the shifted-apex cone (since 2026-07-31): when a
+// Anchor-side choice for the shifted-apex cone: when a
 // nonbasic entity has finite global bounds on BOTH sides, either bound is an
 // equally valid anchor (the ray simply points the other way), so choose the
 // side that MINIMIZES |value - bound| and keeps the apex where the LP
@@ -211,10 +211,10 @@ static constexpr HighsInt kGlobalizeMinAttempts = 50;
 // ---------------------------------------------------------------------------
 // Add-time efficacy floor on the NODE cut path.
 //
-// The node path had NO strength threshold: buildCut only rejects a cut that
-// is not violated at all (viol <= feastol), and the score
+// Without it the node path has NO strength threshold: buildCut only rejects
+// a cut that is not violated at all (viol <= feastol), and the score
 //   viol / (support * ||a||)
-// was used purely to ORDER candidates and to run the parallelism filter.
+// only ORDERS candidates and runs the parallelism filter.
 // The cut POOL, which node cuts deliberately bypass (they are derived on the
 // node-local domain and must not be globalised), does carry such a filter:
 //   minScore = minScoreFactor * bestObservedScore          (HighsCutPool.cpp)
@@ -247,6 +247,7 @@ static const std::vector<double>& debugCheckSolution() {
     if (const char* p =
             beers::util::beers_env_value("BEERS_COMPL_CUT_CHECK_SOL")) {
       std::ifstream in(p);
+      in.imbue(std::locale::classic());
       double v;
       while (in >> v) s.push_back(v);
       std::fprintf(stderr, "[compl-cut-check] loaded %zu values from %s\n",
@@ -287,7 +288,7 @@ struct ViolatedPair {
   HighsInt col_l;         // column index of the dual (λ) side
   double s_bound_val;     // the reference bound the residual is measured
                           // from: the pair's own model bound for column
-                          // pairs (0 for historic pairs), the row bound on
+                          // pairs (0 for lower-side pairs at bound 0), the row bound on
                           // the pair's side for row pairs
   // A NONBASIC side has no basis row; its expression over the nonbasics
   // is its own unit vector (the column IS a nonbasic coordinate), so the
@@ -320,7 +321,7 @@ struct ApexShift {
 
 }  // namespace
 
-// Per-call context: everything the extracted phases of separateLpSolution
+// Per-call context: everything the phases of separateLpSolution
 // share.  The references are bound once per call; the vectors are per-call
 // state produced by one phase and consumed by later ones.
 struct ComplementarityCuts::SepCtx {
@@ -561,11 +562,11 @@ ComplementarityCuts::cutBreakdown() const {
 void ComplementarityCuts::emitBoundProductCuts(SepCtx& ctx) {
   SeparationDiagnostics& diag = *ctx.mip.separation_diagnostics_;
   GlobalizeStats& gstats = diag.globalize;
-  // Root BPC is measurably causally inert: rootnobpc-300 vs rootcuts-300
-  // put a bound-product line in 115 of 434 logs (~16k cuts) with sgeo
+  // Root BPC is measurably causally inert: a 434-instance A/B (root BPC off
+  // vs on) put a bound-product line in 115 of 434 logs (~16k cuts) with sgeo
   // 0.9991, zero status changes -- pure work for no effect.  Skipped at
-  // the root since 2026-09-09 (the -C root default flip was certified with
-  // bound-product cuts off); node-level BPC behavior is unchanged.
+  // the root (the -C root default was certified with root bound-product
+  // cuts off); node-level BPC behavior is unaffected.
   if (ctx.atRoot) return;
   const BranchAndBound& mip = ctx.mip;
   const bool bpc_on = mip.options_mip_->bilevel_bound_product_cuts;
@@ -624,7 +625,7 @@ void ComplementarityCuts::emitBoundProductCuts(SepCtx& ctx) {
         // ... written out per side:
         //   lower (s_sign +1): r = x - bv  ->  x/s_ub + l/l_ub <= 1 + bv/s_ub
         //   upper (s_sign -1): r = bv - x  -> -x/s_ub + l/l_ub <= 1 - bv/s_ub
-        // (bv == 0, lower side reproduces the historic cut exactly.)
+        // (bv == 0, lower side gives x/s_ub + l/l_ub <= 1 exactly.)
         // The rhs is 1 + coef * bv with the coefficient the cut carries,
         // exact and rounded up once (the cut reads a'x <= rhs).  The
         // reciprocals 1/s_ub and 1/l_ub are rounded down: r/s_ub + l/l_ub
@@ -902,7 +903,7 @@ void ComplementarityCuts::buildGlobalizationTables(SepCtx& ctx) {
   }
 }
 
-// Build one cut for a given tilt configuration (see tiltFraction): with
+// Build one cut for a given tilt configuration (see kTiltFraction): with
 // finite s̄ the λ constraint becomes λ + α(s - s̄) > 0, with finite λ̄
 // the s constraint becomes s + β(λ - λ̄) > 0; v_s / v_l are the
 // constraint margins at the vertex.  The expensive per-pair tableau data
@@ -1483,7 +1484,7 @@ void ComplementarityCuts::collectViolatedPairs(SepCtx& ctx) {
     // existing >= -row s_sign machinery expresses (ys = s_sign * tableau).
     // The residual's valid upper bound comes from the column's model
     // bounds: bound_val - col_lower for upper side, col_upper - bound_val
-    // for lower side (col_upper for the historic bound_val == 0 pairs).
+    // for lower side (col_upper for the bound_val == 0 pairs).
     const double s_val = complPairResidual(pair.at_upper, pair.bound_val,
                                            sol.col_value[col_s]);
     const double l_val = sol.col_value[col_l];
@@ -1521,8 +1522,8 @@ void ComplementarityCuts::collectViolatedPairs(SepCtx& ctx) {
       if (row < 0 || row >= numRow || col_l < 0 || col_l >= numCol) continue;
       // Residual from the pair's stored side/reference bound.  A row pinned
       // active by branching has its activity forced to that bound, so res ~ 0
-      // and the pair drops out below -- the same verdict the old
-      // bound-structure reading gave by classifying it an equality.
+      // and the pair drops out below -- the same verdict a bound-structure
+      // reading gives by classifying it an equality.
       const double act = sol.row_value[row];
       const double s_sign = rpair.at_upper ? 1.0 : -1.0;
       const double res =
@@ -1588,8 +1589,8 @@ void ComplementarityCuts::selectNodeCuts(SepCtx& ctx,
   }
   // Accepted cuts are kept SPARSE; one reusable dense scatter of the
   // CANDIDATE serves every parallelism dot product.  Each dot sums the
-  // same nonzero products in the same ascending-index order as the old
-  // dense-accepted form (indices absent from either cut contribute an
+  // same nonzero products in the same ascending-index order as a dense
+  // dot product would (indices absent from either cut contribute an
   // exact 0), so the dot results are identical.
   std::vector<std::vector<HighsInt>> accepted_inds;
   std::vector<std::vector<double>> accepted_vals;
@@ -1830,7 +1831,7 @@ bool ComplementarityCuts::buildGlobalApexVariant(SepCtx& ctx, size_t vi,
 // is not pooled.  A budget of dense entries (1 or 2 x the model rows'
 // entries, 4-9 dense cuts on interKP) kept most of the node increase, so the
 // rule admits none.  Measured on the 137 of 326 espresso+lungo instances
-// where it fires (-t 60, 2026-10): solved counts unchanged, shifted geomean
+// where it fires (-t 60): solved counts unchanged, shifted geomean
 // 0.92 and 0.91 with the two node-LP solvers; interKP-500-100-{2-2,4-2,3-1}
 // 0.19-0.43.  Scope: root cuts only.  The globally valid companions of node
 // cuts (poolGlobalCut) are built only off the root (`globalize` requires
@@ -1864,7 +1865,7 @@ void ComplementarityCuts::buildCutCandidates(
 #endif
 
   // Reusable dense buffers (persistent members; assign() gives them the
-  // same size and zero contents the old per-call construction did, while
+  // size and zero contents a per-call construction would, while
   // keeping the heap capacity across calls).
   tableau_row_s_.assign(numCol, 0.0);
   tableau_row_l_.assign(numCol, 0.0);
@@ -1922,7 +1923,7 @@ void ComplementarityCuts::buildCutCandidates(
     }
 
     // Build one cut for a given tilt configuration: thin binding of the
-    // extracted buildCutForPair (see its definition above, including the
+    // buildCutForPair (see its definition above, including the
     // tilt semantics and the rayStep soundness contract) to this pair's
     // s_sign and the per-call context.
     auto buildCut = [&](double alpha, double beta, double v_s, double v_l,
@@ -1938,7 +1939,7 @@ void ComplementarityCuts::buildCutCandidates(
     // global variant is pooled.
 
     // Tilt configurations.  The α (s̄-side) tilt is applied per the far-bound
-    // guard.  The β (λ̄-side) tilt always sacrifices tiltLambdaFraction of
+    // guard.  The β (λ̄-side) tilt always sacrifices kTiltLambdaFraction of
     // the s margin while a far bound buys little slope, so instead of a
     // fixed policy the cut is built with and without it and the deeper
     // (better-scored) variant wins -- the tableau work above is shared, only
@@ -2029,8 +2030,8 @@ void ComplementarityCuts::buildCutCandidates(
       // entry vanilla HiGHS provides for externally generated cuts (its other
       // caller is HighsPathSeparator).  That buys the coefficient cleanup,
       // the 10*feastol violation check, tightenCoefficients and duplicate
-      // rejection that every upstream separator passes through and this one
-      // previously skipped by calling cutpool.addCut directly.
+      // rejection that every upstream separator passes through and a direct
+      // cutpool.addCut call would skip.
       //
       // finalizeAndAddCut works in the a'x <= rhs form, so negate the kGe
       // intersection cut -- exactly the transform addCut applied internally.
@@ -2049,7 +2050,7 @@ void ComplementarityCuts::buildCutCandidates(
       // construction: an unmodified cut cannot be weakened.
       // propagate = true: the pooled cut takes part in CutpoolPropagation, so
       // it tightens bounds as well as cutting -- deliberate, and the reason
-      // this sink does not simply mirror the old direct addCut call.
+      // this sink is not a plain addCut call.
       // extractCliques = false: these are continuous cuts over KKT variables
       // (slacks and multipliers), so there is no clique structure to find and
       // the extraction is pure cost.  Every cut sink in this fork passes
@@ -2070,7 +2071,7 @@ void ComplementarityCuts::buildCutCandidates(
       cand.norm = win.norm;
       cand.score = win.score;
       if (have_gcut) {
-        // Relative-score gate (see globalizeMinRelScore): a far-shifted
+        // Relative-score gate (see kGlobalizeMinRelScore): a far-shifted
         // apex leaves a weak global cut -- keep it out of the pool.
         if (gcut.score >= kGlobalizeMinRelScore * win.score) {
           cand.ginds = std::move(gcut.inds);
@@ -2118,12 +2119,11 @@ void ComplementarityCuts::separateLpSolution(
 
   // Root-vs-node via the explicit root-eval window, NOT num_nodes == 0:
   // num_nodes is only flushed after a plunge completes, so it reads 0 for
-  // every node of the FIRST plunge.  Those calls previously took the root
-  // branch, and the root branch POOLS the winning locally-derived cone
-  // (rays anchored on the node-LOCAL domain, including complementarity
-  // branching pins made during the plunge) into the GLOBAL cutpool -- an
-  // invalid globalization whenever local != global.  (The same fix was
-  // applied to the SD projected-cut separator before it was deleted.)
+  // every node of the FIRST plunge.  On those calls the root branch would
+  // POOL the winning locally-derived cone (rays anchored on the node-LOCAL
+  // domain, including complementarity branching pins made during the
+  // plunge) into the GLOBAL cutpool -- an invalid globalization whenever
+  // local != global.
   const bool atRoot = mip.mipdata_->root_eval_active_;
   if (atRoot &&
       !beers::util::compl_root_cuts_lane(*mip.options_mip_))
@@ -2189,7 +2189,7 @@ void ComplementarityCuts::separateLpSolution(
       (HighsInt)gdom.row_upper_.size() >= numModelRow ? gdom.row_upper_
                                                       : mip.model_->row_upper_;
 
-  // Per-call context shared with the extracted phases (see SepCtx).
+  // Per-call context shared with the phases (see SepCtx).
   SepCtx ctx{lpRelaxation, cutpool,   mip,      sol,       model_lp,
              A,            numCol,    numRow,   numModelRow,
              feastol,      gdom,      growLower, growUpper,
@@ -2257,10 +2257,8 @@ void ComplementarityCuts::separateLpSolution(
   // saturates this cap at ~85 cuts a call and spends 271s over 26 rounds,
   // while lotsize emits ~9 a call and needs 83 rounds), so a round cap
   // cannot separate the two but a volume cap might.
-  // 30 since 2026-09-09 (was 100, the historical hard-coded value): the
-  // cap-30 arm matched cap-100 on solved and cut the per-round volume cost
-  // (rootcap30-300 vs rootcuts-300), and 30 is the value the -C root
-  // DEFAULT was certified with (boundstall2-rootcap30-300).
+  // 30: the cap-30 arm matched cap-100 on solved and cut the per-round
+  // volume cost, and 30 is the value the -C root DEFAULT was certified with.
   constexpr HighsInt kRootCutLimit = 30;
   const HighsInt effective_limit =
       (atRoot && beers::util::compl_root_cuts_lane(*mip.options_mip_))

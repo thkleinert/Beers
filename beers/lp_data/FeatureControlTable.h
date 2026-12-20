@@ -2,7 +2,7 @@
 /// @file
 /// @brief  The table of the feature controls (beers/util/feature_controls.h),
 ///         one row per control, and the functions derived from it: the
-///         option records of the solver options (HighsOptions::initRecords),
+///         option records of the solver options (BeersOptions::initRecords),
 ///         the values and defaults as option strings and the check of a
 ///         closed control's values (defined in FeatureControlTable.cpp).
 ///
@@ -73,7 +73,7 @@ namespace beers {
   const FeatureControl* find_feature_control(const std::string& name);
 
   /// Pushes one option record per control onto `records`, bound to the
-  /// fields of `fields` (HighsOptions::initRecords).
+  /// fields of `fields` (BeersOptions::initRecords).
   void register_feature_control_records(std::vector<OptionRecord*>& records,
                                         util::FeatureControlFields& fields);
 

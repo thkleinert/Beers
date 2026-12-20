@@ -74,9 +74,10 @@ beers_test(NAME beers_unit_conflict_validity COMMAND beers-test-conflict-validit
 # querying the remaining variables (issue #86) and keeps the remaining
 # variables in sorted order instead of re-sorting them.  On random clique
 # tables: equal to the same greedy rule written with queries only, a valid
-# partition, equal to a kept copy of the routine before #86 where weights
-# are distinct and close to its partition count where they tie.  Also
-# checks the time-limit stop of #85 directly: a limit that has run out
+# partition, equal to a reference routine without the index (re-sorting
+# after each partition) where weights are distinct and close to its
+# partition count where they tie.  Also checks the routine's time-limit
+# stop (issue #85) directly: a limit that has run out
 # before or during the partition gives the trivial partition, no limit
 # the full one.
 beers_test_executable(beers-test-clique-partition TestCliquePartition.cpp)
@@ -96,18 +97,19 @@ beers_test_executable(beers-test-cut-domain-validity TestCutDomainValidity.cpp
 beers_test(NAME beers_unit_cut_domain_validity COMMAND beers-test-cut-domain-validity)
 # Upstream's large-int-bounds model (minimum 9, integer bounds up to
 # 4.41e18) with both simplex solvers and four seeds.  Recomputed row and
-# cut activities rounded each coefficient-times-bound product to double;
-# the error survived bound tightening and propagation pruned the optimum
-# (Optimal 1499 or 2903 before the fix).
+# cut activities that round each coefficient-times-bound product to double
+# carry an error through bound tightening, and propagation prunes the
+# optimum (Optimal 1499 or 2903).
 beers_test_executable(beers-test-large-int-bounds TestLargeIntBounds.cpp
   DEFINITIONS
     BEERS_LARGE_INT_BOUNDS_LP="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances/large-int-bounds.lp")
 beers_test(NAME beers_unit_large_int_bounds COMMAND beers-test-large-int-bounds
   TIMEOUT 600)
 # The same with presolve off (issue #233): a cut that complements a column
-# at a bound of about 1.06e10 lost up to 9.5e-7 of its right-hand side to
-# double rounding between the bound substitution and its reversal and cut
-# off the optimum (Optimal 16 or 12 before the fix).
+# at a bound of about 1.06e10 loses up to 9.5e-7 of its right-hand side to
+# double rounding between the bound substitution and its reversal unless
+# the side is kept in double-double, and then cuts off the optimum
+# (Optimal 16 or 12).
 beers_test(NAME beers_unit_large_int_bounds_presolve_off
   COMMAND beers-test-large-int-bounds off
   TIMEOUT 600)
@@ -157,11 +159,12 @@ beers_test(NAME beers_unit_dependent_equations_deadline
 # presolve() alone and asserts that the presolved model keeps every
 # column the interrupted row would have fixed (its results are dropped)
 # and lost some that finished rows fixed.  No reduction comes before the
-# enumeration, and with a count of 0 finaliseProbing stopped after its
-# first column before issue #153, so none arrived.  The models are
-# smaller in a Debug build, where a step costs a row's length more.
-# Unchecked (check disabled, or main's library), the tests run 46 s or
-# more and 27-66 s on an i7-11700K in either build, over 5x their bounds.
+# enumeration, so finaliseProbing applies the fixings at a reduction count
+# of 0, where a clock read could stop it after its first column (issue
+# #153); after a time-limit stop it applies everything without one.  The
+# models are smaller in a Debug build, where a step costs a row's length
+# more.  Unchecked (check disabled), the tests run 46 s or more and 27-66 s
+# on an i7-11700K in either build, over 5x their bounds.
 beers_test_executable(beers-test-presolve-time-limit TestPresolveTimeLimit.cpp)
 beers_test(NAME beers_unit_presolve_time_limit_columns
            COMMAND beers-test-presolve-time-limit columns

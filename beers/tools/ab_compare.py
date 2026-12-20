@@ -83,7 +83,7 @@ def run(binary, stem, time_limit, extra):
     # no-verdict bucket -- the harness would report a segfaulting build as
     # nothing to see.
     #
-    # The exit status now CARRIES the outcome (beers/app/run_steps.h:
+    # The exit status CARRIES the outcome (beers/app/run_steps.h:
     # 0 optimal, 2 infeasible, 3 time limit, 4 numeric or other solve error,
     # 7 memory limit, 8 node, solution or iteration limit, 9 objective target
     # reached, 10 unbounded relaxation, 11 unbounded), so a bare `!= 0` would relabel every legitimate

@@ -8,7 +8,12 @@
 // Forked from HiGHS 1.15.1 highs/mip/HighsMipWorker.cpp; modified for Beers.
 #include "beers/bnb/TreeWorker.h"
 
+#include <algorithm>
+#include <memory>
+#include <utility>
+
 #include "beers/node/node_relaxation_registry.h"
+#include "beers/util/det_effort.hpp"
 #include "beers/bnb/BranchAndBoundData.h"
 #include "mip/MipTimer.h"
 
@@ -72,7 +77,7 @@ bool TreeWorker::addIncumbent(const std::vector<double>& sol, double solobj,
   // infeasible if it was the first point.  The serial test runs on the
   // presolved vector with feastol and fails closed on unevaluable pairs; the
   // postsolved-space check in transformNewIntegerFeasibleSolution is not the
-  // same test (review 2026-09-22 S1b; its fix gated only the shared atomics).
+  // same test.
   // Candidate one-opt (BranchAndBoundData::candidateOneOpt): the moved
   // point lowers this worker's limits, and only the point as given is
   // buffered.  The serial acceptance at the sync rebuilds the same moved
@@ -255,4 +260,31 @@ void TreeWorker::resetHeurStats() {
   heur_stats.numSuccessObservations = 0;
   heur_stats.infeasObservations = 0;
   heur_stats.numInfeasObservations = 0;
+}
+
+void TreeWorker::resetSearch(SearchOrigin origin) {
+  const beers::NodeRelaxationSetup setup{*this, lp_, mipdata_.numRestarts};
+  std::unique_ptr<beers::NodeRelaxation> relaxation =
+      origin == SearchOrigin::kSameRoot
+          ? search_ptr_->relaxation().clone(setup)
+          : beers::createNodeRelaxation(setup);
+  search_ptr_.reset();
+  search_ptr_ =
+      std::unique_ptr<NodeSearch>(new NodeSearch(*this, getPseudocost()));
+  search_ptr_->setRelaxation(std::move(relaxation));
+}
+
+int64_t TreeWorker::heurCallIterationLimit(int64_t limit,
+                                               double nnz) const {
+  if (!(heur_call_tick_cap < kHighsInf)) return limit;
+  return std::min(limit, beers::util::mip_iteration_limit(
+                             std::max(0.0, heur_call_tick_cap), nnz));
+}
+
+void TreeWorker::bookHeurCallSubMip(double joint_lp_ticks,
+                                        double lp_iterations, double nnz) {
+  const double work =
+      beers::util::mip_solve_work(joint_lp_ticks, lp_iterations, nnz);
+  heur_call_work += work;
+  if (heur_call_tick_cap < kHighsInf) heur_call_tick_cap -= work;
 }

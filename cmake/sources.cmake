@@ -151,9 +151,9 @@ set(highs_sources
     ../beers/lp_data/EnvironmentCheck.cpp
     ../beers/lp_data/FeatureControlTable.cpp
     ../beers/lp_data/RetiredEnvironment.cpp
-    ../beers/lp_data/SolverBilevelMembers.cpp
+    ../beers/lp_data/HighsBilevel.cpp
     ../beers/lp_data/SolverLogSink.cpp
-    ../beers/lp_data/SolverSimplexMembers.cpp
+    ../beers/lp_data/HighsResolve.cpp
     ../third_party/highs/highs/lp_data/HighsCallback.cpp
     ../third_party/highs/highs/lp_data/HighsDebug.cpp
     ../third_party/highs/highs/lp_data/HighsInfo.cpp
@@ -162,7 +162,7 @@ set(highs_sources
     ../third_party/highs/highs/lp_data/HighsLp.cpp
     ../third_party/highs/highs/lp_data/HighsLpUtils.cpp
     ../third_party/highs/highs/lp_data/HighsModelUtils.cpp
-    ../beers/lp_data/HighsOptions.cpp
+    ../beers/lp_data/BeersOptions.cpp
     ../third_party/highs/highs/lp_data/HighsRunData.cpp
     ../beers/lp_data/HighsSimplex.cpp
     ../third_party/highs/highs/lp_data/HighsSolution.cpp
@@ -219,9 +219,9 @@ set(highs_sources
     ../third_party/highs/highs/mip/HighsCutPool.cpp
     ../beers/bnb/CutSafety.cpp
     ../beers/bnb/DebugSolution.cpp
-    ../beers/bnb/DebugSolMembers.cpp
     ../beers/bnb/VariableDomain.cpp
-    ../beers/bnb/DomainMembers.cpp
+    ../beers/bnb/VariableDomainComplementarity.cpp
+    ../beers/bnb/VariableDomainRows.cpp
     ../third_party/highs/highs/mip/HighsDynamicRowMatrix.cpp
     ../third_party/highs/highs/mip/HighsFeasibilityJump.cpp
     ../third_party/highs/highs/mip/HighsGFkSolve.cpp
@@ -229,10 +229,9 @@ set(highs_sources
     ../third_party/highs/highs/mip/HighsLpAggregator.cpp
     ../beers/bnb/LpRelaxation.cpp
     ../beers/bnb/LpRelaxationFace.cpp
-    ../beers/bnb/LpRelaxationMembers.cpp
     ../beers/bnb/LpRelaxationRootRace.cpp
     ../beers/bnb/BranchAndBound.cpp
-    ../beers/bnb/MipSolverMembers.cpp
+    ../beers/bnb/BranchAndBoundReport.cpp
     ../beers/bnb/BranchAndBoundData.cpp
     ../beers/bnb/BranchAndBoundDataCertify.cpp
     ../beers/bnb/BranchAndBoundDataExternal.cpp
@@ -249,12 +248,10 @@ set(highs_sources
     ../beers/bnb/BranchAndBoundDataTreeSnapshot.cpp
     ../beers/bnb/BranchAndBoundDataWork.cpp
     ../beers/bnb/TreeWorker.cpp
-    ../beers/bnb/MipWorkerMembers.cpp
     ../beers/bnb/TreeSearchDriver.cpp
     ../beers/bnb/AsyncTreeSearch.cpp
     ../third_party/highs/highs/mip/HighsModkSeparator.cpp
     ../beers/bnb/NodeQueue.cpp
-    ../beers/bnb/NodeQueueMembers.cpp
     ../third_party/highs/highs/mip/HighsObjectiveFunction.cpp
     ../third_party/highs/highs/mip/HighsPathSeparator.cpp
     ../third_party/highs/highs/mip/HighsPrimalHeuristics.cpp
@@ -262,9 +259,7 @@ set(highs_sources
     ../third_party/highs/highs/mip/HighsPseudocost.cpp
     ../third_party/highs/highs/mip/HighsRedcostFixing.cpp
     ../beers/bnb/NodeSearch.cpp
-    ../beers/bnb/SearchMembers.cpp
     ../beers/bnb/CutSeparation.cpp
-    ../beers/bnb/SeparationMembers.cpp
     ../beers/bnb/SeparationDiagnostics.cpp
     ../third_party/highs/highs/mip/HighsSeparator.cpp
     ../third_party/highs/highs/mip/HighsTableauSeparator.cpp
@@ -335,7 +330,6 @@ set(highs_sources
     ../beers/presolve/PostsolveAffineMap.cpp
     ../third_party/highs/highs/presolve/HighsSymmetry.cpp
     ../beers/presolve/Presolver.cpp
-    ../beers/presolve/PresolveMembers.cpp
     ../beers/presolve/PresolveComplTighten.cpp
     ../beers/presolve/PresolveComplRelease.cpp
     ../beers/presolve/PresolveComplProbing.cpp
@@ -360,6 +354,7 @@ set(highs_sources
     ../third_party/highs/highs/simplex/HSimplexNlaFreeze.cpp
     ../third_party/highs/highs/simplex/HSimplexNlaProductForm.cpp
     ../third_party/highs/highs/simplex/HSimplexReport.cpp
+    ../third_party/highs/highs/util/ClassicLocale.cpp
     ../third_party/highs/highs/util/HFactor.cpp
     ../third_party/highs/highs/util/HFactorDebug.cpp
     ../third_party/highs/highs/util/HFactorUtils.cpp
@@ -407,7 +402,7 @@ set(highs_headers
     ../third_party/highs/highs/lp_data/HighsLpSolverObject.h
     ../third_party/highs/highs/lp_data/HighsLpUtils.h
     ../third_party/highs/highs/lp_data/HighsModelUtils.h
-    ../beers/lp_data/HighsOptions.h
+    ../beers/lp_data/BeersOptions.h
     ../third_party/highs/highs/lp_data/HighsOptions.h
     ../third_party/highs/highs/lp_data/HighsRunData.h
     ../beers/lp_data/HighsSimplex.h
@@ -464,7 +459,7 @@ set(highs_headers
     ../beers/bnb/CutSense.h
     ../beers/bnb/DebugSolution.h
     ../beers/bnb/VariableDomain.h
-    ../third_party/highs/highs/mip/HighsDomainChange.h
+    ../beers/bnb/DomainChange.h
     ../third_party/highs/highs/mip/HighsDynamicRowMatrix.h
     ../third_party/highs/highs/mip/HighsGFkSolve.h
     ../third_party/highs/highs/mip/HighsImplications.h
@@ -570,7 +565,6 @@ set(highs_headers
     ../beers/core/user_heuristic_call.h
     ../beers/core/user_heuristic_host.h
     ../beers/core/lambda_bound_oracle.hpp
-    ../beers/core/options.hpp
     ../beers/core/status_codes.hpp
     ../beers/data/aux_file_parser.h
     ../beers/data/aux_lp.h
@@ -615,7 +609,7 @@ set(highs_headers
     ../beers/presolve/Presolver.h
     ../beers/presolve/ComplementarityPresolveCounts.h
     ../beers/presolve/ComplPresolveState.h
-    ../beers/presolve/PresolveMembers.h
+    ../beers/presolve/PresolverInternal.h
     ../third_party/highs/highs/presolve/HPresolveAnalysis.h
     ../third_party/highs/highs/presolve/PresolveComponent.h
     ../third_party/highs/highs/simplex/HApp.h
@@ -631,6 +625,7 @@ set(highs_headers
     ../third_party/highs/highs/simplex/HSimplexReport.h
     ../third_party/highs/highs/simplex/SimplexConst.h
     ../third_party/highs/highs/simplex/SimplexStruct.h
+    ../third_party/highs/highs/util/ClassicLocale.h
     ../third_party/highs/highs/util/HFactor.h
     ../third_party/highs/highs/util/HFactorConst.h
     ../third_party/highs/highs/util/HFactorDebug.h
@@ -683,7 +678,6 @@ set(highs_headers
 set(beers_public_headers
     ../beers/c_api/beers_c_api.h
     ../beers/core/solver.h
-    ../beers/core/options.hpp
     ../beers/core/status_codes.hpp
     ../beers/core/bilevel_heuristic.h
     ../beers/core/kkt_reformulation.h
@@ -713,7 +707,7 @@ set(beers_support_headers
     ../beers/lp_data/BeersSimplexSolver.h
     ../beers/lp_data/Highs.h
     ../beers/lp_data/HighsLp.h
-    ../beers/lp_data/HighsOptions.h
+    ../beers/lp_data/BeersOptions.h
     ../beers/lp_data/HighsSimplex.h
     ../beers/lp_iface/BeersHighsConversions.h
     ../beers/lp_iface/BeersObjectLp.h
@@ -723,6 +717,7 @@ set(beers_support_headers
     ../beers/bnb/CutSense.h
     ../beers/bnb/DebugSolution.h
     ../beers/bnb/VariableDomain.h
+    ../beers/bnb/DomainChange.h
     ../beers/bnb/LpRelaxation.h
     ../beers/bnb/BranchAndBound.h
     ../beers/bnb/BranchAndBoundData.h

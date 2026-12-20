@@ -3,10 +3,10 @@
 // finds each pivot's neighbours through an index of the pivot's cliques when
 // that is cheaper than querying every remaining variable (issue #86), and it
 // keeps the variables not yet in a partition in the sorted order instead of
-// re-sorting them after each partition, which was quadratic on chains of
-// small cliques.  Without the re-sort, ties in the weight keep the order of
-// the first sort; the routine it replaced re-sorted them with an unstable
-// sort, so its partition differs where weights tie.
+// re-sorting them after each partition (a re-sort is quadratic on chains of
+// small cliques).  Without the re-sort, ties in the weight keep the order of
+// the first sort; a routine that re-sorts with an unstable sort gives a
+// different partition where weights tie.
 //
 // This test checks the routine on random clique tables built twice or three
 // times with the same operations, against two references:
@@ -14,8 +14,8 @@
 //   (no index): order, partition starts and the neighbourhood query counter
 //   (it feeds the separation and probing budgets) must all be equal on every
 //   table;
-// - referencePartition below, a copy of the routine before #86 (queries and
-//   re-sorts): on tables whose weights are distinct the two must be equal
+// - referencePartition below, the routine without the index and with the
+//   re-sorts: on tables whose weights are distinct the two must be equal
 //   (the re-sort then restores the same order); on tables with ties the
 //   partition count must stay within kMaxCountShift of it.
 // Every partition is also checked directly: the variables are a permutation
@@ -31,7 +31,7 @@
 // are distinct.  Sparse tables make the index answer most pivots, dense ones
 // the queries.
 //
-// The second part guards the time-limit check of #85: with a mipsolver whose
+// The second part guards the routine's time-limit check (issue #85): with a mipsolver whose
 // time limit has run out, the partition is the trivial one (every variable
 // on its own), while the same table without a mipsolver or with no limit
 // gives a nontrivial one (the control); a limit that runs out after the
@@ -54,7 +54,7 @@
 namespace {
 using CliqueVar = HighsCliqueTable::CliqueVar;
 
-// The objective partition before #86: every pivot queries every variable
+// The objective partition without the index: every pivot queries every variable
 // left in its range, and the variables left after a partition are re-sorted.
 void referencePartition(HighsCliqueTable& table,
                         const std::vector<double>& objective,
@@ -329,12 +329,12 @@ std::string checkValid(const HighsCliqueTable& table,
   return "";
 }
 
-// On tables with ties the partition count may differ from the routine before
-// #86 by at most kMaxCountShift of it plus one on each table, and by at most
+// On tables with ties the partition count may differ from the reference
+// routine by at most kMaxCountShift of it plus one on each table, and by at most
 // kMaxTotalShift of the total over all of them.  Ties are broken in another
 // order, which moves the count either way: on the tables below by up to
-// 20.4% on one small dense table (56 partitions before, 60 now) and by 7 of
-// 69783 partitions in total.
+// 20.4% on one small dense table (56 partitions in the reference, 60 here)
+// and by 7 of 69783 partitions in total.
 const double kMaxCountShift = 0.25;
 const double kMaxTotalShift = 0.01;
 
@@ -401,8 +401,8 @@ CaseResult compareCase(const Case& c, HighsUInt seed) {
 }
 // Two literals that share exactly one clique whose id has the same top 16
 // hash bits as the id of another clique of one of them, so that
-// HighsHashTree::find_common missed the shared id before the fix of upstream
-// HiGHS PR #3327 (issue #118).  Every other id is a triple on fresh columns.
+// HighsHashTree::find_common without the fix of upstream HiGHS PR #3327
+// misses the shared id (issue #118).  Every other id is a triple on fresh columns.
 // Checks that the query finds the shared id and that the partition of the
 // two literals equals the reference routine's.
 void checkHashChunkCollision() {
@@ -480,7 +480,7 @@ void checkHashChunkCollision() {
 // reads when the partition starts.
 HighsInt chainPartitions(HighsInt n, BranchAndBound* mipsolver,
                          std::vector<HighsInt>& partitionStart,
-                         HighsOptions* options = nullptr, double limit = 0.0,
+                         BeersOptions* options = nullptr, double limit = 0.0,
                          double* seconds = nullptr) {
   HighsCliqueTable table(n);
   for (HighsInt j = 0; j + 2 < n; ++j) {
@@ -529,12 +529,12 @@ void checkTimeLimit() {
               int(free), int(n));
   check(free < n, "control: the chain has a nontrivial partition");
 
-  HighsOptions noLimit;
+  BeersOptions noLimit;
   BranchAndBound noLimitSolver(callback, noLimit, lp, solution);
   check(chainPartitions(n, &noLimitSolver, start) == free,
         "control: without a time limit the mipsolver changes nothing");
 
-  HighsOptions expired;
+  BeersOptions expired;
   expired.time_limit = 0.0;
   BranchAndBound expiredSolver(callback, expired, lp, solution);
   const HighsInt atLimit = chainPartitions(n, &expiredSolver, start);
@@ -548,7 +548,7 @@ void checkTimeLimit() {
   // and must take several times kLimitSeconds.
   const HighsInt longN = 2000000;
   const double kLimitSeconds = 0.01;
-  HighsOptions running;
+  BeersOptions running;
   BranchAndBound runningSolver(callback, running, lp, solution);
   runningSolver.timer_.start();
   double seconds = 0.0;
@@ -571,7 +571,7 @@ void checkTimeLimit() {
   // columns lie between the members in the sorted order, so the variables
   // must be rearranged to give back those of the input.
   const HighsInt cliqueN = 16000;
-  auto oneClique = [&](BranchAndBound* solver, HighsOptions* options,
+  auto oneClique = [&](BranchAndBound* solver, BeersOptions* options,
                        double limit, double& seconds) {
     HighsCliqueTable table(cliqueN);
     std::vector<CliqueVar> clique, clqVars;
@@ -628,12 +628,12 @@ int main() {
       {1000, 1500, 2, 1.0, 0.4, 0.8},
       // almost no cliques
       {500, 20, 5, 0.5, 0.0, 1.0},
-      // more than 34k clique ids: HighsHashTree::find_common missed some
-      // common ids there before the fix of upstream PR #3327 (issue #118)
+      // more than 34k clique ids: HighsHashTree::find_common without the
+      // fix of upstream PR #3327 misses some common ids there (issue #118)
       {4000, 40000, 6, 0.3, 0.1, 1.0, 3, 300},
       {6000, 70000, 5, 0.3, 0.0, 1.0, 2, 500},
       {3000, 90000, 4, 0.2, 0.0, 1.0, 2, 200},
-      // distinct weights: equal to the routine before #86
+      // distinct weights: equal to the reference routine
       {2000, 1500, 3, 0.6, 0.2, 0.7, 6, 0, true},
       {800, 600, 12, 0.4, 0.3, 0.5, 6, 0, true},
       {300, 200, 60, 0.1, 0.2, 0.9, 6, 0, true},

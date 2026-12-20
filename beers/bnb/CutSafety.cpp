@@ -18,8 +18,8 @@ bool safeDropTinyCoefficients(HighsInt& len, HighsInt* inds, double* vals,
                                    const VariableDomain& globaldom,
                                    double min_coeff_value) {
   // Drop coefficients that are too small to be numerically reliable, safely
-  // compensating the right hand side over the global bounds. This mirrors the
-  // logic in HighsCutGeneration::postprocessCut (from which it was extracted).
+  // compensating the right hand side over the global bounds.
+  // HighsCutGeneration::postprocessCut calls this for its own cleanup.
   for (HighsInt i = len - 1; i >= 0; --i) {
     if (vals[i] == 0.0) continue;
     if (std::abs(vals[i]) <= min_coeff_value) {

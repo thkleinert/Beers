@@ -13,9 +13,11 @@
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
+#include <locale>
 
 #include "io/FilereaderMps.h"
 #include "lp_data/HighsLpUtils.h"
+#include "util/ClassicLocale.h"
 #include "beers/bnb/VariableDomain.h"
 #include "beers/bnb/LpRelaxation.h"
 #include "beers/bnb/BranchAndBound.h"
@@ -107,6 +109,7 @@ void DebugSolution::activate() {
         if (line.find("# Columns") != std::string::npos) {
           incolsection = true;
           std::istringstream header(line.substr(line.find("# Columns") + 9));
+          header.imbue(std::locale::classic());
           have_header_count = static_cast<bool>(header >> header_num_col);
           continue;
         }
@@ -116,6 +119,7 @@ void DebugSolution::activate() {
         if (!incolsection) continue;
 
         std::istringstream linestream(line);
+        linestream.imbue(std::locale::classic());
         // Reset per line: a blank line leaves `varname` holding the PREVIOUS
         // line's name, which would be counted (and matched) twice.
         varname.clear();
@@ -202,10 +206,10 @@ void DebugSolution::activate() {
       // prevent: the facility would then run against something that is not a
       // solution, and every exclusion of it -- by a correct cut or a correct
       // prune -- would be reported as a soundness abort.  Checking only the
-      // complementarity term made the guard a PROXY for feasibility rather
-      // than a test of it; measured reachable with the repo's own
+      // complementarity term would make the guard a PROXY for feasibility
+      // rather than a test of it; measured reachable with the repo's own
       // check/instances/flugpl_integer.sol, which is infeasible for
-      // flugpl.mps (7 row violations) and used to activate.
+      // flugpl.mps (7 row violations) and passes a complementarity-only check.
       const double dbg_tol = mipsolver->options_mip_->mip_feasibility_tolerance;
       const char* dbg_worst = nullptr;
       double dbg_worst_val = 0.0;
@@ -243,6 +247,7 @@ void DebugSolution::activate() {
       model.lp_.row_names_.clear();
       model.lp_.col_lower_ = mipsolver->mipdata_->getDomain().col_lower_;
       model.lp_.col_upper_ = mipsolver->mipdata_->getDomain().col_upper_;
+      const ClassicNumericLocale classic_numbers;
       FilereaderMps().writeModelToFile(*mipsolver->options_mip_,
                                        "debug_mip.mps", model);
     }
@@ -277,7 +282,7 @@ void DebugSolution::shrink(const std::vector<HighsInt>& newColIndex) {
 }
 
 void DebugSolution::registerDomain(const VariableDomain& domain) {
-  conflictingBounds.emplace(&domain, std::multiset<HighsDomainChange>());
+  conflictingBounds.emplace(&domain, std::multiset<DomainChange>());
 
   if (!debugSolActive) return;
 
@@ -291,7 +296,7 @@ void DebugSolution::registerDomain(const VariableDomain& domain) {
   // The fork's domains also carry ROW bounds, which a row-active
   // complementarity pin tightens.  A domain registered with a row bound that
   // already excludes the debug solution is exactly as wrong as one with a
-  // column bound that does, and used to go unchecked.
+  // column bound that does, so it is checked too.
   ensureRowActivities();
   const HighsInt num_row =
       std::min((HighsInt)debugSolRowActivity.size(),
@@ -313,7 +318,7 @@ void DebugSolution::newIncumbentFound() {
 }
 
 void DebugSolution::boundChangeAdded(const VariableDomain& domain,
-                                     const HighsDomainChange& domchg,
+                                     const DomainChange& domchg,
                                      bool branching) {
   if (!debugSolActive) return;
 
@@ -322,10 +327,11 @@ void DebugSolution::boundChangeAdded(const VariableDomain& domain,
   // Row-bound changes (row-active complementarity branchings) carry a ROW
   // index in domchg.column, so they are judged against the debug solution's
   // ACTIVITY on that row rather than against a column value.  Tracking them
-  // here is what lets the hasRowChangeOnStack() amnesties below and in
-  // nodePruned go away: those turned "we cannot evaluate this change" into
-  // "no change anywhere in this subtree can be wrong", which switched the
-  // instrument off for most of the tree on any model with row pairs.
+  // here is what keeps this check and nodePruned free of an early return on
+  // hasRowChangeOnStack(): such a return turns "we cannot evaluate this
+  // change" into "no change anywhere in this subtree can be wrong", which
+  // switches the instrument off for most of the tree on any model with row
+  // pairs.
   double refval;
   if (domchg.isRow) {
     // Genuinely inevaluable (dimensions out of step, or a row index past the
@@ -377,13 +383,13 @@ void DebugSolution::boundChangeAdded(const VariableDomain& domain,
 }
 
 void DebugSolution::boundChangeRemoved(const VariableDomain& domain,
-                                       const HighsDomainChange& domchg) {
+                                       const DomainChange& domchg) {
   if (!debugSolActive) return;
 
   if (conflictingBounds.count(&domain) == 0) return;
 
-  // Row changes are tracked now (see boundChangeAdded), so they must also be
-  // untracked on backtrack -- HighsDomainChange::operator< orders on isRow
+  // Row changes are tracked (see boundChangeAdded), so they must also be
+  // untracked on backtrack -- DomainChange::operator< orders on isRow
   // first, so a row entry can never be confused with a column entry that
   // happens to share its index.
   auto i = conflictingBounds[&domain].find(domchg);
@@ -454,10 +460,9 @@ void DebugSolution::nodePruned(const VariableDomain& localdomain) {
   if (conflictingBounds.count(&localdomain) == 0) return;
 
   // Row-active complementarity branchings ARE registered in conflictingBounds
-  // now (see boundChangeAdded), so an empty set is once again real evidence
-  // that this node still contained the debug solution and was pruned anyway.
-  // The former hasRowChangeOnStack() early return made this check vacuous for
-  // every node below the first row branch.
+  // (see boundChangeAdded), so an empty set is real evidence that this node
+  // still contained the debug solution and was pruned anyway, also below the
+  // first row branch.
   assert(!conflictingBounds[&localdomain].empty());
 }
 
@@ -491,7 +496,7 @@ void DebugSolution::checkVlb(HighsInt col, HighsInt vlbcol, double vlbcoef,
 
 void DebugSolution::checkConflictReasonFrontier(
     const std::set<VariableDomain::ConflictSet::LocalDomChg>& reasonSideFrontier,
-    const std::vector<HighsDomainChange>& domchgstack) const {
+    const std::vector<DomainChange>& domchgstack) const {
   if (!debugSolActive) return;
 
   HighsInt numActiveBoundChgs = 0;
@@ -519,7 +524,7 @@ void DebugSolution::checkConflictReconvergenceFrontier(
     const std::set<VariableDomain::ConflictSet::LocalDomChg>&
         reconvergenceFrontier,
     const VariableDomain::ConflictSet::LocalDomChg& reconvDomchg,
-    const std::vector<HighsDomainChange>& domchgstack) const {
+    const std::vector<DomainChange>& domchgstack) const {
   if (!debugSolActive) return;
 
   HighsInt numActiveBoundChgs = 0;
@@ -553,6 +558,122 @@ void DebugSolution::checkConflictReconvergenceFrontier(
   }
 
   assert(numActiveBoundChgs <= (HighsInt)reconvergenceFrontier.size());
+}
+
+void DebugSolution::ensureRowActivities() {
+  const HighsLp& lp = *mipsolver->model_;
+  if ((HighsInt)debugSolution.size() != lp.num_col_) {
+    // Solution and model are out of step (mid-presolve, or before the
+    // reduced-space remap in runSetup).  Refuse to evaluate rather than
+    // read the wrong columns.
+    debugSolRowActivity.clear();
+    return;
+  }
+  if ((HighsInt)debugSolRowActivity.size() == lp.num_row_) return;
+
+  HighsSolution dbgSol;
+  dbgSol.dual_valid = false;
+  dbgSol.value_valid = true;
+  dbgSol.col_value = debugSolution;
+  calculateRowValuesQuad(lp, dbgSol);
+  debugSolRowActivity = std::move(dbgSol.row_value);
+}
+
+bool DebugSolution::rowActivity(HighsInt row, double& activity) {
+  ensureRowActivities();
+  if (row < 0 || row >= (HighsInt)debugSolRowActivity.size()) return false;
+  activity = debugSolRowActivity[row];
+  return true;
+}
+
+// MEASURED COVERAGE BOUNDARY -- do not assume this check is stronger than it
+// is.  It catches ENTRY-level corruption (an entry relaxed, or pointed at a
+// column it does not belong to), verified by deliberately widening stored
+// entries to +-inf after the frontier check has already passed: the assert
+// fires.  It does NOT catch TOLERANCE-level corruption, because the +-feastol
+// comparison slack below exactly cancels the -+feastol weakening it is
+// inspecting: an entry stored exactly at 0 counts as satisfied iff x <=
+// feastol, and the weakened form at -feastol iff x <= 0, so the two differ
+// only for x in (0, feastol] and reference solutions do not land there.
+// Measured on a fork feature that varied precisely that weakening: the stored
+// clauses changed while the margin histogram over 534 live checks was
+// byte-identical.
+//
+// Validated non-vacuous and false-positive-free: it provably
+// fires on widened entries, and over stock non-pair MIPs solved through the
+// library it stays silent (flugpl alone: 771 live checks).
+void DebugSolution::checkStoredConflict(const DomainChange* entries,
+                                        HighsInt len,
+                                        HighsInt numUnweakenedLeading) const {
+  // len == 0 is NOT skipped.  An empty clause is the most dangerous thing the
+  // pool can hold: propagateConflict scans an empty entry range, leaves
+  // numInactive at 0, and takes `case 0:` -- which sets domain->infeasible_
+  // unconditionally, pruning everything.  It also excludes the reference
+  // solution by construction, so `numSatisfied < len` firing on it is right.
+  //
+  // It is UNREACHABLE from the current call sites, and the reason is worth
+  // recording so nobody "simplifies" this back: the `currDepth == lastDepth`
+  // tail call in ConflictSet::conflictAnalysis does have a preceding
+  // checkConflictReasonFrontier on the same reasonSideFrontier, and that set
+  // is provably unmutated in between (resolveDepth returns -1 before touching
+  // the frontier, and mutates only after ++numResolved, which forces
+  // numConflicts > 0 and so breaks the currDepth == lastDepth condition).  An
+  // empty frontier would therefore already have tripped that earlier assert.
+  // The guard here is `len < 0` rather than `len <= 0` so that a NEW call site
+  // without a frontier check is caught rather than silently waved through.
+  if (!debugSolActive || len < 0) return;
+
+  const double feastol = mipsolver->mipdata_->feastol;
+  HighsInt numSatisfied = 0;
+  for (HighsInt i = 0; i < len; ++i) {
+    // Entries we cannot evaluate must NOT be counted as satisfied.  The
+    // assert fires when EVERY entry is satisfied, so inflating numSatisfied
+    // pushes it toward a spurious abort; skipping without counting is the
+    // conservative direction, and it matches checkConflictReasonFrontier.
+    // A row-typed entry carries a ROW index in .column and is not comparable
+    // against the column-indexed debug solution.
+    //
+    // BOTH skips are UNREACHABLE, and were re-checked because
+    // "skipping makes numSatisfied < len unfalsifiable, so the check silently
+    // passes" is a fair reading that would otherwise get acted on:
+    //   * isRow -- statically impossible at both (only) call sites.
+    //     HighsConflictPool::addConflictCut returns before writing anything
+    //     when conflictHasRowEntry(reasonSideFrontier), and
+    //     addReconvergenceCut when that OR reconvergenceDomchg.isRow; the
+    //     entries written are exactly those frontier members, and entry 0 of
+    //     a reconvergence clause is flip(head), whose 3-member aggregate init
+    //     leaves isRow false.  Measured: isRow == 0 over 444 live checks
+    //     (flugpl 266, bell5 144, dcmulti 28, lseu 4, gt2 1, egout 1).
+    //   * col range -- 0 out of those same 444 live checks, with
+    //     debugSolution.size() == numCol() at every one of them.
+    // Turning either into an assert would put an assert on a path no call
+    // site can reach.  The bilevel binary reaches this function ZERO times in
+    // both -r lp-lp and -r mip-lp (conflict analysis bails out on pair
+    // models), so stock MIPs through `highs` are the whole live population.
+    if (entries[i].isRow) continue;
+    const HighsInt col = entries[i].column;
+    if (col < 0 || col >= (HighsInt)debugSolution.size()) continue;
+
+    // The pool weakens continuous entries by -+feastol, so the comparison
+    // takes a matching +-feastol of slack.  The leading entries of a
+    // reconvergence cut are the flipped head, written BEFORE that loop and
+    // therefore never weakened -- flip() already moved them by feastol
+    // itself.  Giving those slack too would cancel the flip and make a
+    // reference solution sitting exactly at the bound count as satisfied,
+    // which is the dominant geometry here (slack and lambda columns rest at
+    // 0).  checkConflictReconvergenceFrontier evaluates that same head with
+    // no slack; match it.
+    const double slack = i < numUnweakenedLeading ? 0.0 : feastol;
+    if (entries[i].boundtype == HighsBoundType::kLower) {
+      if (debugSolution[col] >= entries[i].boundval - slack) ++numSatisfied;
+    } else {
+      if (debugSolution[col] <= entries[i].boundval + slack) ++numSatisfied;
+    }
+  }
+
+  // Every entry satisfied means the reference solution lies inside the region
+  // the clause declares infeasible.
+  assert(numSatisfied < len);
 }
 
 #endif

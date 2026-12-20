@@ -8,9 +8,9 @@
 /**@file beers/bnb/CutSafety.h
  * @brief Shared numerical-hygiene helpers for cut coefficient lists.
  *
- * Extracted from HighsCutGeneration::postprocessCut so that both the native
- * cut generator and the bilevel fork's injected-cut paths (seeded cuts, SD
- * projected cuts, ...) apply exactly the same tiny-coefficient cleanup.
+ * HighsCutGeneration::postprocessCut and the bilevel fork's injected-cut
+ * paths (seeded cuts, the SD root rows, ...) share these, so the native cut
+ * generator and the fork apply exactly the same tiny-coefficient cleanup.
  */
 
 #ifndef BEERS_BNB_CUT_SAFETY_H_
@@ -50,8 +50,8 @@ bool safeDropTinyCoefficients(HighsInt& len, HighsInt* inds, double* vals,
                                    double min_coeff_value);
 
 /// Drop-tiny-coefficient-with-rhs-compensation policy shared by the bilevel
-/// separators (complementarity intersection cuts, SD projected cuts,
-/// McCormick cuts), which all hand-copied it before.  Walks the sparse cut
+/// cut paths (complementarity intersection cuts, the SD root rows).  Walks
+/// the sparse cut
 /// (inds, vals, rhs) FORWARD in the caller's order, so the floating-point
 /// sequence of rhs compensations is exactly the caller's, and compacts the
 /// survivors in place preserving order.

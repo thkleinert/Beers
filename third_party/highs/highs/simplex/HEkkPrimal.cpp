@@ -23,7 +23,7 @@ HighsStatus HEkkPrimal::solve(const bool pass_force_phase2) {
   if (ekk_instance_.isUnconstrainedLp())
     return ekk_instance_.returnFromSolve(HighsStatus::kError);
 
-  HighsOptions& options = *ekk_instance_.options_;
+  BeersOptions& options = *ekk_instance_.options_;
   HighsSimplexInfo& info = ekk_instance_.info_;
   HighsSimplexStatus& status = ekk_instance_.status_;
 
@@ -484,7 +484,7 @@ void HEkkPrimal::solvePhase1() {
 }
 
 void HEkkPrimal::solvePhase2() {
-  HighsOptions& options = *ekk_instance_.options_;
+  BeersOptions& options = *ekk_instance_.options_;
   HighsSimplexStatus& status = ekk_instance_.status_;
   HighsModelStatus& model_status = ekk_instance_.model_status_;
   // When starting a new phase the (updated) primal objective function

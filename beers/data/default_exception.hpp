@@ -32,7 +32,7 @@ namespace beers
      *         Derives from std::exception ON PURPOSE, so defensive
      *         `catch (const std::exception&)` guards actually match; the
      *         concrete type still matches first, so this is additive.
-     *         (bug history: docs/internal/misc.md)
+     *         (details: docs/internal/misc.md, "DefaultException must derive")
      */
     class DefaultException : public std::exception
     {

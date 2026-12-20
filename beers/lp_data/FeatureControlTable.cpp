@@ -11,7 +11,7 @@
 #include <algorithm>
 
 #include "beers/node/node_relaxation_registry.h"
-#include "beers/lp_data/HighsOptions.h"
+#include "beers/lp_data/BeersOptions.h"
 
 namespace beers
 {

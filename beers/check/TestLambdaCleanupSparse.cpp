@@ -48,7 +48,7 @@ int main() {
         "initialize the auxiliary scheduler");
   owner.initializeSingleThreadedProfiling(&profiling);
   HighsCallback callback(nullptr);
-  HighsOptions options;
+  BeersOptions options;
   options.output_flag = false;
   options.threads = 1;
   HighsLp lp = model();

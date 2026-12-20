@@ -23,7 +23,6 @@ int main(int argc, char** argv) {
   beers::lp::setTimers(beers::lp::envOn("BEERS_LP_TIMERS", true));
   (void)argc;
   (void)argv;
-  // From the PR #49 review fixes (review item S9):
   // BEERS_TEST_LP_VERIFY_CROSSCHECK=1 re-runs every answering incremental
   // verification as a full pass (beers::lp::setVerifyCrossCheck) and fails on an
   // incremental accept the full pass rejects, or when no comparison ran.

@@ -390,7 +390,7 @@ parse_arguments(int argc, char** argv, RunSettings& run)
         case 'V':
           // Shorthand for the option, appended in place: a later
           // -o bilevel_verbose=off wins.
-          highs_options.emplace_back("bilevel_verbose", "on");
+          highs_options.emplace_back("bilevel_verbose", "on", /*dedicated=*/true);
           break;
         case 'C':
           set_cut_mode(optarg);

@@ -19,9 +19,10 @@
 ///                                 rhs (laminarity leg; refusal is
 ///                                 conservative and pinned; optimum 1).
 ///
-///         Each variant produced a wrong proven-"Optimal" or a false
-///         "Infeasible" before the guards.  Positive twin:
-///         TestSdBruteForce.cpp.  (review history: docs/sd_capacity_bound.md)
+///         Without the guards each variant gives a wrong proven-"Optimal"
+///         or a false "Infeasible".  Positive twin:
+///         TestSdBruteForce.cpp.  (details: docs/sd_capacity_bound.md,
+///         "TestSdCertRefusal variants")
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------

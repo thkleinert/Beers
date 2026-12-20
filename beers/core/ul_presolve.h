@@ -4,7 +4,7 @@
 ///
 ///         Model-level presolve of the leader block BEFORE the KKT
 ///         reformulation, symmetric to ll_presolve (beers/core/
-///         ll_presolve.hpp) but on the leader side. Reductions are applied by
+///         ll_presolve.h) but on the leader side. Reductions are applied by
 ///         bound PINNING in data_.primal_vars only -- InstanceData is never
 ///         shrunk structurally, so every downstream index formula stays valid
 ///         and no bilevel postsolve is needed.
@@ -15,7 +15,7 @@
 ///         has no inner optimization to exploit, so every other leader-side
 ///         reduction is a single-level one and belongs to Presolver on the KKT
 ///         model -- including the dominated-column fixing of leader columns
-///         decoupled from the follower, which used to live here and is now
+///         decoupled from the follower, which is
 ///         Presolver::complDualFixExempt (bilevel_presolve_compl_dual_fixing).
 ///
 /// @author  Thomas Kleinert

@@ -125,7 +125,7 @@ make_lp_from(const Highs& source, const HighsLp& model, BeersLpWorkClock work)
       // hands its simplex solver controls to the block's solver object):
       // the LP takes the engine's routes, and every solve of it carries
       // aux_lp_hints.
-      const HighsOptions& options = source.getOptions();
+      const BeersOptions& options = source.getOptions();
       const bool routed = work == BeersLpWorkClock::kBlock &&
                           ::beers::util::beers_lp_selected(options) &&
                           options.bilevel_node_lp_padm_blocks;
@@ -297,8 +297,7 @@ aux_lp_exit_code(const BeersObjectLp& lp, const LpSolveResult& result,
         case LpStatus::kObjectiveCutoff:        return MIPSolverExitCode::USER_OBJ_LIMIT;
         case LpStatus::kIterationLimit:         return MIPSolverExitCode::ITERATION_LIMIT;
         case LpStatus::kTimeLimit:              return MIPSolverExitCode::TIME_LIMIT;
-        // the old tick clamp's kInterrupt mapped to TIME_LIMIT too: a budget
-        // stop in work units instead of wall seconds
+        // a budget stop in work units instead of wall seconds
         case LpStatus::kWorkLimit:              return MIPSolverExitCode::TIME_LIMIT;
         case LpStatus::kInterrupted:            return MIPSolverExitCode::TIME_LIMIT;
         case LpStatus::kUnknown:                return MIPSolverExitCode::SUBOPTIMAL;

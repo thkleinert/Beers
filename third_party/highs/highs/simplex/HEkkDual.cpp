@@ -34,7 +34,7 @@ HighsStatus HEkkDual::solve(const bool pass_force_phase2) {
   if (ekk_instance_.isUnconstrainedLp())
     return ekk_instance_.returnFromSolve(HighsStatus::kError);
 
-  HighsOptions& options = *ekk_instance_.options_;
+  BeersOptions& options = *ekk_instance_.options_;
   HighsSimplexInfo& info = ekk_instance_.info_;
   HighsSimplexStatus& status = ekk_instance_.status_;
   HighsModelStatus& model_status = ekk_instance_.model_status_;
@@ -1466,7 +1466,7 @@ void HEkkDual::chooseColumn(HVector* row_ep) {
   //
   // If reinversion is needed then skip this method
   if (rebuild_reason) return;
-  HighsOptions* options = ekk_instance_.options_;
+  BeersOptions* options = ekk_instance_.options_;
   HighsLp& lp = ekk_instance_.lp_;
 
   HighsInt debug_price_report = kDebugReportOff;
@@ -2124,7 +2124,7 @@ void HEkkDual::interpretDualEdgeWeightStrategy(
 
 void HEkkDual::possiblyUseLiDualSteepestEdge() {
   // Decide whether to use LiDSE by not storing squared primal infeasibilities
-  HighsOptions& options = *ekk_instance_.options_;
+  BeersOptions& options = *ekk_instance_.options_;
   HighsSimplexInfo& info = ekk_instance_.info_;
   info.store_squared_primal_infeasibility = true;
   if (options.less_infeasible_DSE_check) {
@@ -2155,7 +2155,7 @@ void HEkkDual::computeDualInfeasibilitiesWithFixedVariableFlips() {
   HighsLp& lp = ekk_instance_.lp_;
   SimplexBasis& basis = ekk_instance_.basis_;
   HighsSimplexInfo& info = ekk_instance_.info_;
-  HighsOptions* options = ekk_instance_.options_;
+  BeersOptions* options = ekk_instance_.options_;
   const HighsInt num_tot = lp.num_col_ + lp.num_row_;
   // Possibly verify that nonbasicMove is correct for fixed variables
   // debugFixedNonbasicMove(ekk_instance_);
@@ -2193,7 +2193,7 @@ void HEkkDual::correctDualInfeasibilities(HighsInt& free_infeasibility_count) {
   SimplexBasis& basis = ekk_instance_.basis_;
   HighsSimplexInfo& info = ekk_instance_.info_;
   HighsRandom& random = ekk_instance_.random_;
-  HighsOptions* options = ekk_instance_.options_;
+  BeersOptions* options = ekk_instance_.options_;
 
   free_infeasibility_count = 0;
   const double dual_feasibility_tolerance = options->dual_feasibility_tolerance;

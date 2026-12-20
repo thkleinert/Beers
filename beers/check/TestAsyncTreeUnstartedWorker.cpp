@@ -10,9 +10,9 @@
 ///         tasks only after the loop.  HiGHS's scheduler hands a spawned
 ///         task to an idle thread only if the push finds that thread on the
 ///         sleeper stack, so under load a worker task can stay queued for
-///         the whole tree.  The loop used to end only once all k workers had
-///         reported idle, and such a run polled until its time limit with
-///         the tree long finished.
+///         the whole tree.  The loop therefore ends without waiting for all
+///         k workers to report idle; a loop that waited for them would poll
+///         until its time limit with the tree long finished.
 ///
 ///         The test forces that state deterministically: the only other
 ///         scheduler thread is kept busy by a task of its own for the whole
@@ -119,9 +119,9 @@ int main(int argc, char** argv) {
       beers::util::FileHandling::get_aux_filename(instance),
       relaxation);
   beers::core::Solver solver(problem);
-  beers::core::Options options;
-  options.time_limit(kTimeLimit);
-  options.threads(kThreads);
+  beers::core::Solver::Options options;
+  beers_test::set_option(options, "time_limit", double(kTimeLimit));
+  beers_test::set_option(options, "threads", HighsInt(kThreads));
   // The pair tree is under test: without this a mip-lp instance with a
   // declared-binary leader and bounded duals gets the exact
   // strong-duality formulation.  (Under lp-lp the structural exact mode

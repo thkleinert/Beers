@@ -2,15 +2,16 @@
 
 The design distilled to its load-bearing, measured facts.  Code:
 `beers/bnb/SdRootAggregate.cpp/.h` (derivation + delivery), the
-`finalizeRootModel()` phase, which `BranchAndBound::run` invokes right
-after it prints the presolve wall-clock line (moved out of the tail of
-`BranchAndBoundData::runMipPresolve` on 2026-09-20 so the log reads
-presolve -- with its total -- then extended formulation, and so the EF
-solve is no longer charged to the presolve figure printed above it; the
-restart rebuild and the presolve-only API path call it themselves), and the
-`SdTemplate` carrier in `beers/lp_data/BilevelAnnotations.h`.  Measurement
-history and per-arm numbers live in `sd_aggregation.md`, which also covers
-the retired model-resident z-block; the capacity-bound
+`BranchAndBoundData::finalizeRootModel()` phase
+(`beers/bnb/BranchAndBoundDataRoot.cpp`), and the `SdTemplate` carrier in
+`beers/lp_data/BilevelAnnotations.h`.  `BranchAndBound::run` invokes
+`finalizeRootModel()` right after it prints the presolve wall-clock line, not
+inside `BranchAndBoundData::runMipPresolve`, so the log reads presolve -- with
+its total -- then extended formulation, and the EF solve is not charged to the
+presolve figure printed above it; the restart rebuild and the presolve-only
+API path (`BranchAndBound::runMipPresolve`) call it themselves.  Per-arm
+numbers live in `sd_aggregation.md`, which also covers the model-resident
+z-block the design does not use; the capacity-bound
 sibling is `sd_capacity_bound.md`.  This file states WHY the architecture
 has its current shape, not the sweep tables.
 
@@ -61,7 +62,7 @@ Pre-presolve SD rows change the presolve trajectory itself, and net
 negatively on interKP/OR — an intrinsic, coefficient-independent effect,
 not a tuning issue (434-instance sweep: solved parity 347 = 347, but a
 ~5–6% geomean time tax).  Presolve is also already bilevel-aware
-(LL-presolve duality fixing; C3's λ-FBBT, which now runs inside Presolver
+(LL-presolve duality fixing; C3's λ-FBBT, which runs inside Presolver
 itself), so corner content fed into
 presolve is largely redundant with what it derives itself.  Therefore:
 presolve first, SD/EF finalization second (`finalizeRootModel()`), root
@@ -134,12 +135,11 @@ selection criterion**, and the EF dual optimizes it by construction.
 
 ## Where coverage is decided: at the root, after a constant fold
 
-There is no build-time coverage gate any more (the presolve-ownership
-rework, internal/presolve_ownership_brief.md).  The template is always installed
+There is no build-time coverage gate.  The template is always installed
 (unless sd_exact fired; there is no -R option), and coverage is decided in
 `deriveSdBlockAndCorners` on the live presolved boxes intersected with the
-stored ones -- the build-time gate saw only the looser stored boxes and could
-only veto blocks the root might keep.  Before the gate, a link whose u box or
+stored ones -- a gate at build time would see only the looser stored boxes and
+could only veto blocks the root might keep.  Before the gate, a link whose u box or
 expr box is a single point c / e is LINEAR (c*expr or e*u) and is folded into
 the base form (`foldConstantSdLinks`); the same fold already runs at template
 install on the stored boxes.  This is not the forbidden term drop: the term
@@ -155,7 +155,7 @@ infinite capacity-threshold range, as the tree does
 rows whose only unbounded contributions come from such columns.  On
 interdiction models these include the pair primals' upper bounds, the u
 corners of the links (interKP-400-100-1-8 under mip-lp: 263-268 nodes on
-every seed, develop 1.76k), and finite or tighter bounds on pair duals.  The
+every seed, against 1.76k without these presolve bounds), and finite or tighter bounds on pair duals.  The
 tree derives more on top (complementarity rules, the cutoff, conflicts);
 the block reads only what presolve derives.  The bounds are model bounds
 for every later step, the corner rows of the literature preset included.
@@ -165,8 +165,10 @@ veto and the extra root separation rounds are spent only on templates whose
 STORED boxes already prove coverage (`sdTemplateCoveredOnStoredBoxes`,
 printed as `protected` / `unprotected` on the SD template row).  An
 unprotected template is still installed and still reaches the root whenever
-presolve leaves it mappable (6 of the 45 formerly build-skipped espresso
-templates got a root block).  Paying the protection unconditionally turned
+presolve leaves it mappable (on the espresso subset, 6 of 45 templates that fail the stored-box
+coverage check without folding the constant-factor links get a root block;
+`sdTemplateCoveredOnStoredBoxes` folds those links first, so the set it
+leaves unprotected is the same or smaller).  Paying the protection unconditionally turned
 atlanta-ip_0_100 and nursesched-sprint02_0_100 from Optimal to time limit at
 -t 60.
 
@@ -193,6 +195,3 @@ appended alongside it.
   on a ~1:1 density exchange
   ([internal/sd_row_sparsification.md](internal/sd_row_sparsification.md));
   delivery as pool cuts is what this front would change.
-
-Both fronts are also on the extension list carried over from the former
-`architecture_flow.html` (issue #106).

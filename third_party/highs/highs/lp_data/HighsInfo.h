@@ -17,7 +17,7 @@
 #include "lp_data/HConst.h"
 #include "lp_data/HighsStatus.h"
 
-class HighsOptions;
+class BeersOptions;
 
 enum class InfoStatus { kOk = 0, kUnknownInfo, kIllegalValue, kUnavailable };
 

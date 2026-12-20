@@ -145,7 +145,7 @@ namespace beers
       root_lp_heuristics(const HighsCallbackOutput* data_out,
                          HighsCallbackInput* data_in);
 
-      // kRootDone, the legacy end-of-root timing.  The portfolio has
+      // kRootDone, the end-of-root timing.  The portfolio has
       // normally already run at kFirstRootLp; "once" is deliberately once
       // per SEED, not once per solve: when root separation MOVED the root
       // point and the solver still has no incumbent, the portfolio gets a

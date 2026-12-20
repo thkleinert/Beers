@@ -104,10 +104,9 @@ namespace beers
           : 0.0;
         if (!(P.time_cap > double(options_.limits.dvs_floor)))
           {
-            // The only skip that used to be SILENT even at -V: every gate in
-            // dvs_root/dvs_nopoint announces itself, but a call starved of
-            // budget returned here without a line, so the log showed neither
-            // a run nor a reason.  No table row either way -- a skip never
+            // Announced like every gate in dvs_root/dvs_nopoint, so the log
+            // shows a reason when a call starved of budget does not run.
+            // No table row either way -- a skip never
             // reaches record_heur_result, which is what keeps the Heuristics
             // table and the report tally counting runs, not attempts.
             if (root_primal_log())
@@ -212,7 +211,7 @@ namespace beers
           return;
         // dvs.max_nnz: the seeded walk is DEAD on big models, so do not
         // pay its start LP there.  Measured over rpb-lean-434 and
-        // rpb-mid-434 (434 instances each, 2026-09-27): above 10 000
+        // rpb-mid-434 (434 instances each): above 10 000
         // presolved nonzeros the walk does 0 pivots and 1 LP in 97 of 97
         // calls on both runs -- median walk iterations collapse 153 (< 1k
         // nnz) -> 5 (1-10k) -> 0 (> 10k), median LPs 402 -> 94 -> 1 -- and
@@ -335,7 +334,7 @@ namespace beers
         // The per-call cap: 30 s keeps every measured hit (5.6-26 s at
         // -t 300) and halves the burn where the start LP alone costs
         // 40-55 s (ex9/ex10).  The ledger's no-point account bounds all
-        // no-point runs together (#461); the 0.1 x -t share it had is gone.
+        // no-point runs together.
         return options_.limits.dvs_nopoint_cap;
       }
 

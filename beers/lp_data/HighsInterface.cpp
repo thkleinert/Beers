@@ -191,7 +191,7 @@ HighsStatus Highs::addColsInterface(
       simplex_retained_ ? simplex_retained_->partsKeptAcrossEdits() : 0;
   materialiseSimplexAnswer(kBeersSimplexPartAll & ~kept_parts);
   HighsStatus return_status = HighsStatus::kOk;
-  HighsOptions& options = options_;
+  BeersOptions& options = options_;
   if (ext_num_new_col < 0) return HighsStatus::kError;
   if (ext_num_new_nz < 0) return HighsStatus::kError;
   if (ext_num_new_col == 0) return HighsStatus::kOk;
@@ -333,7 +333,7 @@ HighsStatus Highs::addRowsInterface(HighsInt ext_num_new_row,
   // matrix data are held row-wise, so we have to insert data into the
   // column-wise matrix of the LP.
   HighsStatus return_status = HighsStatus::kOk;
-  HighsOptions& options = options_;
+  BeersOptions& options = options_;
   if (ext_num_new_row < 0) return HighsStatus::kError;
   if (ext_num_new_nz < 0) return HighsStatus::kError;
   if (ext_num_new_row == 0) return HighsStatus::kOk;

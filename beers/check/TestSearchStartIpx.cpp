@@ -3,9 +3,9 @@
 //
 // Part 1 (#3135): issue-3118.  Presolve calls min x + y, x + 1e10 y = 1,
 // 1e10 x + y = 1, x, y binary infeasible, but the start x = y = 1e-10 is
-// feasible within the tolerances.  The solve ended Optimal with the
-// objective 2e-10 but a dual bound of -inf and an infinite gap; the start
-// now becomes the incumbent and the gap closes at it.
+// feasible within the tolerances.  The start becomes the incumbent and the
+// gap closes at it, not an Optimal end with the objective 2e-10 but a dual
+// bound of -inf and an infinite gap.
 //
 // Part 2 (#3523): issue-3510.  The objective of a MIP start is taken from
 // the incumbent in the presolved model; with the start (1, 1, 0) on the
@@ -23,7 +23,7 @@
 // reaches the optimum without the fix as well, so this part guards the
 // behaviour.
 //
-// Part 5 (#3375): a moved HighsOptions object's records refer to its own
+// Part 5 (#3375): a moved BeersOptions object's records refer to its own
 // members.
 //
 // Part 6 (#3428): highsSparseTranspose with spare capacity in the index
@@ -213,7 +213,7 @@ void checkIssue3451() {
 }
 
 void checkOptionsMove() {
-  auto check = [](HighsOptions& options, HighsOptions& source,
+  auto check = [](BeersOptions& options, BeersOptions& source,
                   const std::string& what) {
     const HighsInt source_strategy = source.simplex_strategy;
     const bool set =
@@ -227,17 +227,17 @@ void checkOptionsMove() {
                       what + ": the records refer to the object's own members");
   };
   {
-    HighsOptions source;
+    BeersOptions source;
     source.output_flag = false;
     source.simplex_strategy = kSimplexStrategyDual;
-    HighsOptions options(std::move(source));
+    BeersOptions options(std::move(source));
     check(options, source, "move construction");
   }
   {
-    HighsOptions source;
+    BeersOptions source;
     source.output_flag = false;
     source.simplex_strategy = kSimplexStrategyDual;
-    HighsOptions options;
+    BeersOptions options;
     options = std::move(source);
     check(options, source, "move assignment");
   }

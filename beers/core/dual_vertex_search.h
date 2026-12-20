@@ -84,7 +84,7 @@ namespace beers
         // (computeNewUpperLimit's test, stop_gap = mip_rel_gap, stop_abs_gap
         // = mip_abs_gap), i.e. at the point where the tree would declare the
         // incumbent optimal anyway -- the same test as
-        // RoundPoints::at_bound.  Both 0 = the old 1e-9 test.
+        // RoundPoints::at_bound.  Both 0 = a fixed 1e-9 relative test.
         double stop_gap = 0.0;
         double stop_abs_gap = 0.0;
         // count Stats::int_row_viol (a diagnostic printed on the log path

@@ -42,7 +42,7 @@ struct Fixture {
     highs.setOptionValue("threads", 1);
     highs.setOptionValue("bilevel_simplex_solver", selector);
     lp.setRunEntry(true);
-    HighsOptions host;
+    BeersOptions host;
     host.bilevel_simplex_solver = selector;
     lp.setUpRouted(host);
     REQUIRE(highs.readModel(instance(model)) != HighsStatus::kError);
@@ -55,7 +55,7 @@ struct OptionSnapshot {
   HighsInt simplex_iteration_limit, ipm_iteration_limit, simplex_strategy;
   std::string solver, presolve, run_crossover;
   explicit OptionSnapshot(const Highs& h) {
-    const HighsOptions& o = h.getOptions();
+    const BeersOptions& o = h.getOptions();
     time_limit = o.time_limit;
     objective_bound = o.objective_bound;
     simplex_iteration_limit = o.simplex_iteration_limit;

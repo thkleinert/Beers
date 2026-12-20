@@ -187,13 +187,11 @@ bool sdAggregateBlock(const HighsLogOptions& log_options,
   // no box to charge a residual coefficient against -- unlike the base
   // columns below, where safeDropTinyCoefficientsOverBox can pay for a
   // dropped term with a compensating rhs weakening.  ANY surviving z
-  // coefficient invalidates the projected row, whatever the row scale, as
-  // the comment above already said.  The former test was
-  // `> 1e-7 * std::max(1.0, scale)` with `scale` the row's own magnitude;
-  // measured over 159 curated instances that bar reached 1.9e-2, while the
-  // largest residual ever observed was 1.1e-13.  So the loose test was
-  // never actually admitting a bad row on this benchmark set -- but it was
-  // seven orders of magnitude of unearned headroom on a soundness guard.
+  // coefficient invalidates the projected row, whatever the row scale.  A
+  // scaled test `> 1e-7 * std::max(1.0, scale)`, with `scale` the row's own
+  // magnitude, reaches 1.9e-2 over 159 curated instances, while the largest
+  // residual observed is 1.1e-13: seven orders of magnitude of unearned
+  // headroom on a soundness guard.
   for (HighsInt c = ncol0; c < ncol0 + nl; ++c)
     if (std::abs(double(agg[c])) > 1e-9) {
       if (sdVerbose())
@@ -425,9 +423,8 @@ bool deriveSdBlockAndCorners(const HighsLp& base,
   // only triggers when Ul==0 and e_hi<inf, i.e. when OE1 is emitted anyway,
   // so no accepted link is left without a facet).  The links reaching here
   // have already lost every constant-factor term (foldConstantSdLinks), so a
-  // link whose factor is known exactly can no longer veto the block.  The
-  // build-time gate that used to pre-screen this on ORIGINAL-space boxes is
-  // deleted: it saw strictly less than this one.  BEERS_SD_GATE_MIX=0 reverts
+  // link whose factor is known exactly cannot veto the block.
+  // BEERS_SD_GATE_MIX=0 reverts
   // to the classic-only coverage rule (an ablation; C1/C2 facets are still
   // emitted for the links the classic rule covers).
   const bool gate_mix = beers::util::env_snapshot().sd_gate_mix;
@@ -534,7 +531,7 @@ bool deriveSdBlockAndCorners(const HighsLp& base,
     if (!lk.has_compl_form) continue;
     const double b = lk.compl_b;
     const HighsCDouble g2 = lk.expr2_shift;
-    // C1:  z <= (b - Vl)*u - Ul*v + Ul*Vl   (family 3), with the mode-1
+    // C1:  z <= (b - Vl)*u - Ul*v + Ul*Vl   (family 3), with the
     // dominance merge: at Ul == 0 it collapses to z <= (b - Vl)*u, which
     // the OE1 coefficient Eu implies whenever (b - Vl) >= Eu (u >= 0).  The
     // slope b - Vl is exact in double-double; it enters the u coefficients
@@ -981,7 +978,7 @@ HighsInt addSdRootAggregateModelRows(BranchAndBoundData& mipdata) {
       return 0;
     }
     // COPY the base before passModel: tmpl aliases presolvedModel.bilevel_,
-    // which the move below guts (first version appended a 0-nonzero row).
+    // which adoptModelWithAppendedRows below overwrites.
     std::vector<HighsInt> bi(tmpl.base_index.begin(), tmpl.base_index.end());
     std::vector<double> bv(tmpl.base_value.begin(), tmpl.base_value.end());
     const double blo = -tmpl.base_const;
@@ -997,18 +994,17 @@ HighsInt addSdRootAggregateModelRows(BranchAndBoundData& mipdata) {
     Highs h;
     h.setOptionValue("output_flag", false);
     // Pass a COPY, not a move: a passModel failure must leave
-    // presolvedModel intact (review finding M3).
+    // presolvedModel intact.
     if (h.passModel(mipdata.presolvedModel) != HighsStatus::kOk) {
       reportRoot("linear SD row not appended (passModel failed)");
       return 0;
     }
-    // CHECK THE RETURN.  This used to be ignored, with
-    // sd_root_agg_rows_done set BEFORE the call -- so a rejected addRow left
-    // the solver believing a row had been delivered: the latch was set, the
-    // postsolve stack was told to account for a row that does not exist, and
-    // the log reported a successful append.  A failed append must be a
-    // complete no-op instead, so the same-shaped M3 rule as passModel above
-    // applies: presolvedModel is only overwritten on success.
+    // CHECK THE RETURN, and latch sd_root_agg_rows_done only after it: a
+    // rejected addRow must not leave the solver believing a row was
+    // delivered (latch set, the postsolve stack told to account for a row
+    // that does not exist, the log reporting an append).  A failed append is
+    // a complete no-op, by the same rule as passModel above: presolvedModel
+    // is only overwritten on success.
     // sdRootDeliverRow: a tiny coefficient is paid over its box or the row
     // is refused, so what addRow receives it adds as given.
     if (!sdRootDeliverRow(h, blo, bi, bv, mipdata.presolvedModel.col_lower_,
@@ -1541,7 +1537,7 @@ HighsInt addSdRootAggregateModelRows(BranchAndBoundData& mipdata) {
     h.setOptionValue("output_flag", false);
     // Pass a COPY, not a move: a passModel failure must leave
     // presolvedModel intact -- model_ still points at it and the solve
-    // continues (review finding M3).  One presolved-model copy, once per
+    // continues.  One presolved-model copy, once per
     // solve, is noise.
     if (h.passModel(mipdata.presolvedModel) != HighsStatus::kOk) {
       mipdata.sd_root_.sd_first_lp_basis = HighsBasis();
@@ -1552,8 +1548,8 @@ HighsInt addSdRootAggregateModelRows(BranchAndBoundData& mipdata) {
     // rows here are derived from the presolved model directly, so a stale
     // index is not expected -- but `nnew` is what gets handed to
     // appendRowsToModel, and counting an append that addRow rejected would
-    // desynchronise origRowIndex for every subsequent row (the very review
-    // finding C2 hazard the registration below exists to avoid).  So count
+    // desynchronise origRowIndex for every subsequent row (the hazard the
+    // registration below exists to avoid).  So count
     // only what actually landed, and never count a row we refused.  The
     // corners were checked for deliverable indices before the first LP.
     for (const auto& cr : d.corners) {

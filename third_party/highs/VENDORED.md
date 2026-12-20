@@ -72,39 +72,49 @@ HiGHS prefix ("Highs", or the "H" of `HPresolve`) and takes a name that says
 what it is.  A class below the threshold keeps its HiGHS name unless a
 decision of its own renames it; the second table records such a rename with
 its reason.  The classes of the vendored block keep their upstream names,
-patched ones too (`HighsDomainChange`, `HighsCallback`, `HighsSeparator`,
-...).  The rename map carries the renames (file, token and include-guard
-rows), so the vendored files and the patch records follow it.
+patched ones too.  Three of them are at 20 % or more by the same measure
+and keep their names by a decision of their own, because each belongs to a
+family of HiGHS classes that keeps its names: `HighsCallback`, the callback
+type of class `Highs`; `HighsSeparator`, the base class of the HiGHS
+separators, which stay in the vendored block under their upstream names;
+and `HighsLpSolverObject`, the argument struct of the HiGHS simplex and
+interior-point entry points.  The rename map carries the renames (file,
+token and include-guard rows), so the vendored files and the patch records
+follow it.
 
 The Beers share is (A + M) / (L + M): A is the number of lines added or
 rewritten in the class's own files against their v1.15.1 files (the added
 lines of `git diff --numstat`), L the number of lines of its own files, and
 M the number of lines of its member files, the Beers files that hold its
-member functions, each counted whole with its file-local helpers.  The
-shares were measured at develop `ad2df4d5b0` against v1.15.1; the tables name
-the files by their names in this tree.
+member functions, each counted whole with its file-local helpers.  A
+member function written for Beers counts in A when it is in an own file and
+in M when it is in a member file.  The shares were measured at develop
+`ad2df4d5b0` against v1.15.1 (that of `HighsDomainChange` at develop
+`c986623dce`: 22 of 68 lines); the tables name the files by their names in
+this tree.
 
 | HiGHS name | Beers name | own files | member files | share |
 |---|---|---|---|---:|
-| `HighsMipSolver` | `BranchAndBound` | `beers/bnb/BranchAndBound.{h,cpp}` | `MipSolverMembers.cpp` | 77 % |
+| `HighsMipSolver` | `BranchAndBound` | `beers/bnb/BranchAndBound.{h,cpp}` | `BranchAndBoundReport.cpp` | 77 % |
 | `HighsMipSolverData` | `BranchAndBoundData` | `beers/bnb/BranchAndBoundData.{h,cpp}` | the ten `BranchAndBoundData{Certify,External,Memory,Pairs,Probe,Remap,Restart,Root,TreeSnapshot,Work}.cpp` | 69 % |
-| `HighsMipWorker` | `TreeWorker` | `beers/bnb/TreeWorker.{h,cpp}` | `MipWorkerMembers.cpp` | 27 % |
-| `HighsSearch` | `NodeSearch` | `beers/bnb/NodeSearch.{h,cpp}` | `SearchMembers.cpp` | 39 % |
-| `HighsNodeQueue` | `NodeQueue` | `beers/bnb/NodeQueue.{h,cpp}` | `NodeQueueMembers.cpp` | 79 % |
-| `HighsDomain` | `VariableDomain` | `beers/bnb/VariableDomain.{h,cpp}` | `DomainMembers.cpp` | 35 % |
-| `HighsLpRelaxation` | `LpRelaxation` | `beers/bnb/LpRelaxation.{h,cpp}` | `LpRelaxationMembers.cpp`, `LpRelaxationFace.cpp`, `LpRelaxationRootRace.cpp` | 69 % |
-| `HighsSeparation` | `CutSeparation` | `beers/bnb/CutSeparation.{h,cpp}` | `SeparationMembers.cpp` | 50 % |
-| `HighsDebugSol` | `DebugSolution` | `beers/bnb/DebugSolution.{h,cpp}` | `DebugSolMembers.cpp` | 54 % |
-| `presolve::HPresolve` | `presolve::Presolver` | `beers/presolve/Presolver.{h,cpp}` | `PresolveMembers.{h,cpp}`, `PresolveComplTighten.cpp`, `PresolveComplRelease.cpp`, `PresolveComplProbing.cpp`, `PresolveSdTemplateVeto.cpp` | 38 % |
+| `HighsMipWorker` | `TreeWorker` | `beers/bnb/TreeWorker.{h,cpp}` | none | 27 % |
+| `HighsSearch` | `NodeSearch` | `beers/bnb/NodeSearch.{h,cpp}` | none | 39 % |
+| `HighsNodeQueue` | `NodeQueue` | `beers/bnb/NodeQueue.{h,cpp}` | none | 79 % |
+| `HighsDomain` | `VariableDomain` | `beers/bnb/VariableDomain.{h,cpp}` | `VariableDomainComplementarity.cpp`, `VariableDomainRows.cpp` | 35 % |
+| `HighsDomainChange` | `DomainChange` | `beers/bnb/DomainChange.h` | none | 32 % |
+| `HighsLpRelaxation` | `LpRelaxation` | `beers/bnb/LpRelaxation.{h,cpp}` | `LpRelaxationFace.cpp`, `LpRelaxationRootRace.cpp` | 69 % |
+| `HighsSeparation` | `CutSeparation` | `beers/bnb/CutSeparation.{h,cpp}` | none | 50 % |
+| `HighsDebugSol` | `DebugSolution` | `beers/bnb/DebugSolution.{h,cpp}` | none | 54 % |
+| `presolve::HPresolve` | `presolve::Presolver` | `beers/presolve/Presolver.{h,cpp}` | `PresolverInternal.h`, `PresolveComplTighten.cpp`, `PresolveComplRelease.cpp`, `PresolveComplProbing.cpp`, `PresolveSdTemplateVeto.cpp` | 38 % |
 | `presolve::HighsPostsolveStack` | `presolve::PostsolveStack` | `beers/presolve/PostsolveStack.{h,cpp}` | `PostsolveAffineMap.cpp` | 24 % |
 
 Below the threshold:
 
 | HiGHS name | own files | member files | share | name |
 |---|---|---|---:|---|
-| `Highs` | `beers/lp_data/Highs.h`, `Highs.cpp`, `HighsInterface.cpp` | `SolverBilevelMembers.cpp`, `SolverSimplexMembers.cpp` | 19 % | keeps `Highs` |
+| `Highs` | `beers/lp_data/Highs.h`, `Highs.cpp`, `HighsInterface.cpp` | `HighsBilevel.cpp`, `HighsResolve.cpp` | 19 % | keeps `Highs` |
 | `HighsLp` | `beers/lp_data/HighsLp.h` | none | 14 % | keeps `HighsLp` |
-| `HighsOptions` (with `OptionRecord*`) | `beers/lp_data/HighsOptions.{h,cpp}` | none | 5 % | becomes `BeersOptions` by a decision of its own: the solver has one options class, which takes in the settings of `beers::core::Options`; until that change is made the class carries its HiGHS name |
+| `HighsOptions` (with `OptionRecord*`) | `beers/lp_data/BeersOptions.{h,cpp}` | none | 5 % | `BeersOptions`, with its base `BeersOptionsStruct`, by a decision of its own: it is the solver's one options class, the registered options with the settings history a bilevel solve reads (`Solver::Options`) |
 
 Two notes on the measure: member functions that sit in a file of another
 concern are not counted (the five `HighsSearch` members in
@@ -118,8 +128,10 @@ helpers, counted whole like every member file (without it the share of
 The value types (`HighsInt`, `HighsStatus`, `HighsModelStatus`,
 `HighsSolution`, `HighsBasis`, `HighsInfo`, ...) keep their names, and so do
 the unchanged upstream types declared beside a renamed class
-(`HighsTerminator`, `HighsPrimaDualIntegral`), the vendored and patched
-`HighsDomainChange` that `VariableDomain` uses, and the provenance lines of
+(`HighsTerminator`, `HighsPrimaDualIntegral`, and `HighsBoundType` and
+`HighsSubstitution` beside `DomainChange`), the option records beside
+`BeersOptions` (`OptionRecord`, `OptionRecordBool`, `OptionRecordInt`,
+`OptionRecordDouble`, `OptionRecordString`), and the provenance lines of
 the renamed files, which name the upstream file
 (`highs/mip/HighsMipSolver.cpp`).
 
@@ -247,10 +259,12 @@ literally or through a relative path.  The exceptions, kept by the check:
 | `extern/README.md` | 5 | 184 | rewritten for the remaining third-party code: dropped the app, highs_extras and GPU entries, names the users of Catch |
 | `highs/HConfig.h.in` | 0 | 4 | removed the PDLP, HiPO and extras-library configuration macros |
 | `highs/HighsRun.md` | 6 | 26 | describes the run actions without the removed `highs` executable, IIS writing and multiple objectives |
-| `highs/io/HMpsFF.cpp` | 108 | 80 | speedup of the free-format MPS reader; reads the clock only every 1024th timeout check; removed allZeroed (no caller); removed the comment stripping behind a switch fixed to false |
+| `highs/io/HMPSIO.cpp` | 3 | 2 | the fixed-format MPS reader reads its numbers in the classic locale (classicAtof) |
+| `highs/io/HMpsFF.cpp` | 111 | 82 | speedup of the free-format MPS reader; reads the clock only every 1024th timeout check; removed allZeroed (no caller); removed the comment stripping behind a switch fixed to false; reads its numbers in the classic locale (classicAtof) |
 | `highs/io/HMpsFF.h` | 3 | 5 | speedup of the free-format MPS reader: clock-read counter member; removed allZeroed (no caller) and the declaration of parseFile, which has no definition; removed mps_comment_chars, read only by that stripping |
 | `highs/io/HighsIO.cpp` | 3 | 54 | removed external-API and BLAS banner; plain third-party notice line; removed highsReportLogOptions (no caller); removed highsInsertMdEscapes and highsInsertMdId, used only by the removed Markdown writers of options, info and run data |
 | `highs/io/HighsIO.h` | 0 | 4 | removed highsReportLogOptions (no caller); removed highsInsertMdEscapes and highsInsertMdId |
+| `highs/io/filereaderlp/reader.cpp` | 2 | 1 | the LP reader reads its numbers in the classic locale (classicStrtod) |
 | `highs/ipm/IpxWrapper.cpp` | 23 | 408 | removed the HiPO wrapper; records the IPX centring status; 1.16 port: free-row index bound check and slack columns on the reduced row indices; prices each IPX solve in simplex ticks (ipxWork) and hands it to the solver object (#560) |
 | `highs/ipm/IpxWrapper.h` | 11 | 27 | removed the HiPO wrapper declarations; declares ipxWork and its constants and the work out-parameter (#560) |
 | `highs/ipm/basiclu/basiclu.h` | 10 | 5 | equal to v1.16.0 (port); removed the includes of basiclu_solve_sparse and of the object solve and update functions (no caller) |
@@ -296,7 +310,7 @@ literally or through a relative path.  The exceptions, kept by the check:
 | `highs/lp_data/HighsInfoDebug.cpp` | 1 | 0 | handles the memory-stop model status |
 | `highs/lp_data/HighsLp.cpp` | 3 | 15 | bilevel pair data counted in emptiness and cleared with the LP; removed HighsLpMods::isClear (no caller) |
 | `highs/lp_data/HighsLpSolverObject.h` | 15 | 2 | solver object carries the Beers simplex solver, the solve kind, the IPM basis clean-up flag and the IPX work of the solve (#560) |
-| `highs/lp_data/HighsLpUtils.cpp` | 11 | 234 | accepts all-continuous integrality with complementarity pairs; no presolve reduction summary for bilevel models; removed the LP analysis (analyseLp); removed getLpCosts, getLpColBounds and getLpMatrixCoefficient (no caller); removed removeRowsOfCountOne, called only behind a switch fixed to false; removed readBasisFile (its caller Highs::readBasis is removed) |
+| `highs/lp_data/HighsLpUtils.cpp` | 13 | 234 | accepts all-continuous integrality with complementarity pairs; no presolve reduction summary for bilevel models; removed the LP analysis (analyseLp); removed getLpCosts, getLpColBounds and getLpMatrixCoefficient (no caller); removed removeRowsOfCountOne, called only behind a switch fixed to false; removed readBasisFile (its caller Highs::readBasis is removed); the solution file reader reads its numbers in the classic locale |
 | `highs/lp_data/HighsLpUtils.h` | 0 | 16 | removed analyseLp; removed getLpCosts, getLpColBounds and getLpMatrixCoefficient (no caller); removed removeRowsOfCountOne; removed readBasisFile |
 | `highs/lp_data/HighsModelUtils.cpp` | 5 | 104 | memory-stop model status text and return status; removed analyseModelBounds; removed checkedVarHighsNonbasicStatus (no caller) |
 | `highs/lp_data/HighsModelUtils.h` | 0 | 8 | removed analyseModelBounds; removed checkedVarHighsNonbasicStatus (no caller) |
@@ -314,7 +328,6 @@ literally or through a relative path.  The exceptions, kept by the check:
 | `highs/mip/HighsCutGeneration.h` | 21 | 3 | skipTinyDrop option for cut postprocessing and the finalized cut |
 | `highs/mip/HighsCutPool.cpp` | 67 | 3 | deferred cut retraction and slot generations; addCut takes the cut's sense (a >= cut is negated); counts of a cut family's additions and deletions |
 | `highs/mip/HighsCutPool.h` | 64 | 8 | cut retraction, slot generations and cut-family counters; addCut takes the cut's sense (CutSense); agelim clamped to at least 1 in the ageDistribution resize; removed getRowNormalization (no caller) |
-| `highs/mip/HighsDomainChange.h` | 22 | 2 | domain change can refer to a row (complementarity row branching) |
 | `highs/mip/HighsImplications.cpp` | 95 | 18 | debug-solution check of probing implications; row entries skipped when harvesting implications; best variable bounds from plain LP value and dual vectors; cuts carry their sense |
 | `highs/mip/HighsImplications.h` | 8 | 8 | best variable bound lookups take plain LP value/dual vectors |
 | `highs/mip/HighsLpAggregator.cpp` | 11 | 7 | LP aggregator reads the relaxation's views and drops a term only when it is negligible over the column's global bounds |
@@ -410,9 +423,24 @@ Generated from the map: the rows that change at least one vendored file.
 | file | `beers/presolve/HighsPostsolveStack.h` | `beers/presolve/PostsolveStack.h` | - | 2 |
 | token | `HPresolve` | `Presolver` | strings | 4 |
 | token | `HighsPostsolveStack` | `PostsolveStack` | strings | 6 |
+| fork | `third_party/highs/highs/mip/HighsDomainChange.h` | `beers/bnb/DomainChange.h` | - | 3 |
+| token | `HighsDomainChange` | `DomainChange` | strings | 7 |
+| token | `HighsOptions` | `BeersOptions` | strings | 55 |
 
 Files verbatim up to the rename map (class R in the manifest):
 
+- `check/TestHighsHessian.cpp`
+- `check/TestLpModification.cpp`
+- `check/TestLpValidation.cpp`
+- `highs/io/Filereader.h`
+- `highs/io/FilereaderLp.cpp`
+- `highs/io/FilereaderLp.h`
+- `highs/io/FilereaderMps.cpp`
+- `highs/io/FilereaderMps.h`
+- `highs/io/HMPSIO.h`
+- `highs/lp_data/HighsInfoDebug.h`
+- `highs/lp_data/HighsSolutionDebug.cpp`
+- `highs/lp_data/HighsSolutionDebug.h`
 - `highs/mip/HighsFeasibilityJump.cpp`
 - `highs/mip/HighsModkSeparator.h`
 - `highs/mip/HighsPathSeparator.h`
@@ -420,6 +448,11 @@ Files verbatim up to the rename map (class R in the manifest):
 - `highs/mip/HighsRedcostFixing.h`
 - `highs/mip/HighsTableauSeparator.h`
 - `highs/presolve/HPresolveTest.cpp`
+- `highs/simplex/HApp.h`
+- `highs/simplex/HSimplexDebug.cpp`
+- `highs/simplex/HSimplexDebug.h`
+- `highs/simplex/HSimplexNlaDebug.cpp`
+- `highs/simplex/SimplexStruct.h`
 
 ## Forwarding headers
 
@@ -427,7 +460,14 @@ Files at the upstream path of a forked file whose whole content is one include o
 
 - `highs/Highs.h` includes `beers/lp_data/Highs.h`
 - `highs/lp_data/HighsLp.h` includes `beers/lp_data/HighsLp.h`
-- `highs/lp_data/HighsOptions.h` includes `beers/lp_data/HighsOptions.h`
+- `highs/lp_data/HighsOptions.h` includes `beers/lp_data/BeersOptions.h`
+
+## Files written for Beers
+
+Beers files that live in this block, because they are generic utilities.
+
+- `highs/util/ClassicLocale.cpp`: numbers in text in the classic locale for the file readers and writers and the option text
+- `highs/util/ClassicLocale.h`: numbers in text in the classic locale for the file readers and writers and the option text
 
 ## Files from v1.16.0
 

@@ -112,7 +112,7 @@ class HighsSimplexAnalysis {
   HighsTimer* timer_;
 
   void setup(const std::string lp_name, const HighsLp& lp,
-             const HighsOptions& options);
+             const BeersOptions& options);
   void messaging(const HighsLogOptions& log_options_);
   void iterationReport();
   void invertReport();

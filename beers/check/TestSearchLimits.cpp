@@ -2,10 +2,10 @@
 /// @file
 /// @brief  A HiGHS search limit (mip_max_nodes, mip_max_improving_sols) ends
 ///         a solve as a limit with its bounds, through the Solver API and the
-///         command line (issue #136: both used to report "Numerical
-///         trouble", exit 4, incumbent inf and bound -inf).  A stop on
-///         objective_target is reported as "Objective target reached", exit
-///         9, with its bounds (issue #156: the same numerical trouble).
+///         command line, not as "Numerical trouble", exit 4, incumbent inf
+///         and bound -inf (issue #136).  A stop on objective_target is
+///         reported as "Objective target reached", exit 9, with its bounds
+///         (issue #156).
 ///
 ///         beers-test-search-limits <beers binary> <instance> <optimum>
 ///                                  <target> [mip-lp]
@@ -84,10 +84,10 @@ void apiCase(const std::string& option, const std::string& value) {
       g_mip_lp ? beers::core::RelaxationMode::MIP_LP
                : beers::core::RelaxationMode::LP_LP);
   beers::core::Solver solver(problem);
-  beers::core::Options options;
-  options.time_limit(120);
-  options.threads(1);
-  options.add_highs_option(option, value);
+  beers::core::Solver::Options options;
+  beers_test::set_option(options, "time_limit", 120.0);
+  beers_test::set_option(options, "threads", HighsInt(1));
+  beers_test::set_option(options, option, value);
   // the target must be reached before the root proves the optimum
   if (g_mip_lp) beers_test::add_mip_lp_tree_heuristics_off(options);
   solver.solve(options);

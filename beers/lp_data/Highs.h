@@ -437,14 +437,14 @@ class Highs {
   HighsStatus setOptionValue(const std::string& option, const char* value);
 
   /**
-   * @brief Pass a HighsOptions instance to Highs
+   * @brief Pass a BeersOptions instance to Highs
    */
-  HighsStatus passOptions(const HighsOptions& options);
+  HighsStatus passOptions(const BeersOptions& options);
 
   /**
    * @brief Get a const reference to the internal option values
    */
-  const HighsOptions& getOptions() const { return options_; }
+  const BeersOptions& getOptions() const { return options_; }
 
   /**
    * @brief Gets an option value as bool/HighsInt/double/string and, for
@@ -1175,9 +1175,9 @@ class Highs {
    * complementarity branching instead of big-M binary variables.
    *
    * `at_upper` selects which of s_col's own MODEL bounds the s-side residual
-   * is measured from: false (default, historic behaviour) means the residual
-   * is s_col's distance from its lower bound (every pre-existing caller has
-   * col_lower == 0, so residual == value); true means the residual is
+   * is measured from: false (default) means the residual
+   * is s_col's distance from its lower bound (residual == value when
+   * col_lower == 0); true means the residual is
    * col_upper(s_col) - value, i.e. the pair reads "s_col at its UPPER bound,
    * or lam_col == 0".  This lets a variable-bound complementarity be
    * registered directly on the variable's column, with no slack column and
@@ -1190,9 +1190,8 @@ class Highs {
    * @brief Install a strong-duality projected-cut template (see
    * HighsLp::bilevel_.sd_template): the base linear form + per-link data
    * describing the z-free strong-duality inequality.  Consumed by
-   * SdRootAggregate (the -R default) and the exact-SD build; the
-   * on-demand McCormick separator that also read it is deleted.  Indices
-   * are this model's columns.
+   * SdRootAggregate (the root SD aggregation, option bilevel_sd_root_block,
+   * default on) and the exact-SD build.  Indices are this model's columns.
    */
   HighsStatus setSdTemplate(const HighsLp::SdTemplate& tmpl);
 
@@ -1624,7 +1623,7 @@ class Highs {
   HighsTimer timer_;
 
   HighsCallback callback_;
-  HighsOptions options_;
+  BeersOptions options_;
   HighsInfo info_;
   HighsRunData run_data_;
   std::vector<HighsObjectiveSolution> saved_objective_and_solution_;
@@ -1703,7 +1702,7 @@ class Highs {
   BeersSimplexRequest effectiveSimplexRequest(
       const BeersSimplexRequest& request) const;
   // Whether the skeleton of entry would only solve the incumbent LP
-  // by simplex and check the answer (ownPathAdmissible), and in addition
+  // by simplex and check the answer (ownSimplexPathAdmissible), and in addition
   // from its useful basis without presolve (directSimplexPathAdmissible)
   bool ownSimplexPathAdmissible(const BeersSimplexEntry entry) const;
   // Forget pending parts that the object's code replaces as a whole

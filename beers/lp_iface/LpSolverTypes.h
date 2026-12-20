@@ -294,8 +294,8 @@ struct LpSolveRequest {
   // Objective cutoff in the model's sense, ADVISORY: for minimisation the
   // LP MAY stop with kObjectiveCutoff once its dual bound exceeds it;
   // it may also ignore it (for example while solving a presolved model) and
-  // finish with another status.  kLpInf = none.  Stage 1 refuses a finite
-  // cutoff on a maximisation model.
+  // finish with another status.  kLpInf = none.  BeersObjectLp::solve
+  // refuses a finite cutoff on a maximisation model (kError).
   double objective_cutoff = kLpInf;
 
   // Polled by the LP during the solve; true -> stop with kInterrupted.

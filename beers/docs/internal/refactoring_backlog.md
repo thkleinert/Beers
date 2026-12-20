@@ -56,21 +56,7 @@ No structural item is open.
 
 ## Architecture and library
 
-- **The member files of the classes of HiGHS origin.** The MIP
-  classes of HiGHS origin that Beers changed sit in `beers/bnb`, the
-  directory of the branch-and-bound layer, beside its Beers files and the
-  Beers cut helpers (`CutSafety`, `CutSense`); the Beers code there is in
-  namespace `beers::bnb`. The solver object with its options and model type
-  sits in `beers/lp_data`, presolve and the postsolve stack in
-  `beers/presolve`. Many of their Beers member functions sit in member files
-  named after the class (`*Members.cpp` in `beers/bnb`, `beers/lp_data` and
-  `beers/presolve`). The member files merge into the class's files or are
-  named by concern. The class names follow the rule in
-  `third_party/highs/VENDORED.md` ("Names of the classes of HiGHS origin").
-- **One options class.** `beers::core::Options` holds the bilevel solver's
-  typed settings and forwards a list of `name=value` settings to
-  `HighsOptions`. The typed settings become registered options, and the one
-  class is `BeersOptions`.
+No structural item is open.
 
 ## Tests (`beers/check`)
 
@@ -89,7 +75,7 @@ registration helpers.
 
 The tree search keeps a queued node's warm start only under the default
 node relaxation: `NodeSearch::queuedStart` and the kept start of a
-child (`beers/bnb/SearchMembers.cpp`) ask
+child (`beers/bnb/NodeSearch.cpp`) ask
 `DefaultNodeRelaxation::startTag` for the tag of a start handle, and a
 handle of another relaxation gives none, so a foreign relaxation's queued
 nodes start without a kept basis. Giving every relaxation a say needs a

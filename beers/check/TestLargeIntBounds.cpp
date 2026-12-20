@@ -2,21 +2,21 @@
 // columns have bounds up to 4.41e18, with the minimum 9.
 //
 // Row and cut activities are kept incrementally with the bound-change deltas
-// formed in double-double precision, but a full recomputation used to add
-// each contribution (coefficient times bound) rounded to double.  On these
-// bounds the rounding is hundreds of units, the error stayed in the activity
-// after the bound was tightened, and cut-pool propagation declared nodes
-// infeasible that held the optimum: Optimal with 1499 (default simplex) or
-// 2903 (built-in simplex) instead of 9.  The contributions are now formed in
-// double-double precision as well (upstream HiGHS #3184).
+// formed in double-double precision, and a full recomputation forms each
+// contribution (coefficient times bound) in double-double precision as well
+// (upstream HiGHS #3184).  Rounded to double, a contribution is off by
+// hundreds of units on these bounds, the error stays in the activity after
+// the bound is tightened, and cut-pool propagation declares nodes infeasible
+// that hold the optimum: Optimal with 1499 (default simplex) or 2903
+// (built-in simplex) instead of 9.
 //
 // With presolve off (argument "off") a cut built on a transformed row
 // complements a column at a bound of about 1.06e10; its right-hand side is
 // then about 9.2e9, and rounding it to double between the bound substitution
-// and its reversal left an error of up to 9.5e-7 in the cut's final
-// right-hand side, which cut off the optimum: Optimal with 16 or 12 instead
-// of 9 (issue #233).  The right-hand side is now kept in double-double from
-// the substitution to its reversal.  usage: beers-test-large-int-bounds
+// and its reversal leaves an error of up to 9.5e-7 in the cut's final
+// right-hand side, which cuts off the optimum: Optimal with 16 or 12 instead
+// of 9 (issue #233).  The right-hand side is therefore kept in double-double
+// from the substitution to its reversal.  usage: beers-test-large-int-bounds
 // [on|off] (presolve, default on).
 #include <cmath>
 #include <cstdio>
