@@ -1389,6 +1389,14 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   resident-set reading show 1000 MB and then 1200 MB inside the tree, and
   the tests also require that the readings under the 1 GB gate did not stop
   the solve.
+- `beers_padm_work_wall` no longer lets machine speed decide whether node
+  PADM is admitted: its incumbent case runs only the completion at the root
+  and sets the policy rate to 1e7, so the heuristic ledger admits node PADM
+  at the first node from tick work alone. Before, it failed on loaded or
+  slower machines since PR #603, whose intended tree change left the point
+  account below PADM's floor of 1 effort-second within 200 nodes. The root
+  must still finish inside the test's 60 s. A third case keeps wall-mode
+  root PADM's block solves under the same checks.
 - `beers_interKP-400-100-5-5_miplp_j4_incumbent_restart` no longer depends
   on thread timing (issue #491): the test turns off the root probe's
   parallel pass, whose own threads made the trees after each restart vary,
