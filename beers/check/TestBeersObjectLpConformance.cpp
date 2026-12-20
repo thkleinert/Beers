@@ -60,34 +60,38 @@ HighsLp ifaceRangedMaxLp() {
   return lp;
 }
 
+// A fixture with its known status and, when optimal, its known optimum:
+//  tiny        min x + y, x + y >= 1: 1.
+//  avgas       -7.75, as the HiGHS tests pin it for this LP (Avgas.h;
+//              TestLpOrientation.cpp, LP-orientation).
+//  adlittle    2.2549496316e+05, 25fv47 5.5018458883e+03: the Netlib
+//              readme (beers/check/lp_known_optima.txt).
+//  rowkinds    min -x - 2 y + z with x - y = 0.5 and x + y + z <= 4: z = 0
+//              (cost 1), x + y = 2 y + 0.5 <= 4 gives y = 1.75, x = 2.25:
+//              -5.75.
+//  ranged      the unique optimum (3, 1, 2, 0): -6 - 1 + 2 + 0 = -5; the
+//              maximisation of the negated costs: 5.
 struct ConformanceFixture {
   std::string name;
   HighsLp lp;
   LpStatus status;
+  double optimum = 0;
 };
+
+const double kAdlittleOptimum = 2.2549496316e+05;
 
 std::vector<ConformanceFixture> conformanceFixtures() {
   std::vector<ConformanceFixture> f;
-  f.push_back({"tiny", ifaceTinyLp(), LpStatus::kOptimal});
-  f.push_back({"avgas", ifaceAvgasLp(), LpStatus::kOptimal});
-  f.push_back({"adlittle", ifaceAdlittle(), LpStatus::kOptimal});
-  f.push_back({"25fv47", ifaceMpsLp("25fv47"), LpStatus::kOptimal});
-  f.push_back({"rowkinds", ifaceRowKindsLp(), LpStatus::kOptimal});
-  f.push_back({"ranged", ifaceRangedLp(), LpStatus::kOptimal});
-  f.push_back({"ranged-max", ifaceRangedMaxLp(), LpStatus::kOptimal});
+  f.push_back({"tiny", ifaceTinyLp(), LpStatus::kOptimal, 1.0});
+  f.push_back({"avgas", ifaceAvgasLp(), LpStatus::kOptimal, -7.75});
+  f.push_back({"adlittle", ifaceAdlittle(), LpStatus::kOptimal, kAdlittleOptimum});
+  f.push_back({"25fv47", ifaceMpsLp("25fv47"), LpStatus::kOptimal, 5.5018458883e+03});
+  f.push_back({"rowkinds", ifaceRowKindsLp(), LpStatus::kOptimal, -5.75});
+  f.push_back({"ranged", ifaceRangedLp(), LpStatus::kOptimal, -5.0});
+  f.push_back({"ranged-max", ifaceRangedMaxLp(), LpStatus::kOptimal, 5.0});
   f.push_back({"infeasible", ifaceInfeasibleLp(), LpStatus::kInfeasible});
   f.push_back({"unbounded", ifaceUnboundedLp(), LpStatus::kUnbounded});
   return f;
-}
-
-// Reference optimum: a raw Highs run.
-double referenceObjective(const HighsLp& lp) {
-  Highs h;
-  h.setOptionValue("output_flag", false);
-  REQUIRE(h.passModel(lp) == HighsStatus::kOk);
-  REQUIRE(h.run() == HighsStatus::kOk);
-  REQUIRE(h.getModelStatus() == HighsModelStatus::kOptimal);
-  return h.getInfo().objective_function_value;
 }
 
 bool closeRel(double a, double b, double tol) {
@@ -185,8 +189,6 @@ TEST_CASE("LpIfaceConformanceSolve", "[lp_iface]") {
     INFO("backend " << beersLpSourceName(kind));
     for (const ConformanceFixture& f : fixtures) {
       INFO("fixture " << f.name);
-      const double reference =
-          f.status == LpStatus::kOptimal ? referenceObjective(f.lp) : 0.0;
       const LpToggle presolves[] = {LpToggle::kDefault, LpToggle::kOff,
                                     LpToggle::kOn};
       for (LpToggle presolve : presolves) {
@@ -203,7 +205,7 @@ TEST_CASE("LpIfaceConformanceSolve", "[lp_iface]") {
         REQUIRE(result.simplex_iterations >= 0);
         REQUIRE(result.work >= 0.0);
         if (f.status != LpStatus::kOptimal) continue;
-        REQUIRE(closeRel(result.objective, reference, 1e-7));
+        REQUIRE(closeRel(result.objective, f.optimum, 1e-7));
         REQUIRE(result.primal_status == LpSolutionStatus::kFeasible);
         REQUIRE(result.dual_status == LpSolutionStatus::kFeasible);
         REQUIRE(result.basis_valid);
@@ -1193,7 +1195,7 @@ TEST_CASE("LpIfaceConformanceLimits", "[lp_iface]") {
 // Alternative methods reach the same optimum.
 TEST_CASE("LpIfaceConformanceMethods", "[lp_iface]") {
   const HighsLp lp = ifaceAdlittle();
-  const double reference = referenceObjective(lp);
+  const double optimum = kAdlittleOptimum;
   for (BeersLpSource kind : conformanceBackends()) {
     INFO("backend " << beersLpSourceName(kind));
     std::unique_ptr<BeersTestLp> be = conformanceSolver(kind);
@@ -1205,7 +1207,7 @@ TEST_CASE("LpIfaceConformanceMethods", "[lp_iface]") {
       request.method = LpMethod::kPrimalSimplex;
       REQUIRE(be->solve(request, result) == LpReturn::kOk);
       REQUIRE(result.status == LpStatus::kOptimal);
-      REQUIRE(closeRel(result.objective, reference, 1e-7));
+      REQUIRE(closeRel(result.objective, optimum, 1e-7));
       requireOptimalSolution(*be, 1e-6);
     }
     {
@@ -1219,7 +1221,7 @@ TEST_CASE("LpIfaceConformanceMethods", "[lp_iface]") {
         REQUIRE(result.ipm_iterations > 0);
         REQUIRE((result.status == LpStatus::kOptimal ||
                  result.status == LpStatus::kUnknown));
-        REQUIRE(closeRel(result.objective, reference, 1e-6));
+        REQUIRE(closeRel(result.objective, optimum, 1e-6));
         if (crossover == LpToggle::kOn) {
           REQUIRE(result.status == LpStatus::kOptimal);
           REQUIRE(result.basis_valid);
@@ -1279,7 +1281,7 @@ TEST_CASE("LpIfaceConformanceClone", "[lp_iface]") {
 // The thread policy applies at solve time, on any thread.
 TEST_CASE("LpIfaceConformanceThreads", "[lp_iface]") {
   const LpModel model = toModel(ifaceAdlittle());
-  const double reference = referenceObjective(ifaceAdlittle());
+  const double optimum = kAdlittleOptimum;
   for (BeersLpSource kind : conformanceBackends()) {
     INFO("backend " << beersLpSourceName(kind));
     for (int fixed = 0; fixed < 2; fixed++) {
@@ -1295,7 +1297,7 @@ TEST_CASE("LpIfaceConformanceThreads", "[lp_iface]") {
       });
       worker.join();
       REQUIRE(result.status == LpStatus::kOptimal);
-      REQUIRE(closeRel(result.objective, reference, 1e-7));
+      REQUIRE(closeRel(result.objective, optimum, 1e-7));
     }
   }
 }

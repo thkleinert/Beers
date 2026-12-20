@@ -12,8 +12,9 @@
 ///  lane     the dual waits for the race to be decided and then reports an
 ///           interrupted solve with some work done (as a dual stopped by the
 ///           flag does): the lane's basis is installed on the caller's LP
-///           object and re-solved warm, the result is optimal with the
-///           reference objective, the basis is valid, and the credited work
+///           object and re-solved warm, the result is optimal by its
+///           certificate (KKT against the model), the basis is valid, and
+///           the credited work
 ///           and iterations are not below the dual's.
 ///  EF       an extended-formulation-shaped LP (presolve on, as the block
 ///           solves it) raced with a dual stopped by the lane's win: the
@@ -52,6 +53,7 @@
 #include "beers/lp_data/Highs.h"
 #include "beers/bnb/SdRootAggregate.h"
 #include "beers/bnb/LpRelaxation.h"
+#include "LpAnswerChecks.hpp"
 #include "TestUtil.hpp"
 
 using namespace beers::bnb;
@@ -93,14 +95,6 @@ HighsLp makeLp() {
   return lp;
 }
 
-double referenceObjective(const HighsLp& lp) {
-  Highs h;
-  h.setOptionValue("output_flag", false);
-  h.passModel(lp);
-  h.run();
-  return h.getInfo().objective_function_value;
-}
-
 // Waits until the race is decided (the stop flag is raised when a lane
 // wins), at most 60 s.
 bool waitForDecision(const std::atomic<bool>* stop) {
@@ -121,7 +115,6 @@ void runCase(bool late) {
   HighsTimer timer;
   timer.start();
   const HighsLp lp = makeLp();
-  const double ref = referenceObjective(lp);
 
   BeersObjectLp first;
   first.setUpRouted(options);
@@ -205,9 +198,11 @@ void runCase(bool late) {
   }
   check(!errored && answer.status == LpStatus::kOptimal,
         tag + ": the first LP is optimal after the race");
-  check(std::fabs(answer.objective - ref) <= 1e-7 * std::max(1.0, std::fabs(ref)),
-        tag + ": the reference objective (" + std::to_string(answer.objective) +
-            " vs " + std::to_string(ref) + ")");
+  // The answer is optimal by its certificate (the LP is generated, so it
+  // has no stored optimum): primal and dual feasible with complementary
+  // slackness against the model, the objective c^T x.
+  const std::string why = beers_test::optimalityCertificate(first, 1e-7);
+  check(why.empty(), tag + ": the answer's optimality certificate: " + why);
   check(first.highs().basisValid(), tag + ": the caller's basis is valid");
   check(answer.work >= race.dual_result.work,
         tag + ": the credited work is not below the dual's work (" +
