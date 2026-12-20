@@ -1729,6 +1729,10 @@ bool BranchAndBoundData::addIncumbent(const std::vector<double>& sol,
       if (on) md.counters_.addinc_time_ += md.mipsolver.timer_.read() - t0;
     }
   } addinc_timer{*this, mipsolver.timer_.read(), !moved_offer};
+  // Never a point whose objective is not finite (a NaN or an infinite
+  // entry makes it so): a NaN fails every comparison below, and without an
+  // incumbent the point would be stored as one.
+  if (!std::isfinite(solobj)) return false;
   // Reject solutions that violate complementarity, column pairs and row pairs
   // alike (for a row pair the residual of the inequality row must be
   // complementary to its dual column).
