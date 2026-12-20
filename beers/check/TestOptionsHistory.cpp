@@ -129,7 +129,7 @@ int main() {
               error.find("'bilevel_lambda_probing=maybe'") !=
                   std::string::npos &&
               error.find("'time_limit=nan'") != std::string::npos &&
-              error.find("use bilevel_max_tree_memory") != std::string::npos,
+              error.find("'" + old_spelling + "=5'") != std::string::npos,
           "every refused setting is named: " + error);
     check(beers::core::Solver::usage_error(options).empty(),
           "the object copied before the refusals has none");
