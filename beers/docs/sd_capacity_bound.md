@@ -1108,8 +1108,8 @@ cut (#434)".
 All 72 instances of BOBILib network-interdiction/inter-fire
 (36 `tree-*`, 36 `rndgraph-*`), `-r lp-lp` and `-r mip-lp`, one thread:
 every run ends Optimal with the objective of the pair-free form, in every
-form measured (the numbers are in the `bilevel_sd_exact_row`
-row of [solver_options.md](solver_options.md)). Against brute force: 700
+form measured (the numbers are in [measured_negatives.md](measured_negatives.md#exact-strong-duality-rows-forms-tried),
+"Exact strong-duality rows: forms tried"). Against brute force: 700
 small gated networks in both relaxations (591 with implied binarity and
 the reachability bound, all with capacity links), 300 more with every
 heuristic off, 24 runs at `-j 2`: every optimum equal.
