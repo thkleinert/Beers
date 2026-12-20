@@ -193,6 +193,8 @@ headers. Upstream's licence and third-party notices are in
 [`third_party/highs/THIRD_PARTY_NOTICES.md`](third_party/highs/THIRD_PARTY_NOTICES.md);
 the LP file reader inside HiGHS has its own licence in
 [`third_party/highs/highs/io/filereaderlp/LICENSE`](third_party/highs/highs/io/filereaderlp/LICENSE).
+IPX and BASICLU inside HiGHS are Copyright ERGO-Code and are distributed under HiGHS's
+licence; [`NOTICE`](NOTICE) quotes their copyright lines.
 
 Beers runs on HiGHS. If you use Beers in an academic context, please cite HiGHS as well as
 Beers ([`CITATION.cff`](CITATION.cff)):

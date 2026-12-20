@@ -2,12 +2,26 @@ Beers
 Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
 Licensed under the MIT License; see LICENSE.txt.
 
-Beers contains code derived from HiGHS (https://github.com/ERGO-Code/HiGHS),
+Beers contains code derived from HiGHS 1.15.1 (https://github.com/ERGO-Code/HiGHS),
 Copyright (c) 2026 HiGHS, distributed under the MIT License. Its copyright and
 permission notice is in third_party/highs/LICENSE.txt (installed as
 LICENSE_HiGHS.txt) and must be kept with any copy of that code. Third-party
 code that HiGHS includes is listed in third_party/highs/THIRD_PARTY_NOTICES.md
 (installed as THIRD_PARTY_NOTICES_HiGHS.md).
+
+The HiGHS files that Beers carries unchanged or with a recorded patch are in
+third_party/highs/. The Beers source files derived from a whole HiGHS file
+are class F in beers/tools/split-manifest.tsv and name that HiGHS file in
+their header.
+
+IPX (third_party/highs/highs/ipm/ipx/) and BASICLU
+(third_party/highs/highs/ipm/basiclu/) are Copyright ERGO-Code and are
+distributed as part of HiGHS under HiGHS's MIT License. The copyright lines
+in the headers of their source files read
+"Copyright (C) 2016-2018  ERGO-Code" and "Copyright (C) 2016-2019  ERGO-Code"
+(BASICLU) and "Copyright (c) 2018-2019 ERGO-Code. See license.txt for
+license." (IPX). Neither HiGHS 1.15.1 nor Beers contains a file license.txt
+in highs/ipm/ or below it.
 
 The LP file reader in third_party/highs/highs/io/filereaderlp/ is
 Copyright (c) 2020 Michael Feldmeier, distributed under the MIT License. Its
