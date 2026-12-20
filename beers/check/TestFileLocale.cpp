@@ -44,7 +44,7 @@ const char* const kFreeMps =
     " x obj 1.5 c1 2.25\n"
     " x c2 0.125\n"
     " y obj -0.5 c1 1.75e-1\n"
-    " y c2 -3.5\n"
+    " y c2 -2.5\n"
     "RHS\n"
     " rhs c1 3.75 c2 -1.25\n"
     "BOUNDS\n"
@@ -64,7 +64,7 @@ const char* const kFixedMps =
     "    x         obj       1.5            c1        2.25\n"
     "    x         c2        0.125\n"
     "    y         obj       -0.5           c1        1.75e-1\n"
-    "    y         c2        -3.5\n"
+    "    y         c2        -2.5\n"
     "RHS\n"
     "    rhs       c1        3.75           c2        -1.25\n"
     "BOUNDS\n"
@@ -78,7 +78,7 @@ const char* const kLp =
     " obj: 1.5 x - 0.5 y\n"
     "Subject To\n"
     " c1: 2.25 x + 0.175 y <= 3.75\n"
-    " c2: 0.125 x - 3.5 y >= -1.25\n"
+    " c2: 0.125 x - 2.5 y >= -1.25\n"
     "Bounds\n"
     " 0 <= x <= 4.5\n"
     " -2.5 <= y <= 6.0625\n"
@@ -140,7 +140,7 @@ bool same(const std::vector<double>& a, const std::vector<double>& b) {
 
 const std::vector<double> kWant = {1.5,  -0.5, 0,    -2.5, 4.5,   6.0625,
                                    -kHighsInf, -1.25, 3.75, kHighsInf,
-                                   2.25, 0.125, 0.175, -3.5};
+                                   2.25, 0.125, 0.175, -2.5};
 
 std::vector<double> readModel(const std::string& path, bool free_format,
                               bool& ok) {
@@ -172,9 +172,11 @@ AuxRead readAux(const std::string& path) {
 }
 
 // Reads every input file and writes and rereads every output file in the
-// locale in force; `label` names the locale in the messages.
+// locale in force; `label` names the locale in the messages.  `reads`
+// receives every number read, `texts` the text of every file written.
 void readAndWrite(const std::string& d, const std::string& label,
-                  std::vector<std::vector<double>>& reads) {
+                  std::vector<std::vector<double>>& reads,
+                  std::vector<std::string>& texts) {
   bool ok = false;
   for (const auto& f : {std::make_pair("free.mps", true),
                         std::make_pair("fixed.mps", false),
@@ -190,21 +192,20 @@ void readAndWrite(const std::string& d, const std::string& label,
         label + ": the auxiliary file gives -0.5");
   reads.push_back(aux.lo);
 
-  // Writers: the model written as MPS and LP and a solution file.
+  // Writers: the model written as MPS and LP and its optimal solution
+  // (x = 0, y = 0.5) as a solution file.
   Highs highs;
   highs.setOptionValue("output_flag", false);
-  check(highs.readModel(d + "/free.mps") == HighsStatus::kOk,
-        label + ": read the model to write");
-  HighsSolution solution;
-  solution.col_value = {1.25, -0.75};
-  solution.value_valid = true;
-  check(highs.setSolution(solution) == HighsStatus::kOk,
-        label + ": set a solution");
+  check(highs.readModel(d + "/free.mps") == HighsStatus::kOk &&
+            highs.run() == HighsStatus::kOk &&
+            highs.getModelStatus() == HighsModelStatus::kOptimal,
+        label + ": read and solve the model to write");
   for (const char* name : {"out.mps", "out.lp"}) {
     const std::string path = d + "/" + label + "-" + name;
     check(highs.writeModel(path) == HighsStatus::kOk,
           label + ": write " + name);
     const std::string text = slurp(path);
+    texts.push_back(text);
     check(text.find("1,5") == std::string::npos &&
               text.find("2,25") == std::string::npos &&
               text.find("1.5") != std::string::npos,
@@ -217,8 +218,9 @@ void readAndWrite(const std::string& d, const std::string& label,
   check(highs.writeSolution(sol, kSolutionStyleRaw) == HighsStatus::kOk,
         label + ": write the solution file");
   const std::string text = slurp(sol);
-  check(text.find("1,25") == std::string::npos &&
-            text.find("1.25") != std::string::npos,
+  texts.push_back(text);
+  check(text.find("0,5") == std::string::npos &&
+            text.find("0.5") != std::string::npos,
         label + ": the solution file prints decimal points");
   Highs back;
   back.setOptionValue("output_flag", false);
@@ -226,8 +228,8 @@ void readAndWrite(const std::string& d, const std::string& label,
             back.readSolution(sol, kSolutionStyleRaw) == HighsStatus::kOk,
         label + ": read the solution file");
   const std::vector<double>& x = back.getSolution().col_value;
-  check(x.size() == 2 && x[0] == 1.25 && x[1] == -0.75,
-        label + ": the solution file gives 1.25 and -0.75");
+  check(x.size() == 2 && x[0] == 0.0 && x[1] == 0.5,
+        label + ": the solution file gives 0 and 0.5");
   reads.push_back(x);
 }
 
@@ -265,7 +267,8 @@ int main(int argc, char** argv) {
   put(d + "/test.aux", kAux);
 
   std::vector<std::vector<double>> classic;
-  readAndWrite(d, "classic", classic);
+  std::vector<std::string> classic_texts;
+  readAndWrite(d, "classic", classic, classic_texts);
   int code = 0;
   if (mode == "comma") {
     const std::string named = setCommaLocale();
@@ -277,7 +280,11 @@ int main(int argc, char** argv) {
       std::printf("comma-decimal C locale %s (atof(\"1.5\") = %g)\n",
                   named.c_str(), std::atof("1.5"));
       std::vector<std::vector<double>> comma;
-      readAndWrite(d, "comma", comma);
+      std::vector<std::string> comma_texts;
+      readAndWrite(d, "comma", comma, comma_texts);
+      check(comma_texts == classic_texts,
+            "the files written under the comma-decimal locale equal the "
+            "classic-locale files");
       check(comma.size() == classic.size(),
             "the same number of reads in both locales");
       for (size_t i = 0; i < comma.size() && i < classic.size(); ++i)
