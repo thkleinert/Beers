@@ -207,7 +207,16 @@ BUILD_FILES = {
 # generic utilities beside upstream's own: source path -> (destination,
 # why).  A source under beers/ joins the block with the beers move, one in
 # upstream's directories with the vendored move.
-BEERS_IN_VENDOR = {}
+BEERS_IN_VENDOR = {
+    "highs/util/ClassicLocale.cpp": (
+        VENDOR + "/highs/util/ClassicLocale.cpp",
+        "numbers in text in the classic locale for the file readers and "
+        "writers and the option text"),
+    "highs/util/ClassicLocale.h": (
+        VENDOR + "/highs/util/ClassicLocale.h",
+        "numbers in text in the classic locale for the file readers and "
+        "writers and the option text"),
+}
 
 # Includes of beers/ headers a vendored file may have, literal or reached
 # through a relative path: (source path, header, the move after which the

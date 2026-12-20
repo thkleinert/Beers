@@ -43,6 +43,7 @@
 #include "mip/MipTimer.h"
 #include "parallel/HighsParallel.h"
 #include "beers/presolve/Presolver.h"
+#include "util/ClassicLocale.h"
 #include "util/HighsIntegers.h"
 
 using namespace beers::bnb;
@@ -3433,6 +3434,8 @@ void BranchAndBoundData::saveReportMipSolution(const double new_upper_limit) {
   }
   FILE* file = mipsolver.improving_solution_file_;
   if (file) {
+    // The file prints its numbers in the classic locale.
+    const ClassicNumericLocale classic_numbers;
     writeLpObjective(file, mipsolver.options_mip_->log_options,
                      *(mipsolver.orig_model_), mipsolver.solution_);
     writePrimalSolution(

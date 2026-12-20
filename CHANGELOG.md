@@ -1391,6 +1391,18 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- The readers and writers of model, solution and auxiliary files read and
+  print numbers in the classic "C" locale whatever locale the program sets:
+  under a comma-decimal C locale (`de_DE.UTF-8`) the MPS readers read a
+  cost of 1.5 as 1 and a bound of 4.5 as 4 and reported success, the LP
+  reader, the `.aux` parser and numeric `BEERS_*` values refused numbers
+  with a decimal point, the solution file reader and the debug solution
+  reader followed the global C++ locale, and the MPS, LP and solution
+  writers printed decimal commas that no reader accepts. One helper,
+  `util/ClassicLocale.h`, serves them and the option text parser. On
+  Windows the writers still follow the program's C locale. The `beers`
+  executable never sets a locale, so its runs are unchanged.
+
 - `standalone_split.py names` carries a branch across a develop merge that
   brings in lines spelling the old name of a token row the branch added and
   applied itself: while the merge is open or committed, such a row counts

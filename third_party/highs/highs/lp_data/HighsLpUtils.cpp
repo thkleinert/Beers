@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <locale>
 
 #include "HConfig.h"
 #include "io/Filereader.h"
@@ -2082,6 +2083,7 @@ HighsStatus readSolutionFile(const std::string& filename,
     return HighsStatus::kError;
   }
   std::ifstream in_file(filename);
+  in_file.imbue(std::locale::classic());
   if (in_file.fail()) {
     highsLogUser(log_options, HighsLogType::kError,
                  "readSolutionFile: Cannot open readable file \"%s\"\n",

@@ -185,7 +185,7 @@ highs/io/FilereaderLp.cpp	third_party/highs/highs/io/FilereaderLp.cpp	vendored	R
 highs/io/FilereaderLp.h	third_party/highs/highs/io/FilereaderLp.h	vendored	R	highs/io/FilereaderLp.h	mv
 highs/io/FilereaderMps.cpp	third_party/highs/highs/io/FilereaderMps.cpp	vendored	R	highs/io/FilereaderMps.cpp	mv
 highs/io/FilereaderMps.h	third_party/highs/highs/io/FilereaderMps.h	vendored	R	highs/io/FilereaderMps.h	mv
-highs/io/HMPSIO.cpp	third_party/highs/highs/io/HMPSIO.cpp	vendored	R	highs/io/HMPSIO.cpp	mv
+highs/io/HMPSIO.cpp	third_party/highs/highs/io/HMPSIO.cpp	vendored	P	highs/io/HMPSIO.cpp	mv
 highs/io/HMPSIO.h	third_party/highs/highs/io/HMPSIO.h	vendored	R	highs/io/HMPSIO.h	mv
 highs/io/HMpsFF.cpp	third_party/highs/highs/io/HMpsFF.cpp	vendored	P	highs/io/HMpsFF.cpp	mv
 highs/io/HMpsFF.h	third_party/highs/highs/io/HMpsFF.h	vendored	P	highs/io/HMpsFF.h	mv
@@ -195,7 +195,7 @@ highs/io/filereaderlp/LICENSE	third_party/highs/highs/io/filereaderlp/LICENSE	ve
 highs/io/filereaderlp/builder.hpp	third_party/highs/highs/io/filereaderlp/builder.hpp	vendored	V	highs/io/filereaderlp/builder.hpp	mv
 highs/io/filereaderlp/def.hpp	third_party/highs/highs/io/filereaderlp/def.hpp	vendored	V	highs/io/filereaderlp/def.hpp	mv
 highs/io/filereaderlp/model.hpp	third_party/highs/highs/io/filereaderlp/model.hpp	vendored	V	highs/io/filereaderlp/model.hpp	mv
-highs/io/filereaderlp/reader.cpp	third_party/highs/highs/io/filereaderlp/reader.cpp	vendored	V	highs/io/filereaderlp/reader.cpp	mv
+highs/io/filereaderlp/reader.cpp	third_party/highs/highs/io/filereaderlp/reader.cpp	vendored	P	highs/io/filereaderlp/reader.cpp	mv
 highs/io/filereaderlp/reader.hpp	third_party/highs/highs/io/filereaderlp/reader.hpp	vendored	V	highs/io/filereaderlp/reader.hpp	mv
 highs/ipm/IpxSolution.h	third_party/highs/highs/ipm/IpxSolution.h	vendored	V	highs/ipm/IpxSolution.h	mv
 highs/ipm/IpxWrapper.cpp	third_party/highs/highs/ipm/IpxWrapper.cpp	vendored	P	highs/ipm/IpxWrapper.cpp	mv
@@ -459,6 +459,8 @@ highs/simplex/HighsSimplexAnalysis.cpp	third_party/highs/highs/simplex/HighsSimp
 highs/simplex/HighsSimplexAnalysis.h	third_party/highs/highs/simplex/HighsSimplexAnalysis.h	vendored	P	highs/simplex/HighsSimplexAnalysis.h	mv
 highs/simplex/SimplexConst.h	third_party/highs/highs/simplex/SimplexConst.h	vendored	P	highs/simplex/SimplexConst.h	mv
 highs/simplex/SimplexStruct.h	third_party/highs/highs/simplex/SimplexStruct.h	vendored	R	highs/simplex/SimplexStruct.h	mv
+highs/util/ClassicLocale.cpp	third_party/highs/highs/util/ClassicLocale.cpp	vendored	W	-	mv
+highs/util/ClassicLocale.h	third_party/highs/highs/util/ClassicLocale.h	vendored	W	-	mv
 highs/util/HFactor.cpp	third_party/highs/highs/util/HFactor.cpp	vendored	P	highs/util/HFactor.cpp	mv
 highs/util/HFactor.h	third_party/highs/highs/util/HFactor.h	vendored	P	highs/util/HFactor.h	mv
 highs/util/HFactorConst.h	third_party/highs/highs/util/HFactorConst.h	vendored	V	highs/util/HFactorConst.h	mv

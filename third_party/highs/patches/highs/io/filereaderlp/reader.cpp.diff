@@ -1,0 +1,19 @@
+--- a/highs/io/filereaderlp/reader.cpp
++++ b/highs/io/filereaderlp/reader.cpp
+@@ -16,6 +16,7 @@
+ #include "HConfig.h"  // for ZLIB_FOUND
+ #include "builder.hpp"
+ #include "def.hpp"
++#include "util/ClassicLocale.h"
+ #ifdef ZLIB_FOUND
+ #include "../extern/zstr/zstr.hpp"
+ #endif
+@@ -1332,7 +1333,7 @@
+   // check for double value
+   const char* startptr = this->linebuffer.data() + this->linebufferpos;
+   char* endptr;
+-  double constant = strtod(startptr, &endptr);
++  double constant = classicStrtod(startptr, &endptr);
+   if (endptr != startptr) {
+     // Extract the string corresponding to the double, in case the
+     // double is a constraint name
