@@ -514,15 +514,16 @@ TEST_CASE("BeersObjectLp-routes-wall-on-time-limit", "[beers_object_lp]") {
 }
 
 namespace {
-// A dual simplex request on adlittle with a warm start and the pair tree's
-// hint, which the engine takes; the object holds no basis yet, so the engine
-// starts from the slack basis (more than the 16 iterations after which it
-// first reads its clock); `wall` is the call's.
-LpSolveResult engineSolve(Fixture& f, double& wall) {
+// A dual simplex request on adlittle with a warm start and `hints` (the
+// pair tree's: the node route; the cleanup's: the cleanup lane), which the
+// engine takes; the object holds no basis yet, so the engine starts from
+// the slack basis (more than the 16 iterations after which it first reads
+// its clock); `wall` is the call's.
+LpSolveResult engineSolve(Fixture& f, uint32_t hints, double& wall) {
   LpSolveRequest request;
   request.method = LpMethod::kDualSimplex;
   request.presolve = LpToggle::kOff;
-  request.hints = kLpHintBilevelPairTree;
+  request.hints = hints;
   request.time_limit = kRequestTimeLimit;
   LpSolveResult result;
   const auto start = std::chrono::steady_clock::now();
@@ -534,29 +535,33 @@ LpSolveResult engineSolve(Fixture& f, double& wall) {
 }  // namespace
 
 // The engine's time limit is the request's, less the time the call spent
-// before the engine's solve: a request whose limit the routes' wall used up
-// gets the time-limit answer from the engine at its first clock read.
+// before the engine's solve, on the node route and on the cleanup lane: a
+// request whose limit the routes' wall used up gets the time-limit answer
+// from the engine at its first clock read.
 TEST_CASE("BeersObjectLp-engine-takes-time-limit", "[beers_object_lp]") {
-  // Control: without the routes' wall the engine reaches the optimum
-  // within the time limit
-  Fixture control_fixture("beers-lp");
-  double control_wall = 0, wall = 0;
-  const LpSolveResult control = engineSolve(control_fixture, control_wall);
-  REQUIRE(control.route == LpSolveRoute::kSpecialised);
-  REQUIRE(control.status == LpStatus::kOptimal);
-  REQUIRE(control.simplex_iterations > 16);
-  // The routes spend more than the time limit before the engine's solve
-  // (the hook is the fixture's routes' own and ends with them)
-  Fixture f("beers-lp");
-  BeersLpRoutes* routes = routesOf(&f.lp);
-  REQUIRE(routes != nullptr);
-  routes->beforeRoutesForTesting(&routesSpendWall);
-  const LpSolveResult result = engineSolve(f, wall);
-  REQUIRE(result.route == LpSolveRoute::kSpecialised);
-  CHECK(result.status == LpStatus::kTimeLimit);
-  CHECK(result.simplex_iterations < control.simplex_iterations);
-  // Bounded overrun: the routes' wall and the iterations before the
-  // engine's first clock read
-  CHECK(wall >= kRoutesWall);
-  CHECK(wall - kRoutesWall < 0.5);
+  for (const uint32_t hints : {kLpHintBilevelPairTree, kLpHintBilevelCleanup}) {
+    INFO("hints " << hints);
+    // Control: without the routes' wall the engine reaches the optimum
+    // within the time limit
+    Fixture control_fixture("beers-lp");
+    double wall = 0;
+    const LpSolveResult control = engineSolve(control_fixture, hints, wall);
+    REQUIRE(control.route == LpSolveRoute::kSpecialised);
+    REQUIRE(control.status == LpStatus::kOptimal);
+    REQUIRE(control.simplex_iterations > 16);
+    // The routes spend more than the time limit before the engine's solve
+    // (the hook is the fixture's routes' own and ends with them)
+    Fixture f("beers-lp");
+    BeersLpRoutes* routes = routesOf(&f.lp);
+    REQUIRE(routes != nullptr);
+    routes->beforeRoutesForTesting(&routesSpendWall);
+    const LpSolveResult result = engineSolve(f, hints, wall);
+    REQUIRE(result.route == LpSolveRoute::kSpecialised);
+    CHECK(result.status == LpStatus::kTimeLimit);
+    CHECK(result.simplex_iterations < control.simplex_iterations);
+    // Bounded overrun: the routes' wall and the iterations before the
+    // engine's first clock read
+    CHECK(wall >= kRoutesWall);
+    CHECK(wall - kRoutesWall < 0.5);
+  }
 }
