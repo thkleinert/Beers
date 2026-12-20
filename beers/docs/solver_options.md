@@ -587,7 +587,8 @@ the old prefixes are not checked.
 ctest `beers_unit_feature_controls_docs` checks this table against the
 registered options (name, type, default and the Replaces column) and the
 list of removed variables after it against the registry's list, with its
-count; `beers_presets_documented` checks
+count, and the old spellings of the **Old prefixes** paragraph below
+against `renamed_environment_name`; `beers_presets_documented` checks
 the presets' settings against it; `beers_unit_feature_controls_options`,
 `_retired`, `_highs` and `beers_feature_controls_cli` test the mechanism.
 

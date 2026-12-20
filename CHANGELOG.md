@@ -220,7 +220,8 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   audit of 157 benchmark runs, not a property of the solver); where it held
   a measured result or the setup of the Verdict's measurement, that moved
   into the Verdict. The website's option list reads the shorter rows
-  unchanged.
+  unchanged, and `beers_unit_feature_controls_docs` also checks the old
+  environment spellings of the **Old prefixes** paragraph against the code.
 - The option `time_limit` is the limit of the whole bilevel run: `-o
   time_limit=X` (an options file, the C API's `beers_set_option`) limits the
   run like `-t X` and wins over `-t` and `beers_set_time_limit`; before, it
