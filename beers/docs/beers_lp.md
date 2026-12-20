@@ -699,15 +699,15 @@ Mechanisms: [beers_lp_design.md, sections 3-5](beers_lp_design.md#3-basis-repres
 - **Starts.** The engine needs no native solve to start. A shaped request
   with no engine state (the first solve of a workspace, the first after a
   decline or another native solve) starts the engine cold from the standard
-  backend's basis, or from the slack basis when the solver object has
-  none (a freshly loaded model), and the engine answers it; the native
-  solver stands behind it only through a decline (section 4.6). No engine
-  state follows a native solve: a native answer is not re-solved by the
-  engine and not checked against it. The cold entry takes the entry
-  perturbation from the slack basis and after a decline whose native solve
-  ended Optimal (that start stands for the native optimum followed by a
-  perturbed warm solve of the next request); the other starts from the
-  native basis stay unperturbed (replays of the first tree solves and the
+  backend's basis (after a decline the basis the declined attempt reached),
+  or from the slack basis when the solver object has none (a freshly
+  loaded model), and the engine answers it; no other simplex stands behind
+  it: a request the engine declines is returned unanswered (section 4.6).
+  No engine state follows a native solve: a native answer is not re-solved
+  by the engine and not checked against it. The cold entry takes the entry
+  perturbation from the slack basis and on root requests; the other starts
+  from the native basis, the one after a decline included, stay
+  unperturbed (replays of the first tree solves and the
   probe copies' first solves end at the native solver's primal point and
   multiplier mass without it, and the perturbation adds pivots). The
   report counts `native_starts` and `slack_starts`. On the 434 set at
@@ -735,7 +735,7 @@ Mechanisms: [beers_lp_design.md, sections 3-5](beers_lp_design.md#3-basis-repres
   `storeDualInfProof` expects), IterationLimit, TimeLimit and Interrupted,
   all with a valid basis. The engine's own iteration cap
   (`Result::internalCap`) is not answered: it is booked as a stall decline
-  and the request is solved natively. A maximize model is routed like a
+  and the request is returned unanswered (section 4.6). A maximize model is routed like a
   minimize one (the engine exports in the model's sense; a result without
   a bound reports +inf). Status mapping equals native's (a fixed nonbasic reports
   lower / upper by its dual sign), so bases from either side hash alike.
@@ -781,7 +781,7 @@ Mechanisms: [beers_lp_design.md, sections 3-5](beers_lp_design.md#3-basis-repres
   primal phase 2 from it; otherwise (bound edits in the same epoch left
   the state primal infeasible) the dual path repairs the wrong signs by
   flips and cost shifts. An Unbounded answer of that primal phase 2 is
-  declined and solved natively, as on every node-route solve.
+  declined (section 4.6), as on every node-route solve.
 - **Column and coefficient events** (`addCols`, `deleteColsRange`,
   `deleteColsMask`, `changeCoefficient`) carry the live basis across a
   reload instead of a drop. The engine cannot follow them in place: its
@@ -1173,6 +1173,13 @@ and the accessors are those of that tree route; the tally class is `dive`.
   full. The slot serves every route's loads, not only the dive copies': the
   probe copies and the tree's reload after the root hand-over take the root
   LP's table too.
+- **Measured.** A dive route whose every CLNS LP copy built its own
+  workspace, measured against the tuned HiGHS simplex, gained on 18
+  general-bilevel instances (total 0.965) but lost clique interdiction
+  1.17 / 1.08 at campaign scale: no sub-second instance earned back the
+  full workspace load of each copy. The present route's copies take the
+  shared LP table (above), most of a load (80-85 % on the dense xuLarge
+  models); it has no campaign measurement of its own.
 
 `BEERS_LP_NODE_DIVE` reports the route per LP copy (section 6); the tally
 row `dive` sums it over the run. The λ-cleanup LPs of a CLNS node carry the
@@ -1546,8 +1553,8 @@ carries the cleanup hint and `kLpHintFaceLp`.
   too: on the probe LP copy's first solve the engine starts from the basis
   the copy inherited (section 4.1, starts). At its Optimal end the pass base
   is checkpointed through `saveIterateForHints(kLpHintComplProbe | ...)`,
-  which keeps the engine's state; when the native solver answered the base
-  (a decline) no checkpoint is held and the pass chains its sides warm.
+  which keeps the engine's state; when the engine declined the base
+  (section 4.6) no checkpoint is held and the pass chains its sides warm.
   Each forced side restores the checkpoint and replays the bound edits
   since it.
 - **Rebase.** Once sides have been decided, the next LP-backed side first
@@ -1769,8 +1776,8 @@ b_j the bound each z_j pairs with,
 - Neither: the row is rejected for the solve (`absolute_refused=` counts
   the finite rays the absolute rule refused: gap within t, or not resolved
   beyond rounding); with no row left the solve
-  ends `Unreliable(unproven_infeasible)` and the adapter declines to
-  native.
+  ends `Unreliable(unproven_infeasible)` and the adapter declines it
+  (section 4.6).
 - **Tolerance claim, the last resort after the recovery chain**
   (`DualSimplex::toleranceCandidate`, `DualSimplex::recover`; a
   tolerance-based claim is allowed where no exact proof exists). Only when every step of the chain (section 4.6) left the solve
@@ -1909,6 +1916,14 @@ b_j the bound each z_j pairs with,
     The primal ray of an Unbounded answer has no such skip: its signs and
     row residues are decided exactly (section 2.7); only the claim of
     section 2.7 within the rows' rounding is `tolerance`.
+    On HiGHS's own node-LP rays of enigma (entries up to 7e7), the
+    absolute infinite-side mass test of `HEkk::proofOfPrimalInfeasibility`
+    (at most `small_matrix_value`, 1e-9), applied to a once-refined ray,
+    refused 924 of 1030 noise-only proofs, because the products are
+    rounded to double before the sum (residue 2e-9 to 7e-9 against gaps
+    of 400-2600); the engine's `DualSimplex::farkasCheck` instead ignores
+    an infinite-side entry only within its own rounding bound and labels a
+    proof that leans on such an entry a tolerance proof.
   - *Measured* (replay of the dumped declines of
     neos-3754480-nidda_0_100, node configuration): lp-lp 201 dumps, 132
     answered by the claim (34 pair-tree node LPs: the solver object's own solve
