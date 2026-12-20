@@ -389,7 +389,7 @@ class Presolver {
   // Bound-redundancy answers for DUAL consumers (modifyImpliedRowDualBound):
   // identical to isLower/isUpperImplied except that a complementarity member
   // is never redundant on the strength of an implied bound.  Do not collapse
-  // these back into the plain predicates -- see the comment in Presolver.cpp.
+  // these back into the plain predicates -- see the comment in PresolveImpliedBounds.cpp.
   bool isLowerImpliedForDual(HighsInt col) const;
 
   bool isUpperImpliedForDual(HighsInt col) const;

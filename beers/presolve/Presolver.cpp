@@ -13,6 +13,18 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+// Presolver: the model input, the driver of presolve with its loops, limits
+// and passes over the changed rows and columns, the shrink of the reduced
+// problem, run, and the complementarity guards.  The other members are in
+// the files of their concern beside this one: PresolveMatrix.cpp (matrix
+// storage and elementary edits), PresolveImpliedBounds.cpp (bound tests and
+// implied bounds), PresolveRowColReductions.cpp (reductions of a single row
+// or column), one file per presolve technique (PresolveAggregator.cpp,
+// PresolveColStuffing.cpp, PresolveDependent.cpp, PresolveDominatedCols.cpp,
+// PresolveDualFixing.cpp, PresolveEnumeration.cpp, PresolveImpliedInts.cpp,
+// PresolveParallelRowsAndCols.cpp, PresolveProbing.cpp,
+// PresolveSparsify.cpp, PresolveStrengthenIneq.cpp, PresolveVarBounds.cpp)
+// and the complementarity rules (PresolveCompl*.cpp).
 #include "beers/presolve/Presolver.h"
 
 #include "beers/util/env_flag.hpp"

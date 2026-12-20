@@ -182,7 +182,14 @@ files and in files named after a concern beside them (`BranchAndBoundReport.cpp`
 `VariableDomainRows.cpp`, `LpRelaxationFace.cpp`, `LpRelaxationRootRace.cpp`). So do presolve
 and the postsolve stack under `presolve/` (`PresolveComplTighten.cpp`, `PresolveComplRelease.cpp`,
 `PresolveComplProbing.cpp` and `PresolveSdTemplateVeto.cpp` beside `Presolver.cpp`, with the
-header they share, `PresolverInternal.h`; `PostsolveAffineMap.cpp` beside `PostsolveStack.cpp`)
+header they share, `PresolverInternal.h`; the members of HiGHS origin are split by concern:
+`Presolver.cpp` holds the driver, `PresolveMatrix.cpp` the matrix storage and the elementary
+edits, `PresolveImpliedBounds.cpp` the bound tests and implied bounds,
+`PresolveRowColReductions.cpp` the reductions of a single row or column, and one file per
+technique the rest: `PresolveAggregator.cpp`, `PresolveColStuffing.cpp`, `PresolveDependent.cpp`,
+`PresolveDominatedCols.cpp`, `PresolveDualFixing.cpp`, `PresolveEnumeration.cpp`,
+`PresolveImpliedInts.cpp`, `PresolveParallelRowsAndCols.cpp`, `PresolveProbing.cpp`,
+`PresolveSparsify.cpp`, `PresolveStrengthenIneq.cpp`, `PresolveVarBounds.cpp`; `PostsolveAffineMap.cpp` beside `PostsolveStack.cpp`)
 and the solver object under `lp_data/` (`HighsResolve.cpp` and `HighsBilevel.cpp` beside
 `Highs.cpp` and `HighsInterface.cpp`). The table of the feature controls, from which the solver options register
 the `bilevel_*` option records, is `lp_data/FeatureControlTable.{h,cpp}`; the check of the environment at the solver object's entries and the other entry points is `lp_data/EnvironmentCheck.{h,cpp}`. The free Beers helpers that the forked MIP files call are declared in `bnb/SeparationHelpers.h`,
@@ -240,7 +247,7 @@ briefs, plans and records of removed code are in [`docs/internal/`](docs/interna
 | Doc | Covers |
 |---|---|
 | [`ll_presolve_spec.md`](docs/ll_presolve_spec.md) | Lower-level presolve rules C1–C6, sign conventions, the regime rule |
-| [`presolve_raw_index_contract.md`](docs/presolve_raw_index_contract.md) | **Read before touching `Presolver.cpp`.** How each annotation channel survives presolve |
+| [`presolve_raw_index_contract.md`](docs/presolve_raw_index_contract.md) | **Read before touching `beers/presolve/`.** How each annotation channel survives presolve |
 | [`implementation_details.md`](docs/implementation_details.md) | The two pair kinds, row-active branching, and its correctness guards |
 | [`follower_unboundedness.md`](docs/follower_unboundedness.md) | The follower-unboundedness check of lower-level presolve: the auxiliary LP, its scope and budget |
 
